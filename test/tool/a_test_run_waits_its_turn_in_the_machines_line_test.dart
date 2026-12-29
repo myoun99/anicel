@@ -1213,6 +1213,59 @@ void main() {
       expect(first.existsSync(), isFalse);
     });
 
+    /// The looks that went by before each reading of the line by a run that
+    /// waits behind another, till it was read [times] — with [between] done
+    /// after the first.
+    Future<List<int>> looksBeforeReadings(
+      int times, {
+      void Function()? between,
+    }) async {
+      final first = runningBefore(1, 10);
+      final read = <int>[];
+      var looks = 0;
+      var waits = true;
+      Future<void> count() async {
+        while (waits) {
+          // One turn of the loop for each look: both wait no time at all.
+          await Future<void>.delayed(Duration.zero);
+          looks++;
+        }
+      }
+
+      final counting = count();
+      await inTurn(
+        'a run',
+        (_) async => waits = false,
+        line: line,
+        room: () async => true,
+        say: (_) {},
+        lookAgain: Duration.zero,
+        ended: (file) {
+          if (nameOf(file) != nameOf(first)) return false;
+          read.add(looks);
+          looks = 0;
+          if (read.length == 1) between?.call();
+          return read.length >= times;
+        },
+      );
+      await counting;
+      return read;
+    }
+
+    test('a line that has not moved is read again only every tenth look — '
+        'and then a run that was killed is found gone', () async {
+      final read = await looksBeforeReadings(3);
+      expect(read.sublist(1, 3), [kLooksUnread, kLooksUnread]);
+    });
+
+    test('a line that moved is read at the next look', () async {
+      final read = await looksBeforeReadings(
+        2,
+        between: () => noteUsage(line),
+      );
+      expect(read[1], 1);
+    });
+
     test('🚨the line moved while the machine was measured: it reads the line '
         'again under the lock before it starts', () async {
       final events = <String>[];

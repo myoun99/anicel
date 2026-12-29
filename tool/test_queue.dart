@@ -120,6 +120,15 @@ int machineSuitesOf(Directory line) {
 /// How often a run that waits looks at the line again.
 const kLookAgain = Duration(seconds: 2);
 
+/// How many looks at a line that has not moved ([lineMoved]) go by before a
+/// run that waits reads every ticket again: a killed run gives nothing
+/// back, and the order of the waiting shifts with the time they waited.
+///
+/// 🔬Main PC 2026-12-30, twenty tickets: reading them all takes a run
+/// 63 ms, and each waiting run did it at every look — 0.6 of a core for
+/// the twenty (card runs-that-wait-in-the-line-spend-a-core).
+const kLooksUnread = 10;
+
 /// How long a run whose turn has come waits to ask the machine again when
 /// there was no room — the twenty seconds `lane.sh` waits between asks.
 const kAskAgain = Duration(seconds: 20);
@@ -1231,6 +1240,8 @@ class Turn {
     int? stood;
     var roomless = false;
     MeasureWindow? waitedFor;
+    int? readAt;
+    var unread = 0;
     while (true) {
       // A ticket swept in the instant between being made and being locked
       // stands nowhere; it takes another at the back.
@@ -1250,6 +1261,13 @@ class Turn {
         continue;
       }
       waitedFor = null;
+      // Asked before the tickets are read: a run that moves meanwhile has
+      // the line read again.
+      final moved = lineMoved(folder);
+      if (moved != null && moved == readAt && ++unread < kLooksUnread) {
+        await Future<void>.delayed(lookAgain);
+        continue;
+      }
       final line = standings();
       final machine = machineSuitesOf(folder);
       if (suitesToRun(_ticket!.name, line, asked: asked, machine: machine) !=
@@ -1292,6 +1310,8 @@ class Turn {
             'between the runs (nothing runs while it waits)');
         stood = at;
       }
+      readAt = moved;
+      unread = 0;
       await Future<void>.delayed(lookAgain);
     }
   }
@@ -1486,6 +1506,18 @@ String whoOf(Directory line, String name) {
     // Named by its ticket, as one that said nothing.
   }
   return name;
+}
+
+/// How far [kUsageFile] of [line] has grown, or null when it has none: a run
+/// writes a row there each time it takes, holds or gives back its place
+/// ([noteUsage]), after its ticket says so — the same number is the same
+/// line, but for a run that was killed.
+int? lineMoved(Directory line) {
+  try {
+    return File('${line.path}/$kUsageFile').lengthSync();
+  } on FileSystemException {
+    return null;
+  }
 }
 
 /// Writes the row [kUsageFile] keeps for [line] as it stands now. ⚠️With
