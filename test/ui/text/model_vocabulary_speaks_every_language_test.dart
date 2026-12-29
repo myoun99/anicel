@@ -4,6 +4,7 @@ import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/key_path.dart' show KeyPathKind;
 import 'package:anicel/src/models/key_side.dart' show KeySideKind;
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/effect_layouts.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/separable_blend_mode.dart';
 import 'package:anicel/src/models/sound_preset.dart';
@@ -73,6 +74,12 @@ void main() {
               if (strings.effectChoiceName(choice.id, untabled) == untabled)
                 '${kind.jsonValue}.${spec.id}.${choice.id}',
       ], isEmpty, reason: 'effect menu words');
+      expect([
+        for (final kind in EffectKind.values)
+          for (final part in effectLayoutOf(kind).parts)
+            if (strings.effectPartName(part.id, untabled) == untabled)
+              '${kind.jsonValue}.${part.id}',
+      ], isEmpty, reason: 'names over effect values that stand together');
       expect([
         for (final m in selection)
           if (strings.selectionModeName(m.name, untabled) == untabled) m.name,

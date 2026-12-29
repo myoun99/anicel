@@ -4,6 +4,8 @@ import 'layer_effect.dart';
 
 /// HOW EACH KIND OF EFFECT'S VALUES LIE ON ITS ROWS ([EffectLayout]).
 ///
+/// 🗣️Its parts, their names and their order follow AE (I-132-Q4), as its
+/// values' do.
 /// ★What is read only sometimes is what the pixel laws ask of a menu or a
 /// checkbox before they read it (`resolveCompositeEffectPlan`) — asked of
 /// the engine's own pictures in
@@ -25,6 +27,13 @@ const Map<EffectKind, EffectLayout> _layouts = {
     },
   ),
   EffectKind.changeToColor: EffectLayout(
+    parts: [
+      EffectPart(
+        'changeTolerance',
+        label: 'Tolerance',
+        holds: ['hueTolerance', 'lightnessTolerance', 'saturationTolerance'],
+      ),
+    ],
     reads: {
       'changeTo': _whileNoMatteIsShown,
       'changeWhat': _whileNoMatteIsShown,
@@ -77,6 +86,28 @@ const Map<EffectKind, EffectLayout> _layouts = {
     },
   ),
   EffectKind.exposure: EffectLayout(
+    parts: [
+      EffectPart(
+        'exposureMaster',
+        label: 'Master',
+        holds: ['masterExposure', 'masterOffset', 'masterGammaCorrection'],
+      ),
+      EffectPart(
+        'exposureRed',
+        label: 'Red',
+        holds: ['redExposure', 'redOffset', 'redGammaCorrection'],
+      ),
+      EffectPart(
+        'exposureGreen',
+        label: 'Green',
+        holds: ['greenExposure', 'greenOffset', 'greenGammaCorrection'],
+      ),
+      EffectPart(
+        'exposureBlue',
+        label: 'Blue',
+        holds: ['blueExposure', 'blueOffset', 'blueGammaCorrection'],
+      ),
+    ],
     reads: {
       'masterExposure': _whileOneForAll,
       'masterOffset': _whileOneForAll,
@@ -100,9 +131,11 @@ const Map<EffectKind, EffectLayout> _layouts = {
     reads: {'scaleWidth': (id: 'uniformScale', words: [0])},
   ),
   EffectKind.turbulentDisplace: EffectLayout(
+    parts: [_evolutionOptions],
     reads: {'cycle': _whileCycling},
   ),
   EffectKind.roughenEdges: EffectLayout(
+    parts: [_evolutionOptions],
     reads: {
       // Roughen Color, Rusty Color and Photocopy Color.
       'edgeColor': (id: 'edgeType', words: [1, 5, 7]),
@@ -114,6 +147,13 @@ const Map<EffectKind, EffectLayout> _layouts = {
   EffectKind.checkerboard: _aPatternOfCells,
   EffectKind.grid: _aPatternOfCells,
   EffectKind.circle: EffectLayout(
+    parts: [
+      EffectPart(
+        'circleFeather',
+        label: 'Feather',
+        holds: ['circleFeatherOuter', 'circleFeatherInner'],
+      ),
+    ],
     // Edge: None, Edge Radius, and the three of a thickness.
     reads: {
       'circleEdgeRadius': (id: 'circleEdge', words: [1]),
@@ -128,6 +168,27 @@ const Map<EffectKind, EffectLayout> _layouts = {
     },
   ),
   EffectKind.fractalNoise: EffectLayout(
+    parts: [
+      EffectPart(
+        'noiseTransform',
+        label: 'Transform',
+        holds: [
+          'noiseRotation',
+          'noiseUniformScaling',
+          'noiseScale',
+          'noiseScaleWidth',
+          'noiseScaleHeight',
+          'turbulenceOffset',
+          'perspectiveOffset',
+        ],
+      ),
+      EffectPart(
+        'subSettings',
+        label: 'Sub Settings',
+        holds: ['subInfluence', 'subScaling', 'subRotation', 'subOffset'],
+      ),
+      _evolutionOptions,
+    ],
     reads: {
       'noiseScale': (id: 'noiseUniformScaling', words: [1]),
       'noiseScaleWidth': (id: 'noiseUniformScaling', words: [0]),
@@ -147,6 +208,118 @@ const Map<EffectKind, EffectLayout> _layouts = {
       'glowColorA': _whileOfTwoColours,
       'glowColorB': _whileOfTwoColours,
     },
+  ),
+  EffectKind.selectiveColor: EffectLayout(
+    parts: [
+      EffectPart(
+        'inkReds',
+        label: 'Reds',
+        holds: ['redsCyan', 'redsMagenta', 'redsYellow', 'redsBlack'],
+      ),
+      EffectPart(
+        'inkYellows',
+        label: 'Yellows',
+        holds: [
+          'yellowsCyan',
+          'yellowsMagenta',
+          'yellowsYellow',
+          'yellowsBlack',
+        ],
+      ),
+      EffectPart(
+        'inkGreens',
+        label: 'Greens',
+        holds: ['greensCyan', 'greensMagenta', 'greensYellow', 'greensBlack'],
+      ),
+      EffectPart(
+        'inkCyans',
+        label: 'Cyans',
+        holds: ['cyansCyan', 'cyansMagenta', 'cyansYellow', 'cyansBlack'],
+      ),
+      EffectPart(
+        'inkBlues',
+        label: 'Blues',
+        holds: ['bluesCyan', 'bluesMagenta', 'bluesYellow', 'bluesBlack'],
+      ),
+      EffectPart(
+        'inkMagentas',
+        label: 'Magentas',
+        holds: [
+          'magentasCyan',
+          'magentasMagenta',
+          'magentasYellow',
+          'magentasBlack',
+        ],
+      ),
+      EffectPart(
+        'inkWhites',
+        label: 'Whites',
+        holds: ['whitesCyan', 'whitesMagenta', 'whitesYellow', 'whitesBlack'],
+      ),
+      EffectPart(
+        'inkNeutrals',
+        label: 'Neutrals',
+        holds: [
+          'neutralsCyan',
+          'neutralsMagenta',
+          'neutralsYellow',
+          'neutralsBlack',
+        ],
+      ),
+      EffectPart(
+        'inkBlacks',
+        label: 'Blacks',
+        holds: ['blacksCyan', 'blacksMagenta', 'blacksYellow', 'blacksBlack'],
+      ),
+    ],
+  ),
+  EffectKind.cameraLensBlur: EffectLayout(
+    parts: [
+      EffectPart(
+        'irisProperties',
+        label: 'Iris Properties',
+        holds: [
+          'irisShape',
+          'irisRoundness',
+          'irisAspectRatio',
+          'irisRotation',
+          'irisDiffractionFringe',
+        ],
+      ),
+      EffectPart(
+        'blurMap',
+        label: 'Blur Map',
+        holds: [
+          'blurMapLayer',
+          'blurMapChannel',
+          'blurFocalDistance',
+          'invertBlurMap',
+        ],
+      ),
+      EffectPart(
+        'highlight',
+        label: 'Highlight',
+        holds: ['highlightGain', 'highlightThreshold', 'highlightSaturation'],
+      ),
+    ],
+  ),
+  EffectKind.fourColorGradient: EffectLayout(
+    parts: [
+      EffectPart(
+        'positionsAndColors',
+        label: 'Positions & Colors',
+        holds: [
+          'fourPoint1',
+          'fourColor1',
+          'fourPoint2',
+          'fourColor2',
+          'fourPoint3',
+          'fourColor3',
+          'fourPoint4',
+          'fourColor4',
+        ],
+      ),
+    ],
   ),
   EffectKind.irisWipe: EffectLayout(
     reads: {'irisInner': (id: 'irisUsesInner', words: [1])},
@@ -174,6 +347,11 @@ List<String> lanesUnder(LayerEffect effect, String? lane) {
         ];
 }
 
+const EffectPart _evolutionOptions = EffectPart(
+  'evolutionOptions',
+  label: 'Evolution Options',
+  holds: ['cycleEvolution', 'cycle', 'randomSeed'],
+);
 const List<int> _whatMoves = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 const EffectReadWhen _whileCorrected = (id: 'changeColorView', words: [0]);
 const EffectReadWhen _whileNoMatteIsShown = (
