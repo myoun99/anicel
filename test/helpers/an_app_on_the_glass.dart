@@ -278,11 +278,17 @@ class AppOnTheGlass {
     return ink;
   }
 
+  /// How long the screen shows a frame, in the whole milliseconds a line
+  /// seen beneath the window is taken on by (`_BrushEditStroke
+  /// ._aBeatOfTheScreen`): a steadied line stands where the beats took it,
+  /// and lands so — the two ways' ink is one where their beats are.
+  static const Duration _aBeat = Duration(milliseconds: 17);
+
   /// [count] frames of the app's, whether or not any is asked for.
   Future<void> frames(int count) async {
     for (var frame = 0; frame < count; frame += 1) {
       tester.binding.scheduleFrame();
-      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(_aBeat);
     }
   }
 

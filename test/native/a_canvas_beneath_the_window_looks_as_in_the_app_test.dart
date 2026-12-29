@@ -1,13 +1,27 @@
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_blend_mode.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_effect.dart' show EffectKind;
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/stage_planes.dart';
+import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/viewport_point.dart';
+import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/canvas/paper_background.dart'
     show absentPlaneDark, absentPlaneLight;
+import 'package:anicel/src/ui/editor_session_manager.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
+import '../helpers/a_folder_made_by_hand.dart';
 import '../helpers/an_app_on_the_glass.dart';
 import '../helpers/panel_finders.dart' show visibleCanvasPoint;
 
@@ -48,7 +62,7 @@ void main() {
       late int shade;
 
       /// The window at each step of the way, by its name.
-      Future<Map<String, ({Shot shot, Set<int> halfClear})>> photos({
+      Future<Map<String, Photo>> photos({
         required bool beneath,
       }) async {
         final app = await AppOnTheGlass.open(
@@ -70,7 +84,7 @@ void main() {
         }
         await app.inRealTime(4);
 
-        final taken = <String, ({Shot shot, Set<int> halfClear})>{};
+        final taken = <String, Photo>{};
         Future<void> aStroke(String said) async {
           final pen = await app.aLine(
             Offset(-40, -30 + 5.0 * taken.length),
@@ -114,30 +128,7 @@ void main() {
       final inTheApp = await photos(beneath: false);
       final beneath = await photos(beneath: true);
 
-      final other = <String, String>{};
-      for (final MapEntry(key: said, value: (:shot, halfClear: _))
-          in inTheApp.entries) {
-        final shown = shot;
-        final (shot: put, :halfClear) = beneath[said]!;
-        expect(put.width, shown.width, reason: said);
-        var (count, most) = (0, 0);
-        (int, int)? first;
-        for (var at = 0; at < shown.rgba.length; at += 1) {
-          final apart = (shown.rgba[at] - put.rgba[at]).abs();
-          // One a channel is a rounding: the app's blend and the engine's —
-          // and where Flutter draws half clear over the canvas, how much of
-          // it is seen through is rounded besides, once a thing drawn.
-          if (apart > (halfClear.contains(at ~/ 4) ? 4 : 1)) {
-            count += 1;
-            most = apart > most ? apart : most;
-            first ??= (at ~/ 4 % shown.width, at ~/ 4 ~/ shown.width);
-          }
-        }
-        if (count > 0) {
-          other[said] = '$count channels, $most the most, from $first on';
-        }
-      }
-      expect(other, isEmpty);
+      expect(_apart(inTheApp, beneath), isEmpty);
 
       // And by what the stage is set to, for the two could be off alike: a
       // floor past the pasteboard as it was set, and one seen through the
@@ -193,6 +184,210 @@ void main() {
       );
     });
   }
+
+  // 🗣️유저 2026-12-30 (card the-tablets-have-a-screen-beneath-too): 「버그같은거
+  // 확실하게 싹 다 확인하고 괜찮으면 on인상태로 해도 될거같은데」 — and turned
+  // off, a stroke goes the way it goes where no such screen stands (관제 the
+  // same day: 「켬과 끔의 화소가 같은지 보는 것은 한 번 재고 끝내지 말고
+  // 시험으로」).
+  testWidgets('through every kind of view, over every kind of row, by every '
+      'kind of brush', (tester) async {
+    Future<({Map<String, Photo> photos, Map<String, _Ink> inks})> taken({
+      required bool beneath,
+    }) async {
+      final app = await AppOnTheGlass.open(
+        tester,
+        beneath: beneath,
+        forAPhoto: true,
+      );
+      final session = app.session;
+      final straight = session.canvasViewport.value!;
+      final bare = app.tool;
+      final base = session.activeLayerId!;
+      final anchor = ViewportPoint(x: 600, y: 300);
+      void turned(CanvasViewport to) => session.canvasViewport.value = to;
+      LayerId aRowOverIt() {
+        session.layerStack.addLayer();
+        session.createDrawingAtCurrentFrame();
+        return session.activeLayerId!;
+      }
+
+      late LayerId over;
+      final scenes = <String, void Function()>{
+        'bare': () {},
+        'closer': () =>
+            turned(straight.zoomedAround(nextZoom: 2.5, anchor: anchor)),
+        'turned by 15 degrees': () => turned(
+          straight.rotatedAround(nextRotationDegrees: 15, anchor: anchor),
+        ),
+        'turned and flipped': () => turned(
+          straight
+              .rotatedAround(nextRotationDegrees: 15, anchor: anchor)
+              .flippedAround(anchor: anchor),
+        ),
+        'an eraser': () {
+          turned(straight);
+          app.tool = bare.copyWith(tool: CanvasTool.eraser, size: 24);
+        },
+        'a soft brush': () =>
+            app.tool = bare.copyWith(size: 60, hardness: 0.1, opacity: 0.6),
+        'a brush that multiplies': () => app.tool = bare.copyWith(
+          size: 30,
+          color: 0xFFE05030,
+          opacity: 0.7,
+          blendMode: BrushBlendMode.multiply,
+        ),
+        'a brush that mixes': () => app.tool = bare.copyWith(
+          size: 30,
+          color: 0xFF3060E0,
+          mixesGroundColor: true,
+        ),
+        'a very large brush': () => app.tool = bare.copyWith(
+          size: 700,
+          color: 0xFF60B070,
+          opacity: 0.3,
+        ),
+        'a row over it, half seen, that multiplies': () {
+          app.tool = bare.copyWith(size: 30, color: 0xFFC0A020);
+          over = aRowOverIt();
+          session.opacityVerbs.setLayerOpacity(layerId: over, opacity: 0.55);
+          session.layerSwitches.setLayerBlendMode(
+            over,
+            LayerBlendMode.multiply,
+          );
+        },
+        'beneath that row': () => session.selectLayer(base),
+        'clipped to the row beneath': () {
+          session.selectLayer(over);
+          session.layerSwitches.toggleLayerClip(over);
+        },
+        'in a folder half seen': () {
+          session.layerSwitches.toggleLayerClip(over);
+          final folder = groupTheActiveRowIntoAFolder(session);
+          session.opacityVerbs.setLayerOpacity(layerId: folder, opacity: 0.6);
+        },
+        'blurred': () =>
+            session.effectsAndFx.addEffectToActiveLayer(EffectKind.blur),
+        'through a matte': () {
+          final shown = aRowOverIt();
+          session.layerSwitches.setLayerMatteRow(shown, base);
+        },
+        'over the ghost of the drawing before': () {
+          session.selectLayer(base);
+          session.selectFrameIndex(session.currentFrameIndex + 2);
+          session.createDrawingAtCurrentFrame();
+          session.onionSkin.toggleOnionSkin();
+        },
+      };
+      final photos = <String, Photo>{};
+      final inks = <String, _Ink>{};
+      for (final MapEntry(key: said, value: scene) in scenes.entries) {
+        scene();
+        await app.inRealTime(6);
+        photos['$said, at rest'] = await app.photo();
+        final pen = await app.aLine(
+          Offset(-60, -40 + 6.0 * photos.length / 3),
+          step: const Offset(30, 9),
+        );
+        await app.frames(2);
+        expect(
+          app.beneathNow != null,
+          beneath,
+          reason: '⛔premise: $said, a stroke in hand',
+        );
+        photos['$said, a stroke in hand'] = await app.photo();
+        await pen.up();
+        await app.inRealTime(4);
+        photos['$said, landed'] = await app.photo();
+        inks[said] = _inkOf(session);
+        // Nor is a pen over the canvas the next app opens on.
+        await pen.removePointer();
+      }
+      await tester.pumpWidget(const SizedBox());
+      return (photos: photos, inks: inks);
+    }
+
+    final (photos: inTheApp, :inks) = await taken(beneath: false);
+    for (final said in inTheApp.keys.where(
+      (said) => said.endsWith('a stroke in hand'),
+    )) {
+      final rest = said.replaceFirst('a stroke in hand', 'at rest');
+      expect(
+        _apart({'': inTheApp[rest]!}, {'': inTheApp[said]!}),
+        isNotEmpty,
+        reason: '⛔premise: $said, it draws',
+      );
+    }
+    final beneath = await taken(beneath: true);
+    expect(_apart(inTheApp, beneath.photos), isEmpty);
+
+    // And what lands is the same, to the byte: which way a stroke is seen is
+    // no part of the drawing (관제 2026-12-30: 「남은 잉크가 정말 다르면
+    // 그것은 화면이 아니라 저장되는 그림이 스위치에 따라 달라지는 것」).
+    for (final MapEntry(key: said, value: ink) in inks.entries) {
+      final other = beneath.inks[said]!;
+      expect(other.keys, unorderedEquals(ink.keys), reason: said);
+      for (final MapEntry(key: tile, value: pixels) in ink.entries) {
+        expect(listEquals(other[tile], pixels), isTrue, reason: '$said, $tile');
+      }
+    }
+    expect(inks.values.last, isNotEmpty, reason: 'LIVENESS');
+  });
+}
+
+/// Every drawing of the cut stood in, as its store holds it: its tiles'
+/// pixels by its row, its place in it and the tile's.
+typedef _Ink = Map<String, Uint8List>;
+
+_Ink _inkOf(EditorSessionManager session) {
+  final cut = session.requireActiveCut;
+  return {
+    for (final (row, layer) in cut.layers.indexed)
+      for (final (at, frame) in layer.frames.indexed)
+        for (final MapEntry(key: tile, :value)
+            in session.renderCaches.brushFrameStore
+                    .bakedSurfaceOrNull(
+                      session.brushFrameKeyForCut(cut, layer.id, frame.id),
+                    )
+                    ?.tiles
+                    .entries ??
+                const <MapEntry<TileCoord, BitmapTile>>[])
+          'row $row, drawing $at, tile ${tile.x} ${tile.y}': value.pixels,
+  };
+}
+
+/// A window as the compositor puts it together ([AppOnTheGlass.photo]).
+typedef Photo = ({Shot shot, Set<int> halfClear});
+
+/// What of [inTheApp]'s photos is another colour in [beneath]'s of the same
+/// name, how much of it, how far and from where — none where they look alike.
+Map<String, String> _apart(
+  Map<String, Photo> inTheApp,
+  Map<String, Photo> beneath,
+) {
+  final other = <String, String>{};
+  for (final MapEntry(key: said, value: (shot: shown, halfClear: _))
+      in inTheApp.entries) {
+    final (shot: put, :halfClear) = beneath[said]!;
+    expect(put.width, shown.width, reason: said);
+    var (count, most) = (0, 0);
+    (int, int)? first;
+    for (var at = 0; at < shown.rgba.length; at += 1) {
+      final apart = (shown.rgba[at] - put.rgba[at]).abs();
+      // One a channel is a rounding: the app's blend and the engine's —
+      // and where Flutter draws half clear over the canvas, how much of
+      // it is seen through is rounded besides, once a thing drawn.
+      if (apart > (halfClear.contains(at ~/ 4) ? 4 : 1)) {
+        count += 1;
+        most = apart > most ? apart : most;
+        first ??= (at ~/ 4 % shown.width, at ~/ 4 ~/ shown.width);
+      }
+    }
+    if (count > 0) {
+      other[said] = '$count channels, $most the most, from $first on';
+    }
+  }
+  return other;
 }
 
 /// [top] over an opaque [floor], both 0xAARRGGBB.
