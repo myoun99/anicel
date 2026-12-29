@@ -156,7 +156,7 @@ void main() {
         contains('BrushBitmapMaterializationHistoryEntry'),
       );
       expect(historyEntry.toString(), contains('layerId'));
-      expect(historyEntry.toString(), contains('frameId'));
+      expect(historyEntry.toString(), contains('pictureId'));
       expect(historyEntry.toString(), isNot(contains('TileDeltaCommand')));
     });
   });
