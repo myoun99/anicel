@@ -809,13 +809,20 @@ bool runHasEnded(File ticket) {
 /// run's folder would keep that folder and none a test makes within it;
 /// outside the system's temp nothing sweeps but us.
 ///
+/// ⛔Not in `%LOCALAPPDATA%`, where the line's own folder is: what a session
+/// of the Claude app makes there lies in that app's package by its real
+/// path, 57 letters longer, and a test that asked for the real path of what
+/// it had made there was past the 260 Windows takes (12-29, the one red of
+/// 827). The user's own folder is moved by nobody, and shorter than the
+/// system's temp.
+///
 /// ⚠️Spelled as Windows spells it: a run refuses a temp of `C:/…`.
 Directory runTempHome(Map<String, String> environment, {bool? windows}) {
-  if (!(windows ?? Platform.isWindows)) return Directory.systemTemp;
-  final machine = machineCacheFolder(environment);
-  return machine == null
-      ? Directory.systemTemp
-      : Directory('$machine/temp'.replaceAll('/', r'\'));
+  final user = environment['USERPROFILE'] ?? '';
+  if (!(windows ?? Platform.isWindows) || user.isEmpty) {
+    return Directory.systemTemp;
+  }
+  return Directory('$user\\.anicel-temp');
 }
 
 /// The temp folder of one `flutter test` a tool starts — the line's command,

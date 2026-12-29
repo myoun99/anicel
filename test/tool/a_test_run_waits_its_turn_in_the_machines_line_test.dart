@@ -918,10 +918,13 @@ void main() {
 
     test("🚨on Windows the runs stand out of the system's temp, which it "
         'empties by itself, in a folder spelled as Windows spells one', () {
-      const machine = {'LOCALAPPDATA': r'C:\Users\me\AppData\Local'};
+      const machine = {
+        'USERPROFILE': r'C:\Users\me',
+        'LOCALAPPDATA': r'C:\Users\me\AppData\Local',
+      };
       expect(
         runTempHome(machine, windows: true).path,
-        r'C:\Users\me\AppData\Local\anicel\temp',
+        r'C:\Users\me\.anicel-temp',
       );
       final system = Directory.systemTemp.path;
       expect(runTempHome(machine, windows: false).path, system);
