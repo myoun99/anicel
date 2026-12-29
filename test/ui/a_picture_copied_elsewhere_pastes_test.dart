@@ -263,9 +263,12 @@ void main() {
     clipboard.copiedElsewhere(png);
     await tester.pump();
     expect(pasteIsLit(tester), isTrue);
-    clipboard.textCopiedElsewhere();
+    clipboard.otherCopiedElsewhere();
     await tester.pump();
     expect(pasteIsLit(tester), isFalse);
+    clipboard.textCopiedElsewhere();
+    await tester.pump();
+    expect(pasteIsLit(tester), isTrue, reason: 'a copy in words, it may be');
   });
 
   testWidgets('the key pastes as the button does', (tester) async {

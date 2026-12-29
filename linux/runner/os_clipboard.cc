@@ -15,6 +15,7 @@ FlMethodChannel* g_clipboard_channel = nullptr;
 // GTK numbers no copies, so they are counted as it tells of them.
 int64_t g_change = 1;
 bool g_has_picture = false;
+bool g_has_words = false;
 
 // Whose the clipboard is while what this app put there stands on it.
 GObject* g_owner = nullptr;
@@ -30,6 +31,7 @@ FlValue* state() {
   FlValue* said = fl_value_new_map();
   fl_value_set_string_take(said, "change", fl_value_new_int(g_change));
   fl_value_set_string_take(said, "picture", fl_value_new_bool(g_has_picture));
+  fl_value_set_string_take(said, "words", fl_value_new_bool(g_has_words));
   return said;
 }
 
@@ -43,6 +45,8 @@ void on_targets(GtkClipboard* from, GdkAtom* targets, gint count,
                 gpointer user_data) {
   g_has_picture = targets != nullptr &&
                   gtk_targets_include_image(targets, count, FALSE);
+  g_has_words =
+      targets != nullptr && gtk_targets_include_text(targets, count);
   tell();
 }
 
@@ -142,6 +146,7 @@ bool put(FlValue* png) {
     g_put = picture;
     g_change += 1;
     g_has_picture = true;
+    g_has_words = false;
     gtk_clipboard_set_can_store(clipboard(), nullptr, 0);
   } else {
     g_object_unref(picture);

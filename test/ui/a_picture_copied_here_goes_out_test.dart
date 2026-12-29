@@ -12,7 +12,7 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
-import 'package:anicel/src/ui/session/outgoing_picture.dart';
+import 'package:anicel/src/ui/session/outgoing_copy.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -235,9 +235,9 @@ void main() {
 
   test('🚨a copy taken while the one before it is on its way out goes after '
       'it, and stays', () async {
-    final outgoing = OutgoingPicture();
+    final outgoing = OutgoingCopy();
     void copied(String id, List<int> colour) => outgoing.copied(
-      () async => BrushStampImage(
+      picture: () async => BrushStampImage(
         id: id,
         width: 1,
         height: 1,
@@ -260,7 +260,7 @@ void main() {
 
   test('🚨a copy whose picture takes long goes out before the one after it, '
       'never over it', () async {
-    final outgoing = OutgoingPicture();
+    final outgoing = OutgoingCopy();
     BrushStampImage dot(List<int> colour) => BrushStampImage(
       id: '$colour',
       width: 1,
@@ -268,9 +268,9 @@ void main() {
       rgba: Uint8List.fromList(colour),
     );
     final made = Completer<BrushStampImage?>();
-    outgoing.copied(() => made.future);
+    outgoing.copied(picture: () => made.future);
     final first = outgoing.putOut();
-    outgoing.copied(() async => dot(blue));
+    outgoing.copied(picture: () async => dot(blue));
     final second = outgoing.putOut();
     await pumpEventQueue();
     made.complete(dot(red));
@@ -279,12 +279,12 @@ void main() {
   });
 
   test('a copy taken while one goes out waits for the app to leave again', () async {
-    final outgoing = OutgoingPicture();
+    final outgoing = OutgoingCopy();
     final made = Completer<BrushStampImage?>();
-    outgoing.copied(() => made.future);
+    outgoing.copied(picture: () => made.future);
     final first = outgoing.putOut();
     outgoing.copied(
-      () async => BrushStampImage(
+      picture: () async => BrushStampImage(
         id: 'second',
         width: 1,
         height: 1,

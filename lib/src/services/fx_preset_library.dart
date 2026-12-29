@@ -8,12 +8,14 @@ import 'persistence/app_support_path.dart';
 /// ([FxPreset]).
 class FxPresetLibrary extends KeptPresetLibrary<FxPreset> {
   FxPresetLibrary({String? filePath})
-    : super(
-        document: fileName,
-        filePath: filePath ?? defaultFilePath(),
-        version: version,
-        read: FxPreset.fromJson,
-      );
+    : super(form: form, filePath: filePath ?? defaultFilePath());
+
+  /// How a file holds them, and a copy of effects in words.
+  static const KeptPresetForm<FxPreset> form = KeptPresetForm(
+    fileName,
+    version: version,
+    read: FxPreset.fromJson,
+  );
 
   /// ⚠️Spelled out again below, as the palettes' is
   /// (`ColorPaletteFileService.fileName`).

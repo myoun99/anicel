@@ -1522,6 +1522,9 @@ enum AppStrings {
   String get presetKindMotion => _s('presetKindMotion');
   String get fxPresetsTitle => _s('fxPresetsTitle');
   String get fxPresetAdd => _s('fxPresetAdd');
+
+  /// A paste read the text on the clipboard, and it is no copy of the app's.
+  String get clipboardHoldsNoCopy => _s('clipboardHoldsNoCopy');
   String get keptPresetNameEmpty => _s('keptPresetNameEmpty');
   String get keptPresetRename => _s('keptPresetRename');
   String get keptPresetExport => _s('keptPresetExport');
@@ -5224,6 +5227,9 @@ enum AppStrings {
     'presetKindMotion': 'Motion',
     'fxPresetsTitle': 'Effect presets',
     'fxPresetAdd': 'Add a preset of the selected effects',
+    'clipboardHoldsNoCopy':
+        'The text on the clipboard holds nothing to paste. If it was copied '
+        'from Anicel, copy all of it, down to the closing bracket.',
     'keptPresetNameEmpty': 'Preset name cannot be empty.',
     'keptPresetRename': 'Rename preset',
     'keptPresetExport': 'Export…',
@@ -8535,6 +8541,9 @@ enum AppStrings {
     'presetKindMotion': '動き',
     'fxPresetsTitle': 'エフェクトプリセット',
     'fxPresetAdd': '選んだエフェクトでプリセットを追加',
+    'clipboardHoldsNoCopy':
+        'クリップボードの文字には貼り付けられるものがありません。'
+        'Anicelでコピーした文字なら、最後のカッコまで全部コピーしてください。',
     'keptPresetNameEmpty': 'プリセット名を空にはできません。',
     'keptPresetRename': 'プリセット名を変更',
     'keptPresetExport': '書き出し…',
@@ -11847,6 +11856,9 @@ enum AppStrings {
     'presetKindMotion': '움직임',
     'fxPresetsTitle': '이펙트 프리셋',
     'fxPresetAdd': '고른 이펙트로 프리셋 추가',
+    'clipboardHoldsNoCopy':
+        '클립보드의 글에는 붙여 넣을 것이 없습니다. '
+        'Anicel에서 복사한 글이면 끝의 괄호까지 모두 복사해 주세요.',
     'keptPresetNameEmpty': '프리셋 이름은 비울 수 없습니다.',
     'keptPresetRename': '프리셋 이름 바꾸기',
     'keptPresetExport': '내보내기…',
@@ -15400,6 +15412,9 @@ enum AppStrings {
     'presetKindMotion': 'Mouvement',
     'fxPresetsTitle': 'Préréglages d’effets',
     'fxPresetAdd': 'Ajouter un préréglage des effets choisis',
+    'clipboardHoldsNoCopy':
+        'Le texte du presse-papiers ne contient rien à coller. S’il vient '
+        'd’Anicel, copiez-le en entier, jusqu’au crochet fermant.',
     'keptPresetNameEmpty': 'Le nom du préréglage ne peut pas être vide.',
     'keptPresetRename': 'Renommer le préréglage',
     'keptPresetExport': 'Exporter…',
@@ -18602,6 +18617,9 @@ enum AppStrings {
     'presetKindMotion': '动态',
     'fxPresetsTitle': '效果预设',
     'fxPresetAdd': '用所选效果添加预设',
+    'clipboardHoldsNoCopy':
+        '剪贴板中的文字没有可粘贴的内容。'
+        '如果是从 Anicel 复制的，请完整复制到最后的括号。',
     'keptPresetNameEmpty': '预设名称不能为空。',
     'keptPresetRename': '重命名预设',
     'keptPresetExport': '导出…',
@@ -21756,6 +21774,9 @@ enum AppStrings {
     'presetKindMotion': '動態',
     'fxPresetsTitle': '效果預設集',
     'fxPresetAdd': '以所選效果新增預設集',
+    'clipboardHoldsNoCopy':
+        '剪貼簿中的文字沒有可貼上的內容。'
+        '如果是從 Anicel 複製的，請完整複製到最後的括號。',
     'keptPresetNameEmpty': '預設集名稱不能為空。',
     'keptPresetRename': '重新命名預設集',
     'keptPresetExport': '匯出…',

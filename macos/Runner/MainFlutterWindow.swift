@@ -1121,7 +1121,8 @@ final class OsClipboardWire: NSObject {
     let picture =
       pasteboard.availableType(from: [.fileURL]) == nil
       && pasteboard.availableType(from: [.png, .tiff]) != nil
-    return ["change": told, "picture": picture]
+    let words = pasteboard.availableType(from: [.string]) != nil
+    return ["change": told, "picture": picture, "words": words]
   }
 
   private func handle(

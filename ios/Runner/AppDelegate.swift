@@ -942,7 +942,8 @@ final class HandedFilesDoor: NSObject, FlutterSceneLifeCycleDelegate {
 /// View another one copies with this one in front all the while.
 ///
 /// ⛔Nothing but `read` reads: iPadOS asks the person whether the app may
-/// paste from the other one, and `hasImages` and the count ask nothing.
+/// paste from the other one, and `hasImages`, `hasStrings` and the count ask
+/// nothing.
 ///
 /// UNVERIFIED-ON-DEVICE like the rest of this file.
 @MainActor
@@ -978,7 +979,11 @@ final class OsClipboardWire: NSObject {
   private func state() -> [String: Any] {
     let pasteboard = UIPasteboard.general
     told = pasteboard.changeCount
-    return ["change": told, "picture": pasteboard.hasImages]
+    return [
+      "change": told,
+      "picture": pasteboard.hasImages,
+      "words": pasteboard.hasStrings,
+    ]
   }
 
   private func handle(

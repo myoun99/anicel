@@ -58,6 +58,7 @@ class OsClipboardWire(private val context: Context, messenger: BinaryMessenger) 
         return mapOf(
             "change" to if (own != 0L) own else said?.timestamp ?: 0L,
             "picture" to (said?.hasMimeType("image/*") == true),
+            "words" to (said?.hasMimeType("text/*") == true),
         )
     }
 
@@ -114,7 +115,7 @@ class OsClipboardWire(private val context: Context, messenger: BinaryMessenger) 
                     result.success(null)
                 } else {
                     clipboard.setPrimaryClip(clipOf(written, putAs))
-                    result.success(mapOf("change" to putAs, "picture" to true))
+                    result.success(mapOf("change" to putAs, "picture" to true, "words" to false))
                 }
             }
         }.start()

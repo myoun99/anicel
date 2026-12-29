@@ -5,6 +5,41 @@ import '../models/reorder_target.dart';
 import 'persistence/settings_file.dart';
 import 'persistence/versioned_settings_file.dart';
 
+/// HOW A FILE HOLDS ONE KIND OF PRESETS ([KeptPreset]): under which name, of
+/// which version, and how one of them is read back — null where it is not a
+/// whole preset, which is left out.
+final class KeptPresetForm<P extends KeptPreset<P>> {
+  const KeptPresetForm(
+    this.document, {
+    required this.version,
+    required this.read,
+  });
+
+  /// Its document's name in a settings file ([encodeSettingsFile]): its own
+  /// file's in the settings room.
+  final String document;
+  final int version;
+  final P? Function(Object? json) read;
+
+  /// [presets] alone as a settings file's documents.
+  Map<String, Map<String, dynamic>> alone(List<P> presets) => {
+    document: versionedSettingsDocument(version, documentOf(presets)),
+  };
+
+  /// This kind's presets in [file] — null where it holds none this build
+  /// reads.
+  List<P>? of(SettingsFile file) =>
+      readStoreDocument(file, document, version: version, read: presetsIn);
+
+  Map<String, dynamic> documentOf(List<P> presets) => {
+    'presets': [for (final preset in presets) preset.toJson()],
+  };
+
+  List<P> presetsIn(Map<String, dynamic> json) => [
+    for (final entry in json['presets'] as List<dynamic>) ?read(entry),
+  ];
+}
+
 /// ONE KIND OF PRESETS ON THIS DEVICE ([KeptPreset]) — ONE list for every
 /// open project, as the company papers are (`SheetFormLibrary`): a preset
 /// kept in one tab is in every tab's menu. Kept in the settings room, so it
@@ -13,22 +48,15 @@ import 'persistence/versioned_settings_file.dart';
 /// The list is the person's, in the order they put it in.
 class KeptPresetLibrary<P extends KeptPreset<P>> extends ChangeNotifier {
   KeptPresetLibrary({
-    required this.document,
+    required KeptPresetForm<P> form,
     required this.filePath,
-    required int version,
-    required P? Function(Object? json) read,
-  }) : _version = version,
-       _read = read;
+  }) : _form = form;
 
-  /// Its document's name in a settings file ([settingsFileOf]): its file's
-  /// in the settings room.
-  final String document;
-
+  final KeptPresetForm<P> _form;
   final String filePath;
-  final int _version;
 
-  /// One entry of the file read back — null where it is not a whole preset.
-  final P? Function(Object? json) _read;
+  /// Its document's name in a settings file ([settingsFileOf]).
+  String get document => _form.document;
 
   List<P> _presets = const [];
   bool _disposed = false;
@@ -49,8 +77,8 @@ class KeptPresetLibrary<P extends KeptPreset<P>> extends ChangeNotifier {
     final presets =
         await loadVersionedSettings(
           filePath: filePath,
-          version: _version,
-          fromJson: _presetsIn,
+          version: _form.version,
+          fromJson: _form.presetsIn,
         ) ??
         <P>[];
     if (_disposed) {
@@ -89,28 +117,16 @@ class KeptPresetLibrary<P extends KeptPreset<P>> extends ChangeNotifier {
   /// [preset] alone as a settings file: the library's own document, holding
   /// just it — what a preset leaves this device as, and comes into another's
   /// as (🗣️I-224-Q1 시안 3: 「파일로 내보내기 · 읽어 오기」).
-  String settingsFileOf(P preset) => encodeSettingsFile({
-    document: versionedSettingsDocument(_version, _documentOf([preset])),
-  });
+  String settingsFileOf(P preset) => encodeSettingsFile(_form.alone([preset]));
 
-  /// This kind's presets in [file] — null where it holds none this build
-  /// reads.
-  List<P>? presetsOf(SettingsFile file) =>
-      readStoreDocument(file, document, version: _version, read: _presetsIn);
-
-  Map<String, dynamic> _documentOf(List<P> presets) => {
-    'presets': [for (final preset in presets) preset.toJson()],
-  };
-
-  List<P> _presetsIn(Map<String, dynamic> json) => [
-    for (final entry in json['presets'] as List<dynamic>) ?_read(entry),
-  ];
+  /// This kind's presets in [file] ([KeptPresetForm.of]).
+  List<P>? presetsOf(SettingsFile file) => _form.of(file);
 
   Future<void> _write(List<P> presets) async {
     await saveVersionedSettings(
       filePath: filePath,
-      version: _version,
-      json: _documentOf(presets),
+      version: _form.version,
+      json: _form.documentOf(presets),
     );
     _presets = List.unmodifiable(presets);
     if (!_disposed) {

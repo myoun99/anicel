@@ -7,10 +7,12 @@ import 'persistence/app_support_path.dart';
 class MotionPresetLibrary extends KeptPresetLibrary<MotionPreset> {
   MotionPresetLibrary({String? filePath})
     : super(
-        document: fileName,
+        form: const KeptPresetForm(
+          fileName,
+          version: version,
+          read: MotionPreset.fromJson,
+        ),
         filePath: filePath ?? defaultFilePath(),
-        version: version,
-        read: MotionPreset.fromJson,
       );
 
   /// ⚠️Spelled out again below, as the fx presets' is.

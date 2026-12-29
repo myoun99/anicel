@@ -259,6 +259,7 @@ void main() {
     'untitledProjectTab': (s) => s.untitledProjectTab,
     'fileOpenInAnotherTab': (s) => s.fileOpenInAnotherTab,
     'clipboardName': (s) => s.clipboardName,
+    'clipboardHoldsNoCopy': (s) => s.clipboardHoldsNoCopy,
     'openNewerFormat': (s) => s.openNewerFormat,
     'openedNewerFormat': (s) => s.openedNewerFormat,
     'closeProjectBody': (s) => s.closeProjectBody,

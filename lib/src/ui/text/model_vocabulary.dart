@@ -78,6 +78,12 @@ extension LayerEffectWords on LayerEffect {
       plugin?.name ?? unread?.kindWord ?? kind.labelFor(language);
 }
 
+/// What [effects] are, by name, in the order they act — not the folders they
+/// are in.
+String effectNames(List<LayerEffect> effects, AppLanguage language) => [
+  for (final effect in effectsAsTheyAct(effects)) effect.labelFor(language),
+].join(' · ');
+
 /// A sound preset's name — the Fx pill's プリセット rows.
 extension SoundPresetWords on SoundPreset {
   String labelFor(AppLanguage language) =>

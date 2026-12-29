@@ -1338,7 +1338,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           AppLifecycleState.detached:
         unawaited(_appSettings.usageStats.reportAway());
       // Another window has the front — where the picture of the last copy
-      // may be asked for ([OutgoingPicture]).
+      // may be asked for ([OutgoingCopy]).
       case AppLifecycleState.inactive:
         unawaited(_clipboard.outgoing.putOut());
     }

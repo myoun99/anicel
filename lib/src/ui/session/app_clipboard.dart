@@ -1,12 +1,15 @@
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_stamp_image.dart';
+import '../../models/layer_effect.dart';
+import '../../services/clipboard/effects_in_words.dart';
 import 'cut_clipboard.dart' show CutBoard;
 import 'effect_clipboard.dart' show EffectBoard;
 import 'frame_clipboard.dart' show FrameBoard;
 import 'key_clipboard.dart' show KeyBoard;
 import 'layer_clipboard.dart' show LayerBoard;
-import 'outgoing_picture.dart';
+import 'outgoing_copy.dart';
 import 'outside_picture.dart';
+import 'outside_words.dart';
 import 'pixel_board.dart';
 import 'text_clipboard.dart' show TextBoard;
 
@@ -61,6 +64,12 @@ import 'text_clipboard.dart' show TextBoard;
 /// when it is taken: it is in hand while the OS's clipboard changed after
 /// the last copy of the app's own, and a copy here lets it go as it lets go
 /// of the other five.
+///
+/// 🗣️the-fx-system-grows-with-its-users-Q5 (유저 2026-12-29: 「아무튼
+/// 통일적이면됨」) — a copy of values alone goes to the other programs as
+/// WORDS (`copy_in_words.dart`), where a cel's goes as a picture; and words
+/// copied elsewhere that hold one are taken in hand by the paste that reads
+/// them ([takeWhatTheWordsHold]), on the board a copy of it here fills.
 class AppClipboard {
   AppClipboard() {
     final letGoes = [
@@ -71,17 +80,23 @@ class AppClipboard {
       effects.letGo,
       cuts.letGo,
       outside.letGo,
+      words.letGo,
     ];
-    void Function() lettingGoAllBut(
-      void Function() own, {
-      Future<BrushStampImage?> Function()? Function()? showing,
-    }) => () {
+    void letGoOfAllBut(void Function() own) {
       for (final letGo in letGoes) {
         if (letGo != own) {
           letGo();
         }
       }
-      outgoing.copied(showing?.call());
+    }
+
+    void Function() lettingGoAllBut(
+      void Function() own, {
+      Future<BrushStampImage?> Function()? Function()? showing,
+      String Function()? saying,
+    }) => () {
+      letGoOfAllBut(own);
+      outgoing.copied(picture: showing?.call(), words: saying);
     };
     frames.onTake = lettingGoAllBut(
       frames.letGo,
@@ -90,7 +105,11 @@ class AppClipboard {
     layers.onTake = lettingGoAllBut(layers.letGo);
     keys.onTake = lettingGoAllBut(keys.letGo);
     texts.onTake = lettingGoAllBut(texts.letGo);
-    effects.onTake = lettingGoAllBut(effects.letGo);
+    effects.onTake = lettingGoAllBut(
+      effects.letGo,
+      saying: () => effects.wordsForOthers,
+    );
+    effects.onBring = () => letGoOfAllBut(effects.letGo);
     cuts.onTake = lettingGoAllBut(cuts.letGo);
   }
 
@@ -112,13 +131,28 @@ class AppClipboard {
   /// The picture another program copied, after this app's last copy.
   final OutsidePicture outside = OutsidePicture();
 
+  /// The words another program copied, after this app's last copy.
+  final OutsideWords words = OutsideWords();
+
+  /// Reads those words, and takes in hand what copy of the app's they hold.
+  /// Where they hold none, the hand has what it had.
+  Future<void> takeWhatTheWordsHold() async {
+    final held = switch (await words.take()) {
+      final copy? => effectsHeldBy(copy),
+      null => const <LayerEffect>[],
+    };
+    if (held.isNotEmpty) {
+      effects.bring(held);
+    }
+  }
+
   /// 픽셀 복사's board (I-55) — a third payload with a third set of verbs,
   /// which the frame copy neither reads nor overwrites (유저 2026-10-01:
   /// 「프레임 복사한다고해서 픽셀복사 내역이 사라지지않아」).
   late final PixelBoard pixels = PixelBoard(outgoing);
 
-  /// The last copy's picture, for the OS's clipboard.
-  final OutgoingPicture outgoing = OutgoingPicture();
+  /// The last copy, for the OS's clipboard.
+  final OutgoingCopy outgoing = OutgoingCopy();
 
   /// Every picture the boards hold — by value, so they stay in memory for
   /// as long as the copy does (`collectMemoryCensus` weighs them).

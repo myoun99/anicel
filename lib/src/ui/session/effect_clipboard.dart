@@ -1,5 +1,8 @@
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
+import '../../services/clipboard/effects_in_words.dart';
+import '../text/app_strings.dart';
+import '../text/model_vocabulary.dart';
 import 'effects_and_fx.dart';
 import 'lane_verbs.dart';
 import 'session_roles.dart';
@@ -18,6 +21,22 @@ class EffectBoard {
   void _take(List<LayerEffect> copy) {
     _copy = copy;
     onTake?.call();
+  }
+
+  /// What it holds, for the other programs: them in words, titled by their
+  /// names.
+  String get wordsForOthers {
+    final copy = _copy ?? const <LayerEffect>[];
+    return effectsInWords(effectNames(copy, AppText.language), copy);
+  }
+
+  /// What [bring] lets go of: the pill's other boards.
+  void Function()? onBring;
+
+  /// Takes in hand [copy], which came from elsewhere — and so goes nowhere.
+  void bring(List<LayerEffect> copy) {
+    _copy = copy;
+    onBring?.call();
   }
 
   /// Lets go of what it holds: the hand took a copy of another kind.

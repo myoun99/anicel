@@ -26,6 +26,7 @@ import 'package:anicel/src/ui/timeline/timeline_bar_menus.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
+import '../../helpers/os_clipboard_stand_in.dart';
 import '../flyout_test_helpers.dart' show noScreen;
 
 /// 🗣️I-99 (유저 2026-10-14): 「콘티패널에서 콘티작업중 일부 레이어에만
@@ -297,6 +298,9 @@ void main() {
     void expectGrey(EditorSessionManager session) {
       final storyboard = StoryboardToolbarPanelContext(session);
       expect(storyboard.effectChainHolder, isNull);
+      standInForTheOsClipboard().textCopiedElsewhere();
+      expect(session.appClipboard.words.mayHold, isTrue, reason: '⛔전제');
+      expect(storyboard.mayPasteWords, isFalse);
       for (final kind in effectKindsAddedAlone) {
         expect(
           addOf(session, storyboard, kind).enabled,

@@ -7,6 +7,7 @@ import '../text/full_width_numerals.dart';
 import '../theme/app_theme.dart' show AppCursors;
 import '../repaint_props.dart';
 import '../widgets/ellipsis_text.dart';
+import '../widgets/quiet_line.dart';
 import 'export_settings_modules.dart' show ExportResetChip;
 import '../text/typed_text.dart';
 
@@ -101,14 +102,11 @@ class _ExportCutGridState extends State<ExportCutGrid> {
             ),
             const SizedBox(width: 6),
             Flexible(
-              child: EllipsisText(
+              child: quietLine(
+                context,
                 AppText.strings.exCutsIncluded(included, widget.cuts.length),
                 key: const ValueKey<String>('export-cut-grid-count'),
-                maxLines: 1,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: 9.5,
-                ),
+                fontSize: 9.5,
               ),
             ),
             const Spacer(),
