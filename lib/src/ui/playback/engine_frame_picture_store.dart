@@ -144,6 +144,7 @@ class EngineFramePicture extends ChangeNotifier {
     _Lay<Object> lay,
     EngineFramePicture? film, {
     required NextPart Function()? next,
+    required PartsPace pace,
   }) {
     final fresh = lay.over?.fresh;
     final over = fresh == null || film == null
@@ -153,6 +154,7 @@ class EngineFramePicture extends ChangeNotifier {
       return _screen.composeByParts(
         lay.frame,
         next: next,
+        pace: pace,
         over: over,
         holds: lay.holds,
         standing: lay.standing,
@@ -224,11 +226,18 @@ class EngineFramePictureStore<K extends Object> {
   ///
   /// [openAlready] answers them where they are open by now, with no turn to
   /// wait: a store made after the engine opened paints from its first frame.
+  ///
+  /// [part] is how long what is handed to the engine at once may take of a
+  /// frame no screen waits for ([PartsPace]).
   EngineFramePictureStore({
     required Future<EngineFrameTools> Function() tools,
     EngineFrameTools? Function()? openAlready,
+    Duration part = const Duration(milliseconds: 16),
   }) : _open = tools,
-       _openAlready = openAlready;
+       _openAlready = openAlready,
+       _pace = PartsPace(part: part);
+
+  final PartsPace _pace;
 
   final Future<EngineFrameTools> Function() _open;
   final EngineFrameTools? Function()? _openAlready;
@@ -876,6 +885,7 @@ class EngineFramePictureStore<K extends Object> {
       lay,
       over == null ? null : _entries[over.film]?.picture,
       next: next,
+      pace: _pace,
     );
   }
 }
