@@ -1044,6 +1044,13 @@ const kBatchWall = 300;
 /// suite, 193 at 80% → 159 at 96%. What is left at a run's end is the
 /// line's to give to another ([Standing.longest]).
 ///
+/// ⏱️AT ONE SUITE IT LEAVES THE FILES LONGER THAN THAT WALL TO A BATCH WITH
+/// MORE, while there are others (2026-12-30, card a-lone-batch-leaves-the-
+/// twin-checkout-idle). One suite is what stood free at that moment, and the
+/// line decides again only as the batch ends: on 12-29 the wide check began
+/// at one, on a file of fourteen minutes, and the five more kept for it
+/// (`wideCheckShare`) stood free for fifteen, thirteen runs waiting.
+///
 /// 🚨THE WHOLE SUITE IS CUT LIKE ANY SELECTION. An empty command is the
 /// whole suite, so the whole suite once went out as one command with the
 /// collector's pins in it ([partitionByTag]) — and the parked-transform
@@ -1061,14 +1068,20 @@ List<String> nextBatch(
   required int suites,
   required bool inTheLine,
   bool Function(List<String> batch) fits = _fitsTheCommandLine,
-}) => timedBatches(
-  left,
-  known,
-  work: inTheLine
-      ? suites * math.max(kBatchWall, longestOf(left, known))
-      : workOf(left, known) + 1,
-  fits: fits,
-).first;
+}) {
+  final soonOver = inTheLine && suites == 1
+      ? [for (final f in left) if (longestOf([f], known) <= kBatchWall) f]
+      : const <String>[];
+  final from = soonOver.isEmpty ? left : soonOver;
+  return timedBatches(
+    from,
+    known,
+    work: inTheLine
+        ? suites * math.max(kBatchWall, longestOf(from, known))
+        : workOf(from, known) + 1,
+    fits: fits,
+  ).first;
+}
 
 /// Runs [files] batch by batch ([partitionByTag]), kind by kind in
 /// [kRunOrder]: each cut as it goes to the suites each batch is given
