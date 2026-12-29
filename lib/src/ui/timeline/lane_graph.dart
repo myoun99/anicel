@@ -193,6 +193,7 @@ class TimelineGraphSeat {
     required this.lanes,
     required this.picked,
     required this.pinned,
+    this.parts = const {},
   });
 
   /// The group's view-state key (`laneGroupKey`): a header's — or, on the
@@ -205,8 +206,13 @@ class TimelineGraphSeat {
   /// them — what its rows and its picture each read the drawn lanes off.
   final List<String> lanes;
 
-  /// Those of [lanes] in the row selection, in the same order.
+  /// Those of [lanes] in the row selection — a part's row standing for those
+  /// under it ([parts]) — in the same order.
   final List<String> picked;
+
+  /// Those of [lanes] under each PART's row of the group (`EffectPart`), by
+  /// its id: that row has no line of its own.
+  final Map<String, List<String>> parts;
 
   /// Those of [lanes] pinned to every graph ([LaneGraphsView.pinned]), in
   /// the same order.
@@ -219,7 +225,11 @@ class TimelineGraphSeat {
       other.graph == graph &&
       listEquals(other.lanes, lanes) &&
       listEquals(other.picked, picked) &&
-      listEquals(other.pinned, pinned);
+      listEquals(other.pinned, pinned) &&
+      listEquals([...other.parts.keys], [...parts.keys]) &&
+      parts.entries.every(
+        (part) => listEquals(other.parts[part.key], part.value),
+      );
 
   @override
   int get hashCode => Object.hash(
@@ -228,5 +238,6 @@ class TimelineGraphSeat {
     Object.hashAll(lanes),
     Object.hashAll(picked),
     Object.hashAll(pinned),
+    Object.hashAll(parts.keys),
   );
 }
