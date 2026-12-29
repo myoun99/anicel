@@ -1,8 +1,9 @@
-//! A place beneath the app's window on iOS: a layer of Core Animation's
-//! beneath Flutter's view, which is handed pixel buffers outright. The layer
-//! is the plugin's to make and to show on (darwin/Classes/
-//! GpuEnginePlugin.m, `gpu_engine_beneath_*`): views are UIKit's, on its
-//! thread, and asked for by name, as the plugin asks for the engine's.
+//! A place beneath the app's window on iOS and macOS: a layer of Core
+//! Animation's beneath Flutter's view, which is handed pixel buffers
+//! outright. The layer is the plugin's to make and to show on
+//! (darwin/Classes/GpuEnginePlugin.m, `gpu_engine_beneath_*`): views are
+//! UIKit's and AppKit's, on the main thread, and asked for by name, as the
+//! plugin asks for the engine's.
 
 use std::ffi::{CStr, c_void};
 use std::ptr::NonNull;
@@ -99,14 +100,14 @@ pub struct Beneath {
 }
 
 // SAFETY: shown on from any thread, one at a time ([`Self::up`]), and let go
-// of once; the plugin goes to UIKit's thread itself.
+// of once; the plugin goes to the main thread itself.
 unsafe impl Send for Beneath {}
 // SAFETY: as above.
 unsafe impl Sync for Beneath {}
 
 impl Beneath {
-    /// None where the app shows no view of Flutter's. ⚠️Asked on UIKit's
-    /// thread, which on iOS is Dart's.
+    /// None where the app shows no view of Flutter's. ⚠️Asked on the main
+    /// thread, which on both is Dart's (GpuEnginePlugin.m, `gTextures`).
     pub fn the_app() -> Option<Self> {
         // SAFETY: the plugin's, which answers null on another thread.
         let beneath = NonNull::new(unsafe { (shim()?.new)() })?;

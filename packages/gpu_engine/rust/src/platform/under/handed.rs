@@ -1,6 +1,6 @@
 //! The screen beneath the app's window where the compositor shows a buffer as
-//! it is (Android and iOS, `display::Beneath`): the app's own surface handed
-//! over, with its place.
+//! it is (Android, iOS and macOS, `display::Beneath`): the app's own surface
+//! handed over, with its place.
 //!
 //! 🚨THE SURFACE ITSELF, AND NO COPY OF IT: a step of a stroke draws what it
 //! changed alone, and nothing beneath the window passes over the rest. 관제
