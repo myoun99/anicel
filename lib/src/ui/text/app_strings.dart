@@ -534,6 +534,8 @@ enum AppStrings {
   String get seReadingOld => _s('seReadingOld');
   String get seReadingToDraft => _s('seReadingToDraft');
   String get seLinesReadInProject => _s('seLinesReadInProject');
+  String get seLineStartLabel => _s('seLineStartLabel');
+  String get seLineLengthLabel => _s('seLineLengthLabel');
   String get seDialogueOffsetLabel => _s('seDialogueOffsetLabel');
   String get seKomaPerGlyphLabel => _s('seKomaPerGlyphLabel');
   String get seLinkedAudioLabel => _s('seLinkedAudioLabel');
@@ -3314,6 +3316,8 @@ enum AppStrings {
     'seReadingOld': 'The dialogue changed after this reading was written',
     'seReadingToDraft': 'Back to the draft',
     'seLinesReadInProject': 'SE blocks: dialogue for the sheet',
+    'seLineStartLabel': 'Start (from the panel)',
+    'seLineLengthLabel': 'Length',
     'seDialogueOffsetLabel': 'Dialogue offset',
     'seKomaPerGlyphLabel': 'Frames per character',
     'seLinkedAudioLabel': 'Linked audio',
@@ -5385,6 +5389,8 @@ enum AppStrings {
     'seReadingOld': '読みを書いた後でセリフが変わりました',
     'seReadingToDraft': '下書きに戻す',
     'seLinesReadInProject': 'SEブロック：セリフ（シート表示用）',
+    'seLineStartLabel': '開始（パネルの頭から）',
+    'seLineLengthLabel': '長さ',
     'seDialogueOffsetLabel': 'セリフのオフセット',
     'seKomaPerGlyphLabel': '1文字のコマ数',
     'seLinkedAudioLabel': 'リンクされた音声',
@@ -8640,6 +8646,8 @@ enum AppStrings {
     'seReadingOld': '이 읽기를 쓴 뒤에 대사가 바뀌었습니다',
     'seReadingToDraft': '초안으로 되돌리기',
     'seLinesReadInProject': 'SE 블록: 대사(시트 표시용)',
+    'seLineStartLabel': '시작 (패널 처음에서)',
+    'seLineLengthLabel': '길이',
     'seDialogueOffsetLabel': '대사 오프셋',
     'seKomaPerGlyphLabel': '글자별 코마',
     'seLinkedAudioLabel': '링크된 오디오',
@@ -11921,6 +11929,8 @@ enum AppStrings {
     'seReadingOld': 'Le dialogue a changé après l’écriture de cette lecture',
     'seReadingToDraft': 'Revenir au brouillon',
     'seLinesReadInProject': 'Blocs SE : dialogue pour la feuille',
+    'seLineStartLabel': 'Début (depuis la vignette)',
+    'seLineLengthLabel': 'Durée',
     'seDialogueOffsetLabel': 'Décalage du dialogue',
     'seKomaPerGlyphLabel': 'Images par caractère',
     'seLinkedAudioLabel': 'Audio lié',
@@ -15445,6 +15455,8 @@ enum AppStrings {
     'seReadingOld': '写下读音后台词已更改',
     'seReadingToDraft': '恢复为草稿',
     'seLinesReadInProject': 'SE块：台词（摄影表显示用）',
+    'seLineStartLabel': '开始（从分镜格开头）',
+    'seLineLengthLabel': '长度',
     'seDialogueOffsetLabel': '台词偏移',
     'seKomaPerGlyphLabel': '每字帧数',
     'seLinkedAudioLabel': '已链接音频',
@@ -18593,6 +18605,8 @@ enum AppStrings {
     'seReadingOld': '寫下讀音後台詞已變更',
     'seReadingToDraft': '恢復為草稿',
     'seLinesReadInProject': 'SE區塊：台詞（攝影表顯示用）',
+    'seLineStartLabel': '開始（從分鏡格開頭）',
+    'seLineLengthLabel': '長度',
     'seDialogueOffsetLabel': '台詞偏移',
     'seKomaPerGlyphLabel': '每字影格數',
     'seLinkedAudioLabel': '已連結音訊',

@@ -43,6 +43,10 @@ int audioOffsetInFile(int offset, {required int? fileFrames}) => math.max(
   fileFrames == null ? offset : math.min(offset, fileFrames - 1),
 );
 
+/// Where a line stands and how long it is, in frames: [start] counted from
+/// the head of the conte panel it starts in (`SeEntries.panelStartOf`).
+typedef SeLinePlace = ({int start, int length});
+
 /// What the SE instance dialog resolved to: the (possibly empty) speaker
 /// name, the dialogue text, and the sounds the user took off.
 class SeInstanceDialogResult {
@@ -50,6 +54,7 @@ class SeInstanceDialogResult {
     required this.seName,
     required this.dialogue,
     this.seTypes = SeLineTypes.allOn,
+    this.place = const (start: 0, length: 1),
     this.spacing = SeDialogueSpacing.standard,
     this.reading,
     this.unlinkedAudioTokens = const {},
@@ -63,6 +68,9 @@ class SeInstanceDialogResult {
   /// The line's delivery in each cut it plays in (I-20, F-386) — ON / OFF /
   /// MONO, as the window showed them ([SeLineTypes.shownIn]).
   final SeLineTypes seTypes;
+
+  /// Where the line stands and how long it is.
+  final SeLinePlace place;
 
   /// Where the line's glyphs stand on the block (F-496 ③).
   final SeDialogueSpacing spacing;
@@ -106,6 +114,7 @@ class SeInstanceDialog extends StatefulWidget {
     this.initialCutId,
     this.creating = false,
     this.linkedAudio = const [],
+    this.initialPlace = const (start: 0, length: 1),
     this.initialSpacing = SeDialogueSpacing.standard,
     this.initialReading,
     this.frameRate = ProjectFrameRate.fps24,
@@ -124,6 +133,8 @@ class SeInstanceDialog extends StatefulWidget {
   /// The reading a hand wrote for the line (I-217-Q2), or null for the
   /// draft.
   final SeReading? initialReading;
+
+  final SeLinePlace initialPlace;
 
   /// The deliveries the block has (I-20, F-386) — ON for one that never
   /// chose.
@@ -244,6 +255,9 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
   /// The deliveries picked in this sitting, applied on OK.
   late SeLineTypes _seTypes = widget.initialSeTypes;
 
+  /// The place given in this sitting, applied on OK.
+  late SeLinePlace _place = widget.initialPlace;
+
   /// The glyphs' spacing given in this sitting, applied on OK — what its
   /// counts show, so a koma per glyph moved under one shows the one the
   /// spacing keeps ([SeDialogueSpacing]).
@@ -270,6 +284,7 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
         seName: _seNameController.text.trim(),
         dialogue: _dialogue,
         seTypes: _seTypes.shownIn([for (final cut in widget.cuts) cut.id]),
+        place: _place,
         spacing: _spacing,
         reading: _hand,
         unlinkedAudioTokens: Set.unmodifiable(_unlinked),
@@ -369,46 +384,63 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
     );
   }
 
-  // 🗣️F-496 ③ (유저 2026-10-28): 「대사 오프셋/글자별 코마 기능 … 글자별
-  // 코마는 기본값 3코마, 오프셋은 기본값 0(1코마째부터 시작)」 — each a count
-  // of frames, typed in the app's one count field (I-24: 「여러곳에서 쓰일테니
-  // 공용화」).
-  Widget _spacingField(AppStrings strings) {
-    Widget count(
-      String keyPrefix,
-      String label,
-      int shown,
-      SeDialogueSpacing Function(int count) given,
-    ) => Expanded(
+  /// Two counts of frames beside each other, each given in the app's one
+  /// count field (I-24: 「여러곳에서 쓰일테니 공용화」).
+  Widget _counts(_SeCount first, _SeCount second) {
+    Widget field(_SeCount count) => Expanded(
       child: FrameCountField(
-        keyPrefix: keyPrefix,
-        label: label,
+        keyPrefix: count.keyPrefix,
+        label: count.label,
         framesPerSecond: widget.frameRate.countingBase,
         initialEntry: AppFrameCountSettings.settings.value.lastEntry,
-        count: shown,
+        count: count.shown,
         onEntryChanged: widget.onCountEntryChanged,
-        onChanged: (count) => setState(() => _spacing = given(count)),
+        onChanged: (to) => setState(() => count.give(to)),
       ),
     );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        count(
-          'se-dialogue-offset',
-          strings.seDialogueOffsetLabel,
-          _spacing.offset,
-          (offset) => _spacing.copyWith(offset: offset),
-        ),
-        const SizedBox(width: 12),
-        count(
-          'se-koma-per-glyph',
-          strings.seKomaPerGlyphLabel,
-          _spacing.komaPerGlyph,
-          (koma) => _spacing.copyWith(komaPerGlyph: koma),
-        ),
-      ],
+      children: [field(first), const SizedBox(width: 12), field(second)],
     );
   }
+
+  // 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper): 「현재
+  // 편집창은 시간은 조절안하니까 추가로 se블록의 시간도 조절할수있는 항목
+  // 넣고 … 패널 기준 시작위치항목도 넣자」 · 「끝은 끝 시간을 정하는게아니라
+  // 길이이도록. 즉 시작 0+3이고 길이 2+0이면 패널기준 0+3위치에서 2+0의
+  // 블록이 생기는거지」 — so the start moves the line whole.
+  Widget _placeField(AppStrings strings) => _counts(
+    (
+      keyPrefix: 'se-line-start',
+      label: strings.seLineStartLabel,
+      shown: _place.start,
+      give: (start) => _place = (start: start, length: _place.length),
+    ),
+    (
+      keyPrefix: 'se-line-length',
+      label: strings.seLineLengthLabel,
+      shown: _place.length,
+      give: (length) =>
+          _place = (start: _place.start, length: math.max(1, length)),
+    ),
+  );
+
+  // 🗣️F-496 ③ (유저 2026-10-28): 「대사 오프셋/글자별 코마 기능 … 글자별
+  // 코마는 기본값 3코마, 오프셋은 기본값 0(1코마째부터 시작)」.
+  Widget _spacingField(AppStrings strings) => _counts(
+    (
+      keyPrefix: 'se-dialogue-offset',
+      label: strings.seDialogueOffsetLabel,
+      shown: _spacing.offset,
+      give: (offset) => _spacing = _spacing.copyWith(offset: offset),
+    ),
+    (
+      keyPrefix: 'se-koma-per-glyph',
+      label: strings.seKomaPerGlyphLabel,
+      shown: _spacing.komaPerGlyph,
+      give: (koma) => _spacing = _spacing.copyWith(komaPerGlyph: koma),
+    ),
+  );
 
   Widget _linkedAudioField(AppStrings strings) {
     final theme = Theme.of(context);
@@ -540,6 +572,8 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
           const SizedBox(height: 12),
           _readingField(strings),
           const SizedBox(height: 12),
+          _placeField(strings),
+          const SizedBox(height: 12),
           _spacingField(strings),
           const SizedBox(height: 12),
           _linkedAudioField(strings),
@@ -549,3 +583,11 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
     );
   }
 }
+
+/// One count of the window: what it shows, and what a hand's count does.
+typedef _SeCount = ({
+  String keyPrefix,
+  String label,
+  int shown,
+  void Function(int count) give,
+});

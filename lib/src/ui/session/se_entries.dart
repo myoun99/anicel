@@ -3,15 +3,20 @@ import 'dart:ui' show Offset;
 
 import '../../services/project_lookup.dart'
     show projectLayersWithOwners, requireCut, requireLayerAnywhere;
+import '../../models/block_row_swap.dart' show LandingSwapsThem;
+import '../../models/conte_group.dart' show contePanelsOf;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/dialogue_reading.dart';
+import '../../models/drawing_block_move.dart' show planDrawingRangeMove;
+import '../../models/layer.dart' show Layer;
 import '../../models/se_dialogue_spacing.dart';
 import '../../models/se_line_type.dart';
-import '../../models/timeline_coverage.dart' show coveringDrawingBlockAt;
+import '../../models/timeline_coverage.dart'
+    show TimelineDrawingBlock, coveringDrawingBlockAt;
 import '../../models/track.dart';
 import '../../models/track_frame_axis.dart';
 import '../../models/track_transform_lane_carrier.dart' show trackWearing;
@@ -309,9 +314,7 @@ class SeEntries {
     int globalFrame,
   ) {
     final project = _project.repository.requireProject();
-    final row = projectLayersWithOwners(
-      project,
-    ).where((owned) => owned.layer.id == layerId).firstOrNull;
+    final row = _owned(layerId);
     final block = row == null
         ? null
         : coveringDrawingBlockAt(row.layer.timeline, globalFrame);
@@ -330,6 +333,102 @@ class SeEntries {
       atFrame: axis.cutsIn(globalFrame, globalFrame + 1).firstOrNull,
     );
   }
+
+  /// Where the conte panel that plays at frame [frame] of the track of the
+  /// SE row [layerId] starts on it — what a line's start is counted from
+  /// where its window gives it: a cut with no conte is one panel
+  /// ([contePanelsOf]), and where no cut plays it is the track's start.
+  int panelStartOf(LayerId layerId, int frame) {
+    final track = _trackOf(layerId);
+    final entry = track == null
+        ? null
+        : _projectSettings
+              .axisForTrack(track.id)
+              .entries
+              .where((entry) => entry.lays(frame))
+              .firstOrNull;
+    if (entry == null) {
+      return 0;
+    }
+    final intoCut = frame - entry.startFrame;
+    final panel = contePanelsOf(
+      entry.cut,
+    ).where((panel) => panel.covers(intoCut)).firstOrNull;
+    return entry.startFrame + (panel?.startIndex ?? 0);
+  }
+
+  /// Stands the line [block] of the SE row [layerId] — in the track's
+  /// frames — at [start], [length] long: slid along its row as a hand
+  /// slides it ([planDrawingRangeMove]) and timed as its comma is. One
+  /// undo, and none where it stands so already.
+  void placeSeLine(
+    LayerId layerId,
+    TimelineDrawingBlock block, {
+    required int start,
+    required int length,
+  }) {
+    final before = _owned(layerId)?.layer;
+    if (before == null) {
+      return;
+    }
+    final controller = _controllers.timelineController;
+    Layer timed(Layer row, int at) =>
+        controller.retimedLayerForBlocks(
+          layer: row,
+          newLengthByStart: {at: length},
+        ) ??
+        row;
+    // The shorter of its two lengths is the one it slides at, so the lines
+    // beside it stop it no sooner than they have to.
+    final shorter = length < block.length;
+    final slid = _slidTo(
+      shorter ? timed(before, block.startIndex) : before,
+      from: block.startIndex,
+      length: math.min(length, block.length),
+      to: start,
+    );
+    final after = shorter ? slid.row : timed(slid.row, slid.start);
+    if (after == before) {
+      return;
+    }
+    _followTheBand(
+      () => controller.commitLayerTimelineDrags([
+        (before: before, after: after),
+      ], description: 'Time SE line'),
+    );
+    _changes.notifyChanged();
+  }
+
+  /// [row] with the block [length] long at [from] slid to [to], as far as
+  /// the lines beside it let it go — and where that is.
+  ({Layer row, int start}) _slidTo(
+    Layer row, {
+    required int from,
+    required int length,
+    required int to,
+  }) {
+    final bank = _controllers.timelineController.bankLanesOf(row.id);
+    final plan = planDrawingRangeMove(
+      source: row,
+      target: row,
+      rangeStartIndex: from,
+      rangeEndIndexExclusive: from + length,
+      frameDelta: to - from,
+      sourceBank: bank,
+      landing: LandingSwapsThem(bank),
+    );
+    return plan == null
+        ? (row: row, start: from)
+        : (row: plan.sourceAfter, start: plan.destinationStartIndex);
+  }
+
+  ({Track track, Layer layer})? _owned(LayerId layerId) =>
+      projectLayersWithOwners(_project.repository.requireProject())
+          .where((owned) => owned.layer.id == layerId)
+          .map((owned) => (track: owned.track, layer: owned.layer))
+          .firstOrNull;
+
+  Track? _trackOf(LayerId layerId) => _owned(layerId)?.track;
 
   /// Creates an SE entry at the current cell carrying [name] (the sheet's
   /// dialogue text) and the optional [seName] (speaker/effect, the accent
