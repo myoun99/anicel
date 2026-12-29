@@ -704,6 +704,18 @@ LayerEffect effectKeyedAt(
   return next;
 }
 
+/// [effect] with its colour [colorId] keyed [argb] at [frame] — as one
+/// picked in its lane is ([effectsWithLaneValueEdited]).
+LayerEffect effectColouredAt(
+  LayerEffect effect,
+  int frame,
+  String colorId,
+  int argb,
+) => effect.withColor(
+  colorId,
+  effect.colors[colorId]!.withKey(frame, argb),
+);
+
 /// [mask] at [frame] as the canvas has it — drawn there, or its box or one
 /// of its corners dragged: each value handed keyed there, as one typed into
 /// its lane is ([effectsWithLaneValueEdited]).

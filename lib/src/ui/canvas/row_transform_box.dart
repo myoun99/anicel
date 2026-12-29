@@ -101,17 +101,39 @@ typedef RowBoxKnob = ({CanvasPoint at, RowBoxLanding<CanvasPoint> landing});
 
 /// A mark one of an effect's values is taken by on the canvas: standing
 /// [at], drawn in [shape] that far [aside] on screen where another stands
-/// there (`marksKeptApart`), and where it lands carried ([landing]).
+/// there (`marksKeptApart`), a strip full as far as [share] and a colour to
+/// take in [colour], and where it lands carried ([landing]).
 typedef RowBoxMark = ({
   HandleMarkShape shape,
   CanvasPoint at,
   Offset aside,
+  double share,
+  Color? colour,
   RowBoxLanding<CanvasPoint> landing,
 });
 
 /// A line drawn under a box's marks for the hand to see what they are of,
 /// point by point on the canvas.
-typedef RowBoxGuide = ({List<CanvasPoint> line, bool closed, bool dashed});
+typedef RowBoxGuide = ({
+  List<CanvasPoint> line,
+  bool closed,
+  RowBoxGuideInk ink,
+});
+
+/// How a guide is drawn.
+enum RowBoxGuideInk {
+  whole(null),
+
+  /// The edge of what fades out there.
+  soft(DashPattern(on: 4, off: 3)),
+
+  /// Back from a mark drawn aside to its own place.
+  leader(DashPattern(on: 1.5, off: 2.5));
+
+  const RowBoxGuideInk(this.dashes);
+
+  final DashPattern? dashes;
+}
 
 /// Which presses a box takes ([RowTransformBox.presses]).
 ///
@@ -362,32 +384,7 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     };
   }
 
-  /// The marks where they are drawn.
-  List<({HandleMarkShape shape, Offset at})> get _screenMarks => [
-    for (final (:shape, :at, :aside, landing: _) in widget.marks)
-      (shape: shape, at: widget.viewport.canvasToViewportOffset(at) + aside),
-  ];
-
-  /// The lines under them — and from a mark drawn [RowBoxMark.aside] back to
-  /// its own place.
-  List<BoxGuideChrome> get _screenGuides {
-    final onScreen = widget.viewport.canvasToViewportOffset;
-    return [
-      for (final (:line, :closed, :dashed) in widget.guides)
-        (
-          line: [for (final at in line) onScreen(at)],
-          closed: closed,
-          dashes: dashed ? _guideDashes : null,
-        ),
-      for (final (:at, :aside, shape: _, landing: _) in widget.marks)
-        if (aside != Offset.zero)
-          (
-            line: [onScreen(at), onScreen(at) + aside],
-            closed: false,
-            dashes: _leaderDashes,
-          ),
-    ];
-  }
+  _LooseMark? _loose;
 
   List<Offset> get _crossesOnScreen => [
     for (final cross in widget.crosses)
@@ -422,7 +419,10 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     local,
     crosses: _crossesOnScreen,
     handles: _screenHandles,
-    marks: _screenMarks,
+    marks: [
+      for (final mark in _marksOnScreen(widget, _loose))
+        (shape: mark.shape, at: mark.at),
+    ],
     tangents: [
       for (final knob in _knobs)
         widget.viewport.canvasToViewportOffset(knob.at),
@@ -487,6 +487,12 @@ class _RowTransformBoxState extends State<RowTransformBox> {
         widget.points[handle],
       _ => null,
     };
+    _loose = switch (hit) {
+      (press: BoxPress.mark, :final handle)
+          when widget.marks[handle].shape == HandleMarkShape.pick =>
+        (index: handle, at: widget.marks[handle].at),
+      _ => null,
+    };
     _press = local;
     _commit = null;
     _turned = 0;
@@ -545,6 +551,11 @@ class _RowTransformBoxState extends State<RowTransformBox> {
       case BoxPress.handle when _knobStart != null:
       case BoxPress.mark || BoxPress.tangent:
         final knob = _knobStart!;
+        if (_loose case (:final index, at: _)?) {
+          final by = _movedTravel(local);
+          final at = CanvasPoint(x: knob.at.x + by.x, y: knob.at.y + by.y);
+          setState(() => _loose = (index: index, at: at));
+        }
         _carry(knob.landing, knob.at, local);
       case BoxPress.handle:
         switch (widget.scale!) {
@@ -705,6 +716,7 @@ class _RowTransformBoxState extends State<RowTransformBox> {
   void _end() {
     final grabbed = _grab != null;
     final commit = _commit;
+    _putBack();
     _grab = null;
     _start = null;
     _commit = null;
@@ -715,8 +727,16 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     }
   }
 
+  /// A mark the hand carried off ([_loose]), back where it stands.
+  void _putBack() {
+    if (_loose != null) {
+      setState(() => _loose = null);
+    }
+  }
+
   void _cancel() {
     final grabbed = _grab != null;
+    _putBack();
     _grab = null;
     _start = null;
     _commit = null;
@@ -854,8 +874,8 @@ class _RowTransformBoxState extends State<RowTransformBox> {
                     widget.viewport.canvasToViewportOffset(at),
                 ],
                 tangents: _screenTangents,
-                guides: _screenGuides,
-                marks: _screenMarks,
+                guides: _guidesOnScreen(widget),
+                marks: _marksOnScreen(widget, _loose),
                 color: AppColors.accent,
                 underHand: underHand,
               ),
@@ -870,10 +890,54 @@ class _RowTransformBoxState extends State<RowTransformBox> {
   }
 }
 
-/// How a guide of a soft edge is dashed, and the line back from a mark drawn
-/// aside: on, then off.
-const DashPattern _guideDashes = DashPattern(on: 4, off: 3);
-const DashPattern _leaderDashes = DashPattern(on: 1.5, off: 2.5);
+/// Where the hand has carried a mark that goes with it and keeps no place
+/// of its own there — a colour to take ([HandleMarkShape.pick]), back at
+/// its place once let go.
+typedef _LooseMark = ({int index, CanvasPoint at});
+
+/// A mark where it is drawn, and what it shows ([RowBoxMark]).
+typedef _ScreenMark = ({
+  HandleMarkShape shape,
+  Offset at,
+  double share,
+  Color? colour,
+});
+
+/// The marks of [box] where they are drawn, the [loose] one in the hand.
+List<_ScreenMark> _marksOnScreen(RowTransformBox box, _LooseMark? loose) => [
+  for (final (index, mark) in box.marks.indexed)
+    (
+      shape: mark.shape,
+      at:
+          box.viewport.canvasToViewportOffset(
+            loose?.index == index ? loose!.at : mark.at,
+          ) +
+          mark.aside,
+      share: mark.share,
+      colour: mark.colour,
+    ),
+];
+
+/// The lines under the marks of [box] — and from one drawn
+/// [RowBoxMark.aside] back to its own place.
+List<BoxGuideChrome> _guidesOnScreen(RowTransformBox box) {
+  final onScreen = box.viewport.canvasToViewportOffset;
+  return [
+    for (final (:line, :closed, :ink) in box.guides)
+      (
+        line: [for (final at in line) onScreen(at)],
+        closed: closed,
+        dashes: ink.dashes,
+      ),
+    for (final mark in box.marks)
+      if (mark.aside != Offset.zero)
+        (
+          line: [onScreen(mark.at), onScreen(mark.at) + mark.aside],
+          closed: false,
+          dashes: RowBoxGuideInk.leader.dashes,
+        ),
+  ];
+}
 
 /// A box has four edges, and their middles are listed after its four
 /// corners: top, right, bottom, left.
@@ -949,7 +1013,7 @@ class _RowBoxPainter extends CustomPainter with RepaintOnProps {
   final List<Offset> outline;
   final List<BoxTangentChrome> tangents;
   final List<BoxGuideChrome> guides;
-  final List<({HandleMarkShape shape, Offset at})> marks;
+  final List<_ScreenMark> marks;
   final Color color;
 
   /// The handle or the knob the hand is on ([MarkUnderHand]).
@@ -979,14 +1043,15 @@ class _RowBoxPainter extends CustomPainter with RepaintOnProps {
       underHand: hand?.press == BoxPress.handle ? hand!.handle : null,
     );
     paintBoxGuides(canvas, guides, color: color);
-    for (final (index, (:shape, :at)) in marks.indexed.toList().reversed) {
+    for (final (index, mark) in marks.indexed.toList().reversed) {
       paintHandleMark(
         canvas,
-        at,
-        shape: shape,
+        mark.at,
+        shape: mark.shape,
         underHand: hand?.press == BoxPress.mark && hand!.handle == index,
-        fill: Colors.white,
+        fill: mark.colour ?? Colors.white,
         ink: color,
+        share: mark.share,
       );
     }
     for (final cross in crosses) {
