@@ -14,6 +14,7 @@ class AudioRecording {
     required this.channels,
     required this.sampleRate,
     required this.droppedFrames,
+    this.microphone = TakeMicrophone.asChosen,
   });
 
   /// Interleaved float32, exactly as captured — the device's own channel
@@ -29,8 +30,24 @@ class AudioRecording {
   /// bug forever after.
   final int droppedFrames;
 
+  /// Which microphone it is of.
+  final TakeMicrophone microphone;
+
   /// Samples per channel.
   int get length => channels <= 0 ? 0 : samples.length ~/ channels;
+}
+
+/// Which microphone a take is of, beside the one the settings name.
+enum TakeMicrophone {
+  /// That one, all through.
+  asChosen,
+
+  /// The system default, from the start or from where that one went: the
+  /// take is whole, and sounds of another microphone.
+  standIn,
+
+  /// None, from where that one went: the take stops there.
+  gone,
 }
 
 /// The guide-voice recorder (AUDIO-PRO R5): drains the C capture ring on a
@@ -59,6 +76,7 @@ class AudioRecorder {
   final List<Float32List> _chunks = [];
   int _channels = 0;
   int _sampleRate = 0;
+  TakeMicrophone _microphone = TakeMicrophone.asChosen;
 
   /// The capture's line through its stair — the playback's own reading
   /// ([DeviceClockLine]), so the two clocks a take is placed by are read
@@ -103,6 +121,7 @@ class AudioRecorder {
     _sampleRate = rate;
     _line.arm(deviceRate: rate, carriesFor: device.captureLatencySamples);
     _chunks.clear();
+    _microphone = TakeMicrophone.asChosen;
     // One second of scratch: far more than a 30 ms drain ever needs, so
     // the inner loop below almost always finishes in one read.
     _scratchFloats = rate * (_channels <= 0 ? 1 : _channels);
@@ -116,6 +135,11 @@ class AudioRecorder {
     final scratch = _scratch;
     if (device == null || scratch == null) {
       return;
+    }
+    if (!device.captureIsOpen) {
+      _microphone = TakeMicrophone.gone;
+    } else if (device.captureStandsIn) {
+      _microphone = TakeMicrophone.standIn;
     }
     while (true) {
       final got = device.captureRead(scratch, _scratchFloats);
@@ -187,6 +211,7 @@ class AudioRecorder {
       channels: _channels,
       sampleRate: _sampleRate,
       droppedFrames: droppedFrames,
+      microphone: _microphone,
     );
   }
 

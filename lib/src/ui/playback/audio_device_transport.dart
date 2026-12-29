@@ -675,14 +675,8 @@ class AudioDeviceTransport {
     _stopDevice();
     _without.value = const PlaysWithout(output: true);
     controller.goOnByTheWallClock();
-    unawaited(
-      openAudioOutputAhead(
-        device,
-        sampleRate: conformStore.projectSampleRate,
-        preferredName: resolveOutputDeviceName?.call(),
-        anew: true,
-      ),
-    );
+    device.takenToStand();
+    openAhead();
     return ClockReading(globalFrame: controller.playlistFrame);
   }
 

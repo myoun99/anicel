@@ -1530,6 +1530,31 @@ void main() {
       await pumpEventQueue();
     });
 
+    // 관제 2026-12-30: 「블루투스가 처음 소리를 내기까지의 느린 시작을
+    // 멈춘 장치로 잘못 보지 않는지」.
+    test('🚨a device slow to begin is waited for, and heard', () async {
+      final (device, transport) = await onTheHeadset();
+      device.debugNullHeadset(connected: true, still: true);
+      controller.play(scope: PlaybackScope.activeCut, startGlobalFrame: 3);
+      final pressed = device.clockNowMicros;
+      await pollUntil(() {
+        expect(transport.clockStatus()?.globalFrame, 3);
+        return device.clockNowMicros - pressed > 1200000;
+      });
+      device.debugNullHeadset(connected: true);
+      expect(
+        await pollUntil(
+          () => (transport.clockStatus()?.globalFrame ?? 0) >= 5,
+          patience: deviceStoppedAfter,
+        ),
+        isTrue,
+      );
+      expect(transport.carryingPlayback, isTrue, reason: 'with its sound');
+      expect(transport.outputRefused, isFalse);
+      controller.stop();
+      await pumpEventQueue();
+    });
+
     test('🚨a device whose clock stands holds no run: it goes on without '
         'sound, and says so', () async {
       final (device, transport) = await onTheHeadset();

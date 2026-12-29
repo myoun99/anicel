@@ -364,6 +364,11 @@ enum AppStrings {
   String get recordMicPermissionDenied => _s('recordMicPermissionDenied');
   String get recordMicNotAllowed => _s('recordMicNotAllowed');
 
+  /// A take whose microphone went ([TakeMicrophone]): the default went on
+  /// with it, or nothing did.
+  String get recordMicStandIn => _s('recordMicStandIn');
+  String get recordMicGone => _s('recordMicGone');
+
   // --- Capture chain (REC1-D) ---
   String get recordTakeClipped => _s('recordTakeClipped');
   String get recordClipMarkerTooltip => _s('recordClipMarkerTooltip');
@@ -3205,6 +3210,9 @@ enum AppStrings {
         'Microphone access is off — allow it for Anicel in Settings.',
     'recordMicNotAllowed':
         'The microphone is not allowed — turn on Preferences ▸ Audio ▸ Allow microphone.',
+    'recordMicStandIn':
+        'The chosen microphone is not connected — the take was recorded with the system default.',
+    'recordMicGone': 'The microphone went away — the take stops where it did.',
     'recordTakeClipped': 'The take clipped — the red corner marks the block.',
     'recordClipMarkerTooltip': 'This take clipped (recorded too hot)',
     'tlTransitionCrossingWarning': 'Crosses the cut boundary — not applied',
@@ -5272,6 +5280,8 @@ enum AppStrings {
     'recordMicOpenFailed': 'マイクを開けませんでした — 環境設定▸オーディオとOSのマイク権限を確認してください。',
     'recordMicPermissionDenied': 'マイクへのアクセスがオフです — 設定でAnicelのマイクを許可してください。',
     'recordMicNotAllowed': 'マイクが許可されていません — 環境設定▸オーディオ▸「マイクを許可」をオンにしてください。',
+    'recordMicStandIn': '選んだマイクが接続されていないため、システム既定のマイクで録音しました。',
+    'recordMicGone': 'マイクの接続が切れました — テイクはそこまでです。',
     'recordTakeClipped': 'テイクがクリッピングしました — ブロックの赤い角が目印です。',
     'recordClipMarkerTooltip': 'このテイクはクリッピングしています（入力過大）',
     'tlTransitionCrossingWarning': 'カット境界を越えています — 適用されません',
@@ -8522,6 +8532,8 @@ enum AppStrings {
     'recordMicOpenFailed': '마이크를 열 수 없습니다 — 환경설정▸오디오와 OS 마이크 권한을 확인하세요.',
     'recordMicPermissionDenied': '마이크 접근이 꺼져 있습니다 — 설정에서 Anicel의 마이크를 허용하세요.',
     'recordMicNotAllowed': '마이크가 허용되어 있지 않습니다 — 환경설정▸오디오▸「마이크 허용」을 켜세요.',
+    'recordMicStandIn': '선택한 마이크가 연결되어 있지 않아 시스템 기본 마이크로 녹음했습니다.',
+    'recordMicGone': '마이크 연결이 끊겼습니다 — 테이크는 거기까지입니다.',
     'recordTakeClipped': '테이크에 클리핑이 감지되었습니다 — 블록의 빨간 모서리가 표시입니다.',
     'recordClipMarkerTooltip': '이 테이크는 클리핑되었습니다(입력 과대)',
     'tlTransitionCrossingWarning': '컷 경계를 넘어 적용되지 않습니다',
@@ -11794,6 +11806,9 @@ enum AppStrings {
         'L\'accès au micro est désactivé — autorisez-le pour Anicel dans les Réglages.',
     'recordMicNotAllowed':
         'Le micro n\'est pas autorisé — activez Préférences ▸ Audio ▸ Autoriser le micro.',
+    'recordMicStandIn':
+        'Le micro choisi n\'est pas connecté — la prise a été enregistrée avec le micro par défaut du système.',
+    'recordMicGone': 'Le micro a été déconnecté — la prise s\'arrête là.',
     'recordTakeClipped': 'La prise a saturé — le coin rouge marque le bloc.',
     'recordClipMarkerTooltip': 'Prise saturée (niveau trop fort)',
     'tlTransitionCrossingWarning': 'Dépasse la limite du plan — non appliqué',
@@ -15321,6 +15336,8 @@ enum AppStrings {
     'recordMicOpenFailed': '无法打开麦克风 — 请检查偏好设置▸音频以及系统麦克风权限。',
     'recordMicPermissionDenied': '麦克风访问已关闭 — 请在设置中允许 Anicel 使用麦克风。',
     'recordMicNotAllowed': '未允许使用麦克风 — 请在偏好设置▸音频中打开「允许麦克风」。',
+    'recordMicStandIn': '所选麦克风未连接 — 已使用系统默认麦克风录制。',
+    'recordMicGone': '麦克风已断开 — 录音到此为止。',
     'recordTakeClipped': '录音发生削波 — 块上的红角为标记。',
     'recordClipMarkerTooltip': '该录音已削波（电平过高）',
     'tlTransitionCrossingWarning': '超出镜头边界 — 未应用',
@@ -18467,6 +18484,8 @@ enum AppStrings {
     'recordMicOpenFailed': '無法開啟麥克風 — 請檢查偏好設定▸音訊以及系統麥克風權限。',
     'recordMicPermissionDenied': '麥克風存取權限已關閉 — 請在設定中允許 Anicel 使用麥克風。',
     'recordMicNotAllowed': '未允許使用麥克風 — 請在偏好設定▸音訊中開啟「允許麥克風」。',
+    'recordMicStandIn': '所選麥克風未連接 — 已使用系統預設麥克風錄製。',
+    'recordMicGone': '麥克風已斷開 — 錄音到此為止。',
     'recordTakeClipped': '錄音發生削波 — 區塊上的紅角即為標記。',
     'recordClipMarkerTooltip': '該錄音已削波（位準過高）',
     'tlTransitionCrossingWarning': '超出鏡頭邊界 — 未套用',

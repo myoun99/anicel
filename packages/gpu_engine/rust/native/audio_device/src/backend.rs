@@ -179,29 +179,32 @@ impl Context {
     /// The capture device called `name`, or the system's default for none,
     /// at `sample_rate` — or at its own rate, as the
     /// playback's — of its own channel count, made and not yet started:
-    /// `deliver` takes each buffer it fills, interleaved. `lost` as the
+    /// `deliver` takes each buffer it fills, interleaved, and its channels. `lost` as the
     /// playback's.
     pub(crate) fn build_capture(
         &self,
         name: Option<&str>,
         sample_rate: i32,
         latency: &'static AtomicI64,
-        deliver: fn(&[f32]),
+        deliver: fn(&[f32], i32),
         lost: impl Fn() + Clone + Send + 'static,
     ) -> Option<Built> {
         match self.pick(Direction::Capture, name)? {
             Picked::Null { headset } => {
                 let period = null_period(sample_rate);
                 latency.store(period as i64 * NULL_PERIODS, SeqCst);
-                let buffer = vec![0.0f32; period * NULL_CHANNELS as usize];
+                // A headset's microphone is one.
+                let channels = if headset { 1 } else { NULL_CHANNELS };
+                let buffer = vec![0.0f32; period * channels as usize];
                 let body = move |told: &Told| {
                     // Delivered once the wall has taken it in: silence.
-                    paced(told, sample_rate, period, 0, || deliver(&buffer));
+                    paced(told, sample_rate, period, 0, || deliver(&buffer, channels));
                 };
-                Some(Built::null(body, lost, headset, (sample_rate, NULL_CHANNELS)))
+                Some(Built::null(body, lost, headset, (sample_rate, channels)))
             }
             Picked::System(device) => {
                 let native = device.default_input_config().ok()?;
+                let channels = i32::from(native.channels());
                 let build = |rate: i32| {
                     let config = cpal::StreamConfig {
                         channels: native.channels(),
@@ -211,7 +214,7 @@ impl Context {
                     let callback = move |input: &[f32], info: &cpal::InputCallbackInfo| {
                         let stamp = info.timestamp();
                         report(latency, stamp.callback.duration_since(stamp.capture), rate);
-                        deliver(input);
+                        deliver(input, channels);
                     };
                     latency.store(0, SeqCst);
                     let errors = on_error(lost.clone());
@@ -220,7 +223,7 @@ impl Context {
                 let own = || Some(native.sample_rate() as i32);
                 let (stream, sample_rate) = at_rate_or_its_own(sample_rate, own, build)?;
                 latency.fetch_max(stream.buffer_size().map_or(0, i64::from), SeqCst);
-                Some(Built { device: Starting::System(stream), sample_rate, channels: i32::from(native.channels()) })
+                Some(Built { device: Starting::System(stream), sample_rate, channels })
             }
         }
     }

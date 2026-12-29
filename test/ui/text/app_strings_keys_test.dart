@@ -83,6 +83,8 @@ void main() {
     'recordMicOpenFailed': (s) => s.recordMicOpenFailed,
     'recordMicPermissionDenied': (s) => s.recordMicPermissionDenied,
     'recordMicNotAllowed': (s) => s.recordMicNotAllowed,
+    'recordMicStandIn': (s) => s.recordMicStandIn,
+    'recordMicGone': (s) => s.recordMicGone,
     'recordTakeClipped': (s) => s.recordTakeClipped,
     'recordClipMarkerTooltip': (s) => s.recordClipMarkerTooltip,
     'playbackOutputRefused': (s) => s.playbackOutputRefused,

@@ -339,6 +339,38 @@ void main() {
     manager.dispose();
   });
 
+  test('🚨a take of another microphone than the one chosen, or of none from '
+      'where it went, says so', () async {
+    for (final microphone in [TakeMicrophone.standIn, TakeMicrophone.gone]) {
+      final manager = session();
+      manager.selectLayer(manager.activeTrack.seLayers.first.id);
+      final take = takeOfSeconds(0.5);
+      manager.voiceRecording.debugVoiceRecorderFactory =
+          () => CannedAudioRecorder(
+            AudioRecording(
+              samples: take.samples,
+              channels: take.channels,
+              sampleRate: take.sampleRate,
+              droppedFrames: 0,
+              microphone: microphone,
+            ),
+          );
+      manager.voiceRecording.startVoiceRecording();
+      expect(
+        await manager.voiceRecording.stopVoiceRecordingAndPlace(),
+        microphone == TakeMicrophone.standIn
+            ? manager.uiStrings.recordMicStandIn
+            : manager.uiStrings.recordMicGone,
+      );
+      expect(
+        manager.activeTrack.seLayers.first.audioClips,
+        hasLength(1),
+        reason: 'and lands all the same',
+      );
+      manager.dispose();
+    }
+  });
+
   test('REC1-B: transport stop mid-take finishes the take through the '
       'notice channel', () async {
     final manager = session();

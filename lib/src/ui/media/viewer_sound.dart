@@ -341,12 +341,12 @@ class ViewerSound {
     if (device.isPlaying && _heard.standsStill(clock)) {
       // As the canvas's run: on without it, and the output opened again.
       stop();
+      device.takenToStand();
       unawaited(
         openAudioOutputAhead(
           device,
           sampleRate: conformStore.projectSampleRate,
           preferredName: resolveOutputDeviceName?.call(),
-          anew: true,
         ),
       );
       return null;

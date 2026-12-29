@@ -63,7 +63,11 @@ final class HeardOnTheDevice {
   /// How long a device that plays may count nothing on before it is taken
   /// for one that will not ([standsStill]): far past any callback, and past
   /// the time a lost device takes to be opened again on another
-  /// (🔬63–272 ms an open).
+  /// (🔬63–272 ms an open), and a headset that is slow to begin — which is
+  /// waited for and heard. ⚠️Two seconds is mine (타임라인/콘티 2026-12-30),
+  /// not the user's and not measured on a slow one: longer, and a play on a
+  /// dead device looks as if it had not begun; shorter, and one that was
+  /// only slow plays with no sound.
   static const Duration standsStillAfter = Duration(seconds: 2);
 
   /// The most one look counts towards that: looks come at every vsync, and

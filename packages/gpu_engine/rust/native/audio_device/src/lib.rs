@@ -21,7 +21,7 @@ mod tests;
 
 use std::ffi::{CStr, c_char};
 use std::slice;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -36,6 +36,11 @@ static PLAYBACK: Transport = Transport::new();
 static CAPTURE: Capture = Capture::new();
 static PLAYBACK_LATENCY: AtomicI64 = AtomicI64::new(0);
 static CAPTURE_LATENCY: AtomicI64 = AtomicI64::new(0);
+
+/// Whether the capture there is stands in for the one chosen
+/// ([`Opened::stands_in`]) — told apart from [`DEVICES`], which is held
+/// while a lost one is opened again: a take asks as it drains.
+static CAPTURE_STANDS_IN: AtomicBool = AtomicBool::new(false);
 
 /// 🚨A DEVICE IS MADE, UNMADE AND LISTED ONE CALL AT A TIME
 /// (play-press-first-frame-stall, 10-15). The output opens on a worker, off
@@ -174,7 +179,7 @@ fn build_output(context: &Context, name: Option<&str>, geometry: (i32, i32), ope
 /// The capture called `name`, as the output.
 fn build_input(context: &Context, name: Option<&str>, sample_rate: i32, open: u64) -> Option<Built> {
     let lost = move || open_again(move || reopen_input(open));
-    context.build_capture(name, sample_rate, &CAPTURE_LATENCY, |input| CAPTURE.deliver(input), lost)
+    context.build_capture(name, sample_rate, &CAPTURE_LATENCY, |input, channels| CAPTURE.deliver(input, channels), lost)
 }
 
 /// 🚨A DEVICE THAT IS LOST IS OPENED AGAIN (native-to-rust-Q7 ①, user
@@ -189,13 +194,11 @@ fn open_again(reopen: impl FnOnce() + Send + 'static) {
     thread::spawn(reopen);
 }
 
-/// `built` started where it runs at `geometry` — else nothing to run, which
-/// is an answer ([`reopen_output`]) and not a device that would not open.
-fn started_at(geometry: (i32, i32), built: Built) -> Option<Option<Running>> {
-    if built.geometry() != geometry {
-        return Some(None);
-    }
-    built.start().map(Some)
+/// `built` started where it runs as it has to (`fits`) — else nothing to
+/// run, which is an answer ([`reopen_output`]) and not a device that would
+/// not open.
+fn started_where(fits: bool, built: Built) -> Option<Option<Running>> {
+    if fits { built.start().map(Some) } else { Some(None) }
 }
 
 /// The output open `open` made, opened again. ⛔Only at the rate and
@@ -215,7 +218,8 @@ fn reopen_output(open: u64) {
     let open = new_open();
     let again = devices.context.as_ref().and_then(|context| {
         on_the_chosen_or_the_default(chosen.as_deref(), |name| {
-            started_at(geometry, build_output(context, name, geometry, open)?)
+            let built = build_output(context, name, geometry, open)?;
+            started_where(built.geometry() == geometry, built)
         })
     });
     match again {
@@ -263,29 +267,34 @@ fn go_back_to_the_chosen(open: u64) {
         return;
     };
     devices.playback = None;
-    match started_at(geometry, built).flatten() {
+    match started_where(built.geometry() == geometry, built).flatten() {
         Some(running) => devices.stand(Opened { running, open, chosen: Some(chosen), stands_in: false }),
         None => PLAYBACK.close(|| {}),
     }
 }
 
 /// The capture open `open` made, opened again — as the output's, at the
-/// ring's rate and channels or not at all.
+/// ring's rate or not at all; what channels the microphone has are folded
+/// to the ring's (`capture::Capture::deliver`).
 fn reopen_input(open: u64) {
     let mut devices = devices();
     let Some(Opened { running, chosen, .. }) = devices.capture.take_if(|opened| opened.open == open) else {
         return;
     };
     drop(running);
-    let geometry = (CAPTURE.sample_rate(), CAPTURE.channels());
+    let rate = CAPTURE.sample_rate();
     let open = new_open();
     let again = devices.context.as_ref().and_then(|context| {
         on_the_chosen_or_the_default(chosen.as_deref(), |name| {
-            started_at(geometry, build_input(context, name, geometry.0, open)?)
+            let built = build_input(context, name, rate, open)?;
+            started_where(built.geometry().0 == rate, built)
         })
     });
     match again {
-        Some((Some(running), stands_in)) => devices.capture = Some(Opened { running, open, chosen, stands_in }),
+        Some((Some(running), stands_in)) => {
+            CAPTURE_STANDS_IN.store(stands_in, SeqCst);
+            devices.capture = Some(Opened { running, open, chosen, stands_in });
+        }
         _ => CAPTURE.close(),
     }
 }
@@ -615,6 +624,7 @@ pub unsafe extern "C" fn qa_audio_capture_start_on(sample_rate: i32, backend: i3
     let Some((running, stands_in)) = opened else {
         return 0;
     };
+    CAPTURE_STANDS_IN.store(stands_in, SeqCst);
     devices.capture = Some(Opened { running, open, chosen, stands_in });
     CAPTURE.sample_rate()
 }
@@ -648,6 +658,14 @@ pub extern "C" fn qa_audio_capture_stop() {
 #[unsafe(no_mangle)]
 pub extern "C" fn qa_audio_capture_is_open() -> i32 {
     i32::from(CAPTURE.is_open())
+}
+
+/// Whether the system's default takes the place of the microphone chosen
+/// ([`on_the_chosen_or_the_default`]) — from the start or since it went.
+/// Waits for nothing.
+#[unsafe(no_mangle)]
+pub extern "C" fn qa_audio_capture_stands_in() -> i32 {
+    i32::from(CAPTURE.is_open() && CAPTURE_STANDS_IN.load(SeqCst))
 }
 
 #[unsafe(no_mangle)]

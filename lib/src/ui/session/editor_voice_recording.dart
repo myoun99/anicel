@@ -1186,11 +1186,23 @@ class EditorVoiceRecording {
           ? uiStrings.recordKeptInPool
           : uiStrings.recordPlacementFailed;
     }
+    return _whatIsWrongWith(recording);
+  }
+
+  /// What a take that landed has to say: the worst of it first — a part of
+  /// it missing, then another microphone's sound, then a level too hot.
+  String? _whatIsWrongWith(AudioRecording recording) {
+    if (recording.microphone == TakeMicrophone.gone) {
+      return uiStrings.recordMicGone;
+    }
     if (recording.droppedFrames > 0) {
       return uiStrings.recordDroppedFramesTemplate.replaceAll(
         '{count}',
         '${recording.droppedFrames}',
       );
+    }
+    if (recording.microphone == TakeMicrophone.standIn) {
+      return uiStrings.recordMicStandIn;
     }
     if (_lastVoiceTakeClipped && audioSyncSettings.value.clippingNotice) {
       return uiStrings.recordTakeClipped;

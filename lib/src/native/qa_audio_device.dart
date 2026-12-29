@@ -140,6 +140,9 @@ external void _captureStop();
 @Native<Int32 Function()>(symbol: 'qa_audio_capture_is_open')
 external int _captureIsOpen();
 
+@Native<Int32 Function()>(symbol: 'qa_audio_capture_stands_in')
+external int _captureStandsIn();
+
 @Native<Int32 Function()>(symbol: 'qa_audio_capture_channels')
 external int _captureChannels();
 
@@ -269,6 +272,7 @@ final class QaAudioDevice {
     if (opens && opened > 0) {
       _openedAtRate = sampleRate;
       _openedFor = deviceName;
+      _stands = false;
     }
     return opened;
   }
@@ -352,6 +356,12 @@ final class QaAudioDevice {
   /// setting read to it as one to reopen.
   String? get openedFor => _openedFor;
   String? _openedFor;
+
+  /// The output as it is open is there, plays, and hands nothing
+  /// (`HeardOnTheDevice.standsStill`): the next open ahead closes it and
+  /// opens it again, whatever it is open for ([openAudioOutputAhead]).
+  void takenToStand() => _stands = true;
+  bool _stands = false;
 
   /// The rate this device was asked to open at ([open]), while [isOpen] —
   /// the rate a run's sound was conformed at, which an arm opens it at again
@@ -653,6 +663,11 @@ final class QaAudioDevice {
 
   void captureStop() => _captureStop();
   bool get captureIsOpen => _captureIsOpen() != 0;
+
+  /// Whether the system default stands in for the microphone named
+  /// ([captureStart]): it was not there, or it went under the take.
+  bool get captureStandsIn => _captureStandsIn() != 0;
+
   int get captureChannels => _captureChannels();
 
   /// Frames the ring dropped because the drain fell behind. Nonzero means
@@ -748,9 +763,8 @@ bool openAudioOutput(
 /// One at a time: an open asked for while one is under way follows it, and
 /// an output already open for [preferredName] is left as it is — at any
 /// rate, unless [atThatRate]: an arm's, for a run whose sound was conformed
-/// at [sampleRate] (`armAudioOutput`), or [anew]: one whose clock stands is
-/// closed and opened whatever it is open for
-/// (`AudioDeviceTransport.clockStatus`). Ahead of a run the output is opened
+/// at [sampleRate] (`armAudioOutput`) — or the clock of it stands
+/// ([QaAudioDevice.takenToStand]). Ahead of a run the output is opened
 /// for the setting; only the run says what rate it plays at, and a tab
 /// opened at another rate would otherwise open it again for nothing.
 Future<void> openAudioOutputAhead(
@@ -758,7 +772,6 @@ Future<void> openAudioOutputAhead(
   required int sampleRate,
   required String? preferredName,
   bool atThatRate = false,
-  bool anew = false,
 }) {
   final underWay = device._opening ?? Future<void>.value();
   final opening = underWay.then(
@@ -767,7 +780,6 @@ Future<void> openAudioOutputAhead(
       sampleRate: sampleRate,
       preferredName: preferredName,
       atThatRate: atThatRate,
-      anew: anew,
     ),
   );
   device._opening = opening;
@@ -783,10 +795,9 @@ Future<void> _openAhead(
   required int sampleRate,
   required String? preferredName,
   required bool atThatRate,
-  required bool anew,
 }) async {
-  if (!anew &&
-      device.isOpen &&
+  if (device.isOpen &&
+      !device._stands &&
       device._openedFor == preferredName &&
       (!atThatRate || device._openedAtRate == sampleRate)) {
     return;
@@ -822,6 +833,7 @@ Future<void> _openAhead(
   if (opened) {
     device
       .._openedFor = preferredName
-      .._openedAtRate = sampleRate;
+      .._openedAtRate = sampleRate
+      .._stands = false;
   }
 }

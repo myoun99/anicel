@@ -8,6 +8,7 @@ import 'package:anicel/src/services/audio/audio_mixer_reference.dart';
 import 'package:anicel/src/ui/playback/audio_recorder.dart';
 
 import '../../helpers/device_paced.dart';
+import '../../helpers/poll_until.dart';
 
 /// The device stage, driven for real.
 ///
@@ -1012,6 +1013,55 @@ void main() {
     test('stopping without starting reports null, not a crash', () {
       final recorder = AudioRecorder(device: QaAudioDevice.instance);
       expect(recorder.stop(), isNull);
+    });
+
+    // 관제 2026-12-30: 「다른 마이크로 말없이 이어지는 것이면 유저에게
+    // 보이는 표시가 있어야 합니다」.
+    test('🚨a take says which microphone it is of: the one named, the default '
+        'from where that went, or none', () async {
+      const headset = QaAudioDevice.debugNullHeadsetName;
+      final device = QaAudioDevice.instance!
+        ..debugNullHeadset(connected: true);
+      addTearDown(() => device.debugNullHeadset(connected: false));
+      Future<AudioRecording> taken(
+        String? name, {
+        Future<void> Function()? under,
+      }) async {
+        final recorder = AudioRecorder(device: device);
+        expect(
+          recorder.start(
+            sampleRate: 48000,
+            useNullBackend: true,
+            deviceName: name,
+          ),
+          48000,
+        );
+        await under?.call();
+        return recorder.stop()!;
+      }
+
+      expect((await taken(headset)).microphone, TakeMicrophone.asChosen);
+      expect((await taken(null)).microphone, TakeMicrophone.asChosen);
+
+      final went = await taken(
+        headset,
+        under: () async {
+          device.debugNullHeadset(connected: false);
+          await pollUntil(() => device.captureStandsIn);
+        },
+      );
+      expect(went.microphone, TakeMicrophone.standIn);
+      expect(went.channels, 1, reason: 'the channels it began with');
+      expect(
+        (await taken(headset)).microphone,
+        TakeMicrophone.standIn,
+        reason: 'not there at the start',
+      );
+      final none = await taken(
+        null,
+        under: () async => device.captureStop(),
+      );
+      expect(none.microphone, TakeMicrophone.gone);
     });
 
     test('a vanished saved microphone falls back to the default', () {

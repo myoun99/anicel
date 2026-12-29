@@ -350,20 +350,20 @@ fn a_ring(channels: i32, frames: usize) -> crate::capture::Capture {
     let ring = crate::capture::Capture::new();
     assert!(ring.open(channels, 100));
     let delivered: Vec<f32> = (1..=frames * channels as usize).map(|value| value as f32).collect();
-    ring.deliver(&delivered);
+    ring.deliver(&delivered, channels);
     ring
 }
 
 #[test]
 fn a_full_ring_drops_whole_frames_and_counts_them() {
     let ring = a_ring(2, 700);
-    ring.deliver(&[0.5; 2 * 250]);
+    ring.deliver(&[0.5; 2 * 250], 2);
     assert_eq!((ring.frames(), ring.dropped_frames()), (800, 150));
     // A drain of a frame and a half leaves room for a frame and a half: the
     // half is not taken.
     let mut out = [0.0f32; 3];
     assert_eq!(ring.read(&mut out), 3);
-    ring.deliver(&[0.25; 2 * 2]);
+    ring.deliver(&[0.25; 2 * 2], 2);
     assert_eq!((ring.frames(), ring.dropped_frames()), (801, 151));
     // What it hands back is what it took: from the fourth float on, and
     // the half frame's room left untaken.
@@ -381,7 +381,7 @@ fn the_ring_hands_back_what_it_took_across_its_end() {
     let mut out = vec![0.0f32; 500];
     assert_eq!(ring.read(&mut out), 500);
     let more: Vec<f32> = (601..=1_200).map(|value| value as f32).collect();
-    ring.deliver(&more);
+    ring.deliver(&more, 1);
     let mut out = vec![0.0f32; 2_000];
     assert_eq!(ring.read(&mut out), 700);
     let want: Vec<f32> = (501..=1_200).map(|value| value as f32).collect();
@@ -391,9 +391,31 @@ fn the_ring_hands_back_what_it_took_across_its_end() {
 }
 
 #[test]
+fn a_take_keeps_the_channels_it_began_with_whatever_microphone_goes_on_with_it() {
+    let went_on = |channels: i32, from: i32, input: &[f32]| {
+        // The ring all but gone by, so what comes lies across its
+        // end.
+        let ring = a_ring(channels, 798);
+        let mut out = vec![0.0f32; 1_600];
+        assert_eq!(ring.read(&mut out), 798 * channels as usize);
+        ring.deliver(input, from);
+        let frames = input.len() as i64 / i64::from(from);
+        assert_eq!(ring.frames(), 798 + frames, "counted in frames");
+        let read = ring.read(&mut out);
+        ring.close();
+        out.truncate(read as usize);
+        out
+    };
+    let stereo = [1.0, 3.0, 5.0, 7.0, 9.0, 11.0];
+    assert_eq!(went_on(1, 2, &stereo), [2.0, 6.0, 10.0], "two made one: both");
+    assert_eq!(went_on(2, 1, &[1.0, 2.0, 3.0]), [1.0, 1.0, 2.0, 2.0, 3.0, 3.0], "one made two: it on each");
+    assert_eq!(went_on(2, 3, &stereo), [1.0, 3.0, 7.0, 9.0], "three made two: the first two");
+}
+
+#[test]
 fn a_closed_ring_hands_nothing_and_opens_again_empty() {
     let ring = a_ring(1, 300);
-    ring.deliver(&[0.5; 600]);
+    ring.deliver(&[0.5; 600], 1);
     let mut out = vec![0.0f32; 1_000];
     assert_eq!(ring.read(&mut out[..200]), 200);
     assert_eq!(ring.dropped_frames(), 100, "premise: the take dropped frames");
@@ -401,12 +423,12 @@ fn a_closed_ring_hands_nothing_and_opens_again_empty() {
     assert_eq!(ring.read(&mut out), 0, "a closed ring hands nothing — its tail is gone with it");
     assert!(ring.open(1, 100));
     assert_eq!((ring.frames(), ring.dropped_frames(), ring.clock()), (0, 0, None), "a ring opens empty");
-    ring.deliver(&[0.25; 10]);
+    ring.deliver(&[0.25; 10], 1);
     assert_eq!(ring.clock().map(|(frames, _)| frames), Some(10), "the point is what the ring had been given");
     assert_eq!(ring.read(&mut out), 10, "…and hands what it took from then");
     ring.close();
     let never = crate::capture::Capture::new();
-    never.deliver(&[0.5; 4]);
+    never.deliver(&[0.5; 4], 2);
     assert_eq!(never.frames(), 0, "a capture with no ring takes nothing");
 }
 
@@ -1148,10 +1170,19 @@ fn a_take_whose_microphone_is_taken_away_counts_on_from_the_default() {
     let headset = Headset::connected();
     assert_eq!(capture_on(48_000, Some(NULL_HEADSET_NAME)), 48_000);
     assert!(within(|| qa_audio_capture_frames() > 0), "premise: the take runs");
+    assert_eq!((qa_audio_capture_channels(), qa_audio_capture_stands_in()), (1, 0), "premise: a headset's one");
     let before = qa_audio_capture_frames();
     drop(headset);
     assert!(within(|| qa_audio_capture_frames() > before + 9_600), "the take goes on counting");
-    assert!(devices().capture.as_ref().is_some_and(|opened| opened.stands_in), "…from the default");
+    assert_eq!(qa_audio_capture_stands_in(), 1, "…from the default, and says so");
+    assert_eq!(qa_audio_capture_channels(), 1, "…in the channels it began with");
+    qa_audio_capture_stop();
+    assert_eq!(qa_audio_capture_stands_in(), 0, "with none there is none in its place");
+    assert_eq!(capture_on(48_000, Some(NULL_HEADSET_NAME)), 48_000);
+    assert_eq!(qa_audio_capture_stands_in(), 1, "not there at the start");
+    qa_audio_capture_stop();
+    assert_eq!(capture_on(48_000, None), 48_000);
+    assert_eq!(qa_audio_capture_stands_in(), 0, "the default chosen stands in for nothing");
     qa_audio_capture_stop();
 }
 
