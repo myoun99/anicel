@@ -336,7 +336,7 @@ void main() {
     expect(lit, findsOneWidget);
     expect(
       session.layerRowDragVerbs.inFlight.value!.joinLabel,
-      contains(folder.name!),
+      contains(folder.name),
     );
     await into.up();
     await tester.pumpAndSettle();

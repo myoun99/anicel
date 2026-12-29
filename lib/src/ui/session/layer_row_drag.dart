@@ -4,7 +4,6 @@ import '../../models/conte_group.dart' show conteRowAtSeat;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
-import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart' show trackConteRowOf;

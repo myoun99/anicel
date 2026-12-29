@@ -1813,9 +1813,10 @@ List<LayerEffect>? _effectsLanded(
   final next = effectsInTheirOrder([
     ...chain.take(at).where(stays),
     for (final effect in moving)
-      effect.folderId == folderId || carried.contains(effect.folderId)
-          ? effect
-          : effect.copyWith(folderId: folderId),
+      if (carried.contains(effect.folderId))
+        effect
+      else
+        effect.copyWith(folderId: folderId),
     ...chain.skip(at).where(stays),
   ]);
   return listEquals(next, chain) ? null : next;

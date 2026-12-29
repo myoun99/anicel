@@ -63,7 +63,7 @@ void main() {
         commitTrackReorder:
             ({required fromIndex, required toIndex, required trackName}) =>
                 reorders.add((from: fromIndex, to: toIndex, name: trackName)),
-        commitEffects: (_, {required into, required order}) {},
+        commitEffects: (_, {required into, required chain}) {},
         commitSeOrder: ({required trackId, required order}) {},
         commitPlacement:
             ({
@@ -178,7 +178,7 @@ void main() {
           AttachedMode.synced,
       commitTrackReorder:
           ({required fromIndex, required toIndex, required trackName}) {},
-        commitEffects: (_, {required into, required order}) {},
+        commitEffects: (_, {required into, required chain}) {},
       commitSeOrder: ({required trackId, required order}) {},
       commitPlacement:
           ({
