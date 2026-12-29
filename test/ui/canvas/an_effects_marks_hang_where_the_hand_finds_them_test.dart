@@ -54,7 +54,7 @@ void main() {
 
   test('the marks of no place stand side by side under the picture\'s '
       'middle, none on another', () {
-    final marks = shownOf(effectOf(EffectKind.unmult));
+    final marks = shownOf(effectOf(EffectKind.fourColorGradient));
     final at = drawn(marks, CanvasViewport(panX: 100, panY: 50));
     expect(at, hasLength(3));
     expect(at[1].dx, closeTo(100 + 200, 1e-9));
@@ -65,9 +65,21 @@ void main() {
     expect(at[2].dx - at[1].dx, handleStripLong + 10);
   });
 
+  test('🎯a value that is not read has no mark, and one that comes to be '
+      'read has its own', () {
+    List<String?> carriedOn(double ground) => [
+      for (final mark in shownOf(
+        effectOf(EffectKind.unmult, {'unmultGround': ground}),
+      ).laidOn(CanvasViewport(), room).carried)
+        mark.handle.value,
+    ];
+    expect(carriedOn(0), ['unmultBlack', 'unmultSoftness']);
+    expect(carriedOn(1), ['unmultWhite', 'unmultSoftness']);
+  });
+
   test('🚨where the picture\'s foot is out of the view they stand at the '
       'view\'s own, all of them in it', () {
-    final marks = shownOf(effectOf(EffectKind.glow));
+    final marks = shownOf(effectOf(EffectKind.glow, {'glowColors': 1}));
     for (final view in [
       CanvasViewport(zoom: 8, panX: -900, panY: -300),
       CanvasViewport(zoom: 8, panX: 700, panY: -2000),
