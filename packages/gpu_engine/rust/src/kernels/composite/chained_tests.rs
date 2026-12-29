@@ -1051,6 +1051,36 @@ fn chains_run_one_at_a_time_are_the_ones_a_compose_runs() {
     assert_eq!(kept(), [false, false, true, false], "what is in one kept is laid by none");
 }
 
+// Two places far apart, each a run of its own for what it holds of chains no
+// hold keeps: a chain at a time all the same — the first run's alone, and
+// the other's the next time.
+#[test]
+fn chains_run_one_at_a_time_where_each_lies_in_a_run_of_its_own() {
+    let laying = Laying::new(&[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
+    let held = HeldChains::default();
+    let (composite, engine) = (&rig().composite, rig().engine);
+    let chain = |id: Option<u32>| Chained { ops: blurred(), rect: RECT, held: id.map(|id| (&held, id)) };
+    let chains = [chain(Some(1)), chain(Some(2)), chain(None)];
+    let far = (40 * TILE as i32, 0);
+    let laid = |at, chain| chained(row(0, at, WHOLE, NORMAL), chain);
+    // Three of no hold's in each, for a half to hold a quarter less.
+    let steps = [(0, 0), far].into_iter().zip(0..).flat_map(|(at, held)| [held, 2, 2, 2].map(|chain| laid(at, chain)));
+    let steps: Vec<_> = steps.collect();
+    let plan = laying.plan(&chains, &steps, None);
+    let extent = [0, 0, 42 * TILE as i32, TILE as i32];
+    let budget = Budget { together: chains[0].holds(), ..composite.widest() };
+    let tiles = super::kept::laid_on(&plan, extent).expect("tiles");
+    let runs = super::runs_of(engine, &plan, &tiles, budget).expect("runs");
+    let reached = |run: &super::parts::Run| run.parts.iter().filter(|part| part.is_some()).count();
+    assert_eq!(runs.iter().map(reached).filter(|&many| many > 0).collect::<Vec<_>>(), [4, 4], "⛔premise");
+    let kept = || [1, 2].iter().filter(|&&id| held.bytes_of(id) > 0).count();
+    let after = [(); 3].map(|()| {
+        composite.run_a_chain(engine, &plan, extent, budget).expect("run");
+        kept()
+    });
+    assert_eq!(after, [1, 2, 2]);
+}
+
 // A step run apart in a chain under a hold that keeps what the chain put
 // is met by none (Op::Held): the buffer is laid from the hold, the chain
 // not run. Its hold keeping nothing of it, the run fails, and the hold
