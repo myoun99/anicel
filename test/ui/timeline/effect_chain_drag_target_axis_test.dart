@@ -14,7 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// ONLY TURN.
 ///
 /// The rail and the sheet each spelled the whole target — the same four
-/// gates, the same subject, the same `effectChainAfterCrossing` tail — one
+/// gates, the same subject, the same tail after the crossing — one
 /// with `Axis.horizontal` and one with `Axis.vertical` (the audit's clone
 /// scan, round 8). B4-3 is the bug that shape produced once already: one of
 /// the two copies had `onCrossed` and no `onSelectCrossed`, so a span
@@ -69,7 +69,7 @@ void main() {
       onBegin: (_) {},
       onUpdate: (_, _, {pointer}) {},
       onRowTarget: (_, _, _) {},
-      onEffectUpdate: (_, _, _) {},
+      onEffectUpdate: (_, _, _, {onRow}) {},
       onEnd: () {},
       onCancel: () {},
       onSelectBegin: (_) {},

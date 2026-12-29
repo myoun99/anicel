@@ -86,7 +86,6 @@ class EffectsAndFx {
   bool canAddEffectToActiveLayer(EffectKind kind) {
     final layer = _selection.activeLayer;
     return layer != null &&
-        layer.kind.hasLayerEffects &&
         // A row that wears its BASE's fx has no lanes of its own — the
         // effect belongs on the base. ↩️It asked `attachedToLayerId` alone,
         // so a 공정 organizer folder took an effect no lane could reach
@@ -95,9 +94,16 @@ class EffectsAndFx {
           layer,
           _project.activeCutOrNull?.layers ?? const [],
         ) &&
-        kind.isTakenByARow(playsSound: layer.kind.playsSound) &&
-        (!kind.drawsItsOwnPicture || layer.kind.numbersItsDrawings);
+        layerTakesEffect(layer, kind);
   }
+
+  /// Whether [layer]'s own chain can hold an effect of [kind] — what an add
+  /// to the active row and a drop on any row both ask
+  /// ([LaneVerbs.rowTakesEffects]).
+  bool layerTakesEffect(Layer layer, EffectKind kind) =>
+      layer.kind.hasLayerEffects &&
+      kind.isTakenByARow(playsSound: layer.kind.playsSound) &&
+      (!kind.drawsItsOwnPicture || layer.kind.numbersItsDrawings);
 
   /// Appends a fresh effect of [kind] (every parameter at its default, so
   /// adding one changes nothing until a value moves) to the active row —

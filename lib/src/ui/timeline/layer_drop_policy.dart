@@ -38,7 +38,7 @@ import '../../models/layer_kind.dart';
 import '../../models/new_row_placement.dart';
 import '../../models/timeline_row_address.dart';
 import 'effect_lane_policy.dart' show parseEffectLaneId;
-import 'property_lane_model.dart' show TimelineDisplayRow;
+import 'property_lane_model.dart' show PropertyLaneRow, TimelineDisplayRow;
 import 'timeline_drag_preview.dart'
     show MediaPlacementPreview, TimelineDragPreview;
 import 'timeline_row_edges.dart';
@@ -1333,22 +1333,22 @@ int slotForSteps(int index, int steps, int count) {
 /// counted in rail rows, and the two differ exactly when a chain is twirled
 /// open — which is when someone is most likely to be re-ordering it.
 List<({int rowIndex, EffectId effectId})> effectHeaderRowsOf(
-  List<TimelineDisplayRow> rows,
+  List<TimelineDisplayRow?> rows,
   LayerId layerId,
-) {
-  final headers = <({int rowIndex, EffectId effectId})>[];
-  for (var index = 0; index < rows.length; index += 1) {
-    final row = rows[index];
-    final lane = row.lane;
-    if (lane == null || !lane.isGroupHeader || row.layer.id != layerId) {
-      continue;
-    }
-    final parsed = parseEffectLaneId(lane.laneId);
-    if (parsed != null && parsed.parameterId == null) {
-      headers.add((rowIndex: index, effectId: parsed.effectId));
-    }
-  }
-  return headers;
+) => [
+  for (final (index, row) in rows.indexed)
+    if (row != null && row.layer.id == layerId)
+      if (effectHeadedBy(row.lane) case final effectId?)
+        (rowIndex: index, effectId: effectId),
+];
+
+/// The effect [lane] is the group header of: none for a parameter's lane, a
+/// group that is no effect, or no lane at all.
+EffectId? effectHeadedBy(PropertyLaneRow? lane) {
+  final parsed = lane != null && lane.isGroupHeader
+      ? parseEffectLaneId(lane.laneId)
+      : null;
+  return parsed?.parameterId == null ? parsed?.effectId : null;
 }
 
 /// The rail rows that are LAYER rows, in display order, with the row index
@@ -1714,8 +1714,13 @@ int rowStepsBetween(List<int> rowIndices, int fromRowIndex, int rowSteps) {
   return steps;
 }
 
-/// One layer's effect chain after a header drag, in MODEL order — or null
-/// when the landing is where it started.
+/// The chain a header drag drops on, after it, in MODEL order — or null when
+/// the drop leaves it as it is.
+///
+/// [moving] are the effects the drag carries, in the order they are to stand:
+/// this chain's own among them leave their places, and one of another row's
+/// arrives. 🗣️유저 2026-12-29: 「여러개 선택하고 이동하면 선택된것들이아니라
+/// 한 fx만 움직여지네?」
 ///
 /// [displayEffects] is the chain as the SURFACE lists it. The rail runs it
 /// in model order (effects downward from the layer, Transform last) and the
@@ -1728,7 +1733,7 @@ int rowStepsBetween(List<int> rowIndices, int fromRowIndex, int rowSteps) {
 List<EffectId>? resolveEffectDrop({
   required List<EffectId> modelEffects,
   required List<EffectId> displayEffects,
-  required EffectId movingId,
+  required List<EffectId> moving,
   required int slot,
 }) {
   if (displayEffects.length != modelEffects.length) {
@@ -1744,16 +1749,17 @@ List<EffectId>? resolveEffectDrop({
     // half of it the slot was counted in.
     return null;
   }
-  final from = displayEffects.indexOf(movingId);
-  if (from < 0 || slot < 0 || slot > displayEffects.length) {
+  if (moving.isEmpty || slot < 0 || slot > displayEffects.length) {
     return null;
   }
-  if (slot >= from && slot <= from + 1) {
-    return null; // Where it already is.
-  }
-  final next = [...displayEffects]..removeAt(from);
-  next.insert(slot > from ? slot - 1 : slot, movingId);
-  return reversed ? next.reversed.toList() : next;
+  final insertAt = reversed ? modelEffects.length - slot : slot;
+  bool stays(EffectId effect) => !moving.contains(effect);
+  final next = [
+    ...modelEffects.take(insertAt).where(stays),
+    ...moving,
+    ...modelEffects.skip(insertAt).where(stays),
+  ];
+  return listEquals(next, modelEffects) ? null : next;
 }
 
 /// The SE rows' plan: a flat permutation of the track's list. They carry no
@@ -1781,28 +1787,3 @@ List<LayerId>? resolveTrackSeDrop({
   rest.insert(insertAt > from ? insertAt - 1 : insertAt, seLayers[from]);
   return [for (final layer in rest) layer.id];
 }
-
-/// The slot an fx chain's header at [slot] lands in once a drag has
-/// crossed [steps] rows, given the chain's [headers] in display order.
-///
-/// ⛔ONE ANSWER FOR BOTH AXES. The horizontal rail and the vertical sheet
-/// each wrote out the same three nested calls, and a chain that reorders
-/// one way in the timeline and another in the sheet is one chain
-/// disagreeing with itself. Both also hand [EffectRowDragHooks.onEffectUpdate]
-/// the same effect-id list, which is why it is built here too.
-({int slot, List<EffectId> effectIds}) effectChainAfterCrossing(
-  List<({int rowIndex, EffectId effectId})> headers,
-  int slot,
-  int steps,
-) => (
-  slot: slotForSteps(
-    slot,
-    rowStepsBetween(
-      [for (final header in headers) header.rowIndex],
-      headers[slot].rowIndex,
-      steps,
-    ),
-    headers.length,
-  ),
-  effectIds: [for (final header in headers) header.effectId],
-);

@@ -172,7 +172,6 @@ import 'timeline/layer_drop_policy.dart'
         RowLinesBeyond,
         linesBeyondRow,
         ownsTheLane,
-        rowStepsBetween,
         rowUnitAround,
         slotForSteps;
 import 'timeline/layer_row_drag.dart'
@@ -187,7 +186,9 @@ import 'timeline/layer_row_drag.dart'
         TimelineRowDragHooks,
         TrackRowSubject,
         TrackSeRowSubject,
-        effectRowDragChip,
+        effectDropUnder,
+        effectHeadersIn,
+        effectRowDragChips,
         layerRowDragChips,
         timelineRowAddressOfDragSubject;
 import 'timeline/timeline_block_look.dart'

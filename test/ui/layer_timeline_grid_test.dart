@@ -817,7 +817,7 @@ void main() {
       onBegin: (_) => events.add('begin'),
       onUpdate: (_, slot, {pointer}) => slots.add(slot),
       onRowTarget: (_, slot, _) => slots.add(slot),
-      onEffectUpdate: (_, _, _) {},
+      onEffectUpdate: (_, _, _, {onRow}) {},
       onEnd: () => events.add('end'),
       onCancel: () => events.add('cancel'),
       isInRowSelection: (_) => inSelection,

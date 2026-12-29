@@ -56,15 +56,14 @@ void main() {
         activeCutOrNull: () => null,
         isTrackSeLayerId: (_) => false,
         rowSelectionCarriedBy: (id) => {id},
-        trackIdOfTransformLaneCarrier: (_) => null,
+        effectsCarriedBy: (_) => const [],
+        rowTakesEffects: (_, _) => false,
         mountModeFor: ({required cutId, required layerId, required baseId}) =>
             AttachedMode.synced,
         commitTrackReorder:
             ({required fromIndex, required toIndex, required trackName}) =>
                 reorders.add((from: fromIndex, to: toIndex, name: trackName)),
-        commitTrackEffects: (_, _) {},
-        commitLayerEffects:
-            ({required cutId, required layerId, required effects}) {},
+        commitEffects: (_, {required into, required order}) {},
         commitSeOrder: ({required trackId, required order}) {},
         commitPlacement:
             ({
@@ -173,14 +172,13 @@ void main() {
       activeCutOrNull: () => null,
       isTrackSeLayerId: (_) => false,
       rowSelectionCarriedBy: (id) => {id},
-      trackIdOfTransformLaneCarrier: (_) => null,
+      effectsCarriedBy: (_) => const [],
+        rowTakesEffects: (_, _) => false,
       mountModeFor: ({required cutId, required layerId, required baseId}) =>
           AttachedMode.synced,
       commitTrackReorder:
           ({required fromIndex, required toIndex, required trackName}) {},
-      commitTrackEffects: (_, _) {},
-      commitLayerEffects:
-          ({required cutId, required layerId, required effects}) {},
+        commitEffects: (_, {required into, required order}) {},
       commitSeOrder: ({required trackId, required order}) {},
       commitPlacement:
           ({

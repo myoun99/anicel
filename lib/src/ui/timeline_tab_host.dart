@@ -39,8 +39,8 @@ import '../models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'timeline/layer_rail_window.dart' show LayerRailExtent, LayerRailId;
 import 'timeline/property_lane_model.dart';
 import 'timeline/timeline_lane_provider.dart';
-import 'timeline/layer_row_drag.dart'
-    show TimelineRowDragHooks, timelineRowAddressOfDragSubject;
+import 'timeline/layer_row_drag.dart' show TimelineRowDragHooks;
+import 'timeline/session_row_drag_hooks.dart' show sessionRowDragHooks;
 import 'timeline/timeline_cel_content_source.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart'
     show ReadyRunsOfTheDocument;
@@ -209,60 +209,11 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
   /// 🚨Bound ONCE, like the sources above (F-244): the rail keeps each row's
   /// drag wrapper across an edit only while this is the same object — a
   /// fresh set per build rebuilt every row's wrapper at every commit (~170
-  /// elements on 24 rows). Nothing in it reads the build it was made in: the
-  /// verbs are the session's, and the closures ask the session at the event.
-  late final TimelineRowDragHooks _rowDragHooks = TimelineRowDragHooks(
-    drag: _session.layerRowDragVerbs.inFlight,
-    onBegin: _session.layerRowDragVerbs.beginLayerRowDrag,
-    onUpdate: _session.layerRowDragVerbs.updateLayerRowDrag,
-    onRowTarget: _session.layerRowDragVerbs.updateLayerRowDropOnRow,
-    onEffectUpdate: _session.layerRowDragVerbs.updateEffectRowDrag,
-    onEnd: _session.layerRowDragVerbs.endLayerRowDrag,
-    onCancel: _session.layerRowDragVerbs.cancelLayerRowDrag,
-    // A file from the pool over the layer area raises the caret a
-    // moved row does (「레이어 영역(가로선) → 새 레이어」) AND the
-    // row it would make, standing in that gap (라운드 2d 2부).
-    // ⛔One verb, not two hooks: the line and the row are one
-    // answer, and a surface that raised only one of them would be
-    // showing half of what the release does.
-    onPlacementHover: _session.showLayerPlacement,
-    onPlacementLeave: _session.clearLayerPlacement,
-    acceptsPlacement: (displayLayers, slot, dropped) =>
-        _session.layerSlotDropOf(displayLayers, slot, dropped) != null,
-    // ⑨: the first drag SELECTS, and a drag that starts INSIDE the
-    // selection moves it — the cells' grammar, transposed.
-    //
-    // 🚨T5 (유저 2026-08-13): 「모든 셀은 선택범위 자유롭게 규칙없이
-    // 가능하듯이 **모든 행은 자유롭게 규칙없이 선택가능.** 지금 fx랑
-    // fx멤버가 선택범위 안됨」 — and on the fx header's chain drag
-    // specifically: 「셀과 같은문법으로 통일」.
-    //
-    // ⛔The old answer here was `null` for every subject that is not
-    // a layer row, which this file called "not a row selection's
-    // business". That was a KIND deciding whether a row may be
-    // selected, and the whole of ③/⑨'s law is that kind decides
-    // what an edit DOES, never whether the row can be named.
-    //
-    // The chain drag is not lost by this: it is the second phase
-    // now, exactly as a layer row's move is. Start outside the
-    // selection and the drag selects; start inside it and the drag
-    // re-orders the chain.
-    isInRowSelection: (subject) =>
-        _session.rowSelectionVerbs.rowIsSelected(
-          timelineRowAddressOfDragSubject(subject),
-        ),
-    onSelectBegin: (subject) => _session.rowSelectionVerbs.beginRowSelection(
-      timelineRowAddressOfDragSubject(subject),
-    ),
-    // 🗣️I-182: Shift selects from the row the timeline stands on.
-    onShiftSelectBegin: (subject) =>
-        _session.rowSelectionVerbs.beginRowSelectionFrom(
-          _session.standing.timelineStandingRow,
-          timelineRowAddressOfDragSubject(subject),
-        ),
-    onSelectEnd: _session.rowSelectionVerbs.endRowSelection,
-    // I-39: what a picked-up row carries, named at the pointer.
-    rowsActedOnBy: _session.rowSelectionVerbs.rowsActedOnBy,
+  /// elements on 24 rows).
+  late final TimelineRowDragHooks _rowDragHooks = sessionRowDragHooks(
+    _session,
+    standing: () => _session.standing.timelineStandingRow,
+    takesFiles: true,
   );
 
   /// Every kind's twirl-down lanes — the SAME AE Transform lanes on truly
@@ -392,34 +343,13 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
   VoidCallback _renameOnLabelDoubleClick(LayerId pressed) =>
       renameOnLabelDoubleClick(context, _session, pressed);
 
-  /// 🚨T25 — the SELECTION's instance, not the playhead's.
-  ///
-  /// The button moved to the shared pill, so its subject moved with it:
-  /// 「인스턴스 편집 버튼도 공통버튼으로 이동. 그래서 **선택범위 통해
-  /// 동사통일화** 가능하게」. `editSelectionInstance` walks delete's ladder
-  /// and falls through to the playhead's cell when nothing is selected,
-  /// which is what this used to do unconditionally.
-  ///
-  /// F-261: through [editOnPanel], the door its key opens too.
-  Future<void> _editActiveInstance() => editOnPanel(
+  /// 🗣️I-188: the menus this panel's rows open when held or right-clicked —
+  /// this panel's pills, through the same two doors its bar is handed.
+  PressMenus get _pressMenus => PanelPressMenus.over(
     context,
     _session,
     panel: TimelineToolbarPanelContext(_session, waitIn: context),
     previewAxis: _previewAxis,
-  );
-
-  /// F: the shared delete's ROW rung keeps the confirmation the loose layer
-  /// button used to carry.
-  void _deleteRowSelection() =>
-      unawaited(deleteRowSelectionWithDialog(context, _session));
-
-  /// 🗣️I-188: the menus this panel's rows open when held or right-clicked —
-  /// this panel's pills, through the same two doors its bar is handed.
-  PressMenus get _pressMenus => PanelPressMenus(
-    session: _session,
-    panel: TimelineToolbarPanelContext(_session, waitIn: context),
-    onEditInstance: _editActiveInstance,
-    onDeleteRowSelection: _deleteRowSelection,
   );
 
   /// How many steps on the playing run shows the active cut's frame
