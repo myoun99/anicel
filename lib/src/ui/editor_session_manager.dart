@@ -2367,7 +2367,7 @@ class EditorSessionManager extends ChangeNotifier
     () => removeListener(cameraViewMode.read),
     cameraViewMode.dispose,
     opacityVerbs.dispose,
-    onionSkin.dispose,
+    () => _onionSkinMade?.dispose(),
     cutVerbs.dispose,
     trackFrameRangeSelection.dispose,
     railView.dispose,
@@ -4777,12 +4777,18 @@ class EditorSessionManager extends ChangeNotifier
   //
   // A collaborator (session/onion_skin.dart). Callers name it: a forwarder here
   // would be a second name for the same verb (round 8, G4).
-  late final OnionSkin onionSkin = OnionSkin(
+  late final OnionSkin onionSkin = _onionSkinMade = OnionSkin(
     settings: appSettings.onionSkinSettings,
     project: this,
     selection: this,
     changes: this,
   );
+
+  /// [onionSkin] where anything asked for it: a tab never shown has none to
+  /// let go of. ↩️Letting go of it made it, and it listens to the app's
+  /// settings, which go before the projects do as the window closes
+  /// (2026-12-25).
+  OnionSkin? _onionSkinMade;
 
   // ── the pool's content fingerprints: their own object ────────────────
   //

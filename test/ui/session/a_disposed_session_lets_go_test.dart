@@ -2,7 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
+import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
+import 'package:anicel/src/services/fx_preset_library.dart';
+import 'package:anicel/src/services/layer_color_preset_library.dart';
+import 'package:anicel/src/services/sheet_form_library.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/app_clipboard.dart';
+import 'package:anicel/src/ui/session/editor_app_settings.dart';
 
 /// WHAT A DISPOSED SESSION HAS LET GO OF (round 8, G4).
 ///
@@ -77,7 +83,11 @@ void main() {
   });
 
   test('every collaborator that holds something is told to let go', () {
-    final session = disposedSession();
+    final session =
+        EditorSessionManager(initialProject: createDefaultProject());
+    // Made where it is asked for alone, and let go of where it was made.
+    final onionSkin = session.onionSkin;
+    session.dispose();
     expectReleased(
       'layerStack',
       () => session.layerStack.celTintRevision.addListener(() {}),
@@ -102,11 +112,11 @@ void main() {
     );
     expectReleased(
       'onionSkin.settings',
-      () => session.onionSkin.settings.addListener(() {}),
+      () => onionSkin.settings.addListener(() {}),
     );
     expectReleased(
       'onionSkin.layerIds',
-      () => session.onionSkin.layerIds.addListener(() {}),
+      () => onionSkin.layerIds.addListener(() {}),
     );
     expectReleased(
       'frameScrub.active',
@@ -147,6 +157,39 @@ void main() {
       reason: 'a listener the teardown should have removed still fired',
     );
   });
+
+  // The window's close: what the app owns goes in the frame that takes the
+  // tree down, the open projects at its end (`HomePage.dispose`).
+  for (final shown in [false, true]) {
+    test('a tab ${shown ? 'shown' : 'never shown'} goes after what the app '
+        'owns has gone', () {
+      final settings = EditorAppSettings();
+      final fxPlugins = InstalledFxPlugins();
+      final sheetForms = SheetFormLibrary();
+      final fxPresets = FxPresetLibrary();
+      final layerColorPresets = LayerColorPresetLibrary();
+      final session = EditorSessionManager(
+        initialProject: createDefaultProject(),
+        appSettings: settings,
+        appClipboard: AppClipboard(),
+        fxPlugins: fxPlugins,
+        sheetForms: sheetForms,
+        fxPresets: fxPresets,
+        layerColorPresets: layerColorPresets,
+      );
+      final layerIds = shown ? session.onionSkin.layerIds : null;
+
+      settings.dispose();
+      fxPlugins.dispose();
+      sheetForms.dispose();
+      fxPresets.dispose();
+      layerColorPresets.dispose();
+      expect(session.dispose, returnsNormally);
+      if (layerIds != null) {
+        expectReleased('onionSkin.layerIds', () => layerIds.addListener(() {}));
+      }
+    });
+  }
 
   test('disposing does not throw on the listeners it removes', () {
     // The playback cursor and the three history listeners are removed
