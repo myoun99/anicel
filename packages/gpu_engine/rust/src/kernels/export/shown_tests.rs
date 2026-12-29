@@ -2,10 +2,11 @@
 //! the rows [`Shown`] copies of a surface — premultiplied, RGBA or BGRA —
 //! by one law, and takes them straight where a writer keeps the alpha.
 
-use super::tests::{mixed, premultiplied, rig};
+use super::tests::{mixed, premultiplied, put_in, rig};
 use super::{Clear, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Straight};
 use crate::device::Engine;
-use crate::testing::{a_device_of_its_own, last_error, read_buffer};
+use crate::kernels::composite::Lent;
+use crate::testing::{a_device_of_its_own, last_error};
 
 /// 37 x 21: a row of 148 bytes, which the copy starts 256 apart — a read
 /// that took the picture's width for its stride would read other pixels.
@@ -81,8 +82,8 @@ fn every_pass(frame: &Shown, picture: Picture) -> Vec<Vec<u8>> {
 /// [`every_pass`] of `passes`, on `engine`.
 fn every_pass_on(engine: &Engine, passes: Passes, frame: &Shown, picture: Picture) -> Vec<Vec<u8>> {
     let (nv12, over_ground, clear, opaque, png, straight) = passes;
-    let read = |out: Option<wgpu::Buffer>| {
-        read_buffer(engine, &out.unwrap_or_else(|| panic!("the pass runs: {}", last_error())))
+    let read = |out: Option<Lent>, bytes: u64| {
+        put_in(engine, &out.unwrap_or_else(|| panic!("the pass runs: {}", last_error())), bytes)
     };
     let (width, height) = (picture.width.next_multiple_of(2), picture.height.next_multiple_of(2));
     let shape = Nv12Shape {
@@ -95,15 +96,15 @@ fn every_pass_on(engine: &Engine, passes: Passes, frame: &Shown, picture: Pictur
     let rgb = over_ground.run(engine, frame, picture, [9, 99, 199], None).expect("over ground");
     let rgba = straight.run(engine, frame, picture).expect("straight");
     vec![
-        read(nv12.run(engine, frame, shape)),
-        read_buffer(engine, &rgb),
-        read(over_ground.run(engine, frame, picture, [9, 99, 199], Some(128))),
-        read(clear.run(engine, frame, picture, 128)),
-        read(opaque.run(engine, frame, picture)),
-        read(png.rgba(engine, frame, picture)),
-        read(png.packed(engine, &rgb, picture, 3)),
-        read_buffer(engine, &rgba),
-        read(png.packed(engine, &rgba, picture, 4)),
+        read(nv12.run(engine, frame, shape), shape.bytes()),
+        put_in(engine, &rgb, picture.rgb_words_bytes()),
+        read(over_ground.run(engine, frame, picture, [9, 99, 199], Some(128)), picture.rgb_words_bytes()),
+        read(clear.run(engine, frame, picture, 128), picture.clear_bytes()),
+        read(opaque.run(engine, frame, picture), 4),
+        read(png.rgba(engine, frame, picture), picture.png_bytes(4)),
+        read(png.packed(engine, (rgb.buffer(), picture.rgb_bytes()), picture, 3), picture.png_bytes(3)),
+        put_in(engine, &rgba, picture.rgba_bytes()),
+        read(png.packed(engine, (rgba.buffer(), picture.rgba_bytes()), picture, 4), picture.png_bytes(4)),
     ]
 }
 
@@ -158,7 +159,7 @@ fn whether_a_frame_past_a_binding_is_opaque_is_asked_of_every_band() {
         let pixel = |x, y| if Some((x, y)) == clear { 0 } else { 0xff00_0000 | x };
         let shown = shown_on(&engine, (picture.width, picture.height), false, pixel);
         let out = opaque.run(&engine, &shown, picture).expect("opaque");
-        read_buffer(&engine, &out)[0]
+        put_in(&engine, &out, 4)[0]
     };
 
     assert_eq!(answer(None), 255);
@@ -208,7 +209,7 @@ fn straight(pixel: u32) -> Vec<u8> {
     let picture = Picture { width: 1, height: 1 };
     let shown = shown(1, 1, false, |_, _| pixel);
     let out = rig.png.rgba(rig.engine, &shown, picture).expect("png rgba");
-    read_buffer(rig.engine, &out)[..5].to_vec()
+    put_in(rig.engine, &out, 5)
 }
 
 // ---- By hand, from the law (frame_shown.wgsl: c·255 / a, half up) ----
@@ -240,7 +241,7 @@ fn every_alpha_makes_its_colours_straight_by_the_law() {
         u32::from_le_bytes([c as u8, (x + 1 - c) as u8, (c / 3) as u8, (x + 1) as u8])
     });
     let out = rig.over_ground.run(rig.engine, &shown, picture, [7, 7, 7], Some(1));
-    let rgb = read_buffer(rig.engine, &out.expect("over ground"));
+    let rgb = put_in(rig.engine, &out.expect("over ground"), picture.rgb_bytes());
     let law = |c: u32, a: u32| ((c * 255 + a / 2) / a).min(255) as u8;
     for y in 0..4 {
         for x in 0..255 {
@@ -267,8 +268,7 @@ fn the_straight_pass_makes_every_pixel_straight_by_the_law() {
         u32::from_le_bytes([c as u8, (x + 1 - c) as u8, (c / 3) as u8, (x + 1) as u8])
     });
     let out = rig.straight.run(rig.engine, &shown, picture);
-    let rgba = read_buffer(rig.engine, &out.expect("straight"));
-    assert_eq!(rgba.len() as u64, picture.rgba_bytes());
+    let rgba = put_in(rig.engine, &out.expect("straight"), picture.rgba_bytes());
     let law = |c: u32, a: u32| ((c * 255 + a / 2) / a).min(255) as u8;
     for y in 0..4 {
         for x in 0..255 {
@@ -279,7 +279,7 @@ fn the_straight_pass_makes_every_pixel_straight_by_the_law() {
     }
     let one = self::shown(1, 1, false, |_, _| 0xc864_0032);
     let pixel = rig.straight.run(rig.engine, &one, Picture { width: 1, height: 1 });
-    assert_eq!(read_buffer(rig.engine, &pixel.expect("straight"))[..4], straight(0xc864_0032)[1..]);
+    assert_eq!(put_in(rig.engine, &pixel.expect("straight"), 4), straight(0xc864_0032)[1..]);
 }
 
 // A shown frame's alpha is the top byte of its words wherever it lies: a
@@ -289,11 +289,11 @@ fn a_shown_frame_reads_each_alpha_where_it_lies() {
     let rig = rig();
     let one = shown(1, 1, false, |_, _| 0x6432_0a05);
     let bits = rig.clear.run(rig.engine, &one, Picture { width: 1, height: 1 }, 128);
-    assert_eq!(read_buffer(rig.engine, &bits.expect("clear"))[0] & 1, 1);
+    assert_eq!(put_in(rig.engine, &bits.expect("clear"), 4)[0] & 1, 1);
     let opaque = shown(WIDTH, HEIGHT, true, |x, y| mixed(3)(x, y) | 0xff00_0000);
     let picture = Picture { width: WIDTH, height: HEIGHT };
-    let answer = read_buffer(rig.engine, &rig.opaque.run(rig.engine, &opaque, picture).expect("opaque"));
-    assert_eq!(answer[..4], [255, 0, 0, 0]);
+    let answer = put_in(rig.engine, &rig.opaque.run(rig.engine, &opaque, picture).expect("opaque"), 4);
+    assert_eq!(answer, [255, 0, 0, 0]);
 }
 
 // 1·255 + 1 = 256, over 2 is 128: 127.5 goes up. A colour past its alpha
@@ -314,10 +314,10 @@ fn a_pass_that_takes_a_pixel_straight_takes_the_shown_one_straight() {
     let picture = Picture { width: 1, height: 1 };
     let shown = shown(1, 1, false, |_, _| 0xc864_0032);
     let shape = Nv12Shape { src_width: 1, src_height: 1, width: 2, height: 2, y_stride: 4 };
-    let nv12 = read_buffer(rig.engine, &rig.nv12.run(rig.engine, &shown, shape).expect("nv12"));
+    let nv12 = put_in(rig.engine, &rig.nv12.run(rig.engine, &shown, shape).expect("nv12"), shape.bytes());
     assert_eq!(nv12[0], 45);
     let cut = rig.over_ground.run(rig.engine, &shown, picture, [255, 255, 255], Some(128));
-    assert_eq!(read_buffer(rig.engine, &cut.expect("over ground"))[..3], [64, 0, 128]);
+    assert_eq!(put_in(rig.engine, &cut.expect("over ground"), 3), [64, 0, 128]);
 }
 
 // A pass over the shades lays the premultiplied pixel as it is: 50 + 255 ·
@@ -328,7 +328,7 @@ fn over_the_ground_a_shown_pixel_is_laid_as_it_is_premultiplied() {
     let shown = shown(1, 1, false, |_, _| 0xc864_0032);
     let picture = Picture { width: 1, height: 1 };
     let out = rig.over_ground.run(rig.engine, &shown, picture, [255, 255, 255], None);
-    assert_eq!(read_buffer(rig.engine, &out.expect("over ground"))[..3], [105, 55, 155]);
+    assert_eq!(put_in(rig.engine, &out.expect("over ground"), 3), [105, 55, 155]);
 }
 
 // What a shown frame cannot be is refused, and says why.

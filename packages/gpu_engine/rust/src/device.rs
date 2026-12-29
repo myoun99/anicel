@@ -156,6 +156,12 @@ pub struct Engine {
     /// The buffers a show was drawn through, kept for the next show
     /// (kernels/composite's `Spares`, `Drawn::draw_on`).
     pub(crate) drawn_spares: crate::kernels::composite::Spares<wgpu::Texture>,
+    /// The buffers an export made its frames in, and what it made of them,
+    /// kept for the next frame (kernels/composite's `Spares`).
+    pub(crate) exported: crate::kernels::composite::Spares,
+    /// The buffers those were read back through, kept for the next
+    /// (`Spares::to_read`).
+    pub(crate) read_back: crate::kernels::composite::Spares,
     /// What the device refused that no wait has told yet, and whether it
     /// is gone ([`Refusals`]).
     refusals: Refusals,
@@ -1411,13 +1417,14 @@ impl Engine {
         }
         // What the spares let go of with no one waiting for it is dropped on
         // the thread for pages (kernels/composite/spares.rs has why).
-        let (spares, drawn_spares) = {
-            let (pages, drawn) = (pages.clone(), pages.clone());
-            (
-                crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work)),
-                crate::kernels::composite::Spares::dropping_on(move |work| drawn.post(work)),
-            )
-        };
+        fn kept_on<K: crate::kernels::composite::Spared>(
+            pages: &EngineThread,
+        ) -> crate::kernels::composite::Spares<K> {
+            let pages = pages.clone();
+            crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work))
+        }
+        let (spares, drawn_spares) = (kept_on(&pages), kept_on(&pages));
+        let (exported, read_back) = (kept_on(&pages), kept_on(&pages));
         Some(Self {
             queue: Queue {
                 clock: Clock::of(&device, &queue).map(Arc::new),
@@ -1447,6 +1454,8 @@ impl Engine {
             plans: Default::default(),
             spares,
             drawn_spares,
+            exported,
+            read_back,
             refusals,
             ended: Ended::default(),
             waits_went: WaitsWent::default(),
@@ -2027,10 +2036,17 @@ impl Engine {
     /// A buffer the CPU maps, its copy of `buffer`'s first `size` bytes —
     /// a multiple of 4 — submitted: what [`Self::map`] then maps.
     pub(crate) fn staged(&self, buffer: &wgpu::Buffer, size: u64) -> wgpu::Buffer {
-        let mut encoding = Encoding::new(self);
-        let readback = self.staged_on(&mut encoding, buffer, size);
-        encoding.submit();
+        let readback = self.readback(size);
+        self.staged_in(buffer, &readback, size);
         readback
+    }
+
+    /// [`Self::staged`] in `readback`, a buffer of [`Self::readback`]'s that
+    /// is not mapped — one a read before it was made for.
+    pub(crate) fn staged_in(&self, buffer: &wgpu::Buffer, readback: &wgpu::Buffer, size: u64) {
+        let mut encoding = Encoding::new(self);
+        encoding.encoder().copy_buffer_to_buffer(buffer, 0, readback, 0, size);
+        encoding.submit();
     }
 
     /// [`Self::staged`], its copy encoded on `encoding` — submitted with

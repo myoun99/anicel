@@ -653,9 +653,10 @@ class GpuEngine {
   void givePicturesBackPast(int mostIdle) =>
       rust.picturesGiveBack(_engine, mostIdle);
 
-  /// How long after the last compose handed to an engine the hand is
-  /// taken to rest: the engine then lets go of the buffers its composes
-  /// ran in and its shows were drawn through, kept for the next
+  /// How long after the last compose handed to an engine, or the last of
+  /// an export's frames, the hand is taken to rest: the engine then lets go
+  /// of the buffers its composes ran in, its shows were drawn through and
+  /// its exports made their frames in, kept for the next
   /// (rust/src/kernels/composite/spares.rs,
   /// `gpu_engine_pictures_rest`). Null where no launch said so — a
   /// test's engine arms no timer, which a widget test's clock would not
@@ -667,17 +668,19 @@ class GpuEngine {
   /// one compose to the next is kept through no rest.
   static Duration? restsAfter;
 
-  /// What lets go once the hand rests ([_composed]).
+  /// What lets go once the hand rests ([_handAtWork]).
   Timer? _atRest;
 
   /// A compose was handed over — [GpuComposite.run], [GpuComposite.show],
   /// [GpuScreen.compose], [GpuScreen.composeOver] — or a move, which keeps
   /// a buffer as they do ([GpuComposite.move]), or a stack shown with a
-  /// buffer opened ([GpuScreen.showStack]): a hand is at work,
+  /// buffer opened ([GpuScreen.showStack]), or a frame of an export: made
+  /// ([GpuExport.blank], [GpuExport.shown]), converted, read back
+  /// ([GpuReadout.mapping]) — each takes a buffer kept: a hand is at work,
   /// and rests once none is for [restsAfter]. The engine takes the rest
   /// in turn behind what it was handed before, this isolate waiting for
   /// none of it.
-  void _composed() {
+  void _handAtWork() {
     final rest = restsAfter;
     if (rest == null) {
       return;
@@ -686,7 +689,7 @@ class GpuEngine {
     _atRest = Timer(rest, _rests);
   }
 
-  /// The hand rests ([_composed]): the engine lets go of what its
+  /// The hand rests ([_handAtWork]): the engine lets go of what its
   /// composes kept and folds its pictures' tiles, and tells this isolate
   /// once those folds are through ([_rested]).
   void _rests() =>
@@ -719,7 +722,7 @@ class GpuEngine {
   static bool get debugPicturesWeighedAgainIsHeard =>
       _picturesWeighedAgain.isHeard;
 
-  /// Test seam: whether a rest is on its way ([_composed]).
+  /// Test seam: whether a rest is on its way ([_handAtWork]).
   @visibleForTesting
   bool get debugRestOnItsWay => _atRest?.isActive ?? false;
 
@@ -5077,7 +5080,7 @@ class GpuComposite implements _OfAnEngine {
         _rect(arena, extent),
       );
     });
-    _engine._composed();
+    _engine._handAtWork();
     if (out == nullptr) {
       throw GpuRefused(_lastError());
     }
@@ -5103,7 +5106,7 @@ class GpuComposite implements _OfAnEngine {
         _rect(arena, extent),
       ),
     );
-    _engine._composed();
+    _engine._handAtWork();
     return _engine.done();
   }
 
@@ -5127,7 +5130,7 @@ class GpuComposite implements _OfAnEngine {
         _edges(arena, rect),
       ),
     );
-    _engine._composed();
+    _engine._handAtWork();
     return _checked(passes);
   }
 
@@ -5156,7 +5159,7 @@ class GpuComposite implements _OfAnEngine {
       dx,
       dy,
     );
-    _engine._composed();
+    _engine._handAtWork();
   }
 
   /// Lays [picture] — [pool]'s tiles over a box of canvas tiles as
@@ -5574,7 +5577,7 @@ class GpuScreen implements _OfAnEngine {
         _rect(arena, changed),
       ),
     );
-    _engine._composed();
+    _engine._handAtWork();
     return _engine.done();
   }
 
@@ -5599,7 +5602,7 @@ class GpuScreen implements _OfAnEngine {
         _rect(arena, fresh),
       ),
     );
-    _engine._composed();
+    _engine._handAtWork();
     return _engine.done();
   }
 
@@ -5703,7 +5706,7 @@ class GpuScreen implements _OfAnEngine {
     // the hand rests (rust/src/kernels/composite/spares.rs) — drawn from
     // [sheets], what it is drawn through; by the walk, what it runs in.
     if (steps.any((step) => step is GpuShowOpen)) {
-      engine._composed();
+      engine._handAtWork();
     }
   }
 
@@ -6046,28 +6049,34 @@ class GpuExport implements _OfAnEngine {
   /// [surface] — a frame as the screen shows it, premultiplied — copied on
   /// the GPU for the conversions: what the canvas shows is what a file is
   /// made of, and nothing crosses to the CPU before a writer's bytes.
-  GpuShown shown(GpuSurface surface, int width, int height) => GpuShown._(
-    this,
-    rust.exportShown(
-      _engine._engine,
-      _engine._its(surface)._surface,
+  GpuShown shown(GpuSurface surface, int width, int height) {
+    _engine._handAtWork();
+    return GpuShown._(
+      this,
+      rust.exportShown(
+        _engine._engine,
+        _engine._its(surface)._surface,
+        width,
+        height,
+      ),
       width,
       height,
-    ),
-    width,
-    height,
-  );
+    );
+  }
 
   /// A [width] × [height] frame this export makes, laid with [ground] —
   /// straight RGBA8, A<<24|B<<16|G<<8|R; an alpha of 0 leaves it clear —
   /// for pictures to be laid over ([lay]): a frame's last picture made on
   /// the engine, which the conversions read as they read a frame shown.
-  GpuShown blank(int width, int height, {int ground = 0}) => GpuShown._(
-    this,
-    rust.exportBlank(_export, _engine._engine, width, height, ground),
-    width,
-    height,
-  );
+  GpuShown blank(int width, int height, {int ground = 0}) {
+    _engine._handAtWork();
+    return GpuShown._(
+      this,
+      rust.exportBlank(_export, _engine._engine, width, height, ground),
+      width,
+      height,
+    );
+  }
 
   /// [rgba] — [width] × [height] premultiplied pixels, four bytes each,
   /// red first, row after row — on the GPU, to lay over a frame ([lay]):
@@ -6304,8 +6313,10 @@ class GpuExport implements _OfAnEngine {
   /// pass writes a word at a time.
   static int nv12RowBytes(int width) => (width + 3) & ~3;
 
-  GpuReadout _readout(Pointer<rust.Readout> readout) =>
-      GpuReadout._(_engine, readout);
+  GpuReadout _readout(Pointer<rust.Readout> readout) {
+    _engine._handAtWork();
+    return GpuReadout._(_engine, readout);
+  }
 
   /// Frees the passes; before their engine is closed.
   void free() => rust.exportFree(_given.letGo());
@@ -6489,6 +6500,7 @@ class GpuReadout implements _OfAnEngine {
   /// ended.
   Future<void> mapping() {
     debugBeforeMapping?.call();
+    _engine._handAtWork();
     final ended = Completer<void>();
     rust.readoutMapThen(
       _engine._engine,

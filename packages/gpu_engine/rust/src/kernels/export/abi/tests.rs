@@ -5,10 +5,10 @@
 use std::sync::OnceLock;
 
 use super::*;
-use crate::kernels::export::tests::{Rig, frame, mixed, rig};
+use crate::kernels::export::tests::{Rig, frame, mixed, put_in, rig};
 use crate::kernels::fill::{gpu_engine_fill_free, gpu_engine_fill_new, gpu_engine_fill_run};
 use crate::platform::{gpu_engine_surface_free, gpu_engine_surface_new};
-use crate::testing::{first_engine, last_error, read_buffer};
+use crate::testing::{first_engine, last_error};
 
 /// 37 x 21: no side a tile's or a word's, so a width put for a height, or
 /// a pixel's bytes for a row's, reads other pixels.
@@ -67,7 +67,11 @@ fn its(frame: &ToCome<Shown>) -> &Shown {
 /// All the bytes of `readout`, mapped and copied out as one row; the
 /// readout is freed.
 fn read_out(readout: *mut Readout) -> Vec<u8> {
-    let engine = rig().engine;
+    read_out_on(rig().engine, readout)
+}
+
+/// [`read_out`] of a readout made on `engine`.
+pub(super) fn read_out_on(engine: &Engine, readout: *mut Readout) -> Vec<u8> {
     // SAFETY: `readout` is live.
     let bytes = unsafe { gpu_engine_readout_bytes(readout) };
     let mut out = vec![0; bytes as usize];
@@ -81,10 +85,8 @@ fn read_out(readout: *mut Readout) -> Vec<u8> {
 }
 
 /// The first `bytes` a pass put, run in Rust.
-fn put(out: Option<wgpu::Buffer>, bytes: u64) -> Vec<u8> {
-    let mut read = read_buffer(rig().engine, &out.expect("the pass runs"));
-    read.truncate(bytes as usize);
-    read
+fn put(out: Option<Lent>, bytes: u64) -> Vec<u8> {
+    put_in(rig().engine, &out.expect("the pass runs"), bytes)
 }
 
 fn picture() -> Picture {
@@ -150,7 +152,7 @@ fn opaque_answers_in_one_word() {
 fn png_rgb_filters_over_grounds_rows() {
     let (frame, Rig { engine, over_ground, png, .. }) = (ran(), rig());
     let rgb = over_ground.run(engine, its(frame), picture(), [5, 6, 7], None).expect("over ground");
-    let want = put(png.packed(engine, &rgb, picture(), 3), picture().png_bytes(3));
+    let want = put(png.packed(engine, (rgb.buffer(), picture().rgb_bytes()), picture(), 3), picture().png_bytes(3));
     assert_eq!(want.len(), HEIGHT as usize * 112, "37 x 3 + 1 bytes a row, filled out to 112");
     // SAFETY: all are live, made on `engine`.
     let source = unsafe { gpu_engine_export_shown_over_ground(export(), *engine, frame, WIDTH, HEIGHT, 0x07_0605, -1) };
@@ -178,7 +180,7 @@ fn png_straight_filters_the_bytes_it_is_handed() {
         .flat_map(|(x, y)| pixel(x, y).to_le_bytes())
         .collect();
     let source = engine.filled("straight", &bytes, wgpu::BufferUsages::STORAGE);
-    let want = put(png.packed(engine, &source, picture(), 4), picture().png_bytes(4));
+    let want = put(png.packed(engine, (&source, picture().rgba_bytes()), picture(), 4), picture().png_bytes(4));
     // SAFETY: all are live, made on `engine`; `bytes` holds its length.
     let readout = unsafe { gpu_engine_export_png_straight(export(), *engine, bytes.as_ptr(), bytes.len(), WIDTH, HEIGHT) };
     assert_eq!(read_out(readout), want);

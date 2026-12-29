@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use super::{Dispatch, Picture, Pipelines, Shown, convert, out_plane};
 use crate::device::Engine;
+use crate::kernels::composite::Lent;
 
 impl Picture {
     /// The bytes of its clear bits: whole words of 32 pixels each, the
@@ -36,23 +37,23 @@ impl Clear {
     /// refused past lavapipe's 128 MiB until a pass bound the rows it reads
     /// ([`convert`]; board conversions-bind-a-frame-past-the-device-limit,
     /// 2026-11-17).
-    pub(crate) fn run(&self, engine: &Engine, frame: &Shown, picture: Picture, cut: u8) -> Option<wgpu::Buffer> {
+    pub(crate) fn run(&self, engine: &Engine, frame: &Shown, picture: Picture, cut: u8) -> Option<Lent> {
         picture.check()?;
         frame.holds(picture)?;
         let row_words = picture.width.div_ceil(32);
-        let out = out_plane(engine, "clear out", picture.clear_bytes())?;
+        let out = out_plane(engine, picture.clear_bytes())?;
         // A row of invocations asks for its words' pixels, 32 a word, run on
         // across the picture's rows.
         let row_pixels = u64::from(row_words) * 32;
         let pixels = |rows: Range<u32>| {
             u64::from(rows.start) * row_pixels..(u64::from(rows.end) * row_pixels).min(picture.pixels())
         };
-        let bits = 0..out.size() / 4;
+        let bits = 0..picture.clear_bytes() / 4;
         let dispatch = Dispatch { rows: picture.height, unit: 1, across: row_words.div_ceil(64) };
         convert(
             engine,
             self.pipelines.of(engine, frame),
-            (&frame.rows, &out),
+            (frame.rows.buffer(), out.buffer()),
             dispatch,
             |rows| [frame.words(picture, pixels(rows)), bits.clone()],
             |first_row, [frame_base, _]| {

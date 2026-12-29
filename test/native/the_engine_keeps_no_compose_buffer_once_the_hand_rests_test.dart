@@ -132,6 +132,41 @@ void main() {
     }
   });
 
+  // A frame an export makes, what it makes of it and what that is read back
+  // through are kept for the next (spares.rs; card an-exports-frames-take-
+  // the-gpus-memory-anew-each): each door that takes one puts the rest off,
+  // or it would keep them through every rest after a run's last frame.
+  testWidgets('a frame of an export puts the rest off at every door it '
+      'takes a buffer through', (tester) async {
+    final export = GpuExport(appGpuEngine);
+    addTearDown(export.free);
+    final surface = shownSurfaceOf(4, 4);
+    addTearDown(surface.free);
+    late final GpuShown frame;
+    late final GpuReadout readout;
+    var mapped = false;
+    final doors = <String, void Function()>{
+      'blank': () => frame = export.blank(4, 4),
+      'shown': () => export.shown(surface, 4, 4).free(),
+      'a conversion': () => readout = export.straight(frame, 4, 4),
+      'mapping': () => unawaited(readout.mapping().then((_) => mapped = true)),
+    };
+
+    for (final MapEntry(key: door, value: handOver) in doors.entries) {
+      expect(appGpuEngine.debugRestOnItsWay, isFalse, reason: '⛔at $door');
+      handOver();
+      expect(appGpuEngine.debugRestOnItsWay, isTrue, reason: door);
+      await tester.pump(rest);
+      expect(appGpuEngine.debugRestOnItsWay, isFalse, reason: 'after $door');
+    }
+    // Told on the real clock, heard on the test's.
+    await tester.runAsync(appGpuEngine.done);
+    await tester.pump();
+    expect(mapped, isTrue, reason: '⛔nothing frees it till it is mapped');
+    readout.free();
+    frame.free();
+  });
+
   // 🚨A stack shown with a buffer opened keeps it for the next show, as a
   // compose keeps its own (spares.rs; card the-release-engine-carries-the-
   // read-signal — the playback's film opens two a frame): it puts the rest

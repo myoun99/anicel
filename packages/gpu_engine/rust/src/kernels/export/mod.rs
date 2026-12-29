@@ -56,10 +56,10 @@ use std::sync::OnceLock;
 
 use crate::device::Engine;
 use crate::fail;
-use crate::kernels::composite::TILE;
+use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::shared::{
     Encoded, PREMULTIPLY_WGSL, TILE_WGSL, bands, buffer_holds, encode, fits, flat, kept_or_made, pipeline_with,
-    plane, room, whole, words_bound, words_buffer,
+    room, whole, words_bound, words_buffer,
 };
 
 /// The three reads on a frame as the screen shows it.
@@ -71,13 +71,18 @@ const FRAME_SHOWN_WGSL: &str = include_str!("frame_shown.wgsl");
 /// the file a frame makes is the picture the canvas shows and only what a
 /// writer takes crosses to the CPU.
 pub struct Shown {
-    rows: wgpu::Buffer,
+    /// One of the engine's spares, the frame's till it is let go of
+    /// (`Engine::exported`) — or its own, where the app handed its pixels.
+    rows: Lent,
     /// Words from one row to the next: a copy's rows start on
     /// `COPY_BYTES_PER_ROW_ALIGNMENT`.
     stride: u32,
     width: u32,
     height: u32,
     bgra: bool,
+    /// Whether the export made it, to be read back as it lies
+    /// ([`Shown::laid_rows`]).
+    made: bool,
 }
 
 impl Shown {
@@ -103,19 +108,16 @@ impl Shown {
         let row = (width * 4).div_ceil(align) * align;
         let bytes = u64::from(row) * u64::from(height);
         buffer_holds(engine, bytes)?;
-        let rows = engine.device().create_buffer(&wgpu::BufferDescriptor {
-            label: Some("export shown"),
-            size: bytes,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        // Every pixel is copied over what its last frame left there; what
+        // lies between two rows no pass reads ([`Self::words`]).
+        let rows = engine.exported.of_a_frame(engine, bytes);
         let mut encoder = engine
             .device()
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         encoder.copy_texture_to_buffer(
             texture.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
-                buffer: &rows,
+                buffer: rows.buffer(),
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(row),
@@ -125,7 +127,7 @@ impl Shown {
             wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
         );
         engine.queue.submit([encoder.finish()]);
-        Some(Self { rows, stride: row / 4, width, height, bgra })
+        Some(Self { rows, stride: row / 4, width, height, bgra, made: false })
     }
 
     /// The words of the frame that `pixels` of `picture` — counted row
@@ -223,11 +225,17 @@ impl Picture {
     }
 }
 
-/// A new plane of `bytes` for a pass to put in, bound a band at a time
-/// ([`convert`]) — none, with why, where the device makes no buffer of it.
-fn out_plane(engine: &Engine, label: &str, bytes: u64) -> Option<wgpu::Buffer> {
+/// A plane of `bytes` for a pass to put in, bound a band at a time
+/// ([`convert`]) — one of the engine's spares (`Engine::exported`): no
+/// fewer bytes than asked, holding what its last holder left. None, with
+/// why, where the device makes no buffer of it.
+///
+/// 🚨SO A PASS PUTS EVERY WORD OF THE BYTES IT ASKED, the filling past a
+/// picture's last pixel and between its rows among them: one it left would
+/// be the last frame's.
+fn out_plane(engine: &Engine, bytes: u64) -> Option<Lent> {
     buffer_holds(engine, bytes)?;
-    Some(plane(engine, label, bytes))
+    Some(engine.exported.of_a_frame(engine, bytes))
 }
 
 /// How a conversion's invocations run: their rows, the rows a workgroup

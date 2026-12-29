@@ -10,6 +10,7 @@ use super::{Picture, Pipelines, Shown};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
+use crate::kernels::composite::Lent;
 use crate::kernels::shared::{
     Encoded, ISQRT_WGSL, bands, buffer_holds, encode, fits, flat, le_words, plane, room, whole,
     words_bound, words_buffer,
@@ -58,7 +59,12 @@ impl Shown {
         picture.check()?;
         let bytes = picture.pixels() * 4;
         buffer_holds(engine, bytes)?;
-        Some(Self::rgba(plane(engine, "export frame", bytes), picture))
+        let rows = engine.exported.of_a_frame(engine, bytes);
+        // Nothing laid on it: a spare holds what its last frame left there.
+        let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        encoder.clear_buffer(rows.buffer(), 0, Some(bytes));
+        engine.queue.submit([encoder.finish()]);
+        Some(Self { made: true, ..Self::rgba(rows, picture) })
     }
 
     /// `rgba`, a picture's premultiplied pixels four bytes each, red first,
@@ -78,15 +84,15 @@ impl Shown {
         buffer_holds(engine, bytes)?;
         let words = le_words(rgba);
         let rows = words_buffer(engine, "export picture", &words, wgpu::BufferUsages::STORAGE);
-        Some(Self::rgba(rows, picture))
+        Some(Self::rgba(Lent::alone(rows), picture))
     }
 
     /// A frame the export made as it lies — its premultiplied RGBA, row
     /// after row with nothing between — to read back: what a picture of a
     /// panel is made of. None, with why, for a frame the export did not
     /// make, or not as `picture`.
-    pub(crate) fn laid_rows(&self, picture: Picture) -> Option<wgpu::Buffer> {
-        if !self.rows.usage().contains(wgpu::BufferUsages::COPY_SRC) || self.stride != self.width {
+    pub(crate) fn laid_rows(&self, picture: Picture) -> Option<Lent> {
+        if !self.made {
             return fail("a frame is read back where the export made it".to_owned());
         }
         if (self.width, self.height) != (picture.width, picture.height) {
@@ -98,8 +104,8 @@ impl Shown {
         Some(self.rows.clone())
     }
 
-    fn rgba(rows: wgpu::Buffer, Picture { width, height }: Picture) -> Self {
-        Self { rows, stride: width, width, height, bgra: false }
+    fn rgba(rows: Lent, Picture { width, height }: Picture) -> Self {
+        Self { rows, stride: width, width, height, bgra: false, made: false }
     }
 }
 
@@ -173,7 +179,7 @@ impl Lay {
         }
         let (rows, bgra, stride, [x0, y0, width, height, sx, sy], solid, colour) = match source {
             Source::Frame { frame, x, y } => (
-                Some(&frame.rows),
+                Some(frame.rows.buffer()),
                 frame.bgra,
                 frame.stride,
                 overlap(region(onto, within), (frame.width, frame.height), (x, y)),
@@ -225,7 +231,7 @@ impl Lay {
         for band in &bands {
             let (top, bottom) = (band.start, band.end);
             let (onto_words, source_words, cover_words) = planes(band.clone());
-            let (onto_bound, onto_base) = words_bound(&onto.rows, onto_words, step);
+            let (onto_bound, onto_base) = words_bound(onto.rows.buffer(), onto_words, step);
             let source_top = sy + (top - y0);
             let (rows_bound, source_base) = match (rows, source_words) {
                 (Some(rows), Some(words)) => words_bound(rows, words, step),

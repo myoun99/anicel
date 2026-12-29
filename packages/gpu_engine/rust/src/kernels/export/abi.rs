@@ -24,6 +24,8 @@
 //! and they went (card the-export-s-tile-entries-have-no-caller).
 
 #[cfg(test)]
+mod spares_tests;
+#[cfg(test)]
 mod tests;
 
 use std::sync::OnceLock;
@@ -34,6 +36,7 @@ use super::{
 };
 use crate::device::{Engine, Sent, let_go, let_go_unwaited};
 use crate::{fail, take_last_error};
+use crate::kernels::composite::{Lent, Spares};
 use crate::kernels::shared::{Counted, buffer_holds};
 use crate::platform::Surface;
 use crate::told::Listener;
@@ -64,16 +67,30 @@ pub struct Readout {
     /// What the pass put — none for a pool's tiles on their way, gathered
     /// and mapped on the engine's thread and handed to [`Self::mapped`]
     /// there ([`readout_to_come`]).
-    out: Option<wgpu::Buffer>,
+    out: Option<Lent>,
     bytes: u64,
+    /// The spares its copy goes back to, where it is one of them
+    /// ([`Self::staged`]).
+    home: Option<Spares>,
     /// How its wait ended, once one has: the buffer the CPU maps — or why
     /// there is none, kept of a wait its caller did not stay for
     /// ([`gpu_engine_readout_map_then`]), which has no one to fail to.
     mapped: Option<Result<wgpu::Buffer, String>>,
 }
 
-/// The bytes of the buffer every readout alive was made of — what a pass
-/// put, or a pool gathered its tiles into —, counted where one is made and
+impl Drop for Readout {
+    /// Its copy goes back to the spares it was taken of, the CPU mapping it
+    /// no more; one that was not mapped is let go of (`Spares::to_read`).
+    fn drop(&mut self) {
+        if let (Some(home), Some(Ok(mapped))) = (&self.home, &self.mapped) {
+            mapped.unmap();
+            home.given(mapped.clone());
+        }
+    }
+}
+
+/// The bytes every readout alive reads — of what a pass put, or of the
+/// tiles a pool gathered —, counted where one is made and
 /// freed ([`gpu_engine_readout_live_bytes`]). A readout is one read's:
 /// what is still counted once the read is over was never freed.
 static READOUT_BYTES: AtomicU64 = AtomicU64::new(0);
@@ -91,7 +108,7 @@ impl Waited {
     ///
     /// # Safety
     /// The readout is live, and nothing else reads what it was put.
-    unsafe fn puts(self, put: Option<wgpu::Buffer>) {
+    unsafe fn puts(self, put: Option<Lent>) {
         // SAFETY: see the function's contract.
         match put {
             Some(out) => unsafe { (*self.0).out = Some(out) },
@@ -116,7 +133,7 @@ impl Waited {
 fn put_unwaited(
     engine: &Engine,
     bytes: u64,
-    pass: impl FnOnce(&Engine) -> Option<wgpu::Buffer> + 'static,
+    pass: impl FnOnce(&Engine) -> Option<Lent> + 'static,
 ) -> *mut Readout {
     let (readout, waited) = readout_to_come(engine, bytes);
     let handed = Sent((engine.clone(), waited, pass));
@@ -209,7 +226,7 @@ unsafe fn laid_unwaited(
 /// are, or why they did not ([`Waited::end`]).
 pub(crate) fn readout_to_come(engine: &Engine, bytes: u64) -> (*mut Readout, Waited) {
     let counted = Counted::among(&READOUT_BYTES, bytes);
-    let readout = engine.hands_counted(Readout { out: None, bytes, mapped: None }, counted);
+    let readout = engine.hands_counted(Readout { out: None, bytes, home: None, mapped: None }, counted);
     (readout, Waited(readout))
 }
 
@@ -704,7 +721,8 @@ pub unsafe extern "C" fn gpu_engine_export_png_rgb(
     // SAFETY: see the function's contract.
     put_unwaited(unsafe { &*engine }, picture.png_bytes(3), move |engine| {
         // SAFETY: both are let go of on this thread, after this.
-        unsafe { (*export).png.packed(engine, (*rgb).put()?, picture, 3) }
+        let (export, rgb) = unsafe { (&*export, &*rgb) };
+        export.png.packed(engine, (rgb.put()?.buffer(), rgb.bytes), picture, 3)
     })
 }
 
@@ -736,7 +754,7 @@ pub unsafe extern "C" fn gpu_engine_export_png_straight(
     put_unwaited(engine, picture.png_bytes(4), move |engine| {
         let bytes = straight_bytes(engine, &rgba, picture)?;
         // SAFETY: the export is let go of on this thread, after this.
-        unsafe { &*export }.png.packed(engine, &bytes, picture, 4)
+        unsafe { &*export }.png.packed(engine, (&bytes, picture.rgba_bytes()), picture, 4)
     })
 }
 
@@ -908,7 +926,7 @@ impl Readout {
     /// What the pass put; fails by why it put nothing, and for a readout
     /// whose bytes are on their way ([`readout_to_come`]), which no pass
     /// put.
-    fn put(&self) -> Option<&wgpu::Buffer> {
+    fn put(&self) -> Option<&Lent> {
         match (&self.out, &self.mapped) {
             (Some(out), _) => Some(out),
             (None, Some(Err(why))) => fail(why.clone()),
@@ -917,16 +935,21 @@ impl Readout {
     }
 
     /// The buffer the CPU maps of what the pass put: the pass's own where
-    /// it put one the CPU maps, else its copy, submitted. A copy is whole
+    /// it put one the CPU maps, else its copy, submitted, in one of the
+    /// engine's spares (`Engine::read_back`). A copy is whole
     /// words; each pass's buffer is (its last filled out). None of a
     /// readout whose bytes are on their way ([`readout_to_come`]): those
     /// are mapped where they come.
-    fn staged(&self, engine: &Engine) -> Option<wgpu::Buffer> {
-        let out = self.put()?;
+    fn staged(&mut self, engine: &Engine) -> Option<wgpu::Buffer> {
+        let out = self.put()?.buffer();
         if out.usage().contains(wgpu::BufferUsages::MAP_READ) {
             return Some(out.clone());
         }
-        Some(engine.staged(out, self.bytes.next_multiple_of(4)))
+        let size = self.bytes.next_multiple_of(4);
+        let staged = engine.read_back.to_read(engine, size);
+        engine.staged_in(out, &staged, size);
+        self.home = Some(engine.read_back.clone());
+        Some(staged)
     }
 
     /// The buffer mapped; fails by why there is none.

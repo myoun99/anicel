@@ -144,6 +144,27 @@
 //! ([`Spares`]'s `K`): a show that takes its buffers between two composes
 //! of a drag lets go of none of theirs. A take serves its own size alone:
 //! the draw is scissored to its rect but laid on the target's texels.
+//!
+//! 🚨THE FRAMES AN EXPORT MAKES, WHAT IT MAKES OF THEM AND WHAT THEY ARE
+//! READ BACK THROUGH ARE SPARES TOO ([`Engine`]'s `exported` and
+//! `read_back`; card an-exports-frames-take-the-gpus-memory-anew-each,
+//! 2026-12-29): each frame of a run made four buffers of a frame's bytes
+//! anew and let them go. Where they lay in the room the device's blocks
+//! had left it cost nothing to see; where they did not, each frame made a
+//! block — up to 256 MiB (`device.rs` `BLOCKS`) — and gave it back, the
+//! allocator keeping no block that is empty. 🔬144 frames of 2340×1654 as
+//! PNGs, the Surface, profile: 2.9 s, and 4.6 after a save, by where the
+//! blocks stood — in a slow run the engine's thread stood 28.5% of it
+//! waiting for a heap to be there and 23.8% giving one back, the UI's
+//! behind it.
+//!
+//! A run is no compose — a frame is read, pressed and let go of while the
+//! next is made —, so none ends for its spares to be let go by: where none
+//! kept serves, every one kept is let go of ([`Spares::taken_in_a_run`]) —
+//! the run's frames are of another size now, a cel cut to its own box,
+//! and one too small for this frame would be kept for no one. At rest none
+//! is kept, as of every other (`GpuEngine.restsAfter`, which an export's
+//! frames put off as a compose does).
 
 use std::panic::Location;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -165,6 +186,7 @@ impl Spared for wgpu::Buffer {
     }
 }
 
+
 impl Spared for wgpu::Texture {
     fn bytes(&self) -> u64 {
         let texel = self.format().block_copy_size(None).unwrap_or(4);
@@ -173,7 +195,8 @@ impl Spared for wgpu::Texture {
 }
 
 /// The engine's spares of a kind ([`Engine`]'s `spares`, a walk's buffers;
-/// its `drawn_spares`, a show's): a clone is the same ones.
+/// its `drawn_spares`, a show's; its `exported` and `read_back`, an
+/// export's): a clone is the same ones.
 pub(crate) struct Spares<K = wgpu::Buffer>(Arc<Mutex<Idle<K>>>);
 
 impl<K> Clone for Spares<K> {
@@ -292,6 +315,8 @@ impl Lent {
     }
 }
 
+
+
 impl Lent<wgpu::Texture> {
     /// The texture, for the show it is drawn in (the head of this file).
     pub(crate) fn texture(&self) -> &wgpu::Texture {
@@ -324,6 +349,12 @@ fn stepped(bytes: u64, room: u64) -> u64 {
     if up <= room { up } else { bytes }
 }
 
+/// Whether a kept one of `kept` bytes serves an ask of `bytes`, a binding
+/// taking `room`: just the size asked, or more that a binding takes whole.
+fn serves(kept: u64, bytes: u64, room: u64) -> bool {
+    kept == bytes || (kept > bytes && kept <= room)
+}
+
 /// The bytes `tiles` output tiles take — one tile's where there is none.
 fn out_bytes(tiles: usize) -> u64 {
     (tiles.max(1) as u64) * TILE_BYTES
@@ -343,6 +374,12 @@ impl<K: Spared> Spares<K> {
     /// till let go of ([`Lent`]). What it holds is whatever its last
     /// holder left there (the head of this file).
     pub(super) fn taken(&self, serves: impl Fn(&K) -> bool, made: impl FnOnce() -> K) -> Lent<K> {
+        Lent(Arc::new(Spare { kept: self.taken_out(serves, made), home: Some(self.clone()) }))
+    }
+
+    /// [`Spares::taken`], its holder's own from here on: to give back
+    /// ([`Spares::given`]), or to let go of as any other.
+    fn taken_out(&self, serves: impl Fn(&K) -> bool, made: impl FnOnce() -> K) -> K {
         let kept = {
             let mut idle = self.idle();
             // A take in no compose is no compose's: the next to end, having
@@ -355,19 +392,30 @@ impl<K: Spared> Spares<K> {
             let at = smallest.map(|(at, _)| at);
             at.map(|at| idle.kept.swap_remove(at).1)
         };
-        let kept = kept.unwrap_or_else(|| {
+        kept.unwrap_or_else(|| {
             #[cfg(test)]
             {
                 self.idle().made += 1;
             }
             made()
-        });
-        Lent(Arc::new(Spare { kept, home: Some(self.clone()) }))
+        })
+    }
+
+    /// Lets go of every one kept where none of them `serves`: what a frame
+    /// of a run asks before it takes one, no compose ending between two of
+    /// its frames (the head of this file).
+    fn kept_for_a_run(&self, serves: impl Fn(&K) -> bool) {
+        let others = {
+            let mut idle = self.idle();
+            let served = idle.kept.iter().any(|(_, kept)| serves(kept));
+            if served { Vec::new() } else { std::mem::take(&mut idle.kept) }
+        };
+        self.lets_go_of(others.into_iter().map(|(_, kept)| kept).collect());
     }
 
     /// `kept` is no one's again: kept for the next take while a hand is
     /// at work, and for no one where it rests ([`Spares::rest`]).
-    fn given(&self, kept: K) {
+    pub(crate) fn given(&self, kept: K) {
         {
             let mut idle = self.idle();
             if !idle.resting {
@@ -410,7 +458,7 @@ impl<K: Spared> Spares<K> {
     /// `work`, run where these spares drop what they let go of
     /// ([`Spares::dropping_on`]) — here, where they were made with no
     /// thread for it.
-    pub(super) fn unwaited(&self, work: impl FnOnce() + Send + 'static) {
+    pub(crate) fn unwaited(&self, work: impl FnOnce() + Send + 'static) {
         let on = self.idle().drops_on.clone();
         match on {
             Some(thread) => thread(Box::new(work)),
@@ -468,15 +516,43 @@ impl Spares {
     /// [`Spares::of`], a binding taking `room` bytes.
     #[track_caller]
     pub(super) fn of_in(&self, engine: &Engine, bytes: u64, room: u64) -> Lent {
-        // Just the size asked, or more that a binding takes whole.
-        let serves = |kept: &wgpu::Buffer| kept.size() == bytes || (kept.size() > bytes && kept.size() <= room);
         let asked = Location::caller();
-        self.taken(serves, || {
-            let making = engine.part_begun();
-            let made = made_new(engine, "spare", stepped(bytes, room));
-            engine.part_ended(making, asked);
-            made
-        })
+        self.taken(|kept| serves(kept.size(), bytes, room), || Self::new_one(engine, bytes, room, asked))
+    }
+
+    /// [`Spares::of`] for a frame an export makes, or a plane it makes of
+    /// one ([`Spares::kept_for_a_run`]).
+    #[track_caller]
+    pub(crate) fn of_a_frame(&self, engine: &Engine, bytes: u64) -> Lent {
+        let (asked, room) = (Location::caller(), room(engine));
+        let serves = |kept: &wgpu::Buffer| serves(kept.size(), bytes, room);
+        self.kept_for_a_run(serves);
+        self.taken(serves, || Self::new_one(engine, bytes, room, asked))
+    }
+
+    /// A buffer `bytes` of a frame are copied to and the CPU maps
+    /// ([`Engine::readback`]), of the spares an export's frames are read
+    /// back through ([`Spares::kept_for_a_run`]).
+    ///
+    /// 🚨NOT A [`Lent`], WHICH COMES HOME AS ITS LAST HOLDER LETS GO: one is
+    /// mapped then, or its map was refused and may still be on its way, and
+    /// a copy into it is refused by the device. Whoever maps it gives it
+    /// back once it has unmapped it ([`Spares::given`]), and lets go of it
+    /// where it was not mapped.
+    pub(crate) fn to_read(&self, engine: &Engine, bytes: u64) -> wgpu::Buffer {
+        let serves = |kept: &wgpu::Buffer| kept.size() >= bytes;
+        self.kept_for_a_run(serves);
+        let most = engine.device().limits().max_buffer_size;
+        self.taken_out(serves, || engine.readback(stepped(bytes, most)))
+    }
+
+    /// A new one for `bytes`, a step up ([`stepped`]) — told as a part of
+    /// the body that `asked`.
+    fn new_one(engine: &Engine, bytes: u64, room: u64, asked: &'static Location<'static>) -> wgpu::Buffer {
+        let making = engine.part_begun();
+        let made = made_new(engine, "spare", stepped(bytes, room));
+        engine.part_ended(making, asked);
+        made
     }
 
     /// Writes over every spare kept, as holding what some run left there —

@@ -3,7 +3,7 @@
 //! gives by hand — never against a CPU copy of it (`kernels/mod.rs`).
 
 use super::shown_tests::{shown, shown_on};
-use super::tests::rig;
+use super::tests::{put_in, rig};
 use super::{Clear, Cover, Lay, Picture, Shown, Source};
 use crate::device::Engine;
 use crate::kernels::blend::mode::NORMAL;
@@ -36,7 +36,12 @@ fn uploaded(width: u32, height: u32, word: impl Fn(u32, u32) -> u32) -> Shown {
 
 /// The words `frame` holds, row after row.
 fn words(frame: &Shown) -> Vec<u32> {
-    le_words(&read_buffer(rig().engine, &frame.rows))
+    words_on(rig().engine, frame)
+}
+
+/// [`words`] of a frame on `engine`.
+fn words_on(engine: &Engine, frame: &Shown) -> Vec<u32> {
+    le_words(&put_in(engine, &frame.rows, u64::from(frame.width) * u64::from(frame.height) * 4))
 }
 
 /// Lays `source` at (`x`, `y`) over `onto` at `opacity`, under `cover`.
@@ -143,9 +148,9 @@ fn a_frame_laid_is_read_by_the_conversions() {
     let picture = Picture { width: 5, height: 2 };
 
     let opaque = rig.opaque.run(rig.engine, &frame, picture).expect("opaque");
-    assert_eq!(read_buffer(rig.engine, &opaque)[..4], 255u32.to_le_bytes());
+    assert_eq!(put_in(rig.engine, &opaque, 4), 255u32.to_le_bytes());
     let rgb = rig.over_ground.run(rig.engine, &frame, picture, [0, 0, 0], None);
-    let rgb = read_buffer(rig.engine, &rgb.expect("over ground"));
+    let rgb = put_in(rig.engine, &rgb.expect("over ground"), picture.rgb_bytes());
     assert_eq!(rgb[..9], [255, 255, 255, 255, 0, 0, 255, 0, 0]);
 }
 
@@ -212,11 +217,14 @@ fn a_frame_the_export_made_reads_back_as_it_lies() {
     let rows = frame.laid_rows(Picture { width: 3, height: 2 }).expect("rows");
 
     let laid: Vec<u8> = [WHITE, WHITE, WHITE, WHITE, WHITE, RED].iter().flat_map(|w| w.to_le_bytes()).collect();
-    assert_eq!(read_buffer(rig().engine, &rows), laid);
+    assert_eq!(put_in(rig().engine, &rows, 24), laid);
     assert!(frame.laid_rows(Picture { width: 2, height: 3 }).is_none());
     assert_eq!(last_error(), "a 3x2 frame is read back whole, not as 2x3");
-    assert!(uploaded(1, 1, |_, _| RED).laid_rows(Picture { width: 1, height: 1 }).is_none());
-    assert_eq!(last_error(), "a frame is read back where the export made it");
+    let one = Picture { width: 1, height: 1 };
+    for made_elsewhere in [uploaded(1, 1, |_, _| RED), shown(1, 1, false, |_, _| RED)] {
+        assert!(made_elsewhere.laid_rows(one).is_none());
+        assert_eq!(last_error(), "a frame is read back where the export made it");
+    }
 }
 
 // Warmed on another thread, a lay compiles nothing on the one it lays on:
@@ -344,7 +352,7 @@ fn a_frame_past_the_device_s_binding_is_made_and_laid() {
             _ => WHITE,
         })
         .collect();
-    assert!(le_words(&read_buffer(&engine, &frame.rows)) == expected);
+    assert!(words_on(&engine, &frame) == expected);
 }
 
 // On a device whose binding holds less than the frame, the frame is read
@@ -370,7 +378,7 @@ fn a_frame_past_the_device_s_binding_is_read_for_its_clear_bits() {
             expected[at / 32] |= 1 << (at % 32);
         }
     }
-    assert!(le_words(&read_buffer(&engine, &bits)) == expected);
+    assert!(le_words(&put_in(&engine, &bits, SMALL.0.clear_bytes())) == expected);
 }
 
 /// Straight, at `alpha`, its channels each 0 or 255 as `seed` falls at

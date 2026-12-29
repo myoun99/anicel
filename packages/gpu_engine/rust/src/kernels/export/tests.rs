@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use super::shown_tests::shown;
 use super::{Clear, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Straight};
 use crate::device::Engine;
+use crate::kernels::composite::Lent;
 use crate::testing::{assert_pinned, first_engine, last_error, read_buffer};
 
 pub(super) struct Rig {
@@ -74,10 +75,17 @@ fn shape(src_width: u32, src_height: u32) -> Nv12Shape {
     }
 }
 
+/// The `bytes` a pass put in `out`, which is a spare and may hold more.
+pub(super) fn put_in(engine: &Engine, out: &Lent, bytes: u64) -> Vec<u8> {
+    let mut read = read_buffer(engine, out.buffer());
+    read.truncate(bytes as usize);
+    read
+}
+
 fn nv12(frame: &Shown, shape: Nv12Shape) -> Vec<u8> {
     let Rig { engine, nv12, .. } = rig();
     let out = nv12.run(engine, frame, shape).expect("nv12");
-    read_buffer(engine, &out)
+    put_in(engine, &out, shape.bytes())
 }
 
 /// The Y byte at (x, y) and the Cb, Cr bytes of the 2 x 2 block it is in.
@@ -254,10 +262,9 @@ fn cut_over_ground(
         over_ground,
         ..
     } = rig();
-    let out = over_ground
-        .run(engine, frame, Picture { width, height }, ground, cut)
-        .expect("over ground");
-    read_buffer(engine, &out)
+    let picture = Picture { width, height };
+    let out = over_ground.run(engine, frame, picture, ground, cut).expect("over ground");
+    put_in(engine, &out, picture.rgb_words_bytes())
 }
 
 /// The three bytes of the picture's pixel (x, y), `width` a row.
@@ -365,8 +372,7 @@ fn opaque(frame: &Shown, width: u32, height: u32) -> u32 {
     let out = opaque
         .run(engine, frame, Picture { width, height })
         .expect("opaque");
-    let bytes = read_buffer(engine, &out);
-    u32::from_le_bytes(bytes[..4].try_into().unwrap())
+    u32::from_le_bytes(put_in(engine, &out, 4).try_into().unwrap())
 }
 
 /// Mixed colours, every one opaque.
@@ -439,10 +445,9 @@ fn cut_at_nothing_every_pixel_is_its_own_colour() {
 /// `cut`, a word of 32 pixels each.
 fn clear_bits(frame: &Shown, width: u32, height: u32, cut: u8) -> Vec<u32> {
     let Rig { engine, clear, .. } = rig();
-    let out = clear
-        .run(engine, frame, Picture { width, height }, cut)
-        .expect("clear");
-    read_buffer(engine, &out)
+    let picture = Picture { width, height };
+    let out = clear.run(engine, frame, picture, cut).expect("clear");
+    put_in(engine, &out, picture.clear_bytes())
         .chunks_exact(4)
         .map(|word| u32::from_le_bytes(word.try_into().unwrap()))
         .collect()
@@ -513,10 +518,9 @@ fn png_rows(out: &[u8], picture: Picture, pixel_bytes: u32) -> Vec<Vec<u8>> {
 /// picture in `frame`.
 fn png_rgba(frame: &Shown, width: u32, height: u32) -> Vec<u8> {
     let Rig { engine, png, .. } = rig();
-    let out = png
-        .rgba(engine, frame, Picture { width, height })
-        .expect("png rgba");
-    read_buffer(engine, &out)
+    let picture = Picture { width, height };
+    let out = png.rgba(engine, frame, picture).expect("png rgba");
+    put_in(engine, &out, picture.png_bytes(4))
 }
 
 /// [`png_rgba`]'s rows, as [`png_rows`] has them.
@@ -537,8 +541,8 @@ fn png_rgb(frame: &Shown, width: u32, height: u32, ground: [u8; 3]) -> Vec<u8> {
     let rgb = over_ground
         .run(engine, frame, picture, ground, None)
         .expect("over ground");
-    let out = png.packed(engine, &rgb, picture, 3).expect("png rgb");
-    read_buffer(engine, &out)
+    let out = png.packed(engine, (rgb.buffer(), picture.rgb_bytes()), picture, 3).expect("png rgb");
+    put_in(engine, &out, picture.png_bytes(3))
 }
 
 /// The words of a picture whose rows are `rows` of red: the other channels
@@ -668,14 +672,13 @@ fn png_refuses_an_empty_picture_or_a_short_source() {
     ] {
         assert!(png.rgba(engine, &frame, bad).is_none(), "{bad:?}");
     }
-    let rgb = over_ground
-        .run(engine, &frame, Picture { width: 4, height: 4 }, [0, 0, 0], None)
-        .expect("over ground");
+    let held = Picture { width: 4, height: 4 };
+    let rgb = over_ground.run(engine, &frame, held, [0, 0, 0], None).expect("over ground");
     for bad in [
         Picture { width: 0, height: 4 },
         Picture { width: 4, height: 5 },
     ] {
-        assert!(png.packed(engine, &rgb, bad, 3).is_none(), "{bad:?}");
+        assert!(png.packed(engine, (rgb.buffer(), held.rgb_bytes()), bad, 3).is_none(), "{bad:?}");
     }
 }
 
@@ -694,8 +697,8 @@ fn packed_rgba(width: u32, height: u32, pixel: impl Fn(u32, u32) -> u32) -> Vec<
 fn packed_rows(bytes: &[u8], picture: Picture) -> Vec<Vec<u8>> {
     let Rig { engine, png, .. } = rig();
     let source = engine.filled("packed rgba", bytes, wgpu::BufferUsages::STORAGE);
-    let out = png.packed(engine, &source, picture, 4).expect("png packed");
-    png_rows(&read_buffer(engine, &out), picture, 4)
+    let out = png.packed(engine, (&source, bytes.len() as u64), picture, 4).expect("png packed");
+    png_rows(&put_in(engine, &out, picture.png_bytes(4)), picture, 4)
 }
 
 // The law reads a picture's bytes wherever they lie: straight RGBA handed
@@ -730,7 +733,7 @@ fn a_packed_png_of_a_count_it_reads_none_of_is_refused() {
     let source = engine.filled("packed", &[0; 64], wgpu::BufferUsages::STORAGE);
     for pixel_bytes in [0, 1, 2, 5] {
         let picture = Picture { width: 2, height: 2 };
-        assert!(png.packed(engine, &source, picture, pixel_bytes).is_none(), "{pixel_bytes}");
+        assert!(png.packed(engine, (&source, 64), picture, pixel_bytes).is_none(), "{pixel_bytes}");
         assert!(last_error().contains("bytes a pixel"), "{}", last_error());
     }
 }

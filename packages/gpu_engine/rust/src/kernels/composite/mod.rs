@@ -140,7 +140,7 @@ use crate::platform::{self, stores};
 use asked_before::AskedBefore;
 use held::HeldChains;
 use parts::Asked;
-pub(crate) use spares::{Lent, Spares};
+pub(crate) use spares::{Lent, Spared, Spares};
 use passes::{Next, OnePerOutput, Passes};
 use step_cost::CutShort;
 
