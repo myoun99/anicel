@@ -74,6 +74,32 @@ void main() {
       expect(said, isNot(contains(taken)));
     });
 
+    // 관제 2026-12-29 (a-card-ends-with-each-answer-accounted-for): an
+    // answer nobody had built looked just like one that was.
+    test('🚨an answer wears what became of it — 아직 안 지음 until its card '
+        'says', () {
+      String answered(String day) =>
+          '{"id":"W-Q1","answer":"b","ts":"${day}T03:00:00"}';
+      const owed = '<span class="chip run">아직 안 지음</span>';
+      final said = page([
+        origin, question('decision'), answered(kAnswersCountedFrom),
+      ]);
+      expect(said, contains(owed));
+
+      final built = page([
+        origin, question('decision'), answered(kAnswersCountedFrom),
+        '{"id":"W","note":"지었다","built":{"Q1":"b6cf1ed83d"},'
+            '"ts":"${kAnswersCountedFrom}T04:00:00"}',
+      ]);
+      expect(built, contains('<span class="chip">b6cf1ed83d</span>'));
+      expect(built, isNot(contains(owed)));
+
+      final before = page([
+        origin, question('decision'), answered('2026-12-29'),
+      ]);
+      expect(before, isNot(contains(owed)));
+    });
+
     for (final kind in ['item', 'decision']) {
       test('🚨a $kind card with options draws RADIOS, not a row', () {
         final html = page([origin, question(kind)]);
