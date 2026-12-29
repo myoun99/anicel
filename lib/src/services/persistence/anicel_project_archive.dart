@@ -1705,7 +1705,7 @@ final class AnicelProjectPieces {
 
   /// These pieces with each cut still to make made on THIS isolate and
   /// kept here — a stretch of [stretch] at a time, the screen taking its
-  /// turn between two ([theScreensTurn]) — so only bytes cross.
+  /// turn between two ([aStretchAtATime]) — so only bytes cross.
   ///
   /// 🔬F-534 (card a-save-of-the-1500-cut-file-holds-the-hand-nine-seconds,
   /// 11-30): on the first save after an open — and the first autosave —
@@ -1716,14 +1716,7 @@ final class AnicelProjectPieces {
   Future<AnicelProjectPieces> madeHere({
     Duration stretch = const Duration(milliseconds: 8),
   }) async {
-    final clock = Stopwatch()..start();
-    for (final cut in _toMake) {
-      _cutJsonOf(cut);
-      if (clock.elapsed >= stretch) {
-        await theScreensTurn();
-        clock.reset();
-      }
-    }
+    await aStretchAtATime(_toMake.map(_cutJsonOf), stretch: stretch);
     return AnicelProjectPieces._(
       shell: _shell,
       cuts: [

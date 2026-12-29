@@ -71,6 +71,22 @@ void main() {
     );
   });
 
+  test('one plain layer in a cel that is not laid plainly is written', () {
+    final faint = cel(
+      CelLayers(
+        nodes: const [CelLayer.first],
+        laying: (
+          opacity: 0.5,
+          blendMode: LayerBlendMode.normal,
+          isVisible: true,
+          clipsToBelow: false,
+        ),
+      ),
+    );
+
+    expect(written(faint), faint);
+  });
+
   test('what each thing leaves at its default is not written', () {
     expect(
       cel(CelLayers(nodes: const [CelLayer.first, CelLayer(number: 2)]))

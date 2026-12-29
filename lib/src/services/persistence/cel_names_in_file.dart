@@ -50,11 +50,20 @@ final class CelNamesInFile {
   /// The key of the picture the file names by [named].
   BrushFrameKey read(BrushFrameKey named) => _keys[named] ?? named;
 
-  /// The pictures this names another way than [was] does.
-  Iterable<BrushFrameKey> namedOtherwiseThan(CelNamesInFile was) => {
-    ..._named.keys,
-    ...was._named.keys,
-  }.where((key) => of(key) != was.of(key));
+  /// Adds to [renamed] each picture this names another way than [was] does:
+  /// a step for each one asked.
+  Iterable<void> tellRenamedSince(
+    CelNamesInFile was,
+    List<BrushFrameKey> renamed,
+  ) sync* {
+    final let = was._named.keys.where((key) => !_named.containsKey(key));
+    for (final key in _named.keys.followedBy(let)) {
+      if (of(key) != was.of(key)) {
+        renamed.add(key);
+      }
+      yield null;
+    }
+  }
 
   /// Each picture the file names another way, and how.
   Iterable<MapEntry<BrushFrameKey, BrushFrameKey>> get entries =>

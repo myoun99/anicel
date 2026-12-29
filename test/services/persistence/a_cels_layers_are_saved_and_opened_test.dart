@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -29,6 +30,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart'
     show AnicelCelBlob;
 import 'package:anicel/src/services/persistence/cel_layers_as_rows.dart';
+import 'package:anicel/src/services/persistence/cel_names_in_file.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
@@ -347,11 +349,42 @@ void main() {
       final rows = CelLayersAsRows.of(project);
 
       expect(rows.toldIn(project), same(project));
-      expect(rows.names(project).entries, isEmpty);
+      expect(rows.names(project), same(CelNamesInFile.none));
       for (final cut in project.tracks.first.cuts) {
         expect(cutJsonWithRowsOfCelLayers(cut), cut.toJson());
       }
     });
+  });
+
+  test('🚨a save names its pictures a stretch at a time, the screen\'s turn '
+      'between, and tells the ones its file calls otherwise', () async {
+    final project = showing(threeAndTwo);
+    var named = false;
+    bool? namedWhenTheScreenTurned;
+    Timer.run(() => namedWhenTheScreenTurned = named);
+
+    final (:names, :renamed) = await CelLayersAsRows.namesToSave(
+      project,
+      was: CelNamesInFile.none,
+      stretch: Duration.zero,
+    );
+    named = true;
+
+    expect(namedWhenTheScreenTurned, isFalse);
+    // x's three and y's lower one: y's first layer stands in y's own place,
+    // under the name it had.
+    expect(
+      {for (final picture in renamed) picture.pictureId},
+      {...inks.keys}
+        ..remove(PictureId.at(y, 1))
+        ..remove(const PictureId.first(plain)),
+    );
+    final again = await CelLayersAsRows.namesToSave(project, was: names);
+    expect(again.renamed, isEmpty);
+    expect(
+      {for (final MapEntry(:key, :value) in again.names.entries) key: value},
+      {for (final MapEntry(:key, :value) in names.entries) key: value},
+    );
   });
 
   group('🎯an Anicel from before', () {

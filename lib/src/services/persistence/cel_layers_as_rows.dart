@@ -1,3 +1,4 @@
+import '../../core/screens_turn.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_owners.dart';
 import '../../models/cut.dart';
@@ -190,6 +191,47 @@ final class CelLayersAsRows {
   /// (`AnicelFileService.save`), and a new name would write it again.
   CelNamesInFile names(Project project, {CelNamesInFile? was}) {
     final naming = _Naming(project);
+    _naming(naming, was ?? CelNamesInFile.none).forEach((_) {});
+    return naming.done();
+  }
+
+  /// [names] of the rows [project]'s file is about to be written with, and
+  /// which of its pictures they call another way than [was] does.
+  ///
+  /// 🔬Walked a stretch at a time, the screen's turn between
+  /// ([aStretchAtATime]): 72,000 pictures in the cels of 300 cuts were
+  /// 0.3–0.4 s of the screen's isolate in one go, every save (저장
+  /// 2026-12-30, a debug build). A project whose cels hold one plain layer
+  /// each is a look at each cut.
+  static Future<({CelNamesInFile names, List<BrushFrameKey> renamed})>
+  namesToSave(
+    Project project, {
+    required CelNamesInFile was,
+    Duration stretch = const Duration(milliseconds: 8),
+  }) async {
+    final naming = _Naming(project);
+    await aStretchAtATime(_namingToSave(naming, was), stretch: stretch);
+    final names = naming.done();
+    final renamed = <BrushFrameKey>[];
+    await aStretchAtATime(
+      names.tellRenamedSince(was, renamed),
+      stretch: stretch,
+    );
+    return (names: names, renamed: renamed);
+  }
+
+  static Iterable<void> _namingToSave(
+    _Naming naming,
+    CelNamesInFile was,
+  ) sync* {
+    // Each cut's kept as it is asked, so the whole of them is a look below.
+    for (final track in naming.project.tracksOfEveryTimeline) {
+      yield* track.cuts.map(rowsOfCelLayersIn);
+    }
+    yield* CelLayersAsRows.of(naming.project)._naming(naming, was);
+  }
+
+  Iterable<void> _naming(_Naming naming, CelNamesInFile was) sync* {
     final linked = LayerLinkRegistry(groups: _groups);
     for (final (:at, :of, :cels) in _rows) {
       naming.inARow(
@@ -201,21 +243,20 @@ final class CelLayersAsRows {
           layerId: at.layerId,
         ),
       );
+      yield null;
     }
-    for (final track in project.tracksOfEveryTimeline) {
+    for (final track in naming.project.tracksOfEveryTimeline) {
       for (final cut in track.cuts) {
         for (final (row, cel) in celsHoldingLayersIn(cut)) {
           naming.inItsOwnPlace(
             cel,
             row: (trackId: track.id, cutId: cut.id, layerId: row.id),
           );
+          yield null;
         }
       }
     }
-    if (was != null) {
-      naming.keepTheUnshownOf(was);
-    }
-    return naming.done();
+    yield* was.entries.map(naming.keepIfUnshown);
   }
 }
 
@@ -226,10 +267,19 @@ typedef _RowAddress = ({TrackId trackId, CutId cutId, LayerId layerId});
 
 /// [CelLayersAsRows.names] on its way.
 final class _Naming {
-  _Naming(this._project);
+  _Naming(this.project);
 
-  final Project _project;
+  final Project project;
   final Map<BrushFrameKey, BrushFrameKey> _named = {};
+
+  /// The names given so far.
+  final Set<BrushFrameKey> _taken = {};
+  late final CelOwners _owners = CelOwners(project);
+
+  void _call(BrushFrameKey picture, BrushFrameKey name) {
+    _named[picture] = name;
+    _taken.add(name);
+  }
 
   /// The cels whose own place is settled, each by the key of its first
   /// layer's picture, and whether that place is another layer's: a linked
@@ -241,14 +291,17 @@ final class _Naming {
   /// be one entry.
   CelNamesInFile done() {
     for (final MapEntry(key: place, value: taken) in _placed.entries) {
-      if (taken) {
-        _named[place] ??= _keyAt(
-          LayerLinkMember(
-            trackId: place.trackId,
-            cutId: place.cutId,
-            layerId: place.layerId,
+      if (taken && !_named.containsKey(place)) {
+        _call(
+          place,
+          _keyAt(
+            LayerLinkMember(
+              trackId: place.trackId,
+              cutId: place.cutId,
+              layerId: place.layerId,
+            ),
+            PictureId.first(celOfLayer(place.pictureId)),
           ),
-          PictureId.first(celOfLayer(place.pictureId)),
         );
       }
     }
@@ -257,7 +310,7 @@ final class _Naming {
 
   BrushFrameKey _keyAt(LayerLinkMember at, PictureId picture) =>
       BrushFrameKey(
-        projectId: _project.id,
+        projectId: project.id,
         trackId: at.trackId,
         cutId: at.cutId,
         layerId: at.layerId,
@@ -266,7 +319,7 @@ final class _Naming {
 
   /// Where the store keeps [row]'s pictures.
   LayerLinkMember _homeOf(_RowAddress row) =>
-      _project.linkRegistry.canonicalOf(
+      project.linkRegistry.canonicalOf(
         trackId: row.trackId,
         cutId: row.cutId,
         layerId: row.layerId,
@@ -280,8 +333,11 @@ final class _Naming {
   }) {
     final home = _homeOf(madeOf);
     for (final cel in cels) {
-      if (layerShownBy(cel) case final picture?) {
-        _named[_keyAt(home, picture)] ??= _keyAt(filed, PictureId.first(cel));
+      if (layerShownBy(cel) case final shown?) {
+        final picture = _keyAt(home, shown);
+        if (!_named.containsKey(picture)) {
+          _call(picture, _keyAt(filed, PictureId.first(cel)));
+        }
       }
     }
   }
@@ -300,22 +356,20 @@ final class _Naming {
     ].where((picture) => !_named.containsKey(picture)).lastOrNull;
     _placed[place] = standing != place;
     if (standing != null && standing != place) {
-      _named[standing] = place;
+      _call(standing, place);
     }
   }
 
-  /// The names [was] gave the pictures no cel shows any more, each kept
-  /// while no picture shown has taken it.
-  void keepTheUnshownOf(CelNamesInFile was) {
-    final owners = CelOwners(_project);
-    final taken = {..._named.values};
-    for (final MapEntry(:key, value: name) in was.entries) {
-      final free =
-          !taken.contains(name) &&
-          (_named.containsKey(name) || !owners.stillHold(name));
-      if (free && !_named.containsKey(key) && !owners.stillHold(key)) {
-        _named[key] = name;
-      }
+  /// The name the file [was] called a picture by, kept if no cel shows it
+  /// any more and while no picture shown has taken it.
+  void keepIfUnshown(MapEntry<BrushFrameKey, BrushFrameKey> was) {
+    final MapEntry(key: picture, value: name) = was;
+    if (_named.containsKey(picture) || _taken.contains(name)) {
+      return;
+    }
+    final free = _named.containsKey(name) || !_owners.stillHold(name);
+    if (free && !_owners.stillHold(picture)) {
+      _call(picture, name);
     }
   }
 }

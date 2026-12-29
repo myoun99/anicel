@@ -57,27 +57,35 @@ typedef RowOfCelLayers = ({LayerId of, CelLayerLine line, Layer row});
 /// plainly, and every other in a row below — a synced attach row, or beside
 /// the row where that rides another. Kept by the cut: a save asks it of
 /// every cut, and only a cut drawn on is another one.
-List<RowOfCelLayers> rowsOfCelLayersIn(Cut cut) =>
-    _rowsOf[cut] ??= _rowsMadeIn(cut);
+List<RowOfCelLayers> rowsOfCelLayersIn(Cut cut) => _heldIn(cut).rows;
 
-final Expando<List<RowOfCelLayers>> _rowsOf = Expando('rows of cel layers');
+/// Every cel of [cut] holding layers of its own, with the row it is in —
+/// kept as [rowsOfCelLayersIn] is.
+List<(Layer row, Frame cel)> celsHoldingLayersIn(Cut cut) => _heldIn(cut).cels;
 
-List<RowOfCelLayers> _rowsMadeIn(Cut cut) {
-  if (!cut.layers.any((row) => row.frames.any(_holdsLayers))) {
-    return const [];
+typedef _Held = ({List<RowOfCelLayers> rows, List<(Layer, Frame)> cels});
+
+final Expando<_Held> _held = Expando('the layers inside a cut\'s cels');
+
+_Held _heldIn(Cut cut) => _held[cut] ??= _heldNowIn(cut);
+
+_Held _heldNowIn(Cut cut) {
+  final cels = [
+    for (final row in cut.layers)
+      for (final cel in row.frames)
+        if (_holdsLayers(cel)) (row, cel),
+  ];
+  if (cels.isEmpty) {
+    return const (rows: [], cels: []);
   }
   final making = _MakingRows(cut);
-  return [for (final row in cut.layers) ...making.madeOf(row)];
+  return (
+    rows: [for (final row in cut.layers) ...making.madeOf(row)],
+    cels: cels,
+  );
 }
 
 bool _holdsLayers(Frame cel) => !cel.layers.isAsBorn;
-
-/// Every cel of [cut] holding layers of its own, with the row it is in.
-Iterable<(Layer row, Frame cel)> celsHoldingLayersIn(Cut cut) => [
-  for (final row in cut.layers)
-    for (final cel in row.frames)
-      if (_holdsLayers(cel)) (row, cel),
-];
 
 /// How one picture of a cel is laid once it stands in no folder and no box:
 /// theirs handed down to it, as an import hands down a folder's.
@@ -114,9 +122,9 @@ typedef _Picture = ({int number, _Look look});
 ///
 /// ⚠️What cannot be said is said LESS CLIPPED, never cut away: a layer
 /// clipped onto a folder, one inside a clipped folder, and one with nothing
-/// under it stand alone, uncut. And under a row that clips itself
-/// ([rowClips]) every one of them clips as the row does.
-List<List<_Picture>> _runsOf(CelLayers layers, {required bool rowClips}) {
+/// under it stand alone, uncut. And under a row that clips itself every one
+/// of them clips as the row does ([_MakingRows._rowOf]).
+List<List<_Picture>> _runsOf(CelLayers layers) {
   final runs = <List<_Picture>>[];
   void lay(List<CelLayerNode> nodes, _Look over) {
     var takesClipped = false;
@@ -128,7 +136,7 @@ List<List<_Picture>> _runsOf(CelLayers layers, {required bool rowClips}) {
           takesClipped = false;
         case CelLayer(:final number):
           final picture = (number: number, look: look);
-          final clips = node.laying.clipsToBelow && !rowClips;
+          final clips = node.laying.clipsToBelow;
           if (clips && takesClipped) {
             runs.last.add(picture);
           } else {
@@ -152,7 +160,7 @@ typedef _Lined = ({_Look look, Map<FrameId, PictureId> shown});
 Map<CelLayerLine, _Lined> _linesOf(Layer row) {
   final lines = <CelLayerLine, _Lined>{};
   for (final cel in row.frames.where(_holdsLayers)) {
-    final runs = _runsOf(cel.layers, rowClips: row.clipsToBelow);
+    final runs = _runsOf(cel.layers);
     for (final (place, run) in runs.reversed.indexed) {
       if (place == 0 && run.length == 1 && run.single.look == _plainly) {
         continue;

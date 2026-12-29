@@ -25,6 +25,22 @@ Future<void> theScreensTurn() {
   return walk._turn();
 }
 
+/// Takes [steps] one after another, a [stretch] of them at a time, the
+/// screen taking its turn between two ([theScreensTurn]) — for a walk of
+/// many short steps that wait for nothing.
+Future<void> aStretchAtATime(
+  Iterable<void> steps, {
+  Duration stretch = const Duration(milliseconds: 8),
+}) async {
+  final clock = Stopwatch()..start();
+  for (final _ in steps) {
+    if (clock.elapsed >= stretch) {
+      await theScreensTurn();
+      clock.reset();
+    }
+  }
+}
+
 /// A walk that is let go of as it goes: every screen's turn it takes
 /// ([theScreensTurn]) is withdrawn once it is ([letGo]), and so is every
 /// one it takes after — it takes no next stretch, and leaves nothing

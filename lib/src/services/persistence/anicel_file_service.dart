@@ -660,7 +660,7 @@ typedef CleanRefs = ({
 /// native-backed.
 ///
 /// 🔬Walked a stretch at a time, the screen's turn between
-/// ([theScreensTurn]): at 1500 cuts it is 187,673 refs, each asked its
+/// ([aStretchAtATime]): at 1500 cuts it is 187,673 refs, each asked its
 /// file and named — 0.30–0.57 s that stood the screen still in ONE
 /// stretch with the snapshot before it, 0.63–0.67 s an unchanged save
 /// (F-534, 11-30). ⚠️Only the snapshot is walked — copies taken with the
@@ -675,26 +675,30 @@ Future<CleanRefs?> cleanRefsLeftInPlace(
   final names = <String>[];
   final dataOffsets = <int>[];
   final lengths = <int>[];
-  final clock = Stopwatch()..start();
-  for (final MapEntry(:key, value: ref) in fileRefs.entries) {
-    if (!dirty.contains(key)) {
-      if (!namesTheSameFile(ref.filePath, into.path)) {
-        return null;
+  var allHere = true;
+  Iterable<void> walked() sync* {
+    for (final MapEntry(:key, value: ref) in fileRefs.entries) {
+      if (!dirty.contains(key)) {
+        if (!namesTheSameFile(ref.filePath, into.path)) {
+          allHere = false;
+          return;
+        }
+        names.add(anicelCelEntryName(into.names.of(key)));
+        dataOffsets.add(ref.dataOffset);
+        lengths.add(ref.length);
       }
-      names.add(anicelCelEntryName(into.names.of(key)));
-      dataOffsets.add(ref.dataOffset);
-      lengths.add(ref.length);
-    }
-    if (clock.elapsedMicroseconds >= stretch.inMicroseconds) {
-      await theScreensTurn();
-      clock.reset();
+      yield null;
     }
   }
-  return (
-    names: names,
-    dataOffsets: Int64List.fromList(dataOffsets),
-    lengths: Int64List.fromList(lengths),
-  );
+
+  await aStretchAtATime(walked(), stretch: stretch);
+  return allHere
+      ? (
+          names: names,
+          dataOffsets: Int64List.fromList(dataOffsets),
+          lengths: Int64List.fromList(lengths),
+        )
+      : null;
 }
 
 /// Counts a save's entries as they land, inside the writing isolate, and
@@ -1161,6 +1165,13 @@ class AnicelFileService {
     /// [replaceWithRetry]'s to let go; the media readers are the session's.
     Future<void> Function()? beforeReplacing,
   }) async {
+    // What the pictures are called in the file, and what they were. A
+    // project does not change, and no other save runs beside this one, so it
+    // is as true of the snapshot below.
+    final (:names, :renamed) = await CelLayersAsRows.namesToSave(
+      project,
+      was: brushFrameStore.namesInFile,
+    );
     // A cel of this very file drawn on, or pasted elsewhere out of a
     // project closed since, may have its bytes on their way out of it still:
     // what this writes over is a stretch no ref names.
@@ -1195,14 +1206,12 @@ class AnicelFileService {
       final ref? => namesTheSameFile(ref.filePath, filePath),
       null => false,
     };
-    // What the pictures are called in the file, and what they were: one its
-    // file calls otherwise now — its layer moved among its cel's — is
-    // written under its new name like any changed one, its bytes as they are.
-    final namesWere = brushFrameStore.namesInFile;
-    final names = CelLayersAsRows.of(project).names(project, was: namesWere);
+    // A picture this file calls otherwise now — its layer moved among its
+    // cel's — is written under its new name like any changed one, its bytes
+    // as they are.
     final dirty = <BrushFrameKey>{
       for (final set in dirtySets) ...set,
-      ...names.namedOtherwiseThan(namesWere).where(inThisFile),
+      ...renamed.where(inThisFile),
     };
     final saveDirectory = folderOfPath(filePath);
     // Made once, for both roads: what leaves the file and what is written
