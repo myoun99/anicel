@@ -1399,6 +1399,7 @@ class ProjectFileDoor {
     _renderCaches.brushFrameStore.restoreFromFile(
       cels.main,
       pasteboardReach: read.project.pasteboardReach,
+      from: (path: read.path, names: read._result.celNames),
     );
     final healed = _healStaleCelSizes(
       cels.main,

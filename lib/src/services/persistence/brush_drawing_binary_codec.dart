@@ -1231,6 +1231,10 @@ class AnicelCelBlob {
     (_) => (codec: reader.u8(), showsSomething: reader.u8() != 0),
   );
 
+  /// This cel labelled [key]: itself where it is already.
+  AnicelCelBlob named(BrushFrameKey key) =>
+      this.key == key ? this : AnicelCelBlob.reKeyed(this, key);
+
   /// Rewrites ONLY the header's key label, splicing the deflate stream
   /// through untouched — a rekeyed cel (cross-layer block move) has
   /// identical pixels, so re-encoding them would be pure waste (R22-C).

@@ -134,10 +134,11 @@ void main() {
       'and told — as one that is as saved is not', () async {
     final path = await savedWith({cel: inked(0x30)});
     final coordinator = over(drawnOnAndGone());
-    final saved = (await coordinator.lastSaved(cel, projectFile: path))!;
-    expect(await coordinator.takeLastSaved(cel, saved), isTrue);
+    final its = (await coordinator.lastSaved(cel, projectFile: path))!;
+    expect(await coordinator.takeLastSaved(cel, its), isTrue);
     expect(coordinator.frameStore.isNotAsSaved(cel), isFalse);
 
+    final (:named, ref: saved) = its;
     final changed = AnicelCelFileRef(
       filePath: saved.filePath,
       dataOffset: saved.dataOffset,
@@ -149,7 +150,10 @@ void main() {
       // What was saved there counted to something else.
       crc32: saved.crc32! ^ 1,
     );
-    expect(await coordinator.takeLastSaved(cel, changed), isTrue);
+    expect(
+      await coordinator.takeLastSaved(cel, (named: named, ref: changed)),
+      isTrue,
+    );
     expect(coordinator.frameStore.isNotAsSaved(cel), isTrue);
     expect(redAt(coordinator.frameStore, x: 5, y: 5), 0x30);
   });
@@ -258,7 +262,13 @@ void main() {
       key: other,
     );
 
-    expect(await coordinator.takeLastSaved(cel, othersStretch!), isFalse);
+    expect(
+      await coordinator.takeLastSaved(cel, (
+        named: cel,
+        ref: othersStretch!.ref,
+      )),
+      isFalse,
+    );
     stillRefused(coordinator);
   });
 
@@ -268,9 +278,14 @@ void main() {
     final store = drawnOnAndGone();
     final coordinator = over(store);
     final saved = await coordinator.lastSaved(cel, projectFile: path);
-    final gone = saved!.movedTo(filePath: '${directory.path}/gone.anicel');
+    final gone = saved!.ref.movedTo(
+      filePath: '${directory.path}/gone.anicel',
+    );
 
-    expect(await coordinator.takeLastSaved(cel, gone), isFalse);
+    expect(
+      await coordinator.takeLastSaved(cel, (named: cel, ref: gone)),
+      isFalse,
+    );
     stillRefused(coordinator);
   });
 

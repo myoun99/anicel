@@ -310,6 +310,8 @@ class Frame {
       'seReadingOf': line,
     },
     if (filePicture != null) 'filePicture': filePicture,
+    // A cel of one plain layer writes none of it, as it always did.
+    if (!layers.isAsBorn) 'inner': layers.toJson(),
   };
 
   /// A name read in a read is the one string that read holds for it
@@ -332,6 +334,10 @@ class Frame {
           ? null
           : (kana: reading, line: json['seReadingOf'] as String? ?? ''),
       filePicture: json['filePicture'] as int?,
+      layers: switch (json['inner']) {
+        final Map<String, dynamic> inner => CelLayers.fromJson(inner),
+        _ => null,
+      },
     );
   }
 

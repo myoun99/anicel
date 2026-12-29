@@ -1,5 +1,6 @@
 import '../core/collection_equality.dart';
 import '../core/frozen_collections.dart';
+import '../core/read_each_once.dart';
 import 'frame_id.dart' show PictureId;
 import 'layer_blend_mode.dart';
 import 'layer_color.dart';
@@ -36,6 +37,37 @@ sealed class CelLayerNode {
   /// number in the app's language (「레이어 1」, 유저 2026-12-29).
   final String? name;
   final CelLaying laying;
+
+  /// As a file writes it ([CelLayers.toJson]).
+  Map<String, dynamic> toJson();
+
+  /// What of a node is a layer's and a folder's alike.
+  Map<String, dynamic> get _headJson => {
+    'name': ?name,
+    ..._layingToJson(laying),
+  };
+
+  /// [json] as [toJson] wrote it — null for a thing this build has no word
+  /// for: neither a layer nor a folder.
+  static CelLayerNode? fromJson(Map<String, dynamic> json) {
+    final written = json['name'] as String?;
+    final name = written == null ? null : theOne(written);
+    final laying = _layingFromJson(json);
+    return switch (json) {
+      {'n': final int number} => CelLayer(
+        number: number,
+        name: name,
+        laying: laying,
+      ),
+      {'layers': final List<dynamic> nodes} => CelFolder(
+        nodes: _nodesFromJson(nodes),
+        name: name,
+        laying: laying,
+        collapsed: json['collapsed'] as bool? ?? false,
+      ),
+      _ => null,
+    };
+  }
 }
 
 /// A layer inside a cel: one picture.
@@ -56,6 +88,9 @@ final class CelLayer extends CelLayerNode {
   static const CelLayer first = CelLayer(number: 1);
 
   final int number;
+
+  @override
+  Map<String, dynamic> toJson() => {'n': number, ..._headJson};
 
   @override
   bool operator ==(Object other) =>
@@ -85,6 +120,13 @@ final class CelFolder extends CelLayerNode {
 
   /// Whether the layer panel shows it shut.
   final bool collapsed;
+
+  @override
+  Map<String, dynamic> toJson() => {
+    ..._headJson,
+    'layers': _nodesToJson(nodes),
+    if (collapsed) 'collapsed': true,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -131,10 +173,28 @@ final class CelLayers {
   /// what it holds says the most of them.
   final int made;
 
-  bool get isPlain => made == 1 && laying == laidPlain && _isTheFirstAlone;
+  bool get isPlain => made == 1 && isAsBorn;
 
-  bool get _isTheFirstAlone =>
-      nodes.length == 1 && nodes.single == CelLayer.first;
+  /// Whether these are what a cel is born with, whatever was made in it
+  /// meanwhile — nothing for a file to write ([toJson]).
+  bool get isAsBorn =>
+      laying == laidPlain &&
+      nodes.length == 1 &&
+      nodes.single == CelLayer.first;
+
+  /// As a file writes them: its nodes, the lowest first, and beside them how
+  /// the cel lays what they make — each thing at its default left out.
+  ///
+  /// ⛔Not [made], which is the run's alone.
+  Map<String, dynamic> toJson() => {
+    'layers': _nodesToJson(nodes),
+    ..._layingToJson(laying),
+  };
+
+  factory CelLayers.fromJson(Map<String, dynamic> json) => CelLayers(
+    nodes: _nodesFromJson(json['layers'] as List<dynamic>? ?? const []),
+    laying: _layingFromJson(json),
+  );
 
   /// These, the next of them numbered past [held]'s too.
   CelLayers numberedPast(CelLayers held) => held.made <= made
@@ -169,6 +229,31 @@ Iterable<CelLayer> _layersIn(Iterable<CelLayerNode> nodes) sync* {
     }
   }
 }
+
+List<Map<String, dynamic>> _nodesToJson(List<CelLayerNode> nodes) => [
+  for (final node in nodes) node.toJson(),
+];
+
+List<CelLayerNode> _nodesFromJson(List<dynamic> nodes) => [
+  for (final node in nodes)
+    ?CelLayerNode.fromJson(node as Map<String, dynamic>),
+];
+
+/// [laying] by the names a row's own are written under (`Layer.toJson`).
+Map<String, dynamic> _layingToJson(CelLaying laying) => {
+  if (laying.opacity != laidPlain.opacity) 'opacity': laying.opacity,
+  if (laying.blendMode != laidPlain.blendMode)
+    'blendMode': laying.blendMode.toJson(),
+  if (!laying.isVisible) 'isVisible': false,
+  if (laying.clipsToBelow) 'clipToBelow': true,
+};
+
+CelLaying _layingFromJson(Map<String, dynamic> json) => (
+  opacity: (json['opacity'] as num?)?.toDouble() ?? laidPlain.opacity,
+  blendMode: LayerBlendMode.fromJson(json['blendMode']),
+  isVisible: json['isVisible'] as bool? ?? true,
+  clipsToBelow: json['clipToBelow'] as bool? ?? false,
+);
 
 int _mostOf(Iterable<CelLayerNode> nodes, int made) => _layersIn(
   nodes,

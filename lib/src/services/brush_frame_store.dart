@@ -34,6 +34,7 @@ import 'memory_pressure_budget.dart';
 import 'persistence/brush_drawing_binary_codec.dart';
 import 'persistence/compress_in_worker.dart';
 import 'persistence/busy_file.dart';
+import 'persistence/cel_names_in_file.dart';
 import 'persistence/open_project_file.dart';
 import 'persistence/same_file.dart';
 import 'persistence/anicel_incremental_writer.dart'
@@ -156,6 +157,11 @@ enum CelReadMiss {
 /// Where a cel's bytes would not read from, and whether they read as no
 /// cel's ([CelReadMiss.torn]) rather than not at all.
 typedef _Refused = ({AnicelCelFileRef ref, CelKeptIn keptIn, bool torn});
+
+/// A cel as the project file last saved it
+/// (`AnicelFileService.lastSavedOf`): the key the file names it by, which is
+/// the label of its bytes, and where those lie.
+typedef LastSavedCel = ({BrushFrameKey named, AnicelCelFileRef ref});
 
 /// A cel that keeps a picture whose bytes would not read this moment — its
 /// park in the run's room or its stretch of the project file, a volume
@@ -3190,33 +3196,33 @@ class BrushFrameStore {
     }
   }
 
-  /// [saved] — [key]'s cel as the project file last saved it
+  /// [saved] — a cel as the project file last saved it
   /// (`AnicelFileService.lastSavedOf`) — read and thawed on a worker as a
   /// kept cel is ([_layThawed]), for 마지막 저장 판 불러오기 (-Q2), and
   /// whether it is what was saved ([isNotAsSaved]). Null where it would not
-  /// read, or what it read is not [key]'s cel; the error heard.
+  /// read, or what it read is not that cel; the error heard.
   ///
   /// ⚠️Read once, at once, and its head's key asked: a ref this store keeps
   /// none of, so a save moving the file's stretches meanwhile moves no ref
   /// of it ([_withKeptRead] hands on only bytes read under a ref kept) —
   /// what lies at its stretch by then is another cel's, or no cel.
   Future<({BitmapSurface picture, bool asSaved})?> lastSavedPicture(
-    BrushFrameKey key,
-    AnicelCelFileRef saved,
+    LastSavedCel saved,
   ) async {
+    final (:named, :ref) = saved;
     try {
       final read = await WorkerFileReads.read(
-        saved.filePath,
-        saved.dataOffset,
-        saved.length,
+        ref.filePath,
+        ref.dataOffset,
+        ref.length,
       );
       try {
-        if (AnicelCelBlob(read.bytes).key != _canonicalize(key)) {
+        if (AnicelCelBlob(read.bytes).key != named) {
           return null;
         }
         return (
           picture: await _layThawed(read),
-          asSaved: saved.holdsWhatWasSaved(read.bytes),
+          asSaved: ref.holdsWhatWasSaved(read.bytes),
         );
       } finally {
         read.giveBack();
@@ -3800,14 +3806,32 @@ class BrushFrameStore {
   /// R22-C): near-zero RAM — every cel reads from the .anicel on first
   /// access. No temp files, ever. They are kept behind [pasteboardReach] —
   /// the project's, which the file's cels were saved at.
+  ///
+  /// [from]: the file, and what it calls their pictures ([namesInFile]) —
+  /// each by its own key, given none.
   void restoreFromFile(
     Map<BrushFrameKey, AnicelCelFileRef> cels, {
     PasteboardReach pasteboardReach = PasteboardReach.whole,
-  }) => _restoreAll(
-    cels,
-    (key, ref) => _fileCels[key] = ref,
-    pasteboardReach,
-  );
+    CelsFile? from,
+  }) {
+    _restoreAll(cels, (key, ref) => _fileCels[key] = ref, pasteboardReach);
+    _celsFile = from;
+  }
+
+  /// The file this store's refs were last taken from: the one it was opened
+  /// from, or was saved into since.
+  CelsFile? _celsFile;
+
+  /// What that file calls the pictures it holds: the next save asks which of
+  /// them it will call otherwise.
+  CelNamesInFile get namesInFile => _celsFile?.names ?? CelNamesInFile.none;
+
+  /// What the file at [path] calls the pictures it holds — null for another
+  /// than that one, which this store cannot tell of.
+  CelNamesInFile? namesIn(String path) => switch (_celsFile) {
+    final file? when namesTheSameFile(file.path, path) => file.names,
+    _ => null,
+  };
 
   /// The whole-store swap both entry points are: every tier cleared, the
   /// store's wall set at [reach] — every picture is new, so none stands at
@@ -3849,10 +3873,15 @@ class BrushFrameStore {
   /// total, silent loss of the edit. The pen already down when Ctrl+S
   /// fired was the reachable case. The cel stays hot and dirty instead,
   /// and the next save writes it.
+  ///
+  /// [into]: the file, and what it calls the pictures it holds from here on
+  /// ([namesInFile]) — each by its own key, given none.
   void adoptSavedFile(
     Map<BrushFrameKey, AnicelCelFileRef> saved, {
     required Map<BrushFrameKey, int> dirtyTicksAtSnapshot,
+    CelsFile? into,
   }) {
+    _celsFile = into;
     bool editedSinceSnapshot(BrushFrameKey key) =>
         _editedSince(key, dirtyTicksAtSnapshot);
     // Taken while the save ran: what it named home may be gone ([_homes]).
@@ -3949,6 +3978,9 @@ class BrushFrameStore {
   /// from the same argument (the save's `filePath`, the opened path), so
   /// there is no second spelling to normalise away.
   void repointFileRefs(String from, String to) {
+    if (_celsFile case final file? when file.path == from) {
+      _celsFile = (path: to, names: file.names);
+    }
     for (final entry in _fileCels.entries.toList()) {
       final ref = entry.value;
       if (ref.filePath == from) {
