@@ -311,6 +311,45 @@ void main() {
     });
   }
 
+  testWidgets('⛔a fill over the line that made the drawing is a step of its '
+      'own: the drawing is the line\'s', (tester) async {
+    AppInput.settings.value = AppInput.settings.value.copyWith(
+      autoCreateFrameOnDraw: true,
+    );
+    addTearDown(() => AppInput.settings.value = const AppInputSettings());
+    final (:session, cels: _) = await twoDrawn(tester);
+    session.selectFrameIndex(4);
+    await theMoveLands(tester, session);
+    await tester.pumpAndSettle();
+    final undos = session.historyManager.undoCount;
+    await strokeAt(tester, -300);
+    await tester.pumpAndSettle();
+    final cel = celStoodOn(session);
+    final line = inkOf(session, cel);
+    expect(line?.tiles, isNotEmpty, reason: 'premise: the line is drawn');
+    expect(session.historyManager.undoCount, undos + 1);
+
+    final brush = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .brushTool!;
+    brush.value = brush.value.copyWith(tool: CanvasTool.fill);
+    await tester.pumpAndSettle();
+    final press = await penDown(tester, -200);
+    await tester.pump();
+    await press.up();
+    await settleAsync(
+      tester,
+      () => !identical(inkOf(session, cel), line),
+      step: const Duration(milliseconds: 16),
+    );
+    await tester.pumpAndSettle();
+    expect(session.historyManager.undoCount, undos + 2);
+
+    session.undo();
+    expect(celStoodOn(session), cel);
+    expect(inkOf(session, cel)?.tiles.keys, line!.tiles.keys);
+  });
+
   testWidgets('🚨a quick press that lays nothing leaves the drawing it made to '
       'be undone', (tester) async {
     AppInput.settings.value = AppInput.settings.value.copyWith(
