@@ -1721,6 +1721,10 @@ class _TreePlan {
             height: bottom - top,
           ),
           paperOnTheGrid: (left - fromThePaper.left, top - fromThePaper.top),
+          paper: CanvasSize(
+            width: paper.width.round(),
+            height: paper.height.round(),
+          ),
         ),
       ),
     );

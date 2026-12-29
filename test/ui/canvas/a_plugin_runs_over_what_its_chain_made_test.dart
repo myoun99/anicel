@@ -137,6 +137,30 @@ void main() {
     );
   });
 
+  test('reads each side as far as its plugin says, and paints as far to the '
+      'other', () async {
+    final runner = ShiftingFxPlugin(
+      by: 2,
+      reads: (left: 2, top: 0, right: 1, bottom: 3),
+    );
+    final plan = resolveCompositeEffectPlan([plugin(runner)], paper: paper);
+    const at = Rect.fromLTRB(10, 20, 30, 40);
+    expect(plan.past(at), const Rect.fromLTRB(9, 17, 32, 40));
+    expect(plan.takes(at), const Rect.fromLTRB(8, 20, 31, 43));
+
+    // And so it is handed: what it may paint, two right of the row's own.
+    final row = rowOf(
+      await aRowLaidOnTheEngine(composite, letters, source(), [plugin(runner)]),
+    );
+    expect(row[2], red);
+    expect(runner.inputs.single, (
+      left: -1,
+      top: -3,
+      width: defaultCelTileSize + 3,
+      height: defaultCelTileSize + 3,
+    ));
+  });
+
   // ↩️The head of a cel's chain bounded it so alone, by what the cel could
   // store, while it ran on the CPU (float-warp-resamples-in-the-c-engine
   // (2), 2026-11-11): one plugin, one bound.
@@ -613,9 +637,13 @@ final class _OpensLater implements FxPluginRunner {
   bool get readsTheMoment => _build.readsTheMoment;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) {
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) {
     _asked();
-    return _build.reach(values, moment);
+    return _build.reach(values, moment, paper);
   }
 
   @override

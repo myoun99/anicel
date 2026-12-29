@@ -1559,8 +1559,11 @@ final class _HeldAtTheGate implements FxPluginRunner {
   bool get readsTheMoment => _shifting.readsTheMoment;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) =>
-      _shifting.reach(values, moment);
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => _shifting.reach(values, moment, paper);
 
   @override
   Future<FxPluginMade?> render({

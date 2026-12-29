@@ -1,4 +1,4 @@
-// Halves the red channel through a float, which the integer law refuses.
+// Halves the red channel through a float.
 @compute @workgroup_size(16, 16)
 fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
   let here = anicel_here();

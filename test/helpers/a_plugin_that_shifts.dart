@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/fx_plugin_description.dart';
 import 'package:anicel/src/models/fx_plugin_run.dart';
@@ -219,12 +220,17 @@ void _eachSpan(
   }
 }
 
+/// A reach of [by] to every side.
+FxPluginReach evenFxPluginReach(int by) =>
+    (left: by, top: by, right: by, bottom: by);
+
 /// Moves every pixel right by its first value — reaching that far — or by
 /// [by] where it is told one. It reads no moment, but says it may
 /// ([readsTheMoment]) where it is not told otherwise.
 final class ShiftingFxPlugin implements FxPluginRunner {
   ShiftingFxPlugin({
     this.by,
+    this.reads,
     this.fails = false,
     this.reachFails = false,
     this.readsTheMoment = true,
@@ -232,6 +238,10 @@ final class ShiftingFxPlugin implements FxPluginRunner {
   });
 
   final int? by;
+
+  /// How far it says it reads to each side — as far as it moves to every
+  /// one where it is told none.
+  final FxPluginReach? reads;
   final bool fails;
   final bool reachFails;
 
@@ -254,8 +264,13 @@ final class ShiftingFxPlugin implements FxPluginRunner {
   final bool readsTheMoment;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) =>
-      reachFails ? null : by ?? values[0].toInt();
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => reachFails
+      ? null
+      : reads ?? evenFxPluginReach(by ?? values[0].toInt());
 
   @override
   Future<FxPluginMade?> render({

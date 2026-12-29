@@ -51,6 +51,7 @@ import '../core/wave_shape.dart';
 import '../core/wipe_shape.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
+import '../models/fx_plugin_run.dart' show FxPluginReach;
 import '../models/layer_blend_mode.dart' show LayerBlendMode;
 import '../models/layer_effect.dart';
 import '../models/levels_channel.dart';
@@ -326,8 +327,8 @@ final class _ToldPart extends _PaintPart {
 final class _PluginPart extends _PaintPart {
   const _PluginPart({required this.reach});
 
-  /// How far past its input it paints, as its plugin says.
-  final double reach;
+  /// How far past itself it reads to each side, as its plugin says.
+  final EdgeInsets reach;
 }
 
 /// A kind no paint carries: the chain is split before a paint is resolved.
@@ -621,7 +622,7 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
     // reads as far as any plugin may, never less than this one will (0
     // would cut what it reads at the row's own extent,
     // [extentWithItsReach]).
-    return _PluginPart(reach: across);
+    return _PluginPart(reach: EdgeInsets.all(across));
   }
   final values = fxPluginValuesOf(
     effect,
@@ -634,25 +635,35 @@ _PaintPart _pluginPart(ResolvedLayerEffect effect, ui.Rect? paper) {
     frameRate: run.moment.frameRate,
     // A canvas pixel a pixel, as the chain runs ([_paintPartOf]).
     scale: 1,
-  ));
+  ), canvas);
   if (reach == null) {
     // What it draws tells the rest, once its step has run (FxPluginStages).
     run.tell(failed: true);
     return const _NoPart();
   }
-  // No farther than the paper is long: a plugin that names a wild reach is
-  // not handed a picture past what the device can hold — the device's guard
-  // of the first cut (`_bounded`, 2c09ca4c5, 2026-10-30, 🗣️I-132-Q32 「b 로
-  // 첫 판」). ↩️That guard bounded the head of a cel's chain alone, by what
-  // the cel could store (its storable rect's long side, the pasteboard
-  // with it), while that plugin ran on the CPU over the cel. A step of a
-  // chain is planned where its space's paper is known and no cel is — a
-  // folder's, an adjustment's and the V row's chains have none — so the
-  // bound every chain has is the paper's long side, and one plugin has one
-  // bound wherever it stands (관제 2026-11-11, ⓓ; 절대명령 1): only a reach
-  // past the paper's long side reads less than it did
-  // (float-warp-resamples-in-the-c-engine (2), 2026-11-11).
-  return _PluginPart(reach: math.min(math.max(0, reach).toDouble(), across));
+  return _PluginPart(reach: _reachWithin(across, reach));
+}
+
+/// A plugin's [reach], to no side farther than [across], as long as the
+/// paper is: a plugin that names a wild reach is not handed a picture past
+/// what the device can hold — the device's guard of the first cut
+/// (`_bounded`, 2c09ca4c5, 2026-10-30, 🗣️I-132-Q32 「b 로 첫 판」). ↩️That
+/// guard bounded the head of a cel's chain alone, by what the cel could
+/// store (its storable rect's long side, the pasteboard with it), while that
+/// plugin ran on the CPU over the cel. A step of a chain is planned where
+/// its space's paper is known and no cel is — a folder's, an adjustment's
+/// and the V row's chains have none — so the bound every chain has is the
+/// paper's long side, and one plugin has one bound wherever it stands (관제
+/// 2026-11-11, ⓓ; 절대명령 1): only a reach past the paper's long side reads
+/// less than it did (float-warp-resamples-in-the-c-engine (2), 2026-11-11).
+EdgeInsets _reachWithin(double across, FxPluginReach reach) {
+  double held(int side) => math.min(side.toDouble(), across);
+  return EdgeInsets.fromLTRB(
+    held(reach.left),
+    held(reach.top),
+    held(reach.right),
+    held(reach.bottom),
+  );
 }
 
 _PaintPart _changePart(ColorChange change) =>
@@ -3356,11 +3367,15 @@ final class PluginEffect extends EffectStepLead {
   /// is the raster's, given where it runs.
   final ResolvedLayerEffect effect;
 
-  /// How far past its input it paints, as its plugin says.
-  final double reach;
+  /// How far past itself it reads to each side, as its plugin says.
+  final EdgeInsets reach;
+
+  /// To the left as far as it reads to its right, and so round.
+  @override
+  ui.Rect past(ui.Rect drawn) => reach.flipped.inflateRect(drawn);
 
   @override
-  ui.Rect past(ui.Rect drawn) => drawn.inflate(reach);
+  ui.Rect takes(ui.Rect shows) => reach.inflateRect(shows);
 
   @override
   bool get drawsAnywhere => true;

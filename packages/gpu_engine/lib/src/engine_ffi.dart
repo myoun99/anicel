@@ -2919,22 +2919,24 @@ external void pluginFree(Pointer<Plugin> plugin);
 external bool pluginReadsTheMoment(Pointer<Plugin> plugin);
 
 @Native<
-  Int64 Function(
+  Bool Function(
     Pointer<Plugin>,
     Pointer<Double>,
     Pointer<Uint32>,
     Size,
     Pointer<Double>,
     Uint32,
+    Pointer<Uint32>,
   )
 >(symbol: 'gpu_engine_plugin_reach')
-external int pluginReach(
+external bool pluginReach(
   Pointer<Plugin> plugin,
   Pointer<Double> values,
   Pointer<Uint32> kinds,
   int count,
-  Pointer<Double> moment,
+  Pointer<Double> at,
   int share,
+  Pointer<Uint32> reach,
 );
 
 @Native<
@@ -2967,7 +2969,7 @@ external bool pluginRenderReadUnwaited(
   Pointer<Double> values,
   Pointer<Uint32> kinds,
   int count,
-  Pointer<Double> moment,
+  Pointer<Double> askedAt,
   int share,
   Pointer<Int32> changed,
   int farBefore,

@@ -5,6 +5,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/bounded_memo.dart';
 import '../models/app_gpu_settings.dart';
+import '../models/canvas_size.dart';
 import '../models/effect_parameter_spec.dart';
 import '../models/fx_plugin_description.dart';
 import '../models/fx_plugin_run.dart';
@@ -96,17 +97,23 @@ final class GpuFxPlugin implements FxPluginRunner {
   @override
   final bool readsTheMoment;
 
-  GpuPluginAsked _asked(Float64List values, FxPluginMoment moment) => (
+  GpuPluginAsked _asked(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => (
     values: values,
     kinds: _kinds,
     frame: moment.frameIndex,
     time: moment.time,
     rate: moment.frameRate,
     scale: moment.scale,
+    paper: (width: paper.width, height: paper.height),
   );
 
   /// Each reach the plugin has said, by all it says one from: the bits of
-  /// its values, what of the moment it reads, and what it might spend.
+  /// its values, what of the moment it reads, the paper, and what it might
+  /// spend.
   ///
   /// 🔬A frame's plan asks the same reach over and over (Surface Pro 11,
   /// S5_BA cut 352 — about twelve times, 검증/서피스 2026-12-23, card
@@ -114,11 +121,18 @@ final class GpuFxPlugin implements FxPluginRunner {
   /// spent its whole share at each, 83 ms, and held the isolate the app's
   /// frames are built on a second a frame. Asked once, it is 83 ms — for
   /// all the frames of a cut, where the plugin reads no moment.
-  final BoundedMemo<(Object, int, String), ({int? reach})> _said =
-      BoundedMemo(256);
+  final BoundedMemo<
+    (Object, CanvasSize, int, String),
+    ({FxPluginReach? reach})
+  >
+  _said = BoundedMemo(256);
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) {
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) {
     final plugin = _plugin;
     if (plugin == null) {
       return null;
@@ -129,12 +143,16 @@ final class GpuFxPlugin implements FxPluginRunner {
       values.lengthInBytes ~/ Uint16List.bytesPerElement,
     );
     return _said.resolve(
-      (readOf(moment), share, String.fromCharCodes(bits)),
-      () => (reach: _reachOf(plugin, _asked(values, moment), share)),
+      (readOf(moment), paper, share, String.fromCharCodes(bits)),
+      () => (reach: _reachOf(plugin, _asked(values, moment, paper), share)),
     ).reach;
   }
 
-  static int? _reachOf(GpuPlugin plugin, GpuPluginAsked asked, int share) {
+  static FxPluginReach? _reachOf(
+    GpuPlugin plugin,
+    GpuPluginAsked asked,
+    int share,
+  ) {
     try {
       return plugin.reach(asked, share: share);
     } on StateError {
@@ -177,7 +195,7 @@ final class GpuFxPlugin implements FxPluginRunner {
     }
     // ⛔No input off the engine: the plan alone makes one, where the
     // engine holds its tiles.
-    final EngineFxPluginInput(:read, :picture, :paperOnTheGrid) =
+    final EngineFxPluginInput(:read, :picture, :paperOnTheGrid, :paper) =
         input as EngineFxPluginInput;
     _running += 1;
     try {
@@ -186,7 +204,7 @@ final class GpuFxPlugin implements FxPluginRunner {
           read,
           picture,
           paperOnTheGrid,
-          _asked(values, moment),
+          _asked(values, moment, paper),
           share: _share.share,
           since: _sinceOf(since),
         ),
@@ -233,8 +251,8 @@ GpuPluginSince? _sinceOf(FxPluginSince? since) => switch (since) {
 };
 
 /// How a value of [unit] reaches the plugin — the doubles
-/// `fxPluginValuesOf` gives it, as the engine makes them its integers
-/// (prelude.wgsl's `AnicelFrame`).
+/// `fxPluginValuesOf` gives it, as the engine makes them its integers and
+/// its floats (prelude.wgsl's `AnicelFrame`).
 GpuPluginValue _kindOf(EffectParameterUnit unit) => switch (unit) {
   EffectParameterUnit.number ||
   EffectParameterUnit.degrees ||

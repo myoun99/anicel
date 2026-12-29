@@ -31,6 +31,7 @@ void main() {
       'invert',
       'iris',
       'layer',
+      'ripple',
       'shadow',
       'shared_blur',
     ]);

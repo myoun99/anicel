@@ -2134,7 +2134,11 @@ final class _DrawsOverTheStroke implements FxPluginRunner {
   bool get readsTheMoment => true;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) => 0;
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => evenFxPluginReach(0);
 
   @override
   Future<FxPluginMade?> render({
@@ -2175,8 +2179,11 @@ final class _ShiftsByItsFrame implements FxPluginRunner {
   bool get readsTheMoment => true;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) =>
-      moment.frameIndex + 1;
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => evenFxPluginReach(moment.frameIndex + 1);
 
   @override
   Future<FxPluginMade?> render({

@@ -9359,8 +9359,8 @@ abstract final class _LetGoByFlutter {
 }
 
 /// How a plugin's value — four doubles a parameter — becomes the words it
-/// reads; its index is the engine's code (rust/src/kernels/plugin/abi.rs:
-/// WHOLE · FIXED · CHANNELS).
+/// reads, beside the floats it may read them as; its index is the engine's
+/// code (rust/src/kernels/plugin/abi.rs: WHOLE · FIXED · CHANNELS).
 enum GpuPluginValue {
   /// A whole number: a menu's choice, a checkbox's 0 or 1, a layer's slot
   /// or -1.
@@ -9374,8 +9374,9 @@ enum GpuPluginValue {
 }
 
 /// What a plugin is asked with: its values, four doubles a parameter each
-/// read as its kind says, and the moment — the frame's number, its time in
-/// seconds, the frames a second and the output pixels a canvas pixel.
+/// read as its kind says, the moment — the frame's number, its time in
+/// seconds, the frames a second and the output pixels a canvas pixel —,
+/// and how large the paper it draws on is, in output pixels.
 typedef GpuPluginAsked = ({
   Float64List values,
   List<GpuPluginValue> kinds,
@@ -9383,7 +9384,11 @@ typedef GpuPluginAsked = ({
   double time,
   double rate,
   double scale,
+  ({int width, int height}) paper,
 });
+
+/// How far past itself a plugin reads to each side, in output pixels.
+typedef GpuPluginReach = ({int left, int top, int right, int bottom});
 
 /// A GPU fx plugin the device compiled (rust/src/kernels/plugin/abi.rs):
 /// asked its reach on the CPU, run over a picture on the device. Each
@@ -9507,7 +9512,7 @@ class GpuPlugin {
         _doubles(arena, asked.values),
         _kinds(arena, asked.kinds),
         asked.kinds.length,
-        _moment(arena, asked),
+        _at(arena, asked),
         share,
         changed,
         since?.far ?? 0,
@@ -9586,22 +9591,28 @@ class GpuPlugin {
       ..free(run.far);
   }
 
-  /// How far past its input the plugin reaches, in output pixels, for
-  /// [asked] — spending no more than [share] — or why not thrown: a value
-  /// past what the plugin reads, or the reach cut.
-  int reach(GpuPluginAsked asked, {required int share}) => using((arena) {
-    _whole(asked);
-    return _checked(
-      rust.pluginReach(
-        _plugin,
-        _doubles(arena, asked.values),
-        _kinds(arena, asked.kinds),
-        asked.kinds.length,
-        _moment(arena, asked),
-        share,
-      ),
-    );
-  });
+  /// How far past itself the plugin reads, for [asked] — spending no more
+  /// than [share] — or why not thrown: a moment past what the plugin reads,
+  /// or the reach cut.
+  GpuPluginReach reach(GpuPluginAsked asked, {required int share}) =>
+      using((arena) {
+        _whole(asked);
+        final sides = arena<Uint32>(4);
+        final said = rust.pluginReach(
+          _plugin,
+          _doubles(arena, asked.values),
+          _kinds(arena, asked.kinds),
+          asked.kinds.length,
+          _at(arena, asked),
+          share,
+          sides,
+        );
+        if (!said) {
+          throw GpuRefused(_lastError());
+        }
+        final [left, top, right, bottom] = sides.asTypedList(4);
+        return (left: left, top: top, right: right, bottom: bottom);
+      });
 
   /// Throws where [asked] has other than four values a kind: the engine
   /// reads as many as the kinds say.
@@ -9619,12 +9630,14 @@ class GpuPlugin {
           for (final kind in kinds) kind.index,
         ]);
 
-  static Pointer<Double> _moment(Arena arena, GpuPluginAsked asked) =>
+  static Pointer<Double> _at(Arena arena, GpuPluginAsked asked) =>
       _doubles(arena, [
         asked.frame.toDouble(),
         asked.time,
         asked.rate,
         asked.scale,
+        asked.paper.width.toDouble(),
+        asked.paper.height.toDouble(),
       ]);
 
   /// Lets the compiled plugin go; it is asked nothing after.

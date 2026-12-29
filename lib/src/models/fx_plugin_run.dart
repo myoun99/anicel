@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../core/frozen_collections.dart';
 import 'bitmap_surface.dart';
 import 'bitmap_tile.dart';
+import 'canvas_size.dart';
 import 'layer_id.dart';
 import 'tile_coord.dart';
 
@@ -29,6 +30,9 @@ abstract interface class FxPluginInput {
   /// Where the paper's first pixel lies on the canvas's tile grid: a pixel
   /// of [picture] at (x, y) lies at (x + dx, y + dy) on the tiles.
   (int, int) get paperOnTheGrid;
+
+  /// How large the paper is, in its pixels: `anicel_size` to the plug-in.
+  CanvasSize get paper;
 }
 
 /// What a plug-in made of its step's input: tiles of the canvas's grid
@@ -58,6 +62,11 @@ typedef FxPluginMoment = ({
   double scale,
 });
 
+/// How far past itself a plugin's effect reads, in output pixels, to each
+/// side — so what it paints past its input lies as far to the other
+/// ([FxPluginRunner.reach]).
+typedef FxPluginReach = ({int left, int top, int right, int bottom});
+
 /// What a plugin's effect is run through (fx spec 2): how far it reaches,
 /// and the picture it makes — the engine's device for a plugin this device
 /// has opened (`GpuFxPlugin`).
@@ -75,11 +84,15 @@ abstract interface class FxPluginRunner {
   /// alike at every frame ([FxPluginRun.==]).
   bool get readsTheMoment;
 
-  /// How far past its input the effect reaches for [values] (four doubles
-  /// a parameter — `anicel_value`'s words to the plugin, as the engine
-  /// makes them: kernels/plugin/abi.rs) at [moment], in output pixels — or
-  /// null where the plugin failed to say.
-  int? reach(Float64List values, FxPluginMoment moment);
+  /// How far past itself the effect reads for [values] (four doubles a
+  /// parameter — `anicel_value`'s words and `anicel_float`'s floats to the
+  /// plugin, as the engine makes them: kernels/plugin/abi.rs) at [moment],
+  /// on [paper] — or null where the plugin failed to say.
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  );
 
   /// [input] as the effect draws it, over the rows its layer parameters
   /// name in the places [values] give them — or null where the plugin

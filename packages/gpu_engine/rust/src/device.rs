@@ -1301,6 +1301,13 @@ impl Engine {
         Self::first_within(|most| asked(most).map(used))
     }
 
+    /// [`Self::open_first`], asking all the app does ([`asked`]): what a
+    /// plugin may ask of a device past what the kernels use.
+    #[cfg(test)]
+    pub(crate) fn open_first_as_the_app() -> Option<Self> {
+        Self::first_within(asked)
+    }
+
     /// Opens on the platform's first adapter — `flutter test`'s, where no
     /// Flutter names one — asking of the limits the kernels' sources fix
     /// only what they use ([`used`]), as cargo's tests do
@@ -2841,7 +2848,12 @@ impl<Then: FnOnce(Result<(), String>)> Drop for Told<Then> {
 /// is 1a's ④ (브러시/렌더링, gpu-canonical-store 2026-11-05 13:19), which
 /// names these three. The composite reads `device.limits()`, and a bigger
 /// limit only means fewer passes, never other bytes (its tests pin every
-/// page count).
+/// page count). And the most it gives of what one group of a plugin's may
+/// be — how many invocations, how many of them across and down, how many
+/// bytes they share: 🗣️an-endless-plugin-stalls-the-app-Q16 (유저
+/// 2026-11-10), 「기기 최대까지 열고 얼마나 쓸지는 만드는 사람이 고른다」. A plugin
+/// that asks for more than its device gives is refused as it opens
+/// (`Plugin::open`).
 ///
 /// ↩️Till 2026-11-22 the rest were the defaults whatever the adapter gave,
 /// and wgpu refused the open on one that gave less of any — of one no
@@ -2861,6 +2873,10 @@ fn asked(most: &wgpu::Limits) -> Option<wgpu::Limits> {
         max_storage_buffers_per_shader_stage: most.max_storage_buffers_per_shader_stage,
         max_storage_buffer_binding_size: most.max_storage_buffer_binding_size,
         max_buffer_size: most.max_buffer_size,
+        max_compute_invocations_per_workgroup: most.max_compute_invocations_per_workgroup,
+        max_compute_workgroup_size_x: most.max_compute_workgroup_size_x,
+        max_compute_workgroup_size_y: most.max_compute_workgroup_size_y,
+        max_compute_workgroup_storage_size: most.max_compute_workgroup_storage_size,
         max_non_sampler_bindings: VIEWS.min(most.max_non_sampler_bindings),
         ..wgpu::Limits::default().or_worse_values_from(most)
     })
@@ -2890,10 +2906,10 @@ fn short(most: &wgpu::Limits) -> Vec<String> {
 ///   (the screen's draws from a sheet, composite/drawn.wgsl — WebGPU's
 ///   least is 16, so no device the app opened is refused for it);
 /// - a workgroup 256 across (the fold, the write, the Gaussian), 256 down
-///   and one deep, of 256 invocations — a plugin's may be any shape of so
-///   many (`fx_wgsl::MOST_INVOCATIONS`), the engine's own go 16 down —
-///   sharing 16384 bytes (the Gaussian's window, gaussian.wgsl; a
-///   plugin's, fx_wgsl's `MOST_SHARED_BYTES`).
+///   and one deep, of 256 invocations — the engine's own go 16 down —
+///   sharing 16384 bytes (the Gaussian's window, gaussian.wgsl): what a
+///   plugin may count on wherever it is opened (`fx_wgsl::EVERY_DEVICE`),
+///   and may ask past ([`asked`]).
 ///
 /// The storage buffers a stage binds are not among them: a kernel takes its
 /// pages from what the device gives past its own (pages.rs), and the tests'
@@ -7424,9 +7440,9 @@ mod tests {
     }
 
     /// An adapter that gives more of one limit than the defaults, less of
-    /// another, and its own of the three a pool's pages are bounded by: the
-    /// engine asks the default of the first, no more than is given of the
-    /// second, and all of the three.
+    /// another, and its own of the three a pool's pages are bounded by and
+    /// of what a plugin's group may be: the engine asks the default of the
+    /// first, no more than is given of the second, and all of the rest.
     #[test]
     fn asks_the_defaults_no_more_than_given_and_all_the_storage() {
         let most = wgpu::Limits {
@@ -7435,6 +7451,10 @@ mod tests {
             max_storage_buffers_per_shader_stage: 30,
             max_storage_buffer_binding_size: 1 << 30,
             max_buffer_size: 1 << 31,
+            max_compute_invocations_per_workgroup: 1024,
+            max_compute_workgroup_size_x: 1023,
+            max_compute_workgroup_size_y: 1022,
+            max_compute_workgroup_storage_size: 32768,
             ..wgpu::Limits::default()
         };
         let asks = wgpu::Limits {

@@ -36,9 +36,13 @@ final class FxPluginDescription {
   /// module or a native build, which no host here reads any more.
   static const int specVersion = 2;
 
-  /// Past what a number or an angle the plugin reads may be: each is Q.16
-  /// in an i32 (design ③), so below 2^15 in magnitude.
-  static const double _fixedReach = 32768;
+  /// The most a number or an angle the plugin reads may be: each crosses as
+  /// a 32-bit float (`anicel_float`), and as near as Q.16 comes to it
+  /// (`anicel_value`, ±32768).
+  ///
+  /// ↩️Below 2^15 till 1.0.2, a plugin reading integers alone
+  /// (an-endless-plugin-stalls-the-app-Q15, 유저 2026-11-10).
+  static const double _widest = 3.4028234663852886e38;
 
   /// Reverse-DNS, the plugin's for every version — what a project names it
   /// by.
@@ -211,8 +215,8 @@ final class FxPluginDescription {
     })
         when low <= initial &&
             initial <= high &&
-            -_fixedReach < low &&
-            high < _fixedReach =>
+            -_widest <= low &&
+            high <= _widest =>
       EffectParameterSpec(
         id: id,
         label: label,

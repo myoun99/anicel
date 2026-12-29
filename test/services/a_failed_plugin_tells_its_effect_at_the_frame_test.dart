@@ -436,8 +436,11 @@ final class _FailsPast implements FxPluginRunner {
   bool get readsTheMoment => true;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) =>
-      _drawing.reach(values, moment);
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => _drawing.reach(values, moment, paper);
 
   @override
   Future<FxPluginMade?> render({

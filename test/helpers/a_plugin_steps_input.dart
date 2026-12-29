@@ -41,6 +41,7 @@ EngineFxPluginInput aPluginStepsInput(
       input.read,
       picture: picture,
       paperOnTheGrid: input.paperOnTheGrid,
+      paper: input.paper,
     ),
   };
 }
