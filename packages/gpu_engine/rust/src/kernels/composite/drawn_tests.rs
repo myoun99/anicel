@@ -7,7 +7,7 @@ use super::abi::{
     gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes, gpu_engine_pictures_rest,
     work_bytes,
 };
-use super::drawn::DrawStep;
+use super::drawn::{DrawStep, shows_on};
 use super::screen::tests::{CANVAS, SCREEN, camera, composite_of, composite_on, laid, noise};
 use super::screen::{Camera, Screen, ShowStep, show_screens};
 use super::sheet::{Sheet, SheetRow};
@@ -285,10 +285,12 @@ fn a_screen_drawn_under_100_percent_is_the_walk_s_tent_to_a_rounding() {
     ];
     let shown = under.map(|(mode, camera)| (mode, camera, &screen, &sheet));
     let edges = at_its_edges.map(|(mode, camera)| (mode, camera, &edged, &edge_sheet));
-    for (mode, camera, screen, sheet) in shown.into_iter().chain(edges) {
+    for (at, (mode, camera, screen, sheet)) in shown.into_iter().chain(edges).enumerate() {
         let camera = Camera { mode, ..camera };
-        let walk = [ShowStep::Screen { screen: 0, camera, opacity: WHOLE }];
-        let draw = [DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity: WHOLE }];
+        // Every other one at an opacity: each way of reading a sheet has one.
+        let opacity = if at % 2 == 0 { WHOLE } else { 40000 };
+        let walk = [ShowStep::Screen { screen: 0, camera, opacity }];
+        let draw = [DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity }];
         let (walked, drawn) = (walked(&[screen], &walk, WHOLE_SCREEN), drawn(&[sheet], &draw, WHOLE_SCREEN));
         assert!(walked.chunks(4).any(|pixel| pixel[3] != 0), "the premise: it shows");
         let (most, past, mean) = apart(&walked, &drawn, 2);
@@ -353,6 +355,41 @@ fn a_canvas_is_drawn_alike_from_a_sheet_of_any_world() {
         }
     }
     assert!(parted.is_empty(), "{}", parted.join("\n"));
+}
+
+// A sheet is drawn on the pixels its canvas lands on, and an outline's
+// colour on those it reaches: no more than a few past them, so a screen most
+// of which lies past its canvas is shaded where that is — and on none of a
+// rect it is off. What closes or cuts a buffer is drawn on all of it.
+#[test]
+fn a_step_is_drawn_on_no_more_than_it_lands_on() {
+    let engine = rig().engine;
+    let sheet = Sheet::new(engine, [0, 0, 900, 700], wgpu::TextureFormat::Rgba8Unorm).expect("sheet");
+    let turned = (90f64.to_radians().cos(), 90f64.to_radians().sin());
+    let whole = [0, 0, 2000, 1000];
+    let on = |step: DrawStep, rect: [u32; 4]| shows_on(&[&sheet], &step, rect);
+    let through = |zoom: f64, turn: (f64, f64), pan: (f64, f64)| {
+        let mode = if zoom >= 1.0 { ResampleMode::Nearest } else { ResampleMode::Bilinear };
+        DrawStep::Sheet { sheet: 0, camera: Camera { mode, ..camera(zoom, turn, pan) }, floor: 1.0, opacity: WHOLE }
+    };
+    let near = |told: Option<[u32; 4]>, want: [u32; 4]| {
+        let told = told.expect("some of it");
+        let holds = |at: usize| if at < 2 { told[at] <= want[at] } else { told[at] >= want[at] };
+        assert!((0..4).all(|at| holds(at) && told[at].abs_diff(want[at]) <= 6), "{told:?} for {want:?}");
+    };
+    let straight = (1.0, 0.0);
+    near(on(through(0.5, straight, (300.0, 200.0)), whole), [300, 200, 750, 550]);
+    near(on(through(0.75, straight, (-20.0, 10.0)), whole), [0, 10, 655, 535]);
+    near(on(through(2.0, straight, (400.0, -100.0)), whole), [400, 0, 2000, 1000]);
+    near(on(through(0.5, turned, (400.0, 10.0)), whole), [50, 10, 400, 460]);
+    let far = through(0.5, straight, (-3000.0, 0.0));
+    assert_eq!(on(far, [0, 0, 100, 100]), None);
+    let quad = DrawStep::Quad { paint: CHECKER, outline: boxed([100, 50, 300, 260]) };
+    near(on(quad, whole), [100, 50, 300, 260]);
+    assert_eq!(on(quad, [400, 0, 500, 500]), None);
+    for step in [DrawStep::Close { opacity: WHOLE }, DrawStep::Within { outline: boxed([100, 50, 300, 260]) }] {
+        assert_eq!(on(step, whole), Some(whole));
+    }
 }
 
 // Drawn onto a part of the screen, the screen holds that part of what is
