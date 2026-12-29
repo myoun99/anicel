@@ -164,6 +164,24 @@ void main() {
     expect(rows, isNot(contains(seSoundVolumeLaneId)));
   });
 
+  test('🎯of two rows that show one name the second says so, and the name '
+      'typed is its row alone', () {
+    session.selectLayer(a);
+    session.effectsAndFx.addEffectToActiveLayer(EffectKind.blur);
+    final [first, second] = [
+      for (final effect in session.laneVerbs.laneVerbLayerFor(a)!.effects)
+        'a/${effectLaneId(effect.id, 'blurriness')}',
+    ];
+    final label = motions.labelOf(b, first)!;
+    expect(label, startsWith('A · '));
+    expect(motions.labelOf(b, second), '$label (2)');
+    expect(
+      motions.write(b, 'rotation', 'follow("$label (2)")', description: 'x'),
+      isTrue,
+    );
+    expect(goesBy(b, 'rotation')?.text, 'follow("$second")');
+  });
+
   test('🎯what is typed calls a row by the name it shows, and is written by '
       "the row's own", () {
     final label = motions.labelOf(a, 'b/rotation')!;
