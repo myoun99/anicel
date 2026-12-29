@@ -40,8 +40,10 @@ import '../../services/media/project_media_sources.dart'
         mediaEntryHeld,
         mediaEntryNameIn,
         projectFileAsRead,
+        stillTheFileKept,
         storedMediaBytesFor;
 import '../../services/media/save_carries.dart';
+import '../../services/persistence/asked_of_the_disk.dart' show filesWeighed;
 import '../../services/persistence/anicel_file_service.dart'
     show AnicelFileService;
 import '../../services/persistence/anicel_project_archive.dart'
@@ -432,25 +434,56 @@ class ProjectFile {
   /// — a read that raced a compaction retries against fresh offsets
   /// rather than decoding whatever moved into the window. A reader that
   /// keeps reading takes [holdMediaBytes] instead.
-  Future<MediaByteSource> mediaByteSourceFor(String poolPath) => _ofTheFile(
-    () => _inTheFile(mediaCarryFor(poolPath)),
-    (file) => _whereabouts(mediaCarryFor(poolPath), poolPath, file).source,
-  );
+  Future<MediaByteSource> mediaByteSourceFor(String poolPath) async {
+    final (:carry, :source) = await _ofTheFile(
+      () => _inTheFile(mediaCarryFor(poolPath)),
+      (file) {
+        final at = _whereabouts(mediaCarryFor(poolPath), poolPath, file);
+        return (carry: at.carry, source: at.source);
+      },
+    );
+    return _asKept(carry, source);
+  }
+
+  /// [source], where the bytes of [carry] were found — or, where that is the
+  /// file they were taken from and it is another by now, nothing at all
+  /// ([stillTheFileKept]). ⚠️The disk is waited for, by a worker, and only
+  /// there: what the project holds is what was carried.
+  Future<MediaByteSource> _asKept(
+    MediaCarry? carry,
+    MediaByteSource source,
+  ) async {
+    if (carry == null || source != MediaFileBytes(carry.poolPath)) {
+      return source;
+    }
+    final kept = _requireProject().mediaAssetByPath(carry.poolPath)?.keptFrom;
+    final now = (await filesWeighed([carry.poolPath]))[carry.poolPath];
+    return now == null || stillTheFileKept(now, kept)
+        ? source
+        : MediaLostBytes(carry.poolPath);
+  }
 
   /// What [poolPath]'s sound is conformed from ([SoundBytes]): the bytes
   /// [mediaByteSourceFor] answers, whose carry they are, and the conform
   /// this project carries of them ([_conformIn]).
-  Future<SoundBytes> soundBytesFor(String poolPath) => _ofTheFile(
-    () => true,
-    (file) {
-      final carry = mediaCarryFor(poolPath);
-      return (
-        carry: carry,
-        source: _whereabouts(carry, poolPath, file).source,
-        conform: file == null ? null : _conformIn(file, poolPath),
-      );
-    },
-  );
+  Future<SoundBytes> soundBytesFor(String poolPath) async {
+    final (:carry, :source, :conform) = await _ofTheFile<SoundBytes>(
+      () => true,
+      (file) {
+        final carry = mediaCarryFor(poolPath);
+        return (
+          carry: carry,
+          source: _whereabouts(carry, poolPath, file).source,
+          conform: file == null ? null : _conformIn(file, poolPath),
+        );
+      },
+    );
+    return (
+      carry: carry,
+      source: await _asKept(carry, source),
+      conform: conform,
+    );
+  }
 
   /// Whether the project file holds [carry], by its own record
   /// ([mediaInFile]).
@@ -663,14 +696,16 @@ class ProjectFile {
       // The look and the hold in ONE step: a save that began while the file
       // was read, or woke on the same completion ([_saveEnded]), must not
       // move what this is about to hold without having counted it.
-      final held = await _ofTheFile(
-        () => _inTheFile(named()),
-        (file) => _saveInFlight
-            ? null
-            : _held(_whereabouts(named(), poolPath, file), poolPath),
-      );
-      if (held != null) {
-        return held;
+      final looked = await _ofTheFile(() => _inTheFile(named()), (file) {
+        if (_saveInFlight) {
+          return null;
+        }
+        final at = _whereabouts(named(), poolPath, file);
+        return (carry: at.carry, held: _held(at, poolPath));
+      });
+      if (looked != null) {
+        final (:carry, :held) = looked;
+        return held.on(await _asKept(carry, held.source));
       }
     }
   }
@@ -761,7 +796,7 @@ class ProjectFile {
           ? null
           : _staging.asItStands(),
       conforms: {
-        for (final carry in media)
+        for (final carry in media.keys)
           carry.poolPath: conforms.conformPathFor(carry.poolPath),
       },
       audio: (

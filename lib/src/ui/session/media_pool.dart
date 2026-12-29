@@ -44,8 +44,9 @@ import '../../services/media/media_preset_sync.dart';
 import '../../services/media/sheet_photo_edits.dart';
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/media_facts.dart';
+import '../../services/media/project_media_sources.dart' show stillTheFileKept;
 import '../../services/persistence/asked_of_the_disk.dart'
-    show filesThere, lastWrittenHere;
+    show FileWeight, filesThere, filesWeighed, lastWrittenHere;
 import '../../services/persistence/media_staging_store.dart';
 import '../../services/project_lookup.dart'
     show mediaKindCanCarrySound, requireLayer, requireLayerAnywhere;
@@ -1119,8 +1120,28 @@ class MediaPool {
     for (final newPath in moves.values) {
       _conforms.invalidate(newPath);
     }
+    // The carries' names go along untouched — the matcher accepts a
+    // candidate only when its identity matches the one recorded for the
+    // missing asset, so the bytes are the same bytes, under the name they
+    // already have ([mintMediaCarry]) — with the date of the file they are
+    // read from now ([stillTheFileKept]). The by-hand relink above cannot
+    // say that, and carries anew.
+    final carriedAs = {
+      for (final asset in mediaAssets)
+        if ((asset.carriedAs, moves[asset.path]) case (
+          final carried?,
+          final newPath?,
+        ))
+          asset.path: (
+            token: carried.token,
+            modified: readMediaModified(newPath),
+          ),
+    };
     final made = _relinkedWithTheSheets(
-      () => _project.cutCommandCoordinator.relinkMediaAssets(moves),
+      () => _project.cutCommandCoordinator.relinkMediaAssets(
+        moves,
+        carriedAs: carriedAs,
+      ),
     );
     // 🚨 The fingerprints follow, or the next save erases the very facts
     // this relink was decided by — the store is keyed by path and the save
@@ -1128,12 +1149,6 @@ class MediaPool {
     // exactly once per asset and only on the machine that imported it.
     // ⛔Only the moves the pool took: a refused one moved nothing, and its
     // destination may be another asset's, whose facts these would replace.
-    //
-    // The carries go along untouched — the matcher accepts a candidate only
-    // when its identity matches the one recorded for the missing asset, so
-    // the bytes are the same bytes, under the name they already have
-    // ([mintMediaCarry]). The by-hand relink above cannot say that, and
-    // carries anew.
     _fingerprints.moveMediaFingerprints(made);
     unawaited(refreshMediaExistence());
     _changes.notifyChanged();
@@ -1338,12 +1353,28 @@ class MediaPool {
       },
       null => await filesThere(paths),
     };
+    // The carried ones whose bytes the project has lost, by their paths:
+    // read off the file they were taken from, while it is that file.
+    final lost = {
+      for (final asset in pool)
+        if (asset.carried &&
+            there.containsKey(asset.path) &&
+            !_file.projectHoldsMediaBytes(asset.path))
+          asset.path: asset.keptFrom,
+    };
+    final now = lost.isEmpty
+        ? const <String, FileWeight>{}
+        : await filesWeighed([...lost.keys]);
+    final another = {
+      for (final MapEntry(key: path, value: weight) in now.entries)
+        if (!stillTheFileKept(weight, lost[path])) path,
+    };
     if (_disposed) {
       return false;
     }
     // Asked again meanwhile, the next one's answer is the one that stands.
     if (!_sweepDue) {
-      _landSweep(pool, there);
+      _landSweep(pool, there, another);
     }
     return true;
   }
@@ -1353,12 +1384,18 @@ class MediaPool {
   bool _disposed = false;
 
   /// What the pool says of [pool]'s files, [there] holding those a sweep
-  /// found ([filesThere]).
-  void _landSweep(List<MediaAsset> pool, Map<String, DateTime?> there) {
+  /// found ([filesThere]) and [another] those that are not the file a lost
+  /// carry was taken from ([stillTheFileKept]): nothing is left to read it
+  /// from.
+  void _landSweep(
+    List<MediaAsset> pool,
+    Map<String, DateTime?> there,
+    Set<String> another,
+  ) {
     final missing = <String>{};
     final modified = <String, DateTime>{};
     for (final asset in pool) {
-      if (!there.containsKey(asset.path)) {
+      if (!there.containsKey(asset.path) || another.contains(asset.path)) {
         // The import original leaving is NOT "missing" for an asset whose
         // bytes the project holds — deleting the original is the very act
         // carrying exists to survive. Probing only the path put the "File
@@ -1475,7 +1512,15 @@ class MediaPool {
     ]);
     _project.cutCommandCoordinator.updateMediaAssets([
       for (final asset in pool)
-        if (asset.path == path) asset.copyWith(carriedAs: carriedAs) else asset,
+        if (asset.path == path)
+          asset.copyWith(
+            carriedAs: carriedAs,
+            // Of the file carried now, which may have changed since the pool
+            // pointed at it.
+            identity: readMediaIdentity(path),
+          )
+        else
+          asset,
     ], description: 'Register media in project');
     _changes.notifyChanged();
     return true;

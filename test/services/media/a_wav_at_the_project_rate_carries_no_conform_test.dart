@@ -118,7 +118,7 @@ void main() {
       Project project,
       Map<MediaCarry, MediaByteSource> sounds,
     ) => projectConformSources(
-      carries: projectMediaCarries(project),
+      carries: {...projectMediaCarries(project).keys},
       projectFile: () => null,
       // Every sound has a conform built on this machine — the one a save
       // carries unless the rule says otherwise.

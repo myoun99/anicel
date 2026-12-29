@@ -357,6 +357,49 @@ class MediaFileBytes extends MediaByteSource {
   String toString() => 'MediaFileBytes($path)';
 }
 
+/// The bytes of a carried asset that are nowhere: not in the project file,
+/// not staged, and the file at [path] they were taken from is another by now
+/// (`stillTheFileKept`). A reader meets what it meets where no file is.
+class MediaLostBytes extends MediaByteSource {
+  const MediaLostBytes(this.path);
+
+  final String path;
+
+  Never _lost() => throw PathNotFoundException(
+    path,
+    const OSError(),
+    'It is not the file the project kept, and the kept bytes are gone',
+  );
+
+  @override
+  int lengthSync() => _lost();
+
+  @override
+  int readIntoSync(Uint8List buffer, int position, int size) => _lost();
+
+  @override
+  MediaWindowReader openWindowReader() => _lost();
+
+  @override
+  Future<MediaReaderApart> openReaderApart() async => _lost();
+
+  @override
+  bool existsSync() => false;
+
+  @override
+  MediaSourceStamp? statSync() => null;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is MediaLostBytes && other.path == path;
+
+  @override
+  int get hashCode => path.hashCode;
+
+  @override
+  String toString() => 'MediaLostBytes($path)';
+}
+
 /// A byte range inside a `.anicel` — media that travels with the project.
 ///
 /// The same shape as `AnicelCelFileRef`, and for the same reason: entries
@@ -749,6 +792,14 @@ final class HeldMediaBytes {
   final void Function() release;
   final Stream<HeldBytesMove> moved;
   final Future<HeldMediaBytes> Function() again;
+
+  /// This hold, on [source].
+  HeldMediaBytes on(MediaByteSource source) => HeldMediaBytes(
+    source: source,
+    release: release,
+    moved: moved,
+    again: again,
+  );
 }
 
 /// How a reader's bytes moved ([HeldMediaBytes.moved]) — and so the order

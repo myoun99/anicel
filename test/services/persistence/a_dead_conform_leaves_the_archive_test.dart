@@ -388,7 +388,7 @@ void main() {
               ),
             ],
           ),
-        ),
+        ).keys.toSet(),
         conformBasePathFor: (_) => null,
         sounds: const {},
         projectFile: () => projectFileAsRead(path),

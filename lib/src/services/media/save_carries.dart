@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart' show setEquals;
 
-import '../../models/media_asset.dart' show MediaCarry;
+import '../../models/media_asset.dart' show KeptFrom, MediaCarry;
 import '../../models/project_font_file.dart';
 import '../persistence/media_staging_store.dart';
 import 'media_byte_source.dart';
@@ -23,8 +23,8 @@ typedef CarriesAsked = ({
   /// holds (`ProjectFile.mediaInFile`, `ProjectFile.fontsInFile`).
   ({String? path, Set<String> media, Set<String> fonts}) file,
 
-  /// The carries the project names.
-  Set<MediaCarry> media,
+  /// The carries the project names, and the file each was taken from.
+  Map<MediaCarry, KeptFrom> media,
 
   /// The carries a reader holds right now, whatever the project names.
   ///
@@ -72,7 +72,7 @@ typedef CarriesFound = ({
 /// named after. Where they may be found does not move while a save runs.
 bool asksForTheSame(CarriesAsked before, CarriesAsked now) =>
     before.audio == now.audio &&
-    setEquals(before.media, now.media) &&
+    setEquals({...before.media.keys}, {...now.media.keys}) &&
     setEquals(
       {for (final font in before.fonts) font.carriedAs},
       {for (final font in now.fonts) font.carriedAs},
@@ -108,7 +108,7 @@ CarriesFound carriesFound(CarriesAsked asked) {
   return (
     media: media,
     conforms: projectConformSources(
-      carries: asked.media,
+      carries: {...asked.media.keys},
       conformBasePathFor: (path) => asked.conforms[path],
       sounds: media,
       projectFile: () => file,
