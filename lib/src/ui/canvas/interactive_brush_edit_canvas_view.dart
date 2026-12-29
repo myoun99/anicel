@@ -11,6 +11,7 @@ import '../../core/laid_whole.dart';
 import '../../core/neighbour_pairs.dart';
 import '../../core/stroke_times.dart';
 import '../../models/bitmap_surface.dart';
+import '../../native/pointer_stamps.dart';
 import '../../native/app_gpu_engine.dart'
     show StandsOnTheAppsEngine, appGpuEngineOpen;
 import '../../native/qa_pen_ledger.dart';
