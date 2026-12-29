@@ -38,6 +38,8 @@ import '../../models/sheet_laying_settings.dart';
 import '../../models/xdts_sheet_half.dart';
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
 import '../../services/commands/cut_command_coordinator.dart';
+import '../../services/editing/default_cut_helpers.dart'
+    show defaultCutCanvasSize;
 import '../../services/import/blank_cels.dart';
 import '../../services/import/digital_sheet_cuts.dart';
 import '../../services/import/digital_sheet_reader.dart';
@@ -72,8 +74,10 @@ import '../../services/persistence/session_scratch.dart';
 import '../../services/persistence/settings_file.dart';
 import '../dialogs/app_progress_dialog.dart';
 import '../dialogs/app_prompt_dialog.dart';
+import '../dialogs/canvas_size_dialog.dart' show SizeWindow;
 import '../dialogs/cloud_wait.dart';
 import '../dialogs/dialog_verb.dart' show askThenCommit;
+import '../dialogs/size_fields_row.dart' show canvasSizePresetGroups;
 import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../open_projects.dart';
@@ -954,6 +958,7 @@ class _ImportDialogState extends State<ImportDialog> {
       lasting: _lasting(path),
       spot: _spotOf(path),
       runLength: _runOf(path)?.pictures.length,
+      inABundle: _bundles.of(path) != null,
     ).copyWith(intoPool: _registersOnly(path), mark: _labelOf(path));
     // A file the pool already holds has answered the pool's question: the
     // window does not ask it again, and no answer pressed here stands in
@@ -4600,7 +4605,11 @@ class _ImportDialogState extends State<ImportDialog> {
     appliesTo: (path) => _placing(path) && _placesPicture(path),
     enabledFor: (path, value) =>
         value == MediaFitMode.none ||
-        !importFitLocked(_settingsFor(path), placing: _placing(path)),
+        !importFitLocked(
+          _settingsFor(path),
+          placing: _placing(path),
+          inABundle: _bundles.of(path) != null,
+        ),
     onPick: (paths, value) => _setSettings(
       paths,
       (settings) => settings.copyWith(fit: value! as MediaFitMode),

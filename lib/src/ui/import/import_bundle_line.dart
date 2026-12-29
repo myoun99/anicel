@@ -42,6 +42,7 @@ class ImportBundleVerbs {
     required this.kind,
     required this.onFolded,
     required this.onRename,
+    required this.onSize,
     required this.onLetOut,
     required this.takes,
     required this.onMoved,
@@ -56,6 +57,9 @@ class ImportBundleVerbs {
 
   /// The number, or the name, of the bundle at a key pressed.
   final void Function(String key) onRename;
+
+  /// The size of the cuts the bundles at the keys make, pressed.
+  final void Function(Iterable<String> keys) onSize;
 
   /// The bundles at the keys gone, the rows in them in none.
   final void Function(Iterable<String> keys) onLetOut;
@@ -286,7 +290,7 @@ class _BundleCells extends StatelessWidget {
       cell: (column, width) => SizedBox(
         width: width,
         child: switch (column.id) {
-          importIntoColumnId => Center(child: _into(context)),
+          importIntoColumnId => Center(child: _into(context, verbs)),
           importBundleColumnId => Center(child: _letOut(verbs)),
           _ => null,
         },
@@ -295,22 +299,47 @@ class _BundleCells extends StatelessWidget {
   }
 
   /// Where they go, in the room a row's chip has for its word: a folder's
-  /// name can be longer than that.
-  Widget _into(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: ImportTableMetrics.chipPadH,
-    ),
-    child: EllipsisText(
+  /// name can be longer than that. Where that is a cut to be made, the word
+  /// is a chip as a row's is, and a press on it asks the size it is made at.
+  Widget _into(BuildContext context, ImportBundleVerbs verbs) {
+    final theme = Theme.of(context);
+    final said = EllipsisText(
       line.into,
       key: ValueKey<String>('import-bundle-into-$path'),
       maxLines: 1,
       style: ink(
-        Theme.of(context).textTheme.labelSmall?.copyWith(
+        theme.textTheme.labelSmall?.copyWith(
           color: line.makesACut ? AppColors.accent : AppColors.text,
         ),
       ),
-    ),
-  );
+    );
+    if (!line.makesACut) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: ImportTableMetrics.chipPadH,
+        ),
+        child: said,
+      );
+    }
+    final press = table.enabled ? () => verbs.onSize(targets) : null;
+    return ControlPressClaim(
+      onPressed: press,
+      child: InkWell(
+        mouseCursor: AppCursors.press,
+        key: ValueKey<String>('import-bundle-size-$path'),
+        customBorder: AppShapes.container(AppShapes.wellRadius),
+        onTap: silentPress(press),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: ImportTableMetrics.chipPadH,
+            vertical: ImportTableMetrics.chipPadV,
+          ),
+          decoration: _chipDecoration(theme, locked: press == null),
+          child: said,
+        ),
+      ),
+    );
+  }
 
   Widget _letOut(ImportBundleVerbs verbs) => AppIconButton(
     keyValue: 'import-bundle-let-out-$path',
