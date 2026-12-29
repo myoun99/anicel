@@ -28,8 +28,9 @@ import 'package:flutter/widgets.dart';
 /// ⚠️What each host keeps is its colours — a guide wears its own, a point
 /// in hand the accent — and the order its marks are taken in.
 ///
-/// The last three are an effect's alone (`EffectMark`): 🗣️유저 2026-12-29,
-/// 「손잡이는 최대한 다양하게」 — a mark says by its shape what it carries.
+/// From the diamond on they are an effect's alone (`EffectMark`): 🗣️유저
+/// 2026-12-29, 「손잡이는 최대한 다양하게」 — a mark says by its shape what it
+/// carries.
 enum HandleMarkShape {
   square,
   disc,
@@ -41,7 +42,13 @@ enum HandleMarkShape {
   pill,
 
   /// How many: a disc with a dot in it.
-  dotted;
+  dotted,
+
+  /// How much of all there is: a strip filled so far.
+  strip,
+
+  /// A colour to take off the picture: a disc of the one it holds.
+  pick;
 
   /// What it is drawn in, across and down, for a mark [side] wide.
   Size sizeOf(double side) => switch (this) {
@@ -50,8 +57,13 @@ enum HandleMarkShape {
     // for it: at rest it goes out to where the two look alike.
     diamond => Size.square(math.min(side * 1.4, handleGrabSide)),
     pill => Size(side * 1.75, side * 0.75),
+    strip => Size(handleStripLong, side),
+    pick => Size.square(side * 1.5),
   };
 }
+
+/// How long a strip is, at rest and under the hand.
+const double handleStripLong = 46;
 
 /// What a mark is drawn across at rest — its line on its edge.
 const double handleMarkSide = 9;
@@ -76,15 +88,18 @@ bool handleMarkTakes(HandleMarkShape shape, Offset at, Offset press) =>
     switch (shape) {
       HandleMarkShape.square ||
       HandleMarkShape.diamond ||
-      HandleMarkShape.pill =>
+      HandleMarkShape.pill ||
+      HandleMarkShape.strip =>
         handleGrabBox(at, shape: shape).contains(press),
       HandleMarkShape.disc ||
-      HandleMarkShape.dotted => (press - at).distance <= handleGrabSide / 2,
+      HandleMarkShape.dotted ||
+      HandleMarkShape.pick =>
+        (press - at).distance <= shape.sizeOf(handleGrabSide).width / 2,
     };
 
 /// Paints the mark of [shape] standing [at] — filled in [fill], its line in
 /// [ink] [inkWidth] wide where there is one — at rest, or across
-/// [handleGrabSide] where [underHand].
+/// [handleGrabSide] where [underHand]; a strip full as far as [share].
 void paintHandleMark(
   Canvas canvas,
   Offset at, {
@@ -93,6 +108,7 @@ void paintHandleMark(
   required Color fill,
   Color? ink,
   double inkWidth = 1.5,
+  double share = 0,
 }) {
   final side = underHand
       ? handleGrabSide - (ink == null ? 0 : inkWidth)
@@ -112,31 +128,75 @@ void paintHandleMark(
     height: size.height,
   );
   for (final paint in paints) {
-    switch (shape) {
-      case HandleMarkShape.square:
-        canvas.drawRect(box, paint);
-      case HandleMarkShape.disc || HandleMarkShape.dotted:
-        canvas.drawCircle(at, side / 2, paint);
-      case HandleMarkShape.diamond:
-        canvas.drawPath(
-          Path()..addPolygon([
-            box.topCenter,
-            box.centerRight,
-            box.bottomCenter,
-            box.centerLeft,
-          ], true),
-          paint,
-        );
-      case HandleMarkShape.pill:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(box, Radius.circular(box.height / 2)),
-          paint,
-        );
-    }
+    _drawShape(canvas, shape, box, paint);
   }
-  if (shape == HandleMarkShape.dotted && ink != null) {
-    canvas.drawCircle(at, side / 4, Paint()..color = ink);
+  if (ink == null) {
+    return;
   }
+  switch (shape) {
+    case HandleMarkShape.dotted:
+      canvas.drawCircle(at, side / 4, Paint()..color = ink);
+    case HandleMarkShape.strip:
+      _fillStrip(canvas, box.deflate(inkWidth), share, ink);
+    case HandleMarkShape.pick:
+      _paintPickOver(canvas, at, size.width / 2, inkWidth);
+    case HandleMarkShape.square ||
+        HandleMarkShape.disc ||
+        HandleMarkShape.diamond ||
+        HandleMarkShape.pill:
+  }
+}
+
+/// [shape] itself, in its [box].
+void _drawShape(Canvas canvas, HandleMarkShape shape, Rect box, Paint paint) {
+  switch (shape) {
+    case HandleMarkShape.square:
+      canvas.drawRect(box, paint);
+    case HandleMarkShape.disc ||
+        HandleMarkShape.dotted ||
+        HandleMarkShape.pick:
+      canvas.drawCircle(box.center, box.width / 2, paint);
+    case HandleMarkShape.diamond:
+      canvas.drawPath(
+        Path()..addPolygon([
+          box.topCenter,
+          box.centerRight,
+          box.bottomCenter,
+          box.centerLeft,
+        ], true),
+        paint,
+      );
+    case HandleMarkShape.pill || HandleMarkShape.strip:
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(box, Radius.circular(box.height / 2)),
+        paint,
+      );
+  }
+}
+
+/// The strip whose room is [full], full as far as [share].
+void _fillStrip(Canvas canvas, Rect full, double share, Color ink) =>
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(full.left, full.top, full.width * share, full.height),
+        Radius.circular(full.height / 2),
+      ),
+      Paint()..color = ink,
+    );
+
+/// A white ring inside the line and a small cross on the pixel: whatever
+/// colour the disc holds, it reads on it.
+void _paintPickOver(Canvas canvas, Offset at, double radius, double inkWidth) {
+  final white = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = inkWidth
+    ..color = const Color(0xFFFFFFFF);
+  const across = Offset(4, 0);
+  const down = Offset(0, 4);
+  canvas
+    ..drawCircle(at, radius - inkWidth, white)
+    ..drawLine(at - across, at + across, white)
+    ..drawLine(at - down, at + down, white);
 }
 
 /// Which of a host's marks the hand is on — the one [takes] answers where a

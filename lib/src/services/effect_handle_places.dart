@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'dart:ui' show Rect;
 
+import '../core/alike_maths.dart';
 import '../core/wrap_degrees.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
@@ -90,9 +92,10 @@ class EffectHandlePlaces {
       case EffectMark.arm when handle.turn != null:
         return {
           if (handle.turn case final turn? when reach > 0)
-            turn: switch (turned ?? _number(turn)) {
-              final held => held + wrapDegrees(way - _firstCorner(handle) - held),
-            },
+            turn: _shortWayRound(
+              turned ?? _number(turn),
+              way - _firstCorner(handle),
+            ),
           ?handle.value: valueAt(reach),
         };
       case EffectMark.arm ||
@@ -116,6 +119,10 @@ class EffectHandlePlaces {
         return const {};
     }
   }
+
+  /// [to] by the short way round from [from]: whole turns stay.
+  static double _shortWayRound(double from, double to) =>
+      from + wrapDegrees(to - from);
 
   Iterable<EffectHandle> _read(String? lane) => handles.where(
     (handle) =>
@@ -238,26 +245,26 @@ class EffectHandlePlaces {
         ]);
       case EffectOutline.box:
         final (:across, :down) = _extentOf(handle);
-        return closed(_boxOf(from!, -across, -down, across, down));
+        return closed(
+          _boxOf(from!, Rect.fromLTRB(-across, -down, across, down)),
+        );
       case EffectOutline.cell:
         final (:across, :down) = _extentOf(handle);
-        return closed(_boxOf(from!, 0, 0, across, down));
+        return closed(_boxOf(from!, Rect.fromLTRB(0, 0, across, down)));
       case EffectOutline.star:
         return closed(_starOf(handle, from!));
     }
   }
 
-  static List<CanvasPoint> _boxOf(
-    CanvasPoint from,
-    double left,
-    double top,
-    double right,
-    double bottom,
-  ) => [
-    CanvasPoint(x: from.x + left, y: from.y + top),
-    CanvasPoint(x: from.x + right, y: from.y + top),
-    CanvasPoint(x: from.x + right, y: from.y + bottom),
-    CanvasPoint(x: from.x + left, y: from.y + bottom),
+  /// The corners of [box], which lies so about [from].
+  static List<CanvasPoint> _boxOf(CanvasPoint from, Rect box) => [
+    for (final corner in [
+      box.topLeft,
+      box.topRight,
+      box.bottomRight,
+      box.bottomLeft,
+    ])
+      CanvasPoint(x: from.x + corner.dx, y: from.y + corner.dy),
   ];
 
   /// How far the shape [handle] is a length of goes across and down: the
@@ -316,7 +323,7 @@ class EffectHandlePlaces {
 
   static ({double x, double y}) _toward(double way) {
     final turn = way * math.pi / 180;
-    return (x: math.sin(turn), y: -math.cos(turn));
+    return (x: alikeSin(turn), y: -alikeCos(turn));
   }
 
   static CanvasPoint _along(CanvasPoint from, double way, double far) =>

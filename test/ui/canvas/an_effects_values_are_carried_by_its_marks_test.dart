@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -13,6 +16,7 @@ import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
@@ -25,15 +29,52 @@ import 'package:anicel/src/ui/canvas/row_transform_box.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
+import 'package:anicel/src/ui/widgets/color_swatch_button.dart';
 import 'package:anicel/src/ui/widgets/handle_mark.dart';
 
 import '../../helpers/fx_plugin_file.dart';
+
+/// The cel [cel] of [row] inked in two halves about the paper's middle.
+void _ink(
+  EditorSessionManager s,
+  LayerId row,
+  FrameId cel, {
+  required int left,
+  required int right,
+}) {
+  final coordinator = s.pixelEditing.coordinator!;
+  final key = s.brushFrameKeyForCut(s.requireActiveCut, row, cel);
+  final paper = coordinator.currentSurfaceOf(key);
+  final side = paper.tileSize;
+  BitmapTile inked(int Function(int x) argbAt) {
+    final pixels = Uint8List(side * side * 4);
+    final bytes = ByteData.sublistView(pixels);
+    for (var at = 0; at < side * side; at += 1) {
+      bytes.setUint32(at * 4, (argbAt(at % side) & 0xFFFFFF) << 8 | 0xFF);
+    }
+    return BitmapTile(size: side, pixels: pixels);
+  }
+
+  final middle = defaultCutCanvasSize.width ~/ 2;
+  coordinator.restoreSurfaceSnapshot(
+    key,
+    paper.putTiles([
+      for (var y = 0; y * side < defaultCutCanvasSize.height; y += 1)
+        for (var x = 0; x * side < defaultCutCanvasSize.width; x += 1)
+          (
+            coord: TileCoord(x: x, y: y),
+            tile: inked((at) => x * side + at < middle ? left : right),
+          ),
+    ]),
+  );
+}
 
 /// 🗣️the-fx-system-grows-with-its-users-Q1 (유저 2026-12-29): 「캔버스에서
 /// 최대한 조작하게하고싶어서. 물론 … 헤더에 섰을때 얘기지만」 — an effect's
 /// lengths, angles and softnesses are carried on the canvas by a mark each,
 /// where the canvas shows the row: here in a folder that shows it twice as
-/// large, so a hand's hundred pixels are fifty of the value's.
+/// large, so a hand's hundred pixels are fifty of the value's. What is of no
+/// place — a share, a colour, a colour to take — is at the picture's foot.
 void main() {
   const folder = LayerId('em-folder');
   const row = LayerId('em-row');
@@ -280,7 +321,137 @@ void main() {
     }
     s.standOnRow(LaneRowAddress(row, effectGroupLaneId(id)));
     await tester.pump();
-    expect(box(tester).marks, hasLength(2));
+    expect(
+      [for (final mark in box(tester).marks) mark.shape],
+      [HandleMarkShape.disc, HandleMarkShape.diamond, HandleMarkShape.strip],
+    );
+    expect(find.byType(ColorSwatchButton), findsOneWidget);
+    s.standOnRow(LaneRowAddress(row, effectLaneId(id, 'shadowColor')));
+    await tester.pump();
+    expect(box(tester).marks, isEmpty);
+    expect(find.byType(ColorSwatchButton), findsOneWidget);
+    await wrapUp(tester);
+  });
+
+  testWidgets('🎯a share is carried along its strip at the picture\'s foot: '
+      'all of its range in the strip\'s length, one undo', (tester) async {
+    final effect = LayerEffect(
+      id: id,
+      kind: EffectKind.noise,
+      parameters: {'noiseAmount': EffectParameter(value: 20)},
+    );
+    final s = sessionOf(effect, null);
+    await pumpArea(tester, s);
+    await tester.pumpAndSettle();
+    final mark = box(tester).marks.single;
+    expect((mark.shape, mark.share), (HandleMarkShape.strip, 0.2));
+    final view = tester.getRect(find.byType(RowTransformBox));
+    final page = box(tester).viewport.canvasToViewportOffset(
+      CanvasPoint(x: centre.x, y: 2 * centre.y),
+    );
+    final at = markOnScreen(tester, 0) - view.topLeft;
+    expect(at.dx, closeTo(page.dx, 1e-6), reason: 'under its middle');
+    expect(at.dy, greaterThan(page.dy - 1), reason: 'and not on it');
+    expect(at.dy, lessThanOrEqualTo(view.height - 14));
+
+    final hand = await tester.startGesture(
+      markOnScreen(tester, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await hand.moveBy(const Offset(10, 6));
+    await tester.pump();
+    await hand.moveBy(const Offset(13, -30));
+    await tester.pump();
+    expect(box(tester).marks.single.share, closeTo(0.7, 1e-9));
+    expect(markOnScreen(tester, 0) - view.topLeft, at, reason: 'it stays');
+    await hand.up();
+    await tester.pump();
+    expect(valueOf(s, 'noiseAmount'), 70);
+    s.undo();
+    await tester.pump();
+    expect(effectOf(s), effect, reason: 'one undo');
+    await wrapUp(tester);
+  });
+
+  testWidgets('🎯a colour is the app\'s own colour button, and what is turned '
+      'in its window is written once, as it closes', (tester) async {
+    final effect = LayerEffect.defaults(id: id, kind: EffectKind.glow);
+    final s = sessionOf(effect, null);
+    await pumpArea(tester, s);
+    expect(find.byType(ColorSwatchButton), findsNWidgets(2));
+
+    await tester.tap(find.byType(ColorSwatchButton).last);
+    await tester.pumpAndSettle();
+    final wheel = find.byKey(const ValueKey<String>('color-picker-wheel'));
+    final at = tester.getRect(wheel);
+    final hand = await tester.startGesture(
+      at.center,
+      kind: PointerDeviceKind.mouse,
+    );
+    await hand.moveBy(const Offset(18, -18));
+    await tester.pump();
+    await hand.moveBy(const Offset(8, 4));
+    await tester.pump();
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(effectOf(s), effect, reason: 'shown and not written');
+    final shown = tester
+        .widget<ColorSwatchButton>(find.byType(ColorSwatchButton).last)
+        .color;
+    expect(shown, isNot(effect.specOf('glowColorB')!.defaultValue.toInt()));
+
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(wheel, findsNothing);
+    expect(effectOf(s).colors['glowColorB']!.keyAt(0)!.value, shown);
+    expect(effectOf(s).colors['glowColorA']!.keys, isEmpty);
+    s.undo();
+    await tester.pump();
+    expect(effectOf(s), effect, reason: 'one undo');
+    await wrapUp(tester);
+  });
+
+  testWidgets('🚨a colour to take goes with the hand over the picture, holds '
+      'what it is on, and is back at its foot once let go', (tester) async {
+    const left = 0xFFC8280A;
+    const right = 0xFF323C46;
+    final effect = LayerEffect.defaults(id: id, kind: EffectKind.colorKey);
+    final s = sessionOf(effect, 'keyColor');
+    await pumpArea(tester, s);
+    _ink(s, row, cel, left: left, right: right);
+    await tester.pumpAndSettle();
+    final mark = box(tester).marks.single;
+    expect(mark.shape, HandleMarkShape.pick);
+    final foot = markOnScreen(tester, 0);
+    final origin = tester.getTopLeft(find.byType(RowTransformBox));
+    Offset onScreen(double dx) =>
+        origin +
+        box(tester).viewport.canvasToViewportOffset(
+          CanvasPoint(x: centre.x + dx, y: centre.y),
+        );
+
+    final hand = await tester.startGesture(foot, kind: PointerDeviceKind.mouse);
+    await hand.moveBy(const Offset(0, -20));
+    await tester.pump();
+    await hand.moveTo(onScreen(-100));
+    await tester.pump();
+    expect(box(tester).marks.single.colour, const Color(left));
+    // ⛔Read off the picture as it was pressed: what is taken there has
+    // changed the one shown.
+    await hand.moveTo(onScreen(-90));
+    await tester.pump();
+    expect(box(tester).marks.single.colour, const Color(left));
+    await hand.moveTo(onScreen(100));
+    await tester.pump();
+    expect(box(tester).marks.single.colour, const Color(right));
+    expect(effectOf(s), effect, reason: 'shown and not written');
+    await hand.up();
+    await tester.pump();
+    expect(effectOf(s).colors['keyColor']!.keyAt(0)!.value, right);
+    expect(markOnScreen(tester, 0), foot);
+    s.undo();
+    await tester.pump();
+    expect(effectOf(s), effect, reason: 'one undo');
     await wrapUp(tester);
   });
 

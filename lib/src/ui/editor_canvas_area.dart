@@ -14,7 +14,7 @@ import '../models/cel_number_letters.dart' show celNumberWriting;
 import '../models/layer_effect.dart';
 import '../services/cel_numbered_row.dart' show celNumberLettersOf;
 import 'text/cel_number_paint.dart' show celNumberBox;
-import 'timeline/effect_lane_editing.dart' show effectKeyedAt, maskKeyedAt;
+import 'timeline/effect_lane_editing.dart' show effectColouredAt, effectKeyedAt, maskKeyedAt;
 import 'timeline/effect_lane_policy.dart'
     show asEffectLanesWrite, effectBoxedOn, effectLaneId, parseEffectLaneId;
 import '../models/camera_path_settings.dart';
@@ -42,7 +42,6 @@ import '../services/playback/frame_demand.dart'
     show DemandedPicture, FrameGhosts, nameTagsPictureOf, standingPicturesOf;
 import '../services/playback/playback_frame_mapping.dart'
     show TrackStackContribution;
-import '../services/effect_handle_places.dart';
 import '../services/last_stroke_slot.dart';
 import '../services/mask_cut.dart' show masksOf;
 import '../services/mask_drawing.dart'
@@ -93,6 +92,7 @@ import 'shortcuts/editor_action_registry.dart' show EditorActionIds;
 import 'shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import 'session/canvas_adjust.dart' show CameraSizeDraft;
 import 'canvas/bitmap_surface_painter.dart';
+import 'canvas/effect_marks_box.dart';
 import 'canvas/effect_marks_shown.dart';
 import 'canvas/flip_hud_controller.dart';
 import '../models/drawing_guide.dart';
@@ -1710,18 +1710,10 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
             frame,
             viewport,
             canvasSize,
-            row: row,
-            marks: EffectMarksShown(
-              EffectHandlePlaces.of(
-                resolved,
-                handlesOfEffect(boxed.effect),
-                canvasSize,
-              ),
-              lane: boxed.lane,
-              toCanvas: space.toCanvas,
-              fromCanvas: space.fromCanvas,
-            ),
-            effect: boxed.effect.id,
+            row: row.id,
+            boxed: boxed,
+            resolved: resolved,
+            space: space,
             name: name,
           );
   }
@@ -1952,64 +1944,92 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     );
   }
 
-  /// The [marks] an effect's values are touched by, while its header or a
-  /// value's lane is stood on ([effectBoxedOn]), where the canvas shows each
-  /// — on the row's paper, laid where the row is: a point's cross (I-132-Q12
-  /// b), the one a row's anchor point is placed with, and the squares, discs
-  /// and lines of its lengths and angles. A drag keys what it carries where
-  /// it lets go — a point as Position's key is laid ([_movedTo]).
+  /// The marks an effect's values are touched by ([EffectMarksBox]), while
+  /// its header or a value's lane is stood on ([effectBoxedOn]), where the
+  /// canvas shows each — on the row's paper, laid where the row is. A drag
+  /// keys what it carries where it lets go — a point as Position's key is
+  /// laid ([_movedTo]).
   Widget _effectMarksBox(
     _HostFrame frame,
     CanvasViewport viewport,
     CanvasSize canvasSize, {
-    required Layer row,
-    required EffectMarksShown marks,
-    required EffectId effect,
+    required LayerId row,
+    required ({LayerEffect effect, String? lane}) boxed,
+    required ResolvedLayerEffect resolved,
+    required _ShownSpace space,
     required String name,
   }) {
     final session = frame.session;
-    final whole = _wholeEffectLandings(session, row.id, effect);
-    return RowTransformBox(
-      // A mark frames nothing: it stands alone, as a row's anchor does over
-      // a row with nothing drawn.
-      corners: const [],
-      pose: TransformPose(center: marks.first),
-      pasteboard: session.pasteboardOf(canvasSize),
+    final effect = boxed.effect.id;
+    final whole = _wholeEffectLandings(session, row, effect);
+    return EffectMarksBox(
+      marks: EffectMarksShown(
+        resolved,
+        handlesOfEffect(boxed.effect),
+        paper: canvasSize,
+        lane: boxed.lane,
+        toCanvas: space.toCanvas,
+        fromCanvas: space.fromCanvas,
+      ),
       viewport: viewport,
+      pasteboard: session.pasteboardOf(canvasSize),
+      openSampler: () => _openColourSampler(session),
       onCancelled: session.laneVerbs.endLaneEditPreview,
-      crosses: [
-        for (final (:id, :at) in marks.points)
-          (
-            at: at,
-            value: at,
-            landing: _effectLandings(
-              session,
-              row.id,
-              effectLaneId(effect, id),
-            )<CanvasPoint>(
-              (dropped) => _movedTo(marks.fromCanvas(dropped)),
-              description: 'Move $name',
-            ),
-          ),
-      ],
-      marks: [
-        for (final (:shape, :at, :aside, :valuesAt) in marks.carried(viewport))
-          (
-            shape: shape,
-            at: at,
-            aside: aside,
-            landing: whole<CanvasPoint>(
-              (effect, frame, dropped) => effectKeyedAt(
-                effect,
-                frame,
-                asEffectLanesWrite(effect.specs, valuesAt(dropped)),
-              ),
-              description: 'Edit $name',
-            ),
-          ),
-      ],
-      guides: marks.guides,
       tangents: _rowPathTangents(frame, canvasSize),
+      landings: (
+        point: (id) => _effectLandings(
+          session,
+          row,
+          effectLaneId(effect, id),
+        )<CanvasPoint>(
+          (dropped) => _movedTo(space.fromCanvas(dropped)),
+          description: 'Move $name',
+        ),
+        values: (valuesAt) => whole<CanvasPoint>(
+          (effect, frame, dropped) => effectKeyedAt(
+            effect,
+            frame,
+            asEffectLanesWrite(effect.specs, valuesAt(dropped)),
+          ),
+          description: 'Edit $name',
+        ),
+        colour: (id) => whole<int>(
+          (effect, frame, argb) => effectColouredAt(effect, frame, id, argb),
+          description: 'Edit $name',
+        ),
+      ),
+    );
+  }
+
+  /// The colours of the canvas as it shows them now, for the app's one
+  /// eyedropper and for a mark that takes a colour ([CanvasColourSampler]).
+  ///
+  /// The cut as the canvas shows it, the edit in flight with it
+  /// ([cutShowingDragPreview]) and the V row's fx over it — as they are
+  /// when the reading is opened ([CanvasColourSamplerOpener]). ↩️It read
+  /// the cut as written: with a colour window open, a colour turned in it
+  /// was on the screen and a pick there gave the one before it
+  /// (검증/서피스 2026-12-22) — and never the V row's fx.
+  CanvasColourSampler _openColourSampler(EditorSessionManager session) {
+    final cut = cutShowingDragPreview(
+      session.requireActiveCut,
+      session.dragPreview.value,
+    );
+    final frameIndex = session.currentFrameIndex;
+    final overTheCut = session.editingCanvas.cutEffectsAtThePlayhead;
+    final paper = session.projectSettings.shownPlanes.paper.paintedArgb;
+    final source = widget.eyedropperSource?.value ?? CanvasReadSource.display;
+    final activeLayerId = session.activeLayer?.id;
+    return (point, held) => sampleCompositeColor(
+      cut: cut,
+      frameIndex: frameIndex,
+      overTheCut: overTheCut,
+      surfaceResolver: session.renderCaches.brushSurfaceForLayerFrame,
+      held: held,
+      point: point,
+      paperColor: paper,
+      source: source,
+      activeLayerId: activeLayerId,
     );
   }
 
