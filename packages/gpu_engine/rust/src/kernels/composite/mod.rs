@@ -3047,17 +3047,25 @@ impl Compiled {
         }
     }
 
-    /// It binding the next power of two of pages, or the `widest`: what is
-    /// asked for in place of a pass for each count.
+    /// It binding the next of 1, 3, 7, 15 and so on, one less than a power of
+    /// two of pages, or the `widest`: what is asked for in place of a pass
+    /// for each count.
     ///
     /// 🔬EACH COUNT WAS ITS OWN, AND A PICTURE THAT GROWS CAME TO THEM ALL
     /// (card a-new-builds-first-day-makes-each-shader-under-the-hand,
     /// 2026-12-26): in an evening of drawing the user's app made forty-four
     /// passes it had not met, up to 8.8 s of a CPU each, and of the 64 it had
     /// asked for most were told apart by this alone — the canvas's own on the
-    /// screen for thirteen counts from 1 to 15. By steps those 64 are 39.
+    /// screen for thirteen counts from 1 to 15. By steps those 64 are 34.
+    ///
+    /// 🔬ONE LESS THAN A POWER OF TWO, FOR THE COST LEAPS AT 8 AND AT 16
+    /// (검증/메인PC 2026-12-29, the Galaxy Tab S9's Adreno 740, `show_cost.rs`):
+    /// the tent at × 0.63 off five pages took 109 ms of its GPU by a pass of
+    /// 5, 6 or 7, 127–129 by one of 8 to 15 and 146 by one of 16; bilinear at
+    /// × 0.8 leaps between 8 and 9 alone. By the powers of two a plan of five
+    /// pages paid for the leap past it, and those 64 were 39.
     fn by_steps(self, widest: usize) -> Self {
-        Self { pages: self.pages.next_power_of_two().min(widest), ..self }
+        Self { pages: ((self.pages + 1).next_power_of_two() - 1).min(widest), ..self }
     }
 
     /// Whether this pass composites `wanted`'s plans, the same bytes as

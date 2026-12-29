@@ -2313,15 +2313,15 @@ fn a_plan_s_own_pass_binds_the_step_of_the_most_pages_a_pass_of_it_binds() {
     let (by_two, _) = composite_on(&rig, &scene, within(2, usize::MAX));
     rig.composite.settle();
     let asked: Vec<usize> = rig.composite.passes.asked_for().iter().map(|each| each.pages).collect();
-    let step = rig.composite.widest().pages.min(8);
-    assert!(asked.contains(&step) && asked.contains(&2), "{asked:?}");
+    let step = rig.composite.widest().pages.min(7);
+    assert!(asked.contains(&step) && asked.contains(&3), "{asked:?}");
     assert!(!asked.contains(&5) || step == 5, "{asked:?}: none by the count itself");
     assert!(widest_on(&rig, &scene) == by_the_full, "its own lays the full one's bytes");
     assert!(composite_on(&rig, &scene, within(2, usize::MAX)).0 == by_two);
 }
 
 // 🚨A picture that grows a page at a time asks for a new pass at each step
-// alone, 1, 2, 4, 8 and so on to the widest — never at each page: each took
+// alone, 1, 3, 7, 15 and so on to the widest — never at each page: each took
 // the user's app seconds of a CPU as they drew (card a-new-builds-first-day-
 // makes-each-shader-under-the-hand). Each it is given takes its plan, and
 // each step's is the one the step before had readied.
@@ -2353,14 +2353,14 @@ fn a_picture_that_grows_asks_for_a_pass_at_each_step_of_pages_alone() {
         let _ = composite.pass(&engine, of(pages), ResampleModes::default());
         let asked = composite.passes.asked_by_plans();
         let last = asked.last().expect("asked for").pages;
-        assert!((pages..2 * pages).contains(&last), "{pages}: {last}");
+        assert!((pages..=2 * pages).contains(&last), "{pages}: {last}");
         if steps.last() != Some(&last) {
             steps.push(last);
         }
         assert_eq!(asked.len(), steps.len(), "{pages}: {asked:?}");
     }
-    let powers = (0..).map(|power| 1 << power).take_while(|&step| step < widest);
-    assert_eq!(steps, powers.chain([widest]).collect::<Vec<usize>>());
+    let below = [1, 3, 7, 15, 31, 63, 127].into_iter().filter(|&step| step < widest);
+    assert_eq!(steps, below.chain([widest]).collect::<Vec<usize>>());
     engine.apart.let_go();
     composite.settle();
 }
@@ -2541,7 +2541,7 @@ fn a_plans_own_pass_is_timed_once_the_hand_rests() {
         let charges = composite.passes.charges(own);
         assert!(charges.is_some_and(|charges| charges > 0), "{own:?}: {charges:?} {}", last_error());
     }
-    let behind = Compiled { pages: 2, ..copies };
+    let behind = Compiled { pages: 3, ..copies };
     assert!(composite.passes.made(behind).is_some(), "⛔premise: made behind its first");
     assert_eq!(composite.passes.charges(behind), None, "no plan's yet");
     let _ = composite.pass(&engine, behind, ResampleModes::default());
@@ -2787,7 +2787,7 @@ fn a_pass_made_that_takes_a_plan_stands_in_for_its_own_while_it_compiles() {
     let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("compile the composite");
     let most = composite.pages.per_pass();
-    assert!(most >= 4, "⛔premise: a pass binds four pages ({most})");
+    assert!(most >= 7, "⛔premise: a pass binds seven pages ({most})");
     let own = Compiled {
         surface: None,
         modes: ResampleModes::default(),
@@ -2801,16 +2801,16 @@ fn a_pass_made_that_takes_a_plan_stands_in_for_its_own_while_it_compiles() {
         pages: 1,
         variant: 0,
     };
-    let two = Compiled { levels: 2, pages: 2, ..own };
-    let four = Compiled { pages: 4, ..own };
-    let _ = composite.pass(&engine, four, ResampleModes::default());
-    let _ = composite.pass(&engine, two, ResampleModes::default());
+    let three = Compiled { levels: 2, pages: 3, ..own };
+    let seven = Compiled { pages: 7, ..own };
+    let _ = composite.pass(&engine, seven, ResampleModes::default());
+    let _ = composite.pass(&engine, three, ResampleModes::default());
     composite.settle();
     let made = |compiled| composite.passes.made(compiled).expect("made");
     let before = stood_in(&engine);
     engine.apart.hold();
     let given = composite.pass(&engine, own, ResampleModes::default());
-    assert!(given == (made(two), two), "the one binding the fewest pages");
+    assert!(given == (made(three), three), "the one binding the fewest pages");
     assert_eq!(stood_in(&engine), before, "none stands in");
     let every_mode = Compiled { modes: ResampleModes::ALL, ..own };
     let full = (composite.full(&engine, None), Compiled::full(None, most));
@@ -2853,7 +2853,7 @@ fn a_shown_pass_readies_the_one_that_reads_every_camera_mode() {
     engine.apart.rests(engine);
     composite.settle();
     let camera = Compiled { modes: ResampleModes::CAMERA, ..shown };
-    let wider = Compiled { pages: 2, ..shown };
+    let wider = Compiled { pages: 3, ..shown };
     assert_eq!(composite.passes.asked_for(), [wider, camera, shown], "behind it");
     let made = composite.passes.made(camera).expect("made");
     let bilinear = Compiled { modes: turned(ResampleMode::Bilinear), ..shown };
@@ -2893,12 +2893,12 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
         };
         let _ = composite.pass(&engine, own, ResampleModes::default());
         composite.settle();
-        let grown = Compiled { pages: 2, ..own };
+        let grown = Compiled { pages: 3, ..own };
         assert!(composite.passes.made(grown).is_none(), "{surface:?}: a hand at work, none till it rests");
         // What lays what stands still binds its page beside the plan's.
         let still = |pages| Compiled { still: true, pages, ..own };
         let asked = composite.passes.asked_for();
-        assert_eq!((asked.contains(&still(2)), asked.contains(&still(1))), (surface.is_none(), false), "{surface:?}");
+        assert_eq!((asked.contains(&still(3)), asked.contains(&still(1))), (surface.is_none(), false), "{surface:?}");
         engine.apart.rests(&engine);
         composite.settle();
         let made = composite.passes.made(grown).expect("made behind it at the rest");
@@ -2910,7 +2910,7 @@ fn a_pass_readies_the_one_that_binds_a_page_more() {
         composite.settle();
         // The top step too: the one below the widest readies the widest,
         // for a plan that binds all it does and none that binds fewer.
-        let below = Compiled { pages: widest.next_power_of_two() / 2, ..own };
+        let below = Compiled { pages: (widest + 1).next_power_of_two() / 2 - 1, ..own };
         let last = Compiled { pages: widest, ..own };
         let fewer = Compiled { pages: below.pages - 1, ..own };
         let _ = composite.pass(&engine, fewer, ResampleModes::default());
@@ -3005,7 +3005,7 @@ fn the_app_s_rest_makes_the_passes_asked_behind() {
     };
     let _ = composite.pass(&engine, own, ResampleModes::default());
     composite.settle();
-    let grown = Compiled { pages: 2, ..own };
+    let grown = Compiled { pages: 3, ..own };
     assert!(composite.passes.made(grown).is_none(), "⛔premise: asked behind, a hand at work");
     // SAFETY: the engine is live through the call, and till what it hands
     // over has run — waited for on its thread below.
@@ -3038,7 +3038,7 @@ fn a_pass_made_at_a_rest_then_asked_by_a_plan_is_the_plans() {
     };
     let _ = composite.pass(&engine, own, ResampleModes::default());
     composite.settle();
-    let grown = Compiled { pages: 2, ..own };
+    let grown = Compiled { pages: 3, ..own };
     // SAFETY: the engine is live through the call, and till what it hands
     // over has run — waited for on its thread below.
     unsafe { gpu_engine_pictures_rest(&engine, Listener::of(told), numbered()) };
@@ -3071,7 +3071,7 @@ fn a_pass_asked_behind_then_by_a_plan_comes_with_no_rest() {
     };
     let _ = composite.pass(&engine, own, ResampleModes::default());
     composite.settle();
-    let grown = Compiled { pages: 2, ..own };
+    let grown = Compiled { pages: 3, ..own };
     assert!(composite.passes.made(grown).is_none(), "⛔premise: asked behind, a hand at work");
     let _ = composite.pass(&engine, grown, ResampleModes::default());
     composite.settle();
@@ -3094,7 +3094,7 @@ fn a_plan_on_a_pass_that_takes_it_is_the_picture_of_its_own() {
         outlined: false,
         matted: false,
         still: false,
-        pages: 4,
+        pages: 3,
         variant: 0,
     };
     let wider = Compiled { levels: 2, pages: rig.composite.pages.per_pass(), ..own };
@@ -3162,7 +3162,7 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
     // The rows scene's maps are all copies and it opens no group and lays
     // nothing under a mask: a pass compiled for no mode, holding one level,
     // with no mask, every blend (a multiply and a screen row), binding the
-    // four of the step its rows' three pages come to. The masked turn is one level, Blend's,
+    // the three its rows read, a step. The masked turn is one level, Blend's,
     // with the mask, laid in normal alone, binding its one page.
     let copies = Compiled {
         surface: None,
@@ -3174,7 +3174,7 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
         outlined: false,
         matted: false,
         still: false,
-        pages: 4,
+        pages: 3,
         variant: 0,
     };
     let turned = ResampleModes::default().with(&pose("turn").words());
