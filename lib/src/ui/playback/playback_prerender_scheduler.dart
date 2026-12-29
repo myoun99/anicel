@@ -290,8 +290,10 @@ class PlaybackPrerenderScheduler {
   /// line (`shouldAbort`, read before a frame is made and as the quiet
   /// turn's and the store's `gone`) — a live stroke never shares the
   /// UI/raster threads with opportunistic cache warming (R13-3: the
-  /// commit-timing stutter). A lay already handed to the engine runs to
-  /// its end: a frame is one composite, one submission (H59 B2, 11-17).
+  /// commit-timing stutter). A lay on its way goes to the engine a part at a
+  /// time and leaves between two of them (`EngineStackScreen.composeByParts`,
+  /// 2026-12-29 — ↩️one composite, one submission, run to its end: H59 B2,
+  /// 11-17); the part handed runs to its own.
   int _inputHolds = 0;
 
   /// Whether any hold is open ([beginInputHold]) — what a bar that counts

@@ -23,6 +23,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart' show EnginePictures;
+import 'package:anicel/src/native/engine_chain_holds.dart';
 import 'package:anicel/src/native/engine_frame_tools.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
@@ -32,6 +33,7 @@ import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
 import '../../helpers/a_plugin_that_shifts.dart';
 import '../../helpers/a_shown_surface.dart';
+import '../../helpers/an_effect_sampled.dart';
 import '../../helpers/engine_screen_pins.dart';
 import '../../helpers/poll_until.dart';
 
@@ -271,6 +273,154 @@ void main() {
     expect(store.holds('passed'), isFalse);
     expect(shownBy((await latest)!), laidBy(cel(7)));
     expect(await ahead, isNotNull);
+  });
+
+  // Card on-the-tablet-a-stroke-soon-after-another-waits-behind-a-blurred-
+  // cuts-frames (2026-12-29): what the GPU was handed it runs to its end.
+  group('🚨a frame no screen waits for goes to the engine a chain at a '
+      'time', () {
+    /// The frame of [seed]'s cel under another, each blurred.
+    StackedFrame blurred(int seed) {
+      BrushFrameKey row(String layer) => BrushFrameKey(
+        projectId: const ProjectId('p'),
+        trackId: const TrackId('t'),
+        cutId: const CutId('c'),
+        layerId: LayerId(layer),
+        pictureId: PictureId.first(FrameId('$seed')),
+      );
+      return stackedFrameOf(
+        [
+          for (final layer in const ['under', 'over'])
+            CompositeLeaf(
+              CanvasLayerImageRequest(
+                frameKey: row(layer),
+                opacity: 1,
+                effects: [
+                  fx(EffectKind.blur, {'blurriness': 24}),
+                ],
+              ),
+            ),
+        ],
+        page: (
+          canvasSize: canvas,
+          pasteboardReach: PasteboardReach.whole,
+          paintPaper: true,
+          paperBackground: paper,
+          look: null,
+        ),
+        surfaceOf: (key) => cel(key.layerId == const LayerId('under') ? seed : 3),
+        revisionOf: (_) => 1,
+      );
+    }
+
+    EngineChainHolds holdsOf() {
+      final holds = EngineChainHolds(
+        room: () => 1 << 30,
+        ofThePensFrame: false,
+      );
+      addTearDown(holds.free);
+      return holds;
+    }
+
+    /// What a screen shows of [seed]'s frame laid whole.
+    int whole(int seed) => engine.shown(blurred(seed), size: (256, 128));
+
+    test('— one its askers leave between two is given up there, and laid '
+        'again runs none of what it ran', () async {
+      final store = storeOf();
+      final holds = holdsOf();
+      final before = GpuHeldChains.liveBytes;
+
+      final left = await store.lay(
+        'a',
+        blurred(5),
+        holds: holds,
+        gone: () => GpuHeldChains.liveBytes > before,
+      );
+
+      expect(left, isNull);
+      expect(store.holds('a'), isFalse);
+      final one = holds.heldBytes;
+      expect(one, greaterThan(0), reason: 'the part it ran stays held');
+
+      final ran = <int>[];
+      final laid = await store.lay(
+        'a',
+        blurred(5),
+        holds: holds,
+        gone: () {
+          ran.add(GpuHeldChains.liveBytes - before);
+          return false;
+        },
+      );
+      expect(shownBy(laid!), whole(5));
+      expect(holds.heldBytes, 2 * one, reason: 'the other, and no third');
+      expect(ran.last, 2 * one);
+      expect(ran.first, one);
+    });
+
+    test('— one a screen asks for goes before what is left of it, and it '
+        'comes to its turn again', () async {
+      final store = storeOf();
+      final holds = holdsOf();
+      final before = GpuHeldChains.liveBytes;
+      Future<EngineFramePicture?>? shown;
+      final order = <String>[];
+
+      final ahead = store.lay(
+        'ahead',
+        blurred(5),
+        holds: holds,
+        gone: () {
+          if (GpuHeldChains.liveBytes > before) {
+            final asked = shown ??= store.lay(
+              'shown',
+              frameOf(cel(6)),
+              shownNow: true,
+            );
+            unawaited(asked.then((_) => order.add('shown')));
+          }
+          return false;
+        },
+      );
+      unawaited(ahead.then((_) => order.add('ahead')));
+
+      expect(shownBy((await ahead)!), whole(5));
+      expect(shownBy((await shown)!), laidBy(cel(6)));
+      expect(order.toSet().toList(), ['shown', 'ahead']);
+    });
+
+    test('— one a screen comes to wait for meanwhile goes whole from '
+        'there', () async {
+      final store = storeOf();
+      final before = GpuHeldChains.liveBytes;
+      final asked = <int>[];
+      Future<EngineFramePicture?>? shown;
+      final frame = blurred(5);
+
+      final ahead = store.lay(
+        'a',
+        frame,
+        holds: holdsOf(),
+        gone: () {
+          final ran = GpuHeldChains.liveBytes - before;
+          asked.add(ran);
+          if (ran > 0) {
+            shown ??= store.lay('a', frame, shownNow: true);
+          }
+          return false;
+        },
+      );
+
+      final laid = await ahead;
+      expect(await shown, same(laid));
+      expect(shownBy(laid!), whole(5));
+      expect(
+        asked.where((ran) => ran > 0).toSet(),
+        hasLength(1),
+        reason: 'asked after the first part, and no more',
+      );
+    });
   });
 
   test('a frame the engine refuses is answered with its reason, and the lays '
