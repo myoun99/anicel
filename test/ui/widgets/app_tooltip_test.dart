@@ -10,6 +10,7 @@ import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 
 import '../../helpers/a_hand_held.dart';
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/text_finders.dart';
 
 /// The app tooltip is ONE box that summons the window every tooltip in the
 /// app shares — so a screen full of tooltips at rest costs a pointer event
@@ -276,7 +277,7 @@ void main() {
       );
       expect(window.width, lessThanOrEqualTo(AppTooltipLook.widest));
       final paragraph = tester.renderObject<RenderParagraph>(
-        find.descendant(of: words, matching: find.byType(RichText)),
+        find.descendant(of: words, matching: find.anyRichText()),
       );
       expect(paragraph.didExceedMaxLines, isFalse);
       expect(
