@@ -153,6 +153,11 @@ const double _laneColumnEndPadding = 4;
 const double _laneChipSize = 9;
 const double _laneChipGap = 2;
 
+/// How far in from its effect's header a part of its values stands
+/// ([PropertyLaneRow.standsInAGroup]): the width of a twirl, so its own
+/// opens under the effect's name.
+const double _groupInAGroupStep = 16;
+
 /// The frame a lane row stands on — where its ◆ keys and its value is read
 /// and set: its cursor's, or the first without one. A rail's bulk-drag
 /// presses a lane it crosses at the same frame (F-475).
@@ -819,7 +824,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     return ValueBoxRow(
       boxes: [
         for (final (index, part) in parts.indexed)
-          if (turns && index == 0)
+          if (turns && index == 0 && lane.hasDial)
             _withDial(box(index, part), valueLabel)
           else
             box(index, part),
@@ -1018,7 +1023,12 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       lit:
           currentRowIsLane(currentRow, layer.id, lane.laneId) ||
           (lane.isGroupHeader &&
-              currentRowIsInsideGroup(currentRow, layer.id, lane.laneId)),
+              currentRowIsInsideGroup(
+                currentRow,
+                layer.id,
+                lane.laneId,
+                effects: layer.effects,
+              )),
       drawn: seat == null
           ? null
           : laneGraphDrawnLanes(seat, currentRow).contains(lane.laneId),
@@ -1119,6 +1129,9 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
           ...?_sectionLead(10),
+          // A part of an effect's values stands a step in from the effect.
+          if (lane.standsInAGroup)
+            const SizedBox.square(dimension: _groupInAGroupStep),
           _groupTwirl(),
           // The name takes the leftover; the controls after it are a fixed
           // grid, so `Expanded` (not `Flexible`) — the trailing run has to
@@ -1173,7 +1186,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
         lane.label,
         style: TextStyle(
           fontSize: 12,
-          fontWeight: FontWeight.w600,
+          fontWeight: lane.standsInAGroup ? null : FontWeight.w600,
           color: lane.notOnDevice || failed
               ? colorScheme.onSurface.withValues(alpha: 0.35)
               : colorScheme.onSurface,
@@ -1443,9 +1456,11 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
             : ink,
       ),
     );
-    final content = widget.axis == Axis.horizontal
-        ? _memberRow(colorScheme, label, drawn, hasValue: hasValue)
-        : _memberColumn(colorScheme, label, drawn, hasValue: hasValue);
+    final content = _offWhileUnread(
+      widget.axis == Axis.horizontal
+          ? _memberRow(colorScheme, label, drawn, hasValue: hasValue)
+          : _memberColumn(colorScheme, label, drawn, hasValue: hasValue),
+    );
     // Right after the section band, not an indent past it (F-409, 유저
     // 2026-10-19: 「fx(변형이든 카메라든 뭐든)의 멤버, < 마름모 > 이름 이거,
     // 이거 다 왼쪽정렬로 왼쪽에 붙어있도록. 공간만들고싶은거임」). ↩️It stood
@@ -1470,6 +1485,17 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
             ),
     );
   }
+
+  /// [content] in the app's one off look at the frames its value is not read
+  /// at ([PropertyLaneRow.readAt]) — off, and still there to be set.
+  Widget _offWhileUnread(Widget content) => switch (lane.readAt) {
+    null => content,
+    final readAt => _onTheFrame(
+      readAt,
+      (context, isRead) =>
+          Opacity(opacity: isRead ? 1 : AppColors.offAlpha, child: content),
+    ),
+  };
 
   /// Along the cell only, never across it — on the sheet as on the rail.
   /// The sheet's column holds the rail's value row turned on its side, so

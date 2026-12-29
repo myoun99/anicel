@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart' show ValueListenable, VoidCallback;
 
+import '../../models/layer_effect.dart' show LayerEffect;
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/transform_track.dart' show transformPropertyOfLaneId;
-import 'effect_lane_policy.dart' show effectGroupLaneId, parseEffectLaneId;
+import 'effect_lane_policy.dart'
+    show effectGroupLaneId, laneIsInPart, parseEffectLaneId;
 import 'reference_lane_policy.dart'
     show referenceGroupLaneId, referenceLaneDisplayOrder;
 import 'se_name_tag_lane_policy.dart'
@@ -72,14 +74,19 @@ bool currentRowIsLane(TimelineRowAddress? row, LayerId layerId, String laneId) {
 /// wear the SAME wash, deliberately — which of them you are actually on is
 /// already visible on the frame side, and a second strength here would be
 /// one more thing to learn for something already answered.
+///
+/// [effects] are the row's: which of its values stand in a PART of an
+/// effect ([EffectPart]) is the effect's to say, and no lane id's.
 bool currentRowIsInsideGroup(
   TimelineRowAddress? row,
   LayerId layerId,
-  String headerLaneId,
-) =>
+  String headerLaneId, {
+  required List<LayerEffect> effects,
+}) =>
     row is LaneRowAddress &&
     row.layerId == layerId &&
-    laneIsInGroup(row.laneId, headerLaneId);
+    (laneIsInGroup(row.laneId, headerLaneId) ||
+        laneIsInPart(row.laneId, headerLaneId, effects));
 
 /// The header lane of the group [laneId] is a MEMBER of on a row of
 /// [kind], or null — for a header itself, and for a lane in no group.

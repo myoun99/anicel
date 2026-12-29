@@ -47,7 +47,11 @@ import '../timeline/effect_lane_editing.dart'
         effectsWithRemoved,
         effectsWithTransformKeysEdited;
 import '../timeline/effect_lane_policy.dart'
-    show effectGroupLaneId, effectLaneDisplayOrder, parseEffectLaneId;
+    show
+        effectGroupLaneId,
+        effectHeaderOf,
+        effectLaneDisplayOrder,
+        parseEffectLaneId;
 import '../timeline/reference_lane_policy.dart'
     show
         laneIsReference,
@@ -340,11 +344,10 @@ class LaneVerbs {
         referenceLaneDisplayOrder.forEach(add);
         continue;
       }
-      final address = parseEffectLaneId(laneId);
-      if (address != null && address.parameterId == null) {
+      if (effectHeaderOf(laneId) case (:final effectId, :final part)?) {
         for (final effect in on?.effects ?? const <LayerEffect>[]) {
-          if (effect.id == address.effectId) {
-            effectLaneDisplayOrder(effect).forEach(add);
+          if (effect.id == effectId) {
+            effectLaneDisplayOrder(effect, part: part).forEach(add);
             break;
           }
         }

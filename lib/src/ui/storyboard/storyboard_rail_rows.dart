@@ -659,7 +659,8 @@ class _StoryboardRailRows {
         expandedGroupKeys: {
           laneGroupKey(row.id, transformGroupHeaderLane.laneId),
           for (final effect in row.effects)
-            laneGroupKey(row.id, effectGroupLaneId(effect.id)),
+            for (final header in effectHeaderLaneIds(effect))
+              laneGroupKey(row.id, header),
         },
         valueSourceAt: (frame) => (layer: row, frame: frame),
         poseCentre: cut.canvasSize,

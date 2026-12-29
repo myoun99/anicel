@@ -12,8 +12,7 @@ import 'effect_parameter_spec.dart';
 /// ```json
 /// {"id": "radius", "kind": "number", …, "handle": "size"}
 /// {"id": "soft", "kind": "number", …,
-///  "handle": {"mark": "ring", "about": "center", "past": ["radius"]},
-///  "when": {"id": "mode", "is": [1]}}
+///  "handle": {"mark": "ring", "about": "center", "past": ["radius"]}}
 /// ```
 ///
 /// A word alone stands where most such marks do: about the plugin's first
@@ -45,7 +44,7 @@ List<EffectHandle> fxPluginHandlesOf(
 
 typedef _Said = Map<EffectParameterSpec, Map<String, dynamic>>;
 
-/// What value [spec] [says] of its handle, with when it is read beside it.
+/// What value [spec] [says] of its handle.
 Map<String, dynamic>? _wordsOf(
   EffectParameterSpec spec,
   Map<String, dynamic>? says,
@@ -56,19 +55,9 @@ Map<String, dynamic>? _wordsOf(
     _ => null,
   };
   return spec.unit == EffectParameterUnit.point
-      ? {...?words, 'mark': EffectMark.point.name, 'when': says?['when']}
-      : words == null
-      ? null
-      : {...words, 'when': says!['when']};
+      ? {...?words, 'mark': EffectMark.point.name}
+      : words;
 }
-
-EffectReadWhen? _whenOf(Object? when) => switch (when) {
-  {'id': final String id, 'is': final List<dynamic> words} => (
-    id: id,
-    words: [...words.whereType<int>()],
-  ),
-  _ => null,
-};
 
 EffectHandle? _handleOf(
   EffectParameterSpec spec,
@@ -113,7 +102,6 @@ EffectHandle? _handleOf(
     of: EffectScale.values.asNameMap()[words['of']] ?? EffectScale.pixel,
     outline:
         EffectOutline.values.asNameMap()[words['outline']] ?? stands.outline,
-    when: _whenOf(words['when']),
   );
 }
 
@@ -173,7 +161,7 @@ String? _firstPointOf(EffectMark mark, _Said said) => switch (mark) {
 /// needs there.
 bool _isOfItsValues(EffectHandle handle, List<EffectParameterSpec> specs) {
   final units = {for (final spec in specs) spec.id: spec.unit};
-  return [...handle.standsBy, ?handle.when?.id].every(units.containsKey) &&
+  return handle.standsBy.every(units.containsKey) &&
       [?handle.turn, ?handle.follows].every(
         (id) => units[id] == EffectParameterUnit.degrees,
       );

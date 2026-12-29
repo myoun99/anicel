@@ -2,6 +2,7 @@ import 'package:file_selector/file_selector.dart' show XTypeGroup;
 
 import '../../models/app_language.dart';
 import '../../models/brush_blend_mode.dart';
+import '../../models/effect_layout.dart' show EffectPart;
 import '../../models/fx_basis.dart';
 import '../../models/key_path.dart' show KeyPathKind;
 import '../../models/key_side.dart' show KeySideKind;
@@ -218,6 +219,13 @@ extension EffectParameterSpecWords on EffectParameterSpec {
   String labelFor(AppLanguage language) => ownWords
       ? label
       : AppStrings.of(language).effectParameterName(id, label);
+}
+
+/// What the values of an effect that stand together are called on their row
+/// — a plugin's in its own words, as its parameters are.
+extension EffectPartWords on EffectPart {
+  String labelFor(AppLanguage language) =>
+      ownWords ? label : AppStrings.of(language).effectPartName(id, label);
 }
 
 /// What a transform's lane is called on its row.
