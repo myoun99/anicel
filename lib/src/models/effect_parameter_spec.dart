@@ -1,4 +1,5 @@
 import 'color_strip.dart';
+import 'mesh_shape.dart';
 import 'drawn_value.dart';
 import 'mask_outline.dart' show MaskPath;
 import 'property_track.dart' show KeyExit, KeyValueSpace;
@@ -112,6 +113,10 @@ enum EffectParameterUnit {
   /// in.
   strip,
 
+  /// How a mesh laid over the picture carries it ([MeshShape]), its keys
+  /// [LayerEffect.handDrawn]'s: the canvas is where its handles are carried.
+  mesh,
+
   /// A command — no value and no keys: the lane's value cell is a button
   /// that does it.
   ///
@@ -163,12 +168,14 @@ class EffectParameterSpec {
              unit != EffectParameterUnit.path &&
              unit != EffectParameterUnit.curve &&
              unit != EffectParameterUnit.strip &&
+             unit != EffectParameterUnit.mesh &&
              unit != EffectParameterUnit.command,
          'A menu is EffectParameterSpec.choice, a colour '
          'EffectParameterSpec.color, a flag EffectParameterSpec.flag, a '
          'point EffectParameterSpec.point, a row EffectParameterSpec.layer, '
          'a path EffectParameterSpec.path, a curve EffectParameterSpec.curve, '
-         'a strip EffectParameterSpec.strip and a command '
+         'a strip EffectParameterSpec.strip, a mesh '
+         'EffectParameterSpec.mesh and a command '
          'EffectParameterSpec.command — none has a range of its own.',
        ),
        _maximum = maximum,
@@ -288,6 +295,11 @@ class EffectParameterSpec {
     required ColorStrip defaultStrip,
   }) : this._drawn(id, label, EffectParameterUnit.strip, defaultStrip);
 
+  /// A mesh ([EffectParameterUnit.mesh]): the picture as it is until a key
+  /// says otherwise.
+  const EffectParameterSpec.mesh({required String id, required String label})
+    : this._drawn(id, label, EffectParameterUnit.mesh, MeshShape.atRest);
+
   const EffectParameterSpec._drawn(
     this.id,
     this.label,
@@ -337,8 +349,14 @@ class EffectParameterSpec {
     EffectParameterUnit.path => MaskPath.fromJson(json),
     EffectParameterUnit.curve => ToneCurve.fromJson(json),
     EffectParameterUnit.strip => ColorStrip.fromJson(json),
+    EffectParameterUnit.mesh => MeshShape.fromJson(json),
     _ => throw ArgumentError.value(unit, id, 'nothing is drawn for it'),
   };
+
+  /// Whether it is drawn on the canvas and nowhere else — a mask's corners,
+  /// a mesh's handles: its lane says how much of it there is, and no more.
+  bool get isDrawnOnTheCanvas =>
+      unit == EffectParameterUnit.path || unit == EffectParameterUnit.mesh;
 
   /// Whether [label] is its maker's own word, which no table translates
   /// ([EffectChoice.ownWords]) — a plugin's parameter.
@@ -366,6 +384,7 @@ class EffectParameterSpec {
     EffectParameterUnit.path ||
     EffectParameterUnit.curve ||
     EffectParameterUnit.strip ||
+    EffectParameterUnit.mesh ||
     EffectParameterUnit.command => false,
     EffectParameterUnit.number ||
     EffectParameterUnit.degrees ||

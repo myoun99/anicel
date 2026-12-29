@@ -36,11 +36,58 @@ void main() {
     final arch = net(WarpStyle.arch, 0.5);
     final patch = WarpedPatch(paper, arch);
     expect(patch.kind, PlaceLawKind.warped);
-    expect(patch.words, hasLength(72));
+    expect(patch.words, hasLength(74));
     expect(Int32List.sublistView(patch.words, 0, 4), [-40, 20, 260, 230]);
-    expect(Float64List.sublistView(patch.words, 8), [
+    expect(patch.words.sublist(8, 10), [1, 1], reason: 'patches of it');
+    expect(Float64List.sublistView(patch.words, 10), [
       for (final (x, y) in arch) ...[x, y],
     ]);
+  });
+
+  test('of several patches they are where those meet too, and it lays what '
+      'they all do', () {
+    // Two across and two down, the net's middle place carried far off.
+    final net = [
+      for (var down = 0; down < 7; down += 1)
+        for (var across = 0; across < 7; across += 1)
+          (across * 50.0, down * 35.0),
+    ];
+    final still = WarpedPatch(
+      paper,
+      net,
+      across: const [0, 0.4, 1],
+      down: const [0, 0.7, 1],
+    );
+    expect(still.words, hasLength(10 + 2 * (1 + 1 + 2 * 49)));
+    expect(still.words.sublist(8, 10), [2, 2]);
+    expect(Float64List.sublistView(still.words, 10, 14), [0.4, 0.7]);
+    final drawn = [...net]..[3 * 7 + 3] = (150, 380);
+    final far = WarpedPatch(
+      paper,
+      drawn,
+      across: const [0, 0.4, 1],
+      down: const [0, 0.7, 1],
+    );
+    expect(lays(still).bottom, lessThan(20 + 215));
+    expect(lays(far).bottom, greaterThan(20 + 380));
+  });
+
+  test('a pixel of a narrow patch drawn wide is as wide as that draws it', () {
+    // A tenth of the paper drawn half of it: 30 of its pixels over 150, and
+    // down 21 over 105. One is 5 of what is drawn, and so soft is the edge.
+    final net = [
+      for (var down = 0; down < 7; down += 1)
+        for (var across = 0; across < 7; across += 1)
+          (across * 50.0, down * 35.0),
+    ];
+    final wide = lays(
+      WarpedPatch(paper, net, across: const [0, .1, 1], down: const [0, .5, 1]),
+    );
+    expect((wide.left, wide.top), (-40 - 5, 20 - 5));
+    final high = lays(
+      WarpedPatch(paper, net, across: const [0, .5, 1], down: const [0, .1, 1]),
+    );
+    expect((high.left, high.top), (-40 - 5, 20 - 5));
   });
 
   test('it lays all the paper is drawn to, and a pixel of it as large as '

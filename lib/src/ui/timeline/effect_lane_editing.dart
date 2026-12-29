@@ -16,7 +16,7 @@
 // inks are (F-477): a key of the colour typed or picked, `#RRGGBB`. What is
 // drawn by hand ([LayerEffect.handDrawn]) is keyed as it stands: a curve and
 // a strip of colours as their windows write them ([drawnValueOf]), a mask's
-// corners on the canvas alone.
+// corners and a mesh's handles on the canvas alone.
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
@@ -25,6 +25,8 @@ import '../../models/effect_layouts.dart' show lanesUnder;
 import '../../models/fx_basis.dart';
 import '../../models/layer_effect.dart';
 import '../../models/mask_outline.dart';
+import '../../models/mesh_shape.dart';
+import '../../models/mesh_surface.dart';
 import '../../models/property_track.dart';
 import '../../models/transform_track.dart';
 import 'drawn_value_text.dart';
@@ -804,6 +806,44 @@ LayerEffect maskKeyedAt(
           maskPathId,
           next.handDrawn[maskPathId]!.withKey(frame, corners),
         );
+}
+
+/// [effect], fx Mesh Warp, with handle [index] of the mesh as it is held at
+/// [frame] ([meshCellsAt]) keyed there, carried [to]: a share of the paper.
+LayerEffect meshKeyedAt(
+  LayerEffect effect,
+  int frame, {
+  required int index,
+  required CanvasPoint to,
+}) {
+  final time = frame.toDouble();
+  final shape = drawnAt(effect, effect.specOf(meshId)!, time) as MeshShape;
+  final (:columns, :rows) = meshCellsAt(effect, time);
+  final was = MeshSurface(shape).goes(
+    MeshShape.restOf(index, columns: columns, rows: rows),
+  );
+  return effect.withDrawn(
+    meshId,
+    effect.handDrawn[meshId]!.withKey(
+      frame,
+      shape.carriedOn(
+        index,
+        columns: columns,
+        rows: rows,
+        by: CanvasPoint(x: to.x - was.x, y: to.y - was.y),
+      ),
+    ),
+  );
+}
+
+/// How many cells the mesh of [effect], fx Mesh Warp, is held by at [time].
+({int columns, int rows}) meshCellsAt(LayerEffect effect, double time) {
+  int cells(String id) {
+    final spec = effect.specOf(id)!;
+    return spec.clamp(effectValueAt(effect, spec, time)).round();
+  }
+
+  return (columns: cells(meshColumnsId), rows: cells(meshRowsId));
 }
 
 /// [mask] with no key of where it lies left.

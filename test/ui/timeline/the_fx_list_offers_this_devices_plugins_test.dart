@@ -337,6 +337,7 @@ void main() {
           'add-effect-cornerPin',
           'add-effect-displacementMap',
           'add-effect-magnify',
+          'add-effect-meshWarp',
           'add-effect-mirror',
           'add-effect-offset',
           'add-effect-opticsCompensation',

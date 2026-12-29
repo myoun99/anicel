@@ -149,7 +149,7 @@ pub(crate) enum Colour {
     /// How much of each pixel its picture covers, by how opaque one is that
     /// is not clear: fx Roughen Edges'.
     Covered([u32; 1]),
-    /// The picture bent as one bicubic patch (`warped::warped_words`): fx
+    /// The picture bent as bicubic patches (`warped::warped_words`): fx
     /// Warp.
     Warped(Warped),
 }
@@ -196,7 +196,7 @@ impl Colour {
             32 => ("a stir", read(words, stirred_words, Self::Stirred)),
             33 => ("a depth", read(words, depth_words, Self::Depth)),
             34 => ("a covering", read(words, |[clear]| (1..=0xffff).contains(&clear).then_some([clear]), Self::Covered)),
-            35 => ("a warp", read(words, warped_words, Self::Warped)),
+            35 => ("a warp", warped_words(words).map(Self::Warped)),
             _ => return fail(format!("no colour law {law}")),
         };
         read.or_else(|| fail(format!("{name} of {} words, or with one past what it holds", words.len())))

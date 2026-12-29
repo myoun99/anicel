@@ -363,6 +363,7 @@ final class FxPluginDescription {
       EffectParameterUnit.path ||
       EffectParameterUnit.curve ||
       EffectParameterUnit.strip ||
+      EffectParameterUnit.mesh ||
       EffectParameterUnit.command =>
         throw ArgumentError.value(spec.unit, spec.id, 'no plugin declares one'),
     };

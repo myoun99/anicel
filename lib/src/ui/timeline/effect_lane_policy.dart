@@ -14,6 +14,7 @@ import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/mask_outline.dart';
+import '../../models/mesh_shape.dart';
 import '../../models/property_track.dart';
 import '../../models/rows_of_numbers.dart' show effectRowName;
 import '../../models/string_id.dart';
@@ -147,7 +148,8 @@ bool laneIsUnderHeader(
 /// A MASK declares its shape's box on its header and on every lane of it,
 /// once it is drawn (🗣️fx-masks-and-mattes, 유저 2026-12-17: 「한번
 /// 작성되면 거기 서있을땐 마스크에 관한 편집」): there is no picture of its
-/// own the box would cover up.
+/// own the box would cover up. A MESH its handles as well, whichever of its
+/// values is stood on: they are all of one mesh.
 ///
 /// 🗣️F-477 (유저 2026-10-26): 「fx헤더에 서있으면 트랜스폼처럼 조작할수있는거
 /// 캔버스에 뜨고 조작가능하고, 키에 서도 해당 키 조작가능한거면 가능할수
@@ -168,6 +170,7 @@ bool laneIsUnderHeader(
     final lane = address.parameterId;
     final declares = switch (effect.kind) {
       EffectKind.mask => effect.drawn != null,
+      EffectKind.meshWarp => true,
       final kind when kind.drawsItsOwnPicture =>
         lane == null || effect.transformLaneAt(lane) != null,
       _ => switch (lanesUnder(effect, lane)) {
@@ -582,8 +585,9 @@ PropertyLaneRow _commandLane(LayerEffect effect, EffectParameterSpec spec) {
 
 /// The lane of [spec] of [effect], drawn by hand ([DrawnValue]): its [keys],
 /// and what is drawn at the frame it is read at ([shown]'s of one read by a
-/// basis) — a curve and a strip of colours as their cell shows them, a
-/// mask's corners by how many there are: the canvas is where those move.
+/// basis) — a curve and a strip of colours as their cell shows them, what is
+/// drawn on the canvas by how much of it there is: a mask's corners, and how
+/// many of a mesh's handles are carried.
 PropertyLaneRow _drawnLane(
   LayerEffect effect,
   EffectParameterSpec spec,
@@ -595,16 +599,17 @@ PropertyLaneRow _drawnLane(
   keyMarks: keyMarksOf(keys),
   keyLineStretches: keyLineStretchesOf(keys),
   keyNames: keys.namedKeysByFrame,
-  valueKind: spec.unit == EffectParameterUnit.path
+  valueKind: spec.isDrawnOnTheCanvas
       ? PropertyLaneValueKind.readout
       : PropertyLaneValueKind.drawn,
-  drawnBy: spec.unit == EffectParameterUnit.path ? null : spec,
+  drawnBy: spec.isDrawnOnTheCanvas ? null : spec,
   valueLabel: (frame) => switch (drawnAt(
     effect,
     spec,
     (shown?.call(frame) ?? frame).toDouble(),
   )) {
-    MaskPath(:final points) => AppText.strings.maskPathCorners(points.length),
+    MaskPath(:final points) => AppText.strings.drawnPoints(points.length),
+    MeshShape(:final carried) => AppText.strings.drawnPoints(carried),
     final drawn => drawnValueText(drawn),
   },
 );
@@ -730,6 +735,7 @@ String formatEffectLaneValue(EffectParameterSpec spec, double value) {
     EffectParameterUnit.path ||
     EffectParameterUnit.curve ||
     EffectParameterUnit.strip ||
+    EffectParameterUnit.mesh ||
     EffectParameterUnit.command => '',
   };
 }

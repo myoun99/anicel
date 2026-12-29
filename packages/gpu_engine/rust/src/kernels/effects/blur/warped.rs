@@ -1,18 +1,24 @@
-//! A picture bent as one bicubic patch — fx Warp (warped.wgsl) —: the
-//! sixteen places the app names one by, and where on the paper the pixels a
-//! few apart are drawn from. A patch says where a place of the paper goes;
-//! a kernel asks the other way about, which only a search answers — the same
-//! in every place asked together and to the last bit on every device: sums,
-//! products and quotients of doubles alone.
+//! A picture bent as a net of bicubic patches — fx Warp's one, fx Mesh
+//! Warp's as many as its mesh has cells (warped.wgsl) —: the places the app
+//! names them by, and where on the paper the pixels a few apart are drawn
+//! from. A patch says where a place of the paper goes; a kernel asks the
+//! other way about, which only a search answers — the same in every place
+//! asked together and to the last bit on every device: sums, products and
+//! quotients of doubles alone.
 
 use super::placed::{holds, paper_of, rect};
 
 pub(super) const WARPED_WGSL: &str = include_str!("warped.wgsl");
 
-/// The words the app names one by: the paper's four sides and those of what
-/// it lays, then sixteen places as doubles, across and down from the paper's
-/// corner in pixels, row after row, each its low word first.
-pub(crate) const WARPED_NAMED: usize = 8 + 2 * 2 * 16;
+/// The words before the places the app names one by: the paper's four sides
+/// and those of what it lays, then how many patches lie across and down. The
+/// rest are doubles, each its low word first: where one patch ends and the
+/// next begins, across and then down, as shares of the paper; and the places
+/// they are drawn by, across and down from its corner in pixels, row after
+/// row — four a patch each way, the last of one the first of the next.
+const NAMED: usize = 10;
+/// How many patches a side at the most.
+const CELLS: u32 = 64;
 /// The words of its kernel.
 pub(crate) const WARPED_WORDS: usize = 11;
 
@@ -41,19 +47,19 @@ const CLOSE: f64 = 1.0 / 16.0;
 /// How far apart the places known along the paper's edge are drawn, in
 /// pixels, at the most.
 const ALONG: f64 = 16.0;
-/// How many places of the patch, a side, a search may begin at.
+/// How many places, a side, a search may begin at, at the least.
 const SEEDS: usize = 17;
 
 type Point = [f64; 2];
 
-/// A place, which way the patch lies there ([`Warped::face`]), and how far
+/// A place, which way the patches lie there ([`Warped::face`]), and how far
 /// off any of the paper lies on the canvas.
 type Found = (Point, i32, f64);
 
 /// One polynomial of the two: `[j][i]` times u^i · v^j.
 type Cubic = [[f64; 4]; 4];
 
-/// A place of the patch: where it goes, and how fast by u and by v.
+/// A place of the paper: where it goes, and how fast by u and by v.
 struct Spot {
     at: Point,
     by_u: Point,
@@ -66,32 +72,56 @@ pub(crate) struct Warped {
     paper: [i32; 4],
     lays: [i32; 4],
     size: Point,
-    patch: [Cubic; 2],
-    /// [`SEEDS`] places a side: each its u and v, and where that goes.
+    /// Where the patches begin and end, across and down, 0 to 1, and each, a
+    /// row after another.
+    ends: [Vec<f64>; 2],
+    patches: Vec<[Cubic; 2]>,
+    /// Some places a side: each its u and v, and where that goes.
     seeds: Vec<(Point, Point)>,
 }
 
 /// `named` as it may be run; `None` where a paper or what it lays is of no
 /// pixel or 2^16 away or farther, or a place 2^20 pixels off or farther, or
-/// none at all.
-pub(crate) fn warped_words(named: [u32; WARPED_NAMED]) -> Option<Warped> {
-    let (paper, lays) = (paper_of(&named), rect(&named, 4));
-    let places: Vec<f64> = named[8..]
+/// none at all — or it names no patch, one that ends before it begins, or
+/// more or fewer places than they are drawn by.
+pub(crate) fn warped_words(named: &[u32]) -> Option<Warped> {
+    let &[across, down] = named.get(8..NAMED)? else { return None };
+    if !(1..=CELLS).contains(&across) || !(1..=CELLS).contains(&down) {
+        return None;
+    }
+    let cells = [across, down].map(|cells| cells as usize);
+    let row = 3 * cells[0] + 1;
+    if named.len() != NAMED + 2 * (cells[0] + cells[1] - 2) + 4 * row * (3 * cells[1] + 1) {
+        return None;
+    }
+    let (paper, lays) = (paper_of(named), rect(named, 4));
+    let told: Vec<f64> = named[NAMED..]
         .chunks_exact(2)
         .map(|pair| f64::from_bits(u64::from(pair[0]) | u64::from(pair[1]) << 32))
         .collect();
+    let (between, places) = told.split_at(cells[0] + cells[1] - 2);
+    let (across, down) = between.split_at(cells[0] - 1);
+    let ends = [across, down].map(|between| [&[0.0], between, &[1.0]].concat());
+    if !ends.iter().all(|ends| ends.windows(2).all(|two| two[0] < two[1])) {
+        return None;
+    }
     let near = |sides: [i32; 4]| holds(sides) && sides.iter().all(|side| side.unsigned_abs() < 1 << 16);
     if !near(paper) || !near(lays) || !places.iter().all(|place| place.abs() < f64::from(1 << 20)) {
         return None;
     }
-    let patch = [0, 1].map(|way| cubic(std::array::from_fn(|j| std::array::from_fn(|i| places[2 * (4 * j + i) + way]))));
+    let patch = |cell: usize| {
+        let (first, under) = (3 * (cell % cells[0]), 3 * (cell / cells[0]));
+        [0, 1].map(|way| cubic(std::array::from_fn(|j| std::array::from_fn(|i| places[2 * ((under + j) * row + first + i) + way]))))
+    };
+    let patches = (0..cells[0] * cells[1]).map(patch).collect();
     let size = [0, 1].map(|way| f64::from(paper[2 + way] - paper[way]));
-    let mut warped = Warped { paper, lays, size, patch, seeds: Vec::new() };
+    let mut warped = Warped { paper, lays, size, ends, patches, seeds: Vec::new() };
     // A little way in from the paper's edges: along one of those a patch may
     // stand still, and nothing is found from there.
-    let share = |at: usize| (1.0 + 126.0 * at as f64 / (SEEDS - 1) as f64) / 128.0;
-    warped.seeds = (0..SEEDS * SEEDS)
-        .map(|at| [share(at % SEEDS), share(at / SEEDS)])
+    let [wide, high] = cells.map(|cells| SEEDS.max(2 * cells + 1));
+    let share = |at: usize, side: usize| (1.0 + 126.0 * at as f64 / (side - 1) as f64) / 128.0;
+    warped.seeds = (0..wide * high)
+        .map(|at| [share(at % wide, wide), share(at / wide, high)])
         .map(|place| (place, warped.spot(place).at))
         .collect();
     Some(warped)
@@ -138,18 +168,36 @@ impl Warped {
         self.paper
     }
 
-    fn spot(&self, [u, v]: Point) -> Spot {
+    /// How many patches lie across and down.
+    fn cells(&self) -> [usize; 2] {
+        [0, 1].map(|way| self.ends[way].len() - 1)
+    }
+
+    /// The patch a place lies in — past the paper's edge the one by it —, how
+    /// far in that, and how many like it the paper is across and down.
+    fn within(&self, place: Point) -> (usize, Point, Point) {
+        let own = [0, 1].map(|way| {
+            let ends = &self.ends[way];
+            let cell = ends[1..ends.len() - 1].partition_point(|&end| end <= place[way]);
+            (cell, ends[cell], ends[cell + 1] - ends[cell])
+        });
+        let [(i, left, wide), (j, top, high)] = own;
+        (j * self.cells()[0] + i, [(place[0] - left) / wide, (place[1] - top) / high], [1.0 / wide, 1.0 / high])
+    }
+
+    fn spot(&self, place: Point) -> Spot {
+        let (cell, [u, v], [wide, high]) = self.within(place);
         let [x, y] = [0, 1].map(|way| {
-            let rows = self.patch[way].map(|row| along(row, u));
+            let rows = self.patches[cell][way].map(|row| along(row, u));
             let [value, by_v, _] = along(rows.map(|row| row[0]), v);
             let [by_u, ..] = along(rows.map(|row| row[1]), v);
-            [value, by_u, by_v]
+            [value, by_u * wide, by_v * high]
         });
         Spot { at: [x[0], y[0]], by_u: [x[1], y[1]], by_v: [x[2], y[2]] }
     }
 
     /// Which way over the paper the pixel drawn at a place goes to the one
-    /// beside it, and to the one under it; none where the patch stands still.
+    /// beside it, and to the one under it; none where its patch stands still.
     fn ways(&self, Spot { by_u, by_v, .. }: &Spot) -> Option<[Point; 2]> {
         let whole = by_u[0] * by_v[1] - by_v[0] * by_u[1];
         let least = f64::EPSILON * self.size[0] * self.size[1];
@@ -157,12 +205,13 @@ impl Warped {
     }
 
     /// How each of those ways turns from one pixel to the next along it.
-    fn turns(&self, [u, v]: Point) -> Option<[Point; 2]> {
-        let [across, down] = self.ways(&self.spot([u, v]))?;
+    fn turns(&self, place: Point) -> Option<[Point; 2]> {
+        let [across, down] = self.ways(&self.spot(place))?;
+        let (cell, [u, v], [wide, high]) = self.within(place);
         let bent = [0, 1].map(|way| {
-            let rows = self.patch[way].map(|row| along(row, u));
+            let rows = self.patches[cell][way].map(|row| along(row, u));
             let of = |power: usize| along(rows.map(|row| row[power]), v);
-            [of(2)[0], of(1)[1], of(0)[2]]
+            [of(2)[0] * wide * wide, of(1)[1] * wide * high, of(0)[2] * high * high]
         });
         // As far as the patch bends that way, the way back.
         Some([across, down].map(|[along_u, along_v]| {
@@ -185,10 +234,12 @@ impl Warped {
         // What is left after a step is a few times its square: of the widest
         // paper a hundredth of a pixel.
         const NEAR: f64 = 1.0 / 8192.0;
+        // No farther at once than a patch may be told by where it is.
+        let most = self.cells().map(|cells| 0.25f64.min(1.0 / cells as f64));
         let mut place = from;
         for _ in 0..STEPS {
             let step = self.step(&self.spot(place), to)?;
-            place = [0, 1].map(|way| (place[way] + step[way].clamp(-0.25, 0.25)).clamp(-1.0, 2.0));
+            place = [0, 1].map(|way| (place[way] + step[way].clamp(-most[way], most[way])).clamp(-1.0, 2.0));
             if step[0].abs().max(step[1].abs()) < NEAR {
                 return on_it(place).then_some(place);
             }
@@ -271,16 +322,27 @@ impl Warped {
     /// or by it.
     fn edge(&self, blocks: &Blocks) -> Vec<Vec<Point>> {
         let mut by = vec![Vec::new(); blocks.count()];
-        let across = |j: f64| [0, 1].map(|way| std::array::from_fn(|i| along(self.patch[way].map(|row| row[i]), j)[0]));
-        let down = |i: f64| [0, 1].map(|way| self.patch[way].map(|row| along(row, i)[0]));
-        for (level, on) in [(true, 0.0), (true, 1.0), (false, 0.0), (false, 1.0)] {
-            let side = if level { across(on) } else { down(on) };
+        let [wide, high] = self.cells();
+        // The patches along each side, one after another.
+        let sides = [(true, 0.0), (true, 1.0), (false, 0.0), (false, 1.0)].into_iter().flat_map(|(level, on)| {
+            (0..if level { wide } else { high }).map(move |cell| (level, on, cell))
+        });
+        for (level, on, cell) in sides {
+            let last = |cells: usize| if on == 0.0 { 0 } else { cells - 1 };
+            let patch = &self.patches[if level { last(high) * wide + cell } else { cell * wide + last(wide) }];
+            let ends = &self.ends[usize::from(!level)];
+            let side: [[f64; 4]; 2] = if level {
+                [0, 1].map(|way| std::array::from_fn(|i| along(patch[way].map(|row| row[i]), on)[0]))
+            } else {
+                [0, 1].map(|way| patch[way].map(|row| along(row, on)[0]))
+            };
             // No faster anywhere than that.
             let fastest = |[_, b, c, d]: [f64; 4]| b.abs() + 2.0 * c.abs() + 3.0 * d.abs();
             let steps = (fastest(side[0]).max(fastest(side[1])) / ALONG).ceil().max(1.0);
             for step in 0..=steps as usize {
                 let share = step as f64 / steps;
-                let place = if level { [share, on] } else { [on, share] };
+                let far = ends[cell] + share * (ends[cell + 1] - ends[cell]);
+                let place = if level { [far, on] } else { [on, far] };
                 let at = side.map(|way| along(way, share)[0]);
                 for (x, y) in [(-ALONG, -ALONG), (ALONG, -ALONG), (-ALONG, ALONG), (ALONG, ALONG)] {
                     let pixel = [at[0] + x + f64::from(self.paper[0]), at[1] + y + f64::from(self.paper[1])];
@@ -299,18 +361,28 @@ impl Warped {
     /// paper's edge is: a pixel between them is off by what the turns there
     /// change on the way, an eighth of that distance cubed times how fast
     /// they do — and by the edge, past which the patch goes straight on, by
-    /// all they are, an eighth of it squared times that. None lies farther
-    /// from the next than a thirty-second of the paper; nor, few as those
-    /// would be found while a film plays, closer than the root of that but
-    /// where a pixel would be off by a whole one.
+    /// all they are, an eighth of it squared times that. Where two patches
+    /// meet they start anew, by twice as much at the most: held to a quarter
+    /// of a pixel, which is one way over all of a place and shows nowhere.
+    /// None lies farther from the next than a thirty-second of the paper or
+    /// an eighth of a patch; nor, few as those would be found while a film
+    /// plays, closer than the root of that but where a pixel would be off by
+    /// a whole one.
     fn apart_by(&self, first: [i32; 2], begun: Option<Point>, edge: &[Point]) -> u32 {
         let spots = [[0, 0], [BLOCK, 0], [0, BLOCK], [BLOCK, BLOCK]].map(|by| self.middle([0, 1].map(|way| first[way] + by[way])));
         let corners = begun.into_iter().flat_map(|begun| spots.into_iter().filter_map(move |to| self.found(to, begun)));
+        let places: Vec<Point> = corners.chain(begun).chain(edge.iter().copied()).collect();
         let most_of = |least: f64, one: f64| least.max(one);
-        let change = corners.chain(begun).chain(edge.iter().copied()).filter_map(|place| self.change(place)).fold(0.0, most_of);
-        let turn = edge.iter().filter_map(|&place| self.turn(place)).fold(0.0, most_of);
+        let change = places.iter().filter_map(|&place| self.change(place)).fold(0.0, most_of);
+        let turn = |places: &[Point]| places.iter().filter_map(|&place| self.turn(place)).fold(0.0, most_of);
+        let cell = |place: &Point| self.within(*place).0;
+        let meet = places.iter().any(|place| cell(place) != cell(&places[0]));
+        let turn = turn(edge).max(if meet { turn(&places) / 2.0 } else { 0.0 });
         let shorter = self.size[0].min(self.size[1]);
-        let most = (0..BLOCK_BITS).rev().find(|&bits| f64::from(32 << bits) <= shorter).unwrap_or(0);
+        let [wide, high] = self.cells().map(|cells| cells as f64);
+        let patch = (self.size[0] / wide).min(self.size[1] / high);
+        let fits = |bits: u32| f64::from(32 << bits) <= shorter && f64::from(8 << bits) <= patch;
+        let most = (0..BLOCK_BITS).rev().find(|&bits| fits(bits)).unwrap_or(0);
         let off = |bits: u32| {
             let far = f64::from(1 << bits);
             (change * far).max(turn) * far * far / 8.0
@@ -398,7 +470,9 @@ impl Warped {
         };
         places.iter().enumerate().flat_map(|(at, &(place, ..))| {
             let mut told = self.told(place, bits, on[at].is_some());
-            if cells.ends(at) || !drawn(at) {
+            // The last of a row and of a column begin no cell, and no one
+            // asks it of them.
+            if !cells.ends(at) && !drawn(at) {
                 told[2] = FOLDED;
             }
             told

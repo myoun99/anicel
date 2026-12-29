@@ -238,8 +238,10 @@ void main() {
             kind,
       ],
       unorderedEquals([
-        // AE's Curves is one value no script can write.
+        // AE's Curves is one value no script can write, and so is the mesh of
+        // its Mesh Warp.
         EffectKind.curves,
+        EffectKind.meshWarp,
         // Its layer's own there (`aeMaskOf`).
         EffectKind.mask,
         EffectKind.celNumber,

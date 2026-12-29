@@ -15,7 +15,7 @@ import '../models/layer_effect.dart';
 import '../services/cel_numbered_row.dart' show celNumberLettersOf;
 import 'text/cel_number_paint.dart' show celNumberBox;
 import 'timeline/effect_lane_editing.dart'
-    show effectColouredAt, effectKeyedAt, maskKeyedAt;
+    show effectColouredAt, effectKeyedAt, maskKeyedAt, meshKeyedAt;
 import 'timeline/effect_lane_policy.dart'
     show asEffectLanesWrite, effectBoxedOn, effectLaneId, parseEffectLaneId;
 import '../models/camera_path_settings.dart';
@@ -30,6 +30,8 @@ import '../models/effect_handles.dart' show handlesOfEffect;
 import '../models/layer_id.dart';
 import '../models/key_path_walk.dart' show KeyPathKnob, keyPathKnobs;
 import '../models/mask_outline.dart' show MaskPath;
+import '../models/mesh_shape.dart';
+import '../models/mesh_surface.dart';
 import '../models/project_background.dart';
 import '../models/property_track.dart' show PropertyTrack;
 import '../services/canvas_color_sampler.dart';
@@ -1649,9 +1651,10 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
 
   /// The box an effect declares while the lane [_HostFrame.effectBoxLane]
   /// names is stood on ([effectBoxedOn]) — over the picture it draws
-  /// ([_effectPictureBox]), a mask's shape ([_maskBox]) or the marks its
-  /// values are touched by ([_effectMarksBox]) — on the
-  /// row whose value the lanes show: a track-SE row's at the global frame
+  /// ([_effectPictureBox]), a mask's shape ([_maskBox]), a mesh's handles
+  /// ([_meshBox]) or the marks its values are touched by ([_effectMarksBox])
+  /// — on the row whose value the lanes show: a track-SE row's at the global
+  /// frame
   /// (F-102). Each grab writes ONE key at the playhead, one undo, through
   /// the lane's own keys ([LaneVerbs.editEffectKeysAtPlayhead]), as the
   /// row's box writes its transform's.
@@ -1685,6 +1688,17 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         canvasSize,
         landing: _wholeEffectLandings(session, row.id, boxed.effect.id),
         mask: resolved,
+        space: space,
+        name: name,
+      );
+    }
+    if (resolved.kind == EffectKind.meshWarp) {
+      return _meshBox(
+        frame,
+        viewport,
+        canvasSize,
+        landing: _wholeEffectLandings(session, row.id, boxed.effect.id),
+        mesh: resolved,
         space: space,
         name: name,
       );
@@ -1894,6 +1908,74 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
           ),
     ];
   }
+
+  /// The handles of a MESH (fx Mesh Warp) where the canvas shows them, on the
+  /// row laid where it is, and the lines through them as it carries the
+  /// picture: each handle a square carried alone, as a mask's corners are.
+  Widget _meshBox(
+    _HostFrame frame,
+    CanvasViewport viewport,
+    CanvasSize canvasSize, {
+    required _WholeEffectLanding landing,
+    required ResolvedLayerEffect mesh,
+    required _ShownSpace space,
+    required String name,
+  }) {
+    final session = frame.session;
+    final surface = MeshSurface(mesh.mesh(meshId));
+    final (columns, rows) = (
+      mesh.parameter(meshColumnsId).round(),
+      mesh.parameter(meshRowsId).round(),
+    );
+    final (width, height) = (canvasSize.width, canvasSize.height);
+    CanvasPoint shown(CanvasPoint share) =>
+        space.toCanvas(CanvasPoint(x: share.x * width, y: share.y * height));
+    RowBoxKnob knobOf(int index) => (
+      at: shown(
+        surface.goes(MeshShape.restOf(index, columns: columns, rows: rows)),
+      ),
+      landing: landing<CanvasPoint>((mesh, frame, dropped) {
+        final on = space.fromCanvas(dropped);
+        return meshKeyedAt(
+          mesh,
+          frame,
+          index: index,
+          to: CanvasPoint(x: on.x / width, y: on.y / height),
+        );
+      }, description: 'Move $name Handle'),
+    );
+    List<RowBoxGuide> lines({required bool level}) => [
+      for (var at = 0; at <= (level ? rows : columns); at += 1)
+        (
+          line: [
+            for (final share in surface.line(
+              at / (level ? rows : columns),
+              level: level,
+              steps: _meshLineSteps,
+            ))
+              shown(share),
+          ],
+          closed: false,
+          ink: RowBoxGuideInk.whole,
+        ),
+    ];
+    return RowTransformBox(
+      // It frames nothing: its handles stand alone, as an effect's marks do.
+      corners: const [],
+      pose: TransformPose(center: shown(CanvasPoint(x: 0.5, y: 0.5))),
+      points: [
+        for (var at = 0; at < (columns + 1) * (rows + 1); at += 1) knobOf(at),
+      ],
+      guides: [...lines(level: true), ...lines(level: false)],
+      pasteboard: session.pasteboardOf(canvasSize),
+      viewport: viewport,
+      onCancelled: session.laneVerbs.endLaneEditPreview,
+      tangents: _rowPathTangents(frame, canvasSize),
+    );
+  }
+
+  /// How many straight parts a line of a mesh is drawn by.
+  static const int _meshLineSteps = 96;
 
   /// What a handle's drag makes of effect [id] of row [layerId] — several of
   /// its lanes at once — shown while it moves, written once it lets go.

@@ -1,34 +1,95 @@
-//! The law that draws the picture bent as one bicubic patch — fx Warp — on a
-//! real GPU, and the search for where its pixels are drawn from, both checked
-//! against the patch itself worked in doubles.
+//! The law that draws the picture bent as bicubic patches — fx Warp's one, fx
+//! Mesh Warp's many — on a real GPU, and the search for where its pixels are
+//! drawn from, both checked against the patches themselves worked in doubles.
 
 use super::moved_tests::ink;
 use super::placed_tests::laid;
 use super::tests::{chained, held, pixels, tiles};
 use super::{Colour, Op};
-use crate::kernels::effects::blur::warped::{WARPED_NAMED, warped_words};
+use crate::kernels::effects::blur::warped::warped_words;
 use crate::testing::assert_pinned;
 
-/// Sixteen places from the paper's corner, row after row.
-type Places = [[f64; 2]; 16];
-
-#[derive(Clone, Copy)]
+/// Bicubic patches where `ends` say each ends and the next begins, across and
+/// down, 0 to 1, and the places they are drawn by from the paper's corner, row
+/// after row: four a patch each way, the last of one the first of the next.
+#[derive(Clone)]
 struct Patch {
     paper: [i32; 4],
-    places: Places,
+    ends: [Vec<f64>; 2],
+    places: Vec<[f64; 2]>,
+}
+
+/// `cells` patches of one width.
+fn evenly(cells: usize) -> Vec<f64> {
+    (0..=cells).map(|at| at as f64 / cells as f64).collect()
+}
+
+/// Bernstein's four at `t`.
+fn bernstein(t: f64) -> [f64; 4] {
+    let s = 1.0 - t;
+    [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t]
 }
 
 impl Patch {
-    /// `paper` as it is, each of its sixteen moved as `moves` says, in shares
-    /// of its size.
+    /// `paper` as one patch, each of its sixteen moved as `moves` says, in
+    /// shares of its size.
     fn of(paper: [i32; 4], moves: impl Fn(usize, usize) -> [f64; 2]) -> Self {
         let size = [0, 1].map(|way| f64::from(paper[2 + way] - paper[way]));
-        let places = std::array::from_fn(|at| {
+        let places = (0..16).map(|at| {
             let (across, down) = (at % 4, at / 4);
             let by = moves(across, down);
             [(across as f64 / 3.0 + by[0]) * size[0], (down as f64 / 3.0 + by[1]) * size[1]]
         });
-        Self { paper, places }
+        Self { paper, ends: [evenly(1), evenly(1)], places: places.collect() }
+    }
+
+    /// `paper` held by a handle at each corner of `cells`, each moved as
+    /// `moves` says in shares of its size, and between them as Catmull and
+    /// Rom's spline goes, across and then down.
+    fn through(paper: [i32; 4], cells: [usize; 2], moves: impl Fn(usize, usize) -> [f64; 2]) -> Self {
+        let size = [0, 1].map(|way| f64::from(paper[2 + way] - paper[way]));
+        let handle = |i: usize, j: usize| {
+            let (by, rest) = (moves(i, j), [i as f64 / cells[0] as f64, j as f64 / cells[1] as f64]);
+            [0, 1].map(|way| (rest[way] + by[way]) * size[way])
+        };
+        let drawn = |points: Vec<[f64; 2]>| -> Vec<[f64; 2]> {
+            let last = points.len() - 1;
+            let steep = |at: usize| {
+                let (before, after) = (at.saturating_sub(1), (at + 1).min(last));
+                [0, 1].map(|way| (points[after][way] - points[before][way]) / (after - before) as f64)
+            };
+            let cell = |at: usize| {
+                let (from, to) = (steep(at), steep(at + 1));
+                [points[at], [0, 1].map(|way| points[at][way] + from[way] / 3.0), [0, 1].map(|way| points[at + 1][way] - to[way] / 3.0)]
+            };
+            (0..last).flat_map(cell).chain([points[last]]).collect()
+        };
+        let rows: Vec<_> = (0..=cells[1]).map(|j| drawn((0..=cells[0]).map(|i| handle(i, j)).collect())).collect();
+        let columns: Vec<_> = (0..=3 * cells[0]).map(|i| drawn(rows.iter().map(|row| row[i]).collect())).collect();
+        let places = (0..=3 * cells[1]).flat_map(|j| columns.iter().map(move |column| column[j]));
+        Self { paper, ends: cells.map(evenly), places: places.collect() }
+    }
+
+    /// This one patch, cut in parts at `ends`: each place of a part is the
+    /// polynomial's own at its three (its blossom).
+    fn cut(&self, ends: [Vec<f64>; 2]) -> Self {
+        let cells = [0, 1].map(|way| ends[way].len() - 1);
+        let three = |at: usize, way: usize| {
+            let cell = (at / 3).min(cells[way] - 1);
+            std::array::from_fn(|one| ends[way][cell + usize::from(one < at - 3 * cell)])
+        };
+        let blossom = |four: [[f64; 2]; 4], [a, b, c]: [f64; 3]| {
+            let on = |from: [f64; 2], to: [f64; 2], t: f64| [0, 1].map(|way| from[way] + (to[way] - from[way]) * t);
+            let two = [0, 1, 2].map(|at| on(four[at], four[at + 1], a));
+            on(on(two[0], two[1], b), on(two[1], two[2], b), c)
+        };
+        let row = 3 * cells[0] + 1;
+        let places = (0..row * (3 * cells[1] + 1)).map(|at| {
+            let across = [0, 1, 2, 3].map(|j| blossom(std::array::from_fn(|i| self.places[4 * j + i]), three(at % row, 0)));
+            blossom(across, three(at / row, 1))
+        });
+        let places = places.collect();
+        Self { paper: self.paper, ends, places }
     }
 
     fn size(&self) -> [f64; 2] {
@@ -43,24 +104,31 @@ impl Patch {
         [left, top, right, bottom]
     }
 
-    fn named(&self) -> [u32; WARPED_NAMED] {
+    fn named(&self) -> Vec<u32> {
         let mut words: Vec<u32> = self.paper.iter().chain(&self.lays()).map(|&side| side as u32).collect();
-        words.extend(self.places.iter().flatten().flat_map(|place| [place.to_bits() as u32, (place.to_bits() >> 32) as u32]));
-        words.try_into().expect("its words")
+        words.extend(self.ends.iter().map(|ends| ends.len() as u32 - 1));
+        let between = self.ends.iter().flat_map(|ends| &ends[1..ends.len() - 1]);
+        words.extend(between.chain(self.places.iter().flatten()).flat_map(|told| [told.to_bits() as u32, (told.to_bits() >> 32) as u32]));
+        words
     }
 
     fn colour(&self) -> Colour {
-        Colour::Warped(warped_words(self.named()).expect("a warp"))
+        Colour::Warped(warped_words(&self.named()).expect("a warp"))
     }
 
     /// Where (u, v) of the paper is drawn, on the canvas.
-    fn goes(&self, [u, v]: [f64; 2]) -> [f64; 2] {
-        let bernstein = |t: f64| {
-            let s = 1.0 - t;
-            [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t]
-        };
-        let (by_u, by_v) = (bernstein(u), bernstein(v));
-        let sum = |way: usize| (0..16).map(|at| self.places[at][way] * by_u[at % 4] * by_v[at / 4]).sum::<f64>();
+    fn goes(&self, place: [f64; 2]) -> [f64; 2] {
+        let cell = [0, 1].map(|way| {
+            let between = &self.ends[way][1..self.ends[way].len() - 1];
+            between.iter().filter(|&&end| end <= place[way]).count()
+        });
+        let [by_u, by_v] = [0, 1].map(|way| {
+            let (from, to) = (self.ends[way][cell[way]], self.ends[way][cell[way] + 1]);
+            bernstein((place[way] - from) / (to - from))
+        });
+        let row = 3 * self.ends[0].len() - 2;
+        let at = |i: usize, j: usize| self.places[(3 * cell[1] + j) * row + 3 * cell[0] + i];
+        let sum = |way: usize| (0..16).map(|on| at(on % 4, on / 4)[way] * by_u[on % 4] * by_v[on / 4]).sum::<f64>();
         [0, 1].map(|way| f64::from(self.paper[way]) + sum(way))
     }
 
@@ -115,6 +183,15 @@ fn bent() -> [Patch; 4] {
     [Patch::of(WHOLE, wave), Patch::of(ODD, turned), Patch::of(ODD, apart), Patch::of(ODD, folded)]
 }
 
+/// One patch cut in parts of unlike widths, the first of `bent`; one handle
+/// of a mesh carried; and a finer mesh drawn on in waves both ways.
+fn meshes() -> [Patch; 3] {
+    let carried = |i: usize, j: usize| if (i, j) == (1, 2) { [0.12, -0.09] } else { [0.0; 2] };
+    let waves = |i: usize, j: usize| [0.05 * (j as f64 * 1.9).sin(), 0.06 * (i as f64 * 1.3).cos()];
+    let parts = [vec![0.0, 0.2, 0.25, 1.0], vec![0.0, 0.7, 1.0]];
+    [bent()[0].cut(parts), Patch::through(ODD, [3, 3], carried), Patch::through(WHOLE, [6, 4], waves)]
+}
+
 /// What the kernel is told of `patch` to put `put`: the first block, how many
 /// lie in a row, and each — how far apart its places lie and those, or none
 /// where nothing is drawn.
@@ -133,7 +210,7 @@ struct Block {
 }
 
 fn known(patch: &Patch, put: [i32; 4]) -> Known {
-    let (words, table) = warped_words(patch.named()).expect("a warp").known(put);
+    let (words, table) = warped_words(&patch.named()).expect("a warp").known(put);
     let part = |at: usize| f64::from(table[at] as i32) / 1024.0;
     let place = |at: usize| std::array::from_fn(|way| part(at + way) / if way < 2 { 1.0 } else { 8.0 });
     let block = |head: &[u32]| {
@@ -193,7 +270,7 @@ fn share(patch: &Patch, place: [f64; 2]) -> [f64; 2] {
 
 #[test]
 fn every_place_known_is_drawn_where_it_was_asked_for() {
-    for (which, patch) in bent()[..3].iter().enumerate() {
+    for (which, patch) in bent()[..3].iter().chain(&meshes()).enumerate() {
         let [left, top, right, bottom] = patch.lays();
         let mut on = 0;
         for (pixel, place) in known(patch, patch.lays()).each().step_by(3) {
@@ -218,7 +295,7 @@ fn every_place_known_is_drawn_where_it_was_asked_for() {
 /// What is asked for a part of what it lays is what is asked for all of it.
 #[test]
 fn a_part_knows_what_the_whole_does() {
-    for patch in bent() {
+    for patch in bent().into_iter().chain(meshes()) {
         let (all, part) = (known(&patch, patch.lays()), known(&patch, [3, 21, 91, 118]));
         assert_eq!((part.first, part.row, part.blocks.len()), ([0, 0], 2, 4));
         for block in [[0, 0], [1, 0], [0, 1], [1, 1]] {
@@ -294,6 +371,46 @@ fn a_pixel_between_the_places_is_read_from_where_it_is_drawn() {
     }
 }
 
+/// Where two patches meet the turns of one are not the next one's: a pixel
+/// between the places is off by no more for that than shows.
+#[test]
+fn a_pixel_where_two_patches_meet_is_read_from_where_it_is_drawn() {
+    // By a third of a cell at the most: none is turned over.
+    let pulled = |i: usize, j: usize| match (i, j) {
+        (2, 1) => [0.28, 0.2],
+        (1, 3) => [-0.24, 0.32],
+        (3, 2) => [0.0, -0.33],
+        _ => [0.0; 2],
+    };
+    for paper in [ODD, [0, 0, 1920, 1080]] {
+        for (which, cells) in [[4, 4], [16, 9]].into_iter().enumerate() {
+            let of_a_cell = |i: usize, j: usize| [0, 1].map(|way| pulled(i, j)[way] / cells[way] as f64);
+            let off = off_by(&Patch::through(paper, cells, of_a_cell));
+            let of = |share: usize| off[(off.len() - 1) * share / 1000];
+            let [half, most, worst] = [500, 950, 1000].map(of);
+            assert!(half < 0.01 && most < 0.0625 && worst < 0.25, "{which} of {paper:?}: {half} · {most} · {worst}");
+        }
+    }
+}
+
+/// A patch and its parts are one surface: they draw one picture.
+#[test]
+fn a_patch_cut_in_parts_draws_what_it_draws_whole() {
+    for (which, patch) in bent()[..3].iter().enumerate() {
+        for parts in [[evenly(2), evenly(1)], [vec![0.0, 0.1, 0.9, 1.0], evenly(4)]] {
+            let pairs = pixels().zip(made(patch, slow)).zip(made(&patch.cut(parts.clone()), slow));
+            for (((x, y), whole), parts) in pairs {
+                let (whole, parts) = (laid(whole), laid(parts));
+                // By its edge a pixel is there by a part of itself.
+                let slack = if whole[3] == 255.0 && parts[3] == 255.0 { 1.5 } else { 12.0 };
+                for c in 0..4 {
+                    assert!((whole[c] - parts[c]).abs() < slack, "{which} at ({x}, {y}): {parts:?} for {whole:?}");
+                }
+            }
+        }
+    }
+}
+
 fn made(patch: &Patch, picture: impl Fn(i32, i32) -> u32) -> Vec<u32> {
     held(&chained(tiles(&picture), &[Op::Colour(patch.colour())]).expect("chain"))
 }
@@ -304,6 +421,7 @@ fn a_patch_at_rest_leaves_the_paper_as_it_was() {
     let on = |x: i32, y: i32| (ODD[0]..ODD[2]).contains(&x) && (ODD[1]..ODD[3]).contains(&y);
     let paper: Vec<u32> = pixels().map(|(x, y)| if on(x, y) { ink(x, y) } else { 0 }).collect();
     assert!(made(&still(), ink) == paper);
+    assert!(made(&Patch::through(ODD, [5, 3], |_, _| [0.0; 2]), ink) == paper);
     let moved = Patch::of(ODD, |_, _| [21.0 / 231.0, -9.0 / 188.0]);
     let there: Vec<u32> = pixels().map(|(x, y)| if on(x - 21, y + 9) { ink(x - 21, y + 9) } else { 0 }).collect();
     assert!(made(&moved, ink) == there);
@@ -318,7 +436,7 @@ fn slow(x: i32, y: i32) -> u32 {
 
 #[test]
 fn a_picture_is_drawn_as_the_patch_bends_it() {
-    for (which, patch) in bent()[..3].iter().enumerate() {
+    for (which, patch) in bent()[..3].iter().chain(&meshes()).enumerate() {
         let [left, top, right, bottom] = patch.paper;
         let mut seen = 0;
         for ((x, y), out) in pixels().zip(made(patch, slow)).step_by(31) {
@@ -427,7 +545,7 @@ fn within_its_edges(paper: [i32; 4]) -> [Patch; 5] {
 fn nothing_is_drawn_off_the_patch() {
     const SMALL: [i32; 4] = [-20, 70, 130, 160];
     let patches = [ODD, SMALL].map(|paper| [within_its_edges(paper).to_vec(), far_bent(paper).to_vec()].concat()).concat();
-    for (which, patch) in patches.iter().chain(&bent()[..3]).enumerate() {
+    for (which, patch) in patches.iter().chain(&bent()[..3]).chain(&meshes()).enumerate() {
         // Every pixel one of so many places all over it is drawn on, and
         // those three round it.
         let mut on = vec![false; 384 * 256];
@@ -505,23 +623,54 @@ fn it_reads_the_paper_and_no_more() {
 fn a_patch_past_what_its_sums_hold_is_refused() {
     let named = still().named();
     let but = |at: usize, word: u32| {
-        let mut named = named;
+        let mut named = named.clone();
         named[at] = word;
-        warped_words(named).is_some()
+        warped_words(&named).is_some()
     };
     assert!(but(0, -100i32 as u32), "⛔premise");
     for (at, word) in [(0, (-(1i32 << 16)) as u32), (2, ODD[0] as u32), (3, 1 << 16), (4, (-(1i32 << 16)) as u32), (7, 0), (6, 1 << 16)] {
         assert!(!but(at, word), "{at}: {word}");
     }
     for far in [1_048_576.0f64, -1_048_576.0, f64::NAN, f64::INFINITY] {
-        assert!(!but(9, (far.to_bits() >> 32) as u32), "{far}");
+        assert!(!but(11, (far.to_bits() >> 32) as u32), "{far}");
+    }
+}
+
+#[test]
+fn as_many_places_are_named_as_so_many_patches_are_drawn_by() {
+    let mesh = |cells: [usize; 2]| Patch::through(ODD, cells, |_, _| [0.0; 2]).named();
+    for cells in [[1, 1], [2, 5], [64, 1], [1, 64]] {
+        let named = mesh(cells);
+        assert!(warped_words(&named).is_some(), "{cells:?}");
+        assert!(warped_words(&named[..named.len() - 4]).is_none(), "{cells:?}, one place fewer");
+        assert!(warped_words(&[&named[..], &[0; 4]].concat()).is_none(), "{cells:?}, one place more");
+        assert!(warped_words(&named[..9]).is_none(), "{cells:?}, no word of how many down");
+    }
+    for cells in [[65, 1], [1, 65]] {
+        assert!(warped_words(&mesh(cells)).is_none(), "{cells:?}");
+    }
+    let mut none = still().named();
+    for at in [8, 9] {
+        none.truncate(10 + 4 * 4);
+        none[at] = 0;
+        assert!(warped_words(&none).is_none(), "none {at}");
+        none[at] = 1;
+    }
+    // One of no width, one that ends before it begins, and one past the paper.
+    for ends in [vec![0.0, 0.5, 0.5, 1.0], vec![0.0, 0.6, 0.4, 1.0], vec![0.0, 0.5, 1.5, 1.0], vec![0.0, 0.5, f64::NAN, 1.0]] {
+        for way in [0, 1] {
+            let mut mesh = Patch::through(ODD, [3, 3], |_, _| [0.0; 2]);
+            mesh.ends[way] = ends.clone();
+            assert!(warped_words(&mesh.named()).is_none(), "{ends:?} {way}");
+        }
     }
 }
 
 /// `paper`'s picture turned about its middle, and `large` as large.
 pub(super) fn turned_over(paper: [i32; 4], large: f64) -> Colour {
     let [_, _, turned] = far_bent(paper);
-    Patch { paper, places: turned.places.map(|place| place.map(|at| at * large)) }.colour()
+    let places = turned.places.iter().map(|place| place.map(|at| at * large));
+    Patch { places: places.collect(), ..turned }.colour()
 }
 
 /// 🔬What finding where a patch is drawn from costs the CPU over 2048 pixels
@@ -533,10 +682,13 @@ fn what_finding_a_patch_costs() {
     let paper = [0, 0, 2048, 2048];
     let still = Patch::of(paper, |_, _| [0.0; 2]);
     let [blown, arch, turned] = far_bent(paper);
-    for (name, patch) in [("still", still), ("blown", blown), ("an arch", arch), ("turned", turned)] {
+    let waves = |i: usize, j: usize| [0.02 * (j as f64 * 1.9).sin(), 0.02 * (i as f64 * 1.3).cos()];
+    let [mesh, finest] = [[4, 4], [16, 16]].map(|cells| Patch::through(paper, cells, waves));
+    let cases = [("still", still), ("blown", blown), ("an arch", arch), ("turned", turned), ("a mesh of 4", mesh), ("of 16", finest)];
+    for (name, patch) in cases {
         let timed = || {
             let begun = std::time::Instant::now();
-            let warped = warped_words(patch.named()).expect("a warp");
+            let warped = warped_words(&patch.named()).expect("a warp");
             let (_, table) = std::hint::black_box(warped.known(paper));
             (begun.elapsed().as_secs_f64() * 1e3, table.len())
         };
@@ -552,5 +704,11 @@ fn every_device_draws_the_pinned_patches() {
     let patches = bent().into_iter().chain([smaller]);
     let bytes: Vec<u8> = patches.flat_map(|patch| made(&patch, ink)).flat_map(u32::to_le_bytes).collect();
     assert_pinned("effects/a-warp", &bytes);
+}
+
+#[test]
+fn every_device_draws_the_pinned_meshes() {
+    let bytes: Vec<u8> = meshes().iter().flat_map(|patch| made(patch, ink)).flat_map(u32::to_le_bytes).collect();
+    assert_pinned("effects/a-mesh-warp", &bytes);
 }
 

@@ -194,12 +194,14 @@ void main() {
         }
         // fx-masks-and-mattes: nor a path, which prints how many corners it
         // has, nor a command, which prints its name — nor a curve or a strip
-        // of colours, which are drawn in their cells.
+        // of colours, which are drawn in their cells, nor a mesh, which prints
+        // how many of its handles are carried.
         final kind = switch (unit) {
           EffectParameterUnit.path ||
           EffectParameterUnit.command => EffectKind.mask,
           EffectParameterUnit.curve => EffectKind.curves,
           EffectParameterUnit.strip => EffectKind.gradientMap,
+          EffectParameterUnit.mesh => EffectKind.meshWarp,
           _ => null,
         };
         if (kind != null) {

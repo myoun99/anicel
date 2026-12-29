@@ -170,6 +170,7 @@ void main() {
       EffectKind.cornerPin: 'コーナーピン',
       EffectKind.displacementMap: 'ディスプレイスメントマップ',
       EffectKind.magnify: 'ズーム',
+      EffectKind.meshWarp: 'メッシュワープ',
       EffectKind.mirror: 'ミラー',
       EffectKind.offset: 'オフセット',
       EffectKind.spherize: '球面',

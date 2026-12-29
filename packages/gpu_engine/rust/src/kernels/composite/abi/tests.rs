@@ -753,7 +753,7 @@ fn what_a_chain_s_call_refuses_says_why() {
             (STIRRED, &[0; 155], "a stir of 155 words"),
             (DEPTH, &[70, 0, 1, 0], "a depth of 4 words"),
             (COVERED, &[65536], "a covering of 1 words"),
-            (WARPED, &[0; 72], "a warp of 72 words"),
+            (WARPED, &[0; 74], "a warp of 74 words"),
             (WARPED + 1, &[0; 4], "no colour law 36"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");

@@ -269,6 +269,7 @@ GpuPluginValue _kindOf(EffectParameterUnit unit) => switch (unit) {
   EffectParameterUnit.path ||
   EffectParameterUnit.curve ||
   EffectParameterUnit.strip ||
+  EffectParameterUnit.mesh ||
   EffectParameterUnit.command =>
     throw ArgumentError.value(unit, 'unit', 'no plugin declares one'),
 };

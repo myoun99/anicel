@@ -548,6 +548,8 @@ List<EffectHandle> effectHandlesOf(EffectKind kind) => switch (kind) {
   EffectKind.selectiveColor ||
   EffectKind.vibrance ||
   EffectKind.layerColor ||
+  // Its handles are its mesh's own, as many as that has.
+  EffectKind.meshWarp ||
   // Sounds.
   EffectKind.equalizer ||
   EffectKind.compressor ||

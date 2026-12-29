@@ -1,11 +1,11 @@
-// The law that draws a picture bent as one bicubic patch (colour.rs) — fx
-// Warp —: a pixel is read from the place on the paper that is drawn where its
-// middle lies, between the four pixels it falls between, premultiplied, and
-// nothing where none is — or, where a pixel takes in more than one of them,
-// the mean of as many such places spread over it, as placed.wgsl lays a
-// picture smaller.
+// The law that draws a picture bent as a net of bicubic patches (colour.rs) —
+// fx Warp's one, fx Mesh Warp's many —: a pixel is read from the place on the
+// paper that is drawn where its middle lies, between the four pixels it falls
+// between, premultiplied, and nothing where none is — or, where a pixel takes
+// in more than one of them, the mean of as many such places spread over it, as
+// placed.wgsl lays a picture smaller.
 //
-// ⛔NO PATCH IS DEFINED HERE — the app says one's sixteen places
+// ⛔NO PATCH IS DEFINED HERE — the app says the places they are drawn by
 // (`core/warped_patch.dart`), and `warped.rs` finds where on the paper the
 // middle of every so many-th pixel is drawn from, and how that way turns
 // there: this reads between those. The words, i32s all but the last:

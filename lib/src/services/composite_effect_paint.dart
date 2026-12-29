@@ -57,6 +57,8 @@ import '../models/layer_blend_mode.dart' show LayerBlendMode;
 import '../models/layer_effect.dart';
 import '../models/levels_channel.dart';
 import '../models/layer_id.dart';
+import '../models/mesh_shape.dart';
+import '../models/mesh_surface.dart';
 import '../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../models/vignette_shape.dart';
 import 'camera_lens_blur_passes.dart';
@@ -547,6 +549,7 @@ _PaintPart _paintPartOf(ResolvedLayerEffect effect, {ui.Rect? paper}) {
     EffectKind.offset ||
     EffectKind.motionTile ||
     EffectKind.polarCoordinates ||
+    EffectKind.meshWarp ||
     EffectKind.warp => _laidElsewherePart(effect, paper),
     EffectKind.displacementMap ||
     EffectKind.gradientWipe ||
@@ -1641,6 +1644,8 @@ _PaintPart _laidElsewherePart(ResolvedLayerEffect effect, ui.Rect? paper) {
       );
     case EffectKind.warp:
       return _warpedPart(effect, whole);
+    case EffectKind.meshWarp:
+      return _meshWarpedPart(effect.mesh(meshId), whole);
     case _:
       return _MovedPart(
         PolarTurn(
@@ -1755,6 +1760,23 @@ _PaintPart _warpedPart(ResolvedLayerEffect effect, ui.Rect paper) {
   );
   return _MovedPart(
     WarpedPatch(paper, taperedNet(net, across: across, down: down)),
+  );
+}
+
+/// fx Mesh Warp: [paper]'s picture as [mesh] carries it — none where no
+/// handle of it is.
+_PaintPart _meshWarpedPart(MeshShape mesh, ui.Rect paper) {
+  if (mesh == MeshShape.atRest) {
+    return const _NoPart();
+  }
+  final surface = MeshSurface(mesh);
+  return _MovedPart(
+    WarpedPatch(
+      paper,
+      surface.net(width: paper.width, height: paper.height),
+      across: surface.across,
+      down: surface.down,
+    ),
   );
 }
 

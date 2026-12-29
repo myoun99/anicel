@@ -2495,6 +2495,7 @@ void main() {
         (EffectKind.magnify, const {'magnifyOpacity': 0.0}),
         (EffectKind.warp, const {'warpBend': 0.0}),
         (EffectKind.warp, const {'warpBend': 0.0, 'warpStyle': 13.0}),
+        (EffectKind.meshWarp, const {'meshRows': 3.0}),
       ]) {
         final plan = resolveCompositeEffectPlan(
           [fx(kind, lanes)],

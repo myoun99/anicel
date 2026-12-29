@@ -3651,8 +3651,9 @@ enum GpuColourLaw {
   /// (`blur/covered.wgsl`): 1 word.
   covered,
 
-  /// The picture bent as one bicubic patch (`blur/warped.rs`): 8 words, then
-  /// sixteen places as doubles, each its low word first.
+  /// The picture bent as bicubic patches (`blur/warped.rs`): 10 words, then
+  /// where those end and the places they are drawn by as doubles, each its low
+  /// word first.
   warped,
 }
 

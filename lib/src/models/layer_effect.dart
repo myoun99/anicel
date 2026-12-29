@@ -19,6 +19,7 @@ import 'fx_plugin_description.dart';
 import 'fx_plugin_run.dart';
 import 'layer_id.dart';
 import 'mask_outline.dart';
+import 'mesh_shape.dart';
 import 'project_frame_rate.dart';
 import 'property_track.dart';
 import 'string_id.dart';
@@ -2008,6 +2009,44 @@ enum EffectKind {
     staysOnItsRow: false,
     addedByItsKind: true,
     changesNothingAtItsDefaults: false,
+    filtersSound: false,
+    category: EffectCategory.distort,
+  ),
+
+  /// AE's Mesh Warp: the picture drawn on by the handles of a mesh laid over
+  /// it ([MeshShape]). Its Rows and Columns are how finely it is held, and
+  /// change nothing of what is drawn. Left out: AE's Quality, which trades
+  /// how near its lines are bent for speed — these are bent as they are.
+  ///
+  /// 🗣️the-fx-system-grows-with-its-users (유저 2026-12-29, 1.0.2 의 새
+  /// 이펙트들을 놓고): 「전부 넣고 낸다」.
+  meshWarp(
+    'meshWarp',
+    label: 'Mesh Warp',
+    parameters: [
+      EffectParameterSpec(
+        id: meshRowsId,
+        label: 'Rows',
+        defaultValue: MeshShape.firstCells * 1.0,
+        minimum: MeshShape.leastCells * 1.0,
+        maximum: MeshShape.mostCells * 1.0,
+      ),
+      EffectParameterSpec(
+        id: meshColumnsId,
+        label: 'Columns',
+        defaultValue: MeshShape.firstCells * 1.0,
+        minimum: MeshShape.leastCells * 1.0,
+        maximum: MeshShape.mostCells * 1.0,
+      ),
+      EffectParameterSpec.mesh(id: meshId, label: 'Distortion Mesh'),
+    ],
+    spreadsPixels: true,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: true,
+    changesNothingAtItsDefaults: true,
     filtersSound: false,
     category: EffectCategory.distort,
   ),
@@ -5592,7 +5631,7 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => true,
     bulge || opticsCompensation || ripple => true,
     spherize || transform || turbulentDisplace || twirl || waveWarp => true,
-    warp => true,
+    warp || meshWarp => true,
     median || noise || fractalNoise || dropShadow || radialShadow || glow => true,
     matteChoker || simpleChoker || bevelAlpha || bevelEdges => true,
     irisWipe || linearWipe || radialWipe || venetianBlinds => true,
@@ -5629,7 +5668,7 @@ enum EffectKind {
     cornerPin || magnify || mirror || offset || polarCoordinates => false,
     bulge || opticsCompensation || ripple => false,
     spherize || transform || turbulentDisplace || twirl || waveWarp => false,
-    warp => false,
+    warp || meshWarp => false,
     median || noise || fractalNoise || dropShadow || radialShadow || glow => false,
     matteChoker || simpleChoker || bevelAlpha || bevelEdges => false,
     irisWipe || linearWipe || radialWipe || venetianBlinds => false,
@@ -6128,6 +6167,12 @@ const String maskWidthId = 'maskWidth';
 const String maskHeightId = 'maskHeight';
 const String maskRotationId = 'maskRotation';
 const String maskPathId = 'maskPath';
+
+/// The ids of fx Mesh Warp's: how many cells its mesh is held by, and the
+/// mesh.
+const String meshRowsId = 'meshRows';
+const String meshColumnsId = 'meshColumns';
+const String meshId = 'mesh';
 
 /// The ids of how a mask cuts with its shape.
 const String maskModeId = 'maskMode';
@@ -6961,6 +7006,9 @@ class ResolvedLayerEffect {
   /// The strip of colours parameter [id] holds ([EffectParameterUnit
   /// .strip]).
   ColorStrip strip(String id) => _drawnFor(id) as ColorStrip;
+
+  /// The mesh parameter [id] holds ([EffectParameterUnit.mesh]).
+  MeshShape mesh(String id) => _drawnFor(id) as MeshShape;
 
   DrawnValue _drawnFor(String id) =>
       handDrawn[id] ?? _specOf(specs, id)!.restsDrawn!;

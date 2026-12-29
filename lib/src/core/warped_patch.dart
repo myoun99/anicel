@@ -1,6 +1,7 @@
-/// A PICTURE BENT AS ONE BICUBIC PATCH — fx Warp —, as the numbers the
-/// engine takes (rust/src/kernels/effects/blur/warped.rs): the sixteen places
-/// its paper is drawn to, whichever shape has them (`warp_style.dart`).
+/// A PICTURE BENT AS A NET OF BICUBIC PATCHES — fx Warp's one, fx Mesh Warp's
+/// as many as its mesh has cells —, as the numbers the engine takes
+/// (rust/src/kernels/effects/blur/warped.rs): the places its paper is drawn
+/// by, whichever shape has them (`warp_style.dart`, `mesh_surface.dart`).
 library;
 
 import 'dart:math' as math;
@@ -12,13 +13,26 @@ import 'point_bounds.dart';
 import 'warp_style.dart';
 
 final class WarpedPatch implements PlaceLaw {
-  /// [paper]'s picture drawn to [_net], from the paper's corner.
-  WarpedPatch(this.paper, this._net);
+  /// [paper]'s picture drawn to [_net], from the paper's corner: one patch, or
+  /// as many as [across] and [down] say, from 0 to 1, each ends and the next
+  /// begins — four places a patch each way, the last of one the first of the
+  /// next.
+  WarpedPatch(
+    this.paper,
+    this._net, {
+    List<double> across = _whole,
+    List<double> down = _whole,
+  }) : _across = across,
+       _down = down;
+
+  static const List<double> _whole = [0, 1];
 
   /// The paper, on whole pixels.
   final Rect paper;
 
   final WarpNet _net;
+  final List<double> _across;
+  final List<double> _down;
 
   /// The whole pixels it lays: none past the net's own hull, its edge as soft
   /// as a pixel of the paper is drawn large there, at the most.
@@ -48,10 +62,16 @@ final class WarpedPatch implements PlaceLaw {
       return math.max((x - left).abs(), (y - top).abs()) * 3 / over;
     }
 
+    double wide(List<double> ends, int place) =>
+        ends[place ~/ 3 + 1] - ends[place ~/ 3];
+
+    final row = 3 * _across.length - 2;
     return [
-      for (var at = 0; at < 16; at += 1) ...[
-        if (at % 4 < 3) way(at, at + 1, paper.width),
-        if (at < 12) way(at, at + 4, paper.height),
+      for (var at = 0; at < _net.length; at += 1) ...[
+        if (at % row < row - 1)
+          way(at, at + 1, paper.width * wide(_across, at % row)),
+        if (at + row < _net.length)
+          way(at, at + row, paper.height * wide(_down, at ~/ row)),
       ],
     ].reduce(math.max);
   }
@@ -63,8 +83,11 @@ final class WarpedPatch implements PlaceLaw {
   late final Uint32List words = Uint32List.fromList([
     ...sidesOf(paper),
     ...sidesOf(_lays),
+    _across.length - 1,
+    _down.length - 1,
     ...Uint32List.sublistView(
       Float64List.fromList([
+        for (final ends in [_across, _down]) ...ends.sublist(1, ends.length - 1),
         for (final (x, y) in _net) ...[x, y],
       ]),
     ),
