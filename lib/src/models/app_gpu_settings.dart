@@ -94,17 +94,13 @@ class AppGpuSettings {
   /// platform has a screen there (`BeneathTheWindow`) — the debug window's
   /// head throws it.
   ///
-  /// On from the start on Windows, and thrown it stays: 1.0.2, for who meets
-  /// a trouble of it to turn it off, and 1.0.3 has no such switch (card
-  /// the-under-window-canvas-loses-its-switch-in-1-0-3). ↩️Off till it was
-  /// thrown, in 1.0.1: 🗣️유저 2026-12-22 「일단 그럼 그대로하고, 마스터엔
-  /// 별도로 착지시키거나 가능한가. pc에서 그거로 사용하게」.
-  ///
-  /// ⚠️Elsewhere off till it is thrown (관제 2026-12-26): a tablet has a
-  /// screen there too, and no measure yet that its line comes sooner by it
-  /// (card the-tablets-have-a-screen-beneath-too).
-  bool get beneathTheWindow =>
-      _thrown ?? defaultTargetPlatform == TargetPlatform.windows;
+  /// On from the start, on every platform, and thrown it stays: for who meets
+  /// a trouble of it to turn it off, whose strokes go then the way they go
+  /// where no screen stands there — the way that stays for Linux (card
+  /// the-under-window-canvas-loses-its-switch-in-1-0-3, 🗣️유저 2026-12-30
+  /// 「리눅스때문에 어차피 남긴다면 그럼 그냥 스위치로 남기고 기본켬으로만
+  /// 하는건 어떻지」). ⛔No code of being turned off alone.
+  bool get beneathTheWindow => _thrown ?? true;
 
   /// Which way it was thrown — null till it is.
   ///

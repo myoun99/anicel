@@ -64,9 +64,9 @@ void main() {
     expect(MeasurementMode.tentWindow.value, isFalse);
   });
 
-  // On from the start since 1.0.2, for who meets a trouble of it to turn off
-  // — through the app's settings, which keep it between runs, beside whatever
-  // else they hold.
+  // On from the start, for who meets a trouble of it to turn off — through
+  // the app's settings, which keep it between runs, beside whatever else
+  // they hold.
   testWidgets('whether strokes are seen beneath the window is the debug '
       "window's head's to throw, and the app's settings' to keep", (
     tester,
