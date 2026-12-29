@@ -1014,7 +1014,7 @@ fn chains_run_one_at_a_time_are_the_ones_a_compose_runs() {
         chained(close(40000, MULTIPLY, None), 1),
         chained(close(50000, NORMAL, Some(0)), 2),
     ];
-    let chains = |held: Option<&HeldChains>| {
+    fn chains(held: Option<&HeldChains>) -> Vec<Chained<'_>> {
         let chain = |ops, rect, id: Option<u32>| Chained { ops, rect, held: held.and_then(|held| Some((held, id?))) };
         vec![
             chain(blurred(), RECT, Some(1)),
@@ -1023,7 +1023,7 @@ fn chains_run_one_at_a_time_are_the_ones_a_compose_runs() {
             chain(blurred(), RECT, None),
             chain(blurred(), RECT, Some(4)),
         ]
-    };
+    }
     let (composite, engine) = (&rig().composite, rig().engine);
     let holding = chains(Some(&held));
     let plan = laying.plan(&holding, &steps, None);
