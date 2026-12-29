@@ -99,6 +99,7 @@ class _WorkspaceLayoutPersistence {
         _state._foldedDocks = {};
         _state._regionOnTop = false;
         _state._colorView.value = ColorPickerView.wheel;
+        _state._stopwatchUnit.value = StopwatchUnit.secondsPlusFrames;
         _state._brushBar.stand(place: BrushBarPlace.home, shown: true);
         _state._sharedPillOpen.value = false;
         _state._railToolsOnly.value = false;
@@ -150,6 +151,9 @@ class _WorkspaceLayoutPersistence {
       _state._colorView.value =
           ColorPickerView.values.asNameMap()[payload['colorView']] ??
           ColorPickerView.wheel;
+      _state._stopwatchUnit.value =
+          StopwatchUnit.values.asNameMap()[payload['stopwatchUnit']] ??
+          StopwatchUnit.secondsPlusFrames;
       _restoreBrushBar(payload);
       _state._sharedPillOpen.value = payload[_sharedPillOpenKey] == true;
       _state._railToolsOnly.value = payload['railToolsOnly'] == true;
@@ -344,6 +348,7 @@ class _WorkspaceLayoutPersistence {
     ]..sort(),
     'regionOnTop': _state._regionOnTop,
     'colorView': _state._colorView.value.name,
+    'stopwatchUnit': _state._stopwatchUnit.value.name,
     'brushBar': _state._brushBar.place.toJson(),
     'brushBarHidden': !_state._brushBar.shown,
     _sharedPillOpenKey: _state._sharedPillOpen.value,

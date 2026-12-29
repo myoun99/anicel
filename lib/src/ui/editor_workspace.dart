@@ -2145,6 +2145,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _bottomInsetOverride.dispose();
     _brushPresetView.dispose();
     _colorView.dispose();
+    _stopwatchUnit.dispose();
     _brushDetailAt
       ..removeListener(_layoutPersistence.scheduleLayoutSave)
       ..dispose();
@@ -2553,6 +2554,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// the panel layout is, as the brush library's are ([_brushPresetView]).
   final ValueNotifier<ColorPickerView> _colorView =
       ValueNotifier<ColorPickerView>(ColorPickerView.wheel);
+
+  /// What the stopwatch counts in, picked in its ⋮ (I-195-Q2) — kept where
+  /// [_colorView] is.
+  final ValueNotifier<StopwatchUnit> _stopwatchUnit =
+      ValueNotifier<StopwatchUnit>(StopwatchUnit.secondsPlusFrames);
+
+  void _setStopwatchUnit(StopwatchUnit unit) {
+    _stopwatchUnit.value = unit;
+    _layoutPersistence.scheduleLayoutSave();
+  }
 
   /// The colour panel's ⋮ picked [view]: the panel shows it, and its floor
   /// is the view's ([ColorPickerPanel.contentExtentIn]) — the tab states it
