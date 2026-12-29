@@ -107,8 +107,9 @@ enum TimesheetContentPart {
   /// The header band's values — the drawn length under the duration too.
   header,
 
-  /// The company logo an XDTS sheet prints in the viewer's logo place
-  /// ([TimesheetDocument.printedLogo], I-162-Q5).
+  /// The company logo ([TimesheetDocument.printedLogo]): in the viewer's
+  /// place for it on an XDTS sheet (I-162-Q5), in a box of the head on one
+  /// of our own.
   logo,
 
   /// The cuts the cut is 겸용 with, under its name (F-558).
@@ -636,7 +637,9 @@ class TimesheetDocument {
       title: info.titleOr(projectName),
       episode: info.episode,
       artist: cut.metadata.staffNameFor(sheetArtistMark),
-      printedLogo: xdtsForm == null ? null : info.logoAssetPath,
+      printedLogo: xdtsForm != null || info.sheetLogo
+          ? info.logoAssetPath
+          : null,
       memo: cut.metadata.memo,
       rightMemo: cut.metadata.rightMemo,
       pageFixedLines:
@@ -762,8 +765,9 @@ class TimesheetDocument {
   final String artist;
 
   /// The logo this sheet prints, a media pool path: the work's, the one the
-  /// conte and the envelope print ([TimesheetInfo.logoAssetPath]), on an
-  /// XDTS sheet (I-162-Q5); none on one of our own or in a work with none.
+  /// conte and the envelope print ([TimesheetInfo.logoAssetPath]) — on an
+  /// XDTS sheet (I-162-Q5), and on one of our own whose format puts it in
+  /// ([TimesheetInfo.sheetLogo]); none in a work with none.
   final String? printedLogo;
 
   /// The Direction memo printed in the first page's memo band

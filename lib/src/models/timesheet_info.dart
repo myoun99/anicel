@@ -47,6 +47,7 @@ class TimesheetInfo {
     this.conteFontFamily,
     this.sheetFixedText = true,
     this.sheetBookNamesShortened = true,
+    this.sheetLogo = false,
   });
 
   static const TimesheetInfo empty = TimesheetInfo();
@@ -167,6 +168,13 @@ class TimesheetInfo {
   /// 기본값은 on」).
   final bool sheetBookNamesShortened;
 
+  /// Whether our own sheet prints the work's logo ([logoAssetPath]) in its
+  /// head — the format window's, off unless put in (유저 2026-12-29:
+  /// 「우리서식에도 로고 찍을수있게는 하되 딱히 없는걸 기본값으로」). An XDTS
+  /// sheet prints it whatever this says, in the viewer's place for it
+  /// (I-162-Q5).
+  final bool sheetLogo;
+
   /// The name for [mark]'s work, or empty when nobody is set — so a form
   /// binding never has to null-check.
   String staffNameFor(LayerMark mark) => staff[mark.keySlug] ?? '';
@@ -197,6 +205,7 @@ class TimesheetInfo {
     String? Function()? conteFontFamily,
     bool? sheetFixedText,
     bool? sheetBookNamesShortened,
+    bool? sheetLogo,
   }) {
     return TimesheetInfo(
       title: title ?? this.title,
@@ -229,6 +238,7 @@ class TimesheetInfo {
       sheetFixedText: sheetFixedText ?? this.sheetFixedText,
       sheetBookNamesShortened:
           sheetBookNamesShortened ?? this.sheetBookNamesShortened,
+      sheetLogo: sheetLogo ?? this.sheetLogo,
     );
   }
 
@@ -264,6 +274,7 @@ class TimesheetInfo {
     if (conteFontFamily != null) 'conteFontFamily': conteFontFamily,
     if (!sheetFixedText) 'sheetFixedText': false,
     if (!sheetBookNamesShortened) 'sheetBookNamesShortened': false,
+    if (sheetLogo) 'sheetLogo': true,
   };
 
   factory TimesheetInfo.fromJson(Map<String, dynamic> json) {
@@ -294,6 +305,7 @@ class TimesheetInfo {
       sheetFixedText: json['sheetFixedText'] as bool? ?? true,
       sheetBookNamesShortened:
           json['sheetBookNamesShortened'] as bool? ?? true,
+      sheetLogo: json['sheetLogo'] as bool? ?? false,
       conteCameraRoom:
           ConteCameraRoom.named(json['conteCameraRoom']) ??
           ConteCameraRoom.standard,
@@ -324,6 +336,7 @@ class TimesheetInfo {
           other.conteFontFamily == conteFontFamily &&
           other.sheetFixedText == sheetFixedText &&
           other.sheetBookNamesShortened == sheetBookNamesShortened &&
+          other.sheetLogo == sheetLogo &&
           mapEquals(other.staff, staff) &&
           other.hiddenFields.length == hiddenFields.length &&
           other.hiddenFields.containsAll(hiddenFields);
@@ -347,6 +360,7 @@ class TimesheetInfo {
     conteFontFamily,
     sheetFixedText,
     sheetBookNamesShortened,
+    sheetLogo,
     Object.hashAllUnordered(
       staff.entries.map((entry) => Object.hash(entry.key, entry.value)),
     ),

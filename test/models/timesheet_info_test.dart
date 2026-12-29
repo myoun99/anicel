@@ -367,6 +367,28 @@ void main() {
       expect(info.hashCode, isNot(TimesheetInfo.empty.hashCode));
     });
 
+    test('our own sheet prints no logo unless it is put in, and put in it '
+        'travels with the work', () {
+      // 유저 2026-12-29: 「우리서식에도 로고 찍을수있게는 하되 딱히 없는걸
+      // 기본값으로」.
+      expect(TimesheetInfo.empty.sheetLogo, isFalse);
+      expect(TimesheetInfo.fromJson(const {}).sheetLogo, isFalse);
+      expect(TimesheetInfo.empty.toJson().containsKey('sheetLogo'), isFalse);
+      final info = TimesheetInfo.empty.copyWith(sheetLogo: true);
+
+      final restored = TimesheetInfo.fromJson(info.toJson());
+
+      expect(restored, info);
+      expect(restored.sheetLogo, isTrue);
+      expect(
+        restored.copyWith(sheetFixedText: false).sheetLogo,
+        isTrue,
+        reason: 'another change keeps it',
+      );
+      expect(info, isNot(TimesheetInfo.empty), reason: 'one undo step');
+      expect(info.hashCode, isNot(TimesheetInfo.empty.hashCode));
+    });
+
     // 🗣️유저 2026-10-30: 「그리고 기본값은 칸 안에가 되도록」.
     test('I-82: a moving camera\'s cell keeps its box unless the format lets '
         'it grow, and grown travels with the work', () {

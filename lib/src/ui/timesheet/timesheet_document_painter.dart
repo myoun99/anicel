@@ -63,6 +63,7 @@ import '../sheet/sheet_playhead.dart' show SheetPlayheadPainter;
 import '../sheet/sheet_line.dart';
 import '../sheet_painting.dart'
     show
+        paintSheetImageContained,
         paintSheetImageIn,
         paintSheetInkWindow,
         paintSheetPaper,
@@ -338,6 +339,15 @@ class TimesheetDocumentLayout {
   /// The header band rect of a page ([_SheetForm.headerBand]).
   Rect headerBandRect(int pageIndex) =>
       _form.headerBand.shift(formRect(pageIndex).topLeft);
+
+  /// The logo's box in page [pageIndex]'s header band, where our own sheet
+  /// prints one ([_OurSheetForm.logoBox]); null on every other.
+  Rect? logoBoxRect(int pageIndex) => switch (_form) {
+    final _OurSheetForm ours => ours.logoBox?.shift(
+      formRect(pageIndex).topLeft,
+    ),
+    _XdtsSheetForm() => null,
+  };
 
   /// The visible header boxes of a page, in printing order — shared by the
   /// painter and the tap-to-edit layer.
@@ -853,6 +863,13 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
   /// ([XdtsSheetForm.writesAsTheViewer]).
   bool get _writesAsTheViewer => _xdts?.form.writesAsTheViewer ?? false;
 
+  /// The picture of the logo this sheet prints
+  /// ([TimesheetDocument.printedLogo]), once it is read.
+  ui.Image? get _logoPicture => switch (document.printedLogo) {
+    final path? => imageFor?.call(path),
+    null => null,
+  };
+
   /// Whether this paint prints [part]'s values: the content stratum's, as
   /// [contentParts] names them.
   bool _drawsPart(TimesheetContentPart part) =>
@@ -974,7 +991,11 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
       }
       _bands.paintHeaderBand(canvas, page.index);
       if (_drawsPart(TimesheetContentPart.logo)) {
-        _xdts?.logo.paintPage(canvas, page.index);
+        if (_xdts case final xdts?) {
+          xdts.logo.paintPage(canvas, page.index);
+        } else {
+          _bands.paintLogo(canvas, page.index);
+        }
       }
       if (_drawsPart(TimesheetContentPart.memo)) {
         _bands.paintMemoBand(canvas, page.index);

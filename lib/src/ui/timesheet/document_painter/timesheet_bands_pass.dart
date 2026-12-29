@@ -52,6 +52,9 @@ class _TimesheetBandsPass {
       ..strokeWidth = 1.1
       ..color = TimesheetDocumentPainter._gridBold;
     canvas.drawRect(_painter.layout.headerBandRect(pageIndex), boxPaint);
+    if (_painter.layout.logoBoxRect(pageIndex) case final logo?) {
+      canvas.drawRect(logo, boxPaint);
+    }
     for (final box in boxes) {
       canvas.drawRect(box.rect, boxPaint);
       _painter._text(
@@ -63,6 +66,27 @@ class _TimesheetBandsPass {
         centeredAtX: true,
       );
     }
+  }
+
+  /// The room the logo keeps from its box's lines.
+  static const double _logoInset = 8;
+
+  /// The logo in its box of our own header ([TimesheetInfo.sheetLogo]), once
+  /// its picture is read: printed as the conte and the envelope print it.
+  /// 🗣️유저 2026-12-29: 「우리서식에도 로고 찍을수있게는 하되 딱히 없는걸
+  /// 기본값으로」.
+  void paintLogo(Canvas canvas, int pageIndex) {
+    final box = _painter.layout.logoBoxRect(pageIndex);
+    final image = _painter._logoPicture;
+    if (box == null || image == null) {
+      return;
+    }
+    paintSheetImageContained(
+      canvas,
+      image,
+      box.deflate(_logoInset),
+      FilterQuality.high,
+    );
   }
 
   /// [box]'s value where the header's values print, and — under the cut's
