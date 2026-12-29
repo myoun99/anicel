@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
 import 'package:flutter/widgets.dart';
 
 import '../../models/sheet_paint_layer.dart';
+import '../../services/diagnostics/kept_log.dart';
+import '../effective_device_pixel_ratio.dart';
 import '../widgets/static_raster.dart';
 
 export '../../models/sheet_paint_layer.dart' show SheetStratum;
@@ -42,8 +47,65 @@ class SheetStrata extends StatelessWidget {
   final bool Function(SheetStratum stratum)? liveNow;
   final Listenable? liveChanges;
 
+  static final Map<String, Timer> _rests = {};
+
+  /// Measuring only: once the sheet has stood a second, its strata over
+  /// white made one opaque picture of the device's pixels and read back,
+  /// six times.
+  void _wholeRead(BuildContext context) {
+    _rests[sheet]?.cancel();
+    final ratio = EffectiveDevicePixelRatio.of(context);
+    _rests[sheet] = Timer(const Duration(seconds: 1), () async {
+      if (!context.mounted) {
+        return;
+      }
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.hasSize || box.size.isEmpty) {
+        return;
+      }
+      final size = box.size;
+      final width = (size.width * ratio).ceil();
+      final height = (size.height * ratio).ceil();
+      final took = <String>[];
+      for (var i = 0; i < 6; i++) {
+        final clock = Stopwatch()..start();
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder)
+          ..drawColor(const Color(0xFFFFFFFF), BlendMode.src)
+          ..scale(ratio);
+        for (final stratum in SheetStratum.values) {
+          painters[stratum]?.paint(canvas, size);
+        }
+        final picture = recorder.endRecording();
+        final recorded = clock.elapsedMicroseconds;
+        final making = picture.toImage(width, height);
+        final asked = clock.elapsedMicroseconds;
+        final image = await making;
+        final made = clock.elapsedMicroseconds;
+        final reading = image.toByteData();
+        final read = clock.elapsedMicroseconds;
+        final bytes = await reading;
+        took.add(
+          'recorded ${recorded}us asked ${asked - recorded}us '
+          'made ${made - asked}us read-asked ${read - made}us '
+          'there ${clock.elapsedMicroseconds - read}us '
+          'whole ${clock.elapsedMicroseconds}us '
+          '${bytes?.lengthInBytes} bytes',
+        );
+        image.dispose();
+        picture.dispose();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      const KeptLog('paper-copy-log.txt').write(
+        'whole $sheet ${width}x$height',
+        took,
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _wholeRead(context);
     final changes = liveChanges;
     // ⛔Paint only — the strata take no press. A `CustomPaint` answers every
     // hit inside its box, and a book lays its pages one over another across
