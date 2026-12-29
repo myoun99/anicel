@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' show SingleActivator;
 import '../../models/app_language.dart';
 import '../../native/windows_keyboard_type.dart';
 import '../../services/flutter_test_run.dart';
+import '../text/app_strings.dart' show AppText;
 import 'shortcut_activator_codec.dart'
     show
         characterNamedBy,
@@ -86,7 +87,7 @@ enum KeyboardBoard {
     for (final board in values) board: _lay(board),
   };
 
-  /// Where [pressed] — a key as a binding names it ([KeyCap.named]), or as
+  /// Where [pressed] — a key as a binding names it ([KeyCap.namedOn]), or as
   /// the app heard it — is on this board, its modifiers held. Null for a
   /// key no cap of the board is.
   KeyPress? placeOf(SingleActivator pressed, TargetPlatform platform) {
@@ -100,7 +101,9 @@ enum KeyboardBoard {
       return null;
     }
     final cap =
-        _keys.where((cap) => cap.named == pressed.trigger).firstOrNull ??
+        _keys
+            .where((cap) => cap.namedOn(platform) == pressed.trigger)
+            .firstOrNull ??
         capHeardAs(pressed.trigger, platform);
     return cap == null ? null : (cap, held);
   }
@@ -124,47 +127,63 @@ enum KeyboardBoard {
 
   /// [heard] — a key as [platform] handed it — as a binding names it: by
   /// the character it types, where it is that character's key here
-  /// ([KeyCap.named]).
+  /// ([KeyCap.namedOn]).
   LogicalKeyboardKey nameOf(
     LogicalKeyboardKey heard,
     TargetPlatform platform,
-  ) => capHeardAs(heard, platform)?.named ?? heard;
+  ) => capHeardAs(heard, platform)?.namedOn(platform) ?? heard;
 
-  /// What is printed on the key [platform] hands the app as [key], where
+  /// What is printed on the key some system hands the app as [key], where
   /// its own name is none of the key's: empty (無変換 is 「Key with ID
-  /// 0x0160000001d」), or a character the key neither types nor prints —
-  /// the engine hands a virtual key on as one (かな 0xF2 is Ò, ろ 0xE2 Â;
-  /// measured, [KeyCap.heard]). Null for any other key — and for one that
-  /// names a character (`characterNamedBy`): a binding of `quote` is the
-  /// ' it names, though JIS's ^ is handed as it.
-  String? printedNameOf(LogicalKeyboardKey key, TargetPlatform platform) {
-    final cap = capHeardAs(key, platform);
-    final own = key.keyLabel;
-    final ownIsNone =
-        characterNamedBy(key) == null &&
-        (own.isEmpty ||
-            (own.runes.length == 1 &&
-                cap?.types?.toUpperCase() != own &&
-                cap?.label != own));
-    return ownIsNone ? cap?.label : null;
-  }
+  /// 0x0160000001d」), a character the key neither types nor prints — the
+  /// engine hands a virtual key on as one (かな 0xF2 is Ò, ろ 0xE2 Â;
+  /// measured, [KeyCap.heard]) — or the code of a key only some boards have
+  /// ([KeyCap.elsewhere]: 「Lang 1」, 「Convert」). Null for any other key —
+  /// and for one that names a character (`characterNamedBy`): a binding of
+  /// `quote` is the ' it names, though JIS's ^ is handed as it.
+  String? printedNameOf(LogicalKeyboardKey key) => _printed[this]![key];
+
+  static final Map<KeyboardBoard, Map<LogicalKeyboardKey, String>> _printed = {
+    for (final board in values)
+      board: {
+        for (final cap in board._keys.toList().reversed)
+          for (final key in {?cap.heard, ...cap.elsewhere.values})
+            if (cap._namedByNoneOfItsOwn(key)) key: cap.label,
+      },
+  };
+
+  /// The boards a key's print is looked for on, in turn: the one plugged
+  /// in, the one a machine in the program's language most likely has
+  /// ([ofLanguage]), and the ones with keys of their own.
+  ///
+  /// ↩️The one plugged in alone (card a-japanese-key-is-written-by-its-raw-
+  /// name-off-windows, 2026-12-29): only Windows says which it is, so かな
+  /// was 「Lang 1」 on a Mac, and on Windows itself Ò while a US keyboard was
+  /// in use.
+  static Iterable<KeyboardBoard> get _printsRead => [
+    ?ofThisMachine(),
+    ofLanguage(AppText.language),
+    iso,
+    jis,
+    korean,
+  ];
+
+  /// What is printed on [key] on the first of the boards that has it
+  /// ([printedNameOf], [_printsRead]); null where its own name is its own.
+  static String? printOf(LogicalKeyboardKey key) => _printsRead
+      .map((board) => board.printedNameOf(key))
+      .nonNulls
+      .firstOrNull;
 }
 
 /// How [key] is written on this machine: [singleActivatorLabel], its key
-/// as the machine's board prints it where the platform's own name for it
-/// is none of the key's ([KeyboardBoard.printedNameOf]: かな, not Ò).
+/// as a keyboard prints it where the platform's own name for it is none of
+/// the key's ([KeyboardBoard.printOf]: かな, not Ò, nor 「Lang 1」).
 ///
 /// The card on-windows-a-jis-symbol-key-is-named-by-its-us-twin: a key
 /// recorded on 無変換 read 「Key with ID 0x0160000001d」 on its chip.
 String keyLabelHere(SingleActivator key, [TargetPlatform? platform]) =>
-    singleActivatorLabel(
-      key,
-      platform,
-      KeyboardBoard.ofThisMachine()?.printedNameOf(
-        key.trigger,
-        platform ?? defaultTargetPlatform,
-      ),
-    );
+    singleActivatorLabel(key, platform, KeyboardBoard.printOf(key.trigger));
 
 /// The keyboard as a shortcut's activator reads it (`accepts`) while a cap
 /// is pressed in the drawing: [held] held, and nothing else — the drawing's
@@ -275,12 +294,13 @@ final class KeyCap {
     required this.width,
     required this.tall,
     required this.heard,
-    required this.named,
+    required this.elsewhere,
+    required LogicalKeyboardKey? named,
     required this.types,
     required this.shifted,
     required this.modifier,
     required this.offOnWindows,
-  });
+  }) : _named = named;
 
   /// Its name in the window's keys (`shortcut-keycap-<id>`).
   final String id;
@@ -311,14 +331,43 @@ final class KeyCap {
   /// key (`characterNamedBy`).
   final LogicalKeyboardKey? heard;
 
-  /// The key a binding names it by — what the app's shortcuts store, the
-  /// window records and its chips write: the key named by the character it
-  /// types, where it is its board's key of that character
+  /// The key the other systems hand the app for it, where theirs is not its
+  /// character's: a key only some boards have, which Flutter calls by its
+  /// code there (「Lang 1」, 「Intl Yen」).
+  ///
+  /// Read off the engine's own key maps (2026-12-29: `KeyCodeMap.g.mm` of
+  /// macOS and of iOS, Android's `KeyboardMap.java`), ❔pressed on none.
+  /// iOS mints 変換 and 無変換 of its own plane: its map has no word for
+  /// them.
+  final Map<TargetPlatform, LogicalKeyboardKey> elsewhere;
+
+  /// The key a binding names it by on [platform]: on Windows its own
+  /// ([_named]); elsewhere the very key it is heard as, no board being told
+  /// there ([KeyboardBoard.ofThisMachine]) — かな is `lang1` on a Mac, the
+  /// key its press hands the app.
+  LogicalKeyboardKey? namedOn(TargetPlatform platform) =>
+      platform == TargetPlatform.windows ? _named : heardOn(platform);
+
+  /// Whether the name Flutter has for [key] — one a system hands the app
+  /// for this cap — is none of the cap's ([KeyboardBoard.printedNameOf]).
+  bool _namedByNoneOfItsOwn(LogicalKeyboardKey key) {
+    final own = key.keyLabel;
+    return characterNamedBy(key) == null &&
+        (own.isEmpty ||
+            elsewhere.containsValue(key) ||
+            (own.runes.length == 1 &&
+                types?.toUpperCase() != own &&
+                label != own));
+  }
+
+  /// The key a binding names it by on Windows — what the app's shortcuts
+  /// store, the window records and its chips write: the key named by the
+  /// character it types, where it is its board's key of that character
   /// ([KeyboardBoard.capTyping]), and otherwise the one [heard] — null with
   /// it. 🚨A KEY IS THE CHARACTER IT TYPES (`pressableForms`): JIS's ^ key
   /// records as `caret`, never as the `quote` Windows hands it as — that
   /// is the US ' key, and a file carries it to a US machine as one.
-  final LogicalKeyboardKey? named;
+  final LogicalKeyboardKey? _named;
 
   /// The characters it types, and typed under Shift.
   final String? types;
@@ -333,13 +382,14 @@ final class KeyCap {
   final bool offOnWindows;
 
   /// The key the app hears for it on [platform]: Windows' as measured
-  /// ([heard]); elsewhere the character it types, where there is one the
-  /// keys are named by (❔not measured — macOS, iOS and Android name a
-  /// key by its layout's character, by their documentation).
+  /// ([heard]); elsewhere the one its engine has for it ([elsewhere]), or
+  /// the character it types, where there is one the keys are named by (❔not
+  /// measured — macOS, iOS and Android name a key by its layout's
+  /// character, by their documentation).
   LogicalKeyboardKey? heardOn(TargetPlatform platform) =>
       platform == TargetPlatform.windows
       ? heard
-      : _keyTyping[types] ?? heard;
+      : elsewhere[platform] ?? _keyTyping[types] ?? heard;
 
   /// Whether the app can be handed it on [platform].
   bool reachesOn(TargetPlatform platform) =>
@@ -366,7 +416,7 @@ final class KeyCap {
   }
 
   /// The key it is pressed as with [held] held, as a binding names it
-  /// ([named]): a modifier's, those modifiers alone. Null where [platform]
+  /// ([namedOn]): a modifier's, those modifiers alone. Null where [platform]
   /// hands the app none.
   SingleActivator? pressedWith(Held held, TargetPlatform platform) {
     if (modifier case final modifier?) {
@@ -378,7 +428,7 @@ final class KeyCap {
         meta: all.meta,
       );
     }
-    final key = named;
+    final key = namedOn(platform);
     return key == null || heardOn(platform) == null
         ? null
         : SingleActivator(
@@ -421,6 +471,7 @@ final class _Laid {
     this.tall = false,
     this.modifier,
     this.offOnWindows = false,
+    this.elsewhere = const {},
   }) : types = null,
        shifted = null;
 
@@ -432,6 +483,7 @@ final class _Laid {
     this.heard, {
     String? label,
     this.width = 1,
+    this.elsewhere = const {},
   }) : label = label ?? types,
        tall = false,
        modifier = null,
@@ -446,7 +498,8 @@ final class _Laid {
       types = null,
       shifted = null,
       modifier = null,
-      offOnWindows = false;
+      offOnWindows = false,
+      elsewhere = const {};
 
   final String? id;
   final String label;
@@ -457,6 +510,7 @@ final class _Laid {
   final String? shifted;
   final CapModifier? modifier;
   final bool offOnWindows;
+  final Map<TargetPlatform, LogicalKeyboardKey> elsewhere;
 }
 
 List<_Laid> _letters(String letters) => [
@@ -598,6 +652,17 @@ final List<_Laid> _pcBottom = [
 /// on ろ).
 const LogicalKeyboardKey _oem102 = LogicalKeyboardKey(0xE2);
 
+/// The two keys beside the space bar as macOS and iOS hand them: かな · 英数
+/// on a Japanese keyboard, 한/영 · 한자 on a Korean one.
+const Map<TargetPlatform, LogicalKeyboardKey> _lang1 = {
+  TargetPlatform.macOS: LogicalKeyboardKey.lang1,
+  TargetPlatform.iOS: LogicalKeyboardKey.lang1,
+};
+const Map<TargetPlatform, LogicalKeyboardKey> _lang2 = {
+  TargetPlatform.macOS: LogicalKeyboardKey.lang2,
+  TargetPlatform.iOS: LogicalKeyboardKey.lang2,
+};
+
 List<List<_Laid>> _rowsOf(KeyboardBoard board) => switch (board) {
   KeyboardBoard.us => _ansiRows(_pcBottom),
   KeyboardBoard.korean => _ansiRows(_koreanBottom),
@@ -611,9 +676,21 @@ final List<_Laid> _koreanBottom = [
   _ctrl('L', 1.25),
   _win('L'),
   _alt('L'),
-  const _Laid.key('Hanja', '한자', LogicalKeyboardKey.lang2, width: 1.25),
+  const _Laid.key(
+    'Hanja',
+    '한자',
+    LogicalKeyboardKey.lang2,
+    width: 1.25,
+    elsewhere: _lang2,
+  ),
   _space(5),
-  const _Laid.key('HanYeong', '한/영', LogicalKeyboardKey.lang1, width: 1.25),
+  const _Laid.key(
+    'HanYeong',
+    '한/영',
+    LogicalKeyboardKey.lang1,
+    width: 1.25,
+    elsewhere: _lang1,
+  ),
   _alt('R'),
   _menu,
   _ctrl('R', 1.25),
@@ -621,7 +698,13 @@ final List<_Laid> _koreanBottom = [
 
 final List<List<_Laid>> _jisRows = [
   [
-    const _Laid.key('Hankaku', '半/全', null, offOnWindows: true),
+    const _Laid.key(
+      'Hankaku',
+      '半/全',
+      null,
+      offOnWindows: true,
+      elsewhere: {TargetPlatform.android: LogicalKeyboardKey.zenkakuHankaku},
+    ),
     ..._digits('!"#\$%&\'() '),
     const _Laid.typing('minus', '-', '=', LogicalKeyboardKey.minus),
     const _Laid.typing('caret', '^', '~', LogicalKeyboardKey.quote),
@@ -631,6 +714,11 @@ final List<List<_Laid>> _jisRows = [
       '|',
       LogicalKeyboardKey.backslash,
       label: '¥',
+      elsewhere: {
+        TargetPlatform.macOS: LogicalKeyboardKey.intlYen,
+        TargetPlatform.iOS: LogicalKeyboardKey.intlYen,
+        TargetPlatform.android: LogicalKeyboardKey.intlYen,
+      },
     ),
     const _Laid.key('BS', 'BS', LogicalKeyboardKey.backspace),
   ],
@@ -648,7 +736,14 @@ final List<List<_Laid>> _jisRows = [
     ),
   ],
   [
-    const _Laid.key('Eisu', '英数', null, width: 1.5, offOnWindows: true),
+    const _Laid.key(
+      'Eisu',
+      '英数',
+      null,
+      width: 1.5,
+      offOnWindows: true,
+      elsewhere: {..._lang2, TargetPlatform.android: LogicalKeyboardKey.eisu},
+    ),
     ..._letters('ASDFGHJKL'),
     const _Laid.typing('semi', ';', '+', LogicalKeyboardKey.equal),
     const _Laid.typing('colon', ':', '*', LogicalKeyboardKey.semicolon),
@@ -658,7 +753,18 @@ final List<List<_Laid>> _jisRows = [
     _shift('L', 2.25),
     ..._letters('ZXCVBNM'),
     ..._usComma,
-    const _Laid.typing('ro', r'\', '_', _oem102, label: 'ろ'),
+    const _Laid.typing(
+      'ro',
+      r'\',
+      '_',
+      _oem102,
+      label: 'ろ',
+      elsewhere: {
+        TargetPlatform.macOS: LogicalKeyboardKey.intlRo,
+        TargetPlatform.iOS: LogicalKeyboardKey.intlRo,
+        TargetPlatform.android: LogicalKeyboardKey.intlRo,
+      },
+    ),
     _shift('R', 1.75),
   ],
   [
@@ -670,10 +776,32 @@ final List<List<_Laid>> _jisRows = [
       '無変換',
       LogicalKeyboardKey(0x0160000001d),
       width: 1.25,
+      elsewhere: {
+        TargetPlatform.iOS: LogicalKeyboardKey(0x0130000008b),
+        TargetPlatform.android: LogicalKeyboardKey.nonConvert,
+      },
     ),
     _space(4),
-    const _Laid.key('Henkan', '変換', LogicalKeyboardKey.convert, width: 1.25),
-    const _Laid.key('Kana', 'かな', LogicalKeyboardKey(0xF2), width: 1.25),
+    const _Laid.key(
+      'Henkan',
+      '変換',
+      LogicalKeyboardKey.convert,
+      width: 1.25,
+      elsewhere: {
+        TargetPlatform.iOS: LogicalKeyboardKey(0x0130000008a),
+        TargetPlatform.android: LogicalKeyboardKey.convert,
+      },
+    ),
+    const _Laid.key(
+      'Kana',
+      'かな',
+      LogicalKeyboardKey(0xF2),
+      width: 1.25,
+      elsewhere: {
+        ..._lang1,
+        TargetPlatform.android: LogicalKeyboardKey.hiraganaKatakana,
+      },
+    ),
     _alt('R'),
     _menu,
     _ctrl('R', 1),
@@ -806,6 +934,7 @@ List<KeyCap> _lay(KeyboardBoard board) {
         width: cap.width,
         tall: cap.tall,
         heard: cap.heard,
+        elsewhere: cap.elsewhere,
         named: cap.heard == null
             ? null
             : keyOf[cap.types] == id
