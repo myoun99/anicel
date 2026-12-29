@@ -9,6 +9,53 @@ part of '../interactive_brush_edit_canvas_view.dart';
 /// holds, and it is one job the stroke only asks two things of — whether
 /// to hold a sample, and which way the stroke set off. It reaches the
 /// State through `_state`, as the stroke does.
+/// ⛔FOR MEASURING ALONE, NEVER TO LAND: what an opening waited for, printed
+/// as it ends, on the OS's own clock in microseconds —
+///
+/// SR o <press stamp> <press heard> <first force read: stamp> <heard>
+///      <first ink let go by: stamp> <heard> <all let go by: stamp> <heard>
+abstract final class _OpeningMarks {
+  static final List<int> _at = [];
+  static int _reads = 0, _firsts = 0;
+
+  static List<int> _now(Duration at) => [
+    at.inMicroseconds,
+    pointerStampMicros(),
+  ];
+
+  static void press(Duration at) {
+    _at
+      ..clear()
+      ..addAll(_now(at));
+    _reads = _firsts = 0;
+  }
+
+  static void read(Duration at) {
+    if (_reads++ == 0 && _at.length == 2) {
+      _at.addAll(_now(at));
+    }
+  }
+
+  static void first(Duration at) {
+    if (_firsts++ == 0 && _at.length >= 2) {
+      while (_at.length < 4) {
+        _at.add(-1);
+      }
+      _at.addAll(_now(at));
+    }
+  }
+
+  static void all(Duration at) {
+    if (_at.isEmpty) {
+      return;
+    }
+    first(at);
+    // ignore: avoid_print
+    print('SR o ${[..._at, ..._now(at)].join(' ')}');
+    _at.clear();
+  }
+}
+
 class _BrushEditOpening {
   _BrushEditOpening(this._state);
 
@@ -160,6 +207,7 @@ class _BrushEditOpening {
     }
     if (_awaitsAReading) {
       _waiting = _Wait(since: taken.at)..samples.add(press);
+      _OpeningMarks.press(taken.at);
       return;
     }
     paintPress();
@@ -176,6 +224,9 @@ class _BrushEditOpening {
   }) {
     final opens = _pressureUnread;
     _takeTheReadings(read, penPosition: taken.position);
+    if (opens && !_pressureUnread) {
+      _OpeningMarks.read(taken.at);
+    }
     final sample = _waitingSample(paint, taken, opens: opens);
     final lands = _landing?.holds(sample) ?? false;
     final held =
@@ -194,6 +245,7 @@ class _BrushEditOpening {
       return true;
     }
     held.samples.removeLast();
+    _OpeningMarks.all(taken.at);
     _paintWaiting();
     return false;
   }
@@ -274,6 +326,7 @@ class _BrushEditOpening {
       return;
     }
     final ready = waiting.letGo(known, heardAt: heardAt);
+    _OpeningMarks.first(heardAt);
     waiting.own += _takeRecordedPressures(ready);
     ready.forEach(_paintWaited);
   }
