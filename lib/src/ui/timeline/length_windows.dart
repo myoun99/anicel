@@ -11,12 +11,14 @@ import '../text/app_strings.dart';
 import 'frame_count_window.dart' show askFrameCount;
 
 /// [cut]'s length asked for — where its end line stands — and set there by
-/// the line's own drag (`EdgeDragVerbs.setCutLength`).
+/// the line's own drag (`EdgeDragVerbs.setCutLength`), [through] what goes
+/// with it.
 Future<void> askCutLength(
   BuildContext context,
   EditorSessionManager session,
-  Cut cut,
-) async {
+  Cut cut, {
+  void Function(VoidCallback set) through = _alone,
+}) async {
   final end = await askFrameCount(
     context,
     session,
@@ -26,7 +28,7 @@ Future<void> askCutLength(
     initialCount: cut.duration,
   );
   if (end != null) {
-    session.edgeDrag.setCutLength(cut, end);
+    through(() => session.edgeDrag.setCutLength(cut, end));
   }
 }
 
@@ -37,8 +39,9 @@ Future<void> askContePanelLength(
   BuildContext context,
   EditorSessionManager session,
   Cut cut,
-  int frame,
-) async {
+  int frame, {
+  void Function(VoidCallback set) through = _alone,
+}) async {
   final row = storyboardLayerForCut(cut);
   final own = conteOwnFrameAt(cut, frame);
   if (row == null || own == null) {
@@ -61,10 +64,14 @@ Future<void> askContePanelLength(
     initialCount: panel.length,
   );
   if (length != null && length > 0 && length != panel.length) {
-    session.edgeDrag.setBlockLength(
-      row.id,
-      start: panel.startIndex,
-      length: length,
+    through(
+      () => session.edgeDrag.setBlockLength(
+        row.id,
+        start: panel.startIndex,
+        length: length,
+      ),
     );
   }
 }
+
+void _alone(VoidCallback set) => set();

@@ -458,15 +458,20 @@ class _ConteTabHostState extends State<ConteTabHost> {
     _selectCell(cell);
     unawaited(
       whole
-          ? askCutLength(context, _session, cut)
+          ? askCutLength(context, _session, cut, through: _ridingLines)
           : askContePanelLength(
               context,
               _session,
               cut,
               cell.source.startFrame,
+              through: _ridingLines,
             ),
     );
   }
+
+  /// A length set on the paper takes the lines after it along.
+  void _ridingLines(VoidCallback set) =>
+      _session.contePanels.ridingLines('Set comma exposure', set);
 
   /// The ＋ at a cut's foot: one panel more, stood on.
   void _addPanel(CutId cutId) {
