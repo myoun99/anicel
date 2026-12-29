@@ -90,7 +90,7 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use crate::device::{Engine, Sent, WAIT_LIMIT, answered_within, let_go_unwaited};
+use crate::device::{Engine, Sent, answered_within, let_go_unwaited, open_limit};
 use crate::fail;
 
 /// Where the GPU is waited for by wgpu alone (`windows::Signal`): no screen
@@ -198,7 +198,7 @@ pub extern "C" fn gpu_engine_compile_shaders_as(model: u32) {
 }
 
 /// The adapters the engine may open on, through the platform's backend —
-/// asked of the driver within [`WAIT_LIMIT`], or none and why
+/// asked of the driver within [`open_limit`], or none and why
 /// ([`answered_within`]: the driver lists them inside
 /// `enumerate_adapters`, whose future is ready already, as it opens a
 /// device). 🗣️관제 2026-11-25 13:17 (card
@@ -207,7 +207,7 @@ pub extern "C" fn gpu_engine_compile_shaders_as(model: u32) {
 /// 2026-11-25.
 pub(crate) fn adapters(instance: &wgpu::Instance) -> Option<Vec<wgpu::Adapter>> {
     let asked = instance.clone();
-    match answered_within(WAIT_LIMIT, move || {
+    match answered_within(open_limit(), move || {
         pollster::block_on(asked.enumerate_adapters(native::BACKENDS))
     }) {
         Ok(adapters) => Some(adapters),
@@ -223,7 +223,7 @@ pub(crate) fn adapters(instance: &wgpu::Instance) -> Option<Vec<wgpu::Adapter>> 
 /// GPUs, the driver of the one the app never draws on too.
 pub(crate) fn adapter_of(instance: &wgpu::Instance, luid: u64) -> Option<Option<wgpu::Adapter>> {
     let asked = instance.clone();
-    match answered_within(WAIT_LIMIT, move || native::adapter_of(&asked, luid)) {
+    match answered_within(open_limit(), move || native::adapter_of(&asked, luid)) {
         Ok(adapter) => Some(adapter),
         Err(why) => fail(format!("the driver did not open adapter {luid:#x}: {why}")),
     }

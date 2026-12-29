@@ -164,7 +164,7 @@ const ON_THEIR_CALLERS: [(&str, &str); 28] = [
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 24] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 25] = [
     (
         "says to the system's compositor where a picture laid before stands \
          (`display::Over`), under a turn of the compositor's device that nothing holds past \
@@ -241,6 +241,10 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 24] = [
     (
         "the shader model the engines opened after compile for",
         &["gpu_engine_compile_shaders_as"],
+    ),
+    (
+        "how long the engines opened after wait for their driver's answers",
+        &["gpu_engine_debug_opens_within", "gpu_engine_debug_open_limit"],
     ),
     (
         "a count the crate keeps of the bytes of its things",

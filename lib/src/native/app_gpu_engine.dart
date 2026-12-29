@@ -681,6 +681,9 @@ GpuEngine Function() _opener() {
     appShaderFolder(),
     rememberingPasses: debugAppShaderFolder == null,
   );
+  if (debugAppGpuEngineOpensWithin case final limit?) {
+    GpuEngine.debugOpensWithin(limit);
+  }
   return debugAppGpuEngineOpener ?? switch (debugGpuAdapterChoice) {
     GpuAdapterChoice.flutters => GpuEngine.onFlutterAdapter,
     GpuAdapterChoice.first => GpuEngine.onFirstAdapter,
@@ -776,6 +779,12 @@ String appShaderFolder() =>
 /// an engine keeps names an empty one.
 @visibleForTesting
 String? debugAppShaderFolder;
+
+/// Test seam: how long the engines opened from then on wait for each answer
+/// of the driver's ([GpuEngine.debugOpensWithin]); null, the app's own
+/// thirty seconds.
+@visibleForTesting
+Duration? debugAppGpuEngineOpensWithin;
 
 /// Opens [appGpuEngine] off this isolate ([GpuEngine.opening]) — at once
 /// where it is open already — and tells [appGpuEngineOpen]. The app asks

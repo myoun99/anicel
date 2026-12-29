@@ -229,6 +229,12 @@ external void keepShadersIn(Pointer<Uint8> folder, int length, int remembers);
 @Native<Void Function(Uint32)>(symbol: 'gpu_engine_compile_shaders_as')
 external void compileShadersAs(int model);
 
+@Native<Void Function(Uint32)>(symbol: 'gpu_engine_debug_opens_within')
+external void debugOpensWithin(int seconds);
+
+@Native<Uint32 Function()>(symbol: 'gpu_engine_debug_open_limit')
+external int debugOpenLimit();
+
 @Native<Pointer<Engine> Function(Uint64)>(symbol: 'gpu_engine_open')
 external Pointer<Engine> engineOpen(int luid);
 

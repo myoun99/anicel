@@ -26,6 +26,36 @@ use crate::{copy_out, fail, last_error, platform, put_last_error, take_last_erro
 // from the Surface's slowest waits, as the reading watch's three seconds were.
 pub(crate) const WAIT_LIMIT: Duration = Duration::from_secs(30);
 
+/// How long the engines opened from now on wait for the driver to list its
+/// adapters and to open a device, in seconds: [`WAIT_LIMIT`], but where a
+/// test run says another ([`gpu_engine_debug_opens_within`]).
+static OPENS_WITHIN: AtomicU64 = AtomicU64::new(WAIT_LIMIT.as_secs());
+
+/// [`OPENS_WITHIN`], as each ask of a driver at the open waits.
+pub(crate) fn open_limit() -> Duration {
+    Duration::from_secs(OPENS_WITHIN.load(Ordering::Relaxed))
+}
+
+/// Test seam: has each engine opened from now on wait `seconds` for each
+/// answer of its driver's; 0, the app's own [`WAIT_LIMIT`].
+///
+/// A test run stands at Idle beside others, and the driver's answer is work
+/// of the process that asks: with the machine full it has come past the
+/// app's thirty seconds, and the same test asked again was green (card
+/// an-engine-test-waits-30-s-for-the-adapters-under-load). ⛔The app's own
+/// limit stays: a user before a screen is told by name.
+#[unsafe(no_mangle)]
+pub extern "C" fn gpu_engine_debug_opens_within(seconds: u32) {
+    let seconds = if seconds == 0 { WAIT_LIMIT.as_secs() } else { u64::from(seconds) };
+    OPENS_WITHIN.store(seconds, Ordering::Relaxed);
+}
+
+/// [`open_limit`], in seconds, for the test of who says it.
+#[unsafe(no_mangle)]
+pub extern "C" fn gpu_engine_debug_open_limit() -> u32 {
+    open_limit().as_secs() as u32
+}
+
 /// The bytes of what stands in for a page given back ([`Engine::no_page`]):
 /// a word, the least a buffer is.
 pub(crate) const NO_PAGE_BYTES: u64 = 4;
@@ -1319,7 +1349,7 @@ impl Engine {
         let required_features =
             (adapter.features() & wgpu::Features::BGRA8UNORM_STORAGE) | stamps.unwrap_or_default();
         let asked = adapter.clone();
-        let opened = answered_within(WAIT_LIMIT, move || {
+        let opened = answered_within(open_limit(), move || {
             pollster::block_on(asked.request_device(&wgpu::DeviceDescriptor {
                 label: Some("gpu_engine"),
                 required_features,
@@ -2562,7 +2592,7 @@ fn polled(
 /// What `asked` answers, asked on a thread of its own and waited for till
 /// `limit` — past that, why not, the thread left to end as `asked` does.
 ///
-/// 🚨THE DRIVER OPENS A DEVICE WITHIN [`WAIT_LIMIT`] OR THE OPEN FAILS BY
+/// 🚨THE DRIVER OPENS A DEVICE WITHIN [`open_limit`] OR THE OPEN FAILS BY
 /// NAME (card the-ui-isolate-still-waits-for-the-gpu-in-places, 관제
 /// 2026-11-25 11:2x: 「같은 한도 · 같은 보고로」) — the wait for the GPU's
 /// law ([`Poll::within`]: 「멈춘 화면보다 이름 있는 실패」, 관제 2026-11-08).
@@ -5632,6 +5662,17 @@ mod tests {
         assert_eq!(super::answered_within(Duration::from_secs(5), || 7), Ok(7));
         let panicked = super::answered_within(Duration::from_secs(5), || -> u8 { panic!("asked") });
         assert_eq!(panicked, Err("the call panicked".to_owned()));
+    }
+
+    #[test]
+    fn an_open_waits_the_apps_thirty_seconds_or_what_a_test_run_said() {
+        use std::time::Duration;
+        assert_eq!(super::open_limit(), Duration::from_secs(30));
+        // More than the app's: the other tests open their engines meanwhile.
+        super::gpu_engine_debug_opens_within(75);
+        assert_eq!(super::open_limit(), Duration::from_secs(75));
+        super::gpu_engine_debug_opens_within(0);
+        assert_eq!(super::open_limit(), super::WAIT_LIMIT);
     }
 
     #[test]

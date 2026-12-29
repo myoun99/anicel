@@ -518,6 +518,18 @@ class GpuEngine {
   /// (tool/release_build.sh): the app compiles for its device's model.
   static void compileShadersAs(int? model) => rust.compileShadersAs(model ?? 0);
 
+  /// Test seam: has each engine opened from now on wait [limit] for each
+  /// answer of its driver's; null, the app's own (rust/src/device.rs,
+  /// `gpu_engine_debug_opens_within` has why a test run asks for more).
+  /// Said by the app's opener, which opens a test's engines too.
+  static void debugOpensWithin(Duration? limit) =>
+      rust.debugOpensWithin(limit?.inSeconds ?? 0);
+
+  /// How long an engine opened now waits for each answer of its driver's.
+  @visibleForTesting
+  static Duration get debugOpenLimit =>
+      Duration(seconds: rust.debugOpenLimit());
+
   /// 🚨Asked only through [_Held.ofIt], as a pool and a screen are: what
   /// still holds this engine once it is closed — a picture made on it, a
   /// told answer on its way — is refused by name, and reads no freed
