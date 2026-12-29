@@ -1,5 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/exposure_instruction.dart';
+import 'package:anicel/src/models/exposure_memo.dart';
+import 'package:anicel/src/models/frame.dart' show InbetweenMark;
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+
+import '../helpers/run_edge_fixtures.dart';
 
 /// 🚨WHAT THE TIMELINE READER REFUSES.
 ///
@@ -130,6 +137,75 @@ void main() {
 
     expect(layer.timeline[0]!.length, 2);
     expect(layer.timeline[2]!.length, 1);
+  });
+
+  test('…and what stood past its new end goes with it: its dots, its '
+      'markers and a synced row\'s', () {
+    final marks = [
+      for (final at in [1, 5]) {'at': at},
+    ];
+    final block = readWith([
+      {
+        'index': 0,
+        'exposure': {
+          ...drawing('a', length: 9),
+          'breakdown': [1, 5],
+          'markers': marks,
+          'mirrorMarkers': [
+            {
+              'cel': {'value': 'x'},
+              'markers': marks,
+            },
+          ],
+          'memo': const ExposureMemo(note: 'here').toJson(),
+        },
+      },
+      {'index': 2, 'exposure': drawing('b')},
+    ]).timeline[0]!;
+
+    expect(block.breakdownOffsets, [1]);
+    expect(block.markers.keys, [1]);
+    expect(block.mirrorMarkers.values.single.keys, [1]);
+    expect(block.memo?.note, 'here');
+  });
+
+  test("a ghost's entry reads as an edit of its run lays it: its dots, and "
+      'nothing authored on a block', () {
+    final block = readWith([
+      {
+        'index': 0,
+        'exposure': {
+          ...drawing('a', length: 4),
+          'ghostOf': endHoldGhost.toJson(),
+          'breakdown': [1],
+          'markers': [
+            {'at': 1},
+          ],
+          'mirrorMarkers': [
+            {
+              'cel': {'value': 'x'},
+              'markers': [
+                {'at': 1},
+              ],
+            },
+          ],
+          'memo': const ExposureMemo(note: 'here').toJson(),
+          'instruction': const ExposureInstruction(instructionId: 'pan').toJson(),
+          'startEdge': holdMark.toJson(),
+          'endEdge': holdMark.toJson(),
+        },
+      },
+    ]).timeline[0]!;
+
+    expect(
+      block,
+      const TimelineExposure.drawing(
+        FrameId('a'),
+        length: 4,
+        ghostOf: endHoldGhost,
+        breakdownMarks: {1: InbetweenMark.two},
+      ),
+    );
   });
 
   test('⛔a timeline that is neither a list nor an object is refused', () {
