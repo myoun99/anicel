@@ -159,6 +159,7 @@ import 'widgets/app_scrollbar.dart';
 import 'widgets/face_ink_well.dart';
 import 'widgets/lifting_button.dart';
 import 'widgets/live_sheet.dart';
+import 'widgets/panel_flyout.dart' show PanelFlyoutChoices;
 import 'widgets/superellipse_clip.dart';
 import 'widgets/tick_layer.dart';
 import 'widgets/strip_pill.dart';

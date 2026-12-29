@@ -242,8 +242,13 @@ String secondsPlusFramesLabel(int frames, int framesPerSecond) {
 
 /// A count of [frames] as a timecode, `00:00:02:03` — hours, minutes,
 /// seconds and frames, counted at the base as every surface counts
-/// ([ProjectFrameRate]): a 23.976 timeline counts 24 to a second.
-String timecodeLabel(int frames, int framesPerSecond) {
+/// ([ProjectFrameRate]): a 23.976 timeline counts 24 to a second. A second's
+/// frames read from [framesFrom], as a place on the ruler reads its first.
+String timecodeLabel(
+  int frames,
+  int framesPerSecond, {
+  int framesFrom = 0,
+}) {
   final (:seconds, frames: left) = durationSecondsAndFrames(
     frames,
     framesPerSecond,
@@ -252,7 +257,7 @@ String timecodeLabel(int frames, int framesPerSecond) {
     seconds ~/ 3600,
     seconds ~/ 60 % 60,
     seconds % 60,
-    left,
+    framesFrom + left,
   ].map((part) => '$part'.padLeft(2, '0')).join(':');
 }
 

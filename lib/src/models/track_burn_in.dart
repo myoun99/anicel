@@ -1,4 +1,4 @@
-import 'project_frame_rate.dart' show durationSecondsAndFrames;
+import 'project_frame_rate.dart' show timecodeLabel;
 import 'se_name_tag.dart';
 import 'transform_track.dart';
 
@@ -83,12 +83,5 @@ String burnInPlaceLine(String cutName, int panel) => 'Cut $cutName - p$panel';
 /// `hours:minutes:seconds:frames`, its frames counted from 1 as the ruler
 /// counts them over the timeline — the first of a cut is `00:00:00:01`, the
 /// user's own writing of it (I-234).
-String burnInClock(int frame, int framesPerSecond) {
-  final (:seconds, :frames) = durationSecondsAndFrames(frame, framesPerSecond);
-  return [
-    seconds ~/ 3600,
-    seconds ~/ 60 % 60,
-    seconds % 60,
-    frames + 1,
-  ].map((part) => '$part'.padLeft(2, '0')).join(':');
-}
+String burnInClock(int frame, int framesPerSecond) =>
+    timecodeLabel(frame, framesPerSecond, framesFrom: 1);

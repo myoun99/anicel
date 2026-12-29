@@ -989,9 +989,11 @@ class _WorkspaceTabs {
           minContentHeight: StopwatchPanel.minContentHeight,
           sill: (context) => PanelSill(
             keyValue: 'stopwatch',
-            settings: () => stopwatchUnitEntries(
-              _state._stopwatchUnit.value,
-              _state._setStopwatchUnit,
+            settings: () => StopwatchUnit.values.asFlyoutChoices(
+              current: _state._stopwatchUnit.value,
+              keyPrefix: 'stopwatch-unit-',
+              labelOf: (unit) => unit.label,
+              onPicked: _state._setStopwatchUnit,
             ),
           ),
           builder: (context) => ValueListenableBuilder<StopwatchUnit>(
