@@ -8,6 +8,7 @@ import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/services/commands/convert_to_linked_cut_plan.dart'
     show LayerMergeResolution;
@@ -45,6 +46,7 @@ void main() {
               blendMode: LayerBlendMode.multiply,
               isVisible: false,
               clipsToBelow: true,
+              layerColor: LayerColor(main: 0xFFFF0000),
             ),
           ),
         ],

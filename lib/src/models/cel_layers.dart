@@ -2,22 +2,29 @@ import '../core/collection_equality.dart';
 import '../core/frozen_collections.dart';
 import 'frame_id.dart' show PictureId;
 import 'layer_blend_mode.dart';
+import 'layer_color.dart';
 
 /// How a cel's layer, a folder of them or the cel itself is laid: what the
 /// timeline's rows are laid by too, and named as they are.
+///
+/// `layerColor`: the colour it shows in (`Layer.layerColor`), a folder's
+/// over every one it holds. A CLIP STUDIO file wears one on the layers
+/// inside its cels: red, blue and green over its roughs and corrections.
 typedef CelLaying = ({
   double opacity,
   LayerBlendMode blendMode,
   bool isVisible,
   bool clipsToBelow,
+  LayerColor? layerColor,
 });
 
-/// Laid as drawn: whole, normal, shown, cut by nothing.
+/// Laid as drawn: whole, normal, shown, cut by nothing, in its own colours.
 const CelLaying laidPlain = (
   opacity: 1.0,
   blendMode: LayerBlendMode.normal,
   isVisible: true,
   clipsToBelow: false,
+  layerColor: null,
 );
 
 /// One thing standing in a cel ([CelLayers]): a layer with a picture, or a

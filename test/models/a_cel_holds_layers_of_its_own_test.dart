@@ -6,6 +6,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 
 /// 🗣️유저 2026-12-29 (card a-cel-holds-layers-of-its-own): 「셀안에 별개로
@@ -16,6 +17,14 @@ void main() {
     blendMode: LayerBlendMode.normal,
     isVisible: true,
     clipsToBelow: false,
+    layerColor: null,
+  );
+  const red = (
+    opacity: 1.0,
+    blendMode: LayerBlendMode.normal,
+    isVisible: true,
+    clipsToBelow: false,
+    layerColor: LayerColor(main: 0xFFFF0000),
   );
   final folded = CelLayers(
     nodes: [
@@ -111,6 +120,7 @@ void main() {
         CelLayers(nodes: const [CelLayer(number: 1, name: 'line')]),
         CelLayers(nodes: const [CelLayer(number: 2)]),
         CelLayers(nodes: const [CelLayer.first], laying: half),
+        CelLayers(nodes: const [CelLayer(number: 1, laying: red)]),
         CelLayers(nodes: const [CelLayer.first], made: 2),
         CelLayers(nodes: const []),
       ]) {
