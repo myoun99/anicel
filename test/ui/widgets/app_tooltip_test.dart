@@ -2,6 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
@@ -248,6 +250,42 @@ void main() {
     );
     expect(ours, theirs);
   });
+
+  for (final language in AppLanguage.values) {
+    testWidgets('🚨a long one breaks into lines instead of running across '
+        'the window (${language.name})', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1600, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final long = AppStrings.of(language).inputPenByItsReportsHelp;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: Center(child: AppTooltip(message: long, child: box(0))),
+          ),
+        ),
+      );
+      final mouse = await mouseAt(tester, Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('box-0'))));
+      await settleTooltip(tester);
+
+      final words = find.text(long);
+      expect(shows(tester, long), isTrue);
+      final window = tester.getSize(
+        find.ancestor(of: words, matching: find.byType(Container)).first,
+      );
+      expect(window.width, lessThanOrEqualTo(AppTooltipLook.widest));
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: words, matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(
+        window.height,
+        greaterThan(3 * 12),
+        reason: 'all of it is there, a line under another',
+      );
+    });
+  }
 
   testWidgets("a screen reader hears it as Flutter's", (tester) async {
     final handle = tester.ensureSemantics();

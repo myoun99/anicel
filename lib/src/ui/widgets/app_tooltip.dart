@@ -35,10 +35,11 @@ import '../input/value_control_pointers.dart' show pointerDragTookAStep;
 /// ⛔The rules are Flutter's — the hover, the nesting (only the innermost
 /// tooltip shows), the long press, the fade, the position and the Material
 /// look from [TooltipTheme] ([AppTooltipLook]). Changing any of it here is
-/// changing the app's tooltip, not fixing a cost. ★The app changed two of
+/// changing the app's tooltip, not fixing a cost. ★The app changed three of
 /// them on purpose, each by its card: the long press is deaf to the arena
-/// ([_LongPressHeardPastTheArena]), and a pointer held down hovers nothing
-/// ([_HeldOver]).
+/// ([_LongPressHeardPastTheArena]), a pointer held down hovers nothing
+/// ([_HeldOver]), and a long tooltip breaks into lines
+/// ([AppTooltipLook.widest]).
 class AppTooltip extends SingleChildRenderObjectWidget {
   const AppTooltip({
     super.key,
@@ -371,6 +372,7 @@ final class AppTooltipLook {
       // Flutter's TooltipState reads the deprecated height the same way.
       // ignore: deprecated_member_use
       minHeight: tooltipTheme.height ?? _defaultTooltipHeight(platform),
+      maxWidth: widest,
     );
     return AppTooltipLook._(
       box: (message) => _TooltipBox(
@@ -411,6 +413,15 @@ final class AppTooltipLook {
           _defaultEnableFeedback,
     );
   }
+
+  /// The widest a tooltip is: some thirty kana to a line, some sixty Latin
+  /// letters.
+  ///
+  /// ↩️Only the window bounded it, as it does Flutter's: five sentences of
+  /// the Input settings ran 1460 of a 1600 px window in one line (card
+  /// a-long-tooltip-runs-as-one-line-across-the-window, 2026-12-28).
+  @visibleForTesting
+  static const double widest = 360.0;
 
   static const double _defaultVerticalOffset = 24.0;
   static const bool _defaultPreferBelow = true;
