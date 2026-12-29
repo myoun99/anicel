@@ -24,6 +24,23 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/viewer_ink_keys.dart';
 import 'package:anicel/src/services/persistence/cel_places.dart';
 
+/// A project that throws where a walk of it begins.
+class _NeverWalked extends Project {
+  _NeverWalked()
+    : super(
+        id: const ProjectId('p'),
+        name: 'P',
+        createdAt: DateTime.utc(2026, 9, 15),
+        tracks: const [],
+      );
+
+  @override
+  List<MediaAsset> get mediaAssets => throw UnimplementedError();
+
+  @override
+  Iterable<Track> get tracksOfEveryTimeline => throw UnimplementedError();
+}
+
 /// 🚨★★★A SAVE THAT COULD NOT CARRY PICTURES SAYS WHICH (C-save-percent).
 ///
 /// 유저 2026-09-11: the notice said a picture was lost, and nothing on
@@ -390,6 +407,76 @@ void main() {
         'viewer Conte',
         'gone',
       ],
+    );
+  });
+
+  test('🚨★★★only the drawings asked for are named, and for nothing the '
+      'project is not walked — every export and every save asks at its end', () {
+    int namedBy(List<BrushFrameKey> keys) {
+      final before = RowDrawingPlaces.debugNamed;
+      celPlacesByKey(project, keys);
+      return RowDrawingPlaces.debugNamed - before;
+    }
+
+    expect(celPlacesByKey(_NeverWalked(), const []), isEmpty);
+    expect(
+      () => celPlacesByKey(_NeverWalked(), [drawn('c1', 'a', 'a2')]),
+      throwsUnimplementedError,
+      reason: 'premise: a project that is walked says so',
+    );
+    expect(namedBy([drawn('c1', 'a', 'a2')]), 1);
+    expect(
+      namedBy([drawn('c1', 'a', 'a1'), drawn('c2', 'b', 'b1')]),
+      2,
+      reason: 'the other drawings of a row asked of are not',
+    );
+    expect(namedBy([envelopeInkBoxKey(const CutId('c2'), 'memo')]), 0);
+    expect(
+      namedBy([conteInkRowKey(const CutId('c1'), 'ink-a')]),
+      2,
+      reason: 'the two blocks of its cut that are written on',
+    );
+  });
+
+  test('a handwriting several blocks show is found at the first of them', () {
+    final again = project.copyWith(
+      tracks: [
+        Track(
+          id: const TrackId('t'),
+          name: 'Track 1',
+          cuts: [
+            cut('c1', '1', [
+              layer(
+                'sb',
+                'SB',
+                [frame('sb1', '2')],
+                kind: LayerKind.storyboard,
+                timeline: {
+                  4: sb1Block(8, 'ink-a'),
+                  12: sb1Block(8, 'ink-a'),
+                },
+              ),
+            ]),
+          ],
+        ),
+      ],
+    );
+    expect(
+      celPlacesOf(again, [
+        conteInkRowKey(const CutId('c1'), 'ink-a'),
+      ]).map(said),
+      ['conte row 1/2@4'],
+    );
+  });
+
+  test('drawings and the writing over them, asked for together', () {
+    expect(
+      placesOf([
+        conteInkRowKey(const CutId('c1'), 'ink-b'),
+        drawn('c1', 'sb', 'sb1'),
+        drawn('c1', 'a', 'a1'),
+      ]),
+      ['drawing 1/A/1', 'drawing 1/SB/2', 'conte row 1/2@16'],
     );
   });
 

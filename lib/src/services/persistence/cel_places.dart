@@ -1,4 +1,5 @@
 import 'package:collection/collection.dart' show IterableExtension;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_bank_lanes.dart' show laneBlockStarts;
@@ -111,12 +112,19 @@ final class RowDrawingPlaces {
   final Layer _layer;
   late final _blockStarts = laneBlockStarts(_layer.timeline);
 
-  DrawingCelPlace of(Frame frame) => DrawingCelPlace(
-    owner: _owner,
-    layerName: _layer.name,
-    celName: celNumberOrMark(frame, kind: _layer.kind),
-    blockStarts: _blockStarts[frame.id] ?? const [],
-  );
+  /// How many drawings have been named so far.
+  @visibleForTesting
+  static int debugNamed = 0;
+
+  DrawingCelPlace of(Frame frame) {
+    debugNamed += 1;
+    return DrawingCelPlace(
+      owner: _owner,
+      layerName: _layer.name,
+      celName: celNumberOrMark(frame, kind: _layer.kind),
+      blockStarts: _blockStarts[frame.id] ?? const [],
+    );
+  }
 }
 
 /// Conte handwriting of one storyboard block: its cut, the drawing the block
@@ -176,11 +184,21 @@ final class GoneCelPlace extends CelPlace {
 /// ([projectLayersWithOwners]), then the ink over storyboard drawings, in
 /// envelopes and on timesheets by cut, on the files the viewers wrote on —
 /// and last, what holds no place.
+///
+/// 🚨★★★**ONLY WHAT IS ASKED FOR IS NAMED, AND FOR NOTHING THE PROJECT IS NOT
+/// WALKED.** Every export and every save ends by asking where the pictures it
+/// went without are — none, but for once in a long while. ↩️Each drawing of
+/// the project was named to answer it: 🔬42–66 ms of the screen's thread as a
+/// run out of a film of 350 cuts ended (서피스 2026-12-30, card
+/// the-export-window-stands-as-a-run-of-a-long-film-ends).
 List<(BrushFrameKey, CelPlace)> celPlacesByKey(
   Project project,
   Iterable<BrushFrameKey> keys,
 ) {
-  final index = _CelPlaceIndex(project);
+  if (keys.isEmpty) {
+    return const [];
+  }
+  final index = _CelPlaceIndex(project, keys);
   final found = [for (final key in keys) (key, index.placeOf(key))]
     ..sort((a, b) {
       final byPlane = a.$2.plane.index.compareTo(b.$2.plane.index);
@@ -193,10 +211,19 @@ enum _Plane { drawing, conteRow, envelope, timesheet, viewer, gone }
 
 typedef _Found = ({_Plane plane, int position, CelPlace place});
 
-/// Every place [celPlacesByKey] can answer with, found by the ids a key
+/// The places [celPlacesByKey] answers [keys] with, found by the ids a key
 /// carries — one walk of the project.
 class _CelPlaceIndex {
-  _CelPlaceIndex(Project project) {
+  _CelPlaceIndex(Project project, Iterable<BrushFrameKey> keys) {
+    final asked = <LayerId, Set<FrameId>>{};
+    final cutsWrittenOn = <CutId>{};
+    for (final key in keys) {
+      if (isConteInkRowKey(key)) {
+        cutsWrittenOn.add(key.cutId);
+      } else {
+        (asked[key.layerId] ??= {}).add(_drawingOf(key));
+      }
+    }
     for (final asset in project.mediaAssets) {
       if (asset.carriedAs?.token case final carry?) {
         _viewers[carry] = (
@@ -208,7 +235,7 @@ class _CelPlaceIndex {
     }
     for (final owned in projectLayersWithOwners(project)) {
       final cut = owned.cut;
-      final owner = placeOwnerOf(project, track: owned.track, cut: cut);
+      late final owner = placeOwnerOf(project, track: owned.track, cut: cut);
       if (cut != null) {
         _envelopes[cut.id] ??= (
           plane: _Plane.envelope,
@@ -221,37 +248,52 @@ class _CelPlaceIndex {
           place: TimesheetInkPlace(owner),
         );
       }
-      final drawings = <FrameId, DrawingCelPlace>{};
-      final row = RowDrawingPlaces(owner: owner, layer: owned.layer);
-      for (final frame in owned.layer.frames) {
-        final drawing = row.of(frame);
-        _drawings[(owned.layer.id, frame.id)] = (
+      if (asked[owned.layer.id] case final frames?) {
+        _layDrawings(owned.layer, owner, frames);
+      }
+      if (cut != null && cutsWrittenOn.contains(cut.id)) {
+        _layWritings(owned.layer, owner, cut.id);
+      }
+    }
+  }
+
+  /// The drawings [asked] of [layer].
+  void _layDrawings(Layer layer, PlaceOwner owner, Set<FrameId> asked) {
+    final row = RowDrawingPlaces(owner: owner, layer: layer);
+    for (final frame in layer.frames) {
+      if (asked.contains(frame.id)) {
+        _drawings[(layer.id, frame.id)] = (
           plane: _Plane.drawing,
           position: _drawings.length,
-          place: drawing,
-        );
-        drawings[frame.id] = drawing;
-      }
-      // A block's handwriting, over the drawing the block shows.
-      for (final MapEntry(key: start, value: exposure)
-          in owned.layer.timeline.entries) {
-        final inkId = exposure.memo?.inkId ?? '';
-        final drawing = drawings[exposure.frameId];
-        if (cut == null || inkId.isEmpty || drawing == null) {
-          continue;
-        }
-        // The first that shows it: what a hold or a repeat projects of a
-        // block comes after it.
-        _rows[(cut.id, inkId)] ??= (
-          plane: _Plane.conteRow,
-          position: _rows.length,
-          place: ConteRowInkPlace(
-            owner: owner,
-            celName: drawing.celName,
-            blockStart: start,
-          ),
+          place: row.of(frame),
         );
       }
+    }
+  }
+
+  /// The handwriting of [layer]'s blocks, each over the drawing its block
+  /// shows, in the cut [cutId].
+  void _layWritings(Layer layer, PlaceOwner owner, CutId cutId) {
+    final row = RowDrawingPlaces(owner: owner, layer: layer);
+    final frames = {for (final frame in layer.frames) frame.id: frame};
+    for (final MapEntry(key: start, value: exposure)
+        in layer.timeline.entries) {
+      final inkId = exposure.memo?.inkId ?? '';
+      final frame = frames[exposure.frameId];
+      if (inkId.isEmpty || frame == null) {
+        continue;
+      }
+      // The first that shows it: what a hold or a repeat projects of a
+      // block comes after it.
+      _rows[(cutId, inkId)] ??= (
+        plane: _Plane.conteRow,
+        position: _rows.length,
+        place: ConteRowInkPlace(
+          owner: owner,
+          celName: row.of(frame).celName,
+          blockStart: start,
+        ),
+      );
     }
   }
 
@@ -261,8 +303,12 @@ class _CelPlaceIndex {
   final _timesheets = <CutId, _Found>{};
   final _viewers = <String, _Found>{};
 
-  /// A movie's by the drawing its block holds ([movieCelOf]): the pictures
-  /// of its span are one file's, on one block.
+  /// The drawing [key]'s picture is found by — a movie's, the one its block
+  /// holds ([movieCelOf]): the pictures of its span are one file's, on one
+  /// block.
+  static FrameId _drawingOf(BrushFrameKey key) =>
+      movieCelOf(key.frameId)?.held ?? key.frameId;
+
   _Found placeOf(BrushFrameKey key) {
     final found = isConteInkRowKey(key)
         ? _rows[(key.cutId, conteInkRowIdOf(key)!)]
@@ -272,10 +318,7 @@ class _CelPlaceIndex {
         ? _timesheets[key.cutId]
         : isViewerInkKey(key)
         ? _viewers[viewerInkCarryOf(key)]
-        : _drawings[(
-            key.layerId,
-            movieCelOf(key.frameId)?.held ?? key.frameId,
-          )];
+        : _drawings[(key.layerId, _drawingOf(key))];
     return found ??
         (plane: _Plane.gone, position: 0, place: const GoneCelPlace());
   }
