@@ -137,13 +137,37 @@ class EngineFramePicture extends ChangeNotifier {
 
   /// Laid as [lay] asks, before it is handed to anyone: over [film] where
   /// it is laid over one that is there, and for the canvas it stands for,
-  /// if any ([EngineStackScreen.composeOver]).
-  Future<void> _laidAs(_Lay<Object> lay, EngineFramePicture? film) {
+  /// if any ([EngineStackScreen.composeOver]) — a part at a time where
+  /// [next] is asked what of it goes now. Ends with whether it was laid.
+  Future<bool> _laidAs(
+    _Lay<Object> lay,
+    EngineFramePicture? film, {
+    required NextPart Function()? next,
+  }) {
     final fresh = lay.over?.fresh;
-    if (fresh != null && film != null) {
+    final over = fresh == null || film == null
+        ? null
+        : (film: film._screen, fresh: fresh);
+    if (next != null) {
+      return _screen.composeByParts(
+        lay.frame,
+        next: next,
+        over: over,
+        holds: lay.holds,
+        standing: lay.standing,
+      );
+    }
+    return _laidWhole(lay, over).then((_) => true);
+  }
+
+  Future<void> _laidWhole(
+    _Lay<Object> lay,
+    ({EngineStackScreen film, ui.Rect fresh})? over,
+  ) {
+    if (over != null) {
       return _screen.composeOver(
         lay.frame,
-        over: (film: film._screen, fresh: fresh),
+        over: over,
         holds: lay.holds,
         standing: lay.standing,
       );
@@ -300,7 +324,9 @@ class EngineFramePictureStore<K extends Object> {
   /// 🗣️F-529 (유저 2026-11-01): 「어차피 화면 모든 프레임 바뀌니까 허용하고
   /// 굽던거 버리고 다시굽는게 맞지않을까」 — [gone] says the one asking has no
   /// use for it any more, and a lay all who asked for it are gone from is not
-  /// made when its turn comes: it answers null.
+  /// made when its turn comes: it answers null. One no screen waits for goes
+  /// to the engine a part at a time and is asked so between two of them
+  /// ([_Lay.next], [EngineStackScreen.composeByParts]).
   ///
   /// [over] lays it over the picture of a film, where that is there when
   /// its turn comes: composited where it is fresh alone, in world pixels,
@@ -326,6 +352,7 @@ class EngineFramePictureStore<K extends Object> {
       if (queued.key == key) {
         queued.askers.add(gone);
         if (shownNow) {
+          queued.shownNow = true;
           _lays
             ..remove(queued)
             ..insert(0, queued);
@@ -333,7 +360,9 @@ class EngineFramePictureStore<K extends Object> {
         return queued.done.future;
       }
     }
-    final lay = _Lay<K>(key, frame, over, holds, standing)..askers.add(gone);
+    final lay = _Lay<K>(key, frame, over, holds, standing)
+      ..askers.add(gone)
+      ..shownNow = shownNow;
     if (shownNow) {
       _lays.insert(0, lay);
     } else {
@@ -731,13 +760,24 @@ class EngineFramePictureStore<K extends Object> {
 
   /// Lays [lay]'s picture, its plug-ins' steps run first: the turn of the
   /// lays behind it comes once it is done.
+  ///
+  /// One given up between two of its parts answers null where all who asked
+  /// for it are gone, as one is whose turn came too late — and else stays in
+  /// the line, behind what it gave way to: its turn comes again.
   Future<void> _lay(_Lay<K> lay) async {
     final its = _its;
     final picture = _aPicture();
+    var waitsOn = false;
+    // Asked of the lay as it stands, and of the line: one a screen waits for
+    // goes before it.
+    final next = lay.shownNow
+        ? null
+        : () => identical(_lays.firstOrNull, lay) ? lay.next : NextPart.none;
     try {
-      final composed = await FxPluginStages.recordedThrough<Future<void>>(
-        () => _composedAs(lay, picture),
+      final composed = await FxPluginStages.recordedThrough<Future<bool>>(
+        () => _composedAs(lay, picture, next: next),
         discard: (round) => round.ignore(),
+        goesOn: next == null ? null : (round) => round,
         told: (told) => picture._told = told,
         waitsForKernels: (waits) {
           its.waitsForKernels = waits;
@@ -754,9 +794,15 @@ class EngineFramePictureStore<K extends Object> {
       // would bake again. ⚠️The next lay waits for this one's GPU with it
       // (🔬main PC, S5_BA cut 352: a compose's submit to its done 0.75 ms
       // at the median, 3.7 ms at p90).
-      await composed;
+      final isLaid = await composed;
       if (lay.done.isCompleted) {
         picture._letGo();
+      } else if (!isLaid) {
+        picture._letGo();
+        waitsOn = !lay.unwanted;
+        if (!waitsOn) {
+          lay.done.complete(null);
+        }
       } else {
         _entries.hold(lay.key, _Entry(picture)..lastUsed = ++_clock);
         _laidOrLetGoTold.ask();
@@ -768,7 +814,9 @@ class EngineFramePictureStore<K extends Object> {
         lay.done.completeError(error, stack);
       }
     } finally {
-      _lays.remove(lay);
+      if (!waitsOn) {
+        _lays.remove(lay);
+      }
     }
   }
 
@@ -777,11 +825,16 @@ class EngineFramePictureStore<K extends Object> {
     return EngineFramePicture._(EngineStackScreen(composite, letters));
   }
 
-  Future<void> _composedAs(_Lay<K> lay, EngineFramePicture picture) {
+  Future<bool> _composedAs(
+    _Lay<K> lay,
+    EngineFramePicture picture, {
+    required NextPart Function()? next,
+  }) {
     final over = lay.over;
     return picture._laidAs(
       lay,
       over == null ? null : _entries[over.film]?.picture,
+      next: next,
     );
   }
 }
@@ -894,6 +947,16 @@ final class _Lay<K> {
   final List<bool Function()> askers = [];
   final _LayAnswer done = _LayAnswer();
 
+  /// Whether a screen waits for it: it goes to the engine whole.
+  bool shownNow = false;
+
   /// Whether every one who asked for it is gone.
   bool get unwanted => askers.every((gone) => gone());
+
+  /// What of it goes to the engine now.
+  NextPart get next => unwanted
+      ? NextPart.none
+      : shownNow
+      ? NextPart.rest
+      : NextPart.one;
 }
