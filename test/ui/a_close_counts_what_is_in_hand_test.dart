@@ -265,6 +265,25 @@ void main() {
         await isOneStep(tester, session);
       });
 
+      testWidgets('🚨a fill whose range is known, no frame since, is '
+          'asked about', (tester) async {
+        final session = await up(tester, CanvasTool.fill);
+        await tester.tapAt(visibleCanvasPoint(tester));
+        for (var turn = 0; turn < 40; turn += 1) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          turnThePumpedClock(tester);
+        }
+        expect(
+          session.historyManager.undoCount,
+          0,
+          reason: '⛔premise: it has not landed',
+        );
+        expect(await asks(tester, close), isTrue);
+        await isOneStep(tester, session);
+      });
+
       testWidgets('🚨a fill let go, its range still being worked out, is '
           'asked about', (tester) async {
         final session = await up(tester, CanvasTool.fill);
