@@ -121,9 +121,10 @@ void main() {
   // 「레이어의 불투명도랑 총볼륨막대만」: no other bar of the program says so —
   // but the 색 편집 list's byte bars, since 🗣️F-643 (유저 2026-12-03:
   // 「색삭제 남기기 2치화 이런것도 더블클릭시 넘버패드 공용창뜨게」), one
-  // knob builder for the three.
-  test('the two rail bars and the 색 편집 byte bars are the only bars that '
-      'type on a double click', () {
+  // knob builder for the three. A cel's strength and an inner layer's (card
+  // a-cel-holds-layers-of-its-own) are a layer's in a row of the same columns.
+  test('the rail\'s two bars, a cel\'s row\'s and the 색 편집 byte bars are '
+      'the only bars that type on a double click', () {
     final saying = <String>[];
     for (final file in dartFilesUnder('lib')) {
       final source = file.readAsStringSync();
@@ -134,6 +135,7 @@ void main() {
     }
     expect(saying..sort(), [
       'colour_edit_rows.dart',
+      'layer_cel_row.dart',
       'layer_opacity_field.dart',
       'layer_opacity_field.dart',
     ]);

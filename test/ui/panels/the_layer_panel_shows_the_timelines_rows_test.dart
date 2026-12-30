@@ -106,6 +106,11 @@ void main() {
     return shown;
   }
 
+  /// The name on [line]: the first of its words, its strength and its blend
+  /// after it.
+  Finder nameIn(Finder line) =>
+      find.descendant(of: line, matching: find.anyText()).first;
+
   /// The words of the lines of [row], top to bottom.
   List<String> celLines(WidgetTester tester, LayerId row) {
     final lines = [
@@ -114,12 +119,7 @@ void main() {
           (
             top: tester.getTopLeft(find.byWidget(element.widget)).dy,
             text: tester
-                .widget<Text>(
-                  find.descendant(
-                    of: find.byWidget(element.widget),
-                    matching: find.anyText(),
-                  ),
-                )
+                .widget<Text>(nameIn(find.byWidget(element.widget)))
                 .data!,
           ),
     ]..sort((a, b) => a.top.compareTo(b.top));
@@ -559,10 +559,7 @@ void main() {
     final view = await pumpPanel(tester, session, all, height: 1400);
     final cel = find.byType(LayerCelRow).first;
     double nameAt() =>
-        tester
-            .getCenter(find.descendant(of: cel, matching: find.anyText()))
-            .dy -
-        tester.getRect(cel).top;
+        tester.getCenter(nameIn(cel)).dy - tester.getRect(cel).top;
 
     expect(nameAt(), closeTo(tester.getSize(cel).height / 2, 1));
     view.value = const LayersPanelView(

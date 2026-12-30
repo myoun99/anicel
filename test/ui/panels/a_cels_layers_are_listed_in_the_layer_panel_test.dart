@@ -18,6 +18,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart' show drawingRow;
 import '../../helpers/named_finders.dart';
+import '../../helpers/number_pad_keyboard.dart';
 import '../../helpers/text_finders.dart';
 
 /// 🗣️유저 2026-12-29 (card a-cel-holds-layers-of-its-own): the layers a cel
@@ -50,15 +51,16 @@ void main() {
   ) async {
     final shown = ValueNotifier(view);
     addTearDown(shown.dispose);
-    await tester.binding.setSurfaceSize(const Size(560, 600));
+    await tester.binding.setSurfaceSize(const Size(800, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
         home: Material(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              innerLayerPill(session),
+              Align(child: innerLayerPill(session)),
               Expanded(
                 child: ListenableBuilder(
                   listenable: Listenable.merge([
@@ -109,16 +111,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// A press of the pill's own button.
+  Future<void> pressPill(WidgetTester tester, String key) async {
+    await tester.tap(find.byKey(ValueKey<String>(key)));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('＋ puts a layer over the one stood on and stands on it; × '
       'takes the one stood on out and stands on the one under it, never the '
       'last', (tester) async {
     await pump(tester, now);
     expect(lines(tester), isEmpty, reason: 'a cel of one layer is its row');
-    await press(tester, 'layers-inner-delete');
+    await pressPill(tester, 'layers-inner-delete');
     expect(cel(0).layers.layers, hasLength(1));
 
-    await press(tester, 'layers-inner-add');
-    await press(tester, 'layers-inner-add');
+    await pressPill(tester, 'layers-inner-add');
+    await pressPill(tester, 'layers-inner-add');
     expect(lines(tester), ['Layer 3', 'Layer 2', 'Layer 1']);
     expect(session.standingCelLayers.numberIn(cel(0)), 3);
     expect(stoodAt(tester, lineAt(0, [2])), isTrue);
@@ -126,10 +134,10 @@ void main() {
     await tester.tap(lineAt(0, [0]));
     await tester.pumpAndSettle();
     expect(session.standingCelLayers.numberIn(cel(0)), 1);
-    await press(tester, 'layers-inner-add');
+    await pressPill(tester, 'layers-inner-add');
     expect(lines(tester), ['Layer 3', 'Layer 2', 'Layer 4', 'Layer 1']);
 
-    await press(tester, 'layers-inner-delete');
+    await pressPill(tester, 'layers-inner-delete');
     expect(lines(tester), ['Layer 3', 'Layer 2', 'Layer 1']);
     expect(session.standingCelLayers.numberIn(cel(0)), 1);
   });
@@ -139,7 +147,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, now);
-    await press(tester, 'layers-inner-add');
+    await pressPill(tester, 'layers-inner-add');
     session.selectFrameIndex(4);
     await tester.pumpAndSettle();
     expect(lines(tester), isEmpty);
@@ -224,6 +232,29 @@ void main() {
     expect(cel(0).layers.nodes.last.laying.opacity, lessThan(1));
     session.undo();
     expect(cel(0).layers.nodes.last.laying.opacity, 1);
+  });
+
+  // I-177's law of a layer's strength, on a layer inside a cel.
+  testWidgets('its strength types its number on a double click', (
+    tester,
+  ) async {
+    session.celLayers.add(row, cels[0]);
+    await pump(tester, now);
+    final bar = find.named('layers-cel-opacity-$row-${cels[0]}-1');
+    for (var click = 0; click < 2; click += 1) {
+      await tester.tap(bar);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pump();
+    expect(theNumberPadsNumber, findsOneWidget, reason: 'the pad opened');
+    await openThePadsKeyboard(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('field-slider-type-input')),
+      '40',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(cel(0).layers.nodes.last.laying.opacity, closeTo(0.4, 1e-9));
   });
 
   testWidgets('a cel of several says it passes only while it does', (
