@@ -744,7 +744,7 @@ fn a_paper() -> Texture {
 }
 
 fn over(paper: &Texture) -> Paper<'_> {
-    Paper { texture: paper, scale: 1.0, mode: MULTIPLY }
+    Paper { texture: paper, scale: 1.0, mode: MULTIPLY, over: None }
 }
 
 /// `count` dabs of red taking half the paper, each 20 a side along row 0.

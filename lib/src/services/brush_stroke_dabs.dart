@@ -282,6 +282,7 @@ class BrushStrokeDabs {
       keepsDarkest: settings.shape.keepsDarkestDab,
       textureMask: settings.textureMask,
       textureScale: settings.textureScale,
+      textureOnStroke: settings.shape.textureOnStroke,
       textureDensity: settings.shape.stampTextureDensity,
       textureMode: settings.textureMode,
       // 🚨THE EDGE STEP AND THE DUAL DENSITY WERE NOT HERE, and the panel

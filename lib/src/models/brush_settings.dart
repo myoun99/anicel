@@ -67,6 +67,7 @@ class BrushSettings {
     double textureContrast = 0.0,
     BrushPaperLevels textureLevels = BrushPaperLevels.scaled,
     double textureScale = 1.0,
+    bool textureOnStroke = false,
     double textureDensity = 1.0,
     BrushTextureMode textureMode = BrushTextureMode.multiply,
     BrushBlendMode blendMode = BrushBlendMode.color,
@@ -131,6 +132,7 @@ class BrushSettings {
          textureContrast: textureContrast,
          textureLevels: textureLevels,
          textureScale: textureScale,
+         textureOnStroke: textureOnStroke,
          textureDensity: textureDensity,
          textureMode: textureMode,
          blendMode: blendMode,
@@ -233,6 +235,7 @@ class BrushSettings {
   /// which is what a dab carries.
   BrushTipMask? get textureMask => shape.textureMask;
   double get textureScale => shape.textureScale;
+  bool get textureOnStroke => shape.textureOnStroke;
   double get textureDensity => shape.textureDensity;
   BrushTextureMode get textureMode => shape.textureMode;
 
@@ -330,6 +333,7 @@ class BrushSettings {
     double? textureContrast,
     BrushPaperLevels? textureLevels,
     double? textureScale,
+    bool? textureOnStroke,
     double? textureDensity,
     BrushTextureMode? textureMode,
     BrushBlendMode? blendMode,
@@ -402,6 +406,7 @@ class BrushSettings {
       textureContrast: textureContrast ?? this.textureContrast,
       textureLevels: textureLevels ?? this.textureLevels,
       textureScale: textureScale ?? this.textureScale,
+      textureOnStroke: textureOnStroke ?? this.textureOnStroke,
       textureDensity: textureDensity ?? this.textureDensity,
       textureMode: textureMode ?? this.textureMode,
       blendMode: blendMode ?? this.blendMode,
@@ -494,6 +499,7 @@ class BrushSettings {
     if (textureContrast != 0.0) 'textureContrast': textureContrast,
     ...textureLevels.toJson(),
     'textureScale': textureScale,
+    if (textureOnStroke) 'textureOnStroke': true,
     'textureDensity': textureDensity,
     if (textureMode != BrushTextureMode.multiply)
       'textureMode': textureMode.name,
@@ -619,6 +625,7 @@ class BrushSettings {
       textureContrast: (json['textureContrast'] as num?)?.toDouble() ?? 0.0,
       textureLevels: BrushPaperLevels.fromJson(json),
       textureScale: (json['textureScale'] as num?)?.toDouble() ?? 1.0,
+      textureOnStroke: json['textureOnStroke'] as bool? ?? false,
       textureDensity: (json['textureDensity'] as num?)?.toDouble() ?? 1.0,
       textureMode: BrushTextureMode.fromName(json['textureMode']),
       mixesGroundColor: json['mixesGroundColor'] as bool? ?? false,

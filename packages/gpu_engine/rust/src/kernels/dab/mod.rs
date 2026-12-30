@@ -62,7 +62,7 @@ use crate::kernels::shared::{
 
 /// A tile's side in pixels (1a ①).
 const TILE: i32 = 128;
-const HEAD_WORDS: usize = 8;
+const HEAD_WORDS: usize = 9;
 const TILE_WORDS: usize = 8;
 const DAB_WORDS: usize = 39;
 const SUMMED_WGSL: &str = include_str!("summed.wgsl");
@@ -300,10 +300,17 @@ pub(crate) enum Shape<'a> {
 /// tiled from the canvas's origin at `scale` px a texel, and how a dab
 /// meets it, by its mode's id (dab.wgsl `dab_papered`) — a blend mode's, or
 /// one of [`paper_mode`]'s.
+///
+/// 🚨MET ONCE BY THE WHOLE STROKE where `over` says how much of it that takes
+/// (`BrushDab.textureOnStroke`): Clip Studio's own way, whose grain stands as
+/// deep however many dabs piled there (card an-imported-brushs-paper-lies-
+/// on-the-whole-stroke). None, each dab meets it at its own density, and the
+/// dabs over it fill the grain.
 pub(crate) struct Paper<'a> {
     pub(crate) texture: &'a Texture,
     pub(crate) scale: f64,
     pub(crate) mode: u32,
+    pub(crate) over: Option<f64>,
 }
 
 /// The ways a dab meets its paper that are no blend mode, as dab.wgsl names
@@ -997,14 +1004,15 @@ fn planned(
         }
         Some(paper) => Some((paper, paper_step(paper)?)),
     };
-    let mut head = [frame_at as u32, NO_TABLE, 0, 0, 0, 0, NO_TABLE, 0];
+    let mut head = [frame_at as u32, NO_TABLE, 0, 0, 0, 0, NO_TABLE, 0, NO_TABLE];
     if let Some((paper, step)) = paper {
         let [across, down] = paper.texture.sides;
         let at = placed[&paper.texture.kept.id];
         head[1..6].copy_from_slice(&[at, across, down, step, paper.mode]);
+        head[8] = paper.over.map_or(NO_TABLE, sixteen_bit);
     }
     if let Some(second) = second {
-        head[6..].copy_from_slice(&[second.mode, sixteen_bit(second.density)]);
+        head[6..8].copy_from_slice(&[second.mode, sixteen_bit(second.density)]);
     }
     let listed: usize = lists.iter().map(Vec::len).sum();
     let records_at = frame_at + tiles.len() * TILE_WORDS + listed;

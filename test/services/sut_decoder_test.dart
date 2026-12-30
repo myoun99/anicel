@@ -329,7 +329,7 @@ void main() {
         BrushVerticalThicknes INTEGER DEFAULT 1,
         DualVerticalThicknes INTEGER DEFAULT 1,
         BrushRotationInSpray REAL, DualRotationInSpray REAL,
-        TextureStressDensity INTEGER,
+        TextureStressDensity INTEGER, TextureForPlot INTEGER,
         DualAdjustFlowByInterval INTEGER,
         BrushUseIn INTEGER, BrushUseOut INTEGER, BrushInLength REAL,
         BrushOutLength REAL, BrushInLengthUnit INTEGER,
@@ -619,6 +619,28 @@ void main() {
     expect(round.settings.size, 8.0);
     expect(round.settings.hardness, closeTo(0.9, 1e-9));
     expect(round.settings.sizePressureCurve, isNull);
+  });
+
+  test('the whole stroke takes the paper once, unless 描点ごとに適用 is '
+      'on', () async {
+    Future<bool> onStroke(int? stored, {bool paper = true}) async {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        texturePng: paper ? await blackPng(8, 8) : null,
+      );
+      sqlite3.open(path)
+        ..execute('UPDATE Variant SET TextureForPlot = ?', [stored])
+        ..close();
+      return (await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      )).presets.first.settings.textureOnStroke;
+    }
+
+    expect(await onStroke(0), isTrue);
+    expect(await onStroke(null), isTrue);
+    expect(await onStroke(1), isFalse);
+    expect(await onStroke(0, paper: false), isFalse);
   });
 
   test('濃度強調 spreads the paper, and only where it is on', () async {

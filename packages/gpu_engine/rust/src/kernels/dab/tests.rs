@@ -654,7 +654,7 @@ fn papered(paper: &Paper, dab: Dab) -> [u32; 4] {
 #[test]
 fn the_paper_tiles_from_the_canvas_origin() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY, over: None };
     assert_eq!(papered(&paper, on_paper(1.0)), [ONE, 32896, 16448, 0]);
     let piled = laid(&mut new_dabs(), &[(0, 0), (-1, 0)], [0; 4], Some(&paper), &[
         on_paper(1.0),
@@ -672,8 +672,65 @@ fn the_paper_tiles_from_the_canvas_origin() {
 #[test]
 fn a_dab_takes_the_paper_by_its_density() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY, over: None };
     assert_eq!(papered(&paper, on_paper(0.5)), [ONE, 49215, 40991, 32767]);
+}
+
+/// The alphas the view shows on pixels (0, 0), (1, 0), (0, 1) and (1, 1),
+/// and those the planes hold there, where `dabs` are piled over `paper`.
+fn shown_over(paper: &Paper, tip: Option<&Dual>, dabs: &[Dab]) -> ([u32; 4], [u32; 4]) {
+    let piled = pile_on(&mut new_dabs(), &[(0, 0)], [0; 4], Some(paper), tip, dabs).expect("pile");
+    let at = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(x, y)| piled.at(0, x, y));
+    (at.map(|(_, view)| view >> 24), at.map(|(planes, _)| planes[3]))
+}
+
+// 🚨A paper the whole stroke takes once (`Paper::over`) is met as it shows,
+// from what the dabs piled to: of n dabs of half a flow the stroke stands
+// 1 − ½ⁿ high, and shows that times the paper, over 255, 128, 64 and 0 — the
+// grain as deep after sixteen as after one. Met dab by dab, the dabs over it
+// fill it: 1 − (1 − t/2)¹⁶.
+#[test]
+fn a_stroke_takes_its_paper_once_however_its_dabs_pile() {
+    let grain = texture(&CORNERS, 2);
+    let once = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY, over: Some(1.0) };
+    let half = || Dab { density: Some(1.0), ..square([0, 0, 4, 4], RED, 0.5) };
+    let dabs = |count: usize| (0..count).map(|_| half()).collect::<Vec<_>>();
+    let near = |shown: [u32; 4], high: f64| {
+        for (alpha, paper) in shown.into_iter().zip([1.0, 128.0 / 255.0, 64.0 / 255.0, 0.0]) {
+            assert!((f64::from(alpha) - 255.0 * high * paper).abs() <= 1.0, "{shown:?} at {high}");
+        }
+    };
+    for count in [1, 2, 16] {
+        let (shown, held) = shown_over(&once, None, &dabs(count));
+        near(shown, 1.0 - 0.5f64.powi(count as i32));
+        assert_eq!(held, [held[0]; 4], "the planes hold the stroke without it");
+    }
+    let each = Paper { over: None, ..once };
+    let (shown, _) = shown_over(&each, None, &dabs(16));
+    assert!(shown[1] > 250, "each its own: {shown:?}");
+    // Half of it, by the density the stroke takes it at and not the dabs'.
+    let (shown, _) = shown_over(&Paper { over: Some(0.5), ..each }, None, &dabs(16));
+    assert!((f64::from(shown[3]) - 127.5).abs() <= 1.0, "{shown:?}");
+    // And under a second tip's view.
+    let tip = Dual { mode: MULTIPLY, density: 1.0, level: 32768 };
+    let (shown, _) = shown_over(&Paper { over: Some(1.0), ..each }, Some(&tip), &dabs(16));
+    assert_eq!(shown[3], 0);
+    near(shown, 0.5);
+}
+
+// Where the stroke laid nothing it shows nothing, by every way it may meet
+// its paper.
+#[test]
+fn a_paper_taken_once_lays_nothing_past_the_stroke() {
+    let grain = texture(&CORNERS, 2);
+    for mode in [MULTIPLY, LINEAR_BURN, DARKEN, OVERLAY, COLOR_DODGE, COLOR_BURN]
+        .into_iter()
+        .chain(paper_mode::NORMAL..=paper_mode::PS_LINEAR_HEIGHT)
+    {
+        let paper = Paper { texture: &grain, scale: 1.0, mode, over: Some(1.0) };
+        let (shown, _) = shown_over(&paper, None, &[square([8, 8, 9, 9], RED, 1.0)]);
+        assert_eq!(shown, [0; 4], "{mode}");
+    }
 }
 
 // 高さ: a dab reaches density × its coverage into the paper and touches it
@@ -684,10 +741,10 @@ fn a_dab_takes_the_paper_by_its_density() {
 #[test]
 fn the_papers_height_cuts_where_it_stands_below_the_dab() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, mode: paper_mode::HEIGHT };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: paper_mode::HEIGHT, over: None };
     assert_eq!(papered(&paper, on_paper(0.5)), [ONE, 516, 0, 0]);
     let high = texture(&[0.75; 4], 2);
-    let paper = Paper { texture: &high, scale: 1.0, mode: paper_mode::HEIGHT };
+    let paper = Paper { texture: &high, scale: 1.0, mode: paper_mode::HEIGHT, over: None };
     assert_eq!(papered(&paper, on_paper(0.5)), [ONE; 4]);
 }
 
@@ -751,7 +808,7 @@ fn each_way_is_laid(ways: &[(&str, u32, Way)]) {
     let (tip, grain) = (texture(&covers, 16), texture(&papers, 16));
     let kernel = &mut new_dabs();
     for &(name, mode, way) in ways {
-        let paper = Paper { texture: &grain, scale: 1.0, mode };
+        let paper = Paper { texture: &grain, scale: 1.0, mode, over: None };
         for d in [1.0, 0.5, 0.0] {
             let dab = Dab { density: Some(d), ..tipped(&tip, 8.0, Turn::STRAIGHT, [8.0, 8.0]) };
             let piled = laid(kernel, &[(0, 0)], [0; 4], Some(&paper), &[dab]).expect("pile");
@@ -772,7 +829,7 @@ fn each_way_is_laid(ways: &[(&str, u32, Way)]) {
 fn a_paper_met_by_no_way_is_refused() {
     let grain = texture(&CORNERS, 2);
     for mode in [0, SCREEN, SUBTRACT, NORMAL, 44] {
-        let paper = Paper { texture: &grain, scale: 1.0, mode };
+        let paper = Paper { texture: &grain, scale: 1.0, mode, over: None };
         assert!(laid(&mut new_dabs(), &[(0, 0)], [0; 4], Some(&paper), &[on_paper(1.0)]).is_none(), "{mode}");
     }
 }
@@ -788,7 +845,7 @@ fn a_paper_met_by_no_way_is_refused() {
 fn a_paper_wraps_by_its_own_side() {
     let row = [1.0, 128.0 / 255.0, 0.0];
     let grain = texture(&[row, row, row].concat(), 3);
-    let paper = Paper { texture: &grain, scale: 2.0, mode: MULTIPLY };
+    let paper = Paper { texture: &grain, scale: 2.0, mode: MULTIPLY, over: None };
     let dab = Dab { region: [-400, 0, 8, 4], ..on_paper(1.0) };
     let kernel = &mut new_dabs();
     let piled = laid(kernel, &[(0, 0), (-3, 0)], [0; 4], Some(&paper), &[dab]).expect("pile");
@@ -809,7 +866,7 @@ const STRIPES: [f64; 4] = [1.0, 0.0, 1.0, 0.0];
 #[test]
 fn the_paper_runs_on_between_its_texels_and_across_the_tiles() {
     let grain = texture(&STRIPES, 2);
-    let paper = Paper { texture: &grain, scale: 2.0, mode: MULTIPLY };
+    let paper = Paper { texture: &grain, scale: 2.0, mode: MULTIPLY, over: None };
     let dab = Dab { region: [-4, 0, 132, 4], ..on_paper(1.0) };
     let tiles = [(0, 0), (1, 0), (-1, 0)];
     let piled = laid(&mut new_dabs(), &tiles, [0; 4], Some(&paper), &[dab]);
@@ -832,7 +889,7 @@ fn a_paper_that_is_not_square_tiles_by_each_of_its_sides() {
     let dab = Dab { region: [-90, -90, 90, 90], ..on_paper(1.0) };
     for scale in [1.0, 2.0, 0.7, 3.3] {
         let [by_own, by_squared] = [&own, &squared].map(|texture| {
-            let paper = Paper { texture, scale, mode: MULTIPLY };
+            let paper = Paper { texture, scale, mode: MULTIPLY, over: None };
             laid(&mut new_dabs(), &tiles, [0; 4], Some(&paper), &[dab]).expect("pile").planes
         });
         assert_eq!(by_own, by_squared, "at {scale}");
@@ -853,7 +910,7 @@ fn a_tip_that_is_not_square_is_refused() {
 fn a_paper_past_what_the_integers_hold_is_refused() {
     let grain = texture(&CORNERS, 2);
     for scale in [0.0, 1e-6, 200000.0] {
-        let paper = Paper { texture: &grain, scale, mode: MULTIPLY };
+        let paper = Paper { texture: &grain, scale, mode: MULTIPLY, over: None };
         let kernel = &mut new_dabs();
         assert!(laid(kernel, &[(0, 0)], [0; 4], Some(&paper), &[on_paper(1.0)]).is_none());
     }
@@ -868,7 +925,7 @@ fn a_paper_past_what_the_integers_hold_is_refused() {
 fn textures_stay_on_the_plan_from_pile_to_pile() {
     let small = texture(&[0.25, 0.5, 0.75, 1.0], 2);
     let large = texture(&bristles(), 32);
-    let paper = Paper { texture: &small, scale: 1.0, mode: MULTIPLY };
+    let paper = Paper { texture: &small, scale: 1.0, mode: MULTIPLY, over: None };
     let kept = &mut new_dabs();
     for (texture, on) in [(&small, None), (&large, None), (&small, None), (&large, Some(&paper))] {
         let tip = [tipped(texture, 9.0, turn_of(1), [20.0, 20.0])];
@@ -991,7 +1048,7 @@ fn a_pile_carries_on_from_the_planes_it_finds() {
 #[test]
 fn a_second_tips_dab_takes_no_paper() {
     let grain = texture(&CORNERS, 2);
-    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY };
+    let paper = Paper { texture: &grain, scale: 1.0, mode: MULTIPLY, over: None };
     let dabs = [on_paper(1.0), second(on_paper(1.0))];
     let at = Dual { mode: MULTIPLY, density: 1.0, level: 0 };
     let kernel = &mut new_dabs();
@@ -1267,7 +1324,7 @@ fn every_device_piles_the_pinned_strokes() {
     let grain = texture(&grain(), 32);
     let across = [(-1, -1), (0, -1), (-1, 0), (0, 0)];
     for (name, mode) in [("paper", MULTIPLY), ("paper-height", paper_mode::HEIGHT)] {
-        let paper = Paper { texture: &grain, scale: 0.7, mode };
+        let paper = Paper { texture: &grain, scale: 0.7, mode, over: None };
         let dabs = along(&profile, 24, |k, dab| {
             dab.flow = 0.5;
             dab.edge_held = true;

@@ -481,7 +481,7 @@ fn every_device_blurs_the_pinned_strokes() {
     let plain = blurred(&tiles, hashed, &rubbed, None).unwrap();
     assert_pinned("dab/blur-planes", &plain.bytes());
     let grain = texture(&grain(), 32);
-    let paper = Paper { texture: &grain, scale: 0.7, mode: MULTIPLY };
+    let paper = Paper { texture: &grain, scale: 0.7, mode: MULTIPLY, over: None };
     // An eraser's dab, every third, and an opacity under one: what a blur
     // dab lays is measured not erasing.
     let papered: Vec<(Dab, u32)> = along(&profile, 24, |k, dab| {

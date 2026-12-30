@@ -69,9 +69,11 @@ BrushDab applyBrushInputDynamics(
       0.01,
       1.0,
     ),
-    textureDensity:
-        (dab.textureDensity * factor(BrushPressureTarget.textureDensity))
-            .clamp(0.0, 1.0),
+    // One the whole stroke takes at once has no dab's own.
+    textureDensity: dab.textureOnStroke
+        ? dab.textureDensity
+        : (dab.textureDensity * factor(BrushPressureTarget.textureDensity))
+              .clamp(0.0, 1.0),
   );
 }
 
