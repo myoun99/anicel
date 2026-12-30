@@ -80,34 +80,34 @@ class TimesheetPaper extends StatelessWidget {
     final words = timesheetWordsIn(
       session.languageSettings.value.notationLanguage,
     );
+    // The sheet paints in strata (UI-R10 #9, the PSD layering live):
+    // the printed FORM below, the CONTENT above, the saved INK over
+    // both — each re-recorded only when what it prints changes.
+    //
+    // Each stratum is baked rather than merely boundaried. This panel
+    // measured 13.1 ms/frame of raster — 47% of the whole app's — while
+    // sitting perfectly still, because a boundary stops the UI thread
+    // re-RECORDING and does nothing about the GPU re-EXECUTING. The
+    // form alone is ~334 lines and ~111 text paragraphs of B4 sheet at
+    // every frame the app happens to produce.
+    final printed = TimesheetStrata(
+      layout: layout,
+      viewport: views.shown,
+      words: words,
+      dragPreview: session.dragPreview,
+      cutId: cutId,
+      imageFor: imageFor,
+      imageRepaint: imageRepaint,
+    );
     return DialogueReaderHold(
       child: SheetInkStrokesHold(
         builder: (context, strokes) => Stack(
           children: [
-            // The sheet paints in strata (UI-R10 #9, the PSD layering live):
-            // the printed FORM below, the CONTENT above, the saved INK over
-            // both — each re-recorded only when what it prints changes.
-            //
-            // Each stratum is baked rather than merely boundaried. This panel
-            // measured 13.1 ms/frame of raster — 47% of the whole app's — while
-            // sitting perfectly still, because a boundary stops the UI thread
-            // re-RECORDING and does nothing about the GPU re-EXECUTING. The
-            // form alone is ~334 lines and ~111 text paragraphs of B4 sheet at
-            // every frame the app happens to produce.
-            Positioned.fill(
-              child: TimesheetStrata(
-                layout: layout,
-                viewport: views.shown,
-                words: words,
-                dragPreview: session.dragPreview,
-                cutId: cutId,
-                imageFor: imageFor,
-                imageRepaint: imageRepaint,
-              ),
-            ),
             // Its ink over them, the brush on or off (F-215): the switch mounts
             // the windows that take strokes, above the header's editors.
-            if (inkController != null)
+            if (inkController == null)
+              Positioned.fill(child: printed)
+            else
               Positioned.fill(
                 child: TimesheetInkScreens(
                   key: const ValueKey<String>('timesheet-ink-screens'),
@@ -124,6 +124,8 @@ class TimesheetPaper extends StatelessWidget {
                   imageFor: imageFor,
                   imageRepaint: imageRepaint,
                   photoHold: session.sheetPhotoHold,
+                  paper: printed,
+                  drawnOn: drawing,
                 ),
               ),
             // Under the ink windows: reachable exactly when the brush is off

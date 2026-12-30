@@ -116,24 +116,22 @@ class CutEnvelopePaper extends StatelessWidget {
             imageFor: imageFor,
             repaint: repaint,
           );
+          // Baked, not merely isolated — see the note on the conte
+          // page.
+          final printed = SheetStrata(
+            sheet: 'envelope',
+            painters: {
+              SheetStratum.form: painterOf(SheetStratum.form),
+              // A landed logo — nothing the painter compares changes
+              // for it.
+              SheetStratum.content: painterOf(
+                SheetStratum.content,
+                repaint: imageRepaint,
+              ),
+            },
+          );
           return Stack(
             children: [
-              Positioned.fill(
-                // Baked, not merely isolated — see the note on the conte
-                // page.
-                child: SheetStrata(
-                  sheet: 'envelope',
-                  painters: {
-                    SheetStratum.form: painterOf(SheetStratum.form),
-                    // A landed logo — nothing the painter compares changes
-                    // for it.
-                    SheetStratum.content: painterOf(
-                      SheetStratum.content,
-                      repaint: imageRepaint,
-                    ),
-                  },
-                ),
-              ),
               // Its ink over them, the brush on or off (F-215): a box whose
               // window takes strokes shows what its view draws on.
               if (inkController != null && owner != null)
@@ -153,8 +151,12 @@ class CutEnvelopePaper extends StatelessWidget {
                     imageFor: imageFor,
                     imageRepaint: imageRepaint,
                     photoHold: session.sheetPhotoHold,
+                    paper: printed,
+                    drawnOn: drawn.isNotEmpty,
                   ),
-                ),
+                )
+              else
+                Positioned.fill(child: printed),
               // Under the ink windows: reachable exactly when the brush is
               // off (the switch doubles as the edit-mode switch), as on the
               // timesheet. A bare form prints nothing of a cut's to type

@@ -162,24 +162,26 @@ class ConteBookPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final printed = _strata(context);
     return Stack(
       children: [
-        _strata(context),
-        // Over the page and under its ink: the pictures the brush draws
-        // into, composited live while it is on — where the brush off prints
-        // them, the picture stratum, so the switch moves no pixel (F-215).
+        // The page as printed and its ink over it, the brush on or off
+        // (F-215): the pen's views lie over every page (`ConteInkLayer`).
+        if (_inkScreens(printed) case final screens?)
+          Positioned.fill(
+            key: const ValueKey<String>('conte-ink-screens'),
+            child: screens,
+          )
+        else
+          Positioned.fill(child: printed),
+        // The pictures the brush draws into, composited live while it is on
+        // — where the brush off prints them, the picture stratum, so the
+        // switch moves no pixel (F-215). The page's ink shows nowhere there
+        // ([picturesOverInk]).
         if (pictures.isNotEmpty)
           Positioned.fill(
             key: const ValueKey<String>('conte-live-pictures'),
             child: _livePictures(context),
-          ),
-        // Its ink over them, the brush on or off (F-215): the pen's views
-        // lie over every page (`ConteInkLayer`). Keyed: the pictures come
-        // and go before it with the switch, and it stays.
-        if (_inkScreens() case final screens?)
-          Positioned.fill(
-            key: const ValueKey<String>('conte-ink-screens'),
-            child: screens,
           ),
         if (playheadPlace case final place?) _playhead(context, place),
         // Under the ink window: reachable exactly when the brush is off
@@ -237,10 +239,10 @@ class ConteBookPage extends StatelessWidget {
         ),
       );
 
-  /// This page's ink as it shows ([SheetInkScreens]) — yielding to its
-  /// pictures where they show their cuts' canvases (F-216) — or null with
-  /// no ink to show.
-  Widget? _inkScreens() {
+  /// This page's ink as it shows over [printed] ([SheetInkScreens]) —
+  /// yielding to its pictures where they show their cuts' canvases (F-216) —
+  /// or null with no ink to show.
+  Widget? _inkScreens(Widget printed) {
     final ink = inkController;
     final strokes = inkStrokes;
     if (ink == null || strokes == null) {
@@ -258,6 +260,8 @@ class ConteBookPage extends StatelessWidget {
       imageFor: imageFor,
       imageRepaint: imageRepaint,
       photoHold: session.sheetPhotoHold,
+      paper: printed,
+      drawnOn: drawing,
     );
   }
 
@@ -486,7 +490,7 @@ class ConteBookPage extends StatelessWidget {
     }
   }
 
-  Positioned _strata(BuildContext context) {
+  Widget _strata(BuildContext context) {
     ContePagePainter painterOf(
       SheetStratum stratum, {
       ValueListenable<TimelineDragPreview?>? dragPreview,
@@ -511,57 +515,55 @@ class ConteBookPage extends StatelessWidget {
       // engine sets them anew (I-215).
       repaint: Listenable.merge([...repaint, CanvasLetterFaces.changes]),
     );
-    return Positioned.fill(
-      // The sheet page is the timesheet's answer applied to its sibling. A
-      // `RepaintBoundary` here stopped the page being re-RECORDED, which was
-      // never the cost — the raster thread still replayed the whole display
-      // list every frame the app produced, for any reason, including the pen
-      // moving over the canvas in another panel.
-      //
-      // The surrounding `Stack` already clips `Clip.hardEdge`, so each bake's
-      // own clip is a no-op and the pixels do not move.
-      //
-      // 🚨sheet-prints-only-its-drags: the channel is handed on SLICED to
-      // what the page prints of it ([conteDragPrint]). Heard whole, a lane
-      // value scrubbed on the timeline repainted the numbers every step —
-      // with the bake standing, a capture a step.
-      child: SlicedValueListenableScope<TimelineDragPreview?, Object>(
-        valueListenable: session.dragPreview,
-        slice: (preview) => conteDragPrint(source, preview),
-        builder: (context, printed) {
-          final committed = conteDragPrint(source, null);
-          return SheetStrata(
-            sheet: 'conte',
-            painters: {
-              SheetStratum.form: painterOf(SheetStratum.form),
-              // F-88: the numbers this page prints follow a cut-length
-              // drag, so the channel is both a VALUE the paint reads and a
-              // reason to repaint. A landed logo — nothing the painter
-              // compares changes for it.
-              SheetStratum.content: painterOf(
-                SheetStratum.content,
-                dragPreview: printed,
-                repaint: [printed, imageRepaint],
-              ),
-              // A landed thumbnail or cover picture, likewise. Each picture is
-              // laid where its live composite shows it, by the map of its
-              // cut's canvas (F-215).
-              SheetStratum.picture: painterOf(
-                SheetStratum.picture,
-                picturesOverInk: picturesOverInk,
-                repaint: [picturesLanded, imageRepaint],
-              ),
-            },
-            // ⚠️A stratum stands down while it changes on every step — the
-            // numbers while a drag re-prints them (F-88): capturing costs a
-            // full paint PLUS a full copy a step.
-            liveNow: (stratum) =>
-                stratum == SheetStratum.content &&
-                printed.slice != committed,
-            liveChanges: printed,
-          );
-        },
-      ),
+    // The sheet page is the timesheet's answer applied to its sibling. A
+    // `RepaintBoundary` here stopped the page being re-RECORDED, which was
+    // never the cost — the raster thread still replayed the whole display
+    // list every frame the app produced, for any reason, including the pen
+    // moving over the canvas in another panel.
+    //
+    // The surrounding `Stack` already clips `Clip.hardEdge`, so each bake's
+    // own clip is a no-op and the pixels do not move.
+    //
+    // 🚨sheet-prints-only-its-drags: the channel is handed on SLICED to
+    // what the page prints of it ([conteDragPrint]). Heard whole, a lane
+    // value scrubbed on the timeline repainted the numbers every step —
+    // with the bake standing, a capture a step.
+    return SlicedValueListenableScope<TimelineDragPreview?, Object>(
+      valueListenable: session.dragPreview,
+      slice: (preview) => conteDragPrint(source, preview),
+      builder: (context, printed) {
+        final committed = conteDragPrint(source, null);
+        return SheetStrata(
+          sheet: 'conte',
+          painters: {
+            SheetStratum.form: painterOf(SheetStratum.form),
+            // F-88: the numbers this page prints follow a cut-length
+            // drag, so the channel is both a VALUE the paint reads and a
+            // reason to repaint. A landed logo — nothing the painter
+            // compares changes for it.
+            SheetStratum.content: painterOf(
+              SheetStratum.content,
+              dragPreview: printed,
+              repaint: [printed, imageRepaint],
+            ),
+            // A landed thumbnail or cover picture, likewise. Each picture is
+            // laid where its live composite shows it, by the map of its
+            // cut's canvas (F-215).
+            SheetStratum.picture: painterOf(
+              SheetStratum.picture,
+              picturesOverInk: picturesOverInk,
+              repaint: [picturesLanded, imageRepaint],
+            ),
+          },
+          // ⚠️A stratum stands down while it changes on every step — the
+          // numbers while a drag re-prints them (F-88): capturing costs a
+          // full paint PLUS a full copy a step.
+          liveNow: (stratum) =>
+              stratum == SheetStratum.content &&
+              printed.slice != committed,
+          liveChanges: printed,
+        );
+      },
     );
   }
 }

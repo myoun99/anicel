@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data' show ByteData, Uint32List;
+import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart'
+    show GestureBinding, PointerDownEvent, PointerEvent, PointerHoverEvent;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
@@ -12,14 +16,22 @@ import '../../core/one_pass_at_a_time.dart';
 import '../../core/stroke_times.dart';
 import '../../core/tree_nodes.dart';
 import '../../core/ui_work_clock.dart';
+import '../../models/bitmap_surface.dart'
+    show BitmapSurface, defaultCelTileSize;
+import '../../models/bitmap_tile.dart' show BitmapTile;
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut_id.dart';
+import '../../models/frame_id.dart';
 import '../../models/layer.dart' as film;
+import '../../models/layer_id.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardReach;
 import '../../models/project_background.dart' show ProjectBackground;
+import '../../models/project_id.dart';
+import '../../models/tile_coord.dart';
+import '../../models/track_id.dart';
 import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
 import '../../native/app_kernels_ahead.dart' show appEngineGetsReady;
 import '../../native/beneath_the_window.dart';
@@ -69,6 +81,7 @@ import 'stacked_frame_picture.dart';
 import '../listenable_rebind.dart';
 
 part 'live_cel_screen.dart';
+part 'paper_under_ink.dart';
 
 /// What a screen showing frames takes from their maker: the signal that a
 /// frame's picture landed, and the pictures the frames are kept in.
@@ -2382,6 +2395,7 @@ _ScreenHolds _holdsOver((int, int) sides, Rect panel) {
 /// lays it ([_RenderFrameScreen._laidAt]) — null where the box is the
 /// panel's. And what lies over it where it is seen beneath the window
 /// ([FramePictureView.overBeneath]), whether it was drawn to be or not.
+/// And what lies under it, where that is in the frame ([PaperUnderInk]).
 typedef _DrawnFor = ({
   CutId cut,
   Object? stand,
@@ -2390,7 +2404,74 @@ typedef _DrawnFor = ({
   (int, int) corner,
   Rect? laidAt,
   Object? overBeneath,
+  Object? paper,
 });
+
+/// 🚨THE ONE PLACE BENEATH THE WINDOW IS THE PICTURE'S THE PEN IS ON
+/// ([BeneathTheWindow]): the box, of those that may be seen there, that a
+/// pointer came over last — the canvas or a sheet's ink —, and till one did
+/// whichever comes to rest there first.
+///
+/// 🔬검증/맥 2026-12-30 (card handwriting-on-a-sheets-paper-is-seen-in-the-
+/// apps-frames): the canvas at rest had the place from the start on and
+/// kept it, whatever was drawn on.
+abstract final class _ThePensPlace {
+  static final Set<_RenderFrameScreen> _boxes = {};
+  static _RenderFrameScreen? _under;
+
+  static bool isHere(_RenderFrameScreen box) => identical(_under, box);
+
+  static bool isElsewhereThan(_RenderFrameScreen box) =>
+      _under != null && !identical(_under, box);
+
+  static void comes(_RenderFrameScreen box) {
+    if (_boxes.isEmpty) {
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_heard);
+    }
+    _boxes.add(box);
+  }
+
+  static void goes(_RenderFrameScreen box) {
+    _boxes.remove(box);
+    if (_boxes.isEmpty) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(_heard);
+    }
+    if (identical(_under, box)) {
+      _under = null;
+      for (final left in _boxes) {
+        if (left._isTheCanvasItself) {
+          left._comesToTheApp();
+        }
+      }
+    }
+  }
+
+  static void _heard(PointerEvent event) {
+    if (event is! PointerHoverEvent && event is! PointerDownEvent) {
+      return;
+    }
+    final had = _under;
+    if (had != null && had._isUnder(event.position) && had._paper != null) {
+      return;
+    }
+    _RenderFrameScreen? now;
+    for (final box in _boxes) {
+      if (box._isUnder(event.position)) {
+        now = box;
+        // A sheet lies over a canvas where they meet, never under one.
+        if (box._paper != null) {
+          break;
+        }
+      }
+    }
+    if (now == null || identical(now, had)) {
+      return;
+    }
+    _under = now;
+    had?._leavesThePlace();
+    now._comesToTheApp();
+  }
+}
 
 /// The box a [FramePictureView] shows its frame in.
 class _FrameScreen extends LeafRenderObjectWidget {
@@ -2418,9 +2499,13 @@ class _FrameScreen extends LeafRenderObjectWidget {
     this.overBeneath,
     this.around,
     this.drawnAsItsPrint = false,
+    this.paper,
   });
 
   final _FrameFeed view;
+
+  /// [LiveCelScreen.paper].
+  final PaperUnderInk? paper;
 
   /// What is shown over the frame, bottom to top
   /// ([FramePictureView.over]).
@@ -2936,7 +3021,7 @@ class _RenderFrameScreen extends RenderBox
 
   void _tellTheStrokes() {
     if (_overlays != null) {
-      _together?.seenBeneath = _laidBeneath != null;
+      _together?.isSeenBeneath(this, _laidBeneath != null);
     }
   }
 
@@ -2970,10 +3055,12 @@ class _RenderFrameScreen extends RenderBox
   /// Where a frame drawn now, its view's corner on the texel [corner] of
   /// [texture], is seen beneath the window ([BeneathTheWindow]): the pixel
   /// of the window's that texture's corner stands on. Null where it is seen
-  /// in the app's frames, as every frame is but the canvas's own picture at
-  /// rest ([_isTheOneUpAgain]).
+  /// in the app's frames, as every frame is but the one of the picture the pen
+  /// is on, at rest ([_isTheOneUpAgain]), with its floor in it
+  /// ([_hasItsFloor]).
   PlaceBeneath? _beneathNow(ScreenTexture texture, (int, int) corner) =>
-      _isTheCanvasItself &&
+      _hasItsFloor &&
+          !_ThePensPlace.isElsewhereThan(this) &&
           _isTheOneUpAgain(texture, corner) &&
           texture.goesBeneath
       ? _inTheWindow(corner)
@@ -2990,6 +3077,83 @@ class _RenderFrameScreen extends RenderBox
       _cutAtCanvas == null &&
       _panel == null &&
       _placedOnPanel == null;
+
+  /// Whether nothing is seen through this box's picture: the canvas's own,
+  /// or a sheet's ink with its paper under it.
+  bool get _hasItsFloor => _isTheCanvasItself || _stillNow != null;
+
+  /// What lies under this box, where it is a sheet's ink that is drawn on
+  /// ([LiveCelScreen.paper]).
+  PaperUnderInk? _paper;
+
+  /// A picture of it, taken as the box came to rest under the pen
+  /// ([_goesBeneathOnceItRests]) — and whether one is being taken.
+  _PaperStill? _still;
+  bool _takesAStill = false;
+
+  /// [_still], while it is what lies there.
+  _PaperStill? get _stillNow => (_still?.stands ?? false) ? _still : null;
+
+  void _takeThePaper(PaperUnderInk? paper) {
+    if (identical(paper, _paper)) {
+      return;
+    }
+    if (attached) {
+      _paper?.removeListener(_thePaperChanged);
+      paper?.addListener(_thePaperChanged);
+    }
+    _paper = paper;
+    _letGoOfTheStill();
+  }
+
+  /// What lies under this box is seen otherwise from the frame up on: the
+  /// ink alone is drawn again, over what the app draws.
+  void _thePaperChanged() {
+    if (_still != null) {
+      _letGoOfTheStill();
+      markNeedsPaint();
+    }
+  }
+
+  void _letGoOfTheStill() {
+    _still?.free();
+    _still = null;
+  }
+
+  /// Has a picture of what lies under this box taken, for its frames to be
+  /// seen beneath the window with ([_goesBeneathOnceItRests]) — of no use
+  /// where the box moved or was drawn for another view meanwhile.
+  Future<void> _takeAStill() async {
+    final paper = _paper!;
+    final from = _drawnFor(_cornerOn(_shownThrough.texture!));
+    _takesAStill = true;
+    _PaperStill? still;
+    try {
+      still = await paper._under(this, _devicePixelRatio);
+    } on Object catch (error, stack) {
+      _report((error, stack), 'taking the paper under a sheet\'s ink', of: null);
+    } finally {
+      _takesAStill = false;
+    }
+    final texture = _shownThrough.texture;
+    if (still == null) {
+      return;
+    }
+    if (!attached ||
+        !identical(paper, _paper) ||
+        texture == null ||
+        !still.stands ||
+        _drawnFor(_cornerOn(texture)) != from) {
+      still.free();
+      if (attached) {
+        _goesBeneathOnceItRests();
+      }
+      return;
+    }
+    _letGoOfTheStill();
+    _still = still;
+    _goesBeneathNow(texture);
+  }
 
   /// Where a texture stands in the window, this box's own corner being on
   /// its texel [corner].
@@ -3027,7 +3191,7 @@ class _RenderFrameScreen extends RenderBox
     final texture = _shownThrough.texture;
     if (texture == null ||
         _covered ||
-        !_isTheCanvasItself ||
+        !_hasItsFloor ||
         !texture.isToBeLookedThrough) {
       return;
     }
@@ -3117,8 +3281,9 @@ class _RenderFrameScreen extends RenderBox
     final texture = _shownThrough.texture;
     if (!attached ||
         texture == null ||
-        !_isTheCanvasItself ||
-        _stood!.carried ||
+        !(_isTheCanvasItself || _paper != null && _ThePensPlace.isHere(this)) ||
+        (_stood?.carried ?? false) ||
+        _ThePensPlace.isElsewhereThan(this) ||
         !texture.mayGoBeneath ||
         // Painted again as it goes up.
         texture.comesUp) {
@@ -3151,19 +3316,47 @@ class _RenderFrameScreen extends RenderBox
                   frames: 0,
                 ),
         );
-      } else {
-        _restsFor = _drawnFor(corner);
-        if (!_drawnBeneath()) {
-          markNeedsPaint();
-        } else if (!texture.comesUp) {
-          // As it was drawn, which tells nobody.
-          _isUp(behind: false);
-        }
+      } else if (_isTheCanvasItself || _stillNow != null) {
+        _goesBeneathNow(texture);
+      } else if (!_takesAStill) {
+        unawaited(_takeAStill());
       }
     }
 
     rested();
   }
+
+  /// Draws the picture up once more, to be seen beneath the window.
+  void _goesBeneathNow(ScreenTexture texture) {
+    _restsFor = _drawnFor(_cornerOn(texture));
+    if (!_drawnBeneath()) {
+      markNeedsPaint();
+    } else if (!texture.comesUp) {
+      // As it was drawn, which tells nobody.
+      _isUp(behind: false);
+    }
+  }
+
+  /// Whether the pen, [at] a place of the window's, is on this box — one
+  /// that may be seen beneath it, and is in the frame up.
+  bool _isUnder(Offset at) =>
+      (_isTheCanvasItself || _paper != null) &&
+      hasSize &&
+      (layer?.attached ?? false) &&
+      size.contains(globalToLocal(at));
+
+  /// The pen went to another picture ([_ThePensPlace]): this one's is seen in
+  /// the app's frames again, and the place is that one's.
+  void _leavesThePlace() {
+    _letGoOfTheStill();
+    if (attached && _shownThrough.texture?.shownBeneath != null) {
+      markNeedsPaint();
+    }
+  }
+
+  /// The place beneath the window is this box's to go to: painted again as it
+  /// is, which begins its rest ([_goesBeneathOnceItRests]).
+  void _comesToTheApp() => _showWhatIsUp();
 
   /// Whether a frame drawn now is the one up drawn again where it is seen:
   /// the same cut, at the same frame, through the same view — and seen
@@ -3267,6 +3460,14 @@ class _RenderFrameScreen extends RenderBox
     _placedOnPanel = screen.placedOnPanel;
     _takeTheOverlays(screen.overlays);
     _takeTheStand(screen.stood);
+    if (moved && screen.viewport != _viewport ||
+        shifted ||
+        placed ||
+        screen.devicePixelRatio != _devicePixelRatio) {
+      // Taken for where it stood.
+      _letGoOfTheStill();
+    }
+    _takeThePaper(screen.paper);
     _together = screen.together;
     _seen.leftUp = screen.leftUp;
     // Where the panel lies over a window moves what it holds, not what is
@@ -3423,6 +3624,8 @@ class _RenderFrameScreen extends RenderBox
     super.attach(owner);
     _hearTheGuests(of: _overs, hear: true);
     _repaint?.addListener(_drawAgain);
+    _paper?.addListener(_thePaperChanged);
+    _ThePensPlace.comes(this);
     appEngineGetsReady.addListener(markNeedsPaint);
     _overlays?.carriedBy(this);
     _overlays?.ants.addListener(_antsMoved);
@@ -3443,8 +3646,11 @@ class _RenderFrameScreen extends RenderBox
   void detach() {
     _hearTheGuests(of: _overs, hear: false);
     _repaint?.removeListener(_drawAgain);
+    _paper?.removeListener(_thePaperChanged);
+    _letGoOfTheStill();
     _laidBeneath = null;
     _tellTheStrokes();
+    _ThePensPlace.goes(this);
     appEngineGetsReady.removeListener(markNeedsPaint);
     _breath?.cancel();
     _overlays?.letGoOf(this);
@@ -3565,7 +3771,12 @@ class _RenderFrameScreen extends RenderBox
       :panel,
       :laidAt,
       overBeneath: _,
+      :paper,
     ) = drawnFor;
+    if (paper != null) {
+      // What lies under it was taken for where it stood.
+      return false;
+    }
     final ratio = _devicePixelRatio;
     final now = landedViewport(_viewport, ratio, _landing);
     if (viewport.copyWith(panX: now.panX, panY: now.panY) != now) {
@@ -3616,6 +3827,7 @@ class _RenderFrameScreen extends RenderBox
     corner: corner,
     laidAt: _laidAt,
     overBeneath: _overBeneath?.says,
+    paper: _stillNow,
   );
 
   /// Where the view of a panel's paper lays this box
@@ -4069,7 +4281,10 @@ class _RenderFrameScreen extends RenderBox
       landing: landing,
     );
     return [
-      if (_isTheCanvasItself) StackedFloor(stackPaintOfPlane(_floor!)!),
+      if (_isTheCanvasItself)
+        StackedFloor(stackPaintOfPlane(_floor!)!)
+      else
+        ?_stillNow?.under(_devicePixelRatio),
       ...(_around?.call(picture) ?? [picture]),
       for (final over in _overs)
         ...switch (over) {
@@ -4153,7 +4368,7 @@ class _RenderFrameScreen extends RenderBox
     _laidBeneath = null;
     _tellTheStrokes();
     if (_overlays != null) {
-      _together?.mayLayAHole = shown is SeenThroughAHole;
+      _together?.mayLay(this, aHole: shown is SeenThroughAHole);
     }
     if (_seen.ownUp && shown != null) {
       _looksThroughTheWindow();
