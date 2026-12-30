@@ -9,7 +9,7 @@ use super::*;
 use crate::kernels::composite::abi::{
     gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes, gpu_engine_pictures_rest,
 };
-use crate::kernels::export::shot_tests::surface;
+use crate::kernels::export::shot_tests::{surface, ways};
 use crate::kernels::export::tests::premultiplied;
 use crate::kernels::pool::folded_tests::{numbered, told};
 use crate::platform::{
@@ -44,7 +44,7 @@ impl Own {
             .flat_map(|y| (0..width / 2).map(move |x| (x, y)))
             .flat_map(|(x, y)| pixel(x, y).to_le_bytes())
             .collect();
-        let shot = surface(engine, Picture { width, height }, true, &pixel);
+        let shot = surface(engine, Picture { width, height }, ways(engine).any(|bgra| bgra), &pixel);
         // SAFETY: the export is live.
         let passes = unsafe { &*export };
         let shown = passes.shot.run(engine, &shot, Picture { width, height }, 0, (None, None)).expect("a shot");
@@ -303,7 +303,9 @@ fn a_shot_is_shown_on_the_surface_of_the_last_of_its_size() {
     assert!(one == first && other != first, "one in hand is no one else's");
     let made = shots.made();
     assert_eq!(made, 2);
-    for (at, (width, height, bgra)) in [(21, 37, false), (20, 37, false), (20, 37, true)].into_iter().enumerate() {
+    let others = [(21, 37, false), (20, 37, false), (20, 37, true)];
+    let others = others.into_iter().filter(|(.., bgra)| ways(&own.engine).any(|way| way == *bgra));
+    for (at, (width, height, bgra)) in others.enumerate() {
         let shot = own.shot(width, height, bgra);
         assert_eq!((shot.width(), shot.height()), (width, height));
         assert_eq!(shot.format(), crate::platform::surface_format(bgra));
