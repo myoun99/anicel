@@ -393,6 +393,34 @@ fn a_pixel_where_two_patches_meet_is_read_from_where_it_is_drawn() {
     }
 }
 
+/// Many patches, each bent its own way, are read from where they are drawn:
+/// a few in one block, wide ones that turn by a jump where they meet, and as
+/// many as there may be — where those lie over each other, too, from one of
+/// the places drawn there and not from beside them.
+#[test]
+fn a_pixel_of_many_patches_is_read_from_where_it_is_drawn() {
+    const WIDE: [i32; 4] = [0, 0, 1920, 1080];
+    // By so much of a patch at the most.
+    let thrown = |cells: [usize; 2], far: f64, seed: usize| {
+        move |i: usize, j: usize| {
+            let chance = |way: usize| ((i * 7919 + j * 104_729 + (way + seed) * 1_299_709) % 1000) as f64 / 500.0 - 1.0;
+            [0, 1].map(|way| far * chance(way + 1) / cells[way] as f64)
+        }
+    };
+    // Every other column up, those between them down.
+    let zigzag = |i: usize, j: usize| [0.0, if (1..3).contains(&j) { [0.3, -0.3][i % 2] } else { 0.0 }];
+    for (which, patch, most) in [
+        ("few in a block", Patch::through(ODD, [16, 16], thrown([16, 16], 0.45, 0)), 0.0625),
+        ("wide", Patch::through(WIDE, [12, 12], thrown([12, 12], 0.45, 0)), 0.125),
+        ("many", Patch::through(WIDE, [64, 64], thrown([64, 64], 0.45, 0)), 0.25),
+        ("over each other", Patch::through(WIDE, [64, 3], thrown([64, 3], 0.6, 3)), 2.0),
+        ("up and down", Patch::through(WIDE, [64, 3], zigzag), 2.0),
+    ] {
+        let worst = *off_by(&patch).last().expect("a pixel");
+        assert!(worst < most, "{which}: {worst}");
+    }
+}
+
 /// A patch and its parts are one surface: they draw one picture.
 #[test]
 fn a_patch_cut_in_parts_draws_what_it_draws_whole() {
