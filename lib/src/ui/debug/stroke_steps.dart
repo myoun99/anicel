@@ -342,6 +342,24 @@ abstract final class StrokeSteps {
       afterThePaint();
       return;
     }
+    // 🚨WHICHEVER COMES FIRST, THE PAINT OR THE DRAW: a step turned back for
+    // a surface is drawn between two of the app's frames, and asks for none.
+    // ↩️Waited for by a frame alone, 281 of 3947 steps were told up as the
+    // stroke ended, 0.2 to 0.9 s after they were (검증/메인PC 2026-12-31, a
+    // Galaxy Tab: the next steps, told before them, held their ink).
+    void onceShown() {
+      var told = false;
+      void once() {
+        if (!told) {
+          told = true;
+          begun();
+        }
+      }
+
+      SchedulerBinding.instance.addPostFrameCallback((_) => once());
+      unawaited(together.theNextDrawn.then((_) => once()));
+    }
+
     // 🚨A TURN'S END AFTER THE ONE IT IS DRAWN AT: it is told of here before
     // its dabs are laid, which ask for its draw. ↩️Looked for at the first
     // of the two, what was found was the step before — or none, and an app's
@@ -349,7 +367,7 @@ abstract final class StrokeSteps {
     // steps, each on the screen in 8 ms and told up after 342 at the middle.
     scheduleMicrotask(
       () => scheduleMicrotask(
-        () => together.allSeen == null ? afterThePaint() : begun(),
+        () => together.allSeen == null ? onceShown() : begun(),
       ),
     );
   }

@@ -174,6 +174,31 @@ void main() {
     expect(StrokeSteps.upMicros.last, 500);
   });
 
+  testWidgets('🚨a step beneath the window turned back for a surface is up '
+      'once it is drawn and through, in no frame of the app\'s, told '
+      'once', (tester) async {
+    final together = PicturesUpTogether()..seenBeneath = true;
+    for (final (at, draws) in [
+      together.goesAhead,
+      (Future<void> done) => unawaited(together.joined(done)),
+    ].indexed) {
+      StrokeSteps.queued();
+      StrokeSteps.stepped(1, together: together);
+      await tester.idle();
+      now += 300;
+      final gate = Completer<void>();
+      draws(gate.future);
+      await tester.idle();
+      expect(StrokeSteps.upMicros, hasLength(at), reason: 'on its way');
+      now += 100;
+      gate.complete();
+      await tester.idle();
+      expect(StrokeSteps.upMicros, List.filled(at + 1, 400));
+      await aFrame(tester);
+      expect(StrokeSteps.upMicros, hasLength(at + 1), reason: 'told once');
+    }
+  });
+
   testWidgets('nothing is counted while the statistics are off, nor held '
       'from a dab queued then', (tester) async {
     MeasurementMode.debugWindow.value = false;
