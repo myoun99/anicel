@@ -33,9 +33,26 @@ final class StandingCelLayers {
   /// The hand picks the layer [number] of [cel].
   void pick(FrameId cel, int number) => _picked[cel] = number;
 
+  bool _passing = false;
+
+  /// The hand goes [over] cels to the one it is on its way to, and comes to
+  /// none of them ([comeTo]): a cut gone into opens on its first frame, and
+  /// the cel there would have said what the one after is stood on in.
+  void passing(void Function() over) {
+    _passing = true;
+    try {
+      over();
+    } finally {
+      _passing = false;
+    }
+  }
+
   /// The hand has come to [cel], or stands on in it: its layer stood on is
   /// its own from now, wherever the hand goes after.
   void comeTo(Frame cel) {
+    if (_passing) {
+      return;
+    }
     final number = numberIn(cel);
     _picked[cel.id] = number;
     _lastName = _nameOf(

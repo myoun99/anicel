@@ -1498,8 +1498,9 @@ class EditorSessionManager extends ChangeNotifier
         // Every door that moves walks off first (I-41) — the cut stood in
         // too: [Standing.selectCut] keeps it.
         historyManager.places.leave();
-        standing.selectCut(cutId);
+        standingCelLayers.passing(() => standing.selectCut(cutId));
         (stand ?? () => _standOnFrame(frame))();
+        _comeToTheCel();
       },
       inCut: cutId,
       onRow: onRow,
@@ -4207,10 +4208,21 @@ class EditorSessionManager extends ChangeNotifier
     standing.followPositions();
     standing.followStoodCut();
     standing.followRailRow();
+    _comeToTheCel();
+    playbackRig.framePictures.letGoOfGoneCuts(repository.requireProject());
+  }
+
+  /// The hand is told the cel it stands on ([StandingCelLayers.comeTo]) — by
+  /// every announcement, and by the landing of a seek, which is none
+  /// ([_standOnFrame]). ⛔Not while a run plays: it goes over the cels, and
+  /// the hand comes to the one it stops on.
+  void _comeToTheCel() {
+    if (playbackRig.playback.isActive) {
+      return;
+    }
     if (selectedFrame case final cel?) {
       standingCelLayers.comeTo(cel);
     }
-    playbackRig.framePictures.letGoOfGoneCuts(repository.requireProject());
   }
 
   // --- Run-edge NEW FRAMES drag (UI-R8 [+] handle) --------------------------
@@ -4523,6 +4535,7 @@ class EditorSessionManager extends ChangeNotifier
     editingSession.gapGlobalFrame = null;
     labProbe('selectFrameIndex(sync)', () {
       activeCutControllers.timelineController.selectFrameIndex(frameIndex);
+      _comeToTheCel();
       editingFrameCursor.value = frameIndex;
       // A seek is activity (R13-3): rapid frame flipping keeps pushing the
       // warm window, so composite warming never lands a full-canvas build

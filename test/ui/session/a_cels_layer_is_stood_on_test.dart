@@ -10,9 +10,11 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/canvas_color_sampler.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
+import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/editing_canvas.dart';
@@ -61,6 +63,30 @@ void main() {
   PictureId? drawnInto(EditorSessionManager s) =>
       s.editingCanvas.activeBrushEditorSelection?.pictureId;
 
+  CelLayer named(int number, String name) =>
+      CelLayer(number: number, name: name, laying: layer(number).laying);
+
+  Frame cel(String id, List<CelLayerNode> nodes) => Frame(
+    id: FrameId(id),
+    duration: 1,
+    layers: CelLayers(nodes: nodes, made: 9),
+  );
+
+  /// [cels] on [row] beside what it holds, each a frame long at its key.
+  void hang(EditorSessionManager s, LayerId row, Map<int, Frame> cels) {
+    final held = s.requireActiveCut.layers.byId(row)!;
+    s.repository.replaceLayer(
+      layer: held.copyWith(
+        frames: [...held.frames, ...cels.values],
+        timeline: {
+          ...held.timeline,
+          for (final MapEntry(key: at, value: cel) in cels.entries)
+            at: TimelineExposure.drawing(cel.id, length: 1),
+        },
+      ),
+    );
+  }
+
   test('🎯each cel is stood on where it was last picked', () {
     final (:s, :row) = stood([layer(2), layer(1), layer(3)]);
     final (first, second) = (celAt(s, row, 0), celAt(s, row, 2));
@@ -82,15 +108,7 @@ void main() {
   test('🎯a cel come to for the first time is stood on in the layer named as '
       'the one stood on before it, the topmost where none is — and there '
       'from then on', () {
-    CelLayer named(int number, String name) =>
-        CelLayer(number: number, name: name, laying: layer(number).laying);
     final (:s, :row) = stood([layer(1)]);
-    final held = s.requireActiveCut.layers.byId(row)!;
-    Frame cel(String id, List<CelLayerNode> nodes) => Frame(
-      id: FrameId(id),
-      duration: 1,
-      layers: CelLayers(nodes: nodes, made: 9),
-    );
     // The two names in one order here and the other there, so that a place
     // and a name do not say the same.
     final cels = [
@@ -98,16 +116,7 @@ void main() {
       cel('paint-over', [named(5, 'lines'), named(6, 'paint'), layer(7)]),
       cel('neither', [named(3, 'sky'), named(4, 'sea')]),
     ];
-    s.repository.replaceLayer(
-      layer: held.copyWith(
-        frames: [...held.frames, ...cels],
-        timeline: {
-          ...held.timeline,
-          for (final (at, cel) in cels.indexed)
-            10 + at: TimelineExposure.drawing(cel.id, length: 1),
-        },
-      ),
-    );
+    hang(s, row, {for (final (at, cel) in cels.indexed) 10 + at: cel});
     int stoodAt(int frame) {
       s.selectFrameIndex(frame);
       return drawnInto(s)!.number;
@@ -119,6 +128,49 @@ void main() {
     expect(stoodAt(12), 3, reason: 'picked in it');
     expect(stoodAt(11), 5, reason: 'its own by now, whatever was stood on');
     expect(stoodAt(10), 2);
+  });
+
+  test('🚨a cel only gone over on the way into a cut is not come to: the cut '
+      'opens on its first frame, and the hand goes to another', () {
+    final (:s, :row) = stood([layer(1)]);
+    hang(s, row, {
+      10: cel('lines-over', [named(1, 'paint'), named(2, 'lines')]),
+    });
+    final here = s.requireActiveCut.id;
+    s.cutVerbs.createCut();
+    final there = s.requireActiveCut.id;
+    expect(there, isNot(here), reason: '⛔premise');
+    s.layerStack.addLayerOfKind(LayerKind.animation);
+    hang(s, s.activeLayer!.id, {
+      0: cel('the first', [named(3, 'sky')]),
+      5: cel('gone to', [named(5, 'lines'), layer(7)]),
+    });
+
+    s.goToCut(here, 10);
+    expect(drawnInto(s), PictureId.at(const FrameId('lines-over'), 2));
+    s.goToCut(there, 5);
+    expect(drawnInto(s), PictureId.at(const FrameId('gone to'), 5));
+  });
+
+  test('🚨nor is one a run goes over', () {
+    final (:s, :row) = stood([layer(1)]);
+    hang(s, row, {
+      10: cel('lines-over', [named(1, 'paint'), named(2, 'lines')]),
+      11: cel('gone over', [named(3, 'sky')]),
+      12: cel('gone to', [named(5, 'lines'), layer(7)]),
+    });
+    s.selectFrameIndex(10);
+    expect(drawnInto(s), PictureId.at(const FrameId('lines-over'), 2));
+
+    final playback = s.playbackRig.playback
+      ..play(scope: PlaybackScope.activeCut);
+    expect(playback.isActive, isTrue, reason: '⛔premise');
+    s.frameScrub.followTheRun(11);
+    // Whatever is said meanwhile: a run does not still the app.
+    s.notifyCrossed();
+    s.frameScrub.followTheRun(12);
+    expect(drawnInto(s), PictureId.at(const FrameId('gone to'), 5));
+    playback.stop();
   });
 
   test('one picked and no longer there is stood on no more', () {
