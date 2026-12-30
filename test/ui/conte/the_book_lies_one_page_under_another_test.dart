@@ -265,13 +265,13 @@ void main() {
       view.value = both.copyWith(panY: both.panY - 400 * zoom);
       await tester.pump();
       expect(page(2), findsNothing, reason: '⛔premise: it left');
-      final alone = standing();
-      expect(alone, everyElement(isIn(before)));
+      // And more of it: the cells of it that came into view.
+      expect(standing(), containsAll(before));
 
       view.value = both;
       await tester.pump();
       expect(page(2), findsOneWidget, reason: '⛔premise: it came back');
-      expect(standing(), containsAll(alone));
+      expect(standing(), containsAll(before));
     });
   }
 
