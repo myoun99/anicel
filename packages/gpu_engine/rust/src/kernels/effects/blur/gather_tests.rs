@@ -953,18 +953,21 @@ fn a_small_blur_apart_has_all_gone_before_any_of_it_is_told() {
     let laid = blur.gathering(&engine, handed, picture, (&lens, None), (room(&engine), pace), None).expect("laid");
     assert_eq!((laid.batches().size(), laid.pieces.len()), (2, 2), "⛔premise: small for this device");
     drop(laid);
-    let gone = || engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+    fn gone(engine: &Engine) -> u64 {
+        engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number)
+    }
     let (tell, told) = std::sync::mpsc::channel();
     // On the engine's thread, where a batch is told: none is, meanwhile.
-    let went = engine.on_thread(|| {
-        let before = gone();
-        blur.run_then(&engine, handed, picture, (&lens, None), None, move |_, out| {
-            let _ = tell.send(out.is_some());
+    let before = gone(&engine);
+    let by_then = engine.on_thread(|| {
+        blur.run_then(&engine, handed, picture, (&lens, None), None, move |engine, out| {
+            let _ = tell.send(out.is_some().then(|| gone(engine)));
         });
-        gone() - before
+        gone(&engine)
     });
-    assert!(told.recv().expect("the blur told"), "the blur apart ran");
-    assert_eq!(went, 2, "its sums and its gather");
+    let last = told.recv().expect("the blur told").expect("the blur apart ran");
+    assert!(by_then >= before + 2, "its sums and its gather: {before} → {by_then}");
+    assert_eq!(by_then, last, "none of it went once some was told");
 }
 
 /// What `blur` by `lens` over `rect` takes at once, waited for.
