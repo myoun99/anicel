@@ -78,6 +78,28 @@ void main() {
     });
   }
 
+  // 🗣️F-350 (유저 2026-10-12): 「한번에 바로 삭제해야하는데」.
+  for (final add in ['conte-add-panel-a', 'conte-add-cut-after-a']) {
+    testWidgets('🎯what the ＋ $add made from another cut stood in goes by one '
+        'press of undo, and comes again by one', (tester) async {
+      final (s, _) = await pumpContePaper(tester);
+      s.selectCut(const CutId('d'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(keyed(add));
+      await tester.pumpAndSettle();
+      final added = lengthsOf(s);
+      expect(added, isNot([('a', 8), ('c', 8), ('d', 8)]));
+
+      s.undo();
+      await tester.pumpAndSettle();
+      expect(lengthsOf(s), [('a', 8), ('c', 8), ('d', 8)]);
+      s.redo();
+      await tester.pumpAndSettle();
+      expect(lengthsOf(s), added);
+    });
+  }
+
   testWidgets('the first ＋ puts a cut before the film\'s first, the last '
       'after its last', (tester) async {
     final (s, _) = await pumpContePaper(tester);

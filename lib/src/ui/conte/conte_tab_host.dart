@@ -394,6 +394,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
     if (carry == null) {
       return;
     }
+    final before = _session.historyManager.lastStep;
     await carry.drop(context);
     if (!mounted) {
       return;
@@ -401,7 +402,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
     _session.dragPreview.removeListener(_onInputSettings);
     setState(() => _carry = null);
     final (:cut, :frame) = carry.landed();
-    _standAt(cut, frame);
+    _standAt(cut, frame, after: _stepSince(before));
   }
 
   /// The view when the caller keeps none, seeded from
@@ -499,8 +500,16 @@ class _ConteTabHostState extends State<ConteTabHost> {
     _standAt(CutId(cell.cutId), cell.source.startFrame);
   }
 
-  /// Stands on [cutId]'s conte at [startFrame] of the conte's own.
-  void _standAt(CutId cutId, int startFrame) {
+  /// The step an edit of the paper's filed, [before] the last until then —
+  /// null where it filed none.
+  Command? _stepSince(Command? before) {
+    final last = _session.historyManager.lastStep;
+    return identical(last, before) ? null : last;
+  }
+
+  /// Stands on [cutId]'s conte at [startFrame] of the conte's own ([after]
+  /// as [_standIn] has it).
+  void _standAt(CutId cutId, int startFrame, {Command? after}) {
     // The cell counts the conte's frames, the cut's own begin the のりしろ
     // earlier in a cut an O.L arrives into (F-227). ↩️The conte's was
     // landed as the cut's own: there a press stood that many frames early,
@@ -512,11 +521,13 @@ class _ConteTabHostState extends State<ConteTabHost> {
     final frame = cut == null
         ? startFrame
         : conteOwnFrameAt(cut, startFrame) ?? startFrame;
-    _standIn(cutId, frame);
+    _standIn(cutId, frame, after: after);
   }
 
-  /// Stands on [cutId]'s conte at its own [frame].
-  void _standIn(CutId cutId, int frame) {
+  /// Stands on [cutId]'s conte at its own [frame] — [after] a step that ends
+  /// there: the move is the edit's own, not the user's
+  /// ([HistoryManager.leftTheUserHere]).
+  void _standIn(CutId cutId, int frame, {Command? after}) {
     final before = _session.activeLayerId;
     // The cut, the row and the frame land together, once the frame is
     // there ([EditorSessionManager.goToCut]): the row is seated in the cut
@@ -540,6 +551,9 @@ class _ConteTabHostState extends State<ConteTabHost> {
           _session.standOnRow(LayerRowAddress(seat), frameIndex: frame);
         } else {
           _session.selectFrameIndex(frame);
+        }
+        if (after != null) {
+          _session.historyManager.leftTheUserHere(after);
         }
       },
     );
@@ -635,9 +649,10 @@ class _ConteTabHostState extends State<ConteTabHost> {
 
   /// The ＋ at a cut's foot: one panel more, stood on.
   void _addPanel(CutId cutId) {
+    final before = _session.historyManager.lastStep;
     final frame = _session.contePanels.append(cutId);
     if (frame != null) {
-      _standIn(cutId, frame);
+      _standIn(cutId, frame, after: _stepSince(before));
     }
   }
 
@@ -652,13 +667,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
     if (resolver == null) {
       return null;
     }
-    final printed = (cutId: picture.cutId, frame: picture.pictureFrame);
-    final (:cutId, :frame) =
-        _carry?.pictureAt(_resolveSheet().$1, printed) ?? printed;
-    final cut = cutPositionOnCurrentTimeline(
-      _session.repository.requireProject(),
-      CutId(cutId),
-    )?.cut;
+    final (:cut, :frame) = _shownIn(picture.cutId, picture.pictureFrame);
     return cut == null
         ? null
         : resolver(
@@ -667,6 +676,37 @@ class _ConteTabHostState extends State<ConteTabHost> {
             shownHeight: shownHeight,
             region: picture.canvasRegion,
           );
+  }
+
+  /// Which cut's picture stands where the sheet prints [cutId]'s at [frame],
+  /// and which of its frames: another's while one is carried there.
+  ({Cut? cut, int frame}) _shownIn(String cutId, int frame) {
+    final printed = (cutId: cutId, frame: frame);
+    final shown = _carry?.pictureAt(_resolveSheet().$1, printed) ?? printed;
+    return (
+      cut: cutPositionOnCurrentTimeline(
+        _session.repository.requireProject(),
+        CutId(shown.cutId),
+      )?.cut,
+      frame: shown.frame,
+    );
+  }
+
+  /// What the pictures [page] shows are made of, by the cuts as they are
+  /// now ([ContePagePainter.picturesMadeOf]).
+  List<Object?> Function()? _picturesMadeOf(ContePageLayout page) {
+    final madeOf = widget.thumbnails?.madeOf;
+    if (madeOf == null) {
+      return null;
+    }
+    final shown = [
+      for (final cell in page.cells)
+        _shownIn(cell.cutId, cell.source.pictureFrame),
+    ];
+    return () => [
+      for (final (:cut, :frame) in shown)
+        (cut?.id, frame, cut == null ? null : madeOf(cut)),
+    ];
   }
 
   /// Whether the sheet takes ink now. ONE gate: the ink layer, the panel's
@@ -997,6 +1037,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
               views: _pageViews(views, placed[index]),
               session: _session,
               pictureFor: _pictureFor,
+              picturesMadeOf: _picturesMadeOf(page),
               onSelectCell: _selectCell,
               onNameCut: _nameCut,
               onLengthOf: _askLength,

@@ -13,12 +13,15 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/ui/conte/conte_book_page.dart';
 import 'package:anicel/src/ui/conte/conte_paper_tabs.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/storyboard_cut_thumbnail_store.dart'
+    show StoryboardThumbnails;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_conte_paper.dart';
 import '../../helpers/a_conte_with_words.dart';
+import '../../helpers/fixed_thumbnails.dart';
 
 /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper): 「패널 그림
 /// 왼쪽에 그립ui같은거 둬서 그거 잡아서 타임라인에서 선택범위로 선택해서 서로
@@ -107,6 +110,122 @@ void main() {
       expect(s.historyManager.canUndo, isFalse);
     });
   }
+
+  group('🚨the paper\'s pictures go where their panels go (card a-moved-'
+      'panels-picture-stays-behind-on-the-conte-paper)', () {
+    // The cels whose pictures were painted, cell by cell.
+    final painted = <String?>[];
+    setUp(painted.clear);
+
+    StoryboardThumbnails pictures({Object Function(Cut cut)? madeOf}) {
+      final fixed = fixedThumbnails((
+        cut,
+        frame, {
+        required shownHeight,
+        region,
+      }) {
+        final cel = cut.layers.firstOrNull?.timeline[frame]?.frameId;
+        painted.add(cel?.value as String?);
+        return null;
+      });
+      return (
+        resolve: fixed.resolve,
+        madeOf: madeOf ?? fixed.madeOf,
+        noticesFor: fixed.noticesFor,
+        landed: fixed.landed,
+        pending: fixed.pending,
+      );
+    }
+
+    testWidgets('🎯under the hand, once let go, undone and done again', (
+      tester,
+    ) async {
+      final (s, page) = await pumpContePaper(tester, thumbnails: pictures());
+      expect(painted.take(3), ['A', 'B', 'C'], reason: '⛔premise');
+
+      painted.clear();
+      final hand = await carry(tester, page, handle(tester, cel: 'A'), 1);
+      expect(painted.reversed.take(4).toList().reversed.take(3), [
+        'B',
+        'A',
+        'C',
+      ]);
+      painted.clear();
+      await drop(tester, hand);
+      expect(panelsOf(s).first, ('a', 0, 4, ''), reason: '⛔premise');
+      expect(painted.take(3), ['B', 'A', 'C']);
+
+      for (final (step, first) in [(s.undo, 'A'), (s.redo, 'B')]) {
+        painted.clear();
+        step();
+        await tester.pumpAndSettle();
+        expect(painted.firstOrNull, first);
+      }
+    });
+
+    testWidgets('and an edit none of them is made of paints none again', (
+      tester,
+    ) async {
+      final (s, _) = await pumpContePaper(
+        tester,
+        thumbnails: pictures(madeOf: (cut) => cut.id),
+      );
+      painted.clear();
+
+      s.cutVerbs.renameCut(const CutId('a'), '12B');
+      await tester.pumpAndSettle();
+
+      expect(cutsOf(s).first.name, '12B', reason: '⛔premise');
+      expect(painted, isEmpty);
+    });
+  });
+
+  // 🗣️F-350 (유저 2026-10-12): 「한번에 바로 삭제해야하는데」 — the user's own
+  // undo, which walks to where an edit was made before it takes it back.
+  for (final (what, cells) in [('in its cut', 1.0), ('into the next', 2.0)]) {
+    testWidgets('🎯a panel carried $what from another cut stood in goes back '
+        'by one press, and comes again by one', (tester) async {
+      final (s, page) = await pumpContePaper(tester);
+      s.selectCut(const CutId('d'));
+      await tester.pumpAndSettle();
+
+      await drop(
+        tester,
+        await carry(tester, page, handle(tester, cel: 'A'), cells),
+      );
+      final carried = panelsOf(s);
+      expect(carried, isNot(film), reason: '⛔premise');
+
+      s.undo();
+      await tester.pumpAndSettle();
+      expect(panelsOf(s), film);
+      s.redo();
+      await tester.pumpAndSettle();
+      expect(panelsOf(s), carried);
+    });
+  }
+
+  testWidgets('a handle only pressed says nothing of the edit before it: its '
+      'undo walks to where that one was made', (tester) async {
+    final (s, page) = await pumpContePaper(tester);
+    await drop(
+      tester,
+      await carry(tester, page, handle(tester, cel: 'A'), 1),
+    );
+    final carried = panelsOf(s);
+
+    await tester.tapAt(handle(tester, cut: 'c'));
+    await tester.pumpAndSettle();
+    expect(s.activeCutOrNull?.id, const CutId('c'), reason: '⛔premise');
+
+    s.undo();
+    await tester.pumpAndSettle();
+    expect(s.activeCutOrNull?.id, const CutId('a'));
+    expect(panelsOf(s), carried);
+    s.undo();
+    await tester.pumpAndSettle();
+    expect(panelsOf(s), film);
+  });
 
   testWidgets('a panel carried past the next cut\'s joins that cut, and both '
       'cuts are as long as their panels', (tester) async {

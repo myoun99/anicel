@@ -135,6 +135,22 @@ class HistoryManager extends ChangeNotifier {
   /// taken: its undo and redo stand behind the same ([stepBehind]).
   final StepWindows windows = StepWindows();
 
+  /// The step the next undo takes back, or null with none.
+  Command? get lastStep => _undoStack.lastOrNull;
+
+  /// [step] ends in a move that has just landed, and the next undo takes it
+  /// back from there at once ([HistoryPlaces.leftHere]). A step done or
+  /// undone meanwhile is the user's next move: it stands as it was made.
+  ///
+  /// 🗣️F-350 (유저 2026-10-12): 「한번에 바로 삭제해야하는데」. ↩️The conte's
+  /// paper wrote a panel and then stood on it, and the first undo only
+  /// walked back to where the user had stood before (검증 2026-12-30).
+  void leftTheUserHere(Command step) {
+    if (identical(lastStep, step)) {
+      places.leftHere(step);
+    }
+  }
+
   /// Where the next undo's edit was made, or null when nothing says.
   StandingPlace? get undoPlace =>
       _undoStack.isEmpty ? null : places.of(_undoStack.last);

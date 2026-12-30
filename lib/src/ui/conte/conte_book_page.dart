@@ -59,6 +59,7 @@ class ConteBookPage extends StatelessWidget {
     required this.views,
     required this.session,
     required this.pictureFor,
+    this.picturesMadeOf,
     required this.onSelectCell,
     required this.onNameCut,
     required this.onLengthOf,
@@ -88,6 +89,9 @@ class ConteBookPage extends StatelessWidget {
 
   /// A cell's picture at the size its window shows it.
   final SheetPictureLookup pictureFor;
+
+  /// What those pictures are made of ([ContePagePainter.picturesMadeOf]).
+  final List<Object?> Function()? picturesMadeOf;
 
   /// A cell's press: its cut, its storyboard row and its frame.
   final ValueChanged<ContePlacedCell> onSelectCell;
@@ -474,6 +478,7 @@ class ConteBookPage extends StatelessWidget {
       // 「포커스기능 없애자 … 해당 칸 강조색 실루엣한다던가」) — the sheet
       // is paper, and paper shows no focus.
       pictureFor: pictureFor,
+      picturesMadeOf: picturesMadeOf,
       imageFor: imageFor,
       viewport: views.shown,
       effectiveRatio: EffectiveDevicePixelRatio.of(context),
