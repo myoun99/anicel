@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use super::super::iris::{Focus, Iris};
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, wrapped};
 use super::super::{Again, Edge, GROUP, Hands, Paper, TileRect};
-use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, gather_share, sums_bytes};
+use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, Passed, gather_share, lit_bytes, sums_bytes};
 use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::Lent;
@@ -464,14 +464,25 @@ fn a_soft_circle_slopes_to_where_a_hard_one_ends() {
 }
 
 /// A second circle under a pixel covers its own pixel alone, and is not
-/// gathered: a tenth soft at 4 out is the hard one 3.8 out, to the byte.
+/// gathered: two fifths soft at 4 out is the hard one 3.2 out, to the byte.
 #[test]
 fn an_edge_softer_by_less_than_a_pixel_is_the_smaller_circle() {
-    let soft = Lens { softness: 0.1, ..lens(4.0) };
-    assert_eq!(soft.circles(), [3.8]);
-    assert!(whole(&soft, pattern).words == whole(&lens(3.8), pattern).words);
+    let soft = Lens { softness: 0.4, ..lens(4.0) };
+    assert_eq!(soft.circles(), [3.2]);
+    assert!(whole(&soft, pattern).words == whole(&lens(3.2), pattern).words);
     assert_eq!(lens(4.0).circles(), [4.0]);
     assert_eq!(Lens { softness: 1.0, ..lens(4.0) }.circles(), [2.0, 2.0]);
+}
+
+/// The first circle reads the farthest round a band, whichever is gathered
+/// last: what a band binds at once is told by all of them.
+#[test]
+fn a_band_is_as_wide_as_its_first_circle_reads() {
+    let passed = Passed { across: [0, 100], paper: [-500, -500, 1000, 1000], edge: Edge::Nothing, reaches: vec![40, 3] };
+    let puts = passed.puts([0, 8]);
+    let sums = [0, 1].map(|at| sums_bytes(passed.sums(&puts, at))[0]);
+    assert!(sums[0] > 2 * sums[1].max(lit_bytes(puts[0])), "⛔premise");
+    assert_eq!(passed.bound([0, 8]), sums[0]);
 }
 
 /// What the first circle gathers is handed the second as bright as it is,
