@@ -22,7 +22,7 @@ typedef FrameInk = ({PixelsPicture pixels, int left, int top});
 ///
 /// So the frame stays on the engine. Which of its pixels are clear comes
 /// back a bit apiece ([GpuExport.clear]); the box of the rest is cut out
-/// there ([GpuExport.blank], [GpuExport.lay]) and it alone crosses,
+/// there ([GpuExport.stack], [GpuExport.lay]) and it alone crosses,
 /// straight ([GpuExport.straight]) — the bytes a still's writer takes of a
 /// frame (`straightOf`). By the export that made the frame
 /// ([GpuShown.export]): none is handed beside it.
@@ -37,7 +37,7 @@ Future<FrameInk?> inkOfFrame(GpuShown frame) async {
   if (box == null) {
     return null;
   }
-  final cut = export.blank(box.width, box.height);
+  final cut = export.stack(box.width, box.height);
   try {
     export.lay(cut, frame, x: -box.left, y: -box.top);
     return (

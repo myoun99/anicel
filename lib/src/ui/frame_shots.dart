@@ -89,8 +89,8 @@ Future<GpuShown> frameOfPicture(GpuExport export, ui.Image picture) async {
 }
 
 /// [rows] — [width] × [height] premultiplied pixels, red first — on a
-/// frame [export] makes ([GpuExport.blank]), uploaded and laid over it,
-/// for the caller to free. [rows] stay the caller's.
+/// frame [export] makes of them ([GpuExport.stack]), uploaded, for the
+/// caller to free. [rows] stay the caller's.
 Future<GpuShown> frameOfRows(
   GpuExport export,
   Uint8List rows,
@@ -99,9 +99,8 @@ Future<GpuShown> frameOfRows(
 ) async {
   final uploaded = export.upload(rows, width, height);
   try {
-    final frame = export.blank(width, height);
+    final frame = export.stack(width, height, laid: [uploaded.whole]);
     try {
-      export.lay(frame, uploaded);
       await frame.standing();
     } on Object {
       frame.free();
@@ -113,7 +112,7 @@ Future<GpuShown> frameOfRows(
   }
 }
 
-/// [laid] — a frame an export made ([GpuExport.blank]) — read back once
+/// [laid] — a frame an export made ([GpuExport.stack]) — read back once
 /// as a picture, by that export ([GpuShown.export]): what a panel or a
 /// preview is handed of a frame made on the engine, while the hand goes on
 /// ([GpuReadout]).
@@ -124,7 +123,7 @@ Future<ui.Image> pictureOfLaid(GpuShown laid) async {
 
 /// [frame]'s one picture of [nodes] ([FramePictures.pictureOf]) shown
 /// through [view] onto a frame of [output] pixels the export makes
-/// ([GpuExport.blank]) — on [ground], cut at the canvas's edge where
+/// ([GpuExport.shot]) — on [ground], cut at the canvas's edge where
 /// [cutsToTheCanvas] says ([canvasCutOnScreen]; a film shows no pasteboard,
 /// 「페이스트보드는 포함 안 시킴」), and [over] rastered and laid over it
 /// through the same view — for the caller to free: its last picture made on

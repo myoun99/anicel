@@ -65,7 +65,7 @@ void main() {
   /// A frame the size of the wall with [patches] laid on it, for the
   /// caller to free.
   GpuShown frameOf(List<_Patch> patches) {
-    final frame = appGpuExportKernels.kept.blank(wide, high);
+    final frame = appGpuExportKernels.kept.stack(wide, high);
     for (final patch in patches) {
       final uploaded = frame.export.upload(
         patch.rgba,

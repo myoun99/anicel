@@ -117,7 +117,8 @@ fn a_pass_whose_row_exceeds_a_binding_is_refused() {
     let turn = a_device_of_its_own();
     let engine = turn.engine_binding(1 << 16);
     let picture = Picture { width: 20_000, height: 2 };
-    let frame = Shown::blank(&engine, picture).expect("a frame past a binding");
+    let rows = engine.exported.of_a_frame(&engine, picture.rgba_bytes());
+    let frame = Shown::made(rows, picture);
 
     assert!(Straight::new().run(&engine, &frame, picture).is_none());
     assert_eq!(last_error(), "a row of a pass binds 80000 bytes, past a binding of 65536");

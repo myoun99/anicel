@@ -65,7 +65,7 @@ impl OverGround {
             u32::from_le_bytes([ground[0], ground[1], ground[2], 0]),
             cut.map_or(NO_CUT, u32::from),
         ];
-        let dispatch = Dispatch { rows: picture.height, unit: 1, across: row_groups.div_ceil(64) };
+        let dispatch = Dispatch { rows: 0..picture.height, unit: 1, across: row_groups.div_ceil(64) };
         convert(
             engine,
             self.pass.pipeline(engine),

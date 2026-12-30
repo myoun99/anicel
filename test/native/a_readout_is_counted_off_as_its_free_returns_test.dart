@@ -14,7 +14,7 @@ void main() {
       () {
     final export = GpuExport(appGpuEngine);
     addTearDown(export.free);
-    final frame = export.blank(3, 2);
+    final frame = export.stack(3, 2);
     addTearDown(frame.free);
     final before = GpuReadout.liveBytes;
     final readout = export.read(frame);

@@ -36,7 +36,7 @@ impl Straight {
         // A row of invocations is a row of the picture, a word a pixel out.
         let width = u64::from(picture.width);
         let pixels = |rows: Range<u32>| u64::from(rows.start) * width..u64::from(rows.end) * width;
-        let dispatch = Dispatch { rows: picture.height, unit: 1, across: picture.width.div_ceil(64) };
+        let dispatch = Dispatch { rows: 0..picture.height, unit: 1, across: picture.width.div_ceil(64) };
         convert(
             engine,
             self.pass.pipeline(engine),

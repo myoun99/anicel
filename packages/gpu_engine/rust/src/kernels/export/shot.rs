@@ -3,17 +3,15 @@
 //! where a view cuts it — `shot.wgsl` has the pass, `laid_over.wgsl` the
 //! law.
 
-use std::ops::Range;
 use std::sync::OnceLock;
 
 use super::lay::region;
-use super::{Cover, Picture, Shown};
+use super::{Cover, Dispatch, Picture, Plane, Shown, over_bands};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, PREMULTIPLY_WGSL, TILE_WGSL, bands, buffer_holds, encode, fits, flat, kept_or_made,
-    pipeline_with, plane, room, whole, words_bound, words_buffer,
+    ISQRT_WGSL, PREMULTIPLY_WGSL, TILE_WGSL, buffer_holds, kept_or_made, pipeline_with, room,
 };
 
 /// The pass that makes a frame of a shot.
@@ -44,6 +42,7 @@ impl Shot {
                 ISQRT_WGSL,
                 BLEND_WGSL,
                 include_str!("laid_over.wgsl"),
+                include_str!("covering.wgsl"),
                 include_str!("shot.wgsl"),
             ];
             pipeline_with(engine, &sources, "shot_pass", &[])
@@ -97,48 +96,26 @@ impl Shot {
         }
         let bytes = picture.pixels() * 4;
         buffer_holds(engine, bytes)?;
-        let words = |band: &Range<u32>| u64::from(band.start) * u64::from(width)..u64::from(band.end) * u64::from(width);
-        let step = u64::from(engine.device().limits().min_storage_buffer_offset_alignment);
-        let bands = bands(0..height, 1, (room, step), |band| {
-            let frame = words(&band);
-            let cover = cover.map(|_| Cover::words_of(&frame));
-            [Some(frame), cover].into_iter().flatten().collect()
-        })?;
-        let groups = |band: &Range<u32>| (width.div_ceil(64), band.end - band.start);
-        fits(engine, &[], bands.iter().map(groups))?;
         // Every word of it is put here, over what its last holder left.
         let frame = Shown::made(engine.exported.of_a_frame(engine, bytes), picture);
-        let within = region(&frame, within).map(|edge| edge.max(0) as u32);
-        // What a pass that takes no cover binds in its place.
-        let nothing = plane(engine, "export shot nothing", 4);
-        let mut params = Vec::new();
-        let mut bound = Vec::new();
-        for band in &bands {
-            let frame_words = words(band);
-            let (cover_bound, cover_base) = Cover::bound(cover, &nothing, &frame_words, step);
-            let (frame_bound, frame_base) = words_bound(frame.rows.buffer(), frame_words, step);
-            let [left, top, right, bottom] = within;
-            let covered = u32::from(cover.is_some());
-            let (frame_base, cover_base) = (frame_base as u32, cover_base as u32);
-            let words =
-                [width, band.start, ground, left, top, right, bottom, covered, frame_base, cover_base, 0, 0];
-            params.push(words_buffer(engine, "export shot params", &words, wgpu::BufferUsages::UNIFORM));
-            bound.push([(2, frame_bound), (3, cover_bound)]);
-        }
+        let [left, top, right, bottom] = region(&frame, within).map(|edge| edge.max(0) as u32);
+        let words = picture.rows_words();
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let pipeline = self.pipeline(engine);
-        let passes: Vec<Encoded> = params
-            .iter()
-            .zip(bound)
-            .zip(&bands)
-            .map(|((params, planes), band)| {
-                let mut entries = whole(&[(0, params)]);
-                entries.push(wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) });
-                entries.extend(planes.map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource }));
-                Encoded { pipeline, bound: entries, groups: flat(groups(band)) }
-            })
-            .collect();
-        encode(engine, &passes);
+        over_bands(
+            engine,
+            self.pipeline(engine),
+            (Dispatch { rows: 0..height, unit: 1, across: width.div_ceil(64) }, room),
+            [
+                (2, Some(Plane { rows: frame.rows.buffer(), words: &words })),
+                (3, Cover::plane(cover, &Cover::under(&words))),
+            ],
+            &[wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) }],
+            |band, bases| {
+                let [frame_base, cover_base] = bases.map(|base| base as u32);
+                let covered = u32::from(cover.is_some());
+                vec![width, band.start, ground, left, top, right, bottom, covered, frame_base, cover_base, 0, 0]
+            },
+        )?;
         Some(frame)
     }
 }

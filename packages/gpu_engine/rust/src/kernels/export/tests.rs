@@ -4,7 +4,7 @@
 
 use std::sync::OnceLock;
 
-use super::{Clear, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Straight};
+use super::{Clear, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Stack, Straight};
 use crate::device::Engine;
 use crate::kernels::composite::Lent;
 use crate::testing::{assert_pinned, first_engine, last_error, read_buffer};
@@ -18,6 +18,14 @@ pub(super) struct Rig {
     pub(super) png: PngFilter,
     pub(super) straight: Straight,
     pub(super) lay: Lay,
+    pub(super) stack: Stack,
+}
+
+impl Rig {
+    /// A frame of `ground` alone.
+    pub(super) fn ground(&self, picture: Picture, ground: u32) -> Shown {
+        self.stack.run(self.engine, &self.lay, picture, ground, &[]).expect("a ground")
+    }
 }
 
 /// One device and one compiled pass each for every test here, as the app
@@ -35,6 +43,7 @@ pub(super) fn rig() -> &'static Rig {
             png: PngFilter::new(),
             straight: Straight::new(),
             lay: Lay::new(),
+            stack: Stack::new(),
         }
     })
 }

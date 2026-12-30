@@ -49,7 +49,7 @@ impl Clear {
             u64::from(rows.start) * row_pixels..(u64::from(rows.end) * row_pixels).min(picture.pixels())
         };
         let bits = 0..picture.clear_bytes() / 4;
-        let dispatch = Dispatch { rows: picture.height, unit: 1, across: row_words.div_ceil(64) };
+        let dispatch = Dispatch { rows: 0..picture.height, unit: 1, across: row_words.div_ceil(64) };
         convert(
             engine,
             self.pass.pipeline(engine),
