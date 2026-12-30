@@ -707,7 +707,7 @@ void main() {
       for (final (index, panel) in panels.indexed) {
         inkCel(
           session,
-          session.brushFrameKeyForCut(cut, row, panel),
+          session.brushFrameKeyForCut(cut, row, PictureId.first(panel)),
           canvasSize: cut.canvasSize,
           at: CanvasPoint(x: 26 + 12.0 * index, y: 18),
           size: 4 + 6.0 * index,
