@@ -341,7 +341,7 @@ void main() {
         ],
       ),
     ],
-    'read by the lens blur of a row over it': () => [
+    _readByAnother: () => [
       penOn(const []),
       CompositeReadsRows(
         node: CompositeLeaf(
@@ -385,15 +385,27 @@ void main() {
         dabs.length,
         reason: 'the last write holds the whole stroke',
       );
+      // A row that wears no step is laid as it is by the time the write goes
+      // in, where the write reaches: a dab come meanwhile is in it as far as
+      // that — 🔬on a Mac each time (검증/맥 2026-12-31, card
+      // the-rounds-apple-tests-run-on-the-users-mac), and the next write
+      // has the rest of it.
+      final laidAsItIs = where == _readByAnother;
       final whole = {
-        for (final at in {for (final write in landed) write.at})
+        for (final at in {
+          for (final (:at, :by, pixels: _) in landed)
+            for (var dab = at; dab <= (laidAsItIs ? by : at); dab += 1) dab,
+        })
           at: await wholeAt(tester, nodes, [at]),
       };
-      for (final (:at, :pixels) in landed) {
+      for (final (:at, :by, :pixels) in landed) {
         expect(
-          _apart(pixels, whole[at]!),
+          _apart(pixels, [
+            for (var dab = at; dab <= (laidAsItIs ? by : at); dab += 1)
+              whole[dab]!,
+          ]),
           isEmpty,
-          reason: 'written at dab $at of ${dabs.length}',
+          reason: 'written at dab $at of ${dabs.length}, in at $by',
         );
       }
     });
@@ -442,16 +454,17 @@ void main() {
         final own = standing.framesOwn();
         final atFour = await wholeAt(tester, nodes, [4]);
         expect(
-          _apart(
-            held,
+          _apart(held, [
             await wholeAt(tester, nodes, next ? [8, 2] : [8]),
-          ),
+          ]),
           isEmpty,
           reason: 'the picture holds the strokes',
         );
         if (own != null) {
           expect(
-            _apart(own, await wholeAt(tester, nodes, [8])),
+            _apart(own, [
+              await wholeAt(tester, nodes, [8]),
+            ]),
             isEmpty,
             reason: 'the frame\'s key answers with what its cel holds',
           );
@@ -459,9 +472,9 @@ void main() {
         if (built) {
           return;
         }
-        for (final (:at, :pixels) in landed.take(before)) {
+        for (final (:at, :pixels, by: _) in landed.take(before)) {
           expect(at, 4, reason: 'no write begins before the build');
-          expect(_apart(pixels, atFour), isEmpty);
+          expect(_apart(pixels, [atFour]), isEmpty);
         }
       });
     }
@@ -550,7 +563,9 @@ void main() {
       await theFrameIsShown(tester);
       FlutterError.onError = reports;
       expect(
-        _apart(standing.picture(), await wholeAt(tester, nodes, [10])),
+        _apart(standing.picture(), [
+          await wholeAt(tester, nodes, [10]),
+        ]),
         isEmpty,
       );
     });
@@ -666,7 +681,8 @@ Future<void> _turnsFor(WidgetTester tester, Duration time) async {
 }
 
 /// A store that keeps what each write through a frame's steps left its
-/// picture as, and how many dabs were laid when it was asked.
+/// picture as, how many dabs were laid when it was asked, and how many by the
+/// time it was in.
 class _Landings extends EngineFramePictureStore<FramePictureKey> {
   _Landings() : super(tools: () => appEngineFrameTools);
 
@@ -676,7 +692,7 @@ class _Landings extends EngineFramePictureStore<FramePictureKey> {
 
   /// What the next write does instead, once.
   _Write? instead;
-  final List<({int at, Uint8List pixels})> landed = [];
+  final List<({int at, int by, Uint8List pixels})> landed = [];
 
   @override
   Future<FramePictureKey?> patchThrough({
@@ -702,6 +718,7 @@ class _Landings extends EngineFramePictureStore<FramePictureKey> {
       if (to != null) {
         landed.add((
           at: at,
+          by: laidSoFar(),
           pixels: pixelsOfPicture(
             peek(to)!,
             const CanvasSize(
@@ -718,17 +735,23 @@ class _Landings extends EngineFramePictureStore<FramePictureKey> {
   }
 }
 
-/// Where [a] and [b] — pixels of the page — are apart: the box of it, and
-/// how many pixels.
-String _apart(Uint8List a, Uint8List b) {
+/// The frame whose pen's row wears no step, read by another's.
+const _readByAnother = 'read by the lens blur of a row over it';
+
+/// Where [a] — pixels of the page — is as none of [any] is: the box of it,
+/// and how many pixels.
+String _apart(Uint8List a, List<Uint8List> any) {
   const across = 4 * defaultCelTileSize;
   var count = 0;
   Rect? box;
   for (var at = 0; at < a.length; at += 4) {
-    if (a[at] == b[at] &&
-        a[at + 1] == b[at + 1] &&
-        a[at + 2] == b[at + 2] &&
-        a[at + 3] == b[at + 3]) {
+    if (any.any(
+      (b) =>
+          a[at] == b[at] &&
+          a[at + 1] == b[at + 1] &&
+          a[at + 2] == b[at + 2] &&
+          a[at + 3] == b[at + 3],
+    )) {
       continue;
     }
     count += 1;
