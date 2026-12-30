@@ -155,6 +155,26 @@ impl Patch {
         let on = |at: f64| (0.0..=1.0).contains(&at);
         (far(place) < 1e-6 && on(place[0]) && on(place[1])).then_some(place)
     }
+
+    /// Which (u, v) by `place`, on its own side of a fold, is drawn at `to`,
+    /// a pixel off where that goes at the most: none where the side ends
+    /// before it.
+    fn beside(&self, place: [f64; 2], to: [f64; 2]) -> Option<[f64; 2]> {
+        let mut by = place;
+        for _ in 0..30 {
+            let (at, little) = (self.goes(by), 1e-6);
+            let [by_u, by_v] = [[little, 0.0], [0.0, little]].map(|step| {
+                let there = self.goes([by[0] + step[0], by[1] + step[1]]);
+                [(there[0] - at[0]) / little, (there[1] - at[1]) / little]
+            });
+            let whole = by_u[0] * by_v[1] - by_v[0] * by_u[1];
+            let [x, y] = [to[0] - at[0], to[1] - at[1]];
+            let step = [(x * by_v[1] - y * by_v[0]) / whole, (y * by_u[0] - x * by_u[1]) / whole];
+            by = [0, 1].map(|way| (by[way] + step[way].clamp(-0.002, 0.002)).clamp(0.0, 1.0));
+        }
+        let at = self.goes(by);
+        ((at[0] - to[0]).hypot(at[1] - to[1]) < 1e-6).then_some(by)
+    }
 }
 
 /// The tiles' own pixels, and a paper off every eighth of them.
@@ -207,16 +227,38 @@ struct Block {
     /// From the paper's corner in pixels, a pixel by its corner; and how that
     /// way leaves the straight one, across and down.
     places: Vec<[f64; 6]>,
+    /// Of a cell told pixel by pixel, by its first place: where each of them
+    /// is drawn from and how far, in pixels, the one beside it and the one
+    /// under it are from there at the most — or that nothing is drawn on it.
+    alone: Vec<Option<Vec<Option<([f64; 2], f64)>>>>,
 }
 
 fn known(patch: &Patch, put: [i32; 4]) -> Known {
     let (words, table) = warped_words(&patch.named()).expect("a warp").known(put);
     let part = |at: usize| f64::from(table[at] as i32) / 1024.0;
-    let place = |at: usize| std::array::from_fn(|way| part(at + way) / if way < 2 { 1.0 } else { 8.0 });
+    // Of a cell told pixel by pixel its words but the first two are no turns.
+    let own = |at: usize| table[at + 2] == (1 << 31) + 1;
+    let place = |at: usize| {
+        std::array::from_fn(|way| match way {
+            0 | 1 => part(at + way),
+            _ if own(at) => 0.0,
+            _ => part(at + way) / 8.0,
+        })
+    };
     let block = |head: &[u32]| {
         (head[1] != u32::MAX).then(|| {
             let side = (64 >> head[1]) + 1;
-            Block { apart: 1 << head[1], places: (0..side * side).map(|at| place((head[0] + 6 * at) as usize)).collect() }
+            let places = |count: u32, first: u32| (0..count).map(move |at| (first + 6 * at) as usize);
+            let alone = |at: usize| {
+                let wide = |at: usize| (2..6).map(|way| (part(at + way) / 8.0).abs()).fold(0.0, f64::max);
+                let told = |at: usize| (table[at + 2] != 1 << 31).then(|| ([part(at), part(at + 1)], wide(at)));
+                own(at).then(|| places(1 << (2 * head[1]), table[at + 3]).map(told).collect())
+            };
+            Block {
+                apart: 1 << head[1],
+                places: places(side * side, head[0]).map(place).collect(),
+                alone: places(side * side, head[0]).map(alone).collect(),
+            }
         })
     };
     // The first of the places lie right behind the last block's head.
@@ -246,9 +288,21 @@ impl Known {
         })
     }
 
+    /// What it is told of a pixel by itself: none where its cell is told by
+    /// its four places.
+    fn alone(&self, pixel: [i32; 2]) -> Option<Option<([f64; 2], f64)>> {
+        let Block { apart, alone, .. } = self.block(pixel.map(|at| at >> 6)).as_ref()?;
+        let [across, down] = pixel.map(|at| at & 63);
+        let cell = down / apart * (64 / apart + 1) + across / apart;
+        Some(alone[cell as usize].as_ref()?[(down % apart * apart + across % apart) as usize])
+    }
+
     /// Where the kernel reads a pixel from, worked in doubles.
     fn read(&self, pixel: [i32; 2]) -> Option<[f64; 2]> {
-        let Block { apart, places } = self.block(pixel.map(|at| at >> 6)).as_ref()?;
+        if let Some(alone) = self.alone(pixel) {
+            return alone.map(|(place, _)| place);
+        }
+        let Block { apart, places, .. } = self.block(pixel.map(|at| at >> 6)).as_ref()?;
         let own = pixel.map(|at| at & 63);
         let [across, down] = own.map(|at| (at / apart) as usize);
         let [i, j] = own.map(|at| f64::from(at % apart) / f64::from(*apart));
@@ -292,10 +346,13 @@ fn every_place_known_is_drawn_where_it_was_asked_for() {
     }
 }
 
-/// What is asked for a part of what it lays is what is asked for all of it.
+/// What is asked for a part of what it lays is what is asked for all of it —
+/// where it lies over itself, too: which of its sides shows is the net's own
+/// answer and no block's.
 #[test]
 fn a_part_knows_what_the_whole_does() {
-    for patch in bent().into_iter().chain(meshes()) {
+    let over_themselves = lapped(WHOLE).into_iter().chain(lapped_by_an_edge(WHOLE)).chain([round_over_itself(WHOLE)]);
+    for patch in bent().into_iter().chain(meshes()).chain(over_themselves) {
         let (all, part) = (known(&patch, patch.lays()), known(&patch, [3, 21, 91, 118]));
         assert_eq!((part.first, part.row, part.blocks.len()), ([0, 0], 2, 4));
         for block in [[0, 0], [1, 0], [0, 1], [1, 1]] {
@@ -341,19 +398,22 @@ fn far_bent(paper: [i32; 4]) -> [Patch; 3] {
 }
 
 /// How far from its middle the paper's place each pixel is read from is
-/// drawn, of as many places all over it, the nearest first — where it is read
-/// at all.
+/// drawn, of as many places all over it, the nearest first — but where it is
+/// read from nowhere: by a fold and by an edge its middle may lie past all
+/// that is drawn on it, of no more than one in a hundred.
 fn off_by(patch: &Patch) -> Vec<f64> {
     let (known, lays) = (known(patch, patch.lays()), patch.lays());
-    let mut off: Vec<f64> = (0..120 * 120)
+    let read: Vec<Option<f64>> = (0..120 * 120)
         .map(|at| [at % 120, at / 120].map(|at| (f64::from(at) + 0.5) / 120.0))
         .map(|place| patch.goes(place).map(|at| at.floor() as i32))
         .filter(|&[x, y]| (lays[0]..lays[2]).contains(&x) && (lays[1]..lays[3]).contains(&y))
         .map(|pixel| {
-            let there = patch.goes(share(patch, known.read(pixel).expect("a place")));
-            (there[0] - f64::from(pixel[0]) - 0.5).hypot(there[1] - f64::from(pixel[1]) - 0.5)
+            let there = patch.goes(share(patch, known.read(pixel)?));
+            Some((there[0] - f64::from(pixel[0]) - 0.5).hypot(there[1] - f64::from(pixel[1]) - 0.5))
         })
         .collect();
+    let mut off: Vec<f64> = read.iter().copied().flatten().collect();
+    assert!(off.len() * 100 >= read.len() * 99, "{} of {} are read from nowhere", read.len() - off.len(), read.len());
     off.sort_by(f64::total_cmp);
     off
 }
@@ -418,6 +478,114 @@ fn a_pixel_of_many_patches_is_read_from_where_it_is_drawn() {
     ] {
         let worst = *off_by(&patch).last().expect("a pixel");
         assert!(worst < most, "{which}: {worst}");
+    }
+}
+
+/// Nets that lie over themselves, their edges as they were: a handle carried
+/// next to another, as in the app (12-31), and two past each other.
+fn lapped(paper: [i32; 4]) -> [Patch; 2] {
+    let of_a_cell = |by: [f64; 2]| by.map(|by| by / 7.0);
+    let near = move |i: usize, j: usize| if (i, j) == (3, 3) { of_a_cell([0.78, 0.82]) } else { [0.0; 2] };
+    let past = move |i: usize, j: usize| if (i, j) == (4, 4) { of_a_cell([-0.63, -1.07]) } else { near(i, j) };
+    [Patch::through(paper, [7, 7], near), Patch::through(paper, [7, 7], past)]
+}
+
+/// Nets with an edge that lies over the rest: one of its handles drawn in
+/// over two others, and a corner over three.
+fn lapped_by_an_edge(paper: [i32; 4]) -> [Patch; 2] {
+    let drawn = |at: (usize, usize), by: [f64; 2]| {
+        Patch::through(paper, [7, 7], move |i, j| if (i, j) == at { by.map(|by| by / 7.0) } else { [0.0; 2] })
+    };
+    [drawn((0, 3), [2.6, 0.3]), drawn((0, 0), [3.2, 3.1])]
+}
+
+/// A net bent round until its end lies over its beginning, a little further
+/// in: it turns over nowhere.
+fn round_over_itself(paper: [i32; 4]) -> Patch {
+    let cells = [12, 2];
+    Patch::through(paper, cells, |i, j| {
+        let (round, down) = (i as f64 / cells[0] as f64, j as f64 / cells[1] as f64);
+        let (turn, far) = (std::f64::consts::TAU * (1.13 * round - 0.25), (0.48 - 0.08 * round) * (1.0 - 0.45 * down));
+        [0.5 + far * turn.cos() - round, 0.5 + far * turn.sin() - down]
+    })
+}
+
+/// Places all over a net, `side` a side.
+fn places_all_over(side: usize) -> impl Iterator<Item = [f64; 2]> {
+    (0..side * side).map(move |at| [at % side, at / side].map(|at| (at as f64 + 0.5) / side as f64))
+}
+
+/// ↩️A block of 64 pixels a side whose middle the search did not come to was
+/// told as one nothing is drawn on: a square hole by a fold (12-31, in the
+/// app).
+#[test]
+fn a_net_that_lies_over_itself_leaves_no_hole() {
+    for paper in [[0, 0, 2340, 1654], WHOLE] {
+        for (which, patch) in lapped(paper).iter().enumerate() {
+            let known = known(patch, patch.lays());
+            for pixel in places_all_over(300).map(|place| patch.goes(place).map(|at| at.floor() as i32)) {
+                let place = share(patch, known.read(pixel).unwrap_or_else(|| panic!("{which} of {paper:?}: nothing at {pixel:?}")));
+                let there = patch.goes(place);
+                let off = (there[0] - f64::from(pixel[0]) - 0.5).hypot(there[1] - f64::from(pixel[1]) - 0.5);
+                assert!(off < 0.75, "{which} of {paper:?} at {pixel:?}: {off}");
+            }
+        }
+    }
+}
+
+/// 📐Of the places drawn at a pixel's middle the first from the paper's upper
+/// left shows, a pixel down as far as two across — but on a fold's very line,
+/// where the first ends less than a pixel on.
+#[test]
+fn of_what_lies_over_itself_the_first_shows() {
+    let paper = [0, 0, 2340, 1654];
+    let patches = lapped(paper).into_iter().chain(lapped_by_an_edge(paper)).chain([round_over_itself(paper)]);
+    for (which, patch) in patches.enumerate() {
+        let known = known(&patch, patch.lays());
+        let order = |place: [f64; 2]| place[0] * 2340.0 + 2.0 * place[1] * 1654.0;
+        let mut over = 0;
+        for place in places_all_over(300) {
+            let pixel = patch.goes(place).map(|at| at.floor() as i32);
+            let beside = |by: [f64; 2]| patch.beside(place, [0, 1].map(|way| f64::from(pixel[way]) + 0.5 + by[way]));
+            let Some(place) = beside([0.0; 2]) else { continue };
+            let shown = known.read(pixel).unwrap_or_else(|| panic!("{which}: nothing at {pixel:?}"));
+            let shown = share(&patch, shown);
+            let by = order(shown) - order(place);
+            let ends = || [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]].iter().any(|&by| beside(by).is_none());
+            assert!(by < 8.0 || ends(), "{which} at {pixel:?}: {shown:?} for {place:?}");
+            over += usize::from(by < -40.0);
+        }
+        assert!(over > 200, "{which}: {over} lie under others");
+    }
+}
+
+/// The kernel reads a cell told pixel by pixel as it is told, and what is
+/// drawn on a pixel is there whole.
+#[test]
+fn what_lies_over_itself_is_drawn_as_it_is_told() {
+    for (which, patch) in lapped(WHOLE).iter().chain(&lapped_by_an_edge(WHOLE)).enumerate() {
+        let known = known(patch, patch.lays());
+        let (mut one, mut none) = (0, 0);
+        for ((x, y), out) in pixels().zip(made(patch, slow)) {
+            let Some(alone) = known.alone([x, y]) else { continue };
+            let Some((place, wide)) = alone else {
+                assert_eq!(out, 0, "{which} at ({x}, {y})");
+                none += 1;
+                continue;
+            };
+            // Of one place, and no edge by it: as wide as it is, a pixel is
+            // the mean of what it takes in.
+            if wide > 1.2 || !(1.0..382.0).contains(&place[0]) || !(1.0..254.0).contains(&place[1]) {
+                continue;
+            }
+            one += 1;
+            let told = [place[0] / 2.0, place[1] / 2.0, (place[0] + place[1]) / 4.0, 255.0];
+            let out = laid(out);
+            let far = (0..4).map(|c| (out[c] - told[c]).abs()).fold(0.0, f64::max);
+            assert!(far < 1.6, "{which} at ({x}, {y}): {out:?} for {told:?}");
+        }
+        assert!(one > 100, "{which}: {one} of one place");
+        assert_eq!(none > 0, which > 1, "{which}: {none} of nothing");
     }
 }
 
@@ -712,7 +880,22 @@ fn what_finding_a_patch_costs() {
     let [blown, arch, turned] = far_bent(paper);
     let waves = |i: usize, j: usize| [0.02 * (j as f64 * 1.9).sin(), 0.02 * (i as f64 * 1.3).cos()];
     let [mesh, finest] = [[4, 4], [16, 16]].map(|cells| Patch::through(paper, cells, waves));
-    let cases = [("still", still), ("blown", blown), ("an arch", arch), ("turned", turned), ("a mesh of 4", mesh), ("of 16", finest)];
+    let ([near, past], [edge, corner]) = (lapped(paper), lapped_by_an_edge(paper));
+    let far = |i: usize, j: usize| [0.3 * (j as f64 * 1.9).sin(), 0.3 * (i as f64 * 1.3).cos()];
+    let crumpled = Patch::through(paper, [16, 16], far);
+    let cases = [
+        ("still", still),
+        ("blown", blown),
+        ("an arch", arch),
+        ("turned", turned),
+        ("a mesh of 4", mesh),
+        ("of 16", finest),
+        ("a handle by another", near),
+        ("two past each other", past),
+        ("an edge drawn in", edge),
+        ("a corner", corner),
+        ("all of it crumpled", crumpled),
+    ];
     for (name, patch) in cases {
         let timed = || {
             let begun = std::time::Instant::now();
@@ -729,7 +912,8 @@ fn what_finding_a_patch_costs() {
 #[test]
 fn every_device_draws_the_pinned_patches() {
     let smaller = Patch::of(ODD, |across, down| [across as f64 / 3.0 * -0.7, down as f64 / 3.0 * -0.4]);
-    let patches = bent().into_iter().chain([smaller]);
+    let [wave, turned, apart, _] = bent();
+    let patches = [wave, turned, apart, smaller].into_iter();
     let bytes: Vec<u8> = patches.flat_map(|patch| made(&patch, ink)).flat_map(u32::to_le_bytes).collect();
     assert_pinned("effects/a-warp", &bytes);
 }
@@ -738,5 +922,13 @@ fn every_device_draws_the_pinned_patches() {
 fn every_device_draws_the_pinned_meshes() {
     let bytes: Vec<u8> = meshes().iter().flat_map(|patch| made(patch, ink)).flat_map(u32::to_le_bytes).collect();
     assert_pinned("effects/a-mesh-warp", &bytes);
+}
+
+#[test]
+fn every_device_draws_the_pinned_laps() {
+    let [.., folded] = bent();
+    let patches = [folded, round_over_itself(WHOLE)].into_iter().chain(lapped(WHOLE)).chain(lapped_by_an_edge(WHOLE));
+    let bytes: Vec<u8> = patches.flat_map(|patch| made(&patch, ink)).flat_map(u32::to_le_bytes).collect();
+    assert_pinned("effects/a-lapped-warp", &bytes);
 }
 
