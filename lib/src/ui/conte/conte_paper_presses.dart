@@ -30,7 +30,9 @@ typedef ContePress = ({
 /// A cell of the paper is no button: a press that drags pans at once, on the
 /// picture as on the cell's words ([PressFire.upInsideOrPan], H53 · F-214
 /// 「픽쳐칸도 똑같음」). A button's press is its own, let go inside it
-/// ([PressFire.upInside]).
+/// ([PressFire.upInside]) — and dragged off it, nobody's: a finger pans the
+/// canvas over a claimed tap, so a button holds its drag too
+/// ([DragVerbClaim]).
 class ContePaperPresses extends StatefulWidget {
   const ContePaperPresses({
     super.key,
@@ -94,16 +96,18 @@ class _ContePaperPressesState extends State<ContePaperPresses> {
     ),
   };
 
-  Widget _box(ContePress press) => PressFireScope(
-    fireOn: press.look == SheetHoverLook.button
-        ? PressFire.upInside
-        : PressFire.upInsideOrPan,
-    child: ControlPressClaim(
-      onPressed: press.onPressed,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: silentPress(press.onPressed),
+  Widget _box(ContePress press) {
+    final button = press.look == SheetHoverLook.button;
+    final tap = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: silentPress(press.onPressed),
+    );
+    return PressFireScope(
+      fireOn: button ? PressFire.upInside : PressFire.upInsideOrPan,
+      child: ControlPressClaim(
+        onPressed: press.onPressed,
+        child: button ? DragVerbClaim(child: tap) : tap,
       ),
-    ),
-  );
+    );
+  }
 }
