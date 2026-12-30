@@ -188,28 +188,27 @@ fn every_alpha_makes_its_colours_straight_by_the_law() {
 }
 
 // The straight pass takes each pixel by the same law, its alpha kept:
-// every alpha, each colour of it, as the test above lays them; and the
+// every alpha over every colour, past its alpha too, in each of a pixel's
+// three — the division the law asks for is a device's own, set right after
+// (frame_shown.wgsl), so no pair of the two stands for another; and the
 // pixel the PNG's row takes straight, the same four bytes.
 #[test]
 fn the_straight_pass_makes_every_pixel_straight_by_the_law() {
     let rig = rig();
-    let picture = Picture { width: 255, height: 4 };
-    let colours = |x: u32, y: u32| {
-        let alpha = x + 1;
-        [0, alpha / 2, alpha, (alpha * 7 + y) % (alpha + 1)][y as usize]
-    };
-    let laid = frame(255, 4, |x, y| {
-        let c = colours(x, y);
-        u32::from_le_bytes([c as u8, (x + 1 - c) as u8, (c / 3) as u8, (x + 1) as u8])
+    let picture = Picture { width: 255, height: 256 };
+    let colours = |y: u32| [y, 255 - y, y * 97 % 256];
+    let laid = frame(255, 256, |x, y| {
+        let [r, g, b] = colours(y).map(|c| c as u8);
+        u32::from_le_bytes([r, g, b, (x + 1) as u8])
     });
     let out = rig.straight.run(rig.engine, &laid, picture);
     let rgba = put_in(rig.engine, &out.expect("straight"), picture.rgba_bytes());
     let law = |c: u32, a: u32| ((c * 255 + a / 2) / a).min(255) as u8;
-    for y in 0..4 {
+    for y in 0..256 {
         for x in 0..255 {
-            let (a, c) = (x + 1, colours(x, y));
+            let [r, g, b] = colours(y).map(|c| law(c, x + 1));
             let at = ((y * 255 + x) * 4) as usize;
-            assert_eq!(rgba[at..at + 4], [law(c, a), law(a - c, a), law(c / 3, a), a as u8], "({x}, {y})");
+            assert_eq!(rgba[at..at + 4], [r, g, b, (x + 1) as u8], "({x}, {y})");
         }
     }
     let one = frame(1, 1, |_, _| 0xc864_0032);
