@@ -234,19 +234,19 @@ void main() {
       ),
     );
     store.laidSoFar = () => standing.laid;
+    standing.onScreen = () => shotOf(tester, screen);
     standing.framesOwn = () => switch (store.peek(
       run.pictures.keyOfStack(nodes, picture),
     )) {
       null => null,
       final own => pixelsOfPicture(own, page),
     };
-    standing.picture = () {
-      final shown = run.pictures.keyOfStack(nodes, picture);
-      return pixelsOfPicture(
-        store.peek(keptByTheCanvas(tester, shown)) ?? store.peek(shown)!,
-        page,
-      );
-    };
+    standing
+      ..shown = () {
+        final shown = run.pictures.keyOfStack(nodes, picture);
+        return store.peek(keptByTheCanvas(tester, shown)) ?? store.peek(shown)!;
+      }
+      ..picture = () => pixelsOfPicture(standing.shown(), page);
     await standing.build();
     expect(
       await settleAsync(
@@ -467,6 +467,51 @@ void main() {
     }
   }
 
+  // Card a-stroke-under-a-lens-blur-lags-the-pen, 2026-12-31.
+  for (final (what, another, nodesOf) in [
+    ('the picture shown', false, frames.values.first),
+    for (final MapEntry(key: where, value: nodesOf) in frames.entries)
+      (
+        'a picture of its own, another screen holding the one shown: $where',
+        true,
+        nodesOf,
+      ),
+  ]) {
+    testWidgets('🚨a stroke\'s last write is on the screen once it is in, '
+        'nothing after it asking for a paint: into $what', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final nodes = nodesOf();
+      final store = _Landings();
+      final standing = await standOn(tester, store, nodes);
+      final before = standing.shown();
+      if (another) {
+        addTearDown(before.hold().release);
+      }
+      await standing.dab(1);
+      await tester.pump();
+      expect(store.onTheirWay, 1, reason: '⛔premise: on its way');
+      while (tester.binding.hasScheduledFrame) {
+        await tester.pump();
+      }
+      final without = await standing.onScreen();
+      final gone = DateTime.now().add(waitPatience);
+      while (store.onTheirWay > 0 && DateTime.now().isBefore(gone)) {
+        await _turnsFor(tester, const Duration(milliseconds: 5));
+      }
+      expect(store.landed, hasLength(1), reason: 'LIVENESS: it went in');
+      expect(identical(standing.shown(), before), !another);
+      // As the app's own frames come: one asked for, or none.
+      for (var frame = 0; frame < 20; frame += 1) {
+        await _turnsFor(tester, const Duration(milliseconds: 2));
+        if (tester.binding.hasScheduledFrame) {
+          await tester.pump();
+        }
+      }
+      expect(differences(without, await standing.onScreen()), isNotEmpty);
+    });
+  }
+
   for (final (what, first) in <(String, _Write)>[
     ('goes in nowhere', (_) async => null),
     ('throws', (_) => Future.error(StateError('a write that would not go'))),
@@ -532,6 +577,12 @@ final class _Standing {
   final BitmapSurface Function() thePensCel;
   final List<BrushDab> dabs;
   final Widget Function(BitmapSurfacePainter live) stand;
+
+  /// What the screen it stands on shows.
+  late final Future<Shot> Function() onScreen;
+
+  /// The canvas's picture ([picture]), itself.
+  late final EngineFramePicture Function() shown;
 
   /// What the canvas's picture holds now: its own where it shows what no
   /// cel stores, else the frame's.

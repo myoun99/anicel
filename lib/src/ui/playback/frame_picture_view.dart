@@ -1814,8 +1814,17 @@ class _FramePictureViewState extends State<FramePictureView>
       return !_owesAgain(owed, shown);
     }
     if (mounted) {
+      final before = _shown;
       _pictures.giveWayToSteps();
       _keepAs(went);
+      if (!identical(_shown, before)) {
+        // 🚨IT WENT INTO A PICTURE NOT YET SHOWN HERE, which told nobody it
+        // was written. A stroke's next step had it shown; its last did not
+        // (검증/서피스 2026-12-31, card a-stroke-under-a-lens-blur-lags-the-
+        // pen: strokes stood 6 to 60 px short of where the pen lifted, till
+        // something else painted).
+        _written();
+      }
     }
     return true;
   }
