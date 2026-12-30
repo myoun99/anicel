@@ -88,6 +88,7 @@ class BrushShape {
     this.textureContrast = 0.0,
     this.textureLevels = BrushPaperLevels.scaled,
     this.textureScale = 1.0,
+    this.textureOnStroke = false,
     this.textureDensity = 1.0,
     this.textureMode = BrushTextureMode.multiply,
     this.antiAlias = BrushAntiAlias.high,
@@ -381,6 +382,16 @@ class BrushShape {
       textureLevels == BrushPaperLevels.stressed ? 1.0 : textureDensity;
 
   final double textureScale;
+
+  /// Whether the whole stroke takes the paper once, not each stamp — a
+  /// brush's own that came in saying so: no panel row is made for it, as none
+  /// is for [flowBySpacing].
+  ///
+  /// 🔬Clip Studio's 描点ごとに適用 off (검증/메인PC 2026-12-31, card
+  /// an-imported-brushs-paper-lies-on-the-whole-stroke): a stroke stands as
+  /// high as its paper however its stamps piled, where each stamp's own fills
+  /// the grain — ten of them to 1 - (1 - t)^10.
+  final bool textureOnStroke;
   final double textureDensity;
 
   /// How the paper texture meets each dab's coverage — see
@@ -633,6 +644,7 @@ class BrushShape {
       textureContrast: textureContrast,
       textureLevels: textureLevels,
       textureScale: textureScale,
+      textureOnStroke: textureOnStroke,
       textureDensity: textureDensity,
       textureMode: textureMode,
     );
@@ -680,6 +692,7 @@ class BrushShape {
     double? textureContrast,
     BrushPaperLevels? textureLevels,
     double? textureScale,
+    bool? textureOnStroke,
     double? textureDensity,
     BrushTextureMode? textureMode,
     bool? mixesGroundColor,
@@ -737,6 +750,7 @@ class BrushShape {
       textureContrast: textureContrast ?? this.textureContrast,
       textureLevels: textureLevels ?? this.textureLevels,
       textureScale: textureScale ?? this.textureScale,
+      textureOnStroke: textureOnStroke ?? this.textureOnStroke,
       textureDensity: textureDensity ?? this.textureDensity,
       textureMode: textureMode ?? this.textureMode,
       blendMode: blendMode ?? this.blendMode,
@@ -800,6 +814,7 @@ class BrushShape {
           other.textureContrast == textureContrast &&
           other.textureLevels == textureLevels &&
           other.textureScale == textureScale &&
+          other.textureOnStroke == textureOnStroke &&
           other.textureDensity == textureDensity &&
           other.textureMode == textureMode &&
           other.blendMode == blendMode &&
@@ -858,6 +873,7 @@ class BrushShape {
     textureContrast,
     textureLevels,
     textureScale,
+    textureOnStroke,
     textureDensity,
     textureMode,
     blendMode,
@@ -902,6 +918,7 @@ class BrushShape {
       'textureContrast: $textureContrast, '
       'textureLevels: $textureLevels, '
       'textureScale: $textureScale, textureDensity: $textureDensity, '
+      'textureOnStroke: $textureOnStroke, '
       'textureMode: $textureMode, '
       'correction: $correction, inAndOut: $inAndOut)';
 }

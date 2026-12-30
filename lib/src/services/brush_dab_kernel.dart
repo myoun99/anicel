@@ -64,6 +64,7 @@ class BrushDabPlan {
     required this.textureDensity,
     required this.textureMode,
     required this.textureScale,
+    required this.textureOnStroke,
     required this.sweep,
     required this.stamps,
     required this.evening,
@@ -142,6 +143,9 @@ class BrushDabPlan {
   /// Canvas pixels a texel of the paper — see [BrushDab.textureScale].
   final double textureScale;
 
+  /// Whether the stroke takes the paper once — see [BrushDab.textureOnStroke].
+  final bool textureOnStroke;
+
   /// The stretch the dab sweeps ([BrushDab.sweep]), and how many stamps the
   /// engine lays for it ([stampsLaidFor]).
   final BrushDabSweep? sweep;
@@ -216,6 +220,7 @@ class BrushDabPlan {
       textureDensity: dab.textureDensity,
       textureMode: dab.textureMode,
       textureScale: dab.textureScale,
+      textureOnStroke: dab.textureOnStroke,
       sweep: dab.sweep,
       stamps: stamps,
       evening: eveningTableOf(dab, stamps: stamps),

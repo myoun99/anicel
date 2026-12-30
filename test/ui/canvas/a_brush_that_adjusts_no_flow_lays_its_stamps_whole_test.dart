@@ -217,6 +217,26 @@ void main() {
     });
   });
 
+  testWidgets('a pen\'s dabs say that their stroke takes its paper once, and '
+      'so do its swatch\'s', (tester) async {
+    BrushSettings papered({required bool once}) => brush().copyWith(
+      textureMaskSource: BrushTipMask(
+        id: 'paper',
+        size: 2,
+        alpha: Uint8List.fromList(const [255, 128, 128, 0]),
+      ),
+      textureOnStroke: once,
+    );
+    for (final once in [true, false]) {
+      final dabs = await dabsOf(tester, papered(once: once));
+      expect(dabs.map((dab) => dab.textureOnStroke), everyElement(once));
+    }
+    await tester.runAsync(() async {
+      final once = await swatchAlpha(papered(once: true), 96, 32);
+      expect(once, isNot(await swatchAlpha(papered(once: false), 96, 32)));
+    });
+  });
+
   testWidgets('a pen\'s dabs soften as their brush says, and so does its '
       'swatch', (tester) async {
     BrushSettings softly(BrushTipFalloff falloff) =>

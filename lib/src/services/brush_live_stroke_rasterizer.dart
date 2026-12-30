@@ -768,6 +768,9 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
           paperMode: paperModeNativeId(
             first?.textureMode ?? BrushTextureMode.multiply,
           ),
+          paperOver: first != null && first.textureOnStroke
+              ? first.textureDensity
+              : null,
           secondMode: dual == null
               ? null
               : separableBlendModeNativeId(dual.compositeMode),

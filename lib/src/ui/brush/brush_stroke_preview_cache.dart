@@ -378,6 +378,7 @@ BrushDabSequence brushStrokeSampleDabs(
         keepsDarkest: settings.keepsDarkestDab,
         textureMask: settings.textureMask,
         textureScale: settings.textureScale,
+        textureOnStroke: settings.textureOnStroke,
         textureDensity: settings.shape.stampTextureDensity,
         textureMode: settings.textureMode,
         // The swatch has to show the brush the canvas will draw, so the

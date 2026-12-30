@@ -468,6 +468,9 @@ BrushSettings _settingsFromVariant(
         ? BrushPaperLevels.stressed
         : BrushPaperLevels.shifted,
     textureMode: textureMode,
+    // 描点ごとに適用, off unless the file says it is on.
+    textureOnStroke:
+        textureMaskSource != null && _intOf(variant['TextureForPlot']) != 1,
     textureScale: textureScale,
     textureDensity: _textureDensityOf(variant),
     mixesGroundColor: mixesGroundColor,

@@ -165,6 +165,7 @@ class BrushDab {
     this.keepsDarkest = false,
     this.textureMask,
     this.textureScale = 1.0,
+    this.textureOnStroke = false,
     this.textureDensity = 1.0,
     this.textureMode = BrushTextureMode.multiply,
     this.antiAlias = BrushAntiAlias.high,
@@ -306,6 +307,11 @@ class BrushDab {
   /// `textureMask.width * textureScale` canvas pixels, down by its height.
   final BrushTipMask? textureMask;
   final double textureScale;
+
+  /// Whether the whole stroke takes its paper once ([BrushShape.
+  /// textureOnStroke]), not each dab: every dab of the stroke says so, at one
+  /// [textureDensity].
+  final bool textureOnStroke;
   final double textureDensity;
 
   /// How [textureMask] meets the coverage — the multiply above, or the
@@ -421,6 +427,7 @@ class BrushDab {
     bool? keepsDarkest,
     BrushTipMask? textureMask,
     double? textureScale,
+    bool? textureOnStroke,
     double? textureDensity,
     BrushTextureMode? textureMode,
     BrushAntiAlias? antiAlias,
@@ -454,6 +461,7 @@ class BrushDab {
       keepsDarkest: keepsDarkest ?? this.keepsDarkest,
       textureMask: textureMask ?? this.textureMask,
       textureScale: textureScale ?? this.textureScale,
+      textureOnStroke: textureOnStroke ?? this.textureOnStroke,
       textureDensity: textureDensity ?? this.textureDensity,
       textureMode: textureMode ?? this.textureMode,
       antiAlias: antiAlias ?? this.antiAlias,
@@ -497,6 +505,7 @@ class BrushDab {
     if (keepsDarkest) 'keepsDarkest': true,
     if (textureMask != null) 'textureMask': textureMask!.toJson(),
     'textureScale': textureScale,
+    if (textureOnStroke) 'textureOnStroke': true,
     'textureDensity': textureDensity,
     if (textureMode != BrushTextureMode.multiply)
       'textureMode': textureMode.name,
@@ -539,6 +548,7 @@ class BrushDab {
           ? null
           : BrushTipMask.fromJson(json['textureMask'] as Map<String, dynamic>),
       textureScale: (json['textureScale'] as num?)?.toDouble() ?? 1.0,
+      textureOnStroke: json['textureOnStroke'] as bool? ?? false,
       textureDensity: (json['textureDensity'] as num?)?.toDouble() ?? 1.0,
       textureMode: BrushTextureMode.fromName(json['textureMode']),
       antiAlias:
@@ -582,6 +592,7 @@ class BrushDab {
           other.keepsDarkest == keepsDarkest &&
           other.textureMask == textureMask &&
           other.textureScale == textureScale &&
+          other.textureOnStroke == textureOnStroke &&
           other.textureDensity == textureDensity &&
           other.textureMode == textureMode &&
           other.antiAlias == antiAlias &&
@@ -616,6 +627,7 @@ class BrushDab {
     keepsDarkest,
     textureMask,
     textureScale,
+    textureOnStroke,
     textureDensity,
     textureMode,
     antiAlias,

@@ -46,6 +46,9 @@ const HEAD_PAPER_STEP: u32 = 4u;
 const HEAD_PAPER_MODE: u32 = 5u;
 const HEAD_SECOND: u32 = 6u;
 const HEAD_SECOND_DENSITY: u32 = 7u;
+// How much of the paper the whole stroke takes, once — NO_TABLE where each
+// dab takes its own (`DAB_DENSITY`).
+const HEAD_PAPER_OVER: u32 = 8u;
 
 // A stroke tile: its column and row on the canvas's grid, its slot, where
 // its list starts and how long it is, where on the paper its first column
@@ -794,7 +797,7 @@ fn dab_source(at: u32, x: i32, y: i32, under: u32, paper: u32) -> u32 {
   }
   let flags = plan[at + DAB_FLAGS];
   var density = NO_TABLE;
-  if (plan[HEAD_PAPER] != NO_TABLE) {
+  if (plan[HEAD_PAPER] != NO_TABLE && plan[HEAD_PAPER_OVER] == NO_TABLE) {
     density = plan[at + DAB_DENSITY];
   }
   let law = DabLaw(

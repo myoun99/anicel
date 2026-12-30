@@ -577,8 +577,9 @@ unsafe fn told_of(
 }
 
 /// Piles `dabs`, `count` of them, in their order, over the paper — `paper`,
-/// null for none, at `paper_scale` px a texel, met by `paper_mode` —
-/// with a second tip shown by `second_mode` at `second_density` where that
+/// null for none, at `paper_scale` px a texel, met by `paper_mode`, once by
+/// the whole stroke where `paper_over` is how much of it that takes and not
+/// -1 ([`Paper::over`]) — with a second tip shown by `second_mode` at `second_density` where that
 /// is not -1. Where `under` is not null the pile is a mixing brush's: its
 /// `steps`, `step_count` of them, `first` the first's place in the stroke's
 /// chain, are handed to the stroke (`Stroke::hand_steps`) and run first —
@@ -619,6 +620,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
     paper: *const Texture,
     paper_scale: f64,
     paper_mode: u32,
+    paper_over: f64,
     second_mode: i32,
     second_density: f64,
     steps: *const StepSpec,
@@ -636,6 +638,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
     let piled = unsafe { piled(specs) };
     // SAFETY: see the function's contract.
     let paper = (!paper.is_null()).then(|| unsafe { &*paper }.clone());
+    let paper_over = (paper_over != -1.0).then_some(paper_over);
     let second = (second_mode != -1).then_some((second_mode as u32, second_density));
     let colours: Vec<(usize, u32)> = specs
         .iter()
@@ -659,7 +662,9 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
         // nothing elsewhere reads more of it than its count, which any
         // thread may (`Stroke::bytes_at`).
         let stroke = unsafe { &mut *stroke };
-        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, mode: paper_mode });
+        let paper = paper.as_ref().map(|texture| {
+            Paper { texture, scale: paper_scale, mode: paper_mode, over: paper_over }
+        });
         let ground = match &mixing {
             None => None,
             Some((steps, told, pages)) => match under_steps(stroke, steps, first, told) {
@@ -911,7 +916,9 @@ pub unsafe extern "C" fn gpu_engine_stroke_rub(
         // contract); and nothing elsewhere reads more of the stroke than its
         // count, which any thread may (`Stroke::bytes_at`).
         let (stroke, blurs, composite) = unsafe { (&mut *stroke, &mut *blurs, &*composite) };
-        let paper = paper.as_ref().map(|texture| Paper { texture, scale: paper_scale, mode: paper_mode });
+        let paper = paper.as_ref().map(|texture| {
+            Paper { texture, scale: paper_scale, mode: paper_mode, over: None }
+        });
         let tools = (blurs, composite, pages.as_slice());
         // SAFETY: the specs point at what `piled` holds.
         let rubbed = unsafe {
