@@ -628,12 +628,13 @@ BrushInAndOut _inAndOutOf(
     outLength: goesOut ? length('BrushOutLength') : 0,
     sizeMinimum: reach[_inAndOutSize] ?? 1,
     flowMinimum: reach[_inAndOutFlow] ?? 1,
+    rounded: true,
   );
 }
 
 /// Clip Studio's ids in `BrushInOutTarget` for ブラシサイズ and ブラシ濃度.
-const _inAndOutSize = 112;
-const _inAndOutFlow = 1001;
+const _inAndOutSize = 1001;
+const _inAndOutFlow = 1021;
 
 /// The settings a `BrushInOutTarget` ticks, by Clip Studio's id, each with
 /// what it leaves of that setting, 0..1.
@@ -643,12 +644,11 @@ const _inAndOutFlow = 1001;
 /// the effectors are ([_effectorFlags]). Twenty-one on all four of the
 /// user's brushes, the same ids in the same order.
 ///
-/// ⚠️READ BY POSITION, NOT MEASURED. That 112 is ブラシサイズ and 1001
-/// ブラシ濃度 follows from the ids running in the order of Clip Studio's
-/// 入り抜き list — ブラシサイズ · ブラシ濃度 · 間隔 · … — with 50112 and 51001
-/// after them for 2-ブラシ先端. That the minimum is a whole percent is a
-/// guess: every minimum in the four files is 0, and only one ticks
-/// anything (1021, 間隔, on a brush with 入り抜き off).
+/// 📏The ids and the whole percents of the minimum off a brush saved with one
+/// of the two ticked at 30 (검증/메인PC 2026-12-31, card every-column-of-a-
+/// clip-studio-brush-is-measured-or-guessed). ↩️They were read by their place
+/// in the list, one along: 112 for ブラシサイズ, 1001 for ブラシ濃度, so a brush
+/// that thinned came in fading. 50000 more is the second tip's.
 Map<int, double> _inAndOutReach(Object? target) {
   if (target is! Uint8List || target.length < 12) {
     return const {};

@@ -365,7 +365,7 @@ class BrushShape {
       brightness: textureBrightness,
       contrast: textureContrast,
       by: textureLevels,
-      stress: textureLevels == BrushPaperLevels.stressed
+      stress: _stressesItsPaper
           ? (
               density: textureDensity,
               mean: brushPaperMeanOf(source),
@@ -378,8 +378,11 @@ class BrushShape {
   /// How much of [textureMask] a stamp takes ([textureDensity]) — all of it
   /// where the density has gone to the paper itself
   /// ([BrushPaperLevels.stressed]).
-  double get stampTextureDensity =>
-      textureLevels == BrushPaperLevels.stressed ? 1.0 : textureDensity;
+  double get stampTextureDensity => _stressesItsPaper ? 1.0 : textureDensity;
+
+  bool get _stressesItsPaper =>
+      textureLevels == BrushPaperLevels.stressed &&
+      textureMode != BrushTextureMode.height;
 
   final double textureScale;
 

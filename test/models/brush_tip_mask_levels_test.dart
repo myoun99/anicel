@@ -87,6 +87,38 @@ void main() {
       expect(shifted(contrast: 1), [0, 0, 255, 255], reason: 'no end to it');
     });
 
+    // 📏(가) of the same card.
+    test('takes its brightness first under more contrast, and its contrast '
+        'first under less', () {
+      int one(int grey, {required double brightness, required double contrast}) =>
+          brushTipMaskWithLevels(
+            BrushTipMask(id: 'one', size: 1, alpha: Uint8List.fromList([grey])),
+            brightness: brightness,
+            contrast: contrast,
+            by: BrushPaperLevels.shifted,
+          ).alpha.single;
+      expect(one(160, brightness: 0.5, contrast: 0.5), closeTo(65, 1.5));
+      expect(one(64, brightness: -0.5, contrast: 0.5), closeTo(128, 1.5));
+      expect(one(160, brightness: 0.5, contrast: -0.5), closeTo(80, 1.5));
+      expect(one(64, brightness: -0.5, contrast: -0.5), closeTo(160, 1.5));
+    });
+
+    test('met by 高さ, is spread by nothing: its density is a depth', () {
+      final paper = BrushTipMask(
+        id: 'deep',
+        size: 2,
+        alpha: Uint8List.fromList(const [90, 110, 110, 90]),
+      );
+      final brush = BrushShape(
+        textureMaskSource: paper,
+        textureDensity: 0.2,
+        textureLevels: BrushPaperLevels.stressed,
+        textureMode: BrushTextureMode.height,
+      );
+      expect(brush.textureMask, same(paper));
+      expect(brush.stampTextureDensity, 0.2);
+    });
+
     /// A mean of 100: 40 and 160.
     final even = maskOf(const [40, 160, 160, 40]);
     BrushShape stressed({

@@ -116,10 +116,11 @@ double Function(double coverage)? _levelOf({
           ? even * (1.0 - shift)
           : 1.0 - (1.0 - even) * (1.0 + shift);
     }
-    final steep = spread < 0.0
-        ? 1.0 + spread
-        : 1.0 / math.max(1.0 - spread, 1 / 255);
-    return (coverage - 0.5) * steep + 0.5 - shift / 2;
+    // 📏In the order Clip Studio takes them, which turns with the contrast's
+    // sign: the brightness first under more, and the contrast under less.
+    return spread < 0.0
+        ? (coverage - 0.5) * (1.0 + spread) + 0.5 - shift / 2
+        : (coverage - shift / 2 - 0.5) / math.max(1.0 - spread, 1 / 255) + 0.5;
   }
 
   return (coverage) {
