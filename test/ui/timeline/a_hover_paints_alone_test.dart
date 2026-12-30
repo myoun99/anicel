@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart'
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_hover.dart';
 import 'package:anicel/src/ui/timeline/timeline_ruler_playhead_writing.dart';
+import 'package:anicel/src/ui/widgets/hover_wash.dart' show Wash;
 
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/timeline_host.dart';
@@ -68,7 +69,7 @@ void main() {
   ];
 
   bool isHoverWash(CustomPainter painter) =>
-      '${painter.runtimeType}' == '_TimelineHoverWashPainter';
+      '${painter.runtimeType}'.startsWith('_HoverWashPainter');
 
   testWidgets('🚨built again with its host, the wash is found once', (
     tester,
@@ -133,7 +134,7 @@ void main() {
     TimelineHoverWash hoverWash(WidgetTester tester) =>
         tester.widget<TimelineHoverWash>(find.byType(TimelineHoverWash));
 
-    TimelineWash? washed(WidgetTester tester) {
+    Wash? washed(WidgetTester tester) {
       final wash = hoverWash(tester);
       final at = wash.hover.value;
       return at == null ? null : wash.washOf(at);

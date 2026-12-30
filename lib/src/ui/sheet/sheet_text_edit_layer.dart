@@ -6,7 +6,9 @@ import '../../models/canvas_viewport.dart';
 import '../input/control_press_claim.dart';
 import '../theme/app_theme.dart' show AppColors;
 import '../widgets/cursor_notice.dart' show cursorNotices;
+import '../widgets/hover_wash.dart' show HoverWash;
 import '../widgets/in_place_edit.dart';
+import 'sheet_hover.dart';
 import 'sheet_line.dart';
 import '../text/laid_out_glyph.dart' show laidOutWords;
 import '../text/typed_text.dart';
@@ -28,6 +30,7 @@ class SheetTextTarget {
     required this.onCommitted,
     this.form = SheetTextForm.paragraph,
     this.refusal,
+    this.look = SheetHoverLook.blank,
   });
 
   /// How the sheet sets these words.
@@ -59,6 +62,9 @@ class SheetTextTarget {
   /// window that refuses the pen says it — null where the words are the
   /// sheet's to take.
   final String? refusal;
+
+  /// What it wears while a pointer hovers it.
+  final SheetHoverLook look;
 }
 
 /// Tap-to-edit on a sheet: a tap on one of [targets] swaps in a TextField
@@ -114,10 +120,14 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
   /// what the target already says.
   InPlaceEdit? _edit;
 
+  /// The target hovered, by its key.
+  final ValueNotifier<String?> _hover = ValueNotifier(null);
+
   @override
   void dispose() {
     _landOnTheWayOut();
     _disposeEditor();
+    _hover.dispose();
     super.dispose();
   }
 
@@ -171,6 +181,8 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
         edit.leave(controller.text);
       }
     });
+    // The zones go, and a zone that goes hears no pointer leave it.
+    _hover.value = null;
     setState(() => _target = target);
   }
 
@@ -190,8 +202,18 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
     final target = _target;
     return Stack(
       children: [
-        if (target == null)
-          ..._tapZones()
+        if (target == null) ...[
+          Positioned.fill(
+            child: HoverWash<String>(
+              hover: _hover,
+              washOf: (key) => switch (_targetKeyed(key)) {
+                null => null,
+                final target => target.look.over(_onScreen(target.box)),
+              },
+            ),
+          ),
+          ..._tapZones(),
+        ]
         else ...[
           // Tap-away barrier: clicking anywhere else commits the edit. A
           // claimed press like the zones (H24): the canvas surface under the
@@ -269,13 +291,17 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
       width: rect.width,
       height: rect.height,
       // A cell of the paper, not a button: a press that drags pans.
-      child: PressFireScope(
-        fireOn: PressFire.upInsideOrPan,
-        child: ControlPressClaim(
-          onPressed: onTap,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: silentPress(onTap),
+      child: SheetHoverSpot(
+        name: keyValue,
+        hover: _hover,
+        child: PressFireScope(
+          fireOn: PressFire.upInsideOrPan,
+          child: ControlPressClaim(
+            onPressed: onTap,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: silentPress(onTap),
+            ),
           ),
         ),
       ),

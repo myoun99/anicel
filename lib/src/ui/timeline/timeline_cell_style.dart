@@ -6,6 +6,7 @@ import '../text/word_condensation.dart';
 import '../theme/app_theme.dart';
 import '../theme/conte_ink.dart';
 import '../theme/text_on_ground.dart';
+import '../widgets/hover_wash.dart' show hoverLiftOf;
 import 'axis_turn.dart';
 import 'timeline_cell_exposure_state.dart';
 
@@ -113,7 +114,7 @@ BoxDecoration timelineStandingWashDecorationAt({
 /// cut block's plate wore it (`storyboardCutBlockBackgroundColor`) until
 /// I-211-Q1 gave a hovered block the standing wash.
 Color timelineHoverLift(ColorScheme colorScheme) =>
-    colorScheme.onSurface.withValues(alpha: 0.10);
+    hoverLiftOf(colorScheme.onSurface);
 
 /// THE HOVER'S WASH over a unit of [cellExtent] × [crossExtent] — what the
 /// unit a pointer hovers wears, in the frame area of every panel and on

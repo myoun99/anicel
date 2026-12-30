@@ -247,6 +247,7 @@ import 'timeline/timeline_double_tap.dart'
 import 'timeline/lane_row_slice.dart';
 import 'timeline/held_hover.dart';
 import 'timeline/timeline_frame_hover.dart';
+import 'widgets/hover_wash.dart' show Wash;
 import 'timeline/block_move_end_lines.dart';
 import 'timeline/timeline_drag_preview.dart';
 import 'timeline/dialogue_fit_text.dart' show dialogueFitStyle;

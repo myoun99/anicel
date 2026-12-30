@@ -144,11 +144,15 @@ void main() {
       );
       return Rect.fromPoints(Offset(from.x, from.y), Offset(to.x, to.y));
     }
-    // A cell's boxes take their presses in parts, one under another — the
-    // cut's name over its number, each line of the dialogue, the panel's
-    // length and the cut's. So each press spans a box, inside it, and the
-    // presses of a box fill it from its head to its foot: were one laid
-    // elsewhere than its picture, neither would hold.
+    // A box takes its presses in parts, one under another — each line of the
+    // dialogue — and those that span it fill it from its head to its foot;
+    // a button in one, a cut's name or a length, stands inside it. Were one
+    // laid elsewhere than its picture, neither would hold.
+    Matcher isInside(Rect box) => isA<Rect>()
+        .having((tap) => tap.left, 'left', greaterThan(box.left - 0.001))
+        .having((tap) => tap.right, 'right', lessThan(box.right + 0.001))
+        .having((tap) => tap.top, 'top', greaterThan(box.top - 0.001))
+        .having((tap) => tap.bottom, 'bottom', lessThan(box.bottom + 0.001));
     Matcher spansAndIsInside(Rect box) => isA<Rect>()
         .having((tap) => tap.left, 'left', moreOrLessEquals(box.left))
         .having((tap) => tap.right, 'right', moreOrLessEquals(box.right))
@@ -185,11 +189,13 @@ void main() {
             matching: find.byType(Positioned),
           ),
         ))
-          Rect.fromLTWH(tap.left!, tap.top!, tap.width!, tap.height!),
+          // The hover's wash lies under them, over the whole page.
+          if (tap.width case final width?)
+            Rect.fromLTWH(tap.left!, tap.top!, width, tap.height!),
       ];
       tapped += taps.length;
       for (final tap in taps) {
-        expect(tap, anyOf([for (final box in standing) spansAndIsInside(box)]));
+        expect(tap, anyOf([for (final box in standing) isInside(box)]));
       }
       for (final box in standing) {
         final its = taps.where((tap) => spansAndIsInside(box).matches(tap, {}));
