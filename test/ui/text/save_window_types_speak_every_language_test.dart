@@ -12,9 +12,14 @@ import '../../helpers/dart_sources.dart';
 /// table (F-273, 2026-10-14: the brush export's window said 「Anicel brush」
 /// whatever the app spoke).
 ///
-/// The types are FOUND, not listed: every `acceptedTypeGroups:` in lib that
-/// names a group is a save window's (an opening one passes none —
-/// `every_picker_shows_every_file_test`).
+/// The types are FOUND, not listed: every group lib hands on WHOLE is a save
+/// window's (an opening one passes none — `every_picker_shows_every_file_test`),
+/// and one only read for its extensions is no window's.
+///
+/// ↩️They were looked for on the `acceptedTypeGroups:` line, which saw no
+/// window that names its type a step before it: the preset's and the
+/// settings', never asked, and the pool's WAV once its format said it
+/// (인프라 2026-12-30).
 ///
 /// ⚠️「Tabled」 is asked with a fallback no row can equal, never as 「differs
 /// from English」.
@@ -25,21 +30,23 @@ void main() {
     'anicelProject': FileTypeGroups.anicelProject,
     'wav': FileTypeGroups.wav,
     'anicelBrush': FileTypeGroups.anicelBrush,
+    'anicelPreset': FileTypeGroups.anicelPreset,
+    'anicelSettings': FileTypeGroups.anicelSettings,
   };
 
   final handed = <String>{
     for (final file in dartFilesUnder('lib'))
       for (final line in file.readAsStringSync().split('\n'))
-        if (line.trim().startsWith('acceptedTypeGroups:'))
+        if (!line.trim().startsWith('//'))
           for (final named in RegExp(
-            r'FileTypeGroups\.(\w+)',
+            r'FileTypeGroups\.(\w+)\b(?![.(])',
           ).allMatches(line))
             named.group(1)!,
   };
 
   test('the save windows are found, and every group they are handed is '
       'known here', () {
-    expect(handed, hasLength(greaterThanOrEqualTo(3)));
+    expect(handed, hasLength(greaterThanOrEqualTo(5)));
     expect(handed.difference(groupsByName.keys.toSet()), isEmpty);
   });
 
