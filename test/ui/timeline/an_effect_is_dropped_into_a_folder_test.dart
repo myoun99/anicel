@@ -94,6 +94,29 @@ void main() {
     );
   });
 
+  test('🎯the first of a folder dropped on that folder goes nowhere, over '
+      'either half of its header, as a layer does', () {
+    for (final (slot, turned) in [
+      (0, false),
+      (1, false),
+      (5, true),
+      (4, true),
+    ]) {
+      expect(
+        drop(
+          [blur],
+          slot: slot,
+          under: folder,
+          onto: folder,
+          headers: turned ? [...open.reversed] : open,
+          turned: turned,
+        ),
+        isNull,
+        reason: 'gap $slot, turned $turned',
+      );
+    }
+  });
+
   test('🎯between two of a folder\'s it is in it', () {
     for (final (slot, at) in [(1, 1), (2, 2)]) {
       expect(

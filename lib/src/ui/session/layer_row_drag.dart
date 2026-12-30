@@ -175,25 +175,17 @@ class LayerRowDrag {
   /// The effects a drag on [pressed] carries: every one the rail's selection
   /// names while the pressed one is among them, that one alone when it is not
   /// — the layer rows' own rule ([RowSelection.rowsActedOnBy]) —, a folder
-  /// with what stands in it either way.
+  /// with what stands in it either way. ⛔What stands in a chosen folder is
+  /// not chosen by it: pressed, it goes alone.
   CarriedEffects _effectsCarriedBy(EffectRowSubject pressed) {
-    final named = _laneVerbs.effectsNamedBySelectedRows;
-    if (named.any(
+    final chosen = _laneVerbs.effectsHeadedBySelectedRows;
+    if (chosen.any(
       (each) =>
           each.row.id == pressed.layerId &&
           each.effects.contains(pressed.effectId),
     )) {
-      return [
-        for (final (:row, :effects) in named)
-          (
-            row: row,
-            // As its chain holds them, whichever way the rail lists it.
-            effects: [
-              for (final effect in row.effects)
-                if (effects.contains(effect.id)) effect.id,
-            ],
-          ),
-      ];
+      // In the chain's order, whichever way the rail lists it.
+      return _laneVerbs.effectsNamedBySelectedRows;
     }
     final row = _laneVerbs.laneVerbLayerFor(pressed.layerId);
     return [

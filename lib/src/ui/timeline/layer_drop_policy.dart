@@ -1773,9 +1773,10 @@ EffectDropPlan? resolveEffectDrop({
       at: ids.indexOf(onto) + 1,
       folderId: onto,
     );
-    if (taken != null) {
-      return (chain: taken, onto: onto);
-    }
+    // One the folder has first already goes nowhere, over either half of
+    // its header, as a layer over its folder's row does. ↩️It fell to the
+    // gap over the upper half, which is out of the folder.
+    return taken == null ? null : (chain: taken, onto: onto);
   }
   final below = gap < shown.length ? ids.indexOf(shown[gap]) : ids.length;
   final landed = _effectsLanded(

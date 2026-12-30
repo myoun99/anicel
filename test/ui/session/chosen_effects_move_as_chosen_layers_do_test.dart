@@ -181,6 +181,16 @@ void main() {
     }
   });
 
+  test('🎯one pressed in a chosen folder is not chosen by it: it goes alone, '
+      'as a layer does', () {
+    final session = open(onA: inAFolder());
+    session.rowSelectionVerbs.rowSelection.value = [header(a, three)];
+    expect(drop(session, a, one, into: b, slot: 1), isTrue);
+
+    expect(chainOf(session, a), [three, two]);
+    expect(chainOf(session, b), [other, one]);
+  });
+
   test('one that goes to another row leaves its folder behind', () {
     final session = open(onA: inAFolder());
     expect(drop(session, a, one, into: b, slot: 1), isTrue);
