@@ -5,8 +5,8 @@
 // takes is read back once. Each is this one pass: a source laid over the
 // frame at a strength, under a cover where one is given.
 //
-// The source is a frame's rows (frame_shown.wgsl: premultiplied, RGBA or
-// BGRA, `params.stride` words a row) or one colour. The frame laid onto is
+// The source is a frame's rows (frame_shown.wgsl: premultiplied RGBA,
+// `params.stride` words a row) or one colour. The frame laid onto is
 // premultiplied RGBA, `params.onto_stride` words a row. laid_over.wgsl has
 // the law.
 //

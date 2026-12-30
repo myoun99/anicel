@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use super::{Dispatch, Picture, Pipelines, Shown, convert, out_plane};
+use super::{Dispatch, Picture, FramePass, Shown, convert, out_plane};
 use crate::device::Engine;
 use crate::kernels::composite::Lent;
 
@@ -28,13 +28,13 @@ const NO_CUT: u32 = 256;
 
 /// The over-the-ground pass.
 pub(crate) struct OverGround {
-    pub(super) pipelines: Pipelines,
+    pub(super) pass: FramePass,
 }
 
 impl OverGround {
     pub(crate) const fn new() -> Self {
         Self {
-            pipelines: Pipelines::new(&[include_str!("over_ground.wgsl")], "over_ground_pass"),
+            pass: FramePass::new(&[include_str!("over_ground.wgsl")], "over_ground_pass"),
         }
     }
 
@@ -68,7 +68,7 @@ impl OverGround {
         let dispatch = Dispatch { rows: picture.height, unit: 1, across: row_groups.div_ceil(64) };
         convert(
             engine,
-            self.pipelines.of(engine, frame),
+            self.pass.pipeline(engine),
             (frame.rows.buffer(), out.buffer()),
             dispatch,
             |rows| [frame.words(picture, pixels(runs(&rows))), puts(runs(&rows))],
@@ -77,7 +77,7 @@ impl OverGround {
                 let (frame_base, out_base) = (frame_base as u32, out_base as u32);
                 let (width, height) = (picture.width, picture.height);
                 let [ground, cut] = colour;
-                let shape = [frame.stride, width, height, row_groups, ground, cut];
+                let shape = [frame.width, width, height, row_groups, ground, cut];
                 [&shape[..], &[frame_base, first_row, out_base, 0, 0, 0]].concat()
             },
         )?;

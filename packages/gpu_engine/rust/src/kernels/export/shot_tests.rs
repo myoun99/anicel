@@ -2,7 +2,7 @@
 //! over the frame's ground — the frame the lay makes of the same picture on
 //! a frame of that ground, whichever way the surface lies.
 
-use super::tests::{premultiplied, put_in, rig};
+use super::tests::{frame, premultiplied, put_in, rig};
 use super::{Cover, Picture, Shot, Shown, Source};
 use crate::device::Engine;
 use crate::kernels::shared::room;
@@ -19,7 +19,7 @@ const WHITE: u32 = 0xffff_ffff;
 /// A surface three texels wider and taller than `picture`, laid RGBA or
 /// `bgra`, holding `pixel` — a premultiplied word, red the low byte — and
 /// [`PAST`] beyond the picture.
-fn surface(engine: &Engine, picture: Picture, bgra: bool, pixel: impl Fn(u32, u32) -> u32) -> wgpu::Texture {
+pub(super) fn surface(engine: &Engine, picture: Picture, bgra: bool, pixel: impl Fn(u32, u32) -> u32) -> wgpu::Texture {
     let format = if bgra { wgpu::TextureFormat::Bgra8Unorm } else { wgpu::TextureFormat::Rgba8Unorm };
     let texture = crate::device::storage_texture(&engine.device(), picture.width + 3, picture.height + 3, format);
     let bytes: Vec<u8> = (0..texture.height())
@@ -43,16 +43,12 @@ fn surface(engine: &Engine, picture: Picture, bgra: bool, pixel: impl Fn(u32, u3
 /// says.
 fn laid(ground: u32, pixel: impl Fn(u32, u32) -> u32, cover: Option<&Cover>, within: Option<[i32; 4]>) -> Vec<u8> {
     let rig = rig();
-    let rgba: Vec<u8> = (0..PICTURE.height)
-        .flat_map(|y| (0..PICTURE.width).map(move |x| (x, y)))
-        .flat_map(|(x, y)| pixel(x, y).to_le_bytes())
-        .collect();
-    let picture = Shown::uploaded(rig.engine, &rgba, PICTURE).expect("uploaded");
-    let frame = Shown::blank(rig.engine, PICTURE).expect("blank");
-    rig.lay.run(rig.engine, &frame, Source::Solid(ground), u16::MAX, None, None).expect("ground");
+    let picture = frame(PICTURE.width, PICTURE.height, pixel);
+    let laid = Shown::blank(rig.engine, PICTURE).expect("blank");
+    rig.lay.run(rig.engine, &laid, Source::Solid(ground), u16::MAX, None, None).expect("ground");
     let source = Source::Frame { frame: &picture, x: 0, y: 0 };
-    rig.lay.run(rig.engine, &frame, source, u16::MAX, cover, within).expect("laid");
-    bytes(&frame)
+    rig.lay.run(rig.engine, &laid, source, u16::MAX, cover, within).expect("laid");
+    bytes(&laid)
 }
 
 fn bytes(frame: &Shown) -> Vec<u8> {
@@ -129,4 +125,15 @@ fn a_shot_that_is_none_is_refused() {
     assert_eq!(refused(&own, small, Some(&cover)), "a 37x21 cover is not a 4x4 frame's");
     let other = crate::device::storage_texture(&engine.device(), 4, 4, wgpu::TextureFormat::Rgba16Float);
     assert_eq!(refused(&other, small, None), "a frame shown is 8-bit RGBA or BGRA, not Rgba16Float");
+    let screen = engine.device().create_texture(&wgpu::TextureDescriptor {
+        label: Some("test screen"),
+        size: wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: crate::platform::SURFACE_USES,
+        view_formats: &[],
+    });
+    assert_eq!(refused(&screen, small, None), "a frame is made of a shot's surface, not of a screen's");
 }

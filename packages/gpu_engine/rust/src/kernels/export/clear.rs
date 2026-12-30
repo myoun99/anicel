@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use super::{Dispatch, Picture, Pipelines, Shown, convert, out_plane};
+use super::{Dispatch, Picture, FramePass, Shown, convert, out_plane};
 use crate::device::Engine;
 use crate::kernels::composite::Lent;
 
@@ -17,13 +17,13 @@ impl Picture {
 
 /// The clear pass.
 pub(crate) struct Clear {
-    pub(super) pipelines: Pipelines,
+    pub(super) pass: FramePass,
 }
 
 impl Clear {
     pub(crate) const fn new() -> Self {
         Self {
-            pipelines: Pipelines::new(&[include_str!("clear.wgsl")], "clear_pass"),
+            pass: FramePass::new(&[include_str!("clear.wgsl")], "clear_pass"),
         }
     }
 
@@ -52,14 +52,14 @@ impl Clear {
         let dispatch = Dispatch { rows: picture.height, unit: 1, across: row_words.div_ceil(64) };
         convert(
             engine,
-            self.pipelines.of(engine, frame),
+            self.pass.pipeline(engine),
             (frame.rows.buffer(), out.buffer()),
             dispatch,
             |rows| [frame.words(picture, pixels(rows)), bits.clone()],
             |first_row, [frame_base, _]| {
                 // Inside u32: a word of a frame the shader indexes.
                 let frame_base = frame_base as u32;
-                let (stride, cut) = (frame.stride, u32::from(cut));
+                let (stride, cut) = (frame.width, u32::from(cut));
                 vec![stride, picture.width, picture.height, row_words, cut, frame_base, first_row, 0]
             },
         )?;

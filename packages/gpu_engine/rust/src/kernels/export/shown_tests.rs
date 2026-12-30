@@ -1,69 +1,27 @@
 //! A frame as the screen shows it (gpu-export-path ①⑴): each pass reads
-//! the rows [`Shown`] copies of a surface — premultiplied, RGBA or BGRA —
-//! by one law, and takes them straight where a writer keeps the alpha.
+//! its rows by one law — a picture smaller than its frame among them — and
+//! takes them straight where a writer keeps the alpha.
 
-use super::tests::{mixed, premultiplied, put_in, rig};
+use super::tests::{frame, frame_on, mixed, premultiplied, put_in, rig};
 use super::{Clear, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Straight};
 use crate::device::Engine;
 use crate::kernels::composite::Lent;
 use crate::testing::{a_device_of_its_own, last_error};
 
-/// 37 x 21: a row of 148 bytes, which the copy starts 256 apart — a read
-/// that took the picture's width for its stride would read other pixels.
+/// 37 x 21: no side a tile's or a word's.
 const WIDTH: u32 = 37;
 const HEIGHT: u32 = 21;
 
-/// What the texture holds past the picture: no pixel of these pictures.
+/// What a frame holds past the picture: no pixel of these pictures.
 const PAST: u32 = 0xff12_3456;
 
-/// A texture three texels wider and taller than `width` x `height`, laid
-/// RGBA or `bgra`, holding `pixel` — a premultiplied word, red the low
-/// byte — and [`PAST`] beyond the picture; its picture copied.
-pub(super) fn shown(width: u32, height: u32, bgra: bool, pixel: impl Fn(u32, u32) -> u32) -> Shown {
-    shown_on(rig().engine, (width, height), bgra, pixel)
-}
-
-/// [`shown`], on `engine`.
-pub(super) fn shown_on(
-    engine: &Engine,
-    (width, height): (u32, u32),
-    bgra: bool,
-    pixel: impl Fn(u32, u32) -> u32,
-) -> Shown {
-    let size = wgpu::Extent3d {
-        width: width + 3,
-        height: height + 3,
-        depth_or_array_layers: 1,
-    };
-    let texture = engine.device().create_texture(&wgpu::TextureDescriptor {
-        label: Some("test shown"),
-        size,
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: if bgra { wgpu::TextureFormat::Bgra8Unorm } else { wgpu::TextureFormat::Rgba8Unorm },
-        usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    let mut bytes = Vec::new();
-    for y in 0..size.height {
-        for x in 0..size.width {
-            let word = if x < width && y < height { pixel(x, y) } else { PAST };
-            let [r, g, b, a] = word.to_le_bytes();
-            bytes.extend_from_slice(&if bgra { [b, g, r, a] } else { [r, g, b, a] });
-        }
-    }
-    engine.queue.write_texture(
-        texture.as_image_copy(),
-        &bytes,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(size.width * 4),
-            rows_per_image: Some(size.height),
-        },
-        size,
-    );
-    Shown::of(engine, &texture, Picture { width, height }).expect("shown")
+/// `picture`, of `pixel`, at the top-left of a frame of its own size and
+/// of one 27 pixels wider and 3 taller, [`PAST`] beyond it — a read that
+/// took the picture's width for the frame's would read other pixels.
+fn framed(engine: &Engine, picture: Picture, pixel: impl Fn(u32, u32) -> u32) -> [Shown; 2] {
+    let Picture { width, height } = picture;
+    let wider = |x, y| if x < width && y < height { pixel(x, y) } else { PAST };
+    [frame_on(engine, (width, height), &pixel), frame_on(engine, (width + 27, height + 3), wider)]
 }
 
 /// Every pass, compiled on the device that runs it.
@@ -109,39 +67,24 @@ fn every_pass_on(engine: &Engine, passes: Passes, frame: &Shown, picture: Pictur
 }
 
 /// A picture of 480 x 400 on a device that binds 512 KiB: less than its
-/// frame shown (2,048 bytes a row) or uploaded (1,920), and than what the
+/// frame (1,920 bytes a row, or 2,028 of the wider one), and than what the
 /// passes over the ground, straight and of PNG rows put and read — so each
 /// binds them a band of rows at a time.
 const BANDED: (Picture, u64) = (Picture { width: 480, height: 400 }, 512 << 10);
 
 // On a device whose binding holds less than a frame, every pass puts what
-// one that binds the frame whole puts — a frame shown from
-// an RGBA surface and a BGRA one, and one uploaded, its rows its width
-// apart — and the device refuses no binding (board
-// conversions-bind-a-frame-past-the-device-limit, 2026-11-17).
+// one that binds the frame whole puts, and the device refuses no binding
+// (board conversions-bind-a-frame-past-the-device-limit, 2026-11-17).
 #[test]
 fn every_pass_puts_a_frame_past_a_binding_as_it_puts_one_bound_whole() {
     let (picture, rig) = (BANDED.0, rig());
-    let (width, height) = (picture.width, picture.height);
-    let pixel = mixed(9);
-    let rgba: Vec<u8> = (0..height)
-        .flat_map(|y| (0..width).map(move |x| (x, y)))
-        .flat_map(|(x, y)| pixel(x, y).to_le_bytes())
-        .collect();
-    let frames = |engine: &Engine| {
-        [
-            shown_on(engine, (width, height), false, &pixel),
-            shown_on(engine, (width, height), true, &pixel),
-            Shown::uploaded(engine, &rgba, picture).expect("uploaded"),
-        ]
-    };
-    let whole: Vec<_> = frames(rig.engine).iter().map(|frame| every_pass(frame, picture)).collect();
+    let whole = framed(rig.engine, picture, mixed(9)).map(|frame| every_pass(&frame, picture));
 
     let turn = a_device_of_its_own();
     let engine = turn.engine_binding(BANDED.1);
     let own = (Nv12::new(), OverGround::new(), Clear::new(), Opaque::new(), PngFilter::new(), Straight::new());
     let passes = (&own.0, &own.1, &own.2, &own.3, &own.4, &own.5);
-    for (at, frame) in frames(&engine).iter().enumerate() {
+    for (at, frame) in framed(&engine, picture, mixed(9)).iter().enumerate() {
         assert!(every_pass_on(&engine, passes, frame, picture) == whole[at], "frame {at}");
     }
     engine.wait().expect("the device refused no binding");
@@ -157,8 +100,8 @@ fn whether_a_frame_past_a_binding_is_opaque_is_asked_of_every_band() {
     let (picture, opaque) = (BANDED.0, Opaque::new());
     let answer = |clear: Option<(u32, u32)>| {
         let pixel = |x, y| if Some((x, y)) == clear { 0 } else { 0xff00_0000 | x };
-        let shown = shown_on(&engine, (picture.width, picture.height), false, pixel);
-        let out = opaque.run(&engine, &shown, picture).expect("opaque");
+        let frame = frame_on(&engine, (picture.width, picture.height), pixel);
+        let out = opaque.run(&engine, &frame, picture).expect("opaque");
         put_in(&engine, &out, 4)[0]
     };
 
@@ -181,24 +124,15 @@ fn a_pass_whose_row_exceeds_a_binding_is_refused() {
     engine.wait().expect("the device refused no binding");
 }
 
-// A frame shown from a surface — RGBA or BGRA, its rows on the copy's
-// stride — is the same picture uploaded, its rows its width apart: every
-// pass puts the same bytes of both, its rows read where they lie and its
-// colours where a BGRA surface lays them.
+// A picture at the top-left of a frame wider and taller is the picture
+// alone: every pass puts the same bytes of both, its rows read as far
+// apart as the frame's lie.
 #[test]
-fn every_pass_reads_a_shown_frame_as_it_reads_the_picture_uploaded() {
+fn every_pass_reads_a_picture_in_a_wider_frame_as_it_reads_it_alone() {
     let picture = Picture { width: WIDTH, height: HEIGHT };
-    let pixel = premultiplied(5);
-    let rgba: Vec<u8> = (0..HEIGHT)
-        .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
-        .flat_map(|(x, y)| pixel(x, y).to_le_bytes())
-        .collect();
-    let uploaded = Shown::uploaded(rig().engine, &rgba, picture).expect("uploaded");
-    let wanted = every_pass(&uploaded, picture);
-    for bgra in [false, true] {
-        let shown = shown(WIDTH, HEIGHT, bgra, &pixel);
-        assert_eq!(every_pass(&shown, picture), wanted, "bgra {bgra}");
-    }
+    let [alone, wider] = framed(rig().engine, picture, premultiplied(5));
+
+    assert_eq!(every_pass(&wider, picture), every_pass(&alone, picture));
 }
 
 /// The PNG row of four bytes a pixel of the one premultiplied `pixel`:
@@ -207,8 +141,8 @@ fn every_pass_reads_a_shown_frame_as_it_reads_the_picture_uploaded() {
 fn straight(pixel: u32) -> Vec<u8> {
     let rig = rig();
     let picture = Picture { width: 1, height: 1 };
-    let shown = shown(1, 1, false, |_, _| pixel);
-    let out = rig.png.rgba(rig.engine, &shown, picture).expect("png rgba");
+    let one = frame(1, 1, |_, _| pixel);
+    let out = rig.png.rgba(rig.engine, &one, picture).expect("png rgba");
     put_in(rig.engine, &out, 5)
 }
 
@@ -236,11 +170,11 @@ fn every_alpha_makes_its_colours_straight_by_the_law() {
         let alpha = x + 1;
         [0, alpha / 2, alpha, (alpha * 7 + y) % (alpha + 1)][y as usize]
     };
-    let shown = shown(255, 4, false, |x, y| {
+    let frame = frame(255, 4, |x, y| {
         let c = colours(x, y);
         u32::from_le_bytes([c as u8, (x + 1 - c) as u8, (c / 3) as u8, (x + 1) as u8])
     });
-    let out = rig.over_ground.run(rig.engine, &shown, picture, [7, 7, 7], Some(1));
+    let out = rig.over_ground.run(rig.engine, &frame, picture, [7, 7, 7], Some(1));
     let rgb = put_in(rig.engine, &out.expect("over ground"), picture.rgb_bytes());
     let law = |c: u32, a: u32| ((c * 255 + a / 2) / a).min(255) as u8;
     for y in 0..4 {
@@ -263,11 +197,11 @@ fn the_straight_pass_makes_every_pixel_straight_by_the_law() {
         let alpha = x + 1;
         [0, alpha / 2, alpha, (alpha * 7 + y) % (alpha + 1)][y as usize]
     };
-    let shown = shown(255, 4, true, |x, y| {
+    let laid = frame(255, 4, |x, y| {
         let c = colours(x, y);
         u32::from_le_bytes([c as u8, (x + 1 - c) as u8, (c / 3) as u8, (x + 1) as u8])
     });
-    let out = rig.straight.run(rig.engine, &shown, picture);
+    let out = rig.straight.run(rig.engine, &laid, picture);
     let rgba = put_in(rig.engine, &out.expect("straight"), picture.rgba_bytes());
     let law = |c: u32, a: u32| ((c * 255 + a / 2) / a).min(255) as u8;
     for y in 0..4 {
@@ -277,7 +211,7 @@ fn the_straight_pass_makes_every_pixel_straight_by_the_law() {
             assert_eq!(rgba[at..at + 4], [law(c, a), law(a - c, a), law(c / 3, a), a as u8], "({x}, {y})");
         }
     }
-    let one = self::shown(1, 1, false, |_, _| 0xc864_0032);
+    let one = frame(1, 1, |_, _| 0xc864_0032);
     let pixel = rig.straight.run(rig.engine, &one, Picture { width: 1, height: 1 });
     assert_eq!(put_in(rig.engine, &pixel.expect("straight"), 4), straight(0xc864_0032)[1..]);
 }
@@ -287,10 +221,10 @@ fn the_straight_pass_makes_every_pixel_straight_by_the_law() {
 #[test]
 fn a_shown_frame_reads_each_alpha_where_it_lies() {
     let rig = rig();
-    let one = shown(1, 1, false, |_, _| 0x6432_0a05);
+    let one = frame(1, 1, |_, _| 0x6432_0a05);
     let bits = rig.clear.run(rig.engine, &one, Picture { width: 1, height: 1 }, 128);
     assert_eq!(put_in(rig.engine, &bits.expect("clear"), 4)[0] & 1, 1);
-    let opaque = shown(WIDTH, HEIGHT, true, |x, y| mixed(3)(x, y) | 0xff00_0000);
+    let opaque = frame(WIDTH, HEIGHT, |x, y| mixed(3)(x, y) | 0xff00_0000);
     let picture = Picture { width: WIDTH, height: HEIGHT };
     let answer = put_in(rig.engine, &rig.opaque.run(rig.engine, &opaque, picture).expect("opaque"), 4);
     assert_eq!(answer, [255, 0, 0, 0]);
@@ -312,7 +246,7 @@ fn half_rounds_up_and_a_colour_stops_at_255() {
 fn a_pass_that_takes_a_pixel_straight_takes_the_shown_one_straight() {
     let rig = rig();
     let picture = Picture { width: 1, height: 1 };
-    let shown = shown(1, 1, false, |_, _| 0xc864_0032);
+    let shown = frame(1, 1, |_, _| 0xc864_0032);
     let shape = Nv12Shape { src_width: 1, src_height: 1, width: 2, height: 2, y_stride: 4 };
     let nv12 = put_in(rig.engine, &rig.nv12.run(rig.engine, &shown, shape).expect("nv12"), shape.bytes());
     assert_eq!(nv12[0], 45);
@@ -325,7 +259,7 @@ fn a_pass_that_takes_a_pixel_straight_takes_the_shown_one_straight() {
 #[test]
 fn over_the_ground_a_shown_pixel_is_laid_as_it_is_premultiplied() {
     let rig = rig();
-    let shown = shown(1, 1, false, |_, _| 0xc864_0032);
+    let shown = frame(1, 1, |_, _| 0xc864_0032);
     let picture = Picture { width: 1, height: 1 };
     let out = rig.over_ground.run(rig.engine, &shown, picture, [255, 255, 255], None);
     assert_eq!(put_in(rig.engine, &out.expect("over ground"), 3), [105, 55, 155]);
@@ -333,10 +267,10 @@ fn over_the_ground_a_shown_pixel_is_laid_as_it_is_premultiplied() {
 
 // What a shown frame cannot be is refused, and says why.
 #[test]
-fn a_picture_the_surface_does_not_hold_is_refused() {
+fn a_picture_the_frame_does_not_hold_is_refused() {
     let rig = rig();
-    let shown = shown(WIDTH, HEIGHT, false, |_, _| 0);
+    let frame = frame(WIDTH, HEIGHT, |_, _| 0);
     let tall = Picture { width: WIDTH, height: HEIGHT + 1 };
-    assert!(rig.opaque.run(rig.engine, &shown, tall).is_none());
+    assert!(rig.opaque.run(rig.engine, &frame, tall).is_none());
     assert_eq!(crate::testing::last_error(), "a 37x22 picture is not in a 37x21 frame");
 }

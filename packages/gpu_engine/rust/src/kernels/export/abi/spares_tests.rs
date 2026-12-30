@@ -9,7 +9,7 @@ use super::*;
 use crate::kernels::composite::abi::{
     gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes, gpu_engine_pictures_rest,
 };
-use crate::kernels::export::shown_tests::shown_on;
+use crate::kernels::export::shot_tests::surface;
 use crate::kernels::export::tests::premultiplied;
 use crate::kernels::pool::folded_tests::{numbered, told};
 use crate::platform::{
@@ -35,7 +35,7 @@ impl Own {
 
     /// What every conversion puts of two frames of `width` x `height` — one
     /// the export makes, a picture laid over a part of it and the rest left
-    /// clear, and one shown on a surface —, and the first read back as it
+    /// clear, and one it makes of a shot —, and the first read back as it
     /// lies.
     fn frames(&self, width: u32, height: u32) -> Vec<Vec<u8>> {
         let (engine, export) = (&self.engine, self.export);
@@ -44,7 +44,10 @@ impl Own {
             .flat_map(|y| (0..width / 2).map(move |x| (x, y)))
             .flat_map(|(x, y)| pixel(x, y).to_le_bytes())
             .collect();
-        let shown = shown_on(engine, (width, height), true, &pixel);
+        let shot = surface(engine, Picture { width, height }, true, &pixel);
+        // SAFETY: the export is live.
+        let passes = unsafe { &*export };
+        let shown = passes.shot.run(engine, &shot, Picture { width, height }, 0, (None, None)).expect("a shot");
         let shown = engine.hands(ToCome { made: OnceLock::from(shown), refused: OnceLock::new() });
         let mut put = Vec::new();
         // SAFETY: all are live, made on `engine`, and let go of once.

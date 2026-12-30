@@ -5,8 +5,9 @@
 //! its writer takes it — an encoder's planes, a codec's packed buffer, a
 //! PNG's rows without their padding — with no copy between.
 //!
-//! A frame is one as the screen shows it ([`gpu_engine_export_shown`],
-//! ①⑴) or one the export makes ([`gpu_engine_export_blank`], ①⑵).
+//! A frame is one the export makes — of a shot ([`gpu_engine_export_shot`],
+//! ①⑵) or of nothing ([`gpu_engine_export_blank`]) — or a picture the app
+//! rastered ([`gpu_engine_export_upload`]).
 //! 🚨NO VERB OF A FRAME WAITS FOR THE ENGINE'S THREAD (card the-ui-isolate-
 //! still-waits-for-the-gpu-in-places, 2026-12-29): each hands its body to
 //! that thread (`Engine::posted`) and what it makes to its caller at once —
@@ -259,60 +260,35 @@ pub unsafe extern "C" fn gpu_engine_export_free(export: *mut Export) {
     unsafe { let_go(export) };
 }
 
-/// Compiles every pass for the frames the export makes and for frames
-/// shown on surfaces laid `bgra` or not — on the thread that asks, which an
-/// app keeps off the one its frames are built on — so no frame laid, and
-/// none converted for a file of any kind, compiles where it is first
-/// asked.
+/// Compiles every pass — on the thread that asks, which an app keeps off
+/// the one its frames are built on — so no frame laid, and none converted
+/// for a file of any kind, compiles where it is first asked.
 ///
-/// ⏳Each conversion for both reads, as the lay — 브러시/렌더링 2026-11-14,
-/// the user asleep; theirs to overturn. The app hands a conversion the
-/// frames the export made alone today (read, not pinned), and the six
-/// pipelines of the other read are compiled for no run; but a frame
-/// shown is one the bindings take there, and what compiles here is no
-/// one's wait.
+/// ↩️Each that reads a frame twice (브러시/렌더링 2026-11-14), for a frame
+/// copied of a BGRA surface was one the bindings took: there is none since
+/// 2026-12-30 (`Shown`).
 ///
 /// # Safety
 /// Both are live, `export` on `engine`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_export_warm(export: *const Export, engine: *const Engine, bgra: bool) {
+pub unsafe extern "C" fn gpu_engine_export_warm(export: *const Export, engine: *const Engine) {
     // SAFETY: see the function's contract.
     let (export, engine) = unsafe { (&*export, &*engine) };
     engine.on_thread(|| {
         let read_a_frame = [
-            &export.lay.pipelines,
-            &export.nv12.pipelines,
-            &export.over_ground.pipelines,
-            &export.clear.pipelines,
-            &export.opaque.pipelines,
-            &export.straight.pipelines,
+            &export.lay.pass,
+            &export.nv12.pass,
+            &export.over_ground.pass,
+            &export.clear.pass,
+            &export.opaque.pass,
+            &export.straight.pass,
         ];
         for pass in read_a_frame {
-            pass.warm(engine, bgra);
+            pass.warm(engine);
         }
-        export.png.warm(engine, bgra);
+        export.png.warm(engine);
         export.shot.warm(engine);
     })
-}
-
-/// The picture of `width` × `height` from the top-left texel of
-/// `surface` — a frame as the screen shows it, premultiplied — copied on
-/// the GPU for the conversions of a frame shown (`gpu_engine_export_shown_*`):
-/// what the canvas shows is what a file is made of, and nothing crosses to
-/// the CPU before a writer's bytes. Handed out at once ([`ToCome`]).
-///
-/// # Safety
-/// Both are live, `surface` made on `engine`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_export_shown(
-    engine: *const Engine,
-    surface: *const Surface,
-    width: u32,
-    height: u32,
-) -> *mut ToCome<Shown> {
-    // SAFETY: see the function's contract.
-    let (engine, texture) = unsafe { (&*engine, (*surface).texture.clone()) };
-    made_unwaited(engine, move |engine| Shown::of(engine, &texture, Picture { width, height }))
 }
 
 /// Lets `shown` go behind every body handed over before — those that make

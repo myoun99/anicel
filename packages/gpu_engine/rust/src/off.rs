@@ -127,7 +127,7 @@ impl Bundle {
                     handed(lay)
                 }
                 Self::ExportWarm => {
-                    gpu_engine_export_warm(of.cast(), engine, flag);
+                    gpu_engine_export_warm(of.cast(), engine);
                     (std::ptr::null_mut(), true)
                 }
                 Self::Chains => {

@@ -1,20 +1,20 @@
 //! Whether a frame is opaque, so its PDF picture goes without alpha
 //! (gpu-export-path ①d) — `opaque.wgsl` has the law.
 
-use super::{Dispatch, Picture, Pipelines, Shown, convert};
+use super::{Dispatch, Picture, FramePass, Shown, convert};
 use crate::device::Engine;
 use crate::kernels::composite::{Lent, TILE};
 use crate::kernels::shared::words_buffer;
 
 /// The opaque pass.
 pub(crate) struct Opaque {
-    pub(super) pipelines: Pipelines,
+    pub(super) pass: FramePass,
 }
 
 impl Opaque {
     pub(crate) const fn new() -> Self {
         Self {
-            pipelines: Pipelines::new(&[include_str!("opaque.wgsl")], "opaque_pass"),
+            pass: FramePass::new(&[include_str!("opaque.wgsl")], "opaque_pass"),
         }
     }
 
@@ -37,14 +37,14 @@ impl Opaque {
         };
         convert(
             engine,
-            self.pipelines.of(engine, frame),
+            self.pass.pipeline(engine),
             (frame.rows.buffer(), &answer),
             Dispatch { rows: tile_rows, unit: 1, across },
             |rows| [frame.words(picture, pixels(rows)), 0..1],
             |first_row, [frame_base, _]| {
                 // Inside u32: a word of a frame the shader indexes.
                 let frame_base = frame_base as u32;
-                vec![frame.stride, picture.width, picture.height, frame_base, first_row, 0, 0, 0]
+                vec![frame.width, picture.width, picture.height, frame_base, first_row, 0, 0, 0]
             },
         )?;
         Some(Lent::alone(answer))

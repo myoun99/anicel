@@ -675,7 +675,7 @@ class GpuEngine {
   /// [GpuScreen.compose], [GpuScreen.composeOver] — or a move, which keeps
   /// a buffer as they do ([GpuComposite.move]), or a stack shown with a
   /// buffer opened ([GpuScreen.showStack]), or a frame of an export: shot
-  /// ([surfaceOfAShot]), made ([GpuExport.blank], [GpuExport.shown]),
+  /// ([surfaceOfAShot]), made ([GpuExport.blank], [GpuExport.shot]),
   /// converted, read back
   /// ([GpuReadout.mapping]) — each takes a buffer kept: a hand is at work,
   /// and rests once none is for [restsAfter]. The engine takes the rest
@@ -1077,7 +1077,7 @@ class GpuEngine {
   );
 
   /// A texture of [width] × [height] 8-bit texels, BGRA when [bgra], for a
-  /// frame to be shown on and copied from ([GpuExport.shown]), which
+  /// frame to be shown on and made of ([GpuExport.shot]), which
   /// nothing else shows: one of the engine's own, kept from the last shot
   /// of the size while a hand is at work ([restsAfter]). What lies on it is
   /// what that shot left: a frame is shown over all of it.
@@ -6041,7 +6041,7 @@ Uint8List _compositedPixels(
 
 /// The export's conversions of a frame as the screen shows it, on the GPU
 /// before its readback (gpu-export-path ①), each pass compiled where it
-/// is first asked. A frame is a [GpuShown] ([shown]); the picture is its
+/// is first asked. A frame is a [GpuShown] ([shot]); the picture is its
 /// width × height from the frame's top-left pixel.
 ///
 /// 🚨NONE OF ITS VERBS WAITS FOR THE ENGINE'S THREAD, so none throws by what
@@ -6055,21 +6055,16 @@ class GpuExport implements _OfAnEngine {
     : _engine = engine,
       _given = _Held(rust.exportNew(engine._engine), 'an export');
 
-  /// The export's passes on [engine], compiled off this isolate for the
-  /// frames it makes and for frames shown on surfaces laid [bgra] or not:
-  /// no frame's first lay, and no file's first conversion of any kind,
+  /// The export's passes on [engine], compiled off this isolate: no
+  /// frame's first lay, and no file's first conversion of any kind,
   /// compiles where it is asked (🗣️관제 2026-11-10 18:14,
   /// gpu-canonical-store ⑦).
-  static Future<GpuExport> opening(
-    GpuEngine engine, {
-    required bool bgra,
-  }) async {
+  static Future<GpuExport> opening(GpuEngine engine) async {
     final export = GpuExport(engine);
     await _compiledOff<Void>(
       engine,
       _Bundle.exportWarm,
       of: engine._its(export)._export,
-      flag: bgra,
     );
     return export;
   }
@@ -6081,25 +6076,6 @@ class GpuExport implements _OfAnEngine {
 
   /// The engine its frames are made on.
   GpuEngine get engine => _engine;
-
-  /// The picture of [width] × [height] from the top-left pixel of
-  /// [surface] — a frame as the screen shows it, premultiplied — copied on
-  /// the GPU for the conversions: what the canvas shows is what a file is
-  /// made of, and nothing crosses to the CPU before a writer's bytes.
-  GpuShown shown(GpuSurface surface, int width, int height) {
-    _engine._handAtWork();
-    return GpuShown._(
-      this,
-      rust.exportShown(
-        _engine._engine,
-        _engine._its(surface)._surface,
-        width,
-        height,
-      ),
-      width,
-      height,
-    );
-  }
 
   /// A [width] × [height] frame this export makes, laid with [ground] —
   /// straight RGBA8, A<<24|B<<16|G<<8|R; an alpha of 0 leaves it clear —
@@ -6116,11 +6092,13 @@ class GpuExport implements _OfAnEngine {
   }
 
   /// The picture of [width] × [height] from the top-left pixel of
-  /// [surface] — a frame as the screen shows it, premultiplied — laid over
-  /// [ground] ([blank]'s): a frame this export makes, for more to be laid
-  /// over it and for the conversions. Each pixel takes of the picture what
-  /// [cover] says, all of it where there is none, and only within the
-  /// pixels [within] names ([lay]).
+  /// [surface], a shot's ([GpuEngine.surfaceOfAShot]) — a frame as the
+  /// screen shows it, premultiplied — laid over [ground] ([blank]'s): a
+  /// frame this export makes, for more to be laid over it and for the
+  /// conversions — what the canvas shows is what a file is made of, and
+  /// nothing crosses to the CPU before a writer's bytes. Each pixel takes
+  /// of the picture what [cover] says, all of it where there is none, and
+  /// only within the pixels [within] names ([lay]).
   GpuShown shot(
     GpuSurface surface,
     int width,
@@ -6401,8 +6379,8 @@ class GpuExport implements _OfAnEngine {
   void free() => rust.exportFree(_given.letGo());
 }
 
-/// A frame as the screen shows it, copied on the GPU for the export's
-/// conversions ([GpuExport.shown]).
+/// A frame as the screen shows it, on the GPU for the export's conversions
+/// ([GpuExport.shot]).
 class GpuShown implements _OfAnEngine {
   GpuShown._(this.export, Pointer<rust.Shown> shown, this.width, this.height)
     : _given = _Held(shown, 'a shown frame');
@@ -6456,7 +6434,7 @@ class GpuShown implements _OfAnEngine {
     (_, ended, _) => ended.complete(),
   );
 
-  /// Frees the copy; before its engine is closed.
+  /// Frees it; before its engine is closed.
   void free() => rust.exportShownFree(_given.letGo());
 }
 

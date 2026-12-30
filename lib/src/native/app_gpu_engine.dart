@@ -492,7 +492,7 @@ final appGpuCompositeKernels = AppKernels<GpuComposite>(
 /// (`test/architecture/a_frame_is_read_by_its_own_export_test.dart`).
 final appGpuExportKernels = AppKernels<GpuExport>(
   GpuExport.new,
-  (engine) => GpuExport.opening(engine, bgra: ScreenTexture.bgra),
+  GpuExport.opening,
   (export) => export.free(),
 );
 

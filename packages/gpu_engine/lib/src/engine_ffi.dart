@@ -1971,25 +1971,10 @@ external Pointer<Export> exportNew(Pointer<Engine> engine);
 @Native<Void Function(Pointer<Export>)>(symbol: 'gpu_engine_export_free')
 external void exportFree(Pointer<Export> passes);
 
-@Native<Void Function(Pointer<Export>, Pointer<Engine>, Bool)>(
+@Native<Void Function(Pointer<Export>, Pointer<Engine>)>(
   symbol: 'gpu_engine_export_warm',
 )
-external void exportWarm(
-  Pointer<Export> passes,
-  Pointer<Engine> engine,
-  bool bgra,
-);
-
-/// A frame shown, copied on the GPU for the export's conversions.
-@Native<
-  Pointer<Shown> Function(Pointer<Engine>, Pointer<Surface>, Uint32, Uint32)
->(symbol: 'gpu_engine_export_shown')
-external Pointer<Shown> exportShown(
-  Pointer<Engine> engine,
-  Pointer<Surface> surface,
-  int width,
-  int height,
-);
+external void exportWarm(Pointer<Export> passes, Pointer<Engine> engine);
 
 @Native<Void Function(Pointer<Shown>)>(symbol: 'gpu_engine_export_shown_free')
 external void exportShownFree(Pointer<Shown> shown);

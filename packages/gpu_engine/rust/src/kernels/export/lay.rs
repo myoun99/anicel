@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use super::{Picture, Pipelines, Shown};
+use super::{Picture, FramePass, Shown};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
@@ -71,8 +71,8 @@ impl Cover {
 impl Shown {
     /// A frame of `picture` the export makes, `rows` its own: what a pass
     /// that puts all of it does.
-    pub(super) fn made(rows: Lent, picture: Picture) -> Self {
-        Self { made: true, ..Self::rgba(rows, picture) }
+    pub(super) fn made(rows: Lent, Picture { width, height }: Picture) -> Self {
+        Self { rows, width, height, made: true }
     }
 
     /// A frame of `picture` the export makes, nothing laid on it yet — or
@@ -106,7 +106,8 @@ impl Shown {
         buffer_holds(engine, bytes)?;
         let words = le_words(rgba);
         let rows = words_buffer(engine, "export picture", &words, wgpu::BufferUsages::STORAGE);
-        Some(Self::rgba(Lent::alone(rows), picture))
+        let Picture { width, height } = picture;
+        Some(Self { rows: Lent::alone(rows), width, height, made: false })
     }
 
     /// A frame the export made as it lies — its premultiplied RGBA, row
@@ -125,10 +126,6 @@ impl Shown {
         }
         Some(self.rows.clone())
     }
-
-    fn rgba(rows: Lent, Picture { width, height }: Picture) -> Self {
-        Self { rows, stride: width, width, height, bgra: false, made: false }
-    }
 }
 
 /// What is laid over a frame.
@@ -143,13 +140,13 @@ pub(crate) enum Source<'a> {
 
 /// The lay pass.
 pub(crate) struct Lay {
-    pub(super) pipelines: Pipelines,
+    pub(super) pass: FramePass,
 }
 
 impl Lay {
     pub(crate) const fn new() -> Self {
         Self {
-            pipelines: Pipelines::new(
+            pass: FramePass::new(
                 &[ISQRT_WGSL, BLEND_WGSL, include_str!("laid_over.wgsl"), include_str!("lay.wgsl")],
                 "lay_pass",
             ),
@@ -159,8 +156,7 @@ impl Lay {
     /// Lays `source` over `onto` at `opacity`, each pixel taking of it what
     /// `cover` says where one is given — and only within the pixels
     /// `within`, [left, top, right, bottom), where those are — and submits
-    /// the work — none, with why, where `onto` is not laid as the export
-    /// lays a frame or `cover` is not its size.
+    /// the work — none, with why, where `cover` is not `onto`'s size.
     pub(crate) fn run(
         &self,
         engine: &Engine,
@@ -191,24 +187,19 @@ impl Lay {
         (opacity, cover, within): (u16, Option<&Cover>, Option<[i32; 4]>),
         room: u64,
     ) -> Option<()> {
-        if onto.bgra {
-            return fail("a frame is laid onto as the export lays one: RGBA, not BGRA".to_owned());
-        }
         if let Some(cover) = cover {
             cover.is_of(Picture { width: onto.width, height: onto.height })?;
         }
-        let (rows, bgra, stride, [x0, y0, width, height, sx, sy], solid, colour) = match source {
+        let (rows, stride, [x0, y0, width, height, sx, sy], solid, colour) = match source {
             Source::Frame { frame, x, y } => (
                 Some(frame.rows.buffer()),
-                frame.bgra,
-                frame.stride,
+                frame.width,
                 overlap(region(onto, within), (frame.width, frame.height), (x, y)),
                 0,
                 0,
             ),
             Source::Solid(colour) => (
                 None,
-                false,
                 0,
                 overlap(region(onto, within), (onto.width, onto.height), (0, 0)),
                 1,
@@ -231,7 +222,7 @@ impl Lay {
         // band of the frame's rows lies on: a cover's a byte a pixel of the
         // frame's, four a word.
         let planes = |band: Range<u32>| {
-            let onto_words = words_of(onto.stride, (x0, band.start, band.end));
+            let onto_words = words_of(onto.width, (x0, band.start, band.end));
             let source_top = sy + (band.start - y0);
             let source = rows.map(|_| words_of(stride, (sx, source_top, source_top + band.len() as u32)));
             let cover = cover.map(|_| onto_words.start / 4..onto_words.end.div_ceil(4));
@@ -263,7 +254,7 @@ impl Lay {
             };
             let words = [
                 stride,
-                onto.stride,
+                onto.width,
                 x0,
                 top,
                 width,
@@ -282,7 +273,7 @@ impl Lay {
             params.push(words_buffer(engine, "export lay params", &words, wgpu::BufferUsages::UNIFORM));
             bound.push([(1, rows_bound), (2, onto_bound), (3, cover_bound)]);
         }
-        let pipeline = self.pipelines.reading(engine, bgra);
+        let pipeline = self.pass.pipeline(engine);
         let passes: Vec<Encoded> = params
             .iter()
             .zip(bound)

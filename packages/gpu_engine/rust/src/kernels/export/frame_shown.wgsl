@@ -1,16 +1,13 @@
 // The picture an export converts, as the screen shows it (gpu-export-path
-// ①⑴): a surface's texels copied row after row, `params.stride` words from
-// one row to the next (`Shown`, mod.rs) — premultiplied, as every surface
-// the app shows is (premultiply.wgsl), red the low byte, or blue where the
-// surface is laid BGRA (`FRAME_BGRA`, set where the pass is compiled).
-// Each pass reads its picture through the three reads below alone.
+// ①⑴): its pixels row after row, `params.stride` words from one row to the
+// next (`Shown`, mod.rs) — premultiplied, as every surface the app shows is
+// (premultiply.wgsl), red the low byte. Each pass reads its picture through
+// the three reads below alone.
 //
 // A pass binds the rows it reads, not the frame whole (board
 // conversions-bind-a-frame-past-the-device-limit, 2026-11-17): its binding
 // begins on the frame's word `params.frame_base` (`convert`, mod.rs), taken
 // off every word here.
-
-override FRAME_BGRA: bool = false;
 
 @group(0) @binding(1) var<storage, read> frame: array<u32>;
 
@@ -20,11 +17,7 @@ fn shown_word(x: u32, y: u32) -> u32 {
 }
 
 fn frame_premultiplied(x: u32, y: u32) -> u32 {
-  let word = frame[shown_word(x, y)];
-  if (!FRAME_BGRA) {
-    return word;
-  }
-  return (word & 0xff00ff00u) | ((word >> 16u) & 0xffu) | ((word & 0xffu) << 16u);
+  return frame[shown_word(x, y)];
 }
 
 fn frame_alpha(x: u32, y: u32) -> u32 {

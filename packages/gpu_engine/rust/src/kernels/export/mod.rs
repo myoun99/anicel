@@ -28,7 +28,6 @@
 //! now the plug-ins'), each conversion a call for either: no call of the
 //! app's reached the tiles' after 4f10d408f, and they went (card
 //! the-export-s-tile-entries-have-no-caller).
-//! ([`Frame`]), and runs over it a band of rows at a time ([`convert`]).
 
 pub(crate) mod abi;
 mod clear;
@@ -72,70 +71,27 @@ use crate::kernels::shared::{
 const FRAME_SHOWN_WGSL: &str = include_str!("frame_shown.wgsl");
 
 /// A frame as the screen shows it, for the export's passes
-/// (gpu-export-path ①⑴): a surface's texels copied on the GPU into rows a
-/// pass reads — premultiplied, `bgra` where the surface is laid so —, so
-/// the file a frame makes is the picture the canvas shows and only what a
-/// writer takes crosses to the CPU.
+/// (gpu-export-path ①⑴): its pixels in rows with nothing between —
+/// premultiplied RGBA, red the low byte —, so the file a frame makes is
+/// the picture the canvas shows and only what a writer takes crosses to
+/// the CPU.
+///
+/// ↩️It was a surface's texels copied too, as the surface lay — BGRA on the
+/// app's platforms, a copy's rows 256 bytes apart — till the export made
+/// its frame of a shot in the pass that reads the surface (`shot.rs`,
+/// 2026-12-30), and every pass had a pipeline for either.
 pub struct Shown {
     /// One of the engine's spares, the frame's till it is let go of
     /// (`Engine::exported`) — or its own, where the app handed its pixels.
     rows: Lent,
-    /// Words from one row to the next: a copy's rows start on
-    /// `COPY_BYTES_PER_ROW_ALIGNMENT`.
-    stride: u32,
     width: u32,
     height: u32,
-    bgra: bool,
     /// Whether the export made it, to be read back as it lies
     /// ([`Shown::laid_rows`]).
     made: bool,
 }
 
 impl Shown {
-    /// `picture` of `texture`, from its top-left texel, copied and the copy
-    /// submitted — none, with why, unless the texture holds it in 8-bit
-    /// RGBA or BGRA texels.
-    pub(crate) fn of(engine: &Engine, texture: &wgpu::Texture, picture: Picture) -> Option<Self> {
-        picture.check()?;
-        let bgra = match texture.format() {
-            wgpu::TextureFormat::Rgba8Unorm => false,
-            wgpu::TextureFormat::Bgra8Unorm => true,
-            other => return fail(format!("a frame shown is 8-bit RGBA or BGRA, not {other:?}")),
-        };
-        let Picture { width, height } = picture;
-        if width > texture.width() || height > texture.height() {
-            return fail(format!(
-                "a {width}x{height} picture is not in a {}x{} surface",
-                texture.width(),
-                texture.height()
-            ));
-        }
-        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let row = (width * 4).div_ceil(align) * align;
-        let bytes = u64::from(row) * u64::from(height);
-        buffer_holds(engine, bytes)?;
-        // Every pixel is copied over what its last frame left there; what
-        // lies between two rows no pass reads ([`Self::words`]).
-        let rows = engine.exported.of_a_frame(engine, bytes);
-        let mut encoder = engine
-            .device()
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        encoder.copy_texture_to_buffer(
-            texture.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: rows.buffer(),
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(row),
-                    rows_per_image: Some(height),
-                },
-            },
-            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-        );
-        engine.queue.submit([encoder.finish()]);
-        Some(Self { rows, stride: row / 4, width, height, bgra, made: false })
-    }
-
     /// The words of the frame that `pixels` of `picture` — counted row
     /// after row across it — lie on: its rows between. None for none.
     fn words(&self, picture: Picture, pixels: Range<u64>) -> Range<u64> {
@@ -143,7 +99,7 @@ impl Shown {
             return 0..0;
         }
         let width = u64::from(picture.width);
-        let word = |at: u64| at / width * u64::from(self.stride) + at % width;
+        let word = |at: u64| at / width * u64::from(self.width) + at % width;
         word(pixels.start)..word(pixels.end - 1) + 1
     }
 
@@ -159,48 +115,29 @@ impl Shown {
     }
 }
 
-/// A pass's pipelines, one for a frame laid RGBA and one for a frame laid
-/// BGRA: compiled ahead for the frames the app hands a pass
-/// ([`Self::warm`]), and where one is first asked till then.
-struct Pipelines {
+/// The pipeline of a pass that reads a frame: compiled ahead for the frames
+/// the app hands it ([`Self::warm`]), and where one is first asked till
+/// then.
+struct FramePass {
     own: &'static [&'static str],
     entry: &'static str,
-    rgba: OnceLock<wgpu::ComputePipeline>,
-    bgra: OnceLock<wgpu::ComputePipeline>,
+    made: OnceLock<wgpu::ComputePipeline>,
 }
 
-impl Pipelines {
+impl FramePass {
     const fn new(own: &'static [&'static str], entry: &'static str) -> Self {
-        Self {
-            own,
-            entry,
-            rgba: OnceLock::new(),
-            bgra: OnceLock::new(),
-        }
+        Self { own, entry, made: OnceLock::new() }
     }
 
-    /// Compiles the pass for the frames the export makes and for frames
-    /// shown on surfaces laid `bgra` or not, so a frame the app hands it
-    /// waits for no compile.
-    fn warm(&self, engine: &Engine, bgra: bool) {
-        self.reading(engine, false);
-        if bgra {
-            self.reading(engine, true);
-        }
+    /// Compiles it, so no frame the app hands it waits for that.
+    fn warm(&self, engine: &Engine) {
+        self.pipeline(engine);
     }
 
-    /// The pipeline that reads its picture as `frame` is read.
-    fn of(&self, engine: &Engine, frame: &Shown) -> &wgpu::ComputePipeline {
-        self.reading(engine, frame.bgra)
-    }
-
-    /// The pipeline that reads a frame laid `bgra` or not.
-    fn reading(&self, engine: &Engine, bgra: bool) -> &wgpu::ComputePipeline {
-        let compiled = if bgra { &self.bgra } else { &self.rgba };
-        kept_or_made(compiled, || {
+    fn pipeline(&self, engine: &Engine) -> &wgpu::ComputePipeline {
+        kept_or_made(&self.made, || {
             let sources = [&[TILE_WGSL, PREMULTIPLY_WGSL, FRAME_SHOWN_WGSL], self.own].concat();
-            let constants: &[(&str, f64)] = if bgra { &[("FRAME_BGRA", 1.0)] } else { &[] };
-            pipeline_with(engine, &sources, self.entry, constants)
+            pipeline_with(engine, &sources, self.entry, &[])
         })
     }
 }

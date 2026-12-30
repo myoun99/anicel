@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use super::{Dispatch, Picture, Pipelines, Shown, convert, out_plane};
+use super::{Dispatch, Picture, FramePass, Shown, convert, out_plane};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::Lent;
@@ -60,13 +60,13 @@ impl Nv12Shape {
 
 /// The NV12 pass.
 pub(crate) struct Nv12 {
-    pub(super) pipelines: Pipelines,
+    pub(super) pass: FramePass,
 }
 
 impl Nv12 {
     pub(crate) const fn new() -> Self {
         Self {
-            pipelines: Pipelines::new(&[include_str!("nv12.wgsl")], "nv12_pass"),
+            pass: FramePass::new(&[include_str!("nv12.wgsl")], "nv12_pass"),
         }
     }
 
@@ -89,7 +89,7 @@ impl Nv12 {
         let dispatch = Dispatch { rows: shape.height / 2, unit: 8, across: (shape.y_stride / 4).div_ceil(16) };
         convert(
             engine,
-            self.pipelines.of(engine, frame),
+            self.pass.pipeline(engine),
             (frame.rows.buffer(), out.buffer()),
             dispatch,
             |rows| [frame.words(picture, pixels(rows)), whole.clone()],
@@ -97,7 +97,7 @@ impl Nv12 {
                 // Inside u32: a word of a frame the shader indexes.
                 let frame_base = frame_base as u32;
                 let Nv12Shape { src_width, src_height, width, height, y_stride } = shape;
-                let stride = frame.stride;
+                let stride = frame.width;
                 vec![stride, src_width, src_height, width, height, y_stride, frame_base, first_row]
             },
         )?;

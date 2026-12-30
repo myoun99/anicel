@@ -44,8 +44,7 @@ use crate::kernels::composite::tests::rig as composite_rig;
 use crate::kernels::composite::{Composited, Lent, TILE_TEXELS};
 use crate::kernels::export::abi::{
     gpu_engine_export_blank, gpu_engine_export_cover, gpu_engine_export_cover_free, gpu_engine_export_free,
-    gpu_engine_export_new,
-    gpu_engine_export_shown, gpu_engine_export_shown_opaque,
+    gpu_engine_export_new, gpu_engine_export_shot, gpu_engine_export_shown_opaque,
     gpu_engine_export_shown_free, gpu_engine_readout_free,
 };
 use crate::kernels::effects::blur::{Hands, TileRect};
@@ -76,7 +75,7 @@ use crate::kernels::timeline::grid::abi::{
 use crate::kernels::timeline::wave::abi::{
     gpu_engine_wave_free, gpu_engine_wave_new, gpu_engine_wave_peaks_free, gpu_engine_wave_peaks_new,
 };
-use crate::platform::{Surface, gpu_engine_surface_free, gpu_engine_surface_new};
+use crate::platform::{Surface, gpu_engine_surface_free, gpu_engine_surface_new, gpu_engine_surface_of_a_shot};
 use crate::testing::{an_abi_engine_of_its_own, first_engine, held, last_error};
 
 /// `free` let go of at least `made`'s box on this thread's heap: what the
@@ -254,13 +253,21 @@ fn frees() -> [(&'static str, fn(&'static str)); 48] {
             }
         }),
         ("gpu_engine_export_shown_free", |name| {
-            let surface = a_surface(first_engine());
+            // SAFETY: the engine is live.
+            let surface = unsafe { gpu_engine_surface_of_a_shot(first_engine(), 4, 4, false) };
             assert!(!surface.is_null(), "{name}: {}", last_error());
-            // SAFETY: both are live, made on the engine.
-            let made = unsafe { gpu_engine_export_shown(first_engine(), surface, 4, 4) };
+            // SAFETY: the engine is live.
+            let export = unsafe { gpu_engine_export_new(first_engine()) };
+            let whole = (std::ptr::null(), std::ptr::null());
+            // SAFETY: all are live, made on the engine.
+            let made =
+                unsafe { gpu_engine_export_shot(export, first_engine(), surface, 4, 4, 0, whole.0, whole.1) };
             gives_back_unwaited(name, made, gpu_engine_export_shown_free);
-            // SAFETY: `surface` is live.
-            unsafe { gpu_engine_surface_free(surface) };
+            // SAFETY: both are live, and read by nothing more.
+            unsafe {
+                gpu_engine_surface_free(surface);
+                gpu_engine_export_free(export);
+            }
         }),
         ("gpu_engine_export_cover_free", |name| {
             let alpha = [255u8; 16];

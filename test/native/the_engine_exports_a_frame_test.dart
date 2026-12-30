@@ -36,10 +36,10 @@ void main() {
   setUp(() => pool = GpuPool(appGpuEngine, 1 << 30));
   tearDown(() => pool.free());
 
-  /// A surface showing a picture of [width] × [height] 1:1, as the canvas
-  /// shows a frame — its pixel (x, y) [colour], straight RGBA8,
-  /// A<<24|B<<16|G<<8|R, or nothing where that is null —: [onto], or one
-  /// made as a screen's.
+  /// A shot's surface showing a picture of [width] × [height] 1:1, as the
+  /// canvas shows a frame — its pixel (x, y) [colour], straight RGBA8,
+  /// A<<24|B<<16|G<<8|R, or nothing where that is null —: [onto], or one of
+  /// its own.
   GpuSurface surfaceOf(
     int width,
     int height,
@@ -61,7 +61,7 @@ void main() {
     addTearDown(screen.free);
     unawaited(screen.compose(pool, plan, whole));
     final surface =
-        onto ?? ScreenTexture.surfaceOf(appGpuEngine, width, height);
+        onto ?? ScreenTexture.surfaceOfAShot(appGpuEngine, width, height);
     if (onto == null) {
       addTearDown(surface.free);
     }
@@ -77,7 +77,7 @@ void main() {
 
   /// [surfaceOf]'s picture, as the export's conversions read it.
   GpuShown frameOf(int width, int height, int? Function(int, int) colour) {
-    final frame = export.shown(
+    final frame = export.shot(
       surfaceOf(width, height, colour),
       width,
       height,
@@ -335,8 +335,6 @@ void main() {
     expect(debugWaitsHere, waits, reason: 'a wait for the GPU here');
   });
 
-  // ↩️Each verb threw where it was asked till 2026-12-29, for it waited
-  // there for the engine's thread to say so.
   // A shot's surface is the last shot's of its size (`GpuEngine
   // .surfaceOfAShot`), as that left it: a frame shown on it covers all of
   // it, and leaves clear what the frame leaves clear.
@@ -348,7 +346,7 @@ void main() {
 
     Future<Uint8List> shot(int? Function(int, int) colour) async {
       final surface = ScreenTexture.surfaceOfAShot(appGpuEngine, 3, 5);
-      final frame = export.shown(
+      final frame = export.shot(
         surfaceOf(3, 5, colour, onto: surface),
         3,
         5,
@@ -367,9 +365,11 @@ void main() {
     expect(await shot(colours), await readAll(export.straight(mixed(), 3, 5)));
   });
 
+  // ↩️Each verb threw where it was asked till 2026-12-29, for it waited
+  // there for the engine's thread to say so.
   test('a picture its surface does not hold is no frame: what asks '
       'whether it stands is told, and what reads it', () async {
-    final frame = export.shown(surfaceOf(3, 5, (_, _) => red), 3, 6);
+    final frame = export.shot(surfaceOf(3, 5, (_, _) => red), 3, 6);
     addTearDown(frame.free);
     final why = throwsA(
       isA<GpuRefused>().having(
@@ -388,7 +388,7 @@ void main() {
     final surface = surfaceOf(3, 5, colours);
     Future<List<Uint8List>> asked() {
       final frame = export.blank(3, 5, ground: red);
-      final shown = export.shown(surface, 3, 5);
+      final shown = export.shot(surface, 3, 5);
       final white = export.upload(
         Uint8List.fromList(List.filled(3 * 5 * 4, 255)),
         3,
@@ -526,6 +526,43 @@ void main() {
       expect(await readAll(export.read(frame)), [
         for (var at = 0; at < 6; at++)
           if (at >= 4) ...[255, 0, 0, 255] else ...[255, 255, 255, 255],
+      ]);
+    });
+
+    // Red over white, as the lays above: a shot takes its ground, its cover
+    // and the pixels it lies within where Dart names each.
+    test('a shot is laid over the ground, under the cover and within the '
+        'pixels Dart names', () async {
+      final surface = surfaceOf(3, 2, (_, _) => red);
+      final cover = export.cover(
+        Uint8List.fromList([255, 128, 0, 0, 255, 128]),
+        3,
+        2,
+      );
+      addTearDown(cover.free);
+
+      final bare = export.shot(surface, 3, 2);
+      final cut = export.shot(
+        surface,
+        3,
+        2,
+        ground: white,
+        cover: cover,
+        within: (1, 0, 3, 2),
+      );
+      addTearDown(bare.free);
+      addTearDown(cut.free);
+
+      expect(await readAll(export.read(bare)), [
+        for (var at = 0; at < 6; at++) ...[255, 0, 0, 255],
+      ]);
+      expect(await pixelsOf(cut, 3, 2), [
+        [255, 255, 255],
+        [255, 127, 127],
+        [255, 255, 255],
+        [255, 255, 255],
+        [255, 0, 0],
+        [255, 127, 127],
       ]);
     });
 

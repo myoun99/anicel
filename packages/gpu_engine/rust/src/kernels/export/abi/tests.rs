@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use super::*;
 use crate::kernels::export::tests::{Rig, frame, mixed, put_in, rig};
 use crate::kernels::fill::{gpu_engine_fill_free, gpu_engine_fill_new, gpu_engine_fill_run};
-use crate::platform::{gpu_engine_surface_free, gpu_engine_surface_new};
+use crate::platform::{gpu_engine_surface_free, gpu_engine_surface_of_a_shot};
 use crate::testing::{first_engine, last_error};
 
 /// 37 x 21: no side a tile's or a word's, so a width put for a height, or
@@ -336,19 +336,15 @@ fn null_frees_nothing() {
     }
 }
 
-// ---- A frame shown ----
+// ---- A frame of a shot ----
 
-/// A surface as the platform makes the ones it shows — RGBA where it can,
-/// else BGRA (composite's ABI tests have why) — 3 texels wider and taller
-/// than the picture, filled with the fill kernel's pattern for 41.
+/// A shot's surface, 3 texels wider and taller than the picture, filled
+/// with the fill kernel's pattern for 41.
 fn filled() -> *mut Surface {
     let engine = rig().engine;
-    let surface = [false, true]
-        .into_iter()
-        // SAFETY: `engine` is live.
-        .map(|bgra| unsafe { gpu_engine_surface_new(engine, WIDTH + 3, HEIGHT + 3, bgra, true) })
-        .find(|surface| !surface.is_null())
-        .unwrap_or_else(|| panic!("{}", last_error()));
+    // SAFETY: `engine` is live.
+    let surface = unsafe { gpu_engine_surface_of_a_shot(engine, WIDTH + 3, HEIGHT + 3, false) };
+    assert!(!surface.is_null(), "{}", last_error());
     // SAFETY: all are live, made on `engine`.
     unsafe {
         let fill = gpu_engine_fill_new(engine);
@@ -358,18 +354,52 @@ fn filled() -> *mut Surface {
     surface
 }
 
-// Each shown call is its pass on the same surface's picture, and its five
-// numbers go where each is named — the picture's sides each other's, a
+/// The frame of the picture of `width` x `height` `surface` shows, over
+/// nothing.
+///
+/// # Safety
+/// `surface` is live, made on the rig's engine.
+unsafe fn shot_of(surface: *const Surface, width: u32, height: u32) -> *mut ToCome<Shown> {
+    let (cover, within) = (std::ptr::null(), std::ptr::null());
+    // SAFETY: see the function's contract.
+    unsafe { gpu_engine_export_shot(export(), rig().engine, surface, width, height, 0, cover, within) }
+}
+
+// The shot's call is its pass by every word it is handed: the ground, the
+// cover and the four edges, each where it is named.
+#[test]
+fn a_shots_call_is_its_pass_over_its_ground_under_its_cover_within_its_edges() {
+    let (surface, engine) = (filled(), rig().engine);
+    let alpha: Vec<u8> = (0..WIDTH * HEIGHT).map(|at| (at * 37 % 256) as u8).collect();
+    let (ground, within) = (0x8040_20ff, [3, 1, 30, 17]);
+    let cover = Cover::of(engine, &alpha, picture()).expect("cover");
+    // SAFETY: all are live, made on `engine`, and let go of once.
+    unsafe {
+        let texture = &(*surface).texture;
+        let ours = export().shot.run(engine, texture, picture(), ground, (Some(&cover), Some(within)));
+        let handed = gpu_engine_export_cover(engine, alpha.as_ptr(), alpha.len(), WIDTH, HEIGHT);
+        let shot =
+            gpu_engine_export_shot(export(), engine, surface, WIDTH, HEIGHT, ground, handed, within.as_ptr());
+        let read = read_out(gpu_engine_export_read(engine, shot, WIDTH, HEIGHT));
+        assert_eq!(read, put(ours.and_then(|frame| frame.laid_rows(picture())), picture().rgba_bytes()));
+        gpu_engine_export_shown_free(shot);
+        gpu_engine_export_cover_free(handed);
+        gpu_engine_surface_free(surface);
+    }
+}
+
+// Each conversion's call is its pass on the frame of the same shot, and its
+// five numbers go where each is named — the picture's sides each other's, a
 // pass would read other rows.
 #[test]
-fn each_shown_call_is_its_pass_on_the_surfaces_picture() {
+fn each_call_is_its_pass_on_the_frame_of_a_shot() {
     let (surface, Rig { engine, nv12, over_ground, clear, opaque, png, straight, .. }) = (filled(), rig());
     // SAFETY: `surface` is live, made on `engine`.
     let texture = unsafe { &(*surface).texture };
-    let ours = Shown::of(engine, texture, picture()).expect("shown");
+    let ours = export().shot.run(engine, texture, picture(), 0, (None, None)).expect("a shot");
     let frame = &ours;
     // SAFETY: all are live, made on `engine`.
-    let shown = unsafe { gpu_engine_export_shown(*engine, surface, WIDTH, HEIGHT) };
+    let shown = unsafe { shot_of(surface, WIDTH, HEIGHT) };
     assert_eq!(stands(shown), Ok(()));
     let words = [WIDTH, HEIGHT, 38, 22, 44];
     let shape = Nv12Shape { src_width: WIDTH, src_height: HEIGHT, width: 38, height: 22, y_stride: 44 };
@@ -394,11 +424,11 @@ fn each_shown_call_is_its_pass_on_the_surfaces_picture() {
 }
 
 #[test]
-fn a_picture_past_its_surface_is_not_shown() {
-    let (surface, engine) = (filled(), rig().engine);
+fn a_picture_past_its_surface_is_no_frame() {
+    let surface = filled();
     // SAFETY: all are live, made on `engine`.
     unsafe {
-        let past = gpu_engine_export_shown(engine, surface, WIDTH + 4, HEIGHT);
+        let past = shot_of(surface, WIDTH + 4, HEIGHT);
         assert_eq!(stands(past), Err("a 41x21 picture is not in a 40x24 surface".to_owned()));
         gpu_engine_export_shown_free(past);
         gpu_engine_surface_free(surface);
@@ -420,7 +450,7 @@ fn a_frame_is_asked_laid_converted_and_freed_while_the_engines_thread_stands() {
     unsafe {
         let asked = || {
             let frame = gpu_engine_export_blank(export, engine, 2, 2, 0xff00_00ff);
-            let shown = gpu_engine_export_shown(engine, surface, 2, 2);
+            let shown = shot_of(surface, 2, 2);
             let laid = gpu_engine_export_upload(engine, picture.as_ptr(), 16, 2, 2);
             let covering = gpu_engine_export_cover(engine, cover.as_ptr(), 4, 2, 2);
             gpu_engine_export_lay(export, engine, frame, shown, 0, 0, 9000, std::ptr::null(), std::ptr::null());

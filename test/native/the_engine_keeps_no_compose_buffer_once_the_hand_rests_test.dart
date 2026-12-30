@@ -141,8 +141,9 @@ void main() {
       'takes a buffer through', (tester) async {
     final export = GpuExport(appGpuEngine);
     addTearDown(export.free);
-    final surface = shownSurfaceOf(4, 4);
+    final surface = ScreenTexture.surfaceOfAShot(appGpuEngine, 4, 4);
     addTearDown(surface.free);
+    await tester.pump(rest);
     late final GpuShown frame;
     late final GpuReadout readout;
     var mapped = false;
@@ -151,7 +152,7 @@ void main() {
           .surfaceOfAShot(4, 4, bgra: ScreenTexture.bgra)
           .free(),
       'blank': () => frame = export.blank(4, 4),
-      'shown': () => export.shown(surface, 4, 4).free(),
+      'shot': () => export.shot(surface, 4, 4).free(),
       'a conversion': () => readout = export.straight(frame, 4, 4),
       'mapping': () => unawaited(readout.mapping().then((_) => mapped = true)),
     };

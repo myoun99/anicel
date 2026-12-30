@@ -52,8 +52,9 @@ impl Shot {
 
     /// A frame of `picture`, from the top-left texel of `texture`, laid over
     /// `ground` — straight, red the low byte — as `cut` says, and the work
-    /// submitted. None, with why, unless the texture holds the picture in
-    /// 8-bit RGBA or BGRA texels and the cover is its size.
+    /// submitted. None, with why, unless the texture is one a pass reads —
+    /// a shot's (`device::storage_texture`), not a screen's —, holding the
+    /// picture in 8-bit RGBA or BGRA texels, and the cover is its size.
     pub(crate) fn run(
         &self,
         engine: &Engine,
@@ -80,6 +81,9 @@ impl Shot {
         let Picture { width, height } = picture;
         if !matches!(texture.format(), wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm) {
             return fail(format!("a frame shown is 8-bit RGBA or BGRA, not {:?}", texture.format()));
+        }
+        if !texture.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING) {
+            return fail("a frame is made of a shot's surface, not of a screen's".to_owned());
         }
         if width > texture.width() || height > texture.height() {
             return fail(format!(

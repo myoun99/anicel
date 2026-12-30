@@ -4,7 +4,6 @@
 
 use std::sync::OnceLock;
 
-use super::shown_tests::shown;
 use super::{Clear, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Straight};
 use crate::device::Engine;
 use crate::kernels::composite::Lent;
@@ -56,10 +55,19 @@ fn mix(mut h: u32) -> u32 {
     h ^ (h >> 16)
 }
 
-/// A `width` x `height` frame shown, laid RGBA, holding `pixel` — a
-/// premultiplied word, red the low byte ([`shown`]).
+/// A frame of `width` x `height` holding `pixel` — a premultiplied word,
+/// red the low byte.
 pub(super) fn frame(width: u32, height: u32, pixel: impl Fn(u32, u32) -> u32) -> Shown {
-    shown(width, height, false, pixel)
+    frame_on(rig().engine, (width, height), pixel)
+}
+
+/// [`frame`], on `engine`.
+pub(super) fn frame_on(engine: &Engine, (width, height): (u32, u32), pixel: impl Fn(u32, u32) -> u32) -> Shown {
+    let rgba: Vec<u8> = (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x, y)))
+        .flat_map(|(x, y)| pixel(x, y).to_le_bytes())
+        .collect();
+    Shown::uploaded(engine, &rgba, Picture { width, height }).expect("a frame")
 }
 
 /// The picture in its smallest encoder frame: even sides, rows of whole
