@@ -42,6 +42,7 @@ void main() {
   EditorSessionManager open({
     List<EffectId> onB = const [other],
     bool conte = false,
+    bool folder = false,
   }) {
     final session = EditorSessionManager(
       initialProject: Project(
@@ -72,7 +73,11 @@ void main() {
                     name: 'A',
                     kind: conte ? LayerKind.storyboard : LayerKind.animation,
                     frames: const [],
-                    effects: [effect(one), effect(two), effect(three)],
+                    effects: [
+                      effect(one, folder ? EffectKind.folder : EffectKind.blur),
+                      effect(two),
+                      effect(three),
+                    ],
                   ),
                   Layer(
                     id: b,
@@ -228,6 +233,30 @@ void main() {
       header(b, one),
       header(b, three),
     ]);
+  });
+
+  test('🎯over a folder on the conte\'s row, the header the rail draws is lit, '
+      'and the drop is in it', () {
+    final session = open(conte: true, folder: true);
+    final conte = trackConteRowId(trackId);
+    final drags = session.layerRowDragVerbs;
+    drags.beginLayerRowDrag(EffectRowSubject(conte, three));
+    drags.updateEffectRowDrag(conte, (
+      headers: const [one, two, three],
+      turned: false,
+      slot: 1,
+      under: one,
+      onto: one,
+    ));
+    expect(drags.inFlight.value!.onHeader, EffectRowSubject(conte, one));
+    drags.endLayerRowDrag();
+    expect(
+      [
+        for (final each in session.effectsAndFx.effectChainOf(a)!)
+          (each.id, each.folderId),
+      ],
+      const [(one, null), (three, one), (two, null)],
+    );
   });
 
   test('the V row takes them, and gives them back', () {
