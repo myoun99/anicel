@@ -2411,14 +2411,32 @@ final class PaintedSolid extends PaintedByPixel {
   }
 }
 
-/// Four colours of four places ([FourColors]): the straight colours of what
-/// lies there, by where on the paper it does (`Colour::Four`).
-final class PaintedFourColors extends PaintedByPixel {
-  const PaintedFourColors(this.effect);
+/// A picture of an effect's own over the one it is on, as clear as that is.
+sealed class PaintedWithin extends PaintedByPixel {
+  const PaintedWithin(this.effect);
 
   final ResolvedLayerEffect effect;
 
   ({LayerBlendMode? over, int share}) get laying => _layingOf(effect);
+
+  /// What it is at the pixel ([x], [y]) of [paper].
+  WideColour shownAt(ui.Rect paper, int x, int y);
+
+  @override
+  WidePixel through(WidePixel pixel, PixelOfPaper on) => _shownWithinIt(
+    pixel,
+    shownAt(on.paper.canvasRect, on.x, on.y),
+    laying,
+  );
+}
+
+/// [grey], of 65535, as a colour.
+WideColour _greyOf(int grey) => (red: grey, green: grey, blue: grey);
+
+/// Four colours of four places ([FourColors]): the straight colours of what
+/// lies there, by where on the paper it does (`Colour::Four`).
+final class PaintedFourColors extends PaintedWithin {
+  const PaintedFourColors(super.effect);
 
   /// It on [paper], in the pixels that lies in.
   FourColors on(ui.Rect paper) => FourColors(
@@ -2434,21 +2452,14 @@ final class PaintedFourColors extends PaintedByPixel {
   );
 
   @override
-  WidePixel through(WidePixel pixel, PixelOfPaper on) => _shownWithinIt(
-    pixel,
-    this.on(on.paper.canvasRect).shownAt((x: on.x, y: on.y)),
-    laying,
-  );
+  WideColour shownAt(ui.Rect paper, int x, int y) =>
+      on(paper).shownAt((x: x, y: y));
 }
 
 /// Clouds over a picture ([CloudNoise]), as clear as that is
 /// (`Colour::Clouds`): fx Fractal Noise.
-final class PaintedClouds extends PaintedByPixel {
-  const PaintedClouds(this.effect);
-
-  final ResolvedLayerEffect effect;
-
-  ({LayerBlendMode? over, int share}) get laying => _layingOf(effect);
+final class PaintedClouds extends PaintedWithin {
+  const PaintedClouds(super.effect);
 
   /// Them on [paper], in the pixels that lies in.
   CloudNoise on(ui.Rect paper) {
@@ -2484,21 +2495,14 @@ final class PaintedClouds extends PaintedByPixel {
   }
 
   @override
-  WidePixel through(WidePixel pixel, PixelOfPaper on) => _greyWithinIt(
-    pixel,
-    this.on(on.paper.canvasRect).greyAt(on.x, on.y),
-    laying,
-  );
+  WideColour shownAt(ui.Rect paper, int x, int y) =>
+      _greyOf(on(paper).greyAt(x, y));
 }
 
 /// Cells over a picture ([CellNoise]), as clear as that is
 /// (`Colour::Cells`): fx Cell Pattern.
-final class PaintedCells extends PaintedByPixel {
-  const PaintedCells(this.effect);
-
-  final ResolvedLayerEffect effect;
-
-  ({LayerBlendMode? over, int share}) get laying => _layingOf(effect);
+final class PaintedCells extends PaintedWithin {
+  const PaintedCells(super.effect);
 
   /// Them on [paper], in the pixels that lies in.
   CellNoise on(ui.Rect paper) {
@@ -2520,19 +2524,9 @@ final class PaintedCells extends PaintedByPixel {
   }
 
   @override
-  WidePixel through(WidePixel pixel, PixelOfPaper on) => _greyWithinIt(
-    pixel,
-    this.on(on.paper.canvasRect).greyAt(on.x, on.y),
-    laying,
-  );
+  WideColour shownAt(ui.Rect paper, int x, int y) =>
+      _greyOf(on(paper).greyAt(x, y));
 }
-
-/// [grey], of 65535, laid over [pixel] as [_shownWithinIt] has it.
-WidePixel _greyWithinIt(
-  WidePixel pixel,
-  int grey,
-  ({LayerBlendMode? over, int share}) laying,
-) => _shownWithinIt(pixel, (red: grey, green: grey, blue: grey), laying);
 
 /// A halftone of the picture ([Halftone], `Colour::Screened`): [effect]'s, a
 /// Halftone.

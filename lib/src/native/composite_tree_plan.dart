@@ -76,6 +76,7 @@ import '../services/composite_effect_paint.dart'
         PaintedTaken,
         PaintedUnmult,
         PaintedWipe,
+        PaintedWithin,
         PaperEdgeEffect,
         PluginEffect,
         ShadedEffect,
@@ -1414,30 +1415,10 @@ class _TreePlan {
           GpuColourLaw.beam,
           painted.on(paper).words(blend: _operationOf(over), paper: _paperWords),
         ),
-        PaintedCells(:final laying) => (
-          GpuColourLaw.cells,
-          painted.on(paper).words(
-            blend: _operationOf(laying.over),
-            share: laying.share,
-          ),
-        ),
-        PaintedClouds(:final laying) => (
-          GpuColourLaw.clouds,
-          painted.on(paper).words(
-            blend: _operationOf(laying.over),
-            share: laying.share,
-          ),
-        ),
+        PaintedWithin() => _withinLaw(painted),
         PaintedSolid(:final over, :final colour, :final shares) => (
           GpuColourLaw.solid,
           [_blendOf(over), colour, shares.solid, shares.source, ..._paperWords],
-        ),
-        PaintedFourColors(:final laying) => (
-          GpuColourLaw.four,
-          painted.on(paper).words(
-            blend: _operationOf(laying.over),
-            share: laying.share,
-          ),
         ),
         PaintedNoise(:final noise) => (GpuColourLaw.noise, noise.words),
         PaintedHalftone() => (GpuColourLaw.screened, painted.on(paper).words),
@@ -1452,6 +1433,26 @@ class _TreePlan {
           [..._paperWords, if (alone) 1 else 0, ...band.words],
         ),
       };
+
+  /// [_lawOf] of a picture of [painted]'s own within the one it is on.
+  (GpuColourLaw, List<int>) _withinLaw(PaintedWithin painted) {
+    final (:over, :share) = painted.laying;
+    final blend = _operationOf(over);
+    return switch (painted) {
+      PaintedCells() => (
+        GpuColourLaw.cells,
+        painted.on(paper).words(blend: blend, share: share),
+      ),
+      PaintedClouds() => (
+        GpuColourLaw.clouds,
+        painted.on(paper).words(blend: blend, share: share),
+      ),
+      PaintedFourColors() => (
+        GpuColourLaw.four,
+        painted.on(paper).words(blend: blend, share: share),
+      ),
+    };
+  }
 
   /// The engine's blend an effect lays its own picture by: [over] the
   /// picture, or by itself where it is none.
