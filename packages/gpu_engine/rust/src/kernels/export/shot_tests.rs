@@ -3,7 +3,7 @@
 //! a frame of that ground, whichever way the surface lies.
 
 use super::tests::{frame, premultiplied, put_in, rig};
-use super::{Cover, Picture, Shot, Shown, Source};
+use super::{Cover, Picture, Shot, Shown};
 use crate::device::Engine;
 use crate::kernels::shared::room;
 use crate::testing::last_error;
@@ -45,10 +45,8 @@ pub(super) fn surface(engine: &Engine, picture: Picture, bgra: bool, pixel: impl
 fn laid(ground: u32, pixel: impl Fn(u32, u32) -> u32, cover: Option<&Cover>, within: Option<[i32; 4]>) -> Vec<u8> {
     let rig = rig();
     let picture = frame(PICTURE.width, PICTURE.height, pixel);
-    let laid = Shown::blank(rig.engine, PICTURE).expect("blank");
-    rig.lay.run(rig.engine, &laid, Source::Solid(ground), u16::MAX, None, None).expect("ground");
-    let source = Source::Frame { frame: &picture, x: 0, y: 0 };
-    rig.lay.run(rig.engine, &laid, source, u16::MAX, cover, within).expect("laid");
+    let laid = rig.ground(PICTURE, ground);
+    rig.lay.run(rig.engine, &laid, (&picture, (0, 0)), u16::MAX, cover, within).expect("laid");
     bytes(&laid)
 }
 
@@ -86,9 +84,7 @@ fn a_shot_of_nothing_is_its_ground() {
     for alpha in 0..=255u32 {
         let ground = alpha << 24 | (alpha * 7 % 256) << 16 | 0xff00 | alpha * 89 % 256;
         let frame = shot.run(engine, &clear, PICTURE, ground, (None, None)).expect("a shot");
-        let blank = Shown::blank(engine, PICTURE).expect("blank");
-        rig().lay.run(engine, &blank, Source::Solid(ground), u16::MAX, None, None).expect("ground");
-        assert!(bytes(&frame) == bytes(&blank), "ground {ground:x}");
+        assert!(bytes(&frame) == bytes(&rig().ground(PICTURE, ground)), "ground {ground:x}");
     }
 }
 

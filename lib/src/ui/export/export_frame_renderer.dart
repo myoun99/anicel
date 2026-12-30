@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart'
-    show GpuExport, GpuShown, gpuColourOf;
+    show GpuExport, GpuLaid, GpuShown, gpuColourOf;
 
 import '../../models/brush_frame_key.dart';
 import '../../models/camera_path_settings.dart';
@@ -1393,8 +1393,8 @@ class ExportFrameRenderer {
   }
 
   /// A video FRAME that is made of [made] and of nothing else: the one held
-  /// under it, laid on the engine — a frame the export makes, [made] laid
-  /// over it ([lay]) — and the renderer's own.
+  /// under it, made on the engine of what [laid] says lies on it
+  /// ([_stacked]) — and the renderer's own.
   ///
   /// 🚨A FRAME MADE OF WHAT THE FRAME BEFORE IT WAS MADE OF IS THAT FRAME'S
   /// PICTURE — not one like it: the same frame, handed again, and the same
@@ -1402,21 +1402,19 @@ class ExportFrameRenderer {
   /// frames can tell without looking at a pixel that it has these already,
   /// and a hold costs what the encoder charges to see a frame twice.
   ///
-  /// ⚠️[lay] is handed [made] AND NO MORE — a function of this library's
+  /// ⚠️[laid] is handed [made] AND NO MORE — a function of this library's
   /// top level, with no renderer to read from — so what a frame is keyed by
-  /// is all it can be laid from. A value that reached the lay and not the
+  /// is all it can be made from. A value that reached the frame and not the
   /// key would be a held frame shown where the picture moved.
   Future<GpuShown> _frameOf<T extends Object>(
     T made, {
     required int width,
     required int height,
-    required Future<void> Function(GpuExport export, GpuShown onto, T made)
-    lay,
+    required _LaidInFrame Function(T made) laid,
   }) => _onTheEngine(_pictures).of((T, made), () async {
     final export = await appGpuExportKernels.ready;
-    final frame = export.blank(width, height);
+    final frame = _stacked(export, width, height, laid(made));
     try {
-      await lay(export, frame, made);
       await frame.standing();
       return frame;
     } on Object {
@@ -1700,7 +1698,7 @@ class ExportFrameRenderer {
         (size: size, ground: ground),
         width: size.width,
         height: size.height,
-        lay: _layGapFrame,
+        laid: _laidInGap,
       );
 
   /// The CANVAS-size video frame of [task] ([renderVideoFrame]): the
@@ -1756,7 +1754,7 @@ class ExportFrameRenderer {
       ),
       width: image.width,
       height: image.height,
-      lay: _layBakedFrame,
+      laid: _laidInBaked,
     );
   }
 
@@ -1885,7 +1883,7 @@ class ExportFrameRenderer {
       ),
       width: size.width,
       height: size.height,
-      lay: _layMixedFrame,
+      laid: _laidInMixed,
     );
   }
 
@@ -1944,7 +1942,7 @@ class ExportFrameRenderer {
       ),
       width: size.width,
       height: size.height,
-      lay: _layStackFrame,
+      laid: _laidInStack,
     );
   }
 
@@ -2632,12 +2630,21 @@ typedef _SharedTransitionSpace = ({
 // --- what a video frame is made of ------------------------------------------
 //
 // Each is a VALUE that says when two frames are one picture, and the one
-// thing its lay is handed (`ExportFrameRenderer._frameOf`). The lays are
-// down here, out of the renderer, so that they have nothing else to read.
-// Each lays on the engine (gpu-export-path ①⑵): a frame the export makes,
-// and over it pictures held on the engine, at the strength a plan lays a
-// row at ([strengthOf]) — each weight already held to the unit range
-// where it is weighed ([sourceOverWeights]).
+// thing what lies in it is read from (`ExportFrameRenderer._frameOf`). The
+// readings are down here, out of the renderer, so that they have nothing
+// else to read. The frame is made on the engine (gpu-export-path ①⑵,
+// [_stacked]) of pictures held there, at the strength a plan lays a row at
+// ([strengthOf]) — each weight already held to the unit range where it is
+// weighed ([sourceOverWeights]).
+
+/// What a frame is made of: its ground, none where it is left clear, and
+/// the units over it, bottom up.
+typedef _LaidInFrame = ({ui.Color? ground, List<_Unit> units});
+
+/// Pictures laid one over another, bottom up — their whole at [weight]
+/// where that thins it: ONE layer thinned, revealing whatever lies behind
+/// (R3b: the fade is transparency).
+typedef _Unit = ({double weight, List<GpuLaid> laid});
 
 /// A frame nothing plays in: the ground alone.
 typedef _GapFrame = ({CanvasSize size, ui.Color? ground});
@@ -2720,106 +2727,90 @@ final class _StackUnits {
   int get hashCode => Object.hashAll(_props);
 }
 
-void _layGround(GpuExport export, GpuShown onto, ui.Color? ground) {
-  if (ground != null) {
-    export.layColour(onto, gpuColourOf(ground.toARGB32()));
-  }
-}
-
-/// What [lay] lays, over [onto] — through a frame of its own laid over it
-/// at [weight] where that thins it: ONE layer thinned as a whole, revealing
-/// whatever lies behind (R3b: the fade is transparency).
-Future<void> _thinnedAsOne(
+/// A frame [width] × [height] of what lies in it, for the caller to free:
+/// made at once ([GpuExport.stack]) — a unit thinned as one, of a frame of
+/// its own.
+///
+/// ↩️A frame was made clear, its ground laid over it, and each picture over
+/// that, a pass of the engine each: five for a film's (card a-movie-waits-
+/// for-each-frames-write-before-it-makes-the-next, 2026-12-30).
+GpuShown _stacked(
   GpuExport export,
-  GpuShown onto,
-  double weight,
-  Future<void> Function(GpuShown into) lay,
-) async {
-  if (weight >= 1) {
-    await lay(onto);
-    return;
+  int width,
+  int height,
+  _LaidInFrame made,
+) {
+  final thinned = <GpuShown>[];
+  GpuLaid asOne(_Unit unit) {
+    final layer = export.stack(width, height, laid: unit.laid);
+    thinned.add(layer);
+    return (frame: layer, strength: strengthOf(unit.weight));
   }
-  final layer = export.blank(onto.width, onto.height);
+
   try {
-    await lay(layer);
-    export.lay(onto, layer, opacity: strengthOf(weight));
+    return export.stack(
+      width,
+      height,
+      ground: switch (made.ground) {
+        null => 0,
+        final ground => gpuColourOf(ground.toARGB32()),
+      },
+      laid: [
+        for (final unit in made.units)
+          if (unit.weight >= 1) ...unit.laid else asOne(unit),
+      ],
+    );
   } finally {
-    layer.free();
+    for (final layer in thinned) {
+      layer.free();
+    }
   }
 }
 
-Future<void> _layGapFrame(
-  GpuExport export,
-  GpuShown onto,
-  _GapFrame made,
-) async => _layGround(export, onto, made.ground);
+_LaidInFrame _laidInGap(_GapFrame made) => (ground: made.ground, units: []);
 
-Future<void> _layBakedFrame(
-  GpuExport export,
-  GpuShown onto,
-  _BakedFrame made,
-) async {
-  // The BACKDROP ground (R3b): a fade thins the frame down to it. An alpha
-  // master leaves it transparent instead.
-  _layGround(export, onto, made.ground);
-  await _layCutInFrame(export, onto, made.cut);
-}
+// The BACKDROP ground (R3b): a fade thins the frame down to it. An alpha
+// master leaves it transparent instead.
+_LaidInFrame _laidInBaked(_BakedFrame made) =>
+    (ground: made.ground, units: [_cutInFrame(made.cut)]);
 
-Future<void> _layMixedFrame(
-  GpuExport export,
-  GpuShown onto,
-  _MixedFrame made,
-) async {
-  _layGround(export, onto, made.ground);
-  for (final cut in made.cuts.value) {
-    await _layCutInFrame(export, onto, cut);
-  }
-}
+_LaidInFrame _laidInMixed(_MixedFrame made) => (
+  ground: made.ground,
+  units: [for (final cut in made.cuts.value) _cutInFrame(cut)],
+);
 
-Future<void> _layStackFrame(
-  GpuExport export,
-  GpuShown onto,
-  _StackFrame made,
-) async {
-  _layGround(export, onto, made.ground);
-  for (final unit in made.stack.all) {
-    // The FADE is transparency (R3b): the stage's whole contribution —
-    // apron, paper, picture, names, veils — thins as one layer, revealing
-    // whatever lies behind (the tracks below, then the backdrop).
-    await _thinnedAsOne(export, onto, unit.fade, (into) async {
-      if (unit.under case final under?) {
-        export.lay(into, under);
-      }
-      export.lay(
-        into,
-        unit.picture,
-        opacity: strengthOf(unit.pictureOpacity),
-      );
-      if (unit.over case final over?) {
-        export.lay(into, over);
-      }
-    });
-  }
-}
+// The FADE is transparency (R3b): the stage's whole contribution — apron,
+// paper, picture, names, veils — thins as one layer, revealing whatever
+// lies behind (the tracks below, then the backdrop).
+_LaidInFrame _laidInStack(_StackFrame made) => (
+  ground: made.ground,
+  units: [
+    for (final unit in made.stack.all)
+      (
+        weight: unit.fade,
+        laid: [
+          if (unit.under case final under?) under.whole,
+          (frame: unit.picture, strength: strengthOf(unit.pictureOpacity)),
+          if (unit.over case final over?) over.whole,
+        ],
+      ),
+  ],
+);
 
-/// ONE cut laid into a canvas-size frame — the baked frame's only cut, and
-/// each cut of a mixed one.
+/// ONE cut in a canvas-size frame — the baked frame's only cut, and each cut
+/// of a mixed one.
 ///
 /// ↩️The two routes each wrote this out, a fade's weight in one and a
 /// dissolve's in the other.
-Future<void> _layCutInFrame(
-  GpuExport export,
-  GpuShown onto,
-  _CutInFrame cut,
-) =>
-    // The fade is transparency (R3b): the frame thins as one layer over
-    // the ground; no target-color wash.
-    _thinnedAsOne(export, onto, cut.weight, (into) async {
-      export.lay(into, cut.picture.value);
-      if (cut.veils case final veils?) {
-        export.lay(into, veils);
-      }
-    });
+_Unit _cutInFrame(_CutInFrame cut) => (
+  // The fade is transparency (R3b): the frame thins as one layer over the
+  // ground; no target-color wash.
+  weight: cut.weight,
+  laid: [
+    cut.picture.value.whole,
+    if (cut.veils case final veils?) veils.whole,
+  ],
+);
 
 /// The frame [shot] makes on the engine read off it straight, as every
 /// still is ([straightOf]) — a row of a layered file ([ExportLayerRow]) —

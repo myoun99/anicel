@@ -1,9 +1,9 @@
-//! A frame's last picture on the engine (gpu-export-path ①⑵): a frame the
-//! export makes, and what is laid over it, checked against what the law
-//! gives by hand — never against a CPU copy of it (`kernels/mod.rs`).
+//! What is laid over a frame the export makes (gpu-export-path ①⑵), checked
+//! against what the law gives by hand — never against a CPU copy of it
+//! (`kernels/mod.rs`).
 
 use super::tests::{frame as uploaded, frame_on, put_in, rig};
-use super::{Clear, Cover, Lay, Picture, Shown, Source};
+use super::{Clear, Cover, Lay, Picture, Shown, Stack};
 use crate::device::Engine;
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::tests::{Pool, mix, pixel_at, rig as composite_rig, row};
@@ -15,43 +15,25 @@ use crate::testing::{a_device_of_its_own, last_error, read_buffer};
 const WHITE: u32 = 0xffff_ffff;
 const RED: u32 = 0xff00_00ff;
 
-/// A frame of `width` x `height` the export made, laid with `ground`.
+/// A frame of `width` x `height` the export made, of `ground` alone.
 fn blank(width: u32, height: u32, ground: u32) -> Shown {
-    let rig = rig();
-    let frame = Shown::blank(rig.engine, Picture { width, height }).expect("blank");
-    rig.lay.run(rig.engine, &frame, Source::Solid(ground), u16::MAX, None, None).expect("ground");
-    frame
+    rig().ground(Picture { width, height }, ground)
 }
 
 /// The words `frame` holds, row after row.
-fn words(frame: &Shown) -> Vec<u32> {
+pub(super) fn words(frame: &Shown) -> Vec<u32> {
     words_on(rig().engine, frame)
 }
 
 /// [`words`] of a frame on `engine`.
-fn words_on(engine: &Engine, frame: &Shown) -> Vec<u32> {
+pub(super) fn words_on(engine: &Engine, frame: &Shown) -> Vec<u32> {
     le_words(&put_in(engine, &frame.rows, u64::from(frame.width) * u64::from(frame.height) * 4))
 }
 
 /// Lays `source` at (`x`, `y`) over `onto` at `opacity`, under `cover`.
-fn lay(onto: &Shown, source: &Shown, (x, y): (i32, i32), opacity: u16, cover: Option<&Cover>) {
+fn lay(onto: &Shown, source: &Shown, at: (i32, i32), opacity: u16, cover: Option<&Cover>) {
     let rig = rig();
-    rig.lay
-        .run(rig.engine, onto, Source::Frame { frame: source, x, y }, opacity, cover, None)
-        .expect("laid");
-}
-
-// A ground of straight 0x80 alpha, blue 0x40, green 0x80, red 0xff is kept
-// premultiplied (premultiply.wgsl): red 255·128/255 = 128, green
-// 128·128/255 = 64.25 → 64, blue 64·128/255 = 32.1 → 32.
-#[test]
-fn a_frame_the_export_makes_is_its_ground_premultiplied() {
-    assert_eq!(words(&blank(5, 3, 0x8040_80ff)), vec![0x8020_4080; 15]);
-}
-
-#[test]
-fn a_ground_of_no_alpha_leaves_the_frame_clear() {
-    assert_eq!(words(&blank(5, 3, 0x00ff_ffff)), vec![0; 15]);
+    rig.lay.run(rig.engine, onto, (source, at), opacity, cover, None).expect("laid");
 }
 
 #[test]
@@ -132,7 +114,8 @@ fn a_cover_not_the_frame_s_size_is_refused() {
     let rig = rig();
     let frame = blank(3, 2, WHITE);
     let cover = Cover::of(rig.engine, &[255; 3], Picture { width: 3, height: 1 }).expect("cover");
-    let laid = rig.lay.run(rig.engine, &frame, Source::Solid(RED), u16::MAX, Some(&cover), None);
+    let picture = uploaded(3, 2, |_, _| RED);
+    let laid = rig.lay.run(rig.engine, &frame, (&picture, (0, 0)), u16::MAX, Some(&cover), None);
 
     assert!(laid.is_none());
     assert_eq!(last_error(), "a 3x1 cover is not a 3x2 frame's");
@@ -156,7 +139,7 @@ fn a_picture_is_laid_only_within_the_pixels_named() {
     let rig = rig();
     let frame = blank(5, 3, WHITE);
     let picture = uploaded(5, 3, |_, _| RED);
-    let source = Source::Frame { frame: &picture, x: 0, y: 0 };
+    let source = (&picture, (0, 0));
     rig.lay.run(rig.engine, &frame, source, u16::MAX, None, Some([1, 1, 4, 2])).expect("laid");
     rig.lay.run(rig.engine, &frame, source, u16::MAX, None, Some([4, 0, 2, 3])).expect("laid");
 
@@ -165,11 +148,15 @@ fn a_picture_is_laid_only_within_the_pixels_named() {
     assert_eq!(words(&frame), expected);
 }
 
+// Past the frame at its left and under it: what is named of it there is.
 #[test]
-fn a_colour_is_laid_only_within_the_pixels_named() {
+fn pixels_named_past_the_frame_are_the_frame_s_there() {
     let rig = rig();
     let frame = blank(3, 2, WHITE);
-    rig.lay.run(rig.engine, &frame, Source::Solid(RED), u16::MAX, None, Some([-4, 1, 2, 9])).expect("laid");
+    let picture = uploaded(3, 2, |_, _| RED);
+    rig.lay
+        .run(rig.engine, &frame, (&picture, (0, 0)), u16::MAX, None, Some([-4, 1, 2, 9]))
+        .expect("laid");
 
     assert_eq!(words(&frame), vec![WHITE, WHITE, WHITE, RED, RED, WHITE]);
 }
@@ -196,15 +183,14 @@ fn a_frame_the_export_made_reads_back_as_it_lies() {
 fn a_lay_warmed_on_another_thread_compiles_nothing_where_it_lays() {
     let engine = rig().engine;
     let lay = Lay::new();
+    let frame = blank(2, 1, WHITE);
     std::thread::scope(|scope| {
         scope.spawn(|| lay.pass.warm(engine));
     });
     let picture = uploaded(2, 1, |_, _| RED);
     let before = gpu_engine_kernels_built_here();
 
-    let frame = Shown::blank(engine, Picture { width: 2, height: 1 }).expect("blank");
-    lay.run(engine, &frame, Source::Solid(WHITE), u16::MAX, None, None).expect("ground");
-    lay.run(engine, &frame, Source::Frame { frame: &picture, x: 0, y: 0 }, u16::MAX, None, None).expect("laid");
+    lay.run(engine, &frame, (&picture, (0, 0)), u16::MAX, None, None).expect("laid");
 
     assert_eq!(gpu_engine_kernels_built_here(), before);
     assert_eq!(words(&frame), vec![RED; 2]);
@@ -214,26 +200,26 @@ fn a_lay_warmed_on_another_thread_compiles_nothing_where_it_lays() {
 // device-limit, 2026-11-17) ----
 
 /// What a bake's lays leave on a 37 x 23 frame, each pass binding no more
-/// than `room` bytes of a plane: a ground, a picture of 30 x 20 laid at
-/// (-4, 3) under a cover at a strength, and a colour within a box under it.
+/// than `room` bytes of a plane: over a ground, a picture of 30 x 20 laid at
+/// (-4, 3) under a cover at a strength, and one of its size within a box
+/// under it.
 fn baked_in(room: u64) -> Vec<u32> {
     let rig = rig();
     let picture = Picture { width: 37, height: 23 };
-    let frame = Shown::blank(rig.engine, picture).expect("blank");
+    let frame = blank(37, 23, WHITE);
     let alpha: Vec<u8> = (0..37 * 23).map(|at: u32| (at * 37 % 256) as u8).collect();
     let cover = Cover::of(rig.engine, &alpha, picture).expect("cover");
     let shown = uploaded(30, 20, |x, y| {
         0xff00_0000 | (x * 8) << 16 | (y * 12) << 8 | 90
     });
-    let laid = |source: Source, opacity: u16, cover: Option<&Cover>, within| {
+    let laid = |source: (&Shown, (i32, i32)), opacity: u16, cover: Option<&Cover>, within| {
         rig.lay
             .laid_by(rig.engine, (&frame, source), (opacity, cover, within), room)
             .expect("laid");
     };
-    laid(Source::Solid(WHITE), u16::MAX, None, None);
-    let source = Source::Frame { frame: &shown, x: -4, y: 3 };
-    laid(source, 40_000, Some(&cover), None);
-    laid(Source::Solid(RED), 30_000, Some(&cover), Some([5, 2, 33, 21]));
+    laid((&shown, (-4, 3)), 40_000, Some(&cover), None);
+    let red = uploaded(37, 23, |_, _| RED);
+    laid((&red, (0, 0)), 30_000, Some(&cover), Some([5, 2, 33, 21]));
     words(&frame)
 }
 
@@ -258,12 +244,12 @@ fn a_frame_whose_row_exceeds_a_binding_is_refused() {
     let rig = rig();
     let step = u64::from(rig.engine.device().limits().min_storage_buffer_offset_alignment);
     assert!(step > 148, "⛔premise: the second row begins inside the first step");
-    let frame = Shown::blank(rig.engine, Picture { width: 37, height: 2 }).expect("blank");
-    let ground = (&frame, Source::Solid(WHITE));
+    let (frame, picture) = (blank(37, 2, WHITE), uploaded(37, 2, |_, _| RED));
+    let laid = (&frame, (&picture, (0, 0)));
 
-    assert!(rig.lay.laid_by(rig.engine, ground, (u16::MAX, None, None), 147).is_none());
+    assert!(rig.lay.laid_by(rig.engine, laid, (u16::MAX, None, None), 147).is_none());
     assert_eq!(last_error(), "a row of a pass binds 148 bytes, past a binding of 147");
-    assert!(rig.lay.laid_by(rig.engine, ground, (u16::MAX, None, None), 200).is_none());
+    assert!(rig.lay.laid_by(rig.engine, laid, (u16::MAX, None, None), 200).is_none());
     assert_eq!(last_error(), "a row of a pass binds 296 bytes, past a binding of 200");
 }
 
@@ -271,13 +257,6 @@ fn a_frame_whose_row_exceeds_a_binding_is_refused() {
 /// its cover or the picture laid over it, as lavapipe's 128 MiB holds less
 /// than a bake's frame of 139,332,960 bytes.
 const SMALL: (Picture, u64) = (Picture { width: 330, height: 200 }, 1 << 16);
-
-/// A frame of [`SMALL`] made on `engine`, its ground laid.
-fn on_a_small_binding(engine: &Engine, lay: &Lay) -> Shown {
-    let frame = Shown::blank(engine, SMALL.0).expect("a frame past a binding");
-    lay.run(engine, &frame, Source::Solid(WHITE), u16::MAX, None, None).expect("ground");
-    frame
-}
 
 // A picture of 400 x 150 laid at (-30, 25) under a whole cover — its rows
 // wider than the frame's, so they bound the band — and one of 330 x 60
@@ -288,16 +267,14 @@ fn a_frame_past_the_device_s_binding_is_made_and_laid() {
     let turn = a_device_of_its_own();
     let engine = turn.engine_binding(SMALL.1);
     let lay = Lay::new();
-    let frame = on_a_small_binding(&engine, &lay);
+    let frame = Stack::new().run(&engine, &lay, SMALL.0, WHITE, &[]).expect("a frame past a binding");
     let word = |x: u32, y: u32| 0xff00_0000 | x << 8 | y;
     let picture = frame_on(&engine, (400, 150), word);
     let cover = Cover::of(&engine, &[255; 330 * 200], SMALL.0).expect("a cover past a binding");
-    let source = Source::Frame { frame: &picture, x: -30, y: 25 };
-    lay.run(&engine, &frame, source, u16::MAX, Some(&cover), None).expect("laid");
+    lay.run(&engine, &frame, (&picture, (-30, 25)), u16::MAX, Some(&cover), None).expect("laid");
     let texel = |x: u32, y: u32| 0xff00_0000 | (y + 100) << 16 | x % 256;
     let above = frame_on(&engine, (330, 60), texel);
-    let source = Source::Frame { frame: &above, x: 0, y: -35 };
-    lay.run(&engine, &frame, source, u16::MAX, None, None).expect("laid");
+    lay.run(&engine, &frame, (&above, (0, -35)), u16::MAX, None, None).expect("laid");
 
     engine.wait().expect("the device refused no binding");
     let expected: Vec<u32> = (0..200)
@@ -319,12 +296,11 @@ fn a_frame_past_the_device_s_binding_is_read_for_its_clear_bits() {
     let turn = a_device_of_its_own();
     let engine = turn.engine_binding(SMALL.1);
     let lay = Lay::new();
-    let frame = Shown::blank(&engine, SMALL.0).expect("a frame past a binding");
+    let frame = Stack::new().run(&engine, &lay, SMALL.0, 0, &[]).expect("a frame past a binding");
     let rgba = vec![255; 400 * 150 * 4];
     let picture = Shown::uploaded(&engine, &rgba, Picture { width: 400, height: 150 })
         .expect("a picture past a binding");
-    let source = Source::Frame { frame: &picture, x: -30, y: 25 };
-    lay.run(&engine, &frame, source, u16::MAX, None, None).expect("laid");
+    lay.run(&engine, &frame, (&picture, (-30, 25)), u16::MAX, None, None).expect("laid");
     let bits = Clear::new().run(&engine, &frame, SMALL.0, 128).expect("clear bits");
 
     engine.wait().expect("the device refused no binding");

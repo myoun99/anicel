@@ -387,7 +387,7 @@ void main() {
       'engine\'s thread', () async {
     final surface = surfaceOf(3, 5, colours);
     Future<List<Uint8List>> asked() {
-      final frame = export.blank(3, 5, ground: red);
+      final below = export.stack(3, 5, ground: red);
       final shown = export.shot(surface, 3, 5);
       final white = export.upload(
         Uint8List.fromList(List.filled(3 * 5 * 4, 255)),
@@ -400,9 +400,14 @@ void main() {
         5,
       );
       export
-        ..lay(frame, shown, opacity: 40000)
-        ..lay(frame, white, cover: cover, within: (0, 1, 3, 4))
-        ..layColour(frame, 0x400000FF, cover: cover);
+        ..lay(below, shown, opacity: 40000)
+        ..lay(below, white, cover: cover, within: (0, 1, 3, 4));
+      final frame = export.stack(
+        3,
+        5,
+        ground: 0x400000FF,
+        laid: [below.whole, (frame: shown, strength: 30000)],
+      );
       final rgb = export.overGround(frame, 3, 5, 0);
       final taken = [
         export.read(frame).take(),
@@ -414,7 +419,7 @@ void main() {
             .nv12(frame, 3, 5, frameWidth: 4, frameHeight: 6, stride: 4)
             .take(),
       ];
-      for (final made in [frame, shown, white]) {
+      for (final made in [frame, below, shown, white]) {
         made.free();
       }
       cover.free();
@@ -460,9 +465,22 @@ void main() {
     const white = 0xFFFFFFFF;
 
     GpuShown blank(int width, int height) {
-      final frame = export.blank(width, height, ground: white);
+      final frame = export.stack(width, height, ground: white);
       addTearDown(frame.free);
       return frame;
+    }
+
+    /// A picture of [width] × [height] red pixels.
+    GpuShown reds(int width, int height) {
+      final picture = export.upload(
+        Uint8List.fromList([
+          for (var at = 0; at < width * height; at++) ...[255, 0, 0, 255],
+        ]),
+        width,
+        height,
+      );
+      addTearDown(picture.free);
+      return picture;
     }
 
     /// [frame]'s pixels over black, three bytes each.
@@ -479,14 +497,8 @@ void main() {
 
     test('a picture lands where Dart stands it, on the ground', () async {
       final frame = blank(4, 3);
-      final picture = export.upload(
-        Uint8List.fromList([for (var i = 0; i < 2; i++) ...[255, 0, 0, 255]]),
-        2,
-        1,
-      );
-      addTearDown(picture.free);
 
-      export.lay(frame, picture, x: 1, y: 2);
+      export.lay(frame, reds(2, 1), x: 1, y: 2);
 
       expect(await pixelsOf(frame, 4, 3), [
         for (var at = 0; at < 12; at++)
@@ -504,8 +516,8 @@ void main() {
       final halved = blank(3, 1);
 
       export
-        ..layColour(covered, red, cover: cover)
-        ..layColour(halved, red, opacity: 32768);
+        ..lay(covered, reds(3, 1), cover: cover)
+        ..lay(halved, reds(3, 1), opacity: 32768);
 
       expect(await pixelsOf(covered, 3, 1), [
         [255, 255, 255],
@@ -517,11 +529,29 @@ void main() {
       ]);
     });
 
+    // Red over white over a black ground, the red at half — green and blue
+    // 127, as above —: the order and the strengths are Dart's.
+    test('a frame is made of the pictures Dart names, bottom up, each at '
+        'its strength', () async {
+      final whites = blank(3, 1);
+      final made = export.stack(
+        3,
+        1,
+        ground: 0xFF000000,
+        laid: [whites.whole, (frame: reds(3, 1), strength: 32768)],
+      );
+      addTearDown(made.free);
+
+      expect(await pixelsOf(made, 3, 1), [
+        for (var at = 0; at < 3; at++) [255, 127, 127],
+      ]);
+    });
+
     test('a frame is laid within the pixels Dart names, and read back as '
         'it lies', () async {
       final frame = blank(3, 2);
 
-      export.layColour(frame, red, within: (1, 1, 3, 2));
+      export.lay(frame, reds(3, 2), within: (1, 1, 3, 2));
 
       expect(await readAll(export.read(frame)), [
         for (var at = 0; at < 6; at++)
@@ -570,7 +600,7 @@ void main() {
     // (`pictureOfLaid`): its width across, as it was laid.
     test('a frame laid is a picture of its own width and height', () async {
       final frame = blank(3, 2);
-      export.layColour(frame, red, within: (2, 1, 3, 2));
+      export.lay(frame, reds(3, 2), within: (2, 1, 3, 2));
 
       final picture = await pictureOfLaid(frame);
       addTearDown(picture.dispose);
@@ -587,7 +617,7 @@ void main() {
       addTearDown(cover.free);
       final frame = blank(3, 2);
       await frame.standing();
-      export.layColour(frame, red, cover: cover);
+      export.lay(frame, reds(3, 2), cover: cover);
 
       await expectLater(
         frame.standing(),

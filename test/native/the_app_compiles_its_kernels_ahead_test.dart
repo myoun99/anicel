@@ -429,7 +429,7 @@ void main() {
     expect(
       builtHereBy(() {
         final frame = export.shot(surface, 2, 1, ground: 0xFFFFFFFF);
-        final over = export.blank(2, 1);
+        final over = export.stack(2, 1);
         export.lay(frame, over);
         over.free();
         frame.free();

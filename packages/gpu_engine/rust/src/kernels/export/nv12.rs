@@ -86,7 +86,7 @@ impl Nv12 {
             row(rows.start) * width..row(rows.end) * width
         };
         let whole = 0..shape.bytes() / 4;
-        let dispatch = Dispatch { rows: shape.height / 2, unit: 8, across: (shape.y_stride / 4).div_ceil(16) };
+        let dispatch = Dispatch { rows: 0..shape.height / 2, unit: 8, across: (shape.y_stride / 4).div_ceil(16) };
         convert(
             engine,
             self.pass.pipeline(engine),

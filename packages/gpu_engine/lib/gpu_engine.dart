@@ -675,7 +675,7 @@ class GpuEngine {
   /// [GpuScreen.compose], [GpuScreen.composeOver] — or a move, which keeps
   /// a buffer as they do ([GpuComposite.move]), or a stack shown with a
   /// buffer opened ([GpuScreen.showStack]), or a frame of an export: shot
-  /// ([surfaceOfAShot]), made ([GpuExport.blank], [GpuExport.shot]),
+  /// ([surfaceOfAShot]), made ([GpuExport.stack], [GpuExport.shot]),
   /// converted, read back
   /// ([GpuReadout.mapping]) — each takes a buffer kept: a hand is at work,
   /// and rests once none is for [restsAfter]. The engine takes the rest
@@ -6077,23 +6077,44 @@ class GpuExport implements _OfAnEngine {
   /// The engine its frames are made on.
   GpuEngine get engine => _engine;
 
-  /// A [width] × [height] frame this export makes, laid with [ground] —
-  /// straight RGBA8, A<<24|B<<16|G<<8|R; an alpha of 0 leaves it clear —
-  /// for pictures to be laid over ([lay]): a frame's last picture made on
-  /// the engine, which the conversions read as they read a frame shown.
-  GpuShown blank(int width, int height, {int ground = 0}) {
+  /// A [width] × [height] frame this export makes: [ground] — straight
+  /// RGBA8, A<<24|B<<16|G<<8|R; an alpha of 0 leaves it clear — and
+  /// [laid] over it, bottom up, each its size, refused where one is not: a
+  /// frame's last picture made on the engine, which the conversions read as
+  /// they read a frame shown, and more can be laid over ([lay]).
+  GpuShown stack(
+    int width,
+    int height, {
+    int ground = 0,
+    List<GpuLaid> laid = const [],
+  }) => using((arena) {
     _engine._handAtWork();
+    final frames = arena<Pointer<rust.Shown>>(_held(laid.length));
+    final strengths = arena<Uint16>(_held(laid.length));
+    for (final (at, (:frame, :strength)) in laid.indexed) {
+      frames[at] = _engine._its(frame)._shown;
+      strengths[at] = strength;
+    }
     return GpuShown._(
       this,
-      rust.exportBlank(_export, _engine._engine, width, height, ground),
+      rust.exportStack(
+        _export,
+        _engine._engine,
+        width,
+        height,
+        ground,
+        frames,
+        strengths,
+        laid.length,
+      ),
       width,
       height,
     );
-  }
+  });
 
   /// The picture of [width] × [height] from the top-left pixel of
   /// [surface], a shot's ([GpuEngine.surfaceOfAShot]) — a frame as the
-  /// screen shows it, premultiplied — laid over [ground] ([blank]'s): a
+  /// screen shows it, premultiplied — laid over [ground] ([stack]'s): a
   /// frame this export makes, for more to be laid over it and for the
   /// conversions — what the canvas shows is what a file is made of, and
   /// nothing crosses to the CPU before a writer's bytes. Each pixel takes
@@ -6165,7 +6186,7 @@ class GpuExport implements _OfAnEngine {
   /// [opacity] — 65535 whole, as a plan lays a row — each pixel taking of
   /// it what [cover] says, all of it where there is none, and only within
   /// the pixels [within] names — [left, top, right, bottom) — where it
-  /// does; and submits the work. [onto] is a frame [blank] made, refused
+  /// does; and submits the work. [onto] is a frame [stack] made, refused
   /// from here on where this is ([GpuShown.standing]).
   void lay(
     GpuShown onto,
@@ -6189,27 +6210,7 @@ class GpuExport implements _OfAnEngine {
     ),
   );
 
-  /// [lay] of one [colour] — straight RGBA8, A<<24|B<<16|G<<8|R — over
-  /// the whole of [onto].
-  void layColour(
-    GpuShown onto,
-    int colour, {
-    int opacity = 65535,
-    GpuCover? cover,
-    (int, int, int, int)? within,
-  }) => using(
-    (arena) => rust.exportLayColour(
-      _export,
-      _engine._engine,
-      _engine._its(onto)._shown,
-      colour,
-      opacity,
-      cover == null ? nullptr : _engine._its(cover)._cover,
-      _rectOrNull(arena, within),
-    ),
-  );
-
-  /// What [frame] — one [blank] made — holds, to read back: its
+  /// What [frame] — one [stack] made — holds, to read back: its
   /// premultiplied RGBA, red first, row after row with nothing between.
   GpuReadout read(GpuShown frame) => _readout(
     rust.exportRead(
@@ -6379,6 +6380,10 @@ class GpuExport implements _OfAnEngine {
   void free() => rust.exportFree(_given.letGo());
 }
 
+/// A frame laid in one the export makes ([GpuExport.stack]), at its strength:
+/// 65535 whole, as a plan lays a row.
+typedef GpuLaid = ({GpuShown frame, int strength});
+
 /// A frame as the screen shows it, on the GPU for the export's conversions
 /// ([GpuExport.shot]).
 class GpuShown implements _OfAnEngine {
@@ -6406,6 +6411,9 @@ class GpuShown implements _OfAnEngine {
   /// Its size in pixels: what it was made as.
   final int width;
   final int height;
+
+  /// It, laid as it is ([GpuExport.stack]).
+  GpuLaid get whole => (frame: this, strength: 65535);
 
   /// Ends once the engine's thread has made it and laid on it what was
   /// asked till now, and throws by why where any of that was refused. This

@@ -131,7 +131,7 @@ impl PngFilter {
             engine,
             pipeline,
             (source, out.buffer()),
-            Dispatch { rows: picture.height, unit: 1, across: 1 },
+            Dispatch { rows: 0..picture.height, unit: 1, across: 1 },
             |rows| [read(rows.start.saturating_sub(1)..rows.end), puts(&rows)],
             |first_row, [read_base, out_base]| {
                 // Inside u32: words of planes the shader indexes.
