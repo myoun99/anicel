@@ -85,6 +85,13 @@ void main() {
     layerId: LayerId('over'),
     pictureId: PictureId.first(FrameId('o')),
   );
+  const read = BrushFrameKey(
+    projectId: ProjectId('p'),
+    trackId: TrackId('t'),
+    cutId: CutId('c'),
+    layerId: LayerId('read'),
+    pictureId: PictureId.first(FrameId('r')),
+  );
   final picture = (
     cut: Cut(
       id: key.cutId,
@@ -95,6 +102,7 @@ void main() {
         for (final (cel, shown) in [
           (key, const FrameId('f')),
           (over, const FrameId('o')),
+          (read, const FrameId('r')),
         ])
           Layer(
             id: cel.layerId,
@@ -261,14 +269,19 @@ void main() {
   }
 
   /// The frame [nodes] stack with [strokes] on the pen's cel, each of so
-  /// many dabs, laid whole.
+  /// many dabs, laid whole — [read]'s cel holding a stroke of so many.
   Future<Uint8List> wholeAt(
     WidgetTester tester,
     List<CompositeNode<CanvasStackRow>> nodes,
-    List<int> strokes,
-  ) async {
+    List<int> strokes, {
+    int readAt = 0,
+  }) async {
     final store = _Landings();
+    final readFrom = await standOn(tester, _Landings(), nodes);
+    await readFrom.dab(readAt);
+    await readFrom.lift();
     final standing = await standOn(tester, _Landings(), nodes);
+    standing.cels.storeBakedSurface(read, readFrom.thePensCel());
     for (final count in strokes) {
       await standing.dab(count);
       await standing.lift();
@@ -315,6 +328,37 @@ void main() {
     return pixels;
   }
 
+  /// The pen's row, wearing nothing, under a row whose lens blurs by [map].
+  List<CompositeNode<CanvasStackRow>> readByALens(
+    CompositeLeaf<CanvasStackRow> map,
+  ) => [
+    penOn(const []),
+    CompositeReadsRows(
+      node: CompositeLeaf(
+        CanvasLayerImageRequest(
+          frameKey: over,
+          opacity: 0.6,
+          effects: [
+            fx(
+              EffectKind.cameraLensBlur,
+              {'blurRadius': 7, 'blurFocalDistance': 128},
+              layers: {'blurMapLayer': key.layerId},
+            ),
+          ],
+        ),
+      ),
+      rows: {
+        key.layerId: [map],
+      },
+    ),
+  ];
+
+  /// That frame, the lens's map a stored cel ([read]): what a write of the
+  /// frame leaves, its ink and what the lens read each of a time of its own.
+  final readFromACel = readByALens(
+    const CompositeLeaf(CanvasLayerImageRequest(frameKey: read, opacity: 1)),
+  );
+
   final frames = <String, List<CompositeNode<CanvasStackRow>> Function()>{
     'under a lens blur': () => [
       penOn([lens()]),
@@ -341,28 +385,66 @@ void main() {
         ],
       ),
     ],
-    'read by the lens blur of a row over it': () => [
-      penOn(const []),
-      CompositeReadsRows(
-        node: CompositeLeaf(
-          CanvasLayerImageRequest(
-            frameKey: over,
-            opacity: 0.6,
-            effects: [
-              fx(
-                EffectKind.cameraLensBlur,
-                {'blurRadius': 7, 'blurFocalDistance': 128},
-                layers: {'blurMapLayer': key.layerId},
-              ),
-            ],
-          ),
-        ),
-        rows: {
-          key.layerId: [penOn(const [])],
-        },
-      ),
-    ],
+    _readByAnother: () => readByALens(penOn(const [])),
   };
+
+  // 🚨A ROW THAT WEARS NO STEP IS WHOLE AS IT IS BY THE TIME A WRITE IS IN, and
+  // what a step made is of when the write was asked for: its ink waits for
+  // no other row's lens, and a dab come meanwhile is not cut off at the edge
+  // of what the write was asked for (검증/맥 2026-12-31, card
+  // the-rounds-apple-tests-run-on-the-users-mac — a Mac's writes and dabs
+  // came across one another so each time).
+  for (final painted in [false, true]) {
+    testWidgets('a write lays the ink of a row that wears no step whole as it '
+        'is by then, what reads it as it was: a dab '
+        '${painted ? '' : 'not '}painted meanwhile', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final nodes = readByALens(penOn(const []));
+      final store = _Landings();
+      final standing = await standOn(tester, store, nodes);
+      await standing.dab(2);
+      await tester.pump();
+      expect(store.onTheirWay, 1, reason: '⛔premise: on its way');
+      await standing.dab(1);
+      if (painted) {
+        await tester.pump();
+      }
+      expect(store.landed, isEmpty, reason: '⛔premise: on its way still');
+      final tooLate = DateTime.now().add(waitPatience);
+      while (store.landed.isEmpty && DateTime.now().isBefore(tooLate)) {
+        await _turnsFor(tester, const Duration(milliseconds: 2));
+      }
+      // The hand stands still from here: what is asked for by now is all.
+      if (tester.binding.hasScheduledFrame) {
+        await tester.pump();
+      }
+      await theFrameIsShown(tester);
+
+      final (:at, :by, :pixels) = store.landed.first;
+      expect((at, by), (2, 3), reason: '⛔premise');
+      expect(
+        _apart(pixels, await wholeAt(tester, readFromACel, [by], readAt: at)),
+        isEmpty,
+      );
+      expect(
+        _apart(
+          await wholeAt(tester, readFromACel, [by], readAt: by),
+          await wholeAt(tester, nodes, [by]),
+        ),
+        isEmpty,
+        reason: '⛔premise: a stored cel is read as the pen\'s row is',
+      );
+      expect(
+        _apart(
+          store.landed.last.pixels,
+          await wholeAt(tester, nodes, [by]),
+        ),
+        isEmpty,
+        reason: 'what reads it has caught up, no dab come after',
+      );
+    });
+  }
 
   for (final MapEntry(key: where, value: nodesOf) in frames.entries) {
     testWidgets('a stroke $where: each write leaves the frame as it was at a '
@@ -385,15 +467,16 @@ void main() {
         dabs.length,
         reason: 'the last write holds the whole stroke',
       );
-      final whole = {
-        for (final at in {for (final write in landed) write.at})
-          at: await wholeAt(tester, nodes, [at]),
-      };
-      for (final (:at, :pixels) in landed) {
+      for (final (:at, :by, :pixels) in landed) {
         expect(
-          _apart(pixels, whole[at]!),
+          _apart(
+            pixels,
+            where == _readByAnother
+                ? await wholeAt(tester, readFromACel, [by], readAt: at)
+                : await wholeAt(tester, nodes, [at]),
+          ),
           isEmpty,
-          reason: 'written at dab $at of ${dabs.length}',
+          reason: 'written at dab $at of ${dabs.length}, in at $by',
         );
       }
     });
@@ -459,7 +542,7 @@ void main() {
         if (built) {
           return;
         }
-        for (final (:at, :pixels) in landed.take(before)) {
+        for (final (:at, :pixels, by: _) in landed.take(before)) {
           expect(at, 4, reason: 'no write begins before the build');
           expect(_apart(pixels, atFour), isEmpty);
         }
@@ -666,7 +749,8 @@ Future<void> _turnsFor(WidgetTester tester, Duration time) async {
 }
 
 /// A store that keeps what each write through a frame's steps left its
-/// picture as, and how many dabs were laid when it was asked.
+/// picture as, how many dabs were laid when it was asked, and how many by the
+/// time it was in.
 class _Landings extends EngineFramePictureStore<FramePictureKey> {
   _Landings() : super(tools: () => appEngineFrameTools);
 
@@ -676,18 +760,11 @@ class _Landings extends EngineFramePictureStore<FramePictureKey> {
 
   /// What the next write does instead, once.
   _Write? instead;
-  final List<({int at, Uint8List pixels})> landed = [];
+  final List<({int at, int by, Uint8List pixels})> landed = [];
 
   @override
   Future<FramePictureKey?> patchThrough({
-    required ({
-      FramePictureKey from,
-      FramePictureKey to,
-      StackedFrame frame,
-    })?
-    Function()
-    into,
-    required Rect rect,
+    required WriteThrough<FramePictureKey>? Function() into,
     EngineChainHolds? holds,
   }) async {
     onTheirWay += 1;
@@ -696,12 +773,13 @@ class _Landings extends EngineFramePictureStore<FramePictureKey> {
     try {
       if (instead case final instead?) {
         this.instead = null;
-        return await instead(rect);
+        return await instead(into()!.rect);
       }
-      final to = await super.patchThrough(into: into, rect: rect, holds: holds);
+      final to = await super.patchThrough(into: into, holds: holds);
       if (to != null) {
         landed.add((
           at: at,
+          by: laidSoFar(),
           pixels: pixelsOfPicture(
             peek(to)!,
             const CanvasSize(
@@ -717,6 +795,9 @@ class _Landings extends EngineFramePictureStore<FramePictureKey> {
     }
   }
 }
+
+/// The frame whose pen's row wears no step, read by another's.
+const _readByAnother = 'read by the lens blur of a row over it';
 
 /// Where [a] and [b] — pixels of the page — are apart: the box of it, and
 /// how many pixels.

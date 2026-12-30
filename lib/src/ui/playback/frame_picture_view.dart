@@ -1776,7 +1776,10 @@ class _FramePictureViewState extends State<FramePictureView>
     unawaited(_writesThrough.ask());
   }
 
-  void _owes(Rect moved) => _owed = _owed?.expandToInclude(moved) ?? moved;
+  void _owes(Rect moved) => _owed = _bothOf(_owed, moved);
+
+  static Rect _bothOf(Rect? one, Rect other) =>
+      one?.expandToInclude(other) ?? other;
 
   /// What is owed written through the plugins into the picture of the frame
   /// shown, as the live rows are at each round — false where it did not go
@@ -1795,9 +1798,8 @@ class _FramePictureViewState extends State<FramePictureView>
                 shown != null &&
                 identical(_shown, shown) &&
                 _onlyStepped
-            ? _whereItGoes(live)
+            ? _whereItGoes(live, owed: owed)
             : null,
-        rect: owed,
         holds: _pictures.heldNodes,
       );
     } on Object catch (error, stack) {
@@ -1846,17 +1848,36 @@ class _FramePictureViewState extends State<FramePictureView>
   /// answers for.
   /// Whole, it holds what no patch could tell: this view's own too.
   ///
+  /// 🚨AND WHERE IT IS LAID IS WHAT IS [owed], WITH ALL THAT MOVED SINCE: a row
+  /// that wears no step is laid as it is by then, and laid at what was owed
+  /// alone, a dab come meanwhile showed cut off at the edge of that for a step
+  /// (검증/맥 2026-12-31, card the-rounds-apple-tests-run-on-the-users-mac).
+  /// ⛔INK WAITS FOR NO LENS (관제 2026-12-31): not that row held as it was when
+  /// the write was asked for — its ink would wait for another row's lens, half
+  /// a minute on the Galaxy Tab.
+  /// 🚨And so a lens that READS that row is a write behind its ink, till the
+  /// next: what moved since is owed still, so the last one always comes.
+  ///
   /// 🚨THE FRAME'S KEY ANSWERS WITH THE FRAME ALONE (관제 12-19 03:2x: 「보관
   /// · 내보내기 · 재생은 지금처럼 맞는 판만」): what a write that the frame
   /// moved on from made is the canvas's to show, and every other screen of
   /// the frame — a shot, the line, a save — asks for its key.
-  ({FramePictureKey from, FramePictureKey to, StackedFrame frame})
-  _whereItGoes(StackedFrame live) {
+  WriteThrough<FramePictureKey> _whereItGoes(
+    StackedFrame live, {
+    required Rect owed,
+  }) {
     final key = _showing!;
     final now = _live!;
-    final asItWas = _owed == null && identical(now, live);
+    final notYetOwed = switch (_held) {
+      final held? => now.movedSince(held).dirty,
+      null => null,
+    };
+    final asItWas = _owed == null &&
+        (notYetOwed?.isEmpty ?? true) &&
+        identical(now, live);
     return (
       frame: now,
+      rect: _bothOf(_owed, _bothOf(notYetOwed, owed)),
       from: _keptAs!,
       to: asItWas && !_standing.whole
           ? _keptUnder(key, _held)

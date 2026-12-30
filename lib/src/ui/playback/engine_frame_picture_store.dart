@@ -184,6 +184,11 @@ final class _Tools {
   bool waitsForKernels = false;
 }
 
+/// A write into the picture of [from] on its way to [to]
+/// ([EngineFramePictureStore.patchThrough]): the [frame], laid at [rect] in
+/// world pixels.
+typedef WriteThrough<K> = ({K from, K to, StackedFrame frame, ui.Rect rect});
+
 /// The frames' pictures on the engine, each under the identity of what it
 /// shows ([K]): laid whole once ([lay]), then composed again where it
 /// changed ([patch]), let go of by the playback budget's one order
@@ -474,13 +479,12 @@ class EngineFramePictureStore<K extends Object> {
   }
 
   /// [patch] of a frame that waits for its plugins: composed in once they
-  /// have run, the picture as it is meanwhile — the frame, and from and to
-  /// the keys, [into] says at each round, where it says any and a picture is
-  /// under `from` then (↩️what it was: `FramePictureView._writeThrough`).
+  /// have run, the picture as it is meanwhile — the frame, where it changed,
+  /// and from and to the keys, [into] says at each round, where it says any and a
+  /// picture is under `from` then (↩️what it was: `FramePictureView._writeThrough`).
   /// Answers the key it went in under: none where it did not.
   Future<K?> patchThrough({
-    required ({K from, K to, StackedFrame frame})? Function() into,
-    required ui.Rect rect,
+    required WriteThrough<K>? Function() into,
     EngineChainHolds? holds,
   }) async {
     ({K from, K to, _Entry entry})? at;
@@ -495,7 +499,7 @@ class EngineFramePictureStore<K extends Object> {
           at = null;
           return null;
         }
-        final (:from, :to, :frame) = asked;
+        final (:from, :to, :frame, :rect) = asked;
         at = (from: from, to: to, entry: entry);
         return _stepped(entry.picture, from, to, frame, rect, holds);
       },
