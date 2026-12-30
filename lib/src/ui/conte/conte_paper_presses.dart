@@ -98,15 +98,22 @@ class _ContePaperPressesState extends State<ContePaperPresses> {
 
   Widget _box(ContePress press) {
     final button = press.look == SheetHoverLook.button;
-    final tap = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: silentPress(press.onPressed),
-    );
     return PressFireScope(
       fireOn: button ? PressFire.upInside : PressFire.upInsideOrPan,
       child: ControlPressClaim(
         onPressed: press.onPressed,
-        child: button ? DragVerbClaim(child: tap) : tap,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: silentPress(press.onPressed),
+          // Inside the press's claim, which asks at the down whether the drag
+          // is held: the deeper box hears the down first.
+          child: button
+              ? const DragVerbClaim(
+                  behavior: HitTestBehavior.opaque,
+                  child: SizedBox.expand(),
+                )
+              : null,
+        ),
       ),
     );
   }
