@@ -10,13 +10,17 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart' show PasteboardBounds;
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/services/cel_layers_laid.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 import 'package:anicel/src/services/playback/cut_frame_composite_signature.dart';
+import 'package:anicel/src/services/row_paint.dart';
 import 'package:anicel/src/ui/canvas/subtree_buffer_bounds.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -37,6 +41,7 @@ void main() {
     LayerBlendMode blend = LayerBlendMode.normal,
     bool shown = true,
     bool clips = false,
+    LayerColor? color,
   }) => CelLayer(
     number: number,
     laying: (
@@ -44,6 +49,7 @@ void main() {
       blendMode: blend,
       isVisible: shown,
       clipsToBelow: clips,
+      layerColor: color,
     ),
   );
 
@@ -52,6 +58,7 @@ void main() {
     double opacity = 1,
     LayerBlendMode blend = LayerBlendMode.normal,
     bool shown = true,
+    LayerColor? color,
   }) => CelLayers(
     nodes: nodes,
     laying: (
@@ -59,6 +66,7 @@ void main() {
       blendMode: blend,
       isVisible: shown,
       clipsToBelow: false,
+      layerColor: color,
     ),
   );
 
@@ -202,6 +210,15 @@ void main() {
         isEmpty,
       );
       expect(nodesOf(cut(of([layer(2, clips: true)]))), isEmpty);
+      expect(
+        laid(
+          nodesOf(
+            cut(of([layer(1), layer(2, shown: false), layer(3, clips: true)])),
+          ),
+        ),
+        [(1, 1.0, normal)],
+        reason: 'not cut by the next one down either',
+      );
     });
 
     test('a folder that passes through leaves its members there; one laid '
@@ -213,6 +230,7 @@ void main() {
         blendMode: LayerBlendMode.passThrough,
         isVisible: true,
         clipsToBelow: false,
+        layerColor: null,
       );
       expect(laid(nodesOf(cut(of([layer(1), folder(passing)])))), [
         (1, 1.0, normal),
@@ -226,6 +244,7 @@ void main() {
           blendMode: LayerBlendMode.passThrough,
           isVisible: true,
           clipsToBelow: false,
+          layerColor: null,
         ),
       ]) {
         final [_, group] = nodesOf(cut(of([layer(1), folder(laying)])));
@@ -243,6 +262,7 @@ void main() {
                   blendMode: normal,
                   isVisible: false,
                   clipsToBelow: false,
+                  layerColor: null,
                 )),
               ]),
             ),
@@ -262,6 +282,94 @@ void main() {
     });
   });
 
+  group('🎯one in a layer colour is laid in it', () {
+    const red = LayerColor(main: 0xFFFF0000);
+    final inRed = [layerColorStep(red)];
+    List<ResolvedLayerEffect> worn(CompositeNode<CutFrameCompositeRow> node) =>
+        ((node as _Leaf).payload as CutFrameCompositeEntry).effects;
+
+    test('it alone, and as it was drawn while the colour is off', () {
+      final nodes = nodesOf(
+        cut(
+          of([
+            layer(1),
+            layer(2, color: red),
+            layer(3, color: red.copyWith(isOn: false)),
+          ]),
+        ),
+      );
+      expect([for (final node in nodes) worn(node)], [isEmpty, inRed, isEmpty]);
+    });
+
+    test('the base of a clip in it still, and what clips to it in its own',
+        () {
+      final clip = nodesOf(
+        cut(of([layer(1, color: red), layer(2, clips: true)])),
+      ).single as _Clip;
+      expect(worn(clip.base), inRed);
+      expect([for (final node in clip.scope) worn(node)], [isEmpty]);
+    });
+
+    test('and in the cel\'s picture by itself, laid by no row', () {
+      final clip = celLaidAlone(
+        of([layer(1, color: red), layer(2, clips: true)]),
+        paintedPlain,
+      ).single as CompositeClip<CelLayerAlone>;
+      expect(
+        (clip.base as CompositeLeaf<CelLayerAlone>).payload.paint.effects,
+        inRed,
+      );
+    });
+
+    test('a folder, or the cel, makes what it holds one picture and shows '
+        'that in it', () {
+      final folder = CelFolder(
+        nodes: [layer(1), layer(2)],
+        laying: (
+          opacity: 1,
+          blendMode: LayerBlendMode.passThrough,
+          isVisible: true,
+          clipsToBelow: false,
+          layerColor: red,
+        ),
+      );
+      for (final layers in [
+        of([folder]),
+        of([layer(1), layer(2)], color: red),
+      ]) {
+        final group = nodesOf(cut(layers)).single as _Group;
+        expect(group.effects, inRed);
+        expect(laid(group.children), [(1, 1.0, normal), (2, 1.0, normal)]);
+      }
+    });
+
+    test('on an onion ghost of the cel too, one picture at its strength', () {
+      final nodes = resolveCutFrameCompositeTree(
+        cut: cut(of([layer(1), layer(2, color: red)])),
+        frameIndex: 0,
+        ghostsOf: (row) => [
+          CutFrameCompositeGhost(
+            layer: row,
+            frameId: const FrameId('f'),
+            frameIndex: 1,
+            opacity: 0.4,
+          ),
+        ],
+      );
+      final ghost = nodes.first as _Group;
+      expect(ghost.opacity, 0.4);
+      expect(
+        [
+          for (final node in ghost.children)
+            if ((node as _Leaf).payload
+                case CutFrameCompositeGhost(:final celLayer, :final effects))
+              (celLayer, effects.length),
+        ],
+        [(1, 0), (2, 1)],
+      );
+    });
+  });
+
   group('🎯laid by a row with a look of its own, they are one picture '
       'first, and the row lays that', () {
     final two = of([layer(1), layer(2, opacity: 0.5)]);
@@ -275,6 +383,22 @@ void main() {
         expect((group.opacity, laidIn), (opacity, blend));
         expect(laid(group.children), both);
       }
+    });
+
+    test('and so for a row that clips to it, whatever its look', () {
+      final base = cut(two).layers.single;
+      final over = Layer(
+        id: const LayerId('over'),
+        name: 'over',
+        frames: [Frame(id: const FrameId('o'), duration: 1)],
+        timeline: {0: const TimelineExposure.drawing(FrameId('o'), length: 4)},
+        clipsToBelow: true,
+      );
+      final clip = nodesOf(
+        cut(null).copyWith(layers: [base, over]),
+      ).single as _Clip;
+      expect(laid((clip.base as _Group).children), both);
+      expect(laid(clip.scope), [(1, 1.0, normal)]);
     });
 
     test('its fx on the picture, lying where the row does', () {
@@ -314,6 +438,47 @@ void main() {
     });
   });
 
+  test('🎯a multiply in the cel reaches what lies below the cel — as far as '
+      'the folder of rows it is in, where that is one picture', () {
+    const inFolder = LayerId('f');
+    final row = cut(
+      of([layer(1), layer(2, blend: multiply)]),
+    ).layers.single;
+    final below = Layer(
+      id: const LayerId('below'),
+      name: 'below',
+      frames: [Frame(id: const FrameId('b'), duration: 1)],
+      timeline: {0: const TimelineExposure.drawing(FrameId('b'), length: 4)},
+    );
+    List<CompositeNode<CutFrameCompositeRow>> tree(LayerBlendMode? folder) =>
+        nodesOf(
+          cut(null).copyWith(
+            layers: [
+              below,
+              row.copyWith(folderId: folder == null ? null : inFolder),
+              if (folder != null)
+                createFolderLayer(
+                  id: inFolder,
+                  name: 'F',
+                ).copyWith(blendMode: folder),
+            ],
+          ),
+        );
+    List<String> under(List<CompositeNode<CutFrameCompositeRow>> nodes) => [
+      for (final node in nodes)
+        if (node case CompositeBackdropBlend(:final backdrop))
+          for (final leaf in backdrop)
+            if (leaf case _Leaf(payload: final CutFrameCompositeEntry cel))
+              '${cel.layer.id.value}${cel.celLayer}',
+    ];
+
+    expect(under(tree(null)), ['below1', 'a1']);
+    expect(under(tree(LayerBlendMode.passThrough)), ['below1', 'a1']);
+    final kept = tree(normal);
+    expect(under(kept), isEmpty);
+    expect(under((kept.last as _Group).children), ['a1']);
+  });
+
   test('a picture of the frame is another once any layer of it, its order '
       'or where they lie is', () {
     CutFrameCompositeSignature signed(Cut cut, {int second = 1}) =>
@@ -332,6 +497,26 @@ void main() {
     expect(
       signed(cut(layers, effects: [blur], moved: moved)),
       isNot(blurred),
+    );
+
+    // The one colour on the row, shown before its pose, and on a folder the
+    // row is in, after. (An effect says whose it is.)
+    const red = LayerColor(main: 0xFFFF0000);
+    final plain = cut(layers, moved: moved);
+    final row = plain.layers.single;
+    expect(
+      signed(
+        plain.copyWith(
+          layers: [
+            row.copyWith(folderId: const LayerId('f')),
+            createFolderLayer(
+              id: const LayerId('f'),
+              name: 'F',
+            ).copyWith(blendMode: normal, layerColor: red),
+          ],
+        ),
+      ),
+      isNot(signed(plain.copyWith(layers: [row.copyWith(layerColor: red)]))),
     );
   });
 }

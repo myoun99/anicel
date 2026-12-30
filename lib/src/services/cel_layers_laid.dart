@@ -3,6 +3,7 @@ import '../core/tree_nodes.dart';
 import '../models/cel_layers.dart';
 import '../models/composite_tree.dart';
 import '../models/layer_blend_mode.dart';
+import '../models/layer_effect.dart';
 import 'layer_pose_matrix.dart' show LayerPlacement;
 import 'row_paint.dart';
 
@@ -39,17 +40,16 @@ final class CelLaid<P> {
   /// Its layers lying at [placement], bottom → top — none where its eye or
   /// theirs are shut.
   List<CompositeNode<P>> at(LayerPlacement? placement) {
-    final (:opacity, :blendMode, :isVisible, clipsToBelow: _) = layers.laying;
-    if (!isVisible || opacity <= 0) {
-      return const [];
-    }
-    final laid = _stacked(layers.nodes, placement);
-    final passes =
-        opacity >= 1 &&
-        (blendMode == LayerBlendMode.normal || !blendMode.isolatesGroup);
-    return laid.isEmpty || passes
-        ? laid
-        : [_group(laid, opacity, blendMode)];
+    final laying = layers.laying;
+    return !_shows(laying)
+        ? const []
+        : _together(
+            _stacked(layers.nodes, placement),
+            laying,
+            passes:
+                laying.blendMode == LayerBlendMode.normal ||
+                !laying.blendMode.isolatesGroup,
+          );
   }
 
   /// They as the one picture of a row that lies at [placement], with
@@ -108,41 +108,64 @@ final class CelLaid<P> {
     LayerPlacement? placement, {
     required bool asOnePicture,
   }) {
-    final (:opacity, :blendMode, :isVisible, clipsToBelow: _) = node.laying;
-    if (!isVisible || opacity <= 0) {
+    final laying = node.laying;
+    if (!_shows(laying)) {
       return const [];
     }
-    switch (node) {
-      case CelLayer(:final number):
-        return [
-          CompositeLeaf<P>(
-            layerOf(number, (
-              opacity: opacity,
-              blendMode: blendMode,
-              effects: const [],
-              tint: null,
-            ), placement),
-          ),
-        ];
-      case CelFolder(:final nodes):
-        final laid = _stacked(nodes, placement);
-        final passes =
-            opacity >= 1 && !blendMode.isolatesGroup && !asOnePicture;
-        return laid.isEmpty || passes
-            ? laid
-            : [_group(laid, opacity, blendMode)];
-    }
+    return switch (node) {
+      CelLayer(:final number) => [
+        CompositeLeaf<P>(
+          layerOf(number, (
+            opacity: laying.opacity,
+            blendMode: laying.blendMode,
+            effects: _inItsColor(laying),
+            tint: null,
+          ), placement),
+        ),
+      ],
+      CelFolder(:final nodes) => _together(
+        _stacked(nodes, placement),
+        laying,
+        passes: !laying.blendMode.isolatesGroup && !asOnePicture,
+      ),
+    };
   }
 
-  static CompositeGroup<P> _group<P>(
-    List<CompositeNode<P>> children,
-    double opacity,
-    LayerBlendMode blendMode,
-  ) => CompositeGroup<P>(
-    children: children,
-    opacity: opacity,
-    blendMode: blendMode.isolatesGroup ? blendMode : LayerBlendMode.normal,
-  );
+  static bool _shows(CelLaying laying) =>
+      laying.isVisible && laying.opacity > 0;
+
+  /// [laid] as what holds them lays them by [laying]: in its place where it
+  /// [passes] them through and has no strength or colour of its own, one
+  /// picture otherwise.
+  List<CompositeNode<P>> _together(
+    List<CompositeNode<P>> laid,
+    CelLaying laying, {
+    required bool passes,
+  }) {
+    final color = _inItsColor(laying);
+    if (laid.isEmpty || passes && laying.opacity >= 1 && color.isEmpty) {
+      return laid;
+    }
+    return [
+      CompositeGroup<P>(
+        children: laid,
+        opacity: laying.opacity,
+        blendMode: laying.blendMode.isolatesGroup
+            ? laying.blendMode
+            : LayerBlendMode.normal,
+        effects: color,
+      ),
+    ];
+  }
+
+  /// The colour what is laid by [laying] shows in, as the chain a row's is
+  /// ([layerColorStep]) — a folder's and the cel's over what they hold made
+  /// one picture, as a folder of rows' is; none where it shows as drawn.
+  static List<ResolvedLayerEffect> _inItsColor(CelLaying laying) =>
+      switch (laying.layerColor) {
+        final color? when color.isOn => [layerColorStep(color)],
+        _ => const [],
+      };
 }
 
 /// A layer of a cel laid by no row: which it is, and its paint.
@@ -162,7 +185,7 @@ CelLaid<CelLayerAlone> _aloneOf(CelLayers layers) => CelLaid(
   layerOf: (number, paint, _) => (number: number, paint: paint),
   blendOf: (layer) => layer.paint.blendMode,
   asClipBase: (layer) => (
-    base: (number: layer.number, paint: paintedPlain),
+    base: (number: layer.number, paint: paintedThrough(layer.paint.effects)),
     opacity: layer.paint.opacity,
     blendMode: layer.paint.blendMode,
   ),

@@ -2149,9 +2149,9 @@ bool _laidAlike(
       CompositeLeaf(payload: final CutFrameCompositeEntry now),
     ) =>
       identical(was.layer, now.layer) &&
-          was.celLayer == now.celLayer &&
           // By its value: a movie's cel is the held cel copied anew at each
-          // asking ([resolveExposedFrameAt]).
+          // asking ([resolveExposedFrameAt]). Which layer of the cel it is
+          // goes by it too: they stand in the cel's own order.
           was.frame == now.frame &&
           was.opacity == now.opacity &&
           was.blendMode == now.blendMode &&
@@ -2169,7 +2169,7 @@ bool _laidAlike(
       was.opacity == now.opacity &&
           was.blendMode == now.blendMode &&
           was.tint == now.tint &&
-          was.placement == now.placement &&
+          // A row's one picture lies where what it holds does.
           listEquals(was.effects, now.effects) &&
           _laidAlike(was.children, now.children),
     _ => false,
@@ -2257,6 +2257,7 @@ CelLaid<CutFrameCompositeRow>? _celLaid(
         frameIndex: frameIndex,
         opacity: paint.opacity,
         blendMode: paint.blendMode,
+        effects: paint.effects,
       ),
       blendOf: (row) => row.blendMode,
       asClipBase: _asClipBase,
@@ -2281,6 +2282,7 @@ CelLaid<CutFrameCompositeRow>? celLaid({
           celLayer: number,
           opacity: paint.opacity,
           blendMode: paint.blendMode,
+          effects: paint.effects,
           placement: placement,
         ),
         blendOf: (row) => row.blendMode,

@@ -11,6 +11,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -48,6 +49,7 @@ void main() {
     double opacity = 1,
     bool shown = true,
     bool clips = false,
+    LayerColor? color,
   }) => CelLayer(
     number: number,
     name: '',
@@ -56,6 +58,7 @@ void main() {
       blendMode: LayerBlendMode.normal,
       isVisible: shown,
       clipsToBelow: clips,
+      layerColor: color,
     ),
   );
 
@@ -120,6 +123,7 @@ void main() {
               blendMode: LayerBlendMode.passThrough,
               isVisible: true,
               clipsToBelow: false,
+              layerColor: null,
             ),
             nodes: [layer(2), layer(3)],
           ),
@@ -135,6 +139,36 @@ void main() {
     expect(picked(nodes, {1: red, 2: clear, 3: blue}), 0xFFFF0000);
     expect(picked(nodes, {1: red, 2: green, 3: blue}), 0xFF0000FF);
     expect(picked(nodes, {1: red, 2: half, 3: blue}), 0xFF7F0080);
+  });
+
+  test('🎯one in a layer colour, in it — and a folder\'s over what it holds',
+      () {
+    const teal = LayerColor(main: 0xFF008080);
+    final black = filled([0, 0, 0, 255]);
+    CelFolder inTeal(List<CelLayerNode> nodes) => CelFolder(
+      name: '',
+      laying: (
+        opacity: 1,
+        blendMode: LayerBlendMode.passThrough,
+        isVisible: true,
+        clipsToBelow: false,
+        layerColor: teal,
+      ),
+      nodes: nodes,
+    );
+    expect(
+      picked([layer(1), layer(2, color: teal)], {1: red, 2: black}),
+      0xFF008080,
+    );
+    expect(
+      picked([layer(1), layer(2, color: teal)], {1: red, 2: half}),
+      0xFF7F4040,
+    );
+    expect(picked([inTeal([layer(1)])], {1: black}), 0xFF008080);
+    expect(
+      picked([layer(2), inTeal([layer(1)])], {1: clear, 2: green}),
+      0xFF00FF00,
+    );
   });
 
   test('none of them drawn: nothing', () {

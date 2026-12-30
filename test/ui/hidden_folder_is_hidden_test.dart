@@ -329,6 +329,9 @@ const _mayAnswerVisibilityItself = <String, String>{
       'THE definition — the composite walk is what "shown" means, and every '
       'other caller is supposed to agree with this file',
   'lib/src/controllers/layer_controller.dart': 'the WRITE side (the toggle)',
+  'lib/src/services/cel_layers_laid.dart':
+      'the eyes inside a cel, which no row answers for — THE definition of '
+      'them, as the plan is of the rows\'',
 };
 
 /// How many raw reads remained when this contract was written.

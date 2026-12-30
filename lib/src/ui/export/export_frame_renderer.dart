@@ -1118,7 +1118,7 @@ class ExportFrameRenderer {
       readingTheirRows(
         [
           for (final node in celNumberedRow(
-            paint: _alone(drawing.render.effects),
+            paint: paintedThrough(drawing.render.effects),
             rowOf: (paint) => CutFrameCompositeEntry(
               layer: layer,
               frame: frame,
@@ -2167,7 +2167,7 @@ class ExportFrameRenderer {
     base: (
       row: laid.row,
       celLayer: laid.celLayer,
-      paint: _alone(laid.paint.effects),
+      paint: paintedThrough(laid.paint.effects),
     ),
     opacity: laid.paint.opacity,
     blendMode: laid.paint.blendMode,
@@ -2237,7 +2237,7 @@ class ExportFrameRenderer {
           draw: () => drawn(
             _clear,
             nodes: _celStack(
-              _celNumbered(row, _alone(row.effects), asOnePicture: false),
+              _celNumbered(row, paintedThrough(row.effects), asOnePicture: false),
               frameIndex: frameIndex,
             ),
           ),
@@ -2356,16 +2356,6 @@ class ExportFrameRenderer {
             asClipBase: _asClipBase,
           ),
     placement: row.placement,
-  );
-
-  /// [effects] whole and in no blend: the picture a layered file keeps and
-  /// lays by the row's own strength and blend ([celGroupRows]), or a clip's
-  /// base, whose strength and blend are its group's.
-  static RowPaint _alone(List<ResolvedLayerEffect> effects) => (
-    opacity: 1,
-    blendMode: LayerBlendMode.normal,
-    effects: effects,
-    tint: null,
   );
 
   /// [stack] — a cel's rows, each as the cel lays it by its paint — as the

@@ -249,26 +249,48 @@ _Stack? _throughAdjustment(
   ).visible) {
     return null;
   }
-  final (:r, :g, :b, :coverage) = stack;
-  final (:red, :green, :blue, :alpha) = _straightOf(stack);
   final effects = effectsOnTheCanvas(cut, adjustment, frameIndex);
   // What its masks leave out is the stack as it is: its mix is theirs.
   final share = mix * maskedShareAt(_masksOn(effects, cut.canvasSize), point);
-  final graded = pixelThroughChain(
+  final graded = _throughChain(
+    stack,
     effects,
     on: _pixelAt(point, cut.canvasSize),
+  );
+  double mixed(double from, double to) => from + (to - from) * share;
+  return (
+    r: mixed(stack.r, graded.r),
+    g: mixed(stack.g, graded.g),
+    b: mixed(stack.b, graded.b),
+    coverage: mixed(stack.coverage, graded.coverage),
+  );
+}
+
+/// [stack] through [effects] in their order ([pixelThroughChain]), their
+/// masks not asked.
+_Stack _throughChain(
+  _Stack stack,
+  List<ResolvedLayerEffect> effects, {
+  required PixelOfPaper on,
+}) {
+  if (effects.isEmpty) {
+    return stack;
+  }
+  final (:red, :green, :blue, :alpha) = _straightOf(stack);
+  final made = pixelThroughChain(
+    effects,
+    on: on,
     red: red,
     green: green,
     blue: blue,
     alpha: alpha,
   );
-  final gradedCoverage = graded.alpha / 255;
-  double mixed(double from, double to) => from + (to - from) * share;
+  final coverage = made.alpha / 255;
   return (
-    r: mixed(r, graded.red * gradedCoverage),
-    g: mixed(g, graded.green * gradedCoverage),
-    b: mixed(b, graded.blue * gradedCoverage),
-    coverage: mixed(coverage, gradedCoverage),
+    r: made.red * coverage,
+    g: made.green * coverage,
+    b: made.blue * coverage,
+    coverage: coverage,
   );
 }
 
@@ -349,16 +371,23 @@ CelPixels? _celAsShown(
     return null;
   }
   final nodes = celLaidAlone(cel.layers, paintedPlain);
+  final paper = pictures.values.first.paper;
   return (
-    paper: pictures.values.first.paper,
+    paper: paper,
     shows: pictures.values.any((picture) => picture.shows),
     at: (x, y) => _rgbaOf(
       nodes.fold(
         _clear,
-        (under, node) => _pixelOver(under, node, (number) {
-          final rgba = pictures[number]?.at(x, y) ?? 0;
-          return _over(_clear, rgba, 1);
-        }),
+        (under, node) => _pixelOver(
+          under,
+          node,
+          (layer) => _throughChain(
+            _over(_clear, pictures[layer.number]?.at(x, y) ?? 0, 1),
+            layer.paint.effects,
+            on: (paper: paper, x: x, y: y),
+          ),
+          on: (paper: paper, x: x, y: y),
+        ),
       ),
     ),
   );
@@ -395,32 +424,41 @@ int _rgbaOf(_Stack stack) {
   return byte(red) << 24 | byte(green) << 16 | byte(blue) << 8 | byte(alpha);
 }
 
-/// [under] with [node] of a cel's layers laid over it, each layer's pixel
-/// as [pixelOf] has it — a clip by its base's alpha ([CompositeClip]).
+/// [under] with [node] of a cel's layers laid over it at the pixel [on],
+/// each layer's as [pixelOf] has it, in its colour — a clip by its base's
+/// alpha ([CompositeClip]).
 ///
 /// ⚠️In the normal blend, whatever its own is: this sampler's flat fidelity
 /// for a row's blend too ([sampleCompositeColor]).
 _Stack _pixelOver(
   _Stack under,
   CompositeNode<CelLayerAlone> node,
-  _Stack Function(int number) pixelOf,
-) {
-  _Stack together(List<CompositeNode<CelLayerAlone>> nodes) =>
-      nodes.fold(_clear, (under, node) => _pixelOver(under, node, pixelOf));
+  _Stack Function(CelLayerAlone layer) pixelOf, {
+  required PixelOfPaper on,
+}) {
+  _Stack together(List<CompositeNode<CelLayerAlone>> nodes) => nodes.fold(
+    _clear,
+    (under, node) => _pixelOver(under, node, pixelOf, on: on),
+  );
   switch (node) {
     case CompositeLeaf(:final payload):
       return _stackOver(
         under,
-        pixelOf(payload.number),
+        pixelOf(payload),
         payload.paint.opacity,
       );
-    case CompositeGroup(:final children, :final opacity):
-      return _stackOver(under, together(children), opacity);
+    case CompositeGroup(:final children, :final opacity, :final effects):
+      return _stackOver(
+        under,
+        _throughChain(together(children), effects, on: on),
+        opacity,
+      );
     case CompositeBackdropBlend(:final backdrop, :final source):
       return _pixelOver(
         _stackOver(under, together(backdrop), 1),
         source,
         pixelOf,
+        on: on,
       );
     case CompositeClip(:final base, :final scope, :final opacity):
       final cutBy = together([base]);

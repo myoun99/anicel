@@ -79,12 +79,9 @@ List<CompositeNode<P>> celNumberedRow<P>({
     return [pictured(paint)];
   }
   final writing = writingOf();
-  final row = pictured((
-    opacity: 1,
-    blendMode: LayerBlendMode.normal,
-    effects: List.unmodifiable(effects.sublist(0, numbers.first)),
-    tint: null,
-  ));
+  final row = pictured(
+    paintedThrough(List.unmodifiable(effects.sublist(0, numbers.first))),
+  );
   final leaf = switch (row) {
     final CompositeLeaf<P> leaf => leaf,
     _ => CompositeLeaf<P>(rowOf(paintedPlain)),
@@ -93,11 +90,13 @@ List<CompositeNode<P>> celNumberedRow<P>({
   for (var each = 0; each < numbers.length; each += 1) {
     final last = each == numbers.length - 1;
     final at = numbers[each];
-    final opacity = last ? paint.opacity : 1.0;
-    final blendMode = last ? paint.blendMode : LayerBlendMode.normal;
-    final tint = last ? paint.tint : null;
-    final after = List<ResolvedLayerEffect>.unmodifiable(
-      effects.sublist(at + 1, last ? effects.length : numbers[each + 1]),
+    final laid = (
+      opacity: last ? paint.opacity : 1.0,
+      blendMode: last ? paint.blendMode : LayerBlendMode.normal,
+      effects: List<ResolvedLayerEffect>.unmodifiable(
+        effects.sublist(at + 1, last ? effects.length : numbers[each + 1]),
+      ),
+      tint: last ? paint.tint : null,
     );
     nodes = [
       ...nodes,
@@ -111,18 +110,14 @@ List<CompositeNode<P>> celNumberedRow<P>({
           ),
         ),
     ];
-    if (after.isNotEmpty ||
-        opacity < 1 ||
-        blendMode != LayerBlendMode.normal ||
-        tint != null ||
-        (last && asOnePicture)) {
+    if (!paintsEachAlike(laid) || (last && asOnePicture)) {
       nodes = [
         CompositeGroup<P>(
           children: List.unmodifiable(nodes),
-          opacity: opacity,
-          blendMode: blendMode,
-          effects: after,
-          tint: tint,
+          opacity: laid.opacity,
+          blendMode: laid.blendMode,
+          effects: laid.effects,
+          tint: laid.tint,
         ),
       ];
     }

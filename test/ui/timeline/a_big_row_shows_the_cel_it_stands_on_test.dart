@@ -17,6 +17,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -234,8 +235,22 @@ void main() {
       await shown(const [second]);
       expect(drawn, 2, reason: 'its second layer was drawn on');
 
+      await shown(const [
+        CelLayer(
+          number: 2,
+          laying: (
+            opacity: 0.5,
+            blendMode: LayerBlendMode.normal,
+            isVisible: true,
+            clipsToBelow: false,
+            layerColor: null,
+          ),
+        ),
+      ]);
+      expect(drawn, 3, reason: 'its second layer is laid at half');
+
       await shown(const []);
-      expect(drawn, 3, reason: 'it holds one of them no more');
+      expect(drawn, 4, reason: 'it holds one of them no more');
     });
 
     testWidgets('a cel asked at another width shows the one in hand until '

@@ -29,6 +29,7 @@ void main() {
           blendMode: LayerBlendMode.normal,
           isVisible: shown,
           clipsToBelow: false,
+          layerColor: null,
         ),
       );
 
