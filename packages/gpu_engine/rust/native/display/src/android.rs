@@ -21,10 +21,38 @@ struct Opaque {
     _none: [u8; 0],
 }
 
-/// ASURFACE_TRANSACTION_VISIBILITY_SHOW (surface_control.h).
+/// ASURFACE_TRANSACTION_VISIBILITY_HIDE and _SHOW (surface_control.h).
+const HIDE: i8 = 0;
 const SHOW: i8 = 1;
 /// ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE (surface_control.h).
 const OPAQUE: i8 = 2;
+
+/// Beneath what the window draws, not beside it: a surface of a negative
+/// order lies below its parent (SurfaceControl.Transaction.setLayer) — the
+/// picture, and the small one over it ([`Over`]).
+const THE_PICTURE: i32 = -2;
+const OVER_IT: i32 = -1;
+
+/// AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM (hardware_buffer.h).
+const RGBA: u32 = 1;
+/// AHARDWAREBUFFER_USAGE_CPU_WRITE_RARELY (hardware_buffer.h).
+const WRITTEN_BY_HAND: u64 = 2 << 4;
+/// AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE and _COMPOSER_OVERLAY
+/// (hardware_buffer.h): the compositor lays it by either.
+const LAID_BY_THE_COMPOSITOR: u64 = 1 << 8 | 1 << 11;
+
+/// AHardwareBuffer_Desc (hardware_buffer.h).
+#[repr(C)]
+struct BufferDesc {
+    width: u32,
+    height: u32,
+    layers: u32,
+    format: u32,
+    usage: u64,
+    stride: u32,
+    rfu0: u32,
+    rfu1: u64,
+}
 
 type OnComplete = unsafe extern "C" fn(context: *mut c_void, stats: *mut Opaque);
 
@@ -34,6 +62,16 @@ unsafe extern "C" {
     fn ANativeWindow_release(window: *mut Opaque);
     fn AHardwareBuffer_acquire(buffer: *mut Opaque);
     fn AHardwareBuffer_release(buffer: *mut Opaque);
+    fn AHardwareBuffer_allocate(desc: *const BufferDesc, out: *mut *mut Opaque) -> c_int;
+    fn AHardwareBuffer_describe(buffer: *const Opaque, out: *mut BufferDesc);
+    fn AHardwareBuffer_lock(
+        buffer: *mut Opaque,
+        usage: u64,
+        fence: c_int,
+        rect: *const c_void,
+        out: *mut *mut c_void,
+    ) -> c_int;
+    fn AHardwareBuffer_unlock(buffer: *mut Opaque, fence: *mut c_int) -> c_int;
     fn ASurfaceControl_createFromWindow(parent: *mut Opaque, name: *const c_char) -> *mut Opaque;
     fn ASurfaceControl_release(control: *mut Opaque);
     fn ASurfaceTransaction_create() -> *mut Opaque;
@@ -98,6 +136,45 @@ impl Buffer {
         unsafe { AHardwareBuffer_acquire(buffer.as_ptr().cast()) };
         Self(buffer.cast())
     }
+
+    /// One of its own with `texels` on it, `width` by `height` of four
+    /// bytes each — none where the system gives no such.
+    fn holding(texels: &[u8], (width, height): (u32, u32)) -> Option<Self> {
+        let mut desc = BufferDesc {
+            width,
+            height,
+            layers: 1,
+            format: RGBA,
+            usage: WRITTEN_BY_HAND | LAID_BY_THE_COMPOSITOR,
+            stride: 0,
+            rfu0: 0,
+            rfu1: 0,
+        };
+        let mut made = std::ptr::null_mut();
+        // SAFETY: a live description, and a place for the reference, which
+        // is this's to hold.
+        let said = unsafe { AHardwareBuffer_allocate(&desc, &mut made) };
+        let buffer = NonNull::new(made).filter(|_| said == 0).map(Self)?;
+        let on = buffer.0.as_ptr();
+        let mut to = std::ptr::null_mut();
+        // SAFETY: a live buffer, a place for what is said of it, and one for
+        // where its texels are; no fence is waited for, and all of it is meant.
+        let said = unsafe {
+            AHardwareBuffer_describe(on, &mut desc);
+            AHardwareBuffer_lock(on, WRITTEN_BY_HAND, -1, std::ptr::null(), &mut to)
+        };
+        let to = NonNull::new(to.cast::<u8>()).filter(|_| said == 0)?;
+        for (y, row) in texels.chunks_exact(width as usize * 4).take(height as usize).enumerate() {
+            // SAFETY: the buffer is as many rows high, each at least as wide,
+            // `stride` texels from the last, and this's alone while locked.
+            unsafe {
+                let row_of = to.as_ptr().add(y * desc.stride as usize * 4);
+                std::ptr::copy_nonoverlapping(row.as_ptr(), row_of, row.len());
+            }
+        }
+        // SAFETY: locked above; with no place for a fence it is waited for.
+        (unsafe { AHardwareBuffer_unlock(on, std::ptr::null_mut()) } == 0).then_some(buffer)
+    }
 }
 
 impl Drop for Buffer {
@@ -138,10 +215,9 @@ unsafe impl Send for Surface {}
 unsafe impl Sync for Surface {}
 
 impl Surface {
-    fn beneath(window: &Window) -> Option<Self> {
-        const NAME: &CStr = c"beneath the app";
+    fn beneath(window: &Window, name: &CStr) -> Option<Self> {
         // SAFETY: a live window, and a name the call copies.
-        let made = unsafe { ASurfaceControl_createFromWindow(window.0.as_ptr(), NAME.as_ptr()) };
+        let made = unsafe { ASurfaceControl_createFromWindow(window.0.as_ptr(), name.as_ptr()) };
         NonNull::new(made).map(Self)
     }
 
@@ -170,17 +246,27 @@ struct Up {
     at: (i32, i32),
 }
 
+/// A small picture over the one that is up ([`Over`]), as it was told last.
+#[derive(Default)]
+struct Small {
+    /// Made as it is first seen in this window.
+    surface: Option<Arc<Surface>>,
+    buffer: Option<Buffer>,
+    at: Option<(i32, i32)>,
+}
+
 /// The app's window, and what lies beneath it.
 struct App {
     window: Option<Window>,
     /// Made with the first picture put up in this window.
     surface: Option<Arc<Surface>>,
     up: Option<Up>,
+    over: Option<Small>,
     /// Whose it is: the last [`Beneath`] asked for.
     whose: u64,
 }
 
-static APP: Mutex<App> = Mutex::new(App { window: None, surface: None, up: None, whose: 0 });
+static APP: Mutex<App> = Mutex::new(App { window: None, surface: None, up: None, over: None, whose: 0 });
 
 static WINDOWS: AtomicU64 = AtomicU64::new(0);
 
@@ -239,9 +325,42 @@ unsafe extern "C" fn composed(asked: *mut c_void, stats: *mut Opaque) {
 impl App {
     /// Nothing is beneath the window.
     fn is_bare(&mut self) {
-        if let Some(surface) = self.surface.take() {
+        let over = self.over.as_mut().and_then(|over| over.surface.take());
+        for surface in [over, self.surface.take()].into_iter().flatten() {
             surface.goes();
         }
+    }
+
+    /// The small picture as it was told, on the window there is — with its
+    /// texels, where they are `new`. Whether it was asked for, or is kept
+    /// for the next window.
+    fn lays_over(&mut self, new: bool) -> bool {
+        let (Some(window), Some(over)) = (&self.window, &mut self.over) else { return true };
+        let seen = over.at.filter(|_| over.buffer.is_some());
+        let first = over.surface.is_none();
+        if first {
+            if seen.is_none() {
+                return true;
+            }
+            over.surface = Surface::beneath(window, c"over the one beneath the app").map(Arc::new);
+        }
+        let (Some(surface), Some(transaction)) = (&over.surface, Transaction::new()) else { return false };
+        let (asks, on) = (transaction.0.as_ptr(), surface.0.as_ptr());
+        // SAFETY: a transaction, a surface and a buffer, each live.
+        unsafe {
+            if first {
+                ASurfaceTransaction_setZOrder(asks, on, OVER_IT);
+            }
+            if let Some(buffer) = over.buffer.as_ref().filter(|_| first || new) {
+                ASurfaceTransaction_setBuffer(asks, on, buffer.0.as_ptr(), -1);
+            }
+            if let Some((x, y)) = seen {
+                ASurfaceTransaction_setPosition(asks, on, x, y);
+            }
+            ASurfaceTransaction_setVisibility(asks, on, if seen.is_some() { SHOW } else { HIDE });
+        }
+        transaction.apply();
+        true
     }
 
     /// The picture there is up on the window there is, `then` told once the
@@ -250,7 +369,7 @@ impl App {
         let (Some(window), Some(up)) = (&self.window, &self.up) else { return false };
         let first = self.surface.is_none();
         if first {
-            self.surface = Surface::beneath(window).map(Arc::new);
+            self.surface = Surface::beneath(window, c"beneath the app").map(Arc::new);
         }
         let (Some(surface), Some(transaction)) = (self.surface.clone(), Transaction::new()) else { return false };
         let (asks, on) = (transaction.0.as_ptr(), surface.0.as_ptr());
@@ -260,10 +379,7 @@ impl App {
         // is told of once.
         unsafe {
             if first {
-                // Beneath what the window draws, not beside it: a surface of
-                // a negative order lies below its parent
-                // (SurfaceControl.Transaction.setLayer).
-                ASurfaceTransaction_setZOrder(asks, on, -1);
+                ASurfaceTransaction_setZOrder(asks, on, THE_PICTURE);
                 ASurfaceTransaction_setBufferTransparency(asks, on, OPAQUE);
                 ASurfaceTransaction_setVisibility(asks, on, SHOW);
             }
@@ -292,6 +408,7 @@ impl App {
         self.window = window;
         WINDOWS.fetch_add(1, Ordering::Release);
         self.puts_up(Box::new(|_| ()));
+        self.lays_over(true);
     }
 }
 
@@ -308,9 +425,20 @@ impl Beneath {
         let mut app = app();
         app.window.as_ref()?;
         app.whose += 1;
-        app.up = None;
         app.is_bare();
+        (app.up, app.over) = (None, None);
         Some(Self { number: app.whose })
+    }
+
+    /// A place over the picture's, for a small picture that moves by itself:
+    /// none where another has the place beneath the window now.
+    pub fn over(&self) -> Option<Over> {
+        let mut app = app();
+        if app.whose != self.number {
+            return None;
+        }
+        app.over = Some(Small::default());
+        Some(Over { number: self.number })
     }
 
     /// `buffer`, an AHardwareBuffer drawn on by nobody any more, up
@@ -337,8 +465,55 @@ impl Drop for Beneath {
     fn drop(&mut self) {
         let mut app = app();
         if app.whose == self.number {
-            app.up = None;
             app.is_bare();
+            (app.up, app.over) = (None, None);
+        }
+    }
+}
+
+/// A small picture over the one beneath the app's window
+/// ([`Beneath::over`]): seen through its alpha, and moved by the compositor
+/// alone — in no frame of the window's, and waiting for none of the
+/// picture's. On any thread; no word of it waits for the GPU.
+pub struct Over {
+    number: u64,
+}
+
+impl Over {
+    /// What `tells` makes of it, asked of the compositor. Whether it was:
+    /// not where the place beneath the window is another's now.
+    fn is_told(&self, new: bool, tells: impl FnOnce(&mut Small)) -> bool {
+        let mut app = app();
+        let mine = app.whose == self.number;
+        let Some(over) = app.over.as_mut().filter(|_| mine) else { return false };
+        let stood = over.at;
+        tells(over);
+        // Where it stands so already nothing is asked.
+        !new && over.at == stood || app.lays_over(new)
+    }
+
+    /// Shows `texels` from here on, `size` of them, four bytes each: red,
+    /// green and blue times their alpha, and that.
+    pub fn lays(&self, texels: &[u8], size: (u32, u32)) -> bool {
+        let Some(buffer) = Buffer::holding(texels, size) else { return false };
+        self.is_told(true, |over| over.buffer = Some(buffer))
+    }
+
+    /// Its corner at `at` of the window's pixels from the compositor's next
+    /// frame on — or, with none, not seen.
+    pub fn stands(&self, at: Option<(i32, i32)>) -> bool {
+        self.is_told(false, |over| over.at = at)
+    }
+}
+
+impl Drop for Over {
+    fn drop(&mut self) {
+        let mut app = app();
+        if app.whose != self.number {
+            return;
+        }
+        if let Some(surface) = app.over.take().and_then(|over| over.surface) {
+            surface.goes();
         }
     }
 }
