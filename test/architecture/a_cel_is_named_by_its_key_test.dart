@@ -6,7 +6,7 @@ import '../helpers/dart_sources.dart';
 
 /// 🚨A CEL'S NAME COMES FROM ITS KEY: `BrushFrameKey.cel`.
 ///
-/// The `(layerId, frameId)` record a canvas shows (`ShownCel`), a tile
+/// The `(layerId, pictureId)` record a canvas shows (`ShownCel`), a tile
 /// picture's lineage and the engine ledger's cel are keyed by was built by
 /// hand from a key in eight places — five of them the lineage a painter
 /// hands its tile pictures — and the ink box's next callers would have
@@ -25,7 +25,7 @@ void main() {
       }
     }
     // LIVENESS — the scan sees the one view that is handed its row and its
-    // frame apart, as two fields and no key, and builds the name from them.
+    // picture apart, as two fields and no key, and builds the name from them.
     expect(
       byHand.remove('lib/src/ui/canvas/interactive_brush_edit_canvas_view.dart'),
       2,
@@ -39,7 +39,7 @@ void main() {
 }
 
 /// A record of one receiver's `layerId` and then the same receiver's
-/// `frameId`.
+/// `pictureId`.
 final _byHand = RegExp(
-  r'\(\s*([A-Za-z_][\w.]*)\.layerId,\s*\1\.frameId\s*\)',
+  r'\(\s*([A-Za-z_][\w.]*)\.layerId,\s*\1\.pictureId\s*\)',
 );
