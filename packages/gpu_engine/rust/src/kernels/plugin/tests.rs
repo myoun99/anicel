@@ -604,6 +604,8 @@ fn a_batch_doubles_while_its_chunks_come_back_quick_and_halves_when_slow() {
     assert_eq!(after(CHUNK_BUDGET + Duration::from_micros(1)), 8, "past it: halved");
     let slow: Vec<_> = (0..5).map(|_| after(3 * CHUNK_BUDGET)).collect();
     assert_eq!(slow, [4, 2, 1, 1, 1], "one at the least");
+    let begun = |chunks| Batches::beginning_with(chunks).size();
+    assert_eq!([0, 1, 5, 16, 17].map(begun), [1, 1, 5, 16, 16], "begun with as many, one at the least, the most at most");
     let mut held = Batches::within(Duration::from_secs(1));
     held.took(Duration::from_millis(400));
     assert_eq!(held.size(), 2, "held to its own budget, not a chunk's");
