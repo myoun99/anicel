@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:gpu_engine/gpu_engine.dart'
-    show GpuReadout, GpuShown, gpuColourOf;
+    show GpuMapped, GpuReadout, GpuShown, gpuColourOf;
 
 import '../../core/on_a_worker.dart';
 import '../../core/rgba_premultiply.dart' show premultipliedRgbaCopy;
@@ -30,10 +30,21 @@ Future<Uint8List> straightOf(GpuShown frame) =>
 /// alpha unread — three bytes a pixel, red first, row after row with
 /// nothing between.
 Future<Uint8List> rgbOverGroundOf(GpuShown frame, int groundArgb) =>
-    _overGround(frame, groundArgb).take();
+    overGroundOf(frame, groundArgb).take();
 
 /// What is left of a frame's file once all it needs of the frame has been
-/// read off it: its bytes pressed, or null to write none.
+/// asked of the engine: its bytes, read and pressed, or null to write none.
+/// Called once, always — what was asked for is let go of by it.
+///
+/// 🚨A FRAME'S FILE WAITS FOR ITS BYTES HERE, AND THE NEXT FRAME IS MADE
+/// MEANWHILE: the engine runs what it is asked in turn, so a frame let go of
+/// once its bytes were asked for is let go of behind the pass that reads it
+/// (`put_unwaited`, rust/src/kernels/export/abi.rs). ↩️Each encoder answered
+/// once the bytes had come (card
+/// an-exports-frames-take-the-gpus-memory-anew-each, 2026-12-30: 🔬144
+/// frames of 2340 × 1654 as PNGs, the Surface, release: 21 ms of a frame's
+/// 34 stood in that wait and in two copies on this isolate, with one press
+/// of the four at work).
 typedef StillPress = Future<List<int>?> Function();
 
 /// [frame] as a PNG of four channels — its colour straight, or multiplied
@@ -42,8 +53,9 @@ typedef StillPress = Future<List<int>?> Function();
 /// under the filters the engine picks, deflated at zlib's [level] — with
 /// the sRGB stamp every PNG this app hands out carries ([tagPngAsSrgb]).
 ///
-/// Answers once [frame] has been read; deflated in an isolate of its own
-/// when asked: a run of frames would stall the window's cancel.
+/// Answers once [frame] is needed no more ([StillPress]); read and deflated
+/// in an isolate of its own when asked: a run of frames would stall the
+/// window's cancel.
 Future<StillPress> rgbaPngOf(
   GpuShown frame, {
   int level = defaultExportPngLevel,
@@ -57,35 +69,34 @@ Future<StillPress> rgbaPngOf(
           height,
         )
       : frame.export.pngRgba(frame, width, height);
-  return _pressedPng(
-    await filtered.takePngRows(width, height, 4),
-    width: width,
-    height: height,
-    level: level,
+  return () => filtered.lent(
+    (rows) => onAnIsolateOfItsOwn(_pngOf(rows, (width, height), level: level)),
   );
 }
 
-/// [rows] under their filters as a PNG of four channels, deflated when
-/// asked.
+/// [rows] under their filters as a PNG of four channels.
 ///
-/// ⚠️Made out here, so what crosses to the worker is the rows and nothing of
-/// the frame they were read off (`onAWorkerReporting`'s 🚨).
-StillPress _pressedPng(
-  Uint8List rows, {
-  required int width,
-  required int height,
+/// ⚠️Made out here, so what crosses to the worker is where the rows lie and
+/// nothing of the frame they were read off (`onAWorkerReporting`'s 🚨).
+Uint8List Function() _pngOf(
+  GpuMapped rows,
+  (int, int) size, {
   required int level,
 }) =>
-    () => onAnIsolateOfItsOwn(
-      () => tagPngAsSrgb(
+    () {
+      final (width, height) = size;
+      return tagPngAsSrgb(
         encodeStillPng(
           width: width,
           height: height,
           colourType: pngRgba,
-          imageData: pngDeflated(rows, level: level),
+          imageData: pngDeflated(
+            rows.copyPngRows(width, height, 4),
+            level: level,
+          ),
         ),
-      ),
-    );
+      );
+    };
 
 /// [frame] over [groundArgb] as a PNG of three channels — colour type 2,
 /// no alpha at all — with the sRGB stamp ([tagPngAsSrgb]): its rows
@@ -103,44 +114,53 @@ StillPress _pressedPng(
 /// 1920×1080 — engine 1,180,600 B, this 1,083,146 B). Kept to one, a cel or
 /// a gradient each pays for the other's.
 ///
-/// Both deflated at zlib's [level] (I-214-Q1 = 1). Answers once [frame] has
-/// been read.
+/// Both deflated at zlib's [level] (I-214-Q1 = 1). Answers once [frame] is
+/// needed no more ([StillPress]).
 Future<StillPress> rgbPngOf(
   GpuShown frame,
   int groundArgb, {
   int level = defaultExportPngLevel,
 }) async {
-  final (width, height) = (frame.width, frame.height);
-  final rgb = _overGround(frame, groundArgb);
-  final Uint8List filtered;
-  final Uint8List pixels;
+  final size = (frame.width, frame.height);
+  final rgb = overGroundOf(frame, groundArgb);
+  final GpuReadout filtered;
   try {
-    filtered = await frame.export
-        .pngRgb(rgb, width, height)
-        .takePngRows(width, height, 3);
-    pixels = await rgb.copy();
-  } finally {
+    filtered = frame.export.pngRgb(rgb, size.$1, size.$2);
+  } on Object {
     rgb.free();
+    rethrow;
   }
-  return _smallerPng(filtered, pixels, (width, height), level: level);
+  return () async {
+    try {
+      return await filtered.lent(
+        (rows) async => onAnIsolateOfItsOwn(
+          _smallerPngOf(rows, await rgb.mapped(), size, level: level),
+        ),
+      );
+    } finally {
+      rgb.free();
+    }
+  };
 }
 
 /// The smaller of [filtered] and [pixels], the same rows of a picture of
-/// [size] under their filters and as they are, as a PNG of three channels —
-/// each deflated when asked.
+/// [size] under their filters and as they are, as a PNG of three channels.
 ///
-/// ⚠️Made out here, as [_pressedPng] is.
-StillPress _smallerPng(
-  Uint8List filtered,
-  Uint8List pixels,
+/// ⚠️Made out here, as [_pngOf] is.
+Uint8List Function() _smallerPngOf(
+  GpuMapped filtered,
+  GpuMapped pixels,
   (int, int) size, {
   required int level,
 }) =>
-    () => onAnIsolateOfItsOwn(() {
+    () {
       final (width, height) = size;
-      final underFilters = pngDeflated(filtered, level: level);
+      final underFilters = pngDeflated(
+        filtered.copyPngRows(width, height, 3),
+        level: level,
+      );
       final asTheyAre = pngDeflated(
-        pngUnfiltered(pixels, width * 3),
+        pngUnfiltered(pixels.copy(), width * 3),
         level: level,
       );
       return tagPngAsSrgb(
@@ -153,11 +173,11 @@ StillPress _smallerPng(
               : asTheyAre,
         ),
       );
-    });
+    };
 
 /// [frame] over [groundArgb] ([rgbOverGroundOf]), on the GPU: the ground
 /// is the engine's colour of it, red its low byte.
-GpuReadout _overGround(GpuShown frame, int groundArgb) =>
+GpuReadout overGroundOf(GpuShown frame, int groundArgb) =>
     frame.export.overGround(
       frame,
       frame.width,

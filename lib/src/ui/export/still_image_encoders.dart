@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
-import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
+import 'package:gpu_engine/gpu_engine.dart'
+    show GpuMapped, GpuReadout, GpuShown;
 
 import '../../core/on_a_worker.dart';
 import '../../core/rgba_premultiply.dart' show premultipliedRgbaCopy;
@@ -90,54 +91,52 @@ ExportImageEncoder? stillEncoderFor(ExportFormatSelection format) =>
 /// ([debugWorkersRunHere]): a hook a test sets on this isolate, as
 /// [QaImageEncoder.debugForceRefusal] is, is not set on a worker's.
 ///
-/// Answers once [frame] has been read, the writer still to run.
+/// Answers once [frame] is needed no more, its bytes still on their way and
+/// the writer still to run ([StillPress]).
 Future<StillPress> _encodeStill(
   GpuShown frame,
   ExportFormatSelection format,
   Uint8List? Function(StillPixels picture) write,
 ) async {
-  final (width, height) = (frame.width, frame.height);
-  final picture = format.wantsAlpha
-      ? (
-          pixels: await straightOf(frame),
-          width: width,
-          height: height,
-          channels: 4,
-        )
-      : (
-          pixels: await rgbOverGroundOf(frame, format.backgroundArgb),
-          width: width,
-          height: height,
-          channels: 3,
-        );
-  return _writtenOnAWorker(
-    picture,
-    write,
-    premultiplied: format.premultipliesAlpha,
+  final size = (frame.width, frame.height);
+  final GpuReadout read;
+  final Uint8List Function(GpuMapped mapped) pixelsOf;
+  if (format.wantsAlpha) {
+    read = frame.export.straight(frame, frame.width, frame.height);
+    pixelsOf = format.premultipliesAlpha ? _multiplied : _asTheyLie;
+  } else {
+    read = overGroundOf(frame, format.backgroundArgb);
+    pixelsOf = _asTheyLie;
+  }
+  final channels = format.wantsAlpha ? 4 : 3;
+  return () => read.lent(
+    (mapped) => onAWorker(
+      _written(write, (of: mapped, by: pixelsOf), size, channels: channels),
+    ),
   );
 }
 
-/// [picture] through [write] on a worker, when asked.
+Uint8List _asTheyLie(GpuMapped mapped) => mapped.copy();
+
+Uint8List _multiplied(GpuMapped mapped) => premultipliedRgbaCopy(mapped.copy());
+
+/// The picture of [size] whose pixels are copied out of where they lie,
+/// through [write].
 ///
-/// ⚠️Made out here, so what crosses to the worker is the picture and
-/// nothing of the frame it was read off (`onAWorkerReporting`'s 🚨).
-StillPress _writtenOnAWorker(
-  StillPixels picture,
-  Uint8List? Function(StillPixels picture) write, {
-  required bool premultiplied,
+/// ⚠️Made out here, so what crosses to the worker is where the picture lies
+/// and nothing of the frame it was read off (`onAWorkerReporting`'s 🚨).
+Uint8List? Function() _written(
+  Uint8List? Function(StillPixels picture) write,
+  ({GpuMapped of, Uint8List Function(GpuMapped mapped) by}) pixels,
+  (int, int) size, {
+  required int channels,
 }) =>
-    () => onAWorker(
-      () => write(
-        premultiplied
-            ? (
-                pixels: premultipliedRgbaCopy(picture.pixels),
-                width: picture.width,
-                height: picture.height,
-                channels: 4,
-              )
-            : picture,
-      ),
-    );
+    () => write((
+      pixels: pixels.by(pixels.of),
+      width: size.$1,
+      height: size.$2,
+      channels: channels,
+    ));
 
 /// What a layered still file (PSD — I-117) is laid up of, bottom-up: rows
 /// and folders of them, each under its name, shown or hidden, and laid

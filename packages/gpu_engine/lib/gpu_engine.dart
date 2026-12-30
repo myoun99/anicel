@@ -6479,21 +6479,28 @@ class GpuReadout implements _OfAnEngine {
     required int stride,
     required int rowBytes,
     required int rows,
-  }) async {
+  }) async => (await mapped()).copyRows(
+    stride: stride,
+    rowBytes: rowBytes,
+    rows: rows,
+  );
+
+  /// Where its bytes lie, once they are mapped ([mapping]): for a worker to
+  /// copy out what it presses, this isolate copying none of it — while the
+  /// readout is not freed.
+  Future<GpuMapped> mapped() async {
     await mapping();
-    final bytes = _readWhole(
-      rowBytes * rows,
-      (into) => rust.readoutRows(
-        _readout,
-        0,
-        stride,
-        rowBytes,
-        rows,
-        into,
-        rowBytes,
-      ),
-    );
-    return bytes ?? (throw GpuRefused(_lastError()));
+    return GpuMapped._(_readout.address, bytes);
+  }
+
+  /// What [work] makes of its bytes, handed where they lie ([mapped]) — and
+  /// the readout freed once it has, or once it could not.
+  Future<T> lent<T>(Future<T> Function(GpuMapped mapped) work) async {
+    try {
+      return await work(await mapped());
+    } finally {
+      free();
+    }
   }
 
   /// [copy], and the readout freed: what a writer takes of one it reads
@@ -6518,11 +6525,7 @@ class GpuReadout implements _OfAnEngine {
     int pixelBytes,
   ) async {
     try {
-      return await copyRows(
-        stride: GpuExport.pngRowBytes(width, pixelBytes),
-        rowBytes: 1 + width * pixelBytes,
-        rows: height,
-      );
+      return (await mapped()).copyPngRows(width, height, pixelBytes);
     } finally {
       free();
     }
@@ -6588,6 +6591,59 @@ class GpuReadout implements _OfAnEngine {
   }
 
   void free() => rust.readoutFree(_given.letGo());
+}
+
+/// The bytes of a [GpuReadout] that is mapped ([GpuReadout.mapped]), as any
+/// isolate copies them out: a worker is handed this and no pixels, and
+/// copies what it presses for itself.
+///
+/// 🔬A frame of 2340 × 1654 on its way to its PNG's worker was copied twice
+/// by the isolate the window is drawn on — out of the engine 3.6 ms, into
+/// the message 4.5 — and its next frame waited out both (card
+/// an-exports-frames-take-the-gpus-memory-anew-each, the Surface, release,
+/// 2026-12-30).
+///
+/// ⚠️Good while its readout is not freed: who hands one over keeps the
+/// readout till what it was handed to is done with it ([GpuReadout.lent]).
+final class GpuMapped {
+  const GpuMapped._(this._address, this.bytes);
+
+  final int _address;
+
+  /// The bytes its writer takes ([GpuReadout.bytes]).
+  final int bytes;
+
+  /// All of them, as they lie ([GpuReadout.copy]).
+  Uint8List copy() => copyRows(stride: bytes, rowBytes: bytes, rows: 1);
+
+  /// The rows of a PNG, one after another ([GpuReadout.takePngRows]).
+  Uint8List copyPngRows(int width, int height, int pixelBytes) => copyRows(
+    stride: GpuExport.pngRowBytes(width, pixelBytes),
+    rowBytes: 1 + width * pixelBytes,
+    rows: height,
+  );
+
+  /// [rows] rows of [rowBytes], each [stride] from the last, one after
+  /// another ([GpuReadout.copyRows]).
+  Uint8List copyRows({
+    required int stride,
+    required int rowBytes,
+    required int rows,
+  }) {
+    final copied = _readWhole(
+      rowBytes * rows,
+      (into) => rust.readoutRows(
+        Pointer.fromAddress(_address),
+        0,
+        stride,
+        rowBytes,
+        rows,
+        into,
+        rowBytes,
+      ),
+    );
+    return copied ?? (throw GpuRefused(_lastError()));
+  }
 }
 
 /// The box a tile's ink fills: tile-local, the far edges past the last
