@@ -290,17 +290,11 @@ void main() {
       app.session.createDrawingAtCurrentFrame();
       await twice('another drawing written on the paper');
 
-      // Again and again, a frame or some between: as a picture of it is
-      // taken too.
-      for (var frame = 4; frame < 16; frame += 1) {
-        app.session.selectFrameIndex(frame);
-        app.session.createDrawingAtCurrentFrame();
-        await app.inRealTime(1 + frame % 4);
-      }
-      await twice('drawings written on it one after another');
-
       final wheel = TestPointer(7, PointerDeviceKind.mouse)..hover(at);
       await tester.sendEventToBinding(wheel.scroll(const Offset(0, 40)));
+      // What lies under the ink was taken for where it stood.
+      await app.frames(1);
+      taken['the sheet scrolled, the next frame'] = await app.photo();
       await twice('the sheet scrolled');
 
       await pen.removePointer();
@@ -318,12 +312,47 @@ void main() {
     }
     expect(
       _apart(
-        inTheApp['drawings written on it one after another, at rest']!,
+        inTheApp['another drawing written on the paper, at rest']!,
         inTheApp['the sheet scrolled, at rest']!,
       ).whole,
       greaterThan(100),
       reason: '⛔premise: the sheet scrolled',
     );
+  });
+
+  testWidgets('🎯paper that changes as a picture of it is taken is taken '
+      'again', (tester) async {
+    final app = await aSheetDrawnOn(
+      tester,
+      tab: EditorWorkspace.timesheetTabId,
+      prefix: 'timesheet',
+      beneath: true,
+    );
+    final at = onItsInk(tester, 'timesheet', Alignment.center);
+    final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+    await pen.addPointer(location: at);
+    addTearDown(pen.removePointer);
+    await pen.moveTo(at + const Offset(1, 0));
+    await app.inRealTime(rest);
+    var frame = 3;
+    Future<void> change() async {
+      app.session.selectFrameIndex(frame += 1);
+      app.session.createDrawingAtCurrentFrame();
+      await app.frames(1);
+    }
+
+    // As long after a change as the next may come: one of them comes as the
+    // picture is taken.
+    for (var since = 0; since < 10; since += 1) {
+      await change();
+      await app.inRealTime(since);
+      await change();
+      final before = app.putBeneath;
+      await app.inRealTime(rest);
+      expect(app.putBeneath, greaterThan(before), reason: '$since frames on');
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
   });
 }
 
