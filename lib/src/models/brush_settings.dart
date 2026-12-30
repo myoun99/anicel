@@ -41,6 +41,7 @@ class BrushSettings {
     double scatterRadiusRatio = 0.0,
     int scatterCount = 1,
     bool scatterBothAxes = true,
+    double? scatterBias,
     BrushTipMask? dualMask,
     double dualMaskScale = 1.0,
     SeparableBlendMode dualCompositeMode = SeparableBlendMode.multiply,
@@ -53,6 +54,7 @@ class BrushSettings {
     double dualScatterRadiusRatio = 0.0,
     int dualScatterCount = 1,
     bool dualScatterBothAxes = true,
+    double? dualScatterBias,
     bool dualKeepsDarkestDab = false,
     BrushTipMask? textureMaskSource,
     bool textureInvert = false,
@@ -99,6 +101,7 @@ class BrushSettings {
          scatterRadiusRatio: scatterRadiusRatio,
          scatterCount: scatterCount,
          scatterBothAxes: scatterBothAxes,
+         scatterBias: scatterBias,
          dualMask: dualMask,
          dualMaskScale: dualMaskScale,
          dualCompositeMode: dualCompositeMode,
@@ -111,6 +114,7 @@ class BrushSettings {
          dualScatterRadiusRatio: dualScatterRadiusRatio,
          dualScatterCount: dualScatterCount,
          dualScatterBothAxes: dualScatterBothAxes,
+         dualScatterBias: dualScatterBias,
          dualKeepsDarkestDab: dualKeepsDarkestDab,
          textureMaskSource: textureMaskSource,
          textureInvert: textureInvert,
@@ -184,6 +188,7 @@ class BrushSettings {
   double get scatterRadiusRatio => shape.scatterRadiusRatio;
   int get scatterCount => shape.scatterCount;
   bool get scatterBothAxes => shape.scatterBothAxes;
+  double? get scatterBias => shape.scatterBias;
   BrushTipMask? get dualMask => shape.dualMask;
   double get dualMaskScale => shape.dualMaskScale;
   SeparableBlendMode get dualCompositeMode => shape.dualCompositeMode;
@@ -200,6 +205,7 @@ class BrushSettings {
   double get dualScatterRadiusRatio => shape.dualScatterRadiusRatio;
   int get dualScatterCount => shape.dualScatterCount;
   bool get dualScatterBothAxes => shape.dualScatterBothAxes;
+  double? get dualScatterBias => shape.dualScatterBias;
   bool get dualKeepsDarkestDab => shape.dualKeepsDarkestDab;
   /// See [BrushShape.textureMaskSource] — the texture as PICKED.
   BrushTipMask? get textureMaskSource => shape.textureMaskSource;
@@ -284,6 +290,7 @@ class BrushSettings {
     double? scatterRadiusRatio,
     int? scatterCount,
     bool? scatterBothAxes,
+    double? scatterBias,
     BrushTipMask? dualMask,
     double? dualMaskScale,
     SeparableBlendMode? dualCompositeMode,
@@ -296,6 +303,7 @@ class BrushSettings {
     double? dualScatterRadiusRatio,
     int? dualScatterCount,
     bool? dualScatterBothAxes,
+    double? dualScatterBias,
     bool? dualKeepsDarkestDab,
     BrushTipMask? textureMaskSource,
     bool? textureInvert,
@@ -349,6 +357,7 @@ class BrushSettings {
       scatterRadiusRatio: scatterRadiusRatio ?? this.scatterRadiusRatio,
       scatterCount: scatterCount ?? this.scatterCount,
       scatterBothAxes: scatterBothAxes ?? this.scatterBothAxes,
+      scatterBias: scatterBias ?? this.scatterBias,
       dualMask: dualMask ?? this.dualMask,
       dualMaskScale: dualMaskScale ?? this.dualMaskScale,
       dualCompositeMode: dualCompositeMode ?? this.dualCompositeMode,
@@ -362,6 +371,7 @@ class BrushSettings {
           dualScatterRadiusRatio ?? this.dualScatterRadiusRatio,
       dualScatterCount: dualScatterCount ?? this.dualScatterCount,
       dualScatterBothAxes: dualScatterBothAxes ?? this.dualScatterBothAxes,
+      dualScatterBias: dualScatterBias ?? this.dualScatterBias,
       dualKeepsDarkestDab: dualKeepsDarkestDab ?? this.dualKeepsDarkestDab,
       textureMaskSource: textureMaskSource ?? this.textureMaskSource,
       textureInvert: textureInvert ?? this.textureInvert,
@@ -431,6 +441,7 @@ class BrushSettings {
     'scatterRadiusRatio': scatterRadiusRatio,
     'scatterCount': scatterCount,
     'scatterBothAxes': scatterBothAxes,
+    if (scatterBias != null) 'scatterBias': scatterBias,
     if (withMasks && dualMask != null) 'dualMask': dualMask!.toJson(),
     'dualMaskScale': dualMaskScale,
     'dualDensity': dualDensity,
@@ -446,6 +457,7 @@ class BrushSettings {
     'dualScatterRadiusRatio': dualScatterRadiusRatio,
     'dualScatterCount': dualScatterCount,
     'dualScatterBothAxes': dualScatterBothAxes,
+    if (dualScatterBias != null) 'dualScatterBias': dualScatterBias,
     if (dualKeepsDarkestDab) 'dualKeepsDarkestDab': true,
     if (withMasks && textureMaskSource != null)
       'textureMaskSource': textureMaskSource!.toJson(),
@@ -538,6 +550,7 @@ class BrushSettings {
           (json['scatterRadiusRatio'] as num?)?.toDouble() ?? 0.0,
       scatterCount: json['scatterCount'] as int? ?? 1,
       scatterBothAxes: json['scatterBothAxes'] as bool? ?? true,
+      scatterBias: (json['scatterBias'] as num?)?.toDouble(),
       dualMask: json['dualMask'] == null
           ? null
           : BrushTipMask.fromJson(json['dualMask'] as Map<String, dynamic>),
@@ -559,6 +572,7 @@ class BrushSettings {
           (json['dualScatterRadiusRatio'] as num?)?.toDouble() ?? 0.0,
       dualScatterCount: json['dualScatterCount'] as int? ?? 1,
       dualScatterBothAxes: json['dualScatterBothAxes'] as bool? ?? true,
+      dualScatterBias: (json['dualScatterBias'] as num?)?.toDouble(),
       dualKeepsDarkestDab: json['dualKeepsDarkestDab'] as bool? ?? false,
       textureMaskSource: json['textureMaskSource'] == null
           ? null
@@ -654,6 +668,7 @@ void _validateShape(BrushShape shape) {
   _validateUnitInterval(shape.angleJitter, 'angleJitter');
   _validateNonNegativeFinite(shape.scatterRadiusRatio, 'scatterRadiusRatio');
   _validateAtLeastOne(shape.scatterCount, 'scatterCount');
+  _validateFinite(shape.scatterBias ?? 0, 'scatterBias');
   // The second tip's placement keeps the first tip's ranges: the same code
   // reads both (`BrushShape.secondTip`).
   _validatePositive(shape.dualSpacing, 'dualSpacing');
@@ -665,6 +680,7 @@ void _validateShape(BrushShape shape) {
     'dualScatterRadiusRatio',
   );
   _validateAtLeastOne(shape.dualScatterCount, 'dualScatterCount');
+  _validateFinite(shape.dualScatterBias ?? 0, 'dualScatterBias');
   _validateAtLeastOne(shape.tipsPerTurn, 'tipsPerTurn');
 }
 

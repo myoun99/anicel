@@ -226,7 +226,7 @@ void main() {
         BrushToolState.defaultRoundness,
       );
       expect(BrushToolState(angleDegrees: -10).angleDegrees, 0.0);
-      expect(BrushToolState(angleDegrees: 361).angleDegrees, 180.0);
+      expect(BrushToolState(angleDegrees: 361).angleDegrees, 360.0);
       expect(
         BrushToolState(angleDegrees: double.nan).angleDegrees,
         BrushToolState.defaultAngleDegrees,
@@ -398,6 +398,9 @@ void main() {
       expect(state.dualScatterRadiusRatio, first.scatterRadiusRatio);
       expect(state.dualScatterCount, first.scatterCount);
       expect(state.dualScatterCount, 16);
+      expect(state.scatterRadiusRatio, 0);
+      // A stamp of two thrown over two hundred, as a Clip Studio spray's.
+      expect(BrushToolState.clampScatterRadius(50), 50);
     });
   });
 

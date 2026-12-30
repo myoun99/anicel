@@ -242,6 +242,32 @@ class BrushTipMask {
     _ => this,
   };
 
+  /// This picture turned a quarter, clockwise — as large, under the same
+  /// [id].
+  BrushTipMask get turnedAQuarter {
+    final own = picture;
+    final turned = BrushTipMask.square(
+      id: id,
+      width: height,
+      height: width,
+      pixels: Uint8List.fromList([
+        for (var x = 0; x < width; x += 1)
+          for (var y = height - 1; y >= 0; y -= 1) own[y * width + x],
+      ]),
+    );
+    final lesser = this.lesser;
+    return lesser == null
+        ? turned
+        : BrushTipMask(
+            id: id,
+            size: turned.size,
+            width: turned.width,
+            height: turned.height,
+            alpha: turned.alpha,
+            lesser: lesser.turnedAQuarter,
+          );
+  }
+
   /// The smaller there is of it.
   BrushTipMask get least => lesser ?? this;
 

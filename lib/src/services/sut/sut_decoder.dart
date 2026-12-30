@@ -20,6 +20,7 @@ import '../../models/brush_settings.dart';
 import '../../models/brush_shape.dart';
 import '../../models/brush_texture_mode.dart';
 import '../../models/brush_tip_mask.dart';
+import '../../models/brush_tip_rotation_mode.dart';
 import '../../models/brush_tip_order.dart';
 import '../../models/import/import_warning.dart';
 import '../brush_tip_coverage.dart';
@@ -40,7 +41,7 @@ class SutDecodeException extends ImportRefusal {
 /// `BrushSizeUnit` is 0 (other units warn rather than mis-scale),
 /// `Opacity`/`BrushFlow`/`BrushHardness`/`BrushThickness` percent,
 /// `BrushInterval` percent -> spacing ratio ([_spacingOf]), `BrushRotation`
-/// degrees,
+/// degrees clockwise ([_placementOf]),
 /// `*Effector` values carry the input-source flags (0x10 pen pressure,
 /// 0x80 random -> the jitters). The dual tip rides `UseDualBrush` +
 /// `DualPatternImageArray`. Tip bitmaps live in `MaterialFile.FileData` (a CSP
@@ -164,6 +165,7 @@ Future<BrushImportResult> _decode(
 
     var tips = const <BrushTipMask>[];
     if (_intOf(variant['BrushUsePatternImage']) == 1) {
+      final turned = Map<BrushTipMask, BrushTipMask>.identity();
       tips = [
         for (final (:mask, drawn: _) in await _picturesOfArray(
           variant['BrushPatternImageArray'],
@@ -171,7 +173,10 @@ Future<BrushImportResult> _decode(
           maskId: '$idBase-tip',
           part: (brushName: name, describe: 'tip bitmap', warnings: warnings),
         ))
-          mask,
+          if (_squeezedAcross(variant, 'Brush'))
+            turned[mask] ??= mask.turnedAQuarter
+          else
+            mask,
       ];
     }
     // Paper texture material (canvas-anchored overlay), referenced the same
@@ -271,6 +276,17 @@ Future<BrushImportResult> _decode(
         ),
         part,
       )?.mask;
+      if (_squeezedAcross(variant, 'Dual')) {
+        dualMask = dualMask?.turnedAQuarter;
+      }
+    }
+
+    final unread = _asksForMore(variant, dual: dualMask != null);
+    if (unread.isNotEmpty) {
+      warnings.add(
+        'Brush "$name": uses ${unread.join(', ')}, which this app does not '
+        'have; imported without.',
+      );
     }
 
     presets.add(
@@ -301,6 +317,31 @@ Future<BrushImportResult> _decode(
   );
 }
 
+/// What the brush has on that changes its picture and nothing here reads, by
+/// Clip Studio's names: a brush that draws another picture for it says so as
+/// it comes in (관제 2026-12-31, card
+/// every-column-of-a-clip-studio-brush-is-measured-or-guessed). What its
+/// second tip — in, where [dual] says — asks for is named as that tip's.
+List<String> _asksForMore(
+  Map<String, Object?> variant, {
+  required bool dual,
+}) {
+  bool on(String column) => (_intOf(variant[column]) ?? 0) != 0;
+  return [
+    if (on('BrushUseWaterEdge')) '水彩境界',
+    if (on('BrushRibbon')) 'リボン',
+    if (on('BrushContinuousPlot')) '連続吹き付け',
+    if (on('BrushChangePatternColor')) 'ブラシ先端の色の変化',
+    if (on('BrushChangeStrokeColor')) 'ストロークの色の変化',
+    if (on('BrushPatternReverseHorizontal') ||
+        on('BrushPatternReverseVertical'))
+      'ブラシ先端の反転',
+    if (on('BrushUseSpray') && on('BrushSprayUseFixedPoint')) '散布の固定位置',
+    if (dual && variant['DualTextureImage'] != null) '2番目のブラシの紙質',
+    if (dual && on('DualRibbon')) '2番目のブラシのリボン',
+  ];
+}
+
 BrushSettings _settingsFromVariant(
   Map<String, Object?> variant, {
   required List<BrushTipMask> tips,
@@ -314,24 +355,19 @@ BrushSettings _settingsFromVariant(
   double textureScale = 1.0,
   BrushTipMask? dualMask,
 }) {
-  // `BrushSizeUnit` scales the stored number: 0 stores pixels outright, 2
-  // stores tenths of one. Confirmed against Clip Studio itself — 小さな雲
-  // stores 15 and reads 150, 水彩うろこ雲 stores 30 and reads 300, while
-  // every unit-0 brush matches its stored number exactly.
   final sizeUnit = _intOf(variant['BrushSizeUnit']) ?? 0;
-  final rawSize = _doubleOf(variant['BrushSize']) ?? 24.0;
-  final size = sizeUnit == 2 ? rawSize * 10.0 : rawSize;
+  final brushSize = _pixelsOf(variant, 'BrushSize') ?? 24.0;
   if (sizeUnit != 0 && sizeUnit != 2) {
     warnings.add(
       'Brush "$brushName": size is stored in an unrecognised unit '
-      '(BrushSizeUnit $sizeUnit); imported as $rawSize px, which may not '
+      '(BrushSizeUnit $sizeUnit); imported as $brushSize px, which may not '
       'match Clip Studio.',
     );
   }
   final opacityPercent = _doubleOf(variant['Opacity']) ?? 100.0;
   final flowPercent = _doubleOf(variant['BrushFlow']) ?? 100.0;
   final hardnessPercent = _doubleOf(variant['BrushHardness']) ?? 100.0;
-  final placement = _placementOf(variant, 'Brush');
+  final placement = _placementOf(variant, 'Brush', size: brushSize);
 
   // BB-3: effectors map to response CURVES — each source's 最小値 is its
   // curve's own minimum. Opacity and flow effectors import as their own
@@ -344,9 +380,15 @@ BrushSettings _settingsFromVariant(
   // stops a textured stamp brush looking stamped and breaks up the even beat
   // of its dabs. MixColor and MixAlpha are 絵の具量 and 絵の具濃度, as the
   // knobs below read them (gouache card Q9 = a).
+  // ⚠️A spray's stamp has its size's inputs in a column of its own, and what
+  // ブラシサイズの影響元 does to the spread is not read: here the spread
+  // goes with the stamp (card an-imported-spray-brush-throws-its-whole-size).
+  final sizeEffector = _sprays(variant, 'Brush')
+      ? 'BrushSpraySizeEffector'
+      : 'BrushSizeEffector';
   final curves = <BrushDynamicsKey, BrushPressureCurve>{
-    for (final (target, column) in const [
-      (BrushPressureTarget.size, 'BrushSizeEffector'),
+    for (final (target, column) in [
+      (BrushPressureTarget.size, sizeEffector),
       (BrushPressureTarget.opacity, 'BrushOpacityEffector'),
       (BrushPressureTarget.flow, 'BrushFlowEffector'),
       (BrushPressureTarget.roundness, 'BrushThicknessEffector'),
@@ -376,7 +418,7 @@ BrushSettings _settingsFromVariant(
   );
 
   final settings = BrushSettings(
-    size: size.isFinite && size > 0 ? size : 24,
+    size: placement.size,
     opacity: (opacityPercent / 100.0).clamp(0.0, 1.0).toDouble(),
     flow: (flowPercent / 100.0).clamp(0.0, 1.0).toDouble(),
     hardness: (hardnessPercent / 100.0).clamp(0.0, 1.0).toDouble(),
@@ -386,16 +428,12 @@ BrushSettings _settingsFromVariant(
     curves: curves,
     tips: tips,
     tipOrder: _tipOrderOf(variant, brushName: brushName, warnings: warnings),
+    rotationMode: placement.rotationMode,
     angleJitter: placement.angleJitter,
     scatterRadiusRatio: placement.scatterRadiusRatio,
     scatterCount: placement.scatterCount,
+    scatterBias: placement.scatterBias,
     dualMask: dualMask,
-    // Inactive dual settings keep their stored defaults (`DualSize` 30 sits
-    // on brushes that never enabled a dual tip), so the ratio only means
-    // anything once a tip actually arrived.
-    dualMaskScale: dualMask == null
-        ? 1.0
-        : _dualMaskScaleOf(variant, brushSize: size),
     // 🚨AND ITS DENSITY, which nobody was reading — from EITHER importer.
     // `dualDensity`'s own declaration says 1.0 is the pre-density behaviour
     // (an unconditional multiply), and 1.0 is what every dual brush landed
@@ -460,19 +498,27 @@ BrushSettings _settingsFromVariant(
     inAndOut: _inAndOutOf(variant, brushName: brushName, warnings: warnings),
   );
   // The second tip's own way along the path, read by the first tip's
-  // reader under its `Dual` prefix — once a tip arrived, for the reason
-  // the scale above gives.
+  // reader under its `Dual` prefix — once a tip arrived: inactive dual
+  // settings keep their stored defaults (`DualSize` 30 sits on brushes that
+  // never enabled a dual tip).
   if (dualMask == null) {
     return settings;
   }
-  final second = _placementOf(variant, 'Dual');
+  final second = _placementOf(
+    variant,
+    'Dual',
+    size: _dualSizeOf(variant, brushSize: brushSize),
+  );
   return settings.copyWith(
+    dualMaskScale: (second.size / placement.size).clamp(0.05, 10.0).toDouble(),
     dualSpacing: second.spacing,
     dualRoundness: second.roundness,
     dualAngleDegrees: second.angleDegrees,
+    dualRotationMode: second.rotationMode,
     dualAngleJitter: second.angleJitter,
     dualScatterRadiusRatio: second.scatterRadiusRatio,
     dualScatterCount: second.scatterCount,
+    dualScatterBias: second.scatterBias,
     dualKeepsDarkestDab:
         _intOf(
           variant['DualBlendPatternByDarken2'] ??
@@ -809,29 +855,41 @@ double _percentRatio(Object? value, {required double fallback}) {
   return (percent / 100.0).clamp(0.0, 1.0).toDouble();
 }
 
-/// The dual tip's size relative to the primary tip.
+/// A length the file stores in [column], in pixels, or null where it says
+/// none that is one.
+///
+/// Its `Unit` column scales the stored number: 0 stores pixels outright, 2
+/// stores tenths of one. Confirmed against Clip Studio itself — 小さな雲
+/// stores 15 and reads 150, 水彩うろこ雲 stores 30 and reads 300, while
+/// every unit-0 brush matches its stored number exactly.
+double? _pixelsOf(Map<String, Object?> variant, String column) {
+  final stored = _doubleOf(variant[column]);
+  if (stored == null || !stored.isFinite || stored <= 0) {
+    return null;
+  }
+  return _intOf(variant['${column}Unit']) == 2 ? stored * 10.0 : stored;
+}
+
+/// The dual tip's size, in pixels.
 ///
 /// `SyncDualBrushSize` decides how `DualSize` reads: synced, it is a
 /// percentage of the brush size (Clip Studio's own default presentation);
-/// unsynced, it is an absolute size in the same unit as `BrushSize`, so the
-/// ratio comes from dividing. Either way the engine wants a multiplier.
-double _dualMaskScaleOf(
+/// unsynced, it is an absolute size in the same unit as `BrushSize`.
+double _dualSizeOf(
   Map<String, Object?> variant, {
   required double brushSize,
 }) {
-  final dualSize = _doubleOf(variant['DualSize']);
-  if (dualSize == null || !dualSize.isFinite || dualSize <= 0.0) {
-    return 1.0;
+  final dualSize = _pixelsOf(variant, 'DualSize');
+  if (dualSize == null) {
+    return brushSize;
   }
   final synced = _intOf(variant['SyncDualBrushSize']) == 1;
-  final scale = synced
-      ? dualSize / 100.0
-      : (brushSize > 0 ? dualSize / brushSize : 1.0);
-  if (!scale.isFinite || scale <= 0.0) {
-    return 1.0;
-  }
-  return scale.clamp(0.05, 10.0).toDouble();
+  return synced ? brushSize * dualSize / 100.0 : dualSize;
 }
+
+/// Whether the tip under [prefix] is a 散布効果's.
+bool _sprays(Map<String, Object?> variant, String prefix) =>
+    _intOf(variant['${prefix}UseSpray']) == 1;
 
 /// `TextureDensity` is the overlay strength in percent.
 double _textureDensityOf(Map<String, Object?> variant) {
@@ -1402,42 +1460,67 @@ SeparableBlendMode _dualCompositeModeOf(
 /// are the same columns over again (`DualInterval` ↔ `BrushInterval`,
 /// `DualThickness`, `DualRotation`, `DualUseSpray` …). One reader for both,
 /// so the second tip's columns mean what the first tip's do.
+///
+/// [size] is the tip's size, and a stamp's — but where the tip sprays, how
+/// far across it throws them, and the stamp's is 粒子サイズ, in pixels.
+/// 🔬Drawn in Clip Studio, one file both ways (검증/메인PC 2026-12-31, board
+/// an-imported-spray-brush-throws-its-whole-size): a brush of 200 with
+/// particles of 10 lays stamps of 10 over 200, at 100 % 10 apart. ↩️The two
+/// were read the other way round: one stamp of 200, thrown by 10.
+///
+/// 🔬ITS ANGLE RUNS CLOCKWISE, ours the other way: at 30 the right end of a
+/// flat tip stands 30 degrees down (검증/메인PC 2026-12-31, card
+/// every-column-of-a-clip-studio-brush-is-measured-or-guessed). ↩️Read as
+/// ours, a slanted tip leaned the other way. And a whole turn of it: a
+/// picture is not itself after half of one.
 ({
+  double size,
   double spacing,
   double roundness,
   double angleDegrees,
+  BrushTipRotationMode rotationMode,
   double angleJitter,
   double scatterRadiusRatio,
   int scatterCount,
+  double? scatterBias,
 })
-_placementOf(Map<String, Object?> variant, String prefix) {
+_placementOf(
+  Map<String, Object?> variant,
+  String prefix, {
+  required double size,
+}) {
   final thicknessPercent = _doubleOf(variant['${prefix}Thickness']) ?? 100.0;
   final rotation = _doubleOf(variant['${prefix}Rotation']) ?? 0.0;
 
   // Spray mode scatters dabs around the stroke — and it is also the gate on
   // WHICH pair of rotation columns describes the tip's spin, so it is read
   // before either of them.
-  final sprays = _intOf(variant['${prefix}UseSpray']) == 1;
-  final angleJitter = _spinOf(variant, prefix, sprays: sprays);
-  // The spray size is a percentage of the brush size (its diameter), so the
-  // radius is half.
+  final sprays = _sprays(variant, prefix);
+  final (:base, :angleJitter) = _spinOf(variant, prefix, sprays: sprays);
+  final turned = _squeezedAcross(variant, prefix) ? 90.0 : 0.0;
+  var stamp = size;
   var scatterRadiusRatio = 0.0;
   var scatterCount = 1;
+  double? scatterBias;
   if (sprays) {
-    final spraySize = _doubleOf(variant['${prefix}SpraySize']) ?? 0.0;
-    scatterRadiusRatio = spraySize.isFinite
-        ? (spraySize / 100.0 / 2.0).clamp(0.0, 10.0).toDouble()
-        : 0.0;
+    stamp = _pixelsOf(variant, '${prefix}SpraySize') ?? size;
+    scatterRadiusRatio = (size / 2.0 / stamp)
+        .clamp(0.0, BrushShape.maxScatterRadiusRatio)
+        .toDouble();
     scatterCount = (_intOf(variant['${prefix}SprayDensity']) ?? 1).clamp(1, 16);
+    scatterBias = _signedPercent(variant['${prefix}SprayBias']);
   }
 
   return (
+    size: stamp,
     spacing: _spacingOf(variant, prefix),
     roundness: (thicknessPercent / 100.0).clamp(0.01, 1.0).toDouble(),
-    angleDegrees: rotation.isFinite ? ((rotation % 180.0) + 180.0) % 180.0 : 0,
+    angleDegrees: rotation.isFinite ? (turned - rotation) % 360.0 : turned,
+    rotationMode: base,
     angleJitter: angleJitter,
     scatterRadiusRatio: scatterRadiusRatio,
     scatterCount: scatterCount,
+    scatterBias: scatterBias,
   );
 }
 
@@ -1480,9 +1563,29 @@ double _spacingOf(Map<String, Object?> variant, String prefix) {
       .toDouble();
 }
 
-/// How far a tip's turn is thrown at random, read from the pair of rotation
-/// columns that describes it — which pair, whether it [sprays] decides.
-double _spinOf(
+/// Whether 厚さ squeezes the tip from its sides, not from above and below as
+/// this app's roundness does — of a tip that is squeezed at all, or by the
+/// pen.
+///
+/// 🔬A nib of 25 % stands upright where the column holds 0, 水平, and lies
+/// level where it holds 1, 垂直; a square picture is squeezed the same way
+/// (검증/메인PC 2026-12-31, card
+/// every-column-of-a-clip-studio-brush-is-measured-or-guessed). ↩️The column
+/// went unread, and every flat tip lay level. So such a tip is stood on its
+/// side and turned back up by its angle, the picture of one that is a
+/// picture with it ([BrushTipMask.turnedAQuarter]): what presses on it from
+/// above and below then is what did from its sides.
+bool _squeezedAcross(Map<String, Object?> variant, String prefix) {
+  final thickness = _doubleOf(variant['${prefix}Thickness']) ?? 100.0;
+  return _intOf(variant['${prefix}VerticalThicknes']) != 1 &&
+      (thickness < 100.0 ||
+          _effectorCurves(variant['${prefix}ThicknessEffector']).isNotEmpty);
+}
+
+/// What a tip's turn goes by, and how far it is thrown at random, read from
+/// the pair of rotation columns that describes it — which pair, whether it
+/// [sprays] decides.
+({BrushTipRotationMode base, double angleJitter}) _spinOf(
   Map<String, Object?> variant,
   String prefix, {
   required bool sprays,
@@ -1505,15 +1608,29 @@ double _spinOf(
   //
   // ⚠️Both effectors are bare ints rather than blobs, and both carry the same
   // input-source bits; both scales are percentages of a full turn.
-  return sprays
-      ? _randomScaleRatio(
-          variant,
+  final (:effector, :scale) = sprays
+      ? (
           effector: '${prefix}RotationEffectorInSpray',
           scale: '${prefix}RotationRandomInSpray',
         )
-      : _randomScaleRatio(
-          variant,
+      : (
           effector: '${prefix}RotationEffector',
           scale: '${prefix}RotationRandomScale',
         );
+  return (
+    base: _rotationBaseOf(_effectorFlags(variant[effector]) ?? 0),
+    angleJitter: _randomScaleRatio(variant, effector: effector, scale: scale),
+  );
 }
+
+/// 向き's own source, one of four in Clip Studio's window: 🔬16 for
+/// ペンの向き, 32 for ペン軸の回転, 64 for 線の方向 and none of them for なし,
+/// each beside random's 0x80 (검증/메인PC 2026-12-31, saved one by one).
+/// ↩️The random bit alone was read, and a tip that follows the line stood
+/// still.
+BrushTipRotationMode _rotationBaseOf(int flags) => switch (flags & 0x70) {
+  0x10 => BrushTipRotationMode.penTilt,
+  0x20 => BrushTipRotationMode.penTwist,
+  0x40 => BrushTipRotationMode.direction,
+  _ => BrushTipRotationMode.fixed,
+};

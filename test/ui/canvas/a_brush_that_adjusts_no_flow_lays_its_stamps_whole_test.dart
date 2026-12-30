@@ -196,6 +196,19 @@ void main() {
       32,
     )).fold<double>(0, (sum, value) => sum + value);
 
+    // The least flow a swatch shows is the brush's, thinned as its flow is:
+    // three hundredths a stamp here, not the five of a hundred of a whole.
+    final thinnest = brush(flowBy: BrushFlowBySpacing.whole).shape;
+    expect(
+      await ink(brush(flowBy: BrushFlowBySpacing.scaled)),
+      lessThan(
+        await ink(
+              BrushSettings.fromShape(thinnest.copyWith(flow: 0.05)),
+            ) *
+            0.8,
+      ),
+    );
+
     final evened = await ink(brush());
     expect(
       await ink(brush(flowBy: BrushFlowBySpacing.whole)),

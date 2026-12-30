@@ -249,6 +249,24 @@ void main() {
       expect(() => BrushSettings(dualAngleJitter: 2), throwsArgumentError);
     });
 
+    test('where a scatter throws survives the round trip, each tip\'s its '
+        'own, and none writes nothing', () {
+      final brush = BrushSettings(scatterBias: 0, dualScatterBias: -0.5);
+      final json = brush.toJson();
+      expect(BrushSettings.fromJson(json), brush);
+      expect((json['scatterBias'], json['dualScatterBias']), (0, -0.5));
+      expect(brush, isNot(BrushSettings()));
+      expect(BrushSettings().toJson().keys, isNot(contains(contains('Bias'))));
+      expect(
+        () => BrushSettings(scatterBias: double.nan),
+        throwsArgumentError,
+      );
+      expect(
+        () => BrushSettings(dualScatterBias: double.infinity),
+        throwsArgumentError,
+      );
+    });
+
     test('the tips a turn holds survive the round trip, one writes nothing, '
         'and none is refused (F-456-Q4)', () {
       final brush = BrushSettings(tipsPerTurn: 3);
