@@ -550,6 +550,33 @@ void main() {
     }
   }
 
+  // What every other screen of the frame asks for holds what its cels hold:
+  // a dab no cel holds is this canvas's alone, laid with a write or not.
+  for (final MapEntry(key: where, value: nodesOf) in frames.entries) {
+    testWidgets('a stroke lifted $where, the next begun while its write is on '
+        'its way: the frame\'s key answers without it', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final nodes = nodesOf();
+      final store = _Landings();
+      final standing = await standOn(tester, store, nodes);
+      await standing.dab(4);
+      await standing.lift();
+      await standing.build();
+      expect(store.onTheirWay, 1, reason: '⛔premise: on its way');
+      await standing.dab(2);
+      final gone = DateTime.now().add(waitPatience);
+      while (store.onTheirWay > 0 && DateTime.now().isBefore(gone)) {
+        await _turnsFor(tester, const Duration(milliseconds: 5));
+      }
+      expect(store.landed, hasLength(1), reason: 'LIVENESS: it went in');
+      final own = standing.framesOwn();
+      if (own != null) {
+        expect(_apart(own, await wholeAt(tester, nodes, [4])), isEmpty);
+      }
+    });
+  }
+
   // Card a-stroke-under-a-lens-blur-lags-the-pen, 2026-12-31.
   for (final (what, another, nodesOf) in [
     ('the picture shown', false, frames.values.first),
