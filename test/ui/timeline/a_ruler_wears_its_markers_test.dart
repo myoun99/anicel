@@ -376,11 +376,11 @@ void main() {
     ) async {
       final session = await pumpTimelineHost(tester, project());
       final cut = cutOf(session);
-      session.rulerMarkers.setMarkers(cut, two);
-      await tester.pump();
       final cell = timelineHeaderGlobalRect(tester, 0).width;
 
       for (final (into, firstText) in [(0, 'ab'), (1, 'c')]) {
+        session.rulerMarkers.setMarkers(cut, two);
+        await tester.pump();
         final taken = tester.getRect(ribbon(0));
         final gesture = await tester.startGesture(
           Offset(taken.left + cell * (into + 0.5), taken.center.dy),
@@ -394,7 +394,7 @@ void main() {
           firstText,
           reason: 'held by its frame $into',
         );
-        await gesture.cancel();
+        await gesture.up();
         await tester.pump();
         await rest(tester);
       }
