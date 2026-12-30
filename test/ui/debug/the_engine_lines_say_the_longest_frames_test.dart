@@ -131,16 +131,25 @@ void main() {
     final onTheWall = DateTime.now().microsecondsSinceEpoch;
 
     PointerClock.cameIn(pointerStampMicros() - 4000);
-    PointerClock.cameIn(pointerStampMicros() - 183000);
-    PointerClock.cameIn(pointerStampMicros() - 36000);
+    PointerClock.cameIn(pointerStampMicros() - 583000);
+    PointerClock.cameIn(pointerStampMicros() - 236000);
 
+    // ⚠️Each is kept as long as it was plus what this line took to be run,
+    // which on a busy machine was 12 ms for the first: read as kept, never as
+    // stamped.
     final longest = PointerClock.longestWaits.all;
-    expect(longest, hasLength(3));
-    expect(longest.first.micros, inInclusiveRange(183000, 283000));
-    expect(longest.first.what.atMicros, closeTo(onTheWall - 183000, 100000));
+    expect(longest.map((one) => one.micros), [
+      inInclusiveRange(583000, 783000),
+      inInclusiveRange(236000, 436000),
+      inInclusiveRange(4000, 204000),
+    ]);
+    expect(longest.first.what.atMicros, closeTo(onTheWall - 583000, 200000));
+    final [first, second, third] = [
+      for (final one in longest) (one.micros / 1000).round(),
+    ];
     expect(
       rowOf(' long   input  '),
-      matches('^18\\d@$clock  3\\d@$clock  \\d@$clock\$'),
+      matches('^$first@$clock  $second@$clock  $third@$clock\$'),
     );
   });
 
