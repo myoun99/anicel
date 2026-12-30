@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/widgets.dart';
 
 import 'look_only_frames.dart';
@@ -23,23 +25,82 @@ import 'look_only_frames.dart';
 ///
 /// ⛔Of a frame DRAWN, not of a move: a stroke seen beneath the window is in no
 /// frame of the app's, and its moves ask for none.
+///
+/// 🚨AND A MOVE THAT COMES JUST AFTER A BEAT FOUND NONE IS DRAWN AT ONCE, not
+/// a beat later: that beat has no picture yet. 🔬On that Mac a hand's moves
+/// are handed over once a beat, four together, 0.6 ms after it, where the
+/// app's frame is begun (검증/맥 2026-12-31): a frame begun after them ran
+/// late, the next was begun before them, found nothing and drew nothing —
+/// 68 of 111 such, and none of the 183 whose moves had come. ⛔Not by
+/// [scheduleWarmUpFrame]: it begins the clock of what is animated over
+/// ([resetEpoch]), a beat lost at each, and asks for a frame to DRAW after.
 mixin HandsFramesKeepTheBeat on LookOnlyFrames {
   /// How many beats are asked for past a frame drawn: a hand's moves come
   /// about as often as the slowest screen's beats, so one may find none.
   static const int beatsKept = 2;
 
   bool _handMoved = false;
+
+  /// Whether a move is being handled now.
+  bool _handling = false;
   int _beatsLeft = 0;
+
+  /// Whether the newest beat drew nothing, and nothing was drawn since.
+  bool _beatIsFree = false;
+
+  /// Whether a frame in a free beat is begun and not yet drawn.
+  bool _inAFreeBeat = false;
+
+  @override
+  void scheduleFrame() {
+    super.scheduleFrame();
+    if (_beatIsFree && _handling && drawIsAsked) {
+      _beatIsFree = false;
+      PlatformDispatcher.instance.scheduleWarmUpFrame(
+        beginFrame: _beginInAFreeBeat,
+        drawFrame: _drawInAFreeBeat,
+      );
+    }
+  }
+
+  void _beginInAFreeBeat() {
+    // A beat that came first has drawn what this was for.
+    if (drawIsAsked) {
+      handleBeginFrame(null);
+      _inAFreeBeat = true;
+    }
+  }
+
+  void _drawInAFreeBeat() {
+    if (_inAFreeBeat) {
+      handleDrawFrame();
+    }
+  }
+
+  @override
+  void handleBeginFrame(Duration? rawTimeStamp) {
+    // A beat between the two is that frame's: begun already, drawn by it.
+    if (!_inAFreeBeat) {
+      super.handleBeginFrame(rawTimeStamp);
+    }
+  }
 
   @override
   void handlePointerEvent(PointerEvent event) {
     _handMoved = true;
-    super.handlePointerEvent(event);
+    _handling = true;
+    try {
+      super.handlePointerEvent(event);
+    } finally {
+      _handling = false;
+    }
   }
 
   @override
   void handleDrawFrame() {
     super.handleDrawFrame();
+    _inAFreeBeat = false;
+    _beatIsFree = !draws;
     if (draws && _handMoved) {
       _beatsLeft = beatsKept;
     }
