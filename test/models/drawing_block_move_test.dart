@@ -49,6 +49,7 @@ void main() {
     required Layer target,
     required int blockStartIndex,
     required int frameDelta,
+    int? heldAt,
     int? cutFrameCount,
     CelBankLanes sourceBank = CelBankLanes.unshared,
     LandingOnBlocks landing = const LandingSwapsThem(CelBankLanes.unshared),
@@ -61,6 +62,7 @@ void main() {
     frameDelta: frameDelta,
     sourceBank: sourceBank,
     landing: landing,
+    heldAt: heldAt,
     cutFrameCount: cutFrameCount,
   );
 
@@ -159,9 +161,10 @@ void main() {
     });
 
     test('a drag stops at contact instead of pushing the neighbour', () {
-      // a[2,4) b[6,8): dragging b three frames left would put it over a, so
-      // it lands touching a instead — and a does not move. The frame axis
-      // used to bulldoze here, shoving a toward the wall to make room.
+      // a[2,4) b[6,8): held by its last frame, dragging b three frames left
+      // would put it over a while the hand is on none of a, so it lands
+      // touching a instead — and a does not move. The frame axis used to
+      // bulldoze here, shoving a toward the wall to make room.
       final layer = layerWith(
         'a',
         {
@@ -176,6 +179,7 @@ void main() {
         target: layer,
         blockStartIndex: 6,
         frameDelta: -3,
+        heldAt: 7,
       );
 
       expect(plan, isNotNull);
