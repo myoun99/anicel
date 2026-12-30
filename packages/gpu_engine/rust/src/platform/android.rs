@@ -495,11 +495,6 @@ pub fn views_held(_device: &wgpu::Device) -> Option<(u64, u64)> {
 pub fn video_memory(_adapter: &wgpu::Adapter) -> Option<super::VideoMemory> {
     None
 }
-/// Why the device went — unsaid: Vulkan says that a device is lost, and
-/// not why.
-pub fn device_went_by(_device: &wgpu::Device) -> u32 {
-    super::WENT_UNSAID
-}
 
 /// What asks the device's driver whether it took the device — nothing:
 /// Vulkan says that a device is lost where a call fails by it, and no

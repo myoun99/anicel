@@ -201,7 +201,7 @@ final class PathGrantHandler {
     // Left unset when the list is empty or none of it resolves — an empty
     // `allowedContentTypes` would grey out every file in the panel, which
     // reads as a broken dialog rather than as "no filter".
-    if #available(macOS 11.0, *), !utis.isEmpty {
+    if !utis.isEmpty {
       let types = utis.compactMap { UTType($0) }
       if !types.isEmpty {
         panel.allowedContentTypes = types
@@ -342,7 +342,12 @@ final class PathGrantHandler {
     // directly and `startAccessingSecurityScopedResource` returns false for
     // it — so keying the insert on that flag left `scopedItems` empty after
     // every fresh pick.
-    scopedItems[url.path] = url
+    // 🚨SAID TO BE A STRING: with the floor at iOS 16 / macOS 13 a URL has a
+    // `path(percentEncoded:)` beside its `path`, and where Any is asked for
+    // Swift takes the function — it builds, and the channel cannot carry one.
+    // A picked file opened nothing, and no word was said (검증/맥 2026-12-29).
+    let path: String = url.path
+    scopedItems[path] = url
     var bookmark: String?
     do {
       // `.withSecurityScope` is the macOS spelling — the iOS runner uses
@@ -355,7 +360,7 @@ final class PathGrantHandler {
       bookmark = nil
     }
     // One payload shape for one item and for many — see the iOS twin.
-    return ["status": "granted", "items": [["path": url.path, "bookmark": bookmark]]]
+    return ["status": "granted", "items": [["path": path, "bookmark": bookmark]]]
   }
 
   /// The same, for a pick that may have returned several URLs. A URL that
@@ -1116,7 +1121,8 @@ final class OsClipboardWire: NSObject {
     let picture =
       pasteboard.availableType(from: [.fileURL]) == nil
       && pasteboard.availableType(from: [.png, .tiff]) != nil
-    return ["change": told, "picture": picture]
+    let words = pasteboard.availableType(from: [.string]) != nil
+    return ["change": told, "picture": picture, "words": words]
   }
 
   private func handle(
@@ -1270,6 +1276,46 @@ class MainFlutterWindow: NSWindow {
   /// Held here: FlutterAppDelegate keeps its lifecycle delegates weakly.
   private var handedFilesDoor: HandedFilesDoor?
 
+  /// Where a first run's window stands: the xib's size — the one the Windows
+  /// and the Linux windows open at (the_window_keeps_its_place_test.dart) —
+  /// or what the screen has of it, in the middle. A run after that is put
+  /// where the last one was left ([WindowPlaceKeeper]).
+  private var firstFrame: NSRect {
+    guard let room = (self.screen ?? NSScreen.main)?.visibleFrame else {
+      return self.frame
+    }
+    let width = min(self.frame.width, room.width)
+    let height = min(self.frame.height, room.height)
+    return NSRect(
+      x: room.midX - width / 2, y: room.midY - height / 2,
+      width: width, height: height)
+  }
+
+  /// ⌘M and ⌃⌘F, the two keys every Mac window answers, which a Mac app has
+  /// off its Window and View menus. This one has neither — the bar is the
+  /// app's one menu (유저 2026-12-19) — so the window hears them itself.
+  ///
+  /// A key comes here once Dart has left it (FlutterKeyboardManager hands it
+  /// to the next responder), so one an action of the app's has taken is that
+  /// action's.
+  ///
+  /// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+  override func keyDown(with event: NSEvent) {
+    let held = event.modifierFlags.intersection([.command, .control, .option, .shift])
+    // The letter the key has with ⌘ held, as a menu matches it: a Korean or a
+    // Japanese keyboard writes its own without.
+    let letter =
+      event.characters(byApplyingModifiers: .command)?.lowercased() ?? ""
+    switch (letter, held) {
+    case ("m", [.command]):
+      self.performMiniaturize(nil)
+    case ("f", [.command, .control]):
+      self.toggleFullScreen(nil)
+    default:
+      super.keyDown(with: event)
+    }
+  }
+
   override func awakeFromNib() {
     // Before the engine starts: starting it is the wait the splash covers.
     // The window stays ordered in — so the full screen the last run left
@@ -1280,8 +1326,11 @@ class MainFlutterWindow: NSWindow {
     self.alphaValue = 0
     self.ignoresMouseEvents = true
 
+    if !FramesOnTheGPU.hold() {
+      NSLog("anicel: Flutter's frames are not held to what its buffers bear")
+    }
     let flutterViewController = FlutterViewController()
-    let windowFrame = self.frame
+    let windowFrame = firstFrame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
 

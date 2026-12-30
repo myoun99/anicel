@@ -32,8 +32,7 @@ void main() {
       expect(
         normal!.group(1),
         contains(
-          '<item name="android:defaultFocusHighlightEnabled" '
-          'tools:targetApi="o">false</item>',
+          '<item name="android:defaultFocusHighlightEnabled">false</item>',
         ),
       );
     });

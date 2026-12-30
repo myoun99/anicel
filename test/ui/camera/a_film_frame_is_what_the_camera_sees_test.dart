@@ -129,7 +129,11 @@ void main() {
     addTearDown(session.dispose);
     final cut = session.requireActiveCut;
     parkCold(session.renderCaches.brushFrameStore, {
-      session.brushFrameKeyForCut(cut, layerId, drawing.id): cel,
+      session.brushFrameKeyForCut(
+        cut,
+        layerId,
+        PictureId.first(drawing.id),
+      ): cel,
     });
     final renderer = cameraLook == null
         ? ExportFrameRenderer(session: session)

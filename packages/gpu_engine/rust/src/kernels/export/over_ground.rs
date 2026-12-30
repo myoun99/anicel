@@ -5,8 +5,9 @@
 
 use std::ops::Range;
 
-use super::{Dispatch, Picture, Pipelines, Shown, convert, out_plane};
+use super::{Dispatch, Picture, FramePass, Shown, convert, out_plane};
 use crate::device::Engine;
+use crate::kernels::composite::Lent;
 
 impl Picture {
     /// The RGB bytes the writers read: three a pixel, row after row with
@@ -17,7 +18,7 @@ impl Picture {
 
     /// The bytes the pass writes: whole words of four pixels each, the
     /// last filled out with zeros past [`Self::rgb_bytes`].
-    fn rgb_words_bytes(&self) -> u64 {
+    pub(super) fn rgb_words_bytes(&self) -> u64 {
         self.pixels().div_ceil(4) * 12
     }
 }
@@ -27,13 +28,13 @@ const NO_CUT: u32 = 256;
 
 /// The over-the-ground pass.
 pub(crate) struct OverGround {
-    pub(super) pipelines: Pipelines,
+    pub(super) pass: FramePass,
 }
 
 impl OverGround {
     pub(crate) const fn new() -> Self {
         Self {
-            pipelines: Pipelines::new(&[include_str!("over_ground.wgsl")], "over_ground_pass"),
+            pass: FramePass::new(&[include_str!("over_ground.wgsl")], "over_ground_pass"),
         }
     }
 
@@ -49,17 +50,17 @@ impl OverGround {
         picture: Picture,
         ground: [u8; 3],
         cut: Option<u8>,
-    ) -> Option<wgpu::Buffer> {
+    ) -> Option<Lent> {
         picture.check()?;
         frame.holds(picture)?;
         let row_groups = picture.width.div_ceil(4);
-        let out = out_plane(engine, "over ground out", picture.rgb_words_bytes())?;
+        let out = out_plane(engine, picture.rgb_words_bytes())?;
         // A row of invocations asks for its runs' pixels, four a run and
         // three words out, run on across the picture's rows.
         let per_row = u64::from(row_groups);
         let runs = |rows: &Range<u32>| u64::from(rows.start) * per_row..u64::from(rows.end) * per_row;
         let pixels = |runs: Range<u64>| runs.start * 4..(runs.end * 4).min(picture.pixels());
-        let puts = |runs: Range<u64>| runs.start * 3..(runs.end * 3).min(out.size() / 4);
+        let puts = |runs: Range<u64>| runs.start * 3..(runs.end * 3).min(picture.rgb_words_bytes() / 4);
         let colour = [
             u32::from_le_bytes([ground[0], ground[1], ground[2], 0]),
             cut.map_or(NO_CUT, u32::from),
@@ -67,8 +68,8 @@ impl OverGround {
         let dispatch = Dispatch { rows: picture.height, unit: 1, across: row_groups.div_ceil(64) };
         convert(
             engine,
-            self.pipelines.of(engine, frame),
-            (&frame.rows, &out),
+            self.pass.pipeline(engine),
+            (frame.rows.buffer(), out.buffer()),
             dispatch,
             |rows| [frame.words(picture, pixels(runs(&rows))), puts(runs(&rows))],
             |first_row, [frame_base, out_base]| {
@@ -76,7 +77,7 @@ impl OverGround {
                 let (frame_base, out_base) = (frame_base as u32, out_base as u32);
                 let (width, height) = (picture.width, picture.height);
                 let [ground, cut] = colour;
-                let shape = [frame.stride, width, height, row_groups, ground, cut];
+                let shape = [frame.width, width, height, row_groups, ground, cut];
                 [&shape[..], &[frame_base, first_row, out_base, 0, 0, 0]].concat()
             },
         )?;

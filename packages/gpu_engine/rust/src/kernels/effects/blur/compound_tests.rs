@@ -2,11 +2,13 @@
 //! worked out here in f64 over the picture itself.
 
 use std::sync::OnceLock;
+use std::time::Instant;
 
 use super::super::pictures::{Blurred, pattern, tiles};
 use super::super::{Hands, TileRect};
-use super::{COMPOUND_WORDS, CompoundPass, EACH_SIDE, LEVELS, Level, WIDEST, holds, level_of, levels, may_run, reach_of, reads};
+use super::{COMPOUND_WORDS, CompoundPass, EACH_SIDE, LEVELS, Level, WIDEST, holds, level_of, levels, may_run, reads};
 use crate::kernels::effects::tests::rgba;
+use crate::kernels::plugin::Pace;
 use crate::testing::{assert_pinned, first_engine};
 
 const RECT: TileRect = TileRect { x0: -1, y0: 0, columns: 3, rows: 2 };
@@ -17,9 +19,11 @@ fn parts(sigma: f64) -> u32 {
     (sigma * 65536.0).round() as u32
 }
 
+/// As the app names it (`BlurredByARow`).
 fn law(sigma: f64, inverts: bool) -> [u32; COMPOUND_WORDS] {
     let [left, top, right, bottom] = PAPER.map(|side| side as u32);
-    [left, top, right, bottom, parts(sigma), u32::from(inverts)]
+    let reach = 7.5 * ((12.0 * sigma * sigma + 4.0) / 11.0).sqrt();
+    [left, top, right, bottom, parts(sigma), u32::from(inverts), reach.ceil() as u32]
 }
 
 fn kernel() -> &'static CompoundPass {
@@ -157,10 +161,13 @@ fn a_gaussian_twice_as_wide_is_laid_over_the_next_level() {
 }
 
 /// How far it reads, by which texels of a level a pixel's lies among and which
-/// pixels those are of: no pixel farther, and one of them as far.
+/// pixels those are of: no pixel farther than its words say, and where it is
+/// first laid over a level one of them as far.
 #[test]
-fn a_blur_reads_as_far_as_its_last_level_does() {
-    for sigma in [0.5, 1.9, 3.9, 20.0, 200.0] {
+fn a_blur_reads_no_farther_than_its_words_say() {
+    let from = |level: i32| (11.0 * 4f64.powi(level) / 12.0 - 1.0 / 3.0).sqrt() * 1.0001;
+    let first = (1..=10).map(|level| (from(level), true));
+    for (sigma, first) in [0.01, 0.5, 1.5, 1.9, 3.9, 20.0, 200.0, 1333.0].map(|sigma| (sigma, false)).into_iter().chain(first) {
         let level = level_of(parts(sigma));
         let mut farthest = [0, 0];
         for at in 0..1 << level {
@@ -172,11 +179,12 @@ fn a_blur_reads_as_far_as_its_last_level_does() {
             }
             farthest = [farthest[0].max(at - texels[0]), farthest[1].max(texels[1] - at)];
         }
-        // One between two texels goes with the one after it.
-        let reach = reach_of(parts(sigma));
-        assert_eq!(farthest, [reach - i32::from(level > 0), reach], "of {sigma}");
+        let said = law(sigma, false)[6] as i32;
+        let farthest = farthest[0].max(farthest[1]);
+        assert!(farthest <= said, "{sigma}: {farthest} past {said}");
+        assert!(!first || farthest + 3 >= said, "{sigma}: {farthest} of {said}");
     }
-    assert_eq!(reads(&law(1.9, false), [20, 30, 40, 50]), [7, 17, 53, 63]);
+    assert_eq!(reads(&[0, 0, 9, 9, 1, 0, 13], [20, 30, 40, 50]), [7, 17, 53, 63]);
 }
 
 /// Every level holds the texels its pixels lie nearest and five more a way, counted
@@ -205,9 +213,43 @@ fn every_device_lays_the_pinned_compound_blur() {
     assert_pinned("effects/a-compound-blur", &bytes);
 }
 
+/// 🔬What a compound blur costs this device over a canvas of 2340 × 1654, the
+/// quickest of twelve, under a row of noise and one painted, by the widest a
+/// pixel's is — run by hand: `cargo test --release -p gpu_engine --lib --
+/// --ignored --nocapture what_a_compound_blur_costs`.
+#[test]
+#[ignore = "measures the device: run by hand"]
+fn what_a_compound_blur_costs() {
+    let engine = first_engine();
+    Pace::of(engine).expect("the pace");
+    let rect = TileRect { x0: 0, y0: 0, columns: 19, rows: 13 };
+    let noise = |x: i32, y: i32| {
+        let mut h = (y * 4096 + x) as u32;
+        h = (h ^ (h >> 15)).wrapping_mul(0x2c1b_3c6d);
+        h = (h ^ (h >> 12)).wrapping_mul(0x297a_2d39);
+        h ^ (h >> 15) | 0xff00_0000
+    };
+    let painted = |x: i32, _: i32| rgba((x / 9 % 256) as u32, (x / 9 % 256) as u32, (x / 9 % 256) as u32, 255);
+    let picture = tiles(engine, rect, drawn);
+    for (name, row) in [("noise", tiles(engine, rect, noise)), ("painted", tiles(engine, rect, painted))] {
+        for blurriness in [6.0, 30.0, 300.0] {
+            let sigma = (blurriness / 3.0 * 65536.0) as u32;
+            let words = [0, 0, 2340, 1654, sigma, 0, 0];
+            let timed = || {
+                let begun = Instant::now();
+                drop(kernel().run(engine, (&picture, rect, [Hands::Tiles; 2]), &words, &row).expect("laid"));
+                engine.wait().expect("done");
+                begun.elapsed().as_secs_f64() * 1e3
+            };
+            let took = (0..12).map(|_| timed()).fold(f64::MAX, f64::min);
+            println!("{name}, {blurriness}: {took:.1} ms");
+        }
+    }
+}
+
 #[test]
 fn what_it_may_not_run_by_is_refused() {
-    let own = |sigma, inverts| [0, 0, 9, 9, sigma, inverts];
-    assert!([own(1, 0), own(WIDEST, 1)].iter().all(may_run));
-    assert!(![own(0, 0), own(WIDEST + 1, 0), own(9, 2)].iter().any(may_run));
+    let own = |sigma, inverts, reach| [0, 0, 9, 9, sigma, inverts, reach];
+    assert!([own(1, 0, 0), own(WIDEST, 1, (1 << 20) - 1)].iter().all(may_run));
+    assert!(![own(0, 0, 9), own(WIDEST + 1, 0, 9), own(9, 2, 9), own(9, 1, 1 << 20)].iter().any(may_run));
 }

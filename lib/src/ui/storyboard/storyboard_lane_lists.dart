@@ -248,16 +248,29 @@ final class KeptStoryboardLanes {
 
   /// The camera lanes of [track]'s camera row, its layer [inHand] in its
   /// cut ([cameraPropertyLanes]) — valued in the cut where stood.
-  List<PropertyLaneRow> camera(Track track, ProjectionRowInHand inHand) {
+  List<PropertyLaneRow> camera(
+    Track track,
+    ProjectionRowInHand inHand,
+    StoryboardLaneReads reads,
+  ) {
     final (:cut, :layer, :stood) = inHand;
     _standOn();
     final canvasSize = stood ? cut.canvasSize : null;
     return _lists.of(
       (track: track.id, row: 'camera', at: 0),
       identity: layer,
-      key: (ByIdentity(cut.camera.track), canvasSize, AppText.settings.value),
-      build: () =>
-          cameraPropertyLanes(layer, cut.camera.track, canvasSize: canvasSize),
+      key: (
+        ByIdentity(cut.camera.track),
+        canvasSize,
+        groupsOpenOn(layer.id, reads.expandedGroupKeys),
+        AppText.settings.value,
+      ),
+      build: () => cameraPropertyLanes(
+        layer,
+        cut.camera.track,
+        canvasSize: canvasSize,
+        expandedGroupKeys: reads.expandedGroupKeys,
+      ),
     );
   }
 

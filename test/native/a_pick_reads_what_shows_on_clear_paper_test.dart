@@ -116,7 +116,7 @@ void main() {
       final key = s.brushFrameKeyForCut(
         s.requireActiveCut,
         row.id,
-        row.frames.single.id,
+        PictureId.first(row.frames.single.id),
       );
       if (s.pixelEditing.coordinator == null) {
         standUpTheCanvasOn(s, key);

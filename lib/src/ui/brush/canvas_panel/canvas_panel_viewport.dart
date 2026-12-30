@@ -76,6 +76,8 @@ class _CanvasPanelViewport {
   /// at the read — so the very first build that sees it already paints
   /// fitted. Nothing is stored, so nothing has to wait for the frame to end
   /// to store it, and there is nothing to put back afterwards.
+  /// [BrushCanvasPanel.opensOn] is answered by the same fit, till the canvas
+  /// is pressed ([keepTheOpening]).
   ///
   /// 🎯**And it is HELD** to [BrushCanvasPanel.viewLimit] (F-201): what is
   /// read here is what the window shows, whatever wrote the store.
@@ -83,25 +85,49 @@ class _CanvasPanelViewport {
 
   /// The view as stored — or as `null` resolves — before
   /// [BrushCanvasPanel.viewLimit] holds it.
-  CanvasViewport get _unheld {
-    final stored = viewportNotifier.value;
-    if (stored != null) {
-      return _state._zoomScale.fromDevice(stored);
+  CanvasViewport get _unheld =>
+      _state._zoomScale.fromDevice(viewportNotifier.value ?? _unframed);
+
+  /// What this canvas fits while nobody has framed it — null where it
+  /// stands at the identity then.
+  Rect? get _unframedRect => _state.widget.unframedFit ?? _state.widget.opensOn;
+
+  /// Whether the view is a fit nobody has framed yet: nothing is stored, and
+  /// it follows the window.
+  bool get _standsFitted =>
+      viewportNotifier.value == null && _unframedRect != null;
+
+  /// What `null` resolves to, as it would be stored — so the opening kept
+  /// ([keepTheOpening]) is read back as the very view it was.
+  ///
+  /// 🗣️the-canvas-zoom-changes-by-itself-after-playback-on-android-Q1 (유저
+  /// 2026-11-26, 「그대로」): into the window the panels leave, however
+  /// small — 🔬a phone held sideways leaves 254 × 80 and plays the camera's
+  /// frame at 7.77 %, a desktop at 30.83 %. ⛔Not without its 24 px
+  /// margin, nor under the panels, nor left unfitted: the answer's
+  /// others. A bigger picture is the camera view turned off.
+  CanvasViewport get _unframed {
+    final rect = _unframedRect;
+    return rect == null
+        ? CanvasViewport()
+        : _state._zoomScale.toDevice(
+            _state._fittedInto(_resolvedVisibleRect(), canvasRect: rect),
+          );
+  }
+
+  /// The canvas is pressed: what it opened on ([BrushCanvasPanel.opensOn])
+  /// is stored as it stands, as though Fit had been pressed — a panel opened
+  /// after a stroke leaves the picture where it was drawn on.
+  ///
+  /// ⛔Not as the canvas is first laid out: a launch lays it out in the
+  /// window's own size and maximizes it after that frame. ⛔Nor by a hand
+  /// anywhere in the app: a phone opens with panels over nearly the whole
+  /// canvas (🔬the paper 29 across, of 588), and putting them away is what
+  /// brings the paper into view.
+  void keepTheOpening() {
+    if (_standsFitted && _state.widget.unframedFit == null) {
+      viewportNotifier.value = _unframed;
     }
-    final unframed = _state.widget.unframedFit;
-    if (unframed == null) {
-      return _state._zoomScale.fromDevice(CanvasViewport());
-    }
-    // ⛔No `fromDevice`: [_fittedInto] works in the LAYOUT box's own
-    // coordinates, which are already the logical units this getter owes.
-    //
-    // 🗣️the-canvas-zoom-changes-by-itself-after-playback-on-android-Q1 (유저
-    // 2026-11-26, 「그대로」): into the window the panels leave, however
-    // small — 🔬a phone held sideways leaves 254 × 80 and plays the camera's
-    // frame at 7.77 %, a desktop at 30.83 %. ⛔Not without its 24 px
-    // margin, nor under the panels, nor left unfitted: the answer's
-    // others. A bigger picture is the camera view turned off.
-    return _state._fittedInto(_resolvedVisibleRect(), canvasRect: unframed);
   }
 
   /// The zoom, in the device units it would be stored in, a view nobody has
@@ -368,8 +394,12 @@ class _CanvasPanelViewport {
   /// leave: the pills stand 4 further in with no ground, on the top edge and
   /// on no foot, and the picture went down by the half of it (보드/인프라
   /// 12-26).
+  ///
+  /// A view that stands fitted has nothing to hold: it is the fit into the
+  /// box as it is now. ↩️The first box that changed under one stored it —
+  /// moved by the middle, at the zoom of the box before.
   void _reanchorAfterBoxChange(Offset before, Offset after) {
-    if (!_state._onFloor || before == after) {
+    if (!_state._onFloor || before == after || _standsFitted) {
       return;
     }
     final moved = after - before;

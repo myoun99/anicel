@@ -60,7 +60,7 @@ void main() {
       trackId: const TrackId('t'),
       cutId: cutId,
       layerId: const LayerId('l'),
-      frameId: const FrameId('drawn'),
+      pictureId: const PictureId.first(FrameId('drawn')),
     );
     final cut = session.activeTrack.cuts.firstWhere((cut) => cut.id == cutId);
     session.renderCaches.brushFrameStore.storeBakedSurface(

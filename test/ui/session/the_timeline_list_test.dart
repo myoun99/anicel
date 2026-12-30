@@ -12,6 +12,7 @@ import 'package:anicel/src/models/conte/conte_ink_keys.dart'
     show conteInkRowKey;
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/exposure_memo.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/project_timeline.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_id.dart';
@@ -310,7 +311,11 @@ void main() {
     BrushFrameKey keyOfOpenCel() {
       final cut = s.requireActiveCut;
       final row = s.activeLayer!;
-      return s.brushFrameKeyForCut(cut, row.id, row.frames.first.id);
+      return s.brushFrameKeyForCut(
+        cut,
+        row.id,
+        PictureId.first(row.frames.first.id),
+      );
     }
 
     BitmapSurface surfaceOf(int red) {

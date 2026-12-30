@@ -5,6 +5,7 @@ import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import 'dart:typed_data';
 
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/fx_plugin_description.dart';
 import 'package:anicel/src/models/fx_plugin_run.dart';
@@ -683,7 +684,11 @@ final class _DrawsOnlyOverInk implements FxPluginRunner {
   final bool readsTheMoment;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) => 0;
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => evenFxPluginReach(0);
 
   @override
   Future<FxPluginMade?> render({

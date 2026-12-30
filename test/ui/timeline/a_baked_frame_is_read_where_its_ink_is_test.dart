@@ -84,7 +84,7 @@ void main() {
   /// [frame] as the cel a bake lays of it (`merge_layer_rows`): read where
   /// its ink is, laid where that stands.
   Future<BitmapSurface> bakeOf(GpuShown frame) async {
-    final ink = inkOfFrame(frame);
+    final ink = await inkOfFrame(frame);
     if (ink == null) {
       return BitmapSurface(canvasSize: canvas);
     }
@@ -124,8 +124,8 @@ void main() {
 
   /// The pixels of the wall where what [cel] shows ([shownAt]) is not
   /// [frame]'s own, premultiplied as the engine holds it.
-  int shownApart(BitmapSurface cel, GpuShown frame) {
-    final held = frame.export.read(frame).take();
+  Future<int> shownApart(BitmapSurface cel, GpuShown frame) async {
+    final held = await frame.export.read(frame).take();
     var apart = 0;
     for (var y = 0; y < high; y += 1) {
       for (var x = 0; x < wide; x += 1) {
@@ -166,7 +166,7 @@ void main() {
       final apart = await tester.runAsync(() async {
         final frame = frameOf(patches());
         try {
-          return shownApart(await bakeOf(frame), frame);
+          return await shownApart(await bakeOf(frame), frame);
         } finally {
           frame.free();
         }
@@ -223,13 +223,15 @@ void main() {
     await tester.runAsync(() async {
       final frame = frameOf([everyShade(333, 217)]);
       try {
-        final ink = inkOfFrame(frame)!;
+        final ink = (await inkOfFrame(frame))!;
         // Row 0 of the patch is clear: the box starts a row under it.
         expect(
           (ink.left, ink.top, ink.pixels.width, ink.pixels.height),
           (333, 218, 256, 255),
         );
-        final whole = frame.export.straight(frame, wide, high).take();
+        final whole = await frame.export
+            .straight(frame, wide, high)
+            .take();
         final cut = Uint8List(256 * 255 * 4);
         for (var row = 0; row < 255; row += 1) {
           final from = ((218 + row) * wide + 333) * 4;
@@ -246,7 +248,7 @@ void main() {
     await tester.runAsync(() async {
       final frame = frameOf(const []);
       try {
-        expect(inkOfFrame(frame), isNull);
+        expect(await inkOfFrame(frame), isNull);
       } finally {
         frame.free();
       }

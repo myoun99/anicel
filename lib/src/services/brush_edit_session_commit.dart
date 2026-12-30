@@ -21,7 +21,7 @@ BrushEditSessionCommitResult commitBrushDabSequenceToBrushEditSession({
   required BrushBitmapMaterializationHistoryState materializationHistoryState,
   required BrushDabSequence sequence,
   required LayerId layerId,
-  required FrameId frameId,
+  required PictureId pictureId,
   Uint8List? prerasterizedStrokePixels,
   DirtyRegion? prerasterizedStrokeBounds,
   BrushBlendMode blendMode = BrushBlendMode.color,
@@ -35,7 +35,7 @@ BrushEditSessionCommitResult commitBrushDabSequenceToBrushEditSession({
       surface: canvasState.currentSurface,
       sequence: sequence,
       layerId: layerId,
-      frameId: frameId,
+      pictureId: pictureId,
       prerasterizedStrokePixels: prerasterizedStrokePixels,
       prerasterizedStrokeBounds: prerasterizedStrokeBounds,
       blendMode: blendMode,
@@ -56,7 +56,7 @@ BrushEditSessionCommitResult commitBrushDabSequenceToBrushEditSession({
     () => brushBitmapMaterializationHistoryEntryFromBrushSurfaceEdit(
       edit: edit,
       layerId: layerId,
-      frameId: frameId,
+      pictureId: pictureId,
     ),
   );
 

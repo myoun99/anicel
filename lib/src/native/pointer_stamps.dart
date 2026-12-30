@@ -10,7 +10,10 @@ import 'dart:io' show Platform;
 /// machine sleeps: read against it, a touch on an iPad that slept an hour
 /// waited an hour.
 ///
-/// UNVERIFIED-ON-DEVICE: no machine this was written on is one of Apple's.
+/// On a Mac that had slept, the two were seen to stand apart by what it slept
+/// (검증/맥 2026-12-29, macOS 27.2). ⚠️So a test stamps its pointers by this
+/// too: by the frames' clock it is red on every Mac that has slept.
+/// UNVERIFIED-ON-DEVICE: that a touch's own stamp leaves the sleep out.
 int pointerStampMicros() => Platform.isIOS || Platform.isMacOS
     ? _clockGettimeNsecNp(_clockUptimeRaw) ~/ 1000
     : Timeline.now;

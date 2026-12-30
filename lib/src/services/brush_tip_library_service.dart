@@ -1,10 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import '../core/path_names.dart' show fileNameOfPath;
 import '../models/brush_tip_entry.dart';
 import '../models/brush_tip_mask.dart';
+import '../models/media_asset.dart' show isOneStoredName, mediaNameParts;
 import 'brush_tip_image_codec.dart';
 import 'persistence/app_support_path.dart';
+import 'persistence/named_file_folder.dart';
 import 'persistence/versioned_settings_file.dart';
 
 /// Reads and writes the shared brush tip library: a FOLDER of PNGs plus a
@@ -37,7 +42,51 @@ class BrushTipLibraryService {
 
   String get indexPath => '$directoryPath/index.json';
 
-  String imagePathFor(String id) => '$directoryPath/$id.png';
+  /// The folder, holding the pictures under names of its own
+  /// ([isOneStoredName]) — nothing is kept under another
+  /// ([NamedFileFolder.pathOf], board `law-저장`).
+  NamedFileFolder get _folder =>
+      NamedFileFolder(directoryPath, isName: isOneStoredName);
+
+  /// The same folder as an earlier release kept it: each picture under its
+  /// tip's id, whatever letters it was in — a `.sut`'s Korean name. Read
+  /// where [_folder] has none, and deleted with it, for an id that names a
+  /// file of this folder and none beside it; ⛔never written.
+  ///
+  /// ⛔AND NEVER RENAMED INTO THE OTHER: a picture on its way between two
+  /// names is at neither for whoever asks meanwhile, and an import that
+  /// comes while the library still loads asks whether the id is taken
+  /// (`BrushTipLibrary.standIn`) — it wrote its own there, and the old one
+  /// was then put over it (2026-12-29, before it shipped).
+  NamedFileFolder get _asKeptBefore => NamedFileFolder(
+    directoryPath,
+    isName: (file) => fileNameOfPath(file) == file,
+  );
+
+  /// Where the picture of the tip [id] is kept.
+  @visibleForTesting
+  String imagePathFor(String id) => _folder.pathOf(_fileOf(id))!;
+
+  /// The name the picture of the tip [id] is kept under, whatever the id
+  /// says.
+  ///
+  /// 🚨★★★**AN ID IS READ OUT OF A BRUSH FILE, AND A BRUSH FILE COMES FROM
+  /// ANYWHERE** (card `a-brush-files-tip-id-is-a-file-name-unchecked`,
+  /// 2026-12-29). It was the file's name as it stood: importing a tip called
+  /// `../x` wrote `x.png` beside the folder, and deleting that tip deleted
+  /// whatever stood there. So an id that is one stored name is its
+  /// picture's name, and any other's picture is kept under a name made of
+  /// it, by the one derivation of those ([mediaNameParts]).
+  ///
+  /// ⛔The id itself is left as it came: the presets and the hand's settings
+  /// name their tip by it.
+  static String _fileOf(String id) {
+    if (isOneStoredName(id)) {
+      return '$id.png';
+    }
+    final (:hash, :safe) = mediaNameParts(id);
+    return '$hash-$safe.png';
+  }
 
   /// Reads the index — names, sizes and thumbnails, no image decoding.
   /// A missing or unreadable index means an empty library, never an error:
@@ -66,12 +115,14 @@ class BrushTipLibraryService {
   /// tip with a warning, the same rule Clip Studio import already follows
   /// for a missing material.
   Future<BrushTipMask?> loadMask(String id) async {
+    final bytes =
+        await _folder.read(_fileOf(id)) ??
+        await _asKeptBefore.read('$id.png');
+    if (bytes == null) {
+      return null;
+    }
     try {
-      final file = File(imagePathFor(id));
-      if (!await file.exists()) {
-        return null;
-      }
-      return await decodeBrushTipImage(await file.readAsBytes(), id: id);
+      return await decodeBrushTipImage(bytes, id: id);
     } on Object catch (_) {
       return null;
     }
@@ -94,9 +145,7 @@ class BrushTipLibraryService {
     BrushTipMask mask, {
     required String name,
   }) async {
-    final file = File(imagePathFor(mask.id));
-    await file.parent.create(recursive: true);
-    await file.writeAsBytes(await encodeBrushTipImage(mask), flush: true);
+    await _folder.write(_fileOf(mask.id), await encodeBrushTipImage(mask));
     return BrushTipEntry(
       id: mask.id,
       name: name,
@@ -112,41 +161,9 @@ class BrushTipLibraryService {
   /// Removes a tip's image. A missing file is not an error — the index is
   /// the record that matters, and it is written by the caller.
   Future<void> deleteImage(String id) async {
-    try {
-      final file = File(imagePathFor(id));
-      if (await file.exists()) {
-        await file.delete();
-      }
-    } on Object catch (_) {
-      // A tip that will not delete stays on disk; the index has already
-      // dropped it, so it is invisible either way.
-    }
+    await _folder.delete(_fileOf(id));
+    await _asKeptBefore.delete('$id.png');
   }
-}
-
-/// Folds an arbitrary string into the filename-safe alphabet tip ids use.
-///
-/// Ids become FILE NAMES, which presets never were: an id carrying a path
-/// separator or `..` would write outside the library folder. Everything
-/// outside `[a-z0-9-]` collapses to a single dash, and an id that empties
-/// out falls back to `tip`.
-String sanitizeBrushTipId(String id) {
-  final buffer = StringBuffer();
-  var lastWasDash = false;
-  for (final rune in id.toLowerCase().runes) {
-    final character = String.fromCharCode(rune);
-    final safe =
-        (rune >= 0x61 && rune <= 0x7A) || (rune >= 0x30 && rune <= 0x39);
-    if (safe) {
-      buffer.write(character);
-      lastWasDash = false;
-    } else if (!lastWasDash) {
-      buffer.write('-');
-      lastWasDash = true;
-    }
-  }
-  final trimmed = buffer.toString().replaceAll(RegExp(r'^-+|-+$'), '');
-  return trimmed.isEmpty ? 'tip' : trimmed;
 }
 
 /// Mints an id for a tip the user adds by hand.

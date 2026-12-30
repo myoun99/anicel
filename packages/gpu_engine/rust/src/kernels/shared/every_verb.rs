@@ -29,7 +29,7 @@ use super::source_scan::{Verb, hands_out_bytes, verbs};
 /// The verbs handed the engine that stay on their caller's thread, each
 /// with why: none takes the device in hand, and none hands the engine's
 /// thread anything it waits for.
-const ON_THEIR_CALLERS: [(&str, &str); 28] = [
+const ON_THEIR_CALLERS: [(&str, &str); 29] = [
     ("gpu_engine_adapter_name", "the adapter's own word of itself: no device is asked"),
     (
         "gpu_engine_video_memory",
@@ -40,6 +40,12 @@ const ON_THEIR_CALLERS: [(&str, &str); 28] = [
         "reads the engine's own word of its device (`Refusals`), and asks whether its driver \
          took it of D3D12's own device, by a hold of its own that waits on no GPU \
          (`platform::asking_the_driver_of`): wgpu's device is in no hand here",
+    ),
+    (
+        "gpu_engine_went_by",
+        "reads the engine's own word of its device and its driver's, as `gpu_engine_gone` does \
+         (`Refusals::went_by`): the app asks as it writes down a refusal, and a turn of the \
+         engine's thread waited out behind a body took the engine for gone",
     ),
     (
         "gpu_engine_late",
@@ -164,7 +170,13 @@ const ON_THEIR_CALLERS: [(&str, &str); 28] = [
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 22] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 25] = [
+    (
+        "says to the system's compositor where a picture laid before stands \
+         (`display::Over`), under a turn of the compositor's device that nothing holds past \
+         its commit: the brush's outline moves with the pen, on the UI's thread",
+        &["gpu_engine_over_stands", "gpu_engine_over_goes"],
+    ),
     (
         "throws the composite's own switch (`Composite::window`), an atomic of its own: the \
          screen throws it on the UI's thread at each show, where a frame is built",
@@ -235,6 +247,10 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 22] = [
     (
         "the shader model the engines opened after compile for",
         &["gpu_engine_compile_shaders_as"],
+    ),
+    (
+        "how long the engines opened after wait for their driver's answers",
+        &["gpu_engine_debug_opens_within", "gpu_engine_debug_open_limit"],
     ),
     (
         "a count the crate keeps of the bytes of its things",
@@ -385,6 +401,11 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 22] = [
          is asked",
         &["gpu_engine_made_off_made", "gpu_engine_made_off_refused"],
     ),
+    (
+        "reads how a frame of the export's stands (`ToCome`): locks written once, by the \
+         engine's thread — no device is asked",
+        &["gpu_engine_export_stands"],
+    ),
 ];
 
 /// Whether `verb` is handed the engine.
@@ -404,8 +425,10 @@ fn on_the_engines_thread(body: &str) -> bool {
     // hands back kept unlaid till that body lays it (`dab::abi`'s
     // `warped_unwaited`, H108); and a readout of a pool's tiles, its books
     // read where it is asked and its gather handed over
-    // (`Pool::read_out_then`).
-    const DOORS: [&str; 8] = [
+    // (`Pool::read_out_then`); and what a verb of the export makes, lays
+    // and puts (`export::abi`'s `made_unwaited`, `laid_unwaited`,
+    // `put_unwaited`).
+    const DOORS: [&str; 11] = [
         ".on_thread(",
         ".run_lent(",
         ".posted(",
@@ -414,6 +437,9 @@ fn on_the_engines_thread(body: &str) -> bool {
         ".settles_unwaited(",
         " warped_unwaited(",
         ".read_out_then(",
+        " made_unwaited(",
+        " laid_unwaited(",
+        " put_unwaited(",
     ];
     DOORS.iter().any(|door| body.contains(door))
 }

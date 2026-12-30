@@ -36,7 +36,7 @@ class CutEnvelopeInkController extends SheetInkController<Null> {
             trackId: envelopeInkTrackId,
             cutId: CutId('envelope-ink-init'),
             layerId: envelopeInkLayerId,
-            frameId: FrameId('envelope-ink-init'),
+            pictureId: PictureId.first(FrameId('envelope-ink-init')),
           ),
         ),
       );

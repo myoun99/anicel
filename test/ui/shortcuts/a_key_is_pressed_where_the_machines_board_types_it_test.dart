@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
@@ -22,6 +23,7 @@ import 'package:anicel/src/ui/shortcuts/shortcut_activator_codec.dart';
 import 'package:anicel/src/ui/shortcuts/shortcut_keyboard.dart';
 import 'package:anicel/src/ui/shortcuts/shortcut_presets.dart';
 import 'package:anicel/src/ui/shortcuts/shortcut_settings_dialog.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 
 const save = EditorActionIds.fileSave;
 const turnRight = EditorActionIds.canvasRotateCw;
@@ -299,6 +301,7 @@ void law() {
     test('⛔and as it always was where its own name is its own', () {
       for (final key in const [
         SingleActivator(LogicalKeyboardKey.backslash),
+        SingleActivator(LogicalKeyboardKey.f13),
         SingleActivator(LogicalKeyboardKey.insert),
         SingleActivator(LogicalKeyboardKey.numpad7),
         SingleActivator(LogicalKeyboardKey.keyA, control: true),
@@ -306,11 +309,83 @@ void law() {
       ]) {
         expect(keyLabelHere(key), singleActivatorLabel(key));
       }
+    });
+
+    test('🚨and as a keyboard that has it prints it, where the machine says '
+        'no board or another one', () {
+      for (final machine in [null, KeyboardBoard.us, KeyboardBoard.korean]) {
+        KeyboardBoard.debugOfThisMachine = machine;
+        expect(
+          keyLabelHere(const SingleActivator(LogicalKeyboardKey(0xF2))),
+          'かな',
+          reason: '$machine',
+        );
+      }
+    });
+
+    test('🚨on a Mac, an iPad and Android too, whose engines call the keys '
+        'only a Japanese keyboard has by their codes', () {
       KeyboardBoard.debugOfThisMachine = null;
+      final printed = {
+        TargetPlatform.macOS: {
+          LogicalKeyboardKey.lang1: '⌘かな',
+          LogicalKeyboardKey.lang2: '⌘英数',
+          LogicalKeyboardKey.intlYen: '⌘¥',
+          LogicalKeyboardKey.intlRo: '⌘ろ',
+        },
+        TargetPlatform.iOS: {
+          LogicalKeyboardKey.lang1: '⌘かな',
+          const LogicalKeyboardKey(0x0130000008a): '⌘変換',
+          const LogicalKeyboardKey(0x0130000008b): '⌘無変換',
+        },
+        TargetPlatform.android: {
+          LogicalKeyboardKey.hiraganaKatakana: 'Meta+かな',
+          LogicalKeyboardKey.eisu: 'Meta+英数',
+          LogicalKeyboardKey.zenkakuHankaku: 'Meta+半/全',
+          LogicalKeyboardKey.convert: 'Meta+変換',
+          LogicalKeyboardKey.nonConvert: 'Meta+無変換',
+          LogicalKeyboardKey.intlYen: 'Meta+¥',
+        },
+      };
+      for (final MapEntry(key: platform, value: keys) in printed.entries) {
+        for (final MapEntry(:key, :value) in keys.entries) {
+          expect(
+            keyLabelHere(SingleActivator(key, meta: true), platform),
+            value,
+          );
+        }
+      }
+    });
+
+    test('the two keys beside a Mac\'s space bar are a Korean keyboard\'s '
+        'where the program speaks Korean', () {
+      KeyboardBoard.debugOfThisMachine = null;
+      final was = AppText.settings.value;
+      addTearDown(() => AppText.settings.value = was);
+      AppText.settings.value = was.copyWith(programLanguage: AppLanguage.ko);
+      String on(LogicalKeyboardKey key) =>
+          keyLabelHere(SingleActivator(key), TargetPlatform.macOS);
+      expect(on(LogicalKeyboardKey.lang1), '한/영');
+      expect(on(LogicalKeyboardKey.lang2), '한자');
+      expect(on(LogicalKeyboardKey.intlRo), 'ろ');
+    });
+
+    test('a key the drawing takes on a Mac is the one its press hands the '
+        'app', () {
+      const board = KeyboardBoard.jis;
+      final kana = board.caps.singleWhere((cap) => cap.id == 'Kana');
+      LogicalKeyboardKey? taken(TargetPlatform on) =>
+          kana.pressedWith(Held.none, on)?.trigger;
+      expect(taken(TargetPlatform.macOS), LogicalKeyboardKey.lang1);
+      expect(taken(TargetPlatform.windows), const LogicalKeyboardKey(0xF2));
       expect(
-        keyLabelHere(const SingleActivator(LogicalKeyboardKey(0xF2))),
-        singleActivatorLabel(const SingleActivator(LogicalKeyboardKey(0xF2))),
-        reason: 'no board, no print to read',
+        board
+            .placeOf(
+              const SingleActivator(LogicalKeyboardKey.lang1),
+              TargetPlatform.macOS,
+            )
+            ?.$1,
+        kana,
       );
     });
   });

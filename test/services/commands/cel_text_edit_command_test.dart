@@ -31,7 +31,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('g'),
+    pictureId: PictureId.first(FrameId('g')),
   );
   final a = TileCoord(x: 0, y: 0);
   final b = TileCoord(x: 1, y: 0);

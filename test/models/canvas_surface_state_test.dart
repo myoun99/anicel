@@ -42,7 +42,7 @@ void main() {
         surface: source,
         sequence: BrushDabSequence([dab()]),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
     }
 

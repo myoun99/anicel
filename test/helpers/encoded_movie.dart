@@ -112,7 +112,12 @@ Future<void> _writeOpened(
   for (var frame = 0; frame < math.max(frames, heard); frame += 1) {
     if (frame < frames) {
       final bytes = colours == null
-          ? engineNv12Of(_pictureOf(frame, picture), _width, _height, nv12)
+          ? await engineNv12Of(
+              _pictureOf(frame, picture),
+              _width,
+              _height,
+              nv12,
+            )
           : _flatNv12Of(frame, nv12, stride);
       expect(
         await encoder.writeNv12(bytes, stride: stride),
@@ -161,16 +166,16 @@ const int _height = 48;
 /// export hands an H.26x writer its frame: on the engine ([frameOfRows])
 /// and made NV12 there by its pass, the writer's [frame] (its
 /// `nv12Frame`), rows [GpuExport.nv12RowBytes] apart.
-Uint8List engineNv12Of(
+Future<Uint8List> engineNv12Of(
   Uint8List rgba,
   int width,
   int height,
   ({int width, int height}) frame,
-) {
+) async {
   final export = appGpuExportKernels.kept;
-  final laid = frameOfRows(export, rgba, width, height);
+  final laid = await frameOfRows(export, rgba, width, height);
   try {
-    return export
+    return await export
         .nv12(
           laid,
           width,

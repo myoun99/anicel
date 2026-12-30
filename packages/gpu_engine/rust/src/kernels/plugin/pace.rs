@@ -22,7 +22,7 @@
 
 use std::time::{Duration, Instant};
 
-use fx_wgsl::{Frame, open};
+use fx_wgsl::{Frame, Value, open};
 
 use super::Plugin;
 use crate::device::{Engine, GpuClock, OwnClock};
@@ -318,7 +318,7 @@ pub(super) fn runs<'a>(engine: &'a Engine, plugin: &'a Plugin, side: usize) -> i
     let input: Vec<u32> = (0..(side * side) as u32).map(|at| at.wrapping_mul(2654435761) | 1).collect();
     let mut output = vec![0; side * side];
     move |turns: u32| -> Option<f64> {
-        let values = [[turns as i32, 0, 0, 0]];
+        let values = [Value { words: [turns as i32, 0, 0, 0], ..Value::default() }];
         let edge = side as i32;
         let frame = Frame {
             out_origin: [0, 0],
@@ -329,6 +329,7 @@ pub(super) fn runs<'a>(engine: &'a Engine, plugin: &'a Plugin, side: usize) -> i
             time_q16: 0,
             rate_q16: 24 << 16,
             scale_q16: 1 << 16,
+            size: [edge, edge],
             fuel: u32::MAX,
             input: &input,
             rows: &[],

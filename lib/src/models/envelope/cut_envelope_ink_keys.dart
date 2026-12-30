@@ -35,7 +35,7 @@ BrushFrameKey envelopeInkBoxKey(CutId cutId, String boxId) {
     // ↩️`envelope-<cut>-<box>`, cut back apart by [envelopeInkKeyOfCut];
     // the box alone now — the cut is the key's own (유저 2026-12-03, card
     // a-drawing-is-three-objects-on-the-dart-heap -Q2).
-    frameId: FrameId.envelopeBox(boxId),
+    pictureId: PictureId.first(FrameId.envelopeBox(boxId)),
   );
 }
 
@@ -43,7 +43,7 @@ BrushFrameKey envelopeInkBoxKey(CutId cutId, String boxId) {
 /// instead (a duplicated cut's copy, cut-duplicate-sheet-ink); null for a
 /// key of no envelope.
 BrushFrameKey? envelopeInkKeyOfCut(BrushFrameKey key, CutId cutId) =>
-    switch (key.frameId.envelopeBox) {
+    switch (key.pictureId.cel.envelopeBox) {
       final box? when isEnvelopeInkKey(key) => envelopeInkBoxKey(cutId, box),
       _ => null,
     };

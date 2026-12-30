@@ -9,12 +9,9 @@ import '../core/read_each_once.dart';
 import 'attached_mode.dart';
 import 'attached_placement.dart';
 import 'audio_clip.dart';
-import 'block_marker.dart';
 import 'camera_instruction.dart';
 import 'canvas_size.dart';
 import 'conte_key.dart';
-import 'exposure_instruction.dart';
-import 'exposure_memo.dart';
 import 'frame.dart';
 import 'frame_id.dart';
 import 'fx_basis.dart';
@@ -27,6 +24,8 @@ import 'layer_mark.dart';
 import 'layer_process.dart';
 import 'media_reference.dart';
 import 'non_negative_index_map.dart';
+import 'property_track.dart' show RowOfNumbersEdit;
+import 'rows_of_numbers.dart';
 import 'se_name_tag.dart';
 import 'se_sound.dart';
 import 'storyboard_coverage.dart' show storyboardConteStart;
@@ -493,7 +492,10 @@ class Layer {
   /// ⛔ONE WAY a copied row re-names them, beside the attach pointer and the
   /// folder ([attachedToLayerId], [folderId]) each site that copies rows
   /// re-names itself.
-  Layer namingRows(LayerId? Function(LayerId row) rowOf) => copyWith(
+  Layer namingRows(LayerId? Function(LayerId row) rowOf) =>
+      _namingRowsRead(rowOf).withRowsOfNumbers(followedLayersNamed(rowOf));
+
+  Layer _namingRowsRead(LayerId? Function(LayerId row) rowOf) => copyWith(
     effects: effectsWithRowsRenamed(effects, rowOf),
     matte: switch (matte) {
       final matte? => switch (rowOf(matte.row)) {
@@ -503,6 +505,45 @@ class Layer {
       null => null,
     },
   );
+
+  /// This with each row of numbers of it ([RowOfNumbersEdit]) as [edit]
+  /// leaves it — itself where none is another. [paper]: the canvas it is
+  /// posed on, where its holder knows it.
+  Layer withRowsOfNumbers(RowOfNumbersEdit edit, {CanvasSize? paper}) {
+    final transform = transformWithRowsOfNumbers(
+      transformTrack,
+      edit,
+      rest: paper == null ? null : layerIdentityPose(paper),
+    );
+    final sound = soundWithRowsOfNumbers(seSound, edit);
+    final tag = switch (seNameTag) {
+      final tag? => tagWithRowsOfNumbers(tag, edit),
+      null => null,
+    };
+    final reference = mediaReference;
+    final file = reference == null
+        ? null
+        : transformWithRowsOfNumbers(
+            reference.fx,
+            edit,
+            rest: reference.pose,
+            called: 'reference:',
+          );
+    final effects = effectsWithRowsOfNumbers(this.effects, edit, paper: paper);
+    return identical(transform, transformTrack) &&
+            identical(sound, seSound) &&
+            identical(tag, seNameTag) &&
+            identical(file, reference?.fx) &&
+            identical(effects, this.effects)
+        ? this
+        : copyWith(
+            transformTrack: transform,
+            seSound: sound,
+            seNameTag: tag,
+            mediaReference: reference?.copyWith(fx: file),
+            effects: effects,
+          );
+  }
 
   /// [posedOn]: the canvas it is posed on, where its holder knows it
   /// ([TransformTrack.toJson]).
@@ -1173,19 +1214,28 @@ bool laneIsWrittenHeld(Iterable<MapEntry<int, TimelineExposure>> entries) {
 /// sheets, the drawings in the order they first come in (a cut's cels are
 /// numbered so: 「A25end」) —, or null where it shows none. A block that
 /// shows a cel again, by hand or as a repeat, brings no new one.
-FrameId? lastCelShownFirstIn(Layer layer) {
+FrameId? lastCelShownFirstIn(Layer layer) =>
+    celsFirstShownIn(layer).lastOrNull?.cel;
+
+/// A cel a lane shows, and the frame its lane first shows it at.
+typedef CelFirstShown = ({FrameId cel, int at});
+
+/// The cels [layer]'s lane shows, in the order they first come in, each
+/// where it first does — a block that shows a cel again, by hand or as a
+/// repeat, brings no new one. The same list for the same layer.
+List<CelFirstShown> celsFirstShownIn(Layer layer) =>
+    _celsShown[layer] ??= _celsShownOf(layer);
+
+final Expando<List<CelFirstShown>> _celsShown = Expando('cels a lane shows');
+
+List<CelFirstShown> _celsShownOf(Layer layer) {
   final shown = <FrameId>{};
-  FrameId? last;
-  for (final exposure in layer.timeline.values) {
-    final cel = exposure.frameId;
-    if (exposure.isDrawing &&
-        !exposure.ghost &&
-        cel != null &&
-        shown.add(cel)) {
-      last = cel;
-    }
-  }
-  return last;
+  return frozenList([
+    for (final MapEntry(key: at, value: exposure) in layer.timeline.entries)
+      if (exposure.frameId case final cel?
+          when exposure.isDrawing && !exposure.ghost && shown.add(cel))
+        (cel: cel, at: at),
+  ]);
 }
 
 /// Whether [layer] is a PICTURE row with no picture — an image row whose
@@ -1352,47 +1402,6 @@ SplayTreeMap<int, TimelineExposure> _deriveTimeline(List<Frame> frames) {
   return timeline;
 }
 
-/// Raw parse of one timeline item.
-class _RawTimelineItem {
-  const _RawTimelineItem({
-    required this.index,
-    required this.frameId,
-    required this.length,
-    this.ghostOf,
-    this.startEdge = TimelineRunEdgeMark.none,
-    this.endEdge = TimelineRunEdgeMark.none,
-    this.breakdownMarks = const {},
-    this.markers = const {},
-    this.mirrorMarkers = const {},
-    this.memo,
-    this.instruction,
-  });
-
-  final int index;
-  final FrameId frameId;
-  final int length;
-  final TimelineRunEdgeGhost? ghostOf;
-  final TimelineRunEdgeMark startEdge;
-  final TimelineRunEdgeMark endEdge;
-  final Map<int, InbetweenMark> breakdownMarks;
-
-  /// The block's markers (I-186) — carried here for [memo]'s reason.
-  final Map<int, BlockMarker> markers;
-
-  /// The synced rows' markers on the block (I-186-Q4), for the same reason.
-  final Map<FrameId, Map<int, BlockMarker>> mirrorMarkers;
-
-  /// The block's memo. [TimelineExposure.toJson] writes it, so a decoder
-  /// that skipped the key silently threw away every memo the user typed
-  /// the moment the project was reopened.
-  final ExposureMemo? memo;
-
-  /// The block's instruction — a direction row's span (R27). Carried here
-  /// for [memo]'s reason: a decoder that skipped it would drop every span
-  /// on reopening.
-  final ExposureInstruction? instruction;
-}
-
 /// The timeline entries as the FILE spells them, validated and keyed by
 /// index — both spellings (a list of `{index, exposure}` pairs, and an
 /// object keyed by index) read into one map here so the walk below sees
@@ -1408,11 +1417,11 @@ class _RawTimelineItem {
 /// wrote it ([UnreadTimelineEntry]). ↩️🗣️It was refused, and the whole file
 /// with it, till -Q6 (12-10).
 ({
-  SplayTreeMap<int, _RawTimelineItem> items,
+  SplayTreeMap<int, TimelineExposure> items,
   List<UnreadTimelineEntry> unread,
 })
 _rawTimelineItems(Object? json) {
-  final items = SplayTreeMap<int, _RawTimelineItem>();
+  final items = SplayTreeMap<int, TimelineExposure>();
   final unread = <UnreadTimelineEntry>[];
   final taken = <int>{};
 
@@ -1439,44 +1448,12 @@ _rawTimelineItems(Object? json) {
     // ([TimelineRunEdgeMark.fromJson]) — so none is what the next rederive
     // lays there too (card files-open-across-versions-from-the-public-
     // release ⓒ2, 유저 12-09).
-    final ghostOfJson = exposureJson['ghostOf'];
-    final ghostOf = TimelineRunEdgeGhost.fromJsonOrNull(ghostOfJson);
-    if (ghostOfJson != null && ghostOf == null) {
+    final ghostOf = exposureJson['ghostOf'];
+    if (ghostOf != null &&
+        TimelineRunEdgeGhost.fromJsonOrNull(ghostOf) == null) {
       return;
     }
-    final frameIdJson = exposureJson['frameId'];
-    if (frameIdJson == null) {
-      throw const FormatException(
-        'Drawing timeline exposure requires frameId.',
-      );
-    }
-    final length = exposureJson['length'];
-    if (length is! int || length < 1) {
-      throw const FormatException(
-        'Drawing timeline exposure requires a positive length.',
-      );
-    }
-    items[index] = _RawTimelineItem(
-      index: index,
-      frameId: FrameId.fromJson(frameIdJson as Map<String, dynamic>),
-      length: length,
-      ghostOf: ghostOf,
-      startEdge: TimelineRunEdgeMark.fromJsonOrNone(exposureJson['startEdge']),
-      endEdge: TimelineRunEdgeMark.fromJsonOrNone(exposureJson['endEdge']),
-      breakdownMarks: TimelineExposure.breakdownMarksFromJson(exposureJson),
-      markers: TimelineExposure.markersFromJson(exposureJson),
-      mirrorMarkers: TimelineExposure.mirrorMarkersFromJson(exposureJson),
-      memo: exposureJson['memo'] == null
-          ? null
-          : ExposureMemo.fromJson(
-              exposureJson['memo'] as Map<String, dynamic>,
-            ),
-      instruction: exposureJson['instruction'] == null
-          ? null
-          : ExposureInstruction.fromJson(
-              exposureJson['instruction'] as Map<String, dynamic>,
-            ),
-    );
+    items[index] = TimelineExposure.fromJson(exposureJson);
   }
 
   if (json is List<dynamic>) {
@@ -1498,53 +1475,20 @@ _rawTimelineItems(Object? json) {
   return (items: items, unread: unread);
 }
 
-/// The frames a drawing entry covers: its length, never past the start of
-/// the next one — the invariant that outranks the file, because a file
-/// that says otherwise draws two cels on one frame.
-int _drawingLength(List<_RawTimelineItem> rawItems, int at) {
-  final item = rawItems[at];
-  return at + 1 < rawItems.length
-      ? math.min(item.length, rawItems[at + 1].index - item.index)
-      : item.length;
-}
-
-/// The entry one raw item decodes to, [length] already resolved.
-TimelineExposure _exposureFromRawItem(
-  _RawTimelineItem item, {
-  required int length,
-}) {
-  final authored = item.ghostOf == null;
-  var exposure = TimelineExposure.drawing(
-    item.frameId,
-    length: length,
-    ghostOf: item.ghostOf,
-    // A ghost never carries marks: it is a property's output.
-    startEdge: authored ? item.startEdge : TimelineRunEdgeMark.none,
-    endEdge: authored ? item.endEdge : TimelineRunEdgeMark.none,
-  );
-  if (item.breakdownMarks.isNotEmpty) {
-    // copyWith normalizes (sorts, clamps to the length).
-    exposure = exposure.copyWith(breakdownMarks: item.breakdownMarks);
-  }
-  // Ghosts never carry a memo ([TimelineExposure]'s contract): they
-  // are rederived on every edit, so a memo there would not survive
-  // the next write anyway.
-  if (item.memo != null && authored) {
-    exposure = exposure.copyWith(memo: () => item.memo);
-  }
-  // Nor markers, for the same reason (copyWith normalizes them as it does
-  // the dots).
-  if (item.markers.isNotEmpty && authored) {
-    exposure = exposure.copyWith(markers: item.markers);
-  }
-  if (item.mirrorMarkers.isNotEmpty && authored) {
-    exposure = exposure.copyWith(mirrorMarkers: item.mirrorMarkers);
-  }
-  // Nor an instruction, for the same reason.
-  if (item.instruction != null && authored) {
-    exposure = exposure.copyWith(instruction: () => item.instruction);
-  }
-  return exposure;
+/// [entries] none past the start of the next one — the invariant that
+/// outranks the file, because a file that says otherwise draws two cels on
+/// one frame.
+SplayTreeMap<int, TimelineExposure> _noneOverTheNext(
+  SplayTreeMap<int, TimelineExposure> entries,
+) {
+  final starts = entries.keys.toList(growable: false);
+  return SplayTreeMap.of({
+    for (final (at, MapEntry(key: start, value: entry))
+        in entries.entries.indexed)
+      start: at + 1 < starts.length && starts[at + 1] - start < entry.length!
+          ? entry.copyWith(length: starts[at + 1] - start)
+          : entry,
+  });
 }
 
 /// The frames of [layer] that [ids] name, in their order — null where one
@@ -1566,18 +1510,8 @@ List<Frame>? framesNamed(Layer layer, Iterable<FrameId> ids) {
   List<UnreadTimelineEntry> unread,
 })
 _timelineFromJson(Object? json) {
-  final read = _rawTimelineItems(json);
-  final rawItems = read.items.values.toList(growable: false);
-  return (
-    timeline: SplayTreeMap.of({
-      for (final (at, item) in rawItems.indexed)
-        item.index: _exposureFromRawItem(
-          item,
-          length: _drawingLength(rawItems, at),
-        ),
-    }),
-    unread: read.unread,
-  );
+  final (:items, :unread) = _rawTimelineItems(json);
+  return (timeline: _noneOverTheNext(items), unread: unread);
 }
 
 /// A timeline entry of a type this build has no word for — a newer

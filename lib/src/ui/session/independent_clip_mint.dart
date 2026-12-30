@@ -1,6 +1,7 @@
 import '../../core/progress_share.dart';
 import '../../models/audio_clip.dart';
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/conte/conte_ink_keys.dart'
     show conteHandwritingOfACopy, conteInkRowKey;
 import '../../models/cut.dart';
@@ -402,22 +403,26 @@ void carryBakedPictures({
   required Cut cut,
   required LayerId to,
   required Map<FrameId, FrameId> minted,
-  required CopiedPicture? Function(FrameId source) pictureOf,
+  required CopiedPicture? Function(PictureId source) pictureOf,
 }) => carryPictures(
   store: store,
-  sources: minted.entries,
+  sources: [
+    for (final MapEntry(key: source, value: copy) in minted.entries)
+      for (final picture in _picturesCopiedTo(project, cut, to, copy))
+        (picture.of(source), picture),
+  ],
   // 🚨A picture is kept at ITS CUT's canvas size, or its cel opens BLANK
   // and the first stroke saves the blank over it — the D5 loss the load
   // heal exists for (`_healStaleCelSizes`). A copy can come from a cut,
   // or a project (I-7), of another size. It keeps its canvas numbers,
   // as a pasted layer's transform does (`LayerCopyPayload.transformTrack`
   // — 「the numbers travel」).
-  pictureOf: (minted) => pictureOf(minted.key)?.laidOn(cut.canvasSize),
-  keyOfCopy: (minted) => project.brushFrameKeyForCut(cut, to, minted.value),
+  pictureOf: (minted) => pictureOf(minted.$1)?.laidOn(cut.canvasSize),
+  keyOfCopy: (minted) => project.brushFrameKeyForCut(cut, to, minted.$2),
   // A cel pasted on its own row, its source not drawn over since, is its
   // source's picture as it stands; one pasted from anywhere else is only
   // stored.
-  sourceKey: (minted) => project.brushFrameKeyForCut(cut, to, minted.key),
+  sourceKey: (minted) => project.brushFrameKeyForCut(cut, to, minted.$1),
 );
 
 /// 🚨★★★A COPY MADE BESIDE ITS SOURCE TAKES THE PICTURE THROUGH THE STORE
@@ -441,13 +446,25 @@ void copyBakedPictures({
   required ({Cut cut, LayerId row}) to,
 }) {
   for (final MapEntry(key: source, value: copy) in minted.entries) {
-    store.copyCel(
-      project.brushFrameKeyForCut(from.cut, from.row, source),
-      project.brushFrameKeyForCut(to.cut, to.row, copy),
-      canvasSize: to.cut.canvasSize,
-    );
+    for (final picture in _picturesCopiedTo(project, to.cut, to.row, copy)) {
+      store.copyCel(
+        project.brushFrameKeyForCut(from.cut, from.row, picture.of(source)),
+        project.brushFrameKeyForCut(to.cut, to.row, picture),
+        canvasSize: to.cut.canvasSize,
+      );
+    }
   }
 }
+
+/// The pictures the cel [copy] of [row] in [cut] holds, as many as its
+/// source did when it was copied — read off the copy as the project lists
+/// it by now: the splice put it there, and its source may be gone.
+Iterable<PictureId> _picturesCopiedTo(
+  ProjectAccess project,
+  Cut cut,
+  LayerId row,
+  FrameId copy,
+) => picturesOfCelOn((project.cutById(cut.id) ?? cut).layers.byId(row), copy);
 
 /// The panels [row]'s 겸용 copies were born showing its pictures in
 /// ([panels]: each panel, and the cel of [row] whose picture it is —
@@ -490,12 +507,14 @@ void givePanelsTheirPictures({
 /// lifted the original — the picture nowhere but in the undo (card
 /// an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read,
 /// 검증/메인PC's reading, 관제: 「③에서 잘라내기를 맨 앞에」).
-Map<FrameId, CopiedPicture> picturesShownBy({
+Map<PictureId, CopiedPicture> picturesShownBy({
   required BrushFrameStore store,
   required Iterable<Frame> cels,
-  required BrushFrameKey Function(FrameId cel) keyOf,
+  required BrushFrameKey Function(PictureId picture) keyOf,
 }) => {
-  for (final cel in cels) cel.id: ?store.pictureForACopy(keyOf(cel.id)),
+  for (final cel in cels)
+    for (final picture in picturesOf(cel))
+      picture: ?store.pictureForACopy(keyOf(picture)),
 };
 
 /// A drawing a copy reads the picture of ([picturesShownBy]): the cut it is
@@ -514,13 +533,18 @@ typedef DrawingShown = ({Cut cut, LayerId row, FrameId cel});
 WorkAhead picturesShownAhead({
   required BrushFrameStore store,
   required Iterable<DrawingShown> drawings,
-  required BrushFrameKey Function(Cut cut, LayerId row, FrameId cel) keyOf,
+  required BrushFrameKey Function(Cut cut, LayerId row, PictureId picture)
+  keyOf,
 }) {
   final shown = drawings.toList();
   return (report) async {
     final thawed = [
       for (final (:cut, :row, :cel) in shown)
-        store.thawAhead(keyOf(cut, row, cel), canvasSize: cut.canvasSize),
+        for (final picture in picturesOfCelOn(cut.layers.byId(row), cel))
+          store.thawAhead(
+            keyOf(cut, row, picture),
+            canvasSize: cut.canvasSize,
+          ),
     ];
     for (final (index, thaw) in thawed.indexed) {
       await thaw;

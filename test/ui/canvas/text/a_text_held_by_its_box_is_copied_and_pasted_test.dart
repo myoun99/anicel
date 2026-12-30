@@ -5,6 +5,7 @@ import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cel_text.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/project.dart';
@@ -296,7 +297,7 @@ void main() {
           trackId: textToolSecondKey.trackId,
           cutId: textToolSecondKey.cutId,
           layerId: twin,
-          frameId: textToolSecondFrameId,
+          pictureId: const PictureId.first(textToolSecondFrameId),
         ),
       ),
       textToolSecondKey,

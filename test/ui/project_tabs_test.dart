@@ -642,7 +642,7 @@ void main() {
       return project.brushFrameKeyForCut(
         project.requireActiveCut,
         selection.layerId,
-        selection.frameId,
+        selection.pictureId,
       );
     }
 
@@ -790,7 +790,7 @@ void main() {
       first.brushFrameKeyForCut(
         first.requireActiveCut,
         drawn.layerId,
-        drawn.frameId,
+        drawn.pictureId,
       ),
     )!;
     final key = timesheetInkPageKey(first.requireActiveCut.id, 0);

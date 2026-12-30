@@ -1,15 +1,11 @@
-import 'dart:io';
 import 'dart:typed_data';
 
-import '../../native/app_file.dart';
 import '../media/media_byte_source.dart';
+import '../media/medium_file.dart' show writtenWhole;
+import '../persistence/copy_out.dart';
 import 'conform_pcm_codec.dart';
 import 'conform_pcm_stream.dart' show onAWorkerReading;
 import 'wav16_header.dart';
-
-/// Uncompressed bytes moved per copy. Big enough that the syscalls are not
-/// the cost, small enough that an hour of dialogue never lands in memory.
-const int _copyBytes = 512 * 1024;
 
 /// Writes the conform [conformNow] answers to [destinationPath] as a plain
 /// 16-bit WAV — the file any audio tool opens.
@@ -28,7 +24,8 @@ const int _copyBytes = 512 * 1024;
 /// 🚨**And it STREAMS.** An hour of stereo dialogue at 48kHz is 691MB of
 /// PCM; building the WAV in memory would have re-created, in a brand new
 /// place, the exact allocation the carry and staging rounds spent
-/// themselves removing. One 512KB buffer crosses, however long the take.
+/// themselves removing. One buffer crosses ([copyOut]), however long the
+/// take.
 ///
 /// ⛔The header comes from [wav16HeaderBytes] rather than being written
 /// here. That function exists because「the app writes a WAV」has to be one
@@ -86,38 +83,28 @@ bool _write(MediaByteSource source, String destinationPath) {
   } on Object {
     return false;
   }
-  final out = AppFile.openSync(destinationPath, mode: FileMode.write);
   // ⚠️ONE reader for the whole copy: a framed conform's reader keeps the
   // block it decoded, and a fresh read per chunk would open the entry and
   // decode the block a chunk straddles once for each side of it.
   final reader = source.openWindowReader();
   try {
-    out.writeFromSync(
-      wav16HeaderBytes(
-        dataBytes: header.dataBytes,
-        sampleRate: header.sampleRate,
-        channels: header.channels,
-      ),
-    );
-    final buffer = Uint8List(_copyBytes);
-    var at = 0;
-    while (at < header.dataBytes) {
-      final want = header.dataBytes - at < _copyBytes
-          ? header.dataBytes - at
-          : _copyBytes;
-      final got = reader.readIntoSync(buffer, ConformHeader.length + at, want);
-      if (got <= 0) {
-        // The conform is shorter than its own header claims. What is
-        // written so far is honest audio; the caller is told it failed so
-        // nothing presents a truncated file as a finished export.
-        return false;
-      }
-      out.writeFromSync(buffer, 0, got);
-      at += got;
-    }
+    return writtenWhole(destinationPath, (out) {
+      out.writeFromSync(
+        wav16HeaderBytes(
+          dataBytes: header.dataBytes,
+          sampleRate: header.sampleRate,
+          channels: header.channels,
+        ),
+      );
+      // Shorter than its own header claims, it is no finished export, and
+      // the caller is told so.
+      return copyOut(out, (
+        length: header.dataBytes,
+        readInto: (buffer, at, size) =>
+            reader.readIntoSync(buffer, ConformHeader.length + at, size),
+      ));
+    });
   } finally {
     reader.close();
-    out.closeSync();
   }
-  return true;
 }

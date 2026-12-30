@@ -877,10 +877,12 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       again,
       compared: waited,
     );
-    _handedOver(
-      [...handed, if (!waited) ...last],
-      again,
-      erases: laid == GpuBlend.erase,
+    unawaited(
+      _handedOver(
+        [...handed, if (!waited) ...last],
+        again,
+        erases: laid == GpuBlend.erase,
+      ),
     );
     return [...handed, ...last];
   }
@@ -908,6 +910,51 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       _againOf(dabs, laid),
       compared: true,
     );
+  }
+
+  /// [changedStrokeTiles] with no wait for the GPU here: laid on their way
+  /// and told what each is, as pen-up's are ([promoteStrokeTiles]) — and
+  /// answered once they are told, so what is answered is what a landing
+  /// compared would have left. For who lays a stroke over turns
+  /// (`strokeLandedOverTurns`).
+  ///
+  /// ⚠️Where any of them was not told — a pile the engine refused, its
+  /// device gone — the stroke is laid once more compared: that one waits
+  /// here, and says why, aloud, where tiles nothing was put in would be
+  /// handed on in silence.
+  Future<List<PromotedStrokeTile>> changedStrokeTilesOnceTold({
+    required BitmapSurface base,
+    required BrushBlendMode mode,
+    required bool erase,
+    List<BrushDab>? dabs,
+  }) async {
+    final laid = engineBlendModeOf(mode, erase: erase);
+    final asks = _asksOf(_landsOver(base, laid), base);
+    final again = _againOf(dabs, laid);
+    final landed = _laidLast(asks, laid, again, compared: false);
+    await _handedOver(landed, again, erases: laid == GpuBlend.erase);
+    final ledger = EngineTileLedger.instance;
+    if (landed.any((one) => one.tile.inkWithNoWait == null)) {
+      for (final one in landed) {
+        ledger.retire(one.tile);
+      }
+      return _laidLast(asks, laid, again, compared: true);
+    }
+    final changed = <PromotedStrokeTile>[];
+    for (final one in landed) {
+      final told = ledger.toldInPlaceOf(one.tile);
+      if (told == null) {
+        changed.add(one);
+        continue;
+      }
+      // Its slot goes now: a landing compared took none for it.
+      ledger.retire(one.tile);
+      final under = base.tileAt(one.coord);
+      if (under != null && !identical(told, under)) {
+        changed.add(PromotedStrokeTile(one.coord, told, one.revision));
+      }
+    }
+    return changed;
   }
 
   /// The coordinates the stroke lands at over [base] — none where it piled
@@ -961,12 +1008,12 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// device go with them, and what each is beside the tile it landed on
   /// told, with no wait ([EngineTileLedger.toldOf]) — shown till then as
   /// the stroke showed its cel under the pen: [erases] where the engine lays
-  /// it with its eraser, which adds no ink.
-  void _handedOver(
+  /// it with its eraser, which adds no ink. Done once all are told.
+  Future<void> _handedOver(
     List<PromotedStrokeTile> handed,
     LandsAgain? again, {
     required bool erases,
-  }) {
+  }) async {
     if (handed.isEmpty) {
       return;
     }
@@ -978,9 +1025,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     if (again != null) {
       ledger.makesAgain(tiles, again);
     }
-    unawaited(
-      ledger.toldOf(tiles, by: _engineStroke!.toldOf, erases: erases),
-    );
+    await ledger.toldOf(tiles, by: _engineStroke!.toldOf, erases: erases);
   }
 
   /// [plan]'s dab reached every tile its clip covers: each touched, at a

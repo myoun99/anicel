@@ -352,6 +352,32 @@ final class EngineStackScreen {
     target.kept = stack.keptAs(held);
   }
 
+  /// Whether [target] shows [parts] already, [laid] as [showStack] lays them
+  /// — it would draw nothing more there, a move uncovering texels it draws
+  /// —, over all the texels `holding` names: what a frame drawn ahead is put
+  /// up by (`ScreenTexture.putUpAhead`).
+  static bool isShownOn(
+    List<ScreenStackPart> parts,
+    GpuSurface target,
+    (int, int) size,
+    ({
+      double devicePixelRatio,
+      (int, int) corner,
+      (int, int, int, int) holding,
+    })
+    laid,
+  ) {
+    final (:devicePixelRatio, :corner, :holding) = laid;
+    final (columns, rows) = size;
+    final asked = _within(holding, (0, 0, columns, rows));
+    final (moved: _, lent: _, :drawn, :held) = (_Stacked(
+      size,
+      devicePixelRatio,
+      corner,
+    )..lay(parts)).toShow(target.kept, null, asked);
+    return drawn.isEmpty && _within(asked, held) == asked;
+  }
+
   /// The texels a target [kept] says it holds of a stack's frames
   /// ([GpuSurface.kept]), [left, top, right, bottom) — null where it says
   /// none: never shown on, or a frame given up on it.
@@ -1274,12 +1300,10 @@ int _texels(List<(int, int, int, int)> boxes) => boxes.fold(
 const int screenLaysKeptApart = 256;
 
 /// WHERE A KEPT FRAME WAS MADE AGAIN, LAY BY LAY: each lay numbered from
-/// one, the newest [_kept] of them held with the world pixels each made
+/// one, the newest [screenLaysKeptApart] of them held with the world pixels each made
 /// again — null, all of them.
 final class _Lays {
-  static const int _kept = screenLaysKeptApart;
-
-  final List<({int lay, Rect? where})> _newest = [];
+  final _newest = TheNewest<({int lay, Rect? where})>(screenLaysKeptApart);
 
   /// The lay made last, by number; none yet, 0.
   int get last => _last;
@@ -1289,7 +1313,7 @@ final class _Lays {
   /// of it where null.
   void made(Rect? where) {
     _last += 1;
-    keepTheNewest(_newest, (lay: _last, where: where), _kept);
+    _newest.add((lay: _last, where: where));
   }
 
   /// The world pixels made again by the lays after [lay]: empty where
@@ -1300,11 +1324,10 @@ final class _Lays {
       return null;
     }
     Rect? again;
-    for (final made in _newest) {
-      if (made.lay <= lay) {
-        continue;
-      }
-      final where = made.where;
+    // Numbered one after another: those after [lay] are the last of them.
+    for (final (lay: _, :where) in _newest.skip(
+      _newest.length - (_last - lay),
+    )) {
       if (where == null) {
         return null;
       }

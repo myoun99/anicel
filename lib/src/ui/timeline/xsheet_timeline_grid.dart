@@ -72,7 +72,6 @@ import 'held_hover.dart';
 import 'timeline_frame_hover.dart';
 import 'timeline_frame_grid_stack.dart';
 import 'timeline_grid_sheet.dart';
-import 'timeline_layer_controls_row.dart';
 import '../layout/device_grid_scroll_controller.dart';
 import 'frame_ruler_view.dart';
 import 'timeline_grid_hooks.dart';
@@ -579,14 +578,6 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
 
   @override
   List<TimelineDisplayRow> get drawnRows => _dragRows;
-
-  /// The row's fold twirl — [timelineGroupFoldFor] bound to this grid's hooks.
-  TimelineGroupFold _groupFoldFor(TimelineDisplayRow row) =>
-      timelineGroupFoldFor(
-        row: row,
-        attachGroups: widget.hooks.attachGroups,
-        onToggle: widget.hooks.onToggleGroupFold,
-      );
 
   /// The display entries of the pass in flight, for the drag's row → slot
   /// conversion (see [effectHeaderRowsOf]).

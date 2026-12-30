@@ -8,12 +8,14 @@ import '../core/signed_memo.dart';
 import '../models/app_camera_look_settings.dart';
 import '../models/brush_frame_cache_invalidation.dart';
 import '../models/brush_frame_key.dart';
+import '../models/conte_group.dart' show contePanelsOf, storyboardLayerForCut;
 import '../models/cut.dart';
 import '../models/cut_id.dart';
 import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_id.dart';
 import '../models/project_background.dart';
+import '../models/storyboard_coverage.dart';
 import '../native/qa_memory.dart';
 import '../services/cut_frame_composite_plan.dart' show layerColorOfRow;
 import '../services/playback/editor_cache_invalidation_hub.dart';
@@ -69,6 +71,28 @@ typedef StoryboardThumbnailKey = ({
 /// 것」), under the same budget: a cel's picture is a view of the drawings
 /// that re-renders on demand as a panel's is.
 typedef CelPictureKey = ({BrushFrameKey cel, int width});
+
+/// Which of its cut's panels a picture is of: the drawing the panel is of,
+/// and which of that drawing's panels it is, counted from the cut's front —
+/// what stays the panel's own while an edge moves it to another frame.
+typedef _Panel = ({FrameId? drawing, int nth});
+
+/// What a panel's picture was made of ([StoryboardCutThumbnailStore._madeOf]),
+/// and the panel it was made for — null for a frame no panel opens at.
+@immutable
+final class _PanelMade {
+  const _PanelMade({required this.of, required this.panel});
+
+  final Object of;
+  final _Panel? panel;
+
+  /// The panel is told by what it is made of and the frame it is kept at.
+  @override
+  bool operator ==(Object other) => other is _PanelMade && other.of == of;
+
+  @override
+  int get hashCode => of.hashCode;
+}
 
 /// The resolver the storyboard's rows and the conte's page ask while they
 /// PAINT — only for what their window shows, saying how many device pixels
@@ -326,7 +350,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// Each cel's edits, as [_editGenerations] counts its cut's: a cel's
   /// picture is drawn again when ITS pixels change, never for a stroke on
   /// another cel of its cut.
-  final Map<(LayerId, FrameId), int> _celGenerations = {};
+  final Map<(LayerId, PictureId), int> _celGenerations = {};
   bool _disposed = false;
 
   /// Whether a picture a surface asked for is still to come: a render runs
@@ -376,6 +400,13 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// width until it does — 유저 2026-09-25 took exactly that as the cost of
   /// the answer (「확대한 직후 잠깐 이전 해상도가 보였다가 선명해진다」), and
   /// it is never an empty cell for a frame.
+  ///
+  /// 🚨And a panel MOVED to a frame it has no picture at shows the one it
+  /// showed last (card a-panel-behind-a-dragged-edge-shows-no-picture-till-
+  /// let-go, 2026-12-28). A picture is kept by its frame, and a panel behind a
+  /// dragged edge stands on another at every step — while no picture is made
+  /// till the hand is up (`PanelPictures.giveWay`): it stood empty for as long
+  /// as the drag.
   ui.Image? thumbnailFor(
     Cut cut,
     int frameIndex, {
@@ -393,18 +424,72 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
       ),
     );
     // Asked for: to the young end of the eviction order.
-    _pictures
-      ..want(key, _madeOf(pictured), () => _rendered(pictured, key))
-      ..use(key);
-    return _pictures.imageOf(key) ??
-        _pictures.sharpestOf(
-          (held) =>
-              held is StoryboardThumbnailKey &&
-              held.cutId == key.cutId &&
-              held.frameIndex == key.frameIndex &&
-              held.region == key.region,
-        );
+    _pictures.use(key);
+    final of = _madeOf(pictured);
+    final image = _pictures.imageOf(key);
+    final held = _pictures.heldAt(key) as _PanelMade?;
+    // ⚡Which panel it is is asked only of a picture to be made again: with a
+    // film of 350 cuts on screen every one of them asks at every paint.
+    if (held != null && held.of == of) {
+      return image;
+    }
+    final panel = _panelsOf(pictured)[frameIndex];
+    _pictures.want(
+      key,
+      _PanelMade(of: of, panel: panel),
+      () => _rendered(pictured, key),
+    );
+    return held != null && held.panel == panel
+        ? image
+        : _standInFor(key, panel);
   }
+
+  /// What shows for [key], a picture of [panel], till it lands: the panel's
+  /// own at that frame at another width; then the one the panel showed last,
+  /// as wide if there is one; then whatever that frame has — a panel given another drawing where it
+  /// stands. ⛔In that order: the frame a dragged panel comes to may hold the
+  /// picture of the panel that stood there.
+  ui.Image? _standInFor(StoryboardThumbnailKey key, _Panel? panel) =>
+      _pictures.bestOf((other, at, width, usedAt) {
+        if (other is! StoryboardThumbnailKey || other.cutId != key.cutId) {
+          return null;
+        }
+        final itsFrame =
+            other.frameIndex == key.frameIndex && other.region == key.region;
+        final itsOwn = (at as _PanelMade).panel == panel;
+        if (itsOwn && itsFrame) {
+          return (3, width);
+        }
+        // The camera's view and a canvas it sweeps are two pictures; a swept
+        // canvas moves with its panel, and is one picture still.
+        final itsKind = (other.region == null) == (key.region == null);
+        if (panel != null && itsOwn && itsKind) {
+          return (other.width == key.width ? 2 : 1, usedAt);
+        }
+        return itsFrame ? (0, width) : null;
+      });
+
+  /// Each panel of [cut] by the frame its picture is of
+  /// ([storyboardCellPictureFrame]) — read once a cut, which never changes.
+  static Map<int, _Panel> _panelsOf(Cut cut) {
+    final kept = _panels[cut];
+    if (kept != null) {
+      return kept;
+    }
+    final conteStart = storyboardConteStart(
+      storyboardLayerForCut(cut)?.timeline,
+    );
+    final seen = <FrameId?, int>{};
+    return _panels[cut] = {
+      for (final cell in contePanelsOf(cut))
+        storyboardCellPictureFrame(cell, conteStart: conteStart): (
+          drawing: cell.frameId,
+          nth: seen.update(cell.frameId, (nth) => nth + 1, ifAbsent: () => 0),
+        ),
+    };
+  }
+
+  static final Expando<Map<int, _Panel>> _panels = Expando('panels by frame');
 
   /// The cached picture of [cel] of [cut] for a surface drawing it
   /// [shownHeight] device pixels tall, seen at [frameIndex] — as
@@ -455,7 +540,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
             (error, stack),
             library: 'storyboard thumbnails',
             doing:
-                'rendering the picture of cel ${key.cel.frameId.value} of '
+                'rendering the picture of cel ${key.cel.pictureId.value} of '
                 'row ${key.cel.layerId.value} in cut ${cut.id.value}',
             of: (cut: cut, frameIndex: frameIndex),
           );

@@ -16,8 +16,11 @@ import '../../models/se_name_tag.dart' show SeNameTag;
 import '../../models/track_transform_lane_carrier.dart';
 import '../../models/transform_track.dart';
 import '../../services/fx_plugins/fx_plugin_outcomes.dart';
-import 'effect_lane_policy.dart' show effectGroupLaneId, effectPropertyLanes;
+import '../session/lane_edit_subject.dart' show rowLaneKeysOf;
+import '../session/lane_homes.dart' show rowLaneExpression;
+import 'effect_lane_policy.dart' show effectPropertyLanes, parseEffectLaneId;
 import 'memo_token.dart' show ByList, BySet;
+import 'number_lane.dart' show withNumberLanes;
 import 'property_lane_model.dart';
 import 'reference_lane_policy.dart'
     show referenceGroupHeader, referenceGroupLaneId, referencePropertyLanes;
@@ -273,9 +276,8 @@ List<PropertyLaneRow> propertyLanesForRow({
     return effectPropertyLanes(
       layer.effects,
       cutRows: rows,
-      isExpanded: (effectId) => expandedGroupKeys.contains(
-        laneGroupKey(layer.id, effectGroupLaneId(effectId)),
-      ),
+      isExpanded: (header) =>
+          expandedGroupKeys.contains(laneGroupKey(layer.id, header)),
       valueAt: source == null
           ? null
           : (effectId, parameterId, time) {
@@ -314,97 +316,124 @@ List<PropertyLaneRow> propertyLanesForRow({
     );
   }
 
-  switch (layer.kind) {
-    case LayerKind.camera:
-      throw ArgumentError.value(
-        layer.kind,
-        'layer',
-        'a camera row reads its cut — ask timelineLanesForLayer',
-      );
-    case LayerKind.se:
-      // The row's sound leads the SE twirl-down (the row's main tool); the
-      // name tag sits below, collapsed by default.
-      //
-      // R5 #7: the NAME TAG group is no effect. The row simply HAS one, the
-      // way it has a transform track. I-140: so does its 「오디오」 group,
-      // where its waveform lane stood. And its transform is the tag's pose,
-      // a member of it ([SeNameTagPose], audio-fx-grows-like-the-pros-Q3 ·
-      // Q4). ↩️R5 #7 stood the tag beside a Transform group of its own.
-      final nameTag = layer.seNameTag ?? const SeNameTag();
-      return [
-        if (trackId == null)
-          ...seSoundPropertyLanes(
-            layer.seSound,
-            expanded: expandedGroupKeys.contains(
-              laneGroupKey(layer.id, seSoundGroupLaneId),
+  List<PropertyLaneRow> lanesOfItsKind() {
+    switch (layer.kind) {
+      case LayerKind.camera:
+        throw ArgumentError.value(
+          layer.kind,
+          'layer',
+          'a camera row reads its cut — ask timelineLanesForLayer',
+        );
+      case LayerKind.se:
+        // The row's sound leads the SE twirl-down (the row's main tool); the
+        // name tag sits below, collapsed by default.
+        //
+        // R5 #7: the NAME TAG group is no effect. The row simply HAS one, the
+        // way it has a transform track. I-140: so does its 「오디오」 group,
+        // where its waveform lane stood. And its transform is the tag's pose,
+        // a member of it ([SeNameTagPose], audio-fx-grows-like-the-pros-Q3 ·
+        // Q4). ↩️R5 #7 stood the tag beside a Transform group of its own.
+        final nameTag = layer.seNameTag ?? const SeNameTag();
+        return [
+          if (trackId == null)
+            ...seSoundPropertyLanes(
+              layer.seSound,
+              expanded: expandedGroupKeys.contains(
+                laneGroupKey(layer.id, seSoundGroupLaneId),
+              ),
+              soundAt: source == null
+                  ? null
+                  : (time) {
+                      final at = _sourceAtTime(source, time);
+                      return (sound: at.layer.seSound, time: at.time);
+                    },
             ),
-            soundAt: source == null
-                ? null
-                : (time) {
-                    final at = _sourceAtTime(source, time);
-                    return (sound: at.layer.seSound, time: at.time);
-                  },
+          ...layerEffectLanes(),
+          ...seNameTagPropertyLanes(
+            nameTag,
+            expanded: expandedGroupKeys.contains(
+              laneGroupKey(layer.id, seNameTagGroupLaneId),
+            ),
+            resolveAt: (frameIndex) {
+              final at =
+                  source?.call(frameIndex) ?? (layer: layer, frame: frameIndex);
+              return (at.layer.seNameTag ?? const SeNameTag()).resolveAt(
+                at.frame,
+              );
+            },
+            pose: (
+              track: layer.transformTrack,
+              enabled: layer.transformEnabled,
+              basis: transformBasisChip,
+              lanes: [
+                for (final lane in layerTransformLanes())
+                  if (!lane.isGroupHeader) lane,
+              ],
+            ),
           ),
-        ...layerEffectLanes(),
-        ...seNameTagPropertyLanes(
-          nameTag,
-          expanded: expandedGroupKeys.contains(
-            laneGroupKey(layer.id, seNameTagGroupLaneId),
-          ),
-          resolveAt: (frameIndex) {
-            final at =
-                source?.call(frameIndex) ?? (layer: layer, frame: frameIndex);
-            return (at.layer.seNameTag ?? const SeNameTag()).resolveAt(
-              at.frame,
-            );
-          },
-          pose: (
-            track: layer.transformTrack,
-            enabled: layer.transformEnabled,
-            basis: transformBasisChip,
-            lanes: [
-              for (final lane in layerTransformLanes())
-                if (!lane.isGroupHeader) lane,
-            ],
-          ),
-        ),
-      ];
-    case LayerKind.adjustment:
-      // R6b: an adjustment row has no picture to move, so its twirl-down is
-      // the Effects groups alone — its whole content.
-      return layerEffectLanes();
-    case LayerKind.transition:
-      // Nothing to twirl down ([rowTwirlsLanes] said so before here): the
-      // row carries transition spans and no authoring of its own inside a
-      // cut. A lane here would be a second place to edit what the global
-      // axis owns.
-      return const [];
-    case LayerKind.unread:
-      // A row of a kind this build has no word for has nothing here to
-      // set ([rowTwirlsLanes] said so before here): it is only deleted
-      // (🗣️-Q4 12-10).
-      return const [];
-    case LayerKind.animation:
-    case LayerKind.image:
-    case LayerKind.storyboard:
-    case LayerKind.instruction:
-    // A folder's FX lanes ARE layer lanes (R27 #26 asked for the layer lane
-    // grammar verbatim; now it is literally the same code path).
-    case LayerKind.folder:
-      // R9 #24: the list IS the pipeline — further from the row means
-      // applied later. Effects first, then Transform at the bottom, which
-      // is both AE's twirl-down (Masks → Effects → Transform) and what this
-      // app already DOES: the pose wraps the draw while the effect filters
-      // sit inside it, so the transform is genuinely last. Only the reading
-      // order was upside down.
-      //
-      // A row that shows a file has its reference fx before them all.
-      return [
-        ...referenceLanes(),
-        ...layerEffectLanes(),
-        ...collapsibleTransformGroup(layerTransformLanes()),
-      ];
+        ];
+      case LayerKind.adjustment:
+        // R6b: an adjustment row has no picture to move, so its twirl-down is
+        // the Effects groups alone — its whole content.
+        return layerEffectLanes();
+      case LayerKind.transition:
+        // Nothing to twirl down ([rowTwirlsLanes] said so before here): the
+        // row carries transition spans and no authoring of its own inside a
+        // cut. A lane here would be a second place to edit what the global
+        // axis owns.
+        return const [];
+      case LayerKind.unread:
+        // A row of a kind this build has no word for has nothing here to
+        // set ([rowTwirlsLanes] said so before here): it is only deleted
+        // (🗣️-Q4 12-10).
+        return const [];
+      case LayerKind.animation:
+      case LayerKind.image:
+      case LayerKind.storyboard:
+      case LayerKind.instruction:
+      // A folder's FX lanes ARE layer lanes (R27 #26 asked for the layer lane
+      // grammar verbatim; now it is literally the same code path).
+      case LayerKind.folder:
+        // R9 #24: the list IS the pipeline — further from the row means
+        // applied later. Effects first, then Transform at the bottom, which
+        // is both AE's twirl-down (Masks → Effects → Transform) and what this
+        // app already DOES: the pose wraps the draw while the effect filters
+        // sit inside it, so the transform is genuinely last. Only the reading
+        // order was upside down.
+        //
+        // A row that shows a file has its reference fx before them all.
+        return [
+          ...referenceLanes(),
+          ...layerEffectLanes(),
+          ...collapsibleTransformGroup(layerTransformLanes()),
+        ];
+    }
   }
+
+  /// The number at [place] of what lane [laneId] goes by, at rail [frame] —
+  /// at the frame its group is read at there, as the lane's value is.
+  double? numberAt(String laneId, int place, int frame) {
+    final basis = switch (parseEffectLaneId(laneId)?.effectId) {
+      final id? =>
+        layer.effects.where((effect) => effect.id == id).firstOrNull?.basis,
+      null =>
+        transformPropertyOfLaneId(laneId) == null
+            ? null
+            : layer.transformBasis,
+    };
+    final at = source!(basis == null ? frame : shownFrame(basis, frame));
+    return rowLaneExpression(
+      rowLaneKeysOf(at.layer),
+      laneId,
+    )?.numberAt(place, at.frame.toDouble());
+  }
+
+  return withNumberLanes(
+    lanesOfItsKind(),
+    numberAt: source == null ? null : numberAt,
+    isOpen: (laneId) =>
+        expandedGroupKeys.contains(laneGroupKey(layer.id, laneId)),
+  );
 }
 
 /// Where a lane on a row reads its value at [time] — a frame, or between

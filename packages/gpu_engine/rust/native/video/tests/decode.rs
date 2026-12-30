@@ -21,7 +21,7 @@ use oracle::TempFile;
 use video::decode::{
     qa_video_decode_close, qa_video_decode_close_all, qa_video_decode_colours, qa_video_decode_frame,
     qa_video_decode_info, qa_video_decode_last_error, qa_video_decode_open, qa_video_decode_open_nv12,
-    qa_video_decode_open_span, qa_video_decode_supported,
+    qa_video_decode_open_span, qa_video_decode_open_span_nv12, qa_video_decode_supported,
 };
 use video::colour;
 use video::export::{
@@ -551,6 +551,29 @@ fn a_span_reads_as_the_movie_it_holds_plain_or_framed() {
     }
 }
 
+// What a piece of a carried movie is cut from: its own 4:2:0, out of the
+// span the project keeps it in, is what the file on disk hands.
+#[test]
+fn a_span_hands_the_movies_own_yuv_as_its_file_does() {
+    let _turn = one_at_a_time();
+    let Some((path, bytes)) = laid_movie() else { return };
+    let whole = read_nv12(path.path());
+    assert!(!whole.1.is_empty(), "LIVENESS — the file hands frames");
+    let (plain, offset) = between_junk("plain-nv12", bytes);
+    let framed_blob = oracle::framed(bytes, 4096);
+    let (framed, framed_offset) = between_junk("framed-nv12", &framed_blob);
+    for (archive, offset, length, is_framed) in
+        [(&plain, offset, bytes.len(), false), (&framed, framed_offset, framed_blob.len(), true)]
+    {
+        let archive = CString::new(archive.path().to_str().expect("UTF-8")).expect("no NUL");
+        // SAFETY: a NUL-terminated path.
+        let handle = unsafe {
+            qa_video_decode_open_span_nv12(archive.as_ptr(), offset, length as i64, i32::from(is_framed))
+        };
+        assert!(all_nv12(handle) == whole, "framed {is_framed}: the span hands what the file hands");
+    }
+}
+
 #[test]
 fn a_failure_says_why() {
     let _turn = one_at_a_time();
@@ -665,7 +688,12 @@ fn write_named(name: &str, (width, height): (usize, usize), colours: [i32; 4], f
 /// The movie at `path` opened for its NV12: the four it names, and every
 /// frame.
 fn read_nv12(path: &std::path::Path) -> ([i32; 4], Vec<Vec<u8>>) {
-    let handle = open_nv12(path);
+    all_nv12(open_nv12(path))
+}
+
+/// The four the movie open at `handle` names and every frame of its NV12,
+/// read — and closed.
+fn all_nv12(handle: i32) -> ([i32; 4], Vec<Vec<u8>>) {
     assert!(handle > 0, "it opens for its NV12: {}", error());
     let mut colours = [0; 4];
     // SAFETY: room for the four.

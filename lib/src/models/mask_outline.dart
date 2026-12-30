@@ -2,7 +2,8 @@ import '../core/collection_equality.dart';
 import '../core/frozen_collections.dart';
 import 'canvas_point.dart';
 import 'canvas_shape_kind.dart';
-import 'property_track.dart' show KeyValueSpace;
+import 'drawn_value.dart';
+import 'property_track_cut.dart' show sameNumber;
 
 /// What a mask is drawn as ([EffectKind.mask]) — the words of its Shape
 /// menu, in order, each by the canvas's own shape gesture ([drawnBy]).
@@ -48,11 +49,13 @@ enum MaskShape {
 /// (0.5, 0.5) its bottom right, before the box is turned — so the mask's
 /// centre, width, height and rotation carry every shape alike, whatever it
 /// is drawn as, and a key of the one moves none of the other.
-final class MaskPath {
+final class MaskPath implements DrawnValue {
   MaskPath(Iterable<CanvasPoint> points) : points = frozenList([...points]);
 
+  const MaskPath._none() : points = const [];
+
   /// No corner: a mask that covers nothing.
-  static final MaskPath none = MaskPath(const []);
+  static const MaskPath none = MaskPath._none();
 
   final List<CanvasPoint> points;
 
@@ -60,19 +63,28 @@ final class MaskPath {
   MaskPath withPoint(int index, CanvasPoint point) =>
       MaskPath([...points]..[index] = point);
 
-  /// Every corner [t] of its way from [a] to [b] — between two of one count.
-  /// Two of different counts have no corner to walk to: [a] holds till the
+  /// Every corner [t] of its way — between two of one count. Two of
+  /// different counts have no corner to walk to: this one holds till the
   /// next key, as a menu's word does.
-  static MaskPath lerp(MaskPath a, MaskPath b, double t) {
-    if (a.points.length != b.points.length) {
-      return a;
+  @override
+  MaskPath towards(covariant MaskPath next, double t) {
+    if (points.length != next.points.length) {
+      return this;
     }
     return MaskPath([
-      for (final (at, point) in a.points.indexed)
-        CanvasPoint.lerp(point, b.points[at], t),
+      for (final (at, point) in points.indexed)
+        CanvasPoint.lerp(point, next.points[at], t),
     ]);
   }
 
+  @override
+  bool isAbout(covariant MaskPath other) => listsMatch(
+    points,
+    other.points,
+    (one, other) => sameNumber(one.x, other.x) && sameNumber(one.y, other.y),
+  );
+
+  @override
   List<double> toJson() => [
     for (final point in points) ...[point.x, point.y],
   ];
@@ -98,12 +110,6 @@ final class MaskPath {
   @override
   String toString() => 'MaskPath(${points.length} corners)';
 }
-
-/// A mask path's [KeyValueSpace]: corner by corner ([MaskPath.lerp]) — and
-/// no third outline has a place between two of them.
-const KeyValueSpace<MaskPath> maskPathKeySpace = KeyValueSpace(
-  lerp: MaskPath.lerp,
-);
 
 /// How a mask joins what the masks before it leave of the picture — the
 /// words of its Mode menu, in order, After Effects' own.

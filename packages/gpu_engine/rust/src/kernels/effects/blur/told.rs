@@ -18,16 +18,13 @@ use crate::kernels::shared::{LUMA_WGSL, WIDE_WGSL, words_buffer};
 
 /// The words of each law: the paper's left, top, right and bottom, and its
 /// own.
-const DISPLACED_WORDS: usize = 9;
+const DISPLACED_WORDS: usize = 11;
 const MATTED_WORDS: usize = 11;
 const TEXTURED_WORDS: usize = 7;
 /// Those the app names a texture by: its own, then its light's.
 const TEXTURED_NAMED: usize = TEXTURED_WORDS + LIGHT_WORDS;
 /// How many numbers a pixel has a name for (channel.wgsl).
 const CHANNELS: u32 = 10;
-/// What one pixel of the most it moves a pixel is in a displacement's words:
-/// 2^32 of a 65535th.
-const A_PIXEL: u32 = 65537;
 
 /// What a row's picture tells a pass to make of each pixel.
 #[derive(Clone)]
@@ -65,12 +62,11 @@ impl Told {
     pub(crate) fn reads(&self, put: [i32; 4]) -> [i32; 4] {
         match self {
             // From anywhere on the paper, what is off it too.
-            Self::Displaced([left, top, right, bottom, .., 1]) => {
+            Self::Displaced([left, top, right, bottom, .., 1, _, _]) => {
                 [*left, *top, *right, *bottom].map(|side| side as i32)
             }
-            // And the next pixel, which it reads between.
-            Self::Displaced([_, _, _, _, _, across, _, down, _]) => {
-                let [x, y] = [*across, *down].map(|most| ((most as i32).unsigned_abs() / A_PIXEL) as i32 + 2);
+            Self::Displaced([.., across, down]) => {
+                let [x, y] = [*across, *down].map(|far| far as i32);
                 [put[0] - x, put[1] - y, put[2] + x, put[3] + y]
             }
             Self::Matted(_) => put,
@@ -98,10 +94,11 @@ fn read<const WORDS: usize>(words: &[u32], by: fn([u32; WORDS]) -> Option<Told>)
 }
 
 /// `words` as displaced.wgsl may run them: none where it goes by no number
-/// there is.
+/// there is, or a pixel is read, as they say, from 2^20 pixels off.
 fn displaced(words: [u32; DISPLACED_WORDS]) -> Option<Told> {
-    let [.., x, _, y, _, past] = words;
-    (x < CHANNELS && y < CHANNELS && past <= 1).then_some(Told::Displaced(words))
+    let [.., x, _, y, _, past, across, down] = words;
+    let near = across.max(down) < 1 << 20;
+    (x < CHANNELS && y < CHANNELS && past <= 1 && near).then_some(Told::Displaced(words))
 }
 
 /// `words` as matted.wgsl may run them: none where it goes by no number there

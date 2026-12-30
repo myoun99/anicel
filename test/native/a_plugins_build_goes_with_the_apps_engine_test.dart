@@ -128,6 +128,7 @@ void main() {
       read,
       picture: (left: 0, top: 0, width: 1, height: 1),
       paperOnTheGrid: (0, 0),
+      paper: const CanvasSize(width: 1, height: 1),
     );
   }
 

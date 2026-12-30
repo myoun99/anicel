@@ -44,7 +44,7 @@ void main() {
     trackId: TrackId('mf-track'),
     cutId: CutId('mf-cut'),
     layerId: layerId,
-    frameId: frameId,
+    pictureId: PictureId.first(frameId),
   );
 
   /// How far the row lies from where it is drawn: what shows in the middle
@@ -118,7 +118,7 @@ void main() {
     await tester.pumpAndSettle();
     await openThePadsKeyboard(tester);
     await tester.enterText(
-      find.byKey(const ValueKey<String>('canvas-viewport-zoom-input')),
+      find.byKey(const ValueKey<String>('canvas-viewport-zoom-label-input')),
       '$percent',
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);

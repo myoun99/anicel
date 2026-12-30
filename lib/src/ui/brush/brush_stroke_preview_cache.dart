@@ -15,7 +15,6 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/rgba_image_bytes.dart';
-import '../../native/app_gpu_engine.dart' show appGpuEngine;
 import '../../native/app_kernels_ahead.dart' show onceTheAppIsLetGo;
 import '../../native/engine_tile_ledger.dart';
 import '../../native/lost_screen.dart';
@@ -215,14 +214,12 @@ Future<Uint8List> bakeBrushStrokeSample(
   int width,
   int height,
 ) async {
-  final engine = appGpuEngine;
   final landed = await strokeLandedOverTurns(
     BitmapSurface(
       canvasSize: CanvasSize(width: width, height: height),
       pasteboardReach: PasteboardReach.none,
     ),
     brushStrokeSampleDabs(settings, width, height),
-    done: engine.done,
   );
   final ledger = EngineTileLedger.instance;
   try {

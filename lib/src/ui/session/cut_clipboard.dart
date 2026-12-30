@@ -15,8 +15,6 @@ import '../../services/commands/cut_insertion.dart'
     show BlockEdges, CutLanding, cutLandingInBlock, noBlockEdges;
 import '../../services/commands/link_mirror.dart' show linksWithinBlock;
 import '../../services/commands/track_rows_laid.dart' show trackRowsLaid;
-import '../../services/media/media_byte_source.dart' show MediaByteSource;
-import '../../services/persistence/media_staging_store.dart';
 import '../../services/project_lookup.dart' show cutPositionOf;
 import '../../services/wait_window.dart' show drawingsOf;
 import 'cut_copies.dart';
@@ -52,16 +50,15 @@ class CutClipboard implements BringsMedia {
     required StoryboardRows storyboardRows,
     required CutPlacement placement,
     required RenderCaches renderCaches,
-    required Future<MediaByteSource> Function(String poolPath) mediaBytesOf,
-    required MediaStagingStore staging,
+    required MediaCrossing crossing,
   }) : _board = board,
        _project = project,
        _changes = changes,
        _cutVerbs = cutVerbs,
        _storyboardRows = storyboardRows,
        _placement = placement,
-       _mediaBytesOf = mediaBytesOf,
-       _staging = staging,
+       _crossing = crossing,
+       _held = HeldArrival(crossing),
        _copies = CutCopies(project: project, renderCaches: renderCaches);
 
   /// The app's cut board ([CutBoard]) — every open project's clipboard
@@ -80,17 +77,15 @@ class CutClipboard implements BringsMedia {
   /// Where a paste lands with no band: where a new cut would.
   final CutPlacement _placement;
 
-  /// Where this project keeps a medium's bytes ([CopiedNames.bytesOf]).
-  final Future<MediaByteSource> Function(String poolPath) _mediaBytesOf;
-
-  /// Where a paste from another project stages the media it carries in.
-  final MediaStagingStore _staging;
+  /// The road what a copy names takes to another project, and what a paste
+  /// here lands with comes by.
+  final MediaCrossing _crossing;
 
   /// What a cut shows, taken and put down ([CutCopies]).
   final CutCopies _copies;
 
   /// What a wait held for the next paste of the board's copy.
-  final HeldArrival _held = HeldArrival();
+  final HeldArrival _held;
 
   /// Whether the hand holds cuts — what a paste puts down.
   bool get holdsCuts => _board._copy != null;
@@ -184,8 +179,7 @@ class CutClipboard implements BringsMedia {
       from: this,
       cuts: copied,
       edges: edges,
-      names: namesOfACopy(
-        project: _project.repository.requireProject(),
+      names: _crossing.namesOf(
         media: {
           for (final row in rows) ...{
             ?row.mediaReference?.assetPath,
@@ -200,7 +194,6 @@ class CutClipboard implements BringsMedia {
           for (final row in rows)
             ...termsSpelledBy(row.timeline.values, row.instructions.values),
         },
-        bytesOf: _mediaBytesOf,
       ),
     );
   }
@@ -252,16 +245,13 @@ class CutClipboard implements BringsMedia {
   /// (F-53: every wait has one).
   @override
   bool get pasteMustHoldMedia =>
-      _held.mustHold(_board._copy, _project.repository.requireProject());
+      _held.mustHold(_board._copy);
 
   /// Holds them — as carries of THIS project's own, staged before anything
-  /// records them ([holdCarriedMediaOf]) — for the next paste of the copy.
+  /// records them ([MediaCrossing.holdCarried]) — for the next paste of the
+  /// copy.
   @override
-  Future<void> holdWhatThePasteBrings() => _held.hold(
-    _board._copy,
-    _project.repository.requireProject(),
-    _staging,
-  );
+  Future<void> holdWhatThePasteBrings() => _held.hold(_board._copy);
 
   bool get canPaste => holdsCuts && _landing != null;
 
@@ -324,8 +314,8 @@ class CutClipboard implements BringsMedia {
       from._copiesOf(cuts),
       trackRows: [...rows.seLayers, rows.transitionLayer],
     );
-    if (_held.mustHold(copy, project)) {
-      await _held.hold(copy, project, _staging);
+    if (_held.mustHold(copy)) {
+      await _held.hold(copy);
     }
     // ⚠️Mine: a cut split out is the cut it was, in a project of its own —
     // not a copy beside it, so it keeps its name (I-227, card line).
@@ -357,12 +347,9 @@ class CutClipboard implements BringsMedia {
     bool keepNames = false,
     void Function(Map<String, String> respell)? laidFirst,
   }) {
-    final arrival = _held.arrivalFor(
-      copy,
-      _project.repository.requireProject(),
-    );
+    final arrival = _held.arrivalFor(copy);
     _project.historyManager.runAsOneStep('Paste cuts', () {
-      landArrival(_project, arrival);
+      _crossing.land(arrival);
       laidFirst?.call(arrival.respell);
       final made = <CutId>[];
       final block = [for (final cut in copy.cuts) cut.source];

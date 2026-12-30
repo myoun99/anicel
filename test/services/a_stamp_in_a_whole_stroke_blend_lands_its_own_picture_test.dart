@@ -131,7 +131,7 @@ void main() {
         surface: surface,
         sequence: BrushDabSequence([dab]),
         layerId: key.layerId,
-        frameId: key.frameId,
+        pictureId: key.pictureId,
         blendMode: mode,
       );
 
@@ -178,7 +178,7 @@ void main() {
             surface: surface,
             sequence: BrushDabSequence([stamp], opacity),
             layerId: key.layerId,
-            frameId: key.frameId,
+            pictureId: key.pictureId,
             blendMode: mode,
           ).afterSurface;
       final ceiling = laid(dab, 0.5);
@@ -208,7 +208,7 @@ void main() {
       surface: surface,
       sequence: BrushDabSequence([dab], 0.5),
       layerId: key.layerId,
-      frameId: key.frameId,
+      pictureId: key.pictureId,
     );
 
     expect(

@@ -44,8 +44,9 @@ import '../../services/media/media_preset_sync.dart';
 import '../../services/media/sheet_photo_edits.dart';
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/media_facts.dart';
+import '../../services/media/project_media_sources.dart' show stillTheFileKept;
 import '../../services/persistence/asked_of_the_disk.dart'
-    show filesThere, lastWrittenHere;
+    show FileWeight, filesThere, filesWeighed, lastWrittenHere;
 import '../../services/persistence/media_staging_store.dart';
 import '../../services/project_lookup.dart'
     show mediaKindCanCarrySound, requireLayer, requireLayerAnywhere;
@@ -53,6 +54,7 @@ import '../audio/audio_conform_store.dart';
 import 'media_fingerprint_ledger.dart';
 import 'project_file.dart';
 import 'session_roles.dart';
+import 'what_a_copy_brings.dart' show MediaCrossing;
 
 /// One kind of the pool's — its files, or its folders — seen at one level
 /// of it, with those a drag [carried] (F-702 ④).
@@ -118,6 +120,7 @@ class MediaPool {
     required ChangeSink changes,
     required ProjectFile file,
     required MediaStagingStore staging,
+    required MediaCrossing crossing,
     required AudioConformStore conforms,
     required MediaFingerprintLedger fingerprints,
     required SheetPhotoEdits sheetPhotos,
@@ -127,6 +130,7 @@ class MediaPool {
        _changes = changes,
        _file = file,
        _staging = staging,
+       _crossing = crossing,
        _conforms = conforms,
        _fingerprints = fingerprints,
        _sheetPhotos = sheetPhotos,
@@ -137,6 +141,7 @@ class MediaPool {
   final ChangeSink _changes;
   final ProjectFile _file;
   final MediaStagingStore _staging;
+  final MediaCrossing _crossing;
   final AudioConformStore _conforms;
   final MediaFingerprintLedger _fingerprints;
 
@@ -325,6 +330,44 @@ class MediaPool {
     _carriesToHold(arriving),
     onProgress: onProgress,
   );
+
+  /// Where a medium's bytes are — the project's own copy first
+  /// (`ProjectFile.holdMediaBytes`).
+  Future<HeldMediaBytes> holdBytes(String path) => _file.holdMediaBytes(path);
+
+  /// The entries [from] lists at [paths] recorded in this pool, as a cut
+  /// split out into a project of its own brings its media ([MediaCrossing]):
+  /// what [from] carries comes as this project's own carry, its bytes read
+  /// where [from] keeps them, whatever became of the file it was imported
+  /// from; what [from] points at, as the same file. What this pool lists
+  /// already stays its own.
+  ///
+  /// 🗣️I-156-Q5 (유저 2026-11-04: 「품은 데이터를 옮겨 품는다 … 품은거는
+  /// 항상 뭘하든 품은 데이터를 읽는것임」; 2026-12-29: 「참조된 파일을 새
+  /// 프로젝트하면 같은파일 참조하게 독립적으로 만들면되니」).
+  ///
+  /// [onCarrying] hears the bytes as they come; [refused] is told of a
+  /// carried one that did not, and why.
+  Future<void> takeFrom(
+    MediaPool from,
+    Iterable<String> paths, {
+    void Function(double fraction)? onCarrying,
+    void Function(String poolPath, String why)? refused,
+  }) async {
+    final names = from._crossing.namesOf(
+      media: paths.map(normalizedMediaPath),
+    );
+    final arrival = _crossing.arrivalOf(
+      names,
+      held: await _crossing.holdCarried(
+        names,
+        onProgress: onCarrying,
+        refused: refused,
+      ),
+    );
+    _crossing.land(arrival);
+    _changes.notifyChanged();
+  }
 
   /// What a company's [paper] needs to print in this project (🗣️I-197-Q1:
   /// 「쓰는 프로젝트에 사본」): the paper on its picture as the pool spells
@@ -1119,8 +1162,28 @@ class MediaPool {
     for (final newPath in moves.values) {
       _conforms.invalidate(newPath);
     }
+    // The carries' names go along untouched — the matcher accepts a
+    // candidate only when its identity matches the one recorded for the
+    // missing asset, so the bytes are the same bytes, under the name they
+    // already have ([mintMediaCarry]) — with the date of the file they are
+    // read from now ([stillTheFileKept]). The by-hand relink above cannot
+    // say that, and carries anew.
+    final carriedAs = {
+      for (final asset in mediaAssets)
+        if ((asset.carriedAs, moves[asset.path]) case (
+          final carried?,
+          final newPath?,
+        ))
+          asset.path: (
+            token: carried.token,
+            modified: readMediaModified(newPath),
+          ),
+    };
     final made = _relinkedWithTheSheets(
-      () => _project.cutCommandCoordinator.relinkMediaAssets(moves),
+      () => _project.cutCommandCoordinator.relinkMediaAssets(
+        moves,
+        carriedAs: carriedAs,
+      ),
     );
     // 🚨 The fingerprints follow, or the next save erases the very facts
     // this relink was decided by — the store is keyed by path and the save
@@ -1128,12 +1191,6 @@ class MediaPool {
     // exactly once per asset and only on the machine that imported it.
     // ⛔Only the moves the pool took: a refused one moved nothing, and its
     // destination may be another asset's, whose facts these would replace.
-    //
-    // The carries go along untouched — the matcher accepts a candidate only
-    // when its identity matches the one recorded for the missing asset, so
-    // the bytes are the same bytes, under the name they already have
-    // ([mintMediaCarry]). The by-hand relink above cannot say that, and
-    // carries anew.
     _fingerprints.moveMediaFingerprints(made);
     unawaited(refreshMediaExistence());
     _changes.notifyChanged();
@@ -1338,12 +1395,28 @@ class MediaPool {
       },
       null => await filesThere(paths),
     };
+    // The carried ones whose bytes the project has lost, by their paths:
+    // read off the file they were taken from, while it is that file.
+    final lost = {
+      for (final asset in pool)
+        if (asset.carried &&
+            there.containsKey(asset.path) &&
+            !_file.projectHoldsMediaBytes(asset.path))
+          asset.path: asset.keptFrom,
+    };
+    final now = lost.isEmpty
+        ? const <String, FileWeight>{}
+        : await filesWeighed([...lost.keys]);
+    final another = {
+      for (final MapEntry(key: path, value: weight) in now.entries)
+        if (!stillTheFileKept(weight, lost[path])) path,
+    };
     if (_disposed) {
       return false;
     }
     // Asked again meanwhile, the next one's answer is the one that stands.
     if (!_sweepDue) {
-      _landSweep(pool, there);
+      _landSweep(pool, there, another);
     }
     return true;
   }
@@ -1353,12 +1426,18 @@ class MediaPool {
   bool _disposed = false;
 
   /// What the pool says of [pool]'s files, [there] holding those a sweep
-  /// found ([filesThere]).
-  void _landSweep(List<MediaAsset> pool, Map<String, DateTime?> there) {
+  /// found ([filesThere]) and [another] those that are not the file a lost
+  /// carry was taken from ([stillTheFileKept]): nothing is left to read it
+  /// from.
+  void _landSweep(
+    List<MediaAsset> pool,
+    Map<String, DateTime?> there,
+    Set<String> another,
+  ) {
     final missing = <String>{};
     final modified = <String, DateTime>{};
     for (final asset in pool) {
-      if (!there.containsKey(asset.path)) {
+      if (!there.containsKey(asset.path) || another.contains(asset.path)) {
         // The import original leaving is NOT "missing" for an asset whose
         // bytes the project holds — deleting the original is the very act
         // carrying exists to survive. Probing only the path put the "File
@@ -1475,7 +1554,15 @@ class MediaPool {
     ]);
     _project.cutCommandCoordinator.updateMediaAssets([
       for (final asset in pool)
-        if (asset.path == path) asset.copyWith(carriedAs: carriedAs) else asset,
+        if (asset.path == path)
+          asset.copyWith(
+            carriedAs: carriedAs,
+            // Of the file carried now, which may have changed since the pool
+            // pointed at it.
+            identity: readMediaIdentity(path),
+          )
+        else
+          asset,
     ], description: 'Register media in project');
     _changes.notifyChanged();
     return true;

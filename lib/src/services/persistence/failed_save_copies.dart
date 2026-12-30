@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'dart:isolate';
 
+import '../../core/on_a_worker.dart';
 import '../../core/path_names.dart';
 import 'anicel_file_service.dart';
 import 'session_scratch.dart';
@@ -45,7 +45,7 @@ final class FailedSaveCopies {
     final neighbour =
         '$destination.tmp-${DateTime.now().microsecondsSinceEpoch}';
     try {
-      await Isolate.run(() {
+      await onAnIsolateOfItsOwn(() {
         File(copyPath).copySync(neighbour);
       });
       await AnicelFileService.replaceWithRetry(File(neighbour), destination);

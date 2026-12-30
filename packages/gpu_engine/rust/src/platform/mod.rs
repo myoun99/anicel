@@ -83,15 +83,16 @@ pub(crate) use self::unsignalled::{Signal, signalled};
 #[cfg(windows)]
 pub(crate) use self::windows::{AskedAnywhere, Signal, signalled};
 pub(crate) use native::{
-    adapter_luid, asking_the_driver_of, buffer_apart, device_went_by, video_memory, views_held,
+    adapter_luid, asking_the_driver_of, buffer_apart, video_memory, views_held,
 };
 
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use crate::device::{Engine, Sent, WAIT_LIMIT, answered_within, let_go_unwaited};
+use crate::device::{Engine, Sent, answered_within, let_go_unwaited, open_limit};
 use crate::fail;
+use crate::kernels::composite::Lent;
 
 /// Where the GPU is waited for by wgpu alone (`windows::Signal`): no screen
 /// here is put up by a present of wgpu's, the one call of ours that a wait
@@ -198,7 +199,7 @@ pub extern "C" fn gpu_engine_compile_shaders_as(model: u32) {
 }
 
 /// The adapters the engine may open on, through the platform's backend —
-/// asked of the driver within [`WAIT_LIMIT`], or none and why
+/// asked of the driver within [`open_limit`], or none and why
 /// ([`answered_within`]: the driver lists them inside
 /// `enumerate_adapters`, whose future is ready already, as it opens a
 /// device). 🗣️관제 2026-11-25 13:17 (card
@@ -207,7 +208,7 @@ pub extern "C" fn gpu_engine_compile_shaders_as(model: u32) {
 /// 2026-11-25.
 pub(crate) fn adapters(instance: &wgpu::Instance) -> Option<Vec<wgpu::Adapter>> {
     let asked = instance.clone();
-    match answered_within(WAIT_LIMIT, move || {
+    match answered_within(open_limit(), move || {
         pollster::block_on(asked.enumerate_adapters(native::BACKENDS))
     }) {
         Ok(adapters) => Some(adapters),
@@ -223,7 +224,7 @@ pub(crate) fn adapters(instance: &wgpu::Instance) -> Option<Vec<wgpu::Adapter>> 
 /// GPUs, the driver of the one the app never draws on too.
 pub(crate) fn adapter_of(instance: &wgpu::Instance, luid: u64) -> Option<Option<wgpu::Adapter>> {
     let asked = instance.clone();
-    match answered_within(WAIT_LIMIT, move || native::adapter_of(&asked, luid)) {
+    match answered_within(open_limit(), move || native::adapter_of(&asked, luid)) {
         Ok(adapter) => Some(adapter),
         Err(why) => fail(format!("the driver did not open adapter {luid:#x}: {why}")),
     }
@@ -358,8 +359,8 @@ pub(crate) fn within_budget(used: u64, budget: Option<u64>, grows: u64) -> bool 
 /// 장치가 왜 다시시작되었는지는 알수있게. 사용자는 앱 원인인지 다른건지
 /// 모르니까 어느정도는 투명하게. 물론 확실하게 모를 가능성 높으니 그 경우
 /// 가능성높은 원인을 알려주도록」 — so a cause is named only where something
-/// says it: the platform, of a device its driver took ([`device_went_by`]),
-/// or wgpu, of one it gave up itself (`Engine::went_by`). This one is
+/// says it: the platform, of a device its driver took ([`DriverAsked`]),
+/// or wgpu, of one it gave up itself (`Refusals::went_by`). This one is
 /// where nothing does.
 ///
 /// ⚠️The numbers are the ABI's: Dart names them in this order
@@ -377,17 +378,22 @@ pub const WENT_BY_RESET: u32 = 4;
 pub const WENT_BY_DRIVER: u32 = 5;
 
 /// What asks a device's driver whether it took the device
-/// ([`asking_the_driver_of`]) — waiting on nothing, from whatever thread
-/// asks. Why it did is [`device_went_by`]'s to say.
-pub(crate) type DriverAsked = Box<dyn Fn() -> bool + Send>;
+/// ([`asking_the_driver_of`]), and why where it did (`WENT_*`) — waiting
+/// on nothing, from whatever thread asks.
+pub(crate) type DriverAsked = Box<dyn Fn() -> Option<u32> + Send>;
 
 /// A texture kernels write — and, where the platform shares textures,
 /// Flutter shows.
 pub struct Surface {
     pub(crate) texture: wgpu::Texture,
-    shared: native::SharedHandle,
+    /// What Flutter opens it by — none for a shot's, which nothing shows
+    /// ([`Surface::of_a_shot`]).
+    shared: Option<native::SharedHandle>,
     /// By whom it is read beneath the app's window (under.rs).
     beneath: under::ReadBeneath,
+    /// The spare a shot's texture is, back with the engine's as the surface
+    /// is let go of.
+    _spare: Option<Lent<wgpu::Texture>>,
 }
 
 /// The format of a surface of BGRA or RGBA 8-bit unorm texels.
@@ -489,6 +495,43 @@ mod laid_tests {
 
 impl Surface {
     fn new(engine: &Engine, width: u32, height: u32, format: wgpu::TextureFormat, laid: Laid) -> Option<Self> {
+        Self::made_of(engine, width, height, format)?;
+        match native::create(engine.device(), width, height, format, laid) {
+            Ok((texture, shared)) => {
+                Some(Self { texture, shared: Some(shared), beneath: Default::default(), _spare: None })
+            }
+            Err(error) => fail(error),
+        }
+    }
+
+    /// A surface a frame is shown on to be copied from — a picture for a
+    /// file, a panel's —, which nothing else shows: a texture of the
+    /// engine's own, one of its spares (`Engine::shots`), holding what the
+    /// last shot left there: a shot is shown over all of it.
+    ///
+    /// ↩️A screen's own till 2026-12-29, made and let go of a frame: memory
+    /// the platform shares is a heap of its own each, and on Android a
+    /// buffer of the system's. 🔬144 frames of 2340 × 1654, the Surface,
+    /// profile: 3.25 s as PNGs and 2.27 as a movie, 3.10 and 2.10 with one
+    /// kept (card an-exports-frames-take-the-gpus-memory-anew-each).
+    fn of_a_shot(engine: &Engine, width: u32, height: u32, format: wgpu::TextureFormat) -> Option<Self> {
+        Self::made_of(engine, width, height, format)?;
+        let most = engine.device().limits().max_texture_dimension_2d;
+        if width.max(height) > most {
+            return fail(format!("a {width} × {height} surface, past the device's {most} texels a side"));
+        }
+        let spare = engine.shots.of_a_shot(engine, (width, height), format);
+        Some(Self {
+            texture: spare.texture().clone(),
+            shared: None,
+            beneath: Default::default(),
+            _spare: Some(spare),
+        })
+    }
+
+    /// Whether a `width` × `height` surface of `format` can be on `engine`:
+    /// none, with why, where it cannot.
+    fn made_of(engine: &Engine, width: u32, height: u32, format: wgpu::TextureFormat) -> Option<()> {
         // Android's window refused one before it was a surface (2026-11-23):
         // an image of no texel is no image to Vulkan or D3D12.
         if width == 0 || height == 0 {
@@ -497,10 +540,18 @@ impl Surface {
         if !stores(engine, format) {
             return fail("this adapter cannot store to bgra8unorm from a compute pass");
         }
-        match native::create(engine.device(), width, height, format, laid) {
-            Ok((texture, shared)) => Some(Self { texture, shared, beneath: Default::default() }),
-            Err(error) => fail(error),
-        }
+        Some(())
+    }
+
+    /// What Flutter shows of it, where that is not the texture the kernels
+    /// write ([`native::SharedHandle::shown`]).
+    fn shown(&self) -> Option<&wgpu::Texture> {
+        self.shared.as_ref()?.shown()
+    }
+
+    /// What Flutter opens it by ([`gpu_engine_surface_handle`]).
+    fn raw(&self) -> *mut c_void {
+        self.shared.as_ref().map_or(std::ptr::null_mut(), native::SharedHandle::raw)
     }
 }
 
@@ -528,6 +579,28 @@ pub unsafe extern "C" fn gpu_engine_surface_new(
     })
 }
 
+/// Makes a `width` × `height` surface of BGRA or RGBA 8-bit unorm texels
+/// for a frame to be shown on and copied from, which nothing else shows
+/// ([`Surface::of_a_shot`]): what lies on it is not said, and a shot is
+/// shown over all of it. Null on failure; see the last error.
+///
+/// # Safety
+/// `engine` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_surface_of_a_shot(
+    engine: *const Engine,
+    width: u32,
+    height: u32,
+    bgra: bool,
+) -> *mut Surface {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    engine.on_thread(|| {
+        Surface::of_a_shot(engine, width, height, surface_format(bgra))
+            .map_or(std::ptr::null_mut(), |surface| engine.hands(surface))
+    })
+}
+
 /// Lets `surface` go on the engine's thread, in its turn, its caller
 /// waiting for none of it: it counts nothing.
 ///
@@ -538,8 +611,8 @@ pub unsafe extern "C" fn gpu_engine_surface_new(
 /// for 213 to 789 ms, six times of seven (검증/서피스).
 ///
 /// # Safety
-/// `surface` came from `gpu_engine_surface_new` and Flutter no longer
-/// shows it.
+/// `surface` came from `gpu_engine_surface_new` or
+/// `gpu_engine_surface_of_a_shot`, and Flutter no longer shows it.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_surface_free(surface: *mut Surface) {
     // SAFETY: see the function's contract.
@@ -580,7 +653,7 @@ pub unsafe extern "C" fn gpu_engine_surface_settle(
 ) {
     // SAFETY: see the function's contract.
     let (engine, made) = unsafe { (&*engine, &*surface) };
-    if made.shared.shown().is_none() {
+    if made.shown().is_none() {
         return;
     }
     // SAFETY: see the function's contract.
@@ -596,7 +669,7 @@ pub unsafe extern "C" fn gpu_engine_surface_settle(
         // SAFETY: live till let go of, behind this (the function's
         // contract).
         let made = unsafe { &*surface };
-        let shown = made.shared.shown()?;
+        let shown = made.shown()?;
         let at = wgpu::Origin3d { x: left, y: top, z: 0 };
         let mut encoder =
             engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
@@ -656,7 +729,8 @@ pub unsafe extern "C" fn gpu_engine_surface_laid_said(
 ) -> usize {
     // SAFETY: see the function's contract.
     let surface = unsafe { &*surface };
-    crate::copy_out(&surface.shared.laid_said(), buffer, capacity)
+    let said = surface.shared.as_ref().map(native::SharedHandle::laid_said).unwrap_or_default();
+    crate::copy_out(&said, buffer, capacity)
 }
 
 /// What Flutter opens the surface by — on Windows, an NT handle; on iOS
@@ -664,12 +738,12 @@ pub unsafe extern "C" fn gpu_engine_surface_laid_said(
 /// handing it to Flutter); on Linux, the `DmaBuf` that describes the
 /// plane; on Android, the AHardwareBuffer the caller does not own
 /// (`GpuEnginePlugin.register` hands Flutter a reference of its own);
-/// null where the platform shares no texture.
+/// null where the platform shares no texture, and for a shot's.
 ///
 /// # Safety
 /// `surface` is live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_surface_handle(surface: *const Surface) -> *mut c_void {
     // SAFETY: see the function's contract.
-    unsafe { &*surface }.shared.raw()
+    unsafe { &*surface }.raw()
 }

@@ -29,7 +29,7 @@ mod screen;
 mod reads;
 
 pub(crate) use screen::ReadBeneath;
-pub use screen::Under;
+pub use screen::{Over, Under};
 #[cfg(all(test, windows))]
 pub(crate) use screen::tests;
 
@@ -216,6 +216,97 @@ pub unsafe extern "C" fn gpu_engine_under_look(engine: *const Engine, under: *mu
         unsafe { &mut *handed.taken() }.look(came);
         Some(())
     });
+}
+
+/// A small picture over the one `under` shows, showing nothing yet: moved
+/// by itself ([`gpu_engine_over_stands`]), nothing drawn for it — or null,
+/// where the platform lays none there; see the last error. Let go of with
+/// [`gpu_engine_over_free`].
+///
+/// 🚨A BRUSH'S OUTLINE, WHICH MOVES WITH EVERY POINT OF THE PEN'S (card
+/// the-line-stands-within-ten-ms-of-the-pen). 🔬Main PC, 2026-12-26, a heavy
+/// cut and the machine under load: moved by a layer of Flutter's it had the
+/// app make a hundred frames a second under the stroke, the pen's points
+/// waited for those, and the line ran 22.7 ms behind the pen where it ran
+/// 17.9 with the outline standing still.
+///
+/// # Safety
+/// `engine` and `under` are live, `under` made on `engine`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_under_over(engine: *const Engine, under: *const Under) -> *mut Over {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    let handed = Sent(under);
+    let made = engine.on_thread(|| {
+        // SAFETY: live, and read by this thread alone (the function's
+        // contract).
+        unsafe { &*handed.taken() }.over(engine)
+    });
+    made.map_or(std::ptr::null_mut(), |made| engine.hands(made))
+}
+
+/// `texels` — `width` by `height` of them, four bytes each: red, green and
+/// blue times their alpha, and that — the picture `over` shows from here on,
+/// wherever it stands. Copied here; waited for by none, a failure the next
+/// done's ([`Engine::posted`]), which tells that it is shown as well.
+///
+/// # Safety
+/// `engine` and `over` are live, `over` of a screen of `engine`'s and let go
+/// of on its thread behind this; `texels` holds as many bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_over_lays(
+    engine: *const Engine,
+    over: *const Over,
+    texels: *const u8,
+    width: u32,
+    height: u32,
+) {
+    // SAFETY: see the function's contract.
+    let (engine, texels) = unsafe {
+        (&*engine, std::slice::from_raw_parts(texels, width as usize * height as usize * 4).to_vec())
+    };
+    let handed = Sent((engine.clone(), over));
+    engine.posted(move || {
+        let (engine, over) = handed.taken();
+        // SAFETY: live till let go of, behind this.
+        unsafe { &*over }.lays(&engine, &texels, (width, height))
+    });
+}
+
+/// `over`'s picture with its corner at (`x`, `y`) of the window's pixels,
+/// from the compositor's next frame on. Whether the compositor took it.
+///
+/// ⚠️On the calling thread, whatever the engine's is at: the pen has moved,
+/// and nothing of the device is asked for it.
+///
+/// # Safety
+/// `over` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_over_stands(over: *const Over, x: i32, y: i32) -> bool {
+    // SAFETY: see the function's contract.
+    unsafe { &*over }.stands(Some((x, y)))
+}
+
+/// `over`'s picture is seen no more, till it stands somewhere again. Whether
+/// the compositor took it. On the calling thread, as
+/// [`gpu_engine_over_stands`].
+///
+/// # Safety
+/// `over` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_over_goes(over: *const Over) -> bool {
+    // SAFETY: see the function's contract.
+    unsafe { &*over }.stands(None)
+}
+
+/// Lets go of `over`, behind what was handed over before.
+///
+/// # Safety
+/// `over` came from [`gpu_engine_under_over`], and is let go of once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_over_free(over: *mut Over) {
+    // SAFETY: see the function's contract.
+    unsafe { let_go_unwaited(over) };
 }
 
 /// Lets go of `under`, behind what was handed over before.

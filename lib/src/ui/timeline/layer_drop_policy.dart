@@ -31,14 +31,15 @@ import '../../models/attached_layer_resolve.dart';
 import '../../models/attached_placement.dart';
 import '../../models/conte_group.dart' show ridesTheConte;
 import '../../models/layer.dart';
-import '../../models/layer_effect.dart' show EffectId;
+import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/new_row_placement.dart';
 import '../../models/timeline_row_address.dart';
 import 'effect_lane_policy.dart' show parseEffectLaneId;
-import 'property_lane_model.dart' show TimelineDisplayRow;
+import 'number_lane.dart' show laneBearing;
+import 'property_lane_model.dart' show PropertyLaneRow, TimelineDisplayRow;
 import 'timeline_drag_preview.dart'
     show MediaPlacementPreview, TimelineDragPreview;
 import 'timeline_row_edges.dart';
@@ -1333,22 +1334,22 @@ int slotForSteps(int index, int steps, int count) {
 /// counted in rail rows, and the two differ exactly when a chain is twirled
 /// open — which is when someone is most likely to be re-ordering it.
 List<({int rowIndex, EffectId effectId})> effectHeaderRowsOf(
-  List<TimelineDisplayRow> rows,
+  List<TimelineDisplayRow?> rows,
   LayerId layerId,
-) {
-  final headers = <({int rowIndex, EffectId effectId})>[];
-  for (var index = 0; index < rows.length; index += 1) {
-    final row = rows[index];
-    final lane = row.lane;
-    if (lane == null || !lane.isGroupHeader || row.layer.id != layerId) {
-      continue;
-    }
-    final parsed = parseEffectLaneId(lane.laneId);
-    if (parsed != null && parsed.parameterId == null) {
-      headers.add((rowIndex: index, effectId: parsed.effectId));
-    }
-  }
-  return headers;
+) => [
+  for (final (index, row) in rows.indexed)
+    if (row != null && row.layer.id == layerId)
+      if (effectHeadedBy(row.lane) case final effectId?)
+        (rowIndex: index, effectId: effectId),
+];
+
+/// The effect [lane] is the group header of: none for a parameter's lane, a
+/// group that is no effect, or no lane at all.
+EffectId? effectHeadedBy(PropertyLaneRow? lane) {
+  final parsed = lane != null && lane.isGroupHeader
+      ? parseEffectLaneId(lane.laneId)
+      : null;
+  return parsed?.parameterId == null ? parsed?.effectId : null;
 }
 
 /// The rail rows that are LAYER rows, in display order, with the row index
@@ -1448,7 +1449,8 @@ bool ownsTheLane(TimelineRowAddress head, TimelineRowAddress? address) {
       address.layerId == layerId &&
           switch (parseEffectLaneId(laneId)) {
             (:final effectId, parameterId: null) =>
-              parseEffectLaneId(address.laneId)?.effectId == effectId,
+              parseEffectLaneId(laneBearing(address.laneId))?.effectId ==
+                  effectId,
             _ => false,
           },
     _ => false,
@@ -1714,46 +1716,139 @@ int rowStepsBetween(List<int> rowIndices, int fromRowIndex, int rowSteps) {
   return steps;
 }
 
-/// One layer's effect chain after a header drag, in MODEL order — or null
-/// when the landing is where it started.
+/// Where a caret stands among the fx headers a rail draws of ONE chain.
 ///
-/// [displayEffects] is the chain as the SURFACE lists it. The rail runs it
-/// in model order (effects downward from the layer, Transform last) and the
-/// sheet runs it reversed, and which one this is comes from COMPARING the
-/// two lists rather than from a flag — the same rule the row drop follows,
-/// for the same reason.
+/// [headers] are those, in the rail's order: an effect in a folded folder has
+/// none. [turned] is whether that order is the chain's the other way round,
+/// as the sheet's is, and [slot] the gap of them the caret is in. The pointer
+/// is in the rows of [under], and squarely on the header of the folder
+/// [onto] — null where it is in no effect's, and on none.
+typedef EffectCaret = ({
+  List<EffectId> headers,
+  bool turned,
+  int slot,
+  EffectId? under,
+  EffectId? onto,
+});
+
+/// What letting a header drag go would make of a chain, and the folder it
+/// was dropped ON — null where it goes into a gap.
+typedef EffectDropPlan = ({List<LayerEffect> chain, EffectId? onto});
+
+/// The chain a header drag drops on, after it — or null when the drop leaves
+/// it as it is.
 ///
-/// The Transform group is not in either list: it is not a chain member, it
-/// is where the chain ends, so nothing can be dropped past it.
-List<EffectId>? resolveEffectDrop({
-  required List<EffectId> modelEffects,
-  required List<EffectId> displayEffects,
-  required EffectId movingId,
-  required int slot,
+/// [moving] are the effects the drag carries, in the order they are to stand:
+/// [chain]'s own among them leave their places, and one of another row's
+/// arrives. 🗣️유저 2026-12-29: 「여러개 선택하고 이동하면 선택된것들이아니라
+/// 한 fx만 움직여지네?」
+///
+/// They go into the folder dropped ON, first of what it holds, or into the
+/// one their gap is in ([_folderOfEffectGap]) — a layer's two ways into its
+/// folders, as an effect's folder is the layers' own (🗣️the-fx-system-grows-
+/// with-its-users-Q3, 유저 2026-12-29: 「레이어 추가버튼의 폴더 그대로
+/// 사용하면 될거같은데」).
+///
+/// The Transform group is in no list here: it is not a chain member, it is
+/// where the chain ends, so nothing can be dropped past it.
+EffectDropPlan? resolveEffectDrop({
+  required List<LayerEffect> chain,
+  required List<LayerEffect> moving,
+  required EffectCaret at,
 }) {
-  if (displayEffects.length != modelEffects.length) {
+  final (:headers, :turned, :slot, :under, :onto) = at;
+  final shown = turned ? [...headers.reversed] : headers;
+  final gap = turned ? shown.length - slot : slot;
+  final ids = [for (final effect in chain) effect.id];
+  // Headers that stand otherwise than the chain does: refuse rather than
+  // guess what the slot was counted in.
+  if (moving.isEmpty ||
+      gap < 0 ||
+      gap > shown.length ||
+      !listEquals(shown, [...ids.where(shown.contains)])) {
     return null;
   }
-  final bool reversed;
-  if (listEquals(displayEffects, modelEffects)) {
-    reversed = false;
-  } else if (listEquals(displayEffects, modelEffects.reversed.toList())) {
-    reversed = true;
-  } else {
-    // An arrangement neither way round: refuse rather than guess which
-    // half of it the slot was counted in.
+  if (onto != null) {
+    final taken = _effectsLanded(
+      chain,
+      moving,
+      at: ids.indexOf(onto) + 1,
+      folderId: onto,
+    );
+    // One the folder has first already goes nowhere, over either half of
+    // its header, as a layer over its folder's row does. ↩️It fell to the
+    // gap over the upper half, which is out of the folder.
+    return taken == null ? null : (chain: taken, onto: onto);
+  }
+  final below = gap < shown.length ? ids.indexOf(shown[gap]) : ids.length;
+  final landed = _effectsLanded(
+    chain,
+    moving,
+    // Right before the header under the gap, and so past what a folded
+    // folder over it holds.
+    at: below,
+    folderId: _folderOfEffectGap(
+      chain,
+      above: gap > 0 ? chain[ids.indexOf(shown[gap - 1])] : null,
+      below: below < chain.length ? chain[below] : null,
+      under: under,
+    ),
+  );
+  return landed == null ? null : (chain: landed, onto: null);
+}
+
+/// [chain] with [moving] at [at], in the folder [folderId] — those held by a
+/// folder that moves with them stay in it. Null where that is [chain] as it
+/// is, or a folder inside itself.
+List<LayerEffect>? _effectsLanded(
+  List<LayerEffect> chain,
+  List<LayerEffect> moving, {
+  required int at,
+  required EffectId? folderId,
+}) {
+  final carried = {for (final effect in moving) effect.id};
+  if (chain
+      .ancestryOf(folderId)
+      .any((folder) => carried.contains(folder.id))) {
     return null;
   }
-  final from = displayEffects.indexOf(movingId);
-  if (from < 0 || slot < 0 || slot > displayEffects.length) {
-    return null;
+  bool stays(LayerEffect effect) => !carried.contains(effect.id);
+  final next = effectsInTheirOrder([
+    ...chain.take(at).where(stays),
+    for (final effect in moving)
+      if (carried.contains(effect.folderId))
+        effect
+      else
+        effect.copyWith(folderId: folderId),
+    ...chain.skip(at).where(stays),
+  ]);
+  return listEquals(next, chain) ? null : next;
+}
+
+/// The folder the gap between [above] and [below] is in.
+///
+/// The gap past a folder's last effect is both the last place in it and the
+/// first one after it, so the half of it the pointer stands in says which:
+/// in it over the rows of what it holds ([under]), out of it past them —
+/// F-31②'s halves ([_pointerHalf]), which part a layer's folders so.
+EffectId? _folderOfEffectGap(
+  List<LayerEffect> chain, {
+  required LayerEffect? above,
+  required LayerEffect? below,
+  required EffectId? under,
+}) {
+  final after = below?.folderId;
+  final before = above?.id == after ? after : above?.folderId;
+  if (before == after || under == null) {
+    return after;
   }
-  if (slot >= from && slot <= from + 1) {
-    return null; // Where it already is.
-  }
-  final next = [...displayEffects]..removeAt(from);
-  next.insert(slot > from ? slot - 1 : slot, movingId);
-  return reversed ? next.reversed.toList() : next;
+  final stoodIn = chain
+      .where((effect) => effect.id == under)
+      .firstOrNull
+      ?.folderId;
+  return chain.ancestryOf(stoodIn).any((folder) => folder.id == before)
+      ? before
+      : after;
 }
 
 /// The SE rows' plan: a flat permutation of the track's list. They carry no
@@ -1781,28 +1876,3 @@ List<LayerId>? resolveTrackSeDrop({
   rest.insert(insertAt > from ? insertAt - 1 : insertAt, seLayers[from]);
   return [for (final layer in rest) layer.id];
 }
-
-/// The slot an fx chain's header at [slot] lands in once a drag has
-/// crossed [steps] rows, given the chain's [headers] in display order.
-///
-/// ⛔ONE ANSWER FOR BOTH AXES. The horizontal rail and the vertical sheet
-/// each wrote out the same three nested calls, and a chain that reorders
-/// one way in the timeline and another in the sheet is one chain
-/// disagreeing with itself. Both also hand [EffectRowDragHooks.onEffectUpdate]
-/// the same effect-id list, which is why it is built here too.
-({int slot, List<EffectId> effectIds}) effectChainAfterCrossing(
-  List<({int rowIndex, EffectId effectId})> headers,
-  int slot,
-  int steps,
-) => (
-  slot: slotForSteps(
-    slot,
-    rowStepsBetween(
-      [for (final header in headers) header.rowIndex],
-      headers[slot].rowIndex,
-      steps,
-    ),
-    headers.length,
-  ),
-  effectIds: [for (final header in headers) header.effectId],
-);

@@ -143,7 +143,7 @@ const String conteRowBornName = 'Conte';
 /// every cel of the bank the two share stays a picture of the file, and the
 /// row's 参照 header stands in every cut (`referenceRedrawFor`). ↩️It was
 /// born blank, which took that header off every cut of the row.
-({Frame frame, Map<int, TimelineExposure> timeline, FrameId? picturedFrom})
+({Frame frame, Map<int, TimelineExposure> timeline, Frame? picturedFrom})
 linkedCopyCoveringCelFor(
   Layer source, {
   required FrameId frameId,
@@ -153,16 +153,17 @@ linkedCopyCoveringCelFor(
   final shownId = source.mediaReference == null
       ? null
       : exposedFrameIdAt(source.timeline, 0);
-  final picture = shownId == null
-      ? null
-      : source.frameById(shownId)?.filePicture;
-  if (picture == null) {
+  final shown = shownId == null ? null : source.frameById(shownId);
+  if (shown?.filePicture == null) {
     return (frame: cel.frame, timeline: cel.timeline, picturedFrom: null);
   }
   return (
-    frame: cel.frame.copyWith(filePicture: picture),
+    frame: cel.frame.copyWith(
+      filePicture: shown!.filePicture,
+      layers: shown.layers,
+    ),
     timeline: cel.timeline,
-    picturedFrom: shownId,
+    picturedFrom: shown,
   );
 }
 

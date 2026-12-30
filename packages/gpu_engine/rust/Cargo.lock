@@ -42,7 +42,7 @@ dependencies = [
 [[package]]
 name = "anicel-fx"
 version = "0.0.1"
-source = "git+https://github.com/myoun99/anicel-fx-sdk?tag=v2.4.0#046627ba183cd26bb2975676c0a0a97ca0218826"
+source = "git+https://github.com/myoun99/anicel-fx-sdk?tag=v2.5.0#a9419d72831b4f9fe83f60d37bab2a65f2fec04e"
 dependencies = [
  "crc32fast",
  "fx_wgsl",
@@ -652,7 +652,7 @@ dependencies = [
 [[package]]
 name = "fx_wgsl"
 version = "0.0.1"
-source = "git+https://github.com/myoun99/anicel-fx-sdk?tag=v2.4.0#046627ba183cd26bb2975676c0a0a97ca0218826"
+source = "git+https://github.com/myoun99/anicel-fx-sdk?tag=v2.5.0#a9419d72831b4f9fe83f60d37bab2a65f2fec04e"
 dependencies = [
  "naga",
 ]

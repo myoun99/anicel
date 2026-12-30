@@ -716,8 +716,11 @@ final class _Told implements FxPluginRunner {
   bool get readsTheMoment => build.readsTheMoment;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) =>
-      build.reach(values, moment);
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => build.reach(values, moment, paper);
 
   @override
   Future<FxPluginMade?> render({

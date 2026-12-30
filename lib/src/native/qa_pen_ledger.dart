@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:ffi/ffi.dart' show malloc;
 import 'package:flutter/foundation.dart';
 
+import '../core/telling.dart';
 import 'gpu_engine_asset.dart';
 
 /// What the platform said about one pen sample — the PEN LEDGER the engine
@@ -72,6 +73,14 @@ abstract final class QaPenLedger {
     _start();
     return true;
   }
+
+  /// Tells that the platform corrected what the ledger holds for a sample
+  /// or more, already read into it — UIKit's
+  /// `touchesEstimatedPropertiesUpdated`, by the runner's word
+  /// (`PencilInteractionService`). It carries nothing: who waits for a
+  /// correction looks here again ([forceAt]) rather than as the pen's next
+  /// sample comes.
+  static final Telling corrected = Telling();
 
   /// Where the native side writes a tilt's two numbers — one, for the life
   /// of the process: the brush asks on the UI isolate, one sample at a

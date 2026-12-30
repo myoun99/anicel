@@ -131,9 +131,7 @@ class _WorkspaceBrushPresets {
     if (name == null || name.isEmpty) {
       return;
     }
-    final id = sanitizeBrushTipId(
-      nextUserBrushTipId(sequence: _registeredCutTipSequence),
-    );
+    final id = nextUserBrushTipId(sequence: _registeredCutTipSequence);
     await _state._tipLibrary.register(
       await cutPieceToTipMask(piece, id: id),
       name: name,

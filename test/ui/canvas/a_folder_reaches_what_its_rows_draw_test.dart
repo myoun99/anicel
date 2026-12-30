@@ -54,7 +54,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: LayerId(id),
-    frameId: FrameId('$id-f'),
+    pictureId: PictureId.first(FrameId('$id-f')),
   );
 
   BrushDab dab(double x, double y, int color, int sequence) => BrushDab(

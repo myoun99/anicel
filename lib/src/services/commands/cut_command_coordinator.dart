@@ -1794,8 +1794,12 @@ class CutCommandCoordinator {
   ///
   /// Answers the moves it made — what the caller's own follow-up (the
   /// fingerprints) is owed; a move the guards refused is owed nothing.
+  ///
+  /// [carriedAs] is what a carried one's carry is from there on, by the path
+  /// it moves from ([RelinkMediaAssetCommand.carriedAs]).
   Map<String, String> relinkMediaAssets(
     Map<String, String> moves, {
+    Map<String, MediaCarriedAs> carriedAs = const {},
     String description = 'Relink media',
   }) {
     final project = repository.requireProject();
@@ -1817,6 +1821,7 @@ class CutCommandCoordinator {
           repository: repository,
           oldPath: oldPath,
           newPath: newPath,
+          carriedAs: carriedAs[oldPath],
           description: description,
         ),
       );

@@ -6,10 +6,11 @@
 
 use std::ops::Range;
 
-use super::{Picture, Pipelines, Shown};
+use super::{Picture, FramePass, Shown};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
+use crate::kernels::composite::Lent;
 use crate::kernels::shared::{
     Encoded, ISQRT_WGSL, bands, buffer_holds, encode, fits, flat, le_words, plane, room, whole,
     words_bound, words_buffer,
@@ -49,16 +50,59 @@ impl Cover {
             height: picture.height,
         })
     }
+
+    /// None, with why, unless it covers `frame`, a pixel for each of its.
+    pub(super) fn is_of(&self, frame: Picture) -> Option<()> {
+        if (self.width, self.height) != (frame.width, frame.height) {
+            return fail(format!(
+                "a {}x{} cover is not a {}x{} frame's",
+                self.width, self.height, frame.width, frame.height
+            ));
+        }
+        Some(())
+    }
+
+    /// The words of a cover that say what the words `frame` of its frame
+    /// take: a byte for each, four a word.
+    pub(super) fn words_of(frame: &Range<u64>) -> Range<u64> {
+        frame.start / 4..frame.end.div_ceil(4)
+    }
+
+    /// What a pass over the words `frame` binds for `cover`, and the word of
+    /// it that begins on: `nothing` where there is none, which the pass does
+    /// not read.
+    pub(super) fn bound<'a>(
+        cover: Option<&'a Self>,
+        nothing: &'a wgpu::Buffer,
+        frame: &Range<u64>,
+        step: u64,
+    ) -> (wgpu::BindingResource<'a>, u64) {
+        cover.map_or_else(
+            || (nothing.as_entire_binding(), 0),
+            |cover| words_bound(&cover.bytes, Self::words_of(frame), step),
+        )
+    }
 }
 
 impl Shown {
+    /// A frame of `picture` the export makes, `rows` its own: what a pass
+    /// that puts all of it does.
+    pub(super) fn made(rows: Lent, Picture { width, height }: Picture) -> Self {
+        Self { rows, width, height, made: true }
+    }
+
     /// A frame of `picture` the export makes, nothing laid on it yet — or
     /// none, with why.
     pub(crate) fn blank(engine: &Engine, picture: Picture) -> Option<Self> {
         picture.check()?;
         let bytes = picture.pixels() * 4;
         buffer_holds(engine, bytes)?;
-        Some(Self::rgba(plane(engine, "export frame", bytes), picture))
+        let rows = engine.exported.of_a_frame(engine, bytes);
+        // Nothing laid on it: a spare holds what its last frame left there.
+        let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        encoder.clear_buffer(rows.buffer(), 0, Some(bytes));
+        engine.queue.submit([encoder.finish()]);
+        Some(Self::made(rows, picture))
     }
 
     /// `rgba`, a picture's premultiplied pixels four bytes each, red first,
@@ -78,22 +122,25 @@ impl Shown {
         buffer_holds(engine, bytes)?;
         let words = le_words(rgba);
         let rows = words_buffer(engine, "export picture", &words, wgpu::BufferUsages::STORAGE);
-        Some(Self::rgba(rows, picture))
+        let Picture { width, height } = picture;
+        Some(Self { rows: Lent::alone(rows), width, height, made: false })
     }
 
     /// A frame the export made as it lies — its premultiplied RGBA, row
-    /// after row with nothing between — and its bytes, to read back: what a
-    /// picture of a panel is made of. None, with why, for a frame the
-    /// export did not make.
-    pub(crate) fn laid_rows(&self) -> Option<(wgpu::Buffer, u64)> {
-        if !self.rows.usage().contains(wgpu::BufferUsages::COPY_SRC) || self.stride != self.width {
+    /// after row with nothing between — to read back: what a picture of a
+    /// panel is made of. None, with why, for a frame the export did not
+    /// make, or not as `picture`.
+    pub(crate) fn laid_rows(&self, picture: Picture) -> Option<Lent> {
+        if !self.made {
             return fail("a frame is read back where the export made it".to_owned());
         }
-        Some((self.rows.clone(), u64::from(self.width) * u64::from(self.height) * 4))
-    }
-
-    fn rgba(rows: wgpu::Buffer, Picture { width, height }: Picture) -> Self {
-        Self { rows, stride: width, width, height, bgra: false }
+        if (self.width, self.height) != (picture.width, picture.height) {
+            return fail(format!(
+                "a {}x{} frame is read back whole, not as {}x{}",
+                self.width, self.height, picture.width, picture.height
+            ));
+        }
+        Some(self.rows.clone())
     }
 }
 
@@ -109,21 +156,23 @@ pub(crate) enum Source<'a> {
 
 /// The lay pass.
 pub(crate) struct Lay {
-    pub(super) pipelines: Pipelines,
+    pub(super) pass: FramePass,
 }
 
 impl Lay {
     pub(crate) const fn new() -> Self {
         Self {
-            pipelines: Pipelines::new(&[ISQRT_WGSL, BLEND_WGSL, include_str!("lay.wgsl")], "lay_pass"),
+            pass: FramePass::new(
+                &[ISQRT_WGSL, BLEND_WGSL, include_str!("laid_over.wgsl"), include_str!("lay.wgsl")],
+                "lay_pass",
+            ),
         }
     }
 
     /// Lays `source` over `onto` at `opacity`, each pixel taking of it what
     /// `cover` says where one is given — and only within the pixels
     /// `within`, [left, top, right, bottom), where those are — and submits
-    /// the work — none, with why, where `onto` is not laid as the export
-    /// lays a frame or `cover` is not its size.
+    /// the work — none, with why, where `cover` is not `onto`'s size.
     pub(crate) fn run(
         &self,
         engine: &Engine,
@@ -154,29 +203,19 @@ impl Lay {
         (opacity, cover, within): (u16, Option<&Cover>, Option<[i32; 4]>),
         room: u64,
     ) -> Option<()> {
-        if onto.bgra {
-            return fail("a frame is laid onto as the export lays one: RGBA, not BGRA".to_owned());
+        if let Some(cover) = cover {
+            cover.is_of(Picture { width: onto.width, height: onto.height })?;
         }
-        if let Some(cover) = cover
-            && (cover.width, cover.height) != (onto.width, onto.height)
-        {
-            return fail(format!(
-                "a {}x{} cover is not a {}x{} frame's",
-                cover.width, cover.height, onto.width, onto.height
-            ));
-        }
-        let (rows, bgra, stride, [x0, y0, width, height, sx, sy], solid, colour) = match source {
+        let (rows, stride, [x0, y0, width, height, sx, sy], solid, colour) = match source {
             Source::Frame { frame, x, y } => (
-                Some(&frame.rows),
-                frame.bgra,
-                frame.stride,
+                Some(frame.rows.buffer()),
+                frame.width,
                 overlap(region(onto, within), (frame.width, frame.height), (x, y)),
                 0,
                 0,
             ),
             Source::Solid(colour) => (
                 None,
-                false,
                 0,
                 overlap(region(onto, within), (onto.width, onto.height), (0, 0)),
                 1,
@@ -194,19 +233,17 @@ impl Lay {
                 (u64::from(stride), u64::from(left), u64::from(top), u64::from(bottom - 1));
             top * stride + left..last * stride + left + u64::from(width)
         };
-        // The words of the frame laid onto, of the source — none where it
-        // lays a colour — and of the cover — none where it takes none — a
-        // band of the frame's rows lies on: a cover's a byte a pixel of the
-        // frame's, four a word.
+        // The words of the frame laid onto, and of the source — none where
+        // it lays a colour — a band of the frame's rows lies on.
         let planes = |band: Range<u32>| {
-            let onto_words = words_of(onto.stride, (x0, band.start, band.end));
+            let onto_words = words_of(onto.width, (x0, band.start, band.end));
             let source_top = sy + (band.start - y0);
             let source = rows.map(|_| words_of(stride, (sx, source_top, source_top + band.len() as u32)));
-            let cover = cover.map(|_| onto_words.start / 4..onto_words.end.div_ceil(4));
-            (onto_words, source, cover)
+            (onto_words, source)
         };
         let bands = bands(y0..y0 + height, 1, (room, step), |band| {
-            let (onto, source, cover) = planes(band);
+            let (onto, source) = planes(band);
+            let cover = cover.map(|_| Cover::words_of(&onto));
             [Some(onto), source, cover].into_iter().flatten().collect()
         })?;
         let groups = |band: &Range<u32>| (width.div_ceil(64), band.end - band.start);
@@ -218,20 +255,17 @@ impl Lay {
         let mut bound = Vec::new();
         for band in &bands {
             let (top, bottom) = (band.start, band.end);
-            let (onto_words, source_words, cover_words) = planes(band.clone());
-            let (onto_bound, onto_base) = words_bound(&onto.rows, onto_words, step);
+            let (onto_words, source_words) = planes(band.clone());
+            let (cover_bound, cover_base) = Cover::bound(cover, &nothing, &onto_words, step);
+            let (onto_bound, onto_base) = words_bound(onto.rows.buffer(), onto_words, step);
             let source_top = sy + (top - y0);
             let (rows_bound, source_base) = match (rows, source_words) {
                 (Some(rows), Some(words)) => words_bound(rows, words, step),
                 _ => (nothing.as_entire_binding(), 0),
             };
-            let (cover_bound, cover_base) = match (cover, cover_words) {
-                (Some(cover), Some(words)) => words_bound(&cover.bytes, words, step),
-                _ => (nothing.as_entire_binding(), 0),
-            };
             let words = [
                 stride,
-                onto.stride,
+                onto.width,
                 x0,
                 top,
                 width,
@@ -250,7 +284,7 @@ impl Lay {
             params.push(words_buffer(engine, "export lay params", &words, wgpu::BufferUsages::UNIFORM));
             bound.push([(1, rows_bound), (2, onto_bound), (3, cover_bound)]);
         }
-        let pipeline = self.pipelines.reading(engine, bgra);
+        let pipeline = self.pass.pipeline(engine);
         let passes: Vec<Encoded> = params
             .iter()
             .zip(bound)
@@ -270,7 +304,7 @@ impl Lay {
 
 /// The pixels of `onto` a pass may lay — [left, top, right, bottom) — all
 /// of it, cut to `within` where that is given.
-fn region(onto: &Shown, within: Option<[i32; 4]>) -> [i64; 4] {
+pub(super) fn region(onto: &Shown, within: Option<[i32; 4]>) -> [i64; 4] {
     let [left, top, right, bottom] =
         within.map_or([i64::MIN, i64::MIN, i64::MAX, i64::MAX], |edges| edges.map(i64::from));
     [left.max(0), top.max(0), right.min(i64::from(onto.width)), bottom.min(i64::from(onto.height))]

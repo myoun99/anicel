@@ -525,6 +525,7 @@ class _CanvasPanelToolCursor {
         key: const ValueKey<String>('brush-cursor-overlay'),
         position: aim,
         look: brushCursorLook(shape),
+        over: _state._picturesUp,
       ),
     );
   }

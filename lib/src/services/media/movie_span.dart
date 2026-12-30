@@ -9,8 +9,9 @@ import '../../native/qa_video_encoder.dart';
 import '../audio/sound_span.dart'
     show decodeAudioOfFrames, int16PcmBefore, int16PcmOfFrames;
 import 'media_byte_source.dart';
+import 'movie_bytes.dart' show movieOpening;
 
-/// Writes the movie at [sourcePath] over the project frames [trim] keeps of
+/// Writes the movie [source] holds over the project frames [trim] keeps of
 /// it to [piecePath] as an MP4 — the piece a trimmed movie is carried as
 /// (유저 2026-09-23: 「잘라낸 동영상으로 다시 인코딩」, and 「비디오든
 /// 이미지든 오디오든 관계없이 법 하나로」). Answers the span it kept, or why
@@ -56,7 +57,7 @@ import 'media_byte_source.dart';
 /// 55 of them this loop, the decode and the encode half each — through
 /// RGBA; reading the span's sound before it, 5).
 Future<({KeptSpan? kept, String? failure})> writeMovieSpan(
-  String sourcePath,
+  MediaByteSource source,
   String piecePath, {
   required ({int inFrame, int? outFrame}) trim,
   required ProjectClock clock,
@@ -72,7 +73,10 @@ Future<({KeptSpan? kept, String? failure})> writeMovieSpan(
   if (!encoder.isSupported) {
     return (kept: null, failure: 'no video encoder');
   }
-  final document = decoder.openNv12Document(sourcePath);
+  final at = movieOpening(source);
+  final document = at == null
+      ? null
+      : decoder.openNv12Document(at.path, span: at.span);
   if (document == null) {
     return (kept: null, failure: decoder.lastError);
   }
@@ -95,7 +99,7 @@ Future<({KeptSpan? kept, String? failure})> writeMovieSpan(
     // a minute (Q5).
     final sound = withSound
         ? decodeAudioOfFrames(
-            MediaFileBytes(sourcePath),
+            source,
             (first: kept.first, count: kept.count),
             clock,
             pull: pull,
@@ -134,7 +138,7 @@ Future<({KeptSpan? kept, String? failure})> writeMovieSpan(
       if (sound != null &&
           !await _fillTheLead(
             encoder,
-            MediaFileBytes(sourcePath),
+            source,
             // Where the span begins in the movie's own sound.
             before: read.rate
                 .inSourceTime(read.speed)

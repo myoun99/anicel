@@ -1,25 +1,65 @@
-import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/foundation.dart' show ValueChanged, immutable;
 import 'package:flutter/widgets.dart' show BuildContext, ValueNotifier;
 
 import '../../core/set_toggle.dart';
+import '../../models/attached_layer_resolve.dart' show AttachStands;
 import '../../models/attached_placement.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
-import '../../models/timeline_row_address.dart' show LaneRowAddress;
+import '../../models/movie_cel.dart' show isMovieReference;
+import '../../models/timeline_row_address.dart'
+    show LaneRowAddress, LayerRowAddress;
 import '../../models/working_panel.dart';
 import '../brush/transform_tool_options.dart';
+import '../camera/camera_path_settings_rows.dart' show showCameraPathSettings;
 import '../editor_session_manager.dart';
+import '../media/media_pool_chooser.dart' show MediaFileChooser;
 import '../storyboard_playhead_mapping.dart' show seekStoryboardGlobalFrame;
 import '../timeline/lane_graph.dart' show LaneGraphVerbs, LaneGraphsView;
+import '../timeline/layer_color_window.dart';
+import '../timeline/layer_link_window.dart';
+import '../timeline/layer_name_commands.dart' show renameOnLabelDoubleClick;
+import '../timeline/layer_reference_popover.dart';
+import '../timeline/layer_row_drag.dart' show TimelineRowDragHooks;
+import '../timeline/movie_source_shortfall.dart';
 import '../timeline/property_lane_model.dart'
     show PropertyLaneRow, laneGroupKey;
 import '../timeline/row_picture.dart' show RowPictures;
 import '../timeline/session_lane_callbacks.dart';
 import '../timeline/timeline_current_row.dart';
+import '../timeline/timeline_grid_hooks.dart';
 import '../timeline/timeline_lane_label.dart';
 import '../timeline/timeline_row_filter.dart';
 import '../timeline/timeline_section_policy.dart';
 import 'session_row_button_presses.dart';
+
+/// What a row's twirl opens in a place whose rows hold something other than
+/// their lanes under them — the layer panel's cels: which rows [has] any,
+/// which stand [open] as the place was built and as they stand now
+/// ([isOpen]), and the press.
+typedef RowsUnder = ({
+  bool Function(Layer layer) has,
+  Set<LayerId> open,
+  bool Function(LayerId layer) isOpen,
+  ValueChanged<LayerId> toggle,
+});
+
+/// The place [TabRailWiring.rows] stand in, said by its host: [lanesOf] the
+/// lanes a layer opens, [rowDragHooks] its host's one
+/// (`sessionRowDragHooks`), [attach] what its attach rows are to their
+/// bases — none from a host whose panel reads it off its layers itself.
+///
+/// [under] is what a row's twirl opens where it is not its lanes. A place
+/// that shows every row's picture on its line has no [bigRows].
+typedef RailRowsPlace = ({
+  List<PropertyLaneRow> Function(Layer layer) lanesOf,
+  TimelineRowDragHooks rowDragHooks,
+  MediaFileChooser? chooseReferenceFile,
+  ValueNotifier<TransformToolOptions>? transformOptions,
+  AttachStands attach,
+  RowsUnder? under,
+  bool bigRows,
+});
 
 /// THE RAIL AS A TAB TAKES IT: [EditorSessionManager.railView] as it stands
 /// when this is made — the twirls, the header graphs, the hidden sections,
@@ -124,6 +164,152 @@ class TabRailWiring {
       ),
       laneGraphs: laneGraphs,
       laneGraphVerbs: laneGraphVerbs,
+    );
+  }
+
+  /// The rows of the cut stood in and what their buttons do — the
+  /// timeline's rail and sheet, and the layer panel's (「패널은 「다른
+  /// 자리」일 뿐」, I-199-Q1): the bundle a grid takes, as far as its ROWS
+  /// read it. What its frames read is the timeline's own to say.
+  TimelineGridHooks rows(BuildContext context, RailRowsPlace place) {
+    final (
+      :lanesOf,
+      :rowDragHooks,
+      :chooseReferenceFile,
+      :transformOptions,
+      :attach,
+      :under,
+      :bigRows,
+    ) = place;
+    final session = _session;
+    final presses = _presses;
+    final switches = session.layerSwitches;
+    final labels = laneLabels(
+      context,
+      frameIsGlobal: false,
+      standIn: WorkingPanel.timeline,
+      lanesOf: lanesOf,
+      transformOptions: transformOptions,
+    );
+    return TimelineGridHooks(
+      activeLayer: session.standing.activeLayerListenable,
+      dragPreview: labels.dragPreview,
+      frameCursor: session.playheadCursors.cutFrame,
+      playbackFrameCount: session.activeCutSpan.activeCutPlaybackFrameCount,
+      exposureStateForLayer: session.exposureStateForLayer,
+      onSelectLayer: (layerId) => session.standOnRow(LayerRowAddress(layerId)),
+      // I-48: a double click on a row's label renames the rows its first
+      // press acted on.
+      labelDoubleClick: (pressed) =>
+          renameOnLabelDoubleClick(context, session, pressed),
+      onSelectFrame: sessionCutFramePress(session),
+      onSettledPress: session.clearTimelineSelections,
+      attachArrowPlacementOf: attach.arrowOf,
+      attachGroups: attach.groups,
+      onToggleLayerMute: presses.toggleMute,
+      onLayerTotalVolumeChangeEnd: presses.setTotalVolume,
+      onOpenLayerReference: (anchorContext, layerId) =>
+          showLayerReferencePopover(
+            anchorContext,
+            session: session,
+            layerId: layerId,
+            chooseFile: chooseReferenceFile,
+          ),
+      onOpenLayerLinks: (anchorContext, layerId, kind) =>
+          showLayerLinkWindow(
+            anchorContext,
+            session: session,
+            layerId: layerId,
+            kind: kind,
+          ),
+      onOpenCameraPath: (anchorContext) => showCameraPathSettings(
+        anchorContext,
+        session.appSettings.setCameraPathSettings,
+        rulerView: session.panelViews.rulerView,
+        countingBase:
+            session.projectSettings.projectFrameRate.countingBase,
+      ),
+      // ONE law, two readers: the rail asks whether to go red, the
+      // popover asks by how much, and both get the answer from
+      // [movieSourceShortfall].
+      layerSourceIsShortOf: (layerId) {
+        final layer = session.layerById(layerId);
+        return layer != null && movieSourceShortfall(session, layer) > 0;
+      },
+      layerMovieIsPastAllowance: (layerId) {
+        final layer = session.layerById(layerId);
+        return layer != null &&
+            isMovieReference(layer) &&
+            session.movieCels.isPastAllowance(
+              layer.mediaReference!.assetPath,
+            );
+      },
+      onToggleLayerVisibility: presses.toggleVisibility,
+      onLayerOpacityChanged: presses.previewOpacity,
+      onLayerOpacityChangeEnd: presses.commitOpacity,
+      onToggleLayerTimesheet: presses.toggleTimesheet,
+      onToggleLayerClip: presses.toggleClip,
+      layerMatte: presses.matteHands,
+      onLayerMarkSelected: presses.pickMark,
+      layerKindMenu: presses.kindMenu,
+      onToggleAttachSynced: presses.toggleAttachSynced,
+      onOpenLayerColor: (anchorContext, layerId, ofThePair) =>
+          openLayerColorWindow(
+            anchorContext,
+            session,
+            layerId,
+            ofThePair,
+          ),
+      // The AE-style fx MASTER over the row's per-group switches (R8:
+      // model state, read straight off the layer).
+      layerFxStateOf: session.effectsAndFx.layerFxState,
+      layerLinkPartnersOf: session.layerVerbs.linkPartnersOf,
+      layerSyncPartnersOf: session.layerVerbs.syncPartnersOf,
+      // Folder rows are layer rows: their eye, opacity, blend, fx
+      // switch, FX lanes and selection all ride the layer hooks
+      // already threaded above. Only the members' twirl lands here —
+      // the group fold's one verb, a base's halves told their side.
+      onToggleGroupFold: presses.toggleGroupFold,
+      onToggleLayerFx: presses.toggleFx,
+      // Per-layer onion skin (UI-R17 #5, TVPaint style).
+      layerOnionSkinEnabledOf: session.onionSkin.isLayerOnionSkinEnabled,
+      onToggleLayerOnionSkin: presses.toggleOnionSkin,
+      layerEyeOnOf: switches.isLayerEyeOn,
+      layerOnTimesheetOf: switches.isLayerOnTimesheet,
+      layerClipsOf: switches.isLayerClipping,
+      onLayerBlendModeSelected: presses.pickBlendMode,
+      opacityDragPreview: session.opacityVerbs.dragPreview,
+      currentRowHooks: labels.currentRowHooks,
+      rowDragHooks: rowDragHooks,
+      onRowSelectionSpan: session.rowSelectionVerbs.updateRowSelection,
+      rowSelection: session.rowSelection,
+      rowsUnder: under?.has,
+      expandedLaneLayerIds: under?.open ?? expandedLaneLayerIds,
+      onToggleLayerLanes: under?.toggle ?? toggleLayerLanes,
+      // LIVE, as the hook asks: [expandedLaneLayerIds] is the set this
+      // build was handed.
+      laneOpenOf: under?.isOpen ?? switches.isLayerLanesOpen,
+      laneGroupOnOf: session.laneVerbs.isLaneGroupOn,
+      groupFoldOpenOf: switches.isGroupFoldOpen,
+      laneGroupOpenOf: switches.isLaneGroupOpen,
+      laneGraphs: laneGraphs,
+      laneGraphVerbs: laneGraphVerbs,
+      laneGraphsNow: () => session.railView.laneGraphs.value,
+      bigRowIds: bigRows ? bigRowIds : const {},
+      onToggleBigRow: bigRows ? toggleBigRow : null,
+      bigRowOf: bigRows ? bigRowNow : null,
+      rowPictures: pictures,
+      lanesForLayer: lanesOf,
+      laneEdit: labels.laneEdit,
+      onToggleLaneGroup: labels.onToggleLaneGroup,
+      onToggleLaneGroupEnabled: labels.onToggleLaneGroupEnabled,
+      onSetLaneGroupBasis: labels.onSetLaneGroupBasis,
+      onRasterizeLaneGroup: labels.onRasterizeLaneGroup,
+      onResetLaneGroup: labels.onResetLaneGroup,
+      hiddenSections: hiddenSections,
+      pinnedSections: pinnedSections,
+      rowFilter: rowFilter,
+      attachFoldedRowIds: attachFoldedRowIds,
     );
   }
 

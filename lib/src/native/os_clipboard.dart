@@ -9,14 +9,15 @@ import '../services/flutter_test_run.dart';
 import '../services/media/dib_picture.dart';
 import 'windows_clipboard.dart';
 
-/// The OS's clipboard, as the app reads a PICTURE off it: whether one is
-/// there, which of the clipboard's changes put it there, and the picture.
+/// The OS's clipboard, as the app reads a PICTURE off it, or WORDS: whether
+/// one is there, which of the clipboard's changes put it there, and it.
 ///
 /// 🗣️a-picture-copied-elsewhere-pastes-into-the-canvas (유저 2026-12-20):
 /// 「윈도우에서 화면캡쳐해서 클립보드에 이미지 복사됫거나 하는등 os의
-/// 클립보드의 이미지를 넣는 기능」. ⛔The app's own copies are not put
-/// through it as text (관제, the same card): they stay the values they are
-/// (`AppClipboard`).
+/// 클립보드의 이미지를 넣는 기능」. ⛔A paste in the app goes by no text of
+/// its own copies (관제, the same card): they stay the values they are
+/// (`AppClipboard`). As words they go to another person's
+/// (`copy_in_words.dart`).
 ///
 /// It tells its listeners when the OS says the clipboard changed.
 ///
@@ -45,6 +46,14 @@ abstract class OsClipboard extends ChangeNotifier {
   /// Whether a picture is on it — asked without reading it.
   bool get hasPicture;
 
+  /// Whether text is on it — asked without reading it.
+  bool get hasWords;
+
+  /// The text on it, or null: there is none, or the person would not let the
+  /// app read it.
+  Future<String?> readWords() async =>
+      (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+
   /// The picture on it, as a PNG file's bytes. Throws [ClipboardGaveNoPicture]
   /// where it has none to give after all.
   Future<Uint8List> takePicture() async =>
@@ -59,8 +68,13 @@ abstract class OsClipboard extends ChangeNotifier {
   ///
   /// Nothing is said where the OS would not take it: the person copied it
   /// for this app, which has it.
-  Future<void> put(StraightPicture picture) async {
-    final change = await putPicture(picture);
+  Future<void> put(StraightPicture picture) => _knownAsOwn(putPicture(picture));
+
+  /// Puts [words] on it so.
+  Future<void> putWords(String words) => _knownAsOwn(writeWords(words));
+
+  Future<void> _knownAsOwn(Future<int?> put) async {
+    final change = await put;
     if (change != null) {
       _ownChange = change;
       // The OS may have told of it before its number was known here: whose
@@ -72,6 +86,13 @@ abstract class OsClipboard extends ChangeNotifier {
   /// [put]'s write: the clipboard's number for it, null where it took none.
   @protected
   Future<int?> putPicture(StraightPicture picture);
+
+  /// [putWords]' write: the clipboard's number for it.
+  @protected
+  Future<int?> writeWords(String words) async {
+    await Clipboard.setData(ClipboardData(text: words));
+    return change;
+  }
 
   /// [takePicture]'s read: null where there was none.
   @protected
@@ -108,6 +129,9 @@ class WindowsOsClipboard extends OsClipboard {
   bool get hasPicture => windowsClipboardHasPicture();
 
   @override
+  bool get hasWords => windowsClipboardHasWords();
+
+  @override
   Future<Uint8List?> readPicture() => onAWorker(
     () => switch (readWindowsClipboardPicture()) {
       null => null,
@@ -129,8 +153,9 @@ class WindowsOsClipboard extends OsClipboard {
 }
 
 /// The clipboard of the OSes whose runner speaks for it — the Mac, the iPad,
-/// Android, Linux. Asked of each: `state`, the clipboard's number and
-/// whether a picture is on it; `read`, the picture as a PNG file's bytes;
+/// Android, Linux. Asked of each: `state`, the clipboard's number, whether a
+/// picture is on it and whether `words` are; `read`, the picture as a PNG
+/// file's bytes;
 /// `put`, such bytes onto it, answered with the `state` after. Each says
 /// `changed`, with its `state`, as the app comes to the front and as it
 /// hears of a copy.
@@ -154,6 +179,7 @@ class RunnerOsClipboard extends OsClipboard {
 
   int _change = 0;
   bool _hasPicture = false;
+  bool _hasWords = false;
 
   Future<void> _ask() async {
     try {
@@ -164,10 +190,14 @@ class RunnerOsClipboard extends OsClipboard {
   }
 
   void _heard(Object? state) {
-    if (state case {'change': final int change, 'picture': final bool picture}
-        when change != _change || picture != _hasPicture) {
+    if (state case {
+      'change': final int change,
+      'picture': final bool picture,
+      'words': final bool words,
+    } when (change, picture, words) != (_change, _hasPicture, _hasWords)) {
       _change = change;
       _hasPicture = picture;
+      _hasWords = words;
       notifyListeners();
     }
   }
@@ -179,6 +209,9 @@ class RunnerOsClipboard extends OsClipboard {
   bool get hasPicture => _hasPicture;
 
   @override
+  bool get hasWords => _hasWords;
+
+  @override
   Future<Uint8List?> readPicture() => channel.invokeMethod<Uint8List>('read');
 
   @override
@@ -188,6 +221,16 @@ class RunnerOsClipboard extends OsClipboard {
     final state = await channel.invokeMethod<Object>('put', png);
     _heard(state);
     return state == null ? null : _change;
+  }
+
+  /// ⚠️Where a runner numbers it only later — Linux as GTK tells of it,
+  /// Android as the app has the front again — it is taken for a copy made
+  /// elsewhere, and read back as what it is: this very copy.
+  @override
+  Future<int?> writeWords(String words) async {
+    await super.writeWords(words);
+    await _ask();
+    return _change;
   }
 }
 
@@ -203,6 +246,9 @@ class _NoOsClipboard extends OsClipboard {
 
   @override
   bool get hasPicture => false;
+
+  @override
+  bool get hasWords => false;
 
   @override
   Future<Uint8List?> readPicture() async => null;

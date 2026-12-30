@@ -9,6 +9,7 @@ import '../services/fx_plugins/device_fx_binding.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
 import '../services/fx_preset_library.dart';
 import '../services/layer_color_preset_library.dart';
+import '../services/motion_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/media_staging_store.dart';
@@ -171,8 +172,10 @@ import 'session/ruler_marker_verbs.dart';
 import 'session/folder_bands.dart';
 import 'session/visibility_solo.dart';
 import 'session/transitions.dart';
+import 'session/what_a_copy_brings.dart' show MediaCrossing;
 import 'session/camera.dart';
 import 'session/camera_view_mode.dart';
+import 'session/conte_panels.dart';
 import 'session/conte_words.dart';
 import 'session/cut_under_playhead.dart';
 import 'session/playhead_cursors.dart';
@@ -181,6 +184,7 @@ import 'session/frame_scrub.dart';
 import 'session/row_selection.dart';
 import 'session/row_spans.dart';
 import 'session/layer_row_drag.dart';
+import 'session/lane_motions.dart';
 import 'session/lane_range_move_drag.dart';
 import 'session/instructions.dart';
 import 'session/onion_skin.dart';
@@ -264,6 +268,7 @@ class EditorSessionManager extends ChangeNotifier
     SheetFormLibrary? sheetForms,
     FxPresetLibrary? fxPresets,
     LayerColorPresetLibrary? layerColorPresets,
+    MotionPresetLibrary? motionPresets,
     ImageCache? frameworkImageCache,
     FailedSaveCopies? failedSaveCopies,
     AppClipboard? appClipboard,
@@ -287,6 +292,8 @@ class EditorSessionManager extends ChangeNotifier
        _ownsFxPresets = fxPresets == null,
        layerColorPresets = layerColorPresets ?? LayerColorPresetLibrary(),
        _ownsLayerColorPresets = layerColorPresets == null,
+       motionPresets = motionPresets ?? MotionPresetLibrary(),
+       _ownsMotionPresets = motionPresets == null,
        appSettings = appSettings ?? (EditorAppSettings()..restore()),
        repository = ProjectRepository(initialProject: initialProject) {
     historyManager = HistoryManager()
@@ -368,9 +375,9 @@ class EditorSessionManager extends ChangeNotifier
     // person chose — set now, and again whenever the allowance moves.
     _applyCacheBudgets(enforce: false);
     AppMemory.settings.addListener(_applyCacheBudgets);
-    // The hot cels of the frame this project's canvas stands on keep
-    // their slots where a full pool makes room ([TilesStoodOn]) — read
-    // then, of where the playhead is then.
+    // The hot cels this project's canvas stands on keep their slots where a
+    // full pool makes room ([TilesStoodOn]) — read then, of where the
+    // playhead is then.
     TilesStoodOn.app.standsOn(
       editingCanvas,
       () => editingCanvas.hotTilesAtThePlayhead(
@@ -378,10 +385,10 @@ class EditorSessionManager extends ChangeNotifier
       ),
     );
     // Its store hears from it which cels a canvas stands on: those
-    // stay hot as an import's cels are parked behind, every one
-    // (`BrushFrameStore.parkBehind`). And every hot cel that is kept —
-    // in the saved file, in the run's room — lets go of its bytes here
-    // once the engine's tiles rest ([TilesAtRest]).
+    // stay hot past its budget, and as an import's cels are parked
+    // behind, every one (`BrushFrameStore.parkBehind`). And every hot
+    // cel that is kept — in the saved file, in the run's room — lets go
+    // of its bytes here once the engine's tiles rest ([TilesAtRest]).
     renderCaches.brushFrameStore.setCelsStoodOn(
       editingCanvas.celsAtThePlayhead,
     );
@@ -496,6 +503,13 @@ class EditorSessionManager extends ChangeNotifier
 
   /// Whether [layerColorPresets] is this session's own to let go of.
   final bool _ownsLayerColorPresets;
+
+  /// The ways of moving this device keeps — the app's one, or this
+  /// session's own, as [fxPresets] is.
+  final MotionPresetLibrary motionPresets;
+
+  /// Whether [motionPresets] is this session's own to let go of.
+  final bool _ownsMotionPresets;
 
   /// The program + notation languages — a value-only channel (widgets
   /// subscribe where they read strings; no whole-session notify).
@@ -1171,14 +1185,13 @@ class EditorSessionManager extends ChangeNotifier
     frameIds: this,
     controllers: activeCutControllers,
     renderCaches: renderCaches,
-    mediaBytesOf: projectFile.mediaByteSourceFor,
-    staging: mediaStagingStore,
+    crossing: mediaCrossing,
     laneVerbs: laneVerbs,
     transitions: transitions,
     conteWords: conteWords,
     conteLineOf: (band, row) => rangeSelections.conteLinePieces(band, row),
   );
-  late final LayerClipboard layerClipboard = LayerClipboard(board: _appClipboard.layers, project: this, selection: this, changes: this, layerStack: layerStack, renderCaches: renderCaches, mediaBytesOf: projectFile.mediaByteSourceFor, staging: mediaStagingStore, rowSelection: rowSelectionVerbs, layerVerbs: layerVerbs);
+  late final LayerClipboard layerClipboard = LayerClipboard(board: _appClipboard.layers, project: this, selection: this, changes: this, layerStack: layerStack, renderCaches: renderCaches, crossing: mediaCrossing, rowSelection: rowSelectionVerbs, layerVerbs: layerVerbs);
   /// The mask the canvas waits for a shape of — its 「作成」 pressed.
   late final MaskDrawing maskDrawing = MaskDrawing(laneVerbs: laneVerbs, standing: standing.currentRowListenable);
   late final KeyClipboard keyClipboard = KeyClipboard(board: _appClipboard.keys, laneVerbs: laneVerbs, changes: this);
@@ -1199,8 +1212,7 @@ class EditorSessionManager extends ChangeNotifier
     storyboardRows: storyboardRows,
     placement: cutPlacement,
     renderCaches: renderCaches,
-    mediaBytesOf: projectFile.mediaByteSourceFor,
-    staging: mediaStagingStore,
+    crossing: mediaCrossing,
   );
 
   /// The cuts in hand split out into new projects (I-227), through the
@@ -1267,6 +1279,10 @@ class EditorSessionManager extends ChangeNotifier
     movieDoesNotOpen: (filePath) => movieCels.doesNotOpen(filePath),
     movieOpensMoved: () => movieCels.opensMoved,
     selectedLayers: () => rowSelectionVerbs.selectedLayerIds,
+    effectFolders: (
+      isAsked: () => laneVerbs.folderIsOfEffects,
+      add: () => laneVerbs.addEffectFolder(),
+    ),
   );
 
   bool get canCopyFrameAtCurrentFrame => clipboard.canCopyFrameAtCurrentFrame;
@@ -1355,14 +1371,27 @@ class EditorSessionManager extends ChangeNotifier
   late final MediaFileViews mediaFileViews = MediaFileViews();
 
   /// Where this project's CANVAS is framed — its zoom, pan and turn; null
-  /// until something frames it, which the canvas resolves to the identity
-  /// at read time.
+  /// until something frames it, which the canvas resolves to the whole paper
+  /// fitted at read time (`BrushCanvasPanel.opensOn`).
   ///
   /// 🚨The PROJECT's since I-7 (a project per tab). The canvas is rebuilt
   /// for the tab on screen, so a framing kept in its State went with every
-  /// switch, and a tab came back at the identity rather than where it was
+  /// switch, and a tab came back as if just opened rather than where it was
   /// left.
   final ValueNotifier<CanvasViewport?> canvasViewport = ValueNotifier(null);
+
+  /// The paper [canvasViewport] is fitted to until something frames it: the
+  /// first this project's canvas stood on — the camera's frame while it has
+  /// stood on none.
+  ///
+  /// ⛔Not the cut's on screen: a run and a hand on the storyboard cross cuts
+  /// of other papers, and the view would be fitted anew at each. Fit, once
+  /// pressed, moves at none of them, and a run fits nothing (유저 확정
+  /// 08-18).
+  CanvasSize get paperOpenedOn =>
+      (_paperOpenedOn ??= activeCutOrNull?.canvasSize) ??
+      camera.cameraFrameSize;
+  CanvasSize? _paperOpenedOn;
 
   /// Where this project's canvas is framed while it PLAYS through the camera
   /// view — a second framing that stands in front of [canvasViewport] for as
@@ -1391,7 +1420,7 @@ class EditorSessionManager extends ChangeNotifier
   ///
   /// D13 (유저 확정 08-17): 「재생 중 팬·줌 가능」 — a pan during playback
   /// writes THIS object, taking over from the fit exactly as a first framing
-  /// takes over from the identity on a fresh canvas.
+  /// takes over from what a fresh canvas opens on.
   ///
   /// 🗣️I-183 (유저 2026-11-30): 「카메라 재생용 줌 상태를 따로 기억하게? 지금
   /// 카메라 재생중 팬이나 줌해서 위치바꿔도 매번 초기화되서 fit되는데 바꾸면
@@ -1923,8 +1952,7 @@ class EditorSessionManager extends ChangeNotifier
   /// The active cut's global start frame on its track (cumulative cut
   /// durations — the storyboard layout's number for this cut).
   @override
-  int get activeCutGlobalStartFrame =>
-      cutGlobalStartFrameIn(activeTrack, editingSession.activeCutId) ?? 0;
+  int get activeCutGlobalStartFrame => _activeCutPlace?.startFrame ?? 0;
 
   /// The track frame the active cut's OWN frame 0 shows — 🚨THE LENS
   /// between the cut's frames (its rows' keys, the timeline's columns) and
@@ -2080,11 +2108,14 @@ class EditorSessionManager extends ChangeNotifier
   Cut? cutById(CutId cutId) =>
       cutPositionOf(repository.requireProject(), cutId)?.cut;
 
-  /// The brush store key of a layer frame within [cut] — same derivation the
+  /// The brush store key of a row's picture within [cut] — same derivation the
   /// canvas selection uses ([brushFrameKeyIn]).
   @override
-  BrushFrameKey brushFrameKeyForCut(Cut cut, LayerId layerId, FrameId frameId) =>
-      brushFrameKeyIn(repository.requireProject(), cut, layerId, frameId);
+  BrushFrameKey brushFrameKeyForCut(
+    Cut cut,
+    LayerId layerId,
+    PictureId pictureId,
+  ) => brushFrameKeyIn(repository.requireProject(), cut, layerId, pictureId);
 
   /// Warms the active cut's composites around the playhead ("navigate away
   /// from a frame and it gets pre-rendered") — and the NEXT cut behind it
@@ -2165,12 +2196,14 @@ class EditorSessionManager extends ChangeNotifier
       if (row == null || frameId == null) {
         continue;
       }
-      unawaited(
-        renderCaches.brushFrameStore.thawAhead(
-          brushFrameKeyForCut(into, row.id, frameId),
-          canvasSize: into.canvasSize,
-        ),
-      );
+      for (final key in keysOfCel(into, row.id, frameId)) {
+        unawaited(
+          renderCaches.brushFrameStore.thawAhead(
+            key,
+            canvasSize: into.canvasSize,
+          ),
+        );
+      }
     }
   }
 
@@ -2305,6 +2338,7 @@ class EditorSessionManager extends ChangeNotifier
     () => historyManager.removeListener(mediaPool.sweepWhereThePoolMoved),
     mediaPool.dispose,
     mediaPoolPicks.dispose,
+    laneMotions.dispose,
     // Off the history it listens to, and its view off the stores, before
     // either goes.
     pixelVerbPreview.dispose,
@@ -2337,6 +2371,9 @@ class EditorSessionManager extends ChangeNotifier
       if (_ownsLayerColorPresets) {
         layerColorPresets.dispose();
       }
+      if (_ownsMotionPresets) {
+        motionPresets.dispose();
+      }
     },
     editingFrameCursor.dispose,
     frameScrub.dispose,
@@ -2355,7 +2392,7 @@ class EditorSessionManager extends ChangeNotifier
     () => removeListener(cameraViewMode.read),
     cameraViewMode.dispose,
     opacityVerbs.dispose,
-    onionSkin.dispose,
+    () => _onionSkinMade?.dispose(),
     cutVerbs.dispose,
     trackFrameRangeSelection.dispose,
     railView.dispose,
@@ -2480,6 +2517,7 @@ class EditorSessionManager extends ChangeNotifier
   // The one expression the Create Cut pill and the verb both read
   // (session/cut_placement.dart).
   late final CutPlacement cutPlacement = CutPlacement(
+    project: this,
     selection: this,
     timeline: this,
   );
@@ -2523,12 +2561,14 @@ class EditorSessionManager extends ChangeNotifier
   );
 
   @override
-  Cut? get activeCutOrNull {
+  Cut? get activeCutOrNull => _activeCutPlace?.cut;
+
+  CutPosition? get _activeCutPlace {
     final project = repository.requireProject();
     final cutId = editingSession.activeCutId;
     return cutId == null
         ? null
-        : cutPositionOnCurrentTimeline(project, cutId)?.cut;
+        : cutPositionOnCurrentTimeline(project, cutId);
   }
 
   /// [canvas] out as far as the project's pasteboard reaches (I-109): the
@@ -2625,6 +2665,15 @@ class EditorSessionManager extends ChangeNotifier
     movieLaidAt: (key) => movieCels.laidAt(key),
     ghostsAt: (cut, frameIndex, dragPreview) =>
         onionSkin.ghostsAt(cut, frameIndex, dragPreview),
+    // ⛔Not the rig's tear-off: as at the rig's own `stackOf`.
+    celsStackedAt: (cut, frameIndex) =>
+        playbackRig.framePictures.celsStackedIn(
+          standingPicturesOf(
+            cut,
+            frameIndex,
+            onionSkin.settings.value.placement,
+          ).frame,
+        ),
     bindingIn: fxBindingIn,
     nameTagsAt: (cut, frameIndex, dragPreview, opacityPreview) =>
         seEntries.seNameTagsForCutFrame(
@@ -2749,6 +2798,15 @@ class EditorSessionManager extends ChangeNotifier
     updateCameraTrack: (cameraRow, track, {required description}) =>
         camera.updateCameraTrack(cameraRow, track, description: description),
     previewFormsOf: (row) => trackSe.previewFormsOf(row),
+    layerActedOn: (rowId) => rowSelectionVerbs.layerActedOn(rowId),
+  );
+
+  /// How a lane's value goes on by itself — what the letter after its last
+  /// key picks.
+  late final LaneMotions laneMotions = LaneMotions(
+    project: this,
+    activeCut: _activeCutEdits,
+    lanes: laneVerbs,
   );
 
   // The single-key lane naming verbs (`laneKeyName`, `laneHasKeyAt`,
@@ -3127,7 +3185,7 @@ class EditorSessionManager extends ChangeNotifier
   //
   // A collaborator (session/layer_row_drag.dart): the row picked up in the
   // rail and where it may land — on a row, a track or an effect lane.
-  late final LayerRowDrag layerRowDragVerbs = LayerRowDrag(project: this, changes: this, effectsAndFx: effectsAndFx, rowSelectionVerbs: rowSelectionVerbs, trackSe: trackSe, attachFxConfirm: attachFxConfirm);
+  late final LayerRowDrag layerRowDragVerbs = LayerRowDrag(project: this, changes: this, effectsAndFx: effectsAndFx, laneVerbs: laneVerbs, rowSelectionVerbs: rowSelectionVerbs, trackSe: trackSe, attachFxConfirm: attachFxConfirm);
 
   // ── a file held over the timeline: its own object, in its own file ──
   //
@@ -3422,7 +3480,10 @@ class EditorSessionManager extends ChangeNotifier
     staging: mediaStagingStore,
     project: this,
     frameRate: () => projectSettings.projectFrameRate,
-    soundPeaks: audioConformStore.ensurePeaksFor,
+    reading: (
+      hold: projectFile.holdMediaBytes,
+      soundPeaks: audioConformStore.ensurePeaksFor,
+    ),
   );
 
   late final ProjectImportDoors importDoors = ProjectImportDoors(
@@ -3521,11 +3582,23 @@ class EditorSessionManager extends ChangeNotifier
     changes: this,
   );
 
+  // ── the conte's panels: their own object, in their own file ─────────
+  //
+  // A collaborator (session/conte_panels.dart) — the panel the conte paper
+  // adds at a cut's end. Callers name it.
+  late final ContePanels contePanels = ContePanels(
+    project: this,
+    changes: this,
+    frameIds: this,
+    controllers: activeCutControllers,
+    autoFrame: autoFrame,
+  );
+
   // ── the storyboard cursor: its own object, in its own file ──────────
   //
   // A collaborator (session/storyboard_cursor.dart). Callers name it: a forwarder here
   // would be a second name for the same verb (round 8, G4).
-  late final StoryboardCursor storyboardCursor = StoryboardCursor(project: this, selection: this, timeline: this, changes: this, frameIds: this, controllers: activeCutControllers, rangeSelections: rangeSelections, cells: cells, cutVerbs: cutVerbs, transitions: transitions);
+  late final StoryboardCursor storyboardCursor = StoryboardCursor(project: this, selection: this, timeline: this, changes: this, frameIds: this, controllers: activeCutControllers, rangeSelections: rangeSelections, cells: cells, cutVerbs: cutVerbs, transitions: transitions, seEntries: seEntries);
 
   // --- Frame / cell state / commands -------------------------------------
 
@@ -4736,6 +4809,8 @@ class EditorSessionManager extends ChangeNotifier
     stoodOn: _cutAsStoodOn,
     frame: () => activeCutControllers.timelineController.currentFrameIndex,
     placement: () => onionSkin.settings.value.placement,
+    shownOn: () => playheadCursors.canvas.screen,
+    stand: () => playheadCursors.stand,
   );
 
   /// [cut] as the canvas shows it standing on [row] — a cut not stood in,
@@ -4763,12 +4838,18 @@ class EditorSessionManager extends ChangeNotifier
   //
   // A collaborator (session/onion_skin.dart). Callers name it: a forwarder here
   // would be a second name for the same verb (round 8, G4).
-  late final OnionSkin onionSkin = OnionSkin(
+  late final OnionSkin onionSkin = _onionSkinMade = OnionSkin(
     settings: appSettings.onionSkinSettings,
     project: this,
     selection: this,
     changes: this,
   );
+
+  /// [onionSkin] where anything asked for it: a tab never shown has none to
+  /// let go of. ↩️Letting go of it made it, and it listens to the app's
+  /// settings, which go before the projects do as the window closes
+  /// (2026-12-25).
+  OnionSkin? _onionSkinMade;
 
   // ── the pool's content fingerprints: their own object ────────────────
   //
@@ -4802,6 +4883,15 @@ class EditorSessionManager extends ChangeNotifier
     openElsewhere: _fileIsOpenElsewhere,
   );
 
+  /// What crosses between this project and the others open: the media a
+  /// copy made here names, and what a paste or a pool's file brings in.
+  late final MediaCrossing mediaCrossing = MediaCrossing(
+    project: this,
+    holdBytes: projectFile.holdMediaBytes,
+    staging: mediaStagingStore,
+    grants: mediaGrants,
+  );
+
   // ── the media pool: its own object ───────────────────────────────────
   //
   // A collaborator (session/media_pool.dart). It owns the pool's derived
@@ -4814,6 +4904,7 @@ class EditorSessionManager extends ChangeNotifier
     changes: this,
     file: projectFile,
     staging: mediaStagingStore,
+    crossing: mediaCrossing,
     conforms: audioConformStore,
     fingerprints: mediaFingerprints,
     sheetPhotos: sheetPhotoEdits,

@@ -260,6 +260,17 @@ class AudioDeviceTransport {
     );
   }
 
+  /// The output let go with nobody at the app ([OutputAtRest]) — till
+  /// [openAhead], or a run, takes it again. ⛔Never under a run: one that
+  /// waits for its picture stands silent and goes on.
+  void letGoAtRest() {
+    if (controller.isActive) {
+      return;
+    }
+    _device?.letGo(this);
+    _device = null;
+  }
+
   void _keep(QaAudioDevice device) {
     device.keep(this);
     _device = device;
@@ -593,6 +604,9 @@ class AudioDeviceTransport {
     if (!controller.isPlaying || controller.isWaiting) {
       return null;
     }
+    if (!device.isOpen) {
+      return _waitForAnOutput(device);
+    }
     // A run armed at the press starts here, at the clock's first look: its
     // first frame and its first sound together ([FirstLookStart]).
     _start.look(frameTime: frameTime);
@@ -611,6 +625,9 @@ class AudioDeviceTransport {
       return ClockReading(globalFrame: _lapEnd - 1, ended: true);
     }
     final clock = device.readClock();
+    if (_heard.standsStill(clock)) {
+      return _goOnWithout(device);
+    }
     _followTheWindows(clock.stairSamples);
     _measureTheTake(device, clock);
     // 🚨THE PICTURE READS THE LINE, NOT THE STAIR (유저 2026-10-08:
@@ -632,6 +649,35 @@ class AudioDeviceTransport {
       frame = _armFrame;
     }
     return ClockReading(globalFrame: frame);
+  }
+
+  /// The output went away under the run, and what there is now would not
+  /// take the rate its sound was made at (`reopen_output`): the run stands
+  /// where it is while one is opened, and goes on from there with its sound
+  /// at that one's rate — or without, where none opens ([_soundMayHaveCome]).
+  /// ↩️A closed output plays nothing, which read as a pass that ran out: the
+  /// run went to its last frame and ended.
+  ClockReading _waitForAnOutput(QaAudioDevice device) {
+    _carrying = false;
+    _start.disarm();
+    openAhead();
+    _coming.waitOn(device);
+    controller.goOnByTheWallClock();
+    return ClockReading(globalFrame: controller.playlistFrame);
+  }
+
+  /// The output is there, plays, and its clock stands
+  /// ([HeardOnTheDevice.standsStill]): the run goes on from where it is
+  /// without sound, and says so ([outputRefused]); the output is opened
+  /// again for the next one.
+  ClockReading _goOnWithout(QaAudioDevice device) {
+    _carrying = false;
+    _stopDevice();
+    _without.value = const PlaysWithout(output: true);
+    controller.goOnByTheWallClock();
+    device.takenToStand();
+    openAhead();
+    return ClockReading(globalFrame: controller.playlistFrame);
   }
 
   /// Streaming windows advance from here (AUDIO-PRO R6): [clockStatus] runs

@@ -143,7 +143,7 @@ void main() {
           s.brushFrameKeyForCut(
             s.requireActiveCut,
             drawn.layerId,
-            drawn.frameId,
+            drawn.pictureId,
           ),
         )!,
       )!;

@@ -10,6 +10,7 @@ import '../../services/project_lookup.dart' show rowInHandIn;
 import '../editor_session_manager.dart';
 import '../storyboard_cut_thumbnail_store.dart';
 import '../timeline/row_picture.dart';
+import 'session_roles.dart' show CelPictureKeys;
 
 /// The pictures [session]'s big rows show ([RowPictures]), held in
 /// [store] beside the panels' ([StoryboardCutThumbnailStore.celPictureFor])
@@ -50,7 +51,7 @@ RowPictures sessionRowPictures(
     final celId = exposedCelIdAt(cut: cut, layerId: layer, frameIndex: frame);
     final cel = celId == null
         ? null
-        : session.brushFrameKeyForCut(cut, layer, celId);
+        : session.keyShownBy(cut, layer, celId);
     if (cel == null ||
         !session.renderCaches.brushFrameStore.celHasRenderableContent(cel)) {
       return (canvas: canvas, image: null, drawn: false);

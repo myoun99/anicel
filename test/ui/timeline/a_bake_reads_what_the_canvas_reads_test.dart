@@ -198,7 +198,7 @@ void main() {
       for (final cel in row.frames) {
         bakeCelSurface(
           s.renderCaches.brushFrameStore,
-          s.brushFrameKeyForCut(cut, row.id, cel.id),
+          s.brushFrameKeyForCut(cut, row.id, PictureId.first(cel.id)),
           switch (row.id.value) {
             'a' => filled((x: 16, y: 12), (x: 48, y: 28), [0, 160, 0, 255]),
             'b' => filled((x: 16, y: 24), (x: 48, y: 40), [200, 0, 0, 255]),

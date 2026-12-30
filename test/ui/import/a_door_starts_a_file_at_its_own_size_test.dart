@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/transform_pose.dart';
 import 'package:anicel/src/services/bitmap_surface_geometry.dart';
@@ -154,7 +155,11 @@ void main() {
     );
     final ink = bitmapSurfaceContentBounds(
       s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        s.brushFrameKeyForCut(cut, under.id, under.frames.single.id),
+        s.brushFrameKeyForCut(
+          cut,
+          under.id,
+          PictureId.first(under.frames.single.id),
+        ),
       )!,
     )!;
     expect(

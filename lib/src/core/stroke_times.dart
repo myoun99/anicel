@@ -73,7 +73,7 @@ abstract final class StrokeTimes {
 
   static int get now => debugMicros?.call() ?? Timeline.now;
 
-  static final List<_Stroke> _strokes = [];
+  static final _strokes = TheNewest<_Stroke>(strokesTold);
 
   /// How many strokes went untold for want of room ([strokesTold]).
   static int _strokesPast = 0;
@@ -101,15 +101,11 @@ abstract final class StrokeTimes {
     if (_asksBeats == null) {
       return;
     }
-    _strokes.add(_Stroke(by: by, size: size, pressed: DateTime.now()));
-    final past = _strokes.length - strokesTold;
-    if (past > 0) {
-      _strokesPast += past;
-      for (final stroke in _strokes.take(past)) {
-        _addToTheRun(stroke);
-      }
-      cutToTheNewest(_strokes, strokesTold);
+    if (_strokes.length == strokesTold) {
+      _strokesPast += 1;
+      _addToTheRun(_strokes.first);
     }
+    _strokes.add(_Stroke(by: by, size: size, pressed: DateTime.now()));
     _laid = null;
     _out = null;
     sampled(at, byReport: byReport);

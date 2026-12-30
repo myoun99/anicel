@@ -30,7 +30,7 @@ void main() {
     trackId: const TrackId('track'),
     cutId: const CutId('cut'),
     layerId: LayerId(layer),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
 
   final a = key('base', 'b1');

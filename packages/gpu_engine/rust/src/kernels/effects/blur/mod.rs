@@ -36,6 +36,7 @@ pub(crate) mod boxed;
 pub(crate) mod boxes;
 pub(crate) mod colour;
 mod compound;
+
 pub(crate) mod extreme;
 pub(crate) mod gaussian;
 pub(crate) mod iris;
@@ -49,9 +50,12 @@ pub(crate) mod mosaic;
 #[cfg(test)]
 mod pictures;
 pub(crate) mod placed;
+pub(crate) mod rough;
+pub(crate) mod stirred;
 #[cfg(test)]
 mod submits_tests;
 pub(crate) mod told;
+pub(crate) mod warped;
 pub(crate) mod ways;
 
 use std::time::Duration;

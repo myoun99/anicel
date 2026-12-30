@@ -318,6 +318,20 @@ class MaterializeCancelled implements Exception {
   String toString() => 'MaterializeCancelled';
 }
 
+/// The OS keeps the file at [path] from the app because the app has no
+/// All-Files grant ([AppStorage.isAllFilesAccessGranted], Android's) — so
+/// nothing is on its way, and a door says what is missing instead of
+/// waiting.
+///
+/// ↩️A file that could not be read was one still coming, whatever kept it:
+/// a path handed over with the grant off counted seconds of 「from the
+/// cloud」 for good (card
+/// `a-file-the-app-may-not-read-waits-as-if-from-the-cloud`, the Galaxy
+/// Tab 2026-12-29).
+class StorageNotGranted extends FileSystemException {
+  const StorageNotGranted(String path) : super('no All-Files grant', path);
+}
+
 /// The clock one wait for a file runs on: how long the wait has gone on,
 /// and a sleep of one slice that ends early when `sooner` does.
 typedef WaitClock = ({
@@ -1269,8 +1283,13 @@ abstract final class FolderPicker {
       wait.fromTheCloud = true;
       await wait.outlast(readInPlaceCoordinated(path));
     }
-    if (await arrivalOf(path) == FileArrival.whole) {
+    final here = await arrivalOf(path);
+    if (here == FileArrival.whole) {
       return (path: path, staged: false);
+    }
+    if (here == FileArrival.refused &&
+        !await AppStorage.isAllFilesAccessGranted()) {
+      throw StorageNotGranted(path);
     }
     if (await File(path).exists()) {
       // Ask the platform to fetch it, then wait for the PICK to be ALL here
@@ -1319,6 +1338,7 @@ abstract final class FolderPicker {
     }
     return switch (await arrivalOf(path)) {
       FileArrival.nothing => 'none of it could be read',
+      FileArrival.refused => 'the system refused the read',
       FileArrival.partway => 'only part of it arrived',
       FileArrival.whole => 'it arrived only after the wait',
     };
@@ -1603,9 +1623,13 @@ abstract final class FolderPicker {
           return byte.isNotEmpty;
         },
       );
-    } on FileSystemException {
+    } on FileSystemException catch (refusal) {
       // The refusal came from the tail, so something IS here.
-      return front ? FileArrival.partway : FileArrival.nothing;
+      return front
+          ? FileArrival.partway
+          : refusal is PathAccessException
+          ? FileArrival.refused
+          : FileArrival.nothing;
     } finally {
       await file?.close();
     }
@@ -1736,9 +1760,8 @@ abstract final class FolderPicker {
   static String _normalize(String path) => path.replaceAll('\\', '/');
 }
 
-/// How much of a picked file is HERE — the three answers a cloud pick can
-/// give, and the reason 「읽을 수 있다」 was never the right question
-/// (F-142).
+/// How much of a picked file is HERE — the answers a cloud pick can give,
+/// and the reason 「읽을 수 있다」 was never the right question (F-142).
 ///
 /// ⚠️[partway] is not a failure: it is a file on its way, and the wait goes
 /// on for it.
@@ -1746,6 +1769,11 @@ enum FileArrival {
   /// Not a byte of it. The placeholder exists and refuses the read it has
   /// just started.
   nothing,
+
+  /// Not a byte of it, and the OS says the app may not read it. ⚠️Not by
+  /// itself the end of a wait: Windows says it of a file another program
+  /// holds too, a cloud client's among them.
+  refused,
 
   /// The front reads and the end does not — it is coming down.
   partway,

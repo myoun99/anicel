@@ -35,6 +35,12 @@ class RecordingViewerSound extends ViewerSound {
   /// device has ended, as one does at the end of what it was handed.
   double? length;
 
+  /// Whether its output went away, till it is made ready again.
+  bool outputGone = false;
+
+  @override
+  bool get lostItsOutput => outputGone;
+
   bool _carrying = false;
   bool _held = false;
 
@@ -94,6 +100,7 @@ class RecordingViewerSound extends ViewerSound {
       _carrying = false;
       return answers;
     }
+    outputGone = false;
     _carrying = true;
     _held = true;
     at = fromSeconds;

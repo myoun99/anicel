@@ -1,4 +1,5 @@
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/cut_id.dart';
 import '../../models/direction_spans_normalize.dart';
 import '../../models/exposure_instruction.dart';
@@ -69,18 +70,21 @@ final class RowsBeingLinked {
     );
   }
 
-  /// Where the row [layerId] of [side] keeps the cel [frameId] under its
-  /// own name.
-  BrushFrameKey celKeyOf(LinkingSide side, LayerId layerId, FrameId frameId) =>
-      BrushFrameKey(
-        projectId: project.id,
-        trackId: side.trackId,
-        cutId: side.cutId,
-        layerId: layerId,
-        frameId: frameId,
-      );
+  /// Where the row [layerId] of [side] keeps the picture [pictureId] under
+  /// its own name.
+  BrushFrameKey celKeyOf(
+    LinkingSide side,
+    LayerId layerId,
+    PictureId pictureId,
+  ) => BrushFrameKey(
+    projectId: project.id,
+    trackId: side.trackId,
+    cutId: side.cutId,
+    layerId: layerId,
+    pictureId: pictureId,
+  );
 
-  /// The address the picture of that cel is kept at — the canonical key of
+  /// The address that picture is kept at — the canonical key of
   /// the table as it stood BEFORE the linking, which the store holds it
   /// under. ↩️F-398 ⑤: the cels a linking moved went from the rows' own
   /// keys, which hold nothing when another of the group keeps the pictures —
@@ -88,8 +92,8 @@ final class RowsBeingLinked {
   BrushFrameKey keptKeyOf(
     LinkingSide side,
     LayerId layerId,
-    FrameId frameId,
-  ) => project.linkRegistry.canonicalCelKey(celKeyOf(side, layerId, frameId));
+    PictureId pictureId,
+  ) => project.linkRegistry.canonicalCelKey(celKeyOf(side, layerId, pictureId));
 
   /// The row [layerId] of [side] as the link table names it.
   LayerLinkMember memberOf(LinkingSide side, LayerId layerId) =>
@@ -220,10 +224,13 @@ final class RowsBeingLinked {
   ) {
     final originSide = sideOf(origin.from);
     final targetSide = sideOf(target.into);
-    void moves(FrameId from, FrameId to) => rekeys.add((
-      keptKeyOf(targetSide, target.target.id, from),
-      keptKeyOf(originSide, origin.origin.id, to),
-    ));
+    void moves(FrameId from, FrameId to) => rekeys.addAll([
+      for (final picture in picturesOfCelOn(target.target, from))
+        (
+          keptKeyOf(targetSide, target.target.id, picture),
+          keptKeyOf(originSide, origin.origin.id, picture.of(to)),
+        ),
+    ]);
     for (final MapEntry(key: from, value: to)
         in resolution.picturesHandedOver.entries) {
       moves(from, to);

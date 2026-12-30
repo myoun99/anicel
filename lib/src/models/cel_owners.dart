@@ -1,8 +1,8 @@
 import 'brush_frame_key.dart';
+import 'cel_pictures.dart';
 import 'conte/conte_ink_keys.dart';
 import 'cut_id.dart';
 import 'envelope/cut_envelope_ink_keys.dart';
-import 'frame.dart';
 import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
@@ -98,7 +98,7 @@ class CelOwners {
     for (final track in _project.tracksOfEveryTimeline)
       if (track.unread != null) track.id,
   };
-  final Map<(CutId, LayerId), Set<FrameId>> _listed = {};
+  final Map<(CutId, LayerId), Set<PictureId>> _listed = {};
   late final Set<(CutId, String)> _blocks = writtenConteBlocks(_project);
   late final Set<String> _carries = {
     for (final asset in _project.mediaAssets) ?asset.carriedAs?.token,
@@ -120,7 +120,7 @@ class CelOwners {
     }
     final home = _homeOf(key.trackId, key.cutId, key.layerId);
     return _unreadHomes.contains(home) ||
-        _picturesAt(home).contains(key.frameId);
+        _picturesAt(home).contains(key.pictureId);
   }
 
   /// Whether [key] names a picture of a track of a kind this build has no
@@ -138,9 +138,9 @@ class CelOwners {
   }
 
   /// The pictures the rows kept at [home] list — none where no row is.
-  Set<FrameId> _picturesAt((CutId, LayerId) home) => _listed[home] ??= {
+  Set<PictureId> _picturesAt((CutId, LayerId) home) => _listed[home] ??= {
     for (final row in _rowsAtHome[home] ?? const <Layer>[])
-      for (final Frame(:id) in row.frames) id,
+      for (final cel in row.frames) ...picturesOf(cel),
   };
 
   /// The home the pictures of the row [layerId] of [cutId] are kept at —

@@ -16,6 +16,7 @@ import 'range_selections.dart';
 import 'row_written_by_id.dart';
 import 'cell_verbs.dart';
 import 'cut_verbs.dart';
+import 'se_entries.dart' show SeEntries;
 import 'transitions.dart';
 
 /// The STORYBOARD CURSOR — what the cell under the storyboard cursor is,
@@ -26,11 +27,12 @@ import 'transitions.dart';
 /// 2026-09-02). Measured before cutting: nothing of its own and seventeen
 /// session members touched. It names the roles it needs in its constructor.
 class StoryboardCursor {
-  StoryboardCursor({required ProjectAccess project, required SelectionAccess selection, required TimelineAccess timeline, required ChangeSink changes, required FrameIds frameIds, required ActiveCutControllers controllers, required RangeSelections rangeSelections, required CellVerbs cells, required CutVerbs cutVerbs, required Transitions transitions}) : _project = project, _selection = selection, _timeline = timeline, _changes = changes, _frameIds = frameIds, _controllers = controllers, _rangeSelections = rangeSelections, _cells = cells, _cutVerbs = cutVerbs, _transitions = transitions;
+  StoryboardCursor({required ProjectAccess project, required SelectionAccess selection, required TimelineAccess timeline, required ChangeSink changes, required FrameIds frameIds, required ActiveCutControllers controllers, required RangeSelections rangeSelections, required CellVerbs cells, required CutVerbs cutVerbs, required Transitions transitions, required SeEntries seEntries}) : _project = project, _selection = selection, _timeline = timeline, _changes = changes, _frameIds = frameIds, _controllers = controllers, _rangeSelections = rangeSelections, _cells = cells, _cutVerbs = cutVerbs, _transitions = transitions, _seEntries = seEntries;
 
   final CellVerbs _cells;
   final CutVerbs _cutVerbs;
   final Transitions _transitions;
+  final SeEntries _seEntries;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -437,8 +439,8 @@ class StoryboardCursor {
   }
 
   /// One blank one-frame dialogue entry at the cursor — the cut-scoped SE
-  /// creation ([SeEntries.createSeEntryAtCurrentFrame]) said of the standing row, via
-  /// the SAME fills funnel the track-range create commits through.
+  /// creation ([SeEntries.createSeEntryAtCurrentFrame]) said of the standing
+  /// row ([SeEntries.createSeLine]).
   void createSeEntryAtStoryboardCursor() {
     if (!canCreateSeEntryAtStoryboardCursor) {
       return;
@@ -446,28 +448,10 @@ class StoryboardCursor {
     // The gate's own question — a lane answers with its row — so a lane
     // stood on is not a cast away from a crash.
     final layerId = _selection.storyboardStandingRow.owningLayerId!;
-    // ⚠️The fills funnel re-applies the track-SE display lens on the way in
-    // (the row's axis offset) — pre-subtract the SAME offset, exactly as
-    // [TrackSeDisplay.createTrackSeEntriesForRange] does, or the entry
-    // lands double-shifted. ↩️This wrote the cut's start out for itself.
-    final commands = _controllers.timelineController
-        .drawingFramesCommandsForLayers({
-          layerId: [
-            (
-              startIndex:
-                  _selection.editingGlobalFrame -
-                  _project.rowAxisOffset(layerId),
-              length: 1,
-              frameId: _frameIds.mintFrameId(layerId),
-              name: '',
-            ),
-          ],
-        });
-    if (commands.isEmpty) {
-      return;
-    }
-    _project.historyManager.executeAsOneStep('Create SE entry', commands);
-    _changes.notifyChanged();
+    _seEntries.createSeLine(layerId, (
+      start: _selection.editingGlobalFrame,
+      length: 1,
+    ));
   }
 
   /// D28: whether the frame ＋ can DIVIDE the storyboard panel under the

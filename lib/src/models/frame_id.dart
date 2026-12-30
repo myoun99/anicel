@@ -150,11 +150,81 @@ extension type const FrameId._(Object value) implements Object {
   };
 }
 
+/// A picture's name: what the stores keep one under, inside its row
+/// (`BrushFrameKey`), and what a canvas, a tile and a composite's signature
+/// call it by.
+///
+/// 🗣️A cel holds layers of its own (유저 2026-12-29, card
+/// a-cel-holds-layers-of-its-own), each with a picture — so 「which cel」 and
+/// 「where is its picture」 are two questions, and a key takes no cel's id:
+/// which of the cel's pictures is meant is said where the key is made
+/// (`cel_pictures.dart`). ↩️One [FrameId] answered both.
+///
+/// A cel's first picture is named by the cel itself: a cel of one picture
+/// holds nothing more for it, and a file names it as it always did.
+extension type const PictureId._(Object value) implements Object {
+  /// The picture [cel] is born with.
+  const PictureId.first(FrameId cel) : this._(cel);
+
+  /// The picture of [cel]'s layer [number] (`CelLayer.number`) — the cel's
+  /// name and which of its layers it is, so that a cel copied under a new
+  /// name names pictures of its own ([of]).
+  PictureId.at(FrameId cel, int number)
+    : this._(number == 1 ? cel : (pictureOf: cel, number: number));
+
+  /// [read] as a picture is spelled ([spelling]).
+  factory PictureId.read(Object? read) => switch (read) {
+    final String spelling when spelling.startsWith(_layerMark) => _ofLayer(
+      spelling.substring(_layerMark.length),
+    ),
+    _ => PictureId.first(FrameId.read(read)),
+  };
+
+  /// The cel this is a picture of.
+  FrameId get cel => switch (value) {
+    (pictureOf: final Object cel, number: int _) => FrameId._(cel),
+    _ => FrameId._(value),
+  };
+
+  /// Which of its cel's layers this is the picture of.
+  int get number => switch (value) {
+    (pictureOf: Object _, number: final int number) => number,
+    _ => 1,
+  };
+
+  /// The picture [copy], a copy of this one's cel, holds in its place.
+  PictureId of(FrameId copy) => PictureId.at(copy, number);
+
+  /// The name as one string that spells it back ([PictureId.read]): a cel's
+  /// first picture's is the cel's own.
+  String get spelling => switch (value) {
+    (pictureOf: final Object cel, number: final int number) =>
+      '$_layerMark$number$_field${FrameId._(cel).spelling}',
+    _ => cel.spelling,
+  };
+
+  static PictureId _ofLayer(String rest) {
+    final end = rest.indexOf(_field);
+    final number = end < 0 ? null : int.tryParse(rest.substring(0, end));
+    if (number == null) {
+      throw const FormatException('A picture name is missing its number.');
+    }
+    return PictureId.at(
+      FrameId.read(rest.substring(end + _field.length)),
+      number,
+    );
+  }
+}
+
 /// What begins every [FrameId.spelling] that is not a name.
 const String _mark = '\u0001';
 
 /// What stands before each field of a family's [FrameId.spelling].
 const String _field = '\u001f';
+
+/// What begins the spelling of a picture past its cel's first
+/// ([PictureId.spelling]): a family of pictures, and of no drawing's.
+const String _layerMark = '${_mark}i$_field';
 
 String _marked(String family, List<String> fields) =>
     '$_mark$family$_field${fields.join(_field)}';

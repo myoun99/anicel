@@ -109,7 +109,7 @@ Map<String, BrushFrameKey> _parkCut1Cold(EditorSessionManager s) {
   final cut = s.repository.requireProject().tracks.single.cuts.first;
   final keys = {
     for (final (row, cel) in [(_a, 'a1'), (_a, 'a2'), (_b, 'b1')])
-      cel: s.brushFrameKeyForCut(cut, row, FrameId(cel)),
+      cel: s.brushFrameKeyForCut(cut, row, PictureId.first(FrameId(cel))),
   };
   parkCold(s.renderCaches.brushFrameStore, {
     for (final (index, key) in keys.values.indexed) key: _ink(index + 1),

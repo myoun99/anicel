@@ -34,7 +34,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: const LayerId('l'),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
 
   BitmapSurface ink(int seed) {
@@ -84,7 +84,7 @@ void main() {
       trackId: drawn.trackId,
       cutId: drawn.cutId,
       layerId: drawn.layerId,
-      frameId: movieCelFrameId(const FrameId('held'), 3),
+      pictureId: PictureId.first(movieCelFrameId(const FrameId('held'), 3)),
     );
     await looks.ahead([movie], canvasSize: canvasSize);
     expect(looks.surfaceOf(movie, canvasSize: canvasSize), isNull);

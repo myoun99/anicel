@@ -116,7 +116,7 @@ void main() {
     final cut = session.requireActiveCut;
     void put(String row, FrameId cel, Map<(int, int), List<int>> paint) =>
         session.renderCaches.brushFrameStore.storeBakedSurface(
-          session.brushFrameKeyForCut(cut, LayerId(row), cel),
+          session.brushFrameKeyForCut(cut, LayerId(row), PictureId.first(cel)),
           BitmapSurface(
             canvasSize: size,
             tileSize: defaultCelTileSize,
@@ -312,7 +312,7 @@ void main() {
       debugPictureOfUploads = true;
       addTearDown(() => debugPictureOfUploads = null);
 
-      final bytes = await encodePsd(
+      final press = await encodePsd(
         frame,
         const ExportFormatSelection(
           kind: ExportMediaKind.still,
@@ -324,6 +324,7 @@ void main() {
           guideColor: noGuidesLaid,
         ),
       );
+      final bytes = await press();
 
       expect(
         readPsdDocument(Uint8List.fromList(bytes!)).layers.map((l) => l.name),
@@ -378,11 +379,11 @@ void main() {
         ExportSizeMode.canvas,
         guideColor: noGuidesLaid,
       ))!;
-      final picture = pictureOfLaid(frame);
+      final picture = await pictureOfLaid(frame);
       final drawn = (await picture.toByteData(
         format: ui.ImageByteFormat.rawRgba,
       ))!.buffer.asUint8List();
-      final bytes = await encodePsd(
+      final press = await encodePsd(
         frame,
         const ExportFormatSelection(
           kind: ExportMediaKind.still,
@@ -395,6 +396,7 @@ void main() {
           guideColor: noGuidesLaid,
         ),
       );
+      final bytes = await press();
       picture.dispose();
       final read = readPsdDocument(Uint8List.fromList(bytes!));
 

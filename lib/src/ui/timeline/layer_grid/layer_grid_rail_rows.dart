@@ -125,21 +125,11 @@ class _LayerGridRailRows {
         () => _laneRow(row),
       );
     }
-    final fold = _groupFoldFor(row);
-    final facts = layerControlsRowFacts(
-      row,
-      grid,
-      fold: fold,
-      hasLanes: _state.widget.hooks.lanesOf(row.layer).isNotEmpty,
-    );
-    return _state._railRowMemo.keep(
+    return _state._railRowMemo.layerRow(
       berths,
       row,
-      (
-        facts: facts,
-        drag: _state._rowDrags.inputsFor(row),
-      ),
-      () => layerControlsRowFrom(facts, row, grid, fold),
+      grid,
+      drag: _state._rowDrags.inputsFor(row),
     );
   }
 
@@ -152,6 +142,7 @@ class _LayerGridRailRows {
     axis: Axis.horizontal,
     keyPrefix: 'timeline',
     mainExtent: null,
+    cel: null,
   );
 
   /// Row [index]'s rail row where [window] lays [rows] — none for a row of
@@ -229,14 +220,6 @@ class _LayerGridRailRows {
     optionalColumns: _state.widget.hooks.optionalRailColumns,
   );
 
-  /// The row's fold twirl — [timelineGroupFoldFor] bound to this grid's hooks.
-  TimelineGroupFold _groupFoldFor(TimelineDisplayRow row) =>
-      timelineGroupFoldFor(
-        row: row,
-        attachGroups: _state.widget.hooks.attachGroups,
-        onToggle: _state.widget.hooks.onToggleGroupFold,
-      );
-
   /// The rail column: every layer row is its controls, inside the window
   /// the splitter sizes.
   ///
@@ -290,7 +273,7 @@ class _LayerGridRailRows {
                     Positioned(
                       left: 0,
                       top: 0,
-                      child: _state._sectionBandOverlay(rows, window.edges),
+                      child: TimelineSectionZones(rows, window.edges),
                     ),
                     // T1's one band
                     // per contiguous
@@ -408,7 +391,7 @@ class _LayerGridRailRows {
         Positioned(
           left: 0,
           top: 0,
-          child: _state._sectionBandOverlay(rows, edges),
+          child: TimelineSectionZones(rows, edges),
         ),
         if (_state.widget.hooks.rowSelection case final selection?)
           Positioned(

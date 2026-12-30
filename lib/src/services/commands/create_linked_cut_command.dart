@@ -1,3 +1,4 @@
+import '../../models/cel_pictures.dart';
 import '../editing/default_cut_helpers.dart';
 import '../editing/default_layer_helpers.dart';
 import '../editing/editing_session_state.dart';
@@ -131,15 +132,15 @@ class CreateLinkedCutCommand implements Command {
       final track = position.track;
       final source = position.cut;
       // F-97: a new cut's length, read where a new cut reads it.
-      const duration = defaultCutDuration;
+      final duration = bornLengthIn(project);
 
-      BrushFrameKey keyOf(CutId cutId, LayerId layerId, FrameId frameId) =>
+      BrushFrameKey keyOf(CutId cutId, LayerId layerId, PictureId pictureId) =>
           BrushFrameKey(
             projectId: project.id,
             trackId: track.id,
             cutId: cutId,
             layerId: layerId,
-            frameId: frameId,
+            pictureId: pictureId,
           );
       pictured.clear();
       final linkedLayers = <Layer>[
@@ -148,11 +149,18 @@ class CreateLinkedCutCommand implements Command {
             _linkedCopyOf(
               layer,
               cutDuration: duration,
-              pictured: (from, panel) => pictured.add((
-                from: keyOf(sourceCutId, layer.id, from),
-                to: keyOf(newCutId, _requireCopyId(layer.id), panel),
-                canvasSize: source.canvasSize,
-              )),
+              pictured: (from, panel) => pictured.addAll([
+                for (final picture in picturesOf(from))
+                  (
+                    from: keyOf(sourceCutId, layer.id, picture),
+                    to: keyOf(
+                      newCutId,
+                      _requireCopyId(layer.id),
+                      picture.of(panel),
+                    ),
+                    canvasSize: source.canvasSize,
+                  ),
+              ]),
             ),
       ];
       final newCut = withLinkedCutFieldsOf(
@@ -279,7 +287,7 @@ class CreateLinkedCutCommand implements Command {
   Layer _linkedCopyOf(
     Layer layer, {
     required int cutDuration,
-    required void Function(FrameId from, FrameId panel) pictured,
+    required void Function(Frame from, FrameId panel) pictured,
   }) {
     // A row it names that does not come along, it names no more.
     final copy = layer.namingRows((row) => layerIdMap[row]).copyWith(

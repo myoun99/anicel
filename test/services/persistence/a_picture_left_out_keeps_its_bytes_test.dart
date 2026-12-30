@@ -42,7 +42,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: const LayerId('l'),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
   final copied = named('copied');
   final pasted = named('pasted');

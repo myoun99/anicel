@@ -55,6 +55,7 @@ import '../../services/canvas_segment_clipper.dart';
 import '../../services/selection_clip.dart';
 import '../../models/drawing_guide.dart';
 import '../../services/guide_geometry.dart';
+import '../../services/history_run.dart';
 import '../../services/guide_stroke_input.dart';
 import '../../services/bezier_laying.dart';
 import '../../services/stroke_bends.dart';
@@ -71,6 +72,7 @@ import 'canvas_press.dart';
 import 'canvas_tool_holds.dart';
 import 'canvas_touch_contacts.dart';
 import 'fill_range_mark.dart';
+import 'landed_now.dart';
 import 'picture_up_view.dart' show PictureUpViewScope, PicturesUpTogether;
 import 'shown_cels.dart';
 import 'stroke_in_flight.dart';
@@ -99,11 +101,12 @@ List<BrushDab>? debugStrokeDabsLaid;
 
 /// Lands the stroke the pen is in the middle of, if any, and answers
 /// whether anything landed — [BrushEditPress.landActiveStroke] handed out
-/// so a caller that is not a pointer event can perform the same landing.
+/// so a caller that is not a pointer event can perform the same landing —
+/// and the fill the hand let go of ([_BrushEditFill.landLetGo]).
 ///
 /// ⚠️A FUNCTION rather than the press object: what leaves this view is the
 /// one verb a save needs, not a handle onto its input state.
-typedef StrokeLander = bool Function();
+typedef StrokeLander = LandedNow Function();
 
 /// How long one frame may spend laying a dragged shape before it hands the
 /// rest of the frame back ([_BrushEditShapeShow]) — a quarter of a 60 Hz
@@ -270,7 +273,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
     super.key,
     required this.celNow,
     required this.layerId,
-    required this.frameId,
+    required this.pictureId,
     required this.inputSettings,
     required this.onSourceStrokeCommitted,
     this.showTransparentBackground = true,
@@ -291,6 +294,8 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
     this.editable = true,
     this.rowAcceptsStrokes = true,
     this.onPressNeedsCel,
+    this.drawOnceItsCelIsUp,
+    this.beginRun,
     this.anEditMayBegin,
     this.markMakesItsOwnCel,
     CanvasViewport? viewport,
@@ -352,6 +357,16 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// timesheet, the cut envelope): they pass nothing and stand down exactly
   /// as before.
   final bool Function()? onPressNeedsCel;
+
+  /// Runs `draw` in its turn, once this canvas stands on the cel the press
+  /// made ([onPressNeedsCel]): the press was over before it did. Null where
+  /// nothing tells when — such a press draws nothing.
+  final void Function(VoidCallback draw)? drawOnceItsCelIsUp;
+
+  /// A run of history begun where it stands now — what the press that makes
+  /// a cel ([onPressNeedsCel]) begins for a mark that lands after its lift
+  /// ([_BrushEditFill]). Null where there is no history.
+  final HistoryRun? Function()? beginRun;
 
   /// Whether a mark on the cel that stands here may begin — false where its
   /// picture would not read, the shell's window up over it
@@ -415,7 +430,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// view the same question, and there is no snapshot left to read.
   final BitmapSurface Function() celNow;
   final LayerId layerId;
-  final FrameId frameId;
+  final PictureId pictureId;
 
   /// The brush in hand, read AT THE MOMENT it is used — a stroke's first
   /// point snapshots it for the whole stroke, a fill and a pressure curve
@@ -451,7 +466,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// THAT file). 유저 2026-09-10: 「그냥 스트로크 커밋시키고 저장로직
   /// 발동시키면 되는거아닌가?」
   ///
-  /// ⛔The lander is the view's own [BrushEditPress.landActiveStroke] and
+  /// ⛔The lander lands a stroke by [BrushEditPress.landActiveStroke] and
   /// nothing else — a save that ended the stroke its own way would be that
   /// four-step ordering written twice.
   final ViewHand<StrokeLander>? strokeLander;
@@ -739,11 +754,18 @@ class _InteractiveBrushEditCanvasViewState
   void initState() {
     super.initState();
     CanvasTouchContacts.addMultiTouchListener(_press.handleSharedMultiTouch);
-    _landerKeeper?.up(_press.landActiveStroke);
+    _landerKeeper?.up(_landForASave);
     _shapeKeeper?.up(_shapeShow);
     _holdKeeper?.up(_fill);
     _toolHolds.handOver = _door;
     _onTheEngine.start();
+  }
+
+  /// This view's [StrokeLander].
+  LandedNow _landForASave() {
+    final strokeLanded = _press.landActiveStroke();
+    final fill = _fill.landLetGo();
+    return (landed: strokeLanded || fill.landed, coming: fill.coming);
   }
 
   /// This view's door for a press it could not hear
@@ -783,7 +805,7 @@ class _InteractiveBrushEditCanvasViewState
     // eyedropper) for the bucket put down
     // (a-lone-alt-tap-leaves-the-held-range-deaf-Q1, 유저 2026-12-11).
     if (oldWidget.layerId != widget.layerId ||
-        oldWidget.frameId != widget.frameId) {
+        oldWidget.pictureId != widget.pictureId) {
       _letGoOfWhatIsInFlight();
     }
   }
@@ -850,7 +872,7 @@ class _InteractiveBrushEditCanvasViewState
     // still published after that point would land a stroke into freed
     // rasterizer tiles. Putting it down is the only thing that says 「there
     // is no pen here any more」.
-    _landerKeeper?.down(_press.landActiveStroke);
+    _landerKeeper?.down(_landForASave);
     _shapeKeeper?.down(_shapeShow);
     _holdKeeper?.down(_fill);
     if (identical(_toolHolds.handOver, _door)) {
@@ -885,7 +907,7 @@ class _InteractiveBrushEditCanvasViewState
     if (widget.paintsContent && widget.editable) {
       ShownCels.instance.show(
         this,
-        (widget.layerId, widget.frameId),
+        (widget.layerId, widget.pictureId),
         pictured: ShownCels.asItIs,
       );
     } else {
@@ -946,7 +968,7 @@ class _InteractiveBrushEditCanvasViewState
                       showTransparentBackground:
                           widget.showTransparentBackground,
                       overlayModel: _overlay._overlayModel,
-                      lineage: (widget.layerId, widget.frameId),
+                      lineage: (widget.layerId, widget.pictureId),
                     ),
                   )
                 : const SizedBox.expand(),

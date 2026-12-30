@@ -15,6 +15,10 @@ int argbRed(int argb) => (argb >> 16) & 0xFF;
 int argbGreen(int argb) => (argb >> 8) & 0xFF;
 int argbBlue(int argb) => argb & 0xFF;
 
+/// The opaque colour of three channels, 0…255 each.
+int argbOf({required int red, required int green, required int blue}) =>
+    0xFF000000 | (red << 16) | (green << 8) | blue;
+
 /// The colour of [argb] as a word of an effect the engine runs holds it:
 /// red lowest, no alpha.
 int argbAsRgbWord(int argb) =>

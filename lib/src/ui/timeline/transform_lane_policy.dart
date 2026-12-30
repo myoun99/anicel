@@ -25,7 +25,9 @@ import '../text/readout_text.dart';
 import 'property_lane_model.dart';
 import 'scale_lane_form.dart';
 import 'se_name_tag_lane_policy.dart' show seNameTagGroupLaneId;
-import 'transform_lane_editing.dart' show laneIdsHeldAs, opacityLaneNumbers;
+import 'number_lane.dart' show laneExpressionIn, withNumberLanes;
+import 'transform_lane_editing.dart'
+    show laneIdsHeldAs, opacityLaneNumbers, transformLaneLens;
 
 /// The AE-style 'Transform' GROUP HEADER row leading the transform lanes —
 /// the twirl-down's structural spine: Transform first, Effects stack below
@@ -165,26 +167,39 @@ PropertyLaneRow cameraUnionHeader(
 /// 그룹이란 느낌인데, 중복이니까 카메라레이어는 트랜스폼헤더 삭제하자.
 /// 펼치면 포지션/스케일/로테이션만 남도록.」 — the row IS the transform
 /// group, so the header is not among them.
+///
+/// [expandedGroupKeys]: which of them have their text open (`laneGroupKey`).
 List<PropertyLaneRow> cameraPropertyLanes(
   Layer row,
   TransformTrack track, {
   required CanvasSize? canvasSize,
-}) => transformPropertyLanes(
-  track,
-  scaleForm: scaleLaneFormOf(row),
-  tellsApart: true,
-  poseAt: canvasSize == null
-      ? null
-      : (time) => TransformPose.ofCamera(
-          resolveCameraPoseAtTime(
-            // The SAME track the lanes are built from, so the value column
-            // follows an in-flight key move like the diamonds do.
-            camera: CutCamera.fromTrack(track),
-            canvasSize: canvasSize,
-            time: time,
+  required Set<String> expandedGroupKeys,
+}) => withNumberLanes(
+  transformPropertyLanes(
+    track,
+    scaleForm: scaleLaneFormOf(row),
+    tellsApart: true,
+    poseAt: canvasSize == null
+        ? null
+        : (time) => TransformPose.ofCamera(
+            resolveCameraPoseAtTime(
+              // The SAME track the lanes are built from, so the value column
+              // follows an in-flight key move like the diamonds do.
+              camera: CutCamera.fromTrack(track),
+              canvasSize: canvasSize,
+              time: time,
+            ),
           ),
-        ),
-).where((lane) => !lane.isGroupHeader).toList();
+  ).where((lane) => !lane.isGroupHeader).toList(),
+  numberAt: canvasSize == null
+      ? null
+      : (laneId, place, frame) => laneExpressionIn(
+          transformLaneLens(laneId)!,
+          track,
+        )?.numberAt(place, frame.toDouble()),
+  isOpen: (laneId) =>
+      expandedGroupKeys.contains(laneGroupKey(row.id, laneId)),
+);
 
 /// The AE Transform-group lanes of a [TransformTrack], in AE order under
 /// the 'Transform' group header — Anchor Point / Position / Scale /
@@ -333,7 +348,8 @@ List<PropertyLaneRow> transformPropertyLanes(
 /// own, and an effect's point's (I-132-Q12 b: a Position of its own, named
 /// as its effect names it), valued where [poseAt] stands it — its value
 /// column at [shownFrame] ([transformPropertyLanes]) — with the switch that
-/// tells it apart where [apart] is not null.
+/// tells it apart where [apart] is not null, and read where [readAt] says
+/// ([PropertyLaneRow.readAt]).
 PropertyLaneRow transformPositionLane(
   TransformTrack track, {
   required String laneId,
@@ -341,6 +357,7 @@ PropertyLaneRow transformPositionLane(
   TransformPose Function(double time)? poseAt,
   int Function(int frame)? shownFrame,
   bool? apart,
+  bool Function(int frame)? readAt,
 }) => _lane(
   laneId,
   label,
@@ -356,6 +373,7 @@ PropertyLaneRow transformPositionLane(
       scrubTransformLaneValue('position', label, delta),
   space: pathKeySpace,
   apart: apart,
+  readAt: readAt,
 );
 
 /// One half of a position told apart, its X or its Y: its keys, the row it
@@ -594,6 +612,7 @@ PropertyLaneRow _lane<T>(
   bool linkable = false,
   LaneValueBar? bar,
   bool? apart,
+  bool Function(int frame)? readAt,
 }) {
   return PropertyLaneRow(
     laneId: id,
@@ -606,6 +625,8 @@ PropertyLaneRow _lane<T>(
     linkable: linkable,
     bar: bar,
     apart: apart,
+    readAt: readAt,
+    motion: laneMotionOf(track),
     curve: switch (reading.curve) {
       (:final parts, :final at) => (
         parts: parts,

@@ -134,7 +134,11 @@ void main() {
   ) {
     parkCold(session.renderCaches.brushFrameStore, {
       for (final (cut, id, surface) in drawings)
-        session.brushFrameKeyForCut(cut, LayerId(id), FrameId('$id-f')):
+        session.brushFrameKeyForCut(
+          cut,
+          LayerId(id),
+          PictureId.first(FrameId('$id-f')),
+        ):
             surface,
     });
   }
@@ -356,7 +360,7 @@ void main() {
       final key = s.brushFrameKeyForCut(
         cut,
         const LayerId('parked'),
-        const FrameId('parked-f'),
+        const PictureId.first(FrameId('parked-f')),
       );
       expect(
         s.renderCaches.brushFrameStore
@@ -1158,7 +1162,7 @@ void main() {
               ], mode);
               Future<(GpuShown, ui.Image)> at(int index) async {
                 final frame = await run.frame(index);
-                return (frame, pictureOfLaid(frame));
+                return (frame, await pictureOfLaid(frame));
               }
 
               return (await at(0), await at(1));

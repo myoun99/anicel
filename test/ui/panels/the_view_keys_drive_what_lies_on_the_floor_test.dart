@@ -19,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app_shortcuts.dart';
 import '../../helpers/brush_canvas_fixture.dart';
+import '../../helpers/panel_finders.dart' show frameOneToOne;
 
 /// 🗣️F-623 (유저 2026-11-19): 「바닥에 깔린 패널에 단축키 적용되도록. 예를들어
 /// 화면 확대 축소 단축키같은거. 바닥에 깔린 타임시트패널이나 콘티패널같은데서
@@ -100,6 +101,10 @@ void main() {
       findsOneWidget,
       reason: '⛔premise: the timesheet opens docked in its rail',
     );
+    frameOneToOne(
+      tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session,
+    );
+    await tester.pumpAndSettle();
     final sheet = viewOf(tester, TimesheetTabHost).zoom;
     final canvas = viewOf(tester, MainCanvasBrushHost).zoom;
 

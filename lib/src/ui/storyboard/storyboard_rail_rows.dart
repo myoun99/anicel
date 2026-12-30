@@ -22,12 +22,12 @@ typedef _RailAsOf = ({
 
 /// A row of the rail as a pointer counts it
 /// ([_StoryboardRailRows._pointerTable]): the address it is stood on by,
-/// the address of the row the timeline's rail holds for it
+/// the row the timeline's rail holds for it
 /// ([_StoryboardRailSlot.display]), and its track — none for the rows'
 /// foot ([_StoryboardRailRows._inTheFoot]).
 typedef _PointerRow = ({
   TimelineRowAddress? standing,
-  TimelineRowAddress? held,
+  TimelineDisplayRow? held,
   TrackId? track,
 });
 
@@ -564,7 +564,7 @@ class _StoryboardRailRows {
   /// of the track's first camera, with nothing to read their values in.
   List<PropertyLaneRow> _cameraLanes(Track track) =>
       switch (_inHand(track, LayerRowAddress(trackCameraRowId(track.id)))) {
-        final inHand? => _lanes.camera(track, inHand),
+        final inHand? => _lanes.camera(track, inHand, _laneReads),
         null => const [],
       };
 
@@ -659,7 +659,8 @@ class _StoryboardRailRows {
         expandedGroupKeys: {
           laneGroupKey(row.id, transformGroupHeaderLane.laneId),
           for (final effect in row.effects)
-            laneGroupKey(row.id, effectGroupLaneId(effect.id)),
+            for (final header in effectHeaderLaneIds(effect))
+              laneGroupKey(row.id, header),
         },
         valueSourceAt: (frame) => (layer: row, frame: frame),
         poseCentre: cut.canvasSize,
@@ -1143,6 +1144,7 @@ class _StoryboardRailRows {
                           head.layer,
                           cameraTrack,
                           canvasSize: head.cut.canvasSize,
+                          expandedGroupKeys: _in.expandedLaneGroupKeys,
                         ),
                       ),
               ),
@@ -2673,6 +2675,19 @@ class _StoryboardRailRows {
             0;
       };
 
+  /// The rows [pointerRowsFrom] counts, each as the timeline's rows hold it
+  /// — null for one that wears no layer — and where [anchor] stands among
+  /// them: what an effect's drag reads the row under it off.
+  ({List<TimelineDisplayRow?> rows, int from}) dropRowsFrom(
+    TimelineRowAddress anchor,
+  ) {
+    final table = _pointerTable();
+    return (
+      rows: [for (final row in table.rows) row.held],
+      from: table.rows.indexWhere((row) => row.standing == anchor),
+    );
+  }
+
   /// Where a pointer [offset] from the top of [anchor]'s label stands, in
   /// rows of the rail from that top ([LayerRowDragTarget.pointerRowsAt]),
   /// read off the table every track's rail is drawn from — where the room
@@ -2712,11 +2727,11 @@ class _StoryboardRailRows {
     if (at < 0) {
       return null;
     }
-    final head = rows[at].held;
+    final head = rows[at].held?.address;
     final track = rows[at].track;
     final owns = switch ((anchor, head)) {
       (TrackRowAddress(), _) => (int index) => rows[index].track == track,
-      (_, final head?) => (int index) => ownsTheLane(head, rows[index].held),
+      (_, final head?) => (int index) => ownsTheLane(head, rows[index].held?.address),
       _ => (int _) => false,
     };
     return linesBeyondRow(
@@ -2743,7 +2758,7 @@ class _StoryboardRailRows {
         slots.add((extent: slot.height, room: 0, joinsNext: false));
         rows.add((
           standing: _standingAddressOf(slot),
-          held: slot.display?.address,
+          held: slot.display,
           // The rows' foot closes the last group and is no track's: a V
           // row's drag carries none of it (I-219).
           track: _inTheFoot(slot) ? null : track.id,
@@ -2895,6 +2910,7 @@ class _StoryboardRailRows {
       onMoveEnd: host.onMoveEnd,
       onMoveCancel: host.onMoveCancel,
       shiftFrom: host.shiftFrom,
+      motions: host.motions,
     );
   }
 
@@ -3643,7 +3659,7 @@ class _StoryboardRailRows {
             bandRow: true,
             lane: true,
             seSlot: null,
-            height: heights.lane,
+            height: heights.laneExtent(lane),
             display: TimelineDisplayRow.lane(layer, lane, layerIndex: 0),
             graph: null,
           ));
@@ -3683,7 +3699,7 @@ class _StoryboardRailRows {
             bandRow: true,
             lane: true,
             seSlot: null,
-            height: heights.lane,
+            height: heights.laneExtent(lane),
             display: TimelineDisplayRow.lane(carrier, lane, layerIndex: 0),
             graph: null,
           ));
@@ -3887,7 +3903,7 @@ class _StoryboardRailRows {
         bandRow: false,
         lane: true,
         seSlot: null,
-        height: _state._rowHeights.lane,
+        height: _state._rowHeights.laneExtent(lane),
         display: carrier == null
             ? null
             : TimelineDisplayRow.lane(carrier, lane, layerIndex: 0),
@@ -3927,27 +3943,14 @@ class _StoryboardRailRows {
         () => [
           rows.piece(
             ('vStrip', track.id),
-            _StoryboardTrackRow(
-              trackId: track.id,
-              layoutEntries: entries,
-              onRowFramePress: _state.widget.onRowFramePress,
-              onDropMediaAsset: _state.widget.onDropMediaAsset,
-              acceptsMediaAsset: _state.widget.acceptsMediaAsset,
-              laneHeight: _in.trackLaneHeight,
-              stripEdges: _state.widget.stripEdges,
-              cutMove: _state.widget.cutMove,
-              cutSelect: _state.widget.cutSelect,
-              thumbnails: _state.widget.thumbnails,
-              frameGeometry: _state._windowedFrameGeometry,
-              windowIsStill: true,
-              windowBucket: _state._horizontalWindowBucket,
-              railSweepAt: _railSweepOn(track.id),
-              showSeconds: _state.widget.showSeconds,
-              projectFrameRate: _state.widget.projectFrameRate,
-              linkedCutIds: _state.widget.linkedCutIds,
-              syncedCutIds: _state.widget.syncedCutIds,
-              onOpenCutLinks: _state.widget.onOpenCutLinks,
-              onEditCutBlock: _state.widget.onEditCutBlock,
+            _cutStripRow(track, strip, strip.transitionRow),
+            // Its O.L as a drag in flight shows them, heard as the camera
+            // row hears them ([_cameraStripRow]).
+            inputs: ByIdentity(_state.widget.dragPreview ?? _noDragPreview),
+            wrap: (_) => _onTheTransitionRow(
+              track,
+              strip,
+              (transitionRow) => _cutStripRow(track, strip, transitionRow),
             ),
           ),
           if (track.lanesExpanded)
@@ -4009,6 +4012,40 @@ class _StoryboardRailRows {
       ]),
     ];
   }
+
+  /// The V row's strip: [track]'s cuts as this step lays them, each saying
+  /// how long [transitionRow] has it drawn (F-755).
+  KeptPiece _cutStripRow(
+    Track track,
+    _TrackStrip strip,
+    Layer transitionRow,
+  ) => _StoryboardTrackRow(
+    trackId: track.id,
+    layoutEntries: strip.entries,
+    onRowFramePress: _state.widget.onRowFramePress,
+    onDropMediaAsset: _state.widget.onDropMediaAsset,
+    acceptsMediaAsset: _state.widget.acceptsMediaAsset,
+    laneHeight: _in.trackLaneHeight,
+    stripEdges: _state.widget.stripEdges,
+    cutMove: _state.widget.cutMove,
+    cutSelect: _state.widget.cutSelect,
+    thumbnails: _state.widget.thumbnails,
+    frameGeometry: _state._windowedFrameGeometry,
+    windowIsStill: true,
+    windowBucket: _state._horizontalWindowBucket,
+    railSweepAt: _railSweepOn(track.id),
+    showSeconds: _state.widget.showSeconds,
+    projectFrameRate: _state.widget.projectFrameRate,
+    linkedCutIds: _state.widget.linkedCutIds,
+    syncedCutIds: _state.widget.syncedCutIds,
+    transitionSpans: transitionRowSpans(
+      transitionRow,
+      _in.project.cameraInstructions,
+    ),
+    drawnLengthWord: _state.widget.drawnLengthWord,
+    onOpenCutLinks: _state.widget.onOpenCutLinks,
+    onEditCutBlock: _state.widget.onEditCutBlock,
+  );
 
   /// The CAMERA row's strip (I-73 ④): the cuts as this step lays them, each
   /// over its own frames under the のりしろ the track's transition row asks
@@ -4076,11 +4113,24 @@ class _StoryboardRailRows {
     Track track,
     _TrackStrip strip,
     Widget Function(List<CameraRowReach> reaches) build,
+  ) => _onTheTransitionRow(
+    track,
+    strip,
+    (transitionRow) => build(_reachesOn(strip.entries, transitionRow)),
+  );
+
+  /// [build] with [track]'s transition row as the drag in flight shows it:
+  /// what a cut's drawn length is read off ([_onTheReaches], the V row's
+  /// blocks).
+  Widget _onTheTransitionRow(
+    Track track,
+    _TrackStrip strip,
+    Widget Function(Layer transitionRow) build,
   ) => _asTheDragShows(
     (preview) =>
         timelineDragPreviewGlobalLayerFor(preview, track.transitionLayer.id) ??
         strip.transitionRow,
-    (transitionRow) => build(_reachesOn(strip.entries, transitionRow)),
+    build,
   );
 
   /// [track]'s camera row as its lanes are drawn from (I-73 ④ⓔ): each cut's
@@ -4095,6 +4145,7 @@ class _StoryboardRailRows {
       camera,
       cut.camera.track,
       canvasSize: cut.canvasSize,
+      expandedGroupKeys: _in.expandedLaneGroupKeys,
     ),
     eyeOf: _cutsOwnEye,
   );

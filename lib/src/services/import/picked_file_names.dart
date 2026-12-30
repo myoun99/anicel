@@ -176,6 +176,15 @@ final class PicturesTogether {
   /// The run the picture called [file] is part of ([PictureRunsAmong.of]).
   PictureRun? runOf(String file) => _runs.of(file);
 
+  /// The pool keys of [run]'s pictures, in its order — spelled once a run:
+  /// how far it is measured is asked for every picture read and by every cell
+  /// of its row.
+  List<String> keysOf(PictureRun run) => _keys[run] ??= [
+    for (final picture in run.pictures) normalizedMediaPath(at[picture.file]!),
+  ];
+
+  final Expando<List<String>> _keys = Expando();
+
   final Map<ReviseLetters, ReviseLetters Function(String name)> _letters = {};
 
   /// The letters of [table] the picture called [file] is read by

@@ -168,7 +168,7 @@ BrushFrameKey _key(String frame) => BrushFrameKey(
   trackId: const TrackId('t'),
   cutId: const CutId('c'),
   layerId: const LayerId('l'),
-  frameId: FrameId(frame),
+  pictureId: PictureId.first(FrameId(frame)),
 );
 
 Directory _scratch() {
@@ -185,7 +185,7 @@ BrushFrameKey _celInANewCut(EditorSessionManager s) {
   return s.brushFrameKeyForCut(
     s.requireActiveCut,
     selection.layerId,
-    selection.frameId,
+    selection.pictureId,
   );
 }
 

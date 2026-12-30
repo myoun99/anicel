@@ -26,11 +26,11 @@ typedef FrameInk = ({PixelsPicture pixels, int left, int top});
 /// straight ([GpuExport.straight]) — the bytes a still's writer takes of a
 /// frame (`straightOf`). By the export that made the frame
 /// ([GpuShown.export]): none is handed beside it.
-FrameInk? inkOfFrame(GpuShown frame) {
+Future<FrameInk?> inkOfFrame(GpuShown frame) async {
   final export = frame.export;
   final (width, height) = (frame.width, frame.height);
   final box = inkBoxOf(
-    export.clear(frame, width, height, 1).take(),
+    await export.clear(frame, width, height, 1).take(),
     width,
     height,
   );
@@ -42,7 +42,7 @@ FrameInk? inkOfFrame(GpuShown frame) {
     export.lay(cut, frame, x: -box.left, y: -box.top);
     return (
       pixels: PixelsPicture(
-        export.straight(cut, box.width, box.height).take(),
+        await export.straight(cut, box.width, box.height).take(),
         width: box.width,
         height: box.height,
       ),

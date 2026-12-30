@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
@@ -33,7 +35,7 @@ class TimelineRowWindowWalk {
   TimelineRowWindowWalk({required this.view, required this.relay});
 
   /// Where the rows' view stands now — null while it has no extent, when
-  /// every row is laid.
+  /// every row is laid. The offset is the scroll's own ([_viewNow]).
   final TimelineRowView? Function() view;
 
   /// Lays the rows again: what a step of the walk asks for.
@@ -46,12 +48,31 @@ class TimelineRowWindowWalk {
   bool _stepAsked = false;
   bool _disposed = false;
 
+  /// [view], no further down than the rows end (UI-R9 #9): rows made fewer
+  /// or lower are laid while the scroll still stands past their end, and the
+  /// layout that brings it back tells no one.
+  ///
+  /// ↩️Whoever handed the view held it so itself — the timeline and the
+  /// conte panel did, and the layer panel, the third, did not: thumbnails
+  /// made small at the end of the list left it empty (검증/메인PC
+  /// 2026-12-30).
+  TimelineRowView? _viewNow() => switch (view()) {
+    null => null,
+    (:final edges, :final scrollOffset, :final viewportExtent) => (
+      edges: edges,
+      scrollOffset: scrollOffset
+          .clamp(0.0, math.max(0.0, edges.total - viewportExtent))
+          .toDouble(),
+      viewportExtent: viewportExtent,
+    ),
+  };
+
   /// The rows a lay lays — every one when null: the window laid last
   /// while it still holds every row the view shows over the same rows,
   /// else the window the view stands in. A walk still to go goes on after
   /// this frame.
   TimelineVisibleRange? laid() {
-    final now = view();
+    final now = _viewNow();
     if (now == null) {
       _edges = null;
       return _laid = null;
@@ -72,7 +93,7 @@ class TimelineRowWindowWalk {
   /// a row it shows now is not laid. Where none is, the walk takes in the
   /// rest after it.
   bool moved() {
-    final now = view();
+    final now = _viewNow();
     final laid = _laid;
     if (now == null || laid == null || !_shows(laid, now)) {
       return true;
@@ -118,7 +139,7 @@ class TimelineRowWindowWalk {
   /// own.
   void _step() {
     _stepAsked = false;
-    final now = view();
+    final now = _viewNow();
     final laid = _laid;
     if (_disposed || now == null || laid == null || !_shows(laid, now)) {
       return;

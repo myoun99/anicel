@@ -33,6 +33,12 @@
 // start and the end of its turn, and signed here with the 담당 THIS session
 // registered (`bash tool/run.sh board_me <담당>`). See [BoardLog.to].
 //
+// 🆕A LINE THAT ENDS A CARD says what became of each answer the user gave its
+// questions, in `built` ([builtRefusal]):
+//   {"id":"<card>","at":"완료","note":…,"built":{"Q1":"b6cf1ed83d",
+//    "Q2":"[[the-card-that-took-it-over]]","Q3":"그대로","Q4":"밖: 사이트"}}
+// It may be said on any earlier line of the card.
+//
 // ⛔It refuses rather than writes: an unknown field, an unknown `kind`, a
 // missing `id`, or a `ts` of your own. Refusing costs one message; a bad line
 // in an append-only file cannot be taken back.
@@ -425,6 +431,16 @@ String? _claimedBy(String raw) {
   }
 }
 
+/// The card a raw line is of, or null.
+String? _idOf(String raw) {
+  try {
+    final json = jsonDecode(raw.trim());
+    return json is Map && json['id'] is String ? json['id'] as String : null;
+  } on Object {
+    return null;
+  }
+}
+
 /// Why this line may not name a PR in prose, or null if it may — the
 /// gate's 「PR을 본문에만 적은 카드」 asked before the line exists, of the card
 /// the line would make, by the same [prsQuotedInProse]. [claimed] are the
@@ -448,6 +464,114 @@ String? quotedPrRefusal(
     }
   }
   return null;
+}
+
+/// The one word of `built` for an answer that leaves nothing to build: 「as
+/// it is」, a permission, a measurement that was taken.
+const kNothingToBuild = '그대로';
+
+/// How a `built` names what was done outside this repository.
+const kBuiltElsewhere = '밖:';
+
+/// What is wrong with [word], said of what became of an answer, or null: a
+/// commit, a card that took it over (`[[id]]`, one of [ids]), both — a part
+/// built and the rest handed on —, [kNothingToBuild], or `밖: …`.
+///
+/// ⚠️That the commit is on master is not asked: the board's server runs this
+/// for the other machine, and no `git` runs inside a request there
+/// (board_server's `_git`).
+String? _builtWordWrong(String word, Set<String> ids) {
+  final said = word.trim();
+  if (said == kNothingToBuild) return null;
+  if (said.startsWith(kBuiltElsewhere)) {
+    return said.length > kBuiltElsewhere.length ? null : '무엇인지가 없습니다';
+  }
+  if (said.isEmpty) return '비어 있습니다';
+  for (final part in said.split(RegExp(r'[\s,·]+'))) {
+    if (RegExp(r'^[0-9a-f]{8,40}$').hasMatch(part)) continue;
+    final card = RegExp(r'^\[\[(.+)\]\]$').firstMatch(part)?.group(1);
+    if (card == null) return '「$part」 는 커밋도 카드도 아닙니다';
+    if (!ids.contains(card)) return '「$card」 라는 카드가 없습니다';
+  }
+  return null;
+}
+
+/// Whether this line ends [card]: 완료, or an 🤖AI 검증완료 on a card that
+/// stands in 검증 — which is its 완료 (board_model's `_aiVerdictMoves`).
+bool _endsTheCard(Map<String, dynamic> json, BoardCard card) {
+  final at = '${json['at'] ?? ''}'.trim();
+  if (isPlaceWord(at)) return at == kStatusWord[BoardStatus.done];
+  if ('${json['to'] ?? ''}'.trim().isNotEmpty) return false;
+  final said = BoardLog('', at, '${json['note'] ?? ''}'.trim());
+  return kSection[lastSection(card)] == 'hands' &&
+      const {'done', 'evidence'}.contains(aiVerdictIn(said));
+}
+
+/// The answers of [owed] as a person reads them: each key, what was asked
+/// and what the user said.
+String _answersRead(List<BoardCard> owed) => [
+  for (final q in owed)
+    '  · ${answerKey(q)} 「${q.title}」 → 「${q.answer}」'
+        '${q.answerNote.isEmpty ? '' : ' — ${q.answerNote}'}',
+].join('\n');
+
+const _howBuiltIsSaid =
+    '  ⇒ 이 줄에 `built` 로 적으세요: {"Q1":"b6cf1ed83d"} 지은 커밋 · '
+    '{"Q2":"[[카드-id]]"} 이어받은 카드(일부만 지었으면 커밋과 함께) · '
+    '{"Q3":"$kNothingToBuild"} 지을 것이 없는 답 · '
+    '{"Q4":"$kBuiltElsewhere 사이트"} 리포 밖에서 한 일.';
+
+/// What is wrong with what this line says became of its card's answers, or
+/// null — and, of a line that ends the card, which answers it says nothing
+/// of ([answersNotCounted]). [ids] are the cards there are, those of the
+/// batch with them; [told] what the batch's lines have said so far.
+String? builtRefusal(
+  Map<String, dynamic> json,
+  int lineNo,
+  Map<String, BoardCard> cards, {
+  required Set<String> ids,
+  required Map<String, String> told,
+}) {
+  final id = '${json['id'] ?? ''}';
+  final card = cards[id];
+  final built = json['built'];
+  if (built is Map) {
+    final asked = {
+      for (final q in cards.values)
+        if (cardAsks(q) && asksOf(q).$1 == id) answerKey(q),
+    };
+    for (final MapEntry(:key, :value) in built.entries) {
+      if (!asked.contains(key)) {
+        return '$lineNo번째 줄: `built` 의 「$key」 는 「$id」 가 물은 질문이 '
+            '아닙니다${asked.isEmpty ? '' : ' — 물은 것: ${asked.join(' · ')}'}.';
+      }
+      if (_builtWordWrong('$value', ids) case final wrong?) {
+        return '$lineNo번째 줄: `built` 의 $key — $wrong.\n$_howBuiltIsSaid';
+      }
+    }
+  }
+  if (card == null || !_endsTheCard(json, card)) return null;
+  final owed = answersNotCounted(card, cards.values, told: told);
+  if (owed.isEmpty) return null;
+  return '$lineNo번째 줄: 「$id」 를 끝내는데, 어떻게 되었는지 안 적힌 답이 '
+      '있습니다:\n${_answersRead(owed)}\n$_howBuiltIsSaid';
+}
+
+/// Tells whoever sends a card to 검증 which of its answers are not counted
+/// yet, or null: who built it knows, and who ends it may be another session.
+String? uncountedAnswersWarning(
+  Map<String, dynamic> json,
+  Map<String, BoardCard> cards,
+  Map<String, String> told,
+) {
+  final card = cards['${json['id'] ?? ''}'];
+  if (card == null || kSection['${json['at'] ?? ''}'.trim()] != 'hands') {
+    return null;
+  }
+  final owed = answersNotCounted(card, cards.values, told: told);
+  if (owed.isEmpty) return null;
+  return '「${card.id}」 의 답이 어떻게 되었는지 안 적혀 있습니다 — 적기 전엔 '
+      '완료로 못 갑니다:\n${_answersRead(owed)}\n$_howBuiltIsSaid';
 }
 
 /// The cards that stand in 기록.
@@ -549,6 +673,8 @@ Map<String, String> lawCares(List<BoardCard> cards) => {
     ...claimed,
     for (final raw in lines) ?_claimedBy(raw),
   };
+  final ids = {...cards.keys, for (final raw in lines) ?_idOf(raw)};
+  final built = <String, Map<String, String>>{};
   var lineNo = 0;
   for (final raw in lines) {
     lineNo++;
@@ -564,13 +690,18 @@ Map<String, String> lawCares(List<BoardCard> cards) => {
         warnings: const <String>[],
       );
     }
+    final told = built.putIfAbsent('${json['id']}', () => {});
+    if (json['built'] case final Map<String, dynamic> said) {
+      told.addAll({for (final e in said.entries) e.key: '${e.value}'});
+    }
     final why = recordRefusal(json, lineNo) ??
         endedCardRefusal(json, lineNo, ended) ??
         standingQuestionRefusal(json, lineNo, standing, cards.keys) ??
         recordCardRefusal(json, lineNo, inRecords) ??
         readMarkRefusal(json, lineNo, letters) ??
         refToNothingRefusal(json, lineNo, cards) ??
-        quotedPrRefusal(json, lineNo, claimedAfter);
+        quotedPrRefusal(json, lineNo, claimedAfter) ??
+        builtRefusal(json, lineNo, cards, ids: ids, told: told);
     if (why != null) {
       return (refusal: why, bytes: null, warnings: const <String>[]);
     }
@@ -578,6 +709,9 @@ Map<String, String> lawCares(List<BoardCard> cards) => {
       warnings.add('$lineNo번째 줄: $warning');
     }
     if (unknownReaderWarning(json, holders) case final warning?) {
+      warnings.add('$lineNo번째 줄: $warning');
+    }
+    if (uncountedAnswersWarning(json, cards, told) case final warning?) {
       warnings.add('$lineNo번째 줄: $warning');
     }
     if (json['kind'] == 'law' && json['care'] is String) {

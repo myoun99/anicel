@@ -39,7 +39,7 @@ class BrushCanvasFixture {
           trackId: trackId,
           cutId: cutId,
           layerId: layerId,
-          frameId: frameId,
+          pictureId: PictureId.first(frameId),
         ),
       )
       .toList(growable: false);

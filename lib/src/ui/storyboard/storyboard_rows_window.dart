@@ -166,14 +166,11 @@ class _StoryboardRowsWindow {
     if (viewport <= 0) {
       return null;
     }
-    final scrolled = position != null && position.hasPixels
-        ? position.pixels
-        : _state._keptRows.kept?.value ?? 0;
     return (
       edges: edges,
-      scrollOffset: scrolled
-          .clamp(0.0, math.max(0.0, edges.total - viewport))
-          .toDouble(),
+      scrollOffset: position != null && position.hasPixels
+          ? position.pixels
+          : _state._keptRows.kept?.value ?? 0,
       viewportExtent: viewport,
     );
   }

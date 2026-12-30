@@ -1,3 +1,4 @@
+import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindow;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/camera_instruction.dart'
@@ -26,6 +27,8 @@ import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/sheet/sheet_playhead.dart';
+import 'package:anicel/src/ui/widgets/cursor_notice.dart'
+    show CursorNoticeController;
 
 import '../../helpers/a_canvas_whose_frame_is_told.dart';
 
@@ -34,6 +37,16 @@ import '../../helpers/a_canvas_whose_frame_is_told.dart';
 /// 처럼 위에 반투명으로 덮는다」 — the paper turns to the page of the cell the
 /// playhead stands on, and washes that cell's two ends (F-711), as the
 /// timesheet turns to its row's sheet and washes the row.
+/// Closes the window a press on a cut's name or its seconds opens over the
+/// cell it went to (🗣️유저 2026-12-29, card
+/// the-conte-paper-is-edited-on-the-paper: 「초던 컷이름이던 누르면 창뜸」).
+Future<void> closeTheWindow(WidgetTester tester) async {
+  if (find.byType(AppWindow).evaluate().firstOrNull case final window?) {
+    Navigator.of(window).pop();
+    await tester.pumpAndSettle();
+  }
+}
+
 void main() {
   /// Eight one-cell cuts: five rows a page, so two body pages (2 and 3)
   /// after the cover and its blank back.
@@ -237,6 +250,7 @@ void main() {
 
       await tester.tapAt(printed('3'));
       await tester.pumpAndSettle();
+      await closeTheWindow(tester);
       final byPrint = (session.activeCutId, session.currentFrameIndex);
       final row = session.activeLayerId;
       expect(byPrint, (const CutId('3'), 0));
@@ -278,6 +292,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(session.activeCutId, const CutId('1'));
+    // This film has no S row to write a line on, and the press says so.
+    await tester.pump(CursorNoticeController.defaultDuration);
   });
 
   /// Cuts `1` and `2` of 24 frames joined by an O.L of 12 on frames
@@ -373,6 +389,7 @@ void main() {
     ]) {
       await tester.tapAt(onScreen(tester, 2, place));
       await tester.pumpAndSettle();
+      await closeTheWindow(tester);
 
       // The conte's 12 is its own 18 — where the press lands, on that cell.
       expect(session.cutUnderPlayhead.resolve()?.localFrame, frame);

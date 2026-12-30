@@ -4,6 +4,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_coverage.dart'
@@ -51,7 +52,12 @@ void main() {
       return session.brushFrameKeyForCut(
         cut,
         row,
-        coveringDrawingBlockAt(cut.layers.byId(row)!.timeline, frame)!.frameId,
+        PictureId.first(
+          coveringDrawingBlockAt(
+            cut.layers.byId(row)!.timeline,
+            frame,
+          )!.frameId,
+        ),
       );
     }
 

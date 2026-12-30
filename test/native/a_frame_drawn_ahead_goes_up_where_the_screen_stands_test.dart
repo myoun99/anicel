@@ -119,6 +119,32 @@ void main() {
       expect(screen.textureId.value, up);
     });
 
+    test('🚨nor is it up where another is asked for since: older than what '
+        'is up, it goes over nothing', () async {
+      final (:screen, :gates) = aScreen();
+      screen.drawAhead((_) {}, drawnFor: 'there');
+      gates.single.complete();
+      await pumpEventQueue();
+      screen.present((_) {}, drawnFor: 'here');
+      expect(screen.putUpAhead(), isTrue);
+      final up = screen.textureId.value;
+      screen.present((_) {}, drawnFor: 'further');
+      final told = <bool>[];
+      screen.putUp = ({required behind}) => told.add(behind);
+
+      gates.last.complete();
+      await pumpEventQueue();
+
+      expect(screen.shownFor, 'there');
+      expect(screen.textureId.value, up);
+      expect(told, [true], reason: 'what is asked for since is drawn yet');
+
+      screen.present((_) {}, drawnFor: 'further');
+      gates.last.complete();
+      await pumpEventQueue();
+      expect(screen.shownFor, 'further');
+    });
+
     test('none is drawn while a frame is being laid, nor while one is held, '
         'nor on a screen of one surface', () async {
       final (:screen, :gates) = aScreen();
@@ -147,6 +173,80 @@ void main() {
 
       expect(screen.aheadFor, isNull);
       expect(screen.putUpAhead(), isFalse);
+      expect(screen.drawAhead((_) {}, drawnFor: 'further'), isTrue);
+    });
+
+    test('says when the GPU is through with it, or refused it', () async {
+      final (:screen, :gates) = aScreen();
+      var whole = 0;
+      GpuSurface? drawnOn;
+      screen.drawAhead(
+        (next) => drawnOn = next,
+        drawnFor: 'there',
+        whole: () => whole += 1,
+      );
+      await pumpEventQueue();
+      expect(whole, 0);
+      expect(screen.aheadOn, isNull);
+
+      gates.single.complete();
+      await pumpEventQueue();
+      expect(whole, 1);
+      expect(screen.aheadOn, same(drawnOn));
+
+      screen.letGoOfAhead();
+      expect(screen.aheadOn, isNull);
+      screen.drawAhead(
+        (_) {},
+        drawnFor: 'refused',
+        whole: () => whole += 1,
+      );
+      gates.last.completeError(GpuRefused('the GPU did not finish'));
+      await pumpEventQueue();
+      expect(whole, 2);
+      expect(reported, hasLength(1));
+    });
+
+    test('a screen whose frames are shown as they are drawn says so at '
+        'once', () {
+      final screen = ScreenTexture.debugInTurn({
+        for (var i = 0; i < surfaces.length; i += 1)
+          shownFirst + i: surfaces[i],
+      });
+      var whole = 0;
+
+      screen.drawAhead((_) {}, drawnFor: 'there', whole: () => whole += 1);
+
+      expect(whole, 1);
+      expect(screen.aheadFor, 'there');
+    });
+
+    test('put up, it is what the screen was drawn on last, and stands for '
+        'what it is told', () async {
+      final (:screen, :gates) = aScreen();
+      GpuSurface? drawnOn;
+      screen.drawAhead((next) => drawnOn = next, drawnFor: 'there');
+      gates.single.complete();
+      await pumpEventQueue();
+      expect(screen.drawnOnLast, isNot(same(drawnOn)));
+
+      expect(screen.putUpAhead(standingFor: 'there, by now'), isTrue);
+
+      expect(screen.shownFor, 'there, by now');
+      expect(screen.drawnOnLast, same(drawnOn));
+    });
+
+    test('one whose drawing throws is held no more', () {
+      final (:screen, gates: _) = aScreen();
+
+      expect(
+        () => screen.drawAhead(
+          (_) => throw StateError('no picture'),
+          drawnFor: 'there',
+        ),
+        throwsStateError,
+      );
+
       expect(screen.drawAhead((_) {}, drawnFor: 'further'), isTrue);
     });
 

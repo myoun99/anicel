@@ -61,6 +61,18 @@ void main() {
     );
   });
 
+  // 🗣️유저 2026-12-19 「「Anicel」 하나만 남긴다」, and 검증/맥 2026-12-29: ⌘M
+  // and ⌃⌘F did nothing, since a Mac app has them off menus this one has not.
+  test('minimizing and the full screen have their keys and no item: the '
+      'window hears what Dart leaves', () {
+    final heard = sourceBodyOf(runner, 'override func keyDown(with event:');
+    expect(heard, contains('case ("m", [.command]):'));
+    expect(heard, contains('performMiniaturize(nil)'));
+    expect(heard, contains('case ("f", [.command, .control]):'));
+    expect(heard, contains('toggleFullScreen(nil)'));
+    expect(heard, contains('super.keyDown(with: event)'));
+  });
+
   test('every item asked of AppKit is one the xib holds', () {
     const actions = {'hide': 'hide:', 'quit': 'terminate:'};
     final asked = {

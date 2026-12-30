@@ -37,7 +37,8 @@ fn made(told: Told, picture: impl Fn(i32, i32) -> u32, row: impl Fn(i32, i32) ->
 /// of the row's each, as the app names it.
 fn displaced([x, across]: [(u32, f64); 2], wraps: bool) -> Told {
     let of = |(source, most): (u32, f64)| [source, (most * 2f64.powi(32) / 65535.0).round() as i32 as u32];
-    let words = [&PAPER.map(|side| side as u32)[..], &of(x), &of(across), &[u32::from(wraps)]].concat();
+    let reach = [x, across].map(|(_, most)| most.abs().ceil() as u32 + 1);
+    let words = [&PAPER.map(|side| side as u32)[..], &of(x), &of(across), &[u32::from(wraps)], &reach].concat();
     Told::named(0, &words).expect("a displacement")
 }
 
@@ -343,15 +344,16 @@ fn a_picture_is_lit_as_a_surface_as_high_as_the_row_is_bright() {
 #[test]
 fn a_law_told_by_words_it_cannot_run_is_refused() {
     let paper = PAPER.map(|side| side as u32);
-    let displaced = |of: [u32; 5]| [&paper[..], &of].concat();
-    assert!(Told::named(0, &displaced([9, 5, 0, 5, 1])).is_some());
-    for of in [[10, 5, 0, 5, 1], [9, 5, 10, 5, 1], [9, 5, 0, 5, 2]] {
+    let displaced = |of: [u32; 7]| [&paper[..], &of].concat();
+    assert!(Told::named(0, &displaced([9, 5, 0, 5, 1, (1 << 20) - 1, 0])).is_some());
+    let far = 1 << 20;
+    for of in [[10, 5, 0, 5, 1, 9, 9], [9, 5, 10, 5, 1, 9, 9], [9, 5, 0, 5, 2, 9, 9], [9, 5, 0, 5, 1, far, 9], [9, 5, 0, 5, 1, 9, far]] {
         assert!(Told::named(0, &displaced(of)).is_none(), "{of:?}");
     }
-    assert!(Told::named(0, &[3, 3, 3, 9, 0, 5, 0, 5, 0]).is_none(), "a paper of no width");
-    assert!(Told::named(0, &[3, 9, 5, 9, 0, 5, 0, 5, 0]).is_none(), "a paper of no height");
+    assert!(Told::named(0, &[3, 3, 3, 9, 0, 5, 0, 5, 0, 9, 9]).is_none(), "a paper of no width");
+    assert!(Told::named(0, &[3, 9, 5, 9, 0, 5, 0, 5, 0, 9, 9]).is_none(), "a paper of no height");
     assert!(Told::named(0, &paper).is_none() && last_error().contains("a displacement of 4 words"));
-    assert!(Told::named(0, &[&displaced([9, 5, 0, 5, 1])[..], &[1]].concat()).is_none(), "a word more");
+    assert!(Told::named(0, &[&displaced([9, 5, 0, 5, 1, 9, 9])[..], &[1]].concat()).is_none(), "a word more");
     let levels = |low: i32, way| [9, 1, 1, low as u32, way, 1, 1];
     let matted = |of: [u32; 7]| [&paper[..], &of].concat();
     assert!(Told::named(1, &matted(levels(-(1 << 17), 65535))).is_some());
@@ -375,8 +377,8 @@ fn a_law_told_by_words_it_cannot_run_is_refused() {
     let mut falls = textured([0, 0, 1]);
     falls[7 + 9] = 0;
     assert!(Told::named(2, &falls).is_none(), "a light that falls");
-    assert!(Told::named(3, &[&paper[..], &[1, 0]].concat()).is_some());
-    assert!(Told::named(3, &[&paper[..], &[0, 0]].concat()).is_none() && last_error().contains("a compound blur"));
+    assert!(Told::named(3, &[&paper[..], &[1, 0, 9]].concat()).is_some());
+    assert!(Told::named(3, &[&paper[..], &[0, 0, 9]].concat()).is_none() && last_error().contains("a compound blur"));
     assert!(Told::named(4, &[]).is_none() && last_error().contains("no law 4"));
 }
 

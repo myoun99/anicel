@@ -99,11 +99,13 @@ final class _BundleRowsOfTheWindow extends _RowsOfTheirOwn {
     ImportBundleKind.media => AppText.strings.panelMedia,
   };
 
-  /// The size of the cut [bundle] makes ([sizeOfABundlesCut]), as far as its
-  /// pictures are measured.
-  CanvasSize? cutSizeOf(ImportBundle bundle) => sizeOfABundlesCut(
-    rowsIn(bundle).map(_window._bundledPicturesOf).nonNulls,
-  );
+  /// The size of the cut [bundle] makes: the one the person gave it, else its
+  /// pictures' ([sizeOfABundlesCut]), as far as they are measured.
+  CanvasSize? cutSizeOf(ImportBundle bundle) =>
+      bundle.sizeSaid ??
+      sizeOfABundlesCut(
+        rowsIn(bundle).map(_window._bundledPicturesOf).nonNulls,
+      );
 
   // -- what its line says and does -----------------------------------------
 
@@ -111,11 +113,13 @@ final class _BundleRowsOfTheWindow extends _RowsOfTheirOwn {
   /// is measured — a word that changed as they are would say sizes the cut
   /// does not get.
   String _ofItsSize(ImportBundle bundle, String newCut) {
-    final measured = rowsIn(bundle).every(
-      (key) =>
-          _window._bundledPicturesOf(key) == null ||
-          _window._pictureSizeRead(normalizedMediaPath(key)),
-    );
+    final measured =
+        bundle.sizeSaid != null ||
+        rowsIn(bundle).every(
+          (key) =>
+              _window._bundledPicturesOf(key) == null ||
+              _window._pictureSizeRead(normalizedMediaPath(key)),
+        );
     final size = measured ? cutSizeOf(bundle) : null;
     return size == null ? newCut : madeAt(newCut, size);
   }
@@ -135,7 +139,10 @@ final class _BundleRowsOfTheWindow extends _RowsOfTheirOwn {
               : strings.imIntoNewCutOf(cut.name),
         ),
       },
-      ImportBundleKind.newProject => _kindLabel(bundle.kind),
+      ImportBundleKind.newProject => _ofItsSize(
+        bundle,
+        _kindLabel(bundle.kind),
+      ),
       // Its line says the folder's name. ↩️Said here too, the word was cut
       // short in every language, however wide the window (검증/메인PC
       // 2026-12-24 on I-233).
@@ -202,6 +209,36 @@ final class _BundleRowsOfTheWindow extends _RowsOfTheirOwn {
     );
   }
 
+  /// The size of the cuts the bundles at [keys] make, asked and given —
+  /// opened on the size the first of them is made at now.
+  Future<void> _resize(Iterable<String> keys) async {
+    final first = keys.map(at).nonNulls.firstOrNull;
+    if (first == null) {
+      return;
+    }
+    await askThenCommit<CanvasSize>(
+      _window.context,
+      dialog: (context) => SizeWindow(
+        keyPrefix: 'import-bundle-size',
+        windowKey: const ValueKey<String>('import-bundle-size-dialog'),
+        actionKeys: (
+          cancel: const ValueKey<String>('import-bundle-size-cancel'),
+          submit: const ValueKey<String>('import-bundle-size-apply'),
+        ),
+        title: AppText.strings.canvasSizeTitle,
+        titleIcon: Icons.crop_outlined,
+        initialSize:
+            cutSizeOf(first) ??
+            _window.widget.session.activeCutOrNull?.canvasSize ??
+            defaultCutCanvasSize,
+        presets: canvasSizePresetGroups,
+        submitLabel: AppText.strings.commonApply,
+        onSubmit: (size) => Navigator.of(context).pop(size),
+      ),
+      commit: (size) => _change(keys, (it) => it.copyWith(sizeSaid: size)),
+    );
+  }
+
   /// [rows] as a drag of them moves them: the settings are this device's, and
   /// go in no cut and no folder.
   Iterable<String> _movable(List<String> rows) =>
@@ -248,6 +285,7 @@ final class _BundleRowsOfTheWindow extends _RowsOfTheirOwn {
     onFolded: (keys, folded) =>
         _change(keys, (it) => it.copyWith(folded: folded)),
     onRename: (key) => unawaited(_rename(key)),
+    onSize: (keys) => unawaited(_resize(keys)),
     onLetOut: (keys) => _ofEach(keys, bundles.dissolve),
     takes: _takes,
     onMoved: _move,

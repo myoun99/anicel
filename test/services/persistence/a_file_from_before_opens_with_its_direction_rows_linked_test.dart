@@ -133,7 +133,7 @@ void main() {
         trackId: track,
         cutId: CutId(cut),
         layerId: LayerId('$cut-$row'),
-        frameId: drawing,
+        pictureId: PictureId.first(drawing),
       );
   BrushFrameKey cel(String cut, String drawing, {String row = 'D'}) =>
       celOf(cut, FrameId(drawing), row: row);

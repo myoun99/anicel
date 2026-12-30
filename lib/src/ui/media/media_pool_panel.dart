@@ -16,7 +16,6 @@ import '../../models/se_take_placement.dart' show placedSoundBlockOf;
 import '../../services/media/media_facts.dart' show MediaPoolFacts;
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/persistence/folder_grant.dart' show FolderGrant;
-import '../../services/project_lookup.dart' show mediaKindCanCarrySound;
 import '../dialogs/app_confirm_dialog.dart'
     show
         ConfirmChoice,
@@ -158,7 +157,7 @@ class MediaPoolPanel extends StatelessWidget {
     required this.onRelinkAsset,
     required this.onRemoveAsset,
     required this.onPromoteAsset,
-    required this.onExportAssetWav,
+    required this.onExportAssets,
     this.onOpenAsset,
     this.onOpenAssetInSubViewer,
     this.onPlaceAsset,
@@ -214,10 +213,9 @@ class MediaPoolPanel extends StatelessWidget {
   /// when there was nothing to promote.
   final Future<bool> Function(String path) onPromoteAsset;
 
-  /// Writes the asset's conformed audio out as a plain WAV; false when the
-  /// asset has none. The panel only reports the answer — where the file
-  /// goes is the flow's law, not this widget's.
-  final Future<bool> Function(MediaAsset asset) onExportAssetWav;
+  /// Writes the files out where the user says — the format, the place and
+  /// what did not come out are the flow's (`exportPoolFiles`).
+  final void Function(List<MediaAsset> files) onExportAssets;
 
   /// Opens the asset in the MAIN viewer (double-click or the row menu);
   /// null hides both entrances.
@@ -415,24 +413,26 @@ class MediaPoolPanel extends StatelessWidget {
   Future<void> _promote(BuildContext context, MediaAsset asset) =>
       onPromoteAsset(asset.path);
 
-  /// Hands the asset's conformed audio out as a plain 16-bit WAV.
-  ///
-  /// The panel asks the session for the conform and the flow for the
-  /// destination; neither half lives here. What DOES live here is the
-  /// honest answer when there is nothing to export — a row with no audio
-  /// still shows the item, so it has to say why rather than do nothing.
-  Future<void> _exportWav(BuildContext context, MediaAsset asset) async {
-    final done = await onExportAssetWav(asset);
-    if (done || !context.mounted) {
-      return;
-    }
-    unawaited(
-      showAppNotice(
-        context,
-        title: AppText.strings.commonNotice,
-        message: AppText.strings.mediaExportWavNoAudio,
-      ),
+  /// The files 「내보내기」 pressed on [asset] writes out: it alone, or —
+  /// where it is picked — every file picked with it, a picked folder's
+  /// among them, as a drag of it carries them ([_carryOf]).
+  List<MediaAsset> _outWith(MediaAsset asset) {
+    final (:picked, :lifted) = _carryOf(
+      MediaPoolFileItem(asset.path),
+      _drawnIn(folders.standing(view.where)),
     );
+    if (!picked) {
+      return [asset];
+    }
+    final out = {
+      for (final line in lifted)
+        ...switch (line) {
+          MediaPoolFileLine(:final asset) => [asset],
+          MediaPoolFolderLine(:final folder) =>
+            folderVerbs?.filesIn(folder.id) ?? const <MediaAsset>[],
+        },
+    };
+    return [for (final asset in assets) if (out.contains(asset)) asset];
   }
 
   /// Removes [asset] — asking first when something uses it (F-118, 유저
@@ -728,9 +728,14 @@ class MediaPoolPanel extends StatelessWidget {
     ],
   );
 
+  /// The lines the pool draws of what stands in [place], in either view.
+  List<MediaPoolLine> _drawnIn(MediaFolderId? place) => view.icons
+      ? mediaPoolTilesIn(assets, folders, place)
+      : mediaPoolLines(assets, folders, place: place);
+
   /// The lines of what stands in [place].
   Widget _list(MediaFolderId? place) {
-    final lines = mediaPoolLines(assets, folders, place: place);
+    final lines = _drawnIn(place);
     final drawn = [for (final line in lines) line.item];
     // The open folders whose own lines follow theirs: the gap past such a
     // line is the first in the folder, where the line under it stands.
@@ -875,7 +880,7 @@ class MediaPoolPanel extends StatelessWidget {
 
   /// The big pictures of what stands in [place].
   Widget _icons(ColorScheme colorScheme, MediaFolderId? place) {
-    final tiles = mediaPoolTilesIn(assets, folders, place);
+    final tiles = _drawnIn(place);
     final drawn = [for (final tile in tiles) tile.item];
     return MediaPoolIcons(
       tiles: tiles,
@@ -1493,25 +1498,14 @@ class MediaPoolPanel extends StatelessWidget {
         label: AppText.strings.mediaRegisterInProject,
         onSelected: () => _promote(context, asset),
       ),
-    // 🚨What compression took away, handed back on demand. A conform
-    // stopped being a WAV on 2026-08-30 and the user accepted that trade
-    // naming this as the replacement: 「압축해제시켜서 내보내기 기능
-    // 만들면 되는거아닌가?」.
-    //
-    // 🗣️the-shared-context-menu-spreads-to-more-panels-Q4 (유저
-    // 2026-12-03): 「소리가 있을 수 있는 파일(오디오 · 동영상)에만」 — a
-    // picture or a PDF has never had a sound to hand back, so its row is
-    // gone, as promote's is from a carried file. A movie with no sound
-    // track still answers so out loud: the file is not read to know.
-    // ↩️It stood on every line, like promote above and for the same
-    // reason: a menu that changes shape per line is a menu the user cannot
-    // learn.
-    if (mediaKindCanCarrySound(asset.kind))
-      PanelFlyoutItem(
-        keyValue: 'media-asset-menu-export-wav',
-        label: AppText.strings.mediaExportWav,
-        onSelected: () => _exportWav(context, asset),
-      ),
+    // 🗣️유저 2026-12-29: 「미디어풀에 있는 파일 내보내기기능도 있으면
+    // 좋겠는데 … 지금있는 wav로내보내기를 없애고 내보내기 형식에서
+    // wav고르게」 ([PoolFileFormat]).
+    PanelFlyoutItem(
+      keyValue: 'media-asset-menu-export',
+      label: AppText.strings.exExport,
+      onSelected: () => onExportAssets(_outWith(asset)),
+    ),
     PanelFlyoutItem(
       keyValue: 'media-asset-menu-remove',
       label: AppText.strings.mediaRemove,

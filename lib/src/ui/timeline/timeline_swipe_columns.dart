@@ -87,7 +87,8 @@ typedef RailSwipeHooks = ({
   ValueChanged<LayerId>? onToggleLayerTimesheet,
   bool Function(LayerId layerId)? layerOnTimesheetOf,
   ValueChanged<LayerId>? onToggleLayerLanes,
-  List<PropertyLaneRow> Function(Layer layer)? lanesForLayer,
+  // Whether a row wears the twirl ([TimelineGridHooks.opensUnder]).
+  bool Function(Layer layer) opensUnder,
   bool Function(LayerId layerId) laneOpenOf,
   // I-187: a row's big-row button, and whether the row stands big — read
   // live, as the twirl is.
@@ -161,7 +162,7 @@ RailSwipeHooks timelineRailSwipeHooks(
   onToggleLayerTimesheet: hooks.onToggleLayerTimesheet,
   layerOnTimesheetOf: hooks.layerOnTimesheetOf,
   onToggleLayerLanes: hooks.onToggleLayerLanes,
-  lanesForLayer: hooks.lanesForLayer,
+  opensUnder: hooks.opensUnder,
   laneOpenOf: (layerId) =>
       hooks.laneOpenOf?.call(layerId) ??
       hooks.expandedLaneLayerIds.contains(layerId),
@@ -380,10 +381,7 @@ RailToggle<TimelineDisplayRow>? _laneToggle(RailSwipeHooks hooks) {
 }
 
 bool? _laneOpen(RailSwipeHooks hooks, TimelineDisplayRow row) {
-  if (row.isLane) return null;
-  final lanes =
-      hooks.lanesForLayer?.call(row.layer) ?? const <PropertyLaneRow>[];
-  if (lanes.isEmpty) return null;
+  if (row.isLane || !hooks.opensUnder(row.layer)) return null;
   return hooks.laneOpenOf(row.layer.id);
 }
 

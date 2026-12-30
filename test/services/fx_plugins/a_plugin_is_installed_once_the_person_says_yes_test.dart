@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:anicel/src/models/app_gpu_settings.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/fx_plugin_run.dart';
 import 'package:anicel/src/services/fx_plugins/fx_plugin_bundle.dart';
 import 'package:anicel/src/services/fx_plugins/fx_plugin_library_service.dart';
@@ -12,6 +13,7 @@ import 'package:flutter/foundation.dart'
     show FlutterError, FlutterErrorDetails;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_plugin_that_shifts.dart' show evenFxPluginReach;
 import '../../helpers/fx_plugin_file.dart';
 import '../../helpers/temp_dir.dart';
 
@@ -328,7 +330,14 @@ void main() {
     opening.single.complete(null);
     await toCome;
     expect(unopened.toCome, isNull);
-    expect(unopened.reach(Float64List(0), moment), isNull);
+    expect(
+      unopened.reach(
+        Float64List(0),
+        moment,
+        const CanvasSize(width: 1, height: 1),
+      ),
+      isNull,
+    );
 
     final gone = installed.runnerFor(cd)!;
     final coming = gone.toCome;
@@ -353,7 +362,11 @@ final class _Kept implements FxPluginRunner {
   bool get readsTheMoment => true;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) => 0;
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => evenFxPluginReach(0);
 
   @override
   Future<FxPluginMade?> render({

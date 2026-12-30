@@ -49,7 +49,7 @@ void main() {
       trackId: track.id,
       cutId: cut.id,
       layerId: row.id,
-      frameId: row.frames.first.id,
+      pictureId: PictureId.first(row.frames.first.id),
     );
     final sheet = timesheetInkPageKey(cut.id, 0);
     final store = BrushFrameStore();
@@ -80,7 +80,7 @@ void main() {
     expect(identical(ownKey.trackId, openedTrack.id), isTrue);
     expect(identical(ownKey.cutId, openedCut.id), isTrue);
     expect(identical(ownKey.layerId, openedRow.id), isTrue);
-    expect(identical(ownKey.frameId, openedRow.frames.first.id), isTrue);
+    expect(identical(ownKey.pictureId.cel, openedRow.frames.first.id), isTrue);
     expect(
       identical(openedRow.timeline[0]!.frameId, openedRow.frames.first.id),
       isTrue,

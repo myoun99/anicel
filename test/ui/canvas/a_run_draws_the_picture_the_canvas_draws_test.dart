@@ -118,7 +118,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('filled'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   final cut = Cut(
     id: key.cutId,
@@ -129,8 +129,8 @@ void main() {
       Layer(
         id: key.layerId,
         name: 'Filled',
-        frames: [Frame(id: key.frameId, duration: 1)],
-        timeline: {0: TimelineExposure.drawing(key.frameId, length: 1)},
+        frames: [Frame(id: key.pictureId.cel, duration: 1)],
+        timeline: {0: TimelineExposure.drawing(key.pictureId.cel, length: 1)},
       ),
     ],
   );

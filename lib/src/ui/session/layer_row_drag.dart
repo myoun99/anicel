@@ -4,28 +4,28 @@ import '../../models/conte_group.dart' show conteRowAtSeat;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
-import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart' show trackConteRowOf;
 import '../../models/track_id.dart';
 import '../../models/track_projection_row.dart' show projectionRowInHand;
-import '../../models/track_transform_lane_carrier.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../models/media_asset.dart'
     show MediaAssetKind, mediaAssetKindForPath;
 import '../timeline/layer_drop_policy.dart'
-    show PointerInRow, RowPointer, newRowInsertionForSlot;
+    show EffectCaret, PointerInRow, RowPointer, newRowInsertionForSlot;
 import '../timeline/layer_row_drag.dart'
     show
         ConteSeatRowSubject,
+        EffectRowSubject,
         LayerRowDragState,
         LayerRowDragSubject,
         LayerRowSubject,
         MatteLinkSubject,
         MediaPlacementSubject;
 import 'attach_fx_confirm.dart';
+import 'lane_verbs.dart';
 import 'session_roles.dart';
 import 'row_selection.dart';
 import 'effects_and_fx.dart';
@@ -45,12 +45,14 @@ class LayerRowDrag {
     required ChangeSink changes,
     required AttachFxConfirmController attachFxConfirm,
     required EffectsAndFx effectsAndFx,
+    required LaneVerbs laneVerbs,
     required RowSelection rowSelectionVerbs,
     required TrackSeDisplay trackSe,
   }) : _project = project,
        _changes = changes,
        _attachFxConfirm = attachFxConfirm,
        _effectsAndFx = effectsAndFx,
+       _laneVerbs = laneVerbs,
        _rowSelectionVerbs = rowSelectionVerbs,
        _trackSe = trackSe;
 
@@ -58,6 +60,7 @@ class LayerRowDrag {
   final ChangeSink _changes;
   final AttachFxConfirmController _attachFxConfirm;
   final EffectsAndFx _effectsAndFx;
+  final LaneVerbs _laneVerbs;
   final RowSelection _rowSelectionVerbs;
   final TrackSeDisplay _trackSe;
 
@@ -96,8 +99,16 @@ class LayerRowDrag {
         ? null
         : (cutId: seat.cutId, trackId: seat.trackId);
     _rowOrderDrag = RowOrderDrag(
-      subject: seat == null ? subject : LayerRowSubject(seat.layerId),
-      drawnAs: seat == null ? null : subject,
+      subject: switch (subject) {
+        _ when seat != null => LayerRowSubject(seat.layerId),
+        // A conte rail's row names the layer in hand on it.
+        EffectRowSubject(:final layerId, :final effectId) => EffectRowSubject(
+          _rowSelectionVerbs.layerActedOn(layerId),
+          effectId,
+        ),
+        _ => subject,
+      },
+      drawnAs: subject,
       channel: inFlight,
       tracksNow: () => _project.repository.requireProject().tracks,
       effectChainOf: _effectsAndFx.effectChainOf,
@@ -109,7 +120,6 @@ class LayerRowDrag {
       rowSelectionCarriedBy: seat == null
           ? _rowSelectionVerbs.rowSelectionCarriedBy
           : (movingId) => _seatsCarriedBy(seat.cutId, movingId),
-      trackIdOfTransformLaneCarrier: trackIdOfTransformLaneCarrier,
       mountModeFor: _project.cutCommandCoordinator.mountModeFor,
       commitTrackReorder:
           ({required fromIndex, required toIndex, required trackName}) {
@@ -123,19 +133,13 @@ class LayerRowDrag {
             );
             _changes.notifyChanged();
           },
-      commitTrackEffects: (trackId, effects) => _effectsAndFx
-          .updateTrackEffects(trackId, effects, description: 'Reorder effects'),
-      commitLayerEffects:
-          ({required cutId, required layerId, required effects}) {
-            _project.cutCommandCoordinator.updateLayerEffects(
-              cutId: cutId,
-              layerId: layerId,
-              effects: effects,
-              description: 'Reorder effects',
-            );
-            _changes.refreshAfterCutCommand(preferredActiveLayerId: layerId);
-            _changes.notifyChanged();
-          },
+      effectsCarriedBy: _effectsCarriedBy,
+      rowTakesEffects: _laneVerbs.rowTakesEffects,
+      commitEffects: (carried, {required into, required chain}) {
+        _laneVerbs.moveEffectsNamedByRows(carried, into: into, chain: chain);
+        _changes.refreshAfterCutCommand(preferredActiveLayerId: into);
+        _changes.notifyChanged();
+      },
       commitSeOrder: ({required trackId, required order}) {
         _project.cutCommandCoordinator.setTrackSeOrder(
           trackId: trackId,
@@ -168,13 +172,40 @@ class LayerRowDrag {
     );
   }
 
+  /// The effects a drag on [pressed] carries: every one the rail's selection
+  /// names while the pressed one is among them, that one alone when it is not
+  /// — the layer rows' own rule ([RowSelection.rowsActedOnBy]) —, a folder
+  /// with what stands in it either way. ⛔What stands in a chosen folder is
+  /// not chosen by it: pressed, it goes alone.
+  CarriedEffects _effectsCarriedBy(EffectRowSubject pressed) {
+    final chosen = _laneVerbs.effectsHeadedBySelectedRows;
+    if (chosen.any(
+      (each) =>
+          each.row.id == pressed.layerId &&
+          each.effects.contains(pressed.effectId),
+    )) {
+      // In the chain's order, whichever way the rail lists it.
+      return _laneVerbs.effectsNamedBySelectedRows;
+    }
+    final row = _laneVerbs.laneVerbLayerFor(pressed.layerId);
+    return [
+      if (row != null)
+        (row: row, effects: LaneVerbs.withTheirs(row, [pressed.effectId])),
+    ];
+  }
+
   void updateTrackRowDrag(int slot) => _rowOrderDrag?.updateTrackRow(slot);
 
   void updateEffectRowDrag(
     LayerId layerId,
-    List<EffectId> displayEffects,
-    int slot,
-  ) => _rowOrderDrag?.updateEffectRow(layerId, displayEffects, slot);
+    EffectCaret at, {
+    LayerId? onRow,
+  }) => _rowOrderDrag?.updateEffectRow(
+    // A conte rail's row names the layer in hand on it.
+    _rowSelectionVerbs.layerActedOn(layerId),
+    drawn: (row: layerId, whole: onRow != null),
+    at: at,
+  );
 
   void updateLayerRowDrag(
     List<Layer> displayLayers,

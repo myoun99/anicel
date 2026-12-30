@@ -384,7 +384,11 @@ void main() {
       final cut = session.requireActiveCut;
       parkCold(session.renderCaches.brushFrameStore, {
         for (final id in [layerId, attachId])
-          session.brushFrameKeyForCut(cut, id, drawing.id): surfaceOf(
+          session.brushFrameKeyForCut(
+            cut,
+            id,
+            PictureId.first(drawing.id),
+          ): surfaceOf(
             all: clipped && id == attachId,
           ),
       });

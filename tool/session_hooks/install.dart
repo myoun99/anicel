@@ -351,6 +351,25 @@ Map<String, String> authorGiven({
     'user.email': trunkEmail.trim(),
 };
 
+/// Where a clone may hold the trunk, the first it has being asked for the
+/// author. ↩️`master` alone until 2026-12-29: the Mac was cloned with
+/// `--branch`, which makes that branch and no other, so the trunk stood only
+/// where its remote keeps it, and the clone was given no author.
+const kTrunkRefs = ['master', 'origin/master'];
+
+/// The name and address the trunk's newest commit carries, where [newestOf]
+/// answers a ref with those two, a line each, and with nothing for a ref the
+/// clone does not hold — both empty where it holds no trunk.
+({String name, String email}) trunkAuthor(
+  String Function(String ref) newestOf,
+) {
+  for (final ref in kTrunkRefs) {
+    final said = const LineSplitter().convert(newestOf(ref));
+    if (said.length > 1) return (name: said[0], email: said[1]);
+  }
+  return (name: '', email: '');
+}
+
 void main(List<String> args) {
   final repo = File.fromUri(Platform.script).parent.parent.parent.path;
   final machine = Process.runSync('git', [
@@ -397,12 +416,14 @@ void main(List<String> args) {
   String git(List<String> asked) =>
       '${Process.runSync('git', ['-C', setup.repo, ...asked]).stdout}'.trim();
   git(['config', 'core.hooksPath', '.githooks']);
-  final trunk = git(['log', '-1', '--format=%an%n%ae', 'master']).split('\n');
+  final trunk = trunkAuthor(
+    (ref) => git(['log', '-1', '--format=%an%n%ae', ref, '--']),
+  );
   final given = authorGiven(
     name: git(['config', '--get', 'user.name']),
     email: git(['config', '--get', 'user.email']),
-    trunkName: trunk.first,
-    trunkEmail: trunk.length > 1 ? trunk[1] : '',
+    trunkName: trunk.name,
+    trunkEmail: trunk.email,
   );
   for (final entry in given.entries) {
     git(['config', '--local', entry.key, entry.value]);

@@ -116,25 +116,35 @@ void main() {
           [
             EffectKind.blackAndWhite,
             EffectKind.changeToColor,
+            EffectKind.gradientMap,
             EffectKind.invert,
+            EffectKind.solidComposite,
             EffectKind.photoFilter,
             EffectKind.tint,
             EffectKind.tritone,
             EffectKind.bulge,
             EffectKind.magnify,
             EffectKind.mirror,
+            EffectKind.turbulentDisplace,
+            EffectKind.warp,
             EffectKind.waveWarp,
             EffectKind.fourColorGradient,
+            EffectKind.beam,
+            EffectKind.cellPattern,
             EffectKind.checkerboard,
             EffectKind.circle,
+            EffectKind.ellipse,
             EffectKind.fill,
+            EffectKind.focusLines,
             EffectKind.gradientRamp,
             EffectKind.grid,
+            EffectKind.speedLines,
             EffectKind.colorKey,
             EffectKind.lumaKey,
             EffectKind.unmult,
             EffectKind.mask,
             EffectKind.matteChoker,
+            EffectKind.fractalNoise,
             EffectKind.bevelAlpha,
             EffectKind.bevelEdges,
             EffectKind.dropShadow,
@@ -143,14 +153,30 @@ void main() {
             EffectKind.emboss,
             EffectKind.findEdges,
             EffectKind.glow,
+            EffectKind.halftone,
             EffectKind.mosaic,
             EffectKind.posterize,
+            EffectKind.roughenEdges,
             EffectKind.threshold,
+            EffectKind.vignette,
             EffectKind.celNumber,
           ],
         );
       },
     );
+
+    // One that goes below it would be dropped there, and its other way with
+    // it.
+    test('no strength goes below nothing', () {
+      for (final kind in EffectKind.values) {
+        if (kind.strength case final strength?) {
+          final spec = kind.parameters.singleWhere(
+            (parameter) => parameter.id == strength,
+          );
+          expect(spec.minimum, greaterThanOrEqualTo(0), reason: kind.label);
+        }
+      }
+    });
 
     test('only a plug-in and a camera lens blur run apart from their chain — '
         'each such step is a round of the plan of its own', () {

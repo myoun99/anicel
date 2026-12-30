@@ -22,6 +22,14 @@ import 'session_roles.dart';
 /// once the file's own length is known (OUT null for its last frame).
 typedef _Trim = ({int inFrame, int? outFrame});
 
+/// Where a file a piece is cut from is read: its bytes, held while it is
+/// cut, and its sound as a conform of those bytes measures it — the one
+/// wait the window and the sound's door both take.
+typedef PieceReading = ({
+  HoldMediaBytes hold,
+  Future<AudioPeaks?> Function(String path) soundPeaks,
+});
+
 /// 🚨★★★**A TRIMMED FILE THAT IS CARRIED BRINGS ONLY ITS SPAN.**
 ///
 /// 유저 2026-09-11: 「자를때 원본 전체만 안들어가고 자른것만 안으로
@@ -58,19 +66,18 @@ class TrimmedPieces {
     required MediaStagingStore staging,
     required ProjectAccess project,
     required ProjectFrameRate Function() frameRate,
-    required Future<AudioPeaks?> Function(String path) soundPeaks,
+    required PieceReading reading,
   }) : _staging = staging,
        _project = project,
        _frameRate = frameRate,
-       _soundPeaks = soundPeaks;
+       _reading = reading;
 
   final MediaStagingStore _staging;
   final ProjectAccess _project;
   final ProjectFrameRate Function() _frameRate;
 
-  /// A sound's length and picture as the project measures it — the
-  /// conform's, the one wait the window and the sound's door both take.
-  final Future<AudioPeaks?> Function(String path) _soundPeaks;
+  /// Where this project reads a file.
+  final PieceReading _reading;
 
   /// Cuts [source]'s kept span — [inFrame] .. [outFrame], null running to
   /// its end — into its piece, and answers the piece's address, with a real
@@ -96,6 +103,10 @@ class TrimmedPieces {
   /// [outFrame] counted on the clock it is read on (🗣️F-588, [framePullOf]):
   /// its pictures frame for frame, its sound pulled with them — a sound's
   /// piece of it as well.
+  ///
+  /// [source] is read by [from] — where this project reads it, unless
+  /// another project's copy of it is what the piece is cut from: a file its
+  /// pool carries, brought in as a new project (I-156-Q5).
   Future<({String path, int frames, MediaAssetKind kind})?> cut(
     String source,
     MediaAssetKind kind, {
@@ -103,8 +114,10 @@ class TrimmedPieces {
     int? outFrame,
     MovieParts parts = MovieParts.pictureAndSound,
     ({int numerator, int denominator}) pull = noPull,
+    PieceReading? from,
     void Function(double fraction)? onProgress,
   }) async {
+    final reading = from ?? _reading;
     final pieceKind = pieceKindOf(kind, parts);
     // ⚠️Named with the piece's extension already: the OS encoder picks its
     // container from it, and refuses a name that has none.
@@ -113,10 +126,12 @@ class TrimmedPieces {
         '${_extensionOf(pieceKind)}';
     Directory(_staging.directoryPath).createSync(recursive: true);
     final trim = (inFrame: inFrame, outFrame: outFrame);
+    HeldMediaBytes? held;
     try {
+      final bytes = (held = await reading.hold(source)).source;
       final kept = switch (pieceKind) {
         MediaAssetKind.video => await _movie(
-          source,
+          bytes,
           work,
           trim,
           onProgress,
@@ -124,14 +139,15 @@ class TrimmedPieces {
           pull: pull,
         ),
         MediaAssetKind.audio => await _sound(
-          source,
+          bytes,
+          await reading.soundPeaks(normalizedMediaPath(source)),
           work,
           trim,
           pull,
           onProgress,
         ),
-        MediaAssetKind.pdf => await _pages(source, work, trim, onProgress),
-        MediaAssetKind.image => await _frames(source, work, trim, onProgress),
+        MediaAssetKind.pdf => await _pages(bytes, work, trim, onProgress),
+        MediaAssetKind.image => await _frames(bytes, work, trim, onProgress),
       };
       if (kept == null) {
         _deleteIfThere(work);
@@ -144,6 +160,8 @@ class TrimmedPieces {
     } on Object {
       _deleteIfThere(work);
       return null;
+    } finally {
+      held?.release();
     }
   }
 
@@ -184,7 +202,7 @@ class TrimmedPieces {
   void discard(String piece) => _deleteIfThere(piece);
 
   Future<KeptSpan?> _movie(
-    String source,
+    MediaByteSource source,
     String work,
     _Trim trim,
     void Function(double fraction)? onProgress, {
@@ -208,13 +226,13 @@ class TrimmedPieces {
   }
 
   Future<KeptSpan?> _sound(
-    String source,
+    MediaByteSource source,
+    AudioPeaks? peaks,
     String work,
     _Trim trim,
     ({int numerator, int denominator}) pull,
     void Function(double fraction)? onProgress,
   ) async {
-    final peaks = await _soundPeaks(normalizedMediaPath(source));
     if (peaks == null) {
       return null;
     }
@@ -226,7 +244,7 @@ class TrimmedPieces {
     );
     final written = await onAWorkerReporting(onProgress, (report) {
       final wav = soundSpanAsWav(
-        MediaFileBytes(source),
+        source,
         kept,
         clock,
         pull: pull,
@@ -241,7 +259,7 @@ class TrimmedPieces {
   }
 
   Future<KeptSpan?> _pages(
-    String source,
+    MediaByteSource source,
     String work,
     _Trim trim,
     void Function(double fraction)? onProgress,
@@ -275,13 +293,13 @@ class TrimmedPieces {
   /// ⚠️[onProgress] hears the file read in, the whole of what this cut reads
   /// of it (F-608-Q2) — the frames it then writes out are the piece's own.
   Future<KeptSpan?> _frames(
-    String source,
+    MediaByteSource source,
     String work,
     _Trim trim,
     void Function(double fraction)? onProgress,
   ) async {
     final decoded = await decodeImageFrames(
-      await MediaFileBytes(source).read(onRead: onProgress),
+      await source.read(onRead: onProgress),
     );
     try {
       if (decoded.isEmpty) {

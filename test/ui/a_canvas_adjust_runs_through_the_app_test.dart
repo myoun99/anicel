@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/session/canvas_adjust.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/draw_on_current_frame.dart';
 import '../helpers/key_chords.dart';
+import '../helpers/wait_window.dart';
 import 'flyout_test_helpers.dart' show tapCommandButton;
 
 /// I-79 through the app: an adjust opened on the canvas stands its box and
@@ -42,13 +43,6 @@ void main() {
   }
 
   final pill = find.byKey(const ValueKey<String>('canvas-adjust-pill'));
-
-  /// Through the wait window, which lingers and spins.
-  Future<void> pumpPastTheWait(WidgetTester tester) async {
-    for (var step = 0; step < 30; step += 1) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-  }
 
   testWidgets('the size window\'s 「캔버스에서 조정」 stands the adjust on the '
       'canvas, and Escape closes it', (tester) async {
@@ -86,7 +80,7 @@ void main() {
       final key = session.brushFrameKeyForCut(
         session.requireActiveCut,
         drawn.layerId,
-        drawn.frameId,
+        drawn.pictureId,
       );
       return bitmapSurfaceContentBounds(
         session.renderCaches.brushFrameStore.bakedSurfaceOrNull(key)!,
@@ -111,7 +105,7 @@ void main() {
     expect(pill, findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await pumpPastTheWait(tester);
+    await pumpPastTheWaitWindow(tester);
 
     expect(
       session.requireActiveCut.canvasSize,
@@ -140,7 +134,7 @@ void main() {
       trackId: const TrackId('t'),
       cutId: cut.id,
       layerId: const LayerId('l'),
-      frameId: const FrameId('kept'),
+      pictureId: const PictureId.first(FrameId('kept')),
     );
     const tileBytes = defaultCelTileSize * defaultCelTileSize * 4;
     keepInAFile(store, {
@@ -173,7 +167,7 @@ void main() {
       );
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await pumpPastTheWait(tester);
+    await pumpPastTheWaitWindow(tester);
 
     expect(
       store.bakedSurfaceOrNull(kept)!.canvasSize,
@@ -218,7 +212,7 @@ void main() {
     expect(history.undoCount, steps, reason: 'the document is not asked');
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await pumpPastTheWait(tester);
+    await pumpPastTheWaitWindow(tester);
     expect(
       session.requireActiveCut.canvasSize,
       CanvasSize(width: before.width + 20, height: before.height),
@@ -277,7 +271,7 @@ void main() {
     );
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await pumpPastTheWait(tester);
+    await pumpPastTheWaitWindow(tester);
 
     expect(session.requireActiveCut.canvasSize, shown.canvasSize);
     expect(session.canvasAdjust.isOpen, isFalse);

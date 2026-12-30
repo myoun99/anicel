@@ -175,6 +175,7 @@ void main() {
       ),
       camera,
       canvasSize: canvas,
+      expandedGroupKeys: const {},
     );
     for (var frame = 0; frame <= 10; frame += 1) {
       final shown = TransformPose.ofCamera(
@@ -315,6 +316,7 @@ void main() {
       ),
       TransformTrack.empty(),
       canvasSize: canvas,
+      expandedGroupKeys: const {},
     );
     expect(
       partsOf(camera)['scale'],

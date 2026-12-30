@@ -962,6 +962,28 @@ AttachedPlacement? attachArrowPlacement(Layer layer, List<Layer> layers) {
   return attachGroupSideOf(layer, layers);
 }
 
+/// What [layers]' attach rows are to their bases, as a rail's rows are
+/// told: each row's arrow ([attachArrowPlacement]) and each base's rows by
+/// side ([attachGroupRowsBySide]) — read once, where the MODEL stack is in
+/// hand.
+final class AttachStands {
+  AttachStands.of(List<Layer> layers)
+    : _arrows = {
+        for (final layer in layers)
+          layer.id: ?attachArrowPlacement(layer, layers),
+      },
+      groups = attachGroupRowsBySide(layers);
+
+  const AttachStands._none() : _arrows = const {}, groups = const {};
+
+  static const AttachStands none = AttachStands._none();
+
+  final Map<LayerId, AttachedPlacement> _arrows;
+  final AttachGroups groups;
+
+  AttachedPlacement? arrowOf(LayerId layerId) => _arrows[layerId];
+}
+
 /// Whether an attach FOLDER above [layer] draws the group's arrow, in which
 /// case the row inside it wears its kind and no arrow at all (유저
 /// 2026-09-11: 「어태치폴더까지만 어태치 아이콘 생기고, 그 안의 레이어나

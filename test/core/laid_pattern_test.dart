@@ -18,7 +18,7 @@ void main() {
       geometryOf(
         LaidPattern.disc((1e6, -1e6), radius: 1e7, turned: false),
       ),
-      [most, -most, 1024, 1024, most, 0, 64 << 24, 64 << 24, 0],
+      [most, -most, 1 << 16, 1 << 16, most, 0, 64 << 24, 64 << 24, 0],
     );
     expect(
       geometryOf(
@@ -66,6 +66,38 @@ void main() {
         [for (var at = 0; at < 8; at += 1) whole.takenAt(at, 3)],
         everyElement(65535),
       );
+    }
+  });
+
+  test('a vignette is all but a circle, and of two lengths all but one drawn '
+      'out — of none, all there is', () {
+    const middle = (100.5, 100.5);
+    final round = LaidPattern.disc(
+      middle,
+      radius: 40,
+      feather: (outer: 30, inner: 0),
+      turned: true,
+    );
+    List<int> words(LaidPattern of) =>
+        of.words(blend: 7, colour: 0, share: 9, paper: const [0, 0, 256, 256]);
+    LaidPattern beside((double, double) half) =>
+        LaidPattern.beside(middle, half: half, softness: 30);
+    expect(words(beside((40, 40))), words(round));
+
+    final (wide, high) = (beside((80, 40)), beside((40, 100)));
+    for (final far in const [0, 12, 25, 37, 44, 60]) {
+      final told = round.takenAt(100 + far, 100);
+      expect(wide.takenAt(100 + 2 * far, 100), told, reason: '$far across');
+      expect(wide.takenAt(100, 100 - far), told, reason: '$far up');
+      expect(high.takenAt(100 - far, 100), told, reason: '$far to the left');
+    }
+    // Two and a half times as far down, to a pixel's part.
+    expect(high.takenAt(100, 200), closeTo(round.takenAt(140, 100), 40));
+    expect(round.takenAt(100, 100), lessThan(700));
+    expect(round.takenAt(125, 100), inInclusiveRange(1000, 30000));
+
+    for (final none in const [(0.0, 50.0), (50.0, 0.0), (0.0, 0.0)]) {
+      expect(beside(none).takenAt(100, 100), 65535, reason: '$none');
     }
   });
 

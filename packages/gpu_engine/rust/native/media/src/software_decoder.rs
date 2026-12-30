@@ -11,8 +11,8 @@ use std::ffi::CStr;
 ///
 /// 🔎The names are `media_codecs_sw.xml`'s (frameworks/av
 /// media/libstagefright/data), read 2026-12-18 at android10-release —
-/// Android 10 is the app's least (minSdk 29) — and at main: every name here
-/// is in both. Codec2's software decoders ship with every Android 10 and
+/// older than the app's least (android/app/build.gradle.kts) — and at main:
+/// every name here is in both. Codec2's software decoders ship with every Android 10 and
 /// later, as part of the platform rather than of a vendor's list, which is
 /// what lets them be named rather than asked for by type.
 pub fn software_decoder_of(mime: &str) -> Option<&'static CStr> {

@@ -458,8 +458,6 @@ void main() {
                 owner: session.activeCutId,
                 views: (live: CanvasViewport(), shown: CanvasViewport()),
                 strokeHold: hold,
-                cacheInvalidationSink:
-                    session.renderCaches.cacheInvalidationHub,
               ),
             ),
           ),

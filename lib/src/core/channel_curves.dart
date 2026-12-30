@@ -1,7 +1,7 @@
 /// CURVES EACH CHANNEL IS BENT BY ON ITS OWN — fx Exposure,
-/// Gamma/Pedestal/Gain, Color Balance and Tritone, each what one channel's
-/// value comes out as, 0…1 in and out. `ChannelTables.of` lays them as the
-/// tables the engine and the eyedropper read.
+/// Gamma/Pedestal/Gain and Color Balance, each what one channel's value
+/// comes out as, 0…1 in and out. `ChannelTables.of` lays them as the tables
+/// the engine and the eyedropper read.
 library;
 
 import 'alike_maths.dart';
@@ -10,24 +10,6 @@ import 'light_table.dart' show srgbLight, srgbValue;
 
 /// What a channel's value comes out as.
 typedef ChannelCurve = double Function(double value);
-
-/// fx Tritone over one channel of a grey: from [shadow] through [middle],
-/// halfway, to [highlight], straight between them.
-final class ToneCurve {
-  const ToneCurve({
-    required this.shadow,
-    required this.middle,
-    required this.highlight,
-  });
-
-  final double shadow;
-  final double middle;
-  final double highlight;
-
-  double of(double value) => value < 0.5
-      ? shadow + (middle - shadow) * 2 * value
-      : middle + (highlight - middle) * (2 * value - 1);
-}
 
 /// A gain, an offset and a power over one channel, in that order and each on
 /// what the one before made: the slope, the offset and the power of the

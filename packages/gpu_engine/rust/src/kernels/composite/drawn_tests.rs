@@ -7,7 +7,7 @@ use super::abi::{
     gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes, gpu_engine_pictures_rest,
     work_bytes,
 };
-use super::drawn::DrawStep;
+use super::drawn::{DrawStep, shows_on};
 use super::screen::tests::{CANVAS, SCREEN, camera, composite_of, composite_on, laid, noise};
 use super::screen::{Camera, Screen, ShowStep, show_screens};
 use super::sheet::{Sheet, SheetRow};
@@ -110,7 +110,8 @@ const CHECKER: Paint = Paint::Checker { light: 0xffff_ffff, dark: 0xffcc_cccc, c
 
 // A sheet holds its screens composited at their own pixels: the walk's
 // show of the same rows through no camera but the sheet's place, texel for
-// texel, premultiplied as a surface holds them.
+// texel, premultiplied as a surface holds them — and a texel round them that
+// holds nothing.
 #[test]
 fn a_sheet_holds_its_screens_composited_at_their_own_pixels() {
     let Rig { engine, composite } = rig();
@@ -128,7 +129,17 @@ fn a_sheet_holds_its_screens_composited_at_their_own_pixels() {
     show_screens(&[&one, &two], &steps, engine, composite, &surface, whole, composite.widest()).expect("show");
     let shown = engine.read_texture(&surface).expect("read");
     assert!(shown.chunks(4).any(|texel| texel[3] != 0 && texel[3] != 255), "the premise: see-through");
-    assert!(texels_of(engine, &sheet) == shown);
+    let texels = texels_of(engine, &sheet);
+    let (wide, high) = (size.0 as usize, size.1 as usize);
+    for (y, row) in texels.chunks((wide + 2) * 4).enumerate() {
+        let (inside, ring) = (&row[4..][..wide * 4], [&row[..4], &row[(wide + 1) * 4..]].concat());
+        assert!(ring == [0; 8], "row {y} of its ring");
+        match y.checked_sub(1).filter(|&y| y < high) {
+            Some(y) => assert!(*inside == shown[y * wide * 4..][..wide * 4], "row {y}"),
+            None => assert!(inside.iter().all(|&byte| byte == 0), "row {y} of its ring"),
+        }
+    }
+    assert_eq!(texels.len(), (wide + 2) * (high + 2) * 4);
 }
 
 // A sheet laid again over the pixels its screen changed is the sheet laid
@@ -274,15 +285,110 @@ fn a_screen_drawn_under_100_percent_is_the_walk_s_tent_to_a_rounding() {
     ];
     let shown = under.map(|(mode, camera)| (mode, camera, &screen, &sheet));
     let edges = at_its_edges.map(|(mode, camera)| (mode, camera, &edged, &edge_sheet));
-    for (mode, camera, screen, sheet) in shown.into_iter().chain(edges) {
+    for (at, (mode, camera, screen, sheet)) in shown.into_iter().chain(edges).enumerate() {
         let camera = Camera { mode, ..camera };
-        let walk = [ShowStep::Screen { screen: 0, camera, opacity: WHOLE }];
-        let draw = [DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity: WHOLE }];
+        // Every other one at an opacity: each way of reading a sheet has one.
+        let opacity = if at % 2 == 0 { WHOLE } else { 40000 };
+        let walk = [ShowStep::Screen { screen: 0, camera, opacity }];
+        let draw = [DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity }];
         let (walked, drawn) = (walked(&[screen], &walk, WHOLE_SCREEN), drawn(&[sheet], &draw, WHOLE_SCREEN));
         assert!(walked.chunks(4).any(|pixel| pixel[3] != 0), "the premise: it shows");
         let (most, past, mean) = apart(&walked, &drawn, 2);
         eprintln!("{mode:?} {:?}: most {most}, past 2 {past}, mean {mean:.4}", camera.inverse);
         assert!(past == 0, "{mode:?} {:?}: most {most}, {past} channels past 2", camera.inverse);
+    }
+}
+
+// What a pixel shows is its canvas's, and not the sheet's that one is drawn
+// from: on a sheet of a larger world, whose corner lies elsewhere and whose
+// side is another, the same canvas is drawn to the same bytes, its edges
+// too — and on one laid on a texture that held more before. A box carries a
+// picture past where its canvas reached, and lets go of it there: what floats
+// is what lands (F-240).
+#[test]
+fn a_canvas_is_drawn_alike_from_a_sheet_of_any_world() {
+    let Rig { engine, composite } = rig();
+    const PAGE: (u32, u32) = (900, 700);
+    let page = [0, 0, PAGE.0 as i32, PAGE.1 as i32];
+    let (pages, set, _) = composite_of(noise(43), PAGE);
+    let lay = |sheet: &Sheet| {
+        let world = sheet.world();
+        let mut screen = Screen::new(world, 1.0).expect("screen");
+        screen.compose(engine, composite, &laid(&pages, &set), world, composite.widest()).expect("compose");
+        let rows = [SheetRow { screen: 0, opacity: WHOLE }];
+        sheet.laid(engine, composite, &[&screen], &rows, world, composite.widest()).expect("lay");
+    };
+    let rgba = wgpu::TextureFormat::Rgba8Unorm;
+    let on = |world: [i32; 4]| {
+        let sheet = Sheet::new(engine, world, rgba).expect("sheet");
+        lay(&sheet);
+        sheet
+    };
+    let own = on(page);
+    let mut kept = on([-128, -256, 1028, 700]);
+    let before = kept.bytes();
+    assert_eq!(kept.over(engine, page, rgba), Some(false), "⛔premise: another world");
+    assert_eq!(kept.bytes(), before, "⛔premise: on the texture it had");
+    lay(&kept);
+    let others = [on([0, 0, 977, 830]), on([-128, -256, 1028, 700]), on([-1, -37, 1900, 1311]), kept];
+    let turned = (20f64.to_radians().cos(), 20f64.to_radians().sin());
+    let straight = [0.98, 0.9, 0.75, 0.7309, 0.6, 0.51, 0.4, 0.25, 0.11];
+    let cameras = straight.map(|zoom| camera(zoom, (1.0, 0.0), (6.3, -4.6))).into_iter().chain([camera(0.7, turned, (9.0, 40.0))]);
+    let shot = |sheet: &Sheet, camera: Camera| {
+        let texture = target(engine, (800, 600));
+        let step = DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity: WHOLE };
+        composite.drawn.draw(engine, &[sheet], &[step], &texture, [0, 0, 800, 600]).expect("draw");
+        engine.read_texture(&texture).expect("read the screen back")
+    };
+    let mut parted = Vec::new();
+    for camera in cameras {
+        let zoom = 1.0 / camera.inverse[0].hypot(camera.inverse[1]);
+        let mode = if zoom > 0.5 { ResampleMode::Bilinear } else { ResampleMode::Blend };
+        let camera = Camera { mode, ..camera };
+        let one = shot(&own, camera);
+        assert!(one.chunks(4).any(|pixel| pixel[3] != 0), "the premise: it shows");
+        for (at, other) in others.iter().enumerate() {
+            let (most, past, _) = apart(&one, &shot(other, camera), 0);
+            if past > 0 {
+                parted.push(format!("at {zoom:.4} from world {at}: {past} channels, {most} at most"));
+            }
+        }
+    }
+    assert!(parted.is_empty(), "{}", parted.join("\n"));
+}
+
+// A sheet is drawn on the pixels its canvas lands on, and an outline's
+// colour on those it reaches: no more than a few past them, so a screen most
+// of which lies past its canvas is shaded where that is — and on none of a
+// rect it is off. What closes or cuts a buffer is drawn on all of it.
+#[test]
+fn a_step_is_drawn_on_no_more_than_it_lands_on() {
+    let engine = rig().engine;
+    let sheet = Sheet::new(engine, [0, 0, 900, 700], wgpu::TextureFormat::Rgba8Unorm).expect("sheet");
+    let turned = (90f64.to_radians().cos(), 90f64.to_radians().sin());
+    let whole = [0, 0, 2000, 1000];
+    let on = |step: DrawStep, rect: [u32; 4]| shows_on(&[&sheet], &step, rect);
+    let through = |zoom: f64, turn: (f64, f64), pan: (f64, f64)| {
+        let mode = if zoom >= 1.0 { ResampleMode::Nearest } else { ResampleMode::Bilinear };
+        DrawStep::Sheet { sheet: 0, camera: Camera { mode, ..camera(zoom, turn, pan) }, floor: 1.0, opacity: WHOLE }
+    };
+    let near = |told: Option<[u32; 4]>, want: [u32; 4]| {
+        let told = told.expect("some of it");
+        let holds = |at: usize| if at < 2 { told[at] <= want[at] } else { told[at] >= want[at] };
+        assert!((0..4).all(|at| holds(at) && told[at].abs_diff(want[at]) <= 6), "{told:?} for {want:?}");
+    };
+    let straight = (1.0, 0.0);
+    near(on(through(0.5, straight, (300.0, 200.0)), whole), [300, 200, 750, 550]);
+    near(on(through(0.75, straight, (-20.0, 10.0)), whole), [0, 10, 655, 535]);
+    near(on(through(2.0, straight, (400.0, -100.0)), whole), [400, 0, 2000, 1000]);
+    near(on(through(0.5, turned, (400.0, 10.0)), whole), [50, 10, 400, 460]);
+    let far = through(0.5, straight, (-3000.0, 0.0));
+    assert_eq!(on(far, [0, 0, 100, 100]), None);
+    let quad = DrawStep::Quad { paint: CHECKER, outline: boxed([100, 50, 300, 260]) };
+    near(on(quad, whole), [100, 50, 300, 260]);
+    assert_eq!(on(quad, [400, 0, 500, 500]), None);
+    for step in [DrawStep::Close { opacity: WHOLE }, DrawStep::Within { outline: boxed([100, 50, 300, 260]) }] {
+        assert_eq!(on(step, whole), Some(whole));
     }
 }
 
@@ -448,7 +554,8 @@ fn a_view_s_sheet_keeps_its_texture_through(view: Camera) {
     ];
     let (pages, set, _) = composite_of(noise(3), CANVAS);
     let (plan, budget) = (laid(&pages, &set), composite.widest());
-    let bytes = |(width, height): (i32, i32)| (width * height * 4) as u64;
+    // A texel round each.
+    let bytes = |(width, height): (i32, i32)| ((width + 2) * (height + 2) * 4) as u64;
     let [left, top, right, bottom] = WORLD;
     let (wide, tall) = ([left, top + 20, right, bottom - 100], [left + 30, top, right - 100, bottom]);
     let (mut kept, mut film) = (Shown::default(), None::<Screen>);
@@ -483,10 +590,10 @@ fn a_view_s_sheet_keeps_its_texture_through(view: Camera) {
     let high = at_corner((higher, high_size));
     assert_eq!(shown(high).0, bytes((right - left, high_size)), "grown in height alone: as large as both");
     // The texture's texels twice over a world's, either side.
-    let texels = i64::from(right - left) * i64::from(high_size);
+    let texels = bytes((right - left, high_size));
     let (across, down) = (higher - 28, high_size - 20);
-    assert!(i64::from(across) * i64::from(down) * 2 >= texels, "⛔premise: held twice over or less");
-    assert!(i64::from(across) * i64::from(down - 2) * 2 < texels, "⛔premise: held more than twice over");
+    assert!(bytes((across, down)) * 2 >= texels, "⛔premise: held twice over or less");
+    assert!(bytes((across, down - 2)) * 2 < texels, "⛔premise: held more than twice over");
     let held = shown(at_corner((across, down)));
     assert_eq!(held.0, bytes((right - left, high_size)), "held twice over or less: kept");
     assert_eq!(shown(at_corner((across, down - 2))).0, bytes((across, down - 2)), "more: its own size");

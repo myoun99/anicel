@@ -50,4 +50,50 @@ void main() {
     expect(turns.running, 0);
     expect(await turns.run(() async => 7), 7, reason: 'the next one ran');
   });
+
+  group('a turn lent while its work waits', () {
+    test('🚨goes to the next in line, and is taken again in line before the '
+        'work goes on', () async {
+      final turns = Turns(1);
+      final (answer, held) = (Completer<int>(), Completer<void>());
+      final order = <String>[];
+      final asking = turns.run(() async {
+        order.add('asks');
+        final heard = await turns.lend(() => answer.future);
+        order.add('heard $heard');
+      });
+      final next = turns.run(() async {
+        order.add('the next');
+        await held.future;
+      });
+      await pumpEventQueue();
+      expect(order, ['asks', 'the next']);
+
+      answer.complete(3);
+      await pumpEventQueue();
+      expect(order, hasLength(2), reason: 'answered, and no turn is free');
+      expect(turns.running, 1);
+
+      held.complete();
+      await Future.wait([asking, next]);
+      expect(order.last, 'heard 3');
+      expect(turns.running, 0);
+    });
+
+    test('is taken again though what it waited for threw', () async {
+      final turns = Turns(1);
+      await expectLater(
+        turns.run(() async {
+          try {
+            await turns.lend<void>(() async => throw StateError('no'));
+          } on StateError {
+            expect(turns.running, 1);
+            rethrow;
+          }
+        }),
+        throwsStateError,
+      );
+      expect(turns.running, 0);
+    });
+  });
 }

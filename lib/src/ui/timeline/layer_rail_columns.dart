@@ -293,6 +293,12 @@ String layerLaneTwirlTooltip({required bool expanded}) => expanded
     ? AppText.strings.railCollapseLanes
     : AppText.strings.railExpandLanes;
 
+/// What a row's twirl says where it opens the row's cels — the layer
+/// panel's.
+String layerCelTwirlTooltip({required bool expanded}) => expanded
+    ? AppText.strings.railCollapseCels
+    : AppText.strings.railExpandCels;
+
 /// The BIG-ROW slot's cell (I-187): the button that stands [layer]'s row
 /// [timelineBigRowRows] rows tall, or back — a swipe column like every
 /// toggle on the row (「버튼이면 다 가능하도록」, `railSwipeColumns`). None
@@ -540,13 +546,28 @@ List<Widget> layerRailTrailingCells({
         layerRailSlot(axis, layerOnionSlotWidth, onion),
       layerRailSlot(axis, layerVisibilitySlotWidth, visibility),
       layerRailSlot(axis, columns.opacity, _plateIn(axis, opacity)),
-      if (optionalColumns.blend) ...[
-        layerRailSlot(axis, layerBlendStepSlotWidth, blendStep),
-        layerRailSlot(axis, columns.blend, _plateIn(axis, blend)),
-      ],
+      if (optionalColumns.blend)
+        ...layerRailBlendCells(
+          axis: axis,
+          columns: columns,
+          step: blendStep,
+          blend: blend,
+        ),
     ],
   ];
 }
+
+/// The run's last two cells, the blend column's: the end of the row's one
+/// line, or a line of their own ([LayerRowCel]).
+List<Widget> layerRailBlendCells({
+  required Axis axis,
+  required LayerRailColumnWidths columns,
+  required Widget? step,
+  required Widget? blend,
+}) => [
+  layerRailSlot(axis, layerBlendStepSlotWidth, step),
+  layerRailSlot(axis, columns.blend, _plateIn(axis, blend)),
+];
 
 /// A PLATE in its slot — the opacity bar, the blend chip — with half the
 /// rail's [layerControlChipGap] at each end of it along the rail, so a

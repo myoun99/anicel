@@ -375,6 +375,17 @@ const ROWS: u32 = 24;
 const DISC: u32 = 25;
 const RIM: u32 = 26;
 const LAB: u32 = 27;
+const BEAM: u32 = 28;
+const SOLID: u32 = 29;
+const SELECTIVE: u32 = 30;
+const CLOUDS: u32 = 31;
+const STIRRED: u32 = 32;
+const DEPTH: u32 = 33;
+const COVERED: u32 = 34;
+const WARPED: u32 = 35;
+const CELLS: u32 = 36;
+const STREAKS: u32 = 37;
+const SCREENED: u32 = 38;
 
 /// A law of one pixel's colour added to chain `chain` of `plan`.
 ///
@@ -403,6 +414,7 @@ const TAKEN: u32 = 3;
 const PICTURE_OVER: u32 = 4;
 const BEVEL: u32 = 5;
 const RELIEF: u32 = 6;
+const ROUGH: u32 = 7;
 
 // Every call names a field of its op: a row keyed and a row chained, a
 // chain of every op — a lens blur among them reading a map drawn from
@@ -437,7 +449,7 @@ fn a_keyed_and_chained_plan_built_call_by_call_composites_as_one_built_in_rust()
     let relief = [500, 2000, -2900i32 as u32, 1, 3, 4, 200, 90];
     let rim = [3, -2, 200, 90, 9000, 9000, -3000, 0, 5000, 100, -20000].map(|word: i32| word as u32);
     let gradient = [2560, -300i32 as u32, 9000, 70000, 0x3c1ef0, 0x10ff80, 1, 30000, 700, 256];
-    let displaced = [0, 0, 250, 128, 1, 7 * 65537, 2, (-5 * 65537i32) as u32, 1];
+    let displaced = [0, 0, 250, 128, 1, 7 * 65537, 2, (-5 * 65537i32) as u32, 1, 8, 6];
     let matted = [0, 0, 250, 128, 4, 1, 1, 6000, 40000, 0, 1];
     // A tenth lighter all over; the red's table turned over, on a paper.
     let change = named(change_of(0, [0; 4], [65535, 0, 0, 0, 0], [58982, 0, 0, 0, 0, 0, 58982, 26214]));
@@ -737,7 +749,18 @@ fn what_a_chain_s_call_refuses_says_why() {
             (DISC, &[1, 0, 65535], "a disc of 3 words"),
             (RIM, &[0; 12], "a rim of 12 words"),
             (LAB, &[0; 514], "a picture in OKLab of 514 words"),
-            (LAB + 1, &[0; 4], "no colour law 28"),
+            (BEAM, &[0; 18], "a beam of 18 words"),
+            (SOLID, &[0; 8], "a solid of 8 words"),
+            (SELECTIVE, &[0; 28], "a move of inks of 28 words"),
+            (CLOUDS, &[0; 289], "a sky of 289 words"),
+            (STIRRED, &[0; 155], "a stir of 155 words"),
+            (DEPTH, &[70, 0, 1, 0], "a depth of 4 words"),
+            (COVERED, &[65536], "a covering of 1 words"),
+            (WARPED, &[0; 74], "a warp of 74 words"),
+            (CELLS, &[0; 24], "a wall of cells of 24 words"),
+            (STREAKS, &[0; 31], "speed lines of 31 words"),
+            (SCREENED, &[0; 302], "a halftone of 302 words"),
+            (SCREENED + 1, &[0; 4], "no colour law 39"),
         ] {
             assert_eq!(coloured(plan, 0, law, words), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());
@@ -755,7 +778,8 @@ fn what_a_chain_s_call_refuses_says_why() {
             (0, TAKEN, &[0; 5], 1, "a taking of colours of 5 words"),
             (0, BEVEL, &[0, 4097, 0, 0, 0, 0], 1, "a bevel of 6 words"),
             (0, RELIEF, &[0; 8], 1, "a relief of 8 words"),
-            (0, RELIEF + 1, &[], 1, "no law 7 that lays"),
+            (0, ROUGH, &[0; 296], 1, "a rough edge of 296 words"),
+            (0, ROUGH + 1, &[], 1, "no law 8 that lays"),
         ] {
             assert_eq!(laid(plan, chain, law, words, back), -1, "{said}");
             assert!(last_error().contains(said), "{}", last_error());

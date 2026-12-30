@@ -16,7 +16,7 @@ void main() {
       String frame = 'frame-a',
     }) => LayerTileCacheKey(
       layerId: LayerId(layer),
-      frameId: FrameId(frame),
+      pictureId: PictureId.first(FrameId(frame)),
       tileCoord: TileCoord(x: x, y: y),
     );
 
@@ -121,7 +121,7 @@ void main() {
         ]);
         final plan = CacheInvalidationPlan.fromDirtyTiles(
           layerId: const LayerId('layer-a'),
-          frameId: const FrameId('frame-a'),
+          pictureId: const PictureId.first(FrameId('frame-a')),
           dirtyTiles: dirtyTiles,
         );
         expect(plan.layerTiles, containsAll([layerKey(0, 0), layerKey(1, 0)]));

@@ -1,0 +1,186 @@
+/// CLOUDS — fx Fractal Noise as one pixel's law: one noise after another
+/// ([GradientNoise]), each finer than the one before and fainter, put
+/// together the way their kind does.
+///
+/// 📐Where it is from:
+/// - [CloudKind.basic] is the sum of them about the middle — the fractal sum
+///   Mandelbrot and Van Ness's fractional Brownian motion is drawn by (1968;
+///   Ebert, Musgrave et al., "Texturing & Modeling", ch. 14) —, over the root
+///   of what their shares squared come to: as many as there are, they lie as
+///   far from the middle, for what is thrown apart adds up so;
+/// - [CloudKind.turbulent] that of how far each lies from its middle, light
+///   over black (Perlin, "An Image Synthesizer", SIGGRAPH 1985), over what
+///   their shares come to;
+/// - [CloudKind.ridged] of how near each lies to it, squared, as much of it
+///   as twice the one before was bright (Musgrave's ridged multifractal,
+///   the same book, ch. 16, his gain of 2).
+/// - Each is half as large and half as strong as the one before unless it is
+///   told otherwise, as Perlin's are.
+/// - Its grey by how far it lies from the middle is a [GreyTone]'s.
+///
+/// 🚨INTEGERS ALONE, STEP FOR STEP WITH THE ENGINE'S `clouds.wgsl`: the
+/// engine runs it over a picture and this over the eyedropper's one pixel,
+/// from the same words, and the two give the same number.
+library;
+
+import 'dart:math' as math;
+
+import 'double_hexcone.dart' show partOf;
+import 'gradient_noise.dart';
+import 'grey_tone.dart';
+import 'plane_map.dart';
+import 'turn_trig.dart';
+import 'wide_blend.dart';
+
+/// The whole of a channel.
+const int _one = 65535;
+
+/// How the noises of a cloud go together.
+enum CloudKind { basic, turbulent, ridged }
+
+/// How the noises of one cloud lie: the first [size] of its own, turned
+/// clockwise by [degrees] about [offset]; each after it by [each] of the one
+/// before.
+final class CloudLattices {
+  const CloudLattices({
+    required this.offset,
+    required this.centre,
+    required this.size,
+    required this.degrees,
+    required this.each,
+    required this.perspective,
+  });
+
+  final (double, double) offset;
+
+  /// The paper's middle, from which a finer noise is moved less where it is
+  /// seen in [perspective].
+  final (double, double) centre;
+
+  /// Across and down, 1 as it comes.
+  final (double, double) size;
+  final double degrees;
+
+  /// How large a noise is of the one before, how far it is turned from that,
+  /// and how far moved in its own pixels.
+  final ({double size, double degrees, (double, double) offset}) each;
+
+  /// Whether they lie one behind another, the finer the farther off: what
+  /// moves the first moves each only as far as it is large.
+  final bool perspective;
+
+  /// How many pixels a cell of the first is wide: a hundred, so that its size
+  /// in hundredths is one of a cell in pixels.
+  static const double cell = 100;
+
+  /// The [at]th noise's: a pixel to where it lies on it, in cells.
+  PlaneMap cellsOf(int at) {
+    var less = 1.0;
+    for (var finer = 0; perspective && finer < at; finer += 1) {
+      less *= each.size;
+    }
+    final (x, y) = (
+      centre.$1 + (offset.$1 - centre.$1) * less,
+      centre.$2 + (offset.$2 - centre.$2) * less,
+    );
+    var laid = _sized(
+      1 / size.$1,
+      1 / size.$2,
+    ).after(_turned(-degrees)).after(PlaneMap.move(-x, -y));
+    for (var finer = 0; finer < at; finer += 1) {
+      laid = PlaneMap.move(-each.offset.$1, -each.offset.$2)
+          .after(_sized(1 / each.size, 1 / each.size))
+          .after(_turned(-each.degrees))
+          .after(laid);
+    }
+    return _sized(1 / cell, 1 / cell).after(laid);
+  }
+
+  static PlaneMap _sized(double across, double down) =>
+      PlaneMap([across, 0, 0, 0, down, 0, 0, 0, 1]);
+
+  static PlaneMap _turned(double degrees) {
+    final (sine, cosine) = (turnSin(degrees), turnCos(degrees));
+    return PlaneMap([cosine, -sine, 0, sine, cosine, 0, 0, 0, 1]);
+  }
+}
+
+final class CloudNoise {
+  /// Clouds of [kind], [deep] noises of them — a last part of one as much of
+  /// it —, each [influence] as strong as the one before, drawn by [seed].
+  factory CloudNoise(
+    CloudKind kind,
+    GradientNoise noise, {
+    required CloudLattices lattices,
+    required double deep,
+    required double influence,
+    required int seed,
+    required GreyTone tone,
+  }) {
+    final shares = noiseShares(deep, each: influence, most: mostNoises);
+    final all = kind == CloudKind.basic
+        ? math.sqrt(shares.fold(0.0, (sum, share) => sum + share * share))
+        : shares.fold(0.0, (sum, share) => sum + share);
+    return CloudNoise._(
+      kind,
+      noise,
+      tone,
+      [
+        for (final (at, share) in shares.indexed)
+          (
+            NoiseLattice.of(lattices.cellsOf(at), seed: seed, at: at),
+            (share / all * 65536).round(),
+          ),
+      ],
+    );
+  }
+
+  const CloudNoise._(this._kind, this._noise, this._tone, this._noises);
+
+  /// The most noises one cloud has.
+  static const int mostNoises = 20;
+
+  /// How many of its [words] stand before its noises.
+  static const int howWords = 9;
+
+  final CloudKind _kind;
+  final GradientNoise _noise;
+  final GreyTone _tone;
+
+  /// The lattice of each, and how much of it goes in.
+  final List<(NoiseLattice, int)> _noises;
+
+  /// It as its kernel reads it: laid by the engine's [blend], as much of it
+  /// as [share] of 65535; then its noises, and none where there are fewer.
+  List<int> words({required int blend, required int share}) => [
+    ..._noise.words,
+    _kind.index,
+    _noises.length,
+    ..._tone.words,
+    blend,
+    share,
+    for (final (lattice, part) in _noises) ...[...lattice.words, part],
+    for (var at = _noises.length; at < mostNoises; at += 1)
+      for (var word = 0; word <= NoiseLattice.count; word += 1) 0,
+  ];
+
+  /// The grey of the pixel ([x], [y]), of 65535.
+  int greyAt(int x, int y) => _tone.greyOf(_farAt(x, y));
+
+  /// How far they lie there from the middle, 65536 to all there is.
+  int _farAt(int x, int y) {
+    var (sum, bright) = (0, 65536);
+    for (final (lattice, share) in _noises) {
+      final far = _noise.at(x, y, lattice).$1;
+      final off = math.min(2 * far.abs(), _one);
+      final ridge = blendMul(_one - off, _one - off) * (bright >> 1) >> 15;
+      bright = math.min(2 * ridge, 65536);
+      sum += partOf(switch (_kind) {
+        CloudKind.basic => far,
+        CloudKind.turbulent => off,
+        CloudKind.ridged => ridge,
+      }, share);
+    }
+    return _kind == CloudKind.basic ? sum : sum - 32768;
+  }
+}

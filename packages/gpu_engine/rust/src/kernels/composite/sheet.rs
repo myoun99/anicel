@@ -42,6 +42,13 @@ pub(crate) struct SheetRow {
     pub(crate) opacity: u32,
 }
 
+/// `world` and the pixels round it, on which nothing is drawn: what a tent
+/// reads past a picture's edge, read off the sheet as any other
+/// (drawn.wgsl) — a sheet has no edge of its own to a picture.
+fn ringed([left, top, right, bottom]: [i32; 4]) -> [i32; 4] {
+    [left.saturating_sub(1), top.saturating_sub(1), right.saturating_add(1), bottom.saturating_add(1)]
+}
+
 /// The width and height of the world pixels `world`, [left, top, right,
 /// bottom): none across where it holds no pixel.
 fn size_of([left, top, right, bottom]: [i32; 4]) -> (u32, u32) {
@@ -62,23 +69,26 @@ impl Sheet {
     /// (`GpuScreen.showStack`) —, or of a format the composite stores none
     /// of, saying so.
     pub(crate) fn new(engine: &Engine, world: [i32; 4], format: wgpu::TextureFormat) -> Option<Self> {
-        Self::sized(engine, world, format, size_of(world))
+        Self::sized(engine, world, format, (0, 0))
     }
 
-    /// [`Self::new`] on a texture of `size` texels, the world's at least.
+    /// [`Self::new`] on a texture of `size` texels, or the ringed world's
+    /// where it has more.
     fn sized(engine: &Engine, world: [i32; 4], format: wgpu::TextureFormat, size: (u32, u32)) -> Option<Self> {
         if storage_format(format).is_none() {
             return fail(format!("a sheet cannot be stored as {format:?}"));
         }
-        let [left, top, right, bottom] = world.map(i64::from);
+        let [left, top, right, bottom] = world;
         if left >= right || top >= bottom {
             return fail(format!("a sheet over {world:?} holds no pixel"));
         }
-        let most = i64::from(engine.device().limits().max_texture_dimension_2d);
-        if right - left > most || bottom - top > most {
+        if !Self::fits(engine, world) {
+            let most = engine.device().limits().max_texture_dimension_2d;
             return fail(format!("a sheet over {world:?} is past the device's {most} texels a side"));
         }
-        let (width, height) = (size.0.max((right - left) as u32), size.1.max((bottom - top) as u32));
+        let world = ringed(world);
+        let of_it = size_of(world);
+        let (width, height) = (size.0.max(of_it.0), size.1.max(of_it.1));
         let texture = engine.device().create_texture(&wgpu::TextureDescriptor {
             label: Some("a sheet"),
             size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
@@ -98,11 +108,12 @@ impl Sheet {
     /// holds: some pixel, and no more texels a side than it takes.
     pub(crate) fn fits(engine: &Engine, world: [i32; 4]) -> bool {
         let [left, top, right, bottom] = world.map(i64::from);
-        let most = i64::from(engine.device().limits().max_texture_dimension_2d);
+        let most = i64::from(engine.device().limits().max_texture_dimension_2d) - 2;
         left < right && top < bottom && right - left <= most && bottom - top <= most
     }
 
-    /// The world pixels it holds, [left, top, right, bottom).
+    /// The world pixels it holds, [left, top, right, bottom), their ring
+    /// ([`ringed`]) with them.
     pub(crate) fn world(&self) -> [i32; 4] {
         self.world
     }
@@ -137,18 +148,19 @@ impl Sheet {
     /// other; a view gone on to a world far smaller keeps no texture of the
     /// one before.
     pub(crate) fn over(&mut self, engine: &Engine, world: [i32; 4], format: wgpu::TextureFormat) -> Option<bool> {
-        if (self.world, self.format()) == (world, format) {
+        let ring = ringed(world);
+        if (self.world, self.format()) == (ring, format) {
             return Some(true);
         }
-        let (width, height) = size_of(world);
+        let (width, height) = size_of(ring);
         let (kept_width, kept_height) = (self.texture.width(), self.texture.height());
         let twice = |(across, down): (u32, u32)| u64::from(across) * u64::from(down) <= 2 * texels((width, height));
         if self.format() == format && kept_width >= width && kept_height >= height && twice((kept_width, kept_height)) {
-            self.world = world;
+            self.world = ring;
             return Some(false);
         }
         let both = (kept_width.max(width), kept_height.max(height));
-        let size = if self.format() == format && twice(both) { both } else { (width, height) };
+        let size = if self.format() == format && twice(both) { both } else { (0, 0) };
         *self = Self::sized(engine, world, format, size)?;
         Some(false)
     }

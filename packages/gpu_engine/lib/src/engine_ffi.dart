@@ -36,6 +36,8 @@ final class ShownSheets extends Opaque {}
 
 final class Under extends Opaque {}
 
+final class Over extends Opaque {}
+
 final class Export extends Opaque {}
 
 final class Readout extends Opaque {}
@@ -226,6 +228,12 @@ external void keepShadersIn(Pointer<Uint8> folder, int length, int remembers);
 
 @Native<Void Function(Uint32)>(symbol: 'gpu_engine_compile_shaders_as')
 external void compileShadersAs(int model);
+
+@Native<Void Function(Uint32)>(symbol: 'gpu_engine_debug_opens_within')
+external void debugOpensWithin(int seconds);
+
+@Native<Uint32 Function()>(symbol: 'gpu_engine_debug_open_limit')
+external int debugOpenLimit();
 
 @Native<Pointer<Engine> Function(Uint64)>(symbol: 'gpu_engine_open')
 external Pointer<Engine> engineOpen(int luid);
@@ -434,6 +442,16 @@ external Pointer<Surface> surfaceNew(
   int height,
   bool bgra,
   bool forTheCpuToo,
+);
+
+@Native<Pointer<Surface> Function(Pointer<Engine>, Uint32, Uint32, Bool)>(
+  symbol: 'gpu_engine_surface_of_a_shot',
+)
+external Pointer<Surface> surfaceOfAShot(
+  Pointer<Engine> engine,
+  int width,
+  int height,
+  bool bgra,
 );
 
 @Native<Size Function(Pointer<Surface>, Pointer<Uint8>, Size)>(
@@ -1773,6 +1791,33 @@ external void underLook(
   int number,
 );
 
+@Native<Pointer<Over> Function(Pointer<Engine>, Pointer<Under>)>(
+  symbol: 'gpu_engine_under_over',
+)
+external Pointer<Over> underOver(Pointer<Engine> engine, Pointer<Under> under);
+
+@Native<
+  Void Function(Pointer<Engine>, Pointer<Over>, Pointer<Uint8>, Uint32, Uint32)
+>(symbol: 'gpu_engine_over_lays', isLeaf: true)
+external void overLays(
+  Pointer<Engine> engine,
+  Pointer<Over> over,
+  Pointer<Uint8> texels,
+  int width,
+  int height,
+);
+
+@Native<Bool Function(Pointer<Over>, Int32, Int32)>(
+  symbol: 'gpu_engine_over_stands',
+)
+external bool overStands(Pointer<Over> over, int x, int y);
+
+@Native<Bool Function(Pointer<Over>)>(symbol: 'gpu_engine_over_goes')
+external bool overGoes(Pointer<Over> over);
+
+@Native<Void Function(Pointer<Over>)>(symbol: 'gpu_engine_over_free')
+external void overFree(Pointer<Over> over);
+
 @Native<Void Function(Pointer<Under>)>(symbol: 'gpu_engine_under_free')
 external void underFree(Pointer<Under> under);
 
@@ -1926,28 +1971,31 @@ external Pointer<Export> exportNew(Pointer<Engine> engine);
 @Native<Void Function(Pointer<Export>)>(symbol: 'gpu_engine_export_free')
 external void exportFree(Pointer<Export> passes);
 
-@Native<Void Function(Pointer<Export>, Pointer<Engine>, Bool)>(
+@Native<Void Function(Pointer<Export>, Pointer<Engine>)>(
   symbol: 'gpu_engine_export_warm',
 )
-external void exportWarm(
-  Pointer<Export> passes,
-  Pointer<Engine> engine,
-  bool bgra,
-);
-
-/// A frame shown, copied on the GPU for the export's conversions.
-@Native<
-  Pointer<Shown> Function(Pointer<Engine>, Pointer<Surface>, Uint32, Uint32)
->(symbol: 'gpu_engine_export_shown')
-external Pointer<Shown> exportShown(
-  Pointer<Engine> engine,
-  Pointer<Surface> surface,
-  int width,
-  int height,
-);
+external void exportWarm(Pointer<Export> passes, Pointer<Engine> engine);
 
 @Native<Void Function(Pointer<Shown>)>(symbol: 'gpu_engine_export_shown_free')
 external void exportShownFree(Pointer<Shown> shown);
+
+@Native<
+  Void Function(
+    Pointer<Engine>,
+    Pointer<Shown>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_export_stands_then')
+external void exportStandsThen(
+  Pointer<Engine> engine,
+  Pointer<Shown> frame,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> then,
+  int wait,
+);
+
+@Native<Bool Function(Pointer<Shown>)>(symbol: 'gpu_engine_export_stands')
+external bool exportStands(Pointer<Shown> frame);
 
 @Native<
   Pointer<Shown> Function(
@@ -1964,6 +2012,29 @@ external Pointer<Shown> exportBlank(
   int width,
   int height,
   int ground,
+);
+
+@Native<
+  Pointer<Shown> Function(
+    Pointer<Export>,
+    Pointer<Engine>,
+    Pointer<Surface>,
+    Uint32,
+    Uint32,
+    Uint32,
+    Pointer<Cover>,
+    Pointer<Int32>,
+  )
+>(symbol: 'gpu_engine_export_shot')
+external Pointer<Shown> exportShot(
+  Pointer<Export> passes,
+  Pointer<Engine> engine,
+  Pointer<Surface> surface,
+  int width,
+  int height,
+  int ground,
+  Pointer<Cover> cover,
+  Pointer<Int32> within,
 );
 
 @Native<
@@ -2004,7 +2075,7 @@ external Pointer<Cover> exportCover(
 external void exportCoverFree(Pointer<Cover> cover);
 
 @Native<
-  Bool Function(
+  Void Function(
     Pointer<Export>,
     Pointer<Engine>,
     Pointer<Shown>,
@@ -2016,7 +2087,7 @@ external void exportCoverFree(Pointer<Cover> cover);
     Pointer<Int32>,
   )
 >(symbol: 'gpu_engine_export_lay')
-external bool exportLay(
+external void exportLay(
   Pointer<Export> passes,
   Pointer<Engine> engine,
   Pointer<Shown> onto,
@@ -2029,7 +2100,7 @@ external bool exportLay(
 );
 
 @Native<
-  Bool Function(
+  Void Function(
     Pointer<Export>,
     Pointer<Engine>,
     Pointer<Shown>,
@@ -2039,7 +2110,7 @@ external bool exportLay(
     Pointer<Int32>,
   )
 >(symbol: 'gpu_engine_export_lay_colour')
-external bool exportLayColour(
+external void exportLayColour(
   Pointer<Export> passes,
   Pointer<Engine> engine,
   Pointer<Shown> onto,
@@ -2049,12 +2120,14 @@ external bool exportLayColour(
   Pointer<Int32> within,
 );
 
-@Native<Pointer<Readout> Function(Pointer<Engine>, Pointer<Shown>)>(
-  symbol: 'gpu_engine_export_read',
-)
+@Native<
+  Pointer<Readout> Function(Pointer<Engine>, Pointer<Shown>, Uint32, Uint32)
+>(symbol: 'gpu_engine_export_read')
 external Pointer<Readout> exportRead(
   Pointer<Engine> engine,
   Pointer<Shown> frame,
+  int width,
+  int height,
 );
 
 @Native<
@@ -2170,14 +2243,16 @@ external Pointer<Readout> exportStraight(
     Pointer<Readout>,
     Uint32,
     Uint32,
+    Uint32,
   )
->(symbol: 'gpu_engine_export_png_rgb')
-external Pointer<Readout> exportPngRgb(
+>(symbol: 'gpu_engine_export_png_of')
+external Pointer<Readout> exportPngOf(
   Pointer<Export> passes,
   Pointer<Engine> engine,
-  Pointer<Readout> rgb,
+  Pointer<Readout> source,
   int width,
   int height,
+  int pixelBytes,
 );
 
 @Native<
@@ -2206,11 +2281,6 @@ external int exportPngRowBytes(int width, int pixelBytes);
 
 @Native<Uint64 Function(Pointer<Readout>)>(symbol: 'gpu_engine_readout_bytes')
 external int readoutBytes(Pointer<Readout> readout);
-
-@Native<Bool Function(Pointer<Engine>, Pointer<Readout>)>(
-  symbol: 'gpu_engine_readout_map',
-)
-external bool readoutMap(Pointer<Engine> engine, Pointer<Readout> readout);
 
 @Native<
   Void Function(
@@ -2859,22 +2929,24 @@ external void pluginFree(Pointer<Plugin> plugin);
 external bool pluginReadsTheMoment(Pointer<Plugin> plugin);
 
 @Native<
-  Int64 Function(
+  Bool Function(
     Pointer<Plugin>,
     Pointer<Double>,
     Pointer<Uint32>,
     Size,
     Pointer<Double>,
     Uint32,
+    Pointer<Uint32>,
   )
 >(symbol: 'gpu_engine_plugin_reach')
-external int pluginReach(
+external bool pluginReach(
   Pointer<Plugin> plugin,
   Pointer<Double> values,
   Pointer<Uint32> kinds,
   int count,
-  Pointer<Double> moment,
+  Pointer<Double> at,
   int share,
+  Pointer<Uint32> reach,
 );
 
 @Native<
@@ -2907,7 +2979,7 @@ external bool pluginRenderReadUnwaited(
   Pointer<Double> values,
   Pointer<Uint32> kinds,
   int count,
-  Pointer<Double> moment,
+  Pointer<Double> askedAt,
   int share,
   Pointer<Int32> changed,
   int farBefore,
@@ -3544,6 +3616,61 @@ external int tilesLand(
   Pointer<Uint32> places,
   Pointer<Uint8> changes,
   Pointer<Int32> inks,
+);
+
+@Native<
+  IntPtr Function(
+    Pointer<Engine>,
+    Pointer<Composite>,
+    Pointer<Pool>,
+    Uint32,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Pointer<Uint32>,
+    Pointer<Int32>,
+    Pointer<Uint32>,
+    Size,
+    Uint32,
+    Uint32,
+    Pointer<Uint8>,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Pointer<Uint32>,
+    Pointer<Uint8>,
+    Pointer<Int32>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_tiles_land_unwaited')
+external int tilesLandUnwaited(
+  Pointer<Engine> engine,
+  Pointer<Composite> composite,
+  Pointer<Pool> pool,
+  int cel,
+  int x0,
+  int y0,
+  int columns,
+  int rows,
+  Pointer<Uint32> tiles,
+  Pointer<Int32> asks,
+  Pointer<Uint32> under,
+  int count,
+  int opacity,
+  int mode,
+  Pointer<Uint8> mask,
+  int maskX,
+  int maskY,
+  int maskWidth,
+  int maskHeight,
+  Pointer<Uint32> places,
+  Pointer<Uint8> changes,
+  Pointer<Int32> inks,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
 );
 
 final class Blurs extends Opaque {}

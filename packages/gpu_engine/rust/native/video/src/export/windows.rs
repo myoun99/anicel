@@ -23,6 +23,7 @@ use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::core::{GUID, PCWSTR, Result};
 
+use super::aside::{Aside, Sink};
 use super::nv12::{self, Nv12};
 use super::{
     BAD_OPEN, CODEC_H264, CODEC_HEVC, CONTAINER_MP4, H26X_TAKES_NV12, Job, Step, bitrate, edit_list, lock, set_error,
@@ -35,13 +36,10 @@ pub const SUPPORTED: bool = true;
 /// 100 ns units per second, Media Foundation's clock.
 const TICKS: i64 = 10_000_000;
 
+/// The open job as its callers see it: what the next picture and the next
+/// sound are stamped with, and the way to the thread that writes them.
 struct Writer {
-    writer: IMFSinkWriter,
-    /// Where the movie is written: its boxes are gone back to once the sink
-    /// has finished ([finish]).
-    path: PathBuf,
-    video_stream: u32,
-    audio_stream: u32,
+    movie: Aside<Handed>,
     /// Padded even.
     width: usize,
     height: usize,
@@ -53,10 +51,30 @@ struct Writer {
     channels: usize,
 }
 
-// SAFETY: the sink writer is a free-threaded MF object, and the one export
-// is called from whichever thread Dart is on, one call at a time under the
-// lock — as the C's process global was.
-unsafe impl Send for Writer {}
+/// The sink writer, on the thread that waits for its encoder ([`Aside`]).
+struct Movie {
+    writer: IMFSinkWriter,
+    /// Where the movie is written: its boxes are gone back to once the sink
+    /// has finished ([`Movie::end`]).
+    path: PathBuf,
+    video_stream: u32,
+    audio_stream: u32,
+    /// The frames of sound written.
+    audio_samples: i64,
+    sample_rate: i64,
+}
+
+/// A sample for the movie: a picture, or so many frames of sound.
+struct Handed {
+    sample: IMFSample,
+    sound: Option<i64>,
+}
+
+// SAFETY: the sink writer and its samples are free-threaded MF objects, and
+// each is in one thread's hands at a time: made under the lock, by whichever
+// thread Dart is on, and the movie thread's from then on.
+unsafe impl Send for Movie {}
+unsafe impl Send for Handed {}
 
 static WRITER: Mutex<Option<Writer>> = Mutex::new(None);
 
@@ -150,18 +168,22 @@ pub fn open(job: &Job) -> bool {
         set_error("video export: the writer refused to begin");
         return false;
     }
+    let sample_rate = i64::from(job.sample_rate);
+    let Some(movie) =
+        Aside::new(Movie { writer, path: file, video_stream, audio_stream, audio_samples: 0, sample_rate })
+    else {
+        set_error("video export: the system gave no thread to write on");
+        return false;
+    };
     *held = Some(Writer {
-        writer,
-        path: file,
-        video_stream,
-        audio_stream,
+        movie,
         width: width as usize,
         height: height as usize,
         fps_num: i64::from(job.fps_num),
         fps_den: i64::from(job.fps_den),
         frame_index: 0,
         audio_samples: 0,
-        sample_rate: i64::from(job.sample_rate),
+        sample_rate,
         channels: job.channels as usize,
     });
     true
@@ -277,44 +299,76 @@ fn audio_stream(writer: &IMFSinkWriter, job: &Job) -> Result<u32> {
     }
 }
 
+impl Sink<Handed> for Movie {
+    fn take(&mut self, Handed { sample, sound }: Handed) -> bool {
+        let stream = if sound.is_some() { self.audio_stream } else { self.video_stream };
+        // SAFETY: a writer that began, and a sample of our own.
+        if unsafe { self.writer.WriteSample(stream, &sample) }.is_err() {
+            set_error(refused(sound.is_some()));
+            return false;
+        }
+        self.audio_samples += sound.unwrap_or(0);
+        true
+    }
+
+    /// Finalizes the movie and, where the mix went into it, goes back into
+    /// the file to say where its sound starts ([AUDIO_LEAD]). A movie that
+    /// cannot be told is a failed export: left as it is, its sound would
+    /// play a frame late everywhere with nothing in it to say so.
+    fn end(self) -> bool {
+        let Movie { writer, path, audio_samples, sample_rate, .. } = self;
+        // SAFETY: a writer that began.
+        if unsafe { writer.Finalize() }.is_err() {
+            set_error("video export: the MP4 failed to finalize");
+            return false;
+        }
+        // The sink lets go of the file with its last reference.
+        drop(writer);
+        let kept = audio_samples - AUDIO_LEAD;
+        if kept > 0 && edit_list::mark_the_lead(&path, sample_rate, AUDIO_LEAD, kept).is_none() {
+            set_error("video export: the MP4's sound could not be told where it starts");
+            return false;
+        }
+        true
+    }
+}
+
+/// What is said of a sample the writer would not take.
+fn refused(sound: bool) -> &'static str {
+    if sound { "video export: an audio chunk failed to encode" } else { "video export: a frame failed to encode" }
+}
+
 /// How far a sample got: the C told each step apart in what it said.
-#[derive(PartialEq)]
-enum Written {
+enum Made {
     NoBuffer,
     NotLocked,
     Refused,
-    Taken,
+    Sample(IMFSample),
 }
 
 /// A buffer of `bytes` filled by `fill`, in a sample at `time` for
-/// `duration`, written to `stream`.
-fn write_sample(
-    writer: &Writer,
-    stream: u32,
-    bytes: u32,
-    (time, duration): (i64, i64),
-    fill: impl FnOnce(&mut [u8]),
-) -> Written {
+/// `duration`.
+fn sample_of(bytes: u32, (time, duration): (i64, i64), fill: impl FnOnce(&mut [u8])) -> Made {
     // SAFETY: the buffer is locked while `fill` writes its `bytes`, then
     // handed to a sample of our own.
     unsafe {
         let Ok(buffer) = MFCreateMemoryBuffer(bytes) else {
-            return Written::NoBuffer;
+            return Made::NoBuffer;
         };
         let mut target = std::ptr::null_mut();
         if buffer.Lock(&mut target, None, None).is_err() {
-            return Written::NotLocked;
+            return Made::NotLocked;
         }
         fill(std::slice::from_raw_parts_mut(target, bytes as usize));
         let _ = buffer.Unlock();
         let _ = buffer.SetCurrentLength(bytes);
         let Ok(sample) = MFCreateSample() else {
-            return Written::Refused;
+            return Made::Refused;
         };
         let _ = sample.AddBuffer(&buffer);
         let _ = sample.SetSampleTime(time);
         let _ = sample.SetSampleDuration(duration);
-        if writer.writer.WriteSample(stream, &sample).is_ok() { Written::Taken } else { Written::Refused }
+        Made::Sample(sample)
     }
 }
 
@@ -338,15 +392,13 @@ fn picture(writer: &mut Writer, fill: impl FnOnce(&mut Planes)) -> bool {
     let next = frame_time(writer, writer.frame_index + 1);
     let (width, height) = (writer.width, writer.height);
     let bytes = Nv12::bytes_of(width, height) as u32;
-    match write_sample(writer, writer.video_stream, bytes, (time, next - time), |target| {
-        fill(&mut planes_of(width, height, target));
-    }) {
-        Written::NoBuffer => set_error("video export: out of memory for a frame"),
-        Written::NotLocked => {}
-        Written::Refused => set_error("video export: a frame failed to encode"),
-        Written::Taken => {
+    match sample_of(bytes, (time, next - time), |target| fill(&mut planes_of(width, height, target))) {
+        Made::NoBuffer => set_error("video export: out of memory for a frame"),
+        Made::NotLocked => {}
+        Made::Refused => set_error(refused(false)),
+        Made::Sample(sample) => {
             writer.frame_index += 1;
-            return true;
+            return writer.movie.hand(Handed { sample, sound: None });
         }
     }
     false
@@ -433,12 +485,12 @@ fn feed(writer: &mut Writer, frames: i64, fill: impl FnOnce(&mut [u8])) -> bool 
     let bytes = frames as usize * writer.channels * 2;
     let time = writer.audio_samples * TICKS / writer.sample_rate;
     let duration = frames * TICKS / writer.sample_rate;
-    match write_sample(writer, writer.audio_stream, bytes as u32, (time, duration), fill) {
-        Written::NoBuffer | Written::NotLocked => {}
-        Written::Refused => set_error("video export: an audio chunk failed to encode"),
-        Written::Taken => {
+    match sample_of(bytes as u32, (time, duration), fill) {
+        Made::NoBuffer | Made::NotLocked => {}
+        Made::Refused => set_error(refused(true)),
+        Made::Sample(sample) => {
             writer.audio_samples += frames;
-            return true;
+            return writer.movie.hand(Handed { sample, sound: Some(frames) });
         }
     }
     false
@@ -487,39 +539,24 @@ pub unsafe fn write_audio(interleaved: *const i16, frames: i32) -> bool {
     feed(writer, i64::from(frames), |target| target.copy_from_slice(pcm))
 }
 
-/// Done while a job is open: the sink writer takes what it is handed inside
-/// the write, waiting for its encoder itself.
 pub fn takes() -> Step {
-    Step::over(lock(&WRITER).is_some())
+    lock(&WRITER).as_ref().map_or(Step::Refused, |writer| writer.movie.takes())
 }
 
 pub fn finish() -> Step {
-    Step::over(finalized())
-}
-
-/// Finalizes the movie and, where the mix went into it, goes back into the
-/// file to say where its sound starts ([AUDIO_LEAD]). A movie that cannot be
-/// told is a failed export: left as it is, its sound would play a frame
-/// late everywhere with nothing in it to say so.
-fn finalized() -> bool {
-    let Some(Writer { writer, path, audio_samples, sample_rate, .. }) = lock(&WRITER).take() else {
-        return false;
+    let mut held = lock(&WRITER);
+    let Some(writer) = held.as_mut() else {
+        return Step::Refused;
     };
-    // SAFETY: a writer that began.
-    if unsafe { writer.Finalize() }.is_err() {
-        set_error("video export: the MP4 failed to finalize");
-        return false;
+    let step = writer.movie.end();
+    if matches!(step, Step::Refused | Step::Done) {
+        held.take();
     }
-    // The sink lets go of the file with its last reference.
-    drop(writer);
-    let kept = audio_samples - AUDIO_LEAD;
-    if kept > 0 && edit_list::mark_the_lead(&path, sample_rate, AUDIO_LEAD, kept).is_none() {
-        set_error("video export: the MP4's sound could not be told where it starts");
-        return false;
-    }
-    true
+    step
 }
 
 pub fn abort() {
-    lock(&WRITER).take();
+    if let Some(writer) = lock(&WRITER).take() {
+        writer.movie.let_go();
+    }
 }

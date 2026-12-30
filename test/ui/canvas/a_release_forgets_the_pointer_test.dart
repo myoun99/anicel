@@ -55,13 +55,13 @@ void main() {
                         trackId: TrackId('t'),
                         cutId: CutId('c'),
                         layerId: LayerId('layer'),
-                        frameId: FrameId('frame'),
+                        pictureId: PictureId.first(FrameId('frame')),
                       ),
                     )
                     .canvasState
                     .currentSurface,
                 layerId: const LayerId('layer'),
-                frameId: const FrameId('frame'),
+                pictureId: const PictureId.first(FrameId('frame')),
                 inputSettings: BrushEditCanvasInputSettings.new,
                 onSourceStrokeCommitted: (_) {},
               ),

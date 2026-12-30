@@ -41,7 +41,7 @@ void main() {
       trackId: away.trackId,
       cutId: away.cutId,
       layerId: away.layerId,
-      frameId: const FrameId('another'),
+      pictureId: const PictureId.first(FrameId('another')),
     );
     said(gone(another));
     expect(tester.takeException(), isA<CelUnreadableNow>());

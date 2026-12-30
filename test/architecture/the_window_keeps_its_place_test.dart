@@ -61,6 +61,42 @@ void main() {
     );
   });
 
+  // 검증/맥 2026-12-29: the Mac's opened at the 800 × 600 of Flutter's
+  // template, where the export window's settings do not fit.
+  test("a first run's window is one size on the three desktops", () {
+    (int, int) size(String path, String written) {
+      final found = RegExp(written).firstMatch(File(path).readAsStringSync())!;
+      return (int.parse(found[1]!), int.parse(found[2]!));
+    }
+
+    final windows = size(
+      'windows/runner/main.cpp',
+      r'Size size\((\d+), (\d+)\)',
+    );
+    expect(
+      size(
+        'macos/Runner/Base.lproj/MainMenu.xib',
+        r'key="contentRect"[^>]* width="(\d+)" height="(\d+)"',
+      ),
+      windows,
+    );
+    expect(
+      size(
+        'linux/runner/my_application.cc',
+        r'gtk_window_set_default_size\(window, (\d+), (\d+)\)',
+      ),
+      windows,
+    );
+    final mac = sourceBodyOf(
+      File('macos/Runner/MainFlutterWindow.swift').readAsStringSync(),
+      'class MainFlutterWindow: NSWindow',
+    );
+    expect(
+      sourceBodyOf(mac, 'override func awakeFromNib()'),
+      contains('let windowFrame = firstFrame'),
+    );
+  });
+
   test('the Mac makes the channel with its window, places it, and says '
       'where it stands', () {
     final source = File(

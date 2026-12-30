@@ -48,7 +48,11 @@ void main() {
         id: const FrameId('cel-frame'),
         duration: 1,
       );
-      final frameKey = session.brushFrameKeyForCut(cut, layer.id, frame.id);
+      final frameKey = session.brushFrameKeyForCut(
+        cut,
+        layer.id,
+        PictureId.first(frame.id),
+      );
 
       // Real drawing content: one BLACK stroke committed into the session's
       // store (a replay of the commands can only ever produce black).
@@ -164,7 +168,11 @@ void main() {
         (layer) => layer.kind == LayerKind.animation,
       );
       final frame = layer.frames.single;
-      final frameKey = session.brushFrameKeyForCut(cut, layer.id, frame.id);
+      final frameKey = session.brushFrameKeyForCut(
+        cut,
+        layer.id,
+        PictureId.first(frame.id),
+      );
       BrushFrameEditingCoordinator(
         initialFrameKey: frameKey,
         frameStore: session.renderCaches.brushFrameStore,
@@ -239,7 +247,11 @@ void main() {
       final frame = layer.frames.single;
       final cut = session.requireActiveCut;
       BrushFrameEditingCoordinator(
-        initialFrameKey: session.brushFrameKeyForCut(cut, layer.id, frame.id),
+        initialFrameKey: session.brushFrameKeyForCut(
+          cut,
+          layer.id,
+          PictureId.first(frame.id),
+        ),
         frameStore: session.renderCaches.brushFrameStore,
         sessionStore: BrushFrameEditSessionStore(canvasSize: cut.canvasSize),
         historyPolicy: const BrushHistoryPolicy(),
@@ -316,7 +328,11 @@ void main() {
       pixels[tileOffset + 2] = 0x80;
       pixels[tileOffset + 3] = 255;
       parkCold(session.renderCaches.brushFrameStore, {
-        session.brushFrameKeyForCut(cut, layer.id, frame.id): BitmapSurface(
+        session.brushFrameKeyForCut(
+          cut,
+          layer.id,
+          PictureId.first(frame.id),
+        ): BitmapSurface(
           canvasSize: cut.canvasSize,
           tileSize: tile,
         ).putTiles([
@@ -400,7 +416,11 @@ void main() {
       pixels[tileOffset + 2] = 0x80;
       pixels[tileOffset + 3] = 255;
       parkCold(session.renderCaches.brushFrameStore, {
-        session.brushFrameKeyForCut(cut, layer.id, frame.id): BitmapSurface(
+        session.brushFrameKeyForCut(
+          cut,
+          layer.id,
+          PictureId.first(frame.id),
+        ): BitmapSurface(
           canvasSize: cut.canvasSize,
           tileSize: tile,
         ).putTiles([

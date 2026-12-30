@@ -2,6 +2,7 @@ import 'dart:ui' show Color, Offset, VoidCallback;
 
 import 'package:flutter/foundation.dart' show Listenable;
 
+import '../../models/effect_parameter_spec.dart' show EffectParameterSpec;
 import '../../models/folder_band_rows.dart';
 import '../../models/frame_id.dart';
 import '../../models/fx_basis.dart';
@@ -11,7 +12,8 @@ import '../../models/key_side.dart' show KeyExit, KeySide, KeySidesEdit;
 import '../../models/layer.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
-import '../../models/property_track.dart' show KeyPace, PropertyTrack;
+import '../../models/property_track.dart'
+    show KeyPace, PropertyTrack, ValueExpression;
 import '../../models/se_name_tag.dart' show SeNameTag;
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_row_address.dart';
@@ -60,6 +62,11 @@ enum PropertyLaneValueKind {
   /// list: nothing between two words to scrub or type through.
   choice,
 
+  /// What is drawn by hand ([PropertyLaneRow.drawnBy]), a curve or a strip
+  /// of colours: the value cell shows it as it is and opens the window it is
+  /// drawn in.
+  drawn,
+
   /// What a mask's corners are — how many: the value cell says it, and the
   /// canvas is where they are edited.
   readout,
@@ -70,6 +77,13 @@ enum PropertyLaneValueKind {
   /// 🗣️fx-masks-and-mattes-Q4 (유저 2026-12-19, 「그림대로 만든다」): 「레인
   /// 값 칸의 「作成」 명령 버튼」.
   command,
+
+  /// The text of what the lane over it goes by, typed where it stands, with
+  /// why it is wrong under it ([PropertyLaneEditCallbacks.words]).
+  ///
+  /// 🗣️유저 2026-12-29 (the-fx-system-grows-with-its-users-Q2): 「A 전부.」 —
+  /// of the mock's 「식 보기」 row.
+  expression,
 }
 
 /// A [PropertyLaneValueKind.boolean] lane's word for [on] — what its row
@@ -117,6 +131,14 @@ String formatLaneColorValue(int? argb) =>
 typedef LaneGroupPress =
     ({VoidCallback? press})? Function(Layer layer, PropertyLaneRow lane);
 
+/// What gives a lane's value beside its keys ([PropertyLaneRow.motion]): an
+/// expression, or the keys alone for none.
+typedef LaneMotion = ({ValueExpression? expression});
+
+/// [LaneMotion] of the lane [track]'s keys are of.
+LaneMotion laneMotionOf(PropertyTrack<Object?> track) =>
+    (expression: track.expression);
+
 class PropertyLaneRow {
   const PropertyLaneRow({
     required this.laneId,
@@ -129,6 +151,7 @@ class PropertyLaneRow {
     this.choices = const [],
     this.choiceValues = const [],
     this.choiceHeld,
+    this.drawnBy,
     this.scrubValue,
     this.linkable = false,
     this.apart,
@@ -145,12 +168,49 @@ class PropertyLaneRow {
     this.keyLineStretches,
     this.curve,
     this.bar,
+    this.hasDial = true,
+    this.readAt,
+    this.aside,
+    this.stepsIn = 0,
+    this.headsAPart = false,
+    this.headsAFolder = false,
+    this.motion,
   });
+
+  /// What gives the lane's value beside its keys — the letter after its last
+  /// key says it, and picks another. Null on a lane whose value is no number,
+  /// and on a group's header: nothing but keys gives those.
+  final LaneMotion? motion;
 
   /// A number lane's value as a BAR ([LaneValueBar]) — null where its value
   /// has no range to lie in, or reads as boxes: a position, a scale, an
   /// angle (its dial), and every lane that is no number.
   final LaneValueBar? bar;
+
+  /// Whether an angle's boxes stand after a dial — not where its effect says
+  /// it is a number alone (`EffectLook.value`).
+  final bool hasDial;
+
+  /// Whether the value is read at all at a frame — a circle's second radius
+  /// only while the circle has two (`EffectLayout.reads`): where it is not
+  /// the row reads OFF, and is still there to be set. Null where it always
+  /// is.
+  final bool Function(int frame)? readAt;
+
+  /// Group headers only: the small word after its name — what kind a named
+  /// effect is, how many a folder holds.
+  final String? aside;
+
+  /// Group headers only: how many headers it stands under, a step in from
+  /// each — the folders its effect is in (`LayerEffect.folderId`), and the
+  /// effect itself for a part of its values.
+  final int stepsIn;
+
+  /// Whether it heads a part of an effect's values (`EffectPart`).
+  final bool headsAPart;
+
+  /// Whether it heads a folder of effects (`EffectKind.folder`).
+  final bool headsAFolder;
 
   /// THE LINE a header graph draws this lane by (I-89 ③) — read off the
   /// same reading of its track as [valueLabel], widened to a time between
@@ -208,6 +268,10 @@ class PropertyLaneRow {
   /// parameter holds its row. Null where [choiceValues] is empty: the word
   /// [valueLabel] reads is the one held.
   final String? choiceHeld;
+
+  /// The parameter a [PropertyLaneValueKind.drawn] lane draws, which reads
+  /// what its cell says (`drawnValueOf`). Null on every other lane.
+  final EffectParameterSpec? drawnBy;
 
   /// R5 #7: a group header may show a live PREVIEW of what it draws, in the
   /// region right of the fx column. Two fixed runs — the name and the
@@ -412,6 +476,10 @@ String laneGroupKey(LayerId layerId, String laneId) =>
   );
 }
 
+/// Whether [lane]'s row stands big ([TimelineDisplayRow.big]).
+bool laneIsBig(PropertyLaneRow? lane) =>
+    lane?.valueKind == PropertyLaneValueKind.expression;
+
 /// One display row of the timeline grids: a layer row or one of its
 /// expanded property lanes. Both orientations build their rows from this
 /// shared policy (Axis rule: never fork per orientation).
@@ -420,8 +488,9 @@ class TimelineDisplayRow {
     this.layer, {
     required this.layerIndex,
     this.depth = 0,
-    this.big = false,
-  }) : lane = null,
+    bool big = false,
+  }) : _big = big,
+       lane = null,
        graph = null,
        folded = false;
 
@@ -432,7 +501,7 @@ class TimelineDisplayRow {
     this.graph,
     this.folded = false,
   }) : depth = 0,
-       big = false;
+       _big = false;
 
   /// The owning layer. A FOLDER row is just a layer row whose layer is a
   /// folder — there is no representative-member hack any more, which is
@@ -461,8 +530,12 @@ class TimelineDisplayRow {
   ///
   /// 🗣️I-187 (유저 2026-12-01): 「레이어를 크게 펼쳐서 보는 버튼 … 언두로는
   /// 기록안되게(tvp도 그럼). 대신 상태로는 저장되게」 — view state, as a header
-  /// graph is (`RailView.bigRowIds`). A lane is never big.
-  final bool big;
+  /// graph is (`RailView.bigRowIds`).
+  ///
+  /// A lane is big where it is a text to type
+  /// ([PropertyLaneValueKind.expression]): two lines of it and what is wrong.
+  bool get big => _big || laneIsBig(lane);
+  final bool _big;
 
   /// This lane as a header graph draws it — the same row, drawn in its
   /// group's graph where [seat] is one, and [folded] where one enlarged
@@ -571,6 +644,17 @@ typedef LaneCommand = ({
   void Function(Layer layer, PropertyLaneRow lane) toggle,
 });
 
+/// The words of an expression's row ([PropertyLaneValueKind.expression]):
+/// what they are — what was last typed where that is wrong, with why — told
+/// by [changes], and what typing them does.
+typedef LaneWords = ({
+  Listenable changes,
+  LaneSaid Function(Layer layer, PropertyLaneRow lane) said,
+  void Function(Layer layer, PropertyLaneRow lane, String text) write,
+});
+
+typedef LaneSaid = ({String text, String? fault});
+
 /// Lane key edit hooks — layer-generic on purpose: the camera routes them
 /// into its transform track today, and every layer (and FX property) plugs
 /// into the same signatures with the layer-transform work.
@@ -587,7 +671,11 @@ class PropertyLaneEditCallbacks {
     this.keyedNow,
     this.valueNow,
     this.command,
+    this.words,
   });
+
+  /// The words of an expression's row; null leaves them read-only.
+  final LaneWords? words;
 
   /// What a [PropertyLaneValueKind.command] lane's button does — null
   /// where the rail does none.
@@ -694,7 +782,15 @@ class PropertyLaneEditCallbacks {
     final keyed = keyedNow;
     final value = valueNow;
     final command = this.command;
+    final words = this.words;
     return PropertyLaneEditCallbacks(
+      words: words == null
+          ? null
+          : (
+              changes: words.changes,
+              said: (_, lane) => words.said(layer, lane),
+              write: (_, lane, text) => words.write(layer, lane, text),
+            ),
       command: command == null
           ? null
           : (

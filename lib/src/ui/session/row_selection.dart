@@ -283,18 +283,59 @@ class RowSelection {
     if (_takesNoPress(pressed)) {
       return;
     }
+    _pressEach(
+      (pressed: pressed, rows: layersActedOnBy(pressedId)),
+      valueOf: (id) => _takesNoPress(id) ? null : valueOf(id),
+      flip: flip,
+      description: description,
+    );
+  }
+
+  /// [pressAcross] of a lane row's button — an fx header's switch: every lane
+  /// row selected is pressed when [pressed] is one of them, that one alone
+  /// when it is not. 🗣️유저 2026-12-29, of effects: 「타임라인이랑 동작
+  /// 다른게 또 버그네 … 다 기존재료 쓰면 되는것들인데」.
+  void pressLanesAcross(
+    LaneRowAddress pressed, {
+    required bool? Function(LaneRowAddress lane) valueOf,
+    required void Function(LaneRowAddress lane) flip,
+    required String description,
+  }) => _pressEach(
+    (pressed: pressed, rows: lanesActedOnBy(pressed)),
+    valueOf: valueOf,
+    flip: flip,
+    description: description,
+  );
+
+  /// The lane rows a press on [pressed] acts on ([rowsActedOnBy]'s rule).
+  Set<LaneRowAddress> lanesActedOnBy(LaneRowAddress pressed) =>
+      rowIsSelected(pressed)
+      ? {
+          for (final row in rowSelection.value)
+            if (_laneInHand(row) case final LaneRowAddress lane) lane,
+        }
+      : {pressed};
+
+  /// [flip] on `pressed` and on every one of `rows` that shows what it showed
+  /// ([valueOf]) — none that shows nothing. One undo step.
+  void _pressEach<T>(
+    ({T pressed, Set<T> rows}) press, {
+    required bool? Function(T row) valueOf,
+    required void Function(T row) flip,
+    required String description,
+  }) {
+    final (:pressed, :rows) = press;
     final shown = valueOf(pressed);
     if (shown == null) {
       flip(pressed);
       return;
     }
-    final rows = layersActedOnBy(pressedId);
     _history.runAsOneStep(description, () {
       // Read live, row by row — the pressed row too: a flip that mirrored
       // into a row later in the list has already set it.
-      for (final id in rows) {
-        if (!_takesNoPress(id) && valueOf(id) == shown) {
-          flip(id);
+      for (final row in rows) {
+        if (valueOf(row) == shown) {
+          flip(row);
         }
       }
     });

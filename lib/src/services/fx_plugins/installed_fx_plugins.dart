@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/made_once.dart';
 import '../../models/app_gpu_settings.dart';
+import '../../models/canvas_size.dart';
 import '../../models/fx_plugin_description.dart';
 import '../../models/fx_plugin_run.dart';
 import '../../models/project.dart';
@@ -356,7 +357,11 @@ final class _Unopened implements FxPluginRunner {
   bool get readsTheMoment => true;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) => null;
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => null;
 
   @override
   Future<FxPluginMade?> render({
@@ -419,8 +424,11 @@ final class _Opening implements FxPluginRunner {
   bool get readsTheMoment => _build.readsTheMoment;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) =>
-      _build.reach(values, moment);
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => _build.reach(values, moment, paper);
 
   @override
   Future<FxPluginMade?> render({

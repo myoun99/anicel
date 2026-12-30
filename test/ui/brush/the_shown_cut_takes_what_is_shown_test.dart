@@ -101,7 +101,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         row,
-        FrameId('${row.value}-0'),
+        PictureId.first(FrameId('${row.value}-0')),
       );
 
   /// A red square 10 across with its corner at ([left], [top]) in [row]'s

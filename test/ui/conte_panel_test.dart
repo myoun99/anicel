@@ -346,7 +346,7 @@ void main() {
     await tester.pumpAndSettle();
     await openThePadsKeyboard(tester);
     await tester.enterText(
-      find.byKey(const ValueKey<String>('conte-page-input')),
+      find.byKey(const ValueKey<String>('conte-page-readout-input')),
       '3',
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);

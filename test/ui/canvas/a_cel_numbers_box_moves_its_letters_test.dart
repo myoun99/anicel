@@ -243,11 +243,25 @@ void main() {
     await wrapUp(tester, s);
   });
 
-  test('only an effect that draws its own picture brings a box', () {
+  test('an effect brings to the canvas what a mark there carries of it, and '
+      'nothing where none does', () {
     const blur = EffectId('blur');
-    final effects = [LayerEffect.defaults(id: blur, kind: EffectKind.blur)];
-    expect(effectBoxedOn(effects, effectGroupLaneId(blur)), isNull);
-    expect(effectBoxedOn(effects, effectLaneId(blur, 'blurriness')), isNull);
+    const levels = EffectId('levels');
+    final effects = [
+      LayerEffect.defaults(id: blur, kind: EffectKind.blur),
+      LayerEffect.defaults(id: levels, kind: EffectKind.levels),
+    ];
+    expect(effectBoxedOn(effects, effectGroupLaneId(blur))?.lane, isNull);
+    expect(effectBoxedOn(effects, effectGroupLaneId(blur)), isNotNull);
+    expect(
+      effectBoxedOn(effects, effectLaneId(blur, 'blurriness'))?.lane,
+      'blurriness',
+    );
+    expect(
+      effectBoxedOn(effects, effectLaneId(blur, 'repeatEdgePixels')),
+      isNull,
+    );
+    expect(effectBoxedOn(effects, effectGroupLaneId(levels)), isNull);
   });
 
   testWidgets('a run shows the film: no box while it plays', (tester) async {

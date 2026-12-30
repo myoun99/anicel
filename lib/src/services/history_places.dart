@@ -99,6 +99,16 @@ class HistoryPlaces {
     _places[entry] = placeNow();
   }
 
+  /// [entry] ends in a move that has just landed: it was made where the user
+  /// stands now ([stamp]'s law, for a seat that lands after the action has
+  /// settled — once the pictures of the frame it goes to are there).
+  void leftHere(Command entry) {
+    final placeNow = this.placeNow;
+    if (placeNow != null) {
+      _places[entry] = placeNow();
+    }
+  }
+
   /// What a walk lets go of, landed where the user still stands — set by
   /// whoever holds a hand, as `HistoryManager.onBeforeUndoRedo` is.
   ///

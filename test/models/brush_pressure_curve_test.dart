@@ -113,6 +113,29 @@ void main() {
       expect(curve.evaluate(double.nan), curve.evaluate(1.0));
     });
 
+    test('comes to nothing at the least and to all of it at the most', () {
+      BrushPressureCurve between(double minimum, double maximum) =>
+          BrushPressureCurve(
+            const [BrushCurvePoint(0, 0), BrushCurvePoint(1, 1)],
+            minimum: minimum,
+            maximum: maximum,
+          );
+      expect(between(1, 1).minimum, 1);
+      for (final (least, most) in const [
+        (-0.1, 1.0),
+        (1.1, 2.0),
+        (double.nan, 1.0),
+        (0.0, 0.9),
+        (0.0, double.infinity),
+      ]) {
+        expect(
+          () => between(least, most),
+          throwsArgumentError,
+          reason: '$least to $most',
+        );
+      }
+    });
+
     test('validates its control points', () {
       expect(
         () => BrushPressureCurve(const [BrushCurvePoint(0, 0)]),

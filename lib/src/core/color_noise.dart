@@ -13,6 +13,7 @@
 library;
 
 import 'drawn_numbers.dart';
+import 'wide_blend.dart';
 
 /// The whole of a channel.
 const int _one = 65535;
@@ -55,11 +56,5 @@ final class ColorNoise {
   }
 
   int _thrown(int value, int drawn) =>
-      (value + _part(drawn >> 16, wide) - wide ~/ 2).clamp(0, _one);
-
-  /// As much of [a] as [b] of 65535 is, as the engine's `blend_mul`.
-  static int _part(int a, int b) {
-    final t = a * b + 0x8000;
-    return (t + (t >> 16)) >> 16;
-  }
+      (value + blendMul(drawn >> 16, wide) - wide ~/ 2).clamp(0, _one);
 }

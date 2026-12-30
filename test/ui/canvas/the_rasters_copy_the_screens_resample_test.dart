@@ -66,7 +66,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('ink'),
-      frameId: FrameId('ink-f'),
+      pictureId: PictureId.first(FrameId('ink-f')),
     );
 
     BrushFrameStore storeWithInk() {

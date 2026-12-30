@@ -430,7 +430,7 @@ class CanvasFloorInsets extends InheritedWidget {
   final CanvasEdgePills edgePills;
 
   /// Whether the view pill stood below [edgePills] when it was last laid out
-  /// on this floor (`_ViewPillSeat`) — the floor's to keep: whichever panel
+  /// on this floor (`_PanelBoxLayout`) — the floor's to keep: whichever panel
   /// lies here reads it and tells it. How wide the view pill stands is known
   /// only as it is laid out, and framing is read before that.
   ///

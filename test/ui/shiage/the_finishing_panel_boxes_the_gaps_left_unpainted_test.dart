@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/services/paint_gaps.dart';
 import 'package:anicel/src/services/pixel_marks.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -165,7 +166,7 @@ void main() {
     final cel = session.brushFrameKeyForCut(
       cut,
       row.id,
-      row.frames.first.id,
+      PictureId.first(row.frames.first.id),
     );
     final store = session.renderCaches.brushFrameStore;
     store.storeBakedSurface(

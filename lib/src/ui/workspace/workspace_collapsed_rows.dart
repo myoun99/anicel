@@ -235,6 +235,13 @@ class _WorkspaceCollapsedRows {
                 // 동기컷's its sync glyph (I-150-Q3).
                 linkedCutIds: session.cutVerbs.linkedCutIds,
                 syncedCutIds: session.cutVerbs.syncedCutIds,
+                transitionSpans: trackTransitionSpans(
+                  track,
+                  session.repository.requireProject().cameraInstructions,
+                ),
+                drawnLengthWord: conteWordsIn(
+                  session.languageSettings.value.notationLanguage,
+                ).olLength,
                 rowAddress: TrackRowAddress(track.id),
                 colorScheme: Theme.of(context).colorScheme,
                 baseTextStyle: DefaultTextStyle.of(context).style,

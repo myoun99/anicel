@@ -103,6 +103,10 @@ final class _CelsAsRead {
   /// Each cel's revision twice over, and one more where it was drawn.
   final List<int> _asRead;
 
+  /// The cels the frame's tree stacks, bottom to top — one it was not
+  /// drawn of among them ([drawn]).
+  Iterable<BrushFrameKey> get stacked => _cels;
+
   /// The cels the frame's picture is drawn of, bottom to top: those its
   /// tree stacks that were drawn as it was read
   /// ([FramePictures._drawn]).
@@ -1201,6 +1205,15 @@ class FramePictures implements PlaybackPictures {
         cel,
         canvasSize: (page ?? pageOf(picture)).canvasSize,
       );
+
+  /// The cels [picture]'s tree stacks, bottom to top, as its key read them
+  /// ([_standing]): what a step patched into the picture may be made of
+  /// (`EditingCanvas.celsAtThePlayhead`).
+  ///
+  /// ⛔Not those it is drawn of alone ([readIn]'s): a cel with no ink yet
+  /// — cleared, still holding its tiles — is the one the pen may be on.
+  Iterable<BrushFrameKey> celsStackedIn(DemandedPicture picture) =>
+      _standing(picture).cels.stacked;
 
   /// Whether [cel] on [picture]'s page is held by its kept bytes alone —
   /// what a read ahead that would not read leaves it as

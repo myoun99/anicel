@@ -13,7 +13,7 @@ void main() {
     test('returns empty plan for empty DirtyTileSet', () {
       final plan = cacheInvalidationPlanForDirtyTiles(
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
         dirtyTiles: DirtyTileSet.empty(),
       );
 
@@ -27,7 +27,7 @@ void main() {
       ]);
       final plan = cacheInvalidationPlanForDirtyTiles(
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
         dirtyTiles: dirtyTiles,
       );
 
@@ -36,7 +36,10 @@ void main() {
         dirtyTiles.coords,
       );
       expect(plan.layerTiles.every((key) => key.layerId == layerId), isTrue);
-      expect(plan.layerTiles.every((key) => key.frameId == frameId), isTrue);
+      expect(
+        plan.layerTiles.every((key) => key.pictureId.cel == frameId),
+        isTrue,
+      );
     });
   });
 }

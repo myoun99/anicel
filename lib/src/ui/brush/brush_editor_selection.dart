@@ -17,20 +17,20 @@ class BrushEditorSelection {
     required this.trackId,
     required this.cutId,
     required this.layerId,
-    required this.frameId,
+    required this.pictureId,
   });
 
   final ProjectId projectId;
   final TrackId trackId;
   final CutId cutId;
   final LayerId layerId;
-  final FrameId frameId;
+  final PictureId pictureId;
 
   BrushFrameKey toBrushFrameKey() => BrushFrameKey(
     projectId: projectId,
     trackId: trackId,
     cutId: cutId,
     layerId: layerId,
-    frameId: frameId,
+    pictureId: pictureId,
   );
 }

@@ -1,3 +1,4 @@
+import '../core/numbered_name.dart';
 import 'layer_id.dart';
 import 'timeline_row_address.dart';
 import 'track_frame_range.dart';
@@ -42,17 +43,10 @@ LayerId trackConteRowId(TrackId trackId, {int seat = 0}) => seat == 0
   if (base != null) {
     return (trackId: base, seat: 0);
   }
-  final value = layerId.value;
-  if (!value.startsWith(_seatPrefix)) {
-    return null;
-  }
-  final colon = value.indexOf(':', _seatPrefix.length);
-  final seat = colon < 0
-      ? null
-      : int.tryParse(value.substring(_seatPrefix.length, colon));
-  return seat == null
-      ? null
-      : (trackId: TrackId(value.substring(colon + 1)), seat: seat);
+  return switch (numberedName(layerId.value, _seatPrefix)) {
+    null => null,
+    (:final number, :final rest) => (trackId: TrackId(rest), seat: number),
+  };
 }
 
 /// The seat of [trackId]'s conte [layerId] names; null for every other id

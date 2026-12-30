@@ -25,6 +25,12 @@ enum PlaceLawKind {
 
   /// `rows.wgsl`, `picture_by_rows.dart`.
   rows,
+
+  /// `stirred.wgsl`, `stirred_about.dart`.
+  stirred,
+
+  /// `warped.wgsl`, `warped_patch.dart`.
+  warped,
 }
 
 /// One of them, as an effect sets it on a paper.

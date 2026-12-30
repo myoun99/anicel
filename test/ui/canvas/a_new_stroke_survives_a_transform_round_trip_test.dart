@@ -104,7 +104,7 @@ void main() {
     trackId: const TrackId('rt-track'),
     cutId: const CutId('rt-cut'),
     layerId: layerId,
-    frameId: frameId,
+    pictureId: PictureId.first(frameId),
   );
 
   /// Where a cel HOLDS ink, sampled on a grid over the whole canvas.

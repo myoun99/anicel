@@ -31,6 +31,7 @@ void main() {
       'invert',
       'iris',
       'layer',
+      'ripple',
       'shadow',
       'shared_blur',
     ]);
@@ -38,11 +39,9 @@ void main() {
       final said = File(
         '${folder.path}/$fxPluginDescriptionEntry',
       ).readAsStringSync();
-      expect(
-        FxPluginDescription.fromJson(jsonDecode(said))?.id,
-        'com.example.${names[index]}',
-        reason: said,
-      );
+      final read = FxPluginDescription.fromJson(jsonDecode(said));
+      expect(read?.id, 'com.example.${names[index]}', reason: said);
+      expect(read?.unreadWords, isEmpty, reason: said);
     }
   });
 

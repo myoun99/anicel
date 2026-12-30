@@ -75,7 +75,7 @@ void main() {
       s.brushFrameKeyForCut(
         drawn,
         const LayerId('layer'),
-        const FrameId('frame-a'),
+        const PictureId.first(FrameId('frame-a')),
       ),
       canvasSize: canvasSize,
       at: CanvasPoint(x: 4, y: 4),
@@ -163,7 +163,7 @@ void main() {
       s.brushFrameKeyForCut(
         drawn,
         const LayerId('layer'),
-        const FrameId('frame-a'),
+        const PictureId.first(FrameId('frame-a')),
       ),
     );
 

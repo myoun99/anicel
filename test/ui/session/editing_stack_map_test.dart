@@ -7,6 +7,7 @@ import 'package:anicel/src/models/attached_layer_resolve.dart'
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -125,7 +126,11 @@ void main() {
 
     expect(
       activeRowIn(nodes).frameKey,
-      s.brushFrameKeyForCut(cut, s.activeLayerId!, s.selectedFrame!.id),
+      s.brushFrameKeyForCut(
+        cut,
+        s.activeLayerId!,
+        PictureId.first(s.selectedFrame!.id),
+      ),
       reason:
           'the build in which this cel leaves the active slot, the stack '
           'composes ITS image on the spot — a different key would compose '
@@ -150,7 +155,7 @@ void main() {
 
     expect(
       rowsIn(nodes).whereType<CanvasLayerImageRequest>().map((r) => r.frameKey),
-      contains(s.brushFrameKeyForCut(cut, drawn.id, cel)),
+      contains(s.brushFrameKeyForCut(cut, drawn.id, PictureId.first(cel))),
     );
   });
 
@@ -302,7 +307,11 @@ void main() {
           (r) => r.frameKey,
         ),
         contains(
-          s.brushFrameKeyForCut(s.activeCutOrNull!, s.activeLayerId!, other),
+          s.brushFrameKeyForCut(
+            s.activeCutOrNull!,
+            s.activeLayerId!,
+            PictureId.first(other),
+          ),
         ),
       );
       expect(map.activeLayerOpacity, closeTo(0.5, 1e-9));
@@ -323,7 +332,7 @@ void main() {
         }),
       );
 
-      expect(activeRowIn(nodes).frameKey!.frameId, held);
+      expect(activeRowIn(nodes).frameKey!.pictureId.cel, held);
     });
 
     test('nothing under the playhead draws NOTHING while the brush holds a '
@@ -364,7 +373,7 @@ void main() {
       expect(
         rowsIn(
           s.editingCanvas.stack.nodes,
-        ).whereType<CanvasActiveLayerRow>().single.frameKey!.frameId,
+        ).whereType<CanvasActiveLayerRow>().single.frameKey!.pictureId.cel,
         mirror,
       );
     });

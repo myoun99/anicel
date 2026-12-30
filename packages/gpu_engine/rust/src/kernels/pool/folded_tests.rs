@@ -1225,6 +1225,24 @@ fn a_rest_lets_the_page_made_ahead_go_past_the_pool_s_bytes() {
     assert_eq!((unsafe { ahead(&pool) }, pool.pages().len(), pool.bytes()), ("unasked", 1, page));
 }
 
+// Nor one of a pool past its line, which a rest leaves none standing: near
+// its next page, and with half a page free.
+#[test]
+fn a_rest_lets_the_page_ahead_of_a_pool_past_its_line_go() {
+    use super::tests::ahead;
+    for tiles_let_go in [0, 1] {
+        let (mut pool, places, page) = a_page_ahead_of_three_tiles(u64::MAX);
+        for at in &places[..tiles_let_go] {
+            pool.release(*at).expect("release");
+        }
+        pool.set_most_bytes(page - 1);
+        assert_eq!(asked_at_rest(&mut pool, numbered()), 0);
+        // SAFETY: the pool is live.
+        let stands = (unsafe { ahead(&pool) }, pool.pages().len(), pool.bytes());
+        assert_eq!(stands, ("unasked", 1, page), "{tiles_let_go} let go");
+    }
+}
+
 // Nor one made against another budget than the pool keeps to now: it
 // stands, the next store's to let go.
 #[test]

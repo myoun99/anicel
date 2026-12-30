@@ -27,6 +27,7 @@ void main() {
     WidgetTester tester, {
     required TimesheetSheetKind kind,
     required String? logo,
+    bool puts = false,
   }) async {
     const cutId = CutId('cut');
     final document = TimesheetDocument.fromCut(
@@ -40,7 +41,7 @@ void main() {
       ),
       projectName: 'P',
       fps: 24,
-      info: TimesheetInfo(logoAssetPath: logo),
+      info: TimesheetInfo(logoAssetPath: logo, sheetLogo: puts),
     );
     final drag = ValueNotifier<TimelineDragPreview?>(null);
     addTearDown(drag.dispose);
@@ -94,8 +95,22 @@ void main() {
     );
   });
 
-  testWidgets('our own sheet has no logo place, and a sheet of a work with '
-      'no logo prints none: their values stay baked when a picture lands', (
+  testWidgets('our own sheet whose format puts the logo in hears it too', (
+    tester,
+  ) async {
+    expect(
+      await repaintedByALanding(
+        tester,
+        kind: TimesheetSheetKind.sixSeconds,
+        logo: 'logo.png',
+        puts: true,
+      ),
+      (values: true, form: false),
+    );
+  });
+
+  testWidgets('our own sheet has no logo unless put in, and a sheet of a work '
+      'with no logo prints none: their values stay baked when a picture lands', (
     tester,
   ) async {
     expect(

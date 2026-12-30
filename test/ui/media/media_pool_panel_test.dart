@@ -66,7 +66,7 @@ Future<void> _pump(
               callbacks.relinkGrants.add(grants);
             },
             onRemoveAsset: callbacks.removed.add,
-            onExportAssetWav: (_) async => true,
+            onExportAssets: (_) {},
             onPromoteAsset: (path) async {
               callbacks.promoted.add(path);
               return callbacks.promoteResult;
@@ -828,27 +828,15 @@ void main() {
       expect(_menuLine(tester), more);
     });
 
-    testWidgets('🗣️Q4: 「WAV로 내보내기」 stands on a sound and a movie alone '
-        '— in the ⋯ and in the press menu, the one list', (tester) async {
+    testWidgets('🗣️12-29: 「내보내기」 stands on every file, whatever it '
+        'is, and no row of its own for a WAV', (tester) async {
       await _pump(tester, _Callbacks(), assets: assets);
-      const wav = 'media-asset-menu-export-wav';
-      for (final (path, name, sounds) in [
-        (foot, 'foot.wav', true),
-        (walk, 'walk.mp4', true),
-        (bg, 'bg.png', false),
-      ]) {
+      for (final path in [foot, walk, bg]) {
         expect(
-          (await moreRows(tester, path)).contains(wav),
-          sounds,
-          reason: '$name, its ⋯',
+          (await moreRows(tester, path)).where((row) => row.contains('export')),
+          ['media-asset-menu-export'],
+          reason: path,
         );
-        await _rightClick(tester, tester.getCenter(find.text(name)));
-        expect(
-          _menuLine(tester).contains(wav),
-          sounds,
-          reason: '$name, its press menu',
-        );
-        await _closeTheMenu(tester);
       }
     });
 

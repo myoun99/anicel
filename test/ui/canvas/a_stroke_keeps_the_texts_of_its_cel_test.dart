@@ -47,7 +47,7 @@ void main() {
     trackId: TrackId('tx-track'),
     cutId: CutId('tx-cut'),
     layerId: layerId,
-    frameId: frameId,
+    pictureId: PictureId.first(frameId),
   );
 
   Project oneFrameProject() => Project(
@@ -126,6 +126,11 @@ void main() {
       'and no picture of them is pinned to the bare drawing', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: oneFrameProject())),
+    );
+    // This small window's panels leave the whole paper a strip a stroke
+    // would miss, onto the pasteboard.
+    frameOneToOne(
+      tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session,
     );
     await tester.pumpAndSettle();
     final coordinator = coordinatorOf(tester);

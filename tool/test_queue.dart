@@ -120,6 +120,15 @@ int machineSuitesOf(Directory line) {
 /// How often a run that waits looks at the line again.
 const kLookAgain = Duration(seconds: 2);
 
+/// How many looks at a line that has not moved ([lineMoved]) go by before a
+/// run that waits reads every ticket again: a killed run gives nothing
+/// back, and the order of the waiting shifts with the time they waited.
+///
+/// 🔬Main PC 2026-12-30, twenty tickets: reading them all takes a run
+/// 63 ms, and each waiting run did it at every look — 0.6 of a core for
+/// the twenty (card runs-that-wait-in-the-line-spend-a-core).
+const kLooksUnread = 10;
+
 /// How long a run whose turn has come waits to ask the machine again when
 /// there was no room — the twenty seconds `lane.sh` waits between asks.
 const kAskAgain = Duration(seconds: 20);
@@ -794,6 +803,37 @@ bool runHasEnded(File ticket) {
   }
 }
 
+/// Where the runs' temp folders stand: the system temp — but on Windows a
+/// folder of their own, in the user's.
+///
+/// 🚨WINDOWS EMPTIES ITS TEMP WHILE A RUN STANDS IN IT (card a-running-
+/// tests-temp-folder-is-emptied-from-outside-on-the-surface). Four times
+/// from 2026-12-20 to 12-28 the folder of a running test file went, two
+/// lanes' folders within a hundredth of a second of each other, and every
+/// test left in the file was red with a path not found. What fits all four
+/// is Storage Sense (검증/서피스 12-29): it runs where the disk is short,
+/// the days it says it ran on hold those four, and what went held no file
+/// at the time — a folder with one, as the lock's, stayed. ⚠️Not seen at
+/// it: it keeps the hour of its last run alone. A file held open in the
+/// run's folder would keep that folder and none a test makes within it;
+/// outside the system's temp nothing sweeps but us.
+///
+/// ⛔Not in `%LOCALAPPDATA%`, where the line's own folder is: what a session
+/// of the Claude app makes there lies in that app's package by its real
+/// path, 57 letters longer, and a test that asked for the real path of what
+/// it had made there was past the 260 Windows takes (12-29, the one red of
+/// 827). The user's own folder is moved by nobody, and shorter than the
+/// system's temp.
+///
+/// ⚠️Spelled as Windows spells it: a run refuses a temp of `C:/…`.
+Directory runTempHome(Map<String, String> environment, {bool? windows}) {
+  final user = environment['USERPROFILE'] ?? '';
+  if (!(windows ?? Platform.isWindows) || user.isEmpty) {
+    return Directory.systemTemp;
+  }
+  return Directory('$user\\.anicel-temp');
+}
+
 /// The temp folder of one `flutter test` a tool starts — the line's command,
 /// a batch of `affected_tests`, a mutant's suite — which goes when it ends.
 ///
@@ -824,14 +864,25 @@ bool runHasEnded(File ticket) {
 class RunTemp {
   RunTemp._(this.folder, this._lock);
 
-  /// Takes the first free folder in [parent] — the system temp unless a test
+  /// Takes the first free folder in [parent] — [runTempHome] unless a test
   /// names one — of the checkout at [where] (the folder the child runs in),
   /// empties it of what a killed run left, and holds its lock until [end];
-  /// first what every other ended run left there goes ([sweepEndedRunTemps]).
-  factory RunTemp.take({Directory? parent, DateTime? now, String? where}) {
-    final at = parent ?? Directory.systemTemp;
+  /// first what every other ended run left there goes ([sweepEndedRunTemps]),
+  /// and what the runs left in [before], the system's temp, where they stood
+  /// before [runTempHome] did and those of an older checkout stand yet. A test
+  /// that names its [parent] alone has nothing of the machine's swept.
+  factory RunTemp.take({
+    Directory? parent,
+    Directory? before,
+    DateTime? now,
+    String? where,
+  }) {
+    final at = parent ?? runTempHome(Platform.environment);
     final checkout = where ?? Directory.current.path;
-    sweepEndedRunTemps(at, now: now);
+    final old = before ?? (parent == null ? Directory.systemTemp : at);
+    for (final home in {at.path, old.path}) {
+      sweepEndedRunTemps(Directory(home), now: now);
+    }
     for (var number = 0; ; number++) {
       final folder = Directory(
         '${at.path}${Platform.pathSeparator}${runTempName(checkout, number)}',
@@ -1189,6 +1240,8 @@ class Turn {
     int? stood;
     var roomless = false;
     MeasureWindow? waitedFor;
+    int? readAt;
+    var unread = 0;
     while (true) {
       // A ticket swept in the instant between being made and being locked
       // stands nowhere; it takes another at the back.
@@ -1208,6 +1261,13 @@ class Turn {
         continue;
       }
       waitedFor = null;
+      // Asked before the tickets are read: a run that moves meanwhile has
+      // the line read again.
+      final moved = lineMoved(folder);
+      if (moved != null && moved == readAt && ++unread < kLooksUnread) {
+        await Future<void>.delayed(lookAgain);
+        continue;
+      }
       final line = standings();
       final machine = machineSuitesOf(folder);
       if (suitesToRun(_ticket!.name, line, asked: asked, machine: machine) !=
@@ -1250,6 +1310,8 @@ class Turn {
             'between the runs (nothing runs while it waits)');
         stood = at;
       }
+      readAt = moved;
+      unread = 0;
       await Future<void>.delayed(lookAgain);
     }
   }
@@ -1444,6 +1506,18 @@ String whoOf(Directory line, String name) {
     // Named by its ticket, as one that said nothing.
   }
   return name;
+}
+
+/// How far [kUsageFile] of [line] has grown, or null when it has none: a run
+/// writes a row there each time it takes, holds or gives back its place
+/// ([noteUsage]), after its ticket says so — the same number is the same
+/// line, but for a run that was killed.
+int? lineMoved(Directory line) {
+  try {
+    return File('${line.path}/$kUsageFile').lengthSync();
+  } on FileSystemException {
+    return null;
+  }
 }
 
 /// Writes the row [kUsageFile] keeps for [line] as it stands now. ⚠️With

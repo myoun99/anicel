@@ -1,4 +1,5 @@
 import '../core/read_each_once.dart';
+import '../core/told_in_json.dart';
 import 'layer_kind.dart';
 import 'layer_process.dart';
 
@@ -354,8 +355,5 @@ const Set<LayerProcess> staffFoldsOpenAtFirst = {LayerProcess.roughKey};
 /// longer keeps (from before F-291-Q1 gave every stage but the conte to the
 /// cut). Only files of formats refused by their number now hold either (the
 /// save law, 유저 2026-10-06).
-Map<String, String> staffFromJson(Object? json) => {
-  for (final MapEntry(:key, :value)
-      in (json as Map<String, dynamic>? ?? const {}).entries)
-    key: value as String,
-};
+Map<String, String> staffFromJson(Object? json) =>
+    eachToldIn(json, (name) => name! as String);

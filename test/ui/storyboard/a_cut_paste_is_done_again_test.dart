@@ -335,7 +335,11 @@ void main() {
       final cel = session.selectedFrame!;
       inkCel(
         session,
-        session.brushFrameKeyForCut(first, session.activeLayer!.id, cel.id),
+        session.brushFrameKeyForCut(
+          first,
+          session.activeLayer!.id,
+          PictureId.first(cel.id),
+        ),
         canvasSize: first.canvasSize,
         at: CanvasPoint(x: 20, y: 20),
         size: 6,

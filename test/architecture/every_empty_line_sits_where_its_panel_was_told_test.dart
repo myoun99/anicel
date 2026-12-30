@@ -31,6 +31,8 @@ const _panels = <String, List<String>>{
   'lib/src/ui/import/import_preview.dart': ['stage'],
   'lib/src/ui/media/media_pool_panel.dart': ['list'],
   'lib/src/ui/media/media_viewer_tab_host.dart': ['stage'],
+  // No cut to show the layers of, as the timeline's own tab says it.
+  'lib/src/ui/panels/layers_panel.dart': ['stage'],
   'lib/src/ui/timeline/layer_grid/layer_grid_rail_rows.dart': ['list'],
   'lib/src/ui/timeline/xsheet_timeline_grid.dart': ['list'],
   'lib/src/ui/timeline_tab_host.dart': ['stage'],

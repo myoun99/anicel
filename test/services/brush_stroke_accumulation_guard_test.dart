@@ -120,7 +120,7 @@ void main() {
         sink.invalidateLayerTile(
           LayerTileCacheKey(
             layerId: const LayerId('layer'),
-            frameId: const FrameId('frame'),
+            pictureId: const PictureId.first(FrameId('frame')),
             tileCoord: TileCoord(x: index, y: 0),
           ),
         );
@@ -166,7 +166,7 @@ WeakReference<BitmapSurface> _recordAChange(
         trackId: TrackId('t'),
         cutId: CutId('c'),
         layerId: LayerId('l'),
-        frameId: FrameId('f'),
+        pictureId: PictureId.first(FrameId('f')),
       ),
       wholeFrame: true,
     ),
@@ -196,7 +196,7 @@ BrushFrameEditingCoordinator _coordinator() {
     trackId: TrackId('track'),
     cutId: CutId('cut'),
     layerId: LayerId('layer'),
-    frameId: FrameId('frame'),
+    pictureId: PictureId.first(FrameId('frame')),
   );
   return BrushFrameEditingCoordinator(
     initialFrameKey: key,

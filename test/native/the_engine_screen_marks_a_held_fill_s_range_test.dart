@@ -61,7 +61,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: LayerId(layer),
-    frameId: const FrameId('f'),
+    pictureId: const PictureId.first(FrameId('f')),
   );
 
   /// A surface of [columns] tiles along the canvas's row of them — its two,

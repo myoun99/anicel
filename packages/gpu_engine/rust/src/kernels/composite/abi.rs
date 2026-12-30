@@ -106,6 +106,14 @@ impl MaskPlane {
         engine.hands_counted(MaskPlane { plane, at, size }, Counted::among(&MASK_BYTES, size.bytes()))
     }
 
+    /// `bytes` — a byte a pixel, row after row, the app's `Uint8List` as it
+    /// is — over `size` whose top-left pixel is `at`, laid on `engine`'s
+    /// thread.
+    pub(crate) fn of(engine: &Engine, bytes: &[u8], at: (i32, i32), size: MaskBox) -> Self {
+        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC;
+        Self { plane: words_buffer(engine, "mask", &size.words_of(bytes), usage), at, size }
+    }
+
     pub(crate) fn mask(&self) -> Mask<'_> {
         Mask { plane: &self.plane, at: self.at, size: self.size }
     }
@@ -650,9 +658,8 @@ pub unsafe extern "C" fn gpu_engine_mask_new(
     let (engine, bytes) =
         unsafe { (&*engine, std::slice::from_raw_parts(bytes, width as usize * height as usize)) };
     engine.on_thread(|| {
-        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC;
-        let plane = words_buffer(engine, "mask", &size.words_of(bytes), usage);
-        MaskPlane::kept(engine, plane, (x, y), size)
+        let MaskPlane { plane, at, size } = MaskPlane::of(engine, bytes, (x, y), size);
+        MaskPlane::kept(engine, plane, at, size)
     })
 }
 
@@ -2232,10 +2239,23 @@ pub(super) fn work_bytes(engine: &Engine) -> u64 {
     engine.work.bytes() + engine.plans.bytes()
 }
 
-/// The bytes `engine`'s spares keep, a walk's and a show's
-/// ([`super::Spares`]).
+/// `engine`'s spares that are buffers ([`super::Spares`]): a walk's, and
+/// what an export makes its frames in and reads them back through.
+fn buffer_spares(engine: &Engine) -> [&super::Spares; 3] {
+    [&engine.spares, &engine.exported, &engine.read_back]
+}
+
+/// `engine`'s spares that are textures: what a show is drawn through, and
+/// what a shot is shown on.
+fn texture_spares(engine: &Engine) -> [&super::Spares<wgpu::Texture>; 2] {
+    [&engine.drawn_spares, &engine.shots]
+}
+
+/// The bytes `engine`'s spares keep, of every kind.
 fn spares_bytes(engine: &Engine) -> u64 {
-    engine.spares.bytes() + engine.drawn_spares.bytes()
+    let buffers = buffer_spares(engine).map(super::Spares::bytes);
+    let textures = texture_spares(engine).map(super::Spares::bytes);
+    buffers.iter().chain(&textures).sum()
 }
 
 /// The bytes of the pages `engine`'s pictures have their tiles on, made
@@ -2271,7 +2291,8 @@ pub unsafe extern "C" fn gpu_engine_pictures_unowned_bytes(engine: *const Engine
 /// (`gpu_engine_pictures_idle_bytes`) till it is `most_idle` bytes: the
 /// pages of their pool with every slot free, the last first
 /// (`Pictures::give_back`), then the buffers the last walk made for
-/// itself and the last show was drawn through ([`super::Spares`]) and
+/// itself, the last show was drawn through and the last frame exported was
+/// made in ([`super::Spares`]) and
 /// then the composite's work buffer and the one of its words
 /// ([`super::Work`]), each where what is left is still past it. All of it at a
 /// memory warning; where a budget moved, what lies past the room the
@@ -2288,8 +2309,8 @@ pub unsafe extern "C" fn gpu_engine_pictures_give_back(engine: *const Engine, mo
         engine.pictures.give_back(engine, most_idle);
         let kept = || engine.pictures.idle_bytes() + work_bytes(engine) + spares_bytes(engine);
         if kept() > most_idle {
-            engine.spares.let_go();
-            engine.drawn_spares.let_go();
+            buffer_spares(engine).iter().for_each(|spares| spares.let_go());
+            texture_spares(engine).iter().for_each(|spares| spares.let_go());
         }
         if kept() > most_idle {
             engine.work.let_go();
@@ -2298,10 +2319,10 @@ pub unsafe extern "C" fn gpu_engine_pictures_give_back(engine: *const Engine, mo
     })
 }
 
-/// The hand rests: lets go of every buffer `engine`'s composes ran in and
-/// its shows were drawn through, kept for the next ([`super::Spares`]),
-/// and keeps none that comes home from then till a compose or a show
-/// takes one again (`Spares::rest`); and folds
+/// The hand rests: lets go of every buffer `engine`'s composes ran in, its
+/// shows were drawn through and its exports made their frames in, kept for
+/// the next ([`super::Spares`]), and keeps none that comes home from then
+/// till one is taken again (`Spares::rest`); and folds
 /// the tiles of the pictures it keeps, till a picture is made again
 /// (`Pictures::rests`); and wakes what is compiled apart for no plan now
 /// (`Apart::rests`) — on the engine's thread, in turn behind what was handed to it before
@@ -2339,8 +2360,8 @@ pub unsafe extern "C" fn gpu_engine_pictures_rest(
     unsafe { &*engine }.posted(move || {
         // SAFETY: live till this has run (the function's contract).
         let engine = unsafe { &*handed.taken() };
-        engine.spares.rest();
-        engine.drawn_spares.rest();
+        buffer_spares(engine).iter().for_each(|spares| spares.rest());
+        texture_spares(engine).iter().for_each(|spares| spares.rest());
         engine.apart.rests(engine);
         engine.pictures.rests(engine, told_by(told, number));
         Some(())

@@ -42,7 +42,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('layer'),
-    frameId: FrameId('frame'),
+    pictureId: PictureId.first(FrameId('frame')),
   );
 
   setUp(() {
@@ -74,7 +74,7 @@ void main() {
                 celNow: () =>
                     store.getOrCreate(key).canvasState.currentSurface,
                 layerId: const LayerId('layer'),
-                frameId: const FrameId('frame'),
+                pictureId: const PictureId.first(FrameId('frame')),
                 inputSettings: () => state.toInputSettings(),
                 onSourceStrokeCommitted: commits.add,
               ),
@@ -163,7 +163,7 @@ void main() {
         surface: commit.promotedBase ?? BitmapSurface(canvasSize: canvasSize),
         sequence: BrushDabSequence(commit.sourceDabs, commit.strokeOpacity),
         layerId: const LayerId('layer'),
-        frameId: const FrameId('frame'),
+        pictureId: const PictureId.first(FrameId('frame')),
         prerasterizedStrokePixels: commit.strokePixels,
         prerasterizedStrokeBounds: commit.strokeBounds,
         blendMode: commit.blendMode,

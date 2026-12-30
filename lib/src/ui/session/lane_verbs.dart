@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import '../../core/first_unused.dart' show firstFreeFolderName;
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
@@ -21,6 +22,7 @@ import '../../models/property_track.dart'
         NamedKeyValue,
         PropertyKey,
         PropertyTrack;
+import '../../models/rows_of_numbers.dart' show effectsCopied;
 import '../../models/se_name_tag.dart'
     show SeNameTag, SeNameTagKind, SeNameTagTrack;
 import '../../models/se_sound.dart' show SeSound;
@@ -31,12 +33,15 @@ import '../../models/track_projection_row.dart' show projectionRowUnder;
 import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../models/track_transform_lane_carrier.dart';
 import '../../services/camera_pose_resolver.dart';
+import '../../services/editing/cut_deletion_helpers.dart'
+    show projectContentEndFrame;
 import '../../services/project_lookup.dart'
     show cutIdOfLayer, rowPoseSpace, rowWearsBaseComposite;
 import '../storyboard_layer_policy.dart' show projectedLayerInHand;
 import '../timeline/effect_lane_editing.dart'
     show
         effectLaneKeyCanRove,
+        effectsInAFolder,
         effectsWithBasis,
         effectsWithEffectEdited,
         effectsWithEnabledToggled,
@@ -44,10 +49,15 @@ import '../timeline/effect_lane_editing.dart'
         effectsWithLaneKeyToggled,
         effectsWithLaneKeysWritten,
         effectsWithLaneValueEdited,
+        effectsWithName,
         effectsWithRemoved,
         effectsWithTransformKeysEdited;
 import '../timeline/effect_lane_policy.dart'
-    show effectGroupLaneId, effectLaneDisplayOrder, parseEffectLaneId;
+    show
+        effectGroupLaneId,
+        effectHeaderOf,
+        effectLaneDisplayOrder,
+        parseEffectLaneId;
 import '../timeline/reference_lane_policy.dart'
     show
         laneIsReference,
@@ -89,6 +99,9 @@ import '../timeline/se_sound_lane_policy.dart'
         seSoundGroupLaneId,
         seSoundLaneDisplayOrder,
         seSoundLaneUsesName;
+import '../text/readout_text.dart' show columnValueOf;
+import '../timeline/number_lane.dart'
+    show NumberLaneLens, expressionLaneOf, laneBearing, numberLaneOf;
 import '../timeline/property_lane_model.dart'
     show LaneKeyValues, PropertyLaneRow, laneGroupKey;
 import '../timeline/property_lanes_for_row.dart' show propertyLanesForRow;
@@ -149,6 +162,7 @@ class LaneVerbs {
     })
     updateCameraTrack,
     required ({Layer shown, Layer? global}) Function(Layer row) previewFormsOf,
+    required LayerId Function(LayerId rowId) layerActedOn,
   }) : _project = project,
        _selection = selection,
        _timeline = timeline,
@@ -160,7 +174,8 @@ class LaneVerbs {
        _changes = changes,
        _activeCut = activeCut,
        _updateCameraTrack = updateCameraTrack,
-       _previewFormsOf = previewFormsOf;
+       _previewFormsOf = previewFormsOf,
+       _layerActedOn = layerActedOn;
 
   final EffectsAndFx _effectsAndFx;
   final ChangeSink _changes;
@@ -172,6 +187,10 @@ class LaneVerbs {
 
   /// The row the user stands on — `Standing.currentRow`, asked when needed.
   final TimelineRowAddress Function() _currentRow;
+
+  /// The layer a verb on a rail's row acts on ([RowSelection.layerActedOn]):
+  /// a conte rail's row names the one in hand.
+  final LayerId Function(LayerId rowId) _layerActedOn;
 
   /// Whether the session has been disposed — a plain flag, so it comes as
   /// the question.
@@ -271,6 +290,7 @@ class LaneVerbs {
     final cutId = cutIdOfLayer(
       _project.repository.requireProject(),
       layer.id,
+      standing: _project.activeCutId,
     );
     return cutId == null
         ? namedEffectKey(
@@ -339,11 +359,10 @@ class LaneVerbs {
         referenceLaneDisplayOrder.forEach(add);
         continue;
       }
-      final address = parseEffectLaneId(laneId);
-      if (address != null && address.parameterId == null) {
+      if (effectHeaderOf(laneId) case (:final effectId, :final part)?) {
         for (final effect in on?.effects ?? const <LayerEffect>[]) {
-          if (effect.id == address.effectId) {
-            effectLaneDisplayOrder(effect).forEach(add);
+          if (effect.id == effectId) {
+            effectLaneDisplayOrder(effect, part: part).forEach(add);
             break;
           }
         }
@@ -624,8 +643,11 @@ class LaneVerbs {
   /// Whether [layer]'s fx are its base's — no lane of its own for a verb to
   /// work ([rowWearsBaseComposite]). ↩️The verbs asked 「an attach row」,
   /// which a row riding the conte is without wearing its base's (I-99).
-  bool _wearsBaseFx(Layer layer) =>
-      rowWearsBaseComposite(_project.repository.requireProject(), layer);
+  bool _wearsBaseFx(Layer layer) => rowWearsBaseComposite(
+    _project.repository.requireProject(),
+    layer,
+    standing: _project.activeCutId,
+  );
 
   /// The playhead as [layerId]'s own lanes key it — the frame half of
   /// [laneVerbLayerFor]. A track-SE row is on the global axis, so the
@@ -715,6 +737,7 @@ class LaneVerbs {
               frame,
               reference: reference,
             ),
+        number: <T>(lens, keys, frame) => lens.toggledAt(keys, frame),
       ),
     ),
     description: description,
@@ -823,6 +846,10 @@ class LaneVerbs {
           scaleLinked: scaleLinked,
           unkeyedScale: reference ? layer.mediaReference?.pose.scale : null,
         ),
+    number: <T>(lens, keys, frame) => switch (columnValueOf(input)) {
+      final value? => lens.madeAt(keys, frame, value),
+      null => null,
+    },
   );
 
   /// [subject] — [layer]'s keys, or what an edit in flight leaves them at —
@@ -851,6 +878,19 @@ class LaneVerbs {
     }
     return written.isEmpty ? null : written;
   }
+
+  /// [from] with the number [laneId] names as [edit] leaves it on [frame].
+  static LaneEdit _numberEditOn(
+    LaneEditSubject from,
+    ({String laneId, int frame}) cell,
+    _NumberEdit edit,
+  ) => rowLaneHomesEdited(
+    from,
+    rowLaneHomes(from.keys, [cell.laneId]),
+    <T>(home) => home.numbersEdited(
+      (lens, keys) => edit<T>(lens, keys, cell.frame),
+    ),
+  );
 
   /// The ONE dispatch behind every lane verb at a frame: which of a row's
   /// keyed families [laneId] names, the row and frame to edit it on, and
@@ -891,6 +931,9 @@ class LaneVerbs {
     _LaneEdits edits,
   ) {
     final (:laneId, :frame) = cell;
+    if (numberLaneOf(laneId) != null) {
+      return _numberEditOn(from, cell, edits.number);
+    }
     // R5 #7: the name tag is a fixed FIELD on the row, so it lands through
     // its own funnel — not the transform track, not the chain.
     if (laneIsSeNameTag(laneId)) {
@@ -1110,6 +1153,7 @@ class LaneVerbs {
       sound: (_, _) => null,
       effects: (_, effects, frame) => edit(effects, frame),
       transform: (_, _, _, {required reference}) => null,
+      number: <T>(_, _, _) => null,
     ),
   );
 
@@ -1260,6 +1304,12 @@ class LaneVerbs {
         : positionPutTogether(
             track,
             rest: layerIdentityPose(paper).center,
+            frames: switch (_cutWriting(layer)) {
+              final cut? => _drawnFramesOf(cut),
+              null => projectContentEndFrame(
+                _project.repository.requireProject(),
+              ),
+            },
             heldElsewhere: heldElsewhere,
           );
     if (identical(next, track)) {
@@ -1427,32 +1477,37 @@ class LaneVerbs {
       return null;
     }
     final group = laneGroupOf(laneId, kind: layer.kind);
-    final lanes = layer.kind == LayerKind.camera
-        ? cameraPropertyLanes(
-            layer,
-            _laneTransformTrackOf(layer),
-            canvasSize: _cutWriting(layer)?.canvasSize,
-          )
-        : propertyLanesForRow(
-            layer: layer,
-            rows: _cutWriting(layer)?.layers ?? const [],
-            expandedGroupKeys: {
-              if (group != null) laneGroupKey(layer.id, group),
-            },
-            valueSourceAt: (frame) => (layer: layer, frame: frame),
-            poseCentre: null,
-            // The lane a verb edits, not one drawn: a header's grey and its
-            // ⚠ are no part of what it reads.
-            hasPlugin: null,
-            pluginOutcomes: null,
-          );
-    for (final lane in lanes) {
-      if (lane.laneId == laneId) {
-        return lane;
-      }
-    }
-    return null;
+    return lanesOf(layer, {
+      if (group != null) laneGroupKey(layer.id, group),
+      // A text's row, open or not by itself.
+      for (final open in layer.expandedLaneGroups)
+        if (expressionLaneOf(open) != null) laneGroupKey(layer.id, open),
+    }).where((lane) => lane.laneId == laneId).firstOrNull;
   }
+
+  /// The lanes of [layer]'s row as the project holds it, the groups of
+  /// [expandedGroupKeys] open — for a verb or a list, not for a rail.
+  List<PropertyLaneRow> lanesOf(
+    Layer layer,
+    Set<String> expandedGroupKeys,
+  ) => layer.kind == LayerKind.camera
+      ? cameraPropertyLanes(
+          layer,
+          _laneTransformTrackOf(layer),
+          canvasSize: _cutWriting(layer)?.canvasSize,
+          expandedGroupKeys: expandedGroupKeys,
+        )
+      : propertyLanesForRow(
+          layer: layer,
+          rows: _cutWriting(layer)?.layers ?? const [],
+          expandedGroupKeys: expandedGroupKeys,
+          valueSourceAt: (frame) => (layer: layer, frame: frame),
+          poseCentre: null,
+          // The lane a verb edits, not one drawn: a header's grey and its
+          // ⚠ are no part of what it reads.
+          hasPlugin: null,
+          pluginOutcomes: null,
+        );
 
   /// [track] with [laneId]'s key at [frame] toggled — a new one frozen at
   /// the value [layer] resolves there: where its reference fx stands the
@@ -1831,7 +1886,7 @@ class LaneVerbs {
       layer: layer,
       targets: targets,
       subject: subject,
-      homes: rowLaneHomes(subject, targets),
+      homes: rowLaneHomes(subject.keys, targets),
     );
   }
 
@@ -3254,14 +3309,17 @@ class LaneVerbs {
   /// THE delete of one lane span ([deleteForLaneSelection]'s law): a RANGE's
   /// fx headers take their effects, and every lane left loses its keys.
   void _deleteForLaneSpan(TimelineLaneSelection lane, {required bool range}) {
-    final removed = range
-        ? _effectsNamedByHeaders(lane.layerId, lane.spanLaneIds)
+    final layer = laneVerbLayerFor(lane.layerId);
+    final removed = range && layer != null
+        ? withTheirs(
+            layer,
+            _effectsNamedByHeaders(lane.layerId, lane.spanLaneIds),
+          )
         : const <EffectId>[];
-    if (removed.isEmpty) {
+    if (layer == null || removed.isEmpty) {
       removeLaneKeysForSelection(lane);
       return;
     }
-    final layer = laneVerbLayerFor(lane.layerId)!;
     _project.historyManager.runAsOneStep('Delete', () {
       _removeEffects(layer, removed);
       // The removed effects' header lanes resolve to nothing now, so the
@@ -3276,18 +3334,43 @@ class LaneVerbs {
   /// 빠져있는거같은데 법 통일」.
   ///
   /// The effects the rail's selected rows name by their HEADER rows, per
-  /// row — what the shared delete takes of them, by the law a range over
+  /// row, a folder's with it — what the shared delete takes of them, by the
+  /// law a range over
   /// those headers is deleted by (F-87, [_effectsNamedByHeaders]), and what
   /// the pill's copy, cut and duplicate take (F-476-Q1, `EffectClipboard`).
   /// Transform is no effect, so its header names none. ↩️The rows rung
   /// counted layer rows alone (「lane rows … contribute nothing here」,
   /// 08-12) after F-87 gave the band its fx, so a rail selection of fx
   /// headers fell through to the frame axis.
-  List<({Layer row, List<EffectId> effects})> get effectsNamedBySelectedRows {
-    final laneIdsByRow = <LayerId, List<String>>{};
+  List<({Layer row, List<EffectId> effects})> get effectsNamedBySelectedRows =>
+      [
+        for (final (:row, :effects) in effectsHeadedBySelectedRows)
+          (row: row, effects: withTheirs(row, effects)),
+      ];
+
+  /// [effects] of [row], and what stands in the folders among them, in the
+  /// chain's order.
+  static List<EffectId> withTheirs(Layer row, List<EffectId> effects) => [
+    for (final effect in row.effects)
+      if (effects.contains(effect.id) ||
+          row.effects
+              .ancestryOf(effect.folderId)
+              .any((folder) => effects.contains(folder.id)))
+        effect.id,
+  ];
+
+  /// The effects whose own headers the rail's selected rows are, per row —
+  /// what a name is given to and a folder made holds.
+  ///
+  /// A conte row's are its layer's in hand ([_layerActedOn]), as its layer
+  /// is what the selected row itself names. ↩️The seat's own id was asked for
+  /// a layer and found none: of two chosen there one moved, and the delete
+  /// and the copy took neither.
+  List<({Layer row, List<EffectId> effects})> get effectsHeadedBySelectedRows {
+    final laneIdsByRow = <LayerId, Set<String>>{};
     for (final row in _selection.rowSelection.value) {
       if (row case LaneRowAddress(:final layerId, :final laneId)) {
-        (laneIdsByRow[layerId] ??= []).add(laneId);
+        (laneIdsByRow[_layerActedOn(layerId)] ??= {}).add(laneId);
       }
     }
     return [
@@ -3317,12 +3400,17 @@ class LaneVerbs {
     List<({Layer row, List<EffectId> effects})> named,
   ) => _project.historyManager.runAsOneStep('Duplicate effects', () {
     for (final (:row, :effects) in named) {
-      final copies = {
+      final copied = [
         for (final effect in row.effects)
-          if (effects.contains(effect.id))
-            effect.id: effect.copyWith(
-              id: _effectsAndFx.mintEffectId(row.id.value),
-            ),
+          if (effects.contains(effect.id)) effect,
+      ];
+      final made = effectsCopied(
+        copied,
+        mint: () => _effectsAndFx.mintEffectId(row.id.value),
+        inFolder: (folder) => folder,
+      );
+      final copies = {
+        for (final (index, effect) in copied.indexed) effect.id: made[index],
       };
       _commitLaneEffects(row, [
         for (final effect in row.effects) ...[effect, ?copies[effect.id]],
@@ -3330,6 +3418,163 @@ class LaneVerbs {
       _effectsAndFx.showEffects(row.id, copies.values);
     }
   });
+
+  /// The effect whose rows are stood on, with its row — null on any other.
+  ({Layer row, EffectId effect})? get effectStoodOn => switch (_currentRow()) {
+    LaneRowAddress(:final layerId, :final laneId) => switch ((
+      laneVerbLayerFor(layerId),
+      parseEffectLaneId(laneBearing(laneId))?.effectId,
+    )) {
+      (final row?, final effect?)
+          when !_wearsBaseFx(row) &&
+              row.effects.any((held) => held.id == effect) =>
+        (row: row, effect: effect),
+      _ => null,
+    },
+    _ => null,
+  };
+
+  /// Calls [named] by [name] — by their kinds' own names again, given none.
+  /// One undo.
+  void renameEffects(
+    List<({Layer row, List<EffectId> effects})> named,
+    String name,
+  ) => _project.historyManager.runAsOneStep('Rename effects', () {
+    for (final (:row, :effects) in named) {
+      _commitLaneEffects(
+        row,
+        effects.fold(
+          row.effects,
+          (chain, effect) =>
+              effectsWithName(chain, effect, name.isEmpty ? null : name) ??
+              chain,
+        ),
+        description: 'Rename effect',
+      );
+    }
+  });
+
+  /// Whether a folder made now is one of EFFECTS ([addEffectFolder]): the
+  /// rail's selection is of effects alone, or — holding no row — it is an
+  /// effect's rows that are stood on.
+  ///
+  /// 🗣️the-fx-system-grows-with-its-users-Q3 (유저 2026-12-29): 「이거는
+  /// 레이어 추가버튼의 폴더 그대로 사용하면 될거같은데. fx에서있으면 fx에서
+  /// 폴더만들어지고」.
+  bool get folderIsOfEffects {
+    final rows = _selection.rowSelection.value;
+    return rows.isEmpty
+        ? effectStoodOn != null
+        : rows.every((row) => row is LaneRowAddress) &&
+              effectsHeadedBySelectedRows.isNotEmpty;
+  }
+
+  /// A folder on each row whose effects are selected, holding those — or an
+  /// empty one right before the effect stood on ([folderIsOfEffects]) — as
+  /// the layers' folder is made (F-563), and shown open. One undo.
+  void addEffectFolder() =>
+      _project.historyManager.runAsOneStep('Add folder', () {
+        final stood = effectStoodOn;
+        for (final (:row, :effects) in [
+          ...effectsHeadedBySelectedRows,
+          if (_selection.rowSelection.value.isEmpty && stood != null)
+            (row: stood.row, effects: const <EffectId>[]),
+        ]) {
+          final folder = LayerEffect(
+            id: _effectsAndFx.mintEffectId(row.id.value),
+            kind: EffectKind.folder,
+            name: firstFreeFolderName([
+              for (final effect in row.effects)
+                if (effect.kind.groupsEffects) effect.label,
+            ]),
+          );
+          _commitLaneEffects(
+            row,
+            effectsInAFolder(
+              row.effects,
+              folder,
+              effects.toSet(),
+              above: stood?.effect,
+            ),
+            description: 'Add folder',
+          );
+          _effectsAndFx.showEffects(row.id, [folder]);
+        }
+      });
+
+  /// Whether [rowId]'s chain can hold every one of [effects] — by the gate an
+  /// add of its kind keeps ([EffectsAndFx.canAddEffect]).
+  bool rowTakesEffects(LayerId rowId, Iterable<LayerEffect> effects) {
+    if (trackIdOfTransformLaneCarrier(rowId) case final trackId?) {
+      return effects.every(
+        (effect) => _effectsAndFx.canAddEffectToTrack(trackId, effect.kind),
+      );
+    }
+    final row = laneVerbLayerFor(rowId);
+    return row != null &&
+        !_wearsBaseFx(row) &&
+        effects.every(
+          (effect) => _effectsAndFx.layerTakesEffect(row, effect.kind),
+        );
+  }
+
+  /// Moves the effects [named] so that [into]'s chain is [chain]: those of
+  /// other rows leave them and arrive as they were, shown as an added one
+  /// is ([EffectsAndFx.showEffects]) and selected still. One undo.
+  void moveEffectsNamedByRows(
+    List<({Layer row, List<EffectId> effects})> named, {
+    required LayerId into,
+    required List<LayerEffect> chain,
+  }) {
+    final target = laneVerbLayerFor(into);
+    if (target == null) {
+      return;
+    }
+    final arriving = [
+      for (final (:row, :effects) in named)
+        if (row.id != into) (row: row, effects: effects),
+    ];
+    final brought = {for (final each in arriving) ...each.effects};
+    final step = arriving.isEmpty ? 'Reorder effects' : 'Move effects';
+    _project.historyManager.runAsOneStep(step, () {
+      for (final (:row, :effects) in arriving) {
+        _removeEffects(row, effects);
+      }
+      _commitLaneEffects(target, chain, description: step);
+      _effectsAndFx.showEffects(into, [
+        for (final effect in chain)
+          if (brought.contains(effect.id)) effect,
+      ]);
+    });
+    _followEffectsTo(into, arriving);
+  }
+
+  /// The rail's selection, the lanes of what [arriving] brought named on
+  /// [into], where they stand now — a conte row's lane by the layer in hand
+  /// on it, as [RowSelection.rowIsSelected] reads one.
+  void _followEffectsTo(
+    LayerId into,
+    List<({Layer row, List<EffectId> effects})> arriving,
+  ) {
+    if (arriving.isEmpty) {
+      return;
+    }
+    final brought = {
+      for (final (:row, :effects) in arriving) row.id: effects.toSet(),
+    };
+    bool followed(LaneRowAddress lane) =>
+        brought[_layerActedOn(lane.layerId)]?.contains(
+          parseEffectLaneId(lane.laneId)?.effectId,
+        ) ??
+        false;
+    _selection.rowSelection.value = [
+      for (final row in _selection.rowSelection.value)
+        if (row case final LaneRowAddress lane when followed(lane))
+          LaneRowAddress(into, lane.laneId)
+        else
+          row,
+    ];
+  }
 
   /// [layer]'s chain without [removed], committed as one edit.
   void _removeEffects(Layer layer, Iterable<EffectId> removed) {
@@ -3457,7 +3702,13 @@ typedef _LaneEdits = ({
     required bool reference,
   })
   transform,
+  // [_laneEditOn]'s, of a number of what a lane goes by.
+  _NumberEdit number,
 });
+
+/// What a lane verb makes of a row's [keys] at the number [lens] reaches.
+typedef _NumberEdit =
+    T? Function<T>(NumberLaneLens<T> lens, T keys, int frame);
 
 /// What the key window writes of the keys' NAMES: [name] on every key the
 /// range covers — null unnames them — and, where the name is held outside

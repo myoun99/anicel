@@ -232,6 +232,7 @@ TimelineLaneRangeCallbacks timelineGridLaneRangeCallbacks({
     onGripReleased: onGripReleased,
     band: band,
     shiftFrom: hostLaneRange.shiftFrom,
+    motions: hostLaneRange.motions,
   );
 }
 

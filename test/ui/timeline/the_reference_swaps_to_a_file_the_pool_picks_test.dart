@@ -297,7 +297,7 @@ void main() {
                               onRelinkAsset: (_, _, _) {},
                               onRemoveAsset: (_) {},
                               onPromoteAsset: (_) async => false,
-                              onExportAssetWav: (_) async => false,
+                              onExportAssets: (_) {},
                               view: shown,
                               onView: (next) => view.value = next,
                               soundOf: (path) =>

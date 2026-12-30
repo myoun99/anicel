@@ -222,17 +222,3 @@ TrackAxis trackAxisOf(Project? project) {
   }
   return (startByCutId: startByCutId, trackByCutId: trackByCutId);
 }
-
-/// [cutId]'s global start on [track]'s axis, or null when [cutId] is null or
-/// the track does not hold it.
-int? cutGlobalStartFrameIn(Track track, CutId? cutId) {
-  if (cutId == null) {
-    return null;
-  }
-  for (final span in cutSpansOf(track)) {
-    if (span.cut.id == cutId) {
-      return span.startFrame;
-    }
-  }
-  return null;
-}

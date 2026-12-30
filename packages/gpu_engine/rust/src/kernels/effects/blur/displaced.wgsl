@@ -25,6 +25,8 @@
 //   6, 7 and down
 //   8    what lies past the paper (round.wgsl's ROUND_ALL, or ROUND_WRAPS,
 //        which lays nothing off it)
+//   9, 10 how far from itself a pixel is read, across and down, at the most
+//        (`Told::reads`)
 //
 // Needs shared/wide.wgsl, round.wgsl and told.wgsl.
 

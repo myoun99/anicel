@@ -1708,6 +1708,57 @@ fn a_page_ahead_is_made_within_the_bytes_a_pool_may_make_and_goes_past_them() {
     }
 }
 
+// A pool past its line — its store lifted it for tiles it had to place, and
+// set it back — has its next page made ahead as one within it has: it stands
+// while the line refuses a store, and is the page the line is lifted for
+// next. Within the budget still.
+#[test]
+fn a_pool_past_its_line_has_its_next_page_made_ahead() {
+    use super::{
+        a_pool, gpu_engine_pool_budget_instead, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_most_bytes,
+    };
+    use crate::device::gpu_engine_close;
+    use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
+    let bytes = le_bytes(&tile(14));
+    // SAFETY: the engine is this test's own, live till its close; each
+    // store's copy has read `bytes` by the done after it.
+    unsafe {
+        let engine = an_abi_engine_of_its_own();
+        assert!(!engine.is_null(), "{}", last_error());
+        let page = 4 * TILE_BYTES;
+        let pool = a_pool(engine, page, page);
+        let cel = gpu_engine_pool_cel(pool);
+        let past_its_line = |count| {
+            gpu_engine_pool_most_bytes(pool, u64::MAX);
+            let stored = stored_and_done(pool, engine, cel, &bytes, count);
+            gpu_engine_pool_most_bytes(pool, page);
+            stored
+        };
+        assert_eq!(stored_and_done(pool, engine, cel, &bytes, 4), 4);
+        assert_eq!(ahead(pool), "unasked", "a full page at its line, none ahead of a second");
+        assert_eq!(past_its_line(1), 1);
+        assert_eq!(stored_and_done(pool, engine, cel, &bytes, 1), 1);
+        assert_eq!(ahead(pool), "unasked", "past it, half a page free");
+        assert_eq!(stored_and_done(pool, engine, cel, &bytes, 1), 1);
+        assert_eq!(ahead(pool), "made", "less than half free, one is made ahead");
+        let made = match &*(*pool).ahead.held() {
+            Ahead::Made(made, _) => made.clone(),
+            other => panic!("made just now: {other:?}"),
+        };
+        assert_eq!(stored_and_done(pool, engine, cel, &bytes, 2), 1, "the line holds: the slot left, no page");
+        assert_eq!(ahead(pool), "made", "and the page stands for the store it is lifted for");
+        assert_eq!(past_its_line(1), 1);
+        assert_eq!((*pool).pages().len(), 3);
+        assert!((*pool).pages()[2] == made, "the page made ahead, taken");
+        gpu_engine_pool_budget_instead(pool, 0);
+        assert_eq!(stored_and_done(pool, engine, cel, &bytes, 2), 2);
+        assert_eq!(ahead(pool), "refused", "none past the budget");
+        assert_eq!(done_here(&*engine), Ok(()));
+        gpu_engine_pool_free(pool);
+        gpu_engine_close(engine);
+    }
+}
+
 // A page made ahead against one budget is not taken where the pool keeps
 // to another: kept to none, it makes no page, and the one made ahead goes.
 #[test]

@@ -17,6 +17,7 @@ import '../../core/turns.dart';
 import '../../core/worker_count.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/kept_span.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
@@ -238,6 +239,7 @@ class ProjectImportDoors {
     required ProjectFrameRate Function() frameRate,
     required HoldMediaBytes holdBytes,
     required BrushFrameEditingCoordinator? Function() editing,
+    MediaPool? keptIn,
   }) : _project = project,
        _changes = changes,
        _renderCaches = renderCaches,
@@ -246,8 +248,31 @@ class ProjectImportDoors {
        _pool = pool,
        _conforms = conforms,
        _frameRate = frameRate,
-       _holdBytes = holdBytes,
+       _holdBytes = keptIn?.holdBytes ?? holdBytes,
+       _keptIn = keptIn,
        _editing = editing;
+
+  /// These doors bringing into their project what [pool], another open
+  /// project's, keeps — read where it keeps it, and called what it is
+  /// called there: a file of its pool brought in as a new project (🗣️
+  /// I-156-Q5, 유저 2026-11-04: 「품은거는 항상 뭘하든 품은 데이터를
+  /// 읽는것임」).
+  ///
+  /// ⚠️They put nothing of [pool]'s in this project's own: a placement that
+  /// leaves its file there has it brought first ([MediaPool.takeFrom]).
+  ProjectImportDoors readingFrom(MediaPool pool) => ProjectImportDoors(
+    project: _project,
+    changes: _changes,
+    renderCaches: _renderCaches,
+    landing: _landing,
+    fingerprints: _fingerprints,
+    pool: _pool,
+    conforms: _conforms,
+    frameRate: _frameRate,
+    holdBytes: _holdBytes,
+    editing: _editing,
+    keptIn: pool,
+  );
 
   final ProjectAccess _project;
   final ChangeSink _changes;
@@ -280,6 +305,20 @@ class ProjectImportDoors {
   /// ORIGINAL: gone, the placement failed; edited, the edit landed (card
   /// `carried-bytes-every-reader`).
   final HoldMediaBytes _holdBytes;
+
+  /// The pool of the project the files are kept in, where it is not this
+  /// one's ([readingFrom]).
+  final MediaPool? _keptIn;
+
+  /// The file at [path], called what the pool it is kept in calls it — a
+  /// piece cut from [sourcePath], what it calls the whole.
+  FileToLand _toLand(String path, [String? sourcePath]) => (
+    path: path,
+    named: _keptIn?.mediaAssets
+        .where((asset) => asset.path == normalizedMediaPath(sourcePath ?? path))
+        .firstOrNull
+        ?.name,
+  );
 
   /// Imports one still or animated image file (PNG/JPEG/GIF…) — the
   /// import window's core verb. Reference mode (default) stamps
@@ -330,7 +369,7 @@ class ProjectImportDoors {
     // not have images to leak.
     final gate = _landing.arriveAt(
       destination,
-      path: path,
+      file: _toLand(path, sourcePath),
       spot: spot,
       mark: mark,
     );
@@ -526,7 +565,7 @@ class ProjectImportDoors {
     }
     final gate = _landing.arriveAt(
       settings.into,
-      path: files.first.path,
+      file: _toLand(files.first.path),
       spot: spot,
       mark: settings.mark,
     );
@@ -596,13 +635,11 @@ class ProjectImportDoors {
     final coordinator = _editing();
     final cut = files.isEmpty
         ? null
-        : _landing
-              .arriveAt(
-                ImportDestination.activeCutLayer,
-                path: files.first.path,
-                spot: spot,
-              )
-              ?.targetCut;
+        : _landing.arriveAt(
+            ImportDestination.activeCutLayer,
+            file: _toLand(files.first.path),
+            spot: spot,
+          )?.targetCut;
     if (coordinator == null || cut == null) {
       return null;
     }
@@ -839,7 +876,7 @@ class ProjectImportDoors {
     // read, so a refused import never has pixels to leak.
     final gate = _landing.arriveAt(
       destination,
-      path: path,
+      file: _toLand(path),
       spot: spot,
       mark: mark,
     );
@@ -883,13 +920,17 @@ class ProjectImportDoors {
     // resolve their owner through the cut that now exists.
     final bakedCut = _project.cutById(cutId);
     if (bakedCut != null) {
-      for (final cel in expansion.cels) {
-        landImportedCel(
-          store,
-          _project.brushFrameKeyForCut(bakedCut, cel.layerId, cel.frameId),
-          cel.surface,
-        );
-      }
+      landImportedCels(store, [
+        for (final cel in expansion.cels)
+          (
+            _project.brushFrameKeyForCut(
+              bakedCut,
+              cel.layerId,
+              PictureId.first(cel.frameId),
+            ),
+            cel.surface,
+          ),
+      ]);
     }
 
     // The last row may be a folder — the file's, where it joined a cut, or
@@ -945,7 +986,7 @@ class ProjectImportDoors {
     // import must not have opened a document to leak.
     final gate = _landing.arriveAt(
       destination,
-      path: path,
+      file: _toLand(path, sourcePath),
       spot: spot,
       mark: mark,
     );
@@ -1144,7 +1185,7 @@ class ProjectImportDoors {
     // must not have a document to leak.
     final gate = _landing.arriveAt(
       settings.into,
-      path: path,
+      file: _toLand(path, sourcePath),
       spot: spot,
       mark: settings.mark,
     );
@@ -1342,7 +1383,7 @@ class ProjectImportDoors {
           ? arrival
           : _landing.arriveAt(
               ImportDestination.activeCutLayer,
-              path: arrival.source,
+              file: (path: arrival.source, named: arrival.displayName),
             );
       if (soundArrival != null) {
         _landing.landSound(
@@ -1583,8 +1624,8 @@ class ProjectImportDoors {
     if (move == null) {
       return moved;
     }
-    for (final frame in layer.frames) {
-      final key = _project.brushFrameKeyForCut(cut, layer.id, frame.id);
+    for (final picture in layer.frames.expand(picturesOf)) {
+      final key = _project.brushFrameKeyForCut(cut, layer.id, picture);
       final cel = _renderCaches.brushFrameStore.bakedSurfaceOrNone(
         key,
         read: CelRead.look,
@@ -1805,7 +1846,8 @@ class ProjectImportDoors {
     pictures: {
       for (final MapEntry(key: frameId, value: picture)
           in drawn.pictures.entries)
-        _project.brushFrameKeyForCut(cut, layer.id, frameId): picture,
+        _project.brushFrameKeyForCut(cut, layer.id, PictureId.first(frameId)):
+            picture,
     },
     cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
     description: description,
@@ -2182,8 +2224,8 @@ class ProjectImportDoors {
   /// takes with it — so it is put in the store, no step of its own — or,
   /// where the cel was there before, [lay]'s to put on it.
   ///
-  /// One [made] already — a run's, off the read it was folded by ([_readRun])
-  /// — is laid as it is.
+  /// The ones [made] already — a run's, off the read it was folded by
+  /// ([_readRun]) — land as they are, together ([landImportedCels]).
   ///
   /// With [onFailed], a bake that throws leaves its cel empty and is
   /// reported, and the rest go on: the structure is already committed, and
@@ -2239,13 +2281,21 @@ class ProjectImportDoors {
     // track through the inserted cut.
     final cut = _project.cutById(cutId);
     if (cut != null) {
-      var done = 0;
+      BrushFrameKey celOf(PlannedCelBake bake) => _project.brushFrameKeyForCut(
+        cut,
+        rowId ?? bake.layerId,
+        PictureId.first(bake.frameId),
+      );
+      final toMake = _landTheMade(bakes, made, celOf);
+      var done = bakes.length - toMake.length;
+      if (done > 0) {
+        onProgress?.call(done, bakes.length);
+      }
       ({Object error, StackTrace stack})? thrown;
       await Turns(atOnce).eachAsItLands<PlannedCelBake, Object>(
-        bakes,
-        decoded: (bake) async =>
-            made?.call(bake) ??
-            await _bakePictureOrWhy(pictureOf(bake, cut.canvasSize)),
+        toMake,
+        decoded: (bake) =>
+            _bakePictureOrWhy(pictureOf(bake, cut.canvasSize)),
         landed: (bake, got) async {
           try {
             final surface = await _celOf(
@@ -2253,16 +2303,7 @@ class ProjectImportDoors {
               (size) => standing(bake, size, cut.canvasSize),
               cut.canvasSize,
             );
-            final cel = _project.brushFrameKeyForCut(
-              cut,
-              rowId ?? bake.layerId,
-              bake.frameId,
-            );
-            if (lay == null) {
-              landImportedCel(_renderCaches.brushFrameStore, cel, surface);
-            } else {
-              lay(cel, surface);
-            }
+            (lay ?? _landInTheStore)(celOf(bake), surface);
           } on Object catch (error, stack) {
             if (onFailed == null) {
               thrown ??= (error: error, stack: stack);
@@ -2310,17 +2351,39 @@ class ProjectImportDoors {
     }
   }
 
-  /// The cel a bake [got], on a [canvas]: one made already, or its picture laid
-  /// where one of its size is [standing] — or what kept it from being made,
-  /// thrown.
+  void _landInTheStore(BrushFrameKey cel, BitmapSurface surface) =>
+      landImportedCel(_renderCaches.brushFrameStore, cel, surface);
+
+  /// Lands those of [bakes] that are [made] already, together, and answers
+  /// the ones still to make.
+  List<PlannedCelBake> _landTheMade(
+    List<PlannedCelBake> bakes,
+    BitmapSurface? Function(PlannedCelBake bake)? made,
+    BrushFrameKey Function(PlannedCelBake bake) celOf,
+  ) {
+    if (made == null) {
+      return bakes;
+    }
+    final cels = <(BrushFrameKey, BitmapSurface)>[];
+    final toMake = <PlannedCelBake>[];
+    for (final bake in bakes) {
+      if (made(bake) case final cel?) {
+        cels.add((celOf(bake), cel));
+      } else {
+        toMake.add(bake);
+      }
+    }
+    landImportedCels(_renderCaches.brushFrameStore, cels);
+    return toMake;
+  }
+
+  /// The cel a bake [got], on a [canvas]: its picture laid where one of its
+  /// size is [standing] — or what kept it from being made, thrown.
   static Future<BitmapSurface> _celOf(
     Object got,
     TransformPose Function(CanvasSize size) standing,
     CanvasSize canvas,
   ) async {
-    if (got is BitmapSurface) {
-      return got;
-    }
     if (got is _Unmade) {
       Error.throwWithStackTrace(got.error, got.stack);
     }
@@ -2422,7 +2485,10 @@ class ProjectImportDoors {
     /// See [importVideoFile]'s: the sound's conform reads the file.
     void Function(double fraction)? onReading,
   }) async {
-    final gate = _landing.arriveOnSeRows(path: path, spot: spot);
+    final gate = _landing.arriveOnSeRows(
+      file: _toLand(path, sourcePath),
+      spot: spot,
+    );
     if (gate == null) {
       return false;
     }

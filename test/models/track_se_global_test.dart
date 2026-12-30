@@ -356,7 +356,7 @@ void main() {
               ),
           },
           // fx-masks-and-mattes: and a mask's corners.
-          paths: {
+          handDrawn: {
             for (final spec in kind.specs) spec.id: at40(MaskPath.none),
           },
         );

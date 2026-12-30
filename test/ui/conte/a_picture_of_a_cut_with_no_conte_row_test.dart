@@ -193,7 +193,11 @@ void main() {
   /// Whether [row]'s one cel holds ink at canvas [pixel].
   bool celInkAt(Layer row, Offset pixel, {CutId of = empty}) {
     final surface = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cutOf(of), row.id, row.frames.single.id),
+      session.brushFrameKeyForCut(
+        cutOf(of),
+        row.id,
+        PictureId.first(row.frames.single.id),
+      ),
     );
     return surface != null &&
         (surfaceRgbaInPlace(surface, pixel.dx.floor(), pixel.dy.floor()) ?? 0) !=

@@ -9,7 +9,8 @@
 //! engine on FXC.
 //!
 //! It also hands the build hook FFmpeg's libraries, which the video crate's
-//! build.rs fetches (`ffmpeg_for_the_hook`).
+//! build.rs fetches (`ffmpeg_for_the_hook`), and says how a Mac's engine is
+//! bound to CoreAudio (`core_audio_as_the_mac_has_it`).
 
 use std::env;
 use std::fs;

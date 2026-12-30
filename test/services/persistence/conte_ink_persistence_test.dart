@@ -105,7 +105,7 @@ void main() {
       trackId: conteInkTrackId,
       cutId: CutId('conte-ink'),
       layerId: LayerId('conte-page'),
-      frameId: FrameId('conte-page-p0'),
+      pictureId: PictureId.first(FrameId('conte-page-p0')),
     );
     s.renderCaches.conteInkRowStore.storeBakedSurface(paperKey, inkSurface());
     await s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byAPerson);

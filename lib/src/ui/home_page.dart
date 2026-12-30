@@ -42,6 +42,7 @@ import '../services/font_library_service.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
 import '../services/fx_preset_library.dart';
 import '../services/layer_color_preset_library.dart';
+import '../services/motion_preset_library.dart';
 import '../services/sheet_form_library.dart';
 import '../services/last_stroke_slot.dart';
 import '../services/launch_notice.dart';
@@ -111,6 +112,7 @@ import 'brush/canvas_view_commands.dart';
 import 'cut_command_group.dart' show landCanvasAdjust, newCutPress;
 import 'dialogs/fx_preset_window.dart' show fxPresetShelf;
 import 'dialogs/layer_color_preset_window.dart' show layerColorPresetShelf;
+import 'dialogs/motion_preset_window.dart' show motionPresetShelf;
 import 'dialogs/preset_file_doors.dart' show PresetShelf, PresetShelvesScope;
 import 'dialogs/sheet_form_doors.dart' show sheetFormShelf;
 import 'editor_session_manager.dart';
@@ -121,6 +123,7 @@ import 'menu/mac_menu_bar.dart';
 import 'menu/project_open_door.dart';
 import 'panels/workspace_layout_store.dart';
 import 'panels/workspace_panels_menu.dart';
+import 'playback/output_at_rest.dart';
 import 'playback/playback_actuation_gate.dart';
 import 'playback/playback_stillness.dart';
 import 'playback/playback_transport_controls.dart'
@@ -197,6 +200,7 @@ class HomePage extends StatefulWidget {
     this.sheetForms,
     this.fxPresets,
     this.layerColorPresets,
+    this.motionPresets,
     this.languageSettingsStore,
     this.launchNotice,
     this.usageStatsStore,
@@ -252,6 +256,10 @@ class HomePage extends StatefulWidget {
   /// The layer colour presets this device keeps — null keeps the app's own,
   /// as [fxPlugins] says.
   final LayerColorPresetLibrary? layerColorPresets;
+
+  /// The ways of moving this device keeps — null keeps the app's own, as
+  /// [fxPlugins] says.
+  final MotionPresetLibrary? motionPresets;
 
   /// Where the program language is restored from, beside the two services
   /// above. Null reads the saved file outside tests and nothing inside them.
@@ -346,6 +354,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// project, as [_fxPresets] is.
   late final LayerColorPresetLibrary _layerColorPresets =
       widget.layerColorPresets ?? LayerColorPresetLibrary();
+
+  /// The ways of moving this device keeps — one for every open project, as
+  /// [_fxPresets] is.
+  late final MotionPresetLibrary _motionPresets =
+      widget.motionPresets ?? MotionPresetLibrary();
 
   /// The tool a temporary hold sprang from — the app's, beside the tool
   /// ([ToolHoldMemory]).
@@ -470,6 +483,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     sheetFormShelf(_session.sheetForms),
     fxPresetShelf(_session.fxPresets),
     layerColorPresetShelf(_session.layerColorPresets),
+    motionPresetShelf(_session.motionPresets),
     labelWordsShelf(_session.projectSettings),
   ];
 
@@ -693,6 +707,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     anyDown: () => _contacts.anyDown,
   );
 
+  /// The sound output every open project keeps, let go while nobody is at
+  /// the app.
+  late final OutputAtRest _outputAtRest = OutputAtRest(
+    inUse: () =>
+        _contacts.anyDown ||
+        _projects.sessions.any(
+          // Any player on the one output: a viewer has no run of its own.
+          (session) =>
+              session.playbackRig.audioDeviceTransport.output?.isPlaying ??
+              false,
+        ),
+    letGo: () {
+      for (final session in _projects.sessions) {
+        session.playbackRig.audioDeviceTransport.letGoAtRest();
+      }
+    },
+    openAgain: () {
+      for (final session in _projects.sessions) {
+        session.playbackRig.audioDeviceTransport.openAhead();
+      }
+    },
+  );
+
   /// What the hand does, told to the warmer of the project on screen.
   late final WarmerHand _warmerHand = WarmerHand(
     () => _onScreen?.playbackRig.prerenderScheduler,
@@ -728,6 +765,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_sheetForms.load());
     unawaited(_fxPresets.load());
     unawaited(_layerColorPresets.load());
+    unawaited(_motionPresets.load());
     // Before anything is made that is named in the program language: on a
     // first launch, that language is picked in the first settings window
     // ([EditorAppSettings.languageDecided]).
@@ -801,10 +839,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // of that run's room first — the launch asks about each
     // ([_askAboutLeftSaves]).
     _leftSaves = SessionScratch.takeSavesLeftByRunsThatEnded();
-    SessionScratch.deleteFoldersOfRunsThatEnded();
+    unawaited(SessionScratch.deleteFoldersOfRunsThatEnded());
     GestureBinding.instance.pointerRouter.addGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.addHandler(_warmerHand.heardKey);
     HardwareKeyboard.instance.addHandler(_handAtRest.heardKey);
+    HardwareKeyboard.instance.addHandler(_outputAtRest.heardKey);
     for (final (said, hear) in _saidOfTheDevice) {
       said.addListener(hear);
     }
@@ -973,6 +1012,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       sheetForms: _sheetForms,
       fxPresets: _fxPresets,
       layerColorPresets: _layerColorPresets,
+      motionPresets: _motionPresets,
       // The library the workspace lists its fonts from, so a project is
       // saved with the files a person sees in that list.
       fontLibrary: widget.fontLibraryService,
@@ -1198,6 +1238,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _autosaveClock.noteActivity(strokeInFlight: _contacts.anyDown);
     _warmerHand.heard(event, down: _contacts.anyDown);
     _handAtRest.heard();
+    _outputAtRest.heard();
     // What the undo door will be told is down, where a screenshot can read
     // it (F-232). ⛔Built only while the inspector is shown: this runs on
     // every pointer event, a stroke's moves included.
@@ -1297,7 +1338,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           AppLifecycleState.detached:
         unawaited(_appSettings.usageStats.reportAway());
       // Another window has the front — where the picture of the last copy
-      // may be asked for ([OutgoingPicture]).
+      // may be asked for ([OutgoingCopy]).
       case AppLifecycleState.inactive:
         unawaited(_clipboard.outgoing.putOut());
     }
@@ -1509,12 +1550,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.removeHandler(_warmerHand.heardKey);
     HardwareKeyboard.instance.removeHandler(_handAtRest.heardKey);
+    HardwareKeyboard.instance.removeHandler(_outputAtRest.heardKey);
     for (final (said, hear) in _saidOfTheDevice) {
       said.removeListener(hear);
     }
     _cursorOwner.dispose();
     _autosaveClock.dispose();
     _handAtRest.dispose();
+    _outputAtRest.dispose();
     _lifecycle?.dispose();
     // Every open project goes with the window — AFTER the frame, as a
     // closed tab's does ([_letGo]): the canvas lands a box left open as it
@@ -1528,18 +1571,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ..removeListener(_followProjectOnScreen)
       ..dispose();
     _appSettings.dispose();
-    if (widget.fxPlugins == null) {
-      _fxPlugins.dispose();
-    }
-    if (widget.sheetForms == null) {
-      _sheetForms.dispose();
-    }
-    if (widget.fxPresets == null) {
-      _fxPresets.dispose();
-    }
-    if (widget.layerColorPresets == null) {
-      _layerColorPresets.dispose();
-    }
+    _letGoOfOwnShelves();
     _panelsMenu.removeListener(_showPanelsToShortcuts);
     _panelsMenu.dispose();
     _brushTool.dispose();
@@ -1553,6 +1585,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _shortcuts.dispose();
     _flipHud.dispose();
     super.dispose();
+  }
+
+  /// The device's libraries this shell made itself: one handed to it is its
+  /// giver's.
+  void _letGoOfOwnShelves() {
+    if (widget.fxPlugins == null) {
+      _fxPlugins.dispose();
+    }
+    if (widget.sheetForms == null) {
+      _sheetForms.dispose();
+    }
+    if (widget.fxPresets == null) {
+      _fxPresets.dispose();
+    }
+    if (widget.layerColorPresets == null) {
+      _layerColorPresets.dispose();
+    }
+    if (widget.motionPresets == null) {
+      _motionPresets.dispose();
+    }
   }
 
   /// Dispatches one registry action — the single funnel every shortcut
@@ -2448,15 +2500,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// The strokes held for their frame come before that: drawn, they are
   /// work the question asks about
   /// ([StandsWithItsPicture.afterWhatCameFirst]). So are the line the pen is
-  /// in the middle of and a text not set yet, landed as a save a person asks
-  /// for lands them ([LiveStrokeLanding.landNow]). ↩️Till 2026-12-29 they
-  /// were counted by nobody: a project with nothing else to lose closed on
-  /// them without a word.
+  /// in the middle of, a fill let go of and a text not set yet, landed as a
+  /// save a person asks for lands them ([LiveStrokeLanding.landAll]). ↩️Till
+  /// 2026-12-29 they were counted by nobody: a project with nothing else to
+  /// lose closed on them without a word.
   Future<bool> _settleWithItOnScreen(EditorSessionManager session) async {
     if (identical(session, _session)) {
       final landed = Completer<void>();
-      session.standsWithItsPicture.afterWhatCameFirst(() {
-        session.liveStrokeLanding.landNow();
+      session.standsWithItsPicture.afterWhatCameFirst(() async {
+        await session.liveStrokeLanding.landAll();
         _canvasSelectionCommands.landPendingMoveThen(landed.complete);
       });
       await landed.future;

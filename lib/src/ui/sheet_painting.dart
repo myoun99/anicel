@@ -566,6 +566,37 @@ double sheetWordsSize(SheetWords words, SheetTextStyle style) {
   return (words.size * words.slot.width / width * 10).floorToDouble() / 10;
 }
 
+/// [words] laid as every printer of the screen lays them, in [style]'s face.
+TextPainter _wordsLaid(SheetWords words, SheetTextStyle style) => laidOutWords(
+  words.text,
+  style(
+    sheetWordsSize(words, style),
+    bold: words.bold,
+    color: Color(words.argb),
+  ),
+  wrapAt: words.fit == SheetWordsFit.wrap ? words.slot.width : null,
+  align: switch (words.h) {
+    SheetAlign.start => TextAlign.start,
+    SheetAlign.center => TextAlign.center,
+    SheetAlign.end => TextAlign.right,
+  },
+);
+
+/// Where each line [words] were typed in — broken by hand, not by their
+/// slot — starts down the paper, as they print.
+List<double> sheetLineTops(SheetWords words, SheetTextStyle style) {
+  final laid = _wordsLaid(words, style);
+  final top = words.v.place(words.slot.top, words.slot.height, laid.height);
+  final tops = <double>[];
+  var at = 0;
+  for (final line in words.text.split('\n')) {
+    final head = TextPosition(offset: at);
+    tops.add(top + laid.getOffsetForCaret(head, Rect.zero).dy);
+    at += line.length + 1;
+  }
+  return tops;
+}
+
 /// How wide [text] sets in [style] — what [sheetWordsSize] shrinks a line
 /// to its slot by and [sheetRunOnLines] breaks one at: measured once, in
 /// the one glyph cache (the-sheet-lays-its-own-words-every-paint).
@@ -851,17 +882,7 @@ class _SheetCanvas {
       return;
     }
     final slot = words.slot;
-    final size = sheetWordsSize(words, printer.style);
-    final painter = laidOutWords(
-      words.text,
-      printer.style(size, bold: words.bold, color: Color(words.argb)),
-      wrapAt: words.fit == SheetWordsFit.wrap ? slot.width : null,
-      align: switch (words.h) {
-        SheetAlign.start => TextAlign.start,
-        SheetAlign.center => TextAlign.center,
-        SheetAlign.end => TextAlign.right,
-      },
-    );
+    final painter = _wordsLaid(words, printer.style);
     canvas.save();
     if (words.turn != 0) {
       canvas.translate(slot.left, slot.top);

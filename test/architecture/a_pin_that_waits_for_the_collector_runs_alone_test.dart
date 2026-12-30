@@ -183,6 +183,31 @@ void main() {
       );
     });
 
+    // Card a-lone-batch-leaves-the-twin-checkout-idle (12-29: the wide check
+    // began at one suite on a file of fourteen minutes).
+    test('a batch at one suite leaves the long files to one with more, and '
+        'takes them where nothing else is left', () {
+      final known = {
+        'long_test.dart': 800000,
+        for (var i = 0; i < 100; i++) 'f${i}_test.dart': 100000,
+      };
+      List<String> cut(List<String> left, {bool inTheLine = true}) =>
+          nextBatch(
+            left,
+            known,
+            suites: 1,
+            inTheLine: inTheLine,
+            fits: (_) => true,
+          );
+      final batch = cut(known.keys.toList());
+      expect(batch, isNot(contains('long_test.dart')));
+      final lasts = batch.fold(0, (sum, file) => sum + known[file]!) ~/ 1000;
+      expect(lasts, inInclusiveRange(200, 400));
+      expect(cut(const ['long_test.dart']), const ['long_test.dart']);
+      // No line decides there, so there is nothing to be soon over for.
+      expect(cut(known.keys.toList(), inTheLine: false), hasLength(101));
+    });
+
     // Card a-batchs-last-long-file-holds-its-places-idle (관제 12-20).
     test('🚨a batch with a file longer than the five minutes is filled to '
         'that file\'s end — no suite waits for it idle', () {
@@ -285,10 +310,11 @@ void main() {
       places.sort();
       // ↩️TestFlight, the Mac build and Linux's engine job each ran it as a
       // step of their own till the Apple engine tests came as the fourth
-      // (2026-11-30): one action now, which all of them use.
+      // (2026-11-30): one action now, which all of them use — and one
+      // script since the user's Mac asks it too (2026-12-29).
       expect(places, [
-        '.github/actions/engine-tests/action.yml',
         '.github/workflows/windows-arm64-release.yml',
+        'tool/engine_tests.sh',
       ]);
     });
 

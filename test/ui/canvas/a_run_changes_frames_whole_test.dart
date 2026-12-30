@@ -78,7 +78,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: cut.id,
     layerId: const LayerId('l'),
-    frameId: FrameId(cel),
+    pictureId: PictureId.first(FrameId(cel)),
   );
 
   /// Two cels, each its colour over the whole canvas, and one with nothing

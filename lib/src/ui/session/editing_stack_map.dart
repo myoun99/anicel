@@ -106,7 +106,7 @@ class EditingStackMap {
 
   /// The store key of [pixels] — in the cut they are under where a drag
   /// carries them in from another ([celPixelsOf]), else in [cut].
-  BrushFrameKey _keyOf(CelPixels pixels) => _project.brushFrameKeyForCut(
+  BrushFrameKey _keyOf(CelPixels pixels) => _project.keyShownBy(
     switch (pixels.cut) {
       final id? => _project.cutById(id) ?? cut,
       null => cut,

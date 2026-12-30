@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../models/cut_id.dart';
 import '../../models/envelope/cut_envelope_layout.dart';
 import '../../models/envelope/cut_envelope_source.dart';
-import '../../services/cache_invalidation_executor.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/sheet_canvas_panel.dart' show SheetStrokeHold;
 import '../canvas/picture_up_view.dart' show PaperViews;
@@ -41,7 +40,6 @@ class CutEnvelopePaper extends StatelessWidget {
     required this.owner,
     required this.views,
     required this.strokeHold,
-    required this.cacheInvalidationSink,
     this.inkController,
     this.inkTool,
     this.imageFor,
@@ -67,8 +65,6 @@ class CutEnvelopePaper extends StatelessWidget {
 
   /// The sheet's live-stroke hold ([SheetCanvasPanel.strokeHold]).
   final SheetStrokeHold strokeHold;
-
-  final CacheInvalidationSink cacheInvalidationSink;
 
   /// The envelope's ink; null prints none and takes none.
   final CutEnvelopeInkController? inkController;
@@ -189,11 +185,8 @@ class CutEnvelopePaper extends StatelessWidget {
                       context,
                       session: session,
                       ink: inkController,
-                      plane: null,
-                      key: window.key,
-                      cacheInvalidationSink: cacheInvalidationSink,
+                      window: window,
                     ),
-                    cacheInvalidationSink: cacheInvalidationSink,
                     imageFor: imageFor,
                     imageRepaint: imageRepaint,
                     photoHold: session.sheetPhotoHold,
@@ -207,7 +200,6 @@ class CutEnvelopePaper extends StatelessWidget {
                     ink: inkController,
                     windows: () => windows,
                     viewport: views.live,
-                    cacheInvalidationSink: cacheInvalidationSink,
                   ),
                 ),
             ],

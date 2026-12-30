@@ -31,7 +31,7 @@ void main() {
         trackId: celTextTestKey.trackId,
         cutId: celTextTestKey.cutId,
         layerId: celTextTestKey.layerId,
-        frameId: FrameId(name),
+        pictureId: PictureId.first(FrameId(name)),
       ): drawingOf({
         TileCoord(x: 0, y: 0): tileFilledWith([9, 9, 9, 255]),
       }),

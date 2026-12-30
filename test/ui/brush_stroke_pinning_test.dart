@@ -80,7 +80,7 @@ void main() {
     trackId: const TrackId('pin-track'),
     cutId: const CutId('pin-cut'),
     layerId: layerId,
-    frameId: frameId,
+    pictureId: PictureId.first(frameId),
   );
 
   // PANEL-SCOPED (R26 #31): the timesheet docks open by default and its
@@ -127,7 +127,7 @@ void main() {
       find.byType(EditorWorkspace),
     );
     final session = workspace.session;
-    expect(viewOf(tester).frameId, frameA);
+    expect(viewOf(tester).pictureId.cel, frameA);
 
     // The canvas is the floor: its centre is under the timeline. Aim at
     // the middle of what the artist can SEE.
@@ -150,7 +150,7 @@ void main() {
       reason: 'seeks are blocked while the pen is down',
     );
     expect(
-      viewOf(tester).frameId,
+      viewOf(tester).pictureId.cel,
       frameA,
       reason: 'a live stroke pins the canvas to its cel',
     );
@@ -162,10 +162,10 @@ void main() {
 
     // Pen-up: the commit landed on the ORIGINAL cel; a seek AFTER the
     // stroke works normally again.
-    expect(viewOf(tester).frameId, frameA);
+    expect(viewOf(tester).pictureId.cel, frameA);
     session.selectFrameIndex(1);
     await tester.pumpAndSettle();
-    expect(viewOf(tester).frameId, frameB);
+    expect(viewOf(tester).pictureId.cel, frameB);
     expect(
       session.renderCaches.brushFrameStore.celHasRenderableContent(
         keyFor(frameA),
@@ -204,7 +204,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(viewOf(tester).frameId, frameA);
+    expect(viewOf(tester).pictureId.cel, frameA);
 
     // The canvas is the floor: its centre is under the timeline. Aim at
     // the middle of what the artist can SEE.
@@ -229,7 +229,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(viewOf(tester).frameId, frameB);
+    expect(viewOf(tester).pictureId.cel, frameB);
 
     await gesture.up();
     await tester.pumpAndSettle();

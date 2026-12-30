@@ -23,8 +23,9 @@ import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart'
 import 'package:anicel/src/services/persistence/thaw_in_worker.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show GpuReadFailed;
+import 'package:gpu_engine/gpu_engine.dart' show GpuReadFailed, debugWaitsHere;
 
+import '../../helpers/cel_photo_fixture.dart' show photoOf;
 import '../../helpers/cel_text_fixture.dart' show textOf;
 import '../../helpers/tiles_on_the_engine.dart';
 
@@ -40,10 +41,19 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
 
   BitmapTile tile(int seed) => tileOnEngine(
+    BitmapTile(
+      size: defaultCelTileSize,
+      pixels: Uint8List(bytes)..fillRange(0, bytes, seed),
+    ),
+  );
+
+  /// The engine's alone, and nobody told whether it holds ink: as what a
+  /// stroke's step lands on its way is, till the GPU has said.
+  BitmapTile untold(int seed) => EngineTileLedger.instance.debugOnEngine(
     BitmapTile(
       size: defaultCelTileSize,
       pixels: Uint8List(bytes)..fillRange(0, bytes, seed),
@@ -266,6 +276,70 @@ void main() {
 
     expect(worked, isFalse);
     expect(counted.givenBack, 1);
+  });
+
+  // ↩️Till 2026-12-29 each batch was read here with the GPU waited for, and
+  // so was whether the cel shows anything (card
+  // opening-a-clip-stalls-the-ui-at-its-two-ends).
+  test('🚨this isolate waits for the GPU nowhere in it, whichever way the cel '
+      'reaches the worker', () async {
+    for (final here in [true, false]) {
+      debugWorkersRunHere = here;
+      final surface = surfaceOf([
+        for (var at = 0; at < 70; at++) untold(at + 1),
+      ]);
+      expect(
+        surface.tiles.values.map((tile) => tile.inkWithNoWait),
+        everyElement(isNull),
+        reason: '⛔premise: nobody has said their ink',
+      );
+      final waits = debugWaitsHere;
+
+      final bytes = await onAWorkerWithCelCopy(
+        key.cel,
+        surface,
+        _pixelsAcross,
+      );
+      final blob = await onAWorkerWithCelBlob(key, surface, inOneList);
+
+      expect(debugWaitsHere, waits);
+      expect(reads, [64, 6, 64, 6], reason: '⛔premise: they were asked');
+      expect(bytes, hasLength(70));
+      expect(AnicelCelBlob(blob).showsSomething, isTrue);
+      reads.clear();
+    }
+  });
+
+  test('a cel whose tiles hold no ink is found to show nothing as they are '
+      'pressed, and one with ink in its last tile to show it', () async {
+    for (final here in [true, false]) {
+      debugWorkersRunHere = here;
+      final blank = [for (var at = 0; at < 66; at++) untold(0)];
+
+      Future<bool> shows(List<BitmapTile> tiles) async {
+        final surface = surfaceOf(tiles);
+        final blob = AnicelCelBlob(
+          await onAWorkerWithCelBlob(key, surface, inOneList),
+        );
+        expect(
+          blob.showsSomething,
+          AnicelCelBlob.ofSurface(key, surface).showsSomething,
+        );
+        return blob.showsSomething;
+      }
+
+      Future<bool> showsWithAPhoto(List<BitmapTile> tiles) async {
+        final surface = surfaceOf(tiles).withPhotos([photoOf(1)]);
+        return AnicelCelBlob(
+          await onAWorkerWithCelBlob(key, surface, inOneList),
+        ).showsSomething;
+      }
+
+      expect(await shows(blank), isFalse);
+      expect(await showsWithAPhoto(const []), isTrue, reason: 'no tile at all');
+      expect(await showsWithAPhoto(blank), isTrue);
+      expect(await shows([...blank, untold(9)]), isTrue);
+    }
   });
 
   test('🚨 a batch crosses as the block\'s address — no copy of it is made '

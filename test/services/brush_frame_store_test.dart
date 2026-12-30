@@ -29,7 +29,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: CutId(cut),
     layerId: LayerId(layer),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
 
   // One tile on the engine's side, and a canvas of just that tile.

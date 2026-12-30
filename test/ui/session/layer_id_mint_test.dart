@@ -159,6 +159,35 @@ void main() {
     });
   });
 
+  test('🚨a project is asked of the id at hand, not for every id it holds', () {
+    var reads = 0;
+    final project = Project(
+      id: const ProjectId('p'),
+      name: 'P',
+      createdAt: DateTime.utc(2026, 12, 28),
+      tracks: [
+        Track(
+          id: const TrackId('t'),
+          name: 'T',
+          cuts: [
+            for (var i = 0; i < 600; i += 1)
+              _CountedCut('c$i', () => reads += 1),
+          ],
+        ),
+      ],
+    );
+    final mint = mintOver(ProjectRepository(initialProject: project));
+    mint.mint();
+    mint.mint();
+    reads = 0;
+
+    for (var i = 0; i < 5; i += 1) {
+      mint.mint();
+    }
+
+    expect(reads, 0);
+  });
+
   test('🚨usedIds REPLACES the scan, so a batch pays for it once', () {
     // No project at all: `requireProject` throws. The mint still answers,
     // which is the proof that the caller's set was used INSTEAD of a
@@ -176,6 +205,28 @@ void main() {
       reason: 'the handed-in set is honoured exactly as the scan would be',
     );
   });
+}
+
+/// A cut of one row, telling of each read of its rows.
+class _CountedCut extends Cut {
+  _CountedCut(String id, this._read)
+    : super(
+        id: CutId(id),
+        name: id,
+        duration: 4,
+        canvasSize: const CanvasSize(width: 8, height: 8),
+        layers: [
+          Layer(id: LayerId('$id-a'), name: 'A', frames: const []),
+        ],
+      );
+
+  final void Function() _read;
+
+  @override
+  List<Layer> get layers {
+    _read();
+    return super.layers;
+  }
 }
 
 /// A [ProjectAccess] that answers ONE question. Every other role member

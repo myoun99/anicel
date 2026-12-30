@@ -23,6 +23,7 @@ import 'package:anicel/src/models/attached_layer_mount.dart'
     show LayerAttachDrop;
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -131,7 +132,7 @@ void main() {
   ui.Rect? shown(EditorSessionManager s, Layer row) {
     final cut = s.requireActiveCut;
     final surface = s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      s.brushFrameKeyForCut(cut, row.id, row.frames.single.id),
+      s.brushFrameKeyForCut(cut, row.id, PictureId.first(row.frames.single.id)),
     );
     final box = surface == null ? null : bitmapSurfaceContentBounds(surface);
     if (box == null) {

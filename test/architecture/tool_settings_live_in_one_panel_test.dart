@@ -194,6 +194,9 @@ const int _knownSettingsWidgets = 10;
 ///    width (🗣️I-199, 유저 2026-12-09: AE 같은 이펙트 패널; I-199-Q1 「같은
 ///    행을 세로로 넓게 — 패널은 「다른 자리」일 뿐」). A row's effects are the
 ///    row's, not a tool's.
+///  * `layers` — the cut's layers, the timeline's rows in another place
+///    (유저 2026-12-29, card layers-have-a-panel-of-their-own). What a row's
+///    buttons turn is the row's.
 ///  * `shiage` — what the canvas is shown as while a cut is finished
 ///    (🗣️I-213, 유저 2026-12-10: 「시아게 기능용 패널」). A view of the
 ///    canvas, as the onion's is — no tool's knob.
@@ -215,6 +218,7 @@ const Set<String> _thePanelsStandingToday = <String>{
   'tool-size',
   'stopwatch',
   'effects',
+  'layers',
   'shiage',
   'media',
   'media-viewer',

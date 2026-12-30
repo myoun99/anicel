@@ -78,7 +78,7 @@ void main() {
     trackId: const TrackId('fx-track'),
     cutId: const CutId('fx-cut'),
     layerId: layerId,
-    frameId: frameId,
+    pictureId: PictureId.first(frameId),
   );
 
   EditorSessionManager sessionOf(WidgetTester tester) =>

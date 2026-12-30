@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart'
@@ -81,7 +81,7 @@ abstract final class ScreenFramesLate {
   /// The newest of them, oldest first — [ScreenTexture.upsKept] at the
   /// most.
   static List<int> get newest => List.unmodifiable(_newest);
-  static final List<int> _newest = [];
+  static final _newest = TheNewest<int>(ScreenTexture.upsKept);
 
   /// A frame asked for in the app's frame [begunIn] is up: laid by that
   /// frame where it went up [inItsPaint], by the frame being made where one
@@ -91,7 +91,7 @@ abstract final class ScreenFramesLate {
     final layingIn = inItsPaint || _AlternatedTextures._framing
         ? begun
         : begun + 1;
-    keepTheNewest(_newest, layingIn - begunIn, ScreenTexture.upsKept);
+    _newest.add(layingIn - begunIn);
   }
 }
 
@@ -126,7 +126,7 @@ sealed class ScreenTexture with _DrawsAhead {
        _engine = engine {
     _liveBytes += _bytes;
     _opened += 1;
-    _came(_openedAt);
+    keepTheMoment(_openedAt);
   }
 
   /// What every screen open holds, in bytes, for the memory census
@@ -145,7 +145,7 @@ sealed class ScreenTexture with _DrawsAhead {
 
   /// 🔬The screens' comings and goings, for the file a loss leaves
   /// ([lossLine]): how many have been opened and freed in all, and when
-  /// the newest [_comingsKept] of each were, in microseconds since 1970 —
+  /// the newest [momentsKept] of each were, in microseconds since 1970 —
   /// the clock the engine's submits are told by.
   ///
   /// 🗣️유저 2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-
@@ -157,13 +157,8 @@ sealed class ScreenTexture with _DrawsAhead {
   /// read off it.
   static int _opened = 0;
   static int _freedInAll = 0;
-  static final List<int> _openedAt = [];
-  static final List<int> _freedAt = [];
-  static const int _comingsKept = 64;
-
-  static void _came(List<int> at) {
-    keepTheNewest(at, DateTime.now().microsecondsSinceEpoch, _comingsKept);
-  }
+  static final _openedAt = TheNewest<int>(momentsKept);
+  static final _freedAt = TheNewest<int>(momentsKept);
 
   /// How many screens have been opened and freed in all since the app
   /// began: counted at each, whether or not anything times the engine —
@@ -174,24 +169,24 @@ sealed class ScreenTexture with _DrawsAhead {
 
   /// What a loss's file says of the screens — how many stand open, their
   /// bytes, the surfaces let go and not freed yet ([surfacesGoing]), how
-  /// many were opened and freed in all and in the two seconds before (the
-  /// newest [_comingsKept] of each), and when the newest of each was, `—`
-  /// where none: `screens open=N bytes=N surfaces-going=N opened=N freed=N
-  /// in-2s opened=N freed=N last-opened=MICROS last-freed=MICROS`.
-  static String get lossLine =>
-      lossLineAt(DateTime.now().microsecondsSinceEpoch);
-
-  /// [lossLine] as of [nowMicros].
-  @visibleForTesting
-  static String lossLineAt(int nowMicros) {
-    int within(List<int> at) =>
-        at.where((micros) => nowMicros - micros <= 2000000).length;
-    String last(List<int> at) => at.isEmpty ? '—' : '${at.last}';
+  /// many screens were opened and freed in all, and when: the newest
+  /// [momentsKept] each was opened at, was let go of at, and had its
+  /// surfaces freed at ([surfacesFreedAt]), oldest first, `—` where none:
+  /// `screens open=N bytes=N surfaces-going=N opened=N freed=N
+  /// opened-at=MICROS,… freed-at=MICROS,… surfaces-freed-at=MICROS,…`.
+  ///
+  /// ↩️It said the last of each alone, and how many there were in the two
+  /// seconds before the line was written — 🔬five and six seconds after the
+  /// driver's error in the two files read on 2026-12-23 (this card), so none
+  /// ever: whether a screen had been let go just before the error could not
+  /// be read off either.
+  static String get lossLine {
+    String moments(Iterable<int> at) => at.isEmpty ? '—' : at.join(',');
     final (:opened, :freed) = comingsInAll;
     return 'screens open=${opened - freed} bytes=$_liveBytes '
         'surfaces-going=$surfacesGoing opened=$opened freed=$freed '
-        'in-2s opened=${within(_openedAt)} freed=${within(_freedAt)} '
-        'last-opened=${last(_openedAt)} last-freed=${last(_freedAt)}';
+        'opened-at=${moments(_openedAt)} freed-at=${moments(_freedAt)} '
+        'surfaces-freed-at=${moments(surfacesFreedAt)}';
   }
 
   /// 🔬What the newest frames of every screen took from their draw to
@@ -210,7 +205,7 @@ sealed class ScreenTexture with _DrawsAhead {
   /// with one figure a frame (build 1096), which part of a screen's frame
   /// — and a build is a day's turn of that tablet.
   static List<ScreenUp> get upMicros => List.unmodifiable(_upMicros);
-  static final List<ScreenUp> _upMicros = [];
+  static final _upMicros = TheNewest<ScreenUp>(upsKept);
 
   /// How many frames [upMicros] keeps: seconds of them, at a screen's rate.
   static const int upsKept = 240;
@@ -279,7 +274,7 @@ sealed class ScreenTexture with _DrawsAhead {
     StrokeByTheSpan.did(StrokeDid.up);
     PressTrace.pictureWentUp();
     _upsCounted += 1;
-    keepTheNewest(_upMicros, up, upsKept);
+    _upMicros.add(up);
     longestUps.tell(
       up.finish,
       () => (
@@ -382,8 +377,15 @@ sealed class ScreenTexture with _DrawsAhead {
   /// gpu-canonical-store ⑦).
   static final bool bgra = !Platform.isLinux && !Platform.isAndroid;
 
-  /// A surface of [width] × [height] on [engine], laid as this platform's
-  /// screens are: what a picture for a file is shown on and read back from.
+  /// A surface of [width] × [height] on [engine] for a frame to be shown on
+  /// and copied from — a picture for a file, a panel's ([GpuEngine
+  /// .surfaceOfAShot]) —, its texels laid as this platform's screens' are:
+  /// the pass that shows on it is the screens'.
+  static GpuSurface surfaceOfAShot(GpuEngine engine, int width, int height) =>
+      engine.surfaceOfAShot(width, height, bgra: bgra);
+
+  /// A surface of [width] × [height] on [engine], made as this platform's
+  /// screens are: what the debug screen's check shows and reads back.
   static GpuSurface surfaceOf(
     GpuEngine engine,
     int width,
@@ -525,36 +527,55 @@ sealed class ScreenTexture with _DrawsAhead {
 
   /// Has the window looked through at [spot], a spot's corner on the frame
   /// up, which stands at [place] — once, however often the frame that stands
-  /// still is laid. [layAgain] has it laid again, a hole over the spot or
-  /// none ([lookedThroughAt]).
+  /// still is laid, and once more after a rest where nothing was found
+  /// ([BeneathTheWindow.untilTheNextLook]). [layAgain] has it laid again, a
+  /// hole over the spot or none ([lookedThroughAt]).
+  ///
+  /// 🚨NOT THE NEXT FRAME'S ALONE TO ASK: a look can fall on what lies over
+  /// the canvas for a moment — a window of the app's that fades as it goes,
+  /// a panel over that spot —, and a canvas at rest draws no other frame
+  /// till the first stroke, which then goes up in the app's own (card
+  /// the-first-strokes-after-the-app-opens-run-twelve-ms-later).
   void looksThrough({
     required PlaceBeneath place,
     required (int, int) spot,
     required void Function() layAgain,
-  }) {
+  }) => unawaited(_looksThrough(place, spot, layAgain));
+
+  Future<void> _looksThrough(
+    PlaceBeneath place,
+    (int, int) spot,
+    void Function() layAgain,
+  ) async {
+    _nextLook?.cancel();
     final up = _drawnOnLast;
     if (up == null || _frames.laying != null) {
       return;
     }
     final asked = _lookedThrough = shownAsked;
-    unawaited(
-      BeneathTheWindow.looksThrough(
-        this,
-        _engine,
-        (
-          picture: up,
-          place: place,
-          spot: spot,
-          stands: () =>
-              !_freed &&
-              _frames.laying == null &&
-              shownAsked == asked &&
-              shownBeneath == null,
-          layAgain: layAgain,
-        ),
-      ),
-    );
+    bool stands() =>
+        !_freed &&
+        _frames.laying == null &&
+        shownAsked == asked &&
+        shownBeneath == null;
+    await BeneathTheWindow.looksThrough(this, _engine, (
+      picture: up,
+      place: place,
+      spot: spot,
+      stands: stands,
+      layAgain: layAgain,
+    ));
+    if (stands() && BeneathTheWindow.asksForALook(_engine)) {
+      _nextLook = Timer(BeneathTheWindow.untilTheNextLook, () {
+        if (stands()) {
+          _lookedThrough = null;
+          layAgain();
+        }
+      });
+    }
   }
+
+  Timer? _nextLook;
 
   /// The frame looked through last, by its number.
   int? _lookedThrough;
@@ -1051,11 +1072,12 @@ sealed class ScreenTexture with _DrawsAhead {
   /// is reported by name as ever ([present]).
   Future<void> free() {
     _sheets.free();
+    _nextLook?.cancel();
     _freed = true;
     BeneathTheWindow.left(this);
     _liveBytes -= _bytes;
     _freedInAll += 1;
-    _came(_freedAt);
+    keepTheMoment(_freedAt);
     return _free();
   }
 
@@ -1098,10 +1120,15 @@ mixin _DrawsAhead {
 
   /// Draws a frame ahead for [drawnFor]: false where none is taken — none
   /// free, a frame being drawn ([ScreenTexture.present] draws one at a
-  /// time), or one held already.
+  /// time), or one held already. [whole] is told once the GPU is through
+  /// with it, or refused it — whether or not it is held by then; now, where
+  /// a frame is shown as soon as it is drawn.
+  ///
+  /// What [draw] throws comes out of here, nothing held.
   bool drawAhead(
     void Function(GpuSurface next) draw, {
     required Object drawnFor,
+    void Function()? whole,
   }) {
     final screen = _screen;
     if (screen._freed ||
@@ -1111,25 +1138,34 @@ mixin _DrawsAhead {
       return false;
     }
     final ahead = _ahead = _Ahead(drawnFor);
-    _drawAhead((next) {
-      draw(next);
-      next.settle();
-    });
+    try {
+      _drawAhead((next) {
+        ahead.on = next;
+        draw(next);
+        next.settle();
+      });
+    } on Object {
+      letGoOfAhead();
+      rethrow;
+    }
     final done = screen._done;
     if (done == null) {
       ahead.finished = true;
+      whole?.call();
       return true;
     }
     unawaited(
       done().then(
         (_) {
           ahead.finished = true;
+          whole?.call();
         },
         onError: (Object error, StackTrace stack) {
           _report(error, stack);
           if (identical(_ahead, ahead)) {
             letGoOfAhead();
           }
+          whole?.call();
         },
       ),
     );
@@ -1143,10 +1179,18 @@ mixin _DrawsAhead {
     _ => null,
   };
 
+  /// The target the frame drawn ahead is on, once the GPU has finished it —
+  /// null as [aheadFor] is.
+  GpuSurface? get aheadOn => switch (_ahead) {
+    _Ahead(:final on, finished: true) => on,
+    _ => null,
+  };
+
   /// The frame drawn ahead is up — the one [ScreenTexture.shownFor] tells
-  /// from here on — where the GPU has finished it: false, and nothing
-  /// changed, where it has not or none is held.
-  bool putUpAhead() {
+  /// from here on, [standingFor] what it stands for by now where that is not
+  /// all it was drawn for — where the GPU has finished it: false, and
+  /// nothing changed, where it has not or none is held.
+  bool putUpAhead({Object? standingFor}) {
     final (screen, ahead) = (_screen, _ahead);
     if (screen._freed || ahead == null || !ahead.finished) {
       return false;
@@ -1155,9 +1199,11 @@ mixin _DrawsAhead {
     final asked = ++screen._asked;
     screen._frames.stand((
       asked: asked,
-      drawnFor: ahead.drawnFor,
+      drawnFor: standingFor ?? ahead.drawnFor,
       beneath: null,
     ), asked);
+    // What the next frame takes from, and what a pan is served by.
+    screen._drawnOnLast = ahead.on;
     _showAhead();
     BeneathTheWindow.left(screen);
     screen._showsAFrame = true;
@@ -1196,6 +1242,9 @@ final class _Ahead {
   _Ahead(this.drawnFor);
 
   final Object drawnFor;
+
+  /// The target it is drawn on, from its draw on.
+  GpuSurface? on;
   bool finished = false;
 }
 

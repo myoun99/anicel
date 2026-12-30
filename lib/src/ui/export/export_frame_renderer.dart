@@ -99,6 +99,7 @@ import 'still_frame_bytes.dart' show straightOf;
 import 'still_image_encoders.dart'
     show ExportLayerFolder, ExportLayerNode, ExportLayerRow;
 import '../text/app_strings.dart';
+import '../session/session_roles.dart' show CelPictureKeys;
 
 /// The ground a frame is rendered on unless a caller names another — what
 /// the storyboard's and the conte's pictures stand on, and so what a conte
@@ -388,7 +389,7 @@ class ExportFrameRenderer {
   /// it handed again with it ([_handedOut]).
   Future<ui.Image> _handed(GpuShown frame) async => (await _handedOut.of(
     ByIdentity(frame),
-    () async => pictureOfLaid(frame),
+    () => pictureOfLaid(frame),
   )).clone();
 
   /// [shot]'s frame held as this renderer holds the frames it makes
@@ -634,9 +635,9 @@ class ExportFrameRenderer {
   /// Whether [cut]'s cel of [layer] at [frame] shows anything — the
   /// store's own word for it ([BrushFrameStore.celHasRenderableContent]).
   bool _hasArtwork(Cut cut, Layer layer, Frame frame) =>
-      session.renderCaches.brushFrameStore.celHasRenderableContent(
-        session.brushFrameKeyForCut(cut, layer.id, frame.id),
-      );
+      session
+          .keysOfCel(cut, layer.id, frame.id)
+          .any(session.renderCaches.brushFrameStore.celHasRenderableContent);
 
   /// The cel whose picture [layer]'s [cel] shows at [frameIndex]: a
   /// movie's, the movie cel of that position ([resolveExposedFrameAt]) —
@@ -1237,7 +1238,9 @@ class ExportFrameRenderer {
     _startFrame();
     return _shotOver(cut, 0, [
       for (final cel in cels)
-        celAsItself(session.brushFrameKeyForCut(cut, row, cel)),
+        celAsItself(
+          session.keyShownBy(cut, row, cel),
+        ),
     ], region);
   }
 
@@ -1408,6 +1411,7 @@ class ExportFrameRenderer {
     final frame = export.blank(width, height);
     try {
       await lay(export, frame, made);
+      await frame.standing();
       return frame;
     } on Object {
       frame.free();
@@ -2352,7 +2356,7 @@ class ExportFrameRenderer {
     CanvasStackRow laidInTheCel(_CelLaid laid) {
       final row = laid.row;
       final request = CanvasLayerImageRequest(
-        frameKey: session.brushFrameKeyForCut(
+        frameKey: session.keyShownBy(
           row.cut,
           row.layer.id,
           row.frame.id,
@@ -2801,7 +2805,7 @@ Future<StillPixels> _pixelsOfShot(Future<GpuShown> shot) async {
   final laid = await shot;
   try {
     return (
-      pixels: straightOf(laid),
+      pixels: await straightOf(laid),
       width: laid.width,
       height: laid.height,
       channels: 4,

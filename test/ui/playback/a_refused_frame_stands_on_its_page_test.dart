@@ -53,7 +53,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: CutId(cut),
     layerId: const LayerId('row'),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
   Cut cutOf(String id) => Cut(
     id: CutId(id),

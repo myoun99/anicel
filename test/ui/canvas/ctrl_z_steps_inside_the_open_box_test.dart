@@ -107,7 +107,7 @@ void main() {
         trackId: TrackId('cz-track'),
         cutId: CutId('cz-cut'),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: PictureId.first(frameId),
       ),
     );
     final size = surface.canvasSize;

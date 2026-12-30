@@ -1,5 +1,5 @@
 /// What a disk is asked before anything of a file is read: whether it is
-/// there, when it was written, what a folder holds.
+/// there, when it was written, how long it is, what a folder holds.
 ///
 /// 🚨★★★ASKED ON A WORKER, EACH OF THEM. A path may lie on another machine,
 /// and one that does not answer is waited for — 🔬21 s before Windows says
@@ -22,6 +22,14 @@ Future<Map<String, DateTime?>> filesThere(List<String> paths) =>
 Future<bool> fileIsThere(String path) async =>
     (await filesThere([path])).isNotEmpty;
 
+/// What a disk says of a file: how long it is, and when it was written.
+typedef FileWeight = ({int bytes, DateTime written});
+
+/// The [FileWeight] of each of [paths]' files, by its path, for those that
+/// are there.
+Future<Map<String, FileWeight>> filesWeighed(List<String> paths) =>
+    onAWorker(_weighed(paths));
+
 /// Which of [paths] are folders.
 Future<Set<String>> foldersAmong(List<String> paths) =>
     onAWorker(_folders(paths));
@@ -40,6 +48,16 @@ DateTime? lastWrittenHere(String path) {
     return null;
   }
 }
+
+/// The [FileWeight] of the file at [path], or null where there is none —
+/// asked here, by whoever may wait for it.
+FileWeight? fileWeighedHere(String path) => switch (FileStat.statSync(path)) {
+  final stat when stat.type == FileSystemEntityType.file => (
+    bytes: stat.size,
+    written: stat.modified,
+  ),
+  _ => null,
+};
 
 /// The files directly inside [folder], in the order the disk lists them, or
 /// null where it cannot be listed — asked here, by whoever may wait for it.
@@ -60,6 +78,11 @@ List<String>? filesListedHere(String folder) {
 Map<String, DateTime?> Function() _there(List<String> paths) => () => {
   for (final path in paths)
     if (File(path).existsSync()) path: lastWrittenHere(path),
+};
+
+Map<String, FileWeight> Function() _weighed(List<String> paths) => () => {
+  for (final path in paths)
+    path: ?fileWeighedHere(path),
 };
 
 Set<String> Function() _folders(List<String> paths) => () => {

@@ -500,7 +500,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('blurred'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
     final blur = [
       fx(EffectKind.blur, {'blurriness': 6, 'blurDimensions': 0}),
@@ -544,7 +544,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('blurred'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
     final blur = [
       fx(EffectKind.blur, {'blurriness': 30, 'blurDimensions': 0}),
@@ -593,7 +593,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('lifted'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
     final base = cel();
     final lift = liftAt(CanvasPoint(x: 120, y: 60));

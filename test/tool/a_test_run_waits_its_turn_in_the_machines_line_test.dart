@@ -887,6 +887,28 @@ void main() {
       next.end();
     });
 
+    test("🚨what the runs left where they stood before goes too: the system's "
+        'temp, of a run that stands out of it', () {
+      final home = Directory('${parent.path}/home')..createSync();
+      final left = leftBy(runTempName('${parent.path}/gone', 0));
+
+      RunTemp.take(parent: home, now: later, where: checkout('lane-a')).end();
+      expect(left.existsSync(), isTrue, reason: 'a test that names its own');
+
+      RunTemp.take(
+        parent: home,
+        before: parent,
+        now: later,
+        where: checkout('lane-a'),
+      ).end();
+      expect(left.existsSync(), isFalse);
+      expect(
+        File('tool/test_queue.dart').readAsStringSync(),
+        contains('before ?? (parent == null ? Directory.systemTemp : at);'),
+        reason: 'where the tools, which name neither, sweep',
+      );
+    });
+
     test("⛔what is no ended run's folder stays: one that may not be locked "
         "yet, one this process holds, another tool's", () {
       final young = leftBy('${kRunTempPrefix}1_1');
@@ -914,6 +936,25 @@ void main() {
       for (final other in others) {
         expect(other.existsSync(), isTrue, reason: other.path);
       }
+    });
+
+    test("🚨on Windows the runs stand out of the system's temp, which it "
+        'empties by itself, in a folder spelled as Windows spells one', () {
+      const machine = {
+        'USERPROFILE': r'C:\Users\me',
+        'LOCALAPPDATA': r'C:\Users\me\AppData\Local',
+      };
+      expect(
+        runTempHome(machine, windows: true).path,
+        r'C:\Users\me\.anicel-temp',
+      );
+      final system = Directory.systemTemp.path;
+      expect(runTempHome(machine, windows: false).path, system);
+      expect(runTempHome(const {}, windows: true).path, system);
+      expect(
+        File('tool/test_queue.dart').readAsStringSync(),
+        contains('final at = parent ?? runTempHome(Platform.environment);'),
+      );
     });
 
     test('⛔every tool that starts a `flutter test` starts it in a temp of its '
@@ -1170,6 +1211,59 @@ void main() {
         'ran at 5',
       ]);
       expect(first.existsSync(), isFalse);
+    });
+
+    /// The looks that went by before each reading of the line by a run that
+    /// waits behind another, till it was read [times] — with [between] done
+    /// after the first.
+    Future<List<int>> looksBeforeReadings(
+      int times, {
+      void Function()? between,
+    }) async {
+      final first = runningBefore(1, 10);
+      final read = <int>[];
+      var looks = 0;
+      var waits = true;
+      Future<void> count() async {
+        while (waits) {
+          // One turn of the loop for each look: both wait no time at all.
+          await Future<void>.delayed(Duration.zero);
+          looks++;
+        }
+      }
+
+      final counting = count();
+      await inTurn(
+        'a run',
+        (_) async => waits = false,
+        line: line,
+        room: () async => true,
+        say: (_) {},
+        lookAgain: Duration.zero,
+        ended: (file) {
+          if (nameOf(file) != nameOf(first)) return false;
+          read.add(looks);
+          looks = 0;
+          if (read.length == 1) between?.call();
+          return read.length >= times;
+        },
+      );
+      await counting;
+      return read;
+    }
+
+    test('a line that has not moved is read again only every tenth look — '
+        'and then a run that was killed is found gone', () async {
+      final read = await looksBeforeReadings(3);
+      expect(read.sublist(1, 3), [kLooksUnread, kLooksUnread]);
+    });
+
+    test('a line that moved is read at the next look', () async {
+      final read = await looksBeforeReadings(
+        2,
+        between: () => noteUsage(line),
+      );
+      expect(read[1], 1);
     });
 
     test('🚨the line moved while the machine was measured: it reads the line '

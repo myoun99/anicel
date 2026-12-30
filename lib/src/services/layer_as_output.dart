@@ -60,7 +60,7 @@ Layer layerAsOutput(Layer layer, ExportLayerFx fx) {
 /// [chain] as an output written with [fx] keeps it ([layerAsOutput]): each
 /// link the screen shows, kept or left by the window's choice.
 List<LayerEffect> chainAsOutput(List<LayerEffect> chain, ExportLayerFx fx) => [
-  for (final effect in chain)
+  for (final effect in effectsAsTheyAct(chain))
     effect.copyWith(
       enabled:
           effect.enabled &&

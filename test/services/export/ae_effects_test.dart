@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/color_strip.dart';
+import 'package:anicel/src/models/drawn_value.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/layer_effect.dart';
@@ -15,6 +17,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/composite_effect_paint.dart'
     show GaussianBlur;
+import 'package:anicel/src/services/effect_operation.dart';
 import 'package:anicel/src/services/export/ae_effects.dart';
 import 'package:anicel/src/services/export/ae_script.dart';
 
@@ -235,10 +238,22 @@ void main() {
             kind,
       ],
       unorderedEquals([
+        // AE's Curves is one value no script can write, and so is the mesh of
+        // its Mesh Warp.
+        EffectKind.curves,
+        EffectKind.meshWarp,
+        // Its numbers in AE are not known here.
+        EffectKind.cellPattern,
+        // It has none of the three.
+        EffectKind.focusLines,
+        EffectKind.speedLines,
+        EffectKind.halftone,
         // Its layer's own there (`aeMaskOf`).
         EffectKind.mask,
         EffectKind.celNumber,
         EffectKind.layerColor,
+        // What it holds is written, and it is not (`effectsAsTheyAct`).
+        EffectKind.folder,
         EffectKind.equalizer,
         EffectKind.compressor,
         EffectKind.noiseRemoval,
@@ -347,6 +362,21 @@ void main() {
         32, 24, 8, 10, 6, 1, ...white, 100, 1,
       ],
     );
+    // An ellipse 20 across and 10 down of its middle, 10 soft where it is
+    // the narrower: the circle between the two.
+    expect(all(EffectKind.vignette, {}, 'ADBE Circle'), [
+      paper.width / 2, paper.height / 2, 15, 15, 1, //
+      0, 0, 0, 1, 50, 6,
+    ]);
+    for (final (across, nearer) in [
+      (50.0, <AeNearer>{}),
+      (100.0, {AeNearer.ellipseAsCircle}),
+    ]) {
+      expect(
+        aeOf(effectOf(EffectKind.vignette, {'vignetteWidth': across})).nearer,
+        nearer,
+      );
+    }
     List<double> circle(Map<String, double> lanes) =>
         all(EffectKind.circle, {
           'circleEdgeRadius': 40,
@@ -382,6 +412,127 @@ void main() {
         36, 18, 0, 0, 1, 1, //
         40, 25, 60, 4,
       ],
+    );
+  });
+
+  test('Fractal Noise takes the values as they are, and its ridges as what '
+      'lies far from the middle turned over', () {
+    List<double> clouds(Map<String, double> lanes) =>
+        all(EffectKind.fractalNoise, lanes, 'ADBE Fractal Noise');
+    expect(
+      clouds({
+        'fractalType': 1,
+        'noiseContrast': 130,
+        'noiseBrightness': -4,
+        'noiseOverflow': 2,
+        'noiseRotation': 12,
+        'noiseUniformScaling': 0,
+        'noiseScale': 70,
+        'noiseScaleWidth': 80,
+        'noiseScaleHeight': 90,
+        'perspectiveOffset': 1,
+        'complexity': 5,
+        'subInfluence': 45,
+        'subScaling': 55,
+        'subRotation': 6,
+        'evolution': 77,
+        'cycleEvolution': 1,
+        'cycle': 3,
+        'randomSeed': 9,
+        'patternOpacity': 60,
+        'patternBlend': 2,
+      }),
+      [
+        4, 0, 130, -4, 3, 12, 0, 70, 80, 90, //
+        paper.width / 2, paper.height / 2, 1, 5, 45, 55, 6, 0, 0, //
+        77, 1, 3, 9, 60, 4,
+      ],
+    );
+    List<double> kind(double type, double inverted) => clouds({
+      'fractalType': type,
+      'noiseInverted': inverted,
+    }).sublist(0, 2);
+    expect([for (final inverted in [0.0, 1.0]) kind(0, inverted)], [
+      [1, 0],
+      [1, 1],
+    ]);
+    expect([for (final inverted in [0.0, 1.0]) kind(2, inverted)], [
+      [4, 1],
+      [4, 0],
+    ]);
+    double laid(EffectOperation blend) =>
+        clouds({'patternBlend': blend.index.toDouble()}).last;
+    expect(laid(EffectOperation.color), laid(EffectOperation.saturation));
+    expect(laid(EffectOperation.luminosity), 21);
+  });
+
+  test('Beam, Ellipse, Solid Composite and Selective Color are AE\'s own', () {
+    const inside = [1.0, 190 / 255, 250 / 255, 1.0];
+    const outside = [1.0, 25 / 255, 25 / 255, 1.0];
+    final (width, height) = (paper.width.toDouble(), paper.height.toDouble());
+    expect(
+      all(EffectKind.beam, {
+        'beamLength': 0.4,
+        'beamTime': 0.75,
+        'beamStartThickness': 30,
+        'beamEndThickness': 10,
+        'beamSoftness': 0.2,
+        'beamInDepth': 0,
+        'overOriginal': 1,
+      }, 'ADBE Laser'),
+      [
+        width * 0.1, height / 2, width * 0.9, height / 2, //
+        0.4, 0.75, 30, 10, 0.2, ...inside, ...outside, 0, 1,
+      ],
+    );
+    expect(
+      all(EffectKind.ellipse, {
+        'ellipseWidth': 60,
+        'ellipseHeight': 70,
+        'ellipseThickness': 9,
+      }, 'ADBE ELLIPSE'),
+      [width / 2, height / 2, 60, 70, 9, 0.5, ...inside, ...outside, 0],
+    );
+    // Two lines stand among the words of its menu.
+    for (final (word, number) in const [(0, 1), (1, 3), (6, 8), (14, 10)]) {
+      expect(
+        all(EffectKind.solidComposite, {
+          'sourceOpacity': 80,
+          'solidOpacity': 70,
+          'solidBlend': word.toDouble(),
+        }, 'ADBE Solid Composite'),
+        [80, 1, 1, 1, 1, 70, number],
+      );
+    }
+    final inks = all(EffectKind.selectiveColor, {
+      'inkMethod': 1,
+      'redsCyan': 1,
+      'redsBlack': 4,
+      'yellowsMagenta': 6,
+      'blacksYellow': 35,
+    }, 'ADBE SelectiveColor');
+    expect(inks, hasLength(1 + 4 * 9));
+    expect(
+      [
+        for (final (at, value) in inks.indexed)
+          if (value != 0) (at, value),
+      ],
+      [(0, 2), (1, 1), (4, 4), (6, 6), (35, 35)],
+    );
+    final moves = aeOf(
+      effectOf(EffectKind.selectiveColor, {
+        'redsCyan': 1,
+        'yellowsCyan': 2,
+        'blacksBlack': 3,
+      }),
+    );
+    expect(
+      [
+        for (final number in const ['0009', '0015', '0060'])
+          still(moves, number).single,
+      ],
+      [1, 2, 3],
+      reason: 'a group\'s four, and between them its two marks',
     );
   });
 
@@ -426,6 +577,51 @@ void main() {
         [4, 12, 40, 45, 7, item, 60],
       );
     }
+    // Its values as they are; the smoother three of its menu, and the rules
+    // in it, are none.
+    for (final (kind, item) in [(0, 1), (1, 2), (2, 3), (3, 9), (4, 10)]) {
+      for (final (pins, held) in [
+        (0, 1), (1, 11), (2, 1), (3, 14), (4, 16), (5, 15), (6, 17), (7, 12),
+        (8, 13), //
+      ]) {
+        expect(
+          all(EffectKind.turbulentDisplace, {
+            'displacement': kind.toDouble(),
+            'displaceAmount': -35,
+            'displaceSize': 80,
+            'complexity': 2.5,
+            'evolution': 400,
+            'cycleEvolution': 1,
+            'cycle': 4,
+            'randomSeed': 12,
+            'displacePinning': pins.toDouble(),
+          }, 'ADBE Turbulent Displace'),
+          [
+            item, -35, 80, paper.width / 2, paper.height / 2, 2.5, 400, 1, 4, //
+            12, held,
+          ],
+        );
+      }
+    }
+    expect(
+      all(EffectKind.roughenEdges, {
+        'edgeType': 7,
+        'edgeBorder': 20,
+        'edgeSharpness': 0.5,
+        'fractalInfluence': 0.7,
+        'edgeScale': 45,
+        'edgeStretch': -30,
+        'complexity': 3,
+        'evolution': 90,
+        'cycleEvolution': 1,
+        'cycle': 2,
+        'randomSeed': 5,
+      }, 'ADBE Roughen Edges'),
+      [
+        8, 0, 0, 0, 1, 20, 0.5, 0.7, 45, -30, //
+        paper.width / 2, paper.height / 2, 3, 90, 1, 2, 5,
+      ],
+    );
     expect(
       all(EffectKind.spherize, {'sphereRadius': 30}, 'ADBE Spherize'),
       [30, paper.width / 2, paper.height / 2],
@@ -433,6 +629,44 @@ void main() {
     expect(
       all(EffectKind.twirl, {'twirlAngle': 45}, 'ADBE Twirl'),
       [45, 30, paper.width / 2, paper.height / 2],
+    );
+    expect(
+      all(EffectKind.warp, {
+        'warpStyle': 13,
+        'warpAxis': 1,
+        'warpBend': -35,
+        'horizontalDistortion': 20,
+        'verticalDistortion': -15,
+      }, 'ADBE WRPMESH'),
+      [14, 2, -35, 20, -15],
+    );
+    final set = aeOf(effectOf(EffectKind.transform, {
+      'uniformScale': 0,
+      'scaleHeight': 150,
+      'scaleWidth': 80,
+      'skew': 30,
+      'skewAxis': 20,
+      'transformRotation': 40,
+      'transformOpacity': 60,
+    }));
+    expect(set.matchName, 'ADBE Geometry2');
+    expect(
+      {
+        for (final id in set.values.keys)
+          id.split('-').last: set.values[id]!.value,
+      },
+      {
+        '0001': [paper.width / 2, paper.height / 2],
+        '0002': [paper.width / 2, paper.height / 2],
+        '0011': [0],
+        '0003': [150],
+        '0004': [80],
+        '0005': [30],
+        '0006': [20],
+        '0007': [40],
+        '0008': [60],
+      },
+      reason: 'its Uniform Scale is numbered after its shutter',
     );
   });
 
@@ -774,6 +1008,45 @@ void main() {
       expect(still(tones, number), [0.2, 0.4, 0.6, 1]);
     }
     expect(still(tones, '0004'), [40]);
+    for (final (stops, colours, nearer) in [
+      (null, const [255, 128, 0], const <AeNearer>{}),
+      (
+        const [
+          (at: 0.0, color: 0xFF000000),
+          (at: 0.5, color: 0xFFC8C8C8),
+          (at: 1.0, color: 0xFFFFFFFF),
+        ],
+        const [255, 200, 0],
+        const <AeNearer>{},
+      ),
+      (
+        const [(at: 0.0, color: 0xFF000000), (at: 0.75, color: 0xFFFFFFFF)],
+        const [255, 170, 0],
+        {AeNearer.stripAsThreeColours},
+      ),
+    ]) {
+      final plain = effectOf(EffectKind.gradientMap, const {
+        'mapGradientBlend': 35,
+      });
+      final mapped = aeOf(
+        stops == null
+            ? plain
+            : plain.withDrawn(
+                'mapGradient',
+                PropertyTrack(keys: {0: PropertyKey(ColorStrip(stops))}),
+              ),
+      );
+      expect(mapped.matchName, 'ADBE Tritone');
+      expect(
+        [
+          for (final number in ['0001', '0002', '0003'])
+            (still(mapped, number).first * 255).round(),
+        ],
+        colours,
+      );
+      expect(still(mapped, '0004'), [35]);
+      expect(mapped.nearer, nearer, reason: '$stops');
+    }
     final fill = aeOf(coloured(EffectKind.fill, 'fillOpacity', 40));
     expect(fill.matchName, 'ADBE Fill');
     expect(still(fill, '0002'), [0.2, 0.4, 0.6, 1]);
@@ -1402,11 +1675,11 @@ void main() {
         maskHeightId: EffectParameter(value: 10),
         ...parameters,
       },
-      paths: {
-        maskPathId: PropertyTrack<MaskPath>(
+      handDrawn: {
+        maskPathId: PropertyTrack<DrawnValue>(
           keys: {
             for (final MapEntry(key: frame, value: corners) in path.entries)
-              frame: PropertyKey<MaskPath>(corners),
+              frame: PropertyKey<DrawnValue>(corners),
           },
         ),
       },

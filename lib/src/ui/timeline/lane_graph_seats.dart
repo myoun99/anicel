@@ -4,7 +4,10 @@ import '../../models/layer_kind.dart';
 import '../../models/timeline_frame_range.dart'
     show TimelineLaneSelection;
 import '../../models/timeline_row_address.dart';
+import 'effect_lane_policy.dart'
+    show effectHeaderLaneIds, laneIsUnderHeader;
 import 'lane_graph.dart';
+import 'number_lane.dart' show laneBearing;
 import 'property_lane_model.dart';
 import 'timeline_current_row.dart' show laneGroupOf, laneIsInGroup;
 import 'transform_lane_policy.dart'
@@ -101,14 +104,14 @@ List<TimelineDisplayRow> seatLaneGraphs(
   }
   List<String> idsOf(Iterable<TimelineDisplayRow> seated) =>
       List.unmodifiable([for (final row in seated) row.lane!.laneId]);
-  final picked = selectionSeatedIn(selection, graphs);
+  final selected = selectionSeatedIn(selection, graphs);
   final seats = {
     for (final MapEntry(:key, :value) in lanes.entries)
       key: TimelineGraphSeat(
         groupKey: key,
         graph: open[key]!,
         lanes: idsOf(value),
-        picked: idsOf(value.where((row) => picked.contains(row.address))),
+        picked: idsOf(_pickedOf(value, selected)),
         pinned: idsOf(
           value.where(
             (row) => graphs.pinned.contains(
@@ -116,6 +119,11 @@ List<TimelineDisplayRow> seatLaneGraphs(
             ),
           ),
         ),
+        parts: {
+          for (final row in value)
+            if (row.lane!.isGroupHeader)
+              row.lane!.laneId: idsOf(_underPart(row, value)),
+        },
       ),
   };
   final enlarged = seats.values.any((seat) => seat.graph.enlarged);
@@ -133,14 +141,42 @@ List<TimelineDisplayRow> seatLaneGraphs(
   ]);
 }
 
+/// The rows of [group] that stand under [part]'s.
+Iterable<TimelineDisplayRow> _underPart(
+  TimelineDisplayRow part,
+  List<TimelineDisplayRow> group,
+) => group.where(
+  (row) =>
+      laneIsUnderHeader(
+        laneBearing(row.lane!.laneId),
+        part.lane!.laneId,
+        part.layer.effects,
+      ),
+);
+
+/// The lanes of [group] in [selected], in its order — a part's row standing
+/// for those under it ([TimelineGraphSeat.picked]).
+Iterable<TimelineDisplayRow> _pickedOf(
+  List<TimelineDisplayRow> group,
+  Set<TimelineRowAddress> selected,
+) {
+  final picked = {
+    for (final row in group)
+      if (selected.contains(row.address))
+        if (row.lane!.isGroupHeader) ..._underPart(row, group) else row,
+  };
+  return group.where(picked.contains);
+}
+
 /// The lanes [seat]'s graph draws as its OWN (I-89 ③), as the rail draws
 /// them — solid in its picture, and the rows that wear their chips.
 ///
 /// 🗣️The mock's law (5판, 유저 2026-10-10 「서는곳 법 그대로」): the
 /// group's lanes in the row selection; none of them selected, the lane
 /// [standing] on, where it is one of the group's — a stood row is a
-/// selection of one; stood outside the group, all of it. And every lane of
-/// the group pinned to every graph, besides.
+/// selection of one; stood outside the group, all of it. A part's row is
+/// the lanes under it — folded, it shows none, and is no lane stood on. And
+/// every lane of the group pinned to every graph, besides.
 List<String> laneGraphDrawnLanes(
   TimelineGraphSeat seat,
   TimelineRowAddress? standing,
@@ -149,8 +185,9 @@ List<String> laneGraphDrawnLanes(
       ? seat.picked
       : switch (standing) {
           LaneRowAddress(:final layerId, :final laneId)
-              when _laneIsInGroupKey(layerId, laneId, seat.groupKey) =>
-            [laneId],
+              when _laneIsInGroupKey(layerId, laneId, seat.groupKey) &&
+                  seat.parts[laneId]?.isEmpty != true =>
+            seat.parts[laneId] ?? [laneId],
           _ => seat.lanes,
         };
   return [
@@ -223,6 +260,11 @@ LaneGraphLine? laneGraphLineAmong(
     final group = laneGroupOf(pinned.laneId, kind: layer.kind);
     final lanes = lanesOf(layer, {
       if (group != null) laneGroupKey(layer.id, group),
+      // …and the part of its effect it may stand in.
+      for (final effect in layer.effects)
+        for (final header in effectHeaderLaneIds(effect))
+          if (laneIsUnderHeader(pinned.laneId, header, layer.effects))
+            laneGroupKey(layer.id, header),
     });
     for (final lane in lanes) {
       if (lane.laneId == pinned.laneId && lane.curve != null) {

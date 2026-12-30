@@ -117,7 +117,11 @@ void main() {
     final size = cut.canvasSize;
     inkCelIn(
       session.renderCaches.brushFrameStore,
-      session.brushFrameKeyForCut(cut, selection.layerId, selection.frameId),
+      session.brushFrameKeyForCut(
+        cut,
+        selection.layerId,
+        selection.pictureId,
+      ),
       canvasSize: size,
       at: CanvasPoint(x: size.width / 2, y: size.height / 2),
       size: 2.0 * (size.width + size.height),

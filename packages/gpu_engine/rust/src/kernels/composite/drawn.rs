@@ -56,39 +56,37 @@ pub(crate) enum DrawStep {
 }
 
 /// The words of a draw's own, past its step and outline (drawn.wgsl's
-/// `DRAW_OWN`): a sheet's map, tent radii, opacity and filter, its
-/// world's size (`Sheet::world_word`), and R1's map (`DRAW_MAP`, 11 on);
-/// a closed buffer's opacity.
-const OWN_WORDS: usize = 11 + ResampleMap::WORDS;
+/// `DRAW_OWN`): a sheet's map, tent radii and opacity, its world's size
+/// (`Sheet::world_word`) and where its map begins on it, and R1's map
+/// (`DRAW_MAP`); a closed buffer's opacity.
+const OWN_MAP: usize = 12;
+const OWN_WORDS: usize = OWN_MAP + ResampleMap::WORDS;
 const RECORD_WORDS: usize = STEP_WORDS + OUTLINE_WORDS + OWN_WORDS;
 const RECORD_BYTES: u64 = RECORD_WORDS as u64 * 4;
 
-/// How a sheet is read: the texel a centre lands on at 100% and over,
-/// R1's tent under it — at its floor down to 50%, Bilinear, and as wide as
-/// a pixel spans under that, Blend (screen.rs `Camera`, ④ the app's
-/// display law).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Filter {
-    Nearest = 0,
-    Tent = 1,
-}
+/// The draws of one target format: [clear, a sheet read each way there is
+/// ([`reading`]), quad, within, closed].
+type Pipelines = [wgpu::RenderPipeline; 7];
+const CLEAR: usize = 0;
+const NEAREST: usize = 1;
+const BETWEEN: usize = 2;
+const TENT: usize = 3;
+const QUAD: usize = 4;
+const WITHIN: usize = 5;
+const CLOSED: usize = 6;
 
-impl Filter {
-    fn of(mode: ResampleMode) -> Self {
-        match mode {
-            ResampleMode::Blend | ResampleMode::Bilinear => Filter::Tent,
-            ResampleMode::Nearest | ResampleMode::Pick => Filter::Nearest,
-        }
+/// Which draw reads a sheet through `camera` on the radius `floor`: the
+/// texel a centre lands on at 100% and over, R1's tent under it — at its
+/// floor down to 50%, Bilinear, and as wide as a pixel spans under that,
+/// Blend (screen.rs `Camera`, ④ the app's display law). A tent a texel wide
+/// each way of its centre is one read between two.
+fn reading(camera: Camera, floor: f64) -> usize {
+    match camera.mode {
+        ResampleMode::Nearest | ResampleMode::Pick => NEAREST,
+        ResampleMode::Blend | ResampleMode::Bilinear if radii(camera, floor) == [1.0; 2] => BETWEEN,
+        ResampleMode::Blend | ResampleMode::Bilinear => TENT,
     }
 }
-
-/// The draws of one target format: [clear, sheet, quad, within, closed].
-type Pipelines = [wgpu::RenderPipeline; 5];
-const CLEAR: usize = 0;
-const SHEET: usize = 1;
-const QUAD: usize = 2;
-const WITHIN: usize = 3;
-const CLOSED: usize = 4;
 
 /// What the draws are compiled of.
 const SOURCES: [&str; 8] = [
@@ -151,7 +149,9 @@ impl Drawn {
         let times = Some(wgpu::BlendState { color: times, alpha: times });
         let draws = [
             ("drawn_clear", None),
-            ("drawn_sheet", over),
+            ("drawn_nearest", over),
+            ("drawn_between", over),
+            ("drawn_tent", over),
             ("drawn_quad", over),
             ("drawn_within", times),
             ("drawn_closed", over),
@@ -253,10 +253,15 @@ impl Drawn {
                 })],
                 ..Default::default()
             });
-            // A buffer is the target's size, its pixels the target's: the
-            // rect is all any draw makes of either.
-            pass.set_scissor_rect(left, top, right - left, bottom - top);
             for draw in &segment.draws {
+                // A buffer is the target's size, its pixels the target's: the
+                // rect is all any draw makes of either.
+                let on = match *draw {
+                    Draw::Clear => Some(rect),
+                    Draw::Step(at, _) => shows_on(sheets, &steps[at], rect),
+                };
+                let Some([left, top, right, bottom]) = on else { continue };
+                pass.set_scissor_rect(left, top, right - left, bottom - top);
                 let (kind, group) = match *draw {
                     Draw::Clear => (CLEAR, None),
                     Draw::Step(at, closed) => {
@@ -266,10 +271,7 @@ impl Drawn {
                             (_, Some(buffer)) => Some(&views[buffer]),
                             _ => None,
                         };
-                        let sampler = match &steps[at] {
-                            DrawStep::Sheet { .. } => Some(sampler),
-                            _ => None,
-                        };
+                        let sampler = matches!(kind, BETWEEN | TENT).then_some(sampler);
                         (kind, Some(bound(engine, &pipelines[kind], &records, at, texture, sampler)))
                     }
                 };
@@ -338,12 +340,49 @@ fn segments(steps: &[DrawStep]) -> Option<Vec<Segment>> {
 
 fn kind_of(step: &DrawStep) -> usize {
     match step {
-        DrawStep::Sheet { .. } => SHEET,
+        DrawStep::Sheet { camera, floor, .. } => reading(*camera, *floor),
         DrawStep::Quad { .. } => QUAD,
         DrawStep::Within { .. } => WITHIN,
         DrawStep::Close { .. } => CLOSED,
         DrawStep::Open => CLEAR,
     }
+}
+
+/// The pixels of `rect` on which `step` lays anything — none where that is
+/// nowhere on it —: where its sheet lands or its outline reaches, and all of
+/// it for one that closes a buffer or cuts one, which also takes away what it
+/// does not cover.
+///
+/// ⚡A draw shades every pixel it is let onto, where it lays nothing too:
+/// under 100% most of a screen may be past its canvas.
+pub(super) fn shows_on(sheets: &[&Sheet], step: &DrawStep, rect: [u32; 4]) -> Option<[u32; 4]> {
+    let lands = match *step {
+        DrawStep::Sheet { sheet, camera, floor, .. } => landing(sheets.get(sheet)?.world(), camera, floor),
+        DrawStep::Quad { outline, .. } => Some(outline.reach().map(f64::from)),
+        DrawStep::Within { .. } | DrawStep::Close { .. } | DrawStep::Open => None,
+    };
+    let Some(lands) = lands else { return Some(rect) };
+    // [left, top] no less than the rect's, [right, bottom] no more.
+    let within = |at: usize| lands[at].clamp(f64::from(rect[at % 2]), f64::from(rect[at % 2 + 2])) as u32;
+    let on = [0, 1, 2, 3].map(within);
+    (on[0] < on[2] && on[1] < on[3]).then_some(on)
+}
+
+/// The target's pixels, [left, top, right, bottom), that the canvas's
+/// `world` is read on through `camera` by a tent on the radius `floor`, a
+/// pixel past them all round; none where the camera lays it on a line.
+fn landing(world: [i32; 4], camera: Camera, floor: f64) -> Option<[f64; 4]> {
+    let [a, b, c, d, e, f] = camera.inverse;
+    let whole = a * e - b * d;
+    let [across, down] = radii(camera, floor);
+    let [left, top, right, bottom] = world.map(f64::from);
+    let (sides, levels) = ([left - across - c, right + across - c], [top - down - f, bottom + down - f]);
+    let corners = [(0, 0), (1, 0), (0, 1), (1, 1)]
+        .map(|(side, level)| (sides[side], levels[level]))
+        .map(|(x, y)| [(e * x - b * y) / whole, (a * y - d * x) / whole]);
+    let least = |way: usize| corners.iter().fold(f64::INFINITY, |least, at| least.min(at[way])).floor() - 1.0;
+    let most = |way: usize| corners.iter().fold(f64::NEG_INFINITY, |most, at| most.max(at[way])).ceil() + 1.0;
+    corners.iter().flatten().all(|at| at.is_finite()).then(|| [least(0), least(1), most(0), most(1)])
 }
 
 /// A buffer a group is laid on, the target's size: a draw onto it lays
@@ -397,9 +436,10 @@ fn records(encoding: &mut Encoding, sheets: &[&Sheet], steps: &[DrawStep]) -> Op
 
 /// A step's record (drawn.wgsl): a quadrilateral's or a cut's step and
 /// outline as the plan lays them, its outline right after its step; a
-/// sheet's map from the target's pixel to its texel, its tent's radius
-/// along x, its opacity and filter and its tent's radius along y, and
-/// R1's map of it where a texel is taken whole; a close's opacity.
+/// sheet's map from the target's pixel to the canvas's, from the whole one
+/// the camera begins at on, its tent's radius along x, its opacity and its
+/// tent's radius along y, its world's size, which of its texels that one is,
+/// and R1's map to its texels where one is taken whole; a close's opacity.
 fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> {
     let mut record = [0u32; RECORD_WORDS];
     let own = STEP_WORDS + OUTLINE_WORDS;
@@ -419,21 +459,23 @@ fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> 
             };
             let [left, top, ..] = sheet.world();
             let [a, b, c, d, e, f] = camera.inverse;
-            let map = [a, b, c - f64::from(left), d, e, f - f64::from(top)];
-            let filter = Filter::of(camera.mode);
+            let begins = [c.floor(), f.floor()];
             let [across, down] = radii(camera, floor);
-            for (at, value) in map.into_iter().chain([across]).enumerate() {
+            for (at, value) in [a, b, c - begins[0], d, e, f - begins[1], across].into_iter().enumerate() {
                 record[own + at] = (value as f32).to_bits();
             }
             record[own + 7] = opacity(strength).to_bits();
-            record[own + 8] = filter as u32;
-            record[own + 9] = (down as f32).to_bits();
-            record[own + 10] = sheet.world_word();
-            if filter == Filter::Nearest {
+            record[own + 8] = (down as f32).to_bits();
+            record[own + 9] = sheet.world_word();
+            for (way, corner) in [left, top].into_iter().enumerate() {
+                record[own + 10 + way] = (begins[way] as i32).wrapping_sub(corner) as u32;
+            }
+            if reading(camera, floor) == NEAREST {
+                let map = [a, b, c - f64::from(left), d, e, f - f64::from(top)];
                 let Some(r1) = ResampleMap::new(affine(map), 1.0, ResampleMode::Nearest, 1, 1) else {
                     return fail("the camera lands nothing on the sheet");
                 };
-                record[own + 11..].copy_from_slice(&r1.words());
+                record[own + OWN_MAP..].copy_from_slice(&r1.words());
             }
         }
         DrawStep::Close { opacity: strength } => record[own + 7] = opacity(strength).to_bits(),

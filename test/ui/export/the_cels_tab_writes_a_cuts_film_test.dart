@@ -148,7 +148,11 @@ void main() {
       final pixels = Uint8List(8 * 8 * 4)..[3] = 255;
       for (final cel in ['$id-a1', '$id-a2']) {
         session.renderCaches.brushFrameStore.storeBakedSurface(
-          session.brushFrameKeyForCut(shot, LayerId('$id-a'), FrameId(cel)),
+          session.brushFrameKeyForCut(
+            shot,
+            LayerId('$id-a'),
+            PictureId.first(FrameId(cel)),
+          ),
           BitmapSurface(
             canvasSize: size,
             tileSize: 8,
@@ -698,7 +702,7 @@ void main() {
           session.brushFrameKeyForCut(
             shot,
             const LayerId('c1-a'),
-            FrameId(cel),
+            PictureId.first(FrameId(cel)),
           ),
           BitmapSurface(
             canvasSize: size,

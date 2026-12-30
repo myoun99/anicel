@@ -39,7 +39,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         row,
-        FrameId('${row.value}-$cel'),
+        PictureId.first(FrameId('${row.value}-$cel')),
       ),
     );
     return (surfaceRgbaInPlace(surface, x, y) ?? 0) != 0;
@@ -93,7 +93,10 @@ void main() {
         find.byType(FramePictureView).first,
       );
       expect(
-        {for (final key in stack.live!.liftedRows.keys) key.frameId.value},
+        {
+          for (final key in stack.live!.liftedRows.keys)
+            key.pictureId.value,
+        },
         {'${a.value}-0', '${b.value}-0'},
         reason: 'while the box is open, each row shows lifted in its own '
             'place in the composite',
@@ -107,7 +110,7 @@ void main() {
             surfaceRgbaInPlace(lifted.surface, 75, 75) ?? 0,
           ),
           (0, 0),
-          reason: '${key.frameId.value} is drawn from its own cel, holed',
+          reason: '${key.pictureId.cel.value} is drawn from its own cel, holed',
         );
       }
 
@@ -175,7 +178,7 @@ void main() {
       find.byType(FramePictureView).first,
     );
     expect(
-      {for (final key in stack.live!.liftedRows.keys) key.frameId.value},
+      {for (final key in stack.live!.liftedRows.keys) key.pictureId.cel.value},
       {'${a.value}-1', '${b.value}-1'},
     );
 
@@ -244,7 +247,7 @@ void main() {
               stack.live!.liftedRows[session.brushFrameKeyForCut(
                     session.requireActiveCut,
                     row,
-                    FrameId('${row.value}-0'),
+                    PictureId.first(FrameId('${row.value}-0')),
                   )]!
                   .surface,
               x,

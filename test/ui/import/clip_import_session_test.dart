@@ -377,7 +377,7 @@ void main() {
     FrameId frameId,
   ) {
     final surface = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, layerId, frameId),
+      session.brushFrameKeyForCut(cut, layerId, PictureId.first(frameId)),
     );
     if (surface == null) {
       return 0;
@@ -599,7 +599,7 @@ void main() {
     );
     final cel2 = base.frames.firstWhere((cel) => cel.name == '2').id;
     final surface = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, base.id, cel2),
+      session.brushFrameKeyForCut(cut, base.id, PictureId.first(cel2)),
     )!;
 
     // BG stands at (120, 50): its 10 × 10 square of ink, 120 … 129 across,
@@ -607,7 +607,11 @@ void main() {
     // stays in the first row.
     final bg = cut.layers.singleWhere((layer) => layer.name == 'BG');
     final bgSurface = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, bg.id, bg.frames.single.id),
+      session.brushFrameKeyForCut(
+        cut,
+        bg.id,
+        PictureId.first(bg.frames.single.id),
+      ),
     )!;
     expect(
       {for (final coord in bgSurface.tiles.keys) (coord.x, coord.y)},
@@ -681,7 +685,11 @@ void main() {
     addTearDown(session.dispose);
     final cut = session.repository.requireProject().tracks.single.cuts.first;
     final bg = cut.layers.singleWhere((layer) => layer.name == 'BG');
-    final key = session.brushFrameKeyForCut(cut, bg.id, bg.frames.single.id);
+    final key = session.brushFrameKeyForCut(
+      cut,
+      bg.id,
+      PictureId.first(bg.frames.single.id),
+    );
     final store = session.renderCaches.brushFrameStore;
 
     expect(store.bakedSurfaceOrNull(key), isNull);
@@ -706,7 +714,11 @@ void main() {
     final bg = cut.layers.singleWhere((layer) => layer.name == 'BG');
     final store = session.renderCaches.brushFrameStore;
     final surface = store.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, bg.id, bg.frames.single.id),
+      session.brushFrameKeyForCut(
+        cut,
+        bg.id,
+        PictureId.first(bg.frames.single.id),
+      ),
     )!;
 
     expect(store.pasteboardReach, PasteboardReach.whole);
@@ -834,7 +846,11 @@ void main() {
     final cut = session.repository.requireProject().tracks.single.cuts.first;
     final lines = cut.layers.singleWhere((layer) => layer.name == 'lines');
     final surface = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, lines.id, lines.frames.single.id),
+      session.brushFrameKeyForCut(
+        cut,
+        lines.id,
+        PictureId.first(lines.frames.single.id),
+      ),
     )!;
     final tile = surface.tiles.values.single;
     int alphaAt(int x, int y) => tile.pixels[(y * 128 + x) * 4 + 3];

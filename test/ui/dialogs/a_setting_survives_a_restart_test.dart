@@ -231,7 +231,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         cel.layerId,
-        cel.frameId,
+        cel.pictureId,
       ),
     );
     await pumpTheToolbar(tester, session);

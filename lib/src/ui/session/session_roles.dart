@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import '../../services/editing/editing_session_state.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_point.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/transform_track.dart';
 import '../../models/cut_id.dart';
@@ -55,7 +56,11 @@ abstract interface class ProjectAccess {
   CutId? get activeCutId;
   Cut? get activeCutOrNull;
   Cut? cutById(CutId cutId);
-  BrushFrameKey brushFrameKeyForCut(Cut cut, LayerId layerId, FrameId frameId);
+  BrushFrameKey brushFrameKeyForCut(
+    Cut cut,
+    LayerId layerId,
+    PictureId pictureId,
+  );
   bool isTrackSeLayerId(LayerId layerId);
   int rowAxisOffset(LayerId layerId);
   bool isTrackTransitionLayerId(LayerId layerId);
@@ -63,6 +68,21 @@ abstract interface class ProjectAccess {
   Cut get requireActiveCut;
   Track? trackOwningCut(CutId cutId);
   Layer? trackSeGlobalLayerById(LayerId layerId);
+}
+
+/// The keys of a cel's pictures, asked of the project they are filed in.
+extension CelPictureKeys on ProjectAccess {
+  /// The key of every picture [row]'s cel [cel] in [cut] holds
+  /// ([picturesOfCelOn]).
+  Iterable<BrushFrameKey> keysOfCel(Cut cut, LayerId row, FrameId cel) =>
+      picturesOfCelOn(
+        cut.layers.byId(row),
+        cel,
+      ).map((of) => brushFrameKeyForCut(cut, row, of));
+
+  /// The key of what it shows ([pictureShownBy]).
+  BrushFrameKey keyShownBy(Cut cut, LayerId row, FrameId cel) =>
+      brushFrameKeyForCut(cut, row, pictureShownBy(cel));
 }
 
 abstract interface class SelectionAccess {

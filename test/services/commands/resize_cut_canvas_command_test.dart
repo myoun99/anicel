@@ -632,7 +632,7 @@ BrushFrameKey _frameKey({String cutId = 'cut-target'}) => BrushFrameKey(
   trackId: const TrackId('track-1'),
   cutId: CutId(cutId),
   layerId: const LayerId('layer-1'),
-  frameId: const FrameId('frame-1'),
+  pictureId: const PictureId.first(FrameId('frame-1')),
 );
 
 /// A 1920x1080 baked surface with ONE opaque black pixel at ([x], [y]).

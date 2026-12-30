@@ -11,6 +11,7 @@ import 'package:anicel/src/native/app_gpu_engine.dart'
         AppKernels,
         debugAppGpuEngineAskedFor,
         debugAppGpuEngineDone,
+        debugAppGpuEngineOpensWithin,
         debugAppShaderFolder,
         debugOpenAppGpuEngineHere,
         debugTakeAppGpuEngineNoted;
@@ -351,6 +352,12 @@ void startATestFile() {
   // run's own container, as all did.
   final machine = machineCacheFolder(Platform.environment);
   debugAppShaderFolder = machine == null ? null : '$machine/test_shaders';
+  // A driver's answer is the asking process's own work, and a run at Idle on
+  // a full machine has had it past the app's thirty seconds (card
+  // an-engine-test-waits-30-s-for-the-adapters-under-load). Within the
+  // ninety a test has (dart_test.yaml), so a driver that never answers is
+  // still told by name.
+  debugAppGpuEngineOpensWithin = const Duration(seconds: 75);
   AppInput.settings.value = AppInputSettings.testCorpusBaseline;
   // The program/notation languages live app-wide too (AppText), so a file
   // that flips them cannot leak into the next one. Tests that flip them

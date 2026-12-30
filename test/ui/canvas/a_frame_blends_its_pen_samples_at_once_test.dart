@@ -55,7 +55,7 @@ void main() {
                 child: InteractiveBrushEditCanvasView(
                   celNow: () => cel,
                   layerId: const LayerId('layer-a'),
-                  frameId: const FrameId('frame-a'),
+                  pictureId: const PictureId.first(FrameId('frame-a')),
                   viewport: CanvasViewport(),
                   inputSettings: () => BrushEditCanvasInputSettings(
                     size: 4,

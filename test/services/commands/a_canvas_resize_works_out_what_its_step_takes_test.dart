@@ -49,7 +49,7 @@ void main() {
       trackId: const TrackId('t'),
       cutId: cut.id,
       layerId: const LayerId('l'),
-      frameId: const FrameId('kept'),
+      pictureId: const PictureId.first(FrameId('kept')),
     );
     // Tiles of the engine's side: the moves below are of no whole tile.
     keepInAFile(store, {
@@ -193,7 +193,7 @@ void main() {
       trackId: track,
       cutId: cutWithCels,
       layerId: LayerId('l1'),
-      frameId: FrameId('kept'),
+      pictureId: PictureId.first(FrameId('kept')),
     );
     keepInAFile(store, {
       kept: BitmapSurface(

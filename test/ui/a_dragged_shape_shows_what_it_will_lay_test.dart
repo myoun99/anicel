@@ -196,7 +196,7 @@ void main() {
         ),
       ),
       layerId: const LayerId('oracle'),
-      frameId: const FrameId('oracle'),
+      pictureId: const PictureId.first(FrameId('oracle')),
       blendMode: BrushBlendMode.color,
     ).afterSurface;
   }

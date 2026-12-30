@@ -946,6 +946,41 @@ class _WorkspaceTabs {
             ),
           ),
         );
+      // The cut's layers, as the timeline's rail lists them: built again for
+      // what the timeline prints, as its tab is, and for its own view.
+      case EditorWorkspace.layersTabId:
+        final session = _state.widget.session;
+        return EditorPanelTab(
+          id: tabId,
+          label: AppText.strings.panelLayers,
+          icon: Icons.table_rows_outlined,
+          locked: locked,
+          minContentWidth: LayersPanel.minContentWidthIn(
+            _state.context,
+            _state._layersView.value,
+          ),
+          sill: (context) => PanelSill(
+            keyValue: 'layers',
+            settings: () => layersPanelSettingsEntries(
+              _state._layersView.value,
+              _state._setLayersView,
+            ),
+          ),
+          builder: (context) => _panelHost(
+            listenable: Listenable.merge([
+              session.railView.drawn,
+              _state._layersView,
+            ]),
+            printed: () => TimelineTabHost.printedBy(session),
+            host: (context) => LayersPanel(
+              session: session,
+              rail: TabRailWiring.of(session, pictures: _state._rowPictures),
+              view: _state._layersView.value,
+              chooseReferenceFile: _chooseReferenceFile,
+              transformOptions: _state._transformOptions,
+            ),
+          ),
+        );
       // I-213: what the canvas is shown as while a cut is finished — the
       // session's, shown and never saved ([ShiageView]); what its checks
       // look at named as the eyedropper names its own.
@@ -987,18 +1022,31 @@ class _WorkspaceTabs {
           locked: locked,
           minContentWidth: EditorWorkspace.panelLeastWidth,
           minContentHeight: StopwatchPanel.minContentHeight,
-          builder: (context) => StopwatchPanel(
-            clock: _state._stopwatch,
-            rate: () => session.projectSettings.projectFrameRate,
-            gates: Listenable.merge([
-              toolbarGateNews(session),
-              session.standing.workingPanelListenable,
-            ]),
-            canApply: () => workingPanelContextOf(session).canSetComma,
-            onApply: (frames) => workingPanelContextOf(
-              session,
-              waitIn: context,
-            ).setComma(frames),
+          sill: (context) => PanelSill(
+            keyValue: 'stopwatch',
+            settings: () => StopwatchUnit.values.asFlyoutChoices(
+              current: _state._stopwatchUnit.value,
+              keyPrefix: 'stopwatch-unit-',
+              labelOf: (unit) => unit.label,
+              onPicked: _state._setStopwatchUnit,
+            ),
+          ),
+          builder: (context) => ValueListenableBuilder<StopwatchUnit>(
+            valueListenable: _state._stopwatchUnit,
+            builder: (context, unit, _) => StopwatchPanel(
+              clock: _state._stopwatch,
+              rate: () => session.projectSettings.projectFrameRate,
+              unit: unit,
+              gates: Listenable.merge([
+                toolbarGateNews(session),
+                session.standing.workingPanelListenable,
+              ]),
+              canApply: () => workingPanelContextOf(session).canSetComma,
+              onApply: (frames) => workingPanelContextOf(
+                session,
+                waitIn: context,
+              ).setComma(frames),
+            ),
           ),
         );
       // I-2: the tool's sizes as buttons — its own preset rack now, not the
@@ -1613,7 +1661,7 @@ class _WorkspaceTabs {
         onRelinkMissing: () => runMediaRelinkFlow(context, session),
         onRemoveAsset: pool.removeMediaAsset,
         onPromoteAsset: pool.promoteMediaAssetIntoProject,
-        onExportAssetWav: (asset) => _state._exportAssetWav(context, asset),
+        onExportAssets: (files) => _state._exportPoolFiles(context, files),
         onOpenAsset: _openPoolAsset,
         onOpenAssetInSubViewer: _openPoolAssetInTheSubViewer,
         onPlaceAsset: _placePoolAsset,

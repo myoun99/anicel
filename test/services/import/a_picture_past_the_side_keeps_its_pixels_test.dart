@@ -745,7 +745,11 @@ void main() {
         const CanvasSize(width: 100, height: 20),
       );
       final cel = s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        s.brushFrameKeyForCut(cut, row.id, row.frames.single.id),
+        s.brushFrameKeyForCut(
+          cut,
+          row.id,
+          PictureId.first(row.frames.single.id),
+        ),
       );
       expectSamePixels(
         bitmapSurfaceRegionPixels(

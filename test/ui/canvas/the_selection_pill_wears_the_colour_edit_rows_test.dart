@@ -86,7 +86,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         a,
-        FrameId('${a.value}-0'),
+        PictureId.first(FrameId('${a.value}-0')),
       );
 
   BitmapSurface surfaceOf(EditorSessionManager session) =>

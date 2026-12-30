@@ -45,7 +45,7 @@ class TimesheetInkController extends SheetInkController<Null> {
     trackId: timesheetInkTrackId,
     cutId: CutId('timesheet-ink-init'),
     layerId: timesheetInkPageLayerId,
-    frameId: FrameId('timesheet-ink-init'),
+    pictureId: PictureId.first(FrameId('timesheet-ink-init')),
   );
 
   final InkPlaneSlot _page;

@@ -38,7 +38,9 @@ import '../../services/commands/link_mirror.dart'
 import '../../services/commands/update_layer_attach_folds_command.dart';
 import '../../services/commands/update_layer_collapsed_command.dart';
 import '../../models/cut_position.dart' show cutPositionOf;
-import '../../services/project_lookup.dart' show cutIdOfLayer;
+import '../../services/project_lookup.dart'
+    show cutIdOfLayer, layerAnywhereOrNull;
+import '../timeline/number_lane.dart' show expressionLaneOf;
 import 'playback_rig.dart';
 import 'rail_view.dart';
 import 'active_cut_controllers.dart';
@@ -899,17 +901,29 @@ class Standing {
       }
       return;
     }
+    final effects =
+        layerAnywhereOrNull(
+          _project.repository.requireProject(),
+          layerId,
+        )?.effects ??
+        const [];
+    // A lane's text is a row of its own under it, and heads none.
+    final texted = expressionLaneOf(laneId);
+    final header = texted ?? laneId;
+    bool isInside(TimelineRowAddress address, LayerId row) => texted == null
+        ? currentRowIsInsideGroup(address, row, laneId, effects: effects)
+        : address == LaneRowAddress(row, laneId);
     handOffOnFold(
-      swallower: LaneRowAddress(layerId, laneId),
-      vanished: (address) => currentRowIsInsideGroup(address, layerId, laneId),
+      swallower: LaneRowAddress(layerId, header),
+      vanished: (address) => isInside(address, layerId),
     );
     // …and a group the storyboard's row draws shuts there too (I-73 ④ⓔ):
     // its header swallows the members you stood in.
     final shown = _storyboardRowShowing(layerId);
     if (shown != null) {
       handOffOnFold(
-        swallower: LaneRowAddress(shown, laneId),
-        vanished: (address) => currentRowIsInsideGroup(address, shown, laneId),
+        swallower: LaneRowAddress(shown, header),
+        vanished: (address) => isInside(address, shown),
         panel: WorkingPanel.storyboard,
       );
     }
@@ -950,7 +964,11 @@ class Standing {
   /// (near-miss-copies-in-the-timeline-and-conte ③, 2026-12-04).
   (TrackId, Cut)? _homeOf(LayerId layerId) {
     final model = _project.repository.requireProject();
-    final cutId = cutIdOfLayer(model, layerId);
+    final cutId = cutIdOfLayer(
+      model,
+      layerId,
+      standing: _timeline.editingSession.activeCutId,
+    );
     final home = cutId == null ? null : cutPositionOf(model, cutId);
     return home == null ? null : (home.track.id, home.cut);
   }
@@ -1701,7 +1719,11 @@ class Standing {
     final repository = _project.repository;
     final project = repository.requireProject();
     // A folder and a base stand in a cut; a row no cut holds folds nothing.
-    final cutId = cutIdOfLayer(project, row);
+    final cutId = cutIdOfLayer(
+      project,
+      row,
+      standing: _timeline.editingSession.activeCutId,
+    );
     if (cutId == null) {
       return;
     }

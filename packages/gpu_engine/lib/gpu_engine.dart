@@ -518,6 +518,18 @@ class GpuEngine {
   /// (tool/release_build.sh): the app compiles for its device's model.
   static void compileShadersAs(int? model) => rust.compileShadersAs(model ?? 0);
 
+  /// Test seam: has each engine opened from now on wait [limit] for each
+  /// answer of its driver's; null, the app's own (rust/src/device.rs,
+  /// `gpu_engine_debug_opens_within` has why a test run asks for more).
+  /// Said by the app's opener, which opens a test's engines too.
+  static void debugOpensWithin(Duration? limit) =>
+      rust.debugOpensWithin(limit?.inSeconds ?? 0);
+
+  /// How long an engine opened now waits for each answer of its driver's.
+  @visibleForTesting
+  static Duration get debugOpenLimit =>
+      Duration(seconds: rust.debugOpenLimit());
+
   /// 🚨Asked only through [_Held.ofIt], as a pool and a screen are: what
   /// still holds this engine once it is closed — a picture made on it, a
   /// told answer on its way — is refused by name, and reads no freed
@@ -641,9 +653,10 @@ class GpuEngine {
   void givePicturesBackPast(int mostIdle) =>
       rust.picturesGiveBack(_engine, mostIdle);
 
-  /// How long after the last compose handed to an engine the hand is
-  /// taken to rest: the engine then lets go of the buffers its composes
-  /// ran in and its shows were drawn through, kept for the next
+  /// How long after the last compose handed to an engine, or the last of
+  /// an export's frames, the hand is taken to rest: the engine then lets go
+  /// of the buffers its composes ran in, its shows were drawn through and
+  /// its exports made their frames in, kept for the next
   /// (rust/src/kernels/composite/spares.rs,
   /// `gpu_engine_pictures_rest`). Null where no launch said so — a
   /// test's engine arms no timer, which a widget test's clock would not
@@ -655,17 +668,20 @@ class GpuEngine {
   /// one compose to the next is kept through no rest.
   static Duration? restsAfter;
 
-  /// What lets go once the hand rests ([_composed]).
+  /// What lets go once the hand rests ([_handAtWork]).
   Timer? _atRest;
 
   /// A compose was handed over — [GpuComposite.run], [GpuComposite.show],
   /// [GpuScreen.compose], [GpuScreen.composeOver] — or a move, which keeps
   /// a buffer as they do ([GpuComposite.move]), or a stack shown with a
-  /// buffer opened ([GpuScreen.showStack]): a hand is at work,
+  /// buffer opened ([GpuScreen.showStack]), or a frame of an export: shot
+  /// ([surfaceOfAShot]), made ([GpuExport.blank], [GpuExport.shot]),
+  /// converted, read back
+  /// ([GpuReadout.mapping]) — each takes a buffer kept: a hand is at work,
   /// and rests once none is for [restsAfter]. The engine takes the rest
   /// in turn behind what it was handed before, this isolate waiting for
   /// none of it.
-  void _composed() {
+  void _handAtWork() {
     final rest = restsAfter;
     if (rest == null) {
       return;
@@ -674,7 +690,7 @@ class GpuEngine {
     _atRest = Timer(rest, _rests);
   }
 
-  /// The hand rests ([_composed]): the engine lets go of what its
+  /// The hand rests ([_handAtWork]): the engine lets go of what its
   /// composes kept and folds its pictures' tiles, and tells this isolate
   /// once those folds are through ([_rested]).
   void _rests() =>
@@ -707,7 +723,7 @@ class GpuEngine {
   static bool get debugPicturesWeighedAgainIsHeard =>
       _picturesWeighedAgain.isHeard;
 
-  /// Test seam: whether a rest is on its way ([_composed]).
+  /// Test seam: whether a rest is on its way ([_handAtWork]).
   @visibleForTesting
   bool get debugRestOnItsWay => _atRest?.isActive ?? false;
 
@@ -1052,14 +1068,37 @@ class GpuEngine {
     int height, {
     required bool bgra,
     bool asTheDriverChooses = false,
-  }) {
-    final surface = rust.surfaceNew(
-      _engine,
+  }) => _surfaceOrWhy(
+    rust.surfaceNew(_engine, width, height, bgra, !asTheDriverChooses),
+    width,
+    height,
+    bgra: bgra,
+    asTheDriverChooses: asTheDriverChooses,
+  );
+
+  /// A texture of [width] × [height] 8-bit texels, BGRA when [bgra], for a
+  /// frame to be shown on and made of ([GpuExport.shot]), which
+  /// nothing else shows: one of the engine's own, kept from the last shot
+  /// of the size while a hand is at work ([restsAfter]). What lies on it is
+  /// what that shot left: a frame is shown over all of it.
+  GpuSurface surfaceOfAShot(int width, int height, {required bool bgra}) {
+    _handAtWork();
+    return _surfaceOrWhy(
+      rust.surfaceOfAShot(_engine, width, height, bgra),
       width,
       height,
-      bgra,
-      !asTheDriverChooses,
+      bgra: bgra,
+      asTheDriverChooses: false,
     );
+  }
+
+  GpuSurface _surfaceOrWhy(
+    Pointer<rust.Surface> surface,
+    int width,
+    int height, {
+    required bool bgra,
+    required bool asTheDriverChooses,
+  }) {
     if (surface == nullptr) {
       throw GpuRefused(_lastError());
     }
@@ -3583,6 +3622,51 @@ enum GpuColourLaw {
   /// The picture's colours as OKLab has them (`in_lab.wgsl`), what [edges]
   /// goes by: OKLab's 514.
   inLab,
+
+  /// A soft line of two colours over it, or an ellipse's outline
+  /// (`beam.wgsl`): 18 words, then 65 that tell its edge and five for each
+  /// of 64 lines.
+  beam,
+
+  /// A colour under it (`solid.wgsl`): 8 words.
+  solid,
+
+  /// Its inks moved by which groups of colours it belongs to
+  /// (`selective.wgsl`): one word, OKLab's 514, then 57 of moves.
+  selective,
+
+  /// Clouds over a pixel by where it lies (`clouds.wgsl`): 9 words, then
+  /// fourteen for each of twenty noises.
+  clouds,
+
+  /// Each pixel read from where a noise pushes it (`blur/stirred.wgsl`): 15
+  /// words, then fourteen for each of ten noises.
+  stirred,
+
+  /// How deep within its picture each pixel lies, as an alpha
+  /// (`blur/depth.wgsl`), a step of it: 4 words.
+  depth,
+
+  /// How much of each pixel its picture covers, as an alpha
+  /// (`blur/covered.wgsl`): 1 word.
+  covered,
+
+  /// The picture bent as bicubic patches (`blur/warped.rs`): 10 words, then
+  /// where those end and the places they are drawn by as doubles, each its low
+  /// word first.
+  warped,
+
+  /// Cells over a pixel by where it lies (`cells.wgsl`): 11 words, then
+  /// thirteen of a lattice.
+  cells,
+
+  /// Lines of one colour over a pixel by where it lies, round a middle or
+  /// along one way (`streaks.wgsl`): 19 words, then thirteen of a lattice.
+  streaks,
+
+  /// A halftone of a pixel (`screened.wgsl`): 6 words, then the 257 heights
+  /// its dots stand over and thirteen of each of three lattices.
+  screened,
 }
 
 /// A law by which an effect chain lays what an op put with what an op before
@@ -3622,6 +3706,11 @@ enum GpuLaysLaw {
   /// — a [GpuColourLaw.height], softened — says (`blur/relief.wgsl`): 4
   /// words, then the paper's left, top, right and bottom.
   relief,
+
+  /// The picture eaten into from its edges, as far as clouds say, by how
+  /// deep what was put has each pixel lie (`blur/rough.wgsl`): 16 words, then
+  /// fourteen for each of twenty noises.
+  rough,
 }
 
 /// A law by which another row's picture tells an effect chain what each pixel
@@ -3630,7 +3719,7 @@ enum GpuLaysLaw {
 /// ⚠️In the engine's order (rust/src/kernels/effects/blur/told.rs,
 /// `Told::named`): the number it is named by is the place here.
 enum GpuToldLaw {
-  /// It read from as far off as the row says (`blur/displaced.wgsl`): 9
+  /// It read from as far off as the row says (`blur/displaced.wgsl`): 11
   /// words.
   displaced,
 
@@ -3642,7 +3731,7 @@ enum GpuToldLaw {
   /// (`blur/textured.wgsl`): 7 words, then its light's 257.
   textured,
 
-  /// It blurred as far as the row is bright (`blur/compound.rs`): 6 words.
+  /// It blurred as far as the row is bright (`blur/compound.rs`): 7 words.
   blurred,
 }
 
@@ -5028,7 +5117,7 @@ class GpuComposite implements _OfAnEngine {
         _rect(arena, extent),
       );
     });
-    _engine._composed();
+    _engine._handAtWork();
     if (out == nullptr) {
       throw GpuRefused(_lastError());
     }
@@ -5054,7 +5143,7 @@ class GpuComposite implements _OfAnEngine {
         _rect(arena, extent),
       ),
     );
-    _engine._composed();
+    _engine._handAtWork();
     return _engine.done();
   }
 
@@ -5078,7 +5167,7 @@ class GpuComposite implements _OfAnEngine {
         _edges(arena, rect),
       ),
     );
-    _engine._composed();
+    _engine._handAtWork();
     return _checked(passes);
   }
 
@@ -5107,7 +5196,7 @@ class GpuComposite implements _OfAnEngine {
       dx,
       dy,
     );
-    _engine._composed();
+    _engine._handAtWork();
   }
 
   /// Lays [picture] — [pool]'s tiles over a box of canvas tiles as
@@ -5117,7 +5206,8 @@ class GpuComposite implements _OfAnEngine {
   /// [mode], under [mask] if any, each result in a fresh slot of [cel] of
   /// [pool], inked: a picture the engine drew landed as a cel's own, with
   /// no wait for the GPU — what nothing compares ([GpuStroke.land]
-  /// unasked). As many of [asks], the first, as [pool] has room for.
+  /// unasked) —, the engine's turn waited for ([landOnItsWay] waits for
+  /// none). As many of [asks], the first, as [pool] has room for.
   List<GpuLanded> land(
     GpuPool pool,
     int cel,
@@ -5148,6 +5238,56 @@ class GpuComposite implements _OfAnEngine {
       changes,
       inks,
     ),
+  );
+
+  /// [land] with no wait for the engine's turn, as [GpuStroke.landOnItsWay]
+  /// is to a stroke's: the slots are given here, and [picture] laid in them
+  /// on the engine's thread, read as it lies now — its tiles may be let go
+  /// at once (rust/src/kernels/dab/abi.rs,
+  /// `gpu_engine_tiles_land_unwaited`, has why) — under [mask]'s bytes, a
+  /// byte a pixel row after row as a [GpuMask] is made of, which would wait
+  /// for that turn itself. [unput] is called where it was not put.
+  List<GpuLanded> landOnItsWay(
+    GpuPool pool,
+    int cel,
+    ({int x0, int y0, int columns, int rows, List<GpuTile?> tiles}) picture,
+    List<GpuTileAsk> asks, {
+    int opacity = 65535,
+    required int mode,
+    ({Uint8List bytes, int left, int top, int width, int height})? mask,
+    required void Function() unput,
+  }) => _landed(
+    asks,
+    (arena, coordinates, under, places, changes, inks) =>
+        _putsOnTheirWay.handing(
+          unput,
+          (number) => rust.tilesLandUnwaited(
+            _engine._engine,
+            _composite,
+            _engine._its(pool)._pool,
+            cel,
+            picture.x0,
+            picture.y0,
+            picture.columns,
+            picture.rows,
+            _tileWords(arena, picture.columns, picture.rows, picture.tiles),
+            coordinates,
+            under,
+            asks.length,
+            opacity,
+            mode,
+            mask == null ? nullptr : _bytes(arena, mask.bytes),
+            mask?.left ?? 0,
+            mask?.top ?? 0,
+            mask?.width ?? 0,
+            mask?.height ?? 0,
+            places,
+            changes,
+            inks,
+            _putsOnTheirWay.told,
+            number,
+          ),
+        ),
   );
 
   /// Frees the executor; before its engine is closed.
@@ -5322,10 +5462,80 @@ class GpuUnder implements _OfAnEngine {
     (_, came, so) => came.complete(so),
   );
 
+  /// A small picture over what is shown on it, seen nowhere yet. ⛔Refused
+  /// where the platform lays none there ([GpuRefused]).
+  GpuOver over() => GpuOver._(this);
+
   /// Frees it, behind what it was shown before.
   void free() {
     _unfreed.remove(this);
     rust.underFree(_given.letGo());
+  }
+}
+
+/// A small picture over the one a [GpuUnder] shows, seen where that is
+/// (rust/src/platform/under.rs, `gpu_engine_under_over`): moved by itself,
+/// nothing drawn for it and in no frame of Flutter's.
+class GpuOver implements _OfAnEngine {
+  GpuOver._(GpuUnder under)
+    : _engine = under._engine,
+      _given = _Held(_made(under), _name) {
+    _unfreed.add(this);
+  }
+
+  static Pointer<rust.Over> _made(GpuUnder under) {
+    final made = rust.underOver(under._engine._engine, under._given.ofIt);
+    if (made == nullptr) {
+      throw GpuRefused(_lastError());
+    }
+    return made;
+  }
+
+  static const String _name = 'a picture over the one beneath the window';
+
+  @override
+  final GpuEngine _engine;
+
+  final _Held<rust.Over> _given;
+
+  static final _unfreed = <GpuOver>{};
+
+  /// How many are not freed ([GpuUnder.debugLive]).
+  @visibleForTesting
+  static int get debugLive => _unfreed.length;
+
+  /// [texels] — [width] by [height] of them, four bytes each, their colours
+  /// times their alpha — is the picture from here on, wherever it stands.
+  /// Waited for by none; a failure is told by the next [GpuEngine.done].
+  void lays(Uint8List texels, int width, int height) {
+    if (texels.length != width * height * 4 || texels.isEmpty) {
+      throw ArgumentError.value(
+        texels.length,
+        'texels',
+        'the bytes of a picture $width by $height',
+      );
+    }
+    rust.overLays(
+      _engine._engine,
+      _given.ofIt,
+      texels.address,
+      width,
+      height,
+    );
+  }
+
+  /// Its corner at ([x], [y]) of the window's own pixels, from the
+  /// compositor's next frame on. Whether the compositor took it.
+  bool stands(int x, int y) => rust.overStands(_given.ofIt, x, y);
+
+  /// It is seen no more, till it [stands] somewhere again. Whether the
+  /// compositor took it.
+  bool goes() => rust.overGoes(_given.ofIt);
+
+  /// Frees it, behind what it was laid before.
+  void free() {
+    _unfreed.remove(this);
+    rust.overFree(_given.letGo());
   }
 }
 
@@ -5404,7 +5614,7 @@ class GpuScreen implements _OfAnEngine {
         _rect(arena, changed),
       ),
     );
-    _engine._composed();
+    _engine._handAtWork();
     return _engine.done();
   }
 
@@ -5429,7 +5639,7 @@ class GpuScreen implements _OfAnEngine {
         _rect(arena, fresh),
       ),
     );
-    _engine._composed();
+    _engine._handAtWork();
     return _engine.done();
   }
 
@@ -5533,7 +5743,7 @@ class GpuScreen implements _OfAnEngine {
     // the hand rests (rust/src/kernels/composite/spares.rs) — drawn from
     // [sheets], what it is drawn through; by the walk, what it runs in.
     if (steps.any((step) => step is GpuShowOpen)) {
-      engine._composed();
+      engine._handAtWork();
     }
   }
 
@@ -5831,29 +6041,30 @@ Uint8List _compositedPixels(
 
 /// The export's conversions of a frame as the screen shows it, on the GPU
 /// before its readback (gpu-export-path ①), each pass compiled where it
-/// is first asked. A frame is a [GpuShown] ([shown]); the picture is its
+/// is first asked. A frame is a [GpuShown] ([shot]); the picture is its
 /// width × height from the frame's top-left pixel.
+///
+/// 🚨NONE OF ITS VERBS WAITS FOR THE ENGINE'S THREAD, so none throws by what
+/// the engine refuses: a frame refused is told by what reads it — the
+/// readout's rows ([GpuReadout.rows]) — and by [GpuShown.standing], which a
+/// maker asks before it hands its frame on (rust/src/kernels/export/abi.rs
+/// has why, card the-ui-isolate-still-waits-for-the-gpu-in-places).
 class GpuExport implements _OfAnEngine {
   /// The export's passes on [engine], none compiled yet.
   GpuExport(GpuEngine engine)
     : _engine = engine,
       _given = _Held(rust.exportNew(engine._engine), 'an export');
 
-  /// The export's passes on [engine], compiled off this isolate for the
-  /// frames it makes and for frames shown on surfaces laid [bgra] or not:
-  /// no frame's first lay, and no file's first conversion of any kind,
+  /// The export's passes on [engine], compiled off this isolate: no
+  /// frame's first lay, and no file's first conversion of any kind,
   /// compiles where it is asked (🗣️관제 2026-11-10 18:14,
   /// gpu-canonical-store ⑦).
-  static Future<GpuExport> opening(
-    GpuEngine engine, {
-    required bool bgra,
-  }) async {
+  static Future<GpuExport> opening(GpuEngine engine) async {
     final export = GpuExport(engine);
     await _compiledOff<Void>(
       engine,
       _Bundle.exportWarm,
       of: engine._its(export)._export,
-      flag: bgra,
     );
     return export;
   }
@@ -5866,37 +6077,61 @@ class GpuExport implements _OfAnEngine {
   /// The engine its frames are made on.
   GpuEngine get engine => _engine;
 
-  /// The picture of [width] × [height] from the top-left pixel of
-  /// [surface] — a frame as the screen shows it, premultiplied — copied on
-  /// the GPU for the conversions: what the canvas shows is what a file is
-  /// made of, and nothing crosses to the CPU before a writer's bytes.
-  GpuShown shown(GpuSurface surface, int width, int height) {
-    final shown = rust.exportShown(
-      _engine._engine,
-      _engine._its(surface)._surface,
-      width,
-      height,
-    );
-    if (shown == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    return GpuShown._(this, shown, width, height);
-  }
-
   /// A [width] × [height] frame this export makes, laid with [ground] —
   /// straight RGBA8, A<<24|B<<16|G<<8|R; an alpha of 0 leaves it clear —
   /// for pictures to be laid over ([lay]): a frame's last picture made on
   /// the engine, which the conversions read as they read a frame shown.
-  GpuShown blank(int width, int height, {int ground = 0}) => _shownOrWhy(
-    rust.exportBlank(_export, _engine._engine, width, height, ground),
-    width,
-    height,
-  );
+  GpuShown blank(int width, int height, {int ground = 0}) {
+    _engine._handAtWork();
+    return GpuShown._(
+      this,
+      rust.exportBlank(_export, _engine._engine, width, height, ground),
+      width,
+      height,
+    );
+  }
+
+  /// The picture of [width] × [height] from the top-left pixel of
+  /// [surface], a shot's ([GpuEngine.surfaceOfAShot]) — a frame as the
+  /// screen shows it, premultiplied — laid over [ground] ([blank]'s): a
+  /// frame this export makes, for more to be laid over it and for the
+  /// conversions — what the canvas shows is what a file is made of, and
+  /// nothing crosses to the CPU before a writer's bytes. Each pixel takes
+  /// of the picture what [cover] says, all of it where there is none, and
+  /// only within the pixels [within] names ([lay]).
+  GpuShown shot(
+    GpuSurface surface,
+    int width,
+    int height, {
+    int ground = 0,
+    GpuCover? cover,
+    (int, int, int, int)? within,
+  }) {
+    _engine._handAtWork();
+    return GpuShown._(
+      this,
+      using(
+        (arena) => rust.exportShot(
+          _export,
+          _engine._engine,
+          _engine._its(surface)._surface,
+          width,
+          height,
+          ground,
+          cover == null ? nullptr : _engine._its(cover)._cover,
+          _rectOrNull(arena, within),
+        ),
+      ),
+      width,
+      height,
+    );
+  }
 
   /// [rgba] — [width] × [height] premultiplied pixels, four bytes each,
   /// red first, row after row — on the GPU, to lay over a frame ([lay]):
   /// what the app rasters of what it draws over one.
-  GpuShown upload(Uint8List rgba, int width, int height) => _shownOrWhy(
+  GpuShown upload(Uint8List rgba, int width, int height) => GpuShown._(
+    this,
     using(
       (arena) => rust.exportUpload(
         _engine._engine,
@@ -5913,8 +6148,9 @@ class GpuExport implements _OfAnEngine {
   /// [alpha] — a byte for each of [width] × [height] pixels, row after
   /// row — on the GPU as a frame's cover ([lay]): how much of what is laid
   /// each pixel takes.
-  GpuCover cover(Uint8List alpha, int width, int height) {
-    final cover = using(
+  GpuCover cover(Uint8List alpha, int width, int height) => GpuCover._(
+    _engine,
+    using(
       (arena) => rust.exportCover(
         _engine._engine,
         _bytes(arena, alpha),
@@ -5922,18 +6158,15 @@ class GpuExport implements _OfAnEngine {
         width,
         height,
       ),
-    );
-    if (cover == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    return GpuCover._(_engine, cover);
-  }
+    ),
+  );
 
   /// Lays [source], its top-left at ([x], [y]) of [onto], over [onto] at
   /// [opacity] — 65535 whole, as a plan lays a row — each pixel taking of
   /// it what [cover] says, all of it where there is none, and only within
   /// the pixels [within] names — [left, top, right, bottom) — where it
-  /// does; and submits the work. [onto] is a frame [blank] made.
+  /// does; and submits the work. [onto] is a frame [blank] made, refused
+  /// from here on where this is ([GpuShown.standing]).
   void lay(
     GpuShown onto,
     GpuShown source, {
@@ -5942,19 +6175,17 @@ class GpuExport implements _OfAnEngine {
     int opacity = 65535,
     GpuCover? cover,
     (int, int, int, int)? within,
-  }) => _laid(
-    using(
-      (arena) => rust.exportLay(
-        _export,
-        _engine._engine,
-        _engine._its(onto)._shown,
-        _engine._its(source)._shown,
-        x,
-        y,
-        opacity,
-        cover == null ? nullptr : _engine._its(cover)._cover,
-        _rectOrNull(arena, within),
-      ),
+  }) => using(
+    (arena) => rust.exportLay(
+      _export,
+      _engine._engine,
+      _engine._its(onto)._shown,
+      _engine._its(source)._shown,
+      x,
+      y,
+      opacity,
+      cover == null ? nullptr : _engine._its(cover)._cover,
+      _rectOrNull(arena, within),
     ),
   );
 
@@ -5966,37 +6197,28 @@ class GpuExport implements _OfAnEngine {
     int opacity = 65535,
     GpuCover? cover,
     (int, int, int, int)? within,
-  }) => _laid(
-    using(
-      (arena) => rust.exportLayColour(
-        _export,
-        _engine._engine,
-        _engine._its(onto)._shown,
-        colour,
-        opacity,
-        cover == null ? nullptr : _engine._its(cover)._cover,
-        _rectOrNull(arena, within),
-      ),
+  }) => using(
+    (arena) => rust.exportLayColour(
+      _export,
+      _engine._engine,
+      _engine._its(onto)._shown,
+      colour,
+      opacity,
+      cover == null ? nullptr : _engine._its(cover)._cover,
+      _rectOrNull(arena, within),
     ),
   );
 
   /// What [frame] — one [blank] made — holds, to read back: its
   /// premultiplied RGBA, red first, row after row with nothing between.
-  GpuReadout read(GpuShown frame) =>
-      _readout(rust.exportRead(_engine._engine, _engine._its(frame)._shown));
-
-  GpuShown _shownOrWhy(Pointer<rust.Shown> shown, int width, int height) {
-    if (shown == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    return GpuShown._(this, shown, width, height);
-  }
-
-  void _laid(bool laid) {
-    if (!laid) {
-      throw GpuRefused(_lastError());
-    }
-  }
+  GpuReadout read(GpuShown frame) => _readout(
+    rust.exportRead(
+      _engine._engine,
+      _engine._its(frame)._shown,
+      frame.width,
+      frame.height,
+    ),
+  );
 
   /// The picture of [width] × [height] in [frame] as an encoder's NV12
   /// frame of [frameWidth] × [frameHeight], rows [stride] bytes apart —
@@ -6059,8 +6281,8 @@ class GpuExport implements _OfAnEngine {
   );
 
   /// Whether every pixel of the picture of [width] × [height] in [frame]
-  /// is opaque, once the GPU is done.
-  bool opaque(GpuShown frame, int width, int height) {
+  /// is opaque.
+  Future<bool> opaque(GpuShown frame, int width, int height) async {
     final readout = _readout(
       rust.exportOpaque(
         _export,
@@ -6070,25 +6292,8 @@ class GpuExport implements _OfAnEngine {
         height,
       ),
     );
-    try {
-      return using((arena) {
-        final word = arena<Uint8>(4);
-        readout
-          ..map()
-          ..rows(
-            word,
-            offset: 0,
-            stride: 4,
-            rowBytes: 4,
-            rows: 1,
-            dstStride: 4,
-          );
-        final answer = ByteData.sublistView(word.asTypedList(4));
-        return answer.getUint32(0, Endian.little) == 255;
-      });
-    } finally {
-      readout.free();
-    }
+    final word = await readout.take();
+    return ByteData.sublistView(word).getUint32(0, Endian.little) == 255;
   }
 
   /// The rows of a PNG of the picture of [width] × [height] in [frame],
@@ -6117,15 +6322,23 @@ class GpuExport implements _OfAnEngine {
     ),
   );
 
-  /// [pngRgba] for a PNG of three bytes a pixel, from [rgb] — what
-  /// [overGround] put for the same picture, which stays on the GPU.
-  GpuReadout pngRgb(GpuReadout rgb, int width, int height) => _readout(
-    rust.exportPngRgb(
+  /// [pngRgba] of the bytes [source] was put for the same picture, which
+  /// stay on the GPU, [pixelBytes] a pixel: three, what [overGround] put;
+  /// four, what [read] did — the frame's colour as it keeps it, multiplied
+  /// by its alpha.
+  GpuReadout pngOf(
+    GpuReadout source,
+    int width,
+    int height, {
+    required int pixelBytes,
+  }) => _readout(
+    rust.exportPngOf(
       _export,
       _engine._engine,
-      _engine._its(rgb)._readout,
+      _engine._its(source)._readout,
       width,
       height,
+      pixelBytes,
     ),
   );
 
@@ -6158,9 +6371,7 @@ class GpuExport implements _OfAnEngine {
   static int nv12RowBytes(int width) => (width + 3) & ~3;
 
   GpuReadout _readout(Pointer<rust.Readout> readout) {
-    if (readout == nullptr) {
-      throw GpuRefused(_lastError());
-    }
+    _engine._handAtWork();
     return GpuReadout._(_engine, readout);
   }
 
@@ -6168,8 +6379,8 @@ class GpuExport implements _OfAnEngine {
   void free() => rust.exportFree(_given.letGo());
 }
 
-/// A frame as the screen shows it, copied on the GPU for the export's
-/// conversions ([GpuExport.shown]).
+/// A frame as the screen shows it, on the GPU for the export's conversions
+/// ([GpuExport.shot]).
 class GpuShown implements _OfAnEngine {
   GpuShown._(this.export, Pointer<rust.Shown> shown, this.width, this.height)
     : _given = _Held(shown, 'a shown frame');
@@ -6196,7 +6407,34 @@ class GpuShown implements _OfAnEngine {
   final int width;
   final int height;
 
-  /// Frees the copy; before its engine is closed.
+  /// Ends once the engine's thread has made it and laid on it what was
+  /// asked till now, and throws by why where any of that was refused. This
+  /// isolate waits for none of it, and none of it waits for the GPU.
+  ///
+  /// 🚨WHO MAKES A FRAME FOR ANOTHER ASKS THIS BEFORE HANDING IT ON: a frame
+  /// refused is shot again, left out of its film or kept by nothing where
+  /// its maker throws (`frameOnTheEngine`, `RefusedFramesOfARun.past`,
+  /// `HeldPictures`), and by the time a writer reads it none of them is
+  /// there to hear.
+  Future<void> standing() async {
+    final ended = Completer<void>();
+    rust.exportStandsThen(
+      _engine._engine,
+      _shown,
+      _stands.told,
+      _stands.kept(ended),
+    );
+    await ended.future;
+    if (!rust.exportStands(_shown)) {
+      throw GpuRefused(_lastError());
+    }
+  }
+
+  static final _stands = _Told<Completer<void>>(
+    (_, ended, _) => ended.complete(),
+  );
+
+  /// Frees it; before its engine is closed.
   void free() => rust.exportShownFree(_given.letGo());
 }
 
@@ -6217,6 +6455,15 @@ class GpuCover implements _OfAnEngine {
 
 /// What a conversion put: on the GPU until it is mapped, then copied row
 /// by row straight into wherever its writer takes it.
+///
+/// 🚨THERE IS NO WAY TO ITS BYTES THAT WAITS FOR THE GPU HERE: each read
+/// is told once a thread of the engine's has waited ([mapping]). ↩️Till
+/// 2026-12-28 a read mapped where it was asked, and every one of an
+/// export's and a panel's but an animated PNG's stood the app's isolate:
+/// 🔬11 ms a picture of 1920 × 1080 on Surface, eight of them at each
+/// press of the export window's Image tab (card the-export-windows-image-
+/// tab-stands-the-app-a-third-of-a-second; 🗣️유저: 「멈칫은 최대한
+/// 근본적으로 해결되면 좋겠어」).
 class GpuReadout implements _OfAnEngine {
   GpuReadout._(this._engine, Pointer<rust.Readout> readout)
     : _given = _Held(readout, 'a readout');
@@ -6236,77 +6483,84 @@ class GpuReadout implements _OfAnEngine {
 
   /// All the bytes of it its writer takes, mapped and copied out as they
   /// lie.
-  Uint8List copy() => copyRows(stride: bytes, rowBytes: bytes, rows: 1);
+  Future<Uint8List> copy() =>
+      copyRows(stride: bytes, rowBytes: bytes, rows: 1);
 
   /// [rows] rows of [rowBytes] — the first at its start, each [stride]
   /// from the last — mapped and copied out one after another with nothing
   /// between: a PNG's filtered rows without the filling that starts each
   /// on a word ([GpuExport.pngRowBytes]).
-  Uint8List copyRows({
+  ///
+  /// Copied straight to where the list keeps them ([_readWhole]). ↩️Into a
+  /// stage zeroed first and out of it again till 2026-12-28: 🔬14.5 ms a
+  /// frame of 2340 × 1654 on Surface where the copy itself is 3.4 (card
+  /// the-export-windows-image-tab-stands-the-app-a-third-of-a-second).
+  Future<Uint8List> copyRows({
     required int stride,
     required int rowBytes,
     required int rows,
-  }) {
-    map();
-    return using((arena) {
-      final count = rowBytes * rows;
-      final into = arena<Uint8>(_held(count));
-      this.rows(
-        into,
-        offset: 0,
-        stride: stride,
-        rowBytes: rowBytes,
-        rows: rows,
-        dstStride: rowBytes,
-      );
-      return Uint8List.fromList(into.asTypedList(count));
-    });
+  }) async => (await mapped()).copyRows(
+    stride: stride,
+    rowBytes: rowBytes,
+    rows: rows,
+  );
+
+  /// Where its bytes lie, once they are mapped ([mapping]): for a worker to
+  /// copy out what it presses, this isolate copying none of it — while the
+  /// readout is not freed.
+  Future<GpuMapped> mapped() async {
+    await mapping();
+    return GpuMapped._(_readout.address, bytes);
+  }
+
+  /// What [work] makes of its bytes, handed where they lie ([mapped]) — and
+  /// the readout freed once it has, or once it could not.
+  Future<T> lent<T>(Future<T> Function(GpuMapped mapped) work) async {
+    try {
+      return await work(await mapped());
+    } finally {
+      free();
+    }
   }
 
   /// [copy], and the readout freed: what a writer takes of one it reads
   /// once.
-  Uint8List take() {
+  Future<Uint8List> take() async {
     try {
-      return copy();
+      return await copy();
     } finally {
       free();
     }
   }
 
   /// The rows of a PNG [width] × [height] of [pixelBytes] a pixel that a
-  /// filter pass put ([GpuExport.pngRgba], [GpuExport.pngRgb],
+  /// filter pass put ([GpuExport.pngRgba], [GpuExport.pngOf],
   /// [GpuExport.pngStraight]) — each its filter's byte and its own, one
   /// after another without the filling that starts each on a word
   /// ([GpuExport.pngRowBytes]) — and the readout freed: what a writer
   /// deflates.
-  Uint8List takePngRows(int width, int height, int pixelBytes) {
+  Future<Uint8List> takePngRows(
+    int width,
+    int height,
+    int pixelBytes,
+  ) async {
     try {
-      return copyRows(
-        stride: GpuExport.pngRowBytes(width, pixelBytes),
-        rowBytes: 1 + width * pixelBytes,
-        rows: height,
-      );
+      return (await mapped()).copyPngRows(width, height, pixelBytes);
     } finally {
       free();
     }
   }
 
-  /// Waits for the GPU and maps its bytes — once: a second call finds
-  /// them mapped.
-  void map() {
-    if (!rust.readoutMap(_engine._engine, _readout)) {
-      throw GpuRefused(_lastError());
-    }
-  }
-
-  /// [map] with no wait on this isolate, which goes on meanwhile: the
-  /// engine's thread waits for the GPU, and this ends once it has
+  /// Maps its bytes — once: a second call finds them mapped — with no
+  /// wait on this isolate, which goes on meanwhile: the engine's thread
+  /// waits for the GPU, and this ends once it has
   /// (rust/src/kernels/export/abi.rs, `gpu_engine_readout_map_then`).
   /// ⚠️It ends the same where the wait was refused — [rows] then throws
   /// by why. Nothing else is asked of it, nor is it freed, till this has
   /// ended.
   Future<void> mapping() {
     debugBeforeMapping?.call();
+    _engine._handAtWork();
     final ended = Completer<void>();
     rust.readoutMapThen(
       _engine._engine,
@@ -6357,6 +6611,59 @@ class GpuReadout implements _OfAnEngine {
   }
 
   void free() => rust.readoutFree(_given.letGo());
+}
+
+/// The bytes of a [GpuReadout] that is mapped ([GpuReadout.mapped]), as any
+/// isolate copies them out: a worker is handed this and no pixels, and
+/// copies what it presses for itself.
+///
+/// 🔬A frame of 2340 × 1654 on its way to its PNG's worker was copied twice
+/// by the isolate the window is drawn on — out of the engine 3.6 ms, into
+/// the message 4.5 — and its next frame waited out both (card
+/// an-exports-frames-take-the-gpus-memory-anew-each, the Surface, release,
+/// 2026-12-30).
+///
+/// ⚠️Good while its readout is not freed: who hands one over keeps the
+/// readout till what it was handed to is done with it ([GpuReadout.lent]).
+final class GpuMapped {
+  const GpuMapped._(this._address, this.bytes);
+
+  final int _address;
+
+  /// The bytes its writer takes ([GpuReadout.bytes]).
+  final int bytes;
+
+  /// All of them, as they lie ([GpuReadout.copy]).
+  Uint8List copy() => copyRows(stride: bytes, rowBytes: bytes, rows: 1);
+
+  /// The rows of a PNG, one after another ([GpuReadout.takePngRows]).
+  Uint8List copyPngRows(int width, int height, int pixelBytes) => copyRows(
+    stride: GpuExport.pngRowBytes(width, pixelBytes),
+    rowBytes: 1 + width * pixelBytes,
+    rows: height,
+  );
+
+  /// [rows] rows of [rowBytes], each [stride] from the last, one after
+  /// another ([GpuReadout.copyRows]).
+  Uint8List copyRows({
+    required int stride,
+    required int rowBytes,
+    required int rows,
+  }) {
+    final copied = _readWhole(
+      rowBytes * rows,
+      (into) => rust.readoutRows(
+        Pointer.fromAddress(_address),
+        0,
+        stride,
+        rowBytes,
+        rows,
+        into,
+        rowBytes,
+      ),
+    );
+    return copied ?? (throw GpuRefused(_lastError()));
+  }
 }
 
 /// The box a tile's ink fills: tile-local, the far edges past the last
@@ -9141,8 +9448,8 @@ abstract final class _LetGoByFlutter {
 }
 
 /// How a plugin's value — four doubles a parameter — becomes the words it
-/// reads; its index is the engine's code (rust/src/kernels/plugin/abi.rs:
-/// WHOLE · FIXED · CHANNELS).
+/// reads, beside the floats it may read them as; its index is the engine's
+/// code (rust/src/kernels/plugin/abi.rs: WHOLE · FIXED · CHANNELS).
 enum GpuPluginValue {
   /// A whole number: a menu's choice, a checkbox's 0 or 1, a layer's slot
   /// or -1.
@@ -9156,8 +9463,9 @@ enum GpuPluginValue {
 }
 
 /// What a plugin is asked with: its values, four doubles a parameter each
-/// read as its kind says, and the moment — the frame's number, its time in
-/// seconds, the frames a second and the output pixels a canvas pixel.
+/// read as its kind says, the moment — the frame's number, its time in
+/// seconds, the frames a second and the output pixels a canvas pixel —,
+/// and how large the paper it draws on is, in output pixels.
 typedef GpuPluginAsked = ({
   Float64List values,
   List<GpuPluginValue> kinds,
@@ -9165,7 +9473,11 @@ typedef GpuPluginAsked = ({
   double time,
   double rate,
   double scale,
+  ({int width, int height}) paper,
 });
+
+/// How far past itself a plugin reads to each side, in output pixels.
+typedef GpuPluginReach = ({int left, int top, int right, int bottom});
 
 /// A GPU fx plugin the device compiled (rust/src/kernels/plugin/abi.rs):
 /// asked its reach on the CPU, run over a picture on the device. Each
@@ -9289,7 +9601,7 @@ class GpuPlugin {
         _doubles(arena, asked.values),
         _kinds(arena, asked.kinds),
         asked.kinds.length,
-        _moment(arena, asked),
+        _at(arena, asked),
         share,
         changed,
         since?.far ?? 0,
@@ -9368,22 +9680,28 @@ class GpuPlugin {
       ..free(run.far);
   }
 
-  /// How far past its input the plugin reaches, in output pixels, for
-  /// [asked] — spending no more than [share] — or why not thrown: a value
-  /// past what the plugin reads, or the reach cut.
-  int reach(GpuPluginAsked asked, {required int share}) => using((arena) {
-    _whole(asked);
-    return _checked(
-      rust.pluginReach(
-        _plugin,
-        _doubles(arena, asked.values),
-        _kinds(arena, asked.kinds),
-        asked.kinds.length,
-        _moment(arena, asked),
-        share,
-      ),
-    );
-  });
+  /// How far past itself the plugin reads, for [asked] — spending no more
+  /// than [share] — or why not thrown: a moment past what the plugin reads,
+  /// or the reach cut.
+  GpuPluginReach reach(GpuPluginAsked asked, {required int share}) =>
+      using((arena) {
+        _whole(asked);
+        final sides = arena<Uint32>(4);
+        final said = rust.pluginReach(
+          _plugin,
+          _doubles(arena, asked.values),
+          _kinds(arena, asked.kinds),
+          asked.kinds.length,
+          _at(arena, asked),
+          share,
+          sides,
+        );
+        if (!said) {
+          throw GpuRefused(_lastError());
+        }
+        final [left, top, right, bottom] = sides.asTypedList(4);
+        return (left: left, top: top, right: right, bottom: bottom);
+      });
 
   /// Throws where [asked] has other than four values a kind: the engine
   /// reads as many as the kinds say.
@@ -9401,12 +9719,14 @@ class GpuPlugin {
           for (final kind in kinds) kind.index,
         ]);
 
-  static Pointer<Double> _moment(Arena arena, GpuPluginAsked asked) =>
+  static Pointer<Double> _at(Arena arena, GpuPluginAsked asked) =>
       _doubles(arena, [
         asked.frame.toDouble(),
         asked.time,
         asked.rate,
         asked.scale,
+        asked.paper.width.toDouble(),
+        asked.paper.height.toDouble(),
       ]);
 
   /// Lets the compiled plugin go; it is asked nothing after.

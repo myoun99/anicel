@@ -48,7 +48,11 @@ void main() {
     final cut = session.requireActiveCut;
     final drawn = cut.layers.firstWhere((layer) => layer.frames.isNotEmpty);
     picture = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, drawn.id, drawn.frames.single.id),
+      session.brushFrameKeyForCut(
+        cut,
+        drawn.id,
+        PictureId.first(drawn.frames.single.id),
+      ),
     )!;
   });
   tearDown(() => session.dispose());
@@ -57,7 +61,7 @@ void main() {
   List<Object?> picturesOf(Cut cut, Layer row) => [
     for (final cel in row.frames)
       session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        session.brushFrameKeyForCut(cut, row.id, cel.id),
+        session.brushFrameKeyForCut(cut, row.id, PictureId.first(cel.id)),
       ),
   ];
 

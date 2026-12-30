@@ -43,11 +43,10 @@ use crate::kernels::composite::abi::{
 use crate::kernels::composite::tests::rig as composite_rig;
 use crate::kernels::composite::{Composited, Lent, TILE_TEXELS};
 use crate::kernels::export::abi::{
-    gpu_engine_export_cover, gpu_engine_export_cover_free, gpu_engine_export_free, gpu_engine_export_new,
-    gpu_engine_export_shown, gpu_engine_export_shown_opaque,
+    gpu_engine_export_blank, gpu_engine_export_cover, gpu_engine_export_cover_free, gpu_engine_export_free,
+    gpu_engine_export_new, gpu_engine_export_shot, gpu_engine_export_shown_opaque,
     gpu_engine_export_shown_free, gpu_engine_readout_free,
 };
-use crate::kernels::export::{Picture, Shown};
 use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::fill::{gpu_engine_fill_free, gpu_engine_fill_new};
 use crate::kernels::flood::abi::{
@@ -76,7 +75,7 @@ use crate::kernels::timeline::grid::abi::{
 use crate::kernels::timeline::wave::abi::{
     gpu_engine_wave_free, gpu_engine_wave_new, gpu_engine_wave_peaks_free, gpu_engine_wave_peaks_new,
 };
-use crate::platform::{Surface, gpu_engine_surface_free, gpu_engine_surface_new};
+use crate::platform::{Surface, gpu_engine_surface_free, gpu_engine_surface_new, gpu_engine_surface_of_a_shot};
 use crate::testing::{an_abi_engine_of_its_own, first_engine, held, last_error};
 
 /// `free` let go of at least `made`'s box on this thread's heap: what the
@@ -125,7 +124,7 @@ fn composited() -> Composited {
 }
 
 /// Each free, by its name, and a box of its own made and let go of.
-fn frees() -> [(&'static str, fn(&'static str)); 47] {
+fn frees() -> [(&'static str, fn(&'static str)); 48] {
     [
         ("gpu_engine_close", |name| {
             gives_back(name, first_engine().clone().boxed(), gpu_engine_close)
@@ -158,6 +157,23 @@ fn frees() -> [(&'static str, fn(&'static str)); 47] {
             {
                 let (made, _window) = crate::platform::under::tests::beneath_a_window(first_engine());
                 gives_back_unwaited(name, first_engine().hands(made), crate::platform::under::gpu_engine_under_free)
+            }
+            // Elsewhere none is ever made.
+            #[cfg(not(windows))]
+            let _ = name;
+        }),
+        ("gpu_engine_over_free", |name| {
+            #[cfg(windows)]
+            {
+                let engine = first_engine();
+                let (under, _window) = crate::platform::under::tests::beneath_a_window(engine);
+                let under = engine.hands(under);
+                // SAFETY: both live, the screen made on the engine.
+                let made = unsafe { crate::platform::under::gpu_engine_under_over(engine, under) };
+                assert!(!made.is_null(), "{}", last_error());
+                gives_back_unwaited(name, made, crate::platform::under::gpu_engine_over_free);
+                // SAFETY: made here, and let go of once.
+                unsafe { crate::platform::under::gpu_engine_under_free(under) };
             }
             // Elsewhere none is ever made.
             #[cfg(not(windows))]
@@ -223,29 +239,41 @@ fn frees() -> [(&'static str, fn(&'static str)); 47] {
             gives_back(name, made, gpu_engine_export_free)
         }),
         ("gpu_engine_readout_free", |name| {
-            let frame = Shown::blank(first_engine(), Picture { width: 1, height: 1 }).expect("a frame");
             // SAFETY: the engine is live.
             let export = unsafe { gpu_engine_export_new(first_engine()) };
+            // SAFETY: both are live, made on the engine.
+            let frame = unsafe { gpu_engine_export_blank(export, first_engine(), 1, 1, 0) };
             // SAFETY: all are live, made on the engine.
-            let made = unsafe { gpu_engine_export_shown_opaque(export, first_engine(), &frame, 1, 1) };
+            let made = unsafe { gpu_engine_export_shown_opaque(export, first_engine(), frame, 1, 1) };
             gives_back_unwaited(name, made, gpu_engine_readout_free);
-            // SAFETY: `export` is live.
-            unsafe { gpu_engine_export_free(export) };
+            // SAFETY: both are live, the frame read by nothing more.
+            unsafe {
+                gpu_engine_export_shown_free(frame);
+                gpu_engine_export_free(export);
+            }
         }),
         ("gpu_engine_export_shown_free", |name| {
-            let surface = a_surface(first_engine());
+            // SAFETY: the engine is live.
+            let surface = unsafe { gpu_engine_surface_of_a_shot(first_engine(), 4, 4, false) };
             assert!(!surface.is_null(), "{name}: {}", last_error());
-            // SAFETY: both are live, made on the engine.
-            let made = unsafe { gpu_engine_export_shown(first_engine(), surface, 4, 4) };
-            gives_back(name, made, gpu_engine_export_shown_free);
-            // SAFETY: `surface` is live.
-            unsafe { gpu_engine_surface_free(surface) };
+            // SAFETY: the engine is live.
+            let export = unsafe { gpu_engine_export_new(first_engine()) };
+            let whole = (std::ptr::null(), std::ptr::null());
+            // SAFETY: all are live, made on the engine.
+            let made =
+                unsafe { gpu_engine_export_shot(export, first_engine(), surface, 4, 4, 0, whole.0, whole.1) };
+            gives_back_unwaited(name, made, gpu_engine_export_shown_free);
+            // SAFETY: both are live, and read by nothing more.
+            unsafe {
+                gpu_engine_surface_free(surface);
+                gpu_engine_export_free(export);
+            }
         }),
         ("gpu_engine_export_cover_free", |name| {
             let alpha = [255u8; 16];
             // SAFETY: the engine is live; `alpha` holds its 16 bytes.
             let made = unsafe { gpu_engine_export_cover(first_engine(), alpha.as_ptr(), 16, 4, 4) };
-            gives_back(name, made, gpu_engine_export_cover_free)
+            gives_back_unwaited(name, made, gpu_engine_export_cover_free)
         }),
         ("gpu_engine_fill_free", |name| {
             // SAFETY: the engine is live.

@@ -10,7 +10,6 @@ import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../services/brush_frame_store.dart';
-import '../../services/cache_invalidation_executor.dart';
 import '../../services/commands/brush_stroke_history_command.dart';
 import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
@@ -48,7 +47,7 @@ class ConteInkController extends SheetInkController<Null> {
             trackId: conteInkTrackId,
             cutId: CutId('conte-ink-init'),
             layerId: conteInkRowLayerId,
-            frameId: FrameId('conte-ink-init'),
+            pictureId: PictureId.first(FrameId('conte-ink-init')),
           ),
         ),
       );
@@ -115,7 +114,7 @@ List<SheetInkWindow> conteInkWindows(
     ))
       SheetInkWindow.of(
         ink,
-        id: 'row-${ink.key.cutId.value}-${ink.key.frameId.value}',
+        id: 'row-${ink.key.cutId.value}-${ink.key.pictureId.value}',
         refusal: switch (blockless[ink.key]) {
           final cell? => refusalOf?.call(cell),
           null => null,
@@ -160,10 +159,8 @@ class ConteInkLayer extends StatelessWidget {
     required this.strokeActive,
     required this.strokes,
     required this.anEditMayBegin,
-    this.cacheInvalidationSink,
     this.pictures,
     this.pictureWindows = const [],
-    this.pictureInvalidationSink,
     this.unwrittenInkIdOf,
     this.refusalOf,
     this.beforeLanding,
@@ -195,17 +192,10 @@ class ConteInkLayer extends StatelessWidget {
   /// Forwarded to [SheetInkLayer.anEditMayBegin].
   final bool Function(SheetWindow window)? anEditMayBegin;
 
-  final CacheInvalidationSink? cacheInvalidationSink;
-
   /// The cels the pictures draw into, and the windows they draw through
   /// ([contePictures]).
   final ContePictureInkController? pictures;
   final List<SheetPictureWindow> pictureWindows;
-
-  /// Where a picture's stroke tells the caches which cel changed — the
-  /// canvas's own sink: the cel is the canvas's, and the pictures and the
-  /// playback that show it have to hear.
-  final CacheInvalidationSink? pictureInvalidationSink;
 
   /// The name a block not yet written on writes under ([conteInkWindows]).
   final String Function(ContePlacedCell cell)? unwrittenInkIdOf;
@@ -259,7 +249,6 @@ class ConteInkLayer extends StatelessWidget {
             key: window.key,
             strokeData: strokeData,
             historyManager: historyManager,
-            cacheInvalidationSink: pictureInvalidationSink,
           );
           return;
         }
@@ -268,7 +257,6 @@ class ConteInkLayer extends StatelessWidget {
           key: window.key,
           strokeData: strokeData,
           historyManager: historyManager,
-          cacheInvalidationSink: cacheInvalidationSink,
         );
       },
       imageFor: imageFor,

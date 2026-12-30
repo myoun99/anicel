@@ -63,6 +63,7 @@ import 'project_tree_editor.dart';
 import '../core/inserted_at.dart';
 import '../core/mapped_or_same.dart';
 import '../models/layer_link_registry.dart';
+import '../models/rows_by_expressions.dart';
 
 /// One entity kind as the repository's find-and-change law sees it: the
 /// word its not-found message uses, and the `project_tree_editor` walk
@@ -73,11 +74,13 @@ typedef _FoundEdit<I, E> = ({
 });
 
 /// A cut as the repository's last write settled it: the instance, the
-/// のりしろ it was settled against, and the conte row that write tiled.
+/// のりしろ it was settled against, the conte row that write tiled, and the
+/// seconds its expressions were given.
 typedef _Settled = ({
   Cut cut,
   CutTransitionHandles handles,
   LayerId? conteRowId,
+  double framesPerSecond,
 });
 
 /// What one [ProjectRepository.asOneConteWrite]'s laying made that the
@@ -105,6 +108,12 @@ class ProjectRepository {
     }
   }
 
+  /// Standing where [other] stands, to try a step on: what [other] settled
+  /// is settled here, and what is written here is none of its.
+  ProjectRepository.triedFrom(ProjectRepository other)
+    : _currentProject = other._currentProject,
+      _settled = other._settled;
+
   Project? _currentProject;
 
   Project? get currentProject => _currentProject;
@@ -120,13 +129,30 @@ class ProjectRepository {
   }
 
   /// A project from elsewhere is settled from scratch: what the last write
-  /// here remembered is about a different set of rows, whatever their ids.
+  /// here remembered is about a different set of rows, whatever their ids —
+  /// but of a cut that is the very instance that write settled.
+  ///
+  /// Most come from an undo, which puts back the project its step was made
+  /// on, one cut of it another. ↩️Every cut was settled over again: 🔬on
+  /// Surface, 1500 cuts, the undo of a row added stood the app 45 ms where
+  /// the adding took 6 (저장 2026-12-28).
   void replaceProject(Project project) {
-    _settled = const {};
     if (_conteStart != null) {
       _conteStart = const {};
     }
-    _currentProject = _normalized(project);
+    final pass = _settle(
+      project,
+      memo: {
+        for (final track in project.tracks)
+          for (final cut in track.cuts)
+            if (_settled[cut.id] case final last?
+                when identical(last.cut, cut))
+              cut.id: last,
+      },
+      laidAgainst: _conteStart == null ? const {} : null,
+    );
+    _settled = pass.settled;
+    _currentProject = pass.project;
   }
 
   void clearProject() {
@@ -363,9 +389,9 @@ class ProjectRepository {
   /// The write-time invariants. First, of every TRACK: its CONTE STRUCTURE
   /// ([projectWithItsContesLaid], F-343) — what a write did to one cut's
   /// conte made the track's, every cut's conte laid from it, and the rows
-  /// it gave a 겸용 pair one layer — so the seven below read every conte as
+  /// it gave a 겸용 pair one layer — so the eight below read every conte as
   /// it stands. Second, of the LINK TABLE: it names only rows that stand
-  /// ([projectWithItsLinksStanding]), so the seven below read no dead member.
+  /// ([projectWithItsLinksStanding]), so the eight below read no dead member.
   /// Then, of every cut:
   /// 1. COVERING IMAGE rows ([cutWithCoveringImageRows]): an image
   ///    layer's stored timeline is ONE real 1-frame block at index 0 plus
@@ -417,6 +443,10 @@ class ProjectRepository {
   ///    inbetween marks only where its row takes them — of the cut's rows,
   ///    and of the TRACK's own S rows, which no cut holds. Last, so the
   ///    ghosts 5 laid carry none either.
+  /// 8. EXPRESSIONS ON WHAT THEY ASK FOR ([cutWithItsExpressionsBound]): a
+  ///    row that goes by one holds the rows it follows as this write leaves
+  ///    them, of the cut's rows and of the track's own. After all that
+  ///    writes a key.
   /// Identity-preserving on no-ops, so an already-normal project passes
   /// through untouched.
   Project _normalized(Project project) {
@@ -446,7 +476,7 @@ class ProjectRepository {
   ).project;
 
   /// The tracks' contes laid against [laidAgainst] — not at all when it is
-  /// null — the link table held to the rows that stand, then the seven
+  /// null — the link table held to the rows that stand, then the eight
   /// invariants over every cut [memo] does not already hold settled, and
   /// the memo the next write reads.
   static ({Project project, Map<CutId, _Settled> settled}) _settle(
@@ -460,16 +490,18 @@ class ProjectRepository {
           : _withContesLaid(written, against: laidAgainst),
     );
     final handlesByCut = transitionHandlesByCut(project);
+    final framesPerSecond = project.frameRate.approximateFps;
     final settled = <CutId, _Settled>{};
     final tracks = mappedOrSame(project.tracks, (track) {
       final cuts = mappedOrSame(track.cuts, (cut) {
         final handles = handlesByCut[cut.id]!;
         final last = memo[cut.id];
         // A cut this write did not touch, whose のりしろ did not move, is the
-        // very instance the last write settled: all seven hold.
+        // very instance the last write settled: all eight hold.
         if (last != null &&
             identical(last.cut, cut) &&
-            last.handles == handles) {
+            last.handles == handles &&
+            last.framesPerSecond == framesPerSecond) {
           settled[cut.id] = last;
           return cut;
         }
@@ -483,14 +515,18 @@ class ProjectRepository {
           cut: next,
           handles: handles,
           conteRowId: _conteRowIdOf(next),
+          framesPerSecond: framesPerSecond,
         );
         return next;
       });
       // 7 holds of the track's own S rows too ([layerWithTheMarksItTakes]).
       final seLayers = mappedOrSame(track.seLayers, layerWithTheMarksItTakes);
-      return identical(cuts, track.cuts) && identical(seLayers, track.seLayers)
-          ? track
-          : track.copyWith(cuts: cuts, seLayers: seLayers);
+      return trackWithItsExpressionsBound(
+        identical(cuts, track.cuts) && identical(seLayers, track.seLayers)
+            ? track
+            : track.copyWith(cuts: cuts, seLayers: seLayers),
+        framesPerSecond: framesPerSecond,
+      );
     });
     return (
       project: identical(tracks, project.tracks)
@@ -517,7 +553,7 @@ class ProjectRepository {
 
   static LayerId? _conteRowIdOf(Cut cut) => storyboardLayerForCut(cut)?.id;
 
-  /// The seven invariants above, in their stated order, over one cut of
+  /// The eight invariants above, in their stated order, over one cut of
   /// [project] — the project being settled, read for the two things a cut
   /// cannot say alone: the vocabulary a direction block's drawing is named
   /// by, and a linked attach row's group — and over what the [last] write
@@ -572,8 +608,13 @@ class ProjectRepository {
             lastFrame: drawnFrameCount - 1,
             previousLastFrame: previousDrawnFrameCount - 1,
           );
-    return cutWithMarksOnItsCels(
-      identical(camera, ruled.camera) ? ruled : ruled.copyWith(camera: camera),
+    return cutWithItsExpressionsBound(
+      cutWithMarksOnItsCels(
+        identical(camera, ruled.camera)
+            ? ruled
+            : ruled.copyWith(camera: camera),
+      ),
+      framesPerSecond: project.frameRate.approximateFps,
     );
   }
 

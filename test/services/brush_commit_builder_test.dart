@@ -43,7 +43,7 @@ void main() {
           surface: original,
           sequence: BrushDabSequence(),
           layerId: layerId,
-          frameId: frameId,
+          pictureId: const PictureId.first(frameId),
         );
 
         expect(result.beforeSurface, original);
@@ -69,7 +69,7 @@ void main() {
           surface: original,
           sequence: sequence,
           layerId: layerId,
-          frameId: frameId,
+          pictureId: const PictureId.first(frameId),
         );
 
         expect(result.beforeSurface, original);
@@ -84,12 +84,12 @@ void main() {
         surface: surface(),
         sequence: BrushDabSequence([onePixelDab(globalX: 0, globalY: 0)]),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       final key = result.cacheInvalidationPlan.layerTiles.single;
       expect(key.layerId, layerId);
-      expect(key.frameId, frameId);
+      expect(key.pictureId.cel, frameId);
     });
 
     test('cache invalidation tile coords match dirtyTiles', () {
@@ -97,7 +97,7 @@ void main() {
         surface: surface(width: 256),
         sequence: BrushDabSequence([onePixelDab(globalX: 130, globalY: 0)]),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
 
       expect(result.dirtyTiles.coords, {TileCoord(x: 1, y: 0)});

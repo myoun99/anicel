@@ -52,7 +52,7 @@ class LayerColor {
         argbBlue(argb).toDouble(),
         255,
       );
-      return 0xFF000000 | (r.round() << 16) | (g.round() << 8) | b.round();
+      return argbOf(red: r.round(), green: g.round(), blue: b.round());
     }
 
     return LayerColor(main: through(main), sub: through(sub));

@@ -5,13 +5,13 @@ import '../models/layer_id.dart';
 
 CacheInvalidationPlan cacheInvalidationPlanForDirtyTiles({
   required LayerId layerId,
-  required FrameId frameId,
+  required PictureId pictureId,
   required DirtyTileSet dirtyTiles,
 }) {
   if (dirtyTiles.isEmpty) return CacheInvalidationPlan.empty();
   return CacheInvalidationPlan.fromDirtyTiles(
     layerId: layerId,
-    frameId: frameId,
+    pictureId: pictureId,
     dirtyTiles: dirtyTiles,
   );
 }

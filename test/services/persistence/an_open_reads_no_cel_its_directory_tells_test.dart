@@ -49,7 +49,7 @@ void main() {
     trackId: const TrackId('track'),
     cutId: const CutId('cut'),
     layerId: const LayerId('row'),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
 
   /// A project whose row lists each of [frames] ([keyOf]).
@@ -327,7 +327,7 @@ void main() {
       trackId: TrackId('a/b+c=d'),
       cutId: CutId('컷 1'),
       layerId: LayerId('row?'),
-      frameId: FrameId(''),
+      pictureId: PictureId.first(FrameId('')),
     );
 
     expect(anicelCelKeyOfEntryName(anicelCelEntryName(key)), key);

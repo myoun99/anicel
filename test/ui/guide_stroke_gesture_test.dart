@@ -50,7 +50,7 @@ void main() {
             child: InteractiveBrushEditCanvasView(
               celNow: blankCel(canvasSize, tileSize: 128),
               layerId: layerId,
-              frameId: frameId,
+              pictureId: const PictureId.first(frameId),
               // The pen's own line: a steadied one runs on the events'
               // clock, and these carry none (F-418 — a brush steadies as
               // Clip Studio's 0 unless told otherwise).

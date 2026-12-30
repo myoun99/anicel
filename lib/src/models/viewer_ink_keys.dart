@@ -32,7 +32,7 @@ BrushFrameKey viewerInkPageKey(String carry, int page) => BrushFrameKey(
   trackId: viewerInkTrackId,
   cutId: viewerInkCutId,
   layerId: LayerId(carry),
-  frameId: FrameId('viewer-page-$page'),
+  pictureId: PictureId.first(FrameId('viewer-page-$page')),
 );
 
 /// Whether [key] belongs to the viewer ink namespace at all.

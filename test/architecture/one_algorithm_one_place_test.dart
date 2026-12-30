@@ -1538,7 +1538,7 @@ final _bodies = cloneBodies('lib');
 ///
 /// 203 → 202 (2026-12-14, the-shortcut-window-shows-each-actions-icon).
 /// 🔬`near_clones.dart --top 400` on the lane over master (`a7899ec6d`):
-/// one gone, none added — `_addEffectItem | _addSoundPresetItem`
+/// one gone, none added — `_addEffectItem | _addAppFxPresetItem`
 /// (timeline_bar_menus.dart): both spelled the one effect glyph, and each
 /// reads its action's face from the one 「동작 → 아이콘」 table now. Read:
 /// the alikeness fell below the line, nothing was merged — the two rows
@@ -1736,8 +1736,16 @@ final _bodies = cloneBodies('lib');
 /// `coverageOverBlack` beside `audioBusToFloat` and `int16PcmOf` — the one
 /// loop that three wrote each its own spreads a byte into a pixel's alpha,
 /// those two scale a sample to another kind: alike in shape alone.
+///
+/// 176 → 175 (2026-12-30, the-layers-stand-in-a-panel). 🔬
+/// `near_clones.dart --top 300` on the lane over its base (`e95ca983a7`):
+/// one gone, none added — `TimelineLayerControlsRow._laneToggle | _fxSwitch`:
+/// the twirl asks what a row has under it, which is its lanes or its cels.
+///
+/// 175 → 174 (2026-12-30, a-letter-says-how-a-row-goes-on): a third body
+/// wrote one line of small quiet words, and the three are one `quietLine`.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 176;
+  const ceiling = 174;
 
   test(
     'near-miss copies across bodies do not grow past their count',

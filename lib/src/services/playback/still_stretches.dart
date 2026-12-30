@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import '../../core/the_last_at_or_before.dart';
 import '../../models/layer.dart';
+import '../../models/layer_effect.dart' show effectsAsTheyAct;
 import '../../models/movie_cel.dart';
 import '../../models/timeline_coverage.dart';
 
@@ -71,7 +72,7 @@ List<int>? _startsOf(List<Layer> rows) {
 /// another picture at every frame of its block.
 bool _drawsAlike(Layer row) =>
     row.transformTrack.isEmpty &&
-    row.effects.every((effect) => effect.drawsAlike) &&
+    effectsAsTheyAct(row.effects).every((effect) => effect.drawsAlike) &&
     (row.mediaReference?.fx.isEmpty ?? true) &&
     (row.seNameTag?.track?.isEmpty ?? true) &&
     !isMovieReference(row);

@@ -42,7 +42,7 @@ void main() {
         dirtyTiles: tiles,
         cacheInvalidationPlan: CacheInvalidationPlan.fromDirtyTiles(
           layerId: layer,
-          frameId: frame,
+          pictureId: PictureId.first(frame),
           dirtyTiles: tiles,
         ),
       );
@@ -55,7 +55,7 @@ void main() {
     }) {
       return BrushBitmapMaterializationHistoryEntry(
         layerId: layer,
-        frameId: frame,
+        pictureId: PictureId.first(frame),
         commitResult: commitResult ?? changedResult(layer: layer, frame: frame),
       );
     }
@@ -65,7 +65,7 @@ void main() {
       final historyEntry = entry(commitResult: commit);
 
       expect(historyEntry.layerId, layerId);
-      expect(historyEntry.frameId, frameId);
+      expect(historyEntry.pictureId.cel, frameId);
       expect(historyEntry.commitResult, commit);
     });
 
@@ -75,7 +75,7 @@ void main() {
       expect(
         () => BrushBitmapMaterializationHistoryEntry(
           layerId: layerId,
-          frameId: frameId,
+          pictureId: const PictureId.first(frameId),
           commitResult: BrushCommitResult.noOp(surface: original),
         ),
         throwsArgumentError,
@@ -113,7 +113,7 @@ void main() {
       final copied = original.copyWith();
 
       expect(copied.layerId, original.layerId);
-      expect(copied.frameId, original.frameId);
+      expect(copied.pictureId.cel, original.pictureId.cel);
       expect(copied.commitResult, original.commitResult);
     });
 
@@ -130,12 +130,12 @@ void main() {
 
       final copied = original.copyWith(
         layerId: nextLayerId,
-        frameId: nextFrameId,
+        pictureId: const PictureId.first(nextFrameId),
         commitResult: nextCommit,
       );
 
       expect(copied.layerId, nextLayerId);
-      expect(copied.frameId, nextFrameId);
+      expect(copied.pictureId.cel, nextFrameId);
       expect(copied.commitResult, nextCommit);
     });
 
@@ -156,7 +156,7 @@ void main() {
         contains('BrushBitmapMaterializationHistoryEntry'),
       );
       expect(historyEntry.toString(), contains('layerId'));
-      expect(historyEntry.toString(), contains('frameId'));
+      expect(historyEntry.toString(), contains('pictureId'));
       expect(historyEntry.toString(), isNot(contains('TileDeltaCommand')));
     });
   });

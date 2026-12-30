@@ -67,7 +67,7 @@ void main() {
       surface: emptySurface(),
       sequence: sequence,
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
     );
     final pixels = bitmapSurfaceRegionPixels(
       result.afterSurface,
@@ -158,7 +158,7 @@ void main() {
         surface: emptySurface(),
         sequence: BrushDabSequence(dabs, opacity),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       final expected = bitmapSurfaceRegionPixels(
         committed.afterSurface,

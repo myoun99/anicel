@@ -446,7 +446,7 @@ Future<List<BrushDab>> _line(
             key: UniqueKey(),
             celNow: () => cel,
             layerId: const LayerId('layer-a'),
-            frameId: const FrameId('frame-a'),
+            pictureId: const PictureId.first(FrameId('frame-a')),
             inputSettings: () => settings,
             onSourceStrokeCommitted: (data) => results.add(data.sourceDabs),
           ),

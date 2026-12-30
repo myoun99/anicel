@@ -81,7 +81,7 @@ final class UnreadCelsReadAgain {
   /// of would cost a try of it for ever.
   Set<BrushFrameKey> get _unreadNow => {
     for (final cel in _noted.noted)
-      if (movieCelOf(cel.frameId) == null) cel,
+      if (movieCelOf(cel.pictureId.cel) == null) cel,
     for (final store in _stores) ...store.celsRefusedThisMoment,
   };
 

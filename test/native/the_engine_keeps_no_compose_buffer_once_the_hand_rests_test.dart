@@ -7,6 +7,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
+import 'package:anicel/src/native/screen_texture.dart';
 
 import '../helpers/a_shown_surface.dart';
 
@@ -130,6 +131,45 @@ void main() {
       await tester.pump(rest);
       expect(appGpuEngine.debugRestOnItsWay, isFalse, reason: 'after $door');
     }
+  });
+
+  // A frame an export makes, what it makes of it and what that is read back
+  // through are kept for the next (spares.rs; card an-exports-frames-take-
+  // the-gpus-memory-anew-each): each door that takes one puts the rest off,
+  // or it would keep them through every rest after a run's last frame.
+  testWidgets('a frame of an export puts the rest off at every door it '
+      'takes a buffer through', (tester) async {
+    final export = GpuExport(appGpuEngine);
+    addTearDown(export.free);
+    final surface = ScreenTexture.surfaceOfAShot(appGpuEngine, 4, 4);
+    addTearDown(surface.free);
+    await tester.pump(rest);
+    late final GpuShown frame;
+    late final GpuReadout readout;
+    var mapped = false;
+    final doors = <String, void Function()>{
+      'a surface to shoot on': () => appGpuEngine
+          .surfaceOfAShot(4, 4, bgra: ScreenTexture.bgra)
+          .free(),
+      'blank': () => frame = export.blank(4, 4),
+      'shot': () => export.shot(surface, 4, 4).free(),
+      'a conversion': () => readout = export.straight(frame, 4, 4),
+      'mapping': () => unawaited(readout.mapping().then((_) => mapped = true)),
+    };
+
+    for (final MapEntry(key: door, value: handOver) in doors.entries) {
+      expect(appGpuEngine.debugRestOnItsWay, isFalse, reason: '⛔at $door');
+      handOver();
+      expect(appGpuEngine.debugRestOnItsWay, isTrue, reason: door);
+      await tester.pump(rest);
+      expect(appGpuEngine.debugRestOnItsWay, isFalse, reason: 'after $door');
+    }
+    // Told on the real clock, heard on the test's.
+    await tester.runAsync(appGpuEngine.done);
+    await tester.pump();
+    expect(mapped, isTrue, reason: '⛔nothing frees it till it is mapped');
+    readout.free();
+    frame.free();
   });
 
   // 🚨A stack shown with a buffer opened keeps it for the next show, as a

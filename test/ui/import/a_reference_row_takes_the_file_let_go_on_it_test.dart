@@ -154,7 +154,11 @@ void main() {
   List<int> pixelAt(EditorSessionManager session, Layer row, int x, int y) {
     final cut = session.requireActiveCut;
     final surface = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, row.id, row.frames.single.id),
+      session.brushFrameKeyForCut(
+        cut,
+        row.id,
+        PictureId.first(row.frames.single.id),
+      ),
     )!;
     final size = surface.tileSize;
     final tile = surface.tiles.entries

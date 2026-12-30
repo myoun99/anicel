@@ -67,7 +67,7 @@ void main() {
       final key = session.brushFrameKeyForCut(
         cut,
         selection.layerId,
-        selection.frameId,
+        selection.pictureId,
       );
       final random = math.Random(7);
       for (var dab = 0; dab < 400; dab += 1) {

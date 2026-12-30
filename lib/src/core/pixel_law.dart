@@ -28,6 +28,9 @@ enum PixelLawKind {
 
   /// `vibrance.wgsl`, `vibrance.dart`.
   vibrance,
+
+  /// `selective.wgsl`, `selective_color.dart`.
+  selective,
 }
 
 /// One of them, as an effect sets it.

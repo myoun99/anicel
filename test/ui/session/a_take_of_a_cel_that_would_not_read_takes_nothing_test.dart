@@ -141,7 +141,7 @@ _Away _a1Away(EditorSessionManager s) {
   final store = s.renderCaches.brushFrameStore;
   final keys = [
     for (final (row, cel) in [(_a, 'a1'), (_a, 'a2'), (_b, 'b1')])
-      s.brushFrameKeyForCut(cut, row, FrameId(cel)),
+      s.brushFrameKeyForCut(cut, row, PictureId.first(FrameId(cel))),
   ];
   return _parkedAway(store, keys.first, {
     for (final (index, key) in keys.indexed) key: _ink(index + 1),

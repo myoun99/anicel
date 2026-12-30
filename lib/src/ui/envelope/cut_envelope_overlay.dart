@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/canvas_viewport.dart';
-import '../../services/cache_invalidation_executor.dart';
 import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
 import '../session/sheet_photo_hold.dart';
@@ -32,7 +31,6 @@ class CutEnvelopeInkOverlay extends StatelessWidget {
     required this.strokeActive,
     required this.strokes,
     required this.anEditMayBegin,
-    this.cacheInvalidationSink,
     this.imageFor,
     this.imageRepaint,
     this.photoHold,
@@ -58,8 +56,6 @@ class CutEnvelopeInkOverlay extends StatelessWidget {
 
   /// Forwarded to [SheetInkLayer.anEditMayBegin].
   final bool Function(SheetWindow window)? anEditMayBegin;
-
-  final CacheInvalidationSink? cacheInvalidationSink;
 
   /// Forwarded to [SheetInkLayer.imageFor] and [SheetInkLayer.imageRepaint].
   final SheetImageLookup? imageFor;
@@ -88,7 +84,6 @@ class CutEnvelopeInkOverlay extends StatelessWidget {
         key: window.key,
         strokeData: strokeData,
         historyManager: historyManager,
-        cacheInvalidationSink: cacheInvalidationSink,
       ),
       imageFor: imageFor,
       imageRepaint: imageRepaint,

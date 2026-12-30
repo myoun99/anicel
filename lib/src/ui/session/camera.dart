@@ -7,6 +7,7 @@ import '../../models/camera_instruction.dart';
 import '../../models/camera_pose.dart';
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/cut_camera.dart';
 import '../../models/transform_track.dart';
@@ -280,7 +281,7 @@ class Camera {
         trackId: _selection.selectedTrackId,
         cutId: cut.id,
         layerId: layer.id,
-        frameId: frame.id,
+        pictureId: pictureStoodOn(frame.id),
       );
     }
     return null;

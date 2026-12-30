@@ -631,6 +631,23 @@ void main() {
         isEmpty,
       );
     });
+
+    // 2026-12-29, the Mac: `git clone --branch <a lane>` makes no local
+    // `master`, and the clone was given no author.
+    test('read off the trunk where the clone holds it: its own, or only its '
+        'remote\'s', () {
+      ({String name, String email}) read(Map<String, String> clone) =>
+          trunkAuthor((ref) => clone[ref] ?? '');
+      const own = 'Own\nown@example.com';
+      const remote = 'Remote\nremote@example.com';
+
+      expect(read({'master': own, 'origin/master': remote}).name, 'Own');
+      expect(
+        read({'work/a-lane': own, 'origin/master': remote}),
+        (name: 'Remote', email: 'remote@example.com'),
+      );
+      expect(read({'work/a-lane': own}), (name: '', email: ''));
+    });
   });
 
   // 2026-10-07, the Surface: the second clone showed `.claude/` as work to

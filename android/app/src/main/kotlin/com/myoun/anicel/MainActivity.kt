@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.BatteryManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -381,9 +380,6 @@ class MainActivity : FlutterActivity() {
     // mouse's and a finger's too. A finger's is handed over at once already,
     // from its press on (FlutterView's own ask).
     private fun handHoverOnAtOnce(on: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return
-        }
         findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)?.requestUnbufferedDispatch(
             if (on) InputDevice.SOURCE_CLASS_POINTER else InputDevice.SOURCE_CLASS_NONE,
         )
@@ -1364,14 +1360,11 @@ class MainActivity : FlutterActivity() {
                 Environment.DIRECTORY_DOCUMENTS
             )
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val storage = getSystemService(android.os.storage.StorageManager::class.java)
-            val match = storage?.storageVolumes?.firstOrNull {
-                it.uuid?.equals(volume, ignoreCase = true) == true
-            }
-            return match?.directory
+        val storage = getSystemService(android.os.storage.StorageManager::class.java)
+        val match = storage?.storageVolumes?.firstOrNull {
+            it.uuid?.equals(volume, ignoreCase = true) == true
         }
-        return null
+        return match?.directory
     }
 
     private fun isMicrophoneGranted(): Boolean {
@@ -1410,36 +1403,21 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun isAllFilesAccessGranted(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            // Pre-R shared storage is reachable with the legacy WRITE
-            // permission; the app targets modern tablets, so the simple
-            // answer keeps the channel honest.
-            checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-        }
+        return Environment.isExternalStorageManager()
     }
 
     private fun requestAllFilesAccess() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // The system settings screen with this app preselected; falls
-            // back to the generic list when the direct route is missing.
-            try {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        Uri.parse("package:$packageName"),
-                    )
+        // The system settings screen with this app preselected; falls
+        // back to the generic list when the direct route is missing.
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName"),
                 )
-            } catch (_: Exception) {
-                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-            }
-        } else {
-            requestPermissions(
-                arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                4801,
             )
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
         }
     }
 

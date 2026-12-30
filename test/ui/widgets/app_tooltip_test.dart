@@ -1,13 +1,18 @@
+import 'dart:ui' show BoxHeightStyle;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 
 import '../../helpers/a_hand_held.dart';
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/text_finders.dart';
 
 /// The app tooltip is ONE box that summons the window every tooltip in the
 /// app shares — so a screen full of tooltips at rest costs a pointer event
@@ -248,6 +253,87 @@ void main() {
     );
     expect(ours, theirs);
   });
+
+  for (final language in AppLanguage.values) {
+    testWidgets('🚨a long one breaks into lines instead of running across '
+        'the window (${language.name})', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1600, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final long = AppStrings.of(language).inputPenByItsReportsHelp;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: Center(child: AppTooltip(message: long, child: box(0))),
+          ),
+        ),
+      );
+      final mouse = await mouseAt(tester, Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('box-0'))));
+      await settleTooltip(tester);
+
+      final words = find.text(long);
+      expect(shows(tester, long), isTrue);
+      final window = tester.getSize(
+        find.ancestor(of: words, matching: find.byType(Container)).first,
+      );
+      expect(window.width, lessThanOrEqualTo(AppTooltipLook.widest));
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: words, matching: find.anyRichText()),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(
+        window.height,
+        greaterThan(3 * 12),
+        reason: 'all of it is there, a line under another',
+      );
+      final tops = {
+        for (final box in paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: long.length),
+          boxHeightStyle: BoxHeightStyle.max,
+        ))
+          box.top,
+      }.toList()..sort();
+      final small = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).textTheme.bodySmall!;
+      expect(
+        [
+          for (final (at, top) in tops.indexed.skip(1)) top - tops[at - 1],
+        ],
+        everyElement(moreOrLessEquals(12 * small.height!, epsilon: 0.5)),
+        reason: 'as far apart as any other text of its size',
+      );
+    });
+  }
+
+  testWidgets('one line is no taller for the room between the lines of a '
+      'long one', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: Center(child: AppTooltip(message: 'short', child: box(0))),
+        ),
+      ),
+    );
+    final mouse = await mouseAt(tester, Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('box-0'))));
+    await settleTooltip(tester);
+    expect(
+      tester
+          .getSize(
+            find
+                .ancestor(
+                  of: find.text('short'),
+                  matching: find.byType(Container),
+                )
+                .first,
+          )
+          .height,
+      24,
+    );
+  }, variant: TargetPlatformVariant.desktop());
 
   testWidgets("a screen reader hears it as Flutter's", (tester) async {
     final handle = tester.ensureSemantics();

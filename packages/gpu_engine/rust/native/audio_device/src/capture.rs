@@ -97,9 +97,13 @@ impl Capture {
         }
     }
 
-    /// The capture callback: `input`, interleaved, into the ring — whole
-    /// frames only, the ones with no room counted as dropped.
-    pub(crate) fn deliver(&self, input: &[f32]) {
+    /// The capture callback: `input`, `from` channels interleaved, into the
+    /// ring — whole frames only, the ones with no room counted as dropped.
+    ///
+    /// 🚨A TAKE KEEPS THE CHANNELS IT BEGAN WITH: a microphone that takes over
+    /// from one that went away has as many as it has (a headset's one, a
+    /// room's two), and is folded to the ring's ([`folded`]).
+    pub(crate) fn deliver(&self, input: &[f32], from: i32) {
         let asked_at_us = clock::now_us();
         let ring = self.ring.load(SeqCst);
         let channels = i64::from(self.channels.load(SeqCst));
@@ -107,7 +111,7 @@ impl Capture {
             return;
         }
         let capacity = self.capacity.load(SeqCst);
-        let frames = input.len() as i64 / channels;
+        let frames = input.len() as i64 / i64::from(from);
         let mut floats = frames * channels;
         let written = self.write_total.load(SeqCst);
         let read = self.read_total.load(SeqCst);
@@ -124,8 +128,16 @@ impl Capture {
         // SAFETY: the producer's side of the ring — [written, written +
         // floats) lies in what the drain has freed — inside `capacity`.
         unsafe {
-            ptr::copy_nonoverlapping(input.as_ptr(), ring.add(offset as usize), first as usize);
-            ptr::copy_nonoverlapping(input.as_ptr().add(first as usize), ring, (floats - first) as usize);
+            if i64::from(from) == channels {
+                ptr::copy_nonoverlapping(input.as_ptr(), ring.add(offset as usize), first as usize);
+                ptr::copy_nonoverlapping(input.as_ptr().add(first as usize), ring, (floats - first) as usize);
+            } else {
+                for at in 0..floats {
+                    let frame = &input[(at / channels) as usize * from as usize..][..from as usize];
+                    let sample = folded(frame, (at % channels) as usize, channels as usize);
+                    ring.add(((offset + at) % capacity) as usize).write(sample);
+                }
+            }
         }
         // Published AFTER the copy: the drain must never see a total that
         // covers samples still being written.
@@ -217,5 +229,16 @@ impl Capture {
             return if time_us == 0 { None } else { Some((frames, time_us)) };
         }
         None
+    }
+}
+
+/// Channel `channel` of `channels` made of one `frame` of another number of
+/// them: all of it together for one channel, else the frame's own of that
+/// place, its last where it has none.
+fn folded(frame: &[f32], channel: usize, channels: usize) -> f32 {
+    if channels == 1 {
+        frame.iter().sum::<f32>() / frame.len() as f32
+    } else {
+        frame[channel.min(frame.len() - 1)]
     }
 }

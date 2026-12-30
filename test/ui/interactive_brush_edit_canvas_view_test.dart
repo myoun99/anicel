@@ -48,7 +48,7 @@ void main() {
             InteractiveBrushEditCanvasView(
               celNow: () => sessionState.canvasState.currentSurface,
               layerId: layerId,
-              frameId: frameId,
+              pictureId: const PictureId.first(frameId),
               inputSettings: BrushEditCanvasInputSettings.new,
               onSourceStrokeCommitted: (_) {},
               showTransparentBackground: false,
@@ -1008,7 +1008,7 @@ void main() {
           InteractiveBrushEditCanvasView(
             celNow: () => sessionState.canvasState.currentSurface,
             layerId: const LayerId('layer-a'),
-            frameId: const FrameId('frame-a'),
+            pictureId: const PictureId.first(FrameId('frame-a')),
             inputSettings: () => inHand,
             onSourceStrokeCommitted: (strokeData) =>
                 results.add(strokeData.sourceDabs),
@@ -2046,7 +2046,7 @@ InteractiveBrushEditCanvasView _view(
   return InteractiveBrushEditCanvasView(
     celNow: () => sessionState.canvasState.currentSurface,
     layerId: const LayerId('layer-a'),
-    frameId: const FrameId('frame-a'),
+    pictureId: const PictureId.first(FrameId('frame-a')),
     inputSettings: () => brush,
     viewport: viewport,
     onTemporaryToolHold: onTemporaryToolHold,

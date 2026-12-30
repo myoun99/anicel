@@ -7,6 +7,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/pixel_clipboard_verb.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart';
@@ -64,7 +65,7 @@ void main() {
   BrushFrameKey standingKey(EditorSessionManager s) => s.brushFrameKeyForCut(
     s.requireActiveCut,
     s.activeLayerId!,
-    s.selectedFrame!.id,
+    PictureId.first(s.selectedFrame!.id),
   );
 
   bool blockIsWhite(EditorSessionManager s) =>

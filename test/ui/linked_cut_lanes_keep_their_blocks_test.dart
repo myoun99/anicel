@@ -333,7 +333,11 @@ void main() {
     BrushFrameStore store() => session.renderCaches.brushFrameStore;
 
     BrushFrameKey keyIn(CutId cutId, LayerId row, FrameId cel) =>
-        session.brushFrameKeyForCut(session.cutById(cutId)!, row, cel);
+        session.brushFrameKeyForCut(
+          session.cutById(cutId)!,
+          row,
+          PictureId.first(cel),
+        );
 
     /// Cut 2's own cel at frame 2 of its row, with pixels stored for it,
     /// and the row of cut 2 it can be carried onto.

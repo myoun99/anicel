@@ -946,7 +946,7 @@ void main() {
 
     // The verb the save's door takes before it reads the project
     // (`ProjectFileDoor._settleWorkInFlight`).
-    expect(sessionOf(tester).liveStrokeLanding.landNow(), isTrue);
+    unawaited(sessionOf(tester).liveStrokeLanding.landAll());
     await pumpFrames(tester);
 
     expect(celOf(tester).texts.single.content.text, 'hi');

@@ -1615,7 +1615,16 @@ void main() {
   /// a-copy-of-a-drawing-whose-data-changed-is-told-nowhere).
   /// 🔬`clean_code_diff` over master (`7a2568f457`), which stood at 490,
   /// names those three added and nothing gone.
-  const wideSignatures = 493;
+  ///
+  /// 493 → 489 on 2026-12-28, four gone (card an-edits-question-of-unread-
+  /// cels-takes-eight-things): `anEditMayBegin` takes the cels it asks of as
+  /// the one value its window acts on, `aSheetEditMayBegin` the window that
+  /// holds the plane and the key it was handed apart — and who hears of an
+  /// ink's edits is the ink's own now, which took it out of
+  /// `SheetInkController.commitStroke` and `putPhoto`.
+  /// 🔬`clean_code_diff` over master (`24ea88e9ed`), which stood at 493,
+  /// names those four gone and nothing added.
+  const wideSignatures = 489;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2156,6 +2165,17 @@ void main() {
   ///
   /// 397 → 396 on 2026-12-26: `_readComposite` is gone — a Photoshop
   /// document's merged picture is unpacked as a layer of it is.
+  ///
+  /// 396 → 395 on 2026-12-28: `TreePlan._paintedOp` is under sixty lines
+  /// again — what lays one picture over an earlier one is told by `_laysOf`,
+  /// beside `_lawOf` (`PaintedOnEarlier`) —, and nothing came.
+  ///
+  /// ⚠️395 → 396 on 2026-12-30, one named (the-fx-system-grows-with-its-
+  /// users-Q1, the marks an effect's values are touched by on the canvas):
+  /// `effectHandlesOf` (524) is the table of what each kind of effect shows
+  /// there, an arm a kind, and says nothing else. Split, a kind's marks
+  /// would have to be looked for. 🔬`clean_code_diff` over the lane under it
+  /// (`b7ccead973`) names that one added and nothing gone.
   const longBodies = 396;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
@@ -2829,7 +2849,15 @@ void main() {
   /// names these and no other class. ⛔Not split to fit: which entries move
   /// is the store's to say, whose they are, and how many chunks are told of
   /// is counted where they are learned.
-  const longClasses = 105;
+  ///
+  /// ⚠️105 → 106 on 2026-12-30, ONE name: `EditingCanvas` crossed when the
+  /// cels it stands on came to be those the picture it shows is stacked of
+  /// (card a-stroke-stalls-a-tenth-of-a-second-at-the-lowest-allowance): it
+  /// is handed who answers that, and walks the cut's rows for itself no
+  /// more. 🔬`clean_code_diff` over master (`7fe0882310`) names this one and
+  /// no other class. ⛔Not split to fit: which cels the canvas stands on is
+  /// one subject with what it draws, as its head says.
+  const longClasses = 106;
 
   late CleanCodeScan scan;
   setUpAll(() {

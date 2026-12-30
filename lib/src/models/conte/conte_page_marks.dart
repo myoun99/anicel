@@ -620,14 +620,18 @@ Iterable<SheetMark> _cell(
     size: source.wordsSize,
     argb: _ink,
   );
-  yield SheetWords(
-    SheetPaintLayer.content,
-    text: contePrintedDialogueFor(source, cell),
-    slot: cell.dialogueRect.deflate(4),
-    size: source.wordsSize,
-    argb: _ink,
-  );
+  yield conteDialogueWords(source, cell);
 }
+
+/// [cell]'s DIALOGUE column as it prints.
+SheetWords conteDialogueWords(ConteSheetSource source, ContePlacedCell cell) =>
+    SheetWords(
+      SheetPaintLayer.content,
+      text: contePrintedDialogueFor(source, cell),
+      slot: cell.dialogueRect.deflate(4),
+      size: source.wordsSize,
+      argb: _ink,
+    );
 
 /// How far below the top of its ACTION words [cell]'s typed words begin:
 /// under its fixed lines ([ConteCellSource.fixedLines]), a conte line each.
@@ -767,7 +771,7 @@ Iterable<SheetMark> _times(
         page.cutBands.any((band) => band.cutId == cell.cutId && band.showsLength);
     // The total stands on the lines under it, where they are.
     final totalBottom = slot.bottom - _roomUnderTotal(cut);
-    if (cut.cells.length > 1) {
+    if (cut.tellsItsPanels) {
       // The last block ends where the cut does, so a length drag moves it.
       final blockFrames = isLast
           ? total - cell.source.startFrame

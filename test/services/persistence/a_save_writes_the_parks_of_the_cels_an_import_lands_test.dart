@@ -120,7 +120,7 @@ BrushFrameKey _celInANewCut(EditorSessionManager s) {
   return s.brushFrameKeyForCut(
     s.requireActiveCut,
     selection.layerId,
-    selection.frameId,
+    selection.pictureId,
   );
 }
 

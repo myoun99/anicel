@@ -152,7 +152,7 @@ void main() {
               session.brushFrameKeyForCut(
                 session.cutById(CutId(cut))!,
                 LayerId('$cut-$row'),
-                FrameId(cel),
+                PictureId.first(FrameId(cel)),
               ),
               pixels,
             );

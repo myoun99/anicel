@@ -51,7 +51,7 @@ void main() {
               onRenameAsset: (_, _) {},
               onRelinkAsset: (_, _, _) {},
               onRemoveAsset: (_) {},
-              onExportAssetWav: (_) async => true,
+              onExportAssets: (_) {},
               onPromoteAsset: (_) async => true,
               view: view,
             ),

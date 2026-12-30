@@ -24,7 +24,7 @@ void main() {
     trackId: TrackId(ids[1]),
     cutId: CutId(ids[2]),
     layerId: LayerId(ids[3]),
-    frameId: FrameId(ids[4]),
+    pictureId: PictureId.first(FrameId(ids[4])),
   );
 
   test('🎯a name is the one saved files hold — every length the spelling '

@@ -72,7 +72,7 @@ void main() {
     final cel = session.brushFrameKeyForCut(
       session.requireActiveCut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     final path = '${folder.path.replaceAll('\\', '/')}/work.anicel';
     await tester.runAsync(

@@ -110,7 +110,7 @@ const _ledger = <String, String>{
   'lib/src/ui/frame_shots.dart':
       'pictures a frame the engine made for whoever it hands it to — '
       '$_aDoor',
-  'lib/src/ui/brush/drawing_cursor.dart':
+  'lib/src/ui/brush/tool_cursor_look.dart':
       'a cursor drawn and read back to bytes — $_inTheCall',
   'lib/src/ui/canvas/surface_paint/surface_paint_pass.dart':
       'a region rastered at 100% and drawn inside the one paint — '

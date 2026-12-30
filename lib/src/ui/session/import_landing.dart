@@ -41,6 +41,11 @@ import 'cut_placement.dart';
 import 'layer_id_mint.dart';
 import 'session_roles.dart';
 
+/// The file an import lands, and what it is called where another project
+/// keeps it ([ProjectImportDoors.readingFrom]) — null for this pool's name
+/// for it.
+typedef FileToLand = ({String path, String? named});
+
 /// Where this import is landing, and the identity it lands under.
 ///
 /// ⛔THE DESTINATION GATE RUNS BEFORE ANY READ. Each door said it in its
@@ -219,7 +224,7 @@ class ImportLanding {
   /// refuses, which is the door's first `return`.
   ImportArrival? arriveAt(
     ImportDestination destination, {
-    required String path,
+    required FileToLand file,
     ImportLayerSpot? spot,
     LayerMark mark = LayerMark.none,
   }) {
@@ -253,7 +258,7 @@ class ImportLanding {
     }
     return _arrival(
       targetCut: targetCut,
-      path: path,
+      file: file,
       spot: spot,
       mark: mark,
       newCutLanding: landing,
@@ -314,13 +319,13 @@ class ImportLanding {
   /// Anywhere else a sound starts at the active cut's first frame, so it
   /// asks for that cut as every placement does.
   ImportArrival? arriveOnSeRows({
-    required String path,
+    required FileToLand file,
     ImportLayerSpot? spot,
   }) {
     if (spot is! SeCellSpot) {
       return arriveAt(
         ImportDestination.activeCutLayer,
-        path: path,
+        file: file,
         spot: spot,
       );
     }
@@ -328,19 +333,19 @@ class ImportLanding {
       (layer) => layer.id == spot.layerId,
     );
     return onThisTrack
-        ? _arrival(targetCut: null, path: path, spot: spot)
+        ? _arrival(targetCut: null, file: file, spot: spot)
         : null;
   }
 
   /// Everything a door needs about the file once its gate let it through.
   ImportArrival _arrival({
     required Cut? targetCut,
-    required String path,
+    required FileToLand file,
     required ImportLayerSpot? spot,
     LayerMark mark = LayerMark.none,
     CutLanding? newCutLanding,
   }) {
-    final source = normalizedMediaPath(path);
+    final source = normalizedMediaPath(file.path);
     return ImportArrival(
       newCutLanding: newCutLanding,
       targetCut: targetCut,
@@ -350,10 +355,12 @@ class ImportLanding {
           defaultCutCanvasSize,
       mint: idMint(),
       source: source,
-      displayName: mediaAssetNameFor(
-        _project.repository.requireProject().mediaAssetByPath(source),
-        source,
-      ),
+      displayName:
+          file.named ??
+          mediaAssetNameFor(
+            _project.repository.requireProject().mediaAssetByPath(source),
+            source,
+          ),
       projectFps: _project.repository.requireProject().fps,
       spot: spot,
       mark: mark,

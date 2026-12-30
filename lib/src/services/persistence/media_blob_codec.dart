@@ -107,6 +107,7 @@ import 'dart:typed_data';
 import '../../native/app_file.dart';
 import '../../native/qa_cel_compressor.dart';
 import '../audio/wav16_header.dart';
+import 'copy_out.dart';
 
 /// Uncompressed bytes per block, for entries written from now on.
 ///
@@ -351,7 +352,13 @@ class MediaFraming {
     if (!framed) {
       out.setPositionSync(0);
       out.truncateSync(0);
-      _writeVerbatim(out, length, readInto, framing.blockBytes);
+      // What this writes IS the asset, byte for byte — that is what lets a
+      // stored entry be handed out later as a plain byte range.
+      copyOut(
+        out,
+        (length: length, readInto: readInto),
+        pieceBytes: framing.blockBytes,
+      );
     }
   } finally {
     out.closeSync();
@@ -518,33 +525,4 @@ int _wavPcm16Channels(Uint8List head) {
   return wav == null || wav.samplesAt % (2 * wav.channels) != 0
       ? 0
       : wav.channels;
-}
-
-/// The verbatim road, in the same block-sized bites. What this writes IS
-/// the asset, byte for byte — that is what lets a stored entry be handed
-/// out later as a plain byte range.
-///
-/// 🪦`copyMediaBytesToFile` was this road for bytes going OUT — a carried
-/// conform restored without holding it whole. The restore went on 09-07
-/// (a conform is read where it lies) and it stayed with no caller but its
-/// tests; the one copy out of the project file now is the room keeping
-/// what a save leaves behind, which streams through
-/// `ScratchFile.writeStreamed` (09-25).
-void _writeVerbatim(
-  AppFile out,
-  int length,
-  int Function(Uint8List, int, int) readInto,
-  int chunkBytes,
-) {
-  final buffer = Uint8List(chunkBytes);
-  var at = 0;
-  while (at < length) {
-    final want = length - at < chunkBytes ? length - at : chunkBytes;
-    final got = _fill(buffer, at, want, readInto);
-    if (got <= 0) {
-      break;
-    }
-    out.writeFromSync(buffer, 0, got);
-    at += got;
-  }
 }

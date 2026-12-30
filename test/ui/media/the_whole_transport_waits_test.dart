@@ -502,6 +502,35 @@ void main() {
     await pressPlay(tester);
   });
 
+  testWidgets('🚨a movie whose output goes away under it stands where it is '
+      'for another, and goes on with it from there', (tester) async {
+    await playEveryPageLanded(tester);
+    const look = Duration(microseconds: 16667);
+    for (var i = 0; i < 9; i += 1) {
+      sound.playOn(look);
+      await tester.pump(look);
+    }
+    final page = slot.position.value;
+    expect(page, greaterThan(0), reason: 'fixture: it has got somewhere');
+    final resumes = sound.resumes;
+
+    sound
+      ..outputGone = true
+      ..answers = const OutputComing();
+    for (var i = 0; i < 15; i += 1) {
+      await tester.pump(look);
+    }
+    expect(slot.position.value, page, reason: 'it stands');
+    expect(playing(tester), isTrue);
+    expect(sound.resumes, resumes);
+
+    sound.answers = RecordingViewerSound.armed;
+    await tester.pump(look);
+    expect(sound.resumes, resumes + 1);
+    expect(sound.resumedFrom.last, closeTo(page / 24, 1e-9));
+    await pressPlay(tester);
+  });
+
   testWidgets('🚨a movie whose sound is heard pages ahead of its picture at '
       'every start is not put back at every look: the first look after its '
       'clock starts — a press, a clock put back — is the start, not '

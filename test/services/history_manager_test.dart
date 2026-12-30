@@ -4,6 +4,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/standing_place.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/cels_ahead.dart' show CelsReadFirst;
@@ -17,6 +18,7 @@ void main() {
   _lineTests();
   _runTests();
   _unreadTests();
+  _placeTests();
   group('HistoryManager', () {
     test('starts empty', () {
       final historyManager = HistoryManager();
@@ -736,7 +738,7 @@ class _UnreadStep extends _FakeCommand implements ReadsCelsFirst {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
 
   @override
@@ -772,4 +774,49 @@ class _FakeCommand implements Command {
   void undo() {
     undoCount += 1;
   }
+}
+
+/// A step that ends in a move the user is still waited to make — the
+/// conte's paper stands on the panel it added once its picture is there.
+void _placeTests() {
+  StandingPlace at(String cut) =>
+      (cut: CutId(cut), layer: null, lane: null, rail: null, frame: 0);
+
+  group('a step that ends in a move', () {
+    late HistoryManager history;
+    late StandingPlace here;
+    setUp(() {
+      history = HistoryManager();
+      here = at('a');
+      history.places.placeNow = () => here;
+    });
+
+    test('was made where the move landed, though it had settled', () async {
+      final step = _FakeCommand();
+      history.execute(step);
+      await Future<void>.value();
+      expect(history.undoPlace, at('a'), reason: '⛔premise');
+
+      here = at('b');
+      history.leftTheUserHere(step);
+
+      expect(history.undoPlace, at('b'));
+      expect(history.undoFound, at('a'), reason: 'and found them there still');
+    });
+
+    test('says nothing of a step done or taken back meanwhile', () {
+      final step = _FakeCommand();
+      history.execute(step);
+      history.execute(_FakeCommand());
+      here = at('b');
+      history.leftTheUserHere(step);
+      expect(history.undoPlace, at('a'));
+      here = at('a');
+      history.undo();
+      history.undo();
+      here = at('b');
+      history.leftTheUserHere(step);
+      expect(history.redoPlace, at('a'));
+    });
+  });
 }

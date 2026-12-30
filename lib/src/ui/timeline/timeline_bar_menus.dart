@@ -8,10 +8,11 @@ import '../../models/attached_placement.dart';
 import '../../models/fx_preset.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_kind.dart';
-import '../../models/sound_preset.dart';
+import '../../models/app_fx_preset.dart';
 import '../camera/camera_path_settings_rows.dart'
     show PathSettingsHand, pathSettingsRows;
 import '../cut_command_group.dart';
+import '../dialogs/effects_of_a_project_window.dart';
 import '../dialogs/fx_preset_window.dart' show showFxPresetWindow;
 import '../dialogs/kept_preset_window.dart' show KeptPresetWindow;
 import '../editor_session_manager.dart';
@@ -21,7 +22,7 @@ import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart'
-    show EffectCategoryWords, SoundPresetWords;
+    show AppFxPresetWords, EffectCategoryWords;
 import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
 import 'frame_pill_windows.dart' show showMarkEveryDialog;
@@ -251,8 +252,9 @@ class TimelineBarMenus {
     ];
   }
 
-  /// The プリセット level: the app's own presets, then those this device
-  /// keeps (I-224) — each put on as a paste of its effects is — and the row
+  /// The プリセット level: the app's own presets, a sound's and then a
+  /// picture's, then those this device keeps (I-224) — each put on as a
+  /// paste of its effects is — and the row
   /// that opens the one window they are kept in, at [context].
   ///
   /// 🗣️I-224-Q1 (유저 2026-12-16): 「메뉴엔 적용만, 관리는 창 하나」 — a row
@@ -264,9 +266,12 @@ class TimelineBarMenus {
   ) {
     final kept = session.fxPresets.presets;
     return [
-      for (final preset in SoundPreset.values)
-        _addSoundPresetItem(session, holder, preset),
-      const PanelFlyoutDivider(),
+      for (final sounds in const [true, false]) ...[
+        for (final preset in AppFxPreset.values)
+          if (preset.filtersSound == sounds)
+            _addAppFxPresetItem(session, holder, preset),
+        const PanelFlyoutDivider(),
+      ],
       for (final preset in kept) _addFxPresetItem(session, holder, preset),
       if (kept.isNotEmpty) const PanelFlyoutDivider(),
       PanelFlyoutItem(
@@ -282,7 +287,33 @@ class TimelineBarMenus {
           ),
         ),
       ),
+      PanelFlyoutItem(
+        keyValue: 'effects-from-project',
+        label: editorActionLabel(EditorActionIds.effectsFromProject),
+        shortcuts: const [EditorActionIds.effectsFromProject],
+        icon: editorActionIcon(EditorActionIds.effectsFromProject),
+        enabled: holder != null,
+        onSelected: holder == null
+            ? null
+            : () => unawaited(_bringARowsEffects(context, holder)),
+      ),
     ];
+  }
+
+  /// The effects of a row the person picks out of another project's file,
+  /// put on [holder] as a paste of them is.
+  Future<void> _bringARowsEffects(
+    BuildContext context,
+    EffectChainHolder holder,
+  ) async {
+    final effects = session.effectsAndFx;
+    final row = await askForARowOfAnotherProject(
+      context,
+      takes: (copies) => effects.canAddEffectCopies(holder, copies),
+    );
+    if (row != null) {
+      effects.addEffectCopies(holder, row.effects);
+    }
   }
 
   /// The 映像 level: a row an AE category, opening its kinds, then the
@@ -593,26 +624,25 @@ PanelFlyoutItem _addEffectItem(
 
 /// The entry that adds [preset]'s effects to [holder]'s chain on [session],
 /// as a paste of them does — dimmed where the chain takes none of them
-/// (`EffectsAndFx.canAddEffectCopies`). A sound's character, as approved
-/// (board audio-fx-second-effect-and-presets ②). Its row is the preset's
-/// name in the プリセット level; its action is named with the column
-/// ([soundPresetActionLabel]).
-PanelFlyoutItem _addSoundPresetItem(
+/// (`EffectsAndFx.canAddEffectCopies`). Its row is the preset's name in the
+/// プリセット level; its action is named with the column
+/// ([appFxPresetActionLabel]).
+PanelFlyoutItem _addAppFxPresetItem(
   EditorSessionManager session,
   EffectChainHolder? holder,
-  SoundPreset preset,
+  AppFxPreset preset,
 ) {
   final (:enabled, :onSelected) = _putOn(
     session,
     holder,
-    preset.effects,
+    (name: preset.labelFor(AppText.language), effects: preset.effects),
     description: 'Add the ${preset.label} preset',
   );
   return PanelFlyoutItem(
-    keyValue: 'add-sound-preset-${preset.jsonValue}',
+    keyValue: 'add-app-preset-${preset.jsonValue}',
     label: preset.labelFor(AppText.language),
-    shortcuts: [soundPresetActionId(preset)],
-    icon: editorActionIcon(soundPresetActionId(preset)),
+    shortcuts: [appFxPresetActionId(preset)],
+    icon: editorActionIcon(appFxPresetActionId(preset)),
     enabled: enabled,
     onSelected: onSelected,
   );
@@ -630,7 +660,7 @@ PanelFlyoutItem _addFxPresetItem(
   final (:enabled, :onSelected) = _putOn(
     session,
     holder,
-    preset.effects,
+    (name: preset.name, effects: preset.effects),
     description: 'Add the ${preset.name} preset',
   );
   return PanelFlyoutItem(
@@ -641,24 +671,25 @@ PanelFlyoutItem _addFxPresetItem(
   );
 }
 
-/// [effects] put at the end of [holder]'s chain on [session] as a paste of
-/// them is (`EffectsAndFx.addEffectCopies`), as one step [description]
-/// names — and whether the chain takes any of them. ONE way a bundle goes
-/// on, the app's presets' and the person's alike.
+/// [bundle] put at the end of [holder]'s chain on [session] as a paste of
+/// its effects is (`EffectsAndFx.addEffectCopies`), in a folder of its name,
+/// as one step [description] names — and whether the chain takes any of them.
+/// ONE way a bundle goes on, the app's presets' and the person's alike.
 ({bool enabled, VoidCallback? onSelected}) _putOn(
   EditorSessionManager session,
   EffectChainHolder? holder,
-  List<LayerEffect> effects, {
+  ({String name, List<LayerEffect> effects}) bundle, {
   required String description,
 }) => (
   enabled:
       holder != null &&
-      session.effectsAndFx.canAddEffectCopies(holder, effects),
+      session.effectsAndFx.canAddEffectCopies(holder, bundle.effects),
   onSelected: holder == null
       ? null
       : () => session.effectsAndFx.addEffectCopies(
           holder,
-          effects,
+          bundle.effects,
           description: description,
+          inFolderNamed: bundle.name,
         ),
 );

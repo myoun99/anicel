@@ -607,6 +607,26 @@ void main() {
     });
   });
 
+  // 🗣️유저 2026-12-29: 「우리서식에도 로고 찍을수있게는 하되 딱히 없는걸
+  // 기본값으로」.
+  testWidgets('the logo is off until it is put in among the header boxes, '
+      'and is saved', (tester) async {
+    const logo = ValueKey<String>('timesheet-format-visible-logo');
+    TimesheetInfo? saved;
+    await _openWindow(tester, TimesheetInfo.empty, (info) => saved = info);
+    expect(_pill(tester, logo).selected, isFalse);
+    await _press(tester, logo);
+    expect(_pill(tester, logo).selected, isTrue);
+    await _press(tester, _save);
+    expect(saved, TimesheetInfo.empty.copyWith(sheetLogo: true));
+
+    await _openWindow(tester, saved!, (info) => saved = info);
+    expect(_pill(tester, logo).selected, isTrue);
+    await _press(tester, logo);
+    await _press(tester, _save);
+    expect(saved, TimesheetInfo.empty);
+  });
+
   // 🗣️F-576 (유저 2026-11-09): 「타임시트서식에 북 이름 생략? 이런식으로
   // 옵션만들도록. 기본값은 on」.
   group('the book names', () {

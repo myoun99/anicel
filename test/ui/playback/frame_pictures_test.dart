@@ -64,7 +64,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: cut.id,
     layerId: const LayerId('l'),
-    frameId: FrameId(cel),
+    pictureId: PictureId.first(FrameId(cel)),
   );
 
   CompositeNode<CanvasStackRow> row(String cel) =>

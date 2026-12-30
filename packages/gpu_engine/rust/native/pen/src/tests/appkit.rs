@@ -9,6 +9,8 @@
 //! (tests/points_through_a_busy_app.rs asks it).
 
 use std::ffi::c_void;
+use std::ops::Deref;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use objc2::encode::{Encoding, RefEncode};
 use objc2::rc::Retained;
@@ -56,8 +58,33 @@ fn ns_event() -> &'static AnyClass {
     AnyClass::get(c"NSEvent").expect("AppKit's NSEvent")
 }
 
+/// AppKit's own event, and AppKit held by whoever has it.
+///
+/// ⚠️ONE THREAD ASKS APPKIT AT A TIME. The first event a process makes has
+/// HIToolbox get itself ready, with nothing in it for two threads that come
+/// at once — and the harness gives each test one. 검증/맥 2026-12-29 (card
+/// two-appkit-tests-touch-hitoolbox-at-once): about one run in 250 died
+/// there, in `+[NSEvent eventWithCGEvent:]`, on a block nobody had
+/// allocated. The hold is the event's, so no test has one without it.
+struct Asked {
+    // Before the hold: let go of while it is held.
+    event: Retained<AnyObject>,
+    _alone: MutexGuard<'static, ()>,
+}
+
+impl Deref for Asked {
+    type Target = AnyObject;
+
+    fn deref(&self) -> &AnyObject {
+        &self.event
+    }
+}
+
 /// The drag a tablet's driver sends with its pen at `at`, `nanoseconds` in.
-fn pen_dragged(at: Point, nanoseconds: u64) -> Retained<AnyObject> {
+fn pen_dragged(at: Point, nanoseconds: u64) -> Asked {
+    static APPKIT: Mutex<()> = Mutex::new(());
+    // A test that failed held it too, and left AppKit as it was.
+    let alone = APPKIT.lock().unwrap_or_else(PoisonError::into_inner);
     // SAFETY: CoreGraphics' own calls, the event let go of once AppKit's is
     // made of it, which keeps it.
     unsafe {
@@ -71,7 +98,7 @@ fn pen_dragged(at: Point, nanoseconds: u64) -> Retained<AnyObject> {
         CGEventSetTimestamp(event, nanoseconds);
         let made: Option<Retained<AnyObject>> = msg_send![ns_event(), eventWithCGEvent: event];
         CFRelease(event.cast());
-        made.expect("an NSEvent of it")
+        Asked { event: made.expect("an NSEvent of it"), _alone: alone }
     }
 }
 

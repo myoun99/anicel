@@ -14,7 +14,7 @@ void main() {
     trackId: const TrackId('track'),
     cutId: const CutId('cut'),
     layerId: const LayerId('layer'),
-    frameId: FrameId(frameId),
+    pictureId: PictureId.first(FrameId(frameId)),
   );
 
   test('keeps frame edit sessions isolated by BrushFrameKey', () {
@@ -59,7 +59,7 @@ void main() {
       trackId: TrackId('track'),
       cutId: CutId('cut-2'),
       layerId: LayerId('layer-2'),
-      frameId: FrameId('frame-a'),
+      pictureId: PictureId.first(FrameId('frame-a')),
     );
     store.setLinkResolver(
       (key) => key.cutId == const CutId('cut-2') ? canonical : key,

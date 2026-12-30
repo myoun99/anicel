@@ -12,7 +12,7 @@ import '../../models/layer_effect.dart'
     show EffectKind, effectKindsAddedAlone;
 import '../../models/layer_kind.dart';
 import '../../models/pixel_clipboard_verb.dart';
-import '../../models/sound_preset.dart';
+import '../../models/app_fx_preset.dart';
 import '../../native/window_full_screen.dart';
 import '../../services/cel_pixel_overwrite.dart' show CelPixelVerb;
 import '../brush/brush_press.dart';
@@ -23,10 +23,10 @@ import '../brush/transform_tool_options.dart' show TransformMode;
 import '../text/app_strings.dart' show AppStrings;
 import '../text/model_vocabulary.dart'
     show
+        AppFxPresetWords,
         BrushBlendModeWords,
         EffectKindWords,
-        LayerKindWords,
-        SoundPresetWords;
+        LayerKindWords;
 import 'sheet_arrow.dart' show SheetArrow, SheetKeys, SheetMove;
 import 'shortcut_activator_codec.dart' show modifiersAlone;
 import 'shortcut_shelf.dart';
@@ -459,24 +459,24 @@ List<EditorActionDefinition> _addEffectActions() => [
 
 String addEffectActionId(EffectKind kind) => 'effect-add-${kind.jsonValue}';
 
-/// The fx pill's プリセット rows as actions, one per sound preset
-/// ([SoundPreset]) — named as their column names them:
+/// The fx pill's プリセット rows as actions, one per preset of the app's own
+/// ([AppFxPreset]) — named as their column names them:
 /// 「プリセット: セリフ」.
-List<EditorActionDefinition> _soundPresetActions() => [
-  for (final preset in SoundPreset.values)
+List<EditorActionDefinition> _appFxPresetActions() => [
+  for (final preset in AppFxPreset.values)
     EditorActionDefinition.composed(
-      id: soundPresetActionId(preset),
-      name: (language) => soundPresetActionLabel(preset, language),
+      id: appFxPresetActionId(preset),
+      name: (language) => appFxPresetActionLabel(preset, language),
       shelf: ShortcutShelf.fxPill,
       defaultActivators: const [],
       menuRow: true,
     ),
 ];
 
-String soundPresetActionId(SoundPreset preset) =>
+String appFxPresetActionId(AppFxPreset preset) =>
     'effect-preset-${preset.jsonValue}';
 
-String soundPresetActionLabel(SoundPreset preset, AppLanguage language) =>
+String appFxPresetActionLabel(AppFxPreset preset, AppLanguage language) =>
     '${AppStrings.of(language).tlEffectPresets}: '
     '${preset.labelFor(language)}';
 
@@ -1007,6 +1007,10 @@ abstract final class EditorActionIds {
   /// are kept in (I-224-Q1: 「관리는 창 하나」) — a row that runs one thing,
   /// as the cut pill's settings row is (I-40).
   static const effectPresetsManage = 'effect-presets-manage';
+
+  /// The row under it that brings a row's effects out of another project's
+  /// file (the-fx-system-grows-with-its-users-Q5).
+  static const effectsFromProject = 'effects-from-project';
 
   /// 「캔버스 확대축소버튼. 키보드에서 shift+>(확대) shift+<(축소). 배율은
   /// 설정에 줌 스냅 설정한대로」. ↩️The keys are Shift+E and Shift+Q since
@@ -2354,10 +2358,17 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   ),
   // The fx pill's rows, after the frame pill's — the bar's order: its
   // presets first, as its menu shows them.
-  ..._soundPresetActions(),
+  ..._appFxPresetActions(),
   const EditorActionDefinition(
     id: EditorActionIds.effectPresetsManage,
     label: 'Manage presets',
+    shelf: ShortcutShelf.fxPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.effectsFromProject,
+    label: 'Import from another project',
     shelf: ShortcutShelf.fxPill,
     defaultActivators: [],
     menuRow: true,

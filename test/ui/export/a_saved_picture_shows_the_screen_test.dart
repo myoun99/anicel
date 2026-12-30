@@ -135,7 +135,7 @@ void main() {
     double size = 30,
   }) => inkCel(
     s,
-    s.brushFrameKeyForCut(s.requireActiveCut, rowId, cel),
+    s.brushFrameKeyForCut(s.requireActiveCut, rowId, PictureId.first(cel)),
     canvasSize: canvas,
     at: CanvasPoint(x: x, y: y),
     size: size,

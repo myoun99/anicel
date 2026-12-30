@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -18,6 +19,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/commands/link_mirror.dart'
     show linkedCutSiblings;
+import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/cut_command_group.dart' show splitCutsInHand;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/app_clipboard.dart';
@@ -135,7 +137,11 @@ void main() {
       for (final cut in track.cuts) {
         for (final layer in cut.layers) {
           for (final frame in layer.frames) {
-            final key = s.brushFrameKeyForCut(cut, layer.id, frame.id);
+            final key = s.brushFrameKeyForCut(
+              cut,
+              layer.id,
+              PictureId.first(frame.id),
+            );
             if (!(store.bakedSurfaceOrNull(key)?.holdsNothing ?? true)) {
               drawn += 1;
             }
@@ -251,7 +257,7 @@ void main() {
         into.brushFrameKeyForCut(
           into.requireActiveCut,
           row.id,
-          row.frames.single.id,
+          PictureId.first(row.frames.single.id),
         ),
       ),
       isNotNull,
@@ -297,6 +303,48 @@ void main() {
       into.repository.requireProject().mediaAssetByPath(elsewhere),
       isNull,
       reason: 'the pool brings what the cut names, nothing else',
+    );
+  });
+
+  test('a medium the cut\'s rows POINT at is pointed at there too, with the '
+      'permission to read it', () async {
+    const shown = 'C:/anicel/no-such-folder/shown.png';
+    const elsewhere = 'C:/anicel/no-such-folder/elsewhere.png';
+    final s = source(
+      project: fourCuts(
+        on11: [
+          Layer(
+            id: const LayerId('shows-the-still'),
+            name: 'Still',
+            frames: const [],
+            timeline: const {},
+            kind: LayerKind.image,
+            mediaReference: referenceTo(shown),
+          ),
+        ],
+      ),
+    );
+    await s.mediaPool.addMediaAssets([shown, elsewhere]);
+    s.mediaGrants.rememberMediaGrants([
+      for (final path in [shown, elsewhere])
+        FolderGrant.granted(
+          path: path,
+          bookmark: 'Ym9va21hcms=',
+          kind: GrantKind.file,
+        ),
+    ]);
+    s.selectGlobalFrame(5);
+    s.selectTrackRow(v);
+
+    await s.cutsIntoNewProjects.split(oneEach: false);
+
+    final into = opened.single;
+    final came = into.repository.requireProject().mediaAssetByPath(shown)!;
+    expect(came.carried, isFalse);
+    expect(
+      [for (final grant in into.mediaGrants.debugStoredGrants) grant.path],
+      [shown],
+      reason: 'its own, and no other file\'s',
     );
   });
 

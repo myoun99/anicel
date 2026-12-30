@@ -201,9 +201,8 @@ void main() {
     final session = rig.session;
     final ratio = rig.ratio;
     final before = paintedViewport(tester);
-    // ⚠️Whatever the view OPENED at — the identity, not a render 1.0. The
-    // claim here is that playback does not touch it, so the number itself
-    // is not the point.
+    // ⚠️Whatever the view OPENED at. The claim here is that playback does
+    // not touch it, so the number itself is not the point.
     final opened = before.zoom;
 
     session.playbackRig.playback.play(scope: PlaybackScope.allCuts);
@@ -228,6 +227,63 @@ void main() {
     session.playbackRig.playback.stop();
     await tester.pump();
     expect(paintedViewport(tester).panX, 40, reason: 'and none on stop');
+    await drainWarming(tester);
+  });
+
+  testWidgets('camera view OFF: a canvas nobody has framed stands as it '
+      'opened — the cut a run enters is wider, and no fit follows it', (
+    tester,
+  ) async {
+    final (:session, ratio: _, remount: _) = await pumpArea(
+      tester,
+      cameraView: false,
+    );
+    final opened = paintedViewport(tester);
+
+    session.playbackRig.playback.play(scope: PlaybackScope.allCuts);
+    await tester.pump();
+    await crossIntoCutTwo(tester, session);
+    expect(paintedViewport(tester), opened);
+    expect(storedView(tester).value, isNull);
+
+    session.playbackRig.playback.stop();
+    await tester.pump();
+    await drainWarming(tester);
+  });
+
+  testWidgets('camera view ON: the canvas pressed during the run keeps '
+      'nothing — neither the run\'s fit nor what the canvas opened on', (
+    tester,
+  ) async {
+    final (:session, ratio: _, remount: _) = await pumpArea(
+      tester,
+      cameraView: true,
+    );
+    final opened = paintedViewport(tester);
+    Future<void> press() async {
+      await tester.tapAt(
+        tester.getCenter(find.byType(CanvasViewportGestureLayer)),
+      );
+      await tester.pump();
+    }
+
+    session.playbackRig.playback.play(scope: PlaybackScope.allCuts);
+    await tester.pump();
+    await tester.pump();
+    expect(paintedViewport(tester), isNot(opened), reason: 'the run\'s fit');
+    await press();
+    expect(session.playbackViewport.value, isNull);
+    expect(session.canvasViewport.value, isNull);
+
+    // The press stops the run, and the canvas stands as it opened.
+    expect(session.playbackRig.playback.isActive, isFalse);
+    expect(paintedViewport(tester), opened);
+    await press();
+    expect(
+      session.canvasViewport.value,
+      isNotNull,
+      reason: 'LIVENESS — the same press, the run over',
+    );
     await drainWarming(tester);
   });
 
@@ -335,7 +391,7 @@ void main() {
     // D13 (유저 확정 08-17): 「재생 중 팬·줌 가능」. The pan lands in the
     // object playback was handed, which is a DIFFERENT object from the
     // document's — so it takes over from the fit exactly the way a first
-    // framing takes over from the identity on a fresh canvas.
+    // framing takes over from what a fresh canvas opens on.
     frameByHand(tester, fitStart.copyWith(panX: fitStart.panX + 40), ratio: ratio);
     await tester.pump();
     expect(

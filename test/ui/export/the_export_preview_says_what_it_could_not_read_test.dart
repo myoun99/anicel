@@ -96,7 +96,11 @@ void main() {
         createdAt: DateTime.utc(2026),
       ),
     );
-    cel = s.brushFrameKeyForCut(s.requireActiveCut, row, drawing);
+    cel = s.brushFrameKeyForCut(
+      s.requireActiveCut,
+      row,
+      const PictureId.first(drawing),
+    );
   });
   tearDown(() => s.dispose());
 
@@ -232,7 +236,7 @@ void main() {
       trackId: cel.trackId,
       cutId: cel.cutId,
       layerId: const LayerId('other'),
-      frameId: cel.frameId,
+      pictureId: cel.pictureId,
     );
     var asks = 0;
     await pump(

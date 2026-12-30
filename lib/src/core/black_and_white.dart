@@ -23,6 +23,7 @@ import 'argb_channels.dart';
 import 'light_table.dart' show srgbLight;
 import 'oklab.dart';
 import 'pixel_law.dart';
+import 'six_hues.dart';
 
 final class BlackAndWhite implements PixelLaw {
   /// [greys] of a red, a yellow, a green, a cyan, a blue and a magenta, each
@@ -32,11 +33,11 @@ final class BlackAndWhite implements PixelLaw {
     assert(greys.length == 6);
     final lighter = [
       for (final (at, grey) in greys.indexed)
-        _lightnessOf(grey) - oklabOf(_six[at]).light / oklabOne,
+        _lightnessOf(grey) - oklabOf(SixHues.all[at]).light / oklabOne,
     ];
     return BlackAndWhite._([
       for (var at = 0; at < 6; at += 1)
-        ..._between(at, lighter[at], lighter[(at + 1) % 6]),
+        ...SixHues.between(at, lighter[at], lighter[(at + 1) % 6]),
       ..._tintOf(tint),
       ...oklabWords,
     ]);
@@ -44,24 +45,6 @@ final class BlackAndWhite implements PixelLaw {
 
   BlackAndWhite._(this.words);
 
-  static const List<List<int>> _six = [
-    [65535, 0, 0],
-    [65535, 65535, 0],
-    [0, 65535, 0],
-    [0, 65535, 65535],
-    [0, 0, 65535],
-    [65535, 0, 65535],
-  ];
-
-  /// Where the six lie, how red and how yellow, 2^14 at one ([oklabOf]).
-  static const List<(int, int)> corners = [
-    (3684, 2062),
-    (-1169, 3253),
-    (-3832, 2941),
-    (-2448, -645),
-    (-532, -5104),
-    (4498, -2771),
-  ];
 
   /// How light a [grey] looks, OKLab's one at white: of one past white, or
   /// under black, by the same curve.
@@ -70,20 +53,6 @@ final class BlackAndWhite implements PixelLaw {
     return light == 0 ? 0 : grey.sign * alikePower(srgbLight(light), 1 / 3);
   }
 
-  /// How much lighter a colour of the sixth from the [at]th is made, for how
-  /// red and for how yellow it is, 2^14 at one: what makes [corners]' one
-  /// [first] lighter and the next one [next].
-  static List<int> _between(int at, double first, double next) {
-    final (x, y) = corners[at];
-    final (toX, toY) = corners[(at + 1) % 6];
-    final turned = (x * toY - y * toX) / _one / _one;
-    return [
-      ((first * toY - next * y) / turned).round(),
-      ((next * x - first * toX) / turned).round(),
-    ];
-  }
-
-  static const int _one = 1 << 14;
 
   /// How red and how yellow [tint] is for how light, 2^16 at one.
   static List<int> _tintOf(int? tint) {
@@ -108,7 +77,7 @@ final class BlackAndWhite implements PixelLaw {
   @override
   WideColour through(int red, int green, int blue) {
     final at = oklabOf([red, green, blue]);
-    final own = 2 * _sixthOf(at);
+    final own = 2 * SixHues.sixthOf(at);
     final lighter =
         4 * (oklabPart(at.red, words[own]) + oklabPart(at.yellow, words[own + 1]));
     final light = (at.light + lighter).clamp(0, oklabOne);
@@ -118,18 +87,5 @@ final class BlackAndWhite implements PixelLaw {
       yellow: oklabPart(light, words[13]),
     ));
     return (red: r, green: g, blue: b);
-  }
-
-  /// Which of the six it lies past, the next not.
-  static int _sixthOf(Oklab at) {
-    final past = [
-      for (final (x, y) in corners) x * at.yellow - y * at.red >= 0,
-    ];
-    for (var sixth = 0; sixth < 5; sixth += 1) {
-      if (past[sixth] && !past[sixth + 1]) {
-        return sixth;
-      }
-    }
-    return 5;
   }
 }

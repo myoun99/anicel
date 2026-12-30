@@ -261,20 +261,21 @@ class _MemoryRow extends StatelessWidget {
     final footprint = census.footprintBytes;
     final available = census.availableBytes;
     final interrupted = MemoryBlackBox.lastUnfinished;
+    final strings = AppText.strings;
     return Column(
       key: const ValueKey<String>('system-status-memory'),
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          'Memory  ${_mb(footprint)} in use · ${_mb(available)} still '
-          'available to this app',
+          '${strings.memoryProcessTotal} ${_mb(footprint)} · '
+          '${strings.memoryAvailable} ${_mb(available)}',
           style: TextStyle(fontSize: 12, color: AppColors.text),
         ),
         if (interrupted != null) ...[
           const SizedBox(height: 4),
           Text(
-            'Last run stopped during: $interrupted',
+            strings.systemLastRunStopped(interrupted),
             key: const ValueKey<String>('system-status-memory-interrupted'),
             style: TextStyle(fontSize: 11, color: AppColors.danger),
           ),
@@ -284,7 +285,7 @@ class _MemoryRow extends StatelessWidget {
   }
 
   static String _mb(int? bytes) => bytes == null
-      ? 'not measured here'
+      ? '—'
       : '${(bytes / (1024 * 1024)).round()}MB';
 }
 
@@ -295,11 +296,7 @@ class _EntryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Selection grammar: state reads through COLOR only (no check
-    // marks) — primary = accent, fallback = amber.
-    final stateColor = entry.isPrimary
-        ? AppColors.accent
-        : const Color(0xFFE0A030);
+    final strings = AppText.strings;
     return Container(
       key: ValueKey<String>('system-status-${entry.subsystem}'),
       padding: const EdgeInsets.all(8),
@@ -314,7 +311,7 @@ class _EntryRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            entry.subsystem,
+            strings.runtimePathName(entry.key, entry.subsystem),
             style: TextStyle(
               fontSize: 12,
               color: AppColors.text,
@@ -324,27 +321,46 @@ class _EntryRow extends StatelessWidget {
           const SizedBox(height: 4),
           // The active-path chip sits on its own line — the names are
           // long on purpose (searchable), so they wrap instead of clip.
-          DecoratedBox(
-            decoration: ShapeDecoration(
-              shape: AppShapes.container(
-                3,
-                side: BorderSide(color: stateColor),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              child: Text(
-                entry.active,
-                style: TextStyle(fontSize: 11, color: stateColor),
-              ),
-            ),
-          ),
+          _ActivePathChip(entry: entry),
           const SizedBox(height: 4),
           Text(
-            entry.detail,
+            strings.runtimePathDetail(entry.key, entry.detail),
             style: TextStyle(fontSize: 10.5, color: AppColors.textDim),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The implementation in use, in the row's own colour.
+class _ActivePathChip extends StatelessWidget {
+  const _ActivePathChip({required this.entry});
+
+  final RuntimePathEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    // Selection grammar: state reads through COLOR only (no check
+    // marks) — primary = accent, fallback = amber.
+    final stateColor = entry.isPrimary
+        ? AppColors.accent
+        : const Color(0xFFE0A030);
+    final words = AppText.strings.runtimePathActive(
+      entry.key,
+      entry.activeKey,
+      entry.activeWords,
+    );
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: AppShapes.container(3, side: BorderSide(color: stateColor)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: Text(
+          entry.activeIn(words),
+          style: TextStyle(fontSize: 11, color: stateColor),
+        ),
       ),
     );
   }

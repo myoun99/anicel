@@ -58,6 +58,7 @@ import '../models/track_projection_row.dart'
 import '../models/track_transform_lane_carrier.dart';
 import '../models/transform_track.dart' show TransformTrack;
 import '../models/track_transitions.dart' show transitionRowSpans;
+import '../models/transition_geometry.dart' show TransitionSpan;
 import 'dashed_path.dart' show DashPattern, dashesAlong;
 import 'canvas/flip_hud_controller.dart' show FlipHudAxis;
 import 'canvas/flip_hud_model.dart';
@@ -99,6 +100,9 @@ import 'timeline/rail_stand.dart';
 import 'timeline/layer_rail_window.dart';
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/timeline_grid_frame.dart';
+import 'timeline/lane_motion.dart';
+import 'timeline/lane_motion_letter.dart' 
+    show LaneMotionLetter, laneMotionLetterSpan;
 import 'timeline/lane_graph.dart'
     show LaneGraphVerbs, LaneGraphsView, TimelineGraphSeat;
 import 'timeline/lane_graph_seats.dart'
@@ -130,6 +134,7 @@ import 'timeline/property_lane_model.dart'
         TimelineDisplayRow,
         laneAsPreviewed,
         laneGroupKey,
+        laneIsBig,
         layerRowHiddenBy,
         parseLaneGroupKey,
         previewedLaneRow;
@@ -157,13 +162,14 @@ import 'timeline/timeline_lane_rows.dart'
         TimelineLaneControlsRow,
         TimelineLaneFrameRow,
         TimelineLaneKeysLine,
+        laneKeysAgainSpan,
         laneRowFrame,
         timelineHollowKeyFrames,
         timelineKeysLineStretches,
         timelineLaneKeySpan,
         timelineStretchWordSpan;
 import 'timeline/effect_lane_policy.dart'
-    show effectGroupLaneId, parseEffectLaneId;
+    show effectHeaderLaneIds, parseEffectLaneId;
 import 'timeline/layer_drop_policy.dart'
     show
         PointerInRow,
@@ -171,7 +177,6 @@ import 'timeline/layer_drop_policy.dart'
         RowLinesBeyond,
         linesBeyondRow,
         ownsTheLane,
-        rowStepsBetween,
         rowUnitAround,
         slotForSteps;
 import 'timeline/layer_row_drag.dart'
@@ -186,7 +191,9 @@ import 'timeline/layer_row_drag.dart'
         TimelineRowDragHooks,
         TrackRowSubject,
         TrackSeRowSubject,
-        effectRowDragChip,
+        effectHeadersIn,
+        effectRowCrossing,
+        effectRowDragChips,
         layerRowDragChips,
         timelineRowAddressOfDragSubject;
 import 'timeline/timeline_block_look.dart'
@@ -828,6 +835,7 @@ class StoryboardPanel extends StatefulWidget {
     this.onCreateStoryboardLayer,
     this.linkedCutIds = const {},
     this.syncedCutIds = const {},
+    this.drawnLengthWord = '',
     this.onOpenCutLinks,
     this.movieEnd,
     this.rulerMarkers,
@@ -1337,6 +1345,10 @@ class StoryboardPanel extends StatefulWidget {
   /// the conte row. The host's gate/dispatch pair is the session's
   /// canAddLayerOfKind/addLayerOfKind (T25). Null = display-only.
   final ValueChanged<CutId>? onCreateStoryboardLayer;
+
+  /// The conte sheet's word before the length a cut's O.L draw it for, which
+  /// a cut block writes after its own (F-755).
+  final String drawnLengthWord;
 
   /// The LINKED cuts (I-25): their names wear the link icon.
   final Set<CutId> linkedCutIds;
@@ -3560,6 +3572,13 @@ typedef _StoryboardRowHeights = ({
   double camera,
   double lane,
 });
+
+extension on _StoryboardRowHeights {
+  /// [lane]'s row as it stands ([TimelineDisplayRow.big]).
+  double laneExtent(PropertyLaneRow lane) => TimelineGridMetrics(
+    layerRowHeight: this.lane,
+  ).layerRowExtent(big: laneIsBig(lane));
+}
 
 _StoryboardRowHeights _storyboardRowHeightsIn(BuildContext context) {
   final growth = timelineLayerRowGrowthIn(context);
@@ -6103,6 +6122,8 @@ class _StoryboardTrackRow extends KeptPiece {
     this.railSweepAt,
     this.linkedCutIds = const {},
     this.syncedCutIds = const {},
+    required this.transitionSpans,
+    required this.drawnLengthWord,
     this.onOpenCutLinks,
     this.onEditCutBlock,
   });
@@ -6128,6 +6149,13 @@ class _StoryboardTrackRow extends KeptPiece {
 
   final TrackId trackId;
   final List<StoryboardTimelineLayoutEntry> layoutEntries;
+
+  /// The track's transitions as the drag in flight shows them, which say how
+  /// long each cut is drawn for (F-755).
+  final List<TransitionSpan> transitionSpans;
+
+  /// [StoryboardPanel.drawnLengthWord].
+  final String drawnLengthWord;
 
   /// Whether the row's window is a still region of its own
   /// ([_storyboardRowBox]) — every row of the panel's strips.
@@ -6394,6 +6422,8 @@ class _StoryboardTrackRow extends KeptPiece {
     thumbnails,
     BySet(linkedCutIds),
     BySet(syncedCutIds),
+    ByList(transitionSpans),
+    drawnLengthWord,
     onRowFramePress != null,
     onDropMediaAsset != null,
     acceptsMediaAsset != null,
@@ -6432,6 +6462,8 @@ class _StoryboardTrackRow extends KeptPiece {
       windowBucket: windowBucket,
       linkedCutIds: linkedCutIds,
       syncedCutIds: syncedCutIds,
+      transitionSpans: transitionSpans,
+      drawnLengthWord: drawnLengthWord,
       drawsLinkGlyphs: onOpenCutLinks == null,
     );
 

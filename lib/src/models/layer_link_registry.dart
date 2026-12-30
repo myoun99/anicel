@@ -336,7 +336,7 @@ class LayerLinkRegistry {
           trackId: member.trackId,
           cutId: member.cutId,
           layerId: member.layerId,
-          frameId: key.frameId,
+          pictureId: key.pictureId,
         );
 
   LayerLinkRegistry copyWith({

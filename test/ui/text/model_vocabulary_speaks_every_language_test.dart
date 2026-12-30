@@ -4,9 +4,10 @@ import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/key_path.dart' show KeyPathKind;
 import 'package:anicel/src/models/key_side.dart' show KeySideKind;
 import 'package:anicel/src/models/layer_blend_mode.dart';
+import 'package:anicel/src/models/effect_layouts.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/separable_blend_mode.dart';
-import 'package:anicel/src/models/sound_preset.dart';
+import 'package:anicel/src/models/app_fx_preset.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/model_vocabulary.dart';
@@ -74,6 +75,12 @@ void main() {
                 '${kind.jsonValue}.${spec.id}.${choice.id}',
       ], isEmpty, reason: 'effect menu words');
       expect([
+        for (final kind in EffectKind.values)
+          for (final part in effectLayoutOf(kind).parts)
+            if (strings.effectPartName(part.id, untabled) == untabled)
+              '${kind.jsonValue}.${part.id}',
+      ], isEmpty, reason: 'names over effect values that stand together');
+      expect([
         for (final m in selection)
           if (strings.selectionModeName(m.name, untabled) == untabled) m.name,
       ], isEmpty, reason: 'selection modes');
@@ -88,10 +95,10 @@ void main() {
             kind.name,
       ], isEmpty, reason: 'key path kinds');
       expect([
-        for (final preset in SoundPreset.values)
-          if (strings.soundPresetName(preset.jsonValue, untabled) == untabled)
+        for (final preset in AppFxPreset.values)
+          if (strings.appFxPresetName(preset.jsonValue, untabled) == untabled)
             preset.jsonValue,
-      ], isEmpty, reason: 'sound presets');
+      ], isEmpty, reason: 'the app\'s own presets');
     });
   }
 
@@ -156,24 +163,34 @@ void main() {
       EffectKind.setMatte: 'マット設定',
       EffectKind.leaveColor: '色抜き',
       EffectKind.levels: 'レベル補正',
+      EffectKind.curves: 'トーンカーブ',
+      EffectKind.gradientMap: 'グラデーションマップ',
       EffectKind.tint: '色かぶり補正',
       EffectKind.bulge: 'バルジ',
       EffectKind.cornerPin: 'コーナーピン',
       EffectKind.displacementMap: 'ディスプレイスメントマップ',
       EffectKind.magnify: 'ズーム',
+      EffectKind.meshWarp: 'メッシュワープ',
       EffectKind.mirror: 'ミラー',
       EffectKind.offset: 'オフセット',
       EffectKind.spherize: '球面',
+      EffectKind.transform: 'トランスフォーム',
+      EffectKind.turbulentDisplace: 'タービュレントディスプレイス',
       EffectKind.twirl: '回転',
       EffectKind.opticsCompensation: 'レンズ補正',
       EffectKind.polarCoordinates: '極座標',
       EffectKind.ripple: '波紋',
+      EffectKind.warp: 'ワープ',
       EffectKind.waveWarp: '波形ワープ',
       EffectKind.fill: '塗り',
+      EffectKind.focusLines: '集中線',
+      EffectKind.speedLines: '流線',
       EffectKind.gradientRamp: 'グラデーション',
+      EffectKind.cellPattern: 'セルパターン',
       EffectKind.checkerboard: 'チェッカーボード',
       EffectKind.grid: 'グリッド',
       EffectKind.circle: '円',
+      EffectKind.fractalNoise: 'フラクタルノイズ',
       EffectKind.fourColorGradient: '4色グラデーション',
       EffectKind.blur: 'ブラー（ガウス）',
       EffectKind.directionalBlur: 'ブラー（方向）',
@@ -190,17 +207,24 @@ void main() {
       EffectKind.matteChoker: 'マットチョーク',
       EffectKind.dropShadow: 'ドロップシャドウ',
       EffectKind.radialShadow: '放射状シャドウ',
+      EffectKind.selectiveColor: '特定色域の選択',
+      EffectKind.solidComposite: '単色合成',
+      EffectKind.beam: 'レーザー',
+      EffectKind.ellipse: '楕円',
       EffectKind.bevelAlpha: 'ベベルアルファ',
       EffectKind.bevelEdges: 'ベベルエッジ',
       EffectKind.colorEmboss: 'カラーエンボス',
       EffectKind.emboss: 'エンボス',
       EffectKind.findEdges: '輪郭検出',
+      EffectKind.halftone: 'ハーフトーン',
       EffectKind.mosaic: 'モザイク',
       EffectKind.motionTile: 'モーションタイル',
       EffectKind.glow: 'グロー',
       EffectKind.posterize: 'ポスタリゼーション',
+      EffectKind.roughenEdges: 'ラフエッジ',
       EffectKind.texturize: 'テクスチャ',
       EffectKind.threshold: 'しきい値',
+      EffectKind.vignette: 'ビネット',
       EffectKind.gradientWipe: 'グラデーションワイプ',
       EffectKind.irisWipe: 'アイリスワイプ',
       EffectKind.linearWipe: 'リニアワイプ',
@@ -210,6 +234,7 @@ void main() {
       EffectKind.lumaKey: 'ルミナンスキー',
       EffectKind.unmult: 'Unmult',
       EffectKind.mask: 'マスク',
+      EffectKind.folder: 'フォルダー',
       EffectKind.celNumber: 'セル番号',
       EffectKind.equalizer: 'イコライザー',
       EffectKind.compressor: 'コンプレッサー',
@@ -297,7 +322,7 @@ void main() {
     for (final k in KeyPathKind.values) {
       expect(k.labelFor(en), k.label);
     }
-    for (final preset in SoundPreset.values) {
+    for (final preset in AppFxPreset.values) {
       expect(preset.labelFor(en), preset.label);
     }
   });

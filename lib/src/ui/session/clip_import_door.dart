@@ -6,7 +6,6 @@
 
 import 'dart:async' show unawaited;
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -21,6 +20,7 @@ import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cel_text.dart';
 import '../../models/cut.dart';
+import '../../models/frame_id.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/media_asset.dart' show normalizedMediaPath;
 import '../../models/pasteboard_bounds.dart';
@@ -189,7 +189,7 @@ Future<Map<String, String>> _takeSoundsOut(
   if (sounds.isEmpty) {
     return Future.value(const {});
   }
-  return Isolate.run(() {
+  return onAnIsolateOfItsOwn(() {
     final file = AppFile.openSync(path);
     try {
       final container = ClipContainer.indexOf(file);
@@ -805,7 +805,7 @@ final class ClipImportDoor {
   BrushFrameKey _keyOf(_ClipWork item) => _project.brushFrameKeyForCut(
     item.cut,
     item.bake.layerId,
-    item.bake.frameId,
+    PictureId.first(item.bake.frameId),
   );
 
   List<ImportWarning> _unreadable(ClipCelBake bake, String detail) => _of(
@@ -867,7 +867,7 @@ typedef _StoredWork = ({
 Future<List<Object?>> _decodeOnWorker(
   String path,
   List<_StoredWork> pictures,
-) => Isolate.run(
+) => onAnIsolateOfItsOwn(
   () => [for (final picture in pictures) _laidOf(path, picture)],
 );
 

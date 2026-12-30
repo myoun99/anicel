@@ -78,17 +78,36 @@ class MediaGrantLedger {
       for (final grant in grants)
         if (grant.isGranted && grant.bookmark != null) grant,
     ];
-    if (incoming.isEmpty) {
-      return;
-    }
-    final replaced = {for (final grant in incoming) grant.path};
-    _mediaGrants = [
-      for (final grant in _mediaGrants)
-        if (!replaced.contains(grant.path)) grant,
-      ...incoming,
+    take((usable: incoming, stored: incoming));
+  }
+
+  /// The grants that open any of [paths], of both kinds — what another
+  /// project that comes to point at those files needs to read them, now and
+  /// when it opens next ([take]).
+  MediaGrants covering(Iterable<String> paths) {
+    List<FolderGrant> opening(List<FolderGrant> grants) => [
+      for (final grant in grants)
+        if (paths.any(grant.covers)) grant,
     ];
-    _storedGrants = [
-      for (final grant in _storedGrants)
+    return (
+      usable: opening(_mediaGrants),
+      stored: opening(_storedGrants),
+    );
+  }
+
+  /// Takes [grants] in, each replacing any for its path.
+  void take(MediaGrants grants) {
+    _mediaGrants = _with(_mediaGrants, grants.usable);
+    _storedGrants = _with(_storedGrants, grants.stored);
+  }
+
+  static List<FolderGrant> _with(
+    List<FolderGrant> held,
+    List<FolderGrant> incoming,
+  ) {
+    final replaced = {for (final grant in incoming) grant.path};
+    return [
+      for (final grant in held)
         if (!replaced.contains(grant.path)) grant,
       ...incoming,
     ];
@@ -119,6 +138,11 @@ class MediaGrantLedger {
     ];
   }
 }
+
+/// Grants as a ledger keeps them: the ones usable this launch, and the ones
+/// the file should keep ([MediaGrantLedger.debugStoredGrants] for why the two
+/// differ).
+typedef MediaGrants = ({List<FolderGrant> usable, List<FolderGrant> stored});
 
 /// What an open made of the grants a file stored: the ones [usable] this
 /// launch, the ones the next save writes back ([stored] — see

@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/cut_piece.dart';
 import '../../native/engine_stamp_pictures.dart';
-import 'outgoing_picture.dart';
+import 'outgoing_copy.dart';
 import 'outside_picture.dart';
 
 /// 픽셀 복사's board (I-55): the pixels the last 픽셀 복사 — or 픽셀 잘라내기
@@ -21,7 +21,7 @@ import 'outside_picture.dart';
 class PixelBoard extends ChangeNotifier {
   PixelBoard(this._outgoing);
 
-  final OutgoingPicture _outgoing;
+  final OutgoingCopy _outgoing;
 
   CutPiece? _piece;
 
@@ -35,7 +35,7 @@ class PixelBoard extends ChangeNotifier {
   void hold(CutPiece piece) {
     _piece = piece;
     outside.letGo();
-    _outgoing.copied(() async => piece.image);
+    _outgoing.copied(picture: () async => piece.image);
     notifyListeners();
   }
 

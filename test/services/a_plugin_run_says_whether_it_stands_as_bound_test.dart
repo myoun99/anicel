@@ -144,8 +144,11 @@ final class _Opening implements FxPluginRunner {
   Future<void>? get toCome => null;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) =>
-      _build.reach(values, moment);
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => _build.reach(values, moment, paper);
 
   @override
   Future<FxPluginMade?> render({

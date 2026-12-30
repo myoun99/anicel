@@ -116,7 +116,7 @@ void main() {
           trackId: const TrackId('track-1'),
           cutId: cut.id,
           layerId: const LayerId('layer'),
-          frameId: FrameId('${cut.id.value}@$frameIndex'),
+          pictureId: PictureId.first(FrameId('${cut.id.value}@$frameIndex')),
         ),
         opacity: 1,
       ),
@@ -124,7 +124,7 @@ void main() {
   ];
 
   String? toldFrame(FramePictureView picture) =>
-      stackedCelsOf(picture.nodes).single.frameId.spelling;
+      stackedCelsOf(picture.nodes).single.pictureId.cel.spelling;
 
   ({ValueNotifier<int?> frame, List<StoryboardTimelineLayoutEntry> layout})
   fixture() => (

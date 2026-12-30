@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/services/editing/default_layer_helpers.dart'
@@ -76,7 +77,7 @@ void main() {
     expect(cel, isNotNull, reason: '⛔전제: a cel at the cursor');
     // Its first tile inked; the rest of its canvas clear, on the paper.
     s.renderCaches.brushFrameStore.storeBakedSurface(
-      s.brushFrameKeyForCut(cut, layer, cel!),
+      s.brushFrameKeyForCut(cut, layer, PictureId.first(cel!)),
       aCelFilled(cut.canvasSize, const [255, 0, 0, 255]),
     );
 

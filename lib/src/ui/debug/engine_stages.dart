@@ -123,7 +123,7 @@ abstract final class EngineStages {
   @visibleForTesting
   static const int slowestPlacesShown = 5;
 
-  static final List<StagedFrame> _frames = <StagedFrame>[];
+  static final _frames = TheNewest<StagedFrame>(framesKept);
   static bool _installed = false;
 
   /// How many places of asks the readout names, the longest waited first,
@@ -192,11 +192,7 @@ abstract final class EngineStages {
         );
       }
     }
-    keepTheNewest(
-      _frames,
-      (up: up, asked: ScreenAsked.last, took: took),
-      framesKept,
-    );
+    _frames.add((up: up, asked: ScreenAsked.last, took: took));
   }
 
   /// No frame kept — the debug window's reset, and test hygiene.

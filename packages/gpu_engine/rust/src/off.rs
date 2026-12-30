@@ -127,7 +127,7 @@ impl Bundle {
                     handed(lay)
                 }
                 Self::ExportWarm => {
-                    gpu_engine_export_warm(of.cast(), engine, flag);
+                    gpu_engine_export_warm(of.cast(), engine);
                     (std::ptr::null_mut(), true)
                 }
                 Self::Chains => {
@@ -166,8 +166,10 @@ pub type HandedOff = Arc<MadeOff>;
 /// thread could be made; nothing is told then.
 ///
 /// # Safety
-/// `engine`, and `of` where the bundle is made on one, are alive till
-/// `number` is told; `name` and `source` hold their lengths' bytes.
+/// `engine` is live, and may be closed before `number` is told: the thread
+/// that makes the bundle holds it (`HeldApart`). `of`, where the bundle is
+/// made on one, is alive till then; `name` and `source` hold their lengths'
+/// bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_made_off(
     engine: *const Engine,
@@ -188,11 +190,14 @@ pub unsafe extern "C" fn gpu_engine_made_off(
         return std::ptr::null_mut();
     };
     let off = Arc::new(MadeOff::default());
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine }.held_apart();
     let (theirs, handed) = (Arc::clone(&off), Sent((engine, of)));
     let making = std::thread::Builder::new().name("gpu_engine_made_off".into()).spawn(move || {
         let (engine, of) = handed.taken();
-        // SAFETY: alive till `number` is told (the function's contract).
-        let (made, ok) = unsafe { bundle.made(engine, of, flag, &source) };
+        // SAFETY: the engine is held here, and `of` alive till `number` is
+        // told (the function's contract).
+        let (made, ok) = unsafe { bundle.made(&*engine, of, flag, &source) };
         theirs.made.store(made, Ordering::Release);
         if !ok {
             *theirs.refused.lock().unwrap_or_else(PoisonError::into_inner) = take_last_error();

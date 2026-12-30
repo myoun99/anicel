@@ -5,12 +5,22 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_section_defaults.dart';
+import '../../models/project.dart';
 import '../../core/timeline/timeline_defaults.dart';
 import 'default_layer_helpers.dart';
 import 'run_id_mint.dart' show mintFrameId;
 
 const defaultCutCanvasSize = CanvasSize(width: 2340, height: 1654);
 const defaultCutDuration = defaultCutDurationFrames;
+
+/// How long a cut or a conte panel is born in [project]: 「1+0」, a second
+/// of the work at its own rate — asked by every door that makes one.
+///
+/// 🗣️유저 2026-12-29, of the conte paper's ＋: 「뒤에 기본값(1+0)인 패널을」
+/// (card a-new-cut-is-24-frames-whatever-the-films-rate). ↩️A new cut was
+/// [defaultCutDuration] whatever the rate: 0+24 in a work of 30. That is
+/// the length for one made where no work is to ask.
+int bornLengthIn(Project project) => project.fps;
 
 /// The camera layer id derived from its cut: exactly one per cut, so the cut
 /// id keys it uniquely.
@@ -52,6 +62,7 @@ Cut createBareCut({
   required CutId cutId,
   required String name,
   CanvasSize canvasSize = defaultCutCanvasSize,
+  int duration = defaultCutDuration,
 }) {
   return Cut(
     id: cutId,
@@ -63,7 +74,7 @@ Cut createBareCut({
       // Last = bottom timeline row.
       createCameraLayer(cutId: cutId),
     ],
-    duration: defaultCutDuration,
+    duration: duration,
     canvasSize: canvasSize,
   );
 }
@@ -82,7 +93,11 @@ Cut createDefaultCut({
   required LayerId layerId,
   CanvasSize canvasSize = defaultCutCanvasSize,
 }) {
-  final bare = createBareCut(cutId: cutId, name: name, canvasSize: canvasSize);
+  final bare = createBareCut(
+    cutId: cutId,
+    name: name,
+    canvasSize: canvasSize,
+  );
   return bare.copyWith(
     layers: [
       // First, so the drawing layer is the default active layer (selection

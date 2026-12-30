@@ -1018,7 +1018,8 @@ class _Fold<L, M> {
 /// ⛔ONE SPELLING of "the node a row is in": the live row a stroke's step
 /// is told by, the row a pen draws into, a row drawn afresh — each wrote
 /// the walk out for itself.
+///
+/// Stops at the first it meets: asked of each node beside the row's own.
 bool holdsRow<L>(CompositeNode<L> node, bool Function(L row) test) =>
-    preorderNodes([node]).any(
-      (each) => each is CompositeLeaf<L> && test(each.payload),
-    );
+    (node is CompositeLeaf<L> && test(node.payload)) ||
+    node.children.any((child) => holdsRow(child, test));

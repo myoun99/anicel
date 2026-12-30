@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_frame_count_settings.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
@@ -879,7 +880,11 @@ void main() {
     final cel = row.timeline[0]!.frameId!;
     standUpTheCanvasOn(
       session,
-      session.brushFrameKeyForCut(session.requireActiveCut, row.id, cel),
+      session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        row.id,
+        PictureId.first(cel),
+      ),
     );
     paint(session, row.id, cel, 200);
     await tester.pumpAndSettle();

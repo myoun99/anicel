@@ -117,7 +117,7 @@ void main() {
       surface: base,
       sequence: BrushDabSequence(data.sourceDabs),
       layerId: layerId,
-      frameId: frameId,
+      pictureId: const PictureId.first(frameId),
       prerasterizedStrokePixels: data.strokePixels,
       prerasterizedStrokeBounds: data.strokeBounds,
       blendMode: mode,

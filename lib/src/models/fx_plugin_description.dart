@@ -1,7 +1,11 @@
 import 'dart:convert';
 
 import '../core/frozen_collections.dart';
+import 'effect_handle.dart';
+import 'effect_layout.dart';
 import 'effect_parameter_spec.dart';
+import 'fx_plugin_handles.dart';
+import 'fx_plugin_layout.dart';
 
 /// What an fx plugin says of itself — its description (the fx SDK's README,
 /// github.com/myoun99/anicel-fx-sdk),
@@ -23,6 +27,8 @@ final class FxPluginDescription {
     required this.version,
     required this.can,
     required this.parameters,
+    this.shows = const {},
+    this.groups = const [],
   });
 
   /// The spec version this app's host speaks: 2, a plugin a GPU kernel in
@@ -30,9 +36,13 @@ final class FxPluginDescription {
   /// module or a native build, which no host here reads any more.
   static const int specVersion = 2;
 
-  /// Past what a number or an angle the plugin reads may be: each is Q.16
-  /// in an i32 (design ③), so below 2^15 in magnitude.
-  static const double _fixedReach = 32768;
+  /// The most a number or an angle the plugin reads may be: each crosses as
+  /// a 32-bit float (`anicel_float`), and as near as Q.16 comes to it
+  /// (`anicel_value`, ±32768).
+  ///
+  /// ↩️Below 2^15 till 1.0.2, a plugin reading integers alone
+  /// (an-endless-plugin-stalls-the-app-Q15, 유저 2026-11-10).
+  static const double _widest = 3.4028234663852886e38;
 
   /// Reverse-DNS, the plugin's for every version — what a project names it
   /// by.
@@ -48,6 +58,38 @@ final class FxPluginDescription {
   /// Its parameters, in its order — the order of its values in a frame.
   final List<EffectParameterSpec> parameters;
 
+  /// What each value says of how it is shown ([_shownBy]), by its id and as
+  /// the description words it: kept word for word, so a project saved here
+  /// keeps what only a later Anicel reads of it.
+  final Map<String, Map<String, dynamic>> shows;
+
+  /// The names its values stand together under, as the description words
+  /// them ([shows]): each value says which it is of.
+  final List<Map<String, dynamic>> groups;
+
+  /// The marks its values are touched by on the picture.
+  late final List<EffectHandle> handles = frozenList(
+    fxPluginHandlesOf(parameters, shows),
+  );
+
+  /// How its values lie on their rows.
+  late final EffectLayout layout = fxPluginLayoutOf(parameters, shows, groups);
+
+  /// What the description says of how its values are shown that this app
+  /// does not read, each as its maker finds it: `radius.handle`. A plugin is
+  /// one without them, so nothing but this says that they are not there.
+  late final List<String> unreadWords = frozenList([
+    for (final MapEntry(key: id, value: said) in shows.entries)
+      for (final word in said.keys)
+        if (!_reads(word, id)) '$id.$word',
+  ]);
+
+  bool _reads(String word, String id) => switch (word) {
+    'handle' => handles.any((handle) => handle.carries.contains(id)),
+    'group' => layout.partOf(id) != null,
+    'look' => layout.looks.containsKey(id),
+    _ => layout.reads.containsKey(id),
+  };
 
   /// The Anicel the description [json] says its plugin needs — the SDK's
   /// `anicel-fx pack` writes it, by what the plugin uses — or null where it
@@ -59,6 +101,15 @@ final class FxPluginDescription {
   /// has read.
   static String? anicelNeeded(Object? json) => switch (json) {
     {'anicel': final Object? version} => '$version',
+    _ => null,
+  };
+
+  /// What the description [json] calls its plugin, whole or not: its name,
+  /// or its id — null where it says neither. What an effect of a plugin
+  /// this build cannot read goes by ([LayerEffect.unread]).
+  static String? nameIn(Object? json) => switch (json) {
+    {'name': final String name} when name.isNotEmpty => name,
+    {'id': final String id} when id.isNotEmpty => id,
     _ => null,
   };
 
@@ -79,12 +130,18 @@ final class FxPluginDescription {
         return null;
       }
       final parameters = <EffectParameterSpec>[];
+      final shows = <String, Map<String, dynamic>>{};
       for (final param in params) {
         final spec = _parameterOf(param);
         if (spec == null || parameters.any((seen) => seen.id == spec.id)) {
           return null;
         }
         parameters.add(spec);
+        final words = param as Map<Object?, Object?>;
+        final said = {for (final word in _shownBy) word: ?words[word]};
+        if (said.isNotEmpty) {
+          shows[spec.id] = said;
+        }
       }
       return FxPluginDescription(
         id: id,
@@ -93,6 +150,8 @@ final class FxPluginDescription {
         version: version,
         can: frozenList(canDo),
         parameters: frozenList(parameters),
+        shows: frozenMap(shows),
+        groups: frozenList(_groupsOf(json['groups'])),
       );
     }
     return null;
@@ -109,7 +168,10 @@ final class FxPluginDescription {
     'vendor': vendor,
     'version': version,
     'can': can,
-    'params': [for (final spec in parameters) _jsonOf(spec)],
+    if (groups.isNotEmpty) 'groups': groups,
+    'params': [
+      for (final spec in parameters) {..._jsonOf(spec), ...?shows[spec.id]},
+    ],
   };
 
   /// The description as one text — what tells two apart: an effect keeps
@@ -130,6 +192,17 @@ final class FxPluginDescription {
   /// would read otherwise.
   static bool _isName(String name) =>
       RegExp(r'^[A-Za-z0-9_.\-]+$').hasMatch(name);
+
+  /// The words beside a value that say how it is shown, and nothing of what
+  /// it is: a description without them is as whole.
+  static const List<String> _shownBy = ['handle', 'group', 'look', 'when'];
+
+  /// The groups [json] names, each by an id a lane's address can hold.
+  static Iterable<Map<String, dynamic>> _groupsOf(Object? json) => [
+    if (json is List<dynamic>)
+      for (final group in json.whereType<Map<String, dynamic>>())
+        if (group['id'] case final String id when _isName(id)) group,
+  ];
 
   static EffectParameterSpec? _parameterOf(Object? json) {
     if (json case final Map<Object?, Object?> fields && {
@@ -158,8 +231,8 @@ final class FxPluginDescription {
     })
         when low <= initial &&
             initial <= high &&
-            -_fixedReach < low &&
-            high < _fixedReach =>
+            -_widest <= low &&
+            high <= _widest =>
       EffectParameterSpec(
         id: id,
         label: label,
@@ -167,9 +240,11 @@ final class FxPluginDescription {
         defaultValue: initial.toDouble(),
         minimum: low.toDouble(),
         maximum: high.toDouble(),
-        unit: kind == 'angle'
-            ? EffectParameterUnit.degrees
-            : EffectParameterUnit.number,
+        unit: switch ((kind, fields['unit'])) {
+          ('angle', _) => EffectParameterUnit.degrees,
+          (_, 'px') => EffectParameterUnit.pixels,
+          _ => EffectParameterUnit.number,
+        },
       ),
     ('color', {'default': [
       final num r,
@@ -255,6 +330,7 @@ final class FxPluginDescription {
         'default': spec.defaultValue,
         'min': spec.minimum,
         'max': spec.maximum,
+        if (spec.unit == EffectParameterUnit.pixels) 'unit': 'px',
       },
       EffectParameterUnit.degrees => {
         ...head,
@@ -284,7 +360,11 @@ final class FxPluginDescription {
         'default': spec.defaultValue.toInt(),
       },
       EffectParameterUnit.layer => {...head, 'kind': 'layer'},
-      EffectParameterUnit.path || EffectParameterUnit.command =>
+      EffectParameterUnit.path ||
+      EffectParameterUnit.curve ||
+      EffectParameterUnit.strip ||
+      EffectParameterUnit.mesh ||
+      EffectParameterUnit.command =>
         throw ArgumentError.value(spec.unit, spec.id, 'no plugin declares one'),
     };
   }

@@ -103,7 +103,7 @@ int _framesResolved = 0;
 /// Frames per chunk learned.
 const int _chunkFrames = 64;
 
-int _noRevision(LayerId layerId, FrameId frameId) => 0;
+int _noRevision(LayerId layerId, PictureId pictureId) => 0;
 
 final Expando<_StructureTable> _tables = Expando<_StructureTable>(
   'compositeStructureSpans',

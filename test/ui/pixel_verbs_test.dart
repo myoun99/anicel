@@ -109,7 +109,7 @@ void main() {
     for (final layer in session.layers) {
       for (final frame in layer.frames) {
         session.renderCaches.brushFrameStore.storeBakedSurface(
-          session.brushFrameKeyForCut(cut, layer.id, frame.id),
+          session.brushFrameKeyForCut(cut, layer.id, PictureId.first(frame.id)),
           BitmapSurface(
             canvasSize: cut.canvasSize,
             tiles: {
@@ -205,8 +205,11 @@ void main() {
           '「recolour all of their drawings」',
     );
     expect(
-      pixelVerbsOf(session).pixelVerbCellKeys().map((k) => k.frameId).toList(),
-      standing.map((k) => k.frameId).toList(),
+      [
+        for (final key in pixelVerbsOf(session).pixelVerbCellKeys())
+          key.pictureId.cel,
+      ],
+      standing.map((k) => k.pictureId.cel).toList(),
     );
   });
 
@@ -362,7 +365,7 @@ void main() {
                 session.brushFrameKeyForCut(
                   session.requireActiveCut,
                   row.id,
-                  frame.id,
+                  PictureId.first(frame.id),
                 ),
               )
               .tileAt(TileCoord(x: 0, y: 0))
@@ -608,7 +611,8 @@ void main() {
     }
 
     List<String> cels(List<BrushFrameKey>? keys) => [
-      for (final key in keys ?? const <BrushFrameKey>[]) key.frameId.spelling,
+      for (final key in keys ?? const <BrushFrameKey>[])
+        key.pictureId.spelling,
     ];
 
     /// What a transform lifts where you stand, by cel — none of them live:
@@ -769,7 +773,7 @@ void main() {
     /// What a transform lifts where you stand, by cel, and which is live.
     List<(String, bool)>? lifted(EditorSessionManager session) =>
         pixelVerbsOf(session).transformCelsUnderfoot()
-            ?.map((cel) => (cel.key.frameId.spelling, cel.live))
+            ?.map((cel) => (cel.key.pictureId.cel.spelling, cel.live))
             .toList();
 
     testWidgets('across both rows: your cel live, and the other row\'s cel '
@@ -813,7 +817,7 @@ void main() {
     /// The cels a transform's confirm lands on, by name.
     List<String> landsOn(EditorSessionManager session) => [
       for (final key in pixelVerbsOf(session).transformCellKeys())
-        key.frameId.spelling,
+        key.pictureId.cel.spelling,
     ];
 
     // 🚨F-399 (유저 2026-10-18): 「활성레이어 솔로 상태라도 여러 행의 블록

@@ -58,14 +58,14 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('bg'),
-    frameId: FrameId('bg'),
+    pictureId: PictureId.first(FrameId('bg')),
   );
   const cel = BrushFrameKey(
     projectId: ProjectId('p'),
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('inked'),
-    frameId: FrameId('a'),
+    pictureId: PictureId.first(FrameId('a')),
   );
 
   BitmapTile tileOf(List<int>? Function(int x, int y) colourAt) {
@@ -94,14 +94,14 @@ void main() {
       Layer(
         id: bg.layerId,
         name: 'Bg',
-        frames: [Frame(id: bg.frameId, duration: 1)],
-        timeline: {0: TimelineExposure.drawing(bg.frameId, length: 1)},
+        frames: [Frame(id: bg.pictureId.cel, duration: 1)],
+        timeline: {0: TimelineExposure.drawing(bg.pictureId.cel, length: 1)},
       ),
       Layer(
         id: cel.layerId,
         name: 'Inked',
-        frames: [Frame(id: cel.frameId, duration: 1)],
-        timeline: {0: TimelineExposure.drawing(cel.frameId, length: 1)},
+        frames: [Frame(id: cel.pictureId.cel, duration: 1)],
+        timeline: {0: TimelineExposure.drawing(cel.pictureId.cel, length: 1)},
       ),
     ],
   );

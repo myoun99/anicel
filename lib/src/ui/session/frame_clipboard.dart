@@ -10,6 +10,7 @@ import '../../models/bitmap_surface.dart';
 import '../../models/brush_stamp_image.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/cut.dart' show Cut;
 import '../../models/exposure_instruction.dart';
 import '../../models/frame.dart';
@@ -39,12 +40,11 @@ import '../../services/brush_frame_store.dart'
     show CopiedPicture, LaidOnItsCanvas;
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cel_picture_replace_command.dart';
+import '../../services/commands/update_layer_timeline_command.dart';
 import '../../services/editing/cut_duplicate_helpers.dart'
     show MirrorCopies, mirrorCopiesFor;
-import '../../services/media/media_byte_source.dart' show MediaByteSource;
 import '../../services/project_lookup.dart'
     show attachedMirrorGroupOf, cutIdOfLayer;
-import '../../services/persistence/media_staging_store.dart';
 import '../storyboard_layer_policy.dart' show ConteWordsBlock;
 import '../text/app_strings.dart';
 import '../widgets/cursor_notice.dart' show cursorNotices;
@@ -85,8 +85,7 @@ class FrameClipboard implements BringsMedia {
     required ActiveCutControllers controllers,
     required RenderCaches renderCaches,
     required PixelEditing pixelEditing,
-    required Future<MediaByteSource> Function(String poolPath) mediaBytesOf,
-    required MediaStagingStore staging,
+    required MediaCrossing crossing,
     required LaneVerbs laneVerbs,
     required Transitions transitions,
     required ConteWords conteWords,
@@ -103,8 +102,8 @@ class FrameClipboard implements BringsMedia {
        _controllers = controllers,
        _renderCaches = renderCaches,
        _pixelEditing = pixelEditing,
-       _mediaBytesOf = mediaBytesOf,
-       _staging = staging,
+       _crossing = crossing,
+       _held = HeldArrival(crossing),
        _laneVerbs = laneVerbs,
        _transitions = transitions,
        _conteWords = conteWords,
@@ -120,11 +119,14 @@ class FrameClipboard implements BringsMedia {
   /// active cut, a track-owned row having none of its own. A band over two
   /// cuts' conte reads and writes each cut's row in that cut
   /// (I-73-cross-cut-sweep). ↩️The active cut's was asked of every row.
-  Cut? _cutHolding(LayerId row) =>
-      switch (cutIdOfLayer(_project.repository.requireProject(), row)) {
-        final cut? => _project.cutById(cut),
-        null => _project.activeCutOrNull,
-      };
+  Cut? _cutHolding(LayerId row) => switch (cutIdOfLayer(
+    _project.repository.requireProject(),
+    row,
+    standing: _project.activeCutId,
+  )) {
+    final cut? => _project.cutById(cut),
+    null => _project.activeCutOrNull,
+  };
 
   /// What a band holds on its lane rows, and the keys a copy of it takes
   /// and puts back beside its cells (one-band-no-lane-tail-Q1).
@@ -219,15 +221,12 @@ class FrameClipboard implements BringsMedia {
       _project.activeCutMediaStartFrame +
       _project.rowAxisOffset(row);
 
-  /// Where this project keeps a medium's bytes — what a copy made HERE
-  /// tells a paste into another project to read ([CopiedNames.bytesOf]).
-  final Future<MediaByteSource> Function(String poolPath) _mediaBytesOf;
-
-  /// Where a paste from another project stages the media it carries in.
-  final MediaStagingStore _staging;
+  /// The road what a copy names takes to another project, and what a paste
+  /// here lands with comes by.
+  final MediaCrossing _crossing;
 
   /// What a wait held for the next paste of the board's copy.
-  final HeldArrival _held = HeldArrival();
+  final HeldArrival _held;
 
   /// The app's frame board ([FrameBoard]) — every open project's clipboard
   /// reads and writes the same one (I-7).
@@ -858,7 +857,10 @@ class FrameClipboard implements BringsMedia {
   /// — taken at the copy, for the reason [_celsCarriedBy] gives.
   ///
   /// Of [cels], those [row] holds — in the cut it is in.
-  Map<FrameId, CopiedPicture> _picturesCarriedBy(Layer row, List<Frame> cels) {
+  Map<PictureId, CopiedPicture> _picturesCarriedBy(
+    Layer row,
+    List<Frame> cels,
+  ) {
     final cut = _cutHolding(row.id);
     if (cut == null) {
       return const {};
@@ -869,7 +871,7 @@ class FrameClipboard implements BringsMedia {
         for (final cel in cels)
           if (row.frameById(cel.id) != null) cel,
       ],
-      keyOf: (cel) => _project.brushFrameKeyForCut(cut, row.id, cel),
+      keyOf: (picture) => _project.brushFrameKeyForCut(cut, row.id, picture),
     );
   }
 
@@ -1040,9 +1042,9 @@ class FrameClipboard implements BringsMedia {
           from: start,
           until: endExclusive,
         ).toSet())
-          if (store.celHasRenderableContent(
-            _project.brushFrameKeyForCut(cut, row.id, cel),
-          ))
+          if (_project
+              .keysOfCel(cut, row.id, cel)
+              .any(store.celHasRenderableContent))
             cel,
       ];
       if (cels.isNotEmpty) {
@@ -1071,11 +1073,13 @@ class FrameClipboard implements BringsMedia {
         if (cut == null) {
           continue;
         }
-        for (final cel in cels) {
+        for (final key in cels.expand(
+          (cel) => _project.keysOfCel(cut, row, cel),
+        )) {
           _project.historyManager.execute(
             CelPictureReplaceCommand(
               coordinator: coordinator,
-              frameKey: _project.brushFrameKeyForCut(cut, row, cel),
+              frameKey: key,
               picture: _blankPictureAt(cut.canvasSize),
               cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
               description: description,
@@ -1449,8 +1453,7 @@ class FrameClipboard implements BringsMedia {
           at - _trackStartOf(place): event,
       },
       words: [for (final block in _wordsUnder(place)) block.words],
-      names: namesOfACopy(
-        project: _project.repository.requireProject(),
+      names: _crossing.namesOf(
         media: {
           for (final row in rows)
             for (final sound in row.sounds) sound.filePath,
@@ -1458,7 +1461,6 @@ class FrameClipboard implements BringsMedia {
         terms: termsSpelledBy([
           for (final row in rows) ...row.clip.exposures.values,
         ]),
-        bytesOf: _mediaBytesOf,
       ),
     ));
     _changes.notifyChanged();
@@ -1469,16 +1471,13 @@ class FrameClipboard implements BringsMedia {
   /// (F-53: every wait has one).
   @override
   bool get pasteMustHoldMedia =>
-      _held.mustHold(_copiedFrame, _project.repository.requireProject());
+      _held.mustHold(_copiedFrame);
 
   /// Holds them — as carries of THIS project's own, staged before anything
-  /// records them ([holdCarriedMediaOf]) — for the next paste of the copy.
+  /// records them ([MediaCrossing.holdCarried]) — for the next paste of the
+  /// copy.
   @override
-  Future<void> holdWhatThePasteBrings() => _held.hold(
-    _copiedFrame,
-    _project.repository.requireProject(),
-    _staging,
-  );
+  Future<void> holdWhatThePasteBrings() => _held.hold(_copiedFrame);
 
   /// ㉕: the copied cel's content here, as a cel of its own.
   ///
@@ -2098,10 +2097,7 @@ class FrameClipboard implements BringsMedia {
     // media, its terms, spelled as this project spells them (I-7). From
     // another project that is what makes the row whole; at home it is, as a
     // rule, nothing ([HeldArrival]).
-    final arrival = _held.arrivalFor(
-      copied,
-      _project.repository.requireProject(),
-    );
+    final arrival = _held.arrivalFor(copied);
     final layer = place._row;
     // Where each row takes the clip is its landing's ([_landingsOn]).
     //
@@ -2129,7 +2125,7 @@ class FrameClipboard implements BringsMedia {
     // across this after the splice (F-62). Empty for a LINKED paste, which
     // mints nothing.
     final mintedByLayer =
-        <(LayerId, Map<FrameId, FrameId>, Map<FrameId, CopiedPicture>)>[];
+        <(LayerId, Map<FrameId, FrameId>, Map<PictureId, CopiedPicture>)>[];
     // Which handwriting each pasted block starts as a copy of, per row —
     // linked or not, a block writes on the conte for itself.
     final handwritten =
@@ -2197,7 +2193,7 @@ class FrameClipboard implements BringsMedia {
         ? _wordsLaidBy(place, copied.words)
         : const <(ConteWordsBlock, String)>[];
     _project.historyManager.runAsOneStep(description, () {
-      landArrival(_project, arrival);
+      _crossing.land(arrival);
       cutMoved = _splice(runs: runs, description: description);
       for (final (:row, :keys, :at) in _keysLaidBy(place, copied, landings)) {
         _laneVerbs.pasteKeysOnRow(
@@ -2337,9 +2333,47 @@ class FrameClipboard implements BringsMedia {
     return cut == null
         ? const []
         : [
-            for (final cel in _picturesTakenOn(landing).keys)
-              _project.brushFrameKeyForCut(cut, landing.target.id, cel),
+            for (final (_, hung) in _picturesHungOn(landing))
+              _project.brushFrameKeyForCut(cut, landing.target.id, hung),
           ];
+  }
+
+  /// Each picture of [landing]'s drawings, and the one it is hung as.
+  List<(PictureId source, PictureId hung)> _picturesHungOn(
+    _PasteLanding landing,
+  ) => [
+    for (final MapEntry(key: cel, value: drawing)
+        in _picturesTakenOn(landing).entries)
+      for (final picture
+          in landing.cels
+              .where((carried) => carried.id == drawing)
+              .take(1)
+              .expand(picturesOf))
+        (picture, picture.of(cel)),
+  ];
+
+  /// Gives the cels [landing] hangs pictures in the layers those are held
+  /// in ([rowWithLayersHung]).
+  void _hangLayersOn(_PasteLanding landing) {
+    final row = _project.rangeLayerById(landing.target.id);
+    if (row == null) {
+      return;
+    }
+    final carried = {for (final cel in landing.cels) cel.id: cel.layers};
+    final after = rowWithLayersHung(row, {
+      for (final MapEntry(key: cel, value: drawing)
+          in _picturesTakenOn(landing).entries)
+        cel: ?carried[drawing],
+    });
+    if (!identical(after, row)) {
+      _project.historyManager.execute(
+        UpdateLayerTimelineCommand(
+          repository: _project.repository,
+          before: row,
+          after: after,
+        ),
+      );
+    }
   }
 
   void _hangPicturesOn(_PasteLanding landing) {
@@ -2348,12 +2382,12 @@ class FrameClipboard implements BringsMedia {
     if (coordinator == null || cut == null) {
       return;
     }
-    final taken = _picturesTakenOn(landing);
-    for (final MapEntry(key: cel, value: drawing) in taken.entries) {
-      final key = _project.brushFrameKeyForCut(cut, landing.target.id, cel);
+    _hangLayersOn(landing);
+    for (final (source, hung) in _picturesHungOn(landing)) {
+      final key = _project.brushFrameKeyForCut(cut, landing.target.id, hung);
       final now = coordinator.currentSurfaceOf(key);
       final picture =
-          (landing.pictures[drawing] ?? _blankPictureAt(cut.canvasSize))
+          (landing.pictures[source] ?? _blankPictureAt(cut.canvasSize))
               .laidOn(cut.canvasSize);
       if (identical(picture.surface, now) ||
           !picture.surface.showsSomething && !now.showsSomething) {
@@ -2718,7 +2752,7 @@ typedef _PasteLanding = ({
   TimelineClipRow clip,
   List<Frame> cels,
   List<AudioClip> sounds,
-  Map<FrameId, CopiedPicture> pictures,
+  Map<PictureId, CopiedPicture> pictures,
   Map<String, CopiedPicture> handwriting,
 });
 
@@ -2955,7 +2989,7 @@ class _CopiedRow {
   /// The pictures those cels showed when they were copied, by cel id — BY
   /// VALUE so a paste in any cut brings the drawing (F-161). A cel with no
   /// picture of its own is simply absent.
-  final Map<FrameId, CopiedPicture> pictures;
+  final Map<PictureId, CopiedPicture> pictures;
 
   /// The handwriting the clip's blocks showed on the conte when they were
   /// copied, by each block's id — BY VALUE for [pictures]' reason. A block
@@ -3044,8 +3078,9 @@ class FrameBoard {
     final standing = copy?.rows
         .where((row) => row.layerId == copy.layerId)
         .firstOrNull;
-    final picture =
-        standing?.pictures[copy?.frameId]?.surface ?? heldPictures.firstOrNull;
+    final cel = copy?.frameId;
+    final shown = cel == null ? null : standing?.pictures[pictureShownBy(cel)];
+    final picture = shown?.surface ?? _drawings.firstOrNull;
     if (picture == null) {
       return null;
     }
@@ -3063,11 +3098,18 @@ class FrameBoard {
     };
   }
 
-  /// The pictures the copy holds, every swept row's — the memory census's
-  /// to weigh.
-  Iterable<BitmapSurface> get heldPictures => [
+  /// The drawings the copy holds, every swept row's.
+  Iterable<BitmapSurface> get _drawings => [
     for (final row in _copy?.rows ?? const <_CopiedRow>[])
       for (final picture in row.pictures.values) picture.surface,
+  ];
+
+  /// The pictures the copy holds, its blocks' handwriting among them — the
+  /// memory census's to weigh.
+  Iterable<BitmapSurface> get heldPictures => [
+    ..._drawings,
+    for (final row in _copy?.rows ?? const <_CopiedRow>[])
+      for (final writing in row.handwriting.values) writing.surface,
   ];
 }
 

@@ -87,7 +87,7 @@ void main() {
     final frameKey = session.brushFrameKeyForCut(
       activeCut,
       const LayerId('layer'),
-      const FrameId('frame-1'),
+      const PictureId.first(FrameId('frame-1')),
     );
 
     // Real content through the session's own store — a coordinator with

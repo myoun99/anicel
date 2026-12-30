@@ -8,10 +8,12 @@ import 'persistence/app_support_path.dart';
 class LayerColorPresetLibrary extends KeptPresetLibrary<LayerColorPreset> {
   LayerColorPresetLibrary({String? filePath})
     : super(
-        document: fileName,
+        form: const KeptPresetForm(
+          fileName,
+          version: version,
+          read: LayerColorPreset.fromJson,
+        ),
         filePath: filePath ?? defaultFilePath(),
-        version: version,
-        read: LayerColorPreset.fromJson,
       );
 
   /// ⚠️Spelled out again below, as the fx presets' is.

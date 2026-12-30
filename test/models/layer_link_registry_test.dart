@@ -112,13 +112,13 @@ void main() {
         trackId: TrackId('t'),
         cutId: CutId('cut-b'),
         layerId: LayerId('layer-9'),
-        frameId: FrameId('frame-7'),
+        pictureId: PictureId.first(FrameId('frame-7')),
       );
 
       final canonical = links.canonicalCelKey(memberKey);
       expect(canonical.cutId, const CutId('cut-a'));
       expect(canonical.layerId, const LayerId('layer-1'));
-      expect(canonical.frameId, const FrameId('frame-7'));
+      expect(canonical.pictureId.cel, const FrameId('frame-7'));
       expect(links.canonicalCelKey(canonical), canonical);
     });
 
@@ -128,7 +128,7 @@ void main() {
         trackId: TrackId('t'),
         cutId: CutId('cut-x'),
         layerId: LayerId('layer-1'),
-        frameId: FrameId('frame-1'),
+        pictureId: PictureId.first(FrameId('frame-1')),
       );
       expect(registry().canonicalCelKey(key), key);
     });

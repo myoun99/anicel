@@ -96,7 +96,10 @@ void main() {
     // And the gate at the level it LIVES: the door's `isFalse` above is
     // this null, one call deeper.
     expect(
-      landingOf(s).arriveAt(ImportDestination.activeCutLayer, path: 'bg.png'),
+      landingOf(s).arriveAt(
+        ImportDestination.activeCutLayer,
+        file: (path: 'bg.png', named: null),
+      ),
       isNull,
       reason: 'no active cut, so the destination that names one refuses',
     );
@@ -198,7 +201,7 @@ void main() {
 
     final arrival = landingOf(s).arriveAt(
       ImportDestination.newCut,
-      path: 'bg.png',
+      file: (path: 'bg.png', named: null),
     );
     expect(arrival, isNotNull, reason: 'the new cut is never refused');
     expect(

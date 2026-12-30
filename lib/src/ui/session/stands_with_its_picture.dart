@@ -6,6 +6,7 @@ import '../../models/layer_id.dart';
 import '../../models/onion_skin_settings.dart' show OnionSkinPlacement;
 import '../../services/playback/frame_demand.dart'
     show DemandedPicture, standingPicturesOf;
+import '../canvas/frame_on_canvas.dart' show CanvasFrameScreen;
 import '../playback/frame_pictures.dart' show FramePictures;
 import '../playback/moves_wait_for_their_pictures.dart';
 import '../playback/picture_failure_report.dart';
@@ -41,6 +42,8 @@ class StandsWithItsPicture extends MovesWaitForTheirPictures {
     required Cut Function(Cut cut, LayerId? row) stoodOn,
     required int Function() frame,
     required OnionSkinPlacement Function() placement,
+    CanvasFrameScreen? Function()? shownOn,
+    Object Function()? stand,
   }) : this._(
          _CanvasFrames(
            pictures: pictures,
@@ -49,12 +52,19 @@ class StandsWithItsPicture extends MovesWaitForTheirPictures {
            stoodOn: stoodOn,
            frame: frame,
            placement: placement,
+           shownOn: shownOn,
+           stand: stand,
          ),
        );
 
   StandsWithItsPicture._(_CanvasFrames frames)
     : _frames = frames,
-      super(stood: frames.stood, isThere: frames.isThere, make: frames.make);
+      super(
+        stood: frames.stood,
+        isThere: frames.isThere,
+        make: frames.make,
+        drawAhead: frames.drawAhead,
+      );
 
   final _CanvasFrames _frames;
 
@@ -186,7 +196,11 @@ final class _CanvasFrames {
     required this.stoodOn,
     required int Function() frame,
     required OnionSkinPlacement Function() placement,
+    required CanvasFrameScreen? Function()? shownOn,
+    required Object Function()? stand,
   }) : _pictures = pictures,
+       _shownOn = shownOn,
+       _stand = stand,
        _frame = frame,
        _placement = placement;
 
@@ -202,6 +216,12 @@ final class _CanvasFrames {
 
   final int Function() _frame;
   final OnionSkinPlacement Function() _placement;
+
+  /// The screen the canvas shows its frame on — null while none does.
+  final CanvasFrameScreen? Function()? _shownOn;
+
+  /// Where the playhead stands, as that screen is told of it.
+  final Object Function()? _stand;
 
   /// The frame the session stands on, in the cut stood in.
   PicturePlace? stood() => switch (cut()) {
@@ -232,6 +252,19 @@ final class _CanvasFrames {
 
   bool _isThere(DemandedPicture picture) =>
       _pictures().standingOf(picture).state != PictureState.toCome;
+
+  /// Draws [place]'s pictures on the canvas's screen, unseen
+  /// ([CanvasFrameScreen.drawAhead]).
+  Future<PutUp>? drawAhead(PicturePlace place) {
+    final (cut, stand) = (_cutAt(place), _stand);
+    if (cut == null || stand == null) {
+      return null;
+    }
+    return _shownOn
+        ?.call()
+        ?.drawAhead(standingPicturesOf(cut, place.at, _placement()).frame)
+        ?.then((putUp) => () => putUp(stand()));
+  }
 
   /// Makes [place]'s pictures at once.
   Future<void> make(

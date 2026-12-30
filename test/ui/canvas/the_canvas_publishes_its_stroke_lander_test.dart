@@ -34,7 +34,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('layer'),
-    frameId: FrameId('frame'),
+    pictureId: PictureId.first(FrameId('frame')),
   );
 
   setUp(() {
@@ -66,7 +66,7 @@ void main() {
       key: const ValueKey<String>('ink'),
       celNow: () => store.getOrCreate(key).canvasState.currentSurface,
       layerId: const LayerId('layer'),
-      frameId: const FrameId('frame'),
+      pictureId: const PictureId.first(FrameId('frame')),
       inputSettings: BrushEditCanvasInputSettings.new,
       onSourceStrokeCommitted: commits.add,
       strokeLander: landers,
@@ -176,7 +176,7 @@ void main() {
       reason: 'fixture premise: nothing has landed while the pen is down',
     );
 
-    final landed = landers.now!();
+    final landed = landers.now!().landed;
 
     expect(landed, isTrue, reason: 'it had dabs to land');
     expect(
@@ -203,7 +203,7 @@ void main() {
       'the teardown', (tester) async {
     await pumpInk(tester);
 
-    expect(landers.now!(), isFalse);
+    expect(landers.now!(), (landed: false, coming: null));
     expect(commits, isEmpty);
     expect(
       strokeActive,

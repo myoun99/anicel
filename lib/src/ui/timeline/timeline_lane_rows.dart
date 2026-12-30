@@ -1,6 +1,8 @@
 import '../widgets/angle_dial.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/boolean_dot.dart';
+import '../widgets/color_strip_popup.dart' show ColorStripButton;
+import '../widgets/tone_curve_button.dart';
 import '../widgets/value_box_row.dart';
 import '../widgets/drag_value_label.dart';
 import '../widgets/field_slider.dart' show FieldSlider;
@@ -28,13 +30,21 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/app_input_settings.dart' show AppInput;
+import '../../models/color_strip.dart';
+import '../../models/drawn_value.dart';
+import '../../models/effect_parameter_spec.dart' show EffectParameterSpec;
 import '../../models/fx_basis.dart';
 import '../../models/key_mark.dart' show KeyMark;
 import '../../models/lane_key_walk.dart' show keysAbout;
 import '../../models/layer.dart';
+import '../../models/layer_kind.dart';
+import '../../models/value_motion.dart' show ValueMotion;
 import '../../models/timeline_frame_range.dart' show TimelineLaneSelection;
 import '../../models/timeline_row_address.dart';
+import '../../models/tone_curve.dart';
 import '../theme/app_theme.dart' show AppColors, AppShapes;
+import 'drawn_value_text.dart';
+import 'layer_kind_icon.dart' show layerKindIcon;
 import 'layer_label_controls.dart'
     show
         LayerSectionBandCell,
@@ -95,6 +105,10 @@ import 'timeline_frame_span_layout.dart'
         TimelineFrameSpanLayout,
         TimelineFrameSpanPlacement;
 import 'timeline_grid_metrics.dart';
+import 'lane_expression_cell.dart' show LaneExpressionCell;
+import 'lane_motion.dart';
+import 'lane_motion_letter.dart'
+    show LaneMotionLetter, laneMotionLetterSpan;
 import 'timeline_span_name.dart' show TimelineSpanName;
 import 'axis_turn.dart';
 import 'still_row.dart';
@@ -152,6 +166,18 @@ const double _laneColumnEndPadding = 4;
 /// numbers are drawn in, at the mock's size (5판).
 const double _laneChipSize = 9;
 const double _laneChipGap = 2;
+
+/// How far a header stands in from the one it is under
+/// ([PropertyLaneRow.stepsIn]): the width of a twirl, so its own opens under
+/// that one's name.
+const double _headerStep = 16;
+
+/// A folder's glyph between its twirl and its name, with the gap it keeps
+/// from it — a layer row's icon does —, and the gap to the small word after
+/// a name ([PropertyLaneRow.aside]).
+const double _folderGlyphSize = 14;
+const double _folderGlyphGap = 4;
+const double _asideGap = 6;
 
 /// The frame a lane row stands on — where its ◆ keys and its value is read
 /// and set: its cursor's, or the first without one. A rail's bulk-drag
@@ -690,6 +716,9 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     if (lane.valueKind == PropertyLaneValueKind.command) {
       return _commandButton(valueLabel);
     }
+    if (lane.drawnBy case final spec?) {
+      return _drawnCell(spec, valueLabel);
+    }
     if (lane.valueKind == PropertyLaneValueKind.readout) {
       return _atValueEnd(
         Text(
@@ -705,6 +734,41 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       return _valueBar(bar, valueLabel);
     }
     return _valueBoxes(valueLabel);
+  }
+
+  /// What is drawn by hand ([PropertyLaneValueKind.drawn]) as it is — a
+  /// curve in its button, a strip of colours as long as the cell — and a
+  /// press on it opens the window it is drawn in. A hand there is one
+  /// operation, as a scrub is: shown as it goes, written once it lets go.
+  Widget _drawnCell(EffectParameterSpec spec, String valueLabel) {
+    final editable = widget.laneEdit?.onSetValue != null;
+    final keyValue = '$_keyPrefix-lane-drawn-${layer.id}-${lane.laneId}';
+    void show(DrawnValue drawn) => _show(drawnValueText(drawn));
+    return switch ((drawnValueOf(spec, valueLabel), spec.restsDrawn)) {
+      (final ToneCurve curve, _) => _atValueEnd(
+        ToneCurveButton(
+          keyValue: keyValue,
+          title: lane.label,
+          curve: curve,
+          enabled: editable,
+          onChanged: show,
+          onSettled: _endScrub,
+        ),
+      ),
+      (final ColorStrip strip, final ColorStrip rest) => Padding(
+        padding: const EdgeInsets.only(right: FieldSlider.handsReach),
+        child: ColorStripButton(
+          keyValue: keyValue,
+          title: lane.label,
+          strip: strip,
+          rest: rest,
+          enabled: editable,
+          onChanged: show,
+          onSettled: _endScrub,
+        ),
+      ),
+      _ => const SizedBox.shrink(),
+    };
   }
 
   /// A COMMAND's button ([PropertyLaneValueKind.command]) — a mask's 「作成」
@@ -742,6 +806,12 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     );
   }
 
+  /// Whether a hand sets the value here: not where it is another row's
+  /// ([ValueMotion.follow]), which no key of this one moves.
+  bool get _takesANumber =>
+      widget.laneEdit?.onSetValue != null &&
+      laneValueMotion(lane) != ValueMotion.follow;
+
   /// The value as a BAR ([LaneValueBar]): the settings bar where its cell
   /// has the room for one — its ± and its pencil after it, its name in the
   /// row's name cell, not again inside it — and the micro bar, its number
@@ -750,7 +820,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
   /// 바뀌게」). A drag, a step and a typed number are each one operation,
   /// as a scrub is: shown as it goes, written once when it ends.
   Widget _valueBar(LaneValueBar bar, String valueLabel) {
-    final editable = widget.laneEdit?.onSetValue != null;
+    final editable = _takesANumber;
     final words = bar.words;
     // The key the value's box wore: it IS that value.
     FieldSlider slider(BuildContext context, {String? label}) => FieldSlider(
@@ -807,11 +877,10 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     final pairUnit = parts.last.unit;
     Widget box(int index, ReadoutPart part) => DragValueLabel.box(
       keyValue: _valueKey(index),
-      inputKeyValue: _valueFieldKey(index),
       name: parts.length == 2 && !turns ? _pairNames[index] : null,
       text: '${part.number}${part.unit.isEmpty ? pairUnit : part.unit}',
       turned: widget.axis == Axis.vertical,
-      enabled: widget.laneEdit?.onSetValue != null,
+      enabled: _takesANumber,
       onOperationStart: () => _startScrub(valueLabel),
       onDragDelta: (pixels) => _scrubPart(index, pixels),
       onOperationEnd: _endScrub,
@@ -820,7 +889,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     return ValueBoxRow(
       boxes: [
         for (final (index, part) in parts.indexed)
-          if (turns && index == 0)
+          if (turns && index == 0 && lane.hasDial)
             _withDial(box(index, part), valueLabel)
           else
             box(index, part),
@@ -845,7 +914,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
               '$_keyPrefix-lane-dial-${layer.id}-${lane.laneId}',
             ),
             degrees: columnValueOf(valueLabel) ?? 0,
-            enabled: widget.laneEdit?.onSetValue != null,
+            enabled: _takesANumber,
             onTurnStart: () => _startScrub(valueLabel),
             onTurned: _turnDial,
             onTurnEnd: _endScrub,
@@ -887,11 +956,6 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
   String _valueKey(int part) => part == 0
       ? '$_keyPrefix-lane-value-${layer.id}-${lane.laneId}'
       : '$_keyPrefix-lane-value-${layer.id}-${lane.laneId}-$part';
-
-  /// The key its field wears while it is typed in.
-  String _valueFieldKey(int part) => part == 0
-      ? '$_keyPrefix-lane-value-field-${layer.id}-${lane.laneId}'
-      : '$_keyPrefix-lane-value-field-${layer.id}-${lane.laneId}-$part';
 
   /// Pressing anywhere on the label stands on this lane — on the PRESS, as
   /// the layer row's label picks, so a sweep started here stands here first
@@ -1024,7 +1088,12 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       lit:
           currentRowIsLane(currentRow, layer.id, lane.laneId) ||
           (lane.isGroupHeader &&
-              currentRowIsInsideGroup(currentRow, layer.id, lane.laneId)),
+              currentRowIsInsideGroup(
+                currentRow,
+                layer.id,
+                lane.laneId,
+                effects: layer.effects,
+              )),
       drawn: seat == null
           ? null
           : laneGraphDrawnLanes(seat, currentRow).contains(lane.laneId),
@@ -1037,6 +1106,9 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     return _standable(
       lane.isGroupHeader
           ? _headerCell(context, colorScheme, plate)
+          : lane.valueKind == PropertyLaneValueKind.expression &&
+                !widget.folded
+          ? _wordsCell(colorScheme, plate)
           : _memberCell(colorScheme, plate, drawn: shown.drawn),
     );
   }
@@ -1125,7 +1197,17 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
           ...?_sectionLead(10),
+          if (lane.stepsIn > 0)
+            SizedBox.square(dimension: _headerStep * lane.stepsIn),
           _groupTwirl(),
+          if (lane.headsAFolder) ...[
+            Icon(
+              layerKindIcon(LayerKind.folder),
+              size: _folderGlyphSize,
+              color: colorScheme.onSurface,
+            ),
+            const SizedBox.square(dimension: _folderGlyphGap),
+          ],
           // The name takes the leftover; the controls after it are a fixed
           // grid, so `Expanded` (not `Flexible`) — the trailing run has to
           // start at the same place on every header, and shrink-wrapping
@@ -1173,18 +1255,39 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
   /// An effect of a plugin this device has not greys as the rail's off
   /// glyphs do (🗣️I-132-Q28 a 「회색으로 남고」) — and so does one whose
   /// plugin [failed] to draw.
-  Widget _headerLabel(ColorScheme colorScheme, {required bool failed}) =>
-      readableText(
-        widget.axis,
-        lane.label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: lane.notOnDevice || failed
-              ? colorScheme.onSurface.withValues(alpha: 0.35)
-              : colorScheme.onSurface,
-        ),
-      );
+  Widget _headerLabel(ColorScheme colorScheme, {required bool failed}) {
+    final name = readableText(
+      widget.axis,
+      lane.label,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: lane.headsAPart ? null : FontWeight.w600,
+        color: lane.notOnDevice || failed
+            ? colorScheme.onSurface.withValues(alpha: 0.35)
+            : colorScheme.onSurface,
+      ),
+    );
+    final aside = lane.aside;
+    return aside == null
+        ? name
+        : Flex(
+            direction: widget.axis,
+            spacing: _asideGap,
+            children: [
+              Flexible(child: name),
+              Flexible(
+                child: readableText(
+                  widget.axis,
+                  aside,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          );
+  }
 
   /// The header's name, and on a plugin's effect the ⚠ after it —
   /// 🗣️a-failed-plugin-shows-the-cel-silently-Q1 (유저 2026-11-08): 「원래
@@ -1449,9 +1552,11 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
             : ink,
       ),
     );
-    final content = widget.axis == Axis.horizontal
-        ? _memberRow(colorScheme, label, drawn, hasValue: hasValue)
-        : _memberColumn(colorScheme, label, drawn, hasValue: hasValue);
+    final content = _offWhileUnread(
+      widget.axis == Axis.horizontal
+          ? _memberRow(colorScheme, label, drawn, hasValue: hasValue)
+          : _memberColumn(colorScheme, label, drawn, hasValue: hasValue),
+    );
     // Right after the section band, not an indent past it (F-409, 유저
     // 2026-10-19: 「fx(변형이든 카메라든 뭐든)의 멤버, < 마름모 > 이름 이거,
     // 이거 다 왼쪽정렬로 왼쪽에 붙어있도록. 공간만들고싶은거임」). ↩️It stood
@@ -1476,6 +1581,75 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
             ),
     );
   }
+
+  /// An expression's row: its name, and its text over the rest of it — on
+  /// its side in the sheet, as a lane's value is.
+  Widget _wordsCell(ColorScheme colorScheme, Color plate) {
+    final words = widget.laneEdit?.words;
+    final cell = Row(
+      children: [
+        ...?_sectionLead(0),
+        Text(
+          lane.label,
+          style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(width: _laneValueGap),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: words == null
+                ? null
+                : ListenableBuilder(
+                    listenable: words.changes,
+                    builder: (context, _) => LaneExpressionCell(
+                      name: '$_keyPrefix-lane-words-${layer.id}-${lane.laneId}',
+                      said: words.said(layer, lane),
+                      onSubmit: (text) => words.write(layer, lane, text),
+                    ),
+                  ),
+          ),
+        ),
+      ],
+    );
+    return _cellBox(
+      plate: plate,
+      colorScheme: colorScheme,
+      padding: _memberPadding,
+      alignment: centerStartAlong(widget.axis),
+      child: widget.axis == Axis.horizontal
+          ? cell
+          : RotatedBox(quarterTurns: 1, child: cell),
+    );
+  }
+
+  /// [content] in the app's one off look at the frames its value is not read
+  /// at ([PropertyLaneRow.readAt]) — off, and still there to be set.
+  ///
+  /// The ground the cell stands on ([FaceGround]) is laid over it by what
+  /// the off look takes away: the pixels an `Opacity` draws there, with no
+  /// layer of its own — a boundary inside a panel costs it its bake
+  /// (`an_opacity_is_a_boundary_test`).
+  Widget _offWhileUnread(Widget content) => switch (lane.readAt) {
+    null => content,
+    final readAt => _onTheFrame(
+      readAt,
+      // Built where it stands: a row with no cursor hands its own context,
+      // from above the cell's ground.
+      (_, isRead) => Builder(
+        builder: (context) => DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            color: isRead
+                ? null
+                : (FaceGround.of(context) ?? AppColors.surface).withValues(
+                    alpha: 1 - AppColors.offAlpha,
+                  ),
+          ),
+          child: content,
+        ),
+      ),
+    ),
+  };
 
   /// Along the cell only, never across it — on the sheet as on the rail.
   /// The sheet's column holds the rail's value row turned on its side, so
@@ -1970,6 +2144,7 @@ class TimelineLaneFrameRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final drawn = _drawn();
     final gesture = _gestureLayer();
+    final motions = laneRange?.motions;
     return TimelineFrameAxisBox(
       key: ValueKey<String>('$keyPrefix-lane-row-${layer.id}-${lane.laneId}'),
       geometry: geometry,
@@ -1979,22 +2154,36 @@ class TimelineLaneFrameRow extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           if (windowIsStill) stillRow(drawn) else drawn,
-          if (gesture != null)
+          if (gesture != null || motions != null)
             TimelineFrameSpanLayout(
               geometry: geometry,
               crossAxisExtent: _crossExtent,
               axis: axis,
               children: [
-                TimelineFrameSpan(
-                  // Past every end the axis takes: its box is what ends a
-                  // press.
-                  placement: TimelineFrameSpanPlacement(
-                    startIndex: _firstFrame,
-                    endIndexExclusive: TimelineFrameGeometry.noEnd,
+                if (gesture != null)
+                  TimelineFrameSpan(
+                    // Past every end the axis takes: its box is what ends a
+                    // press.
+                    placement: TimelineFrameSpanPlacement(
+                      startIndex: _firstFrame,
+                      endIndexExclusive: TimelineFrameGeometry.noEnd,
+                    ),
+                    // The layer fills a Stack of its own (it is a
+                    // [Positioned]).
+                    child: Stack(children: [gesture]),
                   ),
-                  // The layer fills a Stack of its own (it is a [Positioned]).
-                  child: Stack(children: [gesture]),
-                ),
+                if (motions != null && lane.motion != null)
+                  laneMotionLetterSpan(
+                    LaneMotionLetter(
+                      keyPrefix: keyPrefix,
+                      layer: layer,
+                      lane: lane,
+                      hooks: motions,
+                      crossExtent: _crossExtent,
+                      axis: axis,
+                    ),
+                    at: math.max(_firstFrame, laneMotionFrame(lane)),
+                  ),
               ],
             ),
         ],
@@ -2084,6 +2273,29 @@ class TimelineLaneFrameRow extends StatelessWidget {
     }
   }
 
+  bool get _comesRound =>
+      laneValueMotion(lane).comesRoundAt(
+        lane.keyMarks.keys,
+        past: TimelineFrameGeometry.noEnd,
+      ).isNotEmpty;
+
+  /// Where the lane's keys come round again past the last of them, hollow.
+  Widget _keysAgain() => SlicedListenableBuilder<int>(
+    listenable: geometry,
+    // A far axis grows by the frame under a drag past its end: they are laid
+    // again now and then, not at each.
+    slice: () =>
+        (geometry.value.frameEndIndexExclusive / _againBy).ceil() * _againBy,
+    builder: (context, past) => laneKeysAgainSpan(
+      lane: lane,
+      at: lane.keyMarks.keys.reduce(math.max),
+      past: past,
+      axis: axis,
+    ),
+  );
+
+  static const int _againBy = 480;
+
   /// The band-wide LANE gesture (UI-R23 #3 part 2), OVER what the band
   /// draws — its line, its marks and its names are drawings, which no
   /// press is for: pans on the band select THIS lane. The GROUP HEADER
@@ -2117,7 +2329,11 @@ class TimelineLaneFrameRow extends StatelessWidget {
         geometry: geometry,
         crossAxisExtent: _crossExtent,
         axis: axis,
-        children: [..._keysLines(builtTo), ..._markers(selection, builtTo)],
+        children: [
+          ..._keysLines(builtTo),
+          if (_comesRound) _keysAgain(),
+          ..._markers(selection, builtTo),
+        ],
       ),
     );
     final listenable = laneRange?.selection;
@@ -2520,6 +2736,91 @@ TimelineFrameSpan timelineLaneKeySpan({
       },
     ),
   );
+}
+
+/// Where [lane]'s keys come round again past the last of them, hollow — from
+/// the frame [at] the row draws that one in to the one before [past].
+TimelineFrameSpan laneKeysAgainSpan({
+  required PropertyLaneRow lane,
+  required int at,
+  required int past,
+  required Axis axis,
+}) {
+  final last = laneMotionFrame(lane) - 1;
+  final cells = math.max(past - at, 1);
+  return TimelineFrameSpan(
+    placement: TimelineFrameSpanPlacement(
+      startIndex: at,
+      endIndexExclusive: at + cells,
+    ),
+    child: IgnorePointer(
+      child: Builder(
+        builder: (context) => CustomPaint(
+          painter: _KeysAgainPainter(
+            cells: cells,
+            at: [
+              for (final frame in laneValueMotion(
+                lane,
+              ).comesRoundAt(lane.keyMarks.keys, past: last + cells))
+                frame - last,
+            ],
+            axis: axis,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The rings where a loop's keys come round again ([ValueMotion]), in a box
+/// of so many [cells] — each at its cell's middle, as a key stands.
+class _KeysAgainPainter extends CustomPainter with RepaintOnProps {
+  const _KeysAgainPainter({
+    required this.cells,
+    required this.at,
+    required this.axis,
+    required this.color,
+  });
+
+  final int cells;
+  final List<int> at;
+  final Axis axis;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final along = extentAlong(axis, size);
+    final across = extentAcross(axis, size);
+    final cell = along / cells;
+    final box = timelineLaneKeyMarkerSize(across, frameCellExtent: cell);
+    final rings = Path();
+    for (final each in at) {
+      final middle = offsetAlong(
+        axis,
+        along: (each + 0.5) * cell,
+        across: across / 2,
+      );
+      rings.addPolygon([
+        for (final (far, wide) in const [(-1, 0), (0, -1), (1, 0), (0, 1)])
+          middle +
+              offsetAlong(
+                axis,
+                along: far * (box.width - 1) / 2,
+                across: wide * (box.height - 1) / 2,
+              ),
+      ], true);
+    }
+    canvas.drawPath(
+      rings,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..color = color,
+    );
+  }
+
+  @override
+  Object get props => (cells, ByList(at), axis, color);
 }
 
 /// One word over the line between two of a row's keys ([LaneStretchWord])

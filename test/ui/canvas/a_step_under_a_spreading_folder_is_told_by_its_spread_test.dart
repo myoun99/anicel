@@ -336,7 +336,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('reader'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
     final lens = ResolvedLayerEffect(
       kind: EffectKind.cameraLensBlur,

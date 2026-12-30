@@ -415,7 +415,7 @@ class _Opening extends AudioRecorder {
   int start({
     required int sampleRate,
     bool useNullBackend = false,
-    int deviceIndex = -1,
+    String? deviceName,
   }) {
     _microphone.opened += 1;
     _started = true;
@@ -438,7 +438,7 @@ class _Meter extends AudioInputMonitor {
   bool get isRunning => _running;
 
   @override
-  bool start({int sampleRate = 48000, int deviceIndex = -1}) {
+  bool start({int sampleRate = 48000, String? deviceName}) {
     starts += 1;
     _running = true;
     return true;

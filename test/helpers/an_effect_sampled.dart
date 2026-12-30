@@ -1,11 +1,13 @@
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/drawn_value.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/mask_outline.dart';
 
 /// [kind] sampled at its defaults but for [lanes] — a value by its
 /// parameter's id —, standing on [points] and reading the rows [layers]
-/// name, a mask [drawn], of [frame] where one is told, or [ran] so far. Its
+/// name, its curves and its strips as [handDrawn] has them, a mask [drawn],
+/// of [frame] where one is told, or [ran] so far. Its
 /// effect opacity, the last of an effect's values, is among them where
 /// [lanes] name it.
 ResolvedLayerEffect fx(
@@ -13,6 +15,7 @@ ResolvedLayerEffect fx(
   Map<String, double> lanes, {
   Map<String, CanvasPoint?> points = const {},
   Map<String, LayerId?> layers = const {},
+  Map<String, DrawnValue> handDrawn = const {},
   MaskDrawn? drawn,
   int? frame,
   double? ran,
@@ -34,6 +37,11 @@ ResolvedLayerEffect fx(
     ],
     points: points,
     layers: layers,
+    handDrawn: {
+      if (kind != EffectKind.mask)
+        for (final spec in kind.specs) spec.id: ?spec.restsDrawn,
+      ...handDrawn,
+    },
     drawn: drawn,
     frame: frame,
     ran: ran,

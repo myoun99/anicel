@@ -121,6 +121,7 @@ import 'media/media_sync_flow.dart';
 import 'media/media_pool_pictures.dart';
 import 'media/media_relink_flow.dart';
 import 'media/open_viewer_document.dart' show openViewerDocument;
+import 'media/pool_file_export.dart' show exportPoolFiles;
 import 'media/media_viewer_tab_host.dart';
 import 'media/viewer_ink.dart';
 import 'layout/device_grid.dart';
@@ -135,7 +136,6 @@ import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import 'dialogs/app_prompt_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/folder_pick_flow.dart';
-import 'dialogs/sound_file_export.dart' show handSoundToUser;
 import 'dialogs/fx_plugin_install_flow.dart';
 import 'dialogs/preset_file_doors.dart';
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
@@ -159,6 +159,7 @@ import 'widgets/app_scrollbar.dart';
 import 'widgets/face_ink_well.dart';
 import 'widgets/lifting_button.dart';
 import 'widgets/live_sheet.dart';
+import 'widgets/panel_flyout.dart' show PanelFlyoutChoices;
 import 'widgets/superellipse_clip.dart';
 import 'widgets/tick_layer.dart';
 import 'widgets/strip_pill.dart';
@@ -169,6 +170,7 @@ import 'timeline/memo_token.dart' show ByList;
 import 'conte/conte_ink.dart';
 import 'conte/conte_picture_ink.dart';
 import 'conte/conte_tab_host.dart';
+import 'conte/conte_words_in.dart' show conteWordsIn;
 import 'envelope/cut_envelope_ink.dart';
 import 'envelope/cut_envelope_tab_host.dart';
 import 'sheet/paper_editing.dart';
@@ -185,6 +187,7 @@ import 'storyboard_panel.dart'
 import 'storyboard_playhead_mapping.dart';
 import '../models/storyboard_timeline_layout.dart' show movieEndFrames;
 import '../models/timeline_row_address.dart';
+import '../models/track_transitions.dart' show trackTransitionSpans;
 import '../models/working_panel.dart';
 import 'timeline/collapsed_row_overlay.dart';
 import 'timeline/frame_ruler_view.dart';
@@ -233,6 +236,8 @@ import 'timeline/timeline_lane_provider.dart';
 import 'timeline/timeline_layer_nav.dart';
 import '../models/onion_skin_settings.dart';
 import 'panels/effects_panel.dart';
+import 'panels/layers_panel.dart';
+import 'panels/layers_panel_view.dart';
 import 'panels/panel_sill.dart';
 import 'panels/onion_skin_panel.dart';
 import 'panels/shiage_panel.dart';
@@ -689,6 +694,11 @@ class EditorWorkspace extends StatefulWidget {
   /// fx rows at the panel's width ([EffectsPanel]).
   static const String effectsTabId = 'effects';
 
+  /// 🗣️유저 2026-12-29 (card layers-have-a-panel-of-their-own): the cut's
+  /// layers as the timeline's rail lists them, each with the cel it stands
+  /// on ([LayersPanel]).
+  static const String layersTabId = 'layers';
+
   /// 🗣️I-213 (유저 2026-12-10): 「시아게 기능용 패널」 — what the canvas is
   /// shown as while a cut is finished ([ShiagePanel]).
   static const String shiageTabId = 'shiage';
@@ -731,6 +741,7 @@ class EditorWorkspace extends StatefulWidget {
     toolSizeTabId,
     stopwatchTabId,
     effectsTabId,
+    layersTabId,
     shiageTabId,
     mediaTabId,
     mediaViewerTabId,
@@ -847,7 +858,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // strip had two: a strip holds five panel buttons in the shortest
     // window the shrink-floor test defends.
     EditorWorkspace.railGroupId(right: false, slot: 4): DockGroup(
-      tabs: [EditorWorkspace.effectsTabId],
+      tabs: [EditorWorkspace.layersTabId, EditorWorkspace.effectsTabId],
     ),
     EditorWorkspace.railGroupId(right: false, slot: 5): DockGroup(
       tabs: [EditorWorkspace.shiageTabId],
@@ -1978,19 +1989,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     }
   }
 
-  /// The pool's「WAV로 내보내기」: the session says which conform, and
-  /// [handSoundToUser] does the rest. False when the asset has no audio —
-  /// the panel turns that into words.
+  /// The pool's 「내보내기」 ([exportPoolFiles]): the session says where the
+  /// bytes are.
   ///
-  /// ⛔The conform is BUILT if this machine has not made it yet, rather
-  /// than the item refusing on a file that simply has not been played. That
+  /// ⛔A sound's conform is BUILT if this machine has not made it yet, rather
+  /// than the export refusing a file that simply has not been played. That
   /// is the same `ensureFor` playback would have called.
-  Future<bool> _exportAssetWav(BuildContext context, MediaAsset asset) =>
-      handSoundToUser(
-        context,
-        name: asset.name,
-        conformNow: () =>
-            widget.session.mediaPool.conformBytesForExport(asset.path),
+  void _exportPoolFiles(BuildContext context, List<MediaAsset> files) =>
+      unawaited(
+        exportPoolFiles(
+          context,
+          files,
+          reads: (
+            hold: widget.session.projectFile.holdMediaBytes,
+            conformNow: widget.session.mediaPool.conformBytesForExport,
+          ),
+        ),
       );
 
   /// A browser "open" — point ONE viewer at the asset and reveal that
@@ -2145,6 +2159,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _bottomInsetOverride.dispose();
     _brushPresetView.dispose();
     _colorView.dispose();
+    _stopwatchUnit.dispose();
+    _layersView.dispose();
     _brushDetailAt
       ..removeListener(_layoutPersistence.scheduleLayoutSave)
       ..dispose();
@@ -2554,6 +2570,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   final ValueNotifier<ColorPickerView> _colorView =
       ValueNotifier<ColorPickerView>(ColorPickerView.wheel);
 
+  /// What the stopwatch counts in, picked in its ⋮ (I-195-Q2) — kept where
+  /// [_colorView] is.
+  final ValueNotifier<StopwatchUnit> _stopwatchUnit =
+      ValueNotifier<StopwatchUnit>(StopwatchUnit.secondsPlusFrames);
+
+  void _setStopwatchUnit(StopwatchUnit unit) {
+    _stopwatchUnit.value = unit;
+    _layoutPersistence.scheduleLayoutSave();
+  }
+
   /// The colour panel's ⋮ picked [view]: the panel shows it, and its floor
   /// is the view's ([ColorPickerPanel.contentExtentIn]) — the tab states it
   /// as it is built, so the workspace is built again.
@@ -2562,6 +2588,21 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       return;
     }
     setState(() => _colorView.value = view);
+    _layoutPersistence.scheduleLayoutSave();
+  }
+
+  /// How the layer panel shows its rows — kept where the panel layout is, as
+  /// the colour panel's view is.
+  final ValueNotifier<LayersPanelView> _layersView =
+      ValueNotifier<LayersPanelView>(const LayersPanelView());
+
+  /// The layer panel's ⋮ picked [view]: its floor is the view's
+  /// ([LayersPanel.minContentWidthIn]), as the colour panel's is.
+  void _setLayersView(LayersPanelView view) {
+    if (_layersView.value == view) {
+      return;
+    }
+    setState(() => _layersView.value = view);
     _layoutPersistence.scheduleLayoutSave();
   }
 
@@ -3001,6 +3042,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         await widget.session.fxPresets.load();
       case SettingsReader.layerColorPresets:
         await widget.session.layerColorPresets.load();
+      case SettingsReader.motionPresets:
+        await widget.session.motionPresets.load();
     }
   }
 

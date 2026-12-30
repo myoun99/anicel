@@ -301,7 +301,7 @@ class _BrushEditShapeShow implements ShapeShow {
     area,
     base: _state.widget.celNow(),
     layerId: _state.widget.layerId,
-    frameId: _state.widget.frameId,
+    pictureId: _state.widget.pictureId,
   );
 
   /// The stroke along [path] begun — over its ground, the area it is laid
@@ -563,7 +563,7 @@ class _ShapeLaying {
     this.area, {
     required this.base,
     required this.layerId,
-    required this.frameId,
+    required this.pictureId,
   }) : _pieces = area.pieces().iterator,
        _laidOn = base;
 
@@ -572,7 +572,7 @@ class _ShapeLaying {
   /// The cel as the shape found it — what its tiles were made against.
   final BitmapSurface base;
   final LayerId layerId;
-  final FrameId frameId;
+  final PictureId pictureId;
   final Iterator<BrushDab> _pieces;
 
   /// [base] with every piece laid so far: the next piece is laid on it, so
@@ -618,7 +618,7 @@ class _ShapeLaying {
         blendMode: area.blend,
         selection: area.selection(),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: pictureId,
       ),
     );
     return true;

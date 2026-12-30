@@ -84,7 +84,7 @@ void main() {
         trackId: TrackId('vf-track'),
         cutId: CutId('vf-cut'),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: PictureId.first(frameId),
       ),
     );
     final size = surface.canvasSize;
@@ -109,6 +109,11 @@ void main() {
   Future<void> pumpApp(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: oneFrameProject())),
+    );
+    // This small window's panels leave the whole paper a strip a stroke
+    // would miss, onto the pasteboard.
+    frameOneToOne(
+      tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session,
     );
     await tester.pumpAndSettle();
   }

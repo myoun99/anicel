@@ -15,9 +15,11 @@ import '../../models/import/import_warning.dart'
         borderTypeAsBlack,
         borderTypeAsRepeatEdgePixels,
         clippingNotApplied,
+        gradientMapAsTritone,
         layerEffectsNotApplied,
         maskModeAsItOpens,
-        trackMatteNotApplied;
+        trackMatteNotApplied,
+        vignetteAsCircle;
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_effect.dart';
@@ -151,6 +153,8 @@ List<ImportWarning> aeLeftOutOf(List<AeComp> comps) => {
           AeNearer.edgeAsRepeated => borderTypeAsRepeatEdgePixels(layer.name),
           AeNearer.edgeAsBlack => borderTypeAsBlack(layer.name),
           AeNearer.maskHeldAsItOpens => maskModeAsItOpens(layer.name),
+          AeNearer.ellipseAsCircle => vignetteAsCircle(layer.name),
+          AeNearer.stripAsThreeColours => gradientMapAsTritone(layer.name),
         },
   ],
 }.toList();
@@ -466,10 +470,11 @@ typedef _Shown = (Layer, AeLayer Function(Map<LayerId, AeLayer> nulls));
 
 /// The rows the effects [row] of [cut] wears read, those switched on.
 Set<LayerId> _readBy(Cut cut, Layer row) => {
-  for (final effect
-      in row.kind.groupsLayers || row.kind.filtersBelow
-          ? row.effects
-          : chainWornBy(cut, row))
+  for (final effect in effectsAsTheyAct(
+    row.kind.groupsLayers || row.kind.filtersBelow
+        ? row.effects
+        : chainWornBy(cut, row),
+  ))
     if (effect.enabled) ...effect.layers.values.nonNulls,
 };
 
@@ -1126,14 +1131,14 @@ class _CanvasLaying {
   /// [chain], [wearer]'s, as After Effects' nearest effects (Q5) — the ones
   /// it has, each read where its basis says over [blocks], its owner's; one
   /// it has none of, on, puts [wearer] in [leftOut]. Its masks are the
-  /// layer's own ([_masksOf]).
+  /// layer's own ([_masksOf]), and it has no folders to hold any.
   List<AeEffect> _effectsOf(
     Layer wearer,
     List<LayerEffect> chain, {
     required SplayTreeMap<int, TimelineExposure>? blocks,
   }) {
     final carried = <AeEffect>[];
-    for (final effect in chain) {
+    for (final effect in effectsAsTheyAct(chain)) {
       final kin = aeEffectOf(
         effect,
         comp: (frames: frames, rate: rate),

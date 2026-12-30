@@ -240,6 +240,27 @@ String secondsPlusFramesLabel(int frames, int framesPerSecond) {
   return '$seconds+$left';
 }
 
+/// A count of [frames] as a timecode, `00:00:02:03` — hours, minutes,
+/// seconds and frames, counted at the base as every surface counts
+/// ([ProjectFrameRate]): a 23.976 timeline counts 24 to a second. A second's
+/// frames read from [framesFrom], as a place on the ruler reads its first.
+String timecodeLabel(
+  int frames,
+  int framesPerSecond, {
+  int framesFrom = 0,
+}) {
+  final (:seconds, frames: left) = durationSecondsAndFrames(
+    frames,
+    framesPerSecond,
+  );
+  return [
+    seconds ~/ 3600,
+    seconds ~/ 60 % 60,
+    seconds % 60,
+    framesFrom + left,
+  ].map((part) => '$part'.padLeft(2, '0')).join(':');
+}
+
 /// `24 fps`, `23.976 fps` — a rate as every surface says it, trailing zeros
 /// trimmed: a project's ([ProjectFrameRate.label]) and a movie's own, which
 /// the decoder hands over as a number (the media pool's 비디오 정보,

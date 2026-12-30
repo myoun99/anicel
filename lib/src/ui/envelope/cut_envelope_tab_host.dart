@@ -213,7 +213,6 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
       owner: CutEnvelopeTabHost._ownerOf(session, cut),
       views: views,
       strokeHold: _strokeHold,
-      cacheInvalidationSink: _cacheInvalidationSink,
       inkController: inkController,
       inkTool: inking ? brushToolState : null,
       imageFor: widget.imageFor,

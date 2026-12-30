@@ -85,7 +85,7 @@ void main() {
         s.brushFrameKeyForCut(
           cut,
           LayerId('${cut.id.value}-a'),
-          FrameId('${cut.id.value}-a0'),
+          PictureId.first(FrameId('${cut.id.value}-a0')),
         ),
         canvasSize: canvasSize,
         at: CanvasPoint(x: 4, y: 4),

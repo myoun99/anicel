@@ -70,6 +70,16 @@ class _BrushEditOpening {
   /// ⚠️The price is the first dab that much later: the inspector's `opened`
   /// line says how much. A pen with no corrections to send pays nothing.
   ///
+  /// ★AND EACH IS PAINTED AS ITS OWN COMES ([_paintWhatIsKnown]), not with
+  /// the last one's: UIKit sends them in the order the pen moved in, so
+  /// the line opens with the first of them and is what it was. ⚠️One that
+  /// came after a later sample's would find its own painted already, with
+  /// that sample's: as one that never comes is. 🔬검증/맥 2026-12-29,
+  /// the user's own Pencil on an iPad (card
+  /// a-stroke-is-timed-from-the-pens-touch-on-every-device): 41 to 52 of the
+  /// 87 to 99 ms from the touch to the first ink went by between the app
+  /// hearing the touch and the sample the opening ended with.
+  ///
   /// ⛔NOT 「paint the stand-in and repaint when the reading comes」 — what
   /// is shown once is seen ([[no-optimistic-commit-then-revert]]).
   ///
@@ -79,7 +89,18 @@ class _BrushEditOpening {
   /// ★And the samples of a finger's landing wait, with those its arc is
   /// carried on over, for the one that says the way on from there
   /// ([_Landing], F-611) — from the press, painted or held.
-  ({Duration since, List<_WaitingSample> samples})? _waiting;
+  _Wait? get _waiting => _wait;
+  set _waiting(_Wait? waiting) {
+    if (_wait != null) {
+      QaPenLedger.corrected.removeListener(_aForceCame);
+    }
+    _wait = waiting;
+    if (waiting != null) {
+      QaPenLedger.corrected.addListener(_aForceCame);
+    }
+  }
+
+  _Wait? _wait;
 
   /// How long a stroke waits for its first reading and for the corrections
   /// of its opening before it takes the device's word.
@@ -100,6 +121,10 @@ class _BrushEditOpening {
 
   /// Whether this contact has not read a pressure yet.
   bool get pressureUnread => _pressureUnread;
+
+  /// Whether samples the pen has made since the last one painted are held:
+  /// the pen is not where the line was laid to, and has not come to rest.
+  bool get holdsAny => _waiting != null;
 
   /// Which way the stroke set off, or null until a move has said so.
   double? get pressDirection => _pressDirection;
@@ -145,7 +170,7 @@ class _BrushEditOpening {
       _landing = _Landing(press);
     }
     if (_awaitsAReading) {
-      _waiting = (since: taken.at, samples: [press]);
+      _waiting = _Wait(since: taken.at)..hear(press);
       return;
     }
     paintPress();
@@ -166,16 +191,17 @@ class _BrushEditOpening {
     final lands = _landing?.holds(sample) ?? false;
     final held =
         _waiting ??
-        (lands ? _waiting = (since: _press!.at, samples: []) : null);
+        (lands ? _waiting = _Wait(since: _press!.at) : null);
     if (held == null) {
       return false;
     }
     // In the list first: the sample that brought the reading is owed a
     // correction like the ones it fills.
-    held.samples.add(sample);
+    held.hear(sample);
     if (lands ||
         (_awaitsAReading || _awaitsACorrection) &&
             taken.at - held.since <= _patience) {
+      _paintWhatIsKnown();
       return true;
     }
     held.samples.removeLast();
@@ -236,6 +262,46 @@ class _BrushEditOpening {
     _landing = null;
   }
 
+  /// The platform corrected a force or more since the pen's last sample:
+  /// what waited for it is painted now, and not as the next one comes —
+  /// 🔬검증/맥 2026-12-29, the user's own Pencil on an iPad: 8.3 ms, a sample
+  /// of 120 Hz, went by at the median between the app hearing a force and
+  /// the first ink, and up to 19.
+  void _aForceCame() {
+    if (_landing != null || _awaitsAReading || _awaitsACorrection) {
+      _paintWhatIsKnown();
+    } else {
+      _paintWaiting();
+    }
+  }
+
+  /// Paints, while the opening waits, the samples whose force is known by
+  /// now: up to the last of them the platform has recorded one for, each as
+  /// it is painted when the wait ends ([_takeRecordedPressures]).
+  ///
+  /// ⛔Not one more: past that sample a force may still come for each, and
+  /// what is shown once is seen. Nor any while something else is waited for
+  /// that a force says nothing of — a speed, a direction, a landing's arc.
+  void _paintWhatIsKnown() {
+    if (_landing != null || _awaitsTheMove) {
+      return;
+    }
+    final waiting = _waiting!;
+    final known =
+        1 +
+        waiting.samples.lastIndexWhere(
+          (sample) =>
+              sample.opens &&
+              _state._pressure.recordedPressure(sample.at) != null,
+        );
+    if (known == 0) {
+      return;
+    }
+    final ready = waiting.letGo(known);
+    waiting.own += _takeRecordedPressures(ready);
+    ready.forEach(_paintWaited);
+  }
+
   /// Whether an input this stroke's brush reads has not been read yet in
   /// this contact — its pressure or speed, or, for a brush that turns on
   /// the stroke's direction, which way it set off.
@@ -245,7 +311,11 @@ class _BrushEditOpening {
   /// sample's lean is read now ([penLeanOf]), so a contact
   /// has read it from its press and there is nothing to wait for.
   bool get _awaitsAReading =>
-      (_pressureUnread && _reads(BrushInputSource.pressure)) ||
+      (_pressureUnread && _reads(BrushInputSource.pressure)) || _awaitsTheMove;
+
+  /// Whether what it has not read is what a move says: its speed, or which
+  /// way it set off.
+  bool get _awaitsTheMove =>
       (!_speedMeasured && _reads(BrushInputSource.speed)) ||
       (_pressDirection == null &&
           ((_state._strokeDynamics?.readsDirection ?? false) ||
@@ -318,13 +388,11 @@ class _BrushEditOpening {
   /// A landing is laid with them ([_Landing.laid]): its own samples let go,
   /// and the arc's points before the first past it.
   void _paintWaiting() {
-    final (:since, :samples) = _waiting!;
+    final waiting = _waiting!;
     _waiting = null;
-    _state._pressure.noteOpened(
-      waited: samples.last.at - since,
-      held: samples.length,
-      fixed: _takeRecordedPressures(samples),
-    );
+    final samples = waiting.letGo(waiting.samples.length);
+    waiting.own += _takeRecordedPressures(samples);
+    _state._pressure.noteOpened(waiting);
     final landing = _landing?.laid;
     if (landing != null) {
       // The line sets off the way the landing is laid, not the way its own
@@ -343,17 +411,23 @@ class _BrushEditOpening {
       if (identical(sample, landing?.past)) {
         _layTheLanding(landing!);
       }
-      final own = sample.readings;
-      final lean = own.lean;
-      _state._stroke.paintReading(
-        own.withLean(
-          lean == null
-              ? null
-              : recordedPenLean(sample.at, lean.azimuthDegrees) ?? lean,
-        ),
-        sample.paint,
-      );
+      _paintWaited(sample);
     }
+  }
+
+  /// Paints one [sample] that waited, with what it reads and the lean the
+  /// platform has since measured for it.
+  void _paintWaited(_WaitingSample sample) {
+    final own = sample.readings;
+    final lean = own.lean;
+    _state._stroke.paintReading(
+      own.withLean(
+        lean == null
+            ? null
+            : recordedPenLean(sample.at, lean.azimuthDegrees) ?? lean,
+      ),
+      sample.paint,
+    );
   }
 
   /// Lays the points of [landing]'s arc short of the sample past it, as
@@ -419,6 +493,45 @@ class _BrushEditOpening {
 /// it was seen in the view — whose axes are the screen's however the canvas is
 /// turned, and a phone tells a finger along those ([_Landing]).
 typedef _Taken = ({Duration at, CanvasPoint position, Offset seen});
+
+/// One wait of a stroke's ([_BrushEditOpening._waiting]): the samples it
+/// holds still, and what is said of it as it ends ([_BrushEditPressure
+/// .noteOpened]).
+class _Wait {
+  _Wait({required this.since});
+
+  /// The press's time, which the patience is counted from.
+  final Duration since;
+  final List<_WaitingSample> samples = [];
+
+  /// When the last one it heard was taken, held or painted at once.
+  Duration _heard = Duration.zero;
+
+  /// How long after the press the sample was taken that let the first of
+  /// them go, and the last.
+  Duration? first;
+  Duration last = Duration.zero;
+
+  /// How many it held in all, and how many of them had a force of their own.
+  int held = 0;
+  int own = 0;
+
+  /// Holds [sample].
+  void hear(_WaitingSample sample) {
+    samples.add(sample);
+    _heard = sample.at;
+  }
+
+  /// The first [count] of them, held no more.
+  List<_WaitingSample> letGo(int count) {
+    final gone = samples.sublist(0, count);
+    samples.removeRange(0, count);
+    held += count;
+    last = _heard - since;
+    first ??= last;
+    return gone;
+  }
+}
 
 /// One sample a stroke holds while it waits for its first readings
 /// ([_BrushEditOpening._waiting]): its own lean and twist and what it paints,

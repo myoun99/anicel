@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show FileSystemException;
 
 import 'package:flutter/foundation.dart' show SynchronousFuture;
@@ -5,13 +6,14 @@ import 'package:flutter/material.dart';
 
 import '../../services/command.dart' show PressedStep, WorkAhead;
 import '../../services/persistence/folder_grant.dart'
-    show FolderPicker, MaterializeCancelled;
+    show FolderPicker, MaterializeCancelled, StorageNotGranted;
 import '../../services/wait_window.dart'
     show StepBehind, StepUnderWay, reachesManyBlocks;
 import '../text/app_strings.dart';
 import 'app_confirm_dialog.dart' show showFileError;
 import 'app_progress_dialog.dart';
 import 'cloud_wait.dart';
+import 'folder_pick_flow.dart' show showStorageGrantNotice;
 
 /// A step taken behind the app's one wait window ([window]) — the way every
 /// door that takes a heavy step runs it — when it lands on more than one of
@@ -121,12 +123,13 @@ Future<T> bringBehindTheWaitWindow<T>(
 /// status line still says whose work a cloud wait is ([CloudWait]); once
 /// the bytes are here the rest is the app's own.
 ///
-/// The two answers every open can end in are given HERE: the user stopped
-/// waiting (nothing was applied, the door closes without a word), or the
-/// file could not be read (access, not format — the same file opens once
-/// it is readable: a cloud placeholder mid-download, a provider signed
-/// out). Null is either of those; anything else wraps [task]'s own answer,
-/// so a task whose answer is itself null is not mistaken for a cancel.
+/// The answers every open can end in are given HERE: the user stopped
+/// waiting (nothing was applied, the door closes without a word), the app
+/// has no grant for the file (said with the way to give it), or the file
+/// could not be read (access, not format — the same file opens once it is
+/// readable: a cloud placeholder mid-download, a provider signed out).
+/// Null is any of those; anything else wraps [task]'s own answer, so a task
+/// whose answer is itself null is not mistaken for a cancel.
 Future<({T value})?> openBehindTheWaitWindow<T>(
   BuildContext context,
   Future<T> Function(CloudWait wait, void Function(double) report) task,
@@ -145,6 +148,11 @@ Future<({T value})?> openBehindTheWaitWindow<T>(
     );
     return (value: value);
   } on MaterializeCancelled {
+    return null;
+  } on StorageNotGranted {
+    if (context.mounted) {
+      unawaited(showStorageGrantNotice(context));
+    }
     return null;
   } on FileSystemException {
     if (context.mounted) {

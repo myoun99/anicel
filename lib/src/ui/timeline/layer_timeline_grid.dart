@@ -34,8 +34,7 @@ import 'timeline_frame_ruler.dart';
 import 'timeline_frame_rows_scroll_body.dart';
 import 'layer_rail_window.dart';
 import 'rail_column_swipe.dart';
-import 'layer_label_controls.dart'
-    show SectionBandZone, layerSectionLabelSlotWidth;
+import 'layer_label_controls.dart' show layerSectionLabelSlotWidth;
 import 'timeline_grid_frame.dart';
 import 'timeline_grid_metrics.dart';
 import 'timeline_horizontal_offset_policy.dart';
@@ -52,10 +51,9 @@ import '../widgets/named.dart';
 import '../input/two_axis_drag.dart';
 import 'timeline_grid_shell.dart';
 import 'laid_zoom.dart';
-import 'timeline_layer_controls_row.dart';
-import 'timeline_section_policy.dart';
 import 'timeline_row_freeze.dart';
 import 'timeline_section_runs.dart';
+import 'timeline_section_zones.dart';
 import 'timeline_row_edges.dart';
 import 'timeline_row_window_walk.dart';
 import 'row_berths.dart';
@@ -301,22 +299,16 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     relay: () => _rowWindowBucket.value += 1,
   );
 
-  /// Where the rows' view stands: over the rows the pass drew, at the
-  /// scroll clamped to them (UI-R9 #9) — none before the pass has laid
-  /// out a view, when every row is built.
+  /// Where the rows' view stands: over the rows the pass drew — none
+  /// before the pass has laid out a view, when every row is built.
   TimelineRowView? _rowView() {
     final viewport = _rowViewportExtent;
     if (viewport <= 0) {
       return null;
     }
-    final edges = _drawnEdges;
     return (
-      edges: edges,
-      scrollOffset: _scroll._effectiveVerticalScrollOffset(
-        requestedOffset: _verticalScrollOffset,
-        viewportHeight: viewport,
-        contentHeight: math.max(edges.total, _metrics.layerRowHeight),
-      ),
+      edges: _drawnEdges,
+      scrollOffset: _verticalScrollOffset,
       viewportExtent: viewport,
     );
   }
@@ -641,41 +633,6 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   // A collaborator (timeline/layer_grid/layer_grid_row_drags.dart, a part of this
   // library). The State keeps the entry points its build tree calls.
   late final _LayerGridRowDrags _rowDrags = _LayerGridRowDrags(this);
-
-  /// The section ZONES over the rail rows' reserved band slots (UI-R7 #2):
-  /// one tinted zone per section run — the pre-R5 gutter bracket inside
-  /// the rows (upright label centered across the run, tap = section
-  /// flyout).
-  ///
-  /// Fed the FULL display-row list, never the window (A3 2026-08-17): a
-  /// zone spans its section's first-to-last row in content coordinates, so
-  /// the label sits at the section's true middle and scrolls away with the
-  /// content instead of chasing the viewport, and a section scrolled out of
-  /// view keeps its bracket mounted (reserve space, swap content). The
-  /// x-sheet (full `entries`) and the storyboard (full group Column)
-  /// already anchor their bands this way — the three surfaces share the
-  /// same run functions on full lists now. Runs tile contiguously from row
-  /// zero ([timelineSectionRuns] assigns every row a section), so the
-  /// Column needs no leading spacer.
-  Widget _sectionBandOverlay(
-    List<TimelineDisplayRow> rows,
-    TimelineRowEdges edges,
-  ) {
-    final runs = timelineSectionRuns(rows);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final run in runs)
-          KeyedSubtree(
-            key: ValueKey<String>('section-bracket-${run.section.name}'),
-            child: SectionBandZone(
-              label: timelineSectionLabel(run.section),
-              extent: timelineSectionRunExtent(run, edges),
-            ),
-          ),
-      ],
-    );
-  }
 
   /// Resolves range-move row deltas against the rows built this pass.
   final TimelineRangeMoveRowResolver _rangeMoveResolver =

@@ -13,6 +13,7 @@ import '../editor_session_manager.dart';
 import '../session/mask_drawing.dart' show MaskDrawing;
 import 'effect_lane_policy.dart' show parseEffectLaneId;
 import 'lane_group_reset.dart' show resetLaneGroupOf;
+import 'number_lane.dart' show expressionLaneOf;
 import 'rasterize_fx_group.dart' show rasterizeLaneGroupOf;
 import 'property_lane_model.dart'
     show
@@ -39,7 +40,19 @@ PropertyLaneEditCallbacks sessionLaneEditCallbacks(
 }) {
   bool scaleLinked() =>
       (transformOptions?.value ?? TransformToolOptions.defaults).scaleLinked;
+  final motions = session.laneMotions;
   return PropertyLaneEditCallbacks(
+    words: (
+      changes: motions.drafts,
+      said: (layer, lane) =>
+          motions.said(layer.id, expressionLaneOf(lane.laneId)!),
+      write: (layer, lane, text) => motions.write(
+        layer.id,
+        expressionLaneOf(lane.laneId)!,
+        text,
+        description: 'Set expression',
+      ),
+    ),
     command: _maskDrawCommand(
       session,
       panel: frameIsGlobal ? WorkingPanel.storyboard : WorkingPanel.timeline,
@@ -177,9 +190,16 @@ LaneGroupVerbs sessionLaneGroupVerbs(
   // R6: the per-effect eyeball on an effect's header row. One undo step
   // through the ordinary effect-chain commit.
   // ↩️R8's transform switch and this eyeball are one verb since F-101.
-  toggleEnabled: (layer, lane) => session.laneVerbs.toggleLaneGroupEnabled(
-    layer.id,
-    lane.laneId,
+  // On every selected header, pressed inside the selection
+  // ([RowSelection.pressAcross]'s law).
+  toggleEnabled: (layer, lane) => session.rowSelectionVerbs.pressLanesAcross(
+    LaneRowAddress(layer.id, lane.laneId),
+    valueOf: (row) => session.laneVerbs.isLaneGroupOn(row.layerId, row.laneId),
+    flip: (row) => session.laneVerbs.toggleLaneGroupEnabled(
+      row.layerId,
+      row.laneId,
+      description: 'Toggle ${lane.label}',
+    ),
     description: 'Toggle ${lane.label}',
   ),
   // I-120-Q10: the header's basis chip, dispatched as its switch.

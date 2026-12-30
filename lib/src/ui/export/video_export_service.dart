@@ -21,6 +21,7 @@ import '../../services/media/media_byte_source.dart' show MediaFileBytes;
 import 'gif_black_white_quantizer.dart';
 import 'gif_octree_quantizer.dart';
 import 'png_sequence_export_service.dart' show ExportWriteSummary;
+import 'still_frame_bytes.dart' show straightOf;
 
 /// Whether the app writes a movie in [container] itself, with no encoder of
 /// the machine's — a GIF ([_GifFile]): no OS encoder and no ffmpeg is asked
@@ -257,8 +258,16 @@ class VideoExportService {
   ///
   /// Each frame is made on the engine and stays its maker's ([renderFrame]:
   /// the renderer holds one until the frame after the next is asked —
-  /// `ExportFrameRenderer`'s held frames): the sink reads what it writes of
-  /// it before the next is asked, and lets go of none.
+  /// `ExportFrameRenderer`'s held frames): the sink has asked the engine for
+  /// what it writes of it before the next is asked, and lets go of none.
+  ///
+  /// 🚨THE NEXT FRAME IS MADE WHILE THE LAST ONE'S BYTES ARE ON THEIR WAY
+  /// INTO THE FILE ([_FrameSink.asked]), one frame ahead and no more: the
+  /// engine reads a frame in the turn it was asked in, and the sink takes
+  /// the frames in their order. ↩️Each was read and written before the next
+  /// was asked for, so the engine stood through every read's crossing and
+  /// every write (card an-exports-frames-take-the-gpus-memory-anew-each,
+  /// 2026-12-30).
   ///
   /// The movie is the size of the first frame that renders
   /// ([_firstRenderedFrame]), and every frame after it is held to that: a
@@ -323,18 +332,36 @@ class VideoExportService {
     );
     var abandoned = false;
 
-    /// Ends a run that cannot go on: [why], or what the sink says of it.
+    /// The frame last asked of the sink, on its way in.
+    var going = Future<bool>.value(true);
+
+    /// Ends a run that cannot go on: [why], or what the sink says of it —
+    /// once nothing is on its way into it.
     Future<Never> giveUp([String? why]) async {
       abandoned = true;
+      await _over(going);
       final said = await sink.abandon();
       throw VideoExportException(why ?? said);
     }
 
-    var cancelled = false;
-    try {
-      if (!await sink.take(first)) {
+    /// [frame] on its way into the sink, behind the one before it — or
+    /// false, and left out, where Cancel was heard before that one was in:
+    /// its encoder may not have taken it, and is handed nothing more.
+    Future<bool> put(GpuShown frame) async {
+      final write = sink.asked(frame);
+      if (!await going) {
         await giveUp();
       }
+      if (isCancelled?.call() ?? false) {
+        return false;
+      }
+      going = write()..ignore();
+      return true;
+    }
+
+    var cancelled = false;
+    try {
+      going = sink.asked(first)()..ignore();
       while (index < count) {
         // Between the frame just taken and the next — so a press on Cancel
         // during it is heard at once.
@@ -360,18 +387,23 @@ class VideoExportService {
               'in a movie of ${width}x$height',
             );
           }
-          if (!await sink.take(frame)) {
-            await giveUp();
+          if (!await put(frame)) {
+            cancelled = true;
+            break;
           }
         }
         processed += 1;
         onProgress?.call(processed, count);
+      }
+      if (!await going) {
+        await giveUp();
       }
     } on Object {
       // ⛔A run ends ONE of two ways ([_FrameSink]) — and one a frame threw
       // in, made or taken (the engine refused it, or lost its device), is
       // abandoned too, the error going on as it was.
       if (!abandoned) {
+        await _over(going);
         await sink.abandon();
       }
       rethrow;
@@ -379,6 +411,10 @@ class VideoExportService {
     await sink.finish(cancelled: cancelled);
     return (written: sink.written, processed: processed);
   }
+
+  /// Ends with [going], however that does.
+  static Future<void> _over(Future<bool> going) =>
+      going.then<void>((_) {}, onError: (_) {});
 
   /// The FIRST frame that renders, and how far the run got finding it.
   ///
@@ -577,22 +613,25 @@ class VideoExportService {
 class _FramePixels<T extends Object> {
   _FramePixels(this._read);
 
-  final T Function(GpuShown frame) _read;
+  /// 🚨Asks the engine for all it reads of the frame before it waits for any
+  /// of it: the frame may be let go of behind that ([_FrameSink.asked]).
+  final Future<T> Function(GpuShown frame) _read;
 
   GpuShown? _frame;
-  T? _pixels;
+  Future<T>? _pixels;
 
-  /// What [_read] reads of [frame] — and [frame] is known from here on, to
-  /// know the next frame by. By its identity alone: it is its maker's, and
-  /// nothing here reads it again or lets go of it.
-  T of(GpuShown frame) {
-    final pixels = _pixels;
-    if (pixels != null && identical(frame, _frame)) {
+  /// What [_read] reads of [frame], asked for as this returns — and [frame]
+  /// is known from here on, to know the next frame by. By its identity
+  /// alone: it is its maker's, and nothing here reads it again or lets go
+  /// of it.
+  Future<T> of(GpuShown frame) {
+    if (_pixels case final pixels? when identical(frame, _frame)) {
       return pixels;
     }
-    _frame = frame;
     VideoExportService.debugReadbacks += 1;
-    return _pixels = _read(frame);
+    final read = _read(frame)..ignore();
+    _frame = frame;
+    return _pixels = read;
   }
 }
 
@@ -606,10 +645,12 @@ abstract interface class _FrameSink {
   /// How many frames have gone in.
   int get written;
 
-  /// Writes what it takes of [frame] — its maker's, read here and let go
-  /// of by nobody here. False means the sink can take no more; the run is
+  /// Asks the engine for what it writes of [frame] — its maker's, let go of
+  /// by nobody here and needed no more once this has answered — and answers
+  /// what writes that: called in the frames' order, each once the one before
+  /// it is in. False means the sink can take no more; the run is
   /// [abandon]ed.
-  Future<bool> take(GpuShown frame);
+  Future<bool> Function() asked(GpuShown frame);
 
   /// Ends a run that reached its end or was [cancelled]: the file is
   /// finalized, and a cancelled run keeps the playable partial it got to.
@@ -697,8 +738,12 @@ class _OsEncoderFeed implements _FrameSink {
   /// Writes [frame] and the audio that now owes for it. False means the
   /// encoder refused something and the run is over.
   @override
-  Future<bool> take(GpuShown frame) async {
+  Future<bool> Function() asked(GpuShown frame) {
     final pixels = _feed.pixels.of(frame);
+    return () async => _write(await pixels);
+  }
+
+  Future<bool> _write(Uint8List pixels) async {
     // Before the first frame, and so before any of its sound.
     if (written == 0 && !await _fillTheLead()) {
       return false;
@@ -842,24 +887,25 @@ class _GifFile implements _FrameSink {
   /// nowhere where it keeps none —, each pixel left whole in the colour it
   /// was laid with, and the pixels under the cut (over_ground.wgsl,
   /// clear.wgsl): three bytes and a bit a pixel.
-  late final _FramePixels<_GifPixels> _pixels = _FramePixels(
-    (frame) => _GifPixels(
-      rgb: frame.export
-          .overGround(
-            frame,
-            frame.width,
-            frame.height,
-            0,
-            cut: _alpha ? _gifClearUnder : 0,
-          )
-          .take(),
-      clear: _alpha
-          ? frame.export
-                .clear(frame, frame.width, frame.height, _gifClearUnder)
-                .take()
-          : null,
-    ),
-  );
+  late final _FramePixels<_GifPixels> _pixels = _FramePixels((frame) async {
+    final rgb = frame.export
+        .overGround(
+          frame,
+          frame.width,
+          frame.height,
+          0,
+          cut: _alpha ? _gifClearUnder : 0,
+        )
+        .take();
+    final clear = _alpha
+        ? frame.export
+              .clear(frame, frame.width, frame.height, _gifClearUnder)
+              .take()
+        : null;
+    // Together, so where both fail neither fails unheard.
+    final read = await Future.wait([rgb, ?clear]);
+    return _GifPixels(rgb: read.first, clear: read.elementAtOrNull(1));
+  });
 
   /// The picture last sent: a frame that hands it again is that picture,
   /// held.
@@ -885,8 +931,12 @@ class _GifFile implements _FrameSink {
   }
 
   @override
-  Future<bool> take(GpuShown frame) async {
+  Future<bool> Function() asked(GpuShown frame) {
     final pixels = _pixels.of(frame);
+    return () async => _write(await pixels);
+  }
+
+  Future<bool> _write(_GifPixels pixels) async {
     if (!identical(pixels, _sent)) {
       _sent = pixels;
       final _GifPixels(:rgb, :clear) = pixels;
@@ -1203,15 +1253,17 @@ class _FfmpegPipe implements _FrameSink {
   /// STRAIGHT alpha, as `rgba` means to ffmpeg — and as the PNGs this pipe
   /// used to carry held it, so a pixel the picture leaves part clear goes
   /// in with the colour it went in with before.
-  final _FramePixels<Uint8List> _pixels = _FramePixels(
-    (frame) => frame.export.straight(frame, frame.width, frame.height).take(),
-  );
+  final _FramePixels<Uint8List> _pixels = _FramePixels(straightOf);
 
   @override
-  Future<bool> take(GpuShown frame) async {
+  Future<bool> Function() asked(GpuShown frame) {
+    final pixels = _pixels.of(frame);
     // Read before the pipe is asked anything: the engine refusing a frame
     // is no broken pipe.
-    final rgba = _pixels.of(frame);
+    return () async => _write(await pixels);
+  }
+
+  Future<bool> _write(Uint8List rgba) async {
     try {
       _process.stdin.add(rgba);
       await _process.stdin.flush();

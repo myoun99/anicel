@@ -63,7 +63,7 @@ Future<ui.Image> pictureOfShot(Future<GpuShown> Function() shoot) async {
   for (;;) {
     final laid = await shoot();
     try {
-      return pictureOfLaid(laid);
+      return await pictureOfLaid(laid);
     } on GpuRefused {
       if (!await EngineRefusals.anotherStandsFor(laid.export.engine)) {
         rethrow;
@@ -91,17 +91,18 @@ Future<GpuShown> frameOfPicture(GpuExport export, ui.Image picture) async {
 /// [rows] — [width] × [height] premultiplied pixels, red first — on a
 /// frame [export] makes ([GpuExport.blank]), uploaded and laid over it,
 /// for the caller to free. [rows] stay the caller's.
-GpuShown frameOfRows(
+Future<GpuShown> frameOfRows(
   GpuExport export,
   Uint8List rows,
   int width,
   int height,
-) {
+) async {
   final uploaded = export.upload(rows, width, height);
   try {
     final frame = export.blank(width, height);
     try {
       export.lay(frame, uploaded);
+      await frame.standing();
     } on Object {
       frame.free();
       rethrow;
@@ -114,10 +115,12 @@ GpuShown frameOfRows(
 
 /// [laid] — a frame an export made ([GpuExport.blank]) — read back once
 /// as a picture, by that export ([GpuShown.export]): what a panel or a
-/// preview is handed of a frame made on the engine.
-ui.Image pictureOfLaid(GpuShown laid) => pictureOf(
-  PremultipliedRows(laid.export.read(laid).take(), laid.width, laid.height),
-);
+/// preview is handed of a frame made on the engine, while the hand goes on
+/// ([GpuReadout]).
+Future<ui.Image> pictureOfLaid(GpuShown laid) async {
+  final rows = await laid.export.read(laid).take();
+  return pictureOf(PremultipliedRows(rows, laid.width, laid.height));
+}
 
 /// [frame]'s one picture of [nodes] ([FramePictures.pictureOf]) shown
 /// through [view] onto a frame of [output] pixels the export makes
@@ -278,7 +281,6 @@ Future<GpuShown> _oneShot(
     shownNow: shownNow,
   );
   GpuSurface? target;
-  GpuShown? shown;
   GpuShown? laid;
   try {
     // ⚠️What the frame read ahead is handed to its drawing, as the walk's
@@ -305,7 +307,7 @@ Future<GpuShown> _oneShot(
               )
         : null;
     final tools = await session.renderCaches.framePictureStore.tools;
-    final raster = target = ScreenTexture.surfaceOf(
+    final raster = target = ScreenTexture.surfaceOfAShot(
       tools.composite.engine,
       output.width,
       output.height,
@@ -346,17 +348,10 @@ Future<GpuShown> _oneShot(
     }
 
     await showOn(raster);
-    final export = await appGpuExportKernels.ready;
-    final made = laid = export.blank(
-      output.width,
-      output.height,
+    final made = laid = await _cutOver(
+      raster,
+      output,
       ground: gpuColourOf(ground.toARGB32()),
-    );
-    shown = export.shown(raster, output.width, output.height);
-    await _layCut(
-      export,
-      made,
-      shown,
       cut: cutsToTheCanvas
           ? canvasCutOnScreen(
               frame.cut.canvasSize,
@@ -397,13 +392,13 @@ Future<GpuShown> _oneShot(
         shownNow: shownNow,
       );
       try {
-        export.lay(made, one);
+        made.export.lay(made, one);
       } finally {
         one.free();
       }
     }
     if (over != null) {
-      await layDrawnOver(export, made, (canvas) {
+      await layDrawnOver(made.export, made, (canvas) {
         applyViewportTransform(canvas, onTheRaster);
         over(canvas, onTheRaster.zoom.abs());
       });
@@ -411,11 +406,11 @@ Future<GpuShown> _oneShot(
     if (asItStands?.thrown case (final error, final stack)) {
       Error.throwWithStackTrace(error, stack);
     }
+    await made.standing();
     laid = null;
     return made;
   } finally {
     laid?.free();
-    shown?.free();
     target?.free();
     // 🚨Shot, the picture is left as the shot found it: one a step of the
     // run wants or a screen holds stays, and one made for the shot alone
@@ -432,24 +427,25 @@ Future<GpuShown> _oneShot(
   }
 }
 
-/// [shown] laid over [laid], cut where [cut] says — whole where there is
-/// none: within the whole pixels a hard cut falls on, else through the
-/// cover the app rasters of it.
-Future<void> _layCut(
-  GpuExport export,
-  GpuShown laid,
-  GpuShown shown, {
+/// What [shot] shows laid over [ground], a frame of [output] — cut where
+/// [cut] says, whole where there is none: within the whole pixels a hard
+/// cut falls on, else through the cover the app rasters of it.
+Future<GpuShown> _cutOver(
+  GpuSurface shot,
+  CanvasSize output, {
+  required int ground,
   required ({List<ui.Offset> corners, ui.Clip behavior})? cut,
 }) async {
+  final export = await appGpuExportKernels.ready;
+  final CanvasSize(:width, :height) = output;
   if (cut == null) {
-    export.lay(laid, shown);
-    return;
+    return export.shot(shot, width, height, ground: ground);
   }
   if (cut.behavior != ui.Clip.antiAlias) {
-    export.lay(laid, shown, within: _wholePixelsOf(cut.corners));
-    return;
+    final within = _wholePixelsOf(cut.corners);
+    return export.shot(shot, width, height, ground: ground, within: within);
   }
-  final covered = await _rasterOf(laid.width, laid.height, (canvas) {
+  final covered = await _rasterOf(width, height, (canvas) {
     clipToTheCut(canvas, cut);
     canvas.drawPaint(ui.Paint()..color = const ui.Color(0xFFFFFFFF));
   });
@@ -457,11 +453,11 @@ Future<void> _layCut(
     Uint8List.fromList([
       for (var at = 3; at < covered.length; at += 4) covered[at],
     ]),
-    laid.width,
-    laid.height,
+    width,
+    height,
   );
   try {
-    export.lay(laid, shown, cover: cover);
+    return export.shot(shot, width, height, ground: ground, cover: cover);
   } finally {
     cover.free();
   }

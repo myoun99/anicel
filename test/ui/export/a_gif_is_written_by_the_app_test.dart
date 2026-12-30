@@ -177,7 +177,8 @@ void main() {
       frameRate: const ProjectFrameRate.integer(12),
       container: ExportVideoContainer.gif,
       codec: ExportVideoCodec.gif,
-      isCancelled: () => rendered >= 2,
+      // Heard with the third in the making, which is left out.
+      isCancelled: () => rendered >= 3,
     );
 
     expect(summary, (written: 2, processed: 2));
@@ -618,21 +619,22 @@ void main() {
   });
 
   test('every machine may pick it: no encoder and no ffmpeg stands between '
-      'the window and a GIF', () {
+      'the window and a GIF', () async {
     final availability = ExportFormatAvailability(
       encoderResolver: () => null,
       ffmpegCheck: () async => false,
     );
     addTearDown(availability.dispose);
+    await pumpEventQueue();
     expect(
-      availability.videoAllowed(
+      availability.videoAnswer(
         ExportVideoContainer.gif,
         ExportVideoCodec.gif,
       ),
       isTrue,
     );
     expect(
-      availability.videoAllowed(
+      availability.videoAnswer(
         ExportVideoContainer.mp4,
         ExportVideoCodec.h264,
       ),
@@ -653,7 +655,7 @@ void main() {
     );
     addTearDown(availability.dispose);
     expect(
-      availability.videoAllowed(
+      availability.videoAnswer(
         ExportVideoContainer.gif,
         ExportVideoCodec.gif,
       ),

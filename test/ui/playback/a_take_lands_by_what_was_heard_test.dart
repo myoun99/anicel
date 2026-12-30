@@ -236,13 +236,13 @@ class _AheadMicrophone extends CannedAudioRecorder {
   int start({
     required int sampleRate,
     bool useNullBackend = false,
-    int deviceIndex = -1,
+    String? deviceName,
   }) {
     _startedAt = clock.clockNowMicros;
     return super.start(
       sampleRate: sampleRate,
       useNullBackend: useNullBackend,
-      deviceIndex: deviceIndex,
+      deviceName: deviceName,
     );
   }
 

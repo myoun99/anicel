@@ -277,10 +277,18 @@ void main() {
     final frameIds = [a.timeline[0]!.frameId!, a.timeline[3]!.frameId!];
     final cut = s.requireActiveCut;
     final fromKeys = [
-      for (final id in frameIds) s.brushFrameKeyForCut(cut, a.id, id),
+      for (final id in frameIds) s.brushFrameKeyForCut(
+        cut,
+        a.id,
+        PictureId.first(id),
+      ),
     ];
     final toKeys = [
-      for (final id in frameIds) s.brushFrameKeyForCut(cut, b.id, id),
+      for (final id in frameIds) s.brushFrameKeyForCut(
+        cut,
+        b.id,
+        PictureId.first(id),
+      ),
     ];
     for (final key in fromKeys) {
       s.renderCaches.brushFrameStore.getOrCreateFrame(key);
@@ -1115,10 +1123,10 @@ void main() {
     final store = s.renderCaches.brushFrameStore;
     final aFrameId = layer(aId).frames.single.id;
     final bFrameId = layer(bId).frames.single.id;
-    final aFrom = s.brushFrameKeyForCut(cut, aId, aFrameId);
-    final aTo = s.brushFrameKeyForCut(cut, bId, aFrameId);
-    final bFrom = s.brushFrameKeyForCut(cut, bId, bFrameId);
-    final bTo = s.brushFrameKeyForCut(cut, cId, bFrameId);
+    final aFrom = s.brushFrameKeyForCut(cut, aId, PictureId.first(aFrameId));
+    final aTo = s.brushFrameKeyForCut(cut, bId, PictureId.first(aFrameId));
+    final bFrom = s.brushFrameKeyForCut(cut, bId, PictureId.first(bFrameId));
+    final bTo = s.brushFrameKeyForCut(cut, cId, PictureId.first(bFrameId));
     store.getOrCreateFrame(aFrom);
     store.getOrCreateFrame(bFrom);
 
@@ -1963,8 +1971,8 @@ void main() {
     final aCel = layer(aId).timeline[0]!.frameId!;
     final bCel = layer(bId).timeline[6]!.frameId!;
     final cut = s.requireActiveCut;
-    final bCelOnB = s.brushFrameKeyForCut(cut, bId, bCel);
-    final bCelOnA = s.brushFrameKeyForCut(cut, aId, bCel);
+    final bCelOnB = s.brushFrameKeyForCut(cut, bId, PictureId.first(bCel));
+    final bCelOnA = s.brushFrameKeyForCut(cut, aId, PictureId.first(bCel));
     s.renderCaches.brushFrameStore.getOrCreateFrame(bCelOnB);
 
     s.updateFrameRangeSelectionDrag(

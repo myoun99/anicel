@@ -9,6 +9,7 @@ import '../timeline/effect_lane_editing.dart'
     show effectLaneLens, effectLaneWalksAPath;
 import '../timeline/effect_lane_policy.dart' show parseEffectLaneId;
 import '../timeline/lane_span_keys_shift.dart' show laneSpanKeysMoved;
+import '../timeline/number_lane.dart';
 import '../timeline/property_lane_lens.dart';
 import '../timeline/reference_lane_policy.dart' show transformLanesByHome;
 import '../timeline/se_name_tag_lane_policy.dart'
@@ -37,7 +38,7 @@ class LaneHome<T> {
   const LaneHome(
     this.keys,
     this.laneIds,
-    this.lensOf, {
+    this._lensOf, {
     bool Function(T keys, String laneId) walks = _walksNoPath,
   }) : _walks = walks;
 
@@ -48,8 +49,11 @@ class LaneHome<T> {
   /// reference fx's member as the transform lane it holds.
   final List<String> laneIds;
 
-  /// How a lane id reaches into [keys] — null for one that cannot.
-  final LaneLens<T>? Function(String laneId) lensOf;
+  final LaneLens<T>? Function(String laneId) _lensOf;
+
+  /// How a lane id reaches into [keys], a number of what a lane goes by as
+  /// the lane itself ([reachingNumbers]) — null for one that cannot.
+  LaneLens<T>? lensOf(String laneId) => reachingNumbers(_lensOf)(laneId);
 
   /// Whether the keys of a lane of [keys] walk a path — the home's own
   /// family's answer: a transform's by the lane's id ([laneWalksAPath]),
@@ -147,11 +151,25 @@ class LaneHome<T> {
     final made = <int, PropertyKey<Object?>>{
       for (final frame in frames)
         if (!keyed.contains(frame))
-          if (frozen(keys, laneId, frame) case final single?)
+          if (lens is NumberLaneLens<T>
+                  ? lens.toggledAt(keys, frame)
+                  : frozen(keys, laneId, frame)
+              case final single?)
             frame: ?lens.keysOf(single)[frame],
     };
     return made.isEmpty ? null : lens.update(value, _keysPut(made));
   });
+
+  /// Each number lane here as [edit] leaves it — null where none changed.
+  T? numbersEdited(T? Function(NumberLaneLens<T> lens, T keys) edit) =>
+      foldedEdits(
+        keys,
+        laneIds,
+        (value, laneId) => switch (lensOf(laneId)) {
+          final NumberLaneLens<T> lens => edit(lens, value),
+          _ => null,
+        },
+      );
 
   /// The keys of every lane here that [span] covers, each moved to the
   /// frame [to] gives it on its lane — ONE rigid group ([laneSpanKeysMoved]):
@@ -212,49 +230,68 @@ typedef RowLaneHomes = ({
   LaneHome<SeSound> sound,
 });
 
-/// [subject]'s homes, each holding the lanes of [laneIds] that live there.
-RowLaneHomes rowLaneHomes(LaneEditSubject subject, List<String> laneIds) {
+/// [row]'s homes, each holding the lanes of [laneIds] that live there.
+RowLaneHomes rowLaneHomes(RowLaneKeys row, List<String> laneIds) {
   final effects = <String>[];
   final nameTag = <String>[];
   final sound = <String>[];
   final transform = <String>[];
   for (final laneId in laneIds) {
-    (parseEffectLaneId(laneId) != null
-            ? effects
-            : laneIsSeNameTag(laneId)
-            ? nameTag
-            : laneIsSeSound(laneId)
-            ? sound
-            : transform)
-        .add(laneId);
+    switch (laneBearing(laneId)) {
+      case final lane when parseEffectLaneId(lane) != null:
+        effects.add(laneId);
+      case final lane when laneIsSeNameTag(lane):
+        nameTag.add(laneId);
+      case final lane when laneIsSeSound(lane):
+        sound.add(laneId);
+      case _:
+        transform.add(laneId);
+    }
   }
   final byHome = transformLanesByHome(transform);
   return (
     own: LaneHome(
-      subject.transformTrack,
+      row.own,
       byHome.own,
       transformLaneLens,
       walks: _transformLaneWalksAPath,
     ),
     reference: LaneHome(
-      subject.referenceFx ?? TransformTrack.empty(),
+      row.reference ?? TransformTrack.empty(),
       byHome.reference,
       transformLaneLens,
       walks: _transformLaneWalksAPath,
     ),
     effects: LaneHome(
-      subject.effects,
+      row.effects,
       effects,
       effectLaneLens,
       walks: effectLaneWalksAPath,
     ),
     nameTag: LaneHome(
-      subject.seNameTag?.track ?? SeNameTagTrack.empty(),
+      row.nameTag?.track ?? SeNameTagTrack.empty(),
       nameTag,
       seNameTagLaneLens,
     ),
-    sound: LaneHome(subject.seSound ?? const SeSound(), sound, seSoundLaneLens),
+    sound: LaneHome(row.sound ?? const SeSound(), sound, seSoundLaneLens),
   );
+}
+
+/// What lane [laneId] of [row] goes by beside its keys.
+ValueExpression? rowLaneExpression(RowLaneKeys row, String laneId) {
+  ValueExpression? of<T>(LaneHome<T> home) => switch (home.laneIds) {
+    [final own] => switch (home.lensOf(own)) {
+      final lens? => laneExpressionIn(lens, home.keys),
+      null => null,
+    },
+    _ => null,
+  };
+  final homes = rowLaneHomes(row, [laneId]);
+  return of(homes.own) ??
+      of(homes.reference) ??
+      of(homes.effects) ??
+      of(homes.nameTag) ??
+      of(homes.sound);
 }
 
 /// Every home of [homes], in the order a copy reads them
@@ -337,24 +374,21 @@ PropertyLaneEdit laneKeysSpliced({
   }
   final (:start, :liftCount, :last) = splice;
   final end = start + liftCount;
-  final next = PropertyTrack<U>(
-    keys: {
-      for (final MapEntry(key: frame, value: key) in lane.keys.entries)
-        if (frame < start || frame >= end) frame: key,
-      for (final MapEntry(key: offset, value: key) in keys.entries)
-        if (last == null || start + offset <= last)
-          start + offset: key as PropertyKey<U>,
-    },
-  );
+  final next = lane.withKeys({
+    for (final MapEntry(key: frame, value: key) in lane.keys.entries)
+      if (frame < start || frame >= end) frame: key,
+    for (final MapEntry(key: offset, value: key) in keys.entries)
+      if (last == null || start + offset <= last)
+        start + offset: key as PropertyKey<U>,
+  });
   return next == lane ? null : next;
 };
 
 /// [made] put on the lane as they are — each a key of this very lane, made
 /// of it as it stood ([LaneHome.keyedAt]).
 PropertyLaneEdit _keysPut(Map<int, PropertyKey<Object?>> made) =>
-    <U>(PropertyTrack<U> lane) => PropertyTrack<U>(
-      keys: {...lane.keys, ...made.cast<int, PropertyKey<U>>()},
-    );
+    <U>(PropertyTrack<U> lane) =>
+        lane.withKeys({...lane.keys, ...made.cast<int, PropertyKey<U>>()});
 
 /// [start] with [step] applied for each of [items] in turn, or null when no
 /// step changed it — a step answers null when it leaves the value alone.

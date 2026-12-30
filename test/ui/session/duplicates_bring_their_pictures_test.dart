@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
@@ -42,7 +43,7 @@ void main() {
   List<Object?> pictureOf(Cut cut, Layer row) => [
     for (final cel in row.frames)
       session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        session.brushFrameKeyForCut(cut, row.id, cel.id),
+        session.brushFrameKeyForCut(cut, row.id, PictureId.first(cel.id)),
       ),
   ];
 

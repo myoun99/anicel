@@ -87,7 +87,11 @@ void main() {
     addTearDown(session.dispose);
     void ink(LayerId row, String cel, CanvasPoint at, double size) => inkCel(
       session,
-      session.brushFrameKeyForCut(session.requireActiveCut, row, FrameId(cel)),
+      session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        row,
+        PictureId.first(FrameId(cel)),
+      ),
       canvasSize: canvasSize,
       at: at,
       size: size,

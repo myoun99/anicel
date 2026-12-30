@@ -13,6 +13,7 @@ import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
@@ -2417,7 +2418,7 @@ void main() {
         trackId: BrushCanvasFixture.trackId,
         cutId: BrushCanvasFixture.cutId,
         layerId: const LayerId('linked-row'),
-        frameId: keys[1].frameId,
+        pictureId: PictureId.first(keys[1].pictureId.cel),
       );
       // The linked row shows the cel twice its size: a move of (10,5) on
       // the canvas is (5,2.5) in the cel through it.

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../models/cut_id.dart';
 import '../../models/timesheet_document.dart' show sheetArtistMark;
 import '../../models/timesheet_info.dart';
-import '../../services/cache_invalidation_executor.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/sheet_canvas_panel.dart' show SheetStrokeHold;
 import '../canvas/picture_up_view.dart' show PaperViews;
@@ -39,7 +38,6 @@ class TimesheetPaper extends StatelessWidget {
     required this.cutId,
     required this.views,
     required this.strokeHold,
-    required this.cacheInvalidationSink,
     this.inkController,
     this.inkTool,
     this.imageFor,
@@ -59,8 +57,6 @@ class TimesheetPaper extends StatelessWidget {
 
   /// The sheet's live-stroke hold ([SheetCanvasPanel.strokeHold]).
   final SheetStrokeHold strokeHold;
-
-  final CacheInvalidationSink cacheInvalidationSink;
 
   /// The sheet's ink; null prints none and takes none.
   final TimesheetInkController? inkController;
@@ -161,11 +157,8 @@ class TimesheetPaper extends StatelessWidget {
                     context,
                     session: session,
                     ink: inkController,
-                    plane: null,
-                    key: window.key,
-                    cacheInvalidationSink: cacheInvalidationSink,
+                    window: window,
                   ),
-                  cacheInvalidationSink: cacheInvalidationSink,
                   imageFor: imageFor,
                   imageRepaint: imageRepaint,
                   strokes: strokes,
@@ -181,7 +174,6 @@ class TimesheetPaper extends StatelessWidget {
                   windows: () =>
                       timesheetInkWindows(layout: layout, cutId: cutId),
                   viewport: views.live,
-                  cacheInvalidationSink: cacheInvalidationSink,
                 ),
               ),
           ],

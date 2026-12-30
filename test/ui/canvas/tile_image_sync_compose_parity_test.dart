@@ -89,7 +89,7 @@ void main() {
         surface: on,
         sequence: BrushDabSequence(dabs),
         layerId: const LayerId('l'),
-        frameId: const FrameId('f'),
+        pictureId: const PictureId.first(FrameId('f')),
       ).afterSurface;
 
   Future<ui.Image> decodeTile(BitmapTile tile) {

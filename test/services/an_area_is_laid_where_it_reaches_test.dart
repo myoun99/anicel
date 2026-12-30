@@ -463,7 +463,7 @@ void main() {
         surface: base,
         sequence: BrushDabSequence(data.sourceDabs),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
         prerasterizedStrokePixels: data.strokePixels,
         prerasterizedStrokeBounds: data.strokeBounds,
         selection: data.selection,
@@ -573,7 +573,7 @@ void main() {
         blendMode: BrushBlendMode.color,
         selection: SelectionClip.outline(selection),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: const PictureId.first(frameId),
       );
       final classic = landed(
         pieces,

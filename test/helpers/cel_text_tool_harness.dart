@@ -62,14 +62,14 @@ const textToolKey = BrushFrameKey(
   trackId: TrackId('text-tool-track'),
   cutId: textToolCutId,
   layerId: textToolLayerId,
-  frameId: textToolFrameId,
+  pictureId: PictureId.first(textToolFrameId),
 );
 const textToolSecondKey = BrushFrameKey(
   projectId: ProjectId('text-tool-project'),
   trackId: TrackId('text-tool-track'),
   cutId: textToolCutId,
   layerId: textToolLayerId,
-  frameId: textToolSecondFrameId,
+  pictureId: PictureId.first(textToolSecondFrameId),
 );
 
 /// The row [textToolProject] adds with no cel at all.
@@ -195,7 +195,9 @@ Future<Map<TileCoord, BitmapTile>> boxFillingBake(
 
 /// The real app on [project], with the engine stood in for — or, with
 /// [engine], left to set the text itself ([settleWithTheEngine]) — in a
-/// window of [size].
+/// window of [size], its canvas framed at 1:1: a box's cross and handles are
+/// the screen's in size, a text and a sheet the artwork's. ↩️It opened there
+/// till 2026-12-29, and on its whole paper since ([BrushCanvasPanel.opensOn]).
 Future<void> pumpTextToolApp(
   WidgetTester tester, {
   Project? project,
@@ -223,6 +225,7 @@ Future<void> pumpTextToolApp(
       ),
     ),
   );
+  frameOneToOne(sessionOf(tester));
   await tester.pumpAndSettle();
 }
 

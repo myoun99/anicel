@@ -20,20 +20,17 @@
 //         other is as it was
 //   8     how far past those a pixel that moves is read from
 //   9     how far from itself one is, at the most (`Moved::reads`, both)
-//   10    how it goes (the bits below)
+//   10    how it goes (the bits below), and what it lets go of the pixels at
+//         (kept.wgsl's)
 //   11    how far along its table a line begins, 65536 to the step
-//   12…15 what it lets go of the pixels at: the paper's left, top, right and
-//         bottom — or, by the middle, that, across and down —, as the first
-//         two are
-//   16, 17 and how much of its whole each pixel from there is, across and
-//         down, 2^24 to the whole
+//   12…17 and where that lies (kept.wgsl's)
 // The table: at each of its 2048 steps, and where the last one ends, two
 // numbers — how many times its own way from the centre a pixel is read from,
 // 2^24 at once, along that way and along it a quarter turned clockwise; or
 // how many pixels from itself, 16384 to the pixel, across and down, or the
 // first of them outward from the centre.
 //
-// Needs shared/wide.wgsl and round.wgsl before it.
+// Needs shared/wide.wgsl, round.wgsl and kept.wgsl before it.
 
 const MOVED_STEPS: u32 = 2048u;
 
@@ -45,15 +42,6 @@ const MOVED_PIXELS: u32 = 2u;
 const MOVED_OUTWARD: u32 = 4u;
 // Past the table's end nothing is, where every pixel else is as it was.
 const MOVED_NOTHING: u32 = 8u;
-// Let go of towards the paper's left, top, right and bottom, by the nearest,
-// or towards the middle.
-const MOVED_LEFT: u32 = 16u;
-const MOVED_TOP: u32 = 32u;
-const MOVED_RIGHT: u32 = 64u;
-const MOVED_BOTTOM: u32 = 128u;
-const MOVED_MIDDLE: u32 = 256u;
-const MOVED_LETS_GO: u32 =
-  MOVED_LEFT | MOVED_TOP | MOVED_RIGHT | MOVED_BOTTOM | MOVED_MIDDLE;
 
 fn moved_word(at: u32) -> i32 {
   return bitcast<i32>(law_word(at));
@@ -102,33 +90,6 @@ fn moved_outward(pixels: i32, along: vec2<i32>, out: u32) -> vec2<i32> {
   );
 }
 
-// How much of its move the pixel at `at` keeps, of 65536: by how far it lies
-// from the nearest of the sides, or from the middle, eased.
-fn moved_kept(at: vec2<i32>, how: u32) -> u32 {
-  let place = at * ROUND_PARTS;
-  let first = place - vec2<i32>(moved_word(12u), moved_word(13u));
-  let last = vec2<i32>(moved_word(14u), moved_word(15u)) - place;
-  let each = vec2<i32>(moved_word(16u), moved_word(17u));
-  if ((how & MOVED_MIDDLE) != 0u) {
-    let across = wide_part(abs(first.x), each.x) >> 1u;
-    let down = wide_part(abs(first.y), each.y) >> 1u;
-    return wide_eased(min(2u * isqrt_round(across * across + down * down), 65536u));
-  }
-  var kept = 65536u;
-  if ((how & MOVED_LEFT) != 0u) {
-    kept = wide_part(first.x, each.x);
-  }
-  if ((how & MOVED_RIGHT) != 0u) {
-    kept = min(kept, wide_part(last.x, each.x));
-  }
-  if ((how & MOVED_TOP) != 0u) {
-    kept = min(kept, wide_part(first.y, each.y));
-  }
-  if ((how & MOVED_BOTTOM) != 0u) {
-    kept = min(kept, wide_part(last.y, each.y));
-  }
-  return wide_eased(kept);
-}
 
 // The pixel at `at`, premultiplied on the 16-bit scale.
 fn moved_at(at: vec2<i32>) -> vec4<u32> {
@@ -166,12 +127,5 @@ fn moved_at(at: vec2<i32>) -> vec4<u32> {
       moved_sum(way.y, told.x, way.x, told.y),
     ) - way;
   }
-  if ((how & MOVED_LETS_GO) != 0u) {
-    let kept = i32(moved_kept(at, how));
-    by = vec2<i32>(
-      bitcast<i32>(wide_round(wide_mul_i32(by.x, kept), 16u).x),
-      bitcast<i32>(wide_round(wide_mul_i32(by.y, kept), 16u).x),
-    );
-  }
-  return round_between(at * ROUND_PARTS + by, ROUND_ALL);
+  return round_between(at * ROUND_PARTS + kept_of(by, at, how, 12u), ROUND_ALL);
 }

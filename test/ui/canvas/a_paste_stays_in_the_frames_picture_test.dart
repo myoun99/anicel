@@ -101,7 +101,7 @@ void main() {
     return s.brushFrameKeyForCut(
       s.requireActiveCut,
       LayerId(row),
-      FrameId(cel),
+      PictureId.first(FrameId(cel)),
     );
   }
 

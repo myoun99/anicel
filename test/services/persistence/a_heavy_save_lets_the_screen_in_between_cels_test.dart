@@ -92,7 +92,7 @@ void main() {
     final key = s.brushFrameKeyForCut(
       s.requireActiveCut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     final canvas = s.requireActiveCut.canvasSize;
 

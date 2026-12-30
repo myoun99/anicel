@@ -4,30 +4,25 @@ import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
+import '../models/attached_layer_resolve.dart' show AttachStands;
 import '../models/camera_instruction.dart' show CameraInstructionDef;
 import '../models/layer.dart';
 import '../services/import/import_layer_spot.dart' show DroppedFiles;
 import '../models/layer_id.dart';
-import '../models/movie_cel.dart' show isMovieReference;
 import '../models/sheet_sources.dart' show sheetPageFramesOf;
 import '../models/timeline_row_address.dart';
 import '../models/ruler_marker.dart' show RulerMarkerHolder;
 import '../models/working_panel.dart';
 import 'panels/working_panel_surface.dart';
-import 'camera/camera_path_settings_rows.dart' show showCameraPathSettings;
 import 'media/media_pool_chooser.dart' show MediaFileChooser;
 import 'timeline/cut_list.dart' show cutListButton;
 import 'timeline/frame_ruler_view.dart';
-import 'timeline/layer_color_window.dart';
-import 'timeline/layer_link_window.dart';
-import 'timeline/layer_reference_popover.dart';
-import 'timeline/movie_source_shortfall.dart';
+import 'timeline/lane_motion_menu.dart' show sessionLaneMotionHooks;
 import 'brush/transform_tool_options.dart';
 import 'editor_session_manager.dart';
 import 'range_move_asking_first.dart';
 import 'session/session_legend_callbacks.dart';
 import 'session/panel_view_memory.dart';
-import 'session/session_row_button_presses.dart';
 import 'session/tab_rail_wiring.dart';
 import 'sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import 'timeline/lane_graph_seats.dart' show selectionSeatedIn;
@@ -39,8 +34,8 @@ import '../models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'timeline/layer_rail_window.dart' show LayerRailExtent, LayerRailId;
 import 'timeline/property_lane_model.dart';
 import 'timeline/timeline_lane_provider.dart';
-import 'timeline/layer_row_drag.dart'
-    show TimelineRowDragHooks, timelineRowAddressOfDragSubject;
+import 'timeline/layer_row_drag.dart' show TimelineRowDragHooks;
+import 'timeline/session_row_drag_hooks.dart' show sessionRowDragHooks;
 import 'timeline/timeline_cel_content_source.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart'
     show ReadyRunsOfTheDocument;
@@ -209,60 +204,11 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
   /// 🚨Bound ONCE, like the sources above (F-244): the rail keeps each row's
   /// drag wrapper across an edit only while this is the same object — a
   /// fresh set per build rebuilt every row's wrapper at every commit (~170
-  /// elements on 24 rows). Nothing in it reads the build it was made in: the
-  /// verbs are the session's, and the closures ask the session at the event.
-  late final TimelineRowDragHooks _rowDragHooks = TimelineRowDragHooks(
-    drag: _session.layerRowDragVerbs.inFlight,
-    onBegin: _session.layerRowDragVerbs.beginLayerRowDrag,
-    onUpdate: _session.layerRowDragVerbs.updateLayerRowDrag,
-    onRowTarget: _session.layerRowDragVerbs.updateLayerRowDropOnRow,
-    onEffectUpdate: _session.layerRowDragVerbs.updateEffectRowDrag,
-    onEnd: _session.layerRowDragVerbs.endLayerRowDrag,
-    onCancel: _session.layerRowDragVerbs.cancelLayerRowDrag,
-    // A file from the pool over the layer area raises the caret a
-    // moved row does (「레이어 영역(가로선) → 새 레이어」) AND the
-    // row it would make, standing in that gap (라운드 2d 2부).
-    // ⛔One verb, not two hooks: the line and the row are one
-    // answer, and a surface that raised only one of them would be
-    // showing half of what the release does.
-    onPlacementHover: _session.showLayerPlacement,
-    onPlacementLeave: _session.clearLayerPlacement,
-    acceptsPlacement: (displayLayers, slot, dropped) =>
-        _session.layerSlotDropOf(displayLayers, slot, dropped) != null,
-    // ⑨: the first drag SELECTS, and a drag that starts INSIDE the
-    // selection moves it — the cells' grammar, transposed.
-    //
-    // 🚨T5 (유저 2026-08-13): 「모든 셀은 선택범위 자유롭게 규칙없이
-    // 가능하듯이 **모든 행은 자유롭게 규칙없이 선택가능.** 지금 fx랑
-    // fx멤버가 선택범위 안됨」 — and on the fx header's chain drag
-    // specifically: 「셀과 같은문법으로 통일」.
-    //
-    // ⛔The old answer here was `null` for every subject that is not
-    // a layer row, which this file called "not a row selection's
-    // business". That was a KIND deciding whether a row may be
-    // selected, and the whole of ③/⑨'s law is that kind decides
-    // what an edit DOES, never whether the row can be named.
-    //
-    // The chain drag is not lost by this: it is the second phase
-    // now, exactly as a layer row's move is. Start outside the
-    // selection and the drag selects; start inside it and the drag
-    // re-orders the chain.
-    isInRowSelection: (subject) =>
-        _session.rowSelectionVerbs.rowIsSelected(
-          timelineRowAddressOfDragSubject(subject),
-        ),
-    onSelectBegin: (subject) => _session.rowSelectionVerbs.beginRowSelection(
-      timelineRowAddressOfDragSubject(subject),
-    ),
-    // 🗣️I-182: Shift selects from the row the timeline stands on.
-    onShiftSelectBegin: (subject) =>
-        _session.rowSelectionVerbs.beginRowSelectionFrom(
-          _session.standing.timelineStandingRow,
-          timelineRowAddressOfDragSubject(subject),
-        ),
-    onSelectEnd: _session.rowSelectionVerbs.endRowSelection,
-    // I-39: what a picked-up row carries, named at the pointer.
-    rowsActedOnBy: _session.rowSelectionVerbs.rowsActedOnBy,
+  /// elements on 24 rows).
+  late final TimelineRowDragHooks _rowDragHooks = sessionRowDragHooks(
+    _session,
+    standing: () => _session.standing.timelineStandingRow,
+    takesFiles: true,
   );
 
   /// Every kind's twirl-down lanes — the SAME AE Transform lanes on truly
@@ -387,39 +333,13 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
         previewAxis: _previewAxis,
       );
 
-  /// I-48: a double click on a row's label renames the rows its first
-  /// press acted on.
-  VoidCallback _renameOnLabelDoubleClick(LayerId pressed) =>
-      renameOnLabelDoubleClick(context, _session, pressed);
-
-  /// 🚨T25 — the SELECTION's instance, not the playhead's.
-  ///
-  /// The button moved to the shared pill, so its subject moved with it:
-  /// 「인스턴스 편집 버튼도 공통버튼으로 이동. 그래서 **선택범위 통해
-  /// 동사통일화** 가능하게」. `editSelectionInstance` walks delete's ladder
-  /// and falls through to the playhead's cell when nothing is selected,
-  /// which is what this used to do unconditionally.
-  ///
-  /// F-261: through [editOnPanel], the door its key opens too.
-  Future<void> _editActiveInstance() => editOnPanel(
+  /// 🗣️I-188: the menus this panel's rows open when held or right-clicked —
+  /// this panel's pills, through the same two doors its bar is handed.
+  PressMenus get _pressMenus => PanelPressMenus.over(
     context,
     _session,
     panel: TimelineToolbarPanelContext(_session, waitIn: context),
     previewAxis: _previewAxis,
-  );
-
-  /// F: the shared delete's ROW rung keeps the confirmation the loose layer
-  /// button used to carry.
-  void _deleteRowSelection() =>
-      unawaited(deleteRowSelectionWithDialog(context, _session));
-
-  /// 🗣️I-188: the menus this panel's rows open when held or right-clicked —
-  /// this panel's pills, through the same two doors its bar is handed.
-  PressMenus get _pressMenus => PanelPressMenus(
-    session: _session,
-    panel: TimelineToolbarPanelContext(_session, waitIn: context),
-    onEditInstance: _editActiveInstance,
-    onDeleteRowSelection: _deleteRowSelection,
   );
 
   /// How many steps on the playing run shows the active cut's frame
@@ -480,10 +400,6 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
       else
         layer,
   ];
-
-  /// The rail rows' buttons as a press asks them — spread over the row
-  /// selection when the pressed row is in it.
-  SessionRowButtonPresses get _rowPresses => SessionRowButtonPresses(_session);
 
   /// The pages of the open cut's X-sheet — where the page view's rulers
   /// start again (I-81); null with no cut open.
@@ -577,444 +493,405 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
           // builds none of it now (F-658 ③).
           final timelineToolbar = _buildTimelineToolbar();
           final timelineTransport = _buildTimelineTransport();
-          final labels = widget.rail.laneLabels(
-            context,
-            frameIsGlobal: false,
-            standIn: WorkingPanel.timeline,
-            lanesOf: _lanesForLayer,
-            transformOptions: widget.transformOptions,
-          );
-          Widget panelAt(double pixelsPerFrame) => TimelinePanel(
-            layers: _displayLayers(),
-            activeLayer: _session.standing.activeLayerListenable,
-            // #29: the (project, cut) world the rows' resolvers answer
-            // from. Travels WITH the rebuild that carries the new cut's
-            // rows — a setter could skew from what is on screen; a build
-            // argument cannot.
-            substrateGeneration: timelineSubstrateGeneration(
-              projectId: _session.repository.requireProject().id.value,
-              cutId: _session.activeCutId?.value,
-            ),
-            // ⑨: the rows the row verbs act on, banded on both surfaces.
-            //
-            // 🚨T1: ADDRESSES, not layer ids. T5 made every row kind
-            // selectable, and a `Set<LayerId>` cannot spell a lane or an fx
-            // header — the same shape of loss ③ found in the span itself.
-            rowSelection: _session.rowSelection,
-            // Edit drags (comma/trim) preview through the scoped channel: a
-            // step rebuilds the dragged row's gate + the cursor overlay only,
-            // never this host (the release commit is the one session notify).
-            dragPreview: _session.dragPreview,
-            frameCursor: _session.playheadCursors.cutFrame,
-            frameReadySignal: _frameReadySignal,
-            revealSelectionTick: _session.rangeSelections.revealSelectionTick,
-            // F-110: the page-turn tick. This is the same listenable
-            // [PlayheadCursors.cutFrameNow] reads playback out of — null while
-            // nothing plays, which is what keeps a keyboard walk on the walk
-            // law.
-            playbackFrame:
-                _session.playbackRig.playback.globalFrameIndexListenable,
-            stepsUntilShown: _stepsUntilShown,
-            readyRunsIn: _readyRuns.of(
-              _session.repository.requireProject(),
-              _session.activeCutId,
-            ),
-            playbackFrameCount:
-                _session.activeCutSpan.activeCutPlaybackFrameCount,
-            // The のりしろ: how far past the cut's end line it is DRAWN, and
-            // the word the ruler spells across that. Same derivation the
-            // sheet pages by, so the two cannot disagree — ASKED by each
-            // surface wherever it hears a drag, which this host never
-            // rebuilds for.
-            noriShiro: _session.activeCutSpan.activeCutNoriShiro,
-            exposureStateForLayer: _session.exposureStateForLayer,
-            celForLayer: _session.frameVerbs.celForLayer,
-            // R26 #44: ACTION-section blocks whose cel is still blank gray
-            // their paper; the token keys the row memo (cel pixels live
-            // outside the Layer value).
-            celContent: _celContent,
-            // A CLICK CLEARS (유저 확정) — and T4 moved that law OUT of this
-            // wrapper into [EditorSessionManager.standOnRow], because a
-            // wrapper only covers the doors that go through it. Standing on a
-            // property lane went straight to the session and kept its
-            // selection, and the next new door would have done the same.
-            //
-            // A claimed pan never reaches this callback, which is what keeps
-            // the move-from-inside drag working.
-            onSelectLayer: (layerId) =>
-                _session.standOnRow(LayerRowAddress(layerId)),
-            labelDoubleClick: _renameOnLabelDoubleClick,
-            onSelectFrame: sessionCutFramePress(_session),
-            // 🚨T10's second half (유저: 「클릭하고 떼면 뭐든 비우게」). The
-            // press picks and may deliberately hold the selection — it could
-            // be the start of a move — so something has to clear when the
-            // press turns out to have been a tap. This is that something,
-            // and it is the same verb for the cells and the rail rows.
-            // ⛔The timeline's selections, not the marquee (F-86 — moving
-            // the playhead is not putting the selection tool down).
-            onSettledPress: _session.clearTimelineSelections,
-            // Ruler drags: per-move seeks ride the cursor path (value-only —
-            // the playhead and the canvas preview follow, nothing rebuilds);
-            // the release commits the selection as ONE ordinary seek.
-            onScrubFrame: (frameIndex) {
-              if (_session.playbackRig.playback.isActive) {
-                _session.playbackRig.playback.seekToLocalFrame(frameIndex);
-              } else {
-                _session.frameScrub.scrubFrameIndex(frameIndex);
-              }
-            },
-            onScrubEnd: () {
-              if (!_session.playbackRig.playback.isActive) {
-                _session.frameScrub.commitFrameScrub();
-              }
-            },
-            onScrubPress: _session.clearTimelineSelections,
-            // End-line drag = cut length (UI-R18 #14): the boundary grip
-            // end-trims the ACTIVE cut through the storyboard's trim
-            // channel — live preview, ONE undo on release.
-            cutEndDrag: _cutEndDragCallbacks(),
-            rulerMarkers: _rulerMarkerHooks(context),
-            // Sparse-row memo identities (UI-R20 #4): camera/instruction
-            // rows re-enter the row memo, invalidated exactly by these.
-            memoAux: TimelineRowMemoAux(
-              cameraTrack: _session.activeCutOrNull?.camera.track,
-              instructionDefs: _session.camera.cameraInstructionSet,
-            ),
-            onActivateCell: _activateCellEditor,
-            instructionDefById: _instructionDefById,
-            // D26: the crossing-fade refusal marker — this surface shows
-            // the cut-local display clone, so the session answers by the
-            // clone's PROJECTED keys. Always-on (a refusal warning takes
-            // no settings gate).
-            instructionCrossingTooltip:
-                _session.transitions.transitionCrossingWarningInCutAt,
-            // Display resolver: the live take's sentinel path maps to the
-            // growing envelope (REC1-C), everything else to the conform
-            // store's peaks.
-            audioPeaksFor: _session.voiceRecording.audioPeaksForDisplay,
-            soundCannotPlay: _session.playbackRig.soundCannotPlay,
-            // The tooltip string doubles as the marker switch (REC1-D):
-            // null while the clipping notice is off.
-            seClipMarkerTooltip: _session.appSettings.audioSyncSettings.value.clippingNotice
-                ? _session.uiStrings.recordClipMarkerTooltip
-                : null,
-            onDropMediaAssetOnLayer: widget.onPlaceMediaAsset,
-            // The same question the drop's door asks, asked while the file
-            // only hovers — so the chip wears the answer before the release.
-            acceptsMediaAssetOnLayer: (layerId, frameIndex, dropped) =>
-                _session.mediaDropOf(layerId, frameIndex, dropped) != null,
-            // And what that landing would MAKE, drawn where it would make
-            // it (미디어 배치 라운드 2d 2부). The verb asks the same door
-            // again rather than being told the answer: 그려지는 것과 놓았을
-            // 때 생기는 것이 한 질문에서 나온다.
-            onHoverMediaAssetOnLayer: _session.showMediaPlacement,
-            onLeaveMediaAssetOnLayer: _session.mediaPlacement.clear,
-            onDropMediaAssetBetweenLayers:
-                widget.onPlaceMediaAssetBetweenLayers,
-            // A sound dropped on an SE block — the storyboard's S rows take the
-            // same wiring (F-101).
-            onDropMediaAssetOnSeBlock: sessionSeBlockDrop(_session),
-            onAddLayer: _session.layerStack.addLayer,
-            onToggleLayerMute: _rowPresses.toggleMute,
-            onLayerTotalVolumeChangeEnd: _rowPresses.setTotalVolume,
-            onOpenLayerReference: (anchorContext, layerId) =>
-                showLayerReferencePopover(
-                  anchorContext,
-                  session: _session,
-                  layerId: layerId,
-                  chooseFile: widget.onChooseReferenceFile,
-                ),
-            onOpenLayerLinks: (anchorContext, layerId, kind) =>
-                showLayerLinkWindow(
-                  anchorContext,
-                  session: _session,
-                  layerId: layerId,
-                  kind: kind,
-                ),
-            onOpenCameraPath: (anchorContext) => showCameraPathSettings(
-              anchorContext,
-              _session.appSettings.setCameraPathSettings,
-              rulerView: _session.panelViews.rulerView,
-              countingBase:
-                  _session.projectSettings.projectFrameRate.countingBase,
-            ),
-            // ONE law, two readers: the rail asks whether to go red, the
-            // popover asks by how much, and both get the answer from
-            // [movieSourceShortfall].
-            layerSourceIsShortOf: (layerId) {
-              final layer = _session.layerById(layerId);
-              return layer != null && movieSourceShortfall(_session, layer) > 0;
-            },
-            layerMovieIsPastAllowance: (layerId) {
-              final layer = _session.layerById(layerId);
-              return layer != null &&
-                  isMovieReference(layer) &&
-                  _session.movieCels.isPastAllowance(
-                    layer.mediaReference!.assetPath,
-                  );
-            },
-            onToggleLayerVisibility: _rowPresses.toggleVisibility,
-            onLayerOpacityChanged: _rowPresses.previewOpacity,
-            onLayerOpacityChangeEnd: _rowPresses.commitOpacity,
-            onToggleLayerTimesheet: _rowPresses.toggleTimesheet,
-            onToggleLayerClip: _rowPresses.toggleClip,
-            layerMatte: _rowPresses.matteHands,
-            onLayerMarkSelected: _rowPresses.pickMark,
-            layerKindMenu: _rowPresses.kindMenu,
-            onToggleAttachSynced: _rowPresses.toggleAttachSynced,
-            onOpenLayerColor: (anchorContext, layerId, ofThePair) =>
-                openLayerColorWindow(
-                  anchorContext,
-                  _session,
-                  layerId,
-                  ofThePair,
-                ),
-            // The AE-style fx MASTER over the row's per-group switches (R8:
-            // model state, read straight off the layer).
-            layerFxStateOf: _session.effectsAndFx.layerFxState,
-            layerLinkPartnersOf: _session.layerVerbs.linkPartnersOf,
-            layerSyncPartnersOf: _session.layerVerbs.syncPartnersOf,
-            // Folder rows are layer rows: their eye, opacity, blend, fx
-            // switch, FX lanes and selection all ride the layer hooks
-            // already threaded above. Only the members' twirl lands here —
-            // the group fold's one verb, a base's halves told their side.
-            onToggleGroupFold: _rowPresses.toggleGroupFold,
-            onToggleLayerFx: _rowPresses.toggleFx,
-            // Per-layer onion skin (UI-R17 #5, TVPaint style).
-            layerOnionSkinEnabledOf: _session.onionSkin.isLayerOnionSkinEnabled,
-            onToggleLayerOnionSkin: _rowPresses.toggleOnionSkin,
-            displayedOnionSkinOn: _session.onionSkin.displayedLayersOnionSkinEnabled,
-            // Comma edge drags preview live from the session's drag-start
-            // snapshot and commit as ONE undo entry on release.
-            commaDrag: TimelineCommaDragCallbacks(
-              onBegin: (layerId, blockStartIndex, edge) =>
-                  _session.edgeDrag.beginCutRowEdgeDrag(
-                    layerId: layerId,
-                    blockStartIndex: blockStartIndex,
-                    edge: edge,
-                  ),
-              onUpdate: _session.edgeDrag.updateCutRowEdgeDrag,
-              onEnd: _session.edgeDrag.endCutRowEdgeDrag,
-              onCancel: _session.edgeDrag.cancelCutRowEdgeDrag,
-            ),
-            // TVP-style frame ranges (UI-R8): a cell drag SELECTS a range
-            // (block-snapped), a drag starting inside the selection MOVES it
-            // — the block-body immediate move's successor, same live-preview
-            // + one-undo discipline.
-            rangeHooks: TimelineFrameRangeHooks(
-              selection: _session.frameRangeSelection,
-              onSelectUpdate:
-                  (
-                    layerId,
-                    anchorIndex,
-                    headIndex, {
-                    headLayerId,
-                    spanRows = const [],
-                  }) => _session.updateFrameRangeSelectionDrag(
-                    layerId: layerId,
-                    anchorIndex: anchorIndex,
-                    headIndex: headIndex,
-                    headLayerId: headLayerId,
-                    spanRows: spanRows,
-                  ),
-              // T10: a tap lets go whatever kind is live, through its one
-              // door (as the conte panel's rows, 🐞유저 2026-12-02).
-              onClear: _session.clearTimelineSelections,
-              shiftFrom: _shiftFrom,
-              move: TimelineRangeMoveCallbacks(
-                holds: _session.rangeMove.grabHolds,
-                onBegin: _session.rangeMove.beginFrameRangeMoveDrag,
-                onUpdate: ({required frameDelta, targetLayerId}) =>
-                    _session.rangeMove.updateFrameRangeMoveDrag(
-                      frameDelta: frameDelta,
-                      targetLayerId: targetLayerId,
-                    ),
-                onEnd: () => unawaited(
-                  releaseRangeMoveAskingFirst(context, _session),
-                ),
-                onCancel: _session.rangeMove.cancelFrameRangeMoveDrag,
+          Widget panelAt(double pixelsPerFrame) {
+            // The rows and their verbs — the layer panel's too.
+            final rows = widget.rail.rows(context, (
+              lanesOf: _lanesForLayer,
+              rowDragHooks: _rowDragHooks,
+              chooseReferenceFile: widget.onChooseReferenceFile,
+              transformOptions: widget.transformOptions,
+              attach: AttachStands.none,
+              under: null,
+              bigRows: true,
+            ));
+            return TimelinePanel(
+              layers: _displayLayers(),
+              activeLayer: rows.activeLayer,
+              // #29: the (project, cut) world the rows' resolvers answer
+              // from. Travels WITH the rebuild that carries the new cut's
+              // rows — a setter could skew from what is on screen; a build
+              // argument cannot.
+              substrateGeneration: timelineSubstrateGeneration(
+                projectId: _session.repository.requireProject().id.value,
+                cutId: _session.activeCutId?.value,
               ),
-            ),
-            // The LANE selection domain (UI-R23 #3 part 2; MULTI-LANE since
-            // R26 #3): a lane-band pan selects lane rows — the cross-row
-            // delta spans the layer's lane group like cells span layers,
-            // the group header anchors the WHOLE group — and a pan inside
-            // the selection moves every spanned lane's keys. Frame
-            // selection ⊥ transform keys, mutually exclusive domains.
-            laneRange: TimelineLaneRangeHooks(
-              // This panel is a CUT's window. A track-owned SE row's span
-              // is stated on the track's global axis, so what this rail
-              // shows — and reads at press to pick its mode — is the part
-              // of it that falls inside the window, on the window's own
-              // numbers.
-              selection: _session.cutLocalLaneRangeSelection,
-              shiftFrom: _shiftFrom,
-              // C②: the span arrives resolved by the grid, off the rows it
-              // actually draws — the host's own lane-list walk retired with
-              // it.
-              onSelectUpdate:
-                  (layerId, laneId, anchorIndex, headIndex, span) =>
-                      _session.updateLaneRangeSelectionDrag(
-                        layerId: layerId,
-                        laneId: laneId,
-                        anchorIndex: anchorIndex,
-                        headIndex: headIndex,
-                        spanLaneIds: span,
+              // ⑨: the rows the row verbs act on, banded on both surfaces.
+              //
+              // 🚨T1: ADDRESSES, not layer ids. T5 made every row kind
+              // selectable, and a `Set<LayerId>` cannot spell a lane or an fx
+              // header — the same shape of loss ③ found in the span itself.
+              rowSelection: rows.rowSelection,
+              // Edit drags (comma/trim) preview through the scoped channel: a
+              // step rebuilds the dragged row's gate + the cursor overlay only,
+              // never this host (the release commit is the one session notify).
+              dragPreview: rows.dragPreview,
+              frameCursor: rows.frameCursor,
+              frameReadySignal: _frameReadySignal,
+              revealSelectionTick: _session.rangeSelections.revealSelectionTick,
+              // F-110: the page-turn tick. This is the same listenable
+              // [PlayheadCursors.cutFrameNow] reads playback out of — null while
+              // nothing plays, which is what keeps a keyboard walk on the walk
+              // law.
+              playbackFrame:
+                  _session.playbackRig.playback.globalFrameIndexListenable,
+              stepsUntilShown: _stepsUntilShown,
+              readyRunsIn: _readyRuns.of(
+                _session.repository.requireProject(),
+                _session.activeCutId,
+              ),
+              playbackFrameCount: rows.playbackFrameCount,
+              // The のりしろ: how far past the cut's end line it is DRAWN, and
+              // the word the ruler spells across that. Same derivation the
+              // sheet pages by, so the two cannot disagree — ASKED by each
+              // surface wherever it hears a drag, which this host never
+              // rebuilds for.
+              noriShiro: _session.activeCutSpan.activeCutNoriShiro,
+              exposureStateForLayer: rows.exposureStateForLayer,
+              celForLayer: _session.frameVerbs.celForLayer,
+              // R26 #44: ACTION-section blocks whose cel is still blank gray
+              // their paper; the token keys the row memo (cel pixels live
+              // outside the Layer value).
+              celContent: _celContent,
+              // A CLICK CLEARS (유저 확정) — and T4 moved that law OUT of this
+              // wrapper into [EditorSessionManager.standOnRow], because a
+              // wrapper only covers the doors that go through it. Standing on a
+              // property lane went straight to the session and kept its
+              // selection, and the next new door would have done the same.
+              //
+              // A claimed pan never reaches this callback, which is what keeps
+              // the move-from-inside drag working.
+              onSelectLayer: rows.onSelectLayer,
+              labelDoubleClick: rows.labelDoubleClick,
+              onSelectFrame: rows.onSelectFrame,
+              // 🚨T10's second half (유저: 「클릭하고 떼면 뭐든 비우게」). The
+              // press picks and may deliberately hold the selection — it could
+              // be the start of a move — so something has to clear when the
+              // press turns out to have been a tap. This is that something,
+              // and it is the same verb for the cells and the rail rows.
+              // ⛔The timeline's selections, not the marquee (F-86 — moving
+              // the playhead is not putting the selection tool down).
+              onSettledPress: rows.onSettledPress,
+              // Ruler drags: per-move seeks ride the cursor path (value-only —
+              // the playhead and the canvas preview follow, nothing rebuilds);
+              // the release commits the selection as ONE ordinary seek.
+              onScrubFrame: (frameIndex) {
+                if (_session.playbackRig.playback.isActive) {
+                  _session.playbackRig.playback.seekToLocalFrame(frameIndex);
+                } else {
+                  _session.frameScrub.scrubFrameIndex(frameIndex);
+                }
+              },
+              onScrubEnd: () {
+                if (!_session.playbackRig.playback.isActive) {
+                  _session.frameScrub.commitFrameScrub();
+                }
+              },
+              onScrubPress: _session.clearTimelineSelections,
+              // End-line drag = cut length (UI-R18 #14): the boundary grip
+              // end-trims the ACTIVE cut through the storyboard's trim
+              // channel — live preview, ONE undo on release.
+              cutEndDrag: _cutEndDragCallbacks(),
+              rulerMarkers: _rulerMarkerHooks(context),
+              // Sparse-row memo identities (UI-R20 #4): camera/instruction
+              // rows re-enter the row memo, invalidated exactly by these.
+              memoAux: TimelineRowMemoAux(
+                cameraTrack: _session.activeCutOrNull?.camera.track,
+                instructionDefs: _session.camera.cameraInstructionSet,
+              ),
+              onActivateCell: _activateCellEditor,
+              instructionDefById: _instructionDefById,
+              // D26: the crossing-fade refusal marker — this surface shows
+              // the cut-local display clone, so the session answers by the
+              // clone's PROJECTED keys. Always-on (a refusal warning takes
+              // no settings gate).
+              instructionCrossingTooltip:
+                  _session.transitions.transitionCrossingWarningInCutAt,
+              // Display resolver: the live take's sentinel path maps to the
+              // growing envelope (REC1-C), everything else to the conform
+              // store's peaks.
+              audioPeaksFor: _session.voiceRecording.audioPeaksForDisplay,
+              soundCannotPlay: _session.playbackRig.soundCannotPlay,
+              // The tooltip string doubles as the marker switch (REC1-D):
+              // null while the clipping notice is off.
+              seClipMarkerTooltip: _session.appSettings.audioSyncSettings.value.clippingNotice
+                  ? _session.uiStrings.recordClipMarkerTooltip
+                  : null,
+              onDropMediaAssetOnLayer: widget.onPlaceMediaAsset,
+              // The same question the drop's door asks, asked while the file
+              // only hovers — so the chip wears the answer before the release.
+              acceptsMediaAssetOnLayer: (layerId, frameIndex, dropped) =>
+                  _session.mediaDropOf(layerId, frameIndex, dropped) != null,
+              // And what that landing would MAKE, drawn where it would make
+              // it (미디어 배치 라운드 2d 2부). The verb asks the same door
+              // again rather than being told the answer: 그려지는 것과 놓았을
+              // 때 생기는 것이 한 질문에서 나온다.
+              onHoverMediaAssetOnLayer: _session.showMediaPlacement,
+              onLeaveMediaAssetOnLayer: _session.mediaPlacement.clear,
+              onDropMediaAssetBetweenLayers:
+                  widget.onPlaceMediaAssetBetweenLayers,
+              // A sound dropped on an SE block — the storyboard's S rows take the
+              // same wiring (F-101).
+              onDropMediaAssetOnSeBlock: sessionSeBlockDrop(_session),
+              onAddLayer: _session.layerStack.addLayer,
+              onToggleLayerMute: rows.onToggleLayerMute,
+              onLayerTotalVolumeChangeEnd: rows.onLayerTotalVolumeChangeEnd,
+              onOpenLayerReference: rows.onOpenLayerReference,
+              onOpenLayerLinks: rows.onOpenLayerLinks,
+              onOpenCameraPath: rows.onOpenCameraPath,
+              layerSourceIsShortOf: rows.layerSourceIsShortOf,
+              layerMovieIsPastAllowance: rows.layerMovieIsPastAllowance,
+              onToggleLayerVisibility: rows.onToggleLayerVisibility,
+              onLayerOpacityChanged: rows.onLayerOpacityChanged,
+              onLayerOpacityChangeEnd: rows.onLayerOpacityChangeEnd,
+              onToggleLayerTimesheet: rows.onToggleLayerTimesheet,
+              onToggleLayerClip: rows.onToggleLayerClip,
+              layerMatte: rows.layerMatte,
+              onLayerMarkSelected: rows.onLayerMarkSelected,
+              layerKindMenu: rows.layerKindMenu,
+              onToggleAttachSynced: rows.onToggleAttachSynced,
+              onOpenLayerColor: rows.onOpenLayerColor,
+              layerFxStateOf: rows.layerFxStateOf,
+              layerLinkPartnersOf: rows.layerLinkPartnersOf,
+              layerSyncPartnersOf: rows.layerSyncPartnersOf,
+              onToggleGroupFold: rows.onToggleGroupFold,
+              onToggleLayerFx: rows.onToggleLayerFx,
+              layerOnionSkinEnabledOf: rows.layerOnionSkinEnabledOf,
+              onToggleLayerOnionSkin: rows.onToggleLayerOnionSkin,
+              displayedOnionSkinOn: _session.onionSkin.displayedLayersOnionSkinEnabled,
+              // Comma edge drags preview live from the session's drag-start
+              // snapshot and commit as ONE undo entry on release.
+              commaDrag: TimelineCommaDragCallbacks(
+                onBegin: (layerId, blockStartIndex, edge) =>
+                    _session.edgeDrag.beginCutRowEdgeDrag(
+                      layerId: layerId,
+                      blockStartIndex: blockStartIndex,
+                      edge: edge,
+                    ),
+                onUpdate: _session.edgeDrag.updateCutRowEdgeDrag,
+                onEnd: _session.edgeDrag.endCutRowEdgeDrag,
+                onCancel: _session.edgeDrag.cancelCutRowEdgeDrag,
+              ),
+              // TVP-style frame ranges (UI-R8): a cell drag SELECTS a range
+              // (block-snapped), a drag starting inside the selection MOVES it
+              // — the block-body immediate move's successor, same live-preview
+              // + one-undo discipline.
+              rangeHooks: TimelineFrameRangeHooks(
+                selection: _session.frameRangeSelection,
+                onSelectUpdate:
+                    (
+                      layerId,
+                      anchorIndex,
+                      headIndex, {
+                      headLayerId,
+                      spanRows = const [],
+                    }) => _session.updateFrameRangeSelectionDrag(
+                      layerId: layerId,
+                      anchorIndex: anchorIndex,
+                      headIndex: headIndex,
+                      headLayerId: headLayerId,
+                      spanRows: spanRows,
+                    ),
+                // T10: a tap lets go whatever kind is live, through its one
+                // door (as the conte panel's rows, 🐞유저 2026-12-02).
+                onClear: _session.clearTimelineSelections,
+                shiftFrom: _shiftFrom,
+                move: TimelineRangeMoveCallbacks(
+                  holds: _session.rangeMove.grabHolds,
+                  onBegin: _session.rangeMove.beginFrameRangeMoveDrag,
+                  onUpdate: ({required frameDelta, targetLayerId}) =>
+                      _session.rangeMove.updateFrameRangeMoveDrag(
+                        frameDelta: frameDelta,
+                        targetLayerId: targetLayerId,
                       ),
-              onTapAt: _standOnLane,
-              // 유저 2026-09-11: 「트랜스폼행에서 더블클릭으로 편집창
-              // 안열리는것등 이런거 싹 법 하나로 통일」 — the cells' double
-              // tap, on a lane. The first tap already stood here.
-              onActivateAt: (layerId, laneId, frameIndex) =>
-                  _activateCellEditor(layerId, frameIndex),
-              // H18: the cells family's release rule, on lanes too — a press
-              // that turned out to be a tap takes its anchor span back
-              // instead of leaving a one-cell band behind.
-              onTapClear: _session.clearTimelineSelections,
-              onCreateKeys: _session.cellInstances.createInstancesForSelection,
-              onMoveBegin: _session.laneMove.beginLaneRangeMoveDrag,
-              moveLands: _session.laneMove.laneRangeMoveLands,
-              onMoveUpdate: (frameDelta, {stretch, values, landings}) =>
-                  _session.laneMove.updateLaneRangeMoveDrag(
-                    frameDelta: frameDelta,
-                    stretch: stretch,
-                    values: values,
-                    landings: landings,
+                  onEnd: () => unawaited(
+                    releaseRangeMoveAskingFirst(context, _session),
                   ),
-              onMoveEnd: _session.laneMove.endLaneRangeMoveDrag,
-              onMoveCancel: _session.laneMove.cancelLaneRangeMoveDrag,
-            ),
-            currentRowHooks: labels.currentRowHooks,
-            rowDragHooks: _rowDragHooks,
-            onRowSelectionSpan: _session.rowSelectionVerbs.updateRowSelection,
-            // The TVP run-edge cluster (UI-R9 #10): [+] drags new one-frame
-            // drawings onto a run; the property tag sets the edge's
-            // None/Hold/Repeat mode (ghosts fill to the cut boundary).
-            runEdit: TimelineRunEditCallbacks(
-              onAddBegin: (layerId, blockStartIndex, {required atEnd}) =>
-                  _session.runFramesAdd.beginRunFramesAddDrag(
-                    layerId: layerId,
-                    blockStartIndex: blockStartIndex,
-                    atEnd: atEnd,
-                  ),
-              onAddUpdate: _session.runFramesAdd.updateRunFramesAddDrag,
-              onAddEnd: _session.runFramesAdd.endRunFramesAddDrag,
-              onAddCancel: _session.runFramesAdd.cancelRunFramesAddDrag,
-              onEdgeModeSelected:
-                  (
-                    layerId,
-                    blockStartIndex,
-                    side,
-                    mode, {
-                    scopeToSelection = false,
-                  }) => _session.rangeMove.setRunEdgeBehavior(
-                    layerId: layerId,
-                    blockStartIndex: blockStartIndex,
-                    side: side,
-                    mode: mode,
-                    scopeToSelection: scopeToSelection,
-                  ),
-              // The flyout's "Repeat selection" entry gates on this
-              // (UI-R19 #2).
-              canScopeToSelection: (layerId, blockStartIndex, side) =>
-                  _session.canScopeRepeatToSelection(
-                    layerId: layerId,
-                    blockStartIndex: blockStartIndex,
-                    side: side,
-                  ),
-            ),
-            orientation: widget.orientation,
-            pixelsPerFrame: pixelsPerFrame,
-            onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-            pixelsPerFrameListenable: widget.pixelsPerFrameListenable,
-            onZoomFit: widget.onZoomFit,
-            rulerView: widget.rulerView,
-            sheetPages: _sheetPages,
-            onRulerViewChanged: widget.onRulerViewChanged,
-            timelineRailExtent: widget.timelineRailExtent,
-            xsheetRailExtent: widget.xsheetRailExtent,
-            timelineFrameAxisOffset:
-                _axes.frameAxisOffsets[LayerRailId.timeline],
-            xsheetFrameAxisOffset: _axes.frameAxisOffsets[LayerRailId.xsheet],
-            timelineLayerAxisOffset:
-                _axes.layerAxisOffsets[LayerRailId.timeline],
-            xsheetLayerAxisOffset: _axes.layerAxisOffsets[LayerRailId.xsheet],
-            projectFrameRate: _session.projectSettings.projectFrameRate,
-            seLinesRead: _session.projectSettings.seLinesRead,
-            expandedLaneLayerIds: widget.rail.expandedLaneLayerIds,
-            laneGraphs: widget.rail.laneGraphs,
-            laneGraphVerbs: widget.rail.laneGraphVerbs,
-            // Live, for the reason the twirls' read below is.
-            laneGraphsNow: () => _session.railView.laneGraphs.value,
-            laneGraphLineOf: (key) =>
-                timelineLaneGraphLine(key, session: _session),
-            // LIVE, as the hook asks: the widget's set is the one this build
-            // was handed — so a sweep that toggles row after row inside one
-            // frame (the legend's 「all」, or a press spread across the
-            // selection) read every row it had already turned as still
-            // unturned. ↩️It read the session's set, which a twirl replaced
-            // at once until the twirl was the row's (F-360): the set is read
-            // back off the document when a step lands, and the legend's
-            // 「all」 is one step.
-            laneOpenOf: _session.layerSwitches.isLayerLanesOpen,
-            laneGroupOnOf: _session.laneVerbs.isLaneGroupOn,
-            layerEyeOnOf: _session.layerSwitches.isLayerEyeOn,
-            layerOnTimesheetOf: _session.layerSwitches.isLayerOnTimesheet,
-            layerClipsOf: _session.layerSwitches.isLayerClipping,
-            groupFoldOpenOf: _session.layerSwitches.isGroupFoldOpen,
-            laneGroupOpenOf: _session.layerSwitches.isLaneGroupOpen,
-            onToggleLayerLanes: widget.rail.toggleLayerLanes,
-            bigRowIds: widget.rail.bigRowIds,
-            onToggleBigRow: widget.rail.toggleBigRow,
-            bigRowOf: widget.rail.bigRowNow,
-            rowPictures: widget.rail.pictures,
-            hiddenSections: widget.rail.hiddenSections,
-            onToggleSection: widget.rail.toggleSection,
-            pinnedSections: widget.rail.pinnedSections,
-            onTogglePin: widget.rail.togglePin,
-            rowFilter: widget.rail.rowFilter,
-            onSetRowFilter: widget.rail.setRowFilter,
-            attachFoldedRowIds: widget.rail.attachFoldedRowIds,
-            visibilitySoloEnabled: _session.visibilitySolo.layerVisibilitySoloEnabled,
-            // Master-bar drags (UI-R6 #2): rows' sliders follow the preview
-            // channel live; at rest the bar shows the last committed value.
-            opacityDragPreview: _session.opacityVerbs.dragPreview,
-            masterOpacityValue: _session.opacityVerbs.lastMasterOpacity,
-            // R27 #6: the blend mode reads and commits from the LABEL now.
-            onLayerBlendModeSelected: _rowPresses.pickBlendMode,
-            // Blocks carrying over from the previous cut (UI-R7 #6): the
-            // spill block's start grip stands down, a sound's cut start
-            // draws `~` and its waveform starts that far in (F-113) — and
-            // the transition row's mark answers the same way.
-            spillInLeadFrames:
-                _session.activeCutSpan.activeCutSpillInLeadFrames,
-            // Where a track SE block reads its delivery (F-496).
-            cutId: _session.activeCutId,
-            cutEdges: _session.trackSe.cutEdges,
-            // The rail legend's bulk sweeps + the section brackets' flyout —
-            // all session-backed (R-toolbar round); the R2 filter/dim/opacity
-            // facets ride the same struct.
-            // What its legend opens, for a key on this panel (I-40).
-            legendHand: _session.railLegends.handOf(WorkingPanel.timeline),
-            legend: sessionLegendCallbacks(
-              _session,
-              rowFilter: widget.rail.rowFilter,
+                  onCancel: _session.rangeMove.cancelFrameRangeMoveDrag,
+                ),
+              ),
+              // The LANE selection domain (UI-R23 #3 part 2; MULTI-LANE since
+              // R26 #3): a lane-band pan selects lane rows — the cross-row
+              // delta spans the layer's lane group like cells span layers,
+              // the group header anchors the WHOLE group — and a pan inside
+              // the selection moves every spanned lane's keys. Frame
+              // selection ⊥ transform keys, mutually exclusive domains.
+              laneRange: TimelineLaneRangeHooks(
+                motions: sessionLaneMotionHooks(_session, widget.rail),
+                // This panel is a CUT's window. A track-owned SE row's span
+                // is stated on the track's global axis, so what this rail
+                // shows — and reads at press to pick its mode — is the part
+                // of it that falls inside the window, on the window's own
+                // numbers.
+                selection: _session.cutLocalLaneRangeSelection,
+                shiftFrom: _shiftFrom,
+                // C②: the span arrives resolved by the grid, off the rows it
+                // actually draws — the host's own lane-list walk retired with
+                // it.
+                onSelectUpdate:
+                    (layerId, laneId, anchorIndex, headIndex, span) =>
+                        _session.updateLaneRangeSelectionDrag(
+                          layerId: layerId,
+                          laneId: laneId,
+                          anchorIndex: anchorIndex,
+                          headIndex: headIndex,
+                          spanLaneIds: span,
+                        ),
+                onTapAt: _standOnLane,
+                // 유저 2026-09-11: 「트랜스폼행에서 더블클릭으로 편집창
+                // 안열리는것등 이런거 싹 법 하나로 통일」 — the cells' double
+                // tap, on a lane. The first tap already stood here.
+                onActivateAt: (layerId, laneId, frameIndex) =>
+                    _activateCellEditor(layerId, frameIndex),
+                // H18: the cells family's release rule, on lanes too — a press
+                // that turned out to be a tap takes its anchor span back
+                // instead of leaving a one-cell band behind.
+                onTapClear: _session.clearTimelineSelections,
+                onCreateKeys: _session.cellInstances.createInstancesForSelection,
+                onMoveBegin: _session.laneMove.beginLaneRangeMoveDrag,
+                moveLands: _session.laneMove.laneRangeMoveLands,
+                onMoveUpdate: (frameDelta, {stretch, values, landings}) =>
+                    _session.laneMove.updateLaneRangeMoveDrag(
+                      frameDelta: frameDelta,
+                      stretch: stretch,
+                      values: values,
+                      landings: landings,
+                    ),
+                onMoveEnd: _session.laneMove.endLaneRangeMoveDrag,
+                onMoveCancel: _session.laneMove.cancelLaneRangeMoveDrag,
+              ),
+              currentRowHooks: rows.currentRowHooks,
+              rowDragHooks: rows.rowDragHooks,
+              onRowSelectionSpan: rows.onRowSelectionSpan,
+              // The TVP run-edge cluster (UI-R9 #10): [+] drags new one-frame
+              // drawings onto a run; the property tag sets the edge's
+              // None/Hold/Repeat mode (ghosts fill to the cut boundary).
+              runEdit: TimelineRunEditCallbacks(
+                onAddBegin: (layerId, blockStartIndex, {required atEnd}) =>
+                    _session.runFramesAdd.beginRunFramesAddDrag(
+                      layerId: layerId,
+                      blockStartIndex: blockStartIndex,
+                      atEnd: atEnd,
+                    ),
+                onAddUpdate: _session.runFramesAdd.updateRunFramesAddDrag,
+                onAddEnd: _session.runFramesAdd.endRunFramesAddDrag,
+                onAddCancel: _session.runFramesAdd.cancelRunFramesAddDrag,
+                onEdgeModeSelected:
+                    (
+                      layerId,
+                      blockStartIndex,
+                      side,
+                      mode, {
+                      scopeToSelection = false,
+                    }) => _session.rangeMove.setRunEdgeBehavior(
+                      layerId: layerId,
+                      blockStartIndex: blockStartIndex,
+                      side: side,
+                      mode: mode,
+                      scopeToSelection: scopeToSelection,
+                    ),
+                // The flyout's "Repeat selection" entry gates on this
+                // (UI-R19 #2).
+                canScopeToSelection: (layerId, blockStartIndex, side) =>
+                    _session.canScopeRepeatToSelection(
+                      layerId: layerId,
+                      blockStartIndex: blockStartIndex,
+                      side: side,
+                    ),
+              ),
+              orientation: widget.orientation,
+              pixelsPerFrame: pixelsPerFrame,
+              onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+              pixelsPerFrameListenable: widget.pixelsPerFrameListenable,
+              onZoomFit: widget.onZoomFit,
+              rulerView: widget.rulerView,
+              sheetPages: _sheetPages,
+              onRulerViewChanged: widget.onRulerViewChanged,
+              timelineRailExtent: widget.timelineRailExtent,
+              xsheetRailExtent: widget.xsheetRailExtent,
+              timelineFrameAxisOffset:
+                  _axes.frameAxisOffsets[LayerRailId.timeline],
+              xsheetFrameAxisOffset: _axes.frameAxisOffsets[LayerRailId.xsheet],
+              timelineLayerAxisOffset:
+                  _axes.layerAxisOffsets[LayerRailId.timeline],
+              xsheetLayerAxisOffset: _axes.layerAxisOffsets[LayerRailId.xsheet],
+              projectFrameRate: _session.projectSettings.projectFrameRate,
+              seLinesRead: _session.projectSettings.seLinesRead,
+              expandedLaneLayerIds: rows.expandedLaneLayerIds,
+              laneGraphs: rows.laneGraphs,
+              laneGraphVerbs: rows.laneGraphVerbs,
+              // Live, for the reason the twirls' read below is.
+              laneGraphsNow: rows.laneGraphsNow,
+              laneGraphLineOf: (key) =>
+                  timelineLaneGraphLine(key, session: _session),
+              // LIVE, as the hook asks: the widget's set is the one this build
+              // was handed — so a sweep that toggles row after row inside one
+              // frame (the legend's 「all」, or a press spread across the
+              // selection) read every row it had already turned as still
+              // unturned. ↩️It read the session's set, which a twirl replaced
+              // at once until the twirl was the row's (F-360): the set is read
+              // back off the document when a step lands, and the legend's
+              // 「all」 is one step.
+              laneOpenOf: rows.laneOpenOf,
+              laneGroupOnOf: rows.laneGroupOnOf,
+              layerEyeOnOf: rows.layerEyeOnOf,
+              layerOnTimesheetOf: rows.layerOnTimesheetOf,
+              layerClipsOf: rows.layerClipsOf,
+              groupFoldOpenOf: rows.groupFoldOpenOf,
+              laneGroupOpenOf: rows.laneGroupOpenOf,
+              onToggleLayerLanes: rows.onToggleLayerLanes,
+              bigRowIds: rows.bigRowIds,
+              onToggleBigRow: rows.onToggleBigRow,
+              bigRowOf: rows.bigRowOf,
+              rowPictures: rows.rowPictures,
+              hiddenSections: rows.hiddenSections,
+              onToggleSection: widget.rail.toggleSection,
+              pinnedSections: rows.pinnedSections,
+              onTogglePin: widget.rail.togglePin,
+              rowFilter: rows.rowFilter,
               onSetRowFilter: widget.rail.setRowFilter,
-              onRevealOnionSkinPanel: widget.onRevealOnionSkinPanel,
-            ),
-            lanesForLayer: _lanesForLayer,
-            unionLaneForLayer: _cameraUnionLane,
-            laneEdit: labels.laneEdit,
-            onToggleLaneGroup: labels.onToggleLaneGroup,
-            onToggleLaneGroupEnabled: labels.onToggleLaneGroupEnabled,
-            onSetLaneGroupBasis: labels.onSetLaneGroupBasis,
-            onRasterizeLaneGroup: labels.onRasterizeLaneGroup,
-            onResetLaneGroup: labels.onResetLaneGroup,
-            transport: timelineTransport,
-            // The legend's heading is the cut list (I-154).
-            legendHeading: cutListButton(context, _session),
-            timelineActionToolbar: timelineToolbar,
-          );
+              attachFoldedRowIds: rows.attachFoldedRowIds,
+              visibilitySoloEnabled: _session.visibilitySolo.layerVisibilitySoloEnabled,
+              // Master-bar drags (UI-R6 #2): rows' sliders follow the preview
+              // channel live; at rest the bar shows the last committed value.
+              opacityDragPreview: rows.opacityDragPreview,
+              masterOpacityValue: _session.opacityVerbs.lastMasterOpacity,
+              // R27 #6: the blend mode reads and commits from the LABEL now.
+              onLayerBlendModeSelected: rows.onLayerBlendModeSelected,
+              // Blocks carrying over from the previous cut (UI-R7 #6): the
+              // spill block's start grip stands down, a sound's cut start
+              // draws `~` and its waveform starts that far in (F-113) — and
+              // the transition row's mark answers the same way.
+              spillInLeadFrames:
+                  _session.activeCutSpan.activeCutSpillInLeadFrames,
+              // Where a track SE block reads its delivery (F-496).
+              cutId: _session.activeCutId,
+              cutEdges: _session.trackSe.cutEdges,
+              // The rail legend's bulk sweeps + the section brackets' flyout —
+              // all session-backed (R-toolbar round); the R2 filter/dim/opacity
+              // facets ride the same struct.
+              // What its legend opens, for a key on this panel (I-40).
+              legendHand: _session.railLegends.handOf(WorkingPanel.timeline),
+              legend: sessionLegendCallbacks(
+                _session,
+                rowFilter: widget.rail.rowFilter,
+                onSetRowFilter: widget.rail.setRowFilter,
+                onRevealOnionSkinPanel: widget.onRevealOnionSkinPanel,
+              ),
+              lanesForLayer: rows.lanesForLayer,
+              unionLaneForLayer: _cameraUnionLane,
+              laneEdit: rows.laneEdit,
+              onToggleLaneGroup: rows.onToggleLaneGroup,
+              onToggleLaneGroupEnabled: rows.onToggleLaneGroupEnabled,
+              onSetLaneGroupBasis: rows.onSetLaneGroupBasis,
+              onRasterizeLaneGroup: rows.onRasterizeLaneGroup,
+              onResetLaneGroup: rows.onResetLaneGroup,
+              transport: timelineTransport,
+              // The legend's heading is the cut list (I-154).
+              legendHeading: cutListButton(context, _session),
+              timelineActionToolbar: timelineToolbar,
+            );
+          }
+
           // The GAP empty state (UI-R9 #3): no cut selected — no rows, no
           // grid; the toolbar stays (its cut-scoped commands disable via
           // their own enablement gates).

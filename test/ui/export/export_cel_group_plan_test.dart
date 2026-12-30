@@ -521,6 +521,7 @@ void main() {
     );
     // The number is the file's alone: the drawing keeps no name.
     expect(drawings.first.celNumber, isNull);
+    expect(built.unnamedOf(const CutId('cut')), isEmpty, reason: 'all files');
   });
 
   test('the cel number IS the frame name; an unnamed frame is the '
@@ -675,6 +676,71 @@ void main() {
     ], spec: const CelsExportSpec());
     expect(files(built), ['BG.png']);
     expect(built.cels.single.baseFrame.id.value, 'mine');
+    expect(built.unnamedOf(const CutId('cut')), isEmpty, reason: 'no one\'s');
+  });
+
+  test('🚨a 겸용 cut\'s own unnamed BG is no file of the group, which is '
+      'walked once — and the row says it wants a name (I-153-Q5)', () {
+    final pictures = {
+      for (final id in ['c1', 'c2']) id: frame('$id-bg', unnamed: true),
+    };
+    final built = buildExportCelGroupPlan(
+      project: Project(
+        id: const ProjectId('project'),
+        name: 'Project',
+        tracks: [
+          Track(
+            id: const TrackId('track'),
+            name: 'Track',
+            cuts: [
+              for (final MapEntry(key: id, value: shown) in pictures.entries)
+                Cut(
+                  id: CutId(id),
+                  name: id.toUpperCase(),
+                  duration: 2,
+                  canvasSize: const CanvasSize(width: 8, height: 8),
+                  layers: [
+                    Layer(
+                      id: LayerId('$id-row'),
+                      name: 'BG',
+                      kind: LayerKind.image,
+                      mark: key,
+                      frames: [...pictures.values],
+                      timeline: exposed([shown]),
+                    ),
+                    createCameraLayer(cutId: CutId(id)),
+                  ],
+                ),
+            ],
+          ),
+        ],
+        linkRegistry: LayerLinkRegistry(
+          groups: [
+            LayerLinkGroup(
+              id: 'group-1',
+              members: [
+                for (final id in pictures.keys)
+                  LayerLinkMember(
+                    trackId: const TrackId('track'),
+                    cutId: CutId(id),
+                    layerId: LayerId('$id-row'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        createdAt: DateTime.utc(2026),
+      ),
+      activeCutId: const CutId('c1'),
+      drawn: everyFrameDrawn,
+      spec: const CelsExportSpec(scope: ExportScopeKind.project),
+    );
+    expect(
+      [for (final cel in built.cels) cel.baseFrame.id.value],
+      ['c1-bg'],
+      reason: '⛔premise: the other\'s goes nowhere',
+    );
+    expect(built.unnamedOf(const CutId('c1')), {const LayerId('c1-row'): 1});
   });
 
   test('🗣️a kind\'s files start with its prefix — 미술 with `_` until the '
@@ -849,11 +915,19 @@ void main() {
           4: TimelineExposure.drawing(a.id, length: 2),
         },
       );
+      final built = plan([
+        row,
+      ], spec: const CelsExportSpec(kinds: withDirection));
       expect(
-        files(plan([row], spec: const CelsExportSpec(kinds: withDirection))),
+        files(built),
         ['_Camera.png', '_Camera_2.png'],
         reason: 'one cel a DRAWING — the block that shows the first again '
             'adds none',
+      );
+      expect(
+        built.unnamedOf(const CutId('cut')),
+        isEmpty,
+        reason: 'a direction\'s drawing wants no name to be a file',
       );
     });
 

@@ -102,11 +102,11 @@ class SeSound {
       .resolveAtTime(time: time, orElse: () => 0.0, space: doubleKeySpace)
       .clamp(-1.0, 1.0);
 
-  /// Whether the volume changes over time — keyed at all.
-  bool get isKeyed => volume.isNotEmpty;
+  /// Whether the volume changes over time — keyed, or by an expression.
+  bool get isKeyed => volume.goesInTime;
 
-  /// Whether the pan is keyed at all.
-  bool get isPanKeyed => pan.isNotEmpty;
+  /// Whether the pan does.
+  bool get isPanKeyed => pan.goesInTime;
 
   SeSound copyWith({
     double? totalVolume,
@@ -123,21 +123,35 @@ class SeSound {
   Map<String, dynamic> toJson() => {
     if (totalVolume != 1.0) 'totalVolume': totalVolume,
     if (!enabled) 'enabled': false,
-    if (isKeyed) 'volume': volume.toJson((v) => v),
-    if (isPanKeyed) 'pan': pan.toJson((v) => v),
+    if (volume.isNotEmpty) 'volume': volume.toJson((v) => v),
+    if (pan.isNotEmpty) 'pan': pan.toJson((v) => v),
+    if (expressionsToJson({'volume': _volume, 'pan': _pan}) case final said
+        when said.isNotEmpty)
+      'expressions': said,
   };
 
   factory SeSound.fromJson(Map<String, dynamic> json) => SeSound(
     totalVolume: ((json['totalVolume'] as num?)?.toDouble() ?? 1.0)
         .clamp(0.0, maxVolume),
     enabled: json['enabled'] as bool? ?? true,
-    volume: _trackOf(json['volume']),
-    pan: _trackOf(json['pan']),
+    volume: _trackOf(json, 'volume'),
+    pan: _trackOf(json, 'pan'),
   );
 
-  static PropertyTrack<double>? _trackOf(Object? json) => json is List
-      ? PropertyTrack.fromJson(json, (v) => (v! as num).toDouble())
-      : null;
+  static PropertyTrack<double>? _trackOf(
+    Map<String, dynamic> json,
+    String lane,
+  ) {
+    final keys = json[lane] as List?;
+    final expression = (json['expressions'] as Map<String, dynamic>?)?[lane];
+    return keys == null && expression == null
+        ? null
+        : PropertyTrack.fromJson(
+            keys,
+            (v) => (v! as num).toDouble(),
+            expression: expression,
+          );
+  }
 
   @override
   bool operator ==(Object other) =>

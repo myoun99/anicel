@@ -58,7 +58,7 @@ void main() {
       trackId: TrackId('track-real'),
       cutId: CutId('cut-real'),
       layerId: LayerId('layer-real'),
-      frameId: FrameId('frame-real'),
+      pictureId: PictureId.first(FrameId('frame-real')),
     );
     await build(on: key);
     expect(editable(tester), isTrue);
@@ -81,7 +81,7 @@ void main() {
       trackId: TrackId('track-real'),
       cutId: CutId('cut-real'),
       layerId: LayerId('layer-real'),
-      frameId: FrameId('frame-real'),
+      pictureId: PictureId.first(FrameId('frame-real')),
     );
 
     await tester.pumpWidget(
@@ -102,7 +102,7 @@ void main() {
     final view = tester.widget<InteractiveBrushEditCanvasView>(
       find.byType(InteractiveBrushEditCanvasView),
     );
-    expect(view.frameId, const FrameId('frame-real'));
+    expect(view.pictureId.cel, const FrameId('frame-real'));
     expect(view.editable, isTrue);
   });
 
@@ -134,8 +134,8 @@ void main() {
             .widget<InteractiveBrushEditCanvasView>(
               find.byType(InteractiveBrushEditCanvasView),
             )
-            .frameId,
-        frameKeys.first.frameId,
+            .pictureId.cel,
+        frameKeys.first.pictureId.cel,
       );
       expect(
         find.byKey(const ValueKey<String>('brush-frame-1-button')),
@@ -167,7 +167,7 @@ void main() {
       trackId: TrackId('track-real'),
       cutId: CutId('cut-real'),
       layerId: LayerId('layer-real'),
-      frameId: FrameId('frame-real'),
+      pictureId: PictureId.first(FrameId('frame-real')),
     );
 
     await tester.pumpWidget(
@@ -183,7 +183,7 @@ void main() {
           .widget<InteractiveBrushEditCanvasView>(
             find.byType(InteractiveBrushEditCanvasView),
           )
-          .frameId,
+          .pictureId.cel,
       const FrameId('frame-real'),
     );
   });
@@ -196,7 +196,7 @@ void main() {
       trackId: TrackId('track-real'),
       cutId: CutId('cut-real'),
       layerId: LayerId('layer-real'),
-      frameId: FrameId('frame-real'),
+      pictureId: PictureId.first(FrameId('frame-real')),
     );
 
     await tester.pumpWidget(
@@ -244,14 +244,14 @@ void main() {
       trackId: TrackId('track-real'),
       cutId: CutId('cut-real'),
       layerId: LayerId('layer-real'),
-      frameId: FrameId('frame-a'),
+      pictureId: PictureId.first(FrameId('frame-a')),
     );
     const frameB = BrushFrameKey(
       projectId: ProjectId('project-real'),
       trackId: TrackId('track-real'),
       cutId: CutId('cut-real'),
       layerId: LayerId('layer-real'),
-      frameId: FrameId('frame-b'),
+      pictureId: PictureId.first(FrameId('frame-b')),
     );
     const frames = [frameA, frameB];
 
@@ -270,7 +270,7 @@ void main() {
         tester.widget<InteractiveBrushEditCanvasView>(
           find.byType(InteractiveBrushEditCanvasView),
         );
-    expect(view().frameId, const FrameId('frame-a'));
+    expect(view().pictureId.cel, const FrameId('frame-a'));
     final elementBefore = tester.element(
       find.byType(InteractiveBrushEditCanvasView),
     );
@@ -286,7 +286,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(view().frameId, const FrameId('frame-b'));
+    expect(view().pictureId.cel, const FrameId('frame-b'));
     // R13-2: the stable key keeps the ELEMENT alive across cel flips — the
     // view resets in place instead of remounting (the flip hitch).
     expect(
@@ -309,6 +309,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(view().frameId, const FrameId('frame-a'));
+    expect(view().pictureId.cel, const FrameId('frame-a'));
   });
 }

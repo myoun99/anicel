@@ -1,4 +1,7 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/ui/canvas/landed_now.dart';
 import 'package:anicel/src/ui/canvas/view_hand.dart';
 import 'package:anicel/src/ui/session/live_stroke_landing.dart';
 
@@ -67,14 +70,14 @@ void main() {
   test('a save still lands the pen of the view that replaced another', () {
     final landing = LiveStrokeLanding();
     final landed = <String>[];
-    bool old() {
+    LandedNow old() {
       landed.add('old');
-      return true;
+      return (landed: true, coming: null);
     }
 
-    bool fresh() {
+    LandedNow fresh() {
       landed.add('new');
-      return true;
+      return (landed: true, coming: null);
     }
 
     landing.lander
@@ -82,7 +85,7 @@ void main() {
       ..up(fresh)
       ..down(old);
 
-    expect(landing.landNow(), isTrue);
+    unawaited(landing.landAll());
     expect(landed, ['new']);
   });
 }

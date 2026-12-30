@@ -5,7 +5,6 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../input/control_press_claim.dart';
 import '../input/wheel_law.dart';
-import '../text/full_width_numerals.dart' show halfWidthDigitsOnly;
 import '../text/readout_text.dart' show ReadoutPart, readoutParts;
 import '../theme/app_theme.dart' show AppColors;
 import '../theme/disabled_ink.dart';
@@ -61,7 +60,6 @@ class DragValueLabel extends StatefulWidget {
     this.width = 48,
     this.tooltip,
     this.textStyle,
-    this.inputKeyValue,
     this.textAlign = TextAlign.center,
     this.enabled = true,
     this.onOperationStart,
@@ -100,7 +98,6 @@ class DragValueLabel extends StatefulWidget {
     this.name,
     this.unitsPerPixel = 1.0,
     this.tooltip,
-    this.inputKeyValue,
     this.enabled = true,
     this.onOperationStart,
     this.onOperationEnd,
@@ -141,7 +138,7 @@ class DragValueLabel extends StatefulWidget {
   /// Whether the typed value is a whole number with no sign: the number
   /// pad's − and . are dark ([NumberPadKeys]), and its field takes digits
   /// alone (full-width ones converted) on the keyboard's number pad
-  /// ([halfWidthDigitsOnly]). The readouts that type a sign or a point
+  /// ([typeOnTheNumberPad]). The readouts that type a sign or a point
   /// leave it false.
   final bool digitsOnly;
 
@@ -181,10 +178,6 @@ class DragValueLabel extends StatefulWidget {
   /// pencil, `keyValue`-step-up / -down its steps, `keyValue`-input its
   /// field.
   final String keyValue;
-
-  /// Overrides the inline editor's key (hosts with pre-existing key
-  /// contracts); defaults to `keyValue`-input.
-  final String? inputKeyValue;
 
   /// The resting readout ('90%', '-15°', …).
   final String text;
@@ -255,23 +248,19 @@ class _DragValueLabelState extends State<DragValueLabel> {
   /// `37`.
   String get _seed => _part?.number ?? widget.text;
 
-  /// The pencil: the number pad, anchored under the readout ([showNumberPad],
-  /// I-134), the readout's frame typed while it is open.
+  /// The pencil: the number pad, anchored under the readout
+  /// ([typeOnTheNumberPad], I-134), the readout's frame typed while it is
+  /// open.
   Future<void> _beginEdit() async {
     setState(() => _editing = true);
-    await showNumberPad(
+    await typeOnTheNumberPad(
       context,
       keyValue: widget.keyValue,
-      initialText: _seed,
+      text: _seed,
       keys: (
         minus: widget.signed && !widget.digitsOnly,
         point: !widget.digitsOnly,
       ),
-      fieldKey: ValueKey<String>(
-        widget.inputKeyValue ?? '${widget.keyValue}-input',
-      ),
-      keyboardType: widget.digitsOnly ? TextInputType.number : null,
-      inputFormatters: widget.digitsOnly ? halfWidthDigitsOnly : null,
       onSubmit: _commitEdit,
     );
     if (mounted) {

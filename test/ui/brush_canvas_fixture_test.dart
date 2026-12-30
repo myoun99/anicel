@@ -6,7 +6,7 @@ void main() {
     final frameKeys = BrushCanvasFixture.createFrameKeys();
 
     expect(frameKeys, hasLength(3));
-    expect(frameKeys.map((key) => key.frameId.value), [
+    expect(frameKeys.map((key) => key.pictureId.cel.value), [
       'frame-1',
       'frame-2',
       'frame-3',

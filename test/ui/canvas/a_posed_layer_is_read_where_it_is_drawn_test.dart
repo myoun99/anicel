@@ -189,7 +189,7 @@ void main() {
               trackId: TrackId('pl-track'),
               cutId: CutId('pl-cut'),
               layerId: paint,
-              frameId: paintCel,
+              pictureId: PictureId.first(paintCel),
             ),
           );
       final size = surface.canvasSize;

@@ -329,6 +329,8 @@ fn a_stroke_asked_nothing_lands_nothing() {
 // 🔬A launch's first stroke on the Surface took a block of wgpu's allocator
 // more for its pages, and its screen 61 ms (검증/서피스 2026-12-16): they
 // are made apart, as the pool's are, and the allocator names none of them.
+// Wherever that is one of blocks, D3D12's and Vulkan's: Metal's has no report.
+#[cfg(any(windows, target_os = "android", target_os = "linux"))]
 #[test]
 fn a_strokes_pages_are_made_apart_from_wgpus_allocator() {
     let f = fixture();

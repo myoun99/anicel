@@ -68,6 +68,7 @@ FxPluginDescription fxPluginDescriptionOf(
   String vendor = 'Test',
   String version = '1',
   List<Object?> params = const [],
+  List<Object?>? groups,
 }) => FxPluginDescription.fromJson({
   'spec': FxPluginDescription.specVersion,
   'id': id,
@@ -75,5 +76,6 @@ FxPluginDescription fxPluginDescriptionOf(
   'vendor': vendor,
   'version': version,
   'can': ['gpu'],
+  'groups': ?groups,
   'params': params,
 })!;

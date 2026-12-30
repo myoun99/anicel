@@ -3,11 +3,36 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-/// [job] run on a worker isolate ([Isolate.run]) — or, while
+import 'turns.dart';
+import 'worker_count.dart';
+
+/// The turns every worker of the app takes, whoever starts it — the screen
+/// has a seat because they leave it one ([workerSeats]).
+final Turns _seats = Turns(workerSeats);
+
+/// [job] run on a worker isolate ([onAnIsolateOfItsOwn]) — or, while
 /// [debugWorkersRunHere], on this one: the same job either way, answered
 /// through a future either way, so the ORDER a caller sees is the same.
 Future<T> onAWorker<T>(FutureOr<T> Function() job) =>
-    debugWorkersRunHere ? Future<T>.sync(job) : Isolate.run(job);
+    debugWorkersRunHere ? Future<T>.sync(job) : onAnIsolateOfItsOwn(job);
+
+/// [job] on an isolate of its own once there is a seat for it — the one
+/// place a job is given one. A test's too, [debugWorkersRunHere] or not:
+/// for a job whose own isolate is part of what it does.
+///
+/// ⛔A job that waits for THIS isolate asks it through [onAWorkerAsking], or
+/// is answered through [whileAWorkerWaits]: one that sat on while an answer
+/// was made that takes a worker itself would keep the seat it waits for.
+Future<T> onAnIsolateOfItsOwn<T>(
+  FutureOr<T> Function() job, {
+  String? debugName,
+}) => _seats.run(() => Isolate.run(job, debugName: debugName));
+
+/// [answer], made on this isolate for a worker that waits for it: the
+/// worker has nothing to run till it hears, so its seat is another's
+/// meanwhile, and it has one again before this answers.
+Future<T> whileAWorkerWaits<T>(Future<T> Function() answer) =>
+    _seats.lend(answer);
 
 /// [job] on a worker ([onAWorker]), handed a `report` that tells
 /// [onProgress] — on THIS isolate — how far it is, as 0–1.
@@ -42,7 +67,7 @@ Future<T> onAWorkerReporting<T>(
     }
   });
   try {
-    return await Isolate.run(_reportingInto(heard.sendPort, job));
+    return await onAnIsolateOfItsOwn(_reportingInto(heard.sendPort, job));
   } finally {
     heard.close();
   }
@@ -93,14 +118,19 @@ Future<T> onAWorkerAsking<Q, A extends Object, T>(
   asked.listen((message) async {
     final (question, reply) = message as (Q, SendPort);
     try {
-      reply.send(await answer(question));
+      reply.send(switch (answer(question)) {
+        final Future<A> later => await whileAWorkerWaits(() => later),
+        final now => now,
+      });
     } on Object catch (error, stack) {
       refused = (error, stack);
       reply.send(null);
     }
   });
   try {
-    return await Isolate.run(_askingInto<Q, A, T>(asked.sendPort, job));
+    return await onAnIsolateOfItsOwn(
+      _askingInto<Q, A, T>(asked.sendPort, job),
+    );
   } on Object {
     if (refused case (final error, final stack)) {
       Error.throwWithStackTrace(error, stack);

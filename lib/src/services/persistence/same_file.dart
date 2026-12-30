@@ -45,3 +45,29 @@ bool namesTheSameFile(String a, String b, {bool? backslashSeparates}) {
     return false;
   }
 }
+
+/// Whether a file written at [target] is written over [original]'s bytes:
+/// the two name one file ([namesTheSameFile]), or lead to one through a
+/// link, whatever either is called.
+///
+/// Asked before anything is opened to be written — opening it empties it.
+/// ⛔Where the disk will not say, this throws: a guess would write over an
+/// original, or say of a file that did not come out that it did.
+bool writesOver(String target, {required String original}) {
+  if (namesTheSameFile(target, original)) {
+    return true;
+  }
+  return File(target).existsSync() &&
+      File(original).existsSync() &&
+      FileSystemEntity.identicalSync(_ledTo(target), _ledTo(original));
+}
+
+/// Where [path] leads, its links followed — [path] itself on a volume that
+/// does not say.
+String _ledTo(String path) {
+  try {
+    return File(path).resolveSymbolicLinksSync();
+  } on FileSystemException {
+    return path;
+  }
+}

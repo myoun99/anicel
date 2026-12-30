@@ -20,6 +20,7 @@ import 'ellipsis_text.dart';
 import 'keyboard_press.dart';
 import 'press_outside_closes.dart';
 import 'rail_glyph_button.dart';
+import 'rows_built_as_seen.dart';
 import 'swatch_dot.dart';
 
 /// One entry of a [showPanelFlyout] list.
@@ -749,7 +750,7 @@ Future<bool?> _showFlyout(
   // The entry heights are fixed (32/24/6 + the menu's 8+8 padding), so the
   // flyout's height is known before layout.
   final estimatedHeight = entries.fold(
-    16.0,
+    2 * _listPadding,
     (sum, entry) => sum + _entryHeight(entry),
   );
   final anchorTopLeft = button.localToGlobal(anchor.topLeft, ancestor: overlay);
@@ -868,6 +869,20 @@ Future<bool?> _showFlyout(
     ),
   );
 
+  PopupMenuItem<PanelFlyoutItem> commandRow(PanelFlyoutItem entry) =>
+      _commandRow(entry, (
+        open: open,
+        pointing: pointing,
+        bindings: bindings,
+        onAction: pressAction,
+      ));
+  // What of the list the window shows at once, at the most: Material lays
+  // its menu this far inside the overlay.
+  final listWindow =
+      overlay.size.height -
+      2 * _SubmenuLayer._screenMargin -
+      MediaQuery.paddingOf(anchorContext).vertical;
+
   final menuFuture = showMenu<PanelFlyoutItem>(
     context: anchorContext,
     position: position,
@@ -878,8 +893,8 @@ Future<bool?> _showFlyout(
       // F-712: the list closes on a press outside it the moment the press
       // comes down — a drag as much as a click.
       const _PressOutsideEntry(),
-      for (final entry in shown)
-        switch (entry) {
+      for (final (:run, :above) in _runsOf(shown))
+        switch (run.first) {
           PanelFlyoutHeader(:final label, :final action) =>
             PopupMenuItem<PanelFlyoutItem>(
               // By its command's key, where it carries one: the seat a test
@@ -918,18 +933,23 @@ Future<bool?> _showFlyout(
           // list. The CHILD still gets the pointer — a disabled
           // PopupMenuItem only drops its own handler, and its
           // GestureDetector hit-tests children before itself.
-          PanelFlyoutRow(:final height) =>
+          final PanelFlyoutRow entry =>
             PopupMenuItem<PanelFlyoutItem>(
               key: ValueKey<String>(entry.keyValue),
               enabled: false,
-              height: height,
+              height: entry.height,
               child: _knobsBody(entry),
             ),
           // Disabled for the reason a knob row is: the rows take no tap and
           // never close the list — their commands do the work, at once.
-          PanelFlyoutLiveRows(:final listenable, :final rows, :final foot) =>
+          PanelFlyoutLiveRows(
+            :final keyValue,
+            :final listenable,
+            :final rows,
+            :final foot,
+          ) =>
             PopupMenuItem<PanelFlyoutItem>(
-              key: ValueKey<String>(entry.keyValue),
+              key: ValueKey<String>(keyValue),
               enabled: false,
               height: flyoutRowHeight,
               padding: EdgeInsets.zero,
@@ -980,53 +1000,20 @@ Future<bool?> _showFlyout(
                 ),
               ),
             ),
-          PanelFlyoutItem() => PopupMenuItem<PanelFlyoutItem>(
-            key: ValueKey<String>(entry.keyValue),
-            value: entry,
-            // 🚨★★★A ROW WITH A SUBMENU TAKES NO SELECTION — its tap OPENS
-            // the child, exactly as hovering does.
-            //
-            // 유저 2026-08-27 talked themselves through both shapes: first
-            // 「레이아웃 › 버튼 클릭하면 레이아웃 아가리로서 작동하도록」, then
-            // 「**아니다 그러면 호버없는 터치에서 불가능하니까 하지말자.**
-            // 추가팝오버 있는거 클릭하면 **그냥 호버랑 같은기능** 되도록」 —
-            // a finger has no hover, so if the tap picked 소재 the child
-            // would be unreachable on a tablet. 소재 lives inside the child,
-            // where a finger can get to it.
-            //
-            // A SPLIT row ([PanelFlyoutItem.splits]) takes it on its body,
-            // on the body's own ink ([_pickedOnItsOwnInk]); its ▸ end is the
-            // opener ([_HoverReporter]). 🗣️F-682 (유저 2026-12-10): 「실행쪽
-            // 버튼에 호버해도 상세표시쪽 버튼도 호버색 바뀌는데, 호버한
-            // 버튼만 제대로 심플하게 호버색되도록」 — this item's ink lay
-            // over the whole row, its ▸ end with it.
-            enabled: entry.enabled && entry.submenuBuilder == null,
-            height: flyoutRowHeight,
-            // ⛔The row pads itself, from the INSIDE. `PopupMenuItem`'s own
-            // padding would sit outside the ink, so a lit row would stop
-            // short of the menu's edge — and on a submenu row, where the ink
-            // is this widget's rather than Material's, the hit area would
-            // stop there too (유저 2026-08-29: 「버튼이 작은거같은데」).
-            padding: EdgeInsets.zero,
-            // EVERY row reports where the pointer is, including the ones
-            // with no child: entering a plain row is what CLOSES an open
-            // submenu, which is the half that was missing.
-            child: _undimmedIfSplit(
-              entry,
-              _HoverReporter(
-                entry: entry,
-                open: open,
-                pointing: pointing,
-                depth: 0,
-                child: _warnedBelow(
-                  entry,
-                  _topRowBody(
-                    entry,
-                    _rowFace(entry, bindings: bindings, onAction: pressAction),
-                  ),
-                ),
-              ),
-            ),
+          // A run of command rows is built where it shows; one with a
+          // warning is as tall as its sentence, and stands alone.
+          final PanelFlyoutItem item when item.warning != null => commandRow(
+            item,
+          ),
+          PanelFlyoutItem() => _RunOfRows(
+            [
+              for (final entry in run) entry as PanelFlyoutItem,
+            ],
+            above: above,
+            whole: estimatedHeight,
+            window: listWindow,
+            bindings: bindings,
+            rowOf: commandRow,
           ),
         },
     ],
@@ -1074,6 +1061,177 @@ Future<bool?> _showFlyout(
     picked?.onSelected?.call();
   }
   return action != null || picked != null;
+}
+
+/// What a row of an open list tells of itself to the list: the levels open
+/// beside it, where the pointer is, the keys its command answers to, and a
+/// press on the row's own action.
+typedef _ListOfRows = ({
+  ValueNotifier<List<_OpenSubmenu>> open,
+  _Pointing pointing,
+  EditorShortcutBindings? bindings,
+  ValueChanged<PanelFlyoutRowAction> onAction,
+});
+
+/// A command row of the top [list] as Material's menu takes it.
+PopupMenuItem<PanelFlyoutItem> _commandRow(
+  PanelFlyoutItem entry,
+  _ListOfRows list,
+) => PopupMenuItem<PanelFlyoutItem>(
+  key: ValueKey<String>(entry.keyValue),
+  value: entry,
+  // 🚨★★★A ROW WITH A SUBMENU TAKES NO SELECTION — its tap OPENS
+  // the child, exactly as hovering does.
+  //
+  // 유저 2026-08-27 talked themselves through both shapes: first
+  // 「레이아웃 › 버튼 클릭하면 레이아웃 아가리로서 작동하도록」, then
+  // 「**아니다 그러면 호버없는 터치에서 불가능하니까 하지말자.**
+  // 추가팝오버 있는거 클릭하면 **그냥 호버랑 같은기능** 되도록」 —
+  // a finger has no hover, so if the tap picked 소재 the child
+  // would be unreachable on a tablet. 소재 lives inside the child,
+  // where a finger can get to it.
+  //
+  // A SPLIT row ([PanelFlyoutItem.splits]) takes it on its body,
+  // on the body's own ink ([_pickedOnItsOwnInk]); its ▸ end is the
+  // opener ([_HoverReporter]). 🗣️F-682 (유저 2026-12-10): 「실행쪽
+  // 버튼에 호버해도 상세표시쪽 버튼도 호버색 바뀌는데, 호버한
+  // 버튼만 제대로 심플하게 호버색되도록」 — this item's ink lay
+  // over the whole row, its ▸ end with it.
+  enabled: entry.enabled && entry.submenuBuilder == null,
+  height: flyoutRowHeight,
+  // ⛔The row pads itself, from the INSIDE. `PopupMenuItem`'s own
+  // padding would sit outside the ink, so a lit row would stop
+  // short of the menu's edge — and on a submenu row, where the ink
+  // is this widget's rather than Material's, the hit area would
+  // stop there too (유저 2026-08-29: 「버튼이 작은거같은데」).
+  padding: EdgeInsets.zero,
+  // EVERY row reports where the pointer is, including the ones
+  // with no child: entering a plain row is what CLOSES an open
+  // submenu, which is the half that was missing.
+  child: _undimmedIfSplit(
+    entry,
+    _HoverReporter(
+      entry: entry,
+      open: list.open,
+      pointing: list.pointing,
+      depth: 0,
+      child: _warnedBelow(
+        entry,
+        _topRowBody(
+          entry,
+          _rowFace(
+            entry,
+            bindings: list.bindings,
+            onAction: list.onAction,
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+/// What Material's menu keeps above its first row and under its last.
+const double _listPadding = 8;
+
+/// [entries] as the list lays them, each with how much of the list stands
+/// above it: command rows of one height that follow one another are one run
+/// ([_RunOfRows]), and every other entry stands alone.
+List<({List<PanelFlyoutEntry> run, double above})> _runsOf(
+  List<PanelFlyoutEntry> entries,
+) {
+  bool runs(PanelFlyoutEntry entry) =>
+      entry is PanelFlyoutItem && entry.warning == null;
+  final all = <({List<PanelFlyoutEntry> run, double above})>[];
+  var above = _listPadding;
+  for (final entry in entries) {
+    if (runs(entry) && all.isNotEmpty && runs(all.last.run.first)) {
+      all.last.run.add(entry);
+    } else {
+      all.add((run: [entry], above: above));
+    }
+    above += _entryHeight(entry);
+  }
+  return all;
+}
+
+/// Command rows that follow one another in the top list, built where the
+/// list shows them ([RowsBuiltAsSeen]) — a list longer than the window
+/// opens showing its selected row.
+class _RunOfRows extends PopupMenuEntry<PanelFlyoutItem> {
+  const _RunOfRows(
+    this.rows, {
+    required this.above,
+    required this.whole,
+    required this.window,
+    required this.bindings,
+    required this.rowOf,
+  });
+
+  final List<PanelFlyoutItem> rows;
+  final double above;
+  final double whole;
+  final double window;
+  final EditorShortcutBindings? bindings;
+  final Widget Function(PanelFlyoutItem entry) rowOf;
+
+  @override
+  double get height => rows.length * flyoutRowHeight;
+
+  @override
+  bool represents(PanelFlyoutItem? value) => rows.contains(value);
+
+  /// The rows none of the others is wider than: of those that carry the
+  /// same beside their names, the one of the longest name. A row with a
+  /// mark or a knob of its caller's own is asked itself.
+  Iterable<int> _widest(BuildContext context) {
+    final alike = <Object, List<int>>{};
+    for (final (index, row) in rows.indexed) {
+      final its = row.glyph != null || row.knob != null
+          ? index
+          : (
+              row.icon != null,
+              row.swatch?.isPair,
+              row.readout,
+              shortcutKeys(bindings, row.shortcuts),
+              row.checked != null,
+              row.actions.length,
+              row.submenuBuilder != null,
+              row.splits,
+            );
+      (alike[its] ??= []).add(index);
+    }
+    final measure = TextMeasure(
+      context,
+      (PopupMenuTheme.of(context).labelTextStyle?.resolve(const {}) ??
+              Theme.of(context).textTheme.labelLarge)
+          ?.copyWith(fontSize: _rowFontSize),
+    );
+    return [
+      for (final its in alike.values)
+        its[measure.widestOf([for (final at in its) rows[at].label])],
+    ];
+  }
+
+  @override
+  State<_RunOfRows> createState() => _RunOfRowsState();
+}
+
+class _RunOfRowsState extends State<_RunOfRows> {
+  @override
+  Widget build(BuildContext context) {
+    final rows = widget.rows;
+    final selected = rows.indexWhere((row) => row.selected);
+    return RowsBuiltAsSeen(
+      count: rows.length,
+      extent: flyoutRowHeight,
+      above: widget.above,
+      whole: widget.whole,
+      window: widget.window,
+      shows: selected < 0 ? null : selected,
+      widest: widget._widest,
+      builder: (context, index) => widget.rowOf(rows[index]),
+    );
+  }
 }
 
 /// [anchor] — the press, a rect no wider than a point — moved a hair off the
@@ -1406,6 +1564,9 @@ Widget _rowFace(
     ),
   ),
 );
+
+/// How large a row's name is written.
+const double _rowFontSize = 12;
 
 const EdgeInsets flyoutRowPadding = EdgeInsets.symmetric(horizontal: 16);
 
@@ -2004,7 +2165,7 @@ Widget _itemBody(
         // they like. (No `softWrap: false` beside it: the last line
         // an ellipsis ends is filled to its edge either way — measured.)
         maxLines: 1,
-        style: TextStyle(fontSize: 12, color: _inkFor(entry)),
+        style: TextStyle(fontSize: _rowFontSize, color: _inkFor(entry)),
       ),
     ),
     if (entry.readout case final readout?) ...[

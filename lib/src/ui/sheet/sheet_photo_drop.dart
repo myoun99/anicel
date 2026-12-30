@@ -8,7 +8,6 @@ import '../../models/canvas_viewport.dart';
 import '../../models/media_asset.dart';
 import '../../models/media_reference.dart';
 import '../../models/sheet_marks.dart' show SheetInkPlacement;
-import '../../services/cache_invalidation_executor.dart';
 import '../../services/commands/cel_photo_edit_command.dart';
 import '../../services/import/raster_cel_import.dart' show fitPose;
 import '../../services/media/media_facts.dart';
@@ -74,7 +73,6 @@ class SheetPhotoDrop extends StatefulWidget {
     required this.windows,
     required this.viewport,
     this.beforeLanding,
-    this.cacheInvalidationSink,
   });
 
   final EditorSessionManager session;
@@ -93,7 +91,6 @@ class SheetPhotoDrop extends StatefulWidget {
   /// lacks is made, in the photo's own undo step: the hook a stroke's
   /// landing calls ([SheetInkLayer]), the same one (the conte's block).
   final ValueChanged<SheetWindow>? beforeLanding;
-  final CacheInvalidationSink? cacheInvalidationSink;
 
   @override
   State<SheetPhotoDrop> createState() => _SheetPhotoDropState();
@@ -179,9 +176,7 @@ class _SheetPhotoDropState extends State<SheetPhotoDrop> {
           context,
           session: widget.session,
           ink: widget.ink,
-          plane: null,
-          key: window.key,
-          cacheInvalidationSink: widget.cacheInvalidationSink,
+          window: window,
         )) {
       return;
     }
@@ -200,7 +195,6 @@ class _SheetPhotoDropState extends State<SheetPhotoDrop> {
           paper: paper,
         ),
         historyManager: history,
-        cacheInvalidationSink: widget.cacheInvalidationSink,
       );
     });
   }

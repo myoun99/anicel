@@ -5,36 +5,36 @@ import 'tile_coord.dart';
 class LayerTileCacheKey {
   const LayerTileCacheKey({
     required this.layerId,
-    required this.frameId,
+    required this.pictureId,
     required this.tileCoord,
   });
 
   final LayerId layerId;
-  final FrameId frameId;
+  final PictureId pictureId;
   final TileCoord tileCoord;
 
   LayerTileCacheKey copyWith({
     LayerId? layerId,
-    FrameId? frameId,
+    PictureId? pictureId,
     TileCoord? tileCoord,
   }) {
     return LayerTileCacheKey(
       layerId: layerId ?? this.layerId,
-      frameId: frameId ?? this.frameId,
+      pictureId: pictureId ?? this.pictureId,
       tileCoord: tileCoord ?? this.tileCoord,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'layerId': layerId.toJson(),
-    'frameId': frameId.toJson(),
+    'pictureId': pictureId.spelling,
     'tileCoord': tileCoord.toJson(),
   };
 
   factory LayerTileCacheKey.fromJson(Map<String, dynamic> json) {
     return LayerTileCacheKey(
       layerId: LayerId.fromJson(json['layerId'] as Map<String, dynamic>),
-      frameId: FrameId.fromJson(json['frameId'] as Map<String, dynamic>),
+      pictureId: PictureId.read(json['pictureId']),
       tileCoord: TileCoord.fromJson(json['tileCoord'] as Map<String, dynamic>),
     );
   }
@@ -44,14 +44,14 @@ class LayerTileCacheKey {
       identical(this, other) ||
       other is LayerTileCacheKey &&
           other.layerId == layerId &&
-          other.frameId == frameId &&
+          other.pictureId == pictureId &&
           other.tileCoord == tileCoord;
 
   @override
-  int get hashCode => Object.hash(layerId, frameId, tileCoord);
+  int get hashCode => Object.hash(layerId, pictureId, tileCoord);
 
   @override
   String toString() =>
-      'LayerTileCacheKey(layerId: $layerId, frameId: $frameId, '
+      'LayerTileCacheKey(layerId: $layerId, pictureId: $pictureId, '
       'tileCoord: $tileCoord)';
 }

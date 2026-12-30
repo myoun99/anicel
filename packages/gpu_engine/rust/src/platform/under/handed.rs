@@ -41,6 +41,19 @@ impl ReadBeneath {
 /// besides the one that is seen two go up before the compositor's next.
 pub(super) const SURFACES_MORE: u32 = 1;
 
+/// None is laid over the picture here: a brush's outline is Flutter's.
+pub enum Over {}
+
+impl Over {
+    pub(super) fn lays(&self, _: &Engine, _: &[u8], _: (u32, u32)) -> Option<()> {
+        match *self {}
+    }
+
+    pub(super) fn stands(&self, _: Option<(i32, i32)>) -> bool {
+        match *self {}
+    }
+}
+
 /// How many pictures the compositor had in a frame of its own, and who is to
 /// be told once it had as many ([`Under::look`]).
 #[derive(Default)]
@@ -93,7 +106,7 @@ impl Under {
     /// ⚠️Before whoever asks for a done behind this is told of it
     /// ([`Engine::done_then`]), and so before the app lays a hole over it.
     pub(super) fn show(&mut self, engine: &Engine, surface: &Surface, at: (i32, i32)) -> Option<()> {
-        let Some(buffer) = NonNull::new(surface.shared.raw()) else {
+        let Some(buffer) = NonNull::new(surface.raw()) else {
             return fail("a surface with no buffer to hand over".to_owned());
         };
         // SAFETY: the surface's own, live through this.
@@ -165,6 +178,12 @@ impl Under {
         if let Some(came) = due {
             came.to(true);
         }
+    }
+}
+
+impl Under {
+    pub(super) fn over(&self, _: &Engine) -> Option<Over> {
+        fail("this platform lays nothing over the picture beneath the window".to_owned())
     }
 }
 

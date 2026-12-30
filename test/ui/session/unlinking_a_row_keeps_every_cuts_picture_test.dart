@@ -69,7 +69,7 @@ void main() {
     required Map<CutId, LayerId> rows,
     required FrameId cel,
   }) => s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-    s.brushFrameKeyForCut(cutOf(s, id), rows[id]!, cel),
+    s.brushFrameKeyForCut(cutOf(s, id), rows[id]!, PictureId.first(cel)),
   );
 
   for (final (unlinked, which) in [

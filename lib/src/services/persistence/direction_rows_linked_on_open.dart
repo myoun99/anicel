@@ -179,10 +179,20 @@ class _DirectionRows {
     final targetSide = _rows.sideOf(into);
     final bank = _BankJoined(
       origin,
-      (drawing) => _rows.keptKeyOf(originSide, origin.id, drawing),
+      // The one picture a cel had: this reads files of before 43, and a cel
+      // holds layers since 47.
+      (drawing) => _rows.keptKeyOf(
+        originSide,
+        origin.id,
+        PictureId.first(drawing),
+      ),
     );
     for (final frame in target.frames) {
-      final key = _rows.keptKeyOf(targetSide, target.id, frame.id);
+      final key = _rows.keptKeyOf(
+        targetSide,
+        target.id,
+        PictureId.first(frame.id),
+      );
       final picture = _shows(key) ? key : null;
       final one = _theOneOf(bank.alike(frame), picture, bank.at);
       if (one != null) {

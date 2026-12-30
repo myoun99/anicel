@@ -54,14 +54,18 @@ void main() {
 
   void paint(EditorSessionManager s, LayerId row, FrameId cel, int shade) =>
       s.renderCaches.brushFrameStore.storeBakedSurface(
-        s.brushFrameKeyForCut(s.requireActiveCut, row, cel),
+        s.brushFrameKeyForCut(s.requireActiveCut, row, PictureId.first(cel)),
         ink(s, shade),
       );
 
   int? shadeOf(EditorSessionManager s, LayerId row, FrameId cel) => s
       .renderCaches
       .brushFrameStore
-      .bakedSurfaceOrNull(s.brushFrameKeyForCut(s.requireActiveCut, row, cel))
+      .bakedSurfaceOrNull(s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        row,
+        PictureId.first(cel),
+      ))
       ?.tiles
       .values
       .firstOrNull

@@ -40,7 +40,7 @@ const _dataModeKey = ValueKey<String>('timesheet-data-mode-toggle-button');
 const _prevKey = ValueKey<String>('timesheet-previous-page-button');
 const _nextKey = ValueKey<String>('timesheet-next-page-button');
 const _pageLabelKey = ValueKey<String>('timesheet-page-readout');
-const _pageInputKey = ValueKey<String>('timesheet-page-input');
+const _pageInputKey = ValueKey<String>('timesheet-page-readout-input');
 
 TimesheetDocument _document({int duration = _twoPageDuration}) {
   return TimesheetDocument.fromCut(

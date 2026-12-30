@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart'
     show CelUnreadableNow;
@@ -41,7 +42,11 @@ import 'cels_parked_cold.dart';
       for (final each in track.cuts) {
         for (final layer in each.layers) {
           for (final frame in layer.frames) {
-            final key = s.brushFrameKeyForCut(each, layer.id, frame.id);
+            final key = s.brushFrameKeyForCut(
+              each,
+              layer.id,
+              PictureId.first(frame.id),
+            );
             if (store.bakedSurfaceOrNull(key) case final surface?) {
               parked[key] = surface;
             }
@@ -53,7 +58,9 @@ import 'cels_parked_cold.dart';
   final key = s.brushFrameKeyForCut(
     cut,
     row,
-    cut.layers.firstWhere((layer) => layer.id == row).frames.first.id,
+    PictureId.first(
+      cut.layers.firstWhere((layer) => layer.id == row).frames.first.id,
+    ),
   );
   expect(parked, contains(key), reason: '⛔premise: the row holds a cel');
   parkCold(store, parked);

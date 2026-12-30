@@ -835,10 +835,11 @@ Future<void> _askToMoveRefs(
 typedef _MovesRefs = Future<void> Function(Map<int, AnicelRelocation> moved);
 
 /// The session's half of [_MoveRefs]: answered once [move] is done — or
-/// throws.
+/// throws. The writer's seat is another's till then ([whileAWorkerWaits]):
+/// what the refs wait for may be a cel's read, whose worker takes one.
 Future<void> _answered(_MoveRefs asked, _MovesRefs? move) async {
   try {
-    await move?.call(asked.moved);
+    await whileAWorkerWaits(() async => move?.call(asked.moved));
   } finally {
     asked.reply.send(null);
   }
@@ -1832,7 +1833,7 @@ class AnicelFileService {
       onProgress,
       onStretch: onStretch,
       onMoveRefs: onMoveRefs,
-      (port) => Isolate.run(() => _recordingWrites(() async {
+      (port) => onAnIsolateOfItsOwn(() => _recordingWrites(() async {
         final sound = _layoutSafeToAppendOnto(
           filePath: filePath,
           cleanRefsToVerify: cleanRefsToVerify,
@@ -2427,7 +2428,7 @@ class AnicelFileService {
     return _reportingProgress(
       onProgress,
       onStretch: onStretch,
-      (port) => Isolate.run(() {
+      (port) => onAnIsolateOfItsOwn(() {
         // One pass here, unlike the append path above — this writer patches
         // the CRC by seeking back rather than pre-reading.
         //
@@ -2647,6 +2648,34 @@ class AnicelFileService {
     }
   });
 
+  /// The project in [filePath] as its document says it — none of its cels
+  /// and its media, which nobody asked for.
+  Future<Project> projectIn(String filePath) => onAWorker(() {
+    final raf = AppFile.openSync(filePath);
+    try {
+      return _documentIn(
+        raf,
+        _projectEntryOf(readAnicelZipLayoutOf(raf)),
+      ).project;
+    } finally {
+      raf.closeSync();
+    }
+  });
+
+  static AnicelZipEntry _projectEntryOf(AnicelZipLayout layout) =>
+      layout.projectEntry() ??
+      (throw const FormatException('Not an Anicel project (.anicel).'));
+
+  static AnicelProjectDocument _documentIn(
+    AppFile raf,
+    AnicelZipEntry entry,
+  ) => decodeAnicelProjectDocument(
+    decodeAnicelProjectEntryBytes(
+      entry.name,
+      raf.readAtSync(entry.dataOffset, entry.length),
+    ),
+  );
+
   /// Opens [filePath].
   ///
   /// 🪦It took a recovery `overlayPath` to lay over the base until
@@ -2688,10 +2717,7 @@ class AnicelFileService {
         // forces down the FULL path (the incremental precondition re-parses
         // this same tail and fails) — so opening is enough to heal on save.
         final layout = readAnicelZipLayoutOf(raf);
-        final projectEntry = layout.projectEntry();
-        if (projectEntry == null) {
-          throw const FormatException('Not an Anicel project (.anicel).');
-        }
+        final projectEntry = _projectEntryOf(layout);
         final celEntries = [
           for (final entry in layout.entries)
             if (isAnicelCelEntryName(entry.name)) entry,
@@ -2717,14 +2743,7 @@ class AnicelFileService {
         // id the document does not hold — a sheet's ink, a cel no row
         // draws — is as its cel wrote it.
         final read = OneRead();
-        final document = read.reading(
-          () => decodeAnicelProjectDocument(
-            decodeAnicelProjectEntryBytes(
-              projectEntry.name,
-              raf.readAtSync(projectEntry.dataOffset, projectEntry.length),
-            ),
-          ),
-        );
+        final document = read.reading(() => _documentIn(raf, projectEntry));
         done += projectEntry.length;
         report(doneShare(done, budget));
         final cels = <BrushFrameKey, AnicelCelFileRef>{};

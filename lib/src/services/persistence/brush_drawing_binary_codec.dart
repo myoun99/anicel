@@ -386,6 +386,13 @@ List<AnicelPhotoRecord> _photoRecordsOf(List<CelPhoto> photos) => [
 /// (card `a-save-serialises-each-hot-cel-on-the-ui-isolate`, ⓑ). ⛔Not a
 /// block a batch, freed by the worker (that lane's first cut): it measured
 /// the same, and sent the allocator across isolates for it.
+///
+/// 🚨AND THIS ISOLATE WAITS FOR NO GPU TO ANSWER
+/// ([EngineTileLedger.readOnceTold]): the worker waits, the screen does not.
+/// ↩️Till 2026-12-29 each batch was read here with the GPU waited for —
+/// behind whatever else it had been handed: 🔬what the Surface's screen
+/// still stood most for as a .clip opened, whose layers are parked as they
+/// land (card opening-a-clip-stalls-the-ui-at-its-two-ends).
 Future<T> onAWorkerWithCelCopy<T>(
   Object cel,
   BitmapSurface surface,
@@ -446,8 +453,10 @@ Future<T> _onAWorkerAskingTiles<T>(
   final block = blocks<Uint8>(capacity);
   try {
     return await onAWorkerAsking<int, int, T>(
-      (first) {
-        EngineTileLedger.instance.read(
+      (first) async {
+        // Not under way as the work ends, and the block with it: the
+        // worker waits for each batch.
+        await EngineTileLedger.instance.readOnceTold(
           cel,
           tiles.sublist(first, _batchEnd(first, tiles.length)),
           block,
@@ -853,9 +862,10 @@ final class _CelBlobPress<P> {
   _CelBlobPress(
     BrushFrameKey key,
     CelParts<P> parts, {
-    required this.showsSomething,
+    required bool isKnownToShow,
   }) : _key = key,
-       _parts = parts;
+       _parts = parts,
+       _showsSomething = isKnownToShow;
 
   final BrushFrameKey _key;
   final CelParts<P> _parts;
@@ -867,10 +877,23 @@ final class _CelBlobPress<P> {
   /// isolate that has the cel, and crosses to the one that presses it.
   late final List<_StreamPiece<P>> pieces = [..._celStreamOf(_key, _parts)];
 
-  /// Handed in, for the stream holds no copy of it: a stream never needed
-  /// one — its reader decodes the picture — and the head's is the only one
-  /// there is.
-  final bool showsSomething;
+  /// What the head says of [BitmapSurface.showsSomething], for the stream
+  /// holds no copy of it: a stream never needed one — its reader decodes
+  /// the picture — and the head's is the only one there is. Handed in as far
+  /// as it is known ([BitmapSurface.isKnownToShow]), and [seenIn] the tiles
+  /// from there.
+  ///
+  /// ↩️Till 2026-12-29 the isolate that has the cel said it, and waited for
+  /// the GPU where no tile had been told its ink — with the bytes about to
+  /// be read all the same.
+  bool _showsSomething;
+
+  /// [pixels], a tile's as it is pressed.
+  void seenIn(Uint8List pixels) =>
+      _showsSomething = _showsSomething || anyInkIn(pixels);
+
+  /// [seenIn] the [bytes] at [at], where they lie.
+  void seenAt(Pointer<Uint8> at, int bytes) => seenIn(at.asTypedList(bytes));
 
   late final PayloadPress press = PayloadPress(
     pieces.fold(
@@ -891,7 +914,7 @@ final class _CelBlobPress<P> {
     AnicelCelBlob._headOfABlob(_key, press.codec, (
       canvasSize: _parts.canvasSize,
       tileSize: _parts.tileSize,
-      showsSomething: showsSomething,
+      showsSomething: _showsSomething,
       photoPaths: celPhotoPaths([
         for (final photo in _parts.photos) _photoOf(photo),
       ]),
@@ -921,12 +944,12 @@ Future<T> onAWorkerWithCelBlob<T>(
   T Function(List<Uint8List> blob) then, {
   Allocator blocks = malloc,
 }) {
-  final showsSomething = surface.showsSomething;
+  final isKnownToShow = surface.isKnownToShow;
   return _onAWorkerAskingTiles(
     key.cel,
     surface,
     (across) => _pressedAsItComes(
-      _CelBlobPress(key, across.parts, showsSomething: showsSomething),
+      _CelBlobPress(key, across.parts, isKnownToShow: isKnownToShow),
       across,
       then,
     ),
@@ -960,7 +983,9 @@ FutureOr<T> Function(Future<int> Function(int first) ask) _pressedAsItComes<T>(
             end = _batchEnd(first, cel.tileCount);
             batch = Pointer.fromAddress(await ask(first));
           }
-          blob.press.addAt(batch + (index - first) * bytes, bytes);
+          final from = (index - first) * bytes;
+          blob.press.addAt(batch + from, bytes);
+          blob.seenAt(batch + from, bytes);
       }
     }
     return then(blob.close());
@@ -1000,7 +1025,7 @@ BrushFrameKey anicelCelKeyOf(String Function() nextId) => BrushFrameKey(
   trackId: theOne(TrackId(nextId())),
   cutId: theOne(CutId(nextId())),
   layerId: theOne(LayerId(nextId())),
-  frameId: FrameId.read(nextId()),
+  pictureId: PictureId.read(nextId()),
 );
 
 /// What an open keeps of a cel's head besides its key
@@ -1237,7 +1262,7 @@ class AnicelCelBlob {
     final blob = _CelBlobPress(
       key,
       _partsOf(surface, (tile) => tile),
-      showsSomething: surface.showsSomething,
+      isKnownToShow: surface.isKnownToShow,
     );
     try {
       final left = blob.pieces.iterator;
@@ -1261,6 +1286,7 @@ class AnicelCelBlob {
       if (tiles.isNotEmpty) {
         read(tiles, (bytes) {
           blob.press.add(bytes);
+          blob.seenIn(bytes);
           upToATile();
         });
       }
@@ -1521,7 +1547,7 @@ class _ByteWriter {
     string(key.trackId.value);
     string(key.cutId.value);
     string(key.layerId.value);
-    string(key.frameId.spelling);
+    string(key.pictureId.spelling);
     celGeometry(canvasSize, tileSize);
   }
 

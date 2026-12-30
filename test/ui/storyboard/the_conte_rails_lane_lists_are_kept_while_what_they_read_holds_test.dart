@@ -417,13 +417,20 @@ void main() {
 
   pinReader(
     'the camera row',
-    (kept, ask) => kept.camera(ask.track, (
-      cut: ask.cut,
-      layer: ask.layer,
-      stood: ask.stood,
-    )),
+    (kept, ask) => kept.camera(
+      ask.track,
+      (cut: ask.cut, layer: ask.layer, stood: ask.stood),
+      ask.reads,
+    ),
     row: camera,
     readAgain: {
+      'a group of its own twirled': (ask) => (
+        track: ask.track,
+        cut: ask.cut,
+        layer: ask.layer,
+        stood: ask.stood,
+        reads: readsOf(expanded: {laneGroupKey(ask.layer.id, 'group')}),
+      ),
       'its layer': (ask) => (
         track: ask.track,
         cut: ask.cut,

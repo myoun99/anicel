@@ -9,6 +9,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
 import 'package:anicel/src/ui/timeline/layer_controls_row_facts.dart';
+import 'package:anicel/src/ui/timeline/layer_row_cel.dart';
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_hooks.dart';
@@ -79,6 +80,7 @@ void main() {
     ),
     bool hasLanes = false,
     double? mainExtent,
+    LayerRowCel? cel,
     void Function(LayerId)? onSelectLayer,
   }) => layerControlsRowFacts(
     TimelineDisplayRow.layer(row, layerIndex: 0, depth: depth),
@@ -111,9 +113,17 @@ void main() {
       axis: Axis.horizontal,
       keyPrefix: 'timeline',
       mainExtent: mainExtent,
+      cel: cel,
     ),
     fold: fold,
     hasLanes: hasLanes,
+  );
+
+  LayerRowCel celAt(double height, {bool twoLines = false}) => (
+    pictureHeight: height,
+    twoLines: twoLines,
+    wordOf: (_) => '1',
+    moves: ValueNotifier(0),
   );
 
   test('the same facts, asked again, are the same facts — and a verb is '
@@ -205,6 +215,7 @@ void main() {
     ),
     'hasLanes': () => facts(hasLanes: true),
     'mainExtent': () => facts(mainExtent: 180),
+    'cel': () => facts(cel: celAt(0)),
   };
   for (final change in changes.entries) {
     test('${change.key} is a fact the row shows — it must change the facts',
@@ -217,6 +228,16 @@ void main() {
       );
     });
   }
+
+  test('a cel taller, or on two lines, is another row — its word is not: '
+      'the row hears that itself', () {
+    expect(facts(cel: celAt(34)), facts(cel: celAt(34)));
+    expect(facts(cel: celAt(34)) == facts(cel: celAt(70)), isFalse);
+    expect(
+      facts(cel: celAt(70)) == facts(cel: celAt(70, twoLines: true)),
+      isFalse,
+    );
+  });
 
   test('language is a fact the row shows — it must change the facts', () {
     final before = facts();

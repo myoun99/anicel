@@ -129,7 +129,9 @@ void main() {
                   resolve:
                       (cut, frame, {required shownHeight, region}) =>
                           null,
-                  madeOf: (cut) => cut,
+                  // A cut's name is nothing its pictures are made of, as
+                  // the store answers.
+                  madeOf: (cut) => cut.copyWith(name: ''),
                   noticesFor: (_) => thumbnails,
                   landed: thumbnails,
                   pending: () => false,

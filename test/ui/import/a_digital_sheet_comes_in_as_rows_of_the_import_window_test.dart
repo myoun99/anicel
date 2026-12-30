@@ -449,7 +449,11 @@ void main() {
           final first = laid.layers.first;
           standUpTheCanvasOn(
             session,
-            session.brushFrameKeyForCut(laid, first.id, first.frames.first.id),
+            session.brushFrameKeyForCut(
+              laid,
+              first.id,
+              PictureId.first(first.frames.first.id),
+            ),
           );
           for (final layer in laid.layers) {
             expect(
@@ -1047,7 +1051,7 @@ void main() {
           session.brushFrameKeyForCut(
             session.requireActiveCut,
             first.id,
-            first.frames.first.id,
+            PictureId.first(first.frames.first.id),
           ),
         );
         before?.call(session);
@@ -1584,7 +1588,11 @@ void main() {
       final first = rows.first;
       standUpTheCanvasOn(
         session,
-        session.brushFrameKeyForCut(open, first.id, first.frames.first.id),
+        session.brushFrameKeyForCut(
+          open,
+          first.id,
+          PictureId.first(first.frames.first.id),
+        ),
       );
       return [
         for (final row in rows)
@@ -2160,7 +2168,11 @@ void main() {
         session.selectCut(its.id);
         standUpTheCanvasOn(
           session,
-          session.brushFrameKeyForCut(its, rowA(its).id, one.id),
+          session.brushFrameKeyForCut(
+            its,
+            rowA(its).id,
+            PictureId.first(one.id),
+          ),
         );
         expect(redOfCel(session, rowA(its).id, one.id), red, reason: number);
       }
@@ -2728,7 +2740,7 @@ void main() {
           session.brushFrameKeyForCut(
             session.requireActiveCut,
             const LayerId('row-A'),
-            const FrameId('A-1'),
+            const PictureId.first(FrameId('A-1')),
           ),
           canvasSize: session.requireActiveCut.canvasSize,
           at: CanvasPoint(x: 4, y: 4),
@@ -3020,7 +3032,7 @@ void main() {
             session.brushFrameKeyForCut(
               session.requireActiveCut,
               LayerId('row-$inked'),
-              FrameId('$inked-1'),
+              PictureId.first(FrameId('$inked-1')),
             ),
             canvasSize: session.requireActiveCut.canvasSize,
             at: CanvasPoint(x: 4, y: 4),

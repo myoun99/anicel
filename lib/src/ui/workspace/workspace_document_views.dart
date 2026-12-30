@@ -128,7 +128,10 @@ class _WorkspaceDocumentViews {
     final caches = session.renderCaches;
     _timesheetInk = TimesheetInkController(store: caches.timesheetInkStore);
     _conteInk = ConteInkController(rowStore: caches.conteInkRowStore);
-    _contePictures = ContePictureInkController(cels: caches.brushFrameStore);
+    _contePictures = ContePictureInkController(
+      cels: caches.brushFrameStore,
+      cacheInvalidationSink: caches.cacheInvalidationHub,
+    );
     _envelopeInk = CutEnvelopeInkController(store: caches.envelopeInkStore);
     _viewerInk = ViewerInkController(store: caches.viewerInkStore);
     final hold = session.projectFile.holdMediaBytes;

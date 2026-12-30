@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/layer_effect.dart';
@@ -12,6 +13,7 @@ import '../helpers/a_row_laid_on_the_engine.dart';
 import '../helpers/an_effect_sampled.dart';
 
 const _side = fourTilesSide;
+const _whole = Rect.fromLTRB(0, 0, _side + 0.0, _side + 0.0);
 
 /// Four numbers a pixel of a plane that goes on without end, of 255.
 typedef _Plane = List<double> Function(int x, int y);
@@ -50,14 +52,19 @@ void main() {
     return [r * a / 255, g * a / 255, b * a / 255, a];
   });
 
-  /// Holds [effect] over the chart to [counted], what it is to make of each
-  /// pixel: straight, of 255.
-  Future<void> isAsCounted(ResolvedLayerEffect effect, _Plane counted) async {
+  /// Holds [effect] over the chart, on [paper], to [counted], what it is to
+  /// make of each pixel: straight, of 255.
+  Future<void> isAsCounted(
+    ResolvedLayerEffect effect,
+    _Plane counted, {
+    Rect paper = _whole,
+  }) async {
     final laid = await aRowLaidOnTheEngine(
       composite,
       letters,
       aPictureOfFourTiles(everyKindOfPixel),
       [effect],
+      paper: paper,
     );
     var changed = 0;
     for (var y = 0; y < _side; y += 1) {
@@ -104,9 +111,6 @@ void main() {
       });
     }
   });
-
-  // The paper's edge stands in for what lies past it.
-  final onThePaper = _heldAtItsEdge(premultiplied);
 
   // Of OKLab's three and the alpha at once, the way they change most (Di
   // Zenzo), by Scharr's weights; four times as dark as the two sides are
@@ -162,16 +166,18 @@ void main() {
   // Lambert's cosine law over a surface that stands as high as the picture
   // is opaque, and as high again as it is bright, softened by a Gaussian as
   // far as Relief: a hard edge is forty-five degrees at a Contrast of 100,
-  // and the light thirty degrees high.
+  // and the light thirty degrees high. What lies past the paper is lit as it
+  // lies, and what is on it as if the paper's edge went on.
   test('an emboss is a grey, or the pixel, lit as a surface that stands as '
       'high as the picture is opaque and bright', () async {
-    for (final (kind, direction, relief, contrast) in [
-      (EffectKind.emboss, 45.0, 1.0, 100.0),
-      (EffectKind.emboss, 0.0, 3.0, 200.0),
-      (EffectKind.colorEmboss, 200.0, 2.5, 60.0),
+    for (final (kind, direction, relief, contrast, paper) in const [
+      (EffectKind.emboss, 45.0, 1.0, 100.0, _whole),
+      (EffectKind.emboss, 0.0, 3.0, 200.0, _whole),
+      (EffectKind.colorEmboss, 200.0, 2.5, 60.0, _whole),
       // No slope is shorter than a pixel, but as much less steep.
-      (EffectKind.emboss, 300.0, 0.4, 100.0),
-      (EffectKind.emboss, 300.0, 5.0, 0.0),
+      (EffectKind.emboss, 300.0, 0.4, 100.0, _whole),
+      (EffectKind.emboss, 300.0, 5.0, 0.0, _whole),
+      (EffectKind.emboss, 60.0, 4.0, 100.0, Rect.fromLTRB(40, 60, 180, 201)),
     ]) {
       final far = math.max(relief, 1.0);
       final reach = far.ceil();
@@ -183,12 +189,17 @@ void main() {
       List<(int, double)> round(int at) => [
         for (final (by, share) in shares) (at + by, share / all),
       ];
-      final height = _kept((x, y) {
-        final [r, g, b, a] = onThePaper(x, y);
-        return [(a + 0.2126 * r + 0.7152 * g + 0.0722 * b) / 510, 0, 0, 0];
-      });
-      final along = _kept((x, y) => _mean(height, round(x), [(y, 1)]));
-      final soft = _kept((x, y) => _mean(along, [(x, 1)], round(y)));
+      _Plane softened(_Plane picture) {
+        final height = _kept((x, y) {
+          final [r, g, b, a] = picture(x, y);
+          return [(a + 0.2126 * r + 0.7152 * g + 0.0722 * b) / 510, 0, 0, 0];
+        });
+        final along = _kept((x, y) => _mean(height, round(x), [(y, 1)]));
+        return _kept((x, y) => _mean(along, [(x, 1)], round(y)));
+      }
+
+      final onIt = softened(_heldAtItsEdge(premultiplied, paper));
+      final offIt = softened(premultiplied);
       final edge = (shares[reach].$2 + shares[reach + 1].$2) / all / 2;
       final steep = contrast / 100 * math.min(relief, 1) / edge;
       final way = direction * math.pi / 180;
@@ -199,6 +210,7 @@ void main() {
             'embossContrast': contrast,
           }), (x, y) {
         final own = straight(x, y);
+        final soft = paper.contains(Offset(x + 0.0, y + 0.0)) ? onIt : offIt;
         final right = (soft(x + 1, y)[0] - soft(x - 1, y)[0]) * steep;
         final under = (soft(x, y + 1)[0] - soft(x, y - 1)[0]) * steep;
         final along = under * math.cos(way) - right * math.sin(way);
@@ -212,7 +224,7 @@ void main() {
                 .clamp(0, 255),
           own[3],
         ];
-      });
+      }, paper: paper);
     }
   });
 
@@ -313,9 +325,11 @@ _Plane _kept(_Plane plane) {
   return (x, y) => kept.putIfAbsent((x, y), () => plane(x, y));
 }
 
-/// [plane] with the chart's edge for all that lies past it.
-_Plane _heldAtItsEdge(_Plane plane) =>
-    (x, y) => plane(x.clamp(0, _side - 1), y.clamp(0, _side - 1));
+/// [plane] with [paper]'s edge, the chart's, for all that lies past it.
+_Plane _heldAtItsEdge(_Plane plane, [Rect paper = _whole]) => (x, y) => plane(
+  x.clamp(paper.left.toInt(), paper.right.toInt() - 1),
+  y.clamp(paper.top.toInt(), paper.bottom.toInt() - 1),
+);
 
 /// Where a colour of 255 lies in OKLab: how light, how red, how yellow
 /// (Ottosson, 2020).

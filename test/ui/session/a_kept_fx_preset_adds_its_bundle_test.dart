@@ -91,12 +91,16 @@ void main() {
       for (final entry in rows)
         if (entry is PanelFlyoutItem) entry.keyValue else '—',
     ];
-    expect(keys.skipWhile((key) => key.startsWith('add-sound-preset-')), [
+    final apps = keys.lastIndexWhere(
+      (key) => key.startsWith('add-app-preset-'),
+    );
+    expect(keys.skip(apps + 1), [
       '—',
       'add-fx-preset-line-art',
       'add-fx-preset-b',
       '—',
       'fx-preset-manage',
+      'effects-from-project',
     ]);
     expect(rowOf('add-fx-preset-line-art').label, '線画抜き');
     expect(
@@ -113,7 +117,13 @@ void main() {
 
     row.onSelected!();
 
-    final added = active().effects;
+    final [folder, ...added] = active().effects;
+    expect(
+      (folder.kind, folder.name),
+      (EffectKind.folder, '線画抜き'),
+      reason: 'in one folder of its name (Q3, 유저 2026-12-29)',
+    );
+    expect({for (final effect in added) effect.folderId}, {folder.id});
     expect([for (final effect in added) effect.kind], [
       EffectKind.colorKey,
       EffectKind.blur,

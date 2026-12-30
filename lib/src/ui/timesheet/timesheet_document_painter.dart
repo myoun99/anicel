@@ -63,6 +63,7 @@ import '../sheet/sheet_playhead.dart' show SheetPlayheadPainter;
 import '../sheet/sheet_line.dart';
 import '../sheet_painting.dart'
     show
+        paintSheetImageContained,
         paintSheetImageIn,
         paintSheetInkWindow,
         paintSheetPaper,
@@ -338,6 +339,15 @@ class TimesheetDocumentLayout {
   /// The header band rect of a page ([_SheetForm.headerBand]).
   Rect headerBandRect(int pageIndex) =>
       _form.headerBand.shift(formRect(pageIndex).topLeft);
+
+  /// The logo's box in page [pageIndex]'s header band, where our own sheet
+  /// prints one ([_OurSheetForm.logoBox]); null on every other.
+  Rect? logoBoxRect(int pageIndex) => switch (_form) {
+    final _OurSheetForm ours => ours.logoBox?.shift(
+      formRect(pageIndex).topLeft,
+    ),
+    _XdtsSheetForm() => null,
+  };
 
   /// The visible header boxes of a page, in printing order — shared by the
   /// painter and the tap-to-edit layer.
@@ -853,6 +863,13 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
   /// ([XdtsSheetForm.writesAsTheViewer]).
   bool get _writesAsTheViewer => _xdts?.form.writesAsTheViewer ?? false;
 
+  /// The picture of the logo this sheet prints
+  /// ([TimesheetDocument.printedLogo]), once it is read.
+  ui.Image? get _logoPicture => switch (document.printedLogo) {
+    final path? => imageFor?.call(path),
+    null => null,
+  };
+
   /// Whether this paint prints [part]'s values: the content stratum's, as
   /// [contentParts] names them.
   bool _drawsPart(TimesheetContentPart part) =>
@@ -974,7 +991,11 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
       }
       _bands.paintHeaderBand(canvas, page.index);
       if (_drawsPart(TimesheetContentPart.logo)) {
-        _xdts?.logo.paintPage(canvas, page.index);
+        if (_xdts case final xdts?) {
+          xdts.logo.paintPage(canvas, page.index);
+        } else {
+          _bands.paintLogo(canvas, page.index);
+        }
       }
       if (_drawsPart(TimesheetContentPart.memo)) {
         _bands.paintMemoBand(canvas, page.index);
@@ -1223,10 +1244,14 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
 
   /// What the paper and the form print from — the sheet's SHAPE: the
   /// columns and the letters the form prints over them
-  /// ([TimesheetColumnKind.titleLayer]), the pages, the header boxes, the
-  /// frame rate, the sheet's kind (our form or the XDTS Viewer's) and the
-  /// notation. A value typed on the sheet is not in it,
-  /// nor a cel row's name.
+  /// ([TimesheetColumnKind.titleLayer]), the pages, the header boxes where
+  /// they stand, the logo's among them, the frame rate, the sheet's kind (our
+  /// form or the XDTS Viewer's) and the notation. A value typed on the sheet
+  /// is not in it, nor a cel row's name.
+  ///
+  /// ↩️The header was compared by which fields it shows alone, and the logo
+  /// put in moved every box: the words went and the lines stayed (card
+  /// our-timesheet-can-wear-the-logo, 검증/메인PC 2026-12-30).
   Object get _formShape => (
     ByList([
       for (final column in document.columns)
@@ -1242,7 +1267,9 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     document.pageFrameCount,
     document.fps,
     document.sheetKind,
-    ByList(document.visibleHeaderFields),
+    // Every page's stand as the first's do.
+    ByList(layout.headerFieldBoxes(0)),
+    layout.logoBoxRect(0),
     words,
   );
 

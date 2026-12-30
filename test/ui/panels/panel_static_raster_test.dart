@@ -111,6 +111,11 @@ const _knownToPaintThrough = <String, String>{
   'panel:effects':
       "the timeline rail's own lane rows: each shows its value at the frame "
       'stood on, so they repaint with the playhead, in a list — a viewport',
+  // 🆕2026-12-29 — the layer panel. As panel:effects: the timeline rail's
+  // own rows, each saying the cel it stands on, in a list.
+  'panel:layers':
+      "the timeline rail's own layer rows, their cels' pictures and names "
+      'following the playhead, in a list — a viewport',
   // 🆕2026-12-10 — I-213, in the brush settings panel's shell.
   'panel:shiage': 'yields to the body inside EditorPanelBody — the panel '
       'scrolls',

@@ -4,6 +4,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
@@ -62,7 +63,7 @@ void main() {
     return s.brushFrameKeyForCut(
       s.requireActiveCut,
       row.id,
-      row.frames.first.id,
+      PictureId.first(row.frames.first.id),
     );
   }
 
@@ -287,13 +288,17 @@ void main() {
     final atCanonical = s.brushFrameKeyForCut(
       s.requireActiveCut,
       canonicalRow.id,
-      cel,
+      PictureId.first(cel),
     );
     store.storeBakedSurface(atCanonical, drawn);
 
     s.timelineVerbs.deleteTimeline(gone);
 
-    final atSurvivor = s.brushFrameKeyForCut(survivorCut, survivor.id, cel);
+    final atSurvivor = s.brushFrameKeyForCut(
+      survivorCut,
+      survivor.id,
+      PictureId.first(cel),
+    );
     expect(projectOf(s).linkRegistry.groups, isEmpty);
     expect(identical(store.bakedSurfaceOrNull(atSurvivor), drawn), isTrue);
 
@@ -350,7 +355,11 @@ void main() {
     final store = s.renderCaches.brushFrameStore;
     final drawn = surfaceOf(s, 90);
     store.storeBakedSurface(
-      s.brushFrameKeyForCut(canonical.cut, canonical.row.id, cels.first.id),
+      s.brushFrameKeyForCut(
+        canonical.cut,
+        canonical.row.id,
+        PictureId.first(cels.first.id),
+      ),
       drawn,
     );
 
@@ -361,7 +370,11 @@ void main() {
     expect(
       identical(
         store.bakedSurfaceOrNull(
-          s.brushFrameKeyForCut(second.cut, second.row.id, cels.first.id),
+          s.brushFrameKeyForCut(
+            second.cut,
+            second.row.id,
+            PictureId.first(cels.first.id),
+          ),
         ),
         drawn,
       ),

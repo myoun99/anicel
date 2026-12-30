@@ -38,7 +38,7 @@ void main() {
       onRelinkAsset: (_, _, _) {},
       onRemoveAsset: (_) {},
       onPromoteAsset: (_) async => true,
-      onExportAssetWav: (_) async => true,
+      onExportAssets: (_) {},
     );
     final list = find.descendant(
       of: find.byType(CustomScrollView),

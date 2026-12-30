@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
+import 'package:anicel/src/core/path_names.dart';
 import 'package:anicel/src/ui/export/png_sequence_export_service.dart';
 
 import '../../helpers/a_film_frame_on_the_engine.dart';
 import '../../helpers/png_chunks.dart';
+import '../../helpers/poll_until.dart';
 import '../../helpers/project_scratch_folder.dart';
 
 void main() {
@@ -97,7 +100,8 @@ void main() {
     /// An encoder that writes [mark] and how many frames it has encoded.
     ExportImageEncoder encoderMarked(int mark) => (frame) async {
       encoded += 1;
-      return [mark, encoded];
+      final bytes = [mark, encoded];
+      return () async => bytes;
     };
 
     List<int> bytesOf(Directory directory, int index) => File(
@@ -153,6 +157,167 @@ void main() {
         ),
         throwsStateError,
       );
+    });
+  });
+
+  // Card a-run-of-pictures-is-pressed-one-at-a-time.
+  group('the files of a run are pressed beside each other', () {
+    late List<int> drawn;
+    late List<int> pressing;
+    late Map<int, Completer<List<int>?>> pressed;
+    late List<String> written;
+    final atOnce = PngSequenceExportService.pressesAtOnce;
+    final mostHeld = PngSequenceExportService.mostHeld;
+
+    setUp(() {
+      drawn = [];
+      pressing = [];
+      pressed = {for (var n = 0; n < 6; n += 1) n: Completer()};
+      written = [];
+      PngSequenceExportService.pressesAtOnce = 3;
+    });
+    tearDown(() {
+      PngSequenceExportService.pressesAtOnce = atOnce;
+      PngSequenceExportService.mostHeld = mostHeld;
+    });
+
+    /// Six frames of 2 × 2, each file pressed when the test says so.
+    Future<ExportWriteSummary> run(
+      Directory directory, {
+      bool Function()? isCancelled,
+      Future<void> Function(int index)? read,
+      void Function(int completed, int total)? onProgress,
+    }) => service.exportImages(
+      count: 6,
+      renderImage: (index) async {
+        drawn.add(index);
+        return smallFrame();
+      },
+      fileNameFor: (index) => 'img_$index.png',
+      directoryPath: directory.path,
+      encoderFor: (index) => (frame) async {
+        await read?.call(index);
+        return () {
+          pressing.add(index);
+          return pressed[index]!.future;
+        };
+      },
+      isCancelled: isCancelled,
+      onProgress: onProgress,
+      onFile: (path) => written.add(fileNameOfPath(path)),
+    );
+
+    test('🎯the next frames are drawn and pressed while the first is still '
+        'being pressed — and no more of them than are pressed at once, one '
+        'drawn ahead', () async {
+      final running = run(tempDirectory());
+      await pollUntil(() => drawn.length == 4);
+      await pumpEventQueue();
+
+      expect(pressing, [0, 1, 2], reason: 'three at once');
+      expect(drawn, [0, 1, 2, 3], reason: 'one waits with its frame');
+      expect(written, isEmpty);
+
+      for (final file in pressed.values) {
+        file.complete([1]);
+      }
+      expect(await running, (written: 6, processed: 6));
+    });
+
+    test('🎯they are written in the run\'s order, whichever is pressed '
+        'first', () async {
+      final directory = tempDirectory();
+      final told = <int>[];
+      final running = run(
+        directory,
+        onProgress: (completed, _) => told.add(completed),
+      );
+      await pollUntil(() => pressing.length == 3);
+      pressed[2]!.complete([2]);
+      pressed[1]!.complete([1]);
+      await pumpEventQueue();
+      expect(written, isEmpty, reason: 'the first is not in yet');
+
+      pressed[0]!.complete([0]);
+      await pollUntil(() => pressing.length == 6);
+      pressed[5]!.complete([5]);
+      pressed[4]!.complete([4]);
+      pressed[3]!.complete([3]);
+
+      expect(await running, (written: 6, processed: 6));
+      expect(written, [for (var n = 0; n < 6; n += 1) 'img_$n.png']);
+      expect(told, [1, 2, 3, 4, 5, 6]);
+      for (var n = 0; n < 6; n += 1) {
+        expect(File('${directory.path}/img_$n.png').readAsBytesSync(), [n]);
+      }
+    });
+
+    test('🚨no frame is asked for before the one before it has been read: its '
+        'maker may let that one go', () async {
+      final first = Completer<void>();
+      for (final file in pressed.values) {
+        file.complete([1]);
+      }
+      final running = run(
+        tempDirectory(),
+        read: (index) => index == 0 ? first.future : Future.value(),
+      );
+      await pollUntil(() => drawn.isNotEmpty);
+      await pumpEventQueue();
+      expect(drawn, [0]);
+
+      first.complete();
+      expect(await running, (written: 6, processed: 6));
+    });
+
+    test('frames too large to wait together wait for each other', () async {
+      // A frame of 2 × 2 is 16 bytes as it is read.
+      PngSequenceExportService.mostHeld = 40;
+      final running = run(tempDirectory());
+      await pollUntil(() => drawn.length == 3);
+      await pumpEventQueue();
+      expect(pressing, [0, 1], reason: 'a third would be 48 bytes');
+
+      pressed[0]!.complete([1]);
+      await pollUntil(() => pressing.length == 3);
+      expect(pressing, [0, 1, 2], reason: 'the first has let go of its 16');
+
+      for (final file in pressed.values.skip(1)) {
+        file.complete([1]);
+      }
+      expect(await running, (written: 6, processed: 6));
+    });
+
+    test('🚨one whose press fails is the last: what was before it is in, '
+        'nothing after it is', () async {
+      final directory = tempDirectory();
+      final running = run(directory);
+      await pollUntil(() => pressing.length == 3);
+      pressed[2]!.complete([2]);
+      pressed[1]!.completeError(StateError('no encoder'));
+      await pumpEventQueue();
+      pressed[0]!.complete([0]);
+
+      await expectLater(running, throwsStateError);
+      expect(fileNames(directory), ['img_0.png']);
+      await pumpEventQueue();
+      expect(fileNames(directory), ['img_0.png'], reason: 'nor after it said');
+    });
+
+    test('a run cancelled answers once the files whose frames were read are '
+        'in', () async {
+      final directory = tempDirectory();
+      final running = run(directory, isCancelled: () => pressing.length >= 2);
+      await pollUntil(() => pressing.length == 2);
+      var answered = false;
+      unawaited(running.then((_) => answered = true));
+      await pumpEventQueue();
+      expect(answered, isFalse);
+
+      pressed[0]!.complete([0]);
+      pressed[1]!.complete([1]);
+      expect(await running, (written: 2, processed: 2));
+      expect(fileNames(directory), ['img_0.png', 'img_1.png']);
     });
   });
 

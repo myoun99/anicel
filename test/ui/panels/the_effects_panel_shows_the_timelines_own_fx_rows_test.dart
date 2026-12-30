@@ -1,11 +1,16 @@
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/layer_effect.dart'
+    show EffectId, EffectKind;
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/panels/effects_panel.dart' show EffectsPanel;
 import 'package:anicel/src/ui/theme/app_theme.dart';
 
 import '../../helpers/named_finders.dart';
@@ -16,6 +21,8 @@ import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart'
     show seNameTagGroupLaneId;
 import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart'
     show TimelineLaneControlsRow;
+import 'package:anicel/src/ui/timeline/timeline_row_selection_bands.dart'
+    show TimelineRowSelectionBands;
 
 /// 🗣️I-199 (유저 2026-12-09): an AE-like effects panel whose fx are the
 /// timeline's — the same members, the same operation. -Q1: 「같은 행을
@@ -204,5 +211,208 @@ void main() {
       session.storyboardStandingRow,
       LaneRowAddress(trackTransformLaneCarrierId(track), header),
     );
+  });
+
+  /// Three blurs on the held row, folded, and the panel open on them; their
+  /// header rows, top to bottom.
+  Future<List<LaneRowAddress>> threeBlursShown(
+    WidgetTester tester,
+    EditorSessionManager session,
+  ) async {
+    final layer = session.activeLayer!.id;
+    for (var count = 0; count < 3; count += 1) {
+      session.effectsAndFx.addEffectToActiveLayer(EffectKind.blur);
+    }
+    await openThePanel(tester);
+    final prefix = 'effects-lane-label-$layer-';
+    for (final effect in session.activeLayer!.effects) {
+      final header = effectGroupLaneId(effect.id);
+      final rows = laneIdsDown(tester, prefix);
+      final next = rows.indexOf(header) + 1;
+      if (next < rows.length && !rows[next].startsWith('fx-group')) {
+        await pressFound(
+          tester,
+          find.named('effects-lane-group-toggle-$layer-$header'),
+        );
+      }
+    }
+    return [
+      for (final laneId in laneIdsDown(tester, prefix))
+        if (laneId.startsWith('fx-group')) LaneRowAddress(layer, laneId),
+    ];
+  }
+
+  Offset nameOf(WidgetTester tester, LaneRowAddress row) => tester.getCenter(
+    key('effects-lane-stand-cell-${row.layerId}-${row.laneId}'),
+  );
+
+  Future<TestGesture> dragOver(
+    WidgetTester tester,
+    LaneRowAddress from,
+    Offset to,
+  ) async {
+    final start = nameOf(tester, from);
+    final hand = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+    for (var step = 1; step <= 4; step += 1) {
+      await hand.moveTo(Offset.lerp(start, to, step / 4)!);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    return hand;
+  }
+
+  testWidgets('🎯a drag over the panel\'s rows chooses them, and a drag begun '
+      'inside carries them all — the rails\' own', (tester) async {
+    final session = await pumpTheApp(tester);
+    final headers = await threeBlursShown(tester, session);
+    expect(headers, hasLength(3), reason: '⛔premise');
+    List<String> chain() => laneIdsDown(
+      tester,
+      'effects-lane-label-${session.activeLayer!.id}-',
+    ).where((laneId) => laneId.startsWith('fx-group')).toList();
+
+    final sweep = await dragOver(tester, headers[0], nameOf(tester, headers[1]));
+    await sweep.up();
+    await tester.pumpAndSettle();
+    expect(session.rowSelection.value, headers.take(2));
+    final band = find.descendant(
+      of: find.descendant(
+        of: find.byType(EffectsPanel),
+        matching: find.byType(TimelineRowSelectionBands),
+      ),
+      matching: find.byType(DecoratedBox),
+    );
+    expect(band, findsOneWidget, reason: 'one shape round the two');
+    expect(
+      tester.getRect(band).bottom,
+      moreOrLessEquals(
+        tester
+            .getRect(
+              key(
+                'effects-lane-stand-cell-'
+                '${headers[1].layerId}-${headers[1].laneId}',
+              ),
+            )
+            .bottom,
+        epsilon: 1.5,
+      ),
+      reason: 'it ends where the second row does',
+    );
+
+    final last = nameOf(tester, headers[2]);
+    final carry = await dragOver(tester, headers[1], last + const Offset(0, 9));
+    expect(session.layerRowDragVerbs.inFlight.value!.legal, isTrue);
+    await carry.up();
+    await tester.pumpAndSettle();
+    expect(chain(), [headers[2].laneId, headers[0].laneId, headers[1].laneId]);
+  });
+
+  testWidgets('🎯an effect dragged onto a folder\'s row goes into it, the row '
+      'lit and saying so; dragged past its last row, out again', (tester) async {
+    final session = await pumpTheApp(tester);
+    final headers = await threeBlursShown(tester, session);
+    session.rowSelectionVerbs.rowSelection.value = [headers[0]];
+    session.laneVerbs.addEffectFolder();
+    session.rowSelectionVerbs.rowSelection.value = [headers[2]];
+    await tester.pumpAndSettle();
+    List<EffectId?> folders() => [
+      for (final effect in session.activeLayer!.effects) effect.folderId,
+    ];
+    final folder = session.activeLayer!.effects.first;
+    expect(folders(), [null, folder.id, null, null], reason: '⛔premise');
+    final folderRow = LaneRowAddress(
+      headers[0].layerId,
+      effectGroupLaneId(folder.id),
+    );
+    final lit = find.descendant(
+      of: find.byType(EffectsPanel),
+      matching: key('timeline-row-swallow-${folder.id.value}'),
+    );
+
+    final into = await dragOver(tester, headers[2], nameOf(tester, folderRow));
+    expect(lit, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(EffectsPanel),
+        matching: find.byWidgetPredicate(
+          (widget) => switch (widget.key) {
+            ValueKey<String>(:final value) => value.startsWith(
+              'timeline-row-swallow-',
+            ),
+            _ => false,
+          },
+        ),
+      ),
+      findsOneWidget,
+      reason: 'that row alone',
+    );
+    expect(
+      session.layerRowDragVerbs.inFlight.value!.joinLabel,
+      contains(folder.name),
+    );
+    await into.up();
+    await tester.pumpAndSettle();
+    expect(lit, findsNothing);
+    expect(folders(), [null, folder.id, folder.id, null]);
+    expect(
+      effectGroupLaneId(session.activeLayer!.effects[1].id),
+      headers[2].laneId,
+      reason: 'first of what it holds',
+    );
+
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(folders(), [null, folder.id, null, null], reason: 'one undo');
+
+    session.rowSelectionVerbs.rowSelection.value = [headers[0]];
+    await tester.pumpAndSettle();
+    final out = await dragOver(
+      tester,
+      headers[0],
+      nameOf(tester, headers[1]) - const Offset(0, 9),
+    );
+    await out.up();
+    await tester.pumpAndSettle();
+    expect(folders(), everyElement(isNull));
+  });
+
+  testWidgets('a right press on the panel\'s row opens the row\'s menu, the '
+      'row its subject', (tester) async {
+    final session = await pumpTheApp(tester);
+    final headers = await threeBlursShown(tester, session);
+
+    await tester.tapAt(
+      nameOf(tester, headers[1]),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(session.rowSelection.value, [headers[1]]);
+  });
+
+  testWidgets('a switch pressed on a chosen row turns every chosen effect',
+      (tester) async {
+    final session = await pumpTheApp(tester);
+    final headers = await threeBlursShown(tester, session);
+    session.rowSelectionVerbs.rowSelection.value = headers.take(2).toList();
+    await tester.pumpAndSettle();
+    List<bool> on() => [
+      for (final header in headers)
+        session.laneVerbs.isLaneGroupOn(header.layerId, header.laneId)!,
+    ];
+
+    Finder switchOf(LaneRowAddress row) =>
+        find.named('effects-lane-group-fx-${row.layerId}-${row.laneId}');
+    await pressFound(tester, switchOf(headers[1]));
+    expect(on(), [false, false, true]);
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(on(), [true, true, true], reason: 'one undo');
+
+    await pressFound(tester, switchOf(headers[2]));
+    expect(on(), [true, true, false], reason: 'pressed outside, it alone');
   });
 }

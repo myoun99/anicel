@@ -113,7 +113,11 @@ void main() {
       final cuts = session.repository.requireProject().tracks.single.cuts;
       final keys = [
         for (final (index, cut) in cuts.indexed)
-          session.brushFrameKeyForCut(cut, layerId, FrameId('f$index')),
+          session.brushFrameKeyForCut(
+            cut,
+            layerId,
+            PictureId.first(FrameId('f$index')),
+          ),
       ];
       parkCold(store, {
         for (final (index, key) in keys.indexed) key: ink(index),

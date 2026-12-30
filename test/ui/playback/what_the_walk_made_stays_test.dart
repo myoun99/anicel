@@ -86,7 +86,7 @@ void main() {
   BrushFrameKey celOf(EditorSessionManager s, Cut cut) => s.brushFrameKeyForCut(
     cut,
     LayerId('${cut.id.value}-layer'),
-    FrameId('${cut.id.value}-cel'),
+    PictureId.first(FrameId('${cut.id.value}-cel')),
   );
 
   /// [cuts]' cels kept as an opened project keeps them — in its file, not

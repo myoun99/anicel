@@ -8,6 +8,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/conte_group.dart' show storyboardLayerForCut;
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/tile_coord.dart';
@@ -116,7 +117,7 @@ void main() {
       s.brushFrameKeyForCut(
         cut1,
         drawing.id,
-        drawing.timeline.values.first.frameId!,
+        PictureId.first(drawing.timeline.values.first.frameId!),
       ),
       redAcross(cut1.canvasSize),
     );
@@ -184,7 +185,7 @@ void main() {
       s.brushFrameKeyForCut(
         s.requireActiveCut,
         first,
-        conte.timeline.values.first.frameId!,
+        PictureId.first(conte.timeline.values.first.frameId!),
       ),
       redAcross(cut1.canvasSize),
     );

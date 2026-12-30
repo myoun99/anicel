@@ -15,12 +15,14 @@ import '../models/working_panel.dart';
 import '../services/import/import_layer_spot.dart';
 import 'camera/camera_path_settings_rows.dart' show showCameraPathSettings;
 import 'conte/conte_sheet_builder.dart' show contePageHeadsOf;
+import 'conte/conte_words_in.dart' show conteWordsIn;
 import 'conte/conte_words_window.dart' show editConteWordsStoodOn;
 import 'storyboard/cut_link_window.dart';
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/instance_editor_commands.dart';
 import 'timeline/marker_commands.dart'
     show blockMarkerVerbsOf, rulerMarkerHooksOf;
+import 'timeline/lane_motion_menu.dart' show sessionLaneMotionHooks;
 import 'timeline/layer_color_window.dart';
 import 'timeline/layer_name_commands.dart';
 import 'timeline/rail_column_swipe.dart' show RailSweepHistory;
@@ -49,8 +51,8 @@ import 'storyboard/timeline_list.dart' show timelineListButton;
 import 'timeline/layer_rail_window.dart' show LayerRailExtent, LayerRailId;
 import 'timeline/property_lane_model.dart'
     show PropertyLaneEditCallbacks;
-import 'timeline/layer_row_drag.dart'
-    show TimelineRowDragHooks, timelineRowAddressOfDragSubject;
+import 'timeline/layer_row_drag.dart' show TimelineRowDragHooks;
+import 'timeline/session_row_drag_hooks.dart' show sessionRowDragHooks;
 import 'timeline/timeline_current_row.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart'
     show ReadyRunsOfTheDocument;
@@ -291,62 +293,10 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
   ///
   /// 🚨Bound ONCE, as the timeline host binds its own (F-244): the rail
   /// keeps each of its rows — the drag wrapper with it — only while this is
-  /// the same object (I-57, 10-14). Nothing in it reads the build it was
-  /// made in: the verbs are the session's, and the closures ask the session
-  /// at the event.
-  late final TimelineRowDragHooks _rowDragHooks = TimelineRowDragHooks(
-    drag: _session.layerRowDragVerbs.inFlight,
-    onBegin: _session.layerRowDragVerbs.beginLayerRowDrag,
-    onUpdate: _session.layerRowDragVerbs.updateLayerRowDrag,
-    onRowTarget: _session.layerRowDragVerbs.updateLayerRowDropOnRow,
-    // R5 #9: the V row re-orders TRACKS, and the track list is the
-    // composite order (user, 2026-08-09) — so this is only offered where
-    // tracks are on screen.
-    onTrackUpdate: _session.layerRowDragVerbs.updateTrackRowDrag,
-    onEffectUpdate: _session.layerRowDragVerbs.updateEffectRowDrag,
-    onEnd: _session.layerRowDragVerbs.endLayerRowDrag,
-    onCancel: _session.layerRowDragVerbs.cancelLayerRowDrag,
-    // 🚨A5-3② (유저 2026-08-22): 「스토리보드패널에서는 되긴 하는데 **통일이
-    // 안 돼 있다** — 선택범위로 선택하고 이동하는 게 규칙인데 **그냥 바로
-    // 드래그 작동**해버림」.
-    //
-    // ⑨'s law is ONE law: the first drag SELECTS, and a drag that starts
-    // INSIDE the selection moves it. It was never the timeline's own — it
-    // is the cells' grammar transposed, and both rails draw cells. This
-    // rail simply passed null for the three hooks, and null means "this
-    // surface takes no part in row selection", so every press here went
-    // straight to the move.
-    //
-    // 🚨THE V ROWS ARE IN NOW (유저 2026-08-29). They used to answer null —
-    // "this subject takes no part in row selection" — which left a track
-    // drag moving on the first press. The comment here said putting tracks
-    // behind a select step was "not mine to make unasked". It was then
-    // asked:
-    //
-    // > 「v행트랙이든 뭐든 **선택범위는 작동하게**. 거기서 드래그는 뭐
-    // > 트랜지션은 불가로 남아있잖아? 그런식으로 **행에따라 불가는
-    // > 남아있지만 선택범위는 다 작동해야해**」
-    //
-    // ⇒ And it is CLAUDE.md's second absolute command spelled out:
-    // 「선택범위는 레이어 불문 자유롭게. 행의 종류로 막지 않는다」. A row
-    // type may still refuse to MOVE — that rule lives with the drop policy,
-    // where it can say which rows accept what — but it may not refuse to be
-    // SELECTED.
-    isInRowSelection: (subject) => _session.rowSelectionVerbs.rowIsSelected(
-      timelineRowAddressOfDragSubject(subject),
-    ),
-    onSelectBegin: (subject) => _session.rowSelectionVerbs.beginRowSelection(
-      timelineRowAddressOfDragSubject(subject),
-    ),
-    // 🗣️I-182: Shift selects from the row the conte stands on.
-    onShiftSelectBegin: (subject) =>
-        _session.rowSelectionVerbs.beginRowSelectionFrom(
-          _session.standing.storyboardStandingRow,
-          timelineRowAddressOfDragSubject(subject),
-        ),
-    onSelectEnd: _session.rowSelectionVerbs.endRowSelection,
-    // I-39: what a picked-up row carries, named at the pointer.
-    rowsActedOnBy: _session.rowSelectionVerbs.rowsActedOnBy,
+  /// the same object (I-57, 10-14).
+  late final TimelineRowDragHooks _rowDragHooks = sessionRowDragHooks(
+    _session,
+    standing: () => _session.standing.storyboardStandingRow,
   );
 
   /// Where a Shift press on the panel's frames selects from (🗣️I-182): the
@@ -614,23 +564,10 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
   StoryboardToolbarPanelContext get _toolbarPanel =>
       StoryboardToolbarPanelContext(_session, waitIn: context);
 
-  /// ③/B8 Edit Instance on THIS panel: [editOnPanel] with this panel's
-  /// context — the door its key opens too (F-261).
-  void _editInstanceHere() =>
-      unawaited(editOnPanel(context, _session, panel: _toolbarPanel));
-
-  /// F: the shared delete's ROW rung, confirmation included.
-  void _deleteRowSelection() =>
-      unawaited(deleteRowSelectionWithDialog(context, _session));
-
   /// 🗣️I-188: the menus this panel's rows open when held or right-clicked —
   /// this panel's pills, through the same two doors its bar is handed.
-  PressMenus get _pressMenus => PanelPressMenus(
-    session: _session,
-    panel: _toolbarPanel,
-    onEditInstance: _editInstanceHere,
-    onDeleteRowSelection: _deleteRowSelection,
-  );
+  PressMenus get _pressMenus =>
+      PanelPressMenus.over(context, _session, panel: _toolbarPanel);
 
   /// [body] in the ONE frame both frame panels wear — the timeline's own
   /// widget now, not a parallel copy of it: the transport down the left edge
@@ -824,7 +761,10 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
               // itself, and a step builds nothing here
               // ([StoryboardPanel.pixelsPerFrameListenable]).
               ListenableBuilder(
-                listenable: _session.voiceRecording.voiceRecordPreviewLane,
+                listenable: Listenable.merge([
+                  _session.voiceRecording.voiceRecordPreviewLane,
+                  _session.languageSettings,
+                ]),
                 builder: (context, _) {
                   final rail = _railInputs(widget.rail);
                   final laneGroups = sessionLaneGroupVerbs(context, _session);
@@ -1064,6 +1004,9 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     // beside it (I-150).
                     linkedCutIds: _session.cutVerbs.linkedCutIds,
                     syncedCutIds: _session.cutVerbs.syncedCutIds,
+                    drawnLengthWord: conteWordsIn(
+                      _session.languageSettings.value.notationLanguage,
+                    ).olLength,
                     onOpenCutLinks: (context, cutId, kind) =>
                         showCutLinkWindow(
                           context,
@@ -1124,6 +1067,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     // no cut needed) and the S rows' layer Transform lanes.
                     trackLaneEditFor: _trackLaneEditFor,
                     laneRange: TimelineLaneRangeHooks(
+              motions: sessionLaneMotionHooks(_session, widget.rail),
                       // This rail IS the track's global axis — the master
                       // one — so it reads and writes the span unshifted.
                       selection: _session.laneRangeSelection,

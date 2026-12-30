@@ -23,7 +23,7 @@ import 'package:anicel/src/services/editing/default_cut_helpers.dart'
 Project showingCels(Project project, Iterable<BrushFrameKey> cels) {
   final wanted = <CutId, Map<LayerId, Set<FrameId>>>{};
   for (final key in cels) {
-    ((wanted[key.cutId] ??= {})[key.layerId] ??= {}).add(key.frameId);
+    ((wanted[key.cutId] ??= {})[key.layerId] ??= {}).add(key.pictureId.cel);
   }
   if (wanted.isEmpty) {
     return project;

@@ -24,7 +24,7 @@ void main() {
 
   setUp(() {
     asked = [];
-    state = {'change': 3, 'picture': true};
+    state = {'change': 3, 'picture': true, 'words': false};
     picture = Uint8List.fromList([1, 2, 3]);
     asItIsPut = null;
     messenger.setMockMethodCallHandler(RunnerOsClipboard.channel, (
@@ -68,18 +68,37 @@ void main() {
     var told = 0;
     here.addListener(() => told += 1);
 
-    await runnerSays({'change': 4, 'picture': false});
+    await runnerSays({'change': 4, 'picture': false, 'words': false});
     expect((here.change, here.hasPicture, told), (4, false, 1));
-    await runnerSays({'change': 4, 'picture': false});
+    await runnerSays({'change': 4, 'picture': false, 'words': false});
     expect(told, 1, reason: 'said again, as the app comes to the front');
-    await runnerSays({'change': 4, 'picture': true});
+    await runnerSays({'change': 4, 'picture': true, 'words': false});
     expect((here.hasPicture, told), (true, 2));
+    await runnerSays({'change': 4, 'picture': true, 'words': true});
+    expect((here.hasWords, told), (true, 3));
+  });
+
+  test('🚨words of the app\'s own are known as its own, as a picture is', () async {
+    final said = <MethodCall>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      said.add(call);
+      state = {'change': 11, 'picture': false, 'words': true};
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final here = await clipboard();
+    await here.putWords('Blur [anicel 1:x]');
+    expect(said.single.method, 'Clipboard.setData');
+    expect(said.single.arguments, {'text': 'Blur [anicel 1:x]'});
+    expect((here.change, here.ownChange, here.hasWords), (11, 11, true));
   });
 
   test('⛔its picture is read only as it is taken — the iPad asks the person '
       'before an app may', () async {
     final here = await clipboard();
-    await runnerSays({'change': 4, 'picture': true});
+    await runnerSays({'change': 4, 'picture': true, 'words': false});
     expect([for (final call in asked) call.method], isNot(contains('read')));
     expect(await here.takePicture(), picture);
   });
@@ -98,8 +117,8 @@ void main() {
     final here = await clipboard();
     final seen = <(int, int?)>[];
     here.addListener(() => seen.add((here.change, here.ownChange)));
-    state = {'change': 9, 'picture': true};
-    asItIsPut = () => runnerSays({'change': 9, 'picture': true});
+    state = {'change': 9, 'picture': true, 'words': false};
+    asItIsPut = () => runnerSays({'change': 9, 'picture': true, 'words': false});
 
     await here.put((rgba: pixels, width: 2, height: 1));
 
@@ -109,7 +128,7 @@ void main() {
     expect(seen.last, (9, 9), reason: 'and told of, once it is known');
 
     // And where the runner tells of nothing but in its answer.
-    state = {'change': 10, 'picture': true};
+    state = {'change': 10, 'picture': true, 'words': false};
     asItIsPut = null;
     await here.put((rgba: pixels, width: 2, height: 1));
     expect((here.change, here.ownChange), (10, 10));
@@ -143,7 +162,12 @@ void main() {
       for (final asked in ['state', 'read', 'put']) {
         expect(source, contains(said.replaceAll('%', asked)), reason: path);
       }
-      for (final word in ['"changed"', '"change"', '"picture"']) {
+      for (final word in [
+        '"changed"',
+        '"change"',
+        '"picture"',
+        '"words"',
+      ]) {
         expect(source, contains(word), reason: path);
       }
     }

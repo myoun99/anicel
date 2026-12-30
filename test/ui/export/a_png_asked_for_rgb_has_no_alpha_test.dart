@@ -35,7 +35,7 @@ void main() {
     GpuShown frame,
     ExportFormatSelection format,
   ) async {
-    final bytes = await stillEncoderFor(format)!(frame);
+    final bytes = await fileOf(stillEncoderFor(format)!, frame);
     return Uint8List.fromList(bytes!);
   }
 
@@ -110,15 +110,16 @@ void main() {
     /// [frame]'s rows — opaque, so its RGB as it is — deflated both ways by
     /// the passes the writer takes (`rgbPngOf`): (filtered, unfiltered)
     /// sizes.
-    (int, int) bothWays(GpuShown frame) {
+    Future<(int, int)> bothWays(GpuShown frame) async {
       final rgb = frame.export.overGround(frame, width, height, 0xFFFFFF);
       try {
-        final filtered = frame.export
-            .pngRgb(rgb, width, height)
+        final filtered = await frame.export
+            .pngOf(rgb, width, height, pixelBytes: 3)
             .takePngRows(width, height, 3);
+        final pixels = await rgb.copy();
         return (
           pngDeflated(filtered).length,
-          pngDeflated(pngUnfiltered(rgb.copy(), stride)).length,
+          pngDeflated(pngUnfiltered(pixels, stride)).length,
         );
       } finally {
         rgb.free();
@@ -158,7 +159,7 @@ void main() {
         }
       });
       final frame = await filmFrameOf(image);
-      final (filtered, unfiltered) = bothWays(frame);
+      final (filtered, unfiltered) = await bothWays(frame);
       expect(unfiltered, lessThan(filtered), reason: '⛔fixture premise');
 
       final png = await writtenFrom(frame, rgb);
@@ -177,7 +178,7 @@ void main() {
         );
       });
       final frame = await filmFrameOf(image);
-      final (filtered, unfiltered) = bothWays(frame);
+      final (filtered, unfiltered) = await bothWays(frame);
       expect(filtered, lessThan(unfiltered), reason: '⛔fixture premise');
 
       final png = await writtenFrom(frame, rgb);

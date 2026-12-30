@@ -123,7 +123,7 @@ void main() {
         initialFrameKey: s.brushFrameKeyForCut(
           cut,
           const LayerId('a'),
-          frame.id,
+          PictureId.first(frame.id),
         ),
         frameStore: s.renderCaches.brushFrameStore,
         sessionStore: BrushFrameEditSessionStore(canvasSize: canvasSize),
@@ -456,7 +456,7 @@ void main() {
       final cel = s.brushFrameKeyForCut(
         cut,
         const LayerId('a'),
-        cut.layers.first.frames.first.id,
+        PictureId.first(cut.layers.first.frames.first.id),
       );
       final pen = BrushFrameEditingCoordinator(
         initialFrameKey: cel,

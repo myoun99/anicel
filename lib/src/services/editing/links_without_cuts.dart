@@ -1,4 +1,5 @@
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_sync.dart';
 import '../../models/cut_sync_alignment.dart' show sheetInkKeyOfCut;
@@ -62,21 +63,21 @@ LinksLeft linksWithoutCuts(Project project, Set<CutId> gone) {
       cutId: canonical.cutId,
       layerId: canonical.layerId,
     ).frames;
-    for (final cel in cels) {
+    for (final picture in cels.expand(picturesOf)) {
       rekeys.add((
         BrushFrameKey(
           projectId: project.id,
           trackId: canonical.trackId,
           cutId: canonical.cutId,
           layerId: canonical.layerId,
-          frameId: cel.id,
+          pictureId: picture,
         ),
         BrushFrameKey(
           projectId: project.id,
           trackId: promoted.trackId,
           cutId: promoted.cutId,
           layerId: promoted.layerId,
-          frameId: cel.id,
+          pictureId: picture,
         ),
       ));
     }

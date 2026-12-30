@@ -52,7 +52,7 @@ void main() {
     ('lib/src/ui/brush/canvas_panel/canvas_panel_tap.dart',
         'void _land({required bool goingAway})', named: false),
     ('lib/src/ui/range_move_asking_first.dart',
-        'Future<void> releaseRangeMoveAskingFirst(', named: false),
+        'Future<void> releaseRangeMoveAskingFirst(', named: true),
     ('lib/src/ui/dialogs/link_window.dart', 'Widget build(', named: false),
     ('lib/src/ui/paste_linked_asking_first.dart',
         'Future<void> pasteLinkedAskingFirst(', named: true),

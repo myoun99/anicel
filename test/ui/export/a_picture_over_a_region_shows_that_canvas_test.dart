@@ -80,7 +80,7 @@ void main() {
         initialFrameKey: session.brushFrameKeyForCut(
           cut,
           layer.id,
-          const FrameId('f'),
+          const PictureId.first(FrameId('f')),
         ),
         frameStore: session.renderCaches.brushFrameStore,
         sessionStore: BrushFrameEditSessionStore(canvasSize: cut.canvasSize),

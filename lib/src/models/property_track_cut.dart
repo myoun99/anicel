@@ -5,7 +5,7 @@ import 'dart:ui' show Offset;
 import '../core/cubic_curve.dart';
 import 'canvas_point.dart';
 import 'key_path_walk.dart' show keyPathHandle;
-import 'mask_outline.dart' show MaskPath, maskPathKeySpace;
+import 'drawn_value.dart';
 import 'property_track.dart';
 import 'transform_track.dart'
     show
@@ -34,6 +34,10 @@ import 'transform_track.dart'
 /// as they were: what it moved is the write's to hand the link
 /// ([movedNamedKeys] — 🗣️I-120-Q15 「같은 이름 키 전부에 새 손잡이」).
 /// ↩️It left the name until the answer (11-05), the card's recommendation.
+///
+/// A row that goes by an expression is keyed on every frame it is drawn
+/// over first, as it showed there ([_byItsFrames]): what it says cannot be
+/// asked of some frames and not of others.
 PropertyTrack<T> trackClearedOver<T>(
   PropertyTrack<T> track, {
   required ({int start, int end}) range,
@@ -47,14 +51,57 @@ PropertyTrack<T> trackClearedOver<T>(
     if (start > 0) (before: true, at: start - 1),
     if (end < frames) (before: false, at: end),
   ];
-  if (sides.isEmpty || (track.isEmpty && lane.same(lane.unkeyed(), rest))) {
+  if (sides.isEmpty ||
+      (!track.goesInTime && lane.same(lane.unkeyed(), rest))) {
     return PropertyTrack.empty();
   }
-  return _Cut(track, lane).cleared(sides, {
+  final keyed = track.expression == null
+      ? track
+      : _byItsFrames(track, (start: 0, end: frames), lane);
+  return _Cut(keyed, lane).cleared(sides, {
     if (start > 0) start: PropertyKey(rest),
     if (end < frames) end - 1: PropertyKey(rest),
   });
 }
+
+/// The edit ([RowOfNumbersEdit]) that has a row say with keys what its
+/// expression says of it, over [frames] from the first — for a hand that
+/// makes the row's keys other ones and cannot say them in its words. A row
+/// with none is left as it is.
+RowOfNumbersEdit rowsSaidByKeys({required int frames}) =>
+    <T extends Object>(
+      lane,
+      row, {
+      required rest,
+      required numbers,
+      firstPart = 0,
+    }) => row.expression == null
+        ? row
+        : _byItsFrames(row, (start: 0, end: frames), (
+            frames: frames,
+            space: numbers.space,
+            unkeyed: () => rest ?? row.keys.values.first.value,
+            same: (a, b) => a == b,
+          ));
+
+/// [track] keyed on each of [range]'s frames at the value it shows there,
+/// and by its expression no more.
+PropertyTrack<T> _byItsFrames<T>(
+  PropertyTrack<T> track,
+  ({int start, int end}) range,
+  DrawnLane<T> lane,
+) => PropertyTrack(
+  keys: {
+    for (var frame = range.start; frame < range.end; frame += 1)
+      frame: PropertyKey(
+        track.resolveAt(
+          frameIndex: frame,
+          orElse: lane.unkeyed,
+          space: lane.space,
+        ),
+      ),
+  },
+);
 
 /// A lane as a cut draws it ([trackClearedOver]): the [frames] it is drawn
 /// over, how its values walk between keys ([space]), its value with no key
@@ -91,6 +138,9 @@ PropertyTrack<T> trackKeptWithin<T>(
 }) {
   final (:start, :end) = window;
   assert(0 <= start && start < end, 'a window of frames');
+  if (track.expression case final expression?) {
+    return _saidWithin(track, expression, window: window, values: values);
+  }
   var kept = track;
   if (kept.keys.isNotEmpty && kept.keys.firstKey()! < start) {
     kept = _keptOn(kept, (before: false, at: start), values);
@@ -99,6 +149,45 @@ PropertyTrack<T> trackKeptWithin<T>(
     kept = _keptOn(kept, (before: true, at: end - 1), values);
   }
   return kept;
+}
+
+/// [track], which goes by [expression], kept within [window]: its keys and
+/// its numbers' cut there, and it by the expression still — or, where that
+/// says something else with the keys outside gone (a loop goes round by all
+/// of them), each frame keyed at what it showed.
+PropertyTrack<T> _saidWithin<T>(
+  PropertyTrack<T> track,
+  ValueExpression expression, {
+  required ({int start, int end}) window,
+  required LaneValues<T> values,
+}) {
+  final kept = trackKeptWithin(
+    track.withExpression(null),
+    window: window,
+    values: values,
+  ).withExpression(
+    expression.withEachNumber(
+      (number) => trackKeptWithin(number, window: window, values: numberValues),
+    ),
+  );
+  if (track.isEmpty) {
+    return kept;
+  }
+  final lane = (
+    frames: window.end,
+    space: values.space,
+    // Never read: a lane with a key shows no value it has without one.
+    unkeyed: () => track.keys.values.first.value,
+    same: values.same,
+  );
+  final shown = _byItsFrames(track, window, lane);
+  final now = _byItsFrames(kept, window, lane);
+  return shown.keys.keys.every(
+        (frame) =>
+            values.same(shown.keys[frame]!.value, now.keys[frame]!.value),
+      )
+      ? kept
+      : shown;
 }
 
 /// [track] kept on [side]'s frames alone ([trackKeptWithin]): the others
@@ -183,17 +272,13 @@ const LaneValues<int> colourValues = (space: argbKeySpace, same: _sameColour);
 
 bool _sameColour(int a, int b) => a == b;
 
-/// A mask path's: corner by corner, each in its box's measure.
-const LaneValues<MaskPath> maskPathValues = (
-  space: maskPathKeySpace,
-  same: _sameMaskPath,
+/// What is drawn by hand: as each says of its own kind.
+const LaneValues<DrawnValue> drawnValues = (
+  space: drawnValueKeySpace,
+  same: _sameDrawn,
 );
 
-bool _sameMaskPath(MaskPath a, MaskPath b) =>
-    a.points.length == b.points.length &&
-    Iterable.generate(
-      a.points.length,
-    ).every((at) => _sameScale(a.points[at], b.points[at]));
+bool _sameDrawn(DrawnValue a, DrawnValue b) => a.isAbout(b);
 
 /// A switch's: it never walks between keys, so only the very value is the
 /// same.

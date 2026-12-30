@@ -462,7 +462,7 @@ class BrushFrameEditingCoordinator {
         sessionState: before,
         sequence: BrushDabSequence(sourceDabs, strokeOpacity),
         layerId: target.layerId,
-        frameId: target.frameId,
+        pictureId: target.pictureId,
         prerasterizedStrokePixels: prerasterizedStrokePixels,
         prerasterizedStrokeBounds: prerasterizedStrokeBounds,
         blendMode: blendMode,

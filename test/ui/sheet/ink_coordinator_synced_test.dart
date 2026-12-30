@@ -19,7 +19,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   const small = CanvasSize(width: 64, height: 32);
   const large = CanvasSize(width: 128, height: 96);

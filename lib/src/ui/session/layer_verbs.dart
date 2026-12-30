@@ -669,7 +669,7 @@ class LayerVerbs {
     }
     return {
       ...rowsDeleteRowsTakes(
-        _project.repository.requireProject(),
+        _project.repository,
         cutId: cut.id,
         trackId: _selection.selectedTrackId,
         ids: _topFirst(cut, ids),

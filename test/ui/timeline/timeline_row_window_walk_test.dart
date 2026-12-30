@@ -57,6 +57,26 @@ void main() {
     expect(relays, 0, reason: 'nothing is left to walk');
   });
 
+  testWidgets('🚨rows made fewer or lower under a scroll at their end are '
+      'laid where the view comes back to, while the scroll still stands past '
+      'them', (tester) async {
+    offset = 60 * rowExtent - viewport;
+    walk.laid();
+    edges = TimelineRowEdges.uniform(20, rowExtent);
+    expect(
+      walk.laid(),
+      edges.window(
+        scrollOffset: 20 * rowExtent - viewport,
+        viewportExtent: viewport,
+      ),
+    );
+    edges = TimelineRowEdges.uniform(4, rowExtent);
+    expect(
+      walk.laid(),
+      const TimelineVisibleRange(startIndex: 0, endIndexExclusive: 4),
+    );
+  });
+
   testWidgets('a notch whose rows stand laid lays nothing in its own frame, '
       'and the window takes in a unit a frame after it, either way', (
     tester,

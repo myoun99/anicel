@@ -51,14 +51,18 @@ void main() {
 
   void paint(EditorSessionManager s, LayerId row, FrameId cel, int shade) =>
       s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
-        s.brushFrameKeyForCut(s.requireActiveCut, row, cel),
+        s.brushFrameKeyForCut(s.requireActiveCut, row, PictureId.first(cel)),
         ink(s, shade),
       );
 
   int? shadeOf(EditorSessionManager s, LayerId row, FrameId cel) => s
       .pixelEditing
       .coordinator!
-      .currentSurfaceOf(s.brushFrameKeyForCut(s.requireActiveCut, row, cel))
+      .currentSurfaceOf(s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        row,
+        PictureId.first(cel),
+      ))
       .tiles
       .values
       .firstOrNull
@@ -72,7 +76,11 @@ void main() {
     final first = cut.layers.firstWhere((row) => row.frames.isNotEmpty);
     standUpTheCanvasOn(
       s,
-      s.brushFrameKeyForCut(cut, first.id, first.frames.first.id),
+      s.brushFrameKeyForCut(
+        cut,
+        first.id,
+        PictureId.first(first.frames.first.id),
+      ),
     );
   }
 
@@ -455,7 +463,11 @@ void main() {
       s.pasteIndependentFrameAtCurrentFrame();
 
       expect(asked, [
-        [s.brushFrameKeyForCut(s.requireActiveCut, picture, held)],
+        [s.brushFrameKeyForCut(
+          s.requireActiveCut,
+          picture,
+          PictureId.first(held),
+        )],
       ]);
       expect(rowOf(s, picture), same(before), reason: 'nothing landed');
       expect(shadeOf(s, picture, held), 77);

@@ -198,6 +198,46 @@ void main() {
     );
   });
 
+  for (final cell in [false, true]) {
+    testWidgets('a whole number\'s field takes digits alone, off the '
+        'keyboard that has no point (a number in a cell: $cell)', (
+      tester,
+    ) async {
+      var typed = <String>[];
+      if (cell) {
+        // What a colour's channel and a window's box open it by.
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: NumberPadCell(
+                  keyValue: 'value',
+                  text: '4',
+                  keys: (minus: false, point: false),
+                  onSubmit: typed.add,
+                  child: const SizedBox(width: 60, height: 32),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(NumberPadCell));
+        await tester.pump();
+      } else {
+        typed = await pumpBox(tester, text: '4', digitsOnly: true);
+        await openPad(tester);
+      }
+      await openThePadsKeyboard(tester);
+      expect(
+        tester.widget<TextField>(field).keyboardType,
+        TextInputType.number,
+      );
+      await tester.enterText(field, '１2a-3.');
+      await press(tester, 'enter');
+      expect(typed, ['123']);
+    });
+  }
+
   testWidgets('✓ hands on what an IME still composes, its numerals '
       'half-width', (tester) async {
     final typed = await pumpBox(tester);

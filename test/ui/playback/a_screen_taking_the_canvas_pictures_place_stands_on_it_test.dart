@@ -63,7 +63,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('inked'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   final cut = Cut(
     id: inked.cutId,
@@ -74,8 +74,8 @@ void main() {
       Layer(
         id: inked.layerId,
         name: 'Layer',
-        frames: [Frame(id: inked.frameId, duration: 1)],
-        timeline: {0: TimelineExposure.drawing(inked.frameId, length: 1)},
+        frames: [Frame(id: inked.pictureId.cel, duration: 1)],
+        timeline: {0: TimelineExposure.drawing(inked.pictureId.cel, length: 1)},
       ),
     ],
   );

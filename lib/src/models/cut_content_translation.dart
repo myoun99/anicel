@@ -100,12 +100,10 @@ CanvasPoint carriedPoint(CanvasPoint point, ResizeWalk walk) => CanvasPoint(
 /// [track] with each key's value [map]ped — every other part of the key
 /// as it was.
 PropertyTrack<T> _mappedKeys<T>(PropertyTrack<T> track, T Function(T) map) =>
-    PropertyTrack(
-      keys: {
-        for (final entry in track.keys.entries)
-          entry.key: entry.value.copyWith(value: map(entry.value.value)),
-      },
-    );
+    track.withKeys({
+      for (final entry in track.keys.entries)
+        entry.key: entry.value.copyWith(value: map(entry.value.value)),
+    });
 
 /// [path]'s handles — canvas pixels out of their key — at [walk]'s scale:
 /// a path through keys carried by a scale is the path carried by it.
@@ -154,15 +152,13 @@ PropertyTrack<CanvasPoint> _carriedPointTrack(
   if (track.isEmpty || _stays(walk)) {
     return track;
   }
-  return PropertyTrack(
-    keys: {
-      for (final entry in track.keys.entries)
-        entry.key: entry.value.copyWith(
-          value: carriedPoint(entry.value.value, walk),
-          path: _scaledPath(entry.value.path, walk),
-        ),
-    },
-  );
+  return track.withKeys({
+    for (final entry in track.keys.entries)
+      entry.key: entry.value.copyWith(
+        value: carriedPoint(entry.value.value, walk),
+        path: _scaledPath(entry.value.path, walk),
+      ),
+  });
 }
 
 /// [track] with its POSITION carried by [walk]'s content map. EMPTY, it reads
@@ -250,7 +246,7 @@ PropertyTrack<CanvasPoint> _sizedLane(
     return lane;
   }
   final stood = lane.isEmpty
-      ? PropertyTrack<CanvasPoint>(keys: {0: PropertyKey(uniformScale(1))})
+      ? lane.withKeys({0: PropertyKey(uniformScale(1))})
       : lane;
   return _mappedKeys(
     stood,
@@ -513,7 +509,7 @@ Layer carryLayerForResize(
   required ResizeWalk walk,
 }) {
   final track = layer.transformTrack;
-  final hasExplicitAnchor = track.anchorPoint.isNotEmpty;
+  final hasExplicitAnchor = track.anchorPoint.goesInTime;
   final positionWalk = hasExplicitAnchor
       ? walk
       : resizeWalk(

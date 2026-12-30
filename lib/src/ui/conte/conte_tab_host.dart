@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -10,6 +11,9 @@ import '../../models/app_input_settings.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/conte/conte_ink_keys.dart' show conteInkRowIdOf;
+import '../../models/conte/conte_carry.dart' show conteCellsBefore;
+import '../../models/conte/conte_page_adds.dart';
+import '../../models/conte/conte_page_tabs.dart';
 import '../../models/conte/conte_playhead_cell.dart';
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
@@ -21,6 +25,7 @@ import '../../models/rows_as_printed.dart';
 import '../../models/sheet_marks.dart' show SheetPicture;
 import '../../models/timeline_row_address.dart';
 import '../../models/track_id.dart';
+import '../../models/viewport_point.dart';
 import '../../services/command.dart' show Command;
 import '../../services/project_lookup.dart' show brushFrameKeyIn;
 import '../brush/brush_canvas_panel.dart'
@@ -39,23 +44,33 @@ import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../brush/canvas_book.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
-import '../canvas/viewport_canvas_transform.dart' show canvasRectShown;
+import '../canvas/viewport_canvas_transform.dart'
+    show canvasRectShown, rectOnScreen;
 import '../layout/device_grid.dart';
 import '../editor_session_manager.dart';
 import '../storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
 import '../storyboard_layer_policy.dart'
     show conteOwnFrameAt, storyboardLayerForCut;
+import '../timeline/instance_editor_commands.dart'
+    show createSeLineWithDialog, editSeEntryInstance;
+import '../timeline/layer_name_commands.dart' show renameCutWithDialog;
+import '../timeline/length_windows.dart';
 import '../timeline/memo_token.dart' show AsPrinted;
+import '../timeline/timeline_edge_auto_pan.dart' show edgeAutoPanReach;
 import '../dialogs/conte_format_window.dart';
 import '../dialogs/dialog_verb.dart';
 import '../text/app_strings.dart';
 import '../text/imported_fonts.dart' show ImportedFonts;
 import '../timesheet/cut_sheet_document.dart' show paperWords;
 import '../widgets/app_icon_button.dart';
+import '../widgets/cursor_notice.dart' show cursorNotices;
 import '../widgets/page_turn_bar.dart' show viewerPage;
 import 'conte_book_page.dart';
 import 'conte_ink.dart';
 import 'conte_page_painter.dart';
+import 'conte_paper_adds.dart';
+import 'conte_paper_carry.dart';
+import 'conte_paper_tabs.dart';
 import 'conte_picture_ink.dart';
 import 'conte_sheet_builder.dart';
 
@@ -237,10 +252,11 @@ class _ConteTabHostState extends State<ConteTabHost> {
     );
   }
 
-  /// The measurements [pages] are laid by — every page shares one — or,
-  /// for a book with no page yet, the ones its pages will have.
+  /// The measurements [pages] are laid by — every page shares one, and a
+  /// book has a page to say them: a film with no cut lays one, empty
+  /// ([layoutConteSheet]).
   static ConteSheetMetrics _metricsOf(List<ContePageLayout> pages) =>
-      pages.isEmpty ? const ConteSheetMetrics() : pages.first.metrics;
+      pages.first.metrics;
 
   // The book one page under another (F-201), memoized with the pages it
   // lays.
@@ -298,6 +314,97 @@ class _ConteTabHostState extends State<ConteTabHost> {
 
   void _onInputSettings() => setState(() {});
 
+  /// The handle under the hand — null for none.
+  ContePaperCarry? _carry;
+
+  /// The view the pages were last shown through, in their own points.
+  CanvasViewport? _live;
+
+  // Every page's handles, memoized with the pages.
+  final _tabs = IdentityMemo<Map<int, List<ConteTab>>>();
+
+  /// A handle is pressed: what it carries is held from here on, and the
+  /// sheet hears the drag it is moved by.
+  void _takeTab(ConteTab tab, DragDownDetails details) {
+    if (_carry != null) {
+      return;
+    }
+    final sheet = _resolveSheet();
+    final (_, pages) = sheet;
+    final carry = ContePaperCarry.take(
+      _session,
+      tab: tab,
+      sheet: sheet,
+      from: _cellsBefore(pages, details.localPosition),
+    );
+    if (carry != null) {
+      _session.dragPreview.addListener(_onInputSettings);
+      setState(() => _carry = carry);
+    }
+  }
+
+  /// How many of [pages]' cells lie above [local], on the panel.
+  double _cellsBefore(List<ContePageLayout> pages, Offset local) {
+    final stack = _stackOf(pages);
+    final at = _live!.viewportToCanvas(
+      ViewportPoint(x: local.dx, y: local.dy),
+    );
+    final page = stack.pageAt(at.y);
+    return conteCellsBefore(pages, page, at.y - stack.pageRect(page).top);
+  }
+
+  /// The hand moved: the book rolls where it reaches past the panel's edge
+  /// ([edgeAutoPanReach]), and what it carries goes as far as it stands.
+  void _carryTab(DragUpdateDetails details, RenderBox panel) {
+    final carry = _carry;
+    if (carry == null) {
+      return;
+    }
+    _roll(edgeAutoPanReach(details, panel, Axis.vertical));
+    carry.handAt(
+      _cellsBefore(carry.pages, panel.globalToLocal(details.globalPosition)),
+    );
+  }
+
+  /// Rolls the book [by] pixels on: the panel holds the view to the paper.
+  void _roll(double by) {
+    final live = _live;
+    if (by == 0 || live == null) {
+      return;
+    }
+    final ratio = EffectiveDevicePixelRatio.of(context);
+    final before =
+        _view.value ??
+        live.copyWith(
+          zoom: live.zoom * ratio / _metricsOf(_resolveSheet().$2).paperScale,
+          panX: live.panX * ratio,
+          panY: live.panY * ratio,
+        );
+    _view.value = before.translated(dx: 0, dy: -by * ratio);
+    _live = live.translated(
+      dx: 0,
+      dy: (_view.value!.panY - before.panY) / ratio,
+    );
+  }
+
+  /// The hand is off it: what it moved is written, and what it carried is
+  /// stood on where it landed.
+  Future<void> _dropTab() async {
+    final carry = _carry;
+    if (carry == null) {
+      return;
+    }
+    final before = _session.historyManager.lastStep;
+    await carry.drop(context);
+    if (!mounted) {
+      return;
+    }
+    _session.dragPreview.removeListener(_onInputSettings);
+    setState(() => _carry = null);
+    final (:cut, :frame) = carry.landed();
+    _standAt(cut, frame, after: _stepSince(before));
+  }
+
   /// The view when the caller keeps none, seeded from
   /// [ConteTabHost.viewport] — so a turn always has a view to scroll.
   late final ValueNotifier<CanvasViewport?> _ownView = ValueNotifier(
@@ -330,6 +437,10 @@ class _ConteTabHostState extends State<ConteTabHost> {
 
   @override
   void dispose() {
+    if (_carry case final carry?) {
+      _session.dragPreview.removeListener(_onInputSettings);
+      carry.letGo();
+    }
     AppInput.settings.removeListener(_onInputSettings);
     _ownView.dispose();
     _reading.dispose();
@@ -341,8 +452,12 @@ class _ConteTabHostState extends State<ConteTabHost> {
     super.dispose();
   }
 
+  ///
+  /// While a handle is under the hand it is the sheet its release would
+  /// leave ([ContePaperCarry.shown]).
   (ConteSheetSource, List<ContePageLayout>) _resolveSheet() {
-    final project = _session.repository.requireProject();
+    final committed = _session.repository.requireProject();
+    final project = _carry?.shown(committed) ?? committed;
     final aspect = _session.camera.cameraFrameAspect;
     final words = paperWords(_session);
     return _sheet.resolve(
@@ -382,24 +497,43 @@ class _ConteTabHostState extends State<ConteTabHost> {
   /// cut shows it (「컷에설때 콘티레이어가 없다면 마지막에 선 레이어 그냥
   /// 그대로둠」).
   void _selectCell(ContePlacedCell cell) {
-    final before = _session.activeLayerId;
+    _standAt(CutId(cell.cutId), cell.source.startFrame);
+  }
+
+  /// The step an edit of the paper's filed, [before] the last until then —
+  /// null where it filed none.
+  Command? _stepSince(Command? before) {
+    final last = _session.historyManager.lastStep;
+    return identical(last, before) ? null : last;
+  }
+
+  /// Stands on [cutId]'s conte at [startFrame] of the conte's own ([after]
+  /// as [_standIn] has it).
+  void _standAt(CutId cutId, int startFrame, {Command? after}) {
     // The cell counts the conte's frames, the cut's own begin the のりしろ
     // earlier in a cut an O.L arrives into (F-227). ↩️The conte's was
     // landed as the cut's own: there a press stood that many frames early,
     // and the wash on another cell than the one pressed.
     final cut = cutPositionOnCurrentTimeline(
       _session.repository.requireProject(),
-      CutId(cell.cutId),
+      cutId,
     )?.cut;
     final frame = cut == null
-        ? cell.source.startFrame
-        : conteOwnFrameAt(cut, cell.source.startFrame) ??
-              cell.source.startFrame;
+        ? startFrame
+        : conteOwnFrameAt(cut, startFrame) ?? startFrame;
+    _standIn(cutId, frame, after: after);
+  }
+
+  /// Stands on [cutId]'s conte at its own [frame] — [after] a step that ends
+  /// there: the move is the edit's own, not the user's
+  /// ([HistoryManager.leftTheUserHere]).
+  void _standIn(CutId cutId, int frame, {Command? after}) {
+    final before = _session.activeLayerId;
     // The cut, the row and the frame land together, once the frame is
     // there ([EditorSessionManager.goToCut]): the row is seated in the cut
     // it lands in.
     _session.goToCut(
-      CutId(cell.cutId),
+      cutId,
       frame,
       stand: () {
         // 🚨T4 — 「여기 서라」 IS the verb, on this panel too. 유저
@@ -418,8 +552,108 @@ class _ConteTabHostState extends State<ConteTabHost> {
         } else {
           _session.selectFrameIndex(frame);
         }
+        if (after != null) {
+          _session.historyManager.leftTheUserHere(after);
+        }
       },
     );
+  }
+
+  // What each page adds, memoized with the pages.
+  final _adds = IdentityMemo<Map<int, ContePageAdds>>();
+
+  /// A cut's name pressed: the window that names it, over its first cell
+  /// stood in.
+  void _nameCut(ContePlacedCell cell) {
+    _selectCell(cell);
+    unawaited(
+      renameCutWithDialog(
+        context,
+        _session,
+        _session.cutById(CutId(cell.cutId)),
+      ),
+    );
+  }
+
+  /// A length pressed: the window that sets it, over its cell stood in.
+  void _askLength(ContePlacedCell cell, {required bool whole}) {
+    final cut = _session.cutById(CutId(cell.cutId));
+    if (cut == null) {
+      return;
+    }
+    _selectCell(cell);
+    unawaited(
+      whole
+          ? askCutLength(context, _session, cut, through: _ridingLines)
+          : askContePanelLength(
+              context,
+              _session,
+              (cut: cut, frame: cell.source.startFrame),
+              through: _ridingLines,
+            ),
+    );
+  }
+
+  /// The DIALOGUE column pressed by [cell]'s rows: the window of the [line]
+  /// pressed — or, where the cell writes none, of the one that would stand
+  /// there (`SeEntries.seLineSeatIn`). ⛔It goes to no cell: the words'
+  /// columns are written in, and only the two ends of a row and its picture
+  /// go to it (F-753-Q1 = a, 유저 2026-12-26).
+  void _pressDialogue(ContePlacedCell cell, ConteDialogueLine? line) {
+    if (line?.of case (:final row, :final start)) {
+      unawaited(
+        editSeEntryInstance(
+          context,
+          _session,
+          layerId: row,
+          globalFrame: start,
+        ),
+      );
+      return;
+    }
+    final cut = cutPositionOnCurrentTimeline(
+      _session.repository.requireProject(),
+      CutId(cell.cutId),
+    );
+    final seat = cut == null
+        ? null
+        : _session.seEntries.seLineSeatIn(
+            cut.track,
+            start: cut.startFrame + cell.source.startFrame,
+            end: cut.startFrame + cell.source.endFrameExclusive,
+          );
+    if (seat == null) {
+      cursorNotices.show(AppText.strings.noticeNoSeLayer);
+      return;
+    }
+    unawaited(
+      seat.there
+          ? editSeEntryInstance(
+              context,
+              _session,
+              layerId: seat.row,
+              globalFrame: seat.at.start,
+            )
+          : createSeLineWithDialog(
+              context,
+              _session,
+              layerId: seat.row,
+              at: seat.at,
+            ),
+    );
+  }
+
+  /// A length set on the paper takes the lines after it along.
+  void _ridingLines(VoidCallback set) =>
+      _session.contePanels.ridingLines('Set comma exposure', set);
+
+  /// The ＋ at a cut's foot: one panel more, stood on.
+  void _addPanel(CutId cutId) {
+    final before = _session.historyManager.lastStep;
+    final frame = _session.contePanels.append(cutId);
+    if (frame != null) {
+      _standIn(cutId, frame, after: _stepSince(before));
+    }
   }
 
   /// A cell's picture at the size its window shows it — the zoom and the
@@ -433,18 +667,46 @@ class _ConteTabHostState extends State<ConteTabHost> {
     if (resolver == null) {
       return null;
     }
-    final cut = cutPositionOnCurrentTimeline(
-      _session.repository.requireProject(),
-      CutId(picture.cutId),
-    )?.cut;
+    final (:cut, :frame) = _shownIn(picture.cutId, picture.pictureFrame);
     return cut == null
         ? null
         : resolver(
             cut,
-            picture.pictureFrame,
+            frame,
             shownHeight: shownHeight,
             region: picture.canvasRegion,
           );
+  }
+
+  /// Which cut's picture stands where the sheet prints [cutId]'s at [frame],
+  /// and which of its frames: another's while one is carried there.
+  ({Cut? cut, int frame}) _shownIn(String cutId, int frame) {
+    final printed = (cutId: cutId, frame: frame);
+    final shown = _carry?.pictureAt(_resolveSheet().$1, printed) ?? printed;
+    return (
+      cut: cutPositionOnCurrentTimeline(
+        _session.repository.requireProject(),
+        CutId(shown.cutId),
+      )?.cut,
+      frame: shown.frame,
+    );
+  }
+
+  /// What the pictures [page] shows are made of, by the cuts as they are
+  /// now ([ContePagePainter.picturesMadeOf]).
+  List<Object?> Function()? _picturesMadeOf(ContePageLayout page) {
+    final madeOf = widget.thumbnails?.madeOf;
+    if (madeOf == null) {
+      return null;
+    }
+    final shown = [
+      for (final cell in page.cells)
+        _shownIn(cell.cutId, cell.source.pictureFrame),
+    ];
+    return () => [
+      for (final (:cut, :frame) in shown)
+        (cut?.id, frame, cut == null ? null : madeOf(cut)),
+    ];
   }
 
   /// Whether the sheet takes ink now. ONE gate: the ink layer, the panel's
@@ -533,10 +795,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
   Widget build(BuildContext context) {
     final (_, pages) = _resolveSheet();
     final inkController = widget.inkController;
-    if (inkController != null && pages.isNotEmpty) {
-      // Every page shares one metrics.
-      inkController.syncGeometry(pages.first.metrics);
-    }
+    inkController?.syncGeometry(_metricsOf(pages));
     // ↩️A key pressed the format window (I-40) until F-580 took 「패널 안」
     // off the shortcut list.
     return KeyedSubtree(
@@ -688,11 +947,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
     final onBrushAllowedChanged = widget.onBrushAllowedChanged;
     return SheetCanvasPanel(
       cacheInvalidationSink: _cacheInvalidationSink,
-      sheetSize: pages.isEmpty
-          // The empty-project stand-in is the real page — PORTRAIT A4 — so
-          // the stage geometry holds when pages appear.
-          ? ui.Size(metrics.pageWidth, metrics.pageHeight)
-          : stack.size,
+      sheetSize: stack.size,
       paperScale: metrics.paperScale,
       viewport: null,
       viewportController: _view,
@@ -713,11 +968,11 @@ class _ConteTabHostState extends State<ConteTabHost> {
       ),
       bottomBarLeading: _panelActions(),
       bottomBarHostToken: (pageIndex, pages.length),
-      unframedFit: pages.isEmpty ? null : stack.pageRect(pageIndex),
+      unframedFit: stack.pageRect(pageIndex),
       // The book's paper: where the view stops (F-201).
-      viewLimit: pages.isEmpty ? null : stack.paper,
-      book: pages.isEmpty ? null : book,
-      drawingOn: _drawing && pages.isNotEmpty,
+      viewLimit: stack.paper,
+      book: book,
+      drawingOn: _drawing,
       unreadInk: switch (widget.inkController) {
         final ink? => (
           session: _session,
@@ -769,24 +1024,24 @@ class _ConteTabHostState extends State<ConteTabHost> {
       EffectiveDevicePixelRatio.of(context),
     );
     final shown = [for (final (:page, standsAt: _) in placed) page];
-    final ink = _inkMount(shown);
-    final awaited = _awaitingPrints ? widget.thumbnails : null;
-    final pictures = _bookPictures(ink, shown, printsOwed: awaited != null);
-    final live = views.live;
+    final (:ink, :awaited, :pictures) = _penAndPrints(shown);
+    final live = _live = views.live;
     return Stack(
       children: [
-        for (var index = 0; index < shown.length; index += 1)
+        for (final (index, (:page, at: _)) in shown.indexed)
           Positioned.fill(
             child: ConteBookPage(
-              key: ValueKey<String>(
-                'conte-page-${shown[index].page.pageIndex}',
-              ),
-              page: shown[index].page,
+              key: ValueKey<String>('conte-page-${page.pageIndex}'),
+              page: page,
               source: source,
               views: _pageViews(views, placed[index]),
               session: _session,
               pictureFor: _pictureFor,
+              picturesMadeOf: _picturesMadeOf(page),
               onSelectCell: _selectCell,
+              onNameCut: _nameCut,
+              onLengthOf: _askLength,
+              onDialogue: _pressDialogue,
               wordsRefusalOf: _wordsRefusalOf,
               // Drawing while the pen's views are mounted, through windows.
               drawing: ink != null,
@@ -797,26 +1052,118 @@ class _ConteTabHostState extends State<ConteTabHost> {
               inkStrokes: _inkStrokes,
               imageFor: widget.imageFor,
               imageRepaint: widget.imageRepaint,
-              picturesLanded: _picturesLandedOn(shown[index].page),
+              picturesLanded: _picturesLandedOn(page),
               inkController: widget.inkController,
               pictures: pictures?[index] ?? const [],
               cels: widget.pictures,
-              picturesOverInk: contePicturesOverInkIn(
-                _session,
-                shown[index].page,
-              ),
-              playheadPlace: () =>
-                  _playheadPlaceOn(pages, shown[index].page),
+              picturesOverInk: contePicturesOverInkIn(_session, page),
+              playheadPlace: () => _playheadPlaceOn(pages, page),
             ),
           ),
         if (ink != null) _inkLayer(ink, live, pictures!),
         if (widget.inkController case final controller?
             when shown.isNotEmpty)
           _photoDrop(controller, shown, live),
+        // Over the pen's layer and the photos': the brush on or off, a
+        // handle and a ＋ are pressed — the ＋ where the two meet.
+        _handles(source, pages, placed, views),
+        ..._adders(pages, placed, views),
         if (awaited != null) _waitFor(awaited),
       ],
     );
   }
+
+  /// What the pages [shown] are drawn by: the pen's views, the prints they
+  /// wait for, and the pictures either draws.
+  ({
+    _InkMount? ink,
+    StoryboardThumbnails? awaited,
+    List<List<ContePicture>>? pictures,
+  })
+  _penAndPrints(List<ConteShownPage> shown) {
+    // A sheet no hand has let go of yet is shown by its prints alone: the
+    // cels are still where they were, and none of it takes the pen.
+    final moves = _carry?.moves ?? false;
+    final ink = moves ? null : _inkMount(shown);
+    final awaited = _awaitingPrints ? widget.thumbnails : null;
+    return (
+      ink: ink,
+      awaited: awaited,
+      pictures: _bookPictures(
+        ink,
+        shown,
+        printsOwed: awaited != null && !moves,
+      ),
+    );
+  }
+
+  /// The handles of the pages [placed]. Keyed: the pen's layer goes from
+  /// under them as one of them begins to carry, and a layer made anew would
+  /// drop it.
+  Widget _handles(
+    ConteSheetSource source,
+    List<ContePageLayout> pages,
+    List<({ConteShownPage page, Offset standsAt})> placed,
+    PaperViews views,
+  ) {
+    final tabs = _tabs.resolve(
+      identity: pages,
+      build: () => conteTabsOf(source, pages),
+    );
+    return Positioned.fill(
+      key: const ValueKey<String>('conte-paper-tabs'),
+      child: ContePaperTabs(
+        tabs: [
+          for (final at in placed)
+            ..._tabsShown(
+              tabs[at.page.page.pageIndex] ?? const [],
+              _pageViews(views, at).shown,
+            ),
+        ],
+        scale: views.shown.zoom,
+        held: _carry?.tab.of,
+        hooks: (
+          onTake: _takeTab,
+          onCarry: _carryTab,
+          onDrop: () => unawaited(_dropTab()),
+        ),
+      ),
+    );
+  }
+
+  /// The ＋s of the pages [placed].
+  Iterable<Widget> _adders(
+    List<ContePageLayout> pages,
+    List<({ConteShownPage page, Offset standsAt})> placed,
+    PaperViews views,
+  ) {
+    final adds = _adds.resolve(
+      identity: pages,
+      build: () => conteAddsOf(pages),
+    );
+    return [
+      for (final at in placed)
+        if (adds[at.page.page.pageIndex] case final its?)
+          Positioned.fill(
+            child: ContePaperAdds(
+              page: at.page.page,
+              adds: its,
+              view: _pageViews(views, at).shown,
+              onAddCut: (after) => _session.contePanels.addCut(after: after),
+              onAddPanel: _addPanel,
+            ),
+          ),
+    ];
+  }
+
+  /// A page's [tabs] where [view] shows them.
+  static Iterable<ConteTabShown> _tabsShown(
+    List<ConteTab> tabs,
+    CanvasViewport view,
+  ) => [
+    for (final tab in tabs)
+      (tab: tab, at: rectOnScreen(view, tab.rect)),
+  ];
 
   /// The [views] moved to where a page [placed] lies in the stack: through
   /// the view as it is at its corner there, through the view the paper's
@@ -888,7 +1235,6 @@ class _ConteTabHostState extends State<ConteTabHost> {
       },
       viewport: viewport,
       beforeLanding: _makeWhatTheStrokeLandsIn,
-      cacheInvalidationSink: _cacheInvalidationSink,
     ),
   );
 
@@ -927,8 +1273,8 @@ class _ConteTabHostState extends State<ConteTabHost> {
       final cut? => _session.visibilitySolo.cutAsWithoutSolo(cut),
       null => null,
     },
-    celKeyOf: (cut, layerId, frameId) =>
-        brushFrameKeyIn(project, cut, layerId, frameId),
+    celKeyOf: (cut, layerId, pictureId) =>
+        brushFrameKeyIn(project, cut, layerId, pictureId),
     cameraViewOf: (cut, frameIndex) =>
         _session.camera.cameraViewForCut(
           cut,
@@ -1012,24 +1358,12 @@ class _ConteTabHostState extends State<ConteTabHost> {
   /// Whether a mark on [window]'s cel may begin: a picture's is the canvas's
   /// own cel, a band's the sheet's [ink].
   bool _anEditMayBegin(ConteInkController ink, SheetWindow window) =>
-      switch (window.plane) {
-        final CanvasSize size => aSheetEditMayBegin(
-          context,
-          session: _session,
-          ink: widget.pictures!,
-          plane: size,
-          key: window.key,
-          cacheInvalidationSink: _session.renderCaches.cacheInvalidationHub,
-        ),
-        _ => aSheetEditMayBegin(
-          context,
-          session: _session,
-          ink: ink,
-          plane: null,
-          key: window.key,
-          cacheInvalidationSink: _cacheInvalidationSink,
-        ),
-      };
+      aSheetEditMayBegin(
+        context,
+        session: _session,
+        ink: window.plane is CanvasSize ? widget.pictures! : ink,
+        window: window,
+      );
 
   /// The one ink layer over the pages on screen: their bands' windows and
   /// their pictures' windows, each moved to where its page lies.
@@ -1051,10 +1385,8 @@ class _ConteTabHostState extends State<ConteTabHost> {
         viewport: viewport,
         strokeActive: _strokeHold,
         strokes: _inkStrokes,
-        cacheInvalidationSink: _cacheInvalidationSink,
         pictures: widget.pictures,
         pictureWindows: _pictureWindowsOf(ink.pages, pictures),
-        pictureInvalidationSink: _session.renderCaches.cacheInvalidationHub,
         unwrittenInkIdOf: _unwrittenInkIdOf,
         refusalOf: _refusalOfCell,
         beforeLanding: _makeWhatTheStrokeLandsIn,

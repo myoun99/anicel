@@ -256,7 +256,11 @@ void main() {
     final row = storyboardLayerForCut(cutOf(empty))!;
     expect(row.frames, hasLength(1), reason: 'one block');
     final cel = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cutOf(empty), row.id, row.frames.single.id),
+      session.brushFrameKeyForCut(
+        cutOf(empty),
+        row.id,
+        PictureId.first(row.frames.single.id),
+      ),
     );
     expect(cel, isNotNull);
     // The picture's middle is the camera's centre, the canvas's middle.

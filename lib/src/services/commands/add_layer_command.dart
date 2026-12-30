@@ -161,7 +161,7 @@ class AddLayerCommand implements Command {
                 : _firstCelAs(cel),
       };
       _picturedPanels = {
-        for (final cel in panels.values) cel.frame.id: ?cel.picturedFrom,
+        for (final cel in panels.values) cel.frame.id: ?cel.picturedFrom?.id,
       };
       final row = panels.isEmpty
           ? layer
@@ -239,7 +239,7 @@ class AddLayerCommand implements Command {
   /// The first cel [layer] was born with, under [frameId]: a copy's own,
   /// the ＋ press the source's was — not a second spelling of a drawing,
   /// and no picture of a file.
-  ({Frame frame, Map<int, TimelineExposure> timeline, FrameId? picturedFrom})
+  ({Frame frame, Map<int, TimelineExposure> timeline, Frame? picturedFrom})
   _firstCelAs(FrameId frameId) {
     final born = layer.frames.single;
     return (

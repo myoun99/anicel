@@ -60,6 +60,7 @@ class ContePagePainter extends CustomPainter with RepaintOnProps {
     required this.page,
     required this.source,
     this.pictureFor,
+    this.picturesMadeOf,
     this.imageFor,
     this.viewport,
     this.effectiveRatio = 1.0,
@@ -100,6 +101,17 @@ class ContePagePainter extends CustomPainter with RepaintOnProps {
   /// prints its form and text either way — a conte with no pictures yet is
   /// still a conte).
   final SheetPictureLookup? pictureFor;
+
+  /// What the pictures the page shows are made of, cell by cell, asked as
+  /// two of these compare — null where nothing is shown in them.
+  ///
+  /// 🚨THE MARKS DO NOT SAY IT (card a-moved-panels-picture-stays-behind-on-
+  /// the-conte-paper, 2026-12-30): a picture's mark names its cut and its
+  /// frame, and two panels that trade places leave the first of them at the
+  /// frame it was. ↩️The words traded and the pictures stood where they
+  /// were, till something else painted them. The storyboard's strip told
+  /// them so already ([StoryboardThumbnails.madeOf]).
+  final List<Object?> Function()? picturesMadeOf;
 
   /// A media image by its asset path — the company logo, and the files the
   /// ink's photos are drawn from (I-97).
@@ -187,6 +199,9 @@ class ContePagePainter extends CustomPainter with RepaintOnProps {
     ByList([
       for (final over in picturesOverInk) (over.picture, ByList(over.canvas)),
     ]),
+    drawsSheetLayer(layers, SheetPaintLayer.picture)
+        ? ByList(picturesMadeOf?.call() ?? const [])
+        : null,
   );
 
   /// What this painter puts on the page: its strata's marks.

@@ -39,7 +39,7 @@ void main() {
     trackId: const TrackId('bench-track'),
     cutId: const CutId('bench-cut'),
     layerId: const LayerId('bench-layer'),
-    frameId: FrameId('bench-frame-$index'),
+    pictureId: PictureId.first(FrameId('bench-frame-$index')),
   );
 
   List<BrushDab> strokeDabs(int strokeIndex) {

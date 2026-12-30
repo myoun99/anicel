@@ -37,7 +37,7 @@ mod tiles;
 use std::borrow::Cow;
 use std::sync::atomic::AtomicU64;
 
-use fx_wgsl::{Bound, CHUNK_WORD, Cut, FRAME, Frame, INPUT, Kernel, OUTPUT, RENDER, ROWS, TOLD};
+use fx_wgsl::{Asks, Bound, CHUNK_WORD, Cut, FRAME, Frame, INPUT, Kernel, OUTPUT, RENDER, ROWS, TOLD};
 
 use crate::device::{Engine, Sent};
 use crate::kernels::composite::{Lent, TILE};
@@ -132,8 +132,21 @@ pub(crate) trait Over: Send + 'static {
 
 impl Plugin {
     /// Compiles `kernel` on `engine`'s device, or says why the device
-    /// would not — the tile passes with it, so no render waits for one.
+    /// would not — what it gives less of than the plugin asks named first
+    /// (`Asks::past`), all of it: a device's compiler names one, and wgpu
+    /// 30 holds no shader to the bytes a group shares — the tile passes
+    /// with it, so no render waits for one.
     pub(crate) fn open(engine: &Engine, kernel: Kernel) -> Result<Self, String> {
+        let limits = engine.device().limits();
+        let lacking = kernel.asks().past(&Asks {
+            invocations: limits.max_compute_invocations_per_workgroup,
+            across: limits.max_compute_workgroup_size_x,
+            down: limits.max_compute_workgroup_size_y,
+            shared_bytes: limits.max_compute_workgroup_storage_size,
+        });
+        if !lacking.is_empty() {
+            return Err(format!("this device gives a plugin less: {}", lacking.join(", ")));
+        }
         let pipeline = pipeline_or_why(engine, &[kernel.source()], RENDER)?;
         let tiles = Tiles::of(engine);
         tiles.compile(engine);
@@ -141,8 +154,9 @@ impl Plugin {
     }
 
     /// The plugin's reach for `frame`'s values and moment, run on the CPU
-    /// (fx_wgsl's `Kernel::reach`): the chain's plan asks it before a run.
-    pub(crate) fn reach(&self, frame: &Frame<'_>) -> Result<u32, Cut> {
+    /// (fx_wgsl's `Kernel::reach`), to the left, the top, the right and the
+    /// bottom: the chain's plan asks it before a run.
+    pub(crate) fn reach(&self, frame: &Frame<'_>) -> Result<[u32; 4], Cut> {
         self.kernel.reach(frame)
     }
 

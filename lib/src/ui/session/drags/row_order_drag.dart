@@ -12,8 +12,10 @@ import '../../../models/reorder_target.dart';
 import '../../../models/track.dart';
 import '../../../models/track_id.dart';
 import '../../text/app_strings.dart';
+import '../../text/model_vocabulary.dart';
 import '../../timeline/layer_drop_policy.dart'
     show
+        EffectCaret,
         LayerDropPlan,
         PointerInRow,
         RowPointer,
@@ -34,6 +36,45 @@ import '../../timeline/timeline_section_policy.dart'
     show sectionedLayerOrder;
 import '../../timeline/timeline_section_runs.dart'
     show timelineSectionRunsOf;
+
+/// What a drag of effects carries: each row it takes some from, and which,
+/// in the order that row's chain holds them.
+typedef CarriedEffects = List<({Layer row, List<EffectId> effects})>;
+
+/// What [carried] brings row [into] from the others.
+List<LayerEffect> _arrivingFrom(CarriedEffects carried, LayerId into) => [
+  for (final (:row, :effects) in carried)
+    if (row.id != into)
+      for (final effect in row.effects)
+        if (effects.contains(effect.id)) effect,
+];
+
+/// Whether [chain] holds one of [arriving] already — a row made as another's
+/// link shares its chain, so there is nowhere for that one to go.
+bool _holdsAny(List<LayerEffect> chain, List<LayerEffect> arriving) {
+  final held = {for (final effect in chain) effect.id};
+  return arriving.any((effect) => held.contains(effect.id));
+}
+
+/// What a drop that makes a chain [after] does to the folder [moving] was
+/// in, said as a row's is ([_folderWord]).
+String? _effectDropLabel(List<LayerEffect> moving, List<LayerEffect> after) {
+  final ids = {for (final effect in moving) effect.id};
+  final outermost = moving.firstWhere(
+    (effect) => !ids.contains(effect.folderId),
+  );
+  final landed = after.firstWhere((effect) => effect.id == outermost.id);
+  return landed.folderId == outermost.folderId
+      ? null
+      : _folderWord(
+          after.folderById(landed.folderId)?.labelFor(AppText.language),
+        );
+}
+
+/// Into the folder called [name], or — given none — out of the one left.
+String _folderWord(String? name) => name == null
+    ? AppText.strings.tlDropOutOfFolder
+    : AppText.strings.tlDropIntoFolderTemplate.replaceAll('{name}', name);
 
 /// The row-order drag (layer / track / effect rows) as its own object.
 ///
@@ -59,7 +100,10 @@ class RowOrderDrag {
     required Cut? Function() activeCutOrNull,
     required bool Function(LayerId) isTrackSeLayerId,
     required Set<LayerId> Function(LayerId) rowSelectionCarriedBy,
-    required TrackId? Function(LayerId) trackIdOfTransformLaneCarrier,
+    required CarriedEffects Function(EffectRowSubject pressed)
+    effectsCarriedBy,
+    required bool Function(LayerId row, Iterable<LayerEffect> effects)
+    rowTakesEffects,
     required AttachedMode Function({
       required CutId cutId,
       required LayerId layerId,
@@ -72,14 +116,12 @@ class RowOrderDrag {
       required String trackName,
     })
     commitTrackReorder,
-    required void Function(TrackId trackId, List<LayerEffect> effects)
-    commitTrackEffects,
-    required void Function({
-      required CutId cutId,
-      required LayerId layerId,
-      required List<LayerEffect> effects,
+    required void Function(
+      CarriedEffects carried, {
+      required LayerId into,
+      required List<LayerEffect> chain,
     })
-    commitLayerEffects,
+    commitEffects,
     required void Function({
       required TrackId trackId,
       required List<LayerId> order,
@@ -101,11 +143,11 @@ class RowOrderDrag {
        _activeCutOrNull = activeCutOrNull,
        _isTrackSeLayerId = isTrackSeLayerId,
        _rowSelectionCarriedBy = rowSelectionCarriedBy,
-       _trackIdOfTransformLaneCarrier = trackIdOfTransformLaneCarrier,
+       _effectsCarriedBy = effectsCarriedBy,
+       _rowTakesEffects = rowTakesEffects,
        _mountModeFor = mountModeFor,
        _commitTrackReorder = commitTrackReorder,
-       _commitTrackEffects = commitTrackEffects,
-       _commitLayerEffects = commitLayerEffects,
+       _commitEffects = commitEffects,
        _commitSeOrder = commitSeOrder,
        _commitPlacement = commitPlacement {
     _channel.value = LayerRowDragState(
@@ -161,7 +203,8 @@ class RowOrderDrag {
   }
 
   List<LayerId>? _seOrder;
-  List<EffectId>? _effectOrder;
+  ({CarriedEffects carried, LayerId into, List<LayerEffect> chain})?
+  _effectDrop;
   int? _trackSlot;
 
   final List<Track> Function() _tracksNow;
@@ -170,7 +213,9 @@ class RowOrderDrag {
   final Cut? Function() _activeCutOrNull;
   final bool Function(LayerId) _isTrackSeLayerId;
   final Set<LayerId> Function(LayerId) _rowSelectionCarriedBy;
-  final TrackId? Function(LayerId) _trackIdOfTransformLaneCarrier;
+  final CarriedEffects Function(EffectRowSubject pressed) _effectsCarriedBy;
+  final bool Function(LayerId row, Iterable<LayerEffect> effects)
+  _rowTakesEffects;
   final AttachedMode Function({
     required CutId cutId,
     required LayerId layerId,
@@ -186,14 +231,12 @@ class RowOrderDrag {
     required String trackName,
   })
   _commitTrackReorder;
-  final void Function(TrackId trackId, List<LayerEffect> effects)
-  _commitTrackEffects;
-  final void Function({
-    required CutId cutId,
-    required LayerId layerId,
-    required List<LayerEffect> effects,
+  final void Function(
+    CarriedEffects carried, {
+    required LayerId into,
+    required List<LayerEffect> chain,
   })
-  _commitLayerEffects;
+  _commitEffects;
   final void Function({required TrackId trackId, required List<LayerId> order})
   _commitSeOrder;
   final void Function({
@@ -226,7 +269,11 @@ class RowOrderDrag {
     );
   }
 
-  /// The caret moved within one layer's effect CHAIN.
+  /// The caret moved in [layerId]'s effect CHAIN — the pressed effect's own,
+  /// or another row's: 🗣️유저 2026-12-29, 「다 기존재료 쓰면 되는것들인데」,
+  /// of effects chosen and moved as chosen layers are. [drawn] is the row as
+  /// the rail names it — a conte row's own, over the layer in hand on it —,
+  /// lit [whole] for a drop on the row itself, whose chain shows no gap.
   ///
   /// The chain's order is shared STRUCTURE, so the commit goes through the
   /// coordinator's `updateLayerEffects` — which mirrors the shape across
@@ -234,10 +281,10 @@ class RowOrderDrag {
   /// would drop that mirror silently, which is the trap that command's own
   /// doc names.
   void updateEffectRow(
-    LayerId layerId,
-    List<EffectId> displayEffects,
-    int slot,
-  ) {
+    LayerId layerId, {
+    required ({LayerId row, bool whole}) drawn,
+    required EffectCaret at,
+  }) {
     final subject = _subject;
     // The V row's chain rides the same drag through the carrier id (R4b) —
     // the gesture, the caret and the arithmetic are the layer rail's; only
@@ -246,17 +293,32 @@ class RowOrderDrag {
     if (subject is! EffectRowSubject || chain == null) {
       return;
     }
-    final order = resolveEffectDrop(
-      modelEffects: [for (final effect in chain) effect.id],
-      displayEffects: displayEffects,
-      movingId: subject.effectId,
-      slot: slot,
-    );
-    _effectOrder = order;
+    final carried = _effectsCarriedBy(subject);
+    // Each of what comes from other rows, or the drop would leave some
+    // behind unsaid.
+    final arriving = _arrivingFrom(carried, layerId);
+    final moving = [
+      for (final (:row, :effects) in carried)
+        for (final effect in row.id == layerId ? chain : row.effects)
+          if (effects.contains(effect.id)) effect,
+    ];
+    final plan =
+        arriving.isEmpty ||
+            !_holdsAny(chain, arriving) && _rowTakesEffects(layerId, arriving)
+        ? resolveEffectDrop(chain: chain, moving: moving, at: at)
+        : null;
+    _effectDrop = plan == null
+        ? null
+        : (carried: carried, into: layerId, chain: plan.chain);
+    final onto = plan?.onto;
     _channel.value = LayerRowDragState(
       subject: _drawn,
-      caretSlot: slot,
-      legal: order != null,
+      among: EffectRowSubject(drawn.row, subject.effectId),
+      caretSlot: drawn.whole || onto != null ? -1 : at.slot,
+      onRowTarget: drawn.whole ? drawn.row : null,
+      onHeader: onto == null ? null : EffectRowSubject(drawn.row, onto),
+      legal: plan != null,
+      joinLabel: plan == null ? null : _effectDropLabel(moving, plan.chain),
     );
   }
 
@@ -524,21 +586,16 @@ class RowOrderDrag {
     }
     final joined = plan.joinedFolderId;
     if (joined == null) {
-      return AppText.strings.tlDropOutOfFolder;
+      return _folderWord(null);
     }
     final folder = stack.byId(joined);
-    return folder == null
-        ? null
-        : AppText.strings.tlDropIntoFolderTemplate.replaceAll(
-            '{name}',
-            folder.name,
-          );
+    return folder == null ? null : _folderWord(folder.name);
   }
 
   void commit() {
     final plan = _plan;
     final seOrder = _seOrder;
-    final effectOrder = _effectOrder;
+    final effectDrop = _effectDrop;
     final trackSlot = _trackSlot;
     final subject = _subject;
     cancel();
@@ -565,31 +622,11 @@ class RowOrderDrag {
       );
       return;
     }
-    final cut = _activeCutOrNull();
-    if (subject is EffectRowSubject) {
-      final chain = _effectChainOf(subject.layerId);
-      if (effectOrder == null || chain == null) {
-        return;
-      }
-      final byId = {for (final effect in chain) effect.id: effect};
-      final reordered = [for (final id in effectOrder) byId[id]!];
-      final carrierTrackId = _trackIdOfTransformLaneCarrier(subject.layerId);
-      if (carrierTrackId != null) {
-        // The V row's chain lives on the TRACK, so there is no cut and no
-        // 겸용 mirror in this commit.
-        _commitTrackEffects(carrierTrackId, reordered);
-        return;
-      }
-      if (cut == null) {
-        return;
-      }
-      _commitLayerEffects(
-        cutId: cut.id,
-        layerId: subject.layerId,
-        effects: reordered,
-      );
+    if (effectDrop case (:final carried, :final into, :final chain)) {
+      _commitEffects(carried, into: into, chain: chain);
       return;
     }
+    final cut = _activeCutOrNull();
     if (subject is! LayerRowSubject) {
       return;
     }
@@ -625,7 +662,7 @@ class RowOrderDrag {
   void cancel() {
     _plan = null;
     _seOrder = null;
-    _effectOrder = null;
+    _effectDrop = null;
     _trackSlot = null;
     _channel.value = null;
   }

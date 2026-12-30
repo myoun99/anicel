@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/brush_frame_cache_invalidation.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/services/editing/default_layer_helpers.dart'
     show defaultLayerIdForSequence;
 import 'package:anicel/src/services/cut_frame_composite_plan.dart'
@@ -65,7 +66,7 @@ void main() {
       frameIndex: s.playheadCursors.cutFrame.value,
     );
     expect(cel, isNotNull, reason: '⛔전제: a cel at the cursor');
-    final key = s.brushFrameKeyForCut(cut, layer, cel!);
+    final key = s.brushFrameKeyForCut(cut, layer, PictureId.first(cel!));
     final store = s.renderCaches.brushFrameStore;
     store.storeBakedSurface(
       key,

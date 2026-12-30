@@ -62,7 +62,7 @@ class PressureCurveButton extends StatelessWidget {
       initialCurves: curves,
       onChanged: onChanged,
     ),
-    glyph: (ink) => _MiniCurvePainter(
+    glyph: (ink) => MiniCurvePainter(
       // The thumbnail draws PRESSURE — the source every device has. A
       // thumbnail that tried to show three would be three unreadable lines
       // at 14x14.
@@ -80,10 +80,10 @@ class PressureCurveButton extends StatelessWidget {
 /// no effect" and reads at 22×14px as a graph you have not looked at
 /// closely. Worse, an identity curve that has been dragged flat draws the
 /// same picture and means the opposite thing.
-class _MiniCurvePainter extends CustomPainter with RepaintOnProps {
-  const _MiniCurvePainter({required this.curve, required this.color});
+class MiniCurvePainter extends CustomPainter with RepaintOnProps {
+  const MiniCurvePainter({required this.curve, required this.color});
 
-  final BrushPressureCurve? curve;
+  final PointCurve? curve;
   final Color color;
 
   @override
@@ -106,14 +106,15 @@ class _MiniCurvePainter extends CustomPainter with RepaintOnProps {
 /// one kernel behind the button's mini graph and the editor's big graph —
 /// they differ only in how densely they sample.
 Path pressureCurvePath(
-  BrushPressureCurve curve,
+  PointCurve curve,
   Size size, {
   required int steps,
 }) {
   final path = Path();
+  final reads = curve.reads;
   for (var i = 0; i <= steps; i += 1) {
     final t = i / steps;
-    final value = curve.evaluate(t);
+    final value = reads(t);
     final x = t * size.width;
     final y = (1.0 - value) * size.height;
     if (i == 0) {
@@ -484,7 +485,7 @@ class _PressureCurveEditorState extends State<_PressureCurveEditor> {
                   style: caption,
                 ),
               ),
-              _CurveReset(
+              ShapeReset(
                 keyValue: 'curve-reset-${source.name}',
                 onReset:
                     draft.enabled &&
@@ -540,8 +541,12 @@ bool _bent(List<BrushCurvePoint> points, BrushPressureCurve straight) =>
 /// [onReset] dims it and takes no press — the graph of a source that is off,
 /// or a shape already straight — and a live one wears the accent
 /// ([resetWearsAccent], I-176).
-class _CurveReset extends StatelessWidget {
-  const _CurveReset({required this.keyValue, required this.onReset});
+class ShapeReset extends StatelessWidget {
+  const ShapeReset({
+    super.key,
+    required this.keyValue,
+    required this.onReset,
+  });
 
   final String keyValue;
   final VoidCallback? onReset;
@@ -568,8 +573,8 @@ class _CurveReset extends StatelessWidget {
 }
 
 /// ONE curve's graph, edited the way Clip Studio's are (BB-3) — and every
-/// pressure graph in the app is this one: a brush's 影響元設定 lays two side
-/// by side, Preferences' pen response one (F-480).
+/// graph in the app is this one: a brush's 影響元設定 lays two side by side,
+/// Preferences' pen response one (F-480), an effect's curve one.
 ///
 ///  - drag a control point to move it (endpoints keep their x),
 ///  - press an empty spot on the curve area to ADD a point and drag on,
@@ -587,9 +592,13 @@ class PressureCurveGraph extends StatefulWidget {
     required this.onChanged,
     this.enabled = true,
     this.onChangeEnd,
+    this.curveOf = BrushPressureCurve.new,
   });
 
   final List<BrushCurvePoint> points;
+
+  /// The curve its points draw.
+  final PointCurve Function(List<BrushCurvePoint> points) curveOf;
 
   /// False draws the input doing nothing and takes no hand.
   final bool enabled;
@@ -679,6 +688,7 @@ class _PressureCurveGraphState extends State<PressureCurveGraph> {
             builder: (context, underHand) => CustomPaint(
               painter: _CurveGraphPainter(
                 points: _points,
+                curveOf: widget.curveOf,
                 enabled: widget.enabled,
                 accent: AppColors.accent,
                 underHand: underHand,
@@ -827,12 +837,14 @@ class _PressureCurveGraphState extends State<PressureCurveGraph> {
 class _CurveGraphPainter extends CustomPainter {
   _CurveGraphPainter({
     required this.points,
+    required this.curveOf,
     required this.enabled,
     required this.accent,
     required this.underHand,
   }) : super(repaint: underHand);
 
   final List<BrushCurvePoint> points;
+  final PointCurve Function(List<BrushCurvePoint> points) curveOf;
   final bool enabled;
   final Color accent;
 
@@ -861,7 +873,8 @@ class _CurveGraphPainter extends CustomPainter {
 
     Offset at(BrushCurvePoint point) =>
         _PressureCurveGraphState._onStrip(size, point);
-    if (enabled) {
+    final curve = curveOf(List.of(points));
+    if (enabled && !curve.goesThroughItsPoints) {
       // The line joining the points, under the curve they pull — Clip
       // Studio's graph draws it, and it is what shows a point bending the
       // curve from off it (F-456).
@@ -880,7 +893,7 @@ class _CurveGraphPainter extends CustomPainter {
       ..strokeWidth = 1.5;
     if (enabled) {
       canvas.drawPath(
-        pressureCurvePath(BrushPressureCurve(List.of(points)), size, steps: 48),
+        pressureCurvePath(curve, size, steps: 48),
         curvePaint,
       );
     }
@@ -924,7 +937,7 @@ class PenResponseButton extends StatelessWidget {
   final String keyValue;
   final BrushPressureCurve curve;
 
-  /// See [showPenResponsePopup].
+  /// See [CurveEditor].
   final ValueChanged<BrushPressureCurve> onChanged;
   final ValueChanged<BrushPressureCurve> onChangeEnd;
 
@@ -934,71 +947,77 @@ class PenResponseButton extends StatelessWidget {
     tooltip: AppText.strings.inputPressureCurve,
     // The straight line moves no reading, so it is the button's "off".
     active: !curve.isIdentity,
-    onPressed: (anchor) => showPenResponsePopup(
+    onPressed: (anchor) => showCurvePopup(
       anchor,
-      initialCurve: curve,
-      onChanged: onChanged,
-      onChangeEnd: onChangeEnd,
+      CurveEditor(
+        keyValue: 'pen-response',
+        title: AppText.strings.inputPressureCurve,
+        initialCurve: curve,
+        curveOf: BrushPressureCurve.new,
+        onChanged: onChanged,
+        onChangeEnd: onChangeEnd,
+      ),
     ),
-    glyph: (ink) => _MiniCurvePainter(curve: curve, color: ink),
+    glyph: (ink) => MiniCurvePainter(curve: curve, color: ink),
   );
 }
 
-/// The pen response window: the window's name with its reset, and the graph
-/// as wide as the window — the brush window's shell and width.
+/// The window of ONE curve, [editor]'s, beside what opened it — the brush
+/// window's shell and width.
+Future<void> showCurvePopup<C extends PointCurve>(
+  BuildContext anchorContext,
+  CurveEditor<C> editor,
+) => showAnchoredPopup<void>(
+  anchorContext,
+  label: '${editor.keyValue}-popup',
+  width: _popupWidth,
+  height:
+      AnchoredPopupText.bodyPadding.vertical +
+      _headerHeight +
+      AnchoredPopupText.titleGap +
+      _innerWidth,
+  builder: (context, _) => editor,
+);
+
+/// One curve — the pen's response, an effect's: its [title] with its reset,
+/// and the graph as wide as its window ([showCurvePopup]).
 ///
 /// [onChanged] hears every step of a hand on the graph, [onChangeEnd] the
-/// let-go and the reset: the setting follows the hand and is written down
-/// once an edit is done (F-191), as the bars of the same tab are.
-Future<void> showPenResponsePopup(
-  BuildContext anchorContext, {
-  required BrushPressureCurve initialCurve,
-  required ValueChanged<BrushPressureCurve> onChanged,
-  required ValueChanged<BrushPressureCurve> onChangeEnd,
-}) {
-  return showAnchoredPopup<void>(
-    anchorContext,
-    label: 'pen-response-popup',
-    width: _popupWidth,
-    height:
-        AnchoredPopupText.bodyPadding.vertical +
-        _headerHeight +
-        AnchoredPopupText.titleGap +
-        _innerWidth,
-    builder: (context, _) => _PenResponseEditor(
-      initialCurve: initialCurve,
-      onChanged: onChanged,
-      onChangeEnd: onChangeEnd,
-    ),
-  );
-}
-
-class _PenResponseEditor extends StatefulWidget {
-  const _PenResponseEditor({
+/// let-go and the reset: what it sets follows the hand and is written down
+/// once an edit is done (F-191), as the bars of the pen's own tab are.
+class CurveEditor<C extends PointCurve> extends StatefulWidget {
+  const CurveEditor({
+    super.key,
+    required this.keyValue,
+    required this.title,
     required this.initialCurve,
+    required this.curveOf,
     required this.onChanged,
     required this.onChangeEnd,
   });
 
-  final BrushPressureCurve initialCurve;
-  final ValueChanged<BrushPressureCurve> onChanged;
-  final ValueChanged<BrushPressureCurve> onChangeEnd;
+  final String keyValue;
+  final String title;
+  final C initialCurve;
+  final C Function(List<BrushCurvePoint> points) curveOf;
+  final ValueChanged<C> onChanged;
+  final ValueChanged<C> onChangeEnd;
 
   @override
-  State<_PenResponseEditor> createState() => _PenResponseEditorState();
+  State<CurveEditor<C>> createState() => _CurveEditorState<C>();
 }
 
-class _PenResponseEditorState extends State<_PenResponseEditor> {
+class _CurveEditorState<C extends PointCurve> extends State<CurveEditor<C>> {
   late List<BrushCurvePoint> _points = widget.initialCurve.points;
 
   void _reset() {
     setState(() => _points = BrushPressureCurve.linear.points);
-    widget.onChangeEnd(BrushPressureCurve.linear);
+    widget.onChangeEnd(widget.curveOf(_points));
   }
 
   @override
   Widget build(BuildContext context) => Padding(
-    key: const ValueKey<String>('pen-response-popup'),
+    key: ValueKey<String>('${widget.keyValue}-popup'),
     padding: AnchoredPopupText.bodyPadding,
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -1007,9 +1026,9 @@ class _PenResponseEditorState extends State<_PenResponseEditor> {
         SizedBox(
           height: _headerHeight,
           child: AnchoredPopupHeader(
-            title: AppText.strings.inputPressureCurve,
-            trailing: _CurveReset(
-              keyValue: 'pen-response-reset',
+            title: widget.title,
+            trailing: ShapeReset(
+              keyValue: '${widget.keyValue}-reset',
               onReset: _bent(_points, BrushPressureCurve.linear) ? _reset : null,
             ),
           ),
@@ -1018,17 +1037,18 @@ class _PenResponseEditorState extends State<_PenResponseEditor> {
         SizedBox(
           height: _innerWidth,
           child: PressureCurveGraph(
-            key: const ValueKey<String>('pen-response-graph'),
+            key: ValueKey<String>('${widget.keyValue}-graph'),
             points: _points,
+            curveOf: widget.curveOf,
             onChanged: (points) {
               final flips =
                   _bent(points, BrushPressureCurve.linear) !=
                   _bent(_points, BrushPressureCurve.linear);
               _points = points;
               if (flips) setState(() {});
-              widget.onChanged(BrushPressureCurve(points));
+              widget.onChanged(widget.curveOf(points));
             },
-            onChangeEnd: () => widget.onChangeEnd(BrushPressureCurve(_points)),
+            onChangeEnd: () => widget.onChangeEnd(widget.curveOf(_points)),
           ),
         ),
       ],

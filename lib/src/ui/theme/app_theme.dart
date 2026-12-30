@@ -1171,8 +1171,19 @@ ThemeData _buildAppTheme() {
         color: AppPopupSurface.color,
         shape: AppShapes.container(AppShapes.wellRadius),
       ),
+      // Its lines stand as far apart as every other text's of this size (the
+      // text theme's `bodySmall`), whose words are half over and half under
+      // — a slot that takes a whole style hears neither from the theme, and
+      // the face's own line is its letters' height: a long tooltip's lines
+      // touched (검증/메인PC 2026-12-30). One line is as tall as it was, the
+      // window's least height.
       textStyle: AppTypography.inTheAppFace(
-        TextStyle(color: AppColors.text, fontSize: 12),
+        TextStyle(
+          color: AppColors.text,
+          fontSize: 12,
+          height: 1.33,
+          leadingDistribution: TextLeadingDistribution.even,
+        ),
       ),
     ),
   );

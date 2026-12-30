@@ -1,7 +1,11 @@
+import '../../models/cel_layers.dart' show CelLayers;
+import '../../models/cel_pictures.dart';
 import '../timeline/timeline_drag_preview.dart' show BlockMoveDragPreview;
 import '../../models/cel_rekey.dart';
 import '../../models/cut.dart';
+import '../../models/frame_id.dart';
 import '../../models/layer.dart';
+import '../../models/layer_id.dart';
 import '../../models/drawing_block_move.dart';
 import '../../services/command.dart';
 import '../../services/commands/move_cel_pictures_command.dart';
@@ -82,10 +86,14 @@ class BlockMoveCommands {
         store: _renderCaches.brushFrameStore,
         pairs: [
           for (final rekey in rekeys)
-            (
-              _project.brushFrameKeyForCut(cut, rekey.from, rekey.frameId),
-              _project.brushFrameKeyForCut(cut, rekey.to, rekey.frameId),
-            ),
+            for (final picture in picturesOfCelOn(
+              cut.layers.byId(rekey.from),
+              rekey.frameId,
+            ))
+              (
+                _project.brushFrameKeyForCut(cut, rekey.from, picture),
+                _project.brushFrameKeyForCut(cut, rekey.to, picture),
+              ),
         ],
       );
 
@@ -102,22 +110,23 @@ class BlockMoveCommands {
                   _project.cutById(crossing.to),
                 )
                 case (final from?, final to?))
-              (
-                _project.brushFrameKeyForCut(
-                  from,
-                  crossing.fromRow,
-                  crossing.cel,
+              for (final picture in picturesOfCelOn(
+                from.layers.byId(crossing.fromRow),
+                crossing.cel,
+              ))
+                (
+                  _project.brushFrameKeyForCut(from, crossing.fromRow, picture),
+                  _project.brushFrameKeyForCut(to, crossing.toRow, picture),
                 ),
-                _project.brushFrameKeyForCut(to, crossing.toRow, crossing.cel),
-              ),
         ],
       );
 
   /// What hangs [moves]' pictures in the cels of [cut] they go to, the cels
   /// staying (F-330) — from the list its drag showed them by
-  /// ([BlockMoveDragPreview.picturesMoved]). Null while no canvas has built
-  /// the editing coordinator, the one door a picture is written through.
-  MoveCelPicturesCommand? pictureMoveCommand(
+  /// ([BlockMoveDragPreview.picturesMoved]) — with the layers each cel holds
+  /// them in ([_layersMoved]). Null while no canvas has built the editing
+  /// coordinator, the one door a picture is written through.
+  Command? pictureMoveCommand(
     Cut cut,
     List<CelPictureMove> moves,
   ) {
@@ -125,16 +134,54 @@ class BlockMoveCommands {
     if (coordinator == null) {
       return null;
     }
-    return MoveCelPicturesCommand(
+    final pictures = MoveCelPicturesCommand(
       coordinator: coordinator,
       moves: [
         for (final move in moves)
-          (
-            _project.brushFrameKeyForCut(cut, move.fromRow, move.fromCel),
-            _project.brushFrameKeyForCut(cut, move.toRow, move.toCel),
-          ),
+          for (final picture in picturesOfCelOn(
+            cut.layers.byId(move.fromRow),
+            move.fromCel,
+          ))
+            (
+              _project.brushFrameKeyForCut(cut, move.fromRow, picture),
+              _project.brushFrameKeyForCut(
+                cut,
+                move.toRow,
+                picture.of(move.toCel),
+              ),
+            ),
       ],
       cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
     );
+    return oneStepOf(pictures.description, [
+      pictures,
+      ..._layersMoved(cut, moves),
+    ]);
+  }
+
+  /// The write of each row of [cut] whose cels hold other layers once
+  /// [moves]' pictures hang in them — none where every cel holds one plain
+  /// layer.
+  Iterable<Command> _layersMoved(Cut cut, List<CelPictureMove> moves) sync* {
+    final hung = <LayerId, Map<FrameId, CelLayers>>{};
+    for (final (:fromRow, :fromCel, :toRow, :toCel) in moves) {
+      if (cut.layers.byId(fromRow)?.frameById(fromCel) case final from?) {
+        (hung[toRow] ??= {})[toCel] = from.layers;
+      }
+    }
+    for (final MapEntry(key: row, value: layers) in hung.entries) {
+      final before = cut.layers.byId(row);
+      if (before == null) {
+        continue;
+      }
+      final after = rowWithLayersHung(before, layers);
+      if (!identical(after, before)) {
+        yield UpdateLayerTimelineCommand(
+          repository: _project.repository,
+          before: before,
+          after: after,
+        );
+      }
+    }
   }
 }

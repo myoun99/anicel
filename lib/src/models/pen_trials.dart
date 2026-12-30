@@ -26,8 +26,7 @@ enum PenTrial {
   /// (`View.requestUnbufferedDispatch(MotionEvent)`); that ends with the
   /// lift, and of a pointer that hovers it asks nothing. The other form of
   /// the call is of a whole class of devices and lasts till it is taken back:
-  /// that is what the runner makes, on Android 11 and later — before it there
-  /// is none. ⚠️Android's own word of it: more events to handle, and none of
+  /// that is what the runner makes. ⚠️Android's own word of it: more events to handle, and none of
   /// its resampling.
   ///
   /// 🔬검증/메인PC 2026-12-26 on a Galaxy Tab (card every-platforms-pen-is-

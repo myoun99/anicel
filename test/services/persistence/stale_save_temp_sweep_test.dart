@@ -58,7 +58,7 @@ void main() {
         trackId: TrackId('t'),
         cutId: CutId('c'),
         layerId: LayerId('l'),
-        frameId: FrameId('f1'),
+        pictureId: PictureId.first(FrameId('f1')),
       ),
       BitmapSurface(
         canvasSize: const CanvasSize(width: 2 * side, height: 2 * side),

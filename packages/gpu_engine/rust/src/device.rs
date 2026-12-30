@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::mem::ManuallyDrop;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe, Location};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock, PoisonError, Weak};
@@ -25,6 +26,36 @@ use crate::{copy_out, fail, last_error, platform, put_last_error, take_last_erro
 // long enough that a heavy export frame does not fail falsely. To be settled
 // from the Surface's slowest waits, as the reading watch's three seconds were.
 pub(crate) const WAIT_LIMIT: Duration = Duration::from_secs(30);
+
+/// How long the engines opened from now on wait for the driver to list its
+/// adapters and to open a device, in seconds: [`WAIT_LIMIT`], but where a
+/// test run says another ([`gpu_engine_debug_opens_within`]).
+static OPENS_WITHIN: AtomicU64 = AtomicU64::new(WAIT_LIMIT.as_secs());
+
+/// [`OPENS_WITHIN`], as each ask of a driver at the open waits.
+pub(crate) fn open_limit() -> Duration {
+    Duration::from_secs(OPENS_WITHIN.load(Ordering::Relaxed))
+}
+
+/// Test seam: has each engine opened from now on wait `seconds` for each
+/// answer of its driver's; 0, the app's own [`WAIT_LIMIT`].
+///
+/// A test run stands at Idle beside others, and the driver's answer is work
+/// of the process that asks: with the machine full it has come past the
+/// app's thirty seconds, and the same test asked again was green (card
+/// an-engine-test-waits-30-s-for-the-adapters-under-load). ⛔The app's own
+/// limit stays: a user before a screen is told by name.
+#[unsafe(no_mangle)]
+pub extern "C" fn gpu_engine_debug_opens_within(seconds: u32) {
+    let seconds = if seconds == 0 { WAIT_LIMIT.as_secs() } else { u64::from(seconds) };
+    OPENS_WITHIN.store(seconds, Ordering::Relaxed);
+}
+
+/// [`open_limit`], in seconds, for the test of who says it.
+#[unsafe(no_mangle)]
+pub extern "C" fn gpu_engine_debug_open_limit() -> u32 {
+    open_limit().as_secs() as u32
+}
 
 /// The bytes of what stands in for a page given back ([`Engine::no_page`]):
 /// a word, the least a buffer is.
@@ -126,6 +157,15 @@ pub struct Engine {
     /// The buffers a show was drawn through, kept for the next show
     /// (kernels/composite's `Spares`, `Drawn::draw_on`).
     pub(crate) drawn_spares: crate::kernels::composite::Spares<wgpu::Texture>,
+    /// The textures shots were shown on, kept for the next
+    /// (`platform::Surface::of_a_shot`).
+    pub(crate) shots: crate::kernels::composite::Spares<wgpu::Texture>,
+    /// The buffers an export made its frames in, and what it made of them,
+    /// kept for the next frame (kernels/composite's `Spares`).
+    pub(crate) exported: crate::kernels::composite::Spares,
+    /// The buffers those were read back through, kept for the next
+    /// (`Spares::to_read`).
+    pub(crate) read_back: crate::kernels::composite::Spares,
     /// What the device refused that no wait has told yet, and whether it
     /// is gone ([`Refusals`]).
     refusals: Refusals,
@@ -268,12 +308,12 @@ struct Refused {
 impl Refused {
     /// Gone by its driver's word, where the driver has one and nothing
     /// said it before ([`Refusals::asks`]). Why it took it is
-    /// [`Engine::went_by`]'s to say.
+    /// [`Refusals::went_by`]'s to say.
     fn ask_the_driver(&mut self) {
         if self.gone.is_some() {
             return;
         }
-        if self.driver.as_ref().is_some_and(|took| took()) {
+        if self.driver.as_ref().is_some_and(|took| took().is_some()) {
             self.gone = Some("its driver took it".to_string());
         }
     }
@@ -352,6 +392,26 @@ impl Refusals {
     /// an allocation its backend refused, and said so ([`OUT_OF_MEMORY`]).
     fn gone_for_memory(&self) -> bool {
         self.kept().gone.as_deref().is_some_and(|why| why.ends_with(OUT_OF_MEMORY))
+    }
+
+    /// Why the device went, as far as anything says (`platform::WENT_*`):
+    /// wgpu, of one it gave up for want of memory; else its driver, of one
+    /// it took ([`Self::asks`]).
+    ///
+    /// 🚨ASKED OF NO THREAD OF THE ENGINE'S: the app asks as it writes
+    /// down a refusal, when the engine is at its latest. ↩️Till 2026-12-30
+    /// it was a body on the engine's thread, for wgpu's device: 🔬an
+    /// Android with no GPU of its own (the emulator, its Vulkan on a CPU
+    /// all in use), a job refused past the 30 s with a compile 30 s under
+    /// way, and this, asked to write that down, waited 30 s more behind a
+    /// body, was taken back, and the engine was taken for gone by it
+    /// ([`EngineThread::run_lent_within`]) — it went on, and the compile
+    /// came (card the-android-app-died-as-it-made-its-fill-kernels).
+    fn went_by(&self) -> u32 {
+        if self.gone_for_memory() {
+            return platform::WENT_BY_MEMORY;
+        }
+        self.kept().driver.as_ref().and_then(|took| took()).unwrap_or(platform::WENT_UNSAID)
     }
 
     /// The error noted and not yet told, if any.
@@ -1241,6 +1301,13 @@ impl Engine {
         Self::first_within(|most| asked(most).map(used))
     }
 
+    /// [`Self::open_first`], asking all the app does ([`asked`]): what a
+    /// plugin may ask of a device past what the kernels use.
+    #[cfg(test)]
+    pub(crate) fn open_first_as_the_app() -> Option<Self> {
+        Self::first_within(asked)
+    }
+
     /// Opens on the platform's first adapter — `flutter test`'s, where no
     /// Flutter names one — asking of the limits the kernels' sources fix
     /// only what they use ([`used`]), as cargo's tests do
@@ -1319,7 +1386,7 @@ impl Engine {
         let required_features =
             (adapter.features() & wgpu::Features::BGRA8UNORM_STORAGE) | stamps.unwrap_or_default();
         let asked = adapter.clone();
-        let opened = answered_within(WAIT_LIMIT, move || {
+        let opened = answered_within(open_limit(), move || {
             pollster::block_on(asked.request_device(&wgpu::DeviceDescriptor {
                 label: Some("gpu_engine"),
                 required_features,
@@ -1381,13 +1448,14 @@ impl Engine {
         }
         // What the spares let go of with no one waiting for it is dropped on
         // the thread for pages (kernels/composite/spares.rs has why).
-        let (spares, drawn_spares) = {
-            let (pages, drawn) = (pages.clone(), pages.clone());
-            (
-                crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work)),
-                crate::kernels::composite::Spares::dropping_on(move |work| drawn.post(work)),
-            )
-        };
+        fn kept_on<K: crate::kernels::composite::Spared>(
+            pages: &EngineThread,
+        ) -> crate::kernels::composite::Spares<K> {
+            let pages = pages.clone();
+            crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work))
+        }
+        let (spares, drawn_spares, shots) = (kept_on(&pages), kept_on(&pages), kept_on(&pages));
+        let (exported, read_back) = (kept_on(&pages), kept_on(&pages));
         Some(Self {
             queue: Queue {
                 clock: Clock::of(&device, &queue).map(Arc::new),
@@ -1417,6 +1485,9 @@ impl Engine {
             plans: Default::default(),
             spares,
             drawn_spares,
+            shots,
+            exported,
+            read_back,
             refusals,
             ended: Ended::default(),
             waits_went: WaitsWent::default(),
@@ -1472,16 +1543,6 @@ impl Engine {
     /// engine is of use again.
     pub(crate) fn gone(&self) -> bool {
         self.refusals.gone()
-    }
-
-    /// Why the device went, as far as anything says (`platform::WENT_*`):
-    /// wgpu, of one it gave up for want of memory; else the platform, of
-    /// one its driver took ([`platform::device_went_by`]).
-    pub(crate) fn went_by(&self) -> u32 {
-        if self.refusals.gone_for_memory() {
-            return platform::WENT_BY_MEMORY;
-        }
-        platform::device_went_by(self.device())
     }
 
     /// The device — a thread of the engine's has it in hand, and no other:
@@ -1730,6 +1791,12 @@ impl Engine {
     fn handed<T>(&self, made: T, counted: Option<Counted>) -> *mut T {
         let thread = self.thread.clone();
         Box::into_raw(Box::new(Handed { kept: made, thread, counted })).cast()
+    }
+
+    /// This engine kept by a thread that is none of its own
+    /// ([`HeldApart`]).
+    pub(crate) fn held_apart(&self) -> HeldApart {
+        HeldApart(ManuallyDrop::new(self.clone()))
     }
 
     /// This engine as the ABI hands one out, [`gpu_engine_close`]'s to let
@@ -1997,10 +2064,17 @@ impl Engine {
     /// A buffer the CPU maps, its copy of `buffer`'s first `size` bytes —
     /// a multiple of 4 — submitted: what [`Self::map`] then maps.
     pub(crate) fn staged(&self, buffer: &wgpu::Buffer, size: u64) -> wgpu::Buffer {
-        let mut encoding = Encoding::new(self);
-        let readback = self.staged_on(&mut encoding, buffer, size);
-        encoding.submit();
+        let readback = self.readback(size);
+        self.staged_in(buffer, &readback, size);
         readback
+    }
+
+    /// [`Self::staged`] in `readback`, a buffer of [`Self::readback`]'s that
+    /// is not mapped — one a read before it was made for.
+    pub(crate) fn staged_in(&self, buffer: &wgpu::Buffer, readback: &wgpu::Buffer, size: u64) {
+        let mut encoding = Encoding::new(self);
+        encoding.encoder().copy_buffer_to_buffer(buffer, 0, readback, 0, size);
+        encoding.submit();
     }
 
     /// [`Self::staged`], its copy encoded on `encoding` — submitted with
@@ -2562,7 +2636,7 @@ fn polled(
 /// What `asked` answers, asked on a thread of its own and waited for till
 /// `limit` — past that, why not, the thread left to end as `asked` does.
 ///
-/// 🚨THE DRIVER OPENS A DEVICE WITHIN [`WAIT_LIMIT`] OR THE OPEN FAILS BY
+/// 🚨THE DRIVER OPENS A DEVICE WITHIN [`open_limit`] OR THE OPEN FAILS BY
 /// NAME (card the-ui-isolate-still-waits-for-the-gpu-in-places, 관제
 /// 2026-11-25 11:2x: 「같은 한도 · 같은 보고로」) — the wait for the GPU's
 /// law ([`Poll::within`]: 「멈춘 화면보다 이름 있는 실패」, 관제 2026-11-08).
@@ -2774,7 +2848,12 @@ impl<Then: FnOnce(Result<(), String>)> Drop for Told<Then> {
 /// is 1a's ④ (브러시/렌더링, gpu-canonical-store 2026-11-05 13:19), which
 /// names these three. The composite reads `device.limits()`, and a bigger
 /// limit only means fewer passes, never other bytes (its tests pin every
-/// page count).
+/// page count). And the most it gives of what one group of a plugin's may
+/// be — how many invocations, how many of them across and down, how many
+/// bytes they share: 🗣️an-endless-plugin-stalls-the-app-Q16 (유저
+/// 2026-11-10), 「기기 최대까지 열고 얼마나 쓸지는 만드는 사람이 고른다」. A plugin
+/// that asks for more than its device gives is refused as it opens
+/// (`Plugin::open`).
 ///
 /// ↩️Till 2026-11-22 the rest were the defaults whatever the adapter gave,
 /// and wgpu refused the open on one that gave less of any — of one no
@@ -2794,6 +2873,10 @@ fn asked(most: &wgpu::Limits) -> Option<wgpu::Limits> {
         max_storage_buffers_per_shader_stage: most.max_storage_buffers_per_shader_stage,
         max_storage_buffer_binding_size: most.max_storage_buffer_binding_size,
         max_buffer_size: most.max_buffer_size,
+        max_compute_invocations_per_workgroup: most.max_compute_invocations_per_workgroup,
+        max_compute_workgroup_size_x: most.max_compute_workgroup_size_x,
+        max_compute_workgroup_size_y: most.max_compute_workgroup_size_y,
+        max_compute_workgroup_storage_size: most.max_compute_workgroup_storage_size,
         max_non_sampler_bindings: VIEWS.min(most.max_non_sampler_bindings),
         ..wgpu::Limits::default().or_worse_values_from(most)
     })
@@ -2823,10 +2906,10 @@ fn short(most: &wgpu::Limits) -> Vec<String> {
 ///   (the screen's draws from a sheet, composite/drawn.wgsl — WebGPU's
 ///   least is 16, so no device the app opened is refused for it);
 /// - a workgroup 256 across (the fold, the write, the Gaussian), 256 down
-///   and one deep, of 256 invocations — a plugin's may be any shape of so
-///   many (`fx_wgsl::MOST_INVOCATIONS`), the engine's own go 16 down —
-///   sharing 16384 bytes (the Gaussian's window, gaussian.wgsl; a
-///   plugin's, fx_wgsl's `MOST_SHARED_BYTES`).
+///   and one deep, of 256 invocations — the engine's own go 16 down —
+///   sharing 16384 bytes (the Gaussian's window, gaussian.wgsl): what a
+///   plugin may count on wherever it is opened (`fx_wgsl::EVERY_DEVICE`),
+///   and may ask past ([`asked`]).
 ///
 /// The storage buffers a stage binds are not among them: a kernel takes its
 /// pages from what the device gives past its own (pages.rs), and the tests'
@@ -2861,9 +2944,8 @@ fn used(rest: wgpu::Limits) -> wgpu::Limits {
 }
 
 /// A texture of the engine's own that a compute pass stores to, the grid
-/// screen's pass draws on ([`crate::platform::SURFACE_USES`]) and a copy
-/// reads — shared with nothing.
-#[cfg(any(test, target_os = "android"))]
+/// screen's pass draws on ([`crate::platform::SURFACE_USES`]), and a copy or
+/// a pass reads (`kernels/export/shot.rs`) — shared with nothing.
 pub(crate) fn storage_texture(
     device: &wgpu::Device,
     width: u32,
@@ -2881,7 +2963,7 @@ pub(crate) fn storage_texture(
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
-        usage: crate::platform::SURFACE_USES,
+        usage: crate::platform::SURFACE_USES.union(wgpu::TextureUsages::TEXTURE_BINDING),
         view_formats: &[],
     })
 }
@@ -3944,6 +4026,38 @@ impl EngineThread {
     }
 }
 
+/// A hold on an engine by a thread that is none of its own, let go of on
+/// the engine's, where all it held of the device was taken
+/// ([`EngineThread`]) — waited for by nobody: for work that goes on over
+/// the engine's close (`gpu_engine_close`).
+///
+/// 🚨★★★A THREAD THAT GOES ON HOLDS ITS ENGINE, ⛔NEVER WHERE IT LIES. The
+/// bundles the app compiles ahead were made on the engine by its address
+/// (`crate::off`), which their caller was to keep alive till each was told.
+/// 🔬검증/서피스 2026-12-30 (card the-android-app-died-as-it-made-its-fill-
+/// kernels), build 1119 on an emulator: the GPU did not answer in 30 s, the
+/// app closed that engine for another with three bundles still being made
+/// on it, and the one that came back from its compile read memory a driver
+/// had written a name into since.
+pub(crate) struct HeldApart(ManuallyDrop<Engine>);
+
+impl std::ops::Deref for HeldApart {
+    type Target = Engine;
+
+    fn deref(&self) -> &Engine {
+        &self.0
+    }
+}
+
+impl Drop for HeldApart {
+    fn drop(&mut self) {
+        // SAFETY: taken once, as the hold goes.
+        let engine = unsafe { ManuallyDrop::take(&mut self.0) };
+        let thread = engine.thread.clone();
+        thread.lets_go(engine);
+    }
+}
+
 /// What is handed to the engine's thread to be let go of there
 /// ([`EngineThread::lets_go`]), or read there by a body handed over
 /// unwaited ([`Engine::posted`]): the things a verb was handed.
@@ -4390,7 +4504,7 @@ pub unsafe extern "C" fn gpu_engine_gone(engine: *const Engine) -> bool {
 
 /// Why `engine`'s device went, as far as anything says — one of
 /// `platform::WENT_*`, unsaid where nothing does and while the device is
-/// there ([`Engine::went_by`]): what the app tells the person of a device
+/// there ([`Refusals::went_by`]): what the app tells the person of a device
 /// it has opened another in place of.
 ///
 /// # Safety
@@ -4399,8 +4513,7 @@ pub unsafe extern "C" fn gpu_engine_gone(engine: *const Engine) -> bool {
 pub unsafe extern "C" fn gpu_engine_went_by(engine: *const Engine) -> u32 {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    // Unanswered, nothing says why.
-    engine.on_thread(|| Some(engine.went_by())).unwrap_or(platform::WENT_UNSAID)
+    engine.refusals.went_by()
 }
 
 /// How many waits on `engine` passed their limit with its device standing
@@ -5632,6 +5745,17 @@ mod tests {
         assert_eq!(super::answered_within(Duration::from_secs(5), || 7), Ok(7));
         let panicked = super::answered_within(Duration::from_secs(5), || -> u8 { panic!("asked") });
         assert_eq!(panicked, Err("the call panicked".to_owned()));
+    }
+
+    #[test]
+    fn an_open_waits_the_apps_thirty_seconds_or_what_a_test_run_said() {
+        use std::time::Duration;
+        assert_eq!(super::open_limit(), Duration::from_secs(30));
+        // More than the app's: the other tests open their engines meanwhile.
+        super::gpu_engine_debug_opens_within(75);
+        assert_eq!(super::open_limit(), Duration::from_secs(75));
+        super::gpu_engine_debug_opens_within(0);
+        assert_eq!(super::open_limit(), super::WAIT_LIMIT);
     }
 
     #[test]
@@ -7002,6 +7126,22 @@ mod tests {
         }
     }
 
+    // Why its device went is answered with the engine's thread standing in a
+    // body: the app asks as it writes down a refusal, when a body may stand
+    // there long (`Refusals::went_by` has what it came to).
+    #[test]
+    fn why_a_device_went_is_answered_behind_a_body_that_stands() {
+        use super::{gpu_engine_stand_hold, gpu_engine_stand_let, gpu_engine_went_by};
+        let engine = first_engine();
+        // SAFETY: the engine is live, and the stand its own, let go of once.
+        let (went, stood) = unsafe {
+            let stand = gpu_engine_stand_hold(engine);
+            (gpu_engine_went_by(engine), gpu_engine_stand_let(stand))
+        };
+        assert_eq!(went, crate::platform::WENT_UNSAID);
+        assert!(stood, "it waited the stand out");
+    }
+
     // A device wgpu gave up for want of memory went by that, whatever the
     // platform says of it — wgpu's word for it read as wgpu says it — and
     // one lost by any other word did not. The test seam's is that word.
@@ -7078,18 +7218,21 @@ mod tests {
     #[test]
     fn a_device_its_driver_took_is_gone_to_whoever_asks() {
         use super::Refusals;
+        use crate::platform::{WENT_BY_MEMORY, WENT_BY_RESET, WENT_UNSAID};
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
         // What the driver says: that the device stands, then that it took it.
         let took = Arc::new(AtomicBool::new(false));
         let refusals = Refusals::default();
         let says = took.clone();
-        refusals.asks(Box::new(move || says.load(Ordering::SeqCst)));
+        refusals.asks(Box::new(move || says.load(Ordering::SeqCst).then_some(WENT_BY_RESET)));
         assert!(!refusals.gone(), "a device that stands");
+        assert_eq!(refusals.went_by(), WENT_UNSAID, "a device that stands");
         assert_eq!(refusals.told(), Some(()));
 
         took.store(true, Ordering::SeqCst);
         assert!(refusals.gone(), "asked: no wait, no word of wgpu's");
+        assert_eq!(refusals.went_by(), WENT_BY_RESET, "its driver's word");
         assert_eq!(refusals.told(), None);
         let gone = "the graphics device is gone: its driver took it";
         assert_eq!(last_error(), gone);
@@ -7097,17 +7240,25 @@ mod tests {
         // As a wait ends, no one having asked before it: the job under
         // way as the driver took the device does not come back done.
         let waited = Refusals::default();
-        waited.asks(Box::new(|| true));
+        waited.asks(Box::new(|| Some(WENT_BY_RESET)));
         assert_eq!(waited.told(), None);
         assert_eq!(last_error(), gone);
 
         let lost = Refusals::default();
-        lost.asks(Box::new(|| true));
+        lost.asks(Box::new(|| Some(WENT_BY_RESET)));
         lost.lose("Unknown lost".into());
+        assert_eq!(lost.went_by(), WENT_BY_RESET);
         assert_eq!(lost.told(), None);
         assert_eq!(last_error(), "the graphics device is gone: Unknown lost", "wgpu's, said first");
 
         assert!(!Refusals::default().gone(), "one that asks no driver");
+        assert_eq!(Refusals::default().went_by(), WENT_UNSAID, "one that asks no driver");
+
+        // Its driver took it too, and wgpu had given it up for memory.
+        let spent = Refusals::default();
+        spent.asks(Box::new(|| Some(WENT_BY_RESET)));
+        spent.lose(format!("Unknown {}", wgpu::hal::DeviceError::OutOfMemory));
+        assert_eq!(spent.went_by(), WENT_BY_MEMORY);
     }
 
     // A wait past its limit on a device its driver took fails as every
@@ -7135,7 +7286,7 @@ mod tests {
         assert_eq!(stands.late(), 2);
 
         let taken = Refusals::default();
-        taken.asks(Box::new(|| true));
+        taken.asks(Box::new(|| Some(crate::platform::WENT_BY_RESET)));
         let (_keep, poll) = in_the_driver();
         assert_eq!(poll.within(Duration::ZERO, &taken), None);
         assert_eq!(last_error(), "the graphics device is gone: its driver took it");
@@ -7289,9 +7440,9 @@ mod tests {
     }
 
     /// An adapter that gives more of one limit than the defaults, less of
-    /// another, and its own of the three a pool's pages are bounded by: the
-    /// engine asks the default of the first, no more than is given of the
-    /// second, and all of the three.
+    /// another, and its own of the three a pool's pages are bounded by and
+    /// of what a plugin's group may be: the engine asks the default of the
+    /// first, no more than is given of the second, and all of the rest.
     #[test]
     fn asks_the_defaults_no_more_than_given_and_all_the_storage() {
         let most = wgpu::Limits {
@@ -7300,6 +7451,10 @@ mod tests {
             max_storage_buffers_per_shader_stage: 30,
             max_storage_buffer_binding_size: 1 << 30,
             max_buffer_size: 1 << 31,
+            max_compute_invocations_per_workgroup: 1024,
+            max_compute_workgroup_size_x: 1023,
+            max_compute_workgroup_size_y: 1022,
+            max_compute_workgroup_storage_size: 32768,
             ..wgpu::Limits::default()
         };
         let asks = wgpu::Limits {

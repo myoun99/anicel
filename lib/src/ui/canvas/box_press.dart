@@ -9,6 +9,9 @@ enum BoxPress {
   /// effect's own ([BoxPressHit.handle] says which).
   anchor,
 
+  /// One of an effect's marks ([BoxPressHit.handle] says which).
+  mark,
+
   /// One of the box's handles ([BoxPressHit.handle] says which).
   handle,
 
@@ -67,6 +70,7 @@ BoxPressHit? boxPressAt(
   Offset press, {
   required List<Offset> crosses,
   required List<Offset> handles,
+  List<({HandleMarkShape shape, Offset at})> marks = const [],
   required bool Function(Offset press) inside,
   required bool Function(Offset press) onStage,
   List<Offset> tangents = const [],
@@ -75,6 +79,11 @@ BoxPressHit? boxPressAt(
   for (var index = crosses.length - 1; index >= 0; index -= 1) {
     if (boxCrossFootprint(crosses[index]).contains(press)) {
       return (press: BoxPress.anchor, handle: index);
+    }
+  }
+  for (final (index, (:shape, :at)) in marks.indexed) {
+    if (handleMarkTakes(shape, at, press)) {
+      return (press: BoxPress.mark, handle: index);
     }
   }
   for (var index = 0; index < handles.length; index += 1) {

@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart';
 import '../../controllers/timeline_controller.dart'
     show layerBornWithItsFirstCel;
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/conte_group.dart'
     show cutHoldsConte, storyboardLayerForCut;
 import '../../models/cut.dart';
@@ -84,6 +85,7 @@ class LayerStack {
     required bool Function(String filePath) movieDoesNotOpen,
     required Listenable Function() movieOpensMoved,
     required List<LayerId> Function() selectedLayers,
+    required ({bool Function() isAsked, void Function() add}) effectFolders,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
@@ -100,7 +102,12 @@ class LayerStack {
        _soundsMoved = soundsMoved,
        _movieDoesNotOpen = movieDoesNotOpen,
        _movieOpensMoved = movieOpensMoved,
-       _selectedLayers = selectedLayers;
+       _selectedLayers = selectedLayers,
+       _effectFolders = effectFolders;
+
+  /// Whether the folder asked for is one of effects, and the making of it
+  /// ([LaneVerbs.folderIsOfEffects]).
+  final ({bool Function() isAsked, void Function() add}) _effectFolders;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -167,6 +174,9 @@ class LayerStack {
     if (kind == LayerKind.se) {
       return true; // TRACK-owned: a gap takes one as well as a cut does.
     }
+    if (kind == LayerKind.folder && _effectFolders.isAsked()) {
+      return true; // Of effects: on whatever row they are.
+    }
     final cut = _project.activeCutOrNull;
     if (cut == null) {
       return false;
@@ -214,6 +224,10 @@ class LayerStack {
     if (!canAddLayerOfKind(kind)) {
       return; // A gap has no cut to add a cut's row into, and a cut holds
       //         one row of a singleton kind.
+    }
+    if (kind == LayerKind.folder && _effectFolders.isAsked()) {
+      _effectFolders.add();
+      return;
     }
     final layerId = _layerIds.mint();
     switch (kind) {
@@ -619,10 +633,14 @@ class LayerStack {
   /// Whether [row]'s cel [cel] in [cut] could not be read
   /// ([LayerFrameImageCache.unreadable]) — the fact of the red block, for
   /// one cel of any cut, as [celHoldsAPicture] is the grey's.
-  bool celCannotBeRead(Cut cut, LayerId row, FrameId cel) =>
-      _renderCaches.layerFrameImageCache.unreadable.has(
-        _keyOfPixels(cut, row, cel),
-      );
+  ///
+  /// ⚠️Asked by each block a timeline shows, at each step of a drag: where
+  /// every cel could be read, its row is not looked up to say so.
+  bool celCannotBeRead(Cut cut, LayerId row, FrameId cel) {
+    final unreadable = _renderCaches.layerFrameImageCache.unreadable;
+    return !unreadable.isEmpty &&
+        _keysOfPixels(cut, row, cel).any(unreadable.has);
+  }
 
   /// The cels the open cut's rows show at [frameIndex] whose picture could
   /// not be read — a making of it threw ([celCannotBeRead], its block red)
@@ -658,16 +676,14 @@ class LayerStack {
   ) => [
     for (final layer in _project.activeCutOrNull?.layers ?? const <Layer>[])
       if (_celShownAt(layer, frameIndex) case final cel?)
-        if (_keyOfPixels(cel.cut, layer.id, cel.frameId) case final key
-            when which(key))
-          key,
+        ..._keysOfPixels(cel.cut, layer.id, cel.frameId).where(which),
   ];
 
-  /// The key [row]'s cel [cel] in [cut] has its pixels under
+  /// The keys [row]'s cel [cel] in [cut] has its pixels under
   /// ([_pixelsOf]).
-  BrushFrameKey _keyOfPixels(Cut cut, LayerId row, FrameId cel) {
+  Iterable<BrushFrameKey> _keysOfPixels(Cut cut, LayerId row, FrameId cel) {
     final pixels = _pixelsOf(row, cel);
-    return _project.brushFrameKeyForCut(
+    return _project.keysOfCel(
       _cutHolding(pixels) ?? cut,
       pixels.row,
       pixels.cel,
@@ -707,14 +723,16 @@ class LayerStack {
   /// has a picture before it is decoded. ↩️Asked of the cel itself, the
   /// block read empty while a still placed the same way, rasterized into
   /// its cel, read drawn.
-  bool _storeHoldsAPicture(Cut cut, LayerId layerId, FrameId frameId) =>
-      _renderCaches.brushFrameStore.celHasRenderableContent(
-        _project.brushFrameKeyForCut(
-          cut,
-          layerId,
-          _celShown(cut.layers.byId(layerId), frameId),
-        ),
-      );
+  ///
+  /// ⚠️Its row looked up once, for the cel it shows and for the pictures of
+  /// that cel: each block a timeline shows asks this too
+  /// ([celCannotBeRead]).
+  bool _storeHoldsAPicture(Cut cut, LayerId layerId, FrameId frameId) {
+    final row = cut.layers.byId(layerId);
+    return picturesOfCelOn(row, _celShown(row, frameId))
+        .map((of) => _project.brushFrameKeyForCut(cut, layerId, of))
+        .any(_renderCaches.brushFrameStore.celHasRenderableContent);
+  }
 
   /// The cel whose picture [layer]'s cel [frameId] shows: the movie cel
   /// at its head for a movie ([_storeHoldsAPicture]), and itself for any
@@ -830,7 +848,7 @@ class LayerStack {
   /// cels where they are not ([celPixelsOf]) — the crossing is THEIR change.
   bool _theLiveStrokeAnswersFor(BrushFrameKey crossed) =>
       _dragPreview.value == null &&
-      liveStrokeDraws(crossed.cutId, crossed.layerId, crossed.frameId) &&
+      liveStrokeDraws(crossed.cutId, crossed.layerId, crossed.pictureId.cel) &&
       !_project.repository.requireProject().linkRegistry.isLinked(
         cutId: crossed.cutId,
         layerId: crossed.layerId,

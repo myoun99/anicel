@@ -46,6 +46,7 @@ import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart'
     show seNameTagGroupLaneId;
 
 import '../helpers/named_finders.dart';
+import '../helpers/panel_finders.dart' show frameOneToOne;
 
 void main() {
   const frame = CanvasSize(width: 1920, height: 1080);
@@ -284,6 +285,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     final s = sessionOf(tester);
+    // The tag's box wide enough for a hand between its handles.
+    frameOneToOne(s);
     final cut = s.requireActiveCut;
     final se = s.activeTrack.seLayers.first;
     s.selectLayer(se.id);

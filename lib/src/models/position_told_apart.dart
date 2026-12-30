@@ -1,5 +1,7 @@
 import 'canvas_point.dart';
 import 'property_track.dart';
+import 'property_track_cut.dart' show rowsSaidByKeys;
+import 'rows_of_numbers.dart';
 import 'transform_track.dart';
 
 /// What the name `name` holds on the lane of `property` in the other rows
@@ -36,28 +38,52 @@ TransformTrack positionToldApart(
   }
   final (:x, :y) = positionKeysToldApart(track.position.keys);
   return track.withPositionHalves((
-    x: _namesKept(x, TransformPropertyId.positionX, heldElsewhere),
-    y: _namesKept(y, TransformPropertyId.positionY, heldElsewhere),
+    x: _namesKept(
+      x,
+      TransformPropertyId.positionX,
+      heldElsewhere,
+    ).withExpression(track.position.expression),
+    y: _namesKept(
+      y,
+      TransformPropertyId.positionY,
+      heldElsewhere,
+    ).withExpression(track.position.expression),
   ));
 }
 
 /// [track] with its position whole again — [track] itself where it is
 /// already — a half with no key standing at [rest]'s.
+///
+/// Two halves by one expression are the whole by it; by two, which no whole
+/// can be, they are keyed on each of [frames] first, as they stood there.
 TransformTrack positionPutTogether(
   TransformTrack track, {
   required CanvasPoint rest,
+  required int frames,
   required NameHeldElsewhere heldElsewhere,
 }) {
   final halves = track.halves;
-  return halves == null
-      ? track
-      : track.withPositionWhole(
-          _namesKept(
-            positionKeysPutTogether(halves, rest: rest),
-            TransformPropertyId.position,
-            heldElsewhere,
-          ),
-        );
+  if (halves == null) {
+    return track;
+  }
+  final said = halves.x.expression;
+  final asOne = said == null
+      ? halves.y.expression == null
+      : halves.y.expression?.saysAs(said) ?? false;
+  final keyed = asOne
+      ? (x: halves.x.withExpression(null), y: halves.y.withExpression(null))
+      : transformWithRowsOfNumbers(
+          track,
+          rowsSaidByKeys(frames: frames),
+          rest: TransformPose(center: rest),
+        ).halves!;
+  return track.withPositionWhole(
+    _namesKept(
+      positionKeysPutTogether(keyed, rest: rest),
+      TransformPropertyId.position,
+      heldElsewhere,
+    ).withExpression(asOne ? said : null),
+  );
 }
 
 /// [keys] as a lane of [property], each name kept that is free elsewhere or

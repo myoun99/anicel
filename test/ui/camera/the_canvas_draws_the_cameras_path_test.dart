@@ -29,6 +29,7 @@ import 'package:anicel/src/ui/session/canvas_adjust.dart' show CameraSizeDraft;
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 
 import '../../helpers/camera_path_drawn.dart';
+import '../../helpers/panel_finders.dart' show frameOneToOne;
 
 /// I-89 ④ — the camera's path on the canvas: drawn as the canvas's camera
 /// path settings say, whether or not the canvas draws the camera's frame
@@ -68,6 +69,9 @@ void main() {
         .firstWhere((layer) => layer.kind == LayerKind.camera)
         .id;
     s.standOnRow(LayerRowAddress(row));
+    // On the display's pixels: a view between them moves onto them as the
+    // canvas's picture goes up (`PictureUpView`), the path with it.
+    frameOneToOne(s);
     return (s, row);
   }
 

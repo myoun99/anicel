@@ -2,7 +2,7 @@
 //! device, and within the wait limit (card
 //! the-ui-isolate-still-waits-for-the-gpu-in-places E1 · E3, 관제
 //! 2026-11-25: the engine's open stood with no end where every wait for the
-//! GPU fails by name at `WAIT_LIMIT`). The wait is the driver's own call —
+//! GPU fails by name at `WAIT_LIMIT`; an open's own is `open_limit`). The wait is the driver's own call —
 //! wgpu 30.0.1 lists the adapters inside `Instance::enumerate_adapters` and
 //! opens the device inside `Adapter::request_device`, each handing back a
 //! future that is ready already — so no test of behaviour holds it open
@@ -20,7 +20,7 @@ const ASKS: [(&str, &str, &str); 2] = [
         concat!("enumerate", "_adapters("),
         "platform/mod.rs",
         concat!(
-            "answered_within(WAIT_LIMIT, move || {\n        pollster::block_on(asked.",
+            "answered_within(open_limit(), move || {\n        pollster::block_on(asked.",
             "enumerate",
             "_adapters("
         ),
@@ -29,7 +29,7 @@ const ASKS: [(&str, &str, &str); 2] = [
         concat!("request", "_device("),
         "device.rs",
         concat!(
-            "answered_within(WAIT_LIMIT, move || {\n            pollster::block_on(asked.",
+            "answered_within(open_limit(), move || {\n            pollster::block_on(asked.",
             "request",
             "_device("
         ),
@@ -37,7 +37,7 @@ const ASKS: [(&str, &str, &str); 2] = [
 ];
 
 const FIX: &str = "a driver is asked for its adapters in platform/mod.rs alone and for a device \
-                   in device.rs alone, each through `answered_within` at `WAIT_LIMIT`: a driver \
+                   in device.rs alone, each through `answered_within` at `open_limit`: a driver \
                    that never answers holds the call itself, with no end, where the open is to \
                    fail by name (`answered_within` has why)";
 

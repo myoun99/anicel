@@ -43,7 +43,7 @@ void main() {
         trackId: TrackId('t'),
         cutId: CutId('c'),
         layerId: LayerId('ink'),
-        frameId: FrameId('f'),
+        pictureId: PictureId.first(FrameId('f')),
       );
 
       // Ink: a big box outline 40px from the edges — the fill floods the

@@ -40,8 +40,10 @@ import '../../services/media/project_media_sources.dart'
         mediaEntryHeld,
         mediaEntryNameIn,
         projectFileAsRead,
+        stillTheFileKept,
         storedMediaBytesFor;
 import '../../services/media/save_carries.dart';
+import '../../services/persistence/asked_of_the_disk.dart' show filesWeighed;
 import '../../services/persistence/anicel_file_service.dart'
     show AnicelFileService;
 import '../../services/persistence/anicel_project_archive.dart'
@@ -432,25 +434,69 @@ class ProjectFile {
   /// — a read that raced a compaction retries against fresh offsets
   /// rather than decoding whatever moved into the window. A reader that
   /// keeps reading takes [holdMediaBytes] instead.
-  Future<MediaByteSource> mediaByteSourceFor(String poolPath) => _ofTheFile(
-    () => _inTheFile(mediaCarryFor(poolPath)),
-    (file) => _whereabouts(mediaCarryFor(poolPath), poolPath, file).source,
-  );
+  Future<MediaByteSource> mediaByteSourceFor(String poolPath) async {
+    final (:carry, :source) = await _ofTheFile(
+      () => _inTheFile(mediaCarryFor(poolPath)),
+      (file) {
+        final at = _whereabouts(mediaCarryFor(poolPath), poolPath, file);
+        return (carry: at.carry, source: at.source);
+      },
+    );
+    return switch (_offItsOriginal(carry, source)) {
+      final lost? => await _asKept(lost),
+      null => source,
+    };
+  }
+
+  /// [carry], where [source] — its bytes as they were found — is the file
+  /// they were taken from: the project has lost them. Null anywhere else.
+  static MediaCarry? _offItsOriginal(
+    MediaCarry? carry,
+    MediaByteSource source,
+  ) => carry != null && source == MediaFileBytes(carry.poolPath)
+      ? carry
+      : null;
+
+  /// The file [lost]'s bytes were taken from — or, where it is another by
+  /// now, nothing at all ([stillTheFileKept]).
+  ///
+  /// ⚠️The disk is waited for here, by a worker. ⛔Asked only of a carry read
+  /// [_offItsOriginal], and nothing else waits a turn for it: ↩️asked of
+  /// every reader, a movie the pool points at opened a few turns later than
+  /// it had, and its first picture was asked for after what came next.
+  Future<MediaByteSource> _asKept(MediaCarry lost) async {
+    final path = lost.poolPath;
+    final kept = _requireProject().mediaAssetByPath(path)?.keptFrom;
+    final now = (await filesWeighed([path]))[path];
+    return now == null || stillTheFileKept(now, kept)
+        ? MediaFileBytes(path)
+        : MediaLostBytes(path);
+  }
 
   /// What [poolPath]'s sound is conformed from ([SoundBytes]): the bytes
   /// [mediaByteSourceFor] answers, whose carry they are, and the conform
   /// this project carries of them ([_conformIn]).
-  Future<SoundBytes> soundBytesFor(String poolPath) => _ofTheFile(
-    () => true,
-    (file) {
-      final carry = mediaCarryFor(poolPath);
-      return (
-        carry: carry,
-        source: _whereabouts(carry, poolPath, file).source,
-        conform: file == null ? null : _conformIn(file, poolPath),
-      );
-    },
-  );
+  Future<SoundBytes> soundBytesFor(String poolPath) async {
+    final found = await _ofTheFile<SoundBytes>(
+      () => true,
+      (file) {
+        final carry = mediaCarryFor(poolPath);
+        return (
+          carry: carry,
+          source: _whereabouts(carry, poolPath, file).source,
+          conform: file == null ? null : _conformIn(file, poolPath),
+        );
+      },
+    );
+    return switch (_offItsOriginal(found.carry, found.source)) {
+      final lost? => (
+        carry: found.carry,
+        source: await _asKept(lost),
+        conform: found.conform,
+      ),
+      null => found,
+    };
+  }
 
   /// Whether the project file holds [carry], by its own record
   /// ([mediaInFile]).
@@ -663,14 +709,19 @@ class ProjectFile {
       // The look and the hold in ONE step: a save that began while the file
       // was read, or woke on the same completion ([_saveEnded]), must not
       // move what this is about to hold without having counted it.
-      final held = await _ofTheFile(
-        () => _inTheFile(named()),
-        (file) => _saveInFlight
-            ? null
-            : _held(_whereabouts(named(), poolPath, file), poolPath),
-      );
-      if (held != null) {
-        return held;
+      final looked = await _ofTheFile(() => _inTheFile(named()), (file) {
+        if (_saveInFlight) {
+          return null;
+        }
+        final at = _whereabouts(named(), poolPath, file);
+        return (carry: at.carry, held: _held(at, poolPath));
+      });
+      if (looked != null) {
+        final (:carry, :held) = looked;
+        return switch (_offItsOriginal(carry, held.source)) {
+          final lost? => held.on(await _asKept(lost)),
+          null => held,
+        };
       }
     }
   }
@@ -761,7 +812,7 @@ class ProjectFile {
           ? null
           : _staging.asItStands(),
       conforms: {
-        for (final carry in media)
+        for (final carry in media.keys)
           carry.poolPath: conforms.conformPathFor(carry.poolPath),
       },
       audio: (

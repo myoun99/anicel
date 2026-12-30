@@ -9,10 +9,12 @@ import 'package:anicel/src/models/kept_preset.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_color_preset.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/motion_preset.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
 import 'package:anicel/src/services/kept_preset_library.dart';
 import 'package:anicel/src/services/layer_color_preset_library.dart';
+import 'package:anicel/src/services/motion_preset_library.dart';
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/services/persistence/app_export_settings_store.dart';
 
@@ -47,6 +49,43 @@ final publicLayerColorPresets = PublicSettingsKind(
   read: (path) =>
       _read(LayerColorPresetLibrary(filePath: path), _colourFactsOf),
 );
+
+/// The ways of moving (the-fx-system-grows-with-its-users) — an expression
+/// under a name.
+final publicMotionPresets = PublicSettingsKind(
+  name: 'motion_presets',
+  version: MotionPresetLibrary.version,
+  write: (path) => _kept(
+    MotionPresetLibrary(filePath: path),
+    _sampleMotions,
+    _motionFactsOf,
+  ),
+  read: (path) => _read(MotionPresetLibrary(filePath: path), _motionFactsOf),
+);
+
+/// Ways of moving someone kept: one of the app's own with their numbers, one
+/// after another row, and one written by hand.
+const _sampleMotions = [
+  MotionPreset(
+    id: 'motion-preset-public-1',
+    name: '둥실',
+    text: 'wiggle(8, 24)',
+  ),
+  MotionPreset(
+    id: 'motion-preset-public-2',
+    name: 'After the arm',
+    text: 'follow("Arm/rotation", 3)',
+  ),
+  MotionPreset(
+    id: 'motion-preset-public-3',
+    name: 'Drift',
+    text: 'value + 3 * time',
+  ),
+];
+
+Map<String, Object?> _motionFactsOf(MotionPreset preset) => {
+  'text': preset.text,
+};
 
 /// The export window's presets, a tab each — what the file keeps beside
 /// them (the last settings, the drawers) the window makes again by itself.
@@ -113,21 +152,36 @@ const _fxLanes = {
 /// The frames each effect is sampled at: on its keys, and between two.
 const _fxFrames = [0, 3, 6];
 
-/// Each effect of a preset in its order: its kind, its switch, where it
-/// reads its keys, and what it applies at [_fxFrames].
+/// Each effect of a preset, in its order.
 Map<String, Object?> _fxFactsOf(FxPreset preset) => {
   'effects': [
     for (final effect in preset.effects)
-      {
-        'kind': effect.kind.name,
-        'on': effect.enabled,
-        'basis': effect.basis.name,
-        'applied': [for (final frame in _fxFrames) _appliedAt(effect, frame)],
-      },
+      effectFactsOf(
+        effect,
+        lanes: _fxLanes[effect.kind] ?? const [],
+        frames: _fxFrames,
+      ),
   ],
 };
 
-Map<String, Object?> _appliedAt(LayerEffect effect, int frame) {
+/// The facts of [effect], a preset's or a row's: its kind, its switch,
+/// where it reads its keys, and what it applies of [lanes] at [frames].
+Map<String, Object?> effectFactsOf(
+  LayerEffect effect, {
+  required List<String> lanes,
+  required List<int> frames,
+}) => {
+  'kind': effect.kind.name,
+  'on': effect.enabled,
+  'basis': effect.basis.name,
+  'applied': [for (final frame in frames) _appliedAt(effect, lanes, frame)],
+};
+
+Map<String, Object?> _appliedAt(
+  LayerEffect effect,
+  List<String> lanes,
+  int frame,
+) {
   final sample = sampleLayerEffectAt(
     effect,
     frameIndex: frame,
@@ -135,8 +189,7 @@ Map<String, Object?> _appliedAt(LayerEffect effect, int frame) {
     worn: null,
   );
   return {
-    for (final lane in _fxLanes[effect.kind] ?? const <String>[])
-      lane: sample.parameter(lane),
+    for (final lane in lanes) lane: sample.parameter(lane),
     'opacity': sample.effectOpacity,
   };
 }

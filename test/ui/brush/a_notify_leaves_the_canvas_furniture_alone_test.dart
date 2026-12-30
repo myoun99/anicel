@@ -107,7 +107,21 @@ void main() {
 
   /// A canvas panel on a floor of 900×420 under [cover] — mounted afresh
   /// for every new [mount].
-  Widget floor(EdgeInsets cover, {required String mount}) => MaterialApp(
+  Widget floor(
+    EdgeInsets cover, {
+    required String mount,
+    EdgeInsets strips = EdgeInsets.zero,
+    EdgeInsets overlay = EdgeInsets.zero,
+    CanvasFloorBand? leftRailBand,
+    CanvasEdgePills edgePills = CanvasEdgePills.none,
+    double words = 1,
+  }) => MaterialApp(
+    builder: (context, home) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(words),
+      ),
+      child: home!,
+    ),
     home: Scaffold(
       body: Center(
         child: SizedBox(
@@ -116,6 +130,10 @@ void main() {
           child: CanvasFloorInsets(
             key: ValueKey<String>(mount),
             insets: cover,
+            strips: strips,
+            overlay: overlay,
+            leftRailBand: leftRailBand,
+            edgePills: edgePills,
             child: BrushCanvasPanel(
               coordinator: null,
               availableFrameKeys: const [],
@@ -153,6 +171,122 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(panbars(), laidUnder);
+  });
+
+  // The pill is seated by the panel's own box, which is laid out again only
+  // where something it is seated by moved.
+  const side = EdgeInsets.only(left: 500);
+  for (final (what, before, after) in [
+    (
+      'the strips\' pills',
+      (String mount) => floor(EdgeInsets.zero, mount: mount),
+      (String mount) => floor(
+        EdgeInsets.zero,
+        mount: mount,
+        strips: const EdgeInsets.fromLTRB(54, 78, 34, 0),
+      ),
+    ),
+    (
+      'a cover on the top edge',
+      (String mount) => floor(EdgeInsets.zero, mount: mount),
+      (String mount) => floor(const EdgeInsets.only(top: 60), mount: mount),
+    ),
+    (
+      'a row over the top edge',
+      (String mount) => floor(EdgeInsets.zero, mount: mount),
+      (String mount) => floor(
+        EdgeInsets.zero,
+        mount: mount,
+        overlay: const EdgeInsets.only(top: 40),
+      ),
+    ),
+    (
+      'a side panel that grows up to it',
+      (String mount) => floor(
+        side,
+        mount: mount,
+        leftRailBand: (top: 200, bottom: 420),
+      ),
+      (String mount) => floor(
+        side,
+        mount: mount,
+        leftRailBand: (top: 0, bottom: 420),
+      ),
+    ),
+    (
+      'larger words on it',
+      (String mount) => floor(EdgeInsets.zero, mount: mount),
+      (String mount) => floor(EdgeInsets.zero, mount: mount, words: 2),
+    ),
+    (
+      'a bar set on its edge',
+      (String mount) => floor(EdgeInsets.zero, mount: mount),
+      (String mount) => floor(
+        EdgeInsets.zero,
+        mount: mount,
+        edgePills: const CanvasEdgePills([
+          CanvasEdgePill(
+            name: 'bar',
+            edge: CanvasEdge.top,
+            rect: Rect.fromLTWH(300, 6, 300, 40),
+            floor: Size(900, 420),
+            child: null,
+          ),
+        ]),
+      ),
+    ),
+  ]) {
+    testWidgets('$what moves the view pill in the frame it comes in', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Rect pill() => tester.getRect(
+        find.byKey(const ValueKey<String>('canvas-view-pill')),
+      );
+      await tester.pumpWidget(after('laid with it'));
+      await tester.pumpAndSettle();
+      final laidWithIt = pill();
+      await tester.pumpWidget(before('moved'));
+      await tester.pumpAndSettle();
+      expect(pill(), isNot(laidWithIt), reason: '⛔premise');
+
+      await tester.pumpWidget(after('moved'));
+
+      expect(pill(), laidWithIt);
+    });
+  }
+
+  testWidgets('strips that leave little room fold the view pill into it', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Rect rectOf(String key) =>
+        tester.getRect(find.byKey(ValueKey<String>(key)));
+    await tester.pumpWidget(floor(EdgeInsets.zero, mount: 'wide'));
+    await tester.pumpAndSettle();
+    expect(
+      rectOf('canvas-view-pill').width,
+      greaterThan(260),
+      reason: '⛔premise: it takes more where there is more',
+    );
+
+    await tester.pumpWidget(
+      floor(
+        EdgeInsets.zero,
+        mount: 'narrow',
+        strips: const EdgeInsets.symmetric(horizontal: 320),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final (pill, panel) = (
+      rectOf('canvas-view-pill'),
+      rectOf('canvas-editor-panel-shell'),
+    );
+    expect(pill.left, greaterThanOrEqualTo(panel.left + 320));
+    expect(pill.right, lessThanOrEqualTo(panel.right - 320));
   });
 
   /// 🔬F-657 (12-11): a step inside a cut builds the panel again for the

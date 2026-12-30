@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/cut_position.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
@@ -10,7 +11,7 @@ import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import '../helpers/dart_sources.dart';
 
 void main() {
-  test('cutGlobalStartFrameIn reads the same walk the layout makes', () {
+  test('a cut\'s position reads the same walk the layout makes', () {
     // The session manager kept a second copy of this walk until 2026-09-03;
     // one loop now, and this pin says the two askers agree by construction.
     final track = Track(
@@ -22,17 +23,17 @@ void main() {
         _cut('cut-c', duration: 36, leadingGap: 5),
       ],
     );
-    final layout = buildStoryboardTimelineLayout(_project([track]));
+    final project = _project([track]);
+    final layout = buildStoryboardTimelineLayout(project);
     expect(layout, hasLength(3));
     for (final entry in layout) {
       expect(
-        cutGlobalStartFrameIn(track, entry.cutId),
+        cutPositionOnCurrentTimeline(project, entry.cutId)?.startFrame,
         entry.startFrame,
         reason: '${entry.cutId}',
       );
     }
-    expect(cutGlobalStartFrameIn(track, const CutId('zz')), isNull);
-    expect(cutGlobalStartFrameIn(track, null), isNull);
+    expect(cutPositionOnCurrentTimeline(project, const CutId('zz')), isNull);
   });
   test('single track with one cut starts at zero and ends at duration', () {
     final cut = _cut('cut-a', duration: 24);

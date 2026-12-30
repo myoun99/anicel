@@ -117,7 +117,7 @@ Future<EditorSessionManager> pumpAFolderOfTwoInkedRows(
       session.brushFrameKeyForCut(
         cut,
         liftedRowA,
-        FrameId('${liftedRowA.value}-$frame'),
+        PictureId.first(FrameId('${liftedRowA.value}-$frame')),
       ),
       _blockOn(session, left: 20, top: 20, right: 60, bottom: 40),
     );
@@ -125,7 +125,7 @@ Future<EditorSessionManager> pumpAFolderOfTwoInkedRows(
       session.brushFrameKeyForCut(
         cut,
         liftedRowB,
-        FrameId('${liftedRowB.value}-$frame'),
+        PictureId.first(FrameId('${liftedRowB.value}-$frame')),
       ),
       _blockOn(session, left: 70, top: 70, right: 110, bottom: 90),
     );

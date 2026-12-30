@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/pixel_clipboard_verb.dart';
@@ -183,7 +184,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.requireActiveCut,
         row.id,
-        row.frames.single.id,
+        PictureId.first(row.frames.single.id),
       ),
     )!;
     expect(
@@ -262,9 +263,12 @@ void main() {
     clipboard.copiedElsewhere(png);
     await tester.pump();
     expect(pasteIsLit(tester), isTrue);
-    clipboard.textCopiedElsewhere();
+    clipboard.otherCopiedElsewhere();
     await tester.pump();
     expect(pasteIsLit(tester), isFalse);
+    clipboard.textCopiedElsewhere();
+    await tester.pump();
+    expect(pasteIsLit(tester), isTrue, reason: 'a copy in words, it may be');
   });
 
   testWidgets('the key pastes as the button does', (tester) async {
@@ -345,7 +349,7 @@ void main() {
           session.brushFrameKeyForCut(
             session.requireActiveCut,
             session.activeLayer!.id,
-            session.selectedFrame!.id,
+            PictureId.first(session.selectedFrame!.id),
           ),
         );
 

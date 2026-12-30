@@ -98,7 +98,7 @@ void main() {
     final key = s.brushFrameKeyForCut(
       cut ?? s.requireActiveCut,
       LayerId(cel.substring(0, 1)),
-      FrameId(cel),
+      PictureId.first(FrameId(cel)),
     );
     final coordinator = s.pixelEditing.coordinator!;
     final base = coordinator.currentSurfaceOf(key);

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/telling.dart';
 import '../../models/cut_id.dart';
+import '../../models/layer_id.dart';
 import '../../models/timeline_id.dart';
 import '../timeline/frame_ruler_view.dart';
 import '../timeline/layer_rail_window.dart' show LayerRailId;
@@ -84,6 +85,9 @@ class PanelViewMemory {
     FrameRulerView.frames,
   );
 
+  /// The layers whose cels the layer panel holds shut under them.
+  final ValueNotifier<Set<LayerId>> shutCels = ValueNotifier(const {});
+
   /// Where each frame grid's FRAME axis is scrolled to, in pixels at that
   /// grid's own zoom, by rail ([LayerRailId]) — the open cut's or the open
   /// timeline's ([PanelAxes]): the grid and its folded row read the one
@@ -112,6 +116,7 @@ class PanelViewMemory {
 
   void dispose() {
     rulerView.dispose();
+    shutCels.dispose();
     frameAxisOffsets._dispose();
     layerAxisOffsets._dispose();
     _conteZooms._dispose();

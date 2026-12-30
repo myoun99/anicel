@@ -110,6 +110,7 @@ class _BrushEditFill implements GradientRangeHold {
     if (_state.widget.fillRangeAt == null) {
       return;
     }
+    _celMade = _state._celPress.runWithTheCelOf(pointer);
     _state._fillPress = _FillPress(
       pointer: pointer,
       from: at,
@@ -117,6 +118,32 @@ class _BrushEditFill implements GradientRangeHold {
       range: null,
     );
     reach([at]);
+  }
+
+  /// The run begun by the press that picked the range in hand, where it
+  /// made its cel — the landing joins it ([_asOneWithItsCel]).
+  HistoryRun? _celMade;
+
+  /// Runs [land], the fill's landing, as ONE step with the cel its press
+  /// made: the cel was filed when the press came up, a step of its own
+  /// (`AutoFrameForStroke.flushAutoFrameForStroke`), and the fill comes once
+  /// the engine has told its range, so it cannot take the cel with it as a
+  /// stroke does — the run takes that step for its own, as a text's does
+  /// (`CelTextTool.beginRun`).
+  ///
+  /// ↩️They were two steps from the day a flood was no longer waited for
+  /// ([reach]) till 2026-12-29.
+  void _asOneWithItsCel(VoidCallback land) {
+    final celMade = _celMade;
+    _celMade = null;
+    if (celMade == null) {
+      land();
+      return;
+    }
+    celMade
+      ..adopt()
+      ..write(land)
+      ..end();
   }
 
   /// Whether the fill's gradient is on (`FloodFillOptions.gradient`).
@@ -297,14 +324,36 @@ class _BrushEditFill implements GradientRangeHold {
       _lifted();
       return;
     }
+    final letGo = _letGo = asked.then((_) {
+      if (_state.mounted && _state._fillPress?.pointer == held.pointer) {
+        _lifted();
+      }
+    });
     unawaited(
-      asked.then((_) {
-        if (_state.mounted && _state._fillPress?.pointer == held.pointer) {
-          _lifted();
+      letGo.whenComplete(() {
+        if (identical(_letGo, letGo)) {
+          _letGo = null;
         }
       }),
     );
   }
+
+  /// The press let go of whose floods are still to be told ([lift]).
+  Future<void>? _letGo;
+
+  /// Lands the fill the hand let go of without its frame — for a save a
+  /// person asks for and a close, which take what the hand has done
+  /// (`LiveStrokeLanding`): now where its range is known, and as soon as it
+  /// is where the engine still works it out.
+  ///
+  /// ↩️Till 2026-12-29 neither knew of it: the file was written without the
+  /// fill, and a project with nothing else to lose closed on it unasked.
+  LandedNow landLetGo() => (
+    landed: _runPendingFillCommit(),
+    coming: _letGo?.then((_) {
+      _runPendingFillCommit();
+    }),
+  );
 
   /// [lift], every flood of the press told.
   void _lifted() {
@@ -323,7 +372,7 @@ class _BrushEditFill implements GradientRangeHold {
       if (gradient.over case final over?) {
         over.land(area);
       } else {
-        _state._shapeShow.land(area);
+        _asOneWithItsCel(() => _state._shapeShow.land(area));
       }
       return;
     }
@@ -374,6 +423,7 @@ class _BrushEditFill implements GradientRangeHold {
   /// stays shown as the drag that closed the range showed it, over none.
   @override
   void hold(FillRange range, {OverTheGradient? over}) {
+    _celMade = null;
     _state._heldForGradient = (range: range, drag: null, over: over);
     _mark(range);
   }
@@ -477,7 +527,7 @@ class _BrushEditFill implements GradientRangeHold {
       blendMode: blend,
       selection: _state.widget.selectionNow?.call(),
       layerId: _state.widget.layerId,
-      frameId: _state.widget.frameId,
+      pictureId: _state.widget.pictureId,
     );
     if (promoted.isEmpty) {
       // Nothing to land: outside the selection, or a no-op on these
@@ -496,18 +546,22 @@ class _BrushEditFill implements GradientRangeHold {
     SchedulerBinding.instance.ensureVisualUpdate();
   }
 
-  void _runPendingFillCommit() {
+  /// Whether there was one to commit.
+  bool _runPendingFillCommit() {
     final pending = _state._pendingFill;
     _state._pendingFill = null;
     if (pending == null || !_state.mounted) {
-      return;
+      return false;
     }
-    landResult(
-      tiles: pending.tiles,
-      dabs: pending.dabs,
-      blend: _state.widget.inputSettings().blendMode,
-      base: pending.base,
+    _asOneWithItsCel(
+      () => landResult(
+        tiles: pending.tiles,
+        dabs: pending.dabs,
+        blend: _state.widget.inputSettings().blendMode,
+        base: pending.base,
+      ),
     );
+    return true;
   }
 
   /// Shows [tiles] — a fill's result, made by the commit's own function

@@ -340,7 +340,7 @@ final class _Laying {
   ) async {
     final shot = await drawn;
     try {
-      final ink = shot == null ? null : inkOfFrame(shot.frame);
+      final ink = shot == null ? null : await inkOfFrame(shot.frame);
       session.layerMerging.layPicture(
         cut,
         rowId,

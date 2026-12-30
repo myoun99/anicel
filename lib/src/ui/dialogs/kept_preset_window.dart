@@ -18,6 +18,19 @@ import 'app_prompt_dialog.dart';
 import 'dialog_verb.dart';
 import 'preset_file_doors.dart';
 
+/// Shows a [KeptPresetWindow] over [context], handed the shelves that stand
+/// there: a window is above them, and would find none.
+Future<void> showKeptPresetWindow(
+  BuildContext context,
+  Widget Function(List<PresetShelf> shelves) window,
+) {
+  final shelves = PresetShelvesScope.of(context);
+  return showDialog<void>(
+    context: context,
+    builder: (context) => window(shelves),
+  );
+}
+
 /// THE ONE PLACE A KIND OF PRESETS IS CHANGED IN ([KeptPreset]): the list,
 /// each row with what is done to it — rename, the file out, delete — and
 /// under the last of them what adds one: what the window was opened over,

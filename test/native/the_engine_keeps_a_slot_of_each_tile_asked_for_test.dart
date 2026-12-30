@@ -648,6 +648,100 @@ void main() {
     });
   });
 
+  // The rows of a frame a stroke is not on, asked at each of its steps
+  // (card a-strokes-steps-are-made-off-the-screens-thread).
+  group('maps asked for at once', () {
+    test('are each answered as alone, in their order, and again as they were '
+        'till a slot of any of them is let go', () {
+      final ledger = EngineTileLedger(appGpuEngine, debugTilesAPage: 2);
+      addTearDown(ledger.free);
+      final maps = [
+        for (var map = 0; map < 3; map += 1)
+          {
+            for (var x = 0; x < 2; x += 1)
+              TileCoord(x: x, y: 0): tileOf(80 + 2 * map + x),
+          },
+      ];
+      final together = TilesAskedAtOnce([
+        for (final (at, tiles) in maps.indexed) (cel: (2, at), tiles: tiles),
+      ]);
+      List<GpuTileSet> asked() =>
+          ledger.held((hold) => hold.setsOf(together));
+      List<GpuTileSet> alone() => ledger.held(
+        (hold) => [
+          for (final (at, tiles) in maps.indexed) hold.setOf((2, at), tiles),
+        ],
+      );
+      final others = [tileOf(90), tileOf(91)];
+      ledger.held((hold) => hold.slotsOf(b, others));
+
+      var last = asked();
+      expect(last, alone());
+      int pageOf(BitmapTile tile) => ledger.slotOf(tile)!.page;
+      expect(
+        [for (final tiles in maps) ...tiles.values.map(pageOf)],
+        isNot(contains(pageOf(others.first))),
+        reason: 'the premise: on no page of theirs',
+      );
+      ledger.retire(others.first);
+      expect(asked(), same(last), reason: 'none of theirs went');
+
+      for (final tiles in maps) {
+        final slots = ledger.debugSlotsAsked;
+        ledger.retire(tiles.values.last);
+
+        final now = asked();
+
+        expect(ledger.debugSlotsAsked, greaterThan(slots));
+        expect(now, isNot(same(last)));
+        expect(now, alone());
+        expect(ledger.slotOf(tiles.values.last), isNotNull);
+        last = now;
+      }
+    });
+
+    test('🚨hold their tiles, answered as they were — a full pool lets none '
+        'of them go', () {
+      final ledger = EngineTileLedger(appGpuEngine, byteBudget: 0);
+      final one = tileOf(91);
+      final together = TilesAskedAtOnce([
+        (cel: a, tiles: {TileCoord(x: 0, y: 0): one}),
+      ]);
+      final sets = ledger.held((hold) => hold.setsOf(together));
+      final rest = tilesOfTheirOwn(ledger.pool.bytes ~/ gpuTileBytes - 1);
+      ledger.held((hold) => hold.slotsOf(a, rest));
+      final kept = ledger.slotOf(one);
+
+      ledger.held((hold) {
+        expect(hold.setsOf(together), same(sets), reason: 'the premise: kept');
+        hold.slotsOf(b, [tileOf(92)]);
+
+        expect(ledger.slotOf(one), kept, reason: 'this hold has it');
+      });
+    });
+
+    test('are asked of a ledger anew, whatever another answered', () {
+      final (one, other) = (
+        EngineTileLedger(appGpuEngine),
+        EngineTileLedger(appGpuEngine),
+      );
+      final tile = tileOf(93);
+      final together = TilesAskedAtOnce([
+        (cel: a, tiles: {TileCoord(x: 0, y: 0): tile}),
+      ]);
+      one.held((hold) => hold.setsOf(together));
+      other.held((hold) => hold.setsOf(together));
+
+      expect(other.slotOf(tile), isNotNull);
+    });
+
+    test('are asked inside the call the hold was handed to', () {
+      final ledger = EngineTileLedger(appGpuEngine);
+      final kept = ledger.held((hold) => hold);
+      expect(() => kept.setsOf(TilesAskedAtOnce([])), throwsStateError);
+    });
+  });
+
   test('a tile of another grid is refused, not read as far as a place goes',
       () {
     final ledger = EngineTileLedger(appGpuEngine);

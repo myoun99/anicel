@@ -75,7 +75,7 @@ void main() {
     trackId: trackOf(project).id,
     cutId: cut ?? cutOf(project).id,
     layerId: LayerId(layer),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
 
   test('🎯a picture its row lists is held; one the row let go of is not',
@@ -202,7 +202,7 @@ void main() {
           trackId: const TrackId('holo-track'),
           cutId: const CutId('holo-cut'),
           layerId: const LayerId('h'),
-          frameId: const FrameId('h1'),
+          pictureId: const PictureId.first(FrameId('h1')),
         ),
       ),
       isTrue,
@@ -310,7 +310,7 @@ void main() {
             trackId: trackOf(project).id,
             cutId: canon,
             layerId: const LayerId('b'),
-            frameId: mirror,
+            pictureId: PictureId.first(mirror),
           ),
         ),
         isTrue,

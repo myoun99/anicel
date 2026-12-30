@@ -50,14 +50,14 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('checker'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   const mapCel = BrushFrameKey(
     projectId: ProjectId('p'),
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: map,
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   const page = (
     canvasSize: canvasSize,

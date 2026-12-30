@@ -148,6 +148,51 @@ mod mac {
         }
     }
 
+    /// The button held down, and let go of however what holds it ends.
+    ///
+    /// ⚠️THE BUTTON IS THE MACHINE'S, NOT THIS PROCESS'S: one left down stays
+    /// so for whoever sits at it. A press that never came to the window
+    /// ended the run with no word up, and left the user's Mac with its left
+    /// button held (검증/맥 2026-12-29, card a-pen-test-that-could-not-
+    /// measure-leaves-the-mouse-button-down).
+    struct Held {
+        /// Where it is let go of.
+        at: Point,
+    }
+
+    impl Held {
+        fn down(at: Point) -> Self {
+            let held = Held { at };
+            post(DOWN, at, -1);
+            held
+        }
+    }
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            post(UP, self.at, -1);
+            // On its way still: the process may end right behind this.
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Whether a press at `at` — CoreGraphics' points, from the screen's top
+    /// left — would come to `window`: it is the one in front there. A system
+    /// that keeps this app from the front (macOS 27 does one started by
+    /// another's tool) hands the press to whatever stands there instead —
+    /// somebody else's window.
+    fn in_front(window: &AnyObject, screen: f64, at: Point) -> bool {
+        let at = Point { x: at.x, y: screen - at.y };
+        // SAFETY: +[NSWindow windowNumberAtPoint:belowWindowWithWindowNumber:]
+        // and -[NSWindow windowNumber].
+        unsafe {
+            let there: isize =
+                msg_send![class(c"NSWindow"), windowNumberAtPoint: at, belowWindowWithWindowNumber: 0isize];
+            let own: isize = msg_send![window, windowNumber];
+            there == own
+        }
+    }
+
     /// An event of the mouse's, as AppKit handed it.
     struct Came {
         kind: u32,
@@ -229,9 +274,13 @@ mod mac {
 
     /// A stroke of `points`, its drags posted `APART` while the main thread
     /// stands for all of them — or takes them as they come, `standing` not.
-    /// How many never came.
-    fn stroke(app: &AnyObject, screen: f64, points: i64, standing: bool) -> Option<i64> {
-        post(DOWN, place(screen, 0), -1);
+    /// How many never came; none where the press itself did not.
+    fn stroke(app: &AnyObject, window: &AnyObject, screen: f64, points: i64, standing: bool) -> Option<i64> {
+        if !in_front(window, screen, place(screen, 0)) {
+            println!("  another window stands in front where the press would go: nothing was pressed");
+            return None;
+        }
+        let mut held = Held::down(place(screen, 0));
         let pressed = take(app, Duration::from_secs(3), |came| came.iter().any(|event| event.kind == DOWN));
         if !pressed.iter().any(|event| event.kind == DOWN) {
             return None;
@@ -254,7 +303,8 @@ mod mac {
             posting.join().expect("the pen's points posted");
             came
         };
-        post(UP, place(screen, points - 1), -1);
+        held.at = place(screen, points - 1);
+        drop(held);
         take(app, Duration::from_secs(3), |came| came.iter().any(|event| event.kind == UP));
 
         let drags: Vec<&Came> = came.iter().filter(|event| event.kind == DRAGGED).collect();
@@ -281,7 +331,7 @@ mod mac {
     }
 
     pub(crate) fn main() {
-        let (app, _window) = open();
+        let (app, window) = open();
         // SAFETY: CoreGraphics' own calls.
         let (may, screen) = unsafe { (CGPreflightPostEventAccess(), CGDisplayBounds(CGMainDisplayID()).size.height) };
         println!("a pen's points through a busy app: may post events {may}, the screen {screen} points high");
@@ -294,18 +344,18 @@ mod mac {
         // A press that never comes is no word on the points: said, and red,
         // so it is not read as all of them having come.
         let not_measured = || -> ! {
-            println!("  NOT MEASURED: a press posted to the window server never came to the window");
+            println!("  NOT MEASURED: no press came to the window");
             std::process::exit(1)
         };
         let strokes = [(50, false), (12, true), (50, true), (250, true), (750, true)];
         for (points, standing) in strokes {
-            stroke(&app, screen, points, standing).unwrap_or_else(|| not_measured());
+            stroke(&app, &window, screen, points, standing).unwrap_or_else(|| not_measured());
         }
         assert_eq!(pen::qa_pen_points_start(), 1, "the app's own asking");
         assert!(!merges(), "AppKit merges them yet");
         let mut lost = Vec::new();
         for (points, standing) in strokes {
-            lost.push(stroke(&app, screen, points, standing).unwrap_or_else(|| not_measured()));
+            lost.push(stroke(&app, &window, screen, points, standing).unwrap_or_else(|| not_measured()));
         }
         assert!(lost.iter().all(|&lost| lost == 0), "points lost with merging off, a stroke each: {lost:?}");
         println!("every point came, whatever the main thread did");

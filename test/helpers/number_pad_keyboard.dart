@@ -71,3 +71,15 @@ Future<void> typeOnThePad(
   await tester.testTextInput.receiveAction(TextInputAction.done);
   await tester.pumpAndSettle();
 }
+
+/// [typeOnThePad] at a readout a window taller than the screen holds: rolled
+/// into sight first, as a hand rolls it.
+Future<void> typeOnThePadInSight(
+  WidgetTester tester,
+  String keyValue,
+  String text,
+) async {
+  await tester.ensureVisible(find.byKey(ValueKey<String>('$keyValue-edit')));
+  await tester.pumpAndSettle();
+  await typeOnThePad(tester, keyValue, text);
+}

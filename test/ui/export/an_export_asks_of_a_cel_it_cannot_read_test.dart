@@ -99,7 +99,11 @@ void main() {
   );
 
   BrushFrameKey celOf(EditorSessionManager s, LayerId layer) =>
-      s.brushFrameKeyForCut(s.requireActiveCut, layer, drawing);
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        layer,
+        const PictureId.first(drawing),
+      );
 
   /// The red of the frame's first pixel, the canvas through [renderer].
   Future<int> redOf(
@@ -378,7 +382,7 @@ void main() {
           trackId: asked.trackId,
           cutId: asked.cutId,
           layerId: const LayerId('kept-by'),
-          frameId: drawing,
+          pictureId: const PictureId.first(drawing),
         );
         store.setLinkResolver((cel) => cel == asked ? keptBy : cel);
         final cels = {celOf(s, under): ink(40), keptBy: ink(200)};

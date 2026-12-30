@@ -57,7 +57,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: const LayerId('l'),
-    frameId: FrameId(cel),
+    pictureId: PictureId.first(FrameId(cel)),
   );
 
   void ink(BrushFrameStore store, String cel, CanvasPoint at) => inkCelIn(
@@ -867,7 +867,7 @@ void main() {
     final cut = session.requireActiveCut;
     inkCel(
       session,
-      session.brushFrameKeyForCut(cut, row, theCel),
+      session.brushFrameKeyForCut(cut, row, const PictureId.first(theCel)),
       canvasSize: canvasSize,
       at: CanvasPoint(x: 1, y: 1),
       size: 2,
@@ -910,7 +910,7 @@ void main() {
     final cut = session.requireActiveCut;
     inkCel(
       session,
-      session.brushFrameKeyForCut(cut, row, theCel),
+      session.brushFrameKeyForCut(cut, row, const PictureId.first(theCel)),
       canvasSize: canvasSize,
       at: CanvasPoint(x: 1, y: 1),
       size: 2,

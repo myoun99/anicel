@@ -355,6 +355,13 @@ abstract interface class _FrameFeed {
   /// ([PlayheadTrace.screenPainted]).
   ScreenHanded? get _handed;
 
+  /// What this feed would show standing on the frame [frame] is of, of what
+  /// it shows of the one it stands on: its picture's screen, where that is
+  /// [there] — none where it would show nothing.
+  ({bool there, EngineStackScreen? screen}) _wouldShowAt(
+    DemandedPicture frame,
+  );
+
   /// Whether what the frame to come shows is a step of what is in the hand
   /// — a stroke's, a float's —, as [_catchUp] found it last.
   bool get _showsAStep;
@@ -396,6 +403,27 @@ class _FramePictureViewState extends State<FramePictureView>
     ),
     null => null,
   };
+
+  @override
+  ({bool there, EngineStackScreen? screen}) _wouldShowAt(
+    DemandedPicture frame,
+  ) {
+    final own = (
+      cut: frame.cut,
+      frameIndex: frame.frameIndex,
+      paintPaper: widget.picture.paintPaper,
+      ghosts: widget.picture.ghosts,
+    );
+    final key = _pictures.keyOfStack(_pictures.stackOf(own), own);
+    final picture = _store.peek(key);
+    return (
+      // A shot that names no one has no view of its tags.
+      there:
+          picture != null ||
+          own.ghosts == FrameGhosts.nameTags && _pictures.drawsOnlyItsPage(key),
+      screen: picture?.screen,
+    );
+  }
 
   /// The key of the frame shown — its picture, held for this view by the
   /// store; or the frame as it stands.
@@ -2141,11 +2169,20 @@ class _FrameScreen extends LeafRenderObjectWidget {
     floorsOwn:
         placedOnPanel == null &&
         context.getInheritedWidgetOfExactType<CanvasFloorInsets>() != null,
-  )..takeFrom(this);
+  )
+    ..takeFrom(this)
+    ..standsCovered(covered: _isCovered(context));
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
-      (renderObject as _RenderFrameScreen).takeFrom(this);
+      (renderObject as _RenderFrameScreen)
+        ..takeFrom(this)
+        ..standsCovered(covered: _isCovered(context));
+
+  /// Whether a window of the app's that takes every pointer stands over the
+  /// one this box is in — told as it comes and as it goes.
+  static bool _isCovered(BuildContext context) =>
+      ModalRoute.isCurrentOf(context) == false;
 }
 
 /// A frame shown through a texture of the engine's, one texel a device
@@ -2634,12 +2671,34 @@ class _RenderFrameScreen extends RenderBox
     return (x: at.dx.round() - cornerX, y: at.dy.round() - cornerY);
   }
 
+  /// Whether a window of the app's own lies over this one, dimming all of it
+  /// ([_FrameScreen._isCovered]): what is beneath is not seen as it is then,
+  /// and it is looked through as that window goes.
+  ///
+  /// 🔬Main PC, 2026-12-30: a notice was up as the app opened, each of eight
+  /// looks in 33 s read it or the canvas dimmed under it, and none was made
+  /// as it went — so the first stroke after it went up in the app's frames,
+  /// 20 ms behind the pen where every other was 7 (card the-first-strokes-
+  /// after-the-app-opens-run-twelve-ms-later).
+  void standsCovered({required bool covered}) {
+    if (covered == _covered) {
+      return;
+    }
+    _covered = covered;
+    if (!covered) {
+      markNeedsPaint();
+    }
+  }
+
+  bool _covered = false;
+
   /// Has the window looked through at a spot of the frame up, where it is
   /// the canvas's own at rest: a step is seen beneath the window once one
   /// was found ([BeneathTheWindow.looksThrough]).
   void _looksThroughTheWindow() {
     final texture = _shownThrough.texture;
     if (texture == null ||
+        _covered ||
         !_isTheCanvasItself ||
         !texture.isToBeLookedThrough) {
       return;
@@ -3159,9 +3218,9 @@ class _RenderFrameScreen extends RenderBox
 
   /// What a frame drawn now, the view's corner on the texel [corner], is
   /// drawn for.
-  _DrawnFor _drawnFor((int, int) corner) => (
+  _DrawnFor _drawnFor((int, int) corner, {Object? stand}) => (
     cut: _cut,
-    stand: _stood?.stand,
+    stand: stand ?? _stood?.stand,
     viewport: landedViewport(_viewport, _devicePixelRatio, _landing),
     panel: landedViewport(
       _panelsView,
@@ -3256,7 +3315,9 @@ class _RenderFrameScreen extends RenderBox
     final texture = _shownThrough.texture!;
     final corner = _cornerOn(texture);
     try {
-      _present(texture, corner, beneath: _beneathNow(texture, corner));
+      if (!_isUpAlready(texture, corner)) {
+        _present(texture, corner, beneath: _beneathNow(texture, corner));
+      }
       // After it is presented: a frame that failed, or is still being drawn,
       // stands as it stood.
       final layer = EngineScreenTexture.layerOf(texture, _placeAt(offset));
@@ -3282,15 +3343,11 @@ class _RenderFrameScreen extends RenderBox
     final last = texture.drawnOnLast;
     try {
       texture.present(
-        (next) => _showOn(next, (texture.width, texture.height), (
-          viewport: _viewport,
-          devicePixelRatio: _devicePixelRatio,
-          landing: _landing,
-          corner: corner,
-          holding: _holdingOn(corner),
-          last: last,
-          sheetsOn: _drawnAsItsPrint ? null : texture.sheetsOn,
-        )),
+        (next) => _showOn(
+          next,
+          (texture.width, texture.height),
+          _onTheTexture(texture, corner, last: last),
+        ),
         drawnFor: _drawnFor(corner),
         upTogether: _together?.joined,
         beneath: beneath,
@@ -3313,46 +3370,235 @@ class _RenderFrameScreen extends RenderBox
     }
   }
 
+  /// 🚨THE PICTURE A MOVE GOES TO IS DRAWN AS THE HAND ASKS FOR IT, and the
+  /// playhead lands as the GPU is through with it (`StandsWithItsPicture`):
+  /// the one frame of the app's that moves the playhead shows it.
+  ///
+  /// 🔬Card a-jumped-to-frame-reaches-the-canvas-90-ms-after-the-hand (main
+  /// PC, S5_BA cut 352, 2026-12-28), a frame far off whose picture was there,
+  /// hand → raster end, p50: 21–26 ms, 13 drawn ahead. ↩️It was drawn in the
+  /// paint of the frame that landed, beside what Flutter drew of the app, and
+  /// up a frame of the app's after the GPU was through with it.
+  ///
+  /// Drawn with what each view laid with it would show of that frame
+  /// ([_FrameFeed._wouldShowAt]) and all else that lies over this one, the
+  /// frame put up as the playhead lands ([_putUpAhead]).
+  /// ⛔Not where something is told of the frame shown alone ([ShownParts], a
+  /// fade): it is another at each frame, and the playhead would wait for a
+  /// picture of none. Nor through a camera, which looks elsewhere at each.
+  ///
+  /// ⛔Nor waited for where the screen draws another frame still: 🔬all 48
+  /// moves to frames that had to be made were drawn ahead by that, not 33,
+  /// and the slowest took as long (p90 50 and 52 ms, main PC, 2026-12-29) —
+  /// it is the GPU they wait for, before the playhead lands or after.
+  @override
+  Future<PutUpFor>? drawAhead(DemandedPicture frame) {
+    final texture = _shownThrough.texture;
+    final shown = _shownAt(frame);
+    if (texture == null || shown == null) {
+      return null;
+    }
+    texture.letGoOfAhead();
+    final corner = _cornerOn(texture);
+    final last = texture.drawnOnLast;
+    final whole = Completer<void>();
+    try {
+      // A drawing held shows one picture at each of its frames.
+      if (last != null && _isShownOn(last, texture, corner, ahead: shown)) {
+        return null;
+      }
+      if (!texture.drawAhead(
+        (next) => _showOn(
+          next,
+          (texture.width, texture.height),
+          _onTheTexture(texture, corner, last: last),
+          ahead: shown,
+        ),
+        drawnFor: _drawnFor(corner),
+        whole: whole.complete,
+      )) {
+        return null;
+      }
+    } on FrameKernelsToCome {
+      // The paint that lands waits for them ([_layerNow]).
+      return null;
+    } on CelUnreadableNow {
+      // The paint that lands says so ([_present]).
+      return null;
+    } on StateError {
+      // As above.
+      return null;
+    }
+    return whole.isCompleted
+        ? null
+        : whole.future.then((_) => (stand) => _putUpAhead(frame, stand));
+  }
+
+  /// The screens the views laid here would show of [frame], another of this
+  /// box's cut — null where one of them is not there, or this box can show
+  /// none ahead ([drawAhead]).
+  Map<_FrameFeed, EngineStackScreen?>? _shownAt(DemandedPicture frame) {
+    if (!attached ||
+        !hasSize ||
+        !_drawsAnything ||
+        !_seen.ownUp ||
+        _overlays == null ||
+        frame.cut.id != _cut ||
+        _overs.any((over) => over is _OverParts)) {
+      return null;
+    }
+    final shown = <_FrameFeed, EngineStackScreen?>{};
+    for (final feed in _feedsLaid) {
+      final (:there, :screen) = feed._wouldShowAt(frame);
+      if (!there) {
+        return null;
+      }
+      shown[feed] = screen;
+    }
+    return shown;
+  }
+
+  /// Puts the frame drawn ahead up as [frame]'s, the playhead standing
+  /// [stand] for it by now — where it is what this box would show of it
+  /// still. Between the app's frames, as every frame goes up ([_isUp]): the
+  /// playhead is told in time to be drawn in the one that shows it.
+  void _putUpAhead(DemandedPicture frame, Object stand) {
+    final texture = _shownThrough.texture;
+    final (on, shown) = (texture?.aheadOn, _shownAt(frame));
+    if (texture == null || on == null || shown == null) {
+      return;
+    }
+    final corner = _cornerOn(texture);
+    try {
+      if (_isShownOn(on, texture, corner, ahead: shown) &&
+          texture.putUpAhead(standingFor: _drawnFor(corner, stand: stand))) {
+        _upAhead = on;
+        _isUp(behind: false);
+      }
+    } on CelUnreadableNow {
+      // Drawn as any other, which says so ([_present]).
+    } finally {
+      texture.letGoOfAhead();
+    }
+  }
+
+  /// What the frame put up last ([_putUpAhead]) is on, till a paint has asked
+  /// whether it is its own.
+  GpuSurface? _upAhead;
+
+  /// Whether the frame up, drawn ahead, is what this paint would draw.
+  ///
+  /// ⚠️A frame ahead the GPU still draws is held on to: this paint is of the
+  /// frame stood on yet — a row's eye turned off, say —, and the playhead
+  /// waits for that one. ↩️Let go of here, it was waited for all the same and
+  /// its frame drawn again after (main PC, 2026-12-29: of 48 moves to frames
+  /// that had to be made, 25 went up as drawn ahead). One the GPU is through
+  /// with that nobody put up is let go of.
+  bool _isUpAlready(ScreenTexture texture, (int, int) corner) {
+    if (texture.aheadOn != null) {
+      texture.letGoOfAhead();
+    }
+    final up = _upAhead;
+    _upAhead = null;
+    try {
+      return up != null &&
+          identical(up, texture.drawnOnLast) &&
+          _isShownOn(up, texture, corner);
+    } on CelUnreadableNow {
+      // Drawn as any other, which says so ([_present]).
+      return false;
+    }
+  }
+
+  /// Whether [target], one of [texture]'s, shows what this box would draw
+  /// now — or, [ahead], of the frame gone to ([drawAhead]).
+  bool _isShownOn(
+    GpuSurface target,
+    ScreenTexture texture,
+    (int, int) corner, {
+    Map<_FrameFeed, EngineStackScreen?>? ahead,
+  }) => EngineStackScreen.isShownOn(
+    _laid(_viewport, _landing, ahead: ahead),
+    target,
+    (texture.width, texture.height),
+    (
+      devicePixelRatio: _devicePixelRatio,
+      corner: corner,
+      holding: _holdingOn(corner),
+    ),
+  );
+
+  /// How this box lays its frame on [texture], its view's corner on the
+  /// texel [corner] ([_OnTheTexture]).
+  _OnTheTexture _onTheTexture(
+    ScreenTexture texture,
+    (int, int) corner, {
+    required GpuSurface? last,
+  }) => (
+    viewport: _viewport,
+    devicePixelRatio: _devicePixelRatio,
+    landing: _landing,
+    corner: corner,
+    holding: _holdingOn(corner),
+    last: last,
+    sheetsOn: _drawnAsItsPrint ? null : texture.sheetsOn,
+  );
+
   /// The frame as it is drawn now onto [target] of [size] texels, laid [on]
   /// it, with what is shown over it ([FramePictureView.over]) — each
   /// guest's picture as its view draws it now ([ShownGuest]) — as one
-  /// picture ([EngineStackScreen.showStack]).
-  void _showOn(GpuSurface target, (int, int) size, _OnTheTexture on) {
+  /// picture ([EngineStackScreen.showStack]) — or another frame, the screens
+  /// [ahead] names shown in the views' own places ([drawAhead]).
+  void _showOn(
+    GpuSurface target,
+    (int, int) size,
+    _OnTheTexture on, {
+    Map<_FrameFeed, EngineStackScreen?>? ahead,
+  }) => EngineStackScreen.showStack(
+    _laid(on.viewport, on.landing, ahead: ahead),
+    target,
+    size,
+    devicePixelRatio: on.devicePixelRatio,
+    corner: on.corner,
+    holding: on.holding,
+    last: on.last,
+    sheetsOn: on.sheetsOn,
+  );
+
+  /// What this box lays on its texture, through [viewport] and as [landing]
+  /// says, bottom to top ([_showOn]).
+  List<ScreenStackPart> _laid(
+    CanvasViewport viewport,
+    PictureLanding landing, {
+    Map<_FrameFeed, EngineStackScreen?>? ahead,
+  }) {
     final guests = [
       for (final over in _overs)
         if (over case _OverGuest(:final slots))
           for (final slot in slots) ?slot.guest,
     ];
-    for (final guest in guests) {
-      guest._view._catchUp();
+    if (ahead == null) {
+      for (final guest in guests) {
+        guest._view._catchUp();
+      }
     }
     final picture = StackedScreen(
-      _view._screenToShow(_asItStands),
-      viewport: on.viewport,
-      landing: on.landing,
+      ahead?[_view] ?? _view._screenToShow(_asItStands),
+      viewport: viewport,
+      landing: landing,
     );
-    final parts = <ScreenStackPart>[
+    return [
       if (_isTheCanvasItself) StackedFloor(stackPaintOfPlane(_floor!)!),
       ...(_around?.call(picture) ?? [picture]),
       for (final over in _overs)
         ...switch (over) {
           _OverParts(:final parts) => parts,
           _OverGuest(:final slots, :final around) => around(
-            slots.first.guest?._picture(),
-            [for (final rider in slots.skip(1)) rider.guest?._picture()],
+            slots.first.guest?._picture(ahead),
+            [for (final rider in slots.skip(1)) rider.guest?._picture(ahead)],
           ),
         },
     ];
-    EngineStackScreen.showStack(
-      parts,
-      target,
-      size,
-      devicePixelRatio: on.devicePixelRatio,
-      corner: on.corner,
-      holding: on.holding,
-      last: on.last,
-      sheetsOn: on.sheetsOn,
-    );
   }
 
   /// Where this box, painted at [offset], lays the frame up on its texture.
@@ -3429,6 +3675,9 @@ class _RenderFrameScreen extends RenderBox
     // The layer it lays says so ([_laidOver]).
     _laidBeneath = null;
     _tellTheStrokes();
+    if (_overlays != null) {
+      _together?.mayLayAHole = shown is SeenThroughAHole;
+    }
     if (_seen.ownUp && shown != null) {
       _looksThroughTheWindow();
       _goesBeneathOnceItRests();
@@ -3655,15 +3904,18 @@ class _RenderGuestFrame extends RenderBox {
     _repaint = frame.repaint;
   }
 
-  /// The picture the guest's view draws now, through its camera — null
-  /// where it has no frame to show.
-  StackedScreen? _picture() => _view._hasAFrame(_asItStands)
-      ? StackedScreen(
-          _view._screenToShow(_asItStands),
-          viewport: _viewport,
-          landing: _landing,
-        )
-      : null;
+  /// The picture the guest's view draws now — or the one [ahead] names —,
+  /// through its camera: null where it has no frame to show.
+  StackedScreen? _picture(Map<_FrameFeed, EngineStackScreen?>? ahead) {
+    final screen = ahead != null
+        ? ahead[_view]
+        : _view._hasAFrame(_asItStands)
+        ? _view._screenToShow(_asItStands)
+        : null;
+    return screen == null
+        ? null
+        : StackedScreen(screen, viewport: _viewport, landing: _landing);
+  }
 
   @override
   bool get sizedByParent => true;

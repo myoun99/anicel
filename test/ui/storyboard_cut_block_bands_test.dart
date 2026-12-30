@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/camera_instruction.dart'
+    show CameraInstructionMarkType;
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -23,6 +25,8 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/transition_geometry.dart'
+    show TransitionSpan;
 import 'package:anicel/src/ui/layout/device_grid.dart';
 import 'package:anicel/src/ui/panel_picture_paint.dart'
     show panelBandHeight, panelPartingWidth, panelStripBandOf;
@@ -296,7 +300,9 @@ StoryboardCutBlocksPainter _painterLike(
   StoryboardCutBlocksPainter painter, {
   double? crossAxisExtent,
   ValueListenable<TrackFrameRangeSelection?>? selectedRange,
+  List<TransitionSpan> transitionSpans = const [],
 }) => StoryboardCutBlocksPainter(
+  transitionSpans: transitionSpans,
   entries: painter.entries,
   geometry: painter.geometry,
   crossAxisExtent: crossAxisExtent ?? painter.crossAxisExtent,
@@ -311,6 +317,29 @@ StoryboardCutBlocksPainter _painterLike(
 );
 
 void main() {
+  testWidgets('F-755: the length an O.L draws the cut for is set after the '
+      'cut\'s own, in the same band and from the same end', (tester) async {
+    await _pump(tester);
+    Rect wordWith(List<TransitionSpan> spans) {
+      final row = _painterLike(
+        cutBlocksPainter(tester),
+        transitionSpans: spans,
+      );
+      final block = row.blocks().single;
+      final spy = _ParagraphOffsetSpy();
+      row.paint(spy, Size(block.rect.right, block.rect.bottom));
+      return _wordsIn(block.bottomBand, spy).single;
+    }
+
+    final alone = wordWith(const []);
+    final both = wordWith(const [
+      (start: 8, length: 8, mark: CameraInstructionMarkType.ol),
+    ]);
+
+    expect(both.right, moreOrLessEquals(alone.right, epsilon: 0.5));
+    expect(both.width, greaterThan(alone.width * 2));
+  });
+
   testWidgets('the block is THREE bands, and they tile it exactly', (
     tester,
   ) async {

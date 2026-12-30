@@ -7,13 +7,13 @@ BrushBitmapMaterializationHistoryEntry?
 brushBitmapMaterializationHistoryEntryFromBrushSurfaceEdit({
   required BrushSurfaceEdit edit,
   required LayerId layerId,
-  required FrameId frameId,
+  required PictureId pictureId,
 }) {
   if (edit.isNoOp) return null;
 
   return BrushBitmapMaterializationHistoryEntry(
     layerId: layerId,
-    frameId: frameId,
+    pictureId: pictureId,
     commitResult: edit.commitResult,
   );
 }

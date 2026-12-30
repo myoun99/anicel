@@ -81,7 +81,7 @@ void main() {
     final cel = session.brushFrameKeyForCut(
       cut,
       selection.layerId,
-      selection.frameId,
+      selection.pictureId,
     );
     session.renderCaches.brushFrameStore.storeBakedSurface(
       cel,

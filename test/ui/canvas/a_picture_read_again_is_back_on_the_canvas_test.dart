@@ -97,7 +97,7 @@ void main() {
         session.layers
             .firstWhere((l) => l.frames.any((frame) => frame.id == cel))
             .id,
-        cel,
+        PictureId.first(cel),
       );
 
   /// A cel inked over the tile at the middle of its canvas — of many

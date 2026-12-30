@@ -73,7 +73,7 @@ Future<void> showNumberPad(
 /// The number pad for a number in a box of its own, anchored under [box]
 /// ([showNumberPad]): the field it types in is `<keyValue>-input`, and a
 /// number with neither a sign nor a point takes digits alone, on the number
-/// keyboard (`DragValueLabel`'s pencil asks so too).
+/// keyboard.
 Future<void> typeOnTheNumberPad(
   BuildContext box, {
   required String keyValue,

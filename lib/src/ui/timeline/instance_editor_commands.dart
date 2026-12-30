@@ -32,6 +32,7 @@ import '../dialogs/start_number_window.dart';
 import '../editor_session_manager.dart';
 import '../session/block_naming.dart'
     show AutoNameCuts, AutoNameFrames, AutoNamePlan;
+import '../session/se_entries.dart' show SeLineAt;
 import '../text/app_strings.dart';
 import '../text/place_lines.dart' show drawingPlaceLines, rowPlaceLines;
 import 'key_choice_row.dart' show KeyChoiceRow, KeyPathRow;
@@ -342,10 +343,19 @@ Future<void> _editSeLabel(
   // unlink below address the same list.
   final linked = session.audioClips.selectedSeAudioClips;
   final layerId = session.activeLayer!.id;
+  final block = _trackSeRowAt(
+    session,
+    layerId,
+    session.editingGlobalFrame,
+  )?.block;
+  if (block == null) {
+    return;
+  }
   await _editSeEntryWithDialog(
     context,
     session,
     layerId: layerId,
+    at: (start: block.startIndex, length: block.length),
     initialSeName: session.seEntries.selectedFrameSeName ?? '',
     initialDialogue: session.selectedFrameName ?? '',
     initialSeTypes: session.seEntries.selectedFrameSeTypes,
@@ -491,6 +501,7 @@ Future<void> editSeEntryInstance(
     context,
     session,
     layerId: layerId,
+    at: (start: block.startIndex, length: block.length),
     initialSeName: entry.seName ?? '',
     initialDialogue: entry.name ?? '',
     initialSeTypes: entry.seTypes,
@@ -512,7 +523,44 @@ Future<void> editSeEntryInstance(
   );
 }
 
-/// The dialog + commit core BOTH SE entrances share — the timeline's
+/// The same window over a line that is not there yet, on the SE row
+/// [layerId], there [at]: its OK makes it, in the one undo that writes it.
+/// Cancelled, nothing was made.
+Future<void> createSeLineWithDialog(
+  BuildContext context,
+  EditorSessionManager session, {
+  required LayerId layerId,
+  required SeLineAt at,
+}) {
+  final cuts = session.seEntries.seLineCutsUnder(layerId, at);
+  return _editSeEntryWithDialog(
+    context,
+    session,
+    layerId: layerId,
+    at: at,
+    creating: true,
+    initialSeName: '',
+    initialDialogue: '',
+    initialSeTypes: SeLineTypes.allOn,
+    initialSpacing: SeDialogueSpacing.standard,
+    initialReading: null,
+    cuts: cuts,
+    initialCutId: cuts.firstOrNull?.id,
+    linkedAudio: const [],
+    commit: (dialogue, fields) {
+      if (session.seEntries.createSeLine(layerId, at) case final cel?) {
+        session.seEntries.updateSeEntryForLayer(
+          layerId,
+          cel,
+          dialogue: dialogue,
+          fields: fields,
+        );
+      }
+    },
+  );
+}
+
+/// The dialog + commit core EVERY SE entrance shares — the timeline's
 /// standing-addressed one and the storyboard's row-addressed one. One body,
 /// so "delete works from one door but not the other" has nowhere to start.
 ///
@@ -524,6 +572,8 @@ Future<void> _editSeEntryWithDialog(
   BuildContext context,
   EditorSessionManager session, {
   required LayerId layerId,
+  required SeLineAt at,
+  bool creating = false,
   required String initialSeName,
   required String initialDialogue,
   required SeLineTypes initialSeTypes,
@@ -535,14 +585,19 @@ Future<void> _editSeEntryWithDialog(
   required void Function(String dialogue, SeEntryFields fields) commit,
 }) async {
   final sounds = session.audioClips;
+  final panelStart = session.seEntries.panelStartOf(
+    layerId,
+    at.start,
+  );
   final result = await showDialogVerb<SeInstanceDialogResult>(
     context,
     (_) => SeInstanceDialog(
-      creating: false,
+      creating: creating,
       initialSeName: initialSeName,
       usedNames: speakersUsedIn(session.repository.requireProject()),
       initialDialogue: initialDialogue,
       initialSeTypes: initialSeTypes,
+      initialPlace: (start: at.start - panelStart, length: at.length),
       initialSpacing: initialSpacing,
       initialReading: initialReading,
       frameRate: session.projectSettings.projectFrameRate,
@@ -558,10 +613,26 @@ Future<void> _editSeEntryWithDialog(
           sounds.showAudioClipOffsets(layerId, offsets),
     ),
   ).whenComplete(session.laneVerbs.endLaneEditPreview);
-  if (result == null) {
-    return;
+  if (result != null) {
+    _writeSeEntry(
+      session,
+      (layerId: layerId, at: at, panelStart: panelStart),
+      result,
+      commit,
+    );
   }
+}
 
+/// What the window's OK writes of [line], which stands on its row in a panel
+/// that starts at `panelStart` of the track.
+void _writeSeEntry(
+  EditorSessionManager session,
+  ({LayerId layerId, SeLineAt at, int panelStart}) line,
+  SeInstanceDialogResult result,
+  void Function(String dialogue, SeEntryFields fields) commit,
+) {
+  final (:layerId, :at, :panelStart) = line;
+  final sounds = session.audioClips;
   final seName = result.seName.isEmpty ? null : result.seName;
   // ↩️Each write was a step of its own: an OK that moved two sounds took
   // three undos to take back (검증/메인PC 12-15, card F-710). One OK, one
@@ -587,6 +658,14 @@ Future<void> _editSeEntryWithDialog(
     if (result.unlinkedAudioTokens.isNotEmpty) {
       sounds.unlinkAudioClipsFromLayer(layerId, result.unlinkedAudioTokens);
     }
+    // Last: the timeline's door writes the line it stands in, which a line
+    // moved away is not.
+    session.seEntries.placeSeLine(
+      layerId,
+      at,
+      start: panelStart + result.place.start,
+      length: result.place.length,
+    );
   });
 }
 

@@ -104,7 +104,11 @@ void main() {
     final cut = session.requireActiveCut;
     for (var frame = 0; frame < frames; frame += 1) {
       store.storeBakedSurface(
-        session.brushFrameKeyForCut(cut, const LayerId('a'), celOf(frame)),
+        session.brushFrameKeyForCut(
+          cut,
+          const LayerId('a'),
+          PictureId.first(celOf(frame)),
+        ),
         inked(30 * frame),
       );
     }
@@ -136,7 +140,11 @@ void main() {
 
       final picture = await PanelPictures(session: session).cel(
         cut,
-        session.brushFrameKeyForCut(cut, const LayerId('a'), celOf(0)),
+        session.brushFrameKeyForCut(
+          cut,
+          const LayerId('a'),
+          PictureId.first(celOf(0)),
+        ),
         0,
         width: 16,
       );

@@ -63,7 +63,7 @@ Cut syncedCopy(
     duration: source.duration,
     canvasSize: source.canvasSize,
     metadata: source.metadata,
-    camera: source.camera,
+    camera: source.camera.namingRows(across),
     guides: source.guides,
   );
 }

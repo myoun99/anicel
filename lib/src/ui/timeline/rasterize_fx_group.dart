@@ -4,7 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart'
-    show EffectId, resolveLayerEffectsAt;
+    show
+        EffectFolderQueries,
+        EffectId,
+        effectsAsTheyAct,
+        resolveLayerEffectsAt;
 import '../../models/layer_id.dart';
 import '../../models/track_transform_lane_carrier.dart'
     show trackIdOfTransformLaneCarrier;
@@ -111,14 +115,18 @@ bool _changes(
   };
 }
 
-/// Whether [layer]'s fx [effectId] changes a pixel at one of [frames]: a
+/// Whether [layer]'s fx [effectId] — a folder's, any it holds — changes a
+/// pixel at one of [frames]: a
 /// sample there the renderer keeps — the one question it asks, dropping a
 /// switched-off fx and one that changes none (`ResolvedLayerEffect.isNoOp`)
 /// from the chain it draws ([resolveLayerEffectsAt]).
 bool _draws(Layer layer, EffectId effectId, List<int> frames) {
+  final headed = {
+    for (final fx in layer.effects.headedBy(effectId)) fx.id,
+  };
   final pressed = [
-    for (final fx in layer.effects)
-      if (fx.id == effectId) fx,
+    for (final fx in effectsAsTheyAct(layer.effects))
+      if (headed.contains(fx.id)) fx,
   ];
   return frames.any(
     (frame) => resolveLayerEffectsAt(

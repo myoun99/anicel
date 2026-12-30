@@ -322,6 +322,88 @@ void main() {
         points: {'bulgeCenter': centre},
       ),
     ],
+    'clouds twirled': [
+      fx(
+        EffectKind.fractalNoise,
+        const {'noiseScale': 30, 'patternBlend': 0},
+      ),
+      fx(
+        EffectKind.twirl,
+        const {'twirlAngle': 90},
+        points: {'twirlCenter': centre},
+      ),
+    ],
+    'a stir of a wave, held at its paper\'s sides': [
+      wave,
+      fx(
+        EffectKind.turbulentDisplace,
+        const {'displaceSize': 60, 'complexity': 2.5, 'evolution': 70},
+        points: {'turbulenceOffset': centre},
+      ),
+    ],
+    'a stir round and round, past its paper': [
+      fx(
+        EffectKind.turbulentDisplace,
+        const {
+          'displacement': 2,
+          'displaceAmount': 80,
+          'displacePinning': 0,
+        },
+        points: {'turbulenceOffset': centre},
+      ),
+      wave,
+    ],
+    'a wave eaten into from its edges': [
+      wave,
+      fx(
+        EffectKind.roughenEdges,
+        const {'edgeBorder': 5, 'complexity': 3.5, 'edgeSharpness': 0.4},
+        points: {'turbulenceOffset': centre},
+      ),
+    ],
+    'what is eaten of a wave, coloured': [
+      wave,
+      fx(
+        EffectKind.roughenEdges,
+        const {
+          'edgeType': 7,
+          'edgeColor': 0xFFE0A020 + 0.0,
+          'edgeScale': 60,
+          'edgeStretch': -40,
+        },
+        points: {'turbulenceOffset': centre},
+      ),
+    ],
+    'a warp of a wave, bent and drawn smaller at an end': [
+      wave,
+      fx(
+        EffectKind.warp,
+        const {'warpBend': 60, 'horizontalDistortion': -70},
+      ),
+    ],
+    'a warp twisted, and one on its side after it': [
+      fx(EffectKind.warp, const {'warpStyle': 13, 'warpBend': 80}),
+      fx(
+        EffectKind.warp,
+        const {'warpStyle': 7, 'warpAxis': 1, 'warpBend': -40},
+      ),
+    ],
+    'a transform of a wave, fainter': [
+      wave,
+      fx(
+        EffectKind.transform,
+        const {
+          'scaleHeight': 45,
+          'transformRotation': 35,
+          'skew': 20,
+          'transformOpacity': 70,
+        },
+        points: {
+          'transformAnchor': centre,
+          'transformPosition': CanvasPoint(x: 60, y: 95),
+        },
+      ),
+    ],
     'a twirl of a wave': [
       wave,
       fx(
@@ -357,6 +439,23 @@ void main() {
     'a wave in three colours, some of its own kept': [
       wave,
       fx(EffectKind.tritone, const {'toneBlend': 40}),
+    ],
+    'a beam over it': [
+      fx(EffectKind.beam, const {
+        'beamLength': 1,
+        'beamStartThickness': 80,
+        'overOriginal': 1,
+      }),
+    ],
+    'an ellipse by itself': [
+      fx(EffectKind.ellipse, const {
+        'ellipseWidth': 160,
+        'ellipseHeight': 60,
+        'ellipseThickness': 30,
+      }),
+    ],
+    'a colour under it': [
+      fx(EffectKind.solidComposite, const {'solidOpacity': 70}),
     ],
     'an offset of a wave': [
       wave,

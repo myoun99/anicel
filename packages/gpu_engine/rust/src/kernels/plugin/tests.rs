@@ -7,7 +7,7 @@
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use fx_wgsl::{Cut, Frame, INPUT, Kernel, ROWS, open, open_uncut};
+use fx_wgsl::{Cut, Frame, INPUT, Kernel, ROWS, Value, open, open_uncut};
 
 use super::{Batches, Begun, Laid, Pace, Plugin, PluginMade, Since, Tiled};
 use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_waits_here};
@@ -21,6 +21,7 @@ use crate::testing::{a_device_of_its_own, an_engine_of_its_own, first_engine};
 const INVERT: &str = fx_wgsl::sources::INVERT.wgsl;
 const BLUR: &str = fx_wgsl::sources::BLUR.wgsl;
 const LAYER: &str = fx_wgsl::sources::LAYER.wgsl;
+const RIPPLE: &str = fx_wgsl::sources::RIPPLE.wgsl;
 const SHADOW: &str = fx_wgsl::sources::SHADOW.wgsl;
 const IRIS: &str = fx_wgsl::sources::IRIS.wgsl;
 const BLINK: &str = fx_wgsl::sources::BLINK.wgsl;
@@ -46,14 +47,19 @@ struct Given {
     reach: i32,
     input: Vec<u32>,
     rows: Vec<u32>,
-    values: Vec<[i32; 4]>,
+    values: Vec<Value>,
     fuel: u32,
+}
+
+/// Values of `words` alone: what a plugin that reads no float is handed.
+fn of_words(words: &[[i32; 4]]) -> Vec<Value> {
+    words.iter().map(|&words| Value { words, ..Value::default() }).collect()
 }
 
 impl Given {
     fn new(size: [i32; 2], reach: i32, values: &[[i32; 4]]) -> Self {
         let plane = ((size[0] + 2 * reach) * (size[1] + 2 * reach)) as usize;
-        Given { size, reach, input: hashed(plane, 1), rows: hashed(2 * plane, 2), values: values.to_vec(), fuel: 1_000_000 }
+        Given { size, reach, input: hashed(plane, 1), rows: hashed(2 * plane, 2), values: of_words(values), fuel: 1_000_000 }
     }
 
     fn frame(&self) -> Frame<'_> {
@@ -66,6 +72,7 @@ impl Given {
             time_q16: 3 << 16,
             rate_q16: 24 << 16,
             scale_q16: 1 << 16,
+            size: [640, 360],
             fuel: self.fuel,
             input: &self.input,
             rows: &self.rows,
@@ -117,16 +124,106 @@ fn every_fixture_draws_on_the_device_what_the_cpu_draws() {
     }
 }
 
-/// A plugin's group is any shape of 256 invocations (fx_wgsl's check), so
-/// the tallest is one across and 256 down — which the device the engine
-/// opens gives a group for it (`used`, in `device.rs`: the engine's own
-/// groups go 16 down).
+/// A plugin's group is any shape of 256 invocations on every device
+/// (`fx_wgsl::EVERY_DEVICE`), so the tallest is one across and 256 down —
+/// which the device the engine opens gives a group for it (`used`, in
+/// `device.rs`: the engine's own groups go 16 down).
 #[test]
 fn a_group_one_across_and_256_down_draws_on_the_device_what_the_cpu_draws() {
     let source = "@compute @workgroup_size(1, 256)\nfn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {\n\
                   let here = anicel_here();\nanicel_out(anicel_in(here.x, here.y) ^ u32(here.x * 31 + here.y));\n}\n\
                   fn anicel_reach() -> u32 { return 0u; }";
     assert_eq!(assert_alike("one across, 256 down", &Given::new([3, 300], 0, &[]), source), Ok(()));
+}
+
+/// What 2.5.0 opened of what draws alike everywhere: a group's sum and its
+/// flipped bits, kept by a helper that waits for them, an override, and the
+/// picture's size.
+const OPENED: &str = "override turn: u32 = 7u;\nvar<workgroup> total: atomic<u32>;\nvar<workgroup> flips: atomic<u32>;\n\
+    fn summed(word: u32) -> u32 {\n  atomicAdd(&total, word & 0xffu);\n  atomicXor(&flips, word * turn);\n  workgroupBarrier();\n  \
+    return atomicLoad(&total) ^ atomicLoad(&flips);\n}\n\
+    @compute @workgroup_size(8, 4)\nfn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {\n  let here = anicel_here();\n  \
+    let sum = summed(anicel_in(here.x, here.y));\n  let size = vec2<u32>(anicel_size());\n  anicel_out(sum ^ (size.x << 16u) ^ size.y);\n}\n\
+    fn anicel_reach() -> vec4<u32> { return vec4<u32>(0u); }";
+
+#[test]
+fn what_a_group_may_do_now_draws_on_the_device_what_the_cpu_draws() {
+    assert_eq!(assert_alike("opened", &Given::new([37, 23], 0, &[]), OPENED), Ok(()));
+}
+
+/// A device opened as the app opens it (`asked`) gives a plugin's group all
+/// its adapter does: one past what every device gives draws there, and is
+/// refused where the adapter gives no more.
+#[test]
+fn a_group_past_what_every_device_gives_draws_where_the_device_gives_it() {
+    let _turn = a_device_of_its_own();
+    let engine = Engine::open_first_as_the_app().expect("the adapter");
+    let source = OPENED.replace("@workgroup_size(8, 4)", "@workgroup_size(32, 16)");
+    let given = Given::new([70, 40], 0, &[]);
+    let kernel = open(&source).unwrap_or_else(|refusal| panic!("refused: {refusal}"));
+    let mut cpu = vec![0; 70 * 40];
+    kernel.render(&given.frame(), &mut cpu).expect("not cut");
+    match Plugin::open(&engine, kernel) {
+        Err(why) => {
+            assert!(engine.device().limits().max_compute_invocations_per_workgroup < 512, "{why}");
+            assert_eq!(why, "this device gives a plugin less: 512 invocations a group, of 256");
+        }
+        Ok(plugin) => {
+            let mut gpu = vec![0; 70 * 40];
+            assert!(matches!(plugin.render(&engine, &given.frame(), &mut gpu), Some(Ok(_))));
+            assert_eq!(first_apart(given.size, &gpu, &cpu), None);
+        }
+    }
+}
+
+/// Ripple's picture by its own words, worked out in doubles: a pixel of the
+/// device's is no more than a step from it. Its values as the app hands
+/// them, the paper 48 by 32 at the picture's place.
+#[test]
+fn a_ripple_draws_what_its_formula_says() {
+    let size = [48i32, 32];
+    let input: Vec<u32> = hashed((size[0] * size[1]) as usize, 1).iter().map(|word| word | 0xff00_0000).collect();
+    let values = [[20.5f32, 14.0, 0.0, 0.0], [5.0, 0.0, 0.0, 0.0], [13.0, 0.0, 0.0, 0.0], [40.0, 0.0, 0.0, 0.0]]
+        .map(|floats| Value { words: floats.map(|x| (x * 65536.0) as i32), floats });
+    let drawn = |height: f32| {
+        let mut values = values;
+        values[1].floats[0] = height;
+        let frame = Frame { input: &input, ..over([0, 0, size[0], size[1]], &values) };
+        let plugin = Plugin::open(first_engine(), open(RIPPLE).expect("opens")).expect("compiled");
+        let mut words = vec![0; input.len()];
+        assert!(matches!(plugin.render(first_engine(), &frame, &mut words), Some(Ok(_))));
+        words
+    };
+    assert_eq!(drawn(0.0), input, "a ring of no height moves nothing");
+    let channel = |x: i32, y: i32, k: u32| {
+        let inside = (0..size[0]).contains(&x) && (0..size[1]).contains(&y);
+        if inside { f64::from(input[(y * size[0] + x) as usize] >> (8 * k) & 0xff) } else { 0.0 }
+    };
+    let mut moved = 0;
+    for (at, &word) in drawn(5.0).iter().enumerate() {
+        let (x, y) = (at as i32 % size[0], at as i32 / size[0]);
+        let (dx, dy) = (f64::from(x) - 20.5, f64::from(y) - 14.0);
+        let far = dx.hypot(dy);
+        let fade = (1.0 - 2.0 * far / 32.0).max(0.0);
+        let by = 5.0 * fade * (360f64.to_radians() * far / 13.0 - 40f64.to_radians()).sin() / far.max(1.0);
+        let (sx, sy) = (f64::from(x) + by * dx, f64::from(y) + by * dy);
+        // Clear of the picture's edge, where every pixel read is opaque.
+        if !(1.0..f64::from(size[0] - 2)).contains(&sx) || !(1.0..f64::from(size[1] - 2)).contains(&sy) {
+            continue;
+        }
+        let (left, top) = (sx.floor(), sy.floor());
+        let (across, down) = (sx - left, sy - top);
+        for k in 0..4 {
+            let read = |i: i32, j: i32| channel(left as i32 + i, top as i32 + j, k);
+            let upper = read(0, 0) * (1.0 - across) + read(1, 0) * across;
+            let lower = read(0, 1) * (1.0 - across) + read(1, 1) * across;
+            let said = upper * (1.0 - down) + lower * down;
+            let made = f64::from(word >> (8 * k) & 0xff);
+            assert!((made - said).abs() <= 1.0, "({x}, {y}) channel {k}: {made}, not {said}");
+        }
+        moved += u32::from(word != input[at]);
+    }
+    assert!(moved > 300, "LIVENESS: {moved} pixels moved");
 }
 
 #[test]
@@ -770,7 +867,7 @@ fn since_fixtures() -> [(&'static str, &'static str, Vec<[i32; 4]>, Option<[u32;
 /// The frame a run over a chain's tiles is handed at `picture` — (left,
 /// top, width, height), the input and the output alike, as the app's
 /// (abi.rs's `Asked::frame`).
-fn over(picture: [i32; 4], values: &[[i32; 4]]) -> Frame<'_> {
+fn over(picture: [i32; 4], values: &[Value]) -> Frame<'_> {
     let [left, top, width, height] = picture;
     Frame {
         out_origin: [left, top],
@@ -781,6 +878,7 @@ fn over(picture: [i32; 4], values: &[[i32; 4]]) -> Frame<'_> {
         time_q16: 3 << 16,
         rate_q16: 24 << 16,
         scale_q16: 1 << 16,
+        size: [width, height],
         fuel: 1_000_000,
         input: &[],
         rows: &[],
@@ -823,8 +921,9 @@ fn laid(rect: TileRect, pictures: &[Vec<u32>; 3]) -> Vec<wgpu::Buffer> {
 /// and the input's tiles and each row's over `rect`.
 struct Held {
     frame: [i32; 12],
+    size: [i32; 2],
     fuel: u32,
-    values: Vec<[i32; 4]>,
+    values: Vec<Value>,
     input: wgpu::Buffer,
     rows: Vec<wgpu::Buffer>,
     rect: TileRect,
@@ -836,6 +935,7 @@ impl Held {
         let [frame_number, time, rate, scale] = [frame.frame, frame.time_q16, frame.rate_q16, frame.scale_q16];
         Held {
             frame: [ox, oy, ow, oh, ix, iy, iw, ih, frame_number, time, rate, scale],
+            size: frame.size,
             fuel: frame.fuel,
             values: frame.values.to_vec(),
             input: input.tiles.clone(),
@@ -857,6 +957,7 @@ impl super::Over for Held {
             time_q16,
             rate_q16,
             scale_q16,
+            size: self.size,
             fuel: self.fuel,
             input: &[],
             rows: &[],
@@ -952,7 +1053,8 @@ fn a_run_since_another_laid_on_what_that_made_is_a_whole_runs_picture() {
         let picture = [left + 5 - at[0], top + 9 - at[1], right - left - 13, bottom - top - 20];
         for (name, source, values, drawn_again) in &since_fixtures() {
             let plugin = Plugin::open(engine, open(source).expect("opened")).expect("compiled");
-            let frame = over(picture, values);
+            let values = of_words(values);
+            let frame = over(picture, &values);
             let (_, made, far) = run_over(&plugin, &frame, at, rect, &before_tiles, None);
             for (&changed, now) in changes.iter().zip(&nows) {
                 let (_, whole, whole_far) = run_over(&plugin, &frame, at, rect, now, None);
@@ -984,7 +1086,8 @@ fn a_run_since_another_lays_of_its_pictures_what_its_pixels_can_ask() {
     let (width, height) = (right - left, bottom - top);
     let tiles = laid(rect, &pictures(rect, 7));
     let plugin = Plugin::open(engine, open(LAYER).expect("opened")).expect("compiled");
-    let frame = over([left, top, width, height], &[[1, 0, 0, 0]]);
+    let values = of_words(&[[1, 0, 0, 0]]);
+    let frame = over([left, top, width, height], &values);
     let rows: Vec<_> = tiles[1..].iter().map(|tiles| Tiled { tiles, rect }).collect();
     let planes = |since: Option<Since>| {
         let input = Tiled { tiles: &tiles[0], rect };
@@ -1039,7 +1142,8 @@ fn chunks_of(source: &str, cut: bool, tiles: u32, values: &[[i32; 4]], fuel: u32
     let plugin = Plugin::open(engine, kernel.expect("opened")).expect("compiled");
     let rect = TileRect { x0: 0, y0: 0, columns: tiles, rows: tiles };
     let [left, top, right, bottom] = rect.pixels();
-    let frame = Frame { fuel, ..over([left, top, right - left, bottom - top], values) };
+    let values = of_words(values);
+    let frame = Frame { fuel, ..over([left, top, right - left, bottom - top], &values) };
     let laid = laid(rect, &pictures(rect, 7));
     let input = Tiled { tiles: &laid[0], rect };
     match engine.on_thread(|| plugin.begun(engine, &frame, [0, 0], input, &[], (None, Laid::Whole))) {
@@ -1108,7 +1212,8 @@ fn a_run_since_another_that_asks_farther_than_was_laid_is_run_again_laid_whole()
     let engine = first_engine();
     let rect = TileRect { x0: 0, y0: 0, columns: 3, rows: 3 };
     let [left, top, right, bottom] = rect.pixels();
-    let frame = over([left, top, right - left, bottom - top], &[[3 << 16, 0, 0, 0]]);
+    let values = of_words(&[[3 << 16, 0, 0, 0]]);
+    let frame = over([left, top, right - left, bottom - top], &values);
     let tiles = laid(rect, &pictures(rect, 7));
     let plugin = Plugin::open(engine, open(BLUR).expect("opened")).expect("compiled");
     let middle = TileRect { x0: 1, y0: 1, columns: 1, rows: 1 };
@@ -1131,7 +1236,7 @@ fn a_run_since_a_run_since_another_is_told_the_farthest_of_both() {
     let engine = first_engine();
     let rect = TileRect { x0: 0, y0: 0, columns: 6, rows: 2 };
     let [left, top, right, bottom] = rect.pixels();
-    let values = [[300, 0, 0, 0], [1, 0, 0, 0], [129, 0, 0, 0]];
+    let values = of_words(&[[300, 0, 0, 0], [1, 0, 0, 0], [129, 0, 0, 0]]);
     let frame = over([left, top, right - left, bottom - top], &values);
     let plugin = Plugin::open(engine, open(BESIDE).expect("opened")).expect("compiled");
     let first = pictures(rect, 7);

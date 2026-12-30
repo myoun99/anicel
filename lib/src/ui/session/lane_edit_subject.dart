@@ -1,8 +1,28 @@
+import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
+import '../../models/layer_kind.dart';
 import '../../models/se_name_tag.dart';
 import '../../models/se_sound.dart';
 import '../../models/transform_track.dart';
 import '../timeline/timeline_drag_preview.dart';
+
+/// The keys of a row, home by home — null for a home it has not.
+typedef RowLaneKeys = ({
+  TransformTrack own,
+  TransformTrack? reference,
+  List<LayerEffect> effects,
+  SeNameTag? nameTag,
+  SeSound? sound,
+});
+
+/// The keys [layer] itself holds — not a camera row's, which are its cut's.
+RowLaneKeys rowLaneKeysOf(Layer layer) => (
+  own: layer.transformTrack,
+  reference: layer.mediaReference?.fx,
+  effects: layer.effects,
+  nameTag: layer.seNameTag,
+  sound: layer.kind == LayerKind.se ? layer.seSound : null,
+);
 
 /// WHAT a lane edit edits: where a row's keys live, how an edit goes back,
 /// and what one in flight shows as.
@@ -53,6 +73,15 @@ class LaneEditSubject {
   /// The row's sound (I-140) — null, as [seNameTag] is, on every row but an
   /// SE row's.
   final SeSound? seSound;
+
+  /// The row's keys as a verb over its lanes reads them.
+  RowLaneKeys get keys => (
+    own: transformTrack,
+    reference: referenceFx,
+    effects: effects,
+    nameTag: seNameTag,
+    sound: seSound,
+  );
 
   /// [seNameTag] keyed as [keys] — null where [keys] is, or the row
   /// carries no tag.

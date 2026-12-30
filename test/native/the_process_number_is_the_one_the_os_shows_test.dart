@@ -102,7 +102,7 @@ void main() {
     fail('what more the process may take grew with each $megabytes MB it '
         'took, ${ballasts.length} times — that is what it holds, not what '
         'is free');
-  }, skip: Platform.isMacOS ? 'a Mac gives a process no such number' : null);
+  });
 
   test('a desktop gives this app no limit of its own — none, not a limit '
       'of 0', () {

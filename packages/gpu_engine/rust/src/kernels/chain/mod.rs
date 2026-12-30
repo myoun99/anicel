@@ -36,11 +36,23 @@
 #[cfg(test)]
 mod band_tests;
 #[cfg(test)]
+mod beam_tests;
+#[cfg(test)]
 mod bevel_tests;
+#[cfg(test)]
+mod depth_tests;
 #[cfg(test)]
 mod disc_tests;
 #[cfg(test)]
 mod matte_tests;
+#[cfg(test)]
+mod cells_tests;
+#[cfg(test)]
+mod clouds_tests;
+#[cfg(test)]
+mod streaks_tests;
+#[cfg(test)]
+mod screened_tests;
 #[cfg(test)]
 mod cut_tests;
 #[cfg(test)]
@@ -65,6 +77,8 @@ mod relief_tests;
 #[cfg(test)]
 mod rim_tests;
 #[cfg(test)]
+mod rough_tests;
+#[cfg(test)]
 mod rows_tests;
 #[cfg(test)]
 mod tiled_tests;
@@ -79,7 +93,13 @@ mod shadow_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]
+mod solid_tests;
+#[cfg(test)]
+mod stirred_tests;
+#[cfg(test)]
 mod unmult_tests;
+#[cfg(test)]
+mod warped_tests;
 #[cfg(test)]
 mod wipe_tests;
 

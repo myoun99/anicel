@@ -161,7 +161,7 @@ void main() {
     for (final MapEntry(key: row, value: left) in lefts.entries) {
       for (var at = 0; at < 2; at += 1) {
         store.storeBakedSurface(
-          session.brushFrameKeyForCut(cut, row, cel(row, at)),
+          session.brushFrameKeyForCut(cut, row, PictureId.first(cel(row, at))),
           columnOn(session, left),
         );
       }
@@ -201,7 +201,7 @@ void main() {
       .liftedRows;
 
   Set<String> liftedCels(WidgetTester tester) => {
-    for (final key in lifted(tester).keys) key.frameId.spelling,
+    for (final key in lifted(tester).keys) key.pictureId.cel.spelling,
   };
 
   /// Where [row]'s lifted float is drawn from, on the canvas.
@@ -269,7 +269,7 @@ void main() {
 
     expect(liftedCels(tester), {'row-b-0'});
     expect(
-      session.pixelEditing.coordinator!.activeFrameKey.frameId,
+      session.pixelEditing.coordinator!.activeFrameKey.pictureId.cel,
       cel(synced, 0),
       reason: 'the canvas edits the synced row\'s own cel',
     );

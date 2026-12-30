@@ -304,7 +304,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('l'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
     parkCold(store, {key: aCelOf({left: aTileOfItsOwn()})});
     final looked = (await store.lookAhead(key, canvasSize: canvasSize))!;
@@ -335,7 +335,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('l'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
     parkCold(store, {key: aCelOf({left: aTileOfItsOwn()})});
     var rests = 0;
@@ -848,7 +848,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('l'),
-      frameId: FrameId('f'),
+      pictureId: PictureId.first(FrameId('f')),
     );
 
     test('🚨of a cel a save came to keep — hot as a confirm saved leaves '

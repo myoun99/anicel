@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/services/import/import_layer_spot.dart';
@@ -124,7 +125,11 @@ void main() {
     // indistinguishable from a drawn one everywhere downstream.
     expect(
       s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        s.brushFrameKeyForCut(after, under.id, under.frames.single.id),
+        s.brushFrameKeyForCut(
+          after,
+          under.id,
+          PictureId.first(under.frames.single.id),
+        ),
       ),
       isNotNull,
     );
@@ -136,6 +141,26 @@ void main() {
       undone.layers.any((layer) => layer.name == 'BG_a12'),
       isFalse,
     );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🚨its rows\' pictures are told of ONCE as they land, however '
+      'many rows it has', (tester) async {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    final store = s.renderCaches.brushFrameStore;
+    final told = <String>[];
+    store.celPixelRevision.addListener(() => told.add('pixels'));
+    store.celContentRevision.addListener(
+      () => told.add('${store.celsLastCrossed.length} drawn'),
+    );
+    await tester.runAsync(
+      () async => s.importDoors.importPsdExpanded(
+        path: await writePsd(),
+        destination: ImportDestination.activeCutLayer,
+      ),
+    );
+    expect(told, ['pixels', '2 drawn']);
     await tester.pumpAndSettle();
   });
 
@@ -226,7 +251,11 @@ void main() {
     expect(
       s.renderCaches.brushFrameStore
           .bakedSurfaceOrNull(
-            s.brushFrameKeyForCut(cut, under.id, under.frames.single.id),
+            s.brushFrameKeyForCut(
+              cut,
+              under.id,
+              PictureId.first(under.frames.single.id),
+            ),
           )
           ?.canvasSize,
       said,

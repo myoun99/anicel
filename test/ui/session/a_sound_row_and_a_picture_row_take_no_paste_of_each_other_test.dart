@@ -93,7 +93,11 @@ void main() {
     addTearDown(s.dispose);
     standUpTheCanvasOn(
       s,
-      s.brushFrameKeyForCut(s.requireActiveCut, plain, cel(plain, 0)),
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        plain,
+        PictureId.first(cel(plain, 0)),
+      ),
     );
     paint(s, plain, cel(plain, 0), 10);
     paint(s, plain, cel(plain, 1), 20);

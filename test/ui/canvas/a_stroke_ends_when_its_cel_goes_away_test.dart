@@ -40,7 +40,7 @@ void main() {
             tileSize: 128,
           ),
           layerId: const LayerId('layer-a'),
-          frameId: const FrameId('frame-a'),
+          pictureId: const PictureId.first(FrameId('frame-a')),
           editable: editable,
           inputSettings: () => BrushEditCanvasInputSettings.defaults,
           onActiveStrokeChanged: (stroke) =>

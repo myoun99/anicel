@@ -108,7 +108,7 @@ void main() {
           onRelinkAsset: (oldPath, newPath, grants) {},
           onRemoveAsset: (path) => true,
           onPromoteAsset: (path) async => true,
-          onExportAssetWav: (asset) async => true,
+          onExportAssets: (_) {},
         ),
       );
       expectTheLine(tester, '미디어가 없습니다');

@@ -7,6 +7,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -17,6 +18,7 @@ import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/timesheet_sheet_kind.dart';
 import 'package:anicel/src/services/media/media_asset_uses.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/app_clipboard.dart';
@@ -71,7 +73,11 @@ void main() {
 
   Object? pictureOf(EditorSessionManager session, Layer layer, Frame cel) =>
       session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        session.brushFrameKeyForCut(session.requireActiveCut, layer.id, cel.id),
+        session.brushFrameKeyForCut(
+          session.requireActiveCut,
+          layer.id,
+          PictureId.first(cel.id),
+        ),
       );
 
   Layer rowOf(EditorSessionManager session, LayerId id) =>
@@ -413,6 +419,48 @@ void main() {
       expect({for (final layer in b.requireActiveCut.layers) layer.id}, before);
     });
 
+    test('a row showing a REFERENCED medium pastes into another project '
+        'pointing at the same file, with the permission to read it — and out '
+        'of a folder that project has none of', () async {
+      final folder = Directory.systemTemp.createTempSync('anicel-clip-media');
+      deleteAfterSessionEnds(folder);
+      final path = '${folder.path.replaceAll(r'\', '/')}/still.bin';
+      File(path).writeAsBytesSync(List<int>.generate(64, (i) => i));
+      final a = EditorSessionManager(
+        initialProject: withAReferenceRow(path),
+        appClipboard: clipboard,
+      );
+      addTearDown(a.dispose);
+      await a.mediaPool.addMediaAssets([path]);
+      a.mediaPool.addMediaFolder(holdingFile: path);
+      a.mediaGrants.rememberMediaGrants([
+        FolderGrant.granted(
+          path: path,
+          bookmark: 'Ym9va21hcms=',
+          kind: GrantKind.file,
+        ),
+      ]);
+      a.selectLayer(const LayerId('shows-the-still'));
+      copyRowsWithThePill(a);
+      final b = open();
+      // Folders are numbered a project: the same id, another folder.
+      final another = b.mediaPool.addMediaFolder();
+      b.mediaPool.renameMediaFolder(another, 'mine');
+      expect(
+        a.repository.requireProject().mediaAssetByPath(path)!.folderId,
+        another,
+        reason: '⛔premise',
+      );
+
+      pasteWithThePill(b);
+
+      final came = b.repository.requireProject().mediaAssetByPath(path)!;
+      expect(came.carried, isFalse);
+      expect(came.folderId, isNull, reason: 'not in a folder it never was in');
+      expect(b.mediaGrants.debugMediaGrants.single.bookmark, 'Ym9va21hcms=');
+      expect(b.mediaGrants.debugStoredGrants.single.path, path);
+    });
+
     test('pasted WITHOUT the wait, a carried medium is not recorded — a pool '
         'entry that says carried is the promise the bytes are held', () async {
       final (a: _, :path) = await aCarriedStill();
@@ -712,7 +760,7 @@ void main() {
       (frame) => !before.contains(frame.id),
     );
     final picture = a.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      a.brushFrameKeyForCut(into, row.id, born.id),
+      a.brushFrameKeyForCut(into, row.id, PictureId.first(born.id)),
     )!;
     expect(picture.canvasSize, into.canvasSize);
     expect(

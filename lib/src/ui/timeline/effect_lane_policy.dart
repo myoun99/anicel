@@ -2,6 +2,10 @@ import 'dart:ui' show Offset, VoidCallback;
 
 import 'package:flutter/foundation.dart' show Listenable;
 
+import '../../models/drawn_value.dart';
+import '../../models/effect_handles.dart' show handlesOfEffect;
+import '../../models/effect_layout.dart';
+import '../../models/effect_layouts.dart' show lanesUnder, layoutOf;
 import '../../models/fx_basis.dart';
 import '../../models/fx_plugin_description.dart';
 import '../../models/key_line.dart';
@@ -10,7 +14,9 @@ import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/mask_outline.dart';
+import '../../models/mesh_shape.dart';
 import '../../models/property_track.dart';
+import '../../models/rows_of_numbers.dart' show effectRowName;
 import '../../models/string_id.dart';
 import '../../models/transform_track.dart' show TransformPose;
 import '../../services/fx_plugins/fx_plugin_outcomes.dart';
@@ -18,6 +24,7 @@ import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart';
 import '../text/readout_text.dart';
 import '../theme/lane_curve_palette.dart';
+import 'drawn_value_text.dart';
 import 'property_lane_model.dart';
 import 'scale_lane_form.dart';
 import 'se_name_tag_lane_editing.dart' show parseBoolInput;
@@ -36,6 +43,9 @@ import 'transform_lane_policy.dart'
 // effects and two Blurs must not share a lane:
 //   `fx-group:<effectId>`      the effect's header row
 //   `fx:<effectId>:<paramId>`  one parameter lane
+//   `fx:<effectId>:@<partId>`  the header of a PART of its values
+//                              ([EffectPart.lane]): a lane of the effect
+//                              that keeps nothing itself
 // The transform lanes keep their bare ids ('position', …), so the two
 // address spaces cannot collide.
 
@@ -45,7 +55,7 @@ const String _parameterPrefix = 'fx:';
 String effectGroupLaneId(EffectId effectId) => '$_groupPrefix${effectId.value}';
 
 String effectLaneId(EffectId effectId, String parameterId) =>
-    '$_parameterPrefix${effectId.value}:$parameterId';
+    effectRowName(effectId, parameterId);
 
 /// The effect (and parameter, for a member lane) a lane id addresses; null
 /// when [laneId] is not an effect lane at all — which is how every existing
@@ -72,15 +82,64 @@ String effectLaneId(EffectId effectId, String parameterId) =>
   );
 }
 
+/// The effect whose header [laneId] is, and the [part] of its values it
+/// heads — null for the header over all of them. Null for a lane that heads
+/// nothing.
+({EffectId effectId, String? part})? effectHeaderOf(String laneId) =>
+    switch (parseEffectLaneId(laneId)) {
+      (:final effectId, parameterId: final part)
+          when part == null || EffectPart.isRowOf(part) =>
+        (effectId: effectId, part: part),
+      _ => null,
+    };
+
+/// Every header [effect]'s rows may show: its own, then its parts'.
+List<String> effectHeaderLaneIds(LayerEffect effect) => [
+  effectGroupLaneId(effect.id),
+  for (final part in layoutOf(effect.kind, effect.plugin).parts)
+    effectLaneId(effect.id, part.lane),
+];
+
+/// Whether [laneId] stands under [headerLaneId] of [effects]: a value in the
+/// part it heads, or anything of what stands in the folder it is.
+bool laneIsUnderHeader(
+  String laneId,
+  String headerLaneId,
+  List<LayerEffect> effects,
+) {
+  final header = effectHeaderOf(headerLaneId);
+  final lane = parseEffectLaneId(laneId);
+  if (header == null || lane == null) {
+    return false;
+  }
+  if (header.part == null) {
+    return effects
+        .subtreeMembersOf(header.effectId)
+        .any((held) => held.id == lane.effectId);
+  }
+  return lane.effectId == header.effectId &&
+      effects
+          .headedBy(header.effectId)
+          .any(
+            (effect) =>
+                lanesUnder(effect, header.part).contains(lane.parameterId),
+          );
+}
+
 /// The effect of [effects] the CANVAS's box drives while [laneId] is stood
-/// on, and the [lanes] of it whose keys the box moves — R5 #10, 「an fx
+/// on, and the [lane] of it stood on, null on its header — R5 #10, 「an fx
 /// declares its own manipulators」 (`canvasManipulatorsForLane`): an
 /// effect on and drawing declares, on its header and on the lanes its
 /// keys keep as a transform's ([LayerEffect.transformLaneAt]), the box
 /// over the picture it draws — where it stands — as a transform's header
-/// and its Position and Scale declare the row's; or a point's cross — on
-/// its header, every point's. Its colours and numbers, and every lane of
-/// any other effect, declare none. Null for every other lane.
+/// and its Position and Scale declare the row's; any other, the marks its
+/// values are touched by ([handlesOfEffect]) — on its header every one's,
+/// on a part's those of the part, on a value's lane that value's
+/// ([lanesUnder]). Null for every other lane.
+///
+/// 🗣️the-fx-system-grows-with-its-users-Q1 (유저 2026-12-29): 「캔버스에서
+/// 최대한 조작하게하고싶어서. 물론 … 헤더에 섰을때 얘기지만」. ↩️Only a point
+/// was touched on the canvas; its colours and numbers declared none.
 ///
 /// 🗣️every-path-is-bent-where-its-key-stands (유저 2026-12-20): 「머리줄엔
 /// 조작가능한게 전부 나오니까」. ↩️A header declared its FIRST point's cross
@@ -89,13 +148,14 @@ String effectLaneId(EffectId effectId, String parameterId) =>
 /// A MASK declares its shape's box on its header and on every lane of it,
 /// once it is drawn (🗣️fx-masks-and-mattes, 유저 2026-12-17: 「한번
 /// 작성되면 거기 서있을땐 마스크에 관한 편집」): there is no picture of its
-/// own the box would cover up.
+/// own the box would cover up. A MESH its handles as well, whichever of its
+/// values is stood on: they are all of one mesh.
 ///
 /// 🗣️F-477 (유저 2026-10-26): 「fx헤더에 서있으면 트랜스폼처럼 조작할수있는거
 /// 캔버스에 뜨고 조작가능하고, 키에 서도 해당 키 조작가능한거면 가능할수
 /// 있게」. ↩️Only the transform's lanes declared one, so a cel number's
 /// header and its Position and Scale drew nothing on the canvas.
-({LayerEffect effect, List<String> lanes})? effectBoxedOn(
+({LayerEffect effect, String? lane})? effectBoxedOn(
   List<LayerEffect> effects,
   String? laneId,
 ) {
@@ -107,18 +167,20 @@ String effectLaneId(EffectId effectId, String parameterId) =>
     if (effect.id != address.effectId) {
       continue;
     }
-    if (effect.kind == EffectKind.mask) {
-      return effect.enabled && effect.drawn != null
-          ? (effect: effect, lanes: const [maskCenterId])
-          : null;
-    }
-    final lanes = switch (address.parameterId) {
-      final lane? => [if (effect.transformLaneAt(lane) != null) lane],
-      null when effect.kind.drawsItsOwnPicture => [effectStandLanes.first],
-      null => effect.points.keys.toList(),
+    final lane = address.parameterId;
+    final declares = switch (effect.kind) {
+      EffectKind.mask => effect.drawn != null,
+      EffectKind.meshWarp => true,
+      final kind when kind.drawsItsOwnPicture =>
+        lane == null || effect.transformLaneAt(lane) != null,
+      _ => switch (lanesUnder(effect, lane)) {
+        final headed => handlesOfEffect(effect).any(
+          (handle) => handle.carries.any(headed.contains),
+        ),
+      },
     };
-    return effect.enabled && lanes.isNotEmpty
-        ? (effect: effect, lanes: lanes)
+    return effects.isOn(effect) && declares
+        ? (effect: effect, lane: lane)
         : null;
   }
   return null;
@@ -153,10 +215,12 @@ final class _Still implements Listenable {
   void removeListener(VoidCallback listener) {}
 }
 
-/// The lane rows for [effects]: each effect's header, and its lanes while
+/// The lane rows for [effects]: each effect's header — a folder's over those
+/// it holds, a step in from it, while it is twirled open — and its lanes while
 /// [isExpanded] says the header is twirled open (AE group collapse, exactly
 /// like the Transform group) — where it stands first, on a kind that draws
-/// its own picture ([LayerEffect.lanes]), then its parameters.
+/// its own picture ([LayerEffect.lanes]), then its parameters, those that
+/// stand together under a header of their own ([EffectPart]).
 ///
 /// [valueAt] resolves a parameter's value at a time — the blue value
 /// column's at its frame, a header graph's curve between frames too (I-89
@@ -196,7 +260,7 @@ final class _Still implements Listenable {
 List<PropertyLaneRow> effectPropertyLanes(
   List<LayerEffect> effects, {
   List<Layer> cutRows = const [],
-  required bool Function(EffectId effectId) isExpanded,
+  required bool Function(String headerLaneId) isExpanded,
   double Function(EffectId effectId, String parameterId, double time)?
   valueAt,
   TransformPose Function(EffectId effectId, String lane, double time)?
@@ -211,11 +275,18 @@ List<PropertyLaneRow> effectPropertyLanes(
   }
   final rows = <PropertyLaneRow>[];
   for (final effect in effects) {
-    final expanded = isExpanded(effect.id);
+    final folders = effects.ancestryOf(effect.folderId);
+    if (!folders.every((folder) => isExpanded(effectGroupLaneId(folder.id)))) {
+      continue;
+    }
+    final expanded = isExpanded(effectGroupLaneId(effect.id));
     final shown = shownFrame == null
         ? null
         : (int frame) => shownFrame(effect.basis, frame);
-    final lanes = [for (final lane in effect.lanes) effect.laneTrack(lane)!];
+    final lanes = [
+      for (final headed in effects.headedBy(effect.id))
+        for (final lane in headed.lanes) headed.laneTrack(lane)!,
+    ];
     final notOnDevice = switch ((effect.plugin, hasPlugin)) {
       _ when effect.unread != null => true,
       (final plugin?, final has?) => !has(plugin),
@@ -228,18 +299,25 @@ List<PropertyLaneRow> effectPropertyLanes(
         // 한국어로」): the effect's name in the program language — the same
         // words its Add entry reads.
         label: effect.labelFor(AppText.language),
+        aside: effect.kind.groupsEffects
+            ? '${effects.headedBy(effect.id).length}'
+            : effect.name == null
+            ? null
+            : effect.kindWords(AppText.language),
         // AE's per-effect eyeball: the header carries this effect's own
         // on/off switch as the shared `fx` glyph. A bypassed effect keeps
         // its keys and says so HERE, rather than looking like a broken
         // parameter.
         groupEnabled: effect.enabled,
-        groupBasis: rowHasBlocks ? effect.basis : null,
+        groupBasis: rowHasBlocks && !effect.kind.groupsEffects
+            ? effect.basis
+            : null,
         notOnDevice: notOnDevice,
         failures: switch ((effect.plugin, pluginOutcomes)) {
           _ when effect.unread != null => _neverDrawn,
           (null, _) => null,
           (_, null) => _neverFailed,
-          _ when !effect.enabled || notOnDevice => _neverFailed,
+          _ when !effects.isOn(effect) || notOnDevice => _neverFailed,
           (_, (:final outcomes, :final owner)) => (
             changes: outcomes,
             failedAt: (frame) => outcomes.failedAt(
@@ -258,104 +336,209 @@ List<PropertyLaneRow> effectPropertyLanes(
         showsKeyNavigator: false,
         isGroupHeader: true,
         groupExpanded: expanded,
-        headsAGraph: true,
+        headsAGraph: !effect.kind.groupsEffects,
+        stepsIn: folders.length,
+        headsAFolder: effect.kind.groupsEffects,
       ),
     );
     if (!expanded) {
       continue;
     }
-    if (effect.kind.drawsItsOwnPicture) {
-      rows.addAll(_standLanes(effect, standAt, shown));
-    }
-    final shownLanes = effect.lanes.toSet();
-    for (final (index, spec) in effect.specs.indexed) {
-      if (!shownLanes.contains(spec.id)) {
-        continue;
-      }
-      // A point is a Position of its own: the transform's row of it.
-      if (effect.points[spec.id] case final point?) {
-        final lane = spec.id;
-        rows.add(
-          transformPositionLane(
-            point,
-            laneId: effectLaneId(effect.id, lane),
-            label: spec.labelFor(AppText.language),
-            poseAt: standAt == null
-                ? null
-                : (time) => standAt(effect.id, lane, time),
-            shownFrame: shown,
-          ),
-        );
-        continue;
-      }
-      if (effect.layers.containsKey(spec.id)) {
-        rows.add(_rowLane(effect, spec, cutRows));
-        continue;
-      }
-      if (spec.unit == EffectParameterUnit.command) {
-        rows.add(_commandLane(effect, spec));
-        continue;
-      }
-      if (effect.paths[spec.id] case final path?) {
-        rows.add(_pathLane(effect, spec, path, shown));
-        continue;
-      }
-      // A colour's keys are its own ([LayerEffect.colors]); a number's its
-      // parameter's.
-      final keys = effect.laneTrack(spec.id)!;
-      final valueKind = switch (spec.unit) {
-        EffectParameterUnit.choice => PropertyLaneValueKind.choice,
-        // As an SE name tag's inks are: the shared colour swatch.
-        EffectParameterUnit.color => PropertyLaneValueKind.color,
-        // As a name tag's Bold is: a ring a tap flips.
-        EffectParameterUnit.flag => PropertyLaneValueKind.boolean,
-        _ => PropertyLaneValueKind.number,
-      };
-      // A menu has nothing between its words to scrub through, nor a line
-      // to lay on a header graph — a flag's lane, with words for a ring.
-      // Nor has a colour: its line would be a number no one reads. Nor, of
-      // course, a flag.
-      final numbered = valueKind == PropertyLaneValueKind.number;
-      rows.add(
-        PropertyLaneRow(
-          laneId: effectLaneId(effect.id, spec.id),
-          label: spec.labelFor(AppText.language),
-          keyMarks: keyMarksOf(keys),
-          keyLineStretches: keyLineStretchesOf(keys),
-          keyNames: keys.namedKeysByFrame,
-          valueKind: valueKind,
-          choices: [
-            for (final choice in spec.choices)
-              choice.labelFor(AppText.language),
-          ],
-          valueLabel: valueAt == null
-              ? null
-              : (frameIndex) => formatEffectLaneValue(
-                  spec,
-                  valueAt(
-                    effect.id,
-                    spec.id,
-                    (shown?.call(frameIndex) ?? frameIndex).toDouble(),
-                  ),
-                ),
-          scrubValue: !numbered
-              ? null
-              : (label, delta) => scrubEffectLaneValue(spec, label, delta),
-          bar: effectLaneBar(spec),
-          curve: valueAt == null || !numbered
-              ? null
-              : (
-                  parts: [LaneCurvePalette.effectParameter(index)],
-                  at: (time) => [valueAt(effect.id, spec.id, time)],
-                  sides: keys.sidesByFrame,
-                  pace: (from) => keys.paceFrom(from, spec.keySpace),
-                  way: null,
-                ),
-        ),
-      );
-    }
+    rows.addAll(
+      _RowsUnderAnEffect(
+        effect,
+        cutRows: cutRows,
+        isExpanded: isExpanded,
+        valueAt: valueAt,
+        standAt: standAt,
+        shown: shown,
+        stepsIn: folders.length + 1,
+      ).all(),
+    );
   }
   return rows;
+}
+
+/// The rows under one [effect]'s header ([effectPropertyLanes]), its header
+/// twirled open.
+class _RowsUnderAnEffect {
+  _RowsUnderAnEffect(
+    this.effect, {
+    required this.cutRows,
+    required this.isExpanded,
+    required this.valueAt,
+    required this.standAt,
+    required this.shown,
+    required this.stepsIn,
+  }) : layout = layoutOf(effect.kind, effect.plugin);
+
+  final LayerEffect effect;
+  final EffectLayout layout;
+  final List<Layer> cutRows;
+  final bool Function(String headerLaneId) isExpanded;
+  final double Function(EffectId effectId, String parameterId, double time)?
+  valueAt;
+  final TransformPose Function(EffectId effectId, String lane, double time)?
+  standAt;
+
+  /// The frame whose value is shown at a frame — null: its own.
+  final int Function(int frame)? shown;
+
+  /// How many headers its parts' stand under: its own, and its folders'.
+  final int stepsIn;
+
+  /// Every row, a part's where the first of its values stands.
+  List<PropertyLaneRow> all() {
+    final shownLanes = effect.lanes.toSet();
+    final specs = [
+      for (final (index, spec) in effect.specs.indexed)
+        if (shownLanes.contains(spec.id))
+          (index: index, spec: spec, part: layout.partOf(spec.id)),
+    ];
+    final headed = <EffectPart>{};
+    final rows = <PropertyLaneRow>[
+      if (effect.kind.drawsItsOwnPicture)
+        ..._standLanes(effect, standAt, shown),
+    ];
+    for (final (:index, :spec, :part) in specs) {
+      if (part == null) {
+        rows.add(_rowOf(spec, index));
+        continue;
+      }
+      if (!headed.add(part)) {
+        continue;
+      }
+      final header = _headerOf(part);
+      rows.add(header);
+      if (header.groupExpanded) {
+        rows.addAll([
+          for (final each in specs)
+            if (each.part == part) _rowOf(each.spec, each.index),
+        ]);
+      }
+    }
+    return rows;
+  }
+
+  /// [part]'s header: its values' keys as one, as the effect's own shows
+  /// all of them.
+  PropertyLaneRow _headerOf(EffectPart part) {
+    final laneId = effectLaneId(effect.id, part.lane);
+    final lanes = [
+      for (final lane in lanesUnder(effect, part.lane)) effect.laneTrack(lane)!,
+    ];
+    return PropertyLaneRow(
+      laneId: laneId,
+      label: part.labelFor(AppText.language),
+      keyMarks: unionKeyMarks([for (final lane in lanes) keyMarksOf(lane)]),
+      keyLineStretches: unionKeyLineStretches(lanes.map(keyLineStretchesOf)),
+      keyNames: unionKeyNames(lanes),
+      showsKeyNavigator: false,
+      isGroupHeader: true,
+      groupExpanded: isExpanded(laneId),
+      stepsIn: stepsIn,
+      headsAPart: true,
+    );
+  }
+
+  /// Whether value [id] is read at a frame ([EffectLayout.readsNow]) — null
+  /// where it always is, or where there is no value to ask.
+  bool Function(int frame)? _readAt(String id) {
+    final valueAt = this.valueAt;
+    if (valueAt == null || !layout.reads.containsKey(id)) {
+      return null;
+    }
+    return (frame) => layout.readsNow(
+      id,
+      (asked) => valueAt(effect.id, asked, _shownAt(frame)),
+    );
+  }
+
+  double _shownAt(int frame) => (shown?.call(frame) ?? frame).toDouble();
+
+  /// The row of value [spec], the [index]th of the effect's.
+  PropertyLaneRow _rowOf(EffectParameterSpec spec, int index) {
+    // A point is a Position of its own: the transform's row of it.
+    if (effect.points[spec.id] case final point?) {
+      final standAt = this.standAt;
+      return transformPositionLane(
+        point,
+        laneId: effectLaneId(effect.id, spec.id),
+        label: spec.labelFor(AppText.language),
+        poseAt: standAt == null
+            ? null
+            : (time) => standAt(effect.id, spec.id, time),
+        shownFrame: shown,
+        readAt: _readAt(spec.id),
+      );
+    }
+    if (effect.layers.containsKey(spec.id)) {
+      return _rowLane(effect, spec, cutRows);
+    }
+    if (spec.unit == EffectParameterUnit.command) {
+      return _commandLane(effect, spec);
+    }
+    if (effect.handDrawn[spec.id] case final keys?) {
+      return _drawnLane(effect, spec, keys, shown);
+    }
+    return _valueLane(spec, index);
+  }
+
+  /// The row of a value that is a number, a menu's word, a colour or on and
+  /// off.
+  PropertyLaneRow _valueLane(EffectParameterSpec spec, int index) {
+    // A colour's keys are its own ([LayerEffect.colors]); a number's its
+    // parameter's.
+    final keys = effect.laneTrack(spec.id)!;
+    final valueAt = this.valueAt;
+    final valueKind = switch (spec.unit) {
+      EffectParameterUnit.choice => PropertyLaneValueKind.choice,
+      // As an SE name tag's inks are: the shared colour swatch.
+      EffectParameterUnit.color => PropertyLaneValueKind.color,
+      // As a name tag's Bold is: a ring a tap flips.
+      EffectParameterUnit.flag => PropertyLaneValueKind.boolean,
+      _ => PropertyLaneValueKind.number,
+    };
+    // A menu has nothing between its words to scrub through, nor a line
+    // to lay on a header graph — a flag's lane, with words for a ring.
+    // Nor has a colour: its line would be a number no one reads. Nor, of
+    // course, a flag.
+    final numbered = valueKind == PropertyLaneValueKind.number;
+    final look = layout.looks[spec.id];
+    return PropertyLaneRow(
+      laneId: effectLaneId(effect.id, spec.id),
+      label: spec.labelFor(AppText.language),
+      keyMarks: keyMarksOf(keys),
+      keyLineStretches: keyLineStretchesOf(keys),
+      keyNames: keys.namedKeysByFrame,
+      valueKind: valueKind,
+      choices: [
+        for (final choice in spec.choices) choice.labelFor(AppText.language),
+      ],
+      valueLabel: valueAt == null
+          ? null
+          : (frame) => formatEffectLaneValue(
+              spec,
+              valueAt(effect.id, spec.id, _shownAt(frame)),
+            ),
+      scrubValue: !numbered
+          ? null
+          : (label, delta) => scrubEffectLaneValue(spec, label, delta),
+      bar: effectLaneBar(spec, look: look),
+      hasDial: look != EffectLook.value,
+      readAt: _readAt(spec.id),
+      motion: numbered ? laneMotionOf(keys) : null,
+      curve: valueAt == null || !numbered
+          ? null
+          : (
+              parts: [LaneCurvePalette.effectParameter(index)],
+              at: (time) => [valueAt(effect.id, spec.id, time)],
+              sides: keys.sidesByFrame,
+              pace: (from) => keys.paceFrom(from, spec.keySpace),
+              way: null,
+            ),
+    );
+  }
 }
 
 /// The lane of row parameter [spec] of [effect] ([EffectParameterUnit
@@ -400,24 +583,35 @@ PropertyLaneRow _commandLane(LayerEffect effect, EffectParameterSpec spec) {
   );
 }
 
-/// The lane of path [spec] of [effect] ([EffectParameterUnit.path]): its
-/// keys, and how many corners stand at the frame it is read at ([shown]'s
-/// of one read by a basis) — the canvas is where they are moved.
-PropertyLaneRow _pathLane(
+/// The lane of [spec] of [effect], drawn by hand ([DrawnValue]): its [keys],
+/// and what is drawn at the frame it is read at ([shown]'s of one read by a
+/// basis) — a curve and a strip of colours as their cell shows them, what is
+/// drawn on the canvas by how much of it there is: a mask's corners, and how
+/// many of a mesh's handles are carried.
+PropertyLaneRow _drawnLane(
   LayerEffect effect,
   EffectParameterSpec spec,
-  PropertyTrack<MaskPath> path,
+  PropertyTrack<DrawnValue> keys,
   int Function(int frame)? shown,
 ) => PropertyLaneRow(
   laneId: effectLaneId(effect.id, spec.id),
   label: spec.labelFor(AppText.language),
-  keyMarks: keyMarksOf(path),
-  keyLineStretches: keyLineStretchesOf(path),
-  keyNames: path.namedKeysByFrame,
-  valueKind: PropertyLaneValueKind.readout,
-  valueLabel: (frame) => AppText.strings.maskPathCorners(
-    maskPathAt(path, (shown?.call(frame) ?? frame).toDouble()).points.length,
-  ),
+  keyMarks: keyMarksOf(keys),
+  keyLineStretches: keyLineStretchesOf(keys),
+  keyNames: keys.namedKeysByFrame,
+  valueKind: spec.isDrawnOnTheCanvas
+      ? PropertyLaneValueKind.readout
+      : PropertyLaneValueKind.drawn,
+  drawnBy: spec.isDrawnOnTheCanvas ? null : spec,
+  valueLabel: (frame) => switch (drawnAt(
+    effect,
+    spec,
+    (shown?.call(frame) ?? frame).toDouble(),
+  )) {
+    MaskPath(:final points) => AppText.strings.drawnPoints(points.length),
+    MeshShape(:final carried) => AppText.strings.drawnPoints(carried),
+    final drawn => drawnValueText(drawn),
+  },
 );
 
 /// The row of [rows] that [row] names — null for none, and for a row that
@@ -480,15 +674,22 @@ List<PropertyLaneRow> _standLanes(
 /// order and be handled by a branch, so a drag from the header to the
 /// SECOND parameter selected every parameter — selection did something
 /// other than what the drag drew.
-List<String> effectLaneDisplayOrder(LayerEffect effect) => [
-  for (final lane in effect.lanes) effectLaneId(effect.id, lane),
+///
+/// Of one [part] alone, where the header is a part's ([lanesUnder]).
+List<String> effectLaneDisplayOrder(LayerEffect effect, {String? part}) => [
+  for (final lane in lanesUnder(effect, part)) effectLaneId(effect.id, lane),
 ];
 
 /// [spec]'s lane as a bar between its minimum and its maximum
 /// ([LaneValueBar]) — null for an angle, whose lane turns a dial, and for a
-/// parameter with nothing between its two ends.
-LaneValueBar? effectLaneBar(EffectParameterSpec spec) {
+/// parameter with nothing between its two ends; or as its effect says it
+/// [look]s: an angle on a bar, a number in a box alone.
+LaneValueBar? effectLaneBar(EffectParameterSpec spec, {EffectLook? look}) {
+  if (look == EffectLook.value || look == EffectLook.dial) {
+    return null;
+  }
   final unit = switch (spec.unit) {
+    EffectParameterUnit.degrees when look == EffectLook.slider => '°',
     EffectParameterUnit.number => '',
     EffectParameterUnit.pixels => ' px',
     EffectParameterUnit.hertz => ' Hz',
@@ -527,11 +728,14 @@ String formatEffectLaneValue(EffectParameterSpec spec, double value) {
     EffectParameterUnit.flag => flagLaneWord(effectFlagIsOn(value)),
     // A point prints as the transform's Position does, on its own row
     // ([transformPositionLane]) — it is no number to print here; a row by
-    // its name ([_rowLane]), a path by its corners ([_pathLane]) and a
-    // command by its own ([_commandLane]).
+    // its name ([_rowLane]), what is drawn by hand as it is ([_drawnLane])
+    // and a command by its own ([_commandLane]).
     EffectParameterUnit.point ||
     EffectParameterUnit.layer ||
     EffectParameterUnit.path ||
+    EffectParameterUnit.curve ||
+    EffectParameterUnit.strip ||
+    EffectParameterUnit.mesh ||
     EffectParameterUnit.command => '',
   };
 }
@@ -582,3 +786,23 @@ String? scrubEffectLaneValue(
       : scrubbedNumber(current, dragDelta);
   return formatEffectLaneValue(spec, spec.clamp(scrubbed));
 }
+
+/// [values] of [specs]' parameters as a drag of a mark on the canvas writes
+/// them: to the digit their lanes show, as a scrub there does
+/// ([scrubEffectLaneValue]) — a pixel's whole.
+///
+/// 🗣️유저 2026-09-22: 「캔버스쪽 직접 손으로 끌어서 이동하는거는 소수점은
+/// 이동안되게. 즉 스냅. 15다음이 15.2 이런식말고 16되도록」.
+Map<String, double> asEffectLanesWrite(
+  List<EffectParameterSpec> specs,
+  Map<String, double> values,
+) => {
+  for (final spec in specs)
+    if (values[spec.id] case final value?)
+      spec.id: switch (spec.unit) {
+        EffectParameterUnit.pixels => value.roundToDouble(),
+        _ =>
+          parseEffectLaneValue(spec, formatEffectLaneValue(spec, value)) ??
+              value,
+      },
+};

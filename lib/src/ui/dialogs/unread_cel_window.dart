@@ -236,6 +236,26 @@ final class UnreadCelsOfAnEdit extends CelsAskedOf {
     this.projectFile,
   });
 
+  /// Those of [cels], all the edit reaches, that would not read this moment
+  /// ([BrushFrameEditingCoordinator.whyAnEditOfItIsRefused]) — none, and the
+  /// edit may begin ([anEditMayBegin]).
+  UnreadCelsOfAnEdit.among(
+    BrushFrameEditingCoordinator coordinator,
+    Iterable<BrushFrameKey> cels, {
+    CacheInvalidationSink? cacheInvalidationSink,
+    HistoryManager? history,
+    String? projectFile,
+  }) : this(
+         coordinator,
+         {
+           for (final cel in cels)
+             cel: ?coordinator.whyAnEditOfItIsRefused(cel),
+         },
+         cacheInvalidationSink: cacheInvalidationSink,
+         history: history,
+         projectFile: projectFile,
+       );
+
   final Map<BrushFrameKey, CelUnreadableNow> misses;
 
   @override
@@ -346,13 +366,12 @@ String unreadCelWhyWords(Iterable<CelUnreadableNow> misses) {
   };
 }
 
-/// 🚨WHETHER AN EDIT OF [cels] ON [coordinator] MAY BEGIN — the one question
-/// every edit's entrance asks as it begins, of every cel it reaches: the
+/// 🚨WHETHER AN EDIT MAY BEGIN — the one question every edit's entrance asks
+/// as it begins, of every cel it reaches ([UnreadCelsOfAnEdit.among]): the
 /// canvas's (`BrushCanvasPanel.anEditMayBegin`) and a sheet's
 /// (`aSheetEditMayBegin`). False where a picture of one would not read this
-/// moment ([BrushFrameEditingCoordinator.whyAnEditOfItIsRefused]), the
-/// window up over them ([askOfAnEditOfUnreadCels]) and the edit refused;
-/// [answered] once it is down.
+/// moment, the window up over the [unread] ([askOfAnEditOfUnreadCels]) and
+/// the edit refused; [answered] once it is down.
 ///
 /// 관제 (card an-edit-can-start-from-an-empty-cel-when-its-room-file-
 /// misses-a-read): 「빈 셀로 시작하지 않고, 편집을 거절하고 알립니다」 —
@@ -364,32 +383,19 @@ String unreadCelWhyWords(Iterable<CelUnreadableNow> misses) {
 /// edit is refused all the same.
 bool anEditMayBegin(
   BuildContext? context,
-  BrushFrameEditingCoordinator coordinator,
-  Iterable<BrushFrameKey> cels, {
-  CacheInvalidationSink? cacheInvalidationSink,
-  HistoryManager? history,
-  String? projectFile,
+  UnreadCelsOfAnEdit unread, {
   Map<BrushFrameKey, String> Function(Iterable<BrushFrameKey> cels)? celsNamed,
   VoidCallback? answered,
 }) {
-  final misses = {
-    for (final cel in cels) cel: ?coordinator.whyAnEditOfItIsRefused(cel),
-  };
-  if (misses.isEmpty) {
+  if (unread.misses.isEmpty) {
     return true;
   }
   if (context != null) {
     unawaited(
       askOfAnEditOfUnreadCels(
         context,
-        unread: UnreadCelsOfAnEdit(
-          coordinator,
-          misses,
-          cacheInvalidationSink: cacheInvalidationSink,
-          history: history,
-          projectFile: projectFile,
-        ),
-        what: [...?celsNamed?.call(misses.keys).values],
+        unread: unread,
+        what: [...?celsNamed?.call(unread.cels).values],
       ).then((_) => answered?.call()),
     );
   }

@@ -52,7 +52,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: const LayerId('l'),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
 
   /// Two tiles of distinct bytes — a thaw that laid one tile's pixels in
@@ -290,7 +290,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('linked'),
-      frameId: FrameId('a'),
+      pictureId: PictureId.first(FrameId('a')),
     );
     parkCold(store, {bank: inkSurface()});
     store.setLinkResolver((k) => k == window ? bank : k);

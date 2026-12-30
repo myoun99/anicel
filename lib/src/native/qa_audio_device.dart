@@ -18,10 +18,18 @@ import '../services/audio/audio_mixer_reference.dart';
 import 'gpu_engine_asset.dart';
 import 'qa_audio_native.dart';
 
-@Native<Int32 Function(Int32, Int32, Int32, Int32)>(
-  symbol: 'qa_audio_device_open',
+@Native<Int32 Function(Int32, Int32, Int32, Pointer<Utf8>)>(
+  symbol: 'qa_audio_device_open_on',
 )
-external int _open(int sampleRate, int channels, int backend, int index);
+external int _open(
+  int sampleRate,
+  int channels,
+  int backend,
+  Pointer<Utf8> name,
+);
+
+@Native<Void Function(Int32)>(symbol: 'qa_audio_null_headset')
+external void _nullHeadset(int state);
 
 @Native<Int32 Function(Int32, Int32)>(symbol: 'qa_audio_device_count')
 external int _deviceCount(int kind, int backend);
@@ -118,8 +126,10 @@ external int _clockNow();
 @Native<Double Function(Int32)>(symbol: 'qa_audio_device_peak')
 external double _peak(int channel);
 
-@Native<Int32 Function(Int32, Int32, Int32)>(symbol: 'qa_audio_capture_start')
-external int _captureStart(int sampleRate, int backend, int index);
+@Native<Int32 Function(Int32, Int32, Pointer<Utf8>)>(
+  symbol: 'qa_audio_capture_start_on',
+)
+external int _captureStart(int sampleRate, int backend, Pointer<Utf8> name);
 
 @Native<Int32 Function(Pointer<Float>, Int32)>(symbol: 'qa_audio_capture_read')
 external int _captureRead(Pointer<Float> out, int maxFloats);
@@ -129,6 +139,9 @@ external void _captureStop();
 
 @Native<Int32 Function()>(symbol: 'qa_audio_capture_is_open')
 external int _captureIsOpen();
+
+@Native<Int32 Function()>(symbol: 'qa_audio_capture_stands_in')
+external int _captureStandsIn();
 
 @Native<Int32 Function()>(symbol: 'qa_audio_capture_channels')
 external int _captureChannels();
@@ -234,29 +247,55 @@ final class QaAudioDevice {
   /// thread with no hardware. That is how the transport is exercised on a
   /// CI runner with no sound card.
   ///
-  /// [deviceIndex] picks from the last [devicesOf] enumeration (AUDIO-PRO
-  /// R4); -1 = the system default. A bad index fails rather than opening
-  /// something else — retry with -1 to fall back deliberately.
+  /// [deviceName] is the output the settings name, or null for the system
+  /// default (AUDIO-PRO R4). 🚨Where it is not there, or will not open, the
+  /// default stands in for it — never silence — and so it does when it is
+  /// taken away while it is open; it goes back to it once it is there again,
+  /// between two runs. The engine's one rule
+  /// (`on_the_chosen_or_the_default`), of the microphone too. ↩️Dart looked
+  /// the name up and opened again on the default itself, in three places,
+  /// and an output already open when it went stayed open and dead: nothing
+  /// played (유저 2026-12-30).
   int open({
     int sampleRate = 48000,
     int channels = 2,
     bool useNullBackend = false,
-    int deviceIndex = -1,
+    String? deviceName,
   }) {
     _onNullBackend |= useNullBackend;
     // An open device answers its rate and opens nothing.
     final opens = !isOpen;
-    final opened = _open(
-      sampleRate,
-      channels,
-      useNullBackend ? 1 : 0,
-      deviceIndex,
+    final opened = _named(
+      deviceName,
+      (name) => _open(sampleRate, channels, useNullBackend ? 1 : 0, name),
     );
     if (opens && opened > 0) {
       _openedAtRate = sampleRate;
+      _openedFor = deviceName;
+      _stands = false;
     }
     return opened;
   }
+
+  /// [name] as a door takes it, null for none, for as long as [call] runs.
+  static int _named(String? name, int Function(Pointer<Utf8> name) call) {
+    final text = name?.toNativeUtf8(allocator: calloc);
+    try {
+      return call(text ?? nullptr);
+    } finally {
+      if (text != null) {
+        calloc.free(text);
+      }
+    }
+  }
+
+  /// The null backend's second device, [debugNullHeadsetName] by name: taken
+  /// away, connected, or connected and standing still — its clock with it.
+  /// What is open on it loses its device as it goes.
+  void debugNullHeadset({required bool connected, bool still = false}) =>
+      _nullHeadset(connected ? (still ? 2 : 1) : 0);
+
+  static const String debugNullHeadsetName = 'NULL Headset';
 
   /// Whether this device has been opened on the null backend — a bench's,
   /// never the program's — so every open after it is on the null backend
@@ -265,8 +304,8 @@ final class QaAudioDevice {
   /// ([openAudioOutputAhead]), and that road must not find the speakers.
   bool _onNullBackend = false;
 
-  /// Enumerates output ([capture] false) or input devices, in the index
-  /// order [open]'s `deviceIndex` refers to. Empty on any failure —
+  /// Enumerates output ([capture] false) or input devices, by the names
+  /// [open] and [captureStart] take. Empty on any failure —
   /// callers fall back to the system default, never crash a picker.
   List<({String name, bool isDefault})> devicesOf({
     required bool capture,
@@ -309,7 +348,7 @@ final class QaAudioDevice {
   void close() => _close();
   bool get isOpen => _isOpen() != 0;
 
-  /// The output setting [openAudioOutput] opened this device for — a name,
+  /// The output setting this device was opened for ([open]) — a name,
   /// or null for the system default — while [isOpen]. An unattached name
   /// opens the default and is still what it was opened for, so a changed
   /// setting is told by this, whoever opened it: ↩️the transport kept a copy
@@ -317,6 +356,12 @@ final class QaAudioDevice {
   /// setting read to it as one to reopen.
   String? get openedFor => _openedFor;
   String? _openedFor;
+
+  /// The output as it is open is there, plays, and hands nothing
+  /// (`HeardOnTheDevice.standsStill`): the next open ahead closes it and
+  /// opens it again, whatever it is open for ([openAudioOutputAhead]).
+  void takenToStand() => _stands = true;
+  bool _stands = false;
 
   /// The rate this device was asked to open at ([open]), while [isOpen] —
   /// the rate a run's sound was conformed at, which an arm opens it at again
@@ -597,11 +642,18 @@ final class QaAudioDevice {
   /// device's own — read [captureChannels] after a successful start.
   ///
   /// Independent of the playback device: recording runs DURING playback.
+  ///
+  /// [deviceName] is the microphone the settings name, as [open]'s: the
+  /// default stands in for one that is not there, and for one taken away
+  /// under a take, which goes on counting.
   int captureStart({
     required int sampleRate,
     bool useNullBackend = false,
-    int deviceIndex = -1,
-  }) => _captureStart(sampleRate, useNullBackend ? 1 : 0, deviceIndex);
+    String? deviceName,
+  }) => _named(
+    deviceName,
+    (name) => _captureStart(sampleRate, useNullBackend ? 1 : 0, name),
+  );
 
   /// Drains up to [maxFloats] captured floats into [out], returning how
   /// many were copied. Call from a timer while recording, and once more
@@ -611,6 +663,11 @@ final class QaAudioDevice {
 
   void captureStop() => _captureStop();
   bool get captureIsOpen => _captureIsOpen() != 0;
+
+  /// Whether the system default stands in for the microphone named
+  /// ([captureStart]): it was not there, or it went under the take.
+  bool get captureStandsIn => _captureStandsIn() != 0;
+
   int get captureChannels => _captureChannels();
 
   /// Frames the ring dropped because the drain fell behind. Nonzero means
@@ -645,44 +702,6 @@ final class QaAudioDevice {
   }
 }
 
-/// The enumeration index, on the [capture] side or the playback side, for
-/// the device named [name].
-///
-/// Playback: or -1 (the system default) when [name] is null or no longer
-/// attached — a missing speaker falls back to the default rather than
-/// failing playback (AUDIO-PRO R4).
-///
-/// Capture: or -1 (the system default microphone) when [name] is null or
-/// unplugged (AUDIO-PRO R5).
-///
-/// [capture] is the enumeration-kind axis [QaAudioDevice.devicesOf] already
-/// takes (it becomes the engine's `kind`), not a behaviour switch: one search, one
-/// question.
-int audioDeviceIndexByName(
-  QaAudioDevice device, {
-  required bool capture,
-  required String? name,
-  bool useNullBackend = false,
-}) {
-  // 🧪Mutating this guard away leaves every ANSWER unchanged — the loop
-  // below finds no device named null and returns -1 anyway. It stays as an
-  // early-out: no saved device is the common case, and it skips an FFI
-  // enumeration plus a 256-byte calloc on every open.
-  if (name == null) {
-    return -1;
-  }
-  final devices = device.devicesOf(
-    capture: capture,
-    useNullBackend: useNullBackend,
-  );
-  for (var index = 0; index < devices.length; index += 1) {
-    if (devices[index].name == name) {
-      return index;
-    }
-  }
-  return -1;
-}
-
 /// The device, unless a widget test is asking.
 ///
 /// 🚨★★★**A WIDGET TEST NEVER TOUCHES THE HARDWARE.** `flutter_tester`
@@ -709,14 +728,9 @@ int audioDeviceIndexByName(
 QaAudioDevice? audioDeviceUnlessTesting() =>
     underFlutterTest ? null : QaAudioDevice.instance;
 
-/// Opens the closed [device] on the output named [preferredName], falling
-/// back to the system default — true when the device is open afterwards,
-/// for [preferredName] ([QaAudioDevice.openedFor]).
-///
-/// 🚨The named device failed to open (unplugged mid-enumeration): fall
-/// back to the system default deliberately, never to silence (AUDIO-PRO
-/// R4). The retry only happens when a NAMED device was actually picked;
-/// a default that will not open has nowhere left to fall.
+/// Opens the closed [device] on the output named [preferredName], or on the
+/// system default in its place ([QaAudioDevice.open]) — true when the device
+/// is open afterwards, for [preferredName] ([QaAudioDevice.openedFor]).
 ///
 /// One sequence for every caller that opens a speaker — the shared arm
 /// (`armAudioOutput`: the transport, the scrubber, the viewer), the
@@ -730,45 +744,14 @@ bool openAudioOutput(
   required int sampleRate,
   required String? preferredName,
   int channels = 2,
-}) {
-  final onTheNullBackend = device._onNullBackend;
-  final index = audioDeviceIndexByName(
-    device,
-    // 🧪MUTATION: flipping this to `capture: true` SURVIVES the suite —
-    // never applied. Every bench here passes a name that is attached on
-    // NEITHER side, so both searches answer -1 and the same default open
-    // follows; only a machine with an output-only device name could tell
-    // the two apart, and the kind axis itself is pinned on real hardware
-    // in `qa_audio_device_test` ("a name that exists only on one side").
-    capture: false,
-    name: preferredName,
-    useNullBackend: onTheNullBackend,
-  );
-  var opened = device.open(
-    sampleRate: sampleRate,
-    channels: channels,
-    deviceIndex: index,
-    useNullBackend: onTheNullBackend,
-  );
-  // 🧪MUTATION: this retry SURVIVES the suite — never applied. Reaching it
-  // needs a device that enumerates under a name and then REFUSES to open,
-  // which no bench here can stage: `QaAudioDevice` binds to the real
-  // binary and cannot be faked, and the null backend's one device always
-  // opens. The reachable half — an unattached name falling back to the
-  // default rather than to silence — is pinned in `qa_audio_device_test`.
-  if (opened <= 0 && index >= 0) {
-    opened = device.open(
+}) =>
+    device.open(
       sampleRate: sampleRate,
       channels: channels,
-      useNullBackend: onTheNullBackend,
-    );
-  }
-  if (opened <= 0) {
-    return false;
-  }
-  device._openedFor = preferredName;
-  return true;
-}
+      deviceName: preferredName,
+      useNullBackend: device._onNullBackend,
+    ) >
+    0;
 
 /// [openAudioOutput] on a worker, off the thread that draws — after closing
 /// [device] there when it is open for another output
@@ -780,7 +763,8 @@ bool openAudioOutput(
 /// One at a time: an open asked for while one is under way follows it, and
 /// an output already open for [preferredName] is left as it is — at any
 /// rate, unless [atThatRate]: an arm's, for a run whose sound was conformed
-/// at [sampleRate] (`armAudioOutput`). Ahead of a run the output is opened
+/// at [sampleRate] (`armAudioOutput`) — or the clock of it stands
+/// ([QaAudioDevice.takenToStand]). Ahead of a run the output is opened
 /// for the setting; only the run says what rate it plays at, and a tab
 /// opened at another rate would otherwise open it again for nothing.
 Future<void> openAudioOutputAhead(
@@ -813,6 +797,7 @@ Future<void> _openAhead(
   required bool atThatRate,
 }) async {
   if (device.isOpen &&
+      !device._stands &&
       device._openedFor == preferredName &&
       (!atThatRate || device._openedAtRate == sampleRate)) {
     return;
@@ -848,6 +833,7 @@ Future<void> _openAhead(
   if (opened) {
     device
       .._openedFor = preferredName
-      .._openedAtRate = sampleRate;
+      .._openedAtRate = sampleRate
+      .._stands = false;
   }
 }

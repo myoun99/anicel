@@ -127,8 +127,8 @@ class LayerMerging {
   CelReads _readsOf(Cut cut) {
     final store = _renderCaches.brushFrameStore;
     return (
-      revisionOf: (layerId, frameId) => store.sourceRevisionOf(
-        _project.brushFrameKeyForCut(cut, layerId, frameId),
+      revisionOf: (layerId, pictureId) => store.sourceRevisionOf(
+        _project.brushFrameKeyForCut(cut, layerId, pictureId),
       ),
       inkOf: (row, cel) => _renderCaches.celContentBounds(cut, row, cel),
     );
@@ -294,7 +294,7 @@ class LayerMerging {
     BitmapSurface surface,
   ) => bakeCelSurface(
     _renderCaches.brushFrameStore,
-    _project.brushFrameKeyForCut(cut, rowId, frameId),
+    _project.brushFrameKeyForCut(cut, rowId, PictureId.first(frameId)),
     surface,
   );
 

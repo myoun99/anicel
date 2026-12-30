@@ -179,6 +179,10 @@
 # turn is free, a land whose lane another one took ends when that lane is
 # gone, a lane written in since it landed stays, and the mirror is told of a
 # whole bundle in one call. ⚠️The script before THIS fails 4 of them.
+# 🆕And the hold (2026-12-29, a-landing-can-begin-while-master-stands-still
+# — section 6): while the trunk stands still nothing merges but the lanes
+# let through by name — not a land that comes, not one whose gates ran as the
+# hold was put, not one waiting in the line — and each is told why.
 #
 # usage: bash tool/lane_test.sh [<another lane.sh to try>]
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lane.sh}"
@@ -1478,6 +1482,64 @@ O=$(LANE_TEST_SEND_AGAIN="sent/surface11/pair1 $AW/lane-surface11-pair1" out "$E
 check "the lanes a bundle landed leave the mirror in one call" "$(( $(grep -c ' push .*--delete' "$LANE_TEST_LOG.mirror") - P0 ))" 1
 check "one sent again in the race stays" "$(git -C "$E/mirror.git" rev-parse -q --verify sent/surface11/pair1)" "$PAIR"
 lacks "and holds the other back from nothing" "$(mirror_heads)" "sent/surface11/pair2"
+
+say "6 THE HOLD: while the trunk stands still nothing lands but the lanes named, and a land under way stops before its merge"
+# (관제 2026-12-29, card a-landing-can-begin-while-master-stands-still.)
+for n in 1 2 3 4 5; do quiet "$E/home" open "h$n"; commit "$HW/lane-h$n" "h$n.txt" "h$n"; done
+has "with no hold it says so" "$(out "$E/home" hold)" "nothing holds master"
+O=$(out "$E/home" hold "the round of 05:00 builds it" h2)
+has "a hold says why" "$O" "stands still — "
+has "and whom it lets through" "$O" "let through — h2"
+M=$(git -C "$E/home" rev-parse master); G0=$(gates_run)
+O=$(out "$E/home" land h1)
+has "a land that comes is refused" "$O" "this is refusal 9"
+has "told why" "$O" "the round of 05:00 builds it"
+has "with exit 1" "$O" "[exit 1]"
+check "before any gate" "$(( $(gates_run) - G0 ))" 0
+O=$(out "$E/home" land h1 h2)
+has "as is a bundle holding one that is held, which it names" "$O" "Not landed: h1. "
+check "and master did not move" "$(git -C "$E/home" rev-parse master)" "$M"
+has "the lane named lands" "$(out "$E/home" land h2)" "merged work/h2 ->"
+has "an away machine puts none" "$(out "$E/away" hold "why")" "on the trunk's machine"
+has "a hold without why is refused" "$(out "$E/home" hold "")" "hold needs why"
+has "and the one that stood stands" "$(out "$E/home" hold)" "the round of 05:00 builds it"
+has "lifted, it is gone" "$(out "$E/home" unhold)" "nothing holds master"
+# held_midway <lane>…: a land whose gates run as the hold is put.
+held_midway() {
+  local g0; g0=$(gates_run)
+  ( LANE_TEST_SLOW=8 out "$E/home" land "$@" > "$E/land_held.txt" ) &
+  for _ in $(seq 1 1200); do [ "$(gates_run)" -gt "$g0" ] && break; sleep 0.25; done
+  quiet "$E/home" hold "put under the gates"; wait $!
+}
+M=$(git -C "$E/home" rev-parse master)
+held_midway h1
+has "a hold put while the gates ran stops the land before it merges" "$(cat "$E/land_held.txt")" "put under the gates"
+check "and master did not move" "$(git -C "$E/home" rev-parse master)" "$M"
+check "and the lane stays" "$([ -f "$HW/lane-h1/.git" ] && echo there || echo gone)" there
+quiet "$E/home" unhold
+held_midway h1 h3
+has "a bundle too" "$(cat "$E/land_held.txt")" "Not landed: h1 h3."
+check "and master did not move" "$(git -C "$E/home" rev-parse master)" "$M"
+quiet "$E/home" unhold
+# Two wait in the line as the hold is put; the one let through has the turn
+# first and leaves the other to its own land.
+sleep 300 & HOLDER=$!
+mkdir -p "$T"; echo "$HOLDER" > "$T/pid"
+PIDS=()
+for n in 4 5; do
+  ( out "$E/home" land "h$n" > "$E/land_h$n.txt" ) & PIDS+=($!)
+  for _ in $(seq 1 1200); do grep -qx "h$n" "$T.line"/* 2>/dev/null && break; sleep 0.25; done
+  sleep 1
+done
+quiet "$E/home" hold "put over the line" h4
+kill "$HOLDER" 2>/dev/null; rm -rf "$T"
+wait "${PIDS[@]}"
+has "the lane let through lands from the line" "$(cat "$E/land_h4.txt")" "merged work/h4 ->"
+lacks "and takes no lane that is held" "$(cat "$E/land_h4.txt")" "come into this land's bundle"
+has "which is refused once it has the turn" "$(cat "$E/land_h5.txt")" "put over the line"
+check "nothing is left in the line" "$(find "$T.line" "$T.taken" -type f 2>/dev/null | wc -l | tr -d ' ')" 0
+quiet "$E/home" unhold
+has "and lifted, the rest land" "$(out "$E/home" land h1 h3 h5)" "merged h1 h3 h5 ->"
 
 say "CARRY: commits master holds go onto release/<version> — picked in master's order, measured, then the branch moves and is pushed"
 git init -q --bare "$E/origin.git"

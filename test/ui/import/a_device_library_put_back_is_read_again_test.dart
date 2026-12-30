@@ -7,9 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/fx_preset.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_color_preset.dart';
+import 'package:anicel/src/models/motion_preset.dart';
 import 'package:anicel/src/native/handed_files.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
 import 'package:anicel/src/services/layer_color_preset_library.dart';
+import 'package:anicel/src/services/motion_preset_library.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
 import 'package:anicel/src/services/persistence/settings_room_file.dart'
     show settingsRoomPath;
@@ -57,13 +59,18 @@ void main() {
       );
     });
 
-    final (:papers, :presets, :colours) = _librariesOfTheRoom();
+    final (:papers, :presets, :colours, :motions) = _librariesOfTheRoom();
 
     const brought = FxPreset(id: 'brought', name: 'brought', effects: []);
     const broughtColour = LayerColorPreset(
       id: 'brought',
       name: 'brought',
       color: LayerColor(main: 0xFF304050),
+    );
+    const broughtMotion = MotionPreset(
+      id: 'brought',
+      name: 'brought',
+      text: 'value + time',
     );
     final folder = Directory.systemTemp.createTempSync('qa_put_back_');
     deleteAfterSessionEnds(folder);
@@ -79,6 +86,10 @@ void main() {
             'version': LayerColorPresetLibrary.version,
             'presets': [broughtColour.toJson()],
           },
+          'motion_presets.json': {
+            'version': MotionPresetLibrary.version,
+            'presets': [broughtMotion.toJson()],
+          },
         },
         atDefaults: {'sheet_forms'},
       ),
@@ -92,6 +103,7 @@ void main() {
           sheetForms: papers,
           fxPresets: presets,
           layerColorPresets: colours,
+          motionPresets: motions,
         ),
       ),
     );
@@ -137,6 +149,7 @@ void main() {
       () =>
           presetIds().contains('brought') &&
           colourIds().contains('brought') &&
+          motions.presets.isNotEmpty &&
           papers.forms.isEmpty,
     );
     expect(
@@ -145,6 +158,7 @@ void main() {
       reason: 'the presets the file brought, read again',
     );
     expect(colourIds(), ['brought'], reason: 'the layer colours with them');
+    expect(motions.presets.single.text, broughtMotion.text);
     expect(
       papers.forms,
       isEmpty,
@@ -153,12 +167,13 @@ void main() {
   });
 }
 
-/// The three libraries of the room's own places, nothing read yet — so what
+/// The libraries of the room's own places, nothing read yet — so what
 /// the import puts in the room is what they read again.
 ({
   SheetFormLibrary papers,
   FxPresetLibrary presets,
   LayerColorPresetLibrary colours,
+  MotionPresetLibrary motions,
 })
 _librariesOfTheRoom() {
   final papers = SheetFormLibrary(
@@ -172,8 +187,17 @@ _librariesOfTheRoom() {
   final colours = LayerColorPresetLibrary(
     filePath: settingsRoomPath('layer_color_presets.json'),
   );
+  final motions = MotionPresetLibrary(
+    filePath: settingsRoomPath('motion_presets.json'),
+  );
   addTearDown(papers.dispose);
   addTearDown(presets.dispose);
   addTearDown(colours.dispose);
-  return (papers: papers, presets: presets, colours: colours);
+  addTearDown(motions.dispose);
+  return (
+    papers: papers,
+    presets: presets,
+    colours: colours,
+    motions: motions,
+  );
 }

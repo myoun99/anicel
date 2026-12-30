@@ -42,7 +42,7 @@ void main() {
     trackId: const TrackId('track'),
     cutId: const CutId('cut'),
     layerId: const LayerId('layer'),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
   final cel = key('frame');
   final other = key('other');

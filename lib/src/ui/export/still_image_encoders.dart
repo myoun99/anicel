@@ -1,10 +1,9 @@
-import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
+import 'package:gpu_engine/gpu_engine.dart'
+    show GpuMapped, GpuReadout, GpuShown;
 
 import '../../core/on_a_worker.dart';
-import '../../core/rgba_premultiply.dart' show premultipliedRgbaCopy;
 import '../../models/export_format_selection.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../native/qa_image_encoder.dart';
@@ -75,8 +74,9 @@ ExportImageEncoder? stillEncoderFor(ExportFormatSelection format) =>
 
 /// [frame] through a writer of its file's bytes — one of
 /// `still_file_writing.dart`'s, or the engine's JPEG encoder ([_jpgAt]):
-/// its colour straight where the file keeps alpha ([straightOf]) — or
-/// multiplied by it, where the format is asked to (I-214-Q1 = 1,
+/// its colour straight where the file keeps alpha ([straightOf]) — or as
+/// the frame keeps it, multiplied by it, where the format is asked to
+/// (I-214-Q1 = 1,
 /// [ExportFormatSelection.premultipliesAlpha]) — and laid over the
 /// format's background where it does not ([rgbOverGroundOf]). Null where
 /// [write] refused the picture.
@@ -90,34 +90,49 @@ ExportImageEncoder? stillEncoderFor(ExportFormatSelection format) =>
 /// 2026-11-13). It goes the one way now, and so the one switch tests turn
 /// ([debugWorkersRunHere]): a hook a test sets on this isolate, as
 /// [QaImageEncoder.debugForceRefusal] is, is not set on a worker's.
-Future<List<int>?> _encodeStill(
+///
+/// Answers once [frame] is needed no more, its bytes still on their way and
+/// the writer still to run ([StillPress]).
+Future<StillPress> _encodeStill(
   GpuShown frame,
   ExportFormatSelection format,
   Uint8List? Function(StillPixels picture) write,
-) {
-  final (width, height) = (frame.width, frame.height);
-  final picture = format.wantsAlpha
-      ? (pixels: straightOf(frame), width: width, height: height, channels: 4)
-      : (
-          pixels: rgbOverGroundOf(frame, format.backgroundArgb),
-          width: width,
-          height: height,
-          channels: 3,
-        );
-  final premultiplied = format.premultipliesAlpha;
-  return onAWorker(
-    () => write(
-      premultiplied
-          ? (
-              pixels: premultipliedRgbaCopy(picture.pixels),
-              width: width,
-              height: height,
-              channels: 4,
-            )
-          : picture,
-    ),
+) async {
+  final size = (frame.width, frame.height);
+  final channels = format.wantsAlpha ? 4 : 3;
+  final read = _pixelsAsked(frame, format);
+  return () => read.lent(
+    (pixels) => onAWorker(_written(write, pixels, size, channels: channels)),
   );
 }
+
+/// [frame]'s pixels as a file in [format] holds them, asked of the engine.
+GpuReadout _pixelsAsked(GpuShown frame, ExportFormatSelection format) {
+  if (!format.wantsAlpha) {
+    return overGroundOf(frame, format.backgroundArgb);
+  }
+  return format.premultipliesAlpha
+      ? frame.export.read(frame)
+      : frame.export.straight(frame, frame.width, frame.height);
+}
+
+/// The picture of [size] whose [pixels] lie where the engine put them,
+/// through [write].
+///
+/// ⚠️Made out here, so what crosses to the worker is where the picture lies
+/// and nothing of the frame it was read off (`onAWorkerReporting`'s 🚨).
+Uint8List? Function() _written(
+  Uint8List? Function(StillPixels picture) write,
+  GpuMapped pixels,
+  (int, int) size, {
+  required int channels,
+}) =>
+    () => write((
+      pixels: pixels.copy(),
+      width: size.$1,
+      height: size.$2,
+      channels: channels,
+    ));
 
 /// What a layered still file (PSD — I-117) is laid up of, bottom-up: rows
 /// and folders of them, each under its name, shown or hidden, and laid
@@ -192,7 +207,9 @@ ExportImageEncoder? layeredEncoderFor(
     : stillEncoderFor(format);
 
 /// [composite] as a Photoshop document of [nodes], bottom-up ([LayeredPsd]).
-Future<List<int>?> encodePsd(
+/// Answers once every row has been drawn and read, and [composite] is
+/// needed no more.
+Future<StillPress> encodePsd(
   GpuShown composite,
   ExportFormatSelection format,
   List<ExportLayerNode> nodes,
@@ -233,7 +250,7 @@ final class LayeredPsd {
     final picture = await row.draw();
     _builder.addLayer(
       name: row.name,
-      pixels: await Isolate.run(() => packPsdLayer(picture)),
+      pixels: await onAnIsolateOfItsOwn(() => packPsdLayer(picture)),
       opacity: row.opacity,
       visible: row.visible,
       blendMode: row.blendMode,
@@ -255,7 +272,7 @@ final class LayeredPsd {
 
   /// The document over [composite], which is written as every other still
   /// in [format] is ([_encodeStill]).
-  Future<List<int>?> encode(
+  Future<StillPress> encode(
     GpuShown composite,
     ExportFormatSelection format,
   ) => _encodeStill(

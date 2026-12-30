@@ -112,7 +112,7 @@ void main() {
       trackId: key.trackId,
       cutId: const CutId('elsewhere'),
       layerId: key.layerId,
-      frameId: key.frameId,
+      pictureId: key.pictureId,
     );
 
     final moved = AnicelCelBlob.reKeyed(blob, elsewhere);

@@ -2,6 +2,7 @@ import 'dart:ui' show Offset;
 
 import '../../models/key_line.dart';
 import '../../models/key_mark.dart';
+import '../../models/property_track.dart' show PropertyTrackKeys;
 import '../../models/se_sound.dart';
 import '../../models/transform_track.dart' show doubleKeySpace;
 import '../text/app_strings.dart' show AppText;
@@ -205,6 +206,7 @@ List<PropertyLaneRow> seSoundPropertyLanes(
                   '${columnValueText(_percentOf(volumeAt(frame.toDouble())))}%',
         scrubValue: scrubSeSoundVolume,
         bar: percentLaneBar(_percentOf(SeSound.maxVolume)),
+        motion: laneMotionOf(volume),
         // The group is the row's audio fx: its lines take an effect's
         // parameters' colours, in order, as a Blur's do.
         curve: volumeAt == null
@@ -230,6 +232,7 @@ List<PropertyLaneRow> seSoundPropertyLanes(
             : (frame) => panLaneText(panAt(frame.toDouble())),
         scrubValue: scrubSeSoundPan,
         bar: panLaneBar,
+        motion: laneMotionOf(pan),
         curve: panAt == null
             ? null
             : (

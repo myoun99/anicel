@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/attached_placement.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -125,7 +126,11 @@ void main() {
       List<Object?> picturesOf(Layer row) => [
         for (final cel in row.frames)
           r.s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-            r.s.brushFrameKeyForCut(r.s.requireActiveCut, row.id, cel.id),
+            r.s.brushFrameKeyForCut(
+              r.s.requireActiveCut,
+              row.id,
+              PictureId.first(cel.id),
+            ),
           ),
       ];
       final base = picturesOf(named(r.s, 'B'));

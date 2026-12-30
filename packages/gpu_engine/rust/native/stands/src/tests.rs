@@ -1,8 +1,8 @@
-use crate::watch::{POSTS, ROOM, Stand, tell};
+use crate::watch::{LONG, LOOKS, POSTS, ROOM, ROUNDS, Stand, tell};
 use crate::*;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[test]
 fn each_look_of_a_stand_is_due_once_and_a_new_stand_has_its_own() {
@@ -47,13 +47,43 @@ fn a_stand_is_seen_early_once_and_only_its_own() {
     assert!(!stand.is_early(ms(200)));
 }
 
-/// The posts are the process's own: one test at a time stands at them,
-/// and leaves nothing told.
+// ⚠️THE MACHINE DECIDES WHEN A THREAD HAS ITS TURN, NOT THE TEST (card
+// the-stand-watchers-own-timed-tests-go-red-on-a-busy-machine, 2026-12-28:
+// a thread that asked for 20 ms stood 425 and 904). A stand it made of a
+// test's own thread is a stand, and is told. So what is held here is held
+// to what the clock said meanwhile, and what is waited for is the watcher's
+// turn, never a time it is thought to come in.
+
+/// The posts are the process's own: one test at a time stands at them, and
+/// begins with nothing told and nothing on its way.
 fn alone() -> MutexGuard<'static, ()> {
     static ALONE: Mutex<()> = Mutex::new(());
     let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
-    beat(false);
+    // The first has the watcher begin.
+    beat(true);
+    settled();
     alone
+}
+
+/// Waits till the watcher has asked about every thread as it is now.
+fn till_asked() {
+    let from = ROUNDS.load(Ordering::Acquire);
+    // The one under way may have asked already.
+    while ROUNDS.load(Ordering::Acquire) < from + 2 {
+        stand_for(5);
+    }
+}
+
+/// The hand is off the app and every job is done: all that was told of
+/// what stood till then.
+fn settled() -> String {
+    let mut told = beat(false).unwrap_or_default();
+    while POSTS.iter().any(|post| post.since.load(Ordering::Relaxed) != 0) {
+        stand_for(5);
+    }
+    till_asked();
+    told.extend(beat(false));
+    told
 }
 
 #[inline(never)]
@@ -61,16 +91,37 @@ fn stand_for(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
 }
 
-/// Beats, a hand on the app, till a stand is told.
-fn told_after() -> String {
-    for _ in 0..500 {
-        if let Some(told) = beat(true) {
-            beat(false);
-            return told;
+/// Gives no turn for `ms` at the least, and the watcher has seen that.
+#[inline(never)]
+fn stand_seen(ms: u64) {
+    stand_for(ms);
+    till_asked();
+}
+
+/// `turns` turns of the app at the least, a hand on it, and the watcher
+/// has asked after them: what was told meanwhile, and no less than the
+/// longest it went without one.
+fn turns(turns: usize) -> (String, Duration) {
+    let (mut told, mut longest, mut last) = (String::new(), Duration::ZERO, Instant::now());
+    let mut turn = |more| {
+        let from = Instant::now();
+        told.extend(beat(more));
+        longest = longest.max(last.elapsed());
+        last = from;
+    };
+    let mut asked = u64::MAX;
+    for had in 1.. {
+        turn(true);
+        if had == turns {
+            asked = ROUNDS.load(Ordering::Acquire);
+        }
+        if ROUNDS.load(Ordering::Acquire) >= asked.saturating_add(2) {
+            break;
         }
         stand_for(20);
     }
-    panic!("no stand told in ten seconds");
+    turn(false);
+    (told, longest)
 }
 
 /// `who`'s stand in `told`: how long it was, and the lines of its first
@@ -87,7 +138,7 @@ fn of<'a>(told: &'a str, who: &str) -> (u64, &'a str, &'a str) {
 
 #[inline(never)]
 fn build_for(ms: u64) {
-    let from = std::time::Instant::now();
+    let from = Instant::now();
     while from.elapsed() < Duration::from_millis(ms) {
         std::hint::black_box(from);
     }
@@ -104,12 +155,12 @@ fn what_stood_first_is_told_beside_what_a_look_finds() {
         at.split_once("| ").expect("places").1.split(['+', ' ']).next().unwrap().to_owned()
     };
     // On a machine full of work the watcher may have its turn past the
-    // build: one round of these it has it in time.
+    // build, or the build go on past the look: one round of these neither.
     let seen_at_work = (0..20).any(|_| {
         beat(true);
         build_for(170);
-        stand_for(400);
-        let told = told_after();
+        stand_seen(400);
+        let told = settled();
         let lines: Vec<&str> = told.lines().collect();
         let Some(early) = lines.iter().position(|line| line.starts_with("app seen at ")) else {
             return false;
@@ -120,8 +171,9 @@ fn what_stood_first_is_told_beside_what_a_look_finds() {
         // Told before the look, and once.
         assert!(lines[early + 2].starts_with("app at "), "{told}");
         assert_eq!(told.matches("seen at").count(), 1, "{told}");
-        assert_eq!(innermost(lines[early + 4]), "ntdll.dll", "asleep: {told}");
-        innermost(lines[early + 1]).starts_with("stands-")
+        // Asleep by the look, where the build had its time.
+        innermost(lines[early + 4]) == "ntdll.dll"
+            && innermost(lines[early + 1]).starts_with("stands-")
     });
     assert!(seen_at_work);
 }
@@ -136,8 +188,8 @@ fn what_was_seen_of_a_turn_that_came_is_not_told() {
         stand_for(120);
     }
     beat(true);
-    stand_for(400);
-    told.push_str(&told_after());
+    stand_seen(400);
+    told.push_str(&settled());
     // A round that took longer than it was to is a stand of its own.
     let (seen, stood) = (told.matches("app seen at ").count(), told.matches("app stood ").count());
     assert!(seen <= stood, "{told}");
@@ -146,14 +198,16 @@ fn what_was_seen_of_a_turn_that_came_is_not_told() {
 #[test]
 fn an_app_that_gave_no_turn_is_told_where_it_stood() {
     let _alone = alone();
+    let from = Instant::now();
     let stands = std::thread::Builder::new().name("a hand's".to_owned()).spawn(|| {
         assert_eq!(beat(true), None);
-        stand_for(1000);
-        (told_after(), windows::this_thread())
+        stand_seen(1000);
+        (settled(), windows::this_thread())
     });
     let (told, id) = stands.unwrap().join().unwrap();
+    let most = from.elapsed().as_millis() as u64;
     let (stood, holds, stands) = of(&told, "app");
-    assert!((1000..5000).contains(&stood), "{told}");
+    assert!((1000..=most).contains(&stood), "{told}");
     assert!(holds.starts_with("faults "), "{told}");
     for said in ["working-set-mb", "private-mb", "free-mb", "commit-free-mb"] {
         let much = holds.split_once(&format!(" {said} ")).and_then(|(_, rest)| {
@@ -170,8 +224,11 @@ fn an_app_that_gave_no_turn_is_told_where_it_stood() {
     let us: Vec<u64> = stopped.split(' ').filter_map(|word| word.parse().ok()).collect();
     let &[its, all, longest] = us.as_slice() else { panic!("{stopped}") };
     assert!(0 < its && its <= longest && longest < all, "{stopped}");
-    // Two looks fell in it, and the watcher tells itself in neither.
-    assert_eq!(told.lines().filter(|line| line.starts_with("app at ")).count(), 2, "{told}");
+    // Two looks fell in it, or more where it stood on — fewer where the
+    // watcher had no turn between — and it tells itself in none.
+    let due = LOOKS.iter().filter(|look| look.as_millis() as u64 <= stood).count();
+    let looks = told.lines().filter(|line| line.starts_with("app at ")).count();
+    assert!((1..=due).contains(&looks), "{told}");
     assert!(!told.contains("[stands]"), "{told}");
     assert!(!told.contains('\\') && !told.contains('/'), "a folder's name: {told}");
     // Told once.
@@ -196,8 +253,8 @@ fn a_look_says_what_else_there_is_to_say() {
     also(|| Some("and this".to_owned()));
     assert!(holds().ends_with(" left 2 and this\n"));
     beat(true);
-    stand_for(400);
-    let told = told_after();
+    stand_seen(400);
+    let told = settled();
     assert!(of(&told, "app").1.ends_with(" left 1 and this"), "{told}");
     assert!(!holds().contains(" left "));
     left.store(9, Ordering::Relaxed);
@@ -209,25 +266,25 @@ fn a_look_says_what_else_there_is_to_say() {
 #[test]
 fn a_job_that_takes_long_is_told_while_the_app_has_its_turns() {
     let _alone = alone();
-    let ends = Arc::new(AtomicBool::new(false));
-    let works = std::thread::Builder::new().name("an engine's".to_owned()).spawn({
-        let ends = ends.clone();
-        move || {
-            let _job = job();
-            while !ends.load(Ordering::Relaxed) {
-                stand_for(10);
-            }
-        }
+    let from = Instant::now();
+    // It ends with this, however this test does: a job left over would be
+    // the next test's.
+    let (ends, ended) = std::sync::mpsc::channel::<()>();
+    let works = std::thread::Builder::new().name("an engine's".to_owned()).spawn(move || {
+        let _job = job();
+        let _ = ended.recv();
     });
-    for _ in 0..60 {
-        assert_eq!(beat(true), None, "told before it is over");
-        stand_for(20);
+    while POSTS[1].since.load(Ordering::Relaxed) == 0 {
+        stand_for(5);
     }
-    ends.store(true, Ordering::Relaxed);
+    let (mut told, longest) = turns(60);
+    assert!(!told.contains("engine stood "), "told before it is over: {told}");
+    assert!(longest >= LONG || told.is_empty(), "{longest:?}: {told}");
+    drop(ends);
     works.unwrap().join().unwrap();
-    let told = told_after();
+    told.push_str(&settled());
     let (stood, _, stands) = of(&told, "engine");
-    assert!((1200..9000).contains(&stood), "{told}");
+    assert!((1200..=from.elapsed().as_millis() as u64).contains(&stood), "{told}");
     assert!(stands.contains("[an engine's]"), "{told}");
 }
 
@@ -236,18 +293,15 @@ fn a_job_that_takes_long_is_told_while_the_app_has_its_turns() {
 #[test]
 fn a_rest_is_not_told_nor_a_job_no_hand_waits_for() {
     let _alone = alone();
-    beat(true);
-    assert_eq!(beat(false), None);
     {
         let _job = job();
-        stand_for(500);
+        stand_seen(500);
     }
+    assert_eq!(settled(), "");
     // And one that goes on having turns is none.
-    for _ in 0..30 {
-        assert_eq!(beat(true), None);
-        stand_for(20);
-    }
-    assert_eq!(beat(false), None);
+    let (mut told, longest) = turns(30);
+    told.push_str(&settled());
+    assert!(longest >= LONG || told.is_empty(), "{longest:?}: {told}");
 }
 
 /// More jobs than are watched: the rest go on, and a place left is taken
@@ -341,7 +395,7 @@ fn the_app_is_handed_what_fits() {
         (length, out)
     };
     assert_eq!(beats(1, 8), (0, [7; 9]));
-    stand_for(900);
+    stand_seen(900);
     let told = std::iter::repeat_with(|| {
         stand_for(20);
         beats(1, 8)

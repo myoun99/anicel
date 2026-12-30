@@ -113,6 +113,19 @@ void main() {
     'a radial blur': (EffectKind.radialBlur, {'amount': 12}),
     'a camera lens blur': (EffectKind.cameraLensBlur, {'blurRadius': 5}),
     'a median': (EffectKind.median, {'medianRadius': 3}),
+    'a beam by itself': (
+      EffectKind.beam,
+      {'beamLength': 1, 'beamEndThickness': 40},
+    ),
+    'a ring over the picture': (
+      EffectKind.ellipse,
+      {'ellipseThickness': 20, 'overOriginal': 1},
+    ),
+    'a colour under it': (EffectKind.solidComposite, {'solidOpacity': 60}),
+    'colours moved by their groups': (
+      EffectKind.selectiveColor,
+      {'redsBlack': 60, 'neutralsCyan': -50},
+    ),
     'a displacement by itself': (
       EffectKind.displacementMap,
       {'mostAcross': 9, 'mostDown': -4},
@@ -126,6 +139,21 @@ void main() {
     'a picture blurred by itself': (EffectKind.compoundBlur, {}),
     'a matte choked twice': (EffectKind.matteChoker, {'choke2': 3}),
     'a radial shadow': (EffectKind.radialShadow, {'shadowSoftness': 9}),
+    'clouds': (EffectKind.fractalNoise, {'noiseScale': 20}),
+    'cells': (EffectKind.cellPattern, {'cellSize': 20}),
+    'focus lines': (EffectKind.focusLines, {'linesCount': 30}),
+    'speed lines': (EffectKind.speedLines, {'linesLength': 90}),
+    'a halftone': (EffectKind.halftone, {'groundOpacity': 60}),
+    'a stir': (
+      EffectKind.turbulentDisplace,
+      {'displaceSize': 30, 'displacePinning': 0},
+    ),
+    'a rough edge': (EffectKind.roughenEdges, {'edgeScale': 40}),
+    'a warp': (EffectKind.warp, {'warpStyle': 9}),
+    'a transform': (
+      EffectKind.transform,
+      {'scaleHeight': 60, 'transformRotation': 30, 'transformOpacity': 50},
+    ),
     'a bevel': (EffectKind.bevelAlpha, {'edgeThickness': 6}),
     'the paper\'s rim': (EffectKind.bevelEdges, {'edgeThickness': 0.4}),
 

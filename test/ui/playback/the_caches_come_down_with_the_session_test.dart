@@ -24,7 +24,7 @@ void main() {
     final frameKey = session.brushFrameKeyForCut(
       cut,
       cut.layers.first.id,
-      const FrameId('frame'),
+      const PictureId.first(FrameId('frame')),
     );
     session.dispose();
 

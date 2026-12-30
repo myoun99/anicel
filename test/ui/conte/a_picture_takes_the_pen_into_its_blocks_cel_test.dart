@@ -5,7 +5,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/ui/home_page.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_plugin_that_shifts.dart';
 import '../../helpers/app_faces.dart';
 import '../../helpers/cel_photo_fixture.dart';
@@ -13,6 +16,7 @@ import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/conte_book.dart';
 import '../../helpers/device_viewport.dart';
 import '../../helpers/fixed_thumbnails.dart';
+import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/settle_async.dart';
 import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/app_camera_look_settings.dart';
@@ -48,6 +52,8 @@ import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
 import 'package:anicel/src/services/history_manager.dart';
+import 'package:anicel/src/services/persistence/anicel_file_service.dart';
+import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/outline_clipper.dart';
@@ -72,11 +78,13 @@ import 'package:anicel/src/ui/sheet/sheet_image_cache.dart'
     show SheetImageLookup;
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_photos.dart' show SheetPhotosPainter;
+import 'package:anicel/src/ui/sheet/unread_sheet_ink.dart';
 import 'package:anicel/src/ui/sheet_painting.dart' show sheetPictureQuality;
 import 'package:anicel/src/ui/timeline/axis_turn.dart'
     show offsetAlong, partAcross;
 import '../../helpers/surface_rgba_in_place.dart';
 import '../../helpers/the_tree_goes_first.dart';
+import '../../helpers/until_the_panel_pictures_land.dart';
 
 /// 🚨A CONTE PICTURE TAKES THE PEN INTO ITS BLOCK'S CEL (유저 2026-09-25,
 /// conte-drawing-target: 「그림 칸 안의 부분은 그 블록의 콘티 레이어
@@ -146,7 +154,7 @@ void main() {
         trackId: const TrackId('track'),
         cutId: cut.id,
         layerId: layer,
-        frameId: frame,
+        pictureId: PictureId.first(frame),
       );
 
   bool inkAt(BitmapSurface? surface, Offset pixel) =>
@@ -174,6 +182,7 @@ void main() {
     late ConteInkController ink;
     late ContePictureInkController cels;
     late BrushFrameStore store;
+    late BrushEditCacheInvalidationSink told;
     late HistoryManager history;
     late ContePicture picture;
 
@@ -199,7 +208,11 @@ void main() {
       ink = ConteInkController()..syncGeometry(metrics);
       addTearDown(ink.dispose);
       store = BrushFrameStore();
-      cels = ContePictureInkController(cels: store);
+      told = BrushEditCacheInvalidationSink();
+      cels = ContePictureInkController(
+        cels: store,
+        cacheInvalidationSink: told,
+      );
       addTearDown(cels.dispose);
       history = HistoryManager();
       final strokeActive = ValueNotifier<bool>(false);
@@ -215,7 +228,8 @@ void main() {
       theTreeGoesFirst(tester);
       picture = contePictures(page, (
         cutOf: (id) => id == cutId ? drawn : null,
-        celKeyOf: celKeyOf,
+        celKeyOf: (cut, layer, picture) =>
+            celKeyOf(cut, layer, picture.cel),
         cameraViewOf: (cut, frame) => (
           pose: pose,
           frameSize: canvas,
@@ -678,6 +692,166 @@ void main() {
       await tester.pump();
       expect(photosShown(), 0);
     });
+
+    // The cel is the canvas's: what shows it elsewhere — the timeline, the
+    // panels' pictures, the playback — is made again only by being told.
+    testWidgets('🚨the pictures made of the cel are told of a stroke on it, '
+        'of the stroke undone and of a photo put there', (tester) async {
+      final origin = await pump(
+        tester,
+        CameraPose(center: CanvasPoint(x: 320, y: 180)),
+      );
+      final cel = picture.window.key;
+      Set<BrushFrameKey> toldOf() {
+        final keys = {for (final change in told.brushFrames) change.frameKey};
+        told.brushFrames.clear();
+        return keys;
+      }
+
+      expect(toldOf(), isEmpty, reason: '⛔premise: nothing drawn yet');
+      final middle = picture.shown.center;
+      await stroke(tester, origin, [middle, middle + const Offset(24, 0)]);
+      expect(toldOf(), {cel});
+      history.undo();
+      expect(toldOf(), {cel}, reason: 'undone');
+
+      cels.putPhoto(
+        plane: picture.window.plane! as CanvasSize,
+        key: cel,
+        reference: photoOf(1).reference,
+        historyManager: history,
+      );
+      expect(toldOf(), {cel}, reason: 'a photo');
+    });
+
+    group('where the picture\'s cel would not read,', () {
+      const window = ValueKey<String>('unread-cel-window');
+
+      /// An edit of the picture asked of over [session], and its window up:
+      /// the file its cel is kept in is gone.
+      Future<void> asked(
+        WidgetTester tester,
+        EditorSessionManager session,
+      ) async {
+        await pump(
+          tester,
+          CameraPose(center: CanvasPoint(x: 320, y: 180)),
+          holding: (store, cel) => keepInAFileThatIsGone(store, {
+            cel: aCelOfManyColours(canvas, 0),
+          }),
+        );
+        expect(
+          aSheetEditMayBegin(
+            tester.element(find.byType(ConteInkLayer)),
+            session: session,
+            ink: cels,
+            window: picture.window,
+          ),
+          isFalse,
+          reason: '⛔premise: it would not read',
+        );
+        expect(
+          await settleAsync(
+            tester,
+            () => find.byKey(window).evaluate().isNotEmpty,
+            step: const Duration(milliseconds: 50),
+          ),
+          isTrue,
+          reason: '⛔premise: the window is up',
+        );
+        await tester.pumpAndSettle();
+        expect(told.brushFrames, isEmpty, reason: '⛔premise: asked, not made');
+      }
+
+      Set<BrushFrameKey> toldOf() => {
+        for (final change in told.brushFrames) change.frameKey,
+      };
+
+      testWidgets('🚨초기화 tells the pictures made of it, and the project it '
+          'has work to save', (tester) async {
+        final session = EditorSessionManager(initialProject: project());
+        addTearDown(session.dispose);
+        await asked(tester, session);
+        final edits = session.projectFile.editCount;
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('unread-cel-reset')),
+        );
+        await tester.pumpAndSettle();
+        expect(toldOf(), {picture.window.key});
+        expect(session.projectFile.editCount, greaterThan(edits));
+      });
+
+      testWidgets('🚨마지막 저장 판 불러오기 puts on it what the session\'s file '
+          'saved of it', (tester) async {
+        final session = EditorSessionManager(initialProject: project());
+        addTearDown(session.dispose);
+        final cel = celKeyOf(cut(), layerId, frameId);
+        final saved = aCelOfManyColours(canvas, 3);
+        final folder = Directory.systemTemp.createTempSync('conte_saved_');
+        deleteAfterSessionEnds(folder);
+        final path = '${folder.path}/saved.anicel';
+        await tester.runAsync(() async {
+          final saving = BrushFrameStore()..storeBakedSurface(cel, saved);
+          addTearDown(saving.dispose);
+          await const AnicelFileService().save(
+            project: session.repository.requireProject(),
+            brushFrameStore: saving,
+            filePath: path,
+          );
+        });
+        session.projectFile.bindToSavedFile(
+          path,
+          mediaInFile: const {},
+          fontsInFile: const {},
+          cleanAsOf: 0,
+        );
+        await asked(tester, session);
+        expect(picture.window.key, cel, reason: '⛔premise: the cel saved');
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('unread-cel-last-saved')),
+        );
+        expect(
+          await settleAsync(
+            tester,
+            () => find.byKey(window).evaluate().isEmpty,
+            step: const Duration(milliseconds: 50),
+          ),
+          isTrue,
+          reason: 'taken, it goes',
+        );
+        expect(
+          store
+              .bakedSurfaceOrNull(cel)!
+              .tiles[TileCoord(x: 0, y: 0)]!
+              .pixels,
+          saved.tiles[TileCoord(x: 0, y: 0)]!.pixels,
+        );
+        expect(toldOf(), {cel});
+      });
+    });
+  });
+
+  testWidgets('🚨in the app, who hears of the conte\'s pictures is the '
+      'canvas\'s own caches', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1500, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(home: HomePage(initialProject: createDefaultProject())),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('timeline-mode-conte-button')),
+    );
+    await tester.pumpAndSettle();
+
+    final conte = tester.widget<ConteTabHost>(find.byType(ConteTabHost));
+    expect(
+      conte.pictures!.cacheInvalidationSink,
+      same(conte.session.renderCaches.cacheInvalidationHub),
+    );
+    await untilThePanelPicturesLand(tester, conte.thumbnails!);
   });
 
   /// The conte tab over [session], rebuilt as the workspace rebuilds it —
@@ -1135,7 +1309,11 @@ void main() {
       final drawn = session.repository.requireProject().tracks.single.cuts
           .single;
       session.renderCaches.brushFrameStore.storeBakedSurface(
-        session.brushFrameKeyForCut(drawn, layerId, frameId),
+        session.brushFrameKeyForCut(
+          drawn,
+          layerId,
+          const PictureId.first(frameId),
+        ),
         cel ?? inked(),
       );
       await tester.binding.setSurfaceSize(const Size(900, 900));

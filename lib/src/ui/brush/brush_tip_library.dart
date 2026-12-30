@@ -176,7 +176,7 @@ class BrushTipLibrary extends ChangeNotifier {
     required String name,
   }) async {
     _userSequence += 1;
-    final id = sanitizeBrushTipId(nextUserBrushTipId(sequence: _userSequence));
+    final id = nextUserBrushTipId(sequence: _userSequence);
     final BrushTipMask mask;
     try {
       mask = await decodeBrushTipImage(bytes, id: id);

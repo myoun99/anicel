@@ -110,7 +110,7 @@ void main() {
           keys[drawing.id.spelling] = session.brushFrameKeyForCut(
             cut,
             layer.id,
-            drawing.id,
+            PictureId.first(drawing.id),
           );
         }
       }
@@ -143,7 +143,7 @@ void main() {
   /// [frame]'s bytes as [bytesOf] reads a picture's, read back once
   /// ([pictureOfLaid]).
   Future<Uint8List> bytesOfFrame(GpuShown frame) async {
-    final picture = pictureOfLaid(frame);
+    final picture = await pictureOfLaid(frame);
     try {
       return await bytesOf(picture);
     } finally {

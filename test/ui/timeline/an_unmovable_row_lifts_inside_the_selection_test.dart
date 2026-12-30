@@ -34,7 +34,7 @@ void main() {
         onBegin: (_) => events.add('begin'),
         onUpdate: (_, _, {pointer}) => events.add('update'),
         onRowTarget: (_, _, _) => events.add('rowTarget'),
-        onEffectUpdate: (_, _, _) {},
+        onEffectUpdate: (_, _, {onRow}) {},
         onEnd: () => events.add('end'),
         onCancel: () => events.add('cancel'),
         isInRowSelection: (_) => inSelection,

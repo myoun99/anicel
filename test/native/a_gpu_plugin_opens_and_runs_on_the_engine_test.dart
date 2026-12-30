@@ -23,7 +23,7 @@ import 'package:gpu_engine/gpu_engine.dart'
 
 import '../helpers/a_plugin_steps_input.dart';
 import '../helpers/a_plugin_that_shifts.dart'
-    show fxPluginTilesPixels;
+    show evenFxPluginReach, fxPluginTilesPixels;
 import '../helpers/fx_plugin_file.dart';
 import '../helpers/temp_dir.dart';
 
@@ -37,6 +37,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const moment = (frameIndex: 7, time: 1.25, frameRate: 24.0, scale: 0.5);
+  const paper = CanvasSize(width: 640, height: 360);
   final side = gpuTileSide;
   late GpuComposite composite;
   late EngineLetters letters;
@@ -121,8 +122,12 @@ void main() {
     String? refusalOf(String source) =>
         GpuFxPlugin.open(source, invert, cut: true).refusal;
     expect(refusalOf(fxPluginExample('invert')), isNull);
-    final float = refusalOf(fxPluginFixture('float'));
-    expect(float, matches(RegExp(r'^\d+:\d+: ')), reason: 'its line named');
+    expect(refusalOf(fxPluginFixture('float')), isNull);
+    expect(
+      refusalOf(_reachesByAFloat),
+      matches(RegExp(r'^\d+:\d+: ')),
+      reason: 'its line named',
+    );
     expect(refusalOf('not WGSL'), isNotEmpty);
   });
 
@@ -277,15 +282,20 @@ void main() {
     final blur = opened(fxPluginExample('blur'), _blurOf());
     final values = Float64List.fromList([6.8, 0, 0, 0]);
     expect(
-      blur.reach(values, moment),
-      3,
+      blur.reach(values, moment, paper),
+      evenFxPluginReach(3),
       reason: 'in output pixels: 6.8 at the scale 0.5 is 3.4, cut',
     );
     final endless = opened(fxPluginFixture('endless'), _blurOf());
     AppGpu.settings.value = const AppGpuSettings(
       pluginShare: FxPluginShare.tenThousand,
     );
-    expect(endless.reach(values, moment), isNull, reason: 'cut');
+    expect(endless.reach(values, moment, paper), isNull, reason: 'cut');
+    expect(
+      opened(_reachesByThePaper, _blurOf()).reach(values, moment, paper),
+      (left: 1, top: 2, right: 640, bottom: 360),
+      reason: 'each side its own',
+    );
   });
 
   // card an-endless-plugin-stalls-the-app: a frame's plan asks one reach
@@ -295,7 +305,7 @@ void main() {
     final endless = opened(fxPluginFixture('endless'), _blurOf());
     final values = Float64List.fromList([6.8, 0, 0, 0]);
     final asking = Stopwatch()..start();
-    expect(endless.reach(values, moment), isNull);
+    expect(endless.reach(values, moment, paper), isNull);
     final once = asking.elapsed;
     asking.reset();
     for (var frame = 0; frame < 20; frame += 1) {
@@ -305,44 +315,77 @@ void main() {
           time: frame / 24,
           frameRate: moment.frameRate,
           scale: moment.scale,
-        )),
+        ), paper),
         isNull,
       );
     }
     expect(asking.elapsed, lessThan(once));
   });
 
-  test('and again for another value, frame, scale or share', () {
+  test('and again for another value, frame, scale, paper or share', () {
     final blur = opened(fxPluginExample('blur'), _blurOf());
     FxPluginMoment at({int frame = 3, double scale = 1}) =>
         (frameIndex: frame, time: 0, frameRate: 24, scale: scale);
-    int? reach(double radius, {double scale = 1}) =>
-        blur.reach(Float64List.fromList([radius, 0, 0, 0]), at(scale: scale));
+    int? reach(double radius, {double scale = 1}) => blur
+        .reach(Float64List.fromList([radius, 0, 0, 0]), at(scale: scale), paper)
+        ?.left;
     expect([reach(6), reach(8), reach(6)], [6, 8, 6]);
     expect([reach(6, scale: 0.5), reach(6)], [3, 6]);
 
     final byFrame = opened(_asFarAsItsFrame, _blurOf());
-    int? reachAt(int frame) => byFrame.reach(Float64List(4), at(frame: frame));
+    int? reachAt(int frame) =>
+        byFrame.reach(Float64List(4), at(frame: frame), paper)?.left;
     expect([reachAt(3), reachAt(5), reachAt(3)], [3, 5, 3]);
 
+    final byPaper = opened(_reachesByThePaper, _blurOf());
+    int? reachOn(int width) => byPaper
+        .reach(Float64List(4), at(), CanvasSize(width: width, height: 1))
+        ?.right;
+    expect([reachOn(3), reachOn(5), reachOn(3)], [3, 5, 3]);
+
     final spinning = opened(_spin, _blurOf());
-    expect(spinning.reach(Float64List(4), at()), isNull, reason: 'cut');
+    expect(spinning.reach(Float64List(4), at(), paper), isNull, reason: 'cut');
     AppGpu.settings.value = const AppGpuSettings(
       pluginShare: FxPluginShare.hundredMillion,
     );
-    expect(spinning.reach(Float64List(4), at()), 0);
+    expect(spinning.reach(Float64List(4), at(), paper), evenFxPluginReach(0));
   });
 
-  test('a value past what the plugin reads is refused as the run is '
+  test('a moment past what the plugin reads is refused as the run is '
       'asked, and draws nothing', () async {
     final blur = opened(fxPluginExample('blur'), _blurOf());
-    Future<FxPluginMade?> drawn(double radius) => blur.render(
+    Future<FxPluginMade?> drawn(double time) => blur.render(
       input: clearInput(4, 4),
-      values: Float64List.fromList([radius, 0, 0, 0]),
-      moment: moment,
+      values: Float64List.fromList([2, 0, 0, 0]),
+      moment: (frameIndex: 0, time: time, frameRate: 24, scale: 1),
     );
-    expect(await drawn(2), isNotNull, reason: '⛔CONTROL: a value it reads');
+    expect(await drawn(2), isNotNull, reason: '⛔CONTROL: a time it reads');
     expect(await drawn(1e9), isNull, reason: 'past an i32 in Q.16');
+  });
+
+  test('it draws with floats, a value past Q.16 whole among them', () async {
+    final description = fxPluginDescriptionOf(
+      'a.far',
+      params: [
+        _ranged('far', 'number', -1e30, 1e30),
+      ],
+    );
+    final far = opened(_saysItsFloat, description);
+    Future<List<int>> bitsOf(double value) async {
+      final input = clearInput(2, 1);
+      final made = await far.render(
+        input: input,
+        values: Float64List.fromList([value, 0, 0, 0]),
+        moment: moment,
+      );
+      return fxPluginTilesPixels(input, made!.tiles);
+    }
+
+    for (final value in [0.5, 70000.25, -1e30]) {
+      final bits = ByteData(4)..setFloat32(0, value, Endian.little);
+      final [r0, g0, _, _, r1, g1, _, _] = await bitsOf(value);
+      expect([r0, g0, r1, g1], bits.buffer.asUint8List(), reason: '$value');
+    }
   });
 
   test('a layer it reads is the one its value names, where the canvas '
@@ -432,7 +475,7 @@ void main() {
       cut: true,
     );
     plugin!.close();
-    expect(plugin.reach(Float64List(0), moment), isNull);
+    expect(plugin.reach(Float64List(0), moment, paper), isNull);
     expect(
       await plugin.render(
         input: clearInput(1, 1),
@@ -537,7 +580,7 @@ void main() {
       final description = fxPluginDescriptionOf('a.invert');
       var asked = 0;
       final refused = await plugins.install(
-        fxPluginFileOf(description, source: fxPluginFixture('float')),
+        fxPluginFileOf(description, source: _reachesByAFloat),
         confirm: (_, {required replacing}) async => (asked += 1) > 0,
       );
       expect((refused as FxPluginUnopened).why, matches(RegExp(r'^\d+:')));
@@ -570,8 +613,9 @@ void main() {
         moment: moment,
       );
 
-      int? reach() =>
-          plugins.runnerFor(description)!.reach(Float64List(0), moment);
+      FxPluginReach? reach() => plugins
+          .runnerFor(description)!
+          .reach(Float64List(0), moment, paper);
 
       expect(await drawn(), isNull, reason: '⛔CONTROL: the standard share cuts it');
       expect(reach(), isNull, reason: '⛔CONTROL: and its reach');
@@ -579,7 +623,7 @@ void main() {
         pluginShare: FxPluginShare.uncut,
       );
       expect(await drawn(), isNotNull);
-      expect(reach(), 0);
+      expect(reach(), evenFxPluginReach(0));
     });
 
     /// [description]'s invert installed, then loaded as the app loads it:
@@ -701,6 +745,46 @@ Map<String, Object?> _ranged(String id, String kind, num min, num max) => {
   'min': min,
   'max': max,
 };
+
+/// A plugin whose reach is worked out in a float, which none may be.
+const _reachesByAFloat = '''
+@compute @workgroup_size(16, 1)
+fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
+  anicel_out(0u);
+}
+
+fn anicel_reach() -> u32 {
+  return u32(0.5);
+}
+''';
+
+/// A plugin that reads 1 to its left, 2 up, and as far as the paper is wide
+/// and high to the others.
+const _reachesByThePaper = '''
+@compute @workgroup_size(16, 1)
+fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
+  anicel_out(0u);
+}
+
+fn anicel_reach() -> vec4<u32> {
+  let size = vec2<u32>(anicel_size());
+  return vec4<u32>(1u, 2u, size.x, size.y);
+}
+''';
+
+/// Writes its first value's float along its row, half its bits a pixel, in
+/// red and green.
+const _saysItsFloat = '''
+@compute @workgroup_size(16, 1)
+fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
+  let bits = bitcast<u32>(anicel_float(0, 0));
+  anicel_out(select(bits & 0xffffu, bits >> 16u, at.x % 2u == 1u) | 0xff000000u);
+}
+
+fn anicel_reach() -> u32 {
+  return 0u;
+}
+''';
 
 /// Writes what it is handed along its row from its left, a word in two
 /// pixels — its low half, then its high, in red and green, opaque: a pixel

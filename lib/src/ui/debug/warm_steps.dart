@@ -23,7 +23,7 @@ abstract final class WarmSteps {
   /// How long each of the newest pictures took, from the ask to its
   /// landing, in microseconds, oldest first.
   static List<int> get madeMicros => List.unmodifiable(_made);
-  static final List<int> _made = [];
+  static final _made = TheNewest<int>(picturesKept);
 
   /// A picture landed, [micros] after it was asked for.
   static void made(int micros) {
@@ -31,7 +31,7 @@ abstract final class WarmSteps {
       return;
     }
     _picturesCounted += 1;
-    keepTheNewest(_made, micros, picturesKept);
+    _made.add(micros);
   }
 
   /// No picture counted yet: what was counted while the statistics were

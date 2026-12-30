@@ -38,7 +38,7 @@ Iterable<Track> tracksRead(Project project) =>
 /// or null where this build reads none.
 Track? firstTrackRead(Project project) => tracksRead(project).firstOrNull;
 
-/// The key the brush stores keep [cut]'s cel [frameId] on row [layerId]
+/// The key the brush stores keep [cut]'s picture [pictureId] on row [layerId]
 /// under, in [project]: on the track holding the cut — the first track read
 /// ([firstTrackRead]) for a cut no track holds.
 ///
@@ -57,8 +57,9 @@ BrushFrameKey brushFrameKeyIn(
   Project project,
   Cut cut,
   LayerId layerId,
-  FrameId frameId,
-) => (_celKeys[project] ??= {})[(cut.id, layerId, frameId)] ??= BrushFrameKey(
+  PictureId pictureId,
+) => (_celKeys[project] ??= {})[(cut.id, layerId, pictureId)] ??=
+    BrushFrameKey(
   projectId: project.id,
   trackId:
       cutPositionOf(project, cut.id)?.trackId ??
@@ -66,12 +67,12 @@ BrushFrameKey brushFrameKeyIn(
       const TrackId(''),
   cutId: cut.id,
   layerId: layerId,
-  frameId: frameId,
+  pictureId: pictureId,
 );
 
 /// [brushFrameKeyIn]'s keys of each project instance, held weakly — they
 /// go when the project does.
-final Expando<Map<(CutId, LayerId, FrameId), BrushFrameKey>> _celKeys =
+final Expando<Map<(CutId, LayerId, PictureId), BrushFrameKey>> _celKeys =
     Expando('cel keys');
 
 /// The cut of [project]'s current timeline ([Project.tracks]) holding row
@@ -245,20 +246,25 @@ TimelineExposure requireMemoBlockAt(Layer layer, int blockStartIndex) {
   return entry;
 }
 
-/// The cut holding [layerId], or null for track-owned SE rows (and
-/// unknown ids). Layer ids are globally unique.
-CutId? cutIdOfLayer(Project project, LayerId layerId) {
-  for (final track in project.tracks) {
-    for (final cut in track.cuts) {
-      for (final layer in cut.layers) {
-        if (layer.id == layerId) {
-          return cut.id;
-        }
-      }
-    }
-  }
-  return null;
-}
+/// The cut holding [layerId], or null for a track's own rows (and
+/// unknown ids). Layer ids are globally unique: a cut of any timeline
+/// ([Project.tracksOfEveryTimeline]).
+///
+/// The cut stood in ([standing] — null for an asker that stands in none) is
+/// looked in first, for nearly every row asked about is one of its own: a
+/// project is made anew by every write, and the row of a cut far into a
+/// film was a look past every cut before it.
+///
+/// Found by the looks that find the layer ([_RowsAnywhere]). ↩️It walked
+/// the rows of every cut for itself at each ask, and the rail asks it of
+/// each of its rows at every cut stood in, a track's own past the whole
+/// film: 🔬on Surface, 1500 cuts, the frame the last were stood in by
+/// took 114–160 ms, and 25 with this (저장 2026-12-28).
+CutId? cutIdOfLayer(
+  Project project,
+  LayerId layerId, {
+  required CutId? standing,
+}) => _rowAnywhere(project, layerId, standing: standing)?.cut?.id;
 
 /// The cut an edit of [layerId] is WRITTEN in: the cut that holds it, stood
 /// in or not — and [standing], the cut the edit is made from, for a row no
@@ -277,7 +283,7 @@ CutId? cutWritingRow(
   Project project,
   LayerId layerId, {
   required CutId? standing,
-}) => cutIdOfLayer(project, layerId) ?? standing;
+}) => cutIdOfLayer(project, layerId, standing: standing) ?? standing;
 
 /// The stack [layerId]'s row stands in — the layers of the cut writing it
 /// ([cutWritingRow]), wherever that is: the storyboard's rail presses the
@@ -294,9 +300,14 @@ List<Layer>? stackWritingRow(
 
 /// [attachRowWearsBaseComposite] asked of the cut holding [layer], wherever
 /// it is — what a lane verb names a row by id from. A track's own row, which
-/// no cut holds, wears nothing of a base's.
-bool rowWearsBaseComposite(Project project, Layer layer) {
-  final cutId = cutIdOfLayer(project, layer.id);
+/// no cut holds, wears nothing of a base's. [standing] as [cutIdOfLayer]
+/// takes it.
+bool rowWearsBaseComposite(
+  Project project,
+  Layer layer, {
+  required CutId? standing,
+}) {
+  final cutId = cutIdOfLayer(project, layer.id, standing: standing);
   final cut = cutId == null ? null : cutPositionOf(project, cutId)?.cut;
   return cut != null && attachRowWearsBaseComposite(layer, cut.layers);
 }
@@ -382,10 +393,26 @@ AttachedMirrorGroup? attachedMirrorGroupOf(
 /// read paths (the storyboard's row-addressed editors) where a stale id is
 /// a no-op, not a crash.
 Layer? layerAnywhereOrNull(Project project, LayerId layerId) =>
-    (_layersAnywhere[project] ??= _LayersAnywhere()).byId(project, layerId);
+    _rowAnywhere(project, layerId)?.row;
 
-/// What [layerAnywhereOrNull] found of each project instance — held weakly:
-/// it goes when the project does.
+/// A row and the cut it stands in — none for a track's own.
+typedef _RowAnywhere = ({Layer row, Cut? cut});
+
+/// The row of [layerId] anywhere in [project], and where it stands
+/// ([layerAnywhereOrNull], [cutIdOfLayer]) — null for an id nobody
+/// answers to.
+_RowAnywhere? _rowAnywhere(
+  Project project,
+  LayerId layerId, {
+  CutId? standing,
+}) => (_rowsAnywhere[project] ??= _RowsAnywhere()).byId(
+  project,
+  layerId,
+  standing: standing,
+);
+
+/// What [_rowAnywhere] found of each project instance — held weakly: it
+/// goes when the project does.
 ///
 /// 🔬Kept a project — [cutPositionOf]'s law: a project is never changed,
 /// only made anew, so what was found of it stays true for as long as it
@@ -395,11 +422,11 @@ Layer? layerAnywhereOrNull(Project project, LayerId layerId) =>
 /// the user's OP (300 seats, 360 rows), profile (검증 12-08): this walk under
 /// `_conteSeatShown`, 19–27% of a zoom frame's layout (F-658, 유저
 /// 2026-12-08: 「콘티패널 줌 … 느리고」).
-final Expando<_LayersAnywhere> _layersAnywhere = Expando('layers anywhere');
+final Expando<_RowsAnywhere> _rowsAnywhere = Expando('rows anywhere');
 
-/// The layers looked for in one project, by id: each LOOKED for along the
-/// rows until the looks have passed as many stacks as the project holds,
-/// and every layer put by id from then on.
+/// The rows looked for in one project, by id: each LOOKED for along the
+/// stacks until the looks have passed as many as the project holds, and
+/// every row put by id from then on.
 ///
 /// 🔬A project is made anew by every write, and most are asked for the heads
 /// of a few seats, which stand in the first cuts. ↩️The first ask put every
@@ -408,17 +435,23 @@ final Expando<_LayersAnywhere> _layersAnywhere = Expando('layers anywhere');
 /// one look the whole way is a quarter of the putting (test VM). A look for
 /// each of many would be a walk each: a head edit asks for its row in every
 /// cut.
-final class _LayersAnywhere {
-  final Map<LayerId, Layer?> _looked = {};
+final class _RowsAnywhere {
+  final Map<LayerId, _RowAnywhere?> _looked = {};
   int _passed = 0;
-  Map<LayerId, Layer>? _all;
+  Map<LayerId, _RowAnywhere>? _all;
 
-  Layer? byId(Project project, LayerId layerId) {
+  _RowAnywhere? byId(Project project, LayerId layerId, {CutId? standing}) {
     if (_all case final all?) {
       return all[layerId];
     }
     if (_looked.containsKey(layerId)) {
       return _looked[layerId];
+    }
+    final stoodIn = standing == null
+        ? null
+        : cutPositionOf(project, standing)?.cut;
+    if (stoodIn?.layers.byId(layerId) case final row?) {
+      return _looked[layerId] = (row: row, cut: stoodIn);
     }
     if (_passed >= _stacksIn(project)) {
       return (_all = _putById(project))[layerId];
@@ -426,12 +459,12 @@ final class _LayersAnywhere {
     return _looked[layerId] = _look(project, layerId);
   }
 
-  /// The first layer of [layerId] the walk meets ([projectRowStacks]).
-  Layer? _look(Project project, LayerId layerId) {
+  /// The first row of [layerId] the walk meets ([projectRowStacks]).
+  _RowAnywhere? _look(Project project, LayerId layerId) {
     for (final stack in projectRowStacks(project)) {
       _passed += 1;
-      if (stack.rows.byId(layerId) case final layer?) {
-        return layer;
+      if (stack.rows.byId(layerId) case final row?) {
+        return (row: row, cut: stack.cut);
       }
     }
     return null;
@@ -443,12 +476,14 @@ final class _LayersAnywhere {
     (stacks, track) => stacks + 1 + track.cuts.length,
   );
 
-  /// Every layer of [project] by id, each the first of that id the walk
-  /// meets ([projectLayersAnywhere]).
-  static Map<LayerId, Layer> _putById(Project project) {
-    final found = <LayerId, Layer>{};
-    for (final layer in projectLayersAnywhere(project)) {
-      found.putIfAbsent(layer.id, () => layer);
+  /// Every row of [project] by id, each the first of that id the walk
+  /// meets.
+  static Map<LayerId, _RowAnywhere> _putById(Project project) {
+    final found = <LayerId, _RowAnywhere>{};
+    for (final (:rows, :cut, track: _) in projectRowStacks(project)) {
+      for (final row in rows) {
+        found.putIfAbsent(row.id, () => (row: row, cut: cut));
+      }
     }
     return found;
   }
@@ -596,18 +631,19 @@ Set<String> projectAudioSourcePaths(Project project) => {
 /// project stores is what the pool holds, and a clip pointing at an
 /// unregistered file stays a reference like any other.
 Set<String> projectArchivedMediaPaths(Project project) => {
-  for (final carry in projectMediaCarries(project)) carry.poolPath,
+  for (final carry in projectMediaCarries(project).keys) carry.poolPath,
 };
 
 /// [projectArchivedMediaPaths] as the carries themselves — what the save
-/// streams, and what each one's bytes are named from ([MediaAsset.carry]).
-Set<MediaCarry> projectMediaCarries(Project project) => {
+/// streams, and what each one's bytes are named from ([MediaAsset.carry]) —
+/// and the file each was taken from.
+Map<MediaCarry, KeptFrom> projectMediaCarries(Project project) => {
   // `carried` is the whole answer now. It used to be ANDed with the kind,
   // which meant a movie the user had explicitly asked the project to hold
   // was dropped on the way to the archive — the flag said yes and the save
   // said no, with nothing on screen explaining the disagreement.
   for (final asset in project.mediaAssets)
-    ?asset.carry,
+    ?asset.carry: asset.keptFrom,
 };
 
 // 🪦`projectMediaCarryOf` stood here: [Project.mediaAssetByPath] with its

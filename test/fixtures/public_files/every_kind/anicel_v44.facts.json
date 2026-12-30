@@ -1,0 +1,885 @@
+{
+  "cuts": 2,
+  "rows": 18,
+  "pictures": 18,
+  "cels": {
+    "public-a/base/base-1": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "4f0e4962444890ca0943db13474a7e77ef81b461a362ea5f967c92b17f9af1b1",
+      "texts": []
+    },
+    "public-a/base/base-2": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "5e7c7fe228585c9d42493a714a83ba8a945d934286341083820602464bb6018b",
+      "texts": []
+    },
+    "public-a/clipped/clipped-1": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "b7c3b5fa71c9e428d9554a71c1d44ce02a80cbdebd4798fb23633ea13d09f15e",
+      "texts": []
+    },
+    "public-a/coloured/coloured-1": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "0823b273dadfc80ba68ccf4000c4e8534b0ed7fb039f5f6336652c7a7776294a",
+      "texts": []
+    },
+    "public-a/conte-row/public-a-ink": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "1c8313f48df2175d8d5c29c8306be01983a82905d7e7c4ab88d6119cc7d7131a",
+      "texts": []
+    },
+    "public-a/in-folder/in-folder-1": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "11e6088c2b55195521cabcb67d412dc3205ae6a9e3615cff450c4f673506e257",
+      "texts": []
+    },
+    "public-a/matted/matted-1": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "70b04fadfbd76415b5e9fdbb75b7335c82bd8236bcf4217fac4dd10b9fc401f6",
+      "texts": []
+    },
+    "public-a/over/over-1": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "4f01e92df3cedc3be1f10a5e1840dd8a41798ca3466eee1e797c569bffeef058",
+      "texts": []
+    },
+    "public-a/public-a-conte-over/conte-over-1": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "3ac95f23f932d86ddf57bfc070af5033a984bf0fd819b99fd774487858c894eb",
+      "texts": []
+    },
+    "public-a/public-a-conte/conte-1": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "7fc76f739f67f94806ade8d53b3000d3f6e736771e0dbb173d65dbaa7f8a13dd",
+      "texts": []
+    },
+    "public-a/public-a-instructions/fog": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "19a3a96deb87c65b7ab85230e474b2478cede71fe1b6593064886285246eba01",
+      "texts": []
+    },
+    "public-a/public-a-instructions/pan": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "db75bf4b5c2f5184bd6fd2a54ca65f7ed66bfecb6e5d26b22571bfaad8bb1643",
+      "texts": []
+    },
+    "public-a/sheet-page/(sheetPage: 0)": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "0749b970e248270a14bf0af447aece2229cfd78ead77d7bb7c8f4522f1bff3c6",
+      "texts": []
+    },
+    "public-a/under/under-1": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "196dff20232df60df899ccda73111bd84440f27685638ea8bf65ac70e8fe791e",
+      "texts": []
+    },
+    "public-c/elsewhere/elsewhere-1": {
+      "canvas": "512x512",
+      "tiles": 1,
+      "pixels": "27eb22be5b1b25a4a67c2147fba619fe44d96f83138d5947fe7a69ce3f3528a8",
+      "texts": []
+    }
+  },
+  "timelines": [
+    {
+      "name": "A part",
+      "trailing": 7,
+      "markers": [
+        [
+          4,
+          3,
+          "clap",
+          "sky"
+        ]
+      ],
+      "tracks": [
+        {
+          "name": "Film",
+          "conte": [
+            "Conte",
+            0.5,
+            "multiply"
+          ],
+          "sounds": [
+            {
+              "name": "S1",
+              "lines": [
+                {
+                  "at": [
+                    2,
+                    10
+                  ],
+                  "shows": "line",
+                  "name": "どうする？",
+                  "speaker": "太郎"
+                }
+              ],
+              "clips": [
+                [
+                  "C:/public/clap.wav",
+                  "line",
+                  1,
+                  0.5
+                ]
+              ],
+              "volume": [
+                0.75,
+                1.0,
+                0.625,
+                0.25
+              ],
+              "pan": [
+                -1.0,
+                0.0,
+                1.0
+              ],
+              "nameTag": [
+                30.0,
+                4279246896,
+                false
+              ]
+            }
+          ],
+          "transitions": [
+            [
+              10,
+              4,
+              "ol"
+            ]
+          ],
+          "cuts": {
+            "public-a": {
+              "length": [
+                0,
+                12
+              ],
+              "memos": [
+                "왼쪽 메모",
+                "right memo",
+                "12"
+              ],
+              "staff": {
+                "key": "山田"
+              },
+              "camera": [
+                [
+                  500.0,
+                  400.0,
+                  0.0
+                ],
+                [
+                  530.0,
+                  420.0,
+                  4.0
+                ],
+                [
+                  560.0,
+                  440.0,
+                  8.0
+                ]
+              ],
+              "guides": [
+                [
+                  "mirror",
+                  true,
+                  1.0,
+                  300.0,
+                  200.0,
+                  90.0,
+                  4,
+                  false
+                ],
+                [
+                  "room",
+                  false,
+                  0.5,
+                  2.0,
+                  [
+                    100.0,
+                    200.0,
+                    1.0
+                  ],
+                  [
+                    0.0,
+                    1.0,
+                    0.0
+                  ]
+                ]
+              ],
+              "rows": {
+                "photo": {
+                  "name": "photo",
+                  "kind": "image",
+                  "reference": [
+                    "C:/public/background.png",
+                    320,
+                    180,
+                    100.0,
+                    80.0,
+                    1.0,
+                    0.0,
+                    130.0,
+                    60.0,
+                    1.0,
+                    0.0,
+                    160.0,
+                    40.0,
+                    1.0,
+                    0.0
+                  ],
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "photo-1",
+                      "name": "1"
+                    }
+                  ]
+                },
+                "folder": {
+                  "name": "folder",
+                  "kind": "folder",
+                  "opacity": 0.75,
+                  "blend": "multiply",
+                  "effects": [
+                    {
+                      "kind": "blur",
+                      "on": true,
+                      "basis": "frame",
+                      "applied": [
+                        {
+                          "blurriness": 2.0,
+                          "blurDimensions": 0.0,
+                          "opacity": 1.0
+                        },
+                        {
+                          "blurriness": 5.0,
+                          "blurDimensions": 0.0,
+                          "opacity": 1.0
+                        },
+                        {
+                          "blurriness": 8.0,
+                          "blurDimensions": 0.0,
+                          "opacity": 1.0
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "cameraLensBlur",
+                      "on": true,
+                      "basis": "frame",
+                      "applied": [
+                        {
+                          "opacity": 1.0
+                        },
+                        {
+                          "opacity": 1.0
+                        },
+                        {
+                          "opacity": 1.0
+                        }
+                      ],
+                      "blurMapLayer": "clipped"
+                    }
+                  ],
+                  "blocks": []
+                },
+                "in-folder": {
+                  "name": "in-folder",
+                  "kind": "animation",
+                  "folder": "folder",
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "in-folder-1",
+                      "name": "1"
+                    }
+                  ]
+                },
+                "clipped": {
+                  "name": "clipped",
+                  "kind": "animation",
+                  "folder": "folder",
+                  "clips": true,
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "clipped-1",
+                      "name": "1"
+                    }
+                  ]
+                },
+                "matted": {
+                  "name": "matted",
+                  "kind": "animation",
+                  "matte": [
+                    "in-folder",
+                    true,
+                    true
+                  ],
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "matted-1",
+                      "name": "1"
+                    }
+                  ]
+                },
+                "under": {
+                  "name": "under",
+                  "kind": "animation",
+                  "attached": {
+                    "to": "base",
+                    "side": "below",
+                    "as": "synced",
+                    "pictures": {
+                      "base-1": "under-1"
+                    }
+                  },
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "under-1",
+                      "name": "1"
+                    }
+                  ]
+                },
+                "base": {
+                  "name": "base",
+                  "kind": "animation",
+                  "label": "key-animation-director",
+                  "moves": [
+                    [
+                      120.0,
+                      90.0,
+                      1.0,
+                      1.0,
+                      0.0
+                    ],
+                    [
+                      160.0,
+                      75.0,
+                      1.25,
+                      0.75,
+                      15.0
+                    ],
+                    [
+                      200.0,
+                      60.0,
+                      1.5,
+                      0.5,
+                      30.0
+                    ]
+                  ],
+                  "blocks": [
+                    {
+                      "at": [
+                        2,
+                        4
+                      ],
+                      "shows": "base-1",
+                      "name": "1",
+                      "headMark": "one",
+                      "dots": {
+                        "2": "two"
+                      },
+                      "markers": {
+                        "1": [
+                          "here",
+                          "pink"
+                        ]
+                      },
+                      "start": [
+                        "hold",
+                        false
+                      ]
+                    },
+                    {
+                      "at": [
+                        6,
+                        2
+                      ],
+                      "shows": "base-2",
+                      "end": [
+                        "repeat",
+                        false
+                      ]
+                    }
+                  ]
+                },
+                "over": {
+                  "name": "over",
+                  "kind": "animation",
+                  "attached": {
+                    "to": "base",
+                    "side": "above",
+                    "as": "free",
+                    "pictures": {}
+                  },
+                  "blocks": [
+                    {
+                      "at": [
+                        3,
+                        5
+                      ],
+                      "shows": "over-1",
+                      "name": "1"
+                    }
+                  ]
+                },
+                "coloured": {
+                  "name": "coloured",
+                  "kind": "animation",
+                  "hidden": true,
+                  "color": [
+                    4280307904,
+                    4293976240,
+                    true
+                  ],
+                  "effects": [
+                    {
+                      "kind": "mask",
+                      "on": true,
+                      "basis": "frame",
+                      "applied": [
+                        {
+                          "maskMode": 1.0,
+                          "maskFeather": 12.0,
+                          "opacity": 1.0
+                        },
+                        {
+                          "maskMode": 1.0,
+                          "maskFeather": 12.0,
+                          "opacity": 1.0
+                        },
+                        {
+                          "maskMode": 1.0,
+                          "maskFeather": 12.0,
+                          "opacity": 1.0
+                        }
+                      ],
+                      "maskPath": [
+                        [
+                          10.0,
+                          10.0,
+                          200.0,
+                          20.0,
+                          90.0,
+                          180.0
+                        ],
+                        [
+                          30.0,
+                          10.0,
+                          220.0,
+                          60.0,
+                          60.0,
+                          200.0
+                        ]
+                      ]
+                    },
+                    {
+                      "kind": "fill",
+                      "on": true,
+                      "basis": "frame",
+                      "applied": [
+                        {
+                          "fillColor": 4281360576.0,
+                          "fillOpacity": 100.0,
+                          "opacity": 1.0
+                        },
+                        {
+                          "fillColor": 4281360576.0,
+                          "fillOpacity": 100.0,
+                          "opacity": 1.0
+                        },
+                        {
+                          "fillColor": 4281360576.0,
+                          "fillOpacity": 100.0,
+                          "opacity": 1.0
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "plugin",
+                      "on": true,
+                      "basis": "frame",
+                      "applied": [
+                        {
+                          "strength": 10.0,
+                          "opacity": 1.0
+                        },
+                        {
+                          "strength": 35.0,
+                          "opacity": 1.0
+                        },
+                        {
+                          "strength": 60.0,
+                          "opacity": 1.0
+                        }
+                      ],
+                      "plugin": [
+                        "public.sample",
+                        "1.0"
+                      ]
+                    }
+                  ],
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "coloured-1",
+                      "name": "1"
+                    }
+                  ]
+                },
+                "public-a-conte": {
+                  "name": "Conte",
+                  "kind": "storyboard",
+                  "opacity": 0.5,
+                  "blend": "multiply",
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "conte-1",
+                      "name": "1",
+                      "memo": [
+                        "セリフ「行くぞ」",
+                        "走る\n止まる",
+                        "public-a-ink"
+                      ]
+                    }
+                  ]
+                },
+                "public-a-conte-over": {
+                  "name": "Over",
+                  "kind": "storyboard",
+                  "opacity": 0.25,
+                  "attached": {
+                    "to": "public-a-conte",
+                    "side": "above",
+                    "as": "synced",
+                    "pictures": {}
+                  },
+                  "conte": "public-over",
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "conte-over-1",
+                      "name": "1"
+                    }
+                  ]
+                },
+                "public-a-instructions": {
+                  "name": "Direction 1",
+                  "kind": "instruction",
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        6
+                      ],
+                      "shows": "pan"
+                    },
+                    {
+                      "at": [
+                        6,
+                        4
+                      ],
+                      "shows": "fog"
+                    }
+                  ],
+                  "directions": [
+                    [
+                      0,
+                      6,
+                      "pan",
+                      null,
+                      "A",
+                      "B",
+                      null
+                    ],
+                    [
+                      6,
+                      4,
+                      "fog",
+                      "ゆっくり",
+                      null,
+                      null,
+                      "strong"
+                    ]
+                  ]
+                },
+                "public-a-camera": {
+                  "name": "Camera",
+                  "kind": "camera",
+                  "opacity": 0.5,
+                  "blocks": []
+                }
+              }
+            },
+            "public-b": {
+              "length": [
+                3,
+                12
+              ],
+              "memos": [
+                "",
+                "",
+                ""
+              ],
+              "staff": {},
+              "guides": [],
+              "rows": {
+                "in-folder-again": {
+                  "name": "in-folder-again",
+                  "kind": "animation",
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "in-folder-1",
+                      "name": "1"
+                    }
+                  ]
+                },
+                "public-b-conte": {
+                  "name": "Conte",
+                  "kind": "storyboard",
+                  "opacity": 0.5,
+                  "blend": "multiply",
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "conte-1",
+                      "name": "1",
+                      "memo": [
+                        "セリフ「行くぞ」",
+                        "走る\n止まる",
+                        "public-b-ink"
+                      ]
+                    }
+                  ]
+                },
+                "public-b-conte-over": {
+                  "name": "Over",
+                  "kind": "storyboard",
+                  "opacity": 0.25,
+                  "attached": {
+                    "to": "public-b-conte",
+                    "side": "above",
+                    "as": "synced",
+                    "pictures": {}
+                  },
+                  "conte": "public-over",
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "conte-over-1",
+                      "name": "1"
+                    }
+                  ]
+                },
+                "public-b-instructions": {
+                  "name": "Direction 1",
+                  "kind": "instruction",
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        6
+                      ],
+                      "shows": "pan"
+                    },
+                    {
+                      "at": [
+                        6,
+                        4
+                      ],
+                      "shows": "fog"
+                    }
+                  ],
+                  "directions": [
+                    [
+                      0,
+                      6,
+                      "pan",
+                      null,
+                      "A",
+                      "B",
+                      null
+                    ],
+                    [
+                      6,
+                      4,
+                      "fog",
+                      "ゆっくり",
+                      null,
+                      null,
+                      "strong"
+                    ]
+                  ]
+                },
+                "public-b-camera": {
+                  "name": "Camera",
+                  "kind": "camera",
+                  "opacity": 0.5,
+                  "blocks": []
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "B part",
+      "trailing": 0,
+      "markers": [],
+      "tracks": [
+        {
+          "name": "Other",
+          "sounds": [],
+          "transitions": [],
+          "cuts": {
+            "public-c": {
+              "length": [
+                0,
+                12
+              ],
+              "memos": [
+                "",
+                "",
+                ""
+              ],
+              "staff": {},
+              "guides": [],
+              "rows": {
+                "elsewhere": {
+                  "name": "elsewhere",
+                  "kind": "animation",
+                  "blocks": [
+                    {
+                      "at": [
+                        0,
+                        12
+                      ],
+                      "shows": "elsewhere-1",
+                      "name": "1"
+                    }
+                  ]
+                },
+                "public-c-instructions": {
+                  "name": "Direction 1",
+                  "kind": "instruction",
+                  "blocks": []
+                },
+                "public-c-camera": {
+                  "name": "Camera",
+                  "kind": "camera",
+                  "opacity": 0.5,
+                  "blocks": []
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "links": {
+    "rows": [
+      [
+        "public-a/in-folder",
+        "public-b/in-folder-again"
+      ],
+      [
+        "public-a/public-a-instructions",
+        "public-b/public-b-instructions"
+      ],
+      [
+        "public-a/public-a-conte",
+        "public-b/public-b-conte"
+      ],
+      [
+        "public-a/public-a-conte-over",
+        "public-b/public-b-conte-over"
+      ]
+    ],
+    "cuts": [
+      [
+        "public-a",
+        "public-b"
+      ]
+    ]
+  },
+  "labels": {
+    "ja": {
+      "Key": "原",
+      "Director": "監"
+    },
+    "Animation Director": [
+      "x",
+      "y"
+    ]
+  },
+  "exports": {
+    "cutsLeftOut": [
+      "public-b"
+    ],
+    "public-a": {
+      "rows": {
+        "photo": false
+      },
+      "celsLeftOut": [
+        "base/base-2"
+      ]
+    }
+  },
+  "media": {
+    "C:/public/clap.wav": "3cf7d70facba3c1cea79adc2750922cc3838c96fe48b8519fe90e48942ae1e4b"
+  }
+}

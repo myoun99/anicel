@@ -81,7 +81,7 @@ void aStrokeIsWrittenIntoThePictureShown({
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('inked'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   final cut = Cut(
     id: key.cutId,
@@ -92,8 +92,8 @@ void aStrokeIsWrittenIntoThePictureShown({
       Layer(
         id: key.layerId,
         name: 'Inked',
-        frames: [Frame(id: key.frameId, duration: 1)],
-        timeline: {0: TimelineExposure.drawing(key.frameId, length: 1)},
+        frames: [Frame(id: key.pictureId.cel, duration: 1)],
+        timeline: {0: TimelineExposure.drawing(key.pictureId.cel, length: 1)},
       ),
     ],
   );

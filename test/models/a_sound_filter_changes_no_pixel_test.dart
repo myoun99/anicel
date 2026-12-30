@@ -30,6 +30,9 @@ void main() {
 
   test('a kind is taken by the rows that play what it filters', () {
     for (final kind in EffectKind.values) {
+      if (kind.groupsEffects) {
+        continue; // A folder's holds what its row's does, on every row.
+      }
       expect(
         kind.isTakenByARow(playsSound: true),
         kind.filtersSound,

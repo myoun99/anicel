@@ -2,6 +2,7 @@ import 'package:file_selector/file_selector.dart' show XTypeGroup;
 
 import '../../models/app_language.dart';
 import '../../models/brush_blend_mode.dart';
+import '../../models/effect_layout.dart' show EffectPart;
 import '../../models/fx_basis.dart';
 import '../../models/key_path.dart' show KeyPathKind;
 import '../../models/key_side.dart' show KeySideKind;
@@ -13,7 +14,7 @@ import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/row_settings.dart';
 import '../../models/separable_blend_mode.dart';
-import '../../models/sound_preset.dart';
+import '../../models/app_fx_preset.dart';
 import '../../models/transform_track.dart' show TransformPropertyId;
 import '../../services/canvas_selection_region.dart';
 import 'app_strings.dart';
@@ -70,13 +71,23 @@ extension EffectCategoryWords on EffectCategory {
 /// kind this build has none for by ([LayerEffect.unread]).
 extension LayerEffectWords on LayerEffect {
   String labelFor(AppLanguage language) =>
+      name ?? kindWords(language);
+
+  /// What it is an effect of, whatever it is called.
+  String kindWords(AppLanguage language) =>
       plugin?.name ?? unread?.kindWord ?? kind.labelFor(language);
 }
 
-/// A sound preset's name — the Fx pill's プリセット rows.
-extension SoundPresetWords on SoundPreset {
+/// What [effects] are, by name, in the order they act — not the folders they
+/// are in.
+String effectNames(List<LayerEffect> effects, AppLanguage language) => [
+  for (final effect in effectsAsTheyAct(effects)) effect.labelFor(language),
+].join(' · ');
+
+/// An app's own preset's name — the Fx pill's プリセット rows.
+extension AppFxPresetWords on AppFxPreset {
   String labelFor(AppLanguage language) =>
-      AppStrings.of(language).soundPresetName(jsonValue, label);
+      AppStrings.of(language).appFxPresetName(jsonValue, label);
 }
 
 /// A key side's kind — the key window's choices (I-89 ②).
@@ -218,6 +229,13 @@ extension EffectParameterSpecWords on EffectParameterSpec {
   String labelFor(AppLanguage language) => ownWords
       ? label
       : AppStrings.of(language).effectParameterName(id, label);
+}
+
+/// What the values of an effect that stand together are called on their row
+/// — a plugin's in its own words, as its parameters are.
+extension EffectPartWords on EffectPart {
+  String labelFor(AppLanguage language) =>
+      ownWords ? label : AppStrings.of(language).effectPartName(id, label);
 }
 
 /// What a transform's lane is called on its row.

@@ -131,6 +131,12 @@ final class _FramePlan {
   >
   _sets;
 
+  /// Those of [_sets] that stay what they are, in its order.
+  late final TilesAskedAtOnce _still = TilesAskedAtOnce([
+    for (final (:lineage, :tiles, :live) in _sets)
+      if (live == null) (cel: lineage, tiles: tiles),
+  ]);
+
   /// The fonts its plates' letters were set in ([TextMeasure.fontsNow]).
   final int _fonts = TextMeasure.fontsNow;
 
@@ -161,9 +167,13 @@ final class _FramePlan {
     if (!_holds.answerAsTheyDid(on)) {
       return null;
     }
+    final still = hold.setsOf(_still).iterator;
     return plan.again([
-      for (final (:lineage, :tiles, :live) in _sets)
-        hold.setOf(lineage, live == null ? tiles : now[live]),
+      for (final (:lineage, tiles: _, :live) in _sets)
+        if (live != null)
+          hold.setOf(lineage, now[live])
+        else
+          (still..moveNext()).current,
     ]);
   }
 }

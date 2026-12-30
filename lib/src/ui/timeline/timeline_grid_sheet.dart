@@ -46,7 +46,12 @@ Color timelineRowGround(TimelineDisplayRow row, TimelineGridStand stand) {
   final lit =
       currentRowIsLane(standing, row.layer.id, lane.laneId) ||
       (lane.isGroupHeader &&
-          currentRowIsInsideGroup(standing, row.layer.id, lane.laneId));
+          currentRowIsInsideGroup(
+            standing,
+            row.layer.id,
+            lane.laneId,
+            effects: row.layer.effects,
+          ));
   return lit ? timelineStandingGround(resting, colorScheme) : resting;
 }
 

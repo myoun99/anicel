@@ -73,8 +73,11 @@ abstract class SheetInkController<P> extends ChangeNotifier {
   /// [store] is the one behind every plane where a sheet makes its planes as
   /// it comes to them, and hands none. ↩️Each of those heard its store by a
   /// listener of its own.
-  SheetInkController(Map<P, InkPlaneSlot> planes, {BrushFrameStore? store})
-    : _planes = planes,
+  SheetInkController(
+    Map<P, InkPlaneSlot> planes, {
+    BrushFrameStore? store,
+    this.cacheInvalidationSink,
+  }) : _planes = planes,
       _heard = {for (final slot in planes.values) slot.store, ?store} {
     for (final store in _heard) {
       store.celPixelRevision.addListener(_onCelPixelsChanged);
@@ -83,6 +86,14 @@ abstract class SheetInkController<P> extends ChangeNotifier {
   }
 
   final Map<P, InkPlaneSlot> _planes;
+
+  /// Who hears which cel an edit of this ink changed — a stroke, a photo, a
+  /// way out of ink that would not read. Null where no picture is made of
+  /// the cels: a sheet's own ink, whose keys reach no cache.
+  ///
+  /// ↩️Handed beside the ink at every edit till 2026-12-28, down through each
+  /// panel's layers; a sheet's own handed one that nobody read.
+  final CacheInvalidationSink? cacheInvalidationSink;
 
   /// The stores it hears.
   final Set<BrushFrameStore> _heard;
@@ -143,7 +154,6 @@ abstract class SheetInkController<P> extends ChangeNotifier {
     required BrushFrameKey key,
     required BrushStrokeCommitData strokeData,
     required HistoryManager historyManager,
-    CacheInvalidationSink? cacheInvalidationSink,
   }) {
     final coordinator = coordinatorFor(plane);
     coordinator.selectFrame(key);
@@ -164,7 +174,6 @@ abstract class SheetInkController<P> extends ChangeNotifier {
     required BrushFrameKey key,
     required MediaReference reference,
     required HistoryManager historyManager,
-    CacheInvalidationSink? cacheInvalidationSink,
   }) => historyManager.execute(
     CelPhotoEditCommand.put(
       coordinator: coordinatorFor(plane),

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../models/brush_frame_key.dart';
-import '../../services/cache_invalidation_executor.dart';
 import '../canvas/unread_cels_pill.dart';
 import '../dialogs/unread_cel_window.dart';
 import '../editor_session_manager.dart';
 import 'sheet_ink_controller.dart';
+import 'sheet_ink_layer.dart' show SheetWindow;
 
-/// Whether an edit of [key]'s ink on [ink]'s [plane] may begin — the
+/// Whether an edit of [window]'s cel, one of [ink]'s, may begin — the
 /// canvas's own question ([anEditMayBegin]), asked by every way ink comes to
 /// a sheet as it begins: a stroke, a shape, a photo dropped.
 ///
@@ -18,16 +18,16 @@ bool aSheetEditMayBegin<P>(
   BuildContext context, {
   required EditorSessionManager session,
   required SheetInkController<P> ink,
-  required P plane,
-  required BrushFrameKey key,
-  CacheInvalidationSink? cacheInvalidationSink,
+  required SheetWindow window,
 }) => anEditMayBegin(
   context,
-  ink.coordinatorFor(plane),
-  [key],
-  cacheInvalidationSink: cacheInvalidationSink,
-  history: session.historyManager,
-  projectFile: session.projectFile.path,
+  UnreadCelsOfAnEdit.among(
+    ink.coordinatorFor(window.plane as P),
+    [window.key],
+    cacheInvalidationSink: ink.cacheInvalidationSink,
+    history: session.historyManager,
+    projectFile: session.projectFile.path,
+  ),
   celsNamed: session.unreadPictures.namesOf,
 );
 

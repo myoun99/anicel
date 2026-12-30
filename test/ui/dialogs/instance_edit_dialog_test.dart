@@ -188,8 +188,8 @@ void main() {
 
     expect((shownIn(tester, offset), shownIn(tester, koma)), ('1', '2'));
 
-    await typeOnThePad(tester, offset, '4');
-    await typeOnThePad(tester, koma, '5');
+    await typeOnThePadInSight(tester, offset, '4');
+    await typeOnThePadInSight(tester, koma, '5');
     expect((shownIn(tester, offset), shownIn(tester, koma)), ('4', '5'));
 
     for (var step = 0; step < 5; step += 1) {

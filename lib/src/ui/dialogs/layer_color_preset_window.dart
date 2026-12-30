@@ -20,23 +20,20 @@ Future<void> showLayerColorPresetWindow(
   BuildContext context, {
   required LayerColorPresetLibrary presets,
   required LayerColor? shown,
-}) {
-  final shelves = PresetShelvesScope.of(context);
-  return showDialog<void>(
-    context: context,
-    builder: (context) => KeptPresetWindow<LayerColorPreset>(
-      presets: presets,
-      keyPrefix: 'layer-color-preset',
-      title: AppText.strings.layerColorPresetsTitle,
-      titleIcon: editorActionIcon(EditorActionIds.layerColorToggle)!,
-      kind: EffectKind.layerColor.labelFor(AppText.language),
-      addLabel: AppText.strings.layerColorPresetAdd,
-      onAdd: shown == null ? null : (name) => presets.save(name, shown),
-      mark: _colorsOf,
-      shelves: shelves,
-    ),
-  );
-}
+}) => showKeptPresetWindow(
+  context,
+  (shelves) => KeptPresetWindow<LayerColorPreset>(
+    presets: presets,
+    keyPrefix: 'layer-color-preset',
+    title: AppText.strings.layerColorPresetsTitle,
+    titleIcon: editorActionIcon(EditorActionIds.layerColorToggle)!,
+    kind: EffectKind.layerColor.labelFor(AppText.language),
+    addLabel: AppText.strings.layerColorPresetAdd,
+    onAdd: shown == null ? null : (name) => presets.save(name, shown),
+    mark: _colorsOf,
+    shelves: shelves,
+  ),
+);
 
 /// The layer colour presets of [presets], as a preset file reaches them.
 ///

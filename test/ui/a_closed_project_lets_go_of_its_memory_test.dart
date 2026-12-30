@@ -175,7 +175,7 @@ Future<void> makeTheShownFrame(EditorSessionManager s) {
   final shown = s.editingCanvas.activeBrushEditorSelection!;
   inkEachTileOf(
     s,
-    s.brushFrameKeyForCut(cut, shown.layerId, shown.frameId),
+    s.brushFrameKeyForCut(cut, shown.layerId, shown.pictureId),
     canvasSize: cut.canvasSize,
     columns: (cut.canvasSize.width / defaultCelTileSize).ceil(),
     rows: (cut.canvasSize.height / defaultCelTileSize).ceil(),
@@ -196,7 +196,7 @@ void drawCels(EditorSessionManager s, int count) {
   final first = s.brushFrameKeyForCut(
     cut,
     selection.layerId,
-    selection.frameId,
+    selection.pictureId,
   );
   for (var index = 0; index < count; index += 1) {
     inkCel(
@@ -206,7 +206,7 @@ void drawCels(EditorSessionManager s, int count) {
         trackId: first.trackId,
         cutId: first.cutId,
         layerId: first.layerId,
-        frameId: FrameId('cel-$index'),
+        pictureId: PictureId.first(FrameId('cel-$index')),
       ),
       canvasSize: cut.canvasSize,
       at: CanvasPoint(x: 300, y: 300),

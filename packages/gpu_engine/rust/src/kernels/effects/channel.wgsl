@@ -6,7 +6,8 @@
 // A hue on the 16-bit scale, rounded: 65535 of its sixths, and the sixths
 // over, apart — a product of the whole would not fit a word.
 fn channel_round(hue: u32) -> u32 {
-  return ((hue / 6u) * 65535u + (((hue % 6u) * 21845u) >> 1u) + 32768u) >> 16u;
+  let over = hue % 6u;
+  return ((hue / 6u) * 65535u + over * 10922u + (over >> 1u) + 32768u) >> 16u;
 }
 
 // Its channels as far apart as they are of what they could be at that

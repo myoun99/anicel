@@ -92,7 +92,11 @@ void main() {
     for (var at = 0; at < cels.length; at += 1) {
       inkCelIn(
         session.renderCaches.brushFrameStore,
-        session.brushFrameKeyForCut(cut, pen, FrameId(cels[at])),
+        session.brushFrameKeyForCut(
+          cut,
+          pen,
+          PictureId.first(FrameId(cels[at])),
+        ),
         canvasSize: canvasSize,
         at: CanvasPoint(x: 20.0 + 30 * at, y: 30),
         size: 9,

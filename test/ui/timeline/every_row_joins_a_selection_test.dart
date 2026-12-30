@@ -289,24 +289,32 @@ void main() {
       );
     });
 
-    test('and BOTH rails reach that one map', () {
+    test('and every surface of the session\'s rows reaches that one map', () {
       // 🚨A5-3② — the storyboard passed null for the selection hooks, and
       // null means "this surface takes no part in row selection". The rail
       // that cannot name its subjects is the rail that skips the select
-      // step, so naming and offering are pinned together.
+      // step, so naming and offering are pinned together — in the one place
+      // the surfaces take their hooks from.
+      final hooks = source('lib/src/ui/timeline/session_row_drag_hooks.dart');
+      expect(
+        hooks,
+        contains('timelineRowAddressOfDragSubject'),
+        reason: 'the hooks must reach the shared map, not keep their own',
+      );
+      expect(
+        hooks,
+        contains('isInRowSelection:'),
+        reason: 'the hooks must offer the select-first phase (A5-3②)',
+      );
       for (final path in [
         'lib/src/ui/timeline_tab_host.dart',
         'lib/src/ui/storyboard_tab_host.dart',
+        'lib/src/ui/panels/effects_panel.dart',
       ]) {
         expect(
           source(path),
-          contains('timelineRowAddressOfDragSubject'),
-          reason: '$path must reach the shared map, not keep its own',
-        );
-        expect(
-          source(path),
-          contains('isInRowSelection:'),
-          reason: '$path must offer the select-first phase (A5-3②)',
+          contains('= sessionRowDragHooks('),
+          reason: '$path must take the session\'s hooks, not make its own',
         );
       }
     });

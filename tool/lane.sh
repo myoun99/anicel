@@ -5,6 +5,8 @@
 #   bash tool/lane.sh land  <name>     rebase onto master, run the gates, merge, clean up
 #   bash tool/lane.sh land  <name> <name>…   a bundle: stacked, the gates once (A BUNDLE)
 #   bash tool/lane.sh gate  <name>     run the land's gates on a lane as it stands, and stamp it
+#   bash tool/lane.sh hold "<why>" [<name>…]   nothing lands but the lanes named, till `unhold`; alone, what stands
+#   bash tool/lane.sh unhold           lands go on
 #   bash tool/lane.sh crate <name>     run the GPU engine crate's tests in the lane
 #   bash tool/lane.sh furnish <dir>    a worktree that is not a lane, made ready to run as `open` makes one
 #   bash tool/lane.sh backup           copy the trunk and every open lane to the mirror
@@ -24,7 +26,7 @@
 # every time. The account is suspended, so origin is frozen and LOCAL master is
 # the trunk — that is not a workaround to remember, it is what `open` does.
 #
-# ⛔THE EIGHT THINGS THIS REFUSES TO LET YOU DO (↩️six of them now: 5 and
+# ⛔THE NINE THINGS THIS REFUSES TO LET YOU DO (↩️seven of them now: 5 and
 # 6 went with the C engine)
 #
 # 1. Run a git command in a worktree that is not one. Removing a worktree
@@ -120,6 +122,20 @@
 #    cfg(target_os) compile on that target's cargo only, and none was asked
 #    for — crate_compiles_for says why, and how the other targets keep the
 #    same law.
+# 9. Land while the trunk stands still for a round (card a-landing-can-begin-
+#    while-master-stands-still, 관제 2026-12-29). With the round's news landed
+#    last, the build waits for a trunk that does not move: a commit after it
+#    stops the round at 05:00. That was said in messages alone, and at 06:12 a
+#    session that had not read them was landing; it was stopped by hand under
+#    its gates. ⛔No door there was answers it: .githooks/pre-push sees what
+#    goes to origin, and the round's own sees the commit once it is in.
+#    `hold` writes why and since when beside the landing turn, with the lanes
+#    let through all the same (the round's own mend). A land asks before it
+#    stands in the line, once it has the turn, and right before it merges — a
+#    hold put while its gates ran stops it too — and takes from the line no
+#    lane that is held.
+#    ⚠️관제 puts it and lifts it; the round lifts it once it has the commit it
+#    builds. It runs out by no clock: a round that is late still needs it.
 #
 # ⚠️WHAT THIS CANNOT DO FOR YOU: judge a LAW COLLISION. Two lanes that never
 # touch the same file still invent the same law under two names — seven times in
@@ -1485,6 +1501,57 @@ cmd_gate() {
   echo "lane: gated work/$name at ${measured:0:10}"
 }
 
+# THE HOLD (refusal 9): its first line says since when and why, every line
+# after it names a lane let through. In the repository's own .git, as the
+# turn is — one for every worktree and every session.
+hold_file() { echo "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-land.hold"; }
+
+# Whether the lane $1 may land as things stand.
+let_through() {
+  local file; file="$(hold_file)"
+  [ ! -f "$file" ] || tail -n +2 "$file" | grep -qxF -- "$1"
+}
+
+# Refusal 9, for the lanes named.
+refuse_the_held() {
+  local name held=()
+  for name in "$@"; do let_through "$name" || held+=("$name"); done
+  [ "${#held[@]}" -eq 0 ] || die "$TRUNK stands still — this is refusal 9
+  $(head -n 1 "$(hold_file)")
+  Not landed: ${held[*]}. Each stays as it is; land it once the hold is
+  lifted. ⛔Not yours to lift: 관제 put it, and lets a lane through by name."
+}
+
+cmd_hold() {
+  away && die "$TRUNK stands still on the trunk's machine — an away one only copies it"
+  local file name names=(); file="$(hold_file)"
+  if [ $# -eq 0 ]; then
+    if [ -f "$file" ]; then
+      echo "lane: $TRUNK stands still — $(head -n 1 "$file")"
+      echo "lane: let through — $(tail -n +2 "$file" | tr '\n' ' ' | grep . || echo none)"
+    else
+      echo "lane: nothing holds $TRUNK"
+    fi
+    return
+  fi
+  local why="$1"; shift
+  case "$why" in ''|*$'\n'*) die "hold needs why, in one line — it is all a refused land is told" ;; esac
+  for name in "$@"; do
+    name="$(lane_named "$name")" || exit 1
+    names+=("$name")
+  done
+  # Moved into place whole: a land may be reading it.
+  printf '%s\n' "$(date '+%Y-%m-%d %H:%M') $why" ${names[@]+"${names[@]}"} >"$file.$$" \
+    && mv -f "$file.$$" "$file" || die "the hold could not be written — $TRUNK is not held"
+  cmd_hold
+  echo "lane: $TRUNK is at $(git -C "$ROOT" log --oneline -1 "$TRUNK")"
+}
+
+cmd_unhold() {
+  rm -f "$(hold_file)"
+  cmd_hold
+}
+
 # ONE LAND AT A TIME (the head of this file says what two at once cost).
 # The turn is a directory in the repository's own .git — one for every
 # worktree and every session — held from here to the end of the land,
@@ -1610,7 +1677,9 @@ cmd_land() {
   done
   NAMES=("${ASKED[@]}")
 
+  refuse_the_held "${NAMES[@]}"
   land_turn
+  refuse_the_held "${NAMES[@]}"
 
   for name in "${NAMES[@]}"; do
     p="$(lane_path "$name")"
@@ -1665,6 +1734,7 @@ cmd_land() {
     unmoved_since "$p" "$measured" land
   fi
 
+  refuse_the_held "$name"
   git -C "$ROOT" merge --ff-only "work/$name" >/dev/null || die "fast-forward refused — someone moved $TRUNK under you; run land again"
   echo "lane: merged work/$name -> $(git -C "$ROOT" log --oneline -1)"
   lanes_landed "$name"
@@ -2017,6 +2087,7 @@ land_stack() {
     unmoved_since "$(lane_path "${BUNDLE[$i]}")" "${HEADS[$i]}" land
     merging+=("work/${BUNDLE[$i]}")
   done
+  refuse_the_held "${BUNDLE[@]:0:$(( $1 + 1 ))}"
   # The trunk's log names every lane of the stack, for whatever reads a
   # landing from it (관제's watch finds each lane's card by its name).
   GIT_REFLOG_ACTION="merge ${merging[*]}" git -C "$ROOT" merge --ff-only "work/${BUNDLE[$1]}" >/dev/null || die "fast-forward refused — someone moved $TRUNK under you; run land again"
@@ -2083,6 +2154,7 @@ take_the_waiting() {
     for name in "${names[@]}"; do
       { (lane_named "$name") >/dev/null 2>&1 \
         && ! named_in "$name" "${NAMES[@]}" ${TAKEN[@]+"${TAKEN[@]}"} \
+        && let_through "$name" \
         && [ -f "$(lane_path "$name")/.git" ] \
         && lane_is_clean "$(lane_path "$name")" 2>/dev/null; } || ok=
     done
@@ -2340,6 +2412,8 @@ carry_wide() {
 { case "${1:-}" in
   open) shift; cmd_open "$@" ;;
   land) shift; cmd_land "$@" ;;
+  hold) shift; cmd_hold "$@" ;;
+  unhold) shift; cmd_unhold "$@" ;;
   crate) shift; cmd_crate "$@" ;;
   furnish) shift; cmd_furnish "$@" ;;
   backup) shift; cmd_backup "$@" ;;
@@ -2353,5 +2427,5 @@ carry_wide() {
   incoming) shift; cmd_incoming "$@" ;;
   gate) shift; cmd_gate "$@" ;;
   carry) shift; cmd_carry "$@" ;;
-  *) sed -n '2,21p' "$0"; exit 2 ;;
+  *) sed -n '2,23p' "$0"; exit 2 ;;
 esac; exit; }

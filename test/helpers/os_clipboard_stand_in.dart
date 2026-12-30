@@ -14,6 +14,7 @@ OsClipboardStandIn standInForTheOsClipboard() {
 
 class OsClipboardStandIn extends OsClipboard {
   Uint8List? _picture;
+  String? _words;
 
   /// Whether the clipboard gives nothing when it is asked for the picture it
   /// says it has.
@@ -25,20 +26,36 @@ class OsClipboardStandIn extends OsClipboard {
   @override
   bool get hasPicture => _picture != null;
 
-  /// Another program copies a picture — its PNG file's bytes.
-  void copiedElsewhere(Uint8List picture) => _take(picture);
+  @override
+  bool get hasWords => _words != null;
 
-  /// Another program copies something that is no picture.
-  void textCopiedElsewhere() => _take(null);
+  /// Another program copies a picture — its PNG file's bytes — and [words]
+  /// beside it, as a browser does the picture's address.
+  void copiedElsewhere(Uint8List picture, {String? words}) =>
+      _take(picture, words: words);
 
-  void _take(Uint8List? picture) {
+  /// Another program copies a text.
+  void textCopiedElsewhere([String text = 'nothing of the app\'s']) =>
+      _take(null, words: text);
+
+  /// Another program copies what is neither.
+  void otherCopiedElsewhere() => _take(null);
+
+  void _take(Uint8List? picture, {String? words}) {
     _picture = picture;
+    _words = words;
     change += 1;
     notifyListeners();
   }
 
   /// What this app put on it last, for the others.
   StraightPicture? givenOut;
+
+  /// The words this app put on it last, for the others.
+  String? wordsGivenOut;
+
+  /// How often its text was read.
+  int timesRead = 0;
 
   /// What the clipboard waits for before it takes what it is given.
   Future<void>? takesAfter;
@@ -53,4 +70,17 @@ class OsClipboardStandIn extends OsClipboard {
 
   @override
   Future<Uint8List?> readPicture() async => letsGoOfNothing ? null : _picture;
+
+  @override
+  Future<int?> writeWords(String words) async {
+    wordsGivenOut = words;
+    _take(null, words: words);
+    return change;
+  }
+
+  @override
+  Future<String?> readWords() async {
+    timesRead += 1;
+    return letsGoOfNothing ? null : _words;
+  }
 }

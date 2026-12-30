@@ -2,7 +2,8 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
-import '../../models/layer_effect.dart' show ResolvedLayerEffect;
+import '../../models/layer_effect.dart'
+    show ResolvedLayerEffect, effectsAsTheyAct;
 import '../../services/playback/still_stretches.dart' show stillStretchesOf;
 import '../timeline/timeline_drag_preview.dart'
     show TimelineDragPreview, timelineDragPreviewTrackRowFor;
@@ -62,9 +63,9 @@ class TrackFxOverCuts {
   /// picture (`FramePictures.keyOfStack`).
   int playedAlikeFrom(Cut cut, int frameIndex) =>
       !_effectsAndFx.isCutFxEnabled(cut.id) ||
-          _effectsAndFx
-              .trackEffectsForCut(cut.id)
-              .every((effect) => effect.drawsAlike)
+          effectsAsTheyAct(
+            _effectsAndFx.trackEffectsForCut(cut.id),
+          ).every((effect) => effect.drawsAlike)
       ? stillStretchesOf(cut.layers).startAt(frameIndex)
       : frameIndex;
 

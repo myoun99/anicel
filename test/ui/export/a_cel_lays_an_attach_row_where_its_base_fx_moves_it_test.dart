@@ -121,8 +121,16 @@ void main() {
 
     final cut = session.requireActiveCut;
     parkCold(session.renderCaches.brushFrameStore, {
-      session.brushFrameKeyForCut(cut, paper.id, paperCel.id): inkAt(5, 5),
-      session.brushFrameKeyForCut(cut, sheet.id, sheetCel.id): inkAt(10, 10),
+      session.brushFrameKeyForCut(
+        cut,
+        paper.id,
+        PictureId.first(paperCel.id),
+      ): inkAt(5, 5),
+      session.brushFrameKeyForCut(
+        cut,
+        sheet.id,
+        PictureId.first(sheetCel.id),
+      ): inkAt(10, 10),
     });
     return session;
   }

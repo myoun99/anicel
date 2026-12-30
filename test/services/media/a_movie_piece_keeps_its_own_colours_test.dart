@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:anicel/src/models/project_frame_rate.dart';
+import 'package:anicel/src/services/media/media_byte_source.dart';
 import 'package:anicel/src/services/media/movie_span.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -38,7 +39,7 @@ void main() {
 
     watch.step('cutting the piece');
     final cut = await writeMovieSpan(
-      at('source.mp4'),
+      MediaFileBytes(at('source.mp4')),
       at('piece.mp4'),
       trim: (inFrame: 2, outFrame: 5),
       clock: (

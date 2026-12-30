@@ -99,14 +99,18 @@ void main() {
     final store = session.renderCaches.brushFrameStore;
     final cut = session.requireActiveCut;
     store.storeBakedSurface(
-      session.brushFrameKeyForCut(cut, const LayerId('a'), const FrameId('a-f')),
+      session.brushFrameKeyForCut(
+        cut,
+        const LayerId('a'),
+        const PictureId.first(FrameId('a-f')),
+      ),
       surface((x, _) => x < 16, 0x000000),
     );
     store.storeBakedSurface(
       session.brushFrameKeyForCut(
         cut,
         const LayerId('over'),
-        const FrameId('over-f'),
+        const PictureId.first(FrameId('over-f')),
       ),
       surface((_, _) => true, 0xFF0000),
     );
@@ -124,7 +128,7 @@ void main() {
       session.brushFrameKeyForCut(
         cut,
         const LayerId('a'),
-        const FrameId('a-f'),
+        const PictureId.first(FrameId('a-f')),
       ),
       1,
       width: 16,

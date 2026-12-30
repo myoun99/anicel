@@ -191,7 +191,7 @@ void main() {
       'with its ghosts is keyed by it', () {
     const row = CompositeLayerSignature(
       layerId: LayerId('a'),
-      frameId: FrameId('f2'),
+      pictureId: PictureId.first(FrameId('f2')),
       opacity: 1,
       sourceRevision: 0,
     );

@@ -131,7 +131,11 @@ void main() {
         (all[1], inkTooFarApart(tileSide)),
         (all[2], red(200)),
       ])
-        session.brushFrameKeyForCut(cut, row, drawing): picture,
+        session.brushFrameKeyForCut(
+          cut,
+          row,
+          const PictureId.first(drawing),
+        ): picture,
     });
     return session;
   }

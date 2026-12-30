@@ -22,6 +22,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
 import 'alike_maths.dart';
+import 'let_go.dart';
 import 'place_law.dart';
 import 'point_bounds.dart';
 import 'turn_trig.dart';
@@ -39,15 +40,6 @@ const int _pixels = 2;
 const int _outward = 4;
 const int _nothingPast = 8;
 
-/// What a move is let go of towards: the [sides] the kernel names, from
-/// [first] on or up to [last], whole [over] pixels from the nearest of them —
-/// or, by the middle, that, whole as far from it.
-typedef _LetGo = ({
-  int sides,
-  (double, double) first,
-  (double, double) last,
-  (double, double) over,
-});
 
 final class MovedAbout implements PlaceLaw {
   /// The pixels [moves] holds, read as [how] goes by a table that begins at
@@ -64,7 +56,7 @@ final class MovedAbout implements PlaceLaw {
     int how = 0,
     double on = 0,
     PlaneTurn? along,
-    _LetGo? letGo,
+    LetGo letGo = LetGo.none,
   }) : away = away.ceil() + 1,
        strays = along == null
            ? (away.ceil() + 1, away.ceil() + 1)
@@ -90,7 +82,7 @@ final class MovedAbout implements PlaceLaw {
     int beyond = 1,
     int how = 0,
     int unit = _once,
-    _LetGo? letGo,
+    LetGo letGo = LetGo.none,
   }) : this._(
          start: start,
          each: (_steps / across, _steps / down),
@@ -164,8 +156,8 @@ final class MovedAbout implements PlaceLaw {
     beyond: height < -5 ? (_dropDraws * -height * math.max(across, down)).ceil() : 1,
     away: _dropDraws * height.abs() * math.max(across, down),
     letGo: pinnedTo == null
-        ? null
-        : _towards(pinnedTo, WavePins.allEdges, over: (across, down)),
+        ? LetGo.none
+        : LetGo.towards(pinnedTo, Pinning.allEdges, over: (across, down)),
   );
 
   /// fx Ripple: rings [width] from crest to crest round a centre and [height]
@@ -205,7 +197,7 @@ final class MovedAbout implements PlaceLaw {
     required double width,
     required double degrees,
     required double phase,
-    WavePins pins = WavePins.none,
+    Pinning pins = Pinning.none,
   }) {
     final way = PlaneTurn(degrees);
     final each = _steps / width;
@@ -223,7 +215,7 @@ final class MovedAbout implements PlaceLaw {
         final by = -height / 2 * shape.at(on);
         return (by * way.cos, by * way.sin);
       },
-      letGo: _towards(paper, pins, over: (width, width)),
+      letGo: LetGo.towards(paper, pins, over: (width, width)),
     );
   }
 
@@ -350,7 +342,7 @@ final class MovedAbout implements PlaceLaw {
   final int _unit;
   final double _on;
   final _Told Function(double on) _told;
-  final _LetGo? _letGo;
+  final LetGo _letGo;
 
   /// Where [start] is, for one keyed `at`: farther off than the kernel counts
   /// a pixel it is held where it still is, half a million of them away,
@@ -418,37 +410,6 @@ final class MovedAbout implements PlaceLaw {
     return part * part * (3 - 2 * part);
   }
 
-  /// What is let go of towards the [pins] of [paper]: whole again [over]
-  /// pixels from them, across and down, or half the paper where that is less.
-  static _LetGo? _towards(
-    Rect paper,
-    WavePins pins, {
-    required (double, double) over,
-  }) {
-    final (across, down) = (
-      math.min(over.$1, paper.width / 2),
-      math.min(over.$2, paper.height / 2),
-    );
-    return switch (pins) {
-      WavePins.none => null,
-      WavePins.center => (
-        sides: 256,
-        first: (paper.center.dx - 0.5, paper.center.dy - 0.5),
-        last: (0, 0),
-        over: (math.min(across, down), math.min(across, down)),
-      ),
-      _ => (
-        sides:
-            (pins.left ? 16 : 0) |
-            (pins.top ? 32 : 0) |
-            (pins.right ? 64 : 0) |
-            (pins.bottom ? 128 : 0),
-        first: (paper.left - 0.5, paper.top - 0.5),
-        last: (paper.right - 0.5, paper.bottom - 0.5),
-        over: (across, down),
-      ),
-    };
-  }
 
   /// 🚨MADE WHERE THEY ARE FIRST READ, as `ChannelTables.words` are: a frame
   /// asks a chain how far it reaches many times over, and lays it once.
@@ -458,7 +419,6 @@ final class MovedAbout implements PlaceLaw {
   Uint32List _laid() {
     int parts(double pixels) => (pixels * _parts).round();
     final (left, top, right, bottom) = moves;
-    final let = _letGo;
     final turned = _on - _on.floorToDouble();
     return Uint32List.fromList([
       parts(start.$1),
@@ -471,18 +431,9 @@ final class MovedAbout implements PlaceLaw {
       bottom,
       beyond,
       away,
-      _how | (let?.sides ?? 0),
+      _how | _letGo.sides,
       (turned * _steps * _step).round(),
-      if (let == null)
-        ...List.filled(6, 0)
-      else ...[
-        parts(let.first.$1),
-        parts(let.first.$2),
-        parts(let.last.$1),
-        parts(let.last.$2),
-        (_once / let.over.$1).round(),
-        (_once / let.over.$2).round(),
-      ],
+      ..._letGo.words,
       ..._table(),
     ]);
   }

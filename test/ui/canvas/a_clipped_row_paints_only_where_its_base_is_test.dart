@@ -101,7 +101,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('c'),
       layerId: LayerId('base'),
-      frameId: FrameId('base-1'),
+      pictureId: PictureId.first(FrameId('base-1')),
     );
 
     /// The frame of [nodes] as it stands — the base a stored cel, what

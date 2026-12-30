@@ -199,7 +199,7 @@ class CelLooks {
   /// warmer walked past it — made under the playhead instead (card
   /// a-movie-row-plays-slower-after-twenty-seconds-on-the-galaxy-tab).
   bool _isAMovies(BrushFrameKey cel) =>
-      movieCelOf(store.canonicalKeyOf(cel).frameId) != null;
+      movieCelOf(store.canonicalKeyOf(cel).pictureId.cel) != null;
 
   /// Holds what [looked] read, for this frame and the one after — save a
   /// read that answered nothing for a cel [store] holds at that size

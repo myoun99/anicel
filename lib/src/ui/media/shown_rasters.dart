@@ -195,17 +195,37 @@ class ShownRasters<K extends Object, A extends Object> {
   /// show while another width of it renders. ⛔Not a [use]: a stand-in
   /// stays as old as it was, so it is the first to go once the width asked
   /// for is in.
-  ui.Image? sharpestOf(bool Function(K key) samePicture) {
+  ui.Image? sharpestOf(bool Function(K key) samePicture) => bestOf(
+    (key, _, width, _) => samePicture(key) ? (0, width) : null,
+  );
+
+  /// The held picture that stands highest by [standing] — its tier, and its
+  /// place among those of it —, null where that names none. ⛔Not a [use], as
+  /// no stand-in's is ([sharpestOf]).
+  ui.Image? bestOf(
+    (int tier, int among)? Function(K key, A at, int width, int usedAt)
+    standing,
+  ) {
     _letGoOfTheOldScreens();
-    ui.Image? sharpest;
+    ui.Image? best;
+    var highest = (0, 0);
     for (final MapEntry(:key, value: held) in _held.entries) {
-      if (samePicture(key) &&
-          (sharpest == null || held.image.width > sharpest.width)) {
-        sharpest = held.image;
+      final stands = standing(key, held.at, held.image.width, held.usedAt);
+      if (stands == null) {
+        continue;
+      }
+      if (best == null ||
+          stands.$1 > highest.$1 ||
+          stands.$1 == highest.$1 && stands.$2 > highest.$2) {
+        best = held.image;
+        highest = stands;
       }
     }
-    return sharpest;
+    return best;
   }
+
+  /// What [key]'s picture was made at, null where none is held.
+  A? heldAt(K key) => _held[key]?.at;
 
   /// Whether a render is out right now.
   ///

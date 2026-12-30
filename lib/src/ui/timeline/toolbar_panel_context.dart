@@ -21,6 +21,7 @@ import '../../models/working_panel.dart';
 import '../../native/os_clipboard.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../../services/project_lookup.dart' show layerAnywhereOrNull;
+import '../dialogs/app_confirm_dialog.dart' show showAppNotice;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
 import '../dialogs/unread_cel_window.dart'
@@ -41,6 +42,7 @@ import '../session/what_a_copy_brings.dart' show BringsMedia;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../storyboard_layer_policy.dart' show projectedLayerInHand;
+import '../text/app_strings.dart' show AppText;
 
 /// B8 (2026-08-17): 상단 버튼의 패널 스코프 — the shared toolbar's layer,
 /// frame, shared and fx verbs dispatch AGAINST THE PANEL THEY ARE PRESSED
@@ -196,6 +198,12 @@ abstract class ToolbarPanelContext {
   bool get pastesOutsidePicture;
   void pasteTheOutsidePicture();
 
+  /// Whether the text copied elsewhere may hold what an independent paste
+  /// here puts down ([AppClipboard.words]), and what reads it: then the hand
+  /// holds it, or has what it had.
+  bool get mayPasteWords;
+  Future<void> readTheWords();
+
   bool get canPasteLinkedFrame;
   void pasteLinkedFrame();
 
@@ -299,7 +307,8 @@ extension ToolbarSharedPresses on ToolbarPanelContext {
 
   /// ⚠️Which was copied last is asked as it is PRESSED: the button is built
   /// again when it lights or dims, and it stays lit from a copy of the app's
-  /// to one made elsewhere after it.
+  /// to one made elsewhere after it. Text copied elsewhere is read first, and
+  /// what the hand holds after that is put down.
   void Function()? get pasteIndependentPress {
     if (!canPasteIndependentFrame) {
       return null;
@@ -310,8 +319,28 @@ extension ToolbarSharedPresses on ToolbarPanelContext {
       reaches: () => (blocks: drawingsPasted, ahead: null),
       holding: () => independentPasteAhead,
     );
-    return () =>
-        pastesOutsidePicture ? pasteTheOutsidePicture() : pasteTheBoard();
+    return () {
+      if (pastesOutsidePicture) {
+        pasteTheOutsidePicture();
+      } else if (mayPasteWords) {
+        unawaited(_pasteOnceRead(pasteTheBoard));
+      } else {
+        pasteTheBoard();
+      }
+    };
+  }
+
+  Future<void> _pasteOnceRead(void Function() pasteTheBoard) async {
+    await readTheWords();
+    if (canPasteIndependentFrame) {
+      pasteTheBoard();
+    } else if (waitIn case final context? when context.mounted) {
+      await showAppNotice(
+        context,
+        title: AppText.strings.commonNotice,
+        message: AppText.strings.clipboardHoldsNoCopy,
+      );
+    }
   }
 
   void Function()? get pasteLinkedPress =>
@@ -668,6 +697,14 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
     null => false,
   };
 
+  /// Effects are what words hold, so where those are put down.
+  @override
+  bool get mayPasteWords =>
+      session.appClipboard.words.mayHold && effectChainHolder != null;
+
+  @override
+  Future<void> readTheWords() => session.appClipboard.takeWhatTheWordsHold();
+
   @override
   bool get pastesOutsidePicture => session.appClipboard.outside.inHand;
 
@@ -690,7 +727,9 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   @override
   bool get canPasteIndependentFrame => pastesOutsidePicture
       ? canPasteOutsidePicture(session)
-      : _pastesCuts
+      : mayPasteWords || _canPasteTheBoard;
+
+  bool get _canPasteTheBoard => _pastesCuts
       ? session.cutClipboard.canPaste
       : _pastesRows
       ? session.layerClipboard.canPasteRows
@@ -1257,7 +1296,9 @@ class StoryboardToolbarPanelContext
 
   @override
   bool canAddLayerOfKind(LayerKind kind) =>
-      kind == LayerKind.se && session.layerStack.canAddLayerOfKind(kind);
+      (kind == LayerKind.se ||
+          (kind == LayerKind.folder && session.laneVerbs.folderIsOfEffects)) &&
+      session.layerStack.canAddLayerOfKind(kind);
 
   @override
   void addLayerOfKind(LayerKind kind) {

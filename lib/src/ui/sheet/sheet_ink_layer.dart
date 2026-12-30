@@ -1395,7 +1395,7 @@ class _SheetInkLayerState extends State<SheetInkLayer> {
       key: ValueKey<String>('${widget.keyPrefix}-ink-${window.id}'),
       celNow: () => widget.sessionStateFor(window).canvasState.currentSurface,
       layerId: window.key.layerId,
-      frameId: window.key.frameId,
+      pictureId: window.key.pictureId,
       inputSettings: () => widget.brushToolState.value.toInputSettings(),
       viewport: window.inkViewport(widget.viewport),
       selectionNow: () => keeps,

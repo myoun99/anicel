@@ -274,7 +274,11 @@ void main() {
       final before = s.layerStack.celTintRevision.value;
 
       s.renderCaches.brushFrameStore.storeBakedSurface(
-        s.brushFrameKeyForCut(s.activeCutOrNull!, layer.id, frameId),
+        s.brushFrameKeyForCut(
+          s.activeCutOrNull!,
+          layer.id,
+          PictureId.first(frameId),
+        ),
         surfaceWithInk(),
       );
       expect(s.layerStack.celHasContentForLayer(layer, 0), isTrue);
@@ -303,7 +307,7 @@ void main() {
 
       expect(s.layerStack.celHoldsAPicture(away, row, cel), isFalse);
       s.renderCaches.brushFrameStore.storeBakedSurface(
-        s.brushFrameKeyForCut(away, row, cel),
+        s.brushFrameKeyForCut(away, row, PictureId.first(cel)),
         surfaceWithInk(),
       );
       expect(s.layerStack.celHoldsAPicture(away, row, cel), isTrue);
@@ -487,7 +491,7 @@ void main() {
         s.brushFrameKeyForCut(
           s.activeCutOrNull!,
           layer.id,
-          layer.frames.single.id,
+          PictureId.first(layer.frames.single.id),
         ),
         surfaceWithInk(),
       );
@@ -514,7 +518,7 @@ void main() {
       final key = s.brushFrameKeyForCut(
         s.activeCutOrNull!,
         layer.id,
-        layer.frames.single.id,
+        PictureId.first(layer.frames.single.id),
       );
       store.storeBakedSurface(key, surfaceWithInk());
       final before = s.layerStack.celTintRevision.value;
@@ -535,7 +539,7 @@ void main() {
       final key = s.brushFrameKeyForCut(
         s.activeCutOrNull!,
         layer.id,
-        layer.frames.single.id,
+        PictureId.first(layer.frames.single.id),
       );
 
       var bumps = 0;
@@ -593,7 +597,7 @@ void main() {
         final key = s.brushFrameKeyForCut(
           s.activeCutOrNull!,
           layer.id,
-          layer.frames.single.id,
+          PictureId.first(layer.frames.single.id),
         );
         s.setCanvasStroke(StrokeInFlight.paints);
         return (s: s, layer: layer, key: key);
@@ -657,7 +661,7 @@ void main() {
         final other = s.brushFrameKeyForCut(
           s.activeCutOrNull!,
           layer.id,
-          const FrameId('another-cel'),
+          const PictureId.first(FrameId('another-cel')),
         );
 
         // One announcement for both — a batch, as an undo restores a cut.

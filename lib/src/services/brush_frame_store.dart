@@ -182,7 +182,7 @@ final class CelUnreadableNow implements Exception {
   @override
   String toString() =>
       'CelUnreadableNow: the picture of ${cel.layerId.value}/'
-      '${cel.frameId.value} would not read this moment from the '
+      '${cel.pictureId.value} would not read this moment from the '
       '${keptIn.name} (${why.name})';
 }
 
@@ -232,7 +232,7 @@ class BrushFrameStore {
   /// of the frame that shows it ([CelShells.layAhead]) — a cel an import
   /// has made and not landed yet, one of many that come up in one frame:
   /// what that frame finds there it does not put there.
-  void layAhead(BitmapSurface surface, {required (LayerId, FrameId) cel}) =>
+  void layAhead(BitmapSurface surface, {required (LayerId, PictureId) cel}) =>
       _celShells.layAhead(surface, cel: cel);
 
   /// What a look was handed of a cel's kept bytes, thawed for it
@@ -925,7 +925,7 @@ class BrushFrameStore {
   BrushFrameDrawingState? frameOrNull(BrushFrameKey key) {
     final canonical = _canonicalize(key);
     return _frames[canonical] ??
-        (movieCelOf(canonical.frameId) == null
+        (movieCelOf(canonical.pictureId.cel) == null
             ? null
             : getOrCreateFrame(canonical));
   }
@@ -4019,7 +4019,7 @@ class BrushFrameStore {
     // A MOVIE cel has a picture before it is decoded. Answering "empty"
     // would let the display cache bank a blank stand-in as VALID — and a
     // valid cache is exactly what stops anyone looking again.
-    if (movieCelOf(key.frameId) != null) {
+    if (movieCelOf(key.pictureId.cel) != null) {
       return true;
     }
     final baked = _bakedSurfaces[key];
@@ -4139,15 +4139,43 @@ class BrushFrameStore {
   /// the budget is still exceeded — work stored while it ran, or that it
   /// could not cool yet.
   late final _cooling = OnePassAtATime(
-    // The length guard both mirrors the loop's never-cool-the-last-hot rule
-    // and keeps the next pass from spinning when the one remaining cel alone
-    // exceeds the budget.
-    due: () =>
-        !_coolingStoodDown &&
-        _hotWeights.bytes > hotCelByteBudget &&
-        _bakedSurfaces.length > 1,
+    due: () => !_coolingStoodDown && _nextToCool() != null,
     pass: _coolAPass,
   );
+
+  /// The hot cel the cooling takes next — the least recently used — or null
+  /// where it has none to take: the budget holds, or what is left of the hot
+  /// cels is none of its.
+  ///
+  /// The most recently used never is — the one being painted must not thrash
+  /// even if it alone exceeds the budget. 🚨NOR ONE A CANVAS STANDS ON, once
+  /// it is kept ([_mayLeave]): past the budget it is parked as any other, and
+  /// the rest its park asks for lets its bytes go. ↩️It was cooled till
+  /// 2026-12-20, and what a frame holds from drawing to drawing is what was
+  /// used longest ago: hot no more, its slots were a full pool's to let go
+  /// (`TilesStoodOn`), and a stroke's next step read the whole cel again on
+  /// the thread that draws. 🔬The Surface, S5_BA cut 352 at the lowest
+  /// allowance: 7 strokes of 18 held one frame 51 to 77 ms so, and none at
+  /// the allowance it comes with (card
+  /// a-stroke-stalls-a-tenth-of-a-second-at-the-lowest-allowance).
+  BrushFrameKey? _nextToCool() {
+    if (_hotWeights.bytes <= hotCelByteBudget) {
+      return null;
+    }
+    final stood = _stoodOn();
+    for (final key in _bakedSurfaces.keys.take(_bakedSurfaces.length - 1)) {
+      if (_kept(key) == null || !stood.contains(key)) {
+        return key;
+      }
+    }
+    return null;
+  }
+
+  /// Whether the hot cel [key] may go from here: kept, and no canvas stands
+  /// on it now — what a park is asked again once it is made, the canvas free
+  /// to have come to the cel meanwhile.
+  bool _mayLeave(BrushFrameKey key) =>
+      _kept(key) != null && !_stoodOn().contains(key);
 
   /// Completes when no cooling pass is running (tests).
   Future<void> drainCooling() => _cooling.settled();
@@ -4230,8 +4258,7 @@ class BrushFrameStore {
   /// • A「save at maximum compression」cannot be a flag on the save: the
   ///   cold and file-ref tiers hand over bytes that were compressed here,
   ///   minutes earlier, at zstd's one level (native/compress's `compress`).
-  /// The most recently used cel never cools — the one being painted or
-  /// displayed must not thrash even if it alone exceeds the budget.
+  /// Which goes next is [_nextToCool]'s.
   ///
   /// ⛔Not the shared LRU (board every-bounded-cache-is-one-lru — decided
   /// on storyboard-thumbnails-let-go-by-the-one-order, 2026-10-16): the
@@ -4240,9 +4267,7 @@ class BrushFrameStore {
   /// down — a cache that lets go the moment it is over its limit cannot
   /// keep that order. A third cache of this shape is when to share one.
   Future<void> _coolLoop() async {
-    while (_hotWeights.bytes > hotCelByteBudget &&
-        _bakedSurfaces.length > 1) {
-      final key = _bakedSurfaces.keys.first;
+    for (var key = _nextToCool(); key != null; key = _nextToCool()) {
       // 🚨★★★**PARK IT BEFORE LETTING GO OF IT.** These bytes are
       // UNSAVED — the archive does not hold them — so the order here is
       // the difference between over budget and a lost drawing. The old
@@ -4257,7 +4282,7 @@ class BrushFrameStore {
       }
       // Not one a donation came to while it was pressed: that one is
       // hot, unkept, and last in the line.
-      if (_kept(key) != null) {
+      if (_mayLeave(key)) {
         _coolTheKept(key);
       }
     }
@@ -4528,7 +4553,7 @@ class BrushFrameStore {
     // its park asked for ([_aRestLetsItsBytesGo]); of another none stay:
     // its shell where the engine holds its tiles, which the cooling leaves
     // the looks.
-    if (_kept(key) != null && !_stoodOn().contains(key)) {
+    if (_mayLeave(key)) {
       _becomesItsShell(key);
       _coolTheKept(key);
     }
@@ -5430,7 +5455,7 @@ class BrushFrameStore {
     );
     // A movie cel's picture already lives in the movie tier; banking a copy
     // per position would hold a whole take here with nothing to let it go.
-    if (movieCelOf(key.frameId) != null) {
+    if (movieCelOf(key.pictureId.cel) != null) {
       return cache;
     }
     _putDisplayCache(key, cache);

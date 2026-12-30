@@ -21,6 +21,9 @@ bool windowsClipboardHasPicture() {
       (clipboard.has(clipboard.png) != 0 || clipboard.has(_cfDib) != 0);
 }
 
+/// Whether text stands on the Windows clipboard, asked without opening it.
+bool windowsClipboardHasWords() => _clipboard?.has(_cfUnicodeText) == 1;
+
 /// The picture on the Windows clipboard, as it was put there: a PNG file's
 /// bytes, or a packed DIB's (`CF_DIB` — its header, its colours, its
 /// pixels). Null where there is none, or where another program held the
@@ -73,8 +76,9 @@ int? putPictureOnWindowsClipboard({
   return clipboard.change();
 }
 
-/// `CF_DIB` (winuser.h).
+/// `CF_DIB` and `CF_UNICODETEXT` (winuser.h).
 const int _cfDib = 8;
+const int _cfUnicodeText = 13;
 
 /// How often the clipboard is asked for while another program has it open,
 /// and how long between two — half a second in all: a program keeps it for

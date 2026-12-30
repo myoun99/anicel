@@ -206,7 +206,7 @@ Future<_Left> _onPanel(
     s.brushFrameKeyForCut(
       s.requireActiveCut,
       const LayerId('conte'),
-      const FrameId('conte-0'),
+      const PictureId.first(FrameId('conte-0')),
     ),
   );
   var red = 20;

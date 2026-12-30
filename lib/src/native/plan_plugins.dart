@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../models/bitmap_tile.dart';
+import '../models/canvas_size.dart';
 import '../models/fx_plugin_run.dart';
 import '../models/layer_effect.dart';
 import '../models/tile_coord.dart';
@@ -203,6 +204,7 @@ final class EngineFxPluginInput implements PluginStepInput {
     this.read, {
     required this.picture,
     required this.paperOnTheGrid,
+    required this.paper,
   });
 
   final GpuChainRead read;
@@ -212,6 +214,9 @@ final class EngineFxPluginInput implements PluginStepInput {
 
   @override
   final (int, int) paperOnTheGrid;
+
+  @override
+  final CanvasSize paper;
 
   @override
   void free() => read.free();

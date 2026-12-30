@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pixel_verb_subject.dart';
@@ -148,9 +149,13 @@ void main() {
     final firstCut = cuts.firstWhere((cut) => cut.layers.byId(first) != null);
     final keys = [
       for (final cel in firstCut.layers.byId(first)!.frames)
-        s.brushFrameKeyForCut(firstCut, first, cel.id),
+        s.brushFrameKeyForCut(firstCut, first, PictureId.first(cel.id)),
       for (final cel in s.layers.firstWhere((row) => row.id == second).frames)
-        s.brushFrameKeyForCut(s.requireActiveCut, second, cel.id),
+        s.brushFrameKeyForCut(
+          s.requireActiveCut,
+          second,
+          PictureId.first(cel.id),
+        ),
     ];
     for (final key in keys.where((key) => key.cutId == firstCut.id)) {
       s.pixelEditing.coordinator!.restoreSurfaceSnapshot(

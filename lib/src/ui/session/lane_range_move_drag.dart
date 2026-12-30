@@ -56,7 +56,11 @@ class LaneRangeMoveDragVerbs {
     // on the open cut, and with no cut open there is nothing for them to
     // live on.
     if (layer == null ||
-        rowWearsBaseComposite(_project.repository.requireProject(), layer) ||
+        rowWearsBaseComposite(
+          _project.repository.requireProject(),
+          layer,
+          standing: _project.activeCutId,
+        ) ||
         (layer.kind == LayerKind.camera && _project.activeCutOrNull == null)) {
       return false;
     }

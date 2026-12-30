@@ -30,7 +30,8 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/app_shortcuts.dart';
-import '../../helpers/panel_finders.dart' show visibleCanvasPoint;
+import '../../helpers/panel_finders.dart'
+    show frameOneToOne, visibleCanvasPoint;
 
 void main() {
   /// The editor with a stroke on the current frame, the select tool up, and
@@ -46,6 +47,9 @@ void main() {
     final area = tester.widget<EditorCanvasArea>(find.byType(EditorCanvasArea));
     final session = area.session;
     final commands = area.canvasSelectionCommands!;
+    // This small window's panels leave the whole paper a strip the stroke
+    // would miss, onto the pasteboard — where no region of the canvas is.
+    frameOneToOne(session);
 
     session.createDrawingAtCurrentFrame();
     await tester.pumpAndSettle();

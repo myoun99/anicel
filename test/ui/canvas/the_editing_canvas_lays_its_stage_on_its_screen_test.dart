@@ -27,6 +27,8 @@ import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 
+import '../../helpers/panel_finders.dart' show frameOneToOne;
+
 /// 🚨THE EDITING CANVAS LAYS ITS STAGE'S PLANES ON ITS SCREEN, with its
 /// picture (`stagePlaneParts`, card the-stage-planes-on-one-rasteriser) —
 /// the pasteboard where it is, an absent plane's checkerboard where that
@@ -40,8 +42,8 @@ void main() {
   const otherArgb = 0xFFE020C0;
   const paperArgb = 0xFF00FF00;
 
-  /// A canvas small on the panel — unframed, one of its pixels to one of
-  /// the display's —: its pasteboard round it on the screen, the backdrop
+  /// A canvas small on the panel — one of its pixels to one of the
+  /// display's ([frameOneToOne]) —: its pasteboard round it on the screen, the backdrop
   /// past the pasteboard's wall.
   EditorSessionManager aCanvas() {
     final s = EditorSessionManager(
@@ -83,6 +85,7 @@ void main() {
     s.projectSettings.setProjectBackground(
       const ProjectBackground.color(paperArgb),
     );
+    frameOneToOne(s);
     return s;
   }
 

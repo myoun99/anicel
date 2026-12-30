@@ -1,0 +1,17 @@
+{
+  "spec": 2,
+  "id": "com.example.ripple",
+  "name": "Ripple",
+  "vendor": "Anicel SDK example",
+  "version": "1.0.0",
+  "can": ["gpu"],
+  "params": [
+    {"id": "center", "kind": "point", "label": "Center"},
+    {"id": "height", "kind": "number", "label": "Height",
+     "default": 12, "min": 0, "max": 200},
+    {"id": "wave", "kind": "number", "label": "Ring width",
+     "default": 80, "min": 1, "max": 4000},
+    {"id": "turn", "kind": "angle", "label": "Phase",
+     "default": 0, "min": -3600, "max": 3600}
+  ]
+}

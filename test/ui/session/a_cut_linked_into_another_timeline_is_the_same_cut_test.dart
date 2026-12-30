@@ -69,7 +69,7 @@ void main() {
   /// The picture of cel [cel] on [cut]'s first row, as [s] reads it there.
   BitmapSurface? pictureOf(EditorSessionManager s, Cut cut, FrameId cel) =>
       s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        s.brushFrameKeyForCut(cut, cut.layers.first.id, cel),
+        s.brushFrameKeyForCut(cut, cut.layers.first.id, PictureId.first(cel)),
       );
 
   /// Stands on the 동기컷 [made] in the open timeline, on its first row,
@@ -193,12 +193,16 @@ void main() {
     final cel = drawn.layers.first.frames.last.id;
     final store = s.renderCaches.brushFrameStore;
     final picture = store.bakedSurfaceOrNull(
-      s.brushFrameKeyForCut(drawn, drawn.layers.first.id, cel),
+      s.brushFrameKeyForCut(drawn, drawn.layers.first.id, PictureId.first(cel)),
     );
     expect(picture, isNotNull, reason: '⛔전제: a drawing');
     expect(
       store.bakedSurfaceOrNull(
-        s.brushFrameKeyForCut(source, source.layers.first.id, cel),
+        s.brushFrameKeyForCut(
+          source,
+          source.layers.first.id,
+          PictureId.first(cel),
+        ),
       ),
       same(picture),
     );
@@ -496,7 +500,7 @@ void main() {
           .expand((track) => track.cuts)
           .singleWhere((cut) => cut.id == id);
       return s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        s.brushFrameKeyForCut(cut, rows[id]!, cel),
+        s.brushFrameKeyForCut(cut, rows[id]!, PictureId.first(cel)),
       );
     }
 
@@ -857,7 +861,7 @@ void main() {
           .expand((track) => track.cuts)
           .singleWhere((placed) => placed.id == cut);
       return s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-        s.brushFrameKeyForCut(there, row, cel),
+        s.brushFrameKeyForCut(there, row, PictureId.first(cel)),
       );
     }
 

@@ -104,10 +104,10 @@ void main() {
     final tile = landed(tileOf(7), 9);
     // Let go behind the ledger: the pool refuses a read of a slot not held.
     expect(ledger.pool.release(ledger.slotOf(tile)!), isTrue);
-    var readHere = 0;
-    EngineTileLedger.debugBeforeRead = (_) => readHere += 1;
+    var asked = 0;
+    EngineTileLedger.debugBeforeRead = (_) => asked += 1;
 
     await expectLater(readOf([tile]), throwsA(isA<GpuReadFailed>()));
-    expect(readHere, 0, reason: 'a read here waits for the GPU');
+    expect(asked, 1, reason: 'a second would be a read here, waited for');
   });
 }

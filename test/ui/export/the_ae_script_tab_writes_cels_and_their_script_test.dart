@@ -177,7 +177,11 @@ void main() {
     final store = session.renderCaches.brushFrameStore;
     void put(String row, String cel, BitmapSurface pixels) =>
         store.storeBakedSurface(
-          session.brushFrameKeyForCut(cut, LayerId(row), FrameId(cel)),
+          session.brushFrameKeyForCut(
+            cut,
+            LayerId(row),
+            PictureId.first(FrameId(cel)),
+          ),
           pixels,
         );
     put('a', 'a1', dot(black, 1, 1));
@@ -368,7 +372,7 @@ void main() {
       session.brushFrameKeyForCut(
         session.cutById(cutId)!,
         const LayerId('s'),
-        const FrameId('s1'),
+        const PictureId.first(FrameId('s1')),
       ),
       dot(black, 3, 3),
     );
@@ -419,7 +423,7 @@ void main() {
         session.brushFrameKeyForCut(
           session.cutById(cutId)!,
           const LayerId('s'),
-          FrameId(cel),
+          PictureId.first(FrameId(cel)),
         ),
         dot(black, at, at),
       );

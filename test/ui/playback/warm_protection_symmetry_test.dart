@@ -94,7 +94,7 @@ void main() {
           s.brushFrameKeyForCut(
             s.requireActiveCut,
             const LayerId('layer'),
-            cel,
+            PictureId.first(cel),
           ),
           canvasSize: canvasSize,
           at: corner,

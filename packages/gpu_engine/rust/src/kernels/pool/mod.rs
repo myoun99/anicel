@@ -377,8 +377,9 @@ impl Bounds {
     }
 
     /// These, the pool's own line set aside — what a fold's page is
-    /// made within (`folded.rs`, `Pool::folded_page_to_come`): the
-    /// budget still.
+    /// made within (`folded.rs`, `Pool::folded_page_to_come`), and the
+    /// page ahead of a pool past that line already
+    /// ([`Pool::stands_past_its_line`]): the budget still.
     fn past_its_line(self) -> Self {
         Self { most_bytes: u64::MAX, ..self }
     }
@@ -1319,13 +1320,23 @@ impl Pool {
     /// within its bytes ([`Pool::within_its_bytes`]) — its own numbers,
     /// whatever thread asks. Full where it may not, and a page made ahead
     /// goes there ([`Pool::let_the_page_ahead_go`]): one it can take no
-    /// more.
+    /// more — but past its line, where it can
+    /// ([`Pool::stands_past_its_line`]).
     fn place_of_a_page_more(&self, engine: &Engine) -> Result<Option<usize>, Full> {
         let place = self.next_page().ok().filter(|_| self.within_its_bytes(self.page_bytes()));
-        if place.is_none() {
+        if place.is_none() && !self.stands_past_its_line() {
             self.let_the_page_ahead_go(engine);
         }
         place.ok_or(Full)
+    }
+
+    /// Whether the pages made hold more than the pool may make
+    /// ([`Pool::set_most_bytes`]): its store lifted that line for tiles it
+    /// had to place and set it back, and lifts it again for the next ones
+    /// it can make no room for (the app's ledger, `_shortAsRoomIsMade`).
+    /// So the pool's next page comes whatever its line says.
+    fn stands_past_its_line(&self) -> bool {
+        self.bytes() > self.most_bytes
     }
 
     /// Whether less than half a page is free on the pages of tiles made —
@@ -1371,6 +1382,16 @@ impl Pool {
     /// 12-14), this page the likeliest share of it. Past the first, one is
     /// made once the pool is half a page from needing it, and none past the
     /// bytes it may make — a pool at its line keeps none.
+    ///
+    /// 🔬BUT ONE THAT STANDS PAST ITS LINE HAS ITS NEXT MADE AHEAD TOO
+    /// (2026-12-29, card the-tile-pool-past-its-line-makes-each-page-with-
+    /// the-screen-waiting): its store had to lift the line for a page
+    /// ([`Pool::stands_past_its_line`]), and each page after it was made
+    /// with the screen waiting — the Surface, a .clip of 194 layers opened
+    /// where the tiles' line was under a page: six of them, 16 to 22 ms
+    /// each (저장). What it costs is what a pool within its line has: a
+    /// page more than its books say, here while the hand works — a rest
+    /// lets it go ([`Pool::rooms_on_the_page_ahead`]).
     /// ⏳Half a page is my number, not measured against how fast a pass
     /// fills one. ⛔Not counted in [`Pool::bytes`]: the books count a page
     /// once a store takes it, and the pages' thread makes this one in its
@@ -1386,11 +1407,16 @@ impl Pool {
     /// on a thread of its own it is asked where a slot is taken
     /// ([`Pool::fresh`]).
     pub(crate) fn make_a_page_ahead(&mut self, engine: &Engine) {
-        if self.place_of_a_page_more(engine).is_err() || !self.half_a_page_from_its_next() {
+        let bounds = match self.place_of_a_page_more(engine) {
+            Ok(_) => self.bounds(),
+            Err(Full) if self.stands_past_its_line() => self.bounds().past_its_line(),
+            Err(Full) => return,
+        };
+        if !self.half_a_page_from_its_next() {
             return;
         }
         let page = ("pool page", self.page_bytes());
-        self.ahead.asked_of(engine, page, (self.bounds(), page.1), || ());
+        self.ahead.asked_of(engine, page, (bounds, page.1), || ());
     }
 
     /// Lets the page made ahead go, on the pages' thread — where pages are

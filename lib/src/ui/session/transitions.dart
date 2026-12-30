@@ -14,6 +14,8 @@ import '../../models/storyboard_timeline_layout.dart';
 import '../../models/track_transitions.dart';
 import '../../models/cut_camera.dart';
 import '../../models/cut_id.dart';
+import '../../models/cut_position.dart' show cutPositionOnCurrentTimeline;
+import '../../models/project.dart';
 import '../../services/commands/track_transition_commands.dart';
 import '../../services/project_tree_editor.dart' show updateTrackById;
 import '../timeline/instruction_span_editing.dart';
@@ -132,7 +134,7 @@ class Transitions {
   }
 
   /// Where the open cut stands on the active track as a drag in flight
-  /// lays the cuts ([_activeCutsLaid]) — its place, its end and
+  /// lays the cuts ([_projectShown]) — its place, its end and
   /// the track frame its own frame 0 shows — or null with no cut open
   /// there. Every answer that reads [activeTrackTransitionRowShown] against
   /// the cut reads it against this: a cut's trim or move carries the spans
@@ -141,32 +143,33 @@ class Transitions {
   /// (transitions-follow-a-cut-drag-live).
   ({int start, int end, int mediaStart})? get activeCutPlaceShown {
     final cutId = _project.activeCutId;
-    for (final placed in _activeCutsLaid) {
-      if (placed.cutId == cutId) {
-        final lead = cutTransitionHandles(
-          cutStart: placed.startFrame,
-          cutEnd: placed.endFrame,
-          spans: activeTrackTransitionSpans,
-        ).head;
-        return (
-          start: placed.startFrame,
-          end: placed.endFrame,
-          mediaStart: placed.startFrame - lead,
-        );
-      }
+    final place = cutId == null
+        ? null
+        : cutPositionOnCurrentTimeline(_projectShown, cutId);
+    if (place == null) {
+      return null;
     }
-    return null;
+    final start = place.startFrame;
+    final end = start + place.cut.duration;
+    final lead = cutTransitionHandles(
+      cutStart: start,
+      cutEnd: end,
+      spans: activeTrackTransitionSpans,
+    ).head;
+    return (start: start, end: end, mediaStart: start - lead);
   }
 
-  /// The active track's cuts where a drag in flight lays them: read off the
-  /// project every view of that step shows ([projectWithTimelineDragPreview]).
+  /// The project as every view of a drag's step shows it
+  /// ([projectWithTimelineDragPreview]).
+  Project get _projectShown => projectWithTimelineDragPreview(
+    _project.repository.requireProject(),
+    _dragPreview.value,
+  );
+
+  /// The active track's cuts where a drag in flight lays them
+  /// ([_projectShown]).
   Iterable<StoryboardTimelineLayoutEntry> get _activeCutsLaid => layoutOfTrack(
-    buildStoryboardTimelineLayout(
-      projectWithTimelineDragPreview(
-        _project.repository.requireProject(),
-        _dragPreview.value,
-      ),
-    ),
+    buildStoryboardTimelineLayout(_projectShown),
     _selection.activeTrack.id,
   );
 

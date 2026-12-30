@@ -7,7 +7,7 @@ import 'after_frame_once.dart';
 import 'bitmap_tile_image_cache.dart';
 
 /// A cel as a canvas names it — the scope its painter already uses.
-typedef ShownCel = (LayerId, FrameId);
+typedef ShownCel = (LayerId, PictureId);
 
 /// One surface of one cel.
 typedef CelSurface = (BrushFrameKey, BitmapSurface);

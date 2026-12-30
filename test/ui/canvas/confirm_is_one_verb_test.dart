@@ -110,7 +110,7 @@ void main() {
         trackId: const TrackId('cv-track'),
         cutId: cut,
         layerId: cut == cutId ? layerId : otherLayerId,
-        frameId: frameId,
+        pictureId: PictureId.first(frameId),
       );
 
   EditorWorkspace workspaceOf(WidgetTester tester) =>
@@ -186,6 +186,9 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: project())),
     );
+    // This small window's panels leave the whole paper a strip a stroke
+    // and the bucket would miss, onto the pasteboard.
+    frameOneToOne(sessionOf(tester));
     await tester.pumpAndSettle();
   }
 

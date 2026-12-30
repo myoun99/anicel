@@ -14,7 +14,6 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/sound_preset.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -245,13 +244,27 @@ void main() {
         AppText.strings.fxSettings,
       ],
     );
-    // With no preset of the device's (I-224), its rule and the window's
-    // row stand after the app's own.
+    // With no preset of the device's (I-224), its rule, the window's row and
+    // another project's stand after the app's own.
     expect(keysOf(levelOf(list, 'fx-presets')), [
-      for (final preset in SoundPreset.values)
-        'add-sound-preset-${preset.jsonValue}',
+      'add-app-preset-dialogue',
+      'add-app-preset-music',
+      'add-app-preset-soundEffects',
+      'add-app-preset-ambience',
+      '—',
+      'add-app-preset-transmittedLight',
+      'add-app-preset-diffusion',
+      'add-app-preset-evening',
+      'add-app-preset-night',
+      'add-app-preset-underwater',
+      'add-app-preset-flashback',
+      'add-app-preset-film',
+      'add-app-preset-comic',
+      'add-app-preset-focusLines',
+      'add-app-preset-withoutWhite',
       '—',
       'fx-preset-manage',
+      'effects-from-project',
     ]);
     expect(keysOf(levelOf(list, 'fx-of-sound')), [
       'add-effect-equalizer',
@@ -308,6 +321,7 @@ void main() {
           'add-effect-minimax',
           'add-effect-setMatte',
           'add-effect-shiftChannels',
+          'add-effect-solidComposite',
         ],
         'fx-category-colorCorrection': [
           'add-effect-blackAndWhite',
@@ -317,12 +331,15 @@ void main() {
           'add-effect-channelMixer',
           'add-effect-colorBalance',
           'add-effect-colorBalanceHls',
+          'add-effect-curves',
           'add-effect-exposure',
           'add-effect-gammaPedestalGain',
+          'add-effect-gradientMap',
           'add-effect-hueSaturation',
           'add-effect-leaveColor',
           'add-effect-levels',
           'add-effect-photoFilter',
+          'add-effect-selectiveColor',
           'add-effect-tint',
           'add-effect-tritone',
           'add-effect-vibrance',
@@ -332,22 +349,31 @@ void main() {
           'add-effect-cornerPin',
           'add-effect-displacementMap',
           'add-effect-magnify',
+          'add-effect-meshWarp',
           'add-effect-mirror',
           'add-effect-offset',
           'add-effect-opticsCompensation',
           'add-effect-polarCoordinates',
           'add-effect-ripple',
           'add-effect-spherize',
+          'add-effect-transform',
+          'add-effect-turbulentDisplace',
           'add-effect-twirl',
+          'add-effect-warp',
           'add-effect-waveWarp',
         ],
         'fx-category-generate': [
           'add-effect-fourColorGradient',
+          'add-effect-beam',
+          'add-effect-cellPattern',
           'add-effect-checkerboard',
           'add-effect-circle',
+          'add-effect-ellipse',
           'add-effect-fill',
+          'add-effect-focusLines',
           'add-effect-gradientRamp',
           'add-effect-grid',
+          'add-effect-speedLines',
         ],
         'fx-category-keying': [
           'add-effect-linearColorKey',
@@ -359,7 +385,11 @@ void main() {
           'add-effect-matteChoker',
           'add-effect-simpleChoker',
         ],
-        'fx-category-noiseAndGrain': ['add-effect-median', 'add-effect-noise'],
+        'fx-category-noiseAndGrain': [
+          'add-effect-fractalNoise',
+          'add-effect-median',
+          'add-effect-noise',
+        ],
         'fx-category-perspective': [
           'add-effect-bevelAlpha',
           'add-effect-bevelEdges',
@@ -371,11 +401,14 @@ void main() {
           'add-effect-emboss',
           'add-effect-findEdges',
           'add-effect-glow',
+          'add-effect-halftone',
           'add-effect-mosaic',
           'add-effect-motionTile',
           'add-effect-posterize',
-          'add-effect-threshold',
+          'add-effect-roughenEdges',
           'add-effect-texturize',
+          'add-effect-threshold',
+          'add-effect-vignette',
         ],
         'fx-category-text': ['add-effect-celNumber'],
         'fx-category-transition': [
@@ -399,7 +432,7 @@ void main() {
           'add-effect-${kind.jsonValue}',
       ]),
     );
-    expect(entryOf(session, 'add-sound-preset-dialogue').enabled, isFalse);
+    expect(entryOf(session, 'add-app-preset-dialogue').enabled, isFalse);
     expect(entryOf(session, 'add-effect-equalizer').enabled, isFalse);
     expect(entryOf(session, 'add-effect-blur').enabled, isTrue);
   });

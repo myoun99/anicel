@@ -1,4 +1,5 @@
 import '../../models/camera_work_marks.dart' show CameraPathLook;
+import '../../models/effect_layouts.dart' show lanesUnder;
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/transform_track.dart' show TransformTrack, laneWalksAPath;
@@ -52,11 +53,10 @@ List<String> canvasPathLanesOn(String laneId, List<LayerEffect> effects) {
   return [
     for (final effect in effects)
       if (effect.id == address.effectId)
-        for (final lane in effect.lanes)
-          if ((address.parameterId ?? lane) == lane)
-            if (effectLaneId(effect.id, lane) case final id
-                when effectLaneWalksAPath(effects, id))
-              id,
+        for (final lane in lanesUnder(effect, address.parameterId))
+          if (effectLaneId(effect.id, lane) case final id
+              when effectLaneWalksAPath(effects, id))
+            id,
   ];
 }
 

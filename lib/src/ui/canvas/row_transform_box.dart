@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart' show Colors;
 import 'package:flutter/widgets.dart';
 
 import '../../models/canvas_point.dart';
@@ -12,6 +13,7 @@ import '../../services/canvas_selection_shape.dart';
 import '../shortcuts/tool_modifier.dart';
 import '../shortcuts/tool_modifier_held.dart';
 import '../../services/transform_box_law.dart';
+import '../dashed_path.dart' show DashPattern;
 import '../input/finger_mode_devices.dart';
 import '../input/hit_gate.dart';
 import '../repaint_props.dart';
@@ -97,6 +99,42 @@ typedef RowBoxTangent = ({
 /// lands carried ([landing]).
 typedef RowBoxKnob = ({CanvasPoint at, RowBoxLanding<CanvasPoint> landing});
 
+/// A mark one of an effect's values is taken by on the canvas: standing
+/// [at], drawn in [shape] that far [aside] on screen where another stands
+/// there (`marksKeptApart`), a strip full as far as [share] and a colour to
+/// take in [colour], and where it lands carried ([landing]).
+typedef RowBoxMark = ({
+  HandleMarkShape shape,
+  CanvasPoint at,
+  Offset aside,
+  double share,
+  Color? colour,
+  RowBoxLanding<CanvasPoint> landing,
+});
+
+/// A line drawn under a box's marks for the hand to see what they are of,
+/// point by point on the canvas.
+typedef RowBoxGuide = ({
+  List<CanvasPoint> line,
+  bool closed,
+  RowBoxGuideInk ink,
+});
+
+/// How a guide is drawn.
+enum RowBoxGuideInk {
+  whole(null),
+
+  /// The edge of what fades out there.
+  soft(DashPattern(on: 4, off: 3)),
+
+  /// Back from a mark drawn aside to its own place.
+  leader(DashPattern(on: 1.5, off: 2.5));
+
+  const RowBoxGuideInk(this.dashes);
+
+  final DashPattern? dashes;
+}
+
 /// Which presses a box takes ([RowTransformBox.presses]).
 ///
 /// ⛔Three answers, and not a flag with a stage beside it: told apart by
@@ -162,6 +200,8 @@ class RowTransformBox extends StatefulWidget {
     this.crosses = const [],
     this.outline = const [],
     this.points = const [],
+    this.marks = const [],
+    this.guides = const [],
     this.tangents = const [],
     this.onPressedPast,
   });
@@ -247,6 +287,11 @@ class RowTransformBox extends StatefulWidget {
   /// taken before the box's own where the two lie on one another, as the
   /// transform tool's points are.
   final List<RowBoxKnob> points;
+
+  /// The marks an effect's values are taken by, each carried alone, and the
+  /// lines under them.
+  final List<RowBoxMark> marks;
+  final List<RowBoxGuide> guides;
 
   /// The handles of the row's curved keys, where the canvas draws its path
   /// (I-89 ④): a press on either knob carries it.
@@ -339,6 +384,8 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     };
   }
 
+  _LooseMark? _loose;
+
   List<Offset> get _crossesOnScreen => [
     for (final cross in widget.crosses)
       widget.viewport.canvasToViewportOffset(cross.at),
@@ -372,6 +419,10 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     local,
     crosses: _crossesOnScreen,
     handles: _screenHandles,
+    marks: [
+      for (final mark in _marksOnScreen(widget, _loose))
+        (shape: mark.shape, at: mark.at),
+    ],
     tangents: [
       for (final knob in _knobs)
         widget.viewport.canvasToViewportOffset(knob.at),
@@ -395,7 +446,10 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     RowBoxPresses.viewport => true,
     RowBoxPresses.taken => _pressAt(local) != null,
     RowBoxPresses.handles => switch (_pressAt(local)?.press) {
-      BoxPress.anchor || BoxPress.handle || BoxPress.tangent => true,
+      BoxPress.anchor ||
+      BoxPress.mark ||
+      BoxPress.handle ||
+      BoxPress.tangent => true,
       _ => false,
     },
   };
@@ -425,8 +479,18 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     };
     _knobStart = switch (hit) {
       (press: BoxPress.tangent, :final handle) => _knobs[handle],
+      (press: BoxPress.mark, :final handle) => (
+        at: widget.marks[handle].at,
+        landing: widget.marks[handle].landing,
+      ),
       (press: BoxPress.handle, :final handle) when _grabbedHandle < 0 =>
         widget.points[handle],
+      _ => null,
+    };
+    _loose = switch (hit) {
+      (press: BoxPress.mark, :final handle)
+          when widget.marks[handle].shape == HandleMarkShape.pick =>
+        (index: handle, at: widget.marks[handle].at),
       _ => null,
     };
     _press = local;
@@ -485,8 +549,13 @@ class _RowTransformBoxState extends State<RowTransformBox> {
           from: start.center,
         );
       case BoxPress.handle when _knobStart != null:
-      case BoxPress.tangent:
+      case BoxPress.mark || BoxPress.tangent:
         final knob = _knobStart!;
+        if (_loose case (:final index, at: _)?) {
+          final by = _movedTravel(local);
+          final at = CanvasPoint(x: knob.at.x + by.x, y: knob.at.y + by.y);
+          setState(() => _loose = (index: index, at: at));
+        }
         _carry(knob.landing, knob.at, local);
       case BoxPress.handle:
         switch (widget.scale!) {
@@ -647,6 +716,7 @@ class _RowTransformBoxState extends State<RowTransformBox> {
   void _end() {
     final grabbed = _grab != null;
     final commit = _commit;
+    _putBack();
     _grab = null;
     _start = null;
     _commit = null;
@@ -657,8 +727,16 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     }
   }
 
+  /// A mark the hand carried off ([_loose]), back where it stands.
+  void _putBack() {
+    if (_loose != null) {
+      setState(() => _loose = null);
+    }
+  }
+
   void _cancel() {
     final grabbed = _grab != null;
+    _putBack();
     _grab = null;
     _start = null;
     _commit = null;
@@ -721,9 +799,10 @@ class _RowTransformBoxState extends State<RowTransformBox> {
     );
   }
 
-  /// The handle or the knob a press at [local] takes — null for any other
-  /// press.
+  /// The mark, the handle or the knob a press at [local] takes — null for
+  /// any other press.
   BoxPressHit? _markAt(Offset local) => switch (_pressAt(local)) {
+    final hit? when hit.press == BoxPress.mark => hit,
     final hit? when hit.press == BoxPress.handle => hit,
     final hit? when hit.press == BoxPress.tangent => hit,
     _ => null,
@@ -795,6 +874,8 @@ class _RowTransformBoxState extends State<RowTransformBox> {
                     widget.viewport.canvasToViewportOffset(at),
                 ],
                 tangents: _screenTangents,
+                guides: _guidesOnScreen(widget),
+                marks: _marksOnScreen(widget, _loose),
                 color: AppColors.accent,
                 underHand: underHand,
               ),
@@ -807,6 +888,55 @@ class _RowTransformBoxState extends State<RowTransformBox> {
       ),
     );
   }
+}
+
+/// Where the hand has carried a mark that goes with it and keeps no place
+/// of its own there — a colour to take ([HandleMarkShape.pick]), back at
+/// its place once let go.
+typedef _LooseMark = ({int index, CanvasPoint at});
+
+/// A mark where it is drawn, and what it shows ([RowBoxMark]).
+typedef _ScreenMark = ({
+  HandleMarkShape shape,
+  Offset at,
+  double share,
+  Color? colour,
+});
+
+/// The marks of [box] where they are drawn, the [loose] one in the hand.
+List<_ScreenMark> _marksOnScreen(RowTransformBox box, _LooseMark? loose) => [
+  for (final (index, mark) in box.marks.indexed)
+    (
+      shape: mark.shape,
+      at:
+          box.viewport.canvasToViewportOffset(
+            loose?.index == index ? loose!.at : mark.at,
+          ) +
+          mark.aside,
+      share: mark.share,
+      colour: mark.colour,
+    ),
+];
+
+/// The lines under the marks of [box] — and from one drawn
+/// [RowBoxMark.aside] back to its own place.
+List<BoxGuideChrome> _guidesOnScreen(RowTransformBox box) {
+  final onScreen = box.viewport.canvasToViewportOffset;
+  return [
+    for (final (:line, :closed, :ink) in box.guides)
+      (
+        line: [for (final at in line) onScreen(at)],
+        closed: closed,
+        dashes: ink.dashes,
+      ),
+    for (final mark in box.marks)
+      if (mark.aside != Offset.zero)
+        (
+          line: [onScreen(mark.at), onScreen(mark.at) + mark.aside],
+          closed: false,
+          dashes: RowBoxGuideInk.leader.dashes,
+        ),
+  ];
 }
 
 /// A box has four edges, and their middles are listed after its four
@@ -872,6 +1002,8 @@ class _RowBoxPainter extends CustomPainter with RepaintOnProps {
     required this.crosses,
     required this.outline,
     required this.tangents,
+    required this.guides,
+    required this.marks,
     required this.color,
     required this.underHand,
   }) : super(repaint: underHand);
@@ -880,13 +1012,16 @@ class _RowBoxPainter extends CustomPainter with RepaintOnProps {
   final List<Offset> crosses;
   final List<Offset> outline;
   final List<BoxTangentChrome> tangents;
+  final List<BoxGuideChrome> guides;
+  final List<_ScreenMark> marks;
   final Color color;
 
   /// The handle or the knob the hand is on ([MarkUnderHand]).
   final ValueListenable<BoxPressHit?> underHand;
 
-  /// The shape's line, then the paths' tangents, under the box's own chrome
-  /// — the order a press takes them in ([boxPressAt]).
+  /// The shape's line, then the paths' tangents, under the box's own chrome,
+  /// the marks over it and the crosses over all — a press takes them the
+  /// other way round ([boxPressAt]).
   @override
   void paint(Canvas canvas, Size size) {
     final hand = underHand.value;
@@ -907,6 +1042,18 @@ class _RowBoxPainter extends CustomPainter with RepaintOnProps {
       color: color,
       underHand: hand?.press == BoxPress.handle ? hand!.handle : null,
     );
+    paintBoxGuides(canvas, guides, color: color);
+    for (final (index, mark) in marks.indexed.toList().reversed) {
+      paintHandleMark(
+        canvas,
+        mark.at,
+        shape: mark.shape,
+        underHand: hand?.press == BoxPress.mark && hand!.handle == index,
+        fill: mark.colour ?? Colors.white,
+        ink: color,
+        share: mark.share,
+      );
+    }
     for (final cross in crosses) {
       paintBoxChrome(
         canvas,
@@ -924,6 +1071,11 @@ class _RowBoxPainter extends CustomPainter with RepaintOnProps {
     ByList(chrome.handles),
     ByList(outline),
     ByList(tangents),
+    ByList([
+      for (final (:line, :closed, :dashes) in guides)
+        (ByList(line), closed, dashes),
+    ]),
+    ByList(marks),
     ByIdentity(underHand),
   );
 }

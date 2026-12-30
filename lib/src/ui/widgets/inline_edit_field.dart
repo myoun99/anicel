@@ -43,6 +43,8 @@ class InlineEditField extends StatefulWidget {
     this.controller,
     this.groupId,
   }) : number = true,
+       maxLines = 1,
+       selectsAll = true,
        decoration = null;
 
   /// A name, typed on the text keyboard and handed over as it was typed
@@ -58,12 +60,22 @@ class InlineEditField extends StatefulWidget {
     this.textStyle,
     this.textAlign = TextAlign.start,
     this.decoration,
+    this.maxLines = 1,
+    this.selectsAll = true,
   }) : number = false,
        signed = false,
        keyboardType = TextInputType.text,
        inputFormatters = const [],
        controller = null,
        groupId = null;
+
+  /// How many lines it wraps to, null for as many as its box holds. Enter
+  /// commits however many: a break in one is none of its words.
+  final int? maxLines;
+
+  /// Whether it opens with all of its text selected — else with the caret at
+  /// its end, for words one goes on writing (an expression).
+  final bool selectsAll;
 
   /// Whether the text is a number's, whose numerals are read half-width.
   final bool number;
@@ -119,7 +131,17 @@ class InlineEditField extends StatefulWidget {
 
 class _InlineEditFieldState extends State<InlineEditField> {
   late final TextEditingController _controller =
-      widget.controller ?? selectedTextController(widget.initialText);
+      widget.controller ??
+      (widget.selectsAll
+          ? selectedTextController(widget.initialText)
+          : TextEditingController.fromValue(
+              TextEditingValue(
+                text: widget.initialText,
+                selection: TextSelection.collapsed(
+                  offset: widget.initialText.length,
+                ),
+              ),
+            ));
 
   /// Once, Escape, a press away and the keyboard ([InPlaceEdit]).
   late final InPlaceEdit _edit = InPlaceEdit(
@@ -171,6 +193,7 @@ class _InlineEditFieldState extends State<InlineEditField> {
         focusNode: _edit.keyboard,
         groupId: widget.groupId ?? EditableText,
         textAlign: widget.textAlign,
+        maxLines: widget.maxLines,
         keyboardType:
             widget.keyboardType ??
             TextInputType.numberWithOptions(

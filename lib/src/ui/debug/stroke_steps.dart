@@ -100,19 +100,19 @@ abstract final class StrokeSteps {
 
   /// The dabs of each of the newest steps, oldest first.
   static List<int> get dabsKept => List.unmodifiable(_dabs);
-  static final List<int> _dabs = [];
+  static final _dabs = TheNewest<int>(stepsKept);
 
   /// How long each of the newest steps' first dab waited for the step to
   /// go out, in microseconds — a frame of the canvas's being drawn holds
   /// it (`_BrushEditOverlay.stepPendingOverlayDabs`).
   static List<int> get heldMicros => List.unmodifiable(_held);
-  static final List<int> _held = [];
+  static final _held = TheNewest<int>(stepsKept);
 
   /// How long from each of the newest steps' first dab to the frame that
   /// showed the step being up, in microseconds — the pen's line on the
   /// screen as late as it is.
   static List<int> get upMicros => List.unmodifiable(_up);
-  static final List<int> _up = [];
+  static final _up = TheNewest<int>(stepsKept);
 
   /// [upMicros] of the newest stroke's steps alone, from its press, in the
   /// order they went out — its newest [strokeStepsKept] —: whether a
@@ -124,7 +124,7 @@ abstract final class StrokeSteps {
   /// (39/62 → 36/56) — the rise was the steps of the strokes before it,
   /// in [upMicros]' window. Kept apart, one run answers it.
   static List<int> get newestStrokeUpMicros => List.unmodifiable(_strokeUps);
-  static final List<int> _strokeUps = [];
+  static final _strokeUps = TheNewest<int>(strokeStepsKept);
 
   /// Which stroke is the newest ([pressed]): a step's frame up after the
   /// next press is not that one's.
@@ -133,7 +133,7 @@ abstract final class StrokeSteps {
   /// How long from each of the newest strokes' press to the frame that
   /// showed its first step being up, in microseconds, oldest first.
   static List<int> get firstUpMicros => List.unmodifiable(_firstUps);
-  static final List<int> _firstUps = [];
+  static final _firstUps = TheNewest<int>(strokesKept);
 
   /// The newest stroke's first step; null till one went out.
   static FirstStep? get firstStep => _firstStep;
@@ -215,13 +215,13 @@ abstract final class StrokeSteps {
     }
     _stepsCounted += 1;
     _dabsCounted += dabs;
-    keepTheNewest(_dabs, dabs, stepsKept);
+    _dabs.add(dabs);
     if (first == null) {
       return;
     }
     final out = _micros();
     final stroke = _stroke;
-    keepTheNewest(_held, out - first, stepsKept);
+    _held.add(out - first);
     final pressedAt = _pressedAt;
     _pressedAt = null;
     if (pressedAt == null) {
@@ -246,7 +246,7 @@ abstract final class StrokeSteps {
     _afterItsFrame(together, (did, built) {
       final up = _micros();
       _keepUp(stroke, up - first);
-      keepTheNewest(_firstUps, up - pressedAt, strokesKept);
+      _firstUps.add(up - pressedAt);
       // The newest stroke's: a frame is up after the frames before it.
       _firstStep = (
         armed: step.armed,
@@ -342,17 +342,24 @@ abstract final class StrokeSteps {
       afterThePaint();
       return;
     }
+    // 🚨A TURN'S END AFTER THE ONE IT IS DRAWN AT: it is told of here before
+    // its dabs are laid, which ask for its draw. ↩️Looked for at the first
+    // of the two, what was found was the step before — or none, and an app's
+    // frame was waited for that nothing asked: 🔬검증/서피스 2026-12-30, 442
+    // steps, each on the screen in 8 ms and told up after 342 at the middle.
     scheduleMicrotask(
-      () => together.allSeen == null ? afterThePaint() : begun(),
+      () => scheduleMicrotask(
+        () => together.allSeen == null ? afterThePaint() : begun(),
+      ),
     );
   }
 
   /// A step of [stroke]'s up [up] after its first dab: in [upMicros], and
   /// in [newestStrokeUpMicros] while [stroke] is the newest.
   static void _keepUp(int stroke, int up) {
-    keepTheNewest(_up, up, stepsKept);
+    _up.add(up);
     if (stroke == _stroke) {
-      keepTheNewest(_strokeUps, up, strokeStepsKept);
+      _strokeUps.add(up);
     }
   }
 

@@ -47,6 +47,7 @@ void main() {
     isRangeSelected: isRangeSelected,
     title: '1',
     total: '12',
+    drawnLength: null,
     thumbnails: const [],
     cells: const [],
     topBand: const Rect.fromLTWH(0, 0, 120, 13),

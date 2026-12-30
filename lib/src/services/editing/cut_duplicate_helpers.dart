@@ -1,6 +1,5 @@
 import '../../models/attached_layer_resolve.dart' show attachedMirrorCelId;
 import '../../models/cut.dart';
-import '../../models/cut_camera.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
@@ -48,7 +47,7 @@ Cut duplicateCutAsIndependentCopy({
     metadata: source.metadata,
     // Share the immutable track directly: a pose-view round-trip would
     // resynchronize (and thus lose) independently keyed properties.
-    camera: CutCamera.fromTrack(source.camera.track),
+    camera: source.camera.namingRows((row) => layerIdMap[row] ?? row),
     // The guides are the cut's (801b3ef79), drawn in its own canvas — which
     // goes with it — so a copy draws with them as the cut did. ↩️They were
     // left behind: this copy was written before a cut had guides, and every

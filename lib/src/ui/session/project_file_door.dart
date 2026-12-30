@@ -365,6 +365,8 @@ class ProjectFileDoor {
   /// ⚠️The pen goes FIRST and synchronously. Its landing is the pointer-up
   /// path's own four-step sequence, which finishes inside one event;
   /// putting an await in front of it would reopen the window this closes.
+  /// What is waited for is what the hand let go of and the engine still
+  /// works out ([LiveStrokeLanding.landAll]).
   ///
   /// Returns the edit count the save is clean as of — counted once what was
   /// in flight has landed and before anything reads the project. Counted
@@ -372,7 +374,7 @@ class ProjectFileDoor {
   /// ([ProjectFile.bindToSavedFile]).
   Future<int> _settleWorkInFlight(SaveAsked asked) async {
     if (asked == SaveAsked.byAPerson) {
-      _liveStrokeLanding.landNow();
+      await _liveStrokeLanding.landAll();
     }
     return _file.editCount;
   }

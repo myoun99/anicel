@@ -58,7 +58,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: cut.id,
     layerId: const LayerId('l'),
-    frameId: const FrameId('a'),
+    pictureId: const PictureId.first(FrameId('a')),
   );
   final picture = (cut: cut, frameIndex: 0, paintPaper: true, ghosts: FrameGhosts.none);
 
@@ -215,7 +215,7 @@ void main() {
         trackId: key.trackId,
         cutId: key.cutId,
         layerId: const LayerId('m'),
-        frameId: const FrameId('b'),
+        pictureId: const PictureId.first(FrameId('b')),
       );
       final store = _LooksRecorded();
       keepInAFile(store, {key: inACorner(), other: inACorner()});
@@ -332,7 +332,7 @@ void main() {
         trackId: key.trackId,
         cutId: key.cutId,
         layerId: key.layerId,
-        frameId: movieCelFrameId(key.frameId, 0),
+        pictureId: PictureId.first(movieCelFrameId(key.pictureId.cel, 0)),
       );
       final store = BrushFrameStore();
       final images = LayerFrameImageCache(frameStore: store);

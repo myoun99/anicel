@@ -58,7 +58,11 @@ EditorSessionManager sessionOf(void Function(EditorSessionManager) build) {
   final first = s.layers.firstWhere((row) => row.frames.isNotEmpty);
   standUpTheCanvasOn(
     s,
-    s.brushFrameKeyForCut(s.requireActiveCut, first.id, first.frames.first.id),
+    s.brushFrameKeyForCut(
+      s.requireActiveCut,
+      first.id,
+      PictureId.first(first.frames.first.id),
+    ),
   );
   var red = 10;
   for (final row in s.layers) {
@@ -139,7 +143,7 @@ Layer shownRow(EditorSessionManager s, LayerId row) =>
 void paint(EditorSessionManager s, LayerId row, FrameId cel, int red) {
   final cut = s.requireActiveCut;
   s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
-    s.brushFrameKeyForCut(cut, row, cel),
+    s.brushFrameKeyForCut(cut, row, PictureId.first(cel)),
     aCelFilled(cut.canvasSize, [red, 0, 0, 255]),
   );
 }
@@ -150,7 +154,11 @@ int redAt(EditorSessionManager s, LayerId row, int frame) =>
 
 /// The red of [row]'s cel [cel], 0 for an empty one.
 int redOfCel(EditorSessionManager s, LayerId row, FrameId cel) =>
-    redOf(s, s.brushFrameKeyForCut(s.requireActiveCut, row, cel));
+    redOf(s, s.brushFrameKeyForCut(
+      s.requireActiveCut,
+      row,
+      PictureId.first(cel),
+    ));
 
 /// The red of the cel [key] names, 0 for an empty one.
 int redOf(EditorSessionManager s, BrushFrameKey key) {

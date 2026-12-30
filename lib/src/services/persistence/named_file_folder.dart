@@ -4,7 +4,9 @@ import 'dart:typed_data';
 /// A folder of files kept under names it mints, which [isName] tells from
 /// every other — a library of this device's: the fonts a person brought
 /// (`FontLibraryService`), the fx plugins they installed
-/// (`FxPluginLibraryService`).
+/// (`FxPluginLibraryService`), the papers they fitted
+/// (`SheetFormLibraryService`) and the brush tips
+/// (`BrushTipLibraryService`).
 ///
 /// ⛔THE ONE LINE THAT JOINS SUCH A FOLDER AND A NAME IT WAS HANDED (board
 /// `law-저장`, as the staging room's `_pathInTheRoom` is its) — [pathOf]:
@@ -14,7 +16,9 @@ import 'dart:typed_data';
 /// folder's own.
 ///
 /// ↩️The font library and the plugin library each wrote this out — the
-/// same guard, write, read and delete (the clone ratchet, 2026-10-30).
+/// same guard, write, read and delete (the clone ratchet, 2026-10-30); the
+/// brush tips wrote the last three out with no guard, and an id out of a
+/// brush file was a path (2026-12-29).
 final class NamedFileFolder {
   const NamedFileFolder(this.directoryPath, {required this.isName});
 

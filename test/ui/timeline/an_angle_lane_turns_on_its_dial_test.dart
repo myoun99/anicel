@@ -145,7 +145,7 @@ void main() {
       await tester.pumpAndSettle();
       await openThePadsKeyboard(tester);
       final field = find.byKey(
-        ValueKey<String>('timeline-lane-value-field-sc-rotation$box'),
+        ValueKey<String>('timeline-lane-value-sc-rotation$box-input'),
       );
       expect(
         tester.widget<TextField>(field).controller!.text,

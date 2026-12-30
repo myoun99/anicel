@@ -55,7 +55,7 @@ void main() {
   CutFrameCompositeSignature signature({
     Cut? forCut,
     int frameIndex = 0,
-    int Function(LayerId, FrameId)? revisionOf,
+    int Function(LayerId, PictureId)? revisionOf,
   }) {
     return computeCutFrameCompositeSignature(
       cut: forCut ?? cut(),
@@ -278,7 +278,7 @@ void main() {
       List<ResolvedLayerEffect> effects = const [],
     }) => CompositeLayerSignature(
       layerId: LayerId(layer),
-      frameId: FrameId(frame),
+      pictureId: PictureId.first(FrameId(frame)),
       opacity: opacity,
       sourceRevision: revision,
       blendMode: blendMode,

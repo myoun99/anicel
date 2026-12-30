@@ -19,15 +19,16 @@ mod transport;
 #[cfg(test)]
 mod tests;
 
-use std::ffi::c_char;
+use std::ffi::{CStr, c_char};
 use std::slice;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use audio_mix::{Clip, EnvelopeKey, Source, slice_or_empty};
 
-use backend::{Backend, Built, Context, Direction, Running};
+use backend::{Backend, Built, Context, Direction, NullHeadset, Running};
 use capture::Capture;
 use transport::{MAX_BLOCK, Transport};
 
@@ -35,6 +36,11 @@ static PLAYBACK: Transport = Transport::new();
 static CAPTURE: Capture = Capture::new();
 static PLAYBACK_LATENCY: AtomicI64 = AtomicI64::new(0);
 static CAPTURE_LATENCY: AtomicI64 = AtomicI64::new(0);
+
+/// Whether the capture there is stands in for the one chosen
+/// ([`Opened::stands_in`]) — told apart from [`DEVICES`], which is held
+/// while a lost one is opened again: a take asks as it drains.
+static CAPTURE_STANDS_IN: AtomicBool = AtomicBool::new(false);
 
 /// 🚨A DEVICE IS MADE, UNMADE AND LISTED ONE CALL AT A TIME
 /// (play-press-first-frame-stall, 10-15). The output opens on a worker, off
@@ -51,11 +57,15 @@ struct Devices {
     capture: Option<Opened>,
 }
 
-/// A device running, and the open that made it.
+/// A device running, the open that made it, and what it was opened for.
 struct Opened {
-    #[cfg_attr(not(test), expect(dead_code, reason = "held for its drop, which unmakes the device"))]
     running: Running,
     open: u64,
+    /// The device the settings name, or none for the system's default.
+    chosen: Option<String>,
+    /// Whether the default stands in for the one chosen, which was not
+    /// there or would not open ([`on_the_chosen_or_the_default`]).
+    stands_in: bool,
 }
 
 /// Each open of a device, the output's or the capture's — again on a new
@@ -79,6 +89,22 @@ impl Devices {
             self.context = Context::new(backend);
         }
         self.context.as_mut()
+    }
+
+    /// `opened` is the output now, looked out from for the one chosen where
+    /// it stands in for it.
+    fn stand(&mut self, opened: Opened) {
+        if let (true, Some(chosen), Some(context)) = (opened.stands_in, &opened.chosen, &self.context) {
+            look_out_for_the_chosen(opened.open, context.backend, chosen.clone());
+        }
+        self.playback = Some(opened);
+    }
+
+    /// The device the output `open` stands in for, where it is the one
+    /// there is and stands in for any.
+    fn stands_in(&self, open: u64) -> Option<String> {
+        let opened = self.playback.as_ref().filter(|opened| opened.open == open && opened.stands_in)?;
+        opened.chosen.clone()
     }
 }
 
@@ -119,92 +145,167 @@ fn heard_unless<R: FnMut(&mut [f32])>(silent: bool, mut render: R) -> impl FnMut
     }
 }
 
-/// A device made and not yet started, and the open it is — the one its
+fn new_open() -> u64 {
+    OPENS.fetch_add(1, SeqCst) + 1
+}
+
+/// 🚨WHERE A DEVICE IS OPENED, THE ONE RULE: on the one `chosen`, and where
+/// that is not there or will not open, on the system's default, never on
+/// nothing — and whether the default stands in for it so. Asked at an open
+/// and again when a device is lost, of the output and of the microphone.
+/// ↩️Three openers in Dart had the first half each, and a device already
+/// open had neither (유저 2026-12-30, 「에어팟으로 소리듣다가, 끄고
+/// 재생하니까 재생이 시작안되거든?」).
+fn on_the_chosen_or_the_default<T>(
+    chosen: Option<&str>,
+    mut open: impl FnMut(Option<&str>) -> Option<T>,
+) -> Option<(T, bool)> {
+    if chosen.is_some()
+        && let Some(opened) = open(chosen)
+    {
+        return Some((opened, false));
+    }
+    open(None).map(|opened| (opened, chosen.is_some()))
+}
+
+/// The output called `name`, or the system's default for none, at
+/// `(sample_rate, channels)`, made and not yet started: `open` is what its
 /// stream asks to open again when it loses its device.
-struct Made {
-    built: Built,
-    open: u64,
+fn build_output(context: &Context, name: Option<&str>, geometry: (i32, i32), open: u64) -> Option<Built> {
+    let lost = move || open_again(move || reopen_output(open));
+    context.build_playback(name, geometry, &PLAYBACK_LATENCY, || playback_render(geometry.1), lost)
 }
 
-impl Made {
-    fn geometry(&self) -> (i32, i32) {
-        (self.built.sample_rate, self.built.channels)
-    }
-
-    /// Started — or none, and it is gone — as its open.
-    fn start(self) -> Option<Opened> {
-        let open = self.open;
-        self.built.start().map(|running| Opened { running, open })
-    }
+/// The capture called `name`, as the output.
+fn build_input(context: &Context, name: Option<&str>, sample_rate: i32, open: u64) -> Option<Built> {
+    let lost = move || open_again(move || reopen_input(open));
+    context.build_capture(name, sample_rate, &CAPTURE_LATENCY, |input, channels| CAPTURE.deliver(input, channels), lost)
 }
 
-/// The output of `index` at `(sample_rate, channels)`, made: a new open.
-fn build_output(context: &mut Context, index: Option<usize>, geometry: (i32, i32)) -> Option<Made> {
-    let open = OPENS.fetch_add(1, SeqCst) + 1;
-    let lost = move || follow_default(move || reopen_output(open));
-    let built = context.build_playback(index, geometry, &PLAYBACK_LATENCY, || playback_render(geometry.1), lost)?;
-    Some(Made { built, open })
-}
-
-/// The capture of `index` at `sample_rate`, made: a new open.
-fn build_input(context: &mut Context, index: Option<usize>, sample_rate: i32) -> Option<Made> {
-    let open = OPENS.fetch_add(1, SeqCst) + 1;
-    let lost = move || follow_default(move || reopen_input(open));
-    let built = context.build_capture(index, sample_rate, &CAPTURE_LATENCY, |input| CAPTURE.deliver(input), lost)?;
-    Some(Made { built, open })
-}
-
-/// 🚨A DEVICE OPENED ON THE SYSTEM'S DEFAULT FOLLOWS IT
-/// (native-to-rust-Q7 ①, user 2026-11-06). miniaudio moved such a device
-/// to each new default; cpal's stays on the one it opened and says it lost
-/// it (`backend::on_error`). So the lost device is opened again on the
-/// default — on a thread of its own, never the device's, which waits for
-/// nothing — with the transport or the ring untouched: what played plays
-/// on where it was, and a take goes on counting.
-fn follow_default(reopen: impl FnOnce() + Send + 'static) {
+/// 🚨A DEVICE THAT IS LOST IS OPENED AGAIN (native-to-rust-Q7 ①, user
+/// 2026-11-06). miniaudio moved a device on the system's default to each new
+/// default; cpal's stays on the one it opened and says it lost it
+/// (`backend::on_error`), as one chosen by name does when it goes. So it is
+/// opened again by the one rule ([`on_the_chosen_or_the_default`]) — on a
+/// thread of its own, never the device's, which waits for nothing — with
+/// the transport or the ring untouched: what played plays on where it was,
+/// and a take goes on counting.
+fn open_again(reopen: impl FnOnce() + Send + 'static) {
     thread::spawn(reopen);
 }
 
-/// The output open `open` made, opened again on the system's default.
-/// ⛔Only at the rate and channels the transport runs at — Dart conformed
-/// every sound to them: a default that will not take them closes the
-/// output, which Dart's next arm opens again, and conforms to. An ask for
-/// an output since opened again or closed does nothing.
+/// `built` started where it runs as it has to (`fits`) — else nothing to
+/// run, which is an answer ([`reopen_output`]) and not a device that would
+/// not open.
+fn started_where(fits: bool, built: Built) -> Option<Option<Running>> {
+    if fits { built.start().map(Some) } else { Some(None) }
+}
+
+/// The output open `open` made, opened again. ⛔Only at the rate and
+/// channels the transport runs at — Dart conformed every sound to them: a
+/// device that will not take them closes the output, which Dart's next arm
+/// opens again, and conforms to. An ask for an output since opened again or
+/// closed does nothing.
 fn reopen_output(open: u64) {
     let mut devices = devices();
-    let Some(lost) = devices.playback.take_if(|opened| opened.open == open) else {
+    let Some(Opened { running, chosen, .. }) = devices.playback.take_if(|opened| opened.open == open) else {
+        return;
+    };
+    // The lost device's callback ends before the new one's starts: two
+    // would both move the transport.
+    drop(running);
+    let geometry = (PLAYBACK.sample_rate(), PLAYBACK.channels());
+    let open = new_open();
+    let again = devices.context.as_ref().and_then(|context| {
+        on_the_chosen_or_the_default(chosen.as_deref(), |name| {
+            let built = build_output(context, name, geometry, open)?;
+            started_where(built.geometry() == geometry, built)
+        })
+    });
+    match again {
+        Some((Some(running), stands_in)) => devices.stand(Opened { running, open, chosen, stands_in }),
+        _ => PLAYBACK.close(|| {}),
+    }
+}
+
+/// How often the one chosen is looked for while the default stands in for
+/// it ([`look_out_for_the_chosen`]).
+const LOOKS_EVERY: Duration = Duration::from_secs(2);
+
+/// 🚨AN OUTPUT GOES BACK TO THE DEVICE CHOSEN WHEN THAT COMES BACK — never
+/// under what plays: the next play is heard there. While the default stands
+/// in for it on `open`, a thread looks for it by `name` with a host of its
+/// own, holding nothing a play or a drawing thread waits for; it ends with
+/// that open. ⛔Not asked at a press: listing holds the thread that asks,
+/// and every play, scrub and cue would ask for itself.
+fn look_out_for_the_chosen(open: u64, backend: Backend, name: String) {
+    thread::spawn(move || {
+        loop {
+            thread::sleep(LOOKS_EVERY);
+            if devices().stands_in(open).is_none() {
+                return;
+            }
+            if !PLAYBACK.is_playing() && backend::is_there(backend, Direction::Playback, &name) {
+                go_back_to_the_chosen(open);
+            }
+        }
+    });
+}
+
+/// The output `open` on the device it was opened for again, where the
+/// default stands in for it, that one opens and nothing plays. ⛔What stands
+/// in is let go only once the other is made.
+fn go_back_to_the_chosen(open: u64) {
+    let mut devices = devices();
+    let Some(chosen) = devices.stands_in(open).filter(|_| !PLAYBACK.is_playing()) else {
         return;
     };
     let geometry = (PLAYBACK.sample_rate(), PLAYBACK.channels());
-    let made = devices.context.as_mut().and_then(|context| build_output(context, None, geometry));
-    // The lost device's callback ends before the new one's starts: two
-    // would both move the transport.
-    drop(lost);
-    match made.filter(|made| made.geometry() == geometry).and_then(Made::start) {
-        Some(opened) => devices.playback = Some(opened),
+    let open = new_open();
+    let built = devices.context.as_ref().and_then(|context| build_output(context, Some(&chosen), geometry, open));
+    let Some(built) = built else {
+        return;
+    };
+    devices.playback = None;
+    match started_where(built.geometry() == geometry, built).flatten() {
+        Some(running) => devices.stand(Opened { running, open, chosen: Some(chosen), stands_in: false }),
         None => PLAYBACK.close(|| {}),
     }
 }
 
-/// The capture open `open` made, opened again on the system's default —
-/// as the output's, at the ring's rate and channels or not at all.
+/// The capture open `open` made, opened again — as the output's, at the
+/// ring's rate or not at all; what channels the microphone has are folded
+/// to the ring's (`capture::Capture::deliver`).
 fn reopen_input(open: u64) {
     let mut devices = devices();
-    let Some(lost) = devices.capture.take_if(|opened| opened.open == open) else {
+    let Some(Opened { running, chosen, .. }) = devices.capture.take_if(|opened| opened.open == open) else {
         return;
     };
-    let geometry = (CAPTURE.sample_rate(), CAPTURE.channels());
-    let made = devices.context.as_mut().and_then(|context| build_input(context, None, geometry.0));
-    drop(lost);
-    match made.filter(|made| made.geometry() == geometry).and_then(Made::start) {
-        Some(opened) => devices.capture = Some(opened),
-        None => CAPTURE.close(),
+    drop(running);
+    let rate = CAPTURE.sample_rate();
+    let open = new_open();
+    let again = devices.context.as_ref().and_then(|context| {
+        on_the_chosen_or_the_default(chosen.as_deref(), |name| {
+            let built = build_input(context, name, rate, open)?;
+            started_where(built.geometry().0 == rate, built)
+        })
+    });
+    match again {
+        Some((Some(running), stands_in)) => {
+            CAPTURE_STANDS_IN.store(stands_in, SeqCst);
+            devices.capture = Some(Opened { running, open, chosen, stands_in });
+        }
+        _ => CAPTURE.close(),
     }
 }
 
-/// The device index a door names: -1 (or below) for the system's default.
-fn index_of(device_index: i32) -> Option<usize> {
-    usize::try_from(device_index).ok()
+/// The device a door names: null for the system's default.
+///
+/// # Safety
+/// `name` is null or points at a NUL-terminated text.
+unsafe fn named(name: *const c_char) -> Option<String> {
+    // SAFETY: the caller's contract.
+    (!name.is_null()).then(|| unsafe { CStr::from_ptr(name) }.to_string_lossy().into_owned())
 }
 
 /// A clock's point into `out2` — `[0]` what it counts, `[1]` when — and
@@ -303,15 +404,39 @@ pub unsafe extern "C" fn qa_audio_device_describe(
     length as i32
 }
 
+/// The null backend's headset is taken away (0), connected (1), or
+/// connected and stands still, asking for nothing (2) — a bench's, for what
+/// a person's does. What is open on it loses its device as it goes.
+#[unsafe(no_mangle)]
+pub extern "C" fn qa_audio_null_headset(state: i32) {
+    let headset = NullHeadset::of(state);
+    headset.set();
+    let devices = devices();
+    for opened in [&devices.playback, &devices.capture].into_iter().flatten() {
+        opened.running.null_headset_is(headset);
+    }
+}
+
 // --- The output -----------------------------------------------------------
 
-/// Opens the output: `backend` 0 the OS's, 1 the null backend;
-/// `device_index` from the last listing, -1 the system's default — a stale
-/// or bad index FAILS rather than opening something else. The device's
-/// sample rate — the one asked for, or the device's own when it refuses
-/// that one — or 0 when it did not open. Open already, the open one's.
+/// Opens the output: `backend` 0 the OS's, 1 the null backend; on the
+/// device called `device_name`, a UTF-8 text, or where that is null or not
+/// there on the system's default ([`on_the_chosen_or_the_default`]). The
+/// device's sample rate — the one asked for, or the device's own when it
+/// refuses that one — or 0 when it did not open. Open already, the open
+/// one's.
+///
+/// # Safety
+/// `device_name` is null or points at a NUL-terminated text.
 #[unsafe(no_mangle)]
-pub extern "C" fn qa_audio_device_open(sample_rate: i32, channels: i32, backend: i32, device_index: i32) -> i32 {
+pub unsafe extern "C" fn qa_audio_device_open_on(
+    sample_rate: i32,
+    channels: i32,
+    backend: i32,
+    device_name: *const c_char,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    let chosen = unsafe { named(device_name) };
     let mut devices = devices();
     if devices.playback.is_some() {
         return PLAYBACK.sample_rate();
@@ -322,16 +447,21 @@ pub extern "C" fn qa_audio_device_open(sample_rate: i32, channels: i32, backend:
     let Some(context) = devices.context(Backend::of(backend)) else {
         return 0;
     };
-    let Some(made) = build_output(context, index_of(device_index), (sample_rate, channels)) else {
+    let open = new_open();
+    let opened = on_the_chosen_or_the_default(chosen.as_deref(), |name| {
+        let built = build_output(context, name, (sample_rate, channels), open)?;
+        let (rate, lanes) = built.geometry();
+        PLAYBACK.open(rate, lanes);
+        let running = built.start();
+        if running.is_none() {
+            PLAYBACK.not_started();
+        }
+        running
+    });
+    let Some((running, stands_in)) = opened else {
         return 0;
     };
-    let (rate, lanes) = made.geometry();
-    PLAYBACK.open(rate, lanes);
-    let Some(opened) = made.start() else {
-        PLAYBACK.not_started();
-        return 0;
-    };
-    devices.playback = Some(opened);
+    devices.stand(Opened { running, open, chosen, stands_in });
     PLAYBACK.sample_rate()
 }
 
@@ -462,10 +592,15 @@ pub extern "C" fn qa_audio_clock_now_us() -> i64 {
 /// the ring needs no conform, unless the device refuses it and runs at its
 /// own — of the device's own channel count (read
 /// [`qa_audio_capture_channels`] after), and starts it delivering into the
-/// ring. `device_index` as the output's. The delivered rate, or 0 — which
+/// ring. `device_name` as the output's. The delivered rate, or 0 — which
 /// on macOS, iOS and Android includes "no microphone permission".
+///
+/// # Safety
+/// `device_name` is null or points at a NUL-terminated text.
 #[unsafe(no_mangle)]
-pub extern "C" fn qa_audio_capture_start(sample_rate: i32, backend: i32, device_index: i32) -> i32 {
+pub unsafe extern "C" fn qa_audio_capture_start_on(sample_rate: i32, backend: i32, device_name: *const c_char) -> i32 {
+    // SAFETY: the caller's contract.
+    let chosen = unsafe { named(device_name) };
     let mut devices = devices();
     if CAPTURE.is_open() || sample_rate <= 0 {
         return 0;
@@ -473,18 +608,24 @@ pub extern "C" fn qa_audio_capture_start(sample_rate: i32, backend: i32, device_
     let Some(context) = devices.context(Backend::of(backend)) else {
         return 0;
     };
-    let Some(made) = build_input(context, index_of(device_index), sample_rate) else {
+    let open = new_open();
+    let opened = on_the_chosen_or_the_default(chosen.as_deref(), |name| {
+        let built = build_input(context, name, sample_rate, open)?;
+        let (rate, channels) = built.geometry();
+        if !CAPTURE.open(channels, rate) {
+            return None;
+        }
+        let running = built.start();
+        if running.is_none() {
+            CAPTURE.close();
+        }
+        running
+    });
+    let Some((running, stands_in)) = opened else {
         return 0;
     };
-    let (rate, channels) = made.geometry();
-    if !CAPTURE.open(channels, rate) {
-        return 0;
-    }
-    let Some(opened) = made.start() else {
-        CAPTURE.close();
-        return 0;
-    };
-    devices.capture = Some(opened);
+    CAPTURE_STANDS_IN.store(stands_in, SeqCst);
+    devices.capture = Some(Opened { running, open, chosen, stands_in });
     CAPTURE.sample_rate()
 }
 
@@ -517,6 +658,14 @@ pub extern "C" fn qa_audio_capture_stop() {
 #[unsafe(no_mangle)]
 pub extern "C" fn qa_audio_capture_is_open() -> i32 {
     i32::from(CAPTURE.is_open())
+}
+
+/// Whether the system's default takes the place of the microphone chosen
+/// ([`on_the_chosen_or_the_default`]) — from the start or since it went.
+/// Waits for nothing.
+#[unsafe(no_mangle)]
+pub extern "C" fn qa_audio_capture_stands_in() -> i32 {
+    i32::from(CAPTURE.is_open() && CAPTURE_STANDS_IN.load(SeqCst))
 }
 
 #[unsafe(no_mangle)]

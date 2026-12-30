@@ -35,7 +35,7 @@ void main() {
     final turning = Timer.periodic(Duration.zero, (_) => turns += 1);
     final List<int>? bytes;
     try {
-      bytes = await stillEncoderFor(jpg)!(frame);
+      bytes = await fileOf(stillEncoderFor(jpg)!, frame);
     } finally {
       turning.cancel();
     }

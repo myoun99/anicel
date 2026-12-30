@@ -4,12 +4,13 @@
 //! on the device — what the app's `FxPluginRunner` asks of it —, what it
 //! made landed in the pool as a stroke's is. A pixel is straight RGBA8, a
 //! word as the engine's pool holds it. The doubles the app works out become
-//! the plugin's integers here, once (design ③): past this file the plugin
-//! sees integers alone.
+//! the plugin's integers here, once (design ③), and its floats beside them
+//! (🗣️-Q15, 유저 2026-11-10: 「그리는 코드에서만 float 를 연다」): it reads
+//! either (fx_wgsl's `Value`).
 
 use std::sync::atomic::Ordering;
 
-use fx_wgsl::{Cut, Frame};
+use fx_wgsl::{Cut, Frame, Value};
 
 use super::{MADE_BYTES, Over, Plugin, PluginMade, Since, Tiled};
 use crate::device::{Engine, let_go, let_go_unwaited};
@@ -27,7 +28,9 @@ use crate::told::Listener;
 /// the plugin reads (prelude.wgsl's `AnicelFrame`): a whole number — a
 /// menu's choice, a checkbox's 0 or 1, a layer's slot or -1.
 pub(crate) const WHOLE: u32 = 0;
-/// Q.16 — a number, an angle, a length in pixels, a point's canvas pixels.
+/// Q.16 — a number, an angle, a length in pixels, a point's canvas pixels —
+/// as near as a word comes to one past its ±32768: its float is the whole
+/// of it.
 pub(crate) const FIXED: u32 = 1;
 /// 16 bits a channel — a colour's four, each on 0..=1.
 pub(crate) const CHANNELS: u32 = 2;
@@ -35,45 +38,50 @@ pub(crate) const CHANNELS: u32 = 2;
 /// Past what an i32 holds: the plugin reads each word as one.
 const WORD: f64 = 2_147_483_648.0;
 
-/// What a plugin is asked with: its values' words, four a parameter, and
-/// the moment's four — the frame's number, then its time in seconds, the
-/// frames a second and the output pixels a canvas pixel, each in Q.16.
-#[derive(Debug, PartialEq, Eq)]
+/// What a plugin is asked with: its values, four words and four floats a
+/// parameter, the moment's four — the frame's number, then its time in
+/// seconds, the frames a second and the output pixels a canvas pixel, each
+/// in Q.16 —, and the size of the paper it draws on, in its pixels.
+#[derive(Debug, PartialEq)]
 pub(crate) struct Asked {
-    pub(crate) values: Vec<[i32; 4]>,
+    pub(crate) values: Vec<Value>,
     pub(crate) moment: [i32; 4],
+    pub(crate) size: [i32; 2],
 }
 
+/// How many doubles the app hands over for `Asked::moment` and
+/// `Asked::size`, one after another.
+const ASKED_AT: usize = 6;
+
 impl Asked {
-    /// The words of `values` — four doubles a parameter, its kind in
-    /// `kinds` — and of `moment`; none where one is past an i32 or a kind
-    /// is none of the three (the last error says which).
-    pub(crate) fn new(values: &[f64], kinds: &[u32], moment: [f64; 4]) -> Option<Self> {
-        let mut words = Vec::with_capacity(kinds.len());
+    /// `values` — four doubles a parameter, its kind in `kinds` — as the
+    /// plugin reads them, and `at`'s moment and paper; none where one of
+    /// `at` is past an i32 or a kind is none of the three (the last error
+    /// says which).
+    pub(crate) fn new(values: &[f64], kinds: &[u32], at: [f64; ASKED_AT]) -> Option<Self> {
+        let mut read = Vec::with_capacity(kinds.len());
         for (index, (four, &kind)) in values.chunks_exact(4).zip(kinds).enumerate() {
-            let fraction = match kind {
-                WHOLE => Some(0),
-                FIXED => Some(16),
-                CHANNELS => None,
+            let word: fn(f64) -> i32 = match kind {
+                WHOLE => |x| nearest(x, 0),
+                FIXED => |x| nearest(x, 16),
+                CHANNELS => |x| sixteen_bit(x) as i32,
                 _ => return fail(format!("value {index} is of kind {kind}, none the host knows")),
             };
-            let mut word = [0; 4];
-            for (word, &x) in word.iter_mut().zip(four) {
-                *word = match fraction {
-                    Some(k) => fixed(x, k, || format!("value {index}"))?,
-                    None => sixteen_bit(x) as i32,
-                };
-            }
-            words.push(word);
+            let four = [four[0], four[1], four[2], four[3]];
+            read.push(Value { words: four.map(word), floats: four.map(|x| x as f32) });
         }
-        let [frame, time, rate, scale] = moment;
+        let [frame, time, rate, scale, across, down] = at;
         let moment = [
             fixed(frame, 0, || "the frame's number".into())?,
             fixed(time, 16, || "the time".into())?,
             fixed(rate, 16, || "the frame rate".into())?,
             fixed(scale, 16, || "the scale".into())?,
         ];
-        Some(Asked { values: words, moment })
+        let size = [
+            fixed(across, 0, || "the paper's width".into())?,
+            fixed(down, 0, || "the paper's height".into())?,
+        ];
+        Some(Asked { values: read, moment, size })
     }
 
     /// The frame a run over `rect` — (left, top, width, height), the input
@@ -90,6 +98,7 @@ impl Asked {
             time_q16,
             rate_q16,
             scale_q16,
+            size: self.size,
             fuel,
             input,
             rows,
@@ -105,6 +114,12 @@ fn fixed(x: f64, k: u32, what: impl FnOnce() -> String) -> Option<i32> {
         Some(word) => Some(word as i32),
         None => fail(format!("{} is {x}, past an i32 in Q.{k}", what())),
     }
+}
+
+/// `x` with `k` bits of fraction as the i32 nearest it: past either end of
+/// one, that end.
+fn nearest(x: f64, k: u32) -> i32 {
+    q(x, k, f64::INFINITY).map_or(0, |word| word.clamp(i32::MIN.into(), i32::MAX.into()) as i32)
 }
 
 /// The words a picture of `rect` holds, or none where a side is negative.
@@ -184,45 +199,49 @@ pub unsafe extern "C" fn gpu_engine_plugin_reads_the_moment(plugin: *const Plugi
     unsafe { &*plugin }.kernel.reads_the_moment()
 }
 
-/// How far past its input the plugin reaches, in output pixels, for its
-/// `count` values — four doubles each in `values`, its kind in `kinds`
-/// ([`WHOLE`], [`FIXED`] or [`CHANNELS`]) — at `moment`'s four (the
-/// frame's number, its time in seconds, the frames a second, the output
-/// pixels a canvas pixel), on `share` — an invocation's, as a pixel's is
-/// (the reach is a call too); -1 where a value does not fit or the reach
-/// spent its share (the last error says).
+/// How far past itself the plugin reads, in output pixels, for its `count`
+/// values — four doubles each in `values`, its kind in `kinds` ([`WHOLE`],
+/// [`FIXED`] or [`CHANNELS`]) — at `at`'s six (the frame's number, its
+/// time in seconds, the frames a second, the output pixels a canvas pixel,
+/// and the paper's size across and down in output pixels), on `share` — an
+/// invocation's, as a pixel's is (the reach is a call too): to the left,
+/// the top, the right and the bottom, in `reach`. False, and nothing
+/// written, where the moment does not fit or the reach spent its share (the
+/// last error says).
 ///
 /// # Safety
 /// `plugin` is live; `values` holds `4 * count` doubles, `kinds` `count`
-/// and `moment` four.
+/// and `at` six; `reach` holds four writable words.
 #[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_plugin_reach(
     plugin: *const Plugin,
     values: *const f64,
     kinds: *const u32,
     count: usize,
-    moment: *const f64,
+    at: *const f64,
     share: u32,
-) -> i64 {
+    reach: *mut u32,
+) -> bool {
     // SAFETY: see the function's contract.
-    let (plugin, values, kinds, moment) = unsafe {
+    let (plugin, values, kinds, at) = unsafe {
         (
             &*plugin,
             std::slice::from_raw_parts(values, 4 * count),
             std::slice::from_raw_parts(kinds, count),
-            *moment.cast::<[f64; 4]>(),
+            *at.cast::<[f64; ASKED_AT]>(),
         )
     };
-    let Some(asked) = Asked::new(values, kinds, moment) else {
-        return -1;
+    let Some(asked) = Asked::new(values, kinds, at) else {
+        return false;
     };
-    match plugin.reach(&asked.frame([0; 4], share, &[], &[])) {
-        Ok(reach) => i64::from(reach),
-        Err(Cut) => {
-            fail::<()>(format!("the plugin's reach spent its share of {share} and was cut"));
-            -1
-        }
-    }
+    let Ok(sides) = plugin.reach(&asked.frame([0; 4], share, &[], &[])) else {
+        fail::<()>(format!("the plugin's reach spent its share of {share} and was cut"));
+        return false;
+    };
+    // SAFETY: see the function's contract.
+    unsafe { *reach.cast::<[u32; 4]>() = sides };
+    true
 }
 
 /// Runs the plugin over what `read` kept of a chain ([`Op::Read`]) — its
@@ -245,8 +264,9 @@ pub unsafe extern "C" fn gpu_engine_plugin_reach(
 /// whose input or rows changed since a run over the same picture, values
 /// and moment that read `far_before` — what it wrote to `far` —, and the
 /// rectangle written is of the tiles drawn again ([`Since`]): the rest are
-/// as that run made them. The values and moment are as
-/// `gpu_engine_plugin_reach` takes them; each pixel's share is `share`,
+/// as that run made them. The values and `asked_at` are as
+/// `gpu_engine_plugin_reach` takes its values and `at`; each pixel's share
+/// is `share`,
 /// however many there are, or what the plugin says one spends where that
 /// is less (fx_wgsl's `Kernel::held`) — for a plugin opened not to be cut,
 /// what its chunks are sized for alone, whatever it says.
@@ -273,7 +293,7 @@ pub unsafe extern "C" fn gpu_engine_plugin_reach(
 /// `plugin`, `engine` and `read` are live, `plugin` opened on `engine`,
 /// and `plugin` and `read` live till `told` is called; `picture` holds four
 /// words, `at` two, `values` `4 * count` doubles, `kinds` `count`,
-/// `moment` four and `changed` four or is null; `rect` four writable words,
+/// `asked_at` six and `changed` four or is null; `rect` four writable words,
 /// `far` one and `out` one, each live till `told` is called; and `told`
 /// is one any thread may call.
 #[unsafe(no_mangle)]
@@ -287,7 +307,7 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
     values: *const f64,
     kinds: *const u32,
     count: usize,
-    moment: *const f64,
+    asked_at: *const f64,
     share: u32,
     changed: *const i32,
     far_before: u32,
@@ -303,17 +323,17 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
         far: far_before,
     });
     // SAFETY: see the function's contract.
-    let (engine, picture, at, values, kinds, moment) = unsafe {
+    let (engine, picture, at, values, kinds, asked_at) = unsafe {
         (
             &*engine,
             *picture.cast::<[i32; 4]>(),
             *at.cast::<[i32; 2]>(),
             std::slice::from_raw_parts(values, 4 * count),
             std::slice::from_raw_parts(kinds, count),
-            *moment.cast::<[f64; 4]>(),
+            *asked_at.cast::<[f64; ASKED_AT]>(),
         )
     };
-    let Some(asked) = area(picture).and_then(|_| Asked::new(values, kinds, moment)) else {
+    let Some(asked) = area(picture).and_then(|_| Asked::new(values, kinds, asked_at)) else {
         return false;
     };
     let run = move |engine: &Engine, _: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<PluginMade>) + Send>| {

@@ -127,7 +127,7 @@ void main() {
     final cel = session.brushFrameKeyForCut(
       session.requireActiveCut,
       a,
-      FrameId('${a.value}-0'),
+      PictureId.first(FrameId('${a.value}-0')),
     );
     final paper = coordinator.currentSurfaceOf(cel);
     final side = paper.tileSize;

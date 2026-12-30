@@ -20,20 +20,32 @@ class _CelTextWayOut {
   /// is, landed then, and gone.
   final List<_Holding> leaving = [];
 
-  /// Lands everything the hand holds AS IT IS SHOWN and keeps in hand what
-  /// is in hand ([CelTextTool.landShown]). Whether anything landed.
-  bool landShown() {
-    var landed = false;
-    final held = _tool._held;
-    // What still owes its landing keeps owing it: a want still being set
-    // lands once it is, a step of its own after this one.
-    for (final holding in leaving) {
-      landed = land(holding, holding.owed ?? _StepOf.letters) || landed;
+  /// Lands everything the hand holds and keeps in hand what is in hand
+  /// ([CelTextTool.landForASave]) — each once what is shown is what was
+  /// typed, the ones let go of by their own landing ([_landOnceSettled]).
+  LandedNow landForASave() {
+    bool landTheHeld() {
+      final held = _tool._held;
+      return held != null &&
+          land(held, held.owed ?? _tool._stepOfTheHand);
     }
-    if (held != null) {
-      landed = land(held, held.owed ?? _tool._stepOfTheHand) || landed;
+
+    final held = _tool._held?.session;
+    final owed = [
+      for (final holding in leaving) holding.session.whenSettled(),
+      if (held != null && !held.settled) held.whenSettled(),
+    ];
+    if (owed.isEmpty) {
+      return (landed: landTheHeld(), coming: null);
     }
-    return landed;
+    return (
+      landed: false,
+      coming: Future.wait(owed).then((_) {
+        if (!_tool._disposed) {
+          landTheHeld();
+        }
+      }),
+    );
   }
 
   /// Lands everything the hand holds AS IT IS SHOWN, and lets go of it all

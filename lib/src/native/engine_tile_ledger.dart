@@ -1617,29 +1617,24 @@ final GpuEngine _engine;
         asked.clear();
       }
     }
-    if (asked.length < tiles.length) {
-      _laidInPlace(
-        tiles,
-        asked,
-        into.asTypedList(tiles.length * gpuTileBytes),
-      );
-    }
+    _layInPlace(tiles, asked, into);
   }
 
   /// Those of [tiles] whose bytes are not here and whose slot is: one of
   /// another ledger's, or a shell's whose slot went, reads through its own
-  /// reader ([_laidInPlace]), and is stored nowhere for it.
+  /// reader ([_layInPlace]), and is stored nowhere for it.
   List<BitmapTile> _askedOfTheEngine(List<BitmapTile> tiles) => [
     for (final tile in tiles)
       if (!tile.hasItsBytesHere && _slotNow(tile) != null) tile,
   ];
 
   /// [read], this isolate waiting for no GPU, nor for the turn of the
-  /// engine's thread ([_readOut]).
+  /// engine's thread ([_readOut]): each tile's bytes are those it held as
+  /// it was asked, whatever became of its slot since.
   ///
   /// A device that goes under the wait took these tiles with it: they are
   /// read as [read] reads such a one's.
-  Future<void> _readOnceTold(
+  Future<void> readOnceTold(
     Object cel,
     List<BitmapTile> tiles,
     Pointer<Uint8> into,
@@ -1648,6 +1643,7 @@ final GpuEngine _engine;
     final asked = _askedOfTheEngine(tiles);
     if (asked.isNotEmpty) {
       try {
+        debugBeforeRead?.call(asked);
         await _readOut(cel, asked, into);
       } on GpuRefused {
         if (!_engine.isGone) {
@@ -1656,13 +1652,7 @@ final GpuEngine _engine;
         return read(cel, tiles, into);
       }
     }
-    if (asked.length < tiles.length) {
-      _laidInPlace(
-        tiles,
-        asked,
-        into.asTypedList(tiles.length * gpuTileBytes),
-      );
-    }
+    _layInPlace(tiles, asked, into);
   }
 
   /// [tiles]' bytes in [block] — [gpuTileBytes] each, in order — once the
@@ -1693,12 +1683,17 @@ final GpuEngine _engine;
   /// [tiles] each at its place in [block], the first places of which hold
   /// the bytes of [readBack] — those of [tiles] read from the engine, in
   /// their order — side by side: from the last tile back, so where a tile
-  /// goes is past every tile still to move.
-  void _laidInPlace(
+  /// goes is past every tile still to move. All of them read, each is in its
+  /// place already.
+  void _layInPlace(
     List<BitmapTile> tiles,
     List<BitmapTile> readBack,
-    Uint8List block,
+    Pointer<Uint8> into,
   ) {
+    if (readBack.length == tiles.length) {
+      return;
+    }
+    final block = into.asTypedList(tiles.length * gpuTileBytes);
     var next = readBack.length;
     for (var at = tiles.length - 1; at >= 0; at--) {
       final tile = tiles[at];
@@ -1713,9 +1708,9 @@ final GpuEngine _engine;
     }
   }
 
-  /// Test seam: told the tiles each [read] asks the engine for, before it
-  /// asks — how a test counts them, or has one refused as a device refuses
-  /// it.
+  /// Test seam: told the tiles each [read] and [readOnceTold] asks the
+  /// engine for, before it asks — how a test counts them, or has one
+  /// refused as a device refuses it.
   @visibleForTesting
   static void Function(List<BitmapTile> tiles)? debugBeforeRead;
 
@@ -1754,7 +1749,7 @@ final GpuEngine _engine;
 
   /// [readEach] of one batch at most, this isolate waiting for no GPU, nor
   /// for the turn of the engine's thread: handed to [use] once the engine
-  /// has told it is read ([_readOnceTold]). Who has more asks again, and
+  /// has told it is read ([readOnceTold]). Who has more asks again, and
   /// gives way in between (`readEachOnce`).
   ///
   /// 🚨What reads for a panel, while the hand goes on, reads by this. ↩️The
@@ -1770,7 +1765,7 @@ final GpuEngine _engine;
     assert(tiles.isNotEmpty && tiles.length <= readBatch);
     final into = malloc<Uint8>(tiles.length * gpuTileBytes);
     try {
-      await _readOnceTold(cel, tiles, into);
+      await readOnceTold(cel, tiles, into);
       _eachIn(into, tiles.length).forEach(use);
     } finally {
       malloc.free(into);
@@ -2011,6 +2006,32 @@ final GpuEngine _engine;
     }
     kept.gone = gone;
     return true;
+  }
+
+  /// The sets of all of [asked], each as [_gridOf] answers it — those last
+  /// answered where none of their pages lost a slot since: a page's count
+  /// never goes down, so where the sum of all is what it was, each is.
+  List<GpuTileSet> _setsOf(TileHold hold, TilesAskedAtOnce asked) {
+    final last = asked._answered;
+    if (last != null &&
+        identical(last.by, this) &&
+        _goneFromAny(last.pages) == last.gone) {
+      hold._keptKeys.addAll(last.keys);
+      return last.sets;
+    }
+    final grids = [
+      for (final (:cel, :tiles) in asked._asks) _gridOf(hold, cel, tiles),
+    ];
+    final pages = {for (final grid in grids) ...grid.pages};
+    final sets = [for (final grid in grids) grid.set];
+    asked._answered = (
+      by: this,
+      sets: sets,
+      keys: [for (final grid in grids) grid.keys],
+      pages: pages,
+      gone: _goneFromAny(pages),
+    );
+    return sets;
   }
 
   /// How many slots went out of each page of the pool's, by its number
@@ -2975,6 +2996,30 @@ final class _KeptGrid {
   );
 }
 
+/// Maps of tiles asked for again and again, all of them together
+/// ([TileHold.setsOf]): the rows of a frame that stay what they are while a
+/// stroke goes on another, at each of its steps.
+///
+/// 🔬Main PC, a cut of 63 rows, by the app's own marks (2026-12-29): asked
+/// one by one, each found where it was, they took 0.02 ms of a step — and
+/// 0.12 to 0.16 beside a load on the memory, a tenth of it.
+final class TilesAskedAtOnce {
+  TilesAskedAtOnce(this._asks);
+
+  final List<({Object cel, Map<TileCoord, BitmapTile> tiles})> _asks;
+
+  /// What they were answered last, and by whom, with the pages they lie on
+  /// and how many slots had gone out of those by then.
+  ({
+    EngineTileLedger by,
+    List<GpuTileSet> sets,
+    List<Set<Object>> keys,
+    Set<int> pages,
+    int gone,
+  })?
+  _answered;
+}
+
 /// What [TileHold.gridOf] answers.
 typedef TileGrid = ({
   int x0,
@@ -3037,6 +3082,14 @@ final class TileHold {
   /// the grid stands.
   GpuTileSet setOf(Object cel, Map<TileCoord, BitmapTile> tiles) =>
       _gridOf(cel, tiles).set;
+
+  /// [setOf] each of [asked], in their order.
+  List<GpuTileSet> setsOf(TilesAskedAtOnce asked) {
+    if (!_open) {
+      throw StateError('a hold is asked inside the call it was handed to');
+    }
+    return _ledger._setsOf(this, asked);
+  }
 
   _KeptGrid _gridOf(Object cel, Map<TileCoord, BitmapTile> tiles) {
     if (!_open) {

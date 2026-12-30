@@ -29,8 +29,9 @@ typedef _Drawn = (
 /// doubles apart from the app's code (card effects-made-our-own-way,
 /// 2026-12-26): the swirl of glfx.js, Snell's refraction through a drop, a
 /// damped wave, an equidistant fisheye, polar coordinates, a mirror, a
-/// projective map, mean value coordinates and a wall of tiles. The lanes not
-/// named are as they are added.
+/// projective map, a scale turned and skewed, mean value coordinates, a wall
+/// of tiles and the net of a bicubic patch. The lanes not named are as they
+/// are added.
 ///
 /// ↩️Where After Effects 2027 was read to take them from, till that day.
 const _square = <_Drawn>[
@@ -63,6 +64,47 @@ const _square = <_Drawn>[
       ((110, 98), (102.95, 73.71)),
     ],
   ),
+  (
+    EffectKind.transform,
+    {'scaleHeight': 60, 'transformRotation': 30},
+    {'transformPosition': (140, 110)},
+    [
+      ((140, 121), (137.81, 143.68)),
+      ((150, 140), (168.07, 162.77)),
+      ((110, 98), (75.34, 135.48)),
+      ((180, 90), (169.71, 65.60)),
+      ((100, 160), (112.57, 233.31)),
+      ((64, 107), (16.44, 186.81)),
+    ],
+  ),
+  (
+    EffectKind.transform,
+    {
+      'uniformScale': 0,
+      'scaleHeight': 150,
+      'scaleWidth': 80,
+      'skew': 30,
+      'skewAxis': 20,
+      'transformRotation': 40,
+    },
+    {},
+    [
+      ((140, 121), (125.52, 116.14)),
+      ((150, 140), (148.55, 121.00)),
+      ((110, 98), (91.01, 121.16)),
+      ((180, 90), (108.79, 73.89)),
+      ((100, 160), (150.38, 162.99)),
+      ((64, 107), (83.14, 154.38)),
+    ],
+  ),
+  (EffectKind.transform, {'skew': -45}, {'transformAnchor': (100, 150)}, [
+    ((140, 121), (112.00, 155.50)),
+    ((150, 140), (122.00, 184.50)),
+    ((110, 98), (82.00, 102.50)),
+    ((180, 90), (152.00, 164.50)),
+    ((100, 160), (72.00, 154.50)),
+    ((64, 107), (36.00, 65.50)),
+  ]),
   (EffectKind.spherize, {'sphereRadius': 80}, {}, [
     ((140, 121), (134.42, 123.90)),
     ((150, 140), (142.30, 135.72)),
@@ -345,6 +387,232 @@ const _square = <_Drawn>[
       ((45, 136), (91.97, 198.98)),
     ],
   ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 0, 'warpBend': 30},
+    {},
+    [
+      ((120, 83), (122.95, 121.32)),
+      ((164, 28), (146.71, 64.83)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 1, 'warpBend': 70},
+    {},
+    [
+      ((128, 237), (127.93, 175.43)),
+      ((137, 66), (136.57, 48.82)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 2, 'warpBend': 60},
+    {},
+    [
+      ((165, 60), (161.59, 102.61)),
+      ((22, 220), (22.79, 223.20)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 3, 'warpBend': 50},
+    {},
+    [
+      ((227, 134), (221.59, 163.42)),
+      ((178, 98), (173.03, 153.90)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 4, 'warpBend': 80},
+    {},
+    [
+      ((161, 19), (153.13, 66.13)),
+      ((20, 230), (33.94, 202.17)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 5, 'warpBend': 60},
+    {},
+    [
+      ((50, 75), (63.58, 52.43)),
+      ((171, 108), (159.38, 70.67)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 6, 'warpBend': 40},
+    {},
+    [
+      ((30, 116), (63.90, 135.25)),
+      ((152, 219), (150.93, 229.56)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 7, 'warpBend': 50},
+    {},
+    [
+      ((236, 154), (236.00, 193.67)),
+      ((92, 68), (92.00, 25.43)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 8, 'warpBend': 80},
+    {},
+    [
+      ((177, 136), (177.00, 173.98)),
+      ((40, 80), (40.00, 49.53)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 9, 'warpBend': 60},
+    {},
+    [
+      ((242, 116), (242.00, 111.56)),
+      ((29, 197), (29.00, 174.17)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 10, 'warpBend': 70},
+    {},
+    [
+      ((199, 139), (199.00, 206.27)),
+      ((69, 158), (69.00, 100.85)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 11, 'warpBend': 90},
+    {},
+    [
+      ((25, 73), (43.99, 83.09)),
+      ((133, 127), (131.29, 127.16)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 12, 'warpBend': 100},
+    {},
+    [
+      ((179, 146), (162.07, 140.09)),
+      ((168, 214), (156.28, 186.72)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 13, 'warpBend': 60},
+    {},
+    [
+      ((180, 203), (214.97, 181.88)),
+      ((229, 103), (227.42, 70.35)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 14, 'warpBend': 90},
+    {},
+    [
+      ((53, 134), (11.09, 133.23)),
+      ((121, 117), (118.18, 120.21)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 0, 'warpBend': -60},
+    {},
+    [
+      ((210, 207), (163.19, 142.04)),
+      ((94, 230), (113.78, 155.03)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 1, 'warpBend': -60},
+    {},
+    [
+      ((161, 149), (156.91, 208.35)),
+      ((87, 103), (90.41, 142.22)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 5, 'warpBend': -60},
+    {},
+    [
+      ((127, 104), (127.01, 111.19)),
+      ((149, 216), (154.38, 237.27)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 6, 'warpBend': -60},
+    {},
+    [
+      ((135, 198), (134.91, 193.38)),
+      ((210, 219), (209.54, 217.44)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 11, 'warpBend': -60},
+    {},
+    [
+      ((32, 207), (25.70, 212.25)),
+      ((148, 162), (154.81, 173.46)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 0, 'warpAxis': 1, 'warpBend': 25},
+    {},
+    [
+      ((181, 71), (207.97, 80.67)),
+      ((208, 111), (239.53, 112.38)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 10, 'warpAxis': 1, 'warpBend': 50},
+    {},
+    [
+      ((227, 21), (165.56, 21.00)),
+      ((197, 39), (141.20, 39.00)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {
+      'warpStyle': 7,
+      'warpBend': 0,
+      'horizontalDistortion': 60,
+      'verticalDistortion': -40,
+    },
+    {},
+    [
+      ((118, 53), (119.87, 49.13)),
+      ((103, 211), (92.98, 220.36)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {
+      'warpStyle': 3,
+      'warpBend': 40,
+      'horizontalDistortion': -50,
+      'verticalDistortion': 30,
+    },
+    {},
+    [
+      ((70, 208), (85.14, 241.44)),
+      ((240, 119), (230.25, 155.06)),
+    ],
+  ),
 ];
 
 /// On a paper twice as wide as high, whose left half the picture is: what
@@ -438,6 +706,51 @@ const _wide = <_Drawn>[
       ((30, 128), (232.01, 67.70)),
       ((200, 220), (186.08, 213.15)),
       ((110, 98), (207.38, 117.00)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 3, 'warpBend': 50},
+    {},
+    [
+      ((79, 70), (91.07, 145.20)),
+      ((72, 62), (83.81, 132.43)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 4, 'warpBend': -80},
+    {},
+    [
+      ((69, 126), (76.31, 124.97)),
+      ((55, 84), (61.61, 61.48)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 5, 'warpBend': -90},
+    {},
+    [
+      ((243, 122), (241.02, 146.08)),
+      ((224, 73), (222.47, 87.77)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 13, 'warpBend': 50},
+    {},
+    [
+      ((68, 127), (62.88, 158.52)),
+      ((206, 119), (207.22, 138.40)),
+    ],
+  ),
+  (
+    EffectKind.warp,
+    {'warpStyle': 4, 'warpAxis': 1, 'warpBend': 50},
+    {},
+    [
+      ((57, 42), (83.46, 48.11)),
+      ((62, 210), (88.84, 203.85)),
     ],
   ),
 ];

@@ -1,5 +1,6 @@
 /// A LAW THAT MAKES EACH PIXEL OF THE ONES A LITTLE WAY ROUND IT — fx
-/// Sharpen, Find Edges, and what grows and shrinks under fx Simple Choker —,
+/// Sharpen, Find Edges, what grows and shrinks under fx Simple Choker, and
+/// how deep a pixel lies for fx Roughen Edges —,
 /// as the numbers the engine's kernels take
 /// (rust/src/kernels/effects/blur/round.wgsl).
 ///
@@ -22,6 +23,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'depth_within.dart';
 import 'disc_spread.dart';
 
 /// Which law: the engine's kernel for each (`composite_tree_plan.dart`).
@@ -34,6 +36,12 @@ enum RoundLawKind {
 
   /// `disc.wgsl`.
   disc,
+
+  /// `depth.wgsl`.
+  depth,
+
+  /// `covered.wgsl`.
+  covered,
 }
 
 /// One of them, as an effect sets it.
@@ -86,6 +94,35 @@ final class RoundLaw {
         down: disc.map((place) => place.down).reduce(math.max),
         holdsThePaper: false,
       );
+
+  /// What tells how deep within its picture each pixel lies: how much of each
+  /// that covers, what is fainter than two and a half of a byte's 255 taken
+  /// for clear, as a tile has it and a plane; and by that the steps of
+  /// [depth].
+  static List<RoundLaw> within(DepthWithin depth) => [
+    const RoundLaw._(
+      RoundLawKind.covered,
+      [643],
+      right: 2,
+      down: 2,
+      holdsThePaper: false,
+    ),
+    for (final (:look, :count, :apart) in depth.steps)
+      RoundLaw._(
+        RoundLawKind.depth,
+        [depth.pixel, count, apart, look.index],
+        right: switch (look) {
+          DepthLook.covered || DepthLook.down => 0,
+          DepthLook.stretch => count,
+          DepthLook.across => count + apart ~/ 2,
+        },
+        down: switch (look) {
+          DepthLook.covered || DepthLook.down => count * apart,
+          DepthLook.stretch || DepthLook.across => 0,
+        },
+        holdsThePaper: false,
+      ),
+  ];
 
   /// What the kernels count once as.
   static const int _once = 4096;

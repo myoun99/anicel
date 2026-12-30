@@ -31,8 +31,8 @@ const FLOAT: &str = fx_wgsl::sources::FLOAT;
 
 /// Writes what it is handed along its row from its left, a word in two
 /// pixels — its low half, then its high, in red and green, opaque: a pixel
-/// no alpha shows is laid clear — the moment's four, then each value's
-/// four words.
+/// no alpha shows is laid clear — the moment's four, the paper's size, then
+/// each value's four words.
 const PROBE: &str = r"
 @compute @workgroup_size(16, 1)
 fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
@@ -43,7 +43,9 @@ fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
     case 1: { word = anicel_time(); }
     case 2: { word = anicel_rate(); }
     case 3: { word = anicel_scale(); }
-    default: { word = anicel_value((i - 4) / 4, (i - 4) % 4); }
+    case 4: { word = anicel_size().x; }
+    case 5: { word = anicel_size().y; }
+    default: { word = anicel_value((i - 6) / 4, (i - 6) % 4); }
   }
   let bits = bitcast<u32>(word);
   let half = select(bits & 0xffffu, bits >> 16u, at.x % 2u == 1u);
@@ -52,6 +54,20 @@ fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
 
 fn anicel_reach() -> u32 {
   return 0u;
+}
+";
+
+/// Reaches as far as value 0 says, across to its left and down to its
+/// bottom, and as far as the paper is wide and high to the others.
+const SIDED: &str = r"
+@compute @workgroup_size(16, 1)
+fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
+  anicel_out(0u);
+}
+
+fn anicel_reach() -> vec4<u32> {
+  let size = vec2<u32>(anicel_size());
+  return vec4<u32>(u32(anicel_value(0, 0)), size.y, size.x, u32(anicel_value(0, 1)));
 }
 ";
 
@@ -85,8 +101,9 @@ fn anicel_reach() -> u32 {
 }
 ";
 
-/// A moment: frame 7, 1.25 s, 24 frames a second, half scale.
-const MOMENT: [f64; 4] = [7.0, 1.25, 24.0, 0.5];
+/// A moment — frame 7, 1.25 s, 24 frames a second, half scale — on a paper
+/// 640 by 360.
+const MOMENT: [f64; 6] = [7.0, 1.25, 24.0, 0.5, 640.0, 360.0];
 
 /// More than any of these plugins spends.
 const PLENTY: u32 = 1 << 30;
@@ -182,12 +199,22 @@ impl Opened {
         }
     }
 
-    fn reach(&self, values: &[f64], kinds: &[u32], share: u32) -> Result<i64, String> {
-        // SAFETY: each holds what its count says.
-        let reach = unsafe {
-            gpu_engine_plugin_reach(self.0, values.as_ptr(), kinds.as_ptr(), kinds.len(), MOMENT.as_ptr(), share)
+    fn reach(&self, values: &[f64], kinds: &[u32], share: u32) -> Result<[u32; 4], String> {
+        let mut reach = [u32::MAX; 4];
+        // SAFETY: each holds what its count says, `reach` its four.
+        let said = unsafe {
+            gpu_engine_plugin_reach(
+                self.0,
+                values.as_ptr(),
+                kinds.as_ptr(),
+                kinds.len(),
+                MOMENT.as_ptr(),
+                share,
+                reach.as_mut_ptr(),
+            )
         };
-        if reach < 0 { Err(last_error()) } else { Ok(reach) }
+        assert!(said || reach == [u32::MAX; 4], "nothing written where it does not say");
+        if said { Ok(reach) } else { Err(last_error()) }
     }
 
     /// [`Opened::render_from`], the paper at the origin of the tiles' grid.
@@ -269,9 +296,36 @@ fn as_laid(pixel: u32) -> u32 {
 fn a_plugin_opens_from_its_wgsl_or_says_why() {
     assert!(Opened::new(INVERT.as_bytes(), true).is_ok(), "{}", last_error());
     assert_eq!(Opened::new(&[0x66, 0xFF, 0x6E], true).err().as_deref(), Some("the plugin's source is no UTF-8"));
-    let refusal = fx_wgsl::open(FLOAT).err().expect("the check refuses a float").to_string();
+    let asked_first = FLOAT.replace("return 0u;", "return u32(0.5);");
+    let refusal = fx_wgsl::open(&asked_first).err().expect("the check refuses a float in the reach").to_string();
     assert!(refusal.starts_with(|c: char| c.is_ascii_digit()), "the refusal names its line: {refusal}");
-    assert_eq!(Opened::new(FLOAT.as_bytes(), true).err(), Some(refusal));
+    assert_eq!(Opened::new(asked_first.as_bytes(), true).err(), Some(refusal));
+}
+
+#[test]
+fn a_plugin_draws_with_floats() {
+    let drawn = Opened::of(FLOAT).render(&[([0, 0, 3, 1], vec![0xff00_0000, 0xff00_0009, 0xff00_00ff])], &[], &[], PLENTY);
+    // Half the red, and its word alone: no alpha shows it, so it lays clear.
+    assert_eq!(drawn, Ok(vec![0; 3]));
+    let shown = FLOAT.replace("anicel_out(u32(red));", "anicel_out(u32(red) | 0xff000000u);");
+    let drawn = Opened::of(&shown).render(&[([0, 0, 3, 1], vec![0xff00_0000, 0xff00_0009, 0xff00_00ff])], &[], &[], PLENTY);
+    assert_eq!(drawn, Ok(vec![0xff00_0000, 0xff00_0004, 0xff00_007f]));
+}
+
+/// This device's limits are the engine's own (`Engine::open_first`): what
+/// every device gives, and no more.
+#[test]
+fn a_plugin_that_asks_more_than_the_device_gives_is_refused_by_all_it_lacks() {
+    let of = |size: &str, shared: usize| {
+        format!(
+            "var<workgroup> kept: array<atomic<u32>, {shared}>;\nfn anicel_reach() -> u32 {{ return 0u; }}\n\
+             @compute @workgroup_size({size})\nfn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {{ atomicAdd(&kept[0], 1u); }}\n"
+        )
+    };
+    let refused = Opened::new(of("32, 16", 5000).as_bytes(), true).err().expect("too large for this device");
+    assert!(refused.starts_with("this device gives a plugin less: 512 invocations a group, of 256, "), "{refused}");
+    assert!(refused.contains("of 16384"), "and what its group shares: {refused}");
+    assert!(Opened::new(of("16, 16", 1000).as_bytes(), true).is_ok(), "{}", last_error());
 }
 
 #[test]
@@ -323,36 +377,61 @@ fn a_build_says_whether_it_reads_a_plugin_of_the_anicel_it_needs() {
 fn the_moment_and_every_kind_of_value_reach_the_plugin_as_its_words() {
     let values = [-1.0, 2.0, 0.0, 1.0, 1.5, -0.25, 0.0, 100.0, 1.0, 0.5, 0.0, 128.0 / 255.0];
     let kinds = [WHOLE, FIXED, CHANNELS];
-    let drawn = Opened::of(PROBE).render(&[([5, -3, 32, 1], vec![0; 32])], &values, &kinds, PLENTY);
+    let row = |probe: &str| Opened::of(probe).render(&[([5, -3, 36, 1], vec![0; 36])], &values, &kinds, PLENTY);
+    let drawn = row(PROBE);
     // A word in two pixels: its low half, then its high.
     let halves = drawn.expect("it draws");
     let words: Vec<i32> = halves.chunks_exact(2).map(|half| (half[0] & 0xFFFF | half[1] << 16) as i32).collect();
     #[rustfmt::skip]
     let handed = [
         7, 5 << 14, 24 << 16, 1 << 15,
+        640, 360,
         -1, 2, 0, 1,
         3 << 15, -(1 << 14), 0, 100 << 16,
         65535, 32768, 0, 32896,
     ];
     assert_eq!(words, handed);
+    // And as its floats: each value as the app has it.
+    let floats = row(&PROBE.replace("word = anicel_value((i - 6) / 4, (i - 6) % 4);", "word = bitcast<i32>(anicel_float((i - 6) / 4, (i - 6) % 4));"));
+    let halves = floats.expect("it draws");
+    let floats = halves.chunks_exact(2).skip(6).map(|half| f32::from_bits(half[0] & 0xFFFF | half[1] << 16));
+    assert_eq!(floats.collect::<Vec<_>>(), values.map(|value| value as f32));
 }
 
 #[test]
-fn a_word_past_an_i32_is_refused_by_name() {
-    let refused = |values: &[f64], kinds: &[u32], moment: [f64; 4]| {
-        assert_eq!(Asked::new(values, kinds, moment), None);
+fn a_value_past_a_word_is_the_words_end_and_whole_in_its_float() {
+    // 🗣️an-endless-plugin-stalls-the-app-Q15 (유저 2026-11-10): a plugin
+    // that reads floats may have values past Q.16's ±32768.
+    let read = |value: f64, kind: u32| {
+        let asked = Asked::new(&[0.0, 0.0, value, 0.0], &[kind], MOMENT).expect("read");
+        (asked.values[0].words[2], asked.values[0].floats[2])
+    };
+    assert_eq!(read(32767.5, FIXED), ((32767 << 16) + (1 << 15), 32767.5));
+    assert_eq!(read(32768.0, FIXED), (i32::MAX, 32768.0));
+    assert_eq!(read(-32768.0, FIXED), (i32::MIN, -32768.0));
+    assert_eq!(read(-1e30, FIXED), (i32::MIN, -1e30));
+    assert_eq!(read(3e9, WHOLE), (i32::MAX, 3e9));
+}
+
+#[test]
+fn a_moment_past_an_i32_is_refused_by_name() {
+    let refused = |values: &[f64], kinds: &[u32], at: [f64; 6]| {
+        assert_eq!(Asked::new(values, kinds, at), None);
         last_error()
     };
-    assert!(Asked::new(&[32767.0, 0.0, 0.0, 0.0], &[FIXED], MOMENT).is_some());
-    assert_eq!(refused(&[0.0, 0.0, 32768.0, 0.0], &[FIXED], MOMENT), "value 0 is 32768, past an i32 in Q.16");
-    assert_eq!(
-        refused(&[0.0, 0.0, 0.0, 0.0, 3e9, 0.0, 0.0, 0.0], &[WHOLE, WHOLE], MOMENT),
-        "value 1 is 3000000000, past an i32 in Q.0"
-    );
-    assert_eq!(refused(&[f64::NAN, 0.0, 0.0, 0.0], &[WHOLE], MOMENT), "value 0 is NaN, past an i32 in Q.0");
     assert_eq!(refused(&[0.0; 4], &[3], MOMENT), "value 0 is of kind 3, none the host knows");
-    assert_eq!(refused(&[], &[], [0.0, 40000.0, 24.0, 1.0]), "the time is 40000, past an i32 in Q.16");
-    assert_eq!(refused(&[], &[], [3e9, 0.0, 24.0, 1.0]), "the frame's number is 3000000000, past an i32 in Q.0");
+    assert_eq!(refused(&[], &[], [0.0, 40000.0, 24.0, 1.0, 1.0, 1.0]), "the time is 40000, past an i32 in Q.16");
+    assert_eq!(
+        refused(&[], &[], [3e9, 0.0, 24.0, 1.0, 1.0, 1.0]),
+        "the frame's number is 3000000000, past an i32 in Q.0"
+    );
+    assert_eq!(refused(&[], &[], [0.0, 0.0, 24.0, 1.0, f64::NAN, 1.0]), "the paper's width is NaN, past an i32 in Q.0");
+}
+
+#[test]
+fn a_reach_says_each_side_of_its_own() {
+    let sided = Opened::of(SIDED);
+    assert_eq!(sided.reach(&[3.0, 7.0, 0.0, 0.0], &[WHOLE], PLENTY), Ok([3, 360, 640, 7]));
 }
 
 #[test]
@@ -360,8 +439,8 @@ fn the_reach_reads_its_value_as_its_kind_says() {
     let blur = Opened::of(BLUR);
     // In output pixels (fx-plugin-sdk-fixes-before-release, 12-09): 6.8 at
     // the moment's half scale is 3.4, cut.
-    assert_eq!(blur.reach(&[6.8, 0.0, 0.0, 0.0], &[FIXED], PLENTY), Ok(3));
-    assert_eq!(blur.reach(&[3.4, 0.0, 0.0, 0.0], &[WHOLE], PLENTY), Ok(0), "3 is 3 / 65536 pixels in Q.16");
+    assert_eq!(blur.reach(&[6.8, 0.0, 0.0, 0.0], &[FIXED], PLENTY), Ok([3; 4]));
+    assert_eq!(blur.reach(&[3.4, 0.0, 0.0, 0.0], &[WHOLE], PLENTY), Ok([0; 4]), "3 is 3 / 65536 pixels in Q.16");
     let cut = Opened::of(ENDLESS).reach(&[], &[], 100_000);
     assert_eq!(cut, Err("the plugin's reach spent its share of 100000 and was cut".into()));
 }
@@ -398,7 +477,7 @@ fn the_reach_spends_the_share_it_is_given() {
     let counted = Opened::of(COUNTED_REACH);
     let answers = |share: u32| counted.reach(&[40.0, 0.0, 0.0, 0.0], &[WHOLE], share);
     let fewest = fewest_that(|share| answers(share).is_ok());
-    assert_eq!(answers(fewest), Ok(40));
+    assert_eq!(answers(fewest), Ok([40; 4]));
     assert!(answers(fewest - 1).is_err(), "a charge short");
 }
 

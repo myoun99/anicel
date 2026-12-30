@@ -18,6 +18,7 @@ import '../../models/timeline_frame_range.dart';
 import '../../models/timeline_row_address.dart';
 import 'axis_turn.dart' show offsetAlong, partAcross, partAlong;
 import 'berth_row.dart' show rowAddressNow;
+import 'lane_motion.dart' show LaneMotionHooks;
 import 'property_lane_model.dart';
 import 'timeline_double_tap.dart';
 import 'timeline_edge_auto_pan.dart' show edgeAutoPanApply;
@@ -678,7 +679,12 @@ class TimelineLaneRangeHooks {
     this.onActivateAt,
     this.onCreateKeys,
     this.shiftFrom,
+    this.motions,
   });
+
+  /// What the letters after the lanes' last keys tell and are told
+  /// ([LaneMotionHooks]) — null draws none.
+  final LaneMotionHooks? motions;
 
   /// Where a Shift press on a lane selects from — the row the panel stands
   /// on and the playhead's frame ([TimelineRangeGestureCallbacks.shiftFrom],
@@ -770,7 +776,12 @@ class TimelineLaneRangeCallbacks {
     this.onSelectRows,
     this.band,
     this.shiftFrom,
+    this.motions,
   });
+
+  /// What the letters after the lanes' last keys tell and are told
+  /// ([LaneMotionHooks]) — null draws none.
+  final LaneMotionHooks? motions;
 
   /// Where a Shift press on this lane selects from, in place of its pick —
   /// the cells' [TimelineRangeGestureCallbacks.shiftFrom] (🗣️I-182). Null:

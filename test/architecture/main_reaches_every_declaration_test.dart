@@ -105,8 +105,6 @@ const _onlyTestsReach = <String>{
       'timelineGridSubstrateOps',
   'lib/src/ui/timeline/timeline_visible_range.dart · TimelineVisibleRanges',
   'lib/src/ui/timeline/timeline_visible_range.dart · '
-      'calculateVisibleIndexRange',
-  'lib/src/ui/timeline/timeline_visible_range.dart · '
       'calculateTimelineVisibleRanges',
   'lib/src/ui/timeline/transform_lane_editing.dart · '
       'transformTrackWithLaneSpanKeysShifted',

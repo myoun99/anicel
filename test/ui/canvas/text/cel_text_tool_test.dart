@@ -138,7 +138,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('l'),
-    frameId: FrameId('another'),
+    pictureId: PictureId.first(FrameId('another')),
   );
 
   group('a new text', () {
@@ -770,8 +770,8 @@ void main() {
       expect(textsOn(cel), isEmpty);
     });
 
-    test('a save meanwhile (landShown) lands it as shown and it is still a '
-        'text in the file; it turns when its last want is set', () async {
+    test('a save meanwhile (landForASave) waits for its last want: it has '
+        'turned by then, whole', () async {
       final (:tool, :host, :baker, :cel) = hand(
         texts: [carried(4, said([run('ab')]))],
       );
@@ -783,15 +783,14 @@ void main() {
       typeInto(tool, 'abcd');
       tool.turnIntoDrawing();
 
-      expect(tool.landShown(), isTrue);
-
-      expect(stepsOf(host), ['Set text']);
-      expect(textsOn(cel), [(4, 'abc')]);
-      expect(tool.holdsAnything, isTrue);
+      final saving = tool.landForASave();
+      expect(saving.landed, isFalse);
+      expect(host.ran, isEmpty);
 
       await baker.pending.answer();
+      await saving.coming;
 
-      expect(stepsOf(host), ['Set text', 'Set text', 'Text to drawing']);
+      expect(stepsOf(host), ['Set text', 'Text to drawing']);
       expect(textsOn(cel), isEmpty);
       expect(drawnAt(cel, 0, 0), [4, 0, 0, 255]);
     });
@@ -1467,15 +1466,14 @@ void main() {
       session.showMoved(session.moveOrigin, dx: 4, dy: 0);
       final carrying = host.redrawn;
 
-      expect(tool.landShown(), isTrue);
+      expect(tool.landForASave().landed, isTrue);
 
       expect(host.redrawn, carrying + 1, reason: 'put back');
       expect(tool.onCanvas.shownSurfaceFor(cel.key, pictureOf(cel)), isNull);
     });
 
-    test('🚨F-344: the text in hand landed as it is shown tells the panel '
-        'ONCE that it is put back — with another let go of still owed its '
-        'landing', () {
+    test('🚨F-344: a save with another let go of still owed its landing '
+        'lands that one and then the text in hand', () async {
       final first = carried(4, said([run('ab')]));
       final second = carried(5, said([run('cd')], y: 24));
       final (:tool, :host, :baker, :cel) = hand(texts: [first, second]);
@@ -1487,17 +1485,21 @@ void main() {
       tool.takeText(cel, second);
       final session = tool.session!;
       session.showMoved(session.moveOrigin, dx: 4, dy: 0);
-      final carrying = host.redrawn;
       expect(
         baker.pending.content.text,
         'abc',
         reason: '⛔fixture: the one let go of is still owed its last want',
       );
 
-      expect(tool.landShown(), isTrue);
+      final saving = tool.landForASave();
+      expect(host.ran, isEmpty);
+      await baker.pending.answer();
+      await saving.coming;
 
-      expect(host.ran, hasLength(1), reason: 'the one in hand, as shown');
-      expect(host.redrawn, carrying + 1, reason: 'put back, once');
+      expect(host.ran, hasLength(2));
+      expect(textsOn(cel), [(4, 'abc'), (5, 'cd')]);
+      expect(tool.session, same(session), reason: 'still in hand');
+      expect(tool.onCanvas.shownSurfaceFor(cel.key, pictureOf(cel)), isNull);
     });
 
     test('a NEW text has nothing above it: its hole is its cel, and it '
@@ -1999,7 +2001,7 @@ void main() {
     });
   });
 
-  group('a save a person asked for (landShown)', () {
+  group('a save a person asked for (landForASave)', () {
     test('🚨lands the text as it is shown and the typing goes on: what is '
         'typed after is a step of its own', () async {
       final (:tool, :host, :baker, :cel) = hand();
@@ -2007,7 +2009,7 @@ void main() {
       typeInto(tool, 'ab');
       await baker.pending.answer();
 
-      expect(tool.landShown(), isTrue);
+      expect(tool.landForASave(), (landed: true, coming: null));
 
       expect(host.ran, hasLength(1));
       expect(textsOn(cel), [(1, 'ab')]);
@@ -2015,7 +2017,11 @@ void main() {
       expect(tool.letters!.text, 'ab');
       expect(tool.session!.textId, 1);
 
-      expect(tool.landShown(), isFalse, reason: 'nothing new to land');
+      expect(
+        tool.landForASave(),
+        (landed: false, coming: null),
+        reason: 'nothing new to land',
+      );
       expect(host.ran, hasLength(1));
 
       typeInto(tool, 'abc');
@@ -2026,27 +2032,27 @@ void main() {
       expect(textsOn(cel), [(1, 'abc')]);
     });
 
-    test('a want still being set is not in the file: what was last MADE is, '
-        'and the rest lands with the visit', () async {
+    test('🚨a want still being set is waited for, and lands whole — the '
+        'typing going on', () async {
       final (:tool, :host, :baker, :cel) = hand();
       tool.beginText(cel, at);
       typeInto(tool, 'a');
       await baker.pending.answer();
       typeInto(tool, 'ab');
 
-      expect(tool.landShown(), isTrue);
-
-      expect(textsOn(cel), [(1, 'a')]);
+      final saving = tool.landForASave();
+      expect(saving.landed, isFalse);
+      expect(textsOn(cel), isEmpty);
 
       await baker.pending.answer();
-      tool.stopTyping();
+      await saving.coming;
 
       expect(textsOn(cel), [(1, 'ab')]);
-      expect(host.ran, hasLength(2));
+      expect(host.ran, hasLength(1));
+      expect(tool.hold, CelTextHold.letters, reason: 'still being typed');
     });
 
-    test('a text on its way out lands as shown too, and its last want '
-        'after it', () async {
+    test('🚨a text on its way out is waited for too, and lands once', () async {
       final (:tool, :host, :baker, :cel) = hand();
       tool.beginText(cel, at);
       typeInto(tool, 'a');
@@ -2054,14 +2060,15 @@ void main() {
       typeInto(tool, 'ab');
       tool.confirm();
 
-      expect(tool.landShown(), isTrue);
-
-      expect(textsOn(cel), [(1, 'a')]);
+      final saving = tool.landForASave();
+      expect(saving.landed, isFalse);
       expect(tool.holdsAnything, isTrue, reason: 'its last want is owed');
 
       await baker.pending.answer();
+      await saving.coming;
 
       expect(textsOn(cel), [(1, 'ab')]);
+      expect(host.ran, hasLength(1));
       expect(tool.holdsAnything, isFalse);
     });
 
@@ -2070,11 +2077,11 @@ void main() {
         texts: [carried(4, said([run('ab')]))],
       );
 
-      expect(tool.landShown(), isFalse);
+      expect(tool.landForASave(), (landed: false, coming: null));
 
       tool.takeText(cel, pictureOf(cel).texts.single);
 
-      expect(tool.landShown(), isFalse);
+      expect(tool.landForASave(), (landed: false, coming: null));
       expect(host.ran, isEmpty);
     });
   });
@@ -2253,7 +2260,7 @@ void main() {
       final saved = holdingAb();
       carryBy(saved.tool, 4);
       saved.tool.carry(dx: 3, dy: 0);
-      expect(saved.tool.landShown(), isTrue, reason: '⛔전제: a save');
+      expect(saved.tool.landForASave().landed, isTrue, reason: '⛔전제: a save');
       saved.tool
         ..landEdit()
         ..confirm();

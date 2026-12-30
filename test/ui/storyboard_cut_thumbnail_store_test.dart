@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -18,6 +19,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -337,6 +339,204 @@ void main() {
     expect(store.thumbnailFor(cut(), 0, shownHeight: 60), same(small));
   });
 
+  // Card a-panel-behind-a-dragged-edge-shows-no-picture-till-let-go (검증
+  // 2026-12-28): the edge of the panel before it dragged, a panel stood on
+  // another frame at every step, and no picture is made till the hand is up.
+  group('a panel moved to another frame shows what it showed till the new '
+      'one lands', () {
+    Cut divided(List<(int, String)> panels) => Cut(
+      id: const CutId('cut'),
+      name: 'Cut',
+      duration: 60,
+      canvasSize: const CanvasSize(width: 8, height: 8),
+      layers: [
+        Layer(
+          id: const LayerId('conte'),
+          name: 'Conte',
+          kind: LayerKind.storyboard,
+          frames: [
+            for (final id in {for (final (_, id) in panels) id})
+              Frame(id: FrameId(id), duration: 1),
+          ],
+          timeline: SplayTreeMap.of({
+            for (final (nth, (at, id)) in panels.indexed)
+              at: TimelineExposure.drawing(
+                FrameId(id),
+                length: (nth + 1 < panels.length ? panels[nth + 1].$1 : 60) - at,
+              ),
+          }),
+        ),
+      ],
+    );
+
+    /// A store holding [cut]'s panel at each of [frames], and rendering
+    /// nothing more once held.
+    Future<({StoryboardCutThumbnailStore store, void Function() hold})>
+    showing(WidgetTester tester, Cut cut, List<int> frames) async {
+      Completer<ui.Image>? hand;
+      final store = StoryboardCutThumbnailStore(
+        originalSize: _original,
+        render: (_, _, _, _) => hand?.future ?? tinyImage(),
+      );
+      addTearDown(store.dispose);
+      await shownUntilIdle(tester, store, () {
+        for (final frame in frames) {
+          store.thumbnailFor(cut, frame, shownHeight: 72);
+        }
+      });
+      return (store: store, hold: () => hand = Completer<ui.Image>());
+    }
+
+    testWidgets('at every step, and every other panel its own', (tester) async {
+      final before = divided([(0, 'a'), (10, 'b'), (20, 'c')]);
+      final (:store, :hold) = await showing(tester, before, [0, 10, 20]);
+      ui.Image? shows(Cut cut, int frame) =>
+          store.thumbnailFor(cut, frame, shownHeight: 72);
+      final [a, b, c] = [for (final at in [0, 10, 20]) shows(before, at)!];
+      hold();
+
+      for (var step = 1; step <= 12; step += 1) {
+        final dragged = divided([(0, 'a'), (10 + step, 'b'), (20 + step, 'c')]);
+        expect(shows(dragged, 0), same(a), reason: 'step $step');
+        // ⛔At step 10 `b` stands where `c` did, whose picture is held there.
+        expect(shows(dragged, 10 + step), same(b), reason: 'step $step');
+        expect(shows(dragged, 20 + step), same(c), reason: 'step $step');
+      }
+    });
+
+    testWidgets('two panels of one drawing are two panels', (tester) async {
+      final before = divided([(0, 'a'), (10, 'b'), (20, 'b')]);
+      final (:store, :hold) = await showing(tester, before, [0, 10, 20]);
+      ui.Image? shows(Cut cut, int frame) =>
+          store.thumbnailFor(cut, frame, shownHeight: 72);
+      final [first, second] = [for (final at in [10, 20]) shows(before, at)!];
+      hold();
+
+      final dragged = divided([(0, 'a'), (13, 'b'), (23, 'b')]);
+      expect(shows(dragged, 13), same(first));
+      expect(shows(dragged, 23), same(second));
+    });
+
+    testWidgets('the one it showed last, not one of before', (tester) async {
+      final before = divided([(0, 'a'), (10, 'b')]);
+      final after = divided([(0, 'a'), (14, 'b')]);
+      final (:store, :hold) = await showing(tester, before, [10]);
+      ui.Image? shows(Cut cut, int frame) =>
+          store.thumbnailFor(cut, frame, shownHeight: 72);
+      await shownUntilIdle(tester, store, () => shows(after, 14));
+      final last = shows(after, 14)!;
+      hold();
+
+      expect(shows(divided([(0, 'a'), (17, 'b')]), 17), same(last));
+    });
+
+    testWidgets('as wide as it is shown, where another surface shows it at '
+        'another size', (tester) async {
+      final before = divided([(0, 'a'), (10, 'b')]);
+      final (:store, :hold) = await showing(tester, before, [10]);
+      final narrow = store.thumbnailFor(before, 10, shownHeight: 72)!;
+      ui.Image? wide(Cut cut, int frame) =>
+          store.thumbnailFor(cut, frame, shownHeight: 700);
+      await shownUntilIdle(tester, store, () => wide(before, 10));
+      final whole = wide(before, 10)!;
+      // The narrow one shown last.
+      expect(store.thumbnailFor(before, 10, shownHeight: 72), same(narrow));
+      hold();
+
+      final dragged = divided([(0, 'a'), (13, 'b')]);
+      expect(wide(dragged, 13), same(whole));
+      expect(store.thumbnailFor(dragged, 13, shownHeight: 72), same(narrow));
+    });
+
+    testWidgets('at a frame it has a picture of, that one, however wide', (
+      tester,
+    ) async {
+      final before = divided([(0, 'a'), (10, 'b')]);
+      final moved = divided([(0, 'a'), (14, 'b')]);
+      final (:store, :hold) = await showing(tester, before, [10]);
+      ui.Image? wide(Cut cut, int frame) =>
+          store.thumbnailFor(cut, frame, shownHeight: 700);
+      await shownUntilIdle(tester, store, () => wide(moved, 14));
+      hold();
+
+      expect(
+        wide(before, 10),
+        same(store.thumbnailFor(before, 10, shownHeight: 72)),
+      );
+    });
+
+    testWidgets('in a cut an O.L arrives into, whose conte begins later', (
+      tester,
+    ) async {
+      final before = divided([(6, 'a'), (16, 'b')]);
+      final (:store, :hold) = await showing(tester, before, [6, 16]);
+      final was = store.thumbnailFor(before, 16, shownHeight: 72)!;
+      hold();
+
+      expect(
+        store.thumbnailFor(
+          divided([(6, 'a'), (19, 'b')]),
+          19,
+          shownHeight: 72,
+        ),
+        same(was),
+      );
+    });
+
+    testWidgets('a panel new to the cut shows none, and a cell showing the '
+        'canvas its camera sweeps none of the camera\'s view', (tester) async {
+      final before = divided([(0, 'a'), (10, 'b')]);
+      final (:store, :hold) = await showing(tester, before, [0, 10]);
+      hold();
+
+      final split = divided([(0, 'a'), (10, 'b'), (15, 'new')]);
+      expect(store.thumbnailFor(split, 15, shownHeight: 72), isNull);
+      expect(
+        store.thumbnailFor(
+          divided([(0, 'a'), (12, 'b')]),
+          12,
+          shownHeight: 72,
+          region: const Rect.fromLTWH(0, 0, 8, 8),
+        ),
+        isNull,
+      );
+    });
+
+    testWidgets('a panel given another drawing where it stands keeps the '
+        'picture of its frame', (tester) async {
+      final before = divided([(0, 'a'), (10, 'b')]);
+      final (:store, :hold) = await showing(tester, before, [10]);
+      final was = store.thumbnailFor(before, 10, shownHeight: 72)!;
+      hold();
+
+      expect(
+        store.thumbnailFor(
+          divided([(0, 'a'), (10, 'z')]),
+          10,
+          shownHeight: 72,
+        ),
+        same(was),
+      );
+    });
+
+    testWidgets('and its own once that lands', (tester) async {
+      final before = divided([(0, 'a'), (10, 'b')]);
+      final (:store, hold: _) = await showing(tester, before, [0, 10]);
+      final dragged = divided([(0, 'a'), (12, 'b')]);
+      final stood = store.thumbnailFor(dragged, 12, shownHeight: 72);
+      expect(stood, isNotNull);
+      await shownUntilIdle(
+        tester,
+        store,
+        () => store.thumbnailFor(dragged, 12, shownHeight: 72),
+      );
+      expect(
+        store.thumbnailFor(dragged, 12, shownHeight: 72),
+        isNot(same(stood)),
+      );
+    });
+  });
+
   testWidgets('layer visibility change re-renders — and the picture it '
       'replaces is let go of at once', (tester) async {
     final rendered = <ui.Image>[];
@@ -413,7 +613,7 @@ void main() {
           trackId: TrackId('track'),
           cutId: CutId('cut'),
           layerId: LayerId('layer'),
-          frameId: FrameId('f1'),
+          pictureId: PictureId.first(FrameId('f1')),
         ),
       ),
     );
@@ -457,7 +657,7 @@ void main() {
           trackId: TrackId('track'),
           cutId: CutId('cut'),
           layerId: LayerId('layer'),
-          frameId: FrameId('f1'),
+          pictureId: PictureId.first(FrameId('f1')),
         ),
       ),
     );
@@ -616,7 +816,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('cut'),
       layerId: LayerId('layer'),
-      frameId: FrameId('f1'),
+      pictureId: PictureId.first(FrameId('f1')),
     );
     void paint() {
       store.thumbnailFor(cut(), 0, shownHeight: 72);
@@ -677,7 +877,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('cut'),
       layerId: LayerId('layer'),
-      frameId: FrameId('f1'),
+      pictureId: PictureId.first(FrameId('f1')),
     );
     void paint() {
       store.thumbnailFor(cut(), 0, shownHeight: 72);
@@ -820,7 +1020,7 @@ void main() {
       trackId: TrackId('t'),
       cutId: CutId('cut'),
       layerId: LayerId('layer'),
-      frameId: FrameId('f1'),
+      pictureId: PictureId.first(FrameId('f1')),
     );
 
     for (final (asked, frame) in [
@@ -1187,7 +1387,7 @@ void main() {
               trackId: const TrackId('track'),
               cutId: a.id,
               layerId: const LayerId('a-layer'),
-              frameId: FrameId(frame),
+              pictureId: PictureId.first(FrameId(frame)),
             ),
           ),
         );

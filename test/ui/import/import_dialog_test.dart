@@ -1284,8 +1284,8 @@ void main() {
     PdfRenderService.debugOpenerOverride = (source) async =>
         source.wholeFilePath == pdfPath ? fake : piece;
     final cutFrom = <(String, int, int)>[];
-    PdfRenderService.debugPageSpanOverride = (path, first, count) async {
-      cutFrom.add((path, first, count));
+    PdfRenderService.debugPageSpanOverride = (source, first, count) async {
+      cutFrom.add((source.wholeFilePath!, first, count));
       return Uint8List.fromList(const [0x25, 0x50, 0x44, 0x46]);
     };
     final cutsBefore = s.repository.requireProject().tracks.first.cuts.length;
@@ -1399,7 +1399,7 @@ void main() {
         ),
       );
     };
-    PdfRenderService.debugPageSpanOverride = (path, first, count) async =>
+    PdfRenderService.debugPageSpanOverride = (_, first, count) async =>
         Uint8List.fromList(const [0x25, 0x50, 0x44, 0x46]);
 
     await tester.pumpWidget(
@@ -1450,8 +1450,8 @@ void main() {
     });
     PdfRenderService.debugOpenerOverride = (_) async => fake;
     final cutFrom = <(String, int, int)>[];
-    PdfRenderService.debugPageSpanOverride = (path, first, count) async {
-      cutFrom.add((path, first, count));
+    PdfRenderService.debugPageSpanOverride = (source, first, count) async {
+      cutFrom.add((source.wholeFilePath!, first, count));
       return Uint8List.fromList(const [0x25, 0x50, 0x44, 0x46]);
     };
     final cutsBefore = s.repository.requireProject().tracks.first.cuts.length;
@@ -1507,8 +1507,8 @@ void main() {
     });
     PdfRenderService.debugOpenerOverride = (_) async => fake;
     final cutFrom = <(String, int, int)>[];
-    PdfRenderService.debugPageSpanOverride = (path, first, count) async {
-      cutFrom.add((path, first, count));
+    PdfRenderService.debugPageSpanOverride = (source, first, count) async {
+      cutFrom.add((source.wholeFilePath!, first, count));
       return Uint8List.fromList(const [0x25, 0x50, 0x44, 0x46]);
     };
     final cutsBefore = s.repository.requireProject().tracks.first.cuts.length;
@@ -2243,7 +2243,7 @@ void main() {
         pageSizes: List.filled(5, const ui.Size(595, 842)),
       );
       // The renderer could not write those pages out as a file of their own.
-      PdfRenderService.debugPageSpanOverride = (path, first, count) async =>
+      PdfRenderService.debugPageSpanOverride = (_, first, count) async =>
           null;
       final pdf = await tester.runAsync(() async {
         final file = File('${tempDir.path}${Platform.pathSeparator}conte.pdf');

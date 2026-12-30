@@ -73,6 +73,7 @@ import '../envelope/cut_envelope_builder.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/preview_beside_or_above.dart';
+import '../widgets/quiet_line.dart';
 import 'export_envelope_render.dart';
 import 'conte_pdf_writer.dart';
 import 'ae_script_plan.dart';
@@ -1812,7 +1813,7 @@ class ExportDialogState extends State<ExportDialog> {
         have: images.containsKey,
         take: (key, frame) async {
           try {
-            images[key] = pictureOfLaid(frame);
+            images[key] = await pictureOfLaid(frame);
           } finally {
             frame.free();
           }
@@ -3415,7 +3416,7 @@ class ExportDialogState extends State<ExportDialog> {
         have: pdfPictures.containsKey,
         take: (key, frame) async {
           try {
-            pdfPictures[key] = ContePdfPicture.ofFrame(frame);
+            pdfPictures[key] = await ContePdfPicture.ofFrame(frame);
           } finally {
             frame.free();
           }
@@ -3542,7 +3543,7 @@ class ExportDialogState extends State<ExportDialog> {
       final composite = await drawn.of(render(0));
       bytes = composite == null
           ? null
-          : await document.encode(composite, _specs.conte.image);
+          : await (await document.encode(composite, _specs.conte.image))();
     } finally {
       drawn.dispose();
     }
@@ -5312,7 +5313,7 @@ class ExportDialogState extends State<ExportDialog> {
               if (still != ExportStillFormat.psd) still,
           ],
           video: _videoLineup,
-          videoEnabled: _availability.videoAllowed,
+          videoEnabled: _availability.videoAnswer,
           videoReason: _availability.videoBlockedReason,
         ),
         onChanged: (format) => _updateSpec(spec.copyWith(format: format)),
@@ -5690,17 +5691,8 @@ class ExportDialogState extends State<ExportDialog> {
   );
 
   /// What a rule of the column is called, over its control.
-  Widget _celRuleCaption(String text) {
-    final theme = Theme.of(context);
-    return EllipsisText(
-      text,
-      maxLines: 1,
-      style: theme.textTheme.labelSmall?.copyWith(
-        fontSize: 10,
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
-    );
-  }
+  Widget _celRuleCaption(String text) =>
+      quietLine(context, text, fontSize: 10);
 
   /// A pill that flips one spec field — lit while [on], writing [write]'s
   /// spec on tap, dead while an export runs ([_pill]).
@@ -6189,7 +6181,7 @@ class ExportDialogState extends State<ExportDialog> {
           capabilities: ExportFormatCapabilities(
             stills: const [],
             video: _videoLineup,
-            videoEnabled: _availability.videoAllowed,
+            videoEnabled: _availability.videoAnswer,
             videoReason: _availability.videoBlockedReason,
           ),
           enabled: !_isExporting,

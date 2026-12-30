@@ -15,14 +15,11 @@ class BrushEditCacheInvalidationSink implements CacheInvalidationSink {
   /// Generous per-list cap — far above any single stroke's key count.
   static const int maxRecordedKeys = 4096;
 
-  final layerTiles = <LayerTileCacheKey>[];
-  final brushFrames = <BrushFrameCacheInvalidation>[];
+  final layerTiles = TheNewest<LayerTileCacheKey>(maxRecordedKeys);
+  final brushFrames = TheNewest<BrushFrameCacheInvalidation>(maxRecordedKeys);
 
   CacheInvalidationExecutionResult get latestResult =>
       CacheInvalidationExecutionResult(layerTileCount: layerTiles.length);
-
-  void _record<T>(List<T> list, T value) =>
-      keepTheNewest(list, value, maxRecordedKeys);
 
   @override
   void invalidateBrushFrame(BrushFrameCacheInvalidation invalidation) {
@@ -33,9 +30,9 @@ class BrushEditCacheInvalidationSink implements CacheInvalidationSink {
     // pictures — stayed alive in the conte, envelope, media and timesheet
     // tabs (found by following a parked undo entry's tile back to this
     // list). A record here names the change and nothing that lives.
-    _record(brushFrames, invalidation);
+    brushFrames.add(invalidation);
   }
 
   @override
-  void invalidateLayerTile(LayerTileCacheKey key) => _record(layerTiles, key);
+  void invalidateLayerTile(LayerTileCacheKey key) => layerTiles.add(key);
 }

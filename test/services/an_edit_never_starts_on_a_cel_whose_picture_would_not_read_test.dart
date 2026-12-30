@@ -36,7 +36,7 @@ void main() {
     trackId: TrackId('track'),
     cutId: CutId('cut'),
     layerId: LayerId('layer'),
-    frameId: FrameId('frame'),
+    pictureId: PictureId.first(FrameId('frame')),
   );
 
   /// The cel's picture: one colour over the whole canvas.

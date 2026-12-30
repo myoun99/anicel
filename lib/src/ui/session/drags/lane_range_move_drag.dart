@@ -41,7 +41,7 @@ LaneEdit? laneSpanKeysMovedOn(
     return next;
   }
 
-  final edit = rowLaneHomesEdited(row, rowLaneHomes(row, laneIds), moved);
+  final edit = rowLaneHomesEdited(row, rowLaneHomes(row.keys, laneIds), moved);
   return blocked ? null : edit;
 }
 
@@ -64,7 +64,7 @@ List<String>? laneIdsAMoveCarries(
   required LaneVerbTargets laneVerbTargets,
 }) {
   final laneIds = laneVerbTargets(span.spanLaneIds, on: row);
-  return rowLaneHomesKeyedWhere(rowLaneHomes(row, laneIds), span.contains)
+  return rowLaneHomesKeyedWhere(rowLaneHomes(row.keys, laneIds), span.contains)
       ? laneIds
       : null;
 }

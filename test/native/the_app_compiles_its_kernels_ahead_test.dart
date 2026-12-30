@@ -70,7 +70,7 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('inked'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   const row = CompositeLeaf<CanvasStackRow>(
     CanvasLayerImageRequest(frameKey: cel, opacity: 1),
@@ -419,19 +419,19 @@ void main() {
     expect(await builtHereShowing(const [row]), 0);
   });
 
-  // As a file's frame is made (`frameOnTheEngine`): its ground laid, and a
-  // frame shown on a screen of this platform's laid over it.
+  // As a file's frame is made (`frameOnTheEngine`): of a shot on a surface
+  // of this platform's, over its ground, and a picture laid over it.
   test('a frame laid for a file builds none', () {
     final export = appGpuExportKernels.compiled!;
-    final surface = ScreenTexture.surfaceOf(appGpuEngine, 2, 1);
+    final surface = ScreenTexture.surfaceOfAShot(appGpuEngine, 2, 1);
     addTearDown(surface.free);
 
     expect(
       builtHereBy(() {
-        final frame = export.blank(2, 1, ground: 0xFFFFFFFF);
-        final shown = export.shown(surface, 2, 1);
-        export.lay(frame, shown);
-        shown.free();
+        final frame = export.shot(surface, 2, 1, ground: 0xFFFFFFFF);
+        final over = export.blank(2, 1);
+        export.lay(frame, over);
+        over.free();
         frame.free();
       }),
       0,
@@ -442,9 +442,7 @@ void main() {
   // (`still_frame_bytes.dart`, `video_export_service.dart`,
   // `conte_pdf_writer.dart`; `animated_png_writer.dart`, handed its frames
   // as straight bytes), each handed a frame as a file's is made
-  // (`frameOnTheEngine`) and a frame shown on a screen of this
-  // platform's: the app hands them the first alone today, and the
-  // bindings take the second.
+  // (`frameOnTheEngine`).
   final conversions = <String, void Function(GpuExport, GpuShown)>{
     'a movie\'s frame turned to NV12': (export, frame) => export
         .nv12(
@@ -468,7 +466,7 @@ void main() {
         export.pngRgba(frame, 2, 2).free(),
     'a PNG\'s rows of three bytes a pixel filtered': (export, frame) {
       final rgb = export.overGround(frame, 2, 2, 0xFFFFFF);
-      export.pngRgb(rgb, 2, 2).free();
+      export.pngOf(rgb, 2, 2, pixelBytes: 3).free();
       rgb.free();
     },
     'an animated PNG\'s frame filtered straight': (export, frame) =>
@@ -477,18 +475,14 @@ void main() {
   for (final MapEntry(key: kind, value: convert) in conversions.entries) {
     test('$kind builds none', () {
       final export = appGpuExportKernels.compiled!;
-      final surface = ScreenTexture.surfaceOf(appGpuEngine, 2, 2);
+      final surface = ScreenTexture.surfaceOfAShot(appGpuEngine, 2, 2);
       addTearDown(surface.free);
 
       expect(
         builtHereBy(() {
-          for (final frame in [
-            export.blank(2, 2, ground: 0xFFFFFFFF),
-            export.shown(surface, 2, 2),
-          ]) {
-            convert(export, frame);
-            frame.free();
-          }
+          final frame = export.shot(surface, 2, 2, ground: 0xFFFFFFFF);
+          convert(export, frame);
+          frame.free();
         }),
         0,
       );

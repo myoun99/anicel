@@ -4,6 +4,7 @@ import '../core/read_each_once.dart';
 import 'frame_id.dart';
 import '../core/copy_with_sentinel.dart';
 import 'app_frame_grid_settings.dart';
+import 'cel_layers.dart';
 import 'dialogue_reading.dart';
 import 'inbetween_mark.dart';
 import 'layer_kind.dart';
@@ -158,13 +159,18 @@ class Frame {
     SeDialogueSpacing seSpacing = SeDialogueSpacing.standard,
     InbetweenMark? headMark,
     SeReading? seReading,
+    CelLayers? layers,
     this.filePicture,
-  }) : _rare = _rareOf((
-         seName: seName,
-         seTypes: seTypes,
-         spacing: seSpacing,
-         reading: seReading,
-       ), headMark);
+  }) : _rare = _rareOf(
+         (
+           seName: seName,
+           seTypes: seTypes,
+           spacing: seSpacing,
+           reading: seReading,
+         ),
+         headMark,
+         layers == null || layers.isPlain ? null : layers,
+       );
 
   final FrameId id;
   final int duration;
@@ -216,10 +222,15 @@ class Frame {
   /// 존재하지않음」 — the drawing's, not a block's, as its name is.
   InbetweenMark? get headMark => _rare?.headMark;
 
+  /// The layers the cel holds inside it, and how it lays what they make
+  /// together — one plain layer where no hand made more
+  /// ([CelLayers.plain]).
+  CelLayers get layers => _rare?.layers ?? CelLayers.plain;
+
   /// The fields most drawings leave at their defaults, as one — the SE
-  /// block's four and the head's mark — held only by a drawing where one
-  /// of them is not its default, so every other drawing holds nothing for
-  /// them.
+  /// block's four, the head's mark and the layers inside it — held only by a
+  /// drawing where one of them is not its default, so every other drawing
+  /// holds nothing for them.
   ///
   /// ↩️The SE fields were three fields of every drawing (I-20, F-496): two
   /// words each on 277,135 drawings in the 1500-cut file, all but a few SE
@@ -229,7 +240,7 @@ class Frame {
   /// here rather than as a field of its own, which would have made every
   /// drawing 64 again.
   ///
-  /// 🚨Null exactly where all five are their defaults ([_rareOf]): a
+  /// 🚨Null exactly where all six are their defaults ([_rareOf]): a
   /// drawing whose fields went back to them equals one that never had any.
   final _DrawingRare? _rare;
 
@@ -259,6 +270,7 @@ class Frame {
     SeDialogueSpacing? seSpacing,
     Object? headMark = copyWithSentinel,
     Object? seReading = copyWithSentinel,
+    CelLayers? layers,
     Object? filePicture = copyWithSentinel,
   }) {
     return Frame(
@@ -276,6 +288,7 @@ class Frame {
       seReading: identical(seReading, copyWithSentinel)
           ? this.seReading
           : seReading as SeReading?,
+      layers: layers ?? _rare?.layers,
       filePicture: identical(filePicture, copyWithSentinel)
           ? this.filePicture
           : filePicture as int?,
@@ -339,16 +352,22 @@ class Frame {
   String toString() =>
       'Frame(id: $id, duration: $duration, name: $name, '
       'seName: $seName, seTypes: $seTypes, seSpacing: $seSpacing'
-      '${headMark == null ? '' : ', headMark: $headMark'})';
+      '${headMark == null ? '' : ', headMark: $headMark'}'
+      '${layers.isPlain ? '' : ', layers: $layers'})';
 
-  /// The fields [Frame._rare] holds: none where all five are their
-  /// defaults.
-  static _DrawingRare? _rareOf(SeEntryFields se, InbetweenMark? headMark) =>
+  /// The fields [Frame._rare] holds: none where all six are their
+  /// defaults — [layers] null for one plain layer.
+  static _DrawingRare? _rareOf(
+    SeEntryFields se,
+    InbetweenMark? headMark,
+    CelLayers? layers,
+  ) =>
       se.seName == null &&
           se.seTypes == SeLineTypes.allOn &&
           se.spacing == SeDialogueSpacing.standard &&
           se.reading == null &&
-          headMark == null
+          headMark == null &&
+          layers == null
       ? null
       : (
           seName: se.seName,
@@ -356,15 +375,18 @@ class Frame {
           spacing: se.spacing,
           reading: se.reading,
           headMark: headMark,
+          layers: layers,
         );
 }
 
-/// [Frame._rare]'s record: an SE block's own fields ([SeEntryFields]) and
-/// the head's mark, flat — one object for a drawing that holds any.
+/// [Frame._rare]'s record: an SE block's own fields ([SeEntryFields]), the
+/// head's mark and the layers inside it, flat — one object for a drawing that
+/// holds any.
 typedef _DrawingRare = ({
   String? seName,
   SeLineTypes seTypes,
   SeDialogueSpacing spacing,
   SeReading? reading,
   InbetweenMark? headMark,
+  CelLayers? layers,
 });

@@ -176,10 +176,8 @@ class TimelineExposure {
       if (wears == mark) offset,
   ];
 
-  /// The dots an entry's [json] writes, as they are written — the ONE
-  /// reader of them, for [fromJson] and the layer's own timeline decoder.
-  /// What its length cuts off is [copyWith]'s to drop.
-  static Map<int, InbetweenMark> breakdownMarksFromJson(
+  /// The dots an entry's [json] writes, as they are written.
+  static Map<int, InbetweenMark> _breakdownMarksFromJson(
     Map<String, dynamic> json,
   ) => {
     for (final mark in InbetweenMark.values)
@@ -188,23 +186,19 @@ class TimelineExposure {
         offset as int: mark,
   };
 
-  /// The markers an entry's [json] writes ([BlockMarker.cellsFromJson]),
-  /// for [fromJson] and the layer's own timeline decoder, as
-  /// [breakdownMarksFromJson] is of the dots. What its length cuts off is
-  /// [copyWith]'s to drop.
-  static Map<int, BlockMarker> markersFromJson(Map<String, dynamic> json) =>
+  /// The markers an entry's [json] writes ([BlockMarker.cellsFromJson]).
+  static Map<int, BlockMarker> _markersFromJson(Map<String, dynamic> json) =>
       BlockMarker.cellsFromJson(json['markers']);
 
   /// The synced rows' markers an entry's [json] writes, by the cel each
-  /// row shows ([mirrorMarkers]) — the ONE reader of them, as
-  /// [markersFromJson] is of the block's own.
-  static Map<FrameId, Map<int, BlockMarker>> mirrorMarkersFromJson(
+  /// row shows ([mirrorMarkers]).
+  static Map<FrameId, Map<int, BlockMarker>> _mirrorMarkersFromJson(
     Map<String, dynamic> json,
   ) => {
     for (final mirror in json['mirrorMarkers'] as List<dynamic>? ?? const [])
       FrameId.fromJson(
         (mirror as Map<String, dynamic>)['cel'] as Map<String, dynamic>,
-      ): markersFromJson(mirror),
+      ): _markersFromJson(mirror),
   };
 
   bool get isDrawing => type == TimelineExposureType.drawing;
@@ -311,27 +305,46 @@ class TimelineExposure {
     if (!endEdge.isNone) 'endEdge': endEdge.toJson(),
   };
 
+  /// The block a file's entry [json] writes, as a row reads each of its own
+  /// (`Layer.fromJson`): what lies past its length is left out — and, of a
+  /// ghost, all that is authored on a block, which an edit of its run lays
+  /// it without.
   factory TimelineExposure.fromJson(Map<String, dynamic> json) {
     // A drawing is the one kind of entry: anything else is refused here.
     TimelineExposureType.fromJson(json['type']);
     final frameIdJson = json['frameId'];
-    final length = json['length'];
-    if (frameIdJson == null || length is! int || length < 1) {
+    if (frameIdJson == null) {
       throw const FormatException(
-        'Drawing timeline entry requires frameId and a positive length.',
+        'Drawing timeline exposure requires frameId.',
+      );
+    }
+    final length = json['length'];
+    if (length is! int || length < 1) {
+      throw const FormatException(
+        'Drawing timeline exposure requires a positive length.',
+      );
+    }
+    final frameId = FrameId.fromJson(frameIdJson as Map<String, dynamic>);
+    final ghostOf = TimelineRunEdgeGhost.fromJsonOrNull(json['ghostOf']);
+    final breakdownMarks = cellsOnBlock(
+      _breakdownMarksFromJson(json),
+      length,
+      firstCell: _firstDotCell,
+    );
+    if (ghostOf != null) {
+      return TimelineExposure.drawing(
+        frameId,
+        length: length,
+        ghostOf: ghostOf,
+        breakdownMarks: breakdownMarks,
       );
     }
     return TimelineExposure.drawing(
-      FrameId.fromJson(frameIdJson as Map<String, dynamic>),
+      frameId,
       length: length,
-      ghostOf: TimelineRunEdgeGhost.fromJsonOrNull(json['ghostOf']),
-      breakdownMarks: cellsOnBlock(
-        breakdownMarksFromJson(json),
-        length,
-        firstCell: _firstDotCell,
-      ),
-      markers: BlockMarker.onBlock(markersFromJson(json), length),
-      mirrorMarkers: _normalizedMirrors(mirrorMarkersFromJson(json), length),
+      breakdownMarks: breakdownMarks,
+      markers: BlockMarker.onBlock(_markersFromJson(json), length),
+      mirrorMarkers: _normalizedMirrors(_mirrorMarkersFromJson(json), length),
       memo: json['memo'] == null
           ? null
           : ExposureMemo.fromJson(json['memo'] as Map<String, dynamic>),

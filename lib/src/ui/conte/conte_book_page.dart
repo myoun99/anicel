@@ -4,15 +4,16 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
+import '../../models/conte/conte_page_adds.dart' show conteEndShare;
 import '../../models/conte/conte_page_marks.dart'
-    show conteActionWordsDrop, conteInkArgb;
+    show conteActionWordsDrop, conteDialogueWords, conteInkArgb;
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/conte/conte_words.dart';
 import '../../models/cut_id.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
+import '../canvas/viewport_canvas_transform.dart' show rectOnScreen;
 import '../editor_session_manager.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../input/control_press_claim.dart';
@@ -27,7 +28,8 @@ import '../sheet/sheet_playhead.dart'
     show SheetPlayheadPainter, sheetPlayheadMoves;
 import '../sheet/sheet_strata.dart';
 import '../sheet/sheet_text_edit_layer.dart';
-import '../sheet_painting.dart' show SheetPictureLookup, SheetPictureOverInk;
+import '../sheet_painting.dart'
+    show SheetPictureLookup, SheetPictureOverInk, sheetLineTops;
 import '../text/canvas_letter_faces.dart';
 import '../sliced_value_listenable_builder.dart'
     show SlicedValueListenableScope;
@@ -57,7 +59,11 @@ class ConteBookPage extends StatelessWidget {
     required this.views,
     required this.session,
     required this.pictureFor,
+    this.picturesMadeOf,
     required this.onSelectCell,
+    required this.onNameCut,
+    required this.onLengthOf,
+    required this.onDialogue,
     required this.wordsRefusalOf,
     required this.drawing,
     this.inkWindows = const [],
@@ -84,8 +90,22 @@ class ConteBookPage extends StatelessWidget {
   /// A cell's picture at the size its window shows it.
   final SheetPictureLookup pictureFor;
 
+  /// What those pictures are made of ([ContePagePainter.picturesMadeOf]).
+  final List<Object?> Function()? picturesMadeOf;
+
   /// A cell's press: its cut, its storyboard row and its frame.
   final ValueChanged<ContePlacedCell> onSelectCell;
+
+  /// A press on a cut's name, at the head of its first cell's CUT box.
+  final ValueChanged<ContePlacedCell> onNameCut;
+
+  /// A press on a length of the TIME column: the cell's own panel's, or its
+  /// whole cut's, where the cut's total prints.
+  final void Function(ContePlacedCell cell, {required bool whole}) onLengthOf;
+
+  /// A press on the DIALOGUE column by a cell's rows: on one of the lines it
+  /// writes, or on a cell that writes none.
+  final void Function(ContePlacedCell cell, ConteDialogueLine? line) onDialogue;
 
   /// Why a cell with no block takes no words.
   final String Function(ContePlacedCell cell) wordsRefusalOf;
@@ -304,8 +324,14 @@ class ConteBookPage extends StatelessWidget {
     );
   }
 
-  /// Each cell's picture and the two ends of its rows — its part of the CUT
-  /// column and of the TIME column — claimed presses of its own.
+  /// Each cell's picture and its part of the CUT column, which go to it, and
+  /// over them what opens a window: the cut's name ([_nameTap]) and its
+  /// lengths ([_lengthTaps]) — claimed presses of their own.
+  ///
+  /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper):
+  /// 「컷이름누르면 컷이름 변경가능하고」 · 「초던 컷이름이던 누르면 창뜸」.
+  /// ↩️Both went to the cell and no more (F-753, -Q1 = a of the TIME
+  /// column); the windows' presses go there as well.
   ///
   /// 🗣️F-753 (유저 2026-12-26): 「콘티용지패널, 컷 번호 써져있는 칸 눌러도
   /// 해당컷으로 이동하게. 그림칸 눌러서 이동하는거랑 법/규칙 통일」, and
@@ -336,7 +362,9 @@ class ConteBookPage extends StatelessWidget {
           children: [
             for (final cell in page.cells.reversed) ...[
               _cellTap(cell, cell.rowEnds(page.metrics).cut),
-              _cellTap(cell, cell.rowEnds(page.metrics).time),
+              if (_showsName(cell)) _nameTap(cell),
+              ..._lengthTaps(cell),
+              ..._dialogueTaps(cell),
               _cellTap(cell, cell.pictureRect),
             ],
           ],
@@ -345,30 +373,96 @@ class ConteBookPage extends StatelessWidget {
     );
   }
 
-  Positioned _cellTap(ContePlacedCell cell, Rect place) => Positioned.fromRect(
+  bool _showsName(ContePlacedCell cell) => cell.cellIndex == 0;
+
+  double get _endHeight => page.metrics.rowHeight * conteEndShare;
+
+  /// The head of the CUT box, where the name prints ([conteEndShare]).
+  Positioned _nameTap(ContePlacedCell cell) {
+    final box = cell.rowEnds(page.metrics).cut;
+    return _tap(
+      Rect.fromLTWH(box.left, box.top, box.width, _endHeight),
+      () => onNameCut(cell),
+    );
+  }
+
+  /// The cell's TIME box: its panel's length, and where its cut's total
+  /// prints under it the cut's, at the box's foot ([conteEndShare]). A cut of
+  /// one panel prints one length, the cut's.
+  Iterable<Positioned> _lengthTaps(ContePlacedCell cell) sync* {
+    final box = cell.rowEnds(page.metrics).time;
+    final cut = source.cutById(cell.cutId);
+    if (!cut.tellsItsPanels) {
+      yield _tap(box, () => onLengthOf(cell, whole: true));
+      return;
+    }
+    final foot = cell.cellIndex == cut.cells.length - 1
+        ? box.bottom - _endHeight
+        : box.bottom;
+    yield _tap(
+      Rect.fromLTRB(box.left, box.top, box.right, foot),
+      () => onLengthOf(cell, whole: false),
+    );
+    if (foot < box.bottom) {
+      yield _tap(
+        Rect.fromLTRB(box.left, foot, box.right, box.bottom),
+        () => onLengthOf(cell, whole: true),
+      );
+    }
+  }
+
+  /// The cell's rows of the DIALOGUE column: each line it writes, from its
+  /// own head to the next's, or the one it would write.
+  ///
+  /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper): 「대사도
+  /// 누르면 대사창열리는데」. ⚖️Mine: in the cell's own rows alone, though its
+  /// words run on under them — there they are over the next cell's.
+  Iterable<Positioned> _dialogueTaps(ContePlacedCell cell) sync* {
+    final m = page.metrics;
+    final box = Rect.fromLTRB(
+      cell.dialogueRect.left,
+      m.rowTop(cell.rowOnPage),
+      cell.dialogueRect.right,
+      m.rowTop(cell.rowOnPage + cell.rowSpan),
+    );
+    final lines = conteLinesIn(source, cell);
+    if (lines.length < 2) {
+      yield _tap(box, () => onDialogue(cell, lines.firstOrNull));
+      return;
+    }
+    final tops = sheetLineTops(
+      conteDialogueWords(source, cell),
+      conteTextStyleIn(source.fontFamily),
+    );
+    for (final (index, line) in lines.indexed) {
+      final top = index == 0 ? box.top : tops[index];
+      final foot = index + 1 < lines.length ? tops[index + 1] : box.bottom;
+      if (top < box.bottom) {
+        yield _tap(
+          Rect.fromLTRB(box.left, top, box.right, math.min(foot, box.bottom)),
+          () => onDialogue(cell, line),
+        );
+      }
+    }
+  }
+
+  Positioned _cellTap(ContePlacedCell cell, Rect place) =>
+      _tap(place, () => onSelectCell(cell));
+
+  Positioned _tap(Rect place, VoidCallback onPressed) => Positioned.fromRect(
     rect: _onScreen(place),
     child: ControlPressClaim(
-      onPressed: () => onSelectCell(cell),
+      onPressed: onPressed,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: silentPress(() => onSelectCell(cell)),
+        onTap: silentPress(onPressed),
       ),
     ),
   );
 
   /// [documentRect] where the page stands on screen ([views]).
-  Rect _onScreen(Rect documentRect) {
-    final topLeft = views.shown.canvasToViewport(
-      CanvasPoint(x: documentRect.left, y: documentRect.top),
-    );
-    final bottomRight = views.shown.canvasToViewport(
-      CanvasPoint(x: documentRect.right, y: documentRect.bottom),
-    );
-    return Rect.fromPoints(
-      Offset(topLeft.x, topLeft.y),
-      Offset(bottomRight.x, bottomRight.y),
-    );
-  }
+  Rect _onScreen(Rect documentRect) =>
+      rectOnScreen(views.shown, documentRect);
 
   Positioned _strata(BuildContext context) {
     ContePagePainter painterOf(
@@ -384,6 +478,7 @@ class ConteBookPage extends StatelessWidget {
       // 「포커스기능 없애자 … 해당 칸 강조색 실루엣한다던가」) — the sheet
       // is paper, and paper shows no focus.
       pictureFor: pictureFor,
+      picturesMadeOf: picturesMadeOf,
       imageFor: imageFor,
       viewport: views.shown,
       effectiveRatio: EffectiveDevicePixelRatio.of(context),

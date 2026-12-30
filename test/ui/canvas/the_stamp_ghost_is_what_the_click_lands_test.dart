@@ -974,7 +974,7 @@ void main() {
       trackId: standing.trackId,
       cutId: standing.cutId,
       layerId: const LayerId('a-window-onto-the-standing-row'),
-      frameId: standing.frameId,
+      pictureId: standing.pictureId,
     );
     final env = await pumpPanel(
       tester,

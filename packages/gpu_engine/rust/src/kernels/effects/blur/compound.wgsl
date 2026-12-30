@@ -86,6 +86,19 @@ fn compound_above(texel: vec2<i32>) -> vec4<u32> {
   return blend_unpack16(vec2<u32>(compound_made[word], compound_made[word + 1u]));
 }
 
+// What a workgroup reads, found and unpacked once: a square, so many texels
+// a way, and two words a texel — of the level over the one it halves into,
+// or of the picture as far round its pixels as they read it.
+//
+// ↩️Each of them read it for itself till 2026-12-27, a pixel its hundred and
+// twenty-one texels from the picture's tiles — and where some of a workgroup
+// lay a level and some the picture, all waited for both: 93 ms over a canvas
+// of 2340 × 1654 on the Galaxy Tab S9 Ultra under a row of noise, a Gaussian
+// as wide 31.
+const COMPOUND_SIDE: i32 = 8;
+const COMPOUND_NEAR: i32 = 18;
+const COMPOUND_ABOVE: i32 = 19;
+var<workgroup> compound_near: array<vec2<u32>, 361>;
 
 // The weights of five texels a way, of 16.
 fn compound_sixteenths(way: i32) -> u32 {
@@ -93,20 +106,31 @@ fn compound_sixteenths(way: i32) -> u32 {
 }
 
 @compute @workgroup_size(8, 8)
-fn compound_half(@builtin(global_invocation_id) here: vec3<u32>) {
+fn compound_half(
+  @builtin(workgroup_id) id: vec3<u32>,
+  @builtin(local_invocation_id) here: vec3<u32>,
+  @builtin(local_invocation_index) index: u32,
+) {
   let level = compound.at[compound.into - 1u];
-  let place = held_id(here).xy;
-  if (any(place >= compound_size(level))) {
+  let group = held_group(id).xy * u32(COMPOUND_SIDE);
+  let first = bitcast<vec2<i32>>(level.xy) + vec2<i32>(group);
+  for (var i = i32(index); i < COMPOUND_ABOVE * COMPOUND_ABOVE; i = i + COMPOUND_SIDE * COMPOUND_SIDE) {
+    let above = 2 * first - vec2<i32>(2) + vec2<i32>(i % COMPOUND_ABOVE, i / COMPOUND_ABOVE);
+    compound_near[i] = blend_pack16(compound_above(above));
+  }
+  workgroupBarrier();
+  if (any(group + here.xy >= compound_size(level))) {
     return;
   }
-  let texel = bitcast<vec2<i32>>(level.xy) + vec2<i32>(place);
+  let own = vec2<i32>(here.xy);
   var sum = vec4<u32>(0u);
-  for (var y = -2; y <= 2; y = y + 1) {
-    for (var x = -2; x <= 2; x = x + 1) {
-      sum += compound_above(2 * texel + vec2<i32>(x, y)) * (compound_sixteenths(x) * compound_sixteenths(y));
+  for (var y = 0; y < 5; y = y + 1) {
+    for (var x = 0; x < 5; x = x + 1) {
+      let above = compound_near[(2 * own.y + y) * COMPOUND_ABOVE + 2 * own.x + x];
+      sum += blend_unpack16(above) * (compound_sixteenths(x - 2) * compound_sixteenths(y - 2));
     }
   }
-  let word = compound_word(level, texel);
+  let word = compound_word(level, first + own);
   let pair = blend_pack16((sum + 128u) >> vec4<u32>(8u));
   compound_made[word] = pair.x;
   compound_made[word + 1u] = pair.y;
@@ -187,43 +211,49 @@ fn compound_weighs(far: vec4<i32>, falls: u32) -> vec4<u32> {
   return compound_falls(((vec4<u32>(far * far) + 128u) >> vec4<u32>(8u)) * falls);
 }
 
-// A pixel of the picture, or a texel of a level whose words begin at `word`.
-fn compound_read(level: u32, texel: vec2<i32>, word: u32, on: i32) -> vec4<u32> {
+// A texel `on` across from the one at `place`: of the picture the workgroup
+// holds, or of the levels' words.
+fn compound_read(level: u32, place: i32, on: i32) -> vec4<u32> {
   if (level == 0u) {
-    return held_seen(compound.corner + texel + vec2<i32>(on, 0));
+    return blend_unpack16(compound_near[place + on]);
   }
-  let first = u32(i32(word) + 2 * on);
+  let first = u32(place + 2 * on);
   return blend_unpack16(vec2<u32>(compound_held[first], compound_held[first + 1u]));
 }
 
-// The eleven texels across about `texel`.
-fn compound_line(level: u32, texel: vec2<i32>, way: CompoundWay) -> vec4<u32> {
-  let word = compound_word(compound.at[max(level, 1u) - 1u], texel);
-  let sum = compound_read(level, texel, word, 0) * way.middle
-    + compound_read(level, texel, word, -1) * way.before.x + compound_read(level, texel, word, 1) * way.after.x
-    + compound_read(level, texel, word, -2) * way.before.y + compound_read(level, texel, word, 2) * way.after.y
-    + compound_read(level, texel, word, -3) * way.before.z + compound_read(level, texel, word, 3) * way.after.z
-    + compound_read(level, texel, word, -4) * way.before.w + compound_read(level, texel, word, 4) * way.after.w
-    + compound_read(level, texel, word, -5) * way.ends.x + compound_read(level, texel, word, 5) * way.ends.y;
+// The eleven texels across about the one at `place`.
+fn compound_line(level: u32, place: i32, way: CompoundWay) -> vec4<u32> {
+  let sum = compound_read(level, place, 0) * way.middle
+    + compound_read(level, place, -1) * way.before.x + compound_read(level, place, 1) * way.after.x
+    + compound_read(level, place, -2) * way.before.y + compound_read(level, place, 2) * way.after.y
+    + compound_read(level, place, -3) * way.before.z + compound_read(level, place, 3) * way.after.z
+    + compound_read(level, place, -4) * way.before.w + compound_read(level, place, 4) * way.after.w
+    + compound_read(level, place, -5) * way.ends.x + compound_read(level, place, 5) * way.ends.y;
   return (sum + 32768u) >> vec4<u32>(16u);
 }
 
-// The two lines `far` over and under the middle one's.
-fn compound_lines(level: u32, texel: vec2<i32>, far: i32, way: CompoundWay, weigh: vec2<u32>) -> vec4<u32> {
+// The two lines `far` over and under the one at `place`.
+fn compound_lines(level: u32, place: i32, far: i32, way: CompoundWay, weigh: vec2<u32>) -> vec4<u32> {
   if ((weigh.x | weigh.y) == 0u) {
     return vec4<u32>(0u);
   }
-  return compound_line(level, texel - vec2<i32>(0, far), way) * weigh.x
-    + compound_line(level, texel + vec2<i32>(0, far), way) * weigh.y;
+  return compound_line(level, place - far, way) * weigh.x + compound_line(level, place + far, way) * weigh.y;
 }
 
 @compute @workgroup_size(8, 8)
-fn compound_lay(@builtin(global_invocation_id) here: vec3<u32>) {
-  let place = held_id(here).xy;
-  if (any(place >= vec2<u32>(held.grid_columns, held.grid_rows) * TILE_SIDE)) {
-    return;
+fn compound_lay(
+  @builtin(workgroup_id) id: vec3<u32>,
+  @builtin(local_invocation_id) here: vec3<u32>,
+  @builtin(local_invocation_index) index: u32,
+) {
+  let own = vec2<i32>(here.xy);
+  let first = vec2<i32>(held.grid_x0, held.grid_y0) + vec2<i32>(held_group(id).xy) * COMPOUND_SIDE;
+  for (var i = i32(index); i < COMPOUND_NEAR * COMPOUND_NEAR; i = i + COMPOUND_SIDE * COMPOUND_SIDE) {
+    let near = first - vec2<i32>(5) + vec2<i32>(i % COMPOUND_NEAR, i / COMPOUND_NEAR);
+    compound_near[i] = blend_pack16(held_seen(near));
   }
-  let at = vec2<i32>(held.grid_x0, held.grid_y0) + vec2<i32>(place);
+  workgroupBarrier();
+  let at = first + own;
   let asks = compound_asks(compound_sigma(at));
   let level = asks.x;
   let from_corner = at - compound.corner;
@@ -231,11 +261,15 @@ fn compound_lay(@builtin(global_invocation_id) here: vec3<u32>) {
   let past = ((from_corner - (texel << vec2<u32>(level))) << vec2<u32>(10u)) >> vec2<u32>(level);
   let across = compound_way(past.x, asks.y);
   let down = compound_way(past.y, asks.y);
-  let sum = compound_line(level, texel, across) * down.middle
-    + compound_lines(level, texel, 1, across, vec2<u32>(down.before.x, down.after.x))
-    + compound_lines(level, texel, 2, across, vec2<u32>(down.before.y, down.after.y))
-    + compound_lines(level, texel, 3, across, vec2<u32>(down.before.z, down.after.z))
-    + compound_lines(level, texel, 4, across, vec2<u32>(down.before.w, down.after.w))
-    + compound_lines(level, texel, 5, across, down.ends);
+  let of_level = compound.at[max(level, 1u) - 1u];
+  let near = (own.y + 5) * COMPOUND_NEAR + own.x + 5;
+  let place = select(i32(compound_word(of_level, texel)), near, level == 0u);
+  let line = select(i32(of_level.z & 0xffffu) * 2, COMPOUND_NEAR, level == 0u);
+  let sum = compound_line(level, place, across) * down.middle
+    + compound_lines(level, place, line, across, vec2<u32>(down.before.x, down.after.x))
+    + compound_lines(level, place, 2 * line, across, vec2<u32>(down.before.y, down.after.y))
+    + compound_lines(level, place, 3 * line, across, vec2<u32>(down.before.z, down.after.z))
+    + compound_lines(level, place, 4 * line, across, vec2<u32>(down.before.w, down.after.w))
+    + compound_lines(level, place, 5 * line, across, down.ends);
   held_write(at.x, at.y, (sum + 32768u) >> vec4<u32>(16u));
 }

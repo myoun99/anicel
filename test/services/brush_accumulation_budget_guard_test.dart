@@ -40,7 +40,7 @@ void main() {
     trackId: const TrackId('guard-track'),
     cutId: const CutId('guard-cut'),
     layerId: const LayerId('guard-layer'),
-    frameId: FrameId('guard-frame-$index'),
+    pictureId: PictureId.first(FrameId('guard-frame-$index')),
   );
 
   List<BrushDab> strokeDabs() => [

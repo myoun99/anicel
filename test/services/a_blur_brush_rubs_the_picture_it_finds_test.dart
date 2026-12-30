@@ -156,7 +156,7 @@ void main() {
     surface: base,
     sequence: BrushDabSequence(dabs, opacity),
     layerId: layerId,
-    frameId: frameId,
+    pictureId: const PictureId.first(frameId),
   ).afterSurface;
 
   /// Each surface read once, as ARGB per canvas pixel — surfaces are

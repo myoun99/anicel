@@ -187,7 +187,11 @@ void main() {
     ]) {
       bakeCelSurface(
         store,
-        s.brushFrameKeyForCut(cut, LayerId(id), FrameId('$id-$cel')),
+        s.brushFrameKeyForCut(
+          cut,
+          LayerId(id),
+          PictureId.first(FrameId('$id-$cel')),
+        ),
         inkAt(coords, rgba),
       );
     }
@@ -221,7 +225,11 @@ void main() {
     final cut = s.requireActiveCut;
     final merged = cut.layers.byId(LayerId(id))!;
     return s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      s.brushFrameKeyForCut(cut, merged.id, merged.frames.single.id),
+      s.brushFrameKeyForCut(
+        cut,
+        merged.id,
+        PictureId.first(merged.frames.single.id),
+      ),
       read: CelRead.look,
     )!;
   }
@@ -490,7 +498,11 @@ void main() {
     for (final (id, cel) in [('b', under), ('a', over)]) {
       bakeCelSurface(
         byRows.renderCaches.brushFrameStore,
-        byRows.brushFrameKeyForCut(rowsCut, LayerId(id), FrameId('$id-1')),
+        byRows.brushFrameKeyForCut(
+          rowsCut,
+          LayerId(id),
+          PictureId.first(FrameId('$id-1')),
+        ),
         cel,
       );
     }
@@ -511,7 +523,7 @@ void main() {
         byBlocks.brushFrameKeyForCut(
           blocksCut,
           const LayerId('a'),
-          FrameId('a-$cel'),
+          PictureId.first(FrameId('a-$cel')),
         ),
         surface,
       );
@@ -598,7 +610,11 @@ void main() {
     ]) {
       bakeCelSurface(
         s.renderCaches.brushFrameStore,
-        s.brushFrameKeyForCut(cut, LayerId(id), FrameId('$id-$cel')),
+        s.brushFrameKeyForCut(
+          cut,
+          LayerId(id),
+          PictureId.first(FrameId('$id-$cel')),
+        ),
         inkAt(coords, rgba),
       );
     }
@@ -863,7 +879,7 @@ void main() {
           s.brushFrameKeyForCut(
             s.requireActiveCut,
             LayerId(id),
-            FrameId('$id-1'),
+            PictureId.first(FrameId('$id-1')),
           ),
           inkAt([coord], rgba),
         );
@@ -895,7 +911,11 @@ void main() {
         final at = s.cutById(cut)!;
         final result = at.layers.byId(LayerId(id))!;
         return s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-          s.brushFrameKeyForCut(at, result.id, result.timeline[0]!.frameId!),
+          s.brushFrameKeyForCut(
+            at,
+            result.id,
+            PictureId.first(result.timeline[0]!.frameId!),
+          ),
           read: CelRead.look,
         )!;
       }
@@ -1021,7 +1041,11 @@ void main() {
       ]) {
         bakeCelSurface(
           s.renderCaches.brushFrameStore,
-          s.brushFrameKeyForCut(s.cutById(cut)!, LayerId(id), FrameId('$id-1')),
+          s.brushFrameKeyForCut(
+            s.cutById(cut)!,
+            LayerId(id),
+            PictureId.first(FrameId('$id-1')),
+          ),
           inkAt([coord], rgba),
         );
       }
@@ -1051,7 +1075,7 @@ void main() {
           s.brushFrameKeyForCut(
             at,
             result.id,
-            result.baseFrameLinks[conte.frames.single.id]!,
+            PictureId.first(result.baseFrameLinks[conte.frames.single.id]!),
           ),
           read: CelRead.look,
         )!;
@@ -1129,7 +1153,7 @@ void main() {
           s.brushFrameKeyForCut(
             s.cutById(cut)!,
             LayerId(id),
-            FrameId('$id-$cel'),
+            PictureId.first(FrameId('$id-$cel')),
           ),
           inkAt([coord], rgba),
         );
@@ -1174,7 +1198,7 @@ void main() {
           s.brushFrameKeyForCut(
             s.cutById(cut)!,
             merged.id,
-            merged.frames.single.id,
+            PictureId.first(merged.frames.single.id),
           ),
           read: CelRead.look,
         )!;

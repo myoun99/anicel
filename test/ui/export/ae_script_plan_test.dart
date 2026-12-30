@@ -445,6 +445,33 @@ void main() {
     expect(effects.map((effect) => effect.matchName), ['ADBE Box Blur2']);
   });
 
+  test('an effect in a folder is switched as the two are, and no folder is '
+      'written', () {
+    List<(String, bool)> written({required bool on}) => [
+      for (final effect in layerNamed(
+        compNamed(
+          compsOf([
+            row('a', blocks: {0: ('1', 6)}).copyWith(
+              effects: [
+                LayerEffect(
+                  id: const EffectId('f'),
+                  kind: EffectKind.folder,
+                  enabled: on,
+                ),
+                blurOf(10).copyWith(folderId: const EffectId('f')),
+              ],
+            ),
+          ]),
+          'C1 canvas',
+        ),
+        'A',
+      ).effects)
+        (effect.matchName, effect.enabled),
+    ];
+    expect(written(on: true), [('ADBE Box Blur2', true)]);
+    expect(written(on: false), [('ADBE Box Blur2', false)]);
+  });
+
   test('waves a row\'s blocks hold stand where the project\'s clock has '
       'them', () {
     final waves = row('a', blocks: {0: ('1', 3), 3: ('2', 3)}).copyWith(
@@ -1786,6 +1813,8 @@ void main() {
           mirrored,
           layer('B', {}),
           layer('C', {AeNearer.edgeAsBlack}),
+          layer('V', {AeNearer.ellipseAsCircle}),
+          layer('S', {AeNearer.stripAsThreeColours}),
           masked,
         ]),
         comp([mirrored]),
@@ -1795,6 +1824,8 @@ void main() {
         clippingNotApplied('G'),
         borderTypeAsRepeatEdgePixels('A'),
         borderTypeAsBlack('C'),
+        vignetteAsCircle('V'),
+        gradientMapAsTritone('S'),
         maskModeAsItOpens('M'),
       ],
     );

@@ -1,10 +1,10 @@
-import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../core/bounded_memo.dart';
+import '../core/on_a_worker.dart';
 import '../models/brush_anti_alias.dart';
 
 /// How far past its rim a round tip reaches: the half of a pixel its
@@ -163,7 +163,7 @@ class RoundTipProfile {
     _onTheirWay.addAll(unmade);
     debugMadeAway += unmade.length;
     try {
-      final made = await Isolate.run(
+      final made = await onAnIsolateOfItsOwn(
         () => [for (final key in unmade) _made(key)],
         debugName: 'round tips made ahead',
       );

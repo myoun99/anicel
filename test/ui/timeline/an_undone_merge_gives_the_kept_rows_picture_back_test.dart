@@ -145,7 +145,7 @@ void main() {
       s.brushFrameKeyForCut(
         s.requireActiveCut,
         LayerId(id),
-        attachedMirrorCelId(LayerId(id), panel),
+        PictureId.first(attachedMirrorCelId(LayerId(id), panel)),
       ),
       read: CelRead.look,
     )!;
@@ -158,7 +158,7 @@ void main() {
         s.brushFrameKeyForCut(
           s.requireActiveCut,
           LayerId(id),
-          attachedMirrorCelId(LayerId(id), panel),
+          PictureId.first(attachedMirrorCelId(LayerId(id), panel)),
         ),
         inkAt(coord, rgba),
       );
@@ -194,7 +194,7 @@ void main() {
       s.brushFrameKeyForCut(
         s.requireActiveCut,
         merged.id,
-        merged.baseFrameLinks[panel]!,
+        PictureId.first(merged.baseFrameLinks[panel]!),
       ),
       read: CelRead.look,
     )!;

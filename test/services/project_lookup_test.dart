@@ -165,16 +165,31 @@ void main() {
       );
       const row = LayerId('row');
       const frame = FrameId('f1');
-      final key = brushFrameKeyIn(project, a, row, frame);
+      final key = brushFrameKeyIn(
+        project,
+        a,
+        row,
+        const PictureId.first(frame),
+      );
 
       expect(key.trackId, const TrackId('t1'));
       expect(
-        identical(brushFrameKeyIn(project, a, row, frame), key),
+        identical(brushFrameKeyIn(
+          project,
+          a,
+          row,
+          const PictureId.first(frame),
+        ), key),
         isTrue,
         reason: 'one key a cel, not one an ask',
       );
       expect(
-        identical(brushFrameKeyIn(project, a, row, const FrameId('f2')), key),
+        identical(brushFrameKeyIn(
+          project,
+          a,
+          row,
+          const PictureId.first(FrameId('f2')),
+        ), key),
         isFalse,
         reason: 'another cel is keyed by a key of its own',
       );
@@ -186,7 +201,7 @@ void main() {
         ],
       );
       expect(
-        brushFrameKeyIn(moved, a, row, frame).trackId,
+        brushFrameKeyIn(moved, a, row, const PictureId.first(frame)).trackId,
         const TrackId('t2'),
         reason: 'a project made anew keys its cels as it stands',
       );
@@ -235,10 +250,12 @@ void main() {
         seLayers: [_layer('se')],
       );
 
-      expect(cutIdOfLayer(project, const LayerId('la')), const CutId('a'));
+      CutId? holding(String row) =>
+          cutIdOfLayer(project, LayerId(row), standing: null);
+      expect(holding('la'), const CutId('a'));
       // Track-owned SE rows have no owning cut.
-      expect(cutIdOfLayer(project, const LayerId('se')), isNull);
-      expect(cutIdOfLayer(project, const LayerId('missing')), isNull);
+      expect(holding('se'), isNull);
+      expect(holding('missing'), isNull);
     });
 
     test('cutWritingRow is the cut holding the row, stood in or not — the '

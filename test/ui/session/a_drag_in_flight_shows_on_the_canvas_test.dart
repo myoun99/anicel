@@ -65,7 +65,7 @@ void main() {
   /// The cels the canvas asks as IMAGES on [layerId].
   List<FrameId> imagesOn(EditorSessionManager session, LayerId layerId) => [
     for (final row in rowsOf(session).whereType<CanvasLayerImageRequest>())
-      if (row.frameKey.layerId == layerId) row.frameKey.frameId,
+      if (row.frameKey.layerId == layerId) row.frameKey.pictureId.cel,
   ];
 
   FrameId celAt(EditorSessionManager session, LayerId layerId, int frame) =>
@@ -172,7 +172,7 @@ void main() {
 
     session.rangeMove.endFrameRangeMoveDrag();
     expect(
-      liveRowOf(session)?.frameKey?.frameId,
+      liveRowOf(session)?.frameKey?.pictureId.cel,
       later,
       reason: 'the release hands the cel to the brush',
     );
@@ -185,7 +185,11 @@ void main() {
     session.opacityVerbs.commitLayerOpacity(a, 0.5);
     session.selectFrameIndex(0);
     final held = celAt(session, a, 0);
-    expect(liveRowOf(session)?.frameKey?.frameId, held, reason: 'the premise');
+    expect(
+      liveRowOf(session)?.frameKey?.pictureId.cel,
+      held,
+      reason: 'the premise',
+    );
 
     moveRange(session, a, 0, 1);
 
@@ -199,7 +203,7 @@ void main() {
 
     session.rangeMove.cancelFrameRangeMoveDrag();
     expect(
-      liveRowOf(session)?.frameKey?.frameId,
+      liveRowOf(session)?.frameKey?.pictureId.cel,
       held,
       reason: 'a cancel gives the brush its cel back where it was',
     );
@@ -226,7 +230,7 @@ void main() {
     expect(liveRowOf(session), isNull);
 
     session.edgeDrag.endExposureEdgeDrag();
-    expect(liveRowOf(session)?.frameKey?.frameId, first);
+    expect(liveRowOf(session)?.frameKey?.pictureId.cel, first);
   });
 
   test('the onion ghosts follow a block past the playhead — what the drag '
@@ -236,7 +240,7 @@ void main() {
     session.selectFrameIndex(2);
     List<(FrameId, int?, double)> ghosts() => [
       for (final request in ghostRequestsAt(session))
-        (request.frameKey.frameId, request.tint, request.opacity),
+        (request.frameKey.pictureId.cel, request.tint, request.opacity),
     ];
     final before = ghosts();
     expect(before, isNotEmpty, reason: 'the premise: ghosts around frame 2');
@@ -482,7 +486,7 @@ void main() {
     void paint(EditorSessionManager session, LayerId layerId, FrameId cel) {
       final cut = session.requireActiveCut;
       session.renderCaches.brushFrameStore.storeBakedSurface(
-        session.brushFrameKeyForCut(cut, layerId, cel),
+        session.brushFrameKeyForCut(cut, layerId, PictureId.first(cel)),
         aCelOfOneTile(cut.canvasSize, (bytes) => bytes[3] = 255),
       );
     }
@@ -495,7 +499,7 @@ void main() {
     /// with holds a picture.
     List<bool> pictureOf(EditorSessionManager session, FrameId cel) => [
       for (final row in rowsOf(session).whereType<CanvasLayerImageRequest>())
-        if (row.frameKey.frameId == cel) drawn(session, row.frameKey),
+        if (row.frameKey.pictureId.cel == cel) drawn(session, row.frameKey),
     ];
 
     /// Whether [layerId]'s block at [at] reads as holding a picture, the row
@@ -647,7 +651,8 @@ void main() {
       expect(
         [
           for (final ghost in ghostRequestsAt(session))
-            if (ghost.frameKey.frameId == cel) drawn(session, ghost.frameKey),
+            if (ghost.frameKey.pictureId.cel == cel)
+              drawn(session, ghost.frameKey),
         ],
         [true],
       );

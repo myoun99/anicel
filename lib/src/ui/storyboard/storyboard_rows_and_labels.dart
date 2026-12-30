@@ -68,10 +68,8 @@ class _StoryboardRowsAndLabels {
   /// A null [chainId] leaves the headers to select like every lane: a
   /// projection row with nothing stood in edits nothing (I-73 ④).
   ///
-  /// The pointer counts LANE rows and the chain counts HEADERS, and the two
-  /// differ the moment a group is twirled open — which is exactly when
-  /// someone reaches for the order. [rowStepsBetween] converts, the same
-  /// way the timeline's rail does it.
+  /// Where one lands is the timeline's own reading ([effectRowCrossing]) of the
+  /// rows this rail draws: this chain, or another row's.
   List<Widget> laneRows(
     LayerId rowId,
     List<PropertyLaneRow> lanes,
@@ -168,28 +166,24 @@ class _StoryboardRowsAndLabels {
       );
     }
     return LayerRowDragTarget(
-      subject: EffectRowSubject(chainId, parsed!.effectId),
+      // By the row drawn, as every lane's: a span grows from it.
+      subject: EffectRowSubject(chain.rowId, parsed!.effectId),
       slotBefore: slot,
       rowExtent: extent,
       // I-89 ③: the room an open graph stands past its lanes is no row.
       pointerRowsAt: _state._railRows.pointerRowsFrom(address),
       axis: Axis.horizontal,
       hooks: hooks,
-      grip: () => [effectRowDragChip(at.lane)],
+      grip: () => effectRowDragChips(
+        headers: effectHeadersIn(_state._railRows.dropRowsFrom(address).rows),
+        pressed: EffectRowSubject(chain.rowId, parsed.effectId),
+        hooks: hooks,
+      ),
       drawsTheGapAfter: slot == displayEffects.length - 1,
       linesBeyond: _state._railRows.linesBeyondFrom(address),
-      onCrossed: (steps, _, _) => hooks.onEffectUpdate(
-        chainId,
-        displayEffects,
-        slotForSteps(
-          slot,
-          rowStepsBetween(
-            [for (final header in chain.headers) header.rowIndex],
-            at.index,
-            steps,
-          ),
-          displayEffects.length,
-        ),
+      onCrossed: effectRowCrossing(
+        hooks,
+        () => _state._railRows.dropRowsFrom(address),
       ),
       // B4-3's select half, as the timeline's chain header has it — from
       // the row the rail draws, which a projection row's chain is not.

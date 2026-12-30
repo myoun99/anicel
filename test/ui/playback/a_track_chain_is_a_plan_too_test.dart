@@ -127,7 +127,11 @@ void main() {
     addTearDown(session.dispose);
     final cut = session.requireActiveCut;
     parkCold(session.renderCaches.brushFrameStore, {
-      session.brushFrameKeyForCut(cut, layerId, drawing.id): greenCut(),
+      session.brushFrameKeyForCut(
+        cut,
+        layerId,
+        PictureId.first(drawing.id),
+      ): greenCut(),
     });
     final renderer = ExportFrameRenderer(session: session);
     addTearDown(renderer.dispose);

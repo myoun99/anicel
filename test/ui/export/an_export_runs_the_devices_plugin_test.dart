@@ -120,7 +120,11 @@ void main() {
     );
     addTearDown(s.dispose);
     parkCold(s.renderCaches.brushFrameStore, {
-      s.brushFrameKeyForCut(s.requireActiveCut, cel, drawing): oneRed(),
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
+        cel,
+        const PictureId.first(drawing),
+      ): oneRed(),
     });
     return s;
   }
@@ -411,8 +415,11 @@ final class _ShiftsByItsFrame implements FxPluginRunner {
   bool get readsTheMoment => true;
 
   @override
-  int? reach(Float64List values, FxPluginMoment moment) =>
-      moment.frameIndex + 1;
+  FxPluginReach? reach(
+    Float64List values,
+    FxPluginMoment moment,
+    CanvasSize paper,
+  ) => evenFxPluginReach(moment.frameIndex + 1);
 
   @override
   Future<FxPluginMade?> render({

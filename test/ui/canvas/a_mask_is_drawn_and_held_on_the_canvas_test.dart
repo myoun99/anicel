@@ -217,7 +217,8 @@ void main() {
     await canvas.pressDraw();
     await canvas.drag(at(600, 400), at(1400, 1000));
     expect(canvas.effect.drawn, MaskShape.regularPolygon);
-    final corners = canvas.effect.paths[maskPathId]!.keyAt(0)!.value.points;
+    final drawn = canvas.effect.handDrawn[maskPathId]!.keyAt(0)!.value;
+    final corners = (drawn as MaskPath).points;
     expect(corners, hasLength(canvas.tool.value.polygonCorners));
     expectAt(corners.first, at(0, -0.5), within: 0.01);
     final size = maskSizeAt(canvas.effect, 0);
@@ -518,7 +519,7 @@ void main() {
     await canvas.drag(at(800, 500), at(1200, 900));
     expect(canvas.effect.drawn, MaskShape.regularPolygon);
     expect(canvas.effect.parameterOf(maskWidthId).track.keys.keys, {5});
-    expect(canvas.effect.paths[maskPathId]!.keys.keys, {5});
+    expect(canvas.effect.handDrawn[maskPathId]!.keys.keys, {5});
     await canvas.wrapUp();
   });
 }

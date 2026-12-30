@@ -106,7 +106,7 @@ void main() {
       trackId: const TrackId('t'),
       cutId: const CutId('c'),
       layerId: const LayerId('a'),
-      frameId: FrameId(frame),
+      pictureId: PictureId.first(FrameId(frame)),
     );
 
     testWidgets('🚨a cel\'s picture is drawn again when ITS cel is drawn on '
@@ -118,7 +118,7 @@ void main() {
         originalSize: () => const ui.Size(1920, 1080),
         render: (_, _, _, _) => solidImage(2, 2, Colors.black),
         renderCel: (_, cel, _, _) {
-          drawn.add(cel.frameId.spelling);
+          drawn.add(cel.pictureId.cel.spelling);
           return solidImage(2, 2, Colors.black);
         },
         invalidationHub: hub,
@@ -284,7 +284,11 @@ void main() {
       final pixels = Uint8List(defaultCelTileSize * defaultCelTileSize * 4);
       pixels[3] = 255;
       s.renderCaches.brushFrameStore.storeBakedSurface(
-        s.brushFrameKeyForCut(cut, LayerId(layer), FrameId(frame)),
+        s.brushFrameKeyForCut(
+          cut,
+          LayerId(layer),
+          PictureId.first(FrameId(frame)),
+        ),
         BitmapSurface(canvasSize: canvas).putTiles([
           (
             coord: TileCoord(x: 0, y: 0),
@@ -310,7 +314,7 @@ void main() {
         originalSize: () => const ui.Size(1920, 1080),
         render: (_, _, _, _) => solidImage(2, 2, Colors.black),
         renderCel: (_, cel, frameIndex, _) {
-          drawn.add((cel.frameId.spelling, frameIndex));
+          drawn.add((cel.pictureId.cel.spelling, frameIndex));
           return solidImage(2, 2, Colors.black);
         },
         invalidationHub: s.renderCaches.cacheInvalidationHub,

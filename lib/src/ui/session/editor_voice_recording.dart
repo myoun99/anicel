@@ -27,7 +27,6 @@ import '../../native/qa_audio_filter.dart' show denoiseVoiceTake;
 import '../../native/qa_audio_device.dart'
     show
         QaAudioDevice,
-        audioDeviceIndexByName,
         audioDeviceUnlessTesting,
         openAudioOutput;
 import '../../services/audio/audio_mixer_reference.dart'
@@ -512,16 +511,9 @@ class EditorVoiceRecording {
         !microphoneAllowed) {
       return;
     }
-    final device = audioDeviceUnlessTesting();
     monitor.start(
       sampleRate: audioConformStore.projectSampleRate,
-      deviceIndex: device == null
-          ? -1
-          : audioDeviceIndexByName(
-              device,
-              capture: true,
-              name: audioSyncSettings.value.inputDeviceName,
-            ),
+      deviceName: audioSyncSettings.value.inputDeviceName,
     );
   }
 
@@ -942,13 +934,7 @@ class EditorVoiceRecording {
       sampleRate: wantDenoise
           ? voiceDenoiseCaptureRate
           : audioConformStore.projectSampleRate,
-      deviceIndex: device == null
-          ? -1
-          : audioDeviceIndexByName(
-              device,
-              capture: true,
-              name: audioSyncSettings.value.inputDeviceName,
-            ),
+      deviceName: audioSyncSettings.value.inputDeviceName,
     );
     if (rate == 0) {
       return null;
@@ -1200,11 +1186,23 @@ class EditorVoiceRecording {
           ? uiStrings.recordKeptInPool
           : uiStrings.recordPlacementFailed;
     }
+    return _whatIsWrongWith(recording);
+  }
+
+  /// What a take that landed has to say: the worst of it first — a part of
+  /// it missing, then another microphone's sound, then a level too hot.
+  String? _whatIsWrongWith(AudioRecording recording) {
+    if (recording.microphone == TakeMicrophone.gone) {
+      return uiStrings.recordMicGone;
+    }
     if (recording.droppedFrames > 0) {
       return uiStrings.recordDroppedFramesTemplate.replaceAll(
         '{count}',
         '${recording.droppedFrames}',
       );
+    }
+    if (recording.microphone == TakeMicrophone.standIn) {
+      return uiStrings.recordMicStandIn;
     }
     if (_lastVoiceTakeClipped && audioSyncSettings.value.clippingNotice) {
       return uiStrings.recordTakeClipped;

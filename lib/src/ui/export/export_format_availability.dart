@@ -22,13 +22,19 @@ import 'video_export_service.dart'
 ///
 /// The ffmpeg check is one `-version` run, async; until it lands the
 /// pairs the OS cannot take stay pessimistically off (they pop in when
-/// the answer arrives — honest at every moment).
+/// the answer arrives — honest at every moment), and a pick already on
+/// one of them stays ([videoAnswer]).
 ///
 /// 🚨Asked on a worker: the answer is awaited, but the program is started by
 /// the thread that asks, and it stands till the system has it running. ↩️Run
 /// here till 2026-12-27 — the user's app stood 1.18 s as the export window
 /// opened, 12-26 (card the-export-window-starts-a-program-on-the-screens-
 /// thread).
+///
+/// 🚨So is the system after an H.265 encoder ([_looksForAnEncoder]). 🔬Asked
+/// here till 2026-12-28, the first ask of a run stood the app 0.1 s on
+/// Surface and on the main PC, any later one a millisecond (card
+/// the-export-window-asks-the-codecs-on-the-screens-thread).
 class ExportFormatAvailability extends ChangeNotifier {
   ExportFormatAvailability({
     QaVideoEncoder? Function()? encoderResolver,
@@ -45,16 +51,29 @@ class ExportFormatAvailability extends ChangeNotifier {
         continue;
       }
       for (final codec in ExportVideoCodec.codecsFor(container)) {
-        _osPairs[(container, codec)] =
-            encoder != null &&
-            encoder.isSupported &&
-            encoder.probe(
-              container: container.abiValue,
-              codec: codec.abiValue,
-            );
+        if (encoder == null || !encoder.isSupported) {
+          _osPairs[(container, codec)] = false;
+        } else if (_looksForAnEncoder(codec)) {
+          unawaited(
+            _hear(
+              onAWorker(_takes(encoder, container, codec)),
+              (takes) => _osPairs[(container, codec)] = takes,
+            ),
+          );
+        } else {
+          _osPairs[(container, codec)] = encoder.probe(
+            container: container.abiValue,
+            codec: codec.abiValue,
+          );
+        }
       }
     }
-    unawaited(_checkFfmpeg(ffmpegCheck ?? () => onAWorker(_ffmpegAnswers)));
+    unawaited(
+      _hear(
+        ffmpegCheck?.call() ?? onAWorker(_ffmpegAnswers),
+        (present) => _ffmpegPresent = present,
+      ),
+    );
   }
 
   /// Every pair allowed, immediately — the widget-test default (the fake
@@ -67,17 +86,39 @@ class ExportFormatAvailability extends ChangeNotifier {
     }
   }
 
+  /// Whether the OS encoder takes each pair; one it has not answered yet is
+  /// not here.
   final Map<(ExportVideoContainer, ExportVideoCodec), bool> _osPairs = {};
   bool? _ffmpegPresent;
   bool _disposed = false;
 
-  /// How many times this isolate started ffmpeg to see whether it is there
-  /// — none a worker did.
+  /// How many times this isolate asked the machine what takes it time to
+  /// answer: ffmpeg started to see whether it is there, an H.265 encoder
+  /// looked for — none a worker did.
   @visibleForTesting
-  static int debugStartedHere = 0;
+  static int debugAskedHere = 0;
+
+  /// Whether the OS has to look for an encoder of [codec] to answer: H.265,
+  /// which Windows lists its encoders for and Android makes one of. Every
+  /// other pair is a law of the platform's, told at once (`probe` in
+  /// native/video's export).
+  static bool _looksForAnEncoder(ExportVideoCodec codec) =>
+      codec == ExportVideoCodec.h265;
+
+  static bool Function() _takes(
+    QaVideoEncoder encoder,
+    ExportVideoContainer container,
+    ExportVideoCodec codec,
+  ) => () {
+    debugAskedHere += 1;
+    return encoder.probe(
+      container: container.abiValue,
+      codec: codec.abiValue,
+    );
+  };
 
   static Future<bool> _ffmpegAnswers() async {
-    debugStartedHere += 1;
+    debugAskedHere += 1;
     try {
       final result = await Process.run('ffmpeg', const ['-version']);
       return result.exitCode == 0;
@@ -86,35 +127,37 @@ class ExportFormatAvailability extends ChangeNotifier {
     }
   }
 
-  Future<void> _checkFfmpeg(Future<bool> Function() check) async {
-    final present = await check();
+  Future<void> _hear(Future<bool> asked, void Function(bool) keep) async {
+    final answer = await asked;
     if (_disposed) {
       return;
     }
-    _ffmpegPresent = present;
+    keep(answer);
     notifyListeners();
   }
 
-  bool get ffmpegKnown => _ffmpegPresent != null;
-  bool get ffmpegPresent => _ffmpegPresent ?? false;
-
-  bool videoAllowed(ExportVideoContainer container, ExportVideoCodec codec) =>
-      writtenByTheApp(container) ||
-      (_osPairs[(container, codec)] ?? false) ||
-      ffmpegPresent;
+  /// Whether this machine writes the pair — null while nothing that could
+  /// has said it does and something has not answered yet.
+  bool? videoAnswer(ExportVideoContainer container, ExportVideoCodec codec) {
+    if (writtenByTheApp(container)) {
+      return true;
+    }
+    final answers = [_osPairs[(container, codec)], _ffmpegPresent];
+    if (answers.contains(true)) {
+      return true;
+    }
+    return answers.contains(null) ? null : false;
+  }
 
   /// Why a pair is off; null while it is on.
   String? videoBlockedReason(
     ExportVideoContainer container,
     ExportVideoCodec codec,
-  ) {
-    if (videoAllowed(container, codec)) {
-      return null;
-    }
-    return ffmpegKnown
-        ? AppText.strings.exNeedsFfmpeg
-        : AppText.strings.exCheckingEncoders;
-  }
+  ) => switch (videoAnswer(container, codec)) {
+    true => null,
+    false => AppText.strings.exNeedsFfmpeg,
+    null => AppText.strings.exCheckingEncoders,
+  };
 
   @override
   void dispose() {

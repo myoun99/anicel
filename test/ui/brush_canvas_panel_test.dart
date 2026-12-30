@@ -2303,7 +2303,7 @@ void main() {
 
       await tapZoomLabel(tester);
       final input = find.byKey(
-        const ValueKey<String>('canvas-viewport-zoom-input'),
+        const ValueKey<String>('canvas-viewport-zoom-label-input'),
       );
       expect(input, findsOneWidget);
 
@@ -2327,14 +2327,14 @@ void main() {
 
       await tapZoomLabel(tester);
       await tester.enterText(
-        find.byKey(const ValueKey<String>('canvas-viewport-zoom-input')),
+        find.byKey(const ValueKey<String>('canvas-viewport-zoom-label-input')),
         '300',
       );
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 
       expect(
-        find.byKey(const ValueKey<String>('canvas-viewport-zoom-input')),
+        find.byKey(const ValueKey<String>('canvas-viewport-zoom-label-input')),
         findsNothing,
       );
       // Untouched: an uncontrolled panel opens at the IDENTITY — one
@@ -2355,7 +2355,7 @@ void main() {
 
       await tapZoomLabel(tester);
       await tester.enterText(
-        find.byKey(const ValueKey<String>('canvas-viewport-zoom-input')),
+        find.byKey(const ValueKey<String>('canvas-viewport-zoom-label-input')),
         '5000',
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);

@@ -171,6 +171,11 @@ final class PicturesUpTogether {
   /// (`_BrushEditOverlay._askTheNextStep`).
   bool seenBeneath = false;
 
+  /// Whether that box's layer is one that may lay the hole it is seen through
+  /// (`SeenThroughAHole`), said as the box is painted: whether it does,
+  /// [seenBeneath], is known only as the frame is put together.
+  bool mayLayAHole = false;
+
   /// The frames of the canvas's pictures being drawn now, as one: ends
   /// once every one of them has gone up, or failed — null where none is
   /// being drawn.

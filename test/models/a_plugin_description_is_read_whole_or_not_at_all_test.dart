@@ -140,7 +140,7 @@ void main() {
       ]),
       'a number with no range': plugin([amount({'max': null})]),
       'a default past its range': plugin([amount({'default': 101})]),
-      'a range past what Q.16 holds': plugin([amount({'max': 32768})]),
+      'a range past what a float holds': plugin([amount({'max': 1e39})]),
       'a kind the app has not': plugin([amount({'kind': 'curve'})]),
       'two parameters of one id': plugin([amount({}), amount({})]),
       'a colour past 1': plugin([

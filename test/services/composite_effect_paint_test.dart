@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/channel_shift.dart' show ChannelSource;
+import 'package:anicel/src/core/cloud_noise.dart' show CloudNoise;
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
 import 'package:anicel/src/core/light_table.dart';
@@ -19,6 +20,7 @@ import 'package:anicel/src/core/wave_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_color.dart';
+import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/levels_channel.dart';
@@ -736,6 +738,134 @@ void main() {
     });
   });
 
+  test('Selective Color is a law of the colour alone, and none where no ink '
+      'moves', () {
+    for (final group in ['reds', 'magentas', 'whites', 'neutrals', 'blacks']) {
+      for (final ink in ['Cyan', 'Magenta', 'Yellow', 'Black']) {
+        final moved = fx(EffectKind.selectiveColor, {'$group$ink': 1});
+        expect(paintedEffectsOf([moved]), [lawOf(PixelLawKind.selective)]);
+        expect(planOf([moved]).outsetPixels, EdgeInsets.zero);
+      }
+    }
+    expect(
+      paintedEffectsOf([
+        fx(EffectKind.selectiveColor, const {'inkMethod': 1}),
+        fx(EffectKind.selectiveColor, const {
+          'bluesCyan': 20,
+          'bluesMagenta': 20,
+          'bluesYellow': 20,
+          'bluesBlack': -20,
+        }),
+      ]),
+      isEmpty,
+    );
+  });
+
+  group('What is laid whatever lies there', () {
+    const paper = CanvasSize(width: 64, height: 48);
+    const kinds = [
+      EffectKind.beam,
+      EffectKind.ellipse,
+      EffectKind.solidComposite,
+    ];
+
+    test('a beam, an ellipse and a colour under it draw all over the paper',
+        () {
+      const ink = ui.Rect.fromLTWH(3, 4, 5, 6);
+      const stands = ui.Rect.fromLTWH(0, 0, 64, 48);
+      for (final kind in kinds) {
+        for (final over in [0.0, 1.0]) {
+          final effect = fx(kind, {
+            if (kind != EffectKind.solidComposite) 'overOriginal': over,
+          });
+          expect(
+            planOf([effect]).inkPast(ink, stands: stands),
+            stands,
+            reason: '${kind.label}, $over',
+          );
+        }
+      }
+    });
+
+    ({double red, double green, double blue, int alpha}) read(
+      ResolvedLayerEffect effect, {
+      required int x,
+      int alpha = 255,
+    }) => pixelThroughChain(
+      [effect],
+      red: 10,
+      green: 20,
+      blue: 30,
+      alpha: alpha,
+      on: (paper: paper, x: x, y: 24),
+    );
+
+    test('🚨the eyedropper reads nothing of them past the paper', () {
+      for (final (effect, past) in [
+        // By itself there is nothing but it.
+        (fx(EffectKind.beam, const {'beamLength': 1}), 0),
+        (fx(EffectKind.beam, const {'beamLength': 1, 'overOriginal': 1}), 255),
+        (fx(EffectKind.ellipse, const {'overOriginal': 1}), 255),
+        // The picture alone, as much of it as is let.
+        (fx(EffectKind.solidComposite, const {'sourceOpacity': 40}), 102),
+      ]) {
+        for (final x in [-1, 64]) {
+          expect(
+            read(effect, x: x).alpha,
+            closeTo(past, 0.6),
+            reason: '${effect.kind.label} at $x',
+          );
+        }
+      }
+      expect(
+        read(fx(EffectKind.solidComposite, const {}), x: 63, alpha: 0),
+        (red: 255.0, green: 255.0, blue: 255.0, alpha: 255),
+      );
+      expect(
+        read(
+          fx(EffectKind.solidComposite, const {'solidOpacity': 40}),
+          x: 63,
+          alpha: 0,
+        ).alpha,
+        102,
+      );
+    });
+
+    List<int> wordsOf(EffectKind kind, Map<String, double> lanes) =>
+        PaintedBeam(fx(kind, lanes))
+            .on(const ui.Rect.fromLTWH(0, 0, 640, 480))
+            .words(blend: 32, paper: const [0, 0, 640, 480]);
+
+    test('a beam lies where its points rest, and an ellipse as wide as it '
+        'says', () {
+      final beam = wordsOf(EffectKind.beam, const {'beamLength': 1});
+      // A tenth in from either side, half way down; 8 thick.
+      expect(beam.sublist(8, 11), [64 * 1024, 240 * 1024, 4 * 1024]);
+      expect(beam.sublist(83, 88), [0, 0, 1 << 30, 0, 512 * 1024]);
+      final round = wordsOf(EffectKind.ellipse, const {
+        'ellipseWidth': 200,
+        'ellipseHeight': 60,
+        'ellipseThickness': 12,
+      });
+      expect(round.sublist(8, 11), [320 * 1024, 240 * 1024, 6 * 1024]);
+      expect(round[83] / 1024, closeTo(100, 0.01));
+      expect(round[84 + 5 * 63] / 1024, closeTo(30, 0.02));
+    });
+
+    test('a beam that comes nearer lies so by its 3D Perspective alone', () {
+      List<int> as(double inDepth) => wordsOf(EffectKind.beam, {
+        'beamStartThickness': 4,
+        'beamEndThickness': 40,
+        'beamInDepth': inDepth,
+      });
+      expect(as(1), isNot(as(0)));
+      expect(as(1), wordsOf(EffectKind.beam, const {
+        'beamStartThickness': 4,
+        'beamEndThickness': 40,
+      }));
+    });
+  });
+
   group('Black & White, Photo Filter and Vibrance', () {
     test('are each a law of the colour alone, the last none where nothing '
         'moves', () {
@@ -1137,7 +1267,7 @@ void main() {
           [0, 32768, 0, 0, 0],
         ),
         // A quarter in from the paper's upper left, and a tenth of it on.
-        isA<PaintedThrown>().having(
+        isA<PaintedPlaced>().having(
           (each) => each.law.words,
           'words',
           PlacedPicture.thrown(paper, (16, 12), far: 0.1).words,
@@ -1161,8 +1291,8 @@ void main() {
             [for (final painted in laid(lanes)) painted.runtimeType],
         ],
         [
-          [PaintedCast, PaintedThrown, PaintedOver],
-          [PaintedCast, PaintedThrown],
+          [PaintedCast, PaintedPlaced, PaintedOver],
+          [PaintedCast, PaintedPlaced],
           [PaintedCast, PaintedOver],
         ],
       );
@@ -1224,9 +1354,12 @@ void main() {
     // the 7.5 all of it comes to: 3.86 times.
     expect(times, closeTo(3.86 * 256, 2));
     expect(rest, [-4096, 0, 32768, 16448, 0]);
-    // A pixel more than shows is read, and none more is drawn.
+    // Each pixel is lit by the ones beside it.
     const box = ui.Rect.fromLTRB(3, 4, 5, 6);
-    expect((light.takes(box), light.past(box)), (box.inflate(1), box));
+    expect(
+      (light.takes(box), light.past(box)),
+      (box.inflate(1), box.inflate(1)),
+    );
     // Thinner than a pixel it is a pixel's, as much fainter.
     final [thin as GaussianBlur, faint as PaintedBevel] = painted(const {
       'edgeThickness': 0.25,
@@ -1236,6 +1369,129 @@ void main() {
     expect(faint.words.last, (0.2 * 65536).round());
     expect(painted(const {'edgeThickness': 0}), isEmpty);
     expect(painted(const {'lightIntensity': 0}), isEmpty);
+  });
+
+  test('a rough edge is told how deep each pixel lies and eats as deep as its '
+      'clouds say, over a tenth of that for each of its Edge Sharpness', () {
+    const box = ui.Rect.fromLTRB(3, 4, 5, 6);
+    const paper = ui.Rect.fromLTWH(10, 20, 100, 50);
+    ({List<RoundLaw> depth, List<int> words}) rough(Map<String, double> lanes) {
+      final [...depth, last as PaintedRough] = paintedEffectsOf([
+        fx(EffectKind.roughenEdges, lanes),
+      ]);
+      expect(last.back, depth.length);
+      expect((last.past(box), last.takes(box)), (box, box));
+      return (
+        depth: [for (final law in depth) (law as PaintedRound).law],
+        words: last.on(paper).words(alone: 32),
+      );
+    }
+
+    // Eight pixels and a half, half one more for the edge's own and one that
+    // may lie in the last: told nine away, 7281 to each.
+    final (:depth, :words) = rough(const {
+      'edgeColor': 0xFFFF8000 + 0.0,
+      'edgeType': 1,
+    });
+    expect([for (final law in depth) law.kind], [
+      RoundLawKind.covered,
+      RoundLawKind.depth,
+      RoundLawKind.depth,
+    ]);
+    expect([for (final law in depth) law.words], [
+      [643],
+      [7281, 9, 1, 0],
+      [7281, 9, 1, 3],
+    ]);
+    expect(
+      [for (final law in depth) (law.right, law.down)],
+      [(2, 2), (0, 9), (9, 0)],
+    );
+    expect(words.length, 16 + 14 * 20);
+    expect(words.first, 2, reason: 'what is gone is coloured');
+    expect(
+      words.sublist(10, 16),
+      [7281, 8 * 7281, 7281, 0xFFFF, 0x8080, 0],
+      reason: 'a pixel, eight and one',
+    );
+    // Its own clouds: of its kind, two of them, all of Border where they
+    // have no say.
+    expect(words.sublist(3, 9), [0, 2, 65536, 0, 0, 32]);
+    expect(rough(const {'fractalInfluence': 0}).words.sublist(5, 7), [
+      0,
+      (65535 / 2).round(),
+    ]);
+    // As large as a quarter of fx Fractal Noise's at the same scale, and
+    // longer the way it is stretched, ten times at a hundred.
+    List<int> noises({required double width, required double height}) =>
+        PaintedClouds(
+          fx(EffectKind.fractalNoise, {
+            'complexity': 2,
+            'noiseUniformScaling': 0,
+            'noiseScaleWidth': width,
+            'noiseScaleHeight': height,
+            'subInfluence': 50,
+            'subScaling': 50,
+          }),
+        ).on(paper).words(blend: 0, share: 0).sublist(CloudNoise.howWords);
+    for (final (stretch, width, height) in const [
+      (0.0, 20.0, 20.0),
+      (100.0, 200.0, 20.0),
+      (-100.0, 20.0, 200.0),
+    ]) {
+      expect(
+        rough({'edgeScale': 80, 'edgeStretch': stretch}).words.sublist(16),
+        noises(width: width, height: height),
+        reason: '$stretch',
+      );
+    }
+    // How each Edge Type has it: what goes and what stays, of which clouds.
+    expect(
+      [
+        for (var type = 0.0; type < 8; type += 1)
+          (
+            rough({'edgeType': type}).words.first,
+            rough({'edgeType': type}).words[3],
+          ),
+      ],
+      [(0, 0), (2, 0), (0, 1), (0, 2), (0, 0), (2, 0), (1, 0), (3, 0)],
+    );
+    // A Border of forty, over four pixels at a sharpness of one; a rusty one
+    // over all of it, and so told as far past it as half of that.
+    int over(Map<String, double> lanes) {
+      final (:depth, :words) = rough({'edgeBorder': 40, ...lanes});
+      return (words[12] / depth.last.words.first).round();
+    }
+
+    expect(over(const {}), 4);
+    expect(over(const {'edgeSharpness': 0}), 40);
+    expect(over(const {'edgeSharpness': 10}), 1);
+    expect(over(const {'edgeType': 4}), 40);
+    // Told by fewer pixels where they are far: seven down and as many again
+    // eight apart, and stretches of thirteen.
+    final rusty = rough(const {'edgeBorder': 40, 'edgeType': 5}).depth;
+    expect([for (final law in rusty.skip(1)) law.words], [
+      [1074, 7, 1, 0],
+      [1074, 7, 8, 1],
+      [1074, 6, 1, 2],
+      [1074, 61, 13, 3],
+    ]);
+    expect(
+      [for (final law in rusty) (law.right, law.down)],
+      [(2, 2), (0, 7), (0, 56), (6, 0), (67, 0)],
+    );
+    // As far as its lanes go it is one the engine runs.
+    final most = rough(const {'edgeBorder': 500, 'edgeSharpness': 0});
+    final [pixel, reach, apart, _] = most.depth.last.words;
+    expect(reach + apart ~/ 2, lessThan(1024));
+    expect(pixel * reach, lessThanOrEqualTo(65535));
+    expect(most.words[10] + most.words[11], lessThanOrEqualTo(65535));
+    expect(
+      paintedEffectsOf([
+        fx(EffectKind.roughenEdges, const {'edgeBorder': 0}),
+      ]),
+      isEmpty,
+    );
   });
 
   group('Simple Choker', () {
@@ -2231,11 +2487,15 @@ void main() {
         (EffectKind.ripple, const <String, double>{}),
         (EffectKind.ripple, const {'rippleRadius': 50.0, 'rippleHeight': 0.0}),
         (EffectKind.waveWarp, const {'waveHeight': 0.0}),
+        (EffectKind.turbulentDisplace, const {'displaceAmount': 0.0}),
         (EffectKind.opticsCompensation, const <String, double>{}),
         (EffectKind.opticsCompensation, const {'reverseLensDistortion': 1.0}),
         (EffectKind.offset, const <String, double>{}),
         (EffectKind.cornerPin, const <String, double>{}),
         (EffectKind.magnify, const {'magnifyOpacity': 0.0}),
+        (EffectKind.warp, const {'warpBend': 0.0}),
+        (EffectKind.warp, const {'warpBend': 0.0, 'warpStyle': 13.0}),
+        (EffectKind.meshWarp, const {'meshRows': 3.0}),
       ]) {
         final plan = resolveCompositeEffectPlan(
           [fx(kind, lanes)],
@@ -2287,6 +2547,47 @@ void main() {
       expect(
         steps(EffectKind.magnify, {'magnifyOpacity': 0, 'magnifyBlend': 0}, {}),
         hasLength(1),
+      );
+    });
+
+    test('a transform lays by its map, and is as clear as its opacity '
+        'says — each alone where the other changes nothing', () {
+      List<Type> kinds(Map<String, double> lanes, {CanvasPoint? position}) => [
+        for (final painted in paintedEffectsOf([
+          fx(
+            EffectKind.transform,
+            lanes,
+            points: {
+              'transformAnchor': CanvasPoint(x: 30, y: 10),
+              'transformPosition': position ?? CanvasPoint(x: 30, y: 10),
+            },
+          ),
+        ], paper: paper))
+          painted.runtimeType,
+      ];
+      for (final lanes in const [
+        <String, double>{},
+        {'skewAxis': 40.0},
+        {'transformRotation': -720.0},
+        // One scale for both while it is on, whatever the other says.
+        {'scaleWidth': 30.0},
+      ]) {
+        expect(kinds(lanes), isEmpty, reason: '$lanes');
+      }
+      expect(
+        kinds(const {}, position: CanvasPoint(x: 30.5, y: 10)),
+        [PaintedPlaced],
+      );
+      expect(kinds(const {'skew': 5}), [PaintedPlaced]);
+      expect(
+        kinds(const {'scaleWidth': 30, 'uniformScale': 0}),
+        [PaintedPlaced],
+      );
+      expect(kinds(const {'scaleHeight': 50}), [PaintedPlaced]);
+      expect(kinds(const {'transformOpacity': 50}), [PaintedColour]);
+      expect(
+        kinds(const {'transformRotation': 10, 'transformOpacity': 50}),
+        [PaintedPlaced, PaintedColour],
       );
     });
 
@@ -2352,6 +2653,8 @@ void main() {
         (EffectKind.twirl, const {'twirlAngle': 90.0}),
         (EffectKind.ripple, const {'rippleRadius': 50.0}),
         (EffectKind.waveWarp, const <String, double>{}),
+        (EffectKind.turbulentDisplace, const <String, double>{}),
+        (EffectKind.warp, const <String, double>{}),
       ]) {
         expect(
           () => paintedEffectsOf([fx(kind, lanes)]),
@@ -2494,6 +2797,8 @@ void main() {
         ChannelSource.saturation.index,
         engine(-2),
         0,
+        9,
+        3,
       ]);
       expect(
         plan.past(const ui.Rect.fromLTRB(30, 30, 31, 31)),
@@ -2505,7 +2810,7 @@ void main() {
 
     test('wrapped, may bring any of it to any of the paper', () {
       final plan = by(EffectKind.displacementMap, {'wrapPixelsAround': 1});
-      expect(leadOf(plan).law.words.last, 1);
+      expect(leadOf(plan).law.words[8], 1);
       final whole = ui.Rect.fromLTRB(
         sides[0] + 0.0,
         sides[1] + 0.0,
@@ -2540,6 +2845,8 @@ void main() {
         ChannelSource.green.index,
         engine(5),
         0,
+        1,
+        6,
       ]);
       final all = leadOf(
         by(EffectKind.displacementMap, {'displacedAcrossBy': 8}),
@@ -2643,7 +2950,7 @@ void main() {
     });
 
     test('blurs where it is white as a Gaussian Blur of its Maximum Blur '
-        'does, and as far; and none by none of it', () {
+        'does, told as far as it is read; and none by none of it', () {
       ({List<int> words, double reach}) blur(
         double most, [
         double inverts = 0,
@@ -2657,11 +2964,11 @@ void main() {
       }
 
       // A third of it is its sigma, in 65536ths.
-      expect(blur(20).words, [...sides, 436907, 0]);
-      expect(blur(7.5, 1).words.sublist(4), [163840, 1]);
+      expect(blur(20).words, [...sides, 436907, 0, 53]);
+      expect(blur(7.5, 1).words.sublist(4), [163840, 1, 21]);
       expect(
         [for (final most in [0.5, 1.0, 20.0, 4000.0]) blur(most).reach],
-        [1, 1, 20, 4000],
+        [5, 6, 53, 10445],
       );
       for (final most in [0.0, 0.00002]) {
         expect(
@@ -2679,7 +2986,12 @@ void main() {
       EffectKind.checkerboard,
       EffectKind.grid,
       EffectKind.circle,
+      EffectKind.vignette,
       EffectKind.fourColorGradient,
+      EffectKind.fractalNoise,
+      EffectKind.cellPattern,
+      EffectKind.focusLines,
+      EffectKind.speedLines,
     ];
 
     test('of no opacity over the picture is no paint, and by itself leaves '
@@ -2692,18 +3004,24 @@ void main() {
       }
     });
 
-    test('of one colour draws where nothing is, and four colours only where '
-        'something is', () {
+    test('of one colour draws where nothing is, and four colours, clouds and '
+        'cells only where something is', () {
       const ink = ui.Rect.fromLTWH(3, 4, 5, 6);
       const stands = ui.Rect.fromLTWH(0, 0, 64, 48);
       for (final kind in kinds) {
         ui.Rect? past(EffectOperation blend) => planOf([
           fx(kind, {'patternBlend': blend.index.toDouble()}),
         ]).inkPast(ink, stands: stands);
+        final byItsColour = switch (kind) {
+          EffectKind.fourColorGradient ||
+          EffectKind.fractalNoise ||
+          EffectKind.cellPattern => false,
+          _ => true,
+        };
         for (final blend in EffectOperation.values) {
           // By any blend but Normal a pattern changes what is there alone.
           final anywhere =
-              kind != EffectKind.fourColorGradient &&
+              byItsColour &&
               (blend == EffectOperation.none ||
                   blend == EffectOperation.normal);
           expect(
@@ -2779,6 +3097,29 @@ void main() {
         65535,
         reason: 'a disc of no hole has none to soften',
       );
+    });
+
+    test('a vignette is as large as its paper: half the colour in the middle '
+        'of each side, more in the corners and none in the middle', () {
+      final painted = PaintedPattern(fx(EffectKind.vignette, const {}));
+      expect(painted.colour, 0);
+      expect(painted.laying.over, LayerBlendMode.multiply);
+      for (final (wide, high) in const [(320, 180), (90, 200)]) {
+        final on = painted.on(
+          ui.Rect.fromLTWH(0, 0, wide.toDouble(), high.toDouble()),
+        );
+        final (across, down) = (wide ~/ 2, high ~/ 2);
+        // A soft circle's half lies a little within its edge.
+        for (final side in [(0, down), (across, 0)]) {
+          expect(
+            on.takenAt(side.$1, side.$2) / 65535,
+            inInclusiveRange(0.5, 0.62),
+            reason: '$wide by $high at $side',
+          );
+        }
+        expect(on.takenAt(0, 0) / 65535, greaterThan(0.87));
+        expect(on.takenAt(across, down) / 65535, lessThan(0.02));
+      }
     });
 
     test('🚨the eyedropper reads nothing of one past its paper, nor of one '

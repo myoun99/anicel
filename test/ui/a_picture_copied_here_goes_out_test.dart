@@ -4,6 +4,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/pixel_clipboard_verb.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/tile_coord.dart';
@@ -11,7 +12,7 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
-import 'package:anicel/src/ui/session/outgoing_picture.dart';
+import 'package:anicel/src/ui/session/outgoing_copy.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -54,7 +55,7 @@ void main() {
     final key = session.brushFrameKeyForCut(
       session.requireActiveCut,
       session.activeLayer!.id,
-      session.selectedFrame!.id,
+      PictureId.first(session.selectedFrame!.id),
     );
     final coordinator = session.pixelEditing.coordinator!;
     final base = coordinator.currentSurfaceOf(key);
@@ -174,6 +175,26 @@ void main() {
     expect(await sweptFrom(LayerRowAddress(over)), blue);
   });
 
+  testWidgets('…and where that cel holds nothing, the first the band holds', (
+    tester,
+  ) async {
+    final session = await pump(tester);
+    final under = session.activeLayer!.id;
+    session.layerStack.addLayer();
+    final over = session.activeLayer!.id;
+    session.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
+    session.updateFrameRangeSelectionDrag(
+      layerId: over,
+      anchorIndex: 0,
+      headIndex: 0,
+      spanRows: [LayerRowAddress(over), LayerRowAddress(under)],
+    );
+    TimelineToolbarPanelContext(session).copyFrame();
+    await leaveAndComeBack(tester);
+    expect(at(0, 0), red);
+  });
+
   testWidgets('🚨a picture the app put there is no copy made elsewhere: each '
       'hand still pastes its own', (tester) async {
     final session = await pump(tester);
@@ -214,9 +235,9 @@ void main() {
 
   test('🚨a copy taken while the one before it is on its way out goes after '
       'it, and stays', () async {
-    final outgoing = OutgoingPicture();
+    final outgoing = OutgoingCopy();
     void copied(String id, List<int> colour) => outgoing.copied(
-      () async => BrushStampImage(
+      picture: () async => BrushStampImage(
         id: id,
         width: 1,
         height: 1,
@@ -239,7 +260,7 @@ void main() {
 
   test('🚨a copy whose picture takes long goes out before the one after it, '
       'never over it', () async {
-    final outgoing = OutgoingPicture();
+    final outgoing = OutgoingCopy();
     BrushStampImage dot(List<int> colour) => BrushStampImage(
       id: '$colour',
       width: 1,
@@ -247,9 +268,9 @@ void main() {
       rgba: Uint8List.fromList(colour),
     );
     final made = Completer<BrushStampImage?>();
-    outgoing.copied(() => made.future);
+    outgoing.copied(picture: () => made.future);
     final first = outgoing.putOut();
-    outgoing.copied(() async => dot(blue));
+    outgoing.copied(picture: () async => dot(blue));
     final second = outgoing.putOut();
     await pumpEventQueue();
     made.complete(dot(red));
@@ -258,12 +279,12 @@ void main() {
   });
 
   test('a copy taken while one goes out waits for the app to leave again', () async {
-    final outgoing = OutgoingPicture();
+    final outgoing = OutgoingCopy();
     final made = Completer<BrushStampImage?>();
-    outgoing.copied(() => made.future);
+    outgoing.copied(picture: () => made.future);
     final first = outgoing.putOut();
     outgoing.copied(
-      () async => BrushStampImage(
+      picture: () async => BrushStampImage(
         id: 'second',
         width: 1,
         height: 1,

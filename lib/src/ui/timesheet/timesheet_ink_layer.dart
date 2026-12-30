@@ -6,7 +6,6 @@ import '../../models/canvas_viewport.dart';
 import '../../models/cut_id.dart';
 import '../../models/sheet_marks.dart';
 import '../../models/timesheet_ink_keys.dart';
-import '../../services/cache_invalidation_executor.dart';
 import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
@@ -125,7 +124,6 @@ class TimesheetInkLayer extends StatelessWidget {
     required this.strokeActive,
     required this.strokes,
     required this.anEditMayBegin,
-    this.cacheInvalidationSink,
     this.imageFor,
     this.imageRepaint,
     this.photoHold,
@@ -150,8 +148,6 @@ class TimesheetInkLayer extends StatelessWidget {
 
   /// Forwarded to [SheetInkLayer.anEditMayBegin].
   final bool Function(SheetWindow window)? anEditMayBegin;
-
-  final CacheInvalidationSink? cacheInvalidationSink;
 
   /// Forwarded to [SheetInkLayer.imageFor] and [SheetInkLayer.imageRepaint].
   final SheetImageLookup? imageFor;
@@ -190,7 +186,6 @@ class TimesheetInkLayer extends StatelessWidget {
         key: window.key,
         strokeData: strokeData,
         historyManager: historyManager,
-        cacheInvalidationSink: cacheInvalidationSink,
       ),
       imageFor: imageFor,
       imageRepaint: imageRepaint,

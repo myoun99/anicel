@@ -1,10 +1,15 @@
 import 'dart:collection';
+import 'dart:math' as math;
 
 import '../../models/canvas_point.dart';
 import '../../core/argb_channels.dart';
+import '../../core/cloud_noise.dart' show CloudKind;
 import '../../core/color_matrix.dart' show luminanceB, luminanceG, luminanceR;
+import '../../core/let_go.dart' show Pinning;
 import '../../core/photo_filter.dart' show PhotoGlass;
+import '../../core/selective_color.dart' show ColourGroup;
 import '../../models/canvas_size.dart';
+import '../../models/color_strip.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
 import '../../models/levels_channel.dart';
@@ -12,6 +17,7 @@ import '../../models/mask_outline.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../../models/project_frame_rate.dart';
 import '../../models/timeline_exposure.dart';
+import '../../models/vignette_shape.dart';
 import '../composite_effect_paint.dart' show GaussianBlur;
 import '../effect_operation.dart';
 import '../guide_geometry.dart' show GuideTransform;
@@ -36,6 +42,7 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.opticsCompensation: 'ADBE Optics Compensation',
   EffectKind.spherize: 'ADBE Spherize',
   EffectKind.twirl: 'ADBE Twirl',
+  EffectKind.warp: 'ADBE WRPMESH',
   EffectKind.blackAndWhite: 'ADBE Black&White',
   EffectKind.vibrance: 'ADBE Vibrance',
   EffectKind.shiftChannels: 'ADBE Shift Channels',
@@ -56,6 +63,8 @@ const _inAeOrder = <EffectKind, String>{
   EffectKind.mirror: 'ADBE Mirror',
   EffectKind.motionTile: 'ADBE Tile',
   EffectKind.texturize: 'ADBE Texturize',
+  EffectKind.beam: 'ADBE Laser',
+  EffectKind.ellipse: 'ADBE ELLIPSE',
 };
 
 /// Those whose parameters are its under numbers of their own: After Effects
@@ -64,6 +73,7 @@ const _byAeNumbers = <EffectKind, (String, List<int>)>{
   EffectKind.bulge: ('ADBE Bulge', [1, 2, 3, 4, 5, 7]),
   EffectKind.displacementMap: ('ADBE Displacement Map', [1, 2, 3, 4, 5, 7]),
   EffectKind.setMatte: ('ADBE Set Matte3', [1, 2, 3, 5, 6]),
+  EffectKind.transform: ('ADBE Geometry2', [1, 2, 11, 3, 4, 5, 6, 7, 8]),
   EffectKind.compoundBlur: ('ADBE Compound Blur', [1, 2, 4]),
 };
 
@@ -118,7 +128,12 @@ AeEffect? aeEffectOf(
   if (_byAeNumbers[effect.kind] case (final name, final numbers)) {
     return kin.inOrder(name, numbers: numbers);
   }
-  return switch (effect.kind) {
+  return _aeKinOf(kin, rate);
+}
+
+/// [kin]'s effect, of a kind whose values are not After Effects' one by one.
+AeEffect? _aeKinOf(_AeKin kin, ProjectFrameRate rate) =>
+    switch (kin.effect.kind) {
     EffectKind.brightnessContrast => kin.brightnessContrast(),
     EffectKind.hueSaturation => kin.hueSaturation(),
     EffectKind.levels => kin.levels(),
@@ -128,6 +143,8 @@ AeEffect? aeEffectOf(
 
     EffectKind.ripple => kin.ripple(rate),
     EffectKind.waveWarp => kin.waveWarp(rate),
+    EffectKind.roughenEdges => kin.roughenEdges(),
+    EffectKind.turbulentDisplace => kin.turbulentDisplace(),
     EffectKind.photoFilter => kin.photoFilter(),
     EffectKind.threshold => kin.threshold(),
     EffectKind.changeToColor => kin.changeToColor(),
@@ -136,8 +153,12 @@ AeEffect? aeEffectOf(
     EffectKind.checkerboard => kin.checkerboard(),
     EffectKind.grid => kin.grid(),
     EffectKind.circle => kin.circle(),
+    EffectKind.vignette => kin.vignette(),
+    EffectKind.gradientMap => kin.gradientMap(),
     EffectKind.fourColorGradient => kin.fourColorGradient(),
-
+    EffectKind.solidComposite => kin.solidComposite(),
+    EffectKind.fractalNoise => kin.fractalNoise(),
+    EffectKind.selectiveColor => kin.selectiveColor(),
     EffectKind.magnify => kin.magnify(),
 
     EffectKind.offset => kin.offset(),
@@ -163,7 +184,6 @@ AeEffect? aeEffectOf(
     // ([aeMaskOf]).
     _ => null,
   };
-}
 
 /// [mask], a mask drawn, as the After Effects mask it is, over a comp
 /// [frames] long on [paper] — After Effects' own kind of thing, by its own
@@ -178,7 +198,71 @@ AeMask aeMaskOf(
   required int frames,
   required CanvasSize paper,
   required SplayTreeMap<int, TimelineExposure>? blocks,
-}) => _AeKin(mask, frames: frames, paper: paper, blocks: blocks).mask();
+}) {
+  final cuts = masksOf(
+    _AeLanes(mask, frames: frames, paper: paper, blocks: blocks).samples,
+    paper: paper.canvasRect,
+  );
+  AeChannel each(List<double> Function(MaskCut cut) value) =>
+      AeChannel.sampled(frames, (frame) => value(cuts[frame]));
+  // After Effects keys neither: what they are as the comp opens.
+  final MaskCut(:mode, :inverted) = cuts.first;
+  return AeMask(
+    mode: mask.enabled ? mode : null,
+    inverted: inverted,
+    path: each((cut) => _maskCorners(cut.outline)),
+    feather: each((cut) => [cut.feather]),
+    opacity: each((cut) => [cut.opacity * 100]),
+    expansion: each((cut) => [cut.expansion]),
+    nearer: {
+      if (cuts.any((cut) => cut.mode != mode || cut.inverted != inverted))
+        AeNearer.maskHeldAsItOpens,
+    },
+  );
+}
+
+/// [outline]'s corners as After Effects' path takes them ([AeMask.path]):
+/// a box's four, an ellipse's four points with the handles that round
+/// them ([_roundness]), every other shape's own. One of no three corners
+/// covers nothing: its box's middle, three times.
+List<double> _maskCorners(MaskOutline outline) {
+  final box = maskBoxPlacement(outline);
+  List<double> corner(CanvasPoint at, {double dx = 0, double dy = 0}) {
+    final GuideTransform(:a, :b, :c, :d) = box;
+    final there = box.apply(at);
+    final (x, y) = (a * dx + c * dy, b * dx + d * dy);
+    return [there.x, there.y, -x, -y, x, y];
+  }
+
+  const r = _roundness / 2;
+  return switch (outline.drawn) {
+    (shape: MaskShape.rect, path: _, laid: _) => [
+      for (final (x, y) in const [
+        (-0.5, -0.5),
+        (0.5, -0.5),
+        (0.5, 0.5),
+        (-0.5, 0.5),
+      ])
+        ...corner(CanvasPoint(x: x, y: y)),
+    ],
+    (shape: MaskShape.ellipse, path: _, laid: _) => [
+      ...corner(CanvasPoint(x: 0, y: -0.5), dx: r),
+      ...corner(CanvasPoint(x: 0.5, y: 0), dy: r),
+      ...corner(CanvasPoint(x: 0, y: 0.5), dx: -r),
+      ...corner(CanvasPoint(x: -0.5, y: 0), dy: -r),
+    ],
+    (shape: _, :final path, laid: _) when path.points.length >= 3 => [
+      for (final at in path.points) ...corner(at),
+    ],
+    _ => [
+      for (var at = 0; at < 3; at += 1) ...corner(CanvasPoint(x: 0, y: 0)),
+    ],
+  };
+}
+
+/// How long a handle rounds a quarter of a circle of radius 1: 4⁄3·(√2 −
+/// 1), out by less than a 3,000th of the radius.
+const double _roundness = 0.5522847498307936;
 
 /// The colour a row shows in, as After Effects' Tint — Map Black To its
 /// main colour and Map White To its sub, all of it: what it is there, laid
@@ -281,11 +365,11 @@ const double aeBlurLengthPerBlurLength = 0.93;
 double aeLegacyContrastOf(double contrast) =>
     contrast <= 0 ? contrast : 100 * contrast / (100 + contrast);
 
-/// One effect's kin in After Effects ([aeEffectOf]): the effect sampled at
-/// each of the comp's frames — where its basis reads its keys over
-/// [blocks], as the screen does — and a property of the kin per lane.
-class _AeKin {
-  _AeKin(
+/// An effect sampled at each of the comp's frames — where its basis reads its
+/// keys over the row's blocks, as the screen does — and a lane of it as a
+/// property of After Effects'.
+class _AeLanes {
+  _AeLanes(
     this.effect, {
     required this.frames,
     required this.paper,
@@ -305,6 +389,147 @@ class _AeKin {
   final int frames;
   final CanvasSize paper;
   final List<ResolvedLayerEffect> samples;
+
+  AeChannel _channel(List<double> Function(ResolvedLayerEffect at) value) =>
+      AeChannel.sampled(frames, (frame) => value(samples[frame]));
+
+  AeChannel _number(double Function(ResolvedLayerEffect at) value) =>
+      _channel((at) => [value(at)]);
+
+  AeChannel _same(String id) => _number((at) => at.parameter(id));
+
+  /// Lane [id], a percent here and 0…1 to a script.
+  AeChannel _share(String id) => _number((at) => at.parameter(id) / 100);
+
+  AeChannel _color(String id) => _channel((at) => _aeColor(at.color(id)));
+
+  /// A point, where it rests on the paper while nothing keys it.
+  AeChannel _point(String id) => _channel((at) {
+    final point = at.pointOnPaper(id, paper);
+    return [point.x, point.y];
+  });
+
+  AeChannel _menu(String id) =>
+      _number((at) => at.parameter(id).roundToDouble() + 1);
+
+  AeChannel _flag(String id) => _number((at) => at.flag(id) ? 1 : 0);
+
+  AeChannel _byte(String id) => _number((at) => at.parameter(id) / 255);
+}
+
+/// An effect as one of After Effects' is written: its lanes the values of
+/// that by their numbers, and what is said of them.
+class _AeWritten extends _AeLanes {
+  _AeWritten(
+    super.effect, {
+    required super.frames,
+    required super.paper,
+    required super.blocks,
+  });
+
+  /// [matchName]'s effect whose properties are the app's own, value for
+  /// value and in its order, from its first on or as [numbers] has them —
+  /// but the row it reads ([AeEffect.reads]).
+  AeEffect inOrder(String matchName, {List<int>? numbers}) =>
+      _ae(matchName, {
+        for (final (at, spec) in effect.kind.parameters.indexed)
+          if (spec.unit != EffectParameterUnit.layer)
+            '${numbers?[at] ?? at + 1}'.padLeft(4, '0'): switch (spec.unit) {
+              EffectParameterUnit.choice => _menu(spec.id),
+              EffectParameterUnit.color => _color(spec.id),
+              EffectParameterUnit.flag => _flag(spec.id),
+              EffectParameterUnit.point => _point(spec.id),
+              _ => _same(spec.id),
+            },
+      });
+
+  /// [matchName]'s effect of [values], at its effect opacity where its kind
+  /// takes one ([EffectKind.takesEffectOpacity]) — AE's Compositing Options
+  /// ▸ Effect Opacity, the app's own (I-226 ②) — and [nearer], what of the
+  /// app's it took as the nearest it has.
+  AeEffect _ae(
+    String matchName,
+    Map<String, AeChannel> values, {
+    Set<AeNearer> nearer = const {},
+  }) => AeEffect(
+    matchName: matchName,
+    enabled: effect.enabled,
+    reads: effect.layers.values.nonNulls.firstOrNull,
+    isToldByIt: effect.kind.isToldByARow,
+    opacity: effect.kind.takesEffectOpacity
+        ? _same(effectOpacitySpec.id)
+        : null,
+    values: {
+      for (final MapEntry(key: number, value: value) in values.entries)
+        '$matchName-$number': value,
+    },
+    nearer: nearer,
+  );
+
+  /// The [lanes] of each of [groups], a lane named by both: numbered on from
+  /// [first], and each group's [apart] from the one before's.
+  Map<String, AeChannel> _sameOfEach(
+    List<String> groups,
+    List<String> lanes, {
+    required int first,
+    required int apart,
+  }) => {
+    for (final (group, name) in groups.indexed)
+      for (final (at, lane) in lanes.indexed)
+        '${first + apart * group + at}'.padLeft(4, '0'): _same('$name$lane'),
+  };
+
+  /// The speed or the phase of what runs on by itself ([EffectKind.running]):
+  /// as its lane has it where it runs at one speed throughout, which any
+  /// clock runs alike — and where it does not, its speed keyed or its row
+  /// read by its blocks and still through each, at no speed, its phase where
+  /// each frame has it ([ResolvedLayerEffect.onTheClock]).
+  AeChannel _run(String id, ProjectFrameRate rate) => _number(
+    (at) => (_runsEvenly ? at : at.onTheClock(rate)).parameter(id),
+  );
+
+  late final bool _runsEvenly = samples.indexed.every((each) {
+    final (frame, at) = each;
+    return (at.ran ?? 0) == at.parameter(effect.kind.running!.speed) * frame;
+  });
+
+  /// AE's Repeat Edge Pixels, of the app's menu of four ([blurEdgeSpec]):
+  /// off for Black and on for the rest — Reflect and Wrap Around, which
+  /// AE has none of, as the nearest it has (🗣️I-226-Q4 A), said when the
+  /// export ends ([_edgeNearer]).
+  AeChannel _repeatEdgePixels() =>
+      _number((at) => BlurEdge.of(at).keepsToThePaper ? 1 : 0);
+
+  /// Reflect and Wrap Around taken as Repeat Edge Pixels on, where a frame
+  /// of the comp reads either ([_repeatEdgePixels]).
+  Set<AeNearer> _edgeNearer() => {
+    if (samples.any(
+      (at) => switch (BlurEdge.of(at)) {
+        BlurEdge.reflect || BlurEdge.wrapAround => true,
+        BlurEdge.black || BlurEdge.replicate => false,
+      },
+    ))
+      AeNearer.edgeAsRepeated,
+  };
+
+  /// Any Border Type but Black taken as Black, where a frame of the comp
+  /// reads one: AE's Directional and Radial Blur read nothing past the
+  /// layer.
+  Set<AeNearer> _edgeAsBlack() => {
+    if (samples.any((at) => BlurEdge.of(at).keepsToThePaper))
+      AeNearer.edgeAsBlack,
+  };
+}
+
+/// One effect's kin in After Effects ([aeEffectOf]), a property of the kin
+/// per lane.
+class _AeKin extends _AeWritten {
+  _AeKin(
+    super.effect, {
+    required super.frames,
+    required super.paper,
+    required super.blocks,
+  });
 
   AeEffect brightnessContrast() => _ae('ADBE Brightness & Contrast 2', {
     '0001': _number((at) => at.parameter('brightness') * 2.55),
@@ -361,14 +586,12 @@ class _AeKin {
   /// past the last one's, for a group's two marks stand between them.
   AeEffect exposure() => _ae('ADBE Exposure2', {
     '0001': _menu('exposureChannels'),
-    for (final (channel, name)
-        in const ['master', 'red', 'green', 'blue'].indexed)
-      for (final (at, value) in const [
-        'Exposure',
-        'Offset',
-        'GammaCorrection',
-      ].indexed)
-        '${3 + channel * 5 + at}'.padLeft(4, '0'): _same('$name$value'),
+    ..._sameOfEach(
+      const ['master', 'red', 'green', 'blue'],
+      const ['Exposure', 'Offset', 'GammaCorrection'],
+      first: 3,
+      apart: 5,
+    ),
     '0022': _flag('bypassLinearLight'),
   });
 
@@ -435,6 +658,57 @@ class _AeKin {
     ..._laid(10),
   });
 
+  /// All but a circle, laid as a circle is: After Effects has no ellipse to
+  /// lay a colour beside, so one of two lengths goes as the circle between
+  /// them, its edge as much of it as the ellipse's is.
+  AeEffect vignette() {
+    ({(double, double) half, double softness}) shape(ResolvedLayerEffect at) =>
+        vignetteOn(at, wide: paper.width * 1.0, high: paper.height * 1.0);
+    double radius(ResolvedLayerEffect at) => switch (shape(at).half) {
+      (final wide, final high) => (wide + high) / 2,
+    };
+    return _ae(
+      'ADBE Circle',
+      {
+        '0001': _point('vignetteCenter'),
+        '0002': _number(radius),
+        '0006': _number((at) {
+          final (half: (wide, high), :softness) = shape(at);
+          final narrower = math.min(wide, high);
+          return narrower > 0 ? softness * radius(at) / narrower : softness;
+        }),
+        '0009': const AeChannel.still([1]),
+        ..._laid(10),
+      },
+      nearer: {
+        if (samples.any((at) => shape(at).half.$1 != shape(at).half.$2))
+          AeNearer.ellipseAsCircle,
+      },
+    );
+  }
+
+  /// A strip's colours at its two ends and its middle: After Effects'
+  /// Tritone, which holds those three. A strip it draws otherwise than those
+  /// do is said to be nearer.
+  AeEffect gradientMap() {
+    const places = [1.0, 0.5, 0.0];
+    ColorStrip strip(ResolvedLayerEffect at) => at.strip('mapGradient');
+    return _ae(
+      'ADBE Tritone',
+      {
+        for (final (at, place) in places.indexed)
+          '000${at + 1}': _channel(
+            (sample) => _aeColor(strip(sample).colorAt(place)),
+          ),
+        '0004': _same('mapGradientBlend'),
+      },
+      nearer: {
+        if (!samples.every((at) => strip(at).isToldAt(places)))
+          AeNearer.stripAsThreeColours,
+      },
+    );
+  }
+
   AeEffect fourColorGradient() => _ae('ADBE 4ColorGradient', {
     for (var one = 1; one <= 4; one += 1) ...{
       '${2 * one - 1}'.padLeft(4, '0'): _point('fourPoint$one'),
@@ -445,6 +719,68 @@ class _AeKin {
     '0013': _same('patternOpacity'),
     '0014': _number(
       (at) => EffectOperation.of(at, 'patternBlend').inFourColors.toDouble(),
+    ),
+  });
+
+  AeEffect solidComposite() => _ae('ADBE Solid Composite', {
+    '0001': _same('sourceOpacity'),
+    '0002': _color('solidColor'),
+    '0003': _same('solidOpacity'),
+    '0004': _number(
+      (at) => EffectOperation.over(at, 'solidBlend').overSolid.toDouble(),
+    ),
+  });
+
+  /// Its values are the app's as they are, and its clouds After Effects' own
+  /// of those: no two throw alike. Ridged, which its menu has none of, is
+  /// what lies far from the middle turned over.
+  AeEffect fractalNoise() {
+    bool isRidged(ResolvedLayerEffect at) =>
+        at.parameter('fractalType').round() == CloudKind.ridged.index;
+    return _ae('ADBE Fractal Noise', {
+      // Basic, or Turbulent Basic.
+      '0001': _number(
+        (at) => at.parameter('fractalType').round() == 0 ? 1 : 4,
+      ),
+      '0003': _number(
+        (at) => at.flag('noiseInverted') == isRidged(at) ? 0 : 1,
+      ),
+      '0004': _same('noiseContrast'),
+      '0005': _same('noiseBrightness'),
+      '0006': _menu('noiseOverflow'),
+      '0008': _same('noiseRotation'),
+      '0009': _flag('noiseUniformScaling'),
+      '0010': _same('noiseScale'),
+      '0011': _same('noiseScaleWidth'),
+      '0012': _same('noiseScaleHeight'),
+      '0013': _point('turbulenceOffset'),
+      '0031': _flag('perspectiveOffset'),
+      '0015': _same('complexity'),
+      '0017': _same('subInfluence'),
+      '0018': _same('subScaling'),
+      '0019': _same('subRotation'),
+      '0020': _point('subOffset'),
+      '0023': _same('evolution'),
+      '0025': _flag('cycleEvolution'),
+      '0026': _same('cycle'),
+      '0027': _same('randomSeed'),
+      '0029': _same('patternOpacity'),
+      '0030': _number(
+        (at) => EffectOperation.of(at, 'patternBlend').inNoise.toDouble(),
+      ),
+    });
+  }
+
+  /// Its Details hold a group's four from its ninth property and the next
+  /// one's from six past those, for a group's two marks stand between them;
+  /// the four over them are only what its menu shows of these.
+  AeEffect selectiveColor() => _ae('ADBE SelectiveColor', {
+    '0001': _menu('inkMethod'),
+    ..._sameOfEach(
+      [for (final group in ColourGroup.values) group.name],
+      const ['Cyan', 'Magenta', 'Yellow', 'Black'],
+      first: 9,
+      apart: 6,
     ),
   });
 
@@ -501,7 +837,6 @@ class _AeKin {
     '0004': _repeatEdgePixels(),
   }, nearer: _edgeNearer());
 
-
   AeEffect magnify() => _ae('ADBE Magnify', {
     '0010': _menu('magnifyShape'),
     '0001': _point('magnifyCenter'),
@@ -514,7 +849,6 @@ class _AeKin {
       (at) => EffectOperation.of(at, 'magnifyBlend').inFourColors.toDouble(),
     ),
   });
-
 
   AeEffect offset() => _ae('ADBE Offset', {
     '0001': _point('shiftCenterTo'),
@@ -537,6 +871,54 @@ class _AeKin {
   });
 
   /// After Effects' menu of its pins holds two lines that are none.
+  /// Its values are the app's as they are, its noise After Effects' own. A pin
+  /// holds the whole of a move, as its locked ones do; it has none of the
+  /// middle.
+  AeEffect turbulentDisplace() => _ae('ADBE Turbulent Displace', {
+    // Its smoother three stand between these, and a rule on either side.
+    '0001': _number((at) {
+      final kind = at.parameter('displacement').round();
+      return kind < 3 ? kind + 1 : kind + 6;
+    }),
+    '0002': _same('displaceAmount'),
+    '0003': _same('displaceSize'),
+    '0004': _point('turbulenceOffset'),
+    '0005': _same('complexity'),
+    '0006': _same('evolution'),
+    '0008': _flag('cycleEvolution'),
+    '0009': _same('cycle'),
+    '0010': _same('randomSeed'),
+    '0012': _number(
+      (at) => switch (Pinning.values[at.parameter('displacePinning').round()]) {
+        Pinning.none || Pinning.center => 1,
+        Pinning.allEdges => 11,
+        Pinning.horizontalEdges => 12,
+        Pinning.verticalEdges => 13,
+        Pinning.leftEdge => 14,
+        Pinning.rightEdge => 15,
+        Pinning.topEdge => 16,
+        Pinning.bottomEdge => 17,
+      },
+    ),
+  });
+
+  /// Its values are the app's as they are, its noise After Effects' own.
+  AeEffect roughenEdges() => _ae('ADBE Roughen Edges', {
+    '0001': _menu('edgeType'),
+    '0010': _color('edgeColor'),
+    '0002': _same('edgeBorder'),
+    '0003': _same('edgeSharpness'),
+    '0004': _same('fractalInfluence'),
+    '0005': _same('edgeScale'),
+    '0006': _same('edgeStretch'),
+    '0007': _point('turbulenceOffset'),
+    '0008': _same('complexity'),
+    '0009': _same('evolution'),
+    '0012': _flag('cycleEvolution'),
+    '0013': _same('cycle'),
+    '0014': _same('randomSeed'),
+  });
+
   AeEffect waveWarp(ProjectFrameRate rate) => _ae('ADBE Wave Warp', {
     '0001': _menu('waveType'),
     '0002': _same('waveHeight'),
@@ -572,13 +954,11 @@ class _AeKin {
     '0003': _byte('unsharpThreshold'),
   });
 
-
   AeEffect gradientWipe() => _ae('ADBE Gradient Wipe', {
     '0001': _share('wipeCompletion'),
     '0002': _share('wipeSoftness'),
     '0005': _flag('invertGradient'),
   });
-
 
   AeEffect findEdges() => _ae('ADBE Find Edges', {
     '0001': _flag('invertEdges'),
@@ -668,173 +1048,4 @@ class _AeKin {
       '0007': _menu('keyOperation'),
     },
   );
-
-  AeMask mask() {
-    final cuts = masksOf(samples, paper: paper.canvasRect);
-    AeChannel number(double Function(MaskCut cut) value) =>
-        AeChannel.sampled(frames, (frame) => [value(cuts[frame])]);
-    // After Effects keys neither: what they are as the comp opens.
-    final MaskCut(:mode, :inverted) = cuts.first;
-    return AeMask(
-      mode: effect.enabled ? mode : null,
-      inverted: inverted,
-      path: AeChannel.sampled(frames, (frame) => _corners(cuts[frame].outline)),
-      feather: number((cut) => cut.feather),
-      opacity: number((cut) => cut.opacity * 100),
-      expansion: number((cut) => cut.expansion),
-      nearer: {
-        if (cuts.any((cut) => cut.mode != mode || cut.inverted != inverted))
-          AeNearer.maskHeldAsItOpens,
-      },
-    );
-  }
-
-  /// [outline]'s corners as After Effects' path takes them ([AeMask.path]):
-  /// a box's four, an ellipse's four points with the handles that round
-  /// them ([_roundness]), every other shape's own. One of no three corners
-  /// covers nothing: its box's middle, three times.
-  static List<double> _corners(MaskOutline outline) {
-    final box = maskBoxPlacement(outline);
-    List<double> corner(CanvasPoint at, {double dx = 0, double dy = 0}) {
-      final GuideTransform(:a, :b, :c, :d) = box;
-      final there = box.apply(at);
-      final (x, y) = (a * dx + c * dy, b * dx + d * dy);
-      return [there.x, there.y, -x, -y, x, y];
-    }
-
-    const r = _roundness / 2;
-    return switch (outline.drawn) {
-      (shape: MaskShape.rect, path: _, laid: _) => [
-        for (final (x, y) in const [
-          (-0.5, -0.5),
-          (0.5, -0.5),
-          (0.5, 0.5),
-          (-0.5, 0.5),
-        ])
-          ...corner(CanvasPoint(x: x, y: y)),
-      ],
-      (shape: MaskShape.ellipse, path: _, laid: _) => [
-        ...corner(CanvasPoint(x: 0, y: -0.5), dx: r),
-        ...corner(CanvasPoint(x: 0.5, y: 0), dy: r),
-        ...corner(CanvasPoint(x: 0, y: 0.5), dx: -r),
-        ...corner(CanvasPoint(x: -0.5, y: 0), dy: -r),
-      ],
-      (shape: _, :final path, laid: _) when path.points.length >= 3 => [
-        for (final at in path.points) ...corner(at),
-      ],
-      _ => [
-        for (var at = 0; at < 3; at += 1) ...corner(CanvasPoint(x: 0, y: 0)),
-      ],
-    };
-  }
-
-  /// [matchName]'s effect whose properties are the app's own, value for
-  /// value and in its order, from its first on or as [numbers] has them —
-  /// but the row it reads ([AeEffect.reads]).
-  AeEffect inOrder(String matchName, {List<int>? numbers}) =>
-      _ae(matchName, {
-        for (final (at, spec) in effect.kind.parameters.indexed)
-          if (spec.unit != EffectParameterUnit.layer)
-            '${numbers?[at] ?? at + 1}'.padLeft(4, '0'): switch (spec.unit) {
-              EffectParameterUnit.choice => _menu(spec.id),
-              EffectParameterUnit.color => _color(spec.id),
-              EffectParameterUnit.flag => _flag(spec.id),
-              EffectParameterUnit.point => _point(spec.id),
-              _ => _same(spec.id),
-            },
-      });
-
-  /// [matchName]'s effect of [values], at its effect opacity where its kind
-  /// takes one ([EffectKind.takesEffectOpacity]) — AE's Compositing Options
-  /// ▸ Effect Opacity, the app's own (I-226 ②) — and [nearer], what of the
-  /// app's it took as the nearest it has.
-  AeEffect _ae(
-    String matchName,
-    Map<String, AeChannel> values, {
-    Set<AeNearer> nearer = const {},
-  }) => AeEffect(
-    matchName: matchName,
-    enabled: effect.enabled,
-    reads: effect.layers.values.nonNulls.firstOrNull,
-    isToldByIt: effect.kind.isToldByARow,
-    opacity: effect.kind.takesEffectOpacity
-        ? _same(effectOpacitySpec.id)
-        : null,
-    values: {
-      for (final MapEntry(key: number, value: value) in values.entries)
-        '$matchName-$number': value,
-    },
-    nearer: nearer,
-  );
-
-  AeChannel _channel(List<double> Function(ResolvedLayerEffect at) value) =>
-      AeChannel.sampled(frames, (frame) => value(samples[frame]));
-
-  AeChannel _number(double Function(ResolvedLayerEffect at) value) =>
-      _channel((at) => [value(at)]);
-
-  AeChannel _same(String id) => _number((at) => at.parameter(id));
-
-  /// Lane [id], a percent here and 0…1 to a script.
-  AeChannel _share(String id) => _number((at) => at.parameter(id) / 100);
-
-  /// The speed or the phase of what runs on by itself ([EffectKind.running]):
-  /// as its lane has it where it runs at one speed throughout, which any
-  /// clock runs alike — and where it does not, its speed keyed or its row
-  /// read by its blocks and still through each, at no speed, its phase where
-  /// each frame has it ([ResolvedLayerEffect.onTheClock]).
-  AeChannel _run(String id, ProjectFrameRate rate) => _number(
-    (at) => (_runsEvenly ? at : at.onTheClock(rate)).parameter(id),
-  );
-
-  late final bool _runsEvenly = samples.indexed.every((each) {
-    final (frame, at) = each;
-    return (at.ran ?? 0) == at.parameter(effect.kind.running!.speed) * frame;
-  });
-
-  AeChannel _color(String id) => _channel((at) => _aeColor(at.color(id)));
-
-  /// A point, where it rests on the paper while nothing keys it.
-  AeChannel _point(String id) => _channel((at) {
-    final point = at.pointOnPaper(id, paper);
-    return [point.x, point.y];
-  });
-
-  AeChannel _menu(String id) =>
-      _number((at) => at.parameter(id).roundToDouble() + 1);
-
-  AeChannel _flag(String id) => _number((at) => at.flag(id) ? 1 : 0);
-
-  /// AE's Repeat Edge Pixels, of the app's menu of four ([blurEdgeSpec]):
-  /// off for Black and on for the rest — Reflect and Wrap Around, which
-  /// AE has none of, as the nearest it has (🗣️I-226-Q4 A), said when the
-  /// export ends ([_edgeNearer]).
-  AeChannel _repeatEdgePixels() =>
-      _number((at) => BlurEdge.of(at).keepsToThePaper ? 1 : 0);
-
-  /// Reflect and Wrap Around taken as Repeat Edge Pixels on, where a frame
-  /// of the comp reads either ([_repeatEdgePixels]).
-  Set<AeNearer> _edgeNearer() => {
-    if (samples.any(
-      (at) => switch (BlurEdge.of(at)) {
-        BlurEdge.reflect || BlurEdge.wrapAround => true,
-        BlurEdge.black || BlurEdge.replicate => false,
-      },
-    ))
-      AeNearer.edgeAsRepeated,
-  };
-
-  /// How long a handle rounds a quarter of a circle of radius 1: 4⁄3·(√2 −
-  /// 1), out by less than a 3,000th of the radius.
-  static const double _roundness = 0.5522847498307936;
-
-  /// Any Border Type but Black taken as Black, where a frame of the comp
-  /// reads one: AE's Directional and Radial Blur read nothing past the
-  /// layer.
-  Set<AeNearer> _edgeAsBlack() => {
-    if (samples.any((at) => BlurEdge.of(at).keepsToThePaper))
-      AeNearer.edgeAsBlack,
-  };
-
-  AeChannel _byte(String id) => _number((at) => at.parameter(id) / 255);
 }

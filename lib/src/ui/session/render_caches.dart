@@ -281,7 +281,7 @@ class RenderCaches {
     // reference read (valid display cache first, else baked). No replay
     // exists anymore.
     return brushFrameStore.currentSurfaceWithoutReplay(
-      _project.brushFrameKeyForCut(cut, row, cel),
+      _project.keyShownBy(cut, row, cel),
       canvasSize: cut.canvasSize,
     );
   }

@@ -9,6 +9,10 @@ import '../canvas/after_frame_once.dart';
 /// cut on the canvas, a page of the document a viewer shows.
 typedef PicturePlace = ({Object scope, int at});
 
+/// Puts the picture of a place drawn ahead up, the playhead standing there
+/// by now.
+typedef PutUp = void Function();
+
 /// 🚨★★★A PLAYHEAD THAT STANDS GOES TO A PLACE WITH ITS PICTURE (유저
 /// 2026-11-18, the-standing-canvas-composes-a-frame-twice-before-its-
 /// picture-Q1 = B 「임시 그리기를 뺀다」; 11-15 「재생헤드는 바꼈는데 화면이
@@ -44,9 +48,11 @@ class MovesWaitForTheirPictures {
       required bool Function() givenUp,
     })
     make,
+    Future<PutUp>? Function(PicturePlace place)? drawAhead,
   }) : _stood = stood,
        _isThere = isThere,
-       _make = make;
+       _make = make,
+       _drawAhead = drawAhead ?? _drawsNoneAhead;
 
   /// The line alone, of a screen no playhead moves: nothing stands, and no
   /// move of it waits.
@@ -72,6 +78,13 @@ class MovesWaitForTheirPictures {
     required bool Function() givenUp,
   })
   _make;
+
+  /// Draws a place on the screen that will show it, unseen ([_drawing]):
+  /// ends once the screen has it, with what puts it up — null where there is
+  /// nothing to wait for, or its pictures are not there.
+  final Future<PutUp>? Function(PicturePlace place) _drawAhead;
+
+  static Future<PutUp>? _drawsNoneAhead(PicturePlace _) => null;
 
   /// The screens that stand on the playhead's place, showing its pictures.
   final Set<Object> _screens = Set.identity();
@@ -357,9 +370,10 @@ class MovesWaitForTheirPictures {
     }
   }
 
-  /// Moves the playhead to [to]: [land] now, where its pictures are there
-  /// or nothing shows them; once they are, else. The move after replaces
-  /// it. [to] null is a place nothing stands for, landed at once.
+  /// Moves the playhead to [to]: [land] now, where the screen has its
+  /// pictures or nothing shows them; once it has, else ([_make],
+  /// [_drawAhead]). The move after replaces it. [to] null is a place nothing
+  /// stands for, landed at once.
   void moveToPlace(PicturePlace? to, VoidCallback land) {
     if (!_doing && !_lands) {
       _letGoOfTheSteps();
@@ -372,39 +386,151 @@ class MovesWaitForTheirPictures {
         to == null ||
         _screens.isEmpty ||
         _hurries ||
-        _isThere(to) ||
         !_isThere(stood)) {
       _letGoOfTheOneWaiting();
       land();
       return;
     }
     final waiting = _waiting;
+    // Asked again, as a hand held on a frame does at each of its moves.
     if (waiting != null && waiting.from == stood && waiting.to == to) {
       waiting.land = land;
+      // Its pictures may be there by another's making meanwhile.
+      if (!waiting.made && _isThere(to)) {
+        waiting.made = true;
+        _goesToTheScreen(waiting);
+      }
       return;
     }
-    final move = _waiting = _Move(from: stood, to: to, land: land);
-    _waitsFor.value = to.at;
+    final there = _isThere(to);
+    final move = _Move(from: stood, to: to, land: land, made: there);
+    if (!there) {
+      _waitFor(move);
+      unawaited(
+        _make(
+          to,
+          givenUp: () => !identical(_waiting, move),
+        ).whenComplete(() {
+          move.made = true;
+          _goesToTheScreen(move);
+        }),
+      );
+    } else if (_drawing != null || _drawnIsToShow) {
+      _waitFor(move);
+    } else {
+      final drawn = to == stood ? null : _drawAhead(to);
+      if (drawn == null) {
+        _letGoOfTheOneWaiting();
+        land();
+      } else {
+        _waitFor(move);
+        _landOnceDrawn(move, drawn);
+      }
+    }
+  }
+
+  void _waitFor(_Move move) {
+    _waiting = move;
+    _waitsFor.value = move.to.at;
+  }
+
+  /// The move being drawn on the screen, unseen ([_drawAhead]): it lands once
+  /// the screen has it, whatever was asked for meanwhile.
+  ///
+  /// 🚨WHAT IS BEING DRAWN IS SHOWN, AND THE NEWEST ASKED GOES AFTER IT — as
+  /// frames go up on a screen (`LaidWhole`). A hand quicker than the GPU
+  /// would have each move let go of the one before it, and the playhead would
+  /// stand till the hand did.
+  _Move? _drawing;
+
+  /// Whether a move that was drawn has landed in no frame of the app's yet:
+  /// the screen has one frame drawn ahead at a time, and draws the next once
+  /// that one shows.
+  bool _drawnIsToShow = false;
+
+  final AfterFrameOnce _drawnShows = AfterFrameOnce();
+
+  /// [move], its pictures made, is drawn on the screen and lands with that —
+  /// at once, where the screen has nothing to wait for — while it is the one
+  /// that waits, and as soon as the screen draws it.
+  void _goesToTheScreen(_Move move) {
+    if (!identical(_waiting, move) || _drawing != null || _drawnIsToShow) {
+      return;
+    }
+    final drawn = _drawAhead(move.to);
+    if (drawn == null) {
+      _landTheOneWaiting();
+    } else {
+      _landOnceDrawn(move, drawn);
+    }
+  }
+
+  /// [move] lands as [drawn] ends, and its picture goes up there and then:
+  /// between the app's frames, as every picture goes up, so that the one
+  /// frame made next draws the playhead on the picture it shows.
+  ///
+  /// ↩️The paint that was handed the frame put it up, and what is drawn by
+  /// the playhead hears of a picture that goes up in a paint once that frame
+  /// is made: 🔬all 1227 pictures drawn ahead stood a frame of the app's,
+  /// 5–6 ms, under the playhead of the frame left (main PC, 2026-12-29).
+  void _landOnceDrawn(_Move move, Future<PutUp> drawn) {
+    _drawing = move;
     unawaited(
-      _make(
-        to,
-        givenUp: () => !identical(_waiting, move),
-      ).whenComplete(() {
-        if (identical(_waiting, move)) {
-          _landTheOneWaiting();
+      drawn.then((putUp) {
+        if (!identical(_drawing, move)) {
+          return;
+        }
+        _drawing = null;
+        // A window out of sight is given no frame to show it in.
+        _drawnIsToShow = SchedulerBinding.instance.framesEnabled;
+        _drawnShows.ask(() {
+          _drawnIsToShow = false;
+          if (_waiting case final newest? when newest.made) {
+            _goesToTheScreen(newest);
+          }
+        });
+        final landed = switch (_waiting) {
+          final newest? when !identical(newest, move) => _landOnTheWay(
+            move,
+            to: newest,
+          ),
+          _ => _landTheOneWaiting(),
+        };
+        // Its landing may stand elsewhere: past the end of the cut.
+        if (landed && _stood()?.at == move.to.at) {
+          putUp();
         }
       }),
     );
   }
 
+  /// Lands [move], [to] being asked for since: that one waits on, from where
+  /// this one stands — and says whether it landed.
+  bool _landOnTheWay(_Move move, {required _Move to}) {
+    if (_stood()?.scope != move.from.scope) {
+      return false;
+    }
+    _lands = true;
+    try {
+      move.land();
+    } finally {
+      _lands = false;
+    }
+    if (_stood() case final stood? when identical(_waiting, to)) {
+      to.from = stood;
+    }
+    return true;
+  }
+
   /// Lands the move that waits, and the steps in line walk on from where it
   /// does — where it lands: one whose scope was left meanwhile does not,
-  /// and no step is counted from where it would have.
-  void _landTheOneWaiting() {
+  /// and no step is counted from where it would have. Says whether it
+  /// landed.
+  bool _landTheOneWaiting() {
     final waiting = _waiting;
     _letGoOfTheOneWaiting();
     if (waiting == null) {
-      return;
+      return false;
     }
     if (_stood()?.scope == waiting.from.scope) {
       _lands = true;
@@ -413,9 +539,10 @@ class MovesWaitForTheirPictures {
       } finally {
         _lands = false;
       }
-    } else {
-      _letGoOfWhatGoesByThePlace();
+      return true;
     }
+    _letGoOfWhatGoesByThePlace();
+    return false;
   }
 
   /// Whether the move that waited is landing: a move it makes — the row it
@@ -432,6 +559,7 @@ class MovesWaitForTheirPictures {
   /// No move waits, and what is in line goes on.
   void _letGoOfTheOneWaiting() {
     _waiting = null;
+    _drawing = null;
     _waitsFor.value = null;
     _goOnAfterTheFrame();
   }
@@ -447,6 +575,7 @@ class MovesWaitForTheirPictures {
   /// of what is in line, and of [waitsFor].
   void dispose() {
     _waiting = null;
+    _drawing = null;
     _line.clear();
     _waitsFor.dispose();
   }
@@ -482,13 +611,23 @@ typedef _InLine = ({
 
 /// A move of the playhead that waits for its place's pictures.
 final class _Move {
-  _Move({required this.from, required this.to, required this.land});
+  _Move({
+    required this.from,
+    required this.to,
+    required this.land,
+    required this.made,
+  });
 
-  /// The place stood on as it was asked: it lands only from its scope.
-  final PicturePlace from;
+  /// The place stood on as it was asked, or where a move before it landed
+  /// since: it lands only from its scope.
+  PicturePlace from;
 
   /// The place it goes to.
   final PicturePlace to;
+
+  /// Whether its pictures are there, or will not come: nothing more is made
+  /// for it.
+  bool made;
 
   /// What the move does once they are there — the last asked for it.
   VoidCallback land;

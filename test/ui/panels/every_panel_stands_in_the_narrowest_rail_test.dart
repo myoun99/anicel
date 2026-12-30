@@ -51,6 +51,7 @@ void main() {
     EditorWorkspace.onionSkinTabId,
     EditorWorkspace.stopwatchTabId,
     EditorWorkspace.effectsTabId,
+    EditorWorkspace.layersTabId,
     EditorWorkspace.shiageTabId,
     EditorWorkspace.mediaTabId,
     EditorWorkspace.storyboardTabId,

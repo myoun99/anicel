@@ -292,7 +292,7 @@ void _axisAgreement() {
 /// ⛔이 테스트는 「x시트에도 라벨이 보인다」가 아니라 **「두 표면이 같은 위젯을
 /// 쓴다」**를 잰다 — 전자는 x시트가 자기 사본을 그려도 통과한다.
 void _oneWidgetBothSurfaces() {
-  test('레일과 x시트가 같은 칩 위젯을 쓴다 — 사본이 아니다', () {
+  test('레일과 x시트와 레이어 패널이 같은 칩 위젯을 쓴다 — 사본이 아니다', () {
     // 소스 스캔이다: 행동 테스트는 「지금은 똑같이 생긴 사본 둘」을 통과시킨다.
     //
     // 🆕2026-09-02: x시트는 칩을 **직접 세우지도 않는다** — 레일의 행 위젯을
@@ -306,13 +306,24 @@ void _oneWidgetBothSurfaces() {
     // build it through ONE function, from the record their memo keys on
     // ([layerControlsRowFrom]). A grid that wrote the row out again would be
     // a second spelling of it.
+    //
+    // 🆕2026-12-30 (layers-have-a-panel-of-their-own): the layer panel is a
+    // third place those rows stand, and all three ask the one that keeps
+    // them for a row ([KeptLayerControlsRows.layerRow]) — which alone calls
+    // that function. One that keeps rows and builds them itself asks for
+    // none.
     final grid = librarySource('lib/src/ui/timeline/xsheet_timeline_grid.dart');
     final rail = librarySource('lib/src/ui/timeline/layer_timeline_grid.dart');
-    for (final (surface, source) in [('x시트', grid), ('레일', rail)]) {
+    final panel = librarySource('lib/src/ui/panels/layers_panel.dart');
+    for (final (surface, source) in [
+      ('x시트', grid),
+      ('레일', rail),
+      ('레이어 패널', panel),
+    ]) {
       expect(
         source,
-        contains('layerControlsRowFrom('),
-        reason: '$surface 의 행 머리는 두 격자가 같이 쓰는 빌더가 세운다',
+        allOf(contains('KeptLayerControlsRows('), contains('.layerRow(')),
+        reason: '$surface 의 행 머리는 셋이 같이 쓰는 자리가 세운다',
       );
       expect(
         source,
@@ -324,7 +335,10 @@ void _oneWidgetBothSurfaces() {
       File(
         'lib/src/ui/timeline/layer_controls_row_facts.dart',
       ).readAsStringSync(),
-      contains('TimelineLayerControlsRow('),
+      allOf(
+        contains('=> layerControlsRowFrom('),
+        contains('TimelineLayerControlsRow('),
+      ),
       reason: 'x시트의 열 머리는 레일의 행 위젯이다 — 세우는 곳은 빌더 하나',
     );
     // `LayerMarkChip(` or its `.forLayer(` constructor (the round-8 audit,

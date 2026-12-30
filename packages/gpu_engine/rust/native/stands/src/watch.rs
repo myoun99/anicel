@@ -7,12 +7,12 @@ use std::time::{Duration, Instant};
 
 /// How long without a turn is a stand: past any frame's work, and short of
 /// what a hand takes for a halt.
-const LONG: Duration = Duration::from_millis(200);
+pub(crate) const LONG: Duration = Duration::from_millis(200);
 
 /// How long into a stand the threads are looked at: as it is one, and again
 /// — a stand that waits for one thing says the same each time, and one that
 /// does many says them.
-const LOOKS: [Duration; 4] =
+pub(crate) const LOOKS: [Duration; 4] =
     [LONG, Duration::from_millis(700), Duration::from_millis(1500), Duration::from_millis(3000)];
 
 /// How long without a turn the thread itself is seen, and nothing told yet:
@@ -161,6 +161,11 @@ impl Drop for Job {
     }
 }
 
+/// How many times the watcher has asked about every thread: what a test
+/// waits for, where the machine decides when the watcher has its turn.
+#[cfg(test)]
+pub(crate) static ROUNDS: AtomicU64 = AtomicU64::new(0);
+
 /// Asks about each thread, on one of its own, for as long as the app runs.
 fn watch() {
     windows::comes_first();
@@ -168,12 +173,16 @@ fn watch() {
     loop {
         std::thread::sleep(EVERY);
         for (post, (stand, seen)) in POSTS.iter().zip(&mut stands) {
+            // ⚠️The moment first. The watcher may lose its own turn between
+            // the two, and a moment taken after `since` makes a stand of a
+            // thread that had turns meanwhile.
+            let asked = now();
             let since = post.since.load(Ordering::Acquire);
             if stand.is_over(since) {
                 let stood = post.stood.load(Ordering::Relaxed) / 1000;
                 tell(&format!("{} stood {stood} ms\n", post.who), true);
             }
-            let behind = now().saturating_sub(since);
+            let behind = asked.saturating_sub(since);
             if since == 0 || !HAND.load(Ordering::Relaxed) {
                 continue;
             }
@@ -193,6 +202,8 @@ fn watch() {
             // ends under a look is told with what had been seen of it.
             windows::look(post.thread.load(Ordering::Relaxed), &mut |line| tell(line, false));
         }
+        #[cfg(test)]
+        ROUNDS.fetch_add(1, Ordering::Release);
     }
 }
 

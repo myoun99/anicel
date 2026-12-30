@@ -8,7 +8,7 @@
 /// half-clear colour too.」 A channel's own sums are the same still — a range
 /// spread and bent by a power is what levels are (Gonzalez and Woods,
 /// "Digital Image Processing" §3.2) —, and the order of a channel's and the
-/// whole's is not ([ChannelTables.levels]).
+/// whole's is not ([ChannelTables.wholeAndEach]).
 ///
 /// 🚨INTEGERS ALONE FROM THE TABLES ON, STEP FOR STEP WITH THE ENGINE'S
 /// `tables.wgsl`: the engine reads them over a picture and this over the
@@ -83,11 +83,11 @@ final class ChannelTables {
     : _colours = const [_asItIs, _asItIs, _asItIs],
       inWholeBytes = false;
 
-  /// fx Levels: [all]'s first, and red's, green's and blue's own over what
-  /// that puts. The whole sets where the picture's black and white lie, and a
-  /// channel is trimmed from there: what one is told to come out between is
-  /// what it comes out between, wherever the whole stands, and moving the
-  /// whole's never undoes it.
+  /// fx Levels and Curves: [all]'s first, and red's, green's and blue's own
+  /// over what that puts. The whole sets where the picture's black and white
+  /// lie, and a channel is trimmed from there: what one is told to come out
+  /// between is what it comes out between, wherever the whole stands, and
+  /// moving the whole's never undoes it.
   ///
   /// ↩️Till 2026-12-28 it was the other way about. Till the 26th it said here:
   /// 「🔬Its order, read off After Effects 2027 (관제 2026-12-23, on levels-
@@ -95,16 +95,16 @@ final class ChannelTables {
   /// three's together lie 0.01 of 255 from this at most, and 27 the other way
   /// about.」 No source had it so, nor has one this: it is the app's own, for
   /// the reason above (🗣️유저 12-28, card effects-made-our-own-way-Q1).
-  ChannelTables.levels({
-    required ChannelLevels all,
-    required ChannelLevels red,
-    required ChannelLevels green,
-    required ChannelLevels blue,
-    required ChannelLevels alpha,
+  ChannelTables.wholeAndEach({
+    required ChannelCurve all,
+    required ChannelCurve red,
+    required ChannelCurve green,
+    required ChannelCurve blue,
+    required ChannelCurve alpha,
   }) : _colours = [
-         for (final own in [red, green, blue]) (value) => own.of(all.of(value)),
+         for (final own in [red, green, blue]) (value) => own(all(value)),
        ],
-       _alpha = alpha.of,
+       _alpha = alpha,
        inWholeBytes = false;
 
   final List<ChannelCurve> _colours;

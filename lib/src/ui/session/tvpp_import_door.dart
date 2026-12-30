@@ -22,9 +22,11 @@ import '../../core/worker_count.dart';
 import '../../models/app_frame_grid_settings.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/cut_camera.dart';
 import '../../models/cut_id.dart';
+import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/media_asset.dart' show normalizedMediaPath;
 import '../../models/import/tvpp_convert.dart';
@@ -299,7 +301,11 @@ class TvppImportDoor {
     }
     landImportedCel(
       _renderCaches.brushFrameStore,
-      _project.brushFrameKeyForCut(cut, bake.layerId, bake.frameId),
+      _project.brushFrameKeyForCut(
+        cut,
+        bake.layerId,
+        PictureId.first(bake.frameId),
+      ),
       await layCut(lay, laid),
     );
     return null;
@@ -510,10 +516,12 @@ class TvppImportDoor {
         final settled = ofTheCut.settled(layer);
         layers.add(settled.layer);
         for (final (from, to) in settled.moves) {
-          moves.add((
-            _project.brushFrameKeyForCut(cut, layer.id, from),
-            _project.brushFrameKeyForCut(cut, layer.id, to),
-          ));
+          for (final picture in picturesOfCelOn(layer, from)) {
+            moves.add((
+              _project.brushFrameKeyForCut(cut, layer.id, picture),
+              _project.brushFrameKeyForCut(cut, layer.id, picture.of(to)),
+            ));
+          }
         }
       }
       store.rekeyFrames(moves);

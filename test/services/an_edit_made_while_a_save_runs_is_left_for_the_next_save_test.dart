@@ -38,7 +38,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: cutId,
     layerId: const LayerId('l'),
-    frameId: FrameId(frame),
+    pictureId: PictureId.first(FrameId(frame)),
   );
 
   BitmapSurface ink() => BitmapSurface(

@@ -79,7 +79,7 @@ void main() {
     trackId: const TrackId('t'),
     cutId: const CutId('c'),
     layerId: LayerId(layer),
-    frameId: const FrameId('f'),
+    pictureId: const PictureId.first(FrameId('f')),
   );
   final drawn = celOf('drawn');
   final below = celOf('below');
@@ -145,8 +145,9 @@ void main() {
   ///
   /// [steps]: each the dabs' middles across the canvas; [anew], which of
   /// them the frame is planned anew for. [holding] keeps the chains' puts,
-  /// as the pen's screen does, beside what [ahead] keeps; [meanwhile] is run before the step of its
-  /// number.
+  /// as the pen's screen does, beside what [ahead] keeps; [meanwhile] is run
+  /// before the step of its number, and the frame handed anew there of what
+  /// [handedAnew] says its rows are from then on, where it says any.
   Future<void> expectEachStepAsPlannedAnew(
     List<CompositeNode<CanvasStackRow>> tree, {
     required BitmapSurface base,
@@ -156,7 +157,9 @@ void main() {
     bool holding = false,
     EngineChainHolds? ahead,
     FutureOr<void> Function(int step, InHand hand)? meanwhile,
+    List<CompositeNode<CanvasStackRow>>? Function(int step)? handedAnew,
   }) async {
+    var rows = tree;
     final overlay = ActiveStrokeOverlayModel(tileSize: side)
       ..erase = erase
       ..blendMode = BrushBlendMode.color
@@ -174,7 +177,7 @@ void main() {
       drawn: base,
     };
     StackedFrame frameOf() => stackedFrameOf(
-      tree,
+      rows,
       page: (
         canvasSize: canvas,
         pasteboardReach: PasteboardReach.whole,
@@ -240,7 +243,7 @@ void main() {
       return target.fingerprint();
     }
 
-    final standing = frameOf();
+    var standing = frameOf();
     final screen = screenOf();
     final holds = holdsOf(ahead);
     final seen = <int>{await shown(screen, standing, holds)};
@@ -259,6 +262,10 @@ void main() {
           float: float,
         ),
       );
+      if (handedAnew?.call(step) case final now?) {
+        rows = now;
+        standing = frameOf();
+      }
       final from = dabs.length;
       for (final x in middles) {
         dabs.add(
@@ -465,6 +472,70 @@ void main() {
       },
     );
   });
+
+  // An undo of another hand's, an eye, a row taken out: the frame is handed
+  // anew, and nothing the old one was answered is the new one's (관제
+  // 2026-12-29).
+  for (final holding in [false, true]) {
+    test('🚨rows changed under a stroke as it goes, ${holding ? 'its' : 'no'} '
+        'chains\' puts held: each step shows them as they are now', () async {
+      final blurred = CompositeGroup<CanvasStackRow>(
+        children: [rowOf(below, effects: [blur]), pen],
+        opacity: 0.7,
+        blendMode: LayerBlendMode.multiply,
+        effects: [blur],
+      );
+      await expectEachStepAsPlannedAnew(
+        between(pen),
+        base: cel(1),
+        steps: [
+          for (var step = 0; step < 12; step += 1) [30.0 + step * 30],
+        ],
+        // Two steps on each: the first plans the frame, and the second is
+        // laid by that plan again.
+        handedAnew: (step) => switch (step) {
+          // An eye off, and another; both on again, the other way about; a
+          // folder made of what was under the pen; undone.
+          2 => [pen, rowOf(above)],
+          4 => [pen],
+          6 => [rowOf(above), pen, rowOf(below)],
+          8 => [blurred, rowOf(above)],
+          10 => between(pen),
+          _ => null,
+        },
+        anew: [
+          for (var step = 0; step < 12; step += 1)
+            // The folder's put is held since the step before.
+            step > 0 && step.isEven || holding && step == 9,
+        ],
+        holding: holding,
+      );
+    });
+
+    test('🚨another row\'s cel changed under a stroke as it goes, '
+        '${holding ? 'its' : 'no'} chains\' puts held: the step after shows '
+        'the cel as it is', () async {
+      await expectEachStepAsPlannedAnew(
+        between(pen),
+        base: cel(1),
+        steps: const [
+          [30, 40],
+          [60],
+          [90],
+          [120],
+        ],
+        meanwhile: (step, hand) {
+          if (step == 2) {
+            hand.cels[below] = cel(9);
+          }
+        },
+        // The frame handed anew by that change, of the same rows.
+        handedAnew: (step) => step == 2 ? between(pen) : null,
+        anew: const [false, false, true, false],
+        holding: holding,
+      );
+    });
+  }
 
   test('🚨what holds its chain\'s put is asked again each step: held since '
       'the step before, it lays what it put and the row in it names no hold; '

@@ -42,7 +42,7 @@ void main() {
     trackId: const TrackId('track'),
     cutId: const CutId('cut'),
     layerId: LayerId(layerId),
-    frameId: const FrameId('frame'),
+    pictureId: const PictureId.first(FrameId('frame')),
   );
 
   LayerFrameImageCache cacheWithStroke() {

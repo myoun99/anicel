@@ -184,6 +184,57 @@ final class PlacedPicture implements PlaceLaw {
     );
   }
 
+  /// fx Transform: what lies at [anchor] set down at [position], and all
+  /// about it [scale] as far off across and down, then turned [degrees]
+  /// clockwise, then skewed: each pixel along a line, the tangent of [skew]
+  /// as far as it lies from the line across that through [anchor] — the way
+  /// [skewAxis] turns, against the clock from straight down.
+  ///
+  /// 📐SVG's scale, rotate and skewY (SVG 1.1 §7.6), the skew along an axis
+  /// turned.
+  factory PlacedPicture.transformed(
+    Rect paper, {
+    required (double, double) anchor,
+    required (double, double) position,
+    required (double, double) scale,
+    required double skew,
+    required double skewAxis,
+    required double degrees,
+  }) {
+    // One of no width lands as none, thinner than the kernel's map tells.
+    double held(double times) =>
+        times.abs() * _whole < 1 ? 1 / _whole : times;
+    final (across, down) = (held(scale.$1), held(scale.$2));
+    final turn = PlaneTurn(degrees);
+    final axis = PlaneTurn(skewAxis);
+    final slant = turnSin(skew) / turnCos(skew);
+    PlaneMap skewed(double by) => PlaneMap([
+      1 + by * axis.sin * axis.cos, -by * axis.sin * axis.sin, 0, //
+      by * axis.cos * axis.cos, 1 - by * axis.cos * axis.sin, 0, //
+      0, 0, 1,
+    ]);
+    PlaneMap turned(PlaneTurn by) =>
+        PlaneMap([by.cos, -by.sin, 0, by.sin, by.cos, 0, 0, 0, 1]);
+    PlaneMap scaled(double across, double down) =>
+        PlaneMap([across, 0, 0, 0, down, 0, 0, 0, 1]);
+    final (from, to) = (_held(anchor), _held(position));
+    return PlacedPicture._(
+      paper: paper,
+      how: 0,
+      lays: widestPasteboardOf(paper),
+      back: PlaneMap.move(from.$1, from.$2)
+          .after(scaled(1 / across, 1 / down))
+          .after(turned(turn.back))
+          .after(skewed(-slant))
+          .after(PlaneMap.move(-to.$1, -to.$2)),
+      forth: PlaneMap.move(to.$1, to.$2)
+          .after(skewed(slant))
+          .after(turned(turn))
+          .after(scaled(across, down))
+          .after(PlaneMap.move(-from.$1, -from.$2)),
+    );
+  }
+
   /// A place [times] as far from a point as it lies.
   static PlaneMap _nearer((double, double) point, double times) => PlaneMap([
     times, 0, point.$1 * (1 - times), //
@@ -290,7 +341,9 @@ final class PlacedPicture implements PlaceLaw {
   /// the places read for one lies from it here, and one there — a picture
   /// far smaller is read by places the kernel counts on evenly from one,
   /// which no test tells from the map's own — or all there is, where that
-  /// lies on the horizon.
+  /// lies on the horizon. Past the widest pasteboard too, what a wave before
+  /// it moved out of that, but no farther than [_farthest]: one that lands
+  /// all there is within a pixel says as good as everywhere.
   @override
   Rect takes(Rect shows) {
     final laid = shows.intersect(lays);
@@ -304,7 +357,9 @@ final class PlacedPicture implements PlaceLaw {
     return boxRound(shows, switch (_how) {
       _wraps => _comesBackIn(landed),
       _paperAlone => landed.intersect(paper),
-      _ => landed.intersect(widestPasteboardOf(paper)),
+      _ => landed.intersect(
+        const Rect.fromLTRB(-_farthest, -_farthest, _farthest, _farthest),
+      ),
     });
   }
 

@@ -100,7 +100,7 @@ void main() {
         trackId: const TrackId('tl-track'),
         cutId: const CutId('tl-cut'),
         layerId: layerId,
-        frameId: frameId,
+        pictureId: PictureId.first(frameId),
       ),
     );
     final size = surface.canvasSize;
