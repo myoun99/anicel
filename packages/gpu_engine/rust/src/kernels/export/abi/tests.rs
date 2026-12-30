@@ -150,9 +150,12 @@ fn opaque_answers_in_one_word() {
 // the packed pass filters them; a pixel is of three bytes or of four.
 #[test]
 fn a_png_of_a_frames_own_bytes_keeps_them() {
-    let (frame, Rig { engine, png, .. }) = (ran(), rig());
+    let Rig { engine, png, .. } = rig();
+    let (cover, within) = (std::ptr::null(), std::ptr::null());
     // SAFETY: all are live, made on `engine`, and let go of once.
     unsafe {
+        let frame = gpu_engine_export_blank(export(), *engine, WIDTH, HEIGHT, 0x4020_80ff);
+        gpu_engine_export_lay(export(), *engine, frame, ran(), 0, 0, u16::MAX, cover, within);
         let bytes = read_out(gpu_engine_export_read(*engine, frame, WIDTH, HEIGHT));
         let source = engine.filled("a frame's own", &bytes, wgpu::BufferUsages::STORAGE);
         let want = put(png.packed(engine, (&source, picture().rgba_bytes()), picture(), 4), picture().png_bytes(4));
@@ -164,6 +167,7 @@ fn a_png_of_a_frames_own_bytes_keeps_them() {
         assert!(!gpu_engine_readout_map(*engine, of_five), "no such PNG");
         assert_eq!(last_error(), "a packed PNG of 5 bytes a pixel");
         gpu_engine_readout_free(of_five);
+        gpu_engine_export_shown_free(frame);
     }
 }
 
