@@ -374,7 +374,8 @@ class _CanvasPanelToolCursor {
         // spot, so the glyph hangs up-left of the point being sampled. The
         // app draws it only for a pointer the system does not show it
         // (F-441); the swatch is the app's for every pointer — it is the
-        // colour under the aim.
+        // colour under the aim, drawn again as that moves: in the app's
+        // frames, and the icon with it.
         tick(
           #eyedropperIcon,
           null,
@@ -398,6 +399,7 @@ class _CanvasPanelToolCursor {
               key: const ValueKey<String>('fill-cursor-icon'),
               position: _fillAim,
               look: fillCursorLook().heldBy(hand),
+              over: _state._picturesUp,
             ),
           ),
         ),
@@ -483,11 +485,13 @@ class _CanvasPanelToolCursor {
             key: const ValueKey<String>('pen-cursor-overlay'),
             position: _penAim,
             look: penCursorLook().heldBy(settings.cursorHand),
+            over: _state._picturesUp,
           ),
           DrawingCursor.crosshair => ToolCursorSprite(
             key: const ValueKey<String>('crosshair-cursor-overlay'),
             position: _crosshairAim,
             look: crosshairCursorLook(),
+            over: _state._picturesUp,
           ),
           DrawingCursor.none => const SizedBox.shrink(),
         },

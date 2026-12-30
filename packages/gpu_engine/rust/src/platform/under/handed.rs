@@ -41,16 +41,20 @@ impl ReadBeneath {
 /// besides the one that is seen two go up before the compositor's next.
 pub(super) const SURFACES_MORE: u32 = 1;
 
-/// None is laid over the picture here: a brush's outline is Flutter's.
-pub enum Over {}
+/// A small picture over the one beneath the window
+/// ([`super::gpu_engine_under_over`]).
+pub struct Over(display::Over);
 
 impl Over {
-    pub(super) fn lays(&self, _: &Engine, _: &[u8], _: (u32, u32)) -> Option<()> {
-        match *self {}
+    pub(super) fn lays(&self, _: &Engine, texels: &[u8], size: (u32, u32)) -> Option<()> {
+        match self.0.lays(texels, size) {
+            true => Some(()),
+            false => fail("the compositor did not take the picture over the one beneath the window".to_owned()),
+        }
     }
 
-    pub(super) fn stands(&self, _: Option<(i32, i32)>) -> bool {
-        match *self {}
+    pub(super) fn stands(&self, at: Option<(i32, i32)>) -> bool {
+        self.0.stands(at)
     }
 }
 
@@ -183,7 +187,10 @@ impl Under {
 
 impl Under {
     pub(super) fn over(&self, _: &Engine) -> Option<Over> {
-        fail("this platform lays nothing over the picture beneath the window".to_owned())
+        match self.beneath.over() {
+            Some(over) => Some(Over(over)),
+            None => fail("the compositor has no place over the picture beneath the window".to_owned()),
+        }
     }
 }
 
