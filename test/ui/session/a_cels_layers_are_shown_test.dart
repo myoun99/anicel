@@ -95,6 +95,23 @@ void main() {
     expect(stacked(s, row, drawn: row), ['1 at 1.0, live', '3 at 0.5']);
   });
 
+  // What a stroke's next step is made of stays hot under the pen, and a
+  // full pool leaves it its slots (`EditingCanvas.celsAtThePlayhead`): one
+  // left out is read again in the middle of a stroke. A hidden one is in no
+  // picture, and no pen comes down on it.
+  test('🎯the canvas stands on every layer that shows, and on no hidden '
+      'one', () {
+    final (:s, :row, mirror: _, cel: _) = stood([
+      layer(2, shown: false),
+      layer(1),
+      layer(3, opacity: 0.5),
+    ]);
+    expect([
+      for (final key in s.editingCanvas.celsAtThePlayhead())
+        if (key.layerId == row) key.pictureId.number,
+    ], [1, 3]);
+  });
+
   test('🎯a picture a trade brings from another cel comes with its layers, '
       'before the hand lets go', () {
     final (:s, :row, :mirror, cel: _) = stood([
