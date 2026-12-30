@@ -269,8 +269,10 @@ void main() {
       expect(inkUnder(second, over), isTrue);
     });
 
-    testWidgets('a stroke taken from the hand on the next page leaves nothing '
-        'on either, lit or laid', (tester) async {
+    // 🗣️유저 2026-12-12: 「남긴다 — 거둬 간 자리까지 그린 획을 그대로 착지」
+    // (InteractiveBrushEditCanvasView's cancel) — on every page it got to.
+    testWidgets('a stroke the OS takes back on the next page lands on both, as '
+        'far as it got — and ONE undo takes both', (tester) async {
       final origin = await pumpSheet(tester);
       final (first, second) = (window('page-0'), window('page-1'));
       final gesture = await tester.startGesture(
@@ -278,12 +280,16 @@ void main() {
         pointer: 7,
       );
       await tester.pump();
-      // On into the page: the brush steadies the line, which comes behind.
-      for (final at in [
+      // On into the page, each move later than the last: the brush steadies
+      // the line, which comes behind the hand as time goes by.
+      for (final (index, at) in [
         nearFootOf(0, -10),
         for (var on = 10.0; on <= 100; on += 10) nearHeadOf(1, on),
-      ]) {
-        await gesture.moveTo(origin + at);
+      ].indexed) {
+        await gesture.moveTo(
+          origin + at,
+          timeStamp: Duration(milliseconds: 16 * (index + 1)),
+        );
         await tester.pump();
       }
       expect(strokes.of(second).strokeInHand, isTrue, reason: '⛔premise');
@@ -292,6 +298,43 @@ void main() {
       await tester.pump();
 
       expect(strokes.of(second).strokeInHand, isFalse);
+      expect(controller.hasInkFor(null, first.key), isTrue);
+      expect(controller.hasInkFor(null, second.key), isTrue);
+      expect(history.undoCount, 1);
+      history.undo();
+      expect(controller.hasInkFor(null, first.key), isFalse);
+      expect(controller.hasInkFor(null, second.key), isFalse);
+    });
+
+    testWidgets('a finger\'s press that was the first of two leaves nothing on '
+        'either page, lit or laid', (tester) async {
+      final brush = ValueNotifier<BrushToolState>(BrushToolState.defaults);
+      addTearDown(brush.dispose);
+      final origin = await pumpSheet(tester, brush: brush);
+      final (first, second) = (window('page-0'), window('page-1'));
+      final (at, over) = (nearFootOf(0, -4), nearHeadOf(1, 4));
+      brush.value = brush.value.copyWith(
+        size: ((over - at).distance + 8) * 2 * first.placement.scale,
+        opacity: 1,
+        flow: 1,
+        hardness: 1,
+      );
+      await tester.pump();
+      final one = await tester.startGesture(origin + at, pointer: 7);
+      await tester.pump();
+      expect(strokes.of(second).strokeInHand, isTrue, reason: '⛔premise');
+
+      final two = await tester.startGesture(
+        origin + nearFootOf(0, -200),
+        pointer: 8,
+      );
+      await tester.pump();
+      expect(strokes.of(first).strokeInHand, isFalse);
+      expect(strokes.of(second).strokeInHand, isFalse);
+      await one.up();
+      await two.up();
+      await tester.pump();
+
       expect(controller.hasInkFor(null, first.key), isFalse);
       expect(controller.hasInkFor(null, second.key), isFalse);
       expect(history.undoCount, 0);
