@@ -1,8 +1,9 @@
+import 'dart:async' show FutureOr;
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
-import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -26,6 +27,7 @@ import 'package:anicel/src/ui/timeline/layer_plate_words.dart'
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart'
     show TimelineLayerControlsRow;
 
+import '../../helpers/a_folder_written_around_a_row.dart';
 import '../../helpers/a_session_of_painted_rows.dart' show drawingRow;
 import '../../helpers/named_finders.dart';
 import '../../helpers/text_finders.dart';
@@ -127,7 +129,8 @@ void main() {
   /// Every line in view is built: from the view's top down, one under
   /// another.
   void expectNoLineMissing(WidgetTester tester, String reason) {
-    final shown = tester.getRect(find.byType(LayersPanel));
+    final scrolled = find.byType(Scrollable).first;
+    final shown = tester.getRect(scrolled);
     final lines = [
       for (final line in [
         ...find.byType(LayerCelRow).evaluate(),
@@ -139,6 +142,13 @@ void main() {
     expect(lines.first.top, lessThanOrEqualTo(shown.top), reason: reason);
     for (var at = 1; at < lines.length; at += 1) {
       expect(lines[at].top, closeTo(lines[at - 1].bottom, 1), reason: reason);
+    }
+    if (tester.state<ScrollableState>(scrolled).position.maxScrollExtent > 0) {
+      expect(
+        lines.last.bottom,
+        greaterThanOrEqualTo(shown.bottom - 1),
+        reason: reason,
+      );
     }
   }
 
@@ -331,56 +341,118 @@ void main() {
     expect(find.text('${name}100').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('🚨the list scrolled to its end shows its lines once its '
-      'pictures are made smaller, or taken away', (tester) async {
-    final session = sessionWith((s) => numbered(s, [2, 4, 6, 8, 10]));
-    for (final (from, to) in [
-      (LayersPanelPictures.large, none),
-      (LayersPanelPictures.medium, none),
-      (LayersPanelPictures.large, LayersPanelPictures.medium),
-    ]) {
-      final view = await pumpPanel(
-        tester,
-        session,
-        LayersPanelView(allCels: true, pictures: from),
-        height: 420,
-      );
+  testWidgets('🚨the list scrolled to its end shows its lines whatever makes '
+      'them fewer or lower', (tester) async {
+    const large = LayersPanelPictures.large;
+    const medium = LayersPanelPictures.medium;
+    const listed = LayersPanelView(allCels: true, pictures: none);
+    List<LayerId> twentyRows(EditorSessionManager s) => [
+      for (var row = 0; row < 20; row += 1) drawingRow(s, const []),
+    ];
+    // A list too long for its view: what is in it, how it is viewed, and
+    // what then takes from it.
+    final cases =
+        <
+          String,
+          (
+            LayersPanelView,
+            FutureOr<void> Function(ValueNotifier<LayersPanelView>) Function(
+              EditorSessionManager,
+            ),
+          )
+        >{
+          for (final (from, to) in [
+            (large, none),
+            (medium, none),
+            (large, medium),
+          ])
+            '${from.name} pictures made ${to.name}': (
+              LayersPanelView(allCels: true, pictures: from),
+              (s) {
+                numbered(s, [2, 4, 6, 8, 10]);
+                return (view) => view.value = LayersPanelView(
+                  allCels: true,
+                  pictures: to,
+                );
+              },
+            ),
+          'a cut of fewer rows stood in': (
+            now,
+            (s) {
+              final short = s.activeCutId!;
+              s.cutVerbs.createCut();
+              twentyRows(s);
+              return (_) => s.selectCut(short);
+            },
+          ),
+          'rows deleted': (
+            now,
+            (s) {
+              final rows = twentyRows(s);
+              return (_) => s.layerVerbs.deleteLayers(rows, step: 'delete');
+            },
+          ),
+          'a folder shut': (
+            now,
+            (s) {
+              const folder = LayerId('folder');
+              final cut = s.activeCutId!;
+              final rows = twentyRows(s);
+              writeAFolderAround(
+                s.repository,
+                cutId: cut,
+                member: rows.last,
+                folderId: folder,
+              );
+              for (final row in rows) {
+                s.repository.updateLayerFolderId(
+                  cutId: cut,
+                  layerId: row,
+                  folderId: folder,
+                );
+              }
+              return (_) => s.folders.toggleLayerCollapsed(folder);
+            },
+          ),
+          'the cels of a layer shut': (
+            listed,
+            (s) {
+              // The lower of the two, so its own row is in view at the end.
+              final row = numbered(s, [2, 4, 6]);
+              numbered(s, [for (var at = 1; at < 20; at += 1) at]);
+              return (_) => tester.tap(find.named('layers-lane-toggle-$row'));
+            },
+          ),
+          'the cels listed no more': (
+            listed,
+            (s) {
+              numbered(s, [for (var at = 1; at < 20; at += 1) at]);
+              return (view) => view.value = now;
+            },
+          ),
+        };
+    for (final MapEntry(key: reason, value: (from, build)) in cases.entries) {
+      late FutureOr<void> Function(ValueNotifier<LayersPanelView>) lessen;
+      final session = sessionWith((s) => lessen = build(s));
+      final view = await pumpPanel(tester, session, from, height: 420);
       final list = tester
           .state<ScrollableState>(find.byType(Scrollable).first)
           .position;
-      expect(list.maxScrollExtent, greaterThan(0), reason: 'premise');
-      list.jumpTo(list.maxScrollExtent);
+      final before = list.maxScrollExtent;
+      expect(before, greaterThan(0), reason: 'premise: $reason');
+      list.jumpTo(before);
       await tester.pumpAndSettle();
 
-      view.value = LayersPanelView(allCels: true, pictures: to);
+      await lessen(view);
       await tester.pumpAndSettle();
-      expectNoLineMissing(tester, '${from.name} to ${to.name}');
+      expect(
+        list.maxScrollExtent,
+        lessThan(before),
+        reason: 'premise: $reason',
+      );
+      expectNoLineMissing(tester, reason);
       await tester.pumpWidget(const SizedBox.shrink());
     }
-  });
-
-  testWidgets('🚨and once a cut of fewer rows is stood in', (tester) async {
-    late CutId long;
-    late CutId short;
-    final session = sessionWith((s) {
-      short = s.activeCutId!;
-      s.cutVerbs.createCut();
-      long = s.activeCutId!;
-      for (var row = 0; row < 20; row += 1) {
-        drawingRow(s, const []);
-      }
-    });
-    expect(session.activeCutId, long);
-    await pumpPanel(tester, session, now, height: 420);
-    final list = tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
-        .position;
-    expect(list.maxScrollExtent, greaterThan(420), reason: 'premise');
-    list.jumpTo(list.maxScrollExtent);
-    await tester.pumpAndSettle();
-    session.selectCut(short);
-    await tester.pumpAndSettle();
-    expectNoLineMissing(tester, 'a cut of fewer rows');
   });
 
   testWidgets('a row of one picture lists no cels', (tester) async {
