@@ -39,10 +39,15 @@ void main() {
 
   tearDown(() {
     QaVideoDecoder.instance.close();
-    QaVideoEncoder.instance
-      ..debugTakes = null
-      ..abort();
+    QaVideoEncoder.instance.abort();
   });
+
+  /// Has [encoder] answer each frame it is asked to take with [answer], till
+  /// the test is over.
+  void takingEach(QaVideoEncoder encoder, EncoderStep Function() answer) {
+    encoder.debugTakes = answer;
+    addTearDown(() => encoder.debugTakes = null);
+  }
 
   /// Everything read of the engine is let go of: what was asked for behind a
   /// run's end as its bytes come.
@@ -54,10 +59,11 @@ void main() {
   String pathOf(String name) =>
       '${folder.path}${Platform.pathSeparator}$name.mp4';
 
-  /// A movie of [greys], each a frame all of that grey, as their maker hands
-  /// them: one that is the grey before it is the same frame again, any other
-  /// is let go of as the one after it is asked for.
+  /// A movie [encoder] makes of [greys], each a frame all of that grey, as
+  /// their maker hands them: one that is the grey before it is the same frame
+  /// again, any other is let go of as the one after it is asked for.
   Future<ExportWriteSummary> run(
+    QaVideoEncoder encoder,
     String name,
     List<int> greys, {
     int? failsAt,
@@ -66,7 +72,7 @@ void main() {
     GpuShown? last;
     try {
       return await VideoExportService(
-        encoderResolver: () => QaVideoEncoder.instance,
+        encoderResolver: () => encoder,
       ).exportVideo(
         count: greys.length,
         renderFrame: (index) async {
@@ -102,7 +108,8 @@ void main() {
 
   test('🎯each frame is in the movie as its maker made it — one held over '
       'frames in each of them — and this isolate copied none', () async {
-    if (osVideoEncoderOrSkip() == null) {
+    final encoder = osVideoEncoderOrSkip();
+    if (encoder == null) {
       return;
     }
     final decoder = osVideoDecoderOrSkip();
@@ -112,7 +119,7 @@ void main() {
     const greys = [30, 90, 90, 90, 200, 140, 140, 240, 60];
     final copied = GpuMapped.debugCopied;
 
-    final summary = await run('film', greys);
+    final summary = await run(encoder, 'film', greys);
 
     expect(summary, (written: greys.length, processed: greys.length));
     expect(GpuMapped.debugCopied - copied, 0);
@@ -131,14 +138,15 @@ void main() {
   group('🚨a run that ends early lets go of the frame going in and of the one '
       'asked for behind it:', () {
     test('one the encoder refused', () async {
-      if (osVideoEncoderOrSkip() == null) {
+      final encoder = osVideoEncoderOrSkip();
+      if (encoder == null) {
         return;
       }
-      QaVideoEncoder.instance.debugTakes = () => EncoderStep.refused;
+      takingEach(encoder, () => EncoderStep.refused);
       final read = VideoExportService.debugReadbacks;
 
       await expectLater(
-        run('refused', [30, 90, 200]),
+        run(encoder, 'refused', [30, 90, 200]),
         throwsA(isA<VideoExportException>()),
       );
 
@@ -147,17 +155,19 @@ void main() {
     });
 
     test('one cancelled at a write the encoder stands over', () async {
-      if (osVideoEncoderOrSkip() == null) {
+      final encoder = osVideoEncoderOrSkip();
+      if (encoder == null) {
         return;
       }
       var asks = 0;
-      QaVideoEncoder.instance.debugTakes = () {
+      takingEach(encoder, () {
         asks += 1;
         return asks < 2 ? EncoderStep.done : EncoderStep.still;
-      };
+      });
       final read = VideoExportService.debugReadbacks;
 
       final summary = await run(
+        encoder,
         'cancelled',
         [30, 90, 200, 60],
         isCancelled: () => asks > 4,
@@ -169,11 +179,12 @@ void main() {
     });
 
     test('one whose next frame cannot be made', () async {
-      if (osVideoEncoderOrSkip() == null) {
+      final encoder = osVideoEncoderOrSkip();
+      if (encoder == null) {
         return;
       }
       await expectLater(
-        run('unmade', [30, 90, 200], failsAt: 2),
+        run(encoder, 'unmade', [30, 90, 200], failsAt: 2),
         throwsStateError,
       );
 
