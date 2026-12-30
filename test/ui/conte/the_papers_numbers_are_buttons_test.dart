@@ -9,7 +9,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineStandingWashColor;
 import 'package:anicel/src/ui/widgets/hover_wash.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderCustomPaint, RendererBinding;
 import 'package:flutter_test/flutter_test.dart';
@@ -194,6 +194,28 @@ void main() {
       );
     });
   }
+
+  // The control law measures no distance: a button is let go inside it or
+  // out of it, however far the hand went between.
+  testWidgets('a hand that goes from one end of a number to the other and '
+      'lets go on it has pressed it', (tester) async {
+    await pumpContePaper(tester, zoom: 3);
+    final box = tester.getRect(keyed('conte-name-of-a-0'));
+    expect(
+      box.width - 4,
+      greaterThan(kTouchSlop),
+      reason: '⛔premise: further than a cell of the paper keeps a press',
+    );
+    final hand = await tester.startGesture(
+      box.centerLeft + const Offset(2, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await hand.moveTo(box.centerRight - const Offset(2, 0));
+    await tester.pump();
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(keyed('rename-cut-text-field'), findsOneWidget);
+  });
 
   testWidgets('🎯a cell of words hovered wears the frame area\'s hover: a '
       'block\'s where one stands, the lift where none does', (tester) async {
