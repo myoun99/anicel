@@ -164,6 +164,8 @@ typedef NSView GpuEngineView;
 // A layer of its own, not the view's: a view's layer is the view system's to
 // change, on its thread, and this one is shown on from the engine's.
 @property(nonatomic, readonly) CALayer* picture;
+// As |picture|, over it: a small picture that moves by itself, a pen's cursor.
+@property(nonatomic, readonly) CALayer* small;
 // How many of the window's pixels a point is, a side: read on the engine's
 // thread.
 @property(atomic) CGFloat scale;
@@ -176,6 +178,9 @@ typedef NSView GpuEngineView;
     _scale = scale;
     _picture = [CALayer layer];
     _picture.opaque = YES;
+    _small = [CALayer layer];
+    _small.anchorPoint = CGPointZero;
+    _small.hidden = YES;
 #if TARGET_OS_IOS
     self.autoresizingMask =
         UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -189,6 +194,7 @@ typedef NSView GpuEngineView;
                        relativeTo:flutter];
 #endif
     [self.layer addSublayer:_picture];
+    [self.layer addSublayer:_small];
   }
   return self;
 }
@@ -296,6 +302,56 @@ GPU_ENGINE_EXPORT void gpu_engine_beneath_show(void* beneath,
       CGRectMake(x / scale, y / scale, IOSurfaceGetWidth(surface) / scale,
                  IOSurfaceGetHeight(surface) / scale);
   // Outermost on this thread, so it is sent now: no run loop would.
+  [CATransaction commit];
+}
+
+// |texels|, |width| by |height| of them, copied: red, green and blue times
+// their alpha, and that — what the small picture over |beneath|'s shows from
+// here on, wherever it stands. On any thread.
+GPU_ENGINE_EXPORT bool gpu_engine_beneath_over_lays(void* beneath,
+                                                    const uint8_t* texels,
+                                                    uint32_t width,
+                                                    uint32_t height) {
+  GpuEngineBeneath* on = (__bridge GpuEngineBeneath*)beneath;
+  const size_t across = (size_t)width * 4;
+  CFDataRef copied = CFDataCreate(NULL, texels, (CFIndex)(across * height));
+  CGDataProviderRef from = CGDataProviderCreateWithCFData(copied);
+  CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGImageRef image = CGImageCreate(
+      width, height, 8, 32, across, srgb,
+      (CGBitmapInfo)kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big,
+      from, NULL, false, kCGRenderingIntentDefault);
+  CGColorSpaceRelease(srgb);
+  CGDataProviderRelease(from);
+  CFRelease(copied);
+  if (image == NULL) {
+    return false;
+  }
+  const CGFloat scale = on.scale;
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  on.small.contents = (__bridge id)image;
+  on.small.bounds = CGRectMake(0, 0, width / scale, height / scale);
+  [CATransaction commit];
+  CGImageRelease(image);
+  return true;
+}
+
+// The small picture over |beneath|'s with its corner at (|x|, |y|) of the
+// window's pixels from the display's next frame on — or, not |seen|, gone.
+// On any thread.
+GPU_ENGINE_EXPORT void gpu_engine_beneath_over_stands(void* beneath,
+                                                      bool seen,
+                                                      int32_t x,
+                                                      int32_t y) {
+  GpuEngineBeneath* on = (__bridge GpuEngineBeneath*)beneath;
+  const CGFloat scale = on.scale;
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  on.small.hidden = !seen;
+  if (seen) {
+    on.small.position = CGPointMake(x / scale, y / scale);
+  }
   [CATransaction commit];
 }
 
