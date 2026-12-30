@@ -541,9 +541,10 @@ void main() {
     }
   });
 
-  testWidgets('the sections\' options hide and show the row — and a stand on '
-      'it moves off it', (tester) async {
-    final session = await _pump(tester);
+  testWidgets('the sections\' options hide and show the row, its splitter '
+      'with it — and a stand on it moves off it', (tester) async {
+    final session = await _pump(tester, onResizeConteWords: (delta) => delta);
+    expect(_splitter, findsOneWidget);
     session.standing.standOnRow(
       LayerRowAddress(trackConteWordsRowId(_trackId)),
       panel: WorkingPanel.storyboard,
@@ -565,6 +566,7 @@ void main() {
 
     await toggle();
     expect(_label, findsNothing);
+    expect(_splitter, findsNothing);
     expect(_row, findsNothing);
     expect(session.railView.conteWordsShown.value, isFalse);
     expect(
@@ -575,6 +577,7 @@ void main() {
 
     await toggle();
     expect(_label, findsOneWidget, reason: 'and it comes back');
+    expect(_splitter, findsOneWidget);
     expect(_row, findsOneWidget);
   });
 
