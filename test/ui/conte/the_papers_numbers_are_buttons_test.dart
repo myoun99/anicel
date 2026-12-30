@@ -171,7 +171,9 @@ void main() {
       Future<void> dragFrom(Offset from) async {
         final hand = await tester.startGesture(from, kind: kind);
         for (var step = 0; step < 8; step += 1) {
-          await hand.moveBy(const Offset(-20, -10));
+          // Down: the page stands at the book's end, where the paper goes no
+          // further up.
+          await hand.moveBy(const Offset(-20, 10));
           await tester.pump();
         }
         await hand.up();

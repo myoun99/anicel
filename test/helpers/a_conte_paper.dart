@@ -49,33 +49,27 @@ Future<(EditorSessionManager, ContePageLayout)> pumpContePaper(
   addTearDown(ink.dispose);
   final tool = ValueNotifier<BrushToolState>(BrushToolState.defaults);
   addTearDown(tool.dispose);
-  // Kept outside the panel, as the app keeps it: a panel handed no view of
-  // its own shows a drag of the paper nowhere.
-  final view = ValueNotifier<CanvasViewport?>(
-    seedFromRender(
-      tester,
-      paperViewShowing(
-        CanvasViewport(
-          zoom: zoom,
-          panX: 20,
-          panY: (20 - stack.pageRect(2).top * zoom).roundToDouble(),
-        ),
-        metrics.paperScale,
-      ),
-    ),
-  );
-  addTearDown(view.dispose);
   await tester.binding.setSurfaceSize(window);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
         body: ListenableBuilder(
-          listenable: Listenable.merge([session, view]),
+          listenable: session,
           builder: (context, _) => ConteTabHost(
             session: session,
             thumbnails: thumbnails,
-            viewportController: view,
+            viewport: seedFromRender(
+              tester,
+              paperViewShowing(
+                CanvasViewport(
+                  zoom: zoom,
+                  panX: 20,
+                  panY: (20 - stack.pageRect(2).top * zoom).roundToDouble(),
+                ),
+                metrics.paperScale,
+              ),
+            ),
             inkController: ink,
             brushToolState: tool,
             brushAllowed: brush,
