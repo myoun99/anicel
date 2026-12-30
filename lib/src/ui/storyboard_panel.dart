@@ -2887,49 +2887,63 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
               viewportHeight: middleViewportHeight,
               contentHeight: _railRows.windowTable.edges.total,
             ),
-            body: ScrollConfiguration(
-              // The pinned rail IS this area's scrollbar — the desktop
-              // auto-overlay would double it (UI-R10 #22 unification).
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
-              child: TwoAxisDrag(
-                axes: [_verticalController, _horizontalController],
-                zoom: sheetZoom(
-                  widget.pixelsPerFrameListenable,
-                  widget.projectFrameRate,
-                  widget.onPixelsPerFrameChanged,
-                  _horizontalController,
-                ),
-                child: SingleChildScrollView(
-                  key: const ValueKey<String>(
-                    'storyboard-vertical-viewport',
-                  ),
-                  controller: _verticalController,
-                  child: DeviceGridScrollBody(
-                    controller: _verticalController,
-                    axisDirection: AxisDirection.down,
-                    // F-689: every drag pressed on the rows told where the
-                    // frozen rows stand.
-                    child: RowFreezeScope(
-                      freeze: _rowFreeze,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Sections live INSIDE the rows now (UI-R5): the
-                          // first S row and the V row carry inline tags — no
-                          // bracket gutter beside the rail.
-                          _railWindow(frame),
-                          const TimelineGridRailGap(
-                            barWidth: StoryboardPanel._scrollbarLaneWidth,
+            body: Stack(
+              // The rows' view as tight as the row lays it.
+              fit: StackFit.expand,
+              children: [
+                ScrollConfiguration(
+                  // The pinned rail IS this area's scrollbar — the desktop
+                  // auto-overlay would double it (UI-R10 #22 unification).
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  child: TwoAxisDrag(
+                    axes: [_verticalController, _horizontalController],
+                    zoom: sheetZoom(
+                      widget.pixelsPerFrameListenable,
+                      widget.projectFrameRate,
+                      widget.onPixelsPerFrameChanged,
+                      _horizontalController,
+                    ),
+                    child: SingleChildScrollView(
+                      key: const ValueKey<String>(
+                        'storyboard-vertical-viewport',
+                      ),
+                      controller: _verticalController,
+                      child: DeviceGridScrollBody(
+                        controller: _verticalController,
+                        axisDirection: AxisDirection.down,
+                        // F-689: every drag pressed on the rows told where the
+                        // frozen rows stand.
+                        child: RowFreezeScope(
+                          freeze: _rowFreeze,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Sections live INSIDE the rows now (UI-R5): the
+                              // first S row and the V row carry inline tags — no
+                              // bracket gutter beside the rail.
+                              _railWindow(frame),
+                              const TimelineGridRailGap(
+                                barWidth: StoryboardPanel._scrollbarLaneWidth,
+                              ),
+                              Expanded(child: _framesViewport(context, frame)),
+                            ],
                           ),
-                          Expanded(child: _framesViewport(context, frame)),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+                if (_railRows.conteWordsSplitter case final words?)
+                  Positioned(
+                    left: 0,
+                    width: frame.railWindowExtent,
+                    bottom: words.top - DockEdgeSplitter.thickness,
+                    height: DockEdgeSplitter.thickness,
+                    child: words.splitter,
+                  ),
+              ],
             ),
           );
         },

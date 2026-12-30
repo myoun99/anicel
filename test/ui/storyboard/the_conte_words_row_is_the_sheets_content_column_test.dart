@@ -151,6 +151,20 @@ Future<EditorSessionManager> _pump(
   );
 }
 
+/// [_pump] with the words row as tall as [height] says, its splitter
+/// writing it there — the workspace's wiring.
+Future<void> _pumpResized(
+  WidgetTester tester,
+  ValueNotifier<double> height, {
+  required double view,
+}) => pumpStoryboardHost(
+  tester,
+  _project(),
+  surface: Size(1400, view),
+  pixelsPerFrame: _pixelsPerFrame,
+  conteWordsHeightOf: height,
+);
+
 Future<void> _doubleClick(WidgetTester tester, Finder target) async {
   final at = tester.getCenter(target);
   await tester.tapAt(at, kind: PointerDeviceKind.stylus);
@@ -596,6 +610,68 @@ void main() {
       30,
       reason: 'drawn up, it grows',
     );
+  });
+
+  // 🗣️the-words-rows-splitter-lets-go-mid-drag (유저 2026-12-30): the row is
+  // laid by the rows' column while there is room over it and by the foot's
+  // band once there is none, and a drag goes from one to the other.
+  for (final up in [true, false]) {
+    testWidgets('🚨its splitter stays in the hand as the room over the row '
+        '${up ? 'runs out' : 'comes back'}, and its edge under the hand', (
+      tester,
+    ) async {
+      final height = ValueNotifier<double>(up ? 72 : 240);
+      addTearDown(height.dispose);
+      await _pumpResized(tester, height, view: 640);
+      final band = _key('storyboard-frozen-foot-band');
+      expect(band, up ? findsNothing : findsWidgets, reason: '⛔premise');
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(_splitter),
+        kind: PointerDeviceKind.mouse,
+      );
+      final from = height.value;
+      final foot = tester.getRect(_viewport).bottom;
+      for (var step = 1; step <= 21; step += 1) {
+        await gesture.moveBy(Offset(0, up ? -8 : 8));
+        await tester.pump();
+        expect(height.value, from + (up ? 8 : -8) * step, reason: '$step');
+        expect(
+          tester.getRect(_splitter).top,
+          closeTo(foot - height.value, 0.01),
+          reason: '$step',
+        );
+      }
+      expect(band, up ? findsWidgets : findsNothing, reason: '⛔premise');
+      await gesture.up();
+      await gesture.removePointer();
+      await tester.pumpAndSettle();
+    });
+  }
+
+  testWidgets('the rows scrolled under it stand still as its edge is pulled '
+      'down: it is no edge of theirs', (tester) async {
+    final height = ValueNotifier<double>(120);
+    addTearDown(height.dispose);
+    await _pumpResized(tester, height, view: _short + 40);
+    final position = _rows(tester);
+    expect(position.maxScrollExtent, greaterThan(60), reason: '⛔premise');
+    position.jumpTo(20);
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(_splitter),
+      kind: PointerDeviceKind.mouse,
+    );
+    for (var step = 1; step <= 5; step += 1) {
+      await gesture.moveBy(const Offset(0, 8));
+      await tester.pump();
+      expect(height.value, 120.0 - 8 * step, reason: '$step');
+      expect(position.pixels, 20, reason: '$step');
+    }
+    await gesture.up();
+    await gesture.removePointer();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('scrolled, the words row stays at the panel\'s foot — its label '

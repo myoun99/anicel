@@ -1410,60 +1410,73 @@ class _StoryboardRailRows {
   ///
   /// The resize is the host's as it stands at the drag: the row is kept
   /// with its splitter ([_StoryboardRowsAndLabels.trackDraggable]).
-  Widget _withTrackLaneSplitter(TrackId trackId, Widget row) =>
-      _withRowSplitter(
-        'storyboard-track-lane-splitter-${trackId.value}',
-        row,
-        (host) => host.onResizeTrackLanes,
-      );
+  Widget _withTrackLaneSplitter(TrackId trackId, Widget row) {
+    final splitter = _rowSplitter(
+      'storyboard-track-lane-splitter-${trackId.value}',
+      (host) => host.onResizeTrackLanes,
+    );
+    return splitter == null
+        ? row
+        : Stack(
+            children: [
+              row,
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: DockEdgeSplitter.thickness,
+                child: splitter,
+              ),
+            ],
+          );
+  }
 
-  /// The WORDS row's label [row] with its splitter ([StoryboardPanel
-  /// .onResizeConteWords], I-219: 「행 높이는 자유롭게 스플리터로
-  /// 조절가능」) — the V rows' law ([_withTrackLaneSplitter]) on its TOP
-  /// edge: the row stands at the panel's foot (I-219-Q1 b) and grows up
-  /// from it, as a floor panel's splitter tops it.
-  Widget _withConteWordsSplitter(TrackId trackId, Widget row) =>
-      _withRowSplitter(
-        'storyboard-conte-words-splitter-${trackId.value}',
-        row,
-        (host) => host.onResizeConteWords,
-        top: true,
-      );
+  /// The WORDS row's splitter ([StoryboardPanel.onResizeConteWords],
+  /// I-219: 「행 높이는 자유롭게 스플리터로 조절가능」) and how far over the
+  /// view's foot its edge lies — the V rows' law ([_withTrackLaneSplitter])
+  /// on its TOP edge: the row stands at the panel's foot (I-219-Q1 b) and
+  /// grows up from it, as a floor panel's splitter tops it. Null where the
+  /// row is not shown, or the host takes no resize.
+  ///
+  /// 🗣️the-words-rows-splitter-lets-go-mid-drag (유저 2026-12-30): laid over
+  /// the rows' view and in no column of it. ↩️It rode the row's label, and
+  /// the row changes columns as it grows: the scroll carries it while there
+  /// is room over it ([_footRoom]), and the foot's band holds it once there
+  /// is none ([frozenRows]). The drag that used the room up was let go of
+  /// there, and one that made room again, too.
+  ({Widget splitter, double top})? get conteWordsSplitter {
+    final last = windowTable.slots.lastOrNull;
+    final track = _conteWordsTrack;
+    if (last == null || track == null || !isTrackConteWordsRow(last.standRow)) {
+      return null;
+    }
+    final splitter = _rowSplitter(
+      'storyboard-conte-words-splitter-${track.id.value}',
+      (host) => host.onResizeConteWords,
+      growsUp: true,
+    );
+    return splitter == null ? null : (splitter: splitter, top: last.height);
+  }
 
-  /// [row] with a splitter [keyValue] along its bottom edge — its [top]
-  /// one for a row that grows up — its drag's travel, as the row grows,
-  /// handed to the host's resize [resizeOf] names
-  /// ([DockEdgeSplitter.onDragDelta]'s contract) — or the row alone where
-  /// the host takes none. Asked at the drag, of the host as it stands then.
-  Widget _withRowSplitter(
+  /// A splitter [keyValue] along a row's edge, its drag's travel handed to
+  /// the host's resize [resizeOf] names as the row grows — down, or up from
+  /// its foot ([growsUp]) — by [DockEdgeSplitter.onDragDelta]'s contract; or
+  /// none where the host takes none. Asked at the drag, of the host as it
+  /// stands then.
+  Widget? _rowSplitter(
     String keyValue,
-    Widget row,
     double Function(double delta)? Function(StoryboardPanel host) resizeOf, {
-    bool top = false,
+    bool growsUp = false,
   }) {
     if (resizeOf(_state.widget) == null) {
-      return row;
+      return null;
     }
     double onDragDelta(double delta) =>
         resizeOf(_state.widget)?.call(delta) ?? 0;
-    return Stack(
-      children: [
-        row,
-        Positioned(
-          left: 0,
-          right: 0,
-          top: top ? 0 : null,
-          bottom: top ? null : 0,
-          height: DockEdgeSplitter.thickness,
-          child: DockEdgeSplitter(
-            key: ValueKey<String>(keyValue),
-            axis: Axis.horizontal,
-            onDragDelta: top
-                ? (delta) => -onDragDelta(-delta)
-                : onDragDelta,
-          ),
-        ),
-      ],
+    return DockEdgeSplitter(
+      key: ValueKey<String>(keyValue),
+      axis: Axis.horizontal,
+      onDragDelta: growsUp ? (delta) => -onDragDelta(-delta) : onDragDelta,
     );
   }
 
