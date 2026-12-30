@@ -135,6 +135,24 @@ impl Beneath {
         then(before.map(Fence));
         true
     }
+
+    /// None is laid over the picture here.
+    pub fn over(&self) -> Option<Over> {
+        None
+    }
+}
+
+/// None ([`Beneath::over`]): a brush's outline is Flutter's.
+pub enum Over {}
+
+impl Over {
+    pub fn lays(&self, _: &[u8], _: (u32, u32)) -> bool {
+        match *self {}
+    }
+
+    pub fn stands(&self, _: Option<(i32, i32)>) -> bool {
+        match *self {}
+    }
 }
 
 impl Drop for Beneath {
