@@ -205,6 +205,7 @@ final class PicturesUpTogether {
   void goesAhead(Future<void> through) {
     final over = through.then<void>((_) {}, onError: (Object _) {});
     _ahead.add(over);
+    _oneIsDrawn();
     unawaited(over.then((_) => _ahead.remove(over)));
   }
 
@@ -218,10 +219,25 @@ final class PicturesUpTogether {
   /// When all drawn so far is up and through with — null where it is now.
   Future<void>? get allSeen => beingDrawn ?? _ahead.lastOrNull;
 
+  /// What waits for the next to be drawn ([theNextDrawn]).
+  Completer<void>? _nextDrawn;
+
+  /// Ends once one more is drawn than are by now: a step turned back for a
+  /// surface is drawn once one is to be had, in no frame of the app's
+  /// (`ScreenTexture`).
+  Future<void> get theNextDrawn => (_nextDrawn ??= Completer<void>()).future;
+
+  void _oneIsDrawn() {
+    final waited = _nextDrawn;
+    _nextDrawn = null;
+    waited?.complete();
+  }
+
   /// [done] — a frame of one of the canvas's pictures, finishing on the
   /// GPU — as the frame goes up ([ScreenTexture.present]).
   Future<void> joined(Future<void> done) {
     _drawing += 1;
+    _oneIsDrawn();
     final up = Completer<void>();
     unawaited(
       done.then(
