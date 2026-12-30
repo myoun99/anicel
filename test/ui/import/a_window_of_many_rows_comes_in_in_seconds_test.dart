@@ -103,6 +103,22 @@ void main() {
   // settings anew (card the-import-window-asks-every-row-many-times-a-redraw).
   testWidgets('a redraw works out the settings of a row out of sight once, '
       'not once a column', (tester) async {
+    // No file is read: the window shows what it read every 0.2 s, and 52
+    // files read a frame each redrew it thirteen times, which outran the
+    // wait on a busy machine (the wide check, 2026-12-30: 5 s a redraw).
+    final read = ImportDialog.readFacts;
+    addTearDown(() => ImportDialog.readFacts = read);
+    final widths = <String, int>{};
+    ImportDialog.readFacts = (kind, path, hold) async => (
+      // A size of its own, a row each.
+      size: CanvasSize(
+        width: widths.putIfAbsent(path, () => 8 + widths.length),
+        height: 8,
+      ),
+      pictures: 1,
+      rate: null,
+    );
+
     Future<int> asksOver(int rows) async {
       await tester.pumpWidget(const SizedBox());
       final (_, paths) = await open(tester, [
