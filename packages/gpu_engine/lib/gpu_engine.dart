@@ -1292,7 +1292,12 @@ class GpuSurface implements _OfAnEngine {
   /// How many times the system's compositor reads it still, seen beneath the
   /// app's window ([GpuUnder.show]): none where that is a copy of it, and
   /// none of what Flutter reads ([SharedTexture.unread]).
-  int get unreadBeneath => rust.surfaceUnread(_surface);
+  int get unreadBeneath =>
+      debugUnreadBeneath?.call(this) ?? rust.surfaceUnread(_surface);
+
+  /// Stands in for the compositor's word in a test: only a tablet's tells.
+  @visibleForTesting
+  static int Function(GpuSurface surface)? debugUnreadBeneath;
 
   /// Fills the target with the pattern for [seed] and waits for the GPU;
   /// returns the submit-to-done time.
