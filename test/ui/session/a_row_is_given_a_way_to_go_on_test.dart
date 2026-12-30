@@ -29,7 +29,7 @@ import 'package:anicel/src/ui/timeline/se_sound_lane_policy.dart'
 import 'package:anicel/src/ui/timeline/timeline_current_row.dart'
     show currentRowIsInsideGroup;
 
-import '../../helpers/temp_dir.dart';
+import '../../helpers/project_scratch_folder.dart';
 
 /// 🗣️유저 2026-12-29 (the-fx-system-grows-with-its-users-Q2): 「A 전부.」 —
 /// WHAT THE LETTER AFTER A ROW'S LAST KEY PICKS, and what is typed for it.
@@ -342,7 +342,7 @@ void main() {
 
   test('the ways of moving a person keeps are kept on this device', () async {
     final room = Directory.systemTemp.createTempSync('anicel_motions_');
-    addTearDown(() => deleteTempQuietly(room));
+    deleteAfterSessionEnds(room);
     final path = '${room.path}/motion_presets.json';
     final library = MotionPresetLibrary(filePath: path);
     addTearDown(library.dispose);

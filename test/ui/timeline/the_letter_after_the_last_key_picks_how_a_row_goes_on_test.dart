@@ -24,7 +24,7 @@ import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
     show transformGroupHeaderLane;
 
 import '../../helpers/named_finders.dart';
-import '../../helpers/temp_dir.dart';
+import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/text_finders.dart';
 import '../../helpers/timeline_host.dart';
 
@@ -223,7 +223,7 @@ void main() {
   testWidgets('🚨a kept one that cannot be taken here says why, in the '
       'text\'s row', (tester) async {
     final room = Directory.systemTemp.createTempSync('anicel_letter_');
-    addTearDown(() => deleteTempQuietly(room));
+    deleteAfterSessionEnds(room);
     final kept = MotionPresetLibrary(
       filePath: '${room.path}/motion_presets.json',
     );
