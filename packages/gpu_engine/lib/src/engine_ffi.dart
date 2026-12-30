@@ -2318,6 +2318,11 @@ external bool readoutRows(
   int dstStride,
 );
 
+@Native<Pointer<Uint8> Function(Pointer<Readout>)>(
+  symbol: 'gpu_engine_readout_lies',
+)
+external Pointer<Uint8> readoutLies(Pointer<Readout> readout);
+
 @Native<Void Function(Pointer<Readout>)>(symbol: 'gpu_engine_readout_free')
 external void readoutFree(Pointer<Readout> readout);
 

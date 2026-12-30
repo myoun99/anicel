@@ -287,6 +287,27 @@ fn a_readout_maps_once() {
     unsafe { gpu_engine_readout_free(readout) };
 }
 
+// Read there and not copied out — asked twice, as a frame held over two of a
+// movie's is, and after its rows were.
+#[test]
+fn a_readout_says_where_its_bytes_lie() {
+    let (readout, whole) = mapped_rows();
+    let bytes = whole.len() as u64;
+    let mut dst = vec![0; whole.len()];
+    for _ in 0..2 {
+        // SAFETY: `readout` is live and mapped, its bytes where it says till
+        // it is freed; `dst` holds them.
+        unsafe {
+            let lies = gpu_engine_readout_lies(readout);
+            assert!(!lies.is_null(), "{}", last_error());
+            assert_eq!(std::slice::from_raw_parts(lies, whole.len()), whole);
+            assert!(gpu_engine_readout_rows(readout, 0, bytes, bytes, 1, dst.as_mut_ptr(), bytes));
+        }
+    }
+    // SAFETY: `readout` is live.
+    unsafe { gpu_engine_readout_free(readout) };
+}
+
 // The last of 21 rows of 152 ends at the 3,192nd byte, the readout's last;
 // a byte more is past it, as is a stride whose rows do not fit a u64.
 #[test]
@@ -321,6 +342,8 @@ fn rows_are_read_only_once_mapped() {
     // SAFETY: `readout` is live and `word` holds its four bytes.
     unsafe {
         assert!(!gpu_engine_readout_rows(readout, 0, 4, 4, 1, word.as_mut_ptr(), 4));
+        assert_eq!(last_error(), "a readout is mapped before its rows are read");
+        assert!(gpu_engine_readout_lies(readout).is_null());
         assert_eq!(last_error(), "a readout is mapped before its rows are read");
         gpu_engine_readout_free(readout);
     }
