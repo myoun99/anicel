@@ -45,3 +45,8 @@ pub mod shared;
 pub mod timeline;
 pub mod warp;
 pub mod write;
+
+#[cfg(test)]
+mod same_floats_pass;
+#[cfg(test)]
+mod same_floats_probe;

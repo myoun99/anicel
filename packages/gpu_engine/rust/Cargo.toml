@@ -197,6 +197,9 @@ sha2 = "0.10"
 ledger = { path = "native/ledger" }
 oracle = { path = "native/oracle" }
 serde_json = "1"
+# What a probe turns a kernel's floats with (kernels/same_floats_pass.rs):
+# the engine's own naga, already in the lock.
+naga = { version = "=30.0.1", features = ["wgsl-in", "wgsl-out"] }
 # The SDK's plugins as source, from the tag above (src/sources.rs there):
 # the engine's tests open the plugins the SDK opens, and hold the app's
 # Dart fixtures and its packed Shadow to them (kernels/plugin/fixtures_tests.rs).

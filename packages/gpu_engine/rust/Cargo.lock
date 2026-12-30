@@ -710,6 +710,7 @@ dependencies = [
  "libm",
  "media",
  "memory",
+ "naga",
  "objc2",
  "objc2-core-foundation",
  "objc2-core-video",
