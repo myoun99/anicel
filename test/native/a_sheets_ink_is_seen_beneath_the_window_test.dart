@@ -293,8 +293,10 @@ void main() {
       final wheel = TestPointer(7, PointerDeviceKind.mouse)..hover(at);
       await tester.sendEventToBinding(wheel.scroll(const Offset(0, 40)));
       // What lies under the ink was taken for where it stood.
-      await app.frames(1);
-      taken['the sheet scrolled, the next frame'] = await app.photo();
+      for (var on = 1; on <= 3; on += 1) {
+        await app.frames(1);
+        taken['the sheet scrolled, $on frames on'] = await app.photo();
+      }
       await twice('the sheet scrolled');
 
       await pen.removePointer();
@@ -310,14 +312,16 @@ void main() {
       expect(whole, 0, reason: said);
       expect(halfClear, lessThan(40), reason: said);
     }
-    expect(
-      _apart(
-        inTheApp['another drawing written on the paper, at rest']!,
-        inTheApp['the sheet scrolled, at rest']!,
-      ).whole,
-      greaterThan(100),
-      reason: '⛔premise: the sheet scrolled',
-    );
+    for (final scrolled in ['1 frames on', '2 frames on', 'at rest']) {
+      expect(
+        _apart(
+          inTheApp['another drawing written on the paper, at rest']!,
+          inTheApp['the sheet scrolled, $scrolled']!,
+        ).whole,
+        greaterThan(100),
+        reason: '⛔premise: the sheet scrolled, $scrolled',
+      );
+    }
   });
 
   testWidgets('🎯paper that changes as a picture of it is taken is taken '
