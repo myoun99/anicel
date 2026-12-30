@@ -10,6 +10,7 @@ import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_order.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
@@ -348,6 +349,47 @@ void main() {
           baked.sublist(index + 1, index + 4),
           everyElement(baked[index]),
           reason: 'pixel ${index ~/ 4}',
+        );
+      }
+    });
+
+    // Card a-stamps-gap-follows-the-pens-pace: the canvas measures the step
+    // along the way the pen went, and so does the swatch along its curve.
+    test('a wide brush\'s stamps stand a whole step apart along the curve', () {
+      const height = 34;
+      const spacing = 2.0;
+      List<CanvasPoint> laid(double spacing) => [
+        for (final dab in brushStrokeSampleDabs(
+          BrushSettings(size: 20, spacing: spacing),
+          320,
+          height,
+        ).dabs)
+          dab.center,
+      ];
+      final curve = laid(0.01);
+      final stamps = laid(spacing);
+      expect(stamps.length, greaterThan(5), reason: '⛔premise');
+      var gone = 0.0;
+      var at = 1;
+      for (var i = 1; i < stamps.length; i += 1) {
+        // Along the finest line as far as this stamp lies.
+        var along = 0.0;
+        while (at < curve.length && curve[at].x <= stamps[i].x) {
+          along += curve[at - 1].distanceTo(curve[at]);
+          at += 1;
+        }
+        gone += along;
+        expect(
+          gone,
+          closeTo(i * height * 0.62 * spacing, 1),
+          reason: 'stamp $i',
+        );
+        final (before, after) = (curve[at - 1], curve[at]);
+        final on = (stamps[i].x - before.x) / (after.x - before.x);
+        expect(
+          stamps[i].y,
+          closeTo(before.y + (after.y - before.y) * on, 0.05),
+          reason: 'stamp $i, on the curve',
         );
       }
     });

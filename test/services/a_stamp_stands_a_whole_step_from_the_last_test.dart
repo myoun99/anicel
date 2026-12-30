@@ -155,6 +155,38 @@ void main() {
     }
   });
 
+  test('a move across many steps is as few dabs as sweep it, each standing '
+      'for the whole stretch it sweeps', () {
+    // A stride of 2 px, four steps of the spacing.
+    const size = 40.0;
+    const spacing = 0.0125;
+    final dabs = dabsLaidAlong(
+      [
+        _dab(CanvasPoint(x: 0, y: 0), keepsDarkest: true),
+        _dab(CanvasPoint(x: 100, y: 0), keepsDarkest: true),
+      ],
+      interpolator: const BrushDabInterpolator(sweeps: true),
+      spacingRatio: spacing,
+    );
+    expect(dabs, hasLength(1 + 50));
+    for (final dab in dabs.skip(1)) {
+      expect(dab.sweep?.stamps, 4);
+      expect(dab.pathStep, closeTo(4 * size * spacing, 1e-9));
+    }
+  });
+
+  test('a dab that lays its share waits for the pen to be a whole step '
+      'away', () {
+    // A step of 2 px, told of every 0.7: 2.1 gone, two of half that.
+    final dabs = dabsLaidAlong([
+      for (var x = 0; x <= 60; x += 1) _dab(CanvasPoint(x: x * 0.7, y: 0)),
+    ], spacingRatio: 0.05);
+    expect(dabs, hasLength(1 + 40));
+    for (final dab in dabs.skip(1)) {
+      expect(dab.pathStep, closeTo(1.05, 1e-9));
+    }
+  });
+
   test('a brush as its shape says: a file\'s that lays no share stands a '
       'whole step at 5%, one that lays its share ends at the pen', () {
     List<BrushDab> laid(BrushShape shape) => dabsLaidAlong(
