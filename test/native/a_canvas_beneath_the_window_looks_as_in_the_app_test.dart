@@ -209,12 +209,14 @@ void main() {
     );
     final canvas = tester.element(find.byType(EditorCanvasArea));
     var before = AppOnTheGlass.framesDrawn;
-    app.session.cameraViewMode.dim.value += 0.1;
+    app.session.cameraViewMode.toggle();
+    await app.inRealTime(2);
+    app.session.cameraViewMode.toggle();
     await app.inRealTime(2);
     expect(
       AppOnTheGlass.framesDrawn,
-      greaterThan(before),
-      reason: '⛔premise: another shade is drawn',
+      greaterThan(before + 1),
+      reason: '⛔premise: the shade gone and laid again is drawn',
     );
     before = AppOnTheGlass.framesDrawn;
     canvas.markNeedsBuild();
