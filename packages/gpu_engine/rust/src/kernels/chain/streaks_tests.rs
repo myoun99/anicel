@@ -210,6 +210,16 @@ fn lines_go_round_a_middle() {
     }
 }
 
+/// And round one far from the paper: which way a pixel lies from it is told
+/// as well as from one on it.
+#[test]
+fn lines_go_round_a_middle_far_off() {
+    for (middle, count) in [([-9000.3125, 4000.8125], 2000), ([300.5, -30000.25], 6000)] {
+        let lines = Lines::of(Placed::Round { middle, half: [500.0, 700.0], count, drawn_by: 5 });
+        stand(&format!("{count} from {middle:?}"), &lines, 3000);
+    }
+}
+
 /// Along any way, however long and near each other.
 #[test]
 fn lines_go_along_a_way() {

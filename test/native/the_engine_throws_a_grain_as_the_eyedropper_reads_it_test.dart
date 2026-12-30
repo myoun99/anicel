@@ -55,6 +55,12 @@ void main() {
   const clouds = EffectKind.fractalNoise;
   const cells = EffectKind.cellPattern;
   const halftone = EffectKind.halftone;
+  const round = EffectKind.focusLines;
+  const along = EffectKind.speedLines;
+  const thrown = {
+    'patternColor': 4284514432.0, // 0xFF608080
+    'lineRandomness': 100.0,
+  };
   for (final (name, kind, lanes, frame)
       in <(String, EffectKind, Map<String, double>, int)>[
         ('a fifth of it', grain, const {'noiseAmount': 20}, 0),
@@ -121,6 +127,47 @@ void main() {
               },
               0,
             ),
+        for (final (count, size, taper) in const [
+          (37.0, 20.0, 0.0),
+          (300.0, 10.0, 90.0),
+          (5000.0, 25.0, 700.0),
+        ])
+          (
+            '$count lines round an ellipse of $size, grown by $taper',
+            round,
+            {
+              ...thrown,
+              'linesCount': count,
+              'linesWidth': size,
+              'linesHeight': 1.5 * size,
+              'lineTaper': taper,
+              'lineThickness': 90,
+              'evolution': count,
+              'randomSeed': taper,
+            },
+            0,
+          ),
+        for (final (angle, long, high, taper) in const [
+          (0.0, 800.0, 24.0, 100.0),
+          (20.0, 90.0, 6.5, 0.0),
+          (-130.0, 30.0, 14.0, 50.0),
+        ])
+          (
+            'lines $long long and $high apart along $angle, grown by $taper',
+            along,
+            {
+              ...thrown,
+              'linesAngle': angle,
+              'linesLength': long,
+              'linesSpacing': high,
+              'lineTaper': taper,
+              'lineThickness': 90,
+              'evolution': 100 * high,
+              'cycleEvolution': 1,
+              'cycle': 3,
+            },
+            0,
+          ),
         (
           'clouds stretched, turned, moved and coming round',
           clouds,
@@ -158,6 +205,8 @@ void main() {
           points: {
             if (kind == cells) 'cellOffset': CanvasPoint(x: 33.5, y: 70),
             if (kind == halftone) 'halftoneOffset': CanvasPoint(x: 9.2, y: 8),
+            if (kind == round) 'linesCenter': CanvasPoint(x: 100.3, y: 77.8),
+            if (kind == along) 'linesOffset': CanvasPoint(x: -3.6, y: 41.2),
             if (kind == clouds) ...{
               'turbulenceOffset': CanvasPoint(x: 20, y: 90),
               'subOffset': CanvasPoint(x: 7, y: -3),
@@ -182,13 +231,22 @@ void main() {
           final said =
               '($x, $y) ${was.sublist(at, at + 4)} at $share laid '
               '${laid.sublist(at, at + 4)}, read $read';
-          expect(laid[at + 3], was[at + 3], reason: said);
-          if (was[at + 3] == 0) {
+          // Lines lie where there is no picture, too.
+          final mixed = share != 100 || kind == round || kind == along;
+          final there = read.alpha;
+          expect(
+            (laid[at + 3] - there).abs(),
+            lessThanOrEqualTo(mixed && there != was[at + 3] ? 1 : 0),
+            reason: said,
+          );
+          if (there == 0) {
             continue;
           }
           // A mix is rounded once more, and a pixel a third there holds a
           // colour to a byte and a half.
-          final off = was[at + 3] == 255 ? (share == 100 ? 0 : 1) : 2;
+          final off = there == 255
+              ? (mixed ? 1 : 0)
+              : (127.5 / there + 0.5).ceil();
           for (final (c, channel) in [
             read.red,
             read.green,
@@ -206,8 +264,18 @@ void main() {
         }
         expect(
           changed,
-          // Of a screen in its own colours the dots are as they were.
-          greaterThan(side * side * (lanes['halftoneInk'] == 1 ? 3 : 6) ~/ 10),
+          // Of a screen in its own colours the dots are as they were, and
+          // lines leave what is between them.
+          greaterThan(
+            side *
+                side *
+                switch (kind) {
+                  round || along => 5,
+                  halftone when lanes['halftoneInk'] == 1 => 30,
+                  _ => 60,
+                } ~/
+                100,
+          ),
           reason: '⛔premise: another colour over what is there',
         );
       }

@@ -76,6 +76,34 @@ void main() {
     }
   });
 
+  test('along a way that falls they lie one after another down it, and one '
+      'beside another across it', () {
+    // Three across to four down: a place on is thirty and forty pixels, the
+    // next one's twenty back and fifteen down.
+    final laid = lines(EffectKind.speedLines, {
+      'linesAngle': math.atan2(4, 3) * 180 / math.pi,
+      'linesLength': 50,
+      'linesSpacing': 25,
+      'lineTaper': 30,
+      'lineRandomness': 0,
+    });
+    var some = 0;
+    for (var y = 100; y < 150; y += 1) {
+      for (var x = 100; x < 150; x += 1) {
+        final taken = laid.takenAt(x, y);
+        some += taken > 0 ? 1 : 0;
+        for (final (across, down) in const [(30, 40), (-20, 15)]) {
+          expect(
+            laid.takenAt(x + across, y + down),
+            closeTo(taken, 200),
+            reason: '($x, $y) by ($across, $down)',
+          );
+        }
+      }
+    }
+    expect(some, inInclusiveRange(700, 1500));
+  });
+
   test('round a middle no line begins nearer than its ellipse, and by chance '
       'half as far off again at the most', () {
     // Half of the paper each way: 100 across from the middle and 75 down.
