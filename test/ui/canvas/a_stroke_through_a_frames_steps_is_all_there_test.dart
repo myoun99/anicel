@@ -76,14 +76,14 @@ void main() {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('inked'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
   const over = BrushFrameKey(
     projectId: ProjectId('p'),
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('over'),
-    frameId: FrameId('o'),
+    pictureId: PictureId.first(FrameId('o')),
   );
   final picture = (
     cut: Cut(
@@ -92,12 +92,15 @@ void main() {
       duration: 1,
       canvasSize: canvasSize,
       layers: [
-        for (final cel in [key, over])
+        for (final (cel, shown) in [
+          (key, const FrameId('f')),
+          (over, const FrameId('o')),
+        ])
           Layer(
             id: cel.layerId,
             name: cel.layerId.value,
-            frames: [Frame(id: cel.frameId, duration: 1)],
-            timeline: {0: TimelineExposure.drawing(cel.frameId, length: 1)},
+            frames: [Frame(id: shown, duration: 1)],
+            timeline: {0: TimelineExposure.drawing(shown, length: 1)},
           ),
       ],
     ),
@@ -451,7 +454,54 @@ void main() {
       });
     }
   }
+
+  for (final (what, first) in <(String, _Write)>[
+    ('goes in nowhere', (_) async => null),
+    ('throws', (_) => Future.error(StateError('a write that would not go'))),
+  ]) {
+    testWidgets('🚨what a write that $what was to lay goes in with the next — '
+        'asked for once the stroke goes on, not at each paint', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final nodes = [
+        penOn([lens()]),
+      ];
+      final store = _Landings();
+      final standing = await standOn(tester, store, nodes);
+      final said = <Object>[];
+      final reports = FlutterError.onError;
+      FlutterError.onError = (details) => said.add(details.exception);
+      addTearDown(() => FlutterError.onError = reports);
+      store.instead = first;
+      await standing.dab(5);
+      await tester.pump();
+      await _turnsFor(tester, const Duration(milliseconds: 5));
+      expect(store.instead, isNull, reason: '⛔premise: it was asked');
+      if (what == 'throws') {
+        for (var paint = 0; paint < 4; paint += 1) {
+          tester.renderObject(theFrameScreenIn(theFramesPicture()))
+              .markNeedsPaint();
+          await tester.pump();
+          await _turnsFor(tester, const Duration(milliseconds: 5));
+        }
+        expect(store.asked, 1);
+        expect(said, hasLength(1));
+      }
+      // Its last dabs, far from the first.
+      await standing.dab(5);
+      await tester.pump();
+      await theFrameIsShown(tester);
+      FlutterError.onError = reports;
+      expect(
+        _apart(standing.picture(), await wholeAt(tester, nodes, [10])),
+        isEmpty,
+      );
+    });
+  }
 }
+
+/// One write through a frame's steps, in a store's place.
+typedef _Write = Future<FramePictureKey?> Function(Rect rect);
 
 /// A canvas standing on a frame, and the stroke laid on it.
 final class _Standing {
@@ -541,7 +591,7 @@ final class _Standing {
     trackId: TrackId('t'),
     cutId: CutId('c'),
     layerId: LayerId('inked'),
-    frameId: FrameId('f'),
+    pictureId: PictureId.first(FrameId('f')),
   );
 }
 
@@ -559,6 +609,10 @@ class _Landings extends EngineFramePictureStore<FramePictureKey> {
 
   int Function() laidSoFar = () => 0;
   int onTheirWay = 0;
+  int asked = 0;
+
+  /// What the next write does instead, once.
+  _Write? instead;
   final List<({int at, Uint8List pixels})> landed = [];
 
   @override
@@ -574,8 +628,13 @@ class _Landings extends EngineFramePictureStore<FramePictureKey> {
     EngineChainHolds? holds,
   }) async {
     onTheirWay += 1;
+    asked += 1;
     final at = laidSoFar();
     try {
+      if (instead case final instead?) {
+        this.instead = null;
+        return await instead(rect);
+      }
       final to = await super.patchThrough(into: into, rect: rect, holds: holds);
       if (to != null) {
         landed.add((
