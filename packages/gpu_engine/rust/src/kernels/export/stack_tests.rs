@@ -34,11 +34,12 @@ fn a_ground_of_no_alpha_leaves_the_frame_clear() {
 }
 
 // Of none to more than a pass lays, over a ground there, half there and
-// none: the frame each lay in turn leaves, to the byte.
+// none, each of a pass's at a strength of its own: the frame each lay in
+// turn leaves, to the byte.
 #[test]
 fn a_frame_is_what_a_lay_of_each_picture_in_turn_leaves() {
     let (rig, pictures) = (rig(), pictures());
-    let strengths = [u16::MAX, 40_000, 1, 65_534, 0];
+    let strengths = [50_000, 40_000, 30_000, 65_534, 1];
     for ground in [WHITE, 0x8040_80ff, 0] {
         for many in 0..=pictures.len() {
             let laid: Vec<(&Shown, u16)> = pictures.iter().zip(strengths).take(many).collect();
