@@ -73,6 +73,7 @@ void main() {
         <({List<CutId> order, Map<CutId, int> afterGaps})>[];
     final drag = CutMoveDrag.begin(
       cutId: a,
+      grabFrame: null,
       repository: ProjectRepository(
         initialProject: Project(
           id: const ProjectId('band'),
