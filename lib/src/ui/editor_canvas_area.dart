@@ -2076,15 +2076,20 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// was on the screen and a pick there gave the one before it
   /// (검증/서피스 2026-12-22) — and never the V row's fx.
   CanvasColourSampler _openColourSampler(EditorSessionManager session) {
-    final cut = cutShowingDragPreview(
-      session.requireActiveCut,
-      session.dragPreview.value,
-    );
     final frameIndex = session.currentFrameIndex;
     final overTheCut = session.editingCanvas.cutEffectsAtThePlayhead;
     final paper = session.projectSettings.shownPlanes.paper.paintedArgb;
     final source = widget.eyedropperSource?.value ?? CanvasReadSource.display;
     final activeLayerId = session.activeLayer?.id;
+    final cut = session.standingCelLayers.readBy(
+      source,
+      cutShowingDragPreview(
+        session.requireActiveCut,
+        session.dragPreview.value,
+      ),
+      row: activeLayerId,
+      frameIndex: frameIndex,
+    );
     return (point, held) => sampleCompositeColor(
       cut: cut,
       frameIndex: frameIndex,

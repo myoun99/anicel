@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
 import '../../models/brush_frame_key.dart';
-import '../../models/cel_pictures.dart';
 import '../../models/frame_id.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
@@ -562,7 +561,7 @@ class EditingCanvas {
       trackId: _selection.selectedTrackId,
       cutId: cutId,
       layerId: activeLayer.id,
-      pictureId: pictureStoodOn(selectedFrame.id),
+      pictureId: _project.standingCelLayers.pictureIn(selectedFrame),
     );
   }
 
@@ -592,8 +591,9 @@ class EditingCanvas {
     // reason R4 #1 gives — you would be drawing into something the canvas
     // doesn't show — is the SAME reason one folder up, and asking only the
     // row's own eye is how a stroke went on landing in a folder the user had
-    // switched off.
-    if (!_project.layers.rowVisible(activeLayer)) {
+    // switched off. And the eyes inside the cel.
+    if (!_project.layers.rowVisible(activeLayer) ||
+        !_project.standingCelLayers.showsIn(_selection.selectedFrame)) {
       return StrokeRefusal.hidden;
     }
     // A media-REFERENCE layer (§6-z23) shows a library asset: a stroke
@@ -640,7 +640,8 @@ enum StrokeRefusal {
   /// The row cannot hold a drawing at all — its kind takes no brush input.
   notDrawable,
 
-  /// The row can hold one, but its eye (or a folder's above it) is off.
+  /// The row can hold one, but its eye (or a folder's above it) is off — or
+  /// the eye of the layer stood on in its cel, or the cel's.
   hidden,
 
   /// The row shows a library asset ([Layer.mediaReference]): a stroke on it

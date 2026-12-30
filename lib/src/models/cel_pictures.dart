@@ -45,6 +45,3 @@ Layer rowWithLayersHung(Layer row, Map<FrameId, CelLayers> hung) {
   );
   return identical(frames, row.frames) ? row : row.copyWith(frames: frames);
 }
-
-/// The one picture of [cel] the hand stands on: what a stroke draws into.
-PictureId pictureStoodOn(FrameId cel) => PictureId.first(cel);

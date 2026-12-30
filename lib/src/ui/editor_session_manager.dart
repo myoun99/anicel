@@ -234,6 +234,7 @@ import 'session/frame_verbs.dart';
 import 'session/track_axis_walk.dart';
 import 'session/track_fx_over_cuts.dart';
 import 'session/standing.dart';
+import 'session/standing_cel_layers.dart';
 import 'session/cut_move_drag.dart';
 import 'session/trimmed_pieces.dart';
 import 'session/layer_color_verbs.dart';
@@ -2652,6 +2653,9 @@ class EditorSessionManager extends ChangeNotifier
   // the playhead and which cel the brush may touch in it — one subject,
   // because `layerAcceptsBrushInput` answers both. Callers name it: a
   // forwarder here would be a second name for the same verb (round 8, G4).
+  @override
+  final StandingCelLayers standingCelLayers = StandingCelLayers();
+
   late final EditingCanvas editingCanvas = EditingCanvas(
     project: this,
     selection: this,

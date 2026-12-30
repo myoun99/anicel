@@ -37,7 +37,12 @@ Future<FillRange?> fillRangeOn(
   double opacity = 1.0,
   SymmetryShape? symmetry,
 }) {
-  final cut = session.requireActiveCut;
+  final cut = session.standingCelLayers.readBy(
+    options.source,
+    session.requireActiveCut,
+    row: session.activeLayer?.id,
+    frameIndex: session.currentFrameIndex,
+  );
   return fillRangeAt(
     canvasSize: cut.canvasSize,
     reads: fillReadsOf(

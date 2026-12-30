@@ -186,6 +186,10 @@ void main() {
     late HistoryManager history;
     late ContePicture picture;
 
+    /// The layer of the cel the hand stands on, by its number.
+    var stoodOn = 1;
+    setUp(() => stoodOn = 1);
+
     /// The name the band of a block not yet written on is written under.
     String bandOf(ContePlacedCell cell) => 'band-${cell.source.startFrame}';
 
@@ -229,7 +233,8 @@ void main() {
       picture = contePictures(page, (
         cutOf: (id) => id == cutId ? drawn : null,
         celKeyOf: (cut, layer, picture) =>
-            celKeyOf(cut, layer, picture.cel),
+            celKeyOf(cut, layer, picture.cel).atLayer(picture.number),
+        pictureStoodOn: (cel) => PictureId.at(cel.id, stoodOn),
         cameraViewOf: (cut, frame) => (
           pose: pose,
           frameSize: canvas,
@@ -313,6 +318,27 @@ void main() {
         isFalse,
         reason: 'at its own size, it would have gone twice as far',
       );
+    });
+
+    testWidgets('🎯the pen draws into the layer of the cel stood on', (
+      tester,
+    ) async {
+      stoodOn = 2;
+      final origin = await pump(
+        tester,
+        CameraPose(center: CanvasPoint(x: 320, y: 180)),
+      );
+      final middle = picture.shown.center;
+      await stroke(tester, origin, [middle, middle + const Offset(12, 0)]);
+      final first = celKeyOf(cut(), layerId, frameId);
+      expect(
+        inkAt(
+          store.bakedSurfaceOrNull(first.atLayer(2)),
+          const Offset(320, 180),
+        ),
+        isTrue,
+      );
+      expect(store.bakedSurfaceOrNull(first), isNull);
     });
 
     // 관제 2026-12-23, the canvas's question asked of a picture: its window

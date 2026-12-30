@@ -1,5 +1,4 @@
 import '../../models/brush_frame_key.dart';
-import '../../models/cel_pictures.dart' show pictureStoodOn;
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 import '../../models/frame_id.dart';
@@ -207,7 +206,7 @@ class EditingStackMap {
 
   /// A cached row — or the ACTIVE one when the brush cannot draw on it, or
   /// while a drag shows another cel on it than the one the brush holds, or
-  /// a layer of that cel the hand does not stand on ([pictureStoodOn]).
+  /// a layer of that cel the hand does not stand on ([StandingCelLayers]).
   ///
   /// A brush-banned active layer (SE/instruction, R6-④; a media REFERENCE
   /// layer, §6-z23) has no interactive surface — it composites like any
@@ -235,7 +234,7 @@ class EditingStackMap {
         pixels == (cut: null, row: entry.layer.id, cel: entry.frame.id);
     if (!active ||
         entry.frame.id != _heldCel ||
-        entry.picture != pictureStoodOn(entry.frame.id) ||
+        entry.picture != _project.standingCelLayers.pictureIn(entry.frame) ||
         !itsOwnPicture) {
       return CanvasLayerImageRequest(
         frameKey: key,

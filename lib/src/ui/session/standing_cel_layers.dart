@@ -1,0 +1,106 @@
+import '../../models/cel_layers.dart';
+import '../../models/cel_pictures.dart' show rowWithLayersHung;
+import '../../models/cut.dart';
+import '../../models/frame.dart';
+import '../../models/frame_id.dart';
+import '../../models/layer.dart';
+import '../../models/layer_id.dart';
+import '../../services/canvas_read_source.dart';
+import '../../services/cel_layers_laid.dart' show celLayersShown;
+import '../../services/cut_frame_composite_plan.dart' show exposedCelIdAt;
+
+/// Which of its layers the hand stands on in each cel: the one it last
+/// picked there — what a stroke draws into, a pixel verb with no range takes
+/// and a tool that reads the current layer reads.
+///
+/// 🗣️유저 2026-12-29 (card a-cel-holds-layers-of-its-own): 「다른셀로가는건
+/// 클튜기준으로 하고싶은데. 클튜가 마지막에 선택했던 레이어려나?」 — so each
+/// cel has its own answer, by the cel: the rows and cuts that share it stand
+/// on the one layer. The run's alone: no file says it.
+///
+/// ⚠️Where nothing was ever picked it is the lowest, which is mine till
+/// Clip Studio's own has been looked at.
+final class StandingCelLayers {
+  final Map<FrameId, int> _picked = {};
+
+  /// The hand picks the layer [number] of [cel].
+  void pick(FrameId cel, int number) => _picked[cel] = number;
+
+  /// The number of the layer stood on in [cel].
+  int numberIn(Frame cel) {
+    final layers = cel.layers.layers;
+    final picked = _picked[cel.id];
+    return layers.any((layer) => layer.number == picked)
+        ? picked!
+        : layers.firstOrNull?.number ?? CelLayer.first.number;
+  }
+
+  /// The picture stood on in [cel].
+  PictureId pictureIn(Frame cel) => PictureId.at(cel.id, numberIn(cel));
+
+  /// Whether the layer stood on in [cel] shows: its own eye is open, and
+  /// the cel's ([celLayersShown]). Where there is no cel none is shut.
+  bool showsIn(Frame? cel) =>
+      cel == null || celLayersShown(cel.layers).contains(numberIn(cel));
+
+  /// [cut] as a tool that reads [source] reads it at [frameIndex]: itself,
+  /// or where it reads the current layer alone, with the cel [row] shows
+  /// there holding only the layer stood on — as Clip Studio's current layer
+  /// is one of a cel's folder, and not the folder.
+  Cut readBy(
+    CanvasReadSource source,
+    Cut cut, {
+    required LayerId? row,
+    required int frameIndex,
+  }) {
+    if (source != CanvasReadSource.layer || row == null) {
+      return cut;
+    }
+    final shown = exposedCelIdAt(
+      cut: cut,
+      layerId: row,
+      frameIndex: frameIndex,
+    );
+    final cel = shown == null
+        ? null
+        : cut.layers.byId(row)?.frameById(shown);
+    if (cel == null || cel.layers.isPlain) {
+      return cut;
+    }
+    return cut.copyWith(
+      layers: [
+        for (final layer in cut.layers)
+          if (layer.id == row)
+            rowWithLayersHung(layer, {cel.id: _alone(cel)})
+          else
+            layer,
+      ],
+    );
+  }
+
+  /// [cel]'s layers with none but the one stood on, out of its folders and
+  /// clipping to nothing: a tool that reads one layer reads it as drawn, as
+  /// it reads a clipping row ([layersReadBy]).
+  CelLayers _alone(Frame cel) {
+    final number = numberIn(cel);
+    return CelLayers(
+      nodes: [
+        for (final layer in cel.layers.layers)
+          if (layer.number == number)
+            CelLayer(
+              number: number,
+              name: layer.name,
+              laying: (
+                opacity: layer.laying.opacity,
+                blendMode: layer.laying.blendMode,
+                isVisible: layer.laying.isVisible,
+                clipsToBelow: false,
+                layerColor: layer.laying.layerColor,
+              ),
+            ),
+      ],
+      laying: cel.layers.laying,
+      made: cel.layers.made,
+    );
+  }
+}

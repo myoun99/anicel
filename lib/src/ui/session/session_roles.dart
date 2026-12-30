@@ -30,6 +30,7 @@ import '../../services/commands/cut_command_coordinator.dart';
 import '../../services/history_manager.dart';
 import '../../services/project_repository.dart';
 import '../timeline/timeline_cell_exposure_state.dart';
+import 'standing_cel_layers.dart';
 
 abstract interface class ProjectAccess {
   int get activeCutFrameCount;
@@ -56,6 +57,9 @@ abstract interface class ProjectAccess {
   CutId? get activeCutId;
   Cut? get activeCutOrNull;
   Cut? cutById(CutId cutId);
+
+  /// Which layer of each cel the hand stands on.
+  StandingCelLayers get standingCelLayers;
   BrushFrameKey brushFrameKeyForCut(
     Cut cut,
     LayerId layerId,

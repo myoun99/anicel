@@ -470,7 +470,11 @@ class PixelVerbs {
     final cel = row == null ? null : _celAt(row, null);
     return cel == null
         ? null
-        : _project.brushFrameKeyForCut(cut, row!.id, pictureStoodOn(cel.id));
+        : _project.brushFrameKeyForCut(
+            cut,
+            row!.id,
+            _project.standingCelLayers.pictureIn(cel),
+          );
   }
 
   /// Every picture of [row]'s cel at [frameIndex] (the playhead when null).
