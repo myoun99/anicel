@@ -636,13 +636,7 @@ void main() {
     final standing = await standOn(tester, store, nodes);
     StrokeTimes.watch(() => null);
     StrokeTimes.pressed(by: 'stylus', size: 30, at: Duration.zero);
-    Future<void> step() async {
-      StrokeTimes.sampled(Duration.zero);
-      StrokeTimes.queued();
-      StrokeTimes.stepped();
-      await standing.dab(1);
-      await tester.pump();
-    }
+    Future<void> step() => _stepTimed(tester, standing);
 
     store.instead = (_) async => null;
     await step();
@@ -662,6 +656,32 @@ void main() {
     // The first step's own, asked for again, and the second's.
     expect(took, [true, true]);
     expect(StrokeTimes.goesUp(), isNull, reason: 'told once');
+  });
+
+  testWidgets('🔬its step is told to be up where its write goes into a picture '
+      'of its own, another screen showing the one it was on', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(StrokeTimes.debugForget);
+    final store = _Landings();
+    final standing = await standOn(tester, store, [
+      penOn([lens()]),
+    ]);
+    StrokeTimes.watch(() => null);
+    StrokeTimes.pressed(by: 'stylus', size: 30, at: Duration.zero);
+    final elsewhere = standing.shown().hold();
+    addTearDown(elsewhere.release);
+
+    await _stepTimed(tester, standing);
+    expect(StrokeTimes.goesUp(), isNull);
+    await theFrameIsShown(tester);
+    expect(store.landed, isNotEmpty, reason: 'LIVENESS: it went in');
+    expect(
+      identical(standing.shown(), elsewhere),
+      isFalse,
+      reason: '⛔premise: into another',
+    );
+    expect(StrokeTimes.goesUp(), isNotNull);
   });
 
   for (final (what, first) in <(String, _Write)>[
@@ -816,6 +836,16 @@ final class _Standing {
 Future<void> _turnsFor(WidgetTester tester, Duration time) async {
   await tester.runAsync(() => Future<void>.delayed(time));
   turnThePumpedClock(tester);
+}
+
+/// A dab of a stroke whose times are told ([StrokeTimes]), and the frame
+/// after it.
+Future<void> _stepTimed(WidgetTester tester, _Standing standing) async {
+  StrokeTimes.sampled(Duration.zero);
+  StrokeTimes.queued();
+  StrokeTimes.stepped();
+  await standing.dab(1);
+  await tester.pump();
 }
 
 /// A store that keeps what each write through a frame's steps left its
