@@ -3,14 +3,18 @@ import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 
+import 'os_file_modes.dart';
+
 /// The file at [path] as one that may be read and taken away, but not
 /// written — a program that shows it holds it so on Windows; elsewhere it is
 /// read-only — until the answer is called: a write there fails before it
 /// begins, and a delete does not.
 void Function() notToBeWritten(String path) {
   if (!Platform.isWindows) {
-    _mode(path, 'a-w');
-    return () => _mode(path, 'u+w');
+    if (!setReadOnly(path, on: true)) {
+      throw FileSystemException('its mode was not changed', path);
+    }
+    return () => setReadOnly(path, on: false);
   }
   final held = using(
     (arena) => _createFile(
@@ -27,12 +31,6 @@ void Function() notToBeWritten(String path) {
     throw FileSystemException('the file was not held', path);
   }
   return () => _closeHandle(held);
-}
-
-void _mode(String path, String mode) {
-  if (File(path).existsSync()) {
-    Process.runSync('chmod', [mode, path]);
-  }
 }
 
 const _read = 0x80000000;
