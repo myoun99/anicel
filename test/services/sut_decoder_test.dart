@@ -834,6 +834,98 @@ void main() {
     });
   });
 
+  // Card an-imported-brushs-automatic-gap-is-read-as-its-percent.
+  group('📏a gap of 広い, 普通 or 狭い is worked out, not the percent left in '
+      'the file', () {
+    Future<BrushSettings> read(
+      Map<String, num?> columns, {
+      bool dual = false,
+    }) async {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        dualPng: dual ? await blackPng(10, 10) : null,
+      );
+      final database = sqlite3.open(path)
+        ..execute('ALTER TABLE Variant ADD COLUMN BrushAutoIntervalType')
+        ..execute('ALTER TABLE Variant ADD COLUMN DualAutoIntervalType')
+        ..execute('ALTER TABLE Variant ADD COLUMN DualHardness');
+      for (final MapEntry(key: column, :value) in columns.entries) {
+        database.execute('UPDATE Variant SET $column = ?', [value]);
+      }
+      database.close();
+      final result = await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      );
+      return result.presets.first.settings;
+    }
+
+    test('a plain nib\'s, as measured in Clip Studio: by its hardness and '
+        'its thickness', () async {
+      for (final (type, hardness, thickness, percent) in [
+        (1, 100, 100, 12.0),
+        (2, 100, 100, 8.0),
+        (3, 100, 100, 4.0),
+        (1, 95, 100, 13.5),
+        (1, 60, 100, 24.0),
+        (2, 60, 100, 16.0),
+        (1, 30, 100, 33.0),
+        (1, 1, 100, 36.0),
+        (2, 1, 100, 24.0),
+        (3, 1, 100, 12.0),
+        (1, 100, 50, 6.0),
+        (1, 100, 10, 1.2),
+      ]) {
+        final settings = await read({
+          'BrushUsePatternImage': 0,
+          'BrushAutoIntervalType': type,
+          'BrushInterval': 20,
+          'BrushHardness': hardness,
+          'BrushThickness': thickness,
+        });
+        expect(
+          settings.spacing,
+          closeTo(percent / 100, 1e-9),
+          reason: 'type $type, hardness $hardness, thickness $thickness',
+        );
+      }
+    });
+
+    test('a picture\'s, whatever hardness the file holds', () async {
+      for (final hardness in [1, 81, 100]) {
+        final settings = await read({
+          'BrushUsePatternImage': 1,
+          'BrushAutoIntervalType': 3,
+          'BrushInterval': 20,
+          'BrushHardness': hardness,
+          'BrushThickness': 100,
+        });
+        expect(settings.spacing, closeTo(0.08, 1e-9), reason: '$hardness');
+      }
+    });
+
+    test('固定 is the percent, as a file without the column is', () async {
+      for (final type in [0, null]) {
+        final settings = await read({
+          'BrushAutoIntervalType': type,
+          'BrushInterval': 20,
+        });
+        expect(settings.spacing, closeTo(0.2, 1e-9), reason: '$type');
+      }
+    });
+
+    test('the second tip\'s is its own', () async {
+      final settings = await read({
+        'BrushAutoIntervalType': 0,
+        'BrushInterval': 20,
+        'DualAutoIntervalType': 2,
+        'DualInterval': 10,
+      }, dual: true);
+      expect(settings.spacing, closeTo(0.2, 1e-9));
+      expect(settings.shape.dualSpacing, closeTo(0.16, 1e-9));
+    });
+  });
+
   group('ブラシ先端同士を比較暗で合成', () {
     Future<BrushSettings> read(
       Map<String, int?> columns, {
