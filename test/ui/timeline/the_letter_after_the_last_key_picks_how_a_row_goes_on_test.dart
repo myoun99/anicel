@@ -239,7 +239,7 @@ void main() {
           await hand.up();
           await tester.pumpAndSettle();
           final swept = session.laneRangeSelection.value;
-          expect(swept?.laneIds, ['opacity'], reason: '$steps');
+          expect(swept?.spanLaneIds, ['opacity'], reason: '$steps');
           expect((swept!.startIndex, swept.endIndexExclusive), (1, end));
           expect(item('hold'), findsNothing, reason: '$steps');
           expect(
@@ -266,7 +266,7 @@ void main() {
         await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
 
         final picked = session.laneRangeSelection.value;
-        expect(picked?.laneIds, ['opacity']);
+        expect(picked?.spanLaneIds, ['opacity']);
         expect((picked!.startIndex, picked.endIndexExclusive), (1, 5));
         expect(session.editingFrameCursor.value, 4);
         expect(item('hold'), findsNothing);
@@ -279,16 +279,15 @@ void main() {
         Set<String?> said() => {
           for (final text in tester.widgetList<Text>(find.anyText())) text.data,
         };
-        final closed = said();
         Future<Set<String?>> menuOf(Future<void> Function() press) async {
           await standElsewhere(tester, session);
           await press();
           await tester.pumpAndSettle();
           expect(item('hold'), findsNothing);
-          final up = said().difference(closed);
+          final up = said();
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await tester.pumpAndSettle();
-          return up;
+          return up.difference(said());
         }
 
         Future<void> right(Offset where) =>

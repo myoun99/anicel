@@ -1115,7 +1115,9 @@ void main() {
     expect(letter('a-cam').left, moreOrLessEquals(edgeOf(23)));
     expect(letter('a-cam').right, lessThanOrEqualTo(edgeOf(24) + 0.01));
 
-    await tester.tap(find.named('lane-motion-letter-b-cam-rotation'));
+    // Its first cell: here it is wider than one.
+    final at = letter('b-cam').centerLeft + const Offset(6, 0);
+    await tester.tapAt(at, kind: PointerDeviceKind.mouse);
     await tester.pumpAndSettle();
     expect(
       session.storyboardStandingRow,
@@ -1141,7 +1143,6 @@ void main() {
     ]);
 
     // Every other press there is its row's.
-    final at = letter('b-cam').center;
     final sweep = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
     await tester.pump();
     for (var step = 1; step <= 3; step += 1) {
