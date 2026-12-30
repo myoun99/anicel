@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_edit_canvas_input_settings.dart';
+import 'package:anicel/src/models/brush_flow_by_spacing.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
@@ -75,6 +76,21 @@ void main() {
         density: 0.7,
       ),
     );
+  });
+
+  test('each lays the flow the brush gives it, thinned as the brush says', () {
+    double flowOf(BrushShape shape) => BrushSecondStroke.of(
+      shape,
+    )!.follow([pathDab(10)], firstSequence: 0).single.flow;
+
+    expect(flowOf(shape.copyWith(dualFlow: 0.3)), closeTo(0.3, 1e-9));
+    // Three times a fifth, over a nib half as thick: whole.
+    final scaled = shape.copyWith(
+      dualFlow: 0.3,
+      dualFlowBySpacing: BrushFlowBySpacing.scaled,
+    );
+    expect(flowOf(scaled), closeTo(0.3 * 0.6, 1e-9));
+    expect(flowOf(scaled.copyWith(dualRoundness: 0.5)), closeTo(0.3, 1e-9));
   });
 
   test('whether its dabs pile is the second tip\'s to say', () {

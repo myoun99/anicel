@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/brush_anti_alias.dart';
 import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_tip_falloff.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -204,6 +205,7 @@ void main() {
       final read = brushTipGeometry((
         size: size,
         hardness: 1,
+        falloff: BrushTipFalloff.ramp,
         roundness: 0.4,
         angleDegrees: 0,
         tipShape: BrushTipShape.round,

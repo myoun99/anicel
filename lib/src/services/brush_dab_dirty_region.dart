@@ -41,13 +41,17 @@ DirtyRegion? dirtyRegionForBrushDab(BrushDab dab) {
   }
 
   final radius = dab.size / 2.0;
-  var halfExtentX = radius;
-  var halfExtentY = radius;
+  final reach = dab.tipMask == null && dab.tipShape == BrushTipShape.round
+      ? radius * dab.falloff.reachAt(dab.hardness)
+      : radius;
+  var halfExtentX = reach;
+  var halfExtentY = reach;
   // A rotated rectangle tip extends past the radius box (its half-diagonal
   // reaches radius * sqrt(2) at 45 degrees), so its bounds come from the
   // rotated-rect projection. Sampled (bitmap) tips span the same rotated
   // rect: their mask maps onto the size box in tip space. Round parametric
-  // tips never exceed the radius circle (roundness only shrinks them), and
+  // tips never exceed the circle of their reach (roundness only shrinks them;
+  // one that softens by a curve goes past its size), and
   // the axis-aligned square IS the radius box — both keep the original
   // bounds so existing dabs produce identical regions.
   if (dab.tipMask != null ||

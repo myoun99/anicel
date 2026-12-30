@@ -4,6 +4,7 @@ import 'brush_anti_alias.dart';
 import 'brush_blend_mode.dart';
 import 'brush_stamp_image.dart';
 import 'brush_texture_mode.dart';
+import 'brush_tip_falloff.dart';
 import 'brush_tip_mask.dart';
 import 'brush_tip_shape.dart';
 import 'canvas_point.dart';
@@ -148,6 +149,7 @@ class BrushDab {
     required this.opacity,
     required this.flow,
     required this.hardness,
+    this.falloff = BrushTipFalloff.ramp,
     this.tipShape = BrushTipShape.round,
     required this.pressure,
     required this.sequence,
@@ -215,6 +217,9 @@ class BrushDab {
   final double opacity;
   final double flow;
   final double hardness;
+
+  /// How it softens under a [hardness] of one ([BrushShape.falloff]).
+  final BrushTipFalloff falloff;
   final BrushTipShape tipShape;
   final double pressure;
 
@@ -400,6 +405,7 @@ class BrushDab {
     double? opacity,
     double? flow,
     double? hardness,
+    BrushTipFalloff? falloff,
     BrushTipShape? tipShape,
     double? pressure,
     int? sequence,
@@ -432,6 +438,7 @@ class BrushDab {
       opacity: opacity ?? this.opacity,
       flow: flow ?? this.flow,
       hardness: hardness ?? this.hardness,
+      falloff: falloff ?? this.falloff,
       tipShape: tipShape ?? this.tipShape,
       pressure: pressure ?? this.pressure,
       sequence: sequence ?? this.sequence,
@@ -469,6 +476,7 @@ class BrushDab {
     'opacity': opacity,
     'flow': flow,
     'hardness': hardness,
+    ...falloff.toJson(),
     // ⛔Omitted at the resting value: a brush dab is never square now, so
     // every stroke a brush records is byte-identical without this key. The
     // FILL, selection-lift and cut-stamp verbs still write it.
@@ -508,6 +516,7 @@ class BrushDab {
       opacity: (json['opacity'] as num).toDouble(),
       flow: (json['flow'] as num).toDouble(),
       hardness: (json['hardness'] as num).toDouble(),
+      falloff: BrushTipFalloff.fromJson(json),
       tipShape: BrushTipShape.fromJson(json['tipShape']),
       pressure: (json['pressure'] as num).toDouble(),
       sequence: json['sequence'] as int,
@@ -557,6 +566,7 @@ class BrushDab {
           other.opacity == opacity &&
           other.flow == flow &&
           other.hardness == hardness &&
+          other.falloff == falloff &&
           other.tipShape == tipShape &&
           other.pressure == pressure &&
           other.sequence == sequence &&
@@ -590,6 +600,7 @@ class BrushDab {
     opacity,
     flow,
     hardness,
+    falloff,
     tipShape,
     pressure,
     sequence,
@@ -620,6 +631,7 @@ class BrushDab {
   String toString() =>
       'BrushDab(center: $center, color: $color, size: $size, '
       'opacity: $opacity, flow: $flow, hardness: $hardness, '
+      'falloff: $falloff, '
       'tipShape: $tipShape, pressure: $pressure, sequence: $sequence, '
       'roundness: $roundness, angleDegrees: $angleDegrees, '
       'tipMask: $tipMask)';

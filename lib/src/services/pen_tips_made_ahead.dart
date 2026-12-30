@@ -3,6 +3,7 @@ import 'dart:async';
 import '../models/brush_anti_alias.dart';
 import '../models/brush_dab.dart';
 import '../models/brush_shape.dart';
+import '../models/brush_tip_falloff.dart';
 import '../models/canvas_point.dart';
 import 'brush_dab_tip_geometry.dart';
 import 'brush_tip_stamp_cache.dart';
@@ -22,7 +23,11 @@ void penTipsMadeAhead(BrushShape shape) {
   }
   unawaited(
     RoundTipProfile.madeAhead(
-      smallCircleAsksOf(hardness: shape.hardness, step: shape.antiAlias),
+      smallCircleAsksOf(
+        hardness: shape.hardness,
+        falloff: shape.falloff,
+        step: shape.antiAlias,
+      ),
     ),
   );
 }
@@ -37,6 +42,7 @@ void penTipsMadeAhead(BrushShape shape) {
 List<RoundTipAsk> smallCircleAsksOf({
   required double hardness,
   required BrushAntiAlias step,
+  BrushTipFalloff falloff = BrushTipFalloff.ramp,
 }) {
   final asks = <RoundTipAsk>{};
   final steps = BrushTipStampCache.quantizeSizeStep(squareReadRadius * 2);
@@ -49,6 +55,7 @@ List<RoundTipAsk> smallCircleAsksOf({
         opacity: 1,
         flow: 1,
         hardness: hardness,
+        falloff: falloff,
         pressure: 1,
         sequence: 0,
         antiAlias: step,

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -7,7 +8,10 @@ import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_flow_by_spacing.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/brush_paper_levels.dart';
 import 'package:anicel/src/models/brush_settings.dart';
+import 'package:anicel/src/models/brush_tip_falloff.dart';
+import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -178,6 +182,56 @@ void main() {
 
     expect(dabs.map((dab) => dab.keepsDarkest), everyElement(isTrue));
     expect(dabs.map(stampShareOf), everyElement(1.0));
+  });
+
+  testWidgets('a pen\'s dabs take all of a paper its brush spread by its '
+      'density, and so does its swatch', (tester) async {
+    BrushSettings papered(BrushPaperLevels levels) => brush().copyWith(
+      textureMaskSource: BrushTipMask(
+        id: 'paper',
+        size: 2,
+        alpha: Uint8List.fromList(const [120, 136, 136, 120]),
+      ),
+      textureDensity: 0.2,
+      textureLevels: levels,
+    );
+    for (final (levels, taken) in [
+      (BrushPaperLevels.shifted, 0.2),
+      (BrushPaperLevels.stressed, 1.0),
+    ]) {
+      final dabs = await dabsOf(tester, papered(levels));
+      expect(dabs.map((dab) => dab.textureDensity), everyElement(taken));
+    }
+    await tester.runAsync(() async {
+      // Half of what the brush lays is the paper's, where all of it is taken.
+      double ink(List<double> swatch) =>
+          swatch.fold(0, (sum, value) => sum + value);
+      Future<double> of(BrushPaperLevels levels) async => ink([
+        for (final value in await swatchAlpha(papered(levels), 96, 32))
+          value.toDouble(),
+      ]);
+      expect(
+        await of(BrushPaperLevels.stressed),
+        lessThan(await of(BrushPaperLevels.shifted) * 0.95),
+      );
+    });
+  });
+
+  testWidgets('a pen\'s dabs soften as their brush says, and so does its '
+      'swatch', (tester) async {
+    BrushSettings softly(BrushTipFalloff falloff) =>
+        brush().copyWith(hardness: 0, falloff: falloff);
+    for (final falloff in BrushTipFalloff.values) {
+      final dabs = await dabsOf(tester, softly(falloff));
+      expect(dabs.map((dab) => dab.falloff), everyElement(falloff));
+    }
+    await tester.runAsync(() async {
+      final swatches = [
+        for (final falloff in BrushTipFalloff.values)
+          await swatchAlpha(softly(falloff), 96, 32),
+      ];
+      expect(swatches.first, isNot(swatches.last));
+    });
   });
 
   test('its swatch stands as high as one dab, and no higher', () async {

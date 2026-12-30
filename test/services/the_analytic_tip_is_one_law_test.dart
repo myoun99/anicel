@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_anti_alias.dart';
 import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_tip_falloff.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -45,6 +46,7 @@ void main() {
   }) => (
     size: size,
     hardness: hardness,
+    falloff: BrushTipFalloff.ramp,
     roundness: roundness,
     angleDegrees: angleDegrees,
     tipShape: BrushTipShape.round,
@@ -378,6 +380,7 @@ void main() {
       final square = brushTipGeometry((
         size: 8,
         hardness: 0,
+        falloff: BrushTipFalloff.ramp,
         roundness: 1,
         angleDegrees: 0,
         tipShape: BrushTipShape.square,

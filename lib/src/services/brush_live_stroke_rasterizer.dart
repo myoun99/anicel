@@ -648,6 +648,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       final read = brushTipGeometry((
         size: size,
         hardness: settings.hardness,
+        falloff: settings.shape.falloff,
         roundness: settings.roundness,
         angleDegrees: settings.angleDegrees,
         tipShape: BrushTipShape.round,
