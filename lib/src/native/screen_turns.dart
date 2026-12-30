@@ -124,8 +124,12 @@ final class ScreenTurns {
   /// Whether the frame turned back last ([take]) lacked a read alone: the
   /// app's frames had freed a surface, and whoever reads it had not. One
   /// surface more, and it would have been drawn.
-  bool get lacksARead => _lacksARead;
-  bool _lacksARead = false;
+  bool get lacksARead => _lacked != null;
+
+  /// The surface it lacked the read of, the one freed longest ago — null
+  /// where it was not turned back, or no surface was freed by the frames.
+  int? get lacked => _lacked;
+  int? _lacked;
 
   /// The surface the next frame is drawn on, [frame] being the frames of
   /// the app's begun so far — or null: it waits, and is counted — each
@@ -134,7 +138,7 @@ final class ScreenTurns {
   int? take(int frame) {
     _hear();
     final (:free, :unread) = _pick(frame);
-    _lacksARead = free == null && unread != null;
+    _lacked = free == null ? unread : null;
     final now = _micros();
     if (free != null) {
       return _took(free, now);

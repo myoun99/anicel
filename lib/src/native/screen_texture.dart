@@ -1437,10 +1437,24 @@ final class _AlternatedTextures extends ScreenTexture {
     }
     _lacked();
     if (_waiting.add(this)) {
-      SchedulerBinding.instance.scheduleFrame();
+      _looksAgain();
     }
     return false;
   }
+
+  /// Whether what it waits for is the compositor's read alone, of a surface
+  /// seen beneath the window till another was: no frame of the app's brings
+  /// that, and none is asked for.
+  ///
+  /// 🔬A frame was, at each such wait, till 2026-12-30 (Galaxy Tab, 21
+  /// strokes, a cursor over the canvas): 178 frames of the app's that drew
+  /// nothing new, each on the GPU the next steps waited for (card
+  /// a-stroke-is-timed-from-the-pens-touch-on-every-device).
+  bool get _waitsForTheCompositorAlone => switch (_turns.lacked) {
+    null => false,
+    final surface =>
+      _on.textures[surface].unread == 0 && !_isReadByFlutter(surface),
+  };
 
   @override
   bool get _waitsForASurface => _waiting.contains(this);
@@ -1521,11 +1535,44 @@ final class _AlternatedTextures extends ScreenTexture {
   static int? _tick;
   static final Stopwatch _clock = Stopwatch()..start();
 
-  /// The screens waiting for a surface: told, as a frame begins, where one
-  /// is to be had — as a frame up behind, so they draw where asked again
-  /// ([putUp]).
+  /// The screens waiting for a surface: told where one is to be had, as a
+  /// frame begins or between two ([_looksAgain]) — as a frame up behind, so
+  /// they draw where asked again ([putUp]).
   static final Set<_AlternatedTextures> _waiting = {};
   static int _open = 0;
+
+  /// The next look for them between two frames of the app's.
+  static Timer? _look;
+
+  /// How long a screen that waits for the compositor alone waits for each
+  /// look: the compositor lets go of a surface on a beat of its own, and
+  /// tells nobody.
+  static const Duration _betweenLooks = Duration(milliseconds: 1);
+
+  /// Sees to it that those waiting are looked at again: in the app's next
+  /// frame, asked for, where one waits for that — and between two frames
+  /// where one waits for the compositor.
+  static void _looksAgain() {
+    if (_waiting.any((screen) => !screen._waitsForTheCompositorAlone)) {
+      SchedulerBinding.instance.scheduleFrame();
+    }
+    if (_waiting.any((screen) => screen._waitsForTheCompositorAlone)) {
+      _look ??= Timer(_betweenLooks, () {
+        _look = null;
+        _tellThoseThatWait();
+        _looksAgain();
+      });
+    }
+  }
+
+  static void _tellThoseThatWait() {
+    for (final screen in [..._waiting]) {
+      if (screen._turns.wouldTake(_framesBegun)) {
+        _waiting.remove(screen);
+        screen.putUp?.call(behind: true);
+      }
+    }
+  }
 
   static void _ticking() {
     _tick ??= SchedulerBinding.instance.scheduleFrameCallback(
@@ -1540,24 +1587,22 @@ final class _AlternatedTextures extends ScreenTexture {
     _drawnAsFramesBegan.began(_framesBegun, FluttersFrames.drawn);
     _framing = true;
     SchedulerBinding.instance.addPostFrameCallback(_framed);
-    for (final screen in [..._waiting]) {
-      if (screen._turns.wouldTake(_framesBegun)) {
-        _waiting.remove(screen);
-        screen.putUp?.call(behind: true);
-      }
-    }
+    _tellThoseThatWait();
     if (_open > 0) {
-      _tick = SchedulerBinding.instance.scheduleFrameCallback(
-        _ticked,
-        // Frames go on while one waits: the frames and the clock free it.
-        scheduleNewFrame: _waiting.isNotEmpty,
-      );
+      _ticking();
+      // Frames go on while one waits for them: the frames and the clock
+      // free it.
+      _looksAgain();
     }
   }
 
   @override
   Future<void> _free() async {
     _waiting.remove(this);
+    if (_waiting.isEmpty) {
+      _look?.cancel();
+      _look = null;
+    }
     _turns.dispose();
     _open -= 1;
     if (_open == 0 && _tick != null) {
