@@ -2307,12 +2307,7 @@ class FrameRangeMoveDrag {
   ) {
     final plans = <DrawingBlockMovePlan>[];
     for (final row in rows) {
-      final slid = _slideOnOwnRow(
-        row.commit,
-        selection,
-        frameDelta,
-        offset: row.offset,
-      );
+      final slid = _slideOnOwnRow(row, selection, frameDelta);
       if (slid == null || slid.went != frameDelta) {
         return null;
       }
@@ -2321,9 +2316,15 @@ class FrameRangeMoveDrag {
     return plans;
   }
 
+  /// A landing on [layerId]'s row: the blocks it lands on go back to the
+  /// row the move left (F-384), unless another lane of that row's bank
+  /// still shows their cels.
+  LandingSwapsThem _swapsOn(LayerId layerId) =>
+      LandingSwapsThem(_controllers.timelineController.bankLanesOf(layerId));
+
   /// [row]'s blocks in [selection] slid along their own row when asked for
   /// [frameDelta] — the row they leave, and how far they WENT. Null when
-  /// they do not move. [offset] is the display→commit offset of a row keyed
+  /// they do not move. Its offset is the display→commit offset of a row keyed
   /// on another axis ([_commitOffsetFor]).
   ///
   /// A same-row slide stops at contact with a neighbour and takes the seat
@@ -2332,31 +2333,25 @@ class FrameRangeMoveDrag {
   /// ([heldAt]), go further: a hand over a long neighbour's edge takes the
   /// run past all of it. One row alone shows that as it is; several agree
   /// on it first ([_rigidSlideDelta]).
-  /// A landing on [layerId]'s row: the blocks it lands on go back to the
-  /// row the move left (F-384), unless another lane of that row's bank
-  /// still shows their cels.
-  LandingSwapsThem _swapsOn(LayerId layerId) =>
-      LandingSwapsThem(_controllers.timelineController.bankLanesOf(layerId));
-
   ({DrawingBlockMovePlan plan, int went})? _slideOnOwnRow(
-    Layer row,
+    ({Layer commit, int offset}) row,
     TimelineFrameRangeSelection selection,
     int frameDelta, {
-    int offset = 0,
     int? heldAt,
   }) {
+    final (commit: line, :offset) = row;
     final start = selection.startIndex + offset;
     final endExclusive = selection.endIndexExclusive + offset;
     final plan = planDrawingRangeMove(
-      source: row,
-      target: row,
+      source: line,
+      target: line,
       rangeStartIndex: start,
       rangeEndIndexExclusive: endExclusive,
       frameDelta: frameDelta,
-      sourceBank: _controllers.timelineController.bankLanesOf(row.id),
+      sourceBank: _controllers.timelineController.bankLanesOf(line.id),
       // A slide along its own row lands on nothing of another's — the
       // move's law all the same.
-      landing: _swapsOn(row.id),
+      landing: _swapsOn(line.id),
       heldAt: heldAt,
       cutFrameCount: _project.activeCutFrameCount,
     );
@@ -2364,7 +2359,7 @@ class FrameRangeMoveDrag {
       return null;
     }
     final first = drawingBlocks(
-      row.timeline,
+      line.timeline,
     ).firstWhere((block) => wholeBlockIn(block, start, endExclusive));
     return (plan: plan, went: plan.destinationStartIndex - first.startIndex);
   }
@@ -2392,14 +2387,13 @@ class FrameRangeMoveDrag {
     TimelineFrameRangeSelection selection,
     int frameDelta,
   ) {
-    for (final (:commit, :offset) in rows) {
-      final heldAt = _heldFrameOn(commit.id, offset: offset);
+    for (final row in rows) {
+      final heldAt = _heldFrameOn(row.commit.id, offset: row.offset);
       if (heldAt != null) {
         return _slideOnOwnRow(
-              commit,
+              row,
               selection,
               frameDelta,
-              offset: offset,
               heldAt: heldAt,
             )?.went ??
             0;
@@ -2441,14 +2435,7 @@ class FrameRangeMoveDrag {
       var reach = conteWent.abs() < delta.abs() ? conteWent : delta;
       for (final row in rows) {
         // Zero when the row does not move at all, else where it stopped.
-        final went =
-            _slideOnOwnRow(
-              row.commit,
-              selection,
-              delta,
-              offset: row.offset,
-            )?.went ??
-            0;
+        final went = _slideOnOwnRow(row, selection, delta)?.went ?? 0;
         if (went.abs() < reach.abs()) {
           reach = went;
         }
