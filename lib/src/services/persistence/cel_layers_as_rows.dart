@@ -232,7 +232,7 @@ final class CelLayersAsRows {
   }
 
   Iterable<void> _naming(_Naming naming, CelNamesInFile was) sync* {
-    final linked = LayerLinkRegistry(groups: _groups);
+    final linked = naming.project.linkRegistry.copyWith(groups: _groups);
     for (final (:at, :of, :cels) in _rows) {
       naming.inARow(
         cels,
