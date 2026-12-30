@@ -4,7 +4,12 @@
 //! from. A patch says where a place of the paper goes; a kernel asks the
 //! other way about, which only a search answers — the same in every place
 //! asked together and to the last bit on every device: sums, products and
-//! quotients of doubles alone.
+//! quotients of doubles alone. Where the net lies over itself more than one
+//! place goes to a pixel: `lapped.rs` says which of them shows.
+
+mod lapped;
+
+use lapped::Lapped;
 
 use super::placed::{holds, paper_of, rect};
 
@@ -37,6 +42,9 @@ const NOTHING: u32 = u32::MAX;
 /// ones: the patch turns over there, or lies nowhere near.
 const KNOWN: usize = 6;
 const FOLDED: u32 = 1 << 31;
+/// In the same word: every pixel before the next ones is told by itself, from
+/// where in the table the word after this says.
+const BY_PIXEL: u32 = FOLDED + 1;
 /// How much finer than a place the kernel counts between them, and the most
 /// a turn is told: what its product still holds.
 const FINER: f64 = 8.0;
@@ -78,6 +86,8 @@ pub(crate) struct Warped {
     patches: Vec<[Cubic; 2]>,
     /// Some places a side: each its u and v, and where that goes.
     seeds: Vec<(Point, Point)>,
+    /// The net in squares, where it may lie over itself.
+    lapped: Option<Lapped>,
 }
 
 /// `named` as it may be run; `None` where a paper or what it lays is of no
@@ -109,13 +119,15 @@ pub(crate) fn warped_words(named: &[u32]) -> Option<Warped> {
     if !near(paper) || !near(lays) || !places.iter().all(|place| place.abs() < f64::from(1 << 20)) {
         return None;
     }
-    let patch = |cell: usize| {
+    let drawn_by = |cell: usize| -> [[Point; 4]; 4] {
         let (first, under) = (3 * (cell % cells[0]), 3 * (cell / cells[0]));
-        [0, 1].map(|way| cubic(std::array::from_fn(|j| std::array::from_fn(|i| places[2 * ((under + j) * row + first + i) + way]))))
+        std::array::from_fn(|j| std::array::from_fn(|i| [0, 1].map(|way| places[2 * ((under + j) * row + first + i) + way])))
     };
-    let patches = (0..cells[0] * cells[1]).map(patch).collect();
+    let drawn_by: Vec<_> = (0..cells[0] * cells[1]).map(drawn_by).collect();
+    let patch = |places: &[[Point; 4]; 4]| [0, 1].map(|way| cubic(places.map(|row| row.map(|place| place[way]))));
+    let patches = drawn_by.iter().map(patch).collect();
     let size = [0, 1].map(|way| f64::from(paper[2 + way] - paper[way]));
-    let mut warped = Warped { paper, lays, size, ends, patches, seeds: Vec::new() };
+    let mut warped = Warped { paper, lays, size, ends, patches, seeds: Vec::new(), lapped: None };
     // A little way in from the paper's edges: along one of those a patch may
     // stand still, and nothing is found from there.
     let [wide, high] = cells.map(|cells| SEEDS.max(2 * cells + 1));
@@ -124,6 +136,7 @@ pub(crate) fn warped_words(named: &[u32]) -> Option<Warped> {
         .map(|at| [share(at % wide, wide), share(at / wide, high)])
         .map(|place| (place, warped.spot(place).at))
         .collect();
+    warped.lapped = Lapped::of(&warped, &drawn_by);
     Some(warped)
 }
 
@@ -230,12 +243,16 @@ impl Warped {
 
     /// The place on the paper that goes to `to`, searched for from `from`.
     fn found(&self, to: Point, from: Point) -> Option<Point> {
+        // No farther at once than a patch may be told by where it is.
+        self.searched(to, from, self.cells().map(|cells| 0.25f64.min(1.0 / cells as f64)))
+    }
+
+    /// The same, `most` as far across and down at once as it goes.
+    fn searched(&self, to: Point, from: Point, most: Point) -> Option<Point> {
         const STEPS: usize = 12;
         // What is left after a step is a few times its square: of the widest
         // paper a hundredth of a pixel.
         const NEAR: f64 = 1.0 / 8192.0;
-        // No farther at once than a patch may be told by where it is.
-        let most = self.cells().map(|cells| 0.25f64.min(1.0 / cells as f64));
         let mut place = from;
         for _ in 0..STEPS {
             let step = self.step(&self.spot(place), to)?;
@@ -498,10 +515,21 @@ impl Warped {
         let asked = if asked[0] < asked[2] && asked[1] < asked[3] { asked } else { [left, top, left + 1, top + 1] };
         let blocks = Blocks::over(asked);
         let edge = self.edge(&blocks);
+        let lies = self.lapped.as_ref().map(|lapped| (lapped, lapped.on(&blocks, self.paper)));
         let mut table = vec![NOTHING; HEAD * blocks.count()];
         for (at, first) in blocks.each().enumerate() {
+            let lapped = lies.as_ref().map(|(lapped, lies)| (*lapped, &lies[at]));
+            if let Some((lapped, lies)) = lapped.filter(|(_, lies)| lies.twice) {
+                let begins = table.len();
+                let (bits, places) = lapped.table(self, (self.middle(first), lies), &edge[at], begins);
+                table[HEAD * at] = begins as u32;
+                table[HEAD * at + 1] = bits;
+                table.extend(places);
+                continue;
+            }
             let middle = self.middle([first[0] + BLOCK / 2, first[1] + BLOCK / 2]);
-            let begun = self.found(middle, self.seed(middle));
+            let by_squares = || lapped.and_then(|(lapped, lies)| lapped.begun(self, middle, lies));
+            let begun = self.found(middle, self.seed(middle)).or_else(by_squares);
             // One the edge does not cross is all drawn or none of it.
             if begun.is_none() && edge[at].is_empty() {
                 continue;
