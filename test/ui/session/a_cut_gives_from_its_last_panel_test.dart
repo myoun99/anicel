@@ -270,15 +270,20 @@ void main() {
   testWidgets('and typed short on the keyboard, that many are applied', (
     tester,
   ) async {
-    final session = threePanels();
-    await openTheWindow(tester, session);
+    for (final short in [
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit0,
+    ]) {
+      final session = threePanels();
+      await openTheWindow(tester, session);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+      await tester.sendKeyEvent(short);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
 
-    expect(keyed('cut-end-line-dialog'), findsNothing);
-    expect(panelsOf(a(session)), [1, 1, 1]);
+      expect(keyed('cut-end-line-dialog'), findsNothing);
+      expect(panelsOf(a(session)), [1, 1, 1], reason: short.keyLabel);
+    }
   });
 }
