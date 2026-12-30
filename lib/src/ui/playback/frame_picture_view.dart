@@ -3697,10 +3697,10 @@ class _RenderFrameScreen extends RenderBox
     }
   }
 
+  /// Caught up with before it is shown: what this frame's paint moves is
+  /// what this frame shows.
   @override
   void paint(PaintingContext context, Offset offset) {
-    // Written before it is shown: what this frame's paint moves is what
-    // this frame shows.
     _view._catchUp();
     final drawAsked = _drawAsked;
     _drawAsked = false;
