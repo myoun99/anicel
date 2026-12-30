@@ -504,4 +504,44 @@ void main() {
     expect(asked?.texels, allOfIt);
     expect(target.fingerprint(), whole(stackOf(a, b, opacity: 40000)));
   });
+
+  test('a dim round a frame is drawn where the frame goes, and is moved by a '
+      'pan with the stack under it', () {
+    final a = screenOf(frameOf(cel(13), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(14), 'b', 0xFFF0E0D0));
+    const frame = (
+      Offset(30.4, 20.2),
+      Offset(130.4, 20.2),
+      Offset(130.4, 90.8),
+      Offset(30.4, 90.8),
+    );
+    // The camera turned a little and carried off.
+    const carried = (
+      Offset(48.1, 15.7),
+      Offset(147.3, 28.4),
+      Offset(138.2, 98.6),
+      Offset(39.0, 85.9),
+    );
+    List<ScreenStackPart> dimmed(
+      StackCorners corners, [
+      Offset pan = Offset.zero,
+    ]) => [
+      ...stackOf(a, b, pan: pan),
+      StackedAllBut(
+        corners,
+        0x80000000,
+        viewport: live(pan),
+        landing: fitted,
+      ),
+    ];
+    final target = aTarget();
+    askedOn(target, dimmed(frame));
+
+    expect(askedOn(target, dimmed(carried))?.texels, allOfIt);
+    expect(target.fingerprint(), whole(dimmed(carried)));
+
+    const pan = Offset(7, -3);
+    expect(askedOn(target, dimmed(carried, pan))?.moved, (7, -3));
+    expect(target.fingerprint(), whole(dimmed(carried, pan)));
+  });
 }
