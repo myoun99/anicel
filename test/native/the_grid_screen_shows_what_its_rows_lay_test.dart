@@ -618,6 +618,74 @@ void main() {
       }
     });
 
+    testWidgets('🚨and what the view shows in that frame is what it shows '
+        'once the lay is up: nothing old, nothing bare — by steps on and '
+        'back, small and long', (tester) async {
+      aSmallView(tester);
+      // Surfaces in turn, as the app's: a lay leaves the one up alone.
+      final waited = <Duration>[];
+      debugOpenEngineScreen = (_, width, height) async {
+        final three = [
+          for (var i = 0; i < 3; i++) shownSurfaceOf(width, height),
+        ];
+        surfaces.addAll(three);
+        for (var i = 0; i < 3; i++) {
+          shownScreens[i] = three[i];
+        }
+        return ScreenTexture.debugInTurn(
+          {for (var i = 0; i < 3; i++) i: three[i]},
+          done: Future.value,
+          doneWithin: (bound) {
+            waited.add(bound);
+            return false;
+          },
+        );
+      };
+      addTearDown(
+        () => shownScreens.removeWhere((_, shown) => surfaces.contains(shown)),
+      );
+      final scroll = ScrollController(initialScrollOffset: 1000);
+      addTearDown(scroll.dispose);
+      final view = GlobalKey();
+      // Red and green by turns, 50 each: a step shows.
+      final row = _Row(() => tile, parts: 39);
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: view,
+          child: aGrid(row, scroll: scroll, content: 4000, long: 3900),
+        ),
+      );
+      Future<int> shown() async => (await tester.runAsync(() async {
+        final image =
+            await (view.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage(pixelRatio: 2);
+        final bytes = await image.toByteData();
+        image.dispose();
+        return fingerprintBytes(bytes!.buffer.asUint8List());
+      }))!;
+      for (var frames = 0; frames < 4; frames += 1) {
+        await tester.pump();
+      }
+
+      var waitedForNone = 0;
+      var was = await shown();
+      for (final step in const [10, 30, 70, 110, 110, -10, -30, -70, -110]) {
+        final before = waited.length;
+        scroll.jumpTo(scroll.offset + step);
+        await tester.pump();
+        waitedForNone += waited.length == before ? 1 : 0;
+        final now = await shown();
+        expect(now, isNot(was), reason: '⛔premise: $step on, it moved');
+        for (var frames = 0; frames < 3; frames += 1) {
+          await tester.pump();
+        }
+        expect(now, await shown(), reason: '$step on');
+        was = now;
+      }
+      expect(waitedForNone, greaterThan(5), reason: '⛔premise');
+    });
+
     testWidgets('a step past what the frame up holds waits, as it did', (
       tester,
     ) async {
@@ -2772,7 +2840,11 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(upIn(tester, row), isTrue, reason: 'up now');
-      expect(three[upOf(tester).textureId].fingerprint(), turnedTo());
+      // Laid as a scroll on is: a quarter of its spare behind the view.
+      expect(
+        three[upOf(tester).textureId].fingerprint(),
+        fingerprintBytes(screenOf([(98, 158, red), (158, 218, green)])),
+      );
     });
 
     testWidgets('a page turned by hand — a scroll of another length — lets '

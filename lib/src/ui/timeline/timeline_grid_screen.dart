@@ -1090,9 +1090,11 @@ class _RenderGridScreen extends RenderBox {
   /// it — a scroll's last step blank at the edge it came to for a frame,
   /// nearly every time.
   ///
-  /// GOING ONE [way] ALONG AN AXIS, with half its room left that way, of the
-  /// three quarters it was laid with ([EngineScreenTexture.shareAhead]), and
-  /// none asked for behind.
+  /// GOING ONE [way] ALONG AN AXIS, with three eighths of its room left that
+  /// way — half of what it was laid with there ([EngineScreenTexture
+  /// .shareAhead]) — and none asked for behind: a step as long as all of
+  /// that is on the frame up every time, laid again after each; one half as
+  /// long finds as much left, laid again or not.
   static bool _has(Rect laid, Rect shown, Offset way) =>
       _hasAlong(laid.left, laid.right, shown.left, shown.right, way.dx) &&
       _hasAlong(laid.top, laid.bottom, shown.top, shown.bottom, way.dy);
@@ -1110,8 +1112,8 @@ class _RenderGridScreen extends RenderBox {
       return start == shownFrom;
     }
     final (before, past) = switch (way) {
-      > 0 => (0.0, room / 2),
-      < 0 => (room / 2, 0.0),
+      > 0 => (0.0, room * 3 / 8),
+      < 0 => (room * 3 / 8, 0.0),
       _ => (room / 3, room / 3),
     };
     return start + before.floorToDouble() <= shownFrom &&
@@ -1185,8 +1187,7 @@ class _RenderGridScreen extends RenderBox {
     // After the turn the box stands [moved] back in the view: what shows at
     // a point of the window then shows that far on from it now.
     final moved = offsetAlong(axis, along: along, across: 0);
-    // Half its room to either side: a turn goes a page, not a step, and
-    // half is what [_has] asks for the way it went.
+    // Half its room to either side: a turn goes a page, not a step.
     final window = EngineScreenTexture.windowOf(texture, shown);
     final origin =
         window.topLeft +
