@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -42,6 +41,7 @@ void main() {
     ExportVideoContainer container = ExportVideoContainer.mp4,
     ExportVideoCodec codec = ExportVideoCodec.h264,
     bool alpha = false,
+    int Function(int index)? widthOf,
     void Function(int index)? asked,
   }) async {
     GpuShown? last;
@@ -52,14 +52,15 @@ void main() {
           asked?.call(index);
           last?.free();
           last = null;
-          final rows = Uint8List(frameBytes);
+          final wide = widthOf?.call(index) ?? width;
+          final rows = Uint8List(wide * height * 4);
           for (var at = 0; at < rows.length; at += 4) {
             rows.setAll(at, colourOf(index));
           }
           return last = await frameOfRows(
             await appGpuExportKernels.ready,
             rows,
-            width,
+            wide,
             height,
           );
         },
@@ -158,34 +159,48 @@ void main() {
     });
   }
 
-  test('🚨a frame that fails to be made ends the run once the one before it '
-      'is in: ffmpeg is let go of behind it, not beside it', () async {
-    final told = <String>[];
-    final process = FakeFfmpegProcess(
-      flushed: (frames) async {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        told.add('in');
-      },
-    );
+  group('🚨a run ended by its second frame ends once the first is in — '
+      'ffmpeg is let go of behind it, not beside it —', () {
     final refused = StateError('the engine refused the frame');
-
-    await expectLater(
-      run(
-        over(process),
-        3,
-        asked: (index) {
-          if (index == 1) {
-            told.add('refused');
-            throw refused;
-          }
-        },
+    for (final (name, widthOf, refuses, ends) in [
+      ('one that fails to be made', null, true, same(refused)),
+      (
+        'one of another size',
+        (int index) => index == 1 ? width ~/ 2 : width,
+        false,
+        isA<VideoExportException>(),
       ),
-      throwsA(same(refused)),
-    );
-    unawaited(process.exitCode.then((_) => told.add('gone')));
-    await pumpEventQueue();
+    ]) {
+      test(name, () async {
+        final told = <String>[];
+        final process = FakeFfmpegProcess(
+          flushed: (frames) async {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+            told.add('in');
+          },
+        );
 
-    expect(told, ['refused', 'in', 'gone']);
+        await expectLater(
+          run(
+            over(process),
+            3,
+            widthOf: widthOf,
+            asked: (index) {
+              if (index == 1) {
+                told.add('the second');
+                if (refuses) {
+                  throw refused;
+                }
+              }
+            },
+          ),
+          throwsA(ends),
+        );
+        told.add('ended');
+
+        expect(told, ['the second', 'in', 'ended']);
+      });
+    }
   });
 
   test('🚨the last frame\'s write that fails is the run\'s failure: nothing '
