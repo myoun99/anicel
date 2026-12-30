@@ -21,6 +21,7 @@ use fx_wgsl::{Kernel, open};
 use super::Plugin;
 use super::pace::{Batches, square};
 use crate::device::Engine;
+use crate::kernels::shared::kept_or_made;
 use crate::{fail, last_error};
 
 /// What a plugin that holds floats is refused with on a device that works
@@ -65,7 +66,7 @@ pub(super) fn answered_alike(engine: &Engine) -> Result<(), String> {
         Some(&alike) => alike,
         None => {
             let alike = draws(engine, kernel(), &by_the_cpu(&kernel())).ok_or_else(last_error)?;
-            *engine.plugin_floats.get_or_init(|| alike)
+            *kept_or_made(&engine.plugin_floats, || alike)
         }
     };
     if alike { Ok(()) } else { Err(UNLIKE.into()) }
