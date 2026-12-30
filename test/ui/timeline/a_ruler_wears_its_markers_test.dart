@@ -370,6 +370,36 @@ void main() {
       await rest(tester);
     });
 
+    testWidgets('🎯a marker trades places as the frame of it that is held '
+        'comes over the next: by its second frame, one step sooner', (
+      tester,
+    ) async {
+      final session = await pumpTimelineHost(tester, project());
+      final cut = cutOf(session);
+      session.rulerMarkers.setMarkers(cut, two);
+      await tester.pump();
+      final cell = timelineHeaderGlobalRect(tester, 0).width;
+
+      for (final (into, firstText) in [(0, 'ab'), (1, 'c')]) {
+        final taken = tester.getRect(ribbon(0));
+        final gesture = await tester.startGesture(
+          Offset(taken.left + cell * (into + 0.5), taken.center.dy),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(Offset(cell * 5 + 2, 0));
+        await tester.pump();
+        final shown = session.dragPreview.value! as RulerMarkerDragPreview;
+        expect(
+          shown.markers.inOrder.first.text,
+          firstText,
+          reason: 'held by its frame $into',
+        );
+        await gesture.cancel();
+        await tester.pump();
+        await rest(tester);
+      }
+    });
+
     testWidgets('the numbers\' half of a marker\'s cell scrubs as it always '
         'did, and so does the markers\' half where none stands', (
       tester,

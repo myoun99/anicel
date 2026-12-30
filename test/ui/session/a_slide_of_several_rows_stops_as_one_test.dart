@@ -213,6 +213,31 @@ void main() {
     expect(_blocks(s, 'b'), {9: 4});
   });
 
+  // 🗣️유저 2026-12-30 (a-block-trades-places-by-a-rule-the-hand-expects-Q1
+  // → b): 「경계넘으면 방식으로」.
+  test('🎯one row\'s block trades as the hand comes over the next, from the '
+      'frame it went down on', () {
+    for (final grab in [0, 1]) {
+      final s = _twoRows(a: const {0: 2, 2: 6}, b: const {0: 1});
+      s.updateFrameRangeSelectionDrag(
+        layerId: const LayerId('a'),
+        anchorIndex: 0,
+        headIndex: 0,
+      );
+      expect(
+        moveOf(s).beginFrameRangeMoveDrag(const LayerId('a'), grab),
+        isTrue,
+      );
+      if (grab == 0) {
+        moveOf(s).updateFrameRangeMoveDrag(frameDelta: 1);
+        expect(shownBlocks(s, 'a'), isNull, reason: 'the hand is on 1');
+      }
+      moveOf(s).updateFrameRangeMoveDrag(frameDelta: 2 - grab);
+      expect(shownBlocks(s, 'a'), {0: 6, 6: 2}, reason: 'grabbed at $grab');
+      moveOf(s).cancelFrameRangeMoveDrag();
+    }
+  });
+
   // ⚖️card a-block-trades-places-by-a-rule-the-hand-expects ⑥ (12-30).
   test('🎯the row the hand is on says how far: past a long neighbour, the '
       'rows beside it go all its length too', () {
