@@ -74,4 +74,34 @@ void main() {
     expect(givenBack, [1], reason: 'the one being made when it stopped');
     expect(made, 2, reason: 'nothing made past the stop');
   });
+
+  test('🚨a throw stops it too, and is thrown on once nothing is being made '
+      'any more: what the items are made of may be let go of then', () async {
+    final making = Completer<int>();
+    final asked = <int>[];
+    final givenBack = <int>[];
+    Object? thrown;
+
+    final walk = Turns(2)
+        .eachAsItLands<int, int>(
+          [0, 1, 2, 3],
+          decoded: (item) async {
+            asked.add(item);
+            return item == 0
+                ? throw const FormatException('torn')
+                : making.future;
+          },
+          landed: (item, _) async => false,
+          giveBack: givenBack.add,
+        )
+        .then<void>((_) {}, onError: (Object error) => thrown = error);
+    await pumpEventQueue();
+
+    expect(asked, [0, 1], reason: 'nothing more is made past the throw');
+    expect(thrown, isNull, reason: 'the second is still being made');
+    making.complete(1);
+    await walk;
+    expect(thrown, isFormatException);
+    expect(givenBack, [1]);
+  });
 }

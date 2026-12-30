@@ -63,6 +63,7 @@ import '../../services/import/media_import_planner.dart';
 import '../../services/import/picture_print.dart';
 import '../../services/import/placed_names.dart';
 import '../../services/import/psd_expand_import.dart';
+import '../../services/import/image_frames.dart';
 import '../../services/import/raster_cel_import.dart';
 import '../../services/reference_move_carried.dart'
     show ReferenceMoveCarried, ReferenceUse;
@@ -108,13 +109,16 @@ typedef _MoviePlacement = ({
 /// size.
 typedef _BakePicture = ({CelPicture picture, bool owned, CanvasSize size});
 
-/// A numbered run's pictures read ([ProjectImportDoors._readRun]): where they
-/// arrive, what the fold reads of each, and the cels made of them, by their
-/// places.
-typedef _RunRead = ({
-  ImportArrival arrival,
-  List<Object?> prints,
-  Map<int, BitmapSurface> cels,
+/// Pictures read once ([ProjectImportDoors._readEach]): what the fold reads
+/// of each, and the cels made of them, by their places.
+typedef _EachRead = ({List<Object?> prints, Map<int, BitmapSurface> cels});
+
+/// Where pictures read once are laid ([ProjectImportDoors._readEach]): the
+/// canvas of the cut they arrive in, and where a picture of a size stands
+/// there.
+typedef _LaidOn = ({
+  CanvasSize canvas,
+  TransformPose Function(CanvasSize picture) standing,
 });
 
 /// Why a bake's picture was not made — said where it lands
@@ -185,14 +189,34 @@ typedef _Standing =
     );
 
 /// Each picture at its own [fit] — a placement that bakes.
-_Standing _atTheFit(MediaFitMode fit) => (_, picture, canvas) =>
-    fitPose(picture: picture, canvas: canvas, fit: fit);
+_Standing _atTheFit(MediaFitMode fit) => _standingFor(null, fit);
 
-/// Every picture where [reference] lays its file ([MediaReference.laid])
-/// when the row SHOWS a file (I-68), over each picture's own pixels; each
-/// at its own [fit] when it bakes.
+/// Every picture of a placement where [_standsAt] stands it, whichever cel
+/// it is.
 _Standing _standingFor(MediaReference? reference, MediaFitMode fit) =>
-    reference == null ? _atTheFit(fit) : (_, _, _) => reference.laid;
+    (_, picture, canvas) => _standsAt(reference, fit, picture, canvas);
+
+/// Where a [picture]-sized picture stands on [canvas]: where [reference]
+/// lays its file ([MediaReference.laid]) when the row SHOWS a file (I-68),
+/// over each picture's own pixels; at its own [fit] when it bakes.
+TransformPose _standsAt(
+  MediaReference? reference,
+  MediaFitMode fit,
+  CanvasSize picture,
+  CanvasSize canvas,
+) =>
+    reference?.laid ?? fitPose(picture: picture, canvas: canvas, fit: fit);
+
+/// The [canvas] pictures of one placement are laid on, each where
+/// [_standsAt] stands it.
+_LaidOn _laidOn(
+  CanvasSize canvas,
+  MediaReference? reference,
+  MediaFitMode fit,
+) => (
+  canvas: canvas,
+  standing: (picture) => _standsAt(reference, fit, picture, canvas),
+);
 
 /// The cels every use of a reference is rasterized into a position apiece
 /// ([ProjectImportDoors.rasterizeReferenceFrames]): the bank the uses
@@ -381,129 +405,130 @@ class ProjectImportDoors {
       path,
       onRead: onReading,
     );
-    final allFrames = await decodeImageFrames(bytes);
-    if (allFrames.isEmpty) {
-      return false;
-    }
-    // IN/OUT on a multi-frame source: only the chosen span becomes cels.
-    // The frames outside it are disposed HERE rather than left to the
-    // finally block, which only knows about the ones that were kept.
-    final kept = KeptSpan(
-      length: allFrames.length,
-      inFrame: inFrame,
-      outFrame: outFrame,
-    );
-    final decoded = allFrames.sublist(kept.first, kept.last + 1);
-    for (var index = 0; index < allFrames.length; index += 1) {
-      if (index < kept.first || index > kept.last) {
-        allFrames[index].picture.dispose();
-      }
-    }
-    final first = decoded.first.picture;
-    final arrival = gate.withAFileOf(first.size);
-    final source = arrival.source;
-    // The file where the user keeps it — what the pool points at, kept
-    // inside or not. A carried one's bytes are held as well, before it
-    // lands ([MediaPool.holdCarriedBytes]); carrying stopped being the
-    // save's business on 2026-08-30.
-    final identity = readMediaIdentity(source);
-
-    final cutId = arrival.cutId;
-    final stillDuration = arrival.stillDuration(lengthFrames: lengthFrames);
-    // Frames on a row are that row's own pixels (「셀에 떨어뜨리면 항상
-    // 굽기」) — baked, whatever was asked.
-    final reference = rasterize || spot is RowFramesSpot
-        ? null
-        : placedReference(source, first.size, arrival.canvasSize, fit);
-
-    final names = placedNamesOf(
-      source,
-      name: arrival.displayName,
-      pictures: allFrames.length,
-      mark: mark,
-      letters:
-          letters ?? _project.repository.requireProject().labelWords.letters,
-    );
-    final Layer layer;
-    final List<PlannedCelBake> bakes;
-    final List<MediaAsset> assets;
-    // A drop on a row's frames takes every picture as frames: a still is
-    // ONE cell there (「한 장이면 한 칸」), not a hold over the cut.
-    if (placesAStill(
-      decoded.length,
-      pictureKind,
-      ontoFrames: spot is RowFramesSpot,
-    )) {
-      final plan = planStillImageLayer(
-        sourceFile: source,
-        displayName: names.row,
-        frameName: names.frame,
-        cutId: cutId,
-        duration: stillDuration,
-        reference: reference,
-        mint: arrival.mint,
-        identity: identity,
-        carried: copyIntoProject,
-        sourcePath: sourcePath,
-        picture: kept.first,
-      );
-      layer = plan.layer;
-      bakes = plan.bakes;
-      assets = plan.assets;
-    } else {
-      // Animated (GIF): frames become cels with duplicate folding; the
-      // fingerprint is each frame's print.
-      final fingerprints = <Object?>[];
-      for (final frame in decoded) {
-        fingerprints.add(await printOf(frame.picture));
-      }
-      final plan = planSequenceLayer(
-        sourceFiles: List<String>.filled(decoded.length, source),
-        frameFingerprints: fingerprints,
-        displayName: names.row,
-        frameNames: switch (names.frame) {
-          final frame? => [frame],
-          null => null,
-        },
-        cutId: cutId,
-        mint: arrival.mint,
-        reference: reference,
-        identity: identity,
-        carried: copyIntoProject,
-        sourcePath: sourcePath,
-        firstPicture: kept.first,
-        frameCount: allFrames.length,
-      );
-      layer = plan.layer;
-      bakes = plan.bakes;
-      assets = plan.assets;
-    }
-
-    await _pool.holdCarriedBytes(assets, onProgress: onCarrying);
-    final landed = _landing.land(
-      [layer],
-      arrival: arrival,
-      duration: decoded.length > 1 ? _sequenceLength(layer) : stillDuration,
-      assets: assets,
-    );
-    if (landed == null) {
-      for (final frame in decoded) {
-        frame.picture.dispose();
-      }
-      return false;
-    }
-    // 🔑 AFTER the registration. The bytes were read to decode them, so the
-    // hash costs no I/O. A registered file is one that can go missing and
-    // have to be found again — `A1.png` repeats in every cut folder on a
-    // real drive — and a baked one is not registered (F-282-Q6).
-    if (assets.isNotEmpty) {
-      _fingerprints.rememberMediaFingerprint(source, bytes);
-    }
-
-    // Bake pixels AFTER the structure exists (keys resolve the owner
-    // track through the inserted cut). Duplicate folding compresses the
-    // bake list, so every bake names its SOURCE frame index.
+    final frames = await openImageFrames(bytes);
+    // The first kept picture, read for its size, till it is asked for.
+    CelPicture? first;
     try {
+      if (frames.count == 0) {
+        return false;
+      }
+      // IN/OUT on a multi-frame source: only the chosen span becomes cels.
+      final kept = KeptSpan(
+        length: frames.count,
+        inFrame: inFrame,
+        outFrame: outFrame,
+      );
+      final size = (first = (await frames.at(kept.first)).picture).size;
+      Future<CelPicture> pictureAt(int index) async {
+        if (first case final picture? when index == 0) {
+          first = null;
+          return picture;
+        }
+        return (await frames.at(kept.first + index)).picture;
+      }
+
+      final arrival = gate.withAFileOf(size);
+      final source = arrival.source;
+      // The file where the user keeps it — what the pool points at, kept
+      // inside or not. A carried one's bytes are held as well, before it
+      // lands ([MediaPool.holdCarriedBytes]); carrying stopped being the
+      // save's business on 2026-08-30.
+      final identity = readMediaIdentity(source);
+
+      final cutId = arrival.cutId;
+      final stillDuration = arrival.stillDuration(lengthFrames: lengthFrames);
+      // Frames on a row are that row's own pixels (「셀에 떨어뜨리면 항상
+      // 굽기」) — baked, whatever was asked.
+      final reference = rasterize || spot is RowFramesSpot
+          ? null
+          : placedReference(source, size, arrival.canvasSize, fit);
+
+      final names = placedNamesOf(
+        source,
+        name: arrival.displayName,
+        pictures: frames.count,
+        mark: mark,
+        letters:
+            letters ?? _project.repository.requireProject().labelWords.letters,
+      );
+      final Layer layer;
+      final List<PlannedCelBake> bakes;
+      final List<MediaAsset> assets;
+      _EachRead? read;
+      // A drop on a row's frames takes every picture as frames: a still is
+      // ONE cell there (「한 장이면 한 칸」), not a hold over the cut.
+      if (placesAStill(
+        kept.count,
+        pictureKind,
+        ontoFrames: spot is RowFramesSpot,
+      )) {
+        final plan = planStillImageLayer(
+          sourceFile: source,
+          displayName: names.row,
+          frameName: names.frame,
+          cutId: cutId,
+          duration: stillDuration,
+          reference: reference,
+          mint: arrival.mint,
+          identity: identity,
+          carried: copyIntoProject,
+          sourcePath: sourcePath,
+          picture: kept.first,
+        );
+        layer = plan.layer;
+        bakes = plan.bakes;
+        assets = plan.assets;
+      } else {
+        // Animated (GIF): frames become cels with duplicate folding; the
+        // fingerprint is each frame's print.
+        read = await _readEach(
+          kept.count,
+          pictureAt,
+          laidOn: _laidOn(arrival.canvasSize, reference, fit),
+        );
+        final plan = planSequenceLayer(
+          sourceFiles: List<String>.filled(kept.count, source),
+          frameFingerprints: read.prints,
+          displayName: names.row,
+          frameNames: switch (names.frame) {
+            final frame? => [frame],
+            null => null,
+          },
+          cutId: cutId,
+          mint: arrival.mint,
+          reference: reference,
+          identity: identity,
+          carried: copyIntoProject,
+          sourcePath: sourcePath,
+          firstPicture: kept.first,
+          frameCount: frames.count,
+        );
+        layer = plan.layer;
+        bakes = plan.bakes;
+        assets = plan.assets;
+      }
+
+      await _pool.holdCarriedBytes(assets, onProgress: onCarrying);
+      final landed = _landing.land(
+        [layer],
+        arrival: arrival,
+        duration: kept.count > 1 ? _sequenceLength(layer) : stillDuration,
+        assets: assets,
+      );
+      if (landed == null) {
+        return false;
+      }
+      // 🔑 AFTER the registration. The bytes were read to decode them, so
+      // the hash costs no I/O. A registered file is one that can go missing
+      // and have to be found again — `A1.png` repeats in every cut folder on
+      // a real drive — and a baked one is not registered (F-282-Q6).
+      if (assets.isNotEmpty) {
+        _fingerprints.rememberMediaFingerprint(source, bytes);
+      }
+
+      // Bake pixels AFTER the structure exists (keys resolve the owner
+      // track through the inserted cut). Duplicate folding compresses the
+      // bake list, so every bake names its SOURCE frame index.
       await _bakeLandedCels(
         cutId,
         layer,
@@ -511,15 +536,15 @@ class ProjectImportDoors {
         rowId: _rowOf(spot),
         picturedPanels: landed.picturedPanels,
         standing: _standingFor(reference, fit),
+        made: (bake) => read?.cels.remove(bake.sourceFrameIndex),
         pictureOf: (bake, _) async =>
-            _pictureOf(decoded[bake.sourceFrameIndex].picture, owned: false),
+            _pictureOf(await pictureAt(bake.sourceFrameIndex), owned: true),
       );
+      return true;
     } finally {
-      for (final frame in decoded) {
-        frame.picture.dispose();
-      }
+      first?.dispose();
+      frames.dispose();
     }
-    return true;
   }
 
   /// A NUMBERED RUN of pictures — `1` · `2` · `3`, `A1` · `A2` … of one
@@ -540,7 +565,7 @@ class ProjectImportDoors {
   /// ([ImportLanded]).
   ///
   /// Its files are read [picturesAtOnce] at a time, told to [onReadProgress]
-  /// — each once, for the fold and for the cel it becomes ([_readRun]) — and
+  /// — each once, for the fold and for the cel it becomes ([_readEach]) — and
   /// the cels laid once the row has landed, told to [onRenderProgress]. What
   /// a run of full-page scans has made waits in memory only as far as the
   /// drawings have room; a picture past it is read again as it is laid.
@@ -582,12 +607,12 @@ class ProjectImportDoors {
     if (read == null) {
       return false;
     }
-    final arrival = read.arrival;
+    final (:arrival, :each) = read;
     final plan = planSequenceLayer(
       sourceFiles: sources,
       frameFingerprints: eachItsOwn
           ? List.filled(files.length, null)
-          : read.prints,
+          : each.prints,
       displayName: name,
       cutId: arrival.cutId,
       mint: arrival.mint,
@@ -608,7 +633,7 @@ class ProjectImportDoors {
       plan.bakes,
       rowId: _rowOf(spot),
       standing: _atTheFit(settings.fit),
-      made: (bake) => read.cels.remove(bake.sourceFrameIndex),
+      made: (bake) => each.cels.remove(bake.sourceFrameIndex),
       pictureOf: (bake, _) => _ownedStillOf(bake.sourceFile),
       atOnce: picturesAtOnce,
       onProgress: onRenderProgress,
@@ -727,18 +752,9 @@ class ProjectImportDoors {
     return cels;
   }
 
-  /// What the fold reads of each of [sources]' pictures ([printOf]), and the
-  /// cels they make at [fit] in the cut they arrive in, by their places — off
-  /// one read of each, [picturesAtOnce] at a time, told to [onRead] as `done`
-  /// of `total` once it is; null when one does not read. The arrival is
-  /// [gate]'s, a NEW cut made at the first picture's size, as a still's is.
-  ///
-  /// 🚨NO MORE CELS THAN THE STORE WOULD HOLD: they wait here for the row they
-  /// are cels of, in the room the drawings have left ([BrushFrameStore
-  /// .hotCelByteBudget]) — as they would there once landed. One past it is
-  /// read for the fold alone, and again as it is baked ([_ownedStillOf]).
-  /// ⛔Not put in the store before the row is there: a cel's key is read
-  /// through its cut's links, and a run that does not read lands nothing.
+  /// Each of [sources]' pictures read ([_readEach]) at [fit] in the cut they
+  /// arrive in, and that arrival — [gate]'s, a NEW cut made at the first
+  /// picture's size, as a still's is; null when one does not read.
   ///
   /// ↩️One file was decoded at a time (🗣️F-679: the import's 「임포트하는
   /// 중」 stood at 0% through it). ↩️And each was let go of once it was
@@ -748,7 +764,7 @@ class ProjectImportDoors {
   /// ↩️Each one's bytes were fingerprinted on the way, for the pool entry
   /// each file was — the run registers nothing now (F-282-Q6), and a
   /// fingerprint is how a REGISTERED file is found again.
-  Future<_RunRead?> _readRun(
+  Future<({ImportArrival arrival, _EachRead each})?> _readRun(
     List<String> sources, {
     required ImportArrival gate,
     required MediaFitMode fit,
@@ -759,63 +775,97 @@ class ProjectImportDoors {
       return null;
     }
     final arrival = gate.withAFileOf(first.size);
-    final laidOn = (canvas: arrival.canvasSize, fit: fit);
+    try {
+      final each = await _readEach(
+        sources.length,
+        (index) async => index == 0
+            ? first
+            : await _stillOf(sources[index]) ??
+                  (throw StateError('${sources[index]} does not read')),
+        laidOn: _laidOn(arrival.canvasSize, null, fit),
+        onRead: onRead,
+      );
+      return (arrival: arrival, each: each);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// What the fold reads of each of [count] pictures ([printOf]), and the
+  /// cels they make [laidOn] a cut, by their places — off one read of each,
+  /// [picturesAtOnce] at a time, told to [onRead] as `done` of `total` once
+  /// it is. The first that does not read is thrown, once none is being read
+  /// any more.
+  ///
+  /// 🚨ONE READ FOR EVERY DOOR THAT FOLDS — a numbered run's files, asked for
+  /// by their paths, and an animation's frames, by their places in the file
+  /// ([ImageFrames]). ↩️The animation's was a loop of its own till
+  /// 2026-12-30: every frame decoded and held, printed one after another,
+  /// and read back once more for its cel.
+  ///
+  /// 🚨NO MORE CELS THAN THE STORE WOULD HOLD: they wait here for the row they
+  /// are cels of, in the room the drawings have left ([BrushFrameStore
+  /// .hotCelByteBudget]) — as they would there once landed. One past it is
+  /// read for the fold alone, and again as it is baked ([_bakeLandedCels]).
+  /// ⛔Not put in the store before the row is there: a cel's key is read
+  /// through its cut's links, and a run that does not read lands nothing.
+  Future<_EachRead> _readEach(
+    int count,
+    Future<CelPicture> Function(int index) pictureAt, {
+    required _LaidOn laidOn,
+    void Function(int done, int total)? onRead,
+  }) async {
     final store = _renderCaches.brushFrameStore;
-    final prints = List<Object?>.filled(sources.length, null);
+    final prints = List<Object?>.filled(count, null);
     final cels = <int, BitmapSurface>{};
     var held = 0;
     var read = 0;
-    final unread = await Turns(picturesAtOnce)
-        .eachAsItLands<int, ({PicturePrint print, BitmapSurface? cel})?>(
-          [for (var index = 0; index < sources.length; index += 1) index],
+    await Turns(picturesAtOnce)
+        .eachAsItLands<int, ({PicturePrint print, BitmapSurface? cel})>(
+          [for (var index = 0; index < count; index += 1) index],
           decoded: (index) async => _readOnce(
-            index == 0 ? first : await _stillOf(sources[index]),
+            await pictureAt(index),
             store.hotBakedBytes + held < store.hotCelByteBudget ? laidOn : null,
           ),
           landed: (index, picture) async {
-            if (picture == null) {
-              return true;
-            }
             prints[index] = picture.print;
             if (picture.cel case final cel?) {
               cels[index] = cel;
               held += cel.keptTileBytes;
             }
             read += 1;
-            onRead?.call(read, sources.length);
+            onRead?.call(read, count);
             return false;
           },
         );
-    return unread ? null : (arrival: arrival, prints: prints, cels: cels);
+    return (prints: prints, cels: cels);
   }
 
-  /// What the fold reads of [still], and the cel it makes [laidOn] a cut where
-  /// it is laid — null when it does not read. [still] is let go of.
-  static Future<({PicturePrint print, BitmapSurface? cel})?> _readOnce(
-    CelPicture? still,
-    ({CanvasSize canvas, MediaFitMode fit})? laidOn,
+  /// What the fold reads of [picture], and the cel it makes [laidOn] a cut
+  /// where it is laid. [picture] is let go of.
+  static Future<({PicturePrint print, BitmapSurface? cel})> _readOnce(
+    CelPicture picture,
+    _LaidOn? laidOn,
   ) async {
-    if (still == null) {
-      return null;
-    }
     try {
       // A picture held off the engine is read here, not at its decode.
       return laidOn == null
-          ? (print: await printOf(still), cel: null)
+          ? (print: await printOf(picture), cel: null)
           : await layAndPrintCelPicture(
-              picture: still,
+              picture: picture,
               canvas: laidOn.canvas,
-              placement: fitPlacement(still.size, laidOn.canvas, laidOn.fit),
+              placement: picturePlacement(
+                laidOn.standing(picture.size),
+                picture.size,
+              ),
             );
-    } on Object {
-      return null;
     } finally {
-      still.dispose();
+      picture.dispose();
     }
   }
 
   /// A cel's picture to bake, read from its file — a run's again, where its
-  /// one read made no cel of it ([_readRun]).
+  /// one read made no cel of it ([_readEach]).
   Future<_BakePicture> _ownedStillOf(String path) async {
     final still = await _stillOf(path);
     if (still == null) {
@@ -1936,22 +1986,19 @@ class ProjectImportDoors {
               close: document.dispose,
             );
     }
-    final List<DecodedImageFrame> frames;
+    final ImageFrames frames;
     try {
-      frames = await decodeImageFrames(
+      frames = await openImageFrames(
         await readHeldMediaBytes(_holdBytes, reference.assetPath),
       );
     } on Object {
       return null;
     }
     return (
-      count: frames.length,
-      at: (index) async => _pictureOf(frames[index].picture, owned: false),
-      close: () async {
-        for (final frame in frames) {
-          frame.picture.dispose();
-        }
-      },
+      count: frames.count,
+      at: (index) async =>
+          _pictureOf((await frames.at(index)).picture, owned: true),
+      close: () async => frames.dispose(),
     );
   }
 
@@ -2224,8 +2271,9 @@ class ProjectImportDoors {
   /// takes with it — so it is put in the store, no step of its own — or,
   /// where the cel was there before, [lay]'s to put on it.
   ///
-  /// The ones [made] already — a run's, off the read it was folded by
-  /// ([_readRun]) — land as they are, together ([landImportedCels]).
+  /// The ones [made] already — a run's or an animation's, off the read it
+  /// was folded by ([_readEach]) — land as they are, together
+  /// ([landImportedCels]).
   ///
   /// With [onFailed], a bake that throws leaves its cel empty and is
   /// reported, and the rest go on: the structure is already committed, and
@@ -2325,7 +2373,7 @@ class ProjectImportDoors {
     _changes.notifyChanged();
   }
 
-  /// How many pictures of a run are read at once ([_readRun]), and of the
+  /// How many pictures of a run are read at once ([_readEach]), and of the
   /// ones read again baked ([_bakeLandedCels]) — the machine's workers, at most
   /// [_picturesCeiling]. Settable for a measurement.
   ///

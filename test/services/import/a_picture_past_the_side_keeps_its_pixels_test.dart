@@ -19,7 +19,6 @@ import 'package:anicel/src/services/import/cel_picture.dart';
 import 'package:anicel/src/services/import/media_import_planner.dart';
 import 'package:anicel/src/services/import/psd_expand_import.dart';
 import 'package:anicel/src/services/import/raster_cel_import.dart';
-import 'package:anicel/src/services/media/animated_png_writer.dart';
 import 'package:anicel/src/services/media/png_writing.dart'
     show pngChunk, pngRgba, pngSignature, pngUint32;
 import 'package:anicel/src/services/straight_rgba_image.dart';
@@ -27,7 +26,9 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
+import '../../helpers/animated_png.dart';
 import '../../helpers/engine_pixels.dart';
+import '../../helpers/every_frame_of.dart';
 import '../../helpers/psd_fixture.dart';
 import '../../helpers/temp_dir.dart';
 
@@ -134,8 +135,8 @@ void main() {
       Uint8List bmpOf(int width) =>
           img.encodeBmp(imageOf(patterned(width, 20), width, 20));
       await tester.runAsync(() async {
-        final past = await decodeImageFrames(bmpOf(100));
-        final at = await decodeImageFrames(bmpOf(64));
+        final past = await everyFrameOf(bmpOf(100));
+        final at = await everyFrameOf(bmpOf(64));
 
         expect(past.single.picture, isA<FilePicture>());
         expect(
@@ -147,14 +148,14 @@ void main() {
       });
     });
 
-    /// What [decodeImageFrames] holds of [bytes], frame for frame, against
+    /// What [everyFrameOf] holds of [bytes], frame for frame, against
     /// what the engine decodes of them.
     Future<void> readAsTheEngine(
       Uint8List bytes, {
       int colourSlack = 0,
     }) async {
       final theirs = await engineFrames(bytes);
-      final ours = await decodeImageFrames(bytes);
+      final ours = await everyFrameOf(bytes);
       expect(ours, hasLength(theirs.length));
       for (final (i, frame) in ours.indexed) {
         expect(frame.picture, isNot(isA<EnginePicture>()), reason: '$i');
@@ -377,7 +378,7 @@ void main() {
         second[i + 2] = 255 - second[i + 2];
       }
       final png = (await tester.runAsync(
-        () => encodeAnimatedPng(
+        () => animatedPngOf(
           width: 100,
           height: 20,
           frames: [
@@ -643,7 +644,7 @@ void main() {
     testWidgets('🎯its merged picture stays its file, at its own size, to be '
         'read where it is laid', (tester) async {
       await tester.runAsync(() async {
-        final frames = await decodeImageFrames(
+        final frames = await everyFrameOf(
           buildPsd(
             width: 100,
             height: 60,

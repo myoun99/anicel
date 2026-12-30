@@ -12,6 +12,8 @@ import 'package:anicel/src/native/qa_audio_resampler.dart' show resampleAudio;
 import 'package:anicel/src/services/audio/wav16_header.dart';
 import 'package:anicel/src/services/import/media_import_planner.dart'
     show ImportDestination;
+import 'package:anicel/src/services/media/animated_png_writer.dart'
+    show animatedPngPressesAtOnce;
 import 'package:anicel/src/services/pdf/pdf_render_service.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_file_settings.dart'
@@ -20,11 +22,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/decode_audio_file.dart';
 import '../../helpers/encoded_movie.dart';
+import '../../helpers/every_frame_of.dart';
 import '../../helpers/fake_pdf_document.dart';
+import '../../helpers/film_gif.dart';
 import '../../helpers/native_call_watch.dart';
 import '../../helpers/os_video_codec.dart';
 import '../../helpers/staged_carry.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/watched_engine_frames.dart';
 
 /// 🗣️유저 2026-09-11: 「자를때 원본 전체만 안들어가고 자른것만 안으로
 /// 들어가도록」 — answered 2026-09-23: Q1 「잘라낸 동영상으로 다시 인코딩」,
@@ -91,7 +96,8 @@ void main() {
   }
 
   testWidgets("🗣️decoder-reads-skip-the-percent: a GIF's cut tells how far "
-      'it has read the file, up to the whole (F-608-Q2)', (tester) async {
+      'it has read the file (F-608-Q2), then how far its frames are pressed, '
+      'up to the whole', (tester) async {
     final s = session();
     final gif = await tester.runAsync(() => writeGif('read.gif'));
     final heard = <double>[];
@@ -105,8 +111,53 @@ void main() {
       ),
     );
 
-    expect(heard, isNotEmpty);
-    expect(heard.last, 1);
+    // Two frames in a palette: each looked through, then each pressed.
+    final read = heard.where((fraction) => fraction <= 0.1).toList();
+    expect(read.last, 0.1, reason: 'the whole file read');
+    expect(heard.sublist(read.length), [
+      for (final step in [1, 2, 3, 4]) closeTo(0.1 + 0.9 * step / 4, 1e-9),
+    ]);
+  });
+
+  testWidgets('🚨its frames are read a turn at a time and let go of — none '
+      'past the span\'s end, and no more in hand than are pressed at once '
+      '(card an-animated-picture-is-unrolled-whole-as-it-comes-in)', (
+    tester,
+  ) async {
+    final s = session();
+    final path = inTemp('film.gif');
+    await tester.runAsync(
+      () => File(path).writeAsBytes(
+        filmGif([for (var n = 0; n < 12; n += 1) n]),
+      ),
+    );
+    final watched = WatchedEngineFrames();
+
+    final cut = await tester.runAsync(
+      () => s.trimmedPieces.cut(
+        path,
+        MediaAssetKind.image,
+        inFrame: 3,
+        outFrame: 7,
+      ),
+    );
+
+    expect(cut?.frames, 5);
+    expect(watched.decoded, 16, reason: 'eight for a palette, eight to press');
+    expect(watched.mostInHand, lessThanOrEqualTo(animatedPngPressesAtOnce));
+    expect(watched.inHand, 0);
+    final back = (await tester.runAsync(
+      () => everyFrameOf(File(cut!.path).readAsBytesSync()),
+    ))!;
+    for (final (index, (:picture, :duration)) in back.indexed) {
+      expect(
+        await tester.runAsync(picture.straightRgba),
+        filmGifPixels(3 + index),
+      );
+      expect(duration, const Duration(milliseconds: 100));
+      picture.dispose();
+    }
+    expect(back, hasLength(5));
   });
 
   testWidgets('🎯a trimmed GIF is carried as an APNG of only the frames it '

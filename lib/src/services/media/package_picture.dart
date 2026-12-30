@@ -5,7 +5,7 @@
 ///
 /// 🗣️유저 2026-12-06 (F-663): 「임포트되는파일 최대한 확장」. Every door that
 /// asks the engine's codec for a picture asks this when the codec refuses
-/// it — the import (`decodeImageFrames`), the viewer and the import
+/// it — the import (`openImageFrames`), the viewer and the import
 /// window's rows (`ImageViewerDocument`), a brush tip
 /// (`decodeBrushTipImage`). ⚠️What the engine reads stays the engine's:
 /// it turns a file's colours by its profile, and this reads none.

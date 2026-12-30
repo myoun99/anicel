@@ -49,8 +49,8 @@ import '../../services/cut_piece_lift.dart'
 import '../../services/cut_piece_stamp.dart' show buildCutPasteDab;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/media/viewer_document.dart' show cropStraightRgba;
-import '../../services/import/raster_cel_import.dart'
-    show decodeImageFrames, fitPose;
+import '../../services/import/image_frames.dart' show decodeStillPicture;
+import '../../services/import/raster_cel_import.dart' show fitPose;
 import '../../services/piece_landing.dart';
 import '../../services/project_lookup.dart' show cutWritingRow;
 import '../../services/selection_nudge.dart';
@@ -1139,10 +1139,9 @@ class PixelVerbs {
     PressedStep? lay;
     return (
       ahead: (report) async {
-        final frames = await decodeImageFrames(
+        final picture = (await decodeStillPicture(
           await OsClipboard.here.takePicture(),
-        );
-        final picture = frames.first.picture;
+        ))!;
         try {
           lay = canvasPictureStep(
             _standingOn(canvas, picture.size, await picture.straightRgba()),
@@ -1150,9 +1149,7 @@ class PixelVerbs {
             blend: blend,
           );
         } finally {
-          for (final frame in frames) {
-            frame.picture.dispose();
-          }
+          picture.dispose();
         }
         await lay?.ahead?.call(report);
       },

@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'dart:ui' show Size;
 
 import 'package:anicel/src/services/import/cel_picture.dart';
-import 'package:anicel/src/services/import/raster_cel_import.dart';
 import 'package:anicel/src/services/media/image_viewer_document.dart';
 import 'package:anicel/src/services/media/media_byte_source.dart';
 import 'package:anicel/src/services/media/package_picture.dart';
@@ -13,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
 import '../../helpers/a_picture_at_every_door.dart';
+import '../../helpers/every_frame_of.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🗣️유저 2026-12-06 (F-663): 「임포트되는파일 최대한 확장」. A picture the
@@ -91,7 +91,7 @@ void main() {
   }
 
   testWidgets('the import lays it, as its file says', (tester) async {
-    final frames = (await tester.runAsync(() => decodeImageFrames(tga())))!;
+    final frames = (await tester.runAsync(() => everyFrameOf(tga())))!;
     expect(frames, hasLength(1));
     final picture = frames.single.picture;
     try {
@@ -144,7 +144,7 @@ void main() {
   Future<bool> refused(WidgetTester tester, Uint8List bytes) async =>
       (await tester.runAsync(() async {
         try {
-          for (final frame in await decodeImageFrames(bytes)) {
+          for (final frame in await everyFrameOf(bytes)) {
             frame.picture.dispose();
           }
           return false;
@@ -178,7 +178,7 @@ void main() {
       for (var i = 0; i < 6; i += 1) ...[200, 60, 24],
     ]);
     expect(ppm[16], 24);
-    final frames = (await tester.runAsync(() => decodeImageFrames(ppm)))!;
+    final frames = (await tester.runAsync(() => everyFrameOf(ppm)))!;
     final picture = frames.single.picture;
     try {
       expect((picture.width, picture.height), (3, 2));

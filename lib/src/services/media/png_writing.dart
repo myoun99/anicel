@@ -1,5 +1,5 @@
 /// The pieces of every PNG this app writes itself: the animated piece a
-/// trimmed moving picture is carried as (`encodeAnimatedPng`) and the still
+/// trimmed moving picture is carried as (`writeAnimatedPng`) and the still
 /// an export writes without an alpha channel (F-335).
 ///
 /// ↩️The animated writer held them for itself, and the sRGB stamp framed its

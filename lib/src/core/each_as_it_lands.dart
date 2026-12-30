@@ -18,7 +18,9 @@ extension EachAsItLands on Turns {
   /// next. [landed] answers whether the walk stops — a stop is honoured
   /// after the item in hand — and once one has, nothing more is made, and
   /// what is still being made is handed to [giveBack] unlaid. Answers
-  /// whether it stopped.
+  /// whether it stopped. A throw stops it as an answer does, and is thrown
+  /// on once nothing is being made any more: whoever walked may let go of
+  /// what the items were made of.
   Future<bool> eachAsItLands<W, D>(
     Iterable<W> work, {
     required Future<D> Function(W item) decoded,
@@ -32,13 +34,18 @@ extension EachAsItLands on Turns {
           if (halted) {
             return;
           }
-          final made = await decoded(item);
-          if (halted) {
-            giveBack?.call(made);
-            return;
-          }
-          if (await landed(item, made)) {
+          try {
+            final made = await decoded(item);
+            if (halted) {
+              giveBack?.call(made);
+              return;
+            }
+            if (await landed(item, made)) {
+              halted = true;
+            }
+          } on Object {
             halted = true;
+            rethrow;
           }
         }),
     ]);

@@ -50,7 +50,7 @@ final class ImageViewerDocument implements ViewerDocument {
   /// 🚨A PHOTOSHOP DOCUMENT IS ASKED FOR FIRST, and opens as its composite
   /// ([StraightRgbaDocument.readPsd]): no platform codec reads one, and
   /// every image entry point asks ([readPsdComposite]'s note). 🪦The viewer
-  /// read its images through `decodeImageFrames`, which asks, until this
+  /// read its images through the import's reader, which asks, until this
   /// document replaced it (#1364, 2026-08-29) without asking — from then on
   /// the viewer's own picker offered a `.psd` the viewer could not open, and
   /// a PSD from the pool stamped nothing onto an envelope (found 2026-09-30,
@@ -209,7 +209,7 @@ final class ImageViewerDocument implements ViewerDocument {
   /// the file's head: nothing is decoded to count them.
   ///
   /// ⛔ONE count: the import's still-or-animation question
-  /// (`decodeImageFrames`) asks it here too.
+  /// (`openImageFrames`) asks it here too.
   static Future<int> picturesIn(ui.ImageDescriptor descriptor) async {
     final counting = await descriptor.instantiateCodec(
       targetWidth: 1,
