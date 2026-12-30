@@ -5,7 +5,7 @@ use super::lay_tests::{words, words_on};
 use super::tests::{frame as uploaded, frame_on, premultiplied, rig};
 use super::{Lay, Picture, Shown, Stack};
 use crate::kernels::shared::{gpu_engine_kernels_built_here, room};
-use crate::testing::{a_device_of_its_own, last_error};
+use crate::testing::{a_device_of_its_own, an_engine_of_its_own, last_error};
 
 /// 101 x 21 — past one group of 64 across, and no whole number of them.
 const PICTURE: Picture = Picture { width: 101, height: 21 };
@@ -50,6 +50,24 @@ fn a_frame_is_what_a_lay_of_each_picture_in_turn_leaves() {
             assert!(words(&made) == words(&by_turns), "{many} over {ground:x}");
         }
     }
+}
+
+// 🚨One pass puts a film's frame — its ground, an apron, the picture and
+// the veils —, and one past them is laid by one more.
+#[test]
+fn a_frame_of_three_pictures_is_one_pass() {
+    let engine = an_engine_of_its_own();
+    let (stack, lay) = (Stack::new(), Lay::new());
+    let four = Picture { width: 4, height: 4 };
+    let picture = frame_on(&engine, (4, 4), |_, _| RED);
+    let passes = |many: usize| {
+        let before = engine.queue.submits.kept_now().len();
+        stack.run(&engine, &lay, four, WHITE, &vec![(&picture, u16::MAX); many]).expect("a stack");
+        engine.queue.submits.kept_now()[before..].iter().map(|submit| submit.dispatches).collect::<Vec<_>>()
+    };
+
+    assert_eq!([0, 1, 3].map(passes), [[1]; 3]);
+    assert_eq!(passes(4), [1, 1]);
 }
 
 // Bottom up: the last of them is what shows, and one at half shows what is
