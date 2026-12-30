@@ -210,7 +210,7 @@ void main() {
     final (s, page) = await pumpContePaper(tester);
     await drop(
       tester,
-      await carry(tester, page, handle(tester, cel: 'A'), 1),
+      await carry(tester, page, handle(tester, cel: 'A'), 0.8),
     );
     final carried = panelsOf(s);
 
@@ -257,8 +257,9 @@ void main() {
       await carry(tester, page, handle(tester, cel: 'A'), 0.8),
     );
     expect(panelsOf(s).take(2), [('a', 0, 4, ''), ('a', 4, 4, '走る')]);
-    s.historyManager.undo();
+    s.undo();
     await tester.pumpAndSettle();
+    expect(panelsOf(s), film);
 
     await drop(
       tester,
