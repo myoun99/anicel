@@ -361,7 +361,7 @@ class BrushDab {
   /// 🚨★★★A DAB IS NOT A STAMP (F-725, 유저 2026-12-19: 「지금 5%고정이라
   /// 너무 점끼리 끊김」 · 「1%도 업계표준 1%가 아닐 가능성이 있다는점」). What
   /// changes along a stroke — its pressure, its way, the ground a mixing
-  /// brush picks up — is read a dab ([BrushDabInterpolator]), and the tip is
+  /// brush picks up — is read a dab ([BrushDabWalk]), and the tip is
   /// laid between two of them as close as the spacing says, by the engine
   /// (dab.wgsl `dab_source`). A brush that deals each dab its own tip or
   /// place has none: each of its dabs is one throw

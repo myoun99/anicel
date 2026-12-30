@@ -33,9 +33,9 @@ import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
-import 'package:anicel/src/services/brush_dab_interpolator.dart';
 import 'package:anicel/src/services/brush_preset_defaults.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
+import '../helpers/dabs_laid_along.dart';
 import '../helpers/surface_rgba_in_place.dart';
 
 /// Clip Studio's G펜 rows at size 10 and 50, measured 2026-10-01 by the same
@@ -114,19 +114,11 @@ BrushDab _gPen(
       antiAlias: step,
     );
 
-/// [first] to [last] laid by the interpolator the canvas uses at the
+/// [first] to [last] laid along as the canvas lays a pen's at the
 /// roster's finest spacing, resolved through the stamp cache and landed on
 /// an empty surface of [width] × [height].
 BitmapSurface _laid(BrushDab first, BrushDab last, int width, int height) {
-  final dabs = [
-    first,
-    ...const BrushDabInterpolator().interpolate(
-      previous: first,
-      nextRaw: last,
-      firstSequence: 1,
-      spacingRatio: 0.01,
-    ),
-  ];
+  final dabs = dabsLaidAlong([first, last], spacingRatio: 0.01);
   return materializeBrushDabSequenceOnBitmapSurface(
     surface: BitmapSurface(
       canvasSize: CanvasSize(width: width, height: height),

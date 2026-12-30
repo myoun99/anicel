@@ -33,7 +33,7 @@ class BrushSecondStroke {
     this._view,
     this._tip,
     this._dynamics,
-    this._interpolator,
+    this._walk,
   );
 
   /// The second stroke [shape]'s strokes draw, or null when it has no
@@ -53,7 +53,10 @@ class BrushSecondStroke {
         settings: BrushEditCanvasInputSettings.fromShape(placement),
         random: random,
       ),
-      BrushDabInterpolator.of(placement),
+      BrushDabWalk(
+        BrushDabInterpolator.of(placement),
+        spacingOf: (_) => math.max(shape.dualSpacing, BrushShape.minSpacing),
+      ),
     );
   }
 
@@ -61,14 +64,14 @@ class BrushSecondStroke {
   final BrushDualView _view;
   final BrushTipMask _tip;
   final BrushStrokeDynamics _dynamics;
-  final BrushDabInterpolator _interpolator;
+  final BrushDabWalk _walk;
 
   /// Whether the second stroke turns on the stroke's direction, as
   /// [BrushStrokeDynamics.readsDirection] says of the first: a press waits
   /// for it either way.
   bool get readsDirection => _dynamics.readsDirection;
 
-  /// The second tip's dab before the next — where the walk stands.
+  /// The second tip's dab before the next, which that one grows from.
   BrushDab? _previous;
 
   /// The second tip's dabs along [path], numbered from [firstSequence] — a
@@ -82,11 +85,9 @@ class BrushSecondStroke {
   }) {
     final laid = <BrushDab>[];
     for (final dab in path) {
-      final along = _interpolator.interpolate(
-        previous: _previous,
-        nextRaw: _secondOf(dab),
+      final along = _walk.to(
+        _secondOf(dab),
         firstSequence: firstSequence + laid.length,
-        spacingRatio: math.max(_shape.dualSpacing, BrushShape.minSpacing),
       );
       if (along.isEmpty) {
         continue;

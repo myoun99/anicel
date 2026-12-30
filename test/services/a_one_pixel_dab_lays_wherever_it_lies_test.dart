@@ -19,9 +19,9 @@ import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
-import 'package:anicel/src/services/brush_dab_interpolator.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
 import '../helpers/a_dab_laid_alone.dart';
+import '../helpers/dabs_laid_along.dart';
 import '../helpers/surface_rgba_in_place.dart';
 
 BrushDab _dab(
@@ -83,16 +83,12 @@ void main() {
   test('🚨a one-pixel line neither beads nor drops out, wherever it lies',
       () {
     for (final phase in [0.0, 0.25, 0.5, 0.75]) {
-      final first = _dab(4, 30 + phase);
-      final alpha = _alpha([
-        first,
-        ...const BrushDabInterpolator().interpolate(
-          previous: first,
-          nextRaw: _dab(60, 30 + phase),
-          firstSequence: 1,
+      final alpha = _alpha(
+        dabsLaidAlong(
+          [_dab(4, 30 + phase), _dab(60, 30 + phase)],
           spacingRatio: 0.01,
         ),
-      ]);
+      );
       final columns = [
         for (var x = 10; x < 54; x += 1)
           [
