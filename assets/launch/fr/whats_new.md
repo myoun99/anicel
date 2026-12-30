@@ -74,6 +74,42 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - **Les vidéos s'exportent plus vite** — L'export est environ un dixième plus rapide (Surface Pro 11), et l'écran saccade moins pendant ce temps.
 - **Les PNG numérotés s'exportent plus vite** — Plusieurs images d'une suite sont traitées à la fois (Surface Pro 11, 24 images lourdes en 1920×1080 : 5 à 6 s → 1,2 à 1,6 s).
 
+## Réactivité du pinceau
+
+Plus le nombre est petit, plus le trait suit votre stylet de près. (1.0.1 → 1.0.2)
+
+**Surface Pro 11 (Windows · ○Hz)**
+
+- Papier blanc : ○ → ○ ms
+- Calque flouté : ○ → ○ ms
+- Plan aux nombreux calques : ○ → ○ ms
+
+**PC de bureau Windows (○Hz)**
+
+- Papier blanc : ○ → ○ ms
+- Calque flouté : ○ → ○ ms
+- Plan aux nombreux calques : ○ → ○ ms
+
+**Galaxy Tab ○ (Android · ○Hz)**
+
+- Papier blanc : ○ → ○ ms
+- Calque flouté : ○ → ○ ms
+- Plan aux nombreux calques : ○ → ○ ms
+
+**iPad ○ (○Hz)**
+
+- Papier blanc : ○ → ○ ms
+- Calque flouté : ○ → ○ ms
+- Plan aux nombreux calques : ○ → ○ ms
+
+**Mac ○ (○Hz)**
+
+- Papier blanc : ○ → ○ ms
+- Calque flouté : ○ → ○ ms
+- Plan aux nombreux calques : ○ → ○ ms
+
+Sur chaque appareil, le même trait a été tracé automatiquement et chronométré.
+
 ## Améliorations
 
 - **« Correction colorimétrique » et « Métamorphose de couleurs » choisissent ensemble les couleurs qui se ressemblent à l'œil** — Avant, choisir le rouge d'un manteau pouvait changer aussi la peau, et tourner une couleur changeait sa luminosité. Maintenant, les couleurs qui se ressemblent sont choisies ensemble, et une couleur tournée garde sa luminosité. Les mêmes valeurs choisissent une autre étendue : dans les projets faits avec une version précédente, vérifiez « Tolérance » et « Tolérance de teinte ». « Teinte » donne des rouges et des bleus un peu plus sombres et des verts un peu plus clairs, et le « Contour progressif du masque » d'un « Masque » s'étend un peu moins. Là où un « Cache par piste » est réglé sur « Découper par luminance », les rouges et les bleus laissent voir un peu moins, et les verts un peu plus.

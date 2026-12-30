@@ -32,8 +32,9 @@
 /// thing of one platform is chosen beside those all share.
 ///
 /// ⛔NOTHING IS CUT TO FIT. A head the what's new does not say, four items
-/// on some platform or eight, a language too long for Google Play: each
-/// stops this ([kRefused]) with nothing written, and is said.
+/// on some platform or eight, a language too long for Google Play, a number
+/// still to come ([kNumberToCome]): each stops this ([kRefused]) with nothing
+/// written, and is said.
 library;
 
 import 'dart:io';
@@ -67,6 +68,13 @@ const kMostHighlights = 7;
 /// the three. The App Store takes 4000 and Partner Center 1500, and all three
 /// are told the same.
 const kStoreNotesLimit = 500;
+
+/// What a what's new writes where a number is still to be measured.
+///
+/// 관제 2026-12-30 (the-news-says-how-much-quicker): how fast the brush
+/// answers is measured on the build that goes out, so its place is written
+/// first — and no version is submitted, nor its news landed, with one empty.
+const kNumberToCome = '○';
 
 /// The exit code of notes that were refused, and of none chosen yet.
 const kRefused = 65;
@@ -252,6 +260,12 @@ StoreNotes notesOf(
   final places = placesOf(chosen, sections[kHighlightsLanguage]!);
   final refused = <String>{};
   final notes = StoreNotes();
+  for (final MapEntry(key: language, value: text) in whatsNews.entries) {
+    final toCome = kNumberToCome.allMatches(text).length;
+    if (toCome > 0) {
+      refused.add("$language's what's new has $toCome numbers still to come");
+    }
+  }
   for (final MapEntry(key: language, value: own) in sections.entries) {
     if (shapeOf(language) != shapeOf(kHighlightsLanguage)) {
       refused.add(

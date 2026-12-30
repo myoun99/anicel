@@ -64,10 +64,14 @@ enum WhatsNewPlatform {
 
   /// [part]'s lines without the items of other platforms, and whether it had
   /// any item and has one still. An item runs to the next one or to a blank
-  /// line.
+  /// line. A part under another platform's own name ([_nameOver]) is told
+  /// nothing of.
   ({List<String> told, bool hadItems, bool tellsOne}) _toldOfPart(
     List<String> part,
   ) {
+    if (!tells(_nameOver(part))) {
+      return (told: const [], hadItems: true, tellsOne: false);
+    }
     final told = <String>[];
     var hadItems = false;
     var tellsOne = false;
@@ -123,6 +127,15 @@ List<List<String>> _partsOf(List<String> section) {
   }
   return parts;
 }
+
+/// The name [part]'s items stand under: its first line, where that is bold
+/// from end to end — a device's, over what was measured on it —, else none.
+///
+/// ⚖️Not any line that leads to items: one that says what we heard may name a
+/// platform, and what it leads to be told on every one.
+String _nameOver(List<String> part) =>
+    RegExp(r'^\*\*([^*]+)\*\*$').firstMatch(part.firstOrNull ?? '')?.group(1) ??
+    '';
 
 /// The heading each language's what's-new sets over what changed because
 /// someone wrote to us.

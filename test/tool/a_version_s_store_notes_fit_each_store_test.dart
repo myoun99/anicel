@@ -88,6 +88,19 @@ void main() {
     ]);
   });
 
+  test('⛔a number still to come stops the notes, chosen or not, in whichever '
+      'language it is', () {
+    const toCome = "en's what's new has 2 numbers still to come";
+    expect(
+      () => made(
+        everywhere,
+        en: english.replaceFirst('— Nine.', '— ○ → ○ms.'),
+      ),
+      refusedFor(toCome),
+    );
+    expect(() => made(everywhere), returnsNormally);
+  });
+
   test('what is chosen is a head a line, under words that open on #', () {
     expect(
       chosenHeads('# how to\r\n\r\n셋째\r\n  # indented\r\n아홉째 \r\n'),

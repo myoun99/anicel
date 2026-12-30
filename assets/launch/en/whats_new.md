@@ -74,6 +74,42 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **Movies export faster** — The export is about a tenth faster (Surface Pro 11), and the screen stutters less while it runs.
 - **Numbered PNGs export faster** — Several of a run are processed at once (Surface Pro 11, 24 pictures of 1920×1080 with large files: 5 to 6 s down to 1.2 to 1.6 s).
 
+## Brush response
+
+The smaller the number, the closer the line follows your pen. (1.0.1 → 1.0.2)
+
+**Surface Pro 11 (Windows · ○Hz)**
+
+- Blank paper: ○ → ○ms
+- A layer with a blur: ○ → ○ms
+- A cut with many layers: ○ → ○ms
+
+**Windows desktop (○Hz)**
+
+- Blank paper: ○ → ○ms
+- A layer with a blur: ○ → ○ms
+- A cut with many layers: ○ → ○ms
+
+**Galaxy Tab ○ (Android · ○Hz)**
+
+- Blank paper: ○ → ○ms
+- A layer with a blur: ○ → ○ms
+- A cut with many layers: ○ → ○ms
+
+**iPad ○ (○Hz)**
+
+- Blank paper: ○ → ○ms
+- A layer with a blur: ○ → ○ms
+- A cut with many layers: ○ → ○ms
+
+**Mac ○ (○Hz)**
+
+- Blank paper: ○ → ○ms
+- A layer with a blur: ○ → ○ms
+- A cut with many layers: ○ → ○ms
+
+On every device, the same line was drawn automatically and timed.
+
 ## Improved
 
 - **"Change Color" and "Change to Color" pick the colors that look alike** — Choosing the red of a coat could change the skin as well, and turning a color changed how bright it was. Now the colors that look alike are picked together, and turning a color keeps its brightness. The same values pick a different range, so please look over "Matching Tolerance" and "Hue Tolerance" in projects made in an earlier version. "Tint" comes out a little darker in reds and blues and a little lighter in greens, and "Mask Feather" of a "Mask" spreads a little less. Where a "Track matte" is set to "Cut by luminance", reds and blues let a little less through, and greens a little more.

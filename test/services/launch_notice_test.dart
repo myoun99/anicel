@@ -274,6 +274,43 @@ void main() {
       );
     });
 
+    // 🗣️유저 2026-12-30 (the-news-says-how-much-quicker): 「성능쪽은 되도록이면
+    // 플랫폼마다 차이있잖아. 그거도 측정하고 표기하면 좋겟는데」.
+    test('🎯what was measured on a device is told on its platform alone, and '
+        'where none was the words around it go too', () {
+      const measured = '## What\'s new\n\n## Brush response\n\n'
+          'The smaller, the closer.\n\n'
+          '**Surface Pro 11 (Windows · 120Hz)**\n\n'
+          '- Blank paper: 9 → 5ms\n- With a blur: 40 → 8ms\n\n'
+          '**Windows desktop (60Hz)**\n\n- Blank paper: 20 → 18ms\n\n'
+          '**iPad (120Hz)**\n\n- Blank paper: 12 → 7ms\n\n'
+          'Each drew the same line.\n\n'
+          '## Improved\n\n- **Masks** — Draw a shape.\n';
+      const improved = '## Improved\n\n- **Masks** — Draw a shape.\n';
+      expect(
+        WhatsNewPlatform.apple.toldOf(measured),
+        '## What\'s new\n\n## Brush response\n\n'
+        'The smaller, the closer.\n\n'
+        '**iPad (120Hz)**\n\n- Blank paper: 12 → 7ms\n\n'
+        'Each drew the same line.\n\n$improved',
+      );
+      expect(
+        WhatsNewPlatform.windows.toldOf(measured),
+        allOf(
+          contains('**Surface Pro 11 (Windows · 120Hz)**'),
+          contains('**Windows desktop (60Hz)**'),
+          isNot(contains('iPad')),
+        ),
+      );
+      for (final none in [WhatsNewPlatform.linux, WhatsNewPlatform.android]) {
+        expect(
+          none.toldOf(measured),
+          '## What\'s new\n\n$improved',
+          reason: none.name,
+        );
+      }
+    });
+
     test('⛔no language\'s own text leaves a platform a line that leads to '
         'nothing', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
@@ -281,19 +318,15 @@ void main() {
         final file = (await rootBundle.loadString(
           LaunchNoticeSection.whatsNew.assetIn(language),
         )).replaceAll('\r\n', '\n');
+        final leading = _linesOverItems(file);
+        expect(leading, isNotEmpty, reason: '⛔premise: ${language.name}');
         for (final platform in WhatsNewPlatform.values) {
-          final lines = [
-            for (final line in platform.toldOf(file).split('\n'))
-              if (line.trim().isNotEmpty) line,
-          ];
-          for (final (index, line) in lines.indexed) {
-            if (RegExp('^(- |## | )').hasMatch(line)) continue;
-            expect(
-              lines.elementAtOrNull(index + 1),
-              startsWith('- '),
-              reason: '${language.name} · ${platform.name}: $line',
-            );
-          }
+          final told = platform.toldOf(file);
+          expect(
+            _linesOverItems(told),
+            leading.where(told.split('\n').contains),
+            reason: '${language.name} · ${platform.name}',
+          );
         }
       }
     });
@@ -383,4 +416,19 @@ void main() {
       }
     }
   });
+}
+
+/// The lines of [text] that stand right over an item, but for a heading and
+/// another item's own.
+List<String> _linesOverItems(String text) {
+  final lines = [
+    for (final line in text.split('\n'))
+      if (line.trim().isNotEmpty) line,
+  ];
+  return [
+    for (final (index, line) in lines.indexed)
+      if (!RegExp('^(- |## | )').hasMatch(line) &&
+          (lines.elementAtOrNull(index + 1)?.startsWith('- ') ?? false))
+        line,
+  ];
 }
