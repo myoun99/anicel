@@ -64,7 +64,6 @@ void main() {
           width: 60,
           height: 40,
         ).pasteboardAt(PasteboardReach.none),
-        alpha: 1,
         tileSize: 20,
       ),
     )!;
@@ -127,7 +126,6 @@ void main() {
           width: 2 * gpuTileSide,
           height: 64,
         ).pasteboardAt(PasteboardReach.none),
-        alpha: 1,
         tileSize: gpuTileSide,
       ),
     );

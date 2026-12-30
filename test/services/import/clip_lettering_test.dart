@@ -51,7 +51,6 @@ void main() {
   ({List<ClipCelText> texts, List<ImportWarning> warnings}) read(
     ClipLayer layer, {
     double resolution = 72,
-    double alpha = 1,
   }) {
     final warnings = <ImportWarning>[];
     final texts = clipCelTextsOf(
@@ -59,7 +58,6 @@ void main() {
       resolution: resolution,
       name: 'words',
       warnings: warnings,
-      alpha: alpha,
     );
     return (texts: texts, warnings: warnings);
   }
@@ -1121,7 +1119,7 @@ void main() {
     });
   });
 
-  test('at an opacity, every letter\'s colour is that faint', () {
+  test('every letter is opaque in its colour, its run\'s own or the text\'s', () {
     final result = read(
       textLayer([
         lettering(
@@ -1142,7 +1140,6 @@ void main() {
           ),
         ),
       ]),
-      alpha: 0.5,
     );
 
     expect(
@@ -1150,7 +1147,7 @@ void main() {
         for (final span in result.texts.single.content.spans)
           span.style.color,
       ],
-      [0x80000000, 0x80FFFFFF],
+      [0xFF000000, 0xFFFFFFFF],
     );
   });
 

@@ -20,7 +20,6 @@ import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cel_text.dart';
 import '../../models/cut.dart';
-import '../../models/frame_id.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/media_asset.dart' show normalizedMediaPath;
 import '../../models/pasteboard_bounds.dart';
@@ -630,7 +629,6 @@ final class ClipImportDoor {
       left: left,
       top: top,
       wall: item.wall,
-      alpha: item.bake.alpha,
       tileSize: defaultCelTileSize,
     );
     final ClipCelBake(:source, :texts) = item.bake;
@@ -805,7 +803,7 @@ final class ClipImportDoor {
   BrushFrameKey _keyOf(_ClipWork item) => _project.brushFrameKeyForCut(
     item.cut,
     item.bake.layerId,
-    PictureId.first(item.bake.frameId),
+    item.bake.picture,
   );
 
   List<ImportWarning> _unreadable(ClipCelBake bake, String detail) => _of(
@@ -827,7 +825,7 @@ final class ClipImportDoor {
     [
       DrawingNotice(
         layerId: bake.layerId,
-        frameId: bake.frameId,
+        frameId: bake.picture.cel,
         warning: warning,
         namedBy: namedBy,
       ),

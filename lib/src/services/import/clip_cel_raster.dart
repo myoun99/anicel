@@ -117,20 +117,17 @@ typedef ClipStoredMask = ({
 });
 
 /// Where a picture is baked: its top-left on a cel behind [wall] — the
-/// pasteboard of the store the cel is laid in — in tiles of [tileSize], its
-/// alpha times [alpha]: the bake that keeps a fainter cel fainter.
+/// pasteboard of the store the cel is laid in — in tiles of [tileSize].
 typedef ClipCelTarget = ({
   int left,
   int top,
   PasteboardWall wall,
-  double alpha,
   int tileSize,
 });
 
-/// The picture [attribute] and [blocks] store, through [mask] and at
-/// [target]'s alpha, laid as a cel on [target] — or null for a picture that
-/// is not colour: a grey or monochrome layer, which this reader does not
-/// turn into colour.
+/// The picture [attribute] and [blocks] store, through [mask], laid as a cel
+/// on [target] — or null for a picture that is not colour: a grey or
+/// monochrome layer, which this reader does not turn into colour.
 ///
 /// Pure, so it runs on a worker: the byte lists are all it is given.
 AnicelLaidCel? clipCelLaid(
@@ -152,7 +149,7 @@ AnicelLaidCel? clipCelLaid(
 }
 
 /// The picture [shape] and [blocks] store laid on [target]'s cel through
-/// [mask] and at its alpha, a row at a time as the blocks hand them on
+/// [mask], a row at a time as the blocks hand them on
 /// ([clipRgbaRows]): the part of it inside the cel's pasteboard wall, cut
 /// into the cel's tiles by the cutter every picture a file holds is cut by
 /// ([TileCutter]). What falls past the wall is not laid, and a tile with no
@@ -208,27 +205,22 @@ AnicelLaidCel _laidBehindWall(
         if (mask != null) {
           applyMaskToAlphaRow(pixels, left: on.left, top: top, mask: mask);
         }
-        _atAlpha(pixels, target.alpha);
+        _clearedWhereNothingIs(pixels);
         row(top - on.top, pixels);
       });
     }),
   );
 }
 
-/// [pixels]' alpha at [alpha], in place — the bake that keeps a fainter cel
-/// fainter. A pixel it leaves with none is no pixel at all: clear, so a tile
-/// of only such pixels is dropped as one the picture left clear.
-void _atAlpha(Uint8List pixels, double alpha) {
+/// Each of [pixels] with no alpha made no pixel at all, in place: clear, so a
+/// tile of only such pixels is dropped as one the picture left clear.
+void _clearedWhereNothingIs(Uint8List pixels) {
   for (var i = 0; i < pixels.length; i += 4) {
-    final a = (pixels[i + 3] * alpha).round();
-    if (a == 0) {
+    if (pixels[i + 3] == 0) {
       pixels
         ..[i] = 0
         ..[i + 1] = 0
-        ..[i + 2] = 0
-        ..[i + 3] = 0;
-    } else {
-      pixels[i + 3] = a;
+        ..[i + 2] = 0;
     }
   }
 }

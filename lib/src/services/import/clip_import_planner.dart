@@ -21,29 +21,20 @@
 /// * **A layer a clip moves moves by its row's transform** — a folder, an
 ///   animation folder or a picture, keyed as CLIP STUDIO keys it (유저
 ///   10-14, test4: 「카메라 없이 레이어의 트랜스폼 키 움직임」 — [_OwnMove]).
-/// * **An animation folder is always a folder row** (Q7) holding a BASE row
-///   — the top layer of every cel (Q2: 「맨 위 레이어가 기준」), one cel per
-///   CLIP STUDIO cel, named as there — and BELOW it the attach rows the
-///   cels' other layers make, synced to the base, named `A-1`, `A-2` … as
-///   the app names them: a layer whose name another cel wears stands in that
-///   name's row, any other by its place from the top ([_Planner._lined]).
-///   Hidden layers come too (Q3: 「모든 레이어를 가져오는게 목표」), lined up
-///   the same way with their eyes off, in the animation folder with the
-///   rest. ↩️They stood in a folder of their own, named in the program
-///   language — a folder the file never had (유저 10-09: 「이 숨김이라는
-///   폴더는 뭐지? … 레이어 구조든 폴더구조든 뭐든 최대한 구조적으론 원본
-///   그대로를 원해」).
-/// * **The look is kept by baking** (Q5, answered twice — the second: 「그림에
-///   구워 넣는다(행은 100%)」, 「그냥 불투명도 낮은건 그냥 낮은채로
-///   구워버려서 더이상 진해지지 못하는거 받아들기게 … 최대한 보기 같은걸
-///   원한다」): a cel's row stands at 100%, and every cel's picture is baked
-///   at its own opacity — what CLIP STUDIO showed, and no fainter cel can be
-///   made strong again by its row. ↩️The row first took its strongest cel's
-///   opacity and baked the others by the difference: the same first look,
-///   but a row that was not at 100%, and a 10% rough that a row could raise.
-///   A blend cannot be baked, so a line of cels that blends two ways is two
-///   rows — and one shown in some cels and hidden in others, as a row has
-///   one eye (「법 통일」).
+/// * **An animation folder is always a folder row** (Q7) holding the row of
+///   its cels, one cel per CLIP STUDIO cel, named as there.
+/// * **A cel holds its layers as CLIP STUDIO's does** (유저 2026-12-29:
+///   「이너레이어 구현되면 클튜 임포트도 이너레이어로 하면 되보이고. 그럼
+///   이너레이어에도 폴더 존재할수있게하고?」): each layer and folder in the
+///   order it stands, with its name, eye, opacity, blend, clip and colour,
+///   the hidden with the rest (Q3: 「모든 레이어를 가져오는게 목표」) — and
+///   the cel laid as the layer or the folder that it is there
+///   ([_Planner._layersOf]).
+///   ↩️Until a cel held layers they stood in rows: the top one of every cel
+///   in the base's (Q2), the others in attach rows under it, lined up by
+///   name or by place across the cels (유저 10-09), each at the opacity it
+///   had baked into its picture, for a row has one (Q5) — and a folder's
+///   opacity and blend handed to each layer in it, a clip lost.
 /// * A layer outside the cels is an image row (「단일그림은 … 그에 대응하는
 ///   이미지레이어로」) — unless some timeline shows it on PART of a cut
 ///   only: then it is an animation row holding its one picture where it
@@ -65,15 +56,11 @@ library;
 import 'dart:collection';
 import 'dart:math' as math;
 
-import '../../core/neighbour_pairs.dart';
-import '../../models/attached_layer_resolve.dart'
-    show attachedLayerNameAmong, attachedMirrorCelId;
-import '../../models/attached_mode.dart';
-import '../../models/attached_placement.dart';
 import '../../models/audio_clip.dart';
 import '../../models/camera_pose.dart';
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cel_layers.dart';
 import '../../models/covering_image_normalize.dart';
 import '../../models/cut.dart';
 import '../../models/cut_camera.dart';
@@ -171,18 +158,17 @@ final class ClipCelBake {
   const ClipCelBake({
     required this.cutId,
     required this.layerId,
-    required this.frameId,
+    required this.picture,
     required this.source,
     required this.label,
-    required this.alpha,
     this.texts = const [],
   });
 
-  /// The cel's address — the CANONICAL member's, the first cut's row, which
-  /// keys the one bank every 겸용 cut shares.
+  /// The picture's address — the CANONICAL member's, the first cut's row,
+  /// which keys the one bank every 겸용 cut shares.
   final CutId cutId;
   final LayerId layerId;
-  final FrameId frameId;
+  final PictureId picture;
 
   /// The layer whose picture this is — its render, or the original of a
   /// dropped picture, standing where it stands.
@@ -194,14 +180,8 @@ final class ClipCelBake {
   /// (`A / 3`).
   final String label;
 
-  /// What the picture's alpha is multiplied by: the layer's own opacity
-  /// times its folders' in the cel — its row stands at 100% (Q5 — 「낮은채로
-  /// 구워버려서」).
-  final double alpha;
-
-  /// A text layer's texts, set as the app's at [alpha] — what the cel is
-  /// made of, the pictures CLIP STUDIO drew of them to read. None for every
-  /// other layer.
+  /// A text layer's texts, set as the app's — what the picture is made of,
+  /// the ones CLIP STUDIO drew of them to read. None for every other layer.
   final List<ClipCelText> texts;
 }
 
@@ -294,8 +274,7 @@ ClipImportPlan planClipImport({
     },
     canvas: CanvasSize(width: document.width, height: document.height),
   )
-    ..walk(document.root, null, const [])
-    ..nameAttachRows();
+    ..walk(document.root, null, const []);
   final camera = _shootingCamera(document);
   final cuts = [
     for (var i = 0; i < views.length; i += 1)
@@ -310,17 +289,15 @@ ClipImportPlan planClipImport({
       ClipCelBake(
         cutId: cutIds.first,
         layerId: layerId,
-        frameId: bake.frameId,
+        picture: bake.picture,
         source: bake.source,
         label: bake.label,
-        alpha: bake.alpha,
         texts: bake.source.kind == ClipLayerKind.lettering
             ? clipCelTextsOf(
                 bake.source,
                 resolution: document.resolution,
                 name: bake.label,
                 warnings: said,
-                alpha: bake.alpha,
               )
             : const [],
       ),
@@ -329,7 +306,7 @@ ClipImportPlan planClipImport({
       for (final warning in said)
         DrawingNotice(
           layerId: layerId,
-          frameId: bake.frameId,
+          frameId: bake.picture.cel,
           warning: warning,
         ),
     ]);
@@ -575,18 +552,15 @@ final class _PictureRow extends _Row {
   }
 }
 
-/// An animation folder's base: one cel per CLIP STUDIO cel, timed by each
-/// cut's own timeline.
-final class _BaseRow extends _Row {
-  _BaseRow(
+/// The row of an animation folder's cels: one per CLIP STUDIO cel, timed by
+/// each cut's own timeline.
+final class _CelRow extends _Row {
+  _CelRow(
     super.parent,
     super.ids, {
     required this.folder,
     required this.folders,
     required this.bank,
-    required this.blend,
-    required this.visible,
-    required this.color,
   });
 
   final ClipLayer folder;
@@ -596,14 +570,6 @@ final class _BaseRow extends _Row {
 
   /// One cel per CLIP STUDIO cel, named as there.
   final List<Frame> bank;
-  final LayerBlendMode blend;
-
-  /// The eye of the top layers it holds — off where most cels' top layer
-  /// is hidden.
-  final bool visible;
-
-  /// The colour those layers show in ([_Leaf.color]).
-  final LayerColor? color;
 
   @override
   String get name => folder.name;
@@ -615,9 +581,6 @@ final class _BaseRow extends _Row {
       name: name,
       frames: bank,
       timeline: _exposures(view),
-      blendMode: blend,
-      isVisible: visible,
-      layerColor: color,
       kind: LayerKind.animation,
       folderId: parent?.ids[cut],
     ),
@@ -672,136 +635,31 @@ final class _BaseRow extends _Row {
   }
 }
 
-/// A line of the cels' other layers — below the base, synced to it: one
-/// mirror cel per base cel, the always-mirror shape
-/// (`cutWithReconciledAttachedMirrors`) made here rather than by the first
-/// write.
-final class _AttachRow extends _Row {
-  _AttachRow(
-    super.parent,
-    super.ids, {
-    required this.base,
-    required this.blend,
-    required this.visible,
-    required this.color,
-  });
+/// A cel on its way in.
+final class _CelComing {
+  _CelComing(this.where, this._bake);
 
-  final _BaseRow base;
-
-  /// Given once every row is planned ([_Planner.nameAttachRows]).
-  @override
-  late final String name;
-  final LayerBlendMode blend;
-
-  /// Off for a line of the cels' hidden layers.
-  final bool visible;
-
-  /// The colour its layers show in ([_Leaf.color]).
-  final LayerColor? color;
-
-  /// [frameId]'s mirror cel — under the canonical member's id, so every 겸용
-  /// cut names the same one (F-278).
-  FrameId mirrorOf(FrameId frameId) => attachedMirrorCelId(ids.first, frameId);
-
-  @override
-  Layer layerIn(int cut, _CutView view) => Layer(
-    id: ids[cut],
-    name: name,
-    frames: [
-      for (final cel in base.bank)
-        Frame(id: mirrorOf(cel.id), duration: 1),
-    ],
-    timeline: const {},
-    blendMode: blend,
-    isVisible: visible,
-    layerColor: color,
-    kind: LayerKind.animation,
-    // An attach row is born off the sheet (`addAttachedLayer`).
-    onTimesheet: false,
-    attachedToLayerId: base.ids[cut],
-    attachedPlacement: AttachedPlacement.below,
-    attachedMode: AttachedMode.synced,
-    baseFrameLinks: {for (final cel in base.bank) cel.id: mirrorOf(cel.id)},
-    folderId: parent?.ids[cut],
-  );
-}
-
-/// One layer of one cel, as the row it lands on sees it.
-final class _Leaf {
-  const _Leaf({
-    required this.layer,
-    required this.visible,
-    required this.opacity,
-    required this.blend,
-    required this.color,
-    required this.spread,
-    required this.where,
-  });
-
-  final ClipLayer layer;
-
-  /// Its animation folder and cel, as a warning names it (`A / 3`).
+  /// Its animation folder and it, as a warning names it (`A / 3`).
   final String where;
 
-  /// Its own eye and every folder's between it and the cel's top.
-  final bool visible;
+  /// Told each of its pictures, by the number of the layer it is.
+  final void Function(int number, ClipLayer source, String where) _bake;
 
-  /// Its own opacity times every folder's in the cel, 0 … 1.
-  final double opacity;
-  final LayerBlendMode blend;
+  /// How many of its layers have come.
+  int made = 0;
 
-  /// The colour it shows in: its own, through that of every folder between
-  /// it and the cel's top ([LayerColor.shownIn]) — exact however the layers
-  /// of a folder overlap, the colour keeping what each covers.
-  final LayerColor? color;
-
-  /// Whether a folder's opacity or blend inside the cel was handed down to
-  /// it — exact for a layer alone, and only where layers overlap can it
-  /// look different.
-  final bool spread;
-}
-
-/// What lines a cel's layer up with other cels' layers: a [name] another
-/// cel's layer wears too — the [index]th layer of that name in its cel —
-/// or, with no [name], its [index]th place from the top.
-typedef _LineKey = ({String? name, int index});
-
-/// The base's key: every cel's top shown layer (Q2).
-const _LineKey _top = (name: null, index: 0);
-
-/// The cels of one line — a key, a blend and a colour — on their way to one
-/// row.
-final class _Line {
-  _Line(this.key, this.blend, this.visible, this.color);
-
-  final _LineKey key;
-  final LayerBlendMode blend;
-
-  /// Its layers' colour ([_Leaf.color]) — one to a row, as its blend is.
-  final LayerColor? color;
-
-  /// Its layers' eye. A row has one eye as it has one blend, so a key whose
-  /// layers are shown in some cels and hidden in others is two lines — the
-  /// blend's law, not a rule of the hidden layers' own.
-  final bool visible;
-
-  /// Each with the cel it is in, by the cel's place in the bank, and its
-  /// place from the top in that cel.
-  final leaves = <(int, _Leaf, int)>[];
-
-  /// How high its layers stand, on average.
-  double get height =>
-      leaves.fold(0, (sum, leaf) => sum + leaf.$3) / leaves.length;
+  /// The number of [layer], the next of them: the lowest is the first.
+  int numbered(ClipLayer layer) {
+    made += 1;
+    if (layer.hasPicture) {
+      _bake(made, layer, where);
+    }
+    return made;
+  }
 }
 
 /// What the planner bakes, before the cuts are made.
-typedef _Bake = ({
-  _Row row,
-  FrameId frameId,
-  ClipLayer source,
-  String label,
-  double alpha,
-});
+typedef _Bake = ({_Row row, PictureId picture, ClipLayer source, String label});
 
 final class _Planner {
   _Planner({
@@ -836,10 +694,6 @@ final class _Planner {
   /// The sound layers the walk meets, which play on each cut's SE rows.
   final _SoundRows sounds;
 
-  /// The attach rows as they were made: each animation folder's from the
-  /// top.
-  final _attaches = <_AttachRow>[];
-
   /// Layers whose blend was already said to have no equivalent.
   final _blendsSaid = <int>{};
 
@@ -872,29 +726,6 @@ final class _Planner {
       drawnFrameCount: view.duration,
     );
     return camera == null ? cut : cut.copyWith(camera: camera);
-  }
-
-  /// Names every attach row as the app names one it adds below its base —
-  /// `A-1`, `A-2` …, the first no row wears ([attachedLayerNameAmong]) —
-  /// once every row is planned, so a name the file itself uses is passed
-  /// over. 유저 10-09: 「레이어이름은 들쭉날쭉하니까 무시해도되. 그래서 그냥
-  /// 우리방식대로 A라는 기준레이어랑 A-1 이런식으로 해줘」 — the cels' layers'
-  /// own names differ cel to cel (measured on the samples). ↩️They were
-  /// `A-2`, `A-3` from the top, MoArt's form — a second naming rule beside
-  /// the app's own.
-  void nameAttachRows() {
-    final used = {
-      for (final row in rows)
-        if (row is! _AttachRow) row.name,
-    };
-    for (final row in _attaches) {
-      row.name = attachedLayerNameAmong(
-        row.base.name,
-        used,
-        AttachedPlacement.below,
-      );
-      used.add(row.name);
-    }
   }
 
   /// Plans [folder]'s children, bottom to top, into [parent]; [folders] are
@@ -1016,10 +847,9 @@ final class _Planner {
     if (layer.hasPicture) {
       bakes.add((
         row: row,
-        frameId: frame.id,
+        picture: PictureId.first(frame.id),
         source: layer,
         label: layer.name,
-        alpha: 1,
       ));
     }
   }
@@ -1030,201 +860,137 @@ final class _Planner {
     List<ClipLayer> folders,
   ) {
     final folderRow = _folderRowOf(folder, parent);
-    final cels = _placedCels(folder);
-    final leaves = [for (final cel in cels) _leavesOf(cel, folder)];
-    final (:lines, :crossed) = _lined(leaves);
-    // The base is the line most top layers stand in — the first of the top
-    // lines, which nothing stands above. A folder whose cels hold no layer
-    // still has its base, empty.
-    final baseLine = lines.firstOrNull?.key == _top ? lines.removeAt(0) : null;
-    final baseIds = _ids();
-    final base = _BaseRow(
+    final ids = _ids();
+    final bank = <Frame>[];
+    final row = _CelRow(
       folderRow,
-      baseIds,
+      ids,
       folder: folder,
       folders: folders,
-      bank: [
-        for (final cel in cels)
-          Frame(
-            id: mint.nextFrameId(baseIds.first),
-            duration: 1,
-            name: cel.name,
+      bank: bank,
+    );
+    for (final cel in _placedCels(folder)) {
+      final id = mint.nextFrameId(ids.first);
+      bank.add(
+        Frame(
+          id: id,
+          duration: 1,
+          name: cel.name,
+          layers: _layersOf(
+            cel,
+            folder,
+            _CelComing('${folder.name} / ${cel.name}', (number, source, where) {
+              bakes.add((
+                row: row,
+                picture: PictureId.at(id, number),
+                source: source,
+                label: where,
+              ));
+            }),
           ),
-      ],
-      blend: baseLine?.blend ?? LayerBlendMode.normal,
-      visible: baseLine?.visible ?? true,
-      color: baseLine?.color,
-    );
-    if (baseLine != null) {
-      _bake(base, baseLine, (cel) => base.bank[cel].id);
-    }
-    final attaches = [
-      for (final line in lines) _attachRowOf(base, line, folderRow),
-    ];
-    _attaches.addAll(attaches);
-    // Bottom first: the attach rows from the lowest line up, the base, and
-    // the folder row over them all.
-    rows.addAll([...attaches.reversed, base, folderRow]);
-    _sayAboutCels(folder, cels, leaves);
-    _sayCount(
-      'clipLineOrder',
-      '{name}: in {count} cels two layers stand in the other order than in '
-      'CLIP STUDIO — where they overlap they can look different.',
-      folder.name,
-      crossed,
-    );
-  }
-
-  /// [line]'s row in [parent] below [base] — its pictures baked in, its
-  /// name given once every row is planned ([nameAttachRows]).
-  _AttachRow _attachRowOf(_BaseRow base, _Line line, _FolderRow parent) {
-    final row = _AttachRow(
-      parent,
-      _ids(),
-      base: base,
-      blend: line.blend,
-      visible: line.visible,
-      color: line.color,
-    );
-    _bake(row, line, (cel) => row.mirrorOf(base.bank[cel].id));
-    return row;
-  }
-
-  /// [cels]' layers — each cel's from the top — in lines, the lines from
-  /// the top, and how many cels' shown layers those lines [crossed].
-  ///
-  /// Each cel's top layer stands in the base's line whatever its name (Q2:
-  /// 「맨 위 레이어가 기준, 나머지는 기준 아래 어태치」). Below it — 유저 10-09:
-  /// 「클튜에서 같은이름 레이어면 최대한 같은 레이어에 묶는것 … 같은이름 있으면
-  /// 같은행 없으면 전처럼 위치관계기준」 — a layer whose name a layer of another
-  /// cel wears too stands in that name's line, and one whose name no other
-  /// cel wears by its place from the top. A key whose layers blend two ways,
-  /// show in two colours, or are shown in some cels and hidden in others, is
-  /// two lines: a row has one blend, one colour and one eye. ↩️Every layer
-  /// stood by its place alone, so one cel with an extra layer pushed its
-  /// same-named layers into other cels' rows (a 46-cel sample did) — and the hidden ones were counted
-  /// apart, a rule of their own (유저 10-09: 「숨긴레이어 이상한 규칙
-  /// 만들지말고 그냥 눈만 끄게하면되는거야」).
-  ({List<_Line> lines, int crossed}) _lined(List<List<_Leaf>> cels) {
-    // The cels each name — its nth layer of that name — stands in.
-    final wearers = <(String, int), Set<int>>{};
-    final named = [for (final cel in cels) _namedIn(cel)];
-    for (var cel = 0; cel < cels.length; cel += 1) {
-      for (final name in named[cel].nonNulls) {
-        (wearers[name] ??= {}).add(cel);
-      }
-    }
-    final lines = <(_LineKey, LayerBlendMode, bool, LayerColor?), _Line>{};
-    final stacks = <List<_Line>>[];
-    for (var cel = 0; cel < cels.length; cel += 1) {
-      final stack = <_Line>[];
-      for (var place = 0; place < cels[cel].length; place += 1) {
-        final leaf = cels[cel][place];
-        final name = named[cel][place];
-        final key = name != null && wearers[name]!.length > 1
-            ? (name: name.$1, index: name.$2)
-            : (name: null, index: place);
-        final line = lines.putIfAbsent(
-          (key, leaf.blend, leaf.visible, leaf.color),
-          () => _Line(key, leaf.blend, leaf.visible, leaf.color),
-        );
-        line.leaves.add((cel, leaf, place));
-        stack.add(line);
-      }
-      stacks.add(stack);
-    }
-    final ordered = _ordered(lines.values.toList(), stacks);
-    final at = {for (final (i, line) in ordered.indexed) line: i};
-    bool crosses(List<_Line> stack) {
-      final shown = [
-        for (final line in stack)
-          if (line.visible) at[line]!,
-      ];
-      return [
-        for (final (upper, lower) in neighbourPairs(shown)) upper > lower,
-      ].any((crossed) => crossed);
-    }
-
-    return (lines: ordered, crossed: stacks.where(crosses).length);
-  }
-
-  /// Each of [cel]'s layers below its top as its name and how many before
-  /// it in the cel wear that name — the top's null: only its place counts.
-  static List<(String, int)?> _namedIn(List<_Leaf> cel) {
-    final seen = <String, int>{};
-    return [
-      for (var place = 0; place < cel.length; place += 1)
-        if (place == 0)
-          null
-        else
-          (
-            cel[place].layer.name,
-            seen.update(
-              cel[place].layer.name,
-              (count) => count + 1,
-              ifAbsent: () => 0,
-            ),
-          ),
-    ];
-  }
-
-  /// [lines] from the top. A line comes once every line some cel stacks
-  /// right above it has come ([stacks]: each cel's lines, top to bottom), so
-  /// no cel's own order is crossed where the cels agree; of the lines free
-  /// to come — or of all left, where the cels disagree — the one whose
-  /// layers stand highest on average comes first, then the one more cels
-  /// stand in, then the one made first.
-  static List<_Line> _ordered(List<_Line> lines, List<List<_Line>> stacks) {
-    final above = {for (final line in lines) line: <_Line>{}};
-    for (final stack in stacks) {
-      for (final (upper, lower) in neighbourPairs(stack)) {
-        above[lower]!.add(upper);
-      }
-    }
-    final made = {for (final (i, line) in lines.indexed) line: i};
-    bool before(_Line a, _Line b) {
-      if (a.height != b.height) {
-        return a.height < b.height;
-      }
-      if (a.leaves.length != b.leaves.length) {
-        return a.leaves.length > b.leaves.length;
-      }
-      return made[a]! < made[b]!;
-    }
-
-    final left = [...lines];
-    final out = <_Line>[];
-    final done = <_Line>{};
-    while (left.isNotEmpty) {
-      final free = [
-        for (final line in left)
-          if (above[line]!.every(done.contains)) line,
-      ];
-      final next = (free.isEmpty ? left : free).reduce(
-        (a, b) => before(b, a) ? b : a,
+        ),
       );
-      out.add(next);
-      done.add(next);
-      left.remove(next);
     }
-    return out;
+    // Bottom first: the cels' row, and the folder row over it.
+    rows.addAll([row, folderRow]);
   }
 
-  /// Bakes [line]'s pictures into [row] — each at its own opacity, the row
-  /// at 100% (Q5).
-  void _bake(_Row row, _Line line, FrameId Function(int cel) frameOf) {
-    for (final (cel, leaf, _) in line.leaves) {
-      if (leaf.layer.hasPicture) {
-        bakes.add((
-          row: row,
-          frameId: frameOf(cel),
-          source: leaf.layer,
-          label: leaf.where,
-          alpha: leaf.opacity,
-        ));
-      }
-    }
+  /// What [cel] of [folder] holds, the lowest first, each layer told to
+  /// [coming] as it comes in.
+  ///
+  /// The cel is laid as [cel] is, which stands for it in CLIP STUDIO: a
+  /// folder of what it holds, or the one layer it holds, laid plainly in it.
+  CelLayers _layersOf(ClipLayer cel, ClipLayer folder, _CelComing coming) {
+    final nodes = cel.isFolder
+        ? _nodesOf(cel, coming)
+        : [?_layerOf(cel, coming)];
+    _sayClipLost(cel, coming.where);
+    final laying = _layingOfCel(cel, coming.where);
+    // CLIP STUDIO's normal folder keeps in it the blends of what it holds,
+    // where a cel laid normally lets them out: the folder stands in the cel
+    // then — but in an animation folder that keeps them.
+    final keepsBlends =
+        folder.composite == _passThrough &&
+        cel.isFolder &&
+        cel.composite != _passThrough &&
+        laying.blendMode == LayerBlendMode.normal &&
+        nodes.any(_blends);
+    return CelLayers(
+      nodes: [
+        if (keepsBlends) CelFolder(nodes: nodes, name: cel.name) else ...nodes,
+        // A cel has a layer to draw on, whatever of it stayed out.
+        if (coming.made == 0) CelLayer.first,
+      ],
+      laying: laying,
+    );
   }
+
+  List<CelLayerNode> _nodesOf(ClipLayer folder, _CelComing coming) {
+    final where = coming.where;
+    _sayNotApplied(folder, where);
+    return [
+      for (final child in folder.children)
+        if (child.isFolder)
+          CelFolder(
+            nodes: _nodesOf(child, coming),
+            name: child.name,
+            laying: _layingOf(child, where),
+            collapsed: child.isCollapsed,
+          )
+        else
+          ?_layerOf(
+            child,
+            coming,
+            name: child.name,
+            laying: _layingOf(child, where),
+          ),
+    ];
+  }
+
+  /// [layer] as a layer of the cel [coming] in — null for a kind that stays
+  /// out, which takes no number.
+  CelLayer? _layerOf(
+    ClipLayer layer,
+    _CelComing coming, {
+    String? name,
+    CelLaying laying = laidPlain,
+  }) => _comesIn(layer, coming.where)
+      ? CelLayer(number: coming.numbered(layer), name: name, laying: laying)
+      : null;
+
+  /// Whether [node] is laid on what lies under it another way than normally.
+  static bool _blends(CelLayerNode node) => switch (node) {
+    CelFolder(:final nodes)
+        when node.laying.blendMode == LayerBlendMode.passThrough =>
+      nodes.any(_blends),
+    _ => node.laying.blendMode != LayerBlendMode.normal,
+  };
+
+  /// How [cel] lays what it holds: as it stands in its animation folder, but
+  /// for its clip, which is said ([_sayClipLost]).
+  ///
+  /// A cel laid normally lets what it holds through to what lies under its
+  /// row, and passing through is no word of its own.
+  CelLaying _layingOfCel(ClipLayer cel, String where) {
+    final laying = _layingOf(cel, where);
+    return (
+      opacity: laying.opacity,
+      blendMode: laying.blendMode == LayerBlendMode.passThrough
+          ? LayerBlendMode.normal
+          : laying.blendMode,
+      isVisible: laying.isVisible,
+      clipsToBelow: false,
+      layerColor: laying.layerColor,
+    );
+  }
+
+  CelLaying _layingOf(ClipLayer layer, String where) => (
+    opacity: layer.opacity / _fullOpacity,
+    blendMode: _blendOf(layer, where),
+    isVisible: layer.isShown,
+    clipsToBelow: layer.clipped,
+    layerColor: layer.layerColor,
+  );
 
   /// [folder]'s cels some timeline places, in the order they first come —
   /// the cuts' order, then each one's frames.
@@ -1261,99 +1027,8 @@ final class _Planner {
     return [for (final name in placed) byName[name]!];
   }
 
-  /// [cel]'s layers, top to bottom — a folder inside it opened up, since
-  /// only the place from the top lines layers up across cels (their names
-  /// differ cel to cel).
-  List<_Leaf> _leavesOf(ClipLayer cel, ClipLayer folder) {
-    final where = '${folder.name} / ${cel.name}';
-    final out = <_Leaf>[];
-    void visit(ClipLayer layer, List<ClipLayer> chain) {
-      if (layer.isFolder) {
-        _sayNotApplied(layer, where);
-        _sayClipLost(layer, where);
-        for (final child in layer.children.reversed) {
-          visit(child, [...chain, layer]);
-        }
-        return;
-      }
-      // Left out before it takes a place, so the layers under it line up
-      // as if it were not there.
-      if (!_comesIn(layer, where)) {
-        return;
-      }
-      _sayClipLost(layer, where);
-      final own = _blendOf(layer, where);
-      var blend = own;
-      // An isolating folder decides how what it holds meets what lies
-      // under it: for a layer alone in it, the folder's blend IS the
-      // layer's, and the outermost one decides last. The cel's own folder
-      // is the exception when the animation folder isolates: one cel shows
-      // at a time, so the cel meets nothing but that folder's empty group,
-      // where every blend draws the same.
-      for (final inside in chain.reversed) {
-        if (inside.composite != _passThrough &&
-            !(identical(inside, cel) && folder.composite != _passThrough)) {
-          blend = _blendOf(inside, where);
-        }
-      }
-      out.add(
-        _Leaf(
-          layer: layer,
-          visible: layer.isShown && chain.every((inside) => inside.isShown),
-          opacity: chain.fold(
-            layer.opacity / _fullOpacity,
-            (value, inside) => value * inside.opacity / _fullOpacity,
-          ),
-          blend: blend,
-          color: chain.reversed.fold(
-            layer.layerColor,
-            (shown, inside) => switch (inside.layerColor) {
-              final over? => shown?.shownIn(over) ?? over,
-              null => shown,
-            },
-          ),
-          spread:
-              blend != own ||
-              chain.any((inside) => inside.opacity < _fullOpacity),
-          where: where,
-        ),
-      );
-    }
-
-    visit(cel, const []);
-    return out;
-  }
-
-  void _sayAboutCels(
-    ClipLayer folder,
-    List<ClipLayer> cels,
-    List<List<_Leaf>> leaves,
-  ) {
-    if (cels.any((cel) => cel.isFolder)) {
-      warnings.add(
-        ImportWarning(
-          'clipCelLayers',
-          '{name}: the layers inside its cels became rows — by their names '
-          'where cels share them, else by their place from the top; their '
-          'own names and folders are not kept.',
-          {'name': folder.name},
-        ),
-      );
-    }
-    _sayCount(
-      'clipSpread',
-      '{name}: in {count} cels a folder\'s opacity or blend went to each of '
-      'its layers — where those layers overlap they can look different.',
-      folder.name,
-      leaves
-          .where((cel) => cel.length > 1 && cel.any((leaf) => leaf.spread))
-          .length,
-    );
-  }
-
-  /// Names [layer], one inside a cel, by [name] when it is clipped to the
-  /// layer under it: a cel's layers come in as lines across the cels
-  /// ([_lined]), and a cel's clip is not carried onto them.
+  /// Names [cel] by [name] when it is clipped to the one under it: one cel
+  /// of a row shows at a time, and there is none under it to be cut by.
   void _sayClipLost(ClipLayer layer, String name) {
     if (layer.clipped) {
       warnings.add(clippingNotApplied(name));
@@ -1416,8 +1091,8 @@ final class _Planner {
   ///
   /// ↩️Clipped to the layer under it was one of them, until a row clipped
   /// (I-92): a folder and a layer outside every cel come in clipped as
-  /// they were ([_FolderRow.clips], [_PictureRow]). A layer inside a cel
-  /// still says it ([_sayClipLost]).
+  /// they were ([_FolderRow.clips], [_PictureRow]), and one inside a cel in
+  /// it ([_layersOf]). A cel's own is still said ([_sayClipLost]).
   void _sayNotApplied(ClipLayer layer, String name) {
     if (layer.effectsOn) {
       warnings.add(layerEffectsNotApplied(name));

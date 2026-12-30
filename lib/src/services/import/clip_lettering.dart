@@ -29,8 +29,8 @@ typedef ClipCelText = ({
 /// 들인다(앱의 글자로)」): what each says, in its faces, sizes, colours,
 /// weights, leans and lines, its paragraphs aligned and spaced as each is,
 /// written across or in columns, its frame turned, leaned and mirrored as
-/// it stands — at [alpha], the opacity its cel bakes it at — and what of
-/// its setting the app cannot keep said by [name] into [warnings].
+/// it stands — and what of its setting the app cannot keep said by [name]
+/// into [warnings].
 ///
 /// 🎯THE LOOK IS CLIP STUDIO'S OWN. The file keeps a picture of every text
 /// ([ClipLayer.textPictures]), and a plate is a text's picture wherever it
@@ -49,7 +49,6 @@ List<ClipCelText> clipCelTextsOf(
   required double resolution,
   required String name,
   required List<ImportWarning> warnings,
-  double alpha = 1,
 }) {
   final pictures = [...layer.textPictures];
   // Each thing said once a layer, however many of its texts it is true of.
@@ -80,7 +79,6 @@ List<ClipCelText> clipCelTextsOf(
         lettering.text,
         pointPixels: resolution / 72,
         layer: (x: layer.offsetX, y: layer.offsetY),
-        alpha: alpha,
       ),
       picture: at == null ? null : picture,
       left: layer.offsetX + (at?.x ?? setting.box.x0),
@@ -268,7 +266,7 @@ final class _ClipTextSetting {
   final int textAlign;
 
   /// What [text] says, set as this setting sets it on a layer whose
-  /// top-left stands at [layer] on the canvas, at [alpha].
+  /// top-left stands at [layer] on the canvas.
   ///
   /// [pointPixels] is how many canvas pixels a point is (the canvas's
   /// resolution ÷ 72).
@@ -276,7 +274,6 @@ final class _ClipTextSetting {
     String text, {
     required double pointPixels,
     required ({int x, int y}) layer,
-    required double alpha,
   }) {
     final size = points * pointPixels;
     final paragraphs = _paragraphsOf(text);
@@ -300,7 +297,7 @@ final class _ClipTextSetting {
     // on the canvas is.
     final turned = celTextTurnedAbout(
       CelTextContent(
-        spans: _spansOf(text, size, alpha),
+        spans: _spansOf(text, size),
         anchor: CanvasPoint(x: origin.x + x, y: origin.y + y),
         paragraphs: paragraphs,
         letterWidth: across > 0 && across.isFinite ? across / 100 : 1,
@@ -343,13 +340,13 @@ final class _ClipTextSetting {
 
   /// What [text] says, a letter at a time in its style — its run's, the
   /// setting's elsewhere, lined under and through where its stretches say
-  /// — [size] pixels tall at [alpha]. Its breaks are read as
+  /// — [size] pixels tall. Its breaks are read as
   /// [_paragraphRangesOf] reads them; the content joins what reads alike.
-  List<CelTextSpan> _spansOf(String text, double size, double alpha) {
+  List<CelTextSpan> _spansOf(String text, double size) {
     final base = TextLetterStyle(
       fontFamily: face,
       fontSize: size,
-      color: _faded(colour, alpha),
+      color: _whole(colour),
     );
     final styles = List<TextLetterStyle>.filled(text.length, base);
     for (final run in runs) {
@@ -358,7 +355,7 @@ final class _ClipTextSetting {
         fontSize: size * (run.scale ?? 100) / 100,
         bold: run.bold,
         italic: run.italic,
-        color: _faded(run.colour ?? colour, alpha),
+        color: _whole(run.colour ?? colour),
       );
       for (final i in _lettersOf(run.start, run.length, text.length)) {
         styles[i] = style;
@@ -676,9 +673,8 @@ Iterable<int> _lettersOf(int start, int length, int count) sync* {
   }
 }
 
-/// [rgb] at [alpha].
-int _faded(int rgb, double alpha) =>
-    ((0xFF * alpha).round().clamp(0, 0xFF) << 24) | (rgb & 0xFFFFFF);
+/// [rgb], opaque.
+int _whole(int rgb) => 0xFF000000 | (rgb & 0xFFFFFF);
 
 /// Parameters 12 · 35's alignment as the app's: 0 left, 1 right, 2 centred
 /// (F-370-Q4: the sample's right-aligned and centred texts, as clip_to_psd

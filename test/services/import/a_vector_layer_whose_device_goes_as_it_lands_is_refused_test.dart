@@ -38,7 +38,6 @@ void main() {
       CanvasSize(width: 64, height: 64),
       PasteboardReach.none,
     ),
-    alpha: 1.0,
     tileSize: 128,
   );
 
