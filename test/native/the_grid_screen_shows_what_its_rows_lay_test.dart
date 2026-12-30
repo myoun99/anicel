@@ -528,6 +528,116 @@ void main() {
     expect(surface.fingerprint(), fingerprintBytes(screenOf(laidWhole)));
   });
 
+  group('🚨a step the frame up holds waits for no lay (card eight-px-scroll-'
+      'sits-on-the-line)', () {
+    // Late by the bound always, and up by the frame after.
+    final bounds = <Duration>[];
+    var lays = 0;
+    setUp(() {
+      bounds.clear();
+      lays = 0;
+      debugOpenEngineScreen = (_, width, height) async {
+        surface = shownSurfaceOf(width, height);
+        surfaces.add(surface);
+        return ScreenTexture.debugOnSurface(
+          surface,
+          done: () {
+            lays += 1;
+            return Future.value();
+          },
+          doneWithin: (bound) {
+            bounds.add(bound);
+            return false;
+          },
+        );
+      };
+    });
+
+    Future<(_Row, ScrollController)> aStrip(WidgetTester tester) async {
+      aSmallView(tester);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final row = _Row(() => tile, drawsItself: true);
+      await tester.pumpWidget(
+        aGrid(row, scroll: scroll, content: 4000, long: 3900),
+      );
+      for (var frames = 0; frames < 4; frames += 1) {
+        await tester.pump();
+      }
+      expect(upIn(tester, row), isTrue, reason: '⛔premise: the row is up');
+      return (row, scroll);
+    }
+
+    testWidgets('🎯laid again with room to spare, its frame waits for '
+        'nothing and the row draws nothing itself', (tester) async {
+      final (row, scroll) = await aStrip(tester);
+      final (waited, laid, drawn) = (bounds.length, lays, row.drawnItself);
+
+      // 100 of the 156 device pixels the screen has past what is shown.
+      scroll.jumpTo(50);
+      await tester.pump();
+
+      expect(lays - laid, 1, reason: '⛔premise: the step was laid');
+      expect(bounds.length - waited, 0, reason: 'the frame up had it all');
+      expect(row.drawnItself - drawn, 0);
+    });
+
+    testWidgets('🎯the room lies ahead of the way it goes: steps longer than '
+        'half of it, one a frame, wait for nothing after the first', (
+      tester,
+    ) async {
+      final (row, scroll) = await aStrip(tester);
+      for (final (way, from) in [(1, 0.0), (-1, 1000.0)]) {
+        scroll.jumpTo(from + way * 100);
+        await tester.pump();
+        await tester.pump();
+        final (waited, laid, drawn) = (bounds.length, lays, row.drawnItself);
+        for (var step = 2; step <= 6; step += 1) {
+          // 200 device pixels of the 312 there are to spare.
+          scroll.jumpTo(from + way * 100 * step);
+          await tester.pump();
+        }
+        expect(lays - laid, 5, reason: '⛔premise: each step was laid');
+        expect(bounds.length - waited, 0, reason: 'going $way');
+        expect(row.drawnItself - drawn, 0, reason: 'going $way');
+      }
+    });
+
+    testWidgets('a step past what the frame up holds waits, as it did', (
+      tester,
+    ) async {
+      final (_, scroll) = await aStrip(tester);
+      final waited = bounds.length;
+
+      scroll.jumpTo(100);
+      await tester.pump();
+
+      expect(bounds.length - waited, 1);
+    });
+
+    testWidgets('🚨a row that lays less than it did is waited for, though it '
+        'draws nothing itself: the frame up shows it as it was (H121)', (
+      tester,
+    ) async {
+      final (row, scroll) = await aStrip(tester);
+      for (final to in [null, 50.0]) {
+        final (waited, drawn) = (bounds.length, row.drawnItself);
+        row.layFrom(
+          to == null ? null : const Rect.fromLTWH(0, 0, 60, 20),
+        );
+        if (to != null) {
+          scroll.jumpTo(to);
+        }
+        await tester.pump();
+        expect(bounds.length - waited, 1, reason: 'scrolled to $to');
+        if (to == null) {
+          expect(row.drawnItself - drawn, 0, reason: '⛔premise');
+        }
+        await tester.pump();
+      }
+    });
+  });
+
   testWidgets('🚨a scroll past what the screen holds while its frame is on '
       'the GPU shows the one up where it was laid — and lays where the row '
       'went once that one is up', (tester) async {

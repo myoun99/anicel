@@ -366,6 +366,21 @@ final class _GridScreen {
   /// finished last, where it was laid ([ScreenTexture.shownFor]).
   Rect? _laid;
 
+  /// The first lay of the rows as they are: any since holds them all, laid
+  /// again only for where the view went ([_RenderGridScreen._upHasTheView]).
+  int _laidAsTheyAre = 0;
+
+  /// Which way the last scroll along each axis took what the view shows of
+  /// the box: 1 on, -1 back, 0 where none has ([scrolled]).
+  Offset _way = Offset.zero;
+
+  /// [_way] once a move [along] [axis] is made.
+  Offset _wayAfter(Axis axis, double along) => switch (axis) {
+    _ when along == 0 => _way,
+    Axis.horizontal => Offset(along.sign, _way.dy),
+    Axis.vertical => Offset(_way.dx, along.sign),
+  };
+
   /// How many times the rows' tiles have been laid ([_RenderGridScreen
   /// ._layAt]) — each lay drawn for its count ([_LaidFor]), so the frame up
   /// tells which lay it shows.
@@ -418,6 +433,7 @@ final class _GridScreen {
   /// [axis], since the frame last laid out: the box asks again the rows the
   /// frame up will not hold ([_askRowsTheFrameUpLacks]).
   void scrolled(Axis axis, double along) {
+    _way = _wayAfter(axis, along);
     _turnToTheFrameAhead(axis, along);
     if (!_mayAskRows) {
       return;
@@ -741,15 +757,7 @@ class _RenderGridScreen extends RenderBox {
     final view = owner!.rootNode!;
     final toView = getTransformTo(view);
     final shown = _inView(toView, _shownRect());
-    // On the whole device pixels it was laid on, as the box's pixels took
-    // it off them ([_composited]).
-    final laid = MatrixUtils.transformRect(toView, up.at);
-    final window = Rect.fromLTRB(
-      laid.left.roundToDouble(),
-      laid.top.roundToDouble(),
-      laid.right.roundToDouble(),
-      laid.bottom.roundToDouble(),
-    );
+    final window = _laidOnPixels(toView, up);
     final slotToView = slot.getTransformTo(view);
     return (part) => _windowHolds(window, shown, _inView(slotToView, part));
   }
@@ -820,7 +828,7 @@ class _RenderGridScreen extends RenderBox {
     final shown = _inView(getTransformTo(view), _shownRect());
     return shown.isEmpty ||
         _holdsOn(
-          EngineScreenTexture.windowOf(_screen._texture!, shown),
+          _windowOf(_screen._texture!, shown),
           shown,
           slot,
           view,
@@ -880,9 +888,9 @@ class _RenderGridScreen extends RenderBox {
     final texture = screen._texture!;
     _askRowsAgain(texture, shown);
     final laid = screen._laid;
-    if (laid == null ||
-        !_has(MatrixUtils.transformRect(toView, laid), shown) ||
-        _aRowMoved()) {
+    final rowsChanged = laid == null || _aRowMoved();
+    if (rowsChanged ||
+        !_has(MatrixUtils.transformRect(toView, laid), shown, screen._way)) {
       // 🚨A LAY LETS GO OF THE FRAME LAID AHEAD ([_GridScreen._ahead]): it
       // was laid of the rows as they stood, where they stood, in a view as
       // big — and a row painted, one moved without painting (F-602), the
@@ -890,7 +898,10 @@ class _RenderGridScreen extends RenderBox {
       // are now. The one place it is let go of but its turn and its
       // screen's end ([_GridScreen.stop]).
       screen._letGoOfAhead();
-      final window = EngineScreenTexture.windowOf(texture, shown);
+      if (rowsChanged) {
+        screen._laidAsTheyAre = screen._laysMade + 1;
+      }
+      final window = _windowOf(texture, shown);
       final at = MatrixUtils.inverseTransformRect(toView, window);
       _layAt(
         window.topLeft,
@@ -898,6 +909,7 @@ class _RenderGridScreen extends RenderBox {
         appGpuGridKernels.kept.lay,
         owner!.rootNode!,
         drawnFor: at,
+        waits: !_upHasTheView(toView, shown),
       );
       screen._laid = at;
       if (screen._layUp == screen._laysMade) {
@@ -912,6 +924,40 @@ class _RenderGridScreen extends RenderBox {
       ),
       _ => null,
     };
+  }
+
+  /// Where the screen stands on [texture] around [shown], the most of its
+  /// room the [way] the view goes — as it last went ([_GridScreen._way])
+  /// where none is named.
+  Rect _windowOf(ScreenTexture texture, Rect shown, {Offset? way}) =>
+      EngineScreenTexture.windowOf(texture, shown, way: way ?? _screen._way);
+
+  /// Whether the frame up has all the view shows, of the rows as they are:
+  /// a lay made then is for the steps to come, and the scene shows the same
+  /// with it or without.
+  ///
+  /// 🚨NOTHING IS WAITED FOR THEN ([upWithin]) (card eight-px-scroll-sits-
+  /// on-the-line, 2026-12-30). 🔬A wheel over 24 rows at 8 px a frame, a
+  /// busy machine: 13 of the 15 frames past 16.7 ms had waited the whole
+  /// 4 ms for a lay the GPU was late with, and then drew the rows' strips
+  /// themselves (4.9 ms at the median).
+  bool _upHasTheView(Matrix4 toView, Rect shown) {
+    final up = _screen._up;
+    return up != null &&
+        up.lay >= _screen._laidAsTheyAre &&
+        _windowHolds(_laidOnPixels(toView, up), shown, shown);
+  }
+
+  /// Where [up] was laid, in the view: on the whole device pixels it was
+  /// laid on, as the box's pixels took it off them ([_composited]).
+  static Rect _laidOnPixels(Matrix4 toView, _LaidFor up) {
+    final laid = MatrixUtils.transformRect(toView, up.at);
+    return Rect.fromLTRB(
+      laid.left.roundToDouble(),
+      laid.top.roundToDouble(),
+      laid.right.roundToDouble(),
+      laid.bottom.roundToDouble(),
+    );
   }
 
   /// What the rows draw themselves, on this box — every part of one it laid
@@ -1007,7 +1053,7 @@ class _RenderGridScreen extends RenderBox {
       return;
     }
     final view = owner!.rootNode!;
-    final window = EngineScreenTexture.windowOf(texture, shown);
+    final window = _windowOf(texture, shown);
     final again = [
       for (final slot in outgrown ? screen._slots : screen._unheld)
         if (slot._lays != _holdsOn(window, shown, slot, view)) slot,
@@ -1047,34 +1093,46 @@ class _RenderGridScreen extends RenderBox {
   /// step past its edge, and the rows, laying on the new one, did not draw
   /// it — a scroll's last step blank at the edge it came to for a frame,
   /// nearly every time.
-  static bool _has(Rect laid, Rect shown) =>
-      _hasAlong(laid.left, laid.right, shown.left, shown.right) &&
-      _hasAlong(laid.top, laid.bottom, shown.top, shown.bottom);
+  ///
+  /// GOING ONE [way] ALONG AN AXIS, with half its room left that way, of the
+  /// three quarters it was laid with ([EngineScreenTexture.shareAhead]), and
+  /// none asked for behind.
+  static bool _has(Rect laid, Rect shown, Offset way) =>
+      _hasAlong(laid.left, laid.right, shown.left, shown.right, way.dx) &&
+      _hasAlong(laid.top, laid.bottom, shown.top, shown.bottom, way.dy);
 
   static bool _hasAlong(
     double from,
     double to,
     double shownFrom,
     double shownTo,
+    double way,
   ) {
     final (start, end) = (from.roundToDouble(), to.roundToDouble());
     final room = end - start - (shownTo - shownFrom);
     if (room < 0) {
       return start == shownFrom;
     }
-    final kept = (room / 3).floorToDouble();
-    return start + kept <= shownFrom && end - kept >= shownTo;
+    final (before, past) = switch (way) {
+      > 0 => (0.0, room / 2),
+      < 0 => (room / 2, 0.0),
+      _ => (room / 3, room / 3),
+    };
+    return start + before.floorToDouble() <= shownFrom &&
+        end - past.floorToDouble() >= shownTo;
   }
 
   /// Presents every slot's tiles on [texture], from [origin] in the device
   /// pixels of [view] — what of them it holds, the rest of it clear — drawn
-  /// for [drawnFor], where it stands in the box.
+  /// for [drawnFor], where it stands in the box — waited for ([upWithin])
+  /// where it [waits].
   void _layAt(
     Offset origin,
     ScreenTexture texture,
     GpuGridLay lay,
     RenderObject view, {
     required Rect drawnFor,
+    required bool waits,
   }) {
     final rows = [
       for (final slot in _screen._slots)
@@ -1087,7 +1145,7 @@ class _RenderGridScreen extends RenderBox {
     texture.present(
       (next) => lay.lay(next, (0, 0, texture.width, texture.height), laid),
       drawnFor: (at: drawnFor, lay: ++_screen._laysMade),
-      upWithin: upWithin,
+      upWithin: waits ? upWithin : null,
     );
   }
 
@@ -1100,7 +1158,8 @@ class _RenderGridScreen extends RenderBox {
   /// themselves there ([_RenderGridScreenSlot._showsUp]). Past it, the frame
   /// goes up once the GPU has finished, the rows drawing meanwhile what it
   /// lacks — the one frame the user saw jump, its words a little bolder:
-  /// Flutter's are not the engine's. 🔬Surface Pro 11, S5_BA cut 352, every
+  /// Flutter's are not the engine's. And none of it is waited for where the
+  /// frame up has all the view shows already ([_upHasTheView]). 🔬Surface Pro 11, S5_BA cut 352, every
   /// row shown (검증 12-04 05:0x): a lay's GPU time 1.2–1.6 ms at the
   /// median and 2.9–3.3 ms at the 95th over a block edge's hover and drag,
   /// a scroll and a zoom — inside this; 12.6–26.4 ms at the 95th in the
@@ -1130,7 +1189,12 @@ class _RenderGridScreen extends RenderBox {
     // After the turn the box stands [moved] back in the view: what shows at
     // a point of the window then shows that far on from it now.
     final moved = offsetAlong(axis, along: along, across: 0);
-    final window = EngineScreenTexture.windowOf(texture, shown);
+    // The way the turn goes: it stands the view as a scroll that way does.
+    final window = _windowOf(
+      texture,
+      shown,
+      way: _screen._wayAfter(axis, along),
+    );
     final origin =
         window.topLeft +
         MatrixUtils.transformPoint(toView, moved) -
