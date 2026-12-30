@@ -19,6 +19,7 @@ import 'package:anicel/src/models/viewport_point.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/canvas/paper_background.dart'
     show absentPlaneDark, absentPlaneLight;
+import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
@@ -193,6 +194,34 @@ void main() {
       );
     });
   }
+
+  // The shade lies in the picture, laid anew at each build: one that says the
+  // same asks the canvas for no frame.
+  testWidgets('built again with nothing moved, the canvas draws no frame', (
+    tester,
+  ) async {
+    final app = await AppOnTheGlass.open(tester, beneath: false);
+    await app.inRealTime(4);
+    expect(
+      app.session.cameraViewMode.enabled.value,
+      isTrue,
+      reason: '⛔premise: a shade is laid',
+    );
+    final canvas = tester.element(find.byType(EditorCanvasArea));
+    var before = AppOnTheGlass.framesDrawn;
+    app.session.cameraViewMode.dim.value += 0.1;
+    await app.inRealTime(2);
+    expect(
+      AppOnTheGlass.framesDrawn,
+      greaterThan(before),
+      reason: '⛔premise: another shade is drawn',
+    );
+    before = AppOnTheGlass.framesDrawn;
+    canvas.markNeedsBuild();
+    await app.inRealTime(2);
+    expect(AppOnTheGlass.framesDrawn, before);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   // 🗣️유저 2026-12-30 (card the-tablets-have-a-screen-beneath-too): 「버그같은거
   // 확실하게 싹 다 확인하고 괜찮으면 on인상태로 해도 될거같은데」 — and turned
