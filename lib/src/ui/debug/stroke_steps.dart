@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../../core/stroke_by_the_span.dart';
+import '../../core/stroke_rows.dart';
 import '../../core/the_newest_kept.dart';
 import '../canvas/picture_up_view.dart' show PicturesUpTogether;
 import 'engine_behind.dart';
@@ -194,6 +195,7 @@ abstract final class StrokeSteps {
   /// A dab was queued for the stroke's next step.
   static void queued() {
     StrokeByTheSpan.did(StrokeDid.queued);
+    StrokeRows.queued();
     if (!MeasurementMode.debugWindow.value) {
       return;
     }
@@ -204,6 +206,9 @@ abstract final class StrokeSteps {
   /// [together] — or of none where null, by the frame this one paints.
   static void stepped(int dabs, {required PicturesUpTogether? together}) {
     StrokeByTheSpan.did(StrokeDid.steps);
+    if (StrokeRows.stepped() case final row?) {
+      _afterItsFrame(together, (_, _) => row(beneath: false));
+    }
     final first = _firstQueuedAt;
     _firstQueuedAt = null;
     if (!MeasurementMode.debugWindow.value) {
@@ -260,6 +265,7 @@ abstract final class StrokeSteps {
   /// ([landing]).
   static void lifted() {
     StrokeByTheSpan.lifted();
+    StrokeRows.lifted();
     if (!MeasurementMode.debugWindow.value) {
       return;
     }
