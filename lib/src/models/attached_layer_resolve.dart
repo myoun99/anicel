@@ -707,10 +707,11 @@ String nextAttachedLayerName(
 );
 
 /// [nextAttachedLayerName] among [used] names, for a base named [baseName]
-/// whose cut is still a plan — the CLIP STUDIO import names the attach
-/// rows its cels' layers make by it (유저 10-09: 「레이어이름은
-/// 들쭉날쭉하니까 무시해도되. 그래서 그냥 우리방식대로 A라는 기준레이어랑
-/// A-1 이런식으로 해줘」).
+/// whose cut is not asked — the rows an older Anicel is shown a cel's layers
+/// as are named by it (`rowsOfCelLayersIn`), as the CLIP STUDIO import's were
+/// till a cel held them (유저 10-09: 「레이어이름은 들쭉날쭉하니까
+/// 무시해도되. 그래서 그냥 우리방식대로 A라는 기준레이어랑 A-1 이런식으로
+/// 해줘」).
 String attachedLayerNameAmong(
   String baseName,
   Set<String> used,

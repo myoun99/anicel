@@ -101,8 +101,8 @@ Layer createInstructionLayer({required CutId cutId, String? name}) {
 /// wears, counting up from [firstIndex].
 ///
 /// ⛔FIVE ROW KINDS NAME THEMSELVES THIS WAY — direction rows, fx rows, SE
-/// rows, cels, and attach rows (`nextAttachedLayerName`, and the CLIP
-/// STUDIO import's through `attachedLayerNameAmong`). "Skip the names
+/// rows, cels, and attach rows (`nextAttachedLayerName`, and the rows made of
+/// cels' layers through `attachedLayerNameAmong`). "Skip the names
 /// already in use" is the whole of it, and each wrote its own
 /// `while (true)`: the one that stopped skipping hands two rows the same
 /// name, which the timesheet then prints twice with nothing to tell them

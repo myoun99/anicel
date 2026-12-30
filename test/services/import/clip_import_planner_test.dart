@@ -505,6 +505,11 @@ void main() {
         'there', () {
       expect(inside(animation('A', [layer('1')])), CelLayers.plain);
       expect(
+        inside(animation('A', [layer('1', clipped: true)])),
+        CelLayers.plain,
+        reason: 'no cel under it to be cut by',
+      );
+      expect(
         inside(
           animation('A', [
             layer('1', opacity: 128, composite: 2, shown: false),
@@ -591,11 +596,21 @@ void main() {
         ),
         reason: 'a cel laid by a blend is laid as one picture',
       );
-      expect(
-        holding([layer('paint'), layer('line')], animationFolder: 30).nodes,
-        everyElement(isA<CelLayer>()),
-        reason: 'nothing in it to keep',
-      );
+      for (final nothing in [
+        [layer('paint'), layer('line')],
+        [
+          folder('in', [layer('paint')]),
+        ],
+      ]) {
+        expect(
+          [
+            for (final node in holding(nothing, animationFolder: 30).nodes)
+              node.name,
+          ],
+          [for (final layer in nothing) layer.name],
+          reason: 'nothing in it to keep',
+        );
+      }
       // One that passes through hands on what is in it, one that does not is
       // laid by its own.
       for (final (inner, stands) in [(30, true), (0, false), (8, true)]) {

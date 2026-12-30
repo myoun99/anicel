@@ -911,7 +911,6 @@ final class _Planner {
     // then — but in an animation folder that keeps them.
     final keepsBlends =
         folder.composite == _passThrough &&
-        cel.isFolder &&
         cel.composite != _passThrough &&
         laying.blendMode == LayerBlendMode.normal &&
         nodes.any(_blends);
