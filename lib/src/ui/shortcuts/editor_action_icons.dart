@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/layer_effect.dart' show effectKindsAddedAlone;
-import '../../models/sound_preset.dart';
+import '../../models/app_fx_preset.dart';
 import '../brush/brush_tool_state.dart' show CanvasTool, canvasToolShapes;
 import '../brush/tool_glyph.dart' show FillGlyph, FillGlyphIcon;
 import '../canvas/invert_glyph.dart';
@@ -228,8 +228,8 @@ final Map<String, IconData> _icons = {
   EditorActionIds.layerAttachSyncedBelow: Icons.subdirectory_arrow_right,
   EditorActionIds.frameSelectRowSpan: Icons.select_all,
   EditorActionIds.frameStripLeadingZeros: Icons.exposure_zero,
-  for (final preset in SoundPreset.values)
-    soundPresetActionId(preset): _effect,
+  for (final preset in AppFxPreset.values)
+    appFxPresetActionId(preset): _effect,
   EditorActionIds.effectPresetsManage: Icons.settings_outlined,
   EditorActionIds.effectsFromProject: Icons.file_open_outlined,
   EditorActionIds.layerColorPresetsManage: Icons.settings_outlined,

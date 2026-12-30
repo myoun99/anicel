@@ -18,7 +18,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/pixel_clipboard_verb.dart';
-import 'package:anicel/src/models/sound_preset.dart';
+import 'package:anicel/src/models/app_fx_preset.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/working_panel.dart';
@@ -68,7 +68,7 @@ final barRows = [
   EditorActionIds.frameStripLeadingZeros,
   EditorActionIds.frameAutoCreate,
   EditorActionIds.frameMarkEvery,
-  for (final preset in SoundPreset.values) soundPresetActionId(preset),
+  for (final preset in AppFxPreset.values) appFxPresetActionId(preset),
   EditorActionIds.effectPresetsManage,
   EditorActionIds.effectsFromProject,
   for (final kind in effectKindsAddedAlone) addEffectActionId(kind),

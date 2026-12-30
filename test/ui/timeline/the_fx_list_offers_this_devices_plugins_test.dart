@@ -14,7 +14,6 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/sound_preset.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -248,8 +247,21 @@ void main() {
     // With no preset of the device's (I-224), its rule, the window's row and
     // another project's stand after the app's own.
     expect(keysOf(levelOf(list, 'fx-presets')), [
-      for (final preset in SoundPreset.values)
-        'add-sound-preset-${preset.jsonValue}',
+      'add-app-preset-dialogue',
+      'add-app-preset-music',
+      'add-app-preset-soundEffects',
+      'add-app-preset-ambience',
+      '—',
+      'add-app-preset-transmittedLight',
+      'add-app-preset-diffusion',
+      'add-app-preset-evening',
+      'add-app-preset-night',
+      'add-app-preset-underwater',
+      'add-app-preset-flashback',
+      'add-app-preset-film',
+      'add-app-preset-comic',
+      'add-app-preset-focusLines',
+      'add-app-preset-withoutWhite',
       '—',
       'fx-preset-manage',
       'effects-from-project',
@@ -420,7 +432,7 @@ void main() {
           'add-effect-${kind.jsonValue}',
       ]),
     );
-    expect(entryOf(session, 'add-sound-preset-dialogue').enabled, isFalse);
+    expect(entryOf(session, 'add-app-preset-dialogue').enabled, isFalse);
     expect(entryOf(session, 'add-effect-equalizer').enabled, isFalse);
     expect(entryOf(session, 'add-effect-blur').enabled, isTrue);
   });

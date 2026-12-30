@@ -1538,7 +1538,7 @@ final _bodies = cloneBodies('lib');
 ///
 /// 203 → 202 (2026-12-14, the-shortcut-window-shows-each-actions-icon).
 /// 🔬`near_clones.dart --top 400` on the lane over master (`a7899ec6d`):
-/// one gone, none added — `_addEffectItem | _addSoundPresetItem`
+/// one gone, none added — `_addEffectItem | _addAppFxPresetItem`
 /// (timeline_bar_menus.dart): both spelled the one effect glyph, and each
 /// reads its action's face from the one 「동작 → 아이콘」 table now. Read:
 /// the alikeness fell below the line, nothing was merged — the two rows

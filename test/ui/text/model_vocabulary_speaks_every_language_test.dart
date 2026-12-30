@@ -7,7 +7,7 @@ import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/effect_layouts.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/separable_blend_mode.dart';
-import 'package:anicel/src/models/sound_preset.dart';
+import 'package:anicel/src/models/app_fx_preset.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/model_vocabulary.dart';
@@ -95,10 +95,10 @@ void main() {
             kind.name,
       ], isEmpty, reason: 'key path kinds');
       expect([
-        for (final preset in SoundPreset.values)
-          if (strings.soundPresetName(preset.jsonValue, untabled) == untabled)
+        for (final preset in AppFxPreset.values)
+          if (strings.appFxPresetName(preset.jsonValue, untabled) == untabled)
             preset.jsonValue,
-      ], isEmpty, reason: 'sound presets');
+      ], isEmpty, reason: 'the app\'s own presets');
     });
   }
 
@@ -322,7 +322,7 @@ void main() {
     for (final k in KeyPathKind.values) {
       expect(k.labelFor(en), k.label);
     }
-    for (final preset in SoundPreset.values) {
+    for (final preset in AppFxPreset.values) {
       expect(preset.labelFor(en), preset.label);
     }
   });

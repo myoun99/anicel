@@ -14,7 +14,7 @@ import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/row_settings.dart';
 import '../../models/separable_blend_mode.dart';
-import '../../models/sound_preset.dart';
+import '../../models/app_fx_preset.dart';
 import '../../models/transform_track.dart' show TransformPropertyId;
 import '../../services/canvas_selection_region.dart';
 import 'app_strings.dart';
@@ -84,10 +84,10 @@ String effectNames(List<LayerEffect> effects, AppLanguage language) => [
   for (final effect in effectsAsTheyAct(effects)) effect.labelFor(language),
 ].join(' · ');
 
-/// A sound preset's name — the Fx pill's プリセット rows.
-extension SoundPresetWords on SoundPreset {
+/// An app's own preset's name — the Fx pill's プリセット rows.
+extension AppFxPresetWords on AppFxPreset {
   String labelFor(AppLanguage language) =>
-      AppStrings.of(language).soundPresetName(jsonValue, label);
+      AppStrings.of(language).appFxPresetName(jsonValue, label);
 }
 
 /// A key side's kind — the key window's choices (I-89 ②).

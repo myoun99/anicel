@@ -8,7 +8,7 @@ import '../../models/attached_placement.dart';
 import '../../models/fx_preset.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_kind.dart';
-import '../../models/sound_preset.dart';
+import '../../models/app_fx_preset.dart';
 import '../camera/camera_path_settings_rows.dart'
     show PathSettingsHand, pathSettingsRows;
 import '../cut_command_group.dart';
@@ -22,7 +22,7 @@ import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart'
-    show EffectCategoryWords, SoundPresetWords;
+    show AppFxPresetWords, EffectCategoryWords;
 import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
 import 'frame_pill_windows.dart' show showMarkEveryDialog;
@@ -252,8 +252,9 @@ class TimelineBarMenus {
     ];
   }
 
-  /// The プリセット level: the app's own presets, then those this device
-  /// keeps (I-224) — each put on as a paste of its effects is — and the row
+  /// The プリセット level: the app's own presets, a sound's and then a
+  /// picture's, then those this device keeps (I-224) — each put on as a
+  /// paste of its effects is — and the row
   /// that opens the one window they are kept in, at [context].
   ///
   /// 🗣️I-224-Q1 (유저 2026-12-16): 「메뉴엔 적용만, 관리는 창 하나」 — a row
@@ -265,9 +266,12 @@ class TimelineBarMenus {
   ) {
     final kept = session.fxPresets.presets;
     return [
-      for (final preset in SoundPreset.values)
-        _addSoundPresetItem(session, holder, preset),
-      const PanelFlyoutDivider(),
+      for (final sounds in const [true, false]) ...[
+        for (final preset in AppFxPreset.values)
+          if (preset.filtersSound == sounds)
+            _addAppFxPresetItem(session, holder, preset),
+        const PanelFlyoutDivider(),
+      ],
       for (final preset in kept) _addFxPresetItem(session, holder, preset),
       if (kept.isNotEmpty) const PanelFlyoutDivider(),
       PanelFlyoutItem(
@@ -620,14 +624,13 @@ PanelFlyoutItem _addEffectItem(
 
 /// The entry that adds [preset]'s effects to [holder]'s chain on [session],
 /// as a paste of them does — dimmed where the chain takes none of them
-/// (`EffectsAndFx.canAddEffectCopies`). A sound's character, as approved
-/// (board audio-fx-second-effect-and-presets ②). Its row is the preset's
-/// name in the プリセット level; its action is named with the column
-/// ([soundPresetActionLabel]).
-PanelFlyoutItem _addSoundPresetItem(
+/// (`EffectsAndFx.canAddEffectCopies`). Its row is the preset's name in the
+/// プリセット level; its action is named with the column
+/// ([appFxPresetActionLabel]).
+PanelFlyoutItem _addAppFxPresetItem(
   EditorSessionManager session,
   EffectChainHolder? holder,
-  SoundPreset preset,
+  AppFxPreset preset,
 ) {
   final (:enabled, :onSelected) = _putOn(
     session,
@@ -636,10 +639,10 @@ PanelFlyoutItem _addSoundPresetItem(
     description: 'Add the ${preset.label} preset',
   );
   return PanelFlyoutItem(
-    keyValue: 'add-sound-preset-${preset.jsonValue}',
+    keyValue: 'add-app-preset-${preset.jsonValue}',
     label: preset.labelFor(AppText.language),
-    shortcuts: [soundPresetActionId(preset)],
-    icon: editorActionIcon(soundPresetActionId(preset)),
+    shortcuts: [appFxPresetActionId(preset)],
+    icon: editorActionIcon(appFxPresetActionId(preset)),
     enabled: enabled,
     onSelected: onSelected,
   );

@@ -91,7 +91,10 @@ void main() {
       for (final entry in rows)
         if (entry is PanelFlyoutItem) entry.keyValue else '—',
     ];
-    expect(keys.skipWhile((key) => key.startsWith('add-sound-preset-')), [
+    final apps = keys.lastIndexWhere(
+      (key) => key.startsWith('add-app-preset-'),
+    );
+    expect(keys.skip(apps + 1), [
       '—',
       'add-fx-preset-line-art',
       'add-fx-preset-b',
