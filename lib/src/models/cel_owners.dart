@@ -7,6 +7,7 @@ import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
 import 'layer_kind.dart';
+import 'layer_link_registry.dart' show LayerLinkMember;
 import 'project.dart';
 import 'timesheet_ink_keys.dart';
 import 'track.dart';
@@ -25,7 +26,7 @@ import 'viewer_ink_keys.dart';
 /// takes its rows' pictures, a row that leaves takes its own, and a
 /// picture the row lets go of (its last block deleted, F-136) goes. A
 /// linked row's pictures are kept, as the store keeps them, under its
-/// group's first member ([_homeOf]), and are every member's: a picture
+/// group's first member ([homeOf]), and are every member's: a picture
 /// any of them lists is held — and a linked cut's survive it — the
 /// canonical's cels re-key onto the member that takes over
 /// (`linksWithoutCuts`). A picture a row lists and no block shows is the
@@ -74,7 +75,7 @@ class CelOwners {
       for (final cut in track.cuts)
         cut.id: [...cut.layers, ...track.seLayers, track.transitionLayer],
   };
-  /// Every row, under the home its pictures are kept at ([_homeOf]).
+  /// Every row, under the home its pictures are kept at ([homeOf]).
   late final Map<(CutId, LayerId), List<Layer>> _rowsAtHome = () {
     final rows = <(CutId, LayerId), List<Layer>>{};
     for (final track in _project.tracksOfEveryTimeline) {
@@ -162,12 +163,22 @@ class CelOwners {
   /// same night) the key's group was walked here for its members: a
   /// second reading of where a linked row's pictures are, beside the
   /// store's.
+  ///
+  /// The names a save gives the pictures of a cel's layers are asked here
+  /// too (`CelLayersAsRows`): each is called by its home.
+  LayerLinkMember homeOf({
+    required TrackId trackId,
+    required CutId cutId,
+    required LayerId layerId,
+  }) => _project.linkRegistry.canonicalOf(
+    trackId: trackId,
+    cutId: cutId,
+    layerId: layerId,
+  );
+
+  /// [homeOf], as the rows are filed by it.
   (CutId, LayerId) _homeOf(TrackId trackId, CutId cutId, LayerId layerId) {
-    final home = _project.linkRegistry.canonicalOf(
-      trackId: trackId,
-      cutId: cutId,
-      layerId: layerId,
-    );
+    final home = homeOf(trackId: trackId, cutId: cutId, layerId: layerId);
     return (home.cutId, home.layerId);
   }
 }

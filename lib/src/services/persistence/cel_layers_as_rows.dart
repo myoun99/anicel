@@ -138,12 +138,13 @@ final class CelLayersAsRows {
       (project['linkRegistry'] as Map<String, dynamic>?)?['groups'],
       (json) {
         final group = LayerLinkGroup.fromJson(json);
-        final canonical = group.canonical;
-        if (!taken.contains((canonical.cutId, canonical.layerId))) {
-          return false;
+        final ofTheRows = group.members.every(
+          (row) => taken.contains((row.cutId, row.layerId)),
+        );
+        if (ofTheRows) {
+          groups.add(group);
         }
-        groups.add(group);
-        return true;
+        return ofTheRows;
       },
     );
     return CelLayersAsRows._(rows, groups);
@@ -232,12 +233,18 @@ final class CelLayersAsRows {
   }
 
   Iterable<void> _naming(_Naming naming, CelNamesInFile was) sync* {
-    final linked = naming.project.linkRegistry.copyWith(groups: _groups);
+    // Who an older Anicel asks for the home of one of these rows: it reads
+    // them linked as they are among themselves.
+    final older = CelOwners(
+      naming.project.copyWith(
+        linkRegistry: naming.project.linkRegistry.copyWith(groups: _groups),
+      ),
+    );
     for (final (:at, :of, :cels) in _rows) {
       naming.inARow(
         cels,
         madeOf: (trackId: at.trackId, cutId: at.cutId, layerId: of),
-        filed: linked.canonicalOf(
+        filed: older.homeOf(
           trackId: at.trackId,
           cutId: at.cutId,
           layerId: at.layerId,
@@ -318,12 +325,11 @@ final class _Naming {
       );
 
   /// Where the store keeps [row]'s pictures.
-  LayerLinkMember _homeOf(_RowAddress row) =>
-      project.linkRegistry.canonicalOf(
-        trackId: row.trackId,
-        cutId: row.cutId,
-        layerId: row.layerId,
-      );
+  LayerLinkMember _homeOf(_RowAddress row) => _owners.homeOf(
+    trackId: row.trackId,
+    cutId: row.cutId,
+    layerId: row.layerId,
+  );
 
   /// The pictures [cels] show, in a row an older Anicel reads at [filed].
   void inARow(
