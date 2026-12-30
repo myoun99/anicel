@@ -190,10 +190,12 @@ class _PlusState extends State<_Plus> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: silentPress(widget.onPressed),
-                    child: Semantics(
-                      button: true,
-                      label: widget.label,
-                      child: _face(ink),
+                    child: DragHeldClaim(
+                      child: Semantics(
+                        button: true,
+                        label: widget.label,
+                        child: _face(ink),
+                      ),
                     ),
                   ),
                 ),
