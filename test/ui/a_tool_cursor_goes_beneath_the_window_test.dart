@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/native/beneath_the_window.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
@@ -423,31 +424,43 @@ void main() {
     expect(opened, 0);
   });
 
-  testWidgets('on the canvas panel it is the brush\'s outline, over the '
-      'panel\'s own pictures', (tester) async {
-    final frameKeys = BrushCanvasFixture.createFrameKeys();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: BrushCanvasPanel(
-            coordinator: BrushCanvasFixture.createCoordinator(
-              frameKeys: frameKeys,
+  for (final (cursor, tool, key) in const [
+    (DrawingCursor.brush, CanvasTool.brush, 'brush-cursor-overlay'),
+    (DrawingCursor.pen, CanvasTool.brush, 'pen-cursor-overlay'),
+    (DrawingCursor.crosshair, CanvasTool.eraser, 'crosshair-cursor-overlay'),
+    (DrawingCursor.crosshair, CanvasTool.fill, 'fill-cursor-icon'),
+  ]) {
+    testWidgets('🚨on the canvas panel the $key goes over the panel\'s own '
+        'pictures', (tester) async {
+      final settings = AppInput.settings.value;
+      addTearDown(() => AppInput.settings.value = settings);
+      AppInput.settings.value = settings.copyWith(drawingCursor: cursor);
+      final frameKeys = BrushCanvasFixture.createFrameKeys();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BrushCanvasPanel(
+              coordinator: BrushCanvasFixture.createCoordinator(
+                frameKeys: frameKeys,
+              ),
+              availableFrameKeys: frameKeys,
+              cacheInvalidationSink: BrushEditCacheInvalidationSink(),
+              brushToolState: ValueNotifier(
+                BrushToolState.defaults.copyWith(tool: tool),
+              ),
             ),
-            availableFrameKeys: frameKeys,
-            cacheInvalidationSink: BrushEditCacheInvalidationSink(),
-            brushToolState: ValueNotifier(BrushToolState.defaults),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final outline = find.byKey(const ValueKey<String>('brush-cursor-overlay'));
-    expect(
-      tester.widget<ToolCursorSprite>(outline).over,
-      same(PictureUpViewScope.togetherOf(tester.element(outline))),
-    );
-    expect(tester.widget<ToolCursorSprite>(outline).over, isNotNull);
-  });
+      );
+      await tester.pumpAndSettle();
+      final sprite = find.byKey(ValueKey<String>(key));
+      expect(
+        tester.widget<ToolCursorSprite>(sprite).over,
+        same(PictureUpViewScope.togetherOf(tester.element(sprite))),
+      );
+      expect(tester.widget<ToolCursorSprite>(sprite).over, isNotNull);
+    });
+  }
 }
 
 /// Lays a layer below its child's that is told as each frame is put together
