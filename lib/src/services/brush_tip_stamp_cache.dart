@@ -41,8 +41,8 @@ import 'mark_under_a_pixel.dart';
 /// ([resolveDab] has why), so a square is all this still bakes.
 ///
 /// Quantization (user-approved: stroke bytes may change vs the old
-/// direct-analytic path): size 1/4 px steps up to 64 px then ~1.1%
-/// log steps; hardness/roundness 1/128 steps; angle 1° steps — and none
+/// direct-analytic path): size 1/16 px steps up to 64 px then ~1.1%
+/// log steps ([quantizeSizeStep] has why); hardness/roundness 1/128 steps; angle 1° steps — and none
 /// for a circle, whose stamp is the same at every angle.
 class BrushTipStampCache {
   BrushTipStampCache({this.byteBudget = defaultByteBudget});
@@ -81,7 +81,7 @@ class BrushTipStampCache {
   /// (`dirtyRegionForBrushDab`), and the lift leaves it as it is — 「nothing
   /// here says what it is」 (`markUnderAPixel`). ↩️Till 2026-11-12 its size
   /// went on to the smallest step ([quantizeSizeStep]'s floor, from before
-  /// a mark under a pixel was lifted to one): a quarter of a pixel at the
+  /// a mark under a pixel was lifted to one): a quarter of a pixel then, at the
   /// dab's whole opacity, a speck where a pen's pressure — or a vector
   /// line's width (`clipVectorTiles`) — came to nothing.
   BrushDab resolveDab(BrushDab raw) {
@@ -143,23 +143,37 @@ class BrushTipStampCache {
   /// words weighed by none.
   static int _maskCost(BrushTipMask mask) => mask.size * mask.size * 5;
 
-  /// Size quantizer: 1/4 px steps up to 64 px, then ~1.1% relative log
-  /// steps — fine enough that pressure-driven size curves stay smooth,
-  /// coarse enough that a stroke reuses a handful of masks.
+  /// Size quantizer: 1/16 px steps up to 64 px, then ~1.1% relative log
+  /// steps — fine enough that a pen's pressure is seen to widen a line and
+  /// not to step it, coarse enough that a stroke meets a size again.
+  ///
+  /// 🔬A line drawn as the pressure rose evenly, both read at 100% (검증/
+  /// 서피스 2026-12-30, card a-strokes-look-is-held-against-clip-studio): the
+  /// widest step of its width was 0.06 px in Clip Studio at 10 px, and 0.26
+  /// here. ↩️The step was a quarter of a pixel till then, from when every
+  /// round tip was a stamp of its own (2026-07); it is a table along its
+  /// radius now, 4 µs to make.
   static int quantizeSizeStep(double size) {
-    final clamped = size.clamp(0.25, 1e6);
-    if (clamped <= 64.0) {
-      return (clamped * 4).round().clamp(1, 256);
+    final clamped = size.clamp(1.0 / _stepsAPixel, 1e6);
+    if (clamped <= _evenUpTo) {
+      return (clamped * _stepsAPixel).round();
     }
-    return 256 + (64.0 * (math.log(clamped / 64.0) / math.ln2)).round();
+    return _evenSteps +
+        (_stepsAnOctave * (math.log(clamped / _evenUpTo) / math.ln2)).round();
   }
 
   static double dequantizeSize(int step) {
-    if (step <= 256) {
-      return step / 4.0;
+    if (step <= _evenSteps) {
+      return step / _stepsAPixel;
     }
-    return 64.0 * math.pow(2.0, (step - 256) / 64.0).toDouble();
+    return _evenUpTo *
+        math.pow(2.0, (step - _evenSteps) / _stepsAnOctave).toDouble();
   }
+
+  static const int _stepsAPixel = 16;
+  static const int _evenUpTo = 64;
+  static const int _evenSteps = _evenUpTo * _stepsAPixel;
+  static const int _stepsAnOctave = 64;
 
   /// One cache mask: a square tip baked whole, every texel 255 — its
   /// bounds are its edge, read as the engine reads a picture's square

@@ -29,7 +29,7 @@ void penTipsMadeAhead(BrushShape shape) {
 
 /// What a pen of [hardness] at [step] asks [RoundTipProfile.of] for at
 /// every size its dabs are resolved to ([BrushTipStampCache.resolveDab] —
-/// its quarter pixels, a size under one lifted to one) up to the square
+/// its steps of a size, one under a pixel lifted to one) up to the square
 /// read's radius — each once.
 ///
 /// ⚠️At the brush's own hardness: one whose pressure moves it
@@ -39,13 +39,13 @@ List<RoundTipAsk> smallCircleAsksOf({
   required BrushAntiAlias step,
 }) {
   final asks = <RoundTipAsk>{};
-  final quarters = (squareReadRadius * 8).round();
-  for (var quarter = 1; quarter <= quarters; quarter += 1) {
+  final steps = BrushTipStampCache.quantizeSizeStep(squareReadRadius * 2);
+  for (var sized = 1; sized <= steps; sized += 1) {
     final dab = BrushTipStampCache.instance.resolveDab(
       BrushDab(
         center: CanvasPoint(x: 0, y: 0),
         color: 0xFF000000,
-        size: quarter / 4,
+        size: BrushTipStampCache.dequantizeSize(sized),
         opacity: 1,
         flow: 1,
         hardness: hardness,

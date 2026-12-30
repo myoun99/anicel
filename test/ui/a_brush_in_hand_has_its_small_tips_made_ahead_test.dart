@@ -41,7 +41,7 @@ void main() {
     );
     expect(
       RoundTipProfile.debugMadeAway - away,
-      17,
+      65,
       reason: 'the brush in hand as the canvas came up',
     );
 
@@ -49,7 +49,7 @@ void main() {
     await tester.pump();
     expect(
       RoundTipProfile.debugMadeAway - away,
-      34,
+      130,
       reason: 'the brush that took its place',
     );
   });

@@ -353,7 +353,7 @@ void main() {
     });
 
     test('🚨its dabs are resolved as the pen\'s are — each size on the '
-        'pen\'s quarter pixel, each hardness on its 128th', () {
+        'pen\'s 16th of a pixel, each hardness on its 128th', () {
       // R20-B: what the list shows is the quantized reality. A pressure
       // arc reaches every size between nothing and the nib; the pen lays
       // them on its steps (`BrushTipStampCache.resolveDab`), and so does
@@ -365,7 +365,7 @@ void main() {
       ).dabs;
       expect(dabs.length, greaterThan(20), reason: '⛔premise: a stroke');
       for (final dab in dabs) {
-        expect(dab.size * 4, (dab.size * 4).roundToDouble(), reason: '$dab');
+        expect(dab.size * 16, (dab.size * 16).roundToDouble(), reason: '$dab');
         expect(
           dab.hardness * 128,
           (dab.hardness * 128).roundToDouble(),

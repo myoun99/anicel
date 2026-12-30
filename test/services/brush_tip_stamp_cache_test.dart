@@ -258,30 +258,38 @@ void main() {
     expect(cache.entryCount, 0);
   });
 
-  test('size quantization: 1/4 px steps below 64 px, log steps above, '
+  test('🚨a size that grows evenly is laid growing evenly up to 64 px: no '
+      'two next to each other more than a 16th of a pixel apart', () {
+    // 🔬검증/서피스 2026-12-30: Clip Studio's widest step of a 10 px pen's
+    // width was 0.06 px, and this one's 0.26 at a quarter of a pixel a step.
+    final cache = BrushTipStampCache();
+    for (final shape in [BrushTipShape.round, BrushTipShape.square]) {
+      var before = 1.0;
+      for (var size = 1.0; size <= 64; size += 0.01) {
+        final laid = cache.resolveDab(dab(size: size, shape: shape)).size;
+        expect(laid, closeTo(size, 1 / 32 + 1e-9));
+        expect(laid - before, inInclusiveRange(0, 1 / 16), reason: '$size');
+        before = laid;
+      }
+    }
+  });
+
+  test('size quantization: log steps past 64 px, going on from there, and '
       'round-trip stable', () {
-    expect(
-      BrushTipStampCache.dequantizeSize(
-        BrushTipStampCache.quantizeSizeStep(12.10),
-      ),
-      closeTo(12.0, 0.13),
+    double laid(double size) => BrushTipStampCache.dequantizeSize(
+      BrushTipStampCache.quantizeSizeStep(size),
     );
-    expect(
-      BrushTipStampCache.dequantizeSize(
-        BrushTipStampCache.quantizeSizeStep(12.24),
-      ),
-      closeTo(12.25, 0.01),
-    );
+    expect(laid(64), 64);
+    expect(laid(64.3), 64);
+    expect(laid(64.5), closeTo(64.7, 0.01));
     final big = BrushTipStampCache.dequantizeSize(
       BrushTipStampCache.quantizeSizeStep(500),
     );
     expect(big, closeTo(500, 500 * 0.011), reason: '~1.1% steps at 500px');
     // Quantization is a projection: dequantize(quantize(x)) is a fixpoint.
-    final q = BrushTipStampCache.quantizeSizeStep(77.7);
-    expect(
-      BrushTipStampCache.quantizeSizeStep(BrushTipStampCache.dequantizeSize(q)),
-      q,
-    );
+    for (final size in [3.3, 64.0, 77.7]) {
+      expect(laid(laid(size)), laid(size));
+    }
   });
 
   // A square is all the cache still bakes.

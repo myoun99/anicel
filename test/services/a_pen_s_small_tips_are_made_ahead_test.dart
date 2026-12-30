@@ -19,13 +19,13 @@ void main() {
   /// Every size a pen's dabs resolve to up to 5 px, laid as a stroke lays
   /// them: what each asks of the profiles.
   void aStrokeOfEverySmallSize(double hardness, BrushAntiAlias step) {
-    for (var quarter = 1; quarter <= 20; quarter += 1) {
+    for (var sixteenth = 1; sixteenth <= 80; sixteenth += 1) {
       brushDabTipGeometry(
         BrushTipStampCache.instance.resolveDab(
           BrushDab(
             center: CanvasPoint(x: 0, y: 0),
             color: 0xFF000000,
-            size: quarter / 4,
+            size: sixteenth / 16,
             opacity: 1,
             flow: 1,
             hardness: hardness,
@@ -45,10 +45,10 @@ void main() {
 
   test('🚨made ahead, a stroke over every small size makes none here', () async {
     final asks = smallCircleAsksOf(hardness: ahead, step: BrushAntiAlias.low);
-    expect(asks, hasLength(17), reason: '1 px to 5 by quarters');
+    expect(asks, hasLength(65), reason: '1 px to 5 by sixteenths');
     final away = RoundTipProfile.debugMadeAway;
     await RoundTipProfile.madeAhead(asks);
-    expect(RoundTipProfile.debugMadeAway - away, 17);
+    expect(RoundTipProfile.debugMadeAway - away, 65);
 
     final here = RoundTipProfile.debugMadeHere;
     aStrokeOfEverySmallSize(ahead, BrushAntiAlias.low);
@@ -56,7 +56,7 @@ void main() {
 
     // ⛔CONTROL: not made ahead, the same stroke makes them all here.
     aStrokeOfEverySmallSize(notAhead, BrushAntiAlias.low);
-    expect(RoundTipProfile.debugMadeHere - here, greaterThanOrEqualTo(17));
+    expect(RoundTipProfile.debugMadeHere - here, greaterThanOrEqualTo(65));
   });
 
   test('what a worker makes is what is made here, to the byte', () async {
@@ -88,10 +88,10 @@ void main() {
     await RoundTipProfile.madeAhead(
       smallCircleAsksOf(hardness: hardness, step: BrushAntiAlias.medium),
     );
-    // A pressure sweep of a 100 px brush: a radial table a quarter pixel.
-    for (var quarter = 21; quarter <= 400; quarter += 1) {
+    // A pressure sweep of a 100 px brush: more radial tables than are held.
+    for (var sixteenth = 81; sixteenth <= 1600; sixteenth += 1) {
       RoundTipProfile.of(
-        radius: quarter / 8,
+        radius: sixteenth / 32,
         hardness: hardness,
         edge: BrushAntiAlias.medium.edge,
         antiAliasedCircle: true,

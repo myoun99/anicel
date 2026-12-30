@@ -221,11 +221,15 @@ BoundedMemo<_ProfileKey, RoundTipProfile> _memoOf(_ProfileKey key) =>
 /// the stamp cache's size steps builds one per step.
 ///
 /// ⛔TWO MEMOS, the small circles' apart: a big brush's pressure sweep makes
-/// a radial table at every quarter pixel it reaches (4 µs each), and in one
+/// a radial table at every size it steps through (4 µs each), and in one
 /// memo they started it over and let the square tables go (0.2–1 ms each,
 /// made ahead — [RoundTipProfile.madeAhead]).
-final BoundedMemo<_ProfileKey, RoundTipProfile> _radials = BoundedMemo(256);
-final BoundedMemo<_ProfileKey, RoundTipProfile> _squares = BoundedMemo(256);
+///
+/// The radial ones hold a big brush's whole sweep up to 64 px, and the small
+/// circles those of seven pens (at most 40 KB each: 10 MB for the most of
+/// them there can be).
+final BoundedMemo<_ProfileKey, RoundTipProfile> _radials = BoundedMemo(1024);
+final BoundedMemo<_ProfileKey, RoundTipProfile> _squares = BoundedMemo(512);
 
 /// The profiles a worker is making ([RoundTipProfile.madeAhead]): asked
 /// again before it is done — a slider dragged through a brush's sizes asks
