@@ -1268,9 +1268,7 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     document.fps,
     document.sheetKind,
     // Every page's stand as the first's do.
-    ByList([
-      for (final box in layout.headerFieldBoxes(0)) (box.field, box.rect),
-    ]),
+    ByList(layout.headerFieldBoxes(0)),
     layout.logoBoxRect(0),
     words,
   );
