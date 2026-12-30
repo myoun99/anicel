@@ -17,6 +17,7 @@ import '../../models/import/import_warning.dart'
         clippingNotApplied,
         gradientMapAsTritone,
         layerEffectsNotApplied,
+        lensBlurAsHardAndWhite,
         maskModeAsItOpens,
         trackMatteNotApplied,
         vignetteAsCircle;
@@ -155,6 +156,7 @@ List<ImportWarning> aeLeftOutOf(List<AeComp> comps) => {
           AeNearer.maskHeldAsItOpens => maskModeAsItOpens(layer.name),
           AeNearer.ellipseAsCircle => vignetteAsCircle(layer.name),
           AeNearer.stripAsThreeColours => gradientMapAsTritone(layer.name),
+          AeNearer.lensAsHardAndWhite => lensBlurAsHardAndWhite(layer.name),
         },
   ],
 }.toList();

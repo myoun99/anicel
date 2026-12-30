@@ -77,6 +77,7 @@ fn light(gain: f64, threshold: f64, saturation: f64, linear: bool) -> Light {
         threshold,
         saturation,
         linear,
+        preserves: 0.0,
     }
 }
 

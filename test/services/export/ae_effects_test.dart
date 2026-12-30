@@ -1598,6 +1598,29 @@ void main() {
     expect(still(ae, '0013').single, closeTo(0.2, 1e-9));
   });
 
+  test('Camera Lens Blur says what AE\'s has none of: a softened edge, a rim '
+      'of colour, a highlight\'s colour kept', () {
+    Set<AeNearer> nearerOf(Map<String, double> lanes) => aeOf(
+      effectOf(EffectKind.cameraLensBlur, {'blurRadius': 12, ...lanes}),
+    ).nearer;
+    expect(nearerOf({}), isEmpty);
+    for (final lane in {
+      'irisSoftness': 20.0,
+      'irisAberration': -20.0,
+      'highlightPreserve': 20.0,
+    }.entries) {
+      expect(
+        nearerOf({lane.key: lane.value}),
+        {AeNearer.lensAsHardAndWhite},
+        reason: lane.key,
+      );
+    }
+    expect(
+      nearerOf({'irisSoftness': 20, 'repeatEdgePixels': 2}),
+      {AeNearer.edgeAsRepeated, AeNearer.lensAsHardAndWhite},
+    );
+  });
+
   test('Hue/Saturation is AE\'s master three', () {
     final ae = aeOf(
       effectOf(EffectKind.hueSaturation, {

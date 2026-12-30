@@ -327,6 +327,10 @@ enum AeNearer {
 
   /// A Gradient Map's colours, as the three After Effects' Tritone holds.
   stripAsThreeColours,
+
+  /// A Camera Lens Blur's Edge Softness, Chromatic Aberration or Preserve
+  /// Highlight Color, left out: After Effects' has none of the three.
+  lensAsHardAndWhite,
 }
 
 /// One property's value over a comp: the one value it holds, or its value

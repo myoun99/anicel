@@ -202,6 +202,9 @@ enum Held {
     Tiles,
     Plane { x0: i32, y0: i32, width: u32 },
     Handed { x0: i32, y0: i32, width: u32 },
+    /// A lens's light between its two circles (lit.wgsl), four words a
+    /// pixel.
+    Lit { x0: i32, y0: i32, width: u32 },
 }
 
 impl Held {
@@ -211,6 +214,7 @@ impl Held {
             Held::Plane { x0, y0, width } | Held::Handed { x0, y0, width } => {
                 [0, x0 as u32, y0 as u32, width]
             }
+            Held::Lit { x0, y0, width } => [2, x0 as u32, y0 as u32, width],
         }
     }
 }

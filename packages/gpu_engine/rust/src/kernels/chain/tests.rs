@@ -163,6 +163,8 @@ pub(crate) fn lens() -> Lens {
         iris: square(),
         radius: 3.0,
         fringe: 0.0,
+        softness: 0.0,
+        aberration: 0.0,
         light: Light::STORED,
         paper: None,
     }
@@ -738,8 +740,8 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
     let handing_on = [gaussian.clone(), lensed.clone(), mixed, unrounded];
     assert_same(&held(&chained(tiles(picture), &handing_on).expect("chain")), &mixed_in_the_chain);
 
-    let Lens { iris, radius, fringe, light, .. } = lens();
-    let thirteen = [
+    let Lens { iris, radius, fringe, softness, aberration, light, .. } = lens();
+    let sixteen = [
         iris.roundness,
         iris.aspect,
         iris.turn[0],
@@ -753,6 +755,9 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
         light.gain,
         light.threshold,
         light.saturation,
+        softness,
+        aberration,
+        light.preserves,
     ];
     let run = |read: &ChainRead, edge, mix| {
         let (mut rect, mut made) = ([0; 4], std::ptr::null_mut());
@@ -766,7 +771,7 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
                 read,
                 PICTURE.as_ptr(),
                 iris.sides,
-                thirteen.as_ptr(),
+                sixteen.as_ptr(),
                 light.linear,
                 std::ptr::null(),
                 edge,
@@ -844,8 +849,8 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
     composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), (RECT, RECT), &[first, reading]).expect("read");
     let alone = Kept { tiles: tiles(), hands: Hands::Tiles, rect: RECT, rows: Vec::new(), map: None };
 
-    let Lens { iris, radius, fringe, light, .. } = lens();
-    let thirteen = [
+    let Lens { iris, radius, fringe, softness, aberration, light, .. } = lens();
+    let sixteen = [
         iris.roundness,
         iris.aspect,
         iris.turn[0],
@@ -859,6 +864,9 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
         light.gain,
         light.threshold,
         light.saturation,
+        softness,
+        aberration,
+        light.preserves,
     ];
     let (mut put, mut made) = ([0; 4], std::ptr::null_mut());
     let number = numbered();
@@ -873,7 +881,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
             &read,
             PICTURE.as_ptr(),
             iris.sides,
-            thirteen.as_ptr(),
+            sixteen.as_ptr(),
             light.linear,
             std::ptr::null(),
             0,

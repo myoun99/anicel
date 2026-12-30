@@ -292,6 +292,8 @@ const Map<EffectKind, EffectLayout> _layouts = {
           'irisAspectRatio',
           'irisRotation',
           'irisDiffractionFringe',
+          'irisSoftness',
+          'irisAberration',
         ],
       ),
       EffectPart(
@@ -307,7 +309,12 @@ const Map<EffectKind, EffectLayout> _layouts = {
       EffectPart(
         'highlight',
         label: 'Highlight',
-        holds: ['highlightGain', 'highlightThreshold', 'highlightSaturation'],
+        holds: [
+          'highlightGain',
+          'highlightThreshold',
+          'highlightSaturation',
+          'highlightPreserve',
+        ],
       ),
     ],
   ),

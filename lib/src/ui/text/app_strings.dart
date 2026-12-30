@@ -6522,6 +6522,7 @@ enum AppStrings {
     'fxPreset.ambience': '環境音',
     'fxPreset.transmittedLight': '透過光',
     'fxPreset.diffusion': 'ディフュージョン',
+    'fxPreset.bokeh': '玉ボケ',
     'fxPreset.evening': '夕方',
     'fxPreset.night': '夜',
     'fxPreset.underwater': '水中',
@@ -6609,6 +6610,8 @@ enum AppStrings {
     'effectParameter.irisAspectRatio': '縦横比',
     'effectParameter.irisRotation': '回転',
     'effectParameter.irisDiffractionFringe': '回折フリンジ',
+    'effectParameter.irisSoftness': 'エッジの柔らかさ',
+    'effectParameter.irisAberration': '色収差',
     'effectParameter.blurMapLayer': 'ブラーマップのレイヤー',
     'effectParameter.blurMapChannel': 'ブラーマップのチャンネル',
     'effectParameter.blurFocalDistance': 'ブラーの焦点距離',
@@ -6616,6 +6619,7 @@ enum AppStrings {
     'effectParameter.highlightGain': 'ハイライトのゲイン',
     'effectParameter.highlightThreshold': 'ハイライトのしきい値',
     'effectParameter.highlightSaturation': 'ハイライトの彩度',
+    'effectParameter.highlightPreserve': 'ハイライトのカラーを保持',
     'effectParameter.useLinearWorkingSpace': 'リニア化された作業スペースを使用',
     'effectParameter.lowCut': 'ローカット',
     'effectParameter.highCut': 'ハイカット',
@@ -7706,6 +7710,8 @@ enum AppStrings {
         '{name}: After Effects ではマスクのモードと反転にキーを打てないため、最初のフレームの値で書き出しました。',
     'importWarning.gradientMapAsTritone':
         '{name}: After Effects の「トライトーン」は 3 色のため、グラデーションマップを両端と中央の色で書き出しました。',
+    'importWarning.lensBlurAsHardAndWhite':
+        '{name}: After Effects の「ブラー（カメラレンズ）」には「エッジの柔らかさ」「色収差」「ハイライトのカラーを保持」がないため、これらを除いて書き出しました。',
     'importWarning.vignetteAsCircle':
         '{name}: After Effects の「円」は半径が一つのため、ビネットの楕円を円として書き出しました。',
     'importWarning.tdtsHasNoSuchTerm': '{name}: 指示「{term}」は TDTS に番号がないため、書き出していません。',
@@ -9922,6 +9928,7 @@ enum AppStrings {
     'fxPreset.ambience': '환경음',
     'fxPreset.transmittedLight': '투과광',
     'fxPreset.diffusion': '디퓨전',
+    'fxPreset.bokeh': '타마보케',
     'fxPreset.evening': '저녁',
     'fxPreset.night': '밤',
     'fxPreset.underwater': '물속',
@@ -10009,6 +10016,8 @@ enum AppStrings {
     'effectParameter.irisAspectRatio': '종횡비',
     'effectParameter.irisRotation': '회전',
     'effectParameter.irisDiffractionFringe': '에돌이 줄무늬',
+    'effectParameter.irisSoftness': '가장자리 부드러움',
+    'effectParameter.irisAberration': '색수차',
     'effectParameter.blurMapLayer': '흐림 맵 레이어',
     'effectParameter.blurMapChannel': '흐림 맵 채널',
     'effectParameter.blurFocalDistance': '흐림 초점 거리',
@@ -10016,6 +10025,7 @@ enum AppStrings {
     'effectParameter.highlightGain': '하이라이트 증폭',
     'effectParameter.highlightThreshold': '하이라이트 문턱',
     'effectParameter.highlightSaturation': '하이라이트 채도',
+    'effectParameter.highlightPreserve': '하이라이트 색 유지',
     'effectParameter.useLinearWorkingSpace': '선형 작업 공간 사용',
     'effectParameter.lowCut': '로우컷',
     'effectParameter.highCut': '하이컷',
@@ -11105,6 +11115,8 @@ enum AppStrings {
         '{name}: After Effects 에서는 마스크의 모드와 반전에 키를 줄 수 없어, 첫 프레임의 값으로 내보냈습니다.',
     'importWarning.gradientMapAsTritone':
         '{name}: After Effects 의 삼중톤은 세 색이라, 그라디언트 맵을 양 끝과 가운데의 색으로 내보냈습니다.',
+    'importWarning.lensBlurAsHardAndWhite':
+        '{name}: After Effects 의 카메라 렌즈 흐림에는 가장자리 부드러움 · 색수차 · 하이라이트 색 유지가 없어, 빼고 내보냈습니다.',
     'importWarning.vignetteAsCircle':
         '{name}: After Effects 의 원은 반지름이 하나라, 비네팅의 타원을 원으로 내보냈습니다.',
     'importWarning.tdtsHasNoSuchTerm': '{name}: "{term}" 지시는 TDTS 에 번호가 없어 적지 않았습니다.',
@@ -13442,6 +13454,7 @@ enum AppStrings {
     'fxPreset.ambience': 'Ambiance',
     'fxPreset.transmittedLight': 'Lumière transmise',
     'fxPreset.diffusion': 'Diffusion',
+    'fxPreset.bokeh': 'Bokeh',
     'fxPreset.evening': 'Soir',
     'fxPreset.night': 'Nuit',
     'fxPreset.underwater': 'Sous l’eau',
@@ -13529,6 +13542,8 @@ enum AppStrings {
     'effectParameter.irisAspectRatio': 'Format',
     'effectParameter.irisRotation': 'Rotation',
     'effectParameter.irisDiffractionFringe': 'Frange de diffraction',
+    'effectParameter.irisSoftness': 'Lissage',
+    'effectParameter.irisAberration': 'Aberration chromatique',
     'effectParameter.blurMapLayer': 'Calque de la carte de flou',
     'effectParameter.blurMapChannel': 'Couche de la carte de flou',
     'effectParameter.blurFocalDistance': 'Distance focale du flou',
@@ -13536,6 +13551,7 @@ enum AppStrings {
     'effectParameter.highlightGain': 'Gain des tons clairs',
     'effectParameter.highlightThreshold': 'Seuil des tons clairs',
     'effectParameter.highlightSaturation': 'Saturation des tons clairs',
+    'effectParameter.highlightPreserve': 'Préserver la couleur des tons clairs',
     'effectParameter.useLinearWorkingSpace': "Utiliser l'espace de travail linéaire",
     'effectParameter.lowCut': 'Coupe-bas',
     'effectParameter.highCut': 'Coupe-haut',
@@ -14669,6 +14685,8 @@ enum AppStrings {
         '{name} : After Effects ne peut pas animer le Mode ni l\'option Inversé d\'un masque — exportés avec la valeur de la première image.',
     'importWarning.gradientMapAsTritone':
         '{name} : le Trichrome d\'After Effects n\'a que trois couleurs — la Courbe de transfert de dégradé a été exportée avec celles de ses extrémités et de son milieu.',
+    'importWarning.lensBlurAsHardAndWhite':
+        '{name} : le Flou objectif appareil photo d\'After Effects n\'a ni lissage, ni aberration chromatique, ni couleur préservée des tons clairs — exporté sans eux.',
     'importWarning.vignetteAsCircle':
         '{name} : le Cercle d\'After Effects n\'a qu\'un rayon — l\'ellipse du Vignettage a été exportée comme un cercle.',
     'importWarning.tdtsHasNoSuchTerm':
@@ -16907,6 +16925,7 @@ enum AppStrings {
     'fxPreset.ambience': '环境音',
     'fxPreset.transmittedLight': '透射光',
     'fxPreset.diffusion': '柔光',
+    'fxPreset.bokeh': '焦外光斑',
     'fxPreset.evening': '傍晚',
     'fxPreset.night': '夜晚',
     'fxPreset.underwater': '水下',
@@ -16994,6 +17013,8 @@ enum AppStrings {
     'effectParameter.irisAspectRatio': '长宽比',
     'effectParameter.irisRotation': '旋转',
     'effectParameter.irisDiffractionFringe': '衍射条纹',
+    'effectParameter.irisSoftness': '边缘柔和度',
+    'effectParameter.irisAberration': '色差',
     'effectParameter.blurMapLayer': '模糊图图层',
     'effectParameter.blurMapChannel': '模糊图通道',
     'effectParameter.blurFocalDistance': '模糊焦距',
@@ -17001,6 +17022,7 @@ enum AppStrings {
     'effectParameter.highlightGain': '高光增益',
     'effectParameter.highlightThreshold': '高光阈值',
     'effectParameter.highlightSaturation': '高光饱和度',
+    'effectParameter.highlightPreserve': '保持高光颜色',
     'effectParameter.useLinearWorkingSpace': '使用线性工作空间',
     'effectParameter.lowCut': '低切',
     'effectParameter.highCut': '高切',
@@ -18082,6 +18104,8 @@ enum AppStrings {
         '{name}：After Effects 无法为蒙版的模式与反转设置关键帧，已按第一帧的值导出。',
     'importWarning.gradientMapAsTritone':
         '{name}：After Effects 的“三色调”只有三种颜色，渐变映射已按两端和中间的颜色导出。',
+    'importWarning.lensBlurAsHardAndWhite':
+        '{name}：After Effects 的“摄像机镜头模糊”没有边缘柔和度、色差和保持高光颜色，已去掉这些导出。',
     'importWarning.vignetteAsCircle':
         '{name}：After Effects 的“圆形”只有一个半径，晕影的椭圆已导出为圆形。',
     'importWarning.tdtsHasNoSuchTerm': '{name}：TDTS 中没有指示“{term}”的编号，未写入。',
@@ -20158,6 +20182,7 @@ enum AppStrings {
     'fxPreset.ambience': '環境音',
     'fxPreset.transmittedLight': '透射光',
     'fxPreset.diffusion': '柔光',
+    'fxPreset.bokeh': '散景光斑',
     'fxPreset.evening': '傍晚',
     'fxPreset.night': '夜晚',
     'fxPreset.underwater': '水下',
@@ -20243,6 +20268,8 @@ enum AppStrings {
     'effectParameter.irisAspectRatio': '長寬比',
     'effectParameter.irisRotation': '旋轉',
     'effectParameter.irisDiffractionFringe': '繞射條紋',
+    'effectParameter.irisSoftness': '邊緣柔和度',
+    'effectParameter.irisAberration': '色差',
     'effectParameter.blurMapLayer': '模糊圖圖層',
     'effectParameter.blurMapChannel': '模糊圖通道',
     'effectParameter.blurFocalDistance': '模糊焦距',
@@ -20250,6 +20277,7 @@ enum AppStrings {
     'effectParameter.highlightGain': '亮部增益',
     'effectParameter.highlightThreshold': '亮部臨界值',
     'effectParameter.highlightSaturation': '亮部飽和度',
+    'effectParameter.highlightPreserve': '保留亮部色彩',
     'effectParameter.useLinearWorkingSpace': '使用線性工作空間',
     'effectParameter.lowCut': '低切',
     'effectParameter.highCut': '高切',
@@ -21322,6 +21350,8 @@ enum AppStrings {
         '{name}：After Effects 無法為遮罩的模式與反轉設定關鍵影格，已以第一個影格的值匯出。',
     'importWarning.gradientMapAsTritone':
         '{name}：After Effects 的「三色調」只有三種顏色，漸層對應已按兩端和中間的顏色匯出。',
+    'importWarning.lensBlurAsHardAndWhite':
+        '{name}：After Effects 的「相機鏡頭模糊」沒有邊緣柔和度、色差和保留亮部色彩，已去除這些匯出。',
     'importWarning.vignetteAsCircle':
         '{name}：After Effects 的「圓形」只有一個半徑，暈映的橢圓已匯出為圓形。',
     'importWarning.tdtsHasNoSuchTerm': '{name}：TDTS 中沒有指示「{term}」的編號，未寫入。',

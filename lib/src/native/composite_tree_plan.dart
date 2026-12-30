@@ -1867,12 +1867,15 @@ class _TreePlan {
       side: side,
       radius: gather.radius,
       fringe: iris.fringe,
+      softness: iris.softness,
+      aberration: iris.aberration,
       // Read as the picture is stored, nothing boosted, where it reads no
       // light of its own (cameraLensBlurPasses).
       gain: light?.gain ?? 0,
       threshold: light?.threshold ?? 1,
       saturation: light?.saturation ?? 0,
       linear: light?.linear ?? false,
+      preserves: light?.preserves ?? 0,
       paper: switch ((paper, cut)) {
         (final paper?, final cut?) => (rect: cut, edge: _edgeOf(paper.edge)),
         _ => null,

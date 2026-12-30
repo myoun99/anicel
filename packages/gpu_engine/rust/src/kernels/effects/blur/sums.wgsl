@@ -12,7 +12,8 @@
 //
 // The picture is held.wgsl's target plane — eight words a pixel.
 //
-// Needs shared/wide.wgsl, held.wgsl, edge.wgsl and light.wgsl before it.
+// Needs shared/wide.wgsl, held.wgsl, edge.wgsl, light.wgsl and lit.wgsl before
+// it.
 
 const SUMS_RUN: u32 = 64u;
 
@@ -51,7 +52,7 @@ fn sums_runs(@builtin(global_invocation_id) id: vec3<u32>) {
   let run = sums_run(id.x);
   var sum = vec4<u32>(0u);
   for (var x = run.x; x < run.y; x++) {
-    sum += light_read(held_straight(x, read), sums_.light);
+    sum += lit_read(x, read, sums_.light);
     let at = sums_word(x, y);
     for (var c = 0u; c < 4u; c++) {
       pixels_out[at + c * 2u] = sum[c];

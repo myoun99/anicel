@@ -168,24 +168,30 @@ final class LineBoxPass extends ShadedPass {
 /// light.wgsl): in [linear] light or as the picture is stored, and every
 /// pixel brighter than [threshold] (0…1) boosted by [gain] times how far
 /// past it it is, the boost [saturation] (0…1) its own colour and the rest
-/// white.
+/// white — and what comes out brighter than white [preserves] (0…1) of its
+/// colour, the rest of it white.
 typedef LensLight = ({
   double gain,
   double threshold,
   double saturation,
   bool linear,
+  double preserves,
 });
 
 /// A camera lens blur's Iris Properties, as Adobe's help names them (read
 /// 2026-10-28): its Shape's [sides], its [roundness] (0…1), its [aspect] —
 /// how wide it is to how tall — its [rotation], clockwise in radians, and
-/// its Diffraction [fringe] (0…500).
+/// its Diffraction [fringe] (0…500). And two of the app's own: how soft its
+/// edge is ([softness], 0…1), and how far it parts the colours' circles
+/// ([aberration], −1…1: the red's the largest past 0, the blue's below it).
 typedef IrisProperties = ({
   int sides,
   double roundness,
   double aspect,
   double rotation,
   double fringe,
+  double softness,
+  double aberration,
 });
 
 /// What of a blur map's pixel a camera lens blur reads — AE's Channel:
@@ -216,7 +222,8 @@ typedef IrisMap = ({IrisMapChannel channel, double focal, bool inverts});
 /// engine's iris_table.wgsl), and all it is laid of: its [radius], its iris's
 /// shape — [sides], [roundness], [aspect], [rotation] — and where it reads
 /// a blur map its [levels]: the map's focal distance and whether it
-/// inverts. Its fringe, paper, light and the map's channel are the gather's.
+/// inverts. Its fringe, softness, aberration, paper, light and the map's
+/// channel are the gather's.
 typedef IrisRows = ({
   double radius,
   int sides,

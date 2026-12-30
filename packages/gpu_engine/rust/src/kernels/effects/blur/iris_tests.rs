@@ -70,14 +70,15 @@ impl Laid {
     }
 }
 
+fn words_of(bytes: &[u8]) -> Vec<u32> {
+    bytes.chunks_exact(4).map(|word| u32::from_le_bytes(word.try_into().unwrap())).collect()
+}
+
 /// The table of `iris` `radius` out — `None` where it refused it.
 fn laid(iris: Iris, radius: f64, focus: Option<Focus>) -> Option<Laid> {
     let Rig { engine, table } = rig();
-    let out = table.run(engine, iris, radius, focus)?;
-    let words = read_buffer(engine, &out.table)
-        .chunks_exact(4)
-        .map(|word| u32::from_le_bytes(word.try_into().unwrap()))
-        .collect();
+    let out = table.run(engine, (iris, &[1.0]), radius, focus)?;
+    let words = words_of(&read_buffer(engine, &out.table));
     let laid = Laid {
         reach: radius.floor() as i32,
         levels: if focus.is_some() { 256 } else { 1 },
@@ -260,6 +261,47 @@ fn each_head_says_what_its_level_covers() {
             assert_eq!(table.head(level), want, "level {level}");
         }
         assert!(table.head(levels[levels.len() - 1])[1] > 1000, "fixture: an iris that covers");
+    }
+}
+
+/// Drawn as big as each colour's circle, circle after circle
+/// (lens.rs's `apart`): each one's outline and core cover what an iris that
+/// much smaller covers on the same rows, and nothing past its own reach; a
+/// level's head says the reach of the largest and what each covers.
+#[test]
+fn a_circle_a_colour_is_laid_one_after_another() {
+    let Rig { engine, table } = rig();
+    let shape = iris(6, 0.4, 1.3, 0.5);
+    let circles = [0.7, 0.85, 1.0];
+    for focus in [None, Some(Focus { focal: 0.0, inverts: false })] {
+        let out = table.run(engine, (shape, &circles), 30.0, focus).expect("table");
+        let words = words_of(&read_buffer(engine, &out.table));
+        let (rows, levels) = (out.rows as usize, out.levels as usize);
+        for level in if focus.is_some() { vec![0, 7, 128, 255] } else { vec![0] } {
+            let share = focus.map_or(1.0, |_| level as f64 / 255.0);
+            let mut covered = Vec::new();
+            for (nth, circle) in circles.iter().enumerate() {
+                let alone = laid(shape, 30.0 * share * circle, None).expect("alone");
+                for k in 0..2 {
+                    let from = ((level * 6 + nth * 2 + k) * rows) * 2;
+                    let mine = |dy: i32| {
+                        let at = from + (dy + 30) as usize * 2;
+                        (words[at] as i32, words[at + 1] as i32)
+                    };
+                    for dy in -30..=30i32 {
+                        let want = if dy.abs() <= alone.reach { alone.row(0, k, dy) } else { (1, 0) };
+                        assert_eq!(mine(dy), want, "circle {circle}, {k}, row {dy} at level {level}");
+                    }
+                    covered.push(alone.covered(0, k));
+                }
+            }
+            let head = levels * 6 * rows * 2 + level * 8;
+            assert_eq!(words[head], (30.0 * share).floor() as u32, "level {level}");
+            assert_eq!(words[head + 1..head + 7], covered, "level {level}");
+        }
+    }
+    for circles in [&[][..], &[1.0, 0.5], &[0.0, 0.5, 1.0], &[1.0, 1.1, 1.0], &[f64::NAN]] {
+        assert!(table.run(engine, (shape, circles), 30.0, None).is_none(), "{circles:?}");
     }
 }
 

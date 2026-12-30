@@ -289,6 +289,17 @@ ImportWarning gradientMapAsTritone(String name) => ImportWarning(
   {'name': name},
 );
 
+/// A Camera Lens Blur of an edge softened, a rim of colour or a highlight's
+/// colour kept, which After Effects' has none of, written without them,
+/// named by the layer that wears it: what an export left out, said when it
+/// ends (🗣️I-117-Q2).
+ImportWarning lensBlurAsHardAndWhite(String name) => ImportWarning(
+  'lensBlurAsHardAndWhite',
+  "{name}: After Effects' Camera Lens Blur has no Edge Softness, Chromatic "
+      'Aberration or Preserve Highlight Color — written without them.',
+  {'name': name},
+);
+
 /// A direction of the cut [name] whose term is none of the TDTS's, which
 /// writes a term by its number alone — S.I, a term of the user's own, a
 /// note. Not written there (🗣️a-timesheet-exports-as-tdts-Q2, 유저

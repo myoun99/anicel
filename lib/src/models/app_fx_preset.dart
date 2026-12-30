@@ -95,6 +95,28 @@ enum AppFxPreset {
     ),
   ]),
 
+  /// 玉ボケ: lamps out of focus, each a circle of its own light (board
+  /// a-tamaboke-is-made-with-the-lens-blur).
+  bokeh('bokeh', 'Bokeh', [
+    (
+      EffectKind.cameraLensBlur,
+      {
+        'blurRadius': 50,
+        'irisShape': 'decagon',
+        'irisRoundness': 100,
+        'irisDiffractionFringe': 150,
+        'irisSoftness': 10,
+        'irisAberration': 30,
+        'highlightGain': 25,
+        'highlightThreshold': 110,
+        'highlightSaturation': 100,
+        'highlightPreserve': 50,
+        'repeatEdgePixels': 'replicate',
+        'useLinearWorkingSpace': 1,
+      },
+    ),
+  ]),
+
   /// A day's picture at sundown: greyer first, so that a blue sky turns
   /// orange and not green.
   evening('evening', 'Evening', [
