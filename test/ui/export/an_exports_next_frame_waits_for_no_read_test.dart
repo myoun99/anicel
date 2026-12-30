@@ -166,10 +166,7 @@ void main() {
       // The frame after the one refused was asked for beside it: its press
       // is refused in its own turn.
       expect(
-        await pollUntil(
-          () => GpuReadout.liveBytes == readouts,
-          patience: const Duration(seconds: 10),
-        ),
+        await pollUntil(() => GpuReadout.liveBytes == readouts),
         isTrue,
         reason: 'kept: ${GpuReadout.liveBytes - readouts} bytes',
       );
