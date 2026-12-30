@@ -24,7 +24,13 @@ class LiveCelScreen extends StatefulWidget {
     required this.viewport,
     this.placement,
     required this.panel,
+    this.paper,
   });
+
+  /// What lies under the cel, while the pen draws on it: its frames have it
+  /// in them where they are seen beneath the window. None where nobody says,
+  /// and it goes up in the app's frames alone.
+  final PaperUnderInk? paper;
 
   /// The cel [painter] draws.
   final BrushFrameKey cel;
@@ -184,8 +190,13 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
     ),
   );
 
+  /// What the cel showed when it was last caught up with, but for the steps
+  /// of the stroke in hand ([StackedFrame.liveButForItsSteps]).
+  Object? _caughtUpButForItsSteps;
+
   @override
   void _catchUp() {
+    _caughtUpButForItsSteps = _frame.liveButForItsSteps;
     final held = _held;
     if (held == null) {
       return;
@@ -206,13 +217,13 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
   bool _hasAFrame(StackedFrame? asItStands) =>
       asItStands != null && appEngineFrameToolsOpen != null;
 
-  // A cel's window on a panel's paper: seen in the app's frames alone.
+  // It goes beneath the window at rest alone, once its paper was taken.
   @override
   bool get _showsAStep => false;
 
-  // Seen beneath the window never: it carries no canvas's overlays.
   @override
-  bool get _onlyStepped => true;
+  bool get _onlyStepped =>
+      _frame.liveButForItsSteps == _caughtUpButForItsSteps;
 
   @override
   bool get _holdsAStroke =>
@@ -309,6 +320,7 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       together: PictureUpViewScope.togetherOf(context),
       leftUp: null,
       placedOnPanel: paper == null ? null : -widget.panel.topLeft,
+      paper: widget.paper,
     );
   }
 }

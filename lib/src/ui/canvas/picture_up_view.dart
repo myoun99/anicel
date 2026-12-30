@@ -209,6 +209,28 @@ final class PicturesUpTogether {
   /// [seenBeneath], is known only as the frame is put together.
   bool mayLayAHole = false;
 
+  /// The picture each was told of last as it is ([seenBeneath],
+  /// [mayLayAHole]): on a panel's paper every window's box tells, and one is
+  /// seen beneath the window.
+  Object? _seenBeneath;
+  Object? _mayLayAHole;
+
+  /// Told by [picture]'s box whether it [is] seen beneath the window.
+  void isSeenBeneath(Object picture, bool is_) {
+    if (is_ || _seenBeneath == null || identical(_seenBeneath, picture)) {
+      seenBeneath = is_;
+      _seenBeneath = is_ ? picture : null;
+    }
+  }
+
+  /// Told by [picture]'s box whether its layer may lay [aHole].
+  void mayLay(Object picture, {required bool aHole}) {
+    if (aHole || _mayLayAHole == null || identical(_mayLayAHole, picture)) {
+      mayLayAHole = aHole;
+      _mayLayAHole = aHole ? picture : null;
+    }
+  }
+
   /// The frames of the canvas's pictures being drawn now, as one: ends
   /// once every one of them has gone up, or failed — null where none is
   /// being drawn.
