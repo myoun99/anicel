@@ -719,7 +719,7 @@ fn a_stroke_takes_its_paper_once_however_its_dabs_pile() {
 }
 
 // Where the stroke laid nothing it shows nothing, by every way it may meet
-// its paper.
+// its paper — on pixels its step walks, a dab four away in their eight.
 #[test]
 fn a_paper_taken_once_lays_nothing_past_the_stroke() {
     let grain = texture(&CORNERS, 2);
@@ -728,7 +728,7 @@ fn a_paper_taken_once_lays_nothing_past_the_stroke() {
         .chain(paper_mode::NORMAL..=paper_mode::PS_LINEAR_HEIGHT)
     {
         let paper = Paper { texture: &grain, scale: 1.0, mode, over: Some(1.0) };
-        let (shown, _) = shown_over(&paper, None, &[square([8, 8, 9, 9], RED, 1.0)]);
+        let (shown, _) = shown_over(&paper, None, &[square([4, 4, 5, 5], RED, 1.0)]);
         assert_eq!(shown, [0; 4], "{mode}");
     }
 }

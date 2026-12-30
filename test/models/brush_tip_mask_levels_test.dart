@@ -148,12 +148,13 @@ void main() {
       );
       // Its own mean: brightened by 51, the paper is spread about 100 yet.
       expect(
-        stressed(density: 0.1, brightness: -0.4).textureMask!.alpha,
-        [91, 211, 211, 91],
+        stressed(brightness: -0.4).textureMask!.alpha,
+        near(const [95.5, 155.5, 155.5, 95.5]),
       );
+      // The other way up, it is spread about the mean of that: 155.
       expect(
-        stressed(density: 0.1, invert: true).textureMask!.alpha,
-        [215, 95, 95, 215],
+        stressed(invert: true).textureMask!.alpha,
+        near(const [185, 125, 125, 185]),
       );
     });
 

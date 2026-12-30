@@ -48,7 +48,7 @@ fn dab_shown(first: u32, level: u32) -> u32 {
 // walks what its dabs reach.
 fn stroke_papered(first: u32, paper: u32) -> u32 {
   let density = plan[HEAD_PAPER_OVER];
-  if (plan[HEAD_PAPER] == NO_TABLE || density == NO_TABLE || first == 0u) {
+  if (plan[HEAD_PAPER] == NO_TABLE || density == NO_TABLE) {
     return first;
   }
   return dab_papered(first, density, paper);
