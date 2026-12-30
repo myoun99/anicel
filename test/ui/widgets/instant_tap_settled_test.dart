@@ -29,6 +29,7 @@ void main() {
     required void Function(Offset) onTap,
     void Function(Offset)? onSettledTap,
     bool Function(PointerDeviceKind)? pressSeeksFor,
+    bool settlesInside = false,
   }) => MaterialApp(
     home: Scaffold(
       body: Center(
@@ -37,6 +38,7 @@ void main() {
           onTap: onTap,
           onSettledTap: onSettledTap,
           pressSeeksFor: pressSeeksFor,
+          settlesInside: settlesInside,
           behavior: HitTestBehavior.opaque,
           child: const SizedBox(width: 200, height: 200),
         ),
@@ -137,6 +139,33 @@ void main() {
     await tester.pump();
     expect(events, isEmpty, reason: 'a scroll is not a tap at either end');
   });
+
+  for (final inside in [false, true]) {
+    testWidgets('🎯a press let go just off the box, untravelled, '
+        '${inside ? 'settles nothing where it is asked on it' : 'settles'}', (
+      tester,
+    ) async {
+      final events = <String>[];
+      await tester.pumpWidget(
+        harness(
+          onTap: (_) => events.add('tap'),
+          onSettledTap: (_) => events.add('settled'),
+          pressSeeksFor: (_) => true,
+          settlesInside: inside,
+        ),
+      );
+      final box = tester.getRect(find.byKey(const ValueKey<String>('region')));
+      final gesture = await tester.startGesture(
+        box.centerRight - const Offset(1, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(3, 0));
+      await gesture.up();
+      await tester.pump();
+
+      expect(events, ['tap', if (!inside) 'settled']);
+    });
+  }
 
   testWidgets('a cancel settles nothing', (tester) async {
     final events = <String>[];
