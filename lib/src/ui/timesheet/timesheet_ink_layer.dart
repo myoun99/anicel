@@ -10,6 +10,8 @@ import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
 import '../canvas/viewport_canvas_transform.dart' show canvasRectShown;
+import '../effective_device_pixel_ratio.dart';
+import '../playback/frame_picture_view.dart' show LiveCelScreen;
 import '../session/sheet_photo_hold.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet/sheet_ink_layer.dart';
@@ -44,16 +46,20 @@ List<SheetInkWindow> timesheetInkWindows({
 /// The windows of the pages a [box] of the panel shows through [viewport]
 /// — the pages off it keep their ink on their surfaces, with no window to
 /// draw through or show it by: every page's would be a brush view and a
-/// screen each.
+/// screen each. Off it but within [spares] of its edge, too: a screen is up
+/// before its page is seen ([LiveCelScreen.spares]).
 List<SheetInkWindow> timesheetInkWindowsOn({
   required TimesheetDocumentLayout layout,
   required CutId cutId,
   required CanvasViewport viewport,
   required Size box,
+  double spares = 0,
 }) => timesheetInkWindows(
   layout: layout,
   cutId: cutId,
-  pages: layout.pageStack.pagesMeeting(canvasRectShown(viewport, box)),
+  pages: layout.pageStack.pagesMeeting(
+    canvasRectShown(viewport, box).inflate(spares / viewport.zoom),
+  ),
 );
 
 /// The sheet's ink as it shows, the brush on or off ([SheetInkScreens]):
@@ -95,6 +101,7 @@ class TimesheetInkScreens extends StatelessWidget {
         cutId: cutId,
         viewport: views.live,
         box: box.biggest,
+        spares: LiveCelScreen.spares(EffectiveDevicePixelRatio.of(context)),
       ),
       keyPrefix: 'timesheet',
       views: views,

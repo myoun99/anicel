@@ -47,12 +47,16 @@ class LiveCelScreen extends StatefulWidget {
   final Rect panel;
 
   /// Whether a window at [box] on a panel of [panel] — the panel's space —
-  /// is worth a screen: within the margin a screen spares past the panel's
-  /// edge ([_screenMargin]), so one comes up before it is seen.
+  /// is worth a screen: within what one [spares] past the panel's edge, so
+  /// it comes up before it is seen.
   static bool meets(Rect box, Size panel, double devicePixelRatio) =>
-      box.overlaps(
-        (Offset.zero & panel).inflate(_screenMargin / devicePixelRatio),
-      );
+      box.overlaps((Offset.zero & panel).inflate(spares(devicePixelRatio)));
+
+  /// How far past its panel's edge a screen is up ([_screenMargin]), in the
+  /// panel's own units: what a paper made of pages lays its pages by — one
+  /// laid only once it is seen brings its ink up a frame after it.
+  static double spares(double devicePixelRatio) =>
+      _screenMargin / devicePixelRatio;
 
   @override
   State<LiveCelScreen> createState() => _LiveCelScreenState();
