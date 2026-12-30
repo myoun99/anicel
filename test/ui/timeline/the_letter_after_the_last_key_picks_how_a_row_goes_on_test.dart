@@ -20,6 +20,7 @@ import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/motion_preset_library.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/timeline/axis_turn.dart' show offsetAlong;
 import 'package:anicel/src/ui/timeline/lane_motion_letter.dart';
 import 'package:anicel/src/ui/timeline/number_lane.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
@@ -181,9 +182,7 @@ void main() {
   // 위에 얹은 따로 선 버튼이 아니라 그 칸의 그림」 — every press there is the
   // cell's, and a tap let go on the letter opens its list as well.
   for (final orientation in TimelineOrientation.values) {
-    final along = orientation == TimelineOrientation.horizontal
-        ? const Offset(1, 0)
-        : const Offset(0, 1);
+    final along = offsetAlong(orientation.axis, along: 1, across: 0);
 
     /// The film stood on another layer's first frame.
     Future<EditorSessionManager> stoodElsewhere(
