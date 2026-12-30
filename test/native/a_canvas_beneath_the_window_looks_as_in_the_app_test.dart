@@ -130,6 +130,14 @@ void main() {
       final beneath = await photos(beneath: true);
 
       expect(_apart(inTheApp, beneath), isEmpty);
+      // The shade is the picture's: laid by the app over what is seen beneath,
+      // it would lie over the cursor there too (card
+      // the-tablets-have-a-screen-beneath-too, 2026-12-30).
+      expect(
+        beneath['a strong one, a stroke in hand']!.halfClear.length,
+        lessThan(10000),
+        reason: 'what the app lays over the picture seen beneath',
+      );
 
       // And by what the stage is set to, for the two could be off alike: a
       // floor past the pasteboard as it was set, and one seen through the

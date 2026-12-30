@@ -631,7 +631,7 @@ fn composite(
     // each call out whole).
     var outlined = 0u;
     if (composite_with_outlines && (kind == STEP_QUAD || kind == STEP_WITHIN)) {
-      outlined = outline_cover(plan[at + 6u], x, y);
+      outlined = outline_cover(plan[at + 6u], x, y) ^ plan[at + 7u];
     }
     switch (kind) {
       case STEP_ROW: {

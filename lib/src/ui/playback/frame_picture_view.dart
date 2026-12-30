@@ -3312,7 +3312,7 @@ class _RenderFrameScreen extends RenderBox
   /// others — asked anew at each build, a show drawing only what changed
   /// of them ([EngineStackScreen.showStack]).
   bool _takeTheOvers(List<_Over> overs) {
-    if (identical(overs, _overs) || (overs.isEmpty && _overs.isEmpty)) {
+    if (identical(overs, _overs) || _laySame(overs, _overs)) {
       return false;
     }
     _hearTheGuests(of: _overs, hear: false);
@@ -3320,6 +3320,18 @@ class _RenderFrameScreen extends RenderBox
     _hearTheGuests(of: _overs, hear: attached);
     return true;
   }
+
+  /// Whether [one] and [other] are the same parts laid in the same order: a
+  /// guest is not told apart from another.
+  static bool _laySame(List<_Over> one, List<_Over> other) =>
+      one.length == other.length &&
+      one.indexed.every(
+        (at) => switch ((at.$2, other[at.$1])) {
+          (_OverParts(:final parts), _OverParts(parts: final were)) =>
+            identical(parts, were),
+          _ => false,
+        },
+      );
 
   /// Whether the guests of [of] ask this box to paint as their pictures
   /// change ([_GuestSlot.host]): while it is attached.

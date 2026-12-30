@@ -691,15 +691,18 @@ impl Paint {
 }
 
 /// The step's words of a quadrilateral laying `paint` — a cut to one where
-/// none — whose outline's words start at `outline` (outline.wgsl's
+/// none — over `outline`, whose words start at `at` (outline.wgsl's
 /// quad_colour and outline_cover): the kind, the paint's words, where the
-/// outline is. The walk's plan and the screen's draws lay them alike.
-pub(crate) fn quad_step(paint: Option<Paint>, outline: u32) -> [u32; STEP_WORDS] {
+/// outline is, and what its cover is turned over by — nothing, or all of a
+/// byte where it is all but the outline ([`Outline::all_but`]). The walk's
+/// plan and the screen's draws lay them alike.
+pub(crate) fn quad_step(paint: Option<Paint>, outline: &Outline, at: u32) -> [u32; STEP_WORDS] {
+    let turned = if outline.all_but { 255 } else { 0 };
     let Some(paint) = paint else {
-        return [9, 0, 0, 0, 0, 0, outline, 0, 0, 0, 0, 0, 0, 0];
+        return [9, 0, 0, 0, 0, 0, at, turned, 0, 0, 0, 0, 0, 0];
     };
     let [light, dark, cell, x, y] = paint.words();
-    [8, light, dark, cell, x, y, outline, 0, 0, 0, 0, 0, 0, 0]
+    [8, light, dark, cell, x, y, at, turned, 0, 0, 0, 0, 0, 0]
 }
 
 /// A convex quadrilateral of a plan's pixels: its four corners in order,
@@ -715,6 +718,8 @@ pub(crate) fn quad_step(paint: Option<Paint>, outline: u32) -> [u32; STEP_WORDS]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Outline {
     corners: [[i32; 2]; 4],
+    /// Whether it is all but the quadrilateral ([`Self::all_but`]).
+    all_but: bool,
     /// A test's: no pixel told covered whole ([`Outline::inner`]), every
     /// one summed — what the kernel lays without it.
     #[cfg(test)]
@@ -753,6 +758,7 @@ impl Outline {
         }
         let outline = Self {
             corners,
+            all_but: false,
             #[cfg(test)]
             summed_everywhere: false,
         };
@@ -761,6 +767,12 @@ impl Outline {
             return fail(format!("the quadrilateral {corners:?} is not convex"));
         }
         Some(outline)
+    }
+
+    /// All of the plan but the quadrilateral: of each pixel, what that
+    /// leaves.
+    pub(crate) fn all_but(self) -> Self {
+        Self { all_but: true, ..self }
     }
 
     /// Edge `k` (of four, round again past the last): corner `k` to the
@@ -791,11 +803,21 @@ impl Outline {
         (length > 0.0).then(|| [-ey * inward / length, ex * inward / length])
     }
 
-    /// The pixels it may cover, [left, top, right, bottom): round the
-    /// shape grown by half a pixel — where every edge's line moved half a
-    /// pixel out meets the next, its corners' mitres too —, a pixel more
-    /// each way for the normals' rounding. None where it has no area.
+    /// The pixels it may cover, [left, top, right, bottom): all a plan has
+    /// where it is all but its quadrilateral.
     fn reach(&self) -> [i32; 4] {
+        if self.all_but {
+            let far = (Self::REACH / 256) as i32;
+            return [-far, -far, far, far];
+        }
+        self.shape_reach()
+    }
+
+    /// The pixels its quadrilateral may cover, [left, top, right, bottom):
+    /// round the shape grown by half a pixel — where every edge's line moved
+    /// half a pixel out meets the next, its corners' mitres too —, a pixel
+    /// more each way for the normals' rounding. None where it has no area.
+    fn shape_reach(&self) -> [i32; 4] {
         if self.area() == 0 {
             return [0; 4];
         }
@@ -826,7 +848,7 @@ impl Outline {
         let (reach, one) = (Self::REACH as i32, NORMAL_ONE as i32);
         let area = self.area();
         let mut words = [0u32; OUTLINE_WORDS];
-        words[..4].copy_from_slice(&self.reach().map(|edge| edge as u32));
+        words[..4].copy_from_slice(&self.shape_reach().map(|edge| edge as u32));
         for k in 0..4 {
             let [ax, ay] = self.corners[k];
             let edge = match (area, self.normal(k)) {
@@ -4064,8 +4086,8 @@ fn plan_words(
                 [6, x as u32, y as u32, left, top, right, bottom, 0, 0, 0, poses.posed(&map), 0, 1, 0]
             }
             // Its paint, then where its outline is among the poses.
-            Step::Quad { paint, outline } => quad_step(Some(paint), poses.put(&outline.words())),
-            Step::Within { outline } => quad_step(None, poses.put(&outline.words())),
+            Step::Quad { paint, outline } => quad_step(Some(paint), &outline, poses.put(&outline.words())),
+            Step::Within { outline } => quad_step(None, &outline, poses.put(&outline.words())),
             // Its tiles, as a row's (composite.wgsl's tile_entry).
             Step::Still { set } => {
                 let pages = || each.pages.iter().copied().map(u32::from);

@@ -5800,6 +5800,11 @@ class GpuScreen implements _OfAnEngine {
             ..._cornerWords(corners),
           ],
         GpuShowWithin(:final corners) => [6, ..._cornerWords(corners)],
+        GpuShowAllBut(:final corners, :final colour) => [
+          7,
+          colour,
+          ..._cornerWords(corners),
+        ],
       });
       if (step is GpuShowScreen) {
         cameras.addAll(step.inverse);
@@ -6055,6 +6060,16 @@ final class GpuShowWithin extends GpuShowStep {
   const GpuShowWithin(this.corners);
 
   final GpuCorners corners;
+}
+
+/// [colour] — straight, `A<<24 | B<<16 | G<<8 | R` — over all the target but
+/// the quadrilateral [corners]: over each texel by what [GpuShowQuad] of it
+/// leaves.
+final class GpuShowAllBut extends GpuShowStep {
+  const GpuShowAllBut(this.corners, this.colour);
+
+  final GpuCorners corners;
+  final int colour;
 }
 
 /// What a run put: its output tiles' pixels, on the GPU.

@@ -15,6 +15,7 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuSampling,
         GpuScreen,
         GpuSheets,
+        GpuShowAllBut,
         GpuShowClose,
         GpuShowOpen,
         GpuShowQuad,
