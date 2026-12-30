@@ -715,7 +715,8 @@ class EngineFramePictureStore<K extends Object> {
   ///
   /// ⚠️A lay stays in [_lays] until it is done: the same key asked for
   /// meanwhile waits on it, not laid a second time over it. A key a
-  /// picture moved to meanwhile ([move]) answers with it: one picture a key.
+  /// picture moved to meanwhile ([move]) answers with it, before its turn
+  /// and in it ([_lay]): one picture a key.
   Future<bool> _layTheFirst() async {
     if (toolsOpen == null) {
       return false;
@@ -757,12 +758,18 @@ class EngineFramePictureStore<K extends Object> {
       // (🔬main PC, S5_BA cut 352: a compose's submit to its done 0.75 ms
       // at the median, 3.7 ms at p90).
       await composed;
-      if (lay.done.isCompleted) {
+      // ↩️Held over the one that moved to its key while it was laid, that
+      // one was no key's and never let go of: a whole picture kept for good
+      // (2026-12-30, a stroke landed while its frame was laid ahead).
+      final there = peek(lay.key);
+      if (lay.done.isCompleted || there != null) {
         picture._letGo();
       } else {
         _entries.hold(lay.key, _Entry(picture)..lastUsed = ++_clock);
         _laidOrLetGoTold.ask();
-        lay.done.complete(picture);
+      }
+      if (!lay.done.isCompleted) {
+        lay.done.complete(there ?? picture);
       }
     } on Object catch (error, stack) {
       picture._letGo();
