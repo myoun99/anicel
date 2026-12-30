@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/drawn_value.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/se_name_tag.dart';
 import 'package:anicel/src/models/se_sound.dart';
+import 'package:anicel/src/models/tone_curve.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
@@ -33,6 +36,13 @@ void main() {
     CanvasPoint(x: 9, y: 0),
     CanvasPoint(x: 18, y: 0),
   );
+  ToneCurve through(double y) => ToneCurve([
+    const BrushCurvePoint(0, 0),
+    BrushCurvePoint(0.5, y),
+    const BrushCurvePoint(1, 1),
+  ]);
+  PropertyTrack<DrawnValue> drawings() =>
+      stops(through(0.3), through(0.5), through(0.7));
   const broken = [(first: 0, last: 5), (first: 14, last: 23)];
 
   /// Every lane of [lanes] that holds a key draws [broken].
@@ -80,6 +90,9 @@ void main() {
         colors: {
           for (final spec in kind.parameters)
             spec.id: stops(0xFF000000, 0xFF0000FF, 0xFFFFFFFF),
+        },
+        handDrawn: {
+          for (final spec in kind.parameters) spec.id: drawings(),
         },
         stand: TransformTrack.empty().copyWith(
           position: places(),
