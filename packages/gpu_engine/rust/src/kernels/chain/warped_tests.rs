@@ -596,6 +596,38 @@ fn what_lies_over_itself_is_drawn_as_it_is_told() {
     }
 }
 
+/// ↩️A pixel by the edge of what lies over the rest was clear by what of it
+/// lay past that edge, and nothing under it showed there: a dotted line along
+/// a corner drawn in (12-31).
+#[test]
+fn what_lies_over_the_rest_is_whole_to_its_edge() {
+    let patches = lapped(WHOLE).into_iter().chain(lapped_by_an_edge(WHOLE)).chain([round_over_itself(WHOLE)]);
+    let mut by_an_edge = 0;
+    for (which, patch) in patches.enumerate() {
+        let known = known(&patch, patch.lays());
+        // What of the net is drawn at each pixel's middle, by its places.
+        let mut drawn: std::collections::HashMap<[i32; 2], Vec<[f64; 2]>> = Default::default();
+        for place in places_all_over(400) {
+            let pixel = patch.goes(place).map(|at| at.floor() as i32);
+            if let Some(place) = patch.beside(place, pixel.map(|at| f64::from(at) + 0.5)) {
+                drawn.entry(pixel).or_default().push(place);
+            }
+        }
+        let far = |a: [f64; 2], b: [f64; 2]| ((a[0] - b[0]) * 384.0).hypot((a[1] - b[1]) * 256.0);
+        for ((x, y), out) in pixels().zip(made(&patch, slow)) {
+            let Some(places) = drawn.get(&[x, y]) else { continue };
+            let Some(shown) = known.read([x, y]).map(|shown| share(&patch, shown)) else { continue };
+            if !places.iter().any(|&place| far(place, shown) > 4.0) {
+                continue;
+            }
+            assert_eq!(laid(out)[3], 255.0, "{which} at ({x}, {y}): of {shown:?} over {places:?}");
+            let near = |way: usize, size: f64| shown[way].min(1.0 - shown[way]) * size < 1.0;
+            by_an_edge += usize::from(near(0, 384.0) || near(1, 256.0));
+        }
+    }
+    assert!(by_an_edge > 50, "{by_an_edge} by an edge");
+}
+
 /// A patch and its parts are one surface: they draw one picture.
 #[test]
 fn a_patch_cut_in_parts_draws_what_it_draws_whole() {
