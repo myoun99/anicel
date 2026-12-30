@@ -95,6 +95,11 @@ final class RoundLaw {
         holdsThePaper: false,
       );
 
+  /// Whether it lets a picture go past where it ends, or keeps it within:
+  /// null where it does neither.
+  bool? get grows =>
+      kind == RoundLawKind.disc ? words.first == _yes(true) : null;
+
   /// What tells how deep within its picture each pixel lies: how much of each
   /// that covers, what is fainter than two and a half of a byte's 255 taken
   /// for clear, as a tile has it and a plane; and by that the steps of

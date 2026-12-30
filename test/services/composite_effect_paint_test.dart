@@ -2709,6 +2709,64 @@ void main() {
     expect(made(blur, shows: dab.shift(const ui.Offset(60, 0))), ui.Rect.zero);
   });
 
+  group('A chain runs no wider than its ink goes on the way:', () {
+    const paper = ui.Rect.fromLTWH(0, 0, 1000, 1000);
+    const everywhere = ui.Rect.fromLTRB(-30000, -30000, 30000, 30000);
+    CompositeEffectPlan plan(List<ResolvedLayerEffect> effects) =>
+        resolveCompositeEffectPlan(effects, paper: paper);
+
+    /// How far past the paper, all inked, [effects] run.
+    double runs(List<ResolvedLayerEffect> effects) =>
+        plan(effects)
+            .runsOver(paper, stands: paper, shows: everywhere)
+            .right -
+        paper.right;
+    ResolvedLayerEffect choked(Map<String, double> lanes) => fx(
+      EffectKind.matteChoker,
+      {'geometricSoftness1': 30, 'choke1': 0, ...lanes},
+    );
+
+    test('🎯a hundred rounds of a Matte Choker that leaves an edge where it '
+        'was, by that edge — and a change is still told as far as all of them '
+        'read', () {
+      final once = runs([choked(const {})]);
+      expect(once, inInclusiveRange(30, 33));
+      final often = plan([choked(const {'iterations': 100})]);
+      expect(runs([choked(const {'iterations': 100})]), lessThan(500));
+      expect(often.past(paper).right - paper.right, 3000);
+    });
+
+    test('what shrinks is run no wider, and what grows by all it grows', () {
+      expect(
+        runs([choked(const {'choke1': 20, 'iterations': 20})]),
+        lessThan(120),
+      );
+      expect(
+        runs([choked(const {'choke1': -20, 'iterations': 20})]),
+        inInclusiveRange(420, 520),
+      );
+    });
+
+    test('and of what comes after, no less than what it is laid with', () {
+      final wide = fx(EffectKind.blur, const {'blurriness': 90});
+      final cut = fx(EffectKind.levels, const {'alphaInputBlack': 200});
+      ui.Rect ink(List<ResolvedLayerEffect> effects) =>
+          plan(effects).inkPast(paper, stands: everywhere);
+      expect(ink([wide]).right, 1090);
+      expect(ink([wide, cut]).right, lessThan(1010), reason: 'cut back');
+      final half = fx(EffectKind.levels, const {
+        'alphaInputBlack': 200,
+        'effectOpacity': 50,
+      });
+      expect(ink([wide, half]).right, 1090, reason: 'half of it uncut');
+      expect(ink([wide, wide]).right, 1180, reason: 'as far as they reach');
+      expect(
+        plan([wide]).inkPast(ui.Rect.zero, stands: everywhere),
+        ui.Rect.zero,
+      );
+    });
+  });
+
   test('a Mosaic is a step that takes a change to all its blocks touch, on '
       'past the paper as they go', () {
     CompositeEffectPlan blocks(ui.Rect paper) => resolveCompositeEffectPlan([
