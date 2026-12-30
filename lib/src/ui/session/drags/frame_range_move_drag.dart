@@ -1981,13 +1981,32 @@ class FrameRangeMoveDrag {
       _updateMultiSource(pointedAt, frameDelta, multiSources);
       return;
     }
+    _updateSingleRow(pointedAt, frameDelta);
+  }
 
+  /// One row's step: its blocks slid along it, or landed on [pointedAt].
+  void _updateSingleRow(LayerId? pointedAt, int frameDelta) {
     final singleRow = _singleRow;
     if (singleRow == null) {
       return;
     }
     final source = singleRow.layer;
-    final plan = _singleRowPlan(source, pointedAt, frameDelta);
+    final target = _singleRowMoveTarget(
+      source,
+      _carriedRow(source.id, pointedAt),
+    );
+    final plan = _singleRowPlan(source, target, frameDelta);
+    if (plan == null && target?.id == source.id) {
+      // A run on its own row is refused nothing: with no plan it stands
+      // where it started, however far the hand is from where it went down —
+      // back over its own frames, short of the edge it traded at.
+      // ↩️Read as refused, the block kept its last trade till the hand was on
+      // the very frame it went down on, and let go short of that, landed
+      // there (검증/서피스 2026-12-31, card a-block-trades-places-by-a-rule-
+      // the-hand-expects).
+      _resetPreviewToOrigin();
+      return;
+    }
     // The band's lanes go the frames its group went (H20), on their own row.
     final lanes = plan == null
         ? null
@@ -2106,18 +2125,13 @@ class FrameRangeMoveDrag {
     );
   }
 
-  /// [source]'s span [frameDelta] frames along, onto the row the hand is
-  /// over where it may land there ([_singleRowMoveTarget]) — null where it
-  /// lands nowhere.
+  /// [source]'s span [frameDelta] frames along, onto [target], the row it
+  /// may land on ([_singleRowMoveTarget]) — null where it lands nowhere.
   DrawingBlockMovePlan? _singleRowPlan(
     Layer source,
-    LayerId? pointedAt,
+    Layer? target,
     int frameDelta,
   ) {
-    final target = _singleRowMoveTarget(
-      source,
-      _carriedRow(source.id, pointedAt),
-    );
     if (target == null) {
       return null;
     }

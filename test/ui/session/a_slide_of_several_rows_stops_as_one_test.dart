@@ -238,6 +238,39 @@ void main() {
     }
   });
 
+  // 검증/서피스 2026-12-31, in the app's window: 「되돌아올 때 같은 경계에서
+  // 돌아오지 않는다 … 그대로 놓으면 바뀐 자리로 적힌다」.
+  test('🎯…and comes home at the same edge on the way back, wherever on it '
+      'the hand holds it — let go there, nothing is written', () {
+    final s = _twoRows(a: const {0: 4, 4: 12, 16: 4}, b: const {0: 1});
+    s.updateFrameRangeSelectionDrag(
+      layerId: const LayerId('a'),
+      anchorIndex: 9,
+      headIndex: 9,
+    );
+    expect(moveOf(s).beginFrameRangeMoveDrag(const LayerId('a'), 9), isTrue);
+    void handOn(int frame) =>
+        moveOf(s).updateFrameRangeMoveDrag(frameDelta: frame - 9);
+
+    handOn(16);
+    expect(shownBlocks(s, 'a'), {0: 4, 7: 4, 11: 12});
+    for (final frame in [15, 11, 7, 4]) {
+      handOn(16);
+      handOn(frame);
+      expect(shownBlocks(s, 'a'), isNull, reason: 'the hand is on $frame');
+      final span = s.frameRangeSelection.value!;
+      expect((span.startIndex, span.endIndexExclusive), (4, 16));
+    }
+    handOn(3);
+    expect(shownBlocks(s, 'a'), {0: 12, 12: 4, 16: 4});
+    handOn(4);
+    expect(shownBlocks(s, 'a'), isNull);
+
+    moveOf(s).endFrameRangeMoveDrag();
+    expect(_blocks(s, 'a'), {0: 4, 4: 12, 16: 4});
+    expect(s.historyManager.canUndo, isFalse);
+  });
+
   // ⚖️card a-block-trades-places-by-a-rule-the-hand-expects ⑥ (12-30).
   test('🎯the row the hand is on says how far: past a long neighbour, the '
       'rows beside it go all its length too', () {
