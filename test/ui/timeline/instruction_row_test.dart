@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
 import '../../helpers/block_word_finder.dart';
+import '../../helpers/flyout_rows.dart';
 import '../../helpers/the_classic_rail.dart';
 import '../../helpers/timeline_host.dart';
 import 'timeline_cell_probe.dart';
@@ -312,6 +313,8 @@ void main() {
         find.byKey(const ValueKey<String>('instruction-def-dropdown')),
       );
       await tester.pumpAndSettle();
+      // The list opens showing the term picked, and builds what it shows.
+      await scrollToFlyoutRow(tester, 'instruction-option-$term');
       await tester.tap(find.byKey(ValueKey<String>('instruction-option-$term')));
       await tester.pumpAndSettle();
     }
