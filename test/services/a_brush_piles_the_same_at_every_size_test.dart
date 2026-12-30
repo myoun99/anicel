@@ -25,13 +25,13 @@ import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
-import 'package:anicel/src/services/brush_dab_interpolator.dart';
 import 'package:anicel/src/services/brush_dab_share.dart';
 import 'package:anicel/src/services/brush_preset_defaults.dart';
 import 'package:anicel/src/services/brush_tip_mask_defaults.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
 
 import '../helpers/a_swatch_baked.dart';
+import '../helpers/dabs_laid_along.dart';
 import '../helpers/surface_rgba_in_place.dart';
 
 BrushDab _dab(
@@ -80,16 +80,12 @@ List<BrushDab> _line(
     textureMask: textureMask,
     antiAlias: antiAlias,
   );
-  final first = at(40.2);
-  final rest = const BrushDabInterpolator().interpolate(
-    previous: first,
-    nextRaw: at(360.2),
-    firstSequence: 1,
+  final dabs = dabsLaidAlong(
+    [at(40.2), at(360.2)],
     spacingRatio: spacing ?? 1.0 / size,
   );
   return [
-    first,
-    for (final dab in rest)
+    for (final dab in dabs)
       if (evened) dab else BrushDab.fromJson(dab.toJson()..remove('pathStep')),
   ];
 }
@@ -364,14 +360,12 @@ void main() {
 
   test('the interpolator writes what each dab really stands for', () {
     // 11 px laid at a 2 px step: six dabs of 11/6 px each, not of 2 px.
-    final dabs = const BrushDabInterpolator().interpolate(
-      previous: _dab(0, 200),
-      nextRaw: _dab(11, 200),
-      firstSequence: 1,
+    final dabs = dabsLaidAlong(
+      [_dab(0, 200), _dab(11, 200)],
       spacingRatio: 0.01,
     );
-    expect(dabs, hasLength(6));
-    for (final dab in dabs) {
+    expect(dabs, hasLength(7));
+    for (final dab in dabs.skip(1)) {
       expect(dab.pathStep, closeTo(11 / 6, 1e-12));
     }
   });

@@ -103,16 +103,25 @@ double dabStrideFor(double size) =>
     math.max(size * 0.05, (size * 0.1).clamp(0.25, 1.0));
 
 /// [dab]'s share of one stamp per tenth of its size, in (0, 1] — each of
-/// [stamps] laid along its stretch alike. One that does not pile
-/// ([BrushDab.keepsDarkest]) has no share of it to lay.
+/// [stamps] laid along its stretch alike.
 double stampShareOf(BrushDab dab, {int stamps = 1}) {
-  final stretch = dab.pathStep;
-  if (stretch == null || dab.keepsDarkest) {
-    return 1.0;
-  }
-  final share = stretch / stamps / stampStepFor(dab.size);
-  return share >= 1.0 ? 1.0 : _shares[_nearestShare(share)];
+  final path = dab.pathStep;
+  final stretch = path == null ? null : path / stamps;
+  return stretch == null || laysWholeOver(stretch, dab)
+      ? 1.0
+      : _shares[_nearestShare(stretch / stampStepFor(dab.size))];
 }
+
+/// Whether a stamp of [dab] laid over [stretch] of the stroke lays whole,
+/// and no share of one: with no stretch to its name, where it does not pile
+/// ([BrushDab.keepsDarkest]), or farther than a tenth of its size from the
+/// last. At a tenth its share is the whole, and it is told as a share: a
+/// brush of a pixel is laid there at the finest step ([finestDabStep]), and
+/// ends at the pen as every fine line does.
+bool laysWholeOver(double? stretch, BrushDab dab) =>
+    stretch == null ||
+    dab.keepsDarkest ||
+    stretch > stampStepFor(dab.size);
 
 /// Entries past the first in an evening table: a laid alpha `a` in [0, 1]
 /// reads entry `a * eveningTableSteps`, linearly between two. One more
@@ -129,7 +138,7 @@ const int eveningTableSteps = 1024;
 /// step.
 ///
 /// ↩️64 till 2026-11-12, on 「a stroke lays a few shares」: it lays one a
-/// move, each move at its own pace (`BrushDabInterpolator`'s `pathStep`),
+/// move, each move at its own pace (`BrushDabWalk`'s `pathStep`),
 /// and a line whose points lie a pixel apart — a vector layer an import
 /// draws (`clipVectorTiles`) — lays 50–130 in 300 px. 🔬Such a stroke of
 /// 117 shares built 134 tables, the memo started over under it, and every

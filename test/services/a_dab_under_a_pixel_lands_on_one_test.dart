@@ -17,6 +17,8 @@ import 'package:anicel/src/services/brush_dab_tip_geometry.dart';
 import 'package:anicel/src/services/mark_under_a_pixel.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
 
+import '../helpers/dabs_laid_along.dart';
+
 /// size-rack-0-7-under-the-brush-floor (유저 2026-10-12 「브러시 사이즈
 /// 최소치만 0.1까지 내림」, 10-17 「다른부분 발견되는거있으면 법 통일」): a
 /// dab narrower than a pixel lands as the one-pixel dab, its opacity scaled
@@ -212,16 +214,11 @@ void main() {
       tipShape: BrushTipShape.round,
       antiAlias: antiAlias,
     );
-    final first = at(from, 0);
-    final dabs = [
-      first,
-      ...const BrushDabInterpolator(sweeps: true).interpolate(
-        previous: first,
-        nextRaw: at(from + 40, 1),
-        firstSequence: 1,
-        spacingRatio: BrushShape.generalSpacing,
-      ),
-    ];
+    final dabs = dabsLaidAlong(
+      [at(from, 0), at(from + 40, 1)],
+      interpolator: const BrushDabInterpolator(sweeps: true),
+      spacingRatio: BrushShape.generalSpacing,
+    );
     final surface = materializeBrushDabSequenceOnBitmapSurface(
       surface: BitmapSurface(
         canvasSize: const CanvasSize(width: 64, height: 64),

@@ -177,6 +177,14 @@ final List<BrushGroup> defaultBrushGroups = List.unmodifiable(<BrushGroup>[
 /// density it had, `1 − (1 − flow)^(old step / new step)` (Airbrush at 40 px:
 /// a 2 px step became 1, and 0.12 became 0.062).
 ///
+/// ↩️**A GAP WAS NOT LAID AS IT WAS WRITTEN, TILL 2026-12-30** (card
+/// a-stamps-gap-follows-the-pens-pace): the stamps stood at half of it to
+/// the whole, by the pen's pace, and the brushes were tuned by eye on that.
+/// Every one laid farther than a tenth of its size took the gap its stamps
+/// had really stood at, drawn at an ordinary pace (a reading every 5 px),
+/// and lays the ink it did within 3% — what it was is kept beside
+/// ([gapsAsFirstGiven]), for a library that still says so.
+///
 /// 🚨**A FLOW SAYS WHAT ONE STAMP PER TENTH OF THE SIZE LAYS** (유저
 /// 2026-10-01, board `one-pixel-steps-change-a-brush-with-its-size`:
 /// 「엔진이 쌓임을 환산 — 크기와 무관하게(클튜처럼)」). A dab lays its share of
@@ -712,7 +720,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       // random, the grain stays — the six dual brushes' before and after
       // are on that card.
       dualMaskScale: 1.2,
-      dualSpacing: 0.5,
+      dualSpacing: 0.26,
       dualAngleJitter: 1.0,
       dualDensity: 0.6,
     ),
@@ -855,7 +863,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       // there (the second tip's way: Rough Pencil's note).
       dualMask: grainBrushTipMask,
       dualMaskScale: 1.2,
-      dualSpacing: 0.4,
+      dualSpacing: 0.2,
       dualAngleJitter: 1.0,
       dualScatterRadiusRatio: 0.3,
       sizePressureCurve: BrushPressureCurve.linearFrom(0.3),
@@ -901,7 +909,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     settings: BrushSettings(
       size: 20,
       flow: 0.85,
-      spacing: 0.2,
+      spacing: 0.13,
       tips: [chalkBrushTipMask],
       sizePressureCurve: BrushPressureCurve.identity(),
     ),
@@ -913,14 +921,14 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     settings: BrushSettings(
       size: 28,
       flow: 0.9,
-      spacing: 0.12,
+      spacing: 0.11,
       tips: [chalkBrushTipMask],
       // A whole tip apart and larger than the stick, the grain piles once
       // and the stroke stays light and clouded (the second tip's way: Rough
       // Pencil's note).
       dualMask: grainBrushTipMask,
       dualMaskScale: 1.5,
-      dualSpacing: 1.0,
+      dualSpacing: 0.53,
       dualAngleJitter: 1.0,
       dualScatterRadiusRatio: 0.15,
       textureMaskSource: paperGrainTextureMask,
@@ -1287,7 +1295,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       // Pencil's note).
       dualMask: splatterBrushTipMask,
       dualMaskScale: 0.6,
-      dualSpacing: 0.5,
+      dualSpacing: 0.28,
       dualAngleJitter: 1.0,
       dualScatterRadiusRatio: 0.8,
       dualScatterCount: 2,
@@ -1393,7 +1401,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     groupId: _textureGroup,
     settings: BrushSettings(
       size: 28,
-      spacing: 0.9,
+      spacing: 0.47,
       tips: [splatterBrushTipMask],
     ),
   ),
@@ -1403,7 +1411,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     groupId: _textureGroup,
     settings: BrushSettings(
       size: 10,
-      spacing: 0.6,
+      spacing: 0.5,
       scatterRadiusRatio: 1.6,
       scatterCount: 4,
       curves: _randomRows(size: 0.5, opacity: 0.4),
@@ -1416,7 +1424,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     settings: BrushSettings(
       size: 34,
       flow: 0.8,
-      spacing: 0.35,
+      spacing: 0.22,
       tips: [spongeBrushTipMask],
       // A clump that landed the same way twice would read as a pattern.
       angleJitter: 1.0,
@@ -1430,7 +1438,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     settings: BrushSettings(
       size: 60,
       flow: 0.25,
-      spacing: 0.25,
+      spacing: 0.13,
       tips: [spongeBrushTipMask],
       // ⛔`hardness` is DELIBERATELY absent, and its absence is the record of
       // a defect: this preset used to carry `hardness: 0.2`, which never did
@@ -1463,7 +1471,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       // tip's way: Rough Pencil's note).
       dualMask: chalkBrushTipMask,
       dualMaskScale: 1.2,
-      dualSpacing: 0.4,
+      dualSpacing: 0.21,
       dualAngleJitter: 1.0,
       textureMaskSource: canvasWeaveTextureMask,
       textureScale: 0.8,
@@ -1489,7 +1497,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       size: 30,
       hardness: 1.0,
       flow: 0.95,
-      spacing: 0.45,
+      spacing: 0.25,
       // A tuft of its own (F-462 ③): its blades rise from their own places
       // and lean their own ways. ↩️It threw the leaf's lens five at a time
       // across the stroke, and every dab stood as one column of blades end
@@ -1516,7 +1524,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       size: 22,
       hardness: 1.0,
       flow: 1.0,
-      spacing: 1.2,
+      spacing: 0.67,
       tips: [starBrushTipMask],
       angleJitter: 0.25,
       curves: _randomRows(size: 0.6, opacity: 0.4),
@@ -1532,7 +1540,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       size: 18,
       hardness: 1.0,
       flow: 0.9,
-      spacing: 1.0,
+      spacing: 0.56,
       tips: [flakeBrushTipMask],
       // ⚠️A flake has six-fold symmetry, so a full half-turn of jitter says
       // the same thing twice — a sixth of a turn is all the variety there is.
@@ -1552,7 +1560,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       // Bubbles overlap without adding up: the ring is thin, and a low flow
       // is what keeps a cluster from reading as one solid blob.
       flow: 0.55,
-      spacing: 1.4,
+      spacing: 0.75,
       tips: [ringBrushTipMask],
       curves: _randomRows(size: 0.65, opacity: 0.35),
       scatterRadiusRatio: 1.8,
@@ -1567,7 +1575,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       size: 28,
       hardness: 1.0,
       flow: 0.9,
-      spacing: 0.9,
+      spacing: 0.47,
       tips: [leafBrushTipMask],
       // ⛔The opposite of Grass on purpose: leaves lie at every angle and
       // grass stands up — what a full turn of angle jitter buys, and what
@@ -1581,6 +1589,53 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     ),
   ),
 ];
+
+/// The gap each of these built-ins was given till 2026-12-30, and its second
+/// tip's: what a library saved before then holds of them
+/// ([withItsStampsWhereTheyStood]).
+const Map<String, ({double? spacing, double? dualSpacing})> gapsAsFirstGiven = {
+  'builtin-rough-edge': (spacing: null, dualSpacing: 0.5),
+  'builtin-dry-ink': (spacing: null, dualSpacing: 0.4),
+  'builtin-chalk-preset': (spacing: 0.2, dualSpacing: null),
+  'builtin-charcoal': (spacing: 0.12, dualSpacing: 1.0),
+  'builtin-grit-spray': (spacing: null, dualSpacing: 0.5),
+  'builtin-splatter-preset': (spacing: 0.9, dualSpacing: null),
+  'builtin-stipple': (spacing: 0.6, dualSpacing: null),
+  'builtin-sponge': (spacing: 0.35, dualSpacing: null),
+  'builtin-cloud': (spacing: 0.25, dualSpacing: null),
+  'builtin-concrete': (spacing: null, dualSpacing: 0.4),
+  'builtin-grass': (spacing: 0.45, dualSpacing: null),
+  'builtin-sparkle': (spacing: 1.2, dualSpacing: null),
+  'builtin-snow': (spacing: 1.0, dualSpacing: null),
+  'builtin-bubble': (spacing: 1.4, dualSpacing: null),
+  'builtin-leaves': (spacing: 0.9, dualSpacing: null),
+};
+
+/// [preset] as it drew before a gap was laid as it is written: a built-in
+/// whose gap is still the one it was given takes the one its stamps stood
+/// at, whatever else was changed on it. One a person set stays, and so does
+/// every brush they made or brought in.
+///
+/// ⚠️Of a library saved before then, once: in one saved since, that number
+/// is somebody's.
+BrushPreset withItsStampsWhereTheyStood(BrushPreset preset) {
+  final given = gapsAsFirstGiven[preset.id.value];
+  if (given == null) {
+    return preset;
+  }
+  final now = defaultBrushPresets
+      .firstWhere((builtIn) => builtIn.id == preset.id)
+      .settings;
+  final settings = preset.settings;
+  return preset.copyWith(
+    settings: settings.copyWith(
+      spacing: settings.spacing == given.spacing ? now.spacing : null,
+      dualSpacing: settings.dualSpacing == given.dualSpacing
+          ? now.dualSpacing
+          : null,
+    ),
+  );
+}
 
 /// What a built-in is called when it is made: its id and its English name
 /// in, the stored name out.

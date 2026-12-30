@@ -598,7 +598,7 @@ Iterable<BrushDabSequence> _strokesOf(
 /// [stroke]'s dabs, moved by [offset] and laid along it the way the pen
 /// lays them — what [clipVectorTiles] has a worker plan: the stroke's
 /// widest point is the pen's size, and each point's width rides as its
-/// pressure — carried between two readings ([BrushDabInterpolator]) and
+/// pressure — carried between two readings ([BrushDabWalk]) and
 /// turned back into a size by the pen's own dynamics
 /// ([applyBrushInputDynamics]), so a line narrows toward a thin point as a
 /// pressed pen's does.
@@ -622,28 +622,26 @@ List<BrushDab> clipVectorDabs(
     return const [];
   }
   final dabs = <BrushDab>[];
-  final interpolator = BrushDabInterpolator.of(_pen);
-  BrushDab? previous;
+  final walk = BrushDabWalk(
+    BrushDabInterpolator.of(_pen),
+    spacingOf: (_) => _pen.spacing,
+  );
   for (final point in stroke.points) {
-    final laid = interpolator.interpolate(
-      previous: previous,
-      nextRaw: BrushDab(
-        center: CanvasPoint(x: point.x + offset.x, y: point.y + offset.y),
-        color: stroke.color,
-        size: widest,
-        opacity: 1,
-        flow: _pen.flow,
-        hardness: _pen.hardness,
-        pressure: (point.width / widest).clamp(0.0, 1.0),
-        sequence: dabs.length,
+    dabs.addAll(
+      walk.to(
+        BrushDab(
+          center: CanvasPoint(x: point.x + offset.x, y: point.y + offset.y),
+          color: stroke.color,
+          size: widest,
+          opacity: 1,
+          flow: _pen.flow,
+          hardness: _pen.hardness,
+          pressure: (point.width / widest).clamp(0.0, 1.0),
+          sequence: dabs.length,
+        ),
+        firstSequence: dabs.length,
       ),
-      firstSequence: dabs.length,
-      spacingRatio: _pen.spacing,
     );
-    if (laid.isNotEmpty) {
-      dabs.addAll(laid);
-      previous = laid.last;
-    }
   }
   return BrushTipStampCache.instance.resolveDabs(
     sweptFromSizeToSize([

@@ -33,6 +33,7 @@ import 'package:anicel/src/services/brush_dab_tip_geometry.dart';
 import 'package:anicel/src/services/brush_tip_mask_defaults.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
 
+import '../helpers/dabs_laid_along.dart';
 import '../helpers/surface_rgba_in_place.dart';
 
 typedef _Tip = ({
@@ -87,33 +88,30 @@ List<BrushDab> _dabsOf(
   required bool sweeps,
   double spacing = BrushShape.minSpacing,
 }) {
-  final dabs = <BrushDab>[];
-  BrushDab? previous;
-  for (final (at, pressure) in line) {
-    final laid = BrushDabInterpolator(sweeps: sweeps).interpolate(
-      previous: previous,
-      nextRaw: BrushDab(
-        center: at,
-        color: 0xFF000000,
-        size: size,
-        opacity: 1,
-        flow: tip.flow,
-        hardness: tip.hardness,
-        pressure: pressure,
-        sequence: dabs.length,
-        tipMask: tip.mask,
-        antiAlias: tip.antiAlias,
-      ),
-      firstSequence: dabs.length,
-      spacingRatio: spacing,
-    );
-    final read = sweptFromSizeToSize([
-      for (final dab in laid) dab.copyWith(size: size * dab.pressure),
-    ], previous: previous);
-    previous = read.lastOrNull ?? previous;
-    dabs.addAll(read);
-  }
-  return BrushTipStampCache().resolveDabs(dabs);
+  final dabs = dabsLaidAlong(
+    [
+      for (final (at, pressure) in line)
+        BrushDab(
+          center: at,
+          color: 0xFF000000,
+          size: size,
+          opacity: 1,
+          flow: tip.flow,
+          hardness: tip.hardness,
+          pressure: pressure,
+          sequence: 0,
+          tipMask: tip.mask,
+          antiAlias: tip.antiAlias,
+        ),
+    ],
+    interpolator: BrushDabInterpolator(sweeps: sweeps),
+    spacingRatio: spacing,
+  );
+  return BrushTipStampCache().resolveDabs(
+    sweptFromSizeToSize([
+      for (final dab in dabs) dab.copyWith(size: size * dab.pressure),
+    ], previous: null),
+  );
 }
 
 const _canvas = CanvasSize(width: 400, height: 190);

@@ -55,12 +55,10 @@
 /// caller that has none — a still thumbnail — skips the row, the way a mouse
 /// skips 傾き.
 ///
-/// ⚠️TWO ROOMS still, and on purpose: size, opacity, flow, hardness and
-/// roundness throw PER DAB, while SPACING throws per SEGMENT in
-/// `brush_edit_stroke.dart` (`spacingAt`) — spacing is consumed by
-/// the interpolator, which is pure and shared, so threading dice into it
-/// would cost more than the difference is worth. **Krita agrees
-/// structurally** — its fuzzy sensors are folded in by a multiply at the end.
+/// Every setting throws PER DAB, spacing too: how far the next stands is
+/// thrown as a dab is laid (`BrushDabWalk`). ↩️Spacing threw per move of
+/// the pen till 2026-12-30, so a pen telling of more places threw oftener
+/// between two dabs, and the nearest throw won.
 enum BrushInputSource {
   /// 筆圧. The only source every tablet reports.
   pressure,

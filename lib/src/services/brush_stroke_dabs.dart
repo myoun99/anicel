@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/brush_dab.dart';
 import '../models/brush_edit_canvas_input_settings.dart';
+import '../models/brush_shape.dart';
 import '../models/canvas_point.dart';
 import '../models/dirty_region.dart';
 import '../models/guide_transform.dart';
@@ -42,7 +43,7 @@ class BrushStrokeDabs {
        _copies = copies,
        _at = from.at,
        _opensPast = !wall.containsPoint(x: from.at.x, y: from.at.y),
-       _spacingRandom = math.Random(from.dice),
+       _walk = _walkOf(_settings.shape, random: math.Random(from.dice)),
        _inputRandom = math.Random(from.dice + 3),
        _inAndOut = BrushInAndOutAlong(
          _settings.shape.inAndOut,
@@ -95,14 +96,20 @@ class BrushStrokeDabs {
   /// stationary events so direction-following tips do not snap back.
   double? _directionDegrees;
 
-  /// The last dab of the UNTRANSFORMED chain, as the pen and the line sized
-  /// it: the next is stepped to and grows from it ([sweptFromSizeToSize]).
-  /// Null opens a line. ⚠️Anchoring on scattered or jittered dabs would
-  /// wander the spacing.
-  BrushDab? _last;
+  /// The walk along the pen's readings: where the next dab stands. ⚠️On the
+  /// UNTRANSFORMED dabs — anchoring on scattered or jittered ones would wander
+  /// the spacing.
+  final BrushDabWalk _walk;
 
-  /// The spacing's dice ([_spacingAt]).
-  final math.Random _spacingRandom;
+  static BrushDabWalk _walkOf(BrushShape shape, {required math.Random random}) =>
+      BrushDabWalk(
+        BrushDabInterpolator.of(shape),
+        spacingOf: (dab) => brushSpacingFor(dab, shape, random: random),
+      );
+
+  /// The walk's last dab as the pen and the line sized it: the next grows from
+  /// it ([sweptFromSizeToSize]). Null opens a line.
+  BrushDab? _last;
 
   /// Ground-colour mixing: it numbers the stroke's steps, so it must see the
   /// dabs in stroke order. The ground they read is the cel as it stood when
@@ -149,9 +156,8 @@ class BrushStrokeDabs {
         ? _pressed(_opensAt((position: seen.start, readings: to.readings)))
         : const <BrushDab>[];
     final going = _pressed(
-      _stepsTo(
+      _walksTo(
         (position: seen.end, readings: to.readings),
-        from: opens ? opening.lastOrNull : _last,
         sequence: laid.length + opening.length,
       ),
     );
@@ -216,35 +222,14 @@ class BrushStrokeDabs {
       );
 
   /// The base dab a line opens with, at [point].
-  List<BrushDab> _opensAt(PenPoint point) =>
-      _stepsTo(point, from: null, sequence: laid.length);
-
-  /// The base dabs [from] one to a reading at [point], stepped by the
-  /// spacing that reading asks for ([_spacingAt]).
-  List<BrushDab> _stepsTo(
-    PenPoint point, {
-    required BrushDab? from,
-    required int sequence,
-  }) {
-    final reading = _reading(point, sequence: sequence);
-    return BrushDabInterpolator.of(_settings.shape).interpolate(
-      previous: from,
-      nextRaw: reading,
-      firstSequence: sequence,
-      spacingRatio: _spacingAt(reading),
-    );
+  List<BrushDab> _opensAt(PenPoint point) {
+    _walk.restart();
+    return _walksTo(point, sequence: laid.length);
   }
 
-  /// Spacing for the segment that ends at [reading] ([brushSpacingFor]),
-  /// thrown with the stroke's spacing dice.
-  ///
-  /// Clip Studio rolls its interval randomness per dab. The interpolator is
-  /// pure and shared, and a segment between two pointer samples almost
-  /// always yields one or two dabs (it returns nothing at all when the move
-  /// is shorter than one step), so rolling once per segment lands in the
-  /// same place without threading a random source through it.
-  double _spacingAt(BrushDab reading) =>
-      brushSpacingFor(reading, _settings.shape, random: _spacingRandom);
+  /// The base dabs from the reading before to one at [point].
+  List<BrushDab> _walksTo(PenPoint point, {required int sequence}) =>
+      _walk.to(_reading(point, sequence: sequence), firstSequence: sequence);
 
   /// [dabs] scaled by what the pen read at each, per the brush's curves
   /// (BB-3) — after the walk, so each inserted dab scales by its own

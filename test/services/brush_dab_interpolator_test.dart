@@ -2,7 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
-import 'package:anicel/src/services/brush_dab_interpolator.dart';
+
+import '../helpers/dabs_laid_along.dart';
 
 void main() {
   BrushDab dab(
@@ -29,16 +30,22 @@ void main() {
     );
   }
 
-  test('fast movement inserts intermediate dabs using brush-size spacing', () {
-    const interpolator = BrushDabInterpolator();
-    final first = interpolator
-        .interpolate(previous: null, nextRaw: dab(0, 0), firstSequence: 0)
-        .single;
+  /// What a move from [previous] to [next] lays.
+  List<BrushDab> after(
+    BrushDab previous,
+    BrushDab next, {
+    double spacingRatio = 0.25,
+  }) => dabsLaidAlong(
+    [previous, next],
+    spacingRatio: spacingRatio,
+  ).skip(1).toList();
 
-    final sampled = interpolator.interpolate(
-      previous: first,
-      nextRaw: dab(10, 0),
-      firstSequence: 1,
+  test('fast movement inserts intermediate dabs using brush-size spacing', () {
+    final first = dab(0, 0);
+
+    final sampled = after(
+      first,
+      dab(10, 0),
     );
 
     expect(sampled.length, greaterThan(1));
@@ -47,43 +54,31 @@ void main() {
   });
 
   test(
-    'movement just beyond spacing inserts an intermediate dab and endpoint',
+    'a movement just beyond the spacing lays one dab, a whole step on',
     () {
-      const interpolator = BrushDabInterpolator();
-      final sampled = interpolator.interpolate(
-        previous: dab(0, 0, size: 8, sequence: 0),
-        nextRaw: dab(2.1, 0, size: 8),
-        firstSequence: 1,
-      );
+      final sampled = after(dab(0, 0, size: 8), dab(2.1, 0, size: 8));
 
-      final sequences = sampled.map((item) => item.sequence).toList();
-      expect(sampled, isNotEmpty);
-      expect(sampled.last.center.x, 2.1);
-      expect(sampled.last.center.y, 0);
-      expect(sequences, everyElement(greaterThanOrEqualTo(0)));
-      expect(_isStrictlyIncreasing(sequences), isTrue);
+      expect(sampled.single.center.x, closeTo(2, 1e-9));
+      expect(sampled.single.center.y, 0);
+      expect(sampled.single.sequence, 1);
     },
   );
 
   test('tiny movement below spacing does not generate duplicate dabs', () {
-    const interpolator = BrushDabInterpolator();
     final first = dab(0, 0, sequence: 0);
 
-    final sampled = interpolator.interpolate(
-      previous: first,
-      nextRaw: dab(0.5, 0, size: 8),
-      firstSequence: 1,
+    final sampled = after(
+      first,
+      dab(0.5, 0, size: 8),
     );
 
     expect(sampled, isEmpty);
   });
 
   test('generated dabs keep increasing sequence numbers', () {
-    const interpolator = BrushDabInterpolator();
-    final sampled = interpolator.interpolate(
-      previous: dab(0, 0, sequence: 7),
-      nextRaw: dab(10, 0),
-      firstSequence: 8,
+    final sampled = after(
+      dab(0, 0, sequence: 7),
+      dab(10, 0),
     );
 
     final sequences = sampled.map((item) => item.sequence).toList();
@@ -92,19 +87,15 @@ void main() {
   });
 
   test('smaller spacing creates more sampled dabs than larger spacing', () {
-    const interpolator = BrushDabInterpolator();
     final previous = dab(0, 0, size: 20, sequence: 0);
 
-    final dense = interpolator.interpolate(
-      previous: previous,
-      nextRaw: dab(100, 0, size: 20),
-      firstSequence: 1,
-      spacingRatio: 0.25,
+    final dense = after(
+      previous,
+      dab(100, 0, size: 20),
     );
-    final sparse = interpolator.interpolate(
-      previous: previous,
-      nextRaw: dab(100, 0, size: 20),
-      firstSequence: 1,
+    final sparse = after(
+      previous,
+      dab(100, 0, size: 20),
       spacingRatio: 1.0,
     );
 
@@ -112,12 +103,9 @@ void main() {
   });
 
   test('interpolates pressure linearly across inserted dabs', () {
-    const interpolator = BrushDabInterpolator();
-    final sampled = interpolator.interpolate(
-      previous: dab(0, 0, size: 8, pressure: 0.0),
-      nextRaw: dab(8, 0, size: 8, pressure: 1.0),
-      firstSequence: 1,
-      spacingRatio: 0.25,
+    final sampled = after(
+      dab(0, 0, size: 8, pressure: 0.0),
+      dab(8, 0, size: 8, pressure: 1.0),
     );
 
     expect(sampled.length, greaterThan(1));
@@ -137,12 +125,9 @@ void main() {
     // in `lib/` calls that one. So every dab between two pointer readings
     // wore the endpoint's lean and a tilt brush stepped instead of ramping,
     // with a green pin watching the wrong door the whole time.
-    const interpolator = BrushDabInterpolator();
-    final sampled = interpolator.interpolate(
-      previous: dab(0, 0, size: 8, tiltAltitude: 1.0),
-      nextRaw: dab(8, 0, size: 8, tiltAltitude: 0.0),
-      firstSequence: 1,
-      spacingRatio: 0.25,
+    final sampled = after(
+      dab(0, 0, size: 8, tiltAltitude: 1.0),
+      dab(8, 0, size: 8, tiltAltitude: 0.0),
     );
 
     expect(sampled.length, greaterThan(1));
@@ -157,14 +142,11 @@ void main() {
 
   test('the lean\'s way and the twist ramp the shorter way round — each '
       'turns a tip (F-176-Q4 · Q9)', () {
-    const interpolator = BrushDabInterpolator();
-    final sampled = interpolator.interpolate(
-      previous: dab(0, 0, tiltAltitude: 0.5)
+    final sampled = after(
+      dab(0, 0, tiltAltitude: 0.5)
           .copyWith(tiltAzimuthDegrees: 350, twistDegrees: 340),
-      nextRaw: dab(8, 0, tiltAltitude: 0.5)
+      dab(8, 0, tiltAltitude: 0.5)
           .copyWith(tiltAzimuthDegrees: 30, twistDegrees: 20),
-      firstSequence: 1,
-      spacingRatio: 0.25,
     );
     // Four dabs: a quarter of the way each, forty degrees forward in all.
     expect(sampled, hasLength(4));
@@ -177,12 +159,9 @@ void main() {
   });
 
   test('a twist only one end reported is the later end\'s', () {
-    const interpolator = BrushDabInterpolator();
-    final sampled = interpolator.interpolate(
-      previous: dab(0, 0),
-      nextRaw: dab(8, 0).copyWith(twistDegrees: 90),
-      firstSequence: 1,
-      spacingRatio: 0.25,
+    final sampled = after(
+      dab(0, 0),
+      dab(8, 0).copyWith(twistDegrees: 90),
     );
     expect(sampled.map((dab) => dab.twistDegrees), everyElement(90));
   });
@@ -191,12 +170,9 @@ void main() {
     // Every dab here was laid during the ONE move being subdivided, so they
     // all travelled at its speed. Unlike pressure and lean, blending toward
     // the previous reading would mix in a DIFFERENT move's measurement.
-    const interpolator = BrushDabInterpolator();
-    final sampled = interpolator.interpolate(
-      previous: dab(0, 0, size: 8, speed: 0.0),
-      nextRaw: dab(8, 0, size: 8, speed: 0.6),
-      firstSequence: 1,
-      spacingRatio: 0.25,
+    final sampled = after(
+      dab(0, 0, size: 8, speed: 0.0),
+      dab(8, 0, size: 8, speed: 0.6),
     );
 
     expect(sampled.length, greaterThan(1));
@@ -204,32 +180,13 @@ void main() {
   });
 
   test('a single seed dab keeps the raw pressure', () {
-    const interpolator = BrushDabInterpolator();
-    final seeded = interpolator
-        .interpolate(
-          previous: null,
-          nextRaw: dab(0, 0, pressure: 0.42),
-          firstSequence: 0,
-        )
-        .single;
+    final seeded = dabsLaidAlong([dab(0, 0, pressure: 0.42)]).single;
     expect(seeded.pressure, 0.42);
   });
 
   test('never emits negative sequence numbers', () {
-    const interpolator = BrushDabInterpolator();
-    final first = interpolator.interpolate(
-      previous: null,
-      nextRaw: dab(0, 0),
-      firstSequence: 0,
-    );
-    final sampled = interpolator.interpolate(
-      previous: first.single,
-      nextRaw: dab(10, 0),
-      firstSequence: first.length,
-    );
-
     expect(
-      [...first, ...sampled].map((item) => item.sequence),
+      dabsLaidAlong([dab(0, 0), dab(10, 0)]).map((item) => item.sequence),
       everyElement(greaterThanOrEqualTo(0)),
     );
   });

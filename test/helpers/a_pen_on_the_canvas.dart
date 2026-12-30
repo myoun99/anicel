@@ -7,6 +7,7 @@ import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_edit_canvas_input_settings.dart';
 import 'package:anicel/src/models/brush_in_and_out.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
+import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
@@ -28,6 +29,7 @@ import '../ui/brush_canvas_test_helpers.dart';
 /// pressure, and [canvas] is how large the canvas is. [turned] turns the
 /// canvas under the view, by degrees: [hand] is then points of the view.
 /// [onceDown] runs between the press and the first move.
+/// [spacing] is how far apart the brush's stamps stand, of its size.
 Future<({List<BrushDab> beforeLift, List<BrushDab> committed})>
 drawWithPen(
   WidgetTester tester,
@@ -53,6 +55,7 @@ drawWithPen(
   CanvasSize canvas = const CanvasSize(width: 200, height: 40),
   double turned = 0,
   VoidCallback? onceDown,
+  double spacing = BrushShape.generalSpacing,
 }) async {
   final committed = <List<BrushDab>>[];
   final laid = debugStrokeDabsLaid = <BrushDab>[];
@@ -73,6 +76,7 @@ drawWithPen(
             viewport: CanvasViewport(zoom: zoom, rotationDegrees: turned),
             inputSettings: () => BrushEditCanvasInputSettings(
               size: 4,
+              spacing: spacing,
               scatterRadiusRatio: scatter,
               correction: BrushCorrection(
                 steadies: stabilization != null,

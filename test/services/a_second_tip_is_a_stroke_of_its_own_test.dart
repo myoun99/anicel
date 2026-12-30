@@ -91,14 +91,16 @@ void main() {
       pathDab(0),
       pathDab(30, sequence: 1),
     ], firstSequence: 0);
-    // 20 px tip at 20% — a dab every 4 px over 30 px: eight steps.
+    // 20 px tip at 20% — a dab every 4 px over 30 px: seven, the last short
+    // of the pen by what is left (card a-stamps-gap-follows-the-pens-pace).
     final step = const BrushDabInterpolator().spacingForBrushSize(20, 0.2);
     expect(step, 4);
-    expect(laid, hasLength(1 + 8));
+    expect(laid, hasLength(1 + 7));
     expect([for (final dab in laid) dab.sequence], [
-      for (var i = 0; i < 9; i += 1) i,
+      for (var i = 0; i < 8; i += 1) i,
     ]);
-    expect(laid.last.center, CanvasPoint(x: 30, y: 20));
+    expect(laid.last.center.x, closeTo(28, 1e-9));
+    expect(laid.last.center.y, 20);
   });
 
   test('the walk carries over from one segment to the next', () {
