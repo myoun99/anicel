@@ -9,8 +9,9 @@
 // rows, the frame's own cleared, the ground laid over all of them and the
 // rows over that — four passes over a frame's bytes (card
 // an-exports-frames-take-the-gpus-memory-anew-each, 2026-12-30: 🔬an export
-// of 144 frames of 2340×1654 as PNGs, the Surface, release, by the GPU's
-// own clock: 5.8 ms of a frame's 18, the copy alone 3.5).
+// of 144 frames of 2340×1654 as PNGs, the Surface, release, two builds in
+// turn, by the GPU's own clock where it ran as fast in both — the PNG
+// filter's pass 5.6 ms a frame: the four 6.1 to 7.2 ms, this one 3.1).
 //
 // Needs laid_over.wgsl and what it needs before it.
 

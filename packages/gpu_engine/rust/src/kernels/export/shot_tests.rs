@@ -8,8 +8,9 @@ use crate::device::Engine;
 use crate::kernels::shared::room;
 use crate::testing::last_error;
 
-/// 37 x 21, in a surface three texels wider and taller.
-const PICTURE: Picture = Picture { width: 37, height: 21 };
+/// 101 x 21 — past one group of 64 across, and no whole number of them —, in
+/// a surface three texels wider and taller.
+const PICTURE: Picture = Picture { width: 101, height: 21 };
 
 /// What a surface holds past the picture: no pixel of these pictures.
 const PAST: u32 = 0xff12_3456;
@@ -100,7 +101,7 @@ fn a_shot_is_cut_as_a_lay_is() {
     for cut in [
         (Some(&cover), None),
         (None, Some([5, 2, 33, 19])),
-        (Some(&cover), Some([-4, 3, 90, 20])),
+        (Some(&cover), Some([-4, 3, 190, 20])),
         (None, Some([7, 7, 7, 9])),
         (None, Some([-9, -9, -3, -2])),
         (None, Some([0, 0, i32::MAX, 11])),
@@ -119,11 +120,11 @@ fn a_shot_past_a_binding_is_made_a_band_of_rows_at_a_time() {
     let step = u64::from(engine.device().limits().min_storage_buffer_offset_alignment);
     let surface = surface(engine, PICTURE, false, premultiplied(7));
     let made = |room: u64| {
-        let cut = (Some(&cover), Some([1, 1, 36, 20]));
+        let cut = (Some(&cover), Some([1, 1, 100, 20]));
         bytes(&shot.made_by(engine, (&surface, PICTURE), WHITE, cut, room).expect("a shot"))
     };
 
-    assert!(made(step + 3 * 148) == made(room(engine)));
+    assert!(made(step + 3 * 4 * u64::from(PICTURE.width)) == made(room(engine)));
 }
 
 #[test]
@@ -136,10 +137,10 @@ fn a_shot_that_is_none_is_refused() {
     };
 
     assert_eq!(refused(&own, Picture { width: 0, height: 2 }, None), "a picture is not empty, not 0x2");
-    assert_eq!(refused(&own, Picture { width: 41, height: 2 }, None), "a 41x2 picture is not in a 40x24 surface");
-    assert_eq!(refused(&own, Picture { width: 4, height: 25 }, None), "a 4x25 picture is not in a 40x24 surface");
+    assert_eq!(refused(&own, Picture { width: 105, height: 2 }, None), "a 105x2 picture is not in a 104x24 surface");
+    assert_eq!(refused(&own, Picture { width: 4, height: 25 }, None), "a 4x25 picture is not in a 104x24 surface");
     let small = Picture { width: 4, height: 4 };
-    assert_eq!(refused(&own, small, Some(&cover)), "a 37x21 cover is not a 4x4 frame's");
+    assert_eq!(refused(&own, small, Some(&cover)), "a 101x21 cover is not a 4x4 frame's");
     let other = crate::device::storage_texture(&engine.device(), 4, 4, wgpu::TextureFormat::Rgba16Float);
     assert_eq!(refused(&other, small, None), "a frame shown is 8-bit RGBA or BGRA, not Rgba16Float");
     let screen = engine.device().create_texture(&wgpu::TextureDescriptor {
