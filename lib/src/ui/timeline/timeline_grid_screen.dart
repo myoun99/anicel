@@ -371,15 +371,9 @@ final class _GridScreen {
   int _laidAsTheyAre = 0;
 
   /// Which way the last scroll along each axis took what the view shows of
-  /// the box: 1 on, -1 back, 0 where none has ([scrolled]).
+  /// the box: 1 on, -1 back, 0 where none has ([scrolled], told of moves
+  /// alone).
   Offset _way = Offset.zero;
-
-  /// [_way] once a move [along] [axis] is made.
-  Offset _wayAfter(Axis axis, double along) => switch (axis) {
-    _ when along == 0 => _way,
-    Axis.horizontal => Offset(along.sign, _way.dy),
-    Axis.vertical => Offset(_way.dx, along.sign),
-  };
 
   /// How many times the rows' tiles have been laid ([_RenderGridScreen
   /// ._layAt]) — each lay drawn for its count ([_LaidFor]), so the frame up
@@ -433,7 +427,10 @@ final class _GridScreen {
   /// [axis], since the frame last laid out: the box asks again the rows the
   /// frame up will not hold ([_askRowsTheFrameUpLacks]).
   void scrolled(Axis axis, double along) {
-    _way = _wayAfter(axis, along);
+    _way = switch (axis) {
+      Axis.horizontal => Offset(along.sign, _way.dy),
+      Axis.vertical => Offset(_way.dx, along.sign),
+    };
     _turnToTheFrameAhead(axis, along);
     if (!_mayAskRows) {
       return;
@@ -927,10 +924,9 @@ class _RenderGridScreen extends RenderBox {
   }
 
   /// Where the screen stands on [texture] around [shown], the most of its
-  /// room the [way] the view goes — as it last went ([_GridScreen._way])
-  /// where none is named.
-  Rect _windowOf(ScreenTexture texture, Rect shown, {Offset? way}) =>
-      EngineScreenTexture.windowOf(texture, shown, way: way ?? _screen._way);
+  /// room the way the view goes ([_GridScreen._way]).
+  Rect _windowOf(ScreenTexture texture, Rect shown) =>
+      EngineScreenTexture.windowOf(texture, shown, way: _screen._way);
 
   /// Whether the frame up has all the view shows, of the rows as they are:
   /// a lay made then is for the steps to come, and the scene shows the same
@@ -1189,12 +1185,9 @@ class _RenderGridScreen extends RenderBox {
     // After the turn the box stands [moved] back in the view: what shows at
     // a point of the window then shows that far on from it now.
     final moved = offsetAlong(axis, along: along, across: 0);
-    // The way the turn goes: it stands the view as a scroll that way does.
-    final window = _windowOf(
-      texture,
-      shown,
-      way: _screen._wayAfter(axis, along),
-    );
+    // Half its room to either side: a turn goes a page, not a step, and
+    // half is what [_has] asks for the way it went.
+    final window = EngineScreenTexture.windowOf(texture, shown);
     final origin =
         window.topLeft +
         MatrixUtils.transformPoint(toView, moved) -
