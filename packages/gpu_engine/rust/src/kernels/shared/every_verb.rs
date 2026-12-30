@@ -29,7 +29,7 @@ use super::source_scan::{Verb, hands_out_bytes, verbs};
 /// The verbs handed the engine that stay on their caller's thread, each
 /// with why: none takes the device in hand, and none hands the engine's
 /// thread anything it waits for.
-const ON_THEIR_CALLERS: [(&str, &str); 28] = [
+const ON_THEIR_CALLERS: [(&str, &str); 29] = [
     ("gpu_engine_adapter_name", "the adapter's own word of itself: no device is asked"),
     (
         "gpu_engine_video_memory",
@@ -40,6 +40,12 @@ const ON_THEIR_CALLERS: [(&str, &str); 28] = [
         "reads the engine's own word of its device (`Refusals`), and asks whether its driver \
          took it of D3D12's own device, by a hold of its own that waits on no GPU \
          (`platform::asking_the_driver_of`): wgpu's device is in no hand here",
+    ),
+    (
+        "gpu_engine_went_by",
+        "reads the engine's own word of its device and its driver's, as `gpu_engine_gone` does \
+         (`Refusals::went_by`): the app asks as it writes down a refusal, and a turn of the \
+         engine's thread waited out behind a body took the engine for gone",
     ),
     (
         "gpu_engine_late",

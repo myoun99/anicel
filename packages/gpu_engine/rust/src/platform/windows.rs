@@ -343,10 +343,10 @@ pub fn views_held(device: &wgpu::Device) -> Option<(u64, u64)> {
     Some(hal.views_held())
 }
 
-/// Why the device went, as D3D12 says it was removed
-/// (`GetDeviceRemovedReason`, [`removed_by`]) — unsaid while D3D12 names
-/// no reason: the device is there still, or went by no word of its
-/// driver's.
+/// What asks `device`'s driver whether it took the device, and why:
+/// whether D3D12 names a reason it was removed (`GetDeviceRemovedReason`,
+/// [`removed_by`]) — none while it names none: the device is there still,
+/// or went by no word of its driver's.
 ///
 /// wgpu's own word of a lost device says none of this: its hal folds
 /// `DXGI_ERROR_DEVICE_RESET` and `DXGI_ERROR_DEVICE_REMOVED` into one
@@ -354,21 +354,6 @@ pub fn views_held(device: &wgpu::Device) -> Option<(u64, u64)> {
 /// (wgpu-hal-30.0.1/src/auxil/dxgi/result.rs), and the device is lost by
 /// `DeviceLostReason::Unknown` whichever it was
 /// (wgpu-core-30.0.1/src/device/resource.rs, `Device::lose`).
-pub fn device_went_by(device: &wgpu::Device) -> u32 {
-    // SAFETY: only asks the device why it was removed.
-    let Some(hal) = (unsafe { device.as_hal::<Dx12>() }) else {
-        return super::WENT_UNSAID;
-    };
-    // SAFETY: as above.
-    match unsafe { hal.raw_device().GetDeviceRemovedReason() } {
-        Ok(()) => super::WENT_UNSAID,
-        Err(reason) => removed_by(reason.code()),
-    }
-}
-
-/// What asks `device`'s driver whether it took the device: whether
-/// D3D12 names a reason it was removed (`GetDeviceRemovedReason`, whose
-/// reason [`device_went_by`] reads).
 ///
 /// ⚠️Of D3D12's own device, by a hold of its own — not through wgpu's:
 /// whoever asks whether the engine's device is gone asks it, the thread
@@ -423,9 +408,10 @@ impl AskedAnywhere {
         fence
     }
 
-    fn removed(&self) -> bool {
+    /// Why it was removed, where it was ([`removed_by`]).
+    fn removed(&self) -> Option<u32> {
         // SAFETY: only asks the device why it was removed.
-        unsafe { self.device.GetDeviceRemovedReason() }.is_err()
+        unsafe { self.device.GetDeviceRemovedReason() }.err().map(|reason| removed_by(reason.code()))
     }
 }
 
@@ -699,7 +685,8 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         ] {
             assert_eq!(super::removed_by(reason), named, "{reason:?}");
         }
-        assert_eq!(super::device_went_by(first_engine().device()), WENT_UNSAID);
+        let asked = super::asking_the_driver_of(first_engine().device()).expect("D3D12's device");
+        assert_eq!(asked(), None, "a device that is there");
     }
 
     // ---- What DXC and the driver made, kept (vendor/wgpu-hal, auxil/compile_cache.rs) ----
