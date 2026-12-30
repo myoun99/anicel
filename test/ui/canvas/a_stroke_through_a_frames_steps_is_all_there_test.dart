@@ -398,9 +398,14 @@ void main() {
       }
     });
 
-    for (final (what, next) in [
-      ('', false),
-      (', the next stroke begun before the build that hands its cel', true),
+    for (final (what, next, built) in [
+      ('', false, false),
+      (
+        ', the next stroke begun before the build that hands its cel',
+        true,
+        false,
+      ),
+      (', that build come before the write ends', false, true),
     ]) {
       testWidgets('a stroke $where that lifts while a write is on its '
           'way$what: no write leaves the frame without it', (tester) async {
@@ -419,7 +424,11 @@ void main() {
         if (next) {
           await standing.dab(2);
         }
-        // The app's turns go on, no build yet.
+        if (built) {
+          await standing.build();
+          expect(store.landed, isEmpty, reason: '⛔premise: on its way still');
+        }
+        // The app's turns go on, no build yet but that one.
         final gone = DateTime.now().add(waitPatience);
         while (store.onTheirWay > 0 && DateTime.now().isBefore(gone)) {
           await _turnsFor(tester, const Duration(milliseconds: 5));
@@ -446,6 +455,9 @@ void main() {
             isEmpty,
             reason: 'the frame\'s key answers with what its cel holds',
           );
+        }
+        if (built) {
+          return;
         }
         for (final (:at, :pixels) in landed.take(before)) {
           expect(at, 4, reason: 'no write begins before the build');
