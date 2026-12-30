@@ -13,6 +13,7 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_anti_alias.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_dab_sequence.dart';
+import 'package:anicel/src/models/brush_flow_by_spacing.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -143,7 +144,7 @@ void main() {
     for (final spacing in [0.02, 0.05, 0.09]) {
       for (final sweeps in [false, true]) {
         standsAWholeStep(
-          BrushDabInterpolator(adjustsFlowBySpacing: false, sweeps: sweeps),
+          BrushDabInterpolator(evens: false, sweeps: sweeps),
           spacing,
         );
         standsAWholeStep(
@@ -194,7 +195,7 @@ void main() {
       interpolator: BrushDabInterpolator.of(shape),
       spacingRatio: 0.05,
     );
-    final whole = laid(const BrushShape(adjustsFlowBySpacing: false));
+    final whole = laid(const BrushShape(flowBySpacing: BrushFlowBySpacing.whole));
     expect(_stampsOf(whole).last.x, closeTo(22, 1e-9));
     expect(whole.last.pathStep, isNull);
     final share = laid(const BrushShape());

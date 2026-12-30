@@ -1,6 +1,7 @@
 import 'brush_anti_alias.dart';
 import 'brush_blend_mode.dart';
 import 'brush_correction.dart';
+import 'brush_flow_by_spacing.dart';
 import 'brush_in_and_out.dart';
 import 'separable_blend_mode.dart';
 import 'brush_input_source.dart';
@@ -67,7 +68,7 @@ class BrushSettings {
     double paintAmount = 1.0,
     double paintDensity = 1.0,
     double colorStretch = 0.0,
-    bool adjustsFlowBySpacing = true,
+    BrushFlowBySpacing flowBySpacing = BrushFlowBySpacing.evened,
     bool keepsDarkestDab = false,
     BrushCorrection correction = const BrushCorrection(),
     BrushInAndOut inAndOut = BrushInAndOut.none,
@@ -125,7 +126,7 @@ class BrushSettings {
          paintAmount: paintAmount,
          paintDensity: paintDensity,
          colorStretch: colorStretch,
-         adjustsFlowBySpacing: adjustsFlowBySpacing,
+         flowBySpacing: flowBySpacing,
          keepsDarkestDab: keepsDarkestDab,
          correction: correction,
          inAndOut: inAndOut,
@@ -246,8 +247,8 @@ class BrushSettings {
   double get paintDensity => shape.paintDensity;
   double get colorStretch => shape.colorStretch;
 
-  /// See [BrushShape.adjustsFlowBySpacing].
-  bool get adjustsFlowBySpacing => shape.adjustsFlowBySpacing;
+  /// See [BrushShape.flowBySpacing].
+  BrushFlowBySpacing get flowBySpacing => shape.flowBySpacing;
 
   /// See [BrushShape.keepsDarkestDab].
   bool get keepsDarkestDab => shape.keepsDarkestDab;
@@ -310,7 +311,7 @@ class BrushSettings {
     double? paintAmount,
     double? paintDensity,
     double? colorStretch,
-    bool? adjustsFlowBySpacing,
+    BrushFlowBySpacing? flowBySpacing,
     bool? keepsDarkestDab,
     BrushCorrection? correction,
     BrushInAndOut? inAndOut,
@@ -376,7 +377,7 @@ class BrushSettings {
       paintAmount: paintAmount ?? this.paintAmount,
       paintDensity: paintDensity ?? this.paintDensity,
       colorStretch: colorStretch ?? this.colorStretch,
-      adjustsFlowBySpacing: adjustsFlowBySpacing ?? this.adjustsFlowBySpacing,
+      flowBySpacing: flowBySpacing ?? this.flowBySpacing,
       keepsDarkestDab: keepsDarkestDab ?? this.keepsDarkestDab,
       correction: correction ?? this.correction,
       inAndOut: inAndOut ?? this.inAndOut,
@@ -466,9 +467,7 @@ class BrushSettings {
       'paintDensity': paintDensity,
       'colorStretch': colorStretch,
     },
-    // Off its default only, so a preset saved before it round-trips
-    // byte-identically.
-    if (!adjustsFlowBySpacing) 'adjustsFlowBySpacing': false,
+    ...flowBySpacing.toJson(),
     if (keepsDarkestDab) 'keepsDarkestDab': true,
     // Written only off its default, as the tip order is — a preset saved
     // before the brush held its correction round-trips byte-identically.
@@ -578,7 +577,7 @@ class BrushSettings {
       paintAmount: (json['paintAmount'] as num?)?.toDouble() ?? 1.0,
       paintDensity: (json['paintDensity'] as num?)?.toDouble() ?? 1.0,
       colorStretch: (json['colorStretch'] as num?)?.toDouble() ?? 0.0,
-      adjustsFlowBySpacing: json['adjustsFlowBySpacing'] as bool? ?? true,
+      flowBySpacing: BrushFlowBySpacing.fromJson(json),
       keepsDarkestDab: json['keepsDarkestDab'] as bool? ?? false,
       correction: BrushCorrection.fromJson(json['correction']),
       inAndOut: BrushInAndOut.fromJson(json['inAndOut']),

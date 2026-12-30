@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/brush_dab.dart';
+import '../models/brush_flow_by_spacing.dart';
 import '../models/brush_shape.dart';
 import '../models/canvas_point.dart';
 import 'brush_dab_share.dart';
@@ -13,14 +14,14 @@ import 'input/pen_readings.dart';
 /// ratio, never finer than [finestDabStep].
 class BrushDabInterpolator {
   const BrushDabInterpolator({
-    this.adjustsFlowBySpacing = true,
+    this.evens = true,
     this.sweeps = false,
   });
 
   /// How [shape]'s strokes are laid along.
   BrushDabInterpolator.of(BrushShape shape)
     : this(
-        adjustsFlowBySpacing: shape.adjustsFlowBySpacing,
+        evens: shape.flowBySpacing == BrushFlowBySpacing.evened,
         sweeps: !shape.dealsEachDab,
       );
 
@@ -29,9 +30,10 @@ class BrushDabInterpolator {
   /// [dabStrideFor] lets them stand. Without it a dab is a step.
   final bool sweeps;
 
-  /// See `BrushShape.adjustsFlowBySpacing`: without it a dab carries no
+  /// Whether the dabs are evened by their spacing
+  /// ([BrushFlowBySpacing.evened]): without it a dab carries no
   /// [BrushDab.pathStep], and lays whole.
-  final bool adjustsFlowBySpacing;
+  final bool evens;
 
   double spacingForBrushSize(double brushSize, double spacingRatio) {
     if (!brushSize.isFinite || brushSize <= 0 || !spacingRatio.isFinite) {
@@ -55,7 +57,7 @@ class BrushDabInterpolator {
   /// Whether a stamp of [dab]'s brush laid every [spacing] lays whole
   /// ([laysWholeOver]).
   bool laysWholeStamps(BrushDab dab, {required double spacing}) =>
-      laysWholeOver(adjustsFlowBySpacing ? spacing : null, dab);
+      laysWholeOver(evens ? spacing : null, dab);
 
   /// [dab] standing for the [stretch] since [from], its tip laid [stamps]
   /// times along it.
@@ -65,7 +67,7 @@ class BrushDabInterpolator {
     required double stretch,
     required int stamps,
   }) => dab.copyWith(
-    pathStep: adjustsFlowBySpacing ? stretch : null,
+    pathStep: evens ? stretch : null,
     sweep: stamps < 2
         ? null
         : BrushDabSweep(
