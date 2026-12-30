@@ -299,22 +299,16 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     relay: () => _rowWindowBucket.value += 1,
   );
 
-  /// Where the rows' view stands: over the rows the pass drew, at the
-  /// scroll clamped to them (UI-R9 #9) — none before the pass has laid
-  /// out a view, when every row is built.
+  /// Where the rows' view stands: over the rows the pass drew — none
+  /// before the pass has laid out a view, when every row is built.
   TimelineRowView? _rowView() {
     final viewport = _rowViewportExtent;
     if (viewport <= 0) {
       return null;
     }
-    final edges = _drawnEdges;
     return (
-      edges: edges,
-      scrollOffset: _scroll._effectiveVerticalScrollOffset(
-        requestedOffset: _verticalScrollOffset,
-        viewportHeight: viewport,
-        contentHeight: math.max(edges.total, _metrics.layerRowHeight),
-      ),
+      edges: _drawnEdges,
+      scrollOffset: _verticalScrollOffset,
       viewportExtent: viewport,
     );
   }

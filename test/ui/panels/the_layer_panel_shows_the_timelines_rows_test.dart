@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -22,6 +23,8 @@ import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
         railSelectedRowColor;
 import 'package:anicel/src/ui/timeline/layer_plate_words.dart'
     show RenderLabelPlate;
+import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart'
+    show TimelineLayerControlsRow;
 
 import '../../helpers/a_session_of_painted_rows.dart' show drawingRow;
 import '../../helpers/named_finders.dart';
@@ -119,6 +122,24 @@ void main() {
           ),
     ]..sort((a, b) => a.top.compareTo(b.top));
     return [for (final line in lines) line.text];
+  }
+
+  /// Every line in view is built: from the view's top down, one under
+  /// another.
+  void expectNoLineMissing(WidgetTester tester, String reason) {
+    final shown = tester.getRect(find.byType(LayersPanel));
+    final lines = [
+      for (final line in [
+        ...find.byType(LayerCelRow).evaluate(),
+        ...find.byType(TimelineLayerControlsRow).evaluate(),
+      ])
+        tester.getRect(find.byWidget(line.widget)),
+    ].where(shown.overlaps).toList()..sort((a, b) => a.top.compareTo(b.top));
+    expect(lines, isNotEmpty, reason: reason);
+    expect(lines.first.top, lessThanOrEqualTo(shown.top), reason: reason);
+    for (var at = 1; at < lines.length; at += 1) {
+      expect(lines[at].top, closeTo(lines[at - 1].bottom, 1), reason: reason);
+    }
   }
 
   String nameOfRow(WidgetTester tester, LayerId row) => tester
@@ -308,6 +329,58 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await pumpPanel(tester, session, all, height: 400);
     expect(find.text('${name}100').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('🚨the list scrolled to its end shows its lines once its '
+      'pictures are made smaller, or taken away', (tester) async {
+    final session = sessionWith((s) => numbered(s, [2, 4, 6, 8, 10]));
+    for (final (from, to) in [
+      (LayersPanelPictures.large, none),
+      (LayersPanelPictures.medium, none),
+      (LayersPanelPictures.large, LayersPanelPictures.medium),
+    ]) {
+      final view = await pumpPanel(
+        tester,
+        session,
+        LayersPanelView(allCels: true, pictures: from),
+        height: 420,
+      );
+      final list = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      expect(list.maxScrollExtent, greaterThan(0), reason: 'premise');
+      list.jumpTo(list.maxScrollExtent);
+      await tester.pumpAndSettle();
+
+      view.value = LayersPanelView(allCels: true, pictures: to);
+      await tester.pumpAndSettle();
+      expectNoLineMissing(tester, '${from.name} to ${to.name}');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('🚨and once a cut of fewer rows is stood in', (tester) async {
+    late CutId long;
+    late CutId short;
+    final session = sessionWith((s) {
+      short = s.activeCutId!;
+      s.cutVerbs.createCut();
+      long = s.activeCutId!;
+      for (var row = 0; row < 20; row += 1) {
+        drawingRow(s, const []);
+      }
+    });
+    expect(session.activeCutId, long);
+    await pumpPanel(tester, session, now, height: 420);
+    final list = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    expect(list.maxScrollExtent, greaterThan(420), reason: 'premise');
+    list.jumpTo(list.maxScrollExtent);
+    await tester.pumpAndSettle();
+    session.selectCut(short);
+    await tester.pumpAndSettle();
+    expectNoLineMissing(tester, 'a cut of fewer rows');
   });
 
   testWidgets('a row of one picture lists no cels', (tester) async {
