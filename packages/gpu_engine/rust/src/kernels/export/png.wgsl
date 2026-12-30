@@ -23,10 +23,14 @@
 // for each ([`next`]), its own and the one above, their bytes filtered
 // beside each other. ↩️A lane took every 64th BYTE and read four pixels for
 // each, made straight anew each time — 32 reads a pixel over the two walks
-// (card an-exports-frames-take-the-gpus-memory-anew-each, 2026-12-30: 🔬an
-// export of 144 frames of 2340×1654 as PNGs, the Surface, release: 24 ms of
-// a frame's 37 stood in this pass and its read, one of the four presses at
-// work).
+// (card an-exports-frames-take-the-gpus-memory-anew-each, 2026-12-30: 🔬a
+// frame of 2340×1654 on the Surface's GPU, by its own clock: one with alpha
+// 7.5 ms and 3.0 now, one on paper, whose pixels are opaque, 2.1 and 2.1).
+//
+// ⛔NO ARRAY OF A LANE'S OWN READ BY AN INDEX THE LANE WORKS OUT: on the
+// Galaxy Tab's GPU a kernel that holds one runs tens of times slower (🔬the
+// fold, 2026-12-11), where neither the Surface nor the main PC shows it. So
+// a lane's five sums are a word and a vector ([`Costs`]).
 //
 // Needs, before it, its source's `PIXEL_BYTES` and `pixel_word`
 // (png_rgba.wgsl or png_packed.wgsl).
@@ -57,6 +61,12 @@ const FILTERS: u32 = 5u;
 const GROUP: u32 = 64u;
 
 var<workgroup> costs: array<atomic<u32>, 5>;
+
+// What a lane's run costs under each filter: under none, and under 1 to 4.
+struct Costs {
+  none: u32,
+  others: vec4<u32>,
+}
 
 // A pixel's bytes and the three pixels' its filters predict them from, a
 // byte a component — 0 where the pixel has none.
@@ -132,6 +142,19 @@ fn cost_of(bytes: vec4<i32>) -> u32 {
   return u32(far.x + far.y + far.z + far.w);
 }
 
+// `sums` and what the bytes `near` is about cost.
+fn adding(sums: Costs, near: Around) -> Costs {
+  return Costs(
+    sums.none + cost_of(under(0u, near)),
+    sums.others + vec4<u32>(
+      cost_of(under(1u, near)),
+      cost_of(under(2u, near)),
+      cost_of(under(3u, near)),
+      cost_of(under(4u, near)),
+    ),
+  );
+}
+
 // The run of `count` things that is `lane`'s: the first of them, and the
 // one past its last — none past the end, for the lanes a short row has no
 // work for.
@@ -161,20 +184,20 @@ fn png_filter_pass(
 ) {
   let y = params.first_row + group.y;
   let stride = params.width * PIXEL_BYTES;
-  var sums = array<u32, 5>(0u, 0u, 0u, 0u, 0u);
+  var sums = Costs();
   let pixels = run_of(lane, params.width);
   if (pixels.x < pixels.y) {
     var near = before(pixels.x, y);
     for (var x = pixels.x; x < pixels.y; x += 1u) {
       near = next(near, x, y);
-      for (var kind = 0u; kind < FILTERS; kind += 1u) {
-        sums[kind] += cost_of(under(kind, near));
-      }
+      sums = adding(sums, near);
     }
   }
-  for (var kind = 0u; kind < FILTERS; kind += 1u) {
-    atomicAdd(&costs[kind], sums[kind]);
-  }
+  atomicAdd(&costs[0], sums.none);
+  atomicAdd(&costs[1], sums.others.x);
+  atomicAdd(&costs[2], sums.others.y);
+  atomicAdd(&costs[3], sums.others.z);
+  atomicAdd(&costs[4], sums.others.w);
   workgroupBarrier();
   let best = cheapest();
   // Byte 0 of a row's out is its filter, byte k its byte k − 1 under it.
