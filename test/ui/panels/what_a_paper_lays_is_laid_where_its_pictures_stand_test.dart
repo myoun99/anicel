@@ -146,8 +146,9 @@ void main() {
     }
     // A cell's boxes take their presses in parts, one under another — the
     // cut's name over its number, each line of the dialogue, the panel's
-    // length and the cut's — so a press spans a box of a cell and is inside
-    // it.
+    // length and the cut's. So each press spans a box, inside it, and the
+    // presses of a box fill it from its head to its foot: were one laid
+    // elsewhere than its picture, neither would hold.
     Matcher spansAndIsInside(Rect box) => isA<Rect>()
         .having((tap) => tap.left, 'left', moreOrLessEquals(box.left))
         .having((tap) => tap.right, 'right', moreOrLessEquals(box.right))
@@ -172,21 +173,30 @@ void main() {
           ])
             through(page.views.shown, box),
       ];
-      for (final tap in tester.widgetList<Positioned>(
-        find.descendant(
-          of: find.descendant(
-            of: pages.at(index),
-            matching: find.byKey(
-              const ValueKey<String>('conte-cell-tap-layer'),
+      final taps = [
+        for (final tap in tester.widgetList<Positioned>(
+          find.descendant(
+            of: find.descendant(
+              of: pages.at(index),
+              matching: find.byKey(
+                const ValueKey<String>('conte-cell-tap-layer'),
+              ),
             ),
+            matching: find.byType(Positioned),
           ),
-          matching: find.byType(Positioned),
-        ),
-      )) {
-        tapped += 1;
-        expect(
+        ))
           Rect.fromLTWH(tap.left!, tap.top!, tap.width!, tap.height!),
-          anyOf([for (final box in standing) spansAndIsInside(box)]),
+      ];
+      tapped += taps.length;
+      for (final tap in taps) {
+        expect(tap, anyOf([for (final box in standing) spansAndIsInside(box)]));
+      }
+      for (final box in standing) {
+        final its = taps.where((tap) => spansAndIsInside(box).matches(tap, {}));
+        expect(its, isNotEmpty, reason: '$box takes a press');
+        expect(
+          its.reduce((all, tap) => all.expandToInclude(tap)),
+          rectMoreOrLessEquals(box),
         );
       }
     }
