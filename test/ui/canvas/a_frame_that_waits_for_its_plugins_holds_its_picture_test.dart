@@ -2229,9 +2229,14 @@ class _WritesWhenLet extends EngineFramePictureStore<FramePictureKey> {
 
   @override
   Future<FramePictureKey?> patchThrough({
-    required ({FramePictureKey from, FramePictureKey to})? Function() into,
+    required ({
+      FramePictureKey from,
+      FramePictureKey to,
+      StackedFrame frame,
+    })?
+    Function()
+    into,
     required Rect rect,
-    required StackedFrame frame,
     EngineChainHolds? holds,
   }) async {
     final go = Completer<void>();
@@ -2240,12 +2245,7 @@ class _WritesWhenLet extends EngineFramePictureStore<FramePictureKey> {
       letOneGo();
     }
     await go.future;
-    final did = await super.patchThrough(
-      into: into,
-      rect: rect,
-      frame: frame,
-      holds: holds,
-    );
+    final did = await super.patchThrough(into: into, rect: rect, holds: holds);
     went.add(did != null);
     lastTo = did ?? lastTo;
     return did;

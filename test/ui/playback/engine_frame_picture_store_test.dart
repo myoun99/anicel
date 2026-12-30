@@ -408,9 +408,12 @@ void main() {
           store.patch(from: 'a', to: 'b', rect: rect, frame: frame),
       'patchThrough': (store, frame) async =>
           await store.patchThrough(
-            into: () => (from: 'a', to: 'b'),
+            into: () => (
+              from: 'a',
+              to: 'b',
+              frame: frame,
+            ),
             rect: rect,
-            frame: frame,
           ) ==
           'b',
     };
@@ -553,11 +556,14 @@ void main() {
 
       expect(
         await store.patchThrough(
-          into: () => (from: 'a', to: 'b'),
+          into: () => (
+            from: 'a',
+            to: 'b',
+            frame: frameOfRows([
+              runOf(key, drew, told),
+            ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+          ),
           rect: rect,
-          frame: frameOfRows([
-            runOf(key, drew, told),
-          ], (_) => cel(5, marked: (-20, 10, 40, 50))),
         ),
         'b',
       );
@@ -606,15 +612,18 @@ void main() {
       heard.clear();
       expect(
         await store.patchThrough(
-          into: () => (from: 'a', to: 'b'),
-          rect: rect,
-          frame: frameOfRows(
-            rows,
-            (at) => surfaceOf(
-              at,
-              cel(5, marked: (-20, 10, 40, 50), over: const [-1, 0]),
+          into: () => (
+            from: 'a',
+            to: 'b',
+            frame: frameOfRows(
+              rows,
+              (at) => surfaceOf(
+                at,
+                cel(5, marked: (-20, 10, 40, 50), over: const [-1, 0]),
+              ),
             ),
           ),
+          rect: rect,
         ),
         'b',
       );
@@ -654,11 +663,14 @@ void main() {
       final patched = GpuScreen.debugMade;
       expect(
         await store.patchThrough(
-          into: () => (from: 'a', to: 'b'),
+          into: () => (
+            from: 'a',
+            to: 'b',
+            frame: frameOfRows([
+              runOf(key, runner, told),
+            ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+          ),
           rect: rect,
-          frame: frameOfRows([
-            runOf(key, runner, told),
-          ], (_) => cel(5, marked: (-20, 10, 40, 50))),
         ),
         'b',
       );
@@ -691,12 +703,15 @@ void main() {
             expect(store.move(from: 'a', to: 'c'), isTrue);
             from = 'c';
           }
-          return (from: from, to: 'b');
+          return (
+            from: from,
+            to: 'b',
+            frame: frameOfRows([
+              runOf(key, runner, told),
+            ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+          );
         },
         rect: rect,
-        frame: frameOfRows([
-          runOf(key, runner, told),
-        ], (_) => cel(5, marked: (-20, 10, 40, 50))),
       );
       expect(rounds, 2, reason: '⛔premise: a round met the step, one ran it');
       expect(went, 'b');

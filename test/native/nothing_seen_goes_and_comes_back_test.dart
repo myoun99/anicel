@@ -262,7 +262,7 @@ void main() {
         await tester.idle();
         await app.frames(4);
 
-        if (_goesAndComesBack(app.seen)) {
+        if (goesAndComesBack(app.seen)) {
           wentAndCameBack[said] = [...app.seen];
         }
         // As it was before. An undo may walk first to where its edit was
@@ -285,21 +285,4 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
-}
-
-/// Whether one of [inks] is less than one before it and one after.
-bool _goesAndComesBack(List<int> inks) {
-  var most = 0;
-  var least = 0;
-  for (final ink in inks) {
-    if (ink > least && least < most) {
-      return true;
-    }
-    if (ink >= most) {
-      most = least = ink;
-    } else {
-      least = ink;
-    }
-  }
-  return false;
 }

@@ -366,9 +366,9 @@ abstract interface class _FrameFeed {
   /// — a stroke's, a float's —, as [_catchUp] found it last.
   bool get _showsAStep;
 
-  /// What it draws live, but for how far the stroke in hand has gone
-  /// ([StackedFrame.liveButForItsSteps]) — null where it draws nothing live.
-  Object? get _liveButForItsSteps;
+  /// Whether nothing but steps of the stroke in hand came since [_catchUp]
+  /// last: what may be drawn between two frames of the app's.
+  bool get _onlyStepped;
 }
 
 /// Reports [thrown], the first throw a cel's reading gave while [doing]
@@ -499,7 +499,7 @@ class _FramePictureViewState extends State<FramePictureView>
           _showing == _pictures.keyOfStack(widget.nodes, widget.picture) &&
           !(_standing.whole && _movedSinceThrough) &&
           !_writesThrough.onItsWay &&
-          _owed == null);
+          (_owed == null || _owedThrew));
 
   /// 🗣️I-132-Q34 a (유저 2026-10-30): 「결과가 올 때까지 그 프레임의 직전
   /// 완성 그림에 머문다」 — whether the frame holds a step run apart, a
@@ -1437,11 +1437,11 @@ class _FramePictureViewState extends State<FramePictureView>
   /// into it, patched in where it lands — or the frame is drawn as it stands
   /// from here on.
   ///
-  /// 🚨ASKED AT EACH PAINT ([_catchUpAtPaint]) and where a build hands the
-  /// live rows anew — and between two frames of the app's, of a canvas seen
-  /// beneath the window, for steps of the stroke in hand alone
-  /// ([_RenderFrameScreen._onlyStepped]) — not at each change of theirs,
-  /// where a change and what goes with it come apart: a stroke that lands
+  /// 🚨ASKED AT EACH PAINT ([_RenderFrameScreen.paint]) and where a build
+  /// hands the live rows anew — and between two frames of the app's, of a
+  /// canvas seen beneath the window, for steps of the stroke in hand alone
+  /// ([_onlyStepped]) — not at each change of theirs, where a change and
+  /// what goes with it come apart: a stroke that lands
   /// lets go of its overlay in the call that commits it, and the painter of
   /// the cel as committed comes with the next build. Measured at the
   /// change, the overlay letting go was patched in with the stroke gone —
@@ -1478,6 +1478,7 @@ class _FramePictureViewState extends State<FramePictureView>
   void _catchUp() {
     _stepOfItsFrame = null;
     final live = _live;
+    _caughtUpButForItsSteps = live?.liveButForItsSteps;
     final key = _showing;
     if (live == null || _shown == null || key == null) {
       return;
@@ -1487,6 +1488,10 @@ class _FramePictureViewState extends State<FramePictureView>
     }
     if (_standing.whole && _waits) {
       _throughWhole(live);
+    }
+    if (!_owedThrew) {
+      // What a write could not begin or go in with between two of these.
+      unawaited(_writesThrough.ask());
     }
   }
 
@@ -1542,8 +1547,37 @@ class _FramePictureViewState extends State<FramePictureView>
   @override
   bool get _showsAStep => _stepOfItsFrame != null;
 
+  /// What the live rows showed when they were last caught up with, but for
+  /// the steps of the stroke in hand ([StackedFrame.liveButForItsSteps]).
+  Object? _caughtUpButForItsSteps;
+
+  /// Whether nothing but steps of the stroke in hand came since the live
+  /// rows were last caught up with ([_catchUp]): what may be drawn between
+  /// two frames of the app's — beneath the window
+  /// ([_RenderFrameScreen._drawnBeneath]), and what a write through a frame's
+  /// plugins may begin with or go in with ([_writeThrough]).
+  ///
+  /// 🚨★★★ALL ELSE IS A PAINT'S TO DRAW. A stroke that lands lets go of its
+  /// overlay in the call that commits it, and the cel as committed comes
+  /// with the next build ([_catchUp]'s law): drawn between the two, the
+  /// frame had neither. 🗣️유저 2026-12-23 (card a-line-goes-for-one-picture-
+  /// as-the-pen-lifts-beneath-the-window): 「펜업시 간헐적으로 1프레임 선이
+  /// 사라졌다가 다시 생겨」 — 🔬every lift showed one picture without its
+  /// line, 1366 pixels of ink → 0 → 1372.
+  ///
+  /// 🗣️유저 2026-12-30 (card a-stroke-under-a-lens-blur-misses-a-rectangle):
+  /// 「중간에 비어있는 사각형같은게 있어서 그 공간에 있어야할 획부분이 안보이게
+  /// 되」 · 「펜 떼도 남아있고 다른 프레임 갔다오면 채워져」. ↩️A write that
+  /// waited began the moment the one before it ended, between those two: the
+  /// cel handed then showed the very tiles the overlay had — nothing moved,
+  /// so nothing was laid there again.
+  ///
+  /// ⛔Asked since they were caught up with, not of the change at hand: the
+  /// step of a next stroke, come before the build that hands the last one's
+  /// cel, is a step too, and would show the page without the last.
   @override
-  Object? get _liveButForItsSteps => _live?.liveButForItsSteps;
+  bool get _onlyStepped =>
+      _live?.liveButForItsSteps == _caughtUpButForItsSteps;
 
   /// Writes the step this paint found for its frame, which it draws
   /// ([_stepOfItsFrame]) — found anew by each paint ([_catchUp]), so
@@ -1648,6 +1682,7 @@ class _FramePictureViewState extends State<FramePictureView>
     _keptAs = null;
     _keptFor = null;
     _held = null;
+    _owed = null;
   }
 
   /// What [_RenderFrameScreen] asks of this view in its paint — of a guest
@@ -1672,13 +1707,24 @@ class _FramePictureViewState extends State<FramePictureView>
     return _screenStoodOn(frame!);
   }
 
-  /// Where the live rows moved that is still to go through a frame's
-  /// plugins ([_writeThrough]).
+  /// Where the live rows moved that the picture shown does not hold yet, of
+  /// a frame that waits for its plugins ([_writeThrough]) — but for what a
+  /// write on its way took, which is owed again where it does not go in.
   Rect? _owed;
+
+  /// Whether the last write threw: what is owed is asked for again once the
+  /// live rows move, not at each paint — a write that throws asks for
+  /// nothing itself.
+  bool _owedThrew = false;
 
   /// The writes through them, one at a time ([_writeThrough]).
   late final _writesThrough = OnePassAtATime(
-    due: () => mounted && _owed != null && _live != null && _showing != null,
+    due: () =>
+        mounted &&
+        _owed != null &&
+        _live != null &&
+        _showing != null &&
+        _onlyStepped,
     pass: _writeWhatIsOwed,
   );
 
@@ -1725,12 +1771,18 @@ class _FramePictureViewState extends State<FramePictureView>
   /// 02:54, two strokes 23 s apart: the first came with the second at
   /// 61.9 s, where it had come at 43.5 s before the lens ran apart).
   void _writeThrough(Rect dirty) {
-    _owed = _owed?.expandToInclude(dirty) ?? dirty;
+    _owes(dirty);
+    _owedThrew = false;
     unawaited(_writesThrough.ask());
   }
 
+  void _owes(Rect moved) => _owed = _owed?.expandToInclude(moved) ?? moved;
+
   /// What is owed written through the plugins into the picture of the frame
-  /// shown — false where they threw, said.
+  /// shown, as the live rows are at each round — false where it did not go
+  /// in: they threw, said, or more than a step came meanwhile
+  /// ([_onlyStepped]). It is owed again then, but where this view took
+  /// another picture since, which holds it.
   Future<bool> _writeWhatIsOwed() async {
     final (owed, live, shown) = (_owed!, _live!, _shown);
     final picture = widget.picture;
@@ -1738,11 +1790,14 @@ class _FramePictureViewState extends State<FramePictureView>
     final FramePictureKey? went;
     try {
       went = await _store.patchThrough(
-        into: () => mounted && shown != null && identical(_shown, shown)
+        into: () =>
+            mounted &&
+                shown != null &&
+                identical(_shown, shown) &&
+                _onlyStepped
             ? _whereItGoes(live)
             : null,
         rect: owed,
-        frame: live,
         holds: _pictures.heldNodes,
       );
     } on Object catch (error, stack) {
@@ -1751,29 +1806,48 @@ class _FramePictureViewState extends State<FramePictureView>
         'writing a step through its plugins',
         of: picture,
       );
+      _owedThrew = true;
+      _owesAgain(owed, shown);
       return false;
     }
-    if (went != null && mounted) {
+    if (went == null) {
+      return !_owesAgain(owed, shown);
+    }
+    if (mounted) {
       _pictures.giveWayToSteps();
       _keepAs(went);
     }
     return true;
   }
 
+  /// [moved] is owed to [picture] again, where it is the one shown still.
+  bool _owesAgain(Rect moved, EngineFramePicture? picture) {
+    final still = identical(_shown, picture);
+    if (still) {
+      _owes(moved);
+    }
+    return still;
+  }
+
   /// Where a write of [live] through its frame's steps goes, from the
-  /// picture shown, once they have run: under the key the frame is shown
-  /// for where nothing moved since it was asked — else this view's own
-  /// ([FramePictureKey.standingOn]), a picture of what no key answers for.
+  /// picture shown, once they have run, and the frame as it is by then —
+  /// the one handed last, whose live rows are whole: under the key the
+  /// frame is shown for where nothing moved since it was asked — else this
+  /// view's own ([FramePictureKey.standingOn]), a picture of what no key
+  /// answers for.
   /// Whole, it holds what no patch could tell: this view's own too.
   ///
   /// 🚨THE FRAME'S KEY ANSWERS WITH THE FRAME ALONE (관제 12-19 03:2x: 「보관
   /// · 내보내기 · 재생은 지금처럼 맞는 판만」): what a write that the frame
   /// moved on from made is the canvas's to show, and every other screen of
   /// the frame — a shot, the line, a save — asks for its key.
-  ({FramePictureKey from, FramePictureKey to}) _whereItGoes(StackedFrame live) {
+  ({FramePictureKey from, FramePictureKey to, StackedFrame frame})
+  _whereItGoes(StackedFrame live) {
     final key = _showing!;
-    final asItWas = _owed == null && identical(_live, live);
+    final now = _live!;
+    final asItWas = _owed == null && identical(now, live);
     return (
+      frame: now,
       from: _keptAs!,
       to: asItWas && !_standing.whole
           ? _keptUnder(key, _held)
@@ -2542,33 +2616,13 @@ class _RenderFrameScreen extends RenderBox
   /// app's own record, each frame stepped to was drawn twice, a frame of the
   /// app's after the other.
   void _drawAgain() {
-    if (_laidBeneath != null && _onlyStepped) {
+    if (_laidBeneath != null && _view._onlyStepped) {
       _drawAsked = true;
       _atTheTurnsEnd.ask();
     } else {
       markNeedsPaint();
     }
   }
-
-  /// Whether nothing but steps of the stroke in hand came since this box
-  /// painted last: what may be drawn between two frames of the app's.
-  ///
-  /// 🚨★★★ALL ELSE IS A PAINT'S TO DRAW. A stroke that lands lets go of its
-  /// overlay in the call that commits it, and the cel as committed comes
-  /// with the next build ([_FrameFeed._catchUp]'s law): drawn between the
-  /// two, the frame had neither. 🗣️유저 2026-12-23 (card a-line-goes-for-
-  /// one-picture-as-the-pen-lifts-beneath-the-window): 「펜업시 간헐적으로
-  /// 1프레임 선이 사라졌다가 다시 생겨」 — 🔬every lift showed one picture
-  /// without its line, 1366 pixels of ink → 0 → 1372.
-  ///
-  /// ⛔Asked since the PAINT, not of the change at hand: the step of a next
-  /// stroke, come before the build that hands the last one's cel, is a step
-  /// too, and would show the page without the last.
-  bool get _onlyStepped =>
-      _view._liveButForItsSteps == _paintedButForItsSteps;
-
-  /// [_FrameFeed._liveButForItsSteps] as this box painted it last.
-  Object? _paintedButForItsSteps;
 
   late final OnceAMicrotask _atTheTurnsEnd = OnceAMicrotask(() {
     if (attached && _drawAsked && !_drawnBeneath()) {
@@ -2615,10 +2669,10 @@ class _RenderFrameScreen extends RenderBox
 
   /// Draws this box's frame as it is now, to be seen beneath the window —
   /// false where a paint is to draw it: more than a step came since the
-  /// last ([_onlyStepped]), or it is to be seen in the app's own frames
-  /// ([_beneathNow]).
+  /// last ([_FrameFeed._onlyStepped]), or it is to be seen in the app's own
+  /// frames ([_beneathNow]).
   bool _drawnBeneath() {
-    if (!hasSize || !_drawsAnything || !_onlyStepped) {
+    if (!hasSize || !_drawsAnything || !_view._onlyStepped) {
       return false;
     }
     _view._catchUp();
@@ -3643,16 +3697,11 @@ class _RenderFrameScreen extends RenderBox
     }
   }
 
-  /// Written before it is shown: what this frame's paint moves is what this
-  /// frame shows — and what a step is told from ([_onlyStepped]).
-  void _catchUpAtPaint() {
-    _view._catchUp();
-    _paintedButForItsSteps = _view._liveButForItsSteps;
-  }
-
   @override
   void paint(PaintingContext context, Offset offset) {
-    _catchUpAtPaint();
+    // Written before it is shown: what this frame's paint moves is what
+    // this frame shows.
+    _view._catchUp();
     final drawAsked = _drawAsked;
     _drawAsked = false;
     final (:layer, :refused) = !_drawsAnything

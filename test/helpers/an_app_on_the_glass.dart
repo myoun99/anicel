@@ -321,3 +321,20 @@ class AppOnTheGlass {
     return pen;
   }
 }
+
+/// Whether one of [inks] — [AppOnTheGlass.seen] — is less than one before it and one after.
+bool goesAndComesBack(List<int> inks) {
+  var most = 0;
+  var least = 0;
+  for (final ink in inks) {
+    if (ink > least && least < most) {
+      return true;
+    }
+    if (ink >= most) {
+      most = least = ink;
+    } else {
+      least = ink;
+    }
+  }
+  return false;
+}

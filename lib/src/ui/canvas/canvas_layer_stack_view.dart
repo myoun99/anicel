@@ -533,7 +533,7 @@ final class StackedFrame {
   /// 🚨A CHANGE OF THESE IS WHOLE ONLY WITH THE BUILD THAT FOLLOWS IT: what
   /// was in hand goes at once, and the cel that holds it now is handed by
   /// the next build. Who draws between two frames asks this first
-  /// (`_RenderFrameScreen._onlyStepped`).
+  /// (`FramePictureView`'s `_onlyStepped`).
   Object get liveButForItsSteps {
     final reading = _FrameReading(_painter);
     return ByList<Object?>([
