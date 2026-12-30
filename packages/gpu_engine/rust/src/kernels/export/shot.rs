@@ -98,11 +98,10 @@ impl Shot {
         let bytes = picture.pixels() * 4;
         buffer_holds(engine, bytes)?;
         let words = |band: &Range<u32>| u64::from(band.start) * u64::from(width)..u64::from(band.end) * u64::from(width);
-        let covers = |frame: &Range<u64>| cover.map(|_| frame.start / 4..frame.end.div_ceil(4));
         let step = u64::from(engine.device().limits().min_storage_buffer_offset_alignment);
         let bands = bands(0..height, 1, (room, step), |band| {
             let frame = words(&band);
-            let cover = covers(&frame);
+            let cover = cover.map(|_| Cover::words_of(&frame));
             [Some(frame), cover].into_iter().flatten().collect()
         })?;
         let groups = |band: &Range<u32>| (width.div_ceil(64), band.end - band.start);
@@ -116,18 +115,13 @@ impl Shot {
         let mut bound = Vec::new();
         for band in &bands {
             let frame_words = words(band);
-            let (cover_bound, cover_base) = match (cover, covers(&frame_words)) {
-                (Some(cover), Some(words)) => words_bound(cover.bytes(), words, step),
-                _ => (nothing.as_entire_binding(), 0),
-            };
+            let (cover_bound, cover_base) = Cover::bound(cover, &nothing, &frame_words, step);
             let (frame_bound, frame_base) = words_bound(frame.rows.buffer(), frame_words, step);
             let [left, top, right, bottom] = within;
-            let (first_row, rows) = (band.start, band.end - band.start);
             let covered = u32::from(cover.is_some());
             let (frame_base, cover_base) = (frame_base as u32, cover_base as u32);
-            let words = [
-                width, first_row, rows, ground, left, top, right, bottom, covered, frame_base, cover_base, 0,
-            ];
+            let words =
+                [width, band.start, ground, left, top, right, bottom, covered, frame_base, cover_base, 0, 0];
             params.push(words_buffer(engine, "export shot params", &words, wgpu::BufferUsages::UNIFORM));
             bound.push([(2, frame_bound), (3, cover_bound)]);
         }

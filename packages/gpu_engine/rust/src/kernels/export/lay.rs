@@ -62,9 +62,25 @@ impl Cover {
         Some(())
     }
 
-    /// What it says of each pixel, four a word.
-    pub(super) fn bytes(&self) -> &wgpu::Buffer {
-        &self.bytes
+    /// The words of a cover that say what the words `frame` of its frame
+    /// take: a byte for each, four a word.
+    pub(super) fn words_of(frame: &Range<u64>) -> Range<u64> {
+        frame.start / 4..frame.end.div_ceil(4)
+    }
+
+    /// What a pass over the words `frame` binds for `cover`, and the word of
+    /// it that begins on: `nothing` where there is none, which the pass does
+    /// not read.
+    pub(super) fn bound<'a>(
+        cover: Option<&'a Self>,
+        nothing: &'a wgpu::Buffer,
+        frame: &Range<u64>,
+        step: u64,
+    ) -> (wgpu::BindingResource<'a>, u64) {
+        cover.map_or_else(
+            || (nothing.as_entire_binding(), 0),
+            |cover| words_bound(&cover.bytes, Self::words_of(frame), step),
+        )
     }
 }
 
@@ -217,19 +233,17 @@ impl Lay {
                 (u64::from(stride), u64::from(left), u64::from(top), u64::from(bottom - 1));
             top * stride + left..last * stride + left + u64::from(width)
         };
-        // The words of the frame laid onto, of the source — none where it
-        // lays a colour — and of the cover — none where it takes none — a
-        // band of the frame's rows lies on: a cover's a byte a pixel of the
-        // frame's, four a word.
+        // The words of the frame laid onto, and of the source — none where
+        // it lays a colour — a band of the frame's rows lies on.
         let planes = |band: Range<u32>| {
             let onto_words = words_of(onto.width, (x0, band.start, band.end));
             let source_top = sy + (band.start - y0);
             let source = rows.map(|_| words_of(stride, (sx, source_top, source_top + band.len() as u32)));
-            let cover = cover.map(|_| onto_words.start / 4..onto_words.end.div_ceil(4));
-            (onto_words, source, cover)
+            (onto_words, source)
         };
         let bands = bands(y0..y0 + height, 1, (room, step), |band| {
-            let (onto, source, cover) = planes(band);
+            let (onto, source) = planes(band);
+            let cover = cover.map(|_| Cover::words_of(&onto));
             [Some(onto), source, cover].into_iter().flatten().collect()
         })?;
         let groups = |band: &Range<u32>| (width.div_ceil(64), band.end - band.start);
@@ -241,15 +255,12 @@ impl Lay {
         let mut bound = Vec::new();
         for band in &bands {
             let (top, bottom) = (band.start, band.end);
-            let (onto_words, source_words, cover_words) = planes(band.clone());
+            let (onto_words, source_words) = planes(band.clone());
+            let (cover_bound, cover_base) = Cover::bound(cover, &nothing, &onto_words, step);
             let (onto_bound, onto_base) = words_bound(onto.rows.buffer(), onto_words, step);
             let source_top = sy + (top - y0);
             let (rows_bound, source_base) = match (rows, source_words) {
                 (Some(rows), Some(words)) => words_bound(rows, words, step),
-                _ => (nothing.as_entire_binding(), 0),
-            };
-            let (cover_bound, cover_base) = match (cover, cover_words) {
-                (Some(cover), Some(words)) => words_bound(&cover.bytes, words, step),
                 _ => (nothing.as_entire_binding(), 0),
             };
             let words = [

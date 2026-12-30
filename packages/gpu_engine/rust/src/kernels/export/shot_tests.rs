@@ -76,8 +76,23 @@ fn a_shot_is_its_picture_laid_over_its_ground() {
     }
 }
 
-// Cut by a cover and by the pixels named, one of them past the frame: what
-// is cut away leaves the ground.
+// Any ground lies under it premultiplied, as it lies in a frame laid with
+// it: every alpha there is, its colours whole, none and between.
+#[test]
+fn a_shot_of_nothing_is_its_ground() {
+    let (engine, shot) = (rig().engine, Shot::new());
+    let clear = surface(engine, PICTURE, false, |_, _| 0);
+    for alpha in 0..=255u32 {
+        let ground = alpha << 24 | (alpha * 7 % 256) << 16 | 0xff00 | alpha * 89 % 256;
+        let frame = shot.run(engine, &clear, PICTURE, ground, (None, None)).expect("a shot");
+        let blank = Shown::blank(engine, PICTURE).expect("blank");
+        rig().lay.run(engine, &blank, Source::Solid(ground), u16::MAX, None, None).expect("ground");
+        assert!(bytes(&frame) == bytes(&blank), "ground {ground:x}");
+    }
+}
+
+// Cut by a cover and by the pixels named — past the frame at one side, at
+// all of them, or none —: what is cut away leaves the ground.
 #[test]
 fn a_shot_is_cut_as_a_lay_is() {
     let (engine, shot, cover) = (rig().engine, Shot::new(), cover());
@@ -87,6 +102,8 @@ fn a_shot_is_cut_as_a_lay_is() {
         (None, Some([5, 2, 33, 19])),
         (Some(&cover), Some([-4, 3, 90, 20])),
         (None, Some([7, 7, 7, 9])),
+        (None, Some([-9, -9, -3, -2])),
+        (None, Some([0, 0, i32::MAX, 11])),
     ] {
         let want = laid(WHITE, premultiplied(6), cut.0, cut.1);
         let frame = shot.run(engine, &surface, PICTURE, WHITE, cut).expect("a shot");

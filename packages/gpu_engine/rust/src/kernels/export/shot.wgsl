@@ -16,11 +16,10 @@
 
 struct Params {
   width: u32,
-  // The first of the rows a pass puts, and how many: a pass binds the band
-  // of rows it puts, not the frame whole (board
-  // the-engine-binds-a-plane-past-the-device-limit, 2026-11-17).
+  // The first of the rows a pass puts: it binds the band of rows it puts,
+  // not the frame whole (board the-engine-binds-a-plane-past-the-device-
+  // limit, 2026-11-17).
   first_row: u32,
-  rows: u32,
   // Straight, red the low byte: what lies under the picture.
   ground: u32,
   // The pixels the picture is laid within: [left, top, right, bottom).
@@ -28,19 +27,18 @@ struct Params {
   top: u32,
   right: u32,
   bottom: u32,
-  // 1: `cover` holds a byte a pixel of the frame, four a word, the low byte
-  // first — how much of the picture each pixel takes.
+  // 1: each pixel takes of the picture what the cover says (laid_over.wgsl).
   covered: u32,
   // The word of the frame, and of the cover, its binding begins on.
   frame_base: u32,
   cover_base: u32,
   pad0: u32,
+  pad1: u32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var shown: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read_write> frame: array<u32>;
-@group(0) @binding(3) var<storage, read> cover: array<u32>;
 
 // How much of the picture the frame's pixel (x, y) takes, its `at`th.
 fn taken(x: u32, y: u32, at: u32) -> u32 {
@@ -50,12 +48,12 @@ fn taken(x: u32, y: u32, at: u32) -> u32 {
   if (params.covered == 0u) {
     return 255u;
   }
-  return (cover[at / 4u - params.cover_base] >> (at % 4u * 8u)) & 0xffu;
+  return covering(at);
 }
 
 @compute @workgroup_size(64)
 fn shot_pass(@builtin(global_invocation_id) id: vec3<u32>) {
-  if (id.x >= params.width || id.y >= params.rows) {
+  if (id.x >= params.width) {
     return;
   }
   let y = params.first_row + id.y;
@@ -63,6 +61,6 @@ fn shot_pass(@builtin(global_invocation_id) id: vec3<u32>) {
   // A texel's bytes come back whole: a byte over 255 is a float that packs
   // to it.
   let word = pack4x8unorm(textureLoad(shown, vec2<u32>(id.x, y), 0));
-  let ground = laid_over(premultiply8(params.ground), 0u, W_ONE, 255u);
+  let ground = premultiply8(params.ground);
   frame[at - params.frame_base] = laid_over(word, ground, W_ONE, taken(id.x, y, at));
 }

@@ -32,8 +32,7 @@ struct Params {
   // source's rows.
   solid: u32,
   colour: u32,
-  // 1: `cover` holds a byte a pixel of the frame laid onto, four a word,
-  // the low byte first — how much of the source each pixel takes.
+  // 1: each pixel takes of the source what the cover says (laid_over.wgsl).
   covered: u32,
   // The word of the frame laid onto, of the cover, and of the source, its
   // binding begins on: a pass binds the band of rows it lays, not the
@@ -48,12 +47,6 @@ struct Params {
 
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(2) var<storage, read_write> onto: array<u32>;
-@group(0) @binding(3) var<storage, read> cover: array<u32>;
-
-// The cover's byte at the frame's pixel `index`.
-fn covering(index: u32) -> u32 {
-  return (cover[index / 4u - params.cover_base] >> (index % 4u * 8u)) & 0xffu;
-}
 
 @compute @workgroup_size(64)
 fn lay_pass(@builtin(global_invocation_id) id: vec3<u32>) {
