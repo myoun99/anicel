@@ -480,6 +480,23 @@ void main() {
       expect(layoutStart(s, second), firstDuration + 1);
     });
 
+    // 🗣️유저 2026-12-30 (a-block-trades-places-by-a-rule-the-hand-expects-Q1
+    // → b): 「경계넘으면 방식으로」.
+    test('🎯a cut trades places as the hand that holds it comes over the next, '
+        'from the frame it went down on', () {
+      for (final grab in [2, 9]) {
+        final (s, first, second) = twoCutSession();
+        final reach = s.cutById(first)!.duration - grab;
+
+        expect(s.cutMove.beginCutMoveDrag(first, grab), isTrue);
+        s.cutMove.updateCutMoveDrag(reach - 1);
+        expect(previewOrderOf(s), isNull, reason: 'grabbed at $grab');
+        s.cutMove.updateCutMoveDrag(reach);
+        expect(previewOrderOf(s), [second, first], reason: 'grabbed at $grab');
+        s.cutMove.cancelCutMoveDrag();
+      }
+    });
+
     test('cancel leaves no trace', () {
       final (s, first, second) = twoCutSession();
       // Room to actually move into.
