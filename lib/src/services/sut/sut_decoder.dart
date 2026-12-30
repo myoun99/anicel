@@ -38,7 +38,8 @@ class SutDecodeException extends ImportRefusal {
 /// Mapping (verified against real CSP 1.x/3.x exports): `BrushSize` px when
 /// `BrushSizeUnit` is 0 (other units warn rather than mis-scale),
 /// `Opacity`/`BrushFlow`/`BrushHardness`/`BrushThickness` percent,
-/// `BrushInterval` percent -> spacing ratio, `BrushRotation` degrees,
+/// `BrushInterval` percent -> spacing ratio ([_spacingOf]), `BrushRotation`
+/// degrees,
 /// `*Effector` values carry the input-source flags (0x10 pen pressure,
 /// 0x80 random -> the jitters). The dual tip rides `UseDualBrush` +
 /// `DualPatternImageArray`. Tip bitmaps live in `MaterialFile.FileData` (a CSP
@@ -1406,7 +1407,6 @@ SeparableBlendMode _dualCompositeModeOf(
   int scatterCount,
 })
 _placementOf(Map<String, Object?> variant, String prefix) {
-  final intervalPercent = _doubleOf(variant['${prefix}Interval']) ?? 25.0;
   final thicknessPercent = _doubleOf(variant['${prefix}Thickness']) ?? 100.0;
   final rotation = _doubleOf(variant['${prefix}Rotation']) ?? 0.0;
 
@@ -1428,15 +1428,51 @@ _placementOf(Map<String, Object?> variant, String prefix) {
   }
 
   return (
-    spacing: intervalPercent.isFinite && intervalPercent > 0
-        ? (intervalPercent / 100.0).clamp(0.01, 10.0).toDouble()
-        : 0.25,
+    spacing: _spacingOf(variant, prefix),
     roundness: (thicknessPercent / 100.0).clamp(0.01, 1.0).toDouble(),
     angleDegrees: rotation.isFinite ? ((rotation % 180.0) + 180.0) % 180.0 : 0,
     angleJitter: angleJitter,
     scatterRadiusRatio: scatterRadiusRatio,
     scatterCount: scatterCount,
   );
+}
+
+/// How far apart a tip's stamps stand, of the brush's size: the percent the
+/// file holds where the brush's gap is 固定, else what Clip Studio works out
+/// for 広い, 普通 or 狭い.
+///
+/// 📏THE PERCENT IS LEFT AS IT WAS WHERE THE GAP IS NOT 固定 (card
+/// an-imported-brushs-automatic-gap-is-read-as-its-percent, 2026-12-31): of
+/// thirty-one brushes read, twenty-two were not, most of them holding the
+/// 10 a brush begins with. ↩️It was read for all of them.
+///
+/// 🔬In Clip Studio (검증/메인PC 2026-12-31, straight strokes of a plain nib,
+/// ten of them measured and all ten met): 広い is three times 狭い and 普通
+/// twice; 狭い is 14 % less a tenth of the hardness, 12 at the most; all of
+/// it by the thickness, whichever way the nib is squeezed. ⚠️A tip that is a
+/// picture is not by the hardness: 狭い at a stored hardness of 1 drew what
+/// 8 % draws here, row for row.
+double _spacingOf(Map<String, Object?> variant, String prefix) {
+  final times = switch (_intOf(variant['${prefix}AutoIntervalType'])) {
+    1 => 3,
+    2 => 2,
+    3 => 1,
+    _ => null,
+  };
+  if (times == null) {
+    final percent = _doubleOf(variant['${prefix}Interval']) ?? 25.0;
+    return percent.isFinite && percent > 0
+        ? (percent / 100.0).clamp(0.01, 10.0).toDouble()
+        : 0.25;
+  }
+  final hardness = _doubleOf(variant['${prefix}Hardness']) ?? 100.0;
+  final thickness = _doubleOf(variant['${prefix}Thickness']) ?? 100.0;
+  final narrow = _intOf(variant['${prefix}UsePatternImage']) == 1
+      ? 8.0
+      : math.min(12.0, 14.0 - hardness.clamp(0.0, 100.0) / 10.0);
+  return (times * narrow / 100.0 * thickness / 100.0)
+      .clamp(BrushShape.minSpacing, BrushShape.maxSpacing)
+      .toDouble();
 }
 
 /// How far a tip's turn is thrown at random, read from the pair of rotation
