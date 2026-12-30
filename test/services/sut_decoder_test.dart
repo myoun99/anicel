@@ -820,7 +820,7 @@ void main() {
         ...lengths,
         'BrushUseIn': 1,
         'BrushUseOut': 1,
-        'BrushInOutTarget': target({112: (1, 0), 1001: (1, 40)}),
+        'BrushInOutTarget': target({1001: (1, 0), 1021: (1, 40)}),
       });
       expect(
         inAndOut,
@@ -829,6 +829,7 @@ void main() {
           outLength: 35,
           sizeMinimum: 0,
           flowMinimum: 0.4,
+          rounded: true,
         ),
       );
       expect(warnings, isEmpty);
@@ -844,7 +845,12 @@ void main() {
       });
       expect(
         inAndOut,
-        const BrushInAndOut(outLength: 35, sizeMinimum: 1, flowMinimum: 1),
+        const BrushInAndOut(
+          outLength: 35,
+          sizeMinimum: 1,
+          flowMinimum: 1,
+          rounded: true,
+        ),
       );
     });
 
@@ -854,7 +860,7 @@ void main() {
         ...lengths,
         'BrushUseIn': 0,
         'BrushUseOut': 0,
-        'BrushInOutTarget': target({1021: (1, 0)}),
+        'BrushInOutTarget': target({1041: (1, 0)}),
       });
       expect(off, BrushInAndOut.none);
       expect(warnings, isEmpty);
@@ -872,7 +878,7 @@ void main() {
           ...columns,
           'BrushUseIn': 1,
           'BrushUseOut': 1,
-          'BrushInOutTarget': target({112: (1, 0)}),
+          'BrushInOutTarget': target({1001: (1, 0)}),
         });
         expect(inAndOut, BrushInAndOut.none, reason: '$columns');
         expect(warnings, hasLength(1), reason: '$columns');
@@ -884,10 +890,13 @@ void main() {
         ...lengths,
         'BrushUseIn': 1,
         'BrushUseOut': 0,
-        'BrushInOutTarget': target({112: (1, 10), 1021: (1, 0)}),
+        'BrushInOutTarget': target({1001: (1, 10), 1041: (1, 0)}),
       });
-      expect(inAndOut, const BrushInAndOut(inLength: 20, sizeMinimum: 0.1));
-      expect(warnings.single, contains('1021'));
+      expect(
+        inAndOut,
+        const BrushInAndOut(inLength: 20, sizeMinimum: 0.1, rounded: true),
+      );
+      expect(warnings.single, contains('1041'));
     });
   });
 

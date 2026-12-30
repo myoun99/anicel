@@ -25,6 +25,7 @@ class BrushInAndOut {
     this.outLength = 0,
     this.sizeMinimum = 0,
     this.flowMinimum = 1,
+    this.rounded = false,
   });
 
   /// 入り: how far, in canvas pixels, the line takes to come in — 0 for a
@@ -50,6 +51,17 @@ class BrushInAndOut {
   /// in and goes out, 0..1.
   final double flowMinimum;
 
+  /// Whether it goes between the minimum and 100% along a quarter of a sine,
+  /// steep at the line's end and level where it is full, not straight — a
+  /// brush's own that came in saying so: no panel row is made for it.
+  ///
+  /// 📏Clip Studio's (검증/메인PC 2026-12-31, card every-column-of-a-clip-
+  /// studio-brush-is-measured-or-guessed): at 0, 60, 120 and 180 px of 200
+  /// from a minimum of 30%, 29.8, 62.0, 86.7 and 99.2% of the 濃度, where
+  /// `m + (1 - m) * sin(u * pi / 2)` says 30.0, 61.8, 86.6 and 99.1; the size
+  /// within 0.4 px of it, the way in and the way out alike.
+  final bool rounded;
+
   /// A brush whose line comes in and goes out at full.
   static const BrushInAndOut none = BrushInAndOut();
 
@@ -73,8 +85,8 @@ class BrushInAndOut {
   ///
   /// 🗣️Where the 入り and the 抜き meet on a short line, the lower of the two
   /// (brush-in-and-out-Q1: 「짧은 획에서 入り 와 抜き 가 겹치면 낮은 쪽」).
-  /// ⚠️Straight from the minimum to 100% is mine: Clip Studio shows no curve
-  /// for it.
+  /// ⚠️Straight from the minimum to 100% is mine, for a brush that carries
+  /// nothing else ([rounded]).
   double reachAt(double travelled, {double? length}) {
     var reach = 1.0;
     if (inLength > 0 && travelled < inLength) {
@@ -86,7 +98,8 @@ class BrushInAndOut {
         reach = math.min(reach, left / outLength);
       }
     }
-    return reach.clamp(0.0, 1.0).toDouble();
+    final along = reach.clamp(0.0, 1.0).toDouble();
+    return rounded && along < 1 ? math.sin(along * math.pi / 2) : along;
   }
 
   /// [dab] as thin and as faint as [reach] along the way in or out
@@ -103,11 +116,13 @@ class BrushInAndOut {
     double? outLength,
     double? sizeMinimum,
     double? flowMinimum,
+    bool? rounded,
   }) => BrushInAndOut(
     inLength: inLength ?? this.inLength,
     outLength: outLength ?? this.outLength,
     sizeMinimum: sizeMinimum ?? this.sizeMinimum,
     flowMinimum: flowMinimum ?? this.flowMinimum,
+    rounded: rounded ?? this.rounded,
   );
 
   Map<String, Object?> toJson() => {
@@ -115,6 +130,7 @@ class BrushInAndOut {
     'outLength': outLength,
     'sizeMinimum': sizeMinimum,
     'flowMinimum': flowMinimum,
+    if (rounded) 'rounded': true,
   };
 
   /// Reads what [toJson] wrote; a part that is absent keeps its default.
@@ -130,6 +146,7 @@ class BrushInAndOut {
       outLength: number('outLength', fallback.outLength),
       sizeMinimum: number('sizeMinimum', fallback.sizeMinimum),
       flowMinimum: number('flowMinimum', fallback.flowMinimum),
+      rounded: json['rounded'] == true,
     );
   }
 
@@ -140,14 +157,16 @@ class BrushInAndOut {
           other.inLength == inLength &&
           other.outLength == outLength &&
           other.sizeMinimum == sizeMinimum &&
-          other.flowMinimum == flowMinimum;
+          other.flowMinimum == flowMinimum &&
+          other.rounded == rounded;
 
   @override
   int get hashCode =>
-      Object.hash(inLength, outLength, sizeMinimum, flowMinimum);
+      Object.hash(inLength, outLength, sizeMinimum, flowMinimum, rounded);
 
   @override
   String toString() =>
       'BrushInAndOut(inLength: $inLength, outLength: $outLength, '
-      'sizeMinimum: $sizeMinimum, flowMinimum: $flowMinimum)';
+      'sizeMinimum: $sizeMinimum, flowMinimum: $flowMinimum, '
+      'rounded: $rounded)';
 }

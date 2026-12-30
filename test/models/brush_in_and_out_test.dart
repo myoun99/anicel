@@ -35,6 +35,30 @@ void main() {
     expect(both.reachAt(10), closeTo(0.25, 1e-12));
   });
 
+  // 📏검증/메인PC 2026-12-31, Clip Studio's.
+  test('rounded, it goes in and out along a quarter of a sine', () {
+    const line = BrushInAndOut(
+      inLength: 200,
+      outLength: 100,
+      flowMinimum: 0.3,
+      rounded: true,
+    );
+    double left(double travelled) => 0.3 + 0.7 * line.reachAt(
+      travelled,
+      length: 1000,
+    );
+    expect(left(0), closeTo(0.298, 0.005));
+    expect(left(60), closeTo(0.620, 0.005));
+    expect(left(120), closeTo(0.867, 0.005));
+    expect(left(180), closeTo(0.992, 0.005));
+    expect(left(1000 - 36), closeTo(0.675, 0.005));
+    expect(line.reachAt(500, length: 1000), 1);
+    final kept = BrushSettings(inAndOut: line);
+    expect(BrushSettings.fromJson(kept.toJson()), kept);
+    expect(line.copyWith(rounded: false), isNot(line));
+    expect(both.toJson().containsKey('rounded'), isFalse);
+  });
+
   test('a dab keeps its minimum of the size and of the flow, and the rest by '
       'how far in or out it is', () {
     final dab = BrushDab(
