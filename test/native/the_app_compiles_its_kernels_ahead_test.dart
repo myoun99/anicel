@@ -468,7 +468,7 @@ void main() {
         export.pngRgba(frame, 2, 2).free(),
     'a PNG\'s rows of three bytes a pixel filtered': (export, frame) {
       final rgb = export.overGround(frame, 2, 2, 0xFFFFFF);
-      export.pngRgb(rgb, 2, 2).free();
+      export.pngOf(rgb, 2, 2, pixelBytes: 3).free();
       rgb.free();
     },
     'an animated PNG\'s frame filtered straight': (export, frame) =>

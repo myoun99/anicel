@@ -703,26 +703,30 @@ pub unsafe extern "C" fn gpu_engine_export_shown_png_rgba(
     })
 }
 
-/// [`gpu_engine_export_shown_png_rgba`] for a PNG of three bytes a pixel,
-/// from `rgb` — what an over-the-ground call put for the same picture,
-/// which never crosses to the CPU.
+/// [`gpu_engine_export_shown_png_rgba`] of the bytes that lie in `source`,
+/// `pixel_bytes` a pixel — what a call here put for the same picture, which
+/// never crosses to the CPU: three, over a ground
+/// ([`gpu_engine_export_shown_over_ground`]); four, a frame's own
+/// ([`gpu_engine_export_read`]), for a PNG whose colour is asked multiplied
+/// by its alpha.
 ///
 /// # Safety
 /// Every pointer is live, made on `engine`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_export_png_rgb(
+pub unsafe extern "C" fn gpu_engine_export_png_of(
     export: *const Export,
     engine: *const Engine,
-    rgb: *const Readout,
+    source: *const Readout,
     width: u32,
     height: u32,
+    pixel_bytes: u32,
 ) -> *mut Readout {
     let picture = Picture { width, height };
     // SAFETY: see the function's contract.
-    put_unwaited(unsafe { &*engine }, picture.png_bytes(3), move |engine| {
+    put_unwaited(unsafe { &*engine }, picture.png_bytes(pixel_bytes), move |engine| {
         // SAFETY: both are let go of on this thread, after this.
-        let (export, rgb) = unsafe { (&*export, &*rgb) };
-        export.png.packed(engine, (rgb.put()?.buffer(), rgb.bytes), picture, 3)
+        let (export, source) = unsafe { (&*export, &*source) };
+        export.png.packed(engine, (source.put()?.buffer(), source.bytes), picture, pixel_bytes)
     })
 }
 

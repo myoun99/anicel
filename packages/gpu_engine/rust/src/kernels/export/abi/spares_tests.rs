@@ -66,7 +66,7 @@ impl Own {
                     gpu_engine_export_shown_opaque(export, engine, frame, width, height),
                     gpu_engine_export_shown_straight(export, engine, frame, width, height),
                     gpu_engine_export_shown_png_rgba(export, engine, frame, width, height),
-                    gpu_engine_export_png_rgb(export, engine, rgb, width, height),
+                    gpu_engine_export_png_of(export, engine, rgb, width, height, 3),
                     rgb,
                 ] {
                     put.push(read_out_on(engine, readout));
@@ -168,7 +168,7 @@ fn a_png_of_more_than_its_colours_put_is_refused_in_a_larger_frames_buffer() {
         let rgb = gpu_engine_export_shown_over_ground(export, engine, frame, 2, 2, 0, -1);
         engine.on_thread(|| ());
         assert_eq!(own.made(), made, "the premise: in a larger frame's buffer");
-        let readout = gpu_engine_export_png_rgb(export, engine, rgb, 4, 4);
+        let readout = gpu_engine_export_png_of(export, engine, rgb, 4, 4, 3);
         assert!(!gpu_engine_readout_map(engine, readout), "nothing was put");
         assert_eq!(last_error(), "its bytes take 48; the buffer has 12");
         gpu_engine_readout_free(readout);

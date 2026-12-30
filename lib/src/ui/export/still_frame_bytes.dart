@@ -4,7 +4,6 @@ import 'package:gpu_engine/gpu_engine.dart'
     show GpuMapped, GpuReadout, GpuShown, gpuColourOf;
 
 import '../../core/on_a_worker.dart';
-import '../../core/rgba_premultiply.dart' show premultipliedRgbaCopy;
 import '../../models/export_format_selection.dart' show defaultExportPngLevel;
 import '../../services/media/png_writing.dart';
 import 'png_srgb.dart';
@@ -61,17 +60,24 @@ Future<StillPress> rgbaPngOf(
   int level = defaultExportPngLevel,
   bool premultiplied = false,
 }) async {
-  final (width, height) = (frame.width, frame.height);
+  final size = (frame.width, frame.height);
   final filtered = premultiplied
-      ? frame.export.pngStraight(
-          premultipliedRgbaCopy(await straightOf(frame)),
-          width,
-          height,
-        )
-      : frame.export.pngRgba(frame, width, height);
+      ? _pngRowsAsTheyAre(frame)
+      : frame.export.pngRgba(frame, size.$1, size.$2);
   return () => filtered.lent(
-    (rows) => onAnIsolateOfItsOwn(_pngOf(rows, (width, height), level: level)),
+    (rows) => onAnIsolateOfItsOwn(_pngOf(rows, size, level: level)),
   );
+}
+
+/// [frame]'s rows as a PNG's, under their filters, its colour as the frame
+/// keeps it: multiplied by its alpha.
+GpuReadout _pngRowsAsTheyAre(GpuShown frame) {
+  final read = frame.export.read(frame);
+  try {
+    return frame.export.pngOf(read, frame.width, frame.height, pixelBytes: 4);
+  } finally {
+    read.free();
+  }
 }
 
 /// [rows] under their filters as a PNG of four channels.
@@ -125,7 +131,12 @@ Future<StillPress> rgbPngOf(
   final rgb = overGroundOf(frame, groundArgb);
   final GpuReadout filtered;
   try {
-    filtered = frame.export.pngRgb(rgb, size.$1, size.$2);
+    filtered = frame.export.pngOf(
+      rgb,
+      size.$1,
+      size.$2,
+      pixelBytes: 3,
+    );
   } on Object {
     rgb.free();
     rethrow;

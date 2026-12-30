@@ -114,7 +114,7 @@ void main() {
       final rgb = frame.export.overGround(frame, width, height, 0xFFFFFF);
       try {
         final filtered = await frame.export
-            .pngRgb(rgb, width, height)
+            .pngOf(rgb, width, height, pixelBytes: 3)
             .takePngRows(width, height, 3);
         final pixels = await rgb.copy();
         return (

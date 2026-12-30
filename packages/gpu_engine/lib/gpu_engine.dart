@@ -6310,15 +6310,23 @@ class GpuExport implements _OfAnEngine {
     ),
   );
 
-  /// [pngRgba] for a PNG of three bytes a pixel, from [rgb] — what
-  /// [overGround] put for the same picture, which stays on the GPU.
-  GpuReadout pngRgb(GpuReadout rgb, int width, int height) => _readout(
-    rust.exportPngRgb(
+  /// [pngRgba] of the bytes [source] was put for the same picture, which
+  /// stay on the GPU, [pixelBytes] a pixel: three, what [overGround] put;
+  /// four, what [read] did — the frame's colour as it keeps it, multiplied
+  /// by its alpha.
+  GpuReadout pngOf(
+    GpuReadout source,
+    int width,
+    int height, {
+    required int pixelBytes,
+  }) => _readout(
+    rust.exportPngOf(
       _export,
       _engine._engine,
-      _engine._its(rgb)._readout,
+      _engine._its(source)._readout,
       width,
       height,
+      pixelBytes,
     ),
   );
 
@@ -6514,7 +6522,7 @@ class GpuReadout implements _OfAnEngine {
   }
 
   /// The rows of a PNG [width] × [height] of [pixelBytes] a pixel that a
-  /// filter pass put ([GpuExport.pngRgba], [GpuExport.pngRgb],
+  /// filter pass put ([GpuExport.pngRgba], [GpuExport.pngOf],
   /// [GpuExport.pngStraight]) — each its filter's byte and its own, one
   /// after another without the filling that starts each on a word
   /// ([GpuExport.pngRowBytes]) — and the readout freed: what a writer

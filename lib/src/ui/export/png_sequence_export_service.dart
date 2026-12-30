@@ -13,13 +13,14 @@ import 'still_frame_bytes.dart';
 /// returning `null` skips the file, e.g. empty cels).
 typedef ExportWriteSummary = ({int written, int processed});
 
-/// Reads off a frame what its file needs, and answers the rest of the work
-/// — which asks nothing of the frame: its maker may let it go by then.
+/// Asks the engine for what a frame's file needs of it, and answers the
+/// rest of the work ([StillPress]) — which asks nothing of the frame: its
+/// maker may let it go by then.
 typedef ExportImageEncoder = Future<StillPress> Function(GpuShown frame);
 
-/// Streams rendered frames to disk: a frame rendered and read off the
-/// engine at a time, a few pressed at once beside it ([pressesAtOnce]), and
-/// the files written one after another in the run's order ([_FilesInLine])
+/// Streams rendered frames to disk: a frame rendered at a time, a few read
+/// off the engine and pressed at once beside it ([pressesAtOnce]), and the
+/// files written one after another in the run's order ([_FilesInLine])
 /// — so a full-resolution sequence never lives in memory at once. The bytes
 /// of the one before are kept until the next is in, to know it by
 /// ([_BytesBefore]).
@@ -30,7 +31,8 @@ typedef ExportImageEncoder = Future<StillPress> Function(GpuShown frame);
 class PngSequenceExportService {
   const PngSequenceExportService();
 
-  /// How many files of a run are pressed at once — the machine's workers,
+  /// How many files of a run are read and pressed at once — the machine's
+  /// workers,
   /// at most [_pressesCeiling]. Settable for a measurement.
   @visibleForTesting
   static int pressesAtOnce = workersFor(
@@ -62,13 +64,14 @@ class PngSequenceExportService {
   /// the file like a null render does.
   ///
   /// ⚠️[renderImage]'s frame is its maker's, held till the frame after it
-  /// is asked (`ExportFrameRenderer`, `FramesOfPictures`): the run reads
-  /// what it writes of each before it asks the next, and frees none.
+  /// is asked (`ExportFrameRenderer`, `FramesOfPictures`): the run asks the
+  /// engine for what it writes of each before it asks the next, and frees
+  /// none.
   ///
   /// [onFile] hears the path of each file as it is written, and [onProgress]
   /// how many are done with. A run that is cancelled, or that a frame or a
-  /// file stops, ends once every file whose frame had been read by then is
-  /// in — none is written after it has answered. A file that fails is the
+  /// file stops, ends once every file whose frame was made by then is in —
+  /// none is written after it has answered. A file that fails is the
   /// last: none after it in the run is written.
   ///
   /// 🚨A FILE WHOSE FRAME IS THE ONE BEFORE IT, HANDED AGAIN, IS THE BYTES
@@ -137,8 +140,8 @@ class PngSequenceExportService {
   }
 }
 
-/// The files of a run whose frames have been read: pressed beside each other
-/// and written one after another, in the run's order.
+/// The files of a run whose frames are needed no more: read and pressed
+/// beside each other, and written one after another, in the run's order.
 final class _FilesInLine {
   _FilesInLine({required this.atOnce, required this.mostHeld});
 
@@ -195,8 +198,8 @@ final class _BytesBefore {
 
   /// [frame]'s file bytes as [encode] writes them, or null to write none —
   /// the bytes before, when [frame] is the frame before handed again and
-  /// [encode] the encoder before. Answers once [frame] has been read, the
-  /// press begun by then.
+  /// [encode] the encoder before. Answers once [frame] is needed no more
+  /// ([StillPress]), the press begun by then.
   Future<StillPress> of(GpuShown frame, ExportImageEncoder? encode) async {
     if (!identical(frame, _frame) || !identical(encode, _encode)) {
       _frame = frame;

@@ -199,7 +199,7 @@ void main() {
     final rgba = await readAll(export.pngRgba(frame, 3, 5));
     final rgb = export.overGround(frame, 3, 5, 0);
     addTearDown(rgb.free);
-    final threes = await readAll(export.pngRgb(rgb, 3, 5));
+    final threes = await readAll(export.pngOf(rgb, 3, 5, pixelBytes: 3));
 
     expect(GpuExport.pngRowBytes(3, 4), 16);
     expect(rgba.length, 5 * 16);
@@ -409,7 +409,7 @@ void main() {
         export.straight(frame, 3, 5).take(),
         export.clear(frame, 3, 5, 9).take(),
         export.pngRgba(frame, 3, 5).takePngRows(3, 5, 4),
-        export.pngRgb(rgb, 3, 5).takePngRows(3, 5, 3),
+        export.pngOf(rgb, 3, 5, pixelBytes: 3).takePngRows(3, 5, 3),
         export
             .nv12(frame, 3, 5, frameWidth: 4, frameHeight: 6, stride: 4)
             .take(),

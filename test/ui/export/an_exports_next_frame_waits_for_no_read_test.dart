@@ -1,9 +1,12 @@
 import 'dart:io';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
+import 'package:anicel/src/core/rgba_premultiply.dart';
 import 'package:anicel/src/models/export_format_selection.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/ui/export/png_sequence_export_service.dart';
+import 'package:anicel/src/ui/export/still_frame_bytes.dart' show rgbaPngOf;
 import 'package:anicel/src/ui/export/still_image_encoders.dart';
 import 'package:anicel/src/ui/frame_shots.dart' show frameOfRows;
 import 'package:flutter_test/flutter_test.dart';
@@ -84,19 +87,38 @@ void main() {
   }
 
   formats.forEach((name, format) {
-    test('🎯$name: the next frame is asked for while the bytes of the last '
-        'are on their way', () async {
-      final onTheirWay = <int>[];
-      await run(
-        format,
-        3,
-        asked: (_) => onTheirWay.add(GpuReadout.liveBytes - readouts),
-      );
+    test('🎯$name: its file is asked of the engine with no wait for any of '
+        'its bytes, and the frame let go of', () async {
+      var waits = 0;
+      GpuReadout.debugBeforeMapping = () => waits += 1;
+      addTearDown(() => GpuReadout.debugBeforeMapping = null);
+      final encoder = layeredEncoderFor(format, () => const []) ?? rgbaPngOf;
+      final frame = await frameOf(0);
 
-      expect(onTheirWay.first, 0, reason: '⛔premise: none before the first');
-      expect(onTheirWay.skip(1), everyElement(greaterThan(0)));
+      final press = await encoder(frame);
+      final waited = waits;
+      frame.free();
+      final bytes = await press();
+
+      expect(waited, 0);
+      expect(waits, greaterThan(0), reason: '⛔premise: the press waits');
+      expect(bytes, isNotEmpty);
       expect(GpuReadout.liveBytes, readouts, reason: 'all let go of');
     });
+  });
+
+  test('🎯a run asks for its next frame while the bytes of the last are on '
+      'their way', () async {
+    final onTheirWay = <int>[];
+    await run(
+      still,
+      3,
+      asked: (_) => onTheirWay.add(GpuReadout.liveBytes - readouts),
+    );
+
+    expect(onTheirWay.first, 0, reason: '⛔premise: none before the first');
+    expect(onTheirWay.skip(1), everyElement(greaterThan(0)));
+    expect(GpuReadout.liveBytes, readouts, reason: 'all let go of');
   });
 
   test('🎯a frame let go of as the next is asked for is written as it '
@@ -152,6 +174,26 @@ void main() {
         reason: 'kept: ${GpuReadout.liveBytes - readouts} bytes',
       );
     }
+  });
+
+  // Every colour a pixel can have under every alpha: what a file asked to
+  // keep its colour multiplied by its alpha takes is the frame's own bytes.
+  test('a frame\'s own bytes are its straight ones multiplied by their '
+      'alpha', () async {
+    final rows = Uint8List(256 * 256 * 4);
+    for (var at = 0; at < 256 * 256; at += 1) {
+      final (alpha, colour) = (at >> 8, at & 255);
+      rows.setAll(at * 4, [min(colour, alpha), 0, alpha >> 1, alpha]);
+    }
+    final export = await appGpuExportKernels.ready;
+    final frame = await frameOfRows(export, rows, 256, 256);
+    addTearDown(frame.free);
+
+    final own = await export.read(frame).take();
+    final straight = await export.straight(frame, 256, 256).take();
+
+    expect(own, rows, reason: '⛔premise: a frame keeps what it was handed');
+    expect(own, premultipliedRgbaCopy(straight));
   });
 
   test('where a readout\'s bytes lie is read by whoever is handed it, once '

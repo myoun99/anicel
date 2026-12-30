@@ -2235,14 +2235,16 @@ external Pointer<Readout> exportStraight(
     Pointer<Readout>,
     Uint32,
     Uint32,
+    Uint32,
   )
->(symbol: 'gpu_engine_export_png_rgb')
-external Pointer<Readout> exportPngRgb(
+>(symbol: 'gpu_engine_export_png_of')
+external Pointer<Readout> exportPngOf(
   Pointer<Export> passes,
   Pointer<Engine> engine,
-  Pointer<Readout> rgb,
+  Pointer<Readout> source,
   int width,
   int height,
+  int pixelBytes,
 );
 
 @Native<

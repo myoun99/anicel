@@ -4,7 +4,6 @@ import 'package:gpu_engine/gpu_engine.dart'
     show GpuMapped, GpuReadout, GpuShown;
 
 import '../../core/on_a_worker.dart';
-import '../../core/rgba_premultiply.dart' show premultipliedRgbaCopy;
 import '../../models/export_format_selection.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../native/qa_image_encoder.dart';
@@ -75,8 +74,9 @@ ExportImageEncoder? stillEncoderFor(ExportFormatSelection format) =>
 
 /// [frame] through a writer of its file's bytes — one of
 /// `still_file_writing.dart`'s, or the engine's JPEG encoder ([_jpgAt]):
-/// its colour straight where the file keeps alpha ([straightOf]) — or
-/// multiplied by it, where the format is asked to (I-214-Q1 = 1,
+/// its colour straight where the file keeps alpha ([straightOf]) — or as
+/// the frame keeps it, multiplied by it, where the format is asked to
+/// (I-214-Q1 = 1,
 /// [ExportFormatSelection.premultipliesAlpha]) — and laid over the
 /// format's background where it does not ([rgbOverGroundOf]). Null where
 /// [write] refused the picture.
@@ -99,40 +99,36 @@ Future<StillPress> _encodeStill(
   Uint8List? Function(StillPixels picture) write,
 ) async {
   final size = (frame.width, frame.height);
-  final GpuReadout read;
-  final Uint8List Function(GpuMapped mapped) pixelsOf;
-  if (format.wantsAlpha) {
-    read = frame.export.straight(frame, frame.width, frame.height);
-    pixelsOf = format.premultipliesAlpha ? _multiplied : _asTheyLie;
-  } else {
-    read = overGroundOf(frame, format.backgroundArgb);
-    pixelsOf = _asTheyLie;
-  }
   final channels = format.wantsAlpha ? 4 : 3;
+  final read = _pixelsAsked(frame, format);
   return () => read.lent(
-    (mapped) => onAWorker(
-      _written(write, (of: mapped, by: pixelsOf), size, channels: channels),
-    ),
+    (pixels) => onAWorker(_written(write, pixels, size, channels: channels)),
   );
 }
 
-Uint8List _asTheyLie(GpuMapped mapped) => mapped.copy();
+/// [frame]'s pixels as a file in [format] holds them, asked of the engine.
+GpuReadout _pixelsAsked(GpuShown frame, ExportFormatSelection format) {
+  if (!format.wantsAlpha) {
+    return overGroundOf(frame, format.backgroundArgb);
+  }
+  return format.premultipliesAlpha
+      ? frame.export.read(frame)
+      : frame.export.straight(frame, frame.width, frame.height);
+}
 
-Uint8List _multiplied(GpuMapped mapped) => premultipliedRgbaCopy(mapped.copy());
-
-/// The picture of [size] whose pixels are copied out of where they lie,
+/// The picture of [size] whose [pixels] lie where the engine put them,
 /// through [write].
 ///
 /// ⚠️Made out here, so what crosses to the worker is where the picture lies
 /// and nothing of the frame it was read off (`onAWorkerReporting`'s 🚨).
 Uint8List? Function() _written(
   Uint8List? Function(StillPixels picture) write,
-  ({GpuMapped of, Uint8List Function(GpuMapped mapped) by}) pixels,
+  GpuMapped pixels,
   (int, int) size, {
   required int channels,
 }) =>
     () => write((
-      pixels: pixels.by(pixels.of),
+      pixels: pixels.copy(),
       width: size.$1,
       height: size.$2,
       channels: channels,
@@ -211,7 +207,8 @@ ExportImageEncoder? layeredEncoderFor(
     : stillEncoderFor(format);
 
 /// [composite] as a Photoshop document of [nodes], bottom-up ([LayeredPsd]).
-/// Answers once every row has been drawn and read.
+/// Answers once every row has been drawn and read, and [composite] is
+/// needed no more.
 Future<StillPress> encodePsd(
   GpuShown composite,
   ExportFormatSelection format,

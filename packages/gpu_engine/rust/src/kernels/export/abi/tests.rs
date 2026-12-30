@@ -146,10 +146,31 @@ fn opaque_answers_in_one_word() {
     }
 }
 
+// A frame's own bytes, its colour multiplied by its alpha, are filtered as
+// the packed pass filters them; a pixel is of three bytes or of four.
+#[test]
+fn a_png_of_a_frames_own_bytes_keeps_them() {
+    let (frame, Rig { engine, png, .. }) = (ran(), rig());
+    // SAFETY: all are live, made on `engine`, and let go of once.
+    unsafe {
+        let bytes = read_out(gpu_engine_export_read(*engine, frame, WIDTH, HEIGHT));
+        let source = engine.filled("a frame's own", &bytes, wgpu::BufferUsages::STORAGE);
+        let want = put(png.packed(engine, (&source, picture().rgba_bytes()), picture(), 4), picture().png_bytes(4));
+        let read = gpu_engine_export_read(*engine, frame, WIDTH, HEIGHT);
+        let rows = gpu_engine_export_png_of(export(), *engine, read, WIDTH, HEIGHT, 4);
+        let of_five = gpu_engine_export_png_of(export(), *engine, read, WIDTH, HEIGHT, 5);
+        gpu_engine_readout_free(read);
+        assert_eq!(read_out(rows), want);
+        assert!(!gpu_engine_readout_map(*engine, of_five), "no such PNG");
+        assert_eq!(last_error(), "a packed PNG of 5 bytes a pixel");
+        gpu_engine_readout_free(of_five);
+    }
+}
+
 // What over_ground put is the RGB rows' source as it stands on the GPU,
 // mapped or not.
 #[test]
-fn png_rgb_filters_over_grounds_rows() {
+fn a_png_of_what_lies_over_a_ground_is_filtered_from_it() {
     let (frame, Rig { engine, over_ground, png, .. }) = (ran(), rig());
     let rgb = over_ground.run(engine, its(frame), picture(), [5, 6, 7], None).expect("over ground");
     let want = put(png.packed(engine, (rgb.buffer(), picture().rgb_bytes()), picture(), 3), picture().png_bytes(3));
@@ -162,7 +183,7 @@ fn png_rgb_filters_over_grounds_rows() {
             assert!(unsafe { gpu_engine_readout_map(*engine, source) }, "{}", last_error());
         }
         // SAFETY: all are live, made on `engine`.
-        let readout = unsafe { gpu_engine_export_png_rgb(export(), *engine, source, WIDTH, HEIGHT) };
+        let readout = unsafe { gpu_engine_export_png_of(export(), *engine, source, WIDTH, HEIGHT, 3) };
         assert_eq!(read_out(readout), want, "mapped {mapped}");
     }
     // SAFETY: `source` is live.
@@ -408,7 +429,7 @@ fn a_frame_is_asked_laid_converted_and_freed_while_the_engines_thread_stands() {
                 gpu_engine_export_shown_clear(export, engine, frame, 2, 2, 1),
                 gpu_engine_export_shown_opaque(export, engine, frame, 2, 2),
                 gpu_engine_export_shown_png_rgba(export, engine, frame, 2, 2),
-                gpu_engine_export_png_rgb(export, engine, rgb, 2, 2),
+                gpu_engine_export_png_of(export, engine, rgb, 2, 2, 3),
                 gpu_engine_export_png_straight(export, engine, picture.as_ptr(), 16, 2, 2),
                 gpu_engine_export_shown_nv12(export, engine, frame, [2, 2, 2, 2, 4].as_ptr()),
             ];
@@ -454,7 +475,7 @@ fn a_frame_laid_of_one_refused_is_refused_by_its_why() {
         assert_eq!(refused(gpu_engine_export_read(engine, over, 2, 2)), short);
         assert_eq!(refused(gpu_engine_export_shown_straight(export, engine, over, 2, 2)), short);
         let rgb = gpu_engine_export_shown_over_ground(export, engine, over, 2, 2, 0, -1);
-        assert_eq!(refused(gpu_engine_export_png_rgb(export, engine, rgb, 2, 2)), short);
+        assert_eq!(refused(gpu_engine_export_png_of(export, engine, rgb, 2, 2, 3)), short);
         gpu_engine_readout_free(rgb);
         let (tell, told) = std::sync::mpsc::channel();
         engine.done_then(move |done| drop(tell.send(done)));
