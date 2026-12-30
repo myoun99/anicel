@@ -277,7 +277,7 @@ void main() {
         activeCutId: const CutId('cut-a'),
         onCutSelected: (_) {},
         cutMove: StoryboardCutMoveCallbacks(
-          onBegin: (cutId) {
+          onBegin: (cutId, _) {
             began.add(cutId);
             return true;
           },
@@ -322,7 +322,7 @@ void main() {
         activeCutId: const CutId('cut-a'),
         onCutSelected: (_) {},
         cutMove: StoryboardCutMoveCallbacks(
-          onBegin: (cutId) {
+          onBegin: (cutId, _) {
             began.add(cutId);
             return true;
           },
@@ -379,7 +379,7 @@ void main() {
         activeCutId: const CutId('cut-a'),
         onCutSelected: (_) {},
         cutMove: StoryboardCutMoveCallbacks(
-          onBegin: (cutId) {
+          onBegin: (cutId, _) {
             began.add(cutId);
             return true;
           },
@@ -422,7 +422,7 @@ void main() {
         activeCutId: const CutId('cut-a'),
         onCutSelected: (_) {},
         cutMove: StoryboardCutMoveCallbacks(
-          onBegin: (cutId) {
+          onBegin: (cutId, _) {
             began.add(cutId);
             return true;
           },
@@ -625,7 +625,7 @@ void main() {
         activeCutId: const CutId('cut-a'),
         onCutSelected: (_) {},
         cutMove: StoryboardCutMoveCallbacks(
-          onBegin: (cutId) {
+          onBegin: (cutId, _) {
             began.add(cutId);
             return true;
           },

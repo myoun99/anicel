@@ -38,9 +38,13 @@ class CutMoveDragVerbs {
   /// drag class.
   CutMoveDrag? _cutMoveDrag;
 
-  bool beginCutMoveDrag(CutId cutId) {
+  /// [grabFrame] is the frame of the track the hand went down on: where a
+  /// trade of places is counted from. Null from a caller that says how far
+  /// the cut goes itself — the conte's paper, whose hand is on no frame.
+  bool beginCutMoveDrag(CutId cutId, [int? grabFrame]) {
     final drag = CutMoveDrag.begin(
       cutId: cutId,
+      grabFrame: grabFrame,
       repository: _project.repository,
       selectedCutIds: _storyboardRows.storyboardSelectedCutIds,
       preview: _dragPreview,

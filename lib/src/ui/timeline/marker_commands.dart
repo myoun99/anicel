@@ -25,7 +25,8 @@ RulerMarkerHooks rulerMarkerHooksOf(
   holder: holder,
   markers: session.rulerMarkers.markersOn(holder),
   dragPreview: session.rulerMarkers.dragPreview,
-  onBeginDrag: (index) => session.rulerMarkers.beginDrag(holder, index),
+  onBeginDrag: (index, frame) =>
+      session.rulerMarkers.beginDrag(holder, index, frame),
   onUpdateDrag: session.rulerMarkers.updateDrag,
   onEndDrag: session.rulerMarkers.endDrag,
   onCancelDrag: session.rulerMarkers.cancelDrag,

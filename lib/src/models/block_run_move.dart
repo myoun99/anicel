@@ -2,7 +2,7 @@
 ///
 /// A drag answers TWO questions, and it answers both every time. What
 /// SEQUENCE does the release leave — the run's rank among the blocks it is
-/// not part of, measured against the seats they hold in the ORIGINAL
+/// not part of, measured against the frames they hold in the ORIGINAL
 /// layout? And WHERE in that sequence does the run sit — inside the free
 /// space its new neighbours leave it, with the follower absorbing the
 /// difference so everything past the run holds still?
@@ -141,11 +141,17 @@ class BlockRunMoveLayout {
 ///
 /// The run is clamped into the free space of whatever rank it lands at, so
 /// a move never overlaps a neighbour and never pushes one: running out of
-/// room means the run stops at contact, and reaching the seat BEYOND that
+/// room means the run stops at contact, and the hand reaching INTO that
 /// neighbour means the order changes — after which the run goes on being
 /// clamped into the free space of the rank it just took. Pushing the
 /// followers along was the old shove — that behaviour belongs to the
 /// push/pull buttons, which take a scope, not to a drag.
+///
+/// [heldAt] is the frame of the axis the hand went down on, where a hand
+/// holds this run. Null where none does — a row that goes with the one the
+/// hand is on, or a verb that says how far: then the run goes the frames it
+/// is asked and no further, passing a neighbour only where that is what it
+/// takes, and stopping short where it cannot stand there.
 ///
 /// [axisEndExclusive] is where the axis stops, for the axes that have an
 /// end. The LAST slot is otherwise unbounded on the right — the cut axis
@@ -159,6 +165,7 @@ BlockRunMoveLayout planBlockRunMove({
   required int runStart,
   required int runEnd,
   required int frameDelta,
+  int? heldAt,
   int? axisEndExclusive,
 }) {
   final starts = slotStartsOf(slots);
@@ -169,79 +176,63 @@ BlockRunMoveLayout planBlockRunMove({
   final wanted = runFrom + frameDelta;
 
   // The blocks that are NOT moving, at the positions they hold throughout
-  // the drag, plus the run's original rank among them.
-  final rest = <({int index, int start, int endExclusive})>[];
-  for (var index = 0; index < slots.length; index += 1) {
-    if (index >= runStart && index <= runEnd) {
-      continue;
-    }
-    rest.add((
-      index: index,
-      start: starts[index],
-      endExclusive: starts[index] + slots[index].length,
-    ));
-  }
-  // The run is contiguous, so the blocks before it in the list are exactly
-  // the ones before it in rank.
-  final originalRank = runStart;
+  // the drag. The run is contiguous, so the ones before it in the list are
+  // exactly the ones before it in rank.
+  final rest = <_Resting>[
+    for (var index = 0; index < slots.length; index += 1)
+      if (index < runStart || index > runEnd)
+        (
+          index: index,
+          start: starts[index],
+          endExclusive: starts[index] + slots[index].length,
+        ),
+  ];
+  final room = _RunRoom(
+    rest: rest,
+    home: runStart,
+    runFrom: runFrom,
+    runLength: runLength,
+    axisEndExclusive: axisEndExclusive,
+  );
 
-  // 🚨★★ THE RULE (유저 확정 2026-08-14, ⛔재론 금지):
-  // **a run swaps when the cursor reaches the seat it will SIT IN after
-  // the swap.**
+  // 🚨★★ THE RULE (유저 2026-12-30, card
+  // a-block-trades-places-by-a-rule-the-hand-expects-Q1 → b): **a run
+  // trades places with a neighbour the moment the cursor crosses that
+  // neighbour's edge.**
+  //
+  // > 「드래그는 커서랑 떨어지는게 싫었던건데, 절반은 그걸 애매하게
+  // > 지킬뿐이라 솔직히 떨어질거면 확실히 떨어지되 직관성을 최대한
+  // > 살리는게 좋아보여. 경계넘으면 방식으로.」
+  //
+  // Going right the edge is the neighbour's first frame, going left its
+  // last; the empty frames between are slid through before either, however
+  // near the neighbour the hand holds the run. So the block may leave the
+  // hand at that instant — a short one passing a long one goes all that
+  // one's length — and is under it again as soon as the hand has gone as
+  // far.
+  //
+  // 📐Read in the ORIGINAL layout — the invariant every version of this
+  // guarded. Judging against the PREVIEW makes a run chase its own tail.
+  //
+  // ↩️T14 (유저 2026-08-14) had it trade once the cursor reached the seat
+  // it would SIT IN — a travel of the neighbour's whole length:
   //
   // > 「**커서랑 판정이랑 일치**하도록. A가 10코마 끌어야하는거. 그게
   // > 직관적임 … A10코마 B1코마의 경우 … **A를 1코마 끌면 A가 바뀌게
   // > 되는거니까**」
   //
-  // The block is therefore exactly under the hand at the instant it moves:
-  // the travel a swap costs is the NEIGHBOUR's length, and nothing jumps.
-  //
-  // ⛔What this replaces was midpoint against midpoint, which cost
-  // (mine + neighbour) ÷ 2 — a 1-frame block had to travel 5.5 to pass a
-  // 10-frame one and then landed nowhere near the cursor. That was chosen
-  // because comparing an EDGE to a midpoint flips one direction a whole
-  // run-length earlier than the other. The asymmetry is real; the answer to
-  // it is not a midpoint, it is asking the question separately on each
-  // side, which is what the two loops below do.
-  //
-  // 📐The seat is computed in the ORIGINAL layout — the invariant the old
-  // note guarded and this keeps. Judging against the PREVIEW makes a run
-  // chase its own tail.
-  //
-  // 🚨★★★A SWAP COSTS THE SLACK PLUS THE NEIGHBOUR (유저 확정 2026-08-30,
-  // 안 A). The seat is stated as ONE sentence read from either end: the run
-  // has passed a neighbour when its own far edge has cleared that
-  // NEIGHBOUR'S far edge, in the original layout.
+  // and 2026-08-30 (안 A) that the empty frames before it are gone through
+  // first — which stands:
   //
   // > 「빈칸을 먼저 지난다 … 선택이 빈칸으로 들어가고 4 는 제자리.
   // > **빈칸을 다 쓴 뒤에야 4 와 자리를 바꿉니다**」
   //
-  // ⛔What this replaces asked for a POSITION's gap and a RANK's length in
-  // the same sum. A run one step into a gap therefore reached the next seat
-  // while the slack it was moving into was still in front of it, and the
-  // block beyond the gap jumped to the LEFT of the selection a whole frame
-  // early — the two screenshots on board `R4q-unify`, 유저: 「뒤엣것이 한
-  // 칸 일찍 밀린다」.
-  //
-  // ★T14's law is unchanged and now falls out rather than being asserted:
-  // travel to pass a neighbour is `gap + neighbour.length`, which on a
-  // gapless row is the neighbour's length exactly as before, and the two
-  // directions stay asymmetric for the reason the note below gives.
-  //
-  // ⚠️It also fixes what a positional gap did to a row's EMPTY HEAD. Two
-  // blocks at 5..6 and 7..9 have a head gap of 5 that belongs to neither of
-  // them: reading it as the seat's own made the left-moving block travel 7
-  // to swap instead of 2, on a row whose blocks are glued together.
-  int seatPassing(int block, {required bool rightward}) => rightward
-      ? starts[block] + slots[block].length - runLength
-      : starts[block];
-
-  // Asked from the side the hand came from. Moving right, the run passes a
-  // seat once the cursor is at or past it; moving left, once it is at or
-  // before it. A single expression would need a tie-break, and that
-  // tie-break IS the asymmetry — 10 frames to pass a 10-frame neighbour
-  // going one way and 1 going the other, for the same pair.
-  final rank = _rankFor(originalRank, wanted, runFrom, rest, seatPassing);
+  // ⛔Before T14 it was midpoint against midpoint: a 1-frame block had to
+  // travel 5.5 to pass a 10-frame one.
+  final rank = room.rankOf(
+    wanted,
+    cursor: heldAt == null ? null : heldAt + frameDelta,
+  );
 
   final moving = [for (var i = runStart; i <= runEnd; i += 1) i];
   final others = [for (final other in rest) other.index];
@@ -280,10 +271,9 @@ BlockRunMoveLayout planBlockRunMove({
   // parks at 21, which is where the other block was. R5 #13's case is a
   // SPECIAL CASE of heading home, not a rule beside it.
   //
-  // The run's own start is PINNED, never nudged: T14's law is that the
-  // block is exactly under the cursor at the instant it moves, so the
-  // others answer around it — backwards on the near side, forwards on the
-  // far one.
+  // The run's own start is PINNED, never nudged: it is the one the hand
+  // holds, so the others answer around it — backwards on the near side,
+  // forwards on the far one.
   final runPosition = rank;
   final afterRun = rank + moving.length;
 
@@ -292,24 +282,8 @@ BlockRunMoveLayout planBlockRunMove({
     for (var index = 0; index < slots.length; index += 1) index: starts[index],
   };
 
-  // 🚨A block only ever gives way to a run that has CROSSED it. The ones the
-  // run has not reached are WALLS: a slide stops at contact instead of
-  // bulldozing, which is the rule this whole library was extracted for.
-  //
-  // The crossed ones are exactly those between the old rank and the new, and
-  // they sit next to the run in the new order — behind it when the hand went
-  // right, ahead of it when the hand went left.
-  final crossedBehind = rank > originalRank ? rank - originalRank : 0;
-  final crossedAhead = rank < originalRank ? originalRank - rank : 0;
-
-  // Where the run lands. The floor is the nearest UNCROSSED block behind it,
-  // standing on its own anchor, plus room for everyone it did cross.
-  final floor = _floorFor(runPosition, crossedBehind, order, anchorOf, slots);
-
-  // …and the ceiling is that same sentence read from the other end, never
-  // past whatever end the axis itself declares.
-  final ceiling = _ceilingFor(axisEndExclusive, runLength, afterRun, crossedAhead, order, anchorOf, slots);
-
+  final floor = room.floorAt(rank);
+  final ceiling = room.ceilingAt(rank);
   var landed = wanted < floor ? floor : wanted;
   if (ceiling != null && landed > ceiling) {
     landed = ceiling < floor ? floor : ceiling;
@@ -360,57 +334,89 @@ List<int> _placeAll(List<int> order, int runPosition, int afterRun, int landed, 
   return placed;
 }
 
-int? _ceilingFor(int? axisEndExclusive, int runLength, int afterRun, int crossedAhead, List<int> order, Map<int, int> anchorOf, List<BlockMoveSlot> slots) {
-  var ceiling = axisEndExclusive == null ? null : axisEndExclusive - runLength;
-  final firstWallAhead = afterRun + crossedAhead;
-  if (firstWallAhead < order.length) {
-    var wall = anchorOf[order[firstWallAhead]]!;
-    for (var position = afterRun; position < firstWallAhead; position += 1) {
-      wall -= slots[order[position]].length;
-    }
-    final contact = wall - runLength;
-    if (ceiling == null || contact < ceiling) {
-      ceiling = contact;
-    }
-  }
-  return ceiling;
-}
+/// A block that is not moving, where it stands in the original layout.
+typedef _Resting = ({int index, int start, int endExclusive});
 
-int _floorFor(int runPosition, int crossedBehind, List<int> order, Map<int, int> anchorOf, List<BlockMoveSlot> slots) {
-  var floor = 0;
-  final lastWallBehind = runPosition - crossedBehind - 1;
-  if (lastWallBehind >= 0) {
-    final wall = order[lastWallBehind];
-    floor = anchorOf[wall]! + slots[wall].length;
-  }
-  for (var position = runPosition - crossedBehind; position < runPosition; position += 1) {
-    floor += slots[order[position]].length;
-  }
-  return floor;
-}
+/// The room a run has among the blocks [rest] at each rank it could take
+/// among them, [home] being its own.
+///
+/// 🚨A block only ever gives way to a run that has CROSSED it. The ones the
+/// run has not reached are WALLS: a slide stops at contact instead of
+/// bulldozing, which is the rule this whole library was extracted for. The
+/// crossed ones are exactly those between [home] and the rank, and they
+/// need the frames the run leaves them: it goes at least their length, so
+/// they stand between where it was and where it is.
+class _RunRoom {
+  const _RunRoom({
+    required this.rest,
+    required this.home,
+    required this.runFrom,
+    required this.runLength,
+    required this.axisEndExclusive,
+  });
 
-int _rankFor(
-  int originalRank,
-  int wanted,
-  int runFrom,
-  List<({int endExclusive, int index, int start})> rest,
-  int Function(int block, {required bool rightward}) seatPassing,
-) {
-  var rank = originalRank;
-  if (wanted > runFrom) {
-    for (var next = originalRank + 1; next <= rest.length; next += 1) {
-      if (seatPassing(rest[next - 1].index, rightward: true) > wanted) {
-        break;
-      }
-      rank = next;
+  final List<_Resting> rest;
+  final int home;
+
+  /// Where the run started, and how long it is.
+  final int runFrom;
+  final int runLength;
+  final int? axisEndExclusive;
+
+  /// The least frames a run at [rank] has gone: the length of every block
+  /// it crossed.
+  int _crossed(int rank) {
+    final (from, to) = rank < home ? (rank, home) : (home, rank);
+    var length = 0;
+    for (var at = from; at < to; at += 1) {
+      length += rest[at].endExclusive - rest[at].start;
     }
-  } else if (wanted < runFrom) {
-    for (var next = originalRank - 1; next >= 0; next -= 1) {
-      if (seatPassing(rest[next].index, rightward: false) < wanted) {
-        break;
-      }
-      rank = next;
-    }
+    return length;
   }
-  return rank;
+
+  /// The first frame the run may start on at [rank].
+  int floorAt(int rank) => rank > home
+      ? runFrom + _crossed(rank)
+      : rank == 0
+      ? 0
+      : rest[rank - 1].endExclusive;
+
+  /// The last frame the run may start on at [rank] — null where nothing
+  /// ends it.
+  int? ceilingAt(int rank) {
+    if (rank < home) {
+      return runFrom - _crossed(rank);
+    }
+    final contact = rank < rest.length ? rest[rank].start - runLength : null;
+    final end = axisEndExclusive;
+    final last = end == null ? null : end - runLength;
+    return contact == null || (last != null && last < contact)
+        ? last
+        : contact;
+  }
+
+  /// The rank of a run asked to start on [wanted]: past every block that
+  /// stands in its way there and that it reaches — its hand's frame
+  /// [cursor] over that block's near edge, or, with no hand on it, [wanted]
+  /// far enough to have crossed the whole of it.
+  int rankOf(int wanted, {required int? cursor}) {
+    var rank = home;
+    while (wanted > runFrom &&
+        rank < rest.length &&
+        wanted > rest[rank].start - runLength &&
+        (cursor == null
+            ? wanted >= floorAt(rank + 1)
+            : cursor >= rest[rank].start)) {
+      rank += 1;
+    }
+    while (wanted < runFrom &&
+        rank > 0 &&
+        wanted < rest[rank - 1].endExclusive &&
+        (cursor == null
+            ? wanted <= runFrom - _crossed(rank - 1)
+            : cursor < rest[rank - 1].endExclusive)) {
+      rank -= 1;
+    }
+    return rank;
+  }
 }

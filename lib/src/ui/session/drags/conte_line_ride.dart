@@ -120,6 +120,7 @@ class ConteLineRide {
     required Set<int> seats,
     required int? grabSeat,
     required int grabFrame,
+    required bool held,
   }) : _project = project,
        _entries = entries,
        _lines = lines,
@@ -128,7 +129,8 @@ class ConteLineRide {
        _trackId = trackId,
        _seats = seats,
        _grabSeat = grabSeat,
-       _grabFrame = grabFrame;
+       _grabFrame = grabFrame,
+       _held = held;
 
   /// The ride of [live] on its track's [axis], the hand down on the track's
   /// row and frame [grab] — null where the band holds no whole block of the
@@ -175,6 +177,7 @@ class ConteLineRide {
           } ??
           conteRowSeatOf(live.anchorRow),
       grabFrame: grab.frame ?? conte?.runStart ?? live.startFrame,
+      held: grab.row != null && grab.frame != null,
     );
   }
 
@@ -195,6 +198,10 @@ class ConteLineRide {
 
   /// Where the hand went down on the track.
   final int _grabFrame;
+
+  /// Whether a hand went down there on a row of this track's conte — else
+  /// the ride goes with the row it did go down on, or goes as it is asked.
+  final bool _held;
 
   /// The seat the hand went down on — the band's anchor's where it named
   /// none.
@@ -218,12 +225,42 @@ class ConteLineRide {
         to.seat != from;
   }
 
-  /// How far the band's rows go together when the hand is [delta] frames
-  /// along the track from where it went down: that far where every row
-  /// goes there, else as far as the row that goes least — zero where one
-  /// stays, or refuses.
-  int reach(int delta) {
-    final wents = _wents(delta);
+  /// The seat of the row the hand moves: the free row it went down on, else
+  /// the conte's — a row that shows the conte's blocks holds none of its
+  /// own. Null where the hand is on none of the band's.
+  int? get _heldSeat => !_held
+      ? null
+      : _free.any((free) => free.seat == _grabSeat)
+      ? _grabSeat
+      : _conte == null
+      ? null
+      : 0;
+
+  /// How far the row the hand is on goes on the track with the hand [hand]
+  /// frames from where it went down — what the rows beside it go with it.
+  /// Null where the hand is on none of the band's rows.
+  int? goesUnder(int hand) {
+    final seat = _heldSeat;
+    if (seat == null) {
+      return null;
+    }
+    final lineDelta = _lineDelta(hand);
+    return (seat == 0
+            ? _conteMove(lineDelta, held: true)?.went
+            : _freeSlid(
+                _free.firstWhere((free) => free.seat == seat),
+                lineDelta,
+                held: true,
+              )?.went) ??
+        0;
+  }
+
+  /// How far the band's rows go together when the group goes [delta] frames
+  /// along the track, the hand [hand] frames from where it went down: that
+  /// far where every row goes there, else as far as the row that goes least
+  /// — zero where one stays, or refuses.
+  int reach(int delta, {required int hand}) {
+    final wents = _wents(delta, hand);
     if (wents == null) {
       return 0;
     }
@@ -238,22 +275,31 @@ class ConteLineRide {
 
   /// The frames each row of the band goes on the track when asked for
   /// [delta]; null where one refuses.
-  List<int>? _wents(int delta) {
-    final shares = _shares(delta);
+  List<int>? _wents(int delta, int hand) {
+    final shares = _shares(delta, hand);
     return shares == null
         ? null
         : [?shares.conte?.went, ...shares.free.wents];
   }
 
-  /// The conte's and the free rows' shares of the step the hand [delta]
-  /// frames along the track makes; null where one refuses.
-  ({_ConteShare? conte, _FreeShare free})? _shares(int delta) {
-    final lineDelta = _lineDelta(delta);
-    final conte = _conte == null ? null : _conteMove(lineDelta);
-    if (_conte != null && conte == null) {
-      return null;
+  /// The conte's and the free rows' shares of the step [delta] frames along
+  /// the track; null where one refuses.
+  ///
+  /// The conte's is what the hand itself makes of it where that goes as
+  /// far: it keeps the hand's say in which of two cuts the run joins
+  /// ([planConteLineMove]).
+  ({_ConteShare? conte, _FreeShare free})? _shares(int delta, int hand) {
+    _ConteShare? conte;
+    if (_conte != null) {
+      conte = _conteMove(_lineDelta(hand), held: _heldSeat == 0);
+      if (conte?.went != delta) {
+        conte = _conteMove(_lineDelta(delta), held: false);
+      }
+      if (conte == null) {
+        return null;
+      }
     }
-    final free = _freeShare(conte, lineDelta);
+    final free = _freeShare(conte, _lineDelta(delta));
     if (free == null) {
       return null;
     }
@@ -284,12 +330,12 @@ class ConteLineRide {
     final wents = <int>[];
     final afters = <int, Layer>{};
     for (final free in _free) {
-      final plan = _freeSlide(free, lineDelta);
-      if (plan == null) {
+      final slid = _freeSlid(free, lineDelta, held: false);
+      if (slid == null) {
         return null;
       }
-      wents.add(_trackGone(free.groupStart, plan.destinationStartIndex));
-      afters[free.seat] = plan.sourceAfter;
+      wents.add(slid.went);
+      afters[free.seat] = slid.after;
     }
     final laid = _lines.laidBack(afters);
     return laid == null ? null : (wents: wents, laid: laid);
@@ -330,16 +376,16 @@ class ConteLineRide {
         : (cutId: landed.cutId, at: landed.start, length: grown);
   }
 
-  /// The step the hand [delta] frames along the track from where it went
-  /// down makes — null where it moves nothing, or where the band's rows
+  /// The step the band's rows make [delta] frames along the track, the hand
+  /// [hand] frames from where it went down — null where it moves nothing, or where the band's rows
   /// would not all go the same frames: a run where it was, in the cut it
   /// was in, or a move refused (a cut left with no panel, below the frames
   /// its camera's keys need or a division of a row riding its conte, or a
   /// cel another lane of its bank still shows; a synced row's cel with no
   /// row to go to, Q2; a free row's block carried onto a cell that stays,
   /// Q4).
-  ConteLineStep? step(int delta) {
-    final shares = _shares(delta);
+  ConteLineStep? step(int delta, {required int hand}) {
+    final shares = _shares(delta, hand);
     if (shares == null) {
       return null;
     }
@@ -511,38 +557,50 @@ class ConteLineRide {
     ),
   );
 
-  /// [free]'s blocks slid [lineDelta] frames along its line, or null —
+  /// [free]'s blocks slid [lineDelta] frames along its line — by the hand on
+  /// them where [held] — and how far they went on the track, or null —
   /// stopping where the line ends, as a slide on the timeline stops at its
   /// cut's end: a row riding the conte lives inside its cuts (F-650).
   /// 🧪Unbounded, a block slid past the last cut's end landed there and the
   /// write cut its tail off to the cut — a frame of it gone, where the
   /// timeline's hand kept it whole a frame short.
-  DrawingBlockMovePlan? _freeSlide(_FreeLine free, int lineDelta) {
+  ({Layer after, int went})? _freeSlid(
+    _FreeLine free,
+    int lineDelta, {
+    required bool held,
+  }) {
+    if (lineDelta == 0) {
+      return null;
+    }
     final end = _lines.endAt(free.seat);
-    return lineDelta == 0
+    final plan = planDrawingRangeMove(
+      source: free.line,
+      target: free.line,
+      rangeStartIndex: free.start,
+      rangeEndIndexExclusive: free.endExclusive,
+      frameDelta: lineDelta,
+      sourceBank: _bankAt(free.seat),
+      landing: const LandingPushesThem(),
+      heldAt: held ? _lines.start + _lineFrameAt(_grabFrame) : null,
+      cutFrameCount: end == null ? null : end - layerBlockFloor(free.line),
+    );
+    return plan == null
         ? null
-        : planDrawingRangeMove(
-            source: free.line,
-            target: free.line,
-            rangeStartIndex: free.start,
-            rangeEndIndexExclusive: free.endExclusive,
-            frameDelta: lineDelta,
-            sourceBank: _bankAt(free.seat),
-            landing: const LandingPushesThem(),
-            cutFrameCount: end == null
-                ? null
-                : end - layerBlockFloor(free.line),
+        : (
+            after: plan.sourceAfter,
+            went: _trackGone(free.groupStart, plan.destinationStartIndex),
           );
   }
 
-  /// The conte's step for [lineDelta] frames of its line, how far its run
-  /// went on the track, and where it landed.
-  _ConteShare? _conteMove(int lineDelta) {
+  /// The conte's step for [lineDelta] frames of its line — by the hand on it
+  /// where [held] — how far its run went on the track, and where it landed.
+  _ConteShare? _conteMove(int lineDelta, {required bool held}) {
     final conte = _conte!;
     final plan = planConteLineMove(
       line: conte.line,
       band: conte.band,
       frameDelta: lineDelta,
+      heldAt: held ? _lineFrameAt(_grabFrame) : null,
       crossingRefused: _crossingRefused,
     );
     if (plan == null) {

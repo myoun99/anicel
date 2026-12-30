@@ -22,68 +22,88 @@ void main() {
 
   const first = (first: 0, last: 0);
 
+  // The panels' cells: A on 0, B on 1, C on 2, D on 3, E on 4.
   group('a panel\'s travel', () {
     final panels = contePanelStops(track([a, c, d]));
-    int gone(double cells, [ConteRun run = first]) =>
-        contePanelsGone(panels, run, cells);
+    int gone(double hand, {double from = 0.5, ConteRun run = first}) =>
+        contePanelsGone(panels, run, from: from, hand: hand);
 
-    test('🎯each cell passed is that panel\'s length, down the paper and up '
-        'it', () {
+    test('🎯each cell the hand comes over is that panel\'s length, down the '
+        'paper and up it', () {
       expect(
-        [for (final cells in <double>[0, 1, 2, 3, 4]) gone(cells)],
-        [0, 6, 14, 15, 18],
+        [for (final hand in <double>[0.6, 1, 1.4, 2, 3, 4]) gone(hand)],
+        [0, 6, 6, 14, 15, 18],
       );
       const third = (first: 2, last: 2);
       expect(
-        [for (final cells in <double>[-1, -2]) gone(cells, third)],
-        [-6, -10],
+        [
+          for (final hand in <double>[1.99, 1.5, 0.99])
+            gone(hand, from: 2.5, run: third),
+        ],
+        [-6, -6, -10],
       );
     });
 
-    test('half a cell on is a push past the seat reached, and none past a '
+    test('over the far half of a cell it is a push past it, and none before a '
         'panel of one frame', () {
-      expect([gone(0.5), gone(1.5), gone(2.5)], [1, 7, 14]);
-      expect(gone(-0.5, (first: 1, last: 1)), -1);
+      expect([gone(1.5), gone(2.5), gone(3.5)], [7, 14, 16]);
+      expect(gone(1.4, from: 2.5, run: (first: 2, last: 2)), -7);
+    });
+
+    test('over none, a quarter of a cell is a push, either way', () {
+      expect([gone(0.7), gone(0.75)], [0, 1]);
+      const second = (first: 1, last: 1);
+      expect(gone(1.3, from: 1.5, run: second), 0);
+      expect(gone(1.2, from: 1.5, run: second), -1);
     });
 
     test('past the film\'s end it is at the end', () {
-      expect([gone(9), gone(4.5)], [18, 18]);
-      expect(gone(-9, (first: 2, last: 2)), -10);
+      expect([gone(9), gone(4.9)], [18, 18]);
+      expect(gone(-9, from: 2.5, run: (first: 2, last: 2)), -10);
     });
 
-    test('a run is counted from the edge that leads', () {
+    test('a run is counted from its edges, whichever cell the hand took', () {
       const both = (first: 0, last: 1);
-      expect([gone(1, both), gone(2, both)], [8, 9]);
+      for (final from in [0.5, 1.5]) {
+        expect(gone(1.5, from: from, run: both), from == 0.5 ? 1 : 0);
+        expect(gone(2, from: from, run: both), 8);
+        expect(gone(3, from: from, run: both), 9);
+      }
     });
 
     test('a gap between cuts is stepped over', () {
       final panels = contePanelStops(
         track([a, c.copyWith(leadingGapFrames: 5)]),
       );
-      const second = (first: 1, last: 1);
-      expect(contePanelsGone(panels, second, 0.5), 1);
+      int gone(double hand) => contePanelsGone(
+        panels,
+        (first: 1, last: 1),
+        from: 1.5,
+        hand: hand,
+      );
+      expect(gone(1.8), 1);
       // Eight frames of the line from B's start: two into C, past the gap.
-      expect(contePanelsGone(panels, second, 1), 13);
+      expect(gone(2), 13);
     });
   });
 
-  test('a cut goes once the hand has passed every cell of the next, over the '
-      'gap before it, and nowhere short of that', () {
+  test('a cut goes once the hand is over a cell of the next, over the gap '
+      'before it, and nowhere short of that', () {
     final cuts = conteCutStops(track([a, c.copyWith(leadingGapFrames: 5), d]));
     expect(
       [
-        for (final cells in <double>[0.5, 1, 2, 3])
-          conteCutsGone(cuts, first, cells),
+        for (final hand in <double>[0.9, 1.9, 2, 2.9, 3])
+          conteCutsGone(cuts, first, hand),
       ],
-      [0, 13, 13, 17],
+      [0, 0, 13, 13, 17],
     );
     const last = (first: 2, last: 2);
     expect(
       [
-        for (final cells in <double>[-0.5, -1, -2.5, -3])
-          conteCutsGone(cuts, last, cells),
+        for (final hand in <double>[3, 2.9, 2, 1.9, 0])
+          conteCutsGone(cuts, last, hand),
       ],
-      [0, -8, -8, -23],
+      [0, -8, -8, -23, -23],
     );
   });
 

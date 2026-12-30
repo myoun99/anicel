@@ -13,8 +13,8 @@ import 'editor_drag_session.dart';
 ///
 /// Where the block ends up is [planCutMove]'s answer: a drag that stays in
 /// its own free space re-times (its leading gap grows or shrinks, the
-/// neighbours hold still), and a drag that reaches the seat BEYOND a
-/// neighbour REORDERS the track instead. Sliding used to shove the followers
+/// neighbours hold still), and a drag whose hand reaches INTO a neighbour
+/// REORDERS the track instead. Sliding used to shove the followers
 /// along on contact; that whole-track shove is what the push/pull buttons
 /// are for, and a drag that could only shove could never say "put this cut
 /// after that one".
@@ -32,6 +32,7 @@ class CutMoveDrag implements EditorDragSession {
     required int? runEnd,
     required int runFromFrame,
     required int runToFrame,
+    required int? grabFrame,
     required ProjectRepository repository,
     required ValueNotifier<TimelineDragPreview?> preview,
     required TrackFrameRangeSelection? selectionBefore,
@@ -54,6 +55,7 @@ class CutMoveDrag implements EditorDragSession {
        _runEnd = runEnd,
        _runFromFrame = runFromFrame,
        _runToFrame = runToFrame,
+       _grabFrame = grabFrame,
        _repository = repository,
        _preview = preview,
        _selectionBefore = selectionBefore,
@@ -70,6 +72,7 @@ class CutMoveDrag implements EditorDragSession {
   /// single length to carry.
   static CutMoveDrag? begin({
     required CutId cutId,
+    required int? grabFrame,
     required ProjectRepository repository,
     required List<CutId> selectedCutIds,
     required ValueNotifier<TimelineDragPreview?> preview,
@@ -160,6 +163,7 @@ class CutMoveDrag implements EditorDragSession {
         runEnd: runEnd,
         runFromFrame: runFrom,
         runToFrame: runTo,
+        grabFrame: grabFrame,
         repository: repository,
         preview: preview,
         selectionBefore: rides ? selection : null,
@@ -180,6 +184,9 @@ class CutMoveDrag implements EditorDragSession {
   /// measured from.
   final int _runFromFrame;
   final int _runToFrame;
+
+  /// The global frame the hand went down on, or null with no hand.
+  final int? _grabFrame;
 
   /// The selection riding the run (captured at begin, already claimed by
   /// the select path), or null when the drag grabbed an unselected cut.
@@ -285,6 +292,7 @@ class CutMoveDrag implements EditorDragSession {
       runStart: _runStart,
       runEnd: _runEnd ?? _runStart,
       frameDelta: cumulativeDelta,
+      heldAt: _grabFrame,
     );
     // The band follows the run's previewed landing in the SAME step as the
     // blocks — the notifier-per-step law the frame axis already lives by.

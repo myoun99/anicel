@@ -7,8 +7,8 @@ typedef CutMoveSlot = ({CutId id, int leadingGapFrames, int duration});
 /// What a cut MOVE drag resolves to — exactly one of two things.
 ///
 /// A drag that stays in its own free space RE-TIMES: the run's leading gap
-/// grows or shrinks and the cuts around it hold still. A drag that reaches
-/// into a neighbour REORDERS: the sequence permutes, the gaps stay with
+/// grows or shrinks and the cuts around it hold still. A drag whose hand
+/// reaches into a neighbour REORDERS: the sequence permutes, the gaps stay with
 /// their POSITIONS (each cut takes over the leading space of the slot it
 /// moved into, R5 #13), and the run keeps re-timing in its new rank (UI
 /// 08-14 #5) — so a reorder carries gaps too.
@@ -65,18 +65,21 @@ Map<CutId, int> changedLeadingGapsByCut({
 };
 
 /// Plans a move of `slots[runStart..runEnd]` (inclusive, contiguous) by
-/// [frameDelta] frames — the shared rank rule, stated in cuts.
+/// [frameDelta] frames — the shared rank rule, stated in cuts. [heldAt] is
+/// the global frame the hand went down on, null where no hand holds it.
 CutMovePlan planCutMove({
   required List<CutMoveSlot> slots,
   required int runStart,
   required int runEnd,
   required int frameDelta,
+  int? heldAt,
 }) {
   final layout = planBlockRunMove(
     slots: blockMoveSlotsOf(slots),
     runStart: runStart,
     runEnd: runEnd,
     frameDelta: frameDelta,
+    heldAt: heldAt,
   );
 
   final gaps = changedLeadingGapsByCut(

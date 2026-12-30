@@ -241,8 +241,8 @@ class TimelineCutEndDragHandle extends StatelessWidget {
 /// placing it over its own line) and a ruler's marker (I-169, which is its
 /// [child]): the press is the thing's, and [onUpdate] hears the whole frames
 /// the hand has moved along [axis] since it went down (frames of
-/// [cellExtent] px). [onBegin] refusing leaves the rest of the gesture
-/// unheard.
+/// [cellExtent] px). [onBegin] hears how many whole frames into the thing
+/// the press was, and refusing leaves the rest of the gesture unheard.
 ///
 /// 🗣️F-445 (유저 2026-10-23): 「엔드라인 손으로 드래그할때 가끔 프레임영역
 /// 가로 스크롤 작동함. 엔드라인은 조작 위젯이니까 작동안하게 제대로 다른위젯처럼
@@ -273,7 +273,7 @@ class WholeFramesGrip extends StatefulWidget {
     required this.cellExtent,
     required EndLineDrag drag,
     this.child,
-  }) : onBegin = drag.onBegin,
+  }) : onBegin = ((_) => drag.onBegin()),
        onUpdate = drag.onUpdate,
        onEnd = drag.onEnd,
        onCancel = drag.onCancel,
@@ -288,7 +288,7 @@ class WholeFramesGrip extends StatefulWidget {
 
   /// What the grip is seen as, where it is more than a line to hold.
   final Widget? child;
-  final bool Function() onBegin;
+  final bool Function(int into) onBegin;
 
   /// Reports the cumulative whole-frame delta since drag start.
   final ValueChanged<int> onUpdate;
@@ -303,8 +303,12 @@ class _WholeFramesGripState extends State<WholeFramesGrip> {
   double _delta = 0;
   bool _dragging = false;
 
-  void _start() {
-    if (!widget.onBegin()) {
+  void _start(DragStartDetails details) {
+    final along = switch (widget.axis) {
+      Axis.horizontal => details.localPosition.dx,
+      Axis.vertical => details.localPosition.dy,
+    };
+    if (!widget.onBegin((along / widget.cellExtent).floor())) {
       return;
     }
     _dragging = true;
@@ -367,7 +371,7 @@ class _WholeFramesGripState extends State<WholeFramesGrip> {
           axis: widget.axis,
           configure: (recognizer) => recognizer
             ..dragStartBehavior = DragStartBehavior.down
-            ..onStart = ((_) => _start())
+            ..onStart = _start
             ..onUpdate = _update
             ..onEnd = ((_) => _end())
             ..onCancel = _cancel,

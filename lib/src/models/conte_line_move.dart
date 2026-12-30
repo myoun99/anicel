@@ -31,10 +31,15 @@ import 'timeline_repeat.dart';
 ///
 /// ⚖️Mine (card I-73-cross-cut-sweep, 12-02 02:08, not the user's): where
 /// a run stands BETWEEN two cuts — after the last panel of one and before
-/// the first of the next — the hand decides which it is in: pushed on
-/// past that seat, the cut it is pushed into; standing exactly on it, the
-/// cut of the panel it last passed. So a panel at a cut's end pushed a
-/// frame on joins the next cut without changing places.
+/// the first of the next — the hand decides which it is in: over the panel
+/// it last passed, the half it came in by is that panel's cut and the half
+/// beyond it the next (12-30, card
+/// a-block-trades-places-by-a-rule-the-hand-expects: ↩️pushed on past the
+/// seat, which a hand that trades at the panel's edge never is). Over none
+/// yet, or with no hand on it: pushed on past where it stands, the cut it
+/// is pushed into; standing exactly there, the cut of the panel it last
+/// passed. So a panel at a cut's end pushed a frame on joins the next cut
+/// without changing places.
 ///
 /// ⚖️Mine too: the gaps between cuts stay between the same cuts (the line
 /// is read without them), and a move that would leave a cut no panel is
@@ -82,7 +87,8 @@ typedef _CrossingRefused =
 
 /// Plans moving the panels [band] holds whole along [line] — the track's
 /// cuts' conte rows in track order — by [frameDelta] frames of the line
-/// (the frames of its cuts, the gaps between them not counted).
+/// (the frames of its cuts, the gaps between them not counted), the hand
+/// down on the line's frame [heldAt] — null where no hand holds it.
 ///
 /// Null where the move changes nothing, where [band] holds no whole panel
 /// or not one run of them, where it would leave a cut no panel, or where
@@ -93,6 +99,7 @@ ConteLineMovePlan? planConteLineMove({
   required List<ConteLineCut> line,
   required List<ConteLinePiece> band,
   required int frameDelta,
+  int? heldAt,
   bool Function(
     CutId cutId,
     FrameId cel,
@@ -121,13 +128,16 @@ ConteLineMovePlan? planConteLineMove({
     runStart: run.runStart,
     runEnd: run.runEnd,
     frameDelta: frameDelta,
+    heldAt: heldAt,
     axisEndExclusive: _lengthOf([for (final panel in panels) panel.block]),
   );
   final runCut = _cutTheRunJoins(
     panels,
     layout,
     run,
-    wanted: slotStartsOf(slots)[run.runStart] + frameDelta,
+    starts: slotStartsOf(slots),
+    frameDelta: frameDelta,
+    heldAt: heldAt,
   );
   final members = List.generate(line.length, (_) => <TimelineDrawingBlock>[]);
   for (final index in layout.order) {
@@ -227,13 +237,15 @@ _Run? _runOf(
 
 /// The line cut [run] stands in where [layout] leaves it — the cut of the
 /// panels on either side of it, or, between two cuts, the one the hand
-/// decides (see the file's note): [wanted] is where the hand put its first
-/// panel.
+/// decides (see the file's note). [starts] is where each panel stood on the
+/// line.
 int _cutTheRunJoins(
   List<_Panel> panels,
   BlockRunMoveLayout layout,
   _Run run, {
-  required int wanted,
+  required List<int> starts,
+  required int frameDelta,
+  required int? heldAt,
 }) {
   // [BlockRunMoveLayout.order] holds the panels' indices, so a panel's
   // index is its rank before the move.
@@ -246,7 +258,17 @@ int _cutTheRunJoins(
   if (behind == null || ahead == null || behind == ahead) {
     return behind ?? ahead ?? panels[layout.order[rank]].cut;
   }
-  final push = wanted - layout.starts[rank];
+  if (heldAt != null && rank != run.runStart) {
+    final on = rank > run.runStart;
+    final passed = layout.order[on ? rank - 1 : rank + runLength];
+    final length = panels[passed].block.length;
+    // The frames the hand is into the panel it last passed, from the edge
+    // it came in by.
+    final into = heldAt + frameDelta - starts[passed];
+    final beyond = 2 * (on ? into : length - 1 - into) >= length;
+    return on == beyond ? ahead : behind;
+  }
+  final push = starts[run.runStart] + frameDelta - layout.starts[rank];
   if (push != 0) {
     return push > 0 ? ahead : behind;
   }

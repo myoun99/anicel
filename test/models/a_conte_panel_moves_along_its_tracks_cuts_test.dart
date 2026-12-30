@@ -56,8 +56,13 @@ void main() {
     List<ConteLinePiece> band,
     int delta, {
     List<ConteLineCut>? line,
-  }) =>
-      planConteLineMove(line: line ?? [a, b], band: band, frameDelta: delta);
+    int? heldAt,
+  }) => planConteLineMove(
+    line: line ?? [a, b],
+    band: band,
+    frameDelta: delta,
+    heldAt: heldAt,
+  );
 
   const firstOfA = (cutId: CutId('a'), start: 0, endExclusive: 5);
   const firstOfB = (cutId: CutId('b'), start: 0, endExclusive: 5);
@@ -128,6 +133,79 @@ void main() {
       joins.rows[const CutId('a')]!.frames.map((frame) => frame.id.value),
       isNot(contains('a-p0')),
     );
+  });
+
+  group('🎯by a hand on it', () {
+    /// Each cut's panels once the first of a's (0..4 of the line) is dragged
+    /// by its last frame, 4, on to the line's frame [cursor].
+    (List<String>, List<String>) draggedTo(int cursor) {
+      final plan = move([firstOfA], cursor - 4, heldAt: 4);
+      return (
+        [
+          for (final (cel, _) in _panels(
+            plan?.rows[const CutId('a')] ?? a.row,
+          ))
+            cel,
+        ],
+        [
+          for (final (cel, _) in _panels(
+            plan?.rows[const CutId('b')] ?? b.row,
+          ))
+            cel,
+        ],
+      );
+    }
+
+    test('it trades places with the panel it is over', () {
+      const second = (['a-p1', 'a-p0', 'a-p2'], ['b-p0', 'b-p1']);
+      expect(
+        [for (final at in [5, 7, 9]) '${draggedTo(at)}'],
+        List.filled(3, '$second'),
+      );
+    });
+
+    test('over a cut\'s last panel, the near half is the end of that cut and '
+        'the far half the head of the next', () {
+      const end = (['a-p1', 'a-p2', 'a-p0'], ['b-p0', 'b-p1']);
+      const head = (['a-p1', 'a-p2'], ['a-p0', 'b-p0', 'b-p1']);
+      expect(
+        ['${draggedTo(10)}', '${draggedTo(12)}'],
+        ['$end', '$end'],
+      );
+      expect(
+        ['${draggedTo(13)}', '${draggedTo(14)}'],
+        ['$head', '$head'],
+      );
+    });
+
+    test('and back over a cut\'s first, the near half is the head of that '
+        'cut and the far half the end of the one before', () {
+      (List<String>, int) lastTo(int cursor) {
+        // b's second panel, 20..24 of the line, by its first frame.
+        final plan = move(
+          [(cutId: const CutId('b'), start: 5, endExclusive: 10)],
+          cursor - 20,
+          heldAt: 20,
+        )!;
+        return ([plan.landed.cutId.value], plan.landed.start);
+      }
+
+      expect('${lastTo(19)}${lastTo(17)}', '([b], 0)([b], 0)');
+      expect('${lastTo(16)}${lastTo(15)}', '([a], 15)([a], 15)');
+    });
+
+    test('over none yet, a frame on from a cut\'s end is into the next', () {
+      final plan = move(
+        [(cutId: const CutId('a'), start: 10, endExclusive: 15)],
+        1,
+        heldAt: 11,
+      )!;
+      expect(plan.landed, (
+        cutId: const CutId('b'),
+        start: 0,
+        endExclusive: 5,
+      ));
+    });
   });
 
   test('past the next cut\'s first panel it stands between its panels', () {

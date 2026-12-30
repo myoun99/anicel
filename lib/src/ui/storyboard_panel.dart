@@ -561,7 +561,8 @@ class StoryboardCutMoveCallbacks {
     required this.onCancel,
   });
 
-  final bool Function(CutId cutId) onBegin;
+  /// Starts the drag of this cut, the hand down on this frame of the track.
+  final bool Function(CutId cutId, int grabFrame) onBegin;
 
   /// Reports the cumulative whole-frame delta since drag start.
   final ValueChanged<int> onUpdate;
@@ -6351,7 +6352,7 @@ class _StoryboardTrackRow extends KeptPiece {
       onTapClear: (_) => cutSelect?.onClear(),
       onMoveBegin: (_, frame) {
         final entry = _cutAtFrame(frame);
-        return entry != null && (cutMove?.onBegin(entry.cutId) ?? false);
+        return entry != null && (cutMove?.onBegin(entry.cutId, frame) ?? false);
       },
       onMoveUpdate: (frameDelta, _) => cutMove?.onUpdate(frameDelta),
       onMoveEnd: cutMove?.onEnd ?? _noMove,

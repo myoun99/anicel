@@ -91,25 +91,35 @@ class ContePaperCarry {
       ? conteCutStops(_track)
       : contePanelStops(_track);
 
-  /// How many cells the hand has gone, in halves.
-  double _gone = 0;
+  /// The stop the handle is of, and the cell of the [_stops] the hand went
+  /// down on: into the first of that stop's, which is where its handle is.
+  late final int _taken = _isCut
+      ? _stops.indexWhere((stop) => stop.cut == CutId(tab.cell.cutId))
+      : _stops.indexWhere((stop) => stop.cut == CutId(tab.cell.cutId)) +
+            tab.cell.cellIndex;
+  late final double _down =
+      _stops.take(_taken).fold(0, (sum, stop) => sum + stop.cells) +
+      _from -
+      _from.floorToDouble();
 
-  /// What goes with the hand — null until it first goes half a cell, and
-  /// where nothing would take it.
+  /// What goes with the hand — null until it first goes a quarter of a cell
+  /// ([conteCarryBegins]) or into another, and where nothing would take it.
   ConteRun? _run;
   bool _begun = false;
+
+  /// The frames of the track it was last carried — null before it was.
+  int? _frames;
 
   /// Whether the sheet shows something else than it did.
   bool get moves => _run != null && _session.dragPreview.value != null;
 
   /// The hand is [cells] cells into the sheet.
   void handAt(double cells) {
-    final gone = ((cells - _from) * 2).truncateToDouble() / 2;
-    if (gone == _gone) {
-      return;
-    }
-    _gone = gone;
     if (!_begun) {
+      if ((cells - _from).abs() < conteCarryBegins &&
+          cells.floor() == _from.floor()) {
+        return;
+      }
       _begun = true;
       _run = _isCut ? _takeTheCut() : _takeThePanel();
     }
@@ -117,12 +127,18 @@ class ContePaperCarry {
     if (run == null) {
       return;
     }
+    final hand = _down + cells - _from;
+    final frames = _isCut
+        ? conteCutsGone(_stops, run, hand)
+        : contePanelsGone(_stops, run, from: _down, hand: hand);
+    if (frames == _frames) {
+      return;
+    }
+    _frames = frames;
     if (_isCut) {
-      _session.cutMove.updateCutMoveDrag(conteCutsGone(_stops, run, gone));
+      _session.cutMove.updateCutMoveDrag(frames);
     } else {
-      _session.rangeMove.updateFrameRangeMoveDrag(
-        frameDelta: contePanelsGone(_stops, run, gone),
-      );
+      _session.rangeMove.updateFrameRangeMoveDrag(frameDelta: frames);
     }
   }
 
@@ -135,10 +151,7 @@ class ContePaperCarry {
   }
 
   ConteRun? _takeThePanel() {
-    final at = _stops.indexWhere(
-      (stop) => stop.cut == CutId(tab.cell.cutId),
-    );
-    final panel = _stops[at + tab.cell.cellIndex];
+    final panel = _stops[_taken];
     final conte = trackConteRowId(_track.id);
     final row = LayerRowAddress(conte);
     final band = _session.rangeSelections.onTrack();
@@ -157,7 +170,8 @@ class ContePaperCarry {
     }
     final taken = _session.rangeSelections.onTrack()?.span;
     return taken != null &&
-            _session.rangeMove.beginTrackRangeMoveDrag(conte, panel.start)
+            // No frame: the hand is on a cell, and the carry says how far.
+            _session.rangeMove.beginTrackRangeMoveDrag(conte)
         ? _runOf(
             (stop) => stop == panel,
             (stop) =>

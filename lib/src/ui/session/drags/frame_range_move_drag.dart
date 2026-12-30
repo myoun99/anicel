@@ -430,6 +430,7 @@ class FrameRangeMoveDrag {
     List<PictureTradeScope> tradeScopes = const [],
     void Function()? refuseUntraded,
     ConteLineRide? conteRide,
+    int? grabFrame,
   }) : _project = roles.project,
        _selection = roles.selection,
        _changes = roles.changes,
@@ -443,6 +444,7 @@ class FrameRangeMoveDrag {
        _selectionBefore = selectionBefore,
        _trackSelectionBefore = trackSelectionBefore,
        _grabbedRow = grabLayerId,
+       _grabbedFrame = grabFrame,
        _singleRow = singleRow,
        _multiSources = multiSources,
        _laneRiders = laneRiders,
@@ -519,6 +521,7 @@ class FrameRangeMoveDrag {
       selectionBefore: span,
       trackSelectionBefore: live,
       grabLayerId: grabLayerId,
+      grabFrame: grabFrame,
       singleRow: null,
       multiSources: sources,
       laneRiders: lanes,
@@ -632,6 +635,7 @@ class FrameRangeMoveDrag {
       selectionBefore: span,
       trackSelectionBefore: null,
       grabLayerId: grabLayerId ?? span.layerId,
+      grabFrame: grabFrame,
       singleRow: subjects.singleRow,
       multiSources: subjects.multiSources,
       laneRiders: lanes,
@@ -907,6 +911,20 @@ class FrameRangeMoveDrag {
   /// counts its hop among the rows of an attach group (F-330), where a
   /// mirror is a row.
   final LayerId? _grabbedRow;
+
+  /// The frame the hand went down on, on the axis the span is stated in —
+  /// null from a caller that has no pointer.
+  final int? _grabbedFrame;
+
+  /// The frame of [row]'s own keys the hand went down on, where it is
+  /// [row]'s blocks the hand holds — null for every other row, which goes
+  /// with the one held ([_rigidSlideDelta]). [offset] as
+  /// [_slideOnOwnRow]'s.
+  int? _heldFrameOn(LayerId row, {int offset = 0}) => switch (_grabbedFrame) {
+    final frame? when _grabbedRow != null && _hopOrigin == row =>
+      frame + offset,
+    _ => null,
+  };
 
   /// The row a step's row hop is measured FROM — and the row a step with no
   /// frame delta has come back to: the row grabbed, or the selection's
@@ -2112,6 +2130,7 @@ class FrameRangeMoveDrag {
       frameDelta: frameDelta,
       sourceBank: _controllers.timelineController.bankLanesOf(source.id),
       landing: _swapsOn(target.id),
+      heldAt: _heldFrameOn(source.id),
       cutFrameCount: _project.activeCutFrameCount,
     );
   }
@@ -2209,7 +2228,7 @@ class FrameRangeMoveDrag {
       // conte may still change cuts where it stands: pushed on past a cut's
       // end, the run joins the next ([planConteLineMove]).
       _resetPreviewToOrigin();
-      if (_conteRide?.step(frameDelta) case final joined?
+      if (_conteRide?.step(0, hand: frameDelta) case final joined?
           when joined.went == 0) {
         _conteStep = joined;
         _publishSlidePreview(const [], noRiders);
@@ -2225,7 +2244,7 @@ class FrameRangeMoveDrag {
       // outline and stored plans — no snap-back to the origin.
       return;
     }
-    _conteStep = _conteStepGoing(went, frameDelta);
+    _conteStep = _conteRide?.step(went, hand: frameDelta);
     final instructionShifted = riders.instructions;
     _multiPlans = plans.isEmpty ? null : plans;
     _instructionShifted = instructionShifted.isEmpty
@@ -2309,8 +2328,10 @@ class FrameRangeMoveDrag {
   ///
   /// A same-row slide stops at contact with a neighbour and takes the seat
   /// beyond it only once it reaches it ([planDrawingRangeMove]), so `went`
-  /// can fall short of what was asked. One row alone shows that as it is;
-  /// several agree on it first ([_rigidSlideDelta]).
+  /// can fall short of what was asked — and, on the row the hand is on
+  /// ([heldAt]), go further: a hand over a long neighbour's edge takes the
+  /// run past all of it. One row alone shows that as it is; several agree
+  /// on it first ([_rigidSlideDelta]).
   /// A landing on [layerId]'s row: the blocks it lands on go back to the
   /// row the move left (F-384), unless another lane of that row's bank
   /// still shows their cels.
@@ -2322,6 +2343,7 @@ class FrameRangeMoveDrag {
     TimelineFrameRangeSelection selection,
     int frameDelta, {
     int offset = 0,
+    int? heldAt,
   }) {
     final start = selection.startIndex + offset;
     final endExclusive = selection.endIndexExclusive + offset;
@@ -2335,6 +2357,7 @@ class FrameRangeMoveDrag {
       // A slide along its own row lands on nothing of another's — the
       // move's law all the same.
       landing: _swapsOn(row.id),
+      heldAt: heldAt,
       cutFrameCount: _project.activeCutFrameCount,
     );
     if (plan == null) {
@@ -2344,19 +2367,6 @@ class FrameRangeMoveDrag {
       row.timeline,
     ).firstWhere((block) => wholeBlockIn(block, start, endExclusive));
     return (plan: plan, went: plan.destinationStartIndex - first.startIndex);
-  }
-
-  /// The conte's part of a step the group goes [went] frames on: the
-  /// hand's own step where that went as far — it keeps the push past a
-  /// cut's end that picks the cut the run joins ([planConteLineMove]) —
-  /// else the step that goes [went].
-  ConteLineStep? _conteStepGoing(int went, int frameDelta) {
-    final ride = _conteRide;
-    if (ride == null) {
-      return null;
-    }
-    final asked = ride.step(frameDelta);
-    return asked != null && asked.went == went ? asked : ride.step(went);
   }
 
   /// Every row whose BLOCKS a slide carries along its own row: the sources
@@ -2373,9 +2383,40 @@ class FrameRangeMoveDrag {
       (commit: rider, offset: 0),
   ];
 
-  /// The frames [rows] go as ONE group when asked for [frameDelta]: that
-  /// far when every row lands there, else as far as the row that stops
-  /// first lets them all go. Zero when the group stays where it is.
+  /// The frames the row the hand is on goes with the hand [frameDelta]
+  /// frames from where it went down ([_heldFrameOn]) — [frameDelta] itself
+  /// where the hand holds none of the [rows]' blocks: a lane, a folder row,
+  /// a caller with no pointer.
+  int _heldRowGoes(
+    Iterable<({Layer commit, int offset})> rows,
+    TimelineFrameRangeSelection selection,
+    int frameDelta,
+  ) {
+    for (final (:commit, :offset) in rows) {
+      final heldAt = _heldFrameOn(commit.id, offset: offset);
+      if (heldAt != null) {
+        return _slideOnOwnRow(
+              commit,
+              selection,
+              frameDelta,
+              offset: offset,
+              heldAt: heldAt,
+            )?.went ??
+            0;
+      }
+    }
+    return _conteRide?.goesUnder(frameDelta) ?? frameDelta;
+  }
+
+  /// The frames [rows] go as ONE group when the hand is [frameDelta] from
+  /// where it went down: as far as the row it is on goes ([_heldRowGoes]),
+  /// where every row lands there, else as far as the row that stops first
+  /// lets them all go. Zero when the group stays where it is.
+  ///
+  /// ⚖️card a-block-trades-places-by-a-rule-the-hand-expects ⑥ (12-30): a
+  /// hand over a neighbour's edge takes the run past the whole of it, which
+  /// is a different way on every row — so one row says how far, the one the
+  /// hand is on, and the rest go exactly that.
   ///
   /// 🚨A rigid group has one delta, and each row used to be planned with
   /// the delta the hand asked for and left to land where it could. That
@@ -2392,11 +2433,11 @@ class FrameRangeMoveDrag {
     TimelineFrameRangeSelection selection,
     int frameDelta,
   ) {
-    var delta = frameDelta;
+    var delta = _heldRowGoes(rows, selection, frameDelta);
     while (delta != 0) {
-      // The track's conte rows are more rows of the group: its panels take
-      // a seat only once the hand reaches it, as any row's blocks do.
-      final conteWent = _conteRide?.reach(delta) ?? delta;
+      // The track's conte rows are more rows of the group.
+      final conteWent =
+          _conteRide?.reach(delta, hand: frameDelta) ?? delta;
       var reach = conteWent.abs() < delta.abs() ? conteWent : delta;
       for (final row in rows) {
         // Zero when the row does not move at all, else where it stopped.
