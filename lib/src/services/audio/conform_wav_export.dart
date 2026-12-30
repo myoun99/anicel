@@ -88,7 +88,7 @@ bool _write(MediaByteSource source, String destinationPath) {
   // decode the block a chunk straddles once for each side of it.
   final reader = source.openWindowReader();
   try {
-    return writtenWhole(destinationPath, (out) {
+    return writtenWhole(destinationPath, source, (out) {
       out.writeFromSync(
         wav16HeaderBytes(
           dataBytes: header.dataBytes,

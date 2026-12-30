@@ -1,4 +1,4 @@
-import 'dart:io' show File;
+import 'dart:io' show OSError, PathExistsException;
 
 import 'package:file_selector/file_selector.dart' show XTypeGroup;
 import 'package:flutter/material.dart';
@@ -148,8 +148,9 @@ class _HandOver {
     context,
     suggestedName: format.nameOf(file),
     acceptedTypeGroups: format._typeGroups,
+    // Its window asked about what stands there.
     write: (path) => _behind(
-      (report) => _wentThrough(file, _write(file, path, report)),
+      (report) => _wentThrough(file, _write(file, path, report, over: true)),
     ),
   );
 
@@ -157,10 +158,10 @@ class _HandOver {
     context,
     write: (folder) async {
       final (:names, :taken) = await _behind(
-        (_) => onAWorker(
+        (_) async => onAWorker(
           _placing(folder, [
             for (final file in ready)
-              (name: format.nameOf(file), original: file.path),
+              (name: format.nameOf(file), original: await _readFrom(file)),
           ]),
         ),
       );
@@ -176,6 +177,7 @@ class _HandOver {
               file,
               pathInFolder(folder, names[index]),
               (done) => report((index + done) / ready.length),
+              over: taken.contains(names[index]),
             ),
           );
         }
@@ -224,15 +226,35 @@ class _HandOver {
         : null;
   }
 
-  /// [file] written at [path] — null, or why it did not come out.
+  /// The file [file]'s bytes are — null where they are the project's own.
   ///
-  /// 🚨Never over the file itself, in either format ([writesOver]): its WAV
-  /// over a WAV would be the user's original written anew at 16 bits.
+  /// ⛔Held for the question alone, and one file after another: a hold waits
+  /// out a save, and a save waits for what is held.
+  Future<String?> _readFrom(MediaAsset file) => readOnHeldBytes(
+    reads.hold,
+    file.path,
+    (source) async => source.wholeFilePath,
+  );
+
+  /// [file] written at [path] — null, or why it did not come out. Another
+  /// file standing there is replaced where the user was asked [over] it.
+  ///
+  /// 🚨Never over the file itself, in either format ([StandsThere.itself]):
+  /// its WAV over a WAV would be the user's original written anew at 16 bits.
   Future<String?> _write(
     MediaAsset file,
     String path,
-    void Function(double done) report,
-  ) async {
+    void Function(double done) report, {
+    required bool over,
+  }) async {
+    switch (await onAWorker(_standing(path, await _readFrom(file)))) {
+      case StandsThere.itself:
+        return null;
+      case StandsThere.another when !over:
+        throw PathExistsException(path, const OSError(), 'it came meanwhile');
+      case StandsThere.another || StandsThere.nothing:
+        break;
+    }
     switch (format) {
       case PoolFileFormat.original:
         await readOnHeldBytes(
@@ -242,9 +264,6 @@ class _HandOver {
         );
         return null;
       case PoolFileFormat.wav:
-        if (await onAWorker(_askingOver(path, file.path))) {
-          return null;
-        }
         return await writeConformAsWav(
               conformNow: () => reads.conformNow(file.path),
               destinationPath: path,
@@ -255,8 +274,8 @@ class _HandOver {
   }
 }
 
-bool Function() _askingOver(String path, String original) =>
-    () => writesOver(path, original: original);
+StandsThere Function() _standing(String path, String? original) =>
+    () => standsAt(path, original: original);
 
 ({List<String> names, List<String> taken}) Function() _placing(
   String folder,
@@ -267,8 +286,8 @@ bool Function() _askingOver(String path, String original) =>
 };
 
 /// One file on its way into a folder: what it would be called there, and
-/// where the file it is of lies.
-typedef PoolFileOut = ({String name, String original});
+/// the file its bytes are read from — null where they are the project's own.
+typedef PoolFileOut = ({String name, String? original});
 
 /// What each of [files] is called in [folder]: its own name, or the exports'
 /// one bump of it ([claimedOutputName]) where another of them has it.
@@ -282,7 +301,8 @@ List<String> poolFileNamesIn(String folder, List<PoolFileOut> files) {
   final taken = <String>{};
   String keyOf(String name) => name.toLowerCase();
   bool over(String name, PoolFileOut file) =>
-      writesOver(pathInFolder(folder, name), original: file.original);
+      standsAt(pathInFolder(folder, name), original: file.original) ==
+      StandsThere.itself;
   String named(PoolFileOut file) {
     while (true) {
       final name = claimedOutputName(file.name, taken, keyOf: keyOf);
@@ -311,9 +331,11 @@ List<String> namesTakenIn(
   List<String> names,
 ) => [
   for (final (index, name) in names.indexed)
-    if (pathInFolder(folder, name) case final path
-        when File(path).existsSync() &&
-            !writesOver(path, original: files[index].original))
+    if (standsAt(
+          pathInFolder(folder, name),
+          original: files[index].original,
+        ) ==
+        StandsThere.another)
       name,
 ];
 

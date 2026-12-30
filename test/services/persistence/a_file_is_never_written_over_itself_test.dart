@@ -9,6 +9,7 @@ import 'package:anicel/src/services/persistence/same_file.dart';
 import 'package:anicel/src/ui/media/pool_file_export.dart';
 
 import '../../helpers/hard_link.dart';
+import '../../helpers/short_name.dart';
 import '../../helpers/temp_dir.dart';
 
 /// A pool file written out as it is ([writeMediumAsItIs]): byte for byte,
@@ -93,9 +94,50 @@ void main() {
     }
     for (final place in places) {
       expect(writesOver(place, original: one.path), isTrue, reason: place);
+      expect(
+        standsAt(place, original: one.path),
+        StandsThere.itself,
+        reason: place,
+      );
+      // The same place, for what is read from elsewhere.
+      expect(
+        standsAt(place, original: null),
+        StandsThere.another,
+        reason: place,
+      );
       await writeMediumAsItIs(MediaFileBytes(one.path), place);
       expect(one.readAsBytesSync(), bytes, reason: place);
     }
+  });
+
+  test('🚨nor in the short name the disk gives it', () async {
+    final one = made('in/A picture of a long name.png');
+    final short = shortNamed(one.path);
+    if (short == null) {
+      markTestSkipped('this disk gives no short names');
+      return;
+    }
+    expect(standsAt(short, original: one.path), StandsThere.itself);
+    expect(standsAt(short, original: null), StandsThere.another);
+    await writeMediumAsItIs(MediaFileBytes(one.path), short);
+    expect(one.readAsBytesSync(), bytes);
+  });
+
+  test('🚨nor over the file it is a stretch of: the project\'s own keeps all '
+      'it holds', () async {
+    final held = [...List.filled(77, 1), ...bytes, 2, 3];
+    final archive = File(at('project.anicel'))..writeAsBytesSync(held);
+    final entry = MediaArchiveBytes(
+      archivePath: archive.path,
+      dataOffset: 77,
+      length: bytes.length,
+    );
+    expect(standsAt(archive.path, original: null), StandsThere.another);
+    await expectLater(
+      writeMediumAsItIs(entry, archive.path),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(archive.readAsBytesSync(), held);
   });
 
   test('another file is written over, and a name with nothing there is no '
@@ -104,6 +146,13 @@ void main() {
     final other = File(at('other.png'))..writeAsBytesSync([1, 2, 3]);
     expect(writesOver(other.path, original: one.path), isFalse);
     expect(writesOver(at('none.png'), original: one.path), isFalse);
+    expect(standsAt(other.path, original: one.path), StandsThere.another);
+    for (final original in [one.path, null]) {
+      expect(
+        standsAt(at('none.png'), original: original),
+        StandsThere.nothing,
+      );
+    }
 
     await writeMediumAsItIs(MediaFileBytes(one.path), other.path);
     expect(other.readAsBytesSync(), bytes);
@@ -172,6 +221,18 @@ void main() {
         ]),
         ['a_2.png', 'a.png'],
       );
+    });
+
+    test('one the project carries has no place of its own there: what it '
+        'came from is another file', () {
+      final files = [
+        (name: 'a.png', original: null),
+        (name: 'b.png', original: made('x/b.png').path),
+      ];
+      made('x/a.png');
+      final names = poolFileNamesIn(at('x'), files);
+      expect(names, ['a.png', 'b.png']);
+      expect(namesTakenIn(at('x'), files, names), ['a.png']);
     });
 
     test('🚨nor is one lying there written over where it leaves under '

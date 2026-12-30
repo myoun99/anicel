@@ -1195,11 +1195,16 @@ Future<String?> handWrittenFileToUser(
     }
     // Straight to the destination — the desktop law, and the reason Save
     // As stopped staging and moving (a cross-volume rename cannot work). A
-    // write that failed leaves nothing of its own there.
+    // write that failed leaves nothing of its own there — and takes away
+    // nothing that stood there: ↩️a write that failed before it began had
+    // the user's own file deleted.
+    final stood = File(picked).existsSync();
     if (await write(picked)) {
       return picked;
     }
-    _discardQuietly(File(picked));
+    if (!stood) {
+      _discardQuietly(File(picked));
+    }
     return null;
   }
   final grant = await placeStagedFileForUser(

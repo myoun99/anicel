@@ -14,7 +14,7 @@ import 'media_byte_source.dart';
 /// 🚨**A FILE IS NEVER WRITTEN OVER ITSELF.** A medium the project points at
 /// may be asked for in the very place it lies, and opening a file to write
 /// it empties it: the user's original would be gone before a byte of it was
-/// read. It is there already, so nothing is written ([writesOver]).
+/// read. It is there already, so nothing is written ([standsAt]).
 ///
 /// The caller holds [source] meanwhile (`readOnHeldBytes`).
 Future<void> writeMediumAsItIs(
@@ -43,8 +43,8 @@ void _write(
   String destinationPath,
   void Function(double fraction) report,
 ) {
-  if (source.wholeFilePath case final original?
-      when writesOver(destinationPath, original: original)) {
+  if (standsAt(destinationPath, original: source.wholeFilePath) ==
+      StandsThere.itself) {
     return;
   }
   final length = source.lengthSync();
@@ -53,6 +53,7 @@ void _write(
   try {
     final whole = writtenWhole(
       destinationPath,
+      source,
       (out) => copyOut(
         out,
         (length: length, readInto: reader.readIntoSync),
@@ -70,9 +71,20 @@ void _write(
   }
 }
 
-/// The file at [path] as [write] writes it — or no file: what [write] left
-/// half-way, answering false or throwing, is taken away again.
-bool writtenWhole(String path, bool Function(AppFile out) write) {
+/// The file at [path] as [write] writes it out of [source] — or no file:
+/// what [write] left half-way, answering false or throwing, is taken away
+/// again.
+///
+/// 🚨Never over the file [source] is a stretch of: opened to be written, the
+/// project's own file would be emptied of all it holds.
+bool writtenWhole(
+  String path,
+  MediaByteSource source,
+  bool Function(AppFile out) write,
+) {
+  if (source.span case final read? when writesOver(path, original: read.path)) {
+    throw FileSystemException('what is written is read from this file', path);
+  }
   final out = AppFile.openSync(path, mode: FileMode.write);
   var whole = false;
   try {

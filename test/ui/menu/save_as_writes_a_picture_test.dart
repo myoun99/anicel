@@ -606,6 +606,31 @@ void main() {
     expect(File(target).existsSync(), isFalse);
   });
 
+  testWidgets('🚨and the file that stood where a picture could not be '
+      'written stands there still', (tester) async {
+    QaImageEncoder.debugForceRefusal = true;
+    addTearDown(() => QaImageEncoder.debugForceRefusal = false);
+    final there = File('${folder.path}/mine.jpg')..writeAsStringSync('mine');
+    FolderPicker.debugSaveDestinationPicker = ({
+      required String suggestedName,
+      String? initialDirectory,
+    }) async => FolderGrant.granted(path: there.path, kind: GrantKind.file);
+    final strip = await pumpApp(tester);
+    unawaited(
+      saveFrameAsImage(
+        tester.element(find.byType(EditorTopStrip)),
+        strip.projects.active,
+        ExportStillFormat.jpg,
+      ),
+    );
+    await tester.pump();
+    final said = find.text(AppText.strings.exNothingInFrame);
+    await watchUntil(tester, () => said.evaluate().isNotEmpty);
+
+    expect(said, findsOneWidget);
+    expect(there.readAsStringSync(), 'mine');
+  });
+
   group('a row that cannot write is dim — nothing fails only once it is '
       'pressed', () {
     PanelFlyoutItem rowOf(

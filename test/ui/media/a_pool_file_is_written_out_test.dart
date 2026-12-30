@@ -13,6 +13,7 @@ import 'package:anicel/src/ui/media/pool_file_export.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
+import '../../helpers/hard_link.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/text_finders.dart';
 
@@ -27,6 +28,8 @@ void main() {
   late List<String> offered;
   late int folders;
   late Map<String, MediaByteSource?> conforms;
+  // What the project carries, by the path it came from.
+  late Map<String, MediaByteSource> carried;
 
   String at(String name) => '${folder.path}/$name';
 
@@ -56,6 +59,7 @@ void main() {
     offered = [];
     folders = 0;
     conforms = {};
+    carried = {};
     FolderPicker.debugOperatingSystem = 'windows';
     FolderPicker.debugSaveDestinationPicker =
         ({required String suggestedName, String? initialDirectory}) async {
@@ -76,7 +80,7 @@ void main() {
 
   final reads = (
     hold: (String path) async => HeldMediaBytes(
-      source: MediaFileBytes(path),
+      source: carried[path] ?? MediaFileBytes(path),
       release: () {},
       moved: const Stream<HeldBytesMove>.empty(),
       again: () => throw UnimplementedError(),
@@ -127,6 +131,29 @@ void main() {
   }
 
   final notice = find.text(AppText.strings.commonNotice);
+  final asked = find.byKey(const ValueKey<String>('save-as-replace-dialog'));
+
+  Future<void> answer(WidgetTester tester, {required bool replace}) async {
+    await tester.tap(
+      find.byKey(
+        ValueKey<String>('save-as-replace-${replace ? 'confirm' : 'cancel'}'),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// [asset], carried in the project as [bytes].
+  MediaAsset carry(MediaAsset asset, List<int> bytes) {
+    final project = File('${asset.path}.anicel')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync([0, 0, ...bytes, 0]);
+    carried[asset.path] = MediaArchiveBytes(
+      archivePath: project.path,
+      dataOffset: 2,
+      length: bytes.length,
+    );
+    return asset;
+  }
 
   testWidgets('one is asked a save window with the pool\'s name and the '
       'file\'s own extension in it, and is that file', (tester) async {
@@ -177,7 +204,6 @@ void main() {
     ];
     file('out/a.png', bytes: [8]);
     file('out/b.png', bytes: [9]);
-    final asked = find.byKey(const ValueKey<String>('save-as-replace-dialog'));
     Finder says(String word) =>
         find.descendant(of: asked, matching: find.textContaining(word));
 
@@ -207,6 +233,153 @@ void main() {
     expect(File(at('out/b.png')).readAsBytesSync(), [2]);
     expect(File(at('out/c.png')).readAsBytesSync(), [3]);
     expect(File(at('out/d.png')).readAsBytesSync(), [4]);
+  });
+
+  group('🚨put back where it came from (card a-pool-file-is-taken-out-as-'
+      'it-is, 2026-12-31): what the project carries is not the file there, '
+      'which the user may have made more of since', () {
+    for (final format in PoolFileFormat.values) {
+      testWidgets('${format.name}: it is asked about, and is as it was where '
+          'the answer is no', (tester) async {
+        MediaAsset sound(String name, List<int> bytes) =>
+            file(name, kind: MediaAssetKind.audio, bytes: bytes);
+        final there = File(at('out/a.wav'));
+        final files = [
+          carry(sound('out/a.wav', [9, 9]), [1, 2]),
+          sound('out/b.wav', [5]),
+        ]..forEach(hasSound);
+
+        await handOver(tester, files, format);
+        expect(asked, findsOneWidget);
+        expect(
+          find.text(
+            AppText.strings.replaceFileMessageTemplate.replaceAll(
+              '{name}',
+              'a.wav',
+            ),
+          ),
+          findsOneWidget,
+          reason: 'and the one read from there is not asked about',
+        );
+        await answer(tester, replace: false);
+        expect(there.readAsBytesSync(), [9, 9]);
+
+        await handOver(tester, files, format);
+        await answer(tester, replace: true);
+        switch (format) {
+          case PoolFileFormat.original:
+            expect(there.readAsBytesSync(), [1, 2]);
+          case PoolFileFormat.wav:
+            expect(readWav16Header(there.readAsBytesSync())?.dataBytes, 9600);
+        }
+        expect(File(at('out/b.wav')).readAsBytesSync(), [5]);
+        expect(notice, findsNothing);
+      });
+    }
+
+    testWidgets('nothing is asked where the file it came from is gone', (
+      tester,
+    ) async {
+      await handOver(tester, [
+        carry(file('out/a.png'), [1, 2]),
+        file('b.png', bytes: [3]),
+      ], PoolFileFormat.original);
+      expect(asked, findsNothing);
+      expect(File(at('out/a.png')).readAsBytesSync(), [1, 2]);
+      expect(File(at('out/b.png')).readAsBytesSync(), [3]);
+    });
+
+    testWidgets('alone, its save window asked: it is written there', (
+      tester,
+    ) async {
+      final asset = carry(file('one.png', bytes: [9, 9]), [1, 2]);
+      place = asset.path;
+      await handOver(tester, [asset], PoolFileFormat.original);
+      expect(File(asset.path).readAsBytesSync(), [1, 2]);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('and alone under a name typed bare, the app asks', (
+      tester,
+    ) async {
+      final asset = carry(file('one.png', bytes: [9, 9]), [1, 2]);
+      place = at('one');
+      await handOver(tester, [asset], PoolFileFormat.original);
+      expect(asked, findsOneWidget);
+      await answer(tester, replace: false);
+      expect(File(asset.path).readAsBytesSync(), [9, 9]);
+    });
+  });
+
+  testWidgets('🚨the folder\'s other name is the same folder: one read from '
+      'there is left, one carried is asked about', (tester) async {
+    final read = file('out/a.png', bytes: [7]);
+    final kept = carry(file('out/b.png', bytes: [9]), [1]);
+    Link(at('aside')).createSync(into);
+    into = at('aside');
+    await handOver(tester, [read, kept], PoolFileFormat.original);
+    expect(asked, findsOneWidget);
+    expect(find.textContaining('b.png'), findsOneWidget);
+    expect(find.textContaining('a.png'), findsNothing);
+    await answer(tester, replace: true);
+    expect(File(at('out/a.png')).readAsBytesSync(), [7]);
+    expect(File(at('out/b.png')).readAsBytesSync(), [1]);
+  });
+
+  testWidgets('🚨a file that came to stand there after the question is not '
+      'written over, and that one is said', (tester) async {
+    file('out/a.png', bytes: [8]);
+    await handOver(tester, [
+      file('a.png', bytes: [1]),
+      file('b.png', bytes: [2]),
+    ], PoolFileFormat.original);
+    expect(asked, findsOneWidget);
+    file('out/b.png', bytes: [9]);
+    await answer(tester, replace: true);
+    expect(File(at('out/a.png')).readAsBytesSync(), [1]);
+    expect(File(at('out/b.png')).readAsBytesSync(), [9]);
+    expect(find.textContaining('b: '), findsOneWidget);
+  });
+
+  for (final format in PoolFileFormat.values) {
+    testWidgets('🚨${format.name}: the project\'s own file, picked for what '
+        'it carries, keeps all it holds', (tester) async {
+      final asset = carry(
+        file('line.wav', kind: MediaAssetKind.audio, bytes: [9]),
+        [1, 2],
+      );
+      final project = File('${asset.path}.anicel');
+      hasSound(asset);
+      final sound = File('${asset.path}.conform').readAsBytesSync();
+      project.writeAsBytesSync([0, 0, 1, 2, 0, ...sound]);
+      conforms[asset.path] = MediaArchiveBytes(
+        archivePath: project.path,
+        dataOffset: 5,
+        length: sound.length,
+      );
+      final held = project.readAsBytesSync();
+      // Another name of it, so that no extension is put after it.
+      place = hardLinked(project.path, at('project.wav'));
+      await handOver(tester, [asset], format);
+      expect(project.readAsBytesSync(), held);
+      expect(File(place).existsSync(), isTrue);
+      expect(notice, findsOneWidget);
+    });
+  }
+
+  testWidgets('🚨what stood where a write failed before it began stands '
+      'there still', (tester) async {
+    final asset = file('line.m4a', kind: MediaAssetKind.audio, bytes: [0]);
+    hasSound(asset);
+    place = file('out/mine.wav', bytes: [9, 9]).path;
+    FolderPicker.debugSaveDestinationPicker =
+        ({required String suggestedName, String? initialDirectory}) async {
+          conforms.clear();
+          return FolderGrant.granted(path: place, kind: GrantKind.file);
+        };
+    await handOver(tester, [asset], PoolFileFormat.wav);
+    expect(notice, findsOneWidget);
+    expect(File(place).readAsBytesSync(), [9, 9]);
   });
 
   testWidgets('one taken name is asked about as a lone file\'s is, and a WAV '
