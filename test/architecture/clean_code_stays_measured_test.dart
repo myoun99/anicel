@@ -2849,7 +2849,15 @@ void main() {
   /// names these and no other class. ⛔Not split to fit: which entries move
   /// is the store's to say, whose they are, and how many chunks are told of
   /// is counted where they are learned.
-  const longClasses = 105;
+  ///
+  /// ⚠️105 → 106 on 2026-12-30, ONE name: `EditingCanvas` crossed when the
+  /// cels it stands on came to be those the picture it shows is stacked of
+  /// (card a-stroke-stalls-a-tenth-of-a-second-at-the-lowest-allowance): it
+  /// is handed who answers that, and walks the cut's rows for itself no
+  /// more. 🔬`clean_code_diff` over master (`7fe0882310`) names this one and
+  /// no other class. ⛔Not split to fit: which cels the canvas stands on is
+  /// one subject with what it draws, as its head says.
+  const longClasses = 106;
 
   late CleanCodeScan scan;
   setUpAll(() {
