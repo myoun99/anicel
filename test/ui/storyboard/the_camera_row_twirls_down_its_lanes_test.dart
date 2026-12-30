@@ -1140,6 +1140,39 @@ void main() {
       null,
     ]);
 
+    // Every other press there is its row's.
+    final at = letter('b-cam').center;
+    final sweep = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+    await tester.pump();
+    for (var step = 1; step <= 3; step += 1) {
+      await sweep.moveTo(at + Offset(12.0 * step, 0));
+      await tester.pump();
+    }
+    await sweep.up();
+    await tester.pumpAndSettle();
+    final swept = session.laneRangeSelection.value;
+    expect(swept?.layerId, const LayerId('b-cam'));
+    expect((swept!.startIndex, swept.endIndexExclusive), (13, 17));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tapAt(
+      at + const Offset(36, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(session.laneRangeSelection.value, isNull);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    final picked = session.laneRangeSelection.value;
+    expect((picked!.startIndex, picked.endIndexExclusive), (13, 17));
+    expect(
+      find.byKey(const ValueKey<String>('lane-motion-hold')),
+      findsNothing,
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+
     // Its text opens on the rail beside, as tall as its strip.
     await tester.tap(find.named('lane-motion-letter-b-cam-rotation'));
     await tester.pumpAndSettle();

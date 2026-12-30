@@ -2383,24 +2383,16 @@ class RailFlyoutTrigger extends RailPlateButton {
     super.shape,
     super.focus,
     this.enabled = true,
-    this.onOpen,
   }) : super(onPressed: null);
 
   final List<PanelFlyoutEntry> Function() entriesBuilder;
-
-  /// What else the press does, before its list is up — null for a plate that
-  /// opens its list and no more.
-  final VoidCallback? onOpen;
 
   /// False = a dead plate: it opens nothing ([PanelFlyoutButton.enabled]).
   final bool enabled;
 
   @override
   VoidCallback? pressIn(BuildContext context) => enabled
-      ? () {
-          onOpen?.call();
-          unawaited(showPanelFlyout(context, entries: entriesBuilder()));
-        }
+      ? () => showPanelFlyout(context, entries: entriesBuilder())
       : null;
 }
 

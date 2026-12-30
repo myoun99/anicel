@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
@@ -81,6 +83,7 @@ void main() {
     String? said,
     TimelineOrientation orientation = TimelineOrientation.horizontal,
     EditorSessionManager? on,
+    double pixelsPerFrame = 24,
   }) async {
     final session = on ?? EditorSessionManager(initialProject: film(said));
     if (on == null) {
@@ -91,7 +94,7 @@ void main() {
       session,
       surface: const Size(1300, 900),
       orientation: orientation,
-      pixelsPerFrame: 24,
+      pixelsPerFrame: pixelsPerFrame,
     );
     final prefix = orientation == TimelineOrientation.vertical
         ? 'xsheet'
@@ -104,6 +107,19 @@ void main() {
       ),
     );
     return session;
+  }
+
+  Future<void> standElsewhere(
+    WidgetTester tester,
+    EditorSessionManager session,
+  ) async {
+    session
+      ..clearTimelineSelections()
+      ..standOnRow(const LayerRowAddress(LayerId('b')))
+      ..selectFrameIndex(0);
+    // Out of the press before's double-tap window.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
   }
 
   ValueExpression? goesBy(EditorSessionManager session) =>
@@ -157,46 +173,164 @@ void main() {
     expect(label(numberLaneId('rotation', 0)), findsNothing);
   });
 
-  testWidgets('🎯a press on it stands on its row, at its frame, its list up — '
-      'the first a lane without a key has past its start too', (
-    tester,
-  ) async {
-    final session = await open(tester);
-    for (final (laneId, frame) in [('opacity', 1), ('rotation', 5)]) {
-      session
-        ..standOnRow(const LayerRowAddress(LayerId('b')))
-        ..selectFrameIndex(0);
-      await tester.pumpAndSettle();
-      await tap(tester, letter(laneId));
-      expect(session.standing.currentRow, LaneRowAddress(a, laneId));
-      expect(session.editingFrameCursor.value, frame);
-      expect(item('hold'), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(item('hold'), findsNothing);
-      expect(session.standing.currentRow, LaneRowAddress(a, laneId));
-    }
-  });
+  // 관제 2026-12-30, of the letter over a cell no wider than it: 「글자는 칸
+  // 위에 얹은 따로 선 버튼이 아니라 그 칸의 그림」 — every press there is the
+  // cell's, and a tap let go on the letter opens its list as well.
+  for (final orientation in TimelineOrientation.values) {
+    final along = orientation == TimelineOrientation.horizontal
+        ? const Offset(1, 0)
+        : const Offset(0, 1);
 
-  testWidgets('🎯a press let go off it is nobody\'s: nothing is stood on, and '
-      'no range is swept from it', (tester) async {
-    final session = await open(tester);
-    session.standOnRow(const LayerRowAddress(LayerId('b')));
-    await tester.pumpAndSettle();
-    final before = session.standing.currentRow;
-    final frame = session.editingFrameCursor.value;
-    final press = await tester.startGesture(
-      tester.getCenter(letter('rotation')),
-    );
-    await press.moveBy(const Offset(60, 0));
-    await tester.pump(const Duration(milliseconds: 16));
-    await press.up();
-    await tester.pumpAndSettle();
-    expect(session.laneRangeSelection.value, isNull);
-    expect(session.standing.currentRow, before);
-    expect(session.editingFrameCursor.value, frame);
-    expect(item('hold'), findsNothing, reason: 'let go off it');
-  });
+    /// The film stood on another layer's first frame.
+    Future<EditorSessionManager> stoodElsewhere(
+      WidgetTester tester, {
+      double pixelsPerFrame = 24,
+    }) async {
+      final session = await open(
+        tester,
+        orientation: orientation,
+        pixelsPerFrame: pixelsPerFrame,
+      );
+      await standElsewhere(tester, session);
+      return session;
+    }
+
+    group('${orientation.name}: ', () {
+      for (final kind in [
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.touch,
+      ]) {
+        testWidgets('🎯a ${kind.name} tap on it stands on its row, at its '
+            'frame, its list up — the first a lane without a key has past '
+            'its start too', (tester) async {
+          final session = await stoodElsewhere(tester);
+          for (final (laneId, frame) in [('opacity', 1), ('rotation', 5)]) {
+            await tester.tapAt(tester.getCenter(letter(laneId)), kind: kind);
+            await tester.pumpAndSettle();
+            expect(session.standing.currentRow, LaneRowAddress(a, laneId));
+            expect(session.editingFrameCursor.value, frame);
+            expect(item('hold'), findsOneWidget);
+            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            await tester.pumpAndSettle();
+            expect(item('hold'), findsNothing);
+            await standElsewhere(tester, session);
+          }
+        });
+      }
+
+      testWidgets('🎯a drag from it sweeps its row as from any cell, and '
+          'opens nothing — come back to it too', (tester) async {
+        final session = await stoodElsewhere(tester);
+        final at = tester.getCenter(letter('opacity'));
+        for (final (steps, end) in [
+          ([1, 2, 3], 5),
+          ([1, 2, 1, 0], 2),
+        ]) {
+          final hand = await tester.startGesture(
+            at,
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pump();
+          for (final step in steps) {
+            await hand.moveTo(at + along * (24.0 * step));
+            await tester.pump();
+          }
+          await hand.up();
+          await tester.pumpAndSettle();
+          final swept = session.laneRangeSelection.value;
+          expect(swept?.laneIds, ['opacity'], reason: '$steps');
+          expect((swept!.startIndex, swept.endIndexExclusive), (1, end));
+          expect(item('hold'), findsNothing, reason: '$steps');
+          expect(
+            session.standing.currentRow,
+            const LaneRowAddress(a, 'opacity'),
+          );
+          session.clearTimelineSelections();
+          await tester.pump(const Duration(milliseconds: 500));
+        }
+      });
+
+      testWidgets('🎯a Shift press on it selects to it from where you stand, '
+          'and opens nothing', (tester) async {
+        final session = await stoodElsewhere(tester);
+        final at = tester.getCenter(letter('opacity'));
+        await tester.tapAt(at + along * 72, kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+        expect(session.editingFrameCursor.value, 4, reason: '⛔premise');
+
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+
+        final picked = session.laneRangeSelection.value;
+        expect(picked?.laneIds, ['opacity']);
+        expect((picked!.startIndex, picked.endIndexExclusive), (1, 5));
+        expect(session.editingFrameCursor.value, 4);
+        expect(item('hold'), findsNothing);
+      });
+
+      testWidgets('🎯a right press on it, and one held, open the menu they '
+          'open on the cell beside it', (tester) async {
+        final session = await stoodElsewhere(tester);
+        final at = tester.getCenter(letter('opacity'));
+        Set<String?> said() => {
+          for (final text in tester.widgetList<Text>(find.anyText())) text.data,
+        };
+        final closed = said();
+        Future<Set<String?>> menuOf(Future<void> Function() press) async {
+          await standElsewhere(tester, session);
+          await press();
+          await tester.pumpAndSettle();
+          expect(item('hold'), findsNothing);
+          final up = said().difference(closed);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+          return up;
+        }
+
+        Future<void> right(Offset where) =>
+            tester.tapAt(where, buttons: kSecondaryButton);
+        Future<void> held(Offset where) => tester.longPressAt(where);
+
+        for (final press in [right, held]) {
+          final beside = await menuOf(() => press(at + along * 24));
+          expect(beside, isNotEmpty, reason: '⛔premise: the cell has one');
+          expect(await menuOf(() => press(at)), beside);
+        }
+      });
+
+      testWidgets('🎯in a wider cell the rest of it opens nothing, nor does a '
+          'press let go there', (tester) async {
+        final session = await stoodElsewhere(tester, pixelsPerFrame: 72);
+        final box = tester.getRect(letter('opacity'));
+        final edge = box.center + along * (box.longestSide / 2 - 2);
+        for (final (from, by) in [
+          (box.center + along * 30, Offset.zero),
+          (edge, along * 6),
+        ]) {
+          final hand = await tester.startGesture(
+            from,
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pump();
+          await hand.moveBy(by);
+          await tester.pump();
+          await hand.up();
+          await tester.pumpAndSettle();
+          expect(item('hold'), findsNothing);
+          expect(
+            session.standing.currentRow,
+            const LaneRowAddress(a, 'opacity'),
+          );
+          expect(session.editingFrameCursor.value, 1);
+          await standElsewhere(tester, session);
+        }
+      });
+    });
+  }
 
   testWidgets('🎯the row it follows is picked by its layer and its name, and '
       'read beside the letter', (tester) async {

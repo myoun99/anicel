@@ -107,8 +107,10 @@ final _everySetting = PublicSettingsKind.handedOn(
       at: (entry) => '$room/$entry',
     );
     return {
+      // A kind the room gained since holds nothing of the file's to read.
       for (final kind in _travelling)
-        kind.entry: await kind.read('$room/${kind.entry}'),
+        if (_holds(file, kind))
+          kind.entry: await kind.read('$room/${kind.entry}'),
       _leftAlone: await File('$room/$_leftAlone').exists()
           ? 'as it stood'
           : 'at its defaults',
@@ -121,6 +123,12 @@ final List<PublicSettingsKind> _travelling = [
   for (final kind in publicSettingsKinds)
     if (travellingSettingsEntries.contains(kind.entry)) kind,
 ];
+
+/// Whether [file] says anything of [kind]'s store, by the import window's
+/// own question ([SettingsRow.heldBy]).
+bool _holds(SettingsFile file, PublicSettingsKind kind) => settingsRows.any(
+  (row) => row.entries.contains(kind.entry) && row.heldBy(file),
+);
 
 /// A setting nobody touched on the machine the file is of.
 const _leftAlone = 'accent_settings.json';

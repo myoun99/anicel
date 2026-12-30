@@ -2144,9 +2144,7 @@ class TimelineLaneFrameRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final drawn = _drawn();
     final gesture = _gestureLayer();
-    final range = laneRange;
-    final motions = range?.motions;
-    final letterAt = math.max(_firstFrame, laneMotionFrame(lane));
+    final motions = laneRange?.motions;
     return TimelineFrameAxisBox(
       key: ValueKey<String>('$keyPrefix-lane-row-${layer.id}-${lane.laneId}'),
       geometry: geometry,
@@ -2174,7 +2172,7 @@ class TimelineLaneFrameRow extends StatelessWidget {
                     // [Positioned]).
                     child: Stack(children: [gesture]),
                   ),
-                if (range != null && motions != null && lane.motion != null)
+                if (motions != null && lane.motion != null)
                   laneMotionLetterSpan(
                     LaneMotionLetter(
                       keyPrefix: keyPrefix,
@@ -2183,10 +2181,8 @@ class TimelineLaneFrameRow extends StatelessWidget {
                       hooks: motions,
                       crossExtent: _crossExtent,
                       axis: axis,
-                      onStand: () =>
-                          range.onTapAt(layer.id, lane.laneId, letterAt),
                     ),
-                    at: letterAt,
+                    at: math.max(_firstFrame, laneMotionFrame(lane)),
                   ),
               ],
             ),

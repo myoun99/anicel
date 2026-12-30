@@ -593,30 +593,23 @@ class _StoryboardProjectionLaneRow extends StatelessWidget
   Widget? _letter(CameraRowReach reach, LaneMotionHooks motions) {
     final layer = _layerOf(reach.entry.cut);
     final lane = layer == null ? null : _laneOf(reach.entry.cut, layer);
-    if (layer == null || lane?.motion == null) {
-      return null;
-    }
-    final at = math.min(
-      reach.trackFrameOf(laneMotionFrame(lane!)),
-      reach.mediaEnd - 1,
-    );
-    return laneMotionLetterSpan(
-      LaneMotionLetter(
-        keyPrefix: _markPrefix,
-        layer: layer,
-        lane: lane,
-        hooks: motions,
-        crossExtent: height,
-        axis: Axis.horizontal,
-        onStand: () => onCameraCutPress?.call(
-          _address,
-          reach.entry.cutId,
-          reach.ownFrameAt(at),
-        ),
-      ),
-      at: at,
-      before: reach.mediaEnd,
-    );
+    return layer == null || lane?.motion == null
+        ? null
+        : laneMotionLetterSpan(
+            LaneMotionLetter(
+              keyPrefix: _markPrefix,
+              layer: layer,
+              lane: lane!,
+              hooks: motions,
+              crossExtent: height,
+              axis: Axis.horizontal,
+            ),
+            at: math.min(
+              reach.trackFrameOf(laneMotionFrame(lane)),
+              reach.mediaEnd - 1,
+            ),
+            before: reach.mediaEnd,
+          );
   }
 
   /// The LANE selection a sweep here writes: this lane's keys of the layer

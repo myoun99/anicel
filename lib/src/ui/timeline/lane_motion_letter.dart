@@ -1,12 +1,14 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 
 import '../../models/layer.dart';
 import '../../models/value_motion.dart';
-import '../input/control_press_claim.dart' show PressFire, PressFireScope;
 import '../text/app_strings.dart' show AppText;
-import '../theme/app_theme.dart' show AppShapes;
 import '../widgets/ellipsis_text.dart';
-import '../widgets/panel_flyout.dart' show RailFlyoutTrigger;
+import '../widgets/instant_tap_region.dart';
+import '../widgets/named.dart';
+import '../widgets/panel_flyout.dart' show showPanelFlyout;
 import 'axis_turn.dart' show pastAlong;
 import 'lane_motion.dart';
 import 'property_lane_model.dart';
@@ -37,19 +39,26 @@ TimelineFrameSpan laneMotionLetterSpan(
   child: letter,
 );
 
-/// The letter's box, a press as a finger makes it.
+/// The letter's box, a tap as a finger makes it.
 const double _letterSide = 24;
 
 /// The room the name beside it may take.
 const double _nameExtent = 160;
 
 /// THE LETTER AFTER A LANE'S LAST KEY: how its value goes on by itself
-/// ([ValueMotion]), and the button that picks another way — in a row
+/// ([ValueMotion]), and where another way is picked — in a row
 /// [crossExtent] across, found by what its row's marks are ([keyPrefix]).
 ///
-/// 🚨A press on it stands where it is too ([onStand]): the frame it lies on
-/// is the lane's as every other of its frames is, and a lane without a key
-/// had one no press could stand on.
+/// 🚨IT IS ITS CELL'S PICTURE, NOT A BUTTON OVER IT: a press there is the
+/// cell's, whatever it turns out to be — a stand, a sweep, a Shift select, a
+/// move, the frame's press menu — and one that turns out to be a tap, let go
+/// on the letter, opens its list as well. So the letter hears the press and
+/// takes none of it, in every row that shows one, and asks the cells' own
+/// question of the release ([InstantTapRegion.onSettledTap]).
+///
+/// ↩️It was a button of its own for a day (12-30): in a cell no wider than
+/// it, a lane without a key could not be stood on at its second frame, nor
+/// swept from there.
 class LaneMotionLetter extends StatelessWidget {
   LaneMotionLetter({
     required String keyPrefix,
@@ -58,7 +67,6 @@ class LaneMotionLetter extends StatelessWidget {
     required this.hooks,
     required this.axis,
     required this.crossExtent,
-    required this.onStand,
   }) : super(
          key: ValueKey<String>(
            '$keyPrefix-lane-motion-${layer.id}-${lane.laneId}',
@@ -70,9 +78,6 @@ class LaneMotionLetter extends StatelessWidget {
   final LaneMotionHooks hooks;
   final Axis axis;
   final double crossExtent;
-
-  /// Stands on the lane, at the frame the letter is at.
-  final VoidCallback onStand;
 
   double get side => crossExtent < _letterSide ? crossExtent : _letterSide;
 
@@ -91,25 +96,22 @@ class LaneMotionLetter extends StatelessWidget {
           top: 0,
           width: side,
           height: side,
-          child: PressFireScope(
-            fireOn: PressFire.upInside,
-            child: RailFlyoutTrigger(
-              name: 'lane-motion-letter-${layer.id}-${lane.laneId}',
-              tooltip: '',
-              semanticLabel:
-                  '${lane.label} · ${laneMotionWord(laneValueMotion(lane))}',
-              shape: AppShapes.control(side),
-              onOpen: onStand,
-              entriesBuilder: () => hooks.entries(context, layer, lane),
-              child: Center(
-                child: Text(
-                  laneValueMotion(lane).letter,
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1,
-                    fontWeight: FontWeight.w700,
-                    color: ink,
-                  ),
+          child: Semantics(
+            button: true,
+            label: '${lane.label} · ${laneMotionWord(laneValueMotion(lane))}',
+            onTap: () => _open(context),
+            child: Named(
+              'lane-motion-letter-${layer.id}-${lane.laneId}',
+              child: InstantTapRegion(
+                behavior: HitTestBehavior.translucent,
+                // What a press picks, and what a Shift press selects, is the
+                // cell's to say.
+                onTap: (_) {},
+                onShiftTap: (_) {},
+                settlesInside: true,
+                onSettledTap: (_) => _open(context),
+                child: IgnorePointer(
+                  child: ExcludeSemantics(child: Center(child: _glyph(ink))),
                 ),
               ),
             ),
@@ -119,6 +121,24 @@ class LaneMotionLetter extends StatelessWidget {
       ],
     );
   }
+
+  Widget _glyph(Color ink) => Text(
+    laneValueMotion(lane).letter,
+    style: TextStyle(
+      fontSize: 12,
+      height: 1,
+      fontWeight: FontWeight.w700,
+      color: ink,
+    ),
+  );
+
+  void _open(BuildContext context) => unawaited(
+    showPanelFlyout(
+      context,
+      entries: hooks.entries(context, layer, lane),
+      anchorRect: Offset.zero & Size.square(side),
+    ),
+  );
 
   /// What the letter is of by name — the row followed, the kept way worn —
   /// past it, reading down its column on the sheet.

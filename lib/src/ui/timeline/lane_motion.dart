@@ -19,7 +19,7 @@ typedef LaneMotionHooks = ({
   )
   nameOf,
 
-  /// The list a press on the letter opens.
+  /// The list a tap on the letter opens.
   List<PanelFlyoutEntry> Function(
     BuildContext context,
     Layer layer,
@@ -34,7 +34,7 @@ ValueMotion laneValueMotion(PropertyLaneRow lane) =>
 /// The frame [lane]'s letter stands at: the one after its last key.
 ///
 /// 🚨A lane without one has it where its first key would leave it, past the
-/// first frame: on that frame it took the press that stands there, and the
-/// two that key it.
+/// first frame: on that frame its list would open at the first of the two
+/// presses that key it.
 int laneMotionFrame(PropertyLaneRow lane) =>
     lane.keyMarks.keys.fold(0, math.max) + 1;
