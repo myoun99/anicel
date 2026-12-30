@@ -1096,28 +1096,35 @@ class _RenderGridScreen extends RenderBox {
   /// that is on the frame up every time, laid again after each; one half as
   /// long finds as much left, laid again or not.
   static bool _has(Rect laid, Rect shown, Offset way) =>
-      _hasAlong(laid.left, laid.right, shown.left, shown.right, way.dx) &&
-      _hasAlong(laid.top, laid.bottom, shown.top, shown.bottom, way.dy);
+      _hasAlong(
+        (from: laid.left, to: laid.right),
+        (from: shown.left, to: shown.right),
+        way.dx,
+      ) &&
+      _hasAlong(
+        (from: laid.top, to: laid.bottom),
+        (from: shown.top, to: shown.bottom),
+        way.dy,
+      );
 
   static bool _hasAlong(
-    double from,
-    double to,
-    double shownFrom,
-    double shownTo,
+    ({double from, double to}) laid,
+    ({double from, double to}) shown,
     double way,
   ) {
-    final (start, end) = (from.roundToDouble(), to.roundToDouble());
-    final room = end - start - (shownTo - shownFrom);
+    final start = laid.from.roundToDouble();
+    final end = laid.to.roundToDouble();
+    final room = end - start - (shown.to - shown.from);
     if (room < 0) {
-      return start == shownFrom;
+      return start == shown.from;
     }
     final (before, past) = switch (way) {
       > 0 => (0.0, room * 3 / 8),
       < 0 => (room * 3 / 8, 0.0),
       _ => (room / 3, room / 3),
     };
-    return start + before.floorToDouble() <= shownFrom &&
-        end - past.floorToDouble() >= shownTo;
+    return start + before.floorToDouble() <= shown.from &&
+        end - past.floorToDouble() >= shown.to;
   }
 
   /// Presents every slot's tiles on [texture], from [origin] in the device
