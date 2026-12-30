@@ -30,8 +30,8 @@ fn frame_alpha(x: u32, y: u32) -> u32 {
 // none to keep — it asked Flutter for straight bytes (`rawStraightRgba`,
 // still_image_encoders.dart), whose division is the device's — and the
 // user asked the files to agree with each other, not with the old ones
-// (11-08 「바뀌고 나서만 동일하면되」). Integers only, so every device gives
-// one byte (fill.wgsl). Alpha 255 gives the word back; alpha 0, nothing.
+// (11-08 「바뀌고 나서만 동일하면되」). Every device gives one byte
+// ([`divided`]). Alpha 255 gives the word back; alpha 0, nothing.
 fn frame_straight(x: u32, y: u32) -> u32 {
   let word = frame_premultiplied(x, y);
   let alpha = word >> 24u;
@@ -41,10 +41,24 @@ fn frame_straight(x: u32, y: u32) -> u32 {
   if (alpha == 0u) {
     return 0u;
   }
-  var straight = alpha << 24u;
-  for (var shift = 0u; shift < 24u; shift += 8u) {
-    let colour = (word >> shift) & 0xffu;
-    straight |= min((colour * 255u + alpha / 2u) / alpha, 255u) << shift;
-  }
-  return straight;
+  let colours = (vec3<u32>(word) >> vec3<u32>(0u, 8u, 16u)) & vec3<u32>(0xffu);
+  let straight = divided(colours * 255u + alpha / 2u, alpha);
+  let bytes = min(straight, vec3<u32>(255u)) << vec3<u32>(0u, 8u, 16u);
+  return alpha << 24u | bytes.x | bytes.y | bytes.z;
+}
+
+// Each of `over` divided by `by` and rounded down — `by` 1 to 255, each of
+// `over` under 2^16. One division for the three, and a float's, which each
+// device rounds as it will: integers set right what that leaves, so every
+// device gives one answer (fill.wgsl). WGSL holds the two steps to 3 units
+// in the last place, so they are off by under 65536 · 3 / 2^23 / `by` — a
+// fortieth of what a quotient is short of the next whole number at least:
+// `near` is the answer or, where that is whole, the one under it.
+//
+// ↩️Three divisions of integers, till 2026-12-30, which a GPU has no
+// instruction for: a see-through frame's PNG pass took a fifth longer by
+// them (png.wgsl's 🔬).
+fn divided(over: vec3<u32>, by: u32) -> vec3<u32> {
+  let near = vec3<u32>(vec3<f32>(over) * (1.0 / f32(by)));
+  return near + vec3<u32>(over - near * by >= vec3<u32>(by));
 }

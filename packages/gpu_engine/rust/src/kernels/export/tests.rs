@@ -644,6 +644,19 @@ fn paeth_breaks_a_tie_to_the_earlier() {
     assert_eq!(rows[1], [4, 236, 0, 0, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 0, 0, 0]);
 }
 
+// Red 0 over 256 pixels — as many as the 64 lanes take before the first
+// takes its next run (png.wgsl's `RUN`) — and then 100. The first cost 0
+// under every filter; of the 44 after them None costs 4,400, Sub 100 once,
+// Avg 100 + 43·50, Paeth as Sub: Sub, the lower.
+#[test]
+fn a_wide_rows_filter_is_chosen_by_all_of_it() {
+    let picture = Picture { width: 300, height: 1 };
+    let red = |x, _| if x < 256 { 0 } else { 100 };
+    let mut row = vec![0; 1201];
+    (row[0], row[1 + 256 * 4]) = (1, 100);
+    assert_eq!(packed_rows(&packed_rgba(300, 1, red), picture), [row]);
+}
+
 // The same rows opaque, over the ground three bytes a pixel: the same
 // choices, a pixel three bytes to the left — and the lower row starts on
 // the ninth byte, inside a word.

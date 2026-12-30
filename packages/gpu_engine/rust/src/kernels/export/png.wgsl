@@ -18,14 +18,21 @@
 // out with zeros: no two groups write one word, and a row costs at most
 // three bytes more.
 //
-// A LANE WALKS A RUN OF THE ROW, PIXEL AFTER PIXEL, so what a pixel's
-// filters read to its left is what the pixel before it was: two pixels read
-// for each ([`next`]), its own and the one above, their bytes filtered
-// beside each other. ↩️A lane took every 64th BYTE and read four pixels for
-// each, made straight anew each time — 32 reads a pixel over the two walks
-// (card an-exports-frames-take-the-gpus-memory-anew-each, 2026-12-30: 🔬a
-// frame of 2340×1654 on the Surface's GPU, by its own clock: one with alpha
-// 7.5 ms and 3.0 now, one on paper, whose pixels are opaque, 2.1 and 2.1).
+// THE LANES WALK THE ROW IN SHORT RUNS LYING SIDE BY SIDE ([`RUN`]), and
+// the next side by side past those. A run goes pixel after pixel, so what a
+// pixel's filters read to its left is what the pixel before it was: two
+// pixels read for each ([`next`]), its own and the one above, and the two
+// before the run's first, their bytes filtered beside each other. And the
+// runs are side by side so that what the lanes read at once lies together,
+// a few lines of the GPU's cache for the 64 of them.
+//
+// 🔬A frame of 3840×2160 on the Surface's GPU, by its own clock (png_cost.rs,
+// 2026-12-30; card an-exports-png-pass-reads-a-pixel-thirty-times), one
+// opaque — a picture on paper — and one see-through: 1.6 ms and 3.0.
+// ↩️Each lane walked one run, a sixty-fourth of the row, for a day before:
+// 8.6 and 6.5, a line of the cache for each lane at each pixel. ↩️Before
+// that it took every 64th BYTE and read four pixels for each, made straight
+// anew each time, 32 reads a pixel over the two walks: 4.1 and 19.
 //
 // ⛔NO ARRAY OF A LANE'S OWN READ BY AN INDEX THE LANE WORKS OUT: on the
 // Galaxy Tab's GPU a kernel that holds one runs tens of times slower (🔬the
@@ -59,6 +66,8 @@ struct Params {
 
 const FILTERS: u32 = 5u;
 const GROUP: u32 = 64u;
+// The pixels, and the words of the out, a lane takes before the next lane's.
+const RUN: u32 = 4u;
 
 var<workgroup> costs: array<atomic<u32>, 5>;
 
@@ -155,14 +164,6 @@ fn adding(sums: Costs, near: Around) -> Costs {
   );
 }
 
-// The run of `count` things that is `lane`'s: the first of them, and the
-// one past its last — none past the end, for the lanes a short row has no
-// work for.
-fn run_of(lane: u32, count: u32) -> vec2<u32> {
-  let each = (count + GROUP - 1u) / GROUP;
-  return min(vec2<u32>(lane, lane + 1u) * each, vec2<u32>(count));
-}
-
 // The filter whose cost is least, a tie to the lower.
 fn cheapest() -> u32 {
   var best = 0u;
@@ -185,10 +186,9 @@ fn png_filter_pass(
   let y = params.first_row + group.y;
   let stride = params.width * PIXEL_BYTES;
   var sums = Costs();
-  let pixels = run_of(lane, params.width);
-  if (pixels.x < pixels.y) {
-    var near = before(pixels.x, y);
-    for (var x = pixels.x; x < pixels.y; x += 1u) {
+  for (var start = lane * RUN; start < params.width; start += GROUP * RUN) {
+    var near = before(start, y);
+    for (var x = start; x < min(start + RUN, params.width); x += 1u) {
       near = next(near, x, y);
       sums = adding(sums, near);
     }
@@ -201,31 +201,29 @@ fn png_filter_pass(
   workgroupBarrier();
   let best = cheapest();
   // Byte 0 of a row's out is its filter, byte k its byte k − 1 under it.
-  let words = run_of(lane, params.row_words);
-  if (words.x == words.y) {
-    return;
-  }
-  // The pixel after the last one filtered, and that one's bytes, packed.
-  var coming = (max(words.x * 4u, 1u) - 1u) / PIXEL_BYTES;
-  var near = before(coming, y);
-  var filtered = 0u;
-  for (var w = words.x; w < words.y; w += 1u) {
-    var word = 0u;
-    for (var k = 0u; k < 4u; k += 1u) {
-      let at = w * 4u + k;
-      if (at == 0u) {
-        word = best;
-      } else if (at <= stride) {
-        let i = at - 1u;
-        if (i / PIXEL_BYTES == coming) {
-          near = next(near, coming, y);
-          let bytes = vec4<u32>(under(best, near)) << vec4<u32>(0u, 8u, 16u, 24u);
-          filtered = bytes.x | bytes.y | bytes.z | bytes.w;
-          coming += 1u;
+  for (var start = lane * RUN; start < params.row_words; start += GROUP * RUN) {
+    // The pixel after the last one filtered, and that one's bytes, packed.
+    var coming = (max(start * 4u, 1u) - 1u) / PIXEL_BYTES;
+    var near = before(coming, y);
+    var filtered = 0u;
+    for (var w = start; w < min(start + RUN, params.row_words); w += 1u) {
+      var word = 0u;
+      for (var k = 0u; k < 4u; k += 1u) {
+        let at = w * 4u + k;
+        if (at == 0u) {
+          word = best;
+        } else if (at <= stride) {
+          let i = at - 1u;
+          if (i / PIXEL_BYTES == coming) {
+            near = next(near, coming, y);
+            let bytes = vec4<u32>(under(best, near)) << vec4<u32>(0u, 8u, 16u, 24u);
+            filtered = bytes.x | bytes.y | bytes.z | bytes.w;
+            coming += 1u;
+          }
+          word |= ((filtered >> (i % PIXEL_BYTES * 8u)) & 0xffu) << (k * 8u);
         }
-        word |= ((filtered >> (i % PIXEL_BYTES * 8u)) & 0xffu) << (k * 8u);
       }
+      rows[y * params.row_words + w - params.out_base] = word;
     }
-    rows[y * params.row_words + w - params.out_base] = word;
   }
 }

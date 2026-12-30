@@ -41,6 +41,8 @@ mod shot;
 mod stack;
 mod straight;
 #[cfg(test)]
+mod png_cost;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod shown_tests;
