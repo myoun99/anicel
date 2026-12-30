@@ -47,6 +47,13 @@ List<LayerEffect> _arrivingFrom(CarriedEffects carried, LayerId into) => [
         if (effects.contains(effect.id)) effect,
 ];
 
+/// Whether [chain] holds one of [arriving] already — a row made as another's
+/// link shares its chain, so there is nowhere for that one to go.
+bool _holdsAny(List<LayerEffect> chain, List<LayerEffect> arriving) {
+  final held = {for (final effect in chain) effect.id};
+  return arriving.any((effect) => held.contains(effect.id));
+}
+
 /// The row-order drag (layer / track / effect rows) as its own object.
 ///
 /// It follows [EditorDragSession]'s lifecycle — begun by constructing it,
@@ -241,10 +248,9 @@ class RowOrderDrag {
 
   /// The caret moved in [layerId]'s effect CHAIN — the pressed effect's own,
   /// or another row's: 🗣️유저 2026-12-29, 「다 기존재료 쓰면 되는것들인데」,
-  /// of effects chosen and moved as chosen layers are. [onRow] is the row the
-  /// rail lights for a drop on the row itself, whose chain shows no gap, and
-  /// [drawnAs] the row the caret stands in where the rail draws it by another
-  /// id — a conte row, over the layer in hand on it.
+  /// of effects chosen and moved as chosen layers are. [drawn] is the row as
+  /// the rail names it — a conte row's own, over the layer in hand on it —,
+  /// lit [whole] for a drop on the row itself, whose chain shows no [gap].
   ///
   /// The chain's order is shared STRUCTURE, so the commit goes through the
   /// coordinator's `updateLayerEffects` — which mirrors the shape across
@@ -252,11 +258,9 @@ class RowOrderDrag {
   /// would drop that mirror silently, which is the trap that command's own
   /// doc names.
   void updateEffectRow(
-    LayerId layerId,
-    List<EffectId> displayEffects,
-    int slot, {
-    LayerId? onRow,
-    LayerId? drawnAs,
+    LayerId layerId, {
+    required ({LayerId row, bool whole}) drawn,
+    required ({List<EffectId> effects, int slot}) gap,
   }) {
     final subject = _subject;
     // The V row's chain rides the same drag through the carrier id (R4b) —
@@ -268,20 +272,16 @@ class RowOrderDrag {
     }
     final carried = _effectsCarriedBy(subject);
     // Each of what comes from other rows, or the drop would leave some
-    // behind unsaid. ⛔Nor an effect the chain holds already: a row made as
-    // another's link shares its chain, so there is nowhere for that one to go.
+    // behind unsaid.
     final arriving = _arrivingFrom(carried, layerId);
-    final held = {for (final effect in chain) effect.id};
-    final taken =
+    final order =
         arriving.isEmpty ||
-        !arriving.any((effect) => held.contains(effect.id)) &&
-            _rowTakesEffects(layerId, arriving);
-    final order = taken
+            !_holdsAny(chain, arriving) && _rowTakesEffects(layerId, arriving)
         ? resolveEffectDrop(
             modelEffects: [for (final effect in chain) effect.id],
-            displayEffects: displayEffects,
+            displayEffects: gap.effects,
             moving: [for (final each in carried) ...each.effects],
-            slot: slot,
+            slot: gap.slot,
           )
         : null;
     _effectDrop = order == null
@@ -289,11 +289,9 @@ class RowOrderDrag {
         : (carried: carried, into: layerId, order: order);
     _channel.value = LayerRowDragState(
       subject: _drawn,
-      among: onRow == null
-          ? EffectRowSubject(drawnAs ?? layerId, subject.effectId)
-          : null,
-      caretSlot: onRow == null ? slot : -1,
-      onRowTarget: onRow,
+      among: EffectRowSubject(drawn.row, subject.effectId),
+      caretSlot: drawn.whole ? -1 : gap.slot,
+      onRowTarget: drawn.whole ? drawn.row : null,
       legal: order != null,
     );
   }

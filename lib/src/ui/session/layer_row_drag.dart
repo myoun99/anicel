@@ -211,10 +211,8 @@ class LayerRowDrag {
   }) => _rowOrderDrag?.updateEffectRow(
     // A conte rail's row names the layer in hand on it.
     _rowSelectionVerbs.layerActedOn(layerId),
-    displayEffects,
-    slot,
-    onRow: onRow,
-    drawnAs: layerId,
+    drawn: (row: layerId, whole: onRow != null),
+    gap: (effects: displayEffects, slot: slot),
   );
 
   void updateLayerRowDrag(
