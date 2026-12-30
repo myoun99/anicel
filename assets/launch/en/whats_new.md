@@ -219,3 +219,6 @@ On every device, the same line was drawn automatically and timed.
 - In the Conte panel, the pictures of the panels behind stay while you drag the end of a panel. They used to look empty until you let go.
 - On the timeline, the small button that chooses whether to hold or repeat after the frames end now opens its menu as you let go on it. It used to open the moment it was pressed, so a brush of the pen or a drag begun there brought up the menu.
 - Importing a malformed brush file no longer puts a file outside the app's brush folder. Deleting such a brush could also delete a file outside that folder; this is fixed too.
+- A line drawn on a layer with "Camera Lens Blur" or an FX plugin now shows whole. While you drew, a square part of it sometimes looked empty. Saved pictures were not affected.
+- Holding down a shortcut key now turns something on or off only once. It used to switch again and again while held, and a little longer after you let go.
+- When an export over an existing file fails, the original file now stays as it was. The file you meant to replace could be deleted too.

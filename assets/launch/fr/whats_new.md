@@ -219,3 +219,6 @@ Sur chaque appareil, le même trait a été tracé automatiquement et chronomét
 - Dans le conte, les images des cases suivantes restent visibles pendant que vous faites glisser la fin d'une case. Elles paraissaient vides jusqu'au relâchement.
 - Dans la timeline, le petit bouton qui choisit de maintenir ou de répéter après la fin des images ouvre maintenant son menu quand vous relâchez dessus. Il s'ouvrait dès l'appui : un simple frôlement du stylet, ou un glissement commencé là, faisait apparaître le menu.
 - Importer un fichier de pinceau mal formé ne crée plus de fichier hors du dossier de pinceaux de l'application. Supprimer un tel pinceau pouvait aussi supprimer un fichier hors de ce dossier : c'est corrigé.
+- Un trait dessiné sur un calque avec « Flou objectif appareil photo » ou un plug-in FX s'affiche maintenant en entier. Pendant le dessin, une partie carrée paraissait parfois vide. Les images enregistrées n'étaient pas touchées.
+- Garder un raccourci enfoncé n'active ou ne désactive plus qu'une seule fois. L'option changeait sans cesse tant que la touche était enfoncée, et encore un peu après.
+- Si un export par-dessus un fichier existant échoue, le fichier d'origine reste tel quel. Le fichier à remplacer pouvait être supprimé lui aussi.
