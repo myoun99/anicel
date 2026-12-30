@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/brush_correction.dart';
+import 'package:anicel/src/models/brush_flow_by_spacing.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/brush_shape.dart';
@@ -400,13 +401,16 @@ void main() {
     });
   });
 
-  test('a brush that adjusts no flow keeps it through the tool (Q3)', () {
-    final state = BrushToolState.fromBrushSettings(
-      BrushSettings(adjustsFlowBySpacing: false),
-    ).copyWith(size: 30);
+  test('how a brush\'s flow goes by its spacing comes through the tool '
+      '(Q3)', () {
+    for (final by in BrushFlowBySpacing.values) {
+      final state = BrushToolState.fromBrushSettings(
+        BrushSettings(flowBySpacing: by),
+      ).copyWith(size: 30);
 
-    expect(state.toBrushSettings().adjustsFlowBySpacing, isFalse);
-    expect(state.toInputSettings().shape.adjustsFlowBySpacing, isFalse);
+      expect(state.toBrushSettings().flowBySpacing, by);
+      expect(state.toInputSettings().shape.flowBySpacing, by);
+    }
   });
 
   test('a brush that keeps its darkest dab keeps that through the tool', () {

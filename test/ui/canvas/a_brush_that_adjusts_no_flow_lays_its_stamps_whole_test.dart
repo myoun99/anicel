@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_flow_by_spacing.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -43,13 +44,13 @@ void main() {
   /// Closer than a stamp per tenth of its size at every step, so a share
   /// is there to lay.
   BrushSettings brush({
-    bool adjustsFlow = true,
+    BrushFlowBySpacing flowBy = BrushFlowBySpacing.evened,
     bool keepsDarkest = false,
   }) => BrushSettings(
     size: 40,
     spacing: 0.02,
     flow: 0.5,
-    adjustsFlowBySpacing: adjustsFlow,
+    flowBySpacing: flowBy,
     keepsDarkestDab: keepsDarkest,
   );
 
@@ -137,14 +138,32 @@ void main() {
   testWidgets('every dab a pen lays with such a brush lays whole', (
     tester,
   ) async {
-    final dabs = await dabsOf(tester, brush(adjustsFlow: false));
+    final dabs = await dabsOf(
+      tester,
+      brush(flowBy: BrushFlowBySpacing.whole),
+    );
 
     expect(dabs.length, greaterThan(20));
     expect(dabs.map(stampShareOf), everyElement(1.0));
+    expect(dabs.map((dab) => dab.flow), everyElement(0.5));
+  });
+
+  // Card an-imported-brushs-stamp-share-is-not-clip-studios.
+  testWidgets('every dab a pen lays with one whose flow its spacing scales '
+      'lays so much of it, the first too', (tester) async {
+    final dabs = await dabsOf(
+      tester,
+      brush(flowBy: BrushFlowBySpacing.scaled),
+    );
+
+    expect(dabs.length, greaterThan(20));
+    expect(dabs.map(stampShareOf), everyElement(1.0));
+    // Three times 2% of a half.
+    expect(dabs.map((dab) => dab.flow), everyElement(closeTo(0.03, 1e-9)));
   });
 
   testWidgets('every other brush goes on laying its share', (tester) async {
-    final dabs = await dabsOf(tester, brush(adjustsFlow: true));
+    final dabs = await dabsOf(tester, brush());
 
     expect(
       dabs.skip(1).map(stampShareOf),
@@ -177,9 +196,15 @@ void main() {
       32,
     )).fold<double>(0, (sum, value) => sum + value);
 
+    final evened = await ink(brush());
     expect(
-      await ink(brush(adjustsFlow: false)),
-      greaterThan(await ink(brush(adjustsFlow: true)) * 1.02),
+      await ink(brush(flowBy: BrushFlowBySpacing.whole)),
+      greaterThan(evened * 1.02),
+    );
+    // Stamps of 0.03 each where a whole tenth of the size lays 0.5.
+    expect(
+      await ink(brush(flowBy: BrushFlowBySpacing.scaled)),
+      lessThan(evened * 0.98),
     );
   });
 }

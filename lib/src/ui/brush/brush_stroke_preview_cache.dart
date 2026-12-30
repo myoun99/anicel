@@ -324,6 +324,10 @@ BrushDabSequence brushStrokeSampleDabs(
       for (var step = 0; step <= curveSteps; step += 1) curveAt(step),
     ]),
   );
+  // Of the brush's flow, before its stamps are thinned for how close they
+  // lie ([BrushShape.stampFlow]).
+  final leastFlow = settings.shape.copyWith(flow: 0.05).stampFlow;
+  BrushDab floored(BrushDab dab) => _floored(dab, leastFlow: leastFlow);
   BrushDab? previousDab;
   var sinceRead = 0.0;
   var sequence = 0;
@@ -362,7 +366,7 @@ BrushDabSequence brushStrokeSampleDabs(
         color: 0xFF000000,
         size: baseSize,
         opacity: 1.0,
-        flow: settings.flow,
+        flow: settings.shape.stampFlow,
         hardness: settings.hardness,
         pressure: pressure,
         sequence: sequence,
@@ -412,7 +416,7 @@ BrushDabSequence brushStrokeSampleDabs(
       directionDegrees: heading,
     );
     sequence += placed.length;
-    dabs.addAll(placed.map(_floored));
+    dabs.addAll(placed.map(floored));
     // The second tip's stroke along the curve — the canvas's one producer
     // of it ([BrushSecondStroke]).
     if (second != null) {
@@ -421,7 +425,7 @@ BrushDabSequence brushStrokeSampleDabs(
         firstSequence: sequence,
         directionDegrees: heading,
       );
-      dabs.addAll(along.map(_floored));
+      dabs.addAll(along.map(floored));
     }
   }
 
@@ -447,10 +451,13 @@ BrushDabSequence brushStrokeSampleDabs(
 /// engine) to its next landing: every size a dab of the pressure arc
 /// reached was its own, a round tip's tables made anew for each, and a
 /// tip that is not round went to the engine as no pen lays it.
-BrushDab _floored(BrushDab placed) => BrushTipStampCache.instance.resolveDab(
+BrushDab _floored(
+  BrushDab placed, {
+  required double leastFlow,
+}) => BrushTipStampCache.instance.resolveDab(
   placed.copyWith(
     size: math.max(1.0, placed.size),
     opacity: placed.opacity.clamp(0.05, 1.0),
-    flow: placed.flow.clamp(0.05, 1.0),
+    flow: placed.flow.clamp(leastFlow, 1.0),
   ),
 );

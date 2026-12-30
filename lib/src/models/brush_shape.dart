@@ -5,6 +5,7 @@ import 'brush_input_source.dart';
 import 'brush_blend_mode.dart';
 import 'brush_dab.dart' show BrushDab, BrushDualView;
 import 'brush_correction.dart';
+import 'brush_flow_by_spacing.dart';
 import 'brush_in_and_out.dart';
 import 'brush_mixing_method.dart';
 import 'separable_blend_mode.dart';
@@ -88,7 +89,7 @@ class BrushShape {
     this.paintAmount = 1.0,
     this.paintDensity = 1.0,
     this.colorStretch = 0.0,
-    this.adjustsFlowBySpacing = true,
+    this.flowBySpacing = BrushFlowBySpacing.evened,
     this.keepsDarkestDab = false,
     this.correction = const BrushCorrection(),
     this.inAndOut = BrushInAndOut.none,
@@ -415,8 +416,7 @@ class BrushShape {
       (tips.length > 1 && tipOrder != BrushTipOrder.lean) ||
       curves.keys.any((key) => key.$2 == BrushInputSource.random);
 
-  /// Whether this brush's dabs lay their share of a stamp (`stampShareOf`)
-  /// rather than each stamp whole, however close they lie — the file's
+  /// How this brush's stamps are thinned by how close they lie — the file's
   /// `BrushAdjustFlowByInterval` on a brush from Clip Studio.
   ///
   /// 🗣️A BRUSH THAT CAME IN SAYING NO KEEPS IT (유저 2026-10-31, board
@@ -426,13 +426,17 @@ class BrushShape {
   /// to the sample's 87, against 56 with the share. ⚠️One brush measured.
   /// Every other brush lays its share — the law of 2026-10-01 beside
   /// `stampShareOf`.
-  final bool adjustsFlowBySpacing;
+  final BrushFlowBySpacing flowBySpacing;
+
+  /// The flow a stamp of this brush lays ([flowBySpacing]).
+  double get stampFlow =>
+      flowBySpacing.flowAt(flow, spacing: spacing, roundness: roundness);
 
   /// Whether a stroke keeps the darkest of its dabs at each pixel instead of
   /// piling them up ([BrushDab.keepsDarkest]) — Clip Studio's
   /// 「ブラシ先端同士を比較暗で合成」, and the file's
   /// `BrushBlendPatternByDarken`. What the file says is followed, and no
-  /// panel row is made for it: the user's word for [adjustsFlowBySpacing],
+  /// panel row is made for it: the user's word for [flowBySpacing],
   /// the same kind of column.
   final bool keepsDarkestDab;
 
@@ -544,7 +548,7 @@ class BrushShape {
       paintAmount: paintAmount,
       paintDensity: paintDensity,
       colorStretch: colorStretch,
-      adjustsFlowBySpacing: adjustsFlowBySpacing,
+      flowBySpacing: flowBySpacing,
       keepsDarkestDab: keepsDarkestDab,
       correction: correction,
       inAndOut: inAndOut,
@@ -623,7 +627,7 @@ class BrushShape {
     double? paintAmount,
     double? paintDensity,
     double? colorStretch,
-    bool? adjustsFlowBySpacing,
+    BrushFlowBySpacing? flowBySpacing,
     bool? keepsDarkestDab,
     BrushCorrection? correction,
     BrushInAndOut? inAndOut,
@@ -674,7 +678,7 @@ class BrushShape {
       paintAmount: paintAmount ?? this.paintAmount,
       paintDensity: paintDensity ?? this.paintDensity,
       colorStretch: colorStretch ?? this.colorStretch,
-      adjustsFlowBySpacing: adjustsFlowBySpacing ?? this.adjustsFlowBySpacing,
+      flowBySpacing: flowBySpacing ?? this.flowBySpacing,
       keepsDarkestDab: keepsDarkestDab ?? this.keepsDarkestDab,
       correction: correction ?? this.correction,
       inAndOut: inAndOut ?? this.inAndOut,
@@ -731,7 +735,7 @@ class BrushShape {
           other.paintAmount == paintAmount &&
           other.paintDensity == paintDensity &&
           other.colorStretch == colorStretch &&
-          other.adjustsFlowBySpacing == adjustsFlowBySpacing &&
+          other.flowBySpacing == flowBySpacing &&
           other.keepsDarkestDab == keepsDarkestDab &&
           other.correction == correction &&
           other.inAndOut == inAndOut;
@@ -783,7 +787,7 @@ class BrushShape {
     paintAmount,
     paintDensity,
     colorStretch,
-    adjustsFlowBySpacing,
+    flowBySpacing,
     keepsDarkestDab,
     correction,
     inAndOut,

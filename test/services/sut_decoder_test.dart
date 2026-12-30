@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_anti_alias.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/brush_correction.dart';
+import 'package:anicel/src/models/brush_flow_by_spacing.dart';
 import 'package:anicel/src/models/brush_in_and_out.dart';
 import 'package:anicel/src/models/brush_input_source.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
@@ -812,7 +813,7 @@ void main() {
   });
 
   group('🗣️BrushAdjustFlowByInterval (Q3)', () {
-    Future<bool> adjustsFlow(int? stored) async {
+    Future<BrushFlowBySpacing> flowBy(int? stored) async {
       final path = await buildFixture(tipPng: await blackPng(4, 4));
       sqlite3.open(path)
         ..execute('UPDATE Variant SET BrushAdjustFlowByInterval = ?', [stored])
@@ -821,16 +822,16 @@ void main() {
         File(path).readAsBytesSync(),
         sourceName: 'fixture',
       );
-      return result.presets.first.settings.adjustsFlowBySpacing;
+      return result.presets.first.settings.flowBySpacing;
     }
 
     test('0 lays each stamp whole', () async {
-      expect(await adjustsFlow(0), isFalse);
+      expect(await flowBy(0), BrushFlowBySpacing.whole);
     });
 
-    test('1 lays its share, as a file without the column does', () async {
-      expect(await adjustsFlow(1), isTrue);
-      expect(await adjustsFlow(null), isTrue);
+    test('1 scales it, as a file without the column does', () async {
+      expect(await flowBy(1), BrushFlowBySpacing.scaled);
+      expect(await flowBy(null), BrushFlowBySpacing.scaled);
     });
   });
 
@@ -900,7 +901,7 @@ void main() {
           'BrushHardness': hardness,
           'BrushThickness': 100,
         });
-        expect(settings.spacing, closeTo(0.08, 1e-9), reason: '$hardness');
+        expect(settings.spacing, closeTo(0.04, 1e-9), reason: '$hardness');
       }
     });
 
@@ -909,7 +910,9 @@ void main() {
         final settings = await read({
           'BrushAutoIntervalType': type,
           'BrushInterval': 20,
+          'BrushThickness': 50,
         });
+        // Of the size alone, however thin the nib.
         expect(settings.spacing, closeTo(0.2, 1e-9), reason: '$type');
       }
     });
@@ -922,7 +925,7 @@ void main() {
         'DualInterval': 10,
       }, dual: true);
       expect(settings.spacing, closeTo(0.2, 1e-9));
-      expect(settings.shape.dualSpacing, closeTo(0.16, 1e-9));
+      expect(settings.shape.dualSpacing, closeTo(0.08, 1e-9));
     });
   });
 

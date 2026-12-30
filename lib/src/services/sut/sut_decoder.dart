@@ -10,6 +10,7 @@ import 'package:sqlite3/sqlite3.dart';
 import '../../models/brush_anti_alias.dart';
 import '../../models/brush_blend_mode.dart';
 import '../../models/brush_correction.dart';
+import '../../models/brush_flow_by_spacing.dart';
 import '../../models/brush_in_and_out.dart';
 import '../../models/separable_blend_mode.dart';
 import '../../models/brush_input_source.dart';
@@ -439,7 +440,10 @@ BrushSettings _settingsFromVariant(
     colorStretch: colorStretch,
     // A column an older file leaves out says nothing, and the brush lays its
     // share as every other does.
-    adjustsFlowBySpacing: _intOf(variant['BrushAdjustFlowByInterval']) != 0,
+    flowBySpacing: switch (_intOf(variant['BrushAdjustFlowByInterval'])) {
+      0 => BrushFlowBySpacing.whole,
+      _ => BrushFlowBySpacing.scaled,
+    },
     // ブラシ先端同士を比較暗で合成.
     keepsDarkestDab: _intOf(variant['BrushBlendPatternByDarken']) == 1,
     blendMode: _blendModeOf(
@@ -1449,9 +1453,10 @@ _placementOf(Map<String, Object?> variant, String prefix) {
 /// 🔬In Clip Studio (검증/메인PC 2026-12-31, straight strokes of a plain nib,
 /// ten of them measured and all ten met): 広い is three times 狭い and 普通
 /// twice; 狭い is 14 % less a tenth of the hardness, 12 at the most; all of
-/// it by the thickness, whichever way the nib is squeezed. ⚠️A tip that is a
-/// picture is not by the hardness: 狭い at a stored hardness of 1 drew what
-/// 8 % draws here, row for row.
+/// it by the thickness, whichever way the nib is squeezed. A tip that is a
+/// picture is as a nib of the hardest, whatever hardness the file holds and
+/// whatever the picture (five of them measured), and the second tip as the
+/// first.
 double _spacingOf(Map<String, Object?> variant, String prefix) {
   final times = switch (_intOf(variant['${prefix}AutoIntervalType'])) {
     1 => 3,
@@ -1468,7 +1473,7 @@ double _spacingOf(Map<String, Object?> variant, String prefix) {
   final hardness = _doubleOf(variant['${prefix}Hardness']) ?? 100.0;
   final thickness = _doubleOf(variant['${prefix}Thickness']) ?? 100.0;
   final narrow = _intOf(variant['${prefix}UsePatternImage']) == 1
-      ? 8.0
+      ? 4.0
       : math.min(12.0, 14.0 - hardness.clamp(0.0, 100.0) / 10.0);
   return (times * narrow / 100.0 * thickness / 100.0)
       .clamp(BrushShape.minSpacing, BrushShape.maxSpacing)
