@@ -1017,10 +1017,13 @@ fn tone_holds([strong, bright, past]: [u32; 3]) -> bool {
 /// head has them). Needs drawn.wgsl and [`PERLIN_WGSL`].
 pub(crate) const WANDERED_WGSL: &str = include_str!("wandered.wgsl");
 
+/// How much of a pixel a strip covers: a speed line, and one of a halftone.
+pub(crate) const STRIP_WGSL: &str = include_str!("strip.wgsl");
+
 /// Speed lines over one straight pixel by where it lies, as it is put; its
 /// host defines `law_word`, `table_word` and `on_the_paper` (the file's head
 /// has the words). Needs shared/wide.wgsl, drawn.wgsl, [`PERLIN_WGSL`],
-/// [`WANDERED_WGSL`] and [`INKED_WGSL`].
+/// [`WANDERED_WGSL`], [`INKED_WGSL`] and [`STRIP_WGSL`].
 pub(crate) const STREAKS_WGSL: &str = include_str!("streaks.wgsl");
 
 /// The words of one set of speed lines, and those the app names one by: those
@@ -1067,7 +1070,7 @@ pub(crate) fn streaks_words(named: [u32; STREAKS_NAMED]) -> Option<Streaks> {
 /// A halftone over one straight pixel by where it lies, as it is put; its host
 /// defines `law_word` and `table_word` (the file's head has the words and the
 /// table). Needs shared/wide.wgsl, shared/luma.wgsl, blend/blend.wgsl and
-/// [`LATTICE_WGSL`].
+/// [`LATTICE_WGSL`] and [`STRIP_WGSL`].
 pub(crate) const SCREENED_WGSL: &str = include_str!("screened.wgsl");
 
 /// The words of one halftone, the heights its dots stand over, and those the

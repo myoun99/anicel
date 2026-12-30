@@ -30,6 +30,7 @@ import 'color_matrix.dart' show lumaOf;
 import 'gradient_noise.dart' show NoiseLattice;
 import 'pixel_law.dart' show WidePixel;
 import 'plane_map.dart';
+import 'strip_taken.dart';
 import 'turn_trig.dart';
 import 'whole_root.dart';
 import 'wide_blend.dart' show blendMul;
@@ -291,13 +292,9 @@ final class Halftone {
 
   /// How much of a pixel, of 65536, a line covers: half as wide as [half], its
   /// middle [off] from the pixel's, all 65536 to a cell.
-  int _lineAt(int half, int off) {
-    // 4096 to a pixel.
-    final (wide, far) = (half * _size >> 8, off * _size >> 8);
-    final to = math.min(wide, far + 2048);
-    final from = math.max(-wide, far - 2048);
-    return math.max(to - from, 0) * 16;
-  }
+  int _lineAt(int half, int off) =>
+      // 4096 to a pixel.
+      stripTaken(half * _size >> 8, off * _size >> 8, 4096) * 16;
 
   /// How high a dot stands so far from its middle one way, 65536 at the
   /// middle and none half a cell off: a parabola to a quarter and its like

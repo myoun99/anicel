@@ -26,7 +26,7 @@ use crate::kernels::effects::{
     HEXCONE_WGSL, HLS_WGSL, HLS_WORDS, INKED_WGSL, IN_LAB_WGSL, InLab, KEPT_WGSL, LINEAR_WGSL, Lit, MATRIX_WGSL, MATRIX_WORDS,
     LATTICE_WGSL, MOVED_WGSL, Moved, NOISE_WGSL, NOISE_WORDS, OKLAB_WGSL, PATTERN_WGSL, PERLIN_CORNERS, PERLIN_WGSL, Pattern,
     RIM_WGSL, RIM_WORDS, SELECTIVE_WGSL, SHARPEN_WORDS, SHIFT_WGSL, SHIFT_WORDS, SIXTHS_WGSL, SOFT_WGSL, SOLID_WGSL,
-    SCREENED_WGSL, SOLID_WORDS, STEPS_WGSL, STEPS_WORDS, STREAKS_WGSL, Screened, Selective, Streaks, TABLES_WGSL, TONED_WGSL, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL,
+    SCREENED_WGSL, SOLID_WORDS, STEPS_WGSL, STEPS_WORDS, STREAKS_WGSL, STRIP_WGSL, Screened, Selective, Streaks, TABLES_WGSL, TONED_WGSL, Tables, UNMULT_WGSL, UNMULT_WORDS, VIBRANCE_WGSL,
     VIBRANCE_WORDS, WANDERED_WGSL, WIPE_WGSL, Wipe,
     band_words, beam_words, bright_words, cast_words, cells_words, change_words, clouds_words, depth_words, edges_words, four_words,
     glass_words, gradient_words, greys_words, hls_words, in_lab_words, moved_words, noise_words, pattern_words,
@@ -360,10 +360,13 @@ const KERNELS: [(&[&str], Makes); 40] = [
     (&[ROUND_WGSL, WARPED_WGSL], Laid("warped_at(at)")),
     (&[WIDE_WGSL, DRAWN_WGSL, PERLIN_WGSL, WANDERED_WGSL, TONED_WGSL, CELLS_WGSL], Straight("cells_16(pixel, at)")),
     (
-        &[WIDE_WGSL, DRAWN_WGSL, PERLIN_WGSL, WANDERED_WGSL, INKED_WGSL, STREAKS_WGSL],
+        &[WIDE_WGSL, DRAWN_WGSL, PERLIN_WGSL, WANDERED_WGSL, INKED_WGSL, STRIP_WGSL, STREAKS_WGSL],
         Laid("streaks_16(held_straight(at.x, at.y), at)"),
     ),
-    (&[WIDE_WGSL, LUMA_WGSL, LATTICE_WGSL, SCREENED_WGSL], Laid("screened_16(held_straight(at.x, at.y), at)")),
+    (
+        &[WIDE_WGSL, LUMA_WGSL, LATTICE_WGSL, STRIP_WGSL, SCREENED_WGSL],
+        Laid("screened_16(held_straight(at.x, at.y), at)"),
+    ),
 ];
 
 /// `makes` compiled, a pixel of the picture at a time, from its `sources`.

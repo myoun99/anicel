@@ -39,7 +39,7 @@
 // two that touch there are one line.
 //
 // Needs shared/wide.wgsl, effects/drawn.wgsl, effects/perlin.wgsl,
-// effects/wandered.wgsl and effects/inked.wgsl.
+// effects/wandered.wgsl, effects/inked.wgsl and effects/strip.wgsl.
 
 const STREAKS_ROUND: u32 = 0u;
 const STREAKS_PARTS: i32 = 1024;
@@ -77,9 +77,7 @@ fn streaks_ahead(past: i32, pixel: i32) -> i32 {
 fn streaks_covered(half: u32, off: u32, place: u32, ahead: i32) -> i32 {
   let wide = bitcast<i32>(wide_shr(wide_mul_u32(half, place), 16u).x);
   let far = bitcast<i32>(wide_shr(wide_mul_u32(off, place), 16u).x);
-  let to = min(wide, far + STREAKS_PARTS / 2);
-  let from_side = max(-wide, far - STREAKS_PARTS / 2);
-  return (max(to - from_side, 0) * ahead + STREAKS_PARTS / 2) >> 10u;
+  return (strip_taken(wide, far, STREAKS_PARTS) * ahead + STREAKS_PARTS / 2) >> 10u;
 }
 
 // Which way that lies from the middle, 2^32 to a turn, clockwise from the

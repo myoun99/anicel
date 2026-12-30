@@ -19,6 +19,7 @@ import 'dart:math' as math;
 import 'double_hexcone.dart' show partOf;
 import 'gradient_noise.dart';
 import 'plane_map.dart';
+import 'strip_taken.dart';
 import 'turn_trig.dart';
 import 'wandered_numbers.dart';
 import 'whole_root.dart';
@@ -196,12 +197,10 @@ final class SpeedLines {
   /// How much of it a line takes that is half as wide as [half], its middle
   /// [off] from the pixel's, both 65536 to a place that is [place] wide,
   /// [ahead] of the pixel being past its end.
-  static int _covered(int half, int off, int place, int ahead) {
-    final (wide, far) = (half * place >> 16, off * place >> 16);
-    final to = math.min(wide, far + _parts ~/ 2);
-    final from = math.max(-wide, far - _parts ~/ 2);
-    return math.max(to - from, 0) * ahead + _parts ~/ 2 >> 10;
-  }
+  static int _covered(int half, int off, int place, int ahead) =>
+      stripTaken(half * place >> 16, off * place >> 16, _parts) * ahead +
+          _parts ~/ 2 >>
+      10;
 
   /// Which way ([x], [y]) lies from the middle, 2^32 to a turn, clockwise from
   /// the right: evenly to a hundredth, by z (1/8 + 0.0435 (1 − z)) in an

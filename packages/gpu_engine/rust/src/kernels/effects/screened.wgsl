@@ -27,7 +27,7 @@
 // first the one ink's.
 //
 // Needs shared/wide.wgsl, shared/luma.wgsl, blend/blend.wgsl (whose
-// isqrt_round it takes) and effects/lattice.wgsl.
+// isqrt_round it takes), effects/lattice.wgsl and effects/strip.wgsl.
 
 const SCREENED_DIAMONDS: u32 = 1u;
 const SCREENED_LINES: u32 = 2u;
@@ -61,7 +61,7 @@ fn screened_line(half: u32, off: u32) -> i32 {
   let wide = bitcast<i32>((half * law_word(5u)) >> 8u);
   let far = bitcast<i32>((off * law_word(5u)) >> 8u);
   // 4096 to a pixel.
-  return max(min(wide, far + 2048) - max(-wide, far - 2048), 0) * 16;
+  return strip_taken(wide, far, 4096) * 16;
 }
 
 // How much of a pixel, of 65535, a round dot covers that so much `ink` is
