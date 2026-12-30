@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/panels/layers_panel.dart';
 import 'package:anicel/src/ui/panels/layers_panel_view.dart';
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/widgets/drag_chip.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart' show drawingRow;
 import '../../helpers/named_finders.dart';
@@ -302,6 +303,8 @@ void main() {
     );
     await tester.pump();
     expect(find.byType(InnerLayerDropLine), findsOneWidget);
+    final chip = tester.widget<DragChip>(find.byType(DragChip));
+    expect([for (final item in chip.items) item.label], ['Layer 3']);
     await hand.up();
     await tester.pumpAndSettle();
     expect(find.byType(InnerLayerDropLine), findsNothing);

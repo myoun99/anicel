@@ -1,6 +1,7 @@
 import '../core/frozen_collections.dart';
 import '../core/tree_nodes.dart';
 import '../models/cel_layers.dart';
+import '../models/cel_layers_edited.dart';
 import '../models/composite_tree.dart';
 import '../models/layer_blend_mode.dart';
 import '../models/layer_effect.dart';
@@ -11,6 +12,16 @@ import 'row_paint.dart';
 /// (`PictureId.number`), with its own [paint], lying at [placement].
 typedef CelLayerLaying<P> =
     P Function(int number, RowPaint paint, LayerPlacement? placement);
+
+/// Whether an eye over what stands [at] in a cel is shut: the cel's own, or a
+/// folder's it is in. False for the cel itself, over which its row's is.
+bool celEyeShutOver(CelLayers layers, CelNodePlace at) => [
+  for (var depth = 0; depth < at.length; depth += 1)
+    if (depth == 0)
+      layers.laying
+    else
+      ?layers.nodeAt(at.sublist(0, depth))?.laying,
+].any((laying) => !laying.isVisible);
 
 /// What a cel of more than one plain layer shows ([Frame.layers]), laid as
 /// nodes of a route's tree.

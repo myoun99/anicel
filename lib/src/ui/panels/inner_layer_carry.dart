@@ -7,7 +7,7 @@ import '../input/control_press_claim.dart' show pointerIsStillOn;
 import '../session/cel_layer_verbs.dart' show CelNodeHeld;
 import '../timeline/layer_rail_columns.dart' show layerRailNameIndent;
 import '../widgets/carry_edge_pan.dart';
-import '../widgets/icon_button_box.dart' show FaceGround;
+import '../widgets/drag_chip.dart';
 import '../widgets/owning_draggable.dart';
 import 'layer_panel_lines.dart' show LayerPanelLaid;
 
@@ -70,34 +70,30 @@ CelNodePlace _without(CelNodePlace taken, CelNodePlace gap) {
 
 /// The part of an inner layer's row it is carried by — its name: a drag that
 /// leaves it carries [held] ([OwningDraggable.stillOnTheThing]), and the
-/// list pans under it ([CarryEdgePan]). Where the hand is is where the drag
+/// list pans under it ([CarryEdgePan]), its name in the hand ([DragChip]) as
+/// a row's is. Where the hand is is where the drag
 /// says it is: what it is over is asked by the hand, not by what it holds.
 class InnerLayerGrip extends StatelessWidget {
-  const InnerLayerGrip({super.key, required this.held, required this.child});
+  const InnerLayerGrip({
+    super.key,
+    required this.held,
+    required this.chip,
+    required this.child,
+  });
 
   final CelNodeHeld held;
+  final DragChipItem chip;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, room) => OwningDraggable<CelNodeHeld>(
-      data: held,
-      stillOnTheThing: (global) => pointerIsStillOn(context, global),
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: FaceGround(
-        ground: null,
-        child: Material(
-          color: Colors.transparent,
-          child: ConstrainedBox(
-            constraints: room,
-            child: Opacity(opacity: 0.85, child: child),
-          ),
-        ),
-      ),
-      onDragStarted: () => CarryEdgePan.of(context)?.carrying = true,
-      onDragEnd: (_) => CarryEdgePan.of(context)?.carrying = false,
-      child: child,
-    ),
+  Widget build(BuildContext context) => OwningDraggable<CelNodeHeld>(
+    data: held,
+    stillOnTheThing: (global) => pointerIsStillOn(context, global),
+    dragAnchorStrategy: pointerDragAnchorStrategy,
+    feedback: DragChip(items: [chip]),
+    onDragStarted: () => CarryEdgePan.of(context)?.carrying = true,
+    onDragEnd: (_) => CarryEdgePan.of(context)?.carrying = false,
+    child: child,
   );
 }
 

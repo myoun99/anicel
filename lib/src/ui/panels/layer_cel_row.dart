@@ -5,6 +5,7 @@ import '../../models/cel_layers.dart';
 import '../../models/cel_layers_edited.dart' show CelNodePlace;
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
+import '../../models/layer_kind.dart';
 import '../input/held_press.dart';
 import '../sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import '../theme/app_theme.dart' show AppColors;
@@ -160,6 +161,12 @@ class LayerCelRow extends StatelessWidget {
           null => _name(context, stand, name),
           _ => InnerLayerGrip(
             held: (row: face.layer.id, cel: face.cel.cel, at: face.at),
+            chip: (
+              icon: layerKindIcon(
+                _isGroup ? LayerKind.folder : face.layer.kind,
+              ),
+              label: name,
+            ),
             child: _name(context, stand, name),
           ),
         },

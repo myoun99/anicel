@@ -324,6 +324,9 @@ const _mayAnswerVisibilityItself = <String, String>{
   'lib/src/services/persistence/rows_of_cel_layers.dart':
       'a layer in a cel said as a row for an older Anicel: its eye is copied '
       'to that row and spelled in its line, and no picture is shown by it',
+  'lib/src/ui/export/export_cel_layer_rows.dart':
+      'a layer in a cel said as a layer of a Photoshop file: its eye is '
+      'copied to that layer, which the file asks for itself',
   'lib/src/models/layer_folder.dart': 'the predicate\'s implementation',
   'lib/src/services/cut_frame_composite_plan.dart':
       'THE definition — the composite walk is what "shown" means, and every '

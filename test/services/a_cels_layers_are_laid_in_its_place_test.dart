@@ -70,6 +70,29 @@ void main() {
     ),
   );
 
+  test('what stands in a cel is hidden by the eyes over it alone: the cel\'s '
+      'and every folder\'s it is in', () {
+    CelLayers held({bool cel = true, bool outer = true, bool inner = true}) {
+      CelFolder folder(List<CelLayerNode> nodes, {required bool shown}) =>
+          CelFolder(nodes: nodes, laying: layer(1, shown: shown).laying);
+      return of([
+        folder([
+          layer(1),
+          folder([layer(2, shown: false)], shown: inner),
+        ], shown: outer),
+      ], shown: cel);
+    }
+
+    const deep = [0, 1, 0];
+    expect(celEyeShutOver(held(), deep), isFalse, reason: 'its own is no lid');
+    expect(celEyeShutOver(held(cel: false), deep), isTrue);
+    expect(celEyeShutOver(held(outer: false), deep), isTrue);
+    expect(celEyeShutOver(held(inner: false), deep), isTrue);
+    expect(celEyeShutOver(held(inner: false), const [0, 0]), isFalse);
+    expect(celEyeShutOver(held(outer: false), const [0]), isFalse);
+    expect(celEyeShutOver(held(cel: false), const []), isFalse);
+  });
+
   final blur = LayerEffect(
     id: const EffectId('b'),
     kind: EffectKind.blur,

@@ -10,6 +10,7 @@ import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart' show LayerRowAddress;
+import '../../services/cel_layers_laid.dart' show celEyeShutOver;
 import '../brush/transform_tool_options.dart';
 import '../editor_session_manager.dart';
 import '../media/media_pool_chooser.dart' show MediaFileChooser;
@@ -303,13 +304,7 @@ class _LayersPanelState extends State<LayersPanel> {
             node?.labelIn(AppText.strings) ??
             '${layer.name}${_list.wordAt(layer, cel.at)}',
         laying: node?.laying ?? layers.laying,
-        hiddenAbove:
-            node != null &&
-            (!layers.laying.isVisible ||
-                [
-                  for (var in_ = 1; in_ < at.length; in_ += 1)
-                    layers.nodeAt(at.sublist(0, in_))?.laying.isVisible,
-                ].contains(false)),
+        hiddenAbove: celEyeShutOver(layers, at),
         passes: node == null && _list.passesAt(layer, cel.at),
         twirl: _twirlOf(held, node, layers),
       ),
