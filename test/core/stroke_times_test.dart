@@ -136,6 +136,100 @@ void main() {
     expect(strokes().single, contains('1 steps'));
   });
 
+  group('a step whose frame waits for what runs apart', () {
+    test('🚨is in no frame till that has gone in, and in the first then', () {
+      press();
+      point(100000);
+      step(103000);
+      StrokeTimes.waits();
+      expect(StrokeTimes.goesUp(), isNull, reason: 'a frame of the cursor\'s');
+      final run = StrokeTimes.runApart()!;
+      expect(StrokeTimes.goesUp(), isNull, reason: 'on its way');
+      run.wentIn();
+      StrokeTimes.goesUp()!(107000);
+      expect(StrokeTimes.goesUp(), isNull);
+      expect(strokes(), [
+        'stylus, 5.0 px, 1 steps (0 unseen, 0 not beneath): 1 pictures, '
+            'stood 0 beats: 2.0/3 → 1.0/2 → 4.0/5 → 11.6/12 = 18.6/19',
+      ]);
+    });
+
+    test('goes in with those that come while it waits, told as the '
+        'newest', () {
+      press();
+      point(90000);
+      step(93000);
+      StrokeTimes.waits();
+      point(100000);
+      step(103000);
+      StrokeTimes.waits();
+      StrokeTimes.runApart()!.wentIn();
+      StrokeTimes.goesUp()!(107000);
+      expect(strokes(), [
+        'stylus, 5.0 px, 2 steps (1 unseen, 0 not beneath): 1 pictures, '
+            'stood 0 beats: 2.0/3 → 1.0/2 → 4.0/5 → 11.6/12 = 18.6/19',
+      ]);
+    });
+
+    test('waits again where it did not go in, with what came '
+        'meanwhile', () {
+      press();
+      point(100000);
+      step(103000);
+      StrokeTimes.waits();
+      StrokeTimes.runApart()!
+        ..oweAgain()
+        ..wentIn();
+      expect(StrokeTimes.goesUp(), isNull);
+      final again = StrokeTimes.runApart()!;
+      point(120000);
+      step(123000);
+      StrokeTimes.waits();
+      again.oweAgain();
+      StrokeTimes.runApart()!.wentIn();
+      StrokeTimes.goesUp()!(127000);
+      expect(StrokeTimes.runApart(), isNull);
+      expect(
+        strokes().single,
+        startsWith('stylus, 5.0 px, 2 steps (1 unseen, 0 not beneath): '
+            '1 pictures, stood 0 beats: 2.0/3 → 1.0/2 → 4.0/5 → '),
+      );
+    });
+
+    test('a step gone out meanwhile is not taken for it', () {
+      press();
+      point(100000);
+      step(103000);
+      StrokeTimes.waits();
+      final run = StrokeTimes.runApart()!;
+      point(120000);
+      step(123000);
+      run.wentIn();
+      StrokeTimes.goesUp()!(107000);
+      StrokeTimes.waits();
+      expect(StrokeTimes.goesUp(), isNull);
+      StrokeTimes.runApart()!.wentIn();
+      StrokeTimes.goesUp()!(127000);
+      expect(
+        strokes().single,
+        startsWith('stylus, 5.0 px, 2 steps (0 unseen, 0 not beneath): '
+            '2 pictures, stood 0 beats: 2.0/3 → 1.0/2 → 4.0/5 → '),
+      );
+    });
+
+    test('is counted as in no frame beneath the window where none took it '
+        'up before the next went in', () {
+      press();
+      for (final stamp in [100000, 120000]) {
+        point(stamp);
+        step(stamp + 3000);
+        StrokeTimes.waits();
+        StrokeTimes.runApart()!.wentIn();
+      }
+      expect(strokes().single, contains('2 steps (0 unseen, 1 not beneath)'));
+    });
+  });
+
   test('a step in no frame beneath the window is counted, and timed by '
       'none', () {
     press();

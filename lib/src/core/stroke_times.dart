@@ -88,7 +88,12 @@ abstract final class StrokeTimes {
   static ({int first, int driver, int heard})? _laid;
 
   /// The step that went out last, till a screen takes it up ([goesUp]).
-  static ({_Stroke stroke, _Step step})? _out;
+  static _Out? _out;
+
+  /// The step that waits for its frame's steps to run apart ([waits]), and
+  /// the one that went in with them, till a screen takes it up ([goesUp]).
+  static _Out? _waiting;
+  static _Out? _in;
 
   /// A stroke of a brush [size] across was pressed by [by], a kind of
   /// pointer, at a point stamped [at] ([sampled]).
@@ -156,15 +161,56 @@ abstract final class StrokeTimes {
     );
   }
 
+  /// The step that went out last shows once its frame's steps have run apart
+  /// — a lens blur's, a plug-in's —, and is in no frame till then: with those
+  /// that wait already.
+  ///
+  /// ↩️The next frame asked for beneath the window was taken for its, whatever
+  /// it was asked for: under a camera lens blur a stroke was told as seen
+  /// 20 ms behind the pen where the glass had 39, and 23 where it had 56
+  /// (검증/서피스 2026-12-31, card a-stroke-under-a-lens-blur-lags-the-pen).
+  static void waits() {
+    if (_out case final out?) {
+      _out = null;
+      _waiting = _with(_waiting, out);
+    }
+  }
+
+  /// The steps that waited are run for now: what is to be told of them, null
+  /// where none waited.
+  static StepsApart? runApart() {
+    final waited = _waiting;
+    _waiting = null;
+    return waited == null ? null : StepsApart._(waited);
+  }
+
+  /// [newer] in the place of [older], which no picture shows alone.
+  static _Out _with(_Out? older, _Out newer) {
+    if (older == null) {
+      return newer;
+    }
+    older.stroke.unseen += 1;
+    return !identical(older.stroke, newer.stroke)
+        ? newer
+        : (
+            stroke: newer.stroke,
+            step: _from(older.step, newer.step),
+          );
+  }
+
   /// A frame to be seen beneath the window was asked for: the step that went
-  /// out last is in it. Told when the GPU is through with it, the times of
+  /// out last is in it — or, of those that ran apart ([waits]), the one that
+  /// went in. Told when the GPU is through with it, the times of
   /// the step are whole — null where no step waits for a frame.
   static void Function(int micros)? goesUp() {
-    final out = _out;
+    final out = _in ?? _out;
     if (out == null) {
       return null;
     }
-    _out = null;
+    if (_in == null) {
+      _out = null;
+    }
+    _in = null;
     return (micros) {
       final beats = _beats();
       if (beats != null) {
@@ -221,12 +267,59 @@ abstract final class StrokeTimes {
     _taken = null;
     _laid = null;
     _out = null;
+    _waiting = null;
+    _in = null;
+  }
+}
+
+/// Steps of a stroke run apart ([StrokeTimes.runApart]).
+class StepsApart {
+  StepsApart._(this._steps);
+
+  final _Out _steps;
+  bool _told = false;
+
+  /// They went into the picture shown: the next frame beneath the window is
+  /// theirs. Told once, as [oweAgain] is.
+  void wentIn() {
+    if (_told) {
+      return;
+    }
+    _told = true;
+    if (StrokeTimes._in case final before?) {
+      // No frame beneath the window took it up.
+      before.stroke.elsewhere += 1;
+    }
+    StrokeTimes._in = _steps;
+  }
+
+  /// They did not: they wait with what waits by now.
+  void oweAgain() {
+    if (_told) {
+      return;
+    }
+    _told = true;
+    final waiting = StrokeTimes._waiting;
+    StrokeTimes._waiting = waiting == null
+        ? _steps
+        : StrokeTimes._with(_steps, waiting);
   }
 }
 
 /// A step, by the pointer's points in it: when the first of them was stamped,
 /// when the newest was and the app took it, and when the step began.
 typedef _Step = ({int first, int driver, int heard, int begun});
+
+/// [newer], counted from [older]'s first point on.
+_Step _from(_Step older, _Step newer) => (
+  first: math.min(older.first, newer.first),
+  driver: newer.driver,
+  heard: newer.heard,
+  begun: newer.begun,
+);
+
+/// A step of a stroke's gone out.
+typedef _Out = ({_Stroke stroke, _Step step});
 
 /// A picture of a stroke the screen shows.
 typedef _Seen = ({_Step step, int up, int seen});
@@ -278,24 +371,15 @@ class _Stroke {
       beats.screenEvery,
     );
     final before = _next;
-    var first = step.first;
+    var shows = step;
     if (before != null && seen - before.seen < beats.screenEvery / 2) {
       unseen += 1;
-      first = math.min(first, before.step.first);
+      shows = _from(before.step, step);
     } else {
       _settle();
     }
     _every = beats.screenEvery;
-    _next = (
-      step: (
-        first: first,
-        driver: step.driver,
-        heard: step.heard,
-        begun: step.begun,
-      ),
-      up: up,
-      seen: seen,
-    );
+    _next = (step: shows, up: up, seen: seen);
   }
 
   /// How many beats went by with [shown] still on the screen, till [next] was

@@ -20,6 +20,7 @@ library;
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:anicel/src/core/stroke_times.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_dab.dart';
@@ -622,6 +623,47 @@ void main() {
     });
   }
 
+  testWidgets('🔬how late the stroke is seen counts the lens: its step is told '
+      'to be up in the frame drawn as the write is in, and in none before — '
+      'nor where it went in nowhere', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(StrokeTimes.debugForget);
+    final nodes = [
+      penOn([lens()]),
+    ];
+    final store = _Landings();
+    final standing = await standOn(tester, store, nodes);
+    StrokeTimes.watch(() => null);
+    StrokeTimes.pressed(by: 'stylus', size: 30, at: Duration.zero);
+    Future<void> step() async {
+      StrokeTimes.sampled(Duration.zero);
+      StrokeTimes.queued();
+      StrokeTimes.stepped();
+      await standing.dab(1);
+      await tester.pump();
+    }
+
+    store.instead = (_) async => null;
+    await step();
+    await _turnsFor(tester, const Duration(milliseconds: 5));
+    expect(store.onTheirWay, 0, reason: '⛔premise: it went in nowhere');
+    expect(StrokeTimes.goesUp(), isNull);
+
+    final took = <bool>[];
+    standing.shown().addListener(
+      () => took.add(StrokeTimes.goesUp() != null),
+    );
+    await step();
+    expect(store.onTheirWay, 1, reason: '⛔premise: on its way');
+    expect(StrokeTimes.goesUp(), isNull);
+    await theFrameIsShown(tester);
+    expect(store.landed, isNotEmpty, reason: 'LIVENESS: it went in');
+    // The first step's own, asked for again, and the second's.
+    expect(took, [true, true]);
+    expect(StrokeTimes.goesUp(), isNull, reason: 'told once');
+  });
+
   for (final (what, first) in <(String, _Write)>[
     ('goes in nowhere', (_) async => null),
     ('throws', (_) => Future.error(StateError('a write that would not go'))),
@@ -697,6 +739,7 @@ final class _Standing {
   /// What the canvas's picture holds now: its own where it shows what no
   /// cel stores, else the frame's.
   late final Uint8List Function() picture;
+  late final EngineFramePicture Function() shown;
 
   /// What the frame's own key answers with, if anything: what every other
   /// screen of the frame shows — a play, a shot, the frame come back to.

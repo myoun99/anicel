@@ -9,6 +9,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 import '../../core/display_filter.dart' show PictureLanding;
 import '../../core/once_a_microtask.dart';
 import '../../core/one_pass_at_a_time.dart';
+import '../../core/stroke_times.dart';
 import '../../core/tree_nodes.dart';
 import '../../core/ui_work_clock.dart';
 import '../../models/brush_frame_key.dart';
@@ -1012,6 +1013,7 @@ class _FramePictureViewState extends State<FramePictureView>
     if (_writing) {
       return;
     }
+    _ranApart?.wentIn();
     tellOutsideTheBuild(_paintAgain);
   }
 
@@ -1717,6 +1719,10 @@ class _FramePictureViewState extends State<FramePictureView>
   /// nothing itself.
   bool _owedThrew = false;
 
+  /// A stroke's steps the write on its way holds ([StrokeTimes]): in the
+  /// picture as it is told written ([_written]).
+  StepsApart? _ranApart;
+
   /// The writes through them, one at a time ([_writeThrough]).
   late final _writesThrough = OnePassAtATime(
     due: () =>
@@ -1771,6 +1777,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// 02:54, two strokes 23 s apart: the first came with the second at
   /// 61.9 s, where it had come at 43.5 s before the lens ran apart).
   void _writeThrough(Rect dirty) {
+    StrokeTimes.waits();
     _owes(dirty);
     _owedThrew = false;
     unawaited(_writesThrough.ask());
@@ -1790,6 +1797,7 @@ class _FramePictureViewState extends State<FramePictureView>
     final (owed, live, shown) = (_owed!, _live!, _shown);
     final picture = widget.picture;
     _owed = null;
+    final steps = _ranApart = StrokeTimes.runApart();
     final FramePictureKey? went;
     try {
       went = await _store.patchThrough(
@@ -1808,13 +1816,16 @@ class _FramePictureViewState extends State<FramePictureView>
         'writing a step through its plugins',
         of: picture,
       );
+      steps?.oweAgain();
       _owedThrew = true;
       _owesAgain(owed, shown);
       return false;
     }
     if (went == null) {
+      steps?.oweAgain();
       return !_owesAgain(owed, shown);
     }
+    steps?.wentIn();
     if (mounted) {
       final before = _shown;
       _pictures.giveWayToSteps();
