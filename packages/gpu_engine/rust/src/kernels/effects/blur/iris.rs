@@ -48,8 +48,9 @@ const POLYGON: u32 = 1;
 const ROUNDED: u32 = 2;
 /// A blur map's levels: one for each of its values.
 const MAP_LEVELS: u32 = 256;
-/// A level's head: its reach, what its outline and its core cover, nothing.
-const HEAD_WORDS: u64 = 4;
+/// The words of a level's head: its reach, what its outline and its core
+/// cover, nothing — of one circle, and of a circle for each colour.
+const HEAD_WORDS: [u32; 2] = [4, 8];
 /// iris_heads' workgroup.
 const HEADS_GROUP: u32 = 64;
 /// What an i32 holds, and what two words do with room to add.
@@ -78,7 +79,7 @@ pub(crate) struct Focus {
 }
 
 /// The words a table is laid by — its pass's, its sides' and its shapes' —
-/// and its reach, rows and levels.
+/// and its reach, rows, levels, shapes in all and the words of its heads.
 struct Words {
     pass: Vec<u32>,
     sides: Vec<u32>,
@@ -86,6 +87,8 @@ struct Words {
     reach: u32,
     rows: u32,
     levels: u32,
+    laid: u32,
+    heads: u32,
 }
 
 /// `v` turned counterclockwise by the angle whose cosine and sine are `by`.
@@ -121,16 +124,24 @@ impl Iris {
     }
 
     /// The words the table of this iris `radius` out is laid by, at one
-    /// level or at each of a blur map's — or none where a value is past what
-    /// an iris takes.
+    /// level or at each of a blur map's, drawn as big as each of `circles`
+    /// says at each — one, or one for each colour, none past 1 — or none
+    /// where a value is past what an iris takes.
     ///
     /// A row dy and a column t lie at P(t) = dy·E + t·D in the iris's own
     /// space, unturned, unsqueezed and scaled by the squeeze A·U — the
     /// app's `at` and `along` without its divisions.
-    fn words(&self, radius: f64, focus: Option<Focus>) -> Option<Words> {
-        if !self.in_range(radius, focus) {
+    fn words(&self, radius: f64, focus: Option<Focus>, circles: &[f64]) -> Option<Words> {
+        let as_big = circles.iter().all(|&circle| circle > 0.0 && circle <= 1.0);
+        if !self.in_range(radius, focus) || !as_big {
             return None;
         }
+        let head = match circles.len() {
+            1 => HEAD_WORDS[0],
+            3 => HEAD_WORDS[1],
+            _ => return None,
+        };
+        let level_shapes = 2 * circles.len() as u32;
         let across = self.aspect.min(1.0);
         let up_down = (1.0 / self.aspect).min(1.0);
         let squeeze = across * up_down;
@@ -153,7 +164,7 @@ impl Iris {
         }
         let reach = reach_of(radius);
         let levels = focus.map_or(1, |_| MAP_LEVELS);
-        let mut shapes = Vec::with_capacity(levels as usize * 2 * SHAPE_WORDS);
+        let mut shapes = Vec::with_capacity((levels * level_shapes) as usize * SHAPE_WORDS);
         for level in 0..levels {
             // The share first, at most 1: so no level's radius passes the
             // iris's, where (R · 255) / 255 may by a bit.
@@ -162,12 +173,13 @@ impl Iris {
                 radius * ((f64::from(value) - focus.focal).abs() / 255.0)
             });
             let reach = reach_of(radius);
-            for scale in [1.0, CORE_SCALE] {
+            for scale in circles.iter().flat_map(|circle| [*circle, circle * CORE_SCALE]) {
                 shapes.extend(self.shape(radius * scale, reach, squeeze, &normals)?);
             }
         }
         let rows = 2 * reach + 1;
-        let mut pass = vec![reach, rows, levels * 2, self.sides, word(squeeze, 30)?];
+        let laid = levels * level_shapes;
+        let mut pass = vec![reach, rows, laid, level_shapes, head, self.sides, word(squeeze, 30)?];
         pass.push(q(1.0 / length, 28, 2.0 * WORD)? as u32);
         for v in [e[0], e[1], along[0], along[1], -along[1], along[0]] {
             pass.push(word(v, 30)?);
@@ -179,6 +191,8 @@ impl Iris {
             reach,
             rows,
             levels,
+            laid,
+            heads: levels * head,
         })
     }
 
@@ -237,27 +251,28 @@ impl IrisTable {
     }
 
     /// The table of `iris` `radius` out, at one level or, with a `focus`,
-    /// at each of a blur map's 256: each shape's rows — a level's outline,
-    /// then its core — from the farthest reach above a pixel down, each its
-    /// left and right column (i32; none where the left is past the right);
-    /// then each level's head, its reach and the centres its outline and its
-    /// core cover, and a word of nothing. Submits the work; the caller waits.
+    /// at each of a blur map's 256, drawn as big as each of `circles` says
+    /// — one, or one for each colour: each shape's rows — a level's outline,
+    /// then its core, circle after circle — from the farthest reach above a
+    /// pixel down, each its left and right column (i32; none where the left
+    /// is past the right); then each level's head, its reach and the centres
+    /// each of its shapes covers, and a word of nothing. Submits the work;
+    /// the caller waits.
     pub(crate) fn run(
         &self,
         engine: &Engine,
-        iris: Iris,
+        (iris, circles): (Iris, &[f64]),
         radius: f64,
         focus: Option<Focus>,
     ) -> Option<IrisLaid> {
-        let Some(words) = iris.words(radius, focus) else {
+        let Some(words) = iris.words(radius, focus, circles) else {
             return fail(format!(
-                "{iris:?} {radius} out, {focus:?}, is past what an iris takes"
+                "{iris:?} {radius} out, {focus:?}, as big as {circles:?}, is past what an iris takes"
             ));
         };
-        let shapes = words.levels * 2;
-        let rows = u64::from(shapes) * u64::from(words.rows) * 2;
-        let bytes = (rows + u64::from(words.levels) * HEAD_WORDS) * 4;
-        let row_groups = (words.rows.div_ceil(GROUP), shapes.div_ceil(GROUP));
+        let rows = u64::from(words.laid) * u64::from(words.rows) * 2;
+        let bytes = (rows + u64::from(words.heads)) * 4;
+        let row_groups = (words.rows.div_ceil(GROUP), words.laid.div_ceil(GROUP));
         let head_groups = (words.levels.div_ceil(HEADS_GROUP), 1);
         fits(engine, &[bytes], [row_groups, head_groups].into_iter())?;
         let table = plane(engine, "iris table", bytes);

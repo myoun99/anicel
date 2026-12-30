@@ -3844,9 +3844,12 @@ typedef GpuLinePass = ({
 /// (rust/src/kernels/effects/blur/lens.rs): an iris of `sides`, its
 /// `roundness` (0 to 1) and `aspect`, its rotation's, half a side's and a
 /// whole side's turns as cosine and sine; the `radius` and the `fringe` (0
-/// to 500); the light's `gain`, `threshold` and `saturation`, `linear` or
-/// not; and the `paper` it keeps to, if any, and what it reads past it —
-/// an edge but [GpuEdge.black], which keeps to none.
+/// to 500); how soft its circle's edge is (`softness`, 0 to 1) and how far
+/// it parts the colours' circles (`aberration`, −1 to 1); the light's
+/// `gain`, `threshold` and `saturation`, `linear` or not, and how much of
+/// its colour what is brighter than white keeps (`preserves`, 0 to 1); and
+/// the `paper` it keeps to, if any, and what it reads past it — an edge but
+/// [GpuEdge.black], which keeps to none.
 typedef GpuLens = ({
   int sides,
   double roundness,
@@ -3856,16 +3859,20 @@ typedef GpuLens = ({
   (double, double) side,
   double radius,
   double fringe,
+  double softness,
+  double aberration,
   double gain,
   double threshold,
   double saturation,
   bool linear,
+  double preserves,
   ({(int, int, int, int) rect, GpuEdge edge})? paper,
 });
 
-/// [lens]'s thirteen doubles, as the engine reads a lens: the iris's
+/// [lens]'s sixteen doubles, as the engine reads a lens: the iris's
 /// roundness and aspect, its turns' cosines and sines, the radius and the
-/// fringe, and the light's gain, threshold and saturation.
+/// fringe, the light's gain, threshold and saturation, and the edge's
+/// softness, the colours' parting and how much of its colour is kept.
 Pointer<Double> _lensWords(Arena arena, GpuLens lens) => _doubles(arena, [
   lens.roundness,
   lens.aspect,
@@ -3880,6 +3887,9 @@ Pointer<Double> _lensWords(Arena arena, GpuLens lens) => _doubles(arena, [
   lens.gain,
   lens.threshold,
   lens.saturation,
+  lens.softness,
+  lens.aberration,
+  lens.preserves,
 ]);
 
 /// A row's tiles as the engine keeps them for the plans that lay it

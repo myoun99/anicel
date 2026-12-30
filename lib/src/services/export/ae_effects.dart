@@ -995,7 +995,16 @@ class _AeKin extends _AeWritten {
     '0019': _same('highlightSaturation'),
     '0021': _repeatEdgePixels(),
     '0022': _flag('useLinearWorkingSpace'),
-  }, nearer: _edgeNearer());
+  }, nearer: {
+    ..._edgeNearer(),
+    if (samples.any(
+      (at) =>
+          at.parameter('irisSoftness') != 0 ||
+          at.parameter('irisAberration') != 0 ||
+          at.parameter('highlightPreserve') != 0,
+    ))
+      AeNearer.lensAsHardAndWhite,
+  });
 
   AeEffect dropShadow() => _ae('ADBE Drop Shadow', {
     '0001': _color('shadowColor'),

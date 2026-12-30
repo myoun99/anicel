@@ -22,12 +22,16 @@ void main() {
     double aspect = 1,
     double rotation = 0,
     double fringe = 0,
+    double softness = 0,
+    double aberration = 0,
   }) => (
     sides: sides,
     roundness: roundness,
     aspect: aspect,
     rotation: rotation,
     fringe: fringe,
+    softness: softness,
+    aberration: aberration,
   );
 
   // ↩️Its row sums were passes of their own, pinned here as `row_sum.frag`
@@ -41,6 +45,7 @@ void main() {
     threshold: 1.0,
     saturation: 0.0,
     linear: false,
+    preserves: 0.0,
   );
 
   group('the light', () {
@@ -58,6 +63,7 @@ void main() {
         threshold: 0.8,
         saturation: 0.5,
         linear: false,
+        preserves: 0.25,
       );
       expect(lightOf(passesOf(boosted)), boosted);
     });
@@ -69,6 +75,7 @@ void main() {
         threshold: threshold,
         saturation: 1,
         linear: false,
+        preserves: 1,
       );
       expect(lightOf(passesOf(boost(0, 0))), isNull, reason: 'no gain');
       expect(
@@ -82,6 +89,7 @@ void main() {
         threshold: 1.0,
         saturation: 0.0,
         linear: true,
+        preserves: 0.0,
       );
       expect(lightOf(passesOf(linear)), linear, reason: 'linear light alone');
     });
@@ -133,6 +141,8 @@ void main() {
           'irisAspectRatio': 1.4,
           'irisRotation': 25,
           'irisDiffractionFringe': 200,
+          'irisSoftness': 70,
+          'irisAberration': -40,
         });
         expect(
           pass.iris,
@@ -142,6 +152,8 @@ void main() {
             aspect: 1.4,
             rotation: 25 * math.pi / 180,
             fringe: 200,
+            softness: 0.7,
+            aberration: -0.4,
           ),
           reason: shape.choices[index].id,
         );
@@ -160,9 +172,16 @@ void main() {
           'highlightGain': 40,
           'highlightThreshold': 204,
           'highlightSaturation': 50,
+          'highlightPreserve': 30,
           'useLinearWorkingSpace': 1,
         }).light,
-        (gain: 40.0, threshold: 0.8, saturation: 0.5, linear: true),
+        (
+          gain: 40.0,
+          threshold: 0.8,
+          saturation: 0.5,
+          linear: true,
+          preserves: 0.3,
+        ),
       );
       expect(
         irisOf({
@@ -219,7 +238,8 @@ void main() {
       expect(effect.parameters['blurRadius']!.value, 0);
     });
 
-    test('begins with no highlight, read as stored', () {
+    test('begins with no highlight, read as stored, its edge hard and its '
+        'colours together', () {
       final effect = LayerEffect.defaults(
         id: const EffectId('lens'),
         kind: EffectKind.cameraLensBlur,
@@ -230,6 +250,9 @@ void main() {
             'highlightGain',
             'highlightThreshold',
             'highlightSaturation',
+            'highlightPreserve',
+            'irisSoftness',
+            'irisAberration',
             'useLinearWorkingSpace',
           ])
             id: effect.parameters[id]!.value,
@@ -238,6 +261,9 @@ void main() {
           'highlightGain': 0,
           'highlightThreshold': 255,
           'highlightSaturation': 0,
+          'highlightPreserve': 0,
+          'irisSoftness': 0,
+          'irisAberration': 0,
           'useLinearWorkingSpace': 0,
         },
       );

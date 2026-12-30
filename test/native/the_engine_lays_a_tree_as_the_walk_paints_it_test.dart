@@ -955,6 +955,30 @@ void main() {
     });
   }
 
+  // 🗣️a-tamaboke-is-made-with-the-lens-blur-Q1 a (유저 2026-12-30): each of
+  // the lens's three new values reaches the engine as itself. A blue's rim is
+  // below 0, where no edge is soft and no colour kept; and a colour kept
+  // where no light is brighter than white is the picture as it was.
+  test("a lens's soft edge, its rim of colour and the colour it keeps are "
+      'each its own', () async {
+    Future<Uint8List> through(Map<String, double> values) => laidApart([
+      row(1, effects: [lens(light: values)]),
+    ], clear);
+    const lit = <String, double>{'highlightGain': 60, 'highlightThreshold': 0};
+    final plain = await through(const {});
+    final soft = await through(const {'irisSoftness': 100});
+    final parted = await through(const {'irisAberration': -100});
+
+    expect(soft, isNot(equals(plain)));
+    expect(parted, isNot(equals(plain)));
+    expect(parted, isNot(equals(await through(const {'irisAberration': 100}))));
+    expect(await through(const {'highlightPreserve': 100}), equals(plain));
+    expect(
+      await through(const {...lit, 'highlightPreserve': 100}),
+      isNot(equals(await through(lit))),
+    );
+  });
+
   // 🗣️pasteboard-blur-cut-at-row-extent-Q1 (유저 2026-11-08): 「행 범위에 그
   // 행의 번짐을 넣는다」 — a row stands for as far as its chain spreads
   // (`extentWithItsReach`), so clear tiles stored round it to the end of

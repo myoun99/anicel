@@ -3458,6 +3458,14 @@ enum EffectKind {
   /// 🗣️I-132-Q23 a: 「꺼도 맵으로 읽는다」 — its row's eye does not hide it.
   /// 🗣️I-132-Q24 b: 「넣는다 — 화면에 보이는 그대로」 — its opacity is in
   /// what is read.
+  ///
+  /// 🗣️a-tamaboke-is-made-with-the-lens-blur-Q1 a (유저 2026-12-30: 「프리셋 ·
+  /// 둘레의 색 · 가장자리의 부드러움 · 밝은 빛의 색 지키기」): what a lamp out of
+  /// focus shows, which AE's has no item for — how soft its circle's edge is,
+  /// the rim of colour round it (Chromatic Aberration, Nuke's Bokeh's word:
+  /// the red's circle the largest past 0, the blue's below it), and how much
+  /// of its colour light brighter than white keeps, which else is white as a
+  /// photograph has it. Each begins at 0, the blur as it was before them.
   cameraLensBlur(
     'cameraLensBlur',
     label: 'Camera Lens Blur',
@@ -3514,6 +3522,20 @@ enum EffectKind {
         minimum: 0,
         maximum: 500,
       ),
+      EffectParameterSpec(
+        id: 'irisSoftness',
+        label: 'Edge Softness',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'irisAberration',
+        label: 'Chromatic Aberration',
+        defaultValue: 0,
+        minimum: -100,
+        maximum: 100,
+      ),
       EffectParameterSpec.layer(id: 'blurMapLayer', label: 'Blur Map Layer'),
       EffectParameterSpec.choice(
         id: 'blurMapChannel',
@@ -3551,6 +3573,13 @@ enum EffectKind {
       EffectParameterSpec(
         id: 'highlightSaturation',
         label: 'Highlight Saturation',
+        defaultValue: 0,
+        minimum: 0,
+        maximum: 100,
+      ),
+      EffectParameterSpec(
+        id: 'highlightPreserve',
+        label: 'Preserve Highlight Color',
         defaultValue: 0,
         minimum: 0,
         maximum: 100,

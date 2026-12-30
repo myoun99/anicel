@@ -145,8 +145,8 @@ fn light_read(pixel: vec4<u32>, light: Light) -> vec4<u32> {
 // holds no channel past its alpha, and is stored as every blur stores it
 // (blend_pack8_premultiplied); in linear light each straight channel is put
 // back through sRGB's curve.
-fn light_stored(gathered: vec4<u32>, light: Light) -> u32 {
-  let covered = light_covered(gathered);
+fn light_stored(gathered: vec4<u32>, light: Light, preserves: u32) -> u32 {
+  let covered = light_covered(gathered, preserves);
   let alpha = covered.w;
   if (light.linear == 0u) {
     return blend_pack8_premultiplied(covered);
@@ -164,22 +164,34 @@ fn light_stored(gathered: vec4<u32>, light: Light) -> u32 {
 }
 
 // What a lens blur gathered as light_stored covers it, premultiplied on the
-// 16-bit scale: no channel past its alpha.
-fn light_covered(gathered: vec4<u32>) -> vec4<u32> {
+// 16-bit scale: no channel past its alpha. Light brighter than white is
+// white where `preserves` is none, each channel cut there by itself, as a
+// photograph has it; at all of it (65536) its channels come down together
+// till the brightest is white, so its colour is what it was — and so much of
+// the way between.
+fn light_covered(gathered: vec4<u32>, preserves: u32) -> vec4<u32> {
   let brightest = max(gathered.x, max(gathered.y, gathered.z));
   let alpha = min(max(gathered.w, brightest), 65535u);
   // Past white a channel is cut to it: in linear light the division's bound
   // below — no byte tells it from its absence, the curve and
   // blend_pack8_premultiplied stopping at white too (gather mutant l5, 11-05).
-  return vec4<u32>(min(gathered.xyz, vec3<u32>(alpha)), alpha);
+  var cut = min(gathered.xyz, vec3<u32>(alpha));
+  if (preserves > 0u && brightest > 65535u) {
+    for (var c = 0u; c < 3u; c++) {
+      let kept = wide_divr(wide_mul_u32(gathered[c], 65535u), Wide(brightest, 0u), 16u);
+      // Never past what is cut: under 2^16, so the product is a word's.
+      cut[c] = cut[c] - (((cut[c] - kept) * preserves + 32768u) >> 16u);
+    }
+  }
+  return vec4<u32>(cut, alpha);
 }
 
 // What a lens blur gathered as it hands it on unrounded (I-226 ①): covered
 // as light_stored covers it, premultiplied on the 16-bit scale — in linear
 // light each straight channel back through sRGB's curve on that scale
 // (light_unlinear).
-fn light_handed(gathered: vec4<u32>, light: Light) -> vec4<u32> {
-  let covered = light_covered(gathered);
+fn light_handed(gathered: vec4<u32>, light: Light, preserves: u32) -> vec4<u32> {
+  let covered = light_covered(gathered, preserves);
   if (light.linear == 0u || covered.w == 0u) {
     return covered;
   }

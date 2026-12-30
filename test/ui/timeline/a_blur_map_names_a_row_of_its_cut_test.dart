@@ -25,13 +25,13 @@ void main() {
       Layer(id: LayerId(id), name: name, frames: const []);
 
   group('the effect', () {
-    test('its blur map\'s lanes stand after the fringe, in the help\'s '
+    test('its blur map\'s lanes stand after the iris\'s own, in the help\'s '
         'order: the layer, its channel, the focal distance, the inversion', () {
       final ids = [
         for (final spec in EffectKind.cameraLensBlur.parameters) spec.id,
       ];
-      final fringe = ids.indexOf('irisDiffractionFringe');
-      expect(ids.sublist(fringe + 1, fringe + 5), [
+      final last = ids.indexOf('irisAberration');
+      expect(ids.sublist(last + 1, last + 5), [
         map,
         'blurMapChannel',
         'blurFocalDistance',
