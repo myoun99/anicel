@@ -765,6 +765,73 @@ void main() {
       expect((made.single.textures.single as _ATexture).gone, isTrue);
     });
 
+    // 🔬Galaxy Tab 2026-12-30, 21 strokes with a cursor over the canvas: each
+    // step turned back asked for a frame of the app's — 178 that drew nothing
+    // new, on the GPU the next steps waited for.
+    testWidgets('🎯a step that waits for the compositor alone asks for no '
+        'frame of the app\'s, and is drawn as soon as a surface is let go of — '
+        'one that waits for Flutter asks for them', (tester) async {
+      final own = madeFor(3);
+      final screen = await anAppsScreen(tester, own);
+      final asked = <bool>[];
+      screen.putUp = ({required behind}) => asked.add(behind);
+      final up = drawnBy(screen, beneath: _placeAt(0, 0));
+      await goesUp(tester, screen, _placeAt(0, 0));
+      await tester.pumpAndSettle();
+      expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
+      asked.clear();
+
+      final read = {...own.surfaces};
+      addTearDown(() => GpuSurface.debugUnreadBeneath = null);
+      GpuSurface.debugUnreadBeneath = (surface) =>
+          read.contains(surface) ? 1 : 0;
+      GpuSurface? drawnOn;
+      void step() => screen.present(
+        (next) => drawnOn = next,
+        beneath: _placeAt(1, 0),
+      );
+      step();
+      expect(drawnOn, isNull, reason: '⛔premise: turned back');
+      // The clock goes on, and no frame with it.
+      Future<void> goesOn() => tester.binding.delayed(
+        const Duration(milliseconds: 5),
+      );
+      await goesOn();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(asked, isEmpty);
+      final letGoOf = own.surfaces.lastWhere((one) => !identical(one, up));
+      read.remove(letGoOf);
+      await goesOn();
+      expect(asked, [true], reason: 'told once');
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      step();
+      expect(drawnOn, same(letGoOf));
+      await goesUp(tester, screen, _placeAt(1, 0));
+      await tester.pumpAndSettle();
+
+      // Flutter's to read yet, a frame may bring that.
+      for (final texture in own.textures) {
+        (texture as _ATexture).unread = 1;
+      }
+      read.clear();
+      drawnOn = null;
+      step();
+      expect(drawnOn, isNull, reason: '⛔premise: turned back');
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      for (final texture in own.textures) {
+        (texture as _ATexture).unread = 0;
+      }
+      asked.clear();
+      await tester.pump();
+      expect(asked, [true]);
+
+      // Let go of while it waits, it looks no more.
+      read.addAll(own.surfaces);
+      step();
+      unawaited(screen.free());
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('one more that is made once the screen is let go of goes '
         'too, and one refused leaves the screen with those it has', (
       tester,
