@@ -2906,6 +2906,7 @@ class _RenderFrameScreen extends RenderBox
   Future<void> _takeAStill() async {
     final paper = _paper!;
     final from = _drawnFor(_cornerOn(_shownThrough.texture!));
+    final changes = paper._changes;
     _takesAStill = true;
     _PaperStill? still;
     try {
@@ -2917,6 +2918,10 @@ class _RenderFrameScreen extends RenderBox
     }
     final texture = _shownThrough.texture;
     if (still == null) {
+      if (attached && paper._changes != changes) {
+        // It changed as it was taken, and nothing else begins a rest.
+        _goesBeneathOnceItRests();
+      }
       return;
     }
     if (!attached ||
