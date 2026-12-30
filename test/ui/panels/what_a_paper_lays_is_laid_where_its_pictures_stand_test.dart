@@ -144,15 +144,33 @@ void main() {
       );
       return Rect.fromPoints(Offset(from.x, from.y), Offset(to.x, to.y));
     }
+    // A cell's boxes take their presses in parts, one under another — the
+    // cut's name over its number, each line of the dialogue, the panel's
+    // length and the cut's — so a press spans a box of a cell and is inside
+    // it.
+    Matcher spansAndIsInside(Rect box) => isA<Rect>()
+        .having((tap) => tap.left, 'left', moreOrLessEquals(box.left))
+        .having((tap) => tap.right, 'right', moreOrLessEquals(box.right))
+        .having((tap) => tap.top, 'top', greaterThan(box.top - 0.001))
+        .having((tap) => tap.bottom, 'bottom', lessThan(box.bottom + 0.001));
     var tapped = 0;
     for (var index = 0; index < pages.evaluate().length; index += 1) {
       final page = tester.widget<ConteBookPage>(pages.at(index));
+      final metrics = page.page.metrics;
       final standing = [
-        for (final cell in page.page.cells) ...[
-          through(page.views.shown, cell.pictureRect),
-          through(page.views.shown, cell.rowEnds(page.page.metrics).cut),
-          through(page.views.shown, cell.rowEnds(page.page.metrics).time),
-        ],
+        for (final cell in page.page.cells)
+          for (final box in [
+            cell.pictureRect,
+            cell.rowEnds(metrics).cut,
+            cell.rowEnds(metrics).time,
+            Rect.fromLTRB(
+              cell.dialogueRect.left,
+              metrics.rowTop(cell.rowOnPage),
+              cell.dialogueRect.right,
+              metrics.rowTop(cell.rowOnPage + cell.rowSpan),
+            ),
+          ])
+            through(page.views.shown, box),
       ];
       for (final tap in tester.widgetList<Positioned>(
         find.descendant(
@@ -166,9 +184,10 @@ void main() {
         ),
       )) {
         tapped += 1;
-        expect(standing, contains(
+        expect(
           Rect.fromLTWH(tap.left!, tap.top!, tap.width!, tap.height!),
-        ));
+          anyOf([for (final box in standing) spansAndIsInside(box)]),
+        );
       }
     }
     expect(tapped, isPositive, reason: '⛔premise: a cell takes taps');
