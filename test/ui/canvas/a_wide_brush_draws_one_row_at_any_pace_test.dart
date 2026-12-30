@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
 
 import '../../helpers/a_pen_on_the_canvas.dart';
@@ -26,5 +28,28 @@ void main() {
         expect(x, closeTo(10 + i * 12, 1e-3), reason: 'told every $pace');
       }
     }
+  });
+
+  testWidgets('a line that goes off the pasteboard and comes back in '
+      'elsewhere opens anew there: nothing stands between', (tester) async {
+    const size = CanvasSize(width: 200, height: 40);
+    final wall = BitmapSurface(canvasSize: size, tileSize: 128).pasteboard;
+    final right = wall.rect.right;
+    final drawn = await drawWithPen(
+      tester,
+      [
+        const Offset(10, 5),
+        Offset(right + 50, 5),
+        Offset(right + 50, 35),
+        const Offset(10, 35),
+      ],
+      stabilization: null,
+      spacing: 1,
+    );
+    final stands = [for (final dab in drawn.committed) dab.center];
+    expect({for (final at in stands) at.y}, {5.0, 35.0});
+    final back = stands.where((at) => at.y == 35).toList();
+    expect(back.first.x, closeTo(right, 0.01), reason: 'where it came in');
+    expect(back, hasLength(1 + (right - 10) ~/ 4));
   });
 }
