@@ -434,8 +434,8 @@ void main() {
               from: 'a',
               to: 'b',
               frame: frame,
+              rect: rect,
             ),
-            rect: rect,
           ) ==
           'b',
     };
@@ -584,8 +584,8 @@ void main() {
             frame: frameOfRows([
               runOf(key, drew, told),
             ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+            rect: rect,
           ),
-          rect: rect,
         ),
         'b',
       );
@@ -644,8 +644,8 @@ void main() {
                 cel(5, marked: (-20, 10, 40, 50), over: const [-1, 0]),
               ),
             ),
+            rect: rect,
           ),
-          rect: rect,
         ),
         'b',
       );
@@ -691,8 +691,8 @@ void main() {
             frame: frameOfRows([
               runOf(key, runner, told),
             ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+            rect: rect,
           ),
-          rect: rect,
         ),
         'b',
       );
@@ -731,9 +731,9 @@ void main() {
             frame: frameOfRows([
               runOf(key, runner, told),
             ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+            rect: rect,
           );
         },
-        rect: rect,
       );
       expect(rounds, 2, reason: '⛔premise: a round met the step, one ran it');
       expect(went, 'b');
