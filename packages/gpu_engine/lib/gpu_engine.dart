@@ -6584,6 +6584,14 @@ class GpuReadout implements _OfAnEngine {
   @visibleForTesting
   static void Function()? debugBeforeMapping;
 
+  /// Where its bytes lie, one after another, once it is mapped: for what
+  /// copies them itself — a movie's encoder — while this is not freed. One
+  /// whose wait was refused ([mapping]) throws by why.
+  Pointer<Uint8> get lies {
+    final at = rust.readoutLies(_readout);
+    return at == nullptr ? throw GpuRefused(_lastError()) : at;
+  }
+
   /// Copies [rows] rows of [rowBytes] — the first at [offset], each
   /// [stride] from the last — into [dst], each [dstStride] from the last.
   /// It is mapped, and the rows end within its [bytes]; one whose wait was
@@ -6633,6 +6641,10 @@ final class GpuMapped {
   /// The bytes its writer takes ([GpuReadout.bytes]).
   final int bytes;
 
+  /// Test seam: how many times this isolate has copied one out.
+  @visibleForTesting
+  static int debugCopied = 0;
+
   /// All of them, as they lie ([GpuReadout.copy]).
   Uint8List copy() => copyRows(stride: bytes, rowBytes: bytes, rows: 1);
 
@@ -6650,6 +6662,7 @@ final class GpuMapped {
     required int rowBytes,
     required int rows,
   }) {
+    debugCopied += 1;
     final copied = _readWhole(
       rowBytes * rows,
       (into) => rust.readoutRows(

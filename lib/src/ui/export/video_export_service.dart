@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' show Pointer, Uint8;
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:gpu_engine/gpu_engine.dart' show GpuExport, GpuShown;
+import 'package:gpu_engine/gpu_engine.dart'
+    show GpuExport, GpuReadout, GpuShown;
 import 'package:image/image.dart' as img;
 
 import '../../core/on_a_worker.dart';
@@ -620,6 +622,9 @@ class _FramePixels<T extends Object> {
   GpuShown? _frame;
   Future<T>? _pixels;
 
+  /// What was read of the frame last asked for; none before the first.
+  Future<T>? get last => _pixels;
+
   /// What [_read] reads of [frame], asked for as this returns — and [frame]
   /// is known from here on, to know the next frame by. By its identity
   /// alone: it is its maker's, and nothing here reads it again or lets go
@@ -662,12 +667,19 @@ abstract interface class _FrameSink {
   Future<String> abandon();
 }
 
-/// What an OS-encoder run reads of a frame ([_FramePixels]) and how it
-/// hands that to the writer.
+/// What an OS-encoder run reads of a frame ([_FramePixels]) and how the
+/// writer takes that from where it lies.
 typedef _EncoderFeed = ({
-  _FramePixels<Uint8List> pixels,
-  Future<bool> Function(Uint8List bytes) write,
+  _FramePixels<GpuReadout> pixels,
+  Future<bool> Function(Pointer<Uint8> lies) write,
 });
+
+/// [readout], once it is mapped — or refused, which it says as its bytes are
+/// asked for ([GpuReadout.lies]).
+Future<GpuReadout> _mapped(GpuReadout readout) async {
+  await readout.mapping();
+  return readout;
+}
 
 /// The A/V feed of one OS-encoder run: how many video frames have gone
 /// in, and how much audio the timeline owes for them.
@@ -705,10 +717,17 @@ class _OsEncoderFeed implements _FrameSink {
   /// engine's NV12 where the writer takes it ([QaVideoEncoder.nv12Frame] —
   /// every H.26x writer, gpu-export-path ⑶), and otherwise the frame's own
   /// premultiplied rows, which the writer converts itself (ProRes).
+  ///
+  /// 🚨THE WRITER COPIES THEM FROM WHERE THE ENGINE MAPPED THEM, and nothing
+  /// else copies them. ↩️They were copied out of the engine into a list,
+  /// and out of the list for the writer to copy: 🔬4 to 5.5 ms of a frame's
+  /// 8, on the isolate the window is drawn on (2340×1654 to an MP4, the
+  /// Surface, release, 2026-12-30 — card a-movie-waits-for-each-frames-
+  /// write-before-it-makes-the-next).
   late final _EncoderFeed _feed = switch (encoder.nv12Frame) {
     null => (
-      pixels: _FramePixels((frame) => frame.export.read(frame).take()),
-      write: (bytes) => encoder.writeFrame(bytes, leaveOff: isCancelled),
+      pixels: _FramePixels((frame) => _mapped(frame.export.read(frame))),
+      write: (lies) => encoder.writeFrame(lies, leaveOff: isCancelled),
     ),
     (:final width, :final height) => _nv12Feed(width, height),
   };
@@ -719,21 +738,26 @@ class _OsEncoderFeed implements _FrameSink {
     final stride = GpuExport.nv12RowBytes(width);
     return (
       pixels: _FramePixels(
-        (frame) => frame.export
-            .nv12(
-              frame,
-              frame.width,
-              frame.height,
-              frameWidth: width,
-              frameHeight: height,
-              stride: stride,
-            )
-            .take(),
+        (frame) => _mapped(
+          frame.export.nv12(
+            frame,
+            frame.width,
+            frame.height,
+            frameWidth: width,
+            frameHeight: height,
+            stride: stride,
+          ),
+        ),
       ),
-      write: (bytes) =>
-          encoder.writeNv12(bytes, stride: stride, leaveOff: isCancelled),
+      write: (lies) =>
+          encoder.writeNv12At(lies, stride: stride, leaveOff: isCancelled),
     );
   }
+
+  /// The picture the encoder was last handed: kept, as the next frame may
+  /// be it again ([_FramePixels]), till one that is not is written or the
+  /// run is over ([_letGo]).
+  GpuReadout? _in;
 
   /// Writes [frame] and the audio that now owes for it. False means the
   /// encoder refused something and the run is over.
@@ -743,12 +767,16 @@ class _OsEncoderFeed implements _FrameSink {
     return () async => _write(await pixels);
   }
 
-  Future<bool> _write(Uint8List pixels) async {
+  Future<bool> _write(GpuReadout picture) async {
+    if (!identical(picture, _in)) {
+      _in?.free();
+      _in = picture;
+    }
     // Before the first frame, and so before any of its sound.
     if (written == 0 && !await _fillTheLead()) {
       return false;
     }
-    if (!await _feed.write(pixels)) {
+    if (!await _feed.write(picture.lies)) {
       return false;
     }
     written += 1;
@@ -772,10 +800,24 @@ class _OsEncoderFeed implements _FrameSink {
         await encoder.writeLead(lead, lead.length ~/ reader.channels);
   }
 
+  /// Frees what is mapped still: the picture last written, and one asked
+  /// for behind it that never was — Cancel was heard, or the run went on it.
+  void _letGo() {
+    _in?.free();
+    unawaited(
+      _feed.pixels.last?.then((asked) {
+        if (!identical(asked, _in)) {
+          asked.free();
+        }
+      }),
+    );
+  }
+
   /// A CANCELLED run finalizes a playable partial — the pipe path's
   /// behavior, kept.
   @override
   Future<void> finish({required bool cancelled}) async {
+    _letGo();
     if (!await encoder.finish() && !cancelled) {
       final detail = encoder.lastError;
       throw VideoExportException(
@@ -787,6 +829,7 @@ class _OsEncoderFeed implements _FrameSink {
   /// A failed feed aborts the file.
   @override
   Future<String> abandon() async {
+    _letGo();
     final detail = encoder.lastError;
     encoder.abort();
     return detail.isEmpty ? 'video export: the OS encoder failed' : detail;

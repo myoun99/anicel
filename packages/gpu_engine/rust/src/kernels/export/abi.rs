@@ -884,6 +884,21 @@ pub unsafe extern "C" fn gpu_engine_readout_rows(
     unsafe { readout.rows(Rows { offset, stride, row_bytes, rows }, dst, dst_stride) }.is_some()
 }
 
+/// Where the mapped bytes of `readout` lie, one after another, for what
+/// copies them itself — a movie's encoder — while the readout is not freed.
+/// Null where it is not mapped; see the last error.
+///
+/// # Safety
+/// `readout` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_readout_lies(readout: *const Readout) -> *const u8 {
+    // SAFETY: see the function's contract.
+    let readout = unsafe { &*readout };
+    // The bytes stay mapped past this look at them: a buffer is unmapped as
+    // its readout goes ([`Readout`]'s drop), or with the buffer itself.
+    readout.view().map_or(std::ptr::null(), |view| view.as_ptr())
+}
+
 /// Rows of a readout: `rows` of `row_bytes`, the first at `offset` and
 /// each `stride` from the last.
 #[derive(Clone, Copy)]
@@ -977,10 +992,18 @@ impl Readout {
         }
     }
 
+    /// All the bytes mapped; fails by why there are none.
+    fn view(&self) -> Option<wgpu::BufferView> {
+        match self.mapped()?.get_mapped_range(..) {
+            Ok(view) => Some(view),
+            Err(error) => fail(format!("get_mapped_range: {error}")),
+        }
+    }
+
     /// # Safety
     /// `dst` holds (`rows.rows` − 1) × `dst_stride` + `rows.row_bytes`.
     unsafe fn rows(&self, rows: Rows, dst: *mut u8, dst_stride: u64) -> Option<()> {
-        let mapped = self.mapped()?;
+        self.mapped()?;
         let Rows { offset, stride, row_bytes, rows: count } = rows;
         if rows.end().is_none_or(|end| end > self.bytes) {
             return fail(format!(
@@ -988,10 +1011,7 @@ impl Readout {
                 self.bytes
             ));
         }
-        let view = match mapped.get_mapped_range(..) {
-            Ok(view) => view,
-            Err(error) => return fail(format!("get_mapped_range: {error}")),
-        };
+        let view = self.view()?;
         for row in 0..count {
             let from = (offset + row * stride) as usize;
             let source = &view[from..from + row_bytes as usize];
