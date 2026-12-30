@@ -24,6 +24,7 @@ import 'layer_mark.dart';
 import 'layer_process.dart';
 import 'media_reference.dart';
 import 'non_negative_index_map.dart';
+import 'property_track.dart' show RowOfNumbersEdit;
 import 'rows_of_numbers.dart';
 import 'se_name_tag.dart';
 import 'se_sound.dart';

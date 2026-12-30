@@ -15,6 +15,17 @@ typedef KeyValueParts<T> = ({
 /// opacity and scale are per cents in an expression too.
 typedef RowNumbers<T> = ({KeyValueSpace<T> space, KeyValueParts<T> parts});
 
+/// What is done to a row of numbers met at [lane]: the row to stand there.
+/// [rest] is what it is with no key, null where its holder does not say.
+typedef RowOfNumbersEdit =
+    PropertyTrack<T> Function<T extends Object>(
+      String lane,
+      PropertyTrack<T> row, {
+      required T? rest,
+      required RowNumbers<T> numbers,
+      int firstPart,
+    });
+
 /// THE EXPRESSION A ROW'S VALUE GOES BY, over what its keys say
 /// ([PropertyTrack.resolveAtTime]).
 ///

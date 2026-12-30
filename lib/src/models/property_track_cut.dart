@@ -7,7 +7,6 @@ import 'canvas_point.dart';
 import 'key_path_walk.dart' show keyPathHandle;
 import 'drawn_value.dart';
 import 'property_track.dart';
-import 'rows_of_numbers.dart' show RowOfNumbersEdit;
 import 'transform_track.dart'
     show
         argbKeySpace,

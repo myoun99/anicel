@@ -56,17 +56,6 @@ List<double> _placeApart(CanvasPoint value) => [value.x, value.y];
 CanvasPoint _placeTogether(List<double> parts) =>
     CanvasPoint(x: parts[0], y: parts[1]);
 
-/// What is done to a row of numbers met at [lane]: the row to stand there.
-/// [rest] is what it is with no key, null where its holder does not say.
-typedef RowOfNumbersEdit =
-    PropertyTrack<T> Function<T extends Object>(
-      String lane,
-      PropertyTrack<T> row, {
-      required T? rest,
-      required RowNumbers<T> numbers,
-      int firstPart,
-    });
-
 /// The edit that calls the rows expressions ask for in other layers by what
 /// [rowOf] says those layers are now — a copy's. One it answers null for
 /// keeps its name, and is not there.
