@@ -254,6 +254,7 @@ void main() {
       '—',
       'add-app-preset-transmittedLight',
       'add-app-preset-diffusion',
+      'add-app-preset-bokeh',
       'add-app-preset-evening',
       'add-app-preset-night',
       'add-app-preset-underwater',
