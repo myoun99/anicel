@@ -305,12 +305,12 @@ struct Refused {
 impl Refused {
     /// Gone by its driver's word, where the driver has one and nothing
     /// said it before ([`Refusals::asks`]). Why it took it is
-    /// [`Engine::went_by`]'s to say.
+    /// [`Refusals::went_by`]'s to say.
     fn ask_the_driver(&mut self) {
         if self.gone.is_some() {
             return;
         }
-        if self.driver.as_ref().is_some_and(|took| took()) {
+        if self.driver.as_ref().is_some_and(|took| took().is_some()) {
             self.gone = Some("its driver took it".to_string());
         }
     }
@@ -389,6 +389,26 @@ impl Refusals {
     /// an allocation its backend refused, and said so ([`OUT_OF_MEMORY`]).
     fn gone_for_memory(&self) -> bool {
         self.kept().gone.as_deref().is_some_and(|why| why.ends_with(OUT_OF_MEMORY))
+    }
+
+    /// Why the device went, as far as anything says (`platform::WENT_*`):
+    /// wgpu, of one it gave up for want of memory; else its driver, of one
+    /// it took ([`Self::asks`]).
+    ///
+    /// 🚨ASKED OF NO THREAD OF THE ENGINE'S: the app asks as it writes
+    /// down a refusal, when the engine is at its latest. ↩️Till 2026-12-30
+    /// it was a body on the engine's thread, for wgpu's device: 🔬an
+    /// Android with no GPU of its own (the emulator, its Vulkan on a CPU
+    /// all in use), a job refused past the 30 s with a compile 30 s under
+    /// way, and this, asked to write that down, waited 30 s more behind a
+    /// body, was taken back, and the engine was taken for gone by it
+    /// ([`EngineThread::run_lent_within`]) — it went on, and the compile
+    /// came (card the-android-app-died-as-it-made-its-fill-kernels).
+    fn went_by(&self) -> u32 {
+        if self.gone_for_memory() {
+            return platform::WENT_BY_MEMORY;
+        }
+        self.kept().driver.as_ref().and_then(|took| took()).unwrap_or(platform::WENT_UNSAID)
     }
 
     /// The error noted and not yet told, if any.
@@ -1512,16 +1532,6 @@ impl Engine {
     /// engine is of use again.
     pub(crate) fn gone(&self) -> bool {
         self.refusals.gone()
-    }
-
-    /// Why the device went, as far as anything says (`platform::WENT_*`):
-    /// wgpu, of one it gave up for want of memory; else the platform, of
-    /// one its driver took ([`platform::device_went_by`]).
-    pub(crate) fn went_by(&self) -> u32 {
-        if self.refusals.gone_for_memory() {
-            return platform::WENT_BY_MEMORY;
-        }
-        platform::device_went_by(self.device())
     }
 
     /// The device — a thread of the engine's has it in hand, and no other:
@@ -4475,7 +4485,7 @@ pub unsafe extern "C" fn gpu_engine_gone(engine: *const Engine) -> bool {
 
 /// Why `engine`'s device went, as far as anything says — one of
 /// `platform::WENT_*`, unsaid where nothing does and while the device is
-/// there ([`Engine::went_by`]): what the app tells the person of a device
+/// there ([`Refusals::went_by`]): what the app tells the person of a device
 /// it has opened another in place of.
 ///
 /// # Safety
@@ -4484,8 +4494,7 @@ pub unsafe extern "C" fn gpu_engine_gone(engine: *const Engine) -> bool {
 pub unsafe extern "C" fn gpu_engine_went_by(engine: *const Engine) -> u32 {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    // Unanswered, nothing says why.
-    engine.on_thread(|| Some(engine.went_by())).unwrap_or(platform::WENT_UNSAID)
+    engine.refusals.went_by()
 }
 
 /// How many waits on `engine` passed their limit with its device standing
@@ -7098,6 +7107,22 @@ mod tests {
         }
     }
 
+    // Why its device went is answered with the engine's thread standing in a
+    // body: the app asks as it writes down a refusal, when a body may stand
+    // there long (`Refusals::went_by` has what it came to).
+    #[test]
+    fn why_a_device_went_is_answered_behind_a_body_that_stands() {
+        use super::{gpu_engine_stand_hold, gpu_engine_stand_let, gpu_engine_went_by};
+        let engine = first_engine();
+        // SAFETY: the engine is live, and the stand its own, let go of once.
+        let (went, stood) = unsafe {
+            let stand = gpu_engine_stand_hold(engine);
+            (gpu_engine_went_by(engine), gpu_engine_stand_let(stand))
+        };
+        assert_eq!(went, crate::platform::WENT_UNSAID);
+        assert!(stood, "it waited the stand out");
+    }
+
     // A device wgpu gave up for want of memory went by that, whatever the
     // platform says of it — wgpu's word for it read as wgpu says it — and
     // one lost by any other word did not. The test seam's is that word.
@@ -7174,18 +7199,21 @@ mod tests {
     #[test]
     fn a_device_its_driver_took_is_gone_to_whoever_asks() {
         use super::Refusals;
+        use crate::platform::{WENT_BY_MEMORY, WENT_BY_RESET, WENT_UNSAID};
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
         // What the driver says: that the device stands, then that it took it.
         let took = Arc::new(AtomicBool::new(false));
         let refusals = Refusals::default();
         let says = took.clone();
-        refusals.asks(Box::new(move || says.load(Ordering::SeqCst)));
+        refusals.asks(Box::new(move || says.load(Ordering::SeqCst).then_some(WENT_BY_RESET)));
         assert!(!refusals.gone(), "a device that stands");
+        assert_eq!(refusals.went_by(), WENT_UNSAID, "a device that stands");
         assert_eq!(refusals.told(), Some(()));
 
         took.store(true, Ordering::SeqCst);
         assert!(refusals.gone(), "asked: no wait, no word of wgpu's");
+        assert_eq!(refusals.went_by(), WENT_BY_RESET, "its driver's word");
         assert_eq!(refusals.told(), None);
         let gone = "the graphics device is gone: its driver took it";
         assert_eq!(last_error(), gone);
@@ -7193,17 +7221,25 @@ mod tests {
         // As a wait ends, no one having asked before it: the job under
         // way as the driver took the device does not come back done.
         let waited = Refusals::default();
-        waited.asks(Box::new(|| true));
+        waited.asks(Box::new(|| Some(WENT_BY_RESET)));
         assert_eq!(waited.told(), None);
         assert_eq!(last_error(), gone);
 
         let lost = Refusals::default();
-        lost.asks(Box::new(|| true));
+        lost.asks(Box::new(|| Some(WENT_BY_RESET)));
         lost.lose("Unknown lost".into());
+        assert_eq!(lost.went_by(), WENT_BY_RESET);
         assert_eq!(lost.told(), None);
         assert_eq!(last_error(), "the graphics device is gone: Unknown lost", "wgpu's, said first");
 
         assert!(!Refusals::default().gone(), "one that asks no driver");
+        assert_eq!(Refusals::default().went_by(), WENT_UNSAID, "one that asks no driver");
+
+        // Its driver took it too, and wgpu had given it up for memory.
+        let spent = Refusals::default();
+        spent.asks(Box::new(|| Some(WENT_BY_RESET)));
+        spent.lose(format!("Unknown {}", wgpu::hal::DeviceError::OutOfMemory));
+        assert_eq!(spent.went_by(), WENT_BY_MEMORY);
     }
 
     // A wait past its limit on a device its driver took fails as every
@@ -7231,7 +7267,7 @@ mod tests {
         assert_eq!(stands.late(), 2);
 
         let taken = Refusals::default();
-        taken.asks(Box::new(|| true));
+        taken.asks(Box::new(|| Some(crate::platform::WENT_BY_RESET)));
         let (_keep, poll) = in_the_driver();
         assert_eq!(poll.within(Duration::ZERO, &taken), None);
         assert_eq!(last_error(), "the graphics device is gone: its driver took it");

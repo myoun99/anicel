@@ -83,7 +83,7 @@ pub(crate) use self::unsignalled::{Signal, signalled};
 #[cfg(windows)]
 pub(crate) use self::windows::{AskedAnywhere, Signal, signalled};
 pub(crate) use native::{
-    adapter_luid, asking_the_driver_of, buffer_apart, device_went_by, video_memory, views_held,
+    adapter_luid, asking_the_driver_of, buffer_apart, video_memory, views_held,
 };
 
 use std::ffi::c_void;
@@ -358,8 +358,8 @@ pub(crate) fn within_budget(used: u64, budget: Option<u64>, grows: u64) -> bool 
 /// 장치가 왜 다시시작되었는지는 알수있게. 사용자는 앱 원인인지 다른건지
 /// 모르니까 어느정도는 투명하게. 물론 확실하게 모를 가능성 높으니 그 경우
 /// 가능성높은 원인을 알려주도록」 — so a cause is named only where something
-/// says it: the platform, of a device its driver took ([`device_went_by`]),
-/// or wgpu, of one it gave up itself (`Engine::went_by`). This one is
+/// says it: the platform, of a device its driver took ([`DriverAsked`]),
+/// or wgpu, of one it gave up itself (`Refusals::went_by`). This one is
 /// where nothing does.
 ///
 /// ⚠️The numbers are the ABI's: Dart names them in this order
@@ -377,9 +377,9 @@ pub const WENT_BY_RESET: u32 = 4;
 pub const WENT_BY_DRIVER: u32 = 5;
 
 /// What asks a device's driver whether it took the device
-/// ([`asking_the_driver_of`]) — waiting on nothing, from whatever thread
-/// asks. Why it did is [`device_went_by`]'s to say.
-pub(crate) type DriverAsked = Box<dyn Fn() -> bool + Send>;
+/// ([`asking_the_driver_of`]), and why where it did (`WENT_*`) — waiting
+/// on nothing, from whatever thread asks.
+pub(crate) type DriverAsked = Box<dyn Fn() -> Option<u32> + Send>;
 
 /// A texture kernels write — and, where the platform shares textures,
 /// Flutter shows.
