@@ -204,25 +204,27 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
       }
     }
     _painters.removeWhere((id, _) => !showing.contains(id));
-    return IgnorePointer(
-      child: Stack(
-        children: [
-          // Every photo under every ink (I-97), as no window shows where
-          // another does ([sheetInkWindowsShown]).
-          Positioned.fill(
-            child: PaperUnderInkBoundary(
-              paper: _under,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [?widget.paper, ...photos],
-              ),
+    return _laidUp(photos, inks);
+  }
+
+  /// The sheet: every photo under every ink (I-97), as no window shows
+  /// where another does ([sheetInkWindowsShown]).
+  Widget _laidUp(List<Widget> photos, List<Widget> inks) => IgnorePointer(
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: PaperUnderInkBoundary(
+            paper: _under,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [?widget.paper, ...photos],
             ),
           ),
-          ...inks,
-        ],
-      ),
-    );
-  }
+        ),
+        ...inks,
+      ],
+    ),
+  );
 
   /// Whether [window]'s ink may be seen beneath the window, with what lies
   /// under it in its frames ([PaperUnderInk]) — which a picture composited

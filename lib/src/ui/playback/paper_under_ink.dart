@@ -62,29 +62,17 @@ final class PaperUnderInk extends ChangeNotifier {
     if (right <= left || bottom <= top) {
       return null;
     }
-    final image = await box.picture(
-      Rect.fromLTRB(
-        left / devicePixelRatio,
-        top / devicePixelRatio,
-        right / devicePixelRatio,
-        bottom / devicePixelRatio,
+    final surface = await _read(
+      await box.picture(
+        Rect.fromLTRB(
+          left / devicePixelRatio,
+          top / devicePixelRatio,
+          right / devicePixelRatio,
+          bottom / devicePixelRatio,
+        ),
+        devicePixelRatio,
       ),
-      devicePixelRatio,
-    );
-    final ByteData? read;
-    final (across, down) = (image.width, image.height);
-    try {
-      read = await image.toByteData();
-    } finally {
-      image.dispose();
-    }
-    if (read == null || across < right - left || down < bottom - top) {
-      return null;
-    }
-    final surface = await _surfaceOf(
-      read.buffer.asUint32List(read.offsetInBytes),
-      across: across,
-      size: CanvasSize(width: right - left, height: bottom - top),
+      CanvasSize(width: right - left, height: bottom - top),
     );
     if (surface == null ||
         _changes != changes ||
@@ -109,6 +97,26 @@ final class PaperUnderInk extends ChangeNotifier {
       rethrow;
     }
     return still;
+  }
+
+  /// [picture]'s corner of [size], and [picture] let go of — null where it
+  /// is smaller, or none is read of it.
+  static Future<BitmapSurface?> _read(ui.Image picture, CanvasSize size) async {
+    final ByteData? read;
+    final (across, down) = (picture.width, picture.height);
+    try {
+      read = await picture.toByteData();
+    } finally {
+      picture.dispose();
+    }
+    if (read == null || across < size.width || down < size.height) {
+      return null;
+    }
+    return _surfaceOf(
+      read.buffer.asUint32List(read.offsetInBytes),
+      across: across,
+      size: size,
+    );
   }
 
   /// The pixels of [read], rows [across] wide, as a cel of [size] — null

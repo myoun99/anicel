@@ -3429,15 +3429,7 @@ class _RenderFrameScreen extends RenderBox
 
   void takeFrom(_FrameScreen screen) {
     _takeTheRows(screen);
-    final changed =
-        _takeTheOvers(screen.over) ||
-        !identical(screen.around, _around) ||
-        !identical(screen.shown, _shown) ||
-        !identical(screen.asItStands, _asItStands) ||
-        screen.ground != _ground ||
-        screen.floor != _floor ||
-        screen.cutAtCanvas != _cutAtCanvas ||
-        screen.devicePixelRatio != _devicePixelRatio;
+    final changed = _takeTheOvers(screen.over) || _isDrawnOtherwise(screen);
     final moved =
         !identical(screen.viewport, _viewportOrNull) ||
         screen.landing != _landing;
@@ -3447,6 +3439,10 @@ class _RenderFrameScreen extends RenderBox
     final placed = screen.placedOnPanel != _placedOnPanel;
     if (screen.devicePixelRatio != _devicePixelRatio) {
       markNeedsLayout();
+    }
+    if (shifted || placed || screen.devicePixelRatio != _devicePixelRatio) {
+      // Taken for where it stood, and for pixels as large.
+      _letGoOfTheStill();
     }
     _shown = screen.shown;
     _around = screen.around;
@@ -3465,13 +3461,6 @@ class _RenderFrameScreen extends RenderBox
     _placedOnPanel = screen.placedOnPanel;
     _takeTheOverlays(screen.overlays);
     _takeTheStand(screen.stood);
-    if (moved && screen.viewport != _viewport ||
-        shifted ||
-        placed ||
-        screen.devicePixelRatio != _devicePixelRatio) {
-      // Taken for where it stood.
-      _letGoOfTheStill();
-    }
     _takeThePaper(screen.paper);
     _together = screen.together;
     _seen.leftUp = screen.leftUp;
@@ -3502,6 +3491,16 @@ class _RenderFrameScreen extends RenderBox
     }
     _repaint = screen.repaint;
   }
+
+  /// Whether [screen] says otherwise what is drawn, wherever it is seen.
+  bool _isDrawnOtherwise(_FrameScreen screen) =>
+      !identical(screen.around, _around) ||
+      !identical(screen.shown, _shown) ||
+      !identical(screen.asItStands, _asItStands) ||
+      screen.ground != _ground ||
+      screen.floor != _floor ||
+      screen.cutAtCanvas != _cutAtCanvas ||
+      screen.devicePixelRatio != _devicePixelRatio;
 
   /// Takes [overlays] for the clock of what is drawn over the canvas.
   void _takeTheOverlays(PictureUpView? overlays) {
