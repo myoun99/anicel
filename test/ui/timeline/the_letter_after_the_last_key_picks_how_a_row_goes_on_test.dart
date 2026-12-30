@@ -25,6 +25,7 @@ import 'package:anicel/src/ui/timeline/number_lane.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
     show transformGroupHeaderLane;
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/project_scratch_folder.dart';
@@ -276,22 +277,28 @@ void main() {
           'open on the cell beside it', (tester) async {
         final session = await stoodElsewhere(tester);
         final at = tester.getCenter(letter('opacity'));
-        Set<String?> said() => {
-          for (final text in tester.widgetList<Text>(find.anyText())) text.data,
-        };
-        Future<Set<String?>> menuOf(Future<void> Function() press) async {
+        List<String> rows() => [
+          for (final row in tester.widgetList<PopupMenuItem<PanelFlyoutItem>>(
+            find.byType(PopupMenuItem<PanelFlyoutItem>),
+          ))
+            ?row.value?.keyValue,
+        ];
+        Future<List<String>> menuOf(Future<void> Function() press) async {
           await standElsewhere(tester, session);
           await press();
           await tester.pumpAndSettle();
-          expect(item('hold'), findsNothing);
-          final up = said();
+          final up = rows();
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await tester.pumpAndSettle();
-          return up.difference(said());
+          expect(rows(), isEmpty, reason: '⛔premise: it closed');
+          return up;
         }
 
-        Future<void> right(Offset where) =>
-            tester.tapAt(where, buttons: kSecondaryButton);
+        Future<void> right(Offset where) => tester.tapAt(
+          where,
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryButton,
+        );
         Future<void> held(Offset where) => tester.longPressAt(where);
 
         for (final press in [right, held]) {
