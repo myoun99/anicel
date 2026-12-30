@@ -1,3 +1,5 @@
+import 'dart:async' show scheduleMicrotask;
+
 import 'package:anicel/src/ui/hands_frames_keep_the_beat.dart';
 import 'package:anicel/src/ui/look_only_frames.dart';
 import 'package:anicel/src/ui/ui_scale_binding.dart';
@@ -81,6 +83,72 @@ void main() {
     expect(binding.drawnFrames, drawn);
   });
 
+  /// The timers a frame in a free beat is begun and drawn by.
+  Future<void> withinTheBeat(WidgetTester tester) =>
+      tester.binding.delayed(Duration.zero);
+
+  testWidgets('🚨a move just after a beat that found none is drawn at once, '
+      'and the beat after is asked for as any', (tester) async {
+    final shown = ValueNotifier<double>(0);
+    final hand = await pressOn(tester, shown, draws: true);
+    await hand.moveTo(const Offset(40, 20));
+    await tester.pump(vsync);
+    await tester.pump(vsync);
+    final drawn = binding.drawnFrames;
+    final at = binding.currentSystemFrameTimeStamp;
+
+    await hand.moveTo(const Offset(41, 20));
+    await hand.moveTo(const Offset(42, 20));
+    await withinTheBeat(tester);
+
+    expect(binding.drawnFrames, drawn + 1);
+    expect(find.text('42.0'), findsOneWidget);
+    expect(binding.currentSystemFrameTimeStamp, at, reason: 'the same beat');
+    expect(binding.hasScheduledFrame, isTrue);
+
+    // One picture a beat: the next move waits for its own.
+    await hand.moveTo(const Offset(43, 20));
+    await withinTheBeat(tester);
+    expect(binding.drawnFrames, drawn + 1);
+    await tester.pump(vsync);
+    expect(binding.drawnFrames, drawn + 2);
+    expect(find.text('43.0'), findsOneWidget);
+  });
+
+  testWidgets('a beat that comes before a free beat\'s frame is begun, or '
+      'between its two halves, draws it once', (tester) async {
+    final shown = ValueNotifier<double>(0);
+    final hand = await pressOn(tester, shown, draws: true);
+    await hand.moveTo(const Offset(40, 20));
+    await tester.pump(vsync);
+    await tester.pump(vsync);
+    var drawn = binding.drawnFrames;
+
+    await hand.moveTo(const Offset(41, 20));
+    binding
+      ..handleBeginFrame(vsync * 90)
+      ..handleDrawFrame();
+    expect(binding.drawnFrames, drawn + 1);
+    await withinTheBeat(tester);
+    expect(binding.drawnFrames, drawn + 1);
+
+    await tester.pump(vsync);
+    drawn = binding.drawnFrames;
+    await hand.moveTo(const Offset(42, 20));
+    // Behind its beginning, ahead of its drawing.
+    binding.scheduleFrameCallback(
+      (_) => scheduleMicrotask(
+        () => binding
+          ..handleBeginFrame(vsync * 92)
+          ..handleDrawFrame(),
+      ),
+      scheduleNewFrame: false,
+    );
+    await withinTheBeat(tester);
+    expect(binding.drawnFrames, drawn + 1);
+    expect(find.text('42.0'), findsOneWidget);
+  });
+
   testWidgets('⛔a move no frame is drawn for asks for none: a stroke beneath '
       'the window', (tester) async {
     final hand = await pressOn(tester, ValueNotifier(0), draws: false);
@@ -88,6 +156,11 @@ void main() {
       await hand.moveTo(Offset(20.0 + move, 20));
       expect(binding.hasScheduledFrame, isFalse, reason: 'move $move');
     }
+    // Nor a frame something looks in, as a stroke's steps do.
+    await hand.moveTo(const Offset(30, 20));
+    binding.askingOnlyToLook(binding.scheduleFrame);
+    await tester.pump(vsync);
+    expect(binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('a frame no hand moved for asks for no other', (tester) async {
