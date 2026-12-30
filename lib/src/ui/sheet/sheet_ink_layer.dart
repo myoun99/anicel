@@ -259,6 +259,17 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
     );
   }
 
+  /// Whether [window]'s ink may be seen beneath the window, with what lies
+  /// under it in its frames ([PaperUnderInk]) — which a picture composited
+  /// live is not in: Flutter gives no picture of a texture.
+  bool _mayBeSeenBeneath(SheetWindow window) =>
+      widget.paper != null &&
+      widget.drawnOn &&
+      !widget.above.any(
+        (upper) =>
+            upper.isUnderToo && upper.rect.overlaps(window.documentRect),
+      );
+
   /// [window]'s photos as they stand on [surface] — or on the surface it
   /// has now — through [shown], the view the paper's pictures stand at, on
   /// a boundary of their own: a stroke repaints its ink and not them.
@@ -322,7 +333,7 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
             .translated(dx: -shows.left, dy: -shows.top),
         placement: window.celLaidBy,
         panel: (-shows.topLeft) & panel,
-        paper: widget.paper != null && widget.drawnOn ? _under : null,
+        paper: _mayBeSeenBeneath(window) ? _under : null,
       ),
     );
   }

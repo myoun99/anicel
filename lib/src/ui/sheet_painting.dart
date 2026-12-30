@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../core/contain_rect.dart';
-import '../core/convex_clip.dart' show convexIntersection;
+import '../core/convex_clip.dart' show convexContains, convexIntersection;
 import '../core/display_filter.dart';
 import '../models/brush_frame_key.dart';
 import '../models/canvas_size.dart';
@@ -466,6 +466,19 @@ typedef SheetPictureOverInk = ({
 /// print alike (F-215).
 Path pictureShowsOnScreen(SheetDeviceGrid grid, SheetPictureOverInk over) =>
     grid.pictureCanvas(grid.livePicture(over.picture), over.canvas);
+
+/// Whether [over]'s picture shows more than its cut's canvas: its camera sees
+/// past it, and the paper's ink lies over the pasteboard there.
+bool pictureShowsPasteboard(SheetPictureOverInk over) {
+  // An edge of the one on an edge of the other is the canvas's.
+  final frame = over.picture.frame.deflate(0.001);
+  return ![
+    frame.topLeft,
+    frame.topRight,
+    frame.bottomRight,
+    frame.bottomLeft,
+  ].every((corner) => convexContains(over.canvas, corner));
+}
 
 /// The view a picture's live composite draws its cut's canvas through: the
 /// page's [view] after [canvasToPaper]. Its painter snaps it to the device

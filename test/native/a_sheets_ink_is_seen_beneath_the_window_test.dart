@@ -5,6 +5,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/native/beneath_the_window.dart' show PlaceBeneath;
+import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart'
@@ -119,6 +122,21 @@ void main() {
         taken['landed'] = await app.photo();
         await app.inRealTime(rest);
         taken['at rest again'] = await app.photo();
+
+        app.tool = app.tool.copyWith(tool: CanvasTool.eraser, size: 12);
+        await app.inRealTime(rest);
+        time += const Duration(seconds: 1);
+        await pen.down(at, timeStamp: time);
+        for (var move = 0; move < 4; move += 1) {
+          time += const Duration(milliseconds: 16);
+          await pen.moveBy(const Offset(3, 1), timeStamp: time);
+          await tester.idle();
+        }
+        await app.frames(2);
+        taken['an eraser in hand'] = await app.photo();
+        await pen.up();
+        await app.inRealTime(rest);
+        taken['erased'] = await app.photo();
         await pen.removePointer();
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();
@@ -139,8 +157,165 @@ void main() {
         greaterThan(10),
         reason: '⛔premise: the stroke is in the photo',
       );
+      expect(
+        _apart(inTheApp['at rest again']!, inTheApp['an eraser in hand']!).whole,
+        greaterThan(5),
+        reason: '⛔premise: the eraser is in the photo',
+      );
     });
   }
+
+  testWidgets('a conte\'s ink over a picture\'s pasteboard stays in the '
+      'app\'s frames: a live picture is in no picture of the paper', (
+    tester,
+  ) async {
+    final app = await aSheetDrawnOn(
+      tester,
+      tab: EditorWorkspace.conteTabId,
+      prefix: 'conte',
+      beneath: true,
+    );
+    final centre = app.session.camera.cameraPoseAtCurrentFrame.center;
+    app.session.camera.setCameraKeyframeAtCurrentFrame(
+      CameraPose(center: centre, scale: 2),
+    );
+    await app.frames(4);
+    final at = onItsInk(tester, 'conte', const Alignment(0.6, 0));
+    final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+    await pen.addPointer(location: at);
+    addTearDown(pen.removePointer);
+    await pen.moveTo(at + const Offset(1, 0));
+    await app.inRealTime(rest);
+    final before = app.putBeneath;
+    var time = const Duration(seconds: 1);
+    await pen.down(at, timeStamp: time);
+    for (var move = 0; move < 4; move += 1) {
+      time += const Duration(milliseconds: 16);
+      await pen.moveBy(const Offset(3, 1), timeStamp: time);
+      await tester.idle();
+    }
+    expect(app.putBeneath, before);
+    await pen.up();
+    await app.frames(4);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🎯the place beneath is the picture\'s the pen came over last, '
+      'the canvas\'s and a sheet\'s', (tester) async {
+    final app = await aSheetDrawnOn(
+      tester,
+      tab: EditorWorkspace.timesheetTabId,
+      prefix: 'timesheet',
+      beneath: true,
+    );
+    final onSheet = onItsInk(tester, 'timesheet', Alignment.center);
+    // The canvas lies under the panels as well, the sheet's among them.
+    final canvas = tester.getRect(theFramesPicture());
+    final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+    await pen.addPointer(location: canvas.center);
+    addTearDown(pen.removePointer);
+
+    /// The picture beneath the window, where the pen came over [on] and
+    /// stayed, holds that place — and a step drawn there goes beneath.
+    var time = const Duration(seconds: 1);
+    Future<PlaceBeneath> comesOver(Offset on, String said) async {
+      await pen.moveTo(on);
+      await app.inRealTime(rest);
+      final (:place, :width, :pixels) = app.beneathNow!;
+      expect(
+        Rect.fromLTWH(
+          place.x.toDouble(),
+          place.y.toDouble(),
+          width.toDouble(),
+          pixels.length / 4 / width,
+        ).contains(on),
+        isTrue,
+        reason: '$said: the pen is on the picture beneath',
+      );
+      final before = app.putBeneath;
+      time += const Duration(seconds: 1);
+      await pen.down(on, timeStamp: time);
+      for (var move = 0; move < 4; move += 1) {
+        time += const Duration(milliseconds: 16);
+        await pen.moveBy(const Offset(3, 1), timeStamp: time);
+        await tester.idle();
+      }
+      expect(app.putBeneath, greaterThan(before), reason: said);
+      expect(app.beneathNow!.place, place, reason: '$said: there still');
+      await pen.up();
+      await app.frames(4);
+      return place;
+    }
+
+    final theCanvas = await comesOver(canvas.center, 'the canvas');
+    final theSheet = await comesOver(onSheet, 'the sheet');
+    expect(theSheet, isNot(theCanvas), reason: 'one place, of two pictures');
+    expect(await comesOver(canvas.center, 'the canvas again'), theCanvas);
+    expect(await comesOver(onSheet, 'the sheet again'), theSheet);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🎯paper that changes under the pen, and a sheet moved under it, '
+      'are seen as the app draws them', (tester) async {
+    Future<Map<String, Photo>> photos({required bool beneath}) async {
+      final app = await aSheetDrawnOn(
+        tester,
+        tab: EditorWorkspace.timesheetTabId,
+        prefix: 'timesheet',
+        beneath: beneath,
+      );
+      final at = onItsInk(tester, 'timesheet', Alignment.center);
+      final taken = <String, Photo>{};
+      final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+      await pen.addPointer(location: at);
+      await pen.moveTo(at + const Offset(1, 0));
+      await app.inRealTime(rest);
+
+      Future<void> twice(String said) async {
+        await app.frames(3);
+        taken['$said, at once'] = await app.photo();
+        final before = app.putBeneath;
+        await app.inRealTime(rest);
+        taken['$said, at rest'] = await app.photo();
+        expect(
+          app.putBeneath > before,
+          beneath,
+          reason: '$said: beneath again, with the paper as it is now',
+        );
+      }
+
+      app.session.selectFrameIndex(3);
+      app.session.createDrawingAtCurrentFrame();
+      await twice('another drawing written on the paper');
+
+      final wheel = TestPointer(7, PointerDeviceKind.mouse)..hover(at);
+      await tester.sendEventToBinding(wheel.scroll(const Offset(0, 40)));
+      await twice('the sheet scrolled');
+
+      await pen.removePointer();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      return taken;
+    }
+
+    final inTheApp = await photos(beneath: false);
+    final underIt = await photos(beneath: true);
+    for (final said in inTheApp.keys) {
+      final (:whole, :halfClear) = _apart(inTheApp[said]!, underIt[said]!);
+      expect(whole, 0, reason: said);
+      expect(halfClear, lessThan(40), reason: said);
+    }
+    expect(
+      _apart(
+        inTheApp['another drawing written on the paper, at rest']!,
+        inTheApp['the sheet scrolled, at rest']!,
+      ).whole,
+      greaterThan(100),
+      reason: '⛔premise: the sheet scrolled',
+    );
+  });
 }
 
 /// How many pixels of [one] and [other] differ by more than a rounding of the

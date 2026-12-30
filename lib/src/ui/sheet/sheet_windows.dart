@@ -21,7 +21,8 @@ import '../sheet_painting.dart'
         SheetPictureOverInk,
         pictureCanvasViewport,
         pictureOutline,
-        pictureShowsOnScreen;
+        pictureShowsOnScreen,
+        pictureShowsPasteboard;
 
 /// A window the sheet's brush draws through: where it sits on the paper,
 /// how the brush sees its surface, and which of that surface's pixels it
@@ -410,13 +411,19 @@ CanvasSelectionShape _outlineShape(List<Offset> points) =>
     ]);
 
 /// Something over a window that takes the screen from it where it shows
-/// its own: its [rect] on the paper, and the shape it [takes] on a grid.
-typedef SheetInkAbove = ({Rect rect, Path Function(SheetDeviceGrid grid) takes});
+/// its own: its [rect] on the paper, the shape it [takes] on a grid, and
+/// whether what it is over shows on some of it ([pictureShowsPasteboard]).
+typedef SheetInkAbove = ({
+  Rect rect,
+  Path Function(SheetDeviceGrid grid) takes,
+  bool isUnderToo,
+});
 
 /// [window] as one standing over another ([SheetWindow.takesOnScreen]).
 SheetInkAbove sheetInkAbove(SheetWindow window, CanvasViewport viewport) => (
   rect: window.documentRect,
   takes: (grid) => window.takesOnScreen(grid, viewport),
+  isUnderToo: false,
 );
 
 /// [over] as a picture standing over the paper's ink
@@ -425,6 +432,7 @@ SheetInkAbove sheetInkAbove(SheetWindow window, CanvasViewport viewport) => (
 SheetInkAbove sheetInkAbovePicture(SheetPictureOverInk over) => (
   rect: over.picture.slot,
   takes: (grid) => pictureShowsOnScreen(grid, over),
+  isUnderToo: pictureShowsPasteboard(over),
 );
 
 /// Where a [window] shows its own surface on screen: its rect on the grid

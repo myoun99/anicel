@@ -158,27 +158,31 @@ class ConteBookPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final printed = _strata(context);
+    final paper = Stack(
+      fit: StackFit.expand,
+      children: [
+        _strata(context),
+        // Over the page and under its ink: the pictures the brush draws
+        // into, composited live while it is on — where the brush off prints
+        // them, the picture stratum, so the switch moves no pixel (F-215).
+        if (pictures.isNotEmpty)
+          KeyedSubtree(
+            key: const ValueKey<String>('conte-live-pictures'),
+            child: _livePictures(context),
+          ),
+      ],
+    );
     return Stack(
       children: [
-        // The page as printed and its ink over it, the brush on or off
-        // (F-215): the pen's views lie over every page (`ConteInkLayer`).
-        if (_inkScreens(printed) case final screens?)
+        // Its ink over them, the brush on or off (F-215): the pen's views
+        // lie over every page (`ConteInkLayer`).
+        if (_inkScreens(paper) case final screens?)
           Positioned.fill(
             key: const ValueKey<String>('conte-ink-screens'),
             child: screens,
           )
         else
-          Positioned.fill(child: printed),
-        // The pictures the brush draws into, composited live while it is on
-        // — where the brush off prints them, the picture stratum, so the
-        // switch moves no pixel (F-215). The page's ink shows nowhere there
-        // ([picturesOverInk]).
-        if (pictures.isNotEmpty)
-          Positioned.fill(
-            key: const ValueKey<String>('conte-live-pictures'),
-            child: _livePictures(context),
-          ),
+          Positioned.fill(child: paper),
         if (playheadPlace case final place?) _playhead(context, place),
         // Under the ink window: reachable exactly when the brush is off
         // (the switch doubles as the edit-mode switch, the timesheet's
@@ -235,10 +239,10 @@ class ConteBookPage extends StatelessWidget {
         ),
       );
 
-  /// This page's ink as it shows over [printed] ([SheetInkScreens]) —
+  /// This page's ink as it shows over [paper] ([SheetInkScreens]) —
   /// yielding to its pictures where they show their cuts' canvases (F-216) —
   /// or null with no ink to show.
-  Widget? _inkScreens(Widget printed) {
+  Widget? _inkScreens(Widget paper) {
     final ink = inkController;
     final strokes = inkStrokes;
     if (ink == null || strokes == null) {
@@ -256,7 +260,7 @@ class ConteBookPage extends StatelessWidget {
       imageFor: imageFor,
       imageRepaint: imageRepaint,
       photoHold: session.sheetPhotoHold,
-      paper: printed,
+      paper: paper,
       drawnOn: drawing,
     );
   }
