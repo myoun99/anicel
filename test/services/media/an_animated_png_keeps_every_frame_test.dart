@@ -9,7 +9,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuReadout;
 
 import '../../helpers/animated_png.dart';
 import '../../helpers/png_chunks.dart';
-import '../../helpers/temp_dir.dart';
+import '../../helpers/project_scratch_folder.dart';
 
 /// The piece a trimmed animated image is carried as (유저 2026-09-23: 「비디오든
 /// 이미지든 오디오든 관계없이 법 하나로」). What it has to promise is that the
@@ -225,7 +225,7 @@ void main() {
     pressed(int Function(int f, int at) colourAt, {required int atOnce}) async {
       animatedPngPressesAtOnce = atOnce;
       final folder = Directory.systemTemp.createTempSync('pressed');
-      addTearDown(() => deleteTempQuietly(folder));
+      deleteAfterSessionEnds(folder);
       final path = '${folder.path}${Platform.pathSeparator}a.png';
       final asked = <int>[];
       final told = <double>[];

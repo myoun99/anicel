@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/services/media/animated_png_writer.dart';
 
+import 'temp_dir.dart';
+
 /// A picture of an animation: straight RGBA, and how long it stays up.
 typedef TimedPixels = ({Uint8List rgba, Duration duration});
 
@@ -28,6 +30,6 @@ Future<Uint8List> animatedPngOf({
     );
     return File(path).readAsBytesSync();
   } finally {
-    folder.deleteSync(recursive: true);
+    deleteTempQuietly(folder);
   }
 }
