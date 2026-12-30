@@ -2460,11 +2460,47 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     return drawn;
   }
 
-  /// The camera's frame — the dim outside it and its hairline — drawn for
-  /// every row. It takes no press: on the camera row the frame's box does
-  /// ([_cameraBox]), over the tools. While its size is adjusted on the
-  /// canvas (I-80) it is the size being dragged, so the dim and the box
-  /// stand on one frame.
+  /// The dim outside the camera's frame, laid last over the canvas's picture
+  /// on its screen ([cameraDim]) — none where the camera view is off: it
+  /// belongs to that, and plain manipulation keeps the artwork undimmed. At
+  /// the pose and the size [_cameraOverlay] draws the frame at.
+  ///
+  /// The one kept while what it is laid from stays, as [_laidWith]'s is.
+  ShownParts? _dimPastTheCamera(
+    EditorSessionManager session,
+    CanvasViewport viewport,
+  ) {
+    final opacity = widget.cameraViewEnabled.value
+        ? widget.cameraDimOpacity.value
+        : 0.0;
+    final pose = session.camera.displayedCameraPose;
+    if (opacity <= 0 || pose == null) {
+      return null;
+    }
+    final size = _cameraFrameSizeShown(session);
+    final facts = (pose, size, viewport, opacity);
+    if (_dimLaid case final kept? when kept.facts == facts) {
+      return kept.laid;
+    }
+    final laid = ShownParts(
+      cameraDim(
+        pose: pose,
+        cameraFrameSize: size,
+        viewport: viewport,
+        opacity: opacity,
+      ),
+    );
+    _dimLaid = (facts: facts, laid: laid);
+    return laid;
+  }
+
+  ({Object facts, ShownParts laid})? _dimLaid;
+
+  /// The camera's frame — its hairline — drawn for every row. It takes no
+  /// press: on the camera row the frame's box does ([_cameraBox]), over the
+  /// tools. While its size is adjusted on the canvas (I-80) it is the size
+  /// being dragged, so the dim ([_dimPastTheCamera]) and the box stand on one
+  /// frame.
   Positioned _cameraOverlay(
     EditorSessionManager session,
     CanvasViewport viewport,
@@ -2478,11 +2514,6 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
             pose: pose,
             cameraFrameSize: _cameraFrameSizeShown(session),
             viewport: viewport,
-            // Dim belongs to camera-view mode; plain manipulation keeps the
-            // artwork undimmed.
-            dimOpacity: widget.cameraViewEnabled.value
-                ? widget.cameraDimOpacity.value
-                : 0,
           ),
         ),
       ),

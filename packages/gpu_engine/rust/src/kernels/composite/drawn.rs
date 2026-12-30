@@ -446,11 +446,11 @@ fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> 
     let opacity = |opacity: u32| (f64::from(opacity) / 65535.0) as f32;
     match *step {
         DrawStep::Quad { paint, outline } => {
-            record[..STEP_WORDS].copy_from_slice(&quad_step(Some(paint), STEP_WORDS as u32));
+            record[..STEP_WORDS].copy_from_slice(&quad_step(Some(paint), &outline, STEP_WORDS as u32));
             record[STEP_WORDS..own].copy_from_slice(&outline.words());
         }
         DrawStep::Within { outline } => {
-            record[..STEP_WORDS].copy_from_slice(&quad_step(None, STEP_WORDS as u32));
+            record[..STEP_WORDS].copy_from_slice(&quad_step(None, &outline, STEP_WORDS as u32));
             record[STEP_WORDS..own].copy_from_slice(&outline.words());
         }
         DrawStep::Sheet { sheet, camera, floor, opacity: strength } => {
