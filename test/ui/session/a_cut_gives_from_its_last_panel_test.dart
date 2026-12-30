@@ -20,6 +20,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/length_windows.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/number_pad_keyboard.dart';
@@ -221,9 +222,13 @@ void main() {
     expect(endOf(conteRow), 4);
   });
 
-  testWidgets('🎯the window of the cut\'s length goes no shorter than its '
-      'panels: typed short, that many are applied', (tester) async {
-    final session = threePanels();
+  Finder keyed(String key) => find.byKey(ValueKey<String>(key));
+
+  /// The window that asks cut a's length, its count given in frames.
+  Future<void> openTheWindow(
+    WidgetTester tester,
+    EditorSessionManager session,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -234,11 +239,17 @@ void main() {
         ),
       ),
     );
-    Finder keyed(String key) => find.byKey(ValueKey<String>(key));
     await tester.tap(find.byType(TextButton));
     await tester.pumpAndSettle();
     await tester.tap(keyed('cut-end-line-entry-frames'));
     await tester.pump();
+  }
+
+  testWidgets('🎯the window of the cut\'s length goes no shorter than its '
+      'panels: given short on the pad or stepped down, that many are '
+      'applied', (tester) async {
+    final session = threePanels();
+    await openTheWindow(tester, session);
 
     await typeOnThePad(tester, 'cut-end-line-field', '1');
     expect(
@@ -253,6 +264,21 @@ void main() {
     await tester.pump();
     await tester.tap(keyed('cut-end-line-apply'));
     await tester.pumpAndSettle();
+    expect(panelsOf(a(session)), [1, 1, 1]);
+  });
+
+  testWidgets('and typed short on the keyboard, that many are applied', (
+    tester,
+  ) async {
+    final session = threePanels();
+    await openTheWindow(tester, session);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(keyed('cut-end-line-dialog'), findsNothing);
     expect(panelsOf(a(session)), [1, 1, 1]);
   });
 }
