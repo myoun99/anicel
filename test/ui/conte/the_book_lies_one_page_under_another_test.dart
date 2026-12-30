@@ -228,14 +228,16 @@ void main() {
       final session = sessionOf();
       final stack = stackOf(pagesOf(session));
       final seam = stack.pageRect(2).bottom + stack.gap / 2;
+      // A view shorter than a page, so the paper's end stops no scroll here.
       final view = await pump(
         tester,
         session,
         seed: CanvasViewport(
           panX: -stack.margin,
-          panY: (450 - seam).roundToDouble(),
+          panY: (200 - seam).roundToDouble(),
         ),
         brush: brush,
+        surface: const Size(900, 400),
       );
       Finder page(int index) =>
           find.byKey(ValueKey<String>('conte-page-$index'));
@@ -260,7 +262,7 @@ void main() {
       final before = standing();
       expect(before, hasLength(greaterThan(brush ? 6 : 4)), reason: '⛔premise');
 
-      view.value = both.copyWith(panY: both.panY - 700 * zoom);
+      view.value = both.copyWith(panY: both.panY - 400 * zoom);
       await tester.pump();
       expect(page(2), findsNothing, reason: '⛔premise: it left');
       final alone = standing();
