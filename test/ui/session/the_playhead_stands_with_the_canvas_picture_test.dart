@@ -414,8 +414,11 @@ void main() {
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
     // Held past the first repeats, with no word from the OS (an iPad's).
+    // Each is said on the second frame after the one before it.
     await tester.pump(_unsaid.delay + _unsaid.interval * 3);
-    await tester.pump();
+    for (var frame = 0; frame < 4; frame += 1) {
+      await tester.pump();
+    }
     expect(
       session.standsWithItsPicture.waitsFor.value,
       1,

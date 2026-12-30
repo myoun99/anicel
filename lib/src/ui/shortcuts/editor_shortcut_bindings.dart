@@ -1106,7 +1106,13 @@ class ModifiersLetGoActivator extends ShortcutActivator {
 /// shortcuts bind (Ctrl+C, ⌘Z …). Any other modified key still resolves
 /// here while a field has focus — Ctrl+S saves from inside a rename box.
 class EditorShortcutManager extends ShortcutManager {
-  EditorShortcutManager({required this.keys, this.onHoldKey});
+  EditorShortcutManager({
+    required this.keys,
+    this.onHoldKey,
+    this.switches = _none,
+  });
+
+  static bool _none(Intent intent) => false;
 
   /// What each key is bound to, asked anew at every key.
   ///
@@ -1128,6 +1134,10 @@ class EditorShortcutManager extends ShortcutManager {
   /// after the text-field guard, so a focused field keeps its space bar the
   /// same way it keeps its letters.
   final KeyEventResult Function(KeyEvent event)? onHoldKey;
+
+  /// Whether what an intent runs is a switch, pressed once however long its
+  /// key is held ([EditorActionDefinition.switches]).
+  final bool Function(Intent intent) switches;
 
   /// The key event the action running now was bound for — null where no
   /// key runs one: a button, a menu.
@@ -1162,21 +1172,24 @@ class EditorShortcutManager extends ShortcutManager {
       return KeyEventResult.ignored;
     }
     HeldKeyRepeats.heard(event);
-    final result = _run(event);
+    final intent = _intentFor(event);
+    final result = _run(event, intent);
     if (event is KeyDownEvent && result == KeyEventResult.handled) {
       HeldKeyRepeats.hold(
         event,
-        (repeat) =>
-            context.mounted &&
-            handleKeypress(context, repeat) == KeyEventResult.handled,
+        intent != null && switches(intent)
+            ? null
+            : (repeat) =>
+                  context.mounted &&
+                  handleKeypress(context, repeat) == KeyEventResult.handled,
       );
     }
     return result;
   }
 
-  /// Runs the shortcut [event] presses, if any, and tells the inspector.
-  KeyEventResult _run(KeyEvent event) {
-    final intent = _intentFor(event);
+  /// Runs [intent], the shortcut [event] presses if any, and tells the
+  /// inspector.
+  KeyEventResult _run(KeyEvent event, Intent? intent) {
     final before = _actingFor;
     _actingFor = event;
     final KeyEventResult result;

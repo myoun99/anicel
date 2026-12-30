@@ -77,11 +77,22 @@ final class WalkToLetGo {
 ({Future<void> turn, void Function() withdraw}) aScreensTurnToWithdraw() {
   final turn = Completer<void>();
   final timer = Timer(
-    (debugInputWaits ?? windowsInputWaits)() ? _forTheInput : Duration.zero,
+    inputWaits() ? _forTheInput : Duration.zero,
     turn.complete,
   );
   return (turn: turn.future, withdraw: timer.cancel);
 }
+
+/// Whether something the hand did waits to be heard: known on Windows alone,
+/// where what the app posts to itself goes ahead of it
+/// ([aScreensTurnToWithdraw]).
+bool inputWaits() => (debugInputWaits ?? windowsInputWaits)();
+
+/// [inputWaits], of a key or a button alone: a mouse on the move or a pen in
+/// range says something every millisecond, and what waited for that to end
+/// would wait for the hand to lie still.
+bool aKeyOrButtonWaits() =>
+    (debugKeyOrButtonWaits ?? debugInputWaits ?? windowsKeyOrButtonWaits)();
 
 /// The shortest length a turn can have (a Dart timer counts in these).
 const Duration _forTheInput = Duration(milliseconds: 1);
@@ -89,3 +100,9 @@ const Duration _forTheInput = Duration(milliseconds: 1);
 /// What a test says of the input that waits, in place of the machine's own.
 @visibleForTesting
 bool Function()? debugInputWaits;
+
+/// What a test says of the keys and the buttons that wait, where the moves
+/// that do are not to count ([debugInputWaits] answers for both unless it is
+/// set).
+@visibleForTesting
+bool Function()? debugKeyOrButtonWaits;

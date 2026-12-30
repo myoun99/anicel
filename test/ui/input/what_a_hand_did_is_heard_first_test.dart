@@ -2,6 +2,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/core/screens_turn.dart'
+    show debugInputWaits, debugKeyOrButtonWaits;
 import 'package:anicel/src/ui/input/heard_hand.dart';
 
 /// 🐛(card a-sweep-begun-in-a-stall-opens-the-rows-menu, 검증/메인PC
@@ -30,6 +32,44 @@ void main() {
     onceTheHandIsHeard(() => asked += 1);
     expect(tester.binding.hasScheduledFrame, isTrue);
     await tester.pumpAndSettle();
+    expect(asked, 1);
+  });
+
+  // Windows hands a thread what the app posts to itself before any input
+  // (card a-key-let-go-under-load-repeats-for-ever, 유저 2026-12-30).
+  testWidgets('🎯nor is it while something of the hand waits to be handed '
+      'over, however many frames go by', (tester) async {
+    addTearDown(() => debugInputWaits = null);
+    var waits = true;
+    debugInputWaits = () => waits;
+    var asked = 0;
+    onceTheHandIsHeard(() => asked += 1);
+    for (var frame = 0; frame < 10; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(asked, 0);
+    waits = false;
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(asked, 1);
+    await tester.pumpAndSettle();
+    expect(asked, 1);
+  });
+
+  testWidgets('what only moves is given one turn, not waited out', (
+    tester,
+  ) async {
+    addTearDown(() {
+      debugInputWaits = null;
+      debugKeyOrButtonWaits = null;
+    });
+    debugInputWaits = () => true;
+    debugKeyOrButtonWaits = () => false;
+    var asked = 0;
+    onceTheHandIsHeard(() => asked += 1);
+    await tester.pump();
+    await tester.pump();
+    expect(asked, 0, reason: 'its turn');
+    await tester.pump(const Duration(milliseconds: 1));
     expect(asked, 1);
   });
 

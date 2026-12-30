@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/core/screens_turn.dart'
+    show debugInputWaits, debugKeyOrButtonWaits;
 import 'package:anicel/src/native/windows_key_state.dart';
+import 'package:anicel/src/services/input/key_in_the_hand.dart';
 import 'package:anicel/src/services/input/modifier_keys.dart';
 import 'package:anicel/src/ui/debug/key_trace.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
@@ -49,6 +52,7 @@ void main() {
       SingleActivator(LogicalKeyboardKey.keyX): _Step(),
     },
     Widget focused = const Focus(autofocus: true, child: SizedBox()),
+    bool Function(Intent intent)? switches,
   }) async {
     final acts = <bool>[];
     Object? act(Intent _) {
@@ -57,7 +61,10 @@ void main() {
     }
 
     final bound = Shortcuts.manager(
-      manager: EditorShortcutManager(keys: () => shortcuts),
+      manager: EditorShortcutManager(
+        keys: () => shortcuts,
+        switches: switches ?? (_) => false,
+      ),
       child: Actions(
         actions: {
           _Step: CallbackAction<_Step>(onInvoke: act),
@@ -78,10 +85,16 @@ void main() {
     return acts;
   }
 
-  /// The key down is held [more], and what came due meanwhile is asked for —
-  /// on the second frame after it (`onceTheHandIsHeard`).
+  /// The key down is held [more], a frame drawn at every interval of it, and
+  /// what came due is asked for — on the second frame after it
+  /// (`onceTheHandIsHeard`).
   Future<void> heldFor(WidgetTester tester, Duration more) async {
-    await tester.pump(more);
+    var left = more;
+    while (left > _unsaid.interval) {
+      await tester.pump(_unsaid.interval);
+      left -= _unsaid.interval;
+    }
+    await tester.pump(left);
     await tester.pump();
   }
 
@@ -93,7 +106,7 @@ void main() {
     Duration? osRepeat,
   }) async {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
-    final tick = osRepeat ?? held;
+    final tick = osRepeat ?? _unsaid.interval;
     for (var at = Duration.zero; at < held; at += tick) {
       await tester.pump(tick);
       if (osRepeat != null) {
@@ -150,6 +163,182 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
     await tester.pump();
     expect(acts.length, 3);
+  });
+
+  /// 🐛(card a-key-let-go-under-load-repeats-for-ever, 유저 2026-12-30: 「q
+  /// 누르면서 … 버튼 클릭하니 아무 조작 안해도 … 계속 껏다켜지는게 멈추지않는」,
+  /// 「애초에 근본적으로 꾹 눌러도 문제 없는 구조로」).
+  group('🗣️a key let go always stops, whatever a step costs and wherever its '
+      'release goes:', () {
+    tearDown(() {
+      debugInputWaits = null;
+      debugKeyOrButtonWaits = null;
+      KeyInTheHand.debugIsDownNow = null;
+    });
+
+    /// The key held till it repeats once.
+    Future<List<bool>> repeating(WidgetTester tester) async {
+      final acts = await pumpBound(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX);
+      await heldFor(tester, _unsaid.delay);
+      expect(acts, [false, true], reason: '⛔전제: it repeats');
+      acts.clear();
+      return acts;
+    }
+
+    // Windows hands a thread what the app posts to itself before any input,
+    // so a repeat that asks for the next frame as it runs keeps its own
+    // release waiting.
+    testWidgets('🎯what the hand did while a step ran is heard before the '
+        'next one', (tester) async {
+      final acts = await repeating(tester);
+      // The release waits in the window's queue, and is handed over only
+      // once the app asks for nothing.
+      var waits = true;
+      debugInputWaits = () => waits;
+      await heldFor(tester, _unsaid.interval * 30);
+      expect(acts, isEmpty, reason: 'nothing more till it is heard');
+
+      waits = false;
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+      await heldFor(tester, _unsaid.interval * 30);
+      expect(acts, isEmpty);
+    });
+
+    testWidgets('🎯another key or a button heard, the key still held repeats '
+        'on', (tester) async {
+      final acts = await repeating(tester);
+      var waits = true;
+      debugInputWaits = () => waits;
+      await heldFor(tester, _unsaid.interval * 5);
+      expect(acts, isEmpty, reason: '⛔전제: it waited');
+      waits = false;
+      await heldFor(tester, _unsaid.interval * 10);
+      expect(acts.length, inInclusiveRange(9, 12));
+
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+    });
+
+    testWidgets('🎯a hand that never lies still — a pen in range, a mouse on '
+        'the move — stops no repeat', (tester) async {
+      final acts = await repeating(tester);
+      debugInputWaits = () => true;
+      debugKeyOrButtonWaits = () => false;
+      // The screen's frames, as a real one draws them: four a repeat.
+      for (var frame = 0; frame < 40; frame += 1) {
+        await tester.pump(_unsaid.interval ~/ 4);
+      }
+      expect(acts.length, inInclusiveRange(9, 11));
+
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+    });
+
+    testWidgets('🎯a step six times as long as the repeats are apart is said '
+        'once a frame, not six times', (tester) async {
+      final acts = await repeating(tester);
+      for (var frame = 1; frame <= 10; frame += 1) {
+        await tester.pump(_unsaid.interval * 6);
+        expect(acts.length, lessThanOrEqualTo(frame));
+      }
+      expect(acts.length, greaterThanOrEqualTo(8), reason: 'it repeats on');
+
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+      acts.clear();
+      await heldFor(tester, _unsaid.interval * 10);
+      expect(acts, isEmpty, reason: 'and nothing is made up for after');
+    });
+
+    testWidgets('🎯a release the app was never handed: Windows says the key '
+        'is up', (tester) async {
+      var down = true;
+      KeyInTheHand.debugIsDownNow = (_) => down;
+      final acts = await repeating(tester);
+      down = false;
+      await heldFor(tester, _unsaid.interval * 10);
+      expect(acts, isEmpty);
+
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+    });
+
+    testWidgets('🎯a button pressed takes the keyboard to where no shortcut '
+        'hears: the release there stops it', (tester) async {
+      final elsewhere = FocusNode();
+      addTearDown(elsewhere.dispose);
+      final acts = await repeating(tester);
+      final overlay = Overlay.of(
+        tester.element(find.byType(Shortcuts).last),
+        rootOverlay: true,
+      );
+      final entry = OverlayEntry(
+        builder: (_) => Focus(focusNode: elsewhere, child: const SizedBox()),
+      );
+      addTearDown(() {
+        entry
+          ..remove()
+          ..dispose();
+      });
+      overlay.insert(entry);
+      await tester.pump();
+      elsewhere.requestFocus();
+      await tester.pump();
+      expect(elsewhere.hasPrimaryFocus, isTrue, reason: '⛔전제');
+      acts.clear();
+
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+      await heldFor(tester, _unsaid.interval * 10);
+      expect(acts, isEmpty);
+    });
+
+    // 🗣️유저 2026-12-30: Win+D and the window opened again, and it went on.
+    // A window put away draws no frame, so what was asked for waits there.
+    for (final (left, how) in [
+      ([AppLifecycleState.inactive], 'another in front of it'),
+      (
+        [AppLifecycleState.inactive, AppLifecycleState.hidden],
+        'put away and opened again',
+      ),
+    ]) {
+      testWidgets('🎯the window left, its release gone to another: $how', (
+        tester,
+      ) async {
+        final binding = tester.binding;
+        addTearDown(
+          () => binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          ),
+        );
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        final acts = await repeating(tester);
+        // One is asked for, and its frame not drawn yet.
+        await tester.pump(_unsaid.interval);
+        acts.clear();
+
+        left.forEach(binding.handleAppLifecycleStateChanged);
+        await heldFor(tester, _unsaid.interval * 10);
+        for (final back in [...left.reversed.skip(1)]) {
+          binding.handleAppLifecycleStateChanged(back);
+        }
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await heldFor(tester, _unsaid.interval * 10);
+        expect(acts, isEmpty);
+
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+      });
+    }
+  });
+
+  // 🗣️유저 2026-12-30: 「솔로같은건 한번만 바뀌게하자」.
+  testWidgets('🎯a switch is pressed once however long its key is held, and '
+      'the OS is told its repeats were taken', (tester) async {
+    final acts = await pumpBound(tester, switches: (intent) => intent is _Step);
+    await hold(
+      tester,
+      const Duration(seconds: 2),
+      osRepeat: const Duration(milliseconds: 40),
+    );
+    expect(acts, [false]);
+    await hold(tester, const Duration(seconds: 1));
+    expect(acts, [false, false], reason: 'and pressed again, once again');
   });
 
   testWidgets('🎯the OS\'s repeats add nothing: held as long, a key repeats '

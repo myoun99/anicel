@@ -49,6 +49,16 @@ import 'dart_sources.dart';
   return (named: named, silent: silent);
 }
 
+/// The text of every call of [callee] written under [dir].
+Iterable<String> callsUnder(String dir, String callee) sync* {
+  for (final file in dartFilesUnder(dir)) {
+    yield* _callsOf(
+      callee,
+      file.readAsStringSync().replaceAll('\r\n', '\n'),
+    );
+  }
+}
+
 /// The text of every call of [callee] in [text], parentheses and all — not
 /// its own declaration, and not a mention in a comment.
 Iterable<String> _callsOf(String callee, String text) sync* {

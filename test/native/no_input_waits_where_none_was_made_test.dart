@@ -12,6 +12,7 @@ void main() {
   test('no input waits here — nor does a message posted to this thread '
       'make any', () {
     expect(windowsInputWaits(), isFalse);
+    expect(windowsKeyOrButtonWaits(), isFalse);
     if (!Platform.isWindows) {
       return;
     }
@@ -38,5 +39,6 @@ void main() {
       reason: 'premise: the message waits',
     );
     expect(windowsInputWaits(), isFalse);
+    expect(windowsKeyOrButtonWaits(), isFalse);
   });
 }
