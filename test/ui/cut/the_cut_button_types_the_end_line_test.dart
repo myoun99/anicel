@@ -173,19 +173,19 @@ void main() {
     expect(session.cutById(cut)!.duration, before - 4);
   });
 
-  testWidgets('none applied — a count of 0 — writes nothing, as the N '
-      'commas\' window applies none', (tester) async {
+  testWidgets('a count of 0 applied is the shortest the cut may be, one step '
+      '— the window goes no lower (F-756)', (tester) async {
     final session = await openTheCutMenu(tester);
     final cut = session.activeCutOrNull!.id;
-    final before = session.activeCutOrNull!.duration;
+    expect(session.activeCutOrNull!.duration, greaterThan(1));
     final steps = session.historyManager.undoCount;
 
     await openTheWindow(tester);
     await typeOnThePad(tester, '$window-field', '0');
     await apply(tester);
 
-    expect(session.cutById(cut)!.duration, before);
-    expect(session.historyManager.undoCount, steps);
+    expect(session.cutById(cut)!.duration, 1);
+    expect(session.historyManager.undoCount, steps + 1);
   });
 
   testWidgets('with no cut active — the playhead parked in a gap — the '

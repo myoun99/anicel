@@ -158,8 +158,8 @@ void main() {
     );
   });
 
-  test('pulling the giving cut\'s red end line in stops at the last panel\'s '
-      'one frame', () {
+  test('pulling the giving cut\'s red end line in brings its panels in from '
+      'the last back, a frame to each (F-756)', () {
     final s = session();
     addTearDown(s.dispose);
     s.selectCut(giving);
@@ -173,12 +173,12 @@ void main() {
     s.edgeDrag.updateCutEdgeDrag(-100);
     s.edgeDrag.endCutEdgeDrag();
     final cutNow = s.repository.requireProject().tracks.single.cuts.first;
-    expect(cutNow.duration, 20 + 1, reason: 'the last panel keeps one frame');
-    expect(shownAt(s, giving, 20), const FrameId('a-p2'));
+    expect(cutNow.duration, 1 + 1, reason: 'each panel keeps one frame');
+    expect(shownAt(s, giving, 1), const FrameId('a-p2'));
   });
 
-  test('pulling the receiving cut\'s red end line in stops at ITS last '
-      'panel\'s one frame — its floor counts the conte, not the のりしろ', () {
+  test('pulling the receiving cut\'s red end line in leaves ITS panels a '
+      'frame each — its floor counts the conte, not the のりしろ', () {
     final s = session();
     addTearDown(s.dispose);
     s.selectCut(receiving);
@@ -191,8 +191,8 @@ void main() {
     );
     s.edgeDrag.updateCutEdgeDrag(-100);
     s.edgeDrag.endCutEdgeDrag();
-    expect(durationOf(s, receiving), 20 + 1);
-    expect(firstBlockFrames(s, receiving), 12 + 20);
+    expect(durationOf(s, receiving), 1 + 1);
+    expect(firstBlockFrames(s, receiving), 12 + 1);
   });
 
   test('a panel of the receiving cut traded on the storyboard keeps the '

@@ -591,6 +591,11 @@ void main() {
   /// has none of: on the conte the X is dark and nothing moves, by either
   /// panel's pill — and on its free row, which keeps its law (F-650). (Its
   /// synced row answers as a drawing's.)
+  ///
+  /// 🗣️F-756 (유저 2026-12-30): 「제대로 둘이 버튼 나누게. 패널길이변경은
+  /// 지금처럼, 컷길이 변경은 …」 — on the panels the last one's trailing edge
+  /// is the CUT's end, which acts on no band (F-619-Q1): the last panel takes
+  /// what the cut grew by, whatever is selected with it.
   final kept = <(String, String), String Function(
     EditorSessionManager s,
     LayerId it,
@@ -604,6 +609,21 @@ void main() {
             select(s, it, 4, 7);
             return 'x false';
           },
+    (
+      'its last blocks selected, the last\'s trailing edge dragged one on '
+          '— on the panels, the cut\'s end',
+      'base',
+    ): (s, it, _, _) {
+      final ok = edgeDragged(
+        s,
+        it,
+        lastOf(s, it),
+        TimelineBlockEdge.end,
+        frames: 1,
+      );
+      select(s, it, 4, s.requireActiveCut.duration - 1);
+      return 'gripped $ok';
+    },
   };
 
   /// [verb] pressed on the row of [role] of the family on [base]: what was
