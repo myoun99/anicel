@@ -9,6 +9,7 @@ import '../../models/guide_transform.dart';
 import '../../services/brush_dab_dirty_region.dart';
 import '../../services/brush_stroke_commit_data.dart';
 import '../../services/brush_stroke_dabs.dart';
+import '../../services/canvas_selection_region.dart';
 import '../../services/canvas_segment_clipper.dart';
 import '../../services/input/pen_readings.dart';
 import '../../services/selection_clip.dart';
@@ -28,16 +29,38 @@ final class SheetPlaneMap {
 
   SheetWindow get window => _windows[_index];
 
-  /// What of its cel the window keeps ([sheetInkRegionOf]) — null for one
-  /// the windows above it cover whole. Worked out where it is asked: most
-  /// marks come to no other window.
-  late final SelectionClip? keeps = switch (sheetInkRegionOf(
+  /// Worked out where it is asked: most marks come to no other window.
+  late final CanvasSelectionRegion? _region = sheetInkRegionOf(
     _windows,
     _index,
-  )) {
+  );
+
+  /// What of its cel the window keeps ([sheetInkRegionOf]) — null for one
+  /// the windows above it cover whole.
+  late final SelectionClip? keeps = switch (_region) {
     final region? => SelectionClip.outline(region),
     null => null,
   };
+
+  /// Whether [stroke], cut to what the window [keeps], leaves anything on its
+  /// cel. One that only came near leaves nothing — no block, no cut — though
+  /// its tip's box reached a tile there: pen-up hands over every tile the
+  /// stroke reached, whatever is on it.
+  ///
+  /// ⚠️The ink is asked for only where the line never came in and the cel
+  /// held nothing there: one the engine alone holds is waited for.
+  bool isMarkedBy(BrushStrokeCommitData stroke) {
+    final tiles = stroke.promotedTiles;
+    return tiles == null ||
+        stroke.sourceDabs.any(
+          (dab) => _region?.containsPoint(dab.center) ?? false,
+        ) ||
+        tiles.any(
+          (laid) =>
+              stroke.promotedBase?.tileAt(laid.coord) != null ||
+              laid.tile.hasInk,
+        );
+  }
 
   /// The way there, from the cel the mark is made on.
   final GuideTransform way;
@@ -317,9 +340,7 @@ final class _Running {
             celNow: () => _ground.celOf(window),
             overlayNow: () => _ground.strokeOn(window),
             onLanded: (stroke) {
-              // A box it only came near makes nothing there: no block, no
-              // cut.
-              if (stroke.promotedTiles?.isNotEmpty ?? true) {
+              if (map.isMarkedBy(stroke)) {
                 _ground.land(window, keeps, stroke);
               }
             },

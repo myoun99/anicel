@@ -278,7 +278,11 @@ void main() {
         pointer: 7,
       );
       await tester.pump();
-      for (final at in [nearFootOf(0, -10), nearHeadOf(1, 40)]) {
+      // On into the page: the brush steadies the line, which comes behind.
+      for (final at in [
+        nearFootOf(0, -10),
+        for (var on = 10.0; on <= 100; on += 10) nearHeadOf(1, on),
+      ]) {
         await gesture.moveTo(origin + at);
         await tester.pump();
       }
