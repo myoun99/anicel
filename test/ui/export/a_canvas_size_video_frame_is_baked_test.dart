@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
+import 'package:gpu_engine/gpu_engine.dart' show GpuPlaceWhose, GpuRefused;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
@@ -25,6 +25,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/native/app_gpu_engine.dart' show appGpuEngine;
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
@@ -334,6 +335,41 @@ void main() {
         expect(g, inInclusiveRange(60, 140), reason: 'the leaving cut, thinning');
         expect(b, inInclusiveRange(60, 140), reason: 'the arriving cut, coming');
         expect((r, a), (0, 255), reason: 'two whole cuts hide the backdrop');
+      });
+    });
+
+    // Each cut is thinned in a frame of its own, let go of with the frame it
+    // is laid in: one kept is a frame's bytes of the device a cut, a frame.
+    testWidgets('🚨a run of them makes its frames in the first ones\' '
+        'buffers', (tester) async {
+      await tester.runAsync(() async {
+        final session = mixing();
+        addTearDown(session.dispose);
+        final renderer = ExportFrameRenderer(session: session, ground: white);
+        addTearDown(renderer.dispose);
+        final cut = midway(session).cut;
+        final run = renderer.videoRun([
+          for (var index = 12; index < 24; index += 1)
+            ExportFrameTask(cut: cut, frameIndex: index),
+        ], ExportSizeMode.canvas);
+        appGpuEngine.timesItsPlaces(true);
+        addTearDown(() => appGpuEngine.timesItsPlaces(false));
+
+        /// The buffers frames [from] to [to] had made for them.
+        Future<int> madeFor(int from, int to) async {
+          for (var index = from; index < to; index += 1) {
+            await run.frame(index);
+          }
+          return [
+            for (final place in appGpuEngine.took())
+              if (place.whose == GpuPlaceWhose.part &&
+                  place.place.contains('stack.rs'))
+                place.times,
+          ].fold<int>(0, (sum, times) => sum + times);
+        }
+
+        expect(await madeFor(0, 6), greaterThan(0), reason: 'the premise');
+        expect(await madeFor(6, 12), 0);
       });
     });
 
