@@ -961,6 +961,7 @@ class _WorkspaceTabs {
           ),
           sill: (context) => PanelSill(
             keyValue: 'layers',
+            actions: [innerLayerPill(session)],
             settings: () => layersPanelSettingsEntries(
               _state._layersView.value,
               _state._setLayersView,
@@ -976,6 +977,12 @@ class _WorkspaceTabs {
               session: session,
               rail: TabRailWiring.of(session, pictures: _state._rowPictures),
               view: _state._layersView.value,
+              innerPictures: (number) =>
+                  _state._innerPictures[number] ??= sessionRowPictures(
+                    session,
+                    _state._storyboardThumbnails,
+                    inner: number,
+                  ),
               chooseReferenceFile: _chooseReferenceFile,
               transformOptions: _state._transformOptions,
             ),

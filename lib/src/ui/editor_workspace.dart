@@ -236,6 +236,7 @@ import 'timeline/timeline_lane_provider.dart';
 import 'timeline/timeline_layer_nav.dart';
 import '../models/onion_skin_settings.dart';
 import 'panels/effects_panel.dart';
+import 'panels/inner_layer_hands.dart';
 import 'panels/layers_panel.dart';
 import 'panels/layers_panel_view.dart';
 import 'panels/panel_sill.dart';
@@ -1415,6 +1416,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// [_storyboardThumbnails] beside the panels' — made with it.
   late RowPictures _rowPictures;
 
+  /// The same of one layer inside each cel, by its number there — the layer
+  /// panel's.
+  final Map<int, RowPictures> _innerPictures = {};
+
   @override
   void initState() {
     super.initState();
@@ -1637,6 +1642,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     );
     _storyboardThumbnails = _panelPicturesOf(session);
     _rowPictures = sessionRowPictures(session, _storyboardThumbnails);
+    _innerPictures.clear();
     session.memoryPressureTicks.addListener(
       _storyboardThumbnails.respondToMemoryPressure,
     );

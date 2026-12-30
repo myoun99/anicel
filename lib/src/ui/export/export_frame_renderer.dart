@@ -11,8 +11,8 @@ import '../../models/camera_work_marks.dart'
     show CameraMarksPrinted, cameraMarksAsTheyAre;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
+import '../../models/cel_layers.dart';
 import '../../models/cel_number_letters.dart' show celNumberWriting;
-import '../../models/cel_pictures.dart' show celLayersOf;
 import '../../models/cut.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project.dart';
@@ -95,6 +95,7 @@ import '../playback/transition_veil_paint.dart';
 import '../track_effect_paint_policy.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import 'export_cel_group_plan.dart';
+import 'export_cel_layer_rows.dart';
 import '../timeline/memo_token.dart';
 import 'export_plan.dart';
 import 'held_pictures.dart';
@@ -102,6 +103,7 @@ import 'still_frame_bytes.dart' show straightOf;
 import 'still_image_encoders.dart'
     show ExportLayerFolder, ExportLayerNode, ExportLayerRow;
 import '../text/app_strings.dart';
+import '../text/model_vocabulary.dart';
 import '../session/session_roles.dart' show CelPictureKeys;
 
 /// The ground a frame is rendered on unless a caller names another — what
@@ -1231,21 +1233,22 @@ class ExportFrameRenderer {
   /// as the canvas stacks rows — each a row of its own, as it is: no look of
   /// the row's, in the normal blend at full strength — through the camera
   /// [frameOver] stands, as a frame on the engine for the caller to free:
-  /// what a block merge lays as the one cel the cels become
+  /// what a block merge lays as the one cel the cels become, and a merge of
+  /// two layers in a cel as the one they do, the cel holding those two
   /// (`merge_layer_rows`). Drawn over what of [region] their world reaches,
   /// as [frameOver] is.
   Future<RegionShot?> frameOfCels(
     Cut cut,
     LayerId row,
-    List<FrameId> cels,
+    List<({FrameId cel, CelLayers layers})> cels,
     ui.Rect region,
   ) {
     _startFrame();
     return _shotOver(cut, 0, [
-      for (final cel in cels)
+      for (final (:cel, :layers) in cels)
         ...celAsItself(
           session.brushFrameKeyForCut(cut, row, PictureId.first(cel)),
-          layers: celLayersOf(cut, row, cel),
+          layers: layers,
         ),
     ], region);
   }
@@ -2195,7 +2198,7 @@ class ExportFrameRenderer {
   ///
   /// ⚠️It starts no frame: drawn after [renderCelGroup]'s picture of the
   /// same cel, its rows read no cel that picture did not.
-  List<ExportLayerRow> celGroupRows(
+  List<ExportLayerNode> celGroupRows(
     ExportCelGroupTask task,
     ExportSizeMode mode, {
     required ui.Color guideColor,
@@ -2225,17 +2228,27 @@ class ExportFrameRenderer {
       if (ground.a > 0)
         ExportLayerRow(name: strings.exBackground, draw: () => drawn(ground)),
       for (final row in cel.rows)
-        ExportLayerRow(
-          name: row.layer.name,
-          opacity: row.layer.opacity,
-          blendMode: row.layer.blendMode,
-          // Photoshop clips as the row does (I-92) — the switch as the row
-          // holds it, as [frameRows] carries it.
-          clipped: clipsToLayerBelow(row.layer),
-          draw: () => drawn(
+        celRowApart(
+          (
+            name: row.layer.name,
+            opacity: row.layer.opacity,
+            blendMode: row.layer.blendMode,
+            visible: true,
+            // Photoshop clips as the row does (I-92) — the switch as the
+            // row holds it, as [frameRows] carries it.
+            clipped: clipsToLayerBelow(row.layer),
+          ),
+          row.frame.layers,
+          throughAChain: row.effects.isNotEmpty,
+          nameOf: (node) => node.labelIn(strings),
+          draw: (held) => drawn(
             _clear,
             nodes: _celStack(
-              _celNumbered(row, paintedThrough(row.effects), asOnePicture: false),
+              _celNumbered(
+                _holding(row, held),
+                paintedThrough(row.effects),
+                asOnePicture: false,
+              ),
               frameIndex: frameIndex,
             ),
           ),
@@ -2244,6 +2257,15 @@ class ExportFrameRenderer {
       if (cel.camera case final camera?) laidOver(strings.tlKindCamera, camera),
     ];
   }
+
+  /// [row], its cel holding [layers].
+  static _CelRow _holding(_CelRow row, CelLayers layers) => (
+    cut: row.cut,
+    layer: row.layer,
+    frame: row.frame.copyWith(layers: layers),
+    effects: row.effects,
+    placement: row.placement,
+  );
 
   /// What [renderCelGroup] lays and [celGroupRows] keeps apart: [task]'s
   /// rows bottom-up — the members, then the directions laid over them —

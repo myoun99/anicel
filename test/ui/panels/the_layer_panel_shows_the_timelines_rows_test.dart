@@ -110,7 +110,7 @@ void main() {
   List<String> celLines(WidgetTester tester, LayerId row) {
     final lines = [
       for (final element in find.byType(LayerCelRow).evaluate())
-        if ((element.widget as LayerCelRow).layer.id == row)
+        if ((element.widget as LayerCelRow).face.layer.id == row)
           (
             top: tester.getTopLeft(find.byWidget(element.widget)).dy,
             text: tester

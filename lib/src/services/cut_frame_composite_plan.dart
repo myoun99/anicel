@@ -2267,6 +2267,27 @@ CelLaid<CutFrameCompositeRow>? _celLaid(
   CutFrameCompositeLiveRow() => null,
 };
 
+/// Whether the layers of the cel [layer] shows in [cut] at [frameIndex] lie
+/// among the rows, each by its own blend — nothing the row or the cel is
+/// laid with makes one picture of them first ([paintsEachAlike], [CelLaid]).
+bool celPassesAt(Cut cut, Layer layer, int frameIndex) {
+  final cel = resolveExposedFrameAt(layer, frameIndex);
+  return cel != null &&
+      !cel.layers.isPlain &&
+      cel.layers.laying.opacity >= 1 &&
+      cel.layers.laying.blendMode == LayerBlendMode.normal &&
+      cel.layers.laying.layerColor == null &&
+      paintsEachAlike((
+        opacity: resolveLayerEffectiveOpacityAt(
+          layer: layer,
+          frameIndex: frameIndex,
+        ),
+        blendMode: layer.blendMode,
+        effects: rowEffectsAt(cut, layer, frameIndex),
+        tint: null,
+      ));
+}
+
 /// [frame]'s layers as [layer]'s entries lay them ([CelLaid]) — null for a
 /// cel of one plain layer.
 CelLaid<CutFrameCompositeRow>? celLaid({

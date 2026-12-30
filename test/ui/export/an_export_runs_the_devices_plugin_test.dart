@@ -175,6 +175,7 @@ void main() {
               ExportSizeMode.canvas,
               guideColor: noGuidesLaid,
             )
+            .cast<ExportLayerRow>()
             .single
             .draw(),
       };

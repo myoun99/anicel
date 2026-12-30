@@ -28,13 +28,17 @@ import 'session_roles.dart' show CelPictureKeys;
 /// starts on. A cel with no pixels, or no cel there, shows the checker
 /// alone (🗣️I-187-Q11 E1).
 ///
+/// Of the layer numbered [inner] inside each cel instead, as drawn — its eye
+/// and what it is laid with are its row's in the layer panel to say.
+///
 /// ⚠️Only a row whose cels hold artwork ([LayerKind.isDrawingCel] — the
 /// drawing rows' own law) shows one: a camera, an SE, a transition, a
 /// folder, an adjustment has no cel to show, and its room stays empty.
 RowPictures sessionRowPictures(
   EditorSessionManager session,
-  StoryboardCutThumbnailStore store,
-) => (
+  StoryboardCutThumbnailStore store, {
+  int? inner,
+}) => (
   standsAt: (layer) =>
       _inHand(session, layer)?.cut.id == session.activeCutId
       ? session.playheadCursors.cutFrame.value
@@ -50,21 +54,30 @@ RowPictures sessionRowPictures(
       cut.canvasSize.height.toDouble(),
     );
     final celId = exposedCelIdAt(cut: cut, layerId: layer, frameIndex: frame);
-    if (celId == null ||
-        !session
-            .keysOfCel(cut, layer, celId)
-            .any(
-              session.renderCaches.brushFrameStore.celHasRenderableContent,
-            )) {
+    final key = celId == null
+        ? null
+        : session.brushFrameKeyForCut(
+            cut,
+            layer,
+            inner == null
+                ? PictureId.first(celId)
+                : PictureId.at(celId, inner),
+          );
+    final pictures = session.renderCaches.brushFrameStore;
+    if (key == null ||
+        !(inner == null ? session.keysOfCel(cut, layer, celId!) : [key]).any(
+          pictures.celHasRenderableContent,
+        )) {
       return (canvas: canvas, image: null, drawn: false);
     }
     return (
       canvas: canvas,
       image: store.celPictureFor(
         cut,
-        session.brushFrameKeyForCut(cut, layer, PictureId.first(celId)),
+        key,
         frame,
         shownHeight: shownHeight,
+        alone: inner != null,
       ),
       drawn: true,
     );

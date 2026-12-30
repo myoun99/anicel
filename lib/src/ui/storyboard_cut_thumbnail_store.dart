@@ -8,7 +8,8 @@ import '../core/signed_memo.dart';
 import '../models/app_camera_look_settings.dart';
 import '../models/brush_frame_cache_invalidation.dart';
 import '../models/brush_frame_key.dart';
-import '../models/cel_pictures.dart' show celLayersOf;
+import '../models/cel_layers.dart';
+import '../models/cel_pictures.dart' show celLayersOf, rowWithLayersHung;
 import '../models/conte_group.dart' show contePanelsOf, storyboardLayerForCut;
 import '../models/cut.dart';
 import '../models/cut_id.dart';
@@ -71,7 +72,10 @@ typedef StoryboardThumbnailKey = ({
 /// 코드는 콘티 것과 같은 코드로 … 바뀌는 것은 열쇠에 (레이어, 셀)이 붙는
 /// 것」), under the same budget: a cel's picture is a view of the drawings
 /// that re-renders on demand as a panel's is.
-typedef CelPictureKey = ({BrushFrameKey cel, int width});
+///
+/// [alone] is the picture of the one layer [cel] names inside the cel, as
+/// drawn — the layer panel's row of it.
+typedef CelPictureKey = ({BrushFrameKey cel, bool alone, int width});
 
 /// Which of its cut's panels a picture is of: the drawing the panel is of,
 /// and which of that drawing's panels it is, counted from the cut's front —
@@ -497,22 +501,26 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// [thumbnailFor] answers a panel's: asked for again when the cel was
   /// drawn on, or its canvas, its paper or the colour its row shows in
   /// ([layerColorOfRow]) changed, the stale picture meanwhile, and another
-  /// width of it until this one lands.
+  /// width of it until this one lands. [alone]: of the one layer [cel] names
+  /// inside it.
   ui.Image? celPictureFor(
     Cut cut,
     BrushFrameKey cel,
     int frameIndex, {
     required double shownHeight,
+    bool alone = false,
   }) {
     final canvas = cut.canvasSize;
     final key = (
       cel: cel,
+      alone: alone,
       width: pictureRenderWidthFor(
         shownHeight,
         ui.Size(canvas.width.toDouble(), canvas.height.toDouble()),
       ),
     );
-    final layers = celLayersOf(cut, cel.layerId, cel.pictureId.cel);
+    final shown = alone ? _holdingOne(cut, cel) : cut;
+    final layers = celLayersOf(shown, cel.layerId, cel.pictureId.cel);
     final madeOf = (
       layers,
       [
@@ -525,11 +533,30 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
       layerColorOfRow(cut, cel.layerId),
     );
     _pictures
-      ..want(key, madeOf, () => _renderedCel(cut, key, frameIndex))
+      ..want(key, madeOf, () => _renderedCel(shown, key, frameIndex))
       ..use(key);
     return _pictures.imageOf(key) ??
-        _pictures.sharpestOf((held) => held is CelPictureKey && held.cel == cel);
+        _pictures.sharpestOf(
+          (held) =>
+              held is CelPictureKey && held.cel == cel && held.alone == alone,
+        );
   }
+
+  /// [cut] with the cel of [picture] holding the one layer it names, laid as
+  /// drawn.
+  static Cut _holdingOne(Cut cut, BrushFrameKey picture) => cut.copyWith(
+    layers: [
+      for (final row in cut.layers)
+        if (row.id == picture.layerId)
+          rowWithLayersHung(row, {
+            picture.pictureId.cel: CelLayers(
+              nodes: [CelLayer(number: picture.pictureId.number)],
+            ),
+          })
+        else
+          row,
+    ],
+  );
 
   /// [key]'s picture of a cel of [cut] — a failure remembered and surfaced
   /// as a panel's is ([_rendered]), its making counted where the debug

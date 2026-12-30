@@ -1450,6 +1450,17 @@ enum AppStrings {
   String get tlKindUnread => _s('tlKindUnread');
   String get unreadRowsMakeNoCopy => _s('unreadRowsMakeNoCopy');
   String get tlKindFolder => _s('tlKindFolder');
+
+  /// What a hand does to the layers inside a cel.
+  String get innerLayerAdd => _s('innerLayerAdd');
+  String get innerLayerDelete => _s('innerLayerDelete');
+  String get innerLayerMergeDown => _s('innerLayerMergeDown');
+  String get innerLayerIntoFolder => _s('innerLayerIntoFolder');
+  String get innerFolderDissolve => _s('innerFolderDissolve');
+
+  /// A layer inside a cel nobody named, by its number in the cel.
+  String innerLayerNumbered(int number) =>
+      _s('innerLayerNumberedTemplate').replaceAll('{n}', '$number');
   String get tlKindSe => _s('tlKindSe');
   String get tlKindTransition => _s('tlKindTransition');
   String get tlKindCamera => _s('tlKindCamera');
@@ -5202,6 +5213,12 @@ enum AppStrings {
         'A cut holding layers this version cannot read is linked, copied or '
         'duplicated only in a newer version.',
     'tlKindFolder': 'Folder',
+    'innerLayerNumberedTemplate': 'Layer {n}',
+    'innerLayerAdd': 'Add inner layer',
+    'innerLayerDelete': 'Delete inner layer',
+    'innerLayerMergeDown': 'Merge with the inner layer below',
+    'innerLayerIntoFolder': 'Put in a folder',
+    'innerFolderDissolve': 'Dissolve folder',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -8595,6 +8612,12 @@ enum AppStrings {
         'このバージョンで読めないレイヤーがあるカットの兼用・コピー・複製は、'
         '新しいバージョンでのみできます。',
     'tlKindFolder': 'フォルダー',
+    'innerLayerNumberedTemplate': 'レイヤー {n}',
+    'innerLayerAdd': 'インナーレイヤーを追加',
+    'innerLayerDelete': 'インナーレイヤーを削除',
+    'innerLayerMergeDown': '下のインナーレイヤーと結合',
+    'innerLayerIntoFolder': 'フォルダーに入れる',
+    'innerFolderDissolve': 'フォルダーを解除',
     'tlKindSe': 'SE',
     'tlKindTransition': 'トランジション',
     'tlKindCamera': 'カメラ',
@@ -11994,6 +12017,12 @@ enum AppStrings {
         '이 버전이 읽지 못한 레이어가 있는 컷은 새 버전에서만 겸용 · 복사 · '
         '복제할 수 있습니다.',
     'tlKindFolder': '폴더',
+    'innerLayerNumberedTemplate': '레이어 {n}',
+    'innerLayerAdd': '이너 레이어 추가',
+    'innerLayerDelete': '이너 레이어 삭제',
+    'innerLayerMergeDown': '아래 이너 레이어와 병합',
+    'innerLayerIntoFolder': '폴더에 넣기',
+    'innerFolderDissolve': '폴더 풀기',
     'tlKindSe': 'SE',
     'tlKindTransition': '트랜지션',
     'tlKindCamera': '카메라',
@@ -15633,6 +15662,12 @@ enum AppStrings {
         'Un plan contenant des calques que cette version ne sait pas lire ne '
         'peut être lié, copié ou dupliqué que dans une version plus récente.',
     'tlKindFolder': 'Dossier',
+    'innerLayerNumberedTemplate': 'Calque {n}',
+    'innerLayerAdd': 'Ajouter un calque interne',
+    'innerLayerDelete': 'Supprimer le calque interne',
+    'innerLayerMergeDown': 'Fusionner avec le calque interne inférieur',
+    'innerLayerIntoFolder': 'Mettre dans un dossier',
+    'innerFolderDissolve': 'Dissoudre le dossier',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -18920,6 +18955,12 @@ enum AppStrings {
     'tlKindUnread': '无法读取的类型',
     'unreadRowsMakeNoCopy': '含有此版本无法读取的图层的镜头，只能在新版本中链接、复制或创建副本。',
     'tlKindFolder': '文件夹',
+    'innerLayerNumberedTemplate': '图层 {n}',
+    'innerLayerAdd': '添加内部图层',
+    'innerLayerDelete': '删除内部图层',
+    'innerLayerMergeDown': '与下方内部图层合并',
+    'innerLayerIntoFolder': '放入文件夹',
+    'innerFolderDissolve': '解散文件夹',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -22165,6 +22206,12 @@ enum AppStrings {
     'tlKindUnread': '無法讀取的類型',
     'unreadRowsMakeNoCopy': '含有此版本無法讀取的圖層的鏡頭，只能在新版本中連結、複製或建立副本。',
     'tlKindFolder': '資料夾',
+    'innerLayerNumberedTemplate': '圖層 {n}',
+    'innerLayerAdd': '新增內部圖層',
+    'innerLayerDelete': '刪除內部圖層',
+    'innerLayerMergeDown': '與下方內部圖層合併',
+    'innerLayerIntoFolder': '放入資料夾',
+    'innerFolderDissolve': '解散資料夾',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',

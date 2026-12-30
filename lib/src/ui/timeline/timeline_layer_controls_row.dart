@@ -1559,30 +1559,40 @@ class TimelineLayerControlsRow extends StatelessWidget {
     if (onSelected == null || !layerKindShowsBlendControl(layer.kind)) {
       return null;
     }
-    final isGroup = layer.kind.groupsLayers;
-    return LayerBlendModeChip(
+    Widget chip({required bool passes}) => LayerBlendModeChip(
       axis: axis,
       name: '$keyPrefix-layer-blend-${layer.id}',
       optionKeyPrefix: '$keyPrefix-layer-blend-option-',
       blendMode: layer.blendMode,
-      isGroup: isGroup,
+      isGroup: layer.kind.groupsLayers,
+      passes: passes,
       onBlendModeSelected: (mode) =>
           onSelected(layerIdNow(context, layer.id), mode),
     );
+    return switch (cel) {
+      null => chip(passes: false),
+      (:final passes, :final moves, twoLines: _, pictureHeight: _, wordOf: _) =>
+        SlicedListenableBuilder<bool>(
+          listenable: moves,
+          slice: () => passes(layerIdNow(context, layer.id)),
+          builder: (context, now) => chip(passes: now),
+        ),
+    };
   }
 
-  /// The blend's STEPS ([_BlendSteps]) — where the chip is, so the conte
+  /// The blend's STEPS ([LayerBlendSteps]) — where the chip is, so the conte
   /// panel's rows — the timeline's own row — wear them too.
   Widget? _blendSteps() {
     final onSelected = onLayerBlendModeSelected;
     if (onSelected == null || !layerKindShowsBlendControl(layer.kind)) {
       return null;
     }
-    return _BlendSteps(
-      keyPrefix: keyPrefix,
-      layer: layer,
+    return LayerBlendSteps(
+      nameOf: (way) => '$keyPrefix-layer-blend-step-$way-${layer.id}',
+      now: (mode: layer.blendMode, isGroup: layer.kind.groupsLayers),
       axis: axis,
-      onSelected: onSelected,
+      onSelected: (context, mode) =>
+          onSelected(layerIdNow(context, layer.id), mode),
     );
   }
 
@@ -1787,24 +1797,28 @@ final class _NameButtonLook {
 /// 변경」 — the attach fold's split slot ([railSlotHalves]), ▲ a mode up
 /// the chip's list ([LayerBlendMode.steppedFrom]) and ▼ one down, picked
 /// as the chip picks; a half past an end is dark.
-class _BlendSteps extends StatefulWidget {
-  const _BlendSteps({
-    required this.keyPrefix,
-    required this.layer,
-    required this.axis,
+class LayerBlendSteps extends StatefulWidget {
+  const LayerBlendSteps({
+    super.key,
+    required this.nameOf,
+    required this.now,
+    this.axis = Axis.horizontal,
     required this.onSelected,
   });
 
-  final String keyPrefix;
-  final Layer layer;
+  /// What a finder calls the half going 'up' or 'down'.
+  final String Function(String way) nameOf;
+  final ({LayerBlendMode mode, bool isGroup}) now;
   final Axis axis;
-  final void Function(LayerId layerId, LayerBlendMode mode) onSelected;
+
+  /// Picks a mode; the context is where the press landed ([layerIdNow]).
+  final void Function(BuildContext context, LayerBlendMode mode) onSelected;
 
   @override
-  State<_BlendSteps> createState() => _BlendStepsState();
+  State<LayerBlendSteps> createState() => _LayerBlendStepsState();
 }
 
-class _BlendStepsState extends State<_BlendSteps> {
+class _LayerBlendStepsState extends State<LayerBlendSteps> {
   /// The mode a press counts from: the one picked last, shown yet or not
   /// (F-748 — two presses inside a frame moved one mode).
   final _picked = HandedOver<LayerBlendMode>();
@@ -1812,25 +1826,24 @@ class _BlendStepsState extends State<_BlendSteps> {
   LayerBlendMode? _nextTo(LayerBlendMode mode, int by) =>
       LayerBlendMode.steppedFrom(
         mode,
-        isGroup: widget.layer.kind.groupsLayers,
+        isGroup: widget.now.isGroup,
         by: by,
       );
 
   void _stepBy(int by) {
-    final layer = widget.layer;
-    final next = _nextTo(_picked.orBuilt(layer.blendMode), by);
+    final next = _nextTo(_picked.orBuilt(widget.now.mode), by);
     if (next != null) {
       _picked.note(next);
-      widget.onSelected(layerIdNow(context, layer.id), next);
+      widget.onSelected(context, next);
     }
   }
 
   Widget _half(String way, IconData glyph, String tooltip, int by) =>
       RailGlyphButton(
-        name: '${widget.keyPrefix}-layer-blend-step-$way-${widget.layer.id}',
+        name: widget.nameOf(way),
         tooltip: tooltip,
         glyph: RailIconGlyph(glyph),
-        onPressed: _nextTo(widget.layer.blendMode, by) == null
+        onPressed: _nextTo(widget.now.mode, by) == null
             ? null
             : () => _stepBy(by),
         size: railSlotBox(

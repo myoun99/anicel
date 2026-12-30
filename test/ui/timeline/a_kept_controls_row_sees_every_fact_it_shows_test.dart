@@ -123,6 +123,7 @@ void main() {
     pictureHeight: height,
     twoLines: twoLines,
     wordOf: (_) => '1',
+    passes: (_) => false,
     moves: ValueNotifier(0),
   );
 

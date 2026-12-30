@@ -29,6 +29,8 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/export/export_plan.dart';
+import 'package:anicel/src/ui/export/still_image_encoders.dart'
+    show ExportLayerRow;
 
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/no_guides_laid.dart';
@@ -172,6 +174,7 @@ void main() {
     if (apart) {
       final row = renderer
           .celGroupRows(task, ExportSizeMode.canvas, guideColor: noGuidesLaid)
+          .cast<ExportLayerRow>()
           .single;
       return (await row.draw()).pixels;
     }

@@ -223,6 +223,7 @@ import 'session/layer_id_mint.dart';
 import 'session/layer_marks.dart';
 import 'session/exposure_verbs.dart';
 import 'session/block_naming.dart';
+import 'session/cel_layer_verbs.dart';
 import 'session/cell_instances.dart';
 import 'session/cell_verbs.dart';
 import 'session/pixel_verb_preview.dart';
@@ -3146,6 +3147,9 @@ class EditorSessionManager extends ChangeNotifier
 
   // The layer switches (Round 6): eye, mute, audio, blend mode, target kind.
   late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo);
+
+  // What a hand does to the layers inside a cel.
+  late final CelLayerVerbs celLayers = CelLayerVerbs(project: this, changes: this, renderCaches: renderCaches, dragPreview: dragPreview);
 
   // The one colour a row shows in: its switch, its colours, their preview.
   late final LayerColorVerbs layerColors = LayerColorVerbs(project: this, changes: this, controllers: activeCutControllers, dragPreview: dragPreview);
