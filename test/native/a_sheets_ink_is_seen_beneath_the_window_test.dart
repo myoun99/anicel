@@ -342,11 +342,13 @@ void main() {
     }
 
     // As long after a change as the next may come: one of them comes as the
-    // picture is taken.
+    // picture is taken — which stays so while no real time goes by, past the
+    // rest the change begins.
     for (var since = 0; since < 10; since += 1) {
       await change();
       await app.inRealTime(since);
       await change();
+      await app.frames(rest);
       final before = app.putBeneath;
       await app.inRealTime(rest);
       expect(app.putBeneath, greaterThan(before), reason: '$since frames on');
