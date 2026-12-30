@@ -1,0 +1,171 @@
+import 'dart:math' as math;
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
+import 'package:anicel/src/ui/playback/frame_picture_view.dart'
+    show LiveCelScreen;
+
+import '../helpers/a_canvas_standing_on_a_frame.dart';
+import '../helpers/an_app_on_the_glass.dart';
+
+/// 🚨★★★A SHEET'S HANDWRITING IS SEEN BENEATH THE WINDOW AS A CANVAS'S
+/// STROKE IS, AND LOOKS AS IN THE APP'S OWN FRAMES: on the timesheet, the
+/// conte and the cut envelope alike, the picture seen there is the ink over
+/// the sheet's paper, pixel for pixel what the app draws.
+///
+/// 🔬검증/맥 2026-12-30 (card handwriting-on-a-sheets-paper-is-seen-in-the-
+/// apps-frames): of the steps drawn on an iPad's timesheet 0 of 95 were seen
+/// beneath the window, on a conte's paper 1 of 47.
+void main() {
+  opensTheEnginesScreens();
+
+  /// More of the app's frames than a picture takes to come to rest and have
+  /// its paper taken.
+  const rest = 20;
+
+  /// The app with [tab]'s sheet up and its brush on.
+  Future<AppOnTheGlass> aSheetDrawnOn(
+    WidgetTester tester, {
+    required String tab,
+    required String prefix,
+    required bool beneath,
+  }) async {
+    final app = await AppOnTheGlass.open(
+      tester,
+      beneath: beneath,
+      forAPhoto: true,
+    );
+    // A conte's cell with no block takes the pen then (`_refusalFor`).
+    final settings = AppInput.settings.value;
+    addTearDown(() => AppInput.settings.value = settings);
+    AppInput.settings.value = settings.copyWith(autoCreateFrameOnDraw: true);
+    tester
+        .widgetList<EditorPanelTabs>(find.byType(EditorPanelTabs))
+        .firstWhere((host) => host.tabs.any((shown) => shown.id == tab))
+        .onTabSelected(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(ValueKey<String>('$prefix-brush-toggle-button')),
+    );
+    await tester.pumpAndSettle();
+    await app.inRealTime(4);
+    return app;
+  }
+
+  /// The place [along] the first window of [prefix]'s ink that is on screen.
+  Offset onItsInk(WidgetTester tester, String prefix, Alignment along) {
+    final window = find.byWidgetPredicate(
+      (widget) => switch (widget.key) {
+        ValueKey<String>(:final value) => value.startsWith(
+          '$prefix-ink-shown-',
+        ),
+        _ => false,
+      },
+    );
+    expect(window, findsWidgets, reason: '⛔premise: $prefix shows its ink');
+    final shown = find.descendant(
+      of: window.first,
+      matching: find.byType(LiveCelScreen),
+    );
+    return along.withinRect(
+      tester.getRect(shown).intersect(tester.getRect(window.first)),
+    );
+  }
+
+  for (final (tab, prefix, along) in const [
+    (EditorWorkspace.timesheetTabId, 'timesheet', Alignment.center),
+    // Off the picture, which takes the pen for its cut's cel.
+    (EditorWorkspace.conteTabId, 'conte', Alignment(0.6, 0)),
+    (EditorWorkspace.envelopeTabId, 'envelope', Alignment.center),
+  ]) {
+    testWidgets('🎯the $prefix', (tester) async {
+      Future<Map<String, Photo>> photos({required bool beneath}) async {
+        final app = await aSheetDrawnOn(
+          tester,
+          tab: tab,
+          prefix: prefix,
+          beneath: beneath,
+        );
+        final at = onItsInk(tester, prefix, along);
+        final taken = <String, Photo>{};
+        final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+        await pen.addPointer(location: at);
+        await pen.moveTo(at + const Offset(1, 0));
+        await app.inRealTime(rest);
+        taken['at rest'] = await app.photo();
+
+        final before = app.putBeneath;
+        var time = const Duration(seconds: 1);
+        await pen.down(at, timeStamp: time);
+        for (var move = 0; move < 4; move += 1) {
+          time += const Duration(milliseconds: 16);
+          await pen.moveBy(const Offset(3, 1), timeStamp: time);
+          await tester.idle();
+        }
+        expect(
+          app.putBeneath > before,
+          beneath,
+          reason: 'a stroke is seen in no frame of the app\'s',
+        );
+        await app.frames(2);
+        taken['a stroke in hand'] = await app.photo();
+        await pen.up();
+        await app.frames(4);
+        taken['landed'] = await app.photo();
+        await app.inRealTime(rest);
+        taken['at rest again'] = await app.photo();
+        await pen.removePointer();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+        return taken;
+      }
+
+      final inTheApp = await photos(beneath: false);
+      final underIt = await photos(beneath: true);
+      for (final said in inTheApp.keys) {
+        final (:whole, :halfClear) = _apart(inTheApp[said]!, underIt[said]!);
+        expect(whole, 0, reason: said);
+        // The panel's rounded corners, a few pixels each: its paper lies in
+        // the app's picture too, under the hole, and is seen there twice.
+        expect(halfClear, lessThan(40), reason: said);
+      }
+      expect(
+        _apart(inTheApp['at rest']!, inTheApp['a stroke in hand']!).whole,
+        greaterThan(10),
+        reason: '⛔premise: the stroke is in the photo',
+      );
+    });
+  }
+}
+
+/// How many pixels of [one] and [other] differ by more than a rounding of the
+/// app's blend and the engine's: those Flutter drew half clear over what lies
+/// beneath, and the others.
+({int whole, int halfClear}) _apart(Photo one, Photo other) {
+  final (a, b) = (one.shot.rgba, other.shot.rgba);
+  expect(b.length, a.length);
+  var (whole, halfClear) = (0, 0);
+  for (var at = 0; at < a.length; at += 4) {
+    var apart = 0;
+    for (var channel = at; channel < at + 4; channel += 1) {
+      apart = math.max(apart, (a[channel] - b[channel]).abs());
+    }
+    if (apart <= 1) {
+      continue;
+    }
+    if (other.halfClear.contains(at ~/ 4)) {
+      halfClear += 1;
+    } else {
+      whole += 1;
+    }
+  }
+  return (whole: whole, halfClear: halfClear);
+}
+
+/// A window as the compositor puts it together ([AppOnTheGlass.photo]).
+typedef Photo = ({Shot shot, Set<int> halfClear});

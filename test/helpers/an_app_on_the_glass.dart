@@ -36,10 +36,15 @@ import 'panel_finders.dart' show frameOneToOne, visibleCanvasPoint;
 /// ⚠️Each is up at once here, in the order it was handed over: how the two
 /// compositors time it is a real window's to say.
 class AppOnTheGlass {
-  AppOnTheGlass._(this.tester, this._workspace);
+  AppOnTheGlass._(this.tester, this._workspace, {required bool forAPhoto})
+    : _forAPhoto = forAPhoto;
 
   final WidgetTester tester;
   final EditorWorkspace _workspace;
+
+  /// Whether it is photographed whole: no ink is counted then, and a picture
+  /// beneath may be another panel's than the canvas's.
+  final bool _forAPhoto;
 
   EditorSessionManager get session => _workspace.session;
   CanvasSelectionCommands get selection => _workspace.canvasSelectionCommands!;
@@ -152,6 +157,7 @@ class AppOnTheGlass {
     app = AppOnTheGlass._(
       tester,
       tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)),
+      forAPhoto: forAPhoto,
     );
     // The artwork's pixels at their own size: smaller, a line that is only
     // moved covers more texels here and fewer there.
@@ -222,8 +228,11 @@ class AppOnTheGlass {
 
   void _shownBeneath(Uint8List pixels, PlaceBeneath place, int width) {
     beneathNow = (pixels: pixels, place: place, width: width);
-    _beneath = _inkOf(pixels);
     putBeneath += 1;
+    if (_forAPhoto) {
+      return;
+    }
+    _beneath = _inkOf(pixels);
     if (_hole) {
       seen.add(_beneath);
     }

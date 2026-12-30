@@ -68,10 +68,18 @@ class TimesheetInkScreens extends StatelessWidget {
     required this.views,
     required this.surfaceOf,
     required this.strokes,
+    required this.paper,
+    required this.drawnOn,
     this.imageFor,
     this.imageRepaint,
     this.photoHold,
   });
+
+  /// [SheetInkScreens.paper].
+  final Widget paper;
+
+  /// [SheetInkScreens.drawnOn].
+  final bool drawnOn;
 
   final TimesheetInkController controller;
   final TimesheetDocumentLayout layout;
@@ -109,6 +117,8 @@ class TimesheetInkScreens extends StatelessWidget {
       imageFor: imageFor,
       imageRepaint: imageRepaint,
       photoHold: photoHold,
+      paper: paper,
+      drawnOn: drawnOn,
     ),
   );
 }

@@ -27,7 +27,8 @@ import '../canvas/picture_up_view.dart' show PaperViews;
 import '../canvas/stroke_in_flight.dart';
 import '../canvas/view_hand.dart';
 import '../effective_device_pixel_ratio.dart';
-import '../playback/frame_picture_view.dart' show LiveCelScreen;
+import '../playback/frame_picture_view.dart'
+    show LiveCelScreen, PaperUnderInk, PaperUnderInkBoundary;
 import '../session/sheet_photo_hold.dart';
 import '../sheet_painting.dart' show SheetDeviceGrid;
 import '../widgets/cursor_notice.dart' show cursorNotices;
@@ -116,7 +117,17 @@ class SheetInkScreens extends StatefulWidget {
     this.imageFor,
     this.imageRepaint,
     this.photoHold,
+    this.paper,
+    this.drawnOn = false,
   });
+
+  /// The sheet as printed, laid under all of it — none where the ink lies on
+  /// what is no paper of a sheet's (a viewer's page).
+  final Widget? paper;
+
+  /// Whether the pen draws on the sheet now: its ink, with [paper] under it,
+  /// may be seen beneath the window then ([PaperUnderInk]).
+  final bool drawnOn;
 
   /// The sheet's windows, bottom of the stack first.
   final List<SheetWindow> windows;
@@ -161,6 +172,15 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
   final Map<String, ({BitmapSurface over, BitmapSurfacePainter painter})>
   _painters = {};
 
+  /// What lies under the ink: the sheet's paper and its photos.
+  final PaperUnderInk _under = PaperUnderInk();
+
+  @override
+  void dispose() {
+    _under.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) => ListenableBuilder(
@@ -185,37 +205,58 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
     final laid = through(live);
     final standing = shown == live ? laid : through(shown);
     final showing = <String>{};
-    final screens = [
-      for (final (index, (:window, :shows, yieldsTo: _)) in laid.indexed)
-        if (window is SheetInkWindow &&
-            LiveCelScreen.meets(shows, panel, ratio))
-          if (widget.surfaceOf(window) case final surface?)
-            Positioned.fill(
-              key: ValueKey<String>(
-                '${widget.keyPrefix}-ink-shown-${window.id}',
-              ),
-              child: _InkWindowFrame(
-                shows: standing[index].shows,
-                owns: _ownsNoPress,
-                yieldsTo: standing[index].yieldsTo,
-                // Its photos under its ink (I-97).
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _photosOf(window, surface, shown),
-                    _inkOf(
-                      window,
-                      surface,
-                      (shows: shows, panel: panel),
-                      showing,
-                    ),
-                  ],
-                ),
+    final photos = <Widget>[];
+    final inks = <Widget>[];
+    void lay(SheetInkWindow window, int index, BitmapSurface surface, Rect at) {
+      Widget framed(String what, Widget child) => Positioned.fill(
+        key: ValueKey<String>('${widget.keyPrefix}-$what-shown-${window.id}'),
+        child: _InkWindowFrame(
+          shows: standing[index].shows,
+          owns: _ownsNoPress,
+          yieldsTo: standing[index].yieldsTo,
+          child: child,
+        ),
+      );
+      photos.add(framed('photos', _photosOf(window, surface, shown)));
+      inks.add(
+        framed(
+          'ink',
+          Stack(
+            fit: StackFit.expand,
+            children: [
+              _inkOf(window, surface, (shows: at, panel: panel), showing),
+            ],
+          ),
+        ),
+      );
+    }
+
+    for (final (index, (:window, :shows, yieldsTo: _)) in laid.indexed) {
+      if (window is SheetInkWindow && LiveCelScreen.meets(shows, panel, ratio)) {
+        if (widget.surfaceOf(window) case final surface?) {
+          lay(window, index, surface, shows);
+        }
+      }
+    }
+    _painters.removeWhere((id, _) => !showing.contains(id));
+    return IgnorePointer(
+      child: Stack(
+        children: [
+          // Every photo under every ink (I-97), as no window shows where
+          // another does ([sheetInkWindowsShown]).
+          Positioned.fill(
+            child: PaperUnderInkBoundary(
+              paper: _under,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [?widget.paper, ...photos],
               ),
             ),
-    ];
-    _painters.removeWhere((id, _) => !showing.contains(id));
-    return IgnorePointer(child: Stack(children: screens));
+          ),
+          ...inks,
+        ],
+      ),
+    );
   }
 
   /// [window]'s photos as they stand on [surface] — or on the surface it
@@ -281,6 +322,7 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
             .translated(dx: -shows.left, dy: -shows.top),
         placement: window.celLaidBy,
         panel: (-shows.topLeft) & panel,
+        paper: widget.paper != null && widget.drawnOn ? _under : null,
       ),
     );
   }
