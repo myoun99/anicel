@@ -6,7 +6,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/affected_tests.dart'
-    show forcesFullRun, kNearConfigImports, kNearImports, selectTests;
+    show
+        forcesFullRun,
+        kNearConfigImports,
+        kNearImports,
+        selectTests,
+        withoutTheHubs;
 import '../../tool/import_graph.dart'
     show Reaches, buildImportGraph, kGraphRoots, pathsReadAsText;
 
