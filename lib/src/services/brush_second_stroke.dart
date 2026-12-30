@@ -21,8 +21,9 @@ import 'brush_stroke_dynamics.dart';
 /// read — before the stroke's dynamics scatter or turn them: the second
 /// stroke follows the pen, not the first tip's spray.
 ///
-/// A second tip's dab lays whole — colour, opacity and flow at one: how
-/// hard it bites is the view's density, applied once over the stroke.
+/// A second tip's dab lays its colour and opacity whole, and the flow of
+/// its own the brush came in with ([BrushShape.dualFlow], one unless it said):
+/// how hard it bites is the view's density, applied once over the stroke.
 ///
 /// Its own way along the path — spacing, 向き, scatter — is the second
 /// tip's ([BrushShape.secondTip]) through the code the first tip's goes
@@ -34,6 +35,7 @@ class BrushSecondStroke {
     this._tip,
     this._dynamics,
     this._walk,
+    this._flow,
   );
 
   /// The second stroke [shape]'s strokes draw, or null when it has no
@@ -57,6 +59,7 @@ class BrushSecondStroke {
         BrushDabInterpolator.of(placement),
         spacingOf: (_) => math.max(shape.dualSpacing, BrushShape.minSpacing),
       ),
+      placement.stampFlow,
     );
   }
 
@@ -65,6 +68,7 @@ class BrushSecondStroke {
   final BrushTipMask _tip;
   final BrushStrokeDynamics _dynamics;
   final BrushDabWalk _walk;
+  final double _flow;
 
   /// Whether the second stroke turns on the stroke's direction, as
   /// [BrushStrokeDynamics.readsDirection] says of the first: a press waits
@@ -107,7 +111,7 @@ class BrushSecondStroke {
     color: 0xFF000000,
     size: dab.size * _shape.dualMaskScale,
     opacity: 1,
-    flow: 1,
+    flow: _flow,
     hardness: dab.hardness,
     pressure: dab.pressure,
     sequence: dab.sequence,

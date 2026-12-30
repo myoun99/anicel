@@ -6,9 +6,11 @@ import 'brush_in_and_out.dart';
 import 'separable_blend_mode.dart';
 import 'brush_input_source.dart';
 import 'brush_mixing_method.dart';
+import 'brush_paper_levels.dart';
 import 'brush_pressure_curve.dart';
 import 'brush_settings_row.dart';
 import 'brush_shape.dart';
+import 'brush_tip_falloff.dart';
 import 'brush_tip_mask.dart';
 import 'brush_tip_order.dart';
 import 'brush_texture_mode.dart';
@@ -21,6 +23,7 @@ class BrushSettings {
     double opacity = 1.0,
     double flow = 1.0,
     double hardness = 1.0,
+    BrushTipFalloff falloff = BrushTipFalloff.ramp,
     double spacing = 0.1,
     BrushPressureCurve? sizePressureCurve,
     BrushPressureCurve? opacityPressureCurve,
@@ -55,11 +58,14 @@ class BrushSettings {
     int dualScatterCount = 1,
     bool dualScatterBothAxes = true,
     double? dualScatterBias,
+    double dualFlow = 1.0,
+    BrushFlowBySpacing dualFlowBySpacing = BrushFlowBySpacing.evened,
     bool dualKeepsDarkestDab = false,
     BrushTipMask? textureMaskSource,
     bool textureInvert = false,
     double textureBrightness = 0.0,
     double textureContrast = 0.0,
+    BrushPaperLevels textureLevels = BrushPaperLevels.scaled,
     double textureScale = 1.0,
     double textureDensity = 1.0,
     BrushTextureMode textureMode = BrushTextureMode.multiply,
@@ -81,6 +87,7 @@ class BrushSettings {
          opacity: opacity,
          flow: flow,
          hardness: hardness,
+         falloff: falloff,
          spacing: spacing,
          curves: {
            ...brushPressureCurves(
@@ -115,11 +122,14 @@ class BrushSettings {
          dualScatterCount: dualScatterCount,
          dualScatterBothAxes: dualScatterBothAxes,
          dualScatterBias: dualScatterBias,
+         dualFlow: dualFlow,
+         dualFlowBySpacing: dualFlowBySpacing,
          dualKeepsDarkestDab: dualKeepsDarkestDab,
          textureMaskSource: textureMaskSource,
          textureInvert: textureInvert,
          textureBrightness: textureBrightness,
          textureContrast: textureContrast,
+         textureLevels: textureLevels,
          textureScale: textureScale,
          textureDensity: textureDensity,
          textureMode: textureMode,
@@ -164,6 +174,9 @@ class BrushSettings {
   double get opacity => shape.opacity;
   double get flow => shape.flow;
   double get hardness => shape.hardness;
+
+  /// See [BrushShape.falloff].
+  BrushTipFalloff get falloff => shape.falloff;
   double get spacing => shape.spacing;
 
   /// BB-3 (R26 #11): per-setting pen-pressure response — `null` means the
@@ -206,12 +219,15 @@ class BrushSettings {
   int get dualScatterCount => shape.dualScatterCount;
   bool get dualScatterBothAxes => shape.dualScatterBothAxes;
   double? get dualScatterBias => shape.dualScatterBias;
+  double get dualFlow => shape.dualFlow;
+  BrushFlowBySpacing get dualFlowBySpacing => shape.dualFlowBySpacing;
   bool get dualKeepsDarkestDab => shape.dualKeepsDarkestDab;
   /// See [BrushShape.textureMaskSource] — the texture as PICKED.
   BrushTipMask? get textureMaskSource => shape.textureMaskSource;
   bool get textureInvert => shape.textureInvert;
   double get textureBrightness => shape.textureBrightness;
   double get textureContrast => shape.textureContrast;
+  BrushPaperLevels get textureLevels => shape.textureLevels;
 
   /// See [BrushShape.textureMask] — the texture with the levels baked in,
   /// which is what a dab carries.
@@ -275,6 +291,7 @@ class BrushSettings {
     double? opacity,
     double? flow,
     double? hardness,
+    BrushTipFalloff? falloff,
     double? spacing,
     BrushPressureCurve? sizePressureCurve,
     BrushPressureCurve? opacityPressureCurve,
@@ -304,11 +321,14 @@ class BrushSettings {
     int? dualScatterCount,
     bool? dualScatterBothAxes,
     double? dualScatterBias,
+    double? dualFlow,
+    BrushFlowBySpacing? dualFlowBySpacing,
     bool? dualKeepsDarkestDab,
     BrushTipMask? textureMaskSource,
     bool? textureInvert,
     double? textureBrightness,
     double? textureContrast,
+    BrushPaperLevels? textureLevels,
     double? textureScale,
     double? textureDensity,
     BrushTextureMode? textureMode,
@@ -331,6 +351,7 @@ class BrushSettings {
       opacity: opacity ?? this.opacity,
       flow: flow ?? this.flow,
       hardness: hardness ?? this.hardness,
+      falloff: falloff ?? this.falloff,
       spacing: spacing ?? this.spacing,
       // 🚨MERGE, DO NOT REBUILD. The four names can only address
       // `(target, pressure)`; handing the constructor a map built from them
@@ -372,11 +393,14 @@ class BrushSettings {
       dualScatterCount: dualScatterCount ?? this.dualScatterCount,
       dualScatterBothAxes: dualScatterBothAxes ?? this.dualScatterBothAxes,
       dualScatterBias: dualScatterBias ?? this.dualScatterBias,
+      dualFlow: dualFlow ?? this.dualFlow,
+      dualFlowBySpacing: dualFlowBySpacing ?? this.dualFlowBySpacing,
       dualKeepsDarkestDab: dualKeepsDarkestDab ?? this.dualKeepsDarkestDab,
       textureMaskSource: textureMaskSource ?? this.textureMaskSource,
       textureInvert: textureInvert ?? this.textureInvert,
       textureBrightness: textureBrightness ?? this.textureBrightness,
       textureContrast: textureContrast ?? this.textureContrast,
+      textureLevels: textureLevels ?? this.textureLevels,
       textureScale: textureScale ?? this.textureScale,
       textureDensity: textureDensity ?? this.textureDensity,
       textureMode: textureMode ?? this.textureMode,
@@ -405,6 +429,7 @@ class BrushSettings {
     'opacity': opacity,
     'flow': flow,
     'hardness': hardness,
+    ...falloff.toJson(),
     'spacing': spacing,
     if (sizePressureCurve != null)
       'sizePressureCurve': sizePressureCurve!.toJson(),
@@ -458,12 +483,16 @@ class BrushSettings {
     'dualScatterCount': dualScatterCount,
     'dualScatterBothAxes': dualScatterBothAxes,
     if (dualScatterBias != null) 'dualScatterBias': dualScatterBias,
+    if (dualFlow != 1.0) 'dualFlow': dualFlow,
+    if (dualFlowBySpacing != BrushFlowBySpacing.evened)
+      'dualFlowBySpacing': dualFlowBySpacing.name,
     if (dualKeepsDarkestDab) 'dualKeepsDarkestDab': true,
     if (withMasks && textureMaskSource != null)
       'textureMaskSource': textureMaskSource!.toJson(),
     if (textureInvert) 'textureInvert': true,
     if (textureBrightness != 0.0) 'textureBrightness': textureBrightness,
     if (textureContrast != 0.0) 'textureContrast': textureContrast,
+    ...textureLevels.toJson(),
     'textureScale': textureScale,
     'textureDensity': textureDensity,
     if (textureMode != BrushTextureMode.multiply)
@@ -518,6 +547,7 @@ class BrushSettings {
       opacity: (json['opacity'] as num).toDouble(),
       flow: (json['flow'] as num?)?.toDouble() ?? 1.0,
       hardness: (json['hardness'] as num?)?.toDouble() ?? 1.0,
+      falloff: BrushTipFalloff.fromJson(json),
       spacing: (json['spacing'] as num?)?.toDouble() ?? 0.1,
       sizePressureCurve: sizeCurve,
       opacityPressureCurve: opacityCurve,
@@ -573,6 +603,10 @@ class BrushSettings {
       dualScatterCount: json['dualScatterCount'] as int? ?? 1,
       dualScatterBothAxes: json['dualScatterBothAxes'] as bool? ?? true,
       dualScatterBias: (json['dualScatterBias'] as num?)?.toDouble(),
+      dualFlow: (json['dualFlow'] as num?)?.toDouble() ?? 1.0,
+      dualFlowBySpacing:
+          BrushFlowBySpacing.values.asNameMap()[json['dualFlowBySpacing']] ??
+          BrushFlowBySpacing.evened,
       dualKeepsDarkestDab: json['dualKeepsDarkestDab'] as bool? ?? false,
       textureMaskSource: json['textureMaskSource'] == null
           ? null
@@ -583,6 +617,7 @@ class BrushSettings {
       textureBrightness:
           (json['textureBrightness'] as num?)?.toDouble() ?? 0.0,
       textureContrast: (json['textureContrast'] as num?)?.toDouble() ?? 0.0,
+      textureLevels: BrushPaperLevels.fromJson(json),
       textureScale: (json['textureScale'] as num?)?.toDouble() ?? 1.0,
       textureDensity: (json['textureDensity'] as num?)?.toDouble() ?? 1.0,
       textureMode: BrushTextureMode.fromName(json['textureMode']),
@@ -681,6 +716,7 @@ void _validateShape(BrushShape shape) {
   );
   _validateAtLeastOne(shape.dualScatterCount, 'dualScatterCount');
   _validateFinite(shape.dualScatterBias ?? 0, 'dualScatterBias');
+  _validateUnitInterval(shape.dualFlow, 'dualFlow');
   _validateAtLeastOne(shape.tipsPerTurn, 'tipsPerTurn');
 }
 

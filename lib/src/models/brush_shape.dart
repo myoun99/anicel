@@ -9,7 +9,9 @@ import 'brush_flow_by_spacing.dart';
 import 'brush_in_and_out.dart';
 import 'brush_mixing_method.dart';
 import 'separable_blend_mode.dart';
+import 'brush_paper_levels.dart';
 import 'brush_pressure_curve.dart';
+import 'brush_tip_falloff.dart';
 import 'brush_tip_mask.dart';
 import 'brush_tip_order.dart';
 import 'brush_texture_mode.dart';
@@ -50,6 +52,7 @@ class BrushShape {
     this.opacity = 1.0,
     this.flow = 1.0,
     this.hardness = 1.0,
+    this.falloff = BrushTipFalloff.ramp,
     this.spacing = 0.1,
     this.curves = const {},
     this.roundness = 1.0,
@@ -76,11 +79,14 @@ class BrushShape {
     this.dualScatterCount = 1,
     this.dualScatterBothAxes = true,
     this.dualScatterBias,
+    this.dualFlow = 1.0,
+    this.dualFlowBySpacing = BrushFlowBySpacing.evened,
     this.dualKeepsDarkestDab = false,
     this.textureMaskSource,
     this.textureInvert = false,
     this.textureBrightness = 0.0,
     this.textureContrast = 0.0,
+    this.textureLevels = BrushPaperLevels.scaled,
     this.textureScale = 1.0,
     this.textureDensity = 1.0,
     this.textureMode = BrushTextureMode.multiply,
@@ -128,6 +134,11 @@ class BrushShape {
   final double opacity;
   final double flow;
   final double hardness;
+
+  /// How it softens under a [hardness] of one — a brush's own that came in
+  /// with its curve: no panel row is made for it, as none is for
+  /// [flowBySpacing].
+  final BrushTipFalloff falloff;
   final double spacing;
   // ⛔tipShape is GONE from the brush (유저 2026-09-09: 「포토샵이나 클튜처럼
   // 가자. 원이나 이미지」). A brush tip is the analytic ROUND one or a tip
@@ -273,6 +284,12 @@ class BrushShape {
   final int dualScatterCount;
   final bool dualScatterBothAxes;
   final double? dualScatterBias;
+
+  /// What each of the second tip's stamps lays, and how that is thinned by how
+  /// close they lie — a brush's own that came in saying so: no panel row is
+  /// made for them, as none is for [flowBySpacing].
+  final double dualFlow;
+  final BrushFlowBySpacing dualFlowBySpacing;
   final bool dualKeepsDarkestDab;
 
   /// The second tip's placement as a shape of its own, under the first
@@ -291,6 +308,8 @@ class BrushShape {
           scatterCount: dualScatterCount,
           scatterBothAxes: dualScatterBothAxes,
           scatterBias: dualScatterBias,
+          flow: dualFlow,
+          flowBySpacing: dualFlowBySpacing,
           keepsDarkestDab: dualKeepsDarkestDab,
         );
 
@@ -318,6 +337,10 @@ class BrushShape {
   final double textureBrightness;
   final double textureContrast;
 
+  /// How those two change it — a brush's own that came in with its law: no
+  /// panel row is made for it, as none is for [flowBySpacing].
+  final BrushPaperLevels textureLevels;
+
   /// Paper texture tiled in canvas space, WITH the levels baked in — what a
   /// dab actually carries; see the same field on `BrushDab`.
   ///
@@ -340,8 +363,22 @@ class BrushShape {
       invert: textureInvert,
       brightness: textureBrightness,
       contrast: textureContrast,
+      by: textureLevels,
+      stress: textureLevels == BrushPaperLevels.stressed
+          ? (
+              density: textureDensity,
+              mean: brushPaperMeanOf(source),
+              overHalf: textureMode == BrushTextureMode.normal,
+            )
+          : null,
     );
   }
+
+  /// How much of [textureMask] a stamp takes ([textureDensity]) — all of it
+  /// where the density has gone to the paper itself
+  /// ([BrushPaperLevels.stressed]).
+  double get stampTextureDensity =>
+      textureLevels == BrushPaperLevels.stressed ? 1.0 : textureDensity;
 
   final double textureScale;
   final double textureDensity;
@@ -547,6 +584,7 @@ class BrushShape {
       opacity: opacity,
       flow: flow,
       hardness: hardness,
+      falloff: falloff,
       spacing: spacing,
       curves: curves,
       roundness: roundness,
@@ -584,6 +622,8 @@ class BrushShape {
       dualScatterCount: dualScatterCount,
       dualScatterBothAxes: dualScatterBothAxes,
       dualScatterBias: dualScatterBias,
+      dualFlow: dualFlow,
+      dualFlowBySpacing: dualFlowBySpacing,
       dualKeepsDarkestDab: dualKeepsDarkestDab,
       textureMaskSource: slot == BrushMaskSlot.texture
           ? mask
@@ -591,6 +631,7 @@ class BrushShape {
       textureInvert: textureInvert,
       textureBrightness: textureBrightness,
       textureContrast: textureContrast,
+      textureLevels: textureLevels,
       textureScale: textureScale,
       textureDensity: textureDensity,
       textureMode: textureMode,
@@ -603,6 +644,7 @@ class BrushShape {
     double? opacity,
     double? flow,
     double? hardness,
+    BrushTipFalloff? falloff,
     double? spacing,
     Map<BrushDynamicsKey, BrushPressureCurve>? curves,
     double? roundness,
@@ -629,11 +671,14 @@ class BrushShape {
     int? dualScatterCount,
     bool? dualScatterBothAxes,
     double? dualScatterBias,
+    double? dualFlow,
+    BrushFlowBySpacing? dualFlowBySpacing,
     bool? dualKeepsDarkestDab,
     BrushTipMask? textureMaskSource,
     bool? textureInvert,
     double? textureBrightness,
     double? textureContrast,
+    BrushPaperLevels? textureLevels,
     double? textureScale,
     double? textureDensity,
     BrushTextureMode? textureMode,
@@ -655,6 +700,7 @@ class BrushShape {
       opacity: opacity ?? this.opacity,
       flow: flow ?? this.flow,
       hardness: hardness ?? this.hardness,
+      falloff: falloff ?? this.falloff,
       spacing: spacing ?? this.spacing,
       curves: curves ?? this.curves,
       roundness: roundness ?? this.roundness,
@@ -682,11 +728,14 @@ class BrushShape {
       dualScatterCount: dualScatterCount ?? this.dualScatterCount,
       dualScatterBothAxes: dualScatterBothAxes ?? this.dualScatterBothAxes,
       dualScatterBias: dualScatterBias ?? this.dualScatterBias,
+      dualFlow: dualFlow ?? this.dualFlow,
+      dualFlowBySpacing: dualFlowBySpacing ?? this.dualFlowBySpacing,
       dualKeepsDarkestDab: dualKeepsDarkestDab ?? this.dualKeepsDarkestDab,
       textureMaskSource: textureMaskSource ?? this.textureMaskSource,
       textureInvert: textureInvert ?? this.textureInvert,
       textureBrightness: textureBrightness ?? this.textureBrightness,
       textureContrast: textureContrast ?? this.textureContrast,
+      textureLevels: textureLevels ?? this.textureLevels,
       textureScale: textureScale ?? this.textureScale,
       textureDensity: textureDensity ?? this.textureDensity,
       textureMode: textureMode ?? this.textureMode,
@@ -713,6 +762,7 @@ class BrushShape {
           other.opacity == opacity &&
           other.flow == flow &&
           other.hardness == hardness &&
+          other.falloff == falloff &&
           other.spacing == spacing &&
           // ⚠️`==` on a map or a list is IDENTITY: every rebuilt shape would
           // be unequal to itself and every listener rebuild forever.
@@ -741,11 +791,14 @@ class BrushShape {
           other.dualScatterCount == dualScatterCount &&
           other.dualScatterBothAxes == dualScatterBothAxes &&
           other.dualScatterBias == dualScatterBias &&
+          other.dualFlow == dualFlow &&
+          other.dualFlowBySpacing == dualFlowBySpacing &&
           other.dualKeepsDarkestDab == dualKeepsDarkestDab &&
           other.textureMaskSource == textureMaskSource &&
           other.textureInvert == textureInvert &&
           other.textureBrightness == textureBrightness &&
           other.textureContrast == textureContrast &&
+          other.textureLevels == textureLevels &&
           other.textureScale == textureScale &&
           other.textureDensity == textureDensity &&
           other.textureMode == textureMode &&
@@ -768,6 +821,7 @@ class BrushShape {
     opacity,
     flow,
     hardness,
+    falloff,
     spacing,
     Object.hashAllUnordered([
       for (final entry in curves.entries) Object.hash(entry.key, entry.value),
@@ -795,11 +849,14 @@ class BrushShape {
     dualScatterCount,
     dualScatterBothAxes,
     dualScatterBias,
+    dualFlow,
+    dualFlowBySpacing,
     dualKeepsDarkestDab,
     textureMaskSource,
     textureInvert,
     textureBrightness,
     textureContrast,
+    textureLevels,
     textureScale,
     textureDensity,
     textureMode,
@@ -820,6 +877,7 @@ class BrushShape {
   String toString() =>
       'BrushShape(color: $color, size: $size, opacity: $opacity, '
       'flow: $flow, hardness: $hardness, spacing: $spacing, '
+      'falloff: $falloff, '
       'curves: $curves, '
       'roundness: $roundness, angleDegrees: $angleDegrees, tips: $tips, '
       'tipOrder: $tipOrder, tipsPerTurn: $tipsPerTurn, '
@@ -836,10 +894,13 @@ class BrushShape {
       'dualScatterCount: $dualScatterCount, '
       'dualScatterBothAxes: $dualScatterBothAxes, '
       'dualScatterBias: $dualScatterBias, '
+      'dualFlow: $dualFlow, '
+      'dualFlowBySpacing: $dualFlowBySpacing, '
       'textureMaskSource: $textureMaskSource, '
       'textureInvert: $textureInvert, '
       'textureBrightness: $textureBrightness, '
       'textureContrast: $textureContrast, '
+      'textureLevels: $textureLevels, '
       'textureScale: $textureScale, textureDensity: $textureDensity, '
       'textureMode: $textureMode, '
       'correction: $correction, inAndOut: $inAndOut)';

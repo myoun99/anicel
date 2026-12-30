@@ -1,6 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/brush_paper_levels.dart';
+import 'package:anicel/src/models/brush_settings.dart';
+import 'package:anicel/src/models/brush_shape.dart';
+import 'package:anicel/src/models/brush_texture_mode.dart';
 import 'package:anicel/src/models/brush_tip_mask.dart';
 
 BrushTipMask maskOf(List<int> alpha) =>
@@ -55,6 +59,103 @@ void main() {
     );
 
     expect(out.alpha, [128, 128, 128, 128]);
+  });
+
+  // 📏검증/메인PC 2026-12-31, card
+  // every-column-of-a-clip-studio-brush-is-measured-or-guessed.
+  group('a paper that came with Clip Studio\'s law', () {
+    const paper = [0, 80, 160, 255];
+    List<Matcher> near(List<double> bytes) => [
+      for (final byte in bytes) closeTo(byte, 0.6),
+    ];
+    List<int> shifted({double brightness = 0, double contrast = 0}) =>
+        brushTipMaskWithLevels(
+          maskOf(paper),
+          brightness: brightness,
+          contrast: contrast,
+          by: BrushPaperLevels.shifted,
+        ).alpha;
+
+    test('is moved by half its brightness', () {
+      expect(shifted(brightness: 0.5), [0, 16, 96, 191]);
+      expect(shifted(brightness: -0.5), [64, 144, 224, 255]);
+    });
+
+    test('is spread about its middle by its contrast', () {
+      expect(shifted(contrast: 0.5), near(const [0, 32.5, 192.5, 255]));
+      expect(shifted(contrast: -0.5), [64, 104, 144, 191]);
+      expect(shifted(contrast: 1), [0, 0, 255, 255], reason: 'no end to it');
+    });
+
+    /// A mean of 100: 40 and 160.
+    final even = maskOf(const [40, 160, 160, 40]);
+    BrushShape stressed({
+      double density = 0.05,
+      bool invert = false,
+      double brightness = 0,
+      BrushTextureMode mode = BrushTextureMode.multiply,
+    }) => BrushShape(
+      textureMaskSource: even,
+      textureLevels: BrushPaperLevels.stressed,
+      textureDensity: density,
+      textureInvert: invert,
+      textureBrightness: brightness,
+      textureMode: mode,
+    );
+
+    test('stressed, is spread about its own mean by ten times its density, '
+        'and all of it is taken', () {
+      expect(stressed().textureMask!.alpha, [70, 130, 130, 70]);
+      expect(stressed(density: 0.2).textureMask!.alpha, [0, 220, 220, 0]);
+      expect(stressed().stampTextureDensity, 1);
+      expect(
+        stressed()
+            .copyWith(textureLevels: BrushPaperLevels.shifted)
+            .stampTextureDensity,
+        0.05,
+      );
+      // Its own mean: brightened by 51, the paper is spread about 100 yet.
+      expect(
+        stressed(density: 0.1, brightness: -0.4).textureMask!.alpha,
+        [91, 211, 211, 91],
+      );
+      expect(
+        stressed(density: 0.1, invert: true).textureMask!.alpha,
+        [215, 95, 95, 215],
+      );
+    });
+
+    test('stressed and laid by 通常, its half goes to that mean', () {
+      // a(1 - p + t) as a(1/2 + t), the paper moved by the rest.
+      expect(
+        stressed(
+          density: 0.1,
+          mode: BrushTextureMode.normal,
+        ).textureMask!.alpha,
+        near(const [67.5, 187.5, 187.5, 67.5]),
+      );
+    });
+
+    test('takes the mean of its picture, not of the square it is kept in', () {
+      final narrow = BrushTipMask(
+        id: 'narrow',
+        size: 2,
+        width: 1,
+        alpha: Uint8List.fromList(const [200, 0, 101, 0]),
+      );
+      expect(brushPaperMeanOf(narrow), 150 / 255, reason: 'whole bytes of it');
+    });
+
+    test('is kept with the brush, and a paper of ours says nothing', () {
+      for (final by in BrushPaperLevels.values) {
+        final brush = BrushSettings(textureLevels: by);
+        expect(BrushSettings.fromJson(brush.toJson()), brush);
+        expect(
+          brush.toJson().containsKey('textureLevels'),
+          by != BrushPaperLevels.scaled,
+        );
+      }
+    });
   });
 
   // The path a dab is built on asks for the levels thousands of times a

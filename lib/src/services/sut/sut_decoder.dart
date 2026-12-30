@@ -15,10 +15,12 @@ import '../../models/brush_in_and_out.dart';
 import '../../models/separable_blend_mode.dart';
 import '../../models/brush_input_source.dart';
 import '../../models/brush_preset.dart';
+import '../../models/brush_paper_levels.dart';
 import '../../models/brush_pressure_curve.dart';
 import '../../models/brush_settings.dart';
 import '../../models/brush_shape.dart';
 import '../../models/brush_texture_mode.dart';
+import '../../models/brush_tip_falloff.dart';
 import '../../models/brush_tip_mask.dart';
 import '../../models/brush_tip_rotation_mode.dart';
 import '../../models/brush_tip_order.dart';
@@ -337,6 +339,11 @@ List<String> _asksForMore(
         on('BrushPatternReverseVertical'))
       'ブラシ先端の反転',
     if (on('BrushUseSpray') && on('BrushSprayUseFixedPoint')) '散布の固定位置',
+    if (on('BrushUseSpray') &&
+        (_effectorFlags(variant['BrushRotationEffectorInSpray']) ?? 0) &
+                0x200 !=
+            0)
+      '散布中心に集中',
     if (dual && variant['DualTextureImage'] != null) '2番目のブラシの紙質',
     if (dual && on('DualRibbon')) '2番目のブラシのリボン',
   ];
@@ -422,6 +429,7 @@ BrushSettings _settingsFromVariant(
     opacity: (opacityPercent / 100.0).clamp(0.0, 1.0).toDouble(),
     flow: (flowPercent / 100.0).clamp(0.0, 1.0).toDouble(),
     hardness: (hardnessPercent / 100.0).clamp(0.0, 1.0).toDouble(),
+    falloff: BrushTipFalloff.soft,
     spacing: placement.spacing,
     roundness: placement.roundness,
     angleDegrees: placement.angleDegrees,
@@ -434,20 +442,6 @@ BrushSettings _settingsFromVariant(
     scatterCount: placement.scatterCount,
     scatterBias: placement.scatterBias,
     dualMask: dualMask,
-    // 🚨AND ITS DENSITY, which nobody was reading — from EITHER importer.
-    // `dualDensity`'s own declaration says 1.0 is the pre-density behaviour
-    // (an unconditional multiply), and 1.0 is what every dual brush landed
-    // at however faint its file said the second tip should be.
-    //
-    // 📏Measured 2026-09-10 on the user's files: one brush of twenty enables
-    // a dual tip (`ウェット水彩`) and it stores `DualFlow = 30`, so it was
-    // arriving three times as strong as it was authored.
-    //
-    // ⚠️A SAMPLE OF ONE, and the reading is positional: `DualFlow` sits where
-    // `BrushFlow` sits on the main tip, and `BrushFlow` is our `flow`.
-    dualDensity: dualMask == null
-        ? 1.0
-        : _percentRatio(variant['DualFlow'], fallback: 1.0),
     // ✏️`DualBrushCompositeMode` READS NOW (v33). It was the next thing that
     // brush wanted and it wanted an engine field; the field exists.
     //
@@ -469,6 +463,10 @@ BrushSettings _settingsFromVariant(
     textureInvert: textureInvert,
     textureBrightness: textureBrightness,
     textureContrast: textureContrast,
+    // 濃度強調.
+    textureLevels: _intOf(variant['TextureStressDensity']) == 1
+        ? BrushPaperLevels.stressed
+        : BrushPaperLevels.shifted,
     textureMode: textureMode,
     textureScale: textureScale,
     textureDensity: _textureDensityOf(variant),
@@ -476,12 +474,7 @@ BrushSettings _settingsFromVariant(
     paintAmount: paintAmount,
     paintDensity: paintDensity,
     colorStretch: colorStretch,
-    // A column an older file leaves out says nothing, and the brush lays its
-    // share as every other does.
-    flowBySpacing: switch (_intOf(variant['BrushAdjustFlowByInterval'])) {
-      0 => BrushFlowBySpacing.whole,
-      _ => BrushFlowBySpacing.scaled,
-    },
+    flowBySpacing: _flowBySpacingOf(variant, 'Brush'),
     // ブラシ先端同士を比較暗で合成.
     keepsDarkestDab: _intOf(variant['BrushBlendPatternByDarken']) == 1,
     blendMode: _blendModeOf(
@@ -507,7 +500,7 @@ BrushSettings _settingsFromVariant(
   final second = _placementOf(
     variant,
     'Dual',
-    size: _dualSizeOf(variant, brushSize: brushSize),
+    size: _pixelsOf(variant, 'DualSize') ?? brushSize,
   );
   return settings.copyWith(
     dualMaskScale: (second.size / placement.size).clamp(0.05, 10.0).toDouble(),
@@ -519,6 +512,13 @@ BrushSettings _settingsFromVariant(
     dualScatterRadiusRatio: second.scatterRadiusRatio,
     dualScatterCount: second.scatterCount,
     dualScatterBias: second.scatterBias,
+    // 🔬One stamp of it at 30 lays 76 of 255, thinned by how close they lie
+    // as the first tip's (검증/메인PC 2026-12-31, card
+    // every-column-of-a-clip-studio-brush-is-measured-or-guessed). ↩️It was
+    // how hard the whole second stroke bit (`dualDensity`), however its
+    // stamps piled up.
+    dualFlow: _percentRatio(variant['DualFlow'], fallback: 1.0),
+    dualFlowBySpacing: _flowBySpacingOf(variant, 'Dual'),
     dualKeepsDarkestDab:
         _intOf(
           variant['DualBlendPatternByDarken2'] ??
@@ -870,22 +870,15 @@ double? _pixelsOf(Map<String, Object?> variant, String column) {
   return _intOf(variant['${column}Unit']) == 2 ? stored * 10.0 : stored;
 }
 
-/// The dual tip's size, in pixels.
-///
-/// `SyncDualBrushSize` decides how `DualSize` reads: synced, it is a
-/// percentage of the brush size (Clip Studio's own default presentation);
-/// unsynced, it is an absolute size in the same unit as `BrushSize`.
-double _dualSizeOf(
-  Map<String, Object?> variant, {
-  required double brushSize,
-}) {
-  final dualSize = _pixelsOf(variant, 'DualSize');
-  if (dualSize == null) {
-    return brushSize;
-  }
-  final synced = _intOf(variant['SyncDualBrushSize']) == 1;
-  return synced ? brushSize * dualSize / 100.0 : dualSize;
-}
+/// 間隔に応じて濃度を調節 of the tip under [prefix]. A column an older file
+/// leaves out says nothing, and is read as a new brush has it: on.
+BrushFlowBySpacing _flowBySpacingOf(
+  Map<String, Object?> variant,
+  String prefix,
+) => switch (_intOf(variant['${prefix}AdjustFlowByInterval'])) {
+  0 => BrushFlowBySpacing.whole,
+  _ => BrushFlowBySpacing.scaled,
+};
 
 /// Whether the tip under [prefix] is a 散布効果's.
 bool _sprays(Map<String, Object?> variant, String prefix) =>
@@ -1490,13 +1483,16 @@ _placementOf(
   required double size,
 }) {
   final thicknessPercent = _doubleOf(variant['${prefix}Thickness']) ?? 100.0;
-  final rotation = _doubleOf(variant['${prefix}Rotation']) ?? 0.0;
 
   // Spray mode scatters dabs around the stroke — and it is also the gate on
   // WHICH pair of rotation columns describes the tip's spin, so it is read
   // before either of them.
   final sprays = _sprays(variant, prefix);
-  final (:base, :angleJitter) = _spinOf(variant, prefix, sprays: sprays);
+  final (:rotation, :base, :angleJitter) = _spinOf(
+    variant,
+    prefix,
+    sprays: sprays,
+  );
   final turned = _squeezedAcross(variant, prefix) ? 90.0 : 0.0;
   var stamp = size;
   var scatterRadiusRatio = 0.0;
@@ -1582,10 +1578,10 @@ bool _squeezedAcross(Map<String, Object?> variant, String prefix) {
           _effectorCurves(variant['${prefix}ThicknessEffector']).isNotEmpty);
 }
 
-/// What a tip's turn goes by, and how far it is thrown at random, read from
-/// the pair of rotation columns that describes it — which pair, whether it
-/// [sprays] decides.
-({BrushTipRotationMode base, double angleJitter}) _spinOf(
+/// How far a tip is turned, what that goes by, and how far it is thrown at
+/// random, read from the rotation columns that describe it — which, whether
+/// it [sprays] decides.
+({double rotation, BrushTipRotationMode base, double angleJitter}) _spinOf(
   Map<String, Object?> variant,
   String prefix, {
   required bool sprays,
@@ -1602,9 +1598,9 @@ bool _squeezedAcross(Map<String, Object?> variant, String prefix) {
   // every non-spray brush in the sample parks them at 3 / 100, and a brush
   // that really does spin its tip without spray says so in the plain pair
   // (鉛筆R at 45%).
-  // ⛔What a brush that sets BOTH should do is NOT measured — no file in the
-  // sample has one — so the in-spray pair simply WINS where spray is on,
-  // which is the narrowest reading the evidence supports.
+  // 🔬A brush that sets BOTH turns its particles by their own columns alone
+  // (검증/메인PC 2026-12-31, drawn: 60 and 0 stand at 0, 60 and 30 at 30) —
+  // but by 散布全体の向き, 256, which adds the brush's to them (0, and 90).
   //
   // ⚠️Both effectors are bare ints rather than blobs, and both carry the same
   // input-source bits; both scales are percentages of a full turn.
@@ -1617,8 +1613,19 @@ bool _squeezedAcross(Map<String, Object?> variant, String prefix) {
           effector: '${prefix}RotationEffector',
           scale: '${prefix}RotationRandomScale',
         );
+  final own = _doubleOf(variant['${prefix}Rotation']) ?? 0.0;
+  final flags = _effectorFlags(variant[effector]) ?? 0;
+  final withTheSpread = sprays && flags & 0x100 != 0;
   return (
-    base: _rotationBaseOf(_effectorFlags(variant[effector]) ?? 0),
+    rotation: sprays
+        ? (_doubleOf(variant['${prefix}RotationInSpray']) ?? 0.0) +
+              (withTheSpread ? own : 0.0)
+        : own,
+    base: _rotationBaseOf(
+      withTheSpread
+          ? _effectorFlags(variant['${prefix}RotationEffector']) ?? 0
+          : flags,
+    ),
     angleJitter: _randomScaleRatio(variant, effector: effector, scale: scale),
   );
 }

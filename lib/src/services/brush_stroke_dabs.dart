@@ -266,6 +266,7 @@ class BrushStrokeDabs {
       opacity: 1,
       flow: settings.shape.stampFlow,
       hardness: settings.hardness,
+      falloff: settings.shape.falloff,
       pressure: readings.pressure,
       sequence: sequence,
       tiltAzimuthDegrees: readings.lean?.azimuthDegrees ?? 0.0,
@@ -281,7 +282,7 @@ class BrushStrokeDabs {
       keepsDarkest: settings.shape.keepsDarkestDab,
       textureMask: settings.textureMask,
       textureScale: settings.textureScale,
-      textureDensity: settings.textureDensity,
+      textureDensity: settings.shape.stampTextureDensity,
       textureMode: settings.textureMode,
       // 🚨THE EDGE STEP AND THE DUAL DENSITY WERE NOT HERE, and the panel
       // has been writing both for a while: 아웃 오브 the brush's settings,

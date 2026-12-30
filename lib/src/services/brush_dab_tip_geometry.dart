@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../core/turn_trig.dart';
 import '../models/brush_anti_alias.dart';
 import '../models/brush_dab.dart';
+import '../models/brush_tip_falloff.dart';
 import '../models/brush_tip_mask.dart';
 import '../models/brush_tip_shape.dart';
 
@@ -37,6 +38,7 @@ typedef BrushDabTipGeometry = ({
 typedef BrushTipNumbers = ({
   double size,
   double hardness,
+  BrushTipFalloff falloff,
   double roundness,
   double angleDegrees,
   BrushTipShape tipShape,
@@ -63,6 +65,7 @@ BrushDabTipGeometry brushTipGeometry(BrushTipNumbers tip) {
     final ask? => RoundTipProfile.of(
       radius: ask.radius,
       hardness: ask.hardness,
+      falloff: ask.falloff,
       edge: ask.edge,
       antiAliasedCircle: ask.antiAliasedCircle,
     ),
@@ -99,6 +102,7 @@ RoundTipAsk? roundTipAskOf(BrushTipNumbers tip) {
   return (
     radius: tip.size / 2.0,
     hardness: tip.hardness,
+    falloff: tip.falloff,
     edge: tip.edge,
     antiAliasedCircle: tip.roundness >= 1.0 && !tip.threshold,
   );
@@ -178,6 +182,7 @@ BrushDabTipGeometry brushDabTipGeometry(BrushDab dab) =>
 BrushTipNumbers brushDabTipNumbers(BrushDab dab) => (
   size: dab.size,
   hardness: dab.hardness,
+  falloff: dab.falloff,
   roundness: dab.roundness,
   angleDegrees: dab.angleDegrees,
   tipShape: dab.tipShape,
@@ -185,6 +190,13 @@ BrushTipNumbers brushDabTipNumbers(BrushDab dab) => (
   edge: dab.antiAlias.edge,
   threshold: brushDabEdgeLaw(dab).threshold,
 );
+
+/// Whether [dab]'s is a round tip that softens by the curve
+/// ([BrushTipFalloff.soft]).
+bool _isSoft(BrushDab dab) =>
+    dab.tipMask == null &&
+    dab.tipShape == BrushTipShape.round &&
+    dab.falloff.isSoftAt(dab.hardness);
 
 /// What a dab's coverage goes through AFTER its tip is sampled — the
 /// anti-alias step's last word.
@@ -196,7 +208,10 @@ typedef BrushEdgeLaw = ({bool threshold, double contrast});
 /// A raster tip — a picture, not a square baked into one — takes its
 /// coverage as it is at EVERY step, 없음 too: its greys are its picture,
 /// not an edge. 없음 cuts an ANALYTIC tip alone, round or square, at half
-/// coverage. Any other step: a round tip already carries its edge in its
+/// coverage — but one that softens by Clip Studio's curve
+/// ([BrushTipFalloff.soft]), which lays as soft at 없음 there as at any step
+/// (검증/메인PC 2026-12-31, card
+/// every-column-of-a-clip-studio-brush-is-measured-or-guessed). Any other step: a round tip already carries its edge in its
 /// profile ([RoundTipProfile]) and takes its coverage as it is; only a
 /// square keeps the contrast ladder ([BrushAntiAlias.contrast]) — its edge
 /// was never made wider by the step.
@@ -227,7 +242,7 @@ typedef BrushEdgeLaw = ({bool threshold, double contrast});
 BrushEdgeLaw brushDabEdgeLaw(BrushDab dab) {
   final isSquare = dab.tipShape == BrushTipShape.square;
   final contrast = dab.antiAlias.contrast;
-  if (tipIsAPicture(dab.tipMask, dab.tipShape)) {
+  if (tipIsAPicture(dab.tipMask, dab.tipShape) || _isSoft(dab)) {
     return (threshold: false, contrast: 1.0);
   }
   if (contrast == null) {
@@ -237,7 +252,7 @@ BrushEdgeLaw brushDabEdgeLaw(BrushDab dab) {
 }
 
 /// Whether [tip] holds an EDGE that does not pile under [law] — an analytic
-/// round tip ([RoundTipProfile]); 없음's cut leaves none. The engine's
-/// plan asks it here (`BrushDabPlan`).
+/// round tip ([RoundTipProfile.holdsAnEdge]); 없음's cut leaves none. The
+/// engine's plan asks it here (`BrushDabPlan`).
 bool tipHoldsAnEdge(BrushDabTipGeometry tip, BrushEdgeLaw law) =>
-    !law.threshold && tip.profile != null;
+    !law.threshold && (tip.profile?.holdsAnEdge ?? false);

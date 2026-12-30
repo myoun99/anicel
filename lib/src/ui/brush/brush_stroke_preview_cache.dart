@@ -368,6 +368,7 @@ BrushDabSequence brushStrokeSampleDabs(
         opacity: 1.0,
         flow: settings.shape.stampFlow,
         hardness: settings.hardness,
+        falloff: settings.falloff,
         pressure: pressure,
         sequence: sequence,
         roundness: settings.roundness,
@@ -377,7 +378,7 @@ BrushDabSequence brushStrokeSampleDabs(
         keepsDarkest: settings.keepsDarkestDab,
         textureMask: settings.textureMask,
         textureScale: settings.textureScale,
-        textureDensity: settings.textureDensity,
+        textureDensity: settings.shape.stampTextureDensity,
         textureMode: settings.textureMode,
         // The swatch has to show the brush the canvas will draw, so the
         // edge step belongs here too.
