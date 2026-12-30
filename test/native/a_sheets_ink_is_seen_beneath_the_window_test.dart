@@ -290,6 +290,15 @@ void main() {
       app.session.createDrawingAtCurrentFrame();
       await twice('another drawing written on the paper');
 
+      // Again and again, a frame or some between: as a picture of it is
+      // taken too.
+      for (var frame = 4; frame < 16; frame += 1) {
+        app.session.selectFrameIndex(frame);
+        app.session.createDrawingAtCurrentFrame();
+        await app.inRealTime(1 + frame % 4);
+      }
+      await twice('drawings written on it one after another');
+
       final wheel = TestPointer(7, PointerDeviceKind.mouse)..hover(at);
       await tester.sendEventToBinding(wheel.scroll(const Offset(0, 40)));
       await twice('the sheet scrolled');
@@ -309,7 +318,7 @@ void main() {
     }
     expect(
       _apart(
-        inTheApp['another drawing written on the paper, at rest']!,
+        inTheApp['drawings written on it one after another, at rest']!,
         inTheApp['the sheet scrolled, at rest']!,
       ).whole,
       greaterThan(100),
