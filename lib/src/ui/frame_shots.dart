@@ -348,9 +348,7 @@ Future<GpuShown> _oneShot(
     }
 
     await showOn(raster);
-    final export = await appGpuExportKernels.ready;
     final made = laid = await _cutOver(
-      export,
       raster,
       output,
       ground: gpuColourOf(ground.toARGB32()),
@@ -394,13 +392,13 @@ Future<GpuShown> _oneShot(
         shownNow: shownNow,
       );
       try {
-        export.lay(made, one);
+        made.export.lay(made, one);
       } finally {
         one.free();
       }
     }
     if (over != null) {
-      await layDrawnOver(export, made, (canvas) {
+      await layDrawnOver(made.export, made, (canvas) {
         applyViewportTransform(canvas, onTheRaster);
         over(canvas, onTheRaster.zoom.abs());
       });
@@ -433,12 +431,12 @@ Future<GpuShown> _oneShot(
 /// [cut] says, whole where there is none: within the whole pixels a hard
 /// cut falls on, else through the cover the app rasters of it.
 Future<GpuShown> _cutOver(
-  GpuExport export,
   GpuSurface shot,
   CanvasSize output, {
   required int ground,
   required ({List<ui.Offset> corners, ui.Clip behavior})? cut,
 }) async {
+  final export = await appGpuExportKernels.ready;
   final CanvasSize(:width, :height) = output;
   if (cut == null) {
     return export.shot(shot, width, height, ground: ground);
