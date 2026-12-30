@@ -1,3 +1,5 @@
+import 'dart:ui' show BoxHeightStyle;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -285,8 +287,53 @@ void main() {
         greaterThan(3 * 12),
         reason: 'all of it is there, a line under another',
       );
+      final tops = {
+        for (final box in paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: long.length),
+          boxHeightStyle: BoxHeightStyle.max,
+        ))
+          box.top,
+      }.toList()..sort();
+      final small = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).textTheme.bodySmall!;
+      expect(
+        [
+          for (final (at, top) in tops.indexed.skip(1)) top - tops[at - 1],
+        ],
+        everyElement(moreOrLessEquals(12 * small.height!, epsilon: 0.5)),
+        reason: 'as far apart as any other text of its size',
+      );
     });
   }
+
+  testWidgets('one line is no taller for the room between the lines of a '
+      'long one', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: Center(child: AppTooltip(message: 'short', child: box(0))),
+        ),
+      ),
+    );
+    final mouse = await mouseAt(tester, Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('box-0'))));
+    await settleTooltip(tester);
+    expect(
+      tester
+          .getSize(
+            find
+                .ancestor(
+                  of: find.text('short'),
+                  matching: find.byType(Container),
+                )
+                .first,
+          )
+          .height,
+      24,
+    );
+  }, variant: TargetPlatformVariant.desktop());
 
   testWidgets("a screen reader hears it as Flutter's", (tester) async {
     final handle = tester.ensureSemantics();
