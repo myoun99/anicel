@@ -44,6 +44,7 @@ import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import 'package:anicel/src/ui/storyboard_layer_policy.dart';
 import 'package:anicel/src/ui/text/app_strings.dart' show AppStrings;
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppTypography;
@@ -594,9 +595,9 @@ void main() {
     expect(controller.hasInkFor(null, rowKey), isTrue);
   });
 
-  // 🚨A stroke is the cell's it starts in (유저 2026-09-30, H49: 「선
-  // 시작한곳에따라 칸 나누자」). ↩️From 09-25 (one paper) the cell kept the
-  // piece of a stroke drawn over it wherever the stroke began.
+  // The hand is the cell's it comes down on: a stroke runs on from a cell
+  // (F-756), and none begins off them. ↩️From 09-25 (one paper) the cell
+  // kept the piece of a stroke drawn over it wherever the stroke began.
   testWidgets('a stroke started above the table, on no cell, leaves nothing '
       '— not even in the cell it runs into', (tester) async {
     final source = buildConteSheetSource(_project());

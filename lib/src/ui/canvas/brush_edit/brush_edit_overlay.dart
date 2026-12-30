@@ -16,13 +16,19 @@ class _BrushEditOverlay {
       _state.widget.overlayModel ?? _state._ownedOverlayModel;
 
   void queueOverlayDabs(List<BrushDab> newDabs) {
-    if (newDabs.isEmpty) {
+    _state._pendingOverlayDabs.addAll(newDabs);
+    if (_nothingWaits) {
       return;
     }
-    _state._pendingOverlayDabs.addAll(newDabs);
     StrokeSteps.queued();
     _askTheNextStep();
   }
+
+  /// Whether no dab waits to be laid — on this cel, or on one the stroke runs
+  /// on into.
+  bool get _nothingWaits =>
+      _state._pendingOverlayDabs.isEmpty &&
+      !(_state.widget.goesOn?.waits ?? false);
 
   /// The stroke's next step asked for where it is seen soonest: at the next
   /// frame's start — or, where the canvas's picture is seen beneath the
@@ -102,7 +108,7 @@ class _BrushEditOverlay {
           SchedulerPhase.transientCallbacks,
       "a stroke's step is asked from a frame's first callbacks",
     );
-    if (_state._pendingOverlayDabs.isEmpty) {
+    if (_nothingWaits) {
       return;
     }
     _stepAtTheTurnsEnd();
@@ -123,7 +129,7 @@ class _BrushEditOverlay {
   /// of the canvas's pictures is being drawn, for the frame after the last
   /// of them is up ([stepPendingOverlayDabs]).
   void _stepNow() {
-    if (_state._pendingOverlayDabs.isEmpty) {
+    if (_nothingWaits) {
       return;
     }
     // Each frame built meanwhile asks again, of the same frames: the first
@@ -145,13 +151,14 @@ class _BrushEditOverlay {
   /// the stroke's tiles next needs every one ([stepPendingOverlayDabs]
   /// for the frames' own pace).
   void flushPendingOverlayDabs() {
-    if (_state._pendingOverlayDabs.isEmpty) {
+    if (_nothingWaits) {
       return;
     }
     final batch = List<BrushDab>.of(_state._pendingOverlayDabs);
     _state._pendingOverlayDabs.clear();
     StrokeSteps.stepped(batch.length, together: _state._picturesUp);
-    _appendOverlayDabs(batch);
+    _state._onTheCel.lay(batch);
+    _state.widget.goesOn?.lays();
   }
 
   /// Engages or releases the tail mapping as this view's hover or contact
@@ -162,34 +169,6 @@ class _BrushEditOverlay {
     release: _state.widget.onTemporaryToolRelease,
   );
 
-  /// Starts a stroke: whatever the overlay still holds belonged to the
-  /// stroke that just ended and was handed over at its commit.
-  ///
-  /// 🪦Until 2026-09-17 this had to KEEP the tiles covering for committed
-  /// tiles whose pen-up handoff had missed (the "stand-ins"), because
-  /// dropping them put those coordinates back on the painter's stale
-  /// fallback — the PRE-stroke tile — and the stroke the user had just
-  /// finished vanished in tile-shaped patches until its decodes landed. A
-  /// committed tile pictures itself inside the paint now, so nothing is
-  /// covering for anything and a reset takes nothing away.
-  void beginStrokeOverlay() => resetOverlay();
-
   /// Clears the visible overlay and its tile images.
   void resetOverlay() => _overlayModel.reset();
-
-  void _appendOverlayDabs(List<BrushDab> newDabs) {
-    if (newDabs.isEmpty) {
-      return;
-    }
-    final rasterizer = _state._liveRasterizer;
-    if (rasterizer == null) {
-      return;
-    }
-    final from = _overlayModel.dabs.length;
-    _overlayModel.dabs.addAll(newDabs);
-    final region = rasterizer.blendFrom(_overlayModel.dabs, from: from);
-    if (region != null) {
-      _overlayModel.updateRegion(source: rasterizer, region: region);
-    }
-  }
 }

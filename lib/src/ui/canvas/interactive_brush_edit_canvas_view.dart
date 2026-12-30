@@ -39,20 +39,15 @@ import '../../models/dirty_region.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/tile_coord.dart';
-import '../../services/brush_dab_interpolator.dart';
-import '../../services/brush_ground_color_mixing.dart';
-import '../../services/brush_in_and_out_along.dart';
 import '../../services/brush_fill_promotion.dart';
+import '../../services/brush_in_and_out_along.dart' show lengthThrough;
 import '../../services/canvas_flood_fill.dart' show FillRange, FillRangeAt;
 import '../../services/fill_gradient.dart'
     show FillGradientBetween, FillGradientOptions;
 import '../../services/brush_live_stroke_rasterizer.dart';
-import '../../services/brush_second_stroke.dart';
-import '../../services/brush_stroke_dynamics.dart';
-import '../../services/brush_tip_stamp_cache.dart';
-import '../../services/brush_pressure_dynamics.dart';
+import '../../services/brush_stroke_dabs.dart';
+import '../../services/brush_stroke_dynamics.dart' show strokeDirectionDegrees;
 import '../../services/brush_stroke_commit_data.dart';
-import '../../services/canvas_segment_clipper.dart';
 import '../../services/selection_clip.dart';
 import '../../models/drawing_guide.dart';
 import '../../services/guide_geometry.dart';
@@ -65,9 +60,7 @@ import '../../services/stroke_opening_arc.dart';
 import '../../services/stroke_post_correction.dart';
 import '../../services/stroke_stabilizer.dart';
 import 'active_stroke_overlay.dart';
-import 'bitmap_tile_image_cache.dart';
 import '../../models/brush_edit_canvas_input_settings.dart';
-import '../../models/brush_shape.dart';
 import 'brush_edit_canvas_view.dart';
 import 'canvas_press.dart';
 import 'canvas_tool_holds.dart';
@@ -76,7 +69,9 @@ import 'fill_range_mark.dart';
 import 'landed_now.dart';
 import 'picture_up_view.dart' show PictureUpViewScope, PicturesUpTogether;
 import 'shown_cels.dart';
+import 'stroke_goes_on.dart';
 import 'stroke_in_flight.dart';
+import 'stroke_on_a_cel.dart';
 import 'view_hand.dart';
 import 'canvas_viewport_offset.dart';
 
@@ -303,6 +298,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
     CutGuides? guides,
     this.guideSpace = GuideSpace.canvas,
     this.shiftLine,
+    this.goesOn,
   }) : viewport = viewport ?? CanvasViewport(),
        guides = guides ?? CutGuides.empty;
 
@@ -414,6 +410,10 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// of a stroke. Null — a surface that keeps none — and each stroke's
   /// Shift is its own.
   final ShiftLine? shiftLine;
+
+  /// The other cels the hand's stroke runs on into ([StrokeGoesOn]) — null
+  /// where there is this one alone.
+  final StrokeGoesOn? goesOn;
 
   /// The cel's pixels AS THEY STAND — asked at the moment they are used,
   /// never kept from the last build.
@@ -580,11 +580,12 @@ class _InteractiveBrushEditCanvasViewState
   Offset? _touchStrokeDownPosition;
   bool _touchStrokeCommitted = false;
 
-  var _nextSequence = 0;
-  final List<BrushDab> _collectedDabs = <BrushDab>[];
-  var _breakCurrentVisibleSegment = false;
-  CanvasPoint? _previousRawCanvasPosition;
   BrushEditCanvasInputSettings? _activeStrokeInputSettings;
+
+  /// The active stroke's dabs on this cel ([BrushStrokeDabs]), made with the
+  /// stroke from its settings snapshot ([_BrushEditStroke]) and null
+  /// between strokes.
+  BrushStrokeDabs? _dabs;
 
   /// What the pen read at the latest pointer sample — ONE value, so it is
   /// saved and put back whole ([PenReadingsChange]).
@@ -613,35 +614,6 @@ class _InteractiveBrushEditCanvasViewState
   // The held button (Round 6): a mapped button the eraser stands in for.
   late final _BrushEditHold _hold = _BrushEditHold(this);
 
-  /// Placement dynamics (scatter/jitter/direction rotation) for the active
-  /// stroke; created at pointer-down from the stroke's settings snapshot.
-  BrushStrokeDynamics? _strokeDynamics;
-
-  /// The active stroke's SECOND tip's stroke, walking its path
-  /// ([BrushSecondStroke]); null for a brush with one tip. Made at
-  /// pointer-down from the stroke's settings snapshot ([_BrushEditStroke]).
-  BrushSecondStroke? _secondStroke;
-
-  /// How far the active stroke has come, for its 入り抜き
-  /// ([BrushInAndOutAlong]). Made with the stroke from its settings
-  /// snapshot ([_BrushEditStroke]).
-  BrushInAndOutAlong? _inAndOut;
-
-  /// Latest known stroke direction (visual CCW degrees); kept across
-  /// stationary events so direction-following tips do not snap back.
-  double? _lastDirectionDegrees;
-
-  /// Last dab of the UNTRANSFORMED interpolation chain. Interpolation must
-  /// anchor on the base chain — anchoring on scattered/jittered dabs would
-  /// wander the spacing.
-  BrushDab? _previousBaseDab;
-
-  /// Ground-colour mixing for the stroke in flight, or null when the brush
-  /// paints its own colour flat: it numbers the stroke's steps, so it must
-  /// see the dabs in stroke order. The ground they read is the cel as it
-  /// stood when the stroke began ([BrushLiveStrokeRasterizer.mixOver]).
-  BrushGroundColorMixer? _groundMixer;
-
   /// The pen's stroke's 손떨림 보정 (F-418): made at pointer-down from the
   /// brush's own, none when it steadies nothing; pen positions run through
   /// it BEFORE clipping and interpolation, so every downstream route sees
@@ -664,12 +636,7 @@ class _InteractiveBrushEditCanvasViewState
   /// straightness back out of it.
   StrokeLock? _strokeLock;
 
-  /// The acting symmetry's copy transforms, frozen at pointer-down so an
-  /// axis edited mid-stroke cannot tear the stroke in half. One identity
-  /// entry (or none) means no replication.
-  List<GuideTransform> _symmetryTransforms = const [];
-
-  /// Live overlay state. Pointer moves blend new dabs into [_liveRasterizer]
+  /// Live overlay state. Pointer moves blend new dabs into [_onTheCel]
   /// (the exact commit-rasterizer math) and picture the touched overlay
   /// tiles inside the same call; the model's notification repaints the
   /// canvas painter directly — no widget rebuild per move, and the pixels
@@ -689,7 +656,20 @@ class _InteractiveBrushEditCanvasViewState
   // The State keeps the entry points its pointer handlers call.
   late final _BrushEditOverlay _overlay = _BrushEditOverlay(this);
 
-  BrushLiveStrokeRasterizer? _liveRasterizer;
+  /// The stroke as the cel has it: piled, shown and landed
+  /// ([StrokeOnACel]).
+  late final StrokeOnACel _onTheCel = StrokeOnACel(
+    celNow: () => widget.celNow(),
+    overlayNow: () => _overlay._overlayModel,
+    onLanded: (stroke) => widget.onSourceStrokeCommitted(stroke),
+  );
+
+  /// The stroke stands on the cel with nothing laid yet, cut by the
+  /// selection.
+  void _standOnTheCel() => _onTheCel.stand(
+    _activeStrokeInputSettings ?? widget.inputSettings(),
+    within: widget.selectionNow?.call(),
+  );
 
   /// Dabs collected since the last rasterized batch: one frame callback
   /// blends what a press, a path, a shape or a pen's samples queued. Dab
@@ -821,10 +801,7 @@ class _InteractiveBrushEditCanvasViewState
     // A shape laid on the cel that went is no shape of this one's.
     _shapeShow.drop();
     _overlay.resetOverlay();
-    // clear() before dropping: the live tiles are native-backed (R21)
-    // and return to the engine's free list through it.
-    _liveRasterizer?.clear();
-    _liveRasterizer = null;
+    _onTheCel.letGoOfItsTiles();
   }
 
   /// 🗣️gpu-canonical-store-Q11 (유저 2026-11-10): 「장치를 잃으면 앱은 꺼지지
@@ -892,7 +869,7 @@ class _InteractiveBrushEditCanvasViewState
     } else {
       _overlay._overlayModel.reset();
     }
-    _liveRasterizer?.clear(); // Native tiles back to the engine (R21).
+    _onTheCel.letGoOfItsTiles();
     // R26 #5: a view disposed mid-touch never sees its pointer-up — its
     // contacts must leave the app-wide census or ink stays blocked.
     _press.releaseTouchContacts();
@@ -1012,118 +989,11 @@ class _InteractiveBrushEditCanvasViewState
   CanvasPoint _canvasPositionFromLocal(Offset localPosition) =>
       widget.viewport.viewportOffsetToCanvas(localPosition);
 
-  /// Builds a dab carrying the base tool size/opacity and the current input
-  /// pressure. Pressure scaling is applied after interpolation (see
-  /// [_pressure.withPressureDynamics]) so each inserted dab scales by its own
-  /// interpolated pressure rather than the segment endpoint's.
-  BrushDab _dabFromPosition(
-    CanvasPoint localPosition, {
-    required int sequence,
-  }) {
-    final settings = _activeStrokeInputSettings ?? widget.inputSettings();
-    return BrushDab(
-      center: localPosition,
-      color: settings.color,
-      size: settings.size,
-      // F-12: a dab carries only its OWN variation (the pressure curve and
-      // the jitter multiply this). The tool's opacity is the accumulated
-      // stroke's ceiling and rides `BrushDabSequence.opacity` instead.
-      // F-205 (유저 2026-09-28): the variation is a ceiling too — a dab
-      // settles at its opacity where dabs pile up (`GpuDab.opacity`).
-      // ↩️Per dab it multiplied like flow, and a light press piled up to the
-      // full slider wherever the stroke crossed itself.
-      opacity: 1,
-      flow: settings.flow,
-      hardness: settings.hardness,
-      pressure: _readings.pressure,
-      sequence: sequence,
-      tiltAzimuthDegrees: _readings.lean?.azimuthDegrees ?? 0.0,
-      tiltAltitude: _readings.lean?.altitude,
-      twistDegrees: _readings.twist,
-      speed: _readings.speed,
-      roundness: settings.roundness,
-      angleDegrees: settings.angleDegrees,
-      tipMask: settings.tipMask,
-      // The second tip is a stroke of its own ([_secondStroke]); every dab
-      // of the stroke carries how the two show.
-      dual: settings.shape.dualView,
-      keepsDarkest: settings.shape.keepsDarkestDab,
-      textureMask: settings.textureMask,
-      textureScale: settings.textureScale,
-      textureDensity: settings.textureDensity,
-      textureMode: settings.textureMode,
-      // 🚨THE EDGE STEP AND THE DUAL DENSITY WERE NOT HERE, and the panel
-      // has been writing both for a while: 아웃 오브 the brush's settings,
-      // into the shape, and no further. The only producer that ever carried
-      // `antiAlias` onto a dab was `BrushDab.fromInputSample` — which
-      // nothing in the app called — so the pin that watched it was green
-      // while the canvas ignored the setting entirely.
-      antiAlias: settings.antiAlias,
-      erase: settings.erase,
-      blurs: settings.blurs,
-    );
-  }
-
-  /// Scales freshly interpolated dabs by their pressure per the active
-  /// stroke's pressure curves (BB-3). Returns the input unchanged when no
-  /// curve is set, so the common no-pressure path stays allocation-free.
-  /// Resolves the colour a mixing brush deposits, after the dynamics have
-  /// settled each dab's final position — scatter moves dabs, and the ground
-  /// has to be read where the dab actually lands.
-  List<BrushDab> _withGroundMixing(List<BrushDab> dabs) =>
-      _groundMixer?.apply(dabs) ?? dabs;
-
   // ── pressure and the stamp: their own object ────────────────────────
   //
   // A collaborator (canvas/brush_edit/brush_edit_pressure.dart, a part of this library).
   // The State keeps the entry points its pointer handlers call.
   late final _BrushEditPressure _pressure = _BrushEditPressure(this);
-
-  /// Rolled from the stroke's press, as [_inputRandom] is.
-  math.Random _spacingRandom = math.Random();
-
-  /// The ランダム row's dice for every per-dab setting (F-176-Q2), rolled
-  /// from the stroke's press like the others.
-  math.Random _inputRandom = math.Random();
-
-  /// Creates or recycles the live stroke rasterizer for the current canvas.
-  void _prepareLiveRasterizer() {
-    final surface = widget.celNow();
-    final pasteboard = surface.pasteboard;
-    final existing = _liveRasterizer;
-    // The stroke grid IS the cel grid (the promotion round's premise: a
-    // result tile stands in for the committed tile at its coordinate).
-    if (existing == null ||
-        existing.pasteboard != pasteboard ||
-        existing.tileSize != surface.tileSize) {
-      existing?.clear(); // Native tiles return to the engine (R21).
-      _liveRasterizer = BrushLiveStrokeRasterizer(
-        pasteboard: pasteboard,
-        tileSize: surface.tileSize,
-      );
-    } else {
-      existing.clear();
-    }
-    // R26 #18: the selection reaches the KERNEL through the rasterizer.
-    // Captured once per stroke — it cannot change mid-stroke (the
-    // selection layer is not mounted while a painting tool is active).
-    _liveRasterizer!.selectionClip = widget.selectionNow?.call();
-    // F-12: and so does the opacity ceiling, by the same route and with
-    // the same "captured once per stroke" rule — the dabs carry only their
-    // own variation now, so this is the only place the tool's opacity
-    // enters the live pixels.
-    final settings = _activeStrokeInputSettings ?? widget.inputSettings();
-    _liveRasterizer!.strokeOpacity = settings.opacity;
-    // I-75: a blur stroke rewrites the cel as the stroke finds it — the
-    // same cel the overlay pre-blends against ([_BrushEditStroke._openOverlay]).
-    if (settings.blurs) {
-      _liveRasterizer!.blurOver(surface);
-    }
-    // A mixing brush reads the same cel under its dabs, on the engine.
-    if (settings.shape.picksUpGround) {
-      _liveRasterizer!.mixOver(surface);
-    }
-  }
 
   /// A fill shown and not yet committed: its stamp pieces, the surface its
   /// result tiles were made against, and those tiles ([_BrushEditFill]).

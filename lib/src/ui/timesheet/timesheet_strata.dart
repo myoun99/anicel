@@ -13,7 +13,6 @@ import '../sliced_value_listenable_builder.dart'
     show SlicedValueListenableScope;
 import '../timeline/timeline_drag_preview.dart' show TimelineDragPreview;
 import 'timesheet_document_painter.dart';
-import 'timesheet_ink_layer.dart' show TimesheetInkScreens;
 
 /// The timesheet through the sheets' one shell ([SheetStrata]): the
 /// printed form and the values, each baked on its own. Its saved ink is

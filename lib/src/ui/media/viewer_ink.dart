@@ -13,6 +13,7 @@ import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
 import '../sheet/sheet_ink_controller.dart';
 import '../sheet/sheet_ink_layer.dart';
+import '../sheet/sheet_windows.dart';
 
 /// The ink the viewers write on the files the project carries (I-114):
 /// the session's viewer ink store, through a plane of its own per page

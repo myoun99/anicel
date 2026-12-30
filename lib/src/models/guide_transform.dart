@@ -77,6 +77,26 @@ class GuideTransform {
   double mapTipAngleDegrees(double angleDegrees) =>
       -mapAxisAngleDegrees(-angleDegrees);
 
+  /// This map run backwards — null for one that lays everything flat.
+  GuideTransform? get back {
+    final over = a * d - b * c;
+    if (over == 0) {
+      return null;
+    }
+    return GuideTransform(
+      d / over,
+      -b / over,
+      -c / over,
+      a / over,
+      (c * ty - d * tx) / over,
+      (b * tx - a * ty) / over,
+    );
+  }
+
+  /// How many times as large it lays a thing, whichever way the thing lies:
+  /// the side of the square a square one a side comes to.
+  double get grows => math.sqrt((a * d - b * c).abs());
+
   /// `this ∘ other` — apply [other] first.
   GuideTransform compose(GuideTransform other) => GuideTransform(
     a * other.a + c * other.b,

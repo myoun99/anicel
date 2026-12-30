@@ -34,11 +34,11 @@ import '../brush/sheet_canvas_panel.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../playback/frame_picture_view.dart' show LiveCelScreen;
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
-import '../sheet/sheet_ink_layer.dart'
-    show SheetInkStrokes, SheetPictureWindow, SheetWindow;
+import '../sheet/sheet_ink_layer.dart' show SheetInkStrokes;
 import '../sheet/sheet_photo_drop.dart';
 import '../sheet/unread_sheet_ink.dart';
 import '../sheet/sheet_playhead.dart' show SheetPlayheadFollow;
+import '../sheet/sheet_windows.dart' show SheetPictureWindow, SheetWindow;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/temporary_tool.dart' show ToolHoldMemory;

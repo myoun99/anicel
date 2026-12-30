@@ -45,9 +45,9 @@ import '../editor_session_manager.dart';
 import '../input/os_file_drop.dart';
 import '../playback/playback_transport.dart';
 import '../session/media_file_views.dart';
-import '../sheet/sheet_ink_layer.dart'
-    show SheetInkScreens, SheetInkStrokes, SheetInkWindow;
+import '../sheet/sheet_ink_layer.dart' show SheetInkScreens, SheetInkStrokes;
 import '../sheet/sheet_shape_targets.dart';
+import '../sheet/sheet_windows.dart' show SheetInkWindow;
 import '../sheet/unread_sheet_ink.dart';
 import '../dialogs/open_file_flow.dart';
 import '../text/app_strings.dart';

@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_ink.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_controller.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 

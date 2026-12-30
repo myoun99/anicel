@@ -8,11 +8,10 @@ import 'package:anicel/src/models/envelope/cut_envelope_ink_keys.dart';
 import 'package:anicel/src/models/envelope/cut_envelope_layout.dart';
 import 'package:anicel/src/models/envelope/cut_envelope_presets.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_ink.dart';
-import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 
-/// Envelope ink lives in ONE plane: a stroke is the box's it starts in,
-/// kept where that box shows it (H49), and there is no page window because
-/// the form has no margin.
+/// Envelope ink lives in ONE plane: each box keeps of a stroke what it shows
+/// (F-756), and there is no page window because the form has no margin.
 void main() {
   const owner = CutId('cut-1');
 

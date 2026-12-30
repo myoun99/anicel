@@ -29,7 +29,7 @@ import '../canvas/active_stroke_overlay.dart';
 import '../editor_session_manager.dart';
 import '../playback/camera_shot.dart' show outlineThrough;
 import '../sheet/sheet_ink_controller.dart';
-import '../sheet/sheet_ink_layer.dart';
+import '../sheet/sheet_windows.dart';
 import '../sheet_painting.dart' show SheetPictureOverInk;
 import '../storyboard_layer_policy.dart';
 

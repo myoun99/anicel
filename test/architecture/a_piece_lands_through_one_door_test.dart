@@ -52,6 +52,8 @@ void main() {
       // Where it is declared.
       'lib/src/services/selection_clip.dart',
       'lib/src/ui/sheet/sheet_ink_layer.dart',
+      // Every other window a stroke runs on into.
+      'lib/src/ui/sheet/sheet_stroke_across.dart',
     ]);
   });
 

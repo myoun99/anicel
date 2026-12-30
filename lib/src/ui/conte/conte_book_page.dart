@@ -21,16 +21,12 @@ import '../editor_session_manager.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../sheet/sheet_hover.dart' show SheetHoverLook;
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
-import '../sheet/sheet_ink_layer.dart'
-    show
-        SheetInkScreens,
-        SheetInkStrokes,
-        SheetInkWindow,
-        sheetInkAbovePicture;
+import '../sheet/sheet_ink_layer.dart' show SheetInkScreens, SheetInkStrokes;
 import '../sheet/sheet_playhead.dart'
     show SheetPlayheadPainter, sheetPlayheadMoves;
 import '../sheet/sheet_strata.dart';
 import '../sheet/sheet_text_edit_layer.dart';
+import '../sheet/sheet_windows.dart' show SheetInkWindow, sheetInkAbovePicture;
 import '../sheet_painting.dart'
     show
         SheetPictureLookup,

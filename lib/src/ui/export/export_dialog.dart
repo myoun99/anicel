@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../timesheet/timesheet_ink_layer.dart' show timesheetInkWindows;
 import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:math' as math;
@@ -129,7 +130,6 @@ import '../../models/timesheet_words.dart';
 import '../timesheet/timesheet_document_painter.dart'
     show TimesheetDocumentLayout;
 import '../timesheet/cut_sheet_document.dart';
-import '../timesheet/timesheet_ink_layer.dart' show timesheetInkWindows;
 import '../timesheet/timesheet_words_in.dart';
 import '../widgets/app_window.dart';
 import '../dialogs/app_confirm_dialog.dart';

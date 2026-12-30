@@ -15,6 +15,7 @@ import '../playback/frame_picture_view.dart' show LiveCelScreen;
 import '../session/sheet_photo_hold.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet/sheet_ink_layer.dart';
+import '../sheet/sheet_windows.dart';
 import 'timesheet_document_painter.dart';
 import 'timesheet_ink_controller.dart';
 

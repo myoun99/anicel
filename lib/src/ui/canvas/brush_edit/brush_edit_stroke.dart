@@ -35,7 +35,6 @@ class _BrushEditStroke {
     final press = PenPath.eventsOf(event).last;
     PenIntoTheLine.pressed(press.timeStamp);
     final canvasPosition = _onTheShiftLine(pressed);
-    final startsInsidePasteboard = _state._isInsidePasteboard(canvasPosition);
     _beginUncommitted(event);
     final strokeSettings = _settingsOfAPress(mappedErase: mappedErase);
     _state._activeStrokeInputSettings = strokeSettings;
@@ -52,11 +51,8 @@ class _BrushEditStroke {
       strokeSettings,
       at: canvasPosition,
       // ONE PRESS, ONE ROLL OF THE DICE: the stroke's spacing, scatter and
-      // jitter come from its press, so every view that hears the press
-      // rolls the same numbers. ↩️Written for a sheet's windows each
-      // drawing their own slice of one stroke (one paper, 유저 2026-09-25);
-      // a stroke is one window's now (H49, 09-30), and the press still
-      // decides its dice.
+      // jitter come from its press, on every cel it runs on into
+      // ([StrokeGoesOn]).
       dice: Object.hash(event.pointer, event.timeStamp),
     );
     // A press off the pasteboard lays nothing down; the stroke's first dab
@@ -72,9 +68,7 @@ class _BrushEditStroke {
           startedAt: press.timeStamp,
         );
         _state._drawn = [(position: canvasPosition, readings: _readings)];
-        if (startsInsidePasteboard) {
-          _paintPress(canvasPosition);
-        }
+        _paintPress();
       },
       taken: (
         at: press.timeStamp,
@@ -137,7 +131,7 @@ class _BrushEditStroke {
   void openToolStroke() {
     final strokeSettings = _state.widget.inputSettings();
     _state._activeStrokeInputSettings = strokeSettings;
-    _openOverlay(strokeSettings);
+    _state._onTheCel.open(strokeSettings);
   }
 
   /// The open stroke STARTS at [canvasPosition] — and starts again from
@@ -180,7 +174,7 @@ class _BrushEditStroke {
     );
     _state._readings = _state._readings.withPressure(pressure);
     _state._pendingOverlayDabs.clear();
-    _state._prepareLiveRasterizer();
+    _state._standOnTheCel();
   }
 
   /// The tool's stroke goes IN FLIGHT: [_toolsOwnStroke] stands in for the
@@ -234,40 +228,19 @@ class _BrushEditStroke {
       dice: dice,
       length: length,
     );
-    _openOverlay(strokeSettings);
+    _state._onTheCel.open(strokeSettings);
     _state._pendingOverlayDabs.clear();
-    _state._prepareLiveRasterizer();
+    _state._standOnTheCel();
+    _state.widget.goesOn?.begins(
+      strokeSettings,
+      (at: at, dice: dice, length: length),
+    );
   }
 
-  /// The overlay opened for a stroke in [strokeSettings]' blend, on the cel
-  /// as it stands.
-  void _openOverlay(BrushEditCanvasInputSettings strokeSettings) {
-    _state._overlay.beginStrokeOverlay();
-    // Overlay stroke configuration AFTER the reset — reset() clears
-    // preBlendBase, so setting it earlier silently disabled the whole
-    // pre-blend pipeline for real pointer strokes (the R27 #4 ordering
-    // bug: every parity test staged the model manually and never caught
-    // it). The overlay must display in the stroke's blend mode from the
-    // first dab.
-    final strokeSurface = _state.widget.celNow();
-    _state._overlay._overlayModel.configureTileSize(strokeSurface.tileSize);
-    _state._overlay._overlayModel.erase = strokeSettings.erase;
-    _state._overlay._overlayModel.blendMode = strokeSettings.blendMode;
-    // R27 #4: EVERY stroke pre-blends its live tiles with the commit's
-    // own kernels against the cel as it stands (user rule 07-23: ONE
-    // display pipeline for all modes — color included). The GPU never
-    // computes a pixel of the stroke composite, so pen-up cannot move a
-    // byte in any mode. Revert switch if stroke feel regresses on
-    // device: gate this on `blendMode != color` to give plain strokes
-    // their classic stroke-only GPU-srcOver overlay back.
-    _state._overlay._overlayModel.preBlendBase = strokeSurface;
-  }
-
-  /// What a stroke stands on that is its OWN — the snap, the symmetry, the
-  /// dice, the dynamics, the ground mixer, how far it has come, the dabs
-  /// laid so far — made afresh from [strokeSettings]. The stabiliser is the
-  /// pen's ([_startSteadying]). [length] is the whole line's, where it is
-  /// known before it is laid.
+  /// What a stroke stands on that is its OWN — the snap, the dice, and the
+  /// dabs it lays ([BrushStrokeDabs]) — made afresh from [strokeSettings].
+  /// The stabiliser is the pen's ([_startSteadying]). [length] is the whole
+  /// line's, where it is known before it is laid.
   void _armItsOwn(
     BrushEditCanvasInputSettings strokeSettings, {
     required CanvasPoint at,
@@ -276,11 +249,6 @@ class _BrushEditStroke {
   }) {
     final canvasPosition = at;
     _state._strokeDice = dice;
-    _state._nextSequence = 0;
-    _state._breakCurrentVisibleSegment = !_state._isInsidePasteboard(
-      canvasPosition,
-    );
-    _state._previousRawCanvasPosition = canvasPosition;
     // Guides are read ONCE per stroke. Both are frozen here rather than
     // consulted per sample so an edit landing mid-stroke cannot bend the
     // line that is already down.
@@ -292,33 +260,14 @@ class _BrushEditStroke {
       line: _state.widget.shiftLine,
     );
     final symmetry = _state.widget.guides.actingSymmetry;
-    _state._symmetryTransforms = symmetry == null
-        ? const []
-        : symmetryCopiesIn(_state.widget.guideSpace, symmetry);
-    _state._spacingRandom = math.Random(dice);
-    _state._secondStroke = BrushSecondStroke.of(
-      strokeSettings.shape,
-      random: math.Random(dice + 5),
+    _state._dabs = BrushStrokeDabs(
+      strokeSettings,
+      from: (at: canvasPosition, dice: dice, length: length),
+      wall: _state.widget.celNow().pasteboard.region,
+      copies: symmetry == null
+          ? const []
+          : symmetryCopiesIn(_state.widget.guideSpace, symmetry),
     );
-    _state._inputRandom = math.Random(dice + 3);
-    _state._inAndOut = BrushInAndOutAlong(
-      strokeSettings.shape.inAndOut,
-      from: canvasPosition,
-      length: length,
-    );
-    _state._strokeDynamics = BrushStrokeDynamics(
-      settings: strokeSettings,
-      random: math.Random(dice + 2),
-      tipRandom: math.Random(dice + 4),
-    );
-    _state._lastDirectionDegrees = null;
-    _state._previousBaseDab = null;
-    final mixer = BrushGroundColorMixer(
-      shape: strokeSettings.shape,
-      random: math.Random(dice + 6),
-    );
-    _state._groundMixer = mixer.isActive ? mixer : null;
-    _state._collectedDabs.clear();
   }
 
   /// One pen sample for the stroke: its dabs laid now, blended with the
@@ -529,16 +478,13 @@ class _BrushEditStroke {
       return;
     }
     final start = line.first;
-    final startsInsidePasteboard = _state._isInsidePasteboard(start.position);
     _armAfresh(
       settings,
       at: start.position,
       dice: _state._strokeDice,
       length: lengthThrough([for (final point in line) point.position]),
     );
-    if (startsInsidePasteboard) {
-      paintReading(start.readings, () => _paintPress(start.position));
-    }
+    paintReading(start.readings, _paintPress);
     for (final point in line.skip(1)) {
       paintReading(point.readings, () => advanceStrokeTo(point.position));
     }
@@ -568,87 +514,24 @@ class _BrushEditStroke {
   }
 
   /// The stroke's FIRST dab, under the press.
-  void _paintPress(CanvasPoint canvasPosition) {
-    final initialDabs = _tapered(
-      _state._pressure.withPressureDynamics(
-        _interpolateTo(
-          null,
-          canvasPosition,
-          sequence: _state._nextSequence,
-        ),
-      ),
+  void _paintPress() {
+    // Which way the stroke set off, once a move has said so.
+    final directionDegrees = _state._opening.pressDirection;
+    _state.widget.goesOn?.presses(
+      _readings,
+      directionDegrees: directionDegrees,
     );
-    if (initialDabs.isNotEmpty) {
-      _state._previousBaseDab = initialDabs.last;
-    }
-    // R20-B: dabs resolve through the tip-stamp cache HERE, at generation
-    // — the overlay, the commit, undo replay and the .anicel all see the
-    // same resolved dabs (an analytic tip quantized into a prerotated mask,
-    // a raster tip as it is — F-251).
-    //
-    // ⚠️ Symmetry replicates HERE TOO. This is the stroke's FIRST dab, laid
-    // at pointer-down rather than through [advanceStrokeTo], and it is a
-    // separate emission site — replicating only the move path left every
-    // symmetric stroke's copies one dab short at the start, a notch right
-    // where the pen landed.
-    final emitted = BrushTipStampCache.instance.resolveDabs(
-      replicateDabs(
-        _withSecondTip(
-          _state._withGroundMixing(
-            _state._strokeDynamics!.apply(
-              initialDabs,
-              firstSequence: _state._nextSequence,
-              // Which way the stroke set off, once a move has said so; a tap
-              // that never moved has no direction to follow.
-              directionDegrees: _state._opening.pressDirection,
-            ),
-          ),
-          path: initialDabs,
-          directionDegrees: _state._opening.pressDirection,
-        ),
-        _state._symmetryTransforms,
-        firstSequence: _state._nextSequence,
-      ),
+    _lay(
+      _state._dabs?.press(_readings, directionDegrees: directionDegrees),
     );
-    _lay(emitted);
   }
 
-  /// [dabs] as thin and as faint as their place along the line leaves them
-  /// — its 入り抜き ([BrushInAndOutAlong]), after the pen's dynamics: one
-  /// more thing that drives the size and the flow, multiplied in as each
-  /// of those is ([applyBrushInputDynamics]).
-  List<BrushDab> _tapered(List<BrushDab> dabs) =>
-      _state._inAndOut?.taper(dabs) ?? dabs;
-
-  /// [firstTip] with the second tip's stroke along [path] behind it — the
-  /// first tip's dabs before the dynamics placed them ([BrushSecondStroke]).
-  /// Symmetry copies both, as one emission.
-  List<BrushDab> _withSecondTip(
-    List<BrushDab> firstTip, {
-    required List<BrushDab> path,
-    double? directionDegrees,
-  }) {
-    final second = _state._secondStroke;
-    if (second == null) {
-      return firstTip;
-    }
-    return [
-      ...firstTip,
-      ...second.follow(
-        path,
-        firstSequence: _state._nextSequence + firstTip.length,
-        directionDegrees: directionDegrees,
-      ),
-    ];
-  }
-
-  /// Puts [emitted] on the stroke: collected for the commit, queued for the
-  /// overlay, numbered.
-  void _lay(List<BrushDab> emitted) {
-    _state._collectedDabs.addAll(emitted);
-    debugStrokeDabsLaid?.addAll(emitted);
-    _state._overlay.queueOverlayDabs(emitted);
-    _state._nextSequence += emitted.length;
+  /// Puts [emitted] on the overlay's queue — with what the cels the stroke
+  /// runs on into were given ([StrokeGoesOn.waits]).
+  void _lay(List<BrushDab>? emitted) {
+    final dabs = emitted ?? const <BrushDab>[];
+    debugStrokeDabsLaid?.addAll(dabs);
+    _state._overlay.queueOverlayDabs(dabs);
   }
 
   /// Stabilized point → the stroke's lock → the stroke.
@@ -699,278 +582,30 @@ class _BrushEditStroke {
   }
 
   void advanceStrokeTo(CanvasPoint canvasPosition) {
-    _state._drawn?.add((position: canvasPosition, readings: _readings));
-    _state._inAndOut?.goTo(canvasPosition);
-    final previousRaw = _state._previousRawCanvasPosition;
-    _state._previousRawCanvasPosition = canvasPosition;
-    if (previousRaw == null) {
-      return;
-    }
-
-    final clippedSegment = const CanvasSegmentClipper().clip(
-      previous: previousRaw,
-      current: canvasPosition,
-      wall: _state.widget.celNow().pasteboard,
-    );
-    if (clippedSegment == null) {
-      _state._breakCurrentVisibleSegment = true;
-      return;
-    }
-
-    final previousDab =
-        _state._breakCurrentVisibleSegment ||
-            clippedSegment.startsNewVisibleSegment ||
-            _state._previousBaseDab == null
-        ? null
-        : _state._previousBaseDab;
-    final segmentStartDabs =
-        clippedSegment.startsNewVisibleSegment ||
-            _state._breakCurrentVisibleSegment ||
-            _state._previousBaseDab == null
-        ? _state._pressure.withPressureDynamics(
-            _interpolateTo(
-              null,
-              clippedSegment.start,
-              sequence: _state._nextSequence,
-            ),
-          )
-        : const <BrushDab>[];
-    final firstEndSequence = _state._nextSequence + segmentStartDabs.length;
-    final endPrevious = segmentStartDabs.isNotEmpty
-        ? segmentStartDabs.last
-        : previousDab;
-    final segmentEndDabs = _state._pressure.withPressureDynamics(
-      _interpolateTo(
-        endPrevious,
-        clippedSegment.end,
-        sequence: firstEndSequence,
-      ),
-    );
-    final baseDabs = sweptFromSizeToSize(
-      _tapered([...segmentStartDabs, ...segmentEndDabs]),
-      previous: previousDab,
-    );
-    if (baseDabs.isEmpty) {
-      return;
-    }
-    _state._previousBaseDab = baseDabs.last;
-
-    _state._lastDirectionDegrees =
-        strokeDirectionDegrees(from: previousRaw, to: canvasPosition) ??
-        _state._lastDirectionDegrees;
-    // Symmetry copies the DABS, after interpolation, spacing and dynamics
-    // have been computed once. The copy transforms are rigid, so distances
-    // — and therefore spacing — survive them exactly, and every copy of the
-    // stroke lands in the same batch as the original. That last part is why
-    // the axis does not darken: the copies pre-blend together instead of
-    // compositing over each other.
-    final emitted = BrushTipStampCache.instance.resolveDabs(
-      replicateDabs(
-        _withSecondTip(
-          _state._withGroundMixing(
-            _state._strokeDynamics?.apply(
-                  baseDabs,
-                  firstSequence: _state._nextSequence,
-                  directionDegrees: _state._lastDirectionDegrees,
-                ) ??
-                baseDabs,
-          ),
-          path: baseDabs,
-          directionDegrees: _state._lastDirectionDegrees,
-        ),
-        _state._symmetryTransforms,
-        firstSequence: _state._nextSequence,
-      ),
-    );
-
+    final point = (position: canvasPosition, readings: _readings);
+    _state._drawn?.add(point);
+    _state.widget.goesOn?.goesTo(point);
     // No setState: pointer moves only QUEUE the new dabs (this runs at
     // pointer-sample frequency); the per-frame flush rasterizes the batch
     // and repaints the overlay layer directly, skipping widget rebuilds.
-    _lay(emitted);
-    _state._breakCurrentVisibleSegment = false;
+    _lay(_state._dabs?.goTo(point));
   }
 
-  /// PROMOTION pen-up: the stroke is ALREADY blended into finished tiles
-  /// (that is what has been on screen the whole time), so committing is
-  /// installing them — no re-blend of the whole stroke, no second picture.
-  ///
-  /// The order is what makes it invisible: promote the tiles, hand each
-  /// one the overlay image that shows exactly its pixels, commit, then
-  /// drop the overlay — all inside this one pointer event, so the very
-  /// next frame paints committed tiles that already have their pictures
-  /// ([landPromoted]).
-  ///
-  /// 🪦THE SETTLE WINDOW, 2026-07-08 → 2026-09-17. While the overlay's
-  /// pictures were decoded asynchronously, a tile the final flush touched
-  /// could not have its picture at pen-up (the revision was written inside
-  /// the decode callback, and the flush and the commit ran in one
-  /// synchronous handler) — on an ordinary two-segment stroke 12 of 21
-  /// promoted coordinates missed. The overlay then had to stay up as a
-  /// stand-in until the committed tiles decoded, and every hole in that
-  /// cover was a user report: a tile-shaped patch of the line missing for
-  /// a frame, showing the pre-stroke pixels the painter's stale fallback
-  /// answered with (the stale fallback landed 2026-07-05, the settle pin
-  /// 2026-07-08, `ccafbd74` took the pin off this path 2026-07-23 — the
-  /// "intermittent, since early July" of the report). The flush pictures
-  /// every tile inside the call now, on every engine, so the handoff never
-  /// misses and there is nothing to settle.
+  /// The pen-up's landing of the stroke on its cel ([StrokeOnACel.land]),
+  /// and on every other it ran on into.
   void commitStroke() {
-    final rasterizer = _state._liveRasterizer;
-    final base = _state._overlay._overlayModel.preBlendBase;
-    final blendMode =
-        (_state._activeStrokeInputSettings ?? _state.widget.inputSettings())
-            .blendMode;
-    final erase = _state._overlay._overlayModel.erase;
-    _state._liveRasterizer = null;
-    if (rasterizer == null) {
-      return;
-    }
-    // A mixing brush's dabs lay the colours the engine resolved, as their
-    // own from here on: every road that lays them again reads those.
-    final sourceDabs = rasterizer.mixedAsResolved(_state._collectedDabs);
-    // Where the line went last — through the lock, the stabiliser's catch-up
-    // and the tool's waypoints alike — and so where the next line from the
-    // last stroke starts (I-119).
-    final end = _state._previousRawCanvasPosition;
-    if (base == null) {
-      // Without a pre-blend base (a host whose overlay shows the stroke
-      // alone) there is nothing to promote, and the stroke's own buffer
-      // commits: a bounds-local row-major stroke buffer the commit lays.
-      // ↩️It was asked of a host whose overlay grid differed from its
-      // surface's too, till 2026-11-14: the stroke, the overlay and the
-      // cel are all on the engine's grid, or refused (board
-      // `the-off-engine-cpu-commit-lives-only-for-tests`).
-      _state.widget.onSourceStrokeCommitted(
-        BrushStrokeCommitData(
-          sourceDabs: sourceDabs,
-          blendMode: blendMode,
-          strokePixels: rasterizer.strokePixelsWithinBounds(),
-          strokeBounds: rasterizer.strokeBounds,
-          // F-12: the ceiling the live overlay has been drawing THROUGH —
-          // the buffer route is exactly where it has not been applied yet.
-          strokeOpacity: rasterizer.strokeOpacity,
-          end: end,
-        ),
-      );
-      rasterizer.clear();
-      _state._overlay.resetOverlay();
-      return;
-    }
-    final promoted = rasterizer.promoteStrokeTiles(
-      base: base,
-      mode: blendMode,
-      erase: erase,
-      dabs: sourceDabs,
-      // What each step put, as shown — handed over where it is the
-      // stroke's newest ([ActiveStrokeOverlayModel.landedTiles], which
-      // pictures what it still owes first).
-      shown: _state._overlay._overlayModel.landedTiles,
+    _state._onTheCel.land(
+      _state._dabs?.laid ?? const [],
+      blendMode:
+          (_state._activeStrokeInputSettings ?? _state.widget.inputSettings())
+              .blendMode,
+      // Where the line went last — through the lock, the stabiliser's
+      // catch-up and the tool's waypoints alike — and so where the next line
+      // from the last stroke starts (I-119).
+      end: _state._dabs?.at,
     );
-    rasterizer.clear();
-    landPromoted(
-      promoted,
-      BrushStrokeCommitData(
-        sourceDabs: sourceDabs,
-        // BB-1: the stroke's blend rides the payload — captured from the
-        // stroke's settings SNAPSHOT, so a tool change can never flip a
-        // committed stroke's mode.
-        blendMode: blendMode,
-        promotedBase: base,
-        promotedTiles: [
-          for (final entry in promoted) (coord: entry.coord, tile: entry.tile),
-        ],
-        // F-12: promoted tiles already carry the ceiling (it is folded into
-        // the mask the pre-blend runs), and the commit's promotion path
-        // installs them untouched.
-        // ⚠️The payload carries it ALL THE SAME: every route that does not
-        // install these tiles re-derives the stroke from its dabs — the
-        // commit when the surface moved under it, and 확정 laying the stroke
-        // down on another cel (confirm-button) — and a stroke re-derived
-        // without its ceiling lands at full strength.
-        strokeOpacity: rasterizer.strokeOpacity,
-        end: end,
-      ),
-    );
+    _state.widget.goesOn?.lands();
   }
-
-  /// 🚨★★★THE ONE LANDING OF PROMOTED TILES — a stroke's at pen-up, a
-  /// fill's after its tap frame (`promoteFillDabs`): hand each committed
-  /// tile the overlay image that shows exactly its pixels, commit, drop
-  /// the overlay — all in this one call, so the very next frame paints
-  /// committed tiles that already have their pictures and not one byte on
-  /// screen changes.
-  ///
-  /// The handoff is revision-gated (only an image at the promoted tile's
-  /// own revision qualifies; a stale one would be pinned to that tile
-  /// forever), and it hands over what a screen that draws pictures asked
-  /// the overlay for. A tile no picture was made of gets none here: the
-  /// screen that lays tiles asks for none (`EngineStackScreen`), and one
-  /// that draws them makes it in the paint that shows the tile
-  /// ([BitmapTileImageCache.pictureFor]). ↩️It was pictured on the spot,
-  /// from its own bytes, till 2026-11-12: of a tile the engine landed, a
-  /// wait for the GPU apiece, inside the pointer's handler
-  /// ([ActiveStrokeOverlayModel]). The overlay is dropped in the same
-  /// call.
-  void landPromoted(
-    List<PromotedStrokeTile> promoted,
-    BrushStrokeCommitData data,
-  ) {
-    final overlay = _state._overlay._overlayModel;
-    for (final entry in promoted) {
-      final image = overlay.takeTileImageAt(
-        entry.coord,
-        revision: entry.revision,
-        landing: entry.tile,
-      );
-      if (image != null) {
-        // ★The tile the coordinate SHOWS once this lands — the committed
-        // tile, or it with the cel's texts laid over (R9-rest): the overlay
-        // has been showing exactly that tile's pixels, so that is the tile
-        // its picture belongs to. Handed to the committed tile instead, a
-        // picture holding letters would stand for the bare drawing — and go
-        // on showing them after the text was moved or deleted.
-        BitmapTileImageCache.instance.adoptDecoded(
-          overlay.tileShownFor(entry.coord, entry.tile),
-          image,
-        );
-      }
-    }
-    _state.widget.onSourceStrokeCommitted(data);
-    // Atomic: the overlay's remaining images retire in the same
-    // notification that reveals the committed tiles.
-    _state._overlay.resetOverlay();
-  }
-
-  /// The base dabs from [previous] to a reading at [at], stepped by the
-  /// spacing that reading asks for ([spacingAt]).
-  List<BrushDab> _interpolateTo(
-    BrushDab? previous,
-    CanvasPoint at, {
-    required int sequence,
-  }) {
-    final reading = _state._dabFromPosition(at, sequence: sequence);
-    return BrushDabInterpolator.of(_strokeShape).interpolate(
-      previous: previous,
-      nextRaw: reading,
-      firstSequence: sequence,
-      spacingRatio: spacingAt(reading),
-    );
-  }
-
-  /// Spacing for the segment that ends at [reading] ([brushSpacingFor]),
-  /// thrown with the stroke's spacing dice.
-  ///
-  /// Clip Studio rolls its interval randomness per dab. The interpolator is
-  /// pure and shared, and a segment between two pointer samples almost
-  /// always yields one or two dabs (it returns nothing at all when the move
-  /// is shorter than one step), so rolling once per segment lands in the
-  /// same place without threading a random source through it.
-  double spacingAt(BrushDab reading) =>
-      brushSpacingFor(reading, _strokeShape, random: _state._spacingRandom);
-
-  BrushShape get _strokeShape =>
-      (_state._activeStrokeInputSettings ?? _state.widget.inputSettings())
-          .shape;
 
   void endStrokeInput() {
     _state.widget.onActiveStrokeChanged?.call(StrokeInFlight.none);
@@ -985,28 +620,18 @@ class _BrushEditStroke {
     _state._activeDrawingPointer = null;
     _state._touchStrokeDownPosition = null;
     _state._touchStrokeCommitted = false;
-    _state._nextSequence = 0;
-    _state._breakCurrentVisibleSegment = false;
-    _state._previousRawCanvasPosition = null;
     _state._activeStrokeInputSettings = null;
     _state._opening.clear();
     _state._pressure.restInput();
-    _state._strokeDynamics = null;
-    _state._secondStroke = null;
-    _state._inAndOut = null;
-    _state._lastDirectionDegrees = null;
-    _state._previousBaseDab = null;
+    _state._dabs = null;
     // Guides are re-read at the next pointer-down, so an axis moved between
     // strokes takes effect on the next one and never on this one.
     _state._strokeLock = null;
-    _state._symmetryTransforms = const [];
-    // The reservoir is per stroke: a new stroke starts with a clean brush.
-    _state._groundMixer = null;
     _state._stabilizer = null;
     _stopTheBeats();
     _bends = null;
     _state._drawn = null;
-    _state._collectedDabs.clear();
     _state._pendingOverlayDabs.clear();
+    _state.widget.goesOn?.ends();
   }
 }

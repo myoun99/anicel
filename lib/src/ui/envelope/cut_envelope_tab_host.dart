@@ -33,7 +33,7 @@ import 'cut_envelope_paper.dart';
 /// It draws the very painter the export does, so what is on screen is the
 /// sheet. Navigation is the drawing canvas's: wheel zoom, middle-drag pan,
 /// panbars, Fit. With an [inkController] and [brushToolState] the sheet
-/// takes freehand ink in whichever box a stroke starts in.
+/// takes freehand ink in whichever boxes a stroke goes over.
 class CutEnvelopeTabHost extends StatefulWidget {
   const CutEnvelopeTabHost({
     super.key,

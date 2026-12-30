@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +11,6 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/models/timesheet_ink_keys.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
-import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
 
 /// The timesheet prints its saved ink where the brush wrote it — through
 /// the windows the brush writes through ([timesheetInkWindows]), each

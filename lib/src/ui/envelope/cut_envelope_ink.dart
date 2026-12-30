@@ -10,8 +10,8 @@ import '../../models/frame_id.dart';
 import '../../models/sheet_marks.dart';
 import '../../services/brush_frame_store.dart';
 import '../../services/history_manager.dart';
-import '../sheet/sheet_ink_layer.dart';
 import '../sheet/sheet_ink_controller.dart';
+import '../sheet/sheet_windows.dart';
 
 /// Owns the envelope's ink: brush strokes on a cut envelope, kept in a
 /// store fully SEPARATE from the session's cel [BrushFrameStore] so sheet
@@ -20,11 +20,10 @@ import '../sheet/sheet_ink_controller.dart';
 /// so undo behaves identically.
 ///
 /// ONE plane, of boxes: an envelope has no page plane because it has no
-/// margin — its boxes meet, and a stroke is the box's it starts in, kept
-/// inside that box (유저 2026-09-30, H49;
-/// ↩️every box it crossed kept its piece from 09-25, one paper). A box
-/// that stops existing takes its ink with it, which is exactly the
-/// contract that removes stray annotations from a form the user
+/// margin — its boxes meet, and each box a stroke goes over keeps its own
+/// piece (유저 2026-12-30, F-756; ↩️from 09-30 the box it started in alone,
+/// H49). A box that stops existing takes its ink with it, which is exactly
+/// the contract that removes stray annotations from a form the user
 /// re-shapes.
 class CutEnvelopeInkController extends SheetInkController<Null> {
   CutEnvelopeInkController({BrushFrameStore? store})

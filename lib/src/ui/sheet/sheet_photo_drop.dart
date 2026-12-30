@@ -16,7 +16,7 @@ import '../media/media_asset_drag_data.dart';
 import '../media/media_asset_drop_target.dart';
 import '../theme/app_theme.dart' show AppColors;
 import 'sheet_ink_controller.dart';
-import 'sheet_ink_layer.dart';
+import 'sheet_windows.dart';
 import 'unread_sheet_ink.dart';
 
 /// Where a pool picture of [picture]'s own pixels, dropped at paper point
