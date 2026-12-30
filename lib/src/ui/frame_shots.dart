@@ -281,7 +281,6 @@ Future<GpuShown> _oneShot(
     shownNow: shownNow,
   );
   GpuSurface? target;
-  GpuShown? shown;
   GpuShown? laid;
   try {
     // ⚠️What the frame read ahead is handed to its drawing, as the walk's
@@ -350,16 +349,11 @@ Future<GpuShown> _oneShot(
 
     await showOn(raster);
     final export = await appGpuExportKernels.ready;
-    final made = laid = export.blank(
-      output.width,
-      output.height,
-      ground: gpuColourOf(ground.toARGB32()),
-    );
-    shown = export.shown(raster, output.width, output.height);
-    await _layCut(
+    final made = laid = await _cutOver(
       export,
-      made,
-      shown,
+      raster,
+      output,
+      ground: gpuColourOf(ground.toARGB32()),
       cut: cutsToTheCanvas
           ? canvasCutOnScreen(
               frame.cut.canvasSize,
@@ -419,7 +413,6 @@ Future<GpuShown> _oneShot(
     return made;
   } finally {
     laid?.free();
-    shown?.free();
     target?.free();
     // 🚨Shot, the picture is left as the shot found it: one a step of the
     // run wants or a screen holds stays, and one made for the shot alone
@@ -436,24 +429,25 @@ Future<GpuShown> _oneShot(
   }
 }
 
-/// [shown] laid over [laid], cut where [cut] says — whole where there is
-/// none: within the whole pixels a hard cut falls on, else through the
-/// cover the app rasters of it.
-Future<void> _layCut(
+/// What [shot] shows laid over [ground], a frame of [output] — cut where
+/// [cut] says, whole where there is none: within the whole pixels a hard
+/// cut falls on, else through the cover the app rasters of it.
+Future<GpuShown> _cutOver(
   GpuExport export,
-  GpuShown laid,
-  GpuShown shown, {
+  GpuSurface shot,
+  CanvasSize output, {
+  required int ground,
   required ({List<ui.Offset> corners, ui.Clip behavior})? cut,
 }) async {
+  final CanvasSize(:width, :height) = output;
   if (cut == null) {
-    export.lay(laid, shown);
-    return;
+    return export.shot(shot, width, height, ground: ground);
   }
   if (cut.behavior != ui.Clip.antiAlias) {
-    export.lay(laid, shown, within: _wholePixelsOf(cut.corners));
-    return;
+    final within = _wholePixelsOf(cut.corners);
+    return export.shot(shot, width, height, ground: ground, within: within);
   }
-  final covered = await _rasterOf(laid.width, laid.height, (canvas) {
+  final covered = await _rasterOf(width, height, (canvas) {
     clipToTheCut(canvas, cut);
     canvas.drawPaint(ui.Paint()..color = const ui.Color(0xFFFFFFFF));
   });
@@ -461,11 +455,11 @@ Future<void> _layCut(
     Uint8List.fromList([
       for (var at = 3; at < covered.length; at += 4) covered[at],
     ]),
-    laid.width,
-    laid.height,
+    width,
+    height,
   );
   try {
-    export.lay(laid, shown, cover: cover);
+    return export.shot(shot, width, height, ground: ground, cover: cover);
   } finally {
     cover.free();
   }

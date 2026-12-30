@@ -50,9 +50,31 @@ impl Cover {
             height: picture.height,
         })
     }
+
+    /// None, with why, unless it covers `frame`, a pixel for each of its.
+    pub(super) fn is_of(&self, frame: Picture) -> Option<()> {
+        if (self.width, self.height) != (frame.width, frame.height) {
+            return fail(format!(
+                "a {}x{} cover is not a {}x{} frame's",
+                self.width, self.height, frame.width, frame.height
+            ));
+        }
+        Some(())
+    }
+
+    /// What it says of each pixel, four a word.
+    pub(super) fn bytes(&self) -> &wgpu::Buffer {
+        &self.bytes
+    }
 }
 
 impl Shown {
+    /// A frame of `picture` the export makes, `rows` its own: what a pass
+    /// that puts all of it does.
+    pub(super) fn made(rows: Lent, picture: Picture) -> Self {
+        Self { made: true, ..Self::rgba(rows, picture) }
+    }
+
     /// A frame of `picture` the export makes, nothing laid on it yet — or
     /// none, with why.
     pub(crate) fn blank(engine: &Engine, picture: Picture) -> Option<Self> {
@@ -64,7 +86,7 @@ impl Shown {
         let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         encoder.clear_buffer(rows.buffer(), 0, Some(bytes));
         engine.queue.submit([encoder.finish()]);
-        Some(Self { made: true, ..Self::rgba(rows, picture) })
+        Some(Self::made(rows, picture))
     }
 
     /// `rgba`, a picture's premultiplied pixels four bytes each, red first,
@@ -127,7 +149,10 @@ pub(crate) struct Lay {
 impl Lay {
     pub(crate) const fn new() -> Self {
         Self {
-            pipelines: Pipelines::new(&[ISQRT_WGSL, BLEND_WGSL, include_str!("lay.wgsl")], "lay_pass"),
+            pipelines: Pipelines::new(
+                &[ISQRT_WGSL, BLEND_WGSL, include_str!("laid_over.wgsl"), include_str!("lay.wgsl")],
+                "lay_pass",
+            ),
         }
     }
 
@@ -169,13 +194,8 @@ impl Lay {
         if onto.bgra {
             return fail("a frame is laid onto as the export lays one: RGBA, not BGRA".to_owned());
         }
-        if let Some(cover) = cover
-            && (cover.width, cover.height) != (onto.width, onto.height)
-        {
-            return fail(format!(
-                "a {}x{} cover is not a {}x{} frame's",
-                cover.width, cover.height, onto.width, onto.height
-            ));
+        if let Some(cover) = cover {
+            cover.is_of(Picture { width: onto.width, height: onto.height })?;
         }
         let (rows, bgra, stride, [x0, y0, width, height, sx, sy], solid, colour) = match source {
             Source::Frame { frame, x, y } => (
@@ -282,7 +302,7 @@ impl Lay {
 
 /// The pixels of `onto` a pass may lay — [left, top, right, bottom) — all
 /// of it, cut to `within` where that is given.
-fn region(onto: &Shown, within: Option<[i32; 4]>) -> [i64; 4] {
+pub(super) fn region(onto: &Shown, within: Option<[i32; 4]>) -> [i64; 4] {
     let [left, top, right, bottom] =
         within.map_or([i64::MIN, i64::MIN, i64::MAX, i64::MAX], |edges| edges.map(i64::from));
     [left.max(0), top.max(0), right.min(i64::from(onto.width)), bottom.min(i64::from(onto.height))]

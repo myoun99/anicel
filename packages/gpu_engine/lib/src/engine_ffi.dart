@@ -2031,6 +2031,29 @@ external Pointer<Shown> exportBlank(
 
 @Native<
   Pointer<Shown> Function(
+    Pointer<Export>,
+    Pointer<Engine>,
+    Pointer<Surface>,
+    Uint32,
+    Uint32,
+    Uint32,
+    Pointer<Cover>,
+    Pointer<Int32>,
+  )
+>(symbol: 'gpu_engine_export_shot')
+external Pointer<Shown> exportShot(
+  Pointer<Export> passes,
+  Pointer<Engine> engine,
+  Pointer<Surface> surface,
+  int width,
+  int height,
+  int ground,
+  Pointer<Cover> cover,
+  Pointer<Int32> within,
+);
+
+@Native<
+  Pointer<Shown> Function(
     Pointer<Engine>,
     Pointer<Uint8>,
     UintPtr,

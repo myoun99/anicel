@@ -6115,6 +6115,40 @@ class GpuExport implements _OfAnEngine {
     );
   }
 
+  /// The picture of [width] × [height] from the top-left pixel of
+  /// [surface] — a frame as the screen shows it, premultiplied — laid over
+  /// [ground] ([blank]'s): a frame this export makes, for more to be laid
+  /// over it and for the conversions. Each pixel takes of the picture what
+  /// [cover] says, all of it where there is none, and only within the
+  /// pixels [within] names ([lay]).
+  GpuShown shot(
+    GpuSurface surface,
+    int width,
+    int height, {
+    int ground = 0,
+    GpuCover? cover,
+    (int, int, int, int)? within,
+  }) {
+    _engine._handAtWork();
+    return GpuShown._(
+      this,
+      using(
+        (arena) => rust.exportShot(
+          _export,
+          _engine._engine,
+          _engine._its(surface)._surface,
+          width,
+          height,
+          ground,
+          cover == null ? nullptr : _engine._its(cover)._cover,
+          _rectOrNull(arena, within),
+        ),
+      ),
+      width,
+      height,
+    );
+  }
+
   /// [rgba] — [width] × [height] premultiplied pixels, four bytes each,
   /// red first, row after row — on the GPU, to lay over a frame ([lay]):
   /// what the app rasters of what it draws over one.

@@ -32,7 +32,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{
-    Clear, Cover, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Source, Straight,
+    Clear, Cover, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shot, Shown, Source, Straight,
 };
 use crate::device::{Engine, Sent, let_go, let_go_unwaited};
 use crate::{fail, take_last_error};
@@ -59,6 +59,7 @@ pub struct Export {
     png: PngFilter,
     straight: Straight,
     lay: Lay,
+    shot: Shot,
 }
 
 /// What a pass put: its buffer, the bytes of it its writer takes, and —
@@ -246,6 +247,7 @@ pub unsafe extern "C" fn gpu_engine_export_new(engine: *const Engine) -> *mut Ex
         png: PngFilter::new(),
         straight: Straight::new(),
         lay: Lay::new(),
+        shot: Shot::new(),
     })
 }
 
@@ -289,6 +291,7 @@ pub unsafe extern "C" fn gpu_engine_export_warm(export: *const Export, engine: *
             pass.warm(engine, bgra);
         }
         export.png.warm(engine, bgra);
+        export.shot.warm(engine);
     })
 }
 
@@ -383,6 +386,39 @@ pub unsafe extern "C" fn gpu_engine_export_blank(
         // SAFETY: the export is let go of with its engine, after this.
         unsafe { &*export }.lay.run(engine, &frame, Source::Solid(ground), u16::MAX, None, None)?;
         Some(frame)
+    })
+}
+
+/// The picture of `width` × `height` from the top-left texel of `surface` —
+/// a frame as the screen shows it, premultiplied — laid over `ground`,
+/// straight RGBA8, red the low byte: a frame the export makes
+/// ([`gpu_engine_export_blank`]), for more to be laid over it and for the
+/// conversions. Each pixel takes of the picture what `cover` says, all of
+/// it where that is null, within the pixels `within` names — [left, top,
+/// right, bottom) — where that is not. Handed out at once ([`ToCome`]).
+///
+/// # Safety
+/// Every pointer is live, made on `engine` and let go of after this, but
+/// `cover` and `within`, which may be null; `within` holds four where it is
+/// not.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_export_shot(
+    export: *const Export,
+    engine: *const Engine,
+    surface: *const Surface,
+    width: u32,
+    height: u32,
+    ground: u32,
+    cover: *const ToCome<Cover>,
+    within: *const i32,
+) -> *mut ToCome<Shown> {
+    // SAFETY: see the function's contract.
+    let (engine, texture, within) =
+        unsafe { (&*engine, (*surface).texture.clone(), edges(within)) };
+    made_unwaited(engine, move |engine| {
+        // SAFETY: both are let go of on this thread, after this.
+        let (export, cover) = unsafe { (&*export, its_cover(cover)?) };
+        export.shot.run(engine, &texture, Picture { width, height }, ground, (cover, within))
     })
 }
 

@@ -2944,8 +2944,8 @@ fn used(rest: wgpu::Limits) -> wgpu::Limits {
 }
 
 /// A texture of the engine's own that a compute pass stores to, the grid
-/// screen's pass draws on ([`crate::platform::SURFACE_USES`]) and a copy
-/// reads — shared with nothing.
+/// screen's pass draws on ([`crate::platform::SURFACE_USES`]), and a copy or
+/// a pass reads — shared with nothing.
 pub(crate) fn storage_texture(
     device: &wgpu::Device,
     width: u32,
@@ -2963,7 +2963,7 @@ pub(crate) fn storage_texture(
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
-        usage: crate::platform::SURFACE_USES,
+        usage: crate::platform::SURFACE_USES.union(wgpu::TextureUsages::TEXTURE_BINDING),
         view_formats: &[],
     })
 }

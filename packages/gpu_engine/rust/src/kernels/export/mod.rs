@@ -14,6 +14,8 @@
 //!   last picture is made on the engine and read back once (①⑵).
 //! - `png` — a PNG's rows under their filters, from the frame's RGBA or
 //!   from `over_ground`'s RGB (①e).
+//! - `shot` — a frame the export makes of what a surface shows, over its
+//!   ground (①⑵).
 //! - `straight` — a frame straight, for the writers that keep its alpha
 //!   (①⑶).
 //!
@@ -35,6 +37,7 @@ mod nv12;
 mod opaque;
 mod over_ground;
 mod png;
+mod shot;
 mod straight;
 #[cfg(test)]
 mod tests;
@@ -42,6 +45,8 @@ mod tests;
 mod shown_tests;
 #[cfg(test)]
 mod lay_tests;
+#[cfg(test)]
+mod shot_tests;
 
 pub(crate) use clear::Clear;
 pub(crate) use lay::{Cover, Lay, Source};
@@ -49,6 +54,7 @@ pub(crate) use nv12::{Nv12, Nv12Shape};
 pub(crate) use opaque::Opaque;
 pub(crate) use over_ground::OverGround;
 pub(crate) use png::PngFilter;
+pub(crate) use shot::Shot;
 pub(crate) use straight::Straight;
 
 use std::ops::Range;
