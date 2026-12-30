@@ -177,7 +177,8 @@ void main() {
       frameRate: const ProjectFrameRate.integer(12),
       container: ExportVideoContainer.gif,
       codec: ExportVideoCodec.gif,
-      isCancelled: () => rendered >= 2,
+      // Heard with the third in the making, which is left out.
+      isCancelled: () => rendered >= 3,
     );
 
     expect(summary, (written: 2, processed: 2));

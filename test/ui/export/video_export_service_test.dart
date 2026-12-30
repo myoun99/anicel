@@ -244,7 +244,7 @@ void main() {
   });
 
   test('🚨a pipe that breaks mid-run is a failed run, in ffmpeg\'s own '
-      'words — the frames after it are never rendered', () async {
+      'words — no frame past the one made beside it is rendered', () async {
     final process = FakeFfmpegProcess(
       exitCodeValue: 1,
       stderrText: 'Error writing trailer\n',
@@ -271,7 +271,7 @@ void main() {
         ),
       ),
     );
-    expect(rendered, 2);
+    expect(rendered, 3);
     expect(process.receivedFrameCount, 1);
   });
 
@@ -352,8 +352,11 @@ void main() {
       isCancelled: () => rendered >= 2,
     );
 
-    expect(summary, (written: 2, processed: 2));
-    expect(process.receivedFrameCount, 2);
+    expect(summary, (
+      written: 1,
+      processed: 1,
+    ), reason: 'the frame in the making as Cancel came is left out');
+    expect(process.receivedFrameCount, 1);
     expect(process.killed, isFalse);
   });
 
@@ -413,7 +416,16 @@ void main() {
       frameRate: ProjectFrameRate.fps24,
     );
 
-    expect(turnsByFrame, [0, 1, 2, 3, 4, 5]);
+    // The second is made while the first is read, and goes in right behind
+    // it; from there on each waits for the walk.
+    expect(turnsByFrame, hasLength(6));
+    for (var frame = 2; frame < 6; frame += 1) {
+      expect(
+        turnsByFrame[frame],
+        turnsByFrame[frame - 1] + 1,
+        reason: 'frame $frame of $turnsByFrame',
+      );
+    }
   });
 
   // ⛔A run ends ONE of two ways (`_FrameSink`): one a frame threw in is

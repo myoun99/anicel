@@ -11,6 +11,7 @@ class FakeFfmpegProcess implements Process {
     this.exitCodeValue = 0,
     this.stderrText = '',
     this.onFrame,
+    this.flushed,
     this.breaksAtFrame,
   });
 
@@ -22,6 +23,10 @@ class FakeFfmpegProcess implements Process {
   /// instead of racing a timer against the encoder.
   final void Function(int framesSoFar)? onFrame;
 
+  /// What ffmpeg takes to have a frame, asked with the running frame count
+  /// as the service waits for it. Null has it at once.
+  final Future<void> Function(int framesSoFar)? flushed;
+
   /// The frame (counted from 1) the pipe breaks at instead of taking it —
   /// ffmpeg gone mid-stream. Null never breaks.
   final int? breaksAtFrame;
@@ -32,6 +37,7 @@ class FakeFfmpegProcess implements Process {
     collectedStdin,
     onClose: _completeExit,
     onFrame: onFrame == null ? null : () => onFrame!(receivedFrameCount),
+    flushed: flushed,
     breaksAtFrame: breaksAtFrame,
   );
 
@@ -97,12 +103,14 @@ class _FakeStdinSink implements IOSink {
     this.buffer, {
     required this.onClose,
     this.onFrame,
+    this.flushed,
     this.breaksAtFrame,
   });
 
   final BytesBuilder buffer;
   final void Function() onClose;
   final void Function()? onFrame;
+  final Future<void> Function(int framesSoFar)? flushed;
   final int? breaksAtFrame;
 
   /// How many writes were taken.
@@ -134,7 +142,7 @@ class _FakeStdinSink implements IOSink {
   Future<void> get done => Future<void>.value();
 
   @override
-  Future<void> flush() async {}
+  Future<void> flush() async => await flushed?.call(frames);
 
   @override
   void write(Object? object) => add(utf8.encode('$object'));
