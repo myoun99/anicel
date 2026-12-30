@@ -739,7 +739,7 @@ class BrushToolState {
   static const double minRoundness = 0.05;
   static const double defaultRoundness = 1.0;
   static const double minAngleDegrees = 0.0;
-  static const double maxAngleDegrees = 180.0;
+  static const double maxAngleDegrees = 360.0;
   static const double defaultAngleDegrees = 0.0;
   static const BrushToolState defaults = BrushToolState._raw(
     shape: BrushShape(size: defaultSize, spacing: defaultSpacing),
@@ -1806,7 +1806,9 @@ class BrushToolState {
     return value.clamp(minRoundness, 1.0).toDouble();
   }
 
-  /// Clamps the tip angle to [0, 180] degrees (an ellipse repeats every 180).
+  /// Clamps the tip angle to a whole turn, as Clip Studio's 角度 has it: a
+  /// tip that is a picture looks another way at each. ↩️Half of one, till
+  /// 2026-12-31: an ellipse repeats every 180.
   static double clampAngleDegrees(double value) {
     if (!value.isFinite) {
       return defaultAngleDegrees;
@@ -1827,7 +1829,7 @@ class BrushToolState {
     if (!value.isFinite) {
       return 0.0;
     }
-    return value.clamp(0.0, 10.0).toDouble();
+    return value.clamp(0.0, BrushShape.maxScatterRadiusRatio).toDouble();
   }
 
   /// Clamps the per-step scatter dab count.

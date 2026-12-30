@@ -84,6 +84,47 @@ void main() {
     }
   });
 
+  test('🔬a bias throws the scatter as Clip Studio\'s does — evenly over its '
+      'disc at 0, to its middle above it and to its rim below — and without '
+      'one each distance comes as often', () {
+    /// How far off a straight path the dabs lie, scattered 90 wide: what a
+    /// quarter, a half, three and 95 of 100 lie within.
+    List<double> offThePath(double? bias) {
+      final dabs = BrushStrokeDynamics(
+        settings: BrushEditCanvasInputSettings.fromShape(
+          BrushShape(
+            scatterRadiusRatio: 9,
+            scatterCount: 8,
+            scatterBias: bias,
+          ),
+        ),
+        random: math.Random(5),
+      ).apply([
+        for (var i = 0; i < 5000; i += 1) _dab(sequence: i),
+      ], firstSequence: 0, directionDegrees: 0);
+      final off = [for (final dab in dabs) (dab.center.y - 10).abs()]..sort();
+      return [
+        for (final share in [0.25, 0.5, 0.75, 0.95])
+          off[(off.length * share).floor()],
+      ];
+    }
+
+    // 검증/메인PC's five strokes of 180 across (2026-12-31), read by how dark
+    // they are at each distance.
+    for (final (bias, read) in [
+      (-1.0, [35, 65, 84, 90]),
+      (-0.5, [30, 51, 69, 83]),
+      (0.0, [16, 36, 58, 80]),
+      (0.5, [10, 22, 40, 61]),
+      (1.0, [4, 13, 27, 55]),
+    ]) {
+      for (final (at, distance) in offThePath(bias).indexed) {
+        expect(distance, closeTo(read[at], 4), reason: '$at of $bias');
+      }
+    }
+    expect(offThePath(null)[1], closeTo(23.2, 1), reason: 'by its distance');
+  });
+
   test('the angle\'s random turn stays within its half turn', () {
     final dynamics = BrushStrokeDynamics(
       settings: BrushEditCanvasInputSettings(angleJitter: 0.25),

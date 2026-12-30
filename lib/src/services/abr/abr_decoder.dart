@@ -924,11 +924,11 @@ double _spacingFrom(double ratio) => ratio.isFinite && ratio > 0
     ? ratio.clamp(0.01, 10.0).toDouble()
     : 0.25;
 
-/// Photoshop angles span -180..180; the ellipse repeats every 180.
-double _angleFrom(double degrees) {
-  final normalized = ((degrees % 180.0) + 180.0) % 180.0;
-  return normalized.isFinite ? normalized : 0.0;
-}
+/// Photoshop angles span -180..180, the way ours run. ↩️Half a turn of them,
+/// till 2026-12-31, as an ellipse repeats: a sampled tip at -90 stood on its
+/// head.
+double _angleFrom(double degrees) =>
+    degrees.isFinite ? degrees % 360.0 : 0.0;
 
 double _roundnessFrom(double roundness) =>
     roundness.isFinite ? roundness.clamp(0.01, 1.0).toDouble() : 1.0;

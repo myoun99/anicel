@@ -332,7 +332,7 @@ void main() {
       expect(chalk.id.value, 'abr-tip-one-uuid');
       expect(chalk.settings.size, 44.0);
       expect(chalk.settings.spacing, 0.25);
-      expect(chalk.settings.angleDegrees, 120.0); // -60 normalized into 0-180
+      expect(chalk.settings.angleDegrees, 300.0); // -60, as a turn of 0-360
       expect(chalk.settings.roundness, 0.4);
       expect(chalk.settings.tipMask, isNotNull);
       // Preset-level dynamics: szVr control 2 = pen pressure, minimum
@@ -513,7 +513,7 @@ void main() {
         sourceName: 'fixture',
       )).presets.firstWhere((p) => p.name == 'Fancy Chalk').settings;
       expect(chalk.dualSpacing, closeTo(0.6, 1e-9));
-      expect(chalk.dualAngleDegrees, closeTo(150, 1e-9));
+      expect(chalk.dualAngleDegrees, closeTo(330, 1e-9));
       expect(chalk.dualRoundness, closeTo(0.5, 1e-9));
       expect(chalk.dualScatterRadiusRatio, closeTo(1.2, 1e-9));
       expect(chalk.dualScatterCount, 2);

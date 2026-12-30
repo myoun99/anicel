@@ -62,6 +62,7 @@ class BrushShape {
     this.scatterRadiusRatio = 0.0,
     this.scatterCount = 1,
     this.scatterBothAxes = true,
+    this.scatterBias,
     this.dualMask,
     this.dualMaskScale = 1.0,
     this.dualDensity = 1.0,
@@ -74,6 +75,7 @@ class BrushShape {
     this.dualScatterRadiusRatio = 0.0,
     this.dualScatterCount = 1,
     this.dualScatterBothAxes = true,
+    this.dualScatterBias,
     this.dualKeepsDarkestDab = false,
     this.textureMaskSource,
     this.textureInvert = false,
@@ -228,6 +230,15 @@ class BrushShape {
   /// to the stroke direction.
   final bool scatterBothAxes;
 
+  /// Where in its reach the scatter throws ([scatterDistance]), or null for
+  /// every distance as often. A brush that came in with one keeps it; no
+  /// panel row is made for it, as none is for [flowBySpacing].
+  final double? scatterBias;
+
+  /// The widest scatter a brush keeps: a stamp of two pixels thrown over two
+  /// hundred, as Clip Studio's sprays go. ↩️Ten, till 2026-12-31.
+  static const maxScatterRadiusRatio = 100.0;
+
   /// The SECOND tip: a second stroke stamped along the same path at
   /// [dualMaskScale] times the first tip's size (`BrushSecondStroke`), shown
   /// over the first through [dualView] (ABI 60, `dualViewAlpha`).
@@ -261,6 +272,7 @@ class BrushShape {
   final double dualScatterRadiusRatio;
   final int dualScatterCount;
   final bool dualScatterBothAxes;
+  final double? dualScatterBias;
   final bool dualKeepsDarkestDab;
 
   /// The second tip's placement as a shape of its own, under the first
@@ -278,6 +290,7 @@ class BrushShape {
           scatterRadiusRatio: dualScatterRadiusRatio,
           scatterCount: dualScatterCount,
           scatterBothAxes: dualScatterBothAxes,
+          scatterBias: dualScatterBias,
           keepsDarkestDab: dualKeepsDarkestDab,
         );
 
@@ -557,6 +570,7 @@ class BrushShape {
       scatterRadiusRatio: scatterRadiusRatio,
       scatterCount: scatterCount,
       scatterBothAxes: scatterBothAxes,
+      scatterBias: scatterBias,
       dualMask: slot == BrushMaskSlot.dual ? mask : dualMask,
       dualMaskScale: dualMaskScale,
       dualDensity: dualDensity,
@@ -569,6 +583,7 @@ class BrushShape {
       dualScatterRadiusRatio: dualScatterRadiusRatio,
       dualScatterCount: dualScatterCount,
       dualScatterBothAxes: dualScatterBothAxes,
+      dualScatterBias: dualScatterBias,
       dualKeepsDarkestDab: dualKeepsDarkestDab,
       textureMaskSource: slot == BrushMaskSlot.texture
           ? mask
@@ -600,6 +615,7 @@ class BrushShape {
     double? scatterRadiusRatio,
     int? scatterCount,
     bool? scatterBothAxes,
+    double? scatterBias,
     BrushTipMask? dualMask,
     double? dualMaskScale,
     double? dualDensity,
@@ -612,6 +628,7 @@ class BrushShape {
     double? dualScatterRadiusRatio,
     int? dualScatterCount,
     bool? dualScatterBothAxes,
+    double? dualScatterBias,
     bool? dualKeepsDarkestDab,
     BrushTipMask? textureMaskSource,
     bool? textureInvert,
@@ -650,6 +667,7 @@ class BrushShape {
       scatterRadiusRatio: scatterRadiusRatio ?? this.scatterRadiusRatio,
       scatterCount: scatterCount ?? this.scatterCount,
       scatterBothAxes: scatterBothAxes ?? this.scatterBothAxes,
+      scatterBias: scatterBias ?? this.scatterBias,
       dualMask: dualMask ?? this.dualMask,
       dualMaskScale: dualMaskScale ?? this.dualMaskScale,
       dualDensity: dualDensity ?? this.dualDensity,
@@ -663,6 +681,7 @@ class BrushShape {
           dualScatterRadiusRatio ?? this.dualScatterRadiusRatio,
       dualScatterCount: dualScatterCount ?? this.dualScatterCount,
       dualScatterBothAxes: dualScatterBothAxes ?? this.dualScatterBothAxes,
+      dualScatterBias: dualScatterBias ?? this.dualScatterBias,
       dualKeepsDarkestDab: dualKeepsDarkestDab ?? this.dualKeepsDarkestDab,
       textureMaskSource: textureMaskSource ?? this.textureMaskSource,
       textureInvert: textureInvert ?? this.textureInvert,
@@ -708,6 +727,7 @@ class BrushShape {
           other.scatterRadiusRatio == scatterRadiusRatio &&
           other.scatterCount == scatterCount &&
           other.scatterBothAxes == scatterBothAxes &&
+          other.scatterBias == scatterBias &&
           other.dualMask == dualMask &&
           other.dualMaskScale == dualMaskScale &&
           other.dualDensity == dualDensity &&
@@ -720,6 +740,7 @@ class BrushShape {
           other.dualScatterRadiusRatio == dualScatterRadiusRatio &&
           other.dualScatterCount == dualScatterCount &&
           other.dualScatterBothAxes == dualScatterBothAxes &&
+          other.dualScatterBias == dualScatterBias &&
           other.dualKeepsDarkestDab == dualKeepsDarkestDab &&
           other.textureMaskSource == textureMaskSource &&
           other.textureInvert == textureInvert &&
@@ -761,6 +782,7 @@ class BrushShape {
     scatterRadiusRatio,
     scatterCount,
     scatterBothAxes,
+    scatterBias,
     dualMask,
     dualMaskScale,
     dualDensity,
@@ -772,6 +794,7 @@ class BrushShape {
     dualScatterRadiusRatio,
     dualScatterCount,
     dualScatterBothAxes,
+    dualScatterBias,
     dualKeepsDarkestDab,
     textureMaskSource,
     textureInvert,
@@ -802,7 +825,8 @@ class BrushShape {
       'tipOrder: $tipOrder, tipsPerTurn: $tipsPerTurn, '
       'rotationMode: $rotationMode, angleJitter: $angleJitter, '
       'scatterRadiusRatio: $scatterRadiusRatio, scatterCount: $scatterCount, '
-      'scatterBothAxes: $scatterBothAxes, dualMask: $dualMask, '
+      'scatterBothAxes: $scatterBothAxes, scatterBias: $scatterBias, '
+      'dualMask: $dualMask, '
       'dualMaskScale: $dualMaskScale, '
       'dualSpacing: $dualSpacing, dualRoundness: $dualRoundness, '
       'dualAngleDegrees: $dualAngleDegrees, '
@@ -811,6 +835,7 @@ class BrushShape {
       'dualScatterRadiusRatio: $dualScatterRadiusRatio, '
       'dualScatterCount: $dualScatterCount, '
       'dualScatterBothAxes: $dualScatterBothAxes, '
+      'dualScatterBias: $dualScatterBias, '
       'textureMaskSource: $textureMaskSource, '
       'textureInvert: $textureInvert, '
       'textureBrightness: $textureBrightness, '
