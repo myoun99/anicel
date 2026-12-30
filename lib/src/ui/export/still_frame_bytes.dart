@@ -129,18 +129,7 @@ Future<StillPress> rgbPngOf(
 }) async {
   final size = (frame.width, frame.height);
   final rgb = overGroundOf(frame, groundArgb);
-  final GpuReadout filtered;
-  try {
-    filtered = frame.export.pngOf(
-      rgb,
-      size.$1,
-      size.$2,
-      pixelBytes: 3,
-    );
-  } on Object {
-    rgb.free();
-    rethrow;
-  }
+  final filtered = frame.export.pngOf(rgb, size.$1, size.$2, pixelBytes: 3);
   return () async {
     try {
       return await filtered.lent(
