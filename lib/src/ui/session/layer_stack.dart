@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart';
 import '../../controllers/timeline_controller.dart'
     show layerBornWithItsFirstCel;
 import '../../models/brush_frame_key.dart';
+import '../../models/cel_pictures.dart';
 import '../../models/conte_group.dart'
     show cutHoldsConte, storyboardLayerForCut;
 import '../../models/cut.dart';
@@ -632,12 +633,14 @@ class LayerStack {
   /// Whether [row]'s cel [cel] in [cut] could not be read
   /// ([LayerFrameImageCache.unreadable]) — the fact of the red block, for
   /// one cel of any cut, as [celHoldsAPicture] is the grey's.
-  bool celCannotBeRead(Cut cut, LayerId row, FrameId cel) =>
-      _keysOfPixels(
-        cut,
-        row,
-        cel,
-      ).any(_renderCaches.layerFrameImageCache.unreadable.has);
+  ///
+  /// ⚠️Asked by each block a timeline shows, at each step of a drag: where
+  /// every cel could be read, its row is not looked up to say so.
+  bool celCannotBeRead(Cut cut, LayerId row, FrameId cel) {
+    final unreadable = _renderCaches.layerFrameImageCache.unreadable;
+    return !unreadable.isEmpty &&
+        _keysOfPixels(cut, row, cel).any(unreadable.has);
+  }
 
   /// The cels the open cut's rows show at [frameIndex] whose picture could
   /// not be read — a making of it threw ([celCannotBeRead], its block red)
@@ -720,14 +723,16 @@ class LayerStack {
   /// has a picture before it is decoded. ↩️Asked of the cel itself, the
   /// block read empty while a still placed the same way, rasterized into
   /// its cel, read drawn.
-  bool _storeHoldsAPicture(Cut cut, LayerId layerId, FrameId frameId) =>
-      _project
-          .keysOfCel(
-            cut,
-            layerId,
-            _celShown(cut.layers.byId(layerId), frameId),
-          )
-          .any(_renderCaches.brushFrameStore.celHasRenderableContent);
+  ///
+  /// ⚠️Its row looked up once, for the cel it shows and for the pictures of
+  /// that cel: each block a timeline shows asks this too
+  /// ([celCannotBeRead]).
+  bool _storeHoldsAPicture(Cut cut, LayerId layerId, FrameId frameId) {
+    final row = cut.layers.byId(layerId);
+    return picturesOfCelOn(row, _celShown(row, frameId))
+        .map((of) => _project.brushFrameKeyForCut(cut, layerId, of))
+        .any(_renderCaches.brushFrameStore.celHasRenderableContent);
+  }
 
   /// The cel whose picture [layer]'s cel [frameId] shows: the movie cel
   /// at its head for a movie ([_storeHoldsAPicture]), and itself for any
