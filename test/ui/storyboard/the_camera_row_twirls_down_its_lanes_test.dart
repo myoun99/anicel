@@ -1117,6 +1117,13 @@ void main() {
 
     await tester.tap(find.named('lane-motion-letter-b-cam-rotation'));
     await tester.pumpAndSettle();
+    expect(
+      session.storyboardStandingRow,
+      LaneRowAddress(rowId, 'rotation'),
+      reason: 'a press on it stands on its row, its list up',
+    );
+    expect(session.activeCutId, b);
+    expect(session.currentFrameIndex, 13);
     await tester.tap(find.byKey(const ValueKey<String>('lane-motion-repeat')));
     await tester.pumpAndSettle();
     String? goesBy(int cut) => session

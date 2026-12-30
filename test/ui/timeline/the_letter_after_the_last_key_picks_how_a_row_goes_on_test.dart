@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -156,8 +157,29 @@ void main() {
     expect(label(numberLaneId('rotation', 0)), findsNothing);
   });
 
-  testWidgets('🎯a press on it is its own: nothing is stood on, and no range '
-      'is swept from it', (tester) async {
+  testWidgets('🎯a press on it stands on its row, at its frame, its list up — '
+      'the first a lane without a key has past its start too', (
+    tester,
+  ) async {
+    final session = await open(tester);
+    for (final (laneId, frame) in [('opacity', 1), ('rotation', 5)]) {
+      session
+        ..standOnRow(const LayerRowAddress(LayerId('b')))
+        ..selectFrameIndex(0);
+      await tester.pumpAndSettle();
+      await tap(tester, letter(laneId));
+      expect(session.standing.currentRow, LaneRowAddress(a, laneId));
+      expect(session.editingFrameCursor.value, frame);
+      expect(item('hold'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(item('hold'), findsNothing);
+      expect(session.standing.currentRow, LaneRowAddress(a, laneId));
+    }
+  });
+
+  testWidgets('🎯a press let go off it is nobody\'s: nothing is stood on, and '
+      'no range is swept from it', (tester) async {
     final session = await open(tester);
     session.standOnRow(const LayerRowAddress(LayerId('b')));
     await tester.pumpAndSettle();

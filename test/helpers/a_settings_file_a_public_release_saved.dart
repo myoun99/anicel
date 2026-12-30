@@ -35,6 +35,7 @@ import 'the_presets_a_public_release_saved.dart';
 final List<PublicSettingsKind> publicSettingsKinds = [
   publicFxPresets,
   publicLayerColorPresets,
+  publicMotionPresets,
   publicExportPresets,
   publicBrushTips,
   publicFonts,

@@ -159,6 +159,20 @@ const ledger = <String, Why>{
   "timeline/layer_label_controls.dart | 'layer-mark-option-\${option.keySlug}'":
       Why.aChoice,
   "timeline/layer_label_controls.dart | 'layer-mark-option-none'": Why.aChoice,
+  // The letter after a lane's last key (the-fx-system-grows-with-its-users)
+  // lists how its value goes on: one way out of the list — the app's own and
+  // the row it follows, of the cut's.
+  "timeline/lane_motion_menu.dart | 'lane-motion-\${motion.name}'":
+      Why.aChoice,
+  "timeline/lane_motion_menu.dart | 'lane-motion-follow'": Why.aSecondLevel,
+  "timeline/lane_motion_menu.dart | 'lane-motion-follow-\$name'": Why.aChoice,
+  // ⚠️MY READING of I-40-Q5's answer for one a person kept, as the fx
+  // presets' is above, and of Q2's for its other two — a thing's own menu:
+  // which lane would a key take?
+  "timeline/lane_motion_menu.dart | 'lane-motion-kept-\${preset.id}'":
+      Why.declined,
+  "timeline/lane_motion_menu.dart | 'lane-motion-text'": Why.declined,
+  "timeline/lane_motion_menu.dart | 'lane-motion-presets'": Why.declined,
   // I-188: a frame's press menu lists the comma pill's five one level down —
   // each of them an action; the row over them only opens them.
   "timeline/press_menu.dart | 'press-menu-commas'": Why.aSecondLevel,

@@ -129,25 +129,26 @@ void main() {
     tester,
   ) async {
     final session = await _openLanes(tester);
-    await _press(tester, _lane('anchor-point'), 1);
+    // Past the letter a lane without a key has on its second frame.
+    await _press(tester, _lane('anchor-point'), 2);
     expect(
       session.standing.timelineStandingRow,
       const LaneRowAddress(_a, 'anchor-point'),
       reason: '⛔전제',
     );
-    expect(session.currentFrameIndex, 1, reason: '⛔전제');
+    expect(session.currentFrameIndex, 2, reason: '⛔전제');
 
     await _shiftPress(tester, _lane('scale'), 5);
 
     final lanes = session.cutLocalLaneRangeSelection.value;
     expect(lanes?.spanLaneIds, ['anchor-point', 'position', 'scale']);
-    expect(lanes!.contains(1) && lanes.contains(5), isTrue);
+    expect(lanes!.contains(2) && lanes.contains(5), isTrue);
     expect(
       session.standing.timelineStandingRow,
       const LaneRowAddress(_a, 'anchor-point'),
       reason: 'the press selects, it does not stand',
     );
-    expect(session.currentFrameIndex, 1);
+    expect(session.currentFrameIndex, 2);
   });
 
   testWidgets("standing on A's cells, a Shift press on its Position lane "
@@ -179,8 +180,9 @@ void main() {
     tester,
   ) async {
     final session = await _openLanes(tester);
-    await _press(tester, _lane('anchor-point'), 1);
-    expect(session.currentFrameIndex, 1, reason: '⛔전제');
+    // Past the letter a lane without a key has on its second frame.
+    await _press(tester, _lane('anchor-point'), 2);
+    expect(session.currentFrameIndex, 2, reason: '⛔전제');
     // Out of the press before's double-tap window.
     await tester.pump(const Duration(milliseconds: 500));
 
@@ -202,13 +204,13 @@ void main() {
 
     final lanes = session.cutLocalLaneRangeSelection.value;
     expect(lanes?.spanLaneIds, ['anchor-point', 'position']);
-    expect(lanes!.contains(1) && lanes.contains(3), isTrue);
+    expect(lanes!.contains(2) && lanes.contains(3), isTrue);
     expect(lanes.contains(4), isFalse);
     expect(
       session.requireActiveCut.layers.single.transformTrack.position.keys.keys,
       [0, 6],
       reason: 'a Shift drag never moves keys',
     );
-    expect(session.currentFrameIndex, 1);
+    expect(session.currentFrameIndex, 2);
   });
 }

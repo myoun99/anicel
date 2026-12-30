@@ -9,10 +9,12 @@ import 'package:anicel/src/models/kept_preset.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_color_preset.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/motion_preset.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
 import 'package:anicel/src/services/kept_preset_library.dart';
 import 'package:anicel/src/services/layer_color_preset_library.dart';
+import 'package:anicel/src/services/motion_preset_library.dart';
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/services/persistence/app_export_settings_store.dart';
 
@@ -47,6 +49,43 @@ final publicLayerColorPresets = PublicSettingsKind(
   read: (path) =>
       _read(LayerColorPresetLibrary(filePath: path), _colourFactsOf),
 );
+
+/// The ways of moving (the-fx-system-grows-with-its-users) — an expression
+/// under a name.
+final publicMotionPresets = PublicSettingsKind(
+  name: 'motion_presets',
+  version: MotionPresetLibrary.version,
+  write: (path) => _kept(
+    MotionPresetLibrary(filePath: path),
+    _sampleMotions,
+    _motionFactsOf,
+  ),
+  read: (path) => _read(MotionPresetLibrary(filePath: path), _motionFactsOf),
+);
+
+/// Ways of moving someone kept: one of the app's own with their numbers, one
+/// after another row, and one written by hand.
+const _sampleMotions = [
+  MotionPreset(
+    id: 'motion-preset-public-1',
+    name: '둥실',
+    text: 'wiggle(8, 24)',
+  ),
+  MotionPreset(
+    id: 'motion-preset-public-2',
+    name: 'After the arm',
+    text: 'follow("Arm/rotation", 3)',
+  ),
+  MotionPreset(
+    id: 'motion-preset-public-3',
+    name: 'Drift',
+    text: 'value + 3 * time',
+  ),
+];
+
+Map<String, Object?> _motionFactsOf(MotionPreset preset) => {
+  'text': preset.text,
+};
 
 /// The export window's presets, a tab each — what the file keeps beside
 /// them (the last settings, the drawers) the window makes again by itself.

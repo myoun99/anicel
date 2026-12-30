@@ -46,6 +46,10 @@ const double _nameExtent = 160;
 /// THE LETTER AFTER A LANE'S LAST KEY: how its value goes on by itself
 /// ([ValueMotion]), and the button that picks another way — in a row
 /// [crossExtent] across, found by what its row's marks are ([keyPrefix]).
+///
+/// 🚨A press on it stands where it is too ([onStand]): the frame it lies on
+/// is the lane's as every other of its frames is, and a lane without a key
+/// had one no press could stand on.
 class LaneMotionLetter extends StatelessWidget {
   LaneMotionLetter({
     required String keyPrefix,
@@ -54,6 +58,7 @@ class LaneMotionLetter extends StatelessWidget {
     required this.hooks,
     required this.axis,
     required this.crossExtent,
+    required this.onStand,
   }) : super(
          key: ValueKey<String>(
            '$keyPrefix-lane-motion-${layer.id}-${lane.laneId}',
@@ -65,6 +70,9 @@ class LaneMotionLetter extends StatelessWidget {
   final LaneMotionHooks hooks;
   final Axis axis;
   final double crossExtent;
+
+  /// Stands on the lane, at the frame the letter is at.
+  final VoidCallback onStand;
 
   double get side => crossExtent < _letterSide ? crossExtent : _letterSide;
 
@@ -91,6 +99,7 @@ class LaneMotionLetter extends StatelessWidget {
               semanticLabel:
                   '${lane.label} · ${laneMotionWord(laneValueMotion(lane))}',
               shape: AppShapes.control(side),
+              onOpen: onStand,
               entriesBuilder: () => hooks.entries(context, layer, lane),
               child: Center(
                 child: Text(
