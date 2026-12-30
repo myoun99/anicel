@@ -71,6 +71,11 @@ void main() {
         (1, 'opens what a compacting save wrote'),
     'test/services/persistence/a_cel_moved_while_a_whole_save_runs_test.dart':
         (2, 'opens what a real save wrote, before the move and after it'),
+    'test/services/persistence/a_cels_layers_are_saved_and_opened_test.dart': (
+      3,
+      'opens what real saves of cels holding layers wrote — two where the '
+          'project was opened, one into the session that goes on',
+    ),
     'test/services/persistence/a_parked_cel_is_saved_as_its_park_test.dart': (
       1,
       'opens what a real save of a parked cel wrote',

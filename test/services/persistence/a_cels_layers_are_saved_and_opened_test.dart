@@ -131,6 +131,17 @@ void main() {
     );
   }
 
+  /// [project], its links counting from the later cut: the pictures are kept
+  /// at the row of the cut that comes last.
+  Project keptInTheLaterCut(Project project) => project.copyWith(
+    linkRegistry: LayerLinkRegistry(
+      groups: [
+        for (final group in project.linkRegistry.groups)
+          LayerLinkGroup(id: group.id, members: [...group.members.reversed]),
+      ],
+    ),
+  );
+
   final threeAndTwo = {
     x: CelLayers(
       nodes: [
@@ -222,7 +233,9 @@ void main() {
       expect(anicelCelEntryName(AnicelCelBlob(bytes).key), entry.name);
     }
     final result = await service.open(filePath: from ?? path);
-    final read = BrushFrameStore()..restoreFromFile(result.cels);
+    final read = BrushFrameStore()
+      ..setLinkResolver(result.project.linkRegistry.canonicalCelKey)
+      ..restoreFromFile(result.cels);
     return (
       project: result.project,
       inks: {
@@ -339,6 +352,20 @@ void main() {
       expect(store.dirtyCelKeysSinceSave, isEmpty);
     });
 
+    test('🚨and where the links count from the later of the cuts sharing '
+        'them', () async {
+      final project = keptInTheLaterCut(showing(threeAndTwo));
+      store.setLinkResolver(project.linkRegistry.canonicalCelKey);
+      draw(project, inks);
+
+      await save(project);
+
+      expect(entries(), hasLength(inks.length));
+      final back = await opened(inks.keys);
+      expect(back.project, project);
+      expect(back.inks, inks);
+    });
+
     test('a file read whole at once says the same, and so does one made '
         'whole at once', () async {
       final project = showing(threeAndTwo);
@@ -452,15 +479,7 @@ void main() {
 
     test('🚨looks for each picture where the file has it, whichever of the '
         'cuts sharing it its links count from', () {
-      final inOrder = showing(threeAndTwo);
-      final group = inOrder.linkRegistry.groups.single;
-      final project = inOrder.copyWith(
-        linkRegistry: LayerLinkRegistry(
-          groups: [
-            LayerLinkGroup(id: group.id, members: [...group.members.reversed]),
-          ],
-        ),
-      );
+      final project = keptInTheLaterCut(showing(threeAndTwo));
       BrushFrameKey keyOf(Cut cut, LayerId row, PictureId picture) =>
           BrushFrameKey(
             projectId: project.id,
