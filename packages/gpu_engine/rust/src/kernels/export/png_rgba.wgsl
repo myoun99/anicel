@@ -5,6 +5,6 @@
 
 const PIXEL_BYTES: u32 = 4u;
 
-fn row_byte(y: u32, i: u32) -> u32 {
-  return (frame_straight(i / 4u, y) >> (i % 4u * 8u)) & 0xffu;
+fn pixel_word(x: u32, y: u32) -> u32 {
+  return frame_straight(x, y);
 }

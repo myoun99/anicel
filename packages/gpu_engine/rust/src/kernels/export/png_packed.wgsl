@@ -8,9 +8,18 @@ override PIXEL_BYTES: u32 = 3u;
 
 @group(0) @binding(1) var<storage, read> source: array<u32>;
 
-fn row_byte(y: u32, i: u32) -> u32 {
-  let at = y * params.width * PIXEL_BYTES + i;
+// Pixel (x, y)'s bytes, the first the low one, and nothing over them.
+fn pixel_word(x: u32, y: u32) -> u32 {
+  let at = (y * params.width + x) * PIXEL_BYTES;
   // A pass binds the rows it reads, from the word `params.frame_base`
   // (png.wgsl).
-  return (source[at / 4u - params.frame_base] >> (at % 4u * 8u)) & 0xffu;
+  let word = at / 4u - params.frame_base;
+  let shift = at % 4u * 8u;
+  var bytes = source[word] >> shift;
+  // Its last bytes lie in the next word, where it does not end in this one
+  // — asked for only then: the picture's last pixel has none after it.
+  if (at % 4u + PIXEL_BYTES > 4u) {
+    bytes |= source[word + 1u] << (32u - shift);
+  }
+  return bytes & (0xffffffffu >> (32u - PIXEL_BYTES * 8u));
 }

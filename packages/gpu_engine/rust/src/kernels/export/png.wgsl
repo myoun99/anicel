@@ -18,7 +18,17 @@
 // out with zeros: no two groups write one word, and a row costs at most
 // three bytes more.
 //
-// Needs, before it, its source's `PIXEL_BYTES` and `row_byte`
+// A LANE WALKS A RUN OF THE ROW, PIXEL AFTER PIXEL, so what a pixel's
+// filters read to its left is what the pixel before it was: two pixels read
+// for each ([`next`]), its own and the one above, their bytes filtered
+// beside each other. ↩️A lane took every 64th BYTE and read four pixels for
+// each, made straight anew each time — 32 reads a pixel over the two walks
+// (card an-exports-frames-take-the-gpus-memory-anew-each, 2026-12-30: 🔬an
+// export of 144 frames of 2340×1654 as PNGs, the Surface, release: 24 ms of
+// a frame's 37 stood in this pass and its read, one of the four presses at
+// work).
+//
+// Needs, before it, its source's `PIXEL_BYTES` and `pixel_word`
 // (png_rgba.wgsl or png_packed.wgsl).
 
 struct Params {
@@ -48,58 +58,86 @@ const GROUP: u32 = 64u;
 
 var<workgroup> costs: array<atomic<u32>, 5>;
 
-// A byte and the three its filters predict it from.
+// A pixel's bytes and the three pixels' its filters predict them from, a
+// byte a component — 0 where the pixel has none.
 struct Around {
-  x: u32,
-  a: u32,
-  b: u32,
-  c: u32,
+  x: vec4<i32>,
+  a: vec4<i32>,
+  b: vec4<i32>,
+  c: vec4<i32>,
 }
 
-// Byte `i` of row `y`, and around it.
-fn around(y: u32, i: u32) -> Around {
-  var near = Around(row_byte(y, i), 0u, 0u, 0u);
-  if (i >= PIXEL_BYTES) {
-    near.a = row_byte(y, i - PIXEL_BYTES);
+// The bytes of pixel (x, y).
+fn pixel(x: u32, y: u32) -> vec4<i32> {
+  let word = pixel_word(x, y);
+  return vec4<i32>((vec4<u32>(word) >> vec4<u32>(0u, 8u, 16u, 24u)) & vec4<u32>(0xffu));
+}
+
+// The bytes of the pixel over (x, y).
+//
+// The top row has nothing above it: row y − 1 would wrap past the source,
+// and a load out of bounds may give any word of it (WGSL, invalid memory
+// references). This device gives 0, so no test here sees it go.
+fn above(x: u32, y: u32) -> vec4<i32> {
+  if (y == 0u) {
+    return vec4<i32>();
   }
-  // The top row has nothing above it: row y − 1 would wrap past the
-  // source, and a load out of bounds may give any word of it (WGSL, invalid
-  // memory references). This device gives 0, so no test here sees it go.
-  if (y > 0u) {
-    near.b = row_byte(y - 1u, i);
-    if (i >= PIXEL_BYTES) {
-      near.c = row_byte(y - 1u, i - PIXEL_BYTES);
-    }
+  return pixel(x, y - 1u);
+}
+
+// What [`next`] reads of the pixel before (x, y), a run's first: its bytes
+// and those over it.
+fn before(x: u32, y: u32) -> Around {
+  var near = Around();
+  if (x > 0u) {
+    near.x = pixel(x - 1u, y);
+    near.b = above(x - 1u, y);
   }
   return near;
+}
+
+// Pixel (x, y) and around it, `last` the pixel before it.
+fn next(last: Around, x: u32, y: u32) -> Around {
+  return Around(pixel(x, y), last.x, above(x, y), last.b);
 }
 
 // The Paeth predictor: of a, b and c, the one nearest a + b − c, a tie to
 // the earlier (`pngPaeth`). Spelled as the law is: pa = pb with pa <= pc
 // only when a = b, so `pa < pb` would answer the same — `<=` stays, read
 // beside the law.
-fn paeth(a: u32, b: u32, c: u32) -> u32 {
-  let p = i32(a) + i32(b) - i32(c);
-  let pa = abs(p - i32(a));
-  let pb = abs(p - i32(b));
-  let pc = abs(p - i32(c));
-  if (pa <= pb && pa <= pc) {
-    return a;
-  }
-  return select(c, b, pb <= pc);
+fn paeth(a: vec4<i32>, b: vec4<i32>, c: vec4<i32>) -> vec4<i32> {
+  let p = a + b - c;
+  let pa = abs(p - a);
+  let pb = abs(p - b);
+  let pc = abs(p - c);
+  return select(select(c, b, pb <= pc), a, (pa <= pb) & (pa <= pc));
 }
 
-// The byte `near` is about, under filter `kind`.
-fn under(kind: u32, near: Around) -> u32 {
-  var predicted = 0u;
+// The bytes `near` is about, under filter `kind`.
+fn under(kind: u32, near: Around) -> vec4<i32> {
+  var predicted = vec4<i32>();
   switch kind {
     case 1u: { predicted = near.a; }
     case 2u: { predicted = near.b; }
-    case 3u: { predicted = (near.a + near.b) >> 1u; }
+    case 3u: { predicted = (near.a + near.b) >> vec4<u32>(1u); }
     case 4u: { predicted = paeth(near.a, near.b, near.c); }
     default: {}
   }
-  return (near.x - predicted) & 0xffu;
+  return (near.x - predicted) & vec4<i32>(0xff);
+}
+
+// What `bytes` cost: each read as signed, how far it is from 0.
+fn cost_of(bytes: vec4<i32>) -> u32 {
+  let far = min(bytes, vec4<i32>(256) - bytes);
+  return u32(far.x + far.y + far.z + far.w);
+}
+
+// The run of `count` things that is `lane`'s: the first of them, and the
+// one past its last — none past the end, for the lanes a short row has no
+// work for.
+fn run_of(lane: u32, count: u32) -> vec2<u32> {
+  let each = (count + GROUP - 1u) / GROUP;
+  return min(vec2<u32>(lane, lane + 1u) * each, vec2<u32>(count));
 }
 
 // The filter whose cost is least, a tie to the lower.
@@ -124,11 +162,14 @@ fn png_filter_pass(
   let y = params.first_row + group.y;
   let stride = params.width * PIXEL_BYTES;
   var sums = array<u32, 5>(0u, 0u, 0u, 0u, 0u);
-  for (var i = lane; i < stride; i += GROUP) {
-    let near = around(y, i);
-    for (var kind = 0u; kind < FILTERS; kind += 1u) {
-      let f = under(kind, near);
-      sums[kind] += select(256u - f, f, f < 128u);
+  let pixels = run_of(lane, params.width);
+  if (pixels.x < pixels.y) {
+    var near = before(pixels.x, y);
+    for (var x = pixels.x; x < pixels.y; x += 1u) {
+      near = next(near, x, y);
+      for (var kind = 0u; kind < FILTERS; kind += 1u) {
+        sums[kind] += cost_of(under(kind, near));
+      }
     }
   }
   for (var kind = 0u; kind < FILTERS; kind += 1u) {
@@ -137,17 +178,30 @@ fn png_filter_pass(
   workgroupBarrier();
   let best = cheapest();
   // Byte 0 of a row's out is its filter, byte k its byte k − 1 under it.
-  for (var w = lane; w < params.row_words; w += GROUP) {
+  let words = run_of(lane, params.row_words);
+  if (words.x == words.y) {
+    return;
+  }
+  // The pixel after the last one filtered, and that one's bytes, packed.
+  var coming = (max(words.x * 4u, 1u) - 1u) / PIXEL_BYTES;
+  var near = before(coming, y);
+  var filtered = 0u;
+  for (var w = words.x; w < words.y; w += 1u) {
     var word = 0u;
     for (var k = 0u; k < 4u; k += 1u) {
       let at = w * 4u + k;
-      var byte = 0u;
       if (at == 0u) {
-        byte = best;
+        word = best;
       } else if (at <= stride) {
-        byte = under(best, around(y, at - 1u));
+        let i = at - 1u;
+        if (i / PIXEL_BYTES == coming) {
+          near = next(near, coming, y);
+          let bytes = vec4<u32>(under(best, near)) << vec4<u32>(0u, 8u, 16u, 24u);
+          filtered = bytes.x | bytes.y | bytes.z | bytes.w;
+          coming += 1u;
+        }
+        word |= ((filtered >> (i % PIXEL_BYTES * 8u)) & 0xffu) << (k * 8u);
       }
-      word |= byte << (k * 8u);
     }
     rows[y * params.row_words + w - params.out_base] = word;
   }
