@@ -716,7 +716,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
               // the selection moves every spanned lane's keys. Frame
               // selection ⊥ transform keys, mutually exclusive domains.
               laneRange: TimelineLaneRangeHooks(
-              motions: sessionLaneMotionHooks(_session, widget.rail),
+                motions: sessionLaneMotionHooks(_session, widget.rail),
                 // This panel is a CUT's window. A track-owned SE row's span
                 // is stated on the track's global axis, so what this rail
                 // shows — and reads at press to pick its mode — is the part
