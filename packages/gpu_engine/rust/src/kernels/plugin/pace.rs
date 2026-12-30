@@ -319,28 +319,34 @@ pub(super) fn runs<'a>(engine: &'a Engine, plugin: &'a Plugin, side: usize) -> i
     let mut output = vec![0; side * side];
     move |turns: u32| -> Option<f64> {
         let values = [Value { words: [turns as i32, 0, 0, 0], ..Value::default() }];
-        let edge = side as i32;
-        let frame = Frame {
-            out_origin: [0, 0],
-            out_size: [edge, edge],
-            in_origin: [0, 0],
-            in_size: [edge, edge],
-            frame: 0,
-            time_q16: 0,
-            rate_q16: 24 << 16,
-            scale_q16: 1 << 16,
-            size: [edge, edge],
-            fuel: u32::MAX,
-            input: &input,
-            rows: &[],
-            values: &values,
-        };
+        let frame = square(side, &input, &values);
         let (ran, took) =
             seconds_of(engine, || plugin.run(engine, &frame, &mut output, u64::MAX, Batches::default()))?;
         match ran {
             Ok(_) => Some(took),
             Err(_) => fail("the probe was cut"),
         }
+    }
+}
+
+/// The frame of a picture `side` across and down, drawn from `input` as wide
+/// at no moment of any: what the host asks a device something by.
+pub(super) fn square<'a>(side: usize, input: &'a [u32], values: &'a [Value]) -> Frame<'a> {
+    let edge = side as i32;
+    Frame {
+        out_origin: [0, 0],
+        out_size: [edge, edge],
+        in_origin: [0, 0],
+        in_size: [edge, edge],
+        frame: 0,
+        time_q16: 0,
+        rate_q16: 24 << 16,
+        scale_q16: 1 << 16,
+        size: [edge, edge],
+        fuel: u32::MAX,
+        input,
+        rows: &[],
+        values,
     }
 }
 

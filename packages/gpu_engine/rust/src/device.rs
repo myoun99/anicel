@@ -138,6 +138,9 @@ pub struct Engine {
     /// clone (`told_body`), so each measured it again — 🔬44 waits for
     /// the GPU a run, every run (the app's plug-in tests, main PC).
     pub(crate) plugin_pace: Arc<OnceLock<crate::kernels::plugin::Pace>>,
+    /// Whether the device works a float out as every other does, once a
+    /// plugin that holds one was first opened (kernels/plugin/floats.rs).
+    pub(crate) plugin_floats: Arc<OnceLock<bool>>,
     /// Whether it was opened to bake (`platform::bakes`): what the app
     /// compiles ahead is made on it, and nothing is timed
     /// (`Composite::paced`).
@@ -1479,6 +1482,7 @@ impl Engine {
             compiles: Compiles::told_of(&device),
             apart: Apart::default(),
             plugin_pace: Arc::default(),
+            plugin_floats: Arc::default(),
             bakes: false,
             pictures: Default::default(),
             work: Default::default(),

@@ -42,7 +42,7 @@ pub(super) fn hashed(count: usize, seed: u32) -> Vec<u32> {
 
 /// What one run is handed: its output `size` at canvas (10, 20), its input
 /// and two layer planes `reach` wider, and `values`.
-struct Given {
+pub(super) struct Given {
     size: [i32; 2],
     reach: i32,
     input: Vec<u32>,
@@ -57,7 +57,7 @@ fn of_words(words: &[[i32; 4]]) -> Vec<Value> {
 }
 
 impl Given {
-    fn new(size: [i32; 2], reach: i32, values: &[[i32; 4]]) -> Self {
+    pub(super) fn new(size: [i32; 2], reach: i32, values: &[[i32; 4]]) -> Self {
         let plane = ((size[0] + 2 * reach) * (size[1] + 2 * reach)) as usize;
         Given { size, reach, input: hashed(plane, 1), rows: hashed(2 * plane, 2), values: of_words(values), fuel: 1_000_000 }
     }
@@ -83,7 +83,7 @@ impl Given {
 
 /// `source`'s picture, and how far it read or its cut, from the device and
 /// from the CPU, each run from the same output words.
-fn both(source: &str, given: &Given) -> [(Vec<u32>, Result<u32, Cut>); 2] {
+pub(super) fn both(source: &str, given: &Given) -> [(Vec<u32>, Result<u32, Cut>); 2] {
     let engine = first_engine();
     let kernel = open(source).unwrap_or_else(|refusal| panic!("refused: {refusal}"));
     let frame = given.frame();
@@ -102,7 +102,20 @@ fn first_apart(size: [i32; 2], gpu: &[u32], cpu: &[u32]) -> Option<(i32, i32, u3
     Some((at % size[0], at / size[0], gpu[at as usize], cpu[at as usize]))
 }
 
-fn assert_alike(name: &str, given: &Given, source: &str) -> Result<(), Cut> {
+/// What `source` draws otherwise on the device than on the CPU, a line for
+/// each of its rows (`row_of` a pixel's y) that does, by name.
+pub(super) fn apart_by_row(given: &Given, source: &str, row_of: impl Fn(usize) -> String) -> Vec<String> {
+    let [(gpu, _), (cpu, _)] = both(source, given);
+    let across = given.size[0] as usize;
+    let mut apart = std::collections::BTreeMap::<String, Vec<String>>::new();
+    for (at, (gpu, cpu)) in gpu.iter().zip(&cpu).enumerate().filter(|(_, (gpu, cpu))| gpu != cpu) {
+        let (x, y) = (at % across, at / across);
+        apart.entry(row_of(y)).or_default().push(format!("({x}, {y}) device {gpu:#010x} cpu {cpu:#010x}"));
+    }
+    apart.iter().map(|(row, of)| format!("{row}: {} apart, first {}", of.len(), of[0])).collect()
+}
+
+pub(super) fn assert_alike(name: &str, given: &Given, source: &str) -> Result<(), Cut> {
     let [(gpu, gpu_cut), (cpu, cpu_cut)] = both(source, given);
     assert_eq!(gpu_cut, cpu_cut, "{name}: cut on one run alone, or read as far on neither");
     // A cut run's words are no picture — the host keeps none of them — and
@@ -323,7 +336,60 @@ fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {
 
 fn anicel_reach() -> u32 { return 0u; }";
     let given = Given::new([40, 55], 0, &[[0, -1, i32::MIN, 33]]);
-    assert_eq!(assert_alike("integers", &given, source), Ok(()));
+    assert_eq!(apart_by_row(&given, source, |y| format!("case {}", y % 11)), Vec::<String>::new());
+}
+
+/// 🚨What a driver has wrong of whole numbers as they are written (fx_wgsl's
+/// whole.wgsl, 2026-12-30), each a row. Qualcomm's (an Adreno 740): a product
+/// cut off by a shift, by every number it was found wrong by, by one that
+/// comes by a variable and by a loop's turn; a remainder; and the zeros of
+/// nothing. NVIDIA's (an RTX 4080): what is made of the size of the least
+/// number there is.
+#[test]
+fn what_a_driver_has_wrong_of_whole_numbers_is_the_cpus() {
+    let bytes = (3..32).filter(|by: &u32| !by.is_power_of_two()).map(|by| format!("((w & 0xffu) * {}u) >> 8u", by * 8));
+    let twelve = [
+        12, 24, 48, 96, 192, 240, 252, 384, 480, 504, 768, 960, 1008, 1020, 1536, 1920, 2016, 2040, 3000, 3072, 3840, 4032,
+        4080, 4092, 7152, 8160, 16320, 32640, 65280, 65520, 1_048_560,
+    ];
+    let twelve = twelve.map(|by| format!("((w & 0xfffu) * {by}u) >> 12u"));
+    let rests = [3, 5, 10, 257].into_iter().flat_map(|by| [format!("w % {by}u"), format!("w - w / {by}u * {by}u")]);
+    let others = ["countLeadingZeros(w & 3u)", "by_a_variable(w)", "by_its_turn(w)", "dot(vec3(w, w >> 9u, 1u) & vec3(255u), vec3(24u, 40u, 0u)) >> 8u"];
+    let sizes = ["bitcast<u32>(abs(least(w)))", "bitcast<u32>(size(least(w)))"];
+    let of_sizes = ["SIZE >> 1u", "SIZE / 3u", "SIZE % 10u", "SIZE / (w >> 20u)", "(SIZE * 5u) >> 2u", "u32(SIZE > 9u)"];
+    let of_sizes = sizes.iter().flat_map(|size| of_sizes.map(|form| form.replace("SIZE", size)));
+    let forms: Vec<String> = bytes.chain(twelve).chain(rests).chain(others.map(String::from)).chain(of_sizes).collect();
+    let cases: String = forms.iter().enumerate().map(|(row, form)| format!("    case {row}: {{ return {form}; }}\n")).collect();
+    let source = format!(
+        "\
+fn by_a_variable(w: u32) -> u32 {{
+  var by = 24u;
+  if (w == 1u) {{ by = 40u; }}
+  return ((w & 0xffu) * by) >> 8u;
+}}
+fn by_its_turn(w: u32) -> u32 {{
+  var r = 0u;
+  for (var i = 1u; i < 12u; i++) {{ r += (((w >> i) & 0xffu) * (i * 8u)) >> 8u; }}
+  return r;
+}}
+fn least(w: u32) -> i32 {{ return bitcast<i32>(select(w, 0x80000000u, (w & 3u) == 0u)); }}
+fn size(s: i32) -> i32 {{ return select(s, -s, s < 0); }}
+fn form(row: i32, w: u32) -> u32 {{
+  switch row {{
+{cases}    default: {{ return 0u; }}
+  }}
+}}
+
+@compute @workgroup_size(16, 4)
+fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {{
+  let here = anicel_here();
+  anicel_out(form(here.y - 20, anicel_in(here.x, here.y)));
+}}
+
+fn anicel_reach() -> u32 {{ return 0u; }}"
+    );
+    let given = Given::new([512, forms.len() as i32], 0, &[]);
+    assert_eq!(apart_by_row(&given, &source, |y| forms[y].clone()), Vec::<String>::new());
 }
 
 #[test]
