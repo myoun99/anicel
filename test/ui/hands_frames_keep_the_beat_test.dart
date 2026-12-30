@@ -160,6 +160,10 @@ void main() {
     await hand.moveTo(const Offset(40, 20));
     await tester.pump(vsync);
     await tester.pump(vsync);
+    // Each asks for a frame, as each of a page's layers does.
+    void asks(PointerEvent _) => binding.scheduleFrame();
+    binding.pointerRouter.addGlobalRoute(asks);
+    addTearDown(() => binding.pointerRouter.removeGlobalRoute(asks));
     final drawn = binding.drawnFrames;
 
     await hand.moveTo(const Offset(41, 20));
