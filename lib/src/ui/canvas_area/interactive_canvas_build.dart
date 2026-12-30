@@ -774,8 +774,7 @@ class _InteractiveCanvasBuild {
       // is the static stage, only the content rides the pose.
       viewportUnderlayBuilder: _isPlaybackActive && !_canvasPlays
           ? null
-          : (context, viewport, activeSurfacePainter, floats) => _underlay(
-              context,
+          : (_, viewport, activeSurfacePainter, floats) => _underlay(
               viewport,
               activeSurfacePainter,
               floats,
@@ -921,7 +920,23 @@ class _InteractiveCanvasBuild {
   /// ([_followingDragAndRun]), so the tree is asked afresh at each of its
   /// builds.
   Widget _underlay(
-    BuildContext context,
+    CanvasViewport viewport,
+    BitmapSurfacePainter? activeSurfacePainter,
+    CanvasFloats floats,
+    _HostFrame frame,
+  ) => ListenableBuilder(
+    // The camera's frame dragged larger on the canvas (I-80), which the dim
+    // past it goes with ([_EditorCanvasAreaState._dimPastTheCamera]).
+    listenable: frame.session.canvasAdjust,
+    builder: (context, _) => _underlayNow(
+      viewport,
+      activeSurfacePainter,
+      floats,
+      frame,
+    ),
+  );
+
+  Widget _underlayNow(
     CanvasViewport viewport,
     BitmapSurfacePainter? activeSurfacePainter,
     CanvasFloats floats,
@@ -1157,6 +1172,10 @@ class _InteractiveCanvasBuild {
             EffectiveDevicePixelRatio.of(context),
             throughCamera: shot != null,
           ),
+        // Chrome about the shot, over all of the picture — and none of a
+        // run's, as the camera's frame is not ([_overlayStack]).
+        if (!_isPlaybackActive && _cameraOverlayVisible)
+          ?_state._dimPastTheCamera(session, viewport),
       ],
       ),
     );

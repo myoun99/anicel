@@ -2505,6 +2505,7 @@ fn show_step_words(kind: u32) -> Option<usize> {
         4 => Some(10),
         5 => Some(14),
         6 => Some(9),
+        7 => Some(10),
         _ => None,
     }
 }
@@ -2550,6 +2551,9 @@ fn show_steps(words: &[u32], cameras: &[[f64; 6]]) -> Option<Vec<ShowStep>> {
                 ShowStep::Quad { paint, outline: outline(corners)? }
             }
             [6, ref corners @ ..] => ShowStep::Within { outline: outline(corners)? },
+            [7, colour, ref corners @ ..] => {
+                ShowStep::Quad { paint: Paint::Colour(colour), outline: outline(corners)?.all_but() }
+            }
             _ => unreachable!("a step is its kind's words long (show_step_words)"),
         });
         at += length;
@@ -2577,7 +2581,8 @@ fn show_steps(words: &[u32], cameras: &[[f64; 6]]) -> Option<Vec<ShowStep>> {
 /// 1 pick, 3 nearest, 4 bilinear), opacity —, 1 open, 2 close — opacity —,
 /// 4 a quadrilateral of a colour — colour, corners —, 5 of a checker —
 /// light, dark, cell, origin x, y, corners —, 6 a cut to a quadrilateral —
-/// corners. `cameras` holds
+/// corners —, 7 a colour over all but a quadrilateral — colour, corners.
+/// `cameras` holds
 /// `camera_count` cameras of six doubles, one for each screen's row in
 /// order: a texel to the canvas's pixel, the affine `[a, b, c, d, e, f]`.
 ///

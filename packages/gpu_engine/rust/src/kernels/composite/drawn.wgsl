@@ -198,12 +198,13 @@ fn drawn_tent(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
 }
 
 // A quadrilateral: its colour, premultiplied as a surface holds it, over
-// the share of the pixel its outline covers.
+// the share of the pixel its outline covers, or leaves (mod.rs
+// `quad_step`).
 @fragment
 fn drawn_quad(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
   let x = i32(centre.x);
   let y = i32(centre.y);
-  let cover = outline_cover(plan[6u], x, y);
+  let cover = outline_cover(plan[6u], x, y) ^ plan[7u];
   if (cover == 0u) {
     return vec4<f32>(0.0);
   }
@@ -215,7 +216,7 @@ fn drawn_quad(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
 // — the blender multiplies by it (drawn.rs).
 @fragment
 fn drawn_within(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
-  return vec4<f32>(f32(outline_cover(plan[6u], i32(centre.x), i32(centre.y))) / 255.0);
+  return vec4<f32>(f32(outline_cover(plan[6u], i32(centre.x), i32(centre.y)) ^ plan[7u]) / 255.0);
 }
 
 // A buffer closed: its texel under the pixel — a buffer is the target's

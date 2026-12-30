@@ -585,6 +585,23 @@ final class StackedQuad extends ScreenStackPart {
   final bool onTheGrid;
 }
 
+/// [argb] (`0xAARRGGBB`) over the whole target but the quadrilateral
+/// [corners] of the canvas [viewport] shows, landed as [landing] says: what
+/// a camera view dims past the camera's frame (`cameraDim`).
+final class StackedAllBut extends ScreenStackPart {
+  const StackedAllBut(
+    this.corners,
+    this.argb, {
+    required this.viewport,
+    required this.landing,
+  });
+
+  final StackCorners corners;
+  final int argb;
+  final CanvasViewport viewport;
+  final PictureLanding landing;
+}
+
 /// [parts] laid together and then over what is under them at [opacity],
 /// 65535 whole — a cut's share of an O.L —, cut to each of [within].
 final class StackedGroup extends ScreenStackPart {
@@ -726,6 +743,15 @@ final class _Stacked {
             _cornersOn(corners, viewport, landing, onTheGrid: onTheGrid),
             paint,
           );
+        case StackedAllBut(
+          :final corners,
+          :final argb,
+          :final viewport,
+          :final landing,
+        ):
+          final at = _cornersOn(corners, viewport, landing);
+          _steps.add(GpuShowAllBut(at.corners, gpuColourOf(argb)));
+          _shape.add((#allBut, at.shape, argb));
         case StackedGroup(:final parts, :final opacity, :final within):
           _steps.add(const GpuShowOpen());
           _shape.add(#open);

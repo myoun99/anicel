@@ -1773,6 +1773,29 @@ fn a_pixel_an_outline_covers_whole_is_laid_as_its_edges_lay_it() {
     }
 }
 
+// All but an outline is what the outline leaves of each pixel: a
+// quadrilateral of it, and a buffer cut to it — so the two together cover
+// every pixel once, whatever the outline's edges do.
+#[test]
+fn all_but_an_outline_is_what_it_leaves_of_every_pixel() {
+    let white = Paint::Colour(!0);
+    let close = Step::Close { opacity: WHOLE, mode: NORMAL, matrix: None, chain: None };
+    let everywhere = Step::Solid { colour: !0, rect: whole_target() };
+    let corners = [[0, 0], [q8(30.0), q8(20.0)], [q8(60.0), q8(40.0)], [q8(15.0), q8(10.0)]];
+    let flat = Outline::new(corners).expect("flat");
+    for outline in every_kind_of_outline().into_iter().chain([flat]) {
+        let covered = shown_plan(&[Step::Quad { paint: white, outline }]);
+        let left = shown_plan(&[Step::Quad { paint: white, outline: outline.all_but() }]);
+        for (texel, (covered, left)) in covered.chunks(4).zip(left.chunks(4)).enumerate() {
+            assert_eq!(left[3], 255 - covered[3], "texel {texel} past {outline:?}");
+        }
+        let cut = shown_plan(&[Step::Open, everywhere, Step::Within { outline: outline.all_but() }, close]);
+        assert!(cut == left, "a cut to all but {outline:?}");
+        let [l, t, r, b] = outline.all_but().reach();
+        assert!(l <= 0 && t <= 0 && r >= SCREEN.0 as i32 && b >= SCREEN.1 as i32, "all of a target");
+    }
+}
+
 // What an outline covers whole is all of an upright box's inside — of
 // whole pixels, those pixels; of parts of them, the pixels whose centres
 // lie half a pixel or more inside —, some of every other kind's within its

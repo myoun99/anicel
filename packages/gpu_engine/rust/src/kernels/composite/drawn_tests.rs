@@ -210,7 +210,8 @@ fn a_screen_drawn_at_100_percent_and_over_is_the_walk_s_to_a_rounding() {
 }
 
 // A buffer opened, laid on, cut to an outline and closed at an opacity is
-// the walk's, to a rounding a draw — the stack an O.L shows a cut by.
+// the walk's, to a rounding a draw — the stack an O.L shows a cut by —, and
+// so is a colour over all but the outline: what a camera view dims.
 #[test]
 fn a_buffer_drawn_closed_at_an_opacity_and_cut_is_the_walk_s_to_a_rounding() {
     let (one, two) = (screen_of(13), screen_of(17));
@@ -229,6 +230,7 @@ fn a_buffer_drawn_closed_at_an_opacity_and_cut_is_the_walk_s_to_a_rounding() {
         ShowStep::Quad { paint: Paint::Colour(0x8030_60c0), outline: ink },
         ShowStep::Within { outline: cut },
         ShowStep::Close { opacity: 30000 },
+        ShowStep::Quad { paint: Paint::Colour(0x8000_0000), outline: cut.all_but() },
     ];
     let draw = [
         DrawStep::Quad { paint: CHECKER, outline: ground },
@@ -238,6 +240,7 @@ fn a_buffer_drawn_closed_at_an_opacity_and_cut_is_the_walk_s_to_a_rounding() {
         DrawStep::Quad { paint: Paint::Colour(0x8030_60c0), outline: ink },
         DrawStep::Within { outline: cut },
         DrawStep::Close { opacity: 30000 },
+        DrawStep::Quad { paint: Paint::Colour(0x8000_0000), outline: cut.all_but() },
     ];
     let sheets = [&sheets[0], &sheets[1]];
     let (walked, drawn) = (walked(&[&one, &two], &walk, WHOLE_SCREEN), drawn(&sheets, &draw, WHOLE_SCREEN));

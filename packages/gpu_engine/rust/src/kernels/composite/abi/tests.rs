@@ -1996,6 +1996,7 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
     let rows_open_and_cut = [0, 0, NEAREST, 65535, 1, 0, 1, BLEND, 65535, 6];
     let words: Vec<u32> = [&checker[..], &corner_words[..], &rows_open_and_cut[..], &corner_words[..], &[2, 0x9000][..]]
         .concat();
+    let words = [&words[..], &[7, 0x8010_2030][..], &corner_words[..]].concat();
     let flat_cameras: Vec<f64> = cameras.iter().flatten().copied().collect();
     let pointers = screens.map(|screen| screen.cast_const());
     let shown = surface(size, wgpu::TextureFormat::Rgba8Unorm);
@@ -2031,6 +2032,7 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
         ShowStep::Screen { screen: 1, camera: camera(1, ResampleMode::Blend), opacity: WHOLE },
         ShowStep::Within { outline },
         ShowStep::Close { opacity: 0x9000 },
+        ShowStep::Quad { paint: Paint::Colour(0x8010_2030), outline: outline.all_but() },
     ];
     let want = surface(size, wgpu::TextureFormat::Rgba8Unorm);
     let both = [&in_rust[0], &in_rust[1]];
@@ -2043,7 +2045,7 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
         show(words, cameras, screens).expect_err("refused").replace("a body handed over unwaited failed: ", "")
     };
     let one = &flat_cameras[..6];
-    assert_eq!(refused(&[1, 7], &[], &pointers), "the show's word 1 is step kind 7, of none");
+    assert_eq!(refused(&[1, 8], &[], &pointers), "the show's word 1 is step kind 8, of none");
     assert_eq!(refused(&[1, 2], &[], &pointers), "the show's step at word 1 is cut short");
     assert_eq!(refused(&[2, 65536], &[], &pointers), "the show's step at word 0 lays at 65536, past whole");
     assert_eq!(refused(&[0, 0, NEAREST, 65535], &[], &pointers), "0 cameras for the show's screens' rows");
