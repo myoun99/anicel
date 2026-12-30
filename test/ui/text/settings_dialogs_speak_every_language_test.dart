@@ -405,7 +405,13 @@ void main() {
   /// (`shortcutAction.file-open-clipboard` · `menuAction.`). The ceiling
   /// stood one over the count (155) when they came; on top of the
   /// layer colours' two (158), 160.
-  const untranslatedElsewhere = 160;
+  ///
+  /// 161 (the-fx-system-grows-with-its-users-Q5, 2026-12-30): the English
+  /// row of one new registry action, 「Import from another project」 —
+  /// answered in the other languages by id
+  /// (`shortcutAction.effects-from-project`). The ceiling stood at the
+  /// count (160) when it came.
+  const untranslatedElsewhere = 161;
 
   test('🚨F-37: the rest of lib/src/ui only ever gets more translated', () {
     final hasLetter = RegExp('[A-Za-z]');
