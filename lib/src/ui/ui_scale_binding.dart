@@ -18,6 +18,7 @@ import 'debug/input_inspector.dart';
 import 'debug/measurement_mode.dart';
 import 'debug/pointer_clock.dart';
 import 'debug/ui_frame_parts.dart';
+import 'hands_frames_keep_the_beat.dart';
 import 'input/held_hover_by_the_frame.dart';
 import 'input/ignored_fingers.dart';
 import 'input/merged_notches.dart';
@@ -287,6 +288,7 @@ class AnicelBinding extends WidgetsFlutterBinding
         UiScaleViewConfiguration,
         HeldHoverByTheFrame,
         LookOnlyFrames,
+        HandsFramesKeepTheBeat,
         PresentPacing,
         PlatformSemanticsGate,
         LostScreenFrames,
