@@ -55,6 +55,7 @@ We heard that it was a bother that the buttons under a selection showed only wit
 - **"Burn-In" prints the cut's name and the time over the picture** — Open the "Cut" row in the Conte panel and "Burn-In" is at the bottom. Turn on its fx and three lines appear at the top right of the picture: the cut's name with its conte panel's number, the time in the cut, and the time in the whole film. They are in playback and in video export too. On the canvas you can drag all three together, change their size, "Text Colour" and "Box Colour", and set keys.
   ![The three lines at the top right](burn-in.png)
 - **Send what you export straight to another app (iPhone, iPad, Android)** — When an export is done, press "Share" beside "Export" to hand the movie or the pictures to another app. Several pictures all go together.
+- **FX plugins can draw with floats** — Until now a plugin could only work in integers. Now it can use floats and still draw the same picture on every device. A plugin that does little but floats is slower for it. This is for plugins made with the new SDK.
 
 ## Faster
 

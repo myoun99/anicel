@@ -55,6 +55,7 @@ On nous a dit qu'il était gênant de ne voir les boutons sous une sélection qu
 - **« Incrustation » affiche le nom du plan et le temps par-dessus l'image** — Dépliez la ligne « Cut » du panneau Conte : « Incrustation » est tout en bas. Activez son fx et trois lignes apparaissent en haut à droite de l'image : le nom du plan avec le numéro de la case du conte, le temps dans le plan et le temps dans tout le film. Elles figurent aussi dans la lecture et dans l'export vidéo. Sur le canevas, vous pouvez faire glisser le tout, changer la taille, « Couleur du texte » et « Couleur de la boîte », et poser des clés.
   ![Les trois lignes en haut à droite](burn-in.png)
 - **Envoyez vos exports directement vers une autre application (iPhone, iPad, Android)** — Une fois l'export terminé, appuyez sur « Partager », à côté d'« Exporter », pour transmettre la vidéo ou les images à une autre application. Plusieurs images partent toutes ensemble.
+- **Les plug-ins FX peuvent dessiner avec des nombres à virgule** — Jusqu'ici, un plug-in ne calculait qu'en entiers. Il peut désormais utiliser des nombres à virgule et dessiner la même image sur chaque appareil. Un plug-in qui ne fait presque que cela est plus lent. Cela vaut pour les plug-ins créés avec le nouveau SDK.
 
 ## Plus rapide
 
