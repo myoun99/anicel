@@ -1,0 +1,111 @@
+import 'package:anicel/src/ui/hands_frames_keep_the_beat.dart';
+import 'package:anicel/src/ui/look_only_frames.dart';
+import 'package:anicel/src/ui/ui_scale_binding.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// The app's law on the test's binding, the frames drawn counted under it.
+class _Binding extends _CountsDrawnFrames
+    with LookOnlyFrames, HandsFramesKeepTheBeat {}
+
+class _CountsDrawnFrames extends AutomatedTestWidgetsFlutterBinding {
+  int drawnFrames = 0;
+
+  @override
+  void drawFrame() {
+    drawnFrames += 1;
+    super.drawFrame();
+  }
+}
+
+/// Card a-camera-drag-skips-beats-on-the-mac (2026-12-31): a hand's drag
+/// asked for each frame as its move came, and the Mac's screen signal, that
+/// stops at a beat nothing was asked for, skipped the beat after.
+void main() {
+  final binding = _Binding();
+  const vsync = Duration(microseconds: 16667);
+
+  /// A box a pointer pressed on it writes [shown] from, and all at rest.
+  Future<TestGesture> pressOn(
+    WidgetTester tester,
+    ValueNotifier<double> shown, {
+    required bool draws,
+  }) async {
+    addTearDown(shown.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerMove: draws ? (move) => shown.value = move.position.dx : null,
+          child: ValueListenableBuilder<double>(
+            valueListenable: shown,
+            builder: (context, value, child) => Text('$value'),
+          ),
+        ),
+      ),
+    );
+    final hand = await tester.startGesture(const Offset(20, 20));
+    addTearDown(hand.removePointer);
+    for (var beat = 0; beat < 6; beat += 1) {
+      await tester.pump(vsync);
+    }
+    expect(binding.hasScheduledFrame, isFalse, reason: '⛔premise: at rest');
+    return hand;
+  }
+
+  testWidgets('🚨the next beat is asked for as a frame of a hand\'s move ends, '
+      'ahead of the next move', (tester) async {
+    final hand = await pressOn(tester, ValueNotifier(0), draws: true);
+    final drawn = binding.drawnFrames;
+    for (var move = 1; move <= 5; move += 1) {
+      await hand.moveTo(Offset(20.0 + move, 20));
+      await tester.pump(vsync);
+      expect(binding.hasScheduledFrame, isTrue, reason: 'move $move');
+      expect(binding.drawnFrames, drawn + move);
+    }
+  });
+
+  testWidgets('a beat no move came in is not drawn, and the hand resting '
+      'they end', (tester) async {
+    final shown = ValueNotifier<double>(0);
+    final hand = await pressOn(tester, shown, draws: true);
+    await hand.moveTo(const Offset(40, 20));
+    await tester.pump(vsync);
+    final drawn = binding.drawnFrames;
+    for (var beat = 1; beat <= HandsFramesKeepTheBeat.beatsKept; beat += 1) {
+      expect(binding.hasScheduledFrame, isTrue, reason: 'beat $beat');
+      await tester.pump(vsync);
+    }
+    expect(binding.hasScheduledFrame, isFalse);
+    expect(binding.drawnFrames, drawn);
+  });
+
+  testWidgets('⛔a move no frame is drawn for asks for none: a stroke beneath '
+      'the window', (tester) async {
+    final hand = await pressOn(tester, ValueNotifier(0), draws: false);
+    for (var move = 1; move <= 5; move += 1) {
+      await hand.moveTo(Offset(20.0 + move, 20));
+      expect(binding.hasScheduledFrame, isFalse, reason: 'move $move');
+    }
+  });
+
+  testWidgets('a frame no hand moved for asks for no other', (tester) async {
+    final shown = ValueNotifier<double>(0);
+    await pressOn(tester, shown, draws: true);
+    // The first is drawn after the press.
+    shown.value = 6;
+    for (var beat = 0; beat <= HandsFramesKeepTheBeat.beatsKept; beat += 1) {
+      await tester.pump(vsync);
+    }
+    expect(binding.hasScheduledFrame, isFalse, reason: '⛔premise: at rest');
+    shown.value = 7;
+    await tester.pump(vsync);
+    expect(find.text('7.0'), findsOneWidget);
+    expect(binding.hasScheduledFrame, isFalse);
+  });
+
+  test('the app is bound with it', () {
+    expect(<AnicelBinding>[], isA<List<HandsFramesKeepTheBeat>>());
+  });
+}

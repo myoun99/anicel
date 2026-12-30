@@ -66,6 +66,9 @@ mixin LookOnlyFrames on WidgetsBinding {
   /// Whether the frame under way is drawn.
   bool _draws = true;
 
+  /// Whether the frame under way is drawn, or, between two, the last was.
+  bool get draws => _draws;
+
   /// Runs [asks]; a frame it asks the scheduler for is asked for only to
   /// LOOK — to be called back in, on the vsync.
   void askingOnlyToLook(VoidCallback asks) {
