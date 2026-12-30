@@ -166,6 +166,74 @@ void main() {
     expect(Directory(into).listSync(), hasLength(3));
   });
 
+  testWidgets('🚨what stands in the folder under the names is asked about '
+      'once, by name, and nothing is written without a yes', (tester) async {
+    final files = [
+      file('a.png', bytes: [1]),
+      file('b.png', bytes: [2]),
+      file('c.png', bytes: [3]),
+      // Its own place: left as it is, and not asked about.
+      file('out/d.png', bytes: [4]),
+    ];
+    file('out/a.png', bytes: [8]);
+    file('out/b.png', bytes: [9]);
+    final asked = find.byKey(const ValueKey<String>('save-as-replace-dialog'));
+    Finder says(String word) =>
+        find.descendant(of: asked, matching: find.textContaining(word));
+
+    await handOver(tester, files, PoolFileFormat.original);
+    expect(asked, findsOneWidget);
+    expect(says(AppText.strings.replaceFilesMessage(2)), findsOneWidget);
+    expect(says('a.png'), findsOneWidget);
+    expect(says('b.png'), findsOneWidget);
+    expect(says('c.png'), findsNothing);
+    expect(says('d.png'), findsNothing);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('save-as-replace-cancel')),
+    );
+    await tester.pumpAndSettle();
+    expect(File(at('out/a.png')).readAsBytesSync(), [8]);
+    expect(File(at('out/b.png')).readAsBytesSync(), [9]);
+    expect(File(at('out/c.png')).existsSync(), isFalse);
+    expect(notice, findsNothing);
+
+    await handOver(tester, files, PoolFileFormat.original);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('save-as-replace-confirm')),
+    );
+    await tester.pumpAndSettle();
+    expect(asked, findsNothing);
+    expect(File(at('out/a.png')).readAsBytesSync(), [1]);
+    expect(File(at('out/b.png')).readAsBytesSync(), [2]);
+    expect(File(at('out/c.png')).readAsBytesSync(), [3]);
+    expect(File(at('out/d.png')).readAsBytesSync(), [4]);
+  });
+
+  testWidgets('one taken name is asked about as a lone file\'s is, and a WAV '
+      'as the file it is of', (tester) async {
+    final sounds = [
+      for (final name in ['a.flac', 'b.flac'])
+        file(name, kind: MediaAssetKind.audio, bytes: [1]),
+    ]..forEach(hasSound);
+    file('out/a.wav', bytes: [8]);
+    await handOver(tester, sounds, PoolFileFormat.wav);
+    expect(
+      find.text(
+        AppText.strings.replaceFileMessageTemplate.replaceAll(
+          '{name}',
+          'a.wav',
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('save-as-replace-cancel')),
+    );
+    await tester.pumpAndSettle();
+    expect(File(at('out/a.wav')).readAsBytesSync(), [8]);
+    expect(File(at('out/b.wav')).existsSync(), isFalse);
+  });
+
   testWidgets('🚨one that is not there is asked no place, and is said by '
       'name beside those that came out', (tester) async {
     final gone = file('gone.png');

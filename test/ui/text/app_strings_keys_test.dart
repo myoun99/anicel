@@ -297,6 +297,7 @@ void main() {
     'folderNoPathMessage': (s) => s.folderNoPathMessage,
     'replaceFileTitle': (s) => s.replaceFileTitle,
     'replaceFileMessageTemplate': (s) => s.replaceFileMessageTemplate,
+    'replaceFilesTitle': (s) => s.replaceFilesTitle,
     'commonReplace': (s) => s.commonReplace,
     'folderNoPathTitle': (s) => s.folderNoPathTitle,
     'folderStorageOffTitle': (s) => s.folderStorageOffTitle,

@@ -780,6 +780,11 @@ enum AppStrings {
 
   /// '{name}' is the colliding file name.
   String get replaceFileMessageTemplate => _s('replaceFileMessageTemplate');
+
+  /// The same asked of several at once, their names listed under it.
+  String get replaceFilesTitle => _s('replaceFilesTitle');
+  String replaceFilesMessage(int count) =>
+      _s('replaceFilesMessage').replaceFirst('{n}', '$count');
   String get commonReplace => _s('commonReplace');
 
   // --- The native folder pickers (PICK-2) ---
@@ -3531,6 +3536,8 @@ enum AppStrings {
         'relinked.',
     'replaceFileTitle': 'Replace file?',
     'replaceFileMessageTemplate': '{name} already exists here.',
+    'replaceFilesTitle': 'Replace files?',
+    'replaceFilesMessage': '{n} files already exist here.',
     'commonReplace': 'Replace',
     'folderNoPathTitle': 'This location has no file path',
     'folderStorageOffTitle': 'Storage access is off',
@@ -5696,6 +5703,8 @@ enum AppStrings {
         '再リンクできません。',
     'replaceFileTitle': 'ファイルを置き換えますか？',
     'replaceFileMessageTemplate': '{name} はここに既にあります。',
+    'replaceFilesTitle': 'ファイルを置き換えますか？',
+    'replaceFilesMessage': '{n}ファイルがここに既にあります。',
     'commonReplace': '置き換え',
     'folderNoPathTitle': 'この場所にはファイルパスがありません',
     'folderStorageOffTitle': 'ストレージへのアクセスがオフです',
@@ -9080,6 +9089,8 @@ enum AppStrings {
     'folderNoPathMessage': '클라우드 문서에는 이 기기의 파일 경로가 없어 다시 연결할 수 없습니다.',
     'replaceFileTitle': '파일을 바꿀까요?',
     'replaceFileMessageTemplate': '{name}이(가) 여기 이미 있습니다.',
+    'replaceFilesTitle': '파일을 바꿀까요?',
+    'replaceFilesMessage': '파일 {n}개가 여기 이미 있습니다.',
     'commonReplace': '바꾸기',
     'folderNoPathTitle': '이 위치에는 파일 경로가 없습니다',
     'folderStorageOffTitle': '저장소 접근이 꺼져 있습니다',
@@ -12503,6 +12514,8 @@ enum AppStrings {
         'il ne peut pas être relié.',
     'replaceFileTitle': 'Remplacer le fichier ?',
     'replaceFileMessageTemplate': '{name} existe déjà ici.',
+    'replaceFilesTitle': 'Remplacer les fichiers ?',
+    'replaceFilesMessage': '{n} fichiers existent déjà ici.',
     'commonReplace': 'Remplacer',
     'folderNoPathTitle': "Cet emplacement n'a pas de chemin de fichier",
     'folderStorageOffTitle': "L'accès au stockage est désactivé",
@@ -16141,6 +16154,8 @@ enum AppStrings {
     'folderNoPathMessage': '云端文档在此设备上没有文件路径，无法重新链接。',
     'replaceFileTitle': '替换文件？',
     'replaceFileMessageTemplate': '{name} 已存在于此处。',
+    'replaceFilesTitle': '替换文件？',
+    'replaceFilesMessage': '{n}个文件已存在于此处。',
     'commonReplace': '替换',
     'folderNoPathTitle': '此位置没有文件路径',
     'folderStorageOffTitle': '存储访问已关闭',
@@ -19415,6 +19430,8 @@ enum AppStrings {
     'folderNoPathMessage': '雲端文件在此裝置上沒有檔案路徑，無法重新連結。',
     'replaceFileTitle': '取代檔案？',
     'replaceFileMessageTemplate': '{name} 已存在於此處。',
+    'replaceFilesTitle': '取代檔案？',
+    'replaceFilesMessage': '{n}個檔案已存在於此處。',
     'commonReplace': '取代',
     'folderNoPathTitle': '此位置沒有檔案路徑',
     'folderStorageOffTitle': '儲存空間存取權限已關閉',

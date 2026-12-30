@@ -958,11 +958,19 @@ const Map<String, String> _otherSpellings = {'.tif': '.tiff', '.jpeg': '.jpg'};
 /// Whether [suffixed] — a name the app made, not one the window asked
 /// about — may be written: nothing stands there, or the user said to
 /// replace it (F-14).
-Future<bool> _mayTake(BuildContext context, String suffixed) async {
-  if (!File(suffixed).existsSync()) {
-    return true;
-  }
+Future<bool> _mayTake(BuildContext context, String suffixed) async =>
+    !File(suffixed).existsSync() ||
+    await askToReplace(context, [fileNameOfPath(suffixed)]);
+
+/// Whether the files called [names], which stand where the app is about to
+/// write, may be written over: one question for however many (F-14).
+///
+/// 🗣️유저 2026-12-30 (a-pool-file-is-taken-out-as-it-is-Q1): 「한 번
+/// 묻는다」 — several pool files into a folder asked nothing, and wrote over
+/// a file of the user's own.
+Future<bool> askToReplace(BuildContext context, List<String> names) async {
   final strings = AppText.strings;
+  final one = names.length == 1;
   final replace = await askConfirm(
     context,
     ConfirmQuestion(
@@ -971,12 +979,15 @@ Future<bool> _mayTake(BuildContext context, String suffixed) async {
         decline: const ValueKey<String>('save-as-replace-cancel'),
         accept: const ValueKey<String>('save-as-replace-confirm'),
       ),
-      title: strings.replaceFileTitle,
+      title: one ? strings.replaceFileTitle : strings.replaceFilesTitle,
       titleIcon: Icons.save_as_outlined,
-      message: strings.replaceFileMessageTemplate.replaceAll(
-        '{name}',
-        fileNameOfPath(suffixed),
-      ),
+      message: one
+          ? strings.replaceFileMessageTemplate.replaceAll(
+              '{name}',
+              names.single,
+            )
+          : strings.replaceFilesMessage(names.length),
+      details: [if (!one) NoticeDetails(names, open: true)],
     ),
     accept: ConfirmChoice(
       strings.commonReplace,
