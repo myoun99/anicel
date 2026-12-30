@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
     show transformGroupHeaderLane;
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
+import '../../helpers/a_hand_held.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/text_finders.dart';
@@ -85,6 +86,7 @@ void main() {
     TimelineOrientation orientation = TimelineOrientation.horizontal,
     EditorSessionManager? on,
     double pixelsPerFrame = 24,
+    bool sharedPill = false,
   }) async {
     final session = on ?? EditorSessionManager(initialProject: film(said));
     if (on == null) {
@@ -96,6 +98,7 @@ void main() {
       surface: const Size(1300, 900),
       orientation: orientation,
       pixelsPerFrame: pixelsPerFrame,
+      sharedPill: sharedPill,
     );
     final prefix = orientation == TimelineOrientation.vertical
         ? 'xsheet'
@@ -186,11 +189,13 @@ void main() {
     Future<EditorSessionManager> stoodElsewhere(
       WidgetTester tester, {
       double pixelsPerFrame = 24,
+      bool sharedPill = false,
     }) async {
       final session = await open(
         tester,
         orientation: orientation,
         pixelsPerFrame: pixelsPerFrame,
+        sharedPill: sharedPill,
       );
       await standElsewhere(tester, session);
       return session;
@@ -275,7 +280,7 @@ void main() {
 
       testWidgets('🎯a right press on it, and one held, open the menu they '
           'open on the cell beside it', (tester) async {
-        final session = await stoodElsewhere(tester);
+        final session = await stoodElsewhere(tester, sharedPill: true);
         final at = tester.getCenter(letter('opacity'));
         List<String> rows() => [
           for (final row in tester.widgetList<PopupMenuItem<PanelFlyoutItem>>(
@@ -294,12 +299,23 @@ void main() {
           return up;
         }
 
-        Future<void> right(Offset where) => tester.tapAt(
-          where,
-          kind: PointerDeviceKind.mouse,
-          buttons: kSecondaryButton,
-        );
-        Future<void> held(Offset where) => tester.longPressAt(where);
+        Future<void> right(Offset where) async {
+          final hand = await tester.startGesture(
+            where,
+            kind: PointerDeviceKind.mouse,
+            buttons: kSecondaryButton,
+          );
+          await tester.pump();
+          await hand.up();
+          await hand.removePointer();
+        }
+
+        Future<void> held(Offset where) async {
+          final hand = await tester.startGesture(where);
+          await holdPastTheLongPress(tester);
+          await tester.pump();
+          await hand.up();
+        }
 
         for (final press in [right, held]) {
           final beside = await menuOf(() => press(at + along * 24));
