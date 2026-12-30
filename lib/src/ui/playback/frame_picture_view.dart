@@ -3498,12 +3498,9 @@ class _RenderFrameScreen extends RenderBox
       stand: _,
       :panel,
       :laidAt,
-      :paper,
+      // Moves as the ink over it does.
+      paper: _,
     ) = drawnFor;
-    if (paper != null) {
-      // What lies under it was taken for where it stood.
-      return false;
-    }
     final ratio = _devicePixelRatio;
     final now = landedViewport(_viewport, ratio, _landing);
     if (viewport.copyWith(panX: now.panX, panY: now.panY) != now) {
