@@ -131,8 +131,12 @@ void main() {
     expect(binding.drawnFrames, drawn + 1);
     await withinTheBeat(tester);
     expect(binding.drawnFrames, drawn + 1);
+    // Nor is one of the beats kept for it.
+    for (var beat = 1; beat <= HandsFramesKeepTheBeat.beatsKept; beat += 1) {
+      expect(binding.hasScheduledFrame, isTrue, reason: 'beat $beat');
+      await tester.pump(vsync);
+    }
 
-    await tester.pump(vsync);
     drawn = binding.drawnFrames;
     await hand.moveTo(const Offset(42, 20));
     // Behind its beginning, ahead of its drawing.
@@ -144,6 +148,56 @@ void main() {
       ),
       scheduleNewFrame: false,
     );
+    await withinTheBeat(tester);
+    expect(binding.drawnFrames, drawn + 1);
+    expect(find.text('42.0'), findsOneWidget);
+  });
+
+  testWidgets('of two moves in a free beat one frame is begun: a third that '
+      'comes behind it waits for its own', (tester) async {
+    final shown = ValueNotifier<double>(0);
+    final hand = await pressOn(tester, shown, draws: true);
+    await hand.moveTo(const Offset(40, 20));
+    await tester.pump(vsync);
+    await tester.pump(vsync);
+    final drawn = binding.drawnFrames;
+
+    await hand.moveTo(const Offset(41, 20));
+    await hand.moveTo(const Offset(42, 20));
+    binding.scheduleFrameCallback(
+      (_) => binding.addPostFrameCallback(
+        (_) => scheduleMicrotask(() => hand.moveTo(const Offset(43, 20))),
+      ),
+      scheduleNewFrame: false,
+    );
+    await withinTheBeat(tester);
+    expect(shown.value, 43, reason: '⛔premise: the third came');
+    expect(binding.drawnFrames, drawn + 1);
+  });
+
+  testWidgets('a move that only has something looked for leaves the beat '
+      'free', (tester) async {
+    final shown = ValueNotifier<double>(0);
+    final hand = await pressOn(tester, shown, draws: false);
+    void looks(PointerEvent event) {
+      if (event.position.dx == 41) {
+        binding.askingOnlyToLook(binding.scheduleFrame);
+      } else {
+        shown.value = event.position.dx;
+      }
+    }
+
+    binding.pointerRouter.addGlobalRoute(looks);
+    addTearDown(() => binding.pointerRouter.removeGlobalRoute(looks));
+    await hand.moveTo(const Offset(40, 20));
+    await tester.pump(vsync);
+    await tester.pump(vsync);
+    final drawn = binding.drawnFrames;
+
+    await hand.moveTo(const Offset(41, 20));
+    await withinTheBeat(tester);
+    expect(binding.drawnFrames, drawn);
+    await hand.moveTo(const Offset(42, 20));
     await withinTheBeat(tester);
     expect(binding.drawnFrames, drawn + 1);
     expect(find.text('42.0'), findsOneWidget);
