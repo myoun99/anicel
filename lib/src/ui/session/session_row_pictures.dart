@@ -72,12 +72,11 @@ RowPictures sessionRowPictures(
     }
     return (
       canvas: canvas,
-      image: store.celPictureFor(
+      image: (inner == null ? store.celPictureFor : store.layerPictureFor)(
         cut,
         key,
         frame,
         shownHeight: shownHeight,
-        alone: inner != null,
       ),
       drawn: true,
     );

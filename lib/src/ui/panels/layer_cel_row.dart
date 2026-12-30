@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/app_input_settings.dart' show AppInput;
 import '../../models/cel_layers.dart';
-import '../../models/cel_layers_edited.dart' show CelNodePlace;
+import '../../models/cel_layers_edited.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_kind.dart';
@@ -156,21 +156,7 @@ class LayerCelRow extends StatelessWidget {
         face.at.length,
         colorScheme: colours,
       ),
-      Expanded(
-        child: switch (face.node) {
-          null => _name(context, stand, name),
-          _ => InnerLayerGrip(
-            held: (row: face.layer.id, cel: face.cel.cel, at: face.at),
-            chip: (
-              icon: layerKindIcon(
-                _isGroup ? LayerKind.folder : face.layer.kind,
-              ),
-              label: name,
-            ),
-            child: _name(context, stand, name),
-          ),
-        },
-      ),
+      Expanded(child: _grip(_name(context, stand, name), name)),
       ..._trailing(eye),
     ];
     return DecoratedBox(
@@ -183,25 +169,38 @@ class LayerCelRow extends StatelessWidget {
           children: [
             if (look.twoLines) _upperLine(leading) else leading,
             ?_picture(colours, quiet: !stand.current),
-            Expanded(
-              child: look.twoLines
-                  ? Column(
-                      children: [
-                        Expanded(child: Row(children: upper)),
-                        Expanded(
-                          child: Row(
-                            children: [const Spacer(), ..._blendCells()],
-                          ),
-                        ),
-                      ],
-                    )
-                  : Row(children: upper),
-            ),
+            Expanded(child: _lines(upper)),
           ],
         ),
       ),
     );
   }
+
+  /// The row's cells past its picture: [upper], the blend column's under them
+  /// where it stands on two lines.
+  Widget _lines(List<Widget> upper) => look.twoLines
+      ? Column(
+          children: [
+            Expanded(child: Row(children: upper)),
+            Expanded(
+              child: Row(children: [const Spacer(), ..._blendCells()]),
+            ),
+          ],
+        )
+      : Row(children: upper);
+
+  /// The [name], [said] on the row, that carries what is inside the cel — a
+  /// cel's own is carried by none.
+  Widget _grip(Widget name, String said) => face.node == null
+      ? name
+      : InnerLayerGrip(
+          held: (row: face.layer.id, cel: face.cel.cel, at: face.at),
+          chip: (
+            icon: layerKindIcon(_isGroup ? LayerKind.folder : face.layer.kind),
+            label: said,
+          ),
+          child: name,
+        );
 
   static Widget _upperLine(Widget child) => Align(
     alignment: Alignment.topLeft,
@@ -269,7 +268,7 @@ class LayerCelRow extends StatelessWidget {
               iconSize: 16,
             ),
             onPressed: () => hands.lay(
-              (now) => _with(now, clipsToBelow: !now.clipsToBelow),
+              (now) => now.withClip(clips: !now.clipsToBelow),
             ),
           ),
     visibility: LayerVisibilityToggleButton(
@@ -277,7 +276,7 @@ class LayerCelRow extends StatelessWidget {
       isVisible: face.laying.isVisible,
       hiddenAbove: face.hiddenAbove || !eye.shown,
       onToggle: () =>
-          hands.lay((now) => _with(now, isVisible: !now.isVisible)),
+          hands.lay((now) => now.withEye(isVisible: !now.isVisible)),
     ),
     opacity: Builder(
       builder: (context) => FieldSlider.opacity(
@@ -286,9 +285,9 @@ class LayerCelRow extends StatelessWidget {
         height: layerRailBarHeightIn(context),
         typesOnDoubleClick: true,
         onChanged: (opacity) =>
-            hands.show((now) => _with(now, opacity: opacity)),
+            hands.show((now) => now.withOpacity(opacity)),
         onChangeEnd: (opacity) =>
-            hands.lay((now) => _with(now, opacity: opacity)),
+            hands.lay((now) => now.withOpacity(opacity)),
       ),
     ),
     blendStep: _blendSteps(),
@@ -305,7 +304,7 @@ class LayerCelRow extends StatelessWidget {
   bool get _isGroup => face.node is CelFolder;
 
   void _blend(LayerBlendMode mode) =>
-      hands.lay((now) => _with(now, blendMode: mode));
+      hands.lay((now) => now.withBlend(mode));
 
   Widget _blendSteps() => LayerBlendSteps(
     axis: Axis.horizontal,
@@ -362,17 +361,3 @@ class LayerCelRow extends StatelessWidget {
     );
   }
 }
-
-CelLaying _with(
-  CelLaying now, {
-  double? opacity,
-  LayerBlendMode? blendMode,
-  bool? isVisible,
-  bool? clipsToBelow,
-}) => (
-  opacity: opacity ?? now.opacity,
-  blendMode: blendMode ?? now.blendMode,
-  isVisible: isVisible ?? now.isVisible,
-  clipsToBelow: clipsToBelow ?? now.clipsToBelow,
-  layerColor: now.layerColor,
-);

@@ -3,13 +3,15 @@ import '../../models/layer_blend_mode.dart';
 import '../../services/media/still_file_writing.dart' show StillPixels;
 import 'still_image_encoders.dart';
 
-/// How a layered file lays a row of a cel by its own strength and blend.
+/// How a layered file lays a row of a cel by its own strength and blend, and
+/// whether the row lays more over the cel than those ([throughAChain]).
 typedef CelRowLaid = ({
   String name,
   double opacity,
   LayerBlendMode blendMode,
   bool visible,
   bool clipped,
+  bool throughAChain,
 });
 
 /// A row's cel of [layers] as a layered file keeps it: one picture where it
@@ -18,7 +20,7 @@ typedef CelRowLaid = ({
 /// a-cel-holds-layers-of-its-own: a cel's PSD holds its layers apart).
 ///
 /// One picture still where the row lays more over them than a strength and
-/// a blend ([throughAChain]), or the cel shows in a colour: a file cannot
+/// a blend, or the cel shows in a colour: a file cannot
 /// say a chain or a colour over a folder, and the picture is what the app
 /// shows.
 ///
@@ -26,12 +28,11 @@ typedef CelRowLaid = ({
 ExportLayerNode celRowApart(
   CelRowLaid row,
   CelLayers layers, {
-  required bool throughAChain,
   required String Function(CelLayerNode node) nameOf,
   required Future<StillPixels> Function(CelLayers held) draw,
 }) {
   final laying = layers.laying;
-  if (layers.isPlain || throughAChain || _isColoured(laying)) {
+  if (layers.isPlain || row.throughAChain || _isColoured(laying)) {
     return ExportLayerRow(
       name: row.name,
       opacity: row.opacity,

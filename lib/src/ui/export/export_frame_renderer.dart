@@ -2237,9 +2237,9 @@ class ExportFrameRenderer {
             // Photoshop clips as the row does (I-92) — the switch as the
             // row holds it, as [frameRows] carries it.
             clipped: clipsToLayerBelow(row.layer),
+            throughAChain: row.effects.isNotEmpty,
           ),
           row.frame.layers,
-          throughAChain: row.effects.isNotEmpty,
           nameOf: (node) => node.labelIn(strings),
           draw: (held) => drawn(
             _clear,

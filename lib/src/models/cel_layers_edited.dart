@@ -1,4 +1,5 @@
 import 'cel_layers.dart';
+import 'layer_blend_mode.dart';
 
 /// Where a node stands in a cel ([CelLayers]): its place among the cel's,
 /// the lowest 0, then among the folder's standing there, and so on in.
@@ -156,7 +157,7 @@ extension CelLayersEdited on CelLayers {
     }
     final pair = CelLayers(
       nodes: [
-        _shown(_copied(below, laying: _clipping(below.laying, clips: false))),
+        _shown(_copied(below, laying: below.laying.withClip(clips: false))),
         _shown(above),
       ],
     );
@@ -164,7 +165,7 @@ extension CelLayersEdited on CelLayers {
     final one = CelLayer(
       number: number,
       name: below.name,
-      laying: _clipping(laidPlain, clips: below.laying.clipsToBelow),
+      laying: laidPlain.withClip(clips: below.laying.clipsToBelow),
     );
     return (
       layers: _with(
@@ -190,24 +191,45 @@ extension CelLayersEdited on CelLayers {
   );
 }
 
-CelLaying _clipping(CelLaying laying, {required bool clips}) => (
-  opacity: laying.opacity,
-  blendMode: laying.blendMode,
-  isVisible: laying.isVisible,
-  clipsToBelow: clips,
-  layerColor: laying.layerColor,
-);
+/// How a thing in a cel is laid, one word of it said anew.
+extension CelLayingEdited on CelLaying {
+  CelLaying withOpacity(double opacity) => (
+    opacity: opacity,
+    blendMode: blendMode,
+    isVisible: isVisible,
+    clipsToBelow: clipsToBelow,
+    layerColor: layerColor,
+  );
+
+  CelLaying withBlend(LayerBlendMode blendMode) => (
+    opacity: opacity,
+    blendMode: blendMode,
+    isVisible: isVisible,
+    clipsToBelow: clipsToBelow,
+    layerColor: layerColor,
+  );
+
+  CelLaying withEye({required bool isVisible}) => (
+    opacity: opacity,
+    blendMode: blendMode,
+    isVisible: isVisible,
+    clipsToBelow: clipsToBelow,
+    layerColor: layerColor,
+  );
+
+  CelLaying withClip({required bool clips}) => (
+    opacity: opacity,
+    blendMode: blendMode,
+    isVisible: isVisible,
+    clipsToBelow: clips,
+    layerColor: layerColor,
+  );
+}
 
 /// [node] and all it holds, every eye open.
 CelLayerNode _shown(CelLayerNode node) => _copied(
   node,
-  laying: (
-    opacity: node.laying.opacity,
-    blendMode: node.laying.blendMode,
-    isVisible: true,
-    clipsToBelow: node.laying.clipsToBelow,
-    layerColor: node.laying.layerColor,
-  ),
+  laying: node.laying.withEye(isVisible: true),
   nodes: switch (node) {
     CelFolder(:final nodes) => [for (final held in nodes) _shown(held)],
     CelLayer() => null,

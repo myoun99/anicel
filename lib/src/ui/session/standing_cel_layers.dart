@@ -1,7 +1,8 @@
 import 'package:collection/collection.dart' show IterableExtension;
 
 import '../../models/cel_layers.dart';
-import '../../models/cel_pictures.dart' show rowWithLayersHung;
+import '../../models/cel_layers_edited.dart';
+import '../../models/cel_pictures.dart' show cutWithLayersHung;
 import '../../models/cut.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
@@ -107,15 +108,7 @@ final class StandingCelLayers {
     if (cel == null || cel.layers.isPlain) {
       return cut;
     }
-    return cut.copyWith(
-      layers: [
-        for (final layer in cut.layers)
-          if (layer.id == row)
-            rowWithLayersHung(layer, {cel.id: _alone(cel)})
-          else
-            layer,
-      ],
-    );
+    return cutWithLayersHung(cut, row, {cel.id: _alone(cel)});
   }
 
   /// [cel]'s layers with none but the one stood on, out of its folders and
@@ -130,13 +123,7 @@ final class StandingCelLayers {
             CelLayer(
               number: number,
               name: layer.name,
-              laying: (
-                opacity: layer.laying.opacity,
-                blendMode: layer.laying.blendMode,
-                isVisible: layer.laying.isVisible,
-                clipsToBelow: false,
-                layerColor: layer.laying.layerColor,
-              ),
+              laying: layer.laying.withClip(clips: false),
             ),
       ],
       laying: cel.layers.laying,

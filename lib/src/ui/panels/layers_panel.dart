@@ -290,24 +290,12 @@ class _LayersPanelState extends State<LayersPanel> {
     final (:row, cel: shown, :at) = _laid.lines[index];
     final layer = _laid.rows[row].layer;
     final cel = shown!;
-    final layers = layer.frameById(cel.cel)?.layers ?? CelLayers.plain;
-    final node = at.isEmpty ? null : layers.nodeAt(at);
     final held = (row: layer.id, cel: cel.cel, at: at);
+    final face = _faceOf(layer, cel, held);
+    final node = face.node;
     final verbs = _session.celLayers;
     return LayerCelRow(
-      face: (
-        layer: layer,
-        cel: cel,
-        at: at,
-        node: node,
-        nameOf: () =>
-            node?.labelIn(AppText.strings) ??
-            '${layer.name}${_list.wordAt(layer, cel.at)}',
-        laying: node?.laying ?? layers.laying,
-        hiddenAbove: celEyeShutOver(layers, at),
-        passes: node == null && _list.passesAt(layer, cel.at),
-        twirl: _twirlOf(held, node, layers),
-      ),
+      face: face,
       look: (
         pictures: switch (node) {
           null => grid.hooks.rowPictures,
@@ -345,6 +333,25 @@ class _LayersPanelState extends State<LayersPanel> {
         show: (laid) => verbs.showLaid(held, laid),
         lay: (laid) => verbs.lay(held, laid),
       ),
+    );
+  }
+
+  /// What the row of [held], in [cel] of [layer], says.
+  LayerCelFace _faceOf(Layer layer, CelFirstShown cel, CelNodeHeld held) {
+    final layers = layer.frameById(cel.cel)?.layers ?? CelLayers.plain;
+    final node = held.at.isEmpty ? null : layers.nodeAt(held.at);
+    return (
+      layer: layer,
+      cel: cel,
+      at: held.at,
+      node: node,
+      nameOf: () =>
+          node?.labelIn(AppText.strings) ??
+          '${layer.name}${_list.wordAt(layer, cel.at)}',
+      laying: node?.laying ?? layers.laying,
+      hiddenAbove: celEyeShutOver(layers, held.at),
+      passes: node == null && _list.passesAt(layer, cel.at),
+      twirl: _twirlOf(held, node, layers),
     );
   }
 

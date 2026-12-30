@@ -44,9 +44,9 @@ void main() {
       blendMode: blend,
       visible: true,
       clipped: false,
+      throughAChain: throughAChain,
     ),
     layers,
-    throughAChain: throughAChain,
     nameOf: (node) => switch (node) {
       CelLayer(:final number) => '$number',
       CelFolder() => 'folder',

@@ -11,7 +11,7 @@ import '../dialogs/dialog_verb.dart' show askThenCommit;
 import '../dialogs/rename_layer_dialog.dart';
 import '../editor_session_manager.dart';
 import '../input/held_press.dart';
-import '../session/cel_layer_verbs.dart' show CelNodeHeld;
+import '../session/cel_layer_verbs.dart' show CelLayerVerbs, CelNodeHeld;
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
@@ -142,30 +142,7 @@ List<PanelFlyoutEntry> innerLayerEntries(
       onSelected: () => unawaited(mergeInnerLayerDown(context, session, held)),
     ),
     const PanelFlyoutDivider(),
-    switch (node) {
-      CelLayer() => PanelFlyoutItem(
-        keyValue: 'inner-layer-into-folder',
-        label: strings.innerLayerIntoFolder,
-        icon: Icons.create_new_folder_outlined,
-        onSelected: () => verbs.folder(
-          held,
-          laying: (
-            opacity: 1.0,
-            // A folder of the rows is born passing through; so is one here.
-            blendMode: LayerBlendMode.passThrough,
-            isVisible: true,
-            clipsToBelow: false,
-            layerColor: null,
-          ),
-        ),
-      ),
-      CelFolder() => PanelFlyoutItem(
-        keyValue: 'inner-folder-dissolve',
-        label: strings.innerFolderDissolve,
-        icon: Icons.folder_off_outlined,
-        onSelected: () => verbs.unfolder(held),
-      ),
-    },
+    _folderEntry(verbs, held, node),
     const PanelFlyoutDivider(),
     PanelFlyoutItem(
       keyValue: 'inner-layer-delete',
@@ -177,3 +154,27 @@ List<PanelFlyoutEntry> innerLayerEntries(
     ),
   ];
 }
+
+/// Into a folder of its own, or a folder gone from round what it holds.
+PanelFlyoutItem _folderEntry(
+  CelLayerVerbs verbs,
+  CelNodeHeld held,
+  CelLayerNode node,
+) => switch (node) {
+  CelLayer() => PanelFlyoutItem(
+    keyValue: 'inner-layer-into-folder',
+    label: AppText.strings.innerLayerIntoFolder,
+    icon: Icons.create_new_folder_outlined,
+    onSelected: () => verbs.folder(
+      held,
+      // A folder of the rows is born passing through; so is one here.
+      laying: laidPlain.withBlend(LayerBlendMode.passThrough),
+    ),
+  ),
+  CelFolder() => PanelFlyoutItem(
+    keyValue: 'inner-folder-dissolve',
+    label: AppText.strings.innerFolderDissolve,
+    icon: Icons.folder_off_outlined,
+    onSelected: () => verbs.unfolder(held),
+  ),
+};

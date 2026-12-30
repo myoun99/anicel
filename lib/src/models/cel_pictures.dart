@@ -45,3 +45,12 @@ Layer rowWithLayersHung(Layer row, Map<FrameId, CelLayers> hung) {
   );
   return identical(frames, row.frames) ? row : row.copyWith(frames: frames);
 }
+
+/// [cut] with its row [row] so ([rowWithLayersHung]).
+Cut cutWithLayersHung(Cut cut, LayerId row, Map<FrameId, CelLayers> hung) =>
+    cut.copyWith(
+      layers: [
+        for (final layer in cut.layers)
+          if (layer.id == row) rowWithLayersHung(layer, hung) else layer,
+      ],
+    );
