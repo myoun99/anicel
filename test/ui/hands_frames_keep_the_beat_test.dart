@@ -88,6 +88,11 @@ void main() {
       await hand.moveTo(Offset(20.0 + move, 20));
       expect(binding.hasScheduledFrame, isFalse, reason: 'move $move');
     }
+    // Nor a frame something looks in, as a stroke's steps do.
+    await hand.moveTo(const Offset(30, 20));
+    binding.askingOnlyToLook(binding.scheduleFrame);
+    await tester.pump(vsync);
+    expect(binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('a frame no hand moved for asks for no other', (tester) async {
