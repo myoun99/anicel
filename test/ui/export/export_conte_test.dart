@@ -693,6 +693,110 @@ void main() {
 
   // 🗣️a-solo-redraws-the-conte-panel-pictures-Q2 (유저 2026-12-02:
   // 「내보내기는 솔로를 안 본다 (전부)」).
+  testWidgets('🚨two panels that traded places are written where they stand '
+      'now, as a work opened so writes them — whatever was written before '
+      '(card a-moved-panels-picture-stays-behind-on-the-conte-paper)', (
+    tester,
+  ) async {
+    const row = LayerId('39-sb');
+    const panels = [FrameId('39-0'), FrameId('39-5')];
+    EditorSessionManager inked(Project film) {
+      final session = EditorSessionManager(initialProject: film);
+      addTearDown(session.dispose);
+      final cut = session.cutById(const CutId('39'))!;
+      for (final (index, panel) in panels.indexed) {
+        inkCel(
+          session,
+          session.brushFrameKeyForCut(cut, row, panel),
+          canvasSize: cut.canvasSize,
+          at: CanvasPoint(x: 26 + 12.0 * index, y: 18),
+          size: 4 + 6.0 * index,
+        );
+      }
+      return session;
+    }
+
+    Layer traded(Layer layer) => layer.copyWith(
+      timeline: {
+        0: layer.timeline[5]!,
+        5: layer.timeline[0]!,
+      },
+    );
+
+    await tester.binding.setSurfaceSize(const Size(1120, 660));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    theTreeGoesFirst(tester);
+
+    /// The window open on [session], and what it writes: the page images,
+    /// and what the PDF draws.
+    Future<Future<(List<List<int>>, List<String>)> Function()> windowOn(
+      EditorSessionManager session,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ExportDialog(
+              key: ObjectKey(session),
+              session: session,
+              exportDirectoryPicker: () async => temp.path,
+              formatAvailability: ExportFormatAvailability.permissive(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final state = tester.state<ExportDialogState>(find.byType(ExportDialog));
+      await tester.tap(find.byKey(const ValueKey<String>('export-tab-conte')));
+      await tester.pump();
+      return () async {
+        for (final format in ['png', 'pdf']) {
+          await pickPaperFormat(tester, 'export-conteformat', format);
+          await tester.pump();
+          await tester.runAsync(state.export);
+          await tester.pump();
+        }
+        final files = [...temp.listSync().whereType<File>()]
+          ..sort((a, b) => a.path.compareTo(b.path));
+        final written = (
+          [
+            for (final file in files)
+              if (file.path.endsWith('.png')) file.readAsBytesSync(),
+          ],
+          [
+            for (final file in files)
+              if (file.path.endsWith('.pdf'))
+                ...pdfStreams(file.readAsBytesSync()),
+          ],
+        );
+        for (final file in files) {
+          file.deleteSync();
+        }
+        return written;
+      };
+    }
+
+    final session = inked(project());
+    final write = await windowOn(session);
+    final before = await write();
+    expect(before.$1, isNotEmpty, reason: '⛔premise');
+    expect(before.$2, isNotEmpty, reason: '⛔premise');
+
+    session.repository.updateLayer(
+      layerId: row,
+      update: traded,
+    );
+    session.notifyChanged();
+    await tester.pump();
+    final after = await write();
+
+    final film = session.repository.requireProject();
+    final afresh = await (await windowOn(inked(film)))();
+    expect(after.$1, afresh.$1);
+    expect(after.$2, afresh.$2);
+    expect(after.$1, isNot(before.$1), reason: '⛔premise: they differ');
+    expect(after.$2, isNot(before.$2), reason: '⛔premise: they differ');
+  });
+
   testWidgets('🚨the pages written during the solo are the pages written '
       'without it: the window reads the film as the file has it', (
     tester,
