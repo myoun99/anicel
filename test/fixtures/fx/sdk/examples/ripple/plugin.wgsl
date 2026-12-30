@@ -3,9 +3,9 @@
 // sine, reading between pixels, and the picture's size — and what is left
 // in integers, the reach.
 //
-// `anicel-fx check` names the lines that hold floats: a device rounds them
-// in a last place of its own, so two may draw a pixel here one step apart.
-// Iris turns by an angle in integers, for a plugin that may not.
+// Anicel works each of these floats out in one way of its own, so every
+// device draws the same picture. It takes longer than integers do: Iris
+// turns by an angle in those.
 //
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 PARK GUNWOO — the Anicel fx plugin SDK's LICENSE.
