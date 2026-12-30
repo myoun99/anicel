@@ -23,6 +23,7 @@
 //! each a side of its own (12-31, in the app).
 
 use super::{BLOCK, BLOCK_BITS, BY_PIXEL, Blocks, FINER, FOLDED, KNOWN, Point, Warped, apart};
+use crate::device::by_every_core;
 
 /// How many squares a patch is cut into a side at the least, and all of the
 /// net at the most — or those.
@@ -37,6 +38,9 @@ const CELLS: usize = (BLOCK >> LAPPED_BITS) as usize;
 const CLOSE: f64 = 1.0 / 8.0;
 /// Near more squares than those a cell is told pixel by pixel, unasked.
 const FEW: usize = 64;
+/// How many squares a core works before it asks for the next ones, or a row
+/// of them where that is more.
+const AT_ONCE: usize = 2048;
 
 /// The net in squares, two triangles each.
 #[derive(Clone)]
@@ -143,6 +147,11 @@ fn crosses(round: &[Point]) -> bool {
     (0..round.len()).any(|one| (0..one).any(|other| parted(line(one), line(other)) && parted(line(other), line(one))))
 }
 
+/// How many rows of `row` squares a core works at once.
+fn rows(row: usize) -> usize {
+    AT_ONCE.div_ceil(row)
+}
+
 /// Whether two squares are one, or lie next to each other on the paper.
 fn beside(a: [usize; 2], b: [usize; 2]) -> bool {
     a[0].abs_diff(b[0]) <= 1 && a[1].abs_diff(b[1]) <= 1
@@ -185,20 +194,28 @@ impl Lapped {
         if !turns && !crosses {
             return None;
         }
-        let most = drawn_by.iter().map(|&places| squares(places));
-        let most = most.fold([0.0; 2], |most, one| [0, 1].map(|way| one[way].max(most[way])));
+        // Each column and each row of patches as fine as one of them asks.
+        let mut most = [across, down].map(|cells| vec![0.0f64; cells]);
+        for (at, &places) in drawn_by.iter().enumerate() {
+            let own = [at % across, at / across];
+            for (way, squares) in squares(places).into_iter().enumerate() {
+                most[way][own[way]] = most[way][own[way]].max(squares);
+            }
+        }
         let lines = [0, 1].map(|way| {
-            let ends = &warped.ends[way];
-            let squares = (most[way].ceil() as usize).min(MOST / (ends.len() - 1)).max(LEAST);
-            let within = |two: &[f64]| {
-                let [from, to] = [two[0], two[1]];
+            let room = MOST / most[way].len();
+            let within = move |(two, most): (&[f64], &f64)| {
+                let ([from, to], squares) = ([two[0], two[1]], (most.ceil() as usize).min(room).max(LEAST));
                 (0..squares).map(move |at| from + (to - from) * at as f64 / squares as f64)
             };
-            ends.windows(2).flat_map(within).chain([1.0]).collect::<Vec<_>>()
+            warped.ends[way].windows(2).zip(&most[way]).flat_map(within).chain([1.0]).collect::<Vec<_>>()
         });
-        let places = lines[1].iter().flat_map(|&v| lines[0].iter().map(move |&u| [u, v]));
-        let at = places.map(|place| warped.spot(place).at).collect();
-        let mut lapped = Self { lines, at, over: crosses };
+        let at = by_every_core(lines[1].len().div_ceil(rows(lines[0].len())), |part| {
+            let own = lines[1].chunks(rows(lines[0].len())).nth(part).expect("a part");
+            let places = own.iter().flat_map(|&v| lines[0].iter().map(move |&u| [u, v]));
+            places.map(|place| warped.spot(place).at).collect::<Vec<_>>()
+        });
+        let mut lapped = Self { lines, at: at.concat(), over: crosses };
         let face = lapped.face(0);
         lapped.over |= face == 0 || (0..lapped.count()).any(|square| lapped.face(square) != face);
         Some(lapped)
@@ -243,15 +260,21 @@ impl Lapped {
 
     /// What it says of each of `blocks`, the paper's corner at `paper`.
     pub(super) fn on(&self, blocks: &Blocks, paper: [i32; 4]) -> Vec<Lies> {
-        let mut on: Vec<Vec<usize>> = vec![Vec::new(); blocks.count()];
         let corner = [0, 1].map(|way| f64::from((blocks.first[way] << BLOCK_BITS) - paper[way]));
-        for square in 0..self.count() {
-            let [across, down] = Self::on_which(self.corners(square), corner, f64::from(BLOCK));
-            for y in down[0].max(0)..=down[1].min(blocks.count[1] - 1) {
-                for x in across[0].max(0)..=across[1].min(blocks.count[0] - 1) {
-                    on[(y * blocks.count[0] + x) as usize].push(square);
-                }
-            }
+        let some = rows(self.row()) * self.row();
+        let lie = by_every_core(self.count().div_ceil(some), |part| {
+            let own = part * some..self.count().min((part + 1) * some);
+            let on = |square: usize| {
+                let [across, down] = Self::on_which(self.corners(square), corner, f64::from(BLOCK));
+                let across = across[0].max(0)..=across[1].min(blocks.count[0] - 1);
+                let down = down[0].max(0)..=down[1].min(blocks.count[1] - 1);
+                down.flat_map(move |y| across.clone().map(move |x| (y * blocks.count[0] + x, square)))
+            };
+            own.flat_map(on).collect::<Vec<_>>()
+        });
+        let mut on: Vec<Vec<usize>> = vec![Vec::new(); blocks.count()];
+        for (block, square) in lie.into_iter().flatten() {
+            on[block as usize].push(square);
         }
         on.into_iter().map(|squares| Lies { twice: self.over && self.twice(&squares), squares }).collect()
     }
@@ -293,7 +316,7 @@ impl Lapped {
     }
 
     /// The table of a block the net may lie over itself on, whose first pixel
-    /// has its middle at `corner`, to stand at `from` in the kernel's: its
+    /// has its middle at `corner`, and how far apart those lie: its
     /// places 2^[`LAPPED_BITS`] pixels apart as any block's
     /// ([`Warped::places`]) — and of a cell of them that is not drawn from
     /// between its four, [`BY_PIXEL`] and where its pixels' own begin.
@@ -302,7 +325,6 @@ impl Lapped {
         warped: &Warped,
         (corner, lies): (Point, &Lies),
         edge: &[Point],
-        from: usize,
     ) -> (u32, Vec<u32>) {
         let far = f64::from(1 << LAPPED_BITS);
         let edge: Vec<(Point, Point)> = edge.iter().map(|&place| (place, warped.spot(place).at)).collect();
@@ -336,7 +358,7 @@ impl Lapped {
             }
             table[KNOWN * at + 2] = if near.is_empty() { FOLDED } else { BY_PIXEL };
             if !near.is_empty() {
-                table[KNOWN * at + 3] = (from + table.len()) as u32;
+                table[KNOWN * at + 3] = table.len() as u32;
                 table.extend(pixels(warped, place(at), near, &edge));
             }
         }
@@ -345,10 +367,9 @@ impl Lapped {
 }
 
 /// The place drawn at `to` that shows there, and which of `near` it lies in:
-/// the first in order ([`Warped::order`]) — of one's own, not another's its
-/// search came to, but where none has one of its own.
+/// the first in order ([`Warped::order`]).
 fn shows<'a>(warped: &Warped, to: Point, near: &[&'a Drawn]) -> Option<(Point, &'a Drawn)> {
-    let (mut after, mut any) = (f64::NEG_INFINITY, None);
+    let mut after = f64::NEG_INFINITY;
     loop {
         // The first of those that come after the ones looked at.
         let mut first: Option<(f64, Point, &Half, &Drawn)> = None;
@@ -361,20 +382,17 @@ fn shows<'a>(warped: &Warped, to: Point, near: &[&'a Drawn]) -> Option<(Point, &
                 }
             }
         }
-        let Some((order, about, half, one)) = first else { return any };
-        after = order;
-        let wide = half.wide.map(f64::abs);
-        let Some(place) = warped.searched(to, about, wide) else { continue };
-        if (0..2).all(|way| (place[way] - about[way]).abs() <= wide[way]) {
+        let (order, about, half, one) = first?;
+        if let Some(place) = warped.searched(to, about, half.wide.map(f64::abs)) {
             return Some((place, one));
         }
-        any = any.or(Some((place, one)));
+        after = order;
     }
 }
 
 /// Whether a cell shows one side of the net all over, that of `from`, the last
-/// of whose places in it lies `last` in order. Of the squares `near` it none of
-/// another side comes before that, or by a fold next to it.
+/// of whose places in it lies `last` in order: of the squares `near` it none of
+/// another side comes before that.
 fn one_side(from: &Drawn, last: f64, near: &[&Drawn]) -> bool {
     if from.face == 0 || near.len() > FEW {
         return false;
@@ -392,7 +410,7 @@ fn one_side(from: &Drawn, last: f64, near: &[&Drawn]) -> bool {
             !hangs
         });
     }
-    others.iter().all(|one| one.order > last && !side.iter().any(|own| beside(own.lies, one.lies)))
+    others.iter().all(|one| one.order > last)
 }
 
 /// Of each pixel of the cell at `corner` its own place and ways

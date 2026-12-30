@@ -252,7 +252,7 @@ fn known(patch: &Patch, put: [i32; 4]) -> Known {
             let alone = |at: usize| {
                 let wide = |at: usize| (2..6).map(|way| (part(at + way) / 8.0).abs()).fold(0.0, f64::max);
                 let told = |at: usize| (table[at + 2] != 1 << 31).then(|| ([part(at), part(at + 1)], wide(at)));
-                own(at).then(|| places(1 << (2 * head[1]), table[at + 3]).map(told).collect())
+                own(at).then(|| places(1 << (2 * head[1]), head[0] + table[at + 3]).map(told).collect())
             };
             Block {
                 apart: 1 << head[1],
@@ -510,6 +510,13 @@ fn round_over_itself(paper: [i32; 4]) -> Patch {
     })
 }
 
+/// A mesh whose every handle is carried far over others: many of its parts
+/// lie over each other all over it.
+fn crumpled(paper: [i32; 4]) -> Patch {
+    let far = |i: usize, j: usize| [0.3 * (j as f64 * 1.9).sin(), 0.3 * (i as f64 * 1.3).cos()];
+    Patch::through(paper, [16, 16], far)
+}
+
 /// Places all over a net, `side` a side.
 fn places_all_over(side: usize) -> impl Iterator<Item = [f64; 2]> {
     (0..side * side).map(move |at| [at % side, at / side].map(|at| (at as f64 + 0.5) / side as f64))
@@ -535,11 +542,12 @@ fn a_net_that_lies_over_itself_leaves_no_hole() {
 
 /// 📐Of the places drawn at a pixel's middle the first from the paper's upper
 /// left shows, a pixel down as far as two across — but on a fold's very line,
-/// where the first ends less than a pixel on.
+/// where the first ends less than a pixel on, what lies under that or nothing.
 #[test]
 fn of_what_lies_over_itself_the_first_shows() {
     let paper = [0, 0, 2340, 1654];
-    let patches = lapped(paper).into_iter().chain(lapped_by_an_edge(paper)).chain([round_over_itself(paper)]);
+    let more = [round_over_itself(paper), crumpled(paper)];
+    let patches = lapped(paper).into_iter().chain(lapped_by_an_edge(paper)).chain(more);
     for (which, patch) in patches.enumerate() {
         let known = known(&patch, patch.lays());
         let order = |place: [f64; 2]| place[0] * 2340.0 + 2.0 * place[1] * 1654.0;
@@ -548,9 +556,8 @@ fn of_what_lies_over_itself_the_first_shows() {
             let pixel = patch.goes(place).map(|at| at.floor() as i32);
             let beside = |by: [f64; 2]| patch.beside(place, [0, 1].map(|way| f64::from(pixel[way]) + 0.5 + by[way]));
             let Some(place) = beside([0.0; 2]) else { continue };
-            let shown = known.read(pixel).unwrap_or_else(|| panic!("{which}: nothing at {pixel:?}"));
-            let shown = share(&patch, shown);
-            let by = order(shown) - order(place);
+            let shown = known.read(pixel).map(|shown| share(&patch, shown));
+            let by = shown.map_or(f64::INFINITY, |shown| order(shown) - order(place));
             let ends = || [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]].iter().any(|&by| beside(by).is_none());
             assert!(by < 8.0 || ends(), "{which} at {pixel:?}: {shown:?} for {place:?}");
             over += usize::from(by < -40.0);
@@ -881,8 +888,6 @@ fn what_finding_a_patch_costs() {
     let waves = |i: usize, j: usize| [0.02 * (j as f64 * 1.9).sin(), 0.02 * (i as f64 * 1.3).cos()];
     let [mesh, finest] = [[4, 4], [16, 16]].map(|cells| Patch::through(paper, cells, waves));
     let ([near, past], [edge, corner]) = (lapped(paper), lapped_by_an_edge(paper));
-    let far = |i: usize, j: usize| [0.3 * (j as f64 * 1.9).sin(), 0.3 * (i as f64 * 1.3).cos()];
-    let crumpled = Patch::through(paper, [16, 16], far);
     let cases = [
         ("still", still),
         ("blown", blown),
@@ -894,7 +899,7 @@ fn what_finding_a_patch_costs() {
         ("two past each other", past),
         ("an edge drawn in", edge),
         ("a corner", corner),
-        ("all of it crumpled", crumpled),
+        ("all of it crumpled", crumpled(paper)),
     ];
     for (name, patch) in cases {
         let timed = || {

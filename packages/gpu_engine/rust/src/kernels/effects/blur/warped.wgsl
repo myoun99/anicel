@@ -24,10 +24,10 @@
 // less than 2^20 — or, the first of these WARPED_FOLDED, that nothing is drawn
 // before the next ones: the patch turns over there, or is not near. Or that is
 // WARPED_BY_PIXEL, where the net lies over itself (`warped/lapped.rs`), and the
-// word after it where in the table the pixels before the next ones begin, row
-// after row and six i32s each: where one is drawn from, and the ways from there
-// to the pixel beside it and to the one under it, 8192 to the pixel — or
-// WARPED_FOLDED, that nothing is drawn on it.
+// word after it how far on from its block's first place the pixels before the
+// next ones begin, row after row and six i32s each: where one is drawn from,
+// and the ways from there to the pixel beside it and to the one under it, 8192
+// to the pixel — or WARPED_FOLDED, that nothing is drawn on it.
 //
 // Needs round.wgsl before it.
 
@@ -162,10 +162,11 @@ fn warped_at(at: vec2<i32>) -> vec4<u32> {
   let own = vec2<u32>(at & vec2<i32>((1i << WARPED_BLOCK) - 1));
   let cell = own >> vec2<u32>(bits);
   let row = 6u * ((1u << (WARPED_BLOCK - bits)) + 1u);
-  let upper = table_word(head) + cell.y * row + 6u * cell.x;
+  let known = table_word(head);
+  let upper = known + cell.y * row + 6u * cell.x;
   var place: WarpedPlace;
   if (table_word(upper + 2u) == WARPED_BY_PIXEL) {
-    place = warped_alone(own, table_word(upper + 3u), bits);
+    place = warped_alone(own, known + table_word(upper + 3u), bits);
   } else {
     place = warped_place(own, upper, row, bits);
   }

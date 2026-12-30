@@ -783,10 +783,40 @@ impl<T> Beginning<'_, T> {
     }
 }
 
-/// How many threads the engine compiles on ([`CompilerTurn`]): one to each
-/// of the device's cores, a tablet's few among them.
-fn compiling_threads() -> usize {
+/// How many cores the device has, a tablet's few among them.
+fn cores() -> usize {
     std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
+}
+
+/// How many threads the engine compiles on ([`CompilerTurn`]): one to each
+/// of them.
+fn compiling_threads() -> usize {
+    cores()
+}
+
+/// What `part` answers of each of so many `parts`, in their order: a body's
+/// own sums, worked by every core at once, the caller's among them. A core
+/// that is done with one asks for the next, so a slow one holds none up.
+///
+/// ⛔For sums alone: the body keeps the engine's thread meanwhile, as it would
+/// work them itself, and what waits for a compile or for another body stands
+/// aside first ([`Engine::side_by_side`]).
+pub(crate) fn by_every_core<T: Send>(parts: usize, part: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let next = AtomicUsize::new(0);
+    let some = || {
+        let mine = std::iter::from_fn(|| Some(next.fetch_add(1, Ordering::Relaxed)).filter(|&at| at < parts));
+        mine.map(|at| (at, part(at))).collect::<Vec<_>>()
+    };
+    let mut made = std::thread::scope(|scope| {
+        let others: Vec<_> = (1..cores().min(parts)).map(|_| scope.spawn(some)).collect();
+        let mut made = some();
+        for other in others {
+            made.extend(other.join().unwrap_or_else(|panic| resume_unwind(panic)));
+        }
+        made
+    });
+    made.sort_unstable_by_key(|&(at, _)| at);
+    made.into_iter().map(|(_, made)| made).collect()
 }
 
 /// The queue the kernels submit to, whose submits enter the driver on the
@@ -6633,6 +6663,20 @@ mod tests {
             assert_eq!(engine.side_by_side(works), ["met the other", "the other"]);
         });
         assert!(got_through, "a body waited behind one whose works ran side by side");
+    }
+
+    // Each part once and in its order, however long one takes, and by more
+    // than one thread where there is more than one core.
+    #[test]
+    fn every_core_works_a_bodys_parts_and_they_are_in_their_order() {
+        let made = super::by_every_core(200, |at| {
+            std::thread::sleep(std::time::Duration::from_micros(if at % 7 == 0 { 900 } else { 100 }));
+            (at, std::thread::current().id())
+        });
+        assert!(made.iter().map(|&(at, _)| at).eq(0..200));
+        let threads: std::collections::HashSet<_> = made.iter().map(|&(_, thread)| thread).collect();
+        assert_eq!(threads.len() > 1, super::cores() > 1);
+        assert!(super::by_every_core(0, |at| at).is_empty());
     }
 
     // The app's pin holds the kernels a body waits for at none by their
