@@ -734,7 +734,9 @@ void main() {
       await tester.pumpAndSettle();
       final picture = pictureOf(tester, '38');
       final from = picture.slot.center;
-      final to = from + Offset(picture.slot.width / 5, picture.slot.height / 5);
+      // Within the canvas: past it the picture shows nothing of the cel, and
+      // keeps nothing (F-756-Q2).
+      final to = from + Offset(picture.slot.width / 10, picture.slot.height / 10);
 
       await drag(tester, from, to);
       await tester.pumpAndSettle();
