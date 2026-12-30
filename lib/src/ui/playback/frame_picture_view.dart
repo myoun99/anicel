@@ -17,6 +17,7 @@ import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut_id.dart';
+import '../../models/layer.dart' as film;
 import '../../models/pasteboard_bounds.dart' show PasteboardReach;
 import '../../models/project_background.dart' show ProjectBackground;
 import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
@@ -370,6 +371,9 @@ abstract interface class _FrameFeed {
   /// Whether nothing but steps of the stroke in hand came since [_catchUp]
   /// last: what may be drawn between two frames of the app's.
   bool get _onlyStepped;
+
+  /// Whether a stroke is in hand on what it shows.
+  bool get _holdsAStroke;
 }
 
 /// Reports [thrown], the first throw a cel's reading gave while [doing]
@@ -1594,6 +1598,10 @@ class _FramePictureViewState extends State<FramePictureView>
   bool get _onlyStepped =>
       _live?.liveButForItsSteps == _caughtUpButForItsSteps;
 
+  @override
+  bool get _holdsAStroke =>
+      widget.live?.activeSurfacePainter?.overlayModel?.strokeInHand ?? false;
+
   /// Writes the step this paint found for its frame, which it draws
   /// ([_stepOfItsFrame]) — found anew by each paint ([_catchUp]), so
   /// written by the one that found it or by none.
@@ -2084,6 +2092,7 @@ class _FramePictureViewState extends State<FramePictureView>
     floor: StageFloor.under(context),
     cutAtCanvas: widget.cutAtCanvas,
     cut: widget.picture.cut.id,
+    rowsStoodOn: widget.live == null ? null : widget.picture.cut.layers,
     viewport: widget.viewport,
     panelsView: widget.panelsView,
     landing: widget.landing,
@@ -2218,6 +2227,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.floor,
     required this.cutAtCanvas,
     required this.cut,
+    required this.rowsStoodOn,
     required this.viewport,
     required this.panelsView,
     required this.landing,
@@ -2256,6 +2266,10 @@ class _FrameScreen extends LeafRenderObjectWidget {
 
   /// The cut whose canvas the box shows.
   final CutId cut;
+
+  /// The rows of [cut], where the box is a canvas that stands
+  /// ([FramePictureView.live]) — null in a run.
+  final List<film.Layer>? rowsStoodOn;
   final CanvasViewport viewport;
 
   /// [FramePictureView.panelsView] — null where [viewport] is the panel's.
@@ -2429,6 +2443,7 @@ class _RenderFrameScreen extends RenderBox
       _seen.standsIn ||
       _refused ||
       (_drawAsked && _paintedForIt) ||
+      _presentsAfter ||
       (_shownThrough.texture?.comesUp ?? false) ||
       !(_view._handed?.shows ?? true);
 
@@ -3007,6 +3022,7 @@ class _RenderFrameScreen extends RenderBox
   bool _drawnAsItsPrint = false;
 
   void takeFrom(_FrameScreen screen) {
+    _takeTheRows(screen);
     final changed =
         _takeTheOvers(screen.over) ||
         !identical(screen.around, _around) ||
@@ -3078,6 +3094,41 @@ class _RenderFrameScreen extends RenderBox
   /// Takes [stood] for where the playhead stands for the frame handed —
   /// telling the canvas, where the frame up may be its picture already:
   /// nothing is drawn for it then ([CanvasFrameScreen.isOnItsWay]).
+  void _takeTheRows(_FrameScreen screen) {
+    final (was, now) = (_rowsStoodOn, screen.rowsStoodOn);
+    _rowsStoodOn = now;
+    if (was != null &&
+        now != null &&
+        screen.cut == _cut &&
+        identical(screen.stood?.stand, _stood?.stand) &&
+        _shownOtherwise(was, now)) {
+      _rowsAreShownOtherwise = true;
+    }
+  }
+
+  /// Whether a row of [was] is shown another way in [now], the same rows: its
+  /// eye, or how strong it lies.
+  static bool _shownOtherwise(
+    List<film.Layer> was,
+    List<film.Layer> now,
+  ) {
+    if (identical(was, now) || was.length != now.length) {
+      return false;
+    }
+    var otherwise = false;
+    for (final (index, row) in now.indexed) {
+      final before = was[index];
+      if (before.id != row.id) {
+        return false;
+      }
+      otherwise =
+          otherwise ||
+          before.isVisible != row.isVisible ||
+          before.opacity != row.opacity;
+    }
+    return otherwise;
+  }
+
   void _takeTheStand(CanvasStand? stood) {
     if (!identical(stood?.stand, _stood?.stand)) {
       _paintedForIt = false;
@@ -3423,8 +3474,12 @@ class _RenderFrameScreen extends RenderBox
     final texture = _shownThrough.texture!;
     final corner = _cornerOn(texture);
     try {
+      final after = _goesAfterTheTimeline(texture);
+      _presentsAfter = false;
       if (!_isUpAlready(texture, corner)) {
-        _present(texture, corner, beneath: _beneathNow(texture, corner));
+        after
+            ? _presentAfterTheScene()
+            : _present(texture, corner, beneath: _beneathNow(texture, corner));
       }
       // After it is presented: a frame that failed, or is still being drawn,
       // stands as it stood.
@@ -3436,6 +3491,65 @@ class _RenderFrameScreen extends RenderBox
       _paintOnceCompiled(wait.compiled);
       return (layer: _shownThrough.standing(_placeAt(offset)), refused: true);
     }
+  }
+
+  /// The rows of the cut stood on, as this box was handed them last
+  /// ([_FrameScreen.rowsStoodOn]).
+  List<film.Layer>? _rowsStoodOn;
+
+  /// Whether one of them is shown another way — an eye, a solo, an opacity —
+  /// since a paint drew last, the playhead where it was.
+  bool _rowsAreShownOtherwise = false;
+
+  /// 🚨THE FRAME'S ROWS LAID ANOTHER WAY GO TO THE GPU AFTER THE TIMELINE'S
+  /// (card a-solos-composite-takes-the-most-of-it): a solo or an eye lays the
+  /// whole picture anew, and changes the button and the rows it is pressed
+  /// on in the same frame of the app's. Those are laid as that frame's scene
+  /// is built (`_RenderGridScreen._layAt`), after every paint — behind this
+  /// picture on the GPU, and up once it was through with it.
+  ///
+  /// ⛔NOTHING ELSE WAITS: a stroke in hand and the frame its pen lifts in, a
+  /// move of the playhead, a run's frame, and one seen beneath the window go
+  /// as they are painted. Named by what does wait, so that a road nobody
+  /// thought of keeps that order (브러시/렌더링, 2026-12-31).
+  bool _goesAfterTheTimeline(ScreenTexture texture) {
+    final otherwise = _rowsAreShownOtherwise;
+    _rowsAreShownOtherwise = false;
+    return otherwise &&
+        !_view._holdsAStroke &&
+        _beneathNow(texture, _cornerOn(texture)) == null;
+  }
+
+  /// Whether this paint's frame is to be presented once the app's is built
+  /// ([_presentAfterTheScene]).
+  bool _presentsAfter = false;
+
+  /// This box's frame presented once the scene of the app's frame painted now
+  /// is built: what is up stands in it, as in any paint a frame is asked in
+  /// ([ScreenTexture.present]).
+  void _presentAfterTheScene() {
+    _presentsAfter = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!_presentsAfter) {
+        return;
+      }
+      _presentsAfter = false;
+      final texture = _shownThrough.texture;
+      if (!attached || texture == null || !_drawsAnything) {
+        return;
+      }
+      try {
+        _present(texture, _cornerOn(texture), beneath: null);
+      } on FrameKernelsToCome {
+        // The next paint asks, and stands on what is up ([_layerNow]).
+        markNeedsPaint();
+        return;
+      }
+      if (!texture.comesUp) {
+        // As it was drawn, which tells nobody.
+        _isUp(behind: false);
+      }
+    });
   }
 
   /// This box's frame as it is drawn now presented on [texture], its view's

@@ -215,6 +215,10 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
   bool get _onlyStepped => true;
 
   @override
+  bool get _holdsAStroke =>
+      widget.painter.overlayModel?.strokeInHand ?? false;
+
+  @override
   EngineStackScreen _screenToShow(StackedFrame? frame) {
     final screen = _screen();
     if (_held == null) {
@@ -293,6 +297,7 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       floor: null,
       cutAtCanvas: null,
       cut: widget.cel.cutId,
+      rowsStoodOn: null,
       viewport: widget.viewport,
       panelsView: paper?.view ?? widget.viewport,
       // A cel drawn on live is the canvas's, seen through no camera.
