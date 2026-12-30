@@ -67,6 +67,11 @@ void main() {
     ],
   );
   const info = TimesheetInfo(title: 'T');
+  const withLogo = TimesheetInfo(
+    title: 'T',
+    logoAssetPath: 'logo.png',
+    sheetLogo: true,
+  );
 
   TimesheetDocumentPainter form(
     Cut cut, {
@@ -135,6 +140,10 @@ void main() {
       base,
       info: info.copyWith(exposureBarThreshold: () => 3),
     ),
+    'a logo the sheet does not print': form(
+      base,
+      info: info.copyWith(logoAssetPath: () => 'logo.png'),
+    ),
     // The letter over a cel row's column is that row's name — a value, not
     // the form's (F-485, 유저 2026-10-27: 「A같은 셀 이름은 텍스트 층에
     // 넣도록」), and a row taking a blank slot prints that letter alone.
@@ -171,6 +180,11 @@ void main() {
       base,
       info: info.copyWith(hiddenFields: {TimesheetHeaderField.scene}),
     ),
+    'the logo put in': form(base, info: withLogo),
+    'the logo alone in the head': form(
+      base,
+      info: withLogo.copyWith(hiddenFields: {...TimesheetHeaderField.values}),
+    ),
     'the notation language changed': form(base, language: AppLanguage.ko),
   };
 
@@ -189,6 +203,20 @@ void main() {
       );
     });
   }
+
+  // The logo's own box is a shape of its own: beside no field, taking it out
+  // leaves the same boxes — none.
+  testWidgets('a logo that goes from an empty head takes its line with it', (
+    tester,
+  ) async {
+    const bare = {...TimesheetHeaderField.values};
+    final alone = form(base, info: withLogo.copyWith(hiddenFields: bare));
+    final none = form(base, info: info.copyWith(hiddenFields: bare));
+    final (_, pixelsAlone) = await printed(tester, alone);
+    final (_, pixelsNone) = await printed(tester, none);
+    expect(listEquals(pixelsAlone, pixelsNone), isFalse, reason: '⛔premise');
+    expect(none.shouldRepaint(alone), isTrue);
+  });
 
   for (final MapEntry(key: name, value: after) in shapes.entries) {
     testWidgets('$name: the form re-records, and prints differently', (

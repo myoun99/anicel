@@ -1244,10 +1244,14 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
 
   /// What the paper and the form print from — the sheet's SHAPE: the
   /// columns and the letters the form prints over them
-  /// ([TimesheetColumnKind.titleLayer]), the pages, the header boxes, the
-  /// frame rate, the sheet's kind (our form or the XDTS Viewer's) and the
-  /// notation. A value typed on the sheet is not in it,
-  /// nor a cel row's name.
+  /// ([TimesheetColumnKind.titleLayer]), the pages, the header boxes where
+  /// they stand, the logo's among them, the frame rate, the sheet's kind (our
+  /// form or the XDTS Viewer's) and the notation. A value typed on the sheet
+  /// is not in it, nor a cel row's name.
+  ///
+  /// ↩️The header was compared by which fields it shows alone, and the logo
+  /// put in moved every box: the words went and the lines stayed (card
+  /// our-timesheet-can-wear-the-logo, 검증/메인PC 2026-12-30).
   Object get _formShape => (
     ByList([
       for (final column in document.columns)
@@ -1263,7 +1267,11 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     document.pageFrameCount,
     document.fps,
     document.sheetKind,
-    ByList(document.visibleHeaderFields),
+    // Every page's stand as the first's do.
+    ByList([
+      for (final box in layout.headerFieldBoxes(0)) (box.field, box.rect),
+    ]),
+    layout.logoBoxRect(0),
     words,
   );
 
