@@ -156,22 +156,42 @@ void main() {
     }
   });
 
-  testWidgets('a press begun on a number and let go off it is nobody\'s: no '
-      'window, no cell, and the paper does not move', (tester) async {
-    final (s, _) = await pumpContePaper(tester);
-    final stoodIn = s.activeCutOrNull?.id;
-    final box = tester.getRect(keyed('conte-cut-length-of-c-0'));
-    final hand = await tester.startGesture(box.center);
-    for (var step = 0; step < 8; step += 1) {
-      await hand.moveBy(const Offset(-20, -10));
-      await tester.pump();
-    }
-    await hand.up();
-    await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsNothing);
-    expect(s.activeCutOrNull?.id, stoodIn);
-    expect(tester.getRect(keyed('conte-cut-length-of-c-0')), box);
-  });
+  for (final kind in [
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.touch,
+  ]) {
+    testWidgets('a ${kind.name} pressed on a number and let go off it is '
+        'nobody\'s: no window, no cell, and the paper does not move', (
+      tester,
+    ) async {
+      final (s, _) = await pumpContePaper(tester);
+      final stoodIn = s.activeCutOrNull?.id;
+      final number = keyed('conte-cut-length-of-c-0');
+      Future<void> dragFrom(Offset from) async {
+        final hand = await tester.startGesture(from, kind: kind);
+        for (var step = 0; step < 8; step += 1) {
+          await hand.moveBy(const Offset(-20, -10));
+          await tester.pump();
+        }
+        await hand.up();
+        await tester.pumpAndSettle();
+      }
+
+      final box = tester.getRect(number);
+      await dragFrom(box.center);
+      expect(find.byType(Dialog), findsNothing);
+      expect(s.activeCutOrNull?.id, stoodIn);
+      expect(tester.getRect(number), box);
+
+      await dragFrom(tester.getCenter(keyed('conte-action-edit-c-0')));
+      expect(
+        tester.getRect(number).topLeft,
+        isNot(box.topLeft),
+        reason: '⛔premise: from a cell the same drag moves the paper',
+      );
+    });
+  }
 
   testWidgets('🎯a cell of words hovered wears the frame area\'s hover: a '
       'block\'s where one stands, the lift where none does', (tester) async {
