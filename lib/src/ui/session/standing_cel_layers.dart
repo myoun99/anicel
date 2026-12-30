@@ -1,3 +1,5 @@
+import 'package:collection/collection.dart' show IterableExtension;
+
 import '../../models/cel_layers.dart';
 import '../../models/cel_pictures.dart' show rowWithLayersHung;
 import '../../models/cut.dart';
@@ -18,22 +20,43 @@ import '../../services/cut_frame_composite_plan.dart' show exposedCelIdAt;
 /// cel has its own answer, by the cel: the rows and cuts that share it stand
 /// on the one layer. The run's alone: no file says it.
 ///
-/// ⚠️Where nothing was ever picked it is the lowest, which is mine till
-/// Clip Studio's own has been looked at.
+/// 🔬In a cel come to for the first time it is the one named as the layer
+/// stood on just before, and the topmost where none is — Clip Studio Paint
+/// EX's own (검증/메인PC 2026-12-30: by its name and not its place, told
+/// apart in a cel with the middle one deleted).
 final class StandingCelLayers {
   final Map<FrameId, int> _picked = {};
 
+  /// The name of the layer the hand stood on last, in whichever cel.
+  Object? _lastName;
+
   /// The hand picks the layer [number] of [cel].
   void pick(FrameId cel, int number) => _picked[cel] = number;
+
+  /// The hand has come to [cel], or stands on in it: its layer stood on is
+  /// its own from now, wherever the hand goes after.
+  void comeTo(Frame cel) {
+    final number = numberIn(cel);
+    _picked[cel.id] = number;
+    _lastName = _nameOf(
+      cel.layers.layers.firstWhereOrNull((layer) => layer.number == number),
+    );
+  }
 
   /// The number of the layer stood on in [cel].
   int numberIn(Frame cel) {
     final layers = cel.layers.layers;
     final picked = _picked[cel.id];
-    return layers.any((layer) => layer.number == picked)
-        ? picked!
-        : layers.firstOrNull?.number ?? CelLayer.first.number;
+    final stood =
+        layers.firstWhereOrNull((layer) => layer.number == picked) ??
+        layers.firstWhereOrNull((layer) => _nameOf(layer) == _lastName) ??
+        layers.lastOrNull;
+    return stood?.number ?? CelLayer.first.number;
   }
+
+  /// What [layer] is called: its name, or the number it is read by where a
+  /// hand gave it none.
+  static Object? _nameOf(CelLayer? layer) => layer?.name ?? layer?.number;
 
   /// The picture stood on in [cel].
   PictureId pictureIn(Frame cel) => PictureId.at(cel.id, numberIn(cel));

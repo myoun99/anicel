@@ -10,6 +10,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/canvas_color_sampler.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
@@ -60,21 +61,64 @@ void main() {
   PictureId? drawnInto(EditorSessionManager s) =>
       s.editingCanvas.activeBrushEditorSelection?.pictureId;
 
-  test('🎯each cel is stood on where it was last picked, and the lowest '
-      'where nothing was', () {
+  test('🎯each cel is stood on where it was last picked', () {
     final (:s, :row) = stood([layer(2), layer(1), layer(3)]);
     final (first, second) = (celAt(s, row, 0), celAt(s, row, 2));
-    expect(drawnInto(s), PictureId.at(first.id, 2));
+    // Both were stood on as they were made, each its one layer then.
+    expect(drawnInto(s), PictureId.at(first.id, 1));
 
     s.standingCelLayers.pick(first.id, 3);
     expect(drawnInto(s), PictureId.at(first.id, 3));
     s.selectFrameIndex(2);
-    expect(drawnInto(s), PictureId.at(second.id, 2));
-    s.standingCelLayers.pick(second.id, 1);
+    expect(drawnInto(s), PictureId.at(second.id, 1));
+    s.standingCelLayers.pick(second.id, 2);
     s.selectFrameIndex(0);
     expect(drawnInto(s), PictureId.at(first.id, 3));
     s.selectFrameIndex(2);
-    expect(drawnInto(s), PictureId.at(second.id, 1));
+    expect(drawnInto(s), PictureId.at(second.id, 2));
+  });
+
+  // 🔬Clip Studio Paint EX's own (검증/메인PC 2026-12-30).
+  test('🎯a cel come to for the first time is stood on in the layer named as '
+      'the one stood on before it, the topmost where none is — and there '
+      'from then on', () {
+    CelLayer named(int number, String name) =>
+        CelLayer(number: number, name: name, laying: layer(number).laying);
+    final (:s, :row) = stood([layer(1)]);
+    final held = s.requireActiveCut.layers.byId(row)!;
+    Frame cel(String id, List<CelLayerNode> nodes) => Frame(
+      id: FrameId(id),
+      duration: 1,
+      layers: CelLayers(nodes: nodes, made: 9),
+    );
+    // The two names in one order here and the other there, so that a place
+    // and a name do not say the same.
+    final cels = [
+      cel('lines-over', [named(1, 'paint'), named(2, 'lines')]),
+      cel('paint-over', [named(5, 'lines'), named(6, 'paint'), layer(7)]),
+      cel('neither', [named(3, 'sky'), named(4, 'sea')]),
+    ];
+    s.repository.replaceLayer(
+      layer: held.copyWith(
+        frames: [...held.frames, ...cels],
+        timeline: {
+          ...held.timeline,
+          for (final (at, cel) in cels.indexed)
+            10 + at: TimelineExposure.drawing(cel.id, length: 1),
+        },
+      ),
+    );
+    int stoodAt(int frame) {
+      s.selectFrameIndex(frame);
+      return drawnInto(s)!.number;
+    }
+
+    expect(stoodAt(10), 2, reason: 'none named so: the topmost');
+    expect(stoodAt(11), 5, reason: 'the lines');
+    s.standingCelLayers.pick(cels.last.id, 3);
+    expect(stoodAt(12), 3, reason: 'picked in it');
+    expect(stoodAt(11), 5, reason: 'its own by now, whatever was stood on');
+    expect(stoodAt(10), 2);
   });
 
   test('one picked and no longer there is stood on no more', () {

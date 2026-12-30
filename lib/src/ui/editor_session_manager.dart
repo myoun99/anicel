@@ -4196,7 +4196,8 @@ class EditorSessionManager extends ChangeNotifier
   /// rows' seats there too ([Standing.followConteSeats], F-322), and whatever
   /// holds a position follows it told apart ([Standing.followPositions]);
   /// then the cut stood in and the rail's row are told
-  /// ([Standing.followStoodCut], [Standing.followRailRow]). And the pictures
+  /// ([Standing.followStoodCut], [Standing.followRailRow]), and the cel come
+  /// to is stood in ([StandingCelLayers.comeTo]). And the pictures
   /// of a cut the project holds no more go ([FramePictures
   /// .letGoOfGoneCuts]).
   void _followTheAnnouncement() {
@@ -4206,6 +4207,9 @@ class EditorSessionManager extends ChangeNotifier
     standing.followPositions();
     standing.followStoodCut();
     standing.followRailRow();
+    if (selectedFrame case final cel?) {
+      standingCelLayers.comeTo(cel);
+    }
     playbackRig.framePictures.letGoOfGoneCuts(repository.requireProject());
   }
 

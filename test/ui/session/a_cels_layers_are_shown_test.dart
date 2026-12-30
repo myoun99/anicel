@@ -92,7 +92,8 @@ void main() {
       layer(1),
       layer(3, opacity: 0.5),
     ]);
-    // Stood on the lowest, which is not shown: none of them is live.
+    // Stood on the one not shown: none of them is live.
+    s.standingCelLayers.pick(cel, 2);
     expect(stacked(s, row, drawn: row), ['1 at 1.0', '3 at 0.5']);
     s.standingCelLayers.pick(cel, 1);
     expect(stacked(s, row, drawn: row), ['1 at 1.0, live', '3 at 0.5']);
