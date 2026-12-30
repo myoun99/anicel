@@ -1377,31 +1377,42 @@ class _InteractiveCanvasBuild {
       shot,
       Stack(
         children: [
-          // Guides are EDITING scaffolding: playback and thumbnails
-          // never see them, and a film never does. A file does where
-          // the hand lays them over a cel (I-105), and a picture of
-          // what the canvas shows (F-547). Under the camera frame and
-          // the gizmos, which are chrome about the shot rather than
-          // about the drawing.
-          if (editing &&
-              (frame.session.cutVerbs.activeCutGuides.isNotEmpty ||
-                  frame.tool == CanvasTool.guide))
-            _guides(viewport, frame),
-          // I-213 ③: the holes left unpainted, boxed over the picture —
-          // scaffolding about finishing it, as the guides are about
-          // drawing it.
-          if (editing && session.shiageView.value.gaps)
-            _gapMarks(viewport, frame),
-
-          if (editing && frame.pathLanes.isNotEmpty)
-            _state._rowPathsOver(frame, viewport, _canvasSize),
-          if (editing) _state._cameraPath(frame, viewport),
+          _state._underTheDim(
+            session,
+            viewport,
+            shown: editing && _cameraOverlayVisible,
+            over: editing ? _underTheCamerasFrame(viewport, frame) : const [],
+          ),
           if (editing && _cameraOverlayVisible)
             _state._cameraOverlay(frame.session, viewport),
         ],
       ),
     );
   }
+
+  /// What is over the picture under the camera's frame, while the canvas is
+  /// edited on.
+  List<Widget> _underTheCamerasFrame(
+    CanvasViewport viewport,
+    _HostFrame frame,
+  ) => [
+    // Guides are EDITING scaffolding: playback and thumbnails
+    // never see them, and a film never does. A file does where
+    // the hand lays them over a cel (I-105), and a picture of
+    // what the canvas shows (F-547). Under the camera frame and
+    // the gizmos, which are chrome about the shot rather than
+    // about the drawing.
+    if (frame.session.cutVerbs.activeCutGuides.isNotEmpty ||
+        frame.tool == CanvasTool.guide)
+      _guides(viewport, frame),
+    // I-213 ③: the holes left unpainted, boxed over the picture —
+    // scaffolding about finishing it, as the guides are about
+    // drawing it.
+    if (frame.session.shiageView.value.gaps) _gapMarks(viewport, frame),
+    if (frame.pathLanes.isNotEmpty)
+      _state._rowPathsOver(frame, viewport, _canvasSize),
+    _state._cameraPath(frame, viewport),
+  ];
 
   /// [over] — what is over the picture — in the camera's frame, seen
   /// through the camera with it: the tags ride the projection, the fade

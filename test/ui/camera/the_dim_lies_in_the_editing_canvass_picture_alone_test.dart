@@ -1,9 +1,14 @@
 import 'dart:io';
+import 'dart:math' show max;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/camera/camera_frame_overlay.dart';
+import 'package:anicel/src/ui/camera/camera_path_overlay.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
     show StackedAllBut;
 import 'package:anicel/src/ui/editor_canvas_area.dart';
@@ -11,6 +16,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/session/canvas_adjust.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 
 /// 🚨THE CAMERA VIEW'S DIM IS THE EDITING CANVAS'S PICTURE'S, AND NO OTHER
@@ -28,10 +34,43 @@ void main() {
           ...parts.whereType<StackedAllBut>(),
   ];
 
+  /// What the camera's path is drawn under: the frame by its corners, and
+  /// how dark past it.
+  ({List<Offset> frame, double opacity}) onThePath(WidgetTester tester) {
+    final under = tester.widget<UnderTheCamerasDim>(
+      find.ancestor(
+        of: find.byType(CameraPathOverlay),
+        matching: find.byType(UnderTheCamerasDim),
+      ),
+    );
+    return (frame: under.frame, opacity: under.opacity);
+  }
+
+  List<Offset> frameDrawn(WidgetTester tester) {
+    final drawn = tester.widget<CameraFrameOverlay>(
+      find.byType(CameraFrameOverlay),
+    );
+    return cameraFrameCornersInViewport(
+      pose: drawn.pose,
+      cameraFrameSize: drawn.cameraFrameSize,
+      viewport: drawn.viewport,
+    );
+  }
+
   testWidgets('it lies past the camera\'s frame while the camera view is on, '
       'and in none of a run\'s pictures', (tester) async {
     final session = EditorSessionManager(
       initialProject: createDefaultProject(),
+    );
+    session.camera.setCameraKeyframeAtCurrentFrame(
+      session.camera.cameraPoseAtCurrentFrame,
+    );
+    final stood = session.camera.cameraPoseAtCurrentFrame;
+    session.selectFrameIndex(3);
+    session.camera.setCameraKeyframeAtCurrentFrame(
+      stood.copyWith(
+        center: CanvasPoint(x: stood.center.x + 200, y: stood.center.y),
+      ),
     );
     final brushTool = ValueNotifier<BrushToolState>(BrushToolState.defaults);
     final cameraView = ValueNotifier<bool>(true);
@@ -73,16 +112,22 @@ void main() {
       ),
     );
 
+    expect(onThePath(tester).opacity, 0.5);
+    expect(onThePath(tester).frame, frameDrawn(tester));
+
     cameraDim.value = 0.2;
     await tester.pump();
     expect(dims(tester).single.argb, 0x33000000);
+    expect(onThePath(tester).opacity, 0.2);
     cameraDim.value = 0;
     await tester.pump();
     expect(dims(tester), isEmpty);
+    expect(onThePath(tester).opacity, 0);
     cameraDim.value = 0.5;
     cameraView.value = false;
     await tester.pump();
     expect(dims(tester), isEmpty);
+    expect(onThePath(tester).opacity, 0);
     cameraView.value = true;
     await tester.pump();
 
@@ -93,6 +138,7 @@ void main() {
       ..show(grabbed.scaled(2, 2));
     await tester.pump();
     expect(framed(), const Size(1280, 720));
+    expect(onThePath(tester).frame, frameDrawn(tester));
     session.canvasAdjust.end();
     await tester.pump();
 
@@ -109,6 +155,88 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     session.dispose();
+  });
+
+  testWidgets('what is drawn over the picture is as dark past the frame as '
+      'the dim over it left it', (tester) async {
+    const size = Size(120, 80);
+    const frame = [
+      Offset(30, 10),
+      Offset(100, 22),
+      Offset(90, 70),
+      Offset(20, 58),
+    ];
+    const ground = ColoredBox(
+      color: Color(0xFFB0A890),
+      child: SizedBox.expand(),
+    );
+    Widget dim() => const CustomPaint(
+      painter: _Dim(frame, 0.5),
+      child: SizedBox.expand(),
+    );
+    // A picture of its own among them, as a guide's handle may be.
+    const drawn = Stack(
+      textDirection: TextDirection.ltr,
+      children: [
+        CustomPaint(painter: _Marks(), child: SizedBox.expand()),
+        RepaintBoundary(
+          child: Align(
+            alignment: Alignment.topRight,
+            child: ColoredBox(
+              color: Color(0x80F02010),
+              child: SizedBox(width: 30, height: 40),
+            ),
+          ),
+        ),
+      ],
+    );
+    Future<Uint8List> pixelsOf(List<Widget> stacked) async {
+      await tester.pumpWidget(
+        Center(
+          child: RepaintBoundary(
+            key: const ValueKey('page'),
+            child: SizedBox.fromSize(
+              size: size,
+              child: Stack(
+                textDirection: TextDirection.ltr,
+                children: stacked,
+              ),
+            ),
+          ),
+        ),
+      );
+      final page = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const ValueKey('page')),
+      );
+      return (await tester.runAsync(() async {
+        final image = await page.toImage();
+        final bytes = await image.toByteData();
+        image.dispose();
+        return bytes!.buffer.asUint8List();
+      }))!;
+    }
+
+    final over = await pixelsOf([ground, drawn, dim()]);
+    final under = await pixelsOf([
+      ground,
+      dim(),
+      const UnderTheCamerasDim(frame: frame, opacity: 0.5, child: drawn),
+    ]);
+    final undimmed = await pixelsOf([
+      ground,
+      dim(),
+      const UnderTheCamerasDim(frame: frame, opacity: 0, child: drawn),
+    ]);
+    int furthest(Uint8List a, Uint8List b) {
+      var far = 0;
+      for (var at = 0; at < a.length; at += 1) {
+        far = max(far, (a[at] - b[at]).abs());
+      }
+      return far;
+    }
+
+    expect(furthest(over, under), lessThanOrEqualTo(2));
+    expect(furthest(over, undimmed), greaterThan(60), reason: '⛔premise');
   });
 
   test('and is laid nowhere else: only the editing canvas asks for it', () {
@@ -134,4 +262,51 @@ void main() {
       ]),
     );
   });
+}
+
+/// The dim past [frame] over what is under it: what the canvas's looked like
+/// from Flutter's hands.
+class _Dim extends CustomPainter {
+  const _Dim(this.frame, this.opacity);
+
+  final List<Offset> frame;
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) => paintCameraDim(
+    canvas,
+    size,
+    Path()..addPolygon(frame, true),
+    opacity,
+  );
+
+  @override
+  bool shouldRepaint(_Dim oldDelegate) => false;
+}
+
+/// Lines across the frame and out of it, whole and sheer.
+class _Marks extends CustomPainter {
+  const _Marks();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..drawLine(
+        const Offset(4, 6),
+        const Offset(116, 74),
+        Paint()
+          ..color = const Color(0xFF3A78C8)
+          ..strokeWidth = 5,
+      )
+      ..drawLine(
+        const Offset(4, 74),
+        const Offset(116, 6),
+        Paint()
+          ..color = const Color(0x90FFFFFF)
+          ..strokeWidth = 7,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_Marks oldDelegate) => false;
 }

@@ -2470,9 +2470,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     EditorSessionManager session,
     CanvasViewport viewport,
   ) {
-    final opacity = widget.cameraViewEnabled.value
-        ? widget.cameraDimOpacity.value
-        : 0.0;
+    final opacity = _dimOpacity;
     final pose = session.camera.displayedCameraPose;
     if (opacity <= 0 || pose == null) {
       return null;
@@ -2495,6 +2493,42 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   }
 
   ({Object facts, ShownParts laid})? _dimLaid;
+
+  /// How dark the camera view's dim is now: 0 where the view is off.
+  double get _dimOpacity =>
+      widget.cameraViewEnabled.value ? widget.cameraDimOpacity.value : 0;
+
+  /// [over], what is drawn over the picture under the camera's frame, as the
+  /// dim past the frame leaves it ([UnderTheCamerasDim]) — as it is where the
+  /// frame is not [shown], or there is no pose.
+  Positioned _underTheDim(
+    EditorSessionManager session,
+    CanvasViewport viewport, {
+    required bool shown,
+    required List<Widget> over,
+  }) => Positioned.fill(
+    child: ListenableBuilder(
+      listenable: Listenable.merge([
+        session.canvasAdjust,
+        session.editingFrameCursor,
+      ]),
+      builder: (context, over) {
+        final pose = shown ? session.camera.displayedCameraPose : null;
+        return UnderTheCamerasDim(
+          frame: pose == null
+              ? const []
+              : cameraFrameCornersInViewport(
+                  pose: pose,
+                  cameraFrameSize: _cameraFrameSizeShown(session),
+                  viewport: viewport,
+                ),
+          opacity: pose == null ? 0 : _dimOpacity,
+          child: over,
+        );
+      },
+      child: Stack(children: over),
+    ),
+  );
 
   /// The camera's frame — its hairline — drawn for every row. It takes no
   /// press: on the camera row the frame's box does ([_cameraBox]), over the
