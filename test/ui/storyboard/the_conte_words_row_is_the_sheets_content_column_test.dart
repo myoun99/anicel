@@ -620,9 +620,13 @@ void main() {
         '${up ? 'runs out' : 'comes back'}, and its edge under the hand', (
       tester,
     ) async {
-      final height = ValueNotifier<double>(up ? 72 : 240);
+      final height = ValueNotifier<double>(72);
       addTearDown(height.dispose);
-      await _pumpResized(tester, height, view: 640);
+      // Room for half of the way the row goes.
+      await _pumpResized(tester, height, view: 1300);
+      final room = tester.getSize(_key('storyboard-foot-room')).height;
+      height.value = up ? 72 : 240;
+      await _pumpResized(tester, height, view: 1300 - room + 84);
       final band = _key('storyboard-frozen-foot-band');
       expect(band, up ? findsNothing : findsWidgets, reason: '⛔premise');
 
