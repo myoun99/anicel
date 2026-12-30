@@ -2,10 +2,11 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import '../../core/turns.dart';
+import '../media/codec_walk.dart';
 import '../media/colour_profile.dart' show readsTheColoursOf, startsLikeJpeg;
 import '../media/image_viewer_document.dart' show ImageViewerDocument;
 import '../media/package_picture.dart'
-    show byEngineElsePackage, engineFrameOf, packagePictureFacts;
+    show byEngineElsePackage, packagePictureFacts;
 import '../photoshop/psd_image.dart';
 import '../photoshop/psd_reader.dart' show looksLikePsdBytes;
 import 'cel_picture.dart';
@@ -151,9 +152,8 @@ Future<ImageFrames?> _readWithoutTheCodec(
 }
 
 /// The frames of [_descriptor]'s picture through the engine's codec, at its
-/// own size: one is decoded as it is asked for, those before it on the way
-/// — a frame says only what changed from the last — and let go of. From one
-/// the codec refuses on they are the app's reader's ([_byTheApp]).
+/// own size, each decoded as it is asked for ([CodecWalk]). From one the
+/// codec refuses on they are the app's reader's ([_byTheApp]).
 final class _CodecFrames implements ImageFrames {
   _CodecFrames(this._bytes, this._descriptor, this.count);
 
@@ -163,10 +163,7 @@ final class _CodecFrames implements ImageFrames {
   @override
   final int count;
 
-  ui.Codec? _codec;
-
-  /// The frame [_codec] hands out next.
-  int _next = 0;
+  late final _walk = CodecWalk(_descriptor);
 
   /// The file's first, read as it opened ([_readTheFirst]), till it is asked
   /// for or passed.
@@ -199,29 +196,14 @@ final class _CodecFrames implements ImageFrames {
   });
 
   Future<DecodedImageFrame> _decoded(int index) async {
-    if (index < _next) {
-      _codec?.dispose();
-      _codec = null;
-      _next = 0;
-    }
-    final codec = _codec ??= await _descriptor.instantiateCodec();
-    while (true) {
-      final frame = await engineFrameOf(codec);
-      _next += 1;
-      if (_next > index) {
-        return (
-          picture: EnginePicture(frame.image),
-          duration: frame.duration,
-        );
-      }
-      frame.image.dispose();
-    }
+    final frame = await _walk.at(index);
+    return (picture: EnginePicture(frame.image), duration: frame.duration);
   }
 
   @override
   void dispose() {
     _first?.picture.dispose();
-    _codec?.dispose();
+    _walk.dispose();
     _descriptor.dispose();
   }
 }
