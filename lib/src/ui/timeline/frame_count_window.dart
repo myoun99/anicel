@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../models/app_frame_count_settings.dart';
@@ -24,7 +26,8 @@ typedef FrameCountMarkPick = ({
 /// A count of frames, asked in a window and popped as frames — null when
 /// it closes without one. Every window that asks for a count of frames
 /// asks with [FrameCountField] (I-24); one that lays a mark picks it
-/// beside the count ([mark]).
+/// beside the count ([mark]), and one whose count has a floor says it
+/// ([least]).
 Future<int?> askFrameCount(
   BuildContext context,
   EditorSessionManager session, {
@@ -33,6 +36,7 @@ Future<int?> askFrameCount(
   required IconData titleIcon,
   String? field,
   int? initialCount,
+  int least = 0,
   FrameCountMarkPick? mark,
 }) => showDialog<int>(
   context: context,
@@ -42,6 +46,7 @@ Future<int?> askFrameCount(
     titleIcon: titleIcon,
     field: field,
     initialCount: initialCount,
+    least: least,
     framesPerSecond: session.projectSettings.projectFrameRate.countingBase,
     // 🗣️I-24-open-entry-Q1 (유저 2026-10-01): 「마지막에 쓴 방식으로 연다」
     // — the entry last switched to, kept as an app setting so a restart
@@ -64,6 +69,7 @@ class _FrameCountWindow extends StatefulWidget {
     required this.entry,
     required this.onEntryChanged,
     required this.initialCount,
+    required this.least,
     required this.mark,
   });
 
@@ -78,6 +84,11 @@ class _FrameCountWindow extends StatefulWidget {
   /// (I-24-open-entry: 「길이 설정도 기존 길이 띄워둔다」); null opens it
   /// showing none, which applies nothing until a number is given.
   final int? initialCount;
+
+  /// The fewest frames it pops: a number moved stops there, and one typed
+  /// short of it is that many once applied — its digits come one at a time,
+  /// and the first of a dozen is one.
+  final int least;
 
   /// The entry the window opens on.
   final FrameCountEntry entry;
@@ -95,7 +106,10 @@ class _FrameCountWindowState extends State<_FrameCountWindow> {
   late InbetweenMark? _mark = widget.mark?.picked;
   late FrameCountEntry _entry = widget.entry;
 
-  void _apply() => Navigator.of(context).pop(_count);
+  void _apply() => Navigator.of(context).pop(switch (_count) {
+    null => null,
+    final count => math.max(count, widget.least),
+  });
 
   void _pick(InbetweenMark mark) {
     setState(() => _mark = mark);
@@ -142,7 +156,8 @@ class _FrameCountWindowState extends State<_FrameCountWindow> {
           label: widget.field,
           framesPerSecond: widget.framesPerSecond,
           count: _count,
-          onChanged: (count) => setState(() => _count = count),
+          onChanged: (count) =>
+              setState(() => _count = math.max(count, widget.least)),
           initialEntry: _entry,
           onEntryChanged: _enterAs,
           beside: mark == null

@@ -617,37 +617,6 @@ class ExposureEdgeDrag implements EditorDragSession {
     );
   }
 
-  /// The strip's trailing-edge drag on [cut]'s storyboard row: the LAST
-  /// cell's comma, with the cut's length riding it (feedback #9 — the cut
-  /// block's last edge is the ROW's edge when the row exists). Joins the
-  /// ordinary exposure comma machinery, so the strip, the timeline row and
-  /// the X-sheet are one verb.
-  static ExposureEdgeDrag? beginStoryboardLastComma({
-    required EdgeDragRoles roles,
-    required ExposureBeginRoles beginRoles,
-    required Cut cut,
-  }) {
-    final row = storyboardLayerForCut(cut);
-    if (row == null) {
-      return null;
-    }
-    int? lastKey;
-    for (final entry in row.timeline.entries) {
-      if (entry.value.isDrawing && !entry.value.ghost) {
-        lastKey = entry.key;
-      }
-    }
-    if (lastKey == null) {
-      return null;
-    }
-    return beginStoryboardComma(
-      roles: roles,
-      beginRoles: beginRoles,
-      cut: cut,
-      blockStartIndex: lastKey,
-    );
-  }
-
   final EdgeDragRoles _roles;
 
   /// Which rows are track-owned and what the open cut shows of them: every

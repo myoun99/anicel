@@ -79,8 +79,8 @@ sealed class CutTrimDrag implements EditorDragSession {
   ///   used its own law where nobody grew and the cut's length gave way.
   ///   I-21 (유저 2026-09-12) retired both;
   /// - the TRAILING edge trims the duration, growth eating the following
-  ///   gap first. (A cut WITH a storyboard row never reaches this arm on
-  ///   that edge — feedback #9 sends it to the row's last comma instead.)
+  ///   gap first, and the conte's panels give from the last back
+  ///   ([panelsEndingAt]).
   static CutTrimDrag? begin({
     required EdgeDragRoles roles,
     required CutId cutId,
@@ -201,11 +201,8 @@ sealed class CutTrimDrag implements EditorDragSession {
   /// each override.
   CutLayoutPlan _plan(int cumulativeDelta);
 
-  /// The conte-row rewrite this edge owes for [planned], mid-drag. Empty on
-  /// the trailing edge: nothing on the row moves until the release, which
-  /// re-tiles it to the cut's new length.
-  List<({Layer before, Layer after})> _rowEditsForPlan(CutLayoutPlan planned) =>
-      const [];
+  /// The conte-row rewrite this edge owes for [planned], mid-drag.
+  List<({Layer before, Layer after})> _rowEditsForPlan(CutLayoutPlan planned);
 
   /// Applies the drag's cumulative frame delta as a live preview on
   /// the session's `dragPreview` (the repository is NOT touched).
@@ -299,22 +296,9 @@ sealed class CutTrimDrag implements EditorDragSession {
       for (final id in after.gaps.keys) id: _beforeGaps[id]!,
     };
 
-    // "The cut ENDS WHERE THE ROW ENDS" (see [ExposureEdgeDrag]). A drag
-    // that changes the duration without going near the row would leave a
-    // conte cut's stored row ending somewhere the cut no longer does — and
-    // the next end/comma drag, which derives the duration FROM the row end,
-    // would snap the cut back to the stale one and shove the cuts behind it.
-    //
-    // The two edges pay that debt at opposite ends of the row. A LEAD drag
-    // already decided which panel gives way, back when it knew the pointer's
-    // grip. A TRAILING one has no such record, and its last panel simply
-    // follows the new end.
-    final rowEdits = after.rowEdits.isNotEmpty
-        ? after.rowEdits
-        : _rowEditsForResizedCuts(
-            beforeDurations: scopedBeforeDurations,
-            afterDurations: after.durations,
-          );
+    // "The cut ENDS WHERE THE ROW ENDS" (see [ExposureEdgeDrag]): each edge
+    // decided which panels give way as it was dragged.
+    final rowEdits = after.rowEdits;
     final leaving = after.leaving;
     if (rowEdits.isNotEmpty || leaving != null) {
       _roles.controllers.timelineController
@@ -362,26 +346,6 @@ sealed class CutTrimDrag implements EditorDragSession {
     _roles.dragPreview.value = null;
     _band?.restore();
   }
-
-  /// The storyboard-row rewrites a duration change owes, one per resized cut
-  /// that HAS a row: the row re-tiled to the cut's new length, so its last
-  /// panel ends exactly where the cut now does.
-  ///
-  /// Empty when no resized cut has a row — the overwhelmingly common case,
-  /// and the one that keeps the plain cut-duration command as the commit.
-  List<({Layer before, Layer after})> _rowEditsForResizedCuts({
-    required Map<CutId, int> beforeDurations,
-    required Map<CutId, int> afterDurations,
-  }) => _conteRowEdits(afterDurations.keys, (cutId, row) {
-    if (beforeDurations[cutId] == afterDurations[cutId]) {
-      return null;
-    }
-    return storyboardTimelineFilledToCover(
-      timeline: row.timeline,
-      cutDuration: afterDurations[cutId]!,
-      conteStart: storyboardConteStart(row.timeline),
-    );
-  });
 
   /// The conte-row edits for [cutIds], as [rewrite] answers them — the one
   /// walk both edges make: find the cut, find its row, keep only the rows a
@@ -692,17 +656,30 @@ final class CutTrailTrimDrag extends CutTrimDrag {
   final CutId? _nextCutId;
 
   @override
+  List<({Layer before, Layer after})> _rowEditsForPlan(
+    CutLayoutPlan planned,
+  ) => _rowEdits(
+    planned.durations.keys,
+    (cut) => [
+      for (final layer in cut.layers)
+        if (layer.kind == LayerKind.storyboard) layer,
+    ],
+    (cutId, row) => conteTimelineEndingAt(
+      timeline: row.timeline,
+      before: _beforeDurations[cutId]!,
+      after: planned.durations[cutId]!,
+    ),
+  );
+
+  @override
   CutLayoutPlan _plan(int cumulativeDelta) {
-    // The trailing edge sits on the LAST panel, so its floor is the row's
-    // full extent ([minimumCutDurationFor]) — and a frame to each camera
-    // key; cuts with neither keep the plain one-frame floor.
     final trimmedCut = _roles.project.cutById(_cutId);
     final minDuration = trimmedCut == null
         ? 1
         : cutFloorIn(
             _roles.project.repository.requireProject(),
             trimmedCut,
-            minimumCutDurationFor,
+            shortestCutLengthFor,
           );
     final beforeDuration = _beforeDurations[_cutId]!;
     final newDuration = math.max(minDuration, beforeDuration + cumulativeDelta);

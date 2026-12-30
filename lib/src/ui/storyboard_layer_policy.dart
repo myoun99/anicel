@@ -599,13 +599,14 @@ List<ConteRowPiece> conteRowPieces(
         ),
 ];
 
-/// The shortest [cut] may become without leaving a storyboard drawing
-/// outside it (user's rule 2026-07-27).
+/// The shortest [cut] may become with its panels standing where they are:
+/// no storyboard drawing outside it (user's rule 2026-07-27) — what a panel's
+/// own length and a move on the conte's line stop at. ↩️The cut's own end
+/// stopped here too; it brings the panels in now ([shortestCutLengthFor]).
 ///
 /// The storyboard row lives INSIDE its cut — that is the whole basis of
-/// the conte, where a cell is a panel OF this cut. So the cut's end cannot
-/// be dragged past the last division on it: to shrink further, delete the
-/// cells first. Everything else keeps the plain one-frame floor.
+/// the conte, where a cell is a panel OF this cut. Everything else keeps
+/// the plain one-frame floor.
 ///
 /// This is the invariant's near half. The far half is that the row is born
 /// covering the cut, so the two together mean the coverage rule never has
@@ -621,6 +622,23 @@ int minimumCutDurationFor(Cut cut, {required int drawnFrameCount}) =>
       minimumCutDurationForStoryboardRows(cut.layers),
       minimumCutDurationForCamera(cut, drawnFrameCount: drawnFrameCount),
     );
+
+/// The shortest the END of [cut] may leave it: a frame to each panel of its
+/// conte, or of the row riding it that has the most — an end brought in
+/// takes them from the last back ([panelsEndingAt]) — and a frame to each
+/// of its camera's keys.
+///
+/// 🗣️F-756 (유저 2026-12-30): 「패널갯수가 3개면 각각 1코마가 최소한이니까 컷
+/// 길이를 최소한으로 … 0+3정도가 된다거나」.
+int shortestCutLengthFor(Cut cut, {required int drawnFrameCount}) => [
+  1,
+  minimumCutDurationForCamera(cut, drawnFrameCount: drawnFrameCount),
+  for (final layer in cut.layers)
+    if (layer.kind == LayerKind.storyboard)
+      layer.timeline.values
+          .where((exposure) => exposure.isDrawing && !exposure.ghost)
+          .length,
+].reduce(math.max);
 
 /// The storyboard half of [minimumCutDurationFor], read off a cut's
 /// [layers] — its conte and every row riding it, each a row that lives

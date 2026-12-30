@@ -15,10 +15,12 @@
 library;
 
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'block_run_move.dart';
 import 'cut_id.dart';
-import 'storyboard_coverage.dart' show storyboardConteStart;
+import 'storyboard_coverage.dart'
+    show storyboardConteStart, storyboardCoverageCells;
 import 'timeline_exposure.dart';
 
 /// One panel of the flattened track: which cut it belongs to, its ordinal
@@ -161,6 +163,52 @@ SplayTreeMap<int, TimelineExposure>? conteTimelineFromPanels({
     cursor += panelLengths[i];
   }
   return moved || !_sameLengths(entries, panelLengths) ? next : null;
+}
+
+/// The [lengths] of a cut's panels, in order, once the cut ends after
+/// [total] frames — the CUT's length changed, not a panel's.
+///
+/// 🗣️F-756 (유저 2026-12-30): 「컷길이 변경은 엄청 줄이면 마지막패널부터 길이
+/// 줄이기 시작해서 줄일수있는만큼 최대한 줄이도록. 패널갯수가 3개면 각각
+/// 1코마가 최소한이니까」 — the last panel gives first, down to the one frame
+/// it keeps, then the one before it. A growth is all the last one's.
+/// ↩️The cut's end was the last panel's own comma, and stopped where that
+/// panel had one frame left (유저 2026-07-27).
+List<int> panelsEndingAt(List<int> lengths, int total) {
+  final next = [...lengths];
+  var over = lengths.fold(0, (sum, length) => sum + length) - total;
+  if (over < 0) {
+    next[next.length - 1] -= over;
+  }
+  for (var i = next.length - 1; i >= 0 && over > 0; i -= 1) {
+    final given = math.min(over, next[i] - 1);
+    next[i] -= given;
+    over -= given;
+  }
+  return next;
+}
+
+/// [timeline] — the conte's row or one riding it — once its cut, [before]
+/// frames long, is [after]: its panels as [panelsEndingAt] leaves them.
+SplayTreeMap<int, TimelineExposure>? conteTimelineEndingAt({
+  required SplayTreeMap<int, TimelineExposure>? timeline,
+  required int before,
+  required int after,
+}) {
+  final panels = [
+    for (final cell in storyboardCoverageCells(
+      timeline: timeline,
+      cutDuration: before,
+      conteStart: storyboardConteStart(timeline),
+    ))
+      cell.length,
+  ];
+  return panels.isEmpty
+      ? null
+      : conteTimelineFromPanels(
+          timeline: timeline,
+          panelLengths: panelsEndingAt(panels, after),
+        );
 }
 
 bool _sameLengths(

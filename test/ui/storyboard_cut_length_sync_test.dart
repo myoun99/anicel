@@ -185,8 +185,8 @@ void main() {
   });
 
   group('the cut ends where the row ends', () {
-    test('a last-comma shrink takes the cut down with it and stops at the '
-        'last division', () {
+    test('the cut\'s end drawn in takes its panels down with it, the last '
+        'first, and stops at a frame each (F-756)', () {
       final (session, storyboardId, _, _) = scene();
       final cutId = session.activeCutId!;
 
@@ -195,8 +195,8 @@ void main() {
       session.edgeDrag.endCutEdgeDrag();
 
       final cut = session.requireActiveCut;
-      expect(rowOf(session, storyboardId), {0: 5, 5: 1});
-      expect(cut.duration, 6);
+      expect(rowOf(session, storyboardId), {0: 1, 1: 1});
+      expect(cut.duration, 2);
       expect(
         cut.duration,
         minimumCutDurationFor(

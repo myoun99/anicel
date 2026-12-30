@@ -6,13 +6,17 @@ import '../editor_session_manager.dart';
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../storyboard_layer_policy.dart'
-    show conteOwnFrameAt, storyboardLayerForCut;
+    show
+        conteOwnFrameAt,
+        cutFloorIn,
+        shortestCutLengthFor,
+        storyboardLayerForCut;
 import '../text/app_strings.dart';
 import 'frame_count_window.dart' show askFrameCount;
 
 /// [cut]'s length asked for — where its end line stands — and set there by
 /// the line's own drag (`EdgeDragVerbs.setCutLength`), [through] what goes
-/// with it.
+/// with it — no shorter than its end may leave it ([shortestCutLengthFor]).
 Future<void> askCutLength(
   BuildContext context,
   EditorSessionManager session,
@@ -23,6 +27,11 @@ Future<void> askCutLength(
     keyPrefix: 'cut-end-line',
     title: AppText.strings.cutEndLine,
     now: cut.duration,
+    least: cutFloorIn(
+      session.repository.requireProject(),
+      cut,
+      shortestCutLengthFor,
+    ),
   ));
   if (end != null) {
     through(() => session.edgeDrag.setCutLength(cut, end));
@@ -55,8 +64,9 @@ Future<void> askContePanelLength(
     keyPrefix: 'conte-panel-length',
     title: AppText.strings.contePanelLength,
     now: panel.length,
+    least: 1,
   ));
-  if (length != null && length > 0 && length != panel.length) {
+  if (length != null && length != panel.length) {
     through(
       () => session.edgeDrag.setBlockLength(
         row.id,
@@ -67,11 +77,12 @@ Future<void> askContePanelLength(
   }
 }
 
-/// The count window of a length [of] something, over what it is [now].
+/// The count window of a length [of] something, over what it is [now] and
+/// the [least] it may be.
 Future<int?> _askLength(
   BuildContext context,
   EditorSessionManager session,
-  ({String keyPrefix, String title, int now}) of,
+  ({String keyPrefix, String title, int now, int least}) of,
 ) => askFrameCount(
   context,
   session,
@@ -79,6 +90,7 @@ Future<int?> _askLength(
   title: of.title,
   titleIcon: editorActionIcon(EditorActionIds.cutEndLine)!,
   initialCount: of.now,
+  least: of.least,
 );
 
 void _alone(VoidCallback set) => set();
