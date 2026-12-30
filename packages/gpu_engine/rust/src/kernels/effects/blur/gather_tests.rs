@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use super::super::iris::{Focus, Iris};
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, wrapped};
-use super::super::{Again, Edge, GROUP, Hands, Paper, TileRect};
-use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, Passed, gather_share, lit_bytes, sums_bytes};
+use super::super::{Edge, GROUP, Hands, Paper, TileRect};
+use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, Passed, PutAgain, PutOver, gather_share, lit_bytes, sums_bytes};
 use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::Lent;
@@ -1071,7 +1071,7 @@ fn changed_in(changed: TileRect) -> impl Fn(i32, i32) -> u32 {
 }
 
 /// What a blur of `lens` over `picture` puts over [`SINCE_TILES`] of
-/// `pixel`, laid out as `put` — whole, or the tiles `again` says over what
+/// `pixel`, laid out as `put` — whole, or the pixels `again` says over what
 /// it says lies under them —, its sums in bands a binding of `room` bytes
 /// holds: as many bytes as it lays.
 fn put_over(
@@ -1079,7 +1079,7 @@ fn put_over(
     lens: &Lens,
     pixel: impl Fn(i32, i32) -> u32,
     (put, room): (Hands, u64),
-    again: Option<Again<'_>>,
+    again: Option<PutOver<'_>>,
 ) -> Option<(Lent, Vec<u8>)> {
     let Rig { engine, blur } = rig();
     let tiles = tiles(engine, SINCE_TILES, pixel);
@@ -1130,7 +1130,7 @@ fn a_blur_put_again_since_another_is_the_blur_whole() {
     let one = |x0, y0| TileRect { x0, y0, columns: 1, rows: 1 };
     for (picture, lens) in scenes {
         for changed in [one(2, 1), one(3, 0), one(-1, -1)] {
-            let Some(tiles) = LensBlur::put_again(SINCE_TILES, picture, &lens, changed) else {
+            let Some(again) = LensBlur::put_again(SINCE_TILES, picture, &lens, changed) else {
                 // A corner's change wrapped round both ways: read past
                 // every side, it is run whole.
                 let wraps = matches!(lens.paper, Some(Paper { edge: Edge::Wrap, .. }));
@@ -1147,7 +1147,7 @@ fn a_blur_put_again_since_another_is_the_blur_whole() {
                 let eight = sums_bytes([left, 0, right, 2 * lens.radius as i32 + 8])[0];
                 let banded = (sums_bytes(picture)[0] / 3).max(eight).max(put.bytes(SINCE_TILES));
                 for room in [room(engine), banded] {
-                    let again = Again { tiles, under: Some(before.buffer()) };
+                    let again = PutOver { pixels: again.pixels, under: Some(before.buffer()) };
                     let got = put_over(picture, &lens, changed_in(changed), (put, room), Some(again));
                     let (_, got) = got.unwrap_or_else(|| panic!("put again: {}", crate::testing::last_error()));
                     assert!(got == want, "{lens:?} at {changed:?} as {put:?}, room {room}: the whole's bytes");
@@ -1155,4 +1155,42 @@ fn a_blur_put_again_since_another_is_the_blur_whole() {
             }
         }
     }
+}
+
+/// 🚨WHAT IS PUT AGAIN IS WHAT THE IRIS REACHES, not the tiles it lies in
+/// (card a-stroke-under-a-lens-blur-lags-the-pen, 2026-12-31): a stroke's
+/// write waits for its lens.
+#[test]
+fn what_is_put_again_is_what_the_iris_reaches() {
+    let changed = TileRect { x0: 2, y0: 1, columns: 1, rows: 1 };
+    let again = LensBlur::put_again(SINCE_TILES, SINCE_TILES.pixels(), &lens(9.5), changed);
+    let tiles = TileRect { x0: 1, y0: 0, columns: 3, rows: 3 };
+    let pixels = [256 - 10, 128 - 10, 384 + 10, 256 + 10];
+    assert_eq!(again, Some(PutAgain { tiles, pixels }));
+}
+
+/// 🚨A BLUR RECKONED TO BE BACK WITHIN HALF A BUDGET WAITS ONCE: its sums
+/// and gathers go to the device in one batch, a soft circle's second with
+/// them — one reckoned to take longer waits for its first sums, as every
+/// blur had.
+#[test]
+fn a_small_blurs_sums_and_gathers_go_in_one_batch() {
+    let Rig { engine, blur } = rig();
+    let handed = tiles(engine, SINCE_TILES, pattern);
+    let handed = (&handed, SINCE_TILES, [Hands::Tiles; 2]);
+    let batch = |lens: &Lens, pace| {
+        let laid = blur.gathering(engine, handed, SINCE_TILES.pixels(), (lens, None), (room(engine), pace), None);
+        let laid = laid.expect("laid");
+        (laid.batches().size(), laid.pieces.len())
+    };
+    let hard = lens(9.5);
+    let [left, top, right, bottom] = SINCE_TILES.pixels();
+    let groups = u64::from(GROUP).pow(2);
+    let groups = (right - left) as u64 * (bottom - top) as u64 / groups;
+    assert_eq!(batch(&hard, chunking(&hard, groups * 2)), (2, 2), "half a budget: both at once");
+    assert_eq!(batch(&hard, chunking(&hard, groups * 2 - 1)), (1, 2), "past half a budget: the sums first");
+    let soft = Lens { softness: 0.8, ..hard };
+    assert_eq!(batch(&soft, quick()), (4, 4), "two circles, quick: all four at once");
+    // Either alone would be back within half of it.
+    assert_eq!(batch(&soft, chunking(&hard, groups * 6 / 5)), (1, 4), "their gathers reckoned together");
 }

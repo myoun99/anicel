@@ -76,8 +76,15 @@ impl Batches {
         Self { size: 1, budget }
     }
 
+    /// Batches the first of which takes `chunks`, reckoned to be back within
+    /// half a [`CHUNK_BUDGET`]: known before it goes, what a batch back that
+    /// soon tells the one after it ([`Batches::took`]).
+    pub(crate) fn beginning_with(chunks: usize) -> Self {
+        Self { size: chunks.clamp(1, MOST_IN_A_BATCH), ..Self::default() }
+    }
+
     /// How many chunks the next batch takes.
-    pub(super) fn size(&self) -> usize {
+    pub(crate) fn size(&self) -> usize {
         self.size
     }
 

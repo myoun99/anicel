@@ -27,7 +27,7 @@ mod gather_tests;
 
 use super::iris::{Focus, Iris, IrisLaid, IrisTable, reach_of};
 use super::{
-    Again, Edge, Encoded, GROUP, Hands, Held, Laid, Paper, TileRect, bands, checked, compile, encode_laid,
+    Edge, Encoded, GROUP, Hands, Held, Laid, Paper, TileRect, bands, checked, compile, encode_laid,
     fits, flat, held_words, plane, whole, words_buffer,
 };
 use crate::device::Engine;
@@ -67,6 +67,33 @@ const SUM_BYTES: u64 = 32;
 const TOTAL_BYTES: u64 = 16;
 /// A pixel's light's from one circle to the next (lit.wgsl).
 const LIT_BYTES: u64 = 16;
+
+/// How far past an iris's reach a pixel it covers may lie: a centre within
+/// 2^-10 of it is on it (iris_table.wgsl's `iris_most`).
+const ON_THE_EDGE: i32 = 1;
+
+/// What a run puts again since the one before ([`LensBlur::put_again`]):
+/// the `pixels` its iris reaches, [left, top, right, bottom), and the
+/// `tiles` they lie in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PutAgain {
+    pub(crate) tiles: TileRect,
+    pub(crate) pixels: [i32; 4],
+}
+
+/// The `pixels` alone a run gathers, [left, top, right, bottom), what it
+/// puts lying first as `under` holds it — what a run before put over the
+/// same rectangle, laid out as this one puts — or as nothing where none is.
+#[derive(Clone, Copy)]
+pub(crate) struct PutOver<'a> {
+    pub(crate) pixels: [i32; 4],
+    pub(crate) under: Option<&'a wgpu::Buffer>,
+}
+
+/// What of `pixels` lies in `within`, both [left, top, right, bottom).
+fn inside([left, top, right, bottom]: [i32; 4], within: [i32; 4]) -> [i32; 4] {
+    [left.max(within[0]), top.max(within[1]), right.min(within[2]), bottom.min(within[3])]
+}
 
 /// How a lens blur reads the light it spreads — the app's `LensLight`: its
 /// gain (0 to 100), its threshold and saturation (0 to 1), whether it reads
@@ -444,30 +471,37 @@ impl LensBlur {
     /// meanwhile go between its batches, and a wait for the GPU waits for a
     /// batch of it, not the whole blur. `then` is told there what it put —
     /// none where it failed (the last error says). Its gather puts only the
-    /// pixels of the tiles `again` says, where it says any — their rows'
-    /// sums alone summed —, the rest as it lays them ([`Self::put_again`]).
+    /// pixels `again` says, where it says any — the sums it reads alone
+    /// summed —, the rest as it lays them ([`Self::put_again`]).
     pub(crate) fn run_then(
         &self,
         engine: &Engine,
         (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         picture: [i32; 4],
         (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
-        again: Option<Again<'_>>,
+        again: Option<PutOver<'_>>,
         then: impl FnOnce(&Engine, Option<Lent>) + Send + 'static,
     ) {
         let handed = (tiles, rect, hands);
         let laid = |pace| self.gathering(engine, handed, picture, (lens, map), (room(engine), pace), again);
         match Pace::of(engine).and_then(laid) {
-            Some(gathering) => batched_then(engine, gathering, Batches::default(), then),
+            Some(gathering) => {
+                let batches = gathering.batches();
+                batched_then(engine, gathering, batches, then)
+            }
             None => then(engine, None),
         }
     }
 
-    /// Of `rect`'s tiles, those a run of `lens` over `picture` puts again
-    /// since a run of the same over the same — but for the tiles `changed`
-    /// under it: those its iris reaches from them ([`again`]), and across
-    /// the paper where its edge wraps round, of those the picture lies on.
-    /// None where that is every one: so it is run whole.
+    /// Of `rect`, what a run of `lens` over `picture` puts again since a run
+    /// of the same over the same — but for the tiles `changed` under it: the
+    /// pixels its iris reaches from them, and across the paper where its
+    /// edge wraps round, and the tiles they lie in ([`again`]), of those the
+    /// picture lies on. None where that is every tile: so it is run whole.
+    ///
+    /// ↩️Those tiles whole, till 2026-12-31 (card a-stroke-under-a-lens-blur-
+    /// lags-the-pen): at a radius of 10 sixteen of them for a stroke's four,
+    /// 3.4 times the pixels the iris reached.
     ///
     /// 🗣️관제 2026-12-19 (a-stroke-under-a-lens-blurs-the-whole-row-again):
     /// 「부분이 전체보다 싸지 않을 때는 전체로 돈다 — 그 갈림은 상수가 아니라 덮는
@@ -478,27 +512,31 @@ impl LensBlur {
     /// 20 · 50 · 100 · 150, 4.9 · 4.9 · 4.9 · 12.1% of the tiles; at 300
     /// 99 against 344, 22.7%; at the most, 497.7, 250 against 518, 36.4%):
     /// a part is run wherever it is one.
-    pub(crate) fn put_again(rect: TileRect, picture: [i32; 4], lens: &Lens, changed: TileRect) -> Option<TileRect> {
+    pub(crate) fn put_again(rect: TileRect, picture: [i32; 4], lens: &Lens, changed: TileRect) -> Option<PutAgain> {
         let lain = rect.lain_on(picture);
         let far = reach_of(lens.radius);
         let mut tiles = again(lain, Since { changed, far });
         let [left, top, right, bottom] = changed.pixels();
-        let far = far as i32;
+        let far = far as i32 + ON_THE_EDGE;
+        let mut pixels = [left - far, top - far, right + far, bottom + far];
+        let whole = lain.pixels();
         if let Some(Paper { rect: paper, edge: Edge::Wrap }) = lens.paper.filter(|_| tiles.columns > 0 && tiles.rows > 0) {
             // A pixel past one side reads the other's: what changed within
             // its reach of a side, the iris reads past the other.
             if left - far < paper[0] || right + far > paper[2] {
                 (tiles.x0, tiles.columns) = (lain.x0, lain.columns);
+                (pixels[0], pixels[2]) = (whole[0], whole[2]);
             }
             if top - far < paper[1] || bottom + far > paper[3] {
                 (tiles.y0, tiles.rows) = (lain.y0, lain.rows);
+                (pixels[1], pixels[3]) = (whole[1], whole[3]);
             }
         }
-        (tiles != lain).then_some(tiles)
+        (tiles != lain).then(|| PutAgain { tiles, pixels: inside(pixels, tiles.pixels()) })
     }
 
     /// [`Self::run_in`]'s sums and gather laid, none submitted: its gather
-    /// over the pixels of the tiles `again` says alone, where it says any.
+    /// over the pixels `again` says alone, where it says any.
     fn gathering(
         &self,
         engine: &Engine,
@@ -506,7 +544,7 @@ impl LensBlur {
         picture: [i32; 4],
         (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
         (room, pace): (u64, Pace),
-        again: Option<Again<'_>>,
+        again: Option<PutOver<'_>>,
     ) -> Option<Gathering> {
         let in_range = (0.0..=MOST_FRINGE).contains(&lens.fringe);
         let fringe = in_range.then(|| q(lens.fringe / MOST_FRINGE, 16, f64::MAX));
@@ -533,15 +571,12 @@ impl LensBlur {
         }
         let light = summed(rect, picture, lens.light)?;
         let preserves = q(lens.light.preserves, 16, f64::MAX)? as u32;
-        // The pixels its gather puts: the picture's — or those of the tiles
-        // it puts again, what it puts lying first as what is under it.
+        // The pixels its gather puts: the picture's — or those it puts again,
+        // what it puts lying first as what is under it.
         let put_bytes = hands[1].bytes(rect);
-        let put = again.map_or(picture, |again| {
-            let [l, t, r, b] = again.tiles.pixels();
-            [l.max(left), t.max(top), r.min(right), b.min(bottom)]
-        });
-        if again.is_some_and(|again| !again.tiles.lies_in(rect)) || put[0] >= put[2] || put[1] >= put[3] {
-            return fail(format!("{:?} put again put no pixel of {picture:?} in {rect:?}", again.map(|a| a.tiles)));
+        let put = again.map_or(picture, |again| inside(again.pixels, picture));
+        if again.is_some_and(|again| !rect.holds(again.pixels)) || put[0] >= put[2] || put[1] >= put[3] {
+            return fail(format!("{:?} put again put no pixel of {picture:?} in {rect:?}", again.map(|a| a.pixels)));
         }
         let under = again.and_then(|again| again.under);
         if under.is_some_and(|under| under.size() < put_bytes) {
@@ -576,7 +611,7 @@ impl LensBlur {
                 let writes = if last { hands[1].held(rect) } else { lit_over(put) };
                 // Only the paper is drawn, whatever is handed on.
                 let [l, t, r, b] = put;
-                let on_paper = [l.max(paper[0]), t.max(paper[1]), r.min(paper[2]), b.min(paper[3])];
+                let on_paper = inside([l, t, r, b], paper);
                 let drawn = if last { on_paper } else { put };
                 let far = circle.reach();
                 let sums = passed.sums(puts, at);
@@ -731,7 +766,7 @@ impl Run {
 /// circle after another; the planes their sums go in, and what one circle
 /// hands the next, held till the last has gone; the bytes the first sums lay
 /// of what the gather puts — zeroed, or copied from what lies under it
-/// ([`Again`]) —, and the submits still to go.
+/// ([`PutOver`]) —, and the submits still to go.
 struct Gathering {
     sums: LensSums,
     gather: wgpu::ComputePipeline,
@@ -749,6 +784,27 @@ struct Gathering {
 enum Piece {
     Sums(usize),
     Gather { run: usize, first: [u32; 2], size: [u32; 2] },
+}
+
+impl Gathering {
+    /// How its submits go to the device: every one at once where its
+    /// gathers together are reckoned to be back within half a chunk's
+    /// budget, else its first sums alone, and twice as many each time.
+    ///
+    /// 🔬A stroke's write under a lens waits for nothing else (card a-stroke-
+    /// under-a-lens-blur-lags-the-pen, the Surface, 2026-12-31: at a radius
+    /// of 10, 15.1 ms from its first round to its second, 0.2 to record
+    /// one), and it waited twice: for its sums, then for its gather.
+    fn batches(&self) -> Batches {
+        let share = |run: &Run| {
+            let (across, down) = run.groups();
+            (u64::from(across) * u64::from(down)) as f64 / run.most as f64
+        };
+        if self.runs.iter().map(share).sum::<f64>() * 2.0 > 1.0 {
+            return Batches::default();
+        }
+        Batches::beginning_with(self.pieces.len())
+    }
 }
 
 impl Chunked for Gathering {
