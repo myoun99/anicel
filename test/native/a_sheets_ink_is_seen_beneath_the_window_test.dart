@@ -299,6 +299,10 @@ void main() {
       }
       await twice('the sheet scrolled');
 
+      // The window on a screen of finer pixels, the sheet standing as it did.
+      tester.view.devicePixelRatio = 1.25;
+      await twice('pixels of another size');
+
       await pen.removePointer();
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
