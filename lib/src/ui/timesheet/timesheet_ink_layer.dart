@@ -43,23 +43,17 @@ List<SheetInkWindow> timesheetInkWindows({
     ),
 ];
 
-/// The windows of the pages a [box] of the panel shows through [viewport]
-/// — the pages off it keep their ink on their surfaces, with no window to
-/// draw through or show it by: every page's would be a brush view and a
-/// screen each. Off it but within [spares] of its edge, too: a screen is up
-/// before its page is seen ([LiveCelScreen.spares]).
+/// The windows of the pages [shown] of the paper lies on — the pages off it
+/// keep their ink on their surfaces, with no window to draw through or show
+/// it by: every page's would be a brush view and a screen each.
 List<SheetInkWindow> timesheetInkWindowsOn({
   required TimesheetDocumentLayout layout,
   required CutId cutId,
-  required CanvasViewport viewport,
-  required Size box,
-  double spares = 0,
+  required Rect shown,
 }) => timesheetInkWindows(
   layout: layout,
   cutId: cutId,
-  pages: layout.pageStack.pagesMeeting(
-    canvasRectShown(viewport, box).inflate(spares / viewport.zoom),
-  ),
+  pages: layout.pageStack.pagesMeeting(shown),
 );
 
 /// The sheet's ink as it shows, the brush on or off ([SheetInkScreens]):
@@ -99,9 +93,12 @@ class TimesheetInkScreens extends StatelessWidget {
       windows: timesheetInkWindowsOn(
         layout: layout,
         cutId: cutId,
-        viewport: views.live,
-        box: box.biggest,
-        spares: LiveCelScreen.spares(EffectiveDevicePixelRatio.of(context)),
+        // As far past the panel's edge as a screen is up: a page laid only
+        // once it is seen brings its ink up a frame after it.
+        shown: canvasRectShown(views.live, box.biggest).inflate(
+          LiveCelScreen.spares(EffectiveDevicePixelRatio.of(context)) /
+              views.live.zoom,
+        ),
       ),
       keyPrefix: 'timesheet',
       views: views,
@@ -174,8 +171,7 @@ class TimesheetInkLayer extends StatelessWidget {
     final windows = timesheetInkWindowsOn(
       layout: layout,
       cutId: cutId,
-      viewport: viewport,
-      box: box,
+      shown: canvasRectShown(viewport, box),
     );
     return SheetInkLayer(
       windows: windows,
