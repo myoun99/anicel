@@ -73,6 +73,14 @@ String projectDisplayName(String path) {
       : file;
 }
 
+/// v48 (2027-01-01, card a-file-that-kept-a-deleted-rows-pictures-offers-
+/// them-back): nothing is written another way. The number says who wrote the
+/// file: a build that hands a row's pictures on to the rows linked with it as
+/// it is deleted. One before left those rows empty, the pictures in the file
+/// under the deleted row's name — and nothing else in the file tells that
+/// from a row emptied on purpose. The file's bones stay v41's
+/// ([anicelReadableFromFormatVersion]), and a v47 file opens here unchanged.
+///
 /// v47 (2026-12-30, card a-cel-holds-layers-of-its-own — 유저 2026-12-29:
 /// 「셀안에 별개로 레이어 두자는것도 직관적이고 마음에들어」): a cel says the
 /// layers it holds (`inner`, `CelLayers.toJson`) where they are not the one
@@ -716,7 +724,7 @@ String projectDisplayName(String path) {
 /// is DELETED (R20-E3) and the v2 raw-cel reader retired with the format
 /// bump: no production file of either version exists (user-confirmed);
 /// legacy entries are simply ignored.
-const int anicelFormatVersion = 47;
+const int anicelFormatVersion = 48;
 
 /// The oldest format this build reads. A file below it is turned away at
 /// the door, by its number ([decodeAnicelProjectDocument]).
