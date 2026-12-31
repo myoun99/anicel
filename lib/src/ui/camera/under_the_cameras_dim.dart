@@ -4,7 +4,7 @@ import 'package:flutter/rendering.dart';
 
 /// What the app draws over the canvas's picture under the camera's frame —
 /// the guides, the gaps' marks, the paths — stands under the camera view's
-/// dim, which is laid under it, in the picture (`cameraDim`): each of its
+/// dim where that is laid under it, in the picture (`cameraDim`): each of its
 /// painters is [SeenThroughTheDim], so what of it lies past the camera's frame
 /// is as dark as the picture there.
 ///

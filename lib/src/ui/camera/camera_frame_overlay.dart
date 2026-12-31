@@ -14,7 +14,7 @@ import '../../services/camera_frame_corners.dart'
 import '../repaint_props.dart';
 import '../canvas/canvas_viewport_offset.dart';
 import '../canvas/canvas_layer_stack_view.dart'
-    show ScreenStackPart, StackedAllBut, StackedFloor;
+    show ScreenStackPart, StackedAllBut;
 import '../canvas/row_transform_box.dart';
 
 /// The camera pose's center in viewport (screen) coordinates.
@@ -56,9 +56,8 @@ List<Offset> cameraFrameCornersInViewport({
   ];
 }
 
-/// The camera's frame drawn over the canvas: its silhouette's outline and the
-/// cross in its middle. The dim outside it is the canvas's own picture's
-/// ([cameraDim]).
+/// The TVPaint-style camera view drawn over the canvas: everything outside
+/// the camera frame is dimmed and the frame silhouette gets an outline.
 ///
 /// It only DRAWS. On the camera row the frame is grabbed through the box
 /// every row's transform wears (F-222 ③, `RowTransformBox`): the inside
@@ -77,6 +76,7 @@ class CameraFrameOverlay extends StatelessWidget {
     required this.pose,
     required this.cameraFrameSize,
     required this.viewport,
+    required this.dimOpacity,
   });
 
   /// The app's accent, like every other thing on screen that says "this is
@@ -107,6 +107,9 @@ class CameraFrameOverlay extends StatelessWidget {
 
   final CanvasViewport viewport;
 
+  /// 0 = no dim, 1 = fully black outside the camera frame.
+  final double dimOpacity;
+
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: CustomPaint(
@@ -115,6 +118,7 @@ class CameraFrameOverlay extends StatelessWidget {
         pose: pose,
         cameraFrameSize: cameraFrameSize,
         viewport: viewport,
+        dimOpacity: dimOpacity,
         outlineColor: CameraFrameOverlay.outlineColor,
       ),
       // A bare CustomPaint sizes to zero under loose constraints; the frame
@@ -203,24 +207,26 @@ class CameraFrameBox extends StatelessWidget {
   }
 }
 
+/// The camera's frame the camera view's dim lies round, and how dark it is.
+typedef CameraDimAt = ({CameraPose pose, CanvasSize size, double opacity});
+
 /// The camera view's dim on the canvas's own screen, the last of what lies
-/// over its picture: black at [opacity] over all of it but the camera's frame
-/// at [pose].
+/// over its picture: black over all of it but the camera's frame, as [at]
+/// says.
 ///
-/// 🚨IN THE PICTURE, NOT A PAINTER OVER IT (card
-/// the-tablets-have-a-screen-beneath-too, 2026-12-30): where the picture is
-/// seen beneath the window so is the app's cursor over it, and what Flutter
-/// lays there lies over both — 🔬past the camera's frame the cursor stood at
-/// half its light (검증/맥, iPad and Mac). As the floor is
-/// ([StackedFloor]), it is laid by one code wherever the picture is shown.
-List<ScreenStackPart> cameraDim({
-  required CameraPose pose,
-  required CanvasSize cameraFrameSize,
+/// 🚨IN THE PICTURE WHERE THAT IS SEEN BENEATH THE WINDOW, and there alone
+/// (card the-tablets-have-a-screen-beneath-too, 2026-12-30): the app's cursor
+/// is over that picture and under what Flutter lays there — 🔬past the
+/// camera's frame it stood at half its light (검증/맥, iPad and Mac). Over any
+/// other picture of the canvas's Flutter lays the dim ([paintCameraDim]) with
+/// the frame it lies round (`FramePictureView.overBeneath`).
+List<ScreenStackPart> cameraDim(
+  CameraDimAt at, {
   required CanvasViewport viewport,
-  required double opacity,
 }) {
+  final (:pose, :size, :opacity) = at;
   final [topLeft, topRight, bottomRight, bottomLeft] =
-      cameraFrameCornersInCanvas(pose: pose, cameraFrameSize: cameraFrameSize);
+      cameraFrameCornersInCanvas(pose: pose, cameraFrameSize: size);
   return [
     StackedAllBut(
       (topLeft, topRight, bottomRight, bottomLeft),
@@ -231,8 +237,8 @@ List<ScreenStackPart> cameraDim({
   ];
 }
 
-/// The camera view's dim laid by Flutter, a file's picture's: all of [size]
-/// outside [framePath], black at [dimOpacity], and nothing past [size].
+/// The camera view's dim: all of [size] outside [framePath], black at
+/// [dimOpacity], and nothing past [size].
 ///
 /// 🚨THE FRAME TAKEN OUT OF [size], not the two laid even-odd: where the
 /// camera sees past the canvas, even-odd paints that too. The canvas cuts
@@ -262,12 +268,14 @@ class CameraFramePainter extends CustomPainter with RepaintOnProps {
     required this.pose,
     required this.cameraFrameSize,
     required this.viewport,
+    required this.dimOpacity,
     required this.outlineColor,
   });
 
   final CameraPose pose;
   final CanvasSize cameraFrameSize;
   final CanvasViewport viewport;
+  final double dimOpacity;
   final Color outlineColor;
 
   /// The camera frame's corners in viewport (screen) coordinates:
@@ -285,6 +293,10 @@ class CameraFramePainter extends CustomPainter with RepaintOnProps {
     canvas.clipRect(Offset.zero & size);
     final corners = frameCornersInViewport();
     final framePath = Path()..addPolygon(corners, true);
+
+    if (dimOpacity > 0) {
+      paintCameraDim(canvas, size, framePath, dimOpacity);
+    }
 
     // ONE hairline, and that is the whole silhouette (user, 2026-08-08).
     // It used to be a 2px cyan box — heavy over artwork, and the only
@@ -311,5 +323,6 @@ class CameraFramePainter extends CustomPainter with RepaintOnProps {
   }
 
   @override
-  Object get props => (pose, cameraFrameSize, viewport, outlineColor);
+  Object get props =>
+      (pose, cameraFrameSize, viewport, dimOpacity, outlineColor);
 }

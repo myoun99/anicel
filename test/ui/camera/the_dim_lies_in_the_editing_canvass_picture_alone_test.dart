@@ -5,6 +5,7 @@ import 'dart:typed_data' show Uint8List;
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/camera/camera_frame_overlay.dart';
@@ -12,6 +13,7 @@ import 'package:anicel/src/ui/camera/camera_path_overlay.dart';
 import 'package:anicel/src/ui/camera/under_the_cameras_dim.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
     show StackedAllBut;
+import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
@@ -20,20 +22,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 
-/// 🚨THE CAMERA VIEW'S DIM IS THE EDITING CANVAS'S PICTURE'S, AND NO OTHER
-/// PICTURE'S (card the-tablets-have-a-screen-beneath-too, 관제 2026-12-30:
+/// 🚨THE CAMERA VIEW'S DIM IS THE EDITING CANVAS'S, AND IN NO OTHER PICTURE
+/// (card the-tablets-have-a-screen-beneath-too, 관제 2026-12-30:
 /// 「내보내기 · 재생 · 썸네일 · 콘티의 그림에는 이 막이 절대 들어가지 않는 것을
-/// 시험으로 못 박기」) — the last of what lies over it, past the camera's
-/// frame as it is shown.
+/// 시험으로 못 박기」), past the camera's frame as it is shown: in the picture
+/// where that is seen beneath the window, and else the app's to lay over it.
 void main() {
   List<StackedAllBut> dims(WidgetTester tester) => [
     for (final view in tester.widgetList<FramePictureView>(
       find.byType(FramePictureView, skipOffstage: false),
     ))
-      for (final over in view.over)
-        if (over case ShownParts(:final parts))
-          ...parts.whereType<StackedAllBut>(),
+      ...?view.overBeneath?.parts.whereType<StackedAllBut>(),
   ];
+
+  /// How dark the app itself lays it.
+  double laidOver(WidgetTester tester) => tester
+      .widget<CameraFrameOverlay>(find.byType(CameraFrameOverlay))
+      .dimOpacity;
 
   /// What the camera's path is drawn under: the frame by its corners, and
   /// how dark past it.
@@ -101,34 +106,40 @@ void main() {
     final project = session.camera.cameraFrameSize;
     expect(dims(tester).single.argb, 0x80000000);
     expect(framed(), Size(project.width.toDouble(), project.height.toDouble()));
-    expect(
-      tester
-          .widget<FramePictureView>(find.byType(FramePictureView).first)
-          .over
-          .last,
-      isA<ShownParts>().having(
-        (over) => over.parts.single,
-        'the last over it',
-        isA<StackedAllBut>(),
-      ),
-    );
 
+    // The app's to lay, over the picture and the paths alike.
+    expect(laidOver(tester), 0.5);
+    expect(onThePath(tester).opacity, 0);
+
+    // A picture up that holds it.
+    final up = PictureUpViewScope.maybeOf(
+      tester.element(find.byType(CameraFrameOverlay)),
+    )!;
+    var held = _HoldsIt((
+      pose: session.camera.displayedCameraPose!,
+      size: project,
+      opacity: 0.5,
+    ));
+    up.carriedBy(held);
+    await tester.pump();
+    expect(laidOver(tester), 0);
     expect(onThePath(tester).opacity, 0.5);
     expect(onThePath(tester).frame, frameDrawn(tester));
+    up.letGoOf(held);
 
     cameraDim.value = 0.2;
     await tester.pump();
     expect(dims(tester).single.argb, 0x33000000);
-    expect(onThePath(tester).opacity, 0.2);
+    expect(laidOver(tester), 0.2);
     cameraDim.value = 0;
     await tester.pump();
     expect(dims(tester), isEmpty);
-    expect(onThePath(tester).opacity, 0);
+    expect(laidOver(tester), 0);
     cameraDim.value = 0.5;
     cameraView.value = false;
     await tester.pump();
     expect(dims(tester), isEmpty);
-    expect(onThePath(tester).opacity, 0);
+    expect(find.byType(CameraFrameOverlay), findsNothing);
     cameraView.value = true;
     await tester.pump();
 
@@ -139,7 +150,36 @@ void main() {
       ..show(grabbed.scaled(2, 2));
     await tester.pump();
     expect(framed(), const Size(1280, 720));
+    Size drawnAt() {
+      final CanvasSize(:width, :height) = tester
+          .widget<CameraFrameOverlay>(find.byType(CameraFrameOverlay))
+          .cameraFrameSize;
+      return Size(width.toDouble(), height.toDouble());
+    }
+
+    expect(drawnAt(), const Size(1280, 720));
+    // One up that holds it round another frame yet: the outline is at that
+    // one, with it.
+    held = _HoldsIt((
+      pose: session.camera.displayedCameraPose!,
+      size: grabbed.size,
+      opacity: 0.3,
+    ));
+    up.carriedBy(held);
+    await tester.pump();
+    expect(drawnAt(), const Size(640, 360));
+    expect(laidOver(tester), 0);
+    expect(onThePath(tester).opacity, 0.3);
     expect(onThePath(tester).frame, frameDrawn(tester));
+    // There with it where the camera view was turned off since.
+    cameraView.value = false;
+    await tester.pump();
+    expect(drawnAt(), const Size(640, 360));
+    cameraView.value = true;
+    up.letGoOf(held);
+    await tester.pump();
+    expect(drawnAt(), const Size(1280, 720));
+    expect(laidOver(tester), 0.5);
     session.canvasAdjust.end();
     await tester.pump();
 
@@ -302,6 +342,17 @@ void main() {
       ]),
     );
   });
+}
+
+/// A picture that holds the dim round a frame, beneath the window.
+final class _HoldsIt implements StandingPicture {
+  const _HoldsIt(this.heldBeneath);
+
+  @override
+  final CameraDimAt heldBeneath;
+
+  @override
+  CanvasViewport standingFor(CanvasViewport now) => now;
 }
 
 /// The dim past [frame] over what is under it: what the canvas's looked like

@@ -54,6 +54,7 @@ void main() {
                   center: CanvasPoint(x: 400, y: 300),
                   rotationDegrees: rotationDegrees,
                 ),
+                size: frame,
                 viewport: CanvasViewport(),
                 pasteboard: canvas.pasteboardAt(PasteboardReach.whole),
                 onLand: () => landed += 1,

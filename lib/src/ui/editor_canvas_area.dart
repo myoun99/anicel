@@ -65,6 +65,7 @@ import 'brush/canvas_selection_commands.dart';
 import 'brush/cel_text_commands.dart';
 import 'brush/text_tool_options.dart';
 import 'brush/transform_tool_options.dart';
+import 'canvas/picture_up_view.dart' show PictureUpViewScope;
 import 'canvas/presses_wait_for_the_frame.dart';
 import 'canvas/stage_planes_painter.dart'
     show
@@ -2198,9 +2199,9 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     // The box follows the frame along its animated pose, as the frame does.
     return _atTheCameraPose(
       session,
-      (pose) => CameraFrameBox(
+      (pose, size) => CameraFrameBox(
         pose: pose,
-        cameraFrameSize: session.camera.cameraFrameSize,
+        cameraFrameSize: size,
         pasteboard: session.pasteboardOf(canvasSize),
         viewport: viewport,
         onCancelled: session.laneVerbs.endLaneEditPreview,
@@ -2347,10 +2348,11 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
           ? const SizedBox.shrink()
           : ListenableBuilder(
               listenable: frame.session.canvasAdjust,
-              builder: (context, _) => _atTheCameraPose(frame.session, (pose) {
-                final path = frame.session.camera.activeCutCameraPath(
-                  _cameraFrameSizeShown(frame.session),
-                );
+              builder: (context, _) => _atTheCameraPose(frame.session, (
+                pose,
+                size,
+              ) {
+                final path = frame.session.camera.activeCutCameraPath(size);
                 final cut = frame.session.activeCutOrNull;
                 return path == null || cut == null
                     ? const SizedBox.shrink()
@@ -2433,12 +2435,12 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   }
 
   /// The dim outside the camera's frame, laid last over the canvas's picture
-  /// on its screen ([cameraDim]) — none where the camera view is off: it
+  /// where that is seen beneath the window ([cameraDim],
+  /// [FramePictureView.overBeneath]) — none where the camera view is off: it
   /// belongs to that, and plain manipulation keeps the artwork undimmed. At
-  /// the pose and the size [_cameraOverlay] draws the frame at.
-  ///
-  /// The one kept while what it is laid from stays, as [_laidWith]'s is.
-  ShownParts? _dimPastTheCamera(
+  /// the pose and the size [_cameraOverlay] draws the frame at, which draws
+  /// the dim over any other of its pictures.
+  OverBeneath? _dimPastTheCamera(
     EditorSessionManager session,
     CanvasViewport viewport,
   ) {
@@ -2447,66 +2449,32 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     if (opacity <= 0 || pose == null) {
       return null;
     }
-    final size = _cameraFrameSizeShown(session);
-    final facts = (pose, size, viewport, opacity);
-    if (_dimLaid case final kept? when kept.facts == facts) {
-      return kept.laid;
-    }
-    final laid = ShownParts(
-      cameraDim(
-        pose: pose,
-        cameraFrameSize: size,
-        viewport: viewport,
-        opacity: opacity,
-      ),
+    final at = (
+      pose: pose,
+      size: _cameraFrameSizeShown(session),
+      opacity: opacity,
     );
-    _dimLaid = (facts: facts, laid: laid);
-    return laid;
+    return OverBeneath(cameraDim(at, viewport: viewport), says: at);
   }
 
-  ({Object facts, ShownParts laid})? _dimLaid;
+  /// The dim the canvas's picture up holds, and round which frame
+  /// ([PictureUpView.heldBeneath]) — null where it holds none, and the app
+  /// draws it.
+  static CameraDimAt? _dimHeld(BuildContext context) =>
+      switch (PictureUpViewScope.maybeOf(context)?.heldBeneath) {
+        final CameraDimAt held => held,
+        _ => null,
+      };
 
   /// How dark the camera view's dim is now: 0 where the view is off.
   double get _dimOpacity =>
       widget.cameraViewEnabled.value ? widget.cameraDimOpacity.value : 0;
 
-  /// [over], what is drawn over the picture under the camera's frame, as the
-  /// dim past the frame leaves it ([UnderTheCamerasDim]) — as it is where the
-  /// frame is not [shown], or there is no pose.
-  Positioned _underTheDim(
-    EditorSessionManager session,
-    CanvasViewport viewport, {
-    required bool shown,
-    required List<Widget> over,
-  }) => Positioned.fill(
-    child: ListenableBuilder(
-      listenable: Listenable.merge([
-        session.canvasAdjust,
-        session.editingFrameCursor,
-      ]),
-      builder: (context, over) {
-        final pose = shown ? session.camera.displayedCameraPose : null;
-        return UnderTheCamerasDim(
-          frame: pose == null
-              ? const []
-              : cameraFrameCornersInViewport(
-                  pose: pose,
-                  cameraFrameSize: _cameraFrameSizeShown(session),
-                  viewport: viewport,
-                ),
-          opacity: pose == null ? 0 : _dimOpacity,
-          child: over!,
-        );
-      },
-      child: Stack(children: over),
-    ),
-  );
-
-  /// The camera's frame — its hairline — drawn for every row. It takes no
+  /// The camera's frame — the dim outside it, where the picture under it holds
+  /// none ([_dimHeld]), and its hairline — drawn for every row. It takes no
   /// press: on the camera row the frame's box does ([_cameraBox]), over the
   /// tools. While its size is adjusted on the canvas (I-80) it is the size
-  /// being dragged, so the dim ([_dimPastTheCamera]) and the box stand on one
-  /// frame.
+  /// being dragged, so the dim and the box stand on one frame.
   Positioned _cameraOverlay(
     EditorSessionManager session,
     CanvasViewport viewport,
@@ -2516,19 +2484,22 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         listenable: session.canvasAdjust,
         builder: (context, _) => _atTheCameraPose(
           session,
-          (pose) => CameraFrameOverlay(
+          (pose, size) => CameraFrameOverlay(
             pose: pose,
-            cameraFrameSize: _cameraFrameSizeShown(session),
+            cameraFrameSize: size,
             viewport: viewport,
+            dimOpacity: _dimHeld(context) == null ? _dimOpacity : 0,
           ),
         ),
       ),
     );
   }
 
-  /// [build] at the camera's pose as the canvas shows it, again whenever the
-  /// pose moves — and nothing where there is no pose: under the cursor is a
-  /// gap. The camera's frame, its box and its path (I-89 ④) all stand on it.
+  /// [build] at the camera's pose and its frame's size as the canvas shows
+  /// them, again whenever the pose moves — and nothing where there is no pose:
+  /// under the cursor is a gap. The camera's frame, its box and its path
+  /// (I-89 ④) all stand on it: where the picture up holds the dim round a
+  /// frame ([_dimHeld]), on that one.
   ///
   /// The cursor subscription keeps the frame gliding along its animated
   /// pose during scrubs (and after committed seeks) without any wider
@@ -2543,12 +2514,15 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// where there is no pose to move.
   Widget _atTheCameraPose(
     EditorSessionManager session,
-    Widget Function(CameraPose pose) build,
+    Widget Function(CameraPose pose, CanvasSize size) build,
   ) => ListenableBuilder(
     listenable: session.editingFrameCursor,
     builder: (context, _) {
-      final pose = session.camera.displayedCameraPose;
-      return pose == null ? const SizedBox.shrink() : build(pose);
+      final held = _dimHeld(context);
+      final pose = held?.pose ?? session.camera.displayedCameraPose;
+      return pose == null
+          ? const SizedBox.shrink()
+          : build(pose, held?.size ?? _cameraFrameSizeShown(session));
     },
   );
 

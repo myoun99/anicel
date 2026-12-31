@@ -332,9 +332,8 @@ final class EngineStackScreen {
   /// each screen's frame as of a lay, each through a camera, the stack of
   /// the same shape — and serves a show whose every
   /// camera is its own moved by the same whole texels; the texels drawn
-  /// again are those that read a tile any of its screens made again since,
-  /// and those the outline of a [StackedAllBut] went over on its way from
-  /// where it lay ([_wentOver]). A stroke on a frame an O.L shows draws its dabs' tiles, not the
+  /// again are those that read a tile any of its screens made again since.
+  /// A stroke on a frame an O.L shows draws its dabs' tiles, not the
   /// screen. ⚠️A checker lies in the target's own cells ([StackChecker]):
   /// a stack that lays one is moved by nothing — what a pan moves of it
   /// would be the cells moved.
@@ -571,7 +570,6 @@ typedef _ShownOn = ({
   List<_ScreenAt> screens,
   List<_Through> carried,
   Object shape,
-  List<_Corners> cuts,
   (int, int, int, int) held,
 });
 
@@ -760,11 +758,6 @@ final class _Stacked {
   /// and paint off its camera's corner texel ([_Through.at]).
   final List<Object> _shape = [];
 
-  /// Where each [StackedAllBut] of it is cut, off its camera's corner texel,
-  /// in the order they are laid: apart from [_shape], for a stack cut
-  /// elsewhere is the one held but where the outline went ([_wentOver]).
-  final List<_Landed> _cuts = [];
-
   /// Whether a part lies in the target's own cells ([StackChecker]).
   bool _anchored = false;
 
@@ -805,8 +798,7 @@ final class _Stacked {
         ):
           final at = _cornersOn(corners, viewport, landing);
           _steps.add(GpuShowAllBut(at.corners, gpuColourOf(argb)));
-          _cuts.add(at);
-          _shape.add((#allBut, argb));
+          _shape.add((#allBut, argb, at.shape));
         case StackedGroup(:final parts, :final opacity, :final within):
           _steps.add(const GpuShowOpen());
           _shape.add(#open);
@@ -868,7 +860,9 @@ final class _Stacked {
         _shape.add((#colour, at.shape, argb));
       case StackChecker(:final light, :final dark, :final cell):
         _anchored = true;
-        _shape.add((#checker, at.shape, light, dark, cell));
+        // From where the view's corner stands: a view made smaller may keep
+        // every camera on its texel, and its cells begin elsewhere.
+        _shape.add((#checker, at.shape, light, dark, cell, corner));
     }
   }
 
@@ -976,13 +970,7 @@ final class _Stacked {
   /// What a target holding the stack over its texels [held] is told
   /// ([GpuSurface.kept]).
   _ShownOn keptAs((int, int, int, int) held) =>
-      (
-        screens: _screens,
-        carried: _carried,
-        shape: _told,
-        cuts: [for (final cut in _cuts) cut.shape],
-        held: held,
-      );
+      (screens: _screens, carried: _carried, shape: _told, held: held);
 
   /// The stack's shape ([_shape]), laid.
   late final _ShapeOf _told = _ShapeOf([_anchored, ..._shape]);
@@ -999,8 +987,8 @@ final class _Stacked {
   /// unless one of the two holds this stack through these cameras or
   /// their own panned. Through these cameras, the texels that read a tile
   /// made again since, or held otherwise by a screen shown in the place of
-  /// the one held ([_shownOtherwise]), or that an outline went over
-  /// ([_wentOver]), within what that one holds — no more held then. Panned, what it does not hold once moved ([_outside])
+  /// the one held ([_shownOtherwise]), within what that one holds — no
+  /// more held then. Panned, what it does not hold once moved ([_outside])
   /// — what a pan uncovers, and what a show through another camera left of
   /// it — and those that read such a tile: all of it held then.
   /// Nothing drawn where none of these is.
@@ -1054,7 +1042,7 @@ final class _Stacked {
   _showFrom(
     ({
       (int, int) by,
-      List<(int, int, int, int)> changed,
+      (int, int, int, int)? changed,
       (int, int, int, int) held,
     })
     serving, {
@@ -1071,29 +1059,21 @@ final class _Stacked {
     );
     if (dx == 0 && dy == 0) {
       // Through the cameras as they stand: what changed, where it is held.
+      final within = changed == null ? null : _within(changed, stillHeld);
       return (
         moved: still ? null : by,
         lent: lent,
-        drawn: _noMoreThan(stillHeld, [
-          for (final texels in changed)
-            if (_within(texels, stillHeld) case (
-              final fromX,
-              final fromY,
-              final toX,
-              final toY,
-            ) when fromX < toX)
-              (fromX, fromY, toX, toY),
-        ]),
+        drawn: [
+          if (within case (final fromX, _, final toX, _) when fromX < toX)
+            within,
+        ],
         held: stillHeld,
       );
     }
     return (
       moved: by,
       lent: lent,
-      drawn: _noMoreThan(
-        (0, 0, columns, rows),
-        [..._outside(stillHeld, size), ...changed],
-      ),
+      drawn: [..._outside(stillHeld, size), ?changed],
       held: (0, 0, columns, rows),
     );
   }
@@ -1102,15 +1082,15 @@ final class _Stacked {
   /// this stack's show with: the whole texels every camera of it moves by
   /// to this one's ([_movedBy]) — one for them all —, the texels that read
   /// a tile any of its screens shows otherwise than the one that target
-  /// holds in its place ([_shownOtherwise]) and those an outline went over
-  /// ([_wentOver]), none where nothing changed, and the texels it holds — null where it serves none: nothing known of it,
+  /// holds in its place ([_shownOtherwise]), null where none does, and the
+  /// texels it holds — null where it serves none: nothing known of it,
   /// another stack, a camera that is not its own panned by those texels,
   /// one panned off the target, a screen behind by more lays than are kept
   /// apart, one the engine does not tell apart from the one held in its
   /// place, or a pan of what lies in the target's own cells.
   ({
     (int, int) by,
-    List<(int, int, int, int)> changed,
+    (int, int, int, int)? changed,
     (int, int, int, int) held,
   })?
   _serving(Object? kept) {
@@ -1162,56 +1142,7 @@ final class _Stacked {
       }
       changed = changed == null ? texels : _round(changed, texels);
     }
-    return (
-      by: by!,
-      changed: [
-        ?changed,
-        for (final (i, now) in _cuts.indexed)
-          for (final texels in _wentOver(kept.cuts[i], now))
-            if (_within(texels, (0, 0, columns, rows)) case (
-              final fromX,
-              final fromY,
-              final toX,
-              final toY,
-            ) when fromX < toX)
-              (fromX, fromY, toX, toY),
-      ],
-      held: kept.held,
-    );
-  }
-}
-
-/// The texels a quadrilateral's outline goes over from [was] to where [now]
-/// lies, both off [now]'s camera's corner texel: a box to a side, round that
-/// side in both places and a texel past it, for a texel a side cuts in part —
-/// none for a side that lies where it did.
-///
-/// 🚨WHAT IS DIFFERENT IS WITHIN THESE: a texel in one of the two and not in
-/// the other was gone over as the corners went straight from there to here,
-/// by a side of it, and each side stays between its two places.
-///
-/// 🔬A camera's frame dragged under the camera view drew the whole canvas
-/// again at each step, for the dim past the frame is in the canvas's picture:
-/// 5.6 s of the GPU in a drag of 6, 3.1 with the dim a painter's over it
-/// (Surface Pro 11, 검증/서피스 2026-12-31, card
-/// the-tablets-have-a-screen-beneath-too).
-Iterable<(int, int, int, int)> _wentOver(_Corners was, _Landed now) sync* {
-  final (atX, atY) = now.at;
-  List<(int, int)> of(_Corners four) => [four.$1, four.$2, four.$3, four.$4];
-  final (from, to) = (of(was), of(now.shape));
-  for (var i = 0; i < 4; i += 1) {
-    final next = (i + 1) % 4;
-    if (from[i] == to[i] && from[next] == to[next]) {
-      continue;
-    }
-    final four = [from[i], from[next], to[i], to[next]];
-    final (xs, ys) = (four.map((at) => at.$1), four.map((at) => at.$2));
-    yield (
-      floorDiv(xs.reduce(math.min), 256) - 1 + atX,
-      floorDiv(ys.reduce(math.min), 256) - 1 + atY,
-      floorDiv(xs.reduce(math.max), 256) + 2 + atX,
-      floorDiv(ys.reduce(math.max), 256) + 2 + atY,
-    );
+    return (by: by!, changed: changed, held: kept.held);
   }
 }
 
@@ -1266,15 +1197,12 @@ final class _ShapeOf {
   int get hashCode => Object.hashAll(parts);
 }
 
-/// Four corners off a camera's corner texel, on Q.8.
-typedef _Corners = ((int, int), (int, int), (int, int), (int, int));
-
 /// A quadrilateral landed on a target ([_Stacked._cornersOn]): its corners
 /// there, the same off its camera's corner texel on Q.8 — what a stack's
 /// shape holds of it —, and that texel.
 typedef _Landed = ({
   GpuCorners corners,
-  _Corners shape,
+  ((int, int), (int, int), (int, int), (int, int)) shape,
   (int, int) at,
 });
 
@@ -1428,14 +1356,6 @@ int _texels(List<(int, int, int, int)> boxes) => boxes.fold(
   0,
   (sum, box) => sum + (box.$3 - box.$1) * (box.$4 - box.$2),
 );
-
-/// [boxes], or all of [held] at once where they cover as much: the boxes a
-/// turned outline's sides stand in cover one another
-/// ([_wentOver]), and each is a walk of its own.
-List<(int, int, int, int)> _noMoreThan(
-  (int, int, int, int) held,
-  List<(int, int, int, int)> boxes,
-) => boxes.isNotEmpty && _texels(boxes) >= _texels([held]) ? [held] : boxes;
 
 /// How many lays a canvas's screen holds apart ([_Lays]): what a target
 /// falls behind by — two frames' lays, two textures being drawn on in

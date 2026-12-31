@@ -21,11 +21,12 @@ import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 
 const _size = CanvasSize(width: 100, height: 100);
 
-CameraFramePainter _camera({double x = 10}) =>
+CameraFramePainter _camera({double dim = 0.5}) =>
     CameraFramePainter(
-      pose: CameraPose(center: CanvasPoint(x: x, y: 10)),
+      pose: CameraPose(center: CanvasPoint(x: 10, y: 10)),
       cameraFrameSize: _size,
       viewport: CanvasViewport(),
+      dimOpacity: dim,
       outlineColor: const Color(0xFF00FF00),
     );
 
@@ -65,7 +66,7 @@ void main() {
     test('CameraFramePainter', () {
       final old = _camera();
       expect(_camera().shouldRepaint(old), isFalse);
-      expect(_camera(x: 11).shouldRepaint(old), isTrue);
+      expect(_camera(dim: 0.6).shouldRepaint(old), isTrue);
     });
 
     test('TimelineGridSheetPainter', () {
