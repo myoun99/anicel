@@ -543,7 +543,6 @@ class TimelineLayerControlsRow extends StatefulWidget {
 
   Widget _built(BuildContext context, KeptSlots slots) {
     final colorScheme = Theme.of(context).colorScheme;
-    slots._of(this, context, colorScheme);
 
     // 🚨T10 — the row picks on the PRESS, exactly like a frame cell.
     //
@@ -1742,7 +1741,10 @@ class TimelineLayerControlsRowState extends State<TimelineLayerControlsRow> {
   final KeptSlots slots = KeptSlots();
 
   @override
-  Widget build(BuildContext context) => widget._built(context, slots);
+  Widget build(BuildContext context) {
+    slots._of(widget, context);
+    return widget._built(context, slots);
+  }
 }
 
 /// The slots of a layer's controls row that are kept each by itself
@@ -1794,16 +1796,12 @@ final class KeptSlots {
 
   /// Reads the slots of [row] from here on: none is kept that was read on
   /// another side or in other colours, and none in a row with no berth.
-  void _of(
-    TimelineLayerControlsRow row,
-    BuildContext context,
-    ColorScheme colorScheme,
-  ) {
+  void _of(TimelineLayerControlsRow row, BuildContext context) {
     _for = row.layer.id;
     final readWith = (
       row.axis,
       row.keyPrefix,
-      ByIdentity(colorScheme),
+      ByIdentity(Theme.of(context).colorScheme),
       ByIdentity(BerthRow.at(context) == null ? row : null),
     );
     if (_readWith != readWith) {
