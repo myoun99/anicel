@@ -1,3 +1,5 @@
+import 'dart:io' show File;
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
@@ -151,6 +153,55 @@ void main() {
     expect(
       gone([one, two], [holding(['b']), holding(['c', 'a'], id: 'other')]),
       const [FrameId('a')],
+    );
+  });
+
+  test('a cut gone lets go of all its rows held, and a track gone of its '
+      'cuts\' and of its sound rows\'', () {
+    final film = filmOf([
+      holding(['a']),
+      holding(['b'], id: 'other'),
+    ]);
+    final track = film.tracks.first.copyWith(
+      seLayers: [
+        holding(['s'], id: 'sound'),
+      ],
+    );
+    final before = film.copyWith(tracks: [track]);
+    List<FrameId> left(Project after) => [
+      for (final cel in celsRowsLetGoOf(before, after)) cel.id,
+    ];
+    expect(
+      left(film.copyWith(tracks: [track.copyWith(cuts: const [])])),
+      const [FrameId('a'), FrameId('b')],
+    );
+    expect(
+      left(film.copyWith(tracks: const [])),
+      const [FrameId('s'), FrameId('a'), FrameId('b')],
+    );
+  });
+
+  // A write that set the project by itself — the laying at a conte step's
+  // end did — is one that keeps nothing, and no write of the day need show
+  // it: what the step wrote before its end was kept already.
+  test('every write of the project stands through one door', () {
+    final source = File(
+      'lib/src/services/project_repository.dart',
+    ).readAsStringSync();
+    expect(
+      [
+        for (final write in RegExp(
+          r'\b_currentProject = ([^;,]+)[;,]',
+        ).allMatches(source))
+          write[1],
+      ],
+      [
+        '_normalized(initialProject)',
+        'other._currentProject',
+        // The door ([ProjectRepository._stand]), and a project put away.
+        'project',
+        'null',
+      ],
     );
   });
 }
