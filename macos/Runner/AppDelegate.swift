@@ -41,21 +41,48 @@ class AppDelegate: FlutterAppDelegate {
 /// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
 final class QuitQuestion {
   private var channel: FlutterMethodChannel?
+  private weak var window: NSWindow?
   private var stands = false
   private var isBeingPut = false
 
-  func hear(messenger: FlutterBinaryMessenger) {
+  /// Whether the user is asked: a quit with nothing to lose is answered
+  /// without a word, and its window stays where it was put away.
+  private var isOnScreen = false
+
+  func hear(messenger: FlutterBinaryMessenger, over window: NSWindow) {
+    self.window = window
     let channel = FlutterMethodChannel(
       name: "anicel/quit_question", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
-      guard call.method == "answered" else {
+      switch call.method {
+      case "asked":
+        self?.isOnScreen = true
+        self?.bringUp()
+        result(nil)
+      case "answered":
+        self?.stands = false
+        self?.isOnScreen = false
+        result(nil)
+      default:
         result(FlutterMethodNotImplemented)
-        return
       }
-      self?.stands = false
-      result(nil)
     }
     self.channel = channel
+  }
+
+  /// The window the question stands in, in front: hidden or in the Dock it
+  /// asked where nobody saw, and the quit looked like no answer at all (card
+  /// a-mac-app-out-of-sight-asks-about-saving-where-nobody-sees, seen on the
+  /// Mac 2027-01-01).
+  private func bringUp() {
+    NSApp.unhide(nil)
+    if let window = window {
+      if window.isMiniaturized {
+        window.deminiaturize(nil)
+      }
+      window.makeKeyAndOrderFront(nil)
+    }
+    NSApp.activate(ignoringOtherApps: true)
   }
 
   func ask(_ put: () -> NSApplication.TerminateReply)
@@ -64,6 +91,10 @@ final class QuitQuestion {
     // Asked from within the putting, it is Flutter's own: before Dart is up
     // there is no one to ask, and the app just ends.
     if stands && !isBeingPut {
+      // Put away again with the question on it.
+      if isOnScreen {
+        bringUp()
+      }
       return .terminateCancel
     }
     stands = true

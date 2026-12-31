@@ -49,11 +49,33 @@ void main() {
     );
     final hear = sourceBodyOf(delegate, 'func hear(');
     expect(hear, contains('name: "${MacQuitQuestion.channel.name}"'));
-    expect(
-      hear,
-      contains('call.method == "${MacQuitQuestion.answeredMethod}"'),
-    );
+    expect(hear, contains('case "${MacQuitQuestion.answeredMethod}":'));
     expect(hear, contains('stands = false'));
+  });
+
+  test('🚨the user asked, the window comes up from where it was put away — '
+      'and again where it was put away with the question on it', () {
+    expect(
+      sourceBodyOf(window, 'override func awakeFromNib()'),
+      contains('binaryMessenger, over: self)'),
+    );
+    final hear = sourceBodyOf(delegate, 'func hear(');
+    final asked = hear.indexOf('case "${MacQuitQuestion.askedMethod}":');
+    expect(asked, greaterThan(0));
+    expect(
+      hear.substring(asked, hear.indexOf('case "', asked + 1)),
+      contains('bringUp()'),
+    );
+    final up = sourceBodyOf(delegate, 'func bringUp(');
+    for (final said in [
+      'NSApp.unhide(nil)',
+      'window.deminiaturize(nil)',
+      'window.makeKeyAndOrderFront(nil)',
+      'NSApp.activate(ignoringOtherApps: true)',
+    ]) {
+      expect(up, contains(said));
+    }
+    expect(sourceBodyOf(delegate, 'func ask('), contains('bringUp()'));
   });
 
   test('the app\'s binding answers every quit asked of it', () {

@@ -35,6 +35,7 @@ import '../native/engine_refusals.dart';
 import '../native/engine_tile_ledger.dart';
 import '../native/handed_files.dart';
 import '../native/lost_screen.dart';
+import '../native/mac_quit_question.dart';
 import '../native/vm_low_memory.dart';
 import '../native/windows_file_window.dart';
 import '../services/brush_live_stroke_rasterizer.dart';
@@ -2529,8 +2530,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// save a person asks for lands them ([LiveStrokeLanding.landAll]). ↩️Till
   /// 2026-12-29 they were counted by nobody: a project with nothing else to
   /// lose closed on them without a word.
+  ///
+  /// A quit the Mac asked for with its window put away has it back before
+  /// anything here waits for a frame or a hand ([MacQuitQuestion.asked]).
   Future<bool> _settleWithItOnScreen(EditorSessionManager session) async {
     if (identical(session, _session)) {
+      if (_canvasSelectionCommands.transformActive) {
+        MacQuitQuestion.asked();
+      }
       final landed = Completer<void>();
       session.standsWithItsPicture.afterWhatCameFirst(() async {
         await session.liveStrokeLanding.landAll();
@@ -2544,6 +2551,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!session.projectFile.wouldLoseWork()) {
       return true;
     }
+    MacQuitQuestion.asked();
     if (!identical(session, _session)) {
       await _projects.activate(session);
       // The question waits for the frame that shows its project.

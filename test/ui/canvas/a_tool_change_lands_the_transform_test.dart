@@ -1,7 +1,9 @@
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/wait_window.dart' show theStepUnderWayLands;
+import 'dart:async' show unawaited;
 import 'dart:ui' show ImageByteFormat;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
@@ -20,6 +22,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/native/mac_quit_question.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
@@ -288,6 +291,42 @@ void main() {
 
     expect(inkOn(tester, frameA), greaterThan(0));
     expect(await inkOnScreen(tester), greaterThan(showed ~/ 2));
+  });
+
+  // A hidden window draws no frame, and a box that lands on many cels waits
+  // for one: the window is back BEFORE the box lands, not once it has.
+  testWidgets('a quit the Mac asks for has its window back before the box '
+      'lands for it', (tester) async {
+    await pumpApp(tester);
+    await strokeAt(tester, Offset.zero);
+    await openAndTransform(tester);
+    final commands = tester
+        .widget<CanvasSelectionLayer>(find.byType(CanvasSelectionLayer).first)
+        .selectionCommands!;
+    final open = <bool>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(MacQuitQuestion.channel, (call) async {
+      if (call.method == MacQuitQuestion.askedMethod) {
+        open.add(commands.transformActive);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(MacQuitQuestion.channel, null),
+    );
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      unawaited(
+        MacQuitQuestion.answering(tester.binding.handleRequestAppExit),
+      );
+      await pumpFrames(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+
+    expect(open.first, isTrue, reason: 'told while the box stands');
+    expect(commands.transformActive, isFalse, reason: '⛔premise: it landed');
   });
 
   testWidgets('⛔a FRAME walk is the other bucket: nothing lands and the '
