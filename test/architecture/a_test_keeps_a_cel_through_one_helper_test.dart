@@ -56,6 +56,11 @@ void main() {
           'measures is where each stretch lies after a move, and what each '
           'still says of its picture',
     ),
+    'test/services/a_picture_laid_over_steps_aside_test.dart': (
+      2,
+      'opens what a real save wrote, before a picture was laid over and '
+          'after the undo',
+    ),
     'test/services/brush_frame_store_400cut_test.dart': (
       1,
       'opens what a real save of 400 cels wrote',
@@ -109,6 +114,11 @@ void main() {
     'test/services/persistence/the_project_file_disappeared_test.dart': (
       1,
       'an empty open that clears every tier',
+    ),
+    'test/services/two_cels_show_one_picture_test.dart': (
+      2,
+      'names a cel by bytes torn on purpose, written beside the ones it was '
+          'kept in',
     ),
     'test/ui/brush/'
             'an_edit_stands_on_the_picture_of_a_cel_just_read_again_test.dart':

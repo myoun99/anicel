@@ -210,7 +210,6 @@ void main() {
               rowWithLayersHung(cut().layers.single, {
                 const FrameId('f1'): CelLayers(
                   nodes: [CelLayer.first, ...over],
-                  made: 2,
                 ),
               }),
             ],

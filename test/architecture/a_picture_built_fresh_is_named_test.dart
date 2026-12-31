@@ -80,14 +80,6 @@ void main() {
       count: 1,
       why: 'the 「nothing was here」 an undo puts back for a cel that had none',
     ),
-    'lib/src/services/commands/leave_sync_command.dart': (
-      count: 1,
-      why: 'the empty picture that takes a copied sheet\'s ink away again',
-    ),
-    'lib/src/services/commands/link_group_parts.dart': (
-      count: 1,
-      why: 'the empty picture that takes a forked cel away again',
-    ),
     'lib/src/services/import/clip_vector_raster.dart': (
       count: 1,
       why:
