@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/cel_layers.dart';
+import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/cel_owners.dart';
 import 'package:anicel/src/models/cel_pictures.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -466,8 +467,8 @@ void main() {
     ], [true, false, true, false]);
   });
 
-  test('🎯a pixel verb takes the picture stood on, and over a range the '
-      'whole cel', () {
+  test('🎯a pixel verb takes the picture stood on, and over a range every one '
+      'its cel shows', () {
     final (:s, :row, other: _, mirror: _, held: _) = rows();
     final cel = rowIn(s.requireActiveCut, row).timeline[0]!.frameId!;
     List<PictureId> named() => [
@@ -475,6 +476,18 @@ void main() {
     ];
     expect(named(), [PictureId.first(cel)]);
     sweep(s, row, from: 0, to: 0);
+    expect(named(), [PictureId.first(cel)], reason: 'the third is shut');
+    void eye({required bool isVisible}) => s.celLayers.lay(
+      (row: row, cel: cel, at: const [1, 0]),
+      (now) => now.withEye(isVisible: isVisible),
+    );
+    eye(isVisible: true);
+    sweep(s, row, from: 0, to: 0);
     expect(named(), [PictureId.first(cel), PictureId.at(cel, 3)]);
+
+    s.standingCelLayers.pick(cel, 3);
+    eye(isVisible: false);
+    s.clearTimelineSelections();
+    expect(named(), isEmpty, reason: '🚨none, stood on one that is shut');
   });
 }

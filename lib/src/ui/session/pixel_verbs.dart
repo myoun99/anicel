@@ -11,7 +11,6 @@ import '../../models/brush_blend_mode.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/brush_stamp_image.dart';
 import '../../models/canvas_size.dart';
-import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_piece.dart';
@@ -465,10 +464,15 @@ class PixelVerbs {
   /// pixel verb may reach it: with no range a verb is that picture's, and
   /// with one the cel's whole ([_picturesAt]) — 유저 2026-12-29, card
   /// a-cel-holds-layers-of-its-own.
+  ///
+  /// ⛔None where that layer's eye is shut, for [_reachableRow]'s reason: a
+  /// pixel verb acts on what you can see. ↩️The row's eyes alone were asked,
+  /// and the selection's pill cut a layer that did not show (검증/서피스
+  /// 2026-12-31).
   BrushFrameKey? _pictureStoodOnIn(Cut cut, Layer layer) {
     final row = _reachableRow(cut, layer);
     final cel = row == null ? null : _celAt(row, null);
-    return cel == null
+    return cel == null || !_project.standingCelLayers.showsIn(cel)
         ? null
         : _project.brushFrameKeyForCut(
             cut,
@@ -477,7 +481,8 @@ class PixelVerbs {
           );
   }
 
-  /// Every picture of [row]'s cel at [frameIndex] (the playhead when null).
+  /// Every picture [row]'s cel shows at [frameIndex] (the playhead when
+  /// null) — none of a layer whose eye is shut ([_pictureStoodOnIn]).
   Iterable<BrushFrameKey> _picturesAt(
     Cut cut,
     _ReachedRow row,
@@ -485,8 +490,12 @@ class PixelVerbs {
   ) => switch (_celAt(row, frameIndex)) {
     null => const [],
     final cel => [
-      for (final picture in picturesOf(cel))
-        _project.brushFrameKeyForCut(cut, row.id, picture),
+      for (final number in celLayersShown(cel.layers))
+        _project.brushFrameKeyForCut(
+          cut,
+          row.id,
+          PictureId.at(cel.id, number),
+        ),
     ],
   };
 
