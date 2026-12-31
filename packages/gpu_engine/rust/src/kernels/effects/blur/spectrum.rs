@@ -19,7 +19,7 @@
 mod tests;
 
 use super::*;
-use crate::kernels::shared::pipeline_unzeroed;
+use crate::kernels::shared::{passes_on_the_plan, pipeline_unzeroed, range};
 
 /// A block's points across or down, the least first: spectrum.wgsl's LINE.
 const SIDES: [u32; 3] = [512, 1024, 2048];
@@ -27,6 +27,8 @@ const SIDES: [u32; 3] = [512, 1024, 2048];
 const ROOTS: u32 = 2048;
 /// The points of a line an invocation turns.
 const EACH: u32 = 8;
+/// The words of spectrum.wgsl's `Spectrum`.
+const SPECTRUM_WORDS: usize = 28;
 /// A point's bytes: a number of two words.
 const POINT_BYTES: u64 = 8;
 /// The prime its numbers are counted by.
@@ -329,10 +331,17 @@ impl Turning {
     /// Submits `turns` of its own ([`together`]), what `lies` under what the
     /// lens puts laid first.
     pub(super) fn submit(&self, engine: &Engine, by: &Spectrum, turned: &Turned<'_>, turns: &[Turn], lies: &[Laid<'_>]) {
-        let words = turns.iter().map(|turn| turn.words(turned, self.colours));
-        let words: Vec<_> =
-            words.map(|own| words_buffer(engine, "lens spectrum", &own, wgpu::BufferUsages::UNIFORM)).collect();
-        let passes: Vec<_> = turns.iter().zip(&words).map(|(turn, own)| turn.encoded(by, turned, own)).collect();
+        let mut words = Vec::new();
+        let starts = passes_on_the_plan(engine, 0, &mut words, turns.iter().map(|turn| turn.words(turned, self.colours)));
+        let words = words_buffer(engine, "lens spectrum", &words, wgpu::BufferUsages::UNIFORM);
+        let passes: Vec<_> = turns
+            .iter()
+            .zip(starts)
+            .map(|(turn, start)| {
+                let start = start as u64 * 4;
+                turn.encoded(by, turned, range(&words, start..start + SPECTRUM_WORDS as u64 * 4))
+            })
+            .collect();
         encode_laid(engine, lies, &passes);
     }
 }
@@ -356,24 +365,26 @@ impl Turn {
         own.extend([self.colour, turned.fringe, self.channel, turned.preserves]);
         own.extend(self.sides);
         own.extend([self.first, 0, 0, 0]);
+        debug_assert_eq!(own.len(), SPECTRUM_WORDS);
         own
     }
 
-    /// It encoded, its words in `own`.
-    fn encoded<'a>(&self, by: &'a Spectrum, turned: &Turned<'a>, own: &'a wgpu::Buffer) -> Encoded<'a> {
+    /// It encoded, its words `own`.
+    fn encoded<'a>(&self, by: &'a Spectrum, turned: &Turned<'a>, own: wgpu::BindingResource<'a>) -> Encoded<'a> {
         let ([points, iris], table) = (turned.planes, &turned.laid.table);
-        let (own, roots) = ((3, own), (7, &by.roots));
-        let bound = match self.pass {
-            Pass::IrisRows => whole(&[own, (5, iris), (6, table), roots]),
-            Pass::IrisColumns => whole(&[own, (5, iris), roots]),
-            Pass::Rows => whole(&[(0, turned.held), (1, turned.reads), own, (4, points), roots]),
-            Pass::Columns => whole(&[own, (4, points), (5, iris), roots]),
-            Pass::Means => whole(&[(0, turned.held), (2, turned.means), own, (4, points), (6, table), roots]),
+        let roots = (7, &by.roots);
+        let mut bound = match self.pass {
+            Pass::IrisRows => whole(&[(5, iris), (6, table), roots]),
+            Pass::IrisColumns => whole(&[(5, iris), roots]),
+            Pass::Rows => whole(&[(0, turned.held), (1, turned.reads), (4, points), roots]),
+            Pass::Columns => whole(&[(4, points), (5, iris), roots]),
+            Pass::Means => whole(&[(0, turned.held), (2, turned.means), (4, points), (6, table), roots]),
             Pass::Stored => {
                 let (held, out) = turned.stored.expect("what the means are stored in");
-                whole(&[(0, held), (1, turned.means), (2, out), own])
+                whole(&[(0, held), (1, turned.means), (2, out)])
             }
         };
+        bound.push(wgpu::BindGroupEntry { binding: 3, resource: own });
         Encoded { pipeline: by.pipeline(self.pass, self.sides), bound, groups: flat(self.groups) }
     }
 }
