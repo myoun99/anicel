@@ -640,8 +640,8 @@ void main() {
     testWidgets(
       'how many samples of the landing it let go, and how long it was',
       (tester) async {
-        // Seven of the landing's own, and the ten the arc is carried on over
-        // the first past it.
+        // Seven of the landing's own, and the thirteen the arc is carried over
+        // from the first past it on.
         final path = await pathOf(tester, [
           for (var at = 0; at <= 30; at += 1) Offset(20 + 5.0 * at, 20),
         ], [for (var at = 0; at <= 30; at += 1) _sample(at)]);
