@@ -43,17 +43,15 @@ typedef ContePictureProject = ({
   // The picture of a cel its pen draws into ([StandingCelLayers]): the
   // canvas's own answer.
   PictureId Function(LayerId row, Frame cel) pictureStoodOn,
-  // Why that picture takes no ink — the canvas's answer too: its eye is
-  // off, or the cel's.
-  String? Function(LayerId row, Frame cel) refusalIn,
   CameraView Function(Cut cut, int frameIndex) cameraViewOf,
   // The cel a picture of a cell with no block draws into, the conte row it
   // is on and the cut the picture draws through — named before it exists
   // (`AutoFrameForStroke.conteCelFor`); null for a cut with a block.
   ({Cut cut, Layer layer, FrameId frameId})? Function(Cut cut) conteCelOf,
-  // Why a picture of a cell with no block takes no ink, said of its cut —
-  // null where the stroke makes its cel.
-  String? Function(CutId cutId) refusalOf,
+  // Why the picture of a cel takes no ink, on the row it is of and through
+  // the cut it draws through — null where it takes it, and where the cell
+  // has no cel ([cel] null) while the stroke makes it.
+  String? Function(Cut cut, Layer row, Frame? cel) refusalOf,
 });
 
 /// One picture the conte draws into while its brush is on: the window its
@@ -85,8 +83,8 @@ typedef ContePicture = ({
 /// canvas's 「프레임 자동 생성」 would have it (유저 답 conte-drawing-target-
 /// Q2 「토글을 따른다 (캔버스와 한 법)」): into the cel its first stroke
 /// makes, through the cut as it will stand — or, where there is a row and
-/// the toggle is off, into nothing, refusing the pen as the canvas does
-/// ([ContePictureProject.refusalOf]).
+/// the toggle is off, into nothing, refusing the pen as the canvas does. So
+/// does one on a row that is hidden ([ContePictureProject.refusalOf]).
 ///
 /// [overlayOf] gives picture `id`'s live stroke, the one its pen draws and
 /// its composite paints — held by what holds them both, which lets it go
@@ -136,6 +134,8 @@ ContePicture? _pictureOf(
     return null;
   }
   final (:cut, :layer, :frameId, :pending) = drawn;
+  // One not made yet stands on the row already, as the stroke makes it.
+  final cel = pending ? null : layer.frameById(frameId);
   final frame = cell.source.pictureFrame;
   final mark = contePictureOf(cell, page.metrics);
   final shown = mark.frame;
@@ -144,7 +144,6 @@ ContePicture? _pictureOf(
   final canvasToPaper = conteCanvasToPaper(mark, camera);
   // The cell, not the drawing: a drawing exposed twice is two pictures.
   final id = 'picture-${cell.cutId}-${cell.source.startFrame}';
-  final cel = layer.frameById(frameId);
   return (
     window: SheetPictureWindow(
       id: id,
@@ -152,9 +151,10 @@ ContePicture? _pictureOf(
         cut,
         layer.id,
         // One not made yet is born with its first.
-        cel == null
-            ? PictureId.first(frameId)
-            : project.pictureStoodOn(layer.id, cel),
+        switch (cel) {
+          final cel? => project.pictureStoodOn(layer.id, cel),
+          null => PictureId.first(frameId),
+        },
       ),
       plane: cut.canvasSize,
       picture: (
@@ -164,11 +164,7 @@ ContePicture? _pictureOf(
       ),
       placement: placement,
       overlay: overlayOf(id),
-      refusal: pending
-          ? project.refusalOf(CutId(cell.cutId))
-          : cel == null
-          ? null
-          : project.refusalIn(layer.id, cel),
+      refusal: project.refusalOf(cut, layer, cel),
     ),
     cut: cut,
     layer: layer,

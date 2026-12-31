@@ -8,6 +8,7 @@ import '../../helpers/device_viewport.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/conte/conte_ink_keys.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -430,6 +431,76 @@ void main() {
     expect(cursorNotices.revision, greaterThan(notices));
     // The notice goes of itself.
     await tester.pump(CursorNoticeController.defaultDuration);
+  });
+
+  // 검증/서피스 2026-12-31 (the-paper-takes-ink-for-a-row-that-is-hidden):
+  // the canvas refused the stroke and said so, and the paper took it into a
+  // cel that showed nothing of it.
+  group('🚨what is hidden takes no ink, and the press says so', () {
+    Future<void> isRefused(
+      WidgetTester tester,
+      CutId of, {
+      required void Function(Layer row) hide,
+    }) async {
+      final cell = await pumpPanel(tester, autoCreates: true, of: of);
+      session.selectCut(of);
+      final row = storyboardLayerForCut(cutOf(of))!;
+      hide(row);
+      await tester.pumpAndSettle();
+      final steps = session.historyManager.undoCount;
+      final notices = cursorNotices.revision;
+
+      final gesture = await tester.startGesture(cell.center, pointer: 7);
+      await tester.pump();
+      await gesture.moveTo(cell.center + const Offset(8, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(cursorNotices.revision, greaterThan(notices));
+      expect(
+        cursorNotices.message,
+        AppStrings.of(
+          session.languageSettings.value.programLanguage,
+        ).noticeLayerHidden,
+      );
+      expect(session.historyManager.undoCount, steps);
+      final now = storyboardLayerForCut(cutOf(of))!;
+      expect(now.frames, row.frames.isEmpty ? isEmpty : hasLength(1));
+      await tester.pump(CursorNoticeController.defaultDuration);
+    }
+
+    void theRow(Layer row) =>
+        session.layerSwitches.toggleLayerVisibility(row.id);
+
+    testWidgets('the conte row', (tester) async {
+      await isRefused(tester, drawn, hide: theRow);
+      expect(
+        celInkAt(
+          storyboardLayerForCut(cutOf(drawn))!,
+          const Offset(320, 180),
+          of: drawn,
+        ),
+        isFalse,
+      );
+    });
+
+    testWidgets('one with no block, though the stroke would make one', (
+      tester,
+    ) async {
+      await isRefused(tester, hollow, hide: theRow);
+    });
+
+    testWidgets('the layer stood on in its cel', (tester) async {
+      await isRefused(
+        tester,
+        drawn,
+        hide: (row) => session.celLayers.lay(
+          (row: row.id, cel: row.frames.single.id, at: const [0]),
+          (laid) => laid.withEye(isVisible: false),
+        ),
+      );
+    });
   });
 
   testWidgets('with it off, a conte row with no block is left as it is',

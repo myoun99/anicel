@@ -241,7 +241,6 @@ void main() {
         celKeyOf: (cut, layer, picture) =>
             celKeyOf(cut, layer, picture.cel).atLayer(picture.number),
         pictureStoodOn: (_, cel) => PictureId.at(cel.id, stoodOn),
-        refusalIn: (_, _) => whyNot,
         cameraViewOf: (cut, frame) => (
           pose: pose,
           frameSize: canvas,
@@ -249,7 +248,7 @@ void main() {
         ),
         // The cut has its conte row.
         conteCelOf: (cut) => null,
-        refusalOf: (_) => null,
+        refusalOf: (_, _, _) => whyNot,
       ), (id) => stroke).single;
       holding?.call(store, picture.window.key);
 

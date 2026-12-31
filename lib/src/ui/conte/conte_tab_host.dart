@@ -20,6 +20,9 @@ import '../../models/conte/conte_sheet_source.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_position.dart';
+import '../../models/frame.dart';
+import '../../models/layer.dart';
+import '../../models/layer_folder.dart';
 import '../../models/project.dart';
 import '../../models/rows_as_printed.dart';
 import '../../models/sheet_marks.dart' show SheetPicture;
@@ -1356,9 +1359,6 @@ class _ConteTabHostState extends State<ConteTabHost> {
     celKeyOf: (cut, layerId, pictureId) =>
         brushFrameKeyIn(project, cut, layerId, pictureId),
     pictureStoodOn: _session.standingCelLayers.pictureIn,
-    refusalIn: (cel) => _session.standingCelLayers.showsIn(cel)
-        ? null
-        : _strings.noticeLayerHidden,
     cameraViewOf: (cut, frameIndex) =>
         _session.camera.cameraViewForCut(
           cut,
@@ -1366,8 +1366,25 @@ class _ConteTabHostState extends State<ConteTabHost> {
           _session.camera.shotLanding,
         ),
     conteCelOf: _session.autoFrame.conteCelFor,
-    refusalOf: _refusalFor,
+    refusalOf: _refusalOfPicture,
   );
+
+  /// Why the picture of [cel] on [row] of [cut] takes no ink: nothing drawn
+  /// into it would show — the row's eye is off, a folder's above it, or the
+  /// layer's stood on in the cel, as the canvas says it
+  /// (`StrokeRefusal.hidden`) — or it has no cel ([_refusalFor]).
+  ///
+  /// ↩️The eyes were not asked: the stroke went into the hidden cel, and the
+  /// paper said nothing (검증/서피스 2026-12-31).
+  String? _refusalOfPicture(Cut cut, Layer row, Frame? cel) =>
+      !cut.layers.rowVisible(row) ||
+          !_session.standingCelLayers.showsIn(row.id, cel)
+      ? AppStrings.of(
+          _session.languageSettings.value.programLanguage,
+        ).noticeLayerHidden
+      : cel == null
+      ? _refusalFor(cut.id)
+      : null;
 
   /// Why a cell of [cutId] with no block takes no ink, picture and band
   /// alike: its conte row has no frame there, in the canvas's words for a
