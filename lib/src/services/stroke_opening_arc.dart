@@ -8,8 +8,9 @@ import 'stroke_corners.dart';
 /// [past], the first point past the landing, arriving the way the hand went
 /// next — from [past] to [next] — and leaving the press at that way's mirror
 /// across the chord. Null where there is no such arc: a hand that did not
-/// move, or [past] a corner ([StrokeCorners]), which the line comes into
-/// rather than round.
+/// move, or [past] a turn of [widest] or more — a corner ([StrokeCorners]),
+/// unless its caller knows better —, which the line comes into rather than
+/// round.
 ///
 /// 🔬F-611 (iPhone, build 1105): UIKit made no sample of a finger for the
 /// first 21–29 ms after its press, and the first segment was the chord of
@@ -26,6 +27,7 @@ List<CanvasPoint>? openingArc({
   required CanvasPoint press,
   required CanvasPoint past,
   required CanvasPoint next,
+  double widest = StrokeCorners.sharpest,
 }) {
   final chordX = past.x - press.x;
   final chordY = past.y - press.y;
@@ -35,7 +37,7 @@ List<CanvasPoint>? openingArc({
   final way = math.sqrt(wayX * wayX + wayY * wayY);
   if (chord == 0 ||
       way == 0 ||
-      StrokeCorners.turnsSharply(press, past, next)) {
+      turnBetween(press, past, next) >= widest) {
     return null;
   }
   final alongX = chordX / chord;

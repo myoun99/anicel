@@ -366,7 +366,14 @@ void main() {
       final (:hand, :times) = (hand: _toldPast.hand, times: _toldPast.times);
       // The press, two that catch up, the one past the hand, and it is back.
       final past = _canvas(hand[3]);
-      for (final given in [6, 7, 8]) {
+      // Told at 50 ms, and lifted 29 and 33 after: caught up, and the arc's
+      // end not known yet. One lifted sooner is drawn as it was told.
+      for (final (given, asTold) in [
+        (6, true),
+        (8, true),
+        (9, false),
+        (10, false),
+      ]) {
         final drawn = await fingerAlong(
           tester,
           hand.take(given).toList(),
@@ -374,10 +381,59 @@ void main() {
         );
         expect(
           _offTheLine(past, _centres(drawn.committed)),
-          greaterThan(2),
+          asTold ? lessThan(0.5) : greaterThan(2),
           reason: '$given samples',
         );
       }
+    },
+    variant: ios,
+  );
+
+  // 🗣️F-611-Q5 (유저 2026-12-31): 「둥글게 잇기」 — of a stroke a few
+  // millimetres across, what the phone hides is the whole first turn.
+  testWidgets(
+    'a small stroke whose first turn the phone hid opens round it — a long '
+    'one keeps its corner, and so does one that comes back',
+    (tester) async {
+      // Told at 100 ms, level as far as [across] and there till 129, a pixel
+      // back, and then on by [on] a sample.
+      Future<List<BrushDab>> drawn(double across, Offset on) async {
+        const press = Offset(100, 100);
+        final hand = [
+          press,
+          press + Offset(across * 0.6, 0),
+          for (var at = 0; at < 7; at += 1) press + Offset(across, 0),
+          for (var at = 0; at < 12; at += 1)
+            press + Offset(across - 1, 0) + on * at.toDouble(),
+        ];
+        final drawn = await fingerAlong(
+          tester,
+          hand,
+          times: [
+            Duration.zero,
+            for (var at = 0; at < hand.length - 1; at += 1)
+              const Duration(milliseconds: 100) + _sample(at),
+          ],
+        );
+        return drawn.committed;
+      }
+
+      double offTheLevel(List<BrushDab> dabs) => dabs
+          .takeWhile((dab) => dab.center.y <= 100)
+          .map((dab) => 100 - dab.center.y)
+          .reduce(math.max);
+
+      const down = Offset(0, 3);
+      final small = await drawn(18, down);
+      expect(offTheLevel(small), greaterThan(8));
+      expect(openingShape(_centres(small)).bend, lessThan(50));
+
+      final long = await drawn(24, down);
+      expect(offTheLevel(long), lessThan(1e-6));
+      expect(openingShape(_centres(long)).bend, greaterThan(80));
+
+      final back = await drawn(18, const Offset(-3, 1));
+      expect(offTheLevel(back), lessThan(1e-6));
     },
     variant: ios,
   );

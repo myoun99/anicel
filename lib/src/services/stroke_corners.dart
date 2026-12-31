@@ -17,7 +17,7 @@ typedef StrokeCorner = ({int at, PenPoint point});
 /// なります」 over a square whose round corners come out square.
 ///
 /// A point is in a turn where the line [_reach] behind it and [_reach]
-/// ahead of it turn by [_sharpest] or more, and the corner of the turn is
+/// ahead of it turn by [sharpest] or more, and the corner of the turn is
 /// its point that stands farthest off the line between those two — the
 /// point of a V, and of a fold that comes straight back, where the turn
 /// alone is the same all along it. A corner is known once the line has
@@ -31,10 +31,10 @@ class StrokeCorners {
   static const double _reach = 8;
 
   /// The least turn that is a corner: 70°.
-  static const double _sharpest = 70 * math.pi / 180;
+  static const double sharpest = 70 * math.pi / 180;
 
   /// Whether the way from [back] through [here] to [ahead] turns at [here]
-  /// by a corner's turn ([_sharpest] or more).
+  /// by a corner's turn ([sharpest] or more).
   ///
   /// ONE answer to 「is this a corner」: the line read [_reach] either side
   /// of a point ([add]), and an iOS finger's first move read between its
@@ -44,7 +44,7 @@ class StrokeCorners {
     CanvasPoint back,
     CanvasPoint here,
     CanvasPoint ahead,
-  ) => turnBetween(back, here, ahead) >= _sharpest;
+  ) => turnBetween(back, here, ahead) >= sharpest;
 
   /// The line since its start or its last corner, and how far along it
   /// each point stands.
