@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -6,9 +5,11 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../models/canvas_point.dart';
 import '../../models/canvas_viewport.dart';
 import '../dashed_path.dart';
+import 'ants_on_texels.dart';
 import 'canvas_viewport_offset.dart';
 import 'raster_picture.dart';
 import 'repeated_tile.dart';
+import 'strip_turns.dart';
 
 /// THE ANTS OF A LINE UNDER THE HAND, LAID ONCE WHERE THE LINE HAS BEEN: a
 /// strip a screen pixel wide along it, white, its black dashes read off a
@@ -41,6 +42,9 @@ import 'repeated_tile.dart';
 final class AntsStrip {
   AntsStrip(this.line);
 
+  /// How wide a line's ants are, in the screen's logical pixels.
+  static const double aPixel = 1;
+
   static const int _piece = 128;
 
   static final _tile = RepeatedTile(_drawTile);
@@ -52,6 +56,9 @@ final class AntsStrip {
   /// The line, which may have grown since it was laid.
   final List<CanvasPoint> line;
 
+  /// The same ants as they lie on a target of the engine's.
+  late final AntsOnTexels onTexels = AntsOnTexels(line);
+
   final List<ui.Vertices> _whole = [];
 
   /// How far along the pattern each piece of [_whole] starts, and the one
@@ -60,19 +67,19 @@ final class AntsStrip {
 
   /// What [_whole] was laid for: the line as this view shows it, so wide.
   CanvasViewport? _view;
-  double _width = 1;
+  double _width = aPixel;
 
-  /// Draws the first [length] points of the line and [on], the way on from
+  /// Draws the first [length] points of the line and [then], the way on from
   /// them, as [view] shows them — [phase] along the march. [closed] where
-  /// [on] ends at the line's first point.
+  /// [then] ends at the line's first point.
   void paint(
     ui.Canvas canvas, {
     required int length,
-    required List<ui.Offset> on,
+    required List<CanvasPoint> then,
     required bool closed,
     required CanvasViewport view,
     required double phase,
-    double width = 1,
+    double width = aPixel,
   }) {
     if (view != _view || width != _width) {
       _letGo();
@@ -101,7 +108,7 @@ final class AntsStrip {
       [
         for (var i = first; i < length; i += 1)
           view.canvasToViewportOffset(line[i]),
-        ...on,
+        for (final point in then) view.canvasToViewportOffset(point),
       ],
       before: first == 0 ? null : view.canvasToViewportOffset(line[first - 1]),
       beyond: closed ? view.canvasToViewportOffset(line[1]) : null,
@@ -127,8 +134,7 @@ final class AntsStrip {
   }
 
   /// The strip along [points], the pattern [from] into its period where they
-  /// begin, and how far into it they end — joined to the points [before]
-  /// and [beyond] them where there are any.
+  /// begin, and how far into it they end ([StripTurns.lay]).
   static ({ui.Vertices strip, double to}) _laid(
     List<ui.Offset> points, {
     required ui.Offset? before,
@@ -137,27 +143,9 @@ final class AntsStrip {
     required double width,
   }) {
     debugLaid += points.length;
-    final corners = _Corners(points.length, width / 2);
-    var along = from;
-    var came = before == null ? null : _wayOf(points.first - before);
-    for (var i = 0; i < points.length; i += 1) {
-      final at = points[i];
-      final next = i + 1 < points.length ? points[i + 1] : beyond;
-      final goes = next == null ? null : _wayOf(next - at);
-      corners.turn(at, came ?? goes, goes ?? came, along);
-      if (i + 1 < points.length) {
-        along += (points[i + 1] - at).distance;
-      }
-      came = goes ?? came;
-    }
-    return (strip: corners.strip(), to: along);
-  }
-
-  /// The way [by] goes, one long — null where it goes nowhere: a point
-  /// that stands where the one before it does.
-  static ui.Offset? _wayOf(ui.Offset by) {
-    final long = by.distance;
-    return long == 0 ? null : by / long;
+    final turns = StripTurns(width / 2);
+    final to = turns.lay(points, before: before, beyond: beyond, from: from);
+    return (strip: turns.vertices(), to: to);
   }
 
   /// One period of [antsDashes] over the white they march on.
@@ -171,61 +159,4 @@ final class AntsStrip {
       );
     return rasterPicture(recorder, antsDashes.period.round(), 1);
   }
-}
-
-/// A strip's corners as they are laid, two at each place the line turns:
-/// one either side of it, [_half] away.
-final class _Corners {
-  _Corners(int turns, this._half)
-    : _places = Float32List(turns * 8),
-      _along = Float32List(turns * 8);
-
-  /// How sharp a turn may be and be joined in a point, as a stroke joins
-  /// its own (`Paint.strokeMiterLimit`): past it the turn is cut across.
-  static const double _miterLimit = 4;
-
-  final double _half;
-  final Float32List _places;
-  final Float32List _along;
-  int _filled = 0;
-
-  /// The line turns at [at] from the way it [came] to the way it [goes] —
-  /// neither known where it is one point alone, which has no strip.
-  void turn(ui.Offset at, ui.Offset? came, ui.Offset? goes, double along) {
-    if (came == null || goes == null) {
-      return;
-    }
-    final side = ui.Offset(-came.dy, came.dx);
-    final sideOn = ui.Offset(-goes.dy, goes.dx);
-    // The corner stands as far from either side of the turn as the strip
-    // is wide: c·side = c·sideOn = 1.
-    final both = 1 + side.dx * sideOn.dx + side.dy * sideOn.dy;
-    if (both * _miterLimit * _miterLimit >= 2) {
-      _pair(at, (side + sideOn) / both, along);
-    } else {
-      _pair(at, side, along);
-      _pair(at, sideOn, along);
-    }
-  }
-
-  void _pair(ui.Offset at, ui.Offset aside, double along) {
-    final off = aside * _half;
-    _places
-      ..[_filled] = at.dx + off.dx
-      ..[_filled + 1] = at.dy + off.dy
-      ..[_filled + 2] = at.dx - off.dx
-      ..[_filled + 3] = at.dy - off.dy;
-    _along
-      ..[_filled] = along
-      ..[_filled + 1] = 0.5
-      ..[_filled + 2] = along
-      ..[_filled + 3] = 0.5;
-    _filled += 4;
-  }
-
-  ui.Vertices strip() => ui.Vertices.raw(
-    ui.VertexMode.triangleStrip,
-    Float32List.sublistView(_places, 0, _filled),
-    textureCoordinates: Float32List.sublistView(_along, 0, _filled),
-  );
 }

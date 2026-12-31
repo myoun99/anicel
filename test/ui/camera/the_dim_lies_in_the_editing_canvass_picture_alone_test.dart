@@ -353,6 +353,9 @@ final class _HoldsIt implements StandingPicture {
   final CameraDimAt heldBeneath;
 
   @override
+  bool get isDrawnToBeBeneath => true;
+
+  @override
   CanvasViewport standingFor(CanvasViewport now) => now;
 }
 

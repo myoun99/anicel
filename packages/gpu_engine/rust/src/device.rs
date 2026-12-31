@@ -5448,7 +5448,7 @@ mod tests {
 @fragment fn paint() -> @location(0) vec4f { return vec4f(1.0); }";
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let render_pipeline = crate::kernels::shared::render_pipeline;
-        let _ = render_pipeline(&engine, &[drawn], ("cover", "paint"), format, None);
+        let _ = render_pipeline(&engine, &[drawn], ("cover", "paint"), Default::default(), format, None);
         assert_eq!(let_go(), Some(before + 2), "the render pipeline's one module, once");
     }
 

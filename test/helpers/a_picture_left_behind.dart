@@ -10,6 +10,9 @@ final class _APictureLeftBehind implements StandingPicture {
 
   @override
   Object? get heldBeneath => null;
+
+  @override
+  bool get isDrawnToBeBeneath => false;
 }
 
 /// Where the picture [leaveAPictureOn] leaves stands, the paper's view

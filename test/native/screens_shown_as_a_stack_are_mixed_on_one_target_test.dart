@@ -59,7 +59,7 @@ void main() {
     final stacked = await drawn(
       (target) => GpuScreen.showStack(appGpuComposite, target, [
         nearest(screen),
-      ], rect: whole),
+      ], rects: [whole]),
     );
 
     expect(stacked, [for (var i = 0; i < 64 * 48; i++) ...[255, 0, 0, 255]]);
@@ -78,7 +78,7 @@ void main() {
         nearest(over),
         const GpuShowWithin(box),
         const GpuShowClose(opacity: 32768),
-      ], rect: whole),
+      ], rects: [whole]),
     );
 
     final inside = texel(mixed, 20, 20);
@@ -106,7 +106,7 @@ void main() {
           ((0.0, 32.0), (16.0, 32.0), (16.0, 48.0), (0.0, 48.0)),
           GpuQuadPaint.colour(blue),
         ),
-      ], rect: whole),
+      ], rects: [whole]),
     );
 
     expect(texel(laid, 3, 3), [255, 255, 255, 255], reason: 'a light cell');
@@ -124,7 +124,7 @@ void main() {
     expect(
       () => GpuScreen.showStack(appGpuComposite, target, [
         nearest(freed),
-      ], rect: whole),
+      ], rects: [whole]),
       throwsA(
         isA<GpuRefused>().having(
           (refused) => refused.message,

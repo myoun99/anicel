@@ -6,6 +6,7 @@ import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/canvas_viewport.dart';
 import '../engine_screen_texture.dart' show PicturesLeftUp;
 import '../told_outside_the_build.dart';
+import 'line_in_hand.dart';
 import 'viewport_canvas_transform.dart';
 
 /// The whole device pixels a picture drawn through [drawnFor] is moved by
@@ -56,6 +57,10 @@ abstract interface class StandingPicture {
   /// as that says of itself (`FramePictureView.overBeneath`) — null where it
   /// holds none.
   Object? get heldBeneath;
+
+  /// Whether it was drawn to be seen beneath the window: what lies over the
+  /// canvas there is in it, the line in the hand among it ([LineInHand]).
+  bool get isDrawnToBeBeneath;
 }
 
 /// 🚨★★★WHAT IS DRAWN OVER THE CANVAS IS DRAWN THROUGH THE VIEW ITS PICTURE
@@ -112,6 +117,15 @@ final class PictureUpView extends ChangeNotifier {
     return null;
   }
 
+  /// The line in the hand: told by the hand, and laid by the picture where
+  /// it is seen beneath the window.
+  final LineInHand line = LineInHand();
+
+  /// Whether the picture up holds [line], and what is drawn over the canvas
+  /// draws none of it.
+  bool get holdsTheLine =>
+      _pictures.any((picture) => picture.isDrawnToBeBeneath);
+
   /// [picture] carries the overlays from now on ([_told]).
   void carriedBy(StandingPicture picture) {
     _pictures
@@ -153,9 +167,9 @@ final class PictureUpView extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    line.dispose();
     super.dispose();
   }
-
 }
 
 /// 🚨★★★THE PICTURES OF ONE CANVAS GO UP TOGETHER: a frame the GPU has

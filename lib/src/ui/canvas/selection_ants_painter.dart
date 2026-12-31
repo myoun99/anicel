@@ -1,5 +1,4 @@
 import 'dart:async' show unawaited;
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
@@ -13,9 +12,10 @@ import '../dashed_path.dart';
 import '../theme/app_theme.dart';
 import '../repaint_props.dart';
 import '../timeline/memo_token.dart';
-import 'ants_strip.dart';
 import 'box_chrome.dart';
 import 'canvas_viewport_offset.dart';
+import 'line_in_hand.dart' as in_hand;
+import 'line_in_hand.dart' show linesInHand;
 import 'outline_in_hand.dart';
 
 /// The committed selection a painter's ants go round — [shape], none while
@@ -226,6 +226,9 @@ class AntsOnceTold extends ChangeNotifier {
     AntsWithThePixels() => _upWithThePixels(shape),
   };
 
+  /// Whether [region]'s own ants are the ones up.
+  bool isUp(CanvasSelectionRegion region) => identical(_up?.region, region);
+
   /// [standing] moved [by], where its runs are told.
   AntsUp? _movedUp(CanvasSelectionRegion standing, CanvasPoint by) =>
       identical(standing, _told) ? _putUp(standing, by) : null;
@@ -335,6 +338,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     this.handlesInHand = const [],
     this.handleUnderHand,
     this.sessionHasChanges = false,
+    this.lineIsInThePicture = false,
   }) : _phase = repaint,
        super(
          repaint: Listenable.merge(<Listenable>[
@@ -444,6 +448,10 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   /// unconfirmed changes, GREEN when confirmed/untouched.
   final bool sessionHasChanges;
 
+  /// Whether the canvas's picture has the lines in the hand in it
+  /// (`PictureUpView.holdsTheLine`), for this to draw none of them.
+  final bool lineIsInThePicture;
+
   /// The colour the SESSION CHROME is drawn in — transform box, handles,
   /// handles. ⛔Three separate constants lived here, and the box's was
   /// a fixed blue that never answered the question the other two did.
@@ -461,18 +469,20 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   static const double closeTargetRadius = 9;
 
   /// Where the rubber band off open trail [trail] ends, in this painter's
-  /// coordinates: the cursor for the hand's own, carried as that trail was
-  /// for a copy ([trailCarries]) — null with no cursor, or for a trail no
-  /// carry made.
+  /// coordinates ([in_hand.bandEndOf]).
   Offset? bandEndOf(int trail) {
-    final end = cursor?.value;
-    if (end == null || trail >= math.max(1, trailCarries.length)) {
-      return null;
-    }
-    return trail == 0
-        ? end
-        : _map(trailCarries[trail].apply(viewport.viewportOffsetToCanvas(end)));
+    final end = in_hand.bandEndOf(
+      trail,
+      cursor: _cursorOnTheCanvas,
+      trailCarries: trailCarries,
+    );
+    return end == null ? null : _map(end);
   }
+
+  CanvasPoint? get _cursorOnTheCanvas => switch (cursor?.value) {
+    null => null,
+    final at => viewport.viewportOffsetToCanvas(at),
+  };
 
   Offset _map(CanvasPoint point) => viewport.canvasToViewportOffset(point);
 
@@ -566,26 +576,20 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
       // which keep `pathIn`.
       _paintCommitted(canvas, up, phase);
     }
-    if (outlines.isNotEmpty) {
+    if (outlines.length > 1) {
       _paintOutlines(canvas, size, phase);
-    } else {
-      // Not closable yet: show the outline as far as it has been drawn,
-      // plus the segment the next tap would lay (TS6). With one vertex the
-      // band IS the whole drawing — which is the point, since a lone
-      // vertex has no segment of its own to show.
-      for (var i = 0; i < openTrails.length; i += 1) {
-        final trail = openTrails[i];
-        if (trail.isEmpty) {
-          continue;
-        }
-        AntsStrip(trail).paint(
-          canvas,
-          length: trail.length,
-          on: [?bandEndOf(i)],
-          closed: false,
-          view: viewport,
-          phase: phase,
-        );
+    } else if (!lineIsInThePicture) {
+      // Not closable yet: the outline as far as it has been drawn, plus the
+      // segment the next tap would lay (TS6). With one vertex the band IS
+      // the whole drawing — which is the point, since a lone vertex has no
+      // segment of its own to show.
+      for (final line in linesInHand(
+        outlines: outlines,
+        openTrails: openTrails,
+        trailCarries: trailCarries,
+        cursor: _cursorOnTheCanvas,
+      )) {
+        line.paint(canvas, view: viewport, phase: phase);
       }
     }
 
@@ -618,21 +622,17 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     }
   }
 
-  /// The ants of [outlines]. Copies UNION, the same way the committed fold
-  /// does — two copies that overlap trace one outline, not two crossing
+  /// The ants of [outlines], two or more. Copies UNION, the same way the
+  /// committed fold does — two copies that overlap trace one outline, not two crossing
   /// ones: what of one lies inside another is not of the outline they
   /// make. So each is laid twice as wide and the insides of all of them are
   /// taken out, which leaves the outer half of what no copy covers.
   ///
   /// ↩️The union was made as a path (`Path.combine`) at every frame.
   void _paintOutlines(Canvas canvas, Size size, double phase) {
-    if (outlines case [final alone]) {
-      alone.paint(canvas, view: viewport, phase: phase);
-      return;
-    }
     canvas.saveLayer(Offset.zero & size, Paint());
     for (final outline in outlines) {
-      outline.paint(canvas, view: viewport, phase: phase, width: 2);
+      outline.ants.paint(canvas, view: viewport, phase: phase, width: 2);
     }
     final out = Paint()..blendMode = BlendMode.clear;
     for (final outline in outlines) {
@@ -663,5 +663,6 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     ByList(handlesInHand),
     ByIdentity(handleUnderHand),
     sessionHasChanges,
+    lineIsInThePicture,
   );
 }
