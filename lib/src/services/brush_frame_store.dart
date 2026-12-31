@@ -5649,10 +5649,22 @@ class BrushFrameStore {
 
   /// Restores a [bakedSurfacesForCut] snapshot (anchored-resize undo):
   /// the cut's baked set becomes exactly the snapshot again.
-  void restoreBakedForCut(
+  ///
+  /// 🚨What the cut holds BESIDE the snapshot is a later step's: undone, it
+  /// left its picture for its redo. It steps aside, and the redo of the
+  /// resize has it stand where it stood ([CelsLaid.takeBack]) — neither a
+  /// resize of the cut in between nor a second run of this one is of it.
+  /// ↩️It was let go of with the rest: a block copied after a resize came
+  /// back empty from two undos and two redos, 1.0.1's too (2026-12-31, card
+  /// inner-layers-are-proven-from-every-side ②).
+  CelsLaid restoreBakedForCut(
     CutId cutId,
     Map<BrushFrameKey, BitmapSurface> snapshot,
   ) {
+    final beside = setAside([
+      for (final key in _celsShownIn(cutId))
+        if (!snapshot.containsKey(key)) key,
+    ]);
     for (final key in _celsShownIn(cutId)) {
       _removeBaked(key);
     }
@@ -5668,6 +5680,7 @@ class BrushFrameStore {
     }
     _announceCrossings();
     _scheduleCooling();
+    return beside;
   }
 
   BrushFrameDisplayCache storeRebuiltDisplayCache({

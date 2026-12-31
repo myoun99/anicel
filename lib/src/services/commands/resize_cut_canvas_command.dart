@@ -192,6 +192,10 @@ class ResizeCutCanvasCommand
   List<CutId> _targets = const [];
   Map<CutId, Map<BrushFrameKey, UndoSurfaceSnapshot>> _previousBaked = const {};
 
+  /// The pictures later steps, undone, left in the cuts for their redo —
+  /// aside since this one's undo ([BrushFrameStore.restoreBakedForCut]).
+  List<CelsLaid> _laterSteps = const [];
+
   /// The undo payload's weight (R19 P3b): after the forward blit the
   /// pre-resize tiles live ONLY in the reference snapshot, so the
   /// history stack's byte-trim must see them — a large cut's resize
@@ -216,7 +220,12 @@ class ResizeCutCanvasCommand
   Future<bool> parkPayload() => UndoSurfaceSnapshot.parkAll(_snapshots);
 
   @override
-  void dropPayload() => UndoSurfaceSnapshot.dropAll(_snapshots);
+  void dropPayload() {
+    UndoSurfaceSnapshot.dropAll(_snapshots);
+    for (final laid in _laterSteps) {
+      laid.forGood();
+    }
+  }
 
   /// The UNDO half only: a redo re-runs the blit, and what a blit leaves
   /// cannot be read before it runs. The reader is the one [undo] uses, so
@@ -365,6 +374,10 @@ class ResizeCutCanvasCommand
             ),
         },
     };
+    for (final laid in _laterSteps) {
+      laid.takeBack();
+    }
+    _laterSteps = const [];
   }
 
   @override
@@ -375,9 +388,9 @@ class ResizeCutCanvasCommand
     }
 
     repository.replaceProject(previousProject);
-    for (final target in _targets) {
-      final previousBaked = _previousBaked[target];
-      if (previousBaked != null) {
+    _laterSteps = [
+      for (final target in _targets)
+        if (_previousBaked[target] case final previousBaked?)
         // Reference restore alone: the snapshot carries the exact
         // pre-resize surfaces, old canvas size included (the model was
         // restored whole above), so pixels the forward blit clipped
@@ -392,7 +405,7 @@ class ResizeCutCanvasCommand
         // half the cel can no longer answer for (`surfaceOver` null) is
         // left out — and so left empty — still, rather than put back
         // half-made, a surface with holes in it.
-        brushFrameStore?.restoreBakedForCut(target, {
+        ?brushFrameStore?.restoreBakedForCut(target, {
           for (final entry in previousBaked.entries)
             // ⚠️`bakedSurfaceOrNull`, NOT the hot-only reader the measure
             // above uses. That one refuses to materialize on purpose — an
@@ -403,9 +416,8 @@ class ResizeCutCanvasCommand
             entry.key: ?entry.value.surfaceOver(
               () => brushFrameStore?.bakedSurfaceOrNull(entry.key),
             ),
-        });
-      }
-    }
+        }),
+    ];
   }
 
   /// Every cut's pictures read first, before the project or any cel is
