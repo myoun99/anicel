@@ -79,6 +79,7 @@ void main() {
       'lib/src/ui/session/session_row_pictures.dart': 1,
       // A cel of one layer, asked just before.
       'lib/src/services/canvas_color_sampler.dart': 1,
+      'lib/src/ui/session/cel_layer_preset_verbs.dart': 1,
     };
     expectCountsMatchLedger(
       linesWriting('PictureId.first('),
