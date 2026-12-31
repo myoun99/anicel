@@ -541,7 +541,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
         ? CelLayers(nodes: [CelLayer(number: cel.pictureId.number)])
         : celLayersOf(cut, cel.layerId, held);
     final madeOf = (
-      layers,
+      _laidDigest(layers),
       [
         for (final layer in layers.layers)
           _celGenerations[cel.atLayer(layer.number).cel] ?? 0,
@@ -759,9 +759,41 @@ String _spelledSignature(Cut cut, int generation) {
       // now closed). Deterministic fold over the entries — Map itself
       // hashes by identity.
       ..write(':')
-      ..write(_timelineDigest(layer));
+      ..write(_timelineDigest(layer))
+      // And what stands inside its cels, by the law of a cel's own picture
+      // ([_laidDigest]).
+      ..write(':')
+      ..write(_celsDigest(layer));
   }
   return buffer.toString();
+}
+
+/// What the cels of [layer] show of the layers inside them — 0 where each
+/// holds the one it was born with.
+int _celsDigest(Layer layer) {
+  var digest = 0;
+  for (final cel in layer.frames) {
+    if (!cel.layers.isAsBorn) {
+      digest = Object.hash(digest, cel.id, _laidDigest(cel.layers));
+    }
+  }
+  return digest;
+}
+
+/// What a picture of a cel of [layers] is made of besides their own: which
+/// they are, the lowest first, and how each and each folder is laid.
+///
+/// ⛔Not a name, nor whether a folder is shut in the panel, nor how many were
+/// ever made ([CelLayers.made]): no picture is another for one.
+int _laidDigest(CelLayers layers) {
+  int of(CelLayerNode node) => switch (node) {
+    CelLayer(:final number, :final laying) => Object.hash(number, laying),
+    CelFolder(:final nodes, :final laying) => Object.hash(
+      Object.hashAll(nodes.map(of)),
+      laying,
+    ),
+  };
+  return Object.hash(Object.hashAll(layers.nodes.map(of)), layers.laying);
 }
 
 int _timelineDigest(Layer layer) {
