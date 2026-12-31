@@ -80,6 +80,15 @@ void main() {
     expect(cel.moved([7], [0]), same(cel));
   });
 
+  test('🚨one put down at a place inside what is no folder stands there '
+      'instead, under it — nothing put down is lost', () {
+    expect(shape(cel.moved([0], [1, 0])), '(2 (3) 4) 1 5');
+    expect(shape(cel.moved([0], [1, 0, 0])), '(2 (3) 4) 1 5');
+    expect(shape(cel.moved([0], [0, 0, 0])), '(1 2 (3) 4) 5');
+    expect(shape(cel.moved([1], [0, 0])), '(2 (3) 4) 1 5');
+    expect(shape(cel.moved([0], [9, 0])), '(2 (3) 4) 5 1');
+  });
+
   test('one is laid, named and shut by itself, and nothing else is', () {
     const half = (
       opacity: 0.5,
