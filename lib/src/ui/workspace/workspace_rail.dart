@@ -226,7 +226,10 @@ class _WorkspaceRail {
   /// already translated for the shortcut dialog.
   Widget _railHistoryControls({Axis axis = Axis.vertical}) {
     final session = _state.widget.session;
-    final selection = _state.widget.canvasSelectionCommands;
+    final hand = _state.widget.selectionInHand;
+    final canvas = _state.widget.canvasSelectionCommands;
+    // What Ctrl+D lets go of: the canvas's, or a sheet's.
+    CanvasSelectionCommands? selection() => hand?.selected ?? canvas;
     final confirm = _state.widget.confirm;
     final history = _state.widget.history;
     return SlicedListenableBuilder<_RailAnswers>(
@@ -244,7 +247,7 @@ class _WorkspaceRail {
         // it arrives on that object's own channel — the selection layer
         // mutates inside builds and gesture handlers, so its notify is
         // microtask-deferred rather than riding a session notify.
-        ?selection,
+        ?(hand ?? canvas),
       ]),
       // 🚨The buttons rebuild when an ANSWER moves, not when news arrives
       // (2026-09-26). The session notifies constantly and every stroke's
@@ -262,7 +265,7 @@ class _WorkspaceRail {
               layer != null &&
               session.onionSkin.isLayerOnionSkinEnabled(layer.id),
           canToggleOnion: session.onionSkin.canToggleOnionSkin,
-          hasMarquee: selection?.hasRegion ?? false,
+          hasMarquee: selection()?.hasRegion ?? false,
           canConfirm: confirm?.canConfirm ?? false,
           soloOn: session.visibilitySolo.layerVisibilitySoloEnabled,
         );
@@ -328,7 +331,7 @@ class _WorkspaceRail {
           // Its wording comes from the action registry by id, like its
           // three neighbours, so the button and the shortcut dialog cannot
           // end up calling it two different names.
-          if (selection != null)
+          if (canvas != null)
             RailButton(
               keyValue: 'rail-deselect-button',
               tooltip: editorActionLabel(EditorActionIds.selectionDeselect),
@@ -360,7 +363,9 @@ class _WorkspaceRail {
               // 유저 2026-08-27 「선택해제 타임라인에 중복으로 존재하는거」:
               // the timeline's copy of this button went, and its half was
               // poured in here, which nobody asked for.
-              onPressed: answers.hasMarquee ? selection.deselect : null,
+              onPressed: answers.hasMarquee
+                  ? () => selection()?.deselect()
+                  : null,
             ),
           // 🗣️확정 (유저 2026-09-24, confirm-button-Q1): 「버튼 하나 · 아이콘
           // 고정 · 할 게 없으면 회색」, and the glyph is Enter's ↵ — ⛔NOT a

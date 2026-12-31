@@ -43,6 +43,9 @@ typedef ContePictureProject = ({
   // The picture of a cel its pen draws into ([StandingCelLayers]): the
   // canvas's own answer.
   PictureId Function(Frame cel) pictureStoodOn,
+  // Why that picture takes no ink — the canvas's answer too: its eye is
+  // off, or the cel's.
+  String? Function(Frame cel) refusalIn,
   CameraView Function(Cut cut, int frameIndex) cameraViewOf,
   // The cel a picture of a cell with no block draws into, the conte row it
   // is on and the cut the picture draws through — named before it exists
@@ -141,6 +144,7 @@ ContePicture? _pictureOf(
   final canvasToPaper = conteCanvasToPaper(mark, camera);
   // The cell, not the drawing: a drawing exposed twice is two pictures.
   final id = 'picture-${cell.cutId}-${cell.source.startFrame}';
+  final cel = layer.frameById(frameId);
   return (
     window: SheetPictureWindow(
       id: id,
@@ -148,10 +152,9 @@ ContePicture? _pictureOf(
         cut,
         layer.id,
         // One not made yet is born with its first.
-        switch (layer.frameById(frameId)) {
-          final cel? => project.pictureStoodOn(cel),
-          null => PictureId.first(frameId),
-        },
+        cel == null
+            ? PictureId.first(frameId)
+            : project.pictureStoodOn(cel),
       ),
       plane: cut.canvasSize,
       picture: (
@@ -161,7 +164,11 @@ ContePicture? _pictureOf(
       ),
       placement: placement,
       overlay: overlayOf(id),
-      refusal: pending ? project.refusalOf(CutId(cell.cutId)) : null,
+      refusal: pending
+          ? project.refusalOf(CutId(cell.cutId))
+          : cel == null
+          ? null
+          : project.refusalIn(cel),
     ),
     cut: cut,
     layer: layer,

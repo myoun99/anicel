@@ -13,6 +13,7 @@ import '../models/brush_tip_shape.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
 import '../models/drawing_guide.dart';
+import '../models/guide_transform.dart';
 import '../models/pasteboard_bounds.dart';
 import '../models/tiles_covering.dart';
 import '../native/app_gpu_engine.dart' show appGpuComposite;
@@ -223,6 +224,43 @@ class FloodFillRegion {
       }
     }
     return bytes;
+  }
+
+  /// What each pixel of [over], of another space, has of this region where
+  /// its centre lies through [back] — null where none has any.
+  FloodFillRegion? _seenThrough(GuideTransform back, DirtyRegion over) {
+    final Uint8List bytes;
+    if (back.isPureTranslation) {
+      final across = (back.tx + 0.5).floor();
+      final down = (back.ty + 0.5).floor();
+      bytes = bytesOver(
+        DirtyRegion.fromXYWH(
+          x: over.left + across,
+          y: over.top + down,
+          width: over.width,
+          height: over.height,
+        ),
+      );
+    } else {
+      bytes = Uint8List(over.width * over.height);
+      for (var y = over.top; y < over.bottomExclusive; y += 1) {
+        final row = _rowOf(over, y);
+        for (var x = over.left; x < over.rightExclusive; x += 1) {
+          final at = back.apply(CanvasPoint(x: x + 0.5, y: y + 0.5));
+          bytes[row + x] = _byteAt(at.x.floor(), at.y.floor());
+        }
+      }
+    }
+    return bytes.any((byte) => byte > 0)
+        ? FloodFillRegion.over(over, mask: bytes)
+        : null;
+  }
+
+  int _byteAt(int x, int y) {
+    if (box.containsPixel(x: x, y: y)) {
+      return mask[_rowOf(box, y) + x];
+    }
+    return reach.containsPixel(x: x, y: y) ? 255 : 0;
   }
 
   /// Puts 255 on each pixel of [bytes] — a byte a pixel over [over] — that
@@ -614,6 +652,23 @@ final class FillRange {
     _unionRegions([region, next.region]),
     opacity: _opacity,
   );
+
+  /// This range as it lies on another cel, [way] there from the one it was
+  /// flooded on, over the pixels [within] of that cel: each takes what the
+  /// flood has where its centre lies. Null where it takes none.
+  ///
+  /// A sheet's fill comes out over several boxes, each with a cel of its own
+  /// (card sheets-ink-takes-the-canvas-tools).
+  FillRange? onto(GuideTransform way, {required DirtyRegion within}) {
+    final over = DirtyRegion.wholePixelsOf(
+      placedRectBounds(way, region.reach.rect),
+    ).intersection(within);
+    final back = way.back;
+    final lies = over == null || back == null
+        ? null
+        : region._seenThrough(back, over);
+    return lies == null ? null : FillRange.over(lies, opacity: _opacity);
+  }
 
   /// The range laid in [color] as stamp pieces ([_dabsOf]).
   List<BrushDab> dabsIn(int color) => _laid(color: color).toList();

@@ -37,6 +37,12 @@ typedef RowFloat = ({LandingPreview preview, Matrix4? canvasToRow});
 RowFloat? drawnFloat(RowFloat? float) =>
     float == null || float.preview.drawnWorldRect.isEmpty ? null : float;
 
+/// Where [float] draws, in its row's own space.
+Rect floatRectOnTheRow(RowFloat float) => switch (float.canvasToRow) {
+  final into? => MatrixUtils.transformRect(into, float.preview.drawnWorldRect),
+  null => float.preview.drawnWorldRect,
+};
+
 /// Paints the brush canvas — committed artwork plus the in-progress stroke —
 /// with the viewport transform applied INSIDE the picture.
 ///
@@ -55,6 +61,7 @@ class BitmapSurfacePainter extends CustomPainter with RepaintOnProps {
     this.viewport,
     this.overlayModel,
     this.landingPreview,
+    this.floats,
     this.showTransparentBackground = true,
     this.lineage,
     this.devicePixelRatio = 1.0,
@@ -67,6 +74,7 @@ class BitmapSurfacePainter extends CustomPainter with RepaintOnProps {
          repaint: Listenable.merge([
            ?overlayModel,
            ?landingPreview,
+           ?floats,
          ]),
        );
 
@@ -124,19 +132,28 @@ class BitmapSurfacePainter extends CustomPainter with RepaintOnProps {
   /// so it composites as this layer at every zoom (F-240).
   final ValueListenable<LandingPreview?>? landingPreview;
 
-  /// [landingPreview] as the paint draws it — null while it draws nothing.
-  RowFloat? get _ownFloat => drawnFloat(switch (landingPreview?.value) {
-    null => null,
-    final preview => (preview: preview, canvasToRow: null),
-  });
+  /// What floats over this surface off canvases that are not its own: a
+  /// sheet's window shows what is lifted off the boxes beside it, wherever
+  /// the hand carries it. A listenable for [landingPreview]'s reason.
+  final ValueListenable<List<RowFloat>>? floats;
+
+  /// [landingPreview] and [floats] as the paint draws them — each that
+  /// draws anything.
+  List<RowFloat> get _ownFloats => [
+    if (landingPreview?.value case final preview?)
+      ?drawnFloat((preview: preview, canvasToRow: null)),
+    for (final float in floats?.value ?? const <RowFloat>[])
+      ?drawnFloat(float),
+  ];
 
   /// Every float a paint draws over this surface, in the order drawn: a
   /// selection's [float], from the row's slot, and this painter's own
-  /// [landingPreview] — each that draws anything. What the walk draws
-  /// ([paintContentInto]) and the engine lays (flip lane ⓐ-2), one list.
+  /// ([landingPreview], [floats]) — each that draws anything. What the walk
+  /// draws ([paintContentInto]) and the engine lays (flip lane ⓐ-2), one
+  /// list.
   List<RowFloat> floatsOver(RowFloat? float) => [
     ?drawnFloat(float),
-    ?_ownFloat,
+    ..._ownFloats,
   ];
 
   final bool showTransparentBackground;
@@ -211,7 +228,9 @@ class BitmapSurfacePainter extends CustomPainter with RepaintOnProps {
         add(range.bounds);
       }
     }
-    add(_ownFloat?.preview.drawnWorldRect);
+    for (final float in _ownFloats) {
+      add(floatRectOnTheRow(float));
+    }
     return drawn ?? Rect.zero;
   }
 
@@ -352,7 +371,7 @@ class BitmapSurfacePainter extends CustomPainter with RepaintOnProps {
     //
     // F-344: the text in hand floats OVER the hole it left — the old ghost's
     // reason, and the same answer.
-    if (_ownFloat != null) {
+    if (_ownFloats.isNotEmpty) {
       return false;
     }
     if (showTransparentBackground) {

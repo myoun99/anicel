@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 
 import 'canvas_selection_commands.dart';
+import 'selection_in_hand.dart';
 
 /// EVERY CANVAS'S POLYGON TRACE, as the window's verbs ask after one: the
-/// canvas's, on the window's channel, and each viewer's, on its own.
+/// canvas's, on the window's channel, each viewer's, on its own, and a
+/// sheet's while it is up ([SelectionInHand]).
 ///
 /// 🗣️F-380 (유저 2026-10-17): 「뷰어패널에서 잘라내기쓸때 개미행렬 라이브가
 /// 안보임. 법 통일해서 보이도록」 — a viewer's trace is tapped out on a
@@ -16,9 +18,13 @@ import 'canvas_selection_commands.dart';
 /// (`ConfirmVerb`) — of the traces open, the one last added to or taken
 /// back from ([CanvasSelectionCommands.traceTouchedAt]).
 class CanvasTraces {
-  CanvasTraces(this._channels) : changes = Listenable.merge(_channels);
+  CanvasTraces(this._own, {this.inHand})
+    : changes = Listenable.merge([..._own, ?inHand]);
 
-  final List<CanvasSelectionCommands> _channels;
+  final List<CanvasSelectionCommands> _own;
+
+  /// The canvas's and the sheets', which come and go.
+  final SelectionInHand? inHand;
 
   /// Everything [open] and [toRedo] depend on.
   final Listenable changes;
@@ -36,7 +42,7 @@ class CanvasTraces {
     bool Function(CanvasSelectionCommands channel) holds,
   ) {
     CanvasSelectionCommands? newest;
-    for (final channel in _channels.where(holds)) {
+    for (final channel in [..._own, ...?inHand?.all].where(holds)) {
       if (newest == null || channel.traceTouchedAt > newest.traceTouchedAt) {
         newest = channel;
       }

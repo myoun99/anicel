@@ -1,35 +1,46 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/app_input_settings.dart' show CanvasTouchDragAction;
+import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../services/cache_invalidation_executor.dart';
+import '../../services/canvas_color_sampler.dart'
+    show CanvasColourSamplerOpener;
+import '../../services/canvas_read_source.dart';
+import '../../services/canvas_selection.dart' show SelectionMaskOptions;
+import '../../services/canvas_selection_region.dart';
+import '../../services/cut_piece_slot.dart';
+import '../../services/history_manager.dart';
 import '../../services/last_stroke_slot.dart';
 import '../canvas/picture_up_view.dart' show PaperViews, PaperWithItsPictures;
 import '../canvas/viewport_canvas_transform.dart';
+import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
+import '../dialogs/behind_the_wait_window.dart'
+    show takeBehindTheWaitWindow, workAheadBehindTheWaitWindow;
 import '../effective_device_pixel_ratio.dart';
 import '../sheet/sheet_shape_targets.dart';
 import '../sheet/unread_sheet_ink.dart';
+import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
+import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/panel_flyout.dart' show PanelFlyoutEntry;
 import 'brush_canvas_panel.dart';
 import 'brush_tool_state.dart';
+import 'canvas_selection_commands.dart';
+import 'cel_text_commands.dart';
+import 'cut_into_the_hand.dart';
+import 'selection_in_hand.dart';
 import 'temporary_tool.dart' show ToolHoldMemory;
+import 'text_tool_options.dart';
+import 'transform_tool_options.dart';
 import 'canvas_book.dart';
 import 'tool_glyph.dart' show HeldToolGlyph;
-
-/// [paperView] — a sheet panel's view as it is KEPT, in the paper's pixels
-/// — as the sheet's own units read it: a unit is [paperScale] pixels of the
-/// paper ([SheetCanvasPanel.paperScale]).
-///
-/// The one way across, for the panel itself and for a host that reads the
-/// view it keeps (the conte's opening page).
-CanvasViewport sheetUnitsView(CanvasViewport paperView, double paperScale) =>
-    paperScale == 1
-    ? paperView
-    : paperView.copyWith(zoom: paperView.zoom * paperScale);
+import '../sheet/sheet_windows.dart' show sheetUnitsView;
 
 /// A PAPER panel: [BrushCanvasPanel] as the sheets mount it — no editing
 /// coordinator, no frame keys, a host-local invalidation sink, a view that
@@ -101,6 +112,10 @@ class SheetCanvasPanel extends StatefulWidget {
     this.colorBackground,
     this.toolHold,
     this.lastStroke,
+    this.eyedropper,
+    this.cutPieceSlot,
+    this.hands,
+    this.historyManager,
     required this.content,
   });
 
@@ -199,6 +214,21 @@ class SheetCanvasPanel extends StatefulWidget {
   /// ([SheetShapeScope.lastStroke]).
   final LastStrokeSlot? lastStroke;
 
+  /// How this sheet's colours are taken — null takes none.
+  final SheetEyedropper? eyedropper;
+
+  /// The piece in the cut tool's hand — the app's one, which the stamp lays
+  /// here as on the canvas and a cut here fills. Null offers neither.
+  final CutPieceSlot? cutPieceSlot;
+
+  /// What the text tool sets a text here with, and the select and move
+  /// tools select and transform with — the app's; null offers none of them.
+  final SheetHands? hands;
+
+  /// The history what the tools land here goes into — null on a sheet that
+  /// is only looked at.
+  final HistoryManager? historyManager;
+
   /// THE SHEET'S BRUSH SWITCH — 「브러시 허용」, at the head of the bar: whether
   /// the brush draws on this sheet (유저 2026-09-25: 「잉크 허용이아니라
   /// 직관적으로 브러시 허용으로 바꾸고, 버튼 법 통일하고, 기본값 off로」).
@@ -227,14 +257,30 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
   /// What takes a shape here — the sheet's ink layer says (F-420).
   final SheetShapeTargets _shapes = SheetShapeTargets();
 
+  /// The channel the shapes' drags run on, a polygon's vertices kept there
+  /// (F-380).
+  final CanvasSelectionCommands _selection = CanvasSelectionCommands();
+
   /// The warning of the sheet's ink that would not read.
   final UnreadInkWarning _unreadInk = UnreadInkWarning();
 
   /// Whether this sheet runs the tool in hand: its drawing on, and the
-  /// tool one it runs (F-80 · F-420).
+  /// tool one it runs (F-80 · F-420) with all it needs handed in. Otherwise
+  /// nothing here can act, so the panel makes a plain primary press pan —
+  /// one that no control on the sheet has taken (a timesheet head cell, a
+  /// conte cell) — and one finger pans as the viewer does (I-14), under no
+  /// tool's cursor (the viewer's: a tip over what it cannot draw on is a
+  /// false affordance).
   bool get _runsNow {
     final tool = widget.brushToolState?.value.tool;
-    return widget.drawingOn && tool != null && sheetRunsTool(tool);
+    return widget.drawingOn &&
+        tool != null &&
+        sheetRunsTool(
+          tool,
+          holdsPieces: widget.cutPieceSlot != null,
+          holdsHands: widget.hands != null,
+          readsColours: widget.eyedropper != null,
+        );
   }
 
   /// [_runsNow] as last built.
@@ -257,7 +303,12 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
   void initState() {
     super.initState();
     widget.brushToolState?.addListener(_hearTool);
+    _joined = widget.hands?.selection?..join(_selection);
+    _shapes.paperScale = widget.paperScale;
   }
+
+  /// The app's selection in hand this sheet's joined.
+  SelectionInHand? _joined;
 
   @override
   void didUpdateWidget(covariant SheetCanvasPanel oldWidget) {
@@ -266,6 +317,7 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
       oldWidget.brushToolState?.removeListener(_hearTool);
       widget.brushToolState?.addListener(_hearTool);
     }
+    _shapes.paperScale = widget.paperScale;
     _runs = _runsNow;
     // Drawing going off unmounts the ink windows — the pen that was down on
     // one will never be lifted there.
@@ -278,8 +330,60 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
   void dispose() {
     widget.brushToolState?.removeListener(_hearTool);
     _unreadInk.dispose();
+    _joined?.leave(_selection);
+    _selection.dispose();
     super.dispose();
   }
+
+  /// The cut tool's [outline], drawn on the paper's pixels, cut from what
+  /// the sheet shows or from its ink ([SheetInkMarks.cutOf]).
+  void _cut(CanvasSelectionRegion outline, CanvasPoint begunAt) {
+    final slot = widget.cutPieceSlot;
+    if (slot == null) {
+      return;
+    }
+    final scale = widget.paperScale;
+    final cut = _shapes.cutOf(
+      outline.mapped((at) => CanvasPoint(x: at.x / scale, y: at.y / scale)),
+      begunAt: Offset(begunAt.x, begunAt.y) / scale,
+      hand: slot.hold,
+    );
+    if (cut == null) {
+      cutIntoTheHand(null, slot.hold);
+      return;
+    }
+    final window = AppWaitWindow.working(
+      editorActionLabel(EditorActionIds.toolCut),
+    );
+    unawaited(
+      widget.brushToolState?.value.cutSource == CanvasReadSource.display
+          ? workAheadBehindTheWaitWindow(
+              context,
+              cut.step,
+              window: window,
+              ahead: cut.ahead,
+            )
+          : takeBehindTheWaitWindow(
+              context,
+              (ahead: cut.ahead, step: cut.step),
+              window: window,
+              blocks: cut.reads,
+            ),
+    );
+  }
+
+  /// The eyedropper's reading of the sheet, by the source it is set to as
+  /// it is opened.
+  CanvasColourSamplerOpener? get _coloursOpen => switch (widget.eyedropper) {
+    final eyedropper? => () {
+      final source = eyedropper.source();
+      return (point, _) => _shapes.colourAt(
+        Offset(point.x, point.y) / widget.paperScale,
+        source,
+      );
+    },
+    null => null,
+  };
 
   /// [rect], of the sheet's units, on the paper's pixels.
   Rect? _onPaper(Rect? rect) {
@@ -365,21 +469,27 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
       viewLimit: _onPaper(widget.viewLimit),
       book: _bookOnPaper,
       contentStrokeActive: widget.drawingOn ? widget.strokeHold : null,
-      // F-80: a sheet runs the selected tool while its drawing is ON and
-      // the tool is one it runs (F-420). Otherwise nothing here can act, so
-      // the panel makes a plain primary press pan — one that no control on
-      // the sheet has taken (a timesheet head cell, a conte cell) — and one
-      // finger pans as the viewer does (I-14), under no tool's cursor (the
-      // viewer's: a tip over what it cannot draw on is a false
-      // affordance).
       brushToolState: runs ? widget.brushToolState : null,
       colorBackground: widget.colorBackground,
       toolHold: widget.toolHold,
       oneFingerAction: runs ? null : CanvasTouchDragAction.navigate,
       runsTheSelectedTool: runs,
       toolCursorsEnabled: runs,
-      contentShapeTargetAt: _shapes.at,
+      contentMarks: _shapes,
+      contentIs: widget.unreadInk?.of,
+      transformCelsUnderfootChanges: widget.unreadInk?.turned,
       contentTakesPressAt: _shapes.takesPressAt,
+      openColourSampler: _coloursOpen,
+      coloursComing: () => _shapes.coloursComing,
+      onEyedropperPick: widget.eyedropper?.pick,
+      cutPieceSlot: widget.cutPieceSlot,
+      onCutContent: _cut,
+      textCommands: widget.hands?.text,
+      textToolOptions: widget.hands?.textOptions,
+      transformOptions: widget.hands?.transformOptions,
+      onSelectionMaskOptionsChanged: widget.hands?.onMaskOptionsChanged,
+      historyManager: widget.historyManager,
+      selectionCommands: _selection,
       contentOverride: _paper,
     );
   }
@@ -420,12 +530,51 @@ Widget sheetBrushSwitch({
 );
 
 /// Whether a sheet runs [tool] (F-420) — on its ink, as the canvas runs it
-/// on a cel: the painting tools in its windows ([canvasToolPaints]), the
-/// shape tool through the canvas's own drag, landed in the window its press
-/// lands in. Every other tool has nothing on a sheet to act on, and a press
-/// under it moves the sheet (F-80).
-bool sheetRunsTool(CanvasTool tool) =>
+/// on a cel: the painting tools and the bucket in its windows
+/// ([canvasToolPaints]), the shape tool and the fill's own shapes through
+/// the canvas's own drag, as the cut's outline, the eyedropper and the stamp
+/// through its tap, and the select and move tools on the channel of its own
+/// ([SelectionInHand]).
+/// Every other tool has nothing on a sheet to act on, and a press under it
+/// moves the sheet (F-80) — as one does whose hold the host was not handed:
+/// the piece in the cut tool's hand, the app's [SheetHands], where a colour
+/// taken goes.
+bool sheetRunsTool(
+  CanvasTool tool, {
+  required bool holdsPieces,
+  required bool holdsHands,
+  required bool readsColours,
+}) => switch (tool) {
+  CanvasTool.cut || CanvasTool.cutStamp => holdsPieces,
+  CanvasTool.text || CanvasTool.select || CanvasTool.move => holdsHands,
+  CanvasTool.eyedropper => readsColours,
+  _ => inkTakesTool(tool) || canvasToolFills(tool),
+};
+
+/// Whether [tool] marks ink with nothing handed to it but the ink — all a
+/// viewer's page runs, whose panel is handed neither the app's hands nor
+/// what a sheet prints.
+bool inkTakesTool(CanvasTool tool) =>
     canvasToolPaints(tool) || canvasToolDrawsShapes(tool);
+
+/// The tools that hold something as the app has them: the channel its text
+/// verbs reach and what the next text starts as, the selection its verbs
+/// reach, how a transform turns the pixels, and where the softness of a
+/// selection is written.
+typedef SheetHands = ({
+  CelTextCommands? text,
+  ValueNotifier<TextToolOptions> textOptions,
+  SelectionInHand? selection,
+  ValueNotifier<TransformToolOptions> transformOptions,
+  ValueChanged<SelectionMaskOptions> onMaskOptionsChanged,
+});
+
+/// How a colour is taken off a panel that is no canvas: what its eyedropper
+/// reads by now, and where the colour goes.
+typedef SheetEyedropper = ({
+  CanvasReadSource Function() source,
+  ValueChanged<int> pick,
+});
 
 /// A sheet's LIVE-STROKE HOLD: raised while the pen is down on the sheet's
 /// ink. The panel holds navigation on it, and [brushInput] carries it to the

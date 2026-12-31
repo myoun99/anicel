@@ -41,12 +41,13 @@ import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/cut_into_the_hand.dart';
 import '../brush/sheet_canvas_panel.dart'
-    show SheetStrokeHold, sheetBrushSwitch, sheetRunsTool;
+    show SheetStrokeHold, inkTakesTool, sheetBrushSwitch;
 import '../editor_session_manager.dart';
 import '../input/os_file_drop.dart';
 import '../playback/playback_transport.dart';
 import '../session/media_file_views.dart';
-import '../sheet/sheet_ink_layer.dart' show SheetInkScreens, SheetInkStrokes;
+import '../sheet/sheet_ink_layer.dart' show SheetInkScreens;
+import '../sheet/sheet_ink_strokes.dart';
 import '../sheet/sheet_shape_targets.dart';
 import '../sheet/sheet_windows.dart' show SheetInkWindow;
 import '../sheet/unread_sheet_ink.dart';
@@ -1592,6 +1593,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                 for (var page = 0; page < pageCount; page += 1)
                   viewerInkPageKey(carried, page),
               ],
+              of: () => carried,
               turned: null,
             ),
     );
@@ -1638,7 +1640,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       oneFingerAction: inks ? null : CanvasTouchDragAction.navigate,
       // 🗣️F-420 (유저 2026-10-20: 「선택한 도구가 작동하게하도록」), a
       // sheet's law: while the page takes ink, a tool a sheet runs
-      // ([sheetRunsTool]) is the panel's — the brush and the eraser in the
+      // ([inkTakesTool]) is the panel's — the brush and the eraser in the
       // ink's windows, a shape landed in the window it is pressed in
       // ([SheetShapeScope] in [build]); the armed cut runs as it does with
       // the ink off (F-380); and under any other tool nothing here can act,
@@ -1654,7 +1656,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       // Two, so not shared yet (the rule of three); a third host taking ink
       // lifts them into one.
       contentStrokeActive: drawing ? _strokeHold : null,
-      contentShapeTargetAt: _shapes.at,
+      contentMarks: _shapes,
       // A press on a sound's face is the face's, whatever tool is in hand —
       // a control's ([SoundFace]).
       contentTakesPressAt: (global) =>
@@ -1667,7 +1669,9 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       // F-315: a file is looked at a pixel to a pixel.
       oneToOneOnPill: true,
       warning: _unreadInk.pill,
-      onCutContent: widget.cutPieceSlot == null ? null : _cutFromPage,
+      onCutContent: widget.cutPieceSlot == null
+          ? null
+          : (outline, _) => _cutFromPage(outline),
       // F-380: the cut runs on a channel as the canvas's does — a polygon's
       // vertices are kept there ([MediaViewerTabHost.selection]).
       selectionCommands: _selection,
@@ -1898,7 +1902,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
     // tool change with the ink off built the panel again for the same
     // answer (a-tool-change-lets-the-sheet-panels-dock-image-go, 11-22 —
     // the sheets' law, [SheetCanvasPanel]).
-    bool inksUnder(BrushToolState tool) => drawing && sheetRunsTool(tool.tool);
+    bool inksUnder(BrushToolState tool) => drawing && inkTakesTool(tool.tool);
     final panel = brushTool == null
         ? panelWith(null)
         : SlicedValueListenableBuilder<

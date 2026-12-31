@@ -15,6 +15,29 @@ class _BrushEditOverlay {
   ActiveStrokeOverlayModel get _overlayModel =>
       _state.widget.overlayModel ?? _state._ownedOverlayModel;
 
+  /// Shows [tiles] — a fill's or a shape's result, made by the commit's own
+  /// function ([promoteFillDabs]) against [base] — as the overlay's
+  /// pictures, in place of whatever it showed.
+  ///
+  /// The fill composites like anything else (유저 확정: 버킷에도 블렌드를
+  /// 깐다) — 뒤에 그리기 puts colour UNDER the line art already on the cel,
+  /// which is the whole reason to want it. So the overlay is configured
+  /// exactly as a stroke's: the surface's grid, the blend, and the surface
+  /// as the pre-blend base, and its tiles REPLACE their coordinates.
+  void showResult({
+    required BitmapSurface base,
+    required BrushBlendMode blend,
+    required List<PromotedStrokeTile> tiles,
+  }) {
+    final overlay = _overlayModel;
+    resetOverlay();
+    overlay.configureTileSize(base.tileSize);
+    overlay.erase = blend == BrushBlendMode.erase;
+    overlay.blendMode = blend;
+    overlay.preBlendBase = base;
+    overlay.showResultTiles(tiles);
+  }
+
   void queueOverlayDabs(List<BrushDab> newDabs) {
     _state._pendingOverlayDabs.addAll(newDabs);
     _askWhereAnythingWaits();

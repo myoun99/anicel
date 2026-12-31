@@ -5,9 +5,9 @@ import 'package:flutter/foundation.dart';
 import '../../services/wait_window.dart' show StepBehind;
 import '../debug/key_trace.dart';
 import '../editor_session_manager.dart';
-import 'canvas_selection_commands.dart';
 import 'canvas_traces.dart';
 import 'cel_text_commands.dart';
+import 'selection_in_hand.dart';
 
 /// 🚨★★★**UNDO AND REDO — ONE verb each, and every door opens the same
 /// one.** Ctrl+Z / Ctrl+Y and whatever the user bound them to, the two- and
@@ -37,7 +37,8 @@ class HistoryVerbs {
     required this.pastAnUnreadPicture,
   });
 
-  final CanvasSelectionCommands selection;
+  /// The canvas's selection, or a sheet's.
+  final SelectionInHand selection;
 
   /// Every canvas's polygon trace — the canvas's and each viewer's (F-380).
   final CanvasTraces traces;
@@ -162,8 +163,9 @@ class HistoryVerbs {
     // through to the document exactly as it does after the last vertex —
     // 「is this about the thing I am in the middle of?」 is one question with
     // one shape, asked twice.
-    if (selection.canUndoTransformStep) {
-      return selection.undoTransformStep;
+    final hand = selection.now;
+    if (hand.canUndoTransformStep) {
+      return hand.undoTransformStep;
     }
     // F-377: a photo held on a sheet (I-97) wears the box's chrome and
     // keeps its law — a grab back at a time while held, ONE step once let
@@ -216,7 +218,7 @@ class HistoryVerbs {
   /// its window, its undo and redo every time.
   ///
   /// 🗣️F-615: a session still open lands FIRST, through 확정's own door
-  /// ([CanvasSelectionCommands.landPendingMoveThen]) — behind the window
+  /// ([SelectionInHand.landPendingMoveThen]) — behind the window
   /// where it lands on many cels — and the step is taken once that window
   /// is down. ↩️The history manager's hook landed it on the UI thread
   /// inside the press, so a range froze the screen with nothing on it; the

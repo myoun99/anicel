@@ -189,10 +189,16 @@ class _CanvasPanelLine implements GradientLine {
     _landingPress = press.pressure;
     _state._landTraced(
       copies,
-      laidAs: _TracedAs.stroke,
-      pressure: _from!.pressure,
+      _laying,
     );
   }
+
+  /// A stroke at the pressure the last one was let go with, and no head.
+  _TraceLaying get _laying => (
+    as: _TracedAs.stroke,
+    pressure: _from!.pressure,
+    heads: LineArrowheads.none,
+  );
 
   /// The shape tool's line from [_from] to [hand] — the census's, local to
   /// the deck ([_straight]). The hand only hovers; [besides] is the press
@@ -286,8 +292,7 @@ class _CanvasPanelLine implements GradientLine {
     );
     _state._showTraced(
       copies,
-      laidAs: _TracedAs.stroke,
-      pressure: _from!.pressure,
+      _laying,
     );
   }
 

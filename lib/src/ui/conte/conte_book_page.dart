@@ -20,7 +20,8 @@ import '../editor_session_manager.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../sheet/sheet_hover.dart' show SheetHoverLook;
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
-import '../sheet/sheet_ink_layer.dart' show SheetInkScreens, SheetInkStrokes;
+import '../sheet/sheet_ink_layer.dart' show SheetInkScreens;
+import '../sheet/sheet_ink_strokes.dart';
 import '../sheet/sheet_playhead.dart'
     show SheetPlayheadPainter, sheetPlayheadMoves;
 import '../sheet/sheet_strata.dart';
@@ -274,6 +275,7 @@ class ConteBookPage extends StatelessWidget {
         )
         .canvasState
         .currentSurface,
+    strokes: inkStrokes!,
     views: views,
     effectiveRatio: EffectiveDevicePixelRatio.of(context),
     paper: ui.Size(page.metrics.pageWidth, page.metrics.pageHeight),

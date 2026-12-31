@@ -23,7 +23,6 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/canvas_viewport_gesture_layer.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
-import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart';
 import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_page_painter.dart';
@@ -33,6 +32,7 @@ import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart'
     show LiveCelScreen;
+import 'package:anicel/src/ui/sheet/sheet_windows.dart' show sheetUnitsView;
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import '../../helpers/canvas_pill.dart';
 import '../../helpers/device_viewport.dart';

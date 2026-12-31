@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/playback/frame_picture_view.dart'
     show LiveCelScreen;
 import 'package:anicel/src/ui/sheet/sheet_ink_controller.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_ink_strokes.dart';
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';

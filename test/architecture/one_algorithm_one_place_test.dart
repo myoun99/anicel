@@ -1777,8 +1777,17 @@ final _bodies = cloneBodies('lib');
 /// `near_clones.dart --top 400` on the lane over its base (`eb58271b67`):
 /// one gone, none added — `linkedBeyondItsSync | linkMirrorTargets`: the
 /// first answers a row linked with none before it asks its sync's.
+///
+/// 168 → 166 (2026-12-31, a-sheet-takes-every-tool). 🔬`near_clones.dart
+/// --top 400` on the lane over master (`6182df069f`): two gone, none added.
+/// `_landTraced | _showTraced`: what an outline becomes on a cel is worked
+/// out once for both (`_tracedOn`), and what is left of each lands it or
+/// shows it. `_SheetInkLayerState.didChangeDependencies` beside
+/// `_LayerRowDragTargetState`'s: a third widget followed what stands over
+/// it, and the three are one `followed`. (`_landedOn | _landedOnceTold`
+/// moved file and is the pair it was.)
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 168;
+  const ceiling = 166;
 
   test(
     'near-miss copies across bodies do not grow past their count',

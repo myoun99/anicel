@@ -16,6 +16,23 @@ class GuideTransform {
 
   const GuideTransform.identity() : this(1, 0, 0, 1, 0, 0);
 
+  /// The transform [map] is, read off three points of it — [map] being one
+  /// that keeps lines straight and side by side, as a cel's placement does.
+  factory GuideTransform.of(CanvasPoint Function(CanvasPoint point) map) {
+    const span = 1024.0;
+    final zero = map(CanvasPoint(x: 0, y: 0));
+    final across = map(CanvasPoint(x: span, y: 0));
+    final down = map(CanvasPoint(x: 0, y: span));
+    return GuideTransform(
+      (across.x - zero.x) / span,
+      (across.y - zero.y) / span,
+      (down.x - zero.x) / span,
+      (down.y - zero.y) / span,
+      zero.x,
+      zero.y,
+    );
+  }
+
   final double a;
   final double b;
   final double c;

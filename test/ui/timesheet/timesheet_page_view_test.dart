@@ -10,17 +10,18 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_book.dart';
-import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart';
 import 'package:anicel/src/ui/canvas/canvas_viewport_gesture_layer.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart'
     show LiveCelScreen;
-import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart'
-    show SheetInkScreens, SheetInkStrokesHold;
+import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart' show SheetInkScreens;
+import 'package:anicel/src/ui/sheet/sheet_ink_strokes.dart'
+    show SheetInkStrokesHold;
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
+import 'package:anicel/src/ui/sheet/sheet_windows.dart' show sheetUnitsView;
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/canvas_pill.dart';
 import '../../helpers/device_viewport.dart';

@@ -22,18 +22,104 @@ class _CanvasPanelText implements CelTextToolHost {
 
   /// Binds the hand to the app's channel — the tool settings and the keys
   /// reach it through there.
+  ///
+  /// Over content that is not one cel it is bound by a press alone
+  /// ([_takenUp]): the canvas beside it has the channel till then.
   void bind() {
     final commands = _state.widget.textCommands;
     if (identical(commands, _boundTo)) {
       return;
     }
     _boundTo?.unbind(tool);
-    _boundTo = commands?..bind(tool);
+    _boundTo = _marks == null ? (commands?..bind(tool)) : null;
   }
+
+  void _takenUp() => _boundTo = _state.widget.textCommands?..takeUp(tool);
+
+  // ── content that is not one cel ─────────────────────────────────────
+
+  ContentMarks? get _marks => _state.widget.contentMarks;
+
+  /// Where on the content the last press was.
+  ContentPlace? _on;
+
+  /// How the content lands a step on each cel a press was on
+  /// ([ContentTextSeat]) — kept past the press: a text let go of lands once
+  /// its letters are set, whatever is up by then.
+  final Map<BrushFrameKey, void Function(VoidCallback land)> _landings = {};
+
+  ContentTextSeat? get _seat => switch (_on) {
+    final at? => _marks?.textSeatOn(at),
+    null => null,
+  };
+
+  /// The cel a press at [local], a point of the panel, is on
+  /// ([CelTextToolLayer.seatAt]): the one under it — but the held text's
+  /// while one is in hand, whose box and what is round it the press may be
+  /// for, unless another cel has a text there.
+  ({CelTextCel cel, CelTextStage stage})? _seatAt(Offset local) {
+    final global = _state._onTheScreen(
+      _state._viewportState._viewport.viewportOffsetToCanvas(local),
+    );
+    ContentTextSeat? under({required bool pressed}) =>
+        _marks?.textSeatAt(global, pressed: pressed);
+    final held = tool.session == null ? null : _seat;
+    if (held != null) {
+      final other = under(pressed: false);
+      final there = other?.onTheCel(global);
+      if (other == null ||
+          there == null ||
+          other.at == held.at ||
+          celTextAt(tool, other.cel, Offset(there.x, there.y)) == null) {
+        return _seated(held);
+      }
+    }
+    final seat = under(pressed: true);
+    if (seat?.at != _on) {
+      tool.confirm();
+      _state._rebuild(() => _on = seat?.at);
+      _float();
+    }
+    if (seat == null) {
+      return null;
+    }
+    _landings[seat.cel.key] = seat.landIn;
+    return _seated(seat);
+  }
+
+  ({CelTextCel cel, CelTextStage stage}) _seated(ContentTextSeat seat) =>
+      (cel: seat.cel, stage: _stageOn(seat));
+
+  /// Where [seat]'s cel lies on this panel's canvas.
+  CelTextStage _stageOn(ContentTextSeat? seat) => CelTextStage(
+    viewport: _state._viewShown,
+    pasteboard: _state._stagePasteboard,
+    placement: _marks == null
+        ? _state.widget.interactiveContentPose
+        : seat == null
+        ? null
+        : GuideTransform.of(
+            (point) => seat.onTheCel(_state._onTheScreen(point)) ?? point,
+          ).back,
+  );
+
+  /// What the content shows for what this hand holds of its cels.
+  late final ContentHeld _onTheContent = (
+    under: (key, cel) => tool.onCanvas.shownSurfaceFor(key, cel) ?? cel,
+    over: (key) => key == _on?.cel ? float : null,
+    floats: (_) => null,
+  );
+
+  /// [_onTheContent] while the hand holds anything.
+  ContentHeld? get held => tool.holdsAnything ? _onTheContent : null;
+
+  /// The content's cels moved, with what the hand holds over them.
+  void contentMoved() => _float();
 
   void dispose() {
     _boundTo?.unbind(tool);
     _boundTo = null;
+    _marks?.shows(null);
     tool.dispose();
     float.dispose();
     _letTheLandingGo();
@@ -68,15 +154,23 @@ class _CanvasPanelText implements CelTextToolHost {
     final step =
         _state.widget.textCommands?.landingWith?.call(command, setIn) ??
         command;
-    if (history == null) {
-      step.execute();
-      return;
+    void land() => history == null ? step.execute() : history.execute(step);
+    final landIn = command is CelTextEditCommand
+        ? _landings[command.frameKey]
+        : null;
+    if (landIn == null) {
+      land();
+    } else {
+      landIn(land);
     }
-    history.execute(step);
   }
 
   @override
   void shownChanged() {
+    if (_marks != null) {
+      _float();
+      _state._showWhatIsHeld();
+    }
     if (_state.mounted) {
       _state._rebuild(() {});
     }
@@ -99,7 +193,8 @@ class _CanvasPanelText implements CelTextToolHost {
       return (landed: false, coming: null);
     }
     final drawn = stroke();
-    final written = tool.landForASave();
+    final written =
+        _state.widget.textCommands?.landForASave() ?? tool.landForASave();
     final coming = [?drawn.coming, ?written.coming];
     return (
       landed: drawn.landed || written.landed,
@@ -114,6 +209,9 @@ class _CanvasPanelText implements CelTextToolHost {
   /// ([_BrushCanvasPanelState._markDoorOverTheView]).
   @override
   CelTextCel? get cel {
+    if (_marks != null) {
+      return _seat?.cel;
+    }
     final coordinator = _state.widget._editableCoordinator;
     if (coordinator == null) {
       return null;
@@ -188,7 +286,16 @@ class _CanvasPanelText implements CelTextToolHost {
   void _shownInHand() => _float();
 
   void _float() {
-    final on = _floatOn;
+    final on = _marks == null
+        ? _floatOn
+        : switch (_seat?.cel) {
+            final cel? => (
+              surface: cel.coordinator.currentSurfaceOf(cel.key),
+              key: cel.key,
+              fx: '',
+            ),
+            null => null,
+          };
     final floating = on == null
         ? null
         : tool.onCanvas.floatingOn(on.key, on.surface);
@@ -314,23 +421,24 @@ class _CanvasPanelText implements CelTextToolHost {
     // Keyed for the selection layer's reason ([_selectionLayer]).
     key: const ValueKey<String>('the-text-layers-place'),
     child: _state._heardInHand(
-      _state._withThePicture(ListenableBuilder(
-        listenable: _state._viewShownMoves,
+      _state._asideForTheContent(_state._withThePicture(ListenableBuilder(
+        listenable: Listenable.merge([
+          _state._viewShownMoves,
+          _marks?.changes,
+        ]),
         builder: (context, _) => CelTextToolLayer(
           tool: tool,
-          stage: CelTextStage(
-            viewport: _state._viewShown,
-            pasteboard: _state._stagePasteboard,
-            placement: _state.widget.interactiveContentPose,
-          ),
+          stage: _stageOn(_seat),
           cel: cel,
+          seatAt: _marks == null ? null : _seatAt,
+          onTakenUp: _takenUp,
           onPressNeedsCel: _state._markDoorOverTheView,
           markMakesItsOwnCel: _state.widget.markMakesItsOwnCel,
           onDragActive: (active) => _state._textDragActive = active,
           wearsItsCursor: _state.widget.toolCursorsEnabled,
           oneFingerAction: _state.widget.oneFingerAction,
         ),
-      )),
+      ))),
     ),
   );
 }

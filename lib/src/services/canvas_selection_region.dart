@@ -440,6 +440,17 @@ class CanvasSelectionRegion {
         ]),
       };
 
+  /// What of [region] lies in [wall], each taken whole — null for nothing.
+  static CanvasSelectionRegion? within(
+    CanvasSelectionRegion region,
+    CanvasSelectionRegion wall,
+  ) => _noSelectionWhenEmpty(
+    CanvasSelectionRegion([
+      CanvasSelectionStep.region(region, SelectionCombineMode.replace),
+      CanvasSelectionStep.region(wall, SelectionCombineMode.intersect),
+    ]),
+  );
+
   /// 선택 반전 (I-23, 유저 2026-09-12: 「선택반전기능. 내용은 선택되지 않은
   /// 부분을 선택함」): what [region] does NOT select, out to [wall] — the
   /// pasteboard's edge (I-23-Q1: 「페이스트보드 벽까지」).

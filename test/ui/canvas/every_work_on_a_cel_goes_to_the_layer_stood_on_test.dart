@@ -22,6 +22,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/pixel_clipboard_verb.dart';
 import 'package:anicel/src/models/pixel_verb_settings.dart';
 import 'package:anicel/src/models/project.dart';
@@ -39,9 +40,14 @@ import 'package:anicel/src/services/cel_text_laying.dart'
     show celSurfaceWithTextsLaid;
 import 'package:anicel/src/services/command.dart' show PressedStep;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart';
+import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_ink_marks.dart' show SheetPoints;
+import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import 'package:anicel/src/ui/text/cel_text_bake.dart' show debugCelTextBaker;
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
@@ -62,7 +68,8 @@ import '../../helpers/wait_window.dart';
 /// and a redo lays it again. The works are the tools of [CanvasTool], the
 /// rows of [CelPixelVerb] and [PixelClipboardVerb], the nudge and the
 /// stroke laid again — [_works] is asked to name every value of the three,
-/// so one added is asked here too.
+/// so one added is asked here too. A hand does them on the canvas, and on
+/// the conte's picture of the cel as well.
 void main() {
   opensTheEnginesScreens();
 
@@ -79,25 +86,33 @@ void main() {
     );
   });
 
-  for (final (:cel, :layers, :on, :synced) in _cels) {
+  for (final (cel: (:cel, :layers, :on, :synced), :conte) in [
+    for (final cel in _cels) (cel: cel, conte: false),
+    // A synced attach row is no conte's.
+    for (final cel in _cels)
+      if (!cel.synced) (cel: cel, conte: true),
+  ]) {
     for (final hand in [
       PointerDeviceKind.mouse,
       PointerDeviceKind.stylus,
       PointerDeviceKind.touch,
     ]) {
       testWidgets('🎯every work writes the layer stood on alone, and is taken '
-          'back and laid again: $cel, by ${hand.name}', (tester) async {
+          'back and laid again: $cel, by ${hand.name} on the '
+          '${conte ? 'conte' : 'canvas'}', (tester) async {
         final app = await _App.open(
           tester,
           layers,
           on: on,
           hand: hand,
           synced: synced,
+          conte: conte,
         );
         final wrong = <String>[];
         // What no pointer does is the same by each: asked with the first.
         for (final work in _works.where(
-          (work) => hand == PointerDeviceKind.mouse || work.byHand,
+          (work) =>
+              (hand == PointerDeviceKind.mouse && !conte) || work.byHand,
         )) {
           final before = app.pictures();
           final steps = app.steps;
@@ -136,18 +151,24 @@ void main() {
 
   // ↩️The selection's pill cut a layer whose eye was shut (검증/서피스
   // 2026-12-31).
-  for (final (:cel, :layers, :on) in _shut) {
+  for (final (cel: (:cel, :layers, :on), :conte) in [
+    for (final cel in _shut)
+      for (final conte in [false, true]) (cel: cel, conte: conte),
+  ]) {
     testWidgets('🚨no work writes a layer that does not show, nor any other '
-        'in its place: $cel', (tester) async {
+        'in its place: $cel, on the ${conte ? 'conte' : 'canvas'}', (
+      tester,
+    ) async {
       final app = await _App.open(
         tester,
         layers,
         on: on,
         hand: PointerDeviceKind.mouse,
+        conte: conte,
       );
       final wrong = <String>[];
       final (before, steps) = (app.pictures(), app.steps);
-      for (final work in _works) {
+      for (final work in _works.where((work) => !conte || work.byHand)) {
         await work.done(app);
         await app.letGo();
         if (_moved(before, app.pictures()) case final wrote
@@ -471,10 +492,13 @@ bool _same(Set<int> a, Set<int> b) =>
 
 /// The app standing on the cel, the works' hand in it.
 class _App {
-  _App._(this.tester, this.hand);
+  _App._(this.tester, this.hand, {required this.conte});
 
   final WidgetTester tester;
   final PointerDeviceKind hand;
+
+  /// Whether the works are done on the conte's picture of the cel.
+  final bool conte;
 
   /// The row the works are done on, and its cel.
   LayerId _row = _drawn.row;
@@ -491,6 +515,7 @@ class _App {
     required int on,
     required PointerDeviceKind hand,
     bool synced = false,
+    bool conte = false,
   }) async {
     // One of the screen's pixels a pixel of the paper's: the canvas counts
     // its view in the device's.
@@ -511,10 +536,17 @@ class _App {
       );
     }
     await tester.pumpWidget(
-      MaterialApp(home: HomePage(initialProject: _project(layers))),
+      MaterialApp(
+        home: HomePage(
+          initialProject: _project(
+            layers,
+            conte ? LayerKind.storyboard : LayerKind.animation,
+          ),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
-    final app = _App._(tester, hand);
+    final app = _App._(tester, hand, conte: conte);
     final session = app.session;
     app._bringTheInkUp();
     session.selectLayer(_drawn.row);
@@ -564,6 +596,9 @@ class _App {
       (on, celLayersShown(layers).contains(on)),
       reason: '⛔premise',
     );
+    if (conte) {
+      await app._openTheConte();
+    }
     return app;
   }
 
@@ -616,13 +651,16 @@ class _App {
   /// A point of the ink — its middle, [offset] aside.
   Offset _ink([Offset offset = Offset.zero]) {
     final CanvasViewport(:panX, :panY) = session.canvasViewport.value!;
-    final at =
-        tester.getTopLeft(mainCanvasPanelShell()) +
-        Offset(panX, panY) +
-        inkMiddle +
-        offset;
+    final at = conte
+        ? tester.getTopLeft(_sheet) + _onTheConte(inkMiddle + offset)
+        : tester.getTopLeft(mainCanvasPanelShell()) +
+              Offset(panX, panY) +
+              inkMiddle +
+              offset;
     expect(
-      visibleCanvasRect(tester).contains(at),
+      (conte ? tester.getRect(_sheet) : visibleCanvasRect(tester)).contains(
+        at,
+      ),
       isTrue,
       reason: '⛔premise: no panel lies on $at',
     );
@@ -639,6 +677,65 @@ class _App {
     session.canvasViewport.value = CanvasViewport(
       panX: middle.dx.roundToDouble(),
       panY: middle.dy.roundToDouble(),
+    );
+  }
+
+  static final _conte = find.byType(ConteTabHost);
+
+  /// The conte's ink, and what its panel shows of it.
+  static final _sheet = find.descendant(
+    of: _conte,
+    matching: find.byType(SheetInkLayer),
+  );
+
+  /// [at], a pixel of the cel, on the conte's ink layer.
+  Offset _onTheConte(Offset at) {
+    final sheet = tester.widget<SheetInkLayer>(_sheet);
+    return sheet.viewport.shownOf(
+      sheet.windows.whereType<SheetPictureWindow>().singleWhere(
+        (window) => window.key.pictureId.cel == _cel,
+      ),
+      CanvasPoint(x: at.dx, y: at.dy),
+    );
+  }
+
+  /// The conte beside the canvas, its brush on: the picture of the cel at
+  /// 100%, the ink's middle in the middle of the panel.
+  Future<void> _openTheConte() async {
+    await tester.tap(
+      find.byKey(const ValueKey<String>('timeline-mode-conte-button')),
+    );
+    await tester.pumpAndSettle();
+    final host = tester.widget<ConteTabHost>(_conte);
+    host.onBrushAllowedChanged!(true);
+    await tester.pumpAndSettle();
+    final view = tester.widget<SheetInkLayer>(_sheet).viewport;
+    final middle = _onTheConte(inkMiddle);
+    final zoom =
+        view.zoom *
+        100 /
+        (_onTheConte(inkMiddle + const Offset(100, 0)) - middle).dx;
+    final paper = (middle - Offset(view.panX, view.panY)) / view.zoom;
+    final pan = tester.getSize(_sheet).center(Offset.zero) - paper * zoom;
+    host.viewportController!.value = CanvasViewport(
+      zoom:
+          zoom /
+          tester
+              .widget<SheetCanvasPanel>(
+                find.descendant(
+                  of: _conte,
+                  matching: find.byType(SheetCanvasPanel),
+                ),
+              )
+              .paperScale,
+      panX: pan.dx.roundToDouble(),
+      panY: pan.dy.roundToDouble(),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      (_ink() - tester.getCenter(_sheet)).distance,
+      lessThan(2),
+      reason: '⛔premise: the ink is up',
     );
   }
 
@@ -698,11 +795,13 @@ class _App {
   /// The hand empty for the next work: no box, no selection.
   Future<void> letGo() async {
     await hold(CanvasTool.brush);
-    workspace.canvasSelectionCommands!.setRegion(null);
+    for (final hand in workspace.selectionInHand!.all) {
+      hand.setRegion(null);
+    }
     await lands();
   }
 
-  static Project _project(CelLayers layers) => Project(
+  static Project _project(CelLayers layers, LayerKind kind) => Project(
     id: const ProjectId('p'),
     name: 'Works',
     createdAt: DateTime.utc(2026, 12, 31),
@@ -720,6 +819,7 @@ class _App {
               Layer(
                 id: _drawn.row,
                 name: 'A',
+                kind: kind,
                 frames: [
                   Frame(id: _drawn.cel, duration: 1, layers: layers),
                 ],

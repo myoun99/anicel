@@ -10,7 +10,7 @@ import '../../models/sheet_paint_layer.dart';
 import '../../models/timesheet_document.dart';
 import '../../models/timesheet_words.dart';
 import '../../services/dialogue_reader.dart';
-import '../sheet/sheet_image_cache.dart' show SheetImageRun;
+import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import 'timesheet_document_painter.dart';
 
 /// Paints page [pageIndex] of [document] onto [canvas] over [width] by
@@ -34,7 +34,7 @@ void paintTimesheetPage(
     List<CelPhoto> Function(BrushFrameKey key) photosFor,
   })?
   ink,
-  SheetImageRun? images,
+  SheetImageLookup? imageFor,
   Set<SheetPaintLayer>? layers,
   Set<TimesheetContentPart>? contentParts,
 }) {
@@ -50,7 +50,7 @@ void paintTimesheetPage(
         ink: ink?.windows ?? const [],
         inkImageFor: ink?.rasterFor,
         inkPhotosFor: ink?.photosFor,
-        imageFor: images?.imageFor,
+        imageFor: imageFor,
         // The image's pixels to a unit of the sheet, as it lays the page
         // below — what the photos are sampled for.
         effectiveRatio: math.min(width / page.width, height / page.height),

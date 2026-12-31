@@ -96,6 +96,28 @@ sealed class SelectionClip {
     ({int left, int top, int width, int height}) box,
   ) => _WindowClip(clip, box);
 
+  /// What both [clip] and [other] take, each pixel as much of it as the two
+  /// together leave: a sheet's selection in what a window of it keeps. Null
+  /// where the two meet nowhere.
+  static SelectionClip? both(SelectionClip clip, SelectionClip other) {
+    final (a, b) = (clip.box, other.box);
+    if (a == null || b == null) {
+      return null;
+    }
+    final left = math.max(a.left, b.left);
+    final top = math.max(a.top, b.top);
+    final right = math.min(a.left + a.width, b.left + b.width);
+    final bottom = math.min(a.top + a.height, b.top + b.height);
+    return right <= left || bottom <= top
+        ? null
+        : _BothClip(clip, other, (
+            left: left,
+            top: top,
+            width: right - left,
+            height: bottom - top,
+          ));
+  }
+
   /// Every pixel this clip can select — the box of the whole reading, what
   /// [maskOnEngine] is made over and a lift takes (`liftSelectionPixels`);
   /// null where it can select none.
@@ -361,6 +383,48 @@ final class _WindowClip extends _CutFromItsBox {
     width: box.width,
     height: box.height,
   );
+  Uint8List? _read;
+}
+
+/// What [_of] and [_with] both take over [box] ([SelectionClip.both]): a
+/// byte a pixel, one's share of the other's.
+///
+/// ⚠️Its bytes are the CPU's, read back of a mask made on the engine once a
+/// clip: the engine's own cut of a mask by another
+/// ([EngineSelectionMasks.cut]) takes a pixel whole or not at all, and a
+/// feathered selection is neither.
+final class _BothClip extends _CutFromItsBox {
+  _BothClip(this._of, this._with, this.box);
+
+  final SelectionClip _of;
+  final SelectionClip _with;
+
+  @override
+  final ({int left, int top, int width, int height}) box;
+
+  @override
+  GpuMask _madeOnEngine() =>
+      EngineSelectionMasks.ofBytes(_overItsBox, box: box);
+
+  @override
+  bool get readsHere => _read != null || (_of.readsHere && _with.readsHere);
+
+  Uint8List _bytesOf(SelectionClip clip) => clip.maskFor(
+    left: box.left,
+    top: box.top,
+    width: box.width,
+    height: box.height,
+  );
+
+  @override
+  Uint8List get _overItsBox => _read ??= () {
+    final (mine, other) = (_bytesOf(_of), _bytesOf(_with));
+    final both = Uint8List(mine.length);
+    for (var i = 0; i < both.length; i += 1) {
+      both[i] = (mine[i] * other[i] + 127) ~/ 255;
+    }
+    return both;
+  }();
   Uint8List? _read;
 }
 

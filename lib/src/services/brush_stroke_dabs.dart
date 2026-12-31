@@ -348,3 +348,9 @@ class BrushStrokeDabs {
     );
   }
 }
+
+/// How far from its line [stroke] lays anything, at the most: a line walked
+/// this far outside a window lays inside it what it lays there however it
+/// came, and one farther from it lays nothing there.
+double strokeReachOf(BrushEditCanvasInputSettings stroke) =>
+    stroke.size * 2 * (1 + stroke.scatterRadiusRatio);
