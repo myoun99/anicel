@@ -54,6 +54,7 @@ use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::composite::{Composite, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet};
 use crate::kernels::pool::{self, Cel, Pool};
+use crate::kernels::shared::{Copied, copied};
 use crate::kernels::write::Write;
 
 /// The tiles a page of the stroke's holds: its planes' 16 MiB, its view's 8
@@ -125,36 +126,35 @@ impl Aside {
             }));
         }
         self.tiles = tiles;
-        self.copied(engine, planes, |(page, slot), (by, at)| (page, slot, by, at));
+        self.copy(engine, planes, |kept, by| Copied { from: kept, into: by, bytes: PLANE_TILE_BYTES });
     }
 
     /// The tiles put by, back in `planes`; none is by any more.
     fn back(&mut self, engine: &Engine, planes: &[wgpu::Buffer]) {
-        self.copied(engine, planes, |(page, slot), (by, at)| (by, at, page, slot));
+        self.copy(engine, planes, |kept, by| Copied { from: by, into: kept, bytes: PLANE_TILE_BYTES });
         self.tiles.clear();
     }
 
     /// Copies each tile by one way or the other: `way` says which of its two
     /// places is read, and which written.
-    fn copied<'a>(
+    fn copy<'a>(
         &'a self,
         engine: &Engine,
         planes: &'a [wgpu::Buffer],
-        way: impl Fn(
-            (&'a wgpu::Buffer, u64),
-            (&'a wgpu::Buffer, u64),
-        ) -> (&'a wgpu::Buffer, u64, &'a wgpu::Buffer, u64),
+        way: impl Fn((&'a wgpu::Buffer, u64), (&'a wgpu::Buffer, u64)) -> Copied<&'a wgpu::Buffer>,
     ) {
         let Some(by) = self.buffer.as_ref().filter(|_| !self.tiles.is_empty()) else {
             return;
         };
         let mut encoder =
             engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        for (index, tile) in self.tiles.iter().enumerate() {
-            let kept = (&planes[usize::from(tile.page)], u64::from(tile.slot) * PLANE_TILE_BYTES);
-            let (from, at, to, there) = way(kept, (by, index as u64 * PLANE_TILE_BYTES));
-            encoder.copy_buffer_to_buffer(from, at, to, there, PLANE_TILE_BYTES);
-        }
+        copied(
+            &mut encoder,
+            self.tiles.iter().enumerate().map(|(index, tile)| {
+                let kept = (&planes[usize::from(tile.page)], u64::from(tile.slot) * PLANE_TILE_BYTES);
+                way(kept, (by, index as u64 * PLANE_TILE_BYTES))
+            }),
+        );
         engine.queue.submit([encoder.finish()]);
     }
 }
