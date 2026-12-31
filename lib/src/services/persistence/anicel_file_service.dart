@@ -11,7 +11,7 @@ import '../../core/on_a_worker.dart';
 import '../../core/path_names.dart' show folderOfPath, pathInFolder;
 import '../../core/progress_share.dart';
 import '../../core/read_each_once.dart';
-import '../../core/run_count.dart' show countedPast, countedSoFar;
+import '../../core/run_count.dart';
 import '../../core/screens_turn.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
@@ -2824,6 +2824,7 @@ class AnicelFileService {
       :celsMoved,
       :fontEntryNames,
       :counted,
+      :countedWithin,
     ) = await onAWorkerReporting(onRead, (report) {
       final raf = held == null
           ? AppFile.openSync(filePath)
@@ -2895,14 +2896,18 @@ class AnicelFileService {
           // The highest drawing number the read met ([countedSoFar]) — the
           // worker's count is its own, and the run's has to pass it.
           counted: countedSoFar(),
+          countedWithin: countedSoFarWithin(),
         );
       } finally {
         raf.closeSync();
       }
     });
     // 🚨Before anything can mint for the project: a drawing made from here
-    // on wears a number past every one the file holds (`FrameId.minted`).
+    // on wears a number past every one the file holds (`FrameId.minted`),
+    // and a layer made in one, past every one it holds
+    // (`Frame.nextLayerNumber`).
     countedPast(counted);
+    countedWithin.forEach(countedPastWithin);
 
     final mediaEntryNames = document.mediaEntryNames;
 

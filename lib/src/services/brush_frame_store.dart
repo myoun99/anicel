@@ -784,7 +784,7 @@ class BrushFrameStore {
     // ⛔The SAME question the block draws, not a second copy of it — a
     // detector that crossed on one rule while the paint read another is how
     // the block came to disagree with the drawing in the first place.
-    final has = celHasRenderableContent(canonicalKey);
+    final has = _showsSomething(canonicalKey);
     _askAgainOnceTold(canonicalKey);
     final had = _celsWithContent.contains(canonicalKey);
     if (has == had) {
@@ -4127,8 +4127,11 @@ class BrushFrameStore {
   /// Whether the cel shows ANY picture content — the composite/export/
   /// fill resolvers' emptiness oracle. Every tier counts: representation
   /// is not existence.
-  bool celHasRenderableContent(BrushFrameKey key) {
-    key = _canonicalize(key);
+  bool celHasRenderableContent(BrushFrameKey key) =>
+      _showsSomething(_canonicalize(key));
+
+  /// [celHasRenderableContent] of the cel kept under [key] itself.
+  bool _showsSomething(BrushFrameKey key) {
     // A MOVIE cel has a picture before it is decoded. Answering "empty"
     // would let the display cache bank a blank stand-in as VALID — and a
     // valid cache is exactly what stops anyone looking again.
@@ -5388,18 +5391,6 @@ class BrushFrameStore {
     for (final key in _fileCels.keys)
       if (key.cutId == cutId) key,
   }.toList();
-
-  /// The highest number a picture is held under in the cel [key] is of — of
-  /// a layer it has, or of one no row shows and an undo is to bring back; 0
-  /// where it holds none. A layer made in that cel is numbered past it, so
-  /// none is made over a picture.
-  int lastNumberHeld(BrushFrameKey key) {
-    final cel = _canonicalize(key);
-    return celKeysOfCut(cel.cutId).fold(0, (last, held) {
-      final number = held.pictureId.number;
-      return number > last && held == cel.atLayer(number) ? number : last;
-    });
-  }
 
   /// Adopts a new canvas size for [cutId]'s baked surfaces (R19: a resize
   /// is a raster crop/extend — top-left anchored, every tile kept, so

@@ -20,6 +20,10 @@ import 'session_roles.dart';
 /// stands.
 typedef CelNodeHeld = ({LayerId row, FrameId cel, CelNodePlace at});
 
+/// What a merge down makes of a cel's layers: them with the one the two
+/// became, the [pair] whose picture together is its, and its number.
+typedef MergedDown = ({CelLayers layers, CelLayers pair, int number});
+
 /// WHAT A HAND DOES TO THE LAYERS INSIDE A CEL (유저 2026-12-29, card
 /// a-cel-holds-layers-of-its-own): one is stood on, added, copied, taken
 /// out, put in order and in folders, laid and named.
@@ -62,9 +66,14 @@ class CelLayerVerbs {
     if (over == null) {
       return;
     }
-    final layers = held.layers.withLayerOver(over);
-    _project.standingCelLayers.pick(cel, layers.made);
-    _write(row, cel, layers, 'Add inner layer');
+    final number = held.nextLayerNumber();
+    _project.standingCelLayers.pick(cel, number);
+    _write(
+      row,
+      cel,
+      held.layers.withLayerOver(over, number: number),
+      'Add inner layer',
+    );
   }
 
   /// What [held] holds once more over it, pictures and all, its topmost
@@ -78,7 +87,11 @@ class CelLayerVerbs {
     if (cel == null || cut == null || cel.layers.nodeAt(held.at) == null) {
       return;
     }
-    final (:layers, :copyOf) = cel.layers.duplicated(held.at, nameOf: nameOf);
+    final (:layers, :copyOf) = cel.layers.duplicated(
+      held.at,
+      numbered: cel.nextLayerNumber,
+      nameOf: nameOf,
+    );
     for (final MapEntry(key: copy, value: from) in copyOf.entries) {
       _renderCaches.brushFrameStore.copyCel(
         _keyOf(cut, held, from),
@@ -119,29 +132,39 @@ class CelLayerVerbs {
     _write(held.row, held.cel, left, 'Delete inner layer');
   }
 
-  /// What merging [held] down makes of its cel ([CelLayersEdited.mergedDown])
-  /// — null where nothing stands under it.
-  ({CelLayers layers, CelLayers pair})? mergeDownOf(CelNodeHeld held) =>
-      _celOf(held.row, held.cel)?.layers.mergedDown(held.at);
+  /// Whether [held] stands on something to be made one with.
+  bool mergesDown(CelNodeHeld held) =>
+      _celOf(held.row, held.cel)?.layers.mergesDown(held.at) ?? false;
+
+  /// What merging [held] down makes of its cel, and the number of the one
+  /// layer ([CelLayersEdited.mergedDown]) — null where it stands on nothing.
+  MergedDown? mergeDownOf(CelNodeHeld held) {
+    final cel = _celOf(held.row, held.cel);
+    if (cel == null || !cel.layers.mergesDown(held.at)) {
+      return null;
+    }
+    final number = cel.nextLayerNumber();
+    final (:layers, :pair) = cel.layers.mergedDown(held.at, number: number)!;
+    return (layers: layers, pair: pair, number: number);
+  }
 
   /// [merged] landed on [held]'s cel in one step, [picture] what its pair
   /// showed, stood on.
   void landMergeDown(
     CelNodeHeld held,
-    ({CelLayers layers, CelLayers pair}) merged,
+    MergedDown merged,
     BitmapSurface picture,
   ) {
     final cut = _project.activeCutOrNull;
     if (cut == null) {
       return;
     }
-    final one = merged.layers.made;
     bakeCelSurface(
       _renderCaches.brushFrameStore,
-      _keyOf(cut, held, one),
+      _keyOf(cut, held, merged.number),
       picture,
     );
-    _project.standingCelLayers.pick(held.cel, one);
+    _project.standingCelLayers.pick(held.cel, merged.number);
     _write(held.row, held.cel, merged.layers, 'Merge inner layer down');
   }
 
@@ -228,27 +251,7 @@ class CelLayerVerbs {
     }
   }
 
-  /// [cel] of [row], its next layer numbered past every picture held in it
-  /// ([BrushFrameStore.lastNumberHeld]): a step undone takes its layer back
-  /// and leaves its picture under the number for the redo, and a cel that
-  /// took another's layers by a link leaves its own there for the undo.
-  ///
-  /// ↩️The numbers given here were remembered beside the cel, by this run
-  /// alone: opened again and linked again, a cel's next layer was made over
-  /// the picture of one the undo was to bring back (상담 2026-12-31).
-  Frame? _celOf(LayerId row, FrameId cel) {
-    final held = _rowOf(row).frameById(cel);
-    final cut = _project.activeCutOrNull;
-    return held == null || cut == null
-        ? held
-        : held.copyWith(
-            layers: held.layers.madePast(
-              _renderCaches.brushFrameStore.lastNumberHeld(
-                _project.brushFrameKeyForCut(cut, row, PictureId.first(cel)),
-              ),
-            ),
-          );
-  }
+  Frame? _celOf(LayerId row, FrameId cel) => _rowOf(row).frameById(cel);
 
   BrushFrameKey _keyOf(Cut cut, CelNodeHeld held, int number) => _project
       .brushFrameKeyForCut(cut, held.row, PictureId.at(held.cel, number));
@@ -266,8 +269,7 @@ class CelLayerVerbs {
 
   void _write(LayerId row, FrameId cel, CelLayers layers, String description) {
     final before = _rowOf(row);
-    // Nothing but the number its next layer would take is no edit.
-    if (before.frameById(cel)?.layers.madePast(layers.made) == layers) {
+    if (before.frameById(cel)?.layers == layers) {
       return;
     }
     _project.historyManager.runAsOneStep(

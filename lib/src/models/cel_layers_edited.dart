@@ -9,8 +9,8 @@ import 'layer_blend_mode.dart';
 typedef CelNodePlace = List<int>;
 
 /// What a hand makes of a cel's layers, each a cel of its own: no picture is
-/// touched, and what numbers a new one takes the numbers never used
-/// ([CelLayers.made]).
+/// touched, and a new one is numbered by whoever has it made — by a number
+/// never used in the cel (`Frame.nextLayerNumber`).
 extension CelLayersEdited on CelLayers {
   /// What stands at [place] — null where nothing does.
   CelLayerNode? nodeAt(CelNodePlace place) {
@@ -32,18 +32,15 @@ extension CelLayersEdited on CelLayers {
   /// Where the layer [number] stands — null where the cel holds none such.
   CelNodePlace? placeOf(int number) => _placeOf(nodes, number);
 
-  /// These with a new layer directly over what stands at [place], laid as
-  /// drawn: numbered [made] of what is returned.
-  CelLayers withLayerOver(CelNodePlace place, {String? name}) {
-    final number = made + 1;
-    return _with(
-      _put(nodes, place, (node) => [
-        node,
-        CelLayer(number: number, name: name),
-      ]),
-      made: number,
-    );
-  }
+  /// These with a new layer directly over what stands at [place], [number]
+  /// its own, laid as drawn.
+  CelLayers withLayerOver(
+    CelNodePlace place, {
+    required int number,
+    String? name,
+  }) => _with(
+    _put(nodes, place, (node) => [node, CelLayer(number: number, name: name)]),
+  );
 
   /// These without what stands at [place], a folder with all it holds — null
   /// where the cel would hold no layer: it is born with one and keeps one.
@@ -53,17 +50,18 @@ extension CelLayersEdited on CelLayers {
   }
 
   /// These with what stands at [place] once more, directly over it, its
-  /// layers under numbers of their own: which number each copy's picture is
-  /// a copy of, by the copy's.
+  /// layers under numbers of their own, a [numbered] each: which number each
+  /// copy's picture is a copy of, by the copy's.
   ({CelLayers layers, Map<int, int> copyOf}) duplicated(
     CelNodePlace place, {
+    required int Function() numbered,
     required String? Function(CelLayerNode node) nameOf,
   }) {
-    var number = made;
     final copyOf = <int, int>{};
     CelLayerNode copied(CelLayerNode node, String? name) => switch (node) {
       CelLayer(number: final from, :final laying) => () {
-        copyOf[number += 1] = from;
+        final number = numbered();
+        copyOf[number] = from;
         return CelLayer(number: number, name: name, laying: laying);
       }(),
       CelFolder(:final nodes, :final laying, :final collapsed) => CelFolder(
@@ -78,7 +76,7 @@ extension CelLayersEdited on CelLayers {
       place,
       (node) => [node, copied(node, nameOf(node))],
     );
-    return (layers: _with(twice, made: number), copyOf: copyOf);
+    return (layers: _with(twice), copyOf: copyOf);
   }
 
   /// These with what stands at [from] standing at [to] instead — a place of
@@ -137,31 +135,34 @@ extension CelLayersEdited on CelLayers {
     ),
   );
 
+  /// Whether what stands at [place] stands on something in the cel, or in
+  /// the folder it is in, to be made one with ([mergedDown]).
+  bool mergesDown(CelNodePlace place) =>
+      place.isNotEmpty && place.last > 0 && nodeAt(place) != null;
+
   /// What stands at [place] and what it stands directly on, made one layer:
-  /// these with it where the two stood, under a number of its own ([made] of
-  /// what is returned), and the two [pair], whose picture together is its —
-  /// null where nothing stands under it in the cel, or in the folder it is
-  /// in.
+  /// these with it where the two stood, [number] its own, and the two
+  /// [pair], whose picture together is its — null where it stands on nothing
+  /// ([mergesDown]).
   ///
   /// Laid as drawn and named as the lower was: its picture is what the two
   /// show, every eye in them open, as a merge of rows makes one (I-78-Q7) —
   /// but where the lower clips, which the one layer does still.
-  ({CelLayers layers, CelLayers pair})? mergedDown(CelNodePlace place) {
-    if (place.isEmpty || place.last == 0) {
+  ({CelLayers layers, CelLayers pair})? mergedDown(
+    CelNodePlace place, {
+    required int number,
+  }) {
+    if (!mergesDown(place)) {
       return null;
     }
     final under = [...place.take(place.length - 1), place.last - 1];
-    final (above, below) = (nodeAt(place), nodeAt(under));
-    if (above == null || below == null) {
-      return null;
-    }
+    final (above, below) = (nodeAt(place)!, nodeAt(under)!);
     final pair = CelLayers(
       nodes: [
         _shown(_copied(below, laying: below.laying.withClip(clips: false))),
         _shown(above),
       ],
     );
-    final number = made + 1;
     final one = CelLayer(
       number: number,
       name: below.name,
@@ -170,25 +171,17 @@ extension CelLayersEdited on CelLayers {
     return (
       layers: _with(
         _put(_put(nodes, place, (_) => const []), under, (_) => [one]),
-        made: number,
       ),
       pair: pair,
     );
   }
 
-  /// These, the next of them numbered past [number] at least.
-  CelLayers madePast(int number) =>
-      number <= made ? this : _with(nodes, made: number);
-
   /// These, the cel itself laid by [laying].
   CelLayers laidBy(CelLaying laying) =>
-      CelLayers(nodes: nodes, laying: laying, made: made);
+      CelLayers(nodes: nodes, laying: laying);
 
-  CelLayers _with(List<CelLayerNode> nodes, {int? made}) => CelLayers(
-    nodes: nodes,
-    laying: laying,
-    made: made ?? this.made,
-  );
+  CelLayers _with(List<CelLayerNode> nodes) =>
+      CelLayers(nodes: nodes, laying: laying);
 }
 
 /// How a thing in a cel is laid, one word of it said anew.

@@ -260,9 +260,7 @@ bool _changedApart(
       !target.timeline.values.any((block) => block.frameId == cel.id)) {
     return false;
   }
-  // How many were ever made in each says nothing of what it shows.
-  return cel.layers.numberedPast(there.layers) !=
-          there.layers.numberedPast(cel.layers) ||
+  return cel.layers != there.layers ||
       picturesOf(cel).any(
         (picture) => !showOnePicture(origin, target, picture),
       );

@@ -82,7 +82,7 @@ void main() {
             Frame(
               id: cel,
               duration: 1,
-              layers: CelLayers(nodes: nodes, made: 9),
+              layers: CelLayers(nodes: nodes),
             ),
           ],
           timeline: const {0: TimelineExposure.drawing(cel, length: 1)},

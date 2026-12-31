@@ -68,15 +68,8 @@ void main() {
     expect(written(empty).layers.nodes, isEmpty);
   });
 
-  test('🚨a cel as it is born writes nothing of it — whatever was made in '
-      'it and deleted since', () {
-    final plain = cel().toJson();
-
-    expect(plain.keys, isNot(contains('inner')));
-    expect(
-      cel(CelLayers(nodes: const [CelLayer.first], made: 4)).toJson(),
-      plain,
-    );
+  test('🚨a cel as it is born writes nothing of it', () {
+    expect(cel().toJson().keys, isNot(contains('inner')));
   });
 
   test('one plain layer in a cel that is not laid plainly is written', () {

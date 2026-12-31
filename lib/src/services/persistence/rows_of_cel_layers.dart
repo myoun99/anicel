@@ -86,7 +86,7 @@ _Held _heldNowIn(Cut cut) {
   );
 }
 
-bool _holdsLayers(Frame cel) => !cel.layers.isAsBorn;
+bool _holdsLayers(Frame cel) => !cel.layers.isPlain;
 
 /// How one picture of a cel is laid once it stands in no folder and no box:
 /// theirs handed down to it, as an import hands down a folder's.

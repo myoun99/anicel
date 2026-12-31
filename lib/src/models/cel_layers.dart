@@ -152,12 +152,8 @@ final class CelFolder extends CelLayerNode {
 /// A cel of one plain layer holds none of this (`Frame.layers`): every cel
 /// of every file made before is one, as it stands.
 final class CelLayers {
-  CelLayers({
-    required Iterable<CelLayerNode> nodes,
-    this.laying = laidPlain,
-    int made = 1,
-  }) : nodes = frozenList(nodes),
-       made = _mostOf(nodes, made);
+  CelLayers({required Iterable<CelLayerNode> nodes, this.laying = laidPlain})
+    : nodes = frozenList(nodes);
 
   /// What a cel is born with.
   static final CelLayers plain = CelLayers(nodes: const [CelLayer.first]);
@@ -167,25 +163,15 @@ final class CelLayers {
   /// The cel's own opacity, blend and eye, laid over all of them.
   final CelLaying laying;
 
-  /// How many layers were ever made in it: the next is numbered past it, so
-  /// a deleted one's number is no one else's while an undo may bring it
-  /// back. The run's alone — a file is opened with nothing to undo, and
-  /// what it holds says the most of them.
-  final int made;
-
-  bool get isPlain => made == 1 && isAsBorn;
-
-  /// Whether these are what a cel is born with, whatever was made in it
-  /// meanwhile — nothing for a file to write ([toJson]).
-  bool get isAsBorn =>
+  /// Whether these are what a cel is born with — nothing for a file to write
+  /// ([toJson]).
+  bool get isPlain =>
       laying == laidPlain &&
       nodes.length == 1 &&
       nodes.single == CelLayer.first;
 
   /// As a file writes them: its nodes, the lowest first, and beside them how
   /// the cel lays what they make — each thing at its default left out.
-  ///
-  /// ⛔Not [made], which is the run's alone.
   Map<String, dynamic> toJson() => {
     'layers': _nodesToJson(nodes),
     ..._layingToJson(laying),
@@ -196,11 +182,6 @@ final class CelLayers {
     laying: _layingFromJson(json),
   );
 
-  /// These, the next of them numbered past [held]'s too.
-  CelLayers numberedPast(CelLayers held) => held.made <= made
-      ? this
-      : CelLayers(nodes: nodes, laying: laying, made: held.made);
-
   /// Its layers, the lowest first, out of whatever folders they stand in.
   Iterable<CelLayer> get layers => _layersIn(nodes);
 
@@ -208,15 +189,14 @@ final class CelLayers {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is CelLayers &&
-          other.made == made &&
           other.laying == laying &&
           listEquals(other.nodes, nodes);
 
   @override
-  int get hashCode => Object.hash(made, laying, Object.hashAll(nodes));
+  int get hashCode => Object.hash(laying, Object.hashAll(nodes));
 
   @override
-  String toString() => 'CelLayers($nodes, laying: $laying, made: $made)';
+  String toString() => 'CelLayers($nodes, laying: $laying)';
 }
 
 Iterable<CelLayer> _layersIn(Iterable<CelLayerNode> nodes) sync* {
@@ -256,7 +236,3 @@ CelLaying _layingFromJson(Map<String, dynamic> json) => (
   clipsToBelow: json['clipToBelow'] as bool? ?? false,
   layerColor: LayerColor.fromJson(json['layerColor']),
 );
-
-int _mostOf(Iterable<CelLayerNode> nodes, int made) => _layersIn(
-  nodes,
-).fold(made, (most, layer) => layer.number > most ? layer.number : most);

@@ -334,6 +334,27 @@ void main() {
       expect(shown(store, from), moved);
     });
 
+    test('cleared once it was handed on, it is said to show nothing any '
+        'more', () {
+      linked = true;
+      linking(to, from);
+      showPicture(from);
+      store.rekeyFrames([(from, to)]);
+      linked = false;
+      final told = store.celContentRevision.value;
+
+      store.storeBakedSurface(
+        to,
+        BitmapSurface(
+          canvasSize: size,
+          tileSize: defaultCelTileSize,
+          tiles: const {},
+        ),
+      );
+      expect(store.celContentRevision.value, told + 1);
+      expect(store.celsLastCrossed, {to});
+    });
+
     test('🎯moved in with another, and home again while it still shows that '
         'one: the same', () {
       linked = false;

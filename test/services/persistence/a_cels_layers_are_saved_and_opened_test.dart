@@ -625,7 +625,6 @@ void main() {
             CelLayer(number: 3, name: '그림자'),
             CelLayer(number: 2),
           ],
-          made: 3,
         ),
       });
       await save(without);

@@ -31,14 +31,10 @@ CelLayers celLayersOf(Cut cut, LayerId row, FrameId cel) =>
 /// [row] with each cel [hung] names holding the layers it gives: what a
 /// picture hung in a cel that stays brings with it — which layers there
 /// are, their names, their order and how each is laid, and no pixels.
-///
-/// 🚨A cel numbers its next layer past every one it ever held, its own and
-/// the ones hung in it: the pictures it held stay under its numbers for an
-/// undo to find.
 Layer rowWithLayersHung(Layer row, Map<FrameId, CelLayers> hung) {
   final frames = mappedOrSame(
     row.frames,
-    (cel) => switch (hung[cel.id]?.numberedPast(cel.layers)) {
+    (cel) => switch (hung[cel.id]) {
       final layers? when layers != cel.layers => cel.copyWith(layers: layers),
       _ => cel,
     },

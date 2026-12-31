@@ -114,14 +114,13 @@ void main() {
       expect(back.debugHoldsRareFields, isFalse);
     });
 
-    test('is not one that lays its layer otherwise, or made more', () {
+    test('is not one that lays its layer otherwise', () {
       for (final layers in [
         CelLayers(nodes: const [CelLayer(number: 1, laying: half)]),
         CelLayers(nodes: const [CelLayer(number: 1, name: 'line')]),
         CelLayers(nodes: const [CelLayer(number: 2)]),
         CelLayers(nodes: const [CelLayer.first], laying: half),
         CelLayers(nodes: const [CelLayer(number: 1, laying: red)]),
-        CelLayers(nodes: const [CelLayer.first], made: 2),
         CelLayers(nodes: const []),
       ]) {
         expect(layers.isPlain, isFalse, reason: '$layers');
@@ -163,24 +162,17 @@ void main() {
       expect(hung.frames.last, same(row.frames.last));
     });
 
-    test('the next is numbered past every one either held', () {
-      final five = CelLayers(nodes: const [CelLayer.first], made: 5);
-      final row = rowOf([cel('a', layers: folded.numberedPast(five))]);
-      expect(folded.made, 5, reason: '전제: the highest number it holds');
-      final nine = CelLayers(nodes: const [CelLayer.first], made: 9);
-      for (final (held, given, made) in [
-        (nine, folded, 9),
-        (folded, nine, 9),
-        (folded, CelLayers.plain, 5),
-      ]) {
-        final after = rowWithLayersHung(
-          rowOf([cel('a', layers: held)]),
-          {const FrameId('a'): given},
-        ).frames.single.layers;
-        expect(after.nodes, given.nodes);
-        expect(after.made, made);
-      }
-      expect(row.frames.single.layers.made, 5);
+    // 상담 2026-12-31: a number out once is never given again.
+    test('🚨the next is numbered past every one the cel ever wore — its own, '
+        'one hung in it, one it has no more — and past no other cel\'s', () {
+      final nine = CelLayers(nodes: const [CelLayer(number: 9)]);
+      final row = rowOf([cel('worn', layers: folded)]);
+      rowWithLayersHung(row, {const FrameId('worn'): nine});
+
+      expect(cel('worn').nextLayerNumber(), 10);
+      expect(cel('worn').nextLayerNumber(), 11, reason: 'that one is out too');
+      expect(cel('worn', layers: folded).nextLayerNumber(), 12);
+      expect(cel('beside').nextLayerNumber(), 2);
     });
 
     test('a row it changes nothing of is the very row', () {

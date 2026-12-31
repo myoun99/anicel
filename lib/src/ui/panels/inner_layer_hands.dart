@@ -138,7 +138,7 @@ List<PanelFlyoutEntry> innerLayerEntries(
       keyValue: 'inner-layer-merge-down',
       label: strings.innerLayerMergeDown,
       icon: editorActionIcon(EditorActionIds.editMerge),
-      enabled: verbs.mergeDownOf(held) != null,
+      enabled: verbs.mergesDown(held),
       onSelected: () => unawaited(mergeInnerLayerDown(context, session, held)),
     ),
     const PanelFlyoutDivider(),

@@ -52,7 +52,6 @@ void main() {
         ],
       ),
     ],
-    made: 3,
   );
   const third = 200;
 
@@ -412,8 +411,8 @@ void main() {
     expect(given.reds, mirrors.reds);
     expect(given.layers.nodes, mirrors.layers.nodes);
     expect(
-      given.layers.made,
-      3,
+      rowIn(s.requireActiveCut, row).frames.first.nextLayerNumber(),
+      greaterThan(3),
       reason: 'the next one is numbered past what an undo brings back',
     );
     expect(s.historyManager.undoCount, steps + 1);

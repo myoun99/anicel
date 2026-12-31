@@ -47,7 +47,7 @@ void main() {
     final shown = s.requireActiveCut.layers.byId(row)!;
     final cel = shown.timeline[0]!.frameId!;
     s.repository.replaceLayer(
-      layer: rowWithLayersHung(shown, {cel: CelLayers(nodes: nodes, made: 9)}),
+      layer: rowWithLayersHung(shown, {cel: CelLayers(nodes: nodes)}),
     );
     s.selectLayer(row);
     s.selectFrameIndex(0);

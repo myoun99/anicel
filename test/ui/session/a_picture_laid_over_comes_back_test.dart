@@ -269,7 +269,6 @@ void main() {
   // link, and its own third keeps its picture for the undo — under a number
   // the cel has given no layer it still has.
   group('a cel that had a layer more before it was linked again and parted', () {
-    const third = 200;
     final makes =
         <String, ({int shows, void Function(TwoLinkedCuts cuts) press})>{
           'one of its layers copied': (
@@ -295,17 +294,25 @@ void main() {
             },
           ),
         };
-    for (final MapEntry(key: how, value: made) in makes.entries) {
-      test('🎯$how: the layer made shows what it was made of, and the third '
-          'has its own three undos later', () async {
+    for (final (how, made, third, again) in [
+      for (final MapEntry(key: how, value: made) in makes.entries)
+        for (final third in [200, 0])
+          for (final again in [true, false]) (how, made, third, again),
+    ]) {
+      test('🎯$how${again ? ', opened again meanwhile' : ''}: the layer made '
+          'shows what it was made of, and the third, '
+          '${third > 0 ? 'drawn' : 'blank'}, is as it was three undos '
+          'later', () async {
         final drawn = TwoLinkedCuts();
         drawn.s.selectCut(one);
         drawn.s.celLayers.add(drawn.row, drawn.cel);
         drawn.part();
         drawn.s.selectCut(drawn.two);
         drawn.s.celLayers.add(drawn.rowInTwo, drawn.cel);
-        drawn.paint(drawn.inTwo.atLayer(3), third);
-        final cuts = await drawn.reopened();
+        if (third > 0) {
+          drawn.paint(drawn.inTwo.atLayer(3), third);
+        }
+        final cuts = again ? await drawn.reopened() : drawn;
         List<int> numbers() => [
           for (final layer
               in cuts.rowOf(cuts.two).frameById(cuts.cel)!.layers.layers)

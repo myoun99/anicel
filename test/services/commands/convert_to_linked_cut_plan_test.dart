@@ -314,7 +314,6 @@ void main() {
       );
       final two = CelLayers(
         nodes: const [CelLayer.first, CelLayer(number: 2)],
-        made: 2,
       );
 
       ConvertToLinkedCutPlan planOf(
@@ -373,14 +372,6 @@ void main() {
         expect(replaced(two, two, apart: 2), x, reason: 'its second picture');
         expect(replaced(CelLayers.plain, two), x, reason: 'a layer more');
         expect(replaced(two, CelLayers.plain), x, reason: 'a layer fewer');
-        expect(
-          replaced(
-            CelLayers.plain,
-            CelLayers(nodes: const [CelLayer.first], made: 2),
-          ),
-          isNull,
-          reason: 'one made and let go of shows nothing',
-        );
       });
 
       test('beside those of one name, in the order the row holds them', () {

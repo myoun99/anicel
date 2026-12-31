@@ -47,7 +47,7 @@ void main() {
     s.repository.replaceLayer(
       layer: rowWithLayersHung(held, {
         for (final cel in held.frames)
-          cel.id: CelLayers(nodes: nodes, made: 9),
+          cel.id: CelLayers(nodes: nodes),
       }),
     );
     s.selectLayer(row);
@@ -69,7 +69,7 @@ void main() {
   Frame cel(String id, List<CelLayerNode> nodes) => Frame(
     id: FrameId(id),
     duration: 1,
-    layers: CelLayers(nodes: nodes, made: 9),
+    layers: CelLayers(nodes: nodes),
   );
 
   /// [cels] on [row] beside what it holds, each a frame long at its key.
@@ -179,7 +179,7 @@ void main() {
     s.standingCelLayers.pick(cel.id, 3);
     s.repository.replaceLayer(
       layer: rowWithLayersHung(s.requireActiveCut.layers.byId(row)!, {
-        cel.id: CelLayers(nodes: [layer(1)], made: 9),
+        cel.id: CelLayers(nodes: [layer(1)]),
       }),
     );
     expect(drawnInto(s), PictureId.first(cel.id));

@@ -150,7 +150,6 @@ final class StandingCelLayers {
             ),
       ],
       laying: cel.layers.laying,
-      made: cel.layers.made,
     );
   }
 }

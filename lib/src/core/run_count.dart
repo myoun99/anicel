@@ -32,3 +32,32 @@ int countedPast(int count) {
 int countedSoFar() => _counted;
 
 int _counted = 0;
+
+/// The next number of the run among those WITHIN [whole], told apart inside
+/// it and no further: a cel's layers' (`CelLayer.number`), each cel's from 1
+/// on.
+///
+/// 🚨GIVEN ONCE, AS AN ID IS ([countInRun]). A layer undone, taken out, or
+/// gone from its cel with a link leaves its number to nobody while the
+/// session keeps what it held for the undo. ↩️Three things knew the numbers
+/// — the cel, by a count it lost as its layers were another's; the hands'
+/// own memory, of this session's alone; and the store, of drawn ones alone
+/// — and a new layer was laid over the picture, or the blank, of one an
+/// undo then brought back (상담 2026-12-31, card
+/// a-picture-written-over-is-kept-for-the-undo).
+int countInRunWithin(Object whole) =>
+    _countedWithin[whole] = (_countedWithin[whole] ?? 0) + 1;
+
+/// [count] is one of [whole]'s: the run counts past it within that one
+/// ([countInRunWithin]).
+void countedPastWithin(Object whole, int count) {
+  if (count > (_countedWithin[whole] ?? 0)) {
+    _countedWithin[whole] = count;
+  }
+}
+
+/// The highest number of each whole this isolate has counted or read within
+/// — a worker's to hand back, as [countedSoFar] is.
+Map<Object, int> countedSoFarWithin() => _countedWithin;
+
+final Map<Object, int> _countedWithin = {};
