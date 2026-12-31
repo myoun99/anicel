@@ -9,7 +9,7 @@ import 'package:flutter/rendering.dart'
         MatrixUtils,
         PictureLayer,
         TextureLayer;
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'dart:ui'
     show
         BlendMode,
@@ -311,6 +311,13 @@ final class EngineScreenTexture {
 
   /// Opens the texture [_toOpen] says; the one it replaces is handed on
   /// ([replaced]) or freed once it is shown no more.
+  ///
+  /// 🚨ASKED AS A FRAME OF THE APP'S IS LAID OUT, IT IS OPENED ONCE THAT FRAME
+  /// IS MADE: what is opened comes after the frame either way, so making it
+  /// there only held the frame up. 🔬Card a-frames-build-takes-a-fifth-of-a-
+  /// second-under-the-hand (12-31, S5_BA cut 352, main PC): its surfaces took
+  /// 2–4 ms of the frame that crossed into a cut in 7 of 23, and 4–5 ms of
+  /// one that came back to another project in 6 of 7.
   Future<void> open() async {
     final engine = appGpuEngineOpen.value;
     final asked = _toOpen;
@@ -319,13 +326,22 @@ final class EngineScreenTexture {
     }
     final held = _texture;
     _opening = asked;
-    final (width, height) = asked;
-    final opened = await debugOpenEngineScreen(engine, width, height);
     // ⚠️Asked of the engine too: one opened on an engine let go meanwhile
     // comes at the size the next is being opened at.
-    if (_stopped ||
-        _opening != asked ||
-        !identical(engine, appGpuEngineOpen.value)) {
+    bool isStillAsked() =>
+        !_stopped &&
+        _opening == asked &&
+        identical(engine, appGpuEngineOpen.value);
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      await scheduler.endOfFrame;
+      if (!isStillAsked()) {
+        return;
+      }
+    }
+    final (width, height) = asked;
+    final opened = await debugOpenEngineScreen(engine, width, height);
+    if (!isStillAsked()) {
       await opened.free();
       return;
     }
