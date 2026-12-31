@@ -586,6 +586,30 @@ List<CutId> linkedSiblingsOf(Cut cut, Project project) {
   ];
 }
 
+/// The cuts whose pictures lie on one paper with [cutId]'s, itself first:
+/// each with a row that keeps its cels with a row of one of them. A cel
+/// lies on one paper, whatever cuts show it.
+///
+/// ⚠️Not the [linkedCutSiblings], who hold every linked row there is here.
+/// ↩️A canvas took those along: a cut shown in two timelines, linked in one
+/// of them with a cut whose conte has a row more, kept its old size in the
+/// other, and the rows whose pictures are kept there showed empty in every
+/// one of the cuts (01-01, 1.0.1 too).
+List<CutId> cutsOnOnePaper(Project project, {required CutId cutId}) {
+  final cuts = [cutId];
+  for (var at = 0; at < cuts.length; at += 1) {
+    for (final group in project.linkRegistry.groups) {
+      if (group.members.any((row) => row.cutId == cuts[at])) {
+        cuts.addAll({
+          for (final row in group.members)
+            if (!cuts.contains(row.cutId)) row.cutId,
+        });
+      }
+    }
+  }
+  return cuts;
+}
+
 /// [cutId]'s 겸용 — its [linkedCutSiblings] but its own 동기컷's other cuts,
 /// the cut itself standing in other timelines (I-150-Q3: 「배지에도
 /// 겸용이란 이름이아니라 동기컷? 뭐 그런식으로 따로 표시」).
