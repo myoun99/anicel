@@ -175,7 +175,8 @@ class BrushDabPlan {
       return null;
     }
     final sourceA = argbAlpha(dab.color);
-    if (sourceA == 0 || dab.opacity == 0.0 || dab.flow == 0.0) {
+    // A mixing dab with nothing in it still thins what it meets.
+    if (sourceA == 0 && !dab.mixes || dab.opacity == 0.0 || dab.flow == 0.0) {
       return null;
     }
 

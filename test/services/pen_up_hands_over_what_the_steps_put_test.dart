@@ -387,13 +387,34 @@ void main() {
     );
   });
 
+  // Each its colour and thickness resolved, as pen-up keeps them.
+  test('a mixing brush: handed over as its canvas moved again', () {
+    final base = paintedBase();
+    final (:handed, :shown) = liftedBothWays(
+      [
+        for (final dab in loopBack())
+          dab.copyWith(mixes: true, color: 0x40205080 + dab.sequence),
+      ],
+      base: base,
+      mode: BrushBlendMode.color,
+      asked: (stroke) => stroke
+        ..rewrites(base)
+        ..strokeOpacity = 0.7,
+      reason: 'a mixing brush',
+    );
+    expect(handed, isNotEmpty, reason: '⛔premise: it moved ink');
+    for (final one in handed) {
+      expect(identical(one.tile, shown[one.coord]!.tile), isTrue);
+    }
+  });
+
   test('a blur: handed over as rubbed again', () {
     final base = paintedBase();
     final (:handed, :shown) = liftedBothWays(
       loopBack(blurs: true),
       base: base,
       mode: BrushBlendMode.color,
-      asked: (stroke) => stroke.blurOver(base),
+      asked: (stroke) => stroke.rewrites(base),
       reason: 'a blur',
     );
     expect(handed, isNotEmpty, reason: '⛔premise: the blur moved ink');
@@ -450,22 +471,23 @@ void main() {
     stroke.clear();
   });
 
-  for (final (name, mode, blurs) in [
-    ('a colour', BrushBlendMode.color, false),
-    ('an eraser', BrushBlendMode.erase, false),
-    ('a blur', BrushBlendMode.color, true),
+  for (final (name, mode, asIt) in <(String, BrushBlendMode, BrushDab Function(BrushDab))>[
+    ('a colour', BrushBlendMode.color, (dab) => dab),
+    ('an eraser', BrushBlendMode.erase, (dab) => dab),
+    ('a blur', BrushBlendMode.color, (dab) => dab.copyWith(blurs: true)),
+    ('a mixing brush', BrushBlendMode.color, (dab) => dab.copyWith(mixes: true)),
   ]) {
     test('🚨pen-up waits for no GPU where no step was shown either — and what '
         'it hands over is told as laying the stroke again says: $name',
         () async {
       final base = paintedBase();
-      final dabs = loopBack(blurs: blurs);
+      final dabs = [for (final dab in loopBack()) asIt(dab)];
       final stroke = BrushLiveStrokeRasterizer(
         pasteboard: wall,
         tileSize: tileSize,
       );
-      if (blurs) {
-        stroke.blurOver(base);
+      if (dabs.first.rewritesTheCel) {
+        stroke.rewrites(base);
       }
       stroke.blendFrom(dabs, from: 0);
 

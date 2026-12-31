@@ -161,6 +161,7 @@ class BrushDab {
     this.antiAlias = BrushAntiAlias.high,
     this.erase = false,
     this.blurs = false,
+    this.mixes = false,
     this.stamp,
     this.pathStep,
     this.sweep,
@@ -327,6 +328,18 @@ class BrushDab {
   /// is beside `BrushBlurPicture`.
   final bool blurs;
 
+  /// A mixing brush's dab: it MOVES the canvas under it toward [color] —
+  /// as thick as that colour's alpha says — by what it would have laid as
+  /// paint, where another lies over it. A thin one thins the ink it meets
+  /// (card a-mixing-brush-mixes-as-clip-studio-does, 2027-01-01: Clip
+  /// Studio's does). It rides the dab as [blurs] does, and is kept with it:
+  /// a dab stored before there was one lies over the cel as it did.
+  final bool mixes;
+
+  /// Whether a stroke of such dabs rewrites the cel it is drawn on, a
+  /// picture made of that its own, where another's ink lies over it.
+  bool get rewritesTheCel => blurs || mixes;
+
   /// RGBA stamp (R14-④ bitmap lift): when set, the dab draws the stamp's
   /// pixels 1:1 source-over centered on [center] (no resampling; [opacity]
   /// still modulates, [erase] still clears) and every tip and texture field
@@ -372,7 +385,7 @@ class BrushDab {
   /// A mixing brush's dab whose colour the engine resolves as the stroke
   /// goes: it lays the colour of this step of the stroke's chain, not
   /// [color] — the drawing colour it was made with. A symmetry's copies
-  /// share their dab's. Pen-up bakes the colour in and lets this go
+  /// share their dab's. Pen-up bakes the colour, and how thick it lay, in and lets this go
   /// ([mixedAs]): a dab kept, stored or laid again holds its colour, and
   /// this is never stored.
   final BrushDabMix? mix;
@@ -423,6 +436,7 @@ class BrushDab {
     BrushAntiAlias? antiAlias,
     bool? erase,
     bool? blurs,
+    bool? mixes,
     BrushStampImage? stamp,
     double? pathStep,
     Object? sweep = _same,
@@ -457,6 +471,7 @@ class BrushDab {
       antiAlias: antiAlias ?? this.antiAlias,
       erase: erase ?? this.erase,
       blurs: blurs ?? this.blurs,
+      mixes: mixes ?? this.mixes,
       stamp: stamp ?? this.stamp,
       pathStep: pathStep ?? this.pathStep,
       sweep: identical(sweep, _same) ? this.sweep : sweep as BrushDabSweep?,
@@ -502,6 +517,7 @@ class BrushDab {
     if (antiAlias != BrushAntiAlias.high) 'antiAlias': antiAlias.name,
     if (erase) 'erase': true,
     if (blurs) 'blurs': true,
+    if (mixes) 'mixes': true,
     if (stamp != null) 'stamp': stamp!.toJson(),
     if (pathStep != null) 'pathStep': pathStep,
     if (sweep != null) 'sweep': sweep!.toJson(),
@@ -546,6 +562,7 @@ class BrushDab {
           BrushAntiAlias.high,
       erase: json['erase'] as bool? ?? false,
       blurs: json['blurs'] as bool? ?? false,
+      mixes: json['mixes'] as bool? ?? false,
       stamp: json['stamp'] == null
           ? null
           : BrushStampImage.fromJson(json['stamp'] as Map<String, dynamic>),
@@ -588,6 +605,7 @@ class BrushDab {
           other.antiAlias == antiAlias &&
           other.erase == erase &&
           other.blurs == blurs &&
+          other.mixes == mixes &&
           other.stamp == stamp &&
           other.pathStep == pathStep &&
           other.sweep == sweep &&
@@ -623,6 +641,7 @@ class BrushDab {
     antiAlias,
     erase,
     blurs,
+    mixes,
     stamp,
     pathStep,
     sweep,

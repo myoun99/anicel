@@ -208,8 +208,6 @@ final class StepSpec extends Struct {
   external double pull;
   @Double()
   external double density;
-  @Double()
-  external double over;
   @Uint32()
   external int colour;
 }
@@ -3415,6 +3413,8 @@ external bool strokeHolds(
     Pointer<StepSpec>,
     Size,
     Uint32,
+    Pointer<Blurs>,
+    Pointer<Composite>,
     Pointer<Pool>,
     Pointer<Int32>,
     Pointer<Uint32>,
@@ -3435,18 +3435,29 @@ external void strokePile(
   Pointer<StepSpec> steps,
   int stepCount,
   int first,
+  Pointer<Blurs> blurs,
+  Pointer<Composite> composite,
   Pointer<Pool> pool,
   Pointer<Int32> coordinates,
   Pointer<Uint32> under,
   int ground,
 );
 
-@Native<Size Function(Pointer<StepSpec>, Size, Pointer<Int32>, Size)>(
-  symbol: 'gpu_engine_mix_ground',
-)
+@Native<
+  Size Function(
+    Pointer<DabSpec>,
+    Size,
+    Pointer<StepSpec>,
+    Size,
+    Pointer<Int32>,
+    Size,
+  )
+>(symbol: 'gpu_engine_mix_ground')
 external int mixGround(
+  Pointer<DabSpec> dabs,
+  int dabCount,
   Pointer<StepSpec> steps,
-  int count,
+  int stepCount,
   Pointer<Int32> coordinates,
   int room,
 );
@@ -3774,14 +3785,15 @@ external void strokeRub(
     Pointer<Uint32>,
     Size,
     Uint32,
+    Uint32,
     Pointer<MaskPlane>,
     Bool,
     Pointer<Uint32>,
     Pointer<Uint8>,
     Pointer<Int32>,
   )
->(symbol: 'gpu_engine_stroke_land_blur')
-external int strokeLandBlur(
+>(symbol: 'gpu_engine_stroke_land_picture')
+external int strokeLandPicture(
   Pointer<Stroke> stroke,
   Pointer<Engine> engine,
   Pointer<Blurs> blurs,
@@ -3792,6 +3804,7 @@ external int strokeLandBlur(
   Pointer<Uint32> under,
   int count,
   int opacity,
+  int mode,
   Pointer<MaskPlane> mask,
   bool compared,
   Pointer<Uint32> places,
@@ -3811,6 +3824,7 @@ external int strokeLandBlur(
     Pointer<Uint32>,
     Size,
     Uint32,
+    Uint32,
     Pointer<MaskPlane>,
     Pointer<Uint32>,
     Pointer<Uint8>,
@@ -3818,8 +3832,8 @@ external int strokeLandBlur(
     Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
     Uint64,
   )
->(symbol: 'gpu_engine_stroke_land_blur_unwaited')
-external int strokeLandBlurUnwaited(
+>(symbol: 'gpu_engine_stroke_land_picture_unwaited')
+external int strokeLandPictureUnwaited(
   Pointer<Stroke> stroke,
   Pointer<Engine> engine,
   Pointer<Blurs> blurs,
@@ -3830,6 +3844,7 @@ external int strokeLandBlurUnwaited(
   Pointer<Uint32> under,
   int count,
   int opacity,
+  int mode,
   Pointer<MaskPlane> mask,
   Pointer<Uint32> places,
   Pointer<Uint8> changes,

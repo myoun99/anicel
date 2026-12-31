@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_dab_sequence.dart';
+import 'package:anicel/src/models/brush_edit_canvas_input_settings.dart';
 import 'package:anicel/src/models/brush_input_source.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/brush_shape.dart';
@@ -11,8 +13,10 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/services/brush_ground_color_mixing.dart';
 import 'package:anicel/src/services/brush_preset_defaults.dart';
+import 'package:anicel/src/services/brush_stroke_landing.dart';
 
 import '../helpers/a_mixing_stroke_on_the_engine.dart';
+import '../helpers/surface_rgba_in_place.dart';
 
 /// A dab carrying [color] at ([x], 64); only colour, position, size and
 /// [pressure] matter here. It stands for no path, so it takes a whole
@@ -99,11 +103,11 @@ void main() {
   });
 
   test('🎯a stamp picks the canvas up and lays it with its own colour — by '
-      'half the paint, a third of what it lays its own', () {
+      'half the paint, two fifths of what it lays its own', () {
     // A black brush over white, one whole stamp at 색 늘이기 0 and 물감량
-    // 0.5: it carries white 0.6 thick, and lays 0.3 of black with 0.7 of
-    // that — 0.42 of 0.72, as Clip Studio's stroke has it.
-    expect(blackOverWhite(mixing(paintAmount: 0.5)), [149]);
+    // 0.5: it carries white 0.584 thick, and lays 0.285 of black with 0.715
+    // of that — 0.418 of 0.703, as Clip Studio's stroke has it.
+    expect(blackOverWhite(mixing(paintAmount: 0.5)), [152]);
   });
 
   test('🎯a brush full of paint lays its own colour whatever it crosses', () {
@@ -120,7 +124,7 @@ void main() {
       mixing(paintAmount: 0.5, colorStretch: stretch),
     ).single;
 
-    expect([whiteAt(0), whiteAt(0.5), whiteAt(1)], [149, 40, 22]);
+    expect([whiteAt(0), whiteAt(0.5), whiteAt(1)], [152, 42, 24]);
   });
 
   test('🎯over bare canvas a loaded brush comes back to its own colour — '
@@ -152,20 +156,27 @@ void main() {
     expect(partial, lessThan(solid));
   });
 
-  test('a thinner paint lays as thick as there is of it, and its density of '
-      'the rest', () {
+  test('a thinner paint is as thick as its density, and as what the brush '
+      'carries for the rest', () {
     BrushDab at(double density, {double amount = 0.5}) => laid(
       mixing(paintAmount: amount, paintDensity: density),
       bare,
       [dabAt(20, red)],
     ).single;
 
-    // 0.3 of the drawing colour on bare canvas, and nothing carried.
+    // Nothing carried, on bare canvas: its density alone, whatever its load.
     expect(alphaOf(at(1)), 255);
-    expect(alphaOf(at(0.5)), closeTo(255 * 0.65, 1));
-    expect(alphaOf(at(0)), closeTo(255 * 0.3, 1));
-    expect(alphaOf(at(0, amount: 1)), 255, reason: 'all of it paint');
+    expect(alphaOf(at(0.5)), closeTo(255 * 0.5, 1));
+    expect(alphaOf(at(0)), 0);
+    expect(alphaOf(at(0.5, amount: 1)), alphaOf(at(0.5)));
     expect(at(0.5).color & 0xFFFFFF, red & 0xFFFFFF);
+    // Over solid ink it carries 0.584 of that.
+    final over = laid(
+      mixing(paintAmount: 0.5, paintDensity: 0.5),
+      groundOf(white),
+      [dabAt(20, red)],
+    ).single;
+    expect(alphaOf(over), closeTo(255 * (0.5 + 0.5 * 0.584), 1));
   });
 
   test('what the brush carries runs on across the dabs of one batch and '
@@ -216,7 +227,47 @@ void main() {
       dabAt(300, black),
     ]);
 
-    expect(redOf(over), closeTo(149, 5), reason: 'over white it laid, as over the cel\'s');
+    expect(redOf(over), closeTo(152, 5), reason: 'over white it laid, as over the cel\'s');
+  });
+
+  test('🎯a mixing dab moves the canvas, and one thinner than the ink it '
+      'meets thins it — kept by JSON, and not by a brush that erases', () {
+    final brush = mixing(paintAmount: 0.0);
+    final [dab] = laid(brush, groundOf(blue), [dabAt(20, red)]);
+    expect(dab.mixes, isTrue);
+    expect(dab.rewritesTheCel, isTrue);
+    expect(dab.toJson()['mixes'], isTrue);
+    expect(BrushDab.fromJson(dab.toJson()), dab);
+    expect(dab, isNot(dab.copyWith(mixes: false)));
+    expect(
+      dabAt(20, red).toJson().containsKey('mixes'),
+      isFalse,
+      reason: 'the default writes nothing',
+    );
+
+    // Whole, over solid blue: as thick as what it laid, 0.584.
+    final landed = strokeLandedOn(groundOf(blue), BrushDabSequence([dab]));
+    final ink = surfaceRgbaInPlace(
+      groundOf(blue).putMaterializedTiles([
+        for (final one in landed) (coord: one.coord, tile: one.tile),
+      ]),
+      20,
+      64,
+    );
+    expect(ink! & 0xFF, closeTo(149, 1));
+    // A dab kept before there was such a brush lies over it, as it did.
+    expect(
+      strokeLandedOn(
+        groundOf(blue),
+        BrushDabSequence([dab.copyWith(mixes: false)]),
+      ),
+      isEmpty,
+    );
+
+    expect(BrushEditCanvasInputSettings.fromShape(brush).mixes, isTrue);
+    final erasing = BrushEditCanvasInputSettings.fromShape(brush, erase: true);
+    expect(erasing.mixes, isFalse);
+    expect(erasing.rewritesTheCel, isFalse);
   });
 
   group('a dry brush — no paint of its own', () {
@@ -244,7 +295,7 @@ void main() {
         reason: 'the ground\'s colour, never its own red',
       );
       final alphas = dabs.map(alphaOf).toList();
-      expect(alphas.first, 153, reason: 'a stamp takes up 0.6 of it');
+      expect(alphas.first, 149, reason: 'a stamp takes up 0.584 of it');
       for (var i = 1; i < 4; i += 1) {
         expect(alphas[i], greaterThan(alphas[i - 1]), reason: '$alphas');
       }
@@ -282,7 +333,7 @@ void main() {
       final light = laid(shape, bare, [dabAt(20, red, pressure: 0.5)]);
       final hard = laid(shape, bare, [dabAt(20, red, pressure: 1.0)]);
 
-      expect(alphaOf(light.single), closeTo(255 * 0.65, 1));
+      expect(alphaOf(light.single), closeTo(255 * 0.5, 1));
       expect(alphaOf(hard.single), 0xFF);
     });
 
@@ -326,7 +377,7 @@ void main() {
         laid(shape, bare, dabs, random: math.Random(7)).map(alphaOf),
         [
           for (var i = 0; i < 4; i += 1)
-            closeTo(255 * (0.3 + 0.7 * dice.nextDouble()), 1),
+            closeTo(255 * dice.nextDouble(), 1),
         ],
       );
       expect(laid(shape, bare, dabs).map(alphaOf), everyElement(0xFF));

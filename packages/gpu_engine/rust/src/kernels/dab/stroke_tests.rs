@@ -509,7 +509,7 @@ impl Fixture {
     ) -> Vec<Landed> {
         let blurs = self.blurs.as_ref().expect("a rub first");
         let kit = (blurs, &self.composite, &mut self.pool, self.cel);
-        self.stroke.land_blur(self.engine, kit, asked, cover, compared).expect("a landing")
+        self.stroke.land_picture(self.engine, kit, asked, cover, NORMAL, compared).expect("a landing")
     }
 
     /// The tile the blur makes at (`column`, `row`), `under` the cel's.
@@ -668,7 +668,7 @@ fn a_tile_the_blur_never_read_is_refused() {
     let mut f = fixture();
     f.rub(&[rubbing([60, 60, 68, 68])], |_| None);
     let kit = (f.blurs.as_ref().unwrap(), &f.composite, &mut f.pool, f.cel);
-    assert!(f.stroke.land_blur(f.engine, kit, &[asked(9, 9, None)], WHOLE_COVER, true).is_none());
+    assert!(f.stroke.land_picture(f.engine, kit, &[asked(9, 9, None)], WHOLE_COVER, NORMAL, true).is_none());
 }
 
 #[test]

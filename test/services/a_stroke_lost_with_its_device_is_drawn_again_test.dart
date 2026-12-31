@@ -239,6 +239,7 @@ void main() {
       'resolved', () {
     final base = paint();
     BrushDab mixing(BrushDab dab) => dab.copyWith(
+      mixes: true,
       mix: BrushDabMix(
         step: dab.sequence,
         center: dab.center,
@@ -252,7 +253,7 @@ void main() {
 
     expectDrawnAgain(() {
       final dabs = [for (final dab in loopBack()) mixing(dab)];
-      final stroke = rasterizer()..mixOver(base);
+      final stroke = rasterizer()..rewrites(base);
       for (var from = 0; from < dabs.length; from += 7) {
         stroke.blendFrom(
           dabs.sublist(0, math.min(dabs.length, from + 7)),
@@ -347,7 +348,7 @@ void main() {
     final base = paint();
     final dabs = [for (final dab in loopBack()) dab.copyWith(blurs: true)];
     Map<TileCoord, PromotedStrokeTile> rubbed() {
-      final stroke = rasterizer()..blurOver(base);
+      final stroke = rasterizer()..rewrites(base);
       for (var from = 0; from < dabs.length; from += 7) {
         stroke.blendFrom(
           dabs.sublist(0, math.min(dabs.length, from + 7)),

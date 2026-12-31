@@ -27,7 +27,8 @@
 // is given (shared/paged.rs's `given`): the cover — the opacity, whether a
 // selection covers the stroke, and the rows of its mask the pass's tiles
 // lie on: where they start here, its box's pixels across, the rows here, a
-// row's words and the canvas pixel the first starts at — then each tile's
+// row's words and the canvas pixel the first starts at —, the mode a mixing
+// brush's stroke is laid in (mix_finish.wgsl), then each tile's
 // place in the picture, the binding of its page and its slot, and its
 // column and row, then those rows of the mask. The picture is the
 // stroke's planes on their pages, from binding 2: two words a pixel, a
@@ -36,7 +37,7 @@
 @group(0) @binding(1) var<storage, read> blur_given: array<u32>;
 
 const BLUR_CEL_GROUP: u32 = 256u;
-const BLUR_COVER_WORDS: u32 = 8u;
+const BLUR_COVER_WORDS: u32 = 9u;
 const BLUR_TILE_WORDS: u32 = 4u;
 
 fn mask_word(at: u32) -> u32 {

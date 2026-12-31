@@ -1,11 +1,10 @@
 // The points of the canvas a mixing brush's steps read (mix.wgsl), gathered
-// off the pages tiles are kept on: each pixel `apart` along a tile's rows
-// and columns, `words` of it — one of the cel's, two of the stroke's planes.
+// off the pages of its stroke: each pixel `apart` along a tile's rows and
+// columns, `words` of it — two of the planes, one of the view.
 // A tile a workgroup row deep, 64 points a workgroup.
 //
 // Needs shared/tile.wgsl and `gather_word` before it: a word of a pixel of
-// the tile in a slot of the k-th page bound, as mix.rs has it read — a
-// stored tile's by `stored_word`, a stroke's planes' as they are kept.
+// the tile in a slot of the k-th page bound, as mix.rs has it read.
 
 // A tile a row: the page's binding, its slot there, and its points' slot.
 @group(0) @binding(0) var<storage, read> gather_plan: array<u32>;

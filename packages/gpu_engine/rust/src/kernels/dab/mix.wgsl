@@ -1,7 +1,7 @@
 // A mixing brush's colour, a dab at a time (밑바탕 혼색 — the law beside
 // `BrushGroundColorMixer`). The brush carries a colour and how thick it is:
-// each step reads the canvas under its dab AS IT STANDS THERE — the cel, and
-// over it all the stroke has laid before that dab —, moves what the brush
+// each step reads the canvas under its dab AS IT STANDS THERE — the cel as
+// all the stroke's dabs before that one have moved it —, moves what the brush
 // carries toward it, and lays a blend of that and the drawing colour.
 //
 // 🚨AS IT STANDS, NOT AS THE STROKE BEGAN (card a-mixing-brush-mixes-as-
@@ -12,10 +12,11 @@
 //
 // One workgroup walks the steps in the stroke's order. It keeps the canvas
 // under them as POINTS, a lattice of the canvas's own pixels (mix.rs), each
-// the cel's pixel and the stroke's: a step sums the points its dab covers,
-// 64 lanes together; lane 0 moves what the brush carries, logs what the step
-// lays and colours the pile's records that name it; and those dabs are laid
-// on the points by the pile's own law (dab.wgsl), for the steps after it.
+// the stroke's picture there and how much its dabs have laid: a step sums the
+// points its dab covers, 64 lanes together; lane 0 moves what the brush
+// carries, logs what the step lays and colours the pile's records that name
+// it; and those dabs move the points by the pile's own law (dab.wgsl), for
+// the steps after it.
 // The pile then lays them on the stroke's planes, and stands at each point
 // where this left it — so a stroke is one stroke however its dabs are cut
 // into piles.
@@ -25,9 +26,10 @@
 // The mix's plan: its head; a row of the table a tile of the box the points
 // lie in; the steps; and the pile's dabs, in their order.
 @group(0) @binding(1) var<storage, read> mix_plan: array<u32>;
-// The points (mix_gather.wgsl): the cel's pixel of each, a stored word, tile
-// after tile of the table's slots; from MIX_HEAD_INK the stroke's, two words
-// each as its planes hold one.
+// The points (mix_gather.wgsl), tile after tile of the table's slots: the
+// picture at each, two words as the stroke's planes hold a pixel; and from
+// MIX_HEAD_LAID a word each, how much the dabs have laid there in its lower
+// half, as the stroke's view holds it.
 @group(0) @binding(2) var<storage, read_write> mix_points: array<u32>;
 // The stroke's book: what the brush carries as the last step left it — red,
 // green and blue, and how thick, 0 for none —, and from
@@ -55,7 +57,7 @@ const MIX_HEAD_ACROSS: u32 = 7u;
 // How many pixels apart the points are kept, and those of a tile's side.
 const MIX_HEAD_PITCH: u32 = 8u;
 const MIX_HEAD_SIDE: u32 = 9u;
-const MIX_HEAD_INK: u32 = 10u;
+const MIX_HEAD_LAID: u32 = 10u;
 const MIX_HEAD_WORDS: u32 = 11u;
 
 // A tile of the box: its points' slot, MIX_NONE where no step reads it, and
@@ -68,9 +70,9 @@ const MIX_TILE_WORDS: u32 = 3u;
 // A step: its circle's centre — from the centre of the first pixel it reads
 // — and its radius, floats' bits; the drawing colour's
 // three bytes, red lowest, and its alpha; 絵の具量, how far it moves what the
-// brush carries, 絵の具濃度 and the stroke's opacity, floats' bits; the first
-// of the pixels it reads, how many across and down, and how far apart; and
-// where the records end that wait for no step after it.
+// brush carries and 絵の具濃度, floats' bits; the first of the pixels it
+// reads, how many across and down, and how far apart; and where the records
+// end that wait for no step after it.
 const MIX_STEP_X: u32 = 0u;
 const MIX_STEP_Y: u32 = 1u;
 const MIX_STEP_RADIUS: u32 = 2u;
@@ -79,14 +81,13 @@ const MIX_STEP_ALPHA: u32 = 4u;
 const MIX_STEP_PAINT: u32 = 5u;
 const MIX_STEP_PULL: u32 = 6u;
 const MIX_STEP_DENSITY: u32 = 7u;
-const MIX_STEP_OVER: u32 = 8u;
-const MIX_STEP_LEFT: u32 = 9u;
-const MIX_STEP_TOP: u32 = 10u;
-const MIX_STEP_WIDE: u32 = 11u;
-const MIX_STEP_TALL: u32 = 12u;
-const MIX_STEP_APART: u32 = 13u;
-const MIX_STEP_RECORDS: u32 = 14u;
-const MIX_STEP_WORDS: u32 = 15u;
+const MIX_STEP_LEFT: u32 = 8u;
+const MIX_STEP_TOP: u32 = 9u;
+const MIX_STEP_WIDE: u32 = 10u;
+const MIX_STEP_TALL: u32 = 11u;
+const MIX_STEP_APART: u32 = 12u;
+const MIX_STEP_RECORDS: u32 = 13u;
+const MIX_STEP_WORDS: u32 = 14u;
 
 // A record: its place in the pile's plan; the step whose colour it lays,
 // MIX_NONE for its own; and the points its dab reaches that a step after it
@@ -106,7 +107,7 @@ const MIX_BOOK_LOG: u32 = 8u;
 // How much bare canvas under a dab weighs against the ink there where the
 // brush takes the ink's colour: 1 is by the share the ink covers.
 // 🔬Fitted with the app's numbers (`brush_ground_color_mixing.dart`).
-const MIX_BARE: f32 = 0.5;
+const MIX_BARE: f32 = 0.54;
 
 var<workgroup> mix_sums: array<vec4<f32>, 64>;
 var<workgroup> mix_counts: array<u32, 64>;
@@ -160,25 +161,12 @@ fn mix_paper(tile: u32, x: i32, y: i32) -> u32 {
   return dab_paper_from(phase, u32(x) & 127u, u32(y) & 127u);
 }
 
-fn mix_ink(point: u32) -> vec4<u32> {
-  let at = mix_plan[MIX_HEAD_INK] + 2u * point;
-  return blend_unpack16(vec2<u32>(mix_points[at], mix_points[at + 1u]));
+// The picture at `point`, premultiplied.
+fn mix_picture(point: u32) -> vec4<u32> {
+  return blend_unpack16(vec2<u32>(mix_points[2u * point], mix_points[2u * point + 1u]));
 }
 
-// The canvas at pixel (x, y): the cel, and over it the stroke as it is shown
-// — under its paper, at its opacity `over`.
-fn mix_canvas(x: i32, y: i32, over: u32) -> vec4<u32> {
-  let tile = mix_tile(x, y);
-  if (tile == MIX_NONE) {
-    return vec4<u32>(0u);
-  }
-  let point = mix_point(tile, x, y);
-  let ink = mix_ink(point);
-  let shown = blend_mul(stroke_papered(ink.w, mix_paper(tile, x, y)), over);
-  return blend_composite(BLEND_NORMAL, vec4<u32>(ink.xyz, shown), blend_unpack8(mix_points[point]));
-}
-
-// The dab of the record at `record` laid on its points that are this lane's.
+// The dab of the record at `record` on its points that are this lane's.
 fn mix_lay(record: u32, lane: u32) {
   let at = mix_plan[record + MIX_RECORD_AT];
   if ((plan[at + DAB_FLAGS] & DAB_SECOND) != 0u) {
@@ -195,10 +183,16 @@ fn mix_lay(record: u32, lane: u32) {
       continue;
     }
     let point = mix_point(tile, x, y);
-    let pair = blend_pack16(dab_lay(at, x, y, mix_ink(point), mix_paper(tile, x, y)));
-    let ink = mix_plan[MIX_HEAD_INK] + 2u * point;
-    mix_points[ink] = pair.x;
-    mix_points[ink + 1u] = pair.y;
+    let held = mix_plan[MIX_HEAD_LAID] + point;
+    let laid = mix_points[held] & 0xffffu;
+    let source = dab_source(at, x, y, laid, mix_paper(tile, x, y));
+    if (source == NOTHING) {
+      continue;
+    }
+    let pair = blend_pack16(dab_moved(at, source, mix_picture(point)));
+    mix_points[2u * point] = pair.x;
+    mix_points[2u * point + 1u] = pair.y;
+    mix_points[held] = blend_alpha_over(source, laid);
   }
 }
 
@@ -210,8 +204,7 @@ fn mix_colour(record: u32) {
     return;
   }
   let laid = mix_book[MIX_BOOK_LOG + step];
-  plan[at + DAB_COLOUR] = ((laid >> 16u) & 0xffu) | (laid & 0xff00u) | ((laid & 0xffu) << 16u);
-  plan[at + DAB_NORM] = (laid >> 24u) * 257u;
+  plan[at + DAB_COLOUR] = ((laid >> 16u) & 0xffu) | (laid & 0xff00ff00u) | ((laid & 0xffu) << 16u);
 }
 
 @compute @workgroup_size(64)
@@ -247,7 +240,6 @@ fn mix_steps(@builtin(local_invocation_index) lane: u32) {
     let at = mix_plan[MIX_HEAD_STEPS_AT] + step * MIX_STEP_WORDS;
     let centre = vec2<f32>(mix_float(at + MIX_STEP_X), mix_float(at + MIX_STEP_Y));
     let radius = mix_float(at + MIX_STEP_RADIUS);
-    let over = u32(clamp(mix_float(at + MIX_STEP_OVER), 0.0, 1.0) * 65535.0 + 0.5);
     let left = bitcast<i32>(mix_plan[at + MIX_STEP_LEFT]);
     let top = bitcast<i32>(mix_plan[at + MIX_STEP_TOP]);
     let wide = mix_plan[at + MIX_STEP_WIDE];
@@ -262,10 +254,11 @@ fn mix_steps(@builtin(local_invocation_index) lane: u32) {
       if (dot(away, away) > radius * radius) {
         continue;
       }
-      let pixel = vec4<f32>(mix_canvas(x, y, over)) / 257.0;
-      let alpha = pixel.w / 255.0;
-      sum += vec4<f32>(pixel.xyz * alpha, alpha);
       count += 1u;
+      let tile = mix_tile(x, y);
+      if (tile != MIX_NONE) {
+        sum += vec4<f32>(mix_picture(mix_point(tile, x, y)));
+      }
     }
     mix_sums[lane] = sum;
     mix_counts[lane] = count;
@@ -286,8 +279,8 @@ fn mix_steps(@builtin(local_invocation_index) lane: u32) {
       let whole = mix_sums[0];
       var cover = 0.0;
       if (mix_counts[0] > 0u && whole.w > 0.0) {
-        cover = clamp(whole.w / f32(mix_counts[0]), 0.0, 1.0);
-        let ink = whole.xyz / whole.w;
+        cover = clamp(whole.w / (65535.0 * f32(mix_counts[0])), 0.0, 1.0);
+        let ink = 255.0 * whole.xyz / whole.w;
         let weight = cover / (cover + MIX_BARE * (1.0 - cover));
         // A brush that carries nothing has no colour to mix the ink into.
         carried = select(carried + (ink - carried) * (pull * weight), ink, held == 0.0);
@@ -303,7 +296,7 @@ fn mix_steps(@builtin(local_invocation_index) lane: u32) {
         deposit = (drawing * paint + carried * lent) / much;
       }
       let density = mix_float(at + MIX_STEP_DENSITY);
-      let thickness = density + (1.0 - density) * much;
+      let thickness = density + (1.0 - density) * held;
       let alpha = mix_byte(f32(mix_plan[at + MIX_STEP_ALPHA]) * thickness);
       mix_book[MIX_BOOK_LOG + first + step] = alpha << 24u
         | mix_byte(deposit.x) << 16u

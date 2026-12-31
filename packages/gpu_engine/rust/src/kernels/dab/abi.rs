@@ -23,9 +23,9 @@ use std::sync::{Arc, OnceLock};
 
 use super::blur::{Blurs, Cover};
 use super::landing::{self, Asked, Finished, Laid, Landed, Over};
-use super::mix::{Ground, Step, ground_of};
+use super::mix::{Step, met_by};
 use super::stamp::{Gradient, Paint, Shape as GradientShape, Source, StampLanding};
-use super::stroke::{Stroke, ground_of_rubs};
+use super::stroke::{Mix, Stroke, ground_of_rubs};
 use super::{Dab, Edge, KeptPlans, Paper, Ramp, RoundProfile, Shape, Sweep, Table, Texture, Turn};
 use crate::device::{
     Encoding, Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, on_thread_of,
@@ -94,7 +94,7 @@ pub struct DabSpec {
     /// Red, green, blue, alpha, from the low byte.
     colour: u32,
     /// The mixing step whose colour it lays in place of `colour`
-    /// (`Mixing`), [`NO_STEP`] for none.
+    /// (`Mix`), [`NO_STEP`] for none.
     mix: u32,
     stamps: u32,
 }
@@ -111,7 +111,6 @@ pub struct StepSpec {
     paint: f64,
     pull: f64,
     density: f64,
-    over: f64,
     /// Red, green, blue, alpha, from the low byte.
     colour: u32,
 }
@@ -125,7 +124,6 @@ impl StepSpec {
             paint: self.paint,
             pull: self.pull,
             density: self.density,
-            over: self.over,
         }
     }
 }
@@ -480,30 +478,36 @@ pub unsafe extern "C" fn gpu_engine_stroke_clear(stroke: *mut Stroke, engine: *c
     });
 }
 
-/// Writes the column and row of each ground tile a mixing brush's `steps`,
-/// `count` of them, read ([`ground_of`]) to `coordinates` where it has room
-/// for them — `room` tiles — and gives how many there are: the tiles the pile that runs them is told the cel's tile under
-/// (`gpu_engine_stroke_pile`). Reckoned of the steps alone, where it is
-/// called — no engine's turn is waited for.
+/// Writes the column and row of each tile a mixing brush's pile meets — of
+/// `dabs`, `dab_count` of them, and `steps`, `step_count` ([`met_by`]) — to
+/// `coordinates` where it has room for them — `room` tiles — and gives how
+/// many there are: the tiles the pile is told the cel's tile under
+/// (`gpu_engine_stroke_pile`). Reckoned of the two alone, where it is called
+/// — no engine's turn is waited for.
 ///
 /// # Safety
-/// `steps` holds `count`; `coordinates` has room for 2 × `room`.
+/// `dabs` holds `dab_count` and `steps` `step_count`; `coordinates` has
+/// room for 2 × `room`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_mix_ground(
+    dabs: *const DabSpec,
+    dab_count: usize,
     steps: *const StepSpec,
-    count: usize,
+    step_count: usize,
     coordinates: *mut i32,
     room: usize,
 ) -> usize {
     // SAFETY: see the function's contract.
-    let specs = unsafe { std::slice::from_raw_parts(steps, count) };
-    let steps: Vec<Step> = specs.iter().map(StepSpec::step).collect();
-    let ground = ground_of(&steps);
-    if ground.len() <= room {
+    let (dabs, steps) = unsafe {
+        (std::slice::from_raw_parts(dabs, dab_count), std::slice::from_raw_parts(steps, step_count))
+    };
+    let steps: Vec<Step> = steps.iter().map(StepSpec::step).collect();
+    let met = met_by(&steps, dabs.iter().map(|dab| dab.region));
+    if met.len() <= room {
         // SAFETY: see the function's contract.
-        unsafe { written(&ground, coordinates) };
+        unsafe { written(&met, coordinates) };
     }
-    ground.len()
+    met.len()
 }
 
 /// Writes the column and row of each tile the blur of `dabs` reads, each at
@@ -579,14 +583,15 @@ unsafe fn told_of(
 /// null for none, at `paper_scale` px a texel, met by `paper_mode`, once by
 /// the whole stroke where `paper_over` is how much of it that takes and not
 /// -1 ([`Paper::over`]) — with a second tip shown by `second_mode` at `second_density` where that
-/// is not -1. Where `under` is not null the pile is a mixing brush's: its
-/// `steps`, `step_count` of them, `first` the first's place in the stroke's
-/// chain, are handed to the stroke (`Stroke::hand_steps`) and run first —
-/// over the cel's tile under each ground tile they read, which `ground`
+/// is not -1. Where `under` is not null the stroke is a mixing brush's:
+/// its dabs move a picture made of the cel by `blurs` and `composite` —
+/// the cel's tile under each tile the pile meets, which `ground`
 /// coordinates tell of (`coordinates` their column and row, `under` the
 /// cel's tile at each as a tile set names one, the app reckoning them by
-/// `gpu_engine_mix_ground`), on `pool`'s pages — and
-/// colour each dab whose `mix` names one: `Stroke::pile_mixed`. Handed to
+/// `gpu_engine_mix_ground`), on `pool`'s pages — and its `steps`,
+/// `step_count` of them, `first` the first's place in the stroke's chain,
+/// run first and colour each dab whose `mix` names one:
+/// `Stroke::pile_mixed`. Handed to
 /// the engine's thread, its caller waiting for none of it
 /// ([`Engine::posted`]) — the dabs, their tables and textures, the paper,
 /// the steps and the ground copied here first ([`Piled`]). A pile that
@@ -607,7 +612,8 @@ unsafe fn told_of(
 /// after this (`gpu_engine_stroke_free`); `dabs` holds `count`, each as
 /// `DabSpec` says; `paper` is live or null; where `under` is not null it
 /// and `coordinates` hold `ground` (`coordinates` two words each),
-/// `steps` holds `step_count`, and `pool` is live, on `engine`.
+/// `steps` holds `step_count`, and `pool`, `blurs` and `composite` are
+/// live, on `engine`.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_stroke_pile(
@@ -624,6 +630,8 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
     steps: *const StepSpec,
     step_count: usize,
     first: u32,
+    blurs: *const Blurs,
+    composite: *const Composite,
     pool: *const Pool,
     coordinates: *const i32,
     under: *const u32,
@@ -643,7 +651,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
         .filter(|(_, spec)| spec.mix != NO_STEP)
         .map(|(index, spec)| (index, spec.mix))
         .collect();
-    // The steps, the cel's tiles under the ground they read, and the pool's
+    // The steps, the cel's tiles under what the pile meets, and the pool's
     // pages as they stand here — the pool is its caller's, who goes on
     // (`Pool::lands_unwaited`).
     // SAFETY: see the function's contract.
@@ -652,9 +660,9 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
             std::slice::from_raw_parts(steps, step_count).iter().map(StepSpec::step).collect();
         (steps, told_of(coordinates, under, ground, &*pool), (*pool).pages().to_vec())
     });
-    let handed = Sent((engine.clone(), stroke, piled, paper, mixing));
+    let handed = Sent((engine.clone(), stroke, piled, paper, mixing, (blurs, composite)));
     engine.posted(move || {
-        let (engine, stroke, piled, paper, mixing) = handed.taken();
+        let (engine, stroke, piled, paper, mixing, (blurs, composite)) = handed.taken();
         // SAFETY: let go of on this thread, after this (the contract); and
         // nothing elsewhere reads more of it than its count, which any
         // thread may (`Stroke::bytes_at`).
@@ -662,17 +670,15 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
         let paper = paper.as_ref().map(|texture| {
             Paper { texture, scale: paper_scale, mode: paper_mode, over: paper_over }
         });
-        let ground = match &mixing {
-            None => None,
-            Some((steps, told, pages)) => match under_steps(stroke, steps, first, told) {
-                Some(under) => Some((under, pages)),
-                None => {
-                    stroke.refuse(take_last_error());
-                    return Some(());
-                }
-            },
-        };
-        let mixed = ground.as_ref().map(|(under, pages)| (Ground { pages, under }, colours.as_slice()));
+        let mixed = mixing.as_ref().map(|(steps, told, pages)| Mix {
+            steps,
+            first,
+            colours: &colours,
+            // SAFETY: live where a pile is a mixing brush's, and let go of on
+            // this thread, after this (the contract).
+            tools: unsafe { (&*blurs, &*composite, pages.as_slice()) },
+            told,
+        });
         // SAFETY: the specs point at what `piled` holds.
         let piled = unsafe {
             with_dabs(&piled.specs, |dabs| stroke.pile_mixed(&engine, dabs, paper.as_ref(), second, mixed))
@@ -682,27 +688,6 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
         }
         Some(())
     });
-}
-
-/// The cel's tile under each ground tile a mixing brush's `steps` read —
-/// `first` the first's place in the stroke's chain — as `told` tells of
-/// it, the steps handed to `stroke` to run with its pile
-/// (`Stroke::hand_steps`). None where they are refused, or read a tile it
-/// was told nothing of.
-fn under_steps(
-    stroke: &mut Stroke,
-    steps: &[Step],
-    first: u32,
-    told: &HashMap<(i32, i32), Option<TileAt>>,
-) -> Option<Vec<Option<TileAt>>> {
-    if steps.is_empty() {
-        return Some(Vec::new());
-    }
-    let read = stroke.hand_steps(steps, first)?;
-    read.iter()
-        .map(|at| told.get(at).copied())
-        .collect::<Option<_>>()
-        .or_else(|| fail("a mixing step read a tile it was told nothing of"))
 }
 
 /// What a pile is handed, its own: the dabs as specs, each texture and
@@ -929,14 +914,14 @@ pub unsafe extern "C" fn gpu_engine_stroke_rub(
 
 /// Finishes `stroke`'s picture on the `count` tiles asked — `asks` their
 /// column and row, `under` the cel's tile at each as a tile set names one —
-/// by `opacity` under `mask` if not null, each result in a fresh slot of
-/// `cel`: `Stroke::land_blur`. Reports as `gpu_engine_stroke_land` does.
+/// by `opacity`, a mixing brush's in `mode`, under `mask` if not null, each
+/// result in a fresh slot of `cel`: `Stroke::land_picture`. Reports as `gpu_engine_stroke_land` does.
 ///
 /// # Safety
 /// As `gpu_engine_stroke_land`.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn gpu_engine_stroke_land_blur(
+pub unsafe extern "C" fn gpu_engine_stroke_land_picture(
     stroke: *const Stroke,
     engine: *const Engine,
     blurs: *const Blurs,
@@ -947,6 +932,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_blur(
     under: *const u32,
     count: usize,
     opacity: u32,
+    mode: u32,
     mask: *const MaskPlane,
     compared: bool,
     places: *mut u32,
@@ -963,16 +949,16 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_blur(
         let mask = unsafe { mask.as_ref() }.map(MaskPlane::mask);
         let cover = Cover { opacity, mask: mask.as_ref() };
         let kit = (blurs, composite, pool, Cel(cel));
-        let landed = stroke.land_blur(engine, kit, &asked, cover, compared);
+        let landed = stroke.land_picture(engine, kit, &asked, cover, mode, compared);
         // SAFETY: see the function's contract.
         unsafe { reported(landed, places, changes, inks) }
     })
 }
 
-/// [`gpu_engine_stroke_land_blur`] uncompared — each result inked, in a
+/// [`gpu_engine_stroke_land_picture`] uncompared — each result inked, in a
 /// fresh slot — with no wait for the engine's turn: the places are booked
 /// here and the picture finished in them on the engine's thread, behind the
-/// rubs handed before it (`Stroke::made_blur`, `Pool::lands_unwaited`).
+/// rubs handed before it (`Stroke::made_picture`, `Pool::lands_unwaited`).
 /// `told` is called from that thread with `number` and whether it put
 /// them. Reports as [`gpu_engine_stroke_land`] does; the places given
 /// a slot, the first of them.
@@ -984,11 +970,11 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_blur(
 /// waits for that rub too.
 ///
 /// # Safety
-/// As [`gpu_engine_stroke_land_blur`]'s, `stroke`, `blurs`, `composite` and
+/// As [`gpu_engine_stroke_land_picture`]'s, `stroke`, `blurs`, `composite` and
 /// `mask` let go of after this; `told` is one any thread may call.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn gpu_engine_stroke_land_blur_unwaited(
+pub unsafe extern "C" fn gpu_engine_stroke_land_picture_unwaited(
     stroke: *const Stroke,
     engine: *const Engine,
     blurs: *const Blurs,
@@ -999,6 +985,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_blur_unwaited(
     under: *const u32,
     count: usize,
     opacity: u32,
+    mode: u32,
     mask: *const MaskPlane,
     places: *mut u32,
     changes: *mut u8,
@@ -1016,7 +1003,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_blur_unwaited(
         let (stroke, blurs, composite, mask) = unsafe { (&*stroke, &*blurs, &*composite, mask.as_ref()) };
         let mask = mask.map(MaskPlane::mask);
         let cover = Cover { opacity, mask: mask.as_ref() };
-        let out = stroke.made_blur(engine, (blurs, composite, writing.pages()), &asked, cover)?;
+        let out = stroke.made_picture(engine, (blurs, composite, writing.pages()), &asked, cover, mode)?;
         writing.put_from(engine, &out, 0..asked.len())
     };
     // SAFETY: what `put` holds is let go of on the engine's thread, after

@@ -87,7 +87,7 @@ void main() {
     // ⛔premise: the blur's kernels and its pages made — the engine's
     // thread's work, which stands still below.
     final stroke = rasterizer()
-      ..blurOver(base)
+      ..rewrites(base)
       ..blendFrom(dabs.sublist(0, 1), from: 0);
     shown(stroke);
     final stand = appGpuEngine.debugStandHold();
@@ -117,7 +117,7 @@ void main() {
     // ⛔premise: the stroke's kernels, its book and its pages made — the
     // engine's thread's work, which stands still below.
     final stroke = rasterizer()
-      ..mixOver(base)
+      ..rewrites(base)
       ..blendFrom(dabs.sublist(0, 1), from: 0);
     shown(stroke);
     final stand = appGpuEngine.debugStandHold();

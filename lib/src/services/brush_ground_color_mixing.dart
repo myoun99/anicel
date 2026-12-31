@@ -12,11 +12,12 @@ import 'brush_pressure_dynamics.dart';
 ///
 /// Clip Studio's 밑바탕 혼색 and Photoshop's Mixer Brush are one model: the
 /// brush carries paint of its own, each dab moves it toward the canvas under
-/// it, then lays a blend of it and the drawing colour. The deposit colour is
-/// resolved AT PLACEMENT, a step a dab, and laid as the dab's own colour —
-/// the dab kernel never learns about mixing — and pen-up bakes it into the
-/// dabs the stroke keeps, so the commit, undo replay and the .anicel lay
-/// the stored dabs byte-identically ([BrushDab.mixedAs]).
+/// it, then lays a blend of it and the drawing colour. What a dab lays — a
+/// colour, and how thick it is, the colour's alpha — is resolved AT
+/// PLACEMENT, a step a dab, and pen-up bakes it into the dabs the stroke
+/// keeps, so the commit, undo replay and the .anicel lay the stored dabs
+/// byte-identically ([BrushDab.mixedAs]). Each dab moves the canvas toward
+/// that ([BrushDab.mixes]).
 ///
 /// What a brush carries lives a stroke, so the steps run in stroke order. That
 /// ordering is load-bearing: the rasterizers may never reorder or
@@ -53,20 +54,20 @@ class BrushGroundColorMixer {
   /// a-mixing-brush-mixes-as-clip-studio-does, 2027-01-01; 🗣️유저 「기본적으로
   /// 다 클튜대로」). The brush carries a colour and how thick it is. Each dab,
   /// where it lands after the dynamics:
-  /// • reads the canvas AS IT STANDS THERE — the cel, and what the stroke has
-  ///   laid before this dab —, evenly over the brush: a colour, and how much
-  ///   of the brush ink covers;
+  /// • reads the canvas AS IT STANDS THERE — the cel as the stroke's dabs
+  ///   before this one have moved it —, evenly over the brush: a colour, and
+  ///   how much of the brush ink covers;
   /// • moves the colour it carries toward that one, and its thickness toward
   ///   that cover, by a pull 색 늘이기 sets ([_pullAt]): the higher the
   ///   stretch, the further a picked-up colour is drawn out;
-  /// • lays the drawing colour and what it carries, by a share 물감량 sets
-  ///   ([_paintAt]) — as much of what it carries as there is —, as thick as
-  ///   the two are together, and 물감 농도 of the rest.
+  /// • moves the canvas toward the drawing colour and what it carries, by a
+  ///   share 물감량 sets ([_paintAt]) — as much of what it carries as there
+  ///   is —, as thick as 물감 농도, and as what it carries for the rest.
   /// 🔬Clip Studio 5's strokes of a hard white round tip 40 px across, its
   /// gap 10%, over a black band (검증/메인PC 2026-12-31), against this law on
-  /// their rows of pixels: 2.5 to 5.6 of 255 off at 물감량 · 색 늘이기 0·0,
-  /// 50·0, 50·50, 50·100 and 0·100, 4.6 at 물감 농도 50 — and 12.5 at 농도 0,
-  /// which is not understood yet.
+  /// their rows of pixels, of 255: 1.4 to 3.6 off at 물감량 · 색 늘이기 0·0,
+  /// 50·0, 50·50, 50·100 and 0·100, 2.6 at 물감 농도 50 and 3.6 at 0. Laid
+  /// OVER the canvas in place of moving it, the last two were 6.5 and 18.6.
   /// ↩️Till then a step read the cel as the stroke began, the brush was
   /// refilled with its colour dab by dab, and its numbers were fitted to
   /// scanned strokes (gouache card Q3 = c, Q8 = a, 2026-10-24): it stood 45
@@ -89,7 +90,7 @@ class BrushGroundColorMixer {
       return dabs;
     }
     return [
-      for (final dab in dabs) dab.copyWith(mix: _step(dab)),
+      for (final dab in dabs) dab.copyWith(mix: _step(dab), mixes: true),
     ];
   }
 
@@ -128,17 +129,17 @@ class BrushGroundColorMixer {
 }
 
 /// The share of the drawing colour in what a dab lays at the 물감량
-/// [amount]: 0 at 0, 0.3 at a half, 1 at 1.
+/// [amount]: 0 at 0, 0.285 at a half, 1 at 1.
 /// ⏳Its way between is a guess of ours till strokes at a quarter and at
 /// three come from Clip Studio (asked of 검증/메인PC on the card).
-double _paintAt(double amount) => alikePower(amount, 1.737);
+double _paintAt(double amount) => alikePower(amount, 1.811);
 
 /// How far a whole stamp moves what the brush carries toward the canvas
-/// under it at the 색 늘이기 [stretch]: 0.6 at 0, 0.08 at a half, 0.04 at 1 —
+/// under it at the 색 늘이기 [stretch]: 0.584 at 0, 0.078 at a half, 0.041 at 1 —
 /// a brush at the full stretch still picks up. ⏳As [_paintAt], its way
 /// between.
 double _pullAt(double stretch) =>
-    0.04 + 0.56 * alikePower(1.0 - stretch, 3.8);
+    0.041 + 0.543 * alikePower(1.0 - stretch, 3.876);
 
 /// How far [dab] moves what the brush carries, where a whole stamp would
 /// move it by [pull]: its share of that stamp ([stampShareOf]).

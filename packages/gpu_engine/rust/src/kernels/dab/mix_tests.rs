@@ -2,10 +2,14 @@
 //! hand from the walk's law (mix.wgsl) over canvases whose colour and cover
 //! are known.
 
-use super::super::landing::{Asked, Laid};
-use super::super::stroke::Stroke;
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use super::super::blur::{Blurs, Cover};
+use super::super::landing::Asked;
+use super::super::stroke::{Mix, Stroke};
 use super::super::{Dab, Edge, Paper, Shape, Texture, Turn};
-use super::{Ground, Reads, Step, ground_of, reads_of};
+use super::{Reads, Step, ground_of, met_by, reads_of};
 use crate::device::Engine;
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL};
 use crate::kernels::composite::{Composite, TILE_BYTES, TileAt};
@@ -26,7 +30,6 @@ fn loaded(centre: [f64; 2], radius: f64, density: f64) -> Step {
         paint: 0.3,
         pull: 0.6,
         density,
-        over: 1.0,
     }
 }
 
@@ -36,7 +39,8 @@ fn dry(centre: [f64; 2], pull: f64) -> Step {
     Step { paint: 0.0, pull, ..loaded(centre, 10.0, 0.0) }
 }
 
-/// A square dab of `colour`, whole, over `region`.
+/// A square dab of `colour`, whole, over `region` — on a mixing brush's
+/// stroke, as thick as its alpha.
 fn square(region: [i32; 4], colour: [u8; 4]) -> Dab<'static> {
     Dab {
         centre: [0.0, 0.0],
@@ -88,9 +92,9 @@ impl Fixture {
         self.pool.store(self.engine, self.cel, &[&bytes]).expect("a store")[0]
     }
 
-    /// Hands `steps` from `first` and piles `dabs` with them, the cel's
-    /// tile under each ground tile they read found in `cel` by its column
-    /// and row; `colours` names the dabs that take a step's colour.
+    /// Piles `dabs` with `steps`, `first` the first's place in the chain, the
+    /// cel's tile under each tile they meet found in `cel` by its column and
+    /// row; `colours` names the dabs that take a step's colour.
     fn pile(
         &mut self,
         steps: &[Step],
@@ -99,16 +103,26 @@ impl Fixture {
         dabs: &[Dab],
         colours: &[(usize, u32)],
     ) {
-        let ground = self.stroke.hand_steps(steps, first).expect("steps handed").to_vec();
-        let under: Vec<Option<TileAt>> = ground
-            .iter()
-            .map(|tile| cel.iter().find(|(at, _)| at == tile).map(|&(_, under)| under))
+        self.piled(steps, first, cel, dabs, colours).expect("a pile");
+    }
+
+    fn piled(
+        &mut self,
+        steps: &[Step],
+        first: u32,
+        cel: &[((i32, i32), TileAt)],
+        dabs: &[Dab],
+        colours: &[(usize, u32)],
+    ) -> Option<()> {
+        let told: HashMap<(i32, i32), Option<TileAt>> = met_by(steps, dabs.iter().map(|dab| dab.region))
+            .into_iter()
+            .map(|tile| (tile, cel.iter().find(|(at, _)| *at == tile).map(|&(_, under)| under)))
             .collect();
-        let ground = Ground { pages: self.pool.pages(), under: &under };
-        let mixed = Some((ground, colours));
+        let tools = (blurs(self.engine), &self.composite, self.pool.pages());
+        let mixed = Some(Mix { steps, first, colours, tools, told: &told });
         let paper = self.paper.as_ref();
         let paper = paper.map(|(texture, over)| Paper { texture, scale: 1.0, mode: MULTIPLY, over: *over });
-        self.stroke.pile_mixed(self.engine, dabs, paper.as_ref(), None, mixed).expect("a pile");
+        self.stroke.pile_mixed(self.engine, dabs, paper.as_ref(), None, mixed)
     }
 
     fn mixed(&self, count: usize) -> Vec<u32> {
@@ -117,14 +131,36 @@ impl Fixture {
 
     /// The stroke landed on tile (0, 0) over nothing, its pixel (x, y).
     fn landed(&mut self, x: usize, y: usize) -> [u8; 4] {
-        let laid = Laid { opacity: 65535, mode: NORMAL, mask: None };
-        let asked = [Asked { column: 0, row: 0, under: None }];
-        let kit = (&self.composite, &mut self.pool, self.cel);
-        let landed = self.stroke.land(self.engine, kit, &asked, &laid, false).expect("a landing");
+        pixel(&self.landed_on((0, 0), None, 65535, NORMAL), x, y)
+    }
+
+    /// The stroke landed at `opacity` in `mode` on the tile at (`column`,
+    /// `row`), `under` the cel's there.
+    fn landed_on(&mut self, (column, row): (i32, i32), under: Option<TileAt>, opacity: u32, mode: u32) -> Vec<u8> {
+        let asked = [Asked { column, row, under }];
+        let kit = (blurs(self.engine), &self.composite, &mut self.pool, self.cel);
+        let cover = Cover { opacity, mask: None };
+        let landed = self.stroke.land_picture(self.engine, kit, &asked, cover, mode, false).expect("a landing");
         let mut bytes = vec![0; TILE_BYTES as usize];
         self.pool.read(self.engine, &[landed[0].1.expect("a slot")], &mut bytes).expect("a read");
-        bytes[(y * 128 + x) * 4..][..4].try_into().unwrap()
+        bytes
     }
+}
+
+/// The kernels a picture is made and finished by, once for every test here.
+fn blurs(engine: &Engine) -> &'static Blurs {
+    static BLURS: OnceLock<Blurs> = OnceLock::new();
+    BLURS.get_or_init(|| Blurs::new(engine).expect("the blurs"))
+}
+
+/// Pixel (x, y) of a tile's bytes.
+fn pixel(tile: &[u8], x: usize, y: usize) -> [u8; 4] {
+    tile[(y * 128 + x) * 4..][..4].try_into().unwrap()
+}
+
+/// Whether two pixels lie within a level of each other, channel by channel.
+fn near(a: [u8; 4], b: [u8; 4]) -> bool {
+    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 1)
 }
 
 /// ARGB, as the app's dabs hold a colour.
@@ -149,8 +185,8 @@ fn a_loaded_brush_over_red_carries_it_and_lays_its_own_with_it() {
 fn bare_canvas_lends_a_loaded_brush_nothing() {
     let mut f = fixture();
     f.pile(&[loaded([64.0, 64.0], 10.0, 0.4)], 0, &[], &[], &[]);
-    // Its own colour, 0.4 thick and 0.3 of the rest: 255 × 0.58.
-    assert_eq!(f.mixed(1), [argb([0, 0, 255, 148])]);
+    // Its own colour, 0.4 thick.
+    assert_eq!(f.mixed(1), [argb([0, 0, 255, 102])]);
 }
 
 #[test]
@@ -172,10 +208,10 @@ fn what_it_carries_goes_toward_the_ink_by_how_much_of_the_dab_that_covers() {
     let cel = [((0, 0), red), ((2, 0), green)];
     f.pile(&[dry([64.0, 64.0], 0.6)], 0, &cel, &[], &[]);
     f.pile(&[Step { radius: 8.0, ..dry([256.0, 64.0], 0.6) }], 1, &cel, &[], &[]);
-    // Red 0.6 thick, then half over green: the pull by 0.5 ÷ (0.5 + 0.5 ×
-    // 0.5), two thirds — 0.4 of the way, 153 and 102 —, and 0.6 toward 0.5
+    // Red 0.6 thick, then half over green: the pull by 0.5 ÷ (0.5 + 0.54 ×
+    // 0.5), 0.649 — 0.390 of the way, 155.6 and 99.4 —, and 0.6 toward 0.5
     // thick: 0.54, 137.7.
-    assert_eq!(f.mixed(2)[1], argb([153, 102, 0, 138]));
+    assert_eq!(f.mixed(2)[1], argb([156, 99, 0, 138]));
 }
 
 #[test]
@@ -210,10 +246,10 @@ fn a_dab_lays_the_colour_of_the_step_it_names_not_its_own() {
 #[test]
 fn a_dab_lays_the_steps_alpha_too() {
     let mut f = fixture();
-    // Bare canvas: its own blue, 0.58 thick.
+    // Bare canvas: its own blue, 0.4 thick.
     let steps = [loaded([64.0, 64.0], 10.0, 0.4)];
     f.pile(&steps, 0, &[], &[square([0, 0, 8, 8], GREEN)], &[(0, 0)]);
-    assert_eq!(f.landed(4, 4), [0, 0, 255, 148]);
+    assert_eq!(f.landed(4, 4), [0, 0, 255, 102]);
 }
 
 #[test]
@@ -238,23 +274,14 @@ fn a_cleared_stroke_starts_with_an_empty_brush() {
 }
 
 #[test]
-fn steps_run_in_the_order_handed_and_only_with_their_ground() {
+fn steps_run_once_and_in_the_strokes_order() {
     let mut f = fixture();
     let step = loaded([64.0, 64.0], 10.0, 1.0);
-    assert!(f.stroke.hand_steps(&[step], 1).is_none(), "the chain starts at 0");
-    assert!(f.stroke.hand_steps(&[step], 0).is_some());
-    let pile = f.stroke.pile(f.engine, &[square([0, 0, 8, 8], GREEN)], None, None);
-    assert!(pile.is_none(), "steps handed run with their ground");
+    assert!(f.piled(&[step], 1, &[], &[], &[]).is_none(), "the chain starts at 0");
     assert!(f.stroke.mixed(f.engine, 1).is_none(), "none has run");
-}
-
-#[test]
-fn a_step_that_ran_is_not_handed_again() {
-    let mut f = fixture();
-    let step = loaded([64.0, 64.0], 10.0, 1.0);
     f.pile(&[step], 0, &[], &[], &[]);
-    assert!(f.stroke.hand_steps(&[step], 0).is_none(), "step 0 has run");
-    assert!(f.stroke.hand_steps(&[step], 1).is_some());
+    assert!(f.piled(&[step], 0, &[], &[], &[]).is_none(), "step 0 has run");
+    f.pile(&[step], 1, &[], &[], &[]);
 }
 
 #[test]
@@ -265,6 +292,13 @@ fn a_steps_ground_is_the_tiles_its_pixels_are_on() {
     assert_eq!(ground_of(&[within, corner]), [(0, 0), (1, 0), (0, 1), (1, 1)]);
     assert_eq!(ground_of(&[loaded([-1.0, 64.0], 0.5, 1.0)]), [(-1, 0)]);
     assert!(ground_of(&[loaded([64.0, 64.0], 0.0, 1.0)]).is_empty(), "no circle, no pixel");
+}
+
+#[test]
+fn a_pile_meets_what_its_steps_read_and_its_dabs_move_each_once() {
+    let step = loaded([128.0, 64.0], 20.0, 1.0);
+    let regions = [[100, 0, 140, 10], [256, 256, 300, 300], [40, 40, 40, 90]];
+    assert_eq!(met_by(&[step], regions.into_iter()), [(0, 0), (1, 0), (2, 2)]);
 }
 
 #[test]
@@ -317,30 +351,59 @@ fn a_step_reads_what_the_stroke_itself_has_laid() {
     assert_eq!(f.mixed(2)[1], argb(BLUE), "of the step before");
 }
 
+// 🚨A dab MOVES the canvas toward its colour as thick as that is: laid over
+// it, a thin one would leave the ink under it whole.
 #[test]
-fn the_strokes_opacity_is_how_much_of_its_own_a_step_reads() {
+fn a_dab_thinner_than_the_ink_it_meets_thins_it() {
     let mut f = fixture();
     let red = f.stored(RED);
-    f.pile(&[], 0, &[], &[square([40, 40, 88, 88], GREEN)], &[]);
-    let step = Step { over: 0.4, ..dry([64.0, 64.0], 1.0) };
-    f.pile(&[step], 0, &[((0, 0), red)], &[], &[]);
-    // Green 0.4 over red.
-    assert_eq!(f.mixed(1), [argb([153, 102, 0, 255])]);
+    let cel = [((0, 0), red)];
+    let half = Dab { flow: 0.5, ..square([0, 0, 64, 128], [0, 0, 255, 0]) };
+    let thin = square([64, 0, 128, 128], [0, 0, 255, 128]);
+    f.pile(&[], 0, &cel, &[half, thin], &[]);
+    let landed = f.landed_on((0, 0), Some(red), 65535, NORMAL);
+    let told = pixel(&landed, 10, 10);
+    assert!(near(told, [255, 0, 0, 128]), "half of nothing over red: half the red, {told:?}");
+    assert_eq!(pixel(&landed, 100, 10), [0, 0, 255, 128], "whole: the dab's own, as thick as it is");
 }
 
 #[test]
-fn a_step_reads_the_stroke_under_the_paper_it_lies_on() {
-    // A paper bare past its first tile, across or down: what the stroke laid
-    // there does not show, and is not picked up.
-    let bare: Vec<u8> = (0..256).map(|at| if at < 128 { 255 } else { 0 }).collect();
-    for (sides, off) in [([256, 1], [200.0, 64.0]), ([1, 256], [64.0, 200.0])] {
-        let mut f = fixture();
-        f.paper = Some((Texture::of_alphas(&bare, sides).expect("a paper"), Some(1.0)));
-        f.pile(&[], 0, &[], &[square([0, 0, 256, 256], GREEN)], &[]);
-        f.pile(&[dry([64.0, 64.0], 1.0)], 0, &[], &[], &[]);
-        f.pile(&[dry(off, 1.0)], 1, &[], &[], &[]);
-        assert_eq!(f.mixed(2), [argb(GREEN), argb([0, 0, 255, 0])], "{sides:?}: nothing held, nothing laid");
-    }
+fn what_no_dab_reached_lands_as_the_cel_had_it() {
+    let mut f = fixture();
+    let faint = f.stored([13, 200, 7, 3]);
+    f.pile(&[], 0, &[((0, 0), faint)], &[square([0, 0, 8, 8], GREEN)], &[]);
+    let landed = f.landed_on((0, 0), Some(faint), 65535, NORMAL);
+    assert_eq!(pixel(&landed, 60, 60), [13, 200, 7, 3]);
+    assert_eq!(pixel(&landed, 4, 4), GREEN);
+}
+
+#[test]
+fn a_stroke_lands_at_its_opacity_and_in_its_mode_once() {
+    let mut f = fixture();
+    let grey = f.stored([128, 128, 128, 255]);
+    // Over itself: its opacity is the stroke's, not each dab's.
+    let dab = square([0, 0, 64, 64], [255, 128, 0, 255]);
+    f.pile(&[], 0, &[((0, 0), grey)], &[dab, dab, dab], &[]);
+    let mut told = |opacity, mode| pixel(&f.landed_on((0, 0), Some(grey), opacity, mode), 10, 10);
+    let half = told(32768, NORMAL);
+    assert!(near(half, [192, 128, 64, 255]), "{half:?}");
+    let multiplied = told(65535, MULTIPLY);
+    assert!(near(multiplied, [128, 64, 0, 255]), "{multiplied:?}");
+    let both = told(32768, MULTIPLY);
+    assert!(near(both, [128, 96, 64, 255]), "{both:?}");
+}
+
+#[test]
+fn a_paper_over_the_whole_stroke_is_how_much_of_its_ink_lands() {
+    // Bare across its second quarter: the ink there does not show.
+    let grain: Vec<u8> = (0..256).map(|at| if at < 64 { 255 } else if at < 128 { 0 } else { 255 }).collect();
+    let mut f = fixture();
+    let red = f.stored(RED);
+    f.paper = Some((Texture::of_alphas(&grain, [256, 1]).expect("a paper"), Some(1.0)));
+    let dab = square([0, 0, 128, 128], BLUE);
+    f.pile(&[], 0, &[((0, 0), red)], &[dab, dab], &[]);
+    let landed = f.landed_on((0, 0), Some(red), 65535, NORMAL);
+    assert_eq!((pixel(&landed, 10, 10), pixel(&landed, 100, 10)), (BLUE, RED));
 }
 
 /// A mixing stroke of `count` dabs along a row, of sizes that go up and down,
@@ -350,7 +413,7 @@ fn stroke_of(count: usize) -> (Vec<Step>, Vec<Dab<'static>>) {
         .map(|at| {
             let (x, radius) = (20.3 + at as f64 * 2.4, 4.0 + 14.0 * (at as f64 * 0.21).sin().abs());
             let y = 100.0 + 9.0 * (at as f64 * 0.13).cos();
-            let step = Step { density: 0.7, paint: 0.25, pull: 0.3, ..loaded([x, y], radius, 1.0) };
+            let step = Step { density: 0.4, paint: 0.25, pull: 0.3, ..loaded([x, y], radius, 1.0) };
             let near = |at: f64, by: f64| (at + by).round() as i32;
             let region = [near(x, -radius), near(y, -radius), near(x, radius), near(y, radius)];
             (step, Dab { opacity: 0.6, flow: 0.5, density: Some(0.8), ..square(region, GREEN) })
@@ -377,20 +440,50 @@ fn a_stroke_lays_the_same_however_it_is_cut_into_piles() {
                 (0..dabs.len()).map(|at| (at, first + at as u32)).collect();
             f.pile(steps, first, &cel, dabs, &colours);
         }
-        f.mixed(steps.len())
+        let landed = [(0, 0), (1, 0), (2, 1)].map(|tile| {
+            let under = cel.iter().find(|(at, _)| *at == tile).map(|&(_, under)| under);
+            f.landed_on(tile, under, 65535, NORMAL)
+        });
+        (f.mixed(steps.len()), landed)
     };
     let on: [&dyn Fn() -> Option<(Texture, Option<f64>)>; 3] = [&|| None, &|| paper(None), &|| paper(Some(0.9))];
     let wholes = on.map(|paper| {
         let whole = by(steps.len(), paper());
         for cut in [1, 7, 64] {
-            assert_eq!(by(cut, paper()), whole, "cut every {cut}");
+            assert!(by(cut, paper()) == whole, "cut every {cut}");
         }
         whole
     });
-    assert_ne!(wholes[0], wholes[1], "LIVENESS: the paper shows");
-    assert_ne!(wholes[1], wholes[2], "LIVENESS: met once, or by each dab");
-    let whole = &wholes[0];
+    assert!(wholes[0] != wholes[1], "LIVENESS: the paper shows");
+    assert!(wholes[1] != wholes[2], "LIVENESS: met once, or by each dab");
+    let whole = &wholes[0].0;
     let told = |argb: u32| argb.to_be_bytes()[1];
     assert!(whole.iter().any(|&laid| told(laid) > 60), "LIVENESS: it met the red");
     assert!(whole[..20].iter().all(|&laid| told(laid) == 0), "LIVENESS: not from the start");
+}
+
+// 🚨Undo and a device lost lay a stroke again by its dabs alone, each with
+// the colour and the thickness its step laid: the same picture.
+#[test]
+fn a_stroke_laid_again_by_the_colours_its_steps_laid_is_the_same() {
+    let (steps, dabs) = stroke_of(60);
+    let mut f = fixture();
+    let red = f.stored(RED);
+    let cel = [((0, 0), red), ((1, 0), red)];
+    let colours: Vec<(usize, u32)> = (0..dabs.len()).map(|at| (at, at as u32)).collect();
+    f.pile(&steps, 0, &cel, &dabs, &colours);
+    let drawn = f.landed_on((0, 0), Some(red), 65535, NORMAL);
+    let laid = f.mixed(steps.len());
+    f.stroke.clear(f.engine);
+    let baked: Vec<Dab> = dabs
+        .iter()
+        .zip(laid)
+        .map(|(dab, argb)| {
+            let [alpha, red, green, blue] = argb.to_be_bytes();
+            Dab { colour: [red, green, blue, alpha], ..*dab }
+        })
+        .collect();
+    f.pile(&[], 0, &cel, &baked, &[]);
+    assert!(f.landed_on((0, 0), Some(red), 65535, NORMAL) == drawn);
+    assert!(drawn.chunks_exact(4).any(|at| at[3] < 255 && at[3] > 0), "LIVENESS: it thinned the red");
 }

@@ -2079,7 +2079,6 @@ final class GpuMixStep {
     required this.paint,
     required this.pull,
     required this.density,
-    required this.over,
   });
 
   final double centreX;
@@ -2095,16 +2094,16 @@ final class GpuMixStep {
   final double paint;
   final double pull;
   final double density;
-
-  /// The opacity the stroke is shown at.
-  final double over;
 }
 
 /// A pile's mixing ([GpuStroke.pile]): the steps met since the last —
-/// [first] the first's place in the stroke's chain —, and the cel they
-/// read, [under] telling the cel's tile at each ground tile asked, in
-/// the order asked, null where the cel has none — on [pool].
+/// [first] the first's place in the stroke's chain —, and the cel the
+/// stroke's picture is made of, by [blurs] and [composite]: [under] telling
+/// the cel's tile at each tile asked, in the order asked, null where the cel
+/// has none — on [pool].
 typedef GpuMixing = ({
+  GpuBlurs blurs,
+  GpuComposite composite,
   GpuPool pool,
   List<GpuMixStep> steps,
   int first,
@@ -2518,7 +2517,6 @@ Pointer<rust.StepSpec> _stepsOf(Arena arena, List<GpuMixStep> steps) {
       ..paint = step.paint
       ..pull = step.pull
       ..density = step.density
-      ..over = step.over
       ..colour = step.colour;
   }
   return specs;
@@ -2568,10 +2566,12 @@ class GpuStroke {
   /// pile that fails is told by what reads the stroke next — [land],
   /// [landOnItsWay], [mixed].
   ///
-  /// A mixing brush's [mixing] runs first — its steps over the cel, in
-  /// their order, the stroke's reservoir carried from the pile before —
-  /// and each dab that names a step ([GpuDab.mixStep]) lays the colour
-  /// that step resolved ([mixed] reads them back).
+  /// Where [mixing] is, the stroke is a mixing brush's: its dabs move a
+  /// picture made of the cel toward their colour, as thick as its alpha
+  /// says ([landPicture] lands it). Its steps run first, over that picture,
+  /// in their order, what the brush carries going on from the pile before —
+  /// and each dab that names a step ([GpuDab.mixStep]) lays the colour that
+  /// step resolved ([mixed] reads them back).
   void pile(
     List<GpuDab> dabs, {
     GpuDabTexture? paper,
@@ -2582,12 +2582,14 @@ class GpuStroke {
     double secondDensity = 1,
     GpuMixing? mixing,
   }) => using((arena) {
-    final ground = mixing == null ? null : _groundOf(arena, mixing);
-    final pool = mixing?.pool;
+    final specs = _specsOf(arena, dabs);
+    final ground = mixing == null
+        ? null
+        : _groundOf(arena, mixing, specs, dabs.length);
     rust.strokePile(
       _stroke,
       _engine._engine,
-      _specsOf(arena, dabs),
+      specs,
       dabs.length,
       paper?._texture ?? nullptr,
       paperScale,
@@ -2598,30 +2600,43 @@ class GpuStroke {
       ground?.steps ?? nullptr,
       mixing?.steps.length ?? 0,
       mixing?.first ?? 0,
-      pool == null ? nullptr : _engine._its(pool)._pool,
+      mixing == null ? nullptr : _engine._its(mixing.blurs)._blurs,
+      mixing == null ? nullptr : _engine._its(mixing.composite)._composite,
+      mixing == null ? nullptr : _engine._its(mixing.pool)._pool,
       ground?.coordinates ?? nullptr,
       ground?.under ?? nullptr,
       ground?.count ?? 0,
     );
   });
 
-  /// [mixing]'s steps as the pile hands them over, each ground tile they
-  /// read — reckoned here of the steps alone (rust/src/kernels/dab/abi.rs,
-  /// `gpu_engine_mix_ground`), no turn of the engine's waited for — and
-  /// the cel's tile under each.
+  /// [mixing]'s steps as the pile hands them over, each tile they read and
+  /// the [dabs] move — reckoned here of the two alone
+  /// (rust/src/kernels/dab/abi.rs, `gpu_engine_mix_ground`), no turn of the
+  /// engine's waited for — and the cel's tile under each.
   ({
     Pointer<rust.StepSpec> steps,
     Pointer<Int32> coordinates,
     Pointer<Uint32> under,
     int count,
   })
-  _groundOf(Arena arena, GpuMixing mixing) {
+  _groundOf(
+    Arena arena,
+    GpuMixing mixing,
+    Pointer<rust.DabSpec> dabs,
+    int dabCount,
+  ) {
     final steps = mixing.steps;
     final specs = _stepsOf(arena, steps);
     final (:coordinates, :count) = _tilesRead(
       arena,
-      (into, room) =>
-          steps.isEmpty ? 0 : rust.mixGround(specs, steps.length, into, room),
+      (into, room) => rust.mixGround(
+        dabs,
+        dabCount,
+        specs,
+        steps.length,
+        into,
+        room,
+      ),
     );
     final found = mixing.under([
       for (var at = 0; at < count; at++)
@@ -2657,8 +2672,8 @@ class GpuStroke {
   /// rubs alone, in the order asked, null where the cel has none. Hands the
   /// work to the engine's thread, waiting for none of it
   /// (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_rub`, has why): a rub
-  /// that fails is told by what reads the stroke next — [landBlur],
-  /// [landBlurOnItsWay].
+  /// that fails is told by what reads the stroke next — [landPicture],
+  /// [landPictureOnItsWay].
   void rub(
     GpuBlurs blurs,
     GpuComposite composite,
@@ -2734,22 +2749,23 @@ class GpuStroke {
     }
   }
 
-  /// The picture [rub] left, finished on the tiles [asks]: each pixel of
-  /// the cel moved toward it by [opacity] (65535 whole), under [mask] if
-  /// any, each result in a fresh slot of [cel] of [pool] — and compared as
-  /// [land]'s.
-  List<GpuLanded> landBlur(
+  /// The picture [rub] or a mixing [pile] left, finished on the tiles
+  /// [asks]: each pixel of the cel moved toward it by [opacity] (65535
+  /// whole), a mixing brush's in [mode], under [mask] if any, each result
+  /// in a fresh slot of [cel] of [pool] — and compared as [land]'s.
+  List<GpuLanded> landPicture(
     GpuBlurs blurs,
     GpuComposite composite,
     GpuPool pool,
     int cel,
     List<GpuTileAsk> asks, {
     int opacity = 65535,
+    int mode = GpuBlend.normal,
     GpuMask? mask,
     bool compared = false,
   }) => _landed(
     asks,
-    (_, coordinates, under, places, changes, inks) => rust.strokeLandBlur(
+    (_, coordinates, under, places, changes, inks) => rust.strokeLandPicture(
       _stroke,
       _engine._engine,
       _engine._its(blurs)._blurs,
@@ -2760,6 +2776,7 @@ class GpuStroke {
       under,
       asks.length,
       opacity,
+      mode,
       mask == null ? nullptr : _engine._its(mask)._mask,
       compared,
       places,
@@ -2768,26 +2785,27 @@ class GpuStroke {
     ),
   );
 
-  /// [landBlur] uncompared — each result [GpuChange.inked], in a fresh slot
+  /// [landPicture] uncompared — each result [GpuChange.inked], in a fresh slot
   /// — with no wait for the engine's turn, as [landOnItsWay] lands a
   /// stroke: the slots are given here, and the picture finished in them on
   /// the engine's thread, behind its rubs (rust/src/kernels/dab/abi.rs,
-  /// `gpu_engine_stroke_land_blur_unwaited`, has why). [unput] is called
+  /// `gpu_engine_stroke_land_picture_unwaited`, has why). [unput] is called
   /// where its picture was not put.
-  List<GpuLanded> landBlurOnItsWay(
+  List<GpuLanded> landPictureOnItsWay(
     GpuBlurs blurs,
     GpuComposite composite,
     GpuPool pool,
     int cel,
     List<GpuTileAsk> asks, {
     int opacity = 65535,
+    int mode = GpuBlend.normal,
     GpuMask? mask,
     required void Function() unput,
   }) => _landed(
     asks,
     (_, coordinates, under, places, changes, inks) => _putsOnTheirWay.handing(
       unput,
-      (number) => rust.strokeLandBlurUnwaited(
+      (number) => rust.strokeLandPictureUnwaited(
         _stroke,
         _engine._engine,
         _engine._its(blurs)._blurs,
@@ -2798,6 +2816,7 @@ class GpuStroke {
         under,
         asks.length,
         opacity,
+        mode,
         mask == null ? nullptr : _engine._its(mask)._mask,
         places,
         changes,

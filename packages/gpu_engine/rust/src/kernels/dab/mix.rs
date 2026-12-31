@@ -12,13 +12,15 @@
 //! is the GPU's, so reading it is the GPU's (🗣️유저: 「cpu로하는거 최대한
 //! 전부 gpu로 · 진짜 cpu가 빠를수밖에 없는거만 cpu로」).
 //!
-//! The canvas is read at POINTS, pixels of its own a power of two apart by
-//! the dab's size ([`Reads`]): the cel's under them, and the stroke's planes
-//! as the pile before left them, are gathered off their pages
-//! (`mix_gather.wgsl`), and the walk lays this pile's dabs on them as it
-//! goes. ↩️Till 2027-01-01 a step read the cel as the stroke began, copied
-//! whole a tile (card a-mixing-brush-mixes-as-clip-studio-does: Clip Studio
-//! lifts what the stroke itself has laid as well).
+//! The stroke's planes hold the CANVAS as its dabs have moved it, made of
+//! the cel where they first meet it — the picture a blur brush keeps
+//! (`Stroke::filled`). It is read at POINTS, pixels of its own a power of two
+//! apart by the dab's size ([`Reads`]), gathered off its pages as the pile
+//! before left it (`mix_gather.wgsl`), and the walk lays this pile's dabs on
+//! them as it goes. ↩️Till 2027-01-01 a step read the cel as the stroke
+//! began, copied whole a tile (card a-mixing-brush-mixes-as-clip-studio-
+//! does: Clip Studio lifts what the stroke itself has laid as well, and
+//! moves the canvas where ours lay over it).
 //!
 //! A stroke's book — what the brush carries and the colour each step laid —
 //! is kept on the GPU from pile to pile and read once, at pen-up
@@ -28,8 +30,9 @@
 #[path = "mix_tests.rs"]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use super::stroke::tiles_of;
 use super::{Dab, TILE, paper_at};
 use crate::device::Engine;
 use crate::fail;
@@ -68,8 +71,6 @@ pub(crate) struct Step {
     pub(crate) pull: f64,
     /// How thick it lays whatever it holds, 0 to 1.
     pub(crate) density: f64,
-    /// The opacity the stroke is shown at.
-    pub(crate) over: f64,
 }
 
 /// The pixels a step reads: those `apart` along the canvas's rows and
@@ -118,9 +119,19 @@ fn tile_of((x, y): (i32, i32)) -> (i32, i32) {
     (x.div_euclid(TILE), y.div_euclid(TILE))
 }
 
+/// The tiles of the canvas `steps` read and the dabs over `regions` move,
+/// each once: the ones the app finds the cel's for, a mixing stroke's
+/// picture being made of them.
+pub(crate) fn met_by(steps: &[Step], regions: impl Iterator<Item = [i32; 4]>) -> Vec<(i32, i32)> {
+    let mut met = ground_of(steps);
+    let mut seen: HashSet<(i32, i32)> = met.iter().copied().collect();
+    met.extend(regions.flat_map(tiles_of).filter(|&tile| seen.insert(tile)));
+    met
+}
+
 /// The tiles of the canvas the pixels `steps` read are on, each once, in the
-/// order met: the ones the app finds the cel's for.
-pub(crate) fn ground_of(steps: &[Step]) -> Vec<(i32, i32)> {
+/// order met.
+fn ground_of(steps: &[Step]) -> Vec<(i32, i32)> {
     let mut met = Vec::new();
     for step in steps {
         let reads = reads_of(step);
@@ -141,12 +152,12 @@ pub(crate) fn ground_of(steps: &[Step]) -> Vec<(i32, i32)> {
     met
 }
 
-/// The kernels: the walk, and what gathers the points of the cel's tiles
-/// and of the stroke's.
+/// The kernels: the walk, and what gathers the points of the stroke's
+/// picture and of how much its dabs have laid.
 pub(crate) struct Mixes {
     walk: wgpu::ComputePipeline,
-    cel: Gather,
-    ink: Gather,
+    picture: Gather,
+    laid: Gather,
 }
 
 /// `mix_gather.wgsl` compiled to read one kind of page.
@@ -157,54 +168,10 @@ struct Gather {
     words: u32,
 }
 
-/// A stroke's mixing: the steps handed and not yet run, the ground tiles
-/// they read, and the book.
-#[derive(Default)]
-pub(crate) struct Mixing {
-    steps: Vec<Step>,
-    ground: Vec<(i32, i32)>,
-    book: Book,
-}
-
-impl Mixing {
-    /// Hands `steps`, `first` the first's place in the stroke's chain — the
-    /// next after those already run —, to be run with the next pile; gives
-    /// the ground tiles they read ([`ground_of`]).
-    pub(crate) fn hand(&mut self, steps: &[Step], first: u32) -> Option<&[(i32, i32)]> {
-        if first != self.book.steps {
-            return fail(format!(
-                "mixing steps from {first}, where the stroke has run {}",
-                self.book.steps
-            ));
-        }
-        self.steps = steps.to_vec();
-        self.ground = ground_of(steps);
-        Some(&self.ground)
-    }
-
-    /// Whether steps are waiting to run.
-    pub(crate) fn waits(&self) -> bool {
-        !self.steps.is_empty()
-    }
-
-    /// Lets the stroke's book go to its start, for the next stroke; the
-    /// buffer stays.
-    pub(crate) fn clear(&mut self, encoder: &mut wgpu::CommandEncoder) {
-        self.steps.clear();
-        self.ground.clear();
-        self.book.clear(encoder);
-    }
-
-    /// The colour each of the stroke's first `count` steps laid, ARGB.
-    pub(crate) fn read(&self, engine: &Engine, count: usize) -> Option<Vec<u32>> {
-        self.book.read(engine, count)
-    }
-}
-
 /// What the brush carries as the last step left it, and the colour each step laid,
 /// on the GPU (mix.wgsl's book).
 #[derive(Default)]
-struct Book {
+pub(crate) struct Book {
     buffer: Option<wgpu::Buffer>,
     /// The steps its log has room for.
     room: usize,
@@ -237,14 +204,16 @@ impl Book {
         self.buffer.as_ref().expect("a book")
     }
 
-    fn clear(&mut self, encoder: &mut wgpu::CommandEncoder) {
+    /// Goes to its start, for the next stroke; the buffer stays.
+    pub(crate) fn clear(&mut self, encoder: &mut wgpu::CommandEncoder) {
         if let Some(buffer) = &self.buffer {
             encoder.clear_buffer(buffer, 0, Some((BOOK_LOG * 4) as u64));
         }
         self.steps = 0;
     }
 
-    fn read(&self, engine: &Engine, count: usize) -> Option<Vec<u32>> {
+    /// The colour each of the stroke's first `count` steps laid, ARGB.
+    pub(crate) fn read(&self, engine: &Engine, count: usize) -> Option<Vec<u32>> {
         if count > self.steps as usize {
             return fail(format!("{count} steps' colours, of {} run", self.steps));
         }
@@ -259,28 +228,23 @@ impl Book {
     }
 }
 
-/// A pile's mixing: the stroke's kernels and steps, the cel they read and
-/// the stroke's own planes, and which of the pile's dabs — by their index —
-/// take which step's colour.
+/// A pile's mixing: the stroke's kernels, its book and its picture, the
+/// steps to run — with the first's place in the stroke's chain, the next
+/// after those run —, and which of the pile's dabs — by their index — take
+/// which step's colour.
 pub(crate) struct MixRun<'a> {
     pub(crate) mixes: &'a Mixes,
-    pub(crate) mixing: &'a mut Mixing,
-    pub(crate) ground: Ground<'a>,
-    pub(crate) ink: Ink<'a>,
+    pub(crate) book: &'a mut Book,
+    pub(crate) steps: (&'a [Step], u32),
+    pub(crate) picture: Picture<'a>,
     pub(crate) colours: &'a [(usize, u32)],
 }
 
-/// The cel a run reads: its tiles, `under` the stroke's handed ground tile
-/// at each, on the pool's `pages`.
-pub(crate) struct Ground<'a> {
-    pub(crate) pages: &'a [wgpu::Buffer],
-    pub(crate) under: &'a [Option<TileAt>],
-}
-
-/// The stroke as the pile before left it: its planes' `pages`, and where
-/// each of its tiles is on them.
-pub(crate) struct Ink<'a> {
-    pub(crate) pages: &'a [wgpu::Buffer],
+/// The stroke's picture as the pile before left it: its `planes` and its
+/// `view` on their pages, and where each of its tiles is on both.
+pub(crate) struct Picture<'a> {
+    pub(crate) planes: &'a [wgpu::Buffer],
+    pub(crate) view: &'a [wgpu::Buffer],
     pub(crate) tiles: &'a HashMap<(i32, i32), TileAt>,
 }
 
@@ -309,16 +273,13 @@ pub(super) fn laid(dabs: &[Dab], records: &[u32], colours: &[(usize, u32)]) -> V
 }
 
 impl Gather {
-    fn new(engine: &Engine, stored: bool) -> Option<Self> {
+    /// Of pages that keep a pixel `words` words.
+    fn new(engine: &Engine, words: u32) -> Option<Self> {
         let pages = Pages::new(engine, Own { storage: 2, uniform: 1 }, 3)?;
-        let (pages, word, words) = if stored {
-            (pages, "stored_word(k, slot, texel)", 1)
-        } else {
-            (pages.named("planes"), "planes_word(k, (slot * TILE_TEXELS + texel) * 2u + word)", 2)
-        };
-        let read = if stored { pages.stored() } else { pages.source() };
+        let read = pages.source();
         let word = format!(
-            "fn gather_word(k: u32, slot: u32, texel: u32, word: u32) -> u32 {{\n  return {word};\n}}\n"
+            "fn gather_word(k: u32, slot: u32, texel: u32, word: u32) -> u32 {{\n  \
+             return page_word(k, (slot * TILE_TEXELS + texel) * {words}u + word);\n}}\n"
         );
         let sources = [TILE_WGSL, &read, &word, include_str!("mix_gather.wgsl")];
         Some(Self { pipeline: pipeline(engine, &sources, "gather"), pages, words })
@@ -327,7 +288,7 @@ impl Gather {
     /// The passes that put the points of `tiles` — each where it is kept and
     /// its slot among the points —, `side` a tile's side `apart` pixels
     /// apart, in the points from word `to` on.
-    fn run<'a>(&self, engine: &Engine, tiles: &[(TileAt, u32)], (side, apart): (u32, u32), to: u32) -> Gathering {
+    fn run(&self, engine: &Engine, tiles: &[(TileAt, u32)], (side, apart): (u32, u32), to: u32) -> Gathering {
         let most = engine.device().limits().max_compute_workgroups_per_dimension as usize;
         let at = tiles.iter().map(|(at, _)| Some(at.page));
         let runs = runs(at, None, self.pages.per_pass(), most);
@@ -384,34 +345,29 @@ impl Mixes {
         let sources = [ISQRT_WGSL, WIDE_WGSL, BLEND_WGSL, TILE_WGSL, &dab, include_str!("mix.wgsl")];
         Some(Self {
             walk: pipeline(engine, &sources, "mix_steps"),
-            cel: Gather::new(engine, true)?,
-            ink: Gather::new(engine, false)?,
+            picture: Gather::new(engine, 2)?,
+            laid: Gather::new(engine, 1)?,
         })
     }
 
-    /// Runs `mixing`'s waiting steps over the canvas — the cel's `ground`
-    /// and the stroke's `ink` — and colours the records of the pile's `plan`
-    /// that name one, `laid` its dabs in their order and `paper` the step
-    /// and the sides of the paper it has: the plan written, the pile's
-    /// passes not yet submitted. Submits the work, the caller waits.
+    /// Runs `steps`, `first` the first's place in `book`'s chain, over the
+    /// stroke's `picture` — which has every tile they read — and colours the
+    /// records of the pile's `plan` that name one, `laid` its dabs in their
+    /// order and `paper` the step and the sides of the paper it has: the plan
+    /// written, the pile's passes not yet submitted. Submits the work, the
+    /// caller waits.
     pub(crate) fn run(
         &self,
         engine: &Engine,
-        mixing: &mut Mixing,
-        (ground, ink): (Ground, Ink),
+        book: &mut Book,
+        (steps, first): (&[Step], u32),
+        picture: Picture,
         (plan, laid, paper): (&wgpu::Buffer, &[Lays], Option<(u32, [u32; 2])>),
     ) -> Option<()> {
-        let steps = std::mem::take(&mut mixing.steps);
-        let tiles = std::mem::take(&mut mixing.ground);
-        if ground.under.len() != tiles.len() {
-            return fail(format!(
-                "mixing told of {} tiles under the {} its steps read",
-                ground.under.len(),
-                tiles.len()
-            ));
+        if first != book.steps {
+            return fail(format!("mixing steps from {first}, where the stroke has run {}", book.steps));
         }
-        // Handed from the steps run (`Mixing::hand`).
-        let first = mixing.book.steps;
+        let tiles = ground_of(steps);
         let run = first + steps.len() as u32;
         if let Some(step) = laid.iter().filter_map(|lays| lays.step).find(|&step| step >= run) {
             return fail(format!("a record of step {step}, of {run} run"));
@@ -419,39 +375,40 @@ impl Mixes {
         if steps.is_empty() && laid.iter().all(|lays| lays.step.is_none()) {
             return Some(());
         }
-        let points = Points::of(&steps, &tiles);
+        let points = Points::of(steps, &tiles);
         let bytes = points.words() * 4;
         let most = engine.device().limits().max_storage_buffer_binding_size as u64;
         if bytes > most {
             return fail(format!("mixing over {bytes} bytes of points exceeds a binding's {most}"));
         }
         let kept = plane(engine, "mix points", bytes);
-        let on = |tile: &dyn Fn(usize) -> Option<TileAt>| -> Vec<(TileAt, u32)> {
-            (0..tiles.len()).filter_map(|slot| tile(slot).map(|at| (at, slot as u32))).collect()
-        };
-        let cel = on(&|slot| ground.under[slot]);
-        let inked = on(&|slot| ink.tiles.get(&tiles[slot]).copied());
+        let on: Vec<(TileAt, u32)> = tiles
+            .iter()
+            .enumerate()
+            .map(|(slot, tile)| picture.tiles.get(tile).map(|&at| (at, slot as u32)))
+            .collect::<Option<_>>()
+            .or_else(|| fail("a mixing step read a tile its stroke's picture has none of"))?;
         let grid = (points.side, points.pitch);
-        let cel = self.cel.run(engine, &cel, grid, 0);
-        let inked = self.ink.run(engine, &inked, grid, points.ink_at());
-        let mut words = planned(&steps, first, (&points, &tiles, paper), laid);
+        let pictured = self.picture.run(engine, &on, grid, 0);
+        let laid_there = self.laid.run(engine, &on, grid, points.laid_at());
+        let mut words = planned(steps, first, (&points, &tiles, paper), laid);
         let cuts = (0..steps.len().max(1)).step_by(STEPS_A_PASS);
         let passes = cuts.map(|from| [from as u32, (from + STEPS_A_PASS).min(steps.len()) as u32, 0, 0]);
         let starts = passes_on_the_plan(engine, 0, &mut words, passes);
         let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::UNIFORM;
         let mix_plan = words_buffer(engine, "mix plan", &words, usage);
-        let book = mixing.book.grow(engine, run as usize);
+        let kept_book = book.grow(engine, run as usize);
         let mut dispatches: Vec<Encoded> = Vec::new();
-        dispatches.extend(self.cel.encoded(&cel, ground.pages, &kept, points.side));
-        dispatches.extend(self.ink.encoded(&inked, ink.pages, &kept, points.side));
+        dispatches.extend(self.picture.encoded(&pictured, picture.planes, &kept, points.side));
+        dispatches.extend(self.laid.encoded(&laid_there, picture.view, &kept, points.side));
         dispatches.extend(starts.iter().map(|&start| {
             let at = start as u64 * 4;
-            let mut bound = whole(&[(0, plan), (1, &mix_plan), (2, &kept), (3, book)]);
+            let mut bound = whole(&[(0, plan), (1, &mix_plan), (2, &kept), (3, kept_book)]);
             bound.push(wgpu::BindGroupEntry { binding: 4, resource: range(&mix_plan, at..at + 16) });
             Encoded { pipeline: &self.walk, bound, groups: (1, 1, 1) }
         }));
         encode(engine, &dispatches);
-        mixing.book.steps = run;
+        book.steps = run;
         Some(())
     }
 }
@@ -472,14 +429,15 @@ impl Points {
         Self { pitch, side: TILE as u32 / pitch, tiles: tiles.len() as u32 }
     }
 
-    /// Where the stroke's points begin, past the cel's.
-    fn ink_at(&self) -> u32 {
-        self.tiles * self.side * self.side
+    /// Where what the dabs have laid at each begins, past the picture's two
+    /// words of them all.
+    fn laid_at(&self) -> u32 {
+        2 * self.tiles * self.side * self.side
     }
 
     /// The words they take — one at least, a binding holding something.
     fn words(&self) -> u64 {
-        (u64::from(self.ink_at()) * 3).max(1)
+        (u64::from(self.laid_at()) / 2 * 3).max(1)
     }
 }
 
@@ -535,7 +493,6 @@ fn planned(
             float(step.paint),
             float(step.pull),
             float(step.density),
-            float(step.over),
             read.left as u32,
             read.top as u32,
             read.wide,
@@ -558,7 +515,7 @@ fn planned(
         across as u32,
         points.pitch,
         points.side,
-        points.ink_at(),
+        points.laid_at(),
     ];
     words.extend(table.iter().flatten());
     words.extend(step_words);

@@ -21,7 +21,9 @@ void main() {
         color: 0xFF000000,
         size: size,
         opacity: 1,
-        flow: 1,
+        // So thin it leaves the canvas as it was: what a dab lays is met by
+        // the next, and this holds what a brush TAKES of one canvas.
+        flow: 0.0001,
         hardness: 1,
         tipShape: BrushTipShape.round,
         pressure: 1,
@@ -78,7 +80,7 @@ void main() {
   // Size 20: a tenth is 2 px, so 10 px is five whole stamps. Taken whole by
   // every dab, ten pixel-apart dabs lifted ten stamps' worth.
   const length = 10.0;
-  const pickPerStamp = 0.0802; // a stamp's at 색 늘이기 0.5
+  const pickPerStamp = 0.078; // a stamp's at 색 늘이기 0.5
 
   test('🚨one stretch lifts as far a dab a pixel apart as a dab a tenth of '
       'the size apart — dry, and loaded', () {

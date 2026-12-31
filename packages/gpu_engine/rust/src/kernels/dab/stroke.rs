@@ -28,15 +28,13 @@
 //! for the pool's first page (card the-start-of-every-stroke-stalls-on-the-
 //! galaxy-tab: 「미리만들기 대가 24mb쓰는거정도는 문제없어보이는데」).
 //!
-//! A mixing brush's stroke runs its steps before each pile (dab/mix.rs):
-//! the steps the app hands are run with the next pile, over the ground
-//! tiles the app found the cel's for, and the stroke keeps the book —
-//! the reservoir and what each step laid — till it is cleared.
-//!
-//! A blur stroke keeps its picture on the same pages (dab/blur.rs: 「the
-//! picture is the stroke's planes」): the cel where the stroke has been,
-//! each dab rewriting it. It has nothing to pile and no view, and what it
-//! makes of a cel is that picture finished under the stroke's cover.
+//! Two strokes keep a PICTURE on the same pages in place of ink: the cel
+//! where the stroke has been, each dab rewriting it; and what they make of
+//! a cel is that picture finished under the stroke's cover. A blur's
+//! (dab/blur.rs) has nothing to pile and no view. A mixing brush's runs its
+//! steps before each pile (dab/mix.rs), the stroke keeping the book — what
+//! the brush carries and what each step laid — till it is cleared, and its
+//! view holds how much its dabs have laid (pile.wgsl).
 
 #[cfg(test)]
 #[path = "stroke_tests.rs"]
@@ -44,11 +42,12 @@ mod tests;
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::blur::{Blurs, Cover, blurs_anything, window_of};
 use super::landing::{self, Asked, Finished, Laid, Landed, Over, box_of, under_of};
-use super::mix::{Ground, Ink, MixRun, Mixes, Mixing, Step};
+use super::mix::{Book, MixRun, Mixes, Picture, Step, met_by};
 use super::{Dab, Dabs, KeptPlans, Paper, Second, StrokeTile, Written};
 use crate::device::{Encoding, Engine};
 use crate::fail;
@@ -84,7 +83,11 @@ pub(crate) struct Stroke {
     /// in order, so the count says where each page's written ones end.
     tiles: HashMap<(i32, i32), TileAt>,
     mixes: Mixes,
-    mixing: Mixing,
+    book: Book,
+    /// Whether its planes are a mixing brush's picture
+    /// ([`Stroke::pile_mixed`]): what [`Stroke::made_picture`] finishes it
+    /// by.
+    mixed: bool,
     /// Why a pile or a rub handed over unwaited failed, the first since the
     /// stroke was cleared: what reads the stroke next fails by it
     /// ([`Stroke::unrefused`]).
@@ -94,6 +97,20 @@ pub(crate) struct Stroke {
     /// for a stroke with none.
     written: Written,
     written_under: Option<(u32, u64)>,
+}
+
+/// A mixing brush's part of a pile ([`Stroke::pile_mixed`]): the `steps` to
+/// run before it, `first` the first's place in the stroke's chain; the dabs
+/// `colours` names by their index, with the step each takes the colour of;
+/// what the picture is made with — the blur's kernels, the executor and the
+/// pool's pages —; and the cel's tile at each coordinate the pile meets
+/// ([`met_by`]), none where it has none.
+pub(crate) struct Mix<'a> {
+    pub(crate) steps: &'a [Step],
+    pub(crate) first: u32,
+    pub(crate) colours: &'a [(usize, u32)],
+    pub(crate) tools: (&'a Blurs, &'a Composite, &'a [wgpu::Buffer]),
+    pub(crate) told: &'a HashMap<(i32, i32), Option<TileAt>>,
 }
 
 impl Stroke {
@@ -110,7 +127,8 @@ impl Stroke {
             counted: AtomicU64::new(0),
             tiles: HashMap::new(),
             mixes: Mixes::new(engine)?,
-            mixing: Mixing::default(),
+            book: Book::default(),
+            mixed: false,
             refused: None,
             written: Written::new(),
             written_under: None,
@@ -187,14 +205,6 @@ impl Stroke {
         self.pile_mixed(engine, dabs, paper, second, None)
     }
 
-    /// Hands a mixing brush's `steps`, `first` the first's place in the
-    /// stroke's chain, to run with the next pile: the ground tiles they
-    /// read, the ones the caller finds the cel's for ([`Stroke::pile_mixed`]).
-    pub(crate) fn hand_steps(&mut self, steps: &[Step], first: u32) -> Option<&[(i32, i32)]> {
-        self.unrefused()?;
-        self.mixing.hand(steps, first)
-    }
-
     /// `why` a pile or a rub handed over unwaited failed, kept where it is
     /// the first since the stroke was cleared.
     ///
@@ -220,29 +230,42 @@ impl Stroke {
     /// ARGB — read back, the caller waits.
     pub(crate) fn mixed(&self, engine: &Engine, count: usize) -> Option<Vec<u32>> {
         self.unrefused()?;
-        self.mixing.read(engine, count)
+        self.book.read(engine, count)
     }
 
-    /// [`Stroke::pile`], the steps handed run first over `mixed`'s ground —
-    /// the cel's tile under each tile they read — and colouring the dabs it
-    /// names by their index with the step each takes.
+    /// [`Stroke::pile`], a mixing brush's where `mixed` is: its planes the
+    /// stroke's picture, made of the cel on each tile its steps read or its
+    /// dabs move first ([`Stroke::filled`]), which the dabs move toward
+    /// their colour — its steps run first, over it, and colouring the dabs
+    /// they name. A stroke is a mixing brush's from its first pile on.
     pub(crate) fn pile_mixed(
         &mut self,
         engine: &Engine,
         dabs: &[Dab],
         paper: Option<&Paper>,
         second: Option<(u32, f64)>,
-        mixed: Option<(Ground, &[(usize, u32)])>,
+        mixed: Option<Mix>,
     ) -> Option<()> {
-        if mixed.is_none() && self.mixing.waits() {
-            return fail("mixing steps were handed, and no ground for them");
-        }
+        self.mixed = mixed.is_some();
+        let met: Vec<StrokeTile> = match &mixed {
+            Some(mix) => met_by(mix.steps, dabs.iter().map(|dab| dab.region))
+                .into_iter()
+                .filter_map(|coordinate| self.given(coordinate))
+                .collect(),
+            None => Vec::new(),
+        };
         self.reach(engine, dabs)?;
         if second.is_some() {
             let levels = (&mut self.levels, &mut self.unzeroed, &self.counted);
             make_pages(engine, levels, self.planes.len(), TILE_BYTES, "stroke levels")?;
         }
         self.zeroed(engine);
+        if let Some(mix) = &mixed {
+            self.filled(engine, mix.tools, mix.told, &met)?;
+            // Nothing laid there yet: the view is this stroke's from its
+            // first pile, which reads it.
+            self.view_let_go(engine, self.tiles.len() - met.len());
+        }
         let tiles = reached_by(&self.tiles, dabs.iter().map(|dab| dab.region));
         // A view not shown before is written whole on every tile.
         let under = second.map(|(mode, density)| (mode, density.to_bits()));
@@ -254,17 +277,53 @@ impl Stroke {
         let second = second.map(|(mode, density)| Second { plane, mode, density });
         let pages = (self.planes.as_slice(), self.view.as_slice());
         let mixes = &self.mixes;
-        let mix = mixed.map(|(ground, colours)| MixRun {
+        let mix = mixed.map(|mix| MixRun {
             mixes,
-            mixing: &mut self.mixing,
-            ground,
-            ink: Ink { pages: &self.planes, tiles: &self.tiles },
-            colours,
+            book: &mut self.book,
+            steps: (mix.steps, mix.first),
+            picture: Picture { planes: &self.planes, view: &self.view, tiles: &self.tiles },
+            colours: mix.colours,
         });
         let reached = (tiles.as_slice(), &self.written);
         self.dabs.pile(engine, reached, dabs, paper, second.as_ref(), pages, mix)?;
         self.written.extend(tiles.iter().map(|tile| (tile.column, tile.row)));
         Some(())
+    }
+
+    /// Makes the stroke's picture on the tiles `met` — new to it, their pages
+    /// made — of the cel's, which `told` tells of: `Blurs::fill`. One it was
+    /// told nothing of refuses it. Submits the work.
+    fn filled(
+        &self,
+        engine: &Engine,
+        (blurs, composite, pages): (&Blurs, &Composite, &[wgpu::Buffer]),
+        told: &HashMap<(i32, i32), Option<TileAt>>,
+        met: &[StrokeTile],
+    ) -> Option<()> {
+        if met.is_empty() {
+            return Some(());
+        }
+        let asked: Vec<Asked> = met
+            .iter()
+            .map(|tile| {
+                let under = told.get(&(tile.column, tile.row)).copied();
+                under.map(|under| Asked { column: tile.column, row: tile.row, under })
+            })
+            .collect::<Option<_>>()
+            .or_else(|| fail("a stroke's picture met a tile it was told nothing of"))?;
+        blurs.fill(engine, composite, (pages, &under_of(&asked)?), met, &self.planes)
+    }
+
+    /// Zeroes the view of the stroke's tiles from its `from`-th on, in the
+    /// order they were given. Submits the work.
+    fn view_let_go(&self, engine: &Engine, from: usize) {
+        if from == self.tiles.len() {
+            return;
+        }
+        let mut encoder =
+            engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        clear_written(&mut encoder, &self.view, from..self.tiles.len(), TILE_BYTES);
+        engine.queue.submit([encoder.finish()]);
     }
 
     /// Gives a tile to every coordinate `dabs` reach that has none, making
@@ -328,51 +387,45 @@ impl Stroke {
         let planes = (&mut self.planes, &mut self.unzeroed, &self.counted);
         make_pages(engine, planes, pages_made, PLANE_TILE_BYTES, "stroke planes")?;
         self.zeroed(engine);
-        if !met.is_empty() {
-            let asked: Vec<Asked> = met
-                .iter()
-                .map(|tile| {
-                    let under = told.get(&(tile.column, tile.row)).copied();
-                    under.map(|under| Asked { column: tile.column, row: tile.row, under })
-                })
-                .collect::<Option<_>>()
-                .or_else(|| fail("a rub met a tile it was told nothing of"))?;
-            blurs.fill(engine, composite, (pages, &under_of(&asked)?), &met, &self.planes)?;
-        }
+        self.filled(engine, (&*blurs, composite, pages), told, &met)?;
         let tiles = reached_by(&self.tiles, windows.into_iter());
         blurs.blur(engine, &tiles, dabs, paper, &self.planes)?;
         Some(met.iter().map(|tile| (tile.column, tile.row)).collect())
     }
 
     /// The picture finished on the tiles `asked`, each result in a fresh
-    /// slot of `cel`: [`Stroke::made_blur`], `landing::put`.
-    pub(crate) fn land_blur(
+    /// slot of `cel`: [`Stroke::made_picture`], `landing::put`.
+    pub(crate) fn land_picture(
         &self,
         engine: &Engine,
         (blurs, composite, pool, cel): (&Blurs, &Composite, &mut Pool, Cel),
         asked: &[Asked],
         cover: Cover,
+        mode: u32,
         compared: bool,
     ) -> Option<Vec<Landed>> {
         self.unrefused()?;
         if asked.is_empty() {
             return Some(Vec::new());
         }
-        let out = self.made_blur(engine, (blurs, composite, pool.pages()), asked, cover)?;
+        let out = self.made_picture(engine, (blurs, composite, pool.pages()), asked, cover, mode)?;
         landing::put(engine, (pool, cel), &out, asked, compared.then_some(&self.write))
     }
 
     /// The picture finished on the tiles `asked` over the cel, tile after
-    /// tile in their order, as [`Stroke::land_blur`] makes it before it puts
-    /// it — `pages` the pool's as they stood when the places were booked: a
-    /// blur on its way, put on the engine's thread with no wait
-    /// (`gpu_engine_stroke_land_blur_unwaited`). `Blurs::finish`.
-    pub(crate) fn made_blur(
+    /// tile in their order, as [`Stroke::land_picture`] makes it before it
+    /// puts it — `pages` the pool's as they stood when the places were
+    /// booked: one on its way, put on the engine's thread with no wait
+    /// (`gpu_engine_stroke_land_picture_unwaited`). A blur's whole
+    /// (`Blurs::finish`), a mixing brush's by what its dabs have laid there,
+    /// in `mode` (`Blurs::finish_mixed`).
+    pub(crate) fn made_picture(
         &self,
         engine: &Engine,
         (blurs, composite, pages): (&Blurs, &Composite, &[wgpu::Buffer]),
         asked: &[Asked],
         cover: Cover,
+        mode: u32,
     ) -> Option<wgpu::Buffer> {
         self.unrefused()?;
         let tiles: Vec<StrokeTile> = asked
@@ -382,9 +435,14 @@ impl Stroke {
                 at.map(|at| StrokeTile { column: ask.column, row: ask.row, at })
             })
             .collect::<Option<_>>()
-            .or_else(|| fail("a blur asked for a tile it never read"))?;
+            .or_else(|| fail("a picture asked for a tile it never met"))?;
         let cel_tiles = under_of(asked)?;
-        blurs.finish(engine, composite, (pages, &cel_tiles), (&tiles, &self.planes), cover)
+        let cel = (pages, &cel_tiles);
+        if self.mixed {
+            let picture = (self.planes.as_slice(), self.view.as_slice());
+            return blurs.finish_mixed(engine, composite, cel, (&tiles, picture), cover, mode);
+        }
+        blurs.finish(engine, composite, cel, (&tiles, &self.planes), cover)
     }
 
     /// The stroke's tiles at the coordinates `asked`, in their box, on a
@@ -467,12 +525,13 @@ impl Stroke {
     pub(crate) fn clear(&mut self, engine: &Engine) {
         let mut encoder =
             engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        clear_written(&mut encoder, &self.planes, self.tiles.len(), PLANE_TILE_BYTES);
-        clear_written(&mut encoder, &self.levels, self.tiles.len(), TILE_BYTES);
-        self.mixing.clear(&mut encoder);
+        clear_written(&mut encoder, &self.planes, 0..self.tiles.len(), PLANE_TILE_BYTES);
+        clear_written(&mut encoder, &self.levels, 0..self.tiles.len(), TILE_BYTES);
+        self.book.clear(&mut encoder);
         engine.queue.submit([encoder.finish()]);
         self.tiles.clear();
         self.written.clear();
+        self.mixed = false;
         self.refused = None;
     }
 }
@@ -547,20 +606,21 @@ fn make_pages(
 fn clear_written(
     encoder: &mut wgpu::CommandEncoder,
     pages: &[wgpu::Buffer],
-    tiles: usize,
+    tiles: Range<usize>,
     tile_bytes: u64,
 ) {
     for (page, buffer) in pages.iter().enumerate() {
-        let written = tiles.saturating_sub(page * TILES_A_PAGE).min(TILES_A_PAGE);
-        if written > 0 {
-            encoder.clear_buffer(buffer, 0, Some(written as u64 * tile_bytes));
+        let on = |tile: usize| tile.saturating_sub(page * TILES_A_PAGE).min(TILES_A_PAGE) as u64;
+        let (from, to) = (on(tiles.start), on(tiles.end));
+        if to > from {
+            encoder.clear_buffer(buffer, from * tile_bytes, Some((to - from) * tile_bytes));
         }
     }
 }
 
 /// The tiles `region`'s pixels are on, [left, top, right, bottom); none for
 /// an empty one.
-fn tiles_of([left, top, right, bottom]: [i32; 4]) -> impl Iterator<Item = (i32, i32)> {
+pub(super) fn tiles_of([left, top, right, bottom]: [i32; 4]) -> impl Iterator<Item = (i32, i32)> {
     let side = TILE as i32;
     let empty = right <= left || bottom <= top;
     let rows = if empty { 0..0 } else { top.div_euclid(side)..(bottom - 1).div_euclid(side) + 1 };

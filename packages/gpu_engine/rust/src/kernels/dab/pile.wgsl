@@ -8,7 +8,10 @@
 // (pages.rs's `Pages::named`), before it:
 // - planes: a slot TILE_TEXELS pixels, two words a pixel — red and green,
 //   then blue and alpha, the low half first;
-// - view: their bytes (blend_pack8, dab_shown), a word a pixel;
+// - view: their bytes (blend_pack8, dab_shown), a word a pixel — of a
+//   mixing brush's stroke, how much its dabs have laid there and how much of
+//   it shows, 16 bits each, the first lower: what its picture lands by
+//   (mix_finish.wgsl);
 // - levels: the second tip's plane, alpha alone, a word a pixel as the
 //   view — where the stroke has a second tip; blank where it has none.
 
@@ -72,6 +75,13 @@ fn walk(
   if (plan[HEAD_PAPER] != NO_TABLE) {
     paper = dab_paper(tile, lx, ly);
   }
+  // A mixing brush's planes are the canvas, so what its dabs have laid is
+  // kept beside them.
+  let mixed = plan[HEAD_MIXED] != 0u;
+  var laid = pixel.w;
+  if (mixed) {
+    laid = view_word(k, texel) & 0xffffu;
+  }
   let shown = plan[HEAD_SECOND] != NO_TABLE;
   var level = 0u;
   if (shown) {
@@ -81,25 +91,30 @@ fn walk(
   let count = plan[tile + TILE_COUNT];
   for (var each = 0u; each < count; each = each + 1u) {
     let at = plan[first + each];
-    if ((plan[at + DAB_FLAGS] & DAB_SECOND) == 0u) {
-      pixel = dab_lay(at, x, y, pixel, paper);
+    let second = (plan[at + DAB_FLAGS] & DAB_SECOND) != 0u;
+    let source = dab_source(at, x, y, select(laid, level, second), paper);
+    if (source == NOTHING) {
       continue;
     }
-    // A second tip's dab piles its plane as any dab piles its alpha. On a
-    // stroke with no second plane it lays nothing.
-    let source = dab_source(at, x, y, level, paper);
-    if (source != NOTHING) {
+    if (second) {
+      // A second tip's dab piles its plane as any dab piles its alpha. On a
+      // stroke with no second plane it lays nothing.
       level = blend_alpha_over(source, level);
+    } else if (mixed) {
+      pixel = dab_moved(at, source, pixel);
+      laid = blend_alpha_over(source, laid);
+    } else {
+      pixel = dab_laid(at, source, pixel);
+      laid = pixel.w;
     }
   }
   let pair = blend_pack16(pixel);
   planes_put(k, low, pair.x);
   planes_put(k, low + 1u, pair.y);
-  let high = stroke_papered(pixel.w, paper);
+  var high = stroke_papered(laid, paper);
   if (shown) {
     levels_put(k, texel, level);
-    view_put(k, texel, blend_pack8(vec4<u32>(pixel.xyz, dab_shown(high, level))));
-  } else {
-    view_put(k, texel, blend_pack8(vec4<u32>(pixel.xyz, high)));
+    high = dab_shown(high, level);
   }
+  view_put(k, texel, select(blend_pack8(vec4<u32>(pixel.xyz, high)), laid | (high << 16u), mixed));
 }

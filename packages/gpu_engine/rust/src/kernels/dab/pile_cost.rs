@@ -15,12 +15,19 @@
 //! tip's edge rises over apart, or a hundredth of the size), then in stamps
 //! a quarter of a pixel apart — and last a dab a stamp, as close.
 
-use super::stroke::Stroke;
+use std::collections::HashMap;
+
+use super::blur::{Blurs, Cover};
+use super::landing::{Asked, Laid};
+use super::mix::{Step, met_by};
+use super::stroke::{Mix, Stroke};
 use super::tests::{radial, round, table};
 use super::{Dab, EVENING_ENTRIES, Paper, Shape, Sweep, Texture, Turn};
-use crate::kernels::blend::mode::MULTIPLY;
+use crate::kernels::blend::mode::{MULTIPLY, NORMAL};
 use crate::kernels::composite::tests::{Rig, rig};
+use crate::device::Encoding;
 use crate::kernels::fold::cost::timed;
+use crate::kernels::pool::Pool;
 
 /// The pixels a frame of the line runs, at 60 a second and at 120.
 const FRAMES: [f64; 2] = [33.3, 16.7];
@@ -231,6 +238,88 @@ fn what_a_paper_over_a_stroke_costs() {
                 },
             ]);
             println!("paper over: {size:>4} px, {paper:<9} ms a step | begun anew {anew:5.3} | {on:>6} steps long {gone_on:5.3}");
+        }
+    }
+}
+
+/// What a mixing brush's steps add to a frame of its line (card
+/// a-mixing-brush-mixes-as-clip-studio-does, 2027-01-01): the same dabs
+/// piled as they are, and each coloured by a step that reads the canvas
+/// under it and moves that — over a cel that has a tile everywhere —, and
+/// each frame's tiles landed after it.
+///
+/// `cargo test --release -p gpu_engine --lib -- --ignored --nocapture what_a_mixing_brush_costs`
+#[test]
+#[ignore = "a measurement: by name, in release, with --ignored --nocapture"]
+fn what_a_mixing_brush_costs() {
+    let Rig { engine, composite } = rig();
+    println!("mixing: {}", engine.adapter.get_info().name);
+    let mut pool = Pool::new(engine, u64::MAX).expect("a pool");
+    let cel = pool.cel();
+    let under = pool.store(engine, cel, &[&[200, 40, 30, 255].repeat(128 * 128)]).expect("a tile")[0];
+    let blurs = Blurs::new(engine).expect("the blurs");
+    // The tiles a frame's dabs reach, each over the cel's.
+    let asked = |dabs: &[Dab]| -> Vec<Asked> {
+        let met = met_by(&[], dabs.iter().map(|dab| dab.region));
+        met.into_iter().map(|(column, row)| Asked { column, row, under: Some(under) }).collect()
+    };
+    for size in SIZES {
+        let entries = (size / 2.0 * 16.0) as usize + 32;
+        let edge = size / 2.0 + 0.5;
+        let ramp: Vec<f64> = (0..entries).map(|at| (edge - at as f64 / 16.0).clamp(0.0, 1.0)).collect();
+        let (hard, whole) = (table(&ramp), table(&vec![1.0; entries]));
+        let tip = radial(&hard, &whole, edge, (size / 2.0 - 0.5).max(0.0));
+        for (name, step) in [("a tenth", size * 0.1), ("a hundredth", (size * 0.01).max(0.25))] {
+            for frame in FRAMES {
+                let a_frame = (frame / step).ceil() as usize;
+                let line: Vec<Vec<(Dab, Step)>> = (0..LINE)
+                    .map(|at| {
+                        (0..a_frame)
+                            .map(|dab| {
+                                let centre = centre(at * a_frame + dab, step);
+                                let colour = [20, 60, 220, 255];
+                                let (paint, pull, density) = (0.3, 0.3, 1.0);
+                                let step = Step { centre, radius: size / 2.0, colour, paint, pull, density };
+                                (Dab { flow: 0.3, ..round(&tip, centre) }, step)
+                            })
+                            .collect()
+                    })
+                    .collect();
+                let (mut plain, mut mixing) = (Stroke::new(engine).expect("a stroke"), Stroke::new(engine).expect("a stroke"));
+                let (mut at, mut on) = (0, 0);
+                let ms = timed([
+                    &mut || {
+                        if at % LINE == 0 {
+                            plain.clear(engine);
+                        }
+                        let dabs: Vec<Dab> = line[at % LINE].iter().map(|&(dab, _)| dab).collect();
+                        plain.pile(engine, &dabs, None, None).expect("a pile");
+                        let laid = Laid { opacity: 65535, mode: NORMAL, mask: None };
+                        let mut encoding = Encoding::new(engine);
+                        plain.made_on(&mut encoding, engine, (composite, pool.pages()), &asked(&dabs), &laid).expect("a landing");
+                        encoding.submit();
+                        at += 1;
+                    },
+                    &mut || {
+                        if on % LINE == 0 {
+                            mixing.clear(engine);
+                        }
+                        let (dabs, steps): (Vec<Dab>, Vec<Step>) = line[on % LINE].iter().copied().unzip();
+                        let first = (on % LINE * a_frame) as u32;
+                        let met = met_by(&steps, dabs.iter().map(|dab| dab.region));
+                        let told: HashMap<_, _> = met.into_iter().map(|tile| (tile, Some(under))).collect();
+                        let colours: Vec<(usize, u32)> = (0..a_frame).map(|dab| (dab, first + dab as u32)).collect();
+                        let tools = (&blurs, composite, pool.pages());
+                        let mix = Mix { steps: &steps, first, colours: &colours, tools, told: &told };
+                        mixing.pile_mixed(engine, &dabs, None, None, Some(mix)).expect("a pile");
+                        let cover = Cover { opacity: 65535, mask: None };
+                        mixing.made_picture(engine, tools, &asked(&dabs), cover, NORMAL).expect("a landing");
+                        on += 1;
+                    },
+                ]);
+                let [plain, mixed] = ms.map(|ms| format!("{ms:6.2}"));
+                println!("mixing: {size:>4} px, dabs {name:<11} apart, {a_frame:>3} a frame, ms | as they are {plain} | mixing {mixed}");
+            }
         }
     }
 }

@@ -112,8 +112,8 @@ class BrushStrokeDabs {
   BrushDab? _last;
 
   /// Ground-colour mixing: it numbers the stroke's steps, so it must see the
-  /// dabs in stroke order. The ground they read is the cel as it stood when
-  /// the stroke began (`BrushLiveStrokeRasterizer.mixOver`).
+  /// dabs in stroke order. What they read is the canvas as the stroke has
+  /// left it (`BrushLiveStrokeRasterizer.rewrites`).
   final BrushGroundColorMixer _mixer;
 
   /// The ランダム row's dice for every per-dab setting (F-176-Q2).
@@ -193,7 +193,7 @@ class BrushStrokeDabs {
     List<BrushDab> path, {
     required double? directionDegrees,
   }) {
-    final firstTip = _mixer.isActive
+    final firstTip = _settings.mixes
         ? _mixer.apply(_thrown(path, directionDegrees))
         : _thrown(path, directionDegrees);
     final emitted = BrushTipStampCache.instance.resolveDabs(

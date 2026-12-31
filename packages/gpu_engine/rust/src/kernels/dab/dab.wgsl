@@ -49,6 +49,9 @@ const HEAD_SECOND_DENSITY: u32 = 7u;
 // How much of the paper the whole stroke takes, once — NO_TABLE where each
 // dab takes its own (`DAB_DENSITY`).
 const HEAD_PAPER_OVER: u32 = 8u;
+// Whether the stroke is a mixing brush's, whose planes hold the canvas as
+// its dabs have moved it (`dab_moved`) — 0 for one that lies over it.
+const HEAD_MIXED: u32 = 9u;
 
 // A stroke tile: its column and row on the canvas's grid, its slot, where
 // its list starts and how long it is, where on the paper its first column
@@ -1015,19 +1018,30 @@ fn dab_stamped(law: DabLaw, covered: u32, pile: u32, times: u32, under: u32, pap
   return blend_mul(dab_times(whole, times), blend_div(settle - under, W_ONE - under));
 }
 
-// The first tip's dab whose record is at `at` laid on `under`, the pixel at
-// (x, y).
-fn dab_lay(at: u32, x: i32, y: i32, under: vec4<u32>, paper: u32) -> vec4<u32> {
-  let source = dab_source(at, x, y, under.w, paper);
-  if (source == NOTHING) {
-    return under;
-  }
+// The first tip's dab whose record is at `at` laid on `under`, a pixel it
+// lays `source` at (`dab_source`).
+fn dab_laid(at: u32, source: u32, under: vec4<u32>) -> vec4<u32> {
   if (dab_erases(plan[at + DAB_FLAGS])) {
     return blend_erase(source, under);
   }
   let colour = plan[at + DAB_COLOUR];
   let laid = vec4<u32>(colour & 0xffu, (colour >> 8u) & 0xffu, (colour >> 16u) & 0xffu, 0u) * 257u;
   return blend_composite(BLEND_NORMAL, vec4<u32>(laid.xyz, source), under);
+}
+
+// A mixing brush's dab on `picture`, the canvas at a pixel it lays
+// `source` at, premultiplied: moved so far toward the dab's colour as thick
+// as that is — its record's fourth byte.
+//
+// 🚨MOVED, NOT LAID OVER (card a-mixing-brush-mixes-as-clip-studio-does,
+// 2027-01-01; 🗣️유저 「기본적으로 다 클튜대로」): a dab thinner than what it
+// meets thins that too, as Clip Studio's does — 🔬laid over, its stroke at
+// 絵の具濃度 0 was 18.6 of 255 off, moved 3.6. As thick as can be the two
+// are one.
+fn dab_moved(at: u32, source: u32, picture: vec4<u32>) -> vec4<u32> {
+  let colour = plan[at + DAB_COLOUR];
+  let to = blend_premultiplied(blend_unpack8(colour));
+  return blend_toward4(picture, to, source);
 }
 
 // How high a stroke shows where its dabs have piled `first` high: with the

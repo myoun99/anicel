@@ -158,7 +158,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// The dabs a [blendFrom] call lays, piled together when it ends.
   final List<GpuDab> _engineDabs = [];
 
-  /// Under a blur ([_blurBase]), the call's dabs in their stead, rubbed
+  /// Of a blur ([BrushDab.blurs]), the call's dabs in their stead, rubbed
   /// together when it ends.
   final List<GpuRub> _engineRubs = [];
 
@@ -206,31 +206,26 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// stroke's whole life.
   double strokeOpacity = 1;
 
-  /// I-75: the cel a BLUR stroke rewrites — set by [blurOver] before the
-  /// first dab, as [selectionClip] is; null for a stroke that paints. The
-  /// engine rubs the stroke's picture, made of this cel's tiles where it
-  /// first reads them ([_rubOnEngine]).
+  /// I-75: the cel a stroke REWRITES ([BrushDab.rewritesTheCel]) — a blur's,
+  /// a mixing brush's — set by [rewrites] before the first dab, as
+  /// [selectionClip] is; null for a stroke whose ink lies over its cel. The
+  /// engine rubs, or moves, the stroke's picture, made of this cel's tiles
+  /// where it first meets them ([_rubOnEngine], [_pileOnEngine]).
   ///
-  /// A blur stroke keeps no stroke tiles: its result at a coordinate is the
+  /// Such a stroke keeps no stroke tiles: its result at a coordinate is the
   /// picture's, capped by the same mask a paint stroke's is, and everything
   /// downstream — the display's tiles, their revisions, the promotion at
   /// pen-up — is this rasterizer's as it is for paint.
-  BitmapSurface? _blurBase;
+  BitmapSurface? _rewritten;
 
-  /// Makes this stroke a blur over [base], the cel as the stroke finds it.
-  void blurOver(BitmapSurface base) {
+  /// Makes this stroke one that rewrites [base], the cel as it finds it.
+  void rewrites(BitmapSurface base) {
     assert(
       base.tileSize == tileSize,
-      'a blur rewrites the cel on the cel grid, which is the stroke grid',
+      'a stroke rewrites the cel on the cel grid, which is the stroke grid',
     );
-    _blurBase = base;
+    _rewritten = base;
   }
-
-  /// The cel a MIXING brush's steps read under their dabs — set by
-  /// [mixOver] before the first dab, as [_blurBase] is; null for a brush
-  /// that lays its own colour flat. The engine reads it where a step's
-  /// points are ([_pileOnEngine]).
-  BitmapSurface? _mixBase;
 
   /// The steps the call's dabs named that no pile has run, in their
   /// order ([BrushDab.mix]).
@@ -238,16 +233,6 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
 
   /// How many of the stroke's steps have been handed to the engine.
   int _mixStepsTaken = 0;
-
-  /// Makes this stroke a mixing brush's over [base], the cel as the
-  /// stroke finds it: the ground its steps read.
-  void mixOver(BitmapSurface base) {
-    assert(
-      base.tileSize == tileSize,
-      'the ground is read on the cel grid, which is the stroke grid',
-    );
-    _mixBase = base;
-  }
 
   /// [dabs] — this stroke's, as they were laid — each laying the colour
   /// the engine resolved for its mixing step as its own
@@ -291,7 +276,6 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
         paint: mix.paint,
         pull: mix.pull,
         density: mix.density,
-        over: strokeOpacity,
       ),
     );
     _mixStepsTaken += 1;
@@ -348,8 +332,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     _tiles.clear();
     _reached.clear();
     _tileRevisions.clear();
-    _blurBase = null;
-    _mixBase = null;
+    _rewritten = null;
     _mixSteps.clear();
     _mixStepsTaken = 0;
     _strokeBounds = null;
@@ -488,13 +471,14 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       asks,
       ofTheHand: true,
       // A stroke on its way waits for no turn of the engine's: its frame
-      // waits for nothing (`GpuStroke.landOnItsWay`, a blur's
-      // `GpuStroke.landBlurOnItsWay`) — nor does what pen-up lands of it
+      // waits for nothing (`GpuStroke.landOnItsWay`, one that rewrites its
+      // cel's `GpuStroke.landPictureOnItsWay`) — nor does what pen-up lands
+      // of it
       // ([promoteStrokeTiles]). One made again compares, which waits for
       // the GPU ([StrokeLandsAgain]).
-      by: _blurBase == null
+      by: _rewritten == null
           ? _landsLaid(stroke, mode, compared: compared, unput: unput)
-          : _landsBlurred(stroke, compared: compared, unput: unput),
+          : _landsRewritten(stroke, mode, compared: compared, unput: unput),
       tellsInk: compared,
       again: again,
     );
@@ -536,32 +520,36 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
           );
   }
 
-  /// How [_landOnEngine] lands a blur.
-  LandedBy _landsBlurred(
-    GpuStroke stroke, {
+  /// How [_landOnEngine] lands a stroke that rewrote its cel: a mixing
+  /// brush's ink in the stroke's mode, a blur's picture in none.
+  LandedBy _landsRewritten(
+    GpuStroke stroke,
+    int mode, {
     required bool compared,
     required void Function() unput,
   }) {
     final opacity = _ceiling;
     final mask = _selectionMask();
     return (pool, cel, asked) => compared
-        ? stroke.landBlur(
+        ? stroke.landPicture(
             EngineStrokes.blurs,
             appGpuComposite,
             pool,
             cel,
             asked,
             opacity: opacity,
+            mode: mode,
             mask: mask,
             compared: true,
           )
-        : stroke.landBlurOnItsWay(
+        : stroke.landPictureOnItsWay(
             EngineStrokes.blurs,
             appGpuComposite,
             pool,
             cel,
             asked,
             opacity: opacity,
+            mode: mode,
             mask: mask,
             unput: unput,
           );
@@ -753,11 +741,10 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     final mask = first?.textureMask;
     final paper = mask == null ? null : _paperOf(mask);
     final stroke = _engineStroke ??= EngineStrokes.take();
-    final blurBase = _blurBase;
-    if (blurBase != null) {
-      _rubOnEngine(stroke, blurBase, first!, paper);
+    final rewritten = _rewritten;
+    if (_engineRubs.isNotEmpty) {
+      _rubOnEngine(stroke, rewritten!, first!, paper);
     } else {
-      final mixBase = _mixBase;
       final ledger = EngineTileLedger.instance;
       ledger.held((hold) {
         final dual = first?.dual;
@@ -775,9 +762,11 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
               ? null
               : separableBlendModeNativeId(dual.compositeMode),
           secondDensity: dual?.density ?? 1,
-          mixing: mixBase == null
+          mixing: rewritten == null
               ? null
               : (
+                  blurs: EngineStrokes.blurs,
+                  composite: appGpuComposite,
                   pool: ledger.pool,
                   steps: _mixSteps,
                   first: _mixStepsTaken - _mixSteps.length,
@@ -785,7 +774,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
                     EngineTileLedger.landedCel,
                     [
                       for (final (:column, :row) in ground)
-                        mixBase.tileAt(TileCoord(x: column, y: row)),
+                        rewritten.tileAt(TileCoord(x: column, y: row)),
                     ],
                   ),
                 ),
@@ -979,9 +968,10 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// How the tiles this stroke lands are made again from its [dabs] — null
   /// where it has none to lay again.
   ///
-  /// A blur's reads the cel all round each tile it lands ([_rubOnEngine]),
-  /// not the tile under it alone: what makes it again holds that cel
-  /// ([StrokeLandsAgain._blurred]). ↩️Till 2026-11-26 it was not made again.
+  /// One that rewrites its cel reads it past each tile it lands — a blur's
+  /// all round ([_rubOnEngine]) —, not the tile under it alone: what makes
+  /// it again holds that cel ([StrokeLandsAgain._rewritten]). ↩️Till
+  /// 2026-11-26 it was not made again.
   LandsAgain? _againOf(List<BrushDab>? dabs, int laid) =>
       dabs == null ? null : StrokeLandsAgain._(this, dabs, laid);
 
@@ -1088,7 +1078,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// on the CPU: a host whose overlay grid is not its surface's.
   void _viewsFromEngine() {
     final stroke = _engineStroke;
-    if (stroke == null || _blurBase != null || _viewsAt == _blendedDabCount) {
+    if (stroke == null || _rewritten != null || _viewsAt == _blendedDabCount) {
       return;
     }
     _viewsAt = _blendedDabCount;
@@ -1208,12 +1198,16 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     }
 
     if (dab.blurs) {
-      if (_blurBase == null) {
-        assert(false, 'a blur dab needs the cel it blurs ([blurOver])');
+      if (_rewritten == null) {
+        assert(false, 'a blur dab needs the cel it blurs ([rewrites])');
         return null;
       }
       return _rubbedOnEngine(dab);
     }
+    assert(
+      !dab.mixes || _rewritten != null,
+      'a mixing dab needs the cel it moves ([rewrites])',
+    );
 
     // ONE dab plan (see brush_dab_kernel.dart) — the same hoists, lattices
     // and clip the commit resolves. erase is false always: the live overlay
@@ -1301,8 +1295,8 @@ final class _Reached {
 /// what the stroke was made of and nothing of an engine's: its dabs — a
 /// mixing brush's with the colours its steps resolved
 /// ([BrushLiveStrokeRasterizer.mixedAsResolved]) —, its ceiling, its mode,
-/// the selection that cut it, the wall it stopped at, and the cel a blur
-/// rubbed as the stroke found it ([_blurred]).
+/// the selection that cut it, the wall it stopped at, and the cel it rewrote
+/// as the stroke found it ([_rewritten]).
 ///
 /// 🔬What it weighs beside the tiles it stands for (2026-11-19, the app
 /// with no window, the default pen): a line of 1,424 px is 1,428 dabs over
@@ -1323,7 +1317,7 @@ final class StrokeLandsAgain implements LandsAgain {
       _tileSize = stroke.tileSize,
       _selection = stroke.selectionClip,
       _opacity = stroke.strokeOpacity,
-      _blurred = stroke._blurBase,
+      _rewritten = stroke._rewritten,
       _dabs = dabs;
 
   final PasteboardWall _pasteboard;
@@ -1332,14 +1326,14 @@ final class StrokeLandsAgain implements LandsAgain {
   final double _opacity;
   final List<BrushDab> _dabs;
 
-  /// The cel a blur rubbed, as the stroke found it
-  /// ([BrushLiveStrokeRasterizer.blurOver]): its tiles all round each it
-  /// landed are what the rub reads. Null for a stroke that paints. ⚖️Held
+  /// The cel the stroke rewrote, as it found it
+  /// ([BrushLiveStrokeRasterizer.rewrites]): its tiles all round each it
+  /// landed are what a rub reads. Null for one that lies over its cel. ⚖️Held
   /// as long as the record: the tiles the stroke changed as they were — the
   /// tiles each landed on, which the ledger keeps as long (`_Slot.under`,
   /// engine_tile_ledger.dart) — and the rest, the cel's still till it is
   /// drawn on.
-  final BitmapSurface? _blurred;
+  final BitmapSurface? _rewritten;
 
   /// The engine's mode the stroke was laid in (`engineBlendModeOf`).
   final int _mode;
@@ -1350,8 +1344,8 @@ final class StrokeLandsAgain implements LandsAgain {
         BrushLiveStrokeRasterizer(pasteboard: _pasteboard, tileSize: _tileSize)
           ..selectionClip = _selection
           ..strokeOpacity = _opacity;
-    if (_blurred case final cel?) {
-      stroke.blurOver(cel);
+    if (_rewritten case final cel?) {
+      stroke.rewrites(cel);
     }
     try {
       stroke.blendFrom(_dabs, from: 0);
@@ -1366,7 +1360,7 @@ final class StrokeLandsAgain implements LandsAgain {
   }
 
   /// Its dabs, at what a dab weighs as a record holds it ([_dabBytes]).
-  /// Not [_blurred]: that is tiles — those it changed, as they were, kept
+  /// Not [_rewritten]: that is tiles — those it changed, as they were, kept
   /// by the ledger as the tiles they landed on, and the cel's own.
   @override
   void countHeld(void Function(Object what, int bytes) count) =>

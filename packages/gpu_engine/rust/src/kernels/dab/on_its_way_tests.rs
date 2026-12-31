@@ -13,8 +13,8 @@ use super::{
     gpu_engine_dab_table_free, gpu_engine_dab_table_new, gpu_engine_dab_texture_free, gpu_engine_dab_texture_new,
     gpu_engine_mix_ground, gpu_engine_rub_ground,
     gpu_engine_stroke_bytes, gpu_engine_stroke_clear, gpu_engine_stroke_free, gpu_engine_stroke_holds,
-    gpu_engine_stroke_place, gpu_engine_stroke_land, gpu_engine_stroke_land_blur,
-    gpu_engine_stroke_land_blur_unwaited, gpu_engine_stroke_land_unwaited, gpu_engine_stroke_mixed,
+    gpu_engine_stroke_place, gpu_engine_stroke_land, gpu_engine_stroke_land_picture,
+    gpu_engine_stroke_land_picture_unwaited, gpu_engine_stroke_land_unwaited, gpu_engine_stroke_mixed,
     gpu_engine_stroke_new, gpu_engine_stroke_pile, gpu_engine_stroke_rub, piled,
 };
 use crate::kernels::dab::EVENING_ENTRIES;
@@ -163,6 +163,8 @@ unsafe fn pile(own: &Own, dabs: &[DabSpec]) {
             null(),
             0,
             0,
+            null(),
+            null(),
             null(),
             null(),
             null(),
@@ -539,7 +541,7 @@ unsafe fn land_blur(own: &Own, blurs: *mut Blurs, number: Option<u64>) -> (isize
     // SAFETY: see the function's contract; each list holds one.
     let landed = unsafe {
         match number {
-            Some(number) => gpu_engine_stroke_land_blur_unwaited(
+            Some(number) => gpu_engine_stroke_land_picture_unwaited(
                 own.stroke,
                 own.engine,
                 blurs,
@@ -550,6 +552,7 @@ unsafe fn land_blur(own: &Own, blurs: *mut Blurs, number: Option<u64>) -> (isize
                 under.as_ptr(),
                 1,
                 WHOLE,
+                NORMAL,
                 none,
                 places.as_mut_ptr(),
                 changes.as_mut_ptr(),
@@ -557,7 +560,7 @@ unsafe fn land_blur(own: &Own, blurs: *mut Blurs, number: Option<u64>) -> (isize
                 Listener::of(told),
                 number,
             ),
-            None => gpu_engine_stroke_land_blur(
+            None => gpu_engine_stroke_land_picture(
                 own.stroke,
                 own.engine,
                 blurs,
@@ -568,6 +571,7 @@ unsafe fn land_blur(own: &Own, blurs: *mut Blurs, number: Option<u64>) -> (isize
                 under.as_ptr(),
                 1,
                 WHOLE,
+                NORMAL,
                 none,
                 false,
                 places.as_mut_ptr(),
@@ -673,7 +677,6 @@ fn loaded(centre: [f64; 2], radius: f64, colour: [u8; 4]) -> StepSpec {
         paint: 0.3,
         pull: 0.6,
         density: 1.0,
-        over: 1.0,
         colour: u32::from_le_bytes(colour),
     }
 }
@@ -684,19 +687,21 @@ fn loaded(centre: [f64; 2], radius: f64, colour: [u8; 4]) -> StepSpec {
 /// none where `told` is false.
 ///
 /// # Safety
-/// `own` came from [`open`].
-unsafe fn pile_steps(own: &Own, steps: &[StepSpec], first: u32, under: u32, told: bool) {
+/// `own` came from [`open`]; `blurs` from [`blurs`].
+unsafe fn pile_steps(own: &Own, blurs: *const Blurs, steps: &[StepSpec], first: u32, under: u32, told: bool) {
+    // No dabs, as the host hands none: a list, never a null.
+    let dabs: Vec<DabSpec> = Vec::new();
     let mut coordinates = vec![0i32; 128];
     // SAFETY: room for 64 tiles.
-    let read = unsafe { gpu_engine_mix_ground(steps.as_ptr(), steps.len(), coordinates.as_mut_ptr(), 64) };
+    let read = unsafe {
+        gpu_engine_mix_ground(dabs.as_ptr(), 0, steps.as_ptr(), steps.len(), coordinates.as_mut_ptr(), 64)
+    };
     assert!(read <= 64, "{read} tiles");
     let ground = if told { read } else { 0 };
     let words: Vec<u32> = coordinates[..2 * ground]
         .chunks_exact(2)
         .map(|at| if at == [0, 0] { under } else { NO_TILE })
         .collect();
-    // No dabs, as the host hands none: a list, never a null.
-    let dabs: Vec<DabSpec> = Vec::new();
     // SAFETY: see the function's contract; each list holds what it says.
     unsafe {
         gpu_engine_stroke_pile(
@@ -713,6 +718,8 @@ unsafe fn pile_steps(own: &Own, steps: &[StepSpec], first: u32, under: u32, told
             steps.as_ptr(),
             steps.len(),
             first,
+            blurs,
+            own.composite,
             own.pool,
             coordinates.as_ptr(),
             words.as_ptr(),
@@ -741,20 +748,22 @@ fn a_mixing_step_waits_for_no_turn_and_reads_the_cel_it_is_told_of() {
     // SAFETY: the engine is this test's own, live till its close.
     unsafe {
         let own = open();
+        let blurs = blurs(&own);
         let under = stored(&own, UNDER);
         // ⛔premise: the mixing book — the engine's thread's work.
-        pile_steps(&own, &[loaded([64.0, 64.0], 10.0, BLUE)], 0, under, true);
+        pile_steps(&own, blurs, &[loaded([64.0, 64.0], 10.0, BLUE)], 0, under, true);
         assert_eq!(done_here(&*own.engine), Ok(()));
         let stand = gpu_engine_stand_hold(own.engine);
-        pile_steps(&own, &[loaded([64.0, 64.0], 10.0, BLUE)], 1, under, true);
+        pile_steps(&own, blurs, &[loaded([64.0, 64.0], 10.0, BLUE)], 1, under, true);
         assert!(gpu_engine_stand_let(stand), "the step waited for the engine's thread");
         let colours = mixed(&own, 2).unwrap_or_else(|| panic!("{}", last_error()));
         let green = |argb: u32| argb.to_be_bytes()[2];
         assert!(green(colours[1]) > 0, "it lifted the cel's green: {:08x}", colours[1]);
         gpu_engine_stroke_clear(own.stroke, own.engine);
-        pile_steps(&own, &[loaded([64.0, 64.0], 10.0, BLUE)], 0, NO_TILE, true);
+        pile_steps(&own, blurs, &[loaded([64.0, 64.0], 10.0, BLUE)], 0, NO_TILE, true);
         let bare = mixed(&own, 1).unwrap_or_else(|| panic!("{}", last_error()));
         assert_eq!(green(bare[0]), 0, "LIVENESS: over no cel it lifts no green");
+        gpu_engine_blurs_free(blurs);
         close(own);
     }
 }
@@ -766,10 +775,12 @@ fn a_mixing_step_told_nothing_of_its_ground_is_refused() {
     // SAFETY: the engine is this test's own, live till its close.
     unsafe {
         let own = open();
-        pile_steps(&own, &[loaded([64.0, 64.0], 10.0, INK)], 0, NO_TILE, false);
+        let blurs = blurs(&own);
+        pile_steps(&own, blurs, &[loaded([64.0, 64.0], 10.0, INK)], 0, NO_TILE, false);
         assert_eq!(done_here(&*own.engine), Ok(()), "a pile refused leaves the done alone");
         assert!(mixed(&own, 1).is_none());
         assert!(last_error().contains("told nothing of"), "{}", last_error());
+        gpu_engine_blurs_free(blurs);
         close(own);
     }
 }
@@ -797,8 +808,8 @@ fn a_mixing_step_and_a_rub_read_a_tile_that_lies_folded_as_it_was() {
         // blurs in of the tile beside its own.
         let lifted = |own: &Own| {
             gpu_engine_stroke_clear(own.stroke, own.engine);
-            pile_steps(own, &step, 0, under, true);
-            pile_steps(own, &step, 1, under, true);
+            pile_steps(own, blurs, &step, 0, under, true);
+            pile_steps(own, blurs, &step, 1, under, true);
             mixed(own, 2).unwrap_or_else(|| panic!("{}", last_error()))
         };
         let rubbed = |own: &Own| {
