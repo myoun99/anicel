@@ -1,19 +1,28 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
-import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/track_conte_row.dart';
+import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
+import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_session_of_painted_rows.dart'
     show redOf, standUpTheCanvasOn;
-import '../../helpers/conte_track_fixture.dart';
+import '../../helpers/conte_track_fixture.dart' show conteTrackId;
+import '../../helpers/opened_session.dart';
+import '../../helpers/temp_dir.dart';
+import '../../helpers/two_linked_cuts.dart';
 
 /// Card a-picture-written-over-is-kept-for-the-undo (관제 2026-12-31): the
 /// steps that lay a cel's picture on another cel, each over a picture no row
@@ -23,152 +32,215 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('a cel two linked cuts showed', () {
-    const one = CutId('cut-1');
-    const shared = 10;
-    const drawnApart = 200;
-
-    late EditorSessionManager s;
-    late CutId two;
-    late LayerId row;
-    late FrameId cel;
-    late BrushFrameKey inOne;
-    late BrushFrameKey inTwo;
-
-    Cut cutOf(CutId id) => s.repository
-        .requireProject()
-        .tracks
-        .expand((track) => track.cuts)
-        .singleWhere((cut) => cut.id == id);
-
-    bool stands(CutId id) => s.repository
-        .requireProject()
-        .tracks
-        .expand((track) => track.cuts)
-        .any((cut) => cut.id == id);
-
-    bool linked() => s.repository.requireProject().linkRegistry.groups.any(
-      (group) => group.contains(cutId: one, layerId: row),
-    );
-
-    void paint(BrushFrameKey key, int red) =>
-        s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
-          key,
-          aCelFilled(cutOf(one).canvasSize, [red, 0, 0, 255]),
-        );
-
-    /// What the cel shows in each cut.
-    (int, int) shown() => (redOf(s, inOne), redOf(s, inTwo));
-
-    void unlink() => s.cutVerbs.unlinkCuts([two]);
-
-    void linkAgain() {
-      s.selectCut(one);
-      s.cutVerbs.convertActiveCutToLinked(two);
-    }
-
-    // The first cut's row drawn on, a linked cut of it beside it, then the
-    // two parted and the second one's own copy drawn over.
-    setUp(() {
-      s = EditorSessionManager(initialProject: conteTrackProject());
-      addTearDown(s.dispose);
-      row = cutOf(one).layers.first.id;
-      s.selectGlobalFrame(1);
-      s.selectLayer(row);
-      s.createDrawingAtCurrentFrame();
-      cel = cutOf(one).layers.first.frames.last.id;
-      inOne = s.brushFrameKeyForCut(cutOf(one), row, PictureId.first(cel));
-      standUpTheCanvasOn(s, inOne);
-      paint(inOne, shared);
-      final before = {
-        for (final cut in s.repository.requireProject().tracks.single.cuts)
-          cut.id,
-      };
-      s.selectTrackRow(conteTrackId);
-      StoryboardToolbarPanelContext(s)
-        ..copyFrame()
-        ..pasteLinkedFrame();
-      two = s.repository
-          .requireProject()
-          .tracks
-          .single
-          .cuts
-          .singleWhere((cut) => !before.contains(cut.id))
-          .id;
-      inTwo = s.brushFrameKeyForCut(
-        cutOf(two),
-        s.repository.requireProject().linkRegistry.counterpartIn(
-          cutId: one,
-          layerId: row,
-          targetCutId: two,
-        )!,
-        PictureId.first(cel),
-      );
-      expect(shown(), (shared, shared), reason: '⛔premise: linked');
-      unlink();
-      paint(inTwo, drawnApart);
-      expect(shown(), (shared, drawnApart), reason: '⛔premise: parted');
-    });
+    const one = TwoLinkedCuts.one;
+    const shared = TwoLinkedCuts.shared;
+    const drawnApart = TwoLinkedCuts.drawnApart;
 
     test('🎯parted again after it was linked again: what the second cut drew '
         'while it was apart is there two undos later', () {
-      linkAgain();
-      expect(shown(), (shared, shared), reason: '⛔premise: linked again');
-      unlink();
-      expect(shown(), (shared, shared), reason: 'each with what they showed');
-      expect(linked(), isFalse, reason: '⛔premise');
+      final cuts = TwoLinkedCuts()
+        ..drawApart()
+        ..linkAgain();
+      expect(cuts.shown(), (shared, shared), reason: '⛔premise: linked again');
+      cuts.part();
+      expect(cuts.shown(), (shared, shared), reason: 'each what they showed');
+      expect(cuts.linked, isFalse, reason: '⛔premise');
 
       for (final _ in [1, 2]) {
-        s.historyManager.undo();
-        expect(shown(), (shared, shared));
-        s.historyManager.undo();
-        expect(shown(), (shared, drawnApart));
+        cuts.s.historyManager.undo();
+        expect(cuts.shown(), (shared, shared));
+        cuts.s.historyManager.undo();
+        expect(cuts.shown(), (shared, drawnApart));
 
-        s.historyManager.redo();
-        expect(shown(), (shared, shared));
-        s.historyManager.redo();
-        expect(shown(), (shared, shared));
+        cuts.s.historyManager.redo();
+        expect(cuts.shown(), (shared, shared));
+        cuts.s.historyManager.redo();
+        expect(cuts.shown(), (shared, shared));
       }
     });
 
     test('🎯the cut that kept their picture deleted after they were linked '
         'again: the same', () {
-      linkAgain();
-      s.selectCut(one);
-      s.cutVerbs.deleteActiveCut();
-      expect(stands(one), isFalse, reason: '⛔premise');
-      expect(redOf(s, inTwo), shared, reason: 'handed on to the cut left');
+      final cuts = TwoLinkedCuts()
+        ..drawApart()
+        ..linkAgain();
+      cuts.s.selectCut(one);
+      cuts.s.cutVerbs.deleteActiveCut();
+      expect(cuts.stands(one), isFalse, reason: '⛔premise');
+      expect(redOf(cuts.s, cuts.inTwo), shared, reason: 'handed on');
 
-      s.historyManager.undo();
-      expect(shown(), (shared, shared));
-      s.historyManager.undo();
-      expect(shown(), (shared, drawnApart));
+      cuts.s.historyManager.undo();
+      expect(cuts.shown(), (shared, shared));
+      cuts.s.historyManager.undo();
+      expect(cuts.shown(), (shared, drawnApart));
 
-      s.historyManager
+      cuts.s.historyManager
         ..redo()
         ..redo();
-      expect(redOf(s, inTwo), shared);
+      expect(redOf(cuts.s, cuts.inTwo), shared);
     });
 
-    test('🎯its block deleted in the first cut, then the second linked to it '
-        'with its own: the deleted one is there two undos later', () {
-      s.selectCut(one);
-      s.selectLayer(row);
-      s.selectFrameIndex(1);
-      s.cells.deleteCellAtCurrentFrame();
-      expect(
-        cutOf(one).layers.first.frameById(cel),
-        isNull,
-        reason: '⛔premise: the cel left with its last block',
-      );
-      linkAgain();
-      expect(shown(), (drawnApart, drawnApart), reason: '⛔premise: joined');
+    // The two ways a cel leaves its row and keeps its picture for the undo.
+    final leaves = <String, void Function(TwoLinkedCuts)>{
+      'its block deleted': (cuts) {
+        cuts.s.cells.deleteCellAtCurrentFrame();
+      },
+      "joined to another's name": (cuts) {
+        final s = cuts.s;
+        s.selectFrameIndex(6);
+        s.createDrawingAtCurrentFrame();
+        s.frameVerbs.renameSelectedFrame('B');
+        s.selectFrameIndex(1);
+        s.frameVerbs.linkSelectedFrame(
+          s.frameVerbs.renameSelectedFrame('B')!,
+        );
+      },
+    };
+    for (final MapEntry(key: how, value: leave) in leaves.entries) {
+      test('🎯$how in the first cut, then the second linked to it with its '
+          'own: the one that left is there once all is undone', () {
+        final cuts = TwoLinkedCuts()..drawApart();
+        final s = cuts.s;
+        s.selectCut(one);
+        s.selectLayer(cuts.row);
+        s.selectFrameIndex(1);
+        final steps = s.historyManager.undoCount;
+        leave(cuts);
+        expect(
+          cuts.rowOf(one).frameById(cuts.cel),
+          isNull,
+          reason: '⛔premise: the cel left its row',
+        );
+        cuts.linkAgain();
+        expect(
+          cuts.shown(),
+          (drawnApart, drawnApart),
+          reason: '⛔premise: joined',
+        );
 
-      s.historyManager.undo();
-      expect(redOf(s, inTwo), drawnApart);
-      s.historyManager.undo();
-      expect(cutOf(one).layers.first.frameById(cel), isNotNull);
+        s.historyManager.undo();
+        expect(redOf(s, cuts.inTwo), drawnApart);
+        while (s.historyManager.undoCount > steps) {
+          s.historyManager.undo();
+        }
+        expect(cuts.rowOf(one).frameById(cuts.cel), isNotNull);
+        expect(cuts.shown(), (shared, drawnApart));
+      });
+    }
+
+    test("🎯a panel dragged from the first cut's conte into the second's, "
+        'which had let go of its own: that one is there two undos later', () {
+      final cuts = TwoLinkedCuts();
+      final s = cuts.s;
+      Layer conteOf(CutId cut) => cuts
+          .cutOf(cut)
+          .layers
+          .firstWhere((row) => row.kind == LayerKind.storyboard);
+      const panel = PictureId.first(FrameId('p1'));
+      BrushFrameKey keyIn(CutId cut) =>
+          s.brushFrameKeyForCut(cuts.cutOf(cut), conteOf(cut).id, panel);
+      // One name is one panel: both cuts show the first one's.
+      for (final cut in [one, cuts.two]) {
+        s.selectCut(cut);
+        s.selectLayer(conteOf(cut).id);
+        s.selectFrameIndex(0);
+        if (s.frameVerbs.renameSelectedFrame('A') case final taken?) {
+          s.frameVerbs.linkSelectedFrame(taken);
+        }
+      }
+      cuts.paint(keyIn(one), shared);
+      cuts.part();
+      cuts.paint(keyIn(cuts.two), drawnApart);
+      (int, int) shown() => (redOf(s, keyIn(one)), redOf(s, keyIn(cuts.two)));
+      expect(shown(), (shared, drawnApart), reason: '⛔premise');
+      s.cells.deleteCellAtCurrentFrame();
+      expect(conteOf(cuts.two).frameById(panel.cel), isNull, reason: '⛔');
+
+      final seat = LayerRowAddress(trackConteRowId(conteTrackId, seat: 0));
+      s.trackFrameRangeSelection.value = TrackFrameRangeSelection(
+        trackId: conteTrackId,
+        anchorRow: seat,
+        rows: [seat],
+        startFrame: 0,
+        endFrameExclusive: 4,
+      );
+      expect(s.rangeMove.beginTrackRangeMoveDrag(seat.layerId), isTrue);
+      s.rangeMove
+        ..updateFrameRangeMoveDrag(frameDelta: 9, targetLayerId: seat.layerId)
+        ..endFrameRangeMoveDrag();
+      expect(conteOf(one).frameById(panel.cel), isNull, reason: '⛔premise');
+      expect(redOf(s, keyIn(cuts.two)), shared, reason: '⛔premise: carried');
+
+      s.historyManager
+        ..undo()
+        ..undo();
       expect(shown(), (shared, drawnApart));
     });
+  });
+
+  // 관제 2026-12-31, card a-cel-changed-apart-is-replaced-without-a-word.
+  group('the re-link window, of a cel both cuts hold under one id', () {
+    test('🎯drawn on while they were apart, it is named — by its place in the '
+        'cut whose drawing goes', () async {
+      final cuts = TwoLinkedCuts()..drawApart();
+
+      expect(await cuts.saidReplaced(), [
+        startsWith('${cuts.cutOf(cuts.two).name} · '),
+      ]);
+
+      cuts.linkAgain();
+      expect(cuts.shown(), (10, 10), reason: "the origin's, as it said");
+      cuts.s.historyManager.undo();
+      expect(cuts.shown(), (10, 200));
+    });
+
+    test('drawn on in the cut that stays, it is named all the same: the '
+        'other shows something else from then on', () async {
+      final cuts = TwoLinkedCuts()..part();
+      cuts.paint(cuts.inOne, 90);
+
+      expect(await cuts.saidReplaced(), hasLength(1));
+    });
+
+    test('left as it was, it is not', () async {
+      expect(await (TwoLinkedCuts()..part()).saidReplaced(), isEmpty);
+    });
+
+    test('its block gone from the cut, it is not: nothing there '
+        'changes', () async {
+      final cuts = TwoLinkedCuts();
+      final s = cuts.s;
+      s.selectCut(cuts.two);
+      s.selectLayer(cuts.rowInTwo);
+      s.selectFrameIndex(1);
+      s.cells.deleteCellAtCurrentFrame();
+      cuts.part();
+      cuts.paint(cuts.inOne, 90);
+
+      expect(await cuts.saidReplaced(), isEmpty);
+    });
+
+    for (final drawn in [true, false]) {
+      test('saved and opened again meanwhile, it is ${drawn ? 'named where it '
+          'was drawn on' : 'not where it was left'}', () async {
+        final cuts = TwoLinkedCuts();
+        drawn ? cuts.drawApart() : cuts.part();
+        final directory = Directory.systemTemp.createTempSync('anicel-apart');
+        addTearDown(() => deleteTempQuietly(directory));
+        final path = '${directory.path}${Platform.pathSeparator}a.anicel';
+        await cuts.s.projectDoor.saveProjectToFile(
+          path,
+          asked: SaveAsked.byAPerson,
+        );
+        final opened = await openedSession(path);
+        addTearDown(opened.dispose);
+        opened.selectCut(TwoLinkedCuts.one);
+
+        final told = opened.cutVerbs.convertToLinkedCutPreviewData(cuts.two);
+        expect(told, isA<Future<Object?>>(), reason: 'read to be told');
+        expect((await told)!.replacedDrawings, hasLength(drawn ? 1 : 0));
+      });
+    }
   });
 
   // A layer added to a cel and never drawn on holds nothing, and comes back

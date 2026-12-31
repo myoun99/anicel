@@ -170,6 +170,8 @@ void main() {
     expect(pixelsOf(copy), pixelsOf(inked(4)), reason: 'laid from the top left');
   });
 
+  // What stood there steps aside for the undo (`CelsLaid`) — for good, it
+  // goes.
   group('the copy is all its key keeps afterwards', () {
     test('a picture it showed before — hot, and drawn from its preview', () {
       final store = BrushFrameStore();
@@ -178,7 +180,7 @@ void main() {
         ..storeBakedSurface(key('b'), inked(9))
         ..storeRebuiltDisplayCache(key: key('b'), previewSurface: inked(9));
 
-      store.copyCel(key('a'), key('b'), canvasSize: size);
+      store.copyCel(key('a'), key('b'), canvasSize: size).forGood();
 
       expect(store.hotBakedSurfaceOrNull(key('b')), isNull);
       expect(store.hotBakedBytes, 0);
@@ -196,7 +198,7 @@ void main() {
       await store.drainCooling();
       expect(store.isCelCold(key('b')), isTrue, reason: 'fixture: parked');
 
-      store.copyCel(key('a'), key('b'), canvasSize: size);
+      store.copyCel(key('a'), key('b'), canvasSize: size).forGood();
 
       expect(store.isCelParked(key('b')), isFalse);
       expect(store.coldBakedBytes, 0);

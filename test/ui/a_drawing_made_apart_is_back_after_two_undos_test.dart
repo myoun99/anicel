@@ -16,6 +16,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/storyboard/cut_link_window.dart';
 
+import '../helpers/a_move_lands.dart';
 import '../helpers/draw_on_current_frame.dart';
 import '../helpers/key_chords.dart';
 import '../helpers/wait_window.dart';
@@ -89,6 +90,7 @@ void main() {
     expect((tilesIn(one), tilesIn(two)), (1, 2), reason: '⛔premise: apart');
 
     s.selectCut(one);
+    await theMoveLands(tester, s);
     await tester.pumpAndSettle();
     unawaited(showConvertActiveCutToLinked(context, s));
     await tester.pumpAndSettle();
@@ -105,5 +107,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect((tilesIn(one), tilesIn(two)), (1, 2));
+    await tester.pump(const Duration(seconds: 1));
   });
 }

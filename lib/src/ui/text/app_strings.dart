@@ -3441,7 +3441,7 @@ enum AppStrings {
     'convertLinkedCutTargetLabel': 'Link with cut',
     'convertLinkedCutLinksHeading': 'Layers linked',
     'convertLinkedCutReplacedTemplate':
-        'Same-name drawings in "{cut}" will be replaced by the '
+        'These drawings in "{cut}" will be replaced by the '
         "origin's.",
     'convertLinkedCutReplacedHeading': 'Drawings replaced',
     'convertLinkedCutSettingsHeading': 'Layer settings replaced',
@@ -5587,7 +5587,7 @@ enum AppStrings {
     'convertLinkedCutTargetLabel': 'リンクするカット',
     'convertLinkedCutLinksHeading': 'リンクするレイヤー',
     'convertLinkedCutReplacedTemplate':
-        '「{cut}」の同名作画が原本のもので置き換わります（原本優先）。',
+        '「{cut}」の次の作画が原本のもので置き換わります（原本優先）。',
     'convertLinkedCutReplacedHeading': '置き換わる作画',
     'convertLinkedCutSettingsHeading': '置き換わるレイヤー設定',
     'convertLinkedCutKeysHeading': '置き換わるキー',
@@ -8986,7 +8986,7 @@ enum AppStrings {
     'convertLinkedCutTargetLabel': '링크할 컷',
     'convertLinkedCutLinksHeading': '링크할 레이어',
     'convertLinkedCutReplacedTemplate':
-        '"{cut}"의 같은 이름 원화가 원본 것으로 대체됩니다(원본 승리).',
+        '"{cut}"의 아래 원화가 원본 것으로 대체됩니다(원본 승리).',
     'convertLinkedCutReplacedHeading': '대체되는 원화',
     'convertLinkedCutSettingsHeading': '대체되는 레이어 설정',
     'convertLinkedCutKeysHeading': '대체되는 키',
@@ -12411,7 +12411,7 @@ enum AppStrings {
     'convertLinkedCutTargetLabel': 'Lier au plan',
     'convertLinkedCutLinksHeading': 'Calques liés',
     'convertLinkedCutReplacedTemplate':
-        'Les dessins de même nom dans « {cut} » seront remplacés par '
+        'Ces dessins de « {cut} » seront remplacés par '
         "ceux de l'origine.",
     'convertLinkedCutReplacedHeading': 'Dessins remplacés',
     'convertLinkedCutSettingsHeading': 'Réglages de calque remplacés',
@@ -16068,7 +16068,7 @@ enum AppStrings {
     'convertLinkedCutBodyTemplate': '将“{cut}”（原本）与另一个镜头链接。同名图层会合并为一张共用画面。',
     'convertLinkedCutTargetLabel': '链接的镜头',
     'convertLinkedCutLinksHeading': '链接的图层',
-    'convertLinkedCutReplacedTemplate': '“{cut}”中的同名原画将被原本的替换（以原本为准）。',
+    'convertLinkedCutReplacedTemplate': '“{cut}”中的以下原画将被原本的替换（以原本为准）。',
     'convertLinkedCutReplacedHeading': '被替换的原画',
     'convertLinkedCutSettingsHeading': '被替换的图层设置',
     'convertLinkedCutKeysHeading': '被替换的关键帧',
@@ -19360,7 +19360,7 @@ enum AppStrings {
     'convertLinkedCutBodyTemplate': '將「{cut}」（原本）與另一個鏡頭連結。同名圖層會合併為一張共用畫面。',
     'convertLinkedCutTargetLabel': '連結的鏡頭',
     'convertLinkedCutLinksHeading': '連結的圖層',
-    'convertLinkedCutReplacedTemplate': '「{cut}」中的同名原畫將被原本的取代（以原本為準）。',
+    'convertLinkedCutReplacedTemplate': '「{cut}」中的以下原畫將被原本的取代（以原本為準）。',
     'convertLinkedCutReplacedHeading': '被取代的原畫',
     'convertLinkedCutSettingsHeading': '被取代的圖層設定',
     'convertLinkedCutKeysHeading': '被取代的關鍵影格',

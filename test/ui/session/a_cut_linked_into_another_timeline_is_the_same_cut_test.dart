@@ -721,6 +721,39 @@ void main() {
     );
   });
 
+  // 관제 2026-12-31, card a-picture-written-over-is-kept-for-the-undo: a page
+  // kept under the cut's own name, of a time it was apart, shows nowhere
+  // while the sheets are the other's — and the sheet it is handed was laid
+  // over it for good.
+  final partings = <String, void Function(EditorSessionManager)>{
+    '동기 해제': (s) => s.cutVerbs.unsyncCut(first),
+    "the other's timeline deleted": (s) =>
+        s.timelineVerbs.deleteTimeline(projectOf(s).timelines.first.id),
+  };
+  for (final MapEntry(key: how, value: part) in partings.entries) {
+    test('🎯$how hands the cut the sheets of both, over a page of its own: '
+        'the undo has that where it was', () {
+      final s = session();
+      final made = linkedIntoANewTimeline(s);
+      final pages = s.renderCaches.timesheetInkStore;
+      final (shared, own) = (
+        timesheetInkPageKey(first, 0),
+        timesheetInkPageKey(made.id, 0),
+      );
+      expect(pages.canonicalKeyOf(own), shared, reason: '⛔전제: one page');
+      keepInAFile(pages, {shared: ink(), own: ink(seed: 9)});
+
+      part(s);
+      expect(pages.bakedSurfaceOrNull(own), ink());
+
+      s.historyManager.undo();
+      expect(pages.bakedSurfaceOrNull(own), ink(), reason: 'one page again');
+      pages.setLinkResolver((key) => key);
+      expect(pages.bakedSurfaceOrNull(own), ink(seed: 9));
+      expect(pages.bakedSurfaceOrNull(shared), ink());
+    });
+  }
+
   // 🗣️Card timeline-copy-thaws-every-cel (유저 2026-11-04): a copy takes
   // its source in the tier the store keeps it in.
   test('동기 해제 copies a sheet kept in the saved file without thawing '

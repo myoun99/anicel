@@ -1,3 +1,5 @@
+import 'dart:async' show FutureOr;
+
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import '../../models/sheet_memo_side.dart';
@@ -664,20 +666,6 @@ class CutVerbs {
     (cutId) => _project.cutById(cutId)?.holdsUnreadRows ?? false,
   );
 
-  /// 겸용 변경 preview: what linking the active cut with [targetCutId]
-  /// would do (drives the confirmation dialog's 안내문). Null when there
-  /// is no active cut or the target is the active cut itself.
-  ConvertToLinkedCutPlan? convertToLinkedCutPreview(CutId targetCutId) {
-    final originCutId = _timeline.editingSession.activeCutId;
-    if (originCutId == null || originCutId == targetCutId) {
-      return null;
-    }
-    return _project.cutCommandCoordinator.convertToLinkedCutPreview(
-      originCutId: originCutId,
-      targetCutId: targetCutId,
-    );
-  }
-
   /// Cuts the active cut can 겸용-convert WITH (every other cut, all
   /// tracks — dialog picker data).
   List<({CutId id, String name})> get convertToLinkedCutCandidates {
@@ -692,21 +680,35 @@ class CutVerbs {
     ];
   }
 
-  /// [convertToLinkedCutPreview] resolved to display strings for the
-  /// 안내문 dialog. Null under the preview's own null conditions.
-  ConvertToLinkedCutPreviewData? convertToLinkedCutPreviewData(
+  /// 겸용 변경 preview: what linking the active cut with [targetCutId] would
+  /// do, spelled for the confirmation dialog's 안내문 — a future where it
+  /// has to read drawings to say it (`convertToLinkedCutNotice`). Null when
+  /// there is no active cut or the target is the active cut itself.
+  FutureOr<ConvertToLinkedCutPreviewData?> convertToLinkedCutPreviewData(
     CutId targetCutId,
   ) {
-    final plan = convertToLinkedCutPreview(targetCutId);
     final originCut = _project.activeCutOrNull;
-    if (plan == null || originCut == null) {
+    final targetCut = _project.cutById(targetCutId);
+    if (originCut == null ||
+        targetCut == null ||
+        originCut.id == targetCut.id) {
       return null;
     }
+    final told = _project.cutCommandCoordinator.convertToLinkedCutNotice(
+      originCutId: originCut.id,
+      targetCutId: targetCut.id,
+    );
+    return told is Future<ConvertToLinkedCutPlan>
+        ? told.then((plan) => _spelled(plan, originCut, targetCut))
+        : _spelled(told, originCut, targetCut);
+  }
+
+  ConvertToLinkedCutPreviewData _spelled(
+    ConvertToLinkedCutPlan plan,
+    Cut originCut,
+    Cut targetCut,
+  ) {
     final project = _project.repository.requireProject();
-    final targetCut = cutPositionOf(project, targetCutId)?.cut;
-    if (targetCut == null) {
-      return null;
-    }
     String layerName(Cut cut, LayerId layerId) =>
         cut.layers.byId(layerId)!.name;
     return ConvertToLinkedCutPreviewData(

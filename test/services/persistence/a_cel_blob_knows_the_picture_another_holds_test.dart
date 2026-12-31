@@ -82,6 +82,18 @@ void main() {
     );
   });
 
+  test('pressed as another is one that was named anew from it, and no other '
+      '— the same picture pressed on its own is not', () {
+    final one = blob(inked(), 'one');
+    final renamed = one.named(blob(inked(), 'other').key);
+    expect(renamed.key, isNot(one.key), reason: '⛔premise');
+
+    expect(renamed.isPressedAs(one), isTrue);
+    expect(one.isPressedAs(renamed), isTrue);
+    expect(blob(inked(), 'other').isPressedAs(one), isFalse);
+    expect(blob(inked(x: 2), 'one').isPressedAs(one), isFalse);
+  });
+
   test('a cel with a text or a photo on it is no other\'s: what it says is '
       'more than its pixels', () {
     final texted = inked().withTexts([

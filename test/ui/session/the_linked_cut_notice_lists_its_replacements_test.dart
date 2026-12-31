@@ -102,21 +102,21 @@ void main() {
   }
 
   test('the drawings the origin\'s replace are listed by their place in the '
-      'target — cut, row, drawing, and the frame its block starts on', () {
+      'target — cut, row, drawing, and the frame its block starts on', () async {
     final s = opened([cut('1', second: true), cut('2', second: true)]);
 
-    List<String> replaced() => cutsOf(
-      s,
-    ).convertToLinkedCutPreviewData(const CutId('cut-2'))!.replacedDrawings;
+    Future<List<String>> replaced() async =>
+        (await cutsOf(s).convertToLinkedCutPreviewData(const CutId('cut-2')))!
+            .replacedDrawings;
 
     // F-284 (유저 2026-10-04): 「프레임 링크된거 보여줄때도 동일하게 해서
     // 링크된거 보여주는 창 다 법 통일해서 적용」 — ↩️the line ended with the
     // drawing's name.
-    expect(replaced(), ['2 · A · 1 · 1', '2 · A · 2 · 2']);
+    expect(await replaced(), ['2 · A · 1 · 1', '2 · A · 2 · 2']);
 
     s.panelViews.rulerView.value = FrameRulerView.secondsPlusFrames;
     expect(
-      replaced(),
+      await replaced(),
       ['2 · A · 1 · 0+1', '2 · A · 2 · 0+2'],
       reason: 'the frame is written the session\'s way, which follows the '
           'seconds display',
@@ -124,7 +124,7 @@ void main() {
   });
 
   test('and what its rows are set to that becomes the origin\'s — cut, row, '
-      'and the setting as its control is called', () {
+      'and the setting as its control is called', () async {
     final other = cut('2');
     final s = opened([
       cut('1'),
@@ -138,20 +138,20 @@ void main() {
       ),
     ]);
     expect(
-      cutsOf(s).convertToLinkedCutPreviewData(const CutId('cut-2'))!
+      (await cutsOf(s).convertToLinkedCutPreviewData(const CutId('cut-2')))!
           .replacedSettings,
       ['2 · A · Layer blend mode', '2 · A · Opacity'],
     );
   });
 
   test('and its named keys that take the origin\'s value — cut, row, the '
-      'lane as its row calls it, and the name', () {
+      'lane as its row calls it, and the name', () async {
     final s = opened([
       cut('1', turned: 10, lit: 1),
       cut('2', turned: 20, lit: 2),
     ]);
     expect(
-      cutsOf(s).convertToLinkedCutPreviewData(const CutId('cut-2'))!
+      (await cutsOf(s).convertToLinkedCutPreviewData(const CutId('cut-2')))!
           .replacedKeys,
       ['2 · A · Rotation · A', '2 · A · Brightness & Contrast · Brightness · A'],
     );

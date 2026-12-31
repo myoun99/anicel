@@ -43,7 +43,7 @@ class DeleteCutCommand implements Command {
   int? _originalIndex;
   CutId? _previousActiveCutId;
   LayerLinkRegistry? _registryBefore;
-  LinksLeft? _swept;
+  late LinksLeft _swept;
 
   /// What the cut's pictures and its sheets' handwriting, handed on, were
   /// laid as — for the undo to take back.
@@ -95,7 +95,7 @@ class DeleteCutCommand implements Command {
       _registryBefore = project.linkRegistry;
       _swept = linksWithoutCuts(project, {cutId});
     }
-    final swept = _swept!;
+    final swept = _swept;
     _laid = [
       ?brushFrameStore?.rekeyFrames(swept.rekeys),
       ...moveSheetInk(sheetInkStores, swept.inkMoves),

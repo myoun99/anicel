@@ -98,7 +98,6 @@ void main() {
         final store = BrushFrameStore();
         keep(store, {from: inked(1), to: inked(9)});
         final before = store.bakedSnapshotForSave();
-        final unsaved = store.dirtyCelKeysSinceSave.intersection({from, to});
 
         final laid = lay(store);
         expect(shown(store, to), moved);
@@ -111,11 +110,28 @@ void main() {
         expect(after.hot.keys.toSet(), before.hot.keys.toSet());
         expect(after.cold, before.cold, reason: 'the very parks');
         expect(after.fileRefs, before.fileRefs, reason: 'the very stretches');
-        expect(
-          store.dirtyCelKeysSinceSave.intersection({from, to}),
-          unsaved,
-          reason: 'as saved as it was',
-        );
+      });
+    }
+
+    // The two kept each its own way: the one laid came to stand under what
+    // stood there, or over it.
+    for (final kept in [from, to]) {
+      test('a cel laid where the one $tier is ${kept == from ? 'the cel laid' : 'what stood there'} '
+          'and the other in hand: the same', () {
+        for (final lay in doors.values) {
+          final store = BrushFrameStore();
+          keep(store, {kept: inked(kept == from ? 1 : 9)});
+          final other = kept == from ? to : from;
+          store.storeBakedSurface(other, inked(other == from ? 1 : 9));
+
+          final laid = lay(store);
+          expect(shown(store, to), moved);
+
+          laid.takeBack();
+          expect(shown(store, to), stood);
+          expect(shown(store, from), moved);
+          expect(keptIn(store), {from, to});
+        }
       });
     }
 
@@ -133,6 +149,21 @@ void main() {
       expect(keptIn(store), {to});
     });
   }
+
+  test('a picture back in its stretch of the saved file is as saved as it '
+      'was', () {
+    for (final lay in doors.values) {
+      final store = BrushFrameStore();
+      keepInAFile(store, {from: inked(1), to: inked(9)});
+      final unsaved = store.dirtyCelKeysSinceSave;
+
+      final laid = lay(store);
+      expect(store.dirtyCelKeysSinceSave, contains(to));
+
+      laid.takeBack();
+      expect(store.dirtyCelKeysSinceSave.intersection({from, to}), unsaved);
+    }
+  });
 
   test('a cel hung where none stood is gone once it is taken back', () {
     final store = BrushFrameStore();
@@ -162,7 +193,7 @@ void main() {
     }
   });
 
-  test("a copy told not to be what was saved leaves nothing of it on the "
+  test('a copy told not to be what was saved leaves nothing of it on the '
       'cel it was laid on', () {
     final store = BrushFrameStore()
       ..storeBakedSurface(from, inked(1))

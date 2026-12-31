@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -24,8 +26,10 @@ void main() {
 
   Future<CutId?> show(
     WidgetTester tester, {
-    required ConvertToLinkedCutPreviewData? Function(CutId) previewOf,
+    required FutureOr<ConvertToLinkedCutPreviewData?> Function(CutId)
+    previewOf,
     List<({CutId id, String name})>? candidates,
+    bool settles = true,
   }) async {
     CutId? result;
     var popped = false;
@@ -51,7 +55,8 @@ void main() {
       ),
     );
     await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
+    // A wait window turns for as long as it is up.
+    settles ? await tester.pumpAndSettle() : await tester.pump();
     expect(popped, isFalse);
     return result;
   }
@@ -114,6 +119,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
   });
+
+  for (final alone in [true, false]) {
+    testWidgets('drawings that have to be read to say it are read behind the '
+        'wait window — ${alone ? 'the only cut there is' : 'one picked'}, '
+        'asked once, and nothing is linked before', (tester) async {
+      final read = Completer<ConvertToLinkedCutPreviewData?>();
+      final asked = <CutId>[];
+      await show(
+        tester,
+        settles: !alone,
+        previewOf: (target) {
+          asked.add(target);
+          return read.future;
+        },
+        candidates: [
+          (id: const CutId('cut-2'), name: '2'),
+          if (!alone) (id: const CutId('cut-3'), name: '3'),
+        ],
+      );
+      if (!alone) {
+        await tester.tap(
+          find.byKey(const ValueKey<String>('convert-linked-cut-target')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(
+            const ValueKey<String>('convert-linked-cut-target-cut-2'),
+          ),
+        );
+      }
+      for (var i = 0; i < 5; i += 1) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      const wait = ValueKey<String>('work-progress-dialog');
+      VoidCallback? link() => tester
+          .widget<FilledButton>(
+            find.byKey(
+              const ValueKey<String>('convert-linked-cut-confirm-button'),
+            ),
+          )
+          .onPressed;
+      expect(find.byKey(wait), findsOneWidget);
+      expect(link(), isNull);
+      expect(find.text('Layers linked (2)'), findsNothing);
+
+      read.complete(linkingPreview);
+      await tester.pumpAndSettle();
+      expect(find.byKey(wait), findsNothing);
+      expect(link(), isNotNull);
+      expect(find.text('Layers linked (2)'), findsOneWidget);
+      expect(asked, [const CutId('cut-2')]);
+    });
+  }
 
   testWidgets('nothing-to-link preview disables Link and says why', (
     tester,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/cut_id.dart';
@@ -7,6 +9,7 @@ import '../widgets/app_window.dart';
 import 'dialog_verb.dart' show submitActions;
 import '../widgets/panel_flyout.dart';
 import 'app_confirm_dialog.dart';
+import 'app_progress_dialog.dart' show AppWaitWindow;
 
 /// 겸용 변경 dialog: pick a target cut, read the 안내문 (what links, what
 /// gets replaced — 원본 승리 — and what appears where), then confirm.
@@ -21,7 +24,10 @@ class ConvertToLinkedCutDialog extends StatefulWidget {
 
   final String activeCutName;
   final List<({CutId id, String name})> candidates;
-  final ConvertToLinkedCutPreviewData? Function(CutId targetCutId) previewOf;
+  /// What linking a cut would do — a future where drawings have to be read
+  /// to say it.
+  final FutureOr<ConvertToLinkedCutPreviewData?> Function(CutId targetCutId)
+  previewOf;
 
   @override
   State<ConvertToLinkedCutDialog> createState() =>
@@ -31,11 +37,40 @@ class ConvertToLinkedCutDialog extends StatefulWidget {
 class _ConvertToLinkedCutDialogState extends State<ConvertToLinkedCutDialog> {
   CutId? _targetCutId;
 
+  /// What linking [_targetCutId] does, asked once, as it is picked. None
+  /// till it is known: nothing is confirmed unread.
+  ConvertToLinkedCutPreviewData? _preview;
+
   @override
   void initState() {
     super.initState();
     if (widget.candidates.length == 1) {
-      _targetCutId = widget.candidates.single.id;
+      _aimAt(widget.candidates.single.id);
+    }
+  }
+
+  void _aimAt(CutId target) {
+    _targetCutId = target;
+    final told = widget.previewOf(target);
+    if (told is Future<ConvertToLinkedCutPreviewData?>) {
+      _preview = null;
+      // Once this window is up: the wait goes over it.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _waitFor(told));
+    } else {
+      _preview = told;
+    }
+  }
+
+  /// [told], read behind the app's wait window.
+  Future<void> _waitFor(Future<ConvertToLinkedCutPreviewData?> told) async {
+    if (!mounted) {
+      return;
+    }
+    final preview = await AppWaitWindow.working(
+      AppText.strings.convertLinkedCutTitle,
+    ).standBehind(context, (_) => told);
+    if (mounted) {
+      setState(() => _preview = preview);
     }
   }
 
@@ -46,7 +81,7 @@ class _ConvertToLinkedCutDialogState extends State<ConvertToLinkedCutDialog> {
     final target = widget.candidates
         .where((candidate) => candidate.id == targetCutId)
         .firstOrNull;
-    final preview = targetCutId == null ? null : widget.previewOf(targetCutId);
+    final preview = _preview;
     final strings = AppText.strings;
     return AppWindow(
       windowKey: keys.window,
@@ -80,7 +115,7 @@ class _ConvertToLinkedCutDialogState extends State<ConvertToLinkedCutDialog> {
                   label: candidate.name,
                 ),
                 onPicked: (candidate) =>
-                    setState(() => _targetCutId = candidate.id),
+                    setState(() => _aimAt(candidate.id)),
               ),
             ),
           ),

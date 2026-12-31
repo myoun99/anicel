@@ -4044,6 +4044,85 @@ class BrushFrameStore {
     }
   }
 
+  /// Whether [a] and [b] show one picture — asked of two cels that were one
+  /// and may have been drawn on apart since — as far as it is known with
+  /// nothing read: null where only their bytes say it
+  /// ([readWhetherOnePicture]).
+  ///
+  /// ⚡A cel copied and never drawn on is kept as its source is, the same
+  /// surface or the same stretch of the file, and is known by that.
+  bool? knownToShowOnePicture(BrushFrameKey a, BrushFrameKey b) {
+    final one = _canonicalize(a);
+    final other = _canonicalize(b);
+    if (one == other) {
+      return true;
+    }
+    final shows = celHasRenderableContent(one);
+    if (!shows || !celHasRenderableContent(other)) {
+      return shows == celHasRenderableContent(other);
+    }
+    if (_kept(one)?.ref case final kept?
+        when kept.isWhere(_kept(other)?.ref)) {
+      return true;
+    }
+    final (hot, hotToo) = (_bakedSurfaces[one], _bakedSurfaces[other]);
+    return hot == null || hotToo == null ? null : hot == hotToo;
+  }
+
+  /// [knownToShowOnePicture], read where it has to be: what the store keeps
+  /// of the two off this thread, a cel's turn at a time ([celThawTurns]),
+  /// and nothing of it kept hot.
+  ///
+  /// 🔬A hundred cels of 2560×1440 a save wrote apart, asked here one by one
+  /// on this thread: 4.0–5.2 s (the Surface, `flutter test`, 2026-12-31).
+  /// Two whose bytes are one's re-named ([AnicelCelBlob.isPressedAs]) are
+  /// known by them, unthawed.
+  ///
+  /// ⚠️Two that will not read are not said to be one.
+  Future<bool> readWhetherOnePicture(BrushFrameKey a, BrushFrameKey b) =>
+      celThawTurns.run(() async {
+        if (knownToShowOnePicture(a, b) case final known?) {
+          return known;
+        }
+        try {
+          return await _withThePictureOf(
+                _canonicalize(a),
+                (one, blob) => _withThePictureOf(
+                  _canonicalize(b),
+                  (other, itsBlob) async =>
+                      blob != null &&
+                          itsBlob != null &&
+                          blob.isPressedAs(itsBlob) ||
+                      await one() == await other(),
+                ),
+              ) ??
+              false;
+        } on Object catch (unread, stack) {
+          CaughtErrors.hear(unread, stack);
+          return false;
+        }
+      });
+
+  /// [use] handed what makes the picture of [key], and the bytes it is kept
+  /// as where it is not hot — null where those would not read
+  /// ([_withKeptRead]).
+  Future<T?> _withThePictureOf<T>(
+    BrushFrameKey key,
+    Future<T?> Function(
+      Future<BitmapSurface> Function() picture,
+      AnicelCelBlob? kept,
+    )
+    use,
+  ) async => switch ((_bakedSurfaces[key], _kept(key)?.ref)) {
+    (final hot?, _) => await use(() async => hot, null),
+    (null, final ref?) => await _withKeptRead(
+      key,
+      ref,
+      (read) => use(() => _layThawed(read), AnicelCelBlob(read.bytes)),
+    ),
+    (null, null) => null,
+  };
+
   /// Whether the cel shows ANY picture content — the composite/export/
   /// fill resolvers' emptiness oracle. Every tier counts: representation
   /// is not existence.
@@ -5701,6 +5780,10 @@ class AnicelCelFileRef {
   /// directory says (`AnicelZipEntry.crc32`) — null for a park in the run's
   /// room, which nothing counted.
   final int? crc32;
+
+  /// Whether [other] names the very bytes this does.
+  bool isWhere(AnicelCelFileRef? other) =>
+      other?.filePath == filePath && other?.dataOffset == dataOffset;
 
   /// Whether [bytes], read where this says, are what was saved there.
   ///
