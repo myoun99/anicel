@@ -261,7 +261,13 @@ void main() {
           .items
           .single;
       expect(
-        tester.getSize(find.byWidget(icon)),
+        // In the chip: a panel's tab wears the very same widget.
+        tester.getSize(
+          find.descendant(
+            of: find.byType(DragChip),
+            matching: find.byWidget(icon),
+          ),
+        ),
         const Size.square(14),
         reason: '$what: its glyph the size of every chip\'s',
       );
