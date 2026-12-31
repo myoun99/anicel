@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../core/alike_maths.dart' show alikeSin;
 import 'brush_dab.dart';
 
 /// How a brush's line comes in and goes out — Clip Studio's 入り抜き: thin
@@ -99,7 +100,7 @@ class BrushInAndOut {
       }
     }
     final along = reach.clamp(0.0, 1.0).toDouble();
-    return rounded && along < 1 ? math.sin(along * math.pi / 2) : along;
+    return rounded && along < 1 ? alikeSin(along * math.pi / 2) : along;
   }
 
   /// [dab] as thin and as faint as [reach] along the way in or out
