@@ -182,6 +182,38 @@ void main() {
     expect(moved.dirty, const Rect.fromLTRB(-5, -3, 10, 12));
   });
 
+  testWidgets('a row in a folder that is mixed with what lies below it: '
+      'where it is, and as far as what is laid over it there reads', (
+    tester,
+  ) async {
+    CompositeNode<CanvasStackRow> mixed(
+      List<CompositeNode<CanvasStackRow>> members, {
+      List<CompositeNode<CanvasStackRow>>? without,
+    }) => CompositePassing<CanvasStackRow>(
+      members: members,
+      opacity: 0.5,
+      without: without,
+    );
+    final plain = await aDabUnder(tester, [
+      mixed([row()]),
+    ]);
+    expect(plain.located, isTrue);
+    expect(plain.dirty, const Rect.fromLTRB(-1, 1, 6, 8));
+
+    final live = row();
+    final blurred = await aDabUnder(tester, [
+      mixed([
+        CompositeAdjustment<CanvasStackRow>(
+          children: [live],
+          effects: blur,
+          mix: 1,
+        ),
+      ], without: [live]),
+    ]);
+    expect(blurred.located, isTrue);
+    expect(blurred.dirty, const Rect.fromLTRB(-5, -3, 10, 12));
+  });
+
   // The dab where each pose lays it, half a pixel past it — a pixel is laid
   // by its centre — and the hairline.
   for (final (name, placed, dirty) in [

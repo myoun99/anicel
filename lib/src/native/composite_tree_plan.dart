@@ -225,7 +225,9 @@ final class EngineSolid extends EngineRow {
 ///
 /// Each node takes the steps that are its picture: a row a `Row` and a
 /// solid a `Solid`; a folder, an adjustment and a clip a buffer of their
-/// own, opened and closed onto the one under them. A blend over a backdrop
+/// own, opened and closed onto the one under them — a folder that passes its
+/// rows through one that holds what lies there ([_TreePlan._passing]). A
+/// blend over a backdrop
 /// lays the backdrop where it stands and the row over it in its blend — a
 /// row reads what it is laid on, so the backdrop needs no picture of its
 /// own ([CompositeBackdropBlend]).
@@ -535,6 +537,8 @@ class _TreePlan {
           mode ?? _blendOf(group.blendMode),
           (mode) => _group(group, mode, reads, shows),
         );
+      case final CompositePassing<EngineRow> passing:
+        _passing(passing);
       case final CompositeAdjustment<EngineRow> adjustment:
         _asOnTheCanvas(
           adjustment,
@@ -657,6 +661,21 @@ class _TreePlan {
       );
       return chain;
     });
+  }
+
+  /// What [passing] holds, laid over what lies below it and mixed with that
+  /// at its strength: in a buffer that starts as what is there — or, where
+  /// its members hold what lies below, on nothing, over that laid by itself
+  /// ([CompositePassing.without]).
+  void _passing(CompositePassing<EngineRow> passing) {
+    if (passing.without case final below?) {
+      _lay(below);
+      plan.open();
+    } else {
+      plan.openCopy();
+    }
+    _lay(passing.members);
+    plan.closeMixed(strengthOf(passing.opacity));
   }
 
   /// [cel]'s layers — a cel of several ([CompositeGroup.placement]) — laid

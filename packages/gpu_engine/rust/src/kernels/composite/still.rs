@@ -79,24 +79,32 @@ struct Part {
     alone: bool,
 }
 
+/// `steps` in parts: a step that draws, or a buffer from its open to its
+/// close.
+fn parts(steps: &[Step]) -> Vec<Range<usize>> {
+    let mut parts = Vec::new();
+    let (mut begin, mut depth) = (0, 0usize);
+    for (index, step) in steps.iter().enumerate() {
+        match step.nesting() {
+            Nesting::Opens => depth += 1,
+            Nesting::Closes => depth = depth.saturating_sub(1),
+            Nesting::Draws => {}
+        }
+        if depth == 0 {
+            parts.push(begin..index + 1);
+            begin = index + 1;
+        }
+    }
+    parts
+}
+
 impl Parts {
     fn of(plan: &Plan) -> Self {
-        let mut parts = Vec::new();
-        let (mut begin, mut depth) = (0, 0usize);
-        for (index, step) in plan.steps.iter().enumerate() {
-            match step.nesting() {
-                Nesting::Opens => depth += 1,
-                Nesting::Closes => depth = depth.saturating_sub(1),
-                Nesting::Draws => {}
-            }
-            if depth == 0 {
-                let steps = begin..index + 1;
-                let part = Plan { steps: &plan.steps[steps.clone()], ..*plan };
-                parts.push(Part { lays: part.lays_of(), alone: alone(part.steps), steps });
-                begin = index + 1;
-            }
-        }
-        Self(parts)
+        let part = |steps: Range<usize>| {
+            let part = Plan { steps: &plan.steps[steps.clone()], ..*plan };
+            Part { lays: part.lays_of(), alone: alone(part.steps), steps }
+        };
+        Self(parts(plan.steps).into_iter().map(part).collect())
     }
 
     /// How many parts it and `before` have alike from the bottom, and how
@@ -126,8 +134,13 @@ impl Parts {
 
 /// Whether the part `steps` lays the same whatever is under it: one that
 /// closes in normal a buffer opened on nothing, or a step laid in normal —
-/// what the steps within a buffer lay in is the buffer's own.
+/// what the steps within a buffer lay in is the buffer's own. And a passing
+/// folder all of whose parts do ([`Step::CloseMixed`]): over anything it is
+/// what they make on nothing, laid at its share.
 fn alone(steps: &[Step]) -> bool {
+    if let [Step::OpenCopy, held @ .., Step::CloseMixed { .. }] = steps {
+        return parts(held).into_iter().all(|part| alone(&held[part]));
+    }
     let opened = steps.len() == 1 || matches!(steps.first(), Some(Step::Open));
     opened
         && match steps.last() {

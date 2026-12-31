@@ -460,14 +460,26 @@ final class CutFrameCompositeGhost extends CutFrameCompositeRow {
   );
 }
 
-/// Whether [folder] must compose into its own buffer at [frameIndex].
+/// Whether [folder] must compose into its own buffer at [frameIndex]: it is
+/// a picture of its own ([folderIsolates]), or has an OPACITY below 1 —
+/// `0.5·(A over B)` is not `(0.5·A) over (0.5·B)` where A and B overlap,
+/// which is exactly the double-darkening the per-member fold produced. What
+/// passes through at less than its whole strength still blends with what
+/// lies below, and is mixed with that ([CompositePassing]).
+bool folderNeedsCompositeBuffer({
+  required Cut cut,
+  required Layer folder,
+  required int frameIndex,
+}) =>
+    folderIsolates(cut: cut, folder: folder, frameIndex: frameIndex) ||
+    resolveFolderOpacityAt(folder: folder, frameIndex: frameIndex) < 1.0;
+
+/// Whether what [folder] holds is a picture of its own at [frameIndex],
+/// which nothing in it reaches past: no row's blend, nor an adjustment.
 ///
-/// Three things, and only three, fail to distribute over compositing:
+/// Two things fail to distribute over compositing whatever lies below:
 /// - a BLEND other than pass-through (there is nothing to blend until the
-///   group exists),
-/// - an OPACITY below 1 — `0.5·(A over B)` is not `(0.5·A) over (0.5·B)`
-///   where A and B overlap, which is exactly the double-darkening the
-///   per-member fold produced, and
+///   group exists), and
 /// - any EFFECT (R6): a filter reads the pixels it is given, so
 ///   `blur(A over B)` is not `blur(A) over blur(B)` and `bright(A over B)`
 ///   is not `bright(A) over bright(B)` wherever they overlap.
@@ -484,26 +496,14 @@ final class CutFrameCompositeGhost extends CutFrameCompositeRow {
 /// at the frame: hiding a row clipped to the folder must not change how
 /// the folder's members blend. And a MATTE, which cuts the same way: one
 /// picture ([isOnePicture]).
-bool folderNeedsCompositeBuffer({
+bool folderIsolates({
   required Cut cut,
   required Layer folder,
   required int frameIndex,
-}) {
-  if (folder.blendMode.isolatesGroup || isOnePicture(cut, folder)) {
-    return true;
-  }
-  if (resolveFolderEffectsAt(
-    folder: folder,
-    frameIndex: frameIndex,
-  ).isNotEmpty) {
-    return true;
-  }
-  return resolveFolderOpacityAt(
-        folder: folder,
-        frameIndex: frameIndex,
-      ) <
-      1.0;
-}
+}) =>
+    folder.blendMode.isolatesGroup ||
+    isOnePicture(cut, folder) ||
+    resolveFolderEffectsAt(folder: folder, frameIndex: frameIndex).isNotEmpty;
 
 /// Whether [layer] CLIPS TO THE LAYER BELOW (I-92): its own switch
 /// ([Layer.clipsToBelow]), on a row that can clip ([LayerKind.takesClipping]).
@@ -754,8 +754,8 @@ final class ClipPlacing<P> {
     }
     // ⚠️A base's list is never taken by an adjustment before what clips to
     // it joins: anything between the two clips too, and a folder among
-    // them buffers ([folderNeedsCompositeBuffer]) — so no adjustment's
-    // scope reaches out past it.
+    // them isolates ([folderIsolates]) — so no adjustment's scope reaches
+    // out past it.
     assert(
       identical(into, standing.bucket),
       'the list ${base.id} stands in was taken before ${row.id} joined it',
@@ -1539,27 +1539,113 @@ CutFrameCompositeRow? _resolveLayerNode(
   );
 }
 
-/// Lowers an ADJUSTMENT row into the tree being built (R6b): the node that
-/// wraps everything in its scope, and the bucket that node belongs to.
-/// Null when the row filters nothing — hidden, bypassed, no effects, mix 0,
-/// or simply nothing below it yet.
+/// The nodes a walk over a cut's rows gathers, bottom → top, in a list for
+/// each folder till the walk reaches the folder ([_layTree]) — null the
+/// cut's own.
 ///
 /// ★ The one-pass trick. A pass-through folder's members are re-parented
 /// only when the walk REACHES the folder row, which sits ABOVE them — so at
 /// the moment an adjustment inside that folder is visited, its siblings are
-/// still in the folder's own bucket while the rows below the folder sit in
+/// still in the folder's own list while the rows below the folder sit in
 /// the parent's. Both are "below" in the flattened stack the user sees, and
-/// [folderNeedsCompositeBuffer] is a pure function of the folder (it needs
-/// no children), so the walk can decide RIGHT HERE how far the scope
-/// reaches and take those buckets. Buckets are emptied as they are taken,
-/// so the rows that arrive after the adjustment land on top of the wrap,
+/// [folderIsolates] is a pure function of the folder (it needs no children),
+/// so the walk can decide RIGHT THERE how far the scope reaches and take
+/// those lists ([takeBelow]). They are emptied as they are taken, so the
+/// rows that arrive after the adjustment land on top of the wrap,
 /// unfiltered — exactly the picture the stack shows.
-({CompositeNode<CutFrameCompositeRow> node, LayerId? targetFolderId})?
+///
+/// ⚠️A folder that is MIXED with what lies below it needs that as it was
+/// too ([CompositePassing.without]): what is taken in it from past it stays
+/// there, and the folder is one whose list holds what lies below it
+/// ([close]).
+class _Gathered {
+  _Gathered(this.cut, this.frameIndex);
+
+  final Cut cut;
+  final int frameIndex;
+  final Map<LayerId?, List<CompositeNode<CutFrameCompositeRow>>> _lists = {};
+
+  /// The mixed folders whose lists hold what lies below them.
+  final Set<LayerId> _holdBelow = {};
+
+  /// [folderId]'s list.
+  List<CompositeNode<CutFrameCompositeRow>> of(LayerId? folderId) =>
+      _lists[folderId] ??= [];
+
+  /// What [folder] holds, the walk come to it, and whether what lies below
+  /// it is among that.
+  ({List<CompositeNode<CutFrameCompositeRow>> nodes, bool holdBelow}) close(
+    LayerId folder,
+  ) => (
+    nodes: _lists.remove(folder) ?? const [],
+    holdBelow: _holdBelow.contains(folder),
+  );
+
+  /// Everything below [row] in its scope, bottom → top, and the list the
+  /// node that is to stand for it all belongs to: [row]'s own, or that of
+  /// the outermost folder the scope reaches out of — but of no folder that
+  /// is mixed, which is mixed with it.
+  ({List<CompositeNode<CutFrameCompositeRow>> nodes, LayerId? into}) takeBelow(
+    Layer row,
+  ) {
+    // The lists in scope, INNERMOST first: this row's own, then outward
+    // through every pass-through ancestor, stopping at (and including) the
+    // first that isolates — its buffer is a picture of its own and nothing
+    // inside it reaches past. Reaching the top level with none isolating
+    // adds the top-level list.
+    final scope = <LayerId?>[];
+    // The mixed folders among them.
+    final mixed = <LayerId>[];
+    var isolated = false;
+    for (final folder in _stackOf(cut).folders.ancestryOf(row.folderId)) {
+      scope.add(folder.id);
+      if (folderIsolates(cut: cut, folder: folder, frameIndex: frameIndex)) {
+        isolated = true;
+        break;
+      }
+      if (folderNeedsCompositeBuffer(
+        cut: cut,
+        folder: folder,
+        frameIndex: frameIndex,
+      )) {
+        mixed.add(folder.id);
+        // Nothing past it is asked for: its list holds that.
+        if (_holdBelow.contains(folder.id)) {
+          break;
+        }
+      }
+    }
+    if (!isolated && !mixed.any(_holdBelow.contains)) {
+      scope.add(null);
+    }
+    final taken = mixed.isEmpty
+        ? scope.length
+        : scope.indexOf(mixed.first) + 1;
+    // Outermost list first: a folder's members are one contiguous run, so
+    // everything already gathered in an OUTER list sits below that run.
+    final nodes = [
+      for (final list in scope.skip(taken).toList().reversed)
+        ...?_lists[list],
+      for (final list in scope.take(taken).toList().reversed)
+        ...?_lists.remove(list),
+    ];
+    if (mixed.isNotEmpty && nodes.isNotEmpty) {
+      _holdBelow.add(mixed.first);
+    }
+    return (nodes: nodes, into: scope[taken - 1]);
+  }
+}
+
+/// Lowers an ADJUSTMENT row into the tree being built (R6b): the node that
+/// wraps everything in its scope ([_Gathered.takeBelow]), and the list that
+/// node belongs to. Null when the row filters nothing — hidden, bypassed, no
+/// effects, mix 0, or simply nothing below it yet.
+({CompositeNode<CutFrameCompositeRow> node, LayerId? into})?
 _adjustmentScopeNode({
   required Layer adjustment,
   required Cut cut,
   required int frameIndex,
-  required Map<LayerId?, List<CompositeNode<CutFrameCompositeRow>>> childrenOf,
+  required _Gathered gathered,
 }) {
   if (!adjustment.isVisible) {
     return null;
@@ -1582,51 +1668,26 @@ _adjustmentScopeNode({
     return null;
   }
 
-  // The buckets in scope, INNERMOST first: this row's own, then outward
-  // through every pass-through ancestor, stopping at (and including) the
-  // first that buffers — its buffer is a picture of its own and nothing
-  // inside it reaches past. Reaching the top level with none buffering
-  // adds the top-level bucket.
-  final scopeKeys = <LayerId?>[];
-  var stoppedAtBuffer = false;
-  for (final folder
-      in _stackOf(cut).folders.ancestryOf(adjustment.folderId)) {
-    scopeKeys.add(folder.id);
-    if (folderNeedsCompositeBuffer(
-      cut: cut,
-      folder: folder,
-      frameIndex: frameIndex,
-    )) {
-      stoppedAtBuffer = true;
-      break;
-    }
-  }
-  if (!stoppedAtBuffer) {
-    scopeKeys.add(null);
-  }
-
-  // Outermost bucket first: a folder's members are one contiguous run, so
-  // everything already gathered in an OUTER bucket sits below that run.
-  final children = <CompositeNode<CutFrameCompositeRow>>[
-    for (final key in scopeKeys.reversed) ...?childrenOf.remove(key),
-  ];
-  if (children.isEmpty) {
+  final (:nodes, :into) = gathered.takeBelow(adjustment);
+  if (nodes.isEmpty) {
     return null; // Nothing below to filter.
   }
   return (
     node: CompositeAdjustment<CutFrameCompositeRow>(
-      children: List.unmodifiable(children),
+      children: List.unmodifiable(nodes),
       effects: effects,
       mix: mix,
     ),
-    targetFolderId: scopeKeys.last,
+    into: into,
   );
 }
 
 /// The cut's picture at [frameIndex] as a TREE, bottom → top: every
-/// visible entry, with each BUFFERING folder's members wrapped in a
+/// visible entry, with each ISOLATING folder's members wrapped in a
 /// [CompositeGroup] so the folder's opacity and blend apply
-/// ONCE to their composed buffer (R27 #29), each ADJUSTMENT row's
+/// ONCE to their composed buffer (R27 #29), those of one that passes them
+/// through at less than its whole strength in a [CompositePassing], each
+/// ADJUSTMENT row's
 /// scope wrapped in a [CompositeAdjustment] (R6b), each row that clips to
 /// the layer below gathered with what it clips to into a [CompositeClip]
 /// (I-92), and each row in an advanced blend composed over its scope
@@ -1762,17 +1823,15 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
           liveLayerId: besides.live,
         ),
       };
-  // folder id (null = top level) → the nodes gathered under it so far.
-  final childrenOf = <LayerId?, List<CompositeNode<CutFrameCompositeRow>>>{};
+  final gathered = _Gathered(cut, frameIndex);
   void addTo(LayerId? folderId, CompositeNode<CutFrameCompositeRow> node) =>
-      (childrenOf[folderId] ??= <CompositeNode<CutFrameCompositeRow>>[])
-          .add(node);
+      gathered.of(folderId).add(node);
   final clips = ClipPlacing<CutFrameCompositeRow>(
     blendOf: (row) => row.blendMode,
     asClipBase: _asClipBase,
   );
   void place(Layer row, CompositeNode<CutFrameCompositeRow> node) =>
-      clips.place(cut, row, node, into: childrenOf[row.folderId] ??= []);
+      clips.place(cut, row, node, into: gathered.of(row.folderId));
   // Cut by its matte before the clip law places it, so what clips to it is
   // cut by what is left of it.
   void placeCut(Layer row, CompositeNode<CutFrameCompositeRow> node) => place(
@@ -1789,16 +1848,16 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
         adjustment: layer,
         cut: cut,
         frameIndex: frameIndex,
-        childrenOf: childrenOf,
+        gathered: gathered,
       );
       if (wrapped != null) {
-        addTo(wrapped.targetFolderId, wrapped.node);
+        addTo(wrapped.into, wrapped.node);
       }
       continue;
     }
     if (layer.kind.groupsLayers) {
-      final children = childrenOf.remove(layer.id);
-      if (children == null || children.isEmpty) {
+      final (nodes: children, :holdBelow) = gathered.close(layer.id);
+      if (children.isEmpty) {
         continue;
       }
       if (!layer.isVisible) {
@@ -1811,17 +1870,31 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
       if (opacity <= 0) {
         continue;
       }
-      if (!folderNeedsCompositeBuffer(
+      if (!folderIsolates(
         cut: cut,
         folder: layer,
         frameIndex: frameIndex,
       )) {
-        // 통과, fully opaque: the folder is pure structure. Its members
+        // 통과: fully opaque, the folder is pure structure. Its members
         // belong to the parent exactly as if it were not there — no
-        // buffer, no node, no cost. (Nothing clips to it, nor does it
-        // clip: either would have buffered it.)
-        for (final child in children) {
-          addTo(layer.folderId, child);
+        // buffer, no node, no cost. At any less they are mixed with what
+        // lies below. (Nothing clips to it, nor does it clip: either would
+        // have isolated it.)
+        if (holdBelow) {
+          final (nodes: below, :into) = gathered.takeBelow(layer);
+          addTo(
+            into,
+            CompositePassing<CutFrameCompositeRow>(
+              members: List.unmodifiable(children),
+              opacity: opacity,
+              without: List.unmodifiable(below),
+            ),
+          );
+        } else {
+          passedThrough(
+            children,
+            opacity,
+          ).forEach(gathered.of(layer.folderId).add);
         }
         continue;
       }
@@ -1830,8 +1903,8 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
         CompositeGroup<CutFrameCompositeRow>(
           children: List.unmodifiable(children),
           opacity: opacity,
-          // A translucent PASS-THROUGH folder buffers for the opacity
-          // alone; the buffer itself blends plainly.
+          // A PASS-THROUGH folder that isolates for its chain, or a clip,
+          // blends plainly.
           blendMode: layer.blendMode.isolatesGroup
               ? layer.blendMode
               : LayerBlendMode.normal,
@@ -1904,7 +1977,7 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
   // doc says why) — and the rows a chain reads beside it, once that is.
   return _readingTheirRows(
     composeOverTheirBackdrops(
-      childrenOf[null] ?? const <CompositeNode<CutFrameCompositeRow>>[],
+      gathered.of(null),
       blendOf: (row) => row.blendMode,
       paintedNormal: (row) => row.paintedNormal(),
     ),
@@ -2167,6 +2240,13 @@ bool _laidAlike(
           // A row's one picture lies where what it holds does.
           listEquals(was.effects, now.effects) &&
           _laidAlike(was.children, now.children),
+    // A row's own nodes lie over the rows below it, never hold them
+    // ([CompositePassing.without]).
+    (
+      final CompositePassing<CutFrameCompositeRow> was,
+      final CompositePassing<CutFrameCompositeRow> now,
+    ) =>
+      was.opacity == now.opacity && _laidAlike(was.members, now.members),
     _ => false,
   },
 );
@@ -2265,19 +2345,16 @@ CelLaid<CutFrameCompositeRow>? _celLaid(
 
 /// Whether the layers of the cel [layer] shows in [cut] at [frameIndex] lie
 /// among the rows, each by its own blend — nothing the row or the cel is
-/// laid with makes one picture of them first ([paintsEachAlike], [CelLaid]).
+/// laid with makes one picture of them first ([passesThrough], [CelLaid]).
+/// Their strengths do not: at any they are mixed with what lies below.
 bool celPassesAt(Cut cut, Layer layer, int frameIndex) {
   final cel = resolveExposedFrameAt(layer, frameIndex);
   return cel != null &&
       !cel.layers.isPlain &&
-      cel.layers.laying.opacity >= 1 &&
       cel.layers.laying.blendMode == LayerBlendMode.normal &&
       cel.layers.laying.layerColor == null &&
-      paintsEachAlike((
-        opacity: resolveLayerEffectiveOpacityAt(
-          layer: layer,
-          frameIndex: frameIndex,
-        ),
+      passesThrough((
+        opacity: 1,
         blendMode: layer.blendMode,
         effects: rowEffectsAt(cut, layer, frameIndex),
         tint: null,

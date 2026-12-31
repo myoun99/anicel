@@ -515,6 +515,40 @@ fn clips() -> Scene {
     }
 }
 
+/// A row under two folders that pass their rows through at less than their
+/// whole strength, one in the other: what they hold blends with all that
+/// lies below, and each is mixed with that; and a row after them.
+fn passing() -> Scene {
+    let mut pool = Pool::default();
+    let sets = vec![
+        pool.set(31, (0, 0), (2, 2), |_, _| Some(0)),
+        pool.set(32, (0, 0), (2, 1), |_, _| Some(1)),
+        pool.set(33, (0, 0), (2, 2), |_, _| Some(2)),
+        pool.set(34, (0, 0), (1, 2), |_, _| Some(3)),
+        pool.set(35, (1, 0), (1, 1), |_, _| Some(4)),
+    ];
+    Scene {
+        chains: Vec::new(),
+        pool,
+        sets,
+        keys: Vec::new(),
+        matrices: Vec::new(),
+        steps: vec![
+            row(0, (0, 0), WHOLE, NORMAL),
+            Step::OpenCopy,
+            row(1, (5, 7), 50000, MULTIPLY),
+            Step::OpenCopy,
+            row(2, (-9, 4), WHOLE, SCREEN),
+            row(3, (64, 0), 60000, NORMAL),
+            Step::CloseMixed { share: 20000 },
+            row(3, (0, 0), WHOLE, OVERLAY),
+            Step::CloseMixed { share: 45000 },
+            row(4, (-3, 100), WHOLE, LINEAR_BURN),
+        ],
+        tiles: vec![(0, 0), (1, 0), (0, 1), (1, 1)],
+    }
+}
+
 /// A folder over six pages and a row on a seventh — the plan a small
 /// device must cut inside the folder (관제 13:2x: a folder that spans pages
 /// is among the cases).
@@ -840,11 +874,12 @@ fn chained_rows() -> Scene {
     }
 }
 
-fn scenes() -> [(&'static str, Scene); 9] {
+fn scenes() -> [(&'static str, Scene); 10] {
     [
         ("rows", rows()),
         ("folders", folders()),
         ("clips", clips()),
+        ("passing", passing()),
         ("spanning", spanning()),
         ("posed", posed()),
         ("keyed", keyed_rows()),
@@ -1280,6 +1315,63 @@ fn a_clipped_multiply_reads_the_base_made_opaque() {
     assert_eq!(pixel_at(&plain, &[(0, 0)], 1, 1), [0, 0, 0, 0]);
 }
 
+/// `held` in multiply over `below`, each everywhere, in a folder that passes
+/// it through at `share` of its whole strength.
+fn passed(below: u32, held: u32, share: u32) -> Scene {
+    let mut pool = Pool::default();
+    let sets = vec![
+        pool.drawn(move |_, _| below, (0, 0), (1, 1), |_, _| Some(0)),
+        pool.drawn(move |x, _| if x < TILE as i32 / 2 { 0 } else { held }, (0, 0), (1, 1), |_, _| Some(1)),
+    ];
+    let steps = vec![
+        row(0, (0, 0), WHOLE, NORMAL),
+        Step::OpenCopy,
+        row(1, (0, 0), WHOLE, MULTIPLY),
+        Step::CloseMixed { share },
+    ];
+    Scene { chains: Vec::new(), pool, sets, keys: Vec::new(), matrices: Vec::new(), steps, tiles: vec![(0, 0)] }
+}
+
+// What a passing folder holds blends with what lies below it at any
+// strength, and that is mixed with what lay there: a blue of 60 · 60 · 255 in
+// multiply over a grey of 180 is 42 · 42 · 180 whole, and by hand
+// 180 − share · (180 − 42.35): 63 at 85 of 100 and 111 at half, the blue 180
+// throughout. Clip Studio's own at the three (검증/서피스, 2026-12-31): 42,
+// 62 and 111. ↩️One picture first, it was laid in normal: 78 · 78 · 244 and
+// 120 · 120 · 218.
+#[test]
+fn a_passing_folder_mixes_what_it_holds_with_what_lies_below() {
+    let at = |percent: u32| {
+        let out = widest(&passed(0xffb4_b4b4, 0xffff_3c3c, percent * WHOLE / 100));
+        [10, 100].map(|x| pixel_at(&out, &[(0, 0)], x, 50))
+    };
+    let grey = [180, 180, 180, 255];
+    for (percent, left) in [(100, 42), (99, 44), (85, 63), (50, 111), (0, 180)] {
+        assert_eq!(at(percent), [grey, [left, left, 180, 255]], "{percent} of 100");
+    }
+}
+
+// Mixed, not laid over: what is half there stays half there where the
+// folder holds nothing, its colour to the byte; a row whole over nothing
+// comes out as strong as the folder is; and over a grey half there it is by
+// its own part of the two, premultiplied — at half, alpha (128 + 255) / 2,
+// and of that 64 the grey's 200 and 127.5 the red's.
+#[test]
+fn a_mixed_folder_fades_nothing_that_lies_below_it() {
+    let at = |below, held, share| {
+        let out = widest(&passed(below, held, share));
+        [10, 100].map(|x| pixel_at(&out, &[(0, 0)], x, 50))
+    };
+    for share in [1, 20000, 32768, 65534] {
+        assert_eq!(at(0x80c8_5a11, 0, share), [[0x11, 0x5a, 0xc8, 0x80]; 2], "{share}");
+    }
+    assert_eq!(at(0, 0xff00_00ff, 32768), [[0; 4], [255, 0, 0, 128]]);
+    // A red in multiply over that grey, where the grey is not: the red's own,
+    // and where it is, 200 · 1 and none — by their halves.
+    let [_, mixed] = at(0x80c8_c8c8, 0xff00_00ff, 32768);
+    assert_eq!(mixed, [218, 67, 67, 192]);
+}
+
 /// Colour `cut` everywhere, cut by the matte [`half_base`] at `alpha`
 /// draws — nothing on the left half, the grey on the right —, read so.
 fn matted(cut: u32, alpha: u32, luminance: bool, inverted: bool) -> Scene {
@@ -1361,6 +1453,19 @@ fn a_plan_with_a_matte_alone_takes_a_pass_with_one() {
     let without = Compiled { matted: false, ..own };
     composite.passes.put(own, compile(rig.engine, (&composite.pages, &composite.onto), without));
     assert!(widest_on(&rig, &scene) != by_the_full, "what no plan with a matte is put through");
+}
+
+// So does a plan with a folder mixed with what it was opened on.
+#[test]
+fn a_plan_with_a_mixed_folder_takes_a_pass_with_one() {
+    let rig = Rig::new();
+    let scene = passed(0xffb4_b4b4, 0xffff_3c3c, WHOLE / 2);
+    let by_the_full = widest_on(&rig, &scene);
+    rig.composite.settle();
+    let asked = rig.composite.passes.asked_by_plans();
+    let [own] = asked[..] else { panic!("one pass asked for: {asked:?}") };
+    assert!(own.matted, "{own:?}");
+    assert!(widest_on(&rig, &scene) == by_the_full, "the same bytes by its own pass");
 }
 
 /// `pixel` over `size` from canvas (0, 0), as R1's own harness takes a

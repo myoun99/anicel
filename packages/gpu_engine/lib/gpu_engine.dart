@@ -4593,6 +4593,10 @@ class GpuPlan implements _OfAnEngine, Finalizable {
   /// made whole: a clip's scope whose rows blend with the base.
   void open({bool opaque = false}) => rust.planOpen(_plan, opaque);
 
+  /// Opens a buffer holding the one under it as it is — a passing folder's,
+  /// whose rows blend with what lies below it ([closeMixed]).
+  void openCopy() => rust.planOpenCopy(_plan);
+
   /// Closes the open buffer onto the one under it at [opacity] in [mode],
   /// through effect chain [chain] if any — an adjustment's mix its last op
   /// ([chainMix]) — then colour matrix [matrix] if any.
@@ -4652,6 +4656,11 @@ class GpuPlan implements _OfAnEngine, Finalizable {
   /// at what that leaves of whole.
   void closeMatte({required bool luminance, required bool inverted}) =>
       rust.planCloseMatte(_plan, luminance, inverted);
+
+  /// Closes the open buffer in place of the one under it at [share] of
+  /// 65535: what is left is that much of what closes and the rest of what
+  /// lay there — no fade, no one laid over the other.
+  void closeMixed(int share) => rust.planCloseMixed(_plan, share);
 
   /// Lays [colour] — straight RGBA8, A<<24|B<<16|G<<8|R — over the canvas
   /// pixels [[left], [top], [right], [bottom]) in normal.

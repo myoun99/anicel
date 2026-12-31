@@ -33,7 +33,12 @@ RowPaint paintedThrough(List<ResolvedLayerEffect> effects) => (
 /// Whether what [paint] lays on several pictures at once is what it lays on
 /// each: they need not be one picture first.
 bool paintsEachAlike(RowPaint paint) =>
-    paint.opacity >= 1 &&
+    paint.opacity >= 1 && passesThrough(paint);
+
+/// Whether several pictures laid by [paint] lie among the rows, each by its
+/// own blend, as a pass-through folder's do — it lays nothing over them but
+/// its strength, which mixes them with what lies below (`passedThrough`).
+bool passesThrough(RowPaint paint) =>
     paint.blendMode == LayerBlendMode.normal &&
     paint.effects.isEmpty &&
     paint.tint == null;

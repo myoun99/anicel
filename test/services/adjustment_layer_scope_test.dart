@@ -94,6 +94,7 @@ void main() {
       case CompositeLeaf(payload: CutFrameCompositeGhost(:final layer)):
         return [layer.id.value];
       case CompositeGroup<CutFrameCompositeRow>(:final children):
+      case CompositePassing<CutFrameCompositeRow>(:final children):
       case CompositeAdjustment<CutFrameCompositeRow>(:final children):
       case CompositeBackdropBlend<CutFrameCompositeRow>(:final children):
       case CompositeClip<CutFrameCompositeRow>(:final children):
@@ -215,17 +216,51 @@ void main() {
       expect(idsUnder(group), ['m1', 'm2']);
     });
 
-    test('a translucent folder buffers, so it stops the leak too', () {
+    test('a translucent folder passes it out too, and is mixed with what lay '
+        'below it as it was', () {
       final tree = treeOf(
         cut([
           drawing('a'),
           drawing('m1', folder: 'f'),
           adjustment('fx', folder: 'f'),
+          drawing('m2', folder: 'f'),
           folderRow('f', opacity: 0.5),
+          drawing('b'),
         ]),
       );
-      final group = tree.last as CompositeGroup<CutFrameCompositeRow>;
-      expect(idsUnder(group.children.single), ['m1']);
+      final [mixed, above] = tree;
+      final passing = mixed as CompositePassing<CutFrameCompositeRow>;
+      expect(
+        idsUnder(passing.members.first as CompositeAdjustment<
+          CutFrameCompositeRow
+        >),
+        ['a', 'm1'],
+      );
+      expect(idsUnder(passing), ['a', 'm1', 'm2']);
+      expect([for (final node in passing.without!) ...idsUnder(node)], ['a']);
+      expect(idsUnder(above), ['b']);
+    });
+
+    test('and one in another, each with what lies below it', () {
+      final tree = treeOf(
+        cut([
+          drawing('a'),
+          drawing('b', folder: 'f2'),
+          drawing('c', folder: 'f1'),
+          adjustment('fx', folder: 'f1'),
+          folderRow('f1', parent: 'f2', opacity: 0.5),
+          folderRow('f2', opacity: 0.5),
+        ]),
+      );
+      List<String> below(CompositePassing<CutFrameCompositeRow> passing) => [
+        for (final node in passing.without!) ...idsUnder(node),
+      ];
+      final outer = tree.single as CompositePassing<CutFrameCompositeRow>;
+      final inner =
+          outer.members.single as CompositePassing<CutFrameCompositeRow>;
+      expect(below(outer), ['a']);
+      expect(below(inner), ['a', 'b']);
+      expect(idsUnder(inner), ['a', 'b', 'c']);
     });
 
     test('nested pass-through folders leak all the way out', () {
@@ -280,6 +315,19 @@ void main() {
         treeOf(cut([drawing('a'), adjustment('fx', amount: 0)])).single,
         isA<CompositeLeaf<CutFrameCompositeRow>>(),
       );
+    });
+
+    test('nor where nothing lies below it, in a folder that is mixed', () {
+      final tree = treeOf(
+        cut([
+          adjustment('fx', folder: 'f'),
+          drawing('m1', folder: 'f'),
+          folderRow('f', opacity: 0.5),
+        ]),
+      );
+      final passing = tree.single as CompositePassing<CutFrameCompositeRow>;
+      expect(passing.members.single, isA<CompositeLeaf<CutFrameCompositeRow>>());
+      expect(passing.without, isNull);
     });
 
     test('a DISABLED effect bypasses it — the row switch writes that', () {
@@ -361,6 +409,34 @@ void main() {
       expect(
         signatureOf(base),
         isNot(signatureOf(cut([drawing('a'), adjustment('fx'), drawing('b')]))),
+      );
+    });
+
+    test('a mixed folder says its rows, its strength and what lay below it',
+        () {
+      CutFrameCompositeSignature mixed({
+        double opacity = 0.5,
+        String member = 'm1',
+        bool reaches = false,
+      }) => signatureOf(
+        cut([
+          drawing('a'),
+          drawing(member, folder: 'f'),
+          if (reaches) adjustment('fx', folder: 'f'),
+          folderRow('f', opacity: opacity),
+        ]),
+      );
+      final base = mixed();
+      expect(mixed(), base);
+      expect(mixed(opacity: 0.6), isNot(base));
+      expect(mixed(member: 'm2'), isNot(base));
+      expect(mixed(reaches: true), mixed(reaches: true));
+      expect(mixed(reaches: true), isNot(base));
+      expect(mixed(reaches: true, opacity: 0.6), isNot(mixed(reaches: true)));
+      expect(
+        [for (final row in mixed(reaches: true).layers) row.layerId.value],
+        ['a', 'm1'],
+        reason: 'what lies below it is among its rows, and is no second row',
       );
     });
 

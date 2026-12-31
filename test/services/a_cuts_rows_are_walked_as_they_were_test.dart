@@ -82,6 +82,12 @@ void main() {
               const LayerId('read too'): [row('read too')],
             },
           ),
+          // Its rows alone: they hold what lies below it.
+          6 => CompositePassing(
+            members: [row('beside $kind'), inside],
+            opacity: 0.5,
+            without: [row('beside $kind')],
+          ),
           _ => CompositeGroup(
             children: [
               inside,
@@ -99,7 +105,7 @@ void main() {
             blendMode: LayerBlendMode.normal,
           ),
         };
-    const kinds = 7;
+    const kinds = 8;
     expectAsItWas([row('alone')]);
     for (var outer = 0; outer < kinds; outer += 1) {
       for (var inner = 0; inner < kinds; inner += 1) {

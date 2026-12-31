@@ -503,6 +503,18 @@ pub unsafe extern "C" fn gpu_engine_plan_open(plan: *mut Planned, opaque: bool) 
     plan.adds().steps.push(if opaque { Step::OpenOpaque } else { Step::Open });
 }
 
+/// Opens a buffer holding the one under it as it is ([`Step::OpenCopy`]): a
+/// passing folder's, closed by [`gpu_engine_plan_close_mixed`].
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_open_copy(plan: *mut Planned) {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    plan.adds().steps.push(Step::OpenCopy);
+}
+
 /// Closes the open buffer onto the one under it at `opacity` in `mode`,
 /// through effect chain `chain` if not -1 — an adjustment's mix its last
 /// op ([`gpu_engine_plan_chain_mix`]) — then colour matrix `matrix` if not
@@ -605,6 +617,18 @@ pub unsafe extern "C" fn gpu_engine_plan_close_matte(
     // SAFETY: see the function's contract.
     let plan = unsafe { &mut *plan };
     plan.adds().steps.push(Step::CloseMatte { luminance, inverted });
+}
+
+/// Closes the open buffer in place of the one under it at `share` of 65535
+/// ([`Step::CloseMixed`]).
+///
+/// # Safety
+/// `plan` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_plan_close_mixed(plan: *mut Planned, share: u32) {
+    // SAFETY: see the function's contract.
+    let plan = unsafe { &mut *plan };
+    plan.adds().steps.push(Step::CloseMixed { share });
 }
 
 /// Lays `colour` — straight RGBA8, A<<24|B<<16|G<<8|R — over the canvas

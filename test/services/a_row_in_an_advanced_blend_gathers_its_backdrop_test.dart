@@ -239,6 +239,69 @@ void main() {
       );
       expect(nodes.last, isA<CompositeLeaf<String>>());
     });
+
+    test('under what a folder is mixed with, and under what it holds of '
+        'that', () {
+      const below = CompositeLeaf('a');
+      const mixed = CompositePassing<String>(
+        members: [
+          CompositeAdjustment(children: [below], effects: [], mix: 1),
+        ],
+        opacity: 0.5,
+        without: [below],
+      );
+      final [node, over] = onUnderlay<String>(
+        const [mixed, CompositeLeaf('b')],
+        'paper',
+      );
+      final passing = node as CompositePassing<String>;
+      expect(_leavesInOrder(passing.members), ['paper', 'a']);
+      expect(_leavesInOrder(passing.without!), ['paper', 'a']);
+      expect(passing.opacity, 0.5);
+      expect(over, isA<CompositeLeaf<String>>());
+
+      // One whose rows lie over what its list holds lies over it too.
+      const alone = CompositePassing<String>(members: [below], opacity: 0.5);
+      expect(_leavesInOrder(onUnderlay<String>(const [alone], 'paper')), [
+        'paper',
+        'a',
+      ]);
+    });
+  });
+
+  test('in a folder that is mixed, and in what lies below it, each row over '
+      'what lies there', () {
+    CompositeLeaf<LayerBlendMode> row(LayerBlendMode blend) =>
+        CompositeLeaf(blend);
+    final below = [row(LayerBlendMode.normal), row(LayerBlendMode.multiply)];
+    final [node] = composeOverTheirBackdrops<LayerBlendMode>(
+      [
+        CompositePassing(
+          members: [
+            CompositeAdjustment(children: below, effects: const [], mix: 1),
+            row(LayerBlendMode.screen),
+          ],
+          opacity: 0.5,
+          without: below,
+        ),
+      ],
+      blendOf: (blend) => blend,
+      paintedNormal: (_) => LayerBlendMode.normal,
+    );
+    final passing = node as CompositePassing<LayerBlendMode>;
+    final screened =
+        passing.members.single as CompositeBackdropBlend<LayerBlendMode>;
+    expect(screened.blendMode, LayerBlendMode.screen);
+    for (final list in [
+      (screened.backdrop.single as CompositeAdjustment<LayerBlendMode>)
+          .children,
+      passing.without!,
+    ]) {
+      expect(
+        (list.single as CompositeBackdropBlend<LayerBlendMode>).blendMode,
+        LayerBlendMode.multiply,
+      );
+    }
   });
 }
 

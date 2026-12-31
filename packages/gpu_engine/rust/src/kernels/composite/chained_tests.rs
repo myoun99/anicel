@@ -854,6 +854,12 @@ fn a_buffer_closed_where_it_is_is_walked_where_it_lays_something() {
         [everywhere.clone(), first.clone(), first.clone(), first.clone(), first.clone(), first.clone()],
         "a buffer in it is nothing where its rows are dead",
     );
+    let inner = [Step::OpenCopy, float, Step::CloseMixed { share: 30000 }];
+    assert_eq!(
+        walked(&[&[base, Step::Open][..], &inner, &[closed(None)]].concat(), 3),
+        [everywhere.clone(), first.clone(), first.clone(), first.clone(), first.clone(), first.clone()],
+        "and so is one mixed with what it was opened on",
+    );
     // A page a pass: the float's page starts a second pass inside it.
     assert_eq!(
         walked(&[base, Step::Open, float, closed(None)], 1),

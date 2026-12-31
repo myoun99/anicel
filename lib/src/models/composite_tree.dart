@@ -40,9 +40,10 @@ final class CompositeLeaf<L> extends CompositeNode<L> {
 /// overlapping members inside a multiply folder read as one picture
 /// instead of darkening where they cross.
 ///
-/// Only a folder that NEEDS a buffer becomes one of these
-/// ([folderNeedsCompositeBuffer]); a plain pass-through folder leaves no
-/// node at all and its members sit directly in the parent's list.
+/// Only a folder that is a picture of its own becomes one of these
+/// ([folderIsolates]); a plain pass-through folder leaves no node at all and
+/// its members sit directly in the parent's list, and one at less than its
+/// whole strength is mixed ([CompositePassing]).
 final class CompositeGroup<L> extends CompositeNode<L> {
   const CompositeGroup({
     required this.children,
@@ -65,7 +66,7 @@ final class CompositeGroup<L> extends CompositeNode<L> {
 
   /// The FOLDER's effect chain sampled at this frame (R6), applied ONCE to
   /// the composed buffer — which is the whole reason effects force a folder
-  /// to buffer ([folderNeedsCompositeBuffer]): a blur over the group is not
+  /// to buffer ([folderIsolates]): a blur over the group is not
   /// the same picture as a blur over each member.
   final List<ResolvedLayerEffect> effects;
 
@@ -99,6 +100,57 @@ final class CompositeGroup<L> extends CompositeNode<L> {
   );
 }
 
+/// A PASS-THROUGH FOLDER AT LESS THAN ITS WHOLE STRENGTH: [members] laid
+/// over what lies below the folder, each by its own blend, as if there were
+/// no folder — and that MIXED at [opacity] with what lay there before, as an
+/// adjustment is with its scope ([CompositeAdjustment.mix]).
+///
+/// 📐PDF 32000-1 11.4's non-isolated group in Normal, Photoshop's and Clip
+/// Studio's pass-through. 🔬Clip Studio's own (검증/서피스, 2026-12-31): a
+/// blue in multiply over a grey of 180 in such a folder at 100, 85 and 50 is
+/// 42, 62 and 111, by this 42, 63 and 111. ↩️It was one picture first, laid
+/// in normal ([CompositeGroup]): 42, 78 and 120, the blue as if nothing lay
+/// below it, so at 99 of 100 the colour jumped.
+///
+/// Whatever passes several pictures through is this ([passedThrough]): a
+/// folder of rows, a cel's folder, a cel, and a row whose cel has layers.
+final class CompositePassing<L> extends CompositeNode<L> {
+  const CompositePassing({
+    required this.members,
+    required this.opacity,
+    this.without,
+  });
+
+  /// Bottom → top, over what the list this stands in holds before it — or,
+  /// where [without] is named, that among them already.
+  final List<CompositeNode<L>> members;
+
+  /// The folder's strength, 0…1.
+  final double opacity;
+
+  /// What lies below the folder in its scope, where [members] hold that
+  /// too: an adjustment among them takes all below it, and a folder that
+  /// passes its members through does not stop it. This then stands for the
+  /// whole scope, as an adjustment does: at the bottom of its list. Null
+  /// everywhere else.
+  final List<CompositeNode<L>>? without;
+
+  /// ⛔Not [without]: [members] hold what it lays, so a walk over every row
+  /// ([preorderNodes]) meets each once.
+  @override
+  List<CompositeNode<L>> get children => members;
+}
+
+/// THE PASSING LAW: [laid] as what holds them passes them through at
+/// [opacity] — themselves at its whole strength, one node that mixes them
+/// with what lies below at any less ([CompositePassing]).
+List<CompositeNode<L>> passedThrough<L>(
+  List<CompositeNode<L>> laid,
+  double opacity,
+) => laid.isEmpty || opacity >= 1
+    ? laid
+    : [CompositePassing<L>(members: frozenList(laid), opacity: opacity)];
+
 /// An ADJUSTMENT layer's SCOPE (R6b): everything composited below the row,
 /// composed into one buffer so the row's [effects] can filter it as the
 /// single picture it is.
@@ -106,9 +158,10 @@ final class CompositeGroup<L> extends CompositeNode<L> {
 /// The scope is decided by the folder rules Photoshop and CSP already
 /// taught the stack (§6-z3): the walk collects every sibling below the
 /// adjustment, keeps going OUT through pass-through folders (통과 — the
-/// adjustment leaks past them, filtering what lies below the folder too)
-/// and stops at the first BUFFERING one, whose buffer is a picture of its
-/// own that nothing inside it can reach past.
+/// adjustment leaks past them, filtering what lies below the folder too, at
+/// the folder's own strength: [CompositePassing.without]) and stops at the
+/// first ISOLATING one, whose buffer is a picture of its own that nothing
+/// inside it can reach past.
 ///
 /// [mix] is the row's opacity, and it means MIX, not fade: 0.5 is a
 /// half-strength grade, never a half-transparent stack. See
@@ -366,6 +419,7 @@ CompositeNode<L> clippedOnto<L>(
         CompositeLeaf<L>(:final payload) => blendOf(payload),
         CompositeGroup<L>(:final blendMode) ||
         CompositeMatte<L>(:final blendMode) => blendMode,
+        CompositePassing<L>() ||
         CompositeAdjustment<L>() ||
         CompositeBackdropBlend<L>() ||
         CompositeClip<L>() ||
@@ -467,6 +521,7 @@ _asBase<L>(
     opacity: opacity,
     blendMode: blendMode,
   ),
+  CompositePassing<L>() ||
   CompositeAdjustment<L>() ||
   CompositeBackdropBlend<L>() ||
   CompositeClip<L>() ||
@@ -483,9 +538,11 @@ _asBase<L>(
 ///
 /// ★A LIST IS A SCOPE — the one an adjustment row reads
 /// ([CompositeAdjustment]): a pass-through folder leaves no node, so its
-/// members already stand among what lies below the folder, and a
-/// buffering folder's members are a list of their own that nothing inside
-/// reaches past. So "below it in its scope" is "before it in its list".
+/// members already stand among what lies below the folder, and an
+/// isolating folder's members are a list of their own that nothing inside
+/// reaches past. So "below it in its scope" is "before it in its list" —
+/// and before that, for a member of a folder that is mixed, what that lies
+/// over, which its members are laid on ([CompositePassing]).
 ///
 /// [blendOf] and [paintedNormal] ask a route's own row its blend and for
 /// the same row painting normal — what a [CompositeBackdropBlend]'s source
@@ -523,6 +580,17 @@ List<CompositeNode<L>> _composeOverTheirBackdrops<L>(
       CompositeGroup<L>(:final children, :final blendMode) => (
         node.over(frozenList(scopeOf(children))),
         blendMode,
+      ),
+      CompositePassing<L>(:final members, :final opacity, :final without) => (
+        CompositePassing<L>(
+          members: frozenList(scopeOf(members)),
+          opacity: opacity,
+          without: switch (without) {
+            final below? => frozenList(scopeOf(below)),
+            null => null,
+          },
+        ),
+        null,
       ),
       CompositeAdjustment<L>(:final children, :final effects, :final mix) => (
         CompositeAdjustment<L>(
@@ -623,7 +691,9 @@ List<CompositeNode<L>> _composeOverTheirBackdrops<L>(
 ///
 /// A blend only ever sits at the bottom of its list
 /// ([composeOverTheirBackdrops] gathers everything below it into it), so
-/// the bottom is the only place this looks.
+/// the bottom is the only place this looks. So does a folder that is mixed
+/// with what it stands for ([CompositePassing.without]), whose two pictures
+/// both lie on it.
 List<CompositeNode<L>> onUnderlay<L>(
   List<CompositeNode<L>> nodes,
   L underlay,
@@ -638,6 +708,19 @@ List<CompositeNode<L>> onUnderlay<L>(
         backdrop: frozenList(onUnderlay(backdrop, underlay)),
         source: source,
         blendMode: blendMode,
+      ),
+      ...nodes.skip(1),
+    ],
+  CompositePassing<L>(
+    :final members,
+    :final opacity,
+    without: final below?,
+  ) =>
+    [
+      CompositePassing<L>(
+        members: frozenList(onUnderlay(members, underlay)),
+        opacity: opacity,
+        without: frozenList(onUnderlay(below, underlay)),
       ),
       ...nodes.skip(1),
     ],
@@ -714,6 +797,17 @@ List<CompositeNode<L>> withTheRowsTheyRead<L>(
         effects,
         null,
       ),
+    CompositePassing<L>(:final members, :final opacity, :final without) =>
+      switch ((layEach(members), without == null ? null : layEach(without))) {
+        (final held, final below)
+            when identical(held, members) && identical(below, without) =>
+          node,
+        (final held, final below) => CompositePassing<L>(
+          members: held,
+          opacity: opacity,
+          without: below,
+        ),
+      },
     CompositeAdjustment<L>(:final children, :final effects, :final mix) =>
       reading(
         switch (layEach(children)) {
@@ -882,6 +976,23 @@ class _Fold<L, M> {
               effects: chains(effects),
               tint: tint,
               placement: placement,
+            ),
+          );
+        case CompositePassing<L>(
+          :final members,
+          :final opacity,
+          :final without,
+        ):
+          final mapped = fold(members);
+          if (mapped.isEmpty) {
+            continue;
+          }
+          stands(
+            node,
+            CompositePassing<M>(
+              members: frozenList(mapped),
+              opacity: opacity,
+              without: without == null ? null : frozenList(fold(without)),
             ),
           );
         case CompositeAdjustment<L>(

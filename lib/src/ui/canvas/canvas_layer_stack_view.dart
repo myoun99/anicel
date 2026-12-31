@@ -1304,6 +1304,8 @@ final class _FrameRows {
       // A blend composes pixel by pixel: a dab moves the composite where it
       // lands and nowhere else, so only what the row passes through decides.
       case CompositeBackdropBlend():
+      // So does a mix.
+      case CompositePassing():
       // So does a clip: the base's alpha cuts pixel by pixel, and the base
       // made opaque is the base's own pixels. And a matte, which cuts so too.
       case CompositeClip():
@@ -1372,6 +1374,7 @@ final class _FrameRows {
     CompositeAdjustment(:final effects) => _spreadBy(effects, at, paper),
     // Only a row, a folder or an adjustment reads rows.
     CompositeLeaf() ||
+    CompositePassing() ||
     CompositeBackdropBlend() ||
     CompositeClip() ||
     CompositeMatte() ||

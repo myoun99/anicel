@@ -26,12 +26,12 @@ bool celEyeShutOver(CelLayers layers, CelNodePlace at) => [
 /// What a cel of more than one plain layer shows ([Frame.layers]), laid as
 /// nodes of a route's tree.
 ///
-/// 🚨A CEL PASSES THROUGH: laid by a row with no strength, blend or chain
-/// of its own, its layers stand among the rows, and a multiply in it
-/// darkens what lies below the cel (유저 2026-12-29, card
-/// a-cel-holds-layers-of-its-own). By any other row they are one picture
-/// first ([asOne]) — a pass-through folder's law
-/// (`folderNeedsCompositeBuffer`), asked of the row.
+/// 🚨A CEL PASSES THROUGH: laid by a row with no blend or chain of its own,
+/// its layers stand among the rows, and a multiply in it darkens what lies
+/// below the cel (유저 2026-12-29, card a-cel-holds-layers-of-its-own) — at
+/// the row's strength ([passedThrough]). By any other row they are one
+/// picture first ([asOne]) — a pass-through folder's law (`folderIsolates`),
+/// asked of the row.
 final class CelLaid<P> {
   const CelLaid({
     required this.layers,
@@ -162,9 +162,10 @@ final class CelLaid<P> {
   static bool _shows(CelLaying laying) =>
       laying.isVisible && laying.opacity > 0;
 
-  /// [laid] as what holds them lays them by [laying]: in its place where it
-  /// [passes] them through — or they are one picture as it is — and has no
-  /// strength or colour of its own, one picture otherwise.
+  /// [laid] as what holds them lays them by [laying]: at its strength where
+  /// it [passes] them through and has no colour of its own
+  /// ([passedThrough]); in its place where they are one picture as it is, at
+  /// full strength and in no colour; one picture otherwise.
   List<CompositeNode<P>> _together(
     List<CompositeNode<P>> laid,
     CelLaying laying, {
@@ -172,10 +173,9 @@ final class CelLaid<P> {
   }) {
     final color = _inItsColor(laying);
     if (laid.isEmpty ||
-        (passes || _isOneIn(laying, laid)) &&
-            laying.opacity >= 1 &&
-            color.isEmpty) {
-      return laid;
+        color.isEmpty &&
+            (passes || _isOneIn(laying, laid) && laying.opacity >= 1)) {
+      return passedThrough(laid, laying.opacity);
     }
     return [
       CompositeGroup<P>(
@@ -243,7 +243,9 @@ List<CompositeNode<CelLayerAlone>> celLaidAlone(
   }
   final cel = _aloneOf(layers);
   return composeOverTheirBackdrops(
-    paintsEachAlike(paint) ? cel.at(null) : [cel.asOne(paint, null)],
+    passesThrough(paint)
+        ? passedThrough(cel.at(null), paint.opacity)
+        : [cel.asOne(paint, null)],
     blendOf: (layer) => layer.paint.blendMode,
     paintedNormal: (layer) => (
       number: layer.number,

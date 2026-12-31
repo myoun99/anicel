@@ -110,15 +110,15 @@ void main() {
     );
   });
 
-  test('in a folder that composes on its own, inside it — its strength '
-      'and effects are theirs too', () {
+  test('in a folder at half its strength, inside it — that is theirs too',
+      () {
     expect(
       treeOf([
         drawing('a', folder: 'f'),
         drawing('b', folder: 'f'),
         folderRow('f', opacity: 0.5),
       ], onion: {'b'}),
-      'group(a ~b ~b b)',
+      'pass(a ~b ~b b)',
     );
   });
 
@@ -173,6 +173,7 @@ String _shapeOf(CompositeNode<CutFrameCompositeRow> node) => switch (node) {
   CompositeLeaf(payload: CutFrameCompositeGhost(:final layer)) =>
     '~${layer.id.value}',
   CompositeGroup(:final children) => 'group(${shapes(children)})',
+  CompositePassing(:final members) => 'pass(${shapes(members)})',
   CompositeAdjustment(:final children) => 'adjust(${shapes(children)})',
   CompositeBackdropBlend(:final backdrop, :final source) =>
     'blend(${shapes(backdrop)} | ${_shapeOf(source)})',

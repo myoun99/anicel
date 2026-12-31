@@ -3,6 +3,7 @@ import 'package:anicel/src/core/tree_nodes.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -105,6 +106,44 @@ void main() {
     for (var at = 0; at < frames; at += 1) {
       expect(nowB[at], same(wasB[at]));
     }
+  });
+
+  test('and one whose cel of layers is passed through at a strength', () {
+    final cel = drawing('b');
+    final held = cutOf([
+      drawing('a'),
+      cel.copyWith(
+        opacity: 0.4,
+        frames: [
+          Frame(
+            id: const FrameId('b-1'),
+            name: '1',
+            duration: 1,
+            layers: CelLayers(
+              nodes: [CelLayer.first, const CelLayer(number: 2)],
+            ),
+          ),
+        ],
+      ),
+    ]);
+    final was = film(held);
+    // ⛔Laid again beside what is handed on, and the two alike
+    // (`debugCheckFilmRowsKept`).
+    final now = film(edited(held, 'a', (row) => row.copyWith(opacity: 0.5)));
+
+    final (wasB, nowB) = (entriesOf('b', was), entriesOf('b', now));
+    expect(nowB, hasLength(2 * frames));
+    for (var at = 0; at < nowB.length; at += 1) {
+      expect(nowB[at], same(wasB[at]));
+    }
+    expect(
+      now.first.last,
+      isA<CompositePassing<CutFrameCompositeRow>>().having(
+        (passing) => passing.opacity,
+        'its strength',
+        0.4,
+      ),
+    );
   });
 
   test('a row under a folder that moves is resolved anew', () {

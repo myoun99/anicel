@@ -362,9 +362,11 @@ enum LayerKind {
   ///
   /// Its SCOPE follows the folder rules Photoshop and CSP already taught
   /// the stack (§6-z3): an adjustment inside a PASS-THROUGH folder leaks
-  /// out and keeps filtering below the folder, while a BUFFERING folder
-  /// (a real blend, opacity < 1, or effects of its own) stops it — put the
-  /// adjustment in a buffered folder and it filters that group alone.
+  /// out and keeps filtering below the folder, at the folder's strength,
+  /// while an ISOLATING folder (a real blend, or effects of its own) stops
+  /// it — put the adjustment in one and it filters that group alone.
+  /// ↩️A strength below 1 stopped it too, till a passing folder at one was
+  /// mixed with what lies below it (`CompositePassing`).
   ///
   /// It carries effects but NO transform: there is nothing of its own to
   /// move, and moving what it filters is not a thing a transform could

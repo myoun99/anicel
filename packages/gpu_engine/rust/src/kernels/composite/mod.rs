@@ -526,6 +526,9 @@ pub(crate) enum Step {
     /// Opens a buffer holding the one under it with its alpha made whole —
     /// a clip's scope whose rows blend with the base (CompositeOpaque).
     OpenOpaque,
+    /// Opens a buffer holding the one under it as it is: a passing folder's
+    /// ([`Step::CloseMixed`]), whose rows blend with what lies below it.
+    OpenCopy,
     /// Closes a buffer onto the one under it at `opacity` in `mode`,
     /// through colour matrix `matrix` if any: an adjustment's scope, its
     /// mix folded into the matrix (`resolveAdjustmentScopePass`). The
@@ -550,6 +553,13 @@ pub(crate) enum Step {
     /// matte, fx-masks-and-mattes-Q1 · Q4, 유저 2026-12-19). What the matte
     /// draws goes nowhere else.
     CloseMatte { luminance: bool, inverted: bool },
+    /// Closes a buffer in place of the one under it at `share` of 65535:
+    /// what is left is (1 − share) of that and `share` of what closes —
+    /// a folder that passes its rows through, at less than its whole
+    /// strength. Its rows are laid over what lies below ([`Step::OpenCopy`]),
+    /// each by its own blend, and the two are mixed: PDF 32000's non-isolated
+    /// group in Normal, Photoshop's and Clip Studio's pass-through.
+    CloseMixed { share: u32 },
     /// Closes a buffer opened on nothing ([`Step::Open`]) as the row it is
     /// the picture of: its steps, laid in the row's own space, drawn alone
     /// over the tiles `over` names there, and laid as that row is — posed
@@ -939,10 +949,11 @@ impl Step {
     /// told as opening or closing one, where six walks each told it.
     fn nesting(&self) -> Nesting {
         match self {
-            Step::Open | Step::OpenOpaque => Nesting::Opens,
+            Step::Open | Step::OpenOpaque | Step::OpenCopy => Nesting::Opens,
             Step::Close { .. }
             | Step::CloseAtop
             | Step::CloseMatte { .. }
+            | Step::CloseMixed { .. }
             | Step::CloseRow { .. }
             | Step::CloseInPlace { .. } => Nesting::Closes,
             Step::Row { .. }
@@ -1127,6 +1138,8 @@ const TOLD_CLOSE: u32 = 5;
 const TOLD_CLOSE_ATOP: u32 = 6;
 const TOLD_PUT: u32 = 9;
 const TOLD_CLOSE_MATTE: u32 = 10;
+const TOLD_OPEN_COPY: u32 = 11;
+const TOLD_CLOSE_MIXED: u32 = 12;
 /// The word a telling ends on ([`Telling::told`]): a tile a row is laid on
 /// whose pose reads by where the tile lies is told with its own place after
 /// it, and every other with none — solids, buffers and rows moved by whole
@@ -1204,10 +1217,12 @@ impl Telling<'_> {
             }
             Step::Open => self.words.push(TOLD_OPEN),
             Step::OpenOpaque => self.words.push(TOLD_OPEN_OPAQUE),
+            Step::OpenCopy => self.words.push(TOLD_OPEN_COPY),
             Step::CloseAtop => self.words.push(TOLD_CLOSE_ATOP),
             Step::CloseMatte { luminance, inverted } => {
                 self.words.extend([TOLD_CLOSE_MATTE, u32::from(luminance), u32::from(inverted)]);
             }
+            Step::CloseMixed { share } => self.words.extend([TOLD_CLOSE_MIXED, share]),
             Step::Close { opacity, mode, matrix, chain: None } => {
                 self.words.extend([TOLD_CLOSE, opacity, mode]);
                 self.matrix(plan, matrix)?;
@@ -1372,8 +1387,10 @@ impl Plan<'_> {
             Step::Quad { outline, .. } => meets(tile, outline.reach()),
             Step::Within { .. }
             | Step::Open
+            | Step::OpenCopy
             | Step::CloseAtop
             | Step::CloseMatte { .. }
+            | Step::CloseMixed { .. }
             | Step::Close {
                 matrix: None,
                 chain: None,
@@ -2720,7 +2737,7 @@ impl Composite {
         let windowed = self.windowed.load(Ordering::Relaxed);
         let normal = laid.iter().all(|each| laid_in_normal(&each.step));
         let outlined = laid.iter().any(|each| outlined(&each.step));
-        let matted = laid.iter().any(|each| matches!(each.step, Step::CloseMatte { .. }));
+        let matted = laid.iter().any(|each| matches!(each.step, Step::CloseMatte { .. } | Step::CloseMixed { .. }));
         // One page at least: a walk binds the pages of one batch or more.
         let pages = batches.iter().fold(1, |most, batch| most.max(batch.pages.len()));
         let variant = plan.variant;
@@ -2986,10 +3003,11 @@ impl GoesOnAtRest for CompilesApart {
 /// [`Composite::window`]), whether every step it lays lays in normal
 /// (`composite_normal_only`, [`laid_in_normal`]), whether it lays a step
 /// over or cut to an outline (`composite_with_outlines`, [`outlined`]),
-/// whether it cuts one by a matte (`composite_with_mattes`), whether it
-/// lays what stands still (`composite_with_still`, [`Step::Still`]), the
-/// most pages a pass of its plan binds ([`Pages::fewer`]), and the variant
-/// it is made under (`composite_variant`, [`Plan::variant`]).
+/// whether it cuts one by a matte or mixes one with what it was opened on
+/// (`composite_with_mattes`), whether it lays what stands still
+/// (`composite_with_still`, [`Step::Still`]), the most pages a pass of its
+/// plan binds ([`Pages::fewer`]), and the variant it is made under
+/// (`composite_variant`, [`Plan::variant`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Compiled {
     surface: Option<&'static str>,
@@ -3616,8 +3634,8 @@ fn holds(rect: TileRect, (column, row): (i32, i32)) -> bool {
 /// ([`lay`]), and no step in it that makes one of none: a solid, a mark, a
 /// quadrilateral, a clip's base, a close through a colour matrix, its own
 /// too. A buffer opened on nothing is nothing still through any other step
-/// (an open, a close with no matrix, an atop: blend.wgsl lays nothing of
-/// nothing on nothing; a cut to an outline), and a close where it is lays
+/// (an open, a close with no matrix, an atop, a mix: blend.wgsl lays nothing
+/// of nothing on nothing; a cut to an outline), and a close where it is lays
 /// what shows something (composite.wgsl). The tile's pixels then walk none
 /// of it (composite.wgsl's next_walked).
 ///
@@ -3651,7 +3669,12 @@ fn spared(laid: &[Laid], batches: &[Batch], tiles: &[(i32, i32)]) -> Vec<Laid> {
                 // but a row.
                 let still = matrix.is_none()
                     && laid[opened + 1..close].iter().all(|each| match each.step {
-                        Step::Row { .. } | Step::Open | Step::CloseAtop | Step::Within { .. } => true,
+                        Step::Row { .. }
+                        | Step::Open
+                        | Step::OpenCopy
+                        | Step::CloseAtop
+                        | Step::CloseMixed { .. }
+                        | Step::Within { .. } => true,
                         Step::Close { matrix, .. } => matrix.is_none(),
                         _ => false,
                     });
@@ -3941,6 +3964,8 @@ fn plan_words(
             }
             Step::Open => [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             Step::OpenOpaque => [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            Step::OpenCopy => [12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            Step::CloseMixed { share } => [13, 0, share, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             Step::Close {
                 opacity,
                 mode,

@@ -239,6 +239,45 @@ final class CompositeGroupSignature extends CompositeNodeSignature {
       'effects: $effects, tint: $tint, children: $children)';
 }
 
+/// The identity of a folder mixed with what lies below it
+/// ([CompositePassing]): what it holds, its strength, and what lay there
+/// where that is named beside them.
+final class CompositePassingSignature extends CompositeNodeSignature {
+  CompositePassingSignature({
+    required List<CompositeNodeSignature> members,
+    required this.opacity,
+    required List<CompositeNodeSignature>? without,
+  }) : members = List.unmodifiable(members),
+       without = without == null ? null : List.unmodifiable(without);
+
+  final List<CompositeNodeSignature> members;
+  final double opacity;
+  final List<CompositeNodeSignature>? without;
+
+  @override
+  List<CompositeNodeSignature> get children => members;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CompositePassingSignature &&
+          other.opacity == opacity &&
+          listEquals(other.members, members) &&
+          listEquals(other.without ?? const [], without ?? const []);
+
+  @override
+  int get hashCode => Object.hash(
+    opacity,
+    Object.hashAll(members),
+    Object.hashAll(without ?? const []),
+  );
+
+  @override
+  String toString() =>
+      'CompositePassingSignature(opacity: $opacity, members: $members, '
+      'without: $without)';
+}
+
 /// An ADJUSTMENT scope's identity (R6b): what the row filters, plus the
 /// filter itself. A scope change — the row moving, its effects edited, its
 /// mix dragged — must change the composite's identity exactly as a
@@ -559,6 +598,7 @@ class CutFrameCompositeSignature {
           yield layer;
         case CompositeLeafSignature(row: SeNameTagRowSignature()):
         case CompositeGroupSignature():
+        case CompositePassingSignature():
         case CompositeAdjustmentSignature():
         case CompositeBackdropBlendSignature():
         case CompositeClipSignature():
@@ -671,6 +711,12 @@ List<CompositeNodeSignature> _nodeSignaturesOf(
           effects: effects,
           tint: tint,
           placement: placement,
+        ),
+      CompositePassing(:final members, :final opacity, :final without) =>
+        CompositePassingSignature(
+          members: _nodeSignaturesOf(members),
+          opacity: opacity,
+          without: without == null ? null : _nodeSignaturesOf(without),
         ),
       CompositeAdjustment(:final children, :final effects, :final mix) =>
         CompositeAdjustmentSignature(

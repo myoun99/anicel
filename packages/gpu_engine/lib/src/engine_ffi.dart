@@ -777,6 +777,14 @@ external int planRow(
 @Native<Void Function(Pointer<Planned>, Bool)>(symbol: 'gpu_engine_plan_open')
 external void planOpen(Pointer<Planned> plan, bool opaque);
 
+@Native<Void Function(Pointer<Planned>)>(symbol: 'gpu_engine_plan_open_copy')
+external void planOpenCopy(Pointer<Planned> plan);
+
+@Native<Void Function(Pointer<Planned>, Uint32)>(
+  symbol: 'gpu_engine_plan_close_mixed',
+)
+external void planCloseMixed(Pointer<Planned> plan, int share);
+
 @Native<Void Function(Pointer<Planned>, Uint32, Uint32, Int32, Int32)>(
   symbol: 'gpu_engine_plan_close',
 )

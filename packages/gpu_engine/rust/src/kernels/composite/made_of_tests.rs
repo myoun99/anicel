@@ -442,10 +442,14 @@ fn a_telling_differs_by_every_word_a_tile_s_pixels_come_of() {
         ("its close's mode", buffered(Step::Open, close(WHOLE, MULTIPLY, None), None)),
         ("a matrix it closes through", buffered(Step::Open, close(WHOLE, NORMAL, Some(0)), Some(matrix))),
         ("closed as a matte", buffered(Step::Open, matte(false, false), None)),
+        ("opened on the one under it as it is", buffered(Step::OpenCopy, close(WHOLE, NORMAL, None), None)),
+        ("mixed with the one under it", buffered(Step::Open, Step::CloseMixed { share: WHOLE }, None)),
     ];
     for (what, other) in &others {
         assert!(other.is_some() && *other != plain, "a buffer {what}");
     }
+    let mixed = [WHOLE, WHOLE / 2].map(|share| buffered(Step::OpenCopy, Step::CloseMixed { share }, None));
+    assert!(mixed[0].is_some() && mixed[0] != mixed[1], "the share a buffer is mixed at");
     let through_another = buffered(Step::Open, close(WHOLE, NORMAL, Some(0)), Some([8; MATRIX_WORDS]));
     assert!(through_another.is_some() && through_another != others[4].1, "the words of the matrix a buffer closes through");
     assert_ne!(told(&frame(), &pool, (0, 0), [0, 0, 512, 100]), Some(base.clone()), "the extent's part on it");

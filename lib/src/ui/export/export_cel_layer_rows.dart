@@ -44,11 +44,12 @@ ExportLayerNode celRowApart(
   }
   final apart = _Apart(nameOf, draw);
   final held = apart.rowsOf(layers.nodes);
-  final alone = _passes(laying, asACel: true) && laying.isVisible;
+  final alone =
+      _passes(laying, asACel: true) && laying.opacity >= 1 && laying.isVisible;
   return ExportLayerFolder(
     name: row.name,
     opacity: row.opacity,
-    blendMode: row.opacity >= 1 && row.blendMode == LayerBlendMode.normal
+    blendMode: row.blendMode == LayerBlendMode.normal
         ? LayerBlendMode.passThrough
         : row.blendMode,
     visible: row.visible,
@@ -120,12 +121,12 @@ final class _Apart {
 
 bool _isColoured(CelLaying laying) => laying.layerColor?.isOn ?? false;
 
-/// Whether what is laid by [laying] leaves what it holds in its place — a
-/// cel by the plain blend too (`CelLaid`).
+/// Whether what is laid by [laying] leaves what it holds in its place, at
+/// whatever strength — Photoshop's Pass Through mixes by it as the app does
+/// (`CompositePassing`) —: a cel by the plain blend too (`CelLaid`).
 bool _passes(CelLaying laying, {bool asACel = false}) =>
-    laying.opacity >= 1 &&
-    (!laying.blendMode.isolatesGroup ||
-        asACel && laying.blendMode == LayerBlendMode.normal);
+    !laying.blendMode.isolatesGroup ||
+    asACel && laying.blendMode == LayerBlendMode.normal;
 
 LayerBlendMode _isolating(LayerBlendMode blend) =>
     blend.isolatesGroup ? blend : LayerBlendMode.normal;

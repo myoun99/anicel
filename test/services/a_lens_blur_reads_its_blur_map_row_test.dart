@@ -206,8 +206,17 @@ void main() {
       final drawn => throw StateError('$id is drawn as $drawn'),
     };
 
-    List<String> rowsIn(CompositeGroup<CutFrameCompositeRow> group) => [
-      for (final node in group.children)
+    /// And where it passes its rows through at less than its whole strength.
+    CompositePassing<CutFrameCompositeRow> mixedOf(
+      CompositeReadsRows<CutFrameCompositeRow> reader,
+      String id,
+    ) => switch (reader.rows[LayerId(id)]) {
+      [final CompositePassing<CutFrameCompositeRow> mixed] => mixed,
+      final drawn => throw StateError('$id is drawn as $drawn'),
+    };
+
+    List<String> rowsIn(CompositeNode<CutFrameCompositeRow> read) => [
+      for (final node in read.children)
         switch (node) {
           CompositeLeaf(:final CutFrameCompositeEntry payload) =>
             payload.layer.id.value,
@@ -278,7 +287,7 @@ void main() {
         folderRow('f', opacity: 0.6).copyWith(clipsToBelow: true),
         row('a', effects: [lens(map: 'f')]),
       ]);
-      expect(rowsIn(groupOf(readerIn(tree), 'f')), ['m']);
+      expect(rowsIn(mixedOf(readerIn(tree), 'f')), ['m']);
     });
 
     test('under the folders above it, none of their strength, blend, chain '
@@ -302,7 +311,7 @@ void main() {
         ),
         row('a', effects: [lens(map: 'f')]),
       ]);
-      final read = groupOf(readerIn(tree), 'f');
+      final read = mixedOf(readerIn(tree), 'f');
       expect(rowsIn(read), ['m'], reason: 'nothing beside it in p');
       expect(read.opacity, closeTo(0.6, 1e-9));
       final m = (read.children.single as CompositeLeaf<CutFrameCompositeRow>)
@@ -322,7 +331,7 @@ void main() {
           .expand((node) => node.children.isEmpty ? [node] : node.children)
           .whereType<CompositeReadsRows<CutFrameCompositeRow>>()
           .firstWhere((reader) => reader.rows.containsKey(const LayerId('f')));
-      final read = groupOf(reader, 'f');
+      final read = mixedOf(reader, 'f');
       expect(rowsIn(read), ['m', 'a']);
       for (final node in read.children) {
         final payload = (node as CompositeLeaf<CutFrameCompositeRow>).payload;

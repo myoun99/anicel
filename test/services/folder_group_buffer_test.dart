@@ -96,18 +96,18 @@ void main() {
       expect(group.children, hasLength(1));
     });
 
-    test('opacity below 1 isolates even while PASS THROUGH — 0.5·(A over B) '
-        'is not (0.5·A) over (0.5·B)', () {
+    test('opacity below 1 buffers even while PASS THROUGH — 0.5·(A over B) '
+        'is not (0.5·A) over (0.5·B) — and is mixed, not isolated', () {
       final tree = treeOf([
         member('a', folder: 'f'),
         folderRow('f', opacity: 0.5),
       ]);
-      final group = tree.single as CompositeGroup<CutFrameCompositeRow>;
-      expect(group.opacity, closeTo(0.5, 1e-9));
+      final passing = tree.single as CompositePassing<CutFrameCompositeRow>;
+      expect(passing.opacity, closeTo(0.5, 1e-9));
       expect(
-        group.blendMode,
-        LayerBlendMode.normal,
-        reason: 'it buffered for the opacity alone; the buffer blends plainly',
+        passing.without,
+        isNull,
+        reason: 'its members lie over what the list holds below it',
       );
     });
 
@@ -231,7 +231,7 @@ void main() {
       ];
       expect(
         treeOf(layers).single,
-        isA<CompositeGroup<CutFrameCompositeRow>>(),
+        isA<CompositePassing<CutFrameCompositeRow>>(),
         reason: 'the animated opacity lane pulls it below 1',
       );
       expect(

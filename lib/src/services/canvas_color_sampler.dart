@@ -229,8 +229,9 @@ _Shown? _shownThrough(
 ///
 /// ⚠️ The row's SCOPE is approximated by "everything accumulated so far",
 /// which is this sampler's existing flat-path fidelity: it already ignores
-/// group buffers and blend modes. An adjustment inside a buffering folder
-/// therefore reads as if it applied to the whole stack below.
+/// group buffers and blend modes. An adjustment inside an isolating folder
+/// therefore reads as if it applied to the whole stack below, and one in a
+/// folder at less than its whole strength as if that were whole.
 _Stack? _throughAdjustment(
   _Stack stack, {
   required CanvasPoint point,
@@ -453,6 +454,9 @@ _Stack _pixelOver(
         _throughChain(together(children), effects, on: on),
         opacity,
       );
+    // In normal alone, mixed with what lies below is laid over it.
+    case CompositePassing(:final members, :final opacity):
+      return _stackOver(under, together(members), opacity);
     case CompositeBackdropBlend(:final backdrop, :final source):
       return _pixelOver(
         _stackOver(under, together(backdrop), 1),

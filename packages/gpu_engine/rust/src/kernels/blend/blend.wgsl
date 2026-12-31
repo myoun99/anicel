@@ -526,6 +526,27 @@ fn blend_atop(src: vec4<u32>, dst: vec4<u32>) -> vec4<u32> {
   );
 }
 
+// src in place of dst at a share of 65535: each at its own part of the two,
+// premultiplied — (1 − share)·dst + share·src, as a chain's mix is
+// (mix.wgsl) — on the straight pixels here. No fade and no one laid over the
+// other: two alike give that pixel back, whatever the share. The two weights
+// sum to the alpha out, as blend_atop's do. At most 65535 · 65535 + 32767: a
+// u32.
+fn blend_mixed(src: vec4<u32>, dst: vec4<u32>, share: u32) -> vec4<u32> {
+  let a_o = (dst.w * (W_ONE - share) + src.w * share + 32767u) / W_ONE;
+  if (a_o == 0u) {
+    return vec4<u32>(0u);
+  }
+  let of_src = blend_mul(src.w, share);
+  let of_dst = a_o - of_src;
+  return vec4<u32>(
+    blend_over_alpha(of_src * src.x + of_dst * dst.x, a_o),
+    blend_over_alpha(of_src * src.y + of_dst * dst.y, a_o),
+    blend_over_alpha(of_src * src.z + of_dst * dst.z, a_o),
+    a_o,
+  );
+}
+
 // src laid on what there is of dst by a mode: over its colour as if that were
 // whole, and as clear as it was — blend_atop's Porter and Duff (1984) by any
 // blend, as the W3C's Compositing and Blending lays one over a whole
