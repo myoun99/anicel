@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
@@ -37,6 +39,35 @@ void main() {
       expect(app.putBeneath - had, 1, reason: '$said, and at rest');
       expect(app.seesThrough, isTrue, reason: said);
     }
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🚨on a canvas that has not gone beneath yet, a solo\'s picture '
+      'the GPU is slow with is drawn once till it is up', (tester) async {
+    final app = await AppOnTheGlass.open(tester, beneath: true);
+    app.session.selectFrameIndex(1);
+    await tester.pumpAndSettle();
+    app.session.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
+    await app.frames(12);
+    app.session.selectFrameIndex(0);
+    await app.frames(2);
+    expect(app.seesThrough, isFalse, reason: '⛔premise');
+
+    final through = Completer<void>();
+    AppOnTheGlass.throughWithIt = through.future;
+    AppOnTheGlass.framesDrawn = 0;
+    app.session.layerSwitches.toggleLayerVisibility(
+      app.session.activeLayerId!,
+    );
+    await app.frames(12);
+    expect(AppOnTheGlass.framesDrawn, 1);
+
+    AppOnTheGlass.throughWithIt = null;
+    through.complete();
+    await app.frames(12);
+    expect(app.seesThrough, isTrue);
+    expect(AppOnTheGlass.framesDrawn, 2);
     await tester.pumpAndSettle();
   });
 }

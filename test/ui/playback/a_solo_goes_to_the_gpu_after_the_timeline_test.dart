@@ -370,18 +370,16 @@ void main() {
   ) async {
     await open(tester, rows);
     final before = opened!;
-    var next = shows(rows, key: const ValueKey('another'));
-    for (var frame = 0; frame < 40; frame += 1) {
-      await tester.pumpWidget(next);
-      next = shows(rows, key: const ValueKey('another'));
-      if (!identical(opened, before) && opened!.askedLast > 0) {
-        break;
-      }
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-    }
-    expect(identical(opened, before), isFalse, reason: '⛔premise');
+    expect(
+      await settleAsync(tester, () async {
+        await tester.pumpWidget(
+          shows(rows, key: const ValueKey('another')),
+        );
+        return !identical(opened, before) && opened!.askedLast > 0;
+      }),
+      isTrue,
+      reason: '⛔premise',
+    );
     expect((askedAsTheSceneWasBuilt, opened!.askedLast), (0, 1));
     await theFrameIsShown(tester);
     await tester.pumpWidget(const SizedBox());

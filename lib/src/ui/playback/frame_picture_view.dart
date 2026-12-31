@@ -2915,7 +2915,8 @@ class _RenderFrameScreen extends RenderBox
         !_isTheCanvasItself ||
         _stood!.carried ||
         !texture.mayGoBeneath ||
-        // Painted again as it goes up.
+        // One to come goes up first, as one on its way does: it is painted
+        // again then.
         _presentsAfter ||
         texture.comesUp) {
       return;
@@ -3535,8 +3536,9 @@ class _RenderFrameScreen extends RenderBox
         return;
       }
       _presentsAfter = false;
+      // None on a box taken off meanwhile ([detach]).
       final texture = _shownThrough.texture;
-      if (!attached || texture == null || !_drawsAnything) {
+      if (texture == null || !_drawsAnything) {
         return;
       }
       final corner = _cornerOn(texture);

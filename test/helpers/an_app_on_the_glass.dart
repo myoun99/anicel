@@ -54,6 +54,10 @@ class AppOnTheGlass {
   /// How many frames the app's screens drew since it was opened.
   static int framesDrawn = 0;
 
+  /// What the GPU is through with a frame drawn from here on by — null, at
+  /// once.
+  static Future<void>? throughWithIt;
+
   /// How often the engine sent work to the GPU for each of those, since the
   /// one before was read: its own read, which takes along what is not sent
   /// yet, is the last.
@@ -93,6 +97,7 @@ class AppOnTheGlass {
     // one's.
     BeneathTheWindow.debugForget();
     framesDrawn = 0;
+    throughWithIt = null;
     late final AppOnTheGlass app;
     BeneathTheWindow.debugOpen = (_) => (
       // Marked, it is looked at by the engine alone, and no ink is on it yet.
@@ -122,7 +127,7 @@ class AppOnTheGlass {
         surfaces,
         done: () {
           framesDrawn += 1;
-          return Future.value();
+          return throughWithIt?.then((_) => null) ?? Future.value();
         },
       );
     };
