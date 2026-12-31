@@ -4,7 +4,7 @@
 //! show of each.
 
 use super::drawn_tests::{CHECKER, WHOLE_SCREEN, boxed, screen_of, target};
-use super::line::{Dashes, Lines, Part, Turn};
+use super::line::{Dashes, Lines, Part, RUN, Turn};
 use super::screen::tests::{SCREEN, camera};
 use super::screen::{Camera, Screen, ShowStep};
 use super::shown::{Shown, walked};
@@ -172,6 +172,87 @@ fn a_show_of_several_boxes_is_the_whole_show_in_each_of_them() {
             assert_eq!(texel(&in_parts, x, y), want, "({x}, {y}) by {by}");
         }
     }
+}
+
+// A box is asked for the runs of a line that lie on it, and never a run of one
+// line on into the next.
+#[test]
+fn a_box_is_drawn_the_strips_that_lie_on_it_and_those_whole() {
+    // A line of 1,000 turns down a stair, and one apart from it.
+    let stair: Vec<Turn> = (0..1000u32)
+        .map(|at| {
+            let (x, y) = ((at / 2) as f32, (at.div_ceil(2)) as f32);
+            [x + 1.0, y, x, y + 1.0, at as f32]
+        })
+        .collect();
+    let apart = straight([600.0, 10.5], [640.0, 10.5], 0.5);
+    let both = lines(ANTS, &[stair.clone(), apart.clone()]);
+
+    // All of both: each in one, the one never run on into the other.
+    assert_eq!(both.strips_on([0, 0, 1000, 1000]), [0..2000, 2000..2004]);
+    // Where neither is: none.
+    assert_eq!(both.strips_on([700, 0, 800, 100]), []);
+    assert_eq!(both.strips_on([600, 100, 640, 200]), []);
+    // Nor beside the stair, over it and under it: past one side alone.
+    assert_eq!(both.strips_on([0, 400, 100, 500]), []);
+    assert_eq!(both.strips_on([400, 100, 500, 200]), []);
+    // On either side of a line as wide as a box, all the same.
+    let wide = lines(ANTS, &[straight([0.0, 100.0], [50.0, 100.0], 20.0)]);
+    assert_eq!(wide.strips_on([10, 85, 20, 90]), [0..4]);
+    assert_eq!(wide.strips_on([10, 110, 20, 115]), [0..4]);
+
+    // On a box of its middle: every turn whose way to the next touches it,
+    // and no more than a run past either end.
+    let (rect, touches) = ([200u32, 200, 264, 264], |at: usize| {
+        let boxed = |turn: &Turn| [turn[0].min(turn[2]), turn[1].min(turn[3]), turn[0].max(turn[2]), turn[1].max(turn[3])];
+        let ([a, b, c, d], [e, f, g, h]) = (boxed(&stair[at]), boxed(&stair[at + 1]));
+        a.min(e) < 264.0 && b.min(f) < 264.0 && c.max(g) > 200.0 && d.max(h) > 200.0
+    });
+    let strips = both.strips_on(rect);
+    assert_eq!(strips.len(), 1, "{strips:?}");
+    let touching: Vec<usize> = (0..stair.len() - 1).filter(|&at| touches(at)).collect();
+    let (first, last) = (touching[0] as u32, *touching.last().unwrap() as u32 + 1);
+    assert!(strips[0].start <= 2 * first && strips[0].end >= 2 * (last + 1), "{strips:?} for {first}..={last}");
+    assert!(strips[0].len() <= 2 * (touching.len() + 2 * RUN), "{strips:?} for {first}..={last}");
+}
+
+// Cut in runs, a line of many turns is what it is drawn whole: over boxes
+// that share a side and in one.
+#[test]
+fn a_long_line_is_the_same_in_many_boxes_as_in_one() {
+    let round: Vec<[f32; 2]> = (0..300u32)
+        .map(|at| {
+            let angle = at as f32 / 300.0 * std::f32::consts::TAU;
+            [32.0 + 24.0 * angle.cos(), 24.0 + 18.0 * angle.sin()]
+        })
+        .collect();
+    let mut along = 0.0;
+    let strip: Vec<Turn> = round
+        .windows(2)
+        .flat_map(|ends| {
+            let laid = straight(ends[0], ends[1], 0.5);
+            let far = laid[1][4];
+            let turns = [0, 1].map(|end| {
+                let [x, y, u, v, way] = laid[end];
+                [x, y, u, v, along + way]
+            });
+            along += far;
+            turns
+        })
+        .collect();
+    let over = Some(lines(ANTS, &[strip]));
+    let whole = over_grey(&Part { rects: vec![WHOLE_SCREEN], over: over.clone() });
+    let [.., right, bottom] = WHOLE_SCREEN;
+    let mut rects = Vec::new();
+    for top in (0..bottom).step_by(16) {
+        for left in (0..right).step_by(16) {
+            rects.push([left, top, (left + 16).min(right), (top + 16).min(bottom)]);
+        }
+    }
+    let cut = over_grey(&Part { rects, over });
+    assert!(whole == cut, "a line in boxes is another line");
+    let inked = whole.chunks_exact(4).filter(|&texel| texel != GREY).count();
+    assert!(inked > 200, "⛔premise: {inked} texels of the line");
 }
 
 // Lines counted wrong, or of dashes none can be laid by, are none.

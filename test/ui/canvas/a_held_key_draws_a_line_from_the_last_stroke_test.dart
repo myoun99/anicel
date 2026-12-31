@@ -22,6 +22,7 @@ import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
+import 'package:anicel/src/ui/canvas/ants_line.dart';
 import 'package:anicel/src/ui/canvas/canvas_line_hold.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart'
@@ -31,6 +32,7 @@ import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/debug/input_inspector.dart'
     show InputInspectorHost;
 
+import '../../helpers/a_panel_over_a_picture.dart';
 import '../../helpers/brush_canvas_fixture.dart';
 import '../../helpers/deck_line_ants.dart';
 import '../../helpers/device_viewport.dart';
@@ -772,6 +774,48 @@ void main() {
         drawnFor.viewportOffsetToCanvas(hand),
       ],
     ]);
+  });
+
+  testWidgets('🚨over a picture seen beneath the window the line is the '
+      'picture\'s, told at each move of the hand, and the app draws none and '
+      'marches none', (tester) async {
+    final picture = APicture(isDrawnToBeBeneath: true);
+    final env = await pumpPanel(tester, picture: picture);
+    final clock = tester
+        .widget<PictureUpViewScope>(find.byType(PictureUpViewScope).first)
+        .view;
+    List<List<CanvasPoint>> told() => [
+      for (final ants in clock.ants.all.cast<AntsLine>()) ants.strip.line,
+    ];
+    final mouse = await mouseAt(tester, const Offset(10, 10));
+    await stroke(tester, mouse, strokeFrom, strokeEnd);
+
+    await holdTheKey(tester, true);
+    await hover(tester, mouse, hand);
+    expect(told(), [line(strokeEnd, hand)]);
+    await hover(tester, mouse, const Offset(200, 80));
+    expect(told(), [line(strokeEnd, const Offset(200, 80))]);
+    expect(deckLineAnts(tester), isEmpty);
+    await untilShown(tester, env.overlay);
+    for (var frame = 0; frame < 6; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(SchedulerBinding.instance.transientCallbackCount, 0);
+
+    // Beneath it no more, the line is the app's as it is now — and back.
+    picture.isDrawnToBeBeneath = false;
+    clock.moved();
+    await tester.pump();
+    expect(deckLineAnts(tester), [line(strokeEnd, const Offset(200, 80))]);
+    expect(SchedulerBinding.instance.transientCallbackCount, isPositive);
+    picture.isDrawnToBeBeneath = true;
+    clock.moved();
+    await tester.pump();
+    expect(deckLineAnts(tester), isEmpty);
+
+    await holdTheKey(tester, false);
+    await tester.pump();
+    expect(told(), isEmpty, reason: 'the key let go takes it back');
   });
 
   testWidgets('with no stroke yet there is no line to show: held, a click '

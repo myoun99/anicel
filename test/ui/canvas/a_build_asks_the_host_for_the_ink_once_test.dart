@@ -6,6 +6,7 @@ import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
 
+import '../../helpers/ants_march_here.dart';
 import '../../helpers/ants_told_here.dart';
 
 /// 🗣️관제 2026-11-20 (card opening-a-transform-box-holds-the-ui-over-
@@ -52,6 +53,7 @@ void main() {
               onLiftConfirmed: (_, _, _) {},
               onLiftReverted: (_) {},
               antsTold: antsTold,
+              march: antsMarchHere(),
             ),
           ),
         ),

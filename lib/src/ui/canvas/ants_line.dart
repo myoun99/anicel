@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart' show Canvas;
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_viewport.dart';
+import 'ants.dart';
 import 'ants_on_texels.dart';
 import 'ants_strip.dart';
 
@@ -11,7 +12,7 @@ import 'ants_strip.dart';
 /// that is not the line's for good: back to where an outline began, or to
 /// the cursor. [closed] where that ends at the line's first point.
 @immutable
-final class AntsLine {
+final class AntsLine implements Ants {
   const AntsLine(
     this.strip, {
     required this.length,
@@ -24,7 +25,7 @@ final class AntsLine {
   final List<CanvasPoint> then;
   final bool closed;
 
-  /// Drawn as [view] shows it on the app's canvas, [phase] along the march.
+  @override
   void paint(
     Canvas canvas, {
     required CanvasViewport view,
@@ -40,7 +41,7 @@ final class AntsLine {
     width: width,
   );
 
-  /// Laid as it lies [on] a target of the engine's.
+  @override
   LaidOnTexels laid({required OnTheTarget on}) => strip.onTexels.laid(
     length: length,
     then: then,

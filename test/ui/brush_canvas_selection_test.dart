@@ -634,6 +634,16 @@ void main() {
 
     final env = await pumpSelectionPanel(tester);
     await dragOnLayer(tester, const Offset(20, 20), const Offset(120, 120));
+    // Its own ants, once its runs are told: none is up before, and none
+    // marches.
+    expect(
+      await settleAsync(
+        tester,
+        () => antsOnScreen(tester)!.committed!.told.up != null,
+      ),
+      isTrue,
+      reason: '⛔premise: the selection\'s ants are up',
+    );
     expect(
       await antsStepsOver(tester),
       greaterThan(0),

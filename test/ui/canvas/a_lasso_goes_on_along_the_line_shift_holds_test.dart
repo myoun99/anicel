@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/ants_march_here.dart';
 import '../../helpers/ants_told_here.dart';
 
 /// 🗣️I-121 (유저 2026-10-21): 「스냅 발생하면 쉬프트 떼기 전까지는 같은스냅」
@@ -59,6 +60,7 @@ void main() {
                 onDrawShape: (copies) => drawn.add(copies.single),
                 shiftLine: line,
                 antsTold: antsToldHere(),
+                march: antsMarchHere(),
               ),
             ),
           ),

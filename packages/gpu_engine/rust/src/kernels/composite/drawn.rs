@@ -353,9 +353,10 @@ fn lay_the_line(
     let words = wgpu::BufferBinding { buffer: &records.buffer, offset: records.line, size: None };
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, &grouped(engine, pipeline, words, None, None), &[]);
-    for &[left, top, right, bottom] in rects {
+    for &rect in rects {
+        let [left, top, right, bottom] = rect;
         pass.set_scissor_rect(left, top, right - left, bottom - top);
-        for strip in lines.strips() {
+        for strip in lines.strips_on(rect) {
             pass.draw(strip, 0..1);
         }
     }

@@ -149,22 +149,21 @@ void main() {
 
   testWidgets('a dash is five pixels of the screen at any zoom, and the '
       'march moves it by pixels of the screen', (tester) async {
-    // The dashes are cut on the canvas and moved to the screen with the
-    // outline (card pixel-ants-cost-a-frame-while-moving), so at ×16 they
-    // must be cut sixteen times shorter. The top side runs right from
+    // The strip is laid in the canvas's own space, its way along in the
+    // screen's pixels (`AntsRound`). The top side runs right from
     // (160, 336); three tenths of a turn marches the pattern 2.7 pixels,
-    // so the first dash covers 166.3 to 171.3 and each next one starts
-    // nine on. ⛔Cut at the canvas's own lengths a dash would be eighty
-    // pixels long, and a march of 2.7 canvas pixels would land it at 161.8.
+    // so the first whole dash covers 166.3 to 171.3 and each next one starts
+    // nine on. ⛔By the canvas's own lengths a dash would be eighty pixels
+    // long, and a march of 2.7 canvas pixels would land it at 161.8.
     const size = ui.Size(700, 700);
     final bytes = await render(
       tester,
       await antsFor(fractionalRect(), turn: 0.3),
       size,
     );
-    // Both strokes half-cover row 336 (the line is on the boundary), so a
-    // dash reads as a third white and a gap as all white once
-    // un-premultiplied; a dash's end pixel sits between.
+    // The strip half-covers row 336 (the line is on the boundary): a dash
+    // reads black and a gap white once un-premultiplied, a dash's end pixel
+    // between.
     bool dark(int x) {
       final at = (336 * 700 + x) * 4;
       final a = bytes.getUint8(at + 3);
@@ -172,7 +171,8 @@ void main() {
     }
 
     final runs = <(int, int)>[];
-    for (var x = 162; x < 230; x += 1) {
+    // Past the end of the dash the corner has: it marches out over it.
+    for (var x = 164; x < 230; x += 1) {
       if (!dark(x)) {
         continue;
       }
@@ -197,8 +197,8 @@ void main() {
     const size = ui.Size(700, 700);
     final bytes = await render(tester, await antsFor(fractionalRect()), size);
 
-    // The dashes are drawn OVER a solid white under-stroke, so the line
-    // carries both; what must not be there is the session green or red the
+    // The strip is white between its dashes, so the line carries both; what
+    // must not be there is the session green or red the
     // ants used to wear.
     //
     // ⚠️Measured as NEUTRALITY rather than as two exact colours. A 1px
@@ -232,7 +232,7 @@ void main() {
     expect(
       light,
       greaterThan(0),
-      reason: '「흰색바탕에」 — the under-stroke it is read against',
+      reason: '「흰색바탕에」 — what they are read against',
     );
     expect(
       coloured,

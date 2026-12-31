@@ -7,11 +7,12 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/guide_transform.dart';
 import '../../services/canvas_selection_region.dart';
-import '../../services/viewport_transform_matrix.dart';
 import '../dashed_path.dart';
 import '../theme/app_theme.dart';
 import '../repaint_props.dart';
 import '../timeline/memo_token.dart';
+import 'ants.dart';
+import 'ants_round.dart';
 import 'box_chrome.dart';
 import 'canvas_viewport_offset.dart';
 import 'line_in_hand.dart' as in_hand;
@@ -127,8 +128,25 @@ final class AntsWithThePixels extends AntsShape {
       Object.hash(region, Object.hashAll(shown), standing, by);
 }
 
-/// The ants up: [region]'s outline moved [by] canvas pixels.
-typedef AntsUp = ({CanvasSelectionRegion region, CanvasPoint by});
+/// The ants up: [region]'s outline ([ants]) moved [by] canvas pixels.
+final class AntsUp {
+  AntsUp(this.region, {required this.stands, this.by, Ants? ants})
+    : ants = ants ?? AntsRound(region);
+
+  final CanvasSelectionRegion region;
+
+  /// Laid once, however they are moved.
+  final Ants ants;
+
+  /// Null where they lie round [region] itself.
+  final CanvasPoint? by;
+
+  /// Whether they are the standing selection's, which no box has: the
+  /// canvas's picture has those in it where it is seen beneath the window
+  /// (`PictureUpView.ants`). A box's, the app draws in the frame it draws
+  /// the box in.
+  final bool stands;
+}
 
 /// 🚨★WHOSE ANTS ARE UP: a selection's whose runs are told (card
 /// the-ui-isolate-still-waits-for-the-gpu-in-places W3 「선택 런」, -Q1 ·
@@ -214,15 +232,33 @@ class AntsOnceTold extends ChangeNotifier {
 
   bool _gone = false;
 
-  static final _still = CanvasPoint(x: 0, y: 0);
+  /// The ants up.
+  AntsUp? get up => _up;
+
+  /// The standing selection's ants ([AntsUp.stands]) that a box has taken,
+  /// till another's are up: for the canvas's picture to leave only once the
+  /// app's own drawing of them is seen — it is seen a frame later than the
+  /// picture is, which would show none between.
+  Ants? get takenByTheBox => _takenByTheBox;
+  Ants? _takenByTheBox;
+
+  AntsUp? _nowUp(AntsUp? next) {
+    final before = _up;
+    if (next == null || next.stands) {
+      _takenByTheBox = null;
+    } else if (before != null && before.stands) {
+      _takenByTheBox = before.ants;
+    }
+    return _up = next;
+  }
 
   /// The ants up while [shape] is the selection on the screen.
   AntsUp? upOf(AntsShape? shape) => switch (shape) {
     null => _forget(),
     AntsStanding(:final region) => _upOnceTold(region, standing: true),
-    AntsThroughTheBox(:final region) => _putUp(region, _still),
+    AntsThroughTheBox(:final region) => _putUp(region),
     AntsMovedByTheBox(:final standing, :final by, :final region) =>
-      _movedUp(standing, by) ?? _putUp(region, _still),
+      _movedUp(standing, by) ?? _putUp(region),
     AntsWithThePixels() => _upWithThePixels(shape),
   };
 
@@ -231,7 +267,7 @@ class AntsOnceTold extends ChangeNotifier {
 
   /// [standing] moved [by], where its runs are told.
   AntsUp? _movedUp(CanvasSelectionRegion standing, CanvasPoint by) =>
-      identical(standing, _told) ? _putUp(standing, by) : null;
+      identical(standing, _told) ? _putUp(standing, by: by) : null;
 
   /// The ants of [shape]'s pixels: the selection every float's resample was
   /// shown with, or the standing one where the floats' own pixels are; what
@@ -247,7 +283,7 @@ class AntsOnceTold extends ChangeNotifier {
       return _up;
     }
     if (first != null) {
-      return _putUp(first, _still);
+      return _putUp(first);
     }
     return (by == null ? null : _movedUp(standing, by)) ?? _up;
   }
@@ -260,9 +296,9 @@ class AntsOnceTold extends ChangeNotifier {
   /// None up, and nothing asked before comes back up.
   AntsUp? _forget() {
     _told = null;
-    _up = _asked = null;
+    _asked = null;
     _upAsAsked = _askings;
-    return null;
+    return _nowUp(null);
   }
 
   /// [region] once its runs are told, asked here the first time it is
@@ -273,7 +309,7 @@ class AntsOnceTold extends ChangeNotifier {
     required bool standing,
   }) {
     if (identical(region, _up?.region) || identical(region, _told)) {
-      return _putUp(region, _still);
+      return _putUp(region, stands: standing);
     }
     if (!identical(region, _asked)) {
       _ask(region, standing: standing);
@@ -281,11 +317,20 @@ class AntsOnceTold extends ChangeNotifier {
     return _up;
   }
 
-  /// [region] moved [by] up, and whatever was asked before it moot.
-  AntsUp _putUp(CanvasSelectionRegion region, CanvasPoint by) {
+  /// [region] moved [by] up — a box's, but where it [stands] —, and whatever
+  /// was asked before it moot.
+  AntsUp? _putUp(
+    CanvasSelectionRegion region, {
+    CanvasPoint? by,
+    bool stands = false,
+  }) {
     _asked = region;
     _upAsAsked = _askings;
-    return _up = (region: region, by: by);
+    final up = _up;
+    final own = up != null && identical(up.region, region) ? up : null;
+    return own != null && own.by == by && own.stands == stands
+        ? own
+        : _nowUp(AntsUp(region, by: by, stands: stands, ants: own?.ants));
   }
 
   void _ask(CanvasSelectionRegion region, {required bool standing}) {
@@ -295,7 +340,7 @@ class AntsOnceTold extends ChangeNotifier {
       if (_gone || asking <= _upAsAsked) {
         return;
       }
-      _up = (region: region, by: _still);
+      _nowUp(AntsUp(region, stands: standing));
       if (standing) {
         _told = region;
       }
@@ -338,7 +383,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     this.handlesInHand = const [],
     this.handleUnderHand,
     this.sessionHasChanges = false,
-    this.lineIsInThePicture = false,
+    this.antsAreInThePicture = false,
   }) : _phase = repaint,
        super(
          repaint: Listenable.merge(<Listenable>[
@@ -448,9 +493,10 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   /// unconfirmed changes, GREEN when confirmed/untouched.
   final bool sessionHasChanges;
 
-  /// Whether the canvas's picture has the lines in the hand in it
-  /// (`PictureUpView.holdsTheLine`), for this to draw none of them.
-  final bool lineIsInThePicture;
+  /// Whether the canvas's picture has the ants in it that it can
+  /// (`PictureUpView.holdsTheAnts`), for this to draw none of those: the
+  /// lines in the hand, and a standing selection's ([AntsUp.stands]).
+  final bool antsAreInThePicture;
 
   /// The colour the SESSION CHROME is drawn in — transform box, handles,
   /// handles. ⛔Three separate constants lived here, and the box's was
@@ -486,39 +532,23 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
 
   Offset _map(CanvasPoint point) => viewport.canvasToViewportOffset(point);
 
-  /// The committed region's ants: its pixel-edge outline
-  /// ([CanvasSelectionRegion.pixelContours]) and its dashes, cut in CANVAS
-  /// space along its sides ([dashedPolygons]) at the pattern `1 / zoom` as
-  /// long, and both moved whole through the view and [screenOffset] — the
-  /// view moves, turns, flips and scales evenly, so a dash [antsDashes]
-  /// long on the canvas's scale is that long on the screen.
+  /// The committed region's ants, round its pixels' edges ([AntsRound]).
   ///
-  /// ⚠️No cache HERE. The expensive half — the mask and the boundary walk,
-  /// and the path laid from it — is memoised on the region itself, which is
-  /// immutable and therefore an exact key. A cache in this class would
-  /// either vanish every tick (the painter is rebuilt per frame) or be a
-  /// global that the two painters on screen take turns evicting. The dashes
-  /// are cut every tick: the march moves them.
-  /// ↩️Till 2026-11-16 each point was mapped here every tick and the dashes
-  /// cut from the screen path a native path each
-  /// (pixel-ants-cost-a-frame-while-moving).
+  /// ⚠️Laid by what is up ([AntsUp.ants]) and by no painter: one is made at
+  /// every frame, and there are two on the screen.
   ///
   /// [up]'s move — whole canvas pixels ([AntsMovedByTheBox]) — is laid on the
   /// canvas side of the view, as the floats it goes round are.
   void _paintCommitted(Canvas canvas, AntsUp up, double phase) {
-    final contours = up.region.pixelContours;
-    final toScreen =
-        (Matrix4.translationValues(screenOffset.dx, screenOffset.dy, 0)
-              ..multiply(viewportTransformMatrix(viewport))
-              ..translateByDouble(up.by.x, up.by.y, 0, 1))
-            .storage;
-    final dashes = antsDashes.marchedBy(phase).scaledBy(1 / viewport.zoom);
-    paintCutOutline(
-      canvas,
-      contours.path.transform(toScreen),
-      dashedPolygons(contours.starts, contours.xy, dashes).transform(toScreen),
-      color: antsColour,
-    );
+    final by = switch (up.by) {
+      null => screenOffset,
+      final by => screenOffset + _map(by) - _map(CanvasPoint(x: 0, y: 0)),
+    };
+    canvas
+      ..save()
+      ..translate(by.dx, by.dy);
+    up.ants.paint(canvas, view: viewport, phase: phase);
+    canvas.restore();
   }
 
   @override
@@ -555,7 +585,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
       null => null,
       (:final shape, :final told) => told.upOf(shape),
     };
-    if (up != null) {
+    if (up != null && !(antsAreInThePicture && up.stands)) {
       // 🚨THE SELECTION'S OUTLINE WALKS THE PIXELS, not the polygon (F-65,
       // 유저: 「선택 커밋될떈 픽셀에 제대로 안착한 상태로. 지금은 **변형되는
       // 픽셀 범위와 개미행렬 위치가 다르다**」) — and so it does while a
@@ -578,7 +608,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     }
     if (outlines.length > 1) {
       _paintOutlines(canvas, size, phase);
-    } else if (!lineIsInThePicture) {
+    } else if (!antsAreInThePicture) {
       // Not closable yet: the outline as far as it has been drawn, plus the
       // segment the next tap would lay (TS6). With one vertex the band IS
       // the whole drawing — which is the point, since a lone vertex has no
@@ -663,6 +693,6 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     ByList(handlesInHand),
     ByIdentity(handleUnderHand),
     sessionHasChanges,
-    lineIsInThePicture,
+    antsAreInThePicture,
   );
 }
