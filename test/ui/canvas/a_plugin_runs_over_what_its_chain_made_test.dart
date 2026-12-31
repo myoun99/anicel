@@ -263,6 +263,47 @@ void main() {
     );
   });
 
+  test('🚨a route waits for a row it reads that is still being made one '
+      'picture, as for the plugin\'s build: the step runs once, over that '
+      'picture', () async {
+    const green = [0, 200, 0, 255];
+    final runner = ShiftingFxPlugin(by: 0);
+    final row = _RowToCome();
+    final waits = <bool>[];
+    final laying = aRowLaidOnTheEngine(
+      composite,
+      letters,
+      source(),
+      [
+        ResolvedLayerEffect(
+          kind: EffectKind.plugin,
+          plugin: reading,
+          values: const [0],
+          layers: const {'map': map},
+          run: fxPluginRunOf(runner, rows: {map: row}),
+        ),
+      ],
+      waitsForKernels: waits.add,
+    );
+    await pumpEventQueue();
+    expect(waits, [true]);
+    expect(runner.renders, 0);
+
+    row.comes(
+      BitmapSurface(
+        canvasSize: const CanvasSize(width: width, height: height),
+        tileSize: defaultCelTileSize,
+        tiles: {TileCoord(x: 0, y: 0): tileOf({(2, 1): green})},
+      ),
+    );
+    await laying;
+    expect(waits, [true, false]);
+    expect(runner.renders, 1);
+    final picture = runner.inputs.single;
+    final at = ((1 - picture.top) * picture.width + (2 - picture.left)) * 4;
+    expect(runner.lastLayers.single.sublist(at, at + 4), green);
+  });
+
   test('handed its picture where it lies on the paper, and each row it '
       'names on the same grid, as the row\'s own cel holds it', () async {
     const green = [0, 200, 0, 255];
@@ -611,6 +652,22 @@ void main() {
     expect(await toldBy(ShiftingFxPlugin(by: 2)), [false]);
     expect((await toldBy(ShiftingFxPlugin(reachFails: true))).toSet(), {true});
   });
+}
+
+/// A row still being made one picture till it [comes].
+final class _RowToCome implements FxRowPicture {
+  final Completer<void> _made = Completer();
+
+  @override
+  BitmapSurface? surface;
+
+  @override
+  Future<void>? get toCome => _made.isCompleted ? null : _made.future;
+
+  void comes(BitmapSurface picture) {
+    surface = picture;
+    _made.complete();
+  }
 }
 
 /// [_build], its build still to come till [open] ([FxPluginRunner.toCome]),

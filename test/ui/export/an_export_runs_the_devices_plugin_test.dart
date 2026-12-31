@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -25,6 +26,8 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
 import 'package:anicel/src/services/media/still_file_writing.dart'
     show StillPixels;
+import 'package:anicel/src/services/playback/frame_demand.dart'
+    show standingPicturesOf;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
@@ -35,6 +38,7 @@ import '../../helpers/a_film_frame_on_the_engine.dart';
 import '../../helpers/a_plugin_that_shifts.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/no_guides_laid.dart';
+import '../../helpers/poll_until.dart' show patiently;
 
 /// 🗣️I-132-Q32 b (유저 2026-10-30): a plugin runs where the colour keys'
 /// CPU road runs, 「네 길이 저절로 같다」 — so an export runs the plugin this
@@ -365,28 +369,61 @@ void main() {
         .run!;
   }
 
-  testWidgets('🚨a row of a cel of several layers is read as the one picture '
-      'they show, and a frame waits for it', (tester) async {
-    const blue = [0, 0, 255, 255];
+  const blue = [0, 0, 255, 255];
+
+  /// A session whose row reads its own cel, of two layers: red at 10, and
+  /// blue at 12 on the layer [over] it.
+  ({EditorSessionManager s, Cut cut, BrushFrameKey over}) readingTwoLayers(
+    InstalledFxPlugins plugins,
+  ) {
+    final s = sessionOn(
+      plugins,
+      effects: [readsItsOwnRow],
+      layers: CelLayers(nodes: const [CelLayer.first, CelLayer(number: 2)]),
+    );
+    final cut = s.requireActiveCut;
+    final over = s.brushFrameKeyForCut(cut, cel, PictureId.at(drawing, 2));
+    // Both at once: a store restored holds what it was handed alone.
+    parkCold(s.renderCaches.brushFrameStore, {
+      s.brushFrameKeyForCut(cut, cel, const PictureId.first(drawing)):
+          oneRed(),
+      over: oneRed(colour: blue, x: 12),
+    });
+    return (s: s, cut: cut, over: over);
+  }
+
+  testWidgets('🚨a frame shown now, before the one picture of a row it '
+      'reads is made, comes: that picture stands in no line behind it', (
+    tester,
+  ) async {
     final plugins = await installedShiftingFxPlugin(tester, as: reading);
     await tester.runAsync(() async {
-      final s = sessionOn(
-        plugins,
-        effects: [readsItsOwnRow],
-        layers: CelLayers(nodes: const [CelLayer.first, CelLayer(number: 2)]),
-      );
-      final cut = s.requireActiveCut;
-      final over = s.brushFrameKeyForCut(
+      final (:s, :cut, over: _) = readingTwoLayers(plugins);
+      final pictures = s.playbackRig.framePictures;
+      final shown = standingPicturesOf(
         cut,
-        cel,
-        PictureId.at(drawing, 2),
+        0,
+        s.onionSkin.settings.value.placement,
+      ).frame;
+      expect(
+        await patiently(
+          pictures.makeShown(
+            pictures.stackOf(shown),
+            shown,
+            shouldAbort: () => false,
+          ),
+        ),
+        isTrue,
       );
-      // Both at once: a store restored holds what it was handed alone.
-      parkCold(s.renderCaches.brushFrameStore, {
-        s.brushFrameKeyForCut(cut, cel, const PictureId.first(drawing)):
-            oneRed(),
-        over: oneRed(colour: blue, x: 12),
-      });
+      expect(pictures.has(shown), isTrue);
+    });
+  });
+
+  testWidgets('🚨a row of a cel of several layers is read as the one picture '
+      'they show, and a frame waits for it', (tester) async {
+    final plugins = await installedShiftingFxPlugin(tester, as: reading);
+    await tester.runAsync(() async {
+      final (:s, :cut, :over) = readingTwoLayers(plugins);
 
       final run = runOf(s);
       expect(run.toCome, isNotNull, reason: 'its layers are being laid');

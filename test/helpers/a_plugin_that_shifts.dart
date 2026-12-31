@@ -28,7 +28,7 @@ import 'project_scratch_folder.dart';
 /// went.
 FxPluginRun fxPluginRunOf(
   FxPluginRunner runner, {
-  Map<LayerId, BitmapSurface?> rows = const {},
+  Map<LayerId, FxRowPicture?> rows = const {},
   int frame = 0,
   void Function({required bool failed})? told,
 }) => FxPluginRun(
