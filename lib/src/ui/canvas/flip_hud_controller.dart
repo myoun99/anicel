@@ -8,13 +8,17 @@ import '../../models/app_input_settings.dart';
 import '../shortcuts/sheet_arrow.dart';
 import 'flip_hud_model.dart';
 
-/// Which axis the flip locked to.
+/// Which axis the flip locked to — or that it has taken none yet.
 enum FlipHudAxis {
   /// Left/right — the frame axis of the row being stood on.
   frame,
 
   /// Up/down — the row stack.
   row,
+
+  /// Either way: the finger rested until it was the flip's (F-769), and has
+  /// not said where to.
+  either,
 }
 
 /// The flip HUD's own state: whether it shows, on which axis, at which
@@ -262,14 +266,18 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
     notifyListeners();
   }
 
-  /// The gesture is over: hold the picture briefly, then fade out.
+  /// The gesture is over: hold the picture briefly, then fade out — or, where
+  /// it went no way, be gone: nothing was landed on to read, and what ended
+  /// it may be the pen the hand put down (F-769).
   void end() {
     if (_axis == null && _displayAxis == null) {
       return;
     }
+    final wentNoWay = _axis == FlipHudAxis.either;
     _axis = null;
     _lastContentKey = null;
-    if (!_visible) {
+    if (!_visible || wentNoWay) {
+      _visible = false;
       _displayAxis = null;
       _anchor = null;
       notifyListeners();

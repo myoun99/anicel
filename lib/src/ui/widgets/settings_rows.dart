@@ -151,6 +151,7 @@ class SettingsBarRow extends StatelessWidget {
     required this.min,
     required this.max,
     required this.onChanged,
+    this.help,
     this.onChangeEnd,
     this.scale = FieldSliderScale.linear,
     this.divisions,
@@ -161,6 +162,7 @@ class SettingsBarRow extends StatelessWidget {
   /// The bar's key — what a hand drags.
   final Key barKey;
   final String label;
+  final String? help;
   final double value;
   final double min;
   final double max;
@@ -176,6 +178,7 @@ class SettingsBarRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsRow(
     label: label,
+    help: help,
     enabled: onChanged != null,
     control: SizedBox(
       width: SettingsPickerRow.width,

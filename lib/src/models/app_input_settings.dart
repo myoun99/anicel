@@ -48,6 +48,7 @@ class AppInputSettings {
     this.touchDragTwoFingers = CanvasTouchDragAction.navigate,
     this.touchDragThreeFingers = CanvasTouchDragAction.brushSize,
     this.extraFingerModifier = true,
+    this.fingersDecideAfter = 0.4,
     this.strokeFingerModifier = false,
     this.flipHaptics = true,
     this.autoCreateFrameOnDraw = false,
@@ -80,6 +81,16 @@ class AppInputSettings {
   /// The +1-finger modifier globally (PEN-7b): ON by default; OFF for
   /// users who dislike late fingers changing a locked gesture at all.
   final bool extraFingerModifier;
+
+  /// How long, in seconds, the fingers down on a canvas rest before they are
+  /// DECIDED — the gesture is theirs, and a finger laid after is its
+  /// modifier, though none of them has moved yet. Nothing: only a move
+  /// decides, however long they rest.
+  ///
+  /// 🗣️F-769 (유저 2027-01-01): 「손 하나 터치한채로 시간지나면 손 하나의
+  /// 동작으로 진입한다 이런거. 두손가락 닿은채든 뭐든? 규칙통일해서 … 이
+  /// 확정 제한시간은 설정에 옵션으로」.
+  final double fingersDecideAfter;
 
   /// A finger resting on the glass while a stroke is drawn is the STROKE'S
   /// Shift — its 45° lock (I-61), for as long as it rests there.
@@ -400,6 +411,7 @@ class AppInputSettings {
     CanvasTouchDragAction? touchDragTwoFingers,
     CanvasTouchDragAction? touchDragThreeFingers,
     bool? extraFingerModifier,
+    double? fingersDecideAfter,
     bool? strokeFingerModifier,
     bool? flipHaptics,
     bool? autoCreateFrameOnDraw,
@@ -425,6 +437,7 @@ class AppInputSettings {
     touchDragTwoFingers: touchDragTwoFingers ?? this.touchDragTwoFingers,
     touchDragThreeFingers: touchDragThreeFingers ?? this.touchDragThreeFingers,
     extraFingerModifier: extraFingerModifier ?? this.extraFingerModifier,
+    fingersDecideAfter: fingersDecideAfter ?? this.fingersDecideAfter,
     strokeFingerModifier: strokeFingerModifier ?? this.strokeFingerModifier,
     flipHaptics: flipHaptics ?? this.flipHaptics,
     autoCreateFrameOnDraw: autoCreateFrameOnDraw ?? this.autoCreateFrameOnDraw,
@@ -459,6 +472,7 @@ class AppInputSettings {
     'touchDragTwoFingers': touchDragTwoFingers.name,
     'touchDragThreeFingers': touchDragThreeFingers.name,
     'extraFingerModifier': extraFingerModifier,
+    'fingersDecideAfter': fingersDecideAfter,
     'strokeFingerModifier': strokeFingerModifier,
     'flipHaptics': flipHaptics,
     'autoCreateFrameOnDraw': autoCreateFrameOnDraw,
@@ -522,6 +536,7 @@ class AppInputSettings {
             .asNameMap()[json['touchDragThreeFingers']] ??
         CanvasTouchDragAction.brushSize,
     extraFingerModifier: json['extraFingerModifier'] as bool? ?? true,
+    fingersDecideAfter: (json['fingersDecideAfter'] as num?)?.toDouble() ?? 0.4,
     strokeFingerModifier: json['strokeFingerModifier'] as bool? ?? false,
     flipHaptics: json['flipHaptics'] as bool? ?? true,
     autoCreateFrameOnDraw: json['autoCreateFrameOnDraw'] as bool? ?? false,
@@ -561,6 +576,7 @@ class AppInputSettings {
       other.touchDragTwoFingers == touchDragTwoFingers &&
       other.touchDragThreeFingers == touchDragThreeFingers &&
       other.extraFingerModifier == extraFingerModifier &&
+      other.fingersDecideAfter == fingersDecideAfter &&
       other.strokeFingerModifier == strokeFingerModifier &&
       other.flipHaptics == flipHaptics &&
       other.autoCreateFrameOnDraw == autoCreateFrameOnDraw &&
@@ -588,6 +604,7 @@ class AppInputSettings {
     touchDragTwoFingers,
     touchDragThreeFingers,
     extraFingerModifier,
+    fingersDecideAfter,
     strokeFingerModifier,
     flipHaptics,
     autoCreateFrameOnDraw,

@@ -546,6 +546,7 @@ void main() {
       'extraFingerModifier': base.copyWith(
         extraFingerModifier: !base.extraFingerModifier,
       ),
+      'fingersDecideAfter': base.copyWith(fingersDecideAfter: 0),
       'strokeFingerModifier': base.copyWith(
         strokeFingerModifier: !base.strokeFingerModifier,
       ),

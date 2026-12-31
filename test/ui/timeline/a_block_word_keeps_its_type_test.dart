@@ -777,7 +777,7 @@ void main() {
       baseTextStyle: base,
     );
     final spy = _PaintedBoxes();
-    painter.paint(spy, FlipHudMetrics.sizeFor(FlipHudAxis.frame));
+    painter.paint(spy, FlipHudMetrics.size);
     // The name is the one word at the block's type: 14px tall, as painted.
     final named = spy.boxes.where(
       (box) => (box.height - 14).abs() < 1e-6,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -15,6 +16,7 @@ import '../../models/viewport_point.dart';
 import 'canvas_press.dart';
 import 'canvas_touch_contacts.dart';
 import 'canvas_zoom_scale.dart';
+import 'decided_gesture_mark.dart';
 import '../shortcuts/editor_action_registry.dart' show sheetMoveActionId;
 import '../shortcuts/sheet_arrow.dart';
 import 'flip_hud_controller.dart';
@@ -252,7 +254,15 @@ class _CanvasViewportGestureLayerState
       // offered each down before this layer is, so it can tell a deeper
       // widget's own drag verb from the pointers this layer is about to make
       // into its gestures ([SurfaceDragClaim]).
-      child: SurfaceDragClaim(child: widget.child),
+      child: SurfaceDragClaim(
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            widget.child,
+            Positioned.fill(child: DecidedGestureMark(decided: _told)),
+          ],
+        ),
+      ),
     );
   }
 
@@ -312,6 +322,12 @@ class _CanvasViewportGestureLayerState
     }
 
     _handsDown.add(event.pointer);
+    // A palm that rested while the pen was in the air is the hand's from the
+    // pen's down: what its rest decided ends here, and it decides no more.
+    _resting?.cancel();
+    if (_groupDecided && !_groupBegun) {
+      _endGroup();
+    }
     if (_panPointer != null || _turnPointer != null || widget.strokeActive()) {
       return;
     }
@@ -439,11 +455,12 @@ class _CanvasViewportGestureLayerState
   //
   // Slot model: fingers landing BEFORE the lock form the BASE group;
   // its size picks the user-assigned drag action (flip/navigate/
-  // brush size). Once the group LOCKS (any finger crosses the slop) later
-  // fingers become the +1 MODIFIER (never a re-classification — the
-  // Callipeg-confusion fix); the modifier constrains the action (snap/
-  // lock/fine-step). Any BASE finger lifting ends the gesture; a modifier
+  // brush size). Once the group is DECIDED (any finger crosses the slop, or
+  // all have rested the time of the settings) later fingers become the +1
+  // MODIFIER (never a re-classification — the Callipeg-confusion fix); the
+  // modifier constrains the action (snap/lock/fine-step). Any BASE finger lifting ends the gesture; a modifier
   // lifting just releases the constraint. Speed never decides anything.
+  // A decided group BEGINS with its move past the slop, rested or not.
 
   static const double _touchSlop = 18;
 
@@ -460,7 +477,21 @@ class _CanvasViewportGestureLayerState
 
   final List<int> _groupPointers = <int>[];
   final Map<int, Offset> _groupDownPositions = <int, Offset>{};
-  bool _groupLocked = false;
+
+  /// Whose gesture it is is settled: a finger landing now is its modifier.
+  bool _groupDecided = false;
+
+  /// The gesture does something: one of its fingers has gone as far as its
+  /// action's first effect ([_lockDistanceFor]).
+  bool _groupBegun = false;
+
+  /// Runs out once the group's fingers have rested
+  /// [AppInputSettings.fingersDecideAfter] with none laid beside them.
+  Timer? _resting;
+
+  /// What the fingers rested into and have not begun, as it is shown.
+  final _told = ValueNotifier<DecidedGesture?>(null);
+
   CanvasTouchDragAction _groupAction = CanvasTouchDragAction.none;
   final Set<int> _modifierPointers = <int>{};
 
@@ -498,12 +529,15 @@ class _CanvasViewportGestureLayerState
     if (_groupAction == CanvasTouchDragAction.flip) {
       widget.flipHud?.end();
     }
+    _resting?.cancel();
+    CanvasTouchContacts.noteEnded(this);
     // Nor its claims: a claim that outlives its gesture deafens whichever
     // later press is handed the same pointer id.
     for (final pointer in _gesturePointers) {
       releasePointerForValueControl(pointer);
     }
     _gesturePointers.clear();
+    _told.dispose();
     super.dispose();
   }
 
@@ -519,24 +553,20 @@ class _CanvasViewportGestureLayerState
   }
 
   void _controlTouchDown(PointerDownEvent event) {
-    if (_groupPointers.isEmpty) {
-      _groupPointers.add(event.pointer);
-      _groupDownPositions[event.pointer] = event.localPosition;
-      return;
-    }
     // PEN-8 #3: before the LOCK, every new finger JOINS the group — a
     // slightly staggered pinch (fingers landing 100–300ms apart, or
     // close together) must still become the two-finger gesture. The
     // fixed simultaneity window silently dropped the late finger, which
     // read as "two-finger gestures randomly don't take". Only once the
-    // group is locked does a late finger become the MODIFIER (the
+    // group is decided does a late finger become the MODIFIER (the
     // lock-then-modify rule — still never a re-classification).
-    if (!_groupLocked && _groupPointers.length < 3) {
+    if (!_groupDecided && _groupPointers.length < 3) {
       _groupPointers.add(event.pointer);
       _groupDownPositions[event.pointer] = event.localPosition;
+      _waitForRest();
       return;
     }
-    if (_groupLocked &&
+    if (_groupDecided &&
         // PEN-12 #4: a locked DRAW group takes no modifier at all — the
         // stroke is the brush view's; a late finger (palm, habit) must
         // change nothing.
@@ -558,7 +588,7 @@ class _CanvasViewportGestureLayerState
       _endGroup();
       return;
     }
-    if (!_groupLocked) {
+    if (!_groupBegun) {
       final down = _groupDownPositions[event.pointer];
       if (down == null) {
         return;
@@ -575,7 +605,10 @@ class _CanvasViewportGestureLayerState
       if (moved.distance < _lockDistanceFor(_groupPointers.length)) {
         return;
       }
-      _lockGroup(firstMovedDelta: moved);
+      if (!_groupDecided) {
+        _decideGroup(_actionHere());
+      }
+      _beginGroup(firstMovedDelta: moved);
     }
     _scheduleGroupUpdate();
   }
@@ -601,7 +634,7 @@ class _CanvasViewportGestureLayerState
   /// arithmetic below is untouched, and a batch carrying one finger's
   /// event behaves exactly as before.
   late final _groupUpdate = OnceAMicrotask(() {
-    if (!mounted || !_groupLocked) {
+    if (!mounted || !_groupBegun) {
       return;
     }
     _dispatchGroupUpdate();
@@ -642,13 +675,59 @@ class _CanvasViewportGestureLayerState
   CanvasTouchDragAction _actionFor(int fingers) =>
       AppInput.touchDragActionFor(fingers, oneFinger: widget.oneFingerAction);
 
-  void _lockGroup({required Offset firstMovedDelta}) {
-    _groupLocked = true;
-    // Every finger of a locked group is the gesture's — the one that stood
-    // still through a pinch included — so none of them lifts as a tap.
-    for (final pointer in _groupPointers) {
-      _holdForTheGesture(pointer);
+  void _waitForRest() {
+    _resting?.cancel();
+    final seconds = AppInput.settings.value.fingersDecideAfter;
+    if (seconds <= 0) {
+      return;
     }
+    _resting = Timer(
+      Duration(milliseconds: (seconds * 1000).round()),
+      _decideAtRest,
+    );
+  }
+
+  /// F-769: the fingers have rested, and are this gesture's from here.
+  ///
+  /// ⛔Nothing is decided where there is nothing to decide FOR: fingers that
+  /// draw are the brush view's, and no stroke waits on a time; fingers the
+  /// settings give no action would only shut the next one out.
+  void _decideAtRest() {
+    if (_handsDown.isNotEmpty || widget.touchLocked()) {
+      return;
+    }
+    final action = _actionHere();
+    switch (action) {
+      case CanvasTouchDragAction.draw:
+      case CanvasTouchDragAction.none:
+        return;
+      case CanvasTouchDragAction.flip:
+        _decideGroup(action);
+        _showFlip(FlipHudAxis.either);
+      case CanvasTouchDragAction.navigate:
+      case CanvasTouchDragAction.brushSize:
+        _decideGroup(action);
+        _told.value = (
+          action: action,
+          over: Offset(
+            _groupCentroid(_groupDownPositions).dx,
+            _groupDownPositions.values
+                .map((down) => down.dy)
+                .reduce(math.min),
+          ),
+        );
+    }
+  }
+
+  void _decideGroup(CanvasTouchDragAction action) {
+    _resting?.cancel();
+    _groupDecided = true;
+    _groupAction = action;
+    CanvasTouchContacts.noteDecided(this);
+  }
+
+  /// What the fingers down here are the gesture of.
+  CanvasTouchDragAction _actionHere() {
     // 🚨★★★H24 (유저 2026-08-25): 「터치 제스처가 패널을 통과」 — two fingers
     // on the glass, one of them over the timeline, and the canvas ran a
     // ONE-finger gesture: the timeline flipped frames while the user was
@@ -673,9 +752,26 @@ class _CanvasViewportGestureLayerState
     // promotes a pinch to MOUSE hover/scroll. `panel_touch_is_whole_test`
     // drives that case and the leak paths (cancel, a panel disposed
     // mid-touch) through the real observer.
-    _groupAction = CanvasTouchContacts.appWideCount > _groupPointers.length
+    return CanvasTouchContacts.appWideCount > _groupPointers.length
         ? CanvasTouchDragAction.none
         : _actionFor(_groupPointers.length);
+  }
+
+  void _showFlip(FlipHudAxis axis) => widget.flipHud?.begin(
+    axis: axis,
+    anchor: _groupCentroid(_groupDownPositions),
+    frameStep: _flipFrameStep,
+  );
+
+  void _beginGroup({required Offset firstMovedDelta}) {
+    _groupBegun = true;
+    _told.value = null;
+    // Every finger of a gesture that began is the gesture's — the one that
+    // stood still through a pinch included — so none of them lifts as a tap.
+    // ⛔Not from the deciding: a press held long on a cell is a press still.
+    for (final pointer in _groupPointers) {
+      _holdForTheGesture(pointer);
+    }
     switch (_groupAction) {
       case CanvasTouchDragAction.flip:
         final horizontal = wentFurtherAlongFirst(
@@ -684,12 +780,11 @@ class _CanvasViewportGestureLayerState
         );
         _flipAxisHorizontal = horizontal;
         _flipEmittedSteps = 0;
-        // The HUD appears on the LOCK, not on touchdown: a tap or a plain
+        // The HUD appears once the flip is DECIDED — here, or at the rest
+        // before ([_decideAtRest]) — and not on touchdown: a tap or a plain
         // pan must never flash it.
-        widget.flipHud?.begin(
-          axis: _flipsFrames(horizontal) ? FlipHudAxis.frame : FlipHudAxis.row,
-          anchor: _groupCentroid(_groupDownPositions),
-          frameStep: _flipFrameStep,
+        _showFlip(
+          _flipsFrames(horizontal) ? FlipHudAxis.frame : FlipHudAxis.row,
         );
       // 🗣️F-260 (유저 10-02): 「시작되면 그때까지 입력된 이동 값이 한번에
       // 입력되서 화면이 갑자기 순간적으로 크게이동되는데 … 시작되기로 인식한
@@ -705,7 +800,11 @@ class _CanvasViewportGestureLayerState
       // measured against it would stay wrong for the whole gesture (F-11).
       // ⛔Not the flip: its lock IS its first step (H30), so it already
       // starts there.
+      //
+      // A modifier laid while the fingers rested took an origin where they
+      // lay ([_engageModifier]); it is taken anew.
       case CanvasTouchDragAction.navigate:
+        _navStartFocal = null;
       case CanvasTouchDragAction.brushSize:
       // The brush view owns a DRAW group's stroke; the engine stands by.
       case CanvasTouchDragAction.draw:
@@ -820,8 +919,10 @@ class _CanvasViewportGestureLayerState
   bool get _flipFrameStep {
     final horizontal = _flipAxisHorizontal;
     // F-28: "the frame mode" is a fact about the LOCKED AXIS meaning frames,
-    // not about the finger having gone sideways.
-    return horizontal != null && _flipsFrames(horizontal) && _flipModifierActive;
+    // not about the finger having gone sideways. A flip that has taken no
+    // way yet shows what it would step by along the frames.
+    return _flipModifierActive &&
+        (horizontal == null || _flipsFrames(horizontal));
   }
 
   void _engageModifier() {
@@ -855,7 +956,7 @@ class _CanvasViewportGestureLayerState
     final startViewport = _navStartViewport;
     if (startFocal == null || startViewport == null) {
       // The batch that locked the group: the gesture starts here (F-260,
-      // `_lockGroup`), and nothing has moved since.
+      // `_beginGroup`), and nothing has moved since.
       _anchorNavigate();
       return;
     }
@@ -950,7 +1051,7 @@ class _CanvasViewportGestureLayerState
     final origin = _brushSizeOrigin;
     if (origin == null) {
       // The batch that locked the group: the drag starts here (F-260,
-      // `_lockGroup`).
+      // `_beginGroup`).
       _brushSizeOrigin = nowCentroid;
       widget.onBrushSizeDragStart?.call();
       return;
@@ -989,7 +1090,11 @@ class _CanvasViewportGestureLayerState
     }
     _groupPointers.clear();
     _groupDownPositions.clear();
-    _groupLocked = false;
+    _resting?.cancel();
+    CanvasTouchContacts.noteEnded(this);
+    _groupDecided = false;
+    _groupBegun = false;
+    _told.value = null;
     _groupAction = CanvasTouchDragAction.none;
     _modifierPointers.clear();
     _flipAxisHorizontal = null;
