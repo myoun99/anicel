@@ -493,6 +493,19 @@ fn a_flat_tips_ramp_falls_along_its_rows() {
     }
 }
 
+// Past the ramp's end and within the tip's reach still, nothing is laid: 8.2
+// px of the major out along a row, and 8.2 of the stretched minor down.
+#[test]
+fn nothing_is_laid_past_a_flat_tips_ramp() {
+    let flat = Turn { roundness: 0.5, ..Turn::STRAIGHT };
+    let far_along = ramped(flat, [10.3, 10.5], &[[8, 0], [8, 1], [7, 0]]);
+    assert_eq!(far_along[..2], [0, 0]);
+    assert!(far_along[2] > 0, "the row reaches till there");
+    let far_down = ramped(flat, [10.5, 10.4], &[[0, 4], [1, 4], [0, 3]]);
+    assert_eq!(far_down[..2], [0, 0]);
+    assert!(far_down[2] > 0, "the tip reaches till there");
+}
+
 // A nib thinner than the ramp is wide is whole along its middle row alone,
 // and falls from there: ⅔ at a third of the way to its side.
 #[test]
