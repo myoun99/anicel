@@ -1868,6 +1868,19 @@ class FrameClipboard implements BringsMedia {
       ? ClipLanding.sameNames
       : ClipLanding.ownDrawings;
 
+  /// [cels] of the board as they land by [how]: as they were copied — the
+  /// same drawings with the layers their pictures were left in
+  /// ([ProjectRepository.layersLastHeldIn]).
+  List<Frame> _celsLandingAs(ClipLanding how, List<Frame> cels) =>
+      how != ClipLanding.sameDrawings
+      ? cels
+      : [
+          for (final cel in cels)
+            cel.copyWith(
+              layers: _project.repository.layersLastHeldIn(cel.id),
+            ),
+        ];
+
   /// What a 링크 붙여넣기 of [copied] on [place] would JOIN, by row: the
   /// row's own drawings that already answer to a name being pasted
   /// ([drawingsHeldUnderTheNamesOf]) — and the names of the keys it puts on
@@ -2162,16 +2175,17 @@ class FrameClipboard implements BringsMedia {
       // ⚠️ONCE per row. The independent branch MINTS inside here, so asking
       // twice would coin two sets of cels and reference only one of them —
       // the layer would carry orphans nothing points at.
+      final how = independent
+          ? ClipLanding.ownDrawings
+          : _linkLandingOf(landing);
       final placed = placedClipFor(
         layer: target,
         row: (
           clip: _respelled(landing.clip, arrival.respell),
-          cels: landing.cels,
+          cels: _celsLandingAs(how, landing.cels),
           sounds: landing.sounds,
         ),
-        landing: independent
-            ? ClipLanding.ownDrawings
-            : _linkLandingOf(landing),
+        landing: how,
         ids: _frameIds,
       );
       if (placed.minted.isNotEmpty) {

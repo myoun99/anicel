@@ -6,6 +6,7 @@ import '../models/attached_layer_resolve.dart'
         cutWithReconciledAttachedMirrors,
         cutWithoutAttachedMirrors;
 import '../models/audio_clip.dart';
+import '../models/cel_layers.dart';
 import '../models/se_name_tag.dart';
 import '../models/camera_instruction.dart';
 import '../models/canvas_size.dart';
@@ -1020,7 +1021,36 @@ class ProjectRepository {
   }
 
   void replaceLayer({required Layer layer}) {
-    updateLayer(layerId: layer.id, update: (_) => layer);
+    updateLayer(
+      layerId: layer.id,
+      update: (before) {
+        _keepWhatLeaves(before, layer);
+        return layer;
+      },
+    );
+  }
+
+  /// The layers each cel that left its row held last.
+  final Map<FrameId, CelLayers> _layersGone = {};
+
+  /// The layers [cel] held as its row let go of it, where one has — what a
+  /// linked paste brings it back with: its pictures are as they were left,
+  /// and so are the layers that list them (card
+  /// inner-layers-are-proven-from-every-side, 관제 2026-12-31). ↩️The
+  /// board's came back, and a layer put in the cel since the copy was not
+  /// among them: a save let that one's picture go.
+  CelLayers? layersLastHeldIn(FrameId cel) => _layersGone[cel];
+
+  void _keepWhatLeaves(Layer before, Layer after) {
+    if (identical(before.frames, after.frames)) {
+      return;
+    }
+    final kept = {for (final cel in after.frames) cel.id};
+    for (final cel in before.frames) {
+      if (!kept.contains(cel.id)) {
+        _layersGone[cel.id] = cel.layers;
+      }
+    }
   }
 
   void updateLayer({

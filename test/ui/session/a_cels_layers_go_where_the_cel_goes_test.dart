@@ -467,6 +467,58 @@ void main() {
     ], [true, false, true, false]);
   });
 
+  test('🎯a cel copied, given another layer, then deleted comes back by a '
+      'linked paste with the layers it was left with, and a save holds every '
+      'picture of it — under the name it was copied by', () {
+    final (:s, :row, other: _, mirror: _, held: _) = rows();
+    final cut = s.requireActiveCut;
+    final cel = rowIn(cut, row).timeline[0]!.frameId!;
+    s.copyFrameAtCurrentFrame();
+    s.standingCelLayers.pick(cel, 3);
+    s.celLayers.add(row, cel);
+    s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
+      keyOf(s, cut, row, PictureId.at(cel, 4)),
+      aCelFilled(cut.canvasSize, [90, 0, 0, 255]),
+    );
+    final copied = rowIn(s.requireActiveCut, row).frameById(cel)!.name;
+    expect(s.frameVerbs.renameSelectedFrame('left'), isNull);
+    final left = heldAt(s, row, 0);
+    expect(left.layers.layers, hasLength(3), reason: '⛔premise');
+    expect(left.reds, endsWith(' 90'), reason: '⛔premise');
+
+    s.deleteSelectionSubject();
+    expect(
+      rowIn(s.requireActiveCut, row).frameById(cel),
+      isNull,
+      reason: '⛔premise: gone from the row',
+    );
+    s.pasteLinkedFrameAtCurrentFrame();
+
+    final back = s.requireActiveCut;
+    expect(heldBy(s, back, row, cel), left);
+    expect(rowIn(back, row).frameById(cel)!.name, copied);
+    final owners = CelOwners(s.repository.requireProject());
+    expect([
+      for (final number in [1, 3, 4])
+        owners.stillHold(keyOf(s, back, row, PictureId.at(cel, number))),
+    ], everyElement(isTrue));
+
+    // The board's own copy is as it was copied: a paste of its own is.
+    s.selectFrameIndex(4);
+    s.pasteIndependentFrameAtCurrentFrame();
+    final copy = [
+      for (final frame in rowIn(s.requireActiveCut, row).frames)
+        if (frame.id != cel && frame.layers == layers) frame,
+    ];
+    expect(copy, hasLength(1));
+
+    s.undo();
+    s.undo();
+    expect(rowIn(s.requireActiveCut, row).frameById(cel), isNull);
+    s.undo();
+    expect(heldAt(s, row, 0), left);
+  });
+
   test('🎯a pixel verb takes the picture stood on, and over a range every one '
       'its cel shows', () {
     final (:s, :row, other: _, mirror: _, held: _) = rows();
