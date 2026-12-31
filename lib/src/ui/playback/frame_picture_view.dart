@@ -2915,9 +2915,7 @@ class _RenderFrameScreen extends RenderBox
         !_isTheCanvasItself ||
         _stood!.carried ||
         !texture.mayGoBeneath ||
-        // One to come goes up first, as one on its way does: it is painted
-        // again then.
-        _presentsAfter ||
+        // Painted again as it goes up.
         texture.comesUp) {
       return;
     }
