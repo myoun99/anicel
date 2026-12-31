@@ -3,7 +3,7 @@
 //! (`kernels/mod.rs` has why).
 
 use super::{
-    Dab, Dabs, Edge, Paper, RoundProfile, Second, Shape, StrokeTile, Table, Texture, Turn, Written,
+    Dab, Dabs, Edge, Paper, Ramp, RoundProfile, Second, Shape, StrokeTile, Table, Texture, Turn, Written,
     paper_mode,
 };
 use crate::kernels::blend::mode::{
@@ -307,7 +307,7 @@ pub(crate) fn radial<'a>(
     reach: f64,
     inner: f64,
 ) -> RoundProfile<'a> {
-    RoundProfile { coverage, pile, scale: 16.0, reach, inner, row_length: 0 }
+    RoundProfile { coverage, pile, scale: 16.0, reach, inner, row_length: 0, ramp: None }
 }
 
 /// A round dab at `centre` over its radius's box, as the app gives it
@@ -443,6 +443,58 @@ fn a_table_not_as_long_as_it_is_read_is_refused() {
     assert!(Table::of(&[]).is_none());
 }
 
+/// What a hard tip 16 long and 8 thick with a ramp of 2 lays at pixel
+/// (10 + across, 10 + down)'s centre, its own at `centre`.
+fn ramped(turn: Turn, centre: [f64; 2], places: &[[i32; 2]]) -> Vec<u32> {
+    let whole = table(&[1.0; 144]);
+    let profile = RoundProfile {
+        ramp: Some(Ramp { rim: 8.0, wide: 2.0 }),
+        ..radial(&whole, &whole, 8.5, 7.5)
+    };
+    let piled = piled(&[(0, 0)], [0; 4], &[Dab { turn, ..round(&profile, centre) }]);
+    let at = |[across, down]: &[i32; 2]| {
+        piled.at(0, (10 + across) as usize, (10 + down) as usize).0[3]
+    };
+    places.iter().map(at).collect()
+}
+
+// 🎯Clip Studio's flat nib: whole within the ellipse 6 by 2, and out to the
+// one 8 by 4 each row falls straight. On the row of the middle that is (8 −
+// x)/2: 1 at 6, ½ at 7, 0 at 8. A pixel down, the inner ends at 6·√(1 − ¼) =
+// 5.196 and the outer at 8·√(1 − 1/16) = 7.746: 0.685 at 6 and 0.293 at 7. At
+// 2 down the inner is gone — a row falls from the middle, whole there, to
+// 6.928: 0.567 at 3 —, and at 3 down it is half as dark: 0.5, and 0.5·(1 −
+// 3/5.292) = 0.217 at 3. In units of 1/256 px and rounded, within 0.004.
+#[test]
+fn a_flat_tips_ramp_falls_along_its_rows() {
+    let flat = Turn { roundness: 0.5, ..Turn::STRAIGHT };
+    let places = [
+        [0, 0], [6, 0], [7, 0], [8, 0], [5, 1], [6, 1], [7, 1], [0, 2], [3, 2], [0, 3], [3, 3],
+        [-3, -3], [0, 4],
+    ];
+    let want = [
+        1.0, 1.0, 0.5, 0.0, 1.0, 0.685, 0.293, 1.0, 0.567, 0.5, 0.217, 0.217, 0.0,
+    ];
+    for (laid, want) in ramped(flat, [10.5, 10.5], &places).iter().zip(want) {
+        assert!((f64::from(*laid) / 65535.0 - want).abs() < 0.004, "{laid} for {want}");
+    }
+    // Stood up, its rows are its columns.
+    let upright = Turn { cos: 0.0, sin: 1.0, roundness: 0.5 };
+    let turned = ramped(upright, [10.5, 10.5], &places.map(|[across, down]| [-down, across]));
+    assert_eq!(turned, ramped(flat, [10.5, 10.5], &places));
+}
+
+// A nib thinner than the ramp is wide is whole along its middle row alone,
+// and falls from there: ⅔ at a third of the way to its side.
+#[test]
+fn a_ramp_is_no_wider_than_the_nib_is_thick() {
+    let thin = Turn { roundness: 0.1875, ..Turn::STRAIGHT };
+    let laid = ramped(thin, [10.5, 10.5], &[[0, 0], [0, 1], [0, 2]]);
+    assert_eq!(laid[0], ONE);
+    assert!((f64::from(laid[1]) / 65535.0 - 1.0 / 3.0).abs() < 0.005, "{laid:?}");
+    assert_eq!(laid[2], 0);
+}
+
 /// A table of 1 − (column + row)/24, 26 entries a row.
 fn falling(count: u32) -> Vec<f64> {
     (0..count * count)
@@ -469,6 +521,7 @@ fn a_small_circle_is_read_by_its_square_tables() {
         reach: 1.5,
         inner: -1.0,
         row_length: count,
+        ramp: None,
     };
     let piled = piled(&[(0, 0)], [0; 4], &[round(&profile, [10.27, 10.5])]);
     assert_eq!(piled.at(0, 10, 10).0[3], 55466);
@@ -1268,6 +1321,7 @@ fn every_device_piles_the_pinned_strokes() {
         reach: 2.5,
         inner: -1.0,
         row_length: count,
+        ramp: None,
     };
     let evening: Vec<f64> = (0..1026)
         .map(|entry| 1.0 - (1.0 - f64::from(entry.min(1024)) / 1024.0).sqrt())

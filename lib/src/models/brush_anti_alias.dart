@@ -4,7 +4,15 @@ import 'dart:math' as math;
 /// ([BrushAntiAlias.edge]): a ramp [width] wide, [widthPerRadius] wider a
 /// pixel of radius up to a radius of [widthReach], ending [inset] inside
 /// the rim, the inset in full from a radius of [insetReach] up.
+///
+/// [piling] is the step's ramp on a tip whose edge piles stamp over stamp
+/// ([BrushTipFalloff.soft]): so many canvas pixels in from its rim.
+/// 📏Clip Studio's own (검증/메인PC 2026-12-31, card every-column-of-a-clip-
+/// studio-brush-is-measured-or-guessed): one stamp at 6, 10, 30, 70 and 200 px,
+/// every pixel within 0.9 of 255. The other numbers are a fit to LINES, whose
+/// stamps lie over each other: what is left of this ramp once they piled.
 typedef BrushTipEdge = ({
+  double piling,
   double width,
   double widthPerRadius,
   double widthReach,
@@ -144,6 +152,7 @@ enum BrushAntiAlias {
   /// number of dabs piled the edge at each.
   BrushTipEdge get edge => switch (this) {
     none => (
+      piling: 0.0,
       width: 0.0,
       widthPerRadius: 0.0,
       widthReach: 0.0,
@@ -151,6 +160,7 @@ enum BrushAntiAlias {
       insetReach: 1.0,
     ),
     low => (
+      piling: 1.5,
       width: 0.44,
       widthPerRadius: 0.0045,
       widthReach: 120.0,
@@ -158,6 +168,7 @@ enum BrushAntiAlias {
       insetReach: 1.2,
     ),
     medium => (
+      piling: 2.5,
       width: 0.95,
       widthPerRadius: 0.019,
       widthReach: 60.0,
@@ -165,6 +176,7 @@ enum BrushAntiAlias {
       insetReach: 2.0,
     ),
     high => (
+      piling: 3.5,
       width: 1.25,
       widthPerRadius: 0.025,
       widthReach: 70.0,

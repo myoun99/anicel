@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../core/bounded_memo.dart';
+import '../core/neighbour_pairs.dart';
 import '../core/on_a_worker.dart';
 import '../models/brush_anti_alias.dart';
 import '../models/brush_tip_falloff.dart';
@@ -222,8 +223,8 @@ _ProfileKey _keyOf(RoundTipAsk ask) => (
 );
 
 RoundTipProfile _made(_ProfileKey key) {
-  final along = key.falloff.isSoftAt(key.hardness)
-      ? _SoftRim(key.radius, key.hardness)
+  final along = key.falloff == BrushTipFalloff.soft
+      ? _SoftRim(key.radius, key.hardness, edge: key.edge.piling)
       : _RampPair(key.radius, key.hardness, key.edge);
   return key.square ? _buildSquare(along) : _build(along);
 }
@@ -504,16 +505,19 @@ abstract class _AlongTheRadius {
   double pileAt(double distance) => hardnessAt(distance - 0.5);
 }
 
-/// A tip that softens by Clip Studio's curve ([BrushTipFalloff.soft]): no
-/// ramp, and no edge of its anti-alias step's — it goes on past the size,
-/// and all of it piles ([holdsAnEdge]).
+/// A tip that softens by Clip Studio's curve under its anti-alias step's
+/// ramp, the one times the other ([BrushTipFalloff.soft]): it goes on past
+/// the size where it is not hard, and all of it piles ([holdsAnEdge]).
 class _SoftRim extends _AlongTheRadius {
-  /// Of a nib of [size]'s radius at [hardness].
-  _SoftRim(double size, double hardness)
+  /// Of a nib of [size]'s radius at [hardness], its ramp [edge] in from
+  /// where it ends — no further than the nib is wide.
+  _SoftRim(double size, double hardness, {required double edge})
     : _from = size * BrushTipFalloff.curveAt(hardness).from,
+      _edge = math.min(edge, size),
       radius = size * BrushTipFalloff.curveAt(hardness).to;
 
   final double _from;
+  final double _edge;
 
   @override
   final double radius;
@@ -522,7 +526,7 @@ class _SoftRim extends _AlongTheRadius {
   double get rim => radius;
 
   @override
-  double get whole => _from;
+  double get whole => math.min(_from, radius - _edge);
 
   @override
   bool get holdsAnEdge => false;
@@ -530,40 +534,66 @@ class _SoftRim extends _AlongTheRadius {
   @override
   _SoftRim readByArea() => this;
 
-  /// How many straight stretches stand for the curve: within a thousandth of
-  /// it.
-  static const int _stretches = 16;
+  /// How many straight stretches stand for it past where it is [whole]:
+  /// within a thousandth of it.
+  static const int _stretches = 32;
 
   @override
-  List<_Piece> pieces() {
-    final start = math.max(0.0, _from);
-    double at(int stretch) => start + (radius - start) * stretch / _stretches;
+  List<_Piece> pieces() => _pieces;
+
+  late final List<_Piece> _pieces = () {
+    final start = math.max(0.0, whole);
+    final corners = [
+      start,
+      for (final corner in [_from, radius - _edge])
+        if (corner > start && corner < radius) corner,
+      for (var k = 1; k <= _stretches; k += 1)
+        start + (radius - start) * k / _stretches,
+    ]..sort();
     return [
       if (start > 0.0) (from: 0.0, to: start, a: 1.0, b: 0.0),
-      for (var k = 0; k < _stretches; k += 1)
-        if ((at(k), at(k + 1), hardnessAt(at(k)))
-            case (final from, final to, final high))
-          if ((hardnessAt(to) - high) / (to - from) case final b)
-            (from: from, to: to, a: high - b * from, b: b),
+      for (final (from, to) in neighbourPairs(corners))
+        if (to - from > 1e-9)
+          if ((hardnessAt(to) - hardnessAt(from)) / (to - from) case final b)
+            (from: from, to: to, a: hardnessAt(from) - b * from, b: b),
     ];
-  }
+  }();
 
-  double _along(double distance) =>
-      ((distance - _from) / (radius - _from)).clamp(0.0, 1.0).toDouble();
+  /// `∫` of it to the start of each of [_pieces].
+  late final List<double> _before = () {
+    var sum = 0.0;
+    return [
+      for (final piece in _pieces)
+        if ((sum, sum += _within(piece, piece.to)) case (final before, _))
+          before,
+    ];
+  }();
+
+  static double _within(_Piece piece, double x) =>
+      piece.a * (x - piece.from) +
+      piece.b * (x * x - piece.from * piece.from) / 2.0;
 
   @override
   double hardnessAt(double distance) {
-    final t = _along(distance);
-    return t < 0.5 ? 1.0 - 2.0 * t * t : 2.0 * (1.0 - t) * (1.0 - t);
+    if (distance >= radius) {
+      return 0.0;
+    }
+    final ramp = _edge > 0.0
+        ? math.min(1.0, (radius - distance) / _edge)
+        : 1.0;
+    if (distance <= _from) {
+      return ramp;
+    }
+    final t = (distance - _from) / (radius - _from);
+    return ramp *
+        (t < 0.5 ? 1.0 - 2.0 * t * t : 2.0 * (1.0 - t) * (1.0 - t));
   }
 
   @override
   double _integral(double x) {
-    double curve(double t) => t < 0.5
-        ? t - 2.0 * t * t * t / 3.0
-        : 0.5 - 2.0 * (1.0 - t) * (1.0 - t) * (1.0 - t) / 3.0;
-    return math.min(x, math.max(0.0, _from)) +
-        (radius - _from) * (curve(_along(x)) - curve(_along(0.0)));
+    final at = math.min(x, radius);
+    final piece = _pieces.lastIndexWhere((piece) => piece.from <= at);
+    return _before[piece] + _within(_pieces[piece], at);
   }
 }
 

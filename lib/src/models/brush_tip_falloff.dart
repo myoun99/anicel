@@ -12,10 +12,15 @@ enum BrushTipFalloff {
   /// 📏Read off its stamps (검증/메인PC 2026-12-31, card
   /// every-column-of-a-clip-studio-brush-is-measured-or-guessed): 200 px at
   /// ten hardnesses, every pixel from the middle out, within 0.7 of 255, and
-  /// within 1.2 at others. The numbers are a fit, not its code. ⚠️At 95 % its
-  /// anti-aliased edge is as wide, and was not told apart. ↩️Read as [ramp], a
-  /// stamp of half hardness stood at 50 of 255 nine tenths of the way out,
-  /// where Clip Studio's stands at 94.
+  /// within 1.2 at others. The numbers are a fit, not its code. ↩️Read as
+  /// [ramp], a stamp of half hardness stood at 50 of 255 nine tenths of the
+  /// way out, where Clip Studio's stands at 94.
+  ///
+  /// Under the anti-alias step's ramp ([BrushTipEdge.piling]), the one times
+  /// the other, a hard tip too — and all of it piles. ↩️Given the edge of
+  /// [ramp]'s, which does not pile, a hard stamp stood whole to a pixel of its
+  /// rim: strokes looked alike, and a spray, whose stamps lie apart, laid a
+  /// quarter more than Clip Studio's.
   soft;
 
   /// Whether a tip of [hardness] softens by the curve.

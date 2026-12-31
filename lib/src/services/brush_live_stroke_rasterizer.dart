@@ -27,6 +27,7 @@ import 'brush_blur_picture.dart';
 import 'brush_dab_dirty_region.dart';
 import 'brush_dab_kernel.dart';
 import 'brush_dab_tip_geometry.dart';
+import 'round_tip_profile.dart' show roundTipReachPastRim;
 import 'selection_clip.dart';
 import 'brush_stroke_blend.dart'
     show engineBlendModeOf, paperModeNativeId, separableBlendModeNativeId;
@@ -718,6 +719,8 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
               scale: profile.scale,
               reach: tip.reach,
               inner: profile.inner,
+              rim: tip.reach - roundTipReachPastRim,
+              wide: tip.ramp,
               rowLength: profile.rowLength,
             ),
       tip: mask == null ? null : _tipTextureOf(mask, tip),

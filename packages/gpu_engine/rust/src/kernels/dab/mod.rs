@@ -64,7 +64,7 @@ use crate::kernels::shared::{
 const TILE: i32 = 128;
 const HEAD_WORDS: usize = 9;
 const TILE_WORDS: usize = 8;
-const DAB_WORDS: usize = 39;
+const DAB_WORDS: usize = 42;
 const SUMMED_WGSL: &str = include_str!("summed.wgsl");
 
 #[cfg(test)]
@@ -115,6 +115,30 @@ pub(crate) struct RoundProfile<'a> {
     pub(crate) inner: f64,
     /// Entries a row holds where the tables are square, or 0.
     pub(crate) row_length: u32,
+    /// What a flat tip's tables cannot hold.
+    pub(crate) ramp: Option<Ramp>,
+}
+
+/// The anti-alias step's ramp of a flat tip whose edge piles, over what its
+/// tables lay (dab.wgsl `dab_ramp`): from where its major axis ends, `rim`,
+/// `wide` pixels in along both its axes — or as far as the minor is long —,
+/// in canvas pixels. A circle's lies along its radius, in its tables.
+#[derive(Clone, Copy)]
+pub(crate) struct Ramp {
+    pub(crate) rim: f64,
+    pub(crate) wide: f64,
+}
+
+impl Ramp {
+    /// Its words of a record (`DAB_RIM`), at `unit` to the pixel, of a tip
+    /// `roundness` as thick as it is long: where it ends along the major
+    /// axis, and how far the ellipse it leaves whole reaches along the major
+    /// and, stretched as the minor is, down it.
+    fn words(&self, unit: f64, roundness: f64) -> [u32; 3] {
+        let wide = self.wide.min(self.rim * roundness);
+        [self.rim, self.rim - wide, self.rim - wide / roundness]
+            .map(|reach| (reach.max(0.0) * unit).round() as u32)
+    }
 }
 
 /// A bitmap the kernel reads — a tip's or the paper's: `sides` texels
@@ -1216,8 +1240,15 @@ fn record(dab: &Dab, placed: &HashMap<u64, u32>) -> Option<[u32; DAB_WORDS]> {
             // is 1/32 px or finer to its size of 2000.
             return fail(format!("a tip of {} entries a pixel at shift {shift}", profile.scale));
         }
+        let mut inner = (profile.inner * unit).floor() as i32;
+        if let Some(ramp) = profile.ramp {
+            let reaches = ramp.words(unit, dab.turn.roundness);
+            // A circle within the ellipse the ramp leaves whole.
+            inner = inner.min(reaches[2] as i32 - 1);
+            words[39..42].copy_from_slice(&reaches);
+        }
         words[20..26].copy_from_slice(&[
-            (profile.inner * unit).floor() as i32 as u32,
+            inner as u32,
             scale,
             point,
             profile.row_length,

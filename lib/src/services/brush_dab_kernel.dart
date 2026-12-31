@@ -274,6 +274,10 @@ int stampsLaidFor(BrushDab dab, BrushDabTipGeometry tip) {
 /// under — across its narrow axis, and a pixel at the least, which is what
 /// shows it.
 double _slopeOf(BrushDabTipGeometry tip) {
+  if (tip.ramp > 0) {
+    // As wide on that axis as on the other.
+    return math.max(1.0, math.min(tip.ramp, tip.minorRadius));
+  }
   final narrow = tip.minorRadius / tip.radius;
   final profile = tip.profile;
   final mask = tip.tipMask;
