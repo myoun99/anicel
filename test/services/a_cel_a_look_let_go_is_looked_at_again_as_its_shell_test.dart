@@ -147,9 +147,19 @@ void main() {
         'it is of a content nothing asks for', () async {
       await lookedAndLetGo('a');
 
-      store.copyCel(key('b'), key('a'));
+      store.copyCel(key('b'), key('a')).forGood();
 
       expect(shells.readsAgain.single, throwsKeptNowhere);
+    });
+
+    test('🚨a shell of a cel laid over since reads the picture that stood '
+        'there — it stands aside for the undo', () async {
+      await lookedAndLetGo('a');
+
+      store.copyCel(key('b'), key('a'));
+      final read = shells.readsAgain.single();
+
+      expect(read.tiles[origin]!.pixels, ink(1).tiles[origin]!.pixels);
     });
 
     test('🚨nor a shell of a cel kept at another size since', () async {
