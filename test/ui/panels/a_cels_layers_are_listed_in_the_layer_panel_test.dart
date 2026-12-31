@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/cel_layers.dart';
+import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -15,6 +16,8 @@ import 'package:anicel/src/ui/panels/layers_panel.dart';
 import 'package:anicel/src/ui/panels/layers_panel_view.dart';
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
+    show LayerFoldTwirl;
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart' show drawingRow;
@@ -149,12 +152,18 @@ void main() {
   ) async {
     await pump(tester, now);
     await pressPill(tester, 'layers-inner-add');
+    final twirl = find.byWidgetPredicate(
+      (widget) =>
+          widget is LayerFoldTwirl && widget.name.endsWith('toggle-$row'),
+    );
     session.selectFrameIndex(4);
     await tester.pumpAndSettle();
     expect(lines(tester), isEmpty);
+    expect(twirl, findsNothing, reason: 'its row is it: nothing to shut');
     session.selectFrameIndex(0);
     await tester.pumpAndSettle();
     expect(lines(tester), ['Layer 2', 'Layer 1']);
+    expect(twirl, findsOneWidget);
     expect(session.standingCelLayers.numberIn(cel(0)), 2);
   });
 
@@ -281,6 +290,29 @@ void main() {
         clipsToBelow: now.clipsToBelow,
         layerColor: now.layerColor,
       ),
+    );
+    await tester.pumpAndSettle();
+    expect(said(), 'Normal');
+  });
+
+  testWidgets('and so does its layer\'s row, where that is the row of the '
+      'cel', (tester) async {
+    await pump(tester, now);
+    String said() => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.named('layers-layer-blend-$row'),
+            matching: find.anyText(),
+          ),
+        )
+        .data!;
+    expect(said(), 'Normal', reason: 'a cel of one plain layer is laid');
+    session.celLayers.add(row, cels[0]);
+    await tester.pumpAndSettle();
+    expect(said(), 'Pass Through');
+    session.celLayers.lay(
+      (row: row, cel: cels[0], at: const []),
+      (now) => now.withOpacity(0.5),
     );
     await tester.pumpAndSettle();
     expect(said(), 'Normal');
