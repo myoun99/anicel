@@ -132,7 +132,10 @@ void main() {
     'lens',
     fx(EffectKind.cameraLensBlur, {'blurRadius': 9, ...values}),
   );
-  ResolvedLayerEffect plugin({Future<void> Function()? answersOnce}) => wornAt(
+  ResolvedLayerEffect plugin({
+    int by = 3,
+    Future<void> Function()? answersOnce,
+  }) => wornAt(
     'plugin',
     ResolvedLayerEffect(
       kind: EffectKind.plugin,
@@ -141,7 +144,7 @@ void main() {
       run: fxPluginRunOf(
         // Ends in a later turn, as one the GPU runs does.
         ShiftingFxPlugin(
-          by: 3,
+          by: by,
           answersOnce:
               answersOnce ??
               () => Zone.root.run(
@@ -557,6 +560,96 @@ void main() {
       expect(
         _apart((await under.onScreen()).rgba, withTheEffect.rgba),
         isEmpty,
+      );
+    });
+  }
+
+  // Its picture came while the ink held it back, and nothing is handed anew:
+  // no cel took the stroke.
+  testWidgets('🎯a stroke let go of with none of it landed, an effect just laid '
+      'run while it was drawn, leaves the effect\'s picture', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final worn = await standOn(tester, _Landings(), [
+      penOn([plugin()]),
+    ]);
+    await theFrameIsShown(tester);
+    final withTheEffect = (await worn.onScreen()).rgba;
+    final ends = Completer<void>();
+    final standing = await standOn(tester, _Landings(), [penOn(const [])]);
+    final bare = (await standing.onScreen()).rgba;
+    expect(_apart(bare, withTheEffect), isNotEmpty, reason: '⛔premise');
+    await standing.handAnew([
+      penOn([plugin(answersOnce: () => ends.future)]),
+    ]);
+    await _turnsFor(tester, const Duration(milliseconds: 20));
+    await standing.dab(4);
+    await tester.pump();
+    ends.complete();
+    await _turnsFor(tester, const Duration(milliseconds: 60));
+    await tester.pump();
+    final drawn = (await standing.onScreen()).rgba;
+    expect(_apart(drawn, bare), isNotEmpty, reason: '⛔premise');
+    expect(_apart(drawn, withTheEffect), isNotEmpty, reason: '⛔premise');
+
+    standing.overlay.reset();
+    await theFrameIsShown(tester);
+    await tester.pump();
+    expect(_apart((await standing.onScreen()).rgba, withTheEffect), isEmpty);
+  });
+
+  // The picture of a value passed over is shown while the next is to come —
+  // but not over a stroke it has none of.
+  for (final landed in [false, true]) {
+    testWidgets('🎯the picture of a value passed over takes no stroke '
+        '${landed ? 'landed since' : 'in hand'} off the screen', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final passed = Completer<void>();
+      final ends = Completer<void>();
+      var runs = 0;
+      final standing = await standOn(tester, _Landings(), [penOn(const [])]);
+      await standing.handAnew([
+        penOn([
+          plugin(
+            answersOnce: () {
+              runs += 1;
+              return passed.future;
+            },
+          ),
+        ]),
+      ]);
+      await _turnsFor(tester, const Duration(milliseconds: 20));
+      expect(runs, 1, reason: '⛔premise: on its way');
+      await standing.handAnew([
+        penOn([plugin(by: 5, answersOnce: () => ends.future)]),
+      ]);
+      await standing.dab(4);
+      await tester.pump();
+      if (landed) {
+        await standing.lift();
+        await standing.build();
+        await tester.pump();
+      }
+      final drawn = (await standing.onScreen()).rgba;
+
+      passed.complete();
+      for (var turn = 0; turn < 12; turn += 1) {
+        await _turnsFor(tester, const Duration(milliseconds: 8));
+        await tester.pump();
+        expect(_apart((await standing.onScreen()).rgba, drawn), isEmpty);
+      }
+      expect(ends.isCompleted, isFalse, reason: '⛔premise');
+      ends.complete();
+      if (!landed) {
+        await standing.lift();
+        await standing.build();
+      }
+      await theFrameIsShown(tester);
+      expect(
+        _apart((await standing.onScreen()).rgba, drawn),
+        isNotEmpty,
+        reason: 'LIVENESS: the picture of the value come to',
       );
     });
   }
