@@ -2376,8 +2376,11 @@ class FrameClipboard implements BringsMedia {
 
   /// Gives the cels [landing] hangs pictures in the layers those are held
   /// in ([StandingCelLayers.hangingStepOf]).
+  ///
+  /// ⛔The row as the project HOLDS it: a synced row is shown with its base's
+  /// blocks, and written so it kept them as its own (2026-12-31).
   void _hangLayersOn(_PasteLanding landing) {
-    final row = _project.rangeLayerById(landing.target.id);
+    final row = _cutHolding(landing.target.id)?.layers.byId(landing.target.id);
     if (row == null) {
       return;
     }
