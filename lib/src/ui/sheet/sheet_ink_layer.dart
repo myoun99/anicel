@@ -518,7 +518,7 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     ground: this,
     underWay: () => _stroke != null,
     history: () => widget.history,
-    commit: (window, stroke) => widget.onStrokeCommitted(window, stroke),
+    commit: _lay,
   );
 
   /// Each window's line Shift holds past a stroke ([ShiftLine], I-121) —
@@ -785,10 +785,16 @@ class _SheetInkLayerState extends State<SheetInkLayer>
       surface: celOf(window),
     );
     if (landed != null) {
-      beforeLanding(window);
-      widget.onStrokeCommitted(window, landed);
+      _lay(window, landed);
     }
     return landed;
+  }
+
+  /// [stroke] laid in [window]'s cel, that cel made first where there is
+  /// none — each time: an undo takes away the one a stroke made.
+  void _lay(SheetWindow window, BrushStrokeCommitData stroke) {
+    beforeLanding(window);
+    widget.onStrokeCommitted(window, stroke);
   }
 
   /// Whether a press at [position], a point of this layer, is [window]'s:
