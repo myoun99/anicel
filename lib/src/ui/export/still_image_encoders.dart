@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart'
     show GpuMapped, GpuReadout, GpuShown;
 
+import '../../core/landing_line.dart';
 import '../../core/on_a_worker.dart';
 import '../../models/export_format_selection.dart';
 import '../../models/layer_blend_mode.dart';
@@ -157,8 +159,9 @@ sealed class ExportLayerNode {
 
 /// A row of a layered still file and its picture — drawn when the file
 /// comes to it, whole and in no blend on nothing, and handed over as its
-/// pixels, straight, as a layer keeps its colour: one row's pixels at a
-/// time, let go once they are packed ([PsdBuilder]).
+/// pixels, straight, as a layer keeps its colour: one row drawn at a time,
+/// a few rows' pixels held at once ([LayeredPsd]), each let go once it is
+/// packed ([PsdBuilder]).
 ///
 /// 🚨PIXELS, NOT A PICTURE TO READ BACK. A row of a frame is made on the
 /// engine and read off it as every still is ([straightOf]); a picture the
@@ -223,20 +226,34 @@ Future<StillPress> encodePsd(
 }
 
 /// A Photoshop document laid up row by row, bottom-up (I-117) — for a
-/// caller that lays it in steps of its own, as the conte's pages are. Each
-/// row's pixels are packed in an isolate before the next row is drawn
-/// ([packPsdLayer]).
+/// caller that lays it in steps of its own, as the conte's pages are. A row
+/// is drawn while the ones before it are packed, each in an isolate
+/// ([packPsdLayer]) — as many beside each other, and as many bytes of them,
+/// as a run of pictures presses ([PngSequenceExportService.pressesInLine]).
+///
+/// ↩️Each was packed before the next was drawn (card a-conte-export-in-a-
+/// crowd-may-never-ask-of-ink-it-could-not-read, 2026-12-31): more than
+/// half of a conte page's time went to packs nothing was drawn beside.
 ///
 /// ↩️A row whose picture gave no bytes made the document none, and its
 /// caller skipped the file — a road no read took: a read back that fails
 /// throws, as F-547 ⑦'s 「Image was null.」 came, the export's failure.
 final class LayeredPsd {
-  LayeredPsd({required int width, required int height})
-    : _builder = PsdBuilder(width: width, height: height);
+  LayeredPsd({
+    required int width,
+    required int height,
+    @visibleForTesting this.packed = _packedBesideThis,
+  }) : _builder = PsdBuilder(width: width, height: height);
 
   final PsdBuilder _builder;
 
-  /// [nodes] over every row laid before them, each folder's inside it.
+  /// How a row's pixels are packed.
+  final Future<PsdLayerPixels> Function(StillPixels picture) packed;
+
+  final LandingLine _line = PngSequenceExportService.pressesInLine();
+
+  /// [nodes] over every row laid before them, each folder's inside it —
+  /// answered once every row of them is drawn, the last still being packed.
   Future<void> add(List<ExportLayerNode> nodes) async {
     for (final node in nodes) {
       await switch (node) {
@@ -247,39 +264,55 @@ final class LayeredPsd {
   }
 
   Future<void> _addRow(ExportLayerRow row) async {
-    final picture = await row.draw();
-    _builder.addLayer(
-      name: row.name,
-      pixels: await onAnIsolateOfItsOwn(() => packPsdLayer(picture)),
-      opacity: row.opacity,
-      visible: row.visible,
-      blendMode: row.blendMode,
-      clipped: row.clipped,
+    final held = _builder.width * _builder.height * 4;
+    await _line.roomFor(held);
+    final planes = packed(await row.draw())..ignore();
+    _line.add(
+      held,
+      () async => _builder.addLayer(
+        name: row.name,
+        pixels: await planes,
+        opacity: row.opacity,
+        visible: row.visible,
+        blendMode: row.blendMode,
+        clipped: row.clipped,
+      ),
     );
   }
 
+  /// ⚠️Made out here, so what crosses to the isolate is the row's pixels
+  /// and nothing of the document (`onAWorkerReporting`'s 🚨).
+  static Future<PsdLayerPixels> _packedBesideThis(StillPixels picture) =>
+      onAnIsolateOfItsOwn(() => packPsdLayer(picture));
+
   Future<void> _addFolder(ExportLayerFolder folder) async {
-    _builder.openGroup(
-      name: folder.name,
-      opacity: folder.opacity,
-      visible: folder.visible,
-      blendMode: folder.blendMode,
-      clipped: folder.clipped,
+    _line.between(
+      () => _builder.openGroup(
+        name: folder.name,
+        opacity: folder.opacity,
+        visible: folder.visible,
+        blendMode: folder.blendMode,
+        clipped: folder.clipped,
+      ),
     );
     await add(folder.children);
-    _builder.closeGroup();
+    _line.between(_builder.closeGroup);
   }
 
   /// The document over [composite], which is written as every other still
-  /// in [format] is ([_encodeStill]).
+  /// in [format] is ([_encodeStill]) — once every row is laid.
   Future<StillPress> encode(
     GpuShown composite,
     ExportFormatSelection format,
-  ) => _encodeStill(
-    composite,
-    format,
-    (pixels) => _builder.build(composite: pixels),
-  );
+  ) async {
+    await _line.allIn();
+    return _encodeStill(composite, format, _builtBy(_builder));
+  }
+
+  /// ⚠️Made out here, so what crosses to the worker is the rows and nothing
+  /// of the line they were laid in (`onAWorkerReporting`'s 🚨).
+  static Uint8List Function(StillPixels pixels) _builtBy(PsdBuilder builder) =>
+      (pixels) => builder.build(composite: pixels);
 }
 
 /// The engine's JPEG encoder at [quality], for a picture over its ground —

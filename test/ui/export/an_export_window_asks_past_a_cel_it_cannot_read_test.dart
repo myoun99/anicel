@@ -248,6 +248,12 @@ void main() {
 
   /// Starts [state]'s run, waits for the window it puts up over the cel
   /// that would not read, presses [key], and waits for the run to end.
+  ///
+  /// ⚠️Waited for as long as the run goes on, however slow: a conte's PSD
+  /// meets its handwriting on its last page's last row, and on a machine
+  /// full of other tests the pages before it took longer than the one wait
+  /// (card a-conte-export-in-a-crowd-may-never-ask-of-ink-it-could-not-
+  /// read, 2026-12-31). One that stands still is told, with where it stood.
   Future<void> exportAnswering(
     WidgetTester tester,
     ExportDialogState state,
@@ -255,21 +261,39 @@ void main() {
     void Function()? before,
   }) async {
     var ended = false;
+    var steps = 0;
+    var step = 'none';
+    state.debugOnProgress = (completed, total) {
+      steps += 1;
+      step = '$completed of $total';
+    };
+    Future<bool> asTheRunGoesOn(bool Function() ready) async {
+      for (var heard = -1; heard != steps;) {
+        heard = steps;
+        if (await settleAsync(tester, ready)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     await tester.runAsync(() async {
       unawaited(state.export().then((_) => ended = true));
     });
     expect(
-      await settleAsync(tester, () => way(key).evaluate().isNotEmpty),
+      await asTheRunGoesOn(() => way(key).evaluate().isNotEmpty),
       isTrue,
-      reason: 'the run asks of the cel that would not read',
+      reason:
+          'the run asks of the cel that would not read — ended: $ended, '
+          'its last step: $step',
     );
     before?.call();
     await tester.tap(way(key));
     await tester.pump();
     expect(
-      await settleAsync(tester, () => ended),
+      await asTheRunGoesOn(() => ended),
       isTrue,
-      reason: 'the run went on and ended',
+      reason: 'the run went on and ended — its last step: $step',
     );
     await tester.pump();
   }
