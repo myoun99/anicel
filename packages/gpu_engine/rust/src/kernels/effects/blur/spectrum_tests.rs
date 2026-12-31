@@ -234,10 +234,25 @@ fn what_a_radius_takes_either_way() {
             let micros = |line: &str| line.split("micros=").nth(1)?.split(' ').next()?.parse::<u64>().ok();
             told.lines().filter(|line| line.starts_with("gpu ")).filter_map(micros).sum::<u64>()
         };
+        let recorded = || {
+            let once = || {
+                let handed = (&tiles, rect, [Hands::Tiles; 2]);
+                let began = Instant::now();
+                let laid = blur.gathering(engine, handed, picture, (&lens, None), (room(engine), pace), None);
+                let mut laid = laid.expect("laid");
+                while laid.goes_on() {
+                    laid.submit_next(engine);
+                }
+                let took = began.elapsed().as_secs_f64() * 1000.0;
+                crate::testing::done_here(engine).expect("done");
+                took
+            };
+            (0..9).map(|_| once()).fold(f64::INFINITY, f64::min)
+        };
         let mut say = format!("SPECTRUM radius {radius}");
         for (name, way) in [("rows", Some(By::Rows)), ("spectrum", Some(By::Spectrum)), ("reckoned", None)] {
             ONLY.set(way);
-            say += &format!(" · {name} {:.1} ms, gpu {} us", middle(), clocked());
+            say += &format!(" · {name} {:.1} ms, {:.2} to record, gpu {} us", middle(), recorded(), clocked());
         }
         println!("{say}");
     }
