@@ -245,6 +245,32 @@ class EditorPanelLayoutModel extends ChangeNotifier {
     return true;
   }
 
+  /// Moves [tabIds] into [toDockId] side by side, in their order, the first
+  /// at [insertIndex] as [moveTab] counts it — [front] in front of the
+  /// group they came to; within their own the one in front stays.
+  ///
+  /// Whether anything moved.
+  bool moveTabs({
+    required List<String> tabIds,
+    required String front,
+    required String toDockId,
+    required int insertIndex,
+  }) {
+    final arrives = locateTab(front)?.dockId != toDockId;
+    var moved = false;
+    var at = insertIndex;
+    for (final tabId in tabIds) {
+      if (moveTab(tabId: tabId, toDockId: toDockId, insertIndex: at)) {
+        moved = true;
+      }
+      at = tabsIn(toDockId).indexOf(tabId) + 1;
+    }
+    if (arrives) {
+      selectTab(toDockId, front);
+    }
+    return moved;
+  }
+
   /// Moves [fromDockId]'s whole group into [toDockId], which holds nothing:
   /// its tabs, the one in front, and the extent it was left at — a group
   /// keeps its own size wherever it goes. No-op when either is not so.

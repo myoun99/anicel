@@ -22,37 +22,51 @@ class _WorkspaceDocks {
   /// The top strip's, as a rail's ([_emptyRailSlot]).
   String? _emptyTopSlot() => _emptySlotOf(_WorkspaceRail._topSlotIds());
 
-  String? _emptySlotOf(List<String> slots) {
-    for (final id in slots) {
-      if (_state._layout.tabsIn(id).isEmpty) {
-        return id;
-      }
-    }
-    return null;
-  }
+  String? _emptySlotOf(List<String> slots) => _emptySlotsOf(slots).firstOrNull;
 
-  bool _canDockAccept(String dockId, EditorPanelTabDragData data) {
+  Iterable<String> _emptySlotsOf(List<String> slots) =>
+      slots.where((id) => _state._layout.tabsIn(id).isEmpty);
+
+  bool _canDockAccept(String dockId, PanelsInHand data) {
+    // A group's button brought back over its own group moves nothing.
+    if (data.wholeGroup && data.fromGroupId == dockId) {
+      return false;
+    }
     // The slim edge docks only host narrow-fit panels (the tool bar);
     // everything else docks anywhere.
     if ((dockId == EditorWorkspace.toolLeftGroupId ||
             dockId == EditorWorkspace.toolRightGroupId) &&
-        !_EditorWorkspaceState._edgeDockTabIds.contains(data.tabId)) {
+        !data.tabIds.every(_EditorWorkspaceState._edgeDockTabIds.contains)) {
       return false;
     }
-    if (!_placeHolds(dockId, [data.tabId])) {
-      return false;
+    final going = _goingTo(dockId, data.tabIds);
+    if (_WorkspaceRail.isTopSlot(dockId)) {
+      // 🗣️I-147-Q2 a (유저 2026-10-30): 「상단 띠에서는 패널마다 버튼 하나 —
+      // 버튼이 곧 바닥의 탭」 — a top strip button holds one panel, so it
+      // takes none on top of it, and there is a slot for each that goes; a
+      // panel comes to the strip by its empty slot.
+      return _state._layout.tabsIn(dockId).isEmpty &&
+          going.isNotEmpty &&
+          going.length <= _emptySlotsOf(_WorkspaceRail._topSlotIds()).length;
     }
-    // 🗣️I-147-Q2 a (유저 2026-10-30): 「상단 띠에서는 패널마다 버튼 하나 —
-    // 버튼이 곧 바닥의 탭」 — a top strip button holds one panel, so it takes
-    // none on top of it; a panel comes to the strip by its empty slot.
-    if (_WorkspaceRail.isTopSlot(dockId) &&
-        _state._layout.tabsIn(dockId).isNotEmpty) {
-      return false;
-    }
-    return _state._layout.canMoveTab(tabId: data.tabId, toDockId: dockId);
+    return going.length == data.tabIds.length &&
+        going.every(
+          (tabId) => _state._layout.canMoveTab(tabId: tabId, toDockId: dockId),
+        );
   }
 
-  /// Whether [tabIds] may stand in [dockId] by what the place is for:
+  /// What of [tabIds] goes to [dockId] when they are carried there: those
+  /// that may stand in it ([_placeHolds]). The rest stay where they are.
+  ///
+  /// 🗣️the-onion-group-holds-five-panels-Q3 (유저 2026-12-15): 「시트 버튼에
+  /// 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」 — the stopwatch shares
+  /// the sheets' button, and stays there when the sheets go up.
+  List<String> _goingTo(String dockId, List<String> tabIds) => [
+    for (final tabId in tabIds)
+      if (_placeHolds(dockId, tabId)) tabId,
+  ];
+
+  /// Whether [tabId] may stand in [dockId] by what the place is for:
   ///
   /// 🗣️I-147 (유저 2026-10-30): 「캔버스패널이랑 메인뷰어패널은 지금처럼
   /// 배경고정. 못움직임」 — the floor's own two stand in its dock and nowhere
@@ -60,16 +74,11 @@ class _WorkspaceDocks {
   /// 통해 배경에 깔수있게」 — a top strip group holds canvas-base panels
   /// alone ([EditorPanelTab.canvasBase]), since what it holds lies on the
   /// floor.
-  bool _placeHolds(String dockId, List<String> tabIds) {
-    const homes = _EditorWorkspaceState._floorHomeTabIds;
-    final floor = dockId == EditorWorkspace.centerGroupId;
-    return tabIds.every(
-      (tabId) =>
-          homes.contains(tabId) == floor &&
-          (!_WorkspaceRail.isTopSlot(dockId) ||
-              _state._tabs.tabFor(tabId).canvasBase),
-    );
-  }
+  bool _placeHolds(String dockId, String tabId) =>
+      _EditorWorkspaceState._floorHomeTabIds.contains(tabId) ==
+          (dockId == EditorWorkspace.centerGroupId) &&
+      (!_WorkspaceRail.isTopSlot(dockId) ||
+          _state._tabs.tabFor(tabId).canvasBase);
 
   /// A dock's stacked sections with the PS/AE-style drop feedback.
   Widget buildDockHost(
@@ -88,9 +97,9 @@ class _WorkspaceDocks {
       layout: _state._layout,
       dockId: dockId,
       tabResolver: _state._tabs.tabFor,
-      draggingTab: _state._draggingTab,
+      inHand: _state._inHand,
       compact: compact,
-      canAcceptTab: (data) => _canDockAccept(dockId, data),
+      canAccept: (data) => _canDockAccept(dockId, data),
       onTabSelected: (tabId) {
         _state._claimPanelOf(tabId);
         _state._mutatingLayout(() {
@@ -98,16 +107,11 @@ class _WorkspaceDocks {
         });
         _state._unfoldFor(tabId);
       },
-      onTabMoved: (data, insertIndex) =>
-          _state._placeTab(data, dockId, insertIndex),
-      onTabDragChanged: (data) => _state._draggingTab.value = data,
+      onPanelsDropped: (data, insertIndex) =>
+          _state._place(data, dockId, insertIndex),
+      onLifted: (data) => _state._inHand.value = data,
       flash: _state._panelFlash,
     );
-  }
-
-  void _dropIntoEmptyDock(String dockId, EditorPanelTabDragData data) {
-    _state._placeTab(data, dockId, 0);
-    _state._rail.ensureRailOpen(dockId);
   }
 
   EditorDockDropZone _emptyDockZone(
@@ -118,10 +122,10 @@ class _WorkspaceDocks {
     return EditorDockDropZone(
       dockId: dockId,
       axis: axis,
-      draggingTab: _state._draggingTab,
-      canAcceptTab: (data) => _canDockAccept(dockId, data),
+      inHand: _state._inHand,
+      canAccept: (data) => _canDockAccept(dockId, data),
       expandToFill: expandToFill,
-      onDropped: (data) => _dropIntoEmptyDock(dockId, data),
+      onDropped: (data) => _state._place(data, dockId, 0),
     );
   }
 

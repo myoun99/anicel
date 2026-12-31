@@ -199,15 +199,31 @@ class EditorPanelTab {
   }
 }
 
-/// A tab in flight between (or within) tab groups.
-class EditorPanelTabDragData {
-  const EditorPanelTabDragData({
-    required this.tabId,
+/// The panels in flight between (or within) tab groups: a tab, or a strip's
+/// button with every panel it holds.
+///
+/// 🗣️F-772 (유저 2027-01-01): 「패널 버튼 자체를 드래그할때 … 그냥 여러개
+/// 한번에 도킹시켜버리면 문제없으니까 가능하도록」. ↩️The two were two kinds
+/// of load, and a dock's strip took the one alone: a button was let go of
+/// over it and nothing came.
+class PanelsInHand {
+  const PanelsInHand({
+    required this.tabIds,
+    required this.front,
     required this.fromGroupId,
+    this.wholeGroup = false,
   });
 
-  final String tabId;
+  /// In the order they stand in where they are from.
+  final List<String> tabIds;
+
+  /// The one that is in front where they land.
+  final String front;
   final String fromGroupId;
+
+  /// Whether it is the group's own button that was lifted, and not a tab of
+  /// it: what [fromGroupId] is goes with them.
+  final bool wholeGroup;
 }
 
 /// The CSP-style tabbed panel shell: a compact tab strip on top, the active
@@ -215,7 +231,7 @@ class EditorPanelTabDragData {
 /// persist per-view state across switches). Rule of thumb: the strip only
 /// switches — tools/buttons belong to each panel's own toolbar below it.
 ///
-/// When [groupId] and [onTabMoved] are given, tabs become draggable (the
+/// When [groupId] and [onPanelsDropped] are given, tabs become draggable (the
 /// drag starts as the pointer leaves the tab; a press let go of on it
 /// switches): within the strip to reorder, and onto another group's strip
 /// to re-dock. Drop position follows the pointer (left/right half of a
@@ -232,15 +248,15 @@ class EditorPanelTabs extends StatefulWidget {
     this.stripAtBottom = false,
     this.trailing,
     this.groupId,
-    this.onTabMoved,
-    this.canAcceptTab,
-    this.onTabDragChanged,
-    this.draggingTab,
+    this.onPanelsDropped,
+    this.canAccept,
+    this.onLifted,
+    this.inHand,
     this.collapsed = false,
     this.flash,
   }) : assert(tabs.length > 0),
        assert(
-         onTabMoved == null || groupId != null,
+         onPanelsDropped == null || groupId != null,
          'Draggable tab groups need a groupId',
        );
 
@@ -278,24 +294,24 @@ class EditorPanelTabs extends StatefulWidget {
   /// This group's identity in the dock layout; tags outgoing drags.
   final String? groupId;
 
-  /// Called when a tab (possibly from another group) is dropped here.
-  /// `insertIndex` counts this group's tabs BEFORE the moved tab is removed
+  /// Called when panels (possibly from another group) are dropped here.
+  /// `insertIndex` counts this group's tabs BEFORE a moved tab is removed
   /// from its old position.
-  final void Function(EditorPanelTabDragData data, int insertIndex)? onTabMoved;
+  final void Function(PanelsInHand data, int insertIndex)? onPanelsDropped;
 
-  /// Whether a hovering tab may drop into this group (defaults to yes).
-  final bool Function(EditorPanelTabDragData data)? canAcceptTab;
+  /// Whether hovering panels may drop into this group (defaults to yes).
+  final bool Function(PanelsInHand data)? canAccept;
 
   /// Fires with the drag data when a tab lifts off this strip and with
   /// null when the drag ends — lets the dock layout reveal its drop zones
   /// for the tab in flight.
-  final ValueChanged<EditorPanelTabDragData?>? onTabDragChanged;
+  final ValueChanged<PanelsInHand?>? onLifted;
 
-  /// The tab in flight ANYWHERE in the workspace — including one lifted off
+  /// What is in flight ANYWHERE in the workspace — including a tab lifted off
   /// another group and headed here. The sill's right-hand controls fade out
   /// while it is non-null so the whole strip is landing area again; see
   /// [_EditorPanelTabsState._outOfTheDragsWay].
-  final ValueListenable<EditorPanelTabDragData?>? draggingTab;
+  final ValueListenable<PanelsInHand?>? inHand;
 
   /// Whether the REGION this group lives in is folded down. The strip stays
   /// exactly as it is — collapsed is not closed — and the content area
@@ -371,10 +387,11 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
     );
   }
 
-  bool get _dragEnabled => widget.groupId != null && widget.onTabMoved != null;
+  bool get _dragEnabled =>
+      widget.groupId != null && widget.onPanelsDropped != null;
 
-  bool _willAccept(EditorPanelTabDragData data) =>
-      widget.canAcceptTab?.call(data) ?? true;
+  bool _willAccept(PanelsInHand data) =>
+      widget.canAccept?.call(data) ?? true;
 
   @override
   Widget build(BuildContext context) {
@@ -512,7 +529,7 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
                         willAccept: _willAccept,
                         over: _overTail,
                         onDropped: (data) =>
-                            widget.onTabMoved!(data, tabs.length),
+                            widget.onPanelsDropped!(data, tabs.length),
                       ),
                     ),
                   // THE SEAM between the tab strip and the panel body (유저,
@@ -693,11 +710,11 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
   /// sheet's under layer; the sheet lies on the ground now (ebad5ece3), and
   /// the fade is the reason left.
   Widget _outOfTheDragsWay(Widget onTheSill) {
-    final dragging = widget.draggingTab;
+    final dragging = widget.inHand;
     return LiveSheet.inPlace(
       child: dragging == null
           ? onTheSill
-          : ValueListenableBuilder<EditorPanelTabDragData?>(
+          : ValueListenableBuilder<PanelsInHand?>(
               valueListenable: dragging,
               builder: (context, inFlight, child) => IgnorePointer(
                 ignoring: inFlight != null,
@@ -799,9 +816,13 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
       selected: selected,
       locked: tab.locked,
       dragData: _dragEnabled && !tab.locked
-          ? EditorPanelTabDragData(tabId: tab.id, fromGroupId: widget.groupId!)
+          ? PanelsInHand(
+              tabIds: [tab.id],
+              front: tab.id,
+              fromGroupId: widget.groupId!,
+            )
           : null,
-      onTabDragChanged: widget.onTabDragChanged,
+      onLifted: widget.onLifted,
       onPressed: () => widget.onTabSelected(tab.id),
       stripAtBottom: widget.stripAtBottom,
     );
@@ -812,7 +833,7 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
       willAccept: _willAccept,
       // Left half inserts before this tab, right half after it.
       onDropped: (dropped, after) =>
-          widget.onTabMoved!(dropped, after ? index + 1 : index),
+          widget.onPanelsDropped!(dropped, after ? index + 1 : index),
       child: button,
     );
   }
@@ -827,8 +848,8 @@ class _TabDropRegion extends StatefulWidget {
     required this.child,
   });
 
-  final bool Function(EditorPanelTabDragData data) willAccept;
-  final void Function(EditorPanelTabDragData data, bool after) onDropped;
+  final bool Function(PanelsInHand data) willAccept;
+  final void Function(PanelsInHand data, bool after) onDropped;
   final Widget child;
 
   @override
@@ -846,7 +867,7 @@ class _TabDropRegionState extends State<_TabDropRegion> {
 
   @override
   Widget build(BuildContext context) {
-    return DragTarget<EditorPanelTabDragData>(
+    return DragTarget<PanelsInHand>(
       onWillAcceptWithDetails: (details) => widget.willAccept(details.data),
       onMove: (details) {
         if (!widget.willAccept(details.data)) {
@@ -912,12 +933,12 @@ class _TabStripTailDropRegion extends StatelessWidget {
     required this.onDropped,
   });
 
-  final bool Function(EditorPanelTabDragData data) willAccept;
+  final bool Function(PanelsInHand data) willAccept;
   final ValueNotifier<bool> over;
-  final void Function(EditorPanelTabDragData data) onDropped;
+  final void Function(PanelsInHand data) onDropped;
 
   @override
-  Widget build(BuildContext context) => DragTarget<EditorPanelTabDragData>(
+  Widget build(BuildContext context) => DragTarget<PanelsInHand>(
     onWillAcceptWithDetails: (details) => willAccept(details.data),
     onMove: (details) => over.value = willAccept(details.data),
     onLeave: (_) => over.value = false,
@@ -975,7 +996,7 @@ class _PanelTabButton extends StatelessWidget {
     required this.onPressed,
     required this.stripAtBottom,
     this.dragData,
-    this.onTabDragChanged,
+    this.onLifted,
   });
 
   final String label;
@@ -990,8 +1011,8 @@ class _PanelTabButton extends StatelessWidget {
 
   /// What this tab carries when lifted; null for locked tabs and
   /// non-draggable groups.
-  final EditorPanelTabDragData? dragData;
-  final ValueChanged<EditorPanelTabDragData?>? onTabDragChanged;
+  final PanelsInHand? dragData;
+  final ValueChanged<PanelsInHand?>? onLifted;
 
   /// The tab's silhouette: rounded on the edge AWAY from the panel body,
   /// square where it meets it.
@@ -1059,11 +1080,11 @@ class _PanelTabButton extends StatelessWidget {
         // is a press alone.
         child: carried == null
             ? face
-            : LiftingButton<EditorPanelTabDragData>(
+            : LiftingButton<PanelsInHand>(
                 data: carried,
                 // Every drag's chip, hung where every drag hangs it (I-39).
                 chip: [(icon: icon, label: label)],
-                onLifted: onTabDragChanged,
+                onLifted: onLifted,
                 child: face,
               ),
       ),
