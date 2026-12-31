@@ -24,6 +24,9 @@ mod tests;
 #[cfg(test)]
 #[path = "gather_tests.rs"]
 mod gather_tests;
+#[cfg(test)]
+#[path = "spectrum.rs"]
+mod spectrum;
 
 use super::iris::{Focus, Iris, IrisLaid, IrisTable, reach_of};
 use super::{
