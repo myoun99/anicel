@@ -1,6 +1,4 @@
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ColorFilterLayer, RenderProxyBox;
 
 import '../../core/display_filter.dart' show PictureLanding;
 import '../../core/point_bounds.dart';
@@ -233,103 +231,8 @@ List<ScreenStackPart> cameraDim({
   ];
 }
 
-/// [child] — what the app draws over the canvas's picture, under the camera's
-/// frame: the guides, the gaps' marks, the paths — as it looks through the
-/// camera view's dim, which is laid under it ([cameraDim]): what of it lies
-/// past the camera's frame is as dark as the picture there.
-///
-/// 🗣️관제 2026-12-31 (card the-tablets-have-a-screen-beneath-too): 「지금의
-/// 모습을 지켜 주세요」 — with the dim in the picture they lay over it at their
-/// whole light, and the frames' numbers were lost in the grey (검증/서피스's
-/// photos).
-///
-/// The dim laid ON WHAT IS DRAWN ALONE: black at [opacity] over a colour and
-/// then over the dimmed picture is the dim over the two, to the byte.
-class UnderTheCamerasDim extends SingleChildRenderObjectWidget {
-  const UnderTheCamerasDim({
-    super.key,
-    required this.frame,
-    required this.opacity,
-    required super.child,
-  });
-
-  /// The camera's frame by its corners on the screen
-  /// ([cameraFrameCornersInViewport]).
-  final List<Offset> frame;
-
-  /// 0 = no dim, 1 = black past the camera's frame.
-  final double opacity;
-
-  @override
-  RenderUnderTheCamerasDim createRenderObject(BuildContext context) =>
-      RenderUnderTheCamerasDim(frame, opacity);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    RenderUnderTheCamerasDim renderObject,
-  ) => renderObject.dim(frame, opacity);
-}
-
-class RenderUnderTheCamerasDim extends RenderProxyBox {
-  RenderUnderTheCamerasDim(this._frame, this._opacity);
-
-  List<Offset> _frame;
-  double _opacity;
-
-  void dim(List<Offset> frame, double opacity) {
-    if (listEquals(frame, _frame) && opacity == _opacity) {
-      return;
-    }
-    if ((opacity > 0) != (_opacity > 0)) {
-      markNeedsCompositingBitsUpdate();
-    }
-    _frame = frame;
-    _opacity = opacity;
-    markNeedsPaint();
-  }
-
-  @override
-  bool get alwaysNeedsCompositing => _opacity > 0;
-
-  /// Every colour as it is: the layer is there to be drawn on alone.
-  static const ColorFilter _asItIs = ColorFilter.matrix([
-    ...[1, 0, 0, 0, 0],
-    ...[0, 1, 0, 0, 0],
-    ...[0, 0, 1, 0, 0],
-    ...[0, 0, 0, 1, 0],
-  ]);
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (_opacity <= 0) {
-      layer = null;
-      super.paint(context, offset);
-      return;
-    }
-    final drawn = (layer as ColorFilterLayer?) ?? ColorFilterLayer();
-    drawn.colorFilter = _asItIs;
-    layer = drawn;
-    context.pushLayer(drawn, (context, offset) {
-      super.paint(context, offset);
-      context.canvas
-        ..save()
-        ..translate(offset.dx, offset.dy);
-      paintCameraDim(
-        context.canvas,
-        size,
-        Path()..addPolygon(_frame, true),
-        _opacity,
-        onWhatIsDrawnAlone: true,
-      );
-      context.canvas.restore();
-    }, offset);
-  }
-}
-
-/// The camera view's dim laid by Flutter — a file's picture's, and what is
-/// drawn over the canvas's ([UnderTheCamerasDim]): all of [size] outside
-/// [framePath], black at [dimOpacity], and nothing past [size].
+/// The camera view's dim laid by Flutter, a file's picture's: all of [size]
+/// outside [framePath], black at [dimOpacity], and nothing past [size].
 ///
 /// 🚨THE FRAME TAKEN OUT OF [size], not the two laid even-odd: where the
 /// camera sees past the canvas, even-odd paints that too. The canvas cuts
@@ -341,9 +244,8 @@ void paintCameraDim(
   Canvas canvas,
   Size size,
   Path framePath,
-  double dimOpacity, {
-  bool onWhatIsDrawnAlone = false,
-}) {
+  double dimOpacity,
+) {
   final dimPath = Path.combine(
     PathOperation.difference,
     Path()..addRect(Offset.zero & size),
@@ -351,9 +253,7 @@ void paintCameraDim(
   );
   canvas.drawPath(
     dimPath,
-    Paint()
-      ..color = Colors.black.withValues(alpha: dimOpacity)
-      ..blendMode = onWhatIsDrawnAlone ? BlendMode.srcATop : BlendMode.srcOver,
+    Paint()..color = Colors.black.withValues(alpha: dimOpacity),
   );
 }
 

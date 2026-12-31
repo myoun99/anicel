@@ -9,6 +9,7 @@ import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/camera/camera_frame_overlay.dart';
 import 'package:anicel/src/ui/camera/camera_path_overlay.dart';
+import 'package:anicel/src/ui/camera/under_the_cameras_dim.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
     show StackedAllBut;
 import 'package:anicel/src/ui/editor_canvas_area.dart';
@@ -174,18 +175,16 @@ void main() {
       painter: _Dim(frame, 0.5),
       child: SizedBox.expand(),
     );
-    // A picture of its own among them, as a guide's handle may be.
+    // One in a picture of its own, as what is drawn there may be.
     const drawn = Stack(
       textDirection: TextDirection.ltr,
       children: [
-        CustomPaint(painter: _Marks(), child: SizedBox.expand()),
+        SeenThroughTheDim(
+          child: CustomPaint(painter: _Marks(), child: SizedBox.expand()),
+        ),
         RepaintBoundary(
-          child: Align(
-            alignment: Alignment.topRight,
-            child: ColoredBox(
-              color: Color(0x80F02010),
-              child: SizedBox(width: 30, height: 40),
-            ),
+          child: SeenThroughTheDim(
+            child: CustomPaint(painter: _Corner(), child: SizedBox.expand()),
           ),
         ),
       ],
@@ -217,6 +216,16 @@ void main() {
     }
 
     final over = await pixelsOf([ground, drawn, dim()]);
+    // The camera's frame somewhere else first: it is seen where it went.
+    await pixelsOf([
+      ground,
+      dim(),
+      UnderTheCamerasDim(
+        frame: [for (final corner in frame) corner + const Offset(-18, 9)],
+        opacity: 0.5,
+        child: drawn,
+      ),
+    ]);
     final under = await pixelsOf([
       ground,
       dim(),
@@ -227,10 +236,30 @@ void main() {
       dim(),
       const UnderTheCamerasDim(frame: frame, opacity: 0, child: drawn),
     ]);
+    // The frame's edge cuts what is drawn there to the pixel, where the dim's
+    // own is softened: a pixel it crosses is told by neither picture.
+    bool onTheEdge(int pixel) {
+      final centre = Offset(
+        pixel % size.width + 0.5,
+        (pixel ~/ size.width) + 0.5,
+      );
+      for (var i = 0; i < frame.length; i += 1) {
+        final from = frame[i];
+        final way = frame[(i + 1) % frame.length] - from;
+        final off = centre - from;
+        if ((way.dx * off.dy - way.dy * off.dx).abs() / way.distance < 1.5) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     int furthest(Uint8List a, Uint8List b) {
       var far = 0;
       for (var at = 0; at < a.length; at += 1) {
-        far = max(far, (a[at] - b[at]).abs());
+        if (!onTheEdge(at ~/ 4)) {
+          far = max(far, (a[at] - b[at]).abs());
+        }
       }
       return far;
     }
@@ -239,14 +268,19 @@ void main() {
     expect(furthest(over, undimmed), greaterThan(60), reason: '⛔premise');
   });
 
+  test('every painter under the camera\'s frame is seen through it', () {
+    expect(
+      naming('SeenThroughTheDim('),
+      unorderedEquals([
+        'lib/src/ui/camera/under_the_cameras_dim.dart',
+        'lib/src/ui/camera/camera_path_overlay.dart',
+        'lib/src/ui/editor_canvas_area.dart',
+        'lib/src/ui/shiage/shiage_gap_marks.dart',
+      ]),
+    );
+  });
+
   test('and is laid nowhere else: only the editing canvas asks for it', () {
-    List<String> naming(String word) => [
-      for (final file in Directory('lib').listSync(recursive: true))
-        if (file is File &&
-            file.path.endsWith('.dart') &&
-            file.readAsStringSync().contains(word))
-          file.path.replaceAll(r'\', '/'),
-    ];
     expect(
       naming('cameraDim('),
       unorderedEquals([
@@ -284,6 +318,20 @@ class _Dim extends CustomPainter {
   bool shouldRepaint(_Dim oldDelegate) => false;
 }
 
+/// A sheer box in the corner, part of it in the frame.
+class _Corner extends CustomPainter {
+  const _Corner();
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Rect.fromLTWH(size.width - 30, 0, 30, 40),
+    Paint()..color = const Color(0x80F02010),
+  );
+
+  @override
+  bool shouldRepaint(_Corner oldDelegate) => false;
+}
+
 /// Lines across the frame and out of it, whole and sheer.
 class _Marks extends CustomPainter {
   const _Marks();
@@ -310,3 +358,12 @@ class _Marks extends CustomPainter {
   @override
   bool shouldRepaint(_Marks oldDelegate) => false;
 }
+
+/// The files of lib that write [word].
+List<String> naming(String word) => [
+  for (final file in Directory('lib').listSync(recursive: true))
+    if (file is File &&
+        file.path.endsWith('.dart') &&
+        file.readAsStringSync().contains(word))
+      file.path.replaceAll(r'\', '/'),
+];

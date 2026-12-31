@@ -80,6 +80,7 @@ import 'sliced_value_listenable_builder.dart';
 import '../models/canvas_shape_kind.dart';
 import 'camera/camera_frame_overlay.dart';
 import 'camera/camera_path_overlay.dart';
+import 'camera/under_the_cameras_dim.dart';
 import 'canvas/active_stroke_overlay.dart';
 import 'canvas/camera_adjust_layer.dart';
 import 'canvas/canvas_adjust_layer.dart';
@@ -2494,7 +2495,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
                   viewport: viewport,
                 ),
           opacity: pose == null ? 0 : _dimOpacity,
-          child: over,
+          child: over!,
         );
       },
       child: Stack(children: over),
@@ -2716,17 +2717,19 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
             guides: verbs.activeCutGuidesForDisplay,
             picked: verbs.selectedGuideId,
           ),
-          builder: (context, shown) => CustomPaint(
-            painter: GuideOverlayPainter(
-              guides: shown.guides,
-              viewport: viewport,
-              canvasSize: canvasSize,
-              emphasized: tool == CanvasTool.guide,
-              vanishingPointLabel: AppText.strings.guideVanishingPoint,
-              color: guideColorOf(context),
-              face: appFaceOf(DefaultTextStyle.of(context).style),
-              selectedGuideId: shown.picked,
-              handleUnderHand: handleUnderHand,
+          builder: (context, shown) => SeenThroughTheDim(
+            child: CustomPaint(
+              painter: GuideOverlayPainter(
+                guides: shown.guides,
+                viewport: viewport,
+                canvasSize: canvasSize,
+                emphasized: tool == CanvasTool.guide,
+                vanishingPointLabel: AppText.strings.guideVanishingPoint,
+                color: guideColorOf(context),
+                face: appFaceOf(DefaultTextStyle.of(context).style),
+                selectedGuideId: shown.picked,
+                handleUnderHand: handleUnderHand,
+              ),
             ),
           ),
         ),
