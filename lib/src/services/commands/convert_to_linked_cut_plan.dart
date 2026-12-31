@@ -144,15 +144,16 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     for (final layer in targetCut.layers)
       if (layer.kind.linksIntoLinkedCut) layer,
   ];
-  bool alreadyLinked(Layer origin, Layer target) =>
-      project.linkRegistry
-          .groupOf(cutId: targetCut.id, layerId: target.id)
-          ?.contains(cutId: originCut.id, layerId: origin.id) ??
-      false;
+  final links = project.linkRegistry;
+  Object originBank(Layer row) =>
+      links.bankOf(cutId: originCut.id, layerId: row.id);
+  Object targetBank(Layer row) =>
+      links.bankOf(cutId: targetCut.id, layerId: row.id);
   final partners = partnersByOrigin(
     origins: originDrawing,
     targets: targetDrawing,
-    alreadyLinked: alreadyLinked,
+    originBank: originBank,
+    targetBank: targetBank,
   );
   // The target's row an origin's is linked to once all are: its partner, or
   // the copy the target gains of it — which no row the target has is.
@@ -175,7 +176,7 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     matchedTargetIds.add(target.id);
     matchedOriginIds.add(origin.id);
     // Already linked to each other (e.g. a 겸용 re-run): nothing to do.
-    if (alreadyLinked(origin, target)) {
+    if (originBank(origin) == targetBank(target)) {
       continue;
     }
     pairs.add((originLayerId: origin.id, targetLayerId: target.id));
@@ -285,10 +286,23 @@ bool _changedApart(
 /// name, and a cross-kind link group would hand a BG picture to a drawing
 /// row (and make updateLayerKind's kind-mirror meaningless). A name
 /// collision across kinds simply doesn't match.
+///
+/// 🚨TWO ROWS EITHER CUT HOLDS APART STAY APART. A row brings every row
+/// linked with it into its partner's bank (`linkGroupsJoined`), so where two
+/// rows of the one cut share a bank ([originBank], [targetBank]) and the
+/// other's two of their names do not, the second pair would make one bank of
+/// those two: its row has no partner, and each cut gains a copy of the
+/// other's, as of any row the other has not. ↩️Both paired. Of two the
+/// origin held apart, the pictures the first had moved were in the bank no
+/// more — blank in both cuts, and gone from the file with the next save; of
+/// two the target did, the second showed the first's under one id, and no
+/// 안내문 had said so (2026-12-31, card
+/// inner-layers-are-proven-from-every-side ②).
 Map<LayerId, Layer> partnersByOrigin({
   required List<Layer> origins,
   required List<Layer> targets,
-  required bool Function(Layer origin, Layer target) alreadyLinked,
+  required Object Function(Layer origin) originBank,
+  required Object Function(Layer target) targetBank,
 }) {
   // A cut's ONE row of a kind pairs by that kind; a row riding another is
   // not it — the conte row's attach rows are storyboard rows, and pair by
@@ -303,22 +317,34 @@ Map<LayerId, Layer> partnersByOrigin({
   }
   final partners = <LayerId, Layer>{};
   final taken = <LayerId>{};
+  // The other cut's bank each bank is one with. Those of a link there is
+  // pair first: the rows of a link go by one name (`UpdateLayerNameCommand`).
+  final oneWith = <Object, Object>{};
+  bool mayPair(Object origin, Object target) =>
+      (oneWith[origin] ?? target) == target &&
+      (oneWith[target] ?? origin) == origin;
+
   void pairWhere(bool Function(Layer origin, Layer target) same) {
     for (final origin in origins) {
       if (partners.containsKey(origin.id)) {
         continue;
       }
       final target = targetsByKey[pairingKey(origin)]?.firstWhereOrNull(
-        (target) => !taken.contains(target.id) && same(origin, target),
+        (target) =>
+            !taken.contains(target.id) &&
+            mayPair(originBank(origin), targetBank(target)) &&
+            same(origin, target),
       );
       if (target != null) {
         partners[origin.id] = target;
         taken.add(target.id);
+        oneWith[targetBank(target)] = originBank(origin);
+        oneWith[originBank(origin)] = targetBank(target);
       }
     }
   }
 
-  pairWhere(alreadyLinked);
+  pairWhere((origin, target) => originBank(origin) == targetBank(target));
   pairWhere(_shareAPictureName);
   pairWhere((_, _) => true);
   return partners;
