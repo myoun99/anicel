@@ -1875,7 +1875,9 @@ class EditorSessionManager extends ChangeNotifier
   /// 🚨Filled in exactly the way [pixelEditing] is, from the same build — a
   /// SIBLING object rather than a name on the session. See
   /// [LiveStrokeLanding] for the rest of the reason.
-  final LiveStrokeLanding liveStrokeLanding = LiveStrokeLanding();
+  late final LiveStrokeLanding liveStrokeLanding = LiveStrokeLanding(
+    gestures: historyManager.gestures,
+  );
 
   // ── the cell verbs: their own object, in their own file ─────────────
   //

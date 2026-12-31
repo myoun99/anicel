@@ -15,6 +15,7 @@ import '../brush/sheet_canvas_panel.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
+import '../../services/last_stroke_slot.dart';
 import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../dialogs/dialog_verb.dart';
 import '../dialogs/envelope_format_window.dart';
@@ -47,6 +48,7 @@ class CutEnvelopeTabHost extends StatefulWidget {
     this.brushToolState,
     this.colorBackground,
     this.toolHold,
+    this.lastStroke,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
     this.imageFor,
@@ -82,6 +84,9 @@ class CutEnvelopeTabHost extends StatefulWidget {
 
   /// Pass-through — see [SheetCanvasPanel.toolHold].
   final ToolHoldMemory? toolHold;
+
+  /// Pass-through — see [SheetCanvasPanel.lastStroke].
+  final LastStrokeSlot? lastStroke;
 
   /// The sheet's brush switch (브러시 허용). Off by default — an envelope is
   /// read before it is written on, and the brush off protects it from stray
@@ -276,6 +281,7 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
       brushToolState: brushToolState,
       colorBackground: widget.colorBackground,
       toolHold: widget.toolHold,
+      lastStroke: widget.lastStroke,
       strokeHold: _strokeHold,
       content: (context, views) => ListenableBuilder(
         listenable: _printedNews,

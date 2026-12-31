@@ -24,6 +24,7 @@ import '../../services/media/viewer_document.dart';
 import '../../services/canvas_selection_region.dart';
 import '../../services/cut_piece_lift.dart';
 import '../../services/cut_piece_slot.dart';
+import '../../services/last_stroke_slot.dart';
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/project_lookup.dart' show mediaKindCanCarrySound;
 import '../canvas/canvas_zoom_scale.dart';
@@ -277,6 +278,7 @@ class MediaViewerTabHost extends StatefulWidget {
     this.sound,
     this.brushTool,
     this.toolHold,
+    this.lastStroke,
     this.cutPieceSlot,
     this.inkController,
     this.brushAllowed = false,
@@ -404,6 +406,10 @@ class MediaViewerTabHost extends StatefulWidget {
   /// Pass-through — see [BrushCanvasPanel.toolHold]: the hold over
   /// [brushTool].
   final ToolHoldMemory? toolHold;
+
+  /// The app's last drawing action, told of the strokes drawn on a page
+  /// ([SheetShapeScope.lastStroke]).
+  final LastStrokeSlot? lastStroke;
 
   /// Where a cut from this viewer lands — the cut tool's one held piece,
   /// the slot the canvas's cuts fill too. Null offers no cut.
@@ -1910,7 +1916,11 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       key: ValueKey<String>(_key('panel')),
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       // Where the page ink's layer answers what takes a shape (F-420).
-      child: SheetShapeScope(targets: _shapes, child: panel),
+      child: SheetShapeScope(
+        targets: _shapes,
+        lastStroke: widget.lastStroke,
+        child: panel,
+      ),
     );
     // 🗣️F-378 (유저 2026-10-17: 「윈도우등 os에서 드래그앤 드롭으로 파일을
     // 뷰어패널에 떨어트리면 바로 뷰어패널에서 열리도록. 서브뷰어던

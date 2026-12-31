@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/services/last_stroke_slot.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_ink.dart';
@@ -22,6 +23,7 @@ PaperEditing paperEditingKit(EditorSessionManager session) {
   final envelopeAllowed = ValueNotifier(false);
   final repaint = ChangeNotifier();
   final behind = ValueNotifier(0xFF00FF00);
+  final lastStroke = LastStrokeSlot();
   addTearDown(() {
     tool.dispose();
     timesheetInk.dispose();
@@ -30,10 +32,12 @@ PaperEditing paperEditingKit(EditorSessionManager session) {
     envelopeAllowed.dispose();
     repaint.dispose();
     behind.dispose();
+    lastStroke.dispose();
   });
   return (
     tool: tool,
     toolHold: null,
+    lastStroke: lastStroke,
     colorBackground: behind,
     timesheetInk: timesheetInk,
     timesheetBrushAllowed: timesheetAllowed,

@@ -199,6 +199,7 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
       brushToolState: editing.tool,
       colorBackground: editing.colorBackground,
       toolHold: editing.toolHold,
+      lastStroke: editing.lastStroke,
       strokeHold: _strokeHold,
       content: (context, views) => _takesPresses(
         TimesheetPaper(
@@ -255,6 +256,7 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
       brushToolState: editing.tool,
       colorBackground: editing.colorBackground,
       toolHold: editing.toolHold,
+      lastStroke: editing.lastStroke,
       strokeHold: _strokeHold,
       content: (context, views) => _takesPresses(
         CutEnvelopePaper(
