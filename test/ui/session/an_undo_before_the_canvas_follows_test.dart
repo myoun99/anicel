@@ -75,9 +75,8 @@ void main() {
           other = drawingRow(s, [2]);
         });
         final cut = s.requireActiveCut.id;
-        void canvasFollows() => s.pixelEditing.coordinator!.resizeCanvas(
+        void canvasFollows() => s.pixelEditing.coordinator!.adoptCanvasSize(
           s.requireActiveCut.canvasSize,
-          cutId: s.requireActiveCut.id,
         );
         s.cutVerbs.duplicateActiveCut();
         final elsewhere = s.requireActiveCut.id;

@@ -5517,8 +5517,8 @@ class BrushFrameStore {
   /// • a cel kept anew while the window was up — cooled behind the cut the
   ///   ahead made of it hot — whose ref the ahead does not hold: an answer
   ///   can go stale, and never wrong.
-  /// The canvas host's own resize passes here too, and finds every cel at
-  /// its size already: the resize step laid them there. ↩️A sheet's ink
+  /// ↩️The canvas host's own resize passed here too, till 2026-12-31
+  /// (`BrushFrameEditingCoordinator.adoptCanvasSize`). A sheet's ink
   /// came here too, every kept cel of every cut as its panel built, until
   /// 2026-11-14 — it rewrites none now, and lays a cel on its paper as a
   /// brush comes to it (`BrushFrameEditingCoordinator._laysCelsOnItsCanvas`).

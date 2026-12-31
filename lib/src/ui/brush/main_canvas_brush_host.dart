@@ -598,16 +598,8 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
     _frameKeys = _resolveFrameKeys();
     if (widget.canvasSize != oldWidget.canvasSize) {
       // Keep the coordinator (undo history included); the session
-      // reseeds from the baked truth at the new size. R27: the resize
-      // is scoped to the NEWLY resolved cut — on a cut switch its cels
-      // already sit at this size (pure adoption), and other cuts' cels
-      // are never touched (the old global resize clipped them).
-      final cutId = _frameKeys.isNotEmpty ? _frameKeys.first.cutId : null;
-      if (cutId != null) {
-        _coordinator.resizeCanvas(widget.canvasSize, cutId: cutId);
-      } else {
-        _coordinator.adoptCanvasSize(widget.canvasSize);
-      }
+      // reseeds from the cel, which is at this size already.
+      _coordinator.adoptCanvasSize(widget.canvasSize);
     }
     _selectResolvedFrame();
   }

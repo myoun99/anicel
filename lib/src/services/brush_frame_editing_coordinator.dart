@@ -14,7 +14,6 @@ import '../models/brush_dab.dart';
 import '../models/brush_dab_sequence.dart';
 import '../models/brush_stroke_commit_outcome.dart';
 import '../models/canvas_size.dart';
-import '../models/cut_id.dart';
 import '../models/canvas_surface_state.dart';
 import '../models/dirty_region.dart';
 import '../models/brush_edit_session_state.dart';
@@ -83,7 +82,7 @@ class BrushFrameEditingCoordinator {
   /// canvas when a session seeds from it — a sheet's ink ([overInk]),
   /// whose cels stand on the one paper the plane shows — or is no cel a
   /// session can stand on, a drawing's, whose cels keep their cut's own
-  /// size (R27, [resizeCanvas]).
+  /// size (R27, [adoptCanvasSize]).
   ///
   /// 🗣️A paper's size moves no pixel of its ink: the writing stays where it
   /// was written (F-252, 유저 2026-10-01 「잉크는 용지에 귀속됨 … 내용물이
@@ -173,39 +172,25 @@ class BrushFrameEditingCoordinator {
     );
   }
 
-  /// Adopts a new editing canvas size.
+  /// Adopts a new editing canvas size: the sessions and the display caches
+  /// were made at the old one, so they are dropped, and the active cel is
+  /// seeded anew from what the store holds of it.
   ///
-  /// Session surfaces and display caches are derived at the old size, so
-  /// they are dropped and reseeded from the resized baked truth (R19: a
-  /// resize is a raster crop/extend — pixels untouched).
-  ///
-  /// R27: the baked resize is STRICTLY scoped to [cutId]'s cels. Canvas
-  /// sizes are per-cut, and this also runs on cut SWITCHES between
-  /// different-sized cuts — the old store-global resize clipped every
-  /// OTHER cut's cels to the newly active size (the 8K fill data-loss
-  /// report). On a switch, the target cut's cels already sit at its
-  /// size, so the scoped resize degenerates to pure adoption.
-  void resizeCanvas(CanvasSize canvasSize, {required CutId cutId}) =>
-      _adopt(
-        canvasSize,
-        cels: () => frameStore.resizeBakedSurfaces(canvasSize, cutId: cutId),
-      );
-
-  /// Adopts [canvasSize] WITHOUT touching any baked cel — the cut-switch
-  /// path when the new cut has no editable cels to scope a resize to, and
-  /// every sheet's ink plane, whose cels are laid on the canvas one at a
-  /// time as sessions seed from them ([_laysCelsOnItsCanvas]).
-  void adoptCanvasSize(CanvasSize canvasSize) => _adopt(canvasSize);
-
-  /// [canvasSize] taken by the sessions, with what [cels] does to the
-  /// baked cels before the active one is seeded at it.
-  void _adopt(CanvasSize canvasSize, {void Function()? cels}) {
+  /// 🚨NO CEL IS TOUCHED. A cut takes another size by its own step, which
+  /// lays every cel of it and has an undo (`ResizeCutCanvasCommand`); a
+  /// canvas comes to a cut whose cels are at its size already. ↩️It laid the
+  /// cut's cels at the size once more — every cut's, till R27 (the 8K fill's
+  /// data loss) — and that found the pictures no row shows: those that gave
+  /// way as the cut was made a 겸용 one, kept for the undo of it. Unlinked,
+  /// made smaller and come back to, such a cut had them cut at the small
+  /// paper's wall, with no step to take it back (2026-12-31, card
+  /// a-linked-cut-takes-no-other-canvas-size).
+  void adoptCanvasSize(CanvasSize canvasSize) {
     if (canvasSize == sessionStore.canvasSize) {
       return;
     }
     sessionStore.resizeCanvas(canvasSize);
     frameStore.clearDisplayCaches();
-    cels?.call();
     _unread.seededIfItReads(() => _seedSession(_activeFrameKey));
   }
 
