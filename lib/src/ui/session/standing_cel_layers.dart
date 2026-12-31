@@ -54,6 +54,10 @@ final class StandingCelLayers {
     }
   }
 
+  /// Every layer of [cel] is another now: it is come to as for the first
+  /// time.
+  void forget(FrameId cel) => _picked.remove(cel);
+
   bool _passing = false;
 
   /// The hand goes [over] cels to the one it is on its way to, and comes to

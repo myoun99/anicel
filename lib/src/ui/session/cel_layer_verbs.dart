@@ -192,7 +192,7 @@ class CelLayerVerbs {
     final cel = row.frameById(held.cel);
     if (cel != null) {
       _dragPreview.value = LaneEditPreview.row(
-        row: _rowHolding(row, held.cel, _laidIn(cel.layers, held, laid)),
+        row: _rowHolding(row, {held.cel: _laidIn(cel.layers, held, laid)}),
       );
     }
   }
@@ -256,11 +256,14 @@ class CelLayerVerbs {
   BrushFrameKey _keyOf(Cut cut, CelNodeHeld held, int number) => _project
       .brushFrameKeyForCut(cut, held.row, PictureId.at(held.cel, number));
 
-  static Layer _rowHolding(Layer row, FrameId cel, CelLayers layers) =>
+  static Layer _rowHolding(Layer row, Map<FrameId, CelLayers> layers) =>
       row.copyWith(
         frames: [
           for (final frame in row.frames)
-            if (frame.id == cel) frame.copyWith(layers: layers) else frame,
+            if (layers.containsKey(frame.id))
+              frame.copyWith(layers: layers[frame.id])
+            else
+              frame,
         ],
       );
 
@@ -268,9 +271,27 @@ class CelLayerVerbs {
       requireLayerAnywhere(_project.repository.requireProject(), row);
 
   void _write(LayerId row, FrameId cel, CelLayers layers, String description) {
+    if (writeRow(row, {cel: layers}, description)) {
+      _changes.notifyChanged();
+    }
+  }
+
+  /// [row]'s cels holding what [layers] gives each, one undo step of them
+  /// all — whether anything changed. Nobody is told: a caller that writes
+  /// several rows says so once.
+  bool writeRow(
+    LayerId row,
+    Map<FrameId, CelLayers> layers,
+    String description,
+  ) {
     final before = _rowOf(row);
-    if (before.frameById(cel)?.layers == layers) {
-      return;
+    final changed = {
+      for (final MapEntry(key: cel, value: now) in layers.entries)
+        if (before.frameById(cel) case final held? when held.layers != now)
+          cel: now,
+    };
+    if (changed.isEmpty) {
+      return false;
     }
     _project.historyManager.runAsOneStep(
       description,
@@ -278,10 +299,10 @@ class CelLayerVerbs {
         UpdateLayerTimelineCommand(
           repository: _project.repository,
           before: before,
-          after: _rowHolding(before, cel, layers),
+          after: _rowHolding(before, changed),
         ),
       ),
     );
-    _changes.notifyChanged();
+    return true;
   }
 }

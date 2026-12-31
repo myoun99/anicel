@@ -1,6 +1,7 @@
 import '../../models/layer_effect.dart' show EffectKind;
 import '../../services/brush_preset_file_service.dart';
 import '../../services/brush_tip_library_service.dart';
+import '../../services/cel_layer_preset_library.dart';
 import '../../services/color_palette_file_service.dart';
 import '../../services/fx_preset_library.dart';
 import '../../services/layer_color_preset_library.dart';
@@ -63,6 +64,9 @@ enum SettingsReader {
 
   /// The layer colour presets this device keeps (`LayerColorPresetLibrary`).
   layerColorPresets,
+
+  /// The inner layer presets this device keeps (`CelLayerPresetLibrary`).
+  celLayerPresets,
 
   /// The ways of moving this device keeps (`MotionPresetLibrary`).
   motionPresets,
@@ -334,6 +338,12 @@ final List<SettingsRow> settingsRows = List.unmodifiable([
     LayerColorPresetLibrary.version,
     SettingsReader.layerColorPresets,
     (s) => s.layerColorPresetsTitle,
+  ),
+  _one(
+    'inner_layer_presets.json',
+    CelLayerPresetLibrary.version,
+    SettingsReader.celLayerPresets,
+    (s) => s.innerLayerPresetsTitle,
   ),
   _one(
     'motion_presets.json',

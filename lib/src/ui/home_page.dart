@@ -22,6 +22,7 @@ import 'dialogs/first_run_settings_window.dart' show showFirstRunSettings;
 import 'dialogs/pen_trial_canvas.dart';
 import 'dialogs/launch_notice_window.dart' show showLaunchNoticeIfDue;
 import 'dialogs/usage_stats_question.dart' show askUsageStatsIfUnanswered;
+import '../services/cel_layer_preset_library.dart';
 import '../services/flutter_test_run.dart';
 import '../controllers/default_project_helpers.dart';
 import '../models/brush_frame_key.dart';
@@ -113,6 +114,7 @@ import 'brush/cel_text_commands.dart';
 import 'brush/canvas_view_commands.dart';
 import 'cut_command_group.dart' show landCanvasAdjust, newCutPress;
 import 'dialogs/fx_preset_window.dart' show fxPresetShelf;
+import 'dialogs/inner_layer_preset_window.dart' show innerLayerPresetShelf;
 import 'dialogs/layer_color_preset_window.dart' show layerColorPresetShelf;
 import 'dialogs/motion_preset_window.dart' show motionPresetShelf;
 import 'dialogs/preset_file_doors.dart' show PresetShelf, PresetShelvesScope;
@@ -202,6 +204,7 @@ class HomePage extends StatefulWidget {
     this.sheetForms,
     this.fxPresets,
     this.layerColorPresets,
+    this.celLayerPresets,
     this.motionPresets,
     this.languageSettingsStore,
     this.launchNotice,
@@ -258,6 +261,10 @@ class HomePage extends StatefulWidget {
   /// The layer colour presets this device keeps — null keeps the app's own,
   /// as [fxPlugins] says.
   final LayerColorPresetLibrary? layerColorPresets;
+
+  /// The inner layer presets this device keeps — null keeps the app's own,
+  /// as [fxPlugins] says.
+  final CelLayerPresetLibrary? celLayerPresets;
 
   /// The ways of moving this device keeps — null keeps the app's own, as
   /// [fxPlugins] says.
@@ -356,6 +363,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// project, as [_fxPresets] is.
   late final LayerColorPresetLibrary _layerColorPresets =
       widget.layerColorPresets ?? LayerColorPresetLibrary();
+
+  /// The inner layer presets this device keeps — one for every open
+  /// project, as [_fxPresets] is.
+  late final CelLayerPresetLibrary _celLayerPresets =
+      widget.celLayerPresets ?? CelLayerPresetLibrary();
 
   /// The ways of moving this device keeps — one for every open project, as
   /// [_fxPresets] is.
@@ -486,6 +498,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     sheetFormShelf(_session.sheetForms),
     fxPresetShelf(_session.fxPresets),
     layerColorPresetShelf(_session.layerColorPresets),
+    innerLayerPresetShelf(_session.celLayerPresets),
     motionPresetShelf(_session.motionPresets),
     labelWordsShelf(_session.projectSettings),
   ];
@@ -768,6 +781,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_sheetForms.load());
     unawaited(_fxPresets.load());
     unawaited(_layerColorPresets.load());
+    unawaited(_celLayerPresets.load());
     unawaited(_motionPresets.load());
     // Before anything is made that is named in the program language: on a
     // first launch, that language is picked in the first settings window
@@ -1015,6 +1029,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       sheetForms: _sheetForms,
       fxPresets: _fxPresets,
       layerColorPresets: _layerColorPresets,
+      celLayerPresets: _celLayerPresets,
       motionPresets: _motionPresets,
       // The library the workspace lists its fonts from, so a project is
       // saved with the files a person sees in that list.
@@ -1608,6 +1623,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     if (widget.layerColorPresets == null) {
       _layerColorPresets.dispose();
+    }
+    if (widget.celLayerPresets == null) {
+      _celLayerPresets.dispose();
     }
     if (widget.motionPresets == null) {
       _motionPresets.dispose();

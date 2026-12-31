@@ -1,3 +1,5 @@
+import 'package:anicel/src/models/cel_layer_preset.dart';
+import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/export_cel_naming.dart';
 import 'package:anicel/src/models/export_format_selection.dart';
 import 'package:anicel/src/models/export_preset.dart';
@@ -6,11 +8,13 @@ import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/fx_basis.dart';
 import 'package:anicel/src/models/fx_preset.dart';
 import 'package:anicel/src/models/kept_preset.dart';
+import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_color_preset.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/motion_preset.dart';
 import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/services/cel_layer_preset_library.dart';
 import 'package:anicel/src/services/fx_preset_library.dart';
 import 'package:anicel/src/services/kept_preset_library.dart';
 import 'package:anicel/src/services/layer_color_preset_library.dart';
@@ -48,6 +52,20 @@ final publicLayerColorPresets = PublicSettingsKind(
   ),
   read: (path) =>
       _read(LayerColorPresetLibrary(filePath: path), _colourFactsOf),
+);
+
+/// The inner layer presets (a-cel-holds-layers-of-its-own-Q9) — the layers of
+/// a cel under a name.
+final publicInnerLayerPresets = PublicSettingsKind(
+  name: 'inner_layer_presets',
+  version: CelLayerPresetLibrary.version,
+  write: (path) => _kept(
+    CelLayerPresetLibrary(filePath: path),
+    _sampleInnerLayers,
+    _innerLayerFactsOf,
+  ),
+  read: (path) =>
+      _read(CelLayerPresetLibrary(filePath: path), _innerLayerFactsOf),
 );
 
 /// The ways of moving (the-fx-system-grows-with-its-users) — an expression
@@ -246,6 +264,67 @@ Map<String, Object?> _colourFactsOf(LayerColorPreset preset) => {
   'sub': preset.color.sub,
   'on': preset.color.isOn,
 };
+
+/// What stands in the preset's cel, the lowest first, a folder's own in it.
+Map<String, Object?> _innerLayerFactsOf(CelLayerPreset preset) => {
+  'layers': [for (final node in preset.layers.nodes) _innerNodeFactsOf(node)],
+};
+
+Map<String, Object?> _innerNodeFactsOf(CelLayerNode node) => {
+  'name': node.name,
+  'opacity': node.laying.opacity,
+  'blend': node.laying.blendMode.name,
+  'shown': node.laying.isVisible,
+  'clips': node.laying.clipsToBelow,
+  'main': node.laying.layerColor?.main,
+  'holds': switch (node) {
+    CelLayer(:final number) => number,
+    CelFolder(:final nodes) => [
+      for (final node in nodes) _innerNodeFactsOf(node),
+    ],
+  },
+};
+
+/// Layers someone kept: two as they are drawn, and a folder of corrections
+/// laid otherwise in every way a layer is.
+final List<CelLayerPreset> _sampleInnerLayers = [
+  CelLayerPreset(
+    id: 'public-lines-paint',
+    name: '선화 · 채색',
+    layers: CelLayers(
+      nodes: const [
+        CelLayer(number: 1, name: '채색'),
+        CelLayer(number: 2, name: '선화'),
+      ],
+    ),
+  ),
+  CelLayerPreset(
+    id: 'public-corrections',
+    name: 'Corrections',
+    layers: CelLayers(
+      nodes: [
+        const CelLayer(number: 1, name: 'Rough'),
+        CelFolder(
+          name: 'Fix',
+          collapsed: true,
+          nodes: const [
+            CelLayer(
+              number: 2,
+              name: 'Director',
+              laying: (
+                opacity: 0.5,
+                blendMode: LayerBlendMode.multiply,
+                isVisible: false,
+                clipsToBelow: true,
+                layerColor: LayerColor(main: 0xFFC03010),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ),
+];
 
 /// Colours someone kept: one with both of its own, one whose white stays
 /// white.

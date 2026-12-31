@@ -1466,6 +1466,14 @@ enum AppStrings {
   String get innerLayerIntoFolder => _s('innerLayerIntoFolder');
   String get innerFolderDissolve => _s('innerFolderDissolve');
 
+  /// The presets of them: the list's head and rows, and the window's.
+  String get innerLayerPresetsTitle => _s('innerLayerPresetsTitle');
+  String get innerLayerPresetAdd => _s('innerLayerPresetAdd');
+  String get innerLayerPresetsManage => _s('innerLayerPresetsManage');
+  String innerLayerPresetBrought(String name) =>
+      _s('innerLayerPresetBroughtTemplate').replaceAll('{name}', name);
+  String get presetKindInnerLayer => _s('presetKindInnerLayer');
+
   /// A layer inside a cel nobody named, by its number in the cel.
   String innerLayerNumbered(int number) =>
       _s('innerLayerNumberedTemplate').replaceAll('{n}', '$number');
@@ -5255,6 +5263,11 @@ enum AppStrings {
     'innerLayerMergeDown': 'Merge with the inner layer below',
     'innerLayerIntoFolder': 'Put in a folder',
     'innerFolderDissolve': 'Dissolve folder',
+    'innerLayerPresetsTitle': 'Inner layer presets',
+    'innerLayerPresetAdd': 'Add a preset of this cel\'s layers',
+    'innerLayerPresetsManage': 'Manage inner layer presets',
+    'innerLayerPresetBroughtTemplate': 'Added the inner layer preset "{name}".',
+    'presetKindInnerLayer': 'Inner layers',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -8672,6 +8685,11 @@ enum AppStrings {
     'innerLayerMergeDown': '下のインナーレイヤーと結合',
     'innerLayerIntoFolder': 'フォルダーに入れる',
     'innerFolderDissolve': 'フォルダーを解除',
+    'innerLayerPresetsTitle': 'インナーレイヤープリセット',
+    'innerLayerPresetAdd': '今のセルのレイヤーでプリセットを追加',
+    'innerLayerPresetsManage': 'インナーレイヤープリセットを管理',
+    'innerLayerPresetBroughtTemplate': 'インナーレイヤープリセット「{name}」を追加しました。',
+    'presetKindInnerLayer': 'インナーレイヤー',
     'tlKindSe': 'SE',
     'tlKindTransition': 'トランジション',
     'tlKindCamera': 'カメラ',
@@ -12095,6 +12113,11 @@ enum AppStrings {
     'innerLayerMergeDown': '아래 이너 레이어와 병합',
     'innerLayerIntoFolder': '폴더에 넣기',
     'innerFolderDissolve': '폴더 풀기',
+    'innerLayerPresetsTitle': '이너 레이어 프리셋',
+    'innerLayerPresetAdd': '지금 셀의 레이어로 프리셋 추가',
+    'innerLayerPresetsManage': '이너 레이어 프리셋 관리',
+    'innerLayerPresetBroughtTemplate': '「{name}」 이너 레이어 프리셋을 추가했습니다.',
+    'presetKindInnerLayer': '이너 레이어',
     'tlKindSe': 'SE',
     'tlKindTransition': '트랜지션',
     'tlKindCamera': '카메라',
@@ -15761,6 +15784,12 @@ enum AppStrings {
     'innerLayerMergeDown': 'Fusionner avec le calque interne inférieur',
     'innerLayerIntoFolder': 'Mettre dans un dossier',
     'innerFolderDissolve': 'Dissoudre le dossier',
+    'innerLayerPresetsTitle': 'Préréglages de calques internes',
+    'innerLayerPresetAdd': 'Ajouter un préréglage des calques du cellulo actuel',
+    'innerLayerPresetsManage': 'Gérer les préréglages de calques internes',
+    'innerLayerPresetBroughtTemplate':
+        'Préréglage de calques internes « {name} » ajouté.',
+    'presetKindInnerLayer': 'Calques internes',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -19070,6 +19099,11 @@ enum AppStrings {
     'innerLayerMergeDown': '与下方内部图层合并',
     'innerLayerIntoFolder': '放入文件夹',
     'innerFolderDissolve': '解散文件夹',
+    'innerLayerPresetsTitle': '内部图层预设',
+    'innerLayerPresetAdd': '用当前赛璐珞的图层添加预设',
+    'innerLayerPresetsManage': '管理内部图层预设',
+    'innerLayerPresetBroughtTemplate': '已添加内部图层预设“{name}”。',
+    'presetKindInnerLayer': '内部图层',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -22337,6 +22371,11 @@ enum AppStrings {
     'innerLayerMergeDown': '與下方內部圖層合併',
     'innerLayerIntoFolder': '放入資料夾',
     'innerFolderDissolve': '解散資料夾',
+    'innerLayerPresetsTitle': '內部圖層預設集',
+    'innerLayerPresetAdd': '以目前賽璐珞的圖層新增預設集',
+    'innerLayerPresetsManage': '管理內部圖層預設集',
+    'innerLayerPresetBroughtTemplate': '已新增內部圖層預設集「{name}」。',
+    'presetKindInnerLayer': '內部圖層',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',

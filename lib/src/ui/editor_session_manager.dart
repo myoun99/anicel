@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../services/cel_layer_preset_library.dart';
 import '../services/flutter_test_run.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/device_fx_binding.dart';
@@ -36,6 +37,7 @@ import 'canvas/after_frame_once.dart';
 
 import 'session/attach_fx_confirm.dart';
 import 'session/canvas_adjust.dart';
+import 'session/cel_layer_preset_verbs.dart';
 import 'session/unread_cels_read_again.dart';
 import 'session/unread_pictures_of.dart';
 import 'dialogs/unread_cel_window.dart' show UnreadPictures;
@@ -271,6 +273,7 @@ class EditorSessionManager extends ChangeNotifier
     SheetFormLibrary? sheetForms,
     FxPresetLibrary? fxPresets,
     LayerColorPresetLibrary? layerColorPresets,
+    CelLayerPresetLibrary? celLayerPresets,
     MotionPresetLibrary? motionPresets,
     ImageCache? frameworkImageCache,
     FailedSaveCopies? failedSaveCopies,
@@ -295,6 +298,8 @@ class EditorSessionManager extends ChangeNotifier
        _ownsFxPresets = fxPresets == null,
        layerColorPresets = layerColorPresets ?? LayerColorPresetLibrary(),
        _ownsLayerColorPresets = layerColorPresets == null,
+       celLayerPresets = celLayerPresets ?? CelLayerPresetLibrary(),
+       _ownsCelLayerPresets = celLayerPresets == null,
        motionPresets = motionPresets ?? MotionPresetLibrary(),
        _ownsMotionPresets = motionPresets == null,
        appSettings = appSettings ?? (EditorAppSettings()..restore()),
@@ -510,6 +515,13 @@ class EditorSessionManager extends ChangeNotifier
 
   /// Whether [layerColorPresets] is this session's own to let go of.
   final bool _ownsLayerColorPresets;
+
+  /// The inner layer presets this device keeps — the app's one, or this
+  /// session's own, as [fxPresets] is.
+  final CelLayerPresetLibrary celLayerPresets;
+
+  /// Whether [celLayerPresets] is this session's own to let go of.
+  final bool _ownsCelLayerPresets;
 
   /// The ways of moving this device keeps — the app's one, or this
   /// session's own, as [fxPresets] is.
@@ -2384,6 +2396,9 @@ class EditorSessionManager extends ChangeNotifier
       if (_ownsLayerColorPresets) {
         layerColorPresets.dispose();
       }
+      if (_ownsCelLayerPresets) {
+        celLayerPresets.dispose();
+      }
       if (_ownsMotionPresets) {
         motionPresets.dispose();
       }
@@ -3167,6 +3182,9 @@ class EditorSessionManager extends ChangeNotifier
 
   // What a hand does to the layers inside a cel.
   late final CelLayerVerbs celLayers = CelLayerVerbs(project: this, changes: this, renderCaches: renderCaches, dragPreview: dragPreview);
+
+  // The same layers in every cel a press reaches, from a preset.
+  late final CelLayerPresetVerbs celLayerPresetVerbs = CelLayerPresetVerbs(project: this, selection: this, changes: this, controllers: activeCutControllers, renderCaches: renderCaches, instances: cellInstances, layers: celLayers);
 
   // The one colour a row shows in: its switch, its colours, their preview.
   late final LayerColorVerbs layerColors = LayerColorVerbs(project: this, changes: this, controllers: activeCutControllers, dragPreview: dragPreview);

@@ -30,16 +30,18 @@ class PillButton {
 
   /// This button as a pill's `＋` with a band ([StrapIconButton]) — the
   /// band is the row's second level, where it has one, opened under
-  /// [menuKey].
-  StrapIconButton strap({String? menuKey}) => StrapIconButton(
-    buttonKey: row.keyValue,
-    menuKey: menuKey,
-    icon: row.icon!,
-    accent: accent,
-    ink: row.ink,
-    tooltip: row.label,
-    shortcuts: row.shortcuts,
-    onPressed: press,
-    entriesBuilder: row.submenuBuilder,
-  );
+  /// [menuKey] — beside a dead `＋` too where it [opensAlone].
+  StrapIconButton strap({String? menuKey, bool opensAlone = false}) =>
+      StrapIconButton(
+        buttonKey: row.keyValue,
+        menuKey: menuKey,
+        opensAlone: opensAlone,
+        icon: row.icon!,
+        accent: accent,
+        ink: row.ink,
+        tooltip: row.label,
+        shortcuts: row.shortcuts,
+        onPressed: press,
+        entriesBuilder: row.submenuBuilder,
+      );
 }

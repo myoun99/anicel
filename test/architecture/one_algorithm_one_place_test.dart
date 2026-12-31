@@ -1761,8 +1761,14 @@ final _bodies = cloneBodies('lib');
 /// `near_clones.dart --top 400` on the lane over its base (`ada0806092`):
 /// one gone, none added — `_checkerShader | _checkerPaint`: the ants' tile
 /// is the third repeated so, and the three are one `RepeatedTile`.
+///
+/// 171 → 170 (2026-12-31, a-cels-layers-are-kept-as-a-preset). 🔬
+/// `near_clones.dart --top 400` on the lane over its base (`5f78e99636`):
+/// one gone, none added — `rowPoseSpace | rowWearsBaseComposite`: a third
+/// asked which cut holds a row's write, and the three ask one
+/// `cutHoldingTheWriteOf`.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 171;
+  const ceiling = 170;
 
   test(
     'near-miss copies across bodies do not grow past their count',

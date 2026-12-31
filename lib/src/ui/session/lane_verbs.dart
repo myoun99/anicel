@@ -36,7 +36,11 @@ import '../../services/camera_pose_resolver.dart';
 import '../../services/editing/cut_deletion_helpers.dart'
     show projectContentEndFrame;
 import '../../services/project_lookup.dart'
-    show cutIdOfLayer, rowPoseSpace, rowWearsBaseComposite;
+    show
+        cutHoldingTheWriteOf,
+        cutIdOfLayer,
+        rowPoseSpace,
+        rowWearsBaseComposite;
 import '../storyboard_layer_policy.dart' show projectedLayerInHand;
 import '../timeline/effect_lane_editing.dart'
     show
@@ -534,14 +538,15 @@ class LaneVerbs {
     return cut == null ? null : _drawnFramesOf(cut) - 1;
   }
 
-  /// The cut [layer] is read and written in ([ActiveCutEdits.cutOfRow]):
+  /// The cut [layer] is read and written in ([cutHoldingTheWriteOf]):
   /// the one holding it, stood in or not — a header graph draws a line for
   /// every cut, and a cut's line is edited where it is (I-89-Q23). ↩️The
   /// cut stood in, whichever cut's row the verb was handed.
-  Cut? _cutWriting(Layer layer) {
-    final cutId = _activeCut.cutOfRow(layer.id);
-    return cutId == null ? null : _project.cutById(cutId);
-  }
+  Cut? _cutWriting(Layer layer) => cutHoldingTheWriteOf(
+    _project.repository.requireProject(),
+    layer.id,
+    standing: _project.activeCutOrNull?.id,
+  );
 
   /// How many frames [cut] is DRAWN for ([cutDrawnFrameCount]): its own and
   /// the のりしろ the transitions crossing it ask — none for a cut no track

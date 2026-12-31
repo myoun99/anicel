@@ -182,6 +182,7 @@ const List<String> appSettingsEntries = <String>[
   'fx_plugins',
   'fx_presets.json',
   'frame_grid_settings.json',
+  'inner_layer_presets.json',
   'input_settings.json',
   'language_settings.json',
   'launch_notice.json',

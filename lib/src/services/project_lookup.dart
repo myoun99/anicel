@@ -285,6 +285,20 @@ CutId? cutWritingRow(
   required CutId? standing,
 }) => cutIdOfLayer(project, layerId, standing: standing) ?? standing;
 
+/// The cut itself that [cutWritingRow] names — null in a gap, and for a cut
+/// no track holds.
+///
+/// ↩️The stack and the pose space below, the lane verbs and the pixel verbs
+/// each looked the id up for itself.
+Cut? cutHoldingTheWriteOf(
+  Project project,
+  LayerId layerId, {
+  required CutId? standing,
+}) {
+  final cutId = cutWritingRow(project, layerId, standing: standing);
+  return cutId == null ? null : cutPositionOf(project, cutId)?.cut;
+}
+
 /// The stack [layerId]'s row stands in — the layers of the cut writing it
 /// ([cutWritingRow]), wherever that is: the storyboard's rail presses the
 /// conte rows of cuts that are not the one stood in (I-73). Null in a gap.
@@ -293,10 +307,7 @@ List<Layer>? stackWritingRow(
   Project project,
   LayerId layerId, {
   required CutId? standing,
-}) {
-  final cutId = cutWritingRow(project, layerId, standing: standing);
-  return cutId == null ? null : cutPositionOf(project, cutId)?.cut.layers;
-}
+}) => cutHoldingTheWriteOf(project, layerId, standing: standing)?.layers;
 
 /// [attachRowWearsBaseComposite] asked of the cut holding [layer], wherever
 /// it is — what a lane verb names a row by id from. A track's own row, which
@@ -322,14 +333,14 @@ CanvasSize? rowPoseSpace(
   Project project,
   Layer layer, {
   required CutId? standing,
-}) {
-  final cutId = cutWritingRow(project, layer.id, standing: standing);
-  final cut = cutId == null ? null : cutPositionOf(project, cutId)?.cut;
-  return layer.kind.poseSpace(
-    shot: project.cameraSize,
-    canvas: cut?.canvasSize,
-  );
-}
+}) => layer.kind.poseSpace(
+  shot: project.cameraSize,
+  canvas: cutHoldingTheWriteOf(
+    project,
+    layer.id,
+    standing: standing,
+  )?.canvasSize,
+);
 
 /// The lanes of every OTHER use of ([cutId], [layerId])'s cel bank — its
 /// 겸용 siblings in other cuts and its link-duplicated twins in its own —

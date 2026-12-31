@@ -51,7 +51,7 @@ import '../../services/media/viewer_document.dart' show cropStraightRgba;
 import '../../services/import/image_frames.dart' show decodeStillPicture;
 import '../../services/import/raster_cel_import.dart' show fitPose;
 import '../../services/piece_landing.dart';
-import '../../services/project_lookup.dart' show cutWritingRow;
+import '../../services/project_lookup.dart' show cutHoldingTheWriteOf;
 import '../../services/selection_nudge.dart';
 import '../../services/selection_placement.dart' show stampInArtwork;
 import '../brush/cut_into_the_hand.dart';
@@ -351,31 +351,22 @@ class PixelVerbs {
               intoFolders: intoFolders,
             );
     }
+    final project = _project.repository.requireProject();
     final seen = <CutId, Cut>{};
     return [
       for (final row in band)
-        if (_cutWriting(row.layer.id, standing) case final cut?)
+        if (cutHoldingTheWriteOf(
+              project,
+              row.layer.id,
+              standing: standing.id,
+            )
+            case final cut?)
           ..._bandRowCels(
             seen[cut.id] ??= _asAnEditSees(cut),
             row,
             intoFolders: intoFolders,
           ),
     ];
-  }
-
-  /// The cut [row] is written in ([cutWritingRow]) — [standing], the one
-  /// stood in, asked first: it holds every row of a cut's band, and only a
-  /// conte band's other cuts need the walk of every cut.
-  Cut? _cutWriting(LayerId row, Cut standing) {
-    if (standing.layers.byId(row) != null) {
-      return standing;
-    }
-    final id = cutWritingRow(
-      _project.repository.requireProject(),
-      row,
-      standing: standing.id,
-    );
-    return id == null ? null : _project.cutById(id);
   }
 
   /// The cels [row] of a band holds in [cut], as an edit sees it.

@@ -3068,6 +3068,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         await widget.session.fxPresets.load();
       case SettingsReader.layerColorPresets:
         await widget.session.layerColorPresets.load();
+      case SettingsReader.celLayerPresets:
+        await widget.session.celLayerPresets.load();
       case SettingsReader.motionPresets:
         await widget.session.motionPresets.load();
     }

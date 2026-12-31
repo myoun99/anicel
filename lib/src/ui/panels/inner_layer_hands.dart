@@ -9,6 +9,7 @@ import '../../models/layer.dart' show layerAcceptsBrushInput;
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_id.dart';
 import '../dialogs/dialog_verb.dart' show askThenCommit;
+import '../dialogs/inner_layer_preset_window.dart';
 import '../dialogs/rename_layer_dialog.dart';
 import '../editor_session_manager.dart';
 import '../input/held_press.dart';
@@ -40,7 +41,9 @@ import '../widgets/panel_flyout.dart';
 
 /// The layer panel's ＋ and × on its sill: a layer inside the cel stood on,
 /// and the one stood on in it taken out — dead where the cel would hold
-/// none, or there is no cel (⛔없다가 생기는 UI).
+/// none, or there is no cel (⛔없다가 생기는 UI). The ＋'s ▾ lists the
+/// presets ([innerLayerPresetEntries]), over no cel too: one put on there
+/// makes it.
 Widget innerLayerPill(EditorSessionManager session) => ListenableBuilder(
   listenable: Listenable.merge([
     session,
@@ -61,9 +64,10 @@ Widget innerLayerPill(EditorSessionManager session) => ListenableBuilder(
             enabled: stood != null,
             onSelected: () =>
                 unawaited(_addAnother(context, session, stood!.row)),
+            submenuBuilder: () => innerLayerPresetEntries(context, session),
           ),
           accent: true,
-        ).strap(),
+        ).strap(menuKey: 'layers-inner-add-menu', opensAlone: true),
         PillButton(
           PanelFlyoutItem(
             keyValue: 'layers-inner-delete',
@@ -109,6 +113,49 @@ Future<void> _onceDrawnOn(
           await askThenRasterize(context, session, layer))) {
     act();
   }
+}
+
+/// The presets of inner layers this device keeps, each put on every cel the
+/// timeline's band covers or the one stood on, and the one window they are
+/// kept in.
+///
+/// 🗣️유저 2026-12-31: 「애초에 레이어패널에서만 보이는 기능임」 — ⛔no other
+/// panel, menu or shortcut list has them.
+List<PanelFlyoutEntry> innerLayerPresetEntries(
+  BuildContext context,
+  EditorSessionManager session,
+) {
+  final kept = session.celLayerPresets.presets;
+  final verbs = session.celLayerPresetVerbs;
+  final file = verbs.fileRowStoodOn;
+  final takes = file != null || verbs.canPutOn;
+  return [
+    for (final preset in kept)
+      PanelFlyoutItem(
+        keyValue: 'inner-layer-preset-${preset.id}',
+        label: preset.name,
+        enabled: takes,
+        onSelected: () {
+          void put() => verbs.putOn(preset, nameOf: innerLayerWords);
+          file == null
+              ? put()
+              : unawaited(_onceDrawnOn(context, session, file.id, put));
+        },
+      ),
+    if (kept.isNotEmpty) const PanelFlyoutDivider(),
+    PanelFlyoutItem(
+      keyValue: 'inner-layer-preset-manage',
+      label: AppText.strings.innerLayerPresetsManage,
+      icon: Icons.settings_outlined,
+      onSelected: () => unawaited(
+        showInnerLayerPresetWindow(
+          context,
+          presets: session.celLayerPresets,
+          stoodIn: innerLayersStoodIn(session)?.cel.layers,
+        ),
+      ),
+    ),
+  ];
 }
 
 CelNodeHeld? _stoodOn(

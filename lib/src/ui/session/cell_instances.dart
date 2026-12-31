@@ -121,7 +121,7 @@ class CellInstances {
       (layer) => layer.kind != LayerKind.transition,
       (rows, span) => {
         for (final layer in rows)
-          if (_authoredFillsFor(layer, span) case final layerFills
+          if (blankCelsFor(layer, span) case final layerFills
               when layerFills.isNotEmpty)
             layer.id: layerFills,
       },
@@ -169,7 +169,7 @@ class CellInstances {
   /// gap, each with a fresh frame id — none on a row no cel can be authored
   /// on ([rowTakesNewCels], the press's own answer) or a covering row.
   List<({int startIndex, int length, FrameId frameId, String? name})>
-  _authoredFillsFor(Layer layer, ({int start, int endExclusive}) span) {
+  blankCelsFor(Layer layer, ({int start, int endExclusive}) span) {
     if (!rowTakesNewCels(layer)) {
       return const [];
     }

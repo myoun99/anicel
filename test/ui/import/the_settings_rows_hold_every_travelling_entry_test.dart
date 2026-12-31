@@ -58,6 +58,7 @@ void main() {
         'sheet_forms': SettingsReader.sheetForms,
         'fx_presets.json': SettingsReader.fxPresets,
         'layer_color_presets.json': SettingsReader.layerColorPresets,
+        'inner_layer_presets.json': SettingsReader.celLayerPresets,
         'motion_presets.json': SettingsReader.motionPresets,
       },
     );
