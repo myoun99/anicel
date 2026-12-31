@@ -77,36 +77,38 @@ class CelLayerPresetVerbs {
           .drawingFramesCommandsForLayers(blanks)
           .forEach(_project.historyManager.execute);
       for (final MapEntry(key: row, value: span) in rows.entries) {
-        _layers.writeRow(row, {
+        final cels = [
           for (final cel in _celsIn(_rowOf(row), span))
-            if (_rowOf(row).frameById(cel) case final held?)
-              cel: _joined(row, held, preset, nameOf),
-        }, description);
+            ?_rowOf(row).frameById(cel),
+        ];
+        final asBorn = {
+          for (final cel in cels)
+            if (_isAsBorn(row, cel)) cel.id,
+        };
+        _layers.writeRow(
+          row,
+          {
+            for (final cel in cels)
+              cel.id: cel.layers.withThoseOf(
+                preset.layers,
+                asBorn: asBorn.contains(cel.id),
+                numbered: cel.nextLayerNumber,
+                nameOf: nameOf,
+              ),
+          },
+          description,
+          handedOn: {for (final cel in asBorn) cel: null},
+        );
       }
     });
     _changes.notifyChanged();
   }
 
-  CelLayers _joined(
-    LayerId row,
-    Frame cel,
-    CelLayerPreset preset,
-    String Function(CelLayerNode node) nameOf,
-  ) {
-    final asBorn =
-        cel.layers.nodes.length == 1 &&
-        cel.layers.nodes.single == CelLayer.first &&
-        !_isDrawnOn(row, cel);
-    if (asBorn) {
-      _project.standingCelLayers.forget(cel.id);
-    }
-    return cel.layers.withThoseOf(
-      preset.layers,
-      asBorn: asBorn,
-      numbered: cel.nextLayerNumber,
-      nameOf: nameOf,
-    );
-  }
+  /// Whether [cel] holds the one layer it was born with, and nothing in it.
+  bool _isAsBorn(LayerId row, Frame cel) =>
+      cel.layers.nodes.length == 1 &&
+      cel.layers.nodes.single == CelLayer.first &&
+      !_isDrawnOn(row, cel);
 
   /// Whether the picture [cel] was born with holds anything, the store's
   /// answer to a block's tint.

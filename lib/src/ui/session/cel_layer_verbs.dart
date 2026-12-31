@@ -68,12 +68,11 @@ class CelLayerVerbs {
       return;
     }
     final number = held.nextLayerNumber();
-    _project.standingCelLayers.pick(cel, number);
     _write(
-      row,
-      cel,
+      (row: row, cel: cel),
       held.layers.withLayerOver(over, number: number),
       'Add inner layer',
+      stoodOn: number,
     );
   }
 
@@ -100,10 +99,12 @@ class CelLayerVerbs {
         canvasSize: cut.canvasSize,
       ).forGood();
     }
-    if (copyOf.isNotEmpty) {
-      _project.standingCelLayers.pick(held.cel, copyOf.keys.last);
-    }
-    _write(held.row, held.cel, layers, 'Duplicate inner layer');
+    _write(
+      (row: held.row, cel: held.cel),
+      layers,
+      'Duplicate inner layer',
+      stoodOn: copyOf.keys.lastOrNull,
+    );
   }
 
   /// Whether what [held] holds can be taken out: the cel keeps a layer.
@@ -120,17 +121,16 @@ class CelLayerVerbs {
       return;
     }
     final stood = _project.standingCelLayers.numberIn(cel);
-    if (left.placeOf(stood) == null) {
-      final before = [for (final layer in cel.layers.layers) layer.number];
-      final under = before
-          .take(before.indexOf(stood))
-          .where((number) => left.placeOf(number) != null);
-      _project.standingCelLayers.pick(
-        held.cel,
-        under.lastOrNull ?? left.layers.first.number,
-      );
-    }
-    _write(held.row, held.cel, left, 'Delete inner layer');
+    final before = [for (final layer in cel.layers.layers) layer.number];
+    final under = before
+        .take(before.indexOf(stood) + 1)
+        .where((number) => left.placeOf(number) != null);
+    _write(
+      (row: held.row, cel: held.cel),
+      left,
+      'Delete inner layer',
+      stoodOn: under.lastOrNull ?? left.layers.first.number,
+    );
   }
 
   /// Whether [held] stands on something to be made one with.
@@ -165,8 +165,12 @@ class CelLayerVerbs {
       _keyOf(cut, held, merged.number),
       picture,
     );
-    _project.standingCelLayers.pick(held.cel, merged.number);
-    _write(held.row, held.cel, merged.layers, 'Merge inner layer down');
+    _write(
+      (row: held.row, cel: held.cel),
+      merged.layers,
+      'Merge inner layer down',
+      stoodOn: merged.number,
+    );
   }
 
   /// [held] standing at [to] instead, a place of the cel without it.
@@ -248,7 +252,11 @@ class CelLayerVerbs {
   ) {
     final cel = _celOf(held.row, held.cel);
     if (cel != null) {
-      _write(held.row, held.cel, edited(cel.layers), description);
+      _write(
+        (row: held.row, cel: held.cel),
+        edited(cel.layers),
+        description,
+      );
     }
   }
 
@@ -271,8 +279,19 @@ class CelLayerVerbs {
   Layer _rowOf(LayerId row) =>
       requireLayerAnywhere(_project.repository.requireProject(), row);
 
-  void _write(LayerId row, FrameId cel, CelLayers layers, String description) {
-    if (writeRow(row, {cel: layers}, description)) {
+  /// [stoodOn] is the layer the hand is left on, where it is handed on.
+  void _write(
+    ({LayerId row, FrameId cel}) of,
+    CelLayers layers,
+    String description, {
+    int? stoodOn,
+  }) {
+    if (writeRow(
+      of.row,
+      {of.cel: layers},
+      description,
+      handedOn: {of.cel: ?stoodOn},
+    )) {
       _changes.notifyChanged();
     }
   }
@@ -305,13 +324,15 @@ class CelLayerVerbs {
   }
 
   /// [row]'s cels holding what [layers] gives each, one undo step of them
-  /// all — whether anything changed. Nobody is told: a caller that writes
-  /// several rows says so once.
+  /// all — whether anything changed — and the hand where [handedOn] leaves
+  /// it in them ([StandingCelLayers.stepOf]). Nobody is told: a caller that
+  /// writes several rows says so once.
   bool writeRow(
     LayerId row,
     Map<FrameId, CelLayers> layers,
-    String description,
-  ) {
+    String description, {
+    Map<FrameId, int?> handedOn = const {},
+  }) {
     final before = _rowOf(row);
     final changed = {
       for (final MapEntry(key: cel, value: now) in layers.entries)
@@ -323,13 +344,17 @@ class CelLayerVerbs {
     }
     _project.historyManager.runAsOneStep(
       description,
-      () => _project.historyManager.execute(
-        UpdateLayerTimelineCommand(
-          repository: _project.repository,
-          before: before,
-          after: _rowHolding(before, changed),
+      () => _project.historyManager
+        ..execute(
+          _project.standingCelLayers.stepOf(changed.keys, handedOn: handedOn),
+        )
+        ..execute(
+          UpdateLayerTimelineCommand(
+            repository: _project.repository,
+            before: before,
+            after: _rowHolding(before, changed),
+          ),
         ),
-      ),
     );
     return true;
   }

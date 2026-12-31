@@ -102,6 +102,37 @@ void main() {
     expect(s.standingCelLayers.numberIn(celAt(s, row, 5)!), 2);
   });
 
+  test('🎯one undo stands the hand where it stood in the cel before, and a '
+      'redo at the topmost of them again', () {
+    late LayerId row;
+    final s = sessionOf((s) => row = drawingRow(s, []));
+    s.selectLayer(row);
+    s.selectFrameIndex(5);
+    s.createDrawingAtCurrentFrame();
+    int stood() => s.standingCelLayers.numberIn(celAt(s, row, 5)!);
+    putOn(s);
+    s.celLayers.standOn(celAt(s, row, 5)!.id, 1);
+    s.undo();
+    expect((held(s, row, 5), stood()).toString(), '([#1], 1)');
+    s.redo();
+    expect(held(s, row, 5), born);
+    expect(stood(), 2);
+
+    final drawnRow = drawingRow(s, [2]);
+    s.selectLayer(drawnRow);
+    s.selectFrameIndex(0);
+    final cel = celAt(s, drawnRow, 0)!.id;
+    putOn(s);
+    s.celLayers.standOn(cel, 3);
+    s.undo();
+    s.redo();
+    expect(
+      s.standingCelLayers.numberIn(celAt(s, drawnRow, 0)!),
+      1,
+      reason: 'drawn on already, it was left on its own',
+    );
+  });
+
   test('🎯over a band every cel of every row it covers takes them, and every '
       'gap in it a cel of them — one undo step of it all', () {
     late LayerId low;

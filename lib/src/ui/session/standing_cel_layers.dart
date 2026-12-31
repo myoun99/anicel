@@ -11,6 +11,7 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../services/canvas_read_source.dart';
 import '../../services/cel_layers_laid.dart' show celLayersShown;
+import '../../services/command.dart';
 import '../../services/cut_frame_composite_plan.dart' show exposedCelIdAt;
 
 /// Which of its layers the hand stands on in each cel: the one it last
@@ -44,19 +45,45 @@ final class StandingCelLayers {
   ValueListenable<int> get turns => _turns;
   final ValueNotifier<int> _turns = ValueNotifier(0);
 
-  /// The hand picks the layer [number] of [cel]. ⚠️Nobody is told: a verb
-  /// that writes the cel tells of both at once, and a hand that only stands
-  /// goes through `CelLayerVerbs.standOn`.
-  void pick(FrameId cel, int number) {
-    if (_picked[cel] != number) {
-      _picked[cel] = number;
+  /// The hand picks the layer [number] of [cel]. ⚠️Nobody is told: a hand
+  /// that only stands goes through `CelLayerVerbs.standOn`, and one that
+  /// writes the cel stands by its step ([stepOf]).
+  void pick(FrameId cel, int number) => _stand({cel: number});
+
+  /// The step a change of the layers of [cels] is made with, run BEFORE the
+  /// change: [handedOn] says the layer the hand is left on in one — null
+  /// where every layer of it is another now, and it is come to as for the
+  /// first time. In the others it stays.
+  ///
+  /// 🔬An undo of the change stands the hand where it stood right before it,
+  /// and a redo where it was left right after — wherever it was put in
+  /// between: Clip Studio Paint EX's own (검증/메인PC 2027-01-01: from 1 a
+  /// new layer, 2 pressed, undone: on 1).
+  Command stepOf(
+    Iterable<FrameId> cels, {
+    Map<FrameId, int?> handedOn = const {},
+  }) {
+    final before = {for (final cel in cels) cel: _picked[cel]};
+    return _StandsInCels(this, before: before, after: {...before, ...handedOn});
+  }
+
+  void _stand(Map<FrameId, int?> on) {
+    var turned = false;
+    for (final MapEntry(key: cel, value: number) in on.entries) {
+      if (_picked[cel] == number) {
+        continue;
+      }
+      turned = true;
+      if (number == null) {
+        _picked.remove(cel);
+      } else {
+        _picked[cel] = number;
+      }
+    }
+    if (turned) {
       _turns.value += 1;
     }
   }
-
-  /// Every layer of [cel] is another now: it is come to as for the first
-  /// time.
-  void forget(FrameId cel) => _picked.remove(cel);
 
   bool _passing = false;
 
@@ -163,4 +190,23 @@ final class StandingCelLayers {
       laying: cel.layers.laying,
     );
   }
+}
+
+/// Where the hand stands in cels a step changes the layers of
+/// ([StandingCelLayers.stepOf]).
+class _StandsInCels implements Command {
+  _StandsInCels(this._standing, {required this.before, required this.after});
+
+  final StandingCelLayers _standing;
+  final Map<FrameId, int?> before;
+  final Map<FrameId, int?> after;
+
+  @override
+  String get description => 'Stand on an inner layer';
+
+  @override
+  void execute() => _standing._stand(after);
+
+  @override
+  void undo() => _standing._stand(before);
 }
