@@ -7740,6 +7740,7 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}: レイヤー効果は適用しませんでした。',
     'importWarning.layerMaskNotApplied': '{name}: レイヤーマスクは適用しませんでした。',
     'importWarning.trackMatteNotApplied': '{name}: トラックマットは適用しませんでした。',
+    'importWarning.passThroughNotApplied': '{name}: 「通過」は適用しませんでした。',
     'importWarning.lockNotImported': '{name}: ロックを外して読み込みました。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}: 境界の種類の反射・ラップアラウンドは After Effects にないため、「エッジピクセルを繰り返す」で書き出しました。',
@@ -11159,6 +11160,7 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}: 레이어 효과는 적용하지 않았습니다.',
     'importWarning.layerMaskNotApplied': '{name}: 레이어 마스크는 적용하지 않았습니다.',
     'importWarning.trackMatteNotApplied': '{name}: 트랙 매트는 적용하지 않았습니다.',
+    'importWarning.passThroughNotApplied': '{name}: 「통과」는 적용하지 않았습니다.',
     'importWarning.lockNotImported': '{name}: 잠금을 푼 채로 가져왔습니다.',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}: Border Type 의 Reflect · Wrap Around 는 After Effects 에 없어 「가장자리 픽셀 반복」으로 내보냈습니다.',
@@ -14744,6 +14746,7 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name} : effets de calque non appliqués.',
     'importWarning.layerMaskNotApplied': '{name} : masque de fusion non appliqué.',
     'importWarning.trackMatteNotApplied': '{name} : cache par piste non appliqué.',
+    'importWarning.passThroughNotApplied': '{name} : mode « Transfert » non appliqué.',
     'importWarning.lockNotImported': '{name} : importé déverrouillé.',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name} : Border Type Reflect et Wrap Around n\'existent pas dans After Effects — exportés en « Répéter les pixels du contour ».',
@@ -18177,6 +18180,7 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}：未应用图层效果。',
     'importWarning.layerMaskNotApplied': '{name}：未应用图层蒙版。',
     'importWarning.trackMatteNotApplied': '{name}：未应用轨道遮罩。',
+    'importWarning.passThroughNotApplied': '{name}：未应用“穿透”。',
     'importWarning.lockNotImported': '{name}：已解除锁定后导入。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}：After Effects 中没有 Border Type 的 Reflect 与 Wrap Around，已按“重复边缘像素”导出。',
@@ -21437,6 +21441,7 @@ enum AppStrings {
     'importWarning.layerEffectsNotApplied': '{name}：未套用圖層效果。',
     'importWarning.layerMaskNotApplied': '{name}：未套用圖層遮罩。',
     'importWarning.trackMatteNotApplied': '{name}：未套用軌道遮罩。',
+    'importWarning.passThroughNotApplied': '{name}：未套用「穿透」。',
     'importWarning.lockNotImported': '{name}：已解除鎖定後匯入。',
     'importWarning.borderTypeAsRepeatEdgePixels':
         '{name}：After Effects 中沒有 Border Type 的 Reflect 與 Wrap Around，已以「重複邊緣像素」匯出。',

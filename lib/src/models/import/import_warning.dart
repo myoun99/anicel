@@ -223,6 +223,15 @@ ImportWarning trackMatteNotApplied(String name) => ImportWarning(
   {'name': name},
 );
 
+/// A folder that passes its rows through at less than its whole strength,
+/// gone where they blend within it alone — After Effects' comps — and named,
+/// as what else a file could not hold is (🗣️I-117-Q2).
+ImportWarning passThroughNotApplied(String name) => ImportWarning(
+  'passThroughNotApplied',
+  '{name}: Pass Through not applied.',
+  {'name': name},
+);
+
 /// A layer whose mask, switched on, came in unapplied — a folder's (유저
 /// 10-07: 「폴더마스크는 나중에 구현할예정」), a text layer's, one this
 /// import cannot read — named, as every decoder says it. A mask that is

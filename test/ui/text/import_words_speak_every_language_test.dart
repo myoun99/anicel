@@ -36,7 +36,8 @@ void main() {
   /// `unsupportedLayerKind` ·
   /// `layerEffectsNotApplied` · `clippingNotApplied` · `layerMaskNotApplied`
   /// · `lockNotImported` every decoder's one word for each, and
-  /// `trackMatteNotApplied` the layered files' (`import_warning.dart`).
+  /// `trackMatteNotApplied` · `passThroughNotApplied` the layered files'
+  /// (`import_warning.dart`).
   const keys = [
     'psdBitDepth',
     'psdVectorMask',
@@ -99,6 +100,7 @@ void main() {
     'clippingNotApplied',
     'layerMaskNotApplied',
     'trackMatteNotApplied',
+    'passThroughNotApplied',
     'lockNotImported',
     'celLeftOutUnread',
     'soundLeftOutUnread',
