@@ -1,4 +1,4 @@
-import '../../models/cel_rekey.dart' show CelPictureMove;
+import '../../models/cel_rekey.dart' show CelPictureMove, everyCelGivesOnce;
 import '../../models/conte_group.dart' show contePanelsOf;
 import '../../models/cut_id.dart';
 import '../../models/exposure_memo.dart';
@@ -162,6 +162,9 @@ class ConteWords {
   /// What lands [moves], a trade among [trackId]'s blocks
   /// ([conteWordsTraded]) — null where they change nothing written there.
   Command? trading(TrackId trackId, List<CelPictureMove> moves) {
+    if (!everyCelGivesOnce(moves, bankOf: (row) => row)) {
+      return null;
+    }
     final traded = conteWordsTraded(
       blocksOn(trackId),
       moves,

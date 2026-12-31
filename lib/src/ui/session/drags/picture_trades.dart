@@ -6,7 +6,6 @@ import '../../../models/attached_layer_resolve.dart'
 import '../../../models/cel_rekey.dart' show CelPictureMove;
 import '../../../models/conte_group.dart'
     show conteGroupOf, conteRowAtSeatOf;
-import '../../../models/cut.dart';
 import '../../../models/frame_id.dart';
 import '../../../models/layer.dart';
 import '../../../models/layer_id.dart';
@@ -155,8 +154,8 @@ class PictureTradeScope {
   /// Whether a block move takes [row]'s blocks — as a source or a landing.
   final bool Function(Layer row) _movesBlocks;
 
-  /// The command that hangs [moves]' pictures in this cut — null while no
-  /// picture can be written yet.
+  /// The command that hangs [moves]' pictures — null where they are no
+  /// trade, and while no picture can be written yet.
   final Command? Function(List<CelPictureMove> moves) _write;
 
   /// How the hand is read and the trade drawn where the span is a band's
@@ -172,7 +171,8 @@ class PictureTradeScope {
   /// Whether [row] is one of the cut's rows.
   bool holds(LayerId row) => _layerById(row) != null;
 
-  /// The command that lands [moves] — this cut's of a trade.
+  /// The command that lands [moves]: this cut's of a trade, or every cut's a
+  /// band reaches — they are written by one door ([tradesTogether]).
   Command? write(List<CelPictureMove> moves) => _write(moves);
 
   /// Whether a row of the span gives pictures to a trade
@@ -242,8 +242,7 @@ class PictureTradeScope {
   /// group as the hand is from the row it grabbed ([attachTrade]). Null
   /// when the span holds no group, the hand is on the row it
   /// grabbed or on none of the group, or the carry trades nothing
-  /// ([picturesTradedInAttachGroup]) — or no picture can be written yet,
-  /// so the release could not land what the step would show.
+  /// ([picturesTradedInAttachGroup]).
   PictureTrade? tradedTo(LayerId? pointedAt) {
     final trade = attachTrade;
     if (trade == null || pointedAt == null) {
@@ -263,7 +262,7 @@ class PictureTradeScope {
       rowDelta: hop,
       baseCels: trade.baseCels,
     );
-    if (moves == null || _write(moves) == null) {
+    if (moves == null) {
       return null;
     }
     final group = [for (final row in trade.group) row.id];
@@ -285,9 +284,8 @@ class PictureTradeScope {
   /// Null where a row of the span would land as a move, or where no block
   /// stands at the landing: the step is a move then. ⚠️Mine: the span's rows
   /// land together or not at all as a trade — a block leaving a row and a
-  /// picture staying on it want the same frames — and a landing that gives a
-  /// cel twice is no trade (the rows it passes over are the rows it left),
-  /// so it holds.
+  /// picture staying on it want the same frames. A landing that gives a cel
+  /// twice cannot be written, and the drag holds ([everyCelGivesOnce]).
   ///
   /// 🗣️I-166 (유저 2026-11-07): 「어태치 싱크행의 블록의 세로 행이동이
   /// 그림교체로 작동하는것처럼 좌우이동도 그림교체로 작동하게」 — for a span
@@ -320,10 +318,7 @@ class PictureTradeScope {
         ?_tradedOn(landing, from: row, frameDelta: frameDelta),
     ];
     final moves = [for (final trade in trades) ...trade.moves];
-    final givers = {for (final move in moves) (move.fromRow, move.fromCel)};
-    return moves.isEmpty ||
-            givers.length != moves.length ||
-            _write(moves) == null
+    return moves.isEmpty
         ? null
         : (
             moves: moves,
@@ -431,7 +426,7 @@ PictureTrade? tradesTogether(List<PictureTrade> trades) => trades.isEmpty
 /// panels draw it ([conteGroupOf]) — the band's seats its span's rows, its
 /// frames there the span's — with the hand on the track's row [grab] at
 /// the track's frame there read as that cut's row and own frame
-/// ([TradeAxis]). [write] hangs a cut's pictures. None where the band holds
+/// ([TradeAxis]). [write] hangs their pictures. None where the band holds
 /// no conte row.
 ///
 /// 🗣️H75 (유저 2026-11-24): 「콘티레이어도 동일하게 싱크어태치랑 블록
@@ -442,7 +437,7 @@ List<PictureTradeScope> conteTradeScopes(
   TrackFrameRangeSelection live, {
   required List<StoryboardTimelineLayoutEntry> entries,
   required ({LayerId? row, int? frame}) grab,
-  required Command? Function(Cut cut, List<CelPictureMove> moves) write,
+  required Command? Function(List<CelPictureMove> moves) write,
 }) {
   final seats = conteSeatsHeldBy(live);
   return [
@@ -498,7 +493,7 @@ PictureTradeScope? _conteTradeScope(
   ConteRowPiece piece,
   ({TrackFrameRangeSelection live, List<int> seats}) band, {
   required ({LayerId? row, int? frame}) grab,
-  required Command? Function(Cut cut, List<CelPictureMove> moves) write,
+  required Command? Function(List<CelPictureMove> moves) write,
 }) {
   final (:live, :seats) = band;
   final (:entry, layer: _, :start, :endExclusive) = piece;
@@ -538,7 +533,7 @@ PictureTradeScope? _conteTradeScope(
       null => null,
     },
     movesBlocks: layerBlocksMove,
-    write: (moves) => write(cut, moves),
+    write: write,
     axis: (
       rowOf: rowOf,
       rowShownAs: (row) => projectionRowIdOf(live.trackId, cut, row) ?? row,

@@ -46,6 +46,34 @@ void main() {
 
     expect(_layer(repository), after);
   });
+
+  // Nobody else writes the cels of a row linked with none: what it is
+  // written to is what it was handed, whatever stands there.
+  test('a row linked with none is written word for word, and undone so', () {
+    final before = Layer(
+      id: const LayerId('layer-1'),
+      name: 'Layer 1',
+      frames: [Frame(id: const FrameId('a'), duration: 1)],
+    );
+    final after = before.copyWith(
+      frames: [...before.frames, Frame(id: const FrameId('b'), duration: 1)],
+    );
+    final repository = ProjectRepository(
+      initialProject: _project(
+        before.copyWith(
+          frames: [Frame(id: const FrameId('c'), duration: 1)],
+        ),
+      ),
+    );
+    final command = UpdateLayerTimelineCommand(
+      repository: repository,
+      before: before,
+      after: after,
+    )..execute();
+    expect(_layer(repository), after);
+    command.undo();
+    expect(_layer(repository), before);
+  });
 }
 
 Project _project(Layer layer) {

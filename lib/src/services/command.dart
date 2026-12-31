@@ -346,16 +346,37 @@ class CompositeCommand
   );
 
   @override
-  void execute() {
-    for (final command in commands) {
-      command.execute();
-    }
-  }
+  void execute() => _allOrNone(
+    commands,
+    take: (command) => command.execute(),
+    takeBack: (command) => command.undo(),
+  );
 
   @override
-  void undo() {
-    for (final command in commands.reversed) {
-      command.undo();
+  void undo() => _allOrNone(
+    commands.reversed,
+    take: (command) => command.undo(),
+    takeBack: (command) => command.execute(),
+  );
+
+  /// Every one of [each] taken — or, where one throws, none: the ones taken
+  /// before it are taken back, last first, and what it threw goes on. The
+  /// rows of a move stood written with their pictures left behind, and no
+  /// step to undo it by (관제 2027-01-01).
+  static void _allOrNone(
+    Iterable<Command> each, {
+    required void Function(Command command) take,
+    required void Function(Command command) takeBack,
+  }) {
+    final taken = <Command>[];
+    try {
+      for (final command in each) {
+        take(command);
+        taken.add(command);
+      }
+    } on Object {
+      taken.reversed.forEach(takeBack);
+      rethrow;
     }
   }
 }

@@ -11,6 +11,7 @@ import '../../services/command.dart';
 import '../../services/commands/move_cel_pictures_command.dart';
 import '../../services/commands/rekey_brush_frames_command.dart';
 import '../../services/commands/update_layer_timeline_command.dart';
+import '../../services/project_lookup.dart' show cutHoldingTheWriteOf;
 import 'session_roles.dart';
 import 'pixel_editing.dart';
 import 'render_caches.dart';
@@ -121,17 +122,24 @@ class BlockMoveCommands {
         ],
       );
 
-  /// What hangs [moves]' pictures in the cels of [cut] they go to, the cels
-  /// staying (F-330) — from the list its drag showed them by
+  /// What hangs [moves]' pictures in the cels they go to, the cels staying
+  /// (F-330) — from the list its drag showed them by
   /// ([BlockMoveDragPreview.picturesMoved]) — with the layers each cel holds
-  /// them in ([_layersMoved]). Null while no canvas has built the editing
+  /// them in ([_layersMoved]). Null where they are no trade
+  /// ([everyCelGivesOnce]), and while no canvas has built the editing
   /// coordinator, the one door a picture is written through.
-  Command? pictureMoveCommand(
-    Cut cut,
-    List<CelPictureMove> moves,
-  ) {
+  ///
+  /// 🚨Every cut's of the step at once: a cel two linked cuts both show is
+  /// one, and written a cut each its pictures traded, and traded back.
+  Command? pictureMoveCommand(List<CelPictureMove> moves) {
     final coordinator = _pixelEditing.coordinator;
-    if (coordinator == null) {
+    final links = _project.repository.requireProject().linkRegistry;
+    if (coordinator == null ||
+        !everyCelGivesOnce(
+          moves,
+          bankOf: (row) =>
+              links.groupOf(cutId: _cutOf(row).id, layerId: row)?.id ?? row,
+        )) {
       return null;
     }
     final pictures = MoveCelPicturesCommand(
@@ -139,13 +147,17 @@ class BlockMoveCommands {
       moves: [
         for (final move in moves)
           for (final picture in picturesOfCelOn(
-            cut.layers.byId(move.fromRow),
+            _cutOf(move.fromRow).layers.byId(move.fromRow),
             move.fromCel,
           ))
             (
-              _project.brushFrameKeyForCut(cut, move.fromRow, picture),
               _project.brushFrameKeyForCut(
-                cut,
+                _cutOf(move.fromRow),
+                move.fromRow,
+                picture,
+              ),
+              _project.brushFrameKeyForCut(
+                _cutOf(move.toRow),
                 move.toRow,
                 picture.of(move.toCel),
               ),
@@ -155,32 +167,29 @@ class BlockMoveCommands {
     );
     return oneStepOf(pictures.description, [
       pictures,
-      ..._layersMoved(cut, moves),
+      ..._layersMoved(moves),
     ]);
   }
 
-  /// The write of each row of [cut] whose cels hold other layers once
-  /// [moves]' pictures hang in them — none where every cel holds one plain
-  /// layer.
-  ///
-  /// 🚨One write for the rows linked with each other: a write hands the
-  /// others every cel of its row, as it was before the trade but for the
-  /// ones it changes. ↩️Written a row each, the second took back what the
-  /// first had given: two layers' pictures in a cel that said it held one,
-  /// and a save and an open let the other go (상담 2027-01-01).
-  Iterable<Command> _layersMoved(Cut cut, List<CelPictureMove> moves) sync* {
-    final links = _project.repository.requireProject().linkRegistry;
-    final writtenBy = <Object, LayerId>{};
+  /// The cut [row] stands in, stood in or not.
+  Cut _cutOf(LayerId row) => cutHoldingTheWriteOf(
+    _project.repository.requireProject(),
+    row,
+    standing: _project.activeCutOrNull?.id,
+  )!;
+
+  /// The write of each row whose cels hold other layers once [moves]'
+  /// pictures hang in them — none where every cel holds one plain layer.
+  Iterable<Command> _layersMoved(List<CelPictureMove> moves) sync* {
     final hung = <LayerId, Map<FrameId, CelLayers>>{};
     for (final (:fromRow, :fromCel, :toRow, :toCel) in moves) {
-      if (cut.layers.byId(fromRow)?.frameById(fromCel) case final from?) {
-        final cels = links.groupOf(cutId: cut.id, layerId: toRow)?.id ?? toRow;
-        final row = writtenBy[cels] ??= toRow;
-        (hung[row] ??= {})[toCel] = from.layers;
+      if (_cutOf(fromRow).layers.byId(fromRow)?.frameById(fromCel)
+          case final from?) {
+        (hung[toRow] ??= {})[toCel] = from.layers;
       }
     }
     for (final MapEntry(key: row, value: layers) in hung.entries) {
-      if (cut.layers.byId(row) case final before?) {
+      if (_cutOf(row).layers.byId(row) case final before?) {
         final step = _project.standingCelLayers.hangingStepOf(
           _project.repository,
           before,

@@ -661,10 +661,7 @@ class FrameRangeMoveDrag {
     grabbedRow: grabLayerId,
     grabbedFrame: grabFrame,
     movesBlocks: (row) => roles.retime.blockMoveEligible(row.id),
-    write: (moves) => switch (roles.project.activeCutOrNull) {
-      final cut? => roles.blockMove.pictureMoveCommand(cut, moves),
-      null => null,
-    },
+    write: roles.blockMove.pictureMoveCommand,
   );
 
   /// [span]'s key sources ([_castKeySources]) — and F-311: a folder row of
@@ -2061,7 +2058,12 @@ class FrameRangeMoveDrag {
   bool _stepIsTheTrades(int frameDelta, LayerId? targetLayerId) {
     final trade = _tradeOf(frameDelta, targetLayerId);
     if (trade != null) {
-      _publishPictureTrade(trade, landedOn: targetLayerId!);
+      // One that cannot be written — a cel would give its picture to two, or
+      // no canvas stands yet to write by — HOLDS: the hand asks for a trade,
+      // and its blocks slide nowhere.
+      if (_tradeCommand(trade.moves) != null) {
+        _publishPictureTrade(trade, landedOn: targetLayerId!);
+      }
       return true;
     }
     if (_refuseUntraded == null) {
@@ -2094,6 +2096,12 @@ class FrameRangeMoveDrag {
     }
     return tradesTogether(trades);
   }
+
+  /// The one write of [moves], every cut's of the band's: its scopes that
+  /// give pictures are written by one door ([PictureTradeScope.write]).
+  Command? _tradeCommand(List<CelPictureMove> moves) => _tradeScopes
+      .firstWhere((scope) => scope.holds(moves.first.fromRow))
+      .write(moves);
 
   /// Publishes [trade]: no row changes, so none is previewed — a cel a
   /// picture goes to reads it where it still is
@@ -2629,19 +2637,7 @@ class FrameRangeMoveDrag {
     List<CelPictureMove> moves,
     TimelineFrameRangeSelection? landedSelection,
   ) {
-    final left = [...moves];
-    final lands = <Command>[];
-    for (final scope in _tradeScopes) {
-      final mine = [
-        for (final move in left)
-          if (scope.holds(move.fromRow)) move,
-      ];
-      left.removeWhere(mine.contains);
-      if (mine.isNotEmpty) {
-        lands.addAll([?scope.write(mine)]);
-      }
-    }
-    _landStandingOnTheAnchor(lands, landedSelection);
+    _landStandingOnTheAnchor([?_tradeCommand(moves)], landedSelection);
   }
 
   void _commitMultiSourceMove(

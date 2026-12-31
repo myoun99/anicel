@@ -4,6 +4,7 @@ import '../../models/direction_spans_normalize.dart';
 import '../../models/layer.dart';
 import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
+import '../../models/row_on_its_bank.dart';
 import '../../models/timeline_repeat.dart';
 import '../../models/track_transitions.dart';
 import '../command.dart';
@@ -21,6 +22,15 @@ import '../project_repository.dart';
 /// were identical before the edit — no delta math needed). Exposures of
 /// a member that referenced a now-removed cel are swept: the cel ceased
 /// to exist everywhere ("한 실체"). One undo restores every member.
+///
+/// 🚨ONE STEP MAY WRITE TWO ROWS OF ONE BANK — a block of each carried onto
+/// two rows linked with each other, pasted there or made there — and each
+/// write was made from its row as it stood before the step. So a write lays
+/// its own part on the bank as the writes before it left it
+/// ([rowOnItsBank]), whoever makes the step. ↩️The second handed every
+/// member the bank as it had been: the cel come to the first row was gone
+/// with its picture, and a cel of several layers listed the ones it had had
+/// (상담 2027-01-01).
 ///
 /// 🚨A DIRECTION ROW'S BANK SAYS THINGS (F-744). Its drawings are named by
 /// what their blocks say ([directionDrawingsNamed]) — the start, the end and
@@ -50,7 +60,7 @@ class UpdateLayerTimelineCommand implements Command {
   /// (`CutCommandCoordinator.updateDirectionSpans`).
   final bool says;
 
-  ({Layer row, List<({Layer before, Layer after})> mirrors})? _landing;
+  _Landing? _landing;
 
   @override
   String get description => 'Update layer timeline ${after.id}';
@@ -66,28 +76,61 @@ class UpdateLayerTimelineCommand implements Command {
 
   @override
   void undo() {
-    repository.replaceLayer(layer: before);
+    repository.replaceLayer(layer: _landing?.stood ?? before);
     for (final pair
         in _landing?.mirrors ?? const <({Layer before, Layer after})>[]) {
       repository.replaceLayer(layer: pair.before);
     }
   }
 
-  ({Layer row, List<({Layer before, Layer after})> mirrors}) _land() {
+  _Landing _land() {
+    final project = repository.requireProject();
+    final stood = _asLinkedRowsLeftIt(project);
+    if (stood == null) {
+      return _landed(project, stood: before, after: after);
+    }
+    return _landed(
+      project,
+      stood: stood,
+      after: rowOnItsBank(after, before: before, bank: stood.frames),
+    );
+  }
+
+  /// The row as an earlier write of the step left it, a write of a row
+  /// linked with it — null where its cels are the ones [before] was read
+  /// with, as every row linked with none holds them.
+  Layer? _asLinkedRowsLeftIt(Project project) {
+    final cutId = cutIdOfLayer(project, after.id, standing: null);
+    if (cutId == null ||
+        !project.linkRegistry.isLinked(cutId: cutId, layerId: after.id)) {
+      return null;
+    }
+    final row = requireLayer(project, cutId: cutId, layerId: after.id);
+    return listEquals(row.frames, before.frames) ? null : row;
+  }
+
+  /// [after] written over the row as it [stood], with what it makes of the
+  /// members.
+  _Landing _landed(
+    Project project, {
+    required Layer stood,
+    required Layer after,
+  }) {
     // Lane-only edits (exposure moves, holds — the overwhelming
     // majority) leave the bank untouched: no mirror, no overhead beyond
     // this list compare.
     final saysThings = after.kind.spansRideBlocks;
-    if (!saysThings && listEquals(before.frames, after.frames)) {
-      return (row: after, mirrors: const []);
+    if (!saysThings && listEquals(stood.frames, after.frames)) {
+      return (stood: stood, row: after, mirrors: const []);
     }
-    final project = repository.requireProject();
     final members = _otherMembers(project);
     final row = saysThings
-        ? _said(project, [for (final (:layer, cut: _) in members) layer])
+        ? _said(project, after, [
+            for (final (:layer, cut: _) in members) layer,
+          ])
         : after;
-    if (!says && listEquals(before.frames, row.frames)) {
-      return (row: row, mirrors: const []);
+    if (!says && listEquals(stood.frames, row.frames)) {
+      return (stood: stood, row: row, mirrors: const []);
     }
     final said = saysThings ? saidByDirectionDrawings(row) : null;
     final bankFrameIds = {for (final frame in row.frames) frame.id};
@@ -116,13 +159,17 @@ class UpdateLayerTimelineCommand implements Command {
         mirrors.add((before: memberBefore, after: memberAfter));
       }
     }
-    return (row: row, mirrors: mirrors);
+    return (stood: stood, row: row, mirrors: mirrors);
   }
 
   /// [after], a direction row, as it lands beside [members], the rows its
   /// drawings are shared with: saying what it was written to, or what its
   /// drawings say already ([says]) — and each drawing named by it.
-  Layer _said(Project project, List<Layer> members) => directionDrawingsNamed(
+  Layer _said(
+    Project project,
+    Layer after,
+    List<Layer> members,
+  ) => directionDrawingsNamed(
     says
         ? after
         : directionRowSaying(after, {
@@ -157,3 +204,11 @@ class UpdateLayerTimelineCommand implements Command {
     ];
   }
 }
+
+/// What a write lays: the row as it stood under it and as it leaves it, and
+/// so each row linked with it.
+typedef _Landing = ({
+  Layer stood,
+  Layer row,
+  List<({Layer before, Layer after})> mirrors,
+});

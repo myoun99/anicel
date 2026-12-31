@@ -23,6 +23,25 @@ typedef CelPictureMove = ({
   FrameId toCel,
 });
 
+/// Whether [moves] trade pictures: no cel gives its own to two. [bankOf] is
+/// the bank a row's cels stand in — the one cel of two rows linked with each
+/// other is ONE giver, however many of its rows the moves name.
+///
+/// ⚠️Mine: such a landing is no trade, so the drag holds — a cel that gave
+/// twice would take two pictures back and keep one. ↩️Asked by row and cel,
+/// a band over two linked rows whose blocks stand in another order lost a
+/// picture, and its undo another (상담 2027-01-01).
+bool everyCelGivesOnce(
+  Iterable<CelPictureMove> moves, {
+  required Object Function(LayerId row) bankOf,
+}) {
+  final givesTo = <(Object, FrameId), (Object, FrameId)>{};
+  return moves.every((move) {
+    final to = (bankOf(move.toRow), move.toCel);
+    return (givesTo[(bankOf(move.fromRow), move.fromCel)] ??= to) == to;
+  });
+}
+
 /// A cel a move carries into ANOTHER CUT (I-73-cross-cut-sweep ②): a
 /// conte panel joining the cut it was dragged into, and the cels the
 /// synced rows riding the conte hang on it. Its pixels are stored under
