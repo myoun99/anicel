@@ -2692,8 +2692,6 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   ),
                   screenOffset:
                       Offset.zero,
-                  marqueeShapes:
-                      const [],
                   // The IDLE
                   // ants: no
                   // tool is

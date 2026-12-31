@@ -5,9 +5,9 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 import '../../models/project_background.dart';
-import '../../native/lost_screen.dart';
 import 'display_resample.dart';
 import 'raster_picture.dart';
+import 'repeated_tile.dart';
 
 /// Paints the project PAPER (R10-⑥ / R3b): the paper color, alpha
 /// included — a thinned paper lets the pasteboard and the backdrop behind
@@ -76,7 +76,7 @@ void paintProjectPaper(
 /// zoomed out to 0.2×, where smoothing (low · medium) blurred the cells
 /// and washed the grain out.
 void paintAlphaCheckerboard(Canvas canvas, Rect rect) =>
-    drawShadedRect(canvas, rect, Paint()..shader = _checkerShader);
+    _checker.fill(canvas, rect);
 
 /// An ABSENT plane on screen (F-114): the checkerboard over [region] — a
 /// rect in whatever space the canvas is in now, its edge cut by
@@ -115,13 +115,7 @@ void paintAbsentPlane(
   // so, and the undoing — two inversions, a transform, a clip inside the
   // clip — was 0.8% of the UI thread across a step, beside the fill's 2.0%.
   if (listEquals(now, screen)) {
-    drawShadedRect(
-      canvas,
-      region,
-      Paint()
-        ..shader = _checkerShader
-        ..isAntiAlias = antiAlias,
-    );
+    _checker.fill(canvas, region, antiAlias: antiAlias);
     return;
   }
   final onScreen = Matrix4.tryInvert(Matrix4.fromFloat64List(screen));
@@ -147,42 +141,15 @@ void paintAbsentPlane(
   canvas.restore();
 }
 
-/// [_checkerTile] repeated from the origin of whatever space the canvas is
-/// in — the cells' own grid, so they zoom and pan with the artwork.
-///
-/// 🚨MADE AGAIN EACH TIME THE SCREEN STANDS AGAIN IN A CONTEXT MADE ANEW
-/// (board the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
-/// 2026-11-26): its tile was drawn in the context that went, and draws
-/// empty in the new one.
-///
-/// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04): the
-/// fill range mark's `_checkerPaint` (fill_range_mark.dart) makes the same
-/// tile shader over its own tile — the third is the one that makes them one
-/// maker.
-ui.ImageShader get _checkerShader {
-  if (_checker case final made? when !_checkerStands.stoodSince) {
-    return made;
-  }
-  _checker?.dispose();
-  return _checker = ui.ImageShader(
-    checkerTile(
-      light: const Color(absentPlaneLight),
-      dark: const Color(absentPlaneDark),
-      cell: absentPlaneCell,
-    ),
-    TileMode.repeated,
-    TileMode.repeated,
-    Float64List(16)
-      ..[0] = 1
-      ..[5] = 1
-      ..[10] = 1
-      ..[15] = 1,
-    filterQuality: FilterQuality.none,
-  );
-}
-
-ui.ImageShader? _checker;
-final _checkerStands = ScreenStandsSeen();
+/// An absent plane's checker — the cells' own grid, so they zoom and pan
+/// with the artwork.
+final _checker = RepeatedTile(
+  () => checkerTile(
+    light: const Color(absentPlaneLight),
+    dark: const Color(absentPlaneDark),
+    cell: absentPlaneCell,
+  ),
+);
 
 /// An absent plane's checker (F-114): a cell's side in the screen's
 /// logical pixels, white, and grey where row + column is odd — ONE

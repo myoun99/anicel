@@ -26,15 +26,13 @@ void main() {
           '— the canvas\'s frame picture and display buffer above 100% — '
           'through `drawShadedRect`.',
     ),
-    'lib/src/ui/canvas/fill_range_mark.dart': (
+    'lib/src/ui/canvas/repeated_tile.dart': (
       count: 1,
-      how: 'a held fill\'s checker (I-160), inside the range\'s outline, '
-          'through `drawShadedRect` (`FillRangeMark.paint`).',
-    ),
-    'lib/src/ui/canvas/paper_background.dart': (
-      count: 1,
-      how: 'the alpha checker, through `drawShadedRect` '
-          '(`paintAlphaCheckerboard`).',
+      how: 'the tile three patterns repeat (`RepeatedTile`): the alpha '
+          'checker (`paintAlphaCheckerboard`) and a held fill\'s (I-160, '
+          '`FillRangeMark.paint`), both by its `fill`, and the dashes of '
+          'the ants under the hand (`AntsStrip`), on triangles a pixel '
+          'wide — no rect of it.',
     ),
   };
 

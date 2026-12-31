@@ -165,7 +165,7 @@ void main() {
       release: false,
     );
 
-    final shapes = antsOn(tester).marqueeShapes;
+    final shapes = antsOn(tester).outlines;
     expect(
       shapes,
       hasLength(2),

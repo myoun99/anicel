@@ -1756,8 +1756,13 @@ final _bodies = cloneBodies('lib');
 /// one gone, none added — `CutVerbs.convertToLinkedCutPreview |
 /// convertActiveCutToLinkedAhead`: the window says what is replaced from
 /// the pictures it has to read, which the way ahead of it does not.
+///
+/// 172 → 171 (2026-12-31, a-lasso-grows-by-its-end). 🔬
+/// `near_clones.dart --top 400` on the lane over its base (`ada0806092`):
+/// one gone, none added — `_checkerShader | _checkerPaint`: the ants' tile
+/// is the third repeated so, and the three are one `RepeatedTile`.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 172;
+  const ceiling = 171;
 
   test(
     'near-miss copies across bodies do not grow past their count',
