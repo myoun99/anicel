@@ -2239,6 +2239,20 @@ bool _laidAlike(
       final CompositePassing<CutFrameCompositeRow> now,
     ) =>
       was.opacity == now.opacity && _laidAlike(was.members, now.members),
+    // A cel's layer clipped to the one under it.
+    (
+      final CompositeClip<CutFrameCompositeRow> was,
+      final CompositeClip<CutFrameCompositeRow> now,
+    ) =>
+      was.opacity == now.opacity &&
+          was.blendMode == now.blendMode &&
+          _laidAlike([was.base], [now.base]) &&
+          _laidAlike(was.scope, now.scope),
+    (
+      CompositeOpaque(of: final wasOf),
+      CompositeOpaque(of: final nowOf),
+    ) =>
+      _laidAlike([wasOf], [nowOf]),
     _ => false,
   },
 );

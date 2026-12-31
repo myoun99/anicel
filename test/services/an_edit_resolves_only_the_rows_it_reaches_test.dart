@@ -11,6 +11,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -144,6 +145,49 @@ void main() {
         0.4,
       ),
     );
+  });
+
+  test('a row whose cel clips a layer to the one under it is handed on as '
+      'any is', () {
+    // Blended with the one under it, it reads that one's whole colour too
+    // (`CompositeOpaque`).
+    const clipped = (
+      opacity: 0.5,
+      blendMode: LayerBlendMode.multiply,
+      isVisible: true,
+      clipsToBelow: true,
+      layerColor: null,
+    );
+    final held = cutOf([
+      drawing('a'),
+      drawing('b', effects: [number]).copyWith(
+        frames: [
+          Frame(
+            id: const FrameId('b-1'),
+            name: '1',
+            duration: 1,
+            layers: CelLayers(
+              nodes: const [
+                CelLayer.first,
+                CelLayer(number: 2, laying: clipped),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ]);
+    final was = film(held);
+    expect(
+      preorderNodes(was.first).whereType<CompositeOpaque<Object?>>(),
+      isNotEmpty,
+      reason: '⛔전제',
+    );
+    final before = debugFilmRowsResolved;
+
+    final now = film(edited(held, 'a', (row) => row.copyWith(opacity: 0.5)));
+
+    expect(debugFilmRowsResolved - before, frames, reason: 'a alone');
+    expect(entriesOf('b', now), hasLength(entriesOf('b', was).length));
   });
 
   test('a row under a folder that moves is resolved anew', () {
