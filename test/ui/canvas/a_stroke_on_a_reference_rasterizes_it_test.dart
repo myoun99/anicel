@@ -5,11 +5,15 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/cel_layer_preset.dart';
+import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/import/import_destination.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart' show EffectKind;
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/ui/dialogs/inner_layer_preset_window.dart'
+    show innerLayerWords;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -216,6 +220,31 @@ void main() {
       );
     });
   }
+
+  testWidgets('🎯a preset of inner layers goes over the picture a rasterized '
+      'file left, and not in its place', (tester) async {
+    final (session, row) = await openOnAReference(tester);
+    await stroke(tester);
+    await tester.pump();
+    await windowBehind(tester, () => tester.tap(find.byKey(yes)));
+    await tester.pumpAndSettle();
+    session.celLayerPresetVerbs.putOn(
+      CelLayerPreset(
+        id: 'p',
+        name: 'P',
+        layers: CelLayers(nodes: const [CelLayer(number: 1, name: 'lines')]),
+      ),
+      nameOf: innerLayerWords,
+    );
+    expect(
+      [
+        for (final layer
+            in rowOf(session, row).frames.single.layers.layers)
+          layer.name,
+      ],
+      [null, 'lines'],
+    );
+  });
 
   testWidgets('🗣️a no leaves the row a reference, and no step taken '
       '(F-699)', (tester) async {

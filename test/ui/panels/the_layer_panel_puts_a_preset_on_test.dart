@@ -197,7 +197,9 @@ void main() {
     expect(cel().layers.isPlain, isTrue);
     await answer('reference-stroke-rasterize-yes');
     expect(session.layerById(row)!.mediaReference, isNull);
-    expect(names(cel().layers), [null, 'lines']);
+    // The file is not there: the cel comes out of it with nothing drawn,
+    // and holds the preset's own.
+    expect(names(cel().layers), ['lines']);
   });
 
   testWidgets('a row no brush draws on takes none: the list opens, its '
