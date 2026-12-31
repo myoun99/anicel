@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import '../../models/canvas_point.dart';
 import '../../models/guide_transform.dart';
 import 'ants_line.dart';
@@ -44,51 +43,3 @@ CanvasPoint? bandEndOf(
   final end when trail < trailCarries.length => trailCarries[trail].apply(end),
   _ => null,
 };
-
-/// THE LINE IN THE HAND, WHERE THE CANVAS'S PICTURE HAS IT IN IT: what the
-/// selection's hand tells the box of the picture seen beneath the window
-/// (`PictureUpView.line`), at each point the hand comes by — in no frame of
-/// the app's, as a stroke's step is told.
-///
-/// 🗣️유저 2026-12-31 (card an-outline-drawn-by-hand-keeps-up-with-the-
-/// cursor): 「지금 사실상 브러시보다 선택도구의 개미행렬선택이 더 느리거든?
-/// 긋는동안? 벡터니까 이게 더 빨라야하고 이건 거의 커서랑 동일한곳에
-/// 있을수준으로 빨라야할거같은데」. ↩️The app drew it over the picture in a
-/// frame of its own, which the compositor shows a frame after one of the
-/// picture's: 🔬on the Surface, 11 ms behind the pen where a brush's line
-/// stood 9 (2027-01-01).
-final class LineInHand extends ChangeNotifier {
-  /// The lines, none while no hand draws one.
-  List<AntsLine> get lines => _lines;
-  List<AntsLine> _lines = const [];
-
-  /// How far along their march the ants are.
-  double get phase => _phase;
-  double _phase = 0;
-
-  /// Whether the lines were told since the march's last step.
-  bool _movedSince = false;
-
-  /// The hand's lines are [lines] now.
-  void isNow(List<AntsLine> lines) {
-    if (listEquals(lines, _lines)) {
-      return;
-    }
-    _lines = lines;
-    _movedSince = true;
-    notifyListeners();
-  }
-
-  /// The ants have marched to [phase].
-  ///
-  /// ⛔Told to nobody where the hand moved the line since the last step: that
-  /// drew it, and the next will march it on. A picture drawn between two of
-  /// the hand's is one the second waits behind.
-  void marchesTo(double phase) {
-    _phase = phase;
-    if (_lines.isNotEmpty && !_movedSince) {
-      notifyListeners();
-    }
-    _movedSince = false;
-  }
-}

@@ -22,6 +22,7 @@ import 'package:anicel/src/ui/canvas/float_warp.dart'
     show debugLastResampledFloat;
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 
+import '../../helpers/ants_march_here.dart';
 import '../../helpers/ants_told_here.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/wait_window.dart' show windowBehind;
@@ -148,6 +149,7 @@ void main() {
                 },
                 onLiftReverted: reverted.add,
                 antsTold: antsTold,
+                march: antsMarchHere(),
               ),
             ),
           ),

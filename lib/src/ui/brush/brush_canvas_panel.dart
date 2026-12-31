@@ -90,12 +90,15 @@ import '../../services/history_run.dart';
 import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/a_row_as_it_is_held.dart';
+import '../canvas/ants.dart';
+import '../canvas/ants_march.dart';
 import '../canvas/canvas_selection_layer.dart';
 import '../canvas/canvas_selection_pill.dart';
 import '../canvas/canvas_touch_contacts.dart' show CanvasTouchContacts;
 import '../widgets/ellipsis_text.dart';
 import 'promoted_touch_aim_policy.dart' show aimIsPromotedTouch;
 import '../canvas/canvas_zoom_scale.dart';
+import '../canvas/line_in_hand.dart' show linesInHand;
 import '../canvas/selection_ants_painter.dart';
 import '../canvas/landing_preview.dart';
 import '../canvas/lent_eyedropper.dart' show LentEyedropper;
@@ -1500,13 +1503,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   SelectionFloatOverlay? get _activeRowFloatSlot =>
       widget.viewportUnderlayBuilder == null ? null : _selectionFloat;
 
-  /// R28-S: the dash phase for the ants the panel paints when NO selection
-  /// layer is mounted — the region belongs to the document, so it keeps
-  /// showing while the brush/eraser/fill is armed (R26 #18).
-  late final AnimationController _idleAnts = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 600),
-  );
+  /// The march of every ant on this canvas: the selection layer's, and those
+  /// this panel paints when NO such layer is mounted (R28-S) — the region
+  /// belongs to the document, so it keeps showing while the brush/eraser/fill
+  /// is armed (R26 #18).
+  late final AntsMarch _march = AntsMarch(this, _pictureUp);
 
   /// Whose ants are up — the selection's, drawn by the idle ants or by the
   /// selection layer, whichever is mounted: one at a time, so a tool that
@@ -2067,6 +2068,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _installedReinputHandler = _reinputLastStroke;
     widget.lastStroke?.reinputHandler = _installedReinputHandler;
     _bindCelPixelRevision();
+    _pictureUp.addListener(_tellTheAnts);
+    _antsTold.addListener(_tellTheAnts);
     _syncIdleAnts();
   }
 
@@ -2211,23 +2214,29 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// The region this panel last painted ants for — the rebuild guard.
   CanvasSelectionRegion? _paintedIdleRegion;
 
-  /// The idle ants animate only when they are the ones on screen: the
-  /// mounted selection layer runs its own ticker.
   void _syncIdleAnts() {
     _paintedIdleRegion = _selectionSeat.idleSelectionRegion;
-    _runPanelAnts();
+    _tellTheAnts();
   }
 
-  /// The ants this panel paints march while any are on screen — the idle
-  /// selection's, or the line from another start's (I-119 · F-641), which
-  /// rides the same phase.
-  void _runPanelAnts() {
-    final show = _paintedIdleRegion != null || _line.drawsALine;
-    if (show && !_idleAnts.isAnimating) {
-      unawaited(_idleAnts.repeat());
-    } else if (!show && _idleAnts.isAnimating) {
-      _idleAnts.stop();
+  /// Tells the march what ants this panel has — the idle selection's, whose
+  /// are up while no selection layer has them, and the line's from another
+  /// start (I-119 · F-641) — and which of them the canvas's picture has in it.
+  void _tellTheAnts() {
+    if (!mounted) {
+      return;
     }
+    final byTheApp = !_pictureUp.holdsTheAnts;
+    final ants = [
+      if (_paintedIdleRegion case final idle?)
+        ?_antsTold.upOf(AntsStanding(idle))?.ants,
+      ..._line.told(byTheApp: byTheApp),
+    ];
+    _march.areNow(
+      this,
+      inThePicture: ants,
+      byTheApp: byTheApp && ants.isNotEmpty,
+    );
   }
 
   @override
@@ -2294,11 +2303,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     )) {
       widget.lastStroke?.reinputHandler = null;
     }
+    _march.dispose();
+    _antsTold.dispose();
     _line.unbind();
     _pictureUp.dispose();
     _viewportState.dispose();
-    _idleAnts.dispose();
-    _antsTold.dispose();
     _selectionFloat.dispose();
     _toolCursorHover.dispose();
     _penPose.dispose();
@@ -2700,13 +2709,15 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         'canvas-idle-selection-ants',
       ),
       child: IgnorePointer(
-        // ★ITS OWN LAYER. `_idleAnts`
-        // is an `AnimationController`
-        // on `repeat()`, so this
-        // painter is asked to repaint
-        // at DISPLAY RATE for as long
-        // as a selection exists — with
-        // no pointer input at all.
+        // ★ITS OWN LAYER. The march
+        // goes by the display's frames
+        // where the app draws the ants
+        // ([AntsMarch.inTheApp]), so
+        // this painter is asked to
+        // repaint at DISPLAY RATE for
+        // as long as a selection
+        // exists — with no pointer
+        // input at all.
         // Without a boundary each tick
         // escalates out of the canvas
         // and re-records the whole
@@ -2719,8 +2730,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
           builder: (context, _) => CustomPaint(
             painter:
                 SelectionAntsPainter(
-                  repaint:
-                      _idleAnts,
+                  repaint: _march.inTheApp,
+                  antsAreInThePicture: _pictureUp.holdsTheAnts,
                   viewport:
                       _selectionStage?.through(_viewShown) ?? _viewShown,
                   // No box is open over an idle selection.
@@ -2947,6 +2958,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               selectionPill: (selection) =>
                   _selectionPill(selection, _viewShown),
               antsTold: _antsTold,
+              march: _march,
             ),
         ),
       ))))),

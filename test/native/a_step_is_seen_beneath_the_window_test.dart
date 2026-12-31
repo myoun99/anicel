@@ -1352,14 +1352,14 @@ void main() {
           float: _,
           seenThrough: _,
         ) = await aCanvas(tester, home: CanvasViewport());
-        expect(clock.holdsTheLine, isTrue, reason: 'at rest, beneath');
+        expect(clock.holdsTheAnts, isTrue, reason: 'at rest, beneath');
         // A step first, for a picture without the line to go back to.
         stroke.to(2);
         await tester.pump();
         final before = seen.last.pixels;
 
         for (final (nth, at) in const [40.0, 60.0, 90.0].indexed) {
-          clock.line.isNow([to(at)]);
+          clock.ants.areNow(clock, [to(at)]);
           await tester.idle();
           expect(seen, hasLength(nth + 2), reason: 'drawn with no frame');
           expect(tester.binding.hasScheduledFrame, isFalse);
@@ -1368,16 +1368,16 @@ void main() {
           expect(drawn, lessThan(at * 4));
         }
 
-        clock.line.marchesTo(4);
+        clock.ants.marchTo(4);
         await tester.idle();
         expect(seen, hasLength(4), reason: 'told of the hand meanwhile');
         final still = seen.last.pixels;
-        clock.line.marchesTo(6);
+        clock.ants.marchTo(6);
         await tester.idle();
         expect(seen, hasLength(5), reason: 'it marches on while the hand rests');
         expect(apart(still, seen.last.pixels), greaterThan(0));
 
-        clock.line.isNow(const []);
+        clock.ants.areNow(clock, const []);
         await tester.idle();
         expect(seen, hasLength(6));
         expect(apart(before, seen.last.pixels), 0);
@@ -1398,7 +1398,7 @@ void main() {
         await tester.pump();
         var told = 0;
         clock.addListener(() => told += 1);
-        clock.line.isNow([to(90)]);
+        clock.ants.areNow(clock, [to(90)]);
         await tester.idle();
         final lined = seen.length;
 
@@ -1406,27 +1406,27 @@ void main() {
             shownScreens[texturesIn(tester).single.textureId]!.read();
         await seenThrough(CanvasViewport(zoom: 1.5));
         await tester.pump();
-        expect(clock.holdsTheLine, isFalse, reason: 'the app draws it now');
+        expect(clock.holdsTheAnts, isFalse, reason: 'the app draws it now');
         expect(told, greaterThan(0), reason: 'and is told so');
         final itself = theApps();
         ScreenAsked.forget();
-        clock.line.isNow([to(70)]);
+        clock.ants.areNow(clock, [to(70)]);
         expect(tester.binding.hasScheduledFrame, isFalse);
         await tester.idle();
         await tester.pump();
         expect(seen, hasLength(lined), reason: 'nothing goes there');
         expect(ScreenAsked.last, isNull, reason: 'nor is anything drawn');
-        clock.line.isNow(const []);
+        clock.ants.areNow(clock, const []);
         await seenAnew(tester);
         expect(apart(itself, theApps()), 0, reason: 'it was in no picture');
-        clock.line.isNow([to(70)]);
+        clock.ants.areNow(clock, [to(70)]);
 
         await seenThrough(CanvasViewport());
         await atRest(tester);
-        expect(clock.holdsTheLine, isTrue);
+        expect(clock.holdsTheAnts, isTrue);
         expect(seen.length, greaterThan(lined));
         final withIt = seen.last.pixels;
-        clock.line.isNow(const []);
+        clock.ants.areNow(clock, const []);
         await tester.idle();
         expect(apart(withIt, seen.last.pixels), greaterThan(35));
       });
@@ -1441,7 +1441,7 @@ void main() {
           float: _,
           seenThrough: _,
         ) = await aCanvas(tester, home: CanvasViewport());
-        clock.line.isNow([to(90)]);
+        clock.ants.areNow(clock, [to(90)]);
         await tester.idle();
         var told = 0;
         clock.addListener(() => told += 1);
@@ -1449,12 +1449,12 @@ void main() {
         // in that one, and in none it draws itself.
         slid.value = const Offset(5, 0);
         await tester.pump();
-        expect(clock.holdsTheLine, isTrue);
+        expect(clock.holdsTheAnts, isTrue);
         expect(told, 0);
-        clock.line.isNow([to(70)]);
+        clock.ants.areNow(clock, [to(70)]);
         await tester.pump();
         await tester.pump();
-        expect(clock.holdsTheLine, isFalse);
+        expect(clock.holdsTheAnts, isFalse);
         expect(told, greaterThan(0));
       });
 
@@ -1468,10 +1468,10 @@ void main() {
           :seenThrough,
         ) = await aCanvas(tester, home: CanvasViewport());
         // ignore: invalid_use_of_protected_member
-        expect(clock.line.hasListeners, isTrue, reason: '⛔premise');
+        expect(clock.ants.hasListeners, isTrue, reason: '⛔premise');
         await seenThrough(CanvasViewport(), stands: false);
         // ignore: invalid_use_of_protected_member
-        expect(clock.line.hasListeners, isFalse);
+        expect(clock.ants.hasListeners, isFalse);
       });
 
       testWidgets('🚨that moves between the picture\'s going beneath and the '
@@ -1485,12 +1485,12 @@ void main() {
           seenThrough: _,
         ) = await aCanvas(tester, home: CanvasViewport(), lookedThrough: false);
         // Till the picture up is one drawn to be there, its hole or none.
-        for (var frame = 0; frame < 40 && !clock.holdsTheLine; frame += 1) {
+        for (var frame = 0; frame < 40 && !clock.holdsTheAnts; frame += 1) {
           await tester.pump(const Duration(milliseconds: 16));
         }
-        expect(clock.holdsTheLine, isTrue, reason: '⛔premise');
+        expect(clock.holdsTheAnts, isTrue, reason: '⛔premise');
         final bare = seen.last.pixels;
-        clock.line.isNow([to(90)]);
+        clock.ants.areNow(clock, [to(90)]);
         await tester.idle();
         await tester.pump();
         expect(apart(bare, seen.last.pixels), greaterThan(45));

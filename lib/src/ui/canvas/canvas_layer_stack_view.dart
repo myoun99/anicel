@@ -57,7 +57,7 @@ import '../shiage/shiage_view.dart';
 import '../timeline/memo_token.dart' show ByList;
 import '../../models/tile_coord.dart';
 import 'active_stroke_overlay.dart' show OverlayMoveMark;
-import 'ants_line.dart' show AntsLine;
+import 'ants.dart' show Ants;
 import 'ants_strip.dart' show AntsStrip;
 import 'bitmap_surface_painter.dart';
 import '../../services/layer_pose_matrix.dart' show placedRectBounds;

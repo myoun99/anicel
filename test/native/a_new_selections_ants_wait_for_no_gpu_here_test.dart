@@ -9,7 +9,6 @@ import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/history_manager.dart';
-import 'package:anicel/src/services/viewport_transform_matrix.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
@@ -65,31 +64,27 @@ void main() {
     openTrails: const [],
   );
 
-  /// The bounds of every outline a frame of [ants] lays its white
-  /// under-stroke along (`paintCutOutline`), in turn — the box's chrome,
-  /// drawn in the session's colour, is none of them.
-  List<Rect> pathsPainted(SelectionAntsPainter ants) {
-    final paths = <Rect>[];
+  /// What a frame of [ants] goes round on the canvas, null for none: whether
+  /// it lays a strip of ants, and round what those that are up lie. Where on
+  /// the screen that is: `the_ants_round_a_selection_lie_on_its_edge_test`.
+  Rect? antsPainted(SelectionAntsPainter ants) {
+    var strips = 0;
     expect(
       (Canvas canvas) => ants.paint(canvas, const Size(200, 200)),
-      paints..everything((method, arguments) {
-        final paint = arguments.length > 1 ? arguments[1] : null;
-        if (method == #drawPath &&
-            paint is Paint &&
-            paint.style == PaintingStyle.stroke &&
-            paint.color == const Color(0xFFFFFFFF)) {
-          paths.add((arguments.first as Path).getBounds());
-        }
+      paints..everything((method, _) {
+        strips += method == #drawVertices ? 1 : 0;
         return true;
       }),
     );
-    return paths;
+    if (strips == 0) {
+      return null;
+    }
+    final AntsUp(:region, :by) = ants.committed!.told.up!;
+    return region.pixelContours.path.getBounds().translate(
+      by?.x ?? 0,
+      by?.y ?? 0,
+    );
   }
-
-  /// What a frame of [ants] goes round — the bounds of the outline it
-  /// strokes first, its white under-stroke —, null for none.
-  Rect? antsPainted(SelectionAntsPainter ants) =>
-      pathsPainted(ants).firstOrNull;
 
   const first = Rect.fromLTRB(10, 5, 40, 25);
   const second = Rect.fromLTRB(50, 5, 80, 25);
@@ -345,22 +340,7 @@ void main() {
       final ants = antsOnScreen(tester);
       final region = ants.committedRegion!;
       expect(region, isNot(same(transformToolSquare)), reason: '⛔premise');
-      final shown = region.pixelContours.path
-          .transform(viewportTransformMatrix(ants.viewport).storage)
-          .getBounds();
-      final painted = pathsPainted(ants);
-
-      expect(
-        painted.any(
-          (bounds) =>
-              (bounds.left - shown.left).abs() < 0.01 &&
-              (bounds.top - shown.top).abs() < 0.01 &&
-              (bounds.right - shown.right).abs() < 0.01 &&
-              (bounds.bottom - shown.bottom).abs() < 0.01,
-        ),
-        isTrue,
-        reason: 'the tick\'s region $shown among $painted',
-      );
+      expect(antsPainted(ants), region.pixelContours.path.getBounds());
     }
     await gesture.up();
     await tester.pump();

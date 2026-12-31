@@ -43,7 +43,25 @@ pub(crate) struct Lines {
     dashes: Dashes,
     turns: Vec<Turn>,
     each: Vec<u32>,
+    runs: Vec<Run>,
 }
+
+/// So many turns' worth of one line's strip, and the box round it: what a
+/// box of the target is asked by, for the strip there and no more of it.
+#[derive(Clone, Debug, PartialEq)]
+struct Run {
+    /// Its corners, two a turn: the last turn's are the next run's first.
+    corners: std::ops::Range<u32>,
+    /// [left, top, right, bottom].
+    boxed: [f32; 4],
+}
+
+/// How many turns of a line a [`Run`] goes on by.
+///
+/// 🔬The ants of a selection standing on a canvas are a turn at every step
+/// of its pixels, 10,000 round a lasso, on some 170 boxes that march: whole
+/// in each they were 3.4M corners a picture (2027-01-01).
+pub(crate) const RUN: usize = 64;
 
 /// The words before the turns (drawn.wgsl's `LINE_TURNS`): the target's
 /// size and the look.
@@ -61,7 +79,8 @@ impl Lines {
         if !(half > 0.0 && period > 0.0 && (0.0..=period).contains(&on) && from.is_finite() && half.is_finite()) {
             return fail(format!("{dashes:?} dash no line"));
         }
-        Some(Self { dashes, turns, each })
+        let runs = runs_of(&turns, &each);
+        Some(Self { dashes, turns, each, runs })
     }
 
     /// The words the shader reads, on a target of `width` × `height`.
@@ -74,15 +93,49 @@ impl Lines {
         words
     }
 
-    /// The corners of each line's strip, two a turn, one after another.
-    pub(crate) fn strips(&self) -> impl Iterator<Item = std::ops::Range<u32>> + '_ {
-        let mut begins = 0;
-        self.each.iter().map(move |&turns| {
-            let strip = 2 * begins..2 * (begins + turns);
-            begins += turns;
-            strip
-        })
+    /// The corners of the strips that may lie on `rect` of the target, those
+    /// that go on one from another as one: all that does, and as little
+    /// besides as a [`Run`] is long.
+    pub(crate) fn strips_on(&self, rect: [u32; 4]) -> Vec<std::ops::Range<u32>> {
+        let [left, top, right, bottom] = rect.map(|edge| edge as f32);
+        let mut strips: Vec<std::ops::Range<u32>> = Vec::new();
+        for Run { corners, boxed } in &self.runs {
+            if boxed[0] >= right || boxed[1] >= bottom || boxed[2] <= left || boxed[3] <= top {
+                continue;
+            }
+            match strips.last_mut() {
+                // A turn is one line's: the next line's first is past it.
+                Some(last) if last.end == corners.start + 2 => last.end = corners.end,
+                _ => strips.push(corners.clone()),
+            }
+        }
+        strips
     }
+}
+
+/// `turns` cut into [`Run`]s, `each` line's by itself: a line of one turn
+/// has none.
+fn runs_of(turns: &[Turn], each: &[u32]) -> Vec<Run> {
+    let mut runs = Vec::with_capacity(turns.len() / RUN + each.len());
+    let mut begins = 0;
+    for &many in each {
+        let ends = begins + many as usize;
+        let mut from = begins;
+        while from + 1 < ends {
+            let last = (from + RUN).min(ends - 1);
+            let mut boxed = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+            for &[x, y, u, v, _] in &turns[from..=last] {
+                boxed[0] = boxed[0].min(x).min(u);
+                boxed[1] = boxed[1].min(y).min(v);
+                boxed[2] = boxed[2].max(x).max(u);
+                boxed[3] = boxed[3].max(y).max(v);
+            }
+            runs.push(Run { corners: 2 * from as u32..2 * (last as u32 + 1), boxed });
+            from = last;
+        }
+        begins = ends;
+    }
+    runs
 }
 
 /// The part of a target a show draws: boxes, [left, top, right, bottom) of
