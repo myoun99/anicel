@@ -8,6 +8,7 @@ import '../../../models/camera_instruction.dart';
 import '../../../models/cel_bank_lanes.dart';
 import '../../../models/cel_rekey.dart';
 import '../../../models/drawing_block_move.dart';
+import '../../../models/frame_id.dart';
 import '../../../models/key_range_move.dart';
 import '../../../models/layer.dart';
 import '../../../models/layer_folder.dart' show LayerFolderIndex;
@@ -1232,6 +1233,7 @@ class FrameRangeMoveDrag {
           sourceLayer.id,
         ),
         landing: _swapsOn(targetLayer.id),
+        namer: _namedApart,
         cutFrameCount: _project.activeCutFrameCount,
       );
       final lanes = plan == null ? null : _lanesShiftedBy(frameDelta);
@@ -1606,6 +1608,7 @@ class FrameRangeMoveDrag {
         frameDelta: frameDelta,
         rowDelta: rowDelta,
         bankOf: _controllers.timelineController.bankLanesOf,
+        namer: _namedApart,
       );
       if (plan == null) {
         // An illegal rigid landing HOLDS the last valid preview (R23 #10).
@@ -2133,6 +2136,13 @@ class FrameRangeMoveDrag {
     );
   }
 
+  /// What this drag calls a cel that lands on a row with one of its name
+  /// ([namesOnto]) — the same one at every step of the hand.
+  FrameId _namedApart(LayerId from, FrameId cel) =>
+      _names[(from, cel)] ??= FrameId.minted();
+
+  final _names = <(LayerId, FrameId), FrameId>{};
+
   /// [source]'s span [frameDelta] frames along, onto [target], the row it
   /// may land on ([_singleRowMoveTarget]) — null where it lands nowhere.
   DrawingBlockMovePlan? _singleRowPlan(
@@ -2152,6 +2162,7 @@ class FrameRangeMoveDrag {
       frameDelta: frameDelta,
       sourceBank: _controllers.timelineController.bankLanesOf(source.id),
       landing: _swapsOn(target.id),
+      namer: _namedApart,
       heldAt: _heldFrameOn(source.id),
       cutFrameCount: _project.activeCutFrameCount,
     );

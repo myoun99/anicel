@@ -48,6 +48,23 @@ List<LayerId> mirrorsOn(
   return mirrors;
 }
 
+/// Lets go of every picture [s] holds in memory but the one its canvas
+/// stands on, as a budget that has no room for them does: each is read back
+/// by its next use.
+///
+/// ⚠️Not `respondToMemoryPressure`: that one lowers the budget to 256 MB,
+/// and no picture of a test is past it (2026-12-31: four tests said they let
+/// go so, and let go of nothing).
+Future<void> letGoOfMemory(EditorSessionManager s) async {
+  final store = s.renderCaches.brushFrameStore;
+  final roomFor = store.hotCelByteBudget;
+  store
+    ..hotCelByteBudget = 0
+    ..coolToBudget();
+  await store.drainCooling();
+  store.hotCelByteBudget = roomFor;
+}
+
 /// A session over rows built by [build], every cel of every row painted
 /// its own red, the coordinator the canvas would hand the pixel verbs set
 /// up.
@@ -144,7 +161,14 @@ void paint(EditorSessionManager s, LayerId row, FrameId cel, int red) {
   final cut = s.requireActiveCut;
   s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
     s.brushFrameKeyForCut(cut, row, PictureId.first(cel)),
-    aCelFilled(cut.canvasSize, [red, 0, 0, 255]),
+    // Its last pixel black: a tile of one colour keeps no bytes to let go
+    // of ([letGoOfMemory]).
+    aCelOfOneTile(cut.canvasSize, (bytes) {
+      for (var at = 0; at < bytes.length; at += 4) {
+        bytes[at] = at + 4 < bytes.length ? red : 0;
+        bytes[at + 3] = 255;
+      }
+    }),
   );
 }
 

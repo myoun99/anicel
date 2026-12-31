@@ -783,8 +783,8 @@ CelPixels celPixelsOf(
 ) {
   final (:rekeys, :pictures, :crossings) = celPixelsHungBy(preview);
   for (final rekey in rekeys) {
-    if (rekey.to == layerId && rekey.frameId == frameId) {
-      return (cut: null, row: rekey.from, cel: frameId);
+    if (rekey.to == layerId && rekey.landsAs == frameId) {
+      return (cut: null, row: rekey.from, cel: rekey.frameId);
     }
   }
   for (final move in pictures) {

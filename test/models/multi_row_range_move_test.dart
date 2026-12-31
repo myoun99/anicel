@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/cel_bank_lanes.dart';
+import 'package:anicel/src/models/cel_rekey.dart' show CelNamer;
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -8,6 +9,11 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/multi_row_range_move.dart';
 import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+
+/// What a row with a cel of [cel]'s name calls the one that comes [from]
+/// another.
+FrameId _byItsRow(LayerId from, FrameId cel) =>
+    FrameId('${cel.value} of ${from.value}');
 
 /// A drawing layer whose [blocks] map each start index to (frameId, length).
 Layer drawingLayer(String id, Map<int, (String, int)> blocks) {
@@ -66,6 +72,107 @@ Map<String, Map<int, String>>? moved(
 }
 
 void main() {
+  group('🚨two rows that each have a cel of one name — a row made independent '
+      'of its links keeps its cels\' (2026-12-31)', () {
+    MultiRowRangeMovePlan movedDown(
+      List<Layer> rows, {
+      List<String> sources = const ['a'],
+      CelNamer? namer = _byItsRow,
+    }) => planMultiRowRangeMove(
+      orderedLayers: rows,
+      sourceLayerIds: [for (final id in sources) LayerId(id)],
+      rangeStartIndex: 0,
+      rangeEndIndexExclusive: 1,
+      frameDelta: 0,
+      rowDelta: 1,
+      bankOf: (_) => CelBankLanes.unshared,
+      namer: namer,
+    )!;
+
+    List<String> cels(Layer row) => [
+      for (final cel in row.frames) '${cel.id.value}',
+    ];
+
+    test('🎯trade them, and each lands by a name of its own — cel, block and '
+        'the pair its picture goes by', () {
+      final a = drawingLayer('a', {0: ('x', 1)});
+      final b = drawingLayer('b', {0: ('x', 1)});
+      final plan = movedDown([a, b]);
+
+      expect(shown(plan.layersAfter[a.id]!), {0: 'x of b×1'});
+      expect(cels(plan.layersAfter[a.id]!), ['x of b']);
+      expect(shown(plan.layersAfter[b.id]!), {0: 'x of a×1'});
+      expect(cels(plan.layersAfter[b.id]!), ['x of a']);
+      expect(plan.rekeys, [
+        (
+          from: a.id,
+          to: b.id,
+          frameId: const FrameId('x'),
+          landsAs: const FrameId('x of a'),
+        ),
+        (
+          from: b.id,
+          to: a.id,
+          frameId: const FrameId('x'),
+          landsAs: const FrameId('x of b'),
+        ),
+      ]);
+    });
+
+    test('🎯one set down beside the other leaves two cels, the one that stood '
+        'there as it was', () {
+      final a = drawingLayer('a', {0: ('x', 1)});
+      final b = drawingLayer('b', {3: ('x', 1)});
+      final row = movedDown([a, b]).layersAfter[b.id]!;
+
+      expect(shown(row), {0: 'x of a×1', 3: 'x×1'});
+      expect(cels(row), ['x', 'x of a']);
+    });
+
+    test('rows that move together: each lands by a name of its own on the '
+        'row the next one leaves', () {
+      final rows = [
+        for (final id in ['a', 'b', 'c']) drawingLayer(id, {0: ('x', 1)}),
+      ];
+      final plan = movedDown(rows, sources: ['a', 'b']);
+
+      expect(
+        [for (final row in rows) shown(plan.layersAfter[row.id]!)[0]],
+        ['x of c×1', 'x of a×1', 'x of b×1'],
+      );
+    });
+
+    test('its sounds are its own there', () {
+      Layer sounding(String id) =>
+          drawingLayer(id, {0: ('x', 1)}).copyWith(
+            audioClips: [
+              AudioClip(filePath: '$id.wav', frameId: const FrameId('x')),
+            ],
+          );
+      final plan = movedDown([sounding('a'), sounding('b')]);
+      Map<String, String> sounds(String id) => {
+        for (final clip in plan.layersAfter[LayerId(id)]!.audioClips)
+          clip.filePath: '${clip.frameId.value}',
+      };
+
+      expect(sounds('a'), {'b.wav': 'x of b'});
+      expect(sounds('b'), {'a.wav': 'x of a'});
+    });
+
+    test('⛔CONTROL: a name the row it lands on has no cel of is kept', () {
+      final a = drawingLayer('a', {0: ('x', 1)});
+      final b = drawingLayer('b', {0: ('y', 1)});
+      final plan = movedDown([a, b]);
+
+      expect(shown(plan.layersAfter[a.id]!), {0: 'y×1'});
+      expect(shown(plan.layersAfter[b.id]!), {0: 'x×1'});
+      expect([for (final rekey in plan.rekeys) rekey.landsAs.value], [
+        'x',
+        'y',
+      ]);
+    });
+  });
+
   test('rigid down-shift: two source rows carry their blocks one row down', () {
     final a = drawingLayer('a', {0: ('a0', 1)});
     final b = drawingLayer('b', {0: ('b0', 1)});
@@ -95,11 +202,13 @@ void main() {
       from: const LayerId('a'),
       to: const LayerId('b'),
       frameId: const FrameId('a0'),
+      landsAs: const FrameId('a0'),
     )));
     expect(plan.rekeys, contains((
       from: const LayerId('b'),
       to: const LayerId('c'),
       frameId: const FrameId('b0'),
+      landsAs: const FrameId('b0'),
     )));
   });
 
@@ -148,6 +257,7 @@ void main() {
         from: const LayerId('b'),
         to: const LayerId('a'),
         frameId: const FrameId('b1'),
+        landsAs: const FrameId('b1'),
       )));
     });
 

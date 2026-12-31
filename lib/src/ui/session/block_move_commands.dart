@@ -93,7 +93,11 @@ class BlockMoveCommands {
             ))
               (
                 _project.brushFrameKeyForCut(cut, rekey.from, picture),
-                _project.brushFrameKeyForCut(cut, rekey.to, picture),
+                _project.brushFrameKeyForCut(
+                  cut,
+                  rekey.to,
+                  picture.of(rekey.landsAs),
+                ),
               ),
         ],
       );

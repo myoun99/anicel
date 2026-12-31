@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/block_row_swap.dart';
 import 'package:anicel/src/models/cel_bank_lanes.dart';
+import 'package:anicel/src/models/cel_rekey.dart' show CelNamer;
 import 'package:anicel/src/models/drawing_block_move.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -53,6 +54,7 @@ void main() {
     int? cutFrameCount,
     CelBankLanes sourceBank = CelBankLanes.unshared,
     LandingOnBlocks landing = const LandingSwapsThem(CelBankLanes.unshared),
+    CelNamer? namer,
   }) => planDrawingRangeMove(
     source: source,
     target: target,
@@ -62,9 +64,103 @@ void main() {
     frameDelta: frameDelta,
     sourceBank: sourceBank,
     landing: landing,
+    namer: namer,
     heldAt: heldAt,
     cutFrameCount: cutFrameCount,
   );
+
+  group('🚨two rows that each have a cel of one name — a row made independent '
+      'of its links keeps its cels\' (2026-12-31)', () {
+    Layer rowOf(String id, List<int> starts) => layerWith(
+      id,
+      {
+        for (final start in starts)
+          start: const TimelineExposure.drawing(FrameId('x'), length: 2),
+      },
+      frameIds: ['x'],
+    );
+    FrameId byItsRow(LayerId from, FrameId cel) =>
+        FrameId('${cel.value} of ${from.value}');
+    List<String> cels(Layer row) => [
+      for (final cel in row.frames) '${cel.id.value}',
+    ];
+
+    test('🎯trade them, and each lands by a name of its own — cel, block and '
+        'the pair its picture goes by', () {
+      final plan = planBlock(
+        source: rowOf('a', [0]),
+        target: rowOf('b', [0]),
+        blockStartIndex: 0,
+        frameDelta: 0,
+        namer: byItsRow,
+      )!;
+
+      expect(shown(plan.sourceAfter), {0: 'x of b×2'});
+      expect(cels(plan.sourceAfter), ['x of b']);
+      expect(shown(plan.targetAfter!), {0: 'x of a×2'});
+      expect(cels(plan.targetAfter!), ['x of a']);
+      expect(plan.rekeys, [
+        (
+          from: const LayerId('a'),
+          to: const LayerId('b'),
+          frameId: const FrameId('x'),
+          landsAs: const FrameId('x of a'),
+        ),
+        (
+          from: const LayerId('b'),
+          to: const LayerId('a'),
+          frameId: const FrameId('x'),
+          landsAs: const FrameId('x of b'),
+        ),
+      ]);
+      expect(plan.movedFrameIds, [const FrameId('x')]);
+      expect(plan.returnedFrameIds, [const FrameId('x')]);
+    });
+
+    test('🎯one set down beside the other leaves two cels, the one that stood '
+        'there as it was — pushed out of the way by an insertion too', () {
+      for (final (landing, frames) in [
+        (
+          const LandingSwapsThem(CelBankLanes.unshared),
+          {0: 'x of a×2', 6: 'x×2'},
+        ),
+        (const LandingPushesThem(), {0: 'x of a×2', 6: 'x×2'}),
+      ]) {
+        final plan = planBlock(
+          source: rowOf('a', [0]),
+          target: rowOf('b', [6]),
+          blockStartIndex: 0,
+          frameDelta: 0,
+          landing: landing,
+          namer: byItsRow,
+        )!;
+
+        expect(shown(plan.targetAfter!), frames);
+        expect(cels(plan.targetAfter!), ['x', 'x of a']);
+        expect(plan.sourceAfter.frames, isEmpty);
+      }
+    });
+
+    test('⛔CONTROL: a slide along its own row keeps the name, and so does a '
+        'landing with nobody to name it', () {
+      final row = rowOf('a', [0]);
+      final slid = planBlock(
+        source: row,
+        target: row,
+        blockStartIndex: 0,
+        frameDelta: 5,
+        namer: byItsRow,
+      )!;
+      expect(shown(slid.sourceAfter), {5: 'x×2'});
+      final laid = planBlock(
+        source: row,
+        target: rowOf('b', [6]),
+        blockStartIndex: 0,
+        frameDelta: 0,
+      )!;
+      expect(shown(laid.targetAfter!), {0: 'x×2', 6: 'x×2'});
+    });
+  });
 
   group('same-layer slide', () {
     test('remaps the entry and keeps the frames list', () {
@@ -610,11 +706,13 @@ void main() {
           from: const LayerId('a'),
           to: const LayerId('b'),
           frameId: const FrameId('a-f1'),
+          landsAs: const FrameId('a-f1'),
         ),
         (
           from: const LayerId('b'),
           to: const LayerId('a'),
           frameId: const FrameId('b-f1'),
+          landsAs: const FrameId('b-f1'),
         ),
       ]);
     });
