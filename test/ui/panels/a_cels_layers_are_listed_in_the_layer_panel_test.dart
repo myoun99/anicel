@@ -161,7 +161,8 @@ void main() {
       'takes the one stood on out and stands on the one under it, never the '
       'last', (tester) async {
     await pump(tester, now);
-    expect(lines(tester), isEmpty, reason: 'a cel of one layer is its row');
+    expect(lines(tester), ['Layer 1'], reason: 'F-758: one is shown too');
+    expect(stoodAt(tester, lineAt(0, [0])), isTrue);
     await pressPill(tester, 'layers-inner-delete');
     expect(cel(0).layers.layers, hasLength(1));
 
@@ -194,8 +195,8 @@ void main() {
     );
     session.selectFrameIndex(4);
     await tester.pumpAndSettle();
-    expect(lines(tester), isEmpty);
-    expect(twirl, findsNothing, reason: 'its row is it: nothing to shut');
+    expect(lines(tester), ['Layer 1']);
+    expect(twirl, findsOneWidget);
     session.selectFrameIndex(0);
     await tester.pumpAndSettle();
     expect(lines(tester), ['Layer 2', 'Layer 1']);
@@ -208,9 +209,10 @@ void main() {
     session.celLayers.add(row, cels[0]);
     await pump(tester, all);
     final name = session.layerById(row)!.name;
-    // The first cel lowest, its layers under it.
-    expect(lines(tester), hasLength(4));
-    expect(lines(tester).sublist(1), [
+    // The first cel lowest, its layers under it — one, or more.
+    expect(lines(tester), [
+      startsWith(name),
+      'Layer 1',
       startsWith(name),
       'Layer 2',
       'Layer 1',
@@ -219,7 +221,7 @@ void main() {
     expect(stoodAt(tester, lineAt(0, [1])), isTrue);
 
     await press(tester, 'layers-cel-twirl-$row-${cels[0]}');
-    expect(lines(tester), hasLength(2));
+    expect(lines(tester), [startsWith(name), 'Layer 1', startsWith(name)]);
     expect(stoodAt(tester, lineAt(0)), isTrue);
   });
 

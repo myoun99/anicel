@@ -111,11 +111,17 @@ void main() {
   Finder nameIn(Finder line) =>
       find.descendant(of: line, matching: find.anyText()).first;
 
-  /// The words of the lines of [row], top to bottom.
-  List<String> celLines(WidgetTester tester, LayerId row) {
+  /// The words of the lines of [row] a cel's face [ofA] kind has, top to
+  /// bottom.
+  List<String> wordsUnder(
+    WidgetTester tester,
+    LayerId row, {
+    required bool Function(LayerCelFace face) ofA,
+  }) {
     final lines = [
       for (final element in find.byType(LayerCelRow).evaluate())
-        if ((element.widget as LayerCelRow).face.layer.id == row)
+        if ((element.widget as LayerCelRow).face case final face
+            when face.layer.id == row && ofA(face))
           (
             top: tester.getTopLeft(find.byWidget(element.widget)).dy,
             text: tester
@@ -125,6 +131,12 @@ void main() {
     ]..sort((a, b) => a.top.compareTo(b.top));
     return [for (final line in lines) line.text];
   }
+
+  /// The words of the lines of [row]'s cels, and of the layers inside them.
+  List<String> celLines(WidgetTester tester, LayerId row) =>
+      wordsUnder(tester, row, ofA: (face) => face.node == null);
+  List<String> innerLines(WidgetTester tester, LayerId row) =>
+      wordsUnder(tester, row, ofA: (face) => face.node != null);
 
   /// Every line in view is built: from the view's top down, one under
   /// another.
@@ -181,7 +193,8 @@ void main() {
     session.selectFrameIndex(4);
     await tester.pumpAndSettle();
     expect(nameOfRow(tester, row), '${name}3');
-    expect(find.byType(LayerCelRow), findsNothing);
+    expect(celLines(tester, row), isEmpty);
+    expect(innerLines(tester, row), ['Layer 1'], reason: 'F-758');
   });
 
   testWidgets('every cel stands under its layer, the first at the bottom — '
@@ -227,7 +240,8 @@ void main() {
     expect(inkOf(tester, '${name}3'), accent);
     expect(inkOf(tester, '${name}1'), isNot(accent));
 
-    // One line is lit, and it is the cel's: its layer's row is not.
+    // One line is lit, and it is of the layer in the cel: neither the cel's
+    // nor its layer's row is.
     final lit = find.byWidgetPredicate(
       (widget) => switch (widget) {
         DecoratedBox(
@@ -243,7 +257,7 @@ void main() {
     );
     expect(lit, findsOneWidget);
     expect(
-      find.ancestor(of: find.text('${name}3'), matching: lit),
+      find.ancestor(of: find.text('Layer 1'), matching: lit),
       findsOneWidget,
     );
     final litRow = find.named('layers-selected-layer');
@@ -273,6 +287,7 @@ void main() {
     await tester.tap(find.named('layers-lane-toggle-$row'));
     await tester.pumpAndSettle();
     expect(celLines(tester, row), isEmpty);
+    expect(innerLines(tester, row), isEmpty);
     expect(
       session.railView.expandedLaneLayerIds.value,
       opensLanes,
@@ -467,6 +482,7 @@ void main() {
     view.value = all;
     await tester.pumpAndSettle();
     expect(celLines(tester, image.id), isEmpty);
+    expect(innerLines(tester, image.id), ['Layer 1'], reason: 'F-758');
     expect(
       nameOfRow(tester, image.id),
       said,

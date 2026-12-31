@@ -351,15 +351,14 @@ class _LayersPanelState extends State<LayersPanel> {
       laying: node?.laying ?? layers.laying,
       hiddenAbove: celEyeShutOver(layers, held.at),
       passes: node == null && _list.passesAt(layer, cel.at),
-      twirl: _twirlOf(held, node, layers),
+      twirl: _twirlOf(held, node),
     );
   }
 
-  /// The twirl of a cel of several layers and of a folder inside one.
+  /// The twirl of a cel, over its layers, and of a folder inside one.
   ({bool open, VoidCallback turn})? _twirlOf(
     CelNodeHeld held,
     CelLayerNode? node,
-    CelLayers layers,
   ) {
     final shut = _session.panelViews.shutInnerLayers;
     return switch (node) {
@@ -368,7 +367,6 @@ class _LayersPanelState extends State<LayersPanel> {
         open: !collapsed,
         turn: () => _session.celLayers.turn(held, collapsed: !collapsed),
       ),
-      null when layers.isPlain => null,
       null => (
         open: !shut.value.contains(held.cel),
         turn: () =>

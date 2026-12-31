@@ -145,15 +145,19 @@ final class LayerPanelList {
         exposedCelIdAt(cut: cut, layerId: layer, frameIndex: _frame) == cel.cel;
   }
 
-  /// The cel [layer]'s row stands on, whose layers are listed under it: a
-  /// cel of one plain layer lists none — the row is it.
+  /// The cel [layer]'s row stands on, whose layers are listed under it, where
+  /// its cels are not ([celsOf]) — however many it holds.
+  ///
+  /// 🗣️F-758 (유저 2027-01-01): 「기존 1개씩 고정적으로 존재하는 이너레이어가
+  /// 표시안되는데, 존재하는건 보여야해. 숨기지말고.」 ↩️A cel of one plain
+  /// layer listed none, its row standing for it.
   ///
   /// The row's own cel, and not the one its name is of: ↩️a synced attach
   /// row listed by its base's (검증/서피스 2026-12-31).
   CelFirstShown? boxUnder(Layer layer) => switch (layer.kind.isDrawingCel
       ? timelineOwnCelAt(layer, _frame)
       : null) {
-    final cel? when !view.allCels && !cel.layers.isPlain => (
+    final cel? when celsOf(layer).isEmpty => (
       cel: cel.id,
       at: _frame,
     ),
@@ -168,8 +172,7 @@ final class LayerPanelList {
     if (isShut(layer.id)) return const [];
     List<LayerPanelLine> inside(CelFirstShown cel) => [
       if (layer.frameById(cel.cel)?.layers case final layers?
-          when !layers.isPlain &&
-              !session.panelViews.shutInnerLayers.value.contains(cel.cel))
+          when !session.panelViews.shutInnerLayers.value.contains(cel.cel))
         for (final at in celPlacesListed(layers)) (row: row, cel: cel, at: at),
     ];
     if (boxUnder(layer) case final box?) return inside(box);
