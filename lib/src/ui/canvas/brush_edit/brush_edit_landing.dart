@@ -116,12 +116,12 @@ class _Landing {
   /// straight, the step back read as a corner of the hand's, and the arc
   /// ended at the first sample there was, 46 to 96 ms from the press — their
   /// sharpest bends 50 to 141°. Read past this, five of the six go to 1 to 17°;
-  /// the sixth goes 40 px one way and comes back the other, and keeps its
-  /// turn. Three samples do it for every one of them; one more is to spare.
+  /// the sixth, which goes 40 px one way and comes back the other, from 141 to
+  /// 57. Three samples do it for every one of them; one more is to spare.
   ///
   /// ↩️Till then the late word held the arc's end alone (12-28), and an arc
-  /// that would turn more than 50° either side of its chord went back to the
-  /// landing's end as at a corner: there it was that sample again.
+  /// that would turn more than 50° either side of its chord ([_turnsSharply])
+  /// went back to the landing's end: there it was that sample again.
   static const Duration _catchesUp = Duration(milliseconds: 16);
 
   /// Which of [_past] is the first past that.
@@ -162,10 +162,10 @@ class _Landing {
   /// Which of [_past] the arc ends at, now that its last came — null while
   /// that is to be seen.
   int? _endKnown() {
-    if (_carriedTo case final carriedTo?) {
-      return carriedTo;
-    }
     final last = _past.last;
+    if (_carriedTo case final carriedTo?) {
+      return _turnsSharply(_past[carriedTo], last) ? _caughtUp : carriedTo;
+    }
     if (last.at - _news.at < _catchesUp) {
       return null;
     }
@@ -182,6 +182,13 @@ class _Landing {
     _carriedTo = _past.length - 1;
     return null;
   }
+
+  /// Whether an arc from the press to [end] would turn by a corner's turn
+  /// either side of its chord, going on to [next]: a turn the hand made while
+  /// it was carried on, that no point 8 px past it tells yet. The arc then
+  /// ends as at a corner read.
+  bool _turnsSharply(_WaitingSample end, _WaitingSample next) =>
+      StrokeCorners.turnsSharply(_press.position, end.position, next.position);
 
   /// The first the phone told of the finger once it was down.
   _WaitingSample get _news => _within.firstOrNull ?? _past.first;
