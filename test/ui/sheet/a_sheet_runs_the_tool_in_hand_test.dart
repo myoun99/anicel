@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Directory;
 import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -25,6 +26,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/media_asset.dart' show normalizedMediaPath;
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/fill_gradient_options.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
@@ -53,6 +55,7 @@ import 'package:anicel/src/ui/envelope/cut_envelope_ink.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_tab_host.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
+import 'package:anicel/src/ui/storyboard_layer_policy.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/cel_text_bake.dart'
@@ -61,10 +64,13 @@ import 'package:anicel/src/ui/timesheet_tab_host.dart';
 import 'package:anicel/src/ui/widgets/cursor_notice.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/carried_media_fixture.dart' show saveProject;
 import '../../helpers/cel_text_tool_harness.dart'
     show boxFillingBake, pumpFrames, textField;
 import '../../helpers/conte_book.dart';
 import '../../helpers/device_viewport.dart';
+import '../../helpers/opened_session.dart';
+import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/sheet_photo_drops.dart';
 import '../../helpers/surface_rgba_in_place.dart';
@@ -2068,6 +2074,154 @@ void main() {
         under: false,
         left: true,
       ));
+    });
+
+    /// Cut 38 with a conte row and 39 with none, a stroke on whose picture
+    /// makes the row — with [tool] in hand.
+    Future<EditorSessionManager> besideACutWithNone(
+      WidgetTester tester,
+      ValueNotifier<BrushToolState> tool,
+    ) async {
+      final input = AppInput.settings.value;
+      AppInput.settings.value = input.copyWith(autoCreateFrameOnDraw: true);
+      addTearDown(() => AppInput.settings.value = input);
+      final (session, _) = await pumpConte(tester, tool, [
+        conteCut('38', [conteRow('38')]),
+        conteCut('39', [conteRow('39').copyWith(kind: LayerKind.animation)]),
+      ], active: '38');
+      return session;
+    }
+
+    /// The conte row of cut 39, and the pixels its picture draws in.
+    ({Layer? row, Map<TileCoord, int> ink}) madeIn(
+      WidgetTester tester,
+      EditorSessionManager session,
+    ) => (
+      row: storyboardLayerForCut(session.cutById(const CutId('39'))!),
+      ink: {
+        for (final MapEntry(key: at, value: tile)
+            in celOf(tester, pictureOf(tester, '39')).tiles.entries)
+          if (tile.pixels.any((byte) => byte != 0))
+            at: Object.hashAll(tile.pixels),
+      },
+    );
+
+    // 상담 2027-01-01: laid again after an undo took the cel it had made, a
+    // drawing went into a cel no row holds — seen, and left out of the file.
+    for (final (name, tool) in [
+      ('a stroke', CanvasTool.brush),
+      ('a flood', CanvasTool.fill),
+      ('a box and its inside', CanvasTool.shape),
+      ('a stamp\'s trail', CanvasTool.cutStamp),
+    ]) {
+      testWidgets('🚨확정 lays $name again with the cel it made, once an undo '
+          'took both — and the file holds it', (tester) async {
+        final inHand = holding(tool);
+        inHand.value = inHand.value.copyWith(
+          drawShape: CanvasShapeKind.rect,
+          shapeOptions: const ShapeToolOptions(
+            part: ShapePart.lineAndFill,
+            type: ShapeLineType.brush,
+          ),
+          fillOptions: inHand.value.fillOptions.copyWith(
+            source: CanvasReadSource.layer,
+          ),
+        );
+        final session = await besideACutWithNone(tester, inHand);
+        hand.hold(aRedPiece(12));
+        final picture = pictureOf(tester, '39');
+        final steps = session.historyManager.undoCount;
+        if (tool == CanvasTool.fill) {
+          await tester.tapAt(
+            sheetPaperOnScreen(tester, picture.documentRect.center),
+          );
+        } else {
+          await dragAcross(tester, picture);
+        }
+        await landed(tester, session, steps);
+        final laid = madeIn(tester, session);
+        expect((laid.row != null, laid.ink.isEmpty), (true, false));
+        session.undo();
+        await frames(tester);
+        final undone = madeIn(tester, session);
+        expect((undone.row, undone.ink.isEmpty), (null, true));
+
+        expect(last.canReinput, isTrue, reason: '⛔premise');
+        last.reinput();
+        await frames(tester);
+        final again = madeIn(tester, session);
+        expect(again.row, isNotNull);
+        expect(again.ink, laid.ink);
+        expect(session.historyManager.undoCount, steps + 1);
+
+        final directory = (await tester.runAsync(
+          () => Directory.systemTemp.createTemp('conte_laid_again'),
+        ))!;
+        deleteAfterSessionEnds(directory);
+        await saveProject(tester, session, directory);
+        final opened = (await tester.runAsync(
+          () => openedSession(
+            normalizedMediaPath('${directory.path}/project.anicel'),
+          ),
+        ))!;
+        addTearDown(opened.dispose);
+        final cut = opened.cutById(const CutId('39'))!;
+        final row = storyboardLayerForCut(cut)!;
+        expect(
+          opened.renderCaches.brushFrameStore.celHasRenderableContent(
+            opened.brushFrameKeyForCut(
+              cut,
+              row.id,
+              PictureId.first(row.frames.single.id),
+            ),
+          ),
+          isTrue,
+        );
+
+        session.undo();
+        await frames(tester);
+        final gone = madeIn(tester, session);
+        expect((gone.row, gone.ink.isEmpty), (null, true));
+      });
+    }
+
+    testWidgets('🚨nor does 확정 put a text or what was carried in a cel an '
+        'undo took', (tester) async {
+      final tool = holding(CanvasTool.text);
+      final session = await besideACutWithNone(tester, tool);
+      final picture = pictureOf(tester, '39');
+      final to = picture.documentRect.center;
+      Future<void> undoneAndConfirmed() async {
+        session.undo();
+        await frames(tester);
+        expect(madeIn(tester, session).row, isNull, reason: '⛔premise');
+        words.confirm();
+        selection.confirmPendingMove();
+        if (last.canReinput) {
+          last.reinput();
+        }
+        await frames(tester);
+        final (:row, :ink) = madeIn(tester, session);
+        expect((row, ink.isEmpty), (null, true));
+        expect(celOf(tester, pictureOf(tester, '39')).texts, isEmpty);
+      }
+
+      await tester.tapAt(sheetPaperOnScreen(tester, to));
+      await pumpFrames(tester);
+      await type(tester, 'AB');
+      words.confirm();
+      await pumpFrames(tester);
+      expect(madeIn(tester, session).row, isNotNull, reason: '⛔premise');
+      await undoneAndConfirmed();
+
+      await take(tester, tool, CanvasTool.brush);
+      final line = await dragAcross(tester, pictureOf(tester, '38'));
+      await frames(tester);
+      await take(tester, tool, CanvasTool.move);
+      await carry(tester, line.middle, to - line.middle);
+      await confirmed(tester);
+      expect(madeIn(tester, session).ink, isNotEmpty, reason: '⛔premise');
+      await undoneAndConfirmed();
     });
 
     testWidgets('🚨what is carried over a page of the conte lands on it with '
