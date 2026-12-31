@@ -195,6 +195,40 @@ void main() {
       });
     }
 
+    for (final (how, standing, middle) in [
+      ('laid out', false, FlipHudMetrics.middle),
+      // As the sheet's stands: a quarter turned.
+      (
+        'standing',
+        true,
+        Offset(
+          FlipHudMetrics.size.height - FlipHudMetrics.middle.dy,
+          FlipHudMetrics.middle.dx,
+        ),
+      ),
+    ]) {
+      test('$how, its middle beside the hand and above it', () {
+        for (final anchor in const [Offset(300, 600), Offset(700, 600)]) {
+          final here =
+              FlipHudMetrics.placementFor(
+                anchor: anchor,
+                standing: standing,
+                bounds: const Size(1000, 700),
+              ) +
+              middle;
+          expect(
+            (here.dx - anchor.dx) * (anchor.dx > 500 ? -1 : 1),
+            greaterThanOrEqualTo(FlipHudMetrics.sideOffset),
+            reason: 'away from the nearer wall',
+          );
+          expect(
+            here.dy + FlipHudMetrics.rowExtent / 2,
+            closeTo(anchor.dy - FlipHudMetrics.lift, 1e-9),
+          );
+        }
+      });
+    }
+
     test('in a panel too narrow to have it beside the hand, above it', () {
       const anchor = Offset(230, 600);
       final at = FlipHudMetrics.placementFor(

@@ -156,6 +156,15 @@ void main() {
     expect(AppInputSettings.fromJson(before).touchIgnored, isFalse);
   });
 
+  // 🗣️F-769-Q1 (유저 2027-01-01): 0.4 s — and a file written before the time
+  // was there reads it so.
+  test('fingers rest four tenths of a second till the settings say otherwise', () {
+    expect(const AppInputSettings().fingersDecideAfter, 0.4);
+    final before = const AppInputSettings().toJson()
+      ..remove('fingersDecideAfter');
+    expect(AppInputSettings.fromJson(before).fingersDecideAfter, 0.4);
+  });
+
   // 관제 2026-12-26: off as it comes, and thrown in the builds made on this
   // machine alone, till 유저 has drawn with it: 「이 PC 에서 지은 빌드에만 보이고
   // 스토어 · 1117 에서는 켤 수 없음」. ⚖️Of a tablet there is no build but a

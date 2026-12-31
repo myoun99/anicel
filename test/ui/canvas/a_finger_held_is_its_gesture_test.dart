@@ -265,6 +265,30 @@ void main() {
     await lift(tester, palm);
   });
 
+  testWidgets('a palm the pen came and went over before it had rested is '
+      'decided nothing after', (tester) async {
+    slots(one: CanvasTouchDragAction.flip);
+    await pumpCanvas(tester);
+    final palm = await lay(tester, 1);
+    await tester.pump(const Duration(milliseconds: 200));
+    await (await penDown(tester)).up();
+    await tester.pump(rest);
+    expect(hud.visible, isFalse);
+    await lift(tester, palm);
+  });
+
+  testWidgets('a flip under way goes on past a pen\'s touch', (tester) async {
+    slots(one: CanvasTouchDragAction.flip);
+    await pumpCanvas(tester);
+    final finger = await lay(tester, 1);
+    await drag(tester, finger, const Offset(60, 0));
+    expect(actions, hasLength(1), reason: '⛔premise');
+    await (await penDown(tester)).up();
+    await drag(tester, finger, const Offset(60, 0));
+    expect(actions, hasLength(2));
+    await lift(tester, finger);
+  });
+
   for (final (palmFirst, how) in [(true, 'before'), (false, 'after')]) {
     testWidgets('a palm laid $how the pen\'s down is decided nothing by its '
         'rest', (tester) async {
@@ -351,6 +375,21 @@ void main() {
     });
   }
 
+  testWidgets('the icon is over the finger that lies highest', (tester) async {
+    slots(two: CanvasTouchDragAction.navigate);
+    await pumpCanvas(tester);
+    final fingers = [
+      ...await lay(tester, 1, y: 400),
+      ...await lay(tester, 1, y: 200),
+    ];
+    await tester.pump(rest);
+    expect(
+      tester.getRect(find.byIcon(Icons.pinch_outlined)).bottom,
+      lessThan(200 - 40),
+    );
+    await lift(tester, fingers);
+  });
+
   testWidgets('the icon stays inside a canvas the hand is at the top of', (
     tester,
   ) async {
@@ -394,6 +433,29 @@ void main() {
     await lift(tester, [finger]);
   });
 
+  // One finger may stand still through a whole pinch: lifted, it would press
+  // what lies under it.
+  testWidgets('🚨a finger that stood still is the gesture\'s from where the '
+      'other began it', (tester) async {
+    slots(two: CanvasTouchDragAction.navigate);
+    await pumpCanvas(tester);
+    final fingers = [
+      for (final (pointer, x) in [(77, 200.0), (78, 400.0)])
+        await tester.startGesture(
+          Offset(x, 300),
+          pointer: pointer,
+          kind: PointerDeviceKind.touch,
+        ),
+    ];
+    await tester.pump(rest);
+    expect(valueControlOwnsPointer(78), isFalse, reason: 'a press still');
+    await drag(tester, [fingers.first], const Offset(-30, 0), times: 2);
+    expect(views, isNotEmpty, reason: '⛔premise');
+    expect(valueControlOwnsPointer(78), isTrue);
+    await lift(tester, fingers);
+    expect(valueControlOwnsPointer(78), isFalse, reason: 'let go of');
+  });
+
   testWidgets('🎯a flip shows its window as it is decided, either way, and '
       'turns to the way it goes without moving', (tester) async {
     slots(one: CanvasTouchDragAction.flip);
@@ -434,6 +496,14 @@ void main() {
       expect(actions, ['drawing-next']);
       actions.clear();
     }
+  });
+
+  // The binding refuses a test that ends with a rest still counted.
+  testWidgets('a canvas gone short of the time counts no rest', (tester) async {
+    slots(one: CanvasTouchDragAction.flip);
+    await pumpCanvas(tester);
+    await lay(tester, 1);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a finger lifted short of the time is decided nothing after '

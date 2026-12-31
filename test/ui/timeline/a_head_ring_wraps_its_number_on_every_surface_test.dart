@@ -458,7 +458,7 @@ void main() {
   }
 
   test('the flip window rings the head\'s number in its slot', () {
-    final size = FlipHudMetrics.size;
+    const size = FlipHudMetrics.size;
     for (final ring in InbetweenMark.values) {
       expectRingedWord(
         (canvas, ring) => FlipHudPainter(
