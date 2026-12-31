@@ -179,6 +179,18 @@ void main() {
       expect(store.celHasRenderableContent(from), isTrue);
       expect(store.bakedSnapshotForSave().hot.keys, [key(layer: 'x')]);
     });
+
+    test('a cel carried onto paper of its own size is moved, not copied: it '
+        'is held once, with no copy kept for the undo', () {
+      final store = BrushFrameStore();
+      final (from, to) = (key(layer: 'x'), key(layer: 'y'));
+      final surface = surfaceWithInk();
+      store.storeBakedSurface(from, surface);
+
+      store.carryCels([(from, to)], paperOf: (_) => surface.canvasSize);
+
+      expect(store.bakedSnapshotForSave().hot.keys, [to]);
+    });
   });
 
   test('storeBakedSurface is the content oracle; empty tiles REMOVE the '
