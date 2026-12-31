@@ -179,13 +179,12 @@ class CreateLinkedCutCommand implements Command {
       );
 
       _registryBefore = project.linkRegistry;
-      var groups = [...project.linkRegistry.groups];
+      final linking = LinksInTheMaking(project.linkRegistry);
       for (final layer in source.layers) {
         if (!layerIdMap.containsKey(layer.id)) {
           continue;
         }
-        groups = linkGroupsJoined(
-          groups,
+        linking.join(
           origin: LayerLinkMember(
             trackId: track.id,
             cutId: sourceCutId,
@@ -199,7 +198,7 @@ class CreateLinkedCutCommand implements Command {
           plannedGroupId: newGroupIdBySource[layer.id],
         );
       }
-      final registry = project.linkRegistry.copyWith(groups: groups);
+      final registry = linking.links;
 
       final inserted = projectWithCutInserted(
         project,
