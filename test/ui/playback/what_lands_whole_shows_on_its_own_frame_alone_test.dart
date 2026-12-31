@@ -152,7 +152,7 @@ void main() {
                           ? overlay
                           : ActiveStrokeOverlayModel(tileSize: tileSize),
                       showTransparentBackground: false,
-                      lineage: 'screen $at',
+                      lineage: (at == 0 ? here : there).cel,
                     ),
                     floatOverlay: null,
                     liftedRows: const {},
