@@ -5105,7 +5105,7 @@ class BrushFrameStore {
     Iterable<CutId> cutIds,
     CelFit Function(BrushFrameKey key) fitOf,
   ) {
-    for (final key in [for (final cutId in cutIds) ...celKeysOfCut(cutId)]) {
+    for (final key in [for (final cutId in cutIds) ..._celsShownIn(cutId)]) {
       final fit = fitOf(key);
       if (wholePixelMoveOf(fit) != null) {
         continue;
@@ -5128,7 +5128,7 @@ class BrushFrameStore {
     BitmapSurface Function(BrushFrameKey key, BitmapSurface surface) remake,
   ) {
     var edited = false;
-    for (final key in celKeysOfCut(cutId)) {
+    for (final key in _celsShownIn(cutId)) {
       // Cold cels of the cut materialize first (cut-scoped = bounded); one
       // that would not read stops the walk, named ([CelUnreadableNow]).
       final from = bakedSurfaceOrNone(key)!;
@@ -5203,7 +5203,7 @@ class BrushFrameStore {
     CelMove move, {
     void Function(double done)? report,
   }) async {
-    final keys = [for (final cutId in cutIds) ...celKeysOfCut(cutId)];
+    final keys = [for (final cutId in cutIds) ..._celsShownIn(cutId)];
     // One answer a cel, the last worked out: what an earlier round made of
     // it, by whatever move, is no step's to take now.
     for (final held in _movedAhead.values) {
@@ -5321,7 +5321,7 @@ class BrushFrameStore {
     lay,
     void Function(double done)? report,
   }) async {
-    final keys = [for (final cutId in cutIds) ...celKeysOfCut(cutId)];
+    final keys = [for (final cutId in cutIds) ..._celsShownIn(cutId)];
     for (final key in keys) {
       _fittedAhead.remove(key);
       for (final held in _movedAhead.values) {
@@ -5420,6 +5420,23 @@ class BrushFrameStore {
       if (key.cutId == cutId) key,
   }.toList();
 
+  /// The cels of [cutId] a resize of it makes anew: those of
+  /// [celKeysOfCut] that are read where they are kept.
+  ///
+  /// 🚨A CEL THAT GAVE WAY TO ITS NAMESAKE as its cut was made a 겸용 one
+  /// waits under the key it had for the undo of that, and the link table
+  /// answers the key with the namesake's row. ↩️A resize read it through the
+  /// table, found no picture and threw: such a cut took no other canvas
+  /// size, 1.0.1's either (2026-12-31, card
+  /// a-linked-cut-takes-no-other-canvas-size). It keeps the size it was at —
+  /// the undo that shows it again comes after the resize's own.
+  List<BrushFrameKey> _celsShownIn(CutId cutId) => [
+    for (final key in celKeysOfCut(cutId))
+      if (_isReadWhereItIs(key)) key,
+  ];
+
+  bool _isReadWhereItIs(BrushFrameKey key) => _canonicalize(key) == key;
+
   /// Adopts a new canvas size for [cutId]'s baked surfaces (R19: a resize
   /// is a raster crop/extend — top-left anchored, every tile kept, so
   /// shrinking then growing back restores exactly). Kept cels transform
@@ -5436,7 +5453,7 @@ class BrushFrameStore {
   /// them (`BrushFrameEditingCoordinator._laysCelsOnItsCanvas`).
   void resizeBakedSurfaces(CanvasSize canvasSize, {required CutId cutId}) {
     for (final key in _bakedSurfaces.keys.toList()) {
-      if (key.cutId != cutId) {
+      if (key.cutId != cutId || !_isReadWhereItIs(key)) {
         continue;
       }
       final surface = _bakedSurfaces[key]!;
@@ -5451,7 +5468,10 @@ class BrushFrameStore {
     }
     _announceCrossings();
     _rewriteKeptCels(
-      skips: (key, ref) => key.cutId != cutId || ref.canvasSize == canvasSize,
+      skips: (key, ref) =>
+          key.cutId != cutId ||
+          ref.canvasSize == canvasSize ||
+          !_isReadWhereItIs(key),
       remake: laidOn(canvasSize, reach: _pasteboardReach),
     );
   }
@@ -5623,7 +5643,7 @@ class BrushFrameStore {
   /// 2026-12-16, which named nothing.
   Map<BrushFrameKey, BitmapSurface> bakedSurfacesForCut(CutId cutId) {
     return {
-      for (final key in celKeysOfCut(cutId)) key: bakedSurfaceOrNone(key)!,
+      for (final key in _celsShownIn(cutId)) key: bakedSurfaceOrNone(key)!,
     };
   }
 
@@ -5633,7 +5653,7 @@ class BrushFrameStore {
     CutId cutId,
     Map<BrushFrameKey, BitmapSurface> snapshot,
   ) {
-    for (final key in celKeysOfCut(cutId)) {
+    for (final key in _celsShownIn(cutId)) {
       _removeBaked(key);
     }
     for (final entry in snapshot.entries) {
