@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 import '../widgets/drag_chip.dart';
 import 'media_asset_kind_icon.dart';
 import 'media_pool_lines.dart';
