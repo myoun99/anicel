@@ -194,16 +194,22 @@ void main() {
   });
 
   test('a copy told not to be what was saved leaves nothing of it on the '
-      'cel it was laid on', () {
-    final store = BrushFrameStore()
-      ..storeBakedSurface(from, inked(1))
-      ..storeBakedSurface(to, inked(9))
-      ..tellNotAsSaved(from);
+      'cel it was laid on, drawn or not', () {
+    for (final drawn in [true, false]) {
+      final store = BrushFrameStore()
+        ..storeBakedSurface(from, inked(1))
+        ..tellNotAsSaved(from);
+      if (drawn) {
+        store.storeBakedSurface(to, inked(9));
+      }
 
-    store.copyCel(from, to).takeBack();
+      final laid = store.copyCel(from, to);
+      expect(store.isNotAsSaved(to), isTrue);
 
-    expect(store.isNotAsSaved(to), isFalse);
-    expect(store.isNotAsSaved(from), isTrue);
+      laid.takeBack();
+      expect(store.isNotAsSaved(to), isFalse, reason: 'drawn: $drawn');
+      expect(store.isNotAsSaved(from), isTrue);
+    }
   });
 
   test('an empty cel moved or copied over a picture shows nothing there — '

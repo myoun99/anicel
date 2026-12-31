@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/caught_errors.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -117,11 +118,7 @@ void main() {
 
   test('two whose bytes are one\'s under another name are one, unthawed — '
       'these no thaw could read', () async {
-    final blob = coldBlobOf(one, inked(1));
-    final torn = AnicelCelBlob(
-      Uint8List.fromList(blob.bytes)
-        ..fillRange(blob.bytes.length ~/ 2, blob.bytes.length, 7),
-    );
+    final torn = _torn(coldBlobOf(one, inked(1)));
     expect(torn.toSurface, throwsA(anything), reason: '⛔premise: torn');
     final store = BrushFrameStore();
     final refs = keepInAFile(store, {one: inked(1), two: inked(1)});
@@ -138,6 +135,21 @@ void main() {
     keepInAFileThatIsGone(store, {one: inked(1), two: inked(1)});
 
     expect(await told(store), (one: false, known: false));
+  });
+
+  test('nor is one whose kept bytes are torn — and that is heard', () async {
+    CaughtErrors.forget();
+    addTearDown(CaughtErrors.forget);
+    final store = BrushFrameStore();
+    final refs = keepInAFile(store, {one: inked(1), two: inked(1)});
+    final torn = _torn(coldBlobOf(two, inked(1)));
+    store.restoreFromFile({
+      one: refs[one]!,
+      two: refs[two]!.movedTo(length: _written(refs[two]!.filePath, torn)),
+    });
+
+    expect(await told(store), (one: false, known: false));
+    expect(CaughtErrors.lines(), isNotEmpty);
   });
 
   test('a cel that shows nothing is one with another that does — never '
@@ -181,6 +193,12 @@ void main() {
     expect(await told(store), (one: true, known: true));
   });
 }
+
+/// [blob] with the last half of its bytes gone: no thaw reads it.
+AnicelCelBlob _torn(AnicelCelBlob blob) => AnicelCelBlob(
+  Uint8List.fromList(blob.bytes)
+    ..fillRange(blob.bytes.length ~/ 2, blob.bytes.length, 7),
+);
 
 /// [blob] written over the file at [path]: how many bytes it is.
 int _written(String path, AnicelCelBlob blob) {

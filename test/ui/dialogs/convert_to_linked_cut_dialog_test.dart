@@ -173,6 +173,51 @@ void main() {
     });
   }
 
+  testWidgets('another cut picked, what was said of the first is gone while '
+      'the second is read', (tester) async {
+    final read = Completer<ConvertToLinkedCutPreviewData?>();
+    await show(
+      tester,
+      previewOf: (target) =>
+          target == const CutId('cut-2') ? linkingPreview : read.future,
+      candidates: [
+        (id: const CutId('cut-2'), name: '2'),
+        (id: const CutId('cut-3'), name: '3'),
+      ],
+    );
+    Future<void> pick(String cut) async {
+      await tester.tap(
+        find.byKey(const ValueKey<String>('convert-linked-cut-target')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey<String>('convert-linked-cut-target-$cut')),
+      );
+    }
+
+    await pick('cut-2');
+    await tester.pumpAndSettle();
+    expect(find.text('Layers linked (2)'), findsOneWidget);
+
+    await pick('cut-3');
+    await tester.pump();
+    expect(find.text('Layers linked (2)'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(
+              const ValueKey<String>('convert-linked-cut-confirm-button'),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    read.complete(linkingPreview);
+    await tester.pumpAndSettle();
+    expect(find.text('Layers linked (2)'), findsOneWidget);
+  });
+
   testWidgets('nothing-to-link preview disables Link and says why', (
     tester,
   ) async {

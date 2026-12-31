@@ -4054,9 +4054,6 @@ class BrushFrameStore {
   bool? knownToShowOnePicture(BrushFrameKey a, BrushFrameKey b) {
     final one = _canonicalize(a);
     final other = _canonicalize(b);
-    if (one == other) {
-      return true;
-    }
     final shows = celHasRenderableContent(one);
     if (!shows || !celHasRenderableContent(other)) {
       return shows == celHasRenderableContent(other);
@@ -4950,9 +4947,6 @@ class BrushFrameStore {
 
   /// [key] holding nothing, what was laid on it let go of.
   void _emptied(BrushFrameKey key) {
-    if (!_bakedSurfaces.containsKey(key) && _kept(key) == null) {
-      return;
-    }
     _removeBaked(key);
     _sayNotAsSaved(key, false);
     _update(key, _markCacheDirty);
@@ -5848,7 +5842,6 @@ final class CelsLaid {
         _store._move(to, from);
       }
     }
-    _steps.clear();
   }
 
   /// No undo is to take this back: what stepped aside goes.
