@@ -111,6 +111,16 @@ void main() {
       onLayerBlendModeSelected: (_, _) => hear('blend'),
       headsGraph: true,
       graphOpen: graphOpen,
+      laneGraphVerbs: unless('graph', (
+        toggle: (_) => hear('graph'),
+        togglePin: (_) {},
+        plot: (_, _) {},
+        resize: (_, _) {},
+        enlarge: (_) {},
+        pen: (_) {},
+        transformBox: (_) {},
+        snap: (_) {},
+      )),
     );
   }
 
@@ -278,12 +288,16 @@ void main() {
   final coloured = cel.copyWith(
     layerColor: const LayerColor(main: 0xFF3E8CEC),
   );
+  final camera = aLayer(LayerKind.camera);
+  turned('its graph opened', row(camera), row(camera, graphOpen: true));
   for (final (verb, layer) in [
     ('kind', coloured),
     ('colour', coloured),
     ('mute', sound),
     ('total', sound),
-    ('path', aLayer(LayerKind.camera)),
+    // The camera's two stand side by side: one gone leaves the other.
+    ('path', camera),
+    ('graph', camera),
   ]) {
     turned('the press of the $verb', row(layer), row(layer, without: verb));
   }
