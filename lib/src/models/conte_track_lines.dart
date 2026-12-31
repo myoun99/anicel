@@ -13,7 +13,8 @@ import 'frame.dart';
 import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
-import 'storyboard_coverage.dart' show storyboardConteStart;
+import 'storyboard_coverage.dart'
+    show ConteFrames, storyboardConteStart;
 import 'timeline_coverage.dart' show drawingBlocks;
 import 'timeline_exposure.dart';
 import 'timeline_repeat.dart' show ghostFreeTimeline;
@@ -91,12 +92,12 @@ class ConteTrackLines {
   /// The frame every line starts on: the first cut's conte start.
   int get start => _cuts.isEmpty ? 0 : _cuts.first.lineStart;
 
-  /// Where the line at [seat] ends: the end of the last cut holding a row
-  /// there; null where none does.
-  int? endAt(int seat) {
+  /// The frames the line at [seat] tiles: from the line's [start] to the end
+  /// of the last cut holding a row there; null where none does.
+  ConteFrames? framesAt(int seat) {
     for (final cut in _cuts.reversed) {
       if (conteRowAtSeat(cut.cut, seat) != null) {
-        return cut.lineStart + cut.length;
+        return (start: start, endExclusive: cut.lineStart + cut.length);
       }
     }
     return null;

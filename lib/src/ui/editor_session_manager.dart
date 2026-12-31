@@ -54,7 +54,7 @@ import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
 import '../models/canvas_viewport.dart';
 import '../models/cel_number_letters.dart' show celNumberReadsNow;
-import '../models/conte_group.dart' show conteHeadFamiliesOf;
+import '../models/conte_group.dart' show conteFramesOf, conteHeadFamiliesOf;
 import '../models/cut.dart';
 import '../models/transform_track.dart';
 import '../models/cut_id.dart';
@@ -93,6 +93,7 @@ import '../models/track_projection_row.dart' show bandRowShowing;
 import '../services/repository_step_scope.dart';
 import '../services/cut_frame_composite_plan.dart';
 import '../models/playback_mode.dart';
+import '../models/storyboard_coverage.dart' show ConteFrames;
 import '../models/track_transitions.dart' show drawnFrameCountsOf;
 import '../services/playback/frame_demand.dart';
 import '../services/playback/playback_frame_mapping.dart';
@@ -3258,6 +3259,7 @@ class EditorSessionManager extends ChangeNotifier
     preview: dragPreview,
     layerById: layerById,
     cutFrameCount: () => activeCutFrameCount,
+    conteFrames: () => activeCutConteFrames,
     drawnFrameCount: () => activeCutDrawnFrameCount,
     // The project's own lookup, not a scan here: five callers already ask
     // 「이 경로의 풀 항목」 through it.
@@ -4299,6 +4301,14 @@ class EditorSessionManager extends ChangeNotifier
   /// conte's blocks); zero without a cut.
   @override
   int get activeCutFrameCount => activeCutOrNull?.duration ?? 0;
+
+  /// The frames the active cut's conte tiles ([conteFramesOf]); null without
+  /// a cut.
+  @override
+  ConteFrames? get activeCutConteFrames => switch (activeCutOrNull) {
+    final cut? => conteFramesOf(cut),
+    null => null,
+  };
 
   /// The run-behavior fill boundary: hold/repeat edges fill to the cut's
   /// DRAWN end (F-227), the number the ruler's blue line stands at.

@@ -20,6 +20,7 @@ import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/storyboard_coverage.dart' show ConteFrames;
 import '../../models/timeline_frame_range.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track.dart';
@@ -35,6 +36,7 @@ import 'standing_cel_layers.dart';
 
 abstract interface class ProjectAccess {
   int get activeCutFrameCount;
+  ConteFrames? get activeCutConteFrames;
   int get activeCutDrawnFrameCount;
   Layer? commitLayerById(LayerId layerId);
   CutCommandCoordinator get cutCommandCoordinator;

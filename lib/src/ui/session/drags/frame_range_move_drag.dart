@@ -1235,7 +1235,7 @@ class FrameRangeMoveDrag {
         ),
         landing: _swapsOn(targetLayer.id),
         namer: _calledElsewhere,
-        cutFrameCount: _project.activeCutFrameCount,
+        conte: _project.activeCutConteFrames,
       );
       final lanes = plan == null ? null : _lanesShiftedBy(frameDelta);
       if (plan == null || lanes == null) {
@@ -1655,7 +1655,7 @@ class FrameRangeMoveDrag {
         rowDelta: rowDelta,
         bankOf: _controllers.timelineController.bankLanesOf,
         namer: _calledElsewhere,
-        cutFrameCount: _project.activeCutFrameCount,
+        conte: _project.activeCutConteFrames,
       );
       if (plan == null) {
         // An illegal rigid landing HOLDS the last valid preview (R23 #10).
@@ -2220,7 +2220,7 @@ class FrameRangeMoveDrag {
       landing: _swapsOn(target.id),
       namer: _calledElsewhere,
       heldAt: _heldFrameOn(source.id),
-      cutFrameCount: _project.activeCutFrameCount,
+      conte: _project.activeCutConteFrames,
     );
   }
 
@@ -2443,7 +2443,7 @@ class FrameRangeMoveDrag {
       // move's law all the same.
       landing: _swapsOn(line.id),
       heldAt: heldAt,
-      cutFrameCount: _project.activeCutFrameCount,
+      conte: _project.activeCutConteFrames,
     );
     if (plan == null) {
       return null;

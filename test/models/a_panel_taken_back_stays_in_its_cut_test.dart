@@ -26,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// has none for it, and the file read back was not the one written.
 void main() {
   const frames = 24;
+  const whole = (start: 0, endExclusive: frames);
 
   Layer rowOf(String id, LayerKind kind, Map<int, int> lengths) => Layer(
     id: LayerId(id),
@@ -86,7 +87,7 @@ void main() {
         frameDelta: by,
         sourceBank: CelBankLanes.unshared,
         landing: const LandingSwapsThem(CelBankLanes.unshared),
-        cutFrameCount: frames,
+        conte: whole,
       );
       return plan == null
           ? null
@@ -101,7 +102,7 @@ void main() {
         frameDelta: by,
         rowDelta: 1,
         bankOf: (_) => CelBankLanes.unshared,
-        cutFrameCount: frames,
+        conte: whole,
       );
       return plan == null
           ? null
@@ -190,17 +191,36 @@ void main() {
     });
   }
 
-  test('🚨a conte that begins after its cut\'s のりしろ keeps its panels behind '
-      'it', () {
-    final conte = conteOf([4], from: 6);
-    final laid = carries['by itself']!(
-      drawingOf({2: 3}),
-      conte,
-      (start: 2, end: 5),
-      0,
+  test('🚨a conte that begins after its cut\'s のりしろ keeps its panels '
+      'behind it', () {
+    final plan = planDrawingRangeMove(
+      source: drawingOf({2: 3}),
+      target: conteOf([4], from: 6),
+      rangeStartIndex: 2,
+      rangeEndIndexExclusive: 5,
+      frameDelta: 0,
+      sourceBank: CelBankLanes.unshared,
+      landing: const LandingSwapsThem(CelBankLanes.unshared),
+      conte: (start: 6, endExclusive: 6 + frames),
     )!;
-    expect(shown(laid.onto), {6: 'a2×1', 7: 'conte6×3', 10: 'conte10×20'});
-    expect(shown(written(laid.onto, head: 6)).keys, [6, 7, 10]);
+    final onto = plan.targetAfter!;
+    expect(shown(onto), {6: 'a2×1', 7: 'conte6×3', 10: 'conte10×20'});
+    expect(shown(written(onto, head: 6)).keys, [6, 7, 10]);
+  });
+
+  test('🚨a row riding it that holds no block yet takes them where they '
+      'are, to the last frame of that conte', () {
+    final plan = planDrawingRangeMove(
+      source: drawingOf({20: 6, 26: 3}),
+      target: rowOf('rider', LayerKind.storyboard, const {}),
+      rangeStartIndex: 20,
+      rangeEndIndexExclusive: 29,
+      frameDelta: 0,
+      sourceBank: CelBankLanes.unshared,
+      landing: const LandingSwapsThem(CelBankLanes.unshared),
+      conte: (start: 6, endExclusive: 6 + frames),
+    )!;
+    expect(shown(plan.targetAfter!), {20: 'a20×6', 26: 'a26×3'});
   });
 
   test('where the block landed is told of the row as it is left', () {
@@ -212,7 +232,7 @@ void main() {
       frameDelta: 0,
       sourceBank: CelBankLanes.unshared,
       landing: const LandingSwapsThem(CelBankLanes.unshared),
-      cutFrameCount: frames,
+      conte: whole,
     )!;
     expect(plan.destinationStartIndex, 23);
   });
@@ -226,7 +246,7 @@ void main() {
       frameDelta: 0,
       sourceBank: CelBankLanes.unshared,
       landing: const LandingPushesThem(),
-      cutFrameCount: frames,
+      conte: whole,
     )!;
     expect(plan.targetAfter!.timeline, hasLength(31));
   });

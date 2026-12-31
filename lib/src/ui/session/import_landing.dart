@@ -496,7 +496,6 @@ class ImportLanding {
     if (row == null || blocks.isEmpty) {
       return false;
     }
-    final cutFrameCount = _project.activeCutFrameCount;
     final landed = planDrawingRangeMove(
       source: planned,
       target: row,
@@ -507,7 +506,7 @@ class ImportLanding {
       sourceBank: CelBankLanes.unshared,
       // A file put on a row is an insertion, not a move (F-384-Q1).
       landing: const LandingPushesThem(),
-      cutFrameCount: cutFrameCount,
+      conte: _project.activeCutConteFrames,
     )?.targetAfter;
     if (landed == null) {
       return false;

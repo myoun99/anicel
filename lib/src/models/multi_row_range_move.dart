@@ -8,6 +8,7 @@ import 'frame.dart';
 import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
+import 'storyboard_coverage.dart' show ConteFrames;
 import 'timeline_coverage.dart';
 import 'timeline_exposure.dart';
 import 'timeline_repeat.dart' show ghostFreeTimeline;
@@ -48,7 +49,7 @@ class MultiRowRangeMovePlan {
 /// Null when the rigid shift cannot land — any illegal landing voids the
 /// WHOLE move: a source row maps off the lattice, a landing dips below
 /// frame 0, a moved or a returned cel is linked from outside the blocks
-/// that carry it, a row that tiles its cut — [cutFrameCount] long — would
+/// that carry it, a row that tiles its cut — as its [conte] does — would
 /// hold more blocks than it has frames, or the range is not block-snapped on some row.
 ///
 /// [bankOf] answers a row's OTHER lanes — outside the moved set too
@@ -69,7 +70,7 @@ MultiRowRangeMovePlan? planMultiRowRangeMove({
   required CelBankLanes Function(LayerId layerId) bankOf,
   int Function(LayerId layerId) rangeOffsetOf = _whereTheRangeSays,
   CelNamer? namer,
-  int? cutFrameCount,
+  ConteFrames? conte,
 }) {
   if (rowDelta == 0 || rangeEndIndexExclusive <= rangeStartIndex) {
     return null;
@@ -83,7 +84,7 @@ MultiRowRangeMovePlan? planMultiRowRangeMove({
     bankOf: bankOf,
     rangeOffsetOf: rangeOffsetOf,
     namer: namer,
-    cutFrameCount: cutFrameCount,
+    conte: conte,
   );
   if (!planner.gather(sourceLayerIds)) {
     return null;
@@ -111,7 +112,7 @@ class _MultiRowRangeMovePlanner {
     required this.bankOf,
     required this.rangeOffsetOf,
     required this.namer,
-    required this.cutFrameCount,
+    required this.conte,
   }) : indexById = <LayerId, int>{
          for (var i = 0; i < orderedLayers.length; i += 1)
            orderedLayers[i].id: i,
@@ -126,9 +127,9 @@ class _MultiRowRangeMovePlanner {
   final int Function(LayerId layerId) rangeOffsetOf;
   final CelNamer? namer;
 
-  /// How long the cut of these rows is, for the one that tiles it
-  /// ([timelineKeptInside]) — null where they are not one cut's.
-  final int? cutFrameCount;
+  /// The frames the conte of these rows' cut tiles, for the ones that tile
+  /// it too ([timelineKeptInside]) — null where they are no cut's.
+  final ConteFrames? conte;
   final Map<LayerId, int> indexById;
 
   /// Gathered per source row: its selected blocks + travelling cels.
@@ -148,7 +149,7 @@ class _MultiRowRangeMovePlanner {
   final _rows = <int, _RowInHand>{};
 
   _RowInHand _rowAt(int index) =>
-      _rows[index] ??= _RowInHand(orderedLayers[index], cutFrameCount);
+      _rows[index] ??= _RowInHand(orderedLayers[index], conte);
 
   /// Phase 1: each source row's selected blocks + travelling cels,
   /// validating the block-snap and the link-safety of every cel that
@@ -424,13 +425,13 @@ typedef _LandedOn = ({List<TimelineDrawingBlock> blocks, _Lifted cels});
 /// One row of a multi-row move while the rebuild works on it: what it
 /// shows, the cels it owns and the sounds anchored to them.
 class _RowInHand {
-  _RowInHand(this.layer, this.cutFrameCount)
+  _RowInHand(this.layer, this.conte)
     : timeline = ghostFreeTimeline(layer),
       frames = [...layer.frames],
       clips = [...layer.audioClips];
 
   final Layer layer;
-  final int? cutFrameCount;
+  final ConteFrames? conte;
   SplayTreeMap<int, TimelineExposure> timeline;
   List<Frame> frames;
   List<AudioClip> clips;
@@ -476,7 +477,7 @@ class _RowInHand {
     timeline = timelineTakingBack(
       timeline,
       blocks,
-      tiled: tiledFramesOf(layer, cutFrameCount),
+      tiled: tiledFramesOf(layer, conte),
     );
     _own(cels);
   }
@@ -487,7 +488,7 @@ class _RowInHand {
     final inside = timelineKeptInside(
       timeline,
       layer,
-      cutFrameCount: cutFrameCount,
+      conte: conte,
     );
     timeline = inside ?? timeline;
     return inside != null;

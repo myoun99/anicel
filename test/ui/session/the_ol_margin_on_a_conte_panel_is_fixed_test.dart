@@ -243,7 +243,7 @@ void main() {
         frameDelta: -5,
         sourceBank: CelBankLanes.unshared,
         landing: const LandingSwapsThem(CelBankLanes.unshared),
-        cutFrameCount: 48,
+        conte: (start: 12, endExclusive: 60),
       ),
       isNull,
     );

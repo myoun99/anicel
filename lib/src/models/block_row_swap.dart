@@ -6,6 +6,8 @@ import 'block_run_move.dart';
 import 'cel_bank_lanes.dart';
 import 'frame_id.dart';
 import 'layer.dart';
+import 'layer_kind.dart';
+import 'storyboard_coverage.dart' show ConteFrames;
 import 'timeline_coverage.dart';
 import 'timeline_exposure.dart';
 
@@ -139,7 +141,7 @@ Map<T, T> landedOnGoBackTo<T>({
 SplayTreeMap<int, TimelineExposure> timelineTakingBack(
   Map<int, TimelineExposure> row,
   Iterable<TimelineDrawingBlock> returned, {
-  TiledFrames? tiled,
+  ConteFrames? tiled,
 }) {
   var own = [
     for (final block in drawingBlocks(SplayTreeMap.of(row)))
@@ -179,17 +181,20 @@ SplayTreeMap<int, TimelineExposure> timelineTakingBack(
   });
 }
 
-/// The frames a row's blocks tile ([layerCoversWithoutGaps]).
-typedef TiledFrames = ({int start, int endExclusive});
-
-/// The frames [layer] tiles, of a cut [cutFrameCount] frames long — null for
+/// The frames [layer] tiles in the cut whose conte tiles [conte] — null for
 /// a row that tiles none, whose blocks may stand past their cut's end.
-TiledFrames? tiledFramesOf(Layer layer, int? cutFrameCount) {
-  if (cutFrameCount == null || !layerCoversWithoutGaps(layer)) {
+///
+/// ⛔Not read of the row's own first block ([layerBlockFloor]): a row riding
+/// the conte that holds none yet would be told of a cut that begins at 0,
+/// and what landed on it stood as far off as the conte's start.
+ConteFrames? tiledFramesOf(Layer layer, ConteFrames? conte) {
+  if (conte == null || !layerCoversWithoutGaps(layer)) {
     return null;
   }
-  final start = layerBlockFloor(layer);
-  return (start: start, endExclusive: start + cutFrameCount);
+  // An image row covers its cut from the front, のりしろ and all.
+  return layer.kind == LayerKind.storyboard
+      ? conte
+      : (start: 0, endExclusive: conte.endExclusive - conte.start);
 }
 
 /// [timeline], as a move leaves [layer]'s, with every block inside the
@@ -203,9 +208,9 @@ TiledFrames? tiledFramesOf(Layer layer, int? cutFrameCount) {
 SplayTreeMap<int, TimelineExposure>? timelineKeptInside(
   SplayTreeMap<int, TimelineExposure> timeline,
   Layer layer, {
-  required int? cutFrameCount,
+  required ConteFrames? conte,
 }) {
-  final tiled = tiledFramesOf(layer, cutFrameCount);
+  final tiled = tiledFramesOf(layer, conte);
   if (tiled == null) {
     return timeline;
   }

@@ -78,7 +78,7 @@ void main() {
         frameDelta: delta,
         sourceBank: CelBankLanes.unshared,
         landing: const LandingPushesThem(),
-        cutFrameCount: 15,
+        conte: (start: 0, endExclusive: 15),
       );
       final line = move([
         (cutId: const CutId('a'), start: 5, endExclusive: 10),

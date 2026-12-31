@@ -8,6 +8,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/storyboard_coverage.dart' show ConteFrames;
 import 'package:anicel/src/models/timeline_exposure.dart';
 
 import '../helpers/run_edge_fixtures.dart';
@@ -51,7 +52,7 @@ void main() {
     required int blockStartIndex,
     required int frameDelta,
     int? heldAt,
-    int? cutFrameCount,
+    ConteFrames? conte,
     CelBankLanes sourceBank = CelBankLanes.unshared,
     LandingOnBlocks landing = const LandingSwapsThem(CelBankLanes.unshared),
     CelNamer? namer,
@@ -66,7 +67,7 @@ void main() {
     landing: landing,
     namer: namer,
     heldAt: heldAt,
-    cutFrameCount: cutFrameCount,
+    conte: conte,
   );
 
   group('🚨two rows that each have a cel of one name — a row made independent '
@@ -502,7 +503,7 @@ void main() {
           target: layer,
           blockStartIndex: 5,
           frameDelta: 3,
-          cutFrameCount: 9,
+          conte: (start: 0, endExclusive: 9),
         ),
         isNull,
         reason: 'the row already fills the cut: there is nowhere to go',
@@ -523,7 +524,7 @@ void main() {
         target: cel,
         blockStartIndex: 5,
         frameDelta: 3,
-        cutFrameCount: 9,
+        conte: (start: 0, endExclusive: 9),
       );
       expect(past, isNotNull);
       expect(past!.destinationStartIndex, 8);

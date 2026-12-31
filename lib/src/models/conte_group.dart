@@ -77,6 +77,14 @@ bool ridesTheConte(Layer layer, Iterable<Layer> stack) {
 /// (a-storyboard-drag-asks-every-cut-at-every-step, 2026-12-28).
 Layer? storyboardLayerForCut(Cut cut) => conteRowAtSeat(cut, 0);
 
+/// The frames [cut]'s conte tiles: from where it starts (after the のりしろ
+/// an O.L leaves in front, F-227) for as long as the cut is. A row riding it
+/// lives inside them (F-650).
+ConteFrames conteFramesOf(Cut cut) {
+  final start = storyboardConteStart(storyboardLayerForCut(cut)?.timeline);
+  return (start: start, endExclusive: start + cut.duration);
+}
+
 /// [cut]'s PANELS under the coverage rule ([storyboardCoverageCells]), in its
 /// conte's frames — one over the whole cut where it holds no conte.
 ///

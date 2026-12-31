@@ -84,6 +84,10 @@ class StoryboardCoverageCell {
       'StoryboardCoverageCell([$startIndex, $endIndexExclusive), $frameId)';
 }
 
+/// The frames a cut's conte tiles, in the cut's own (`conteFramesOf`) — or a
+/// line of several cuts' contes, laid end to end.
+typedef ConteFrames = ({int start, int endExclusive});
+
 /// Where [timeline]'s conte begins in its cut's own frames: its first real
 /// division.
 ///

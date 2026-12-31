@@ -8,12 +8,13 @@ import 'cel_rekey.dart';
 import 'frame.dart';
 import 'frame_id.dart';
 import 'layer.dart';
+import 'storyboard_coverage.dart' show ConteFrames;
 import 'timeline_coverage.dart';
 import 'timeline_exposure.dart';
 import 'timeline_repeat.dart' show ghostFreeTimeline;
 
-/// Where the axis stops for [layer]'s blocks, given the cut is
-/// [cutFrameCount] frames long — or null when nothing stops them.
+/// Where the axis stops for [layer]'s blocks in the cut whose conte tiles
+/// [conte] — or null when nothing stops them.
 ///
 /// A row that TILES its cut lives inside it (the storyboard's), so its last
 /// block may not slide past the cut's end: coverage would stop making a
@@ -21,11 +22,9 @@ import 'timeline_repeat.dart' show ghostFreeTimeline;
 /// the file. Every other row may sit past the end, which is data the cut
 /// simply does not show.
 ///
-/// Both ends are the CONTE's, in the cut's own frames ([layerBlockFloor]).
-int? _axisEndFor(Layer layer, int? cutFrameCount) =>
-    layerCoversWithoutGaps(layer) && cutFrameCount != null
-    ? layerBlockFloor(layer) + cutFrameCount
-    : null;
+/// Both ends are the CONTE's, in the cut's own frames ([tiledFramesOf]).
+int? _axisEndFor(Layer layer, ConteFrames? conte) =>
+    tiledFramesOf(layer, conte)?.endExclusive;
 
 /// The resolved result of a whole-block move drag (R10-④b): the affected
 /// layers with the block relocated. Same-layer slides carry only
@@ -124,7 +123,7 @@ DrawingBlockMovePlan? planDrawingRangeMove({
   required LandingOnBlocks landing,
   CelNamer? namer,
   int? heldAt,
-  int? cutFrameCount,
+  ConteFrames? conte,
 }) {
   if (rangeEndIndexExclusive <= rangeStartIndex) {
     return null;
@@ -171,7 +170,7 @@ DrawingBlockMovePlan? planDrawingRangeMove({
       frameDelta: frameDelta,
       heldAt: heldAt,
       axisStart: layerBlockFloor(source),
-      axisEndExclusive: _axisEndFor(source, cutFrameCount),
+      axisEndExclusive: _axisEndFor(source, conte),
     );
     if (landed == null) {
       return null;
@@ -233,17 +232,17 @@ DrawingBlockMovePlan? planDrawingRangeMove({
     cels: [for (final frame in returned) frame.id],
   );
   final onto =
-      timelineKeptInside(timeline, target, cutFrameCount: cutFrameCount) ??
+      timelineKeptInside(timeline, target, conte: conte) ??
       // An insertion of more than the cut has frames for loses none of it.
       (landing is LandingPushesThem ? timeline : null);
   final left = timelineKeptInside(
     timelineTakingBack(
       sourceTimeline,
       [for (final block in returnedBlocks) blockCalled(block, returnedNames)],
-      tiled: tiledFramesOf(source, cutFrameCount),
+      tiled: tiledFramesOf(source, conte),
     ),
     source,
-    cutFrameCount: cutFrameCount,
+    conte: conte,
   );
   if (onto == null || left == null) {
     return null;

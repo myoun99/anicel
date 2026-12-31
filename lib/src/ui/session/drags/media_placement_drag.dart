@@ -14,6 +14,7 @@ import '../../../models/layer_kind.dart';
 import '../../../models/media_asset.dart';
 import '../../../models/revise_letters.dart';
 import '../../../models/movie_clock.dart' show ProjectClock;
+import '../../../models/storyboard_coverage.dart' show ConteFrames;
 import '../../../models/timeline_coverage.dart'
     show TimelineDrawingBlock, drawingBlocks;
 import '../../../models/timeline_empty_gaps.dart' show emptyGapsBetween;
@@ -54,6 +55,7 @@ class MediaPlacementDrag {
     required ValueNotifier<TimelineDragPreview?> preview,
     required Layer? Function(LayerId layerId) layerById,
     required int Function() cutFrameCount,
+    required ConteFrames? Function() conteFrames,
     required int Function() drawnFrameCount,
     required MediaAsset? Function(String path) assetFor,
     required AudioPeaks? Function(String path) peaksFor,
@@ -65,6 +67,7 @@ class MediaPlacementDrag {
   }) : _preview = preview,
        _layerById = layerById,
        _cutFrameCount = cutFrameCount,
+       _conteFrames = conteFrames,
        _drawnFrameCount = drawnFrameCount,
        _assetFor = assetFor,
        _peaksFor = peaksFor,
@@ -79,6 +82,7 @@ class MediaPlacementDrag {
   /// Where a row that tiles its cut stops (the conte 尺), and where
   /// hold/repeat ghosts fill to (the DRAWN end, F-227) — two questions.
   final int Function() _cutFrameCount;
+  final ConteFrames? Function() _conteFrames;
   final int Function() _drawnFrameCount;
 
   /// The pool entry for a path — the PROJECT's own lookup
@@ -143,7 +147,7 @@ class MediaPlacementDrag {
       sourceBank: CelBankLanes.unshared,
       // A medium put on a row is an insertion, not a move (F-384-Q1).
       landing: const LandingPushesThem(),
-      cutFrameCount: _cutFrameCount(),
+      conte: _conteFrames(),
     )?.targetAfter;
     if (after == null) {
       return clear();

@@ -437,6 +437,7 @@ class ConteLineRide {
       frameDelta: _lineDelta(delta),
       sourceBank: _bankAt(from),
       landing: LandingSwapsThem(_bankAt(to.seat)),
+      conte: _lines.framesAt(to.seat),
     );
     final targetAfter = plan?.targetAfter;
     if (plan == null || targetAfter == null) {
@@ -495,6 +496,7 @@ class ConteLineRide {
       frameDelta: lineDelta,
       rowDelta: rowDelta,
       bankOf: (line) => _bankAt(trackConteRowOf(line)!.seat),
+      conte: _lines.framesAt(0),
     );
     final laid = plan == null
         ? null
@@ -579,7 +581,6 @@ class ConteLineRide {
     if (lineDelta == 0) {
       return null;
     }
-    final end = _lines.endAt(free.seat);
     final plan = planDrawingRangeMove(
       source: free.line,
       target: free.line,
@@ -589,7 +590,7 @@ class ConteLineRide {
       sourceBank: _bankAt(free.seat),
       landing: const LandingPushesThem(),
       heldAt: held ? _lines.start + _lineFrameAt(_grabFrame) : null,
-      cutFrameCount: end == null ? null : end - layerBlockFloor(free.line),
+      conte: _lines.framesAt(free.seat),
     );
     return plan == null
         ? null
