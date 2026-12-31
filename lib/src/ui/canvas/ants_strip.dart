@@ -57,7 +57,7 @@ final class AntsStrip {
   final List<CanvasPoint> line;
 
   /// The same ants as they lie on a target of the engine's.
-  late final AntsOnTexels onTexels = AntsOnTexels(line);
+  late final AntsOnTexels onTexels = AntsOnTexels(line, width: aPixel);
 
   final List<ui.Vertices> _whole = [];
 

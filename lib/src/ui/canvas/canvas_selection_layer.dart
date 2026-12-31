@@ -1535,10 +1535,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final clock = PictureUpViewScope.maybeOf(context);
-    if (!identical(clock, _clock)) {
-      _clock?.line.isNow(const []);
-      _clock = clock;
+    final before = _clock;
+    _clock = PictureUpViewScope.maybeOf(context);
+    if (!identical(before, _clock)) {
+      before?.line.isNow(const []);
     }
   }
 
@@ -4325,13 +4325,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       // The wall left nothing to change (an 추가 wholly past it).
       return;
     }
-    final wall = widget.pasteboard.rect;
-    final outlines = _marqueeDrag == null
-        ? [
-            for (final copy in _symmetryCopies(drawn))
-              ?OutlineInHand.of(copy, wall),
-          ]
-        : _outlinesBeingDrawn();
+    final outlines = _outlinesLetGoOf(drawn);
     // The change routes through ONE undoable step (R11-⑧: selecting is
     // an undoable action); without a history host it applies directly.
     final commit = widget.onShapeCommitted;
@@ -4380,6 +4374,18 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         return false;
     }
     return true;
+  }
+
+  /// The outlines a hand let go of [drawn] with: the drag's, or a polygon's
+  /// as its close makes it, with every copy the guide makes of it.
+  List<OutlineInHand> _outlinesLetGoOf(CanvasSelectionShape? drawn) {
+    if (_marqueeDrag != null) {
+      return _outlinesBeingDrawn();
+    }
+    final wall = _wall.rect;
+    return [
+      for (final copy in _symmetryCopies(drawn)) ?OutlineInHand.of(copy, wall),
+    ];
   }
 
   /// The outlines on screen not yet landed: the drag's, with every copy the

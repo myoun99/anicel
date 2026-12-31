@@ -26,13 +26,16 @@ typedef LaidOnTexels = ({Float32List turns, List<SquaresMet> squares});
 /// that has another after it stands, and what is past the last of those is
 /// laid at each show.
 final class AntsOnTexels {
-  AntsOnTexels(this.line);
+  AntsOnTexels(this.line, {required this.width});
 
   /// How many points have been laid on texels, by every line.
   static int debugLaid = 0;
 
   /// The line, which may have grown since it was laid.
   final List<CanvasPoint> line;
+
+  /// How wide its strip is, in logical pixels.
+  final double width;
 
   OnTheTarget? _on;
   late StripTurns _strip;
@@ -51,14 +54,13 @@ final class AntsOnTexels {
   static double _reachOf(double half) => StripTurns.miterLimit * half + 1;
 
   /// The first [length] points of the line and [then], the way on from them,
-  /// as a strip [width] logical pixels wide lies [on] a target — [closed]
-  /// where that ends at the line's first point.
+  /// as the strip of them lies [on] a target — [closed] where that ends at
+  /// the line's first point.
   LaidOnTexels laid({
     required int length,
     required List<CanvasPoint> then,
     required bool closed,
     required OnTheTarget on,
-    required double width,
   }) {
     // Half a texel past its edge, for the edge to cover a texel in part.
     final half = width * on.scale / 2 + 0.5;
