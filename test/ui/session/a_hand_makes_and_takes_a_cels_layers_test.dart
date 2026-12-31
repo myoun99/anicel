@@ -289,10 +289,11 @@ void main() {
     expect(stood(), 2, reason: 'none under it: the lowest left');
   });
 
-  test('a layer picked in a cel the hand has not come to is a turn, and '
-      'picked again none', () {
+  test('another layer picked in a cel beside the one stood on is a turn, '
+      'and the same one again none', () {
     final other = session.layerById(row)!.frames.last;
     expect(other.id, isNot(cel), reason: '⛔premise');
+    session.celLayers.add(row, other.id);
     final standing = session.standingCelLayers;
     final turns = standing.turns.value;
     standing.pick(other.id, 1);

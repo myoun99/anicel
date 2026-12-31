@@ -49,16 +49,22 @@ void main() {
     expectCountsMatchLedger(
       linesWriting(
         RegExp(r'\bframes:'),
-        holds: (code) =>
-            code.contains('.updateLayer(') || code.contains(' updateLayer('),
+        // The repository's write of a row, and those of the project it goes
+        // through.
+        holds: RegExp(r'\bupdateLayers?(Anywhere)?\(').hasMatch,
       ),
       const {
+        // Every linked row's at once: a new cut's fresh panel joins the bank
+        // of each, and its undo hands back what each held.
+        'lib/src/services/commands/create_linked_cut_command.dart': 3,
         // The pictures of a file let go of, cel by cel, as the row stands.
         'lib/src/services/commands/rasterize_layer_reference_command.dart': 2,
         // Every linked row's at once, each worked out for itself.
         'lib/src/services/commands/update_layer_kind_command.dart': 1,
         // The repository's own, on the row as it stands.
         'lib/src/services/project_repository.dart': 1,
+        // One cel by its name, in each row that shows it.
+        'lib/src/services/project_tree_editor.dart': 1,
       },
       grew:
           'a row\'s cels are written beside the one door: hand its before '
