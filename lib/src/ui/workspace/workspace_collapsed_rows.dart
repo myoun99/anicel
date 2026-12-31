@@ -12,18 +12,62 @@ class _WorkspaceCollapsedRows {
 
   final _EditorWorkspaceState _state;
 
-  /// The collapsed row over the artwork — only for the tabs that HAVE a row
-  /// to show. A collapsed conte or viewer says nothing here, which is the
-  /// same answer its zero [EditorPanelTab.collapsedExtent] gives inside.
+  /// The panel whose row [dockId] lays over the artwork: the one in front of
+  /// it, while the dock is folded and that panel HAS a row — the timeline and
+  /// the conte. A folded viewer says nothing here, which is the same answer
+  /// its zero [EditorPanelTab.collapsedExtent] gives inside.
+  ///
+  /// 🗣️F-771 (유저 2027-01-01): 「타임라인패널 지금 아래있을때만 접었을때
+  /// 오버레이 보이는데, 법 통일해서 다른곳에 있어도 접히면 오버레이 보이도록」
+  /// — asked of a dock, whichever it is. ↩️It was asked of the region alone.
+  String? _rowPanelOf(String dockId) {
+    if (!_state._isFolded(dockId)) {
+      return null;
+    }
+    final tabId = _state._layout.activeTabIn(dockId);
+    return tabId == EditorWorkspace.timelineTabId ||
+            tabId == EditorWorkspace.storyboardTabId
+        ? tabId
+        : null;
+  }
+
+  /// Whether [tabId]'s row is on screen, wherever its panel is folded.
+  bool showsRowOf(String tabId) {
+    final at = _state._layout.locateTab(tabId)?.dockId;
+    return at != null &&
+        _rowPanelOf(at) == tabId &&
+        _state._rail.dockShows(at);
+  }
+
+  /// How much [dockId]'s row takes beside it — 0 where it lays none.
+  ///
+  /// ⚠️Every consumer of the fold's height reads THIS — the row itself, the
+  /// space the region reserves above the canvas, what stands under a rail's
+  /// group, and the floor inset. That was already the intent (「그래야
+  /// 수정했을때 아무것도 안고치고 반영되니까」); it just had a constant to read
+  /// instead of a row.
+  double rowExtentOf(String dockId) => switch (_rowPanelOf(dockId)) {
+    EditorWorkspace.timelineTabId => _layerRowHeight(),
+    EditorWorkspace.storyboardTabId => _trackRowHeight(),
+    _ => 0,
+  };
+
+  /// [dockId]'s row over the artwork, nothing where it lays none.
   ///
   /// It reads the FLIP HUD's snapshot on purpose (see [CollapsedRowOverlay]):
   /// one description of "where am I", built from the rows the timeline is
   /// displaying, so the thing that moves the cursor and the thing that draws
   /// it cannot disagree.
-  Widget collapsedRowOverlay() {
-    final tabId = _state._layout.activeTabIn(EditorWorkspace.bottomGroupId);
-    if (tabId != EditorWorkspace.timelineTabId &&
-        tabId != EditorWorkspace.storyboardTabId) {
+  ///
+  /// D15 (유저 2026-08-21: 「트랙이 보여야 하는데 프레임이 보임 … 심지어
+  /// 수정 전 구버전 간편오버레이가 보임」). Both symptoms were one cause and
+  /// it was not a copy: this let either tab through and then built the
+  /// timeline's row unconditionally, so a folded storyboard showed the
+  /// timeline's — unfamiliar, and rightly reported as "an old version".
+  /// There was no storyboard branch at all.
+  Widget rowOf(String dockId) {
+    final tabId = _rowPanelOf(dockId);
+    if (tabId == null) {
       return const SizedBox.shrink();
     }
     // Keyed by the project, like every panel ([_WorkspaceTabs.tabFor]): the
@@ -33,25 +77,15 @@ class _WorkspaceCollapsedRows {
       key: ObjectKey(_state.widget.session),
       child: ListenableBuilder(
         listenable: _collapsedRowStructure,
-        builder: (context, _) => _collapsedRow(),
+        builder: (context, _) => tabId == EditorWorkspace.storyboardTabId
+            ? _collapsedTrackRow()
+            : _collapsedLayerRow(),
       ),
     );
   }
 
-  /// Whether the folded row is the STORYBOARD's — its track row rather
-  /// than the timeline's layer row.
-  ///
-  /// D15 (유저 2026-08-21: 「트랙이 보여야 하는데 프레임이 보임 … 심지어
-  /// 수정 전 구버전 간편오버레이가 보임」). Both symptoms were one cause and
-  /// it was not a copy: `collapsedRowOverlay` let either tab through and
-  /// then built the timeline's row unconditionally, so a folded storyboard
-  /// showed the timeline's — unfamiliar, and rightly reported as "an old
-  /// version". There was no storyboard branch at all.
-  bool get _collapsedRowIsStoryboard =>
-      _state._layout.activeTabIn(EditorWorkspace.bottomGroupId) ==
-      EditorWorkspace.storyboardTabId;
-
-  /// THE folded row's height — the height of the row it is showing.
+  /// The folded storyboard's height — the height of the row it is showing,
+  /// as the folded timeline's is ([_layerRowHeight]).
   ///
   /// 유저 확정 (2026-08-21): 「간편오버레이 높이도 해당 행 높이에따라서 맞춤.
   /// 이 높이 맞추는건 타임라인의 간편오버레이든 동일하게」 — one law, both
@@ -59,11 +93,10 @@ class _WorkspaceCollapsedRows {
   /// ([StoryboardPanel.trackLaneHeight], D15 ④); a timeline row asks the
   /// timeline's own per-row rule, which answers one number today and stays
   /// the place to change if it ever answers two.
-  ///
-  /// ⚠️Every consumer of the fold's height reads THIS — the row itself, the
-  /// space the region reserves above the canvas, and the floor inset. That
-  /// was already the intent (「그래야 수정했을때 아무것도 안고치고
-  /// 반영되니까」); it just had a constant to read instead of a row.
+  double _trackRowHeight() =>
+      _state._foldedStoryboard.row()?.height ??
+      _state._storyboardLaneHeight(_state.context);
+
   /// ⚠️The timeline half is the row height the panel builds its metrics
   /// from ([timelineLayerRowHeightIn] — a row grows with its words under the
   /// OS text size), because that is what [timelineDisplayRowExtent] answers
@@ -71,12 +104,9 @@ class _WorkspaceCollapsedRows {
   /// (I-187: [timelineBigRowRows] of it while the row stands big —
   /// [TimelineGridMetrics.layerRowExtent]), and this line follows it there;
   /// the storyboard's half reads its rail's table, which follows its rows.
-  double collapsedRowHeight() => _collapsedRowIsStoryboard
-      ? _state._foldedStoryboard.row()?.height ??
-            _state._storyboardLaneHeight(_state.context)
-      : TimelineGridMetrics(
-          layerRowHeight: timelineLayerRowHeightIn(_state.context),
-        ).layerRowExtent(big: _foldedTimelineRowIsBig());
+  double _layerRowHeight() => TimelineGridMetrics(
+    layerRowHeight: timelineLayerRowHeightIn(_state.context),
+  ).layerRowExtent(big: _foldedTimelineRowIsBig());
 
   /// Whether the timeline row the fold shows stands BIG (I-187) — a layer
   /// row, as the panel reads it (`RailView.bigRowIds`); a lane never does.
@@ -89,16 +119,13 @@ class _WorkspaceCollapsedRows {
     };
   }
 
-  Widget _collapsedRow() {
-    if (_collapsedRowIsStoryboard) {
-      return _collapsedTrackRow();
-    }
+  Widget _collapsedLayerRow() {
     final rail = _state._railExtents[LayerRailId.timeline];
     final snapshot = _state._flipHud.flipHudSnapshot(FlipHudAxis.frame);
     final rowBuilder = _collapsedFrameRowBuilder();
     final cursors = _state.widget.session.playheadCursors;
     final overlay = CollapsedRowOverlay(
-      height: collapsedRowHeight(),
+      height: _layerRowHeight(),
       snapshot: snapshot,
       // 유저 확정: 레일 폭은 가로 스플리터를 그대로 따라간다 — the same
       // stored window the panel's own rail lays out against, so narrowing
@@ -196,7 +223,7 @@ class _WorkspaceCollapsedRows {
         ? null
         : session.trackOwningCut(entries.first.cutId);
     final pixelsPerFrame = _state._storyboardPixelsPerFrame.value;
-    final height = collapsedRowHeight();
+    final height = _trackRowHeight();
     return CollapsedRowOverlay(
       height: height,
       // The TRACK snapshot — the same one the flip window shows on this
@@ -406,7 +433,7 @@ class _WorkspaceCollapsedRows {
       railColumns: railColumns,
       frameCellWidth: _state._timelinePixelsPerFrame.value,
       // The ONE row's height; a big row stands [timelineBigRowRows] of it
-      // ([collapsedRowHeight]), as in the panel.
+      // ([_layerRowHeight]), as in the panel.
       layerRowHeight: timelineLayerRowHeightIn(_state.context),
       verticalScrollbarWidth:
           TimelineGridMetrics.defaults.verticalScrollbarWidth,
@@ -563,7 +590,7 @@ class _WorkspaceCollapsedRows {
             cutId: session.activeCutId,
             cutEdges: session.trackSe.cutEdges,
             geometry: geometry,
-            crossAxisExtent: collapsedRowHeight(),
+            crossAxisExtent: _layerRowHeight(),
             // A big row's blocks show their cels, as the open grid's and
             // the rail beside them do — the one rule.
             pictures: timelineBlockPicturesOf(displayRow, _state._rowPictures),
@@ -596,7 +623,7 @@ class _WorkspaceCollapsedRows {
         TimelineCursorLayer(
           frameCursor: session.playheadCursors.cutFrame,
           rows: [displayRow],
-          edges: TimelineRowEdges.uniform(1, collapsedRowHeight()),
+          edges: TimelineRowEdges.uniform(1, _layerRowHeight()),
           // The one row here IS the row stood on.
           activeLayer: AlwaysStoppedAnimation<LayerId?>(layer.id),
           currentRow: session.standing.currentRowListenable,
@@ -604,7 +631,7 @@ class _WorkspaceCollapsedRows {
           frameEndIndexExclusive: geometry.value.frameEndIndexExclusive,
           leadingFrameSpacerWidth: 0,
           metrics: metrics,
-          crossAxisExtent: collapsedRowHeight(),
+          crossAxisExtent: _layerRowHeight(),
         ),
       ],
     );
