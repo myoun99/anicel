@@ -59,7 +59,7 @@ class _Harness extends StatelessWidget {
           EditorPanelTab(
             id: id,
             label: id.toUpperCase(),
-            icon: _icons[id]!,
+            icon: Icon(_icons[id]),
             locked: lockedTabIds.contains(id),
             builder: (context) => Text('content-$id'),
           ),

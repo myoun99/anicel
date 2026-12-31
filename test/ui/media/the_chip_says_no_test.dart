@@ -35,7 +35,10 @@ void main() {
           body: Center(
             child: AnsweredDragChip(
               items: () => [
-                (icon: mediaAssetKindIcon(MediaAssetKind.audio), label: 'door_close.mp3'),
+                (
+                  icon: Icon(mediaAssetKindIcon(MediaAssetKind.audio)),
+                  label: 'door_close.mp3',
+                ),
               ],
               verdict: verdict,
             ),
