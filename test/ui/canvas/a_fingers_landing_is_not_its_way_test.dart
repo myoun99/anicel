@@ -69,6 +69,8 @@ void main() {
       ('that turns back as it lands', _turnsBack),
       // Told at 58 ms: its first samples catch up with it.
       ('told late', _toldLate),
+      // Told at 50 ms, past the hand and back: no corner of the hand's.
+      ('told late and past the hand', _toldPast),
       // An axis stands still to the twelfth sample past the landing.
       (
         'that turns back slowly',
@@ -353,6 +355,29 @@ void main() {
         ),
         everyElement(lessThan(1e-6)),
       );
+    },
+    variant: ios,
+  );
+
+  testWidgets(
+    'a finger that lifts before its arc\'s end is known goes to where the '
+    'phone had caught up with it, not to where it was told past it',
+    (tester) async {
+      final (:hand, :times) = (hand: _toldPast.hand, times: _toldPast.times);
+      // The press, two that catch up, the one past the hand, and it is back.
+      final past = _canvas(hand[3]);
+      for (final given in [6, 7, 8]) {
+        final drawn = await fingerAlong(
+          tester,
+          hand.take(given).toList(),
+          times: times.take(given).toList(),
+        );
+        expect(
+          _offTheLine(past, _centres(drawn.committed)),
+          greaterThan(2),
+          reason: '$given samples',
+        );
+      }
     },
     variant: ios,
   );
@@ -774,6 +799,15 @@ const MadeFinger _toldLate = MadeFinger(
   radius: 90,
   pace: 6,
   rests: 10,
+);
+
+/// One the phone tells past the hand as it catches up with it, and back.
+const MadeFinger _toldPast = MadeFinger(
+  from: 55,
+  radius: 70,
+  pace: 6,
+  rests: 8,
+  passes: 0.3,
 );
 
 /// One whose axes both go on when its arc has been carried far enough.
