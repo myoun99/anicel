@@ -13,7 +13,8 @@ import '../theme/text_on_ground.dart' show textOnColor;
 import 'head_ring.dart' show headRingLaid, paintHeadRing;
 import 'inbetween_mark_painter.dart';
 import 'layer_label_controls.dart' show layerKindIcon;
-import 'layer_rail_window.dart' show LayerRailExtent, LayerRailWindow;
+import 'layer_rail_window.dart'
+    show LayerRailExtent, LayerRailWindow, layerRailAvailableExtent;
 import 'timeline_beat_lines.dart';
 import 'timeline_edge_auto_pan.dart'
     show KeptStep, pageKeptAxis, revealKeptAxis, scrollableIsShown;
@@ -403,12 +404,18 @@ class _CollapsedRowOverlayState extends State<CollapsedRowOverlay> {
                   // extent of null means NATURAL, and only the window widget
                   // knows that. `availableExtent` carries over the clamp the
                   // `min()` was doing, which is what keeps a narrowed region
-                  // from overflowing.
+                  // from overflowing — the open grid's own, so in a dock as
+                  // narrow as a side's the frames keep their two cells here
+                  // too (F-771).
                   LayerRailWindow(
                     axis: Axis.horizontal,
                     rail: widget.rail ?? (_ownedRail ??= LayerRailExtent()),
                     naturalExtent: widget.naturalRailWidth,
-                    availableExtent: constraints.maxWidth,
+                    availableExtent: layerRailAvailableExtent(
+                      constraints,
+                      railAxis: Axis.horizontal,
+                      scrollbarLaneExtent: timelineVerticalScrollbarWidth,
+                    ),
                     child: _haloed(
                       context,
                       // A layer row is the REAL row, chromeless. A property
