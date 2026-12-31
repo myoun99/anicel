@@ -705,6 +705,9 @@ void main() {
       await aStep(tester, overlay, TileCoord(x: 0, y: 0));
       expect(store.asked, hasLength(1), reason: '⛔premise: on its way');
       final before = await shotOf(tester, screen);
+      // Taken back: with ink in hand no picture takes the place of the one it
+      // is in.
+      overlay.reset();
       await handAnew(inAFolder([another()]));
       expect(
         await settleAsync(
@@ -1250,6 +1253,79 @@ void main() {
       isEmpty,
       reason: 'the row without it, as it was',
     );
+  });
+
+  // 🗣️I-132-Q34 a (유저 2026-10-30): 「결과가 올 때까지 그 프레임의 직전 완성
+  // 그림에 머문다」 — a result finished meanwhile is that picture.
+  testWidgets('🎯a value of an effect on the pen\'s row, dragged: each run is '
+      'seen as it ends, one at a time, and the last is the value\'s', (
+    tester,
+  ) async {
+    final screen = GlobalKey();
+    final answers = <Completer<void>>[];
+    var held = false;
+    List<CompositeNode<CanvasStackRow>> at(int by) => [
+      CompositeLeaf(
+        CanvasActiveLayerRow(
+          opacity: 1,
+          frameKey: key,
+          effects: [
+            aPlugin(
+              ShiftingFxPlugin(
+                by: by,
+                answersOnce: () => held
+                    ? (answers..add(Completer<void>())).last.future
+                    : Future.value(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
+    final (:picture, overlay: _, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      at(12),
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await lendBothClocks(tester, rounds: 8);
+    final theLast = await shotOf(tester, screen);
+
+    await handAnew(at(1));
+    await lendBothClocks(tester, rounds: 8);
+    held = true;
+    var shown = await shotOf(tester, screen);
+    for (var by = 2; by < 12; by += 1) {
+      await handAnew(at(by));
+      await lendBothClocks(tester, rounds: 4);
+      expect(
+        differences(shown, await shotOf(tester, screen)),
+        isEmpty,
+        reason: 'the value $by: none ended',
+      );
+      expect(answers, hasLength(by ~/ 2), reason: 'one run at a time');
+      // One ends every other value, the frame at a value past it by then.
+      if (by.isOdd) {
+        answers.last.complete();
+        await lendBothClocks(tester, rounds: 8);
+        final now = await shotOf(tester, screen);
+        expect(
+          differences(shown, now),
+          isNotEmpty,
+          reason: 'the value $by: one ended',
+        );
+        shown = now;
+      }
+    }
+    held = false;
+    await handAnew(at(12));
+    answers.last.complete();
+    await lendBothClocks(tester, rounds: 8);
+    expect(differences(theLast, await shotOf(tester, screen)), isEmpty);
   });
 
   // 🚨What a pen drew while the picture of the row that wears the effect was
