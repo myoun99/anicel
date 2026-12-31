@@ -238,7 +238,7 @@ class BrushFrameEditingCoordinator {
     final current = session.canvasState.currentSurface;
     final baked = frameStore.bakedSurfaceOrNull(key);
     if (baked != null) {
-      return !identical(baked, current) && _standsAt(baked.canvasSize);
+      return !identical(baked, current);
     }
     if (current.holdsNothing) {
       return current.pasteboardReach != frameStore.pasteboardReach;
@@ -269,13 +269,10 @@ class BrushFrameEditingCoordinator {
       rethrow;
     }
     _unread.read(frameStore.canonicalKeyOf(key));
-    if (baked == null || !_standsAt(baked.canvasSize)) {
+    if (baked == null) {
       return sessionStore.reset(key);
     }
-    final seeded = _sessionAfresh(
-      key,
-      resizeBitmapSurfaceCanvas(baked, sessionStore.canvasSize),
-    );
+    final seeded = _sessionAfresh(key, baked);
     _donateSessionSurfaceToDisplayCache(key, seeded);
     return seeded;
   }
@@ -285,21 +282,28 @@ class BrushFrameEditingCoordinator {
   /// ([restoreSurfaceSnapshot]) and a told tidy ([takeToldTidied]) each
   /// make of it. ↩️Each wrote the reset and the update itself till the
   /// third (2026-11-24, ③-1).
+  ///
+  /// 🚨A CEL STANDS ON ITS OWN CUT'S PAPER, whatever one the canvas is at —
+  /// but where this coordinator lays its cels on the canvas
+  /// ([_laysCelsOnItsCanvas]). The canvas follows the cut with the frame its
+  /// host is built in, and two undos can come before that frame: the second
+  /// is of a cel of the other cut. ↩️Such a cel read as an EMPTY one, and a
+  /// picture put back on it was not taken: a trade of two pictures undone
+  /// there lost both, and a stroke's undo left the stroke (2026-12-31, card
+  /// inner-layers-are-proven-from-every-side ② — 1.0.1's too).
   BrushEditSessionState _sessionAfresh(
     BrushFrameKey key,
     BitmapSurface surface,
   ) => sessionStore.update(
     key,
-    sessionStore
-        .reset(key)
-        .copyWith(canvasState: CanvasSurfaceState(currentSurface: surface)),
+    sessionStore.reset(key).copyWith(
+      canvasState: CanvasSurfaceState(
+        currentSurface: _laysCelsOnItsCanvas
+            ? resizeBitmapSurfaceCanvas(surface, sessionStore.canvasSize)
+            : surface,
+      ),
+    ),
   );
-
-  /// Whether a session stands on a picture of [size]: one at the canvas's
-  /// size, or of any size where this coordinator lays its cels on the
-  /// canvas ([_laysCelsOnItsCanvas]).
-  bool _standsAt(CanvasSize size) =>
-      _laysCelsOnItsCanvas || size == sessionStore.canvasSize;
 
   /// Donates the session's post-edit surface to the store's display cache.
   ///
@@ -540,14 +544,6 @@ class BrushFrameEditingCoordinator {
     BitmapSurface surface, {
     CacheInvalidationSink? cacheInvalidationSink,
   }) {
-    assert(
-      surface.canvasSize == sessionStore.canvasSize,
-      'surface snapshot size ${surface.canvasSize} != session canvas '
-      '${sessionStore.canvasSize} — undo order must unwind resizes first',
-    );
-    if (surface.canvasSize != sessionStore.canvasSize) {
-      return;
-    }
     refuseAWriteTo(key);
     _restore(key, _sessionAfresh(key, surface), cacheInvalidationSink);
   }
@@ -633,6 +629,12 @@ class BrushFrameEditingCoordinator {
 /// on nothing — 🗣️유저 (card an-edit-can-start-from-an-empty-cel-when-its-
 /// room-file-misses-a-read, -Q2), each an edit of the cel from then on.
 extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
+  /// Whether the canvas's cel can take a picture of [size] brought from
+  /// elsewhere: one at the canvas's size, or of any where this coordinator
+  /// lays its cels on the canvas ([_laysCelsOnItsCanvas]).
+  bool _standsAt(CanvasSize size) =>
+      _laysCelsOnItsCanvas || size == sessionStore.canvasSize;
+
   /// 다시 읽기 (-Q2): [key]'s cel whose picture would not read
   /// ([CelUnreadableNow]) read again — tried as a file held this moment is
   /// ([BrushFrameStore.readAgain]) — and its session seeded of what it
@@ -706,10 +708,7 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
     }
     _takenAs(
       key,
-      _sessionAfresh(
-        key,
-        resizeBitmapSurfaceCanvas(read.picture, sessionStore.canvasSize),
-      ),
+      _sessionAfresh(key, read.picture),
       cacheInvalidationSink,
     );
     if (!read.asSaved) {
