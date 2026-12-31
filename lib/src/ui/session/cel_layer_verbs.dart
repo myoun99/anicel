@@ -12,6 +12,7 @@ import '../../models/layer_id.dart';
 import '../../services/import/raster_cel_import.dart' show bakeCelSurface;
 import '../../services/commands/update_layer_timeline_command.dart';
 import '../../services/project_lookup.dart' show requireLayerAnywhere;
+import '../timeline/timeline_cell_exposure_state.dart' show timelineOwnCelAt;
 import '../timeline/timeline_drag_preview.dart';
 import 'render_caches.dart';
 import 'session_roles.dart';
@@ -274,6 +275,33 @@ class CelLayerVerbs {
     if (writeRow(row, {cel: layers}, description)) {
       _changes.notifyChanged();
     }
+  }
+
+  /// [held], asked again once its row's file is taken apart into drawings:
+  /// a movie's one cel becomes one a picture of it, and the hand is then on
+  /// the layer drawn in the one that stands where [held] was seen — under
+  /// the playhead at [here], or where it is first shown.
+  CelNodeHeld? Function() heldPastItsFile(
+    CelNodeHeld held, {
+    required int here,
+  }) {
+    final before = _rowOf(held.row);
+    final seenAt = timelineOwnCelAt(before, here)?.id == held.cel
+        ? here
+        : before.timeline.entries
+              .where((block) => block.value.frameId == held.cel)
+              .firstOrNull
+              ?.key;
+    return () {
+      final row = _rowOf(held.row);
+      if (row.frameById(held.cel) != null || seenAt == null) {
+        return held;
+      }
+      return switch (timelineOwnCelAt(row, seenAt)) {
+        final cel? => (row: row.id, cel: cel.id, at: const [0]),
+        null => null,
+      };
+    };
   }
 
   /// [row]'s cels holding what [layers] gives each, one undo step of them

@@ -2,6 +2,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -97,6 +98,49 @@ void main() {
 
     session.celLayers.add(row, cel);
     expect(held().layers.layers.last.number, 2);
+  });
+
+  // 상담 2027-01-01: a movie row's one cel is one a picture once rasterized,
+  // and a layer of it copied then copied nothing, with no word.
+  test('🎯a layer held in a cel its file was taken apart from is the one '
+      'drawn where it was seen: under the playhead, or where it first is', () {
+    final verbs = session.celLayers;
+    final whole = (row: row, cel: cel, at: const [0]);
+    final under = verbs.heldPastItsFile(whole, here: 2);
+    final elsewhere = verbs.heldPastItsFile(whole, here: 9);
+    expect(under(), whole, reason: 'it is there yet');
+
+    final before = session.layerById(row)!;
+    session.repository.replaceLayer(
+      layer: before.copyWith(
+        frames: [
+          for (final frame in before.frames)
+            if (frame.id != cel) frame,
+          for (var at = 0; at < 4; at += 1)
+            Frame(id: FrameId('picture $at'), duration: 1),
+        ],
+        timeline: {
+          ...before.timeline,
+          for (var at = 0; at < 4; at += 1)
+            at: TimelineExposure.drawing(FrameId('picture $at'), length: 1),
+        },
+      ),
+    );
+
+    expect(
+      under(),
+      (row: row, cel: const FrameId('picture 2'), at: const [0]),
+    );
+    expect(elsewhere()?.cel, const FrameId('picture 0'));
+    verbs.duplicate(under()!, nameOf: (node) => node.name);
+    expect(
+      session
+          .layerById(row)!
+          .frameById(const FrameId('picture 2'))!
+          .layers
+          .layers,
+      hasLength(2),
+    );
   });
 
   test('one taken out hands the hand on to the one right under it, and to '

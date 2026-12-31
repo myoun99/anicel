@@ -211,18 +211,20 @@ List<PanelFlyoutEntry> innerLayerEntries(
       keyValue: 'inner-layer-duplicate',
       label: editorActionLabel(EditorActionIds.editDuplicate),
       icon: editorActionIcon(EditorActionIds.editDuplicate),
-      onSelected: () => unawaited(
-        _onceDrawnOn(
-          context,
-          session,
-          held.row,
-          () => verbs.duplicate(
-            held,
-            // Named as it is; one nobody named is by its new number.
-            nameOf: (node) => node.name,
-          ),
-        ),
-      ),
+      onSelected: () {
+        final now = verbs.heldPastItsFile(
+          held,
+          here: session.playheadCursors.cutFrame.value,
+        );
+        unawaited(
+          _onceDrawnOn(context, session, held.row, () {
+            if (now() case final held?) {
+              // Named as it is; one nobody named is by its new number.
+              verbs.duplicate(held, nameOf: (node) => node.name);
+            }
+          }),
+        );
+      },
     ),
     PanelFlyoutItem(
       keyValue: 'inner-layer-merge-down',
