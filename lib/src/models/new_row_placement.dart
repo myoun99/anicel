@@ -35,8 +35,8 @@ import 'layer_sections.dart' show sectionPlaceIn;
 ) {
   var index = insertAt.clamp(0, stack.length);
   if (index > 0 && index < stack.length) {
-    final base = _attachGroupOf(stack[index - 1], stack);
-    if (base == _attachGroupOf(stack[index], stack)) {
+    final base = attachGroupOf(stack[index - 1], stack);
+    if (base == attachGroupOf(stack[index], stack)) {
       index = attachedGroupEndIndex(base, stack);
     }
   }
@@ -96,7 +96,7 @@ import 'layer_sections.dart' show sectionPlaceIn;
 /// The attach group [layer] belongs to, named by its base: a rider names
 /// the base it rides, an organizer folder the base it organizes, and any
 /// other row its own group.
-LayerId _attachGroupOf(Layer layer, List<Layer> stack) =>
+LayerId attachGroupOf(Layer layer, List<Layer> stack) =>
     layer.attachedToLayerId ?? attachOrganizerBaseOf(layer, stack) ?? layer.id;
 
 /// Where a row put down above [row] goes in [stack] as it stands NOW: the
@@ -147,7 +147,7 @@ int seatUnderBlock(
   final down = block.down.toSet();
   for (var index = 0; index < stack.length; index += 1) {
     final row = stack[index];
-    if (down.contains(_attachGroupOf(row, stack)) &&
+    if (down.contains(attachGroupOf(row, stack)) &&
         placeOf(row.kind, row.folderId) == place) {
       return index;
     }

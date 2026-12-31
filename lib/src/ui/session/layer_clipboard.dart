@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../../models/attached_layer_mount.dart';
 import '../../models/attached_layer_resolve.dart';
 import '../../models/bitmap_surface.dart';
@@ -6,7 +8,8 @@ import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../models/new_row_placement.dart' show seatUnderBlock;
+import '../../models/new_row_placement.dart'
+    show attachGroupOf, seatUnderBlock;
 import '../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../services/brush_frame_store.dart' show CopiedPicture;
 import '../../services/clipboard/layer_copy_payload.dart';
@@ -399,26 +402,42 @@ class LayerClipboard implements BringsMedia {
         }
       }
       // An attach row names the base it rides, so it comes after it: into
-      // the block from the top, for an organizer stands over the rows it
+      // its group from the top, for an organizer stands over the rows it
       // holds, each row right under the one it stood under.
-      // An S row rides nothing and stands in no cut's stack.
-      final inTheCut = [
-        for (final one in pasted)
-          if (!one.row.payload.kind.isTrackOwned) one.landed,
-      ];
-      if (inTheCut.isEmpty) {
-        return;
-      }
-      int seatOf(PastedLayer landed) => _project.requireActiveCut.layers
-          .indexWhere((layer) => layer.id == landed.layerId);
-      var seat = seatOf(inTheCut.first) + 1;
+      //
+      // ↩️Under whatever row it stood under, of its group or not: copied
+      // with a direction row, which stands in the section over the
+      // drawings, an attach row came down under that one — apart from its
+      // base, with the cut's other drawing rows between (12-31).
+      //
+      // ⛔Over ALL of its group put down so far, and not at the end of the
+      // group's run: a folder that files its rows and rides nothing itself
+      // — what the conte's structure gives a cut — has landed with none in
+      // it yet, and is of no group till they come. The top row went under
+      // it, and the conte's two rows traded pictures (01-01).
+      final sources = [for (final row in copy.rows) row.source];
+      final groups = {
+        for (final row in sources) row.id: attachGroupOf(row, sources),
+      };
+      List<Layer> stack() => _project.requireActiveCut.layers;
+      int seatOf(PastedLayer landed) =>
+          stack().indexWhere((layer) => layer.id == landed.layerId);
+      LayerId? above;
       for (final row in copy.rows.reversed) {
         if (rides(row)) {
-          land(row, seat);
-        } else if (landedAs[row.sourceId] case final landed?
-            when !row.payload.kind.isTrackOwned) {
-          seat = seatOf(landed);
+          final base = row.riding!.attachedToLayerId;
+          land(
+            row,
+            groups[above] == base
+                ? seatOf(landedAs[above]!)
+                : 1 +
+                      [
+                        for (final MapEntry(:key, :value) in landedAs.entries)
+                          if (groups[key] == base) seatOf(value),
+                      ].reduce(max),
+          );
         }
+        above = row.sourceId;
       }
     });
     // A gap's rows are S rows, which show nothing to carry ([_copyOf]).
