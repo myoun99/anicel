@@ -87,9 +87,10 @@ void main() {
         promotedTiles: const [],
         end: CanvasPoint(x: 4, y: 4),
       ),
+      step: null,
     );
 
-    final held = slot.stroke!;
+    final held = slot.heldOn(null).single.stroke;
     expect(held.end, CanvasPoint(x: 4, y: 4), reason: 'I-119');
     expect(held.sourceDabs, hasLength(1));
     expect(identical(held.strokePixels, pixels), isTrue);
@@ -98,6 +99,41 @@ void main() {
     expect(held.strokeOpacity, 0.5);
     expect(held.promotedBase, isNull, reason: '⛔떠난 셀의 그림을 붙잡지 않는다');
     expect(held.promotedTiles, isNull);
+  });
+
+  test('🎯what landed in one step is held whole, in its order — and nothing '
+      'of another', () {
+    final slot = LastStrokeSlot();
+    addTearDown(slot.dispose);
+    final sheet = _Sheet();
+    void drawn(double x, Object? step, {LaysAStrokeAgain? on, String? box}) =>
+        slot.hold(
+          BrushStrokeCommitData(sourceDabs: [dab(x: x)]),
+          step: step,
+          sheet: on,
+          box: box,
+        );
+    List<(String?, double)> held(LaysAStrokeAgain? sheet) => [
+      for (final (:box, :stroke) in slot.heldOn(sheet))
+        (box, stroke.sourceDabs.single.center.x),
+    ];
+    final (one, next) = (Object(), Object());
+
+    drawn(1, null);
+    drawn(2, null);
+    expect(held(null), [(null, 2.0)], reason: 'each a step of its own');
+    drawn(3, one);
+    drawn(4, one);
+    expect(held(null), [(null, 3.0), (null, 4.0)]);
+    drawn(5, next);
+    expect(held(null), [(null, 5.0)]);
+
+    drawn(6, next, on: sheet, box: 'a');
+    expect(held(null), isEmpty, reason: 'drawn on the sheet last');
+    drawn(7, next, on: sheet, box: 'b');
+    expect(held(sheet), [('a', 6.0), ('b', 7.0)]);
+    drawn(8, next);
+    expect((held(sheet), held(null)), (isEmpty, [(null, 8.0)]));
   });
 
   test('its bytes are its pixels and each picture its dabs stamp, once', () {
@@ -114,6 +150,7 @@ void main() {
         sourceDabs: [dab(stamp: stamp), dab(stamp: stamp, x: 6)],
         strokePixels: Uint8List(40),
       ),
+      step: null,
     );
     expect(slot.strokeBytes, 40 + 16, reason: '같은 그림을 찍은 둘은 한 번');
   });
@@ -136,6 +173,7 @@ void main() {
           dab(stamp: carriedAs('carried', reads: reads), x: 6),
         ],
       ),
+      step: null,
     );
 
     expect(slot.strokeBytes, 16 + 16);
@@ -158,7 +196,10 @@ void main() {
         return Uint8List(24);
       },
     );
-    slot.hold(BrushStrokeCommitData(sourceDabs: [dab(stamp: carried)]));
+    slot.hold(
+      BrushStrokeCommitData(sourceDabs: [dab(stamp: carried)]),
+      step: null,
+    );
 
     expect(slot.strokeBytes, 0);
     expect(reads, 0);
@@ -181,6 +222,7 @@ void main() {
           dab(stamp: ofMask('an area\'s piece', heldHere: 0), x: 6),
         ],
       ),
+      step: null,
     );
 
     expect(slot.strokeBytes, 6);
@@ -201,6 +243,7 @@ void main() {
         sourceDabs: [dab(stamp: piece)],
         strokePixels: Uint8List(40),
       ),
+      step: null,
     );
 
     expect(cut.pieceBytes, 16);
@@ -270,7 +313,10 @@ void main() {
   test('a canvas coming or going is news — the ↵ has to hear it', () async {
     final slot = LastStrokeSlot();
     addTearDown(slot.dispose);
-    slot.hold(BrushStrokeCommitData(sourceDabs: [dab()]));
+    slot.hold(
+      BrushStrokeCommitData(sourceDabs: [dab()]),
+      step: null,
+    );
     var heard = 0;
     slot.addListener(() => heard += 1);
 
@@ -285,4 +331,12 @@ void main() {
     expect(slot.canReinput, isFalse);
     expect(heard, 2);
   });
+}
+
+final class _Sheet implements LaysAStrokeAgain {
+  @override
+  bool get canLayAgain => true;
+
+  @override
+  void layAgain() {}
 }

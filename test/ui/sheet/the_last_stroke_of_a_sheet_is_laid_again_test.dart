@@ -84,28 +84,47 @@ void main() {
     )..slot = slot;
   });
 
+  /// What one gesture of a hand [lands].
+  void drag(void Function() lands) {
+    final step = history.gestures.open('Stroke');
+    lands();
+    step.close();
+  }
+
   /// A stroke down in both boxes.
-  void drawn() => last
-    ..landed(a, stroke(1))
-    ..landed(b, stroke(2))
-    ..ended();
+  void drawn() => drag(
+    () => last
+      ..landed(a, stroke(1))
+      ..landed(b, stroke(2)),
+  );
 
   test('🎯it is laid again in every box it was kept in, as one step', () {
     expect(slot.canReinput, isFalse);
     drawn();
-    expect((slot.canReinput, slot.stroke), (true, null));
+    expect((slot.canReinput, slot.heldOn(null)), (true, isEmpty));
     slot.reinput();
     expect(laid, [('a', 1.0), ('b', 2.0)]);
+    expect(history.undoCount, 1);
+  });
+
+  test('🎯a shape\'s inside and its line are both laid again, in a box each '
+      'and in their order', () {
+    history.runAsOneStep('Shape', () {
+      last
+        ..landed(a, stroke(1))
+        ..landed(b, stroke(2))
+        ..landed(b, stroke(3));
+    });
+    slot.reinput();
+    expect(laid, [('a', 1.0), ('b', 2.0), ('b', 3.0)]);
     expect(history.undoCount, 1);
   });
 
   test('the next stroke is the last one, and one that landed nothing is '
       'none', () {
     drawn();
-    last
-      ..landed(b, stroke(7))
-      ..ended()
-      ..ended();
+    drag(() => last.landed(b, stroke(7)));
+    drag(() {});
     slot.reinput();
     expect(laid, [('b', 7.0)]);
   });
@@ -164,9 +183,9 @@ void main() {
     expect((laid, canvas), (isEmpty, 0));
 
     drawn();
-    slot.hold(stroke(9));
+    slot.hold(stroke(9), step: null);
     last.gone();
-    expect(slot.stroke?.sourceDabs.single.center.x, 9);
+    expect(slot.heldOn(null).single.stroke.sourceDabs.single.center.x, 9);
     slot.reinput();
     expect((laid, canvas), (isEmpty, 1));
   });

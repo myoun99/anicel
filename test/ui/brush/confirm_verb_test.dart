@@ -110,6 +110,7 @@ void main() {
             ),
           ],
         ),
+        step: null,
       )
       ..reinputHandler = () => reinputs += 1;
   });
