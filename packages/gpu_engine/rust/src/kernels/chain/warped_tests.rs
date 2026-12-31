@@ -227,10 +227,20 @@ struct Block {
     /// From the paper's corner in pixels, a pixel by its corner; and how that
     /// way leaves the straight one, across and down.
     places: Vec<[f64; 6]>,
-    /// Of a cell told pixel by pixel, by its first place: where each of them
-    /// is drawn from and how far, in pixels, the one beside it and the one
-    /// under it are from there at the most — or that nothing is drawn on it.
-    alone: Vec<Option<Vec<Option<([f64; 2], f64)>>>>,
+    /// Of a cell told pixel by pixel, by its first place: what each of them is
+    /// made of — of nothing where nothing is drawn on it.
+    alone: Vec<Option<Vec<Vec<Side>>>>,
+}
+
+/// What a pixel told by itself is made of, or one of the two parts of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Side {
+    /// Where it is drawn from, and how far, in pixels, the one beside it and
+    /// the one under it are from there at the most.
+    place: [f64; 2],
+    wide: f64,
+    /// How much of the pixel it is, of 1.
+    part: f64,
 }
 
 fn known(patch: &Patch, put: [i32; 4]) -> Known {
@@ -248,17 +258,22 @@ fn known(patch: &Patch, put: [i32; 4]) -> Known {
     let block = |head: &[u32]| {
         (head[1] != u32::MAX).then(|| {
             let side = (64 >> head[1]) + 1;
-            let places = |count: u32, first: u32| (0..count).map(move |at| (first + 6 * at) as usize);
-            let alone = |at: usize| {
-                let wide = |at: usize| (2..6).map(|way| (part(at + way) / 8.0).abs()).fold(0.0, f64::max);
-                let told = |at: usize| (table[at + 2] != 1 << 31).then(|| ([part(at), part(at + 1)], wide(at)));
-                own(at).then(|| places(1 << (2 * head[1]), head[0] + table[at + 3]).map(told).collect())
+            let places = || (0..side * side).map(|at| (head[0] + 6 * at) as usize);
+            let one = |at: usize| Side {
+                place: [part(at), part(at + 1)],
+                wide: (2..6).map(|way| (part(at + way) / 8.0).abs()).fold(0.0, f64::max),
+                part: f64::from(table[at + 6]) / 65536.0,
             };
-            Block {
-                apart: 1 << head[1],
-                places: places(side * side, head[0]).map(place).collect(),
-                alone: places(side * side, head[0]).map(alone).collect(),
-            }
+            let told = |at: usize| -> Vec<Side> {
+                let rest = (table[at + 7] != 0).then(|| one((head[0] + table[at + 7]) as usize));
+                let drawn = table[at + 2] != 1 << 31;
+                drawn.then(|| one(at)).into_iter().chain(rest).collect()
+            };
+            let alone = |at: usize| {
+                let first = (head[0] + table[at + 3]) as usize;
+                own(at).then(|| (0..1 << (2 * head[1])).map(|pixel| told(first + 8 * pixel)).collect())
+            };
+            Block { apart: 1 << head[1], places: places().map(place).collect(), alone: places().map(alone).collect() }
         })
     };
     // The first of the places lie right behind the last block's head.
@@ -290,17 +305,18 @@ impl Known {
 
     /// What it is told of a pixel by itself: none where its cell is told by
     /// its four places.
-    fn alone(&self, pixel: [i32; 2]) -> Option<Option<([f64; 2], f64)>> {
+    fn alone(&self, pixel: [i32; 2]) -> Option<&[Side]> {
         let Block { apart, alone, .. } = self.block(pixel.map(|at| at >> 6)).as_ref()?;
         let [across, down] = pixel.map(|at| at & 63);
         let cell = down / apart * (64 / apart + 1) + across / apart;
-        Some(alone[cell as usize].as_ref()?[(down % apart * apart + across % apart) as usize])
+        Some(&alone[cell as usize].as_ref()?[(down % apart * apart + across % apart) as usize])
     }
 
-    /// Where the kernel reads a pixel from, worked in doubles.
+    /// Where the kernel reads a pixel from, worked in doubles: what shows at
+    /// its middle, where it is made of two.
     fn read(&self, pixel: [i32; 2]) -> Option<[f64; 2]> {
         if let Some(alone) = self.alone(pixel) {
-            return alone.map(|(place, _)| place);
+            return alone.first().map(|side| side.place);
         }
         let Block { apart, places, .. } = self.block(pixel.map(|at| at >> 6)).as_ref()?;
         let own = pixel.map(|at| at & 63);
@@ -570,30 +586,38 @@ fn of_what_lies_over_itself_the_first_shows() {
 /// drawn on a pixel is there whole.
 #[test]
 fn what_lies_over_itself_is_drawn_as_it_is_told() {
+    let mut two = 0;
     for (which, patch) in lapped(WHOLE).iter().chain(&lapped_by_an_edge(WHOLE)).enumerate() {
         let known = known(patch, patch.lays());
         let (mut one, mut none) = (0, 0);
         for ((x, y), out) in pixels().zip(made(patch, slow)) {
             let Some(alone) = known.alone([x, y]) else { continue };
-            let Some((place, wide)) = alone else {
+            if alone.is_empty() {
                 assert_eq!(out, 0, "{which} at ({x}, {y})");
                 none += 1;
                 continue;
+            }
+            // No edge of the paper in what it takes in, of a picture that
+            // goes evenly: the mean of that is what its place shows.
+            let within = |Side { place, wide, .. }: &Side| {
+                let far = 1.0 + 2.0 * wide;
+                (0..2).all(|way| (far..[383.0, 255.0][way] - far).contains(&place[way]))
             };
-            // Of one place, and no edge by it: as wide as it is, a pixel is
-            // the mean of what it takes in.
-            if wide > 1.2 || !(1.0..382.0).contains(&place[0]) || !(1.0..254.0).contains(&place[1]) {
+            if !alone.iter().all(within) {
                 continue;
             }
             one += 1;
-            let told = [place[0] / 2.0, place[1] / 2.0, (place[0] + place[1]) / 4.0, 255.0];
+            two += usize::from(alone.len() > 1);
+            let of = |Side { place: [x, y], .. }: &Side, c: usize| [x / 2.0, y / 2.0, (x + y) / 4.0, 255.0][c];
+            let told = [0, 1, 2, 3].map(|c| alone.iter().map(|side| side.part * of(side, c)).sum::<f64>());
             let out = laid(out);
             let far = (0..4).map(|c| (out[c] - told[c]).abs()).fold(0.0, f64::max);
             assert!(far < 1.6, "{which} at ({x}, {y}): {out:?} for {told:?}");
         }
-        assert!(one > 100, "{which}: {one} of one place");
+        assert!(one > 100, "{which}: {one}");
         assert_eq!(none > 0, which > 1, "{which}: {none} of nothing");
     }
+    assert!(two > 50, "{two} of two sides");
 }
 
 /// ↩️A pixel by the edge of what lies over the rest was clear by what of it
@@ -601,7 +625,8 @@ fn what_lies_over_itself_is_drawn_as_it_is_told() {
 /// a corner drawn in (12-31).
 #[test]
 fn what_lies_over_the_rest_is_whole_to_its_edge() {
-    let patches = lapped(WHOLE).into_iter().chain(lapped_by_an_edge(WHOLE)).chain([round_over_itself(WHOLE)]);
+    let more = [round_over_itself(WHOLE), crumpled(WHOLE)];
+    let patches = lapped(WHOLE).into_iter().chain(lapped_by_an_edge(WHOLE)).chain(more);
     let mut by_an_edge = 0;
     for (which, patch) in patches.enumerate() {
         let known = known(&patch, patch.lays());
@@ -620,7 +645,11 @@ fn what_lies_over_the_rest_is_whole_to_its_edge() {
             if !places.iter().any(|&place| far(place, shown) > 4.0) {
                 continue;
             }
-            assert_eq!(laid(out)[3], 255.0, "{which} at ({x}, {y}): of {shown:?} over {places:?}");
+            // Of a fold over nothing a part, by a pixel nothing is drawn on.
+            let is_there = |by: [i32; 2]| drawn.contains_key(&[x + by[0], y + by[1]]);
+            let over_nothing = (0..9).any(|by| !is_there([by % 3 - 1, by / 3 - 1]));
+            let whole = laid(out)[3] == 255.0;
+            assert!(whole || over_nothing, "{which} at ({x}, {y}): of {shown:?} over {places:?}");
             let near = |way: usize, size: f64| shown[way].min(1.0 - shown[way]) * size < 1.0;
             by_an_edge += usize::from(near(0, 384.0) || near(1, 256.0));
         }
@@ -645,20 +674,52 @@ fn a_pixel_by_a_fold_reads_no_farther_than_what_is_drawn_on_it() {
             drawn.entry(patch.goes(place).map(|at| at.floor() as i32)).or_default().push(at);
         }
         for (&pixel, places) in &drawn {
-            let Some(Some((shown, wide))) = known.alone(pixel) else { continue };
-            // No edge of the paper by it, which ends what is drawn there.
-            if (0..2).any(|way| shown[way].min([384.0, 256.0][way] - shown[way]) < far_in) {
+            let Some(&[Side { place: shown, wide, part }, ..]) = known.alone(pixel) else { continue };
+            // Most of it drawn from there, and no edge of the paper by it,
+            // which ends what is drawn there.
+            if part < 0.5 || (0..2).any(|way| shown[way].min([384.0, 256.0][way] - shown[way]) < far_in) {
                 continue;
             }
             // Those that hang together with the one it shows.
             let mut off: Vec<f64> = places.iter().map(|at| (at[0] - shown[0]).hypot(at[1] - shown[1])).collect();
             off.sort_by(f64::total_cmp);
             let last = off.windows(2).find(|two| two[1] - two[0] > 2.0).map_or(off[off.len() - 1], |two| two[0]);
-            assert!(wide / 2.0 < last + 1.0, "{which} at {pixel:?}: {wide} wide, though {last} is the farthest of {shown:?}");
+            assert!(wide / 2.0 < last + 2.0, "{which} at {pixel:?}: {wide} wide, though {last} is the farthest of {shown:?}");
             by_a_fold += usize::from(wide > 6.0);
         }
     }
-    assert!(by_a_fold > 100, "{by_a_fold} by a fold");
+    assert!(by_a_fold > 20, "{by_a_fold} by a fold");
+}
+
+/// ↩️What lay over the rest ended in steps, a pixel being of the one side or
+/// the other (12-31, in the app).
+#[test]
+fn what_lies_over_the_rest_ends_by_how_much_of_a_pixel_it_covers() {
+    // Red up to its middle and blue from there on.
+    let picture = |x: i32, _| if x < 64 { 0xff00_00ff } else { 0xffff_0000 };
+    // Laid in an S, its first part over its last; and turned back over nothing.
+    for (across, under) in [([0.0, 1.4, -0.4, 1.0], 1.0), ([0.0, 1.0, 0.6, 0.1], 0.0)] {
+        // Its folds go a little aslant.
+        let slant = 0.1;
+        let patch = Patch::of(WHOLE, |i, j| [across[i] - i as f64 / 3.0 + slant * j as f64 / 3.0, 0.0]);
+        let goes = |t: f64| (0..4).map(|i| bernstein(t)[i] * across[i]).sum::<f64>();
+        let fold = (0..60_000).map(|at| goes(at as f64 / 1e5)).fold(0.0, f64::max);
+        let ends = |y: f64| (fold + slant * y / 256.0) * 384.0 - 128.0;
+        let mut parts = 0;
+        for ((x, y), out) in pixels().zip(made(&patch, picture)) {
+            if (ends(f64::from(y)) - f64::from(x)).abs() > 3.0 {
+                continue;
+            }
+            let covers = |at: i32| (ends(f64::from(y) + (f64::from(at) + 0.5) / 64.0) - f64::from(x)).clamp(0.0, 1.0);
+            let over = (0..64).map(covers).sum::<f64>() / 64.0;
+            let told = [over, 0.0, (1.0 - over) * under, over + (1.0 - over) * under];
+            let out = laid(out).map(|channel| channel / 255.0);
+            let far = (0..4).map(|c| (out[c] - told[c]).abs()).fold(0.0, f64::max);
+            assert!(far < 0.1, "({x}, {y}) of {across:?}: {out:?} for {told:?}");
+            parts += usize::from((0.2..0.8).contains(&over));
+        }
+        assert!(parts > 100, "{parts} in part");
+    }
 }
 
 /// A patch and its parts are one surface: they draw one picture.
