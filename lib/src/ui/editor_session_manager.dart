@@ -161,6 +161,7 @@ import 'session/project_file_door.dart';
 import 'session/project_fonts.dart';
 import 'session/project_audio.dart';
 import 'session/movie_cel_hydrator.dart';
+import 'session/cels_in_one.dart';
 import 'session/playback_rig.dart';
 import 'session/render_caches.dart';
 import 'session/run_frames.dart';
@@ -1187,6 +1188,7 @@ class EditorSessionManager extends ChangeNotifier
     frameIds: this,
     controllers: activeCutControllers,
     renderCaches: renderCaches,
+    celsInOne: celsInOne,
     crossing: mediaCrossing,
     laneVerbs: laneVerbs,
     transitions: transitions,
@@ -2690,14 +2692,21 @@ class EditorSessionManager extends ChangeNotifier
         ),
   );
 
+  /// Each cel as one picture (session/cels_in_one.dart).
+  late final CelsInOne celsInOne = CelsInOne(
+    project: this,
+    renderCaches: renderCaches,
+    rig: () => playbackRig,
+  );
+
   /// What [cut]'s chains are bound by on this device ([deviceFxBinding]):
   /// its builds of the plugins they run ([InstalledFxPlugins.runnerFor]),
-  /// the project's frame rate, and each row's cel as the store holds it.
+  /// the project's frame rate, and each row's cel as the one picture it
+  /// shows ([celsInOne]).
   FxBinding fxBindingIn(Cut cut) => deviceFxBinding(
     runnerFor: fxPlugins.runnerFor,
     frameRate: repository.requireProject().frameRate,
-    surfaceOf: (layer, frame) =>
-        renderCaches.celSurfaceIn(cut, layer.id, PictureId.first(frame.id)),
+    pictureOf: (row, cel) => celsInOne.of(cut, row.id, cel.id),
     outcomes: fxPlugins.outcomes,
   );
 

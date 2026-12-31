@@ -77,7 +77,6 @@ import '../canvas/canvas_layer_stack_view.dart'
         CanvasNameTagRow,
         CanvasStackRow,
         FramePage,
-        StackedFrame,
         celAsItself;
 import '../canvas/guide_overlay.dart' show paintGuideLines;
 import '../conte/conte_fonts.dart' show conteTextStyle;
@@ -127,10 +126,6 @@ List<CompositeNode<CanvasStackRow>> celsAsWritten(
 }) => leaveOut.isEmpty
     ? nodes
     : stackOfDrawnCels(nodes, drawn: (cel) => !leaveOut.contains(cel));
-
-/// A frame on the engine, for its taker to free, and the canvas rect it is
-/// a picture of, a pixel a pixel ([ExportFrameRenderer.frameOver]).
-typedef RegionShot = ({GpuShown frame, ui.Rect over});
 
 /// A row of a label-group cel ([ExportFrameRenderer.renderCelGroup]): the
 /// row and the cut it is a row of, its drawing there, the effects it
@@ -592,8 +587,8 @@ class ExportFrameRenderer {
     final on = ground ?? this.ground;
     final page = _pageOf(cut, on, paper);
     return frameOnTheEngine(
-      session,
       pictures: session.playbackRig.framePictures,
+      letGoUnwanted: session.playbackRig.playbackCache.letGoUnwanted,
       nodes: _asWritten(nodes),
       frame: _frameOn(cut, frameIndex, page, ghosts: ghosts),
       page: page,
@@ -1253,76 +1248,26 @@ class ExportFrameRenderer {
     ], region);
   }
 
-  /// [nodes] — [cut]'s frame [frameIndex] — shot square over what of the
-  /// canvas [region] the frame's world reaches ([_worldOf]), a pixel a
-  /// pixel, the pasteboard kept: past its world a frame holds nothing. Null
-  /// where its world reaches none of [region].
-  ///
-  /// 🔬Card a-rider-bake-draws-the-whole-wall-a-cel (저장 11-16, Surface):
-  /// a bake drew each cel over the whole wall — 7020×4962 on the default
-  /// canvas — ≈125 ms to draw and ≈60 ms to read which of its pixels are
-  /// clear, for a 28-pixel ink. ⛔Not the ink's own box: what a frame is
-  /// drawn over is where it stands, the page and every row's content as far
-  /// as its chain reaches — the one law its picture is kept over.
+  /// [nodes] — [cut]'s frame [frameIndex], as this run's files write them —
+  /// shot over what of the canvas [region] their world reaches
+  /// ([shotOfItsWorld]), on this renderer's ground.
   Future<RegionShot?> _shotOver(
     Cut cut,
     int frameIndex,
     List<CompositeNode<CanvasStackRow>> nodes,
     ui.Rect region,
-  ) async {
-    final over = (await _worldOf(cut, frameIndex, nodes)).intersect(region);
-    if (over.isEmpty) {
-      return null;
-    }
-    final frame = await _shot(
-      cut,
-      frameIndex,
-      nodes,
-      view: cameraViewOver(over),
-      cutsToTheCanvas: false,
-    );
-    return (frame: frame, over: over);
-  }
-
-  /// The world [nodes] — [cut]'s frame [frameIndex] on this renderer's
-  /// ground — stand in ([StackedFrame.extent]): the page and every row's
-  /// content as far as its chain reaches, which the engine keeps the
-  /// frame's picture over. Its cels are read as the shot reads them — as
-  /// written ([_asWritten]), as looks held for the frame ([_looks]) — and
-  /// one that would not read stops the frame with why, as the shot's
-  /// making stops it (`FramePictures.make`).
-  ///
-  /// 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-
-  /// a-read (공통 12-18): a cel that would not read was drawn without, and
-  /// a frame of it alone reached no world — the shot never asked, and a
-  /// bake laid its cel as an empty one and landed (an fx RASTERIZE of a
-  /// row whose one cel's file blinked).
-  Future<ui.Rect> _worldOf(
-    Cut cut,
-    int frameIndex,
-    List<CompositeNode<CanvasStackRow>> nodes,
-  ) async {
-    final written = _asWritten(nodes);
-    final pictures = session.playbackRig.framePictures;
+  ) {
     final page = _pageOf(cut, ground, null);
-    final frame = _frameOn(cut, frameIndex, page);
-    final ahead = await pictures.readInStack(
-      written,
-      frame,
+    return shotOfItsWorld(
+      pictures: session.playbackRig.framePictures,
+      letGoUnwanted: session.playbackRig.playbackCache.letGoUnwanted,
+      nodes: _asWritten(nodes),
+      frame: _frameOn(cut, frameIndex, page),
       page: page,
+      region: region,
+      ground: ground,
       looks: _looks,
     );
-    final drawn = pictures.drawingNow(
-      written,
-      frame,
-      page: page,
-      looks: _looks,
-      ahead: ahead,
-    );
-    if (drawn.missed case (final missed, final stack)) {
-      Error.throwWithStackTrace(missed, stack);
-    }
-    return drawn.frame.extent;
   }
 
   /// [nodes] as this run's files write them ([celsAsWritten]).

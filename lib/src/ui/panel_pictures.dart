@@ -147,8 +147,8 @@ class PanelPictures {
     return _madeAtRest(
       read: () => session.movieCels.hydrate(cut, frameIndex),
       shoot: () => frameOnTheEngine(
-        session,
         pictures: session.playbackRig.framePictures,
+        letGoUnwanted: session.playbackRig.playbackCache.letGoUnwanted,
         nodes: _written(
           session.editingCanvas
               .stackAt(cut: cut, frameIndex: frameIndex, drawingLayerId: null)
@@ -252,8 +252,8 @@ class PanelPictures {
         RowPictureSteps.hydrated(RowPictureSteps.nowMicros - handUp);
       },
       shoot: () => frameOnTheEngine(
-        session,
         pictures: session.playbackRig.framePictures,
+        letGoUnwanted: session.playbackRig.playbackCache.letGoUnwanted,
         nodes: celAsItself(
           cel,
           layers: celLayersOf(cut, cel.layerId, cel.pictureId.cel),

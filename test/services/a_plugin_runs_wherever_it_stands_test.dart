@@ -83,7 +83,7 @@ void main() {
   final binding = deviceFxBinding(
     runnerFor: (_) => ShiftingFxPlugin(by: 1),
     frameRate: ProjectFrameRate.fps24,
-    surfaceOf: (_, frame) => cels[frame.id],
+    pictureOf: (_, frame) => cels[frame.id],
   );
   Layer drawing(String id, {String? folder}) => Layer(
     id: LayerId(id),

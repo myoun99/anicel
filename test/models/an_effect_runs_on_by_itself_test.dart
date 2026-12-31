@@ -154,7 +154,7 @@ void main() {
     final bind = deviceFxBinding(
       runnerFor: (_) => null,
       frameRate: second,
-      surfaceOf: none,
+      pictureOf: none,
     );
     List<ResolvedLayerEffect> chain(List<LayerEffect> effects) =>
         resolveLayerEffectsAt(
@@ -176,7 +176,7 @@ void main() {
     final device = deviceFxBinding(
       runnerFor: (_) => ShiftingFxPlugin(by: 1),
       frameRate: second,
-      surfaceOf: none,
+      pictureOf: none,
     );
     final beside = device(
       chain([

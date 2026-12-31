@@ -202,7 +202,7 @@ void main() {
     final binding = deviceFxBinding(
       runnerFor: (plugin) => plugin.id == description.id ? shift : null,
       frameRate: ProjectFrameRate.fps24,
-      surfaceOf: (layer, frame) => cels[frame.id],
+      pictureOf: (layer, frame) => cels[frame.id],
     );
     Cut cutOf(List<Layer> layers) => Cut(
       id: const CutId('c'),
@@ -262,7 +262,7 @@ void main() {
       final elsewhere = deviceFxBinding(
         runnerFor: (_) => null,
         frameRate: ProjectFrameRate.fps24,
-        surfaceOf: (layer, frame) => null,
+        pictureOf: (layer, frame) => null,
       );
       final a = row('a', effects: [pluginOn()]);
       expect(

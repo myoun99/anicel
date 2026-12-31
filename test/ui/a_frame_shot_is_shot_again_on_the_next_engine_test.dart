@@ -170,8 +170,8 @@ void main() {
     );
     return pictureOfShot(
       () => frameOnTheEngine(
-        session,
         pictures: pictures ?? session.playbackRig.framePictures,
+        letGoUnwanted: session.playbackRig.playbackCache.letGoUnwanted,
         nodes: session.editingCanvas
             .stackAt(cut: cut, frameIndex: 0, drawingLayerId: null)
             .nodes,

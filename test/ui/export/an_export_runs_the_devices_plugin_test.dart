@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -50,15 +51,16 @@ void main() {
   const cel = LayerId('cel');
   const drawing = FrameId('cel-f');
 
-  /// A cel with one opaque red pixel, at (10, 5).
-  BitmapSurface oneRed() => BitmapSurface(
+  /// A cel with one opaque pixel, [colour] at ([x], 5) — red at 10 where
+  /// none is named.
+  BitmapSurface oneRed({List<int> colour = red, int x = 10}) => BitmapSurface(
     canvasSize: canvas,
     tileSize: tile,
     tiles: {
       TileCoord(x: 0, y: 0): BitmapTile(
         size: tile,
         pixels: Uint8List(tile * tile * 4)
-          ..setAll((5 * tile + 10) * 4, red),
+          ..setAll((5 * tile + x) * 4, colour),
       ),
     },
   );
@@ -73,6 +75,7 @@ void main() {
     List<LayerEffect>? folder,
     List<LayerEffect> track = const [],
     int frames = 1,
+    CelLayers? layers,
   }) {
     const inFolder = LayerId('folder');
     final s = EditorSessionManager(
@@ -97,7 +100,7 @@ void main() {
                     id: cel,
                     name: 'cel',
                     frames: [
-                      Frame(id: drawing, duration: frames),
+                      Frame(id: drawing, duration: frames, layers: layers),
                     ],
                     timeline: {
                       0: TimelineExposure.drawing(drawing, length: frames),
@@ -332,45 +335,90 @@ void main() {
     });
   }
 
-  testWidgets('the session binds the plugin reading each row it names as '
-      'the store holds that row\'s cel', (tester) async {
-    final reading = FxPluginDescription.fromJson({
-      ...shiftingFxPluginDescription.toJson(),
-      'params': [
-        {'id': 'map', 'kind': 'layer', 'label': 'Map'},
-      ],
-    })!;
+  final reading = FxPluginDescription.fromJson({
+    ...shiftingFxPluginDescription.toJson(),
+    'params': [
+      {'id': 'map', 'kind': 'layer', 'label': 'Map'},
+    ],
+  })!;
+  final readsItsOwnRow = LayerEffect.defaults(
+    id: const EffectId('shift'),
+    kind: EffectKind.plugin,
+    plugin: reading,
+  ).withLayer('map', cel);
+
+  /// What the plugin of [s]'s one row runs with at the first frame.
+  FxPluginRun runOf(EditorSessionManager s) {
+    final cut = s.requireActiveCut;
+    return s
+        .fxBindingIn(cut)(
+          resolveLayerEffectsAt(
+            effects: cut.layers.single.effects,
+            frameIndex: 0,
+            blocks: null,
+            worn: null,
+          ),
+          cut: cut,
+          frameIndex: 0,
+        )
+        .single
+        .run!;
+  }
+
+  testWidgets('🚨a row of a cel of several layers is read as the one picture '
+      'they show, and a frame waits for it', (tester) async {
+    const blue = [0, 0, 255, 255];
     final plugins = await installedShiftingFxPlugin(tester, as: reading);
     await tester.runAsync(() async {
       final s = sessionOn(
         plugins,
-        effects: [
-          LayerEffect.defaults(
-            id: const EffectId('shift'),
-            kind: EffectKind.plugin,
-            plugin: reading,
-          ).withLayer('map', cel),
-        ],
+        effects: [readsItsOwnRow],
+        layers: CelLayers(nodes: const [CelLayer.first, CelLayer(number: 2)]),
       );
       final cut = s.requireActiveCut;
-      final row = cut.layers.single;
+      final over = s.brushFrameKeyForCut(
+        cut,
+        cel,
+        PictureId.at(drawing, 2),
+      );
+      parkCold(s.renderCaches.brushFrameStore, {
+        over: oneRed(colour: blue, x: 12),
+      });
 
-      final run = s
-          .fxBindingIn(cut)(
-            resolveLayerEffectsAt(
-              effects: row.effects,
-              frameIndex: 0,
-              blocks: null,
-              worn: null,
-            ),
-            cut: cut,
-            frameIndex: 0,
-          )
-          .single
-          .run!;
+      final run = runOf(s);
+      expect(run.toCome, isNotNull, reason: 'its layers are being laid');
+      await run.toCome;
+      expect(run.toCome, isNull);
+      final read = run.rows[cel]!.surface!.tiles.values.single.pixels;
+      List<int> at(int x) =>
+          read.sublist((5 * tile + x) * 4, (5 * tile + x + 1) * 4);
+      expect([at(10), at(11), at(12)], [red, [0, 0, 0, 0], blue]);
+      expect(run.standsAsBound, isTrue, reason: 'nothing moved');
+      expect(runOf(s), run, reason: 'bound again, the same run');
+
+      s.renderCaches.brushFrameStore.storeBakedSurface(
+        over,
+        oneRed(colour: blue, x: 13),
+      );
+      expect(run.standsAsBound, isFalse, reason: 'a layer of it was drawn on');
+
+      // The frame stands at the front of the store's line as it waits.
+      expect(
+        redOf(await roads['a frame of the film']!(s, cut)),
+        [11],
+        reason: 'its plugin ran, once the row was made',
+      );
+    });
+  });
+
+  testWidgets('the session binds the plugin reading each row it names as '
+      'the store holds that row\'s cel', (tester) async {
+    final plugins = await installedShiftingFxPlugin(tester, as: reading);
+    await tester.runAsync(() async {
+      final run = runOf(sessionOn(plugins, effects: [readsItsOwnRow]));
 
       expect(run.rows.keys, [cel]);
-      expect(run.rows[cel]?.tiles.keys, [TileCoord(x: 0, y: 0)]);
+      expect(run.rows[cel]?.surface?.tiles.keys, [TileCoord(x: 0, y: 0)]);
     });
   });
 }

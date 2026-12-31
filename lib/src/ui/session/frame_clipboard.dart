@@ -50,6 +50,7 @@ import '../text/app_strings.dart';
 import '../widgets/cursor_notice.dart' show cursorNotices;
 import 'render_caches.dart';
 import 'active_cut_controllers.dart';
+import 'cels_in_one.dart';
 import 'conte_words.dart';
 import 'drags/exposure_edge_drag.dart' show commitSpliceKeepingTheCutOnItsRow;
 import 'frame_verbs.dart'
@@ -84,6 +85,7 @@ class FrameClipboard implements BringsMedia {
     required FrameIds frameIds,
     required ActiveCutControllers controllers,
     required RenderCaches renderCaches,
+    required CelsInOne celsInOne,
     required PixelEditing pixelEditing,
     required MediaCrossing crossing,
     required LaneVerbs laneVerbs,
@@ -101,6 +103,7 @@ class FrameClipboard implements BringsMedia {
        _frameIds = frameIds,
        _controllers = controllers,
        _renderCaches = renderCaches,
+       _celsInOne = celsInOne,
        _pixelEditing = pixelEditing,
        _crossing = crossing,
        _held = HeldArrival(crossing),
@@ -237,6 +240,7 @@ class FrameClipboard implements BringsMedia {
   final FrameIds _frameIds;
   final ActiveCutControllers _controllers;
   final RenderCaches _renderCaches;
+  final CelsInOne _celsInOne;
 
   /// What hangs a pasted picture in a synced row's cel — null until a canvas
   /// has built one, and with none a paste there stands down, as a pixel
@@ -1435,6 +1439,11 @@ class FrameClipboard implements BringsMedia {
       layerId: layer.id,
       frameId: frame?.id,
       frameName: frame?.name,
+      inOne: switch (_cutHolding(layer.id)) {
+        final cut? when frame != null =>
+          _celsInOne.of(cut, layer.id, frame.id),
+        _ => null,
+      },
       clip: clip,
       cels: cels,
       sounds: _soundsCarriedOn(layers, cels),
@@ -3071,20 +3080,19 @@ class FrameBoard {
   void letGo() => _copy = null;
 
   /// The picture of the copy for the other programs: the cel it was made
-  /// standing on — of several, the first that holds a drawing. Null where
-  /// none does.
+  /// standing on, its layers one picture — of several, the first that holds
+  /// a drawing. Null where none does.
   Future<BrushStampImage?> Function()? get pictureForOthers {
-    final copy = _copy;
-    final standing = copy?.rows
-        .where((row) => row.layerId == copy.layerId)
-        .firstOrNull;
-    final cel = copy?.frameId;
-    final shown = cel == null ? null : standing?.pictures[PictureId.first(cel)];
-    final picture = shown?.surface ?? _drawings.firstOrNull;
-    if (picture == null) {
+    final RowPicture? held = _copy?.inOne ?? _drawings.firstOrNull;
+    if (held == null) {
       return null;
     }
     return () async {
+      await held.toCome;
+      final picture = held.surface;
+      if (picture == null) {
+        return null;
+      }
       final read = await readCutPieceAhead(
         region: CanvasSelectionRegion.shape(
           CanvasSelectionShape.wholePicture(
@@ -3108,6 +3116,7 @@ class FrameBoard {
   /// memory census's to weigh.
   Iterable<BitmapSurface> get heldPictures => [
     ..._drawings,
+    if (_copy?.inOne case CelInOne(:final surface?)) surface,
     for (final row in _copy?.rows ?? const <_CopiedRow>[])
       for (final writing in row.handwriting.values) writing.surface,
   ];
@@ -3121,6 +3130,7 @@ class _CopiedFrameReference implements BoardCopy {
     required this.frameId,
     required this.frameName,
     required this.clip,
+    this.inOne,
     this.cels = const [],
     this.sounds = const [],
     this.rows = const [],
@@ -3129,6 +3139,11 @@ class _CopiedFrameReference implements BoardCopy {
     this.transitions = const {},
     this.words = const [],
   });
+
+  /// The cel [frameId] names as it stood at the copy, its layers one
+  /// picture ([CelsInOne]) — what the other programs are handed
+  /// ([FrameBoard.pictureForOthers]).
+  final RowPicture? inOne;
 
   /// The transition spans the band held on the track's row, by how far
   /// each starts from the band's first frame on the track's axis — put

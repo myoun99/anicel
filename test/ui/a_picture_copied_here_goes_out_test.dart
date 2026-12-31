@@ -45,25 +45,27 @@ void main() {
     );
   }
 
-  /// A box of [colour] from (10, 10) to (14, 13) on the cel stood on, clear
-  /// in its top right pixel.
+  /// A box of [colour] from ([left], 10), four wide and three high, on the
+  /// layer [number] of the cel stood on, clear in its top right pixel.
   Future<void> draw(
     WidgetTester tester,
     EditorSessionManager session,
-    List<int> colour,
-  ) async {
+    List<int> colour, {
+    int number = 1,
+    int left = 10,
+  }) async {
     final key = session.brushFrameKeyForCut(
       session.requireActiveCut,
       session.activeLayer!.id,
-      PictureId.first(session.selectedFrame!.id),
+      PictureId.at(session.selectedFrame!.id, number),
     );
     final coordinator = session.pixelEditing.coordinator!;
     final base = coordinator.currentSurfaceOf(key);
     final size = base.tileSize;
     final pixels = Uint8List(size * size * 4);
     for (var y = 10; y < 13; y += 1) {
-      for (var x = 10; x < 14; x += 1) {
-        if (x == 13 && y == 10) {
+      for (var x = left; x < left + 4; x += 1) {
+        if (x == left + 3 && y == 10) {
           continue;
         }
         pixels.setAll((y * size + x) * 4, colour);
@@ -145,6 +147,24 @@ void main() {
     final out = clipboard.givenOut!;
     expect((out.width, out.height), (4, 3));
     expect([at(0, 0), at(3, 2), at(3, 0)], [red, red, clear]);
+  });
+
+  testWidgets('🚨a cel of several layers goes out as the one picture it '
+      'showed as it was copied', (tester) async {
+    final session = await pump(tester);
+    final cel = session.selectedFrame!.id;
+    session.celLayers.add(session.activeLayer!.id, cel);
+    await tester.pump();
+    await draw(tester, session, blue, number: 2, left: 12);
+    TimelineToolbarPanelContext(session).copyFrame();
+    // The pen goes on at once: the copy is of what stood.
+    await draw(tester, session, [0, 255, 0, 255], number: 2, left: 12);
+    await leaveAndComeBack(tester);
+
+    final out = clipboard.givenOut!;
+    expect((out.width, out.height), (6, 3), reason: 'both layers\' boxes');
+    expect([at(0, 1), at(2, 1), at(5, 1)], [red, blue, blue]);
+    expect([at(5, 0), at(3, 0)], [clear, blue]);
   });
 
   testWidgets('of a band over several rows, the cel of the row it was swept '

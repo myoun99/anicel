@@ -86,7 +86,7 @@ void main() {
     final binding = deviceFxBinding(
       runnerFor: (_) => outgrown,
       frameRate: ProjectFrameRate.fps24,
-      surfaceOf: (_, _) => null,
+      pictureOf: (_, _) => null,
       outcomes: outcomes,
     );
     final row = Layer(
@@ -151,7 +151,7 @@ void main() {
     final binding = deviceFxBinding(
       runnerFor: plugins.runnerFor,
       frameRate: ProjectFrameRate.fps24,
-      surfaceOf: (_, _) => null,
+      pictureOf: (_, _) => null,
       outcomes: plugins.outcomes,
     );
     const paper = CanvasSize(width: 8, height: 8);

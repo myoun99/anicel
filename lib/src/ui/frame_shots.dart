@@ -13,7 +13,8 @@ import '../models/composite_tree.dart';
 import '../native/app_gpu_engine.dart';
 import '../native/engine_refusals.dart';
 import '../native/screen_texture.dart';
-import '../services/camera_frame_corners.dart' show CameraView;
+import '../services/camera_frame_corners.dart'
+    show CameraView, cameraViewOver;
 import '../services/camera_projection_matrix.dart';
 import '../services/cel_looks.dart';
 import '../services/playback/frame_demand.dart';
@@ -24,10 +25,14 @@ import 'canvas/canvas_layer_stack_view.dart'
     show CanvasStackRow, EngineStackScreen, FramePage;
 import 'canvas/fx_plugin_stages.dart';
 import 'canvas/viewport_canvas_transform.dart' show applyViewportTransform;
-import 'editor_session_manager.dart';
 import 'playback/camera_shot.dart'
     show canvasCutOnScreen, clipToTheCut, shotClipOnScreen;
 import 'playback/frame_pictures.dart';
+import 'playback/stacked_frame_picture.dart' show FramePictureKey;
+
+/// A frame on the engine, for its taker to free, and the canvas rect it is
+/// a picture of, a pixel a pixel ([shotOfItsWorld]).
+typedef RegionShot = ({GpuShown frame, ui.Rect over});
 
 /// What a shot lays over its picture, in CANVAS space under the view the
 /// picture is shown through — handed the scale that view rasters a canvas
@@ -48,6 +53,10 @@ typedef ShotOver = ({
   List<CompositeNode<CanvasStackRow>> nodes,
   LayerPlacement? shot,
 });
+
+/// Lets go of a frame's picture where no step of a run wants it
+/// (`PlaybackCacheBudget.letGoUnwanted`).
+typedef LetGoUnwanted = Future<void> Function(FramePictureKey key);
 
 /// The frame [shoot] makes on the engine ([frameOnTheEngine]) read back
 /// once as a picture of the caller's own to dispose ([pictureOfLaid]), and
@@ -178,9 +187,17 @@ Future<ui.Image> pictureOfLaid(GpuShown laid) async {
 /// its place ([EngineRefusals.anotherStandsFor]): the picture it had
 /// taken, its target and its frame are let go with the shot, and taken
 /// again.
-Future<GpuShown> frameOnTheEngine(
-  EditorSessionManager session, {
+///
+/// 🚨[outOfTheLine] draws it as its cels stand, asking no picture of the
+/// store: what a frame in that line waits for (`CelInOne`) would stand
+/// behind the frame that waits, and neither would come.
+///
+/// Read off [pictures]' own stores: its frames' pictures, and the cels they
+/// are of. [letGoUnwanted] is told of a picture the shot is done with
+/// (`PlaybackCacheBudget.letGoUnwanted`).
+Future<GpuShown> frameOnTheEngine({
   required FramePictures pictures,
+  required LetGoUnwanted letGoUnwanted,
   required List<CompositeNode<CanvasStackRow>> nodes,
   required DemandedPicture frame,
   FramePage? page,
@@ -192,9 +209,10 @@ Future<GpuShown> frameOnTheEngine(
   CameraOverlayPass? over,
   CelLooks? looks,
   bool shownNow = false,
+  bool outOfTheLine = false,
 }) async {
-  final store = session.renderCaches.framePictureStore;
-  final looking = looks ?? CelLooks(session.renderCaches.brushFrameStore);
+  final store = pictures.store;
+  final looking = looks ?? CelLooks(pictures.layerImages.frameStore);
   for (;;) {
     // The tools open as the shot begins: a refusal is asked of their
     // engine. ⚠️Read with no wait — the shot asks for its picture in the
@@ -205,8 +223,8 @@ Future<GpuShown> frameOnTheEngine(
     final began = store.toolsOpen;
     try {
       return await _oneShot(
-        session,
         pictures: pictures,
+        letGoUnwanted: letGoUnwanted,
         nodes: nodes,
         frame: frame,
         page: page,
@@ -219,6 +237,7 @@ Future<GpuShown> frameOnTheEngine(
         over: over,
         looks: looking,
         shownNow: shownNow,
+        outOfTheLine: outOfTheLine,
       );
     } on GpuRefused {
       // ⚠️None open as it began — the app's engine still on its way —
@@ -239,6 +258,88 @@ Future<GpuShown> frameOnTheEngine(
   }
 }
 
+/// [nodes] — [frame]'s, on [page] — shot square over what of the canvas
+/// [region] the frame's world reaches ([_worldOf]), a pixel a pixel, the
+/// pasteboard kept: past its world a frame holds nothing. Null where its
+/// world reaches none of [region].
+///
+/// 🔬Card a-rider-bake-draws-the-whole-wall-a-cel (저장 11-16, Surface): a
+/// bake drew each cel over the whole wall — 7020×4962 on the default canvas
+/// — ≈125 ms to draw and ≈60 ms to read which of its pixels are clear, for a
+/// 28-pixel ink. ⛔Not the ink's own box: what a frame is drawn over is where
+/// it stands, the page and every row's content as far as its chain reaches —
+/// the one law its picture is kept over.
+Future<RegionShot?> shotOfItsWorld({
+  required FramePictures pictures,
+  required LetGoUnwanted letGoUnwanted,
+  required List<CompositeNode<CanvasStackRow>> nodes,
+  required DemandedPicture frame,
+  required FramePage page,
+  required ui.Rect region,
+  required ui.Color ground,
+  required CelLooks looks,
+  bool outOfTheLine = false,
+}) async {
+  final world = await _worldOf(pictures, nodes, frame, page, looks);
+  final over = world.intersect(region);
+  if (over.isEmpty) {
+    return null;
+  }
+  final view = cameraViewOver(over);
+  final shot = await frameOnTheEngine(
+    pictures: pictures,
+    letGoUnwanted: letGoUnwanted,
+    nodes: nodes,
+    frame: frame,
+    page: page,
+    view: view,
+    output: view.frameSize,
+    ground: ground,
+    cutsToTheCanvas: false,
+    looks: looks,
+    outOfTheLine: outOfTheLine,
+  );
+  return (frame: shot, over: over);
+}
+
+/// The world [nodes] — [frame]'s — stand in ([StackedFrame.extent]): the
+/// page and every row's content as far as its chain reaches, which the
+/// engine keeps the frame's picture over. Its cels are read as the shot
+/// reads them — as looks held for the frame ([looks]) — and one that would
+/// not read stops the frame with why, as the shot's making stops it
+/// (`FramePictures.make`).
+///
+/// 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+/// read (공통 12-18): a cel that would not read was drawn without, and a
+/// frame of it alone reached no world — the shot never asked, and a bake
+/// laid its cel as an empty one and landed (an fx RASTERIZE of a row whose
+/// one cel's file blinked).
+Future<ui.Rect> _worldOf(
+  FramePictures pictures,
+  List<CompositeNode<CanvasStackRow>> nodes,
+  DemandedPicture frame,
+  FramePage page,
+  CelLooks looks,
+) async {
+  final ahead = await pictures.readInStack(
+    nodes,
+    frame,
+    page: page,
+    looks: looks,
+  );
+  final drawn = pictures.drawingNow(
+    nodes,
+    frame,
+    page: page,
+    looks: looks,
+    ahead: ahead,
+  );
+  if (drawn.missed case (final missed, final stack)) {
+    Error.throwWithStackTrace(missed, stack);
+  }
+  return drawn.frame.extent;
+}
+
 /// [frameOnTheEngine]'s one shot: its target is opened on the engine its
 /// tools are of and its frame made by the export there, so where the app
 /// let an engine go while the shot waited — the picture it took another's
@@ -255,9 +356,9 @@ Future<GpuShown> frameOnTheEngine(
 /// window's preview got no picture where it had one, and drew the frame
 /// as it stands on a screen of its own (🔬`export_conte_test.dart`, five
 /// tests left that screen).
-Future<GpuShown> _oneShot(
-  EditorSessionManager session, {
+Future<GpuShown> _oneShot({
   required FramePictures pictures,
+  required LetGoUnwanted letGoUnwanted,
   required List<CompositeNode<CanvasStackRow>> nodes,
   required DemandedPicture frame,
   required FramePage? page,
@@ -270,15 +371,18 @@ Future<GpuShown> _oneShot(
   required CameraOverlayPass? over,
   required CelLooks looks,
   required bool shownNow,
+  bool outOfTheLine = false,
 }) async {
-  final picture = await pictures.pictureOf(
-    nodes,
-    frame,
-    shouldAbort: _stays,
-    page: page,
-    looks: looks,
-    shownNow: shownNow,
-  );
+  final picture = outOfTheLine
+      ? null
+      : await pictures.pictureOf(
+          nodes,
+          frame,
+          shouldAbort: _stays,
+          page: page,
+          looks: looks,
+          shownNow: shownNow,
+        );
   GpuSurface? target;
   GpuShown? laid;
   try {
@@ -305,7 +409,7 @@ Future<GpuShown> _oneShot(
                 ),
               )
         : null;
-    final tools = await session.renderCaches.framePictureStore.tools;
+    final tools = await pictures.store.tools;
     final raster = target = ScreenTexture.surfaceOfAShot(
       tools.composite.engine,
       output.width,
@@ -368,8 +472,8 @@ Future<GpuShown> _oneShot(
       // lies on the canvas, where it stands in one — on nothing, laid over
       // the frame as a screen lays it over the shot (🗣️F-651).
       final one = await _oneShot(
-        session,
         pictures: pictures,
+        letGoUnwanted: letGoUnwanted,
         nodes: laidOver,
         frame: (
           cut: frame.cut,
@@ -417,9 +521,7 @@ Future<GpuShown> _oneShot(
     // released ([FramePictures.pictureOf]), whatever became of the shot.
     if (picture != null) {
       unawaited(
-        session.playbackRig.playbackCache.letGoUnwanted(
-          pictures.keyOfLooks(nodes, frame, looks, page: page),
-        ),
+        letGoUnwanted(pictures.keyOfLooks(nodes, frame, looks, page: page)),
       );
       picture.release();
     }

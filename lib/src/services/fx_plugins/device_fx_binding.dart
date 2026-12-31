@@ -6,15 +6,19 @@ import '../../models/fx_plugin_run.dart';
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/project_frame_rate.dart';
-import '../cut_frame_composite_plan.dart'
-    show LayerFrameSurfaceResolver, layerDrawingAt;
+import '../../models/frame.dart';
+import '../cut_frame_composite_plan.dart' show layerDrawingAt;
 import 'fx_plugin_outcomes.dart';
+
+/// The picture of [cel] of [row] as a plug-in reads it — null where there
+/// is none.
+typedef RowPictureResolver = RowPicture? Function(Layer row, Frame cel);
 
 /// The binding of a route that knows the device and the project: what runs
 /// on by itself where its frame's second at [frameRate] has it
 /// ([effectsOnTheClock]), and each plugin of a chain through [runnerFor] —
 /// this device's build of it, null where it has none — at that rate, each
-/// row a plugin reads as [surfaceOf] holds its cel.
+/// row a plugin reads as [pictureOf] has its cel.
 ///
 /// 🗣️I-132-Q34 a (유저 2026-10-30): 「어디에 걸어도 돌고」 — every plugin of
 /// the chain, not the head's alone, and every chain: a row's, a folder's,
@@ -35,7 +39,7 @@ import 'fx_plugin_outcomes.dart';
 FxBinding deviceFxBinding({
   required FxPluginRunner? Function(FxPluginDescription plugin) runnerFor,
   required ProjectFrameRate frameRate,
-  required LayerFrameSurfaceResolver surfaceOf,
+  required RowPictureResolver pictureOf,
   FxPluginOutcomes? outcomes,
 }) => (effects, {required cut, required frameIndex}) {
   final timed = effectsOnTheClock(effects, frameRate);
@@ -52,9 +56,9 @@ FxBinding deviceFxBinding({
     final named = [
       for (final id in plugin.layers.values.nonNulls) ?cut.layers.byId(id),
     ];
-    BitmapSurface? pictureOf(Layer row) =>
-        _ownPictureAt(cut, row, frameIndex, surfaceOf);
-    final rows = {for (final row in named) row.id: pictureOf(row)};
+    RowPicture? ownPictureOf(Layer row) =>
+        _ownPictureAt(cut, row, frameIndex, pictureOf);
+    final rows = {for (final row in named) row.id: ownPictureOf(row)};
     return plugin.withRun(
       FxPluginRun(
         told: outcomes == null || worn == null
@@ -70,7 +74,7 @@ FxBinding deviceFxBinding({
         ),
         rows: rows,
         rowsAsBound: () =>
-            named.every((row) => identical(rows[row.id], pictureOf(row))),
+            named.every((row) => identical(rows[row.id], ownPictureOf(row))),
       ),
     );
   }
@@ -84,12 +88,12 @@ FxBinding deviceFxBinding({
 /// [row]'s own picture at [frameIndex] of [cut] — the cel exposed there as
 /// its store holds it, with no pose and no chain (🗣️I-132-Q32 b 「그 행의
 /// 변형 · fx 없이」); null where no cel is.
-BitmapSurface? _ownPictureAt(
+RowPicture? _ownPictureAt(
   Cut cut,
   Layer row,
   int frameIndex,
-  LayerFrameSurfaceResolver surfaceOf,
+  RowPictureResolver pictureOf,
 ) => switch (layerDrawingAt(cut: cut, layer: row, frameIndex: frameIndex)) {
-  (frame: final frame?, render: _) => surfaceOf(row, frame),
+  (frame: final frame?, render: _) => pictureOf(row, frame),
   _ => null,
 };

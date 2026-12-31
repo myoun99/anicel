@@ -9,18 +9,17 @@ import '../../models/cel_layers.dart';
 import '../../models/cel_pictures.dart' show celLayersOf;
 import '../../models/cut.dart';
 import '../../models/frame_id.dart';
-import '../../models/guide_transform.dart';
 import '../../models/layer_id.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardWall;
 import '../../models/pill_subject.dart';
 import '../../services/cut_frame_composite_plan.dart' show CutApart;
 import '../../services/editing/layer_merge_plan.dart';
-import '../../services/import/raster_cel_import.dart' show layCelPicture;
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_progress_dialog.dart';
 import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../export/export_frame_renderer.dart';
+import '../frame_shots.dart' show RegionShot;
 import '../session/cel_layer_verbs.dart';
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
@@ -385,31 +384,9 @@ final class _Laying {
     await pictureOf(drawn),
   );
 
-  /// The frame [drawn] as a cel's picture, where it lies — read back where
-  /// its ink is ([inkOfFrame]), an empty one where it holds none — and
-  /// freed.
-  Future<BitmapSurface> pictureOf(Future<RegionShot?> drawn) async {
-    final shot = await drawn;
-    try {
-      final ink = shot == null ? null : await inkOfFrame(shot.frame);
-      return ink == null
-          ? BitmapSurface(canvasSize: cut.canvasSize)
-          : await layCelPicture(
-              picture: ink.pixels,
-              canvas: cut.canvasSize,
-              placement: GuideTransform(
-                1,
-                0,
-                0,
-                1,
-                shot!.over.left + ink.left,
-                shot.over.top + ink.top,
-              ),
-            );
-    } finally {
-      shot?.frame.free();
-    }
-  }
+  /// The frame [drawn] as a cel's picture of [cut] ([celPictureOf]).
+  Future<BitmapSurface> pictureOf(Future<RegionShot?> drawn) =>
+      celPictureOf(drawn, cut.canvasSize);
 
   void dispose() => _renderer.dispose();
 }
