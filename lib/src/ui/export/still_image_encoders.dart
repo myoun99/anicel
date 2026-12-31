@@ -80,7 +80,7 @@ ExportImageEncoder? stillEncoderFor(ExportFormatSelection format) =>
 /// the frame keeps it, multiplied by it, where the format is asked to
 /// (I-214-Q1 = 1,
 /// [ExportFormatSelection.premultipliesAlpha]) — and laid over the
-/// format's background where it does not ([rgbOverGroundOf]). Null where
+/// format's background where it does not ([overGroundOf]). Null where
 /// [write] refused the picture.
 ///
 /// On a worker ([onAWorker]): a writer walks every byte, and a run of

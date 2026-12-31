@@ -12,7 +12,7 @@ import 'png_srgb.dart';
 /// What a still file's writer takes of a frame on the engine — turned
 /// there into the bytes it writes and read back once (gpu-export-path ①):
 /// the frame's colour straight where the file keeps alpha ([straightOf]),
-/// laid over a ground where it does not ([rgbOverGroundOf]), and a PNG's
+/// laid over a ground where it does not ([overGroundOf]), and a PNG's
 /// rows under their filters ([rgbaPngOf], [rgbPngOf]).
 ///
 /// [frame] stays its maker's: nothing here frees it. Each is asked of the
@@ -25,12 +25,6 @@ import 'png_srgb.dart';
 /// the engine's passes keep (`over_ground.wgsl`, `png.wgsl`).
 Future<Uint8List> straightOf(GpuShown frame) =>
     frame.export.straight(frame, frame.width, frame.height).take();
-
-/// [frame] laid over [groundArgb] — a `Color`'s, A<<24|R<<16|G<<8|B, its
-/// alpha unread — three bytes a pixel, red first, row after row with
-/// nothing between.
-Future<Uint8List> rgbOverGroundOf(GpuShown frame, int groundArgb) =>
-    overGroundOf(frame, groundArgb).take();
 
 /// What is left of a frame's file once all it needs of the frame has been
 /// asked of the engine: its bytes, read and pressed, or null to write none.
@@ -246,8 +240,9 @@ Future<Future<PressedPicture> Function()> straightRowsOf(
 PressedPicture Function() _pressedStraight(GpuMapped rows, (int, int) size) =>
     () => PressedPicture.ofStraight(rows.copy(), size.$1, size.$2);
 
-/// [frame] over [groundArgb] ([rgbOverGroundOf]), on the GPU: the ground
-/// is the engine's colour of it, red its low byte.
+/// [frame] laid over [groundArgb] — a `Color`'s, A<<24|R<<16|G<<8|B, its
+/// alpha unread — on the GPU: three bytes a pixel, red first, row after row
+/// with nothing between.
 GpuReadout overGroundOf(GpuShown frame, int groundArgb) =>
     frame.export.overGround(
       frame,
