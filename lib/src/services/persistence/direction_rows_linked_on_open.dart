@@ -127,22 +127,22 @@ class _DirectionRows {
   void link(CutId from, CutId into) {
     // Asked of the table as it is by now: a pair brings its rows' whole
     // families, and a twin beside one of them came with it.
-    bool linked(Layer origin, Layer target) =>
-        _rows.linked
-            .groupOf(cutId: into, layerId: target.id)
-            ?.contains(cutId: from, layerId: origin.id) ??
-        false;
+    Object originBank(Layer row) =>
+        _rows.linked.bankOf(cutId: from, layerId: row.id);
+    Object targetBank(Layer row) =>
+        _rows.linked.bankOf(cutId: into, layerId: row.id);
     final origins = _directionRowsOf(from);
     final partners = partnersByOrigin(
       origins: origins,
       targets: _directionRowsOf(into),
-      alreadyLinked: linked,
+      originBank: originBank,
+      targetBank: targetBank,
     );
     for (final Layer(:id) in origins) {
       final origin = _rows.of(from).byId(id)!;
       final target = partners[id];
       if (target == null ||
-          linked(origin, target) ||
+          originBank(origin) == targetBank(target) ||
           !_drawnAlike(origin, target)) {
         continue;
       }
