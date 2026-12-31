@@ -331,6 +331,12 @@ LayerMergeTakings? takeRowsToMergeAcross({
 /// The rows [pressed] takes as they exist in other cuts
 /// ([existenceMirrorTargets]): by cut in track order, each row's selves
 /// there by the row — and the rows with a self in [pressed]'s cut too.
+///
+/// 🚨Whatever timeline the cut stands in: every row of a link taken is one
+/// the merge takes, or it stays ([_toStay]). ↩️The open timeline's alone
+/// were asked. The cut in another one kept both rows, of no link any more
+/// ([_linksAfter]), and their pictures were kept under the rows gone — blank
+/// there, and out of the file with the next save (상담, 01-01).
 ({Map<CutId, Map<LayerId, List<LayerId>>> elsewhere, Set<LayerId> twice})
 _selvesOf(Project project, LayerMergeTaking pressed) {
   final byCut = <CutId, Map<LayerId, List<LayerId>>>{};
@@ -352,7 +358,7 @@ _selvesOf(Project project, LayerMergeTaking pressed) {
   }
   return (
     elsewhere: {
-      for (final track in project.tracks)
+      for (final track in project.tracksOfEveryTimeline)
         for (final cut in track.cuts)
           if (cut.id != pressed.cut.id && byCut[cut.id] != null)
             cut.id: byCut[cut.id]!,
