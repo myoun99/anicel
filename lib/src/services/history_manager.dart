@@ -1105,11 +1105,18 @@ class HistoryGestures {
   ///
   /// ⛔It must close on every way out — a line left open takes everything
   /// written after it into one entry.
-  HistoryLine open(String description) {
-    final line = HistoryLine._(this, description);
+  ///
+  /// [lands] ends the gesture as its hand would, where it may be ended from
+  /// outside ([landOpen]).
+  HistoryLine open(String description, {void Function()? lands}) {
+    final line = HistoryLine._(this, description, lands: lands);
     _open = line;
     return line;
   }
+
+  /// Lands the gesture under way, where it says how ([open]) — a save asks,
+  /// so what a hand has drawn so far is in the file.
+  void landOpen() => _open?._lands?.call();
 
   /// A line called [description] that takes only what its own
   /// [HistoryLine.write] writes — a HOLD ([HistoryRun]), which lasts while
@@ -1228,8 +1235,9 @@ class HistoryGestures {
 /// One gesture's ONE entry while it is under way ([HistoryGestures]): the
 /// steps it has written, not up yet.
 final class HistoryLine {
-  HistoryLine._(this._gestures, this.description)
-    : _since = _gestures._pushed;
+  HistoryLine._(this._gestures, this.description, {void Function()? lands})
+    : _since = _gestures._pushed,
+      _lands = lands;
 
   final HistoryGestures _gestures;
 
@@ -1241,6 +1249,9 @@ final class HistoryLine {
 
   /// Every entry pushed before this line began ([adopt]).
   final int _since;
+
+  /// What ends the gesture from outside ([HistoryGestures.landOpen]).
+  final void Function()? _lands;
 
   /// The steps this line holds: written, not taken back, not up yet.
   int get written => identical(_gestures._holding, this) ? _steps.length : 0;

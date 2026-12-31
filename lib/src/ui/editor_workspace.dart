@@ -1579,6 +1579,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
             : _views.paperEditingWith(
                 tool,
                 widget.toolHold,
+                widget.lastStroke,
                 widget.colorBackground,
               );
       },

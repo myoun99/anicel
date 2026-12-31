@@ -5,6 +5,7 @@ import '../../models/app_input_settings.dart' show CanvasTouchDragAction;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../services/cache_invalidation_executor.dart';
+import '../../services/last_stroke_slot.dart';
 import '../canvas/picture_up_view.dart' show PaperViews, PaperWithItsPictures;
 import '../canvas/viewport_canvas_transform.dart';
 import '../effective_device_pixel_ratio.dart';
@@ -99,6 +100,7 @@ class SheetCanvasPanel extends StatefulWidget {
     this.brushToolState,
     this.colorBackground,
     this.toolHold,
+    this.lastStroke,
     required this.content,
   });
 
@@ -192,6 +194,10 @@ class SheetCanvasPanel extends StatefulWidget {
   /// Pass-through — see [BrushCanvasPanel.toolHold]: a tool held over the
   /// tool in hand is no tool put down on the sheet either.
   final ToolHoldMemory? toolHold;
+
+  /// The app's last drawing action, told of the strokes drawn here
+  /// ([SheetShapeScope.lastStroke]).
+  final LastStrokeSlot? lastStroke;
 
   /// THE SHEET'S BRUSH SWITCH — 「브러시 허용」, at the head of the bar: whether
   /// the brush draws on this sheet (유저 2026-09-25: 「잉크 허용이아니라
@@ -384,6 +390,7 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
   Widget _paper(BuildContext context, CanvasViewport paperView) =>
       SheetShapeScope(
         targets: _shapes,
+        lastStroke: widget.lastStroke,
         child: PaperWithItsPictures(
           view: renderSnappedViewport(
             sheetUnitsView(paperView, widget.paperScale),

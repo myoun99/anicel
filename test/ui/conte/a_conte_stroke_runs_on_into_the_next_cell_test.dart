@@ -30,6 +30,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/last_stroke_slot.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart';
 import 'package:anicel/src/ui/conte/conte_ink.dart';
@@ -109,6 +110,9 @@ void main() {
   /// Whether the panel's brush is on.
   late ValueNotifier<bool> brushOn;
 
+  /// The app's last drawing action, which the panel tells of its strokes.
+  late LastStrokeSlot last;
+
   /// The page's own ink: the cells' bands.
   late ConteInkController ink;
 
@@ -132,6 +136,8 @@ void main() {
       initialProject: project(cameraScale: cameraScale),
     );
     addTearDown(session.dispose);
+    last = LastStrokeSlot();
+    addTearDown(last.dispose);
     ink = ConteInkController();
     addTearDown(ink.dispose);
     final cels = ContePictureInkController(
@@ -188,6 +194,7 @@ void main() {
                 inkController: ink,
                 pictures: cels,
                 brushToolState: brush,
+                lastStroke: last,
                 brushAllowed: brushOn.value,
               ),
             ),
@@ -283,14 +290,24 @@ void main() {
       expect(session.historyManager.undoCount, steps + 1);
       session.historyManager.undo();
       await _settle(tester);
-      final undone = await shoot(tester);
-      for (final at in [
+      final crossed = [
         upper.center,
         Offset(upper.center.dx, (upper.bottom + lower.top) / 2),
         lower.center,
-      ]) {
+      ];
+      final undone = await shoot(tester);
+      for (final at in crossed) {
         expect(_isInk(undone.pixelAt(onScreen(tester, at))), isFalse);
       }
+
+      // Enter lays the whole of it again, as the one step it was.
+      last.reinput();
+      await _settle(tester);
+      final again = await shoot(tester);
+      for (final at in crossed) {
+        expect(_isInk(again.pixelAt(onScreen(tester, at))), isTrue);
+      }
+      expect(session.historyManager.undoCount, steps + 1);
     });
 
     for (final fromPicture in [true, false]) {

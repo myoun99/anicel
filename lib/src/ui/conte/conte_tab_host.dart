@@ -27,6 +27,7 @@ import '../../models/timeline_row_address.dart';
 import '../../models/track_id.dart';
 import '../../models/viewport_point.dart';
 import '../../services/command.dart' show Command;
+import '../../services/last_stroke_slot.dart';
 import '../../services/project_lookup.dart' show brushFrameKeyIn;
 import '../brush/brush_canvas_panel.dart'
     show BrushCanvasPanel, CanvasTransportBand;
@@ -99,6 +100,7 @@ class ConteTabHost extends StatefulWidget {
     this.brushToolState,
     this.colorBackground,
     this.toolHold,
+    this.lastStroke,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
     this.imageFor,
@@ -153,6 +155,9 @@ class ConteTabHost extends StatefulWidget {
 
   /// Pass-through — see [SheetCanvasPanel.toolHold].
   final ToolHoldMemory? toolHold;
+
+  /// Pass-through — see [SheetCanvasPanel.lastStroke].
+  final LastStrokeSlot? lastStroke;
 
   /// The sheet's brush switch (브러시 허용): off protects the page from
   /// stray pen marks AND turns taps back into cell selection (the tap layer
@@ -997,6 +1002,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
       brushToolState: widget.brushToolState,
       colorBackground: widget.colorBackground,
       toolHold: widget.toolHold,
+      lastStroke: widget.lastStroke,
       strokeHold: _strokeHold,
       content: (context, views) => LayoutBuilder(
         builder: (context, box) => _book(context, views, box.biggest),

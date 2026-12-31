@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../services/last_stroke_slot.dart';
 import '../canvas/interactive_brush_edit_canvas_view.dart'
     show ContentShapeTarget;
 
@@ -38,20 +39,24 @@ class SheetShapeTargets {
 }
 
 /// A sheet panel's [SheetShapeTargets], over the content it lays on the
-/// paper — where its ink layer finds them.
+/// paper — where its ink layer finds them, and the app's [lastStroke] its
+/// own is told to.
 class SheetShapeScope extends InheritedWidget {
   const SheetShapeScope({
     super.key,
     required this.targets,
+    required this.lastStroke,
     required super.child,
   });
 
   final SheetShapeTargets targets;
+  final LastStrokeSlot? lastStroke;
 
-  static SheetShapeTargets? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<SheetShapeScope>()?.targets;
+  static SheetShapeScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SheetShapeScope>();
 
   @override
   bool updateShouldNotify(SheetShapeScope oldWidget) =>
-      !identical(oldWidget.targets, targets);
+      !identical(oldWidget.targets, targets) ||
+      !identical(oldWidget.lastStroke, lastStroke);
 }
