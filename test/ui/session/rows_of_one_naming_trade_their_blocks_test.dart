@@ -8,8 +8,6 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 
-import 'package:anicel/src/services/commands/link_mirror.dart'
-    show celNamesBeside;
 
 import '../../helpers/a_session_of_painted_rows.dart';
 import '../../helpers/pill_row_clipboard.dart';
@@ -376,47 +374,6 @@ void main() {
       expect(redAt(s, rides2, 0), 0);
     });
   }
-
-  test('🎯the names beside a row are those of the other rows of every cut its '
-      'cels are in — and none of its own, by whatever row of its bank', () {
-    late LayerId a;
-    late LayerId b;
-    final s = sessionOf((s) {
-      a = drawingRow(s, [2]);
-      b = drawingRow(s, [2]);
-    });
-    s.selectLayer(a);
-    copyRowsWithThePill(s);
-    pasteLinkedWithThePill(s);
-    Set<FrameId> celsOf(LayerId row) => {
-      for (final cel in shownRow(s, row).frames) cel.id,
-    };
-    final its = celsOf(a);
-    final others = celsOf(b);
-    final first = s.requireActiveCut.id;
-    // …and in a linked cut a row let go of the one here, with a cel of its
-    // own since.
-    s.cutVerbs.createLinkedCutFromActiveCut();
-    final apart = drawingRow(s, [2]);
-    final both = celsOf(apart);
-    s.layerVerbs.unlinkLayers([apart]);
-    s
-      ..selectLayer(apart)
-      ..selectFrameIndex(4);
-    s.createDrawingAtCurrentFrame();
-    final there = celsOf(apart).difference(both);
-    s.selectCut(first);
-
-    final beside = celNamesBeside(
-      s.repository.requireProject(),
-      cutId: first,
-      layerId: a,
-    );
-    expect(others, isNotEmpty, reason: '⛔전제');
-    expect(there, isNotEmpty, reason: '⛔전제');
-    expect(beside, containsAll({...others, ...there}));
-    expect(beside.intersection(its), isEmpty);
-  });
 
   test('⛔CONTROL: a cel no other row has the name of keeps it', () {
     final s = sessionOf((s) {

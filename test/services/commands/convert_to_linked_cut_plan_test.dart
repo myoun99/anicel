@@ -274,6 +274,77 @@ void main() {
       expect(plan.linksAnything, isFalse);
     });
 
+    test('🎯and of two uses of ONE link, each its own, whatever the '
+        'stacking', () {
+      LayerLinkMember use(String cut, String row) => LayerLinkMember(
+        trackId: const TrackId('t'),
+        cutId: CutId(cut),
+        layerId: LayerId(row),
+      );
+      final partners = partnersByOrigin(
+        LayerLinkRegistry(
+          groups: [
+            LayerLinkGroup(
+              id: 'g',
+              members: [
+                use('origin', 'k1'),
+                use('target', 't1'),
+                use('origin', 'k2'),
+                use('target', 't2'),
+              ],
+            ),
+          ],
+        ),
+        origin: (
+          cutId: const CutId('origin'),
+          layers: [book('k2'), book('k1')],
+        ),
+        target: (
+          cutId: const CutId('target'),
+          layers: [book('t1'), book('t2')],
+        ),
+      );
+      expect(
+        {
+          for (final MapEntry(:key, :value) in partners.entries)
+            key.value: value.id.value,
+        },
+        {'k1': 't1', 'k2': 't2'},
+      );
+    });
+
+    test('🎯a row riding one the other cut has none of pairs with no row '
+        'that rides none', () {
+      Layer riding(String id, String? base) => book(id).copyWith(
+        name: 'BOOK+1',
+        attachedToLayerId: base == null ? null : LayerId(base),
+      );
+      final origin = cut('origin', [
+        book('k1'),
+        book('k2').copyWith(name: 'OTHER'),
+        riding('k3', 'k2'),
+      ]);
+      final target = cut('target', [book('t1'), riding('t2', null)]);
+      final plan = planConvertToLinkedCut(
+        project: project([origin, target]),
+        originCut: origin,
+        targetCut: target,
+      );
+      expect(pairsOf(plan), [('k1', 't1')]);
+      expect(
+        plan.originOnlyLayerIds,
+        [const LayerId('k2'), const LayerId('k3')],
+      );
+      expect(plan.targetOnlyLayerIds, [const LayerId('t2')]);
+
+      final other = planConvertToLinkedCut(
+        project: project([target, origin]),
+        originCut: target,
+        targetCut: origin,
+      );
+      expect(pairsOf(other), [('t1', 'k1')], reason: 'nor the other way');
+    });
+
     test('a namesake of ANOTHER kind is never a partner', () {
       final origin = cut('origin', [
         Layer(
