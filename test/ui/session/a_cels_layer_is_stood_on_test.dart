@@ -19,6 +19,7 @@ import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/editing_canvas.dart';
+import 'package:anicel/src/ui/session/standing_cel_layers.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_session_of_painted_rows.dart';
@@ -177,6 +178,23 @@ void main() {
     expect(drawnInto(s), PictureId.at(const FrameId('gone to'), 5));
     s.selectFrameIndex(10);
     expect(drawnInto(s), PictureId.at(const FrameId('gone over'), 3));
+  });
+
+  test('🚨nor is one after a way within the way: the outer one is not over '
+      'as the inner one is', () {
+    final standing = StandingCelLayers();
+    addTearDown(standing.dispose);
+    standing
+      ..comeTo(cel('left', [named(1, 'lines')]))
+      ..passing(() {
+        standing
+          ..passing(() {})
+          ..comeTo(cel('gone over', [named(1, 'sky')]));
+      });
+    expect(
+      standing.numberIn(cel('to', [named(1, 'lines'), named(2, 'sky')])),
+      1,
+    );
   });
 
   test('🚨nor is one a run goes over', () {
