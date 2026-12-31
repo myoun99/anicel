@@ -166,6 +166,7 @@ void main() {
 
   ScreenTexture? opened;
   late int askedAsTheSceneWasBuilt;
+  late bool onItsWayAsTheSceneWasBuilt;
   late PictureUpView pictureUp;
   late FrameOnCanvas canvas;
   late StackRun run;
@@ -218,7 +219,11 @@ void main() {
             Positioned.fill(child: view),
             Positioned.fill(
               child: _TheTimeline(
-                () => askedAsTheSceneWasBuilt = opened?.askedLast ?? 0,
+                () {
+                  askedAsTheSceneWasBuilt = opened?.askedLast ?? 0;
+                  onItsWayAsTheSceneWasBuilt =
+                      canvas.screen?.isOnItsWay ?? false;
+                },
               ),
             ),
           ],
@@ -280,6 +285,11 @@ void main() {
       'is built, in the same frame of the app\'s', (tester) async {
     await open(tester, rows);
     expect(await askedBy(tester, shows(solo)), (before: 0, all: 1));
+    expect(
+      onItsWayAsTheSceneWasBuilt,
+      isTrue,
+      reason: 'what waits for the canvas waits for this picture too',
+    );
     await theFrameIsShown(tester);
     expect(
       await askedBy(tester, shows(rows)),
