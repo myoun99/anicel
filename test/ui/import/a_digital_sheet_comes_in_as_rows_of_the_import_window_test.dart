@@ -32,6 +32,8 @@ import 'package:anicel/src/services/import/digital_sheet_rows.dart'
     show BlocksOfRuns;
 import 'package:anicel/src/services/import/import_layer_spot.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/services/playback/frame_demand.dart'
+    show standingPicturesOf;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/import/import_file_settings.dart';
@@ -2240,6 +2242,28 @@ void main() {
           // A move of the hand's after it: that one is let go of.
           session.selectFrameIndex(0);
           expect(session.standsWithItsPicture.cutWaitedFor, isNull);
+          // The app makes it while the files are read: it is let go of again
+          // at every frame, the one stood on kept.
+          var holdsBack = true;
+          addTearDown(() => holdsBack = false);
+          tester.binding.addPersistentFrameCallback((_) {
+            if (!holdsBack || session.requireActiveCut.name != '1') {
+              return;
+            }
+            final pictures = session.playbackRig.framePictures;
+            final shown = standingPicturesOf(
+              session.requireActiveCut,
+              session.currentFrameIndex,
+              session.onionSkin.settings.value.placement,
+            );
+            final stood = {
+              pictures.keyOf(shown.frame),
+              if (shown.over case final over?) pictures.keyOf(over),
+            };
+            session.renderCaches.framePictureStore.letGoUnpinnedWhere(
+              (key) => !stood.contains(key),
+            );
+          });
         },
       );
       await import(tester);
