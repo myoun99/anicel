@@ -176,6 +176,13 @@ class CelOwners {
     layerId: layerId,
   );
 
+  /// The home [cel] is kept at ([homeOf]).
+  LayerLinkMember homeOfCel(BrushFrameKey cel) => homeOf(
+    trackId: cel.trackId,
+    cutId: cel.cutId,
+    layerId: cel.layerId,
+  );
+
   /// [homeOf], as the rows are filed by it.
   (CutId, LayerId) _homeOf(TrackId trackId, CutId cutId, LayerId layerId) {
     final home = homeOf(trackId: trackId, cutId: cutId, layerId: layerId);

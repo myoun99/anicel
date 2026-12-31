@@ -1885,6 +1885,10 @@ class AnicelProjectDocument {
   /// to, so what this build could not read is never written over.
   bool get savedByANewerAnicel => saved > anicelFormatVersion;
 
+  /// Whether the file may hold rows a delete emptied, their pictures under
+  /// the name of the one deleted (v48, `rowsEmptiedByADelete`).
+  bool get mayHoldEmptiedRows => saved < 48;
+
   /// Whether the file is from before a 겸용's direction rows were linked
   /// (v43, [projectWithItsDirectionRowsLinked]).
   bool get holdsDirectionRowsApart => saved < 43;

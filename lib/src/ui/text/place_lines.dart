@@ -195,7 +195,7 @@ List<String> rowPlaceLines(Project project, LayerId layerId) => [
   if (trackIdOfTransformLaneCarrier(layerId) case final trackId?)
     ?_videoRowLine(project, trackId)
   else if (_rowOf(project, layerId) case final owned?)
-    _placeLineOf(project, owned),
+    rowPlaceLineOf(project, owned),
 ];
 
 /// What [layerId]'s row has, by its [names], each after the row as
@@ -282,13 +282,13 @@ List<String> rowPlaceLinesElsewhere(
   for (final owned in projectLayersWithOwners(project)) {
     final cut = owned.cut;
     if (cut != null && cut.id != cutId && rows.contains(owned.layer.id)) {
-      (byCut[cut.id] ??= []).add(_placeLineOf(project, owned));
+      (byCut[cut.id] ??= []).add(rowPlaceLineOf(project, owned));
     }
   }
   return [for (final lines in byCut.values) ...lines.reversed];
 }
 
-String _placeLineOf(
+String rowPlaceLineOf(
   Project project,
   ({Track track, Cut? cut, Layer layer}) owned,
 ) => rowPlaceLine(
