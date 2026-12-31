@@ -643,6 +643,20 @@ void main() {
     expect(await onStroke(0, paper: false), isFalse);
   });
 
+  test('its stamps stand a pixel apart at the least, but a spray\'s', () async {
+    for (final (sprays, gap) in [(0, 1.0), (1, 0.0)]) {
+      final path = await buildFixture(tipPng: await blackPng(4, 4));
+      sqlite3.open(path)
+        ..execute('UPDATE Variant SET BrushUseSpray = ?', [sprays])
+        ..close();
+      final s = (await decodeSutBrushFile(
+        File(path).readAsBytesSync(),
+        sourceName: 'fixture',
+      )).presets.first.settings;
+      expect(s.leastGap, gap, reason: 'sprays $sprays');
+    }
+  });
+
   test('濃度強調 spreads the paper, and only where it is on', () async {
     for (final (stored, levels) in [
       (1, BrushPaperLevels.stressed),

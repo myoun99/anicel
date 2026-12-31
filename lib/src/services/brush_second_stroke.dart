@@ -35,7 +35,7 @@ class BrushSecondStroke {
     this._tip,
     this._dynamics,
     this._walk,
-    this._flow,
+    this._placement,
   );
 
   /// The second stroke [shape]'s strokes draw, or null when it has no
@@ -59,7 +59,7 @@ class BrushSecondStroke {
         BrushDabInterpolator.of(placement),
         spacingOf: (_) => math.max(shape.dualSpacing, BrushShape.minSpacing),
       ),
-      placement.stampFlow,
+      placement,
     );
   }
 
@@ -68,7 +68,7 @@ class BrushSecondStroke {
   final BrushTipMask _tip;
   final BrushStrokeDynamics _dynamics;
   final BrushDabWalk _walk;
-  final double _flow;
+  final BrushShape _placement;
 
   /// Whether the second stroke turns on the stroke's direction, as
   /// [BrushStrokeDynamics.readsDirection] says of the first: a press waits
@@ -111,7 +111,7 @@ class BrushSecondStroke {
     color: 0xFF000000,
     size: dab.size * _shape.dualMaskScale,
     opacity: 1,
-    flow: _flow,
+    flow: _placement.stampFlowAt(dab.size * _shape.dualMaskScale),
     hardness: dab.hardness,
     pressure: dab.pressure,
     sequence: dab.sequence,

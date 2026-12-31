@@ -325,8 +325,10 @@ BrushDabSequence brushStrokeSampleDabs(
     ]),
   );
   // Of the brush's flow, before its stamps are thinned for how close they
-  // lie ([BrushShape.stampFlow]).
-  final leastFlow = settings.shape.copyWith(flow: 0.05).stampFlow;
+  // lie ([BrushShape.stampFlowAt]).
+  final leastFlow = settings.shape
+      .copyWith(flow: 0.05)
+      .stampFlowAt(baseSize);
   BrushDab floored(BrushDab dab) => _floored(dab, leastFlow: leastFlow);
   BrushDab? previousDab;
   var sinceRead = 0.0;
@@ -366,7 +368,7 @@ BrushDabSequence brushStrokeSampleDabs(
         color: 0xFF000000,
         size: baseSize,
         opacity: 1.0,
-        flow: settings.shape.stampFlow,
+        flow: settings.shape.stampFlowAt(baseSize),
         hardness: settings.hardness,
         falloff: settings.falloff,
         pressure: pressure,

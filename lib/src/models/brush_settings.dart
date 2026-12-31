@@ -79,6 +79,7 @@ class BrushSettings {
     double colorStretch = 0.0,
     BrushFlowBySpacing flowBySpacing = BrushFlowBySpacing.evened,
     bool keepsDarkestDab = false,
+    double leastGap = 0,
     BrushCorrection correction = const BrushCorrection(),
     BrushInAndOut inAndOut = BrushInAndOut.none,
     this.shown = BrushSettingsRow.shownByDefault,
@@ -144,6 +145,7 @@ class BrushSettings {
          colorStretch: colorStretch,
          flowBySpacing: flowBySpacing,
          keepsDarkestDab: keepsDarkestDab,
+         leastGap: leastGap,
          correction: correction,
          inAndOut: inAndOut,
        ) {
@@ -278,6 +280,9 @@ class BrushSettings {
   /// See [BrushShape.keepsDarkestDab].
   bool get keepsDarkestDab => shape.keepsDarkestDab;
 
+  /// See [BrushShape.leastGap].
+  double get leastGap => shape.leastGap;
+
   /// The line's correction — see [BrushShape.correction].
   BrushCorrection get correction => shape.correction;
 
@@ -345,6 +350,7 @@ class BrushSettings {
     double? colorStretch,
     BrushFlowBySpacing? flowBySpacing,
     bool? keepsDarkestDab,
+    double? leastGap,
     BrushCorrection? correction,
     BrushInAndOut? inAndOut,
     Set<BrushSettingsRow>? shown,
@@ -418,6 +424,7 @@ class BrushSettings {
       colorStretch: colorStretch ?? this.colorStretch,
       flowBySpacing: flowBySpacing ?? this.flowBySpacing,
       keepsDarkestDab: keepsDarkestDab ?? this.keepsDarkestDab,
+      leastGap: leastGap ?? this.leastGap,
       correction: correction ?? this.correction,
       inAndOut: inAndOut ?? this.inAndOut,
       shown: shown ?? this.shown,
@@ -516,6 +523,7 @@ class BrushSettings {
     },
     ...flowBySpacing.toJson(),
     if (keepsDarkestDab) 'keepsDarkestDab': true,
+    if (leastGap > 0) 'leastGap': leastGap,
     // Written only off its default, as the tip order is — a preset saved
     // before the brush held its correction round-trips byte-identically.
     if (correction != const BrushCorrection())
@@ -635,6 +643,7 @@ class BrushSettings {
       colorStretch: (json['colorStretch'] as num?)?.toDouble() ?? 0.0,
       flowBySpacing: BrushFlowBySpacing.fromJson(json),
       keepsDarkestDab: json['keepsDarkestDab'] as bool? ?? false,
+      leastGap: (json['leastGap'] as num?)?.toDouble() ?? 0,
       correction: BrushCorrection.fromJson(json['correction']),
       inAndOut: BrushInAndOut.fromJson(json['inAndOut']),
       shown: switch (json['shown']) {

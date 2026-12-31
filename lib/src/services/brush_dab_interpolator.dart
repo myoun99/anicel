@@ -11,19 +11,25 @@ import 'input/pen_readings.dart';
 ///
 /// This keeps input sampling independent from Flutter pointer types. The spacing
 /// interval is based on the materialized brush size and editor-session spacing
-/// ratio, never finer than [finestDabStep].
+/// ratio, never finer than [leastGap].
 class BrushDabInterpolator {
   const BrushDabInterpolator({
     this.evens = true,
     this.sweeps = false,
-  });
+    double leastGap = 0,
+  }) : leastGap = leastGap > finestDabStep ? leastGap : finestDabStep;
 
   /// How [shape]'s strokes are laid along.
   BrushDabInterpolator.of(BrushShape shape)
     : this(
         evens: shape.flowBySpacing == BrushFlowBySpacing.evened,
         sweeps: !shape.dealsEachDab,
+        leastGap: shape.leastGap,
       );
+
+  /// The least a stamp stands from the next, in canvas pixels: the finest
+  /// there is ([finestDabStep]), or the brush's own ([BrushShape.leastGap]).
+  final double leastGap;
 
   /// Whether a dab sweeps the stretch it stands for, its tip laid at each
   /// step of the spacing ([BrushDab.sweep]) — the dabs then as far apart as
@@ -39,7 +45,7 @@ class BrushDabInterpolator {
     if (!brushSize.isFinite || brushSize <= 0 || !spacingRatio.isFinite) {
       return 1.0;
     }
-    return math.max(finestDabStep, brushSize * spacingRatio);
+    return math.max(leastGap, brushSize * spacingRatio);
   }
 
   /// How far apart the dabs of a brush [brushSize] across stand at most:
