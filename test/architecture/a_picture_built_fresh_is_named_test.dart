@@ -128,19 +128,12 @@ void main() {
           'one — the picture is taken whole, no text to keep '
           '(F-545 · H101)',
     ),
-    'lib/src/ui/timeline/merge_layer_rows.dart': (
+    'lib/src/ui/timeline/baked_frame_ink.dart': (
       count: 1,
       why:
           'a bake whose frame holds no ink lays a cel with nothing on it, '
           'as `layCelPicture` does of a picture that lands nowhere — the '
           'texts it was drawn of are pixels of that frame, and none show',
-    ),
-    'lib/src/ui/timeline/baked_frame_ink.dart': (
-      count: 1,
-      why:
-          'a frame that holds no ink is a cel\'s picture with nothing on it, '
-          'as `layCelPicture` lays one that lands nowhere — the texts it '
-          'was drawn of are pixels of that frame, and none show',
     ),
     'lib/src/native/engine_letters.dart': (
       count: 1,
