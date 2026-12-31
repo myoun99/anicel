@@ -18,6 +18,8 @@ import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/bitmap_surface_painter.dart';
+import '../canvas/canvas_press.dart'
+    show canvasPenTailAction, canvasPressDraws;
 import '../canvas/canvas_touch_contacts.dart' show CanvasTouchContacts;
 import '../canvas/draw_through_transform.dart';
 import '../canvas/interactive_brush_edit_canvas_view.dart';
@@ -749,11 +751,16 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     );
     final hold = widget.photoHold;
     // It claims the press, after the window it lands on has heard it — and
-    // where that window refuses the pen, says why, as the canvas does.
+    // where that window refuses the pen, says why, as the canvas does — to
+    // a press that would draw, and to none that moves the view.
     final layer = Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (event) {
-        if (_takesStrokes) {
+        if (_takesStrokes &&
+            canvasPressDraws(
+              event,
+              penTailActive: canvasPenTailAction() != null,
+            )) {
           _refuseAt(event.localPosition);
         }
       },

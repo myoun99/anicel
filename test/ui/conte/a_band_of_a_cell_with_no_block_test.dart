@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrimaryButton, kTertiaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/conte_book.dart';
@@ -308,6 +310,67 @@ void main() {
     // The notice goes of itself.
     await tester.pump(CursorNoticeController.defaultDuration);
   });
+
+  // The canvas's law (R27 #15): telling a hand that flips or moves the view
+  // 「no frame here」 is noise.
+  for (final (hand, kind, buttons, finger, told) in [
+    (
+      'a finger that moves the paper',
+      PointerDeviceKind.touch,
+      kPrimaryButton,
+      CanvasTouchDragAction.navigate,
+      false,
+    ),
+    (
+      'a finger that flips',
+      PointerDeviceKind.touch,
+      kPrimaryButton,
+      CanvasTouchDragAction.flip,
+      false,
+    ),
+    (
+      'the wheel\'s button, that pans',
+      PointerDeviceKind.mouse,
+      kTertiaryButton,
+      CanvasTouchDragAction.draw,
+      false,
+    ),
+    (
+      'a finger that draws',
+      PointerDeviceKind.touch,
+      kPrimaryButton,
+      CanvasTouchDragAction.draw,
+      true,
+    ),
+    (
+      'a pen',
+      PointerDeviceKind.stylus,
+      kPrimaryButton,
+      CanvasTouchDragAction.navigate,
+      true,
+    ),
+  ]) {
+    testWidgets('…to a press that would draw alone: $hand '
+        '${told ? 'is told' : 'is told nothing'}', (tester) async {
+      final cell = await pumpPanel(tester, autoCreates: false);
+      AppInput.settings.value = AppInput.settings.value.copyWith(
+        touchDragOneFinger: finger,
+      );
+      final notices = cursorNotices.revision;
+
+      final press = await tester.startGesture(
+        besideThePicture(cell),
+        kind: kind,
+        buttons: buttons,
+      );
+      await tester.pump();
+      await press.up();
+      await tester.pumpAndSettle();
+
+      expect(cursorNotices.revision, notices + (told ? 1 : 0));
+      await tester.pump(CursorNoticeController.defaultDuration);
+    });
+  }
 
   testWidgets('the band of a cell WITH a block still writes its block\'s own '
       'handwriting and makes nothing', (tester) async {
