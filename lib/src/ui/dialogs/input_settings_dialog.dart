@@ -164,6 +164,17 @@ class InputSettingsSection extends StatelessWidget {
                 settings.copyWith(strokeFingerModifier: enabled),
               ),
             ),
+            // 🗣️유저 2026-12-31: 「옵션으로 두고싶어. 지금 적용대상만
+            // 기본켬이고 그 외는 끔」 — on every device.
+            SettingsSwitchRow(
+              tileKey: const ValueKey<String>('settings-curve-finger-starts'),
+              label: strings.inputCurveFingerStarts,
+              help: strings.inputCurveFingerStartsHelp,
+              value: settings.fingerStartsAreCurved,
+              onChanged: (curves) => session.setInputSettings(
+                settings.copyWith(curvesFingerStarts: curves),
+              ),
+            ),
             SettingsSwitchRow(
               tileKey: const ValueKey<String>('settings-flip-haptics'),
               label: strings.inputFlipHaptics,

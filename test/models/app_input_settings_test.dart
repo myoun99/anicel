@@ -97,6 +97,39 @@ void main() {
     expect(AppInputSettings.fromJson(before).curvesFastStrokes, isFalse);
   });
 
+  // 🗣️유저 2026-12-31: 「지금 적용대상만 기본켬이고 그 외는 끔」.
+  test("a finger's stroke starts curved on iOS and nowhere else, until "
+      'somebody chooses — and a choice is theirs on any device', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    // As a file says nothing of it till then: another device's own answer
+    // does not come along in one.
+    final unsaid = AppInputSettings.fromJson(const AppInputSettings().toJson());
+    final before = AppInputSettings.fromJson(
+      const AppInputSettings().toJson()..remove('curvesFingerStarts'),
+    );
+    for (final platform in TargetPlatform.values) {
+      debugDefaultTargetPlatformOverride = platform;
+      final here = platform == TargetPlatform.iOS;
+      expect(unsaid.fingerStartsAreCurved, here, reason: '$platform');
+      expect(before.fingerStartsAreCurved, here, reason: '$platform');
+      for (final chosen in [true, false]) {
+        final said = const AppInputSettings().copyWith(
+          curvesFingerStarts: chosen,
+        );
+        expect(
+          AppInputSettings.fromJson(said.toJson()).fingerStartsAreCurved,
+          chosen,
+          reason: '$platform',
+        );
+        expect(
+          said.copyWith(touchIgnored: true).fingerStartsAreCurved,
+          chosen,
+          reason: '$platform',
+        );
+      }
+    }
+  });
+
   // 🗣️I-61-Q3 (유저 2026-10-14): 「기본값은 off」 — and a file written before
   // the switch was there reads it off too.
   test('a finger resting is no stroke\'s Shift until the switch says so', () {
@@ -540,6 +573,10 @@ void main() {
       'curvesFastStrokes': base.copyWith(
         curvesFastStrokes: !base.curvesFastStrokes,
       ),
+      for (final chosen in [true, false])
+        'curvesFingerStarts:$chosen': base.copyWith(
+          curvesFingerStarts: chosen,
+        ),
       'penByItsReports': base.copyWith(
         penByItsReports: !base.penByItsReports,
       ),

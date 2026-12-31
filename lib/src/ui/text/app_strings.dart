@@ -832,6 +832,8 @@ enum AppStrings {
   String get inputExtraFingerHelp => _s('inputExtraFingerHelp');
   String get inputStrokeFinger => _s('inputStrokeFinger');
   String get inputStrokeFingerHelp => _s('inputStrokeFingerHelp');
+  String get inputCurveFingerStarts => _s('inputCurveFingerStarts');
+  String get inputCurveFingerStartsHelp => _s('inputCurveFingerStartsHelp');
   String get inputFlipHaptics => _s('inputFlipHaptics');
   String get inputFlipHapticsHelp => _s('inputFlipHapticsHelp');
   String get inputTwoFingerRotation => _s('inputTwoFingerRotation');
@@ -3596,6 +3598,9 @@ enum AppStrings {
     'inputStrokeFingerHelp':
         'A finger resting on the screen while you draw holds the stroke to '
         'the nearest 45° — as Shift does.',
+    'inputCurveFingerStarts': 'Curve the start of finger strokes',
+    'inputCurveFingerStartsHelp':
+        'The first stretch of a line shows a little later.',
     'inputFlipHaptics': 'Flip haptics',
     'inputFlipHapticsHelp':
         'A tick each time the flip lands on a different drawing. Silent '
@@ -5768,6 +5773,8 @@ enum AppStrings {
     'inputStrokeFingerHelp':
         '描いている間、別の指を画面に置いているとストロークが最も近い '
         '45° 方向に固定されます(Shift と同じ)。',
+    'inputCurveFingerStarts': '指で描く線の描き始めを曲線でつなぐ',
+    'inputCurveFingerStartsHelp': '線の最初の部分が少し遅れて表示されます。',
     'inputFlipHaptics': 'フリップの触覚フィードバック',
     'inputFlipHapticsHelp':
         'フリップが別の絵に着地するたびに小さく振動します。空白の上では'
@@ -9164,6 +9171,8 @@ enum AppStrings {
     'inputStrokeFingerHelp':
         '그리는 동안 다른 손가락을 화면에 대고 있으면 획이 가장 가까운 45° '
         '방향으로 잠깁니다(Shift 와 같음).',
+    'inputCurveFingerStarts': '손가락 획의 시작을 곡선으로 잇기',
+    'inputCurveFingerStartsHelp': '선의 첫 부분이 조금 늦게 나옵니다.',
     'inputFlipHaptics': '플립 진동',
     'inputFlipHapticsHelp':
         '플립이 다른 그림에 착지할 때마다 짧게 울립니다. 빈 공간에서는 '
@@ -12600,6 +12609,9 @@ enum AppStrings {
     'inputStrokeFingerHelp':
         'Un doigt posé sur l’écran pendant le tracé bloque le trait sur le '
         '45° le plus proche — comme Maj.',
+    'inputCurveFingerStarts': 'Courber le début des traits au doigt',
+    'inputCurveFingerStartsHelp':
+        'Le début de chaque trait apparaît un peu plus tard.',
     'inputFlipHaptics': 'Retour haptique du feuilletage',
     'inputFlipHapticsHelp':
         'Une pulsation à chaque fois que le feuilletage arrive sur un autre '
@@ -16234,6 +16246,8 @@ enum AppStrings {
     'inputExtraFingerHelp': '手势进行中再加一根手指会约束它 — 缩放/旋转/画笔大小吸附，逐帧微调。',
     'inputStrokeFinger': '手指笔画修饰键',
     'inputStrokeFingerHelp': '绘制时另一根手指按在屏幕上，笔画会锁定到最近的45°方向（与Shift相同）。',
+    'inputCurveFingerStarts': '手指笔画的开头用曲线连接',
+    'inputCurveFingerStartsHelp': '线条的开头会稍晚一点显示。',
     'inputFlipHaptics': '翻页震动',
     'inputFlipHapticsHelp': '每当翻页落到另一张画上时轻震一下。空白处不震动，没有马达的设备也不会。',
     'inputTwoFingerRotation': '双指旋转',
@@ -19520,6 +19534,8 @@ enum AppStrings {
     'inputExtraFingerHelp': '手勢進行中再加一根手指會限制它 — 縮放／旋轉／筆刷大小貼齊，逐格微調。',
     'inputStrokeFinger': '手指筆畫輔助鍵',
     'inputStrokeFingerHelp': '繪製時另一根手指按在螢幕上，筆畫會鎖定到最近的45°方向（與Shift相同）。',
+    'inputCurveFingerStarts': '手指筆畫的開頭用曲線連接',
+    'inputCurveFingerStartsHelp': '線條的開頭會稍晚一點顯示。',
     'inputFlipHaptics': '翻頁震動',
     'inputFlipHapticsHelp': '每當翻頁落到另一張畫上時輕震一下。空白處不震動，沒有馬達的裝置也不會。',
     'inputTwoFingerRotation': '雙指旋轉',
