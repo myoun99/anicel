@@ -53,7 +53,7 @@ class UnlinkLayerCommand extends LinkRegistrySnapshotCommand {
     // Each group parted in two — the rows staying and the rows leaving —
     // each part keeping its pictures ([partLinkGroup]).
     final groups = <LayerLinkGroup>[];
-    final copiers = <LayerLinkMember>[];
+    final copying = <List<LayerLinkMember>>[];
     for (final group in registry.groups) {
       final parted = partLinkGroup(
         group,
@@ -70,10 +70,10 @@ class UnlinkLayerCommand extends LinkRegistrySnapshotCommand {
         idOf: (_) => '${group.id}:sync',
       );
       groups.addAll(parted.groups);
-      copiers.addAll(parted.copiers);
+      copying.addAll(parted.copying);
     }
 
-    final taken = _copies.take(project, copiers);
+    final taken = _copies.take(project, copying);
     snapshotRegistry(project);
     repository.updateProject(
       (current) => current.copyWith(
