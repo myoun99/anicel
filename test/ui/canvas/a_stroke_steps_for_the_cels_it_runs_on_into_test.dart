@@ -1,5 +1,6 @@
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/brush_correction.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_edit_canvas_input_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -42,7 +43,11 @@ void main() {
               layerId: const LayerId('layer'),
               pictureId: const PictureId.first(FrameId('frame')),
               inputSettings: () =>
-                  BrushEditCanvasInputSettings(size: 4, spacing: 5),
+                  BrushEditCanvasInputSettings(
+                    size: 4,
+                    spacing: 5,
+                    correction: BrushCorrection.none,
+                  ),
               goesOn: other,
               onSourceStrokeCommitted: (_) {},
             ),
