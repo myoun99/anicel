@@ -42,7 +42,7 @@ void main() {
       ..physicalSize = const Size(1700, 1000)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    theTreeGoesFirst(tester);
+    theTreesScreensGo(tester);
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: createDefaultProject())),
     );
@@ -105,6 +105,9 @@ void main() {
   testWidgets('🚨Enter lays the stroke drawn on a sheet again there, and '
       'writes nothing on the canvas', (tester) async {
     final s = await app(tester);
+    // A stroke on the canvas asks for a cel to go into.
+    s.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
     await stroke(tester, visibleCanvasPoint(tester));
     final (at, window) = onTheSheet(tester);
     await stroke(tester, at);
@@ -126,6 +129,8 @@ void main() {
   testWidgets('a stroke on the canvas is the last one again, and one on a '
       'sheet put away is laid nowhere', (tester) async {
     final s = await app(tester);
+    s.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
     final (at, window) = onTheSheet(tester);
     await stroke(tester, at);
     await stroke(tester, visibleCanvasPoint(tester));
@@ -133,6 +138,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     final again = pixels(canvasOf(s));
+    expect(canvas, isNotEmpty, reason: '⛔premise');
     expect(again, isNot(canvas), reason: 'the canvas stroke, laid over');
     expect(pixels(inkOf(tester, window)), ink);
 

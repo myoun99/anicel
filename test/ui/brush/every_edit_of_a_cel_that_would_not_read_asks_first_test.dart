@@ -655,6 +655,7 @@ void main() {
               ),
             ],
           ),
+          step: null,
         );
       expect(last.canReinput, isTrue, reason: '⛔premise');
       await askedOf(tester, session, store, last.reinput);

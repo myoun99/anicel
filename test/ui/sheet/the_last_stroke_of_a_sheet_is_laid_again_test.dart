@@ -101,7 +101,8 @@ void main() {
   test('🎯it is laid again in every box it was kept in, as one step', () {
     expect(slot.canReinput, isFalse);
     drawn();
-    expect((slot.canReinput, slot.heldOn(null)), (true, isEmpty));
+    expect(slot.canReinput, isTrue);
+    expect(slot.heldOn(null), isEmpty);
     slot.reinput();
     expect(laid, [('a', 1.0), ('b', 2.0)]);
     expect(history.undoCount, 1);
@@ -162,7 +163,8 @@ void main() {
     drawn();
     ground.strokeWindows = [a, box('b', refusal: 'no block')];
     slot.reinput();
-    expect((laid, ground.said), (isEmpty, ['no block']));
+    expect(laid, isEmpty);
+    expect(ground.said, ['no block']);
   });
 
   test('a pen down on the sheet is drawing, and nothing is laid under it', () {
@@ -180,14 +182,16 @@ void main() {
     last.gone();
     expect(slot.canReinput, isFalse);
     slot.reinput();
-    expect((laid, canvas), (isEmpty, 0));
+    expect(laid, isEmpty);
+    expect(canvas, 0);
 
     drawn();
     slot.hold(stroke(9), step: null);
     last.gone();
     expect(slot.heldOn(null).single.stroke.sourceDabs.single.center.x, 9);
     slot.reinput();
-    expect((laid, canvas), (isEmpty, 1));
+    expect(laid, isEmpty);
+    expect(canvas, 1);
   });
 }
 
