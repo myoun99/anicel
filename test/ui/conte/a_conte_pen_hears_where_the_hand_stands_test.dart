@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/test_window.dart';
+import '../../helpers/the_tree_goes_first.dart';
 
 /// 상담 2026-12-31 (card a-stroke-goes-to-the-layer-that-is-stood-on-
 /// everywhere): the conte's pen draws into cels the hand has not come to, in
@@ -59,6 +60,7 @@ void main() {
   testWidgets('🎯the pen over a picture not come to goes by the name stood on '
       'now, after a seek too', (tester) async {
     openTestWindow(tester, const Size(1600, 1000));
+    theTreesScreensGo(tester);
     await tester.pumpWidget(
       MaterialApp(
         home: HomePage(
@@ -122,7 +124,5 @@ void main() {
     await tester.pump();
     expect(session.selectedFrame?.id, const FrameId('a-3'));
     expect(drawnInto(), PictureId.at(picture, 1), reason: 'the lines');
-
-    await tester.pumpWidget(const SizedBox());
   });
 }
