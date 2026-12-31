@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:gpu_engine/gpu_engine.dart' show gpuTileSide;
+import 'package:gpu_engine/gpu_engine.dart' show GpuGivenUp, gpuTileSide;
 
 import '../../core/signed_memo.dart';
 import '../../models/bitmap_surface.dart';
@@ -282,15 +282,19 @@ final class FxPluginStages implements PluginSteps {
   ///
   /// [told] hears, once it is recorded, what each of its steps told
   /// ([_told]) — for what keeps the picture to tell again.
+  ///
+  /// Once it is [givenUp] its steps run no further, and it ends in a
+  /// [StepsGivenUp].
   static Future<T> recordedThrough<T>(
     T Function() record, {
     required void Function(T made) discard,
     void Function(bool waits)? waitsForKernels,
     void Function(FxPluginRunsTold told)? told,
+    GpuGivenUp? givenUp,
   }) async {
     while (true) {
       try {
-        return await _recordedOnce(record, discard, told);
+        return await _recordedOnce(record, discard, told, givenUp);
       } on FrameKernelsToCome catch (wait) {
         waitsForKernels?.call(true);
         try {
@@ -306,12 +310,18 @@ final class FxPluginStages implements PluginSteps {
     T Function() record,
     void Function(T made) discard,
     void Function(FxPluginRunsTold told)? told,
+    GpuGivenUp? givenUp,
   ) async {
     final stages = FxPluginStages._();
     try {
       var made = stages._recording(record);
       while (stages.aRoundComesAfter) {
-        await stages._resolve();
+        try {
+          await stages._resolve(givenUp);
+        } on StepsGivenUp {
+          discard(made);
+          rethrow;
+        }
         stages._round += 1;
         discard(made);
         made = stages._recording(record);
@@ -356,12 +366,12 @@ final class FxPluginStages implements PluginSteps {
   /// it was met again and had run: its input through its plugin, and the
   /// picture it made held for the next — and every later one it met fed
   /// by none ([_Stage.fedByNone]).
-  Future<void> _resolve() async {
+  Future<void> _resolve(GpuGivenUp? givenUp) async {
     var first = true;
     for (final stage in _met) {
       if (!stage.ran && (first || stage.fedByNone)) {
         first = false;
-        await stage.run();
+        await stage.run(givenUp);
       }
     }
   }
@@ -488,6 +498,12 @@ final class FxPluginStages implements PluginSteps {
   }
 }
 
+/// A recording's steps were given up on their way: nobody waits for its
+/// picture ([FxPluginStages.recordedThrough]).
+final class StepsGivenUp implements Exception {
+  const StepsGivenUp();
+}
+
 /// Where a round meets a step: the [nth] met in what the node whose chain
 /// it is in shows ([PluginSteps.stepOf]).
 ///
@@ -599,8 +615,11 @@ final class _Stage {
   /// ([StepMade.stands]).
   bool get stands => ran && output?.stands != false;
 
-  Future<void> run() async {
+  /// Runs it. [givenUp] meanwhile, it made nothing and is no step that
+  /// failed: nothing is kept of it, nor told ([StepsGivenUp]).
+  Future<void> run(GpuGivenUp? givenUp) async {
     ran = true;
+    _input?.givenUp = givenUp;
     final Future<({StepMade made, int far})?> running;
     switch ((_input, effect.run)) {
       case (final LensStepInput lens, _):
@@ -618,6 +637,9 @@ final class _Stage {
         return;
     }
     final done = await running;
+    if (done == null && (givenUp?.isSo ?? false)) {
+      throw const StepsGivenUp();
+    }
     final made = output = done?.made;
     if (_kept case final kept? when !kept.ran) {
       kept

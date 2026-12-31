@@ -359,6 +359,10 @@ class EditorSessionManager extends ChangeNotifier
     // H121 · F-642: who wrote the drag preview after a press — the one
     // channel a drag's steps reach the rows by ([PressAftermath]).
     dragPreview.addListener(_heardThePreview);
+    // A value let go of: what was begun for one before it is for no one.
+    for (final inHand in [dragPreview, opacityVerbs.dragPreview]) {
+      inHand.addListener(playbackRig.framePictures.giveUpWhatNobodyWaitsFor);
+    }
     // F-360: the rows' folds as the opened file holds them, before any
     // history change asks again.
     railView.readFolds(repository.currentProject);
@@ -2349,6 +2353,9 @@ class EditorSessionManager extends ChangeNotifier
     pixelVerbPreview.dispose,
     () => opacityVerbs.dragPreview.removeListener(
       playbackRig.prerenderScheduler.notifyEditActivity,
+    ),
+    () => opacityVerbs.dragPreview.removeListener(
+      playbackRig.framePictures.giveUpWhatNobodyWaitsFor,
     ),
     voiceRecording.dispose,
     // The move that waits let go of, before the rig that makes its

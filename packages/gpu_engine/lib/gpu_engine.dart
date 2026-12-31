@@ -5062,12 +5062,16 @@ class GpuComposite implements _OfAnEngine {
   /// [since] what a run of the same lens over the same picture made, and
   /// the tiles changed under it since: it puts again only what its iris
   /// reaches from them, over what that made (the engine's `LensSince`).
+  ///
+  /// Once it is [givenUp] no more of it goes to the device, and it is told
+  /// as one that failed.
   Future<GpuPluginMade> lensRendered(
     GpuChainRead read,
     (int, int, int, int) picture,
     GpuLens lens, {
     int mix = 65535,
     GpuLensSince? since,
+    GpuGivenUp? givenUp,
   }) {
     final over = _engine._its(read)._read;
     // Held through the hand-over (Finalizable), which takes it as it is.
@@ -5075,7 +5079,7 @@ class GpuComposite implements _OfAnEngine {
     final under = made == null
         ? nullptr.cast<rust.PluginMade>()
         : _engine._its(made)._made;
-    return GpuPlugin._ranApart(_engine, (arena, run, number) {
+    return GpuPlugin._ranApart(_engine, givenUp, (arena, run, number) {
       final changed = switch (since) {
         null => nullptr.cast<Int32>(),
         (made: _, changed: (:final x0, :final y0, :final columns, :final rows)) =>
@@ -5094,6 +5098,7 @@ class GpuComposite implements _OfAnEngine {
         mix,
         under,
         changed,
+        run.givenUp,
         run.rect,
         run.out,
         GpuPlugin._runs.told,
@@ -9619,6 +9624,9 @@ class GpuPlugin {
   /// [since] a run before it over the same picture, values and moment, the
   /// rectangle it made is of the tiles it drew again — the rest are as
   /// that run made them (the engine's `Since`).
+  ///
+  /// Once it is [givenUp] no more of it goes to the device, and it is told
+  /// as one that failed.
   Future<GpuPluginMade> rendered(
     GpuChainRead read,
     ({int left, int top, int width, int height}) picture,
@@ -9626,10 +9634,11 @@ class GpuPlugin {
     GpuPluginAsked asked, {
     required int share,
     GpuPluginSince? since,
+    GpuGivenUp? givenUp,
   }) {
     _whole(asked);
     final over = _engine._its(read)._read;
-    return _ranApart(_engine, (arena, run, number) {
+    return _ranApart(_engine, givenUp, (arena, run, number) {
       final (:left, :top, :width, :height) = picture;
       final place = arena<Int32>(4)
         ..asTypedList(4).setAll(0, [left, top, width, height]);
@@ -9656,6 +9665,7 @@ class GpuPlugin {
         share,
         changed,
         since?.far ?? 0,
+        run.givenUp,
         run.rect,
         run.far,
         run.out,
@@ -9669,9 +9679,11 @@ class GpuPlugin {
   /// lens blur's ([GpuComposite.lensRendered]) — handed over by [handOver]
   /// with the number it is told by and where it writes what it made: told
   /// once it has, or why not, as [GpuRefused] — refused as it was asked
-  /// where [handOver] answers false.
+  /// where [handOver] answers false. Heard, till then, whether it is
+  /// [givenUp].
   static Future<GpuPluginMade> _ranApart(
     GpuEngine engine,
+    GpuGivenUp? givenUp,
     bool Function(Arena arena, _PluginRun run, int number) handOver,
   ) {
     final run = (
@@ -9680,7 +9692,10 @@ class GpuPlugin {
       out: malloc<Pointer<rust.PluginMade>>()..value = nullptr,
       rect: malloc<Int32>(4),
       far: malloc<Uint32>()..value = 0,
+      givenUp: malloc<Uint32>()..value = 0,
+      heard: givenUp,
     );
+    givenUp?._tells(run.givenUp);
     String? refused;
     _runs.handing(
       run,
@@ -9725,7 +9740,9 @@ class GpuPlugin {
 
   /// Frees what [run] was written to.
   static void _letGoOf(_PluginRun run) {
+    run.heard?._tellsNoMore(run.givenUp);
     malloc
+      ..free(run.givenUp)
       ..free(run.out)
       ..free(run.rect)
       ..free(run.far);
@@ -9811,7 +9828,36 @@ typedef _PluginRun = ({
   Pointer<Pointer<rust.PluginMade>> out,
   Pointer<Int32> rect,
   Pointer<Uint32> far,
+  Pointer<Uint32> givenUp,
+  GpuGivenUp? heard,
 });
+
+/// Whether nobody waits any more for the runs apart it is handed to
+/// ([GpuPlugin.rendered], [GpuComposite.lensRendered]): given up, no more of
+/// one goes to the device than the few chunks on their way, and what is
+/// asked after it is begun behind those.
+final class GpuGivenUp {
+  /// Whether it is ([giveUp]).
+  bool get isSo => _isSo;
+  bool _isSo = false;
+
+  /// The words of the runs on their way, each the engine reads its own.
+  final Set<Pointer<Uint32>> _words = {};
+
+  void giveUp() {
+    _isSo = true;
+    for (final word in _words) {
+      word.value = 1;
+    }
+  }
+
+  void _tells(Pointer<Uint32> word) {
+    word.value = _isSo ? 1 : 0;
+    _words.add(word);
+  }
+
+  void _tellsNoMore(Pointer<Uint32> word) => _words.remove(word);
+}
 
 /// What a step run apart made over a chain's rectangle, on the GPU: a
 /// plug-in's straight RGBA8 tiles of [rect] — the chain's rectangle, or of

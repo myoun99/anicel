@@ -304,6 +304,7 @@ void main() {
     bool justOpened = false,
     bool readAnew = false,
     CanvasStand Function()? stood,
+    ValueNotifier<bool>? inHand,
   }) async {
     final cels = BrushFrameStore();
     keepInAFile(cels, {
@@ -382,6 +383,7 @@ void main() {
         store,
         canvasSize: canvasSize,
         stackOf: (_) => standing,
+        framesInFlight: inHand == null ? null : () => inHand.value,
       );
       // A file on screen already, unless [justOpened]: one just opened
       // stands bare till its first frame's picture comes (the-standing-
@@ -393,6 +395,7 @@ void main() {
     }
 
     var run = runBy(store);
+    inHand?.addListener(() => run.pictures.giveUpWhatNobodyWaitsFor());
     DemandedPicture atFrame(int frame) => (
       cut: cut,
       frameIndex: frame,
@@ -1560,6 +1563,7 @@ void main() {
   ) async {
     final screen = GlobalKey();
     final answers = <Completer<void>>[];
+    final ran = <ShiftingFxPlugin>[];
     var held = false;
     List<CompositeNode<CanvasStackRow>> at(int by) => [
       CompositeLeaf(
@@ -1568,21 +1572,27 @@ void main() {
           frameKey: key,
           effects: [
             aPlugin(
-              ShiftingFxPlugin(
-                by: by,
-                answersOnce: () => held
-                    ? (answers..add(Completer<void>())).last.future
-                    : Future.value(),
-              ),
+              (ran..add(
+                    ShiftingFxPlugin(
+                      by: by,
+                      answersOnce: () => held
+                          ? (answers..add(Completer<void>())).last.future
+                          : Future.value(),
+                    ),
+                  ))
+                  .last,
             ),
           ],
         ),
       ),
     ];
+    final inHand = ValueNotifier(true);
+    addTearDown(inHand.dispose);
     final (:picture, overlay: _, :handAnew, :store) = await standOn(
       tester,
       screen,
       at(12),
+      inHand: inHand,
     );
     expect(
       await settleAsync(tester, () => store.bytesOf(picture) != null),
@@ -1618,11 +1628,68 @@ void main() {
         shown = now;
       }
     }
-    held = false;
     await handAnew(at(12));
+    await lendBothClocks(tester, rounds: 4);
+    expect(answers, hasLength(6), reason: '⛔premise: one of before runs');
+    // 🗣️관제 2026-12-31 (card a-tamabokes-radius-dragged-shows-its-last-
+    // picture-seconds-late): 「값이 정해진 순간(손을 뗌 · 숫자 입력 ·
+    // 되돌리기)에는 앞의 실행을 멈추는 것」 — it ends where it is, seen by
+    // no one, and the value's own is the next.
+    held = false;
+    inHand.value = false;
     answers.last.complete();
+    await lendBothClocks(tester, rounds: 1);
+    expect(differences(shown, await shotOf(tester, screen)), isEmpty);
     await lendBothClocks(tester, rounds: 8);
     expect(differences(theLast, await shotOf(tester, screen)), isEmpty);
+    expect([
+      for (final one in ran)
+        if (one.givenUp > 0) one.by,
+    ], [11]);
+  });
+
+  testWidgets('🎯a value typed while the run of the one before it is on its '
+      'way: that one is given up where it is, and never seen', (tester) async {
+    final screen = GlobalKey();
+    final answers = <Completer<void>>[];
+    final ran = <int, ShiftingFxPlugin>{};
+    List<CompositeNode<CanvasStackRow>> at(int by) => inAFolder([
+      aPlugin(
+        ran[by] = ShiftingFxPlugin(
+          by: by,
+          answersOnce: () => by == 1
+              ? Future.value()
+              : (answers..add(Completer<void>())).last.future,
+        ),
+      ),
+    ]);
+    final (:picture, overlay: _, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      at(1),
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await lendBothClocks(tester, rounds: 8);
+    final before = await shotOf(tester, screen);
+    await handAnew(at(12));
+    await lendBothClocks(tester, rounds: 8);
+    expect(answers, hasLength(1), reason: '⛔premise: on its way');
+
+    await handAnew(at(24));
+    await lendBothClocks(tester, rounds: 4);
+    answers[0].complete();
+    await lendBothClocks(tester, rounds: 8);
+    expect(ran[12]!.givenUp, 1);
+    expect(differences(before, await shotOf(tester, screen)), isEmpty);
+    expect(answers, hasLength(2), reason: 'the value typed runs next');
+    answers[1].complete();
+    await lendBothClocks(tester, rounds: 8);
+    expect(ran[24]!.givenUp, 0);
+    expect(differences(before, await shotOf(tester, screen)), isNotEmpty);
   });
 
   // 🚨What a pen drew while the picture of the row that wears the effect was

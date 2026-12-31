@@ -27,7 +27,7 @@ use crate::kernels::effects::tables_tests::tables;
 use crate::kernels::effects::{Tables, matrix_words};
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::abi::gpu_engine_lens_render_read_unwaited;
-use crate::kernels::plugin::Pace;
+use crate::kernels::plugin::{GivenUp, Pace};
 use crate::kernels::plugin::abi::gpu_engine_plugin_made_free;
 use crate::kernels::pool::folded_tests::{has_told, numbered, told, told_within};
 use crate::kernels::shared::{built_here, le_words};
@@ -772,7 +772,7 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
         blue,
         light.preserves,
     ];
-    let run = |read: &ChainRead, edge, mix| {
+    let run_while = |read: &ChainRead, edge, mix, given_up: u32| {
         let (mut rect, mut made) = ([0; 4], std::ptr::null_mut());
         let number = numbered();
         // SAFETY: each holds what its count says and lives till it is
@@ -791,6 +791,7 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
                 mix,
                 std::ptr::null(),
                 std::ptr::null(),
+                &given_up,
                 rect.as_mut_ptr(),
                 &mut made,
                 Listener::of(told),
@@ -803,6 +804,7 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
         let ran = told_within(number, std::time::Duration::from_secs(120)).expect("it told");
         Ok((ran, rect, made))
     };
+    let run = |read: &ChainRead, edge, mix| run_while(read, edge, mix, 0);
     let line = Op::Line { plate: PICTURE, edge: Edge::Nothing, passes: vec![LinePass::along([1.5, 0.5], 7)] };
     let lined_in_the_chain = held(&chained(tiles(picture), &[gaussian, lensed.clone(), line.clone()]).expect("chain"));
     for (mix, expected) in [(WHOLE, &in_the_chain), (WHOLE / 3, &mixed_in_the_chain)] {
@@ -830,6 +832,8 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
     }
     let (ran, _, made) = run(&ChainRead::default(), 0, WHOLE).expect("handed over");
     assert!(!ran && made.is_null(), "a read no plan ran through");
+    let (ran, _, made) = run_while(&read, 0, WHOLE, 1).expect("handed over");
+    assert!(!ran && made.is_null(), "one given up made nothing");
     assert_eq!(run(&read, 4, WHOLE).map(|_| ()), Err("an edge of 4 for a paper of None".into()));
     assert_eq!(run(&read, 0, WHOLE + 1).map(|_| ()), Err("a mix of 65536, past whole".into()));
 }
@@ -903,6 +907,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
             WHOLE,
             std::ptr::null(),
             std::ptr::null(),
+            std::ptr::null(),
             put.as_mut_ptr(),
             &mut made,
             Listener::of(told),
@@ -961,7 +966,7 @@ fn a_lens_run_apart_since_another_puts_what_it_puts_whole() {
     let apart = |kept: Kept, mix: u32, since: Option<LensSince>| {
         let rect = kept.rect;
         let (tell, told) = std::sync::mpsc::channel();
-        chain().lens_apart(engine, kept, rect.pixels(), (&lens(), mix), since, move |_, out| {
+        chain().lens_apart(engine, kept, rect.pixels(), (&lens(), mix), (since, GivenUp::NEVER), move |_, out| {
             let _ = tell.send(out);
         });
         let (made, hands) = told.recv().expect("it told").expect("it ran");

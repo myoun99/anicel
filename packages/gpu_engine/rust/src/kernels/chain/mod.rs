@@ -108,6 +108,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::held::HeldChains;
+use crate::kernels::plugin::GivenUp;
 use crate::kernels::composite::{
     Composite, KeyChain, Lent, Step, TILE, TILE_TEXELS, TileAt, TileSet, Through, WHOLE,
 };
@@ -584,7 +585,7 @@ impl Chain {
         kept: Kept,
         picture: [i32; 4],
         (lens, mix): (&Lens, u32),
-        since: Option<LensSince>,
+        (since, given_up): (Option<LensSince>, GivenUp),
         then: impl FnOnce(&Engine, Option<(Lent, Hands)>) + Send + 'static,
     ) {
         let (tiles, rect, hands) = (kept.tiles.buffer().clone(), kept.rect, kept.hands);
@@ -619,7 +620,7 @@ impl Chain {
             then(engine, put.map(|put| (put, made_so)));
         };
         let gathered = gathered_over.as_ref().map(|(pixels, under)| PutOver { pixels: *pixels, under: under.as_ref() });
-        self.lens.run_then(engine, (&tiles, rect, [hands, made_so]), picture, (lens, map), gathered, put);
+        self.lens.run_then(engine, (&tiles, rect, [hands, made_so]), picture, (lens, map), (gathered, given_up), put);
     }
 
     /// `tiles` — straight RGBA8 over `rect`, tile after tile row by row —

@@ -12,7 +12,7 @@ use std::sync::atomic::Ordering;
 
 use fx_wgsl::{Cut, Frame, Value};
 
-use super::{MADE_BYTES, Over, Plugin, PluginMade, Since, Tiled};
+use super::{GivenUp, MADE_BYTES, Over, Plugin, PluginMade, Since, Tiled};
 use crate::device::{Engine, let_go, let_go_unwaited};
 use crate::fail;
 use crate::kernels::chain::{ChainRead, Kept};
@@ -311,6 +311,7 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
     share: u32,
     changed: *const i32,
     far_before: u32,
+    given_up: *const u32,
     rect: *mut i32,
     far: *mut u32,
     out: *mut *mut PluginMade,
@@ -336,6 +337,8 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
     let Some(asked) = area(picture).and_then(|_| Asked::new(values, kinds, asked_at)) else {
         return false;
     };
+    // SAFETY: live till `told` is called (the function's contract).
+    let given_up = unsafe { GivenUp::told_by(given_up) };
     let run = move |engine: &Engine, _: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<PluginMade>) + Send>| {
         // SAFETY: each lives till `told` is called (the function's
         // contract).
@@ -347,7 +350,7 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
             return then(fail("a plug-in reads its SDK's RGBA8, and the read kept the chain unrounded"));
         }
         let over = Asking { kept, asked, picture, share };
-        plugin.render_tiled_then(engine, over, at, since, move |_, ran| {
+        plugin.render_tiled_then(engine, over, at, (since, given_up), move |_, ran| {
             then(match ran {
                 None => None,
                 Some(Ok(made)) => Some(made),

@@ -6,6 +6,7 @@
 //! (2.4 out) 3 × 3.
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use super::super::iris::{Focus, Iris};
@@ -15,7 +16,7 @@ use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, Passed, Put
 use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::Lent;
-use crate::kernels::plugin::{Batches, CHUNK_BUDGET, Chunked, Pace, batched_then};
+use crate::kernels::plugin::{Batches, CHUNK_BUDGET, Chunked, GivenUp, Pace, batched_then};
 use crate::kernels::shared::{built_here, room};
 use crate::testing::{
     an_engine_of_its_own, assert_pinned, first_engine, grown_past, one_pair_holds, read_buffer,
@@ -138,7 +139,7 @@ fn blurred_apart(
     let handed = (&tiles, rect, [Hands::Tiles; 2]);
     let gathering = blur.gathering(engine, handed, picture, (lens, map), (room, pace), None)?;
     let (tell, told) = std::sync::mpsc::channel();
-    batched_then(engine, gathering, Batches::default(), move |_, out| {
+    batched_then(engine, gathering, Batches::default(), GivenUp::NEVER, move |_, out| {
         let _ = tell.send(out);
     });
     let out = told.recv().expect("the blur told")?;
@@ -940,7 +941,7 @@ fn a_blur_run_apart_puts_what_its_run_puts() {
     let one = blur.run(engine, handed, picture, &lens, None).expect("at once");
     let one = Blurred::read(engine, LEDGER_TILES, &one);
     let (tell, told) = std::sync::mpsc::channel();
-    blur.run_then(engine, handed, picture, (&lens, None), None, move |_, out| {
+    blur.run_then(engine, handed, picture, (&lens, None), (None, GivenUp::NEVER), move |_, out| {
         let _ = tell.send(out);
     });
     let apart = told.recv().expect("the blur told").expect("apart");
@@ -970,7 +971,7 @@ fn a_wait_beside_a_blur_apart_waits_for_a_batch_not_the_blur() {
     let small = crate::kernels::shared::words_buffer(&engine, "read beside", &[1; 4], wgpu::BufferUsages::COPY_SRC);
     let beside = || {
         let (tell, told) = std::sync::mpsc::channel();
-        blur.run_then(&engine, handed, picture, (&lens, None), None, move |_, out| {
+        blur.run_then(&engine, handed, picture, (&lens, None), (None, GivenUp::NEVER), move |_, out| {
             let _ = tell.send(out.is_some());
         });
         let beside = Instant::now();
@@ -1003,7 +1004,7 @@ fn a_small_blur_apart_has_all_gone_before_any_of_it_is_told() {
     // On the engine's thread, where a batch is told: none is, meanwhile.
     let before = gone(&engine);
     let by_then = engine.on_thread(|| {
-        blur.run_then(&engine, handed, picture, (&lens, None), None, move |engine, out| {
+        blur.run_then(&engine, handed, picture, (&lens, None), (None, GivenUp::NEVER), move |engine, out| {
             let _ = tell.send(out.is_some().then(|| gone(engine)));
         });
         gone(&engine)
@@ -1011,6 +1012,49 @@ fn a_small_blur_apart_has_all_gone_before_any_of_it_is_told() {
     let last = told.recv().expect("the blur told").expect("the blur apart ran");
     assert!(by_then >= before + 2, "its sums and its gather: {before} → {by_then}");
     assert_eq!(by_then, last, "none of it went once some was told");
+}
+
+/// 🚨A RUN NOBODY WAITS FOR ANY MORE GOES NO FURTHER (card
+/// a-tamabokes-radius-dragged-shows-its-last-picture-seconds-late): given up,
+/// what is on its way of it is all of it, and it is told there with nothing
+/// made — and one given up before it began sends nothing.
+#[test]
+fn a_blur_given_up_sends_no_more_than_is_on_its_way() {
+    let engine = an_engine_of_its_own();
+    let blur = LensBlur::new(&engine);
+    let lens = lens(9.0);
+    let tiles = tiles(&engine, ONE_TILE, pattern);
+    let (handed, picture) = ((&tiles, ONE_TILE, [Hands::Tiles; 2]), ONE_TILE.pixels());
+    // Of its own words, each told apart.
+    let run = |word: &'static AtomicU32, meanwhile: &dyn Fn()| {
+        let laid = blur.gathering(&engine, handed, picture, (&lens, None), (room(&engine), chunking(&lens, 1)), None);
+        let gathering = laid.expect("laid");
+        let pieces = gathering.pieces.len() as u64;
+        assert!(pieces > 20, "⛔premise: many, {pieces}");
+        let sent = || engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+        let (tell, told) = std::sync::mpsc::channel();
+        // SAFETY: `word` lives for good.
+        let given_up = unsafe { GivenUp::told_by(word.as_ptr()) };
+        // On the engine's thread, where a batch is told: none is, meanwhile.
+        let before = engine.on_thread(|| {
+            let before = sent();
+            batched_then(&engine, gathering, Batches::default(), given_up, move |_, out| {
+                let _ = tell.send(out.is_some());
+            });
+            meanwhile();
+            before
+        });
+        (told.recv().expect("the blur told"), engine.on_thread(sent) - before, pieces)
+    };
+    static WAITED: AtomicU32 = AtomicU32::new(0);
+    let (made, went, pieces) = run(&WAITED, &|| ());
+    assert!(made && went >= pieces, "⛔premise: waited for, all of it: {went} of {pieces}");
+    static BEGUN: AtomicU32 = AtomicU32::new(0);
+    let (made, went, _) = run(&BEGUN, &|| BEGUN.store(1, Ordering::Relaxed));
+    assert_eq!((made, went), (false, 1), "its first batch alone");
+    static BEFORE: AtomicU32 = AtomicU32::new(1);
+    assert_eq!(run(&BEFORE, &|| ()).0, false, "given up before it began");
+    assert_eq!(run(&BEFORE, &|| ()).1, 0, "and none of it went");
 }
 
 /// What `blur` by `lens` over `rect` takes at once, waited for.

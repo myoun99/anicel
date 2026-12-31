@@ -33,7 +33,7 @@ use super::{
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE_TEXELS};
-use crate::kernels::plugin::{Batches, Chunked, Pace, Since, again, batched_then};
+use crate::kernels::plugin::{Batches, Chunked, GivenUp, Pace, Since, again, batched_then};
 use crate::kernels::shared::{LUMA_WGSL, PREMULTIPLY_WGSL, WIDE_WGSL, chunks, encode, q, room, sixteen_bit};
 
 /// The most gain a light takes — the app's Highlight Gain's.
@@ -455,7 +455,8 @@ impl LensBlur {
     /// engine's thread ([`batched_then`]) — so the bodies handed the engine
     /// meanwhile go between its batches, and a wait for the GPU waits for a
     /// batch of it, not the whole blur. `then` is told there what it put —
-    /// none where it failed (the last error says). Its gather puts only the
+    /// none where it failed, or was `given_up` (the last error says). Its
+    /// gather puts only the
     /// pixels `again` says, where it says any — the sums it reads alone
     /// summed —, the rest as it lays them ([`Self::put_again`]).
     pub(crate) fn run_then(
@@ -464,7 +465,7 @@ impl LensBlur {
         (tiles, rect, hands): (&wgpu::Buffer, TileRect, [Hands; 2]),
         picture: [i32; 4],
         (lens, map): (&Lens, Option<BlurMap<&wgpu::Buffer>>),
-        again: Option<PutOver<'_>>,
+        (again, given_up): (Option<PutOver<'_>>, GivenUp),
         then: impl FnOnce(&Engine, Option<Lent>) + Send + 'static,
     ) {
         let handed = (tiles, rect, hands);
@@ -472,7 +473,7 @@ impl LensBlur {
         match Pace::of(engine).and_then(laid) {
             Some(gathering) => {
                 let batches = gathering.batches();
-                batched_then(engine, gathering, batches, then)
+                batched_then(engine, gathering, batches, given_up, then)
             }
             None => then(engine, None),
         }
