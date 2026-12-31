@@ -8,6 +8,7 @@ import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/brush_tip_falloff.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/services/brush_dab_dirty_region.dart';
+import 'package:anicel/src/services/brush_dab_kernel.dart' show stampsLaidFor;
 import 'package:anicel/src/services/brush_dab_tip_geometry.dart';
 import 'package:anicel/src/services/mark_under_a_pixel.dart';
 import 'package:anicel/src/services/pen_tips_made_ahead.dart';
@@ -31,6 +32,7 @@ void main() {
     BrushTipFalloff falloff = BrushTipFalloff.soft,
     BrushAntiAlias antiAlias = BrushAntiAlias.medium,
     double at = 128,
+    BrushDabSweep? sweep,
   }) => BrushDab(
     center: CanvasPoint(x: at, y: at),
     color: 0xFF000000,
@@ -43,6 +45,8 @@ void main() {
     sequence: 0,
     roundness: roundness,
     antiAlias: antiAlias,
+    sweep: sweep,
+    pathStep: sweep?.length,
   );
 
   /// Clip Studio's, [out] of the radius from the middle, as it was fitted.
@@ -170,6 +174,44 @@ void main() {
         reason: '$size',
       );
     }
+  });
+
+  test('a flat one\'s ramp runs along its rows, and not along its radius '
+      'besides', () {
+    BrushDabTipGeometry flat(BrushAntiAlias step) => brushDabTipGeometry(
+      dab(hardness: 0.5, roundness: 0.3, antiAlias: step),
+    );
+    for (final step in [
+      BrushAntiAlias.low,
+      BrushAntiAlias.medium,
+      BrushAntiAlias.high,
+    ]) {
+      expect(flat(step).ramp, step.edge.piling);
+      expect(
+        flat(step).profile!.coverage,
+        flat(BrushAntiAlias.none).profile!.coverage,
+        reason: 'its curve alone at $step',
+      );
+    }
+    expect(brushDabTipGeometry(dab(hardness: 0.5)).ramp, 0);
+  });
+
+  test('a flat one\'s stretch is laid half its ramp apart, a ramp wider than '
+      'half the tip as wide as that', () {
+    int laid(double size, double long) {
+      final flat = dab(
+        size: size,
+        hardness: 1,
+        roundness: 0.3,
+        antiAlias: BrushAntiAlias.high,
+        sweep: BrushDabSweep(backX: -long, backY: 0, stamps: 100),
+      );
+      return stampsLaidFor(flat, brushDabTipGeometry(flat));
+    }
+
+    // 1.75 apart, and 0.9.
+    expect(laid(30, 10), 6);
+    expect(laid(12, 4), 5);
   });
 
   test('at 없음 a soft one keeps its curve whole, and a hard one is cut', () {
