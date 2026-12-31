@@ -24,9 +24,10 @@ import 'input/pen_readings.dart';
 ///
 /// A CORNER A BRUSH KEEPS IS KEPT (角をとがらせる, F-418-Q11): the line goes
 /// to the corner and begins anew there ([turns]), and the 後補正 finds the
-/// corners it keeps on [points], the line before it was bent.
-/// ⚠️Not measured on Clip Studio's: the lines above were a brush's that keeps
-/// none.
+/// corners it keeps on [points], the line before it was bent. 🔬Clip Studio's
+/// (검증/메인PC 2027-01-01, a V of a right angle): with it on, straight to the
+/// corner whether the points lay 10 or 40 px apart; off, the corner cut by a
+/// fifth of that, as bent here.
 ///
 /// ↩️For six days a piece was bent as its own last point came, by the turns
 /// before it, and only between points far apart (F-749): 0.6 to 4.0 px off
