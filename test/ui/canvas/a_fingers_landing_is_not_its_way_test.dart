@@ -389,6 +389,39 @@ void main() {
     variant: ios,
   );
 
+  testWidgets(
+    'a hand told late that turns back where the arc was carried on to has it '
+    'end where the phone had caught up, not among what it told first',
+    (tester) async {
+      const carriedTo = Offset(92, 92);
+      final hand = [
+        const Offset(40, 40),
+        for (var at = 8.0; at >= 0; at -= 1) carriedTo - const Offset(4, 4) * at,
+        for (var at = 1.0; at <= 12; at += 1)
+          carriedTo + const Offset(-5, 1) * at,
+      ];
+      hand[4] += const Offset(6, -6);
+      final drawn = await fingerAlong(
+        tester,
+        hand,
+        times: [
+          Duration.zero,
+          for (var at = 0; at < hand.length - 1; at += 1)
+            const Duration(milliseconds: 50) + _sample(at),
+        ],
+      );
+      final line = _centres(drawn.committed);
+
+      // Told among the first, off the hand's way: let go.
+      expect(_offTheLine(_canvas(hand[4]), line), greaterThan(2));
+      // From where the phone had caught up, 29 ms on, each is where it was.
+      for (final where in hand.skip(8)) {
+        expect(_offTheLine(_canvas(where), line), lessThan(0.3));
+      }
+    },
+    variant: ios,
+  );
+
   // 🗣️F-611-Q5 (유저 2026-12-31): 「둥글게 잇기」 — of a stroke a few
   // millimetres across, what the phone hides is the whole first turn.
   testWidgets(
