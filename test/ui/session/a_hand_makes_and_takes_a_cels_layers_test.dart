@@ -260,4 +260,39 @@ void main() {
     session.celLayers.delete((row: row, cel: cel, at: const [0]));
     expect(session.standingCelLayers.numberIn(held()), 2);
   });
+
+  test('and one that stood over it takes no hand: neither of one taken out, '
+      'nor of two made one', () {
+    int stood() => session.standingCelLayers.numberIn(held());
+    session.celLayers
+      ..add(row, cel)
+      ..add(row, cel)
+      ..standOn(cel, 2);
+    final middle = (row: row, cel: cel, at: const [1]);
+    final merged = session.celLayers.mergeDownOf(middle)!;
+    session.celLayers.landMergeDown(
+      middle,
+      merged,
+      aCelOfManyColours(session.activeCutOrNull!.canvasSize, 1),
+    );
+    expect(held().layers.layers.last.number, 3, reason: '⛔premise');
+    expect(stood(), merged.number);
+
+    session.undo();
+    expect(stood(), 2, reason: '⛔premise');
+    session.celLayers.delete(middle);
+    expect(stood(), 1);
+  });
+
+  test('a layer picked in a cel the hand has not come to is a turn, and '
+      'picked again none', () {
+    final other = session.layerById(row)!.frames.last;
+    expect(other.id, isNot(cel), reason: '⛔premise');
+    final standing = session.standingCelLayers;
+    final turns = standing.turns.value;
+    standing.pick(other.id, 1);
+    expect(standing.turns.value, turns + 1);
+    standing.pick(other.id, 1);
+    expect(standing.turns.value, turns + 1);
+  });
 }
