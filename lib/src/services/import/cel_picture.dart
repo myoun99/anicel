@@ -33,6 +33,7 @@ import '../../models/canvas_size.dart';
 import '../../native/qa_image_decoder.dart';
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
 import '../media/colour_profile.dart';
+import '../media/jpeg_head.dart' show startsLikeJpeg;
 import '../media/package_picture.dart';
 import '../media/png_reading.dart';
 import '../media/video_decode_worker.dart';

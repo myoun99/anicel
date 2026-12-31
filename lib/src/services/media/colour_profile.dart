@@ -25,6 +25,7 @@ import '../../core/light_table.dart' show srgbLight;
 import '../../core/srgb_byte.dart';
 import '../../core/matrix3.dart';
 import '../../core/xyz_light.dart';
+import 'jpeg_head.dart';
 import 'png_reading.dart';
 
 /// How a file's colours become sRGB's: each channel's byte to linear light
@@ -323,29 +324,8 @@ List<double> _parametricOf(int type, List<double> p) => switch (type) {
 /// order they are numbered — or null where it carries none, or [bytes] are
 /// no JPEG.
 Uint8List? _jpegProfile(Uint8List bytes) {
-  if (!startsLikeJpeg(bytes)) {
-    return null;
-  }
   final pieces = <int, Uint8List>{};
-  var at = 2;
-  while (at + 4 <= bytes.length && bytes[at] == 0xff) {
-    final marker = bytes[at + 1];
-    if (marker == 0xff) {
-      at += 1;
-      continue;
-    }
-    if (marker == 0xd9 || marker == 0xda) {
-      break;
-    }
-    if (marker == 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
-      at += 2;
-      continue;
-    }
-    final end = at + 2 + (bytes[at + 2] << 8 | bytes[at + 3]);
-    final start = at + 4;
-    if (end > bytes.length) {
-      break;
-    }
+  for (final (:marker, :start, :end) in jpegSegments(bytes)) {
     if (marker == 0xe2 && end - start > 14 && _saysIccProfile(bytes, start)) {
       pieces[bytes[start + 12]] = Uint8List.sublistView(
         bytes,
@@ -353,7 +333,6 @@ Uint8List? _jpegProfile(Uint8List bytes) {
         end,
       );
     }
-    at = end;
   }
   if (pieces.isEmpty) {
     return null;
@@ -364,11 +343,6 @@ Uint8List? _jpegProfile(Uint8List bytes) {
   }
   return profile.toBytes();
 }
-
-/// Whether [bytes] begin as a JPEG does: its start of image — what picks
-/// the JPEG road both here and where the file is read (`readFileRows`).
-bool startsLikeJpeg(Uint8List bytes) =>
-    bytes.length >= 4 && bytes[0] == 0xff && bytes[1] == 0xd8;
 
 /// Whether the `APP2` payload at [start] begins `ICC_PROFILE\0`.
 bool _saysIccProfile(Uint8List bytes, int start) =>

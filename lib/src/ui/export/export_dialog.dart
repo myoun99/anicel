@@ -3463,23 +3463,13 @@ class ExportDialogState extends State<ExportDialog> {
       return AppText.strings.exCancelled;
     }
     // The media images the pages print (the logo, the cover's picture) and
-    // the files the ink's photos are drawn from (I-97), by asset path —
-    // WHOLE: the PDF is looked at closer than the page it prints.
-    final hold = _session.projectFile.holdMediaBytes;
+    // the files the ink's photos are drawn from (I-97), by asset path.
     for (final path in {
       ...contePageImagePaths(pages, source, words),
       for (final photos in pictures.inkPhotos.values)
         for (final photo in photos) photo.reference.assetPath,
     }) {
-      final image = await readSheetImage(hold, path, null);
-      if (image == null) {
-        continue;
-      }
-      try {
-        await pictures.takeImage(path, image);
-      } finally {
-        image.dispose();
-      }
+      await pictures.takeFile(_session.projectFile.holdMediaBytes, path);
     }
     await pictures.allIn();
     final family = source.fontFamily;

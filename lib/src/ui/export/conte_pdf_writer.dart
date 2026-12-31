@@ -174,15 +174,14 @@ Future<Uint8List> writeContePdf({
   required ConteSheetSource source,
   required List<ContePageLayout> pages,
   required ContePdfFonts fonts,
-  Map<SheetPictureKey, PressedPicture> pictures = const {},
-  Map<String, PressedPicture> images = const {},
-  Map<BrushFrameKey, PressedPicture> inkPictures = const {},
+  Map<SheetPictureKey, PdfPicture> pictures = const {},
+  Map<String, PdfPicture> images = const {},
+  Map<BrushFrameKey, PdfPicture> inkPictures = const {},
   Map<BrushFrameKey, List<CelPhoto>> inkPhotos = const {},
   List<SheetPictureOverInk> Function(ContePageLayout page)? picturesOverInkOf,
   required ConteWords words,
 }) async {
   final document = PdfDocument();
-  PdfImage embed(PressedPicture picture) => PdfPressedImage(document, picture);
   // One font a file: a family with one face sets its bold in its regular.
   final made = Map<ByteData, PdfFont>.identity();
   PdfFont fontOf(ByteData bytes, {required bool whole}) => made[bytes] ??=
@@ -200,13 +199,16 @@ Future<Uint8List> writeContePdf({
     ],
     style: conteTextStyleIn(fonts.family),
     pictures: {
-      for (final entry in pictures.entries) entry.key: embed(entry.value),
+      for (final entry in pictures.entries)
+        entry.key: entry.value.into(document),
     },
     images: {
-      for (final entry in images.entries) entry.key: embed(entry.value),
+      for (final entry in images.entries)
+        entry.key: entry.value.into(document),
     },
     inkPictures: {
-      for (final entry in inkPictures.entries) entry.key: embed(entry.value),
+      for (final entry in inkPictures.entries)
+        entry.key: entry.value.into(document),
     },
     inkPhotos: inkPhotos,
   );
