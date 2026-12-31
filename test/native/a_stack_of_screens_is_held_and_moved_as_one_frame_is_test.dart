@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Offset, Rect;
 
@@ -188,9 +189,19 @@ void main() {
 
   /// Shows [parts] on [target]: what it asked of the engine — null where
   /// it drew nothing ([ScreenAsked]).
-  ScreenAsk? askedOn(GpuSurface target, List<ScreenStackPart> parts) {
+  ScreenAsk? askedOn(
+    GpuSurface target,
+    List<ScreenStackPart> parts, {
+    GpuSurface? last,
+  }) {
     ScreenAsked.forget();
-    EngineStackScreen.showStack(parts, target, size, devicePixelRatio: 1);
+    EngineStackScreen.showStack(
+      parts,
+      target,
+      size,
+      devicePixelRatio: 1,
+      last: last,
+    );
     return ScreenAsked.last;
   }
 
@@ -505,8 +516,8 @@ void main() {
     expect(target.fingerprint(), whole(stackOf(a, b, opacity: 40000)));
   });
 
-  test('a dim round a frame is drawn where the frame goes, and is moved by a '
-      'pan with the stack under it', () {
+  test('a dim round a frame is drawn where the frame went over alone, and is '
+      'moved by a pan with the stack under it', () {
     final a = screenOf(frameOf(cel(13), 'a', 0xFF30A060));
     final b = screenOf(frameOf(cel(14), 'b', 0xFFF0E0D0));
     const frame = (
@@ -515,21 +526,21 @@ void main() {
       Offset(130.4, 90.8),
       Offset(30.4, 90.8),
     );
-    // The camera turned a little and carried off.
     const carried = (
-      Offset(48.1, 15.7),
-      Offset(147.3, 28.4),
-      Offset(138.2, 98.6),
-      Offset(39.0, 85.9),
+      Offset(33.4, 18.2),
+      Offset(133.4, 18.2),
+      Offset(133.4, 88.8),
+      Offset(33.4, 88.8),
     );
     List<ScreenStackPart> dimmed(
-      StackCorners corners, [
+      StackCorners corners, {
       Offset pan = Offset.zero,
-    ]) => [
+      int dim = 0x80000000,
+    }) => [
       ...stackOf(a, b, pan: pan),
       StackedAllBut(
         corners,
-        0x80000000,
+        dim,
         viewport: live(pan),
         landing: fitted,
       ),
@@ -537,11 +548,68 @@ void main() {
     final target = aTarget();
     askedOn(target, dimmed(frame));
 
-    expect(askedOn(target, dimmed(carried))?.texels, allOfIt);
+    // Two sides three texels over and two two texels up, each with a texel
+    // round it, and the texels cut in part.
+    final asked = askedOn(target, dimmed(carried));
+    expect(asked?.moved, isNull);
+    expect(asked?.texels, inExclusiveRange(0, allOfIt ~/ 10));
     expect(target.fingerprint(), whole(dimmed(carried)));
+    expect(askedOn(target, dimmed(carried)), isNull, reason: 'as it lies');
 
     const pan = Offset(7, -3);
-    expect(askedOn(target, dimmed(carried, pan))?.moved, (7, -3));
-    expect(target.fingerprint(), whole(dimmed(carried, pan)));
+    expect(askedOn(target, dimmed(carried, pan: pan))?.moved, (7, -3));
+    expect(target.fingerprint(), whole(dimmed(carried, pan: pan)));
+
+    // Its strength is all of it.
+    final darker = dimmed(carried, pan: pan, dim: 0xA0000000);
+    expect(askedOn(target, darker)?.texels, allOfIt);
+    expect(target.fingerprint(), whole(darker));
+  });
+
+  test('a dim round a frame carried, turned, sized, turned over and panned any '
+      'way shows as one drawn whole, from its own target and from the one '
+      'before', () {
+    final a = screenOf(frameOf(cel(13), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(14), 'b', 0xFFF0E0D0));
+    final by = math.Random(31);
+    var (middle, turn, wide, tall) = (const Offset(90, 60), 0.0, 60.0, 30.0);
+    var pan = Offset.zero;
+    double step(double most) => (by.nextDouble() * 2 - 1) * most;
+    // Two in turn, each lent the other's.
+    final targets = [aTarget(), aTarget()];
+    for (var n = 0; n < 120; n += 1) {
+      final far = n % 10 == 9;
+      middle += Offset(step(far ? 80 : 5), step(far ? 50 : 5));
+      if (n % 3 == 1) {
+        turn += step(far ? 2 : .1);
+      }
+      if (n % 4 == 2) {
+        (wide, tall) = (wide + step(far ? 90 : 6), tall + step(far ? 60 : 6));
+      }
+      if (n % 7 == 3) {
+        pan += Offset(step(9).roundToDouble(), step(9).roundToDouble());
+      }
+      Offset at(double x, double y) =>
+          middle +
+          Offset.fromDirection(turn, x) +
+          Offset.fromDirection(turn + math.pi / 2, y);
+      final parts = [
+        ...stackOf(a, b, pan: pan),
+        StackedAllBut(
+          (
+            at(-wide, -tall),
+            at(wide, -tall),
+            at(wide, tall),
+            at(-wide, tall),
+          ),
+          0x80000000,
+          viewport: live(pan),
+          landing: fitted,
+        ),
+      ];
+      final target = targets[n % 2];
+      askedOn(target, parts, last: n == 0 ? null : targets[(n + 1) % 2]);
+      expect(target.fingerprint(), whole(parts), reason: 'step $n');
+    }
   });
 }

@@ -17,6 +17,7 @@ import '../effective_device_pixel_ratio.dart';
 import '../sheet_painting.dart';
 import '../theme/app_theme.dart' show AppColors;
 import '../timeline/memo_token.dart' show ByIdentity, ByList, Kept, keptWhileSame;
+import 'under_the_cameras_dim.dart';
 
 /// The camera's path over the canvas (I-89 ④): the trail each corner of its
 /// frame draws, every key's frame with its cross and its label
@@ -287,19 +288,21 @@ class _CameraPathOverlayState extends State<CameraPathOverlay> {
     #path,
     widget._drawnFrom(context),
     () => IgnorePointer(
-      child: CustomPaint(
-        key: const ValueKey<String>('camera-path-overlay'),
-        painter: _CameraPathPainter(
-          marks: widget.marks,
-          centreTrail: widget.centreTrail,
-          // The handles' colour: a row's box wears the accent
-          // (F-222-box-Q5, `RowTransformBox`).
-          centreTrailColor: AppColors.accent,
-          devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+      child: SeenThroughTheDim(
+        child: CustomPaint(
+          key: const ValueKey<String>('camera-path-overlay'),
+          painter: _CameraPathPainter(
+            marks: widget.marks,
+            centreTrail: widget.centreTrail,
+            // The handles' colour: a row's box wears the accent
+            // (F-222-box-Q5, `RowTransformBox`).
+            centreTrailColor: AppColors.accent,
+            devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+          ),
+          // A bare CustomPaint sizes to zero under loose constraints; the path
+          // is drawn over the whole viewport.
+          child: const SizedBox.expand(),
         ),
-        // A bare CustomPaint sizes to zero under loose constraints; the path
-        // is drawn over the whole viewport.
-        child: const SizedBox.expand(),
       ),
     ),
   );

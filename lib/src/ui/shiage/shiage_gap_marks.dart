@@ -5,6 +5,7 @@ import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../services/paint_gaps.dart';
 import '../../services/pixel_marks.dart' show semiTransparentMark;
+import '../camera/under_the_cameras_dim.dart';
 import '../canvas/canvas_viewport_offset.dart';
 import '../repaint_props.dart';
 import 'shiage_cels.dart';
@@ -41,9 +42,11 @@ class ShiageGapMarks extends StatelessWidget {
       giveWay: giveWay,
     ),
     none: const [],
-    builder: (context, gaps) => CustomPaint(
-      key: const ValueKey<String>('shiage-gap-marks'),
-      painter: ShiageGapMarksPainter(gaps: gaps, viewport: viewport),
+    builder: (context, gaps) => SeenThroughTheDim(
+      child: CustomPaint(
+        key: const ValueKey<String>('shiage-gap-marks'),
+        painter: ShiageGapMarksPainter(gaps: gaps, viewport: viewport),
+      ),
     ),
   );
 }
