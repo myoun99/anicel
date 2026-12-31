@@ -266,8 +266,24 @@ void main() {
     expect(await wobbleAt(const Duration(milliseconds: 400)), greaterThan(1));
   });
 
-  testWidgets('a brush that keeps its corners draws a V to its point; one '
-      'that does not cuts across it (角をとがらせる, F-418-Q11)', (
+  /// Asks [corners] of a line that goes straight from a point to the next,
+  /// and of one curved by them (F-749): a corner a brush keeps is kept.
+  void straightAndCurved(
+    String said,
+    Future<void> Function(WidgetTester tester) corners,
+  ) {
+    for (final curved in [false, true]) {
+      testWidgets('$said — ${curved ? 'curved' : 'straight'}', (tester) async {
+        AppInput.settings.value = AppInputSettings.testCorpusBaseline.copyWith(
+          curvesFastStrokes: curved,
+        );
+        await corners(tester);
+      });
+    }
+  }
+
+  straightAndCurved('a brush that keeps its corners draws a V to its point; '
+      'one that does not cuts across it (角をとがらせる, F-418-Q11)', (
     tester,
   ) async {
     const v = [
@@ -295,8 +311,8 @@ void main() {
     expect(nearest(cut.committed), greaterThan(5));
   });
 
-  testWidgets('the 後補正 keeps them too: a V shallower than it straightens '
-      'is laid again to its point, each side smoothed on its own — and '
+  straightAndCurved('the 後補正 keeps them too: a V shallower than it '
+      'straightens is laid again to its point, each side smoothed on its own — and '
       'flattened by a brush that does not keep them (角をとがらせる)', (
     tester,
   ) async {

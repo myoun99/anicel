@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_in_and_out.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
 
@@ -30,6 +31,7 @@ void main() {
   Future<List<BrushDab>> draw(
     WidgetTester tester, {
     required bool curved,
+    BrushInAndOut inAndOut = BrushInAndOut.none,
   }) async {
     AppInput.settings.value = AppInput.settings.value.copyWith(
       curvesFastStrokes: curved,
@@ -38,6 +40,7 @@ void main() {
       tester,
       hand,
       stabilization: null,
+      inAndOut: inAndOut,
       canvas: const CanvasSize(width: 200, height: 200),
     );
     return drawn.committed;
@@ -65,6 +68,16 @@ void main() {
       reason: '⛔premise',
     );
     expect(wobble(await draw(tester, curved: true)), lessThan(0.05));
+  });
+
+  testWidgets('laid again at the lift for its end, it is the curve it was', (
+    tester,
+  ) async {
+    const goesOut = BrushInAndOut(sizeMinimum: 0.5, outLength: 20);
+    final shown = await draw(tester, curved: true);
+    final landed = await draw(tester, curved: true, inAndOut: goesOut);
+    expect(landed.last.size, lessThan(shown.last.size), reason: '⛔premise');
+    expect(wobble(landed), lessThan(0.05));
   });
 
   testWidgets('and it lands to where the pen lifted, curved or not', (

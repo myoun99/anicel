@@ -339,13 +339,17 @@ class _BrushEditStroke {
     _state._readings = pen;
   }
 
-  /// Lays the line the [way] it went, with what it reads along it.
+  /// Lays the line the [way] it went, with what it reads along it: through
+  /// every corner it keeps, and then to where it got to ([StrokeStabilizer]).
   void _paintSteadied(List<PenPoint> way) {
-    for (final point in way) {
+    for (final (index, point) in way.indexed) {
       paintReading(
         point.readings,
         () => advanceStrokeThroughGuides(point.position),
       );
+      if (index < way.length - 1) {
+        _goesThrough(_curve?.turns() ?? const []);
+      }
     }
   }
 
@@ -452,7 +456,6 @@ class _BrushEditStroke {
   void finishTheCurve() {
     _state._overlay.looksAhead(null);
     _goesThrough(_curve?.finish() ?? const []);
-    _curve = null;
   }
 
   /// The line the pen drew, laid again as this same stroke — from nothing,
@@ -478,7 +481,11 @@ class _BrushEditStroke {
     if (drawn == null || settings == null) {
       return;
     }
-    final line = _postCorrected(drawn, settings.shape.correction);
+    // The wobble is the pen's: it is taken out of the line as it was before
+    // it was curved, which rounds the corners the 後補正 may have to keep.
+    final went = _curve?.points ?? drawn;
+    final corrected = _postCorrected(went, settings.shape.correction);
+    final line = identical(corrected, went) ? drawn : corrected;
     if (identical(line, drawn) && !settings.shape.inAndOut.goesOut) {
       return;
     }

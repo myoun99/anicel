@@ -22,12 +22,24 @@ import 'input/pen_readings.dart';
 /// last half of a piece, [StrokeCurveStep.ahead] — straight to the pen, shown
 /// and taken back at the next point (`BrushStrokeDabs.ahead`).
 ///
+/// A CORNER A BRUSH KEEPS IS KEPT (角をとがらせる, F-418-Q11): the line goes
+/// to the corner and begins anew there ([turns]), and the 後補正 finds the
+/// corners it keeps on [points], the line before it was bent.
+/// ⚠️Not measured on Clip Studio's: the lines above were a brush's that keeps
+/// none.
+///
 /// ↩️For six days a piece was bent as its own last point came, by the turns
 /// before it, and only between points far apart (F-749): 0.6 to 4.0 px off
 /// Clip Studio's line on average.
 class StrokeCurve {
   /// The line begins at [start].
-  StrokeCurve({required PenPoint start}) : _stands = start, _last = start;
+  StrokeCurve({required PenPoint start})
+    : _stands = start,
+      _last = start,
+      points = [start];
+
+  /// The points the line has gone by, as they came.
+  final List<PenPoint> points;
 
   /// Where what stays of the line ends: the middle of the last piece, or the
   /// first point.
@@ -43,6 +55,7 @@ class StrokeCurve {
   StrokeCurveStep to(PenPoint point) {
     final from = _last;
     _last = point;
+    points.add(point);
     // The pen rests: nothing turns there.
     if (from.position == point.position) {
       return (stays: const [], ahead: point);
@@ -60,6 +73,15 @@ class StrokeCurve {
   /// The pen goes up: the rest of the line, to its last point — none where it
   /// stands there.
   List<PenPoint> finish() => _moved ? [_last] : const [];
+
+  /// The line turns a corner that is kept where it has got to: the rest of it,
+  /// to there — and it goes on from there as from its first point.
+  List<PenPoint> turns() {
+    final rest = finish();
+    _stands = _last;
+    _moved = false;
+    return rest;
+  }
 
   /// The way from [from] to [to], bent toward [by]: what the pen reads goes
   /// along it as the way does.
