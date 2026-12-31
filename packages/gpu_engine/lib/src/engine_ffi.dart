@@ -203,21 +203,15 @@ final class StepSpec extends Struct {
   @Double()
   external double radius;
   @Double()
-  external double refill;
+  external double paint;
   @Double()
-  external double laid;
+  external double pull;
   @Double()
   external double density;
   @Double()
-  external double take;
-  @Double()
-  external double share;
-  @Double()
-  external double pick;
+  external double over;
   @Uint32()
   external int colour;
-  @Uint32()
-  external int dry;
 }
 
 /// A GPU fx plugin the device compiled (rust/src/kernels/plugin/abi.rs).
@@ -3421,7 +3415,6 @@ external bool strokeHolds(
     Pointer<StepSpec>,
     Size,
     Uint32,
-    Pointer<Composite>,
     Pointer<Pool>,
     Pointer<Int32>,
     Pointer<Uint32>,
@@ -3442,20 +3435,20 @@ external void strokePile(
   Pointer<StepSpec> steps,
   int stepCount,
   int first,
-  Pointer<Composite> composite,
   Pointer<Pool> pool,
   Pointer<Int32> coordinates,
   Pointer<Uint32> under,
   int ground,
 );
 
-@Native<Size Function(Pointer<StepSpec>, Size, Pointer<Int32>)>(
+@Native<Size Function(Pointer<StepSpec>, Size, Pointer<Int32>, Size)>(
   symbol: 'gpu_engine_mix_ground',
 )
 external int mixGround(
   Pointer<StepSpec> steps,
   int count,
   Pointer<Int32> coordinates,
+  int room,
 );
 
 @Native<

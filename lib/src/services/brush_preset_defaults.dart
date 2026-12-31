@@ -1319,11 +1319,6 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       // of its own, as Clip Studio's 수채 섞기 — 「필압 최대로 그려도 색이 안
       // 나옴, 다른 칠해진 색을 섞을 뿐」 — so its 물감량 is 0 and it lays only
       // what it lifts (Pastel's note). The blend group's three are dry alike.
-      // 🚨STRETCH NEVER 1.0 — arithmetic, not taste: a stamp lifts nothing
-      // there, so a dry brush lays nothing at all.
-      // ↩️It was 1.0 · 0.5775 under the mixer that never refilled, whose
-      // stretch was how much a stamp lifted: at 1.0 the reservoir became the
-      // ground each dab — invisible then too, from the other end.
       colorStretch: 0.3,
       paintAmount: 0.0,
       paintDensity: 0.9,

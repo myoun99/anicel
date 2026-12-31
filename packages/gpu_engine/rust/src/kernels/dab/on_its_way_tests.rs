@@ -166,7 +166,6 @@ unsafe fn pile(own: &Own, dabs: &[DabSpec]) {
             null(),
             null(),
             null(),
-            null(),
             0,
         )
     }
@@ -665,21 +664,17 @@ fn a_rub_refused_is_told_by_what_reads_the_stroke_next() {
     }
 }
 
-/// A loaded brush's step at `centre`, of `radius`, drawing `colour`: the
-/// pickup, refill and laid share of the app's fit (the mixing tests'
-/// `loaded`).
+/// A loaded brush's step at `centre`, of `radius`, drawing `colour`, as the
+/// mixing tests' `loaded`.
 fn loaded(centre: [f64; 2], radius: f64, colour: [u8; 4]) -> StepSpec {
     StepSpec {
         centre,
         radius,
-        refill: 0.12,
-        laid: 0.3,
+        paint: 0.3,
+        pull: 0.6,
         density: 1.0,
-        take: 0.0,
-        share: 1.0,
-        pick: 0.12,
+        over: 1.0,
         colour: u32::from_le_bytes(colour),
-        dry: 0,
     }
 }
 
@@ -691,9 +686,10 @@ fn loaded(centre: [f64; 2], radius: f64, colour: [u8; 4]) -> StepSpec {
 /// # Safety
 /// `own` came from [`open`].
 unsafe fn pile_steps(own: &Own, steps: &[StepSpec], first: u32, under: u32, told: bool) {
-    let mut coordinates = vec![0i32; 128 * steps.len()];
-    // SAFETY: room for 64 tiles a step.
-    let read = unsafe { gpu_engine_mix_ground(steps.as_ptr(), steps.len(), coordinates.as_mut_ptr()) };
+    let mut coordinates = vec![0i32; 128];
+    // SAFETY: room for 64 tiles.
+    let read = unsafe { gpu_engine_mix_ground(steps.as_ptr(), steps.len(), coordinates.as_mut_ptr(), 64) };
+    assert!(read <= 64, "{read} tiles");
     let ground = if told { read } else { 0 };
     let words: Vec<u32> = coordinates[..2 * ground]
         .chunks_exact(2)
@@ -717,7 +713,6 @@ unsafe fn pile_steps(own: &Own, steps: &[StepSpec], first: u32, under: u32, told
             steps.as_ptr(),
             steps.len(),
             first,
-            own.composite,
             own.pool,
             coordinates.as_ptr(),
             words.as_ptr(),

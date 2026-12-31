@@ -244,13 +244,9 @@ void main() {
         center: dab.center,
         radius: 13,
         color: 0xFFC86432,
-        refill: 0.12,
-        laid: 0.3,
+        paint: 0.3,
+        pull: 0.6,
         density: 1,
-        take: 0,
-        share: 1,
-        pick: 0.12,
-        dry: false,
       ),
     );
 

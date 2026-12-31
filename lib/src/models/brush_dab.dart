@@ -11,23 +11,19 @@ import 'canvas_point.dart';
 import 'separable_blend_mode.dart';
 
 /// A mixing brush's step, as its dab was made (`BrushGroundColorMixer`):
-/// where the ground under it is read — [center], [radius] —, the drawing
+/// where the canvas under it is read — [center], [radius] —, the drawing
 /// colour, and what the brush's curves and dice made of its paint. The
-/// engine walks the steps in [step]'s order, the reservoir their chain,
-/// and resolves each one's colour (gpu_engine `GpuMixStep`).
+/// engine walks the steps in [step]'s order, what the brush carries their
+/// chain, and resolves each one's colour (gpu_engine `GpuMixStep`).
 final class BrushDabMix {
   const BrushDabMix({
     required this.step,
     required this.center,
     required this.radius,
     required this.color,
-    required this.refill,
-    required this.laid,
+    required this.paint,
+    required this.pull,
     required this.density,
-    required this.take,
-    required this.share,
-    required this.pick,
-    required this.dry,
   });
 
   /// Its place in the stroke's chain, from 0.
@@ -38,21 +34,15 @@ final class BrushDabMix {
   /// The drawing colour, ARGB.
   final int color;
 
-  /// A loaded brush's refill toward the drawing colour, the share of it
-  /// laid over what the brush carries, and how thick it lays.
-  final double refill;
-  final double laid;
+  /// The share of the drawing colour in what it lays, from 0 to 1 — the
+  /// rest is what the brush carries, as much of it as there is.
+  final double paint;
+
+  /// How far what the brush carries moves toward the canvas under the dab.
+  final double pull;
+
+  /// How thick it lays whatever it holds, from 0 to 1.
   final double density;
-
-  /// A dry brush's pickup.
-  final double take;
-
-  /// The share of a whole stamp it is, and what a whole one lifts.
-  final double share;
-  final double pick;
-
-  /// A brush with no paint of its own (`paintAmount` 0).
-  final bool dry;
 }
 
 /// The stretch of a stroke a dab sweeps ([BrushDab.sweep]): its tip laid at

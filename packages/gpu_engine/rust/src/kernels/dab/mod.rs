@@ -75,9 +75,6 @@ thread_local! {
     pub(crate) static KEPT_WORDS: Cell<usize> = const { Cell::new(0) };
 }
 
-/// Where a record's colour is, its alpha the word after (dab.wgsl's
-/// DAB_COLOUR, DAB_NORM): what a mixing brush's run puts (`mix`).
-const COLOUR_AT: u32 = 7;
 const NO_TABLE: u32 = u32::MAX;
 /// The entries of a table of evening ([`Dab::evening`]), as dab.wgsl reads
 /// one: 1025 over 0..=1, and the last again.
@@ -751,7 +748,7 @@ impl Dabs {
     ///
     /// A mixing brush's steps run first, where `mix` has them, and colour
     /// the records of the dabs it names ([`mix::Mixes::run`]) — run where
-    /// no dab reaches a tile as well: the reservoir is a chain.
+    /// no dab reaches a tile as well: what a brush carries is a chain.
     pub(crate) fn pile(
         &mut self,
         engine: &Engine,
@@ -784,11 +781,10 @@ impl Dabs {
         if let Some(&(dab, _)) = colours().find(|(dab, _)| *dab >= dabs.len()) {
             return fail(format!("a mixing step colours dab {dab} of {}", dabs.len()));
         }
-        if tiles.is_empty() {
-            return match mix {
-                Some(mix) => mix.mixes.run(engine, mix.mixing, mix.ground, None),
-                None => Some(()),
-            };
+        // A mixing brush's steps read the plan whether a dab reaches a tile
+        // or not.
+        if tiles.is_empty() && mix.is_none() {
+            return Some(());
         }
         on_pages(tiles, planes)?;
         on_pages(tiles, view)?;
@@ -817,13 +813,12 @@ impl Dabs {
         // 8 kept; on the plan, 3 to 5 over a pile that binds one page
         // whole, of 106 to 121 (11-06, the main PC, by turns).
         let runs_at = Cell::new(Vec::new());
-        let records = Cell::new(Vec::new());
+        let records: Cell<Vec<u32>> = Cell::new(Vec::new());
         let walks = Cell::new(Vec::new());
         let mut encoding = Encoding::new(engine);
         let mut plans = self.plans.held();
         let plan = plans.write(&mut encoding, (tiles, written), dabs, paper, second, |plan| {
-            let place = |&(dab, step): &(usize, u32)| (plan.record_at(dab) + COLOUR_AT, step);
-            records.set(colours().map(place).collect());
+            records.set((0..dabs.len()).map(|dab| plan.record_at(dab)).collect());
             walks.set(plan.walks.clone());
             let ks_at = plan.end();
             let mut words = ks.clone();
@@ -835,7 +830,12 @@ impl Dabs {
         if let Some(mix) = mix {
             // Its steps go in a submit of their own, and write on the plan.
             encoding.submit();
-            mix.mixes.run(engine, mix.mixing, mix.ground, Some((plan, &records.take())))?;
+            let laid = mix::laid(dabs, &records.take(), mix.colours);
+            let paper = match paper {
+                Some(paper) => Some((paper_step(paper)?, paper.texture.sides)),
+                None => None,
+            };
+            mix.mixes.run(engine, mix.mixing, (mix.ground, mix.ink), (plan, &laid, paper))?;
         }
         let dispatches: Vec<Encoded> = runs
             .iter()
@@ -999,8 +999,8 @@ fn planned(
     // region runs.
     let columns = tiles.iter().map(|tile| tile.column);
     let rows = tiles.iter().map(|tile| tile.row);
-    let (first_column, last_column) = (columns.clone().min()?, columns.max()?);
-    let (first_row, last_row) = (rows.clone().min()?, rows.max()?);
+    let (first_column, last_column) = (columns.clone().min().unwrap_or(0), columns.max().unwrap_or(-1));
+    let (first_row, last_row) = (rows.clone().min().unwrap_or(0), rows.max().unwrap_or(-1));
     let mut lists = vec![Vec::new(); tiles.len()];
     for (index, dab) in dabs.iter().enumerate() {
         let [left, top, right, bottom] = dab.region;

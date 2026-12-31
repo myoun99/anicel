@@ -98,73 +98,82 @@ void main() {
     expect(laid(mixing(), bare, [dabAt(20, white)]).single.color, white);
   });
 
-  test('🎯a stamp lifts the ground, is refilled with its colour, and lays '
-      'that colour over what it carries', () {
-    // A black brush over white, one whole stamp at 색 늘이기 0 and 물감량 1:
-    // it lifts 0.12 of the white (31), is refilled 0.12 back toward black
-    // (27), and lays 0.3 of black over that (19) — the numbers fitted to
-    // the user's Clip Studio strokes.
-    expect(blackOverWhite(mixing()), [19]);
+  test('🎯a stamp picks the canvas up and lays it with its own colour — by '
+      'half the paint, a third of what it lays its own', () {
+    // A black brush over white, one whole stamp at 색 늘이기 0 and 물감량
+    // 0.5: it carries white 0.6 thick, and lays 0.3 of black with 0.7 of
+    // that — 0.42 of 0.72, as Clip Studio's stroke has it.
+    expect(blackOverWhite(mixing(paintAmount: 0.5)), [149]);
   });
 
-  test('🎯the higher the colour stretch, the less a stamp lifts — and at 1 '
-      'it lifts nothing', () {
-    // Clip Studio's 색 늘이기: the higher, the further a picked-up colour is
-    // drawn out. ↩️It was how much a stamp lifted until 2026-10-30.
-    final none = blackOverWhite(mixing()).single;
-    final half = blackOverWhite(mixing(colorStretch: 0.5)).single;
-    final all = blackOverWhite(mixing(colorStretch: 1.0)).single;
+  test('🎯a brush full of paint lays its own colour whatever it crosses', () {
+    // Clip Studio's 물감량 100 ↩️mixed in ours till 2027-01-01.
+    expect(blackOverWhite(mixing(), over: 4), [0, 0, 0, 0]);
+  });
 
-    expect(none, greaterThan(half));
-    expect(half, greaterThan(0));
-    expect(all, 0, reason: 'lays its own colour, as on bare canvas');
+  test('🎯the higher the colour stretch, the less a stamp picks up — and at '
+      '1 it still picks some up', () {
+    // Clip Studio's 색 늘이기: the higher, the further a picked-up colour is
+    // drawn out. ↩️It was how much a stamp lifted until 2026-10-30, and at 1
+    // nothing till 2027-01-01.
+    int whiteAt(double stretch) => blackOverWhite(
+      mixing(paintAmount: 0.5, colorStretch: stretch),
+    ).single;
+
+    expect([whiteAt(0), whiteAt(0.5), whiteAt(1)], [149, 40, 22]);
   });
 
   test('🎯over bare canvas a loaded brush comes back to its own colour — '
       'the sooner, the more paint it holds', () {
-    final full = blackOverWhite(mixing(), over: 6, after: 12);
-    final half = blackOverWhite(mixing(paintAmount: 0.5), over: 6, after: 12);
+    final more = blackOverWhite(mixing(paintAmount: 0.8), over: 6, after: 5);
+    final half = blackOverWhite(mixing(paintAmount: 0.5), over: 6, after: 5);
 
-    for (final laid in [full, half]) {
+    for (final laid in [more, half]) {
       final carried = laid.sublist(6);
       expect(carried.first, greaterThan(0), reason: 'it carries the white');
       for (var i = 1; i < carried.length; i += 1) {
         expect(carried[i], lessThan(carried[i - 1]), reason: '$laid');
       }
     }
-    expect(full.last, lessThan(full[6] / 3), reason: '$full');
-    expect(
-      full.last / full[6],
-      lessThan(half.last / half[6]),
-      reason: 'more paint refills it faster: $full · $half',
-    );
+    expect(half.last, lessThan(half[6] / 3), reason: '$half');
+    for (var i = 6; i < half.length; i += 1) {
+      expect(more[i], lessThan(half[i]), reason: '$more · $half');
+    }
   });
 
-  test('partial ground coverage lifts less than solid ground', () {
-    final solid = blackOverWhite(mixing()).single;
+  test('ink that half covers the canvas is picked up half as thick', () {
+    final brush = mixing(paintAmount: 0.5);
+    final solid = blackOverWhite(brush).single;
     final partial = redOf(
-      laid(mixing(), groundOf(0x80FFFFFF), [dabAt(20, black)]).single,
+      laid(brush, groundOf(0x80FFFFFF), [dabAt(20, black)]).single,
     );
 
     expect(partial, greaterThan(0));
     expect(partial, lessThan(solid));
   });
 
-  test('paint density scales the dab alpha, not its colour', () {
-    final thin = laid(mixing(paintDensity: 0.5), groundOf(blue), [
-      dabAt(20, red),
-    ]).single;
-    final full = laid(mixing(), groundOf(blue), [dabAt(20, red)]).single;
+  test('a thinner paint lays as thick as there is of it, and its density of '
+      'the rest', () {
+    BrushDab at(double density, {double amount = 0.5}) => laid(
+      mixing(paintAmount: amount, paintDensity: density),
+      bare,
+      [dabAt(20, red)],
+    ).single;
 
-    expect(alphaOf(thin), 0x80);
-    expect(thin.color & 0xFFFFFF, full.color & 0xFFFFFF);
+    // 0.3 of the drawing colour on bare canvas, and nothing carried.
+    expect(alphaOf(at(1)), 255);
+    expect(alphaOf(at(0.5)), closeTo(255 * 0.65, 1));
+    expect(alphaOf(at(0)), closeTo(255 * 0.3, 1));
+    expect(alphaOf(at(0, amount: 1)), 255, reason: 'all of it paint');
+    expect(at(0.5).color & 0xFFFFFF, red & 0xFFFFFF);
   });
 
   test('what the brush carries runs on across the dabs of one batch and '
       'the next', () {
     // Ordering is load-bearing: the rasterizers may never reorder dabs in a
     // mixing stroke.
-    final stroke = AMixingStroke(mixing(), ground: groundOf(white));
+    final brush = mixing(paintAmount: 0.5);
+    final stroke = AMixingStroke(brush, ground: groundOf(white));
     final batched = stroke
         .lay([dabAt(20, black), dabAt(30, black)])
         .map(redOf)
@@ -172,12 +181,13 @@ void main() {
     stroke.end();
 
     expect(batched[1], greaterThan(batched[0]));
-    expect(blackOverWhite(mixing(), over: 2), batched);
+    expect(blackOverWhite(brush, over: 2), batched);
   });
 
   test('a copy of a dab — symmetry\'s, a second tip\'s — lays its '
       'original\'s colour, and the brush moves once for both', () {
-    final stroke = AMixingStroke(mixing(), ground: groundOf(white));
+    final brush = mixing(paintAmount: 0.5);
+    final stroke = AMixingStroke(brush, ground: groundOf(white));
     final laid = stroke.lay(
       [dabAt(20, black), dabAt(30, black)],
       copied: (mixed) => [
@@ -192,8 +202,21 @@ void main() {
     stroke.end();
 
     final reds = laid.map(redOf).toList();
-    final once = blackOverWhite(mixing(), over: 2);
+    final once = blackOverWhite(brush, over: 2);
     expect(reds, [once[0], once[0], once[1], once[1]]);
+  });
+
+  test('🚨it picks up what the stroke itself has laid — the canvas as it '
+      'stands, not as the stroke began', () {
+    // Clip Studio's: dragged back over its own ink, a brush carries that
+    // (card a-mixing-brush-mixes-as-clip-studio-does).
+    final brush = mixing(paintAmount: 0.5);
+    final [_, over] = laid(brush, bare, [
+      dabAt(300, white),
+      dabAt(300, black),
+    ]);
+
+    expect(redOf(over), closeTo(149, 5), reason: 'over white it laid, as over the cel\'s');
   });
 
   group('a dry brush — no paint of its own', () {
@@ -221,7 +244,7 @@ void main() {
         reason: 'the ground\'s colour, never its own red',
       );
       final alphas = dabs.map(alphaOf).toList();
-      expect(alphas.first, 31, reason: 'a stamp lifts 0.12 of the ground');
+      expect(alphas.first, 153, reason: 'a stamp takes up 0.6 of it');
       for (var i = 1; i < 4; i += 1) {
         expect(alphas[i], greaterThan(alphas[i - 1]), reason: '$alphas');
       }
@@ -230,14 +253,14 @@ void main() {
       }
     });
 
-    test('at colour stretch 1 lifts nothing, so lays nothing', () {
+    test('at colour stretch 1 it still picks up, a little a stamp', () {
       final dabs = laid(
         mixing(paintAmount: 0.0, colorStretch: 1.0),
         groundOf(blue),
         [dabAt(20, red), dabAt(30, red)],
       );
 
-      expect(dabs.map(alphaOf), [0, 0]);
+      expect(dabs.map(alphaOf), [10, 20]);
     });
   });
 
@@ -247,6 +270,7 @@ void main() {
     BrushShape pressing(BrushPressureTarget target, BrushInputSource source) =>
         BrushShape(
           mixesGroundColor: true,
+          paintAmount: 0.5,
           curves: {(target, source): BrushPressureCurve.linearFrom(0.0)},
         );
 
@@ -258,7 +282,7 @@ void main() {
       final light = laid(shape, bare, [dabAt(20, red, pressure: 0.5)]);
       final hard = laid(shape, bare, [dabAt(20, red, pressure: 1.0)]);
 
-      expect(alphaOf(light.single), 0x80);
+      expect(alphaOf(light.single), closeTo(255 * 0.65, 1));
       expect(alphaOf(hard.single), 0xFF);
     });
 
@@ -294,12 +318,16 @@ void main() {
         BrushPressureTarget.paintDensity,
         BrushInputSource.random,
       );
-      final dabs = [for (var i = 0; i < 4; i += 1) dabAt(20 + i * 10.0, red)];
+      // Apart, so none reads another's ink.
+      final dabs = [for (var i = 0; i < 4; i += 1) dabAt(20 + i * 20.0, red)];
       final dice = math.Random(7);
 
       expect(
         laid(shape, bare, dabs, random: math.Random(7)).map(alphaOf),
-        [for (var i = 0; i < 4; i += 1) (dice.nextDouble() * 255).round()],
+        [
+          for (var i = 0; i < 4; i += 1)
+            closeTo(255 * (0.3 + 0.7 * dice.nextDouble()), 1),
+        ],
       );
       expect(laid(shape, bare, dabs).map(alphaOf), everyElement(0xFF));
     });

@@ -108,16 +108,12 @@ const NO_STEP: u32 = u32::MAX;
 pub struct StepSpec {
     centre: [f64; 2],
     radius: f64,
-    refill: f64,
-    laid: f64,
+    paint: f64,
+    pull: f64,
     density: f64,
-    take: f64,
-    share: f64,
-    pick: f64,
+    over: f64,
     /// Red, green, blue, alpha, from the low byte.
     colour: u32,
-    /// 1 for a dry brush.
-    dry: u32,
 }
 
 impl StepSpec {
@@ -126,13 +122,10 @@ impl StepSpec {
             centre: self.centre,
             radius: self.radius,
             colour: self.colour.to_le_bytes(),
-            refill: self.refill,
-            laid: self.laid,
+            paint: self.paint,
+            pull: self.pull,
             density: self.density,
-            take: self.take,
-            share: self.share,
-            pick: self.pick,
-            dry: self.dry != 0,
+            over: self.over,
         }
     }
 }
@@ -488,26 +481,28 @@ pub unsafe extern "C" fn gpu_engine_stroke_clear(stroke: *mut Stroke, engine: *c
 }
 
 /// Writes the column and row of each ground tile a mixing brush's `steps`,
-/// `count` of them, read ([`ground_of`]) to `coordinates`, and gives how
-/// many: the tiles the pile that runs them is told the cel's tile under
+/// `count` of them, read ([`ground_of`]) to `coordinates` where it has room
+/// for them — `room` tiles — and gives how many there are: the tiles the pile that runs them is told the cel's tile under
 /// (`gpu_engine_stroke_pile`). Reckoned of the steps alone, where it is
 /// called — no engine's turn is waited for.
 ///
 /// # Safety
-/// `steps` holds `count`; `coordinates` has room for 128 × `count` — a step
-/// reads 64 tiles at most.
+/// `steps` holds `count`; `coordinates` has room for 2 × `room`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_mix_ground(
     steps: *const StepSpec,
     count: usize,
     coordinates: *mut i32,
+    room: usize,
 ) -> usize {
     // SAFETY: see the function's contract.
     let specs = unsafe { std::slice::from_raw_parts(steps, count) };
     let steps: Vec<Step> = specs.iter().map(StepSpec::step).collect();
     let ground = ground_of(&steps);
-    // SAFETY: see the function's contract.
-    unsafe { written(&ground, coordinates) };
+    if ground.len() <= room {
+        // SAFETY: see the function's contract.
+        unsafe { written(&ground, coordinates) };
+    }
     ground.len()
 }
 
@@ -590,7 +585,7 @@ unsafe fn told_of(
 /// over the cel's tile under each ground tile they read, which `ground`
 /// coordinates tell of (`coordinates` their column and row, `under` the
 /// cel's tile at each as a tile set names one, the app reckoning them by
-/// `gpu_engine_mix_ground`), on `pool`'s pages copied by `composite` — and
+/// `gpu_engine_mix_ground`), on `pool`'s pages — and
 /// colour each dab whose `mix` names one: `Stroke::pile_mixed`. Handed to
 /// the engine's thread, its caller waiting for none of it
 /// ([`Engine::posted`]) — the dabs, their tables and textures, the paper,
@@ -612,8 +607,7 @@ unsafe fn told_of(
 /// after this (`gpu_engine_stroke_free`); `dabs` holds `count`, each as
 /// `DabSpec` says; `paper` is live or null; where `under` is not null it
 /// and `coordinates` hold `ground` (`coordinates` two words each),
-/// `steps` holds `step_count`, and `composite` and `pool` are live, on
-/// `engine`, and let go of after this.
+/// `steps` holds `step_count`, and `pool` is live, on `engine`.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_stroke_pile(
@@ -630,7 +624,6 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
     steps: *const StepSpec,
     step_count: usize,
     first: u32,
-    composite: *const Composite,
     pool: *const Pool,
     coordinates: *const i32,
     under: *const u32,
@@ -659,9 +652,9 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
             std::slice::from_raw_parts(steps, step_count).iter().map(StepSpec::step).collect();
         (steps, told_of(coordinates, under, ground, &*pool), (*pool).pages().to_vec())
     });
-    let handed = Sent((engine.clone(), stroke, piled, paper, mixing, composite));
+    let handed = Sent((engine.clone(), stroke, piled, paper, mixing));
     engine.posted(move || {
-        let (engine, stroke, piled, paper, mixing, composite) = handed.taken();
+        let (engine, stroke, piled, paper, mixing) = handed.taken();
         // SAFETY: let go of on this thread, after this (the contract); and
         // nothing elsewhere reads more of it than its count, which any
         // thread may (`Stroke::bytes_at`).
@@ -679,11 +672,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_pile(
                 }
             },
         };
-        let mixed = ground.as_ref().map(|(under, pages)| {
-            // SAFETY: let go of on this thread, after this (the contract).
-            let executor = unsafe { &*composite };
-            (Ground { executor, pages, under }, colours.as_slice())
-        });
+        let mixed = ground.as_ref().map(|(under, pages)| (Ground { pages, under }, colours.as_slice()));
         // SAFETY: the specs point at what `piled` holds.
         let piled = unsafe {
             with_dabs(&piled.specs, |dabs| stroke.pile_mixed(&engine, dabs, paper.as_ref(), second, mixed))

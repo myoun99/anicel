@@ -288,13 +288,10 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
             argbGreen(mix.color) << 8 |
             argbBlue(mix.color) << 16 |
             argbAlpha(mix.color) << 24,
-        refill: mix.refill,
-        laid: mix.laid,
+        paint: mix.paint,
+        pull: mix.pull,
         density: mix.density,
-        take: mix.take,
-        share: mix.share,
-        pick: mix.pick,
-        dry: mix.dry,
+        over: strokeOpacity,
       ),
     );
     _mixStepsTaken += 1;
@@ -781,7 +778,6 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
           mixing: mixBase == null
               ? null
               : (
-                  composite: appGpuComposite,
                   pool: ledger.pool,
                   steps: _mixSteps,
                   first: _mixStepsTaken - _mixSteps.length,

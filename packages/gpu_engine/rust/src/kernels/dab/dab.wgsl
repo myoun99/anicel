@@ -558,11 +558,16 @@ fn dab_paper_along(phase: u32, local: u32, side: u32) -> vec2<u32> {
 // 2026-12-17). Every dab on the pixel
 // meets the same paper, so it is read once, before the walk.
 fn dab_paper(tile: u32, lx: u32, ly: u32) -> u32 {
+  return dab_paper_from(vec2<u32>(plan[tile + TILE_PAPER_ACROSS], plan[tile + TILE_PAPER_DOWN]), lx, ly);
+}
+
+// `dab_paper` of a tile whose first pixel lies at `phase` on the paper.
+fn dab_paper_from(phase: vec2<u32>, lx: u32, ly: u32) -> u32 {
   let paper = plan[HEAD_PAPER];
   let across = plan[HEAD_PAPER_ACROSS];
   let down = plan[HEAD_PAPER_DOWN];
-  let x = dab_paper_along(plan[tile + TILE_PAPER_ACROSS], lx, across);
-  let y = dab_paper_along(plan[tile + TILE_PAPER_DOWN], ly, down);
+  let x = dab_paper_along(phase.x, lx, across);
+  let y = dab_paper_along(phase.y, ly, down);
   let next = (x.x + 1u) % across;
   let row = paper + y.x * across;
   let below = paper + ((y.x + 1u) % down) * across;
@@ -1023,4 +1028,19 @@ fn dab_lay(at: u32, x: i32, y: i32, under: vec4<u32>, paper: u32) -> vec4<u32> {
   let colour = plan[at + DAB_COLOUR];
   let laid = vec4<u32>(colour & 0xffu, (colour >> 8u) & 0xffu, (colour >> 16u) & 0xffu, 0u) * 257u;
   return blend_composite(BLEND_NORMAL, vec4<u32>(laid.xyz, source), under);
+}
+
+// How high a stroke shows where its dabs have piled `first` high: with the
+// paper laid over the whole of it once (`Paper::over`), or as it is.
+//
+// 🚨THE PLANES HOLD THE STROKE WITHOUT IT, and the paper is met anew from
+// them wherever a pixel is walked: as deep in the grain however often the
+// dabs came by, and no dearer a step however long the stroke is — a step
+// walks what its dabs reach.
+fn stroke_papered(first: u32, paper: u32) -> u32 {
+  let density = plan[HEAD_PAPER_OVER];
+  if (plan[HEAD_PAPER] == NO_TABLE || density == NO_TABLE) {
+    return first;
+  }
+  return dab_papered(first, density, paper);
 }

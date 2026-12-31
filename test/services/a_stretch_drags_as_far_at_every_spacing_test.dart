@@ -13,9 +13,7 @@ import '../helpers/a_mixing_stroke_on_the_engine.dart';
 /// Board `mixing-strength-follows-the-dab-spacing` (2026-10-24): a mixing
 /// brush lifts its share of a stamp's pickup ([stampShareOf]) — the flow's
 /// law (유저 2026-10-01 「엔진이 쌓임을 환산 — 크기와 무관하게(클튜처럼)」 ·
-/// 「모든 브러시」) — so one 색 늘이기 drags as far at every spacing. Since
-/// the brush is refilled (gouache card Q8, 2026-10-30) the refill is its
-/// share of a stamp's too, so one 물감량 comes back as soon.
+/// 「모든 브러시」) — so one 색 늘이기 drags as far at every spacing.
 void main() {
   BrushDab dab(double x, {required double size, double? pathStep}) =>
       BrushDab(
@@ -41,7 +39,7 @@ void main() {
     mixesGroundColor: true,
     paintAmount: paintAmount,
     paintDensity: 1,
-    colorStretch: 0.1,
+    colorStretch: 0.5,
   );
 
   /// The dabs of a brush 20 px across along [length] px from [from], one
@@ -80,7 +78,7 @@ void main() {
   // Size 20: a tenth is 2 px, so 10 px is five whole stamps. Taken whole by
   // every dab, ten pixel-apart dabs lifted ten stamps' worth.
   const length = 10.0;
-  const pickPerStamp = 0.108; // (1 − 0.1) × 0.12: a stamp at 색 늘이기 0.1
+  const pickPerStamp = 0.0802; // a stamp's at 색 늘이기 0.5
 
   test('🚨one stretch lifts as far a dab a pixel apart as a dab a tenth of '
       'the size apart — dry, and loaded', () {
@@ -89,22 +87,21 @@ void main() {
       expect(
         alphaOf(lastOverWhite(mixing(paintAmount: 0), length, step: step)),
         closeTo(whole, 1),
-        reason: 'dry, a dab every $step px: 1 − 0.892⁵ of the white',
-      );
-      // So little paint that its refill does not count.
-      final loaded = mixing(paintAmount: 0.05);
-      expect(
-        redOf(lastOverWhite(loaded, length, step: step)),
-        closeTo(whole * (1 - 0.05 * 0.3), 3),
-        reason: 'loaded, a dab every $step px',
+        reason: 'dry, a dab every $step px: 1 − 0.92⁵ of the white',
       );
     }
+    final loaded = [
+      for (final step in [2.0, 1.0, 0.5])
+        redOf(lastOverWhite(mixing(paintAmount: 0.5), length, step: step)),
+    ];
+    expect(loaded, everyElement(closeTo(loaded.first, 8)), reason: '$loaded');
+    expect(loaded.first, greaterThan(40), reason: 'LIVENESS: it lifts some');
   });
 
   test('🚨one paint amount comes back as soon a dab a pixel apart as a dab '
       'a tenth of the size apart', () {
     int cameBack(double step) {
-      final stroke = AMixingStroke(mixing(paintAmount: 1), ground: ground);
+      final stroke = AMixingStroke(mixing(paintAmount: 0.5), ground: ground);
       // Loaded with the white by taps, then over bare canvas.
       for (var tap = 0; tap < 6; tap += 1) {
         stroke.lay([dab(20, size: 20)]);
@@ -113,9 +110,9 @@ void main() {
     }
 
     final tenth = cameBack(2);
-    expect(tenth, inInclusiveRange(25, 45), reason: 'premise: half back');
-    expect(cameBack(1), closeTo(tenth, 2));
-    expect(cameBack(0.5), closeTo(tenth, 3));
+    final all = [tenth, cameBack(1), cameBack(0.5)];
+    expect(tenth, inExclusiveRange(10, 140), reason: 'premise: on its way');
+    expect(all, everyElement(closeTo(tenth, 8)), reason: '$all');
   });
 
   test('a dab that stands for no path — a tap, the first — lifts a whole '

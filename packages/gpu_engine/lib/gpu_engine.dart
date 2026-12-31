@@ -2076,13 +2076,10 @@ final class GpuMixStep {
     required this.centreY,
     required this.radius,
     required this.colour,
-    required this.refill,
-    required this.laid,
+    required this.paint,
+    required this.pull,
     required this.density,
-    required this.take,
-    required this.share,
-    required this.pick,
-    required this.dry,
+    required this.over,
   });
 
   final double centreX;
@@ -2092,30 +2089,22 @@ final class GpuMixStep {
   /// The drawing colour: red, green, blue and alpha, from the low byte.
   final int colour;
 
-  /// A loaded brush's refill toward the drawing colour, the share of it
-  /// laid over what it carries, and its thickness.
-  final double refill;
-  final double laid;
+  /// The share of the drawing colour in what it lays — the rest is what the
+  /// brush carries —, how far that moves toward the canvas under it, and
+  /// how thick it lays whatever it holds.
+  final double paint;
+  final double pull;
   final double density;
 
-  /// A dry brush's pickup.
-  final double take;
-
-  /// The share of a whole stamp it is, and what a whole one lifts.
-  final double share;
-  final double pick;
-
-  /// A brush with no paint of its own.
-  final bool dry;
+  /// The opacity the stroke is shown at.
+  final double over;
 }
 
 /// A pile's mixing ([GpuStroke.pile]): the steps met since the last —
 /// [first] the first's place in the stroke's chain —, and the cel they
 /// read, [under] telling the cel's tile at each ground tile asked, in
-/// the order asked, null where the cel has none — on [pool], copied by
-/// [composite].
+/// the order asked, null where the cel has none — on [pool].
 typedef GpuMixing = ({
-  GpuComposite composite,
   GpuPool pool,
   List<GpuMixStep> steps,
   int first,
@@ -2526,14 +2515,11 @@ Pointer<rust.StepSpec> _stepsOf(Arena arena, List<GpuMixStep> steps) {
       ..centreX = step.centreX
       ..centreY = step.centreY
       ..radius = step.radius
-      ..refill = step.refill
-      ..laid = step.laid
+      ..paint = step.paint
+      ..pull = step.pull
       ..density = step.density
-      ..take = step.take
-      ..share = step.share
-      ..pick = step.pick
-      ..colour = step.colour
-      ..dry = step.dry ? 1 : 0;
+      ..over = step.over
+      ..colour = step.colour;
   }
   return specs;
 }
@@ -2597,7 +2583,6 @@ class GpuStroke {
     GpuMixing? mixing,
   }) => using((arena) {
     final ground = mixing == null ? null : _groundOf(arena, mixing);
-    final composite = mixing?.composite;
     final pool = mixing?.pool;
     rust.strokePile(
       _stroke,
@@ -2613,7 +2598,6 @@ class GpuStroke {
       ground?.steps ?? nullptr,
       mixing?.steps.length ?? 0,
       mixing?.first ?? 0,
-      composite == null ? nullptr : _engine._its(composite)._composite,
       pool == null ? nullptr : _engine._its(pool)._pool,
       ground?.coordinates ?? nullptr,
       ground?.under ?? nullptr,
@@ -2634,11 +2618,11 @@ class GpuStroke {
   _groundOf(Arena arena, GpuMixing mixing) {
     final steps = mixing.steps;
     final specs = _stepsOf(arena, steps);
-    // A step reads 64 tiles at most.
-    final coordinates = arena<Int32>(_held(128 * steps.length));
-    final count = steps.isEmpty
-        ? 0
-        : rust.mixGround(specs, steps.length, coordinates);
+    final (:coordinates, :count) = _tilesRead(
+      arena,
+      (into, room) =>
+          steps.isEmpty ? 0 : rust.mixGround(specs, steps.length, into, room),
+    );
     final found = mixing.under([
       for (var at = 0; at < count; at++)
         (column: coordinates[2 * at], row: coordinates[2 * at + 1]),
@@ -2728,17 +2712,25 @@ class GpuStroke {
     Pointer<rust.DabSpec> specs,
     Pointer<Uint32> radii,
     int count,
+  ) => _tilesRead(
+    arena,
+    (into, room) => _checked(rust.rubGround(specs, radii, count, into, room)),
+  );
+
+  /// The tiles [read] writes, as columns and rows, and how many: asked
+  /// again with the room it says it takes where the first has too little.
+  static ({Pointer<Int32> coordinates, int count}) _tilesRead(
+    Arena arena,
+    int Function(Pointer<Int32> into, int room) read,
   ) {
     var room = 64;
     while (true) {
       final coordinates = arena<Int32>(2 * room);
-      final read = _checked(
-        rust.rubGround(specs, radii, count, coordinates, room),
-      );
-      if (read <= room) {
-        return (coordinates: coordinates, count: read);
+      final count = read(coordinates, room);
+      if (count <= room) {
+        return (coordinates: coordinates, count: count);
       }
-      room = read;
+      room = count;
     }
   }
 

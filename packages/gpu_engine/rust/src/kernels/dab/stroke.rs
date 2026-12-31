@@ -48,7 +48,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::blur::{Blurs, Cover, blurs_anything, window_of};
 use super::landing::{self, Asked, Finished, Laid, Landed, Over, box_of, under_of};
-use super::mix::{Ground, MixRun, Mixes, Mixing, Step};
+use super::mix::{Ground, Ink, MixRun, Mixes, Mixing, Step};
 use super::{Dab, Dabs, KeptPlans, Paper, Second, StrokeTile, Written};
 use crate::device::{Encoding, Engine};
 use crate::fail;
@@ -109,7 +109,7 @@ impl Stroke {
             unzeroed: Vec::new(),
             counted: AtomicU64::new(0),
             tiles: HashMap::new(),
-            mixes: Mixes::new(engine),
+            mixes: Mixes::new(engine)?,
             mixing: Mixing::default(),
             refused: None,
             written: Written::new(),
@@ -258,6 +258,7 @@ impl Stroke {
             mixes,
             mixing: &mut self.mixing,
             ground,
+            ink: Ink { pages: &self.planes, tiles: &self.tiles },
             colours,
         });
         let reached = (tiles.as_slice(), &self.written);

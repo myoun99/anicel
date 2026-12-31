@@ -39,21 +39,6 @@ fn dab_shown(first: u32, level: u32) -> u32 {
   return blend_mul(first, W_ONE - density) + blend_mul(density, blend_channel(mode, level, first));
 }
 
-// How high a stroke shows where its dabs have piled `first` high: with the
-// paper laid over the whole of it once (`Paper::over`), or as it is.
-//
-// 🚨THE PLANES HOLD THE STROKE WITHOUT IT, and the paper is met anew from
-// them wherever a pixel is walked: as deep in the grain however often the
-// dabs came by, and no dearer a step however long the stroke is — a step
-// walks what its dabs reach.
-fn stroke_papered(first: u32, paper: u32) -> u32 {
-  let density = plan[HEAD_PAPER_OVER];
-  if (plan[HEAD_PAPER] == NO_TABLE || density == NO_TABLE) {
-    return first;
-  }
-  return dab_papered(first, density, paper);
-}
-
 // 🚨A TILE IS WALKED WHERE ITS DABS REACH (card push-every-hot-path-to-
 // the-gpus-limit, 2026-12-18): a pass is dispatched over the most
 // workgroups its run's tiles walk, and each walks its own from the first

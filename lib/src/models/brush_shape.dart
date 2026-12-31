@@ -445,9 +445,8 @@ class BrushShape {
   /// Whether each dab picks colour up from the cel — Clip Studio's 下地混色,
   /// Photoshop's Mixer Brush.
   ///
-  /// Both apps model this the same way, as a brush carrying a reservoir of
-  /// paint: each dab picks colour up from the canvas into the reservoir, then
-  /// puts a blend of the two back down. The resolved colour is computed AT
+  /// Both apps model this the same way, as a brush carrying paint: each dab
+  /// picks colour up from the canvas, then lays a blend of that and its own. The resolved colour is computed AT
   /// PLACEMENT and baked into the dab, so the rasterizers never learn about
   /// mixing and undo/redo replays byte-identically.
   bool get picksUpGround =>
@@ -458,12 +457,13 @@ class BrushShape {
   bool get blurs => mixesGroundColor && mixingMethod == BrushMixingMethod.blur;
 
   /// How much drawing colour the brush is loaded with, 0..1 — Clip Studio's
-  /// 물감량: how soon it comes back to its own colour after picking another
-  /// up. At 0 it is dry and lays only what it picked up
-  /// (`BrushGroundColorMixer`).
+  /// 물감량: the share of its own colour in what it lays, beside what it
+  /// picked up — at 1 all of it. At 0 it is dry and lays only what it picked
+  /// up (`BrushGroundColorMixer`).
   final double paintAmount;
 
-  /// Strength of the deposited paint, 0..1 — Clip Studio's 물감 농도.
+  /// How thick the brush lays where it holds less than all of its paint,
+  /// 0..1 — Clip Studio's 물감 농도: at 0 as thick as what it holds.
   final double paintDensity;
 
   /// How far a colour picked up is drawn out, 0..1 — Clip Studio's 색 늘이기:

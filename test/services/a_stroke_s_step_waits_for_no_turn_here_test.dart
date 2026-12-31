@@ -108,13 +108,9 @@ void main() {
         center: CanvasPoint(x: x, y: y),
         radius: 20,
         color: 0xFFC86432,
-        refill: 0.12,
-        laid: 0.3,
+        paint: 0.3,
+        pull: 0.6,
         density: 1,
-        take: 0,
-        share: 1,
-        pick: 0.12,
-        dry: false,
       ),
     );
     final dabs = [mixing(64, 64, 0), mixing(90, 80, 1)];
