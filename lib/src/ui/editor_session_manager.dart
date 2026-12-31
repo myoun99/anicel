@@ -3122,6 +3122,15 @@ class EditorSessionManager extends ChangeNotifier
       standing.standOn(there);
       return;
     }
+    // The way back is a walk, as the undo that left it was, and nothing is
+    // tidied after either. ↩️It went as an edit does, and a walk under a solo
+    // writes the eyes of the row it stands on: read as the step's own change,
+    // it had the row and the frame of the cut LEFT put back in the cut walked
+    // to — the first of its rows, where it holds no such one (2027-01-01).
+    if (historyManager.redoWalksBack) {
+      historyManager.redo();
+      return;
+    }
     historyPictures.step(
       undo: false,
       apply: () => _stepHistory(

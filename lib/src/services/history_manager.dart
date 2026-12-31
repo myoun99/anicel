@@ -174,6 +174,10 @@ class HistoryManager extends ChangeNotifier {
         null => false,
       };
 
+  /// Whether the next redo walks back ([WalkBack]): no edit, but the user
+  /// standing elsewhere once it is taken.
+  bool get redoWalksBack => _redoStack.lastOrNull is WalkBack;
+
   /// Leaves the way back on the redo side — the undo that walked to an edit
   /// calls this, so the redo that answers it walks back (「리두대칭」).
   ///
@@ -186,7 +190,7 @@ class HistoryManager extends ChangeNotifier {
   /// to the same edit stacked one more, and the redos after the edit's
   /// walked the user to each place in turn.
   void leaveWalkBack(WalkBack step) {
-    if (_redoStack.lastOrNull is WalkBack) {
+    if (redoWalksBack) {
       _redoStack.removeLast();
     }
     _redoStack.add(step);

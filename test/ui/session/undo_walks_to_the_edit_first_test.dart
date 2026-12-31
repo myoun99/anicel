@@ -192,6 +192,29 @@ void main() {
     expect(drawingsOn(s, row), made - 1);
   });
 
+  for (final solo in [false, true]) {
+    test('🎯the way back to another cut stands on the row and the frame left '
+        'there${solo ? ', the rows stood on alone' : ''}', () {
+      final s = session();
+      final cuts = twoCuts(s);
+      s.selectCut(cuts.first);
+      s.createDrawingAtCurrentFrame();
+      s.selectCut(cuts.second);
+      final left = otherRowOf(s);
+      s.selectLayer(left);
+      s.selectFrameIndex(3);
+      if (solo) s.visibilitySolo.toggleLayerVisibilitySolo();
+
+      s.undo();
+      expect(s.activeCutId, cuts.first, reason: 'premise: it walked');
+      s.redo();
+      expect(
+        (s.activeCutId, s.activeLayerId, s.currentFrameIndex),
+        (cuts.second, left, 3),
+      );
+    });
+  }
+
   /// Takes [cut] away without the history hearing of it.
   ///
   /// ⚠️The only way an entry's place can be gone by the time the entry is on
