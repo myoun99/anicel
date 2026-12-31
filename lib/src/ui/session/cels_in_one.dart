@@ -52,7 +52,7 @@ class CelsInOne {
   FxRowPicture? of(Cut cut, LayerId row, FrameId cel) {
     final layers = celLayersOf(cut, row, cel);
     final parts = _partsOf(cut, row, cel, layers);
-    if (parts.isEmpty) {
+    if (parts.values.every((picture) => picture.holdsNothing)) {
       return null;
     }
     if (layers.isPlain) {
