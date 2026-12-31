@@ -490,8 +490,11 @@ abstract final class AppShapes {
 /// edge, so a translucent inside would let the side's colour show through
 /// it. Such a face is drawn as [ShapeDecoration] draws it.
 class SuperellipseFace extends ShapeDecoration {
-  const SuperellipseFace({required Color super.color, required this.edge})
-    : super(shape: edge);
+  const SuperellipseFace({
+    required Color super.color,
+    required this.edge,
+    super.shadows,
+  }) : super(shape: edge);
 
   /// The shape, its side the edge — what [shape] is, typed.
   final RoundedSuperellipseBorder edge;
@@ -519,9 +522,19 @@ class _SuperellipseFacePainter extends BoxPainter {
   void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
     final side = _face.edge.side;
     final inside = Paint()..color = _face.color!;
-    final outer = _face.edge.borderRadius
-        .resolve(configuration.textDirection)
-        .toRSuperellipse(offset & configuration.size!);
+    final room = offset & configuration.size!;
+    final corners = _face.edge.borderRadius.resolve(
+      configuration.textDirection,
+    );
+    final outer = corners.toRSuperellipse(room);
+    for (final shadow in _face.shadows ?? const <BoxShadow>[]) {
+      canvas.drawRSuperellipse(
+        corners.toRSuperellipse(
+          room.shift(shadow.offset).inflate(shadow.spreadRadius),
+        ),
+        shadow.toPaint(),
+      );
+    }
     // A translucent side lies over the inside, as its stroke did.
     if (side.color.a < 1) {
       canvas.drawRSuperellipse(outer, inside);
@@ -1164,19 +1177,17 @@ ThemeData _buildAppTheme() {
       // What the delay actually bought was a beat of nothing after you had
       // already stopped and looked.
       waitDuration: Duration.zero,
-      decoration: ShapeDecoration(
+      decoration: SuperellipseFace(
         // ⛔It named [AppColors.surfaceHigh] itself — a grey, while the menu
         // beside it was charcoal. 유저 2026-08-28: 「이 색을 바탕으로 공통창
         // 다 변경하고싶어」 — a tooltip is a summoned window too.
         color: AppPopupSurface.color,
         // Its edge and its shadow too: over a window of the same colour
         // nothing told the tooltip from the words behind it (검증/서피스
-        // 2026-12-31). The edge stands outside the box, which keeps its size.
-        shape: AppShapes.container(
+        // 2026-12-31).
+        edge: AppShapes.container(
           AppShapes.wellRadius,
-          side: AppPopupSurface.edge.copyWith(
-            strokeAlign: BorderSide.strokeAlignOutside,
-          ),
+          side: AppPopupSurface.edge,
         ),
         shadows: kElevationToShadow[AppPopupSurface.elevation.toInt()],
       ),

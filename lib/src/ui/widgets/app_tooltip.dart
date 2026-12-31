@@ -374,6 +374,7 @@ final class AppTooltipLook {
       minHeight: tooltipTheme.height ?? _defaultTooltipHeight(platform),
       maxWidth: widest,
     );
+    final decoration = tooltipTheme.decoration ?? defaultDecoration;
     return AppTooltipLook._(
       box: (message) => _TooltipBox(
         constraints:
@@ -383,12 +384,12 @@ final class AppTooltipLook {
             tooltipTheme.textStyle ?? defaultTextStyle,
         textAlign:
             tooltipTheme.textAlign ?? _defaultTextAlign,
-        decoration:
-            tooltipTheme.decoration ??
-            defaultDecoration,
-        padding:
-            tooltipTheme.padding ??
-            _defaultPadding(platform),
+        decoration: decoration,
+        // The edge stands in the room round the words, which a window with
+        // none has as much of: it makes no tooltip larger.
+        padding: (tooltipTheme.padding ?? _defaultPadding(platform)).subtract(
+          decoration.padding,
+        ),
         margin: tooltipTheme.margin ?? _defaultMargin,
         richMessage: message,
       ),

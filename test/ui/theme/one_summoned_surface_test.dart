@@ -25,20 +25,15 @@ void main() {
       AppPopupSurface.shape,
       reason: '모서리와 테두리도 같은 창 모양이다',
     );
-    final tooltip = theme.tooltipTheme.decoration! as ShapeDecoration;
+    final tooltip = theme.tooltipTheme.decoration! as SuperellipseFace;
     expect(
       tooltip.color,
       AppPopupSurface.color,
       reason: '툴팁만 회색으로 남아 있었다',
     );
-    final edge = (tooltip.shape as OutlinedBorder).side;
     expect(
-      (edge.color, edge.width, edge.style),
-      (
-        AppPopupSurface.edge.color,
-        AppPopupSurface.edge.width,
-        BorderStyle.solid,
-      ),
+      tooltip.edge.side,
+      AppPopupSurface.edge,
       reason: '같은 색의 창 위에 뜨면 둘레만이 툴팁을 가른다',
     );
     expect(tooltip.shadows, isNotEmpty, reason: '창처럼 떠 있다');
