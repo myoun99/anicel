@@ -15,6 +15,7 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import 'package:anicel/src/services/persistence/cel_names_in_file.dart';
 
 import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/a_cel_of_one_tile.dart';
@@ -56,7 +57,7 @@ void main() {
     final clean = await cleanRefsLeftInPlace(
       refs,
       dirty: const {},
-      into: here,
+      into: (path: here, names: CelNamesInFile.none),
       stretch: Duration.zero,
     );
     listed = true;
@@ -76,7 +77,7 @@ void main() {
     final clean = (await cleanRefsLeftInPlace(
       refs,
       dirty: dirty,
-      into: here,
+      into: (path: here, names: CelNamesInFile.none),
     ))!;
 
     final kept = [
@@ -92,11 +93,19 @@ void main() {
     final elsewhere = {...refs, keyOf(99): refOf(99, file: 'C:/b.anicel')};
 
     expect(
-      await cleanRefsLeftInPlace(elsewhere, dirty: const {}, into: here),
+      await cleanRefsLeftInPlace(
+        elsewhere,
+        dirty: const {},
+        into: (path: here, names: CelNamesInFile.none),
+      ),
       isNull,
     );
     expect(
-      await cleanRefsLeftInPlace(elsewhere, dirty: {keyOf(99)}, into: here),
+      await cleanRefsLeftInPlace(
+        elsewhere,
+        dirty: {keyOf(99)},
+        into: (path: here, names: CelNamesInFile.none),
+      ),
       isNotNull,
       reason: 'a dirty cel is written, wherever it read',
     );

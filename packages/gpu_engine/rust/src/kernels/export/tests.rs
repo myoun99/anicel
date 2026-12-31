@@ -4,7 +4,7 @@
 
 use std::sync::OnceLock;
 
-use super::{Clear, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Straight};
+use super::{Clear, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shown, Stack, Straight};
 use crate::device::Engine;
 use crate::kernels::composite::Lent;
 use crate::testing::{assert_pinned, first_engine, last_error, read_buffer};
@@ -18,6 +18,14 @@ pub(super) struct Rig {
     pub(super) png: PngFilter,
     pub(super) straight: Straight,
     pub(super) lay: Lay,
+    pub(super) stack: Stack,
+}
+
+impl Rig {
+    /// A frame of `ground` alone.
+    pub(super) fn ground(&self, picture: Picture, ground: u32) -> Shown {
+        self.stack.run(self.engine, &self.lay, picture, ground, &[]).expect("a ground")
+    }
 }
 
 /// One device and one compiled pass each for every test here, as the app
@@ -35,6 +43,7 @@ pub(super) fn rig() -> &'static Rig {
             png: PngFilter::new(),
             straight: Straight::new(),
             lay: Lay::new(),
+            stack: Stack::new(),
         }
     })
 }
@@ -633,6 +642,19 @@ fn paeth_breaks_a_tie_to_the_earlier() {
     let rows = clear_reds(&ROWS);
     assert_eq!(rows[0], [1, 50, 0, 0, 0, 10, 0, 0, 0, 246, 0, 0, 0, 236, 0, 0, 0]);
     assert_eq!(rows[1], [4, 236, 0, 0, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 0, 0, 0]);
+}
+
+// Red 0 over 256 pixels — as many as the 64 lanes take before the first
+// takes its next run (png.wgsl's `RUN`) — and then 100. The first cost 0
+// under every filter; of the 44 after them None costs 4,400, Sub 100 once,
+// Avg 100 + 43·50, Paeth as Sub: Sub, the lower.
+#[test]
+fn a_wide_rows_filter_is_chosen_by_all_of_it() {
+    let picture = Picture { width: 300, height: 1 };
+    let red = |x, _| if x < 256 { 0 } else { 100 };
+    let mut row = vec![0; 1201];
+    (row[0], row[1 + 256 * 4]) = (1, 100);
+    assert_eq!(packed_rows(&packed_rgba(300, 1, red), picture), [row]);
 }
 
 // The same rows opaque, over the ground three bytes a pixel: the same

@@ -3,9 +3,10 @@
 //! a frame of that ground, whichever way the surface lies.
 
 use super::tests::{frame, premultiplied, put_in, rig};
-use super::{Cover, Picture, Shot, Shown, Source};
+use super::{Cover, Picture, Shot, Shown};
 use crate::device::Engine;
 use crate::kernels::shared::room;
+use crate::platform::{stores, surface_format};
 use crate::testing::last_error;
 
 /// 101 x 21 — past one group of 64 across, and no whole number of them —, in
@@ -17,12 +18,21 @@ const PAST: u32 = 0xff12_3456;
 
 const WHITE: u32 = 0xffff_ffff;
 
+/// Whether a surface lies BGRA, each way one can on `engine`'s device:
+/// Android's stores to no such texture ([`stores`]), and the app asks for
+/// none there. ↩️These tests asked for one on every device till 2026-12-30,
+/// and the Galaxy Tab ran none that did.
+pub(super) fn ways(engine: &Engine) -> impl Iterator<Item = bool> + use<> {
+    let stored = [false, true].map(|bgra| stores(engine, surface_format(bgra)).then_some(bgra));
+    stored.into_iter().flatten()
+}
+
 /// A surface three texels wider and taller than `picture`, laid RGBA or
 /// `bgra`, holding `pixel` — a premultiplied word, red the low byte — and
 /// [`PAST`] beyond the picture.
 pub(super) fn surface(engine: &Engine, picture: Picture, bgra: bool, pixel: impl Fn(u32, u32) -> u32) -> wgpu::Texture {
-    let format = if bgra { wgpu::TextureFormat::Bgra8Unorm } else { wgpu::TextureFormat::Rgba8Unorm };
-    let texture = crate::device::storage_texture(&engine.device(), picture.width + 3, picture.height + 3, format);
+    let (width, height) = (picture.width + 3, picture.height + 3);
+    let texture = crate::device::storage_texture(&engine.device(), width, height, surface_format(bgra));
     let bytes: Vec<u8> = (0..texture.height())
         .flat_map(|y| (0..texture.width()).map(move |x| (x, y)))
         .flat_map(|(x, y)| {
@@ -45,10 +55,8 @@ pub(super) fn surface(engine: &Engine, picture: Picture, bgra: bool, pixel: impl
 fn laid(ground: u32, pixel: impl Fn(u32, u32) -> u32, cover: Option<&Cover>, within: Option<[i32; 4]>) -> Vec<u8> {
     let rig = rig();
     let picture = frame(PICTURE.width, PICTURE.height, pixel);
-    let laid = Shown::blank(rig.engine, PICTURE).expect("blank");
-    rig.lay.run(rig.engine, &laid, Source::Solid(ground), u16::MAX, None, None).expect("ground");
-    let source = Source::Frame { frame: &picture, x: 0, y: 0 };
-    rig.lay.run(rig.engine, &laid, source, u16::MAX, cover, within).expect("laid");
+    let laid = rig.ground(PICTURE, ground);
+    rig.lay.run(rig.engine, &laid, (&picture, (0, 0)), u16::MAX, cover, within).expect("laid");
     bytes(&laid)
 }
 
@@ -69,7 +77,7 @@ fn a_shot_is_its_picture_laid_over_its_ground() {
     let (engine, shot) = (rig().engine, Shot::new());
     for ground in [0, WHITE, 0x8040_80ff] {
         let want = laid(ground, premultiplied(5), None, None);
-        for bgra in [false, true] {
+        for bgra in ways(engine) {
             let surface = surface(engine, PICTURE, bgra, premultiplied(5));
             let frame = shot.run(engine, &surface, PICTURE, ground, (None, None)).expect("a shot");
             assert!(bytes(&frame) == want, "over {ground:x}, bgra {bgra}");
@@ -86,9 +94,7 @@ fn a_shot_of_nothing_is_its_ground() {
     for alpha in 0..=255u32 {
         let ground = alpha << 24 | (alpha * 7 % 256) << 16 | 0xff00 | alpha * 89 % 256;
         let frame = shot.run(engine, &clear, PICTURE, ground, (None, None)).expect("a shot");
-        let blank = Shown::blank(engine, PICTURE).expect("blank");
-        rig().lay.run(engine, &blank, Source::Solid(ground), u16::MAX, None, None).expect("ground");
-        assert!(bytes(&frame) == bytes(&blank), "ground {ground:x}");
+        assert!(bytes(&frame) == bytes(&rig().ground(PICTURE, ground)), "ground {ground:x}");
     }
 }
 

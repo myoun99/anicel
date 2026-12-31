@@ -8,6 +8,8 @@ import '../core/signed_memo.dart';
 import '../models/app_camera_look_settings.dart';
 import '../models/brush_frame_cache_invalidation.dart';
 import '../models/brush_frame_key.dart';
+import '../models/cel_layers.dart';
+import '../models/cel_pictures.dart' show celLayersOf, cutWithLayersHung;
 import '../models/conte_group.dart' show contePanelsOf, storyboardLayerForCut;
 import '../models/cut.dart';
 import '../models/cut_id.dart';
@@ -70,7 +72,10 @@ typedef StoryboardThumbnailKey = ({
 /// 코드는 콘티 것과 같은 코드로 … 바뀌는 것은 열쇠에 (레이어, 셀)이 붙는
 /// 것」), under the same budget: a cel's picture is a view of the drawings
 /// that re-renders on demand as a panel's is.
-typedef CelPictureKey = ({BrushFrameKey cel, int width});
+///
+/// [alone] is the picture of the one layer [cel] names inside the cel, as
+/// drawn — the layer panel's row of it.
+typedef CelPictureKey = ({BrushFrameKey cel, bool alone, int width});
 
 /// Which of its cut's panels a picture is of: the drawing the panel is of,
 /// and which of that drawing's panels it is, counted from the cut's front —
@@ -502,27 +507,66 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     BrushFrameKey cel,
     int frameIndex, {
     required double shownHeight,
-  }) {
-    final canvas = cut.canvasSize;
-    final key = (
-      cel: cel,
-      width: pictureRenderWidthFor(
-        shownHeight,
-        ui.Size(canvas.width.toDouble(), canvas.height.toDouble()),
-      ),
-    );
+  }) => _celPicture(
+    cut,
+    (cel: cel, alone: false, width: _widthShown(cut, shownHeight)),
+    frameIndex,
+  );
+
+  /// The picture of the one layer [picture] names inside its cel, as
+  /// [celPictureFor] answers the cel's.
+  ui.Image? layerPictureFor(
+    Cut cut,
+    BrushFrameKey picture,
+    int frameIndex, {
+    required double shownHeight,
+  }) => _celPicture(
+    cut,
+    (cel: picture, alone: true, width: _widthShown(cut, shownHeight)),
+    frameIndex,
+  );
+
+  static int _widthShown(Cut cut, double shownHeight) => pictureRenderWidthFor(
+    shownHeight,
+    ui.Size(
+      cut.canvasSize.width.toDouble(),
+      cut.canvasSize.height.toDouble(),
+    ),
+  );
+
+  ui.Image? _celPicture(Cut cut, CelPictureKey key, int frameIndex) {
+    final (:cel, :alone, width: _) = key;
+    final held = cel.pictureId.cel;
+    final layers = alone
+        ? CelLayers(nodes: [CelLayer(number: cel.pictureId.number)])
+        : celLayersOf(cut, cel.layerId, held);
     final madeOf = (
-      _celGenerations[cel.cel] ?? 0,
-      canvas.width,
-      canvas.height,
+      _laidDigest(layers),
+      [
+        for (final layer in layers.layers)
+          _celGenerations[cel.atLayer(layer.number).cel] ?? 0,
+      ].join(' '),
+      cut.canvasSize.width,
+      cut.canvasSize.height,
       _paper(),
       layerColorOfRow(cut, cel.layerId),
     );
     _pictures
-      ..want(key, madeOf, () => _renderedCel(cut, key, frameIndex))
+      ..want(
+        key,
+        madeOf,
+        () => _renderedCel(
+          alone ? cutWithLayersHung(cut, cel.layerId, {held: layers}) : cut,
+          key,
+          frameIndex,
+        ),
+      )
       ..use(key);
     return _pictures.imageOf(key) ??
-        _pictures.sharpestOf((held) => held is CelPictureKey && held.cel == cel);
+        _pictures.sharpestOf(
+          (held) =>
+              held is CelPictureKey && held.cel == cel && held.alone == alone,
+        );
   }
 
   /// [key]'s picture of a cel of [cut] — a failure remembered and surfaced
@@ -641,77 +685,11 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     return _signatures.resolve(
       cut,
       generation,
-      () => _spellSignature(cut, generation),
+      () {
+        _spelled += 1;
+        return _spelledSignature(cut, generation);
+      },
     );
-  }
-
-  /// What every panel's picture of [cut] is made of — alike for all of
-  /// them: a panel's frame is its KEY. ↩️The frame was spelled in here too
-  /// (since the key took it, 3e46410fa), which made the same cut a string
-  /// per panel.
-  String _spellSignature(Cut cut, int generation) {
-    _spelled += 1;
-    final buffer = StringBuffer()
-      ..write(cut.canvasSize.width)
-      ..write('x')
-      ..write(cut.canvasSize.height)
-      ..write('#')
-      ..write(generation)
-      ..write('#')
-      ..write(cut.duration)
-      // The thumbnail renders THROUGH the camera: camera work must
-      // re-render it (was signature-blind — R4-⑩). The fade component is
-      // gone with the cut transform (R4): the effects are TRACK data and
-      // never bake into the thumbnail's composite.
-      ..write('#cam')
-      ..write(cut.camera.track.hashCode);
-    for (final layer in cut.layers) {
-      buffer
-        ..write('|')
-        ..write(layer.id.value)
-        ..write(':')
-        ..write(layer.isVisible)
-        ..write(':')
-        ..write(layer.opacity)
-        ..write(':')
-        ..write(layer.frames.length)
-        ..write(':')
-        ..write(layer.frames.isEmpty ? '' : layer.frames.first.id.value)
-        // Layer transforms apply at composite time — lane edits must
-        // re-render (was signature-blind — R4-⑩).
-        ..write(':')
-        ..write(layer.transformTrack.hashCode)
-        // Same rule for the blend, the R6 effect chain, the colour a row
-        // shows in, its clip and the folder it stands in: each changes the
-        // composited pixels and nothing else in this signature would move.
-        // ↩️The clip and the folder were not told: a row clipped, or put in
-        // a hidden folder, left its cut's panels as they stood.
-        ..write(':')
-        ..write(layer.blendMode.name)
-        ..write(':')
-        ..write(Object.hashAll(layer.effects))
-        ..write(':')
-        ..write(layer.layerColor.hashCode)
-        ..write(':')
-        ..write(layer.clipsToBelow)
-        ..write(':')
-        ..write(layer.folderId?.value ?? '')
-        // Which frame is EXPOSED at the thumbnail index is timeline data;
-        // exposure-only edits used to leave a stale thumb (documented gap,
-        // now closed). Deterministic fold over the entries — Map itself
-        // hashes by identity.
-        ..write(':')
-        ..write(_timelineDigest(layer));
-    }
-    return buffer.toString();
-  }
-
-  int _timelineDigest(Layer layer) {
-    var digest = 0;
-    for (final entry in layer.timeline.entries) {
-      digest = Object.hash(digest, entry.key, entry.value);
-    }
-    return digest;
   }
 
   @override
@@ -724,4 +702,104 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     _shown.clear();
     super.dispose();
   }
+}
+
+/// What every panel's picture of [cut] is made of — alike for all of
+/// them: a panel's frame is its KEY. ↩️The frame was spelled in here too
+/// (since the key took it, 3e46410fa), which made the same cut a string
+/// per panel.
+String _spelledSignature(Cut cut, int generation) {
+  final buffer = StringBuffer()
+    ..write(cut.canvasSize.width)
+    ..write('x')
+    ..write(cut.canvasSize.height)
+    ..write('#')
+    ..write(generation)
+    ..write('#')
+    ..write(cut.duration)
+    // The thumbnail renders THROUGH the camera: camera work must
+    // re-render it (was signature-blind — R4-⑩). The fade component is
+    // gone with the cut transform (R4): the effects are TRACK data and
+    // never bake into the thumbnail's composite.
+    ..write('#cam')
+    ..write(cut.camera.track.hashCode);
+  for (final layer in cut.layers) {
+    buffer
+      ..write('|')
+      ..write(layer.id.value)
+      ..write(':')
+      ..write(layer.isVisible)
+      ..write(':')
+      ..write(layer.opacity)
+      ..write(':')
+      ..write(layer.frames.length)
+      ..write(':')
+      ..write(layer.frames.isEmpty ? '' : layer.frames.first.id.value)
+      // Layer transforms apply at composite time — lane edits must
+      // re-render (was signature-blind — R4-⑩).
+      ..write(':')
+      ..write(layer.transformTrack.hashCode)
+      // Same rule for the blend, the R6 effect chain, the colour a row
+      // shows in, its clip and the folder it stands in: each changes the
+      // composited pixels and nothing else in this signature would move.
+      // ↩️The clip and the folder were not told: a row clipped, or put in
+      // a hidden folder, left its cut's panels as they stood.
+      ..write(':')
+      ..write(layer.blendMode.name)
+      ..write(':')
+      ..write(Object.hashAll(layer.effects))
+      ..write(':')
+      ..write(layer.layerColor.hashCode)
+      ..write(':')
+      ..write(layer.clipsToBelow)
+      ..write(':')
+      ..write(layer.folderId?.value ?? '')
+      // Which frame is EXPOSED at the thumbnail index is timeline data;
+      // exposure-only edits used to leave a stale thumb (documented gap,
+      // now closed). Deterministic fold over the entries — Map itself
+      // hashes by identity.
+      ..write(':')
+      ..write(_timelineDigest(layer))
+      // And what stands inside its cels, by the law of a cel's own picture
+      // ([_laidDigest]).
+      ..write(':')
+      ..write(_celsDigest(layer));
+  }
+  return buffer.toString();
+}
+
+/// What the cels of [layer] show of the layers inside them — 0 where each
+/// holds the one it was born with.
+int _celsDigest(Layer layer) {
+  var digest = 0;
+  for (final cel in layer.frames) {
+    if (!cel.layers.isPlain) {
+      digest = Object.hash(digest, cel.id, _laidDigest(cel.layers));
+    }
+  }
+  return digest;
+}
+
+/// What a picture of a cel of [layers] is made of besides their own: which
+/// they are, the lowest first, and how each and each folder is laid.
+///
+/// ⛔Not a name, nor whether a folder is shut in the panel: no picture is
+/// another for one.
+int _laidDigest(CelLayers layers) {
+  int of(CelLayerNode node) => switch (node) {
+    CelLayer(:final number, :final laying) => Object.hash(number, laying),
+    CelFolder(:final nodes, :final laying) => Object.hash(
+      Object.hashAll(nodes.map(of)),
+      laying,
+    ),
+  };
+  return Object.hash(Object.hashAll(layers.nodes.map(of)), layers.laying);
+}
+
+int _timelineDigest(Layer layer) {
+  var digest = 0;
+  for (final entry in layer.timeline.entries) {
+    digest = Object.hash(digest, entry.key, entry.value);
+  }
+  return digest;
 }

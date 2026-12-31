@@ -33,6 +33,8 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/export/export_plan.dart';
+import 'package:anicel/src/ui/export/still_image_encoders.dart'
+    show ExportLayerRow;
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/se_name_tag_lane_policy.dart'
     show seNameTagGroupLaneId;
@@ -294,7 +296,7 @@ void main() {
         (1.0, LayerBlendMode.normal),
         reason: 'as the cel\'s picture lays it over its artwork',
       );
-      final marks = await rows.last.draw();
+      final marks = await (rows.last as ExportLayerRow).draw();
       int alphaAt(int x, int y) => marks.pixels[(y * marks.width + x) * 4 + 3];
       expect(alphaAt(203, 200), greaterThan(0), reason: 'the first cross');
       expect(alphaAt(0, 0), 0, reason: 'not the artwork, nor the ground');

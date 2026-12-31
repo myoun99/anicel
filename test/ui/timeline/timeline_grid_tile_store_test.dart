@@ -503,8 +503,11 @@ void main() {
   // 🗣️I-129: a folder's flip hides its rows without making a new layer of
   // any of them — the eye is no fact of the layer's, so the tile has to key
   // on it of its own.
-  test('I-129: the row\'s eye is part of the look — hiding the row '
-      're-rasters the tile, and showing it as before keeps it', () async {
+  // 🗣️유저 2026-12-30 (card a-key-let-go-under-load-repeats-for-ever ④): a
+  // solo turns the eyes of a cut's rows off and on again, and each turn drew
+  // every row in view anew.
+  test('I-129: the row\'s eye is part of the look — the row hidden is baked '
+      'once, and shown again it lays the very tile it had', () async {
     final store = TimelineGridTileStore.instance;
     final layer = blockLayer();
     TimelineGridTilePicture? tile(TimelineRowCellsPainter painter) => store.tileFor(
@@ -525,8 +528,16 @@ void main() {
 
     final hidden = painterFor(layer, store: store, shown: false);
     await pollUntil(() => !identical(tile(hidden), first));
-    expect(tile(hidden), isNotNull, reason: 'a fresh raster landed for it');
-    expect(first!.debugHolds, 0, reason: 'the tile it replaced went');
+    final off = tile(hidden);
+    expect(off, isNotNull, reason: 'a fresh raster landed for it');
+    final landed = store.revision.value;
+    for (var turn = 0; turn < 3; turn += 1) {
+      // An eye turned by hand makes the row a new layer of the same cells.
+      final row = layer.copyWith(opacity: layer.opacity);
+      expect(tile(painterFor(row, store: store)), same(first));
+      expect(tile(painterFor(row, store: store, shown: false)), same(off));
+    }
+    expect(store.revision.value, landed, reason: 'nothing is baked again');
   });
 
   test('🚨past its capacity the tile asked for longest ago goes, its picture '
@@ -726,6 +737,30 @@ void main() {
       expect(latest.debugHolds, 0, reason: 'shown 30 steps on');
       expect(soon.debugHolds, isPositive, reason: 'shown next');
       expect(next.debugHolds, isPositive);
+    });
+
+    test('a tile of the row\'s other eye goes before any of the eye it has, '
+        'though its frames are on screen', () async {
+      final row = rowOnScreen((_) => 1);
+      final store = TimelineGridTileStore.instance;
+      final start = row.painter.tileSpans.shown.first.$1;
+      final off = store.tileFor(
+        painter: painterFor(
+          blockLayer(),
+          store: store,
+          cellExtent: cell,
+          shown: false,
+        ),
+        spanStartIndex: start,
+        spanEndIndexExclusive: start + timelineFrameWindowSpanFor(cell),
+        devicePixelRatio: 2.0,
+      )!;
+      final first = await landed(() => row.tile(row.past[0]));
+      final second = await landed(() => row.tile(row.past[1]));
+
+      expect(off.debugHolds, 0);
+      expect(first.debugHolds, isPositive);
+      expect(second.debugHolds, isPositive);
     });
 
     test('wherever nothing plays, the tile asked for longest ago goes, as '

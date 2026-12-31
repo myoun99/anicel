@@ -5,7 +5,7 @@ import '../canvas/unread_cels_pill.dart';
 import '../dialogs/unread_cel_window.dart';
 import '../editor_session_manager.dart';
 import 'sheet_ink_controller.dart';
-import 'sheet_ink_layer.dart' show SheetWindow;
+import 'sheet_windows.dart' show SheetWindow;
 
 /// Whether an edit of [window]'s cel, one of [ink]'s, may begin — the
 /// canvas's own question ([anEditMayBegin]), asked by every way ink comes to

@@ -26,6 +26,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 const _outDir = String.fromEnvironment('GPU_OUT', defaultValue: '');
@@ -79,6 +80,9 @@ class _ProbeAppState extends State<_ProbeApp> {
   int? _textureId;
   double _textureSide = 0;
 
+  /// What Flutter lays over the whole window — null, and it lays nothing.
+  Color? _over;
+
   @override
   void initState() {
     super.initState();
@@ -124,8 +128,130 @@ class _ProbeAppState extends State<_ProbeApp> {
     for (final bgra in [true, false]) {
       await _measureOrder(report, engine, bgra: bgra);
     }
+    if (Platform.isMacOS) {
+      await _checkBeneath(report, engine);
+    }
     engine.close();
   }
+
+  /// Whether the window shows a picture put up beneath it ([GpuUnder]) where
+  /// Flutter lays nothing: read off the app's own window as the display's
+  /// compositor has it (macos/Runner/MainFlutterWindow.swift), no reading of
+  /// Flutter's having it. A line `beneath: ` and one of
+  ///
+  /// - SEEN — the picture is there, where it was put, and gone under what
+  ///   Flutter lays over it; and it is read for as long as it is up, and no
+  ///   more once another is;
+  /// - WRONG — it is not, or somewhere else, or no screen beneath was made;
+  /// - NOT MEASURED — the window cannot be read here: a colour Flutter itself
+  ///   laid is not read back.
+  Future<void> _checkBeneath(StringBuffer report, GpuEngine engine) async {
+    report.writeln('\n== beneath the window ==');
+    const blue = 0xFFFF0000;
+    const orange = 0xFF0080FF;
+    const cell = 32;
+    const side = 128;
+    const at = (64, 96);
+    Future<void> lay(Color? colour) async {
+      setState(() => _over = colour);
+      await _show(null, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+
+    Future<String> read(int x, int y) async =>
+        _nameOf(await _window.invokeListMethod<int>('pixel', [x, y]));
+
+    await lay(const Color(0xFF00FF00));
+    final laid = await read(at.$1 + 8, at.$2 + 8);
+    if (laid != 'green') {
+      report.writeln('beneath: NOT MEASURED — green laid, $laid read');
+      return;
+    }
+    final GpuUnder under;
+    try {
+      under = GpuUnder(engine);
+    } on GpuRefused catch (refused) {
+      report.writeln('beneath: WRONG — no screen: ${refused.message}');
+      return;
+    }
+    // A cell in its corner of one colour, and of the other beside it.
+    final composite = GpuComposite(engine);
+    final picture = engine.surface(side, side, bgra: true);
+    final far = side.toDouble();
+    GpuScreen.showStack(
+      composite,
+      picture,
+      [
+        GpuShowQuad(
+          ((0, 0), (far, 0), (far, far), (0, far)),
+          GpuQuadPaint.checker(
+            light: blue,
+            dark: orange,
+            cell: cell.toDouble(),
+            origin: (0, 0),
+          ),
+        ),
+      ],
+      rect: (0, 0, side, side),
+    );
+    under.show(picture, at.$1, at.$2);
+    await engine.done();
+    final covered = await read(at.$1 + 8, at.$2 + 8);
+    await lay(null);
+    final seen = {
+      'its first cell': (await read(at.$1 + 8, at.$2 + 8), 'blue'),
+      'the cell to its right': (
+        await read(at.$1 + cell + 8, at.$2 + 8),
+        'orange',
+      ),
+      'the cell below it': (await read(at.$1 + 8, at.$2 + cell + 8), 'orange'),
+      'under what Flutter laid': (covered, 'green'),
+    };
+    final beside = await read(at.$1 - 8, at.$2 - 8);
+    final whileUp = picture.unreadBeneath;
+    final next = engine.surface(side, side, bgra: true);
+    under.show(next, at.$1, at.$2);
+    await engine.done();
+    final since = Stopwatch()..start();
+    while (picture.unreadBeneath > 0 && since.elapsedMilliseconds < 2000) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    final letGo = picture.unreadBeneath == 0;
+    report.writeln(
+      '  read while it is up: $whileUp, meant 1; once another is: '
+      '${letGo ? 'let go of within ${since.elapsedMilliseconds} ms' : 'read still'}',
+    );
+    for (final MapEntry(key: where, value: (got, meant)) in seen.entries) {
+      report.writeln('  $where: $got, meant $meant');
+    }
+    report
+      ..writeln('  past its corner: $beside, meant neither of the two')
+      ..writeln(
+        whileUp == 1 &&
+                letGo &&
+                seen.values.every((read) => read.$1 == read.$2) &&
+                beside != 'blue' &&
+                beside != 'orange'
+            ? 'beneath: SEEN'
+            : 'beneath: WRONG — see the lines above',
+      );
+    under.free();
+    picture.free();
+    next.free();
+    composite.free();
+  }
+
+  static const _window = MethodChannel('gpu_engine_example/window');
+
+  /// What [pixel] — red, green, blue — is of the colours [_checkBeneath]
+  /// lays, whatever the display's own primaries make of them.
+  static String _nameOf(List<int>? pixel) => switch (pixel) {
+    null => 'nothing',
+    [< 120, > 180, < 120] => 'green',
+    [< 120, < 120, > 180] => 'blue',
+    [> 180, > 80 && < 190, < 120] => 'orange',
+    _ => pixel.join(','),
+  };
 
   Future<void> _measureOrder(
     StringBuffer report,
@@ -405,6 +531,9 @@ class _ProbeAppState extends State<_ProbeApp> {
   @override
   Widget build(BuildContext context) {
     final id = _textureId;
+    if (_over case final over?) {
+      return ColoredBox(color: over);
+    }
     return MaterialApp(
       home: Align(
         alignment: Alignment.topLeft,

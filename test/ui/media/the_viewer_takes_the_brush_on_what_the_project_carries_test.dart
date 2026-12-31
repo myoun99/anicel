@@ -19,7 +19,8 @@ import 'package:anicel/src/ui/media/viewer_ink.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart'
     show LiveCelScreen;
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart'
-    show SheetInkLayer, SheetInkScreens, SheetInkWindow;
+    show SheetInkLayer, SheetInkScreens;
+import 'package:anicel/src/ui/sheet/sheet_windows.dart' show SheetInkWindow;
 
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_picture_left_behind.dart';

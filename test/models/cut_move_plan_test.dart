@@ -3,8 +3,8 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/cut_move_plan.dart';
 
 /// The ONE rule a cut drag follows: the run's rank among the cuts it is not
-/// part of, read against the seats they hold in the ORIGINAL layout (T14,
-/// 유저 확정 2026-08-14). Same rank re-times; a different rank reorders —
+/// part of, read off the frame the hand is on in the ORIGINAL layout (유저
+/// 2026-12-30, `planBlockRunMove`). Same rank re-times; a different rank reorders —
 /// and the reorder still answers WHERE, so its gaps ride along (D16).
 void main() {
   const a = CutId('a');
@@ -58,28 +58,28 @@ void main() {
       (id: c, leadingGapFrames: 0, duration: 10),
     ];
 
-    // Dragging b 12 left would put it over a; it lands touching a instead,
-    // and a is untouched. (Twenty would carry b past a's midpoint, which is
-    // the reorder case below.)
+    // Dragging b 12 left would put it over a; held by its last frame, the
+    // hand is on the empty 15 still, so it lands touching a instead, and a
+    // is untouched.
     final plan = planCutMove(
       slots: slots,
       runStart: 1,
       runEnd: 1,
       frameDelta: -12,
+      heldAt: 27,
     );
 
     expect(plan.isReorder, isFalse);
     expect(plan.gaps, {b: 0, c: 8});
   });
 
-  test('reaching the seat beyond the neighbour reorders instead', () {
-    // a's seat past b is frame 10 — b's length of travel. Ten frames
-    // reaches it, so a lands after b.
+  test('the hand reaching into the neighbour reorders instead', () {
     final plan = planCutMove(
       slots: packed(),
       runStart: 0,
       runEnd: 0,
-      frameDelta: 10,
+      frameDelta: 4,
+      heldAt: 6,
     );
 
     expect(plan.order, [b, a, c]);
@@ -89,30 +89,22 @@ void main() {
     expect(plan.gaps, isEmpty);
   });
 
-  test("the flip point is the SEAT — the neighbour's length away", () {
-    // 🚨T14 (유저 확정 2026-08-14): a run swaps once the cursor reaches the
-    // seat it will sit in afterwards, so the travel a swap costs is the
-    // NEIGHBOUR's length. c back over b lands on frame 10, and ten frames
-    // is what it asks for.
-    //
-    // ⛔This used to want ELEVEN. The rule compared midpoints, and a
-    // midpoint had to be strictly cleared. On this fixture every cut is the
-    // same length, so (mine + neighbour) ÷ 2 and the seat both land on 10
-    // and the two rules differ by exactly that one frame — which is why
-    // this is the only case in the file that moved.
-    final onTheSeat = planCutMove(
+  test('🎯the flip point is the neighbour\'s edge under the hand', () {
+    final over = planCutMove(
       slots: packed(),
       runStart: 2,
       runEnd: 2,
-      frameDelta: -10,
+      frameDelta: -4,
+      heldAt: 23,
     );
-    expect(onTheSeat.order, [a, c, b]);
+    expect(over.order, [a, c, b]);
 
     final short = planCutMove(
       slots: packed(),
       runStart: 2,
       runEnd: 2,
-      frameDelta: -9,
+      frameDelta: -3,
+      heldAt: 23,
     );
     expect(short.isReorder, isFalse);
     // c already touches b, so there is nowhere left to go: no edit at all.
@@ -120,13 +112,13 @@ void main() {
   });
 
   test('a selected RUN reorders as one unit, keeping its own order', () {
-    // [a, b] dragged right past c: the run's seat past c is frame 10 —
-    // c's length of travel — and fifteen is well past it.
+    // [a, b] held by a's middle, the hand on c.
     final plan = planCutMove(
       slots: packed(),
       runStart: 0,
       runEnd: 1,
       frameDelta: 15,
+      heldAt: 5,
     );
 
     expect(plan.order, [c, a, b]);
@@ -142,13 +134,14 @@ void main() {
 
     test('the rear cut takes over the vacated leading space instead of '
         'landing at frame 0', () {
-      // A's seat past B is frame 15: B's length of travel, with the head
-      // position's own five empty frames staying at the head.
+      // A lands on 15, all of B's length on, the head's five empty frames
+      // staying at the head.
       final plan = planCutMove(
         slots: sparseHead(),
         runStart: 0,
         runEnd: 0,
-        frameDelta: 10,
+        frameDelta: 1,
+        heldAt: 14,
       );
 
       expect(plan.order, [b, a]);
@@ -166,11 +159,12 @@ void main() {
         runStart: 0,
         runEnd: 0,
         frameDelta: 13,
+        heldAt: 5,
       );
 
       expect(plan.order, [b, a]);
-      // A sits under the hand at 18 — three frames past the seat it swapped
-      // into, because a reorder is not the end of the drag. B follows it
+      // A sits under the hand at 18 — three frames past where it landed as
+      // it traded, because a reorder is not the end of the drag. B follows it
       // home: pushed off its own 15, it walks back to 8, as near that start
       // as A leaves room for (H9/H10, 2026-08-22).
       expect(plan.gaps, {b: 8, a: 0});

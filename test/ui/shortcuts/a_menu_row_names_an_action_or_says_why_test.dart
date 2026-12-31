@@ -146,6 +146,18 @@ const ledger = <String, Why>{
   // a panel's own action already shows it): 「주지 않는다」.
   "panels/editor_panel_tabs.dart | 'panel-tab-overflow-item-\${tab.id}'":
       Why.declined,
+  // 🗣️유저 2026-12-31 (card a-cel-holds-layers-of-its-own): 「애초에
+  // 레이어패널에서만 보이는 기능임」 — the layers inside a cel are pressed in
+  // the layer panel alone, and a key would press them from anywhere: its
+  // ＋ and ×, and a layer's own menu.
+  "panels/inner_layer_hands.dart | 'layers-inner-add'": Why.declined,
+  "panels/inner_layer_hands.dart | 'layers-inner-delete'": Why.declined,
+  "panels/inner_layer_hands.dart | 'inner-layer-rename'": Why.declined,
+  "panels/inner_layer_hands.dart | 'inner-layer-duplicate'": Why.declined,
+  "panels/inner_layer_hands.dart | 'inner-layer-merge-down'": Why.declined,
+  "panels/inner_layer_hands.dart | 'inner-layer-into-folder'": Why.declined,
+  "panels/inner_layer_hands.dart | 'inner-folder-dissolve'": Why.declined,
+  "panels/inner_layer_hands.dart | 'inner-layer-delete'": Why.declined,
   // The shortcut window's list of presets (I-107): which layout the keys
   // are, one out of the list — `key` is `'shortcut-preset-${preset.id}'`.
   'shortcuts/shortcut_settings_dialog.dart | key': Why.aChoice,

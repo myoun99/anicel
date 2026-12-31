@@ -80,14 +80,6 @@ void main() {
       count: 1,
       why: 'the 「nothing was here」 an undo puts back for a cel that had none',
     ),
-    'lib/src/services/commands/leave_sync_command.dart': (
-      count: 1,
-      why: 'the empty picture that takes a copied sheet\'s ink away again',
-    ),
-    'lib/src/services/commands/link_group_parts.dart': (
-      count: 1,
-      why: 'the empty picture that takes a forked cel away again',
-    ),
     'lib/src/services/import/clip_vector_raster.dart': (
       count: 1,
       why:
@@ -136,7 +128,7 @@ void main() {
           'one — the picture is taken whole, no text to keep '
           '(F-545 · H101)',
     ),
-    'lib/src/ui/timeline/merge_layer_rows.dart': (
+    'lib/src/ui/timeline/baked_frame_ink.dart': (
       count: 1,
       why:
           'a bake whose frame holds no ink lays a cel with nothing on it, '
@@ -227,7 +219,7 @@ void main() {
           'these build fewer pictures fresh than the ledger says — lower '
           'the count, or take the line out',
     );
-    expect(found.values.fold<int>(0, (sum, count) => sum + count), 25);
+    expect(found.values.fold<int>(0, (sum, count) => sum + count), 23);
   });
 
   test('the places that rebuild a picture from its parts hand the texts, '

@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrimaryButton, kTertiaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/conte_book.dart';
@@ -246,36 +248,41 @@ void main() {
     });
   }
 
-  testWidgets('a stroke from the picture out into the band makes ONE block, '
-      'the picture\'s: its cel takes the stroke and the band none of it '
-      '(H49: 「선 시작한곳에따라 칸 나누자」)', (tester) async {
-    final cell = await pumpPanel(tester, autoCreates: true);
+  for (final fromPicture in [true, false]) {
+    testWidgets('🎯a stroke ${fromPicture ? 'from the picture out into the '
+        'band' : 'from the band into the picture'} makes ONE block, and each '
+        'keeps its piece (F-756) — ONE undo takes it all', (tester) async {
+      final cell = await pumpPanel(tester, autoCreates: true);
+      final beside = besideThePicture(cell);
 
-    await strokeFrom(tester, cell.picture.center, besideThePicture(cell));
+      await strokeFrom(
+        tester,
+        fromPicture ? cell.picture.center : beside,
+        fromPicture ? beside : cell.picture.center,
+      );
 
-    final row = storyboardLayerForCut(cutOf(empty))!;
-    expect(row.frames, hasLength(1), reason: 'one block');
-    final cel = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(
-        cutOf(empty),
-        row.id,
-        PictureId.first(row.frames.single.id),
-      ),
-    );
-    expect(cel, isNotNull);
-    // The picture's middle is the camera's centre, the canvas's middle.
-    expect(surfaceRgbaInPlace(cel!, 320, 180) ?? 0, isNot(0));
-    expect(
-      inkIdOf(empty),
-      isNull,
-      reason: 'the band was never written on, so its block has no '
-          'handwriting',
-    );
+      final row = storyboardLayerForCut(cutOf(empty))!;
+      expect(row.frames, hasLength(1), reason: 'one block');
+      final cel = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
+        session.brushFrameKeyForCut(
+          cutOf(empty),
+          row.id,
+          PictureId.first(row.frames.single.id),
+        ),
+      );
+      expect(cel, isNotNull);
+      // The picture's middle is the camera's centre, the canvas's middle.
+      expect(surfaceRgbaInPlace(cel!, 320, 180) ?? 0, isNot(0));
+      final inkId = inkIdOf(empty);
+      expect(inkId, isNotNull);
+      expect(bandHasInk(empty, inkId!), isTrue);
 
-    session.historyManager.undo();
-    await tester.pumpAndSettle();
-    expect(storyboardLayerForCut(cutOf(empty)), isNull);
-  });
+      session.historyManager.undo();
+      await tester.pumpAndSettle();
+      expect(storyboardLayerForCut(cutOf(empty)), isNull);
+      expect(bandHasInk(empty, inkId), isFalse);
+    });
+  }
 
   testWidgets('with it off, the band takes nothing, and the press says '
       'why: its cut has no conte layer (H51)', (
@@ -303,6 +310,67 @@ void main() {
     // The notice goes of itself.
     await tester.pump(CursorNoticeController.defaultDuration);
   });
+
+  // The canvas's law (R27 #15): telling a hand that flips or moves the view
+  // 「no frame here」 is noise.
+  for (final (hand, kind, buttons, finger, told) in [
+    (
+      'a finger that moves the paper',
+      PointerDeviceKind.touch,
+      kPrimaryButton,
+      CanvasTouchDragAction.navigate,
+      false,
+    ),
+    (
+      'a finger that flips',
+      PointerDeviceKind.touch,
+      kPrimaryButton,
+      CanvasTouchDragAction.flip,
+      false,
+    ),
+    (
+      'the wheel\'s button, that pans',
+      PointerDeviceKind.mouse,
+      kTertiaryButton,
+      CanvasTouchDragAction.draw,
+      false,
+    ),
+    (
+      'a finger that draws',
+      PointerDeviceKind.touch,
+      kPrimaryButton,
+      CanvasTouchDragAction.draw,
+      true,
+    ),
+    (
+      'a pen',
+      PointerDeviceKind.stylus,
+      kPrimaryButton,
+      CanvasTouchDragAction.navigate,
+      true,
+    ),
+  ]) {
+    testWidgets('…to a press that would draw alone: $hand '
+        '${told ? 'is told' : 'is told nothing'}', (tester) async {
+      final cell = await pumpPanel(tester, autoCreates: false);
+      AppInput.settings.value = AppInput.settings.value.copyWith(
+        touchDragOneFinger: finger,
+      );
+      final notices = cursorNotices.revision;
+
+      final press = await tester.startGesture(
+        besideThePicture(cell),
+        kind: kind,
+        buttons: buttons,
+      );
+      await tester.pump();
+      await press.up();
+      await tester.pumpAndSettle();
+
+      expect(cursorNotices.revision, notices + (told ? 1 : 0));
+      await tester.pump(CursorNoticeController.defaultDuration);
+    });
+  }
 
   testWidgets('the band of a cell WITH a block still writes its block\'s own '
       'handwriting and makes nothing', (tester) async {

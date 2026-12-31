@@ -584,7 +584,8 @@ class TimelineGridTileStore {
   /// [shownBy] holds each row's answers for one letting go.
   int? _wantedAt(_Kept kept, Map<String, _RowShows> shownBy) {
     final asked = _shown.isHeard(kept.row) ? _askedBy[kept.row] : null;
-    if (asked == null) {
+    // One of the row's other eye is on no screen till it turns.
+    if (asked == null || kept.entry.shown != asked.painter.shown) {
       return null;
     }
     final (:shown, :stepsUntilShown) = shownBy.putIfAbsent(
@@ -1565,10 +1566,16 @@ class _TileRequest {
   final int spanEndIndexExclusive;
   final double devicePixelRatio;
 
-  /// The store's key for the tile: the row and the frame its span starts on.
-  String get key => keyOf(row, spanStartIndex);
-
-  static String keyOf(String row, int spanStartIndex) => '$row:$spanStartIndex';
+  /// The store's key for the tile: the row, whether it is shown, and the
+  /// frame its span starts on.
+  ///
+  /// ⚡A ROW SWITCHED OFF KEEPS THE TILES IT HAD ON, and the other way round:
+  /// its eye comes back, and with it the very picture drawn before. 🔬card
+  /// a-key-let-go-under-load-repeats-for-ever ④ (검증/서피스 2026-12-30, 33
+  /// rows, profile): ↩️one tile a span whatever its eye, a solo turned on and
+  /// off drew every row in view again at each press, half of the 55 ms it
+  /// took the UI thread.
+  String get key => '$row:${painter.shown ? 'on' : 'off'}:$spanStartIndex';
 }
 
 /// What one ask reads of [request]'s span — its substrate and its ink —

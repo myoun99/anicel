@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -36,22 +37,28 @@ import 'package:anicel/src/native/app_gpu_engine.dart'
     show appGpuExportKernels;
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/services/persistence/media_staging_store.dart';
+import 'package:anicel/src/services/pdf/pdf_pressed_image.dart';
 import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_picture_ink.dart';
 import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/export/conte_pdf_pictures.dart';
 import 'package:anicel/src/ui/export/conte_pdf_writer.dart';
 import 'package:anicel/src/ui/export/export_conte_render.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
 import 'package:anicel/src/ui/export/export_format_availability.dart';
 import 'package:anicel/src/ui/frame_shots.dart' show frameOfPicture;
 import 'package:anicel/src/ui/sheet_painting.dart' show pictureOutline;
+import 'package:anicel/src/ui/text/app_strings.dart';
+import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/cel_photo_fixture.dart';
+import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/checker_sampling.dart';
 import '../../helpers/conte_book.dart';
 import '../../helpers/draw_on_current_frame.dart' show inkCel;
 import '../../helpers/export_format_pick.dart';
+import '../../helpers/export_preview_probe.dart';
 import '../../helpers/pdf_content.dart';
 import '../../helpers/sheet_image_runs.dart';
 import '../../helpers/solid_png_fixture.dart';
@@ -421,7 +428,15 @@ void main() {
           words: conteWordsIn(AppLanguage.ja),
           pages: pages,
           fonts: fonts,
-          inkPictures: {rowKey: (await ContePdfPicture.fromImage(ink))!},
+          inkPictures: {
+            rowKey: PressedPicture.ofStraight(
+              (await ink.toByteData(
+                format: ui.ImageByteFormat.rawStraightRgba,
+              ))!.buffer.asUint8List(),
+              ink.width,
+              ink.height,
+            ),
+          },
         );
         return (plain, inked);
       } finally {
@@ -447,7 +462,14 @@ void main() {
   ) async {
     final (opaque, seeThrough, plain, masked) = (await tester.runAsync(
       () async {
-        Future<ContePdfPicture> cellOf(ui.Color colour) async {
+        final source = buildConteSheetSource(project());
+        final pages = layoutConteSheet(
+          source,
+          metrics: const ConteSheetMetrics(cameraAspect: 16 / 9),
+        );
+        final page = pages.first;
+        final key = contePictureOf(page.cells.first, page.metrics).key;
+        Future<PressedPicture> cellOf(ui.Color colour) async {
           final recorder = ui.PictureRecorder();
           ui.Canvas(recorder).drawRect(
             const ui.Rect.fromLTWH(0, 0, 2, 2),
@@ -459,7 +481,10 @@ void main() {
           final frame = await frameOfPicture(appGpuExportKernels.kept, image);
           image.dispose();
           try {
-            return await ContePdfPicture.ofFrame(frame);
+            final pictures = ContePdfPictures();
+            await pictures.takeCell(key, frame);
+            await pictures.allIn();
+            return pictures.cells[key]!;
           } finally {
             frame.free();
           }
@@ -467,15 +492,8 @@ void main() {
 
         final opaque = await cellOf(const ui.Color(0xFF336699));
         final seeThrough = await cellOf(const ui.Color(0x80FF0000));
-        final source = buildConteSheetSource(project());
-        final pages = layoutConteSheet(
-          source,
-          metrics: const ConteSheetMetrics(cameraAspect: 16 / 9),
-        );
-        final page = pages.first;
-        final key = contePictureOf(page.cells.first, page.metrics).key;
         final fonts = await ContePdfFonts.load();
-        Future<Uint8List> pdfOf(ContePdfPicture cell) => writeContePdf(
+        Future<Uint8List> pdfOf(PressedPicture cell) => writeContePdf(
           source: source,
           words: conteWordsIn(AppLanguage.ja),
           pages: pages,
@@ -483,21 +501,21 @@ void main() {
           pictures: {key: cell},
         );
         return (
-          opaque,
-          seeThrough,
+          pressedPixels(opaque),
+          pressedPixels(seeThrough),
           await pdfOf(opaque),
           await pdfOf(seeThrough),
         );
       },
     ))!;
 
-    expect(opaque.alpha, isFalse);
-    expect(opaque.pixels, [
+    expect(opaque.alpha, isNull);
+    expect(opaque.colour, [
       for (var pixel = 0; pixel < 4; pixel += 1) ...[0x33, 0x66, 0x99],
     ]);
-    expect(seeThrough.alpha, isTrue);
-    expect(seeThrough.pixels, [
-      for (var pixel = 0; pixel < 4; pixel += 1) ...[255, 0, 0, 128],
+    expect(seeThrough.alpha, [128, 128, 128, 128]);
+    expect(seeThrough.colour, [
+      for (var pixel = 0; pixel < 4; pixel += 1) ...[255, 0, 0],
     ]);
     expect(
       pdfMaskedImageCount(masked),
@@ -543,6 +561,108 @@ void main() {
     expect(status.data, contains('$sheet.pdf'));
   });
 
+  testWidgets('🎯a stopped export makes no more pictures and writes no file, '
+      'and the preview draws its pictures as before', (tester) async {
+    final session = EditorSessionManager(initialProject: project());
+    addTearDown(session.dispose);
+    final ink = conteInkRowKey(const CutId('39'), 'ink-39-0');
+    parkCold(session.renderCaches.sheetInkStoreFor(ink)!, {
+      ink: aCelFilled(
+        const CanvasSize(width: 64, height: 64),
+        const [20, 30, 40, 255],
+      ),
+    });
+    await tester.binding.setSurfaceSize(const Size(1120, 660));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    theTreeGoesFirst(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExportDialog(
+            session: session,
+            exportDirectoryPicker: () async => temp.path,
+            formatAvailability: ExportFormatAvailability.permissive(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final state = tester.state<ExportDialogState>(find.byType(ExportDialog));
+    await tester.tap(find.byKey(const ValueKey<String>('export-tab-conte')));
+    await tester.pump();
+    await tester.untilTheExportPreviewLands();
+
+    /// The parts a render makes: cells' pictures, windows of ink.
+    Future<int> partsOf(Future<void> Function() render) async {
+      final before = state.debugSheetPartsMade;
+      await render();
+      return state.debugSheetPartsMade - before;
+    }
+
+    Future<void> export() async {
+      await tester.runAsync(state.export);
+      await tester.pump();
+    }
+
+    /// The preview turned from the book's cover, which prints no part: it
+    /// makes the pages after it.
+    Future<void> turn() async {
+      await tester.tap(
+        find.byKey(const ValueKey<String>('export-preview-next-page-button')),
+      );
+      await tester.pump();
+      await tester.untilTheExportPreviewLands();
+    }
+
+    const all = 4; // three cells and a window of ink
+
+    state.debugOnProgress = (done, _) {
+      if (done == 0) {
+        state.cancelExport();
+      }
+    };
+    expect(await partsOf(export), 0);
+    expect(temp.listSync(), isEmpty);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey<String>('export-status')))
+          .data,
+      AppText.strings.exCancelled,
+    );
+
+    state.debugOnProgress = null;
+    expect(await partsOf(turn), all);
+    expect(await partsOf(export), all, reason: 'LIVENESS: what a run makes');
+    expect(temp.listSync(), hasLength(1));
+
+    // A page that is a file of its own, begun, is written whole.
+    await pickPaperFormat(tester, 'export-conteformat', 'png');
+    await tester.untilTheExportPreviewLands();
+    List<File> written() => [...temp.listSync().whereType<File>()]
+        .where((file) => file.path.endsWith('.png'))
+        .toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    await export();
+    final whole = [for (final file in written()) file.readAsBytesSync()];
+    expect(whole, hasLength(3), reason: 'LIVENESS: a page a file');
+    for (final file in written()) {
+      file.deleteSync();
+    }
+    final parts = state.debugSheetPartsMade;
+    await tester.runAsync(() async {
+      final stop = Timer.periodic(Duration.zero, (_) {
+        if (state.debugSheetPartsMade > parts) {
+          state.cancelExport();
+        }
+      });
+      await state.export();
+      stop.cancel();
+    });
+    await tester.pump();
+    final kept = [for (final file in written()) file.readAsBytesSync()];
+    expect(kept, whole, reason: 'stopped as it drew its last page, the cells\'');
+  });
+
   testWidgets('🗣️the PDF carries every cell\'s picture at the camera frame\'s '
       'own size (유저 2026-09-25: 「내보내기는 원본」 · 「내보낼땐 용지가 '
       '실제크기가 꽤 크니까 그에 맞춰서 해상도 높기만하면됨」)', (tester) async {
@@ -581,7 +701,7 @@ void main() {
     expect(
       pdfMaskedImageCount(pdf),
       0,
-      reason: 'each cell on its ground, opaque (ContePdfPicture.ofFrame)',
+      reason: 'each cell on its ground, opaque (ContePdfPictures.takeCell)',
     );
   });
 

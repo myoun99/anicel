@@ -531,7 +531,7 @@ class ExposureEdgeDrag implements EditorDragSession {
   }
 
   /// Starts a comma drag on the block keyed [blockStartIndex] (cut-local) of
-  /// [cut]'s storyboard row — an INNER panel's trailing edge on the strip.
+  /// [cut]'s storyboard row — a panel's trailing edge on the strip.
   /// The edge unification: every trailing edge on a storyboard row is the
   /// SAME comma verb, so the panel's comma resizes, the later panels ripple
   /// along glued, and the cut's length rides the row end (feedback #9) —
@@ -614,37 +614,6 @@ class ExposureEdgeDrag implements EditorDragSession {
       beginRoles: beginRoles,
       layer: row,
       grip: grip,
-    );
-  }
-
-  /// The strip's trailing-edge drag on [cut]'s storyboard row: the LAST
-  /// cell's comma, with the cut's length riding it (feedback #9 — the cut
-  /// block's last edge is the ROW's edge when the row exists). Joins the
-  /// ordinary exposure comma machinery, so the strip, the timeline row and
-  /// the X-sheet are one verb.
-  static ExposureEdgeDrag? beginStoryboardLastComma({
-    required EdgeDragRoles roles,
-    required ExposureBeginRoles beginRoles,
-    required Cut cut,
-  }) {
-    final row = storyboardLayerForCut(cut);
-    if (row == null) {
-      return null;
-    }
-    int? lastKey;
-    for (final entry in row.timeline.entries) {
-      if (entry.value.isDrawing && !entry.value.ghost) {
-        lastKey = entry.key;
-      }
-    }
-    if (lastKey == null) {
-      return null;
-    }
-    return beginStoryboardComma(
-      roles: roles,
-      beginRoles: beginRoles,
-      cut: cut,
-      blockStartIndex: lastKey,
     );
   }
 

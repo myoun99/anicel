@@ -48,6 +48,9 @@ class EditorKeyFunnel extends StatelessWidget {
     manager: EditorShortcutManager(
       keys: () => road.bindings.shortcuts,
       onHoldKey: enabled ? road.onHoldKey : null,
+      switches: (intent) =>
+          intent is EditorActionIntent &&
+          (road.bindings.definitionFor(intent.actionId)?.switches ?? false),
     ),
     child: Actions(
       actions: {

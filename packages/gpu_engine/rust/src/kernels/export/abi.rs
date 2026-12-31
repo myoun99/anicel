@@ -6,8 +6,8 @@
 //! PNG's rows without their padding — with no copy between.
 //!
 //! A frame is one the export makes — of a shot ([`gpu_engine_export_shot`],
-//! ①⑵) or of nothing ([`gpu_engine_export_blank`]) — or a picture the app
-//! rastered ([`gpu_engine_export_upload`]).
+//! ①⑵) or of its ground and pictures over it ([`gpu_engine_export_stack`])
+//! — or a picture the app rastered ([`gpu_engine_export_upload`]).
 //! 🚨NO VERB OF A FRAME WAITS FOR THE ENGINE'S THREAD (card the-ui-isolate-
 //! still-waits-for-the-gpu-in-places, 2026-12-29): each hands its body to
 //! that thread (`Engine::posted`) and what it makes to its caller at once —
@@ -33,7 +33,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{
-    Clear, Cover, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shot, Shown, Source, Straight,
+    Clear, Cover, Lay, Nv12, Nv12Shape, Opaque, OverGround, Picture, PngFilter, Shot, Shown, Stack, Straight,
 };
 use crate::device::{Engine, Sent, let_go, let_go_unwaited};
 use crate::{fail, take_last_error};
@@ -61,6 +61,7 @@ pub struct Export {
     straight: Straight,
     lay: Lay,
     shot: Shot,
+    stack: Stack,
 }
 
 /// What a pass put: its buffer, the bytes of it its writer takes, and —
@@ -249,6 +250,7 @@ pub unsafe extern "C" fn gpu_engine_export_new(engine: *const Engine) -> *mut Ex
         straight: Straight::new(),
         lay: Lay::new(),
         shot: Shot::new(),
+        stack: Stack::new(),
     })
 }
 
@@ -288,6 +290,7 @@ pub unsafe extern "C" fn gpu_engine_export_warm(export: *const Export, engine: *
         }
         export.png.warm(engine);
         export.shot.warm(engine);
+        export.stack.warm(engine);
     })
 }
 
@@ -340,35 +343,48 @@ pub unsafe extern "C" fn gpu_engine_export_stands(frame: *const ToCome<Shown>) -
     unsafe { &*frame }.its().is_some()
 }
 
-/// A `width` × `height` frame the export makes, laid with `ground` —
-/// straight RGBA8, red the low byte; an alpha of 0 leaves it clear — for
-/// pictures to be laid over (`gpu_engine_export_lay`): its last picture,
-/// which the conversions read as they read a frame shown. Handed out at
-/// once ([`ToCome`]).
+/// A `width` × `height` frame the export makes: `ground` — straight RGBA8,
+/// red the low byte; an alpha of 0 leaves it clear — and over it the
+/// `length` frames at `laid`, bottom up, each its size, at the strength
+/// `strengths` says of it — 65535 whole, as the composite lays a row —, for
+/// more to be laid over (`gpu_engine_export_lay`): its last picture, which
+/// the conversions read as they read a frame shown. Handed out at once
+/// ([`ToCome`]).
 ///
 /// # Safety
-/// Both are live, `export` on `engine`.
+/// Every pointer is live, made on `engine` and let go of after this; `laid`
+/// and `strengths` hold `length` each.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_export_blank(
+pub unsafe extern "C" fn gpu_engine_export_stack(
     export: *const Export,
     engine: *const Engine,
     width: u32,
     height: u32,
     ground: u32,
+    laid: *const *const ToCome<Shown>,
+    strengths: *const u16,
+    length: usize,
 ) -> *mut ToCome<Shown> {
     // SAFETY: see the function's contract.
-    made_unwaited(unsafe { &*engine }, move |engine| {
-        let frame = Shown::blank(engine, Picture { width, height })?;
-        // SAFETY: the export is let go of with its engine, after this.
-        unsafe { &*export }.lay.run(engine, &frame, Source::Solid(ground), u16::MAX, None, None)?;
-        Some(frame)
+    let (engine, laid, strengths) =
+        unsafe { (&*engine, held(laid, length).to_vec(), held(strengths, length).to_vec()) };
+    made_unwaited(engine, move |engine| {
+        // SAFETY: each is let go of on this thread, after this.
+        let export = unsafe { &*export };
+        let laid: Option<Vec<(&Shown, u16)>> = laid
+            .into_iter()
+            .zip(strengths)
+            // SAFETY: as the export.
+            .map(|(frame, strength)| Some((unsafe { &*frame }.its()?, strength)))
+            .collect();
+        export.stack.run(engine, &export.lay, Picture { width, height }, ground, &laid?)
     })
 }
 
 /// The picture of `width` × `height` from the top-left texel of `surface` —
 /// a frame as the screen shows it, premultiplied — laid over `ground`,
 /// straight RGBA8, red the low byte: a frame the export makes
-/// ([`gpu_engine_export_blank`]), for more to be laid over it and for the
+/// ([`gpu_engine_export_stack`]), for more to be laid over it and for the
 /// conversions. Each pixel takes of the picture what `cover` says, all of
 /// it where that is null, within the pixels `within` names — [left, top,
 /// right, bottom) — where that is not. Handed out at once ([`ToCome`]).
@@ -398,16 +414,16 @@ pub unsafe extern "C" fn gpu_engine_export_shot(
     })
 }
 
-/// The `length` bytes at `bytes`: none where it is null.
+/// The `length` at `first`: none where it is null.
 ///
 /// # Safety
-/// `bytes` holds `length` bytes where it is not null.
-unsafe fn held_bytes<'a>(bytes: *const u8, length: usize) -> &'a [u8] {
-    if bytes.is_null() {
+/// `first` holds `length` where it is not null.
+unsafe fn held<'a, T>(first: *const T, length: usize) -> &'a [T] {
+    if first.is_null() {
         return &[];
     }
     // SAFETY: see the function's contract.
-    unsafe { std::slice::from_raw_parts(bytes, length) }
+    unsafe { std::slice::from_raw_parts(first, length) }
 }
 
 /// The `length` bytes at `rgba` — `width` × `height` premultiplied pixels,
@@ -428,7 +444,7 @@ pub unsafe extern "C" fn gpu_engine_export_upload(
     height: u32,
 ) -> *mut ToCome<Shown> {
     // SAFETY: see the function's contract.
-    let (engine, rgba) = unsafe { (&*engine, held_bytes(rgba, length).to_vec()) };
+    let (engine, rgba) = unsafe { (&*engine, held(rgba, length).to_vec()) };
     made_unwaited(engine, move |engine| Shown::uploaded(engine, &rgba, Picture { width, height }))
 }
 
@@ -449,7 +465,7 @@ pub unsafe extern "C" fn gpu_engine_export_cover(
     height: u32,
 ) -> *mut ToCome<Cover> {
     // SAFETY: see the function's contract.
-    let (engine, alpha) = unsafe { (&*engine, held_bytes(alpha, length).to_vec()) };
+    let (engine, alpha) = unsafe { (&*engine, held(alpha, length).to_vec()) };
     made_unwaited(engine, move |engine| Cover::of(engine, &alpha, Picture { width, height }))
 }
 
@@ -464,7 +480,7 @@ pub unsafe extern "C" fn gpu_engine_export_cover_free(cover: *mut ToCome<Cover>)
 }
 
 /// What a frame the export made as `width` × `height`
-/// (`gpu_engine_export_blank`) holds, to read back: its premultiplied RGBA,
+/// (`gpu_engine_export_stack`) holds, to read back: its premultiplied RGBA,
 /// red first, row after row with nothing between. Handed out at once
 /// ([`put_unwaited`]).
 ///
@@ -499,7 +515,7 @@ unsafe fn edges(within: *const i32) -> Option<[i32; 4]> {
 /// whole, as the composite lays a row — each pixel taking of it what `cover` says, or all of it
 /// where `cover` is null — only within the pixels `within` names, [left, top, right, bottom), where
 /// it is not null — and submits the work, its caller waiting for none of it.
-/// `onto` is a frame the export made (`gpu_engine_export_blank`), refused
+/// `onto` is a frame the export made (`gpu_engine_export_stack`), refused
 /// from here on where this is.
 ///
 /// # Safety
@@ -524,7 +540,7 @@ pub unsafe extern "C" fn gpu_engine_export_lay(
     unsafe {
         laid_unwaited(engine, onto, move |engine, onto| {
             let (frame, cover) = ((*source).its()?, its_cover(cover)?);
-            (*export).lay.run(engine, onto, Source::Frame { frame, x, y }, opacity, cover, within)
+            (*export).lay.run(engine, onto, (frame, (x, y)), opacity, cover, within)
         })
     }
 }
@@ -539,32 +555,6 @@ unsafe fn its_cover<'a>(cover: *const ToCome<Cover>) -> Option<Option<&'a Cover>
     match unsafe { cover.as_ref() } {
         None => Some(None),
         Some(cover) => cover.its().map(Some),
-    }
-}
-
-/// [`gpu_engine_export_lay`] of one colour over the whole of `onto` —
-/// straight RGBA8, red the low byte.
-///
-/// # Safety
-/// Every pointer is live, made on `engine`, but `cover` and `within`, which
-/// may be null; `within` holds four where it is not.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_export_lay_colour(
-    export: *const Export,
-    engine: *const Engine,
-    onto: *const ToCome<Shown>,
-    colour: u32,
-    opacity: u16,
-    cover: *const ToCome<Cover>,
-    within: *const i32,
-) {
-    // SAFETY: see the function's contract.
-    let (engine, within) = unsafe { (&*engine, edges(within)) };
-    // SAFETY: each is let go of on the engine's thread, after this.
-    unsafe {
-        laid_unwaited(engine, onto, move |engine, onto| {
-            (*export).lay.run(engine, onto, Source::Solid(colour), opacity, its_cover(cover)?, within)
-        })
     }
 }
 
@@ -765,7 +755,7 @@ pub unsafe extern "C" fn gpu_engine_export_png_straight(
     height: u32,
 ) -> *mut Readout {
     // SAFETY: see the function's contract.
-    let (engine, rgba) = unsafe { (&*engine, held_bytes(rgba, length).to_vec()) };
+    let (engine, rgba) = unsafe { (&*engine, held(rgba, length).to_vec()) };
     let picture = Picture { width, height };
     put_unwaited(engine, picture.png_bytes(4), move |engine| {
         let bytes = straight_bytes(engine, &rgba, picture)?;
@@ -884,6 +874,21 @@ pub unsafe extern "C" fn gpu_engine_readout_rows(
     unsafe { readout.rows(Rows { offset, stride, row_bytes, rows }, dst, dst_stride) }.is_some()
 }
 
+/// Where the mapped bytes of `readout` lie, one after another, for what
+/// copies them itself — a movie's encoder — while the readout is not freed.
+/// Null where it is not mapped; see the last error.
+///
+/// # Safety
+/// `readout` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_readout_lies(readout: *const Readout) -> *const u8 {
+    // SAFETY: see the function's contract.
+    let readout = unsafe { &*readout };
+    // The bytes stay mapped past this look at them: a buffer is unmapped as
+    // its readout goes ([`Readout`]'s drop), or with the buffer itself.
+    readout.view().map_or(std::ptr::null(), |view| view.as_ptr())
+}
+
 /// Rows of a readout: `rows` of `row_bytes`, the first at `offset` and
 /// each `stride` from the last.
 #[derive(Clone, Copy)]
@@ -977,10 +982,18 @@ impl Readout {
         }
     }
 
+    /// All the bytes mapped; fails by why there are none.
+    fn view(&self) -> Option<wgpu::BufferView> {
+        match self.mapped()?.get_mapped_range(..) {
+            Ok(view) => Some(view),
+            Err(error) => fail(format!("get_mapped_range: {error}")),
+        }
+    }
+
     /// # Safety
     /// `dst` holds (`rows.rows` − 1) × `dst_stride` + `rows.row_bytes`.
     unsafe fn rows(&self, rows: Rows, dst: *mut u8, dst_stride: u64) -> Option<()> {
-        let mapped = self.mapped()?;
+        self.mapped()?;
         let Rows { offset, stride, row_bytes, rows: count } = rows;
         if rows.end().is_none_or(|end| end > self.bytes) {
             return fail(format!(
@@ -988,10 +1001,7 @@ impl Readout {
                 self.bytes
             ));
         }
-        let view = match mapped.get_mapped_range(..) {
-            Ok(view) => view,
-            Err(error) => return fail(format!("get_mapped_range: {error}")),
-        };
+        let view = self.view()?;
         for row in 0..count {
             let from = (offset + row * stride) as usize;
             let source = &view[from..from + row_bytes as usize];

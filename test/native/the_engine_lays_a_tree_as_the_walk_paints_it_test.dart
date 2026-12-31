@@ -20,6 +20,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/dirty_region.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/guide_transform.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -38,7 +39,6 @@ import 'package:anicel/src/native/plan_plugins.dart';
 import 'package:anicel/src/services/brush_stroke_blend.dart'
     show strokeBlendModeNativeId;
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
-import 'package:anicel/src/services/guide_geometry.dart';
 import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 
 import '../helpers/an_effect_sampled.dart';
@@ -955,6 +955,35 @@ void main() {
     });
   }
 
+  // 🗣️a-tamaboke-is-made-with-the-lens-blur-Q1 a (유저 2026-12-30): each of
+  // the lens's new values reaches the engine as itself. A rim is of the colour
+  // it is told; and a colour kept where no light is brighter than white is
+  // the picture as it was, as a colour chosen for no rim is.
+  test("a lens's soft edge, its rim of colour and the colour it keeps are "
+      'each its own', () async {
+    Future<Uint8List> through(Map<String, double> values) => laidApart([
+      row(1, effects: [lens(light: values)]),
+    ], clear);
+    const lit = <String, double>{'highlightGain': 60, 'highlightThreshold': 0};
+    final plain = await through(const {});
+    final soft = await through(const {'irisSoftness': 100});
+    final parted = await through(const {'irisAberration': 100});
+
+    expect(soft, isNot(equals(plain)));
+    expect(parted, isNot(equals(plain)));
+    const green = <String, double>{'irisEdgeColor': 0xFF00FF00};
+    expect(
+      parted,
+      isNot(equals(await through(const {'irisAberration': 100, ...green}))),
+    );
+    expect(await through(green), equals(plain));
+    expect(await through(const {'highlightPreserve': 100}), equals(plain));
+    expect(
+      await through(const {...lit, 'highlightPreserve': 100}),
+      isNot(equals(await through(lit))),
+    );
+  });
+
   // 🗣️pasteboard-blur-cut-at-row-extent-Q1 (유저 2026-11-08): 「행 범위에 그
   // 행의 번짐을 넣는다」 — a row stands for as far as its chain spreads
   // (`extentWithItsReach`), so clear tiles stored round it to the end of
@@ -1700,5 +1729,68 @@ void main() {
         await through([within], place),
       );
     });
+  });
+
+  /// 🗣️유저 2026-12-29 (card a-cel-holds-layers-of-its-own): a cel's layers
+  /// under a row's strength, blend or chain are one picture first.
+  ///
+  /// 🚨And the picture of the ROW: its chain runs in the cel's own space,
+  /// before the pose, as a cel of one layer's does. A folder's group lays its
+  /// rows by their places and runs its chain after, so a blur would widen or
+  /// narrow as a block of one layer passes to the next of two.
+  group('a cel of several layers is laid as a cel that holds their one '
+      'picture', () {
+    final places = <String, GuideTransform?>{
+      'unmoved': null,
+      'a half as large': const GuideTransform(0.5, 0, 0, 0.5, 40, 20),
+      'a quarter turned': const GuideTransform(0, 1, -1, 0, 192, -64),
+    };
+    final chains = <String, List<ResolvedLayerEffect>>{
+      'under no chain': const [],
+      'under a blur': [
+        fx(EffectKind.blur, {'blurriness': 12}),
+      ],
+    };
+    for (final MapEntry(key: where, value: placement) in places.entries) {
+      for (final MapEntry(key: under, value: effects) in chains.entries) {
+        test('$where, $under', () {
+          CompositeLeaf<CutFrameCompositeLayer> half(int column) =>
+              row(3, columns: [column], placement: placement);
+          List<CompositeNode<CutFrameCompositeLayer>> over(
+            CompositeNode<CutFrameCompositeLayer> cel,
+          ) => [row(1), cel];
+
+          final one = laid(
+            over(
+              row(3, opacity: 0.6, placement: placement, effects: effects),
+            ),
+            const ui.Color(0xFFFFFFFF),
+          );
+          final several = laid(
+            over(
+              CompositeGroup(
+                children: [half(0), half(1)],
+                opacity: 0.6,
+                blendMode: LayerBlendMode.normal,
+                effects: effects,
+                placement: placement,
+              ),
+            ),
+            const ui.Color(0xFFFFFFFF),
+          );
+
+          var worst = 0;
+          for (var at = 0; at < one.length; at++) {
+            worst = math.max(worst, (one[at] - several[at]).abs());
+          }
+          expect(worst, lessThanOrEqualTo(1));
+          expect(
+            one,
+            isNot(laid([row(1)], const ui.Color(0xFFFFFFFF))),
+            reason: '전제: the cel is drawn',
+          );
+        });
+      }
+    }
   });
 }

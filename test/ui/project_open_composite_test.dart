@@ -93,7 +93,7 @@ void main() {
   }
 
   test('fill compose / eyedropper resolver serves the baked raster after '
-      'an open (brushSurfaceForLayerFrame)', () async {
+      'an open (brushSurfaceOf)', () async {
     final (s, drawnKey) = await reopenedSession();
     addTearDown(s.dispose);
     final layer = s.requireActiveCut.layers.firstWhere(
@@ -101,7 +101,10 @@ void main() {
     );
     final frame = Frame(id: drawnKey.pictureId.cel, duration: 1);
 
-    final surface = s.renderCaches.brushSurfaceForLayerFrame(layer, frame);
+    final surface = s.renderCaches.brushSurfaceOf(
+      layer,
+      PictureId.first(frame.id),
+    );
 
     expect(surface, isNotNull, reason: 'a loaded cel is NOT empty');
     expect(surface!.tiles, isNotEmpty);

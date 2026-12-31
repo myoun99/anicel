@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -13,9 +14,12 @@ import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart';
 import 'package:anicel/src/ui/canvas/canvas_viewport_gesture_layer.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
+import 'package:anicel/src/ui/playback/frame_picture_view.dart'
+    show LiveCelScreen;
+import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart'
+    show SheetInkScreens, SheetInkStrokesHold;
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
-import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/canvas_pill.dart';
@@ -116,6 +120,47 @@ void main() {
         cutId: const CutId('cut-1'),
       );
       expect(all.map((window) => window.id), ['page-0', 'page-1']);
+    });
+
+    testWidgets('the ink shown is laid before its page is seen, as far off '
+        'the panel as a screen is up', (tester) async {
+      final layout = TimesheetDocumentLayout(document: _document());
+      final controller = TimesheetInkController();
+      addTearDown(controller.dispose);
+      final spares = LiveCelScreen.spares(tester.view.devicePixelRatio);
+      for (final (off, laid) in [(spares / 2, true), (spares * 2, false)]) {
+        final view = CanvasViewport(
+          panY: 600 + off - layout.pageRect(1).top,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Center(
+              child: SizedBox(
+                width: 800,
+                height: 600,
+                child: SheetInkStrokesHold(
+                  builder: (context, strokes) => TimesheetInkScreens(
+                    controller: controller,
+                    layout: layout,
+                    cutId: const CutId('cut-1'),
+                    views: (live: view, shown: view),
+                    surfaceOf: (_) => null,
+                    strokes: strokes,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final windows = tester
+            .widget<SheetInkScreens>(find.byType(SheetInkScreens))
+            .windows;
+        expect(
+          windows.map((window) => window.id).contains('page-1'),
+          laid,
+          reason: '$off past the foot of the panel',
+        );
+      }
     });
   });
 

@@ -39,7 +39,7 @@ impl Opaque {
             engine,
             self.pass.pipeline(engine),
             (frame.rows.buffer(), &answer),
-            Dispatch { rows: tile_rows, unit: 1, across },
+            Dispatch { rows: 0..tile_rows, unit: 1, across },
             |rows| [frame.words(picture, pixels(rows)), 0..1],
             |first_row, [frame_base, _]| {
                 // Inside u32: a word of a frame the shader indexes.

@@ -120,7 +120,8 @@ void main() {
       );
     });
 
-    test('an END trim stops at that floor instead of at one frame', () {
+    test('an END trim brings the panels in and stops at a frame each '
+        '(F-756)', () {
       final session = sessionFor();
       session.layerStack.addLayerOfKind(LayerKind.storyboard);
       session.selectFrameIndex(5);
@@ -128,11 +129,11 @@ void main() {
       final cutId = session.activeCutId!;
 
       session.edgeDrag.beginCutEdgeDrag(cutId: cutId, edge: TimelineBlockEdge.end);
-      // Drag far past the floor: it holds at 6.
+      // Drag far past the floor: it holds at two panels' two frames.
       session.edgeDrag.updateCutEdgeDrag(-100);
       session.edgeDrag.endCutEdgeDrag();
 
-      expect(session.requireActiveCut.duration, 6);
+      expect(session.requireActiveCut.duration, 2);
       // The drawings are all still inside the cut, which is the point.
       expect(
         storyboardLayerForCut(session.requireActiveCut)!.timeline.keys.last,

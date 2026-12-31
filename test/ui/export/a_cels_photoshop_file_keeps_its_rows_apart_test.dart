@@ -160,7 +160,7 @@ void main() {
         celOf(session),
         ExportSizeMode.canvas,
         guideColor: noGuidesLaid,
-      );
+      ).cast();
 
   testWidgets('each member is a row of its own, bottom-up — its strength and '
       'blend the file\'s to lay it by, its picture drawn as itself: whole, '

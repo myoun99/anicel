@@ -10,11 +10,11 @@ import 'package:anicel/src/core/rgba_premultiply.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/dirty_region.dart';
+import 'package:anicel/src/models/guide_transform.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart'
     show appGpuExportKernels;
-import 'package:anicel/src/services/guide_geometry.dart' show GuideTransform;
 import 'package:anicel/src/services/import/raster_cel_import.dart'
     show layCelPicture;
 import 'package:anicel/src/ui/timeline/baked_frame_ink.dart';
@@ -65,7 +65,7 @@ void main() {
   /// A frame the size of the wall with [patches] laid on it, for the
   /// caller to free.
   GpuShown frameOf(List<_Patch> patches) {
-    final frame = appGpuExportKernels.kept.blank(wide, high);
+    final frame = appGpuExportKernels.kept.stack(wide, high);
     for (final patch in patches) {
       final uploaded = frame.export.upload(
         patch.rgba,

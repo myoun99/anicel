@@ -262,9 +262,9 @@ void main() {
   });
 
   group('StoryboardPanel cut drag', () {
-    testWidgets('a drag on a cut SLIDES it (R10-④): begin → whole-frame '
-        'updates → end', (tester) async {
-      final began = <CutId>[];
+    testWidgets('a drag on a cut SLIDES it (R10-④): begin, from the frame '
+        'under the hand → whole-frame updates → end', (tester) async {
+      final began = <(CutId, int?)>[];
       final updates = <int>[];
       var ended = 0;
 
@@ -277,8 +277,8 @@ void main() {
         activeCutId: const CutId('cut-a'),
         onCutSelected: (_) {},
         cutMove: StoryboardCutMoveCallbacks(
-          onBegin: (cutId) {
-            began.add(cutId);
+          onBegin: (cutId, frame) {
+            began.add((cutId, frame));
             return true;
           },
           onUpdate: updates.add,
@@ -304,7 +304,10 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
 
-      expect(began, [const CutId('cut-b')]);
+      final head = cutBlockScreenRect(tester, 'cut-a').left;
+      expect(began, [
+        (const CutId('cut-b'), (block.center.dx - head) ~/ 8),
+      ]);
       expect(updates, isNotEmpty);
       expect(updates.last, 5);
       expect(ended, 1);
@@ -322,7 +325,7 @@ void main() {
         activeCutId: const CutId('cut-a'),
         onCutSelected: (_) {},
         cutMove: StoryboardCutMoveCallbacks(
-          onBegin: (cutId) {
+          onBegin: (cutId, _) {
             began.add(cutId);
             return true;
           },
@@ -379,7 +382,7 @@ void main() {
         activeCutId: const CutId('cut-a'),
         onCutSelected: (_) {},
         cutMove: StoryboardCutMoveCallbacks(
-          onBegin: (cutId) {
+          onBegin: (cutId, _) {
             began.add(cutId);
             return true;
           },
@@ -422,7 +425,7 @@ void main() {
         activeCutId: const CutId('cut-a'),
         onCutSelected: (_) {},
         cutMove: StoryboardCutMoveCallbacks(
-          onBegin: (cutId) {
+          onBegin: (cutId, _) {
             began.add(cutId);
             return true;
           },
@@ -625,7 +628,7 @@ void main() {
         activeCutId: const CutId('cut-a'),
         onCutSelected: (_) {},
         cutMove: StoryboardCutMoveCallbacks(
-          onBegin: (cutId) {
+          onBegin: (cutId, _) {
             began.add(cutId);
             return true;
           },

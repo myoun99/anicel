@@ -50,7 +50,6 @@ void main() {
       viewport: CanvasViewport(),
       committed: null,
       screenOffset: Offset.zero,
-      marqueeShapes: const [],
       openTrails: const [],
       transformChrome: (
         box: chrome.box,

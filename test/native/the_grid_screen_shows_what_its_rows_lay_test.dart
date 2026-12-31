@@ -151,6 +151,13 @@ void main() {
     (236, 296, green),
   ];
 
+  // ...and once scrolled away and back there: three quarters of the spare
+  // lie the way back, so the screen starts at (-194, -156).
+  const laidWholeGoingBack = <(int, int, List<int>)>[
+    (254, 314, red),
+    (314, 374, green),
+  ];
+
   /// A grid of [row], 60 × 10 at (10, 20) — [long] across and [at] along
   /// where those are named, of none where it is null —,
   /// [content] across inside a scroll driven by [scroll]: a viewport
@@ -460,24 +467,29 @@ void main() {
     aSmallView(tester);
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
-    await tester.pumpWidget(aGrid(_Row(() => tile), scroll: scroll));
+    await tester.pumpWidget(aGrid(_Row(() => tile), scroll: scroll, at: 60));
     await tester.pump();
 
     scroll.jumpTo(85);
     await tester.pump();
 
-    // 170 device pixels left: the box starts at -130, what the view shows
-    // past where the screen ended (226), and the row at -110 is its 6.
+    // 170 device pixels left, and what the view shows past where the screen
+    // ended: it starts at -38 now, a quarter of its spare behind what is
+    // shown, and the row at -10 is its 28.
     expect(
       surface.fingerprint(),
-      fingerprintBytes(screenOf([(6, 66, red), (66, 126, green)])),
+      fingerprintBytes(screenOf([(28, 88, red), (88, 148, green)])),
     );
 
     // Back: what the view shows starts before where that screen now does.
     scroll.jumpTo(0);
     await tester.pump();
 
-    expect(surface.fingerprint(), fingerprintBytes(screenOf(laidWhole)));
+    // Three quarters of the spare before it: from -194, the row at 160.
+    expect(
+      surface.fingerprint(),
+      fingerprintBytes(screenOf([(354, 414, red), (414, 474, green)])),
+    );
   });
 
   // 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor-Q3 (유저
@@ -525,7 +537,188 @@ void main() {
       lessThan(const Duration(microseconds: 8333)),
       reason: 'by one bound, under half a frame at 120 Hz',
     );
-    expect(surface.fingerprint(), fingerprintBytes(screenOf(laidWhole)));
+    expect(surface.fingerprint(), fingerprintBytes(screenOf(laidWholeGoingBack)));
+  });
+
+  group('🚨a step the frame up holds waits for no lay (card eight-px-scroll-'
+      'sits-on-the-line)', () {
+    // Late by the bound always, and up by the frame after.
+    final bounds = <Duration>[];
+    var lays = 0;
+    setUp(() {
+      bounds.clear();
+      lays = 0;
+      debugOpenEngineScreen = (_, width, height) async {
+        surface = shownSurfaceOf(width, height);
+        surfaces.add(surface);
+        return ScreenTexture.debugOnSurface(
+          surface,
+          done: () {
+            lays += 1;
+            return Future.value();
+          },
+          doneWithin: (bound) {
+            bounds.add(bound);
+            return false;
+          },
+        );
+      };
+    });
+
+    Future<(_Row, ScrollController)> aStrip(WidgetTester tester) async {
+      aSmallView(tester);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final row = _Row(() => tile, drawsItself: true);
+      await tester.pumpWidget(
+        aGrid(row, scroll: scroll, content: 4000, long: 3900),
+      );
+      for (var frames = 0; frames < 4; frames += 1) {
+        await tester.pump();
+      }
+      expect(upIn(tester, row), isTrue, reason: '⛔premise: the row is up');
+      return (row, scroll);
+    }
+
+    testWidgets('🎯laid again with room to spare, its frame waits for '
+        'nothing and the row draws nothing itself', (tester) async {
+      final (row, scroll) = await aStrip(tester);
+      final (waited, laid, drawn) = (bounds.length, lays, row.drawnItself);
+
+      // 100 of the 156 device pixels the screen has past what is shown.
+      scroll.jumpTo(50);
+      await tester.pump();
+
+      expect(lays - laid, 1, reason: '⛔premise: the step was laid');
+      expect(bounds.length - waited, 0, reason: 'the frame up had it all');
+      expect(row.drawnItself - drawn, 0);
+    });
+
+    testWidgets('🎯the room lies ahead of the way it goes: steps longer than '
+        'half of it, one a frame, wait for nothing after the first', (
+      tester,
+    ) async {
+      final (row, scroll) = await aStrip(tester);
+      for (final (way, from) in [(1, 0.0), (-1, 1000.0)]) {
+        scroll.jumpTo(from);
+        await tester.pump();
+        await tester.pump();
+        scroll.jumpTo(from + way * 100);
+        await tester.pump();
+        await tester.pump();
+        final (waited, laid, drawn) = (bounds.length, lays, row.drawnItself);
+        for (var step = 2; step <= 6; step += 1) {
+          // 200 device pixels of the 312 there are to spare.
+          scroll.jumpTo(from + way * 100 * step);
+          await tester.pump();
+        }
+        expect(lays - laid, 5, reason: '⛔premise: each step was laid');
+        expect(bounds.length - waited, 0, reason: 'going $way');
+        expect(row.drawnItself - drawn, 0, reason: 'going $way');
+      }
+    });
+
+    testWidgets('🚨and what the view shows in that frame is what it shows '
+        'once the lay is up: nothing old, nothing bare — by steps on and '
+        'back, small and long', (tester) async {
+      aSmallView(tester);
+      // Surfaces in turn, as the app's: a lay leaves the one up alone.
+      final waited = <Duration>[];
+      debugOpenEngineScreen = (_, width, height) async {
+        final three = [
+          for (var i = 0; i < 3; i++) shownSurfaceOf(width, height),
+        ];
+        surfaces.addAll(three);
+        for (var i = 0; i < 3; i++) {
+          shownScreens[i] = three[i];
+        }
+        return ScreenTexture.debugInTurn(
+          {for (var i = 0; i < 3; i++) i: three[i]},
+          done: Future.value,
+          doneWithin: (bound) {
+            waited.add(bound);
+            return false;
+          },
+        );
+      };
+      addTearDown(
+        () => shownScreens.removeWhere((_, shown) => surfaces.contains(shown)),
+      );
+      final scroll = ScrollController(initialScrollOffset: 1000);
+      addTearDown(scroll.dispose);
+      final view = GlobalKey();
+      // Red and green by turns, 50 each: a step shows.
+      final row = _Row(() => tile, parts: 39);
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: view,
+          child: aGrid(row, scroll: scroll, content: 4000, long: 3900),
+        ),
+      );
+      Future<int> shown() async => (await tester.runAsync(() async {
+        final image =
+            await (view.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage(pixelRatio: 2);
+        final bytes = await image.toByteData();
+        image.dispose();
+        return fingerprintBytes(bytes!.buffer.asUint8List());
+      }))!;
+      for (var frames = 0; frames < 4; frames += 1) {
+        await tester.pump();
+      }
+
+      var waitedForNone = 0;
+      var was = await shown();
+      for (final step in const [10, 30, 70, 110, 110, -10, -30, -70, -110]) {
+        final before = waited.length;
+        scroll.jumpTo(scroll.offset + step);
+        await tester.pump();
+        waitedForNone += waited.length == before ? 1 : 0;
+        final now = await shown();
+        expect(now, isNot(was), reason: '⛔premise: $step on, it moved');
+        for (var frames = 0; frames < 3; frames += 1) {
+          await tester.pump();
+        }
+        expect(now, await shown(), reason: '$step on');
+        was = now;
+      }
+      expect(waitedForNone, greaterThan(5), reason: '⛔premise');
+    });
+
+    testWidgets('a step past what the frame up holds waits, as it did', (
+      tester,
+    ) async {
+      final (_, scroll) = await aStrip(tester);
+      final waited = bounds.length;
+
+      scroll.jumpTo(100);
+      await tester.pump();
+
+      expect(bounds.length - waited, 1);
+    });
+
+    testWidgets('🚨a row that lays less than it did is waited for, though it '
+        'draws nothing itself: the frame up shows it as it was (H121)', (
+      tester,
+    ) async {
+      final (row, scroll) = await aStrip(tester);
+      for (final to in [null, 50.0]) {
+        final (waited, drawn) = (bounds.length, row.drawnItself);
+        row.layFrom(
+          to == null ? null : const Rect.fromLTWH(0, 0, 60, 20),
+        );
+        if (to != null) {
+          scroll.jumpTo(to);
+        }
+        await tester.pump();
+        expect(bounds.length - waited, 1, reason: 'scrolled to $to');
+        if (to == null) {
+          expect(row.drawnItself - drawn, 0, reason: '⛔premise');
+        }
+        await tester.pump();
+      }
+    });
   });
 
   testWidgets('🚨a scroll past what the screen holds while its frame is on '
@@ -579,8 +772,12 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(gates, hasLength(2), reason: 'a frame put up laid another');
-    expect(shown(), atFirst, reason: 'the newest, where it was laid');
-    expect(surface.fingerprint(), fingerprintBytes(screenOf(laidWhole)));
+    expect(
+      shown(),
+      atFirst.shift(const Offset(-39, 0)),
+      reason: 'the newest, where it was laid: its spare the way back',
+    );
+    expect(surface.fingerprint(), fingerprintBytes(screenOf(laidWholeGoingBack)));
   });
 
   testWidgets('🚨what a row comes to lay, and stops drawing, is on the frame '
@@ -1326,7 +1523,7 @@ void main() {
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
     await tester.pumpWidget(
-      aGrid(_Row(() => tile), scroll: scroll, axis: Axis.vertical),
+      aGrid(_Row(() => tile), scroll: scroll, axis: Axis.vertical, top: 60),
     );
     await tester.pump();
     expect(asked, [(512, 512)], reason: '⛔premise');
@@ -1334,16 +1531,19 @@ void main() {
     scroll.jumpTo(85);
     await tester.pump();
 
-    // 170 device pixels up: the row at -130 is the screen's 26.
+    // 170 device pixels up: the row at -50 is the screen's 28.
     expect(
       surface.fingerprint(),
-      fingerprintBytes(screenOf(laidWhole, top: 26, bottom: 46)),
+      fingerprintBytes(screenOf(laidWhole, top: 28, bottom: 48)),
     );
 
     scroll.jumpTo(0);
     await tester.pump();
 
-    expect(surface.fingerprint(), fingerprintBytes(screenOf(laidWhole)));
+    expect(
+      surface.fingerprint(),
+      fingerprintBytes(screenOf(laidWhole, top: 354, bottom: 374)),
+    );
   });
 
   testWidgets('a box out of the view lays nothing', (tester) async {
@@ -1440,7 +1640,7 @@ void main() {
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
     final row = _Row(() => letGoOf);
-    await tester.pumpWidget(aGrid(row, scroll: scroll));
+    await tester.pumpWidget(aGrid(row, scroll: scroll, at: 60));
     await tester.pump();
     expect(letGoOf.debugHolds, 2, reason: 'the store and the row');
 
@@ -1450,7 +1650,7 @@ void main() {
 
     expect(
       surface.fingerprint(),
-      fingerprintBytes(screenOf([(6, 66, red), (66, 126, green)])),
+      fingerprintBytes(screenOf([(28, 88, red), (88, 148, green)])),
     );
     row.layFrom(null);
     await tester.pump();
@@ -2640,7 +2840,11 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(upIn(tester, row), isTrue, reason: 'up now');
-      expect(three[upOf(tester).textureId].fingerprint(), turnedTo());
+      // Laid as a scroll on is: a quarter of its spare behind the view.
+      expect(
+        three[upOf(tester).textureId].fingerprint(),
+        fingerprintBytes(screenOf([(98, 158, red), (158, 218, green)])),
+      );
     });
 
     testWidgets('a page turned by hand — a scroll of another length — lets '

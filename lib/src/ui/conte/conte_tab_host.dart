@@ -32,12 +32,13 @@ import '../brush/brush_canvas_panel.dart'
     show BrushCanvasPanel, CanvasTransportBand;
 import '../brush/sheet_canvas_panel.dart';
 import '../effective_device_pixel_ratio.dart';
+import '../playback/frame_picture_view.dart' show LiveCelScreen;
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
-import '../sheet/sheet_ink_layer.dart'
-    show SheetInkStrokes, SheetPictureWindow, SheetWindow;
+import '../sheet/sheet_ink_layer.dart' show SheetInkStrokes;
 import '../sheet/sheet_photo_drop.dart';
 import '../sheet/unread_sheet_ink.dart';
 import '../sheet/sheet_playhead.dart' show SheetPlayheadFollow;
+import '../sheet/sheet_windows.dart' show SheetPictureWindow, SheetWindow;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/temporary_tool.dart' show ToolHoldMemory;
@@ -1029,8 +1030,10 @@ class _ConteTabHostState extends State<ConteTabHost> {
     return Stack(
       children: [
         for (final (index, (:page, at: _)) in shown.indexed)
-          Positioned.fill(
-            child: ConteBookPage(
+          _ofPage(
+            page,
+            'page',
+            ConteBookPage(
               key: ValueKey<String>('conte-page-${page.pageIndex}'),
               page: page,
               source: source,
@@ -1072,6 +1075,21 @@ class _ConteTabHostState extends State<ConteTabHost> {
       ],
     );
   }
+
+  /// [child], the [part] of [page], over the whole panel — a page's own by
+  /// its place in the book, so a page that stays on screen stays itself as
+  /// others come and go.
+  ///
+  /// 🗣️ink-on-a-paper-is-never-gone-for-a-frame (유저 2026-12-30):
+  /// 「잉크있는상태서 스크롤시 가끔 1프레임 그림이 사라짐」. ↩️The page was named
+  /// inside this box and the box was not: the page above scrolled off, each
+  /// box took the page of the next, and every page on screen was made anew —
+  /// its ink on screens with no frame up yet, and the pen's layer with them.
+  static Positioned _ofPage(ContePageLayout page, String part, Widget child) =>
+      Positioned.fill(
+        key: ValueKey<String>('conte-$part-box-${page.pageIndex}'),
+        child: child,
+      );
 
   /// What the pages [shown] are drawn by: the pen's views, the prints they
   /// wait for, and the pictures either draws.
@@ -1144,8 +1162,10 @@ class _ConteTabHostState extends State<ConteTabHost> {
     return [
       for (final at in placed)
         if (adds[at.page.page.pageIndex] case final its?)
-          Positioned.fill(
-            child: ContePaperAdds(
+          _ofPage(
+            at.page.page,
+            'adds',
+            ContePaperAdds(
               page: at.page.page,
               adds: its,
               view: _pageViews(views, at).shown,
@@ -1183,8 +1203,9 @@ class _ConteTabHostState extends State<ConteTabHost> {
     );
   }
 
-  /// The pages of [pages] a panel of [box] meets through either of [views]
-  /// — the paper's pictures standing at one, the view as it is the other
+  /// The pages of [pages] a panel of [box] meets, or is near enough to for
+  /// their ink ([LiveCelScreen.spares]), through either of [views] — the
+  /// paper's pictures standing at one, the view as it is the other
   /// ([PaperViews]): a page a zoom in pushes off is drawn till they stand
   /// at it — each with its corner on the device's pixels at [ratio] through
   /// the view as it is, and where it [standsAt] through theirs.
@@ -1197,7 +1218,12 @@ class _ConteTabHostState extends State<ConteTabHost> {
     final stack = _stackOf(pages);
     final meeting = {
       for (final view in [views.live, views.shown])
-        ...stack.pagesMeeting(canvasRectShown(view, box)),
+        ...stack.pagesMeeting(
+          canvasRectShown(
+            view,
+            box,
+          ).inflate(LiveCelScreen.spares(ratio) / view.zoom),
+        ),
     }.toList()..sort();
     Offset cornerOf(int index, CanvasViewport view) =>
         _onDevicePixels(stack.pageRect(index).topLeft, view, ratio);
@@ -1275,6 +1301,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
     },
     celKeyOf: (cut, layerId, pictureId) =>
         brushFrameKeyIn(project, cut, layerId, pictureId),
+    pictureStoodOn: _session.standingCelLayers.pictureIn,
     cameraViewOf: (cut, frameIndex) =>
         _session.camera.cameraViewForCut(
           cut,
@@ -1373,6 +1400,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
     List<List<ContePicture>> pictures,
   ) {
     return Positioned.fill(
+      key: const ValueKey<String>('conte-ink-layer-box'),
       // The tool-state boundary (R18 UI-3) went one step further down (H40
       // ②, 2026-09-24): the overlay no longer rebuilds for the brush at all —
       // its windows read it when a stroke starts.

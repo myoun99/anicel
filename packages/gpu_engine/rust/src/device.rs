@@ -138,6 +138,9 @@ pub struct Engine {
     /// clone (`told_body`), so each measured it again — 🔬44 waits for
     /// the GPU a run, every run (the app's plug-in tests, main PC).
     pub(crate) plugin_pace: Arc<OnceLock<crate::kernels::plugin::Pace>>,
+    /// Whether the device works a float out as every other does, once a
+    /// plugin that holds one was first opened (kernels/plugin/floats.rs).
+    pub(crate) plugin_floats: Arc<OnceLock<bool>>,
     /// Whether it was opened to bake (`platform::bakes`): what the app
     /// compiles ahead is made on it, and nothing is timed
     /// (`Composite::paced`).
@@ -780,10 +783,40 @@ impl<T> Beginning<'_, T> {
     }
 }
 
-/// How many threads the engine compiles on ([`CompilerTurn`]): one to each
-/// of the device's cores, a tablet's few among them.
-fn compiling_threads() -> usize {
+/// How many cores the device has, a tablet's few among them.
+fn cores() -> usize {
     std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
+}
+
+/// How many threads the engine compiles on ([`CompilerTurn`]): one to each
+/// of them.
+fn compiling_threads() -> usize {
+    cores()
+}
+
+/// What `part` answers of each of so many `parts`, in their order: a body's
+/// own sums, worked by every core at once, the caller's among them. A core
+/// that is done with one asks for the next, so a slow one holds none up.
+///
+/// ⛔For sums alone: the body keeps the engine's thread meanwhile, as it would
+/// work them itself, and what waits for a compile or for another body stands
+/// aside first ([`Engine::side_by_side`]).
+pub(crate) fn by_every_core<T: Send>(parts: usize, part: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let next = AtomicUsize::new(0);
+    let some = || {
+        let mine = std::iter::from_fn(|| Some(next.fetch_add(1, Ordering::Relaxed)).filter(|&at| at < parts));
+        mine.map(|at| (at, part(at))).collect::<Vec<_>>()
+    };
+    let mut made = std::thread::scope(|scope| {
+        let others: Vec<_> = (1..cores().min(parts)).map(|_| scope.spawn(some)).collect();
+        let mut made = some();
+        for other in others {
+            made.extend(other.join().unwrap_or_else(|panic| resume_unwind(panic)));
+        }
+        made
+    });
+    made.sort_unstable_by_key(|&(at, _)| at);
+    made.into_iter().map(|(_, made)| made).collect()
 }
 
 /// The queue the kernels submit to, whose submits enter the driver on the
@@ -1032,7 +1065,7 @@ impl Queue {
         self.queue.write_texture(texture, data, layout, size);
     }
 
-    #[cfg(any(test, target_os = "android", target_os = "ios"))]
+    #[cfg(any(test, target_os = "android", target_vendor = "apple"))]
     pub(crate) fn on_submitted_work_done(&self, callback: impl FnOnce() + Send + 'static) {
         self.queue.on_submitted_work_done(callback);
     }
@@ -1479,6 +1512,7 @@ impl Engine {
             compiles: Compiles::told_of(&device),
             apart: Apart::default(),
             plugin_pace: Arc::default(),
+            plugin_floats: Arc::default(),
             bakes: false,
             pictures: Default::default(),
             work: Default::default(),
@@ -2176,7 +2210,7 @@ impl Engine {
     /// in its place, and before whoever asks for a done behind it is told
     /// ([`Self::done_then`]). Of a device that is lost, too: nothing says how
     /// it went, and what refused is that done's to tell.
-    #[cfg(any(test, target_os = "android", target_os = "ios"))]
+    #[cfg(any(test, target_os = "android", target_vendor = "apple"))]
     pub(crate) fn once_through(&self, then: impl FnOnce() + Send + 'static) {
         self.queue.flush_open();
         self.queue.on_submitted_work_done(then);
@@ -2898,7 +2932,7 @@ fn short(most: &wgpu::Limits) -> Vec<String> {
 /// kernel that uses most of each does, whatever the device (🔬every shader
 /// read, 2026-11-22: 68 files' 72 entry points and the plugins' prelude):
 /// - one bind group, and in it a stage binds two uniform buffers (a blur
-///   effect's held words and its pass's: held.wgsl with its own) — 88 bytes
+///   effect's held words and its pass's: held.wgsl with its own) — 104 bytes
 ///   the biggest, the lens gather's (gather.wgsl, since a chunk of its band
 ///   is a submit of its own and names its first column — 2026-11-22), the
 ///   composite's pass and the cel pixel verbs' 84 —, one storage texture
@@ -6629,6 +6663,20 @@ mod tests {
             assert_eq!(engine.side_by_side(works), ["met the other", "the other"]);
         });
         assert!(got_through, "a body waited behind one whose works ran side by side");
+    }
+
+    // Each part once and in its order, however long one takes, and by more
+    // than one thread where there is more than one core.
+    #[test]
+    fn every_core_works_a_bodys_parts_and_they_are_in_their_order() {
+        let made = super::by_every_core(200, |at| {
+            std::thread::sleep(std::time::Duration::from_micros(if at % 7 == 0 { 900 } else { 100 }));
+            (at, std::thread::current().id())
+        });
+        assert!(made.iter().map(|&(at, _)| at).eq(0..200));
+        let threads: std::collections::HashSet<_> = made.iter().map(|&(_, thread)| thread).collect();
+        assert_eq!(threads.len() > 1, super::cores() > 1);
+        assert!(super::by_every_core(0, |at| at).is_empty());
     }
 
     // The app's pin holds the kernels a body waits for at none by their

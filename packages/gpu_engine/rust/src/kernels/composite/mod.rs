@@ -1721,7 +1721,7 @@ impl Composite {
         let info = engine.adapter.get_info();
         let made_of = made_of(&self.pages, &self.onto, &[&info.name, &info.driver, &info.driver_info]);
         let file = folder.join("composite-passes.txt");
-        self.passes.remember(AskedBefore::kept_in(file, made_of, shown));
+        self.passes.remember(AskedBefore::kept_in(file, made_of, shown, self.pages.per_pass()));
     }
 
     /// The composite of the passes `apart` makes, nothing else of it made:
@@ -2077,7 +2077,8 @@ impl Composite {
 
     /// The pass for `wanted`'s output that reads maps of `wanted`'s modes,
     /// holds `wanted`'s levels and binds `wanted`'s pages: the one compiled
-    /// for those once a thread has made it, and until then one made that
+    /// for those — as many as [`Compiled::by_steps`] has of them — once a
+    /// thread has made it, and until then one made that
     /// takes its plans ([`Passes::taking`]), or failing one the full one,
     /// for every mode and level, binding as many pages as the device lets
     /// — each the same bytes, slower — with how many pages the one it gives
@@ -2093,7 +2094,7 @@ impl Composite {
     /// nearest at ×1.25, bilinear at ×0.8, the tent at ×0.63 off one page,
     /// `show_cost.rs`), and the full one stood in through each of its
     /// compiles, up to 510 ms there — at every plan binding another count
-    /// of pages since each count is its own pass. ↩️The full one stood in
+    /// of pages, each count its own pass then. ↩️The full one stood in
     /// for every pass not yet made.
     ///
     /// A pass a surface is shown by asks too, behind every pass asked for,
@@ -2107,8 +2108,9 @@ impl Composite {
     /// own pass's compile.
     ///
     /// 🚨A PASS ASKS TOO, BEHIND EVERY PASS ASKED FOR, FOR THE ONE LIKE IT
-    /// THAT BINDS ONE PAGE MORE — which takes its plan the day the plan's
-    /// ink first lies on another page. 🔬Card the-first-stroke-after-launch-
+    /// THAT TAKES ITS PLAN BINDING ONE PAGE MORE — the day the plan's
+    /// ink first lies on another page: the next step's, where the plan
+    /// binds all its own pass does. 🔬Card the-first-stroke-after-launch-
     /// holds-one-screen-61-ms-on-the-surface (브러시/렌더링 · 검증/서피스
     /// 12-15): a fresh launch's first stroke began a compile there — the
     /// debug window's 「full pass」 2 → 3, one or two kernels of 0.6–1.8 s —
@@ -2116,7 +2118,7 @@ impl Composite {
     /// 11–29 ms in a move and 11–20 in a show that take 2–4 ms where no
     /// compile runs; 90 s of rest before it changed none of it. In the test
     /// VM the plan of a second stroke asked for the tiles' pass binding two
-    /// pages where all before bound one. Each count of pages is its own pass
+    /// pages where all before bound one: another pass
     /// (`Compiled::pages`), and one binding a page more costs the Galaxy Tab
     /// next to nothing (36.2 → 36.6 ms, one page to two).
     ///
@@ -2152,6 +2154,9 @@ impl Composite {
     ) -> (wgpu::ComputePipeline, Compiled) {
         engine.apart.works();
         let widest = self.pages.per_pass();
+        // One page more than the plan binds now, not than its pass does.
+        let grown = Compiled { pages: wanted.pages + 1, ..wanted }.by_steps(widest);
+        let wanted = wanted.by_steps(widest);
         let full = Compiled::full(wanted.surface, widest);
         if wanted == full {
             return (self.full(engine, wanted.surface), full);
@@ -2161,17 +2166,15 @@ impl Composite {
         if wanted.surface.is_some() && camera != full {
             self.passes.asked_behind(camera);
         }
-        let wider = Compiled { pages: wanted.pages + 1, ..wanted };
-        if wider.pages <= widest && wider != full {
-            self.passes.asked_behind(wider);
+        if grown != full {
+            self.passes.asked_behind(grown);
         }
         let moved = Compiled { modes: wanted.modes.and(once_moved), ..wanted };
         if moved != full {
             self.passes.asked_behind(moved);
         }
         if wanted.surface.is_none() && !wanted.still {
-            let pages = widest.min(wanted.pages + 1);
-            self.passes.asked_behind(Compiled { still: true, pages, ..moved });
+            self.passes.asked_behind(Compiled { still: true, pages: grown.pages, ..moved });
         }
         if begins {
             self.apart.begin(engine);
@@ -3015,8 +3018,8 @@ pub(crate) struct Compiled {
     /// scenes, the picture over the whole screen). ↩️Every pass bound as
     /// many as the device lets. ⚠️Not the dab's one page or the widest
     /// (dab/mod.rs's `Dabs`): those are compiled before a stroke runs on
-    /// them, these apart with the full one standing in, as the levels are —
-    /// so each count is its own, as each level count is.
+    /// them, these apart with the full one standing in, as the levels are.
+    /// By steps, though, and not each count its own ([`Compiled::by_steps`]).
     pages: usize,
     /// Its plan's composite variant ([`Plan::variant`]).
     variant: u32,
@@ -3042,6 +3045,27 @@ impl Compiled {
             pages: widest,
             variant: 0,
         }
+    }
+
+    /// It binding the next of 1, 3, 7, 15 and so on, one less than a power of
+    /// two of pages, or the `widest`: what is asked for in place of a pass
+    /// for each count.
+    ///
+    /// 🔬EACH COUNT WAS ITS OWN, AND A PICTURE THAT GROWS CAME TO THEM ALL
+    /// (card a-new-builds-first-day-makes-each-shader-under-the-hand,
+    /// 2026-12-26): in an evening of drawing the user's app made forty-four
+    /// passes it had not met, up to 8.8 s of a CPU each, and of the 64 it had
+    /// asked for most were told apart by this alone — the canvas's own on the
+    /// screen for thirteen counts from 1 to 15. By steps those 64 are 34.
+    ///
+    /// 🔬ONE LESS THAN A POWER OF TWO, FOR THE COST LEAPS AT 8 AND AT 16
+    /// (검증/메인PC 2026-12-29, the Galaxy Tab S9's Adreno 740, `show_cost.rs`):
+    /// the tent at × 0.63 off five pages took 109 ms of its GPU by a pass of
+    /// 5, 6 or 7, 127–129 by one of 8 to 15 and 146 by one of 16; bilinear at
+    /// × 0.8 leaps between 8 and 9 alone. By the powers of two a plan of five
+    /// pages paid for the leap past it, and those 64 were 39.
+    fn by_steps(self, widest: usize) -> Self {
+        Self { pages: ((self.pages + 1).next_power_of_two() - 1).min(widest), ..self }
     }
 
     /// Whether this pass composites `wanted`'s plans, the same bytes as

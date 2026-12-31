@@ -2,7 +2,6 @@ import '../../core/collection_equality.dart';
 import '../../core/tree_nodes.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cel_number_letters.dart';
-import '../../models/cel_pictures.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
 import '../../models/frame_id.dart';
@@ -181,6 +180,7 @@ final class CompositeGroupSignature extends CompositeNodeSignature {
     required this.blendMode,
     List<ResolvedLayerEffect> effects = const [],
     this.tint,
+    this.placement,
   }) : children = List.unmodifiable(children),
        effects = List.unmodifiable(effects);
 
@@ -198,6 +198,10 @@ final class CompositeGroupSignature extends CompositeNodeSignature {
   /// own ([CompositeLayerSignature.tint]).
   final int? tint;
 
+  /// Where a cel of several layers lies ([CompositeGroup.placement]) — as a
+  /// row's own ([CompositeLayerSignature.placement]).
+  final LayerPlacement? placement;
+
   @override
   CompositeNodeSignature get asItsPicture => CompositeGroupSignature(
     children: children,
@@ -205,6 +209,7 @@ final class CompositeGroupSignature extends CompositeNodeSignature {
     blendMode: blendMode,
     effects: effects,
     tint: tint,
+    placement: placement,
   );
 
   @override
@@ -214,6 +219,7 @@ final class CompositeGroupSignature extends CompositeNodeSignature {
           other.opacity == opacity &&
           other.blendMode == blendMode &&
           other.tint == tint &&
+          other.placement == placement &&
           listEquals(other.effects, effects) &&
           listEquals(other.children, children);
 
@@ -222,6 +228,7 @@ final class CompositeGroupSignature extends CompositeNodeSignature {
     opacity,
     blendMode,
     tint,
+    placement,
     Object.hashAll(effects),
     Object.hashAll(children),
   );
@@ -629,12 +636,9 @@ CutFrameCompositeSignature signatureOfTree(
       ),
       final CutFrameCompositeEntry entry => CompositeLayerSignature(
         layerId: entry.layer.id,
-        pictureId: pictureShownBy(entry.frame.id),
+        pictureId: entry.picture,
         opacity: entry.opacity,
-        sourceRevision: revisionOf(
-          entry.layer.id,
-          pictureShownBy(entry.frame.id),
-        ),
+        sourceRevision: revisionOf(entry.layer.id, entry.picture),
         blendMode: entry.blendMode,
         placement: entry.placement,
         effects: entry.effects,
@@ -658,6 +662,7 @@ List<CompositeNodeSignature> _nodeSignaturesOf(
         :final blendMode,
         :final effects,
         :final tint,
+        :final placement,
       ) =>
         CompositeGroupSignature(
           children: _nodeSignaturesOf(children),
@@ -665,6 +670,7 @@ List<CompositeNodeSignature> _nodeSignaturesOf(
           blendMode: blendMode,
           effects: effects,
           tint: tint,
+          placement: placement,
         ),
       CompositeAdjustment(:final children, :final effects, :final mix) =>
         CompositeAdjustmentSignature(

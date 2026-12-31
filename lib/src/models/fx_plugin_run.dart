@@ -144,7 +144,7 @@ final class FxPluginRun {
   FxPluginRun({
     required this.runner,
     required this.moment,
-    required Map<LayerId, BitmapSurface?> rows,
+    required Map<LayerId, FxRowPicture?> rows,
     this.told,
     bool Function()? rowsAsBound,
   }) : rows = frozenMap(rows),
@@ -191,7 +191,18 @@ final class FxPluginRun {
   final Object _signedMoment;
 
   /// The rows the effect's layer parameters name that are in its cut.
-  final Map<LayerId, BitmapSurface?> rows;
+  final Map<LayerId, FxRowPicture?> rows;
+
+  /// What a step of it waits for: its build still being opened
+  /// ([FxPluginRunner.toCome]), or a row of it still being made one picture
+  /// ([FxRowPicture.toCome]). Null once there is nothing to wait for.
+  Future<void>? get toCome {
+    if (runner.toCome case final opened?) {
+      return opened;
+    }
+    final making = [for (final row in rows.values) ?row?.toCome];
+    return making.isEmpty ? null : Future.wait(making);
+  }
 
   /// Where every route that runs this tells how it went — failed or drew —
   /// each time it shows the picture, kept or made: the device's record

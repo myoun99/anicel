@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 import 'package:anicel/src/models/attached_mode.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -52,7 +53,6 @@ import 'package:anicel/src/ui/sheet/paper_editing.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
     show EditorActionIds;
 import 'package:anicel/src/ui/text/app_strings.dart';
-import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
 import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
 
 import '../../helpers/draw_on_current_frame.dart';

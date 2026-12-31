@@ -1,6 +1,7 @@
 import 'dart:io';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
@@ -16,7 +17,9 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
     show effectGroupLaneId;
 
+import '../../helpers/named_finders.dart';
 import '../../helpers/panel_finders.dart' show visibleCanvasPoint;
+import '../../helpers/the_layer_panel.dart';
 import '../../helpers/wait_window.dart' show windowBehind;
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
@@ -155,6 +158,64 @@ void main() {
     session.historyManager.undo();
     expect(rowOf(session, row).mediaReference, isNotNull);
   });
+
+  // 상담 2026-12-31 (card inner-layers-are-proven-from-every-side ③-나): what
+  // a file shows is laid in the layer a cel is born with, and a cel that held
+  // others — that one merged away — showed the file before for good.
+  for (final (press, door) in [
+    ('the layer panel\'s ＋', 'layers-inner-add'),
+    ('its 복제', 'inner-layer-duplicate'),
+  ]) {
+    testWidgets('🎯another layer in a cel that shows a file, by $press, asks '
+        'the same: a no leaves both as they were, a yes rasterizes it and '
+        'puts the layer in', (tester) async {
+      final (session, row) = await openOnAReference(tester);
+      await openTheLayerPanel(tester);
+      int layersNow() =>
+          rowOf(session, row).frames.single.layers.layers.length;
+      final cel = rowOf(session, row).frames.single.id;
+      final ofAnInnerRow = door == 'inner-layer-duplicate';
+      if (ofAnInnerRow) {
+        // The rows of a cel's layers are there from two on.
+        session.celLayers.add(row, cel);
+        await tester.pumpAndSettle();
+      }
+      final layers = layersNow();
+      final steps = session.historyManager.undoCount;
+      Future<void> pressIt() async {
+        if (ofAnInnerRow) {
+          final line = find.named('layers-cel-row-$row-$cel-0');
+          await tester.ensureVisible(line);
+          await tester.pumpAndSettle();
+          await tester.tap(line, buttons: kSecondaryButton);
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byKey(ValueKey<String>(door)));
+        await tester.pump();
+        expect(find.byKey(ask), findsOneWidget);
+      }
+
+      await pressIt();
+      await tester.tap(find.byKey(no));
+      await tester.pumpAndSettle();
+      expect(
+        (
+          rowOf(session, row).mediaReference != null,
+          layersNow(),
+          session.historyManager.undoCount,
+        ),
+        (true, layers, steps),
+      );
+
+      await pressIt();
+      await windowBehind(tester, () => tester.tap(find.byKey(yes)));
+      await tester.pumpAndSettle();
+      expect(
+        (rowOf(session, row).mediaReference, layersNow()),
+        (null, layers + 1),
+      );
+    });
+  }
 
   testWidgets('🗣️a no leaves the row a reference, and no step taken '
       '(F-699)', (tester) async {

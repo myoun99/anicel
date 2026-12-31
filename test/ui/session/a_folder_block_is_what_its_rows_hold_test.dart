@@ -115,10 +115,11 @@ Layer _folderRow(String id, {String? inside}) => Layer(
 ///        └─ a         [a0 ······]  ·  ·  ·  ·  [a8]     0..4, 8..10
 ///     under
 ///
-/// so the folder's blocks are 0..6 and 8..10.
-List<Layer> _stack({Map<int, int> over = const {}}) => [
+/// so the folder's blocks are 0..6 and 8..10 — [next] frames from 8, where
+/// a's second block is longer.
+List<Layer> _stack({Map<int, int> over = const {}, int next = 2}) => [
   _row('under', const {}),
-  _row('a', const {0: 4, 8: 2}, inside: 'F'),
+  _row('a', {0: 4, 8: next}, inside: 'F'),
   _row('b', const {2: 4}, inside: 'F'),
   _folderRow('F'),
   _row('over', over),
@@ -737,12 +738,13 @@ void main() {
 
     test('it stops where its first row stops, as one — and takes the seat '
         'beyond once every row reaches it', () {
-      final s = _session(_stack());
+      final s = _session(_stack(next: 6));
       _selectFolderBlockAt(s, 1);
       s.rangeMove.beginFrameRangeMoveDrag(_folder);
 
-      // a's block would stand on its own next one, 8..10: it stops at 4,
-      // touching it. b has nothing in its way.
+      // a's block would stand on its own next one, 8..14, and has not gone
+      // the frames that one needs to get by: it stops at 4, touching it. b
+      // has nothing in its way.
       s.rangeMove.updateFrameRangeMoveDrag(frameDelta: 5);
 
       expect(
@@ -753,7 +755,7 @@ void main() {
       );
       final shown =
           (s.dragPreview.value! as BlockMoveDragPreview).previewLayers;
-      expect(_blocks(shown[const LayerId('a')]!), {4: 4, 8: 2});
+      expect(_blocks(shown[const LayerId('a')]!), {4: 4, 8: 6});
       expect(
         _blocks(shown[const LayerId('b')]!),
         {6: 4},
@@ -772,8 +774,22 @@ void main() {
       s.rangeMove.updateFrameRangeMoveDrag(frameDelta: 6);
       s.rangeMove.endFrameRangeMoveDrag();
 
-      expect(_blocks(_layer(s, 'a')), {4: 2, 6: 4});
+      expect(_blocks(_layer(s, 'a')), {0: 6, 6: 4});
       expect(_blocks(_layer(s, 'b')), {8: 4});
+    });
+
+    // ⚖️card a-block-trades-places-by-a-rule-the-hand-expects ⑥ (12-30):
+    // the hand is on the folder's row, on none of the blocks it carries.
+    test('past a block it can get by, it goes the frames it is asked', () {
+      final s = _session(_stack());
+      _selectFolderBlockAt(s, 1);
+      s.rangeMove.beginFrameRangeMoveDrag(_folder, 1);
+
+      s.rangeMove.updateFrameRangeMoveDrag(frameDelta: 5);
+      s.rangeMove.endFrameRangeMoveDrag();
+
+      expect(_blocks(_layer(s, 'a')), {3: 2, 5: 4});
+      expect(_blocks(_layer(s, 'b')), {7: 4});
     });
 
     test('a group with nowhere to go that way stays where it started', () {
@@ -1384,7 +1400,7 @@ void main() {
     test('a row hop the rows riding cannot go the frames of does not '
         'happen: the folder\'s rows go as far as the hop or not at all', () {
       final s = _session([
-        ..._stack(over: const {1: 2}),
+        ..._stack(over: const {1: 2}, next: 6),
         _row('top', const {}),
       ]);
       s.updateFrameRangeSelectionDrag(
@@ -1417,7 +1433,7 @@ void main() {
 
       expect(_blocks(_layer(s, 'top')), {5: 2});
       expect(_blocks(_layer(s, 'over')), isEmpty);
-      expect(_blocks(_layer(s, 'a')), {4: 4, 8: 2});
+      expect(_blocks(_layer(s, 'a')), {4: 4, 8: 6});
       expect(_blocks(_layer(s, 'b')), {6: 4});
     });
   });

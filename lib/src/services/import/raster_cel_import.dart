@@ -16,6 +16,7 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut_content_translation.dart' show resizeWalk;
 import '../../models/dirty_region.dart';
+import '../../models/guide_transform.dart';
 import '../../models/media_asset.dart' show MediaFitMode;
 import '../../models/media_reference.dart';
 import '../../models/pasteboard_bounds.dart';
@@ -29,16 +30,9 @@ import '../../native/tile_blocks.dart';
 import '../bitmap_surface_geometry.dart'
     show CelFit, CelTextSetter, celPhotosCarried, celTextsFitted;
 import '../brush_frame_store.dart';
-import '../guide_geometry.dart' show GuideTransform;
 import '../layer_pose_matrix.dart';
-import '../media/colour_profile.dart' show readsTheColoursOf, startsLikeJpeg;
-import '../media/image_viewer_document.dart' show ImageViewerDocument;
-import '../media/package_picture.dart'
-    show byEngineElsePackage, engineFrameOf, packagePictureFacts;
 import '../persistence/brush_drawing_binary_codec.dart'
     show AnicelLaidCel, LaidPixels, laidCelSurface;
-import '../photoshop/psd_image.dart';
-import '../photoshop/psd_reader.dart';
 import '../straight_rgba_image.dart';
 import '../tile_origin.dart' show surfaceContentWorldRect;
 import 'cel_picture.dart';
@@ -51,192 +45,6 @@ import 'tile_cutter.dart';
 /// pixels only ever come from the store). The REFERENCE field on the
 /// layer is provenance; the pixels live here either way, which is what
 /// makes "rasterize = null the field, nothing else" true.
-
-/// One decoded source frame (GIF frames carry their delay; stills have
-/// [duration] zero).
-class DecodedImageFrame {
-  const DecodedImageFrame({required this.picture, required this.duration});
-
-  final CelPicture picture;
-  final Duration duration;
-}
-
-/// Decodes every frame of [bytes] (PNG/JPEG = one, GIF = many) through
-/// the platform codec — the repo's established recipe
-/// (decodeBrushTipImage does the single-frame version).
-///
-/// A Photoshop document takes the one detour: no platform decodes it (iOS
-/// appearing to was an accident of Apple's picker and Apple's codec), so it
-/// is the app's to read, and arrives as the one frame its merged picture
-/// makes, laid where its file is read ([FilePicture]).
-///
-/// A picture the engine's codec refuses — no decoder of its own, nor of
-/// the platform's it hands such a file to, reads it — is the app's to read
-/// ([_framesReadByTheApp]), wherever on its road the codec refuses it
-/// ([byEngineElsePackage]): a TGA, a TIFF on Windows (F-663). ↩️Such a
-/// file failed the import until 2026-12-08, and one the codec described
-/// but did not decode until 2026-12-15.
-///
-/// A picture longer on a side than this device's engine hands back
-/// ([pictureSideLimit]) never reaches the codec: it is the app's to read,
-/// at its own size ([_framesPastTheSide]).
-///
-/// Nor does a still PNG or JPEG, at any size ([readsTheColoursOf]): its
-/// colours turned as the engine turns them (`colour_profile.dart`), it is
-/// laid where its file is read ([FilePicture]) and the isolate that paints
-/// holds none of its pixels. 🗣️유저 2026-11-14
-/// (a-raster-import-goes-gpu-cpu-gpu-cpu-Q1): 「프로파일대로 바꿔 읽는다
-/// (크기 상관없이)」 — the one law the engine's road and the app's were
-/// split on, by size. ↩️One within the side was the engine's: decoded,
-/// rastered back and cut on the isolate that paints ([_cutEngineImage]).
-/// ⚠️The image package decodes a JPEG several times slower than the engine
-/// (🔬12 MP on the Surface, 2026-11-14: 750–940 ms against 110–210 ms) —
-/// on a worker, so nothing stops, but such an import ends later.
-Future<List<DecodedImageFrame>> decodeImageFrames(Uint8List bytes) =>
-    _framesOf(bytes, byTheApp: _framesReadByTheApp);
-
-/// The first picture of the file [bytes] — a numbered run's cel is a still —
-/// as [decodeImageFrames] reads it, but one the engine's codec refuses is left
-/// as its file too, to be read where it is laid ([FilePicture]): a run lands
-/// once each of its pictures has read, so one that breaks off is said in time
-/// there, as a PNG that does is. Null where the file holds none.
-///
-/// 🔬A run of 83 TGAs of 2340×1652 (2026-12-23, Surface Pro 11, `flutter
-/// test`) took 3.2–3.4 s at three, four, six and eight read at once: each
-/// crossed whole from its worker, 15 MB, to be printed and cut on the isolate
-/// that paints.
-Future<CelPicture?> decodeStillPicture(Uint8List bytes) async {
-  final frames = await _framesOf(bytes, byTheApp: _stillLeftAsItsFile);
-  for (final after in frames.skip(1)) {
-    after.picture.dispose();
-  }
-  return frames.firstOrNull?.picture;
-}
-
-/// [bytes]' frames, those the engine's codec refuses read [byTheApp]
-/// ([decodeImageFrames]).
-Future<List<DecodedImageFrame>> _framesOf(
-  Uint8List bytes, {
-  required Future<List<DecodedImageFrame>> Function(Uint8List bytes) byTheApp,
-}) async {
-  if (looksLikePsdBytes(bytes)) {
-    final (left: _, top: _, :width, :height) = psdMergedPicture(bytes).at;
-    return [_asItsFile(bytes, width: width, height: height)];
-  }
-  return byEngineElsePackage(
-    () => _framesOnTheEnginesRoad(bytes),
-    () => byTheApp(bytes),
-  );
-}
-
-/// [bytes]' frames as the engine's codec describes them — decoded by it,
-/// or as their file where the app reads it ([decodeImageFrames]). Throws
-/// where the codec refuses the file.
-Future<List<DecodedImageFrame>> _framesOnTheEnginesRoad(
-  Uint8List bytes,
-) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-  final ui.ImageDescriptor descriptor;
-  try {
-    descriptor = await ui.ImageDescriptor.encoded(buffer);
-  } finally {
-    buffer.dispose();
-  }
-  try {
-    final side = await pictureSideLimit();
-    if (isPastTheSide(descriptor.width, descriptor.height, side)) {
-      return await _framesPastTheSide(bytes, descriptor);
-    }
-    if (readsTheColoursOf(bytes) && await _isAStill(descriptor)) {
-      return [_stillAsItsFile(bytes, descriptor)];
-    }
-    return await _framesDecoded(descriptor);
-  } finally {
-    descriptor.dispose();
-  }
-}
-
-/// Every frame of [descriptor]'s picture through the engine's codec, at its
-/// own size. A frame the codec refuses lets go of those before it: the
-/// picture goes to the app's reader whole ([byEngineElsePackage]).
-Future<List<DecodedImageFrame>> _framesDecoded(
-  ui.ImageDescriptor descriptor,
-) async {
-  final codec = await descriptor.instantiateCodec();
-  final frames = <DecodedImageFrame>[];
-  try {
-    for (var i = 0; i < codec.frameCount; i += 1) {
-      final frame = await engineFrameOf(codec);
-      frames.add(
-        DecodedImageFrame(
-          picture: EnginePicture(frame.image),
-          duration: frame.duration,
-        ),
-      );
-    }
-    return frames;
-  } on Object {
-    for (final frame in frames) {
-      frame.picture.dispose();
-    }
-    rethrow;
-  } finally {
-    codec.dispose();
-  }
-}
-
-/// [bytes]' frames, a picture past the engine's side: a still as its file
-/// ([_stillAsItsFile]); an animation's frames read now
-/// ([_framesReadByTheApp]).
-Future<List<DecodedImageFrame>> _framesPastTheSide(
-  Uint8List bytes,
-  ui.ImageDescriptor descriptor,
-) async {
-  if (await _isAStill(descriptor)) {
-    return [_stillAsItsFile(bytes, descriptor)];
-  }
-  return _framesReadByTheApp(bytes);
-}
-
-/// [bytes]' frames read by the app itself, on a worker
-/// ([readFramesInWorker]).
-Future<List<DecodedImageFrame>> _framesReadByTheApp(Uint8List bytes) async => [
-  for (final frame in await readFramesInWorker(bytes))
-    DecodedImageFrame(picture: frame.picture, duration: frame.duration),
-];
-
-/// [bytes]' first picture as its file, at the size its head says — but a
-/// JPEG's read now ([_framesReadByTheApp]): its EXIF may stand it off that
-/// size.
-Future<List<DecodedImageFrame>> _stillLeftAsItsFile(Uint8List bytes) async {
-  if (startsLikeJpeg(bytes)) {
-    return _framesReadByTheApp(bytes);
-  }
-  final said = packagePictureFacts(bytes);
-  return [_asItsFile(bytes, width: said.width, height: said.height)];
-}
-
-/// Whether [descriptor]'s picture is one frame. How many it has is the
-/// codec's to say, from the file's head — nothing is decoded to count them.
-Future<bool> _isAStill(ui.ImageDescriptor descriptor) async =>
-    await ImageViewerDocument.picturesIn(descriptor) <= 1;
-
-/// The still picture [bytes] as its file, at the size [descriptor] says.
-DecodedImageFrame _stillAsItsFile(
-  Uint8List bytes,
-  ui.ImageDescriptor descriptor,
-) => _asItsFile(bytes, width: descriptor.width, height: descriptor.height);
-
-/// The still picture [bytes] as its file, read when it is laid
-/// ([FilePicture]).
-DecodedImageFrame _asItsFile(
-  Uint8List bytes, {
-  required int width,
-  required int height,
-}) => DecodedImageFrame(
-  picture: FilePicture(bytes, width: width, height: height),
-  duration: Duration.zero,
-);
 
 /// Where [fit] stands a picture of [picture]'s size on [canvas] (§6-q: fit
 /// is a placement decision): its centre on the canvas's, scaled over its
@@ -309,17 +117,6 @@ MediaReference placedReference(
   pose: fitPose(picture: picture, canvas: canvas, fit: fit),
   pictureSize: picture,
   laid: fitPose(picture: picture, canvas: canvas, fit: MediaFitMode.none),
-);
-
-/// Where [fit] lays a picture of [picture]'s size on [canvas] ([fitPose] as
-/// a placement).
-LayerPlacement fitPlacement(
-  CanvasSize picture,
-  CanvasSize canvas,
-  MediaFitMode fit,
-) => picturePlacement(
-  fitPose(picture: picture, canvas: canvas, fit: fit),
-  picture,
 );
 
 /// A picture [width] × [height] laid over [rect] — for a caller that already

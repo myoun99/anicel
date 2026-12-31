@@ -11,7 +11,6 @@ import '../../models/brush_blend_mode.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/brush_stamp_image.dart';
 import '../../models/canvas_size.dart';
-import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_piece.dart';
@@ -31,6 +30,7 @@ import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
 import '../../services/canvas_selection_region.dart';
+import '../../services/cel_layers_laid.dart' show celLayersShown;
 import '../../services/canvas_selection_shape.dart';
 import '../../services/cel_pixel_overwrite.dart';
 import '../../services/cel_pixel_region.dart';
@@ -48,8 +48,8 @@ import '../../services/cut_piece_lift.dart'
 import '../../services/cut_piece_stamp.dart' show buildCutPasteDab;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/media/viewer_document.dart' show cropStraightRgba;
-import '../../services/import/raster_cel_import.dart'
-    show decodeImageFrames, fitPose;
+import '../../services/import/image_frames.dart' show decodeStillPicture;
+import '../../services/import/raster_cel_import.dart' show fitPose;
 import '../../services/piece_landing.dart';
 import '../../services/project_lookup.dart' show cutWritingRow;
 import '../../services/selection_nudge.dart';
@@ -275,7 +275,13 @@ class PixelVerbs {
   Set<BrushFrameKey> _celsTheCanvasShows(Cut cut) => {
     for (final layer in cut.layers)
       if (_reachableRow(cut, layer) case final row?)
-        ..._picturesAt(cut, row, null),
+        if (_celAt(row, null) case final cel?)
+          for (final number in celLayersShown(cel.layers))
+            _project.brushFrameKeyForCut(
+              cut,
+              row.id,
+              PictureId.at(cel.id, number),
+            ),
   };
 
   /// 🚨A PIXEL VERB NEEDS A DRAWING TO ACT ON. 유저 2026-08-27: 「색변환은
@@ -458,15 +464,25 @@ class PixelVerbs {
   /// pixel verb may reach it: with no range a verb is that picture's, and
   /// with one the cel's whole ([_picturesAt]) — 유저 2026-12-29, card
   /// a-cel-holds-layers-of-its-own.
+  ///
+  /// ⛔None where that layer's eye is shut, for [_reachableRow]'s reason: a
+  /// pixel verb acts on what you can see. ↩️The row's eyes alone were asked,
+  /// and the selection's pill cut a layer that did not show (검증/서피스
+  /// 2026-12-31).
   BrushFrameKey? _pictureStoodOnIn(Cut cut, Layer layer) {
     final row = _reachableRow(cut, layer);
     final cel = row == null ? null : _celAt(row, null);
-    return cel == null
+    return cel == null || !_project.standingCelLayers.showsIn(cel)
         ? null
-        : _project.brushFrameKeyForCut(cut, row!.id, pictureStoodOn(cel.id));
+        : _project.brushFrameKeyForCut(
+            cut,
+            row!.id,
+            _project.standingCelLayers.pictureIn(cel),
+          );
   }
 
-  /// Every picture of [row]'s cel at [frameIndex] (the playhead when null).
+  /// Every picture [row]'s cel shows at [frameIndex] (the playhead when
+  /// null) — none of a layer whose eye is shut ([_pictureStoodOnIn]).
   Iterable<BrushFrameKey> _picturesAt(
     Cut cut,
     _ReachedRow row,
@@ -474,8 +490,12 @@ class PixelVerbs {
   ) => switch (_celAt(row, frameIndex)) {
     null => const [],
     final cel => [
-      for (final picture in picturesOf(cel))
-        _project.brushFrameKeyForCut(cut, row.id, picture),
+      for (final number in celLayersShown(cel.layers))
+        _project.brushFrameKeyForCut(
+          cut,
+          row.id,
+          PictureId.at(cel.id, number),
+        ),
     ],
   };
 
@@ -1128,10 +1148,9 @@ class PixelVerbs {
     PressedStep? lay;
     return (
       ahead: (report) async {
-        final frames = await decodeImageFrames(
+        final picture = (await decodeStillPicture(
           await OsClipboard.here.takePicture(),
-        );
-        final picture = frames.first.picture;
+        ))!;
         try {
           lay = canvasPictureStep(
             _standingOn(canvas, picture.size, await picture.straightRgba()),
@@ -1139,9 +1158,7 @@ class PixelVerbs {
             blend: blend,
           );
         } finally {
-          for (final frame in frames) {
-            frame.picture.dispose();
-          }
+          picture.dispose();
         }
         await lay?.ahead?.call(report);
       },

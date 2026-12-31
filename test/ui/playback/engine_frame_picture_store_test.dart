@@ -360,6 +360,28 @@ void main() {
     expect(keptSince(before), picture, reason: 'one picture');
   });
 
+  test('🚨a key a picture moves to while it is being laid answers with that '
+      'picture, and what was laid is let go of', () async {
+    final store = storeOf();
+    final before = GpuScreen.liveBytes;
+    final moved = await store.lay('a', frameOf(cel(5)));
+    final made = GpuScreen.debugMade;
+    final laying = store.lay('b', frameOf(cel(6)));
+    await store.tools;
+    expect(GpuScreen.debugMade - made, 1, reason: '⛔premise: on its way');
+    expect(store.holds('b'), isFalse, reason: '⛔premise: on its way');
+
+    store.move(from: 'a', to: 'b');
+
+    expect(await laying, same(moved));
+    expect(store.peek('b'), same(moved));
+    await engine.composite.engine.done();
+    expect(keptSince(before), picture, reason: 'one picture');
+    store.letGo('b');
+    await engine.composite.engine.done();
+    expect(keptSince(before), 0, reason: 'none kept that no key answers with');
+  });
+
   test('🚨a patch composes the frame where it changed, and moves the picture '
       'to its key', () async {
     final store = storeOf();
@@ -408,9 +430,12 @@ void main() {
           store.patch(from: 'a', to: 'b', rect: rect, frame: frame),
       'patchThrough': (store, frame) async =>
           await store.patchThrough(
-            into: () => (from: 'a', to: 'b'),
-            rect: rect,
-            frame: frame,
+            into: () => (
+              from: 'a',
+              to: 'b',
+              frame: frame,
+              rect: rect,
+            ),
           ) ==
           'b',
     };
@@ -553,11 +578,14 @@ void main() {
 
       expect(
         await store.patchThrough(
-          into: () => (from: 'a', to: 'b'),
-          rect: rect,
-          frame: frameOfRows([
-            runOf(key, drew, told),
-          ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+          into: () => (
+            from: 'a',
+            to: 'b',
+            frame: frameOfRows([
+              runOf(key, drew, told),
+            ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+            rect: rect,
+          ),
         ),
         'b',
       );
@@ -606,14 +634,17 @@ void main() {
       heard.clear();
       expect(
         await store.patchThrough(
-          into: () => (from: 'a', to: 'b'),
-          rect: rect,
-          frame: frameOfRows(
-            rows,
-            (at) => surfaceOf(
-              at,
-              cel(5, marked: (-20, 10, 40, 50), over: const [-1, 0]),
+          into: () => (
+            from: 'a',
+            to: 'b',
+            frame: frameOfRows(
+              rows,
+              (at) => surfaceOf(
+                at,
+                cel(5, marked: (-20, 10, 40, 50), over: const [-1, 0]),
+              ),
             ),
+            rect: rect,
           ),
         ),
         'b',
@@ -654,11 +685,14 @@ void main() {
       final patched = GpuScreen.debugMade;
       expect(
         await store.patchThrough(
-          into: () => (from: 'a', to: 'b'),
-          rect: rect,
-          frame: frameOfRows([
-            runOf(key, runner, told),
-          ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+          into: () => (
+            from: 'a',
+            to: 'b',
+            frame: frameOfRows([
+              runOf(key, runner, told),
+            ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+            rect: rect,
+          ),
         ),
         'b',
       );
@@ -691,12 +725,15 @@ void main() {
             expect(store.move(from: 'a', to: 'c'), isTrue);
             from = 'c';
           }
-          return (from: from, to: 'b');
+          return (
+            from: from,
+            to: 'b',
+            frame: frameOfRows([
+              runOf(key, runner, told),
+            ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+            rect: rect,
+          );
         },
-        rect: rect,
-        frame: frameOfRows([
-          runOf(key, runner, told),
-        ], (_) => cel(5, marked: (-20, 10, 40, 50))),
       );
       expect(rounds, 2, reason: '⛔premise: a round met the step, one ran it');
       expect(went, 'b');

@@ -168,24 +168,30 @@ final class LineBoxPass extends ShadedPass {
 /// light.wgsl): in [linear] light or as the picture is stored, and every
 /// pixel brighter than [threshold] (0…1) boosted by [gain] times how far
 /// past it it is, the boost [saturation] (0…1) its own colour and the rest
-/// white.
+/// white — and what comes out brighter than white [preserves] (0…1) of its
+/// colour, the rest of it white.
 typedef LensLight = ({
   double gain,
   double threshold,
   double saturation,
   bool linear,
+  double preserves,
 });
 
 /// A camera lens blur's Iris Properties, as Adobe's help names them (read
 /// 2026-10-28): its Shape's [sides], its [roundness] (0…1), its [aspect] —
 /// how wide it is to how tall — its [rotation], clockwise in radians, and
-/// its Diffraction [fringe] (0…500).
+/// its Diffraction [fringe] (0…500). And two of the app's own: how soft its
+/// edge is ([softness], 0…1), and how big each colour's circle is of its own
+/// ([colours], [irisColoursOf]).
 typedef IrisProperties = ({
   int sides,
   double roundness,
   double aspect,
   double rotation,
   double fringe,
+  double softness,
+  (double, double, double) colours,
 });
 
 /// What of a blur map's pixel a camera lens blur reads — AE's Channel:
@@ -216,7 +222,8 @@ typedef IrisMap = ({IrisMapChannel channel, double focal, bool inverts});
 /// engine's iris_table.wgsl), and all it is laid of: its [radius], its iris's
 /// shape — [sides], [roundness], [aspect], [rotation] — and where it reads
 /// a blur map its [levels]: the map's focal distance and whether it
-/// inverts. Its fringe, paper, light and the map's channel are the gather's.
+/// inverts. Its fringe, softness, colours, paper, light and the map's
+/// channel are the gather's.
 typedef IrisRows = ({
   double radius,
   int sides,
@@ -247,6 +254,33 @@ irisTurnsOf({required int sides, required double rotation}) {
     side: turn(2 * halfSide),
   );
 }
+
+/// How big red's, green's and blue's circles are, of an iris that parts them
+/// by [aberration] (0…1) for an edge of [edge], a colour's word: as large as
+/// it what the colour has the most of, and at all of it three tenths smaller
+/// what it has none of. White, a grey and black are an edge of no colour.
+///
+/// 📐A lens bends each colour as its glass does, so a point out of focus is
+/// a circle of another size in each: longitudinal chromatic aberration, a
+/// rim of the colour whose circle is the largest (Hecht, Optics, §6.3.2).
+/// None is larger than the blur's radius, so what a lens reads is what it
+/// read.
+///
+/// ↩️Red's was the largest past 0 and blue's below it, and no lens had a
+/// green one (till 2026-12-31).
+(double, double, double) irisColoursOf({
+  required double aberration,
+  required int edge,
+}) {
+  final parts = [edge >> 16 & 0xFF, edge >> 8 & 0xFF, edge & 0xFF];
+  final most = parts.reduce(math.max);
+  double big(int part) =>
+      most == 0 ? 1 : 1 - aberration * _mostApart * (1 - part / most);
+  return (big(parts[0]), big(parts[1]), big(parts[2]));
+}
+
+/// How much smaller than the largest a colour's circle is at the most.
+const double _mostApart = 0.3;
 
 /// The paper a blur keeps to, on whole pixels, and what it reads past it —
 /// any [BlurEdge] but Black, which keeps to none.

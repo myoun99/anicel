@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import '../core/alike_maths.dart';
-import '../core/point_bounds.dart';
 import '../models/canvas_point.dart';
 import '../models/corner_roundness.dart';
 import '../models/pasteboard_bounds.dart';
@@ -305,13 +304,12 @@ class CanvasSelectionShape {
   /// selection may reach (I-23, 유저 2026-09-30: 「페이스트보드 밖도
   /// 선택가능하네? 해당부분 안으로만 가능하게 구조적으로 변경하면서 작업」).
   ///
-  /// Sutherland–Hodgman: the outline is cut by each side of the wall in
-  /// turn — ONE half-plane pass ([_cutBy]), asked of four sides. A point ON
-  /// the wall is inside, and a crossing lands exactly on the wall line
-  /// rather than a rounding error off it, so cutting again finds nothing to
-  /// do. What the cut adds along the wall is a run ON the wall line, where
-  /// no pixel centre lies, so the even-odd fill of the result is the old
-  /// fill inside the wall — a lasso that crosses itself included.
+  /// Sutherland–Hodgman ([OutlineAtAWall]). A point ON the wall is inside,
+  /// and a crossing lands exactly on the wall line rather than a rounding
+  /// error off it, so cutting again finds nothing to do. What the cut adds
+  /// along the wall is a run ON the wall line, where no pixel centre lies,
+  /// so the even-odd fill of the result is the old fill inside the wall — a
+  /// lasso that crosses itself included.
   ///
   /// This shape itself when every point is already inside; null when too
   /// little is left to enclose anything.
@@ -320,20 +318,10 @@ class CanvasSelectionShape {
     if (points.every((point) => sides.every((side) => _keeps(side, point)))) {
       return this;
     }
-    var kept = points;
-    for (final side in sides) {
-      kept = _cutBy(side, kept);
-      if (kept.length < 3) {
-        return null;
-      }
-    }
-    final box = pointsBounds([
-      for (final point in kept) ui.Offset(point.x, point.y),
-    ]);
-    if (box.width <= 0 || box.height <= 0) {
-      return null;
-    }
-    return CanvasSelectionShape(kept);
+    final cut = OutlineAtAWall(wall);
+    points.forEach(cut.add);
+    final back = cut.wayBack();
+    return back == null ? null : CanvasSelectionShape([...cut.kept, ...back]);
   }
 
   /// Value equality (R28-S: the composite region compares step by step,
@@ -379,21 +367,108 @@ double _across(_WallSide side, CanvasPoint point) =>
 bool _keeps(_WallSide side, CanvasPoint point) =>
     side.sign * (_across(side, point) - side.bound) <= 0;
 
-/// Sutherland–Hodgman's one pass: [points] cut by [side].
-List<CanvasPoint> _cutBy(_WallSide side, List<CanvasPoint> points) {
-  final kept = <CanvasPoint>[];
-  var previous = points.last;
-  for (final current in points) {
-    final inside = _keeps(side, current);
-    if (inside != _keeps(side, previous)) {
-      kept.add(_crossing(side, previous, current));
+/// AN OUTLINE CUT AT A WALL AS IT GROWS: the closed outline of the points
+/// added so far, cut — [kept], and [wayBack] from the last of them.
+///
+/// Sutherland–Hodgman as a stream. Each side of the wall is one half-plane
+/// pass, and a pass reads its outline an edge at a time; so each hands the
+/// next what it keeps of an edge as the edge comes ([_through]), and a point
+/// added costs what one point costs, however long the outline is. The one
+/// edge that is not there for good is the last — back to where the outline
+/// began — and it is walked apart.
+///
+/// ↩️Each pass was a list walked whole ([CanvasSelectionShape.clippedTo]),
+/// so a lasso was cut from its first point again at every point it grew by
+/// (card an-outline-drawn-by-hand-keeps-up-with-the-cursor, 2026-12-31).
+final class OutlineAtAWall {
+  OutlineAtAWall(ui.Rect wall)
+    : _passes = [for (final side in _sidesOf(wall)) _WallPass(side)];
+
+  final List<_WallPass> _passes;
+
+  /// What the wall keeps of the points added so far, grown in place.
+  final List<CanvasPoint> kept = [];
+
+  /// The box round the first [_boxed] of [kept].
+  ui.Rect? _box;
+  int _boxed = 0;
+
+  void add(CanvasPoint point) {
+    _through(_passes, 0, point, kept);
+    for (; _boxed < kept.length; _boxed += 1) {
+      _box = _boxWith(_box, kept[_boxed]);
+    }
+  }
+
+  static ui.Rect _boxWith(ui.Rect? box, CanvasPoint point) {
+    final at = ui.Offset(point.x, point.y) & ui.Size.zero;
+    return box?.expandToInclude(at) ?? at;
+  }
+
+  /// What the wall keeps of the way from the last point back to the first —
+  /// null where all it keeps encloses nothing: a point, or a run along one
+  /// side of the wall. [kept] is as it was: the next point added goes on
+  /// from the last.
+  List<CanvasPoint>? wayBack() {
+    final back = _cutBack();
+    final box = back.fold(_box, _boxWith);
+    return box == null || box.width <= 0 || box.height <= 0 ? null : back;
+  }
+
+  List<CanvasPoint> _cutBack() {
+    final passes = [for (final pass in _passes) pass.asItStands()];
+    final out = <CanvasPoint>[];
+    for (var at = 0; at < passes.length; at += 1) {
+      final _WallPass(:side, :first, :last) = passes[at];
+      // What a pass handed nothing, no pass after it was handed either.
+      if (first == null || last == null) {
+        break;
+      }
+      if (_keeps(side, last) != _keeps(side, first)) {
+        _through(passes, at + 1, _crossing(side, last, first), out);
+      }
+    }
+    return out;
+  }
+
+  /// [point], the next of the outline pass [at] reads: what the pass keeps
+  /// of the edge to it goes on to the pass after, and past the last into
+  /// [out].
+  static void _through(
+    List<_WallPass> passes,
+    int at,
+    CanvasPoint point,
+    List<CanvasPoint> out,
+  ) {
+    if (at == passes.length) {
+      out.add(point);
+      return;
+    }
+    final pass = passes[at];
+    final last = pass.last;
+    final inside = _keeps(pass.side, point);
+    if (last != null && inside != _keeps(pass.side, last)) {
+      _through(passes, at + 1, _crossing(pass.side, last, point), out);
     }
     if (inside) {
-      kept.add(current);
+      _through(passes, at + 1, point, out);
     }
-    previous = current;
+    pass
+      ..first ??= point
+      ..last = point;
   }
-  return kept;
+}
+
+/// One side's pass over the outline handed it: where that began, and how
+/// far it has come.
+final class _WallPass {
+  _WallPass(this.side, [this.first, this.last]);
+
+  final _WallSide side;
+  CanvasPoint? first;
+  CanvasPoint? last;
+
+  _WallPass asItStands() => _WallPass(side, first, last);
 }
 
 /// Where the edge [a]–[b] meets [side]'s line — ON it: the coordinate

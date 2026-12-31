@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
@@ -156,7 +157,10 @@ void main() {
     final asset = s.mediaPool.mediaAssets.single;
     expect((asset.kind, asset.frameCount), (MediaAssetKind.video, 24));
     expect(
-      s.renderCaches.brushSurfaceForLayerFrame(layer, layer.frames.single),
+      s.renderCaches.brushSurfaceOf(
+        layer,
+        PictureId.first(layer.frames.single.id),
+      ),
       isNull,
       reason:
           'a reference keeps no pixels — its pictures are decoded where '

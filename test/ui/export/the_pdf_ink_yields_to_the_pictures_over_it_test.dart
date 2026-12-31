@@ -10,6 +10,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/sheet_marks.dart';
 import 'package:anicel/src/models/sheet_paint_layer.dart';
+import 'package:anicel/src/services/pdf/pdf_pressed_image.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
 import 'package:anicel/src/ui/export/conte_pdf_writer.dart';
 import 'package:anicel/src/ui/sheet_painting.dart';
@@ -46,10 +47,10 @@ void main() {
     final m = page.metrics;
     final width = (m.bodyWidth * m.paperScale).ceil();
     final height = (m.bodyHeight * m.paperScale).ceil();
-    final ink = ContePdfPicture(
-      pixels: Uint8List(width * height * 4),
-      width: width,
-      height: height,
+    final ink = PressedPicture.ofStraight(
+      Uint8List(width * height * 4),
+      width,
+      height,
     );
     // A canvas turned under the camera: its sides cut across the slot's
     // corners, an outline nothing else on the page draws.

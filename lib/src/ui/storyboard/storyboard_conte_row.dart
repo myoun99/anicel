@@ -983,9 +983,14 @@ class _StoryboardPanelEdges extends StatelessWidget {
   /// [panelIndex] is the panel's CUT-LOCAL ordinal: a leading grip is the
   /// same verb whatever the ordinal — the cut's lead edge, with this panel
   /// the one that gives up the commas — and the ordinal is what tells the
-  /// session WHICH panel that is. An inner trailing edge comma-resizes its
-  /// panel's block ([_commaBlockKeyOf]); the last one is the cut's own
-  /// length, and goes through the cut-edge begin.
+  /// session WHICH panel that is. A trailing edge comma-resizes its panel's
+  /// block ([_commaBlockKeyOf]), the last one's too.
+  ///
+  /// ↩️The last one's began as the cut's own end. A panel's length and its
+  /// cut's are two (F-756, 유저 2026-12-30: 「패널길이변경은 지금처럼, 컷길이
+  /// 변경은 … 마지막패널부터」): the cut's end is its block's grip on the V
+  /// row, and here it took frames from the panels before — and, on a panel of
+  /// the selection, left the rest of it as they were (F-629).
   ///
   /// R10 R4: no impersonation. A grip reports the edge it IS, and the rule
   /// that decides what moves lives one layer down, in the session — which
@@ -1001,7 +1006,7 @@ class _StoryboardPanelEdges extends StatelessWidget {
   }
 
   /// The CUT-LOCAL timeline key of the block the panel at [panelIndex] of
-  /// [cut] is, or null on the cut's last panel. Read off the row: the
+  /// [cut] is, or null where it is none of the row's. Read off the row: the
   /// coverage cell cannot answer it — the first cell's startIndex is
   /// clamped to 0 whatever its key says.
   int? _commaBlockKeyOf(Cut cut, int panelIndex) {
@@ -1009,10 +1014,7 @@ class _StoryboardPanelEdges extends StatelessWidget {
       timeline: storyboardLayerForCut(cut)?.timeline,
       cutDuration: cut.duration,
     );
-    return panelIndex == contePanelsOf(cut).length - 1 ||
-            panelIndex >= keys.length
-        ? null
-        : keys[panelIndex];
+    return panelIndex >= keys.length ? null : keys[panelIndex];
   }
 
   /// The blocks of [entry]'s row at this seat — its own stored ones, as the

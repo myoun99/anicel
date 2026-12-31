@@ -11,7 +11,7 @@ import 'package:anicel/src/services/canvas_segment_clipper.dart';
 void main() {
   const clipper = CanvasSegmentClipper();
   const size = CanvasSize(width: 100, height: 80);
-  final wall = size.pasteboardAt(PasteboardReach.whole);
+  final wall = size.pasteboardAt(PasteboardReach.whole).region;
   // Pasteboard (3×3, H2 유저 확정 2026-08-22): x ∈ [-100, 200),
   // y ∈ [-80, 160). It was 5×5 — the wall moved in, so every figure
   // below moved with it.

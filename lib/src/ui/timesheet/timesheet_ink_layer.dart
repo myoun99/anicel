@@ -10,9 +10,12 @@ import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
 import '../canvas/viewport_canvas_transform.dart' show canvasRectShown;
+import '../effective_device_pixel_ratio.dart';
+import '../playback/frame_picture_view.dart' show LiveCelScreen;
 import '../session/sheet_photo_hold.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet/sheet_ink_layer.dart';
+import '../sheet/sheet_windows.dart';
 import 'timesheet_document_painter.dart';
 import 'timesheet_ink_controller.dart';
 
@@ -41,19 +44,17 @@ List<SheetInkWindow> timesheetInkWindows({
     ),
 ];
 
-/// The windows of the pages a [box] of the panel shows through [viewport]
-/// — the pages off it keep their ink on their surfaces, with no window to
-/// draw through or show it by: every page's would be a brush view and a
-/// screen each.
+/// The windows of the pages [shown] of the paper lies on — the pages off it
+/// keep their ink on their surfaces, with no window to draw through or show
+/// it by: every page's would be a brush view and a screen each.
 List<SheetInkWindow> timesheetInkWindowsOn({
   required TimesheetDocumentLayout layout,
   required CutId cutId,
-  required CanvasViewport viewport,
-  required Size box,
+  required Rect shown,
 }) => timesheetInkWindows(
   layout: layout,
   cutId: cutId,
-  pages: layout.pageStack.pagesMeeting(canvasRectShown(viewport, box)),
+  pages: layout.pageStack.pagesMeeting(shown),
 );
 
 /// The sheet's ink as it shows, the brush on or off ([SheetInkScreens]):
@@ -93,8 +94,12 @@ class TimesheetInkScreens extends StatelessWidget {
       windows: timesheetInkWindowsOn(
         layout: layout,
         cutId: cutId,
-        viewport: views.live,
-        box: box.biggest,
+        // As far past the panel's edge as a screen is up: a page laid only
+        // once it is seen brings its ink up a frame after it.
+        shown: canvasRectShown(views.live, box.biggest).inflate(
+          LiveCelScreen.spares(EffectiveDevicePixelRatio.of(context)) /
+              views.live.zoom,
+        ),
       ),
       keyPrefix: 'timesheet',
       views: views,
@@ -167,8 +172,7 @@ class TimesheetInkLayer extends StatelessWidget {
     final windows = timesheetInkWindowsOn(
       layout: layout,
       cutId: cutId,
-      viewport: viewport,
-      box: box,
+      shown: canvasRectShown(viewport, box),
     );
     return SheetInkLayer(
       windows: windows,

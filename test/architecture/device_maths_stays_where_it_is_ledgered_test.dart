@@ -88,6 +88,7 @@ const _callsTheDevices = <String, (int, String)>{
   'lib/src/models/camera_work_marks.dart': (5, _notYetAlike),
   'lib/src/models/cut_content_translation.dart': (1, _notYetAlike),
   'lib/src/models/drawing_guide.dart': (3, _notYetAlike),
+  'lib/src/models/guide_transform.dart': (5, _notYetAlike),
   'lib/src/services/bezier_laying.dart': (2, _notYetAlike),
   'lib/src/services/brush_dab_dirty_region.dart': (2, _notYetAlike),
   'lib/src/services/brush_dab_share.dart': (1, _notYetAlike),
@@ -101,7 +102,7 @@ const _callsTheDevices = <String, (int, String)>{
     'whole numbers to whole powers — Dart\'s int pow, exact on every '
         'device (the taps of a line blur\'s passes)',
   ),
-  'lib/src/services/guide_geometry.dart': (9, _notYetAlike),
+  'lib/src/services/guide_geometry.dart': (4, _notYetAlike),
   'lib/src/services/import/clip_lettering.dart': (3, _notYetAlike),
   'lib/src/services/import/clip_placement.dart': (4, _notYetAlike),
   'lib/src/services/input/pen_lean.dart': (4, _aHand),

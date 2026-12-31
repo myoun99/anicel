@@ -515,7 +515,7 @@ class _BrushEditFill implements GradientRangeHold {
   /// function, run now), shows them as the overlay's pre-blended tiles — a
   /// coordinate's picture, exact at every level — and commits them after
   /// the tap frame through the same landing a stroke takes at pen-up
-  /// ([_BrushEditStroke.landPromoted]): the pictures hand over, nothing
+  /// ([StrokeOnACel.landPromoted]): the pictures hand over, nothing
   /// is decoded twice, nothing settles.
   void _handleFillDabs(List<BrushDab> rawDabs) {
     final blend = _state.widget.inputSettings().blendMode;
@@ -589,14 +589,14 @@ class _BrushEditFill implements GradientRangeHold {
 
   /// Lands [tiles], the result of [dabs] on [base] that the overlay shows,
   /// through the landing a stroke takes at pen-up
-  /// ([_BrushEditStroke.landPromoted]): the pictures hand over and the
+  /// ([StrokeOnACel.landPromoted]): the pictures hand over and the
   /// commit installs these very tiles.
   void landResult({
     required List<PromotedStrokeTile> tiles,
     required List<BrushDab> dabs,
     required BrushBlendMode blend,
     required BitmapSurface base,
-  }) => _state._stroke.landPromoted(
+  }) => _state._onTheCel.landPromoted(
     tiles,
     resultCommit(tiles: tiles, dabs: dabs, blend: blend, base: base),
   );

@@ -147,11 +147,11 @@ void main() {
     );
   }
 
-  LiveRows aPenInHand() => (
+  LiveRows aPenInHand(String cut) => (
     activeSurfacePainter: BitmapSurfacePainter(
       surface: BitmapSurface(canvasSize: refusedCanvas, tileSize: tileSize),
       showTransparentBackground: false,
-      lineage: 'a-refused-frame',
+      lineage: celOf(cut, 'pen').cel,
     ),
     floatOverlay: null,
     liftedRows: const {},
@@ -194,7 +194,10 @@ void main() {
     ('a canvas a pen draws on', true),
     ('a canvas nothing is drawn live on', false),
   ]) {
-    final live = penOn ? aPenInHand() : null;
+    final pens = {
+      if (penOn)
+        for (final cut in cuts.keys) cut: aPenInHand(cut),
+    };
 
     Widget standing(
       StackRun run,
@@ -211,7 +214,7 @@ void main() {
         nodes: treeOf(cut, frame, penOn: penOn),
         viewport: CanvasViewport(),
         landing: PictureLanding.fitted,
-        live: live,
+        live: pens[cut],
         laysWhatItMisses: true,
         wholeFrames: false,
       ),

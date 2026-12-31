@@ -13,6 +13,7 @@ import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/ui/camera/camera_frame_overlay.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
+import 'package:anicel/src/ui/canvas/outline_in_hand.dart';
 import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_ruler_painter.dart';
@@ -53,7 +54,10 @@ SelectionAntsPainter _ants(
   viewport: CanvasViewport(),
   committed: null,
   screenOffset: Offset.zero,
-  marqueeShapes: shapes,
+  outlines: [
+    for (final shape in shapes)
+      OutlineInHand.of(shape, const Rect.fromLTWH(-100, -100, 300, 300))!,
+  ],
   openTrails: trails,
 );
 
@@ -179,7 +183,6 @@ void main() {
         viewport: CanvasViewport(),
         committed: null,
         screenOffset: Offset.zero,
-        marqueeShapes: const [],
         openTrails: const [],
         transformChrome: const (
           box: <Offset>[],

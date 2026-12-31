@@ -27,7 +27,7 @@ class UnlinkLayerCommand extends LinkRegistrySnapshotCommand {
   /// Any member of the group to unlink (resolves to its base).
   final LayerId sourceLayerId;
 
-  /// The cels forked at execute — undo empties exactly these.
+  /// The cels forked at execute.
   final LinkPartCopies _copies;
 
   @override
@@ -84,9 +84,6 @@ class UnlinkLayerCommand extends LinkRegistrySnapshotCommand {
     markExecuted();
   }
 
-  /// Remove the forked cels FIRST (keys still self-resolving), then
-  /// restore the registry — reads flow back to the canonical cels. The
-  /// template fixes that order (see [LinkRegistrySnapshotCommand.undo]).
   @override
   void undoBeforeRegistry() => _copies.takeBack();
 }

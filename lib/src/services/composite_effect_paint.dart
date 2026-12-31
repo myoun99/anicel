@@ -25,6 +25,7 @@ import '../core/grey_tone.dart';
 import '../core/halftone.dart';
 import '../core/grain.dart';
 import '../core/hls_change.dart';
+import '../core/ink_fade.dart';
 import '../core/laid_pattern.dart';
 import '../core/let_go.dart' show Pinning;
 import '../core/light_band.dart';
@@ -1867,6 +1868,11 @@ abstract class ChainDraw {
   /// each one way.
   ui.Rect takes(ui.Rect shows) => past(shows);
 
+  /// How far the ink of what it makes lies, of a picture whose own lies as
+  /// [handed] says — null where that is all it says: [past] whatever has
+  /// been drawn.
+  InkFade? inkOf(InkFade handed) => null;
+
   /// Whether it may draw where nothing drawn takes it, all over its
   /// picture: it shows what is clear, reads the paper's edge again past the
   /// paper, or runs apart.
@@ -1933,6 +1939,9 @@ final class PaintedTables extends PaintedByPixel {
 
   @override
   bool get drawsAnywhere => tables.showsTheClear;
+
+  @override
+  InkFade inkOf(InkFade handed) => handed.cut(tables.clearUpTo);
 
   @override
   WidePixel through(WidePixel pixel, PixelOfPaper on) =>
@@ -2079,6 +2088,10 @@ final class GaussianBlur extends WayBlur {
 
   @override
   (int, int) get wholeReach => (reachX.ceil(), reachY.ceil());
+
+  @override
+  InkFade inkOf(InkFade handed) =>
+      handed.blurred((sigmaX, sigmaY), wholeReach);
 
   /// How much a pixel [far] pixels off across counts beside the middle one:
   /// what the eyedropper lays round its one pixel itself
@@ -2705,6 +2718,13 @@ final class PaintedRound extends PaintedEffect {
     horizontal: law.right.toDouble(),
     vertical: law.down.toDouble(),
   ).inflateRect(drawn);
+
+  @override
+  InkFade? inkOf(InkFade handed) => switch (law.grows) {
+    true => handed.grown((law.right, law.down)),
+    false => handed.shrunk((law.surely, law.surely)),
+    null => null,
+  };
 }
 
 /// How much stays of a picture, a pixel at a time — what is put, or how much
@@ -3244,12 +3264,18 @@ _PaintPart _cameraLensBlurPart(ResolvedLayerEffect effect, ui.Rect? paper) {
                 aspect: effect.parameter('irisAspectRatio'),
                 rotation: effect.parameter('irisRotation') * math.pi / 180,
                 fringe: effect.parameter('irisDiffractionFringe'),
+                softness: effect.parameter('irisSoftness') / 100,
+                colours: irisColoursOf(
+                  aberration: effect.parameter('irisAberration') / 100,
+                  edge: effect.color('irisEdgeColor'),
+                ),
               ),
               light: (
                 gain: effect.parameter('highlightGain'),
                 threshold: effect.parameter('highlightThreshold') / 255,
                 saturation: effect.parameter('highlightSaturation') / 100,
                 linear: effect.flag('useLinearWorkingSpace'),
+                preserves: effect.parameter('highlightPreserve') / 100,
               ),
             ),
             paper: edge.keepsToThePaper
@@ -3690,8 +3716,26 @@ class CompositeEffectPlan {
   /// Where what the chain makes of a picture lies, of all that [stands] for:
   /// where it takes the [ink] drawn there, and anywhere where a draw of it
   /// may draw there ([ChainDraw.drawsAnywhere]).
-  ui.Rect inkPast(ui.Rect ink, {required ui.Rect stands}) =>
-      _drawsAnywhere ? stands : past(ink);
+  ui.Rect inkPast(ui.Rect ink, {required ui.Rect stands}) => _drawsAnywhere
+      ? stands
+      : ink.isEmpty
+      ? ink
+      : _inkFrom(ink).last;
+
+  /// Where the ink of what each of its draws is handed lies, where [ink] is
+  /// the first's, and of what the last makes.
+  List<ui.Rect> _inkFrom(ui.Rect ink) {
+    final drawn = [ink];
+    var lies = InkFade.within(ink);
+    // What a draw lays with an earlier picture may lie where either does.
+    var all = ink;
+    for (final draw in _draws) {
+      lies = draw.inkOf(lies) ?? InkFade.within(draw.past(all));
+      drawn.add(lies.any);
+      all = boxRound(all, lies.any);
+    }
+    return drawn;
+  }
 
   bool get _drawsAnywhere => _draws.any((draw) => draw.drawsAnywhere);
 
@@ -3723,10 +3767,7 @@ class CompositeEffectPlan {
     if (handed.isEmpty) {
       return ui.Rect.zero;
     }
-    final drawn = [handed];
-    for (final draw in _draws) {
-      drawn.add(draw.past(drawn.last));
-    }
+    final drawn = _inkFrom(handed);
     var over = drawn.last.intersect(shows);
     if (over.isEmpty) {
       return ui.Rect.zero;

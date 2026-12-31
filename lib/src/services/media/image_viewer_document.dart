@@ -3,10 +3,12 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import '../../core/on_a_worker.dart';
+import '../../core/turns.dart';
 import '../../models/canvas_size.dart';
 import '../photoshop/psd_image.dart' show readPsdComposite;
 import '../photoshop/psd_reader.dart'
     show looksLikePsdBytes, psdHeaderLength, readPsdCanvasSize;
+import 'codec_walk.dart';
 import 'media_byte_source.dart';
 import 'package_picture.dart';
 import 'straight_rgba_document.dart';
@@ -50,7 +52,7 @@ final class ImageViewerDocument implements ViewerDocument {
   /// 🚨A PHOTOSHOP DOCUMENT IS ASKED FOR FIRST, and opens as its composite
   /// ([StraightRgbaDocument.readPsd]): no platform codec reads one, and
   /// every image entry point asks ([readPsdComposite]'s note). 🪦The viewer
-  /// read its images through `decodeImageFrames`, which asks, until this
+  /// read its images through the import's reader, which asks, until this
   /// document replaced it (#1364, 2026-08-29) without asking — from then on
   /// the viewer's own picker offered a `.psd` the viewer could not open, and
   /// a PSD from the pool stamped nothing onto an envelope (found 2026-09-30,
@@ -209,7 +211,7 @@ final class ImageViewerDocument implements ViewerDocument {
   /// the file's head: nothing is decoded to count them.
   ///
   /// ⛔ONE count: the import's still-or-animation question
-  /// (`decodeImageFrames`) asks it here too.
+  /// (`openImageFrames`) asks it here too.
   static Future<int> picturesIn(ui.ImageDescriptor descriptor) async {
     final counting = await descriptor.instantiateCodec(
       targetWidth: 1,
@@ -320,28 +322,37 @@ final class ImageViewerDocument implements ViewerDocument {
   @override
   bool get drawnAtAnySize => false;
 
+  /// Where an animation's pages have been read to ([renderPage]).
+  late final _walk = CodecWalk(_descriptor);
+
+  /// An animation's pages are read one at a time, in the order asked for
+  /// ([CodecWalk]).
+  final _reading = Turns(1);
+
+  /// ⚠️An animated codec only walks FORWARD, so reaching frame N means
+  /// decoding the ones before it — once: the next page is read on from there
+  /// ([CodecWalk]), so a run that plays pays one frame a page. One before it
+  /// is read from the first. ↩️Each page was, till 2026-12-30, and a long GIF
+  /// played slower the further it went.
+  ///
+  /// ⚠️Its pages are of the file's own size, whatever is asked for: the
+  /// engine scales a still as it decodes it, and no animation (🔬2026-12-30,
+  /// a GIF of 6×4 asked for at 3×2 and at 12×8).
   @override
   Future<ui.Image> renderPage(
     int pageIndex, {
     required int width,
     required int height,
   }) async {
+    if (_frameCount > 1) {
+      return _reading.run(() async => (await _walk.at(pageIndex)).image);
+    }
     final codec = await _descriptor.instantiateCodec(
       targetWidth: width,
       targetHeight: height,
     );
     try {
-      // ⚠️An animated codec only walks FORWARD, so reaching frame N means
-      // decoding the ones before it. That is the cost of not holding them
-      // all, and it is paid only by animations — a still image is one
-      // step. The viewer's page cache keeps the walk from repeating while
-      // the user reads one frame.
-      var frame = await codec.getNextFrame();
-      for (var i = 0; i < pageIndex; i += 1) {
-        frame.image.dispose();
-        frame = await codec.getNextFrame();
-      }
-      return frame.image;
+      return (await engineFrameOf(codec)).image;
     } finally {
       codec.dispose();
     }
@@ -357,5 +368,8 @@ final class ImageViewerDocument implements ViewerDocument {
   ) => readRegionByRenderingPage(this, pageIndex, box);
 
   @override
-  Future<void> dispose() async => _descriptor.dispose();
+  Future<void> dispose() => _reading.run(() async {
+    _walk.dispose();
+    _descriptor.dispose();
+  });
 }

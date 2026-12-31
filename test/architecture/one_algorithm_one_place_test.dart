@@ -1744,8 +1744,25 @@ final _bodies = cloneBodies('lib');
 ///
 /// 175 → 174 (2026-12-30, a-letter-says-how-a-row-goes-on): a third body
 /// wrote one line of small quiet words, and the three are one `quietLine`.
+///
+/// 174 → 173 (2026-12-31, a-cels-layers-are-in-the-panel). 🔬
+/// `near_clones.dart --top 400` on the lane over its base (`d0d52bcb1d`):
+/// one gone, none added — `_layBlockPictures | layBakedPictures`: a merge
+/// of blocks says of each cel which layers it is drawn with, and the two
+/// are no longer alike enough to count. Nothing was shared for it.
+///
+/// 173 → 172 (2026-12-31, what-is-laid-over-comes-back). 🔬
+/// `near_clones.dart --top 400` on the lane over its base (`a3e73f3433`):
+/// one gone, none added — `CutVerbs.convertToLinkedCutPreview |
+/// convertActiveCutToLinkedAhead`: the window says what is replaced from
+/// the pictures it has to read, which the way ahead of it does not.
+///
+/// 172 → 171 (2026-12-31, a-lasso-grows-by-its-end). 🔬
+/// `near_clones.dart --top 400` on the lane over its base (`ada0806092`):
+/// one gone, none added — `_checkerShader | _checkerPaint`: the ants' tile
+/// is the third repeated so, and the three are one `RepeatedTile`.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 174;
+  const ceiling = 171;
 
   test(
     'near-miss copies across bodies do not grow past their count',

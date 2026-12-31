@@ -43,9 +43,9 @@ use crate::kernels::composite::abi::{
 use crate::kernels::composite::tests::rig as composite_rig;
 use crate::kernels::composite::{Composited, Lent, TILE_TEXELS};
 use crate::kernels::export::abi::{
-    gpu_engine_export_blank, gpu_engine_export_cover, gpu_engine_export_cover_free, gpu_engine_export_free,
-    gpu_engine_export_new, gpu_engine_export_shot, gpu_engine_export_shown_opaque,
-    gpu_engine_export_shown_free, gpu_engine_readout_free,
+    gpu_engine_export_cover, gpu_engine_export_cover_free, gpu_engine_export_free, gpu_engine_export_new,
+    gpu_engine_export_shot, gpu_engine_export_shown_free, gpu_engine_export_shown_opaque,
+    gpu_engine_export_stack, gpu_engine_readout_free,
 };
 use crate::kernels::effects::blur::{Hands, TileRect};
 use crate::kernels::fill::{gpu_engine_fill_free, gpu_engine_fill_new};
@@ -241,8 +241,10 @@ fn frees() -> [(&'static str, fn(&'static str)); 48] {
         ("gpu_engine_readout_free", |name| {
             // SAFETY: the engine is live.
             let export = unsafe { gpu_engine_export_new(first_engine()) };
-            // SAFETY: both are live, made on the engine.
-            let frame = unsafe { gpu_engine_export_blank(export, first_engine(), 1, 1, 0) };
+            // SAFETY: both are live, made on the engine, and it lays none.
+            let frame = unsafe {
+                gpu_engine_export_stack(export, first_engine(), 1, 1, 0, std::ptr::null(), std::ptr::null(), 0)
+            };
             // SAFETY: all are live, made on the engine.
             let made = unsafe { gpu_engine_export_shown_opaque(export, first_engine(), frame, 1, 1) };
             gives_back_unwaited(name, made, gpu_engine_readout_free);

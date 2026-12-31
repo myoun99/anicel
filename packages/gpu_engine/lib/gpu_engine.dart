@@ -675,7 +675,7 @@ class GpuEngine {
   /// [GpuScreen.compose], [GpuScreen.composeOver] — or a move, which keeps
   /// a buffer as they do ([GpuComposite.move]), or a stack shown with a
   /// buffer opened ([GpuScreen.showStack]), or a frame of an export: shot
-  /// ([surfaceOfAShot]), made ([GpuExport.blank], [GpuExport.shot]),
+  /// ([surfaceOfAShot]), made ([GpuExport.stack], [GpuExport.shot]),
   /// converted, read back
   /// ([GpuReadout.mapping]) — each takes a buffer kept: a hand is at work,
   /// and rests once none is for [restsAfter]. The engine takes the rest
@@ -3844,9 +3844,13 @@ typedef GpuLinePass = ({
 /// (rust/src/kernels/effects/blur/lens.rs): an iris of `sides`, its
 /// `roundness` (0 to 1) and `aspect`, its rotation's, half a side's and a
 /// whole side's turns as cosine and sine; the `radius` and the `fringe` (0
-/// to 500); the light's `gain`, `threshold` and `saturation`, `linear` or
-/// not; and the `paper` it keeps to, if any, and what it reads past it —
-/// an edge but [GpuEdge.black], which keeps to none.
+/// to 500); how soft its circle's edge is (`softness`, 0 to 1) and how big
+/// red's, green's and blue's circles are of it (`colours`, past 0 to 1); the
+/// light's
+/// `gain`, `threshold` and `saturation`, `linear` or not, and how much of
+/// its colour what is brighter than white keeps (`preserves`, 0 to 1); and
+/// the `paper` it keeps to, if any, and what it reads past it — an edge but
+/// [GpuEdge.black], which keeps to none.
 typedef GpuLens = ({
   int sides,
   double roundness,
@@ -3856,16 +3860,20 @@ typedef GpuLens = ({
   (double, double) side,
   double radius,
   double fringe,
+  double softness,
+  (double, double, double) colours,
   double gain,
   double threshold,
   double saturation,
   bool linear,
+  double preserves,
   ({(int, int, int, int) rect, GpuEdge edge})? paper,
 });
 
-/// [lens]'s thirteen doubles, as the engine reads a lens: the iris's
+/// [lens]'s eighteen doubles, as the engine reads a lens: the iris's
 /// roundness and aspect, its turns' cosines and sines, the radius and the
-/// fringe, and the light's gain, threshold and saturation.
+/// fringe, the light's gain, threshold and saturation, and the edge's
+/// softness, the three colours' circles and how much of its colour is kept.
 Pointer<Double> _lensWords(Arena arena, GpuLens lens) => _doubles(arena, [
   lens.roundness,
   lens.aspect,
@@ -3880,6 +3888,11 @@ Pointer<Double> _lensWords(Arena arena, GpuLens lens) => _doubles(arena, [
   lens.gain,
   lens.threshold,
   lens.saturation,
+  lens.softness,
+  lens.colours.$1,
+  lens.colours.$2,
+  lens.colours.$3,
+  lens.preserves,
 ]);
 
 /// A row's tiles as the engine keeps them for the plans that lay it
@@ -6077,23 +6090,44 @@ class GpuExport implements _OfAnEngine {
   /// The engine its frames are made on.
   GpuEngine get engine => _engine;
 
-  /// A [width] × [height] frame this export makes, laid with [ground] —
-  /// straight RGBA8, A<<24|B<<16|G<<8|R; an alpha of 0 leaves it clear —
-  /// for pictures to be laid over ([lay]): a frame's last picture made on
-  /// the engine, which the conversions read as they read a frame shown.
-  GpuShown blank(int width, int height, {int ground = 0}) {
+  /// A [width] × [height] frame this export makes: [ground] — straight
+  /// RGBA8, A<<24|B<<16|G<<8|R; an alpha of 0 leaves it clear — and
+  /// [laid] over it, bottom up, each its size, refused where one is not: a
+  /// frame's last picture made on the engine, which the conversions read as
+  /// they read a frame shown, and more can be laid over ([lay]).
+  GpuShown stack(
+    int width,
+    int height, {
+    int ground = 0,
+    List<GpuLaid> laid = const [],
+  }) => using((arena) {
     _engine._handAtWork();
+    final frames = arena<Pointer<rust.Shown>>(_held(laid.length));
+    final strengths = arena<Uint16>(_held(laid.length));
+    for (final (at, (:frame, :strength)) in laid.indexed) {
+      frames[at] = _engine._its(frame)._shown;
+      strengths[at] = strength;
+    }
     return GpuShown._(
       this,
-      rust.exportBlank(_export, _engine._engine, width, height, ground),
+      rust.exportStack(
+        _export,
+        _engine._engine,
+        width,
+        height,
+        ground,
+        frames,
+        strengths,
+        laid.length,
+      ),
       width,
       height,
     );
-  }
+  });
 
   /// The picture of [width] × [height] from the top-left pixel of
   /// [surface], a shot's ([GpuEngine.surfaceOfAShot]) — a frame as the
-  /// screen shows it, premultiplied — laid over [ground] ([blank]'s): a
+  /// screen shows it, premultiplied — laid over [ground] ([stack]'s): a
   /// frame this export makes, for more to be laid over it and for the
   /// conversions — what the canvas shows is what a file is made of, and
   /// nothing crosses to the CPU before a writer's bytes. Each pixel takes
@@ -6165,7 +6199,7 @@ class GpuExport implements _OfAnEngine {
   /// [opacity] — 65535 whole, as a plan lays a row — each pixel taking of
   /// it what [cover] says, all of it where there is none, and only within
   /// the pixels [within] names — [left, top, right, bottom) — where it
-  /// does; and submits the work. [onto] is a frame [blank] made, refused
+  /// does; and submits the work. [onto] is a frame [stack] made, refused
   /// from here on where this is ([GpuShown.standing]).
   void lay(
     GpuShown onto,
@@ -6189,27 +6223,7 @@ class GpuExport implements _OfAnEngine {
     ),
   );
 
-  /// [lay] of one [colour] — straight RGBA8, A<<24|B<<16|G<<8|R — over
-  /// the whole of [onto].
-  void layColour(
-    GpuShown onto,
-    int colour, {
-    int opacity = 65535,
-    GpuCover? cover,
-    (int, int, int, int)? within,
-  }) => using(
-    (arena) => rust.exportLayColour(
-      _export,
-      _engine._engine,
-      _engine._its(onto)._shown,
-      colour,
-      opacity,
-      cover == null ? nullptr : _engine._its(cover)._cover,
-      _rectOrNull(arena, within),
-    ),
-  );
-
-  /// What [frame] — one [blank] made — holds, to read back: its
+  /// What [frame] — one [stack] made — holds, to read back: its
   /// premultiplied RGBA, red first, row after row with nothing between.
   GpuReadout read(GpuShown frame) => _readout(
     rust.exportRead(
@@ -6379,6 +6393,10 @@ class GpuExport implements _OfAnEngine {
   void free() => rust.exportFree(_given.letGo());
 }
 
+/// A frame laid in one the export makes ([GpuExport.stack]), at its strength:
+/// 65535 whole, as a plan lays a row.
+typedef GpuLaid = ({GpuShown frame, int strength});
+
 /// A frame as the screen shows it, on the GPU for the export's conversions
 /// ([GpuExport.shot]).
 class GpuShown implements _OfAnEngine {
@@ -6406,6 +6424,9 @@ class GpuShown implements _OfAnEngine {
   /// Its size in pixels: what it was made as.
   final int width;
   final int height;
+
+  /// It, laid as it is ([GpuExport.stack]).
+  GpuLaid get whole => (frame: this, strength: 65535);
 
   /// Ends once the engine's thread has made it and laid on it what was
   /// asked till now, and throws by why where any of that was refused. This
@@ -6584,6 +6605,14 @@ class GpuReadout implements _OfAnEngine {
   @visibleForTesting
   static void Function()? debugBeforeMapping;
 
+  /// Where its bytes lie, one after another, once it is mapped: for what
+  /// copies them itself — a movie's encoder — while this is not freed. One
+  /// whose wait was refused ([mapping]) throws by why.
+  Pointer<Uint8> get lies {
+    final at = rust.readoutLies(_readout);
+    return at == nullptr ? throw GpuRefused(_lastError()) : at;
+  }
+
   /// Copies [rows] rows of [rowBytes] — the first at [offset], each
   /// [stride] from the last — into [dst], each [dstStride] from the last.
   /// It is mapped, and the rows end within its [bytes]; one whose wait was
@@ -6633,6 +6662,10 @@ final class GpuMapped {
   /// The bytes its writer takes ([GpuReadout.bytes]).
   final int bytes;
 
+  /// Test seam: how many times this isolate has copied one out.
+  @visibleForTesting
+  static int debugCopied = 0;
+
   /// All of them, as they lie ([GpuReadout.copy]).
   Uint8List copy() => copyRows(stride: bytes, rowBytes: bytes, rows: 1);
 
@@ -6650,6 +6683,7 @@ final class GpuMapped {
     required int rowBytes,
     required int rows,
   }) {
+    debugCopied += 1;
     final copied = _readWhole(
       rowBytes * rows,
       (into) => rust.readoutRows(

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../core/on_a_worker.dart';
+import '../../core/progress_share.dart';
 import '../../models/kept_span.dart';
 import '../../models/media_asset.dart';
 import '../../models/movie_clock.dart' show ProjectClock;
@@ -9,7 +10,7 @@ import '../../models/project_frame_rate.dart';
 import '../../native/app_file.dart';
 import '../../services/audio/audio_peaks_extractor.dart' show AudioPeaks;
 import '../../services/audio/sound_span.dart';
-import '../../services/import/raster_cel_import.dart';
+import '../../services/import/image_frames.dart';
 import '../../services/media/animated_png_writer.dart';
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/movie_span.dart';
@@ -46,7 +47,7 @@ typedef PieceReading = ({
 ///    alone, and a sound's piece when it brings its sound alone (I-171-Q1)
 ///  * a sound → WAV of the span in its own time ([soundSpanAsWav])
 ///  * a PDF → the kept pages as a PDF ([PdfRenderService.pagesKept])
-///  * an animated image → APNG of the kept frames ([encodeAnimatedPng])
+///  * an animated image → APNG of the kept frames ([writeAnimatedPng])
 ///
 /// 🚨The span is measured the way the kind's DOOR measures the file — a
 /// movie on the sound's clock, a sound off its conform's peaks, a PDF by its
@@ -290,47 +291,61 @@ class TrimmedPieces {
   static Future<void> _writtenApart(String work, Uint8List bytes) =>
       onAWorker(() => AppFile.writeAsBytesSync(work, bytes, flush: true));
 
-  /// ⚠️[onProgress] hears the file read in, the whole of what this cut reads
-  /// of it (F-608-Q2) — the frames it then writes out are the piece's own.
+  /// ⚠️[onProgress] hears the file read in (F-608-Q2) as its first tenth,
+  /// and its frames' pressing as the rest ([writeAnimatedPng]). ↩️The read
+  /// was the whole of it till 2026-12-30, and the bar stood full through the
+  /// pressing: 🔬36 s of a GIF of 300 frames of 960×540 (검증/서피스 12-19,
+  /// the Surface).
   Future<KeptSpan?> _frames(
     MediaByteSource source,
     String work,
     _Trim trim,
     void Function(double fraction)? onProgress,
   ) async {
-    final decoded = await decodeImageFrames(
-      await source.read(onRead: onProgress),
+    void Function(double fraction)? told(double from, double to) =>
+        onProgress == null
+        ? null
+        : (fraction) => onProgress(runShare(fraction, from: from, to: to));
+    const read = 0.1;
+    final frames = await openImageFrames(
+      await source.read(onRead: told(0, read)),
     );
     try {
-      if (decoded.isEmpty) {
+      if (frames.count == 0) {
         return null;
       }
       final kept = KeptSpan(
-        length: decoded.length,
+        length: frames.count,
         inFrame: trim.inFrame,
         outFrame: trim.outFrame,
       );
-      final first = decoded[kept.first].picture;
-      final frames = <AnimatedPngFrame>[];
-      for (var index = kept.first; index <= kept.last; index += 1) {
-        frames.add((
-          rgba: await decoded[index].picture.straightRgba(),
-          duration: decoded[index].duration,
-        ));
-      }
-      final width = first.width;
-      final height = first.height;
-      final png = await encodeAnimatedPng(
-        width: width,
-        height: height,
-        frames: frames,
+      await writeAnimatedPng(
+        work,
+        count: kept.count,
+        frameAt: (index) => _framePixels(frames, kept.first + index),
+        onProgress: told(read, 1),
       );
-      await _writtenApart(work, png);
       return kept;
     } finally {
-      for (final frame in decoded) {
-        frame.picture.dispose();
-      }
+      frames.dispose();
+    }
+  }
+
+  /// The [index]th of [frames] as its pixels, its picture let go of.
+  static Future<AnimatedPngFrame> _framePixels(
+    ImageFrames frames,
+    int index,
+  ) async {
+    final (:picture, :duration) = await frames.at(index);
+    try {
+      return (
+        rgba: await picture.straightRgba(),
+        width: picture.width,
+        height: picture.height,
+        duration: duration,
+      );
+    } finally {
+      picture.dispose();
     }
   }
 

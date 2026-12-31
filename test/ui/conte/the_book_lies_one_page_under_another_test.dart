@@ -27,9 +27,13 @@ import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart';
 import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_page_painter.dart';
+import 'package:anicel/src/ui/conte/conte_paper_adds.dart';
 import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/playback/frame_picture_view.dart'
+    show LiveCelScreen;
+import 'package:anicel/src/ui/widgets/static_raster.dart';
 import '../../helpers/canvas_pill.dart';
 import '../../helpers/device_viewport.dart';
 import '../../helpers/sheet_paper_view.dart';
@@ -213,6 +217,85 @@ void main() {
           .shiftedBy(stack.pageRect(3).topLeft)
           .inkViewport(printedThrough(tester)),
     );
+  });
+
+  // 🗣️ink-on-a-paper-is-never-gone-for-a-frame (유저 2026-12-30):
+  // 「잉크있는상태서 스크롤시 가끔 1프레임 그림이 사라짐」.
+  for (final brush in [false, true]) {
+    testWidgets('🎯a page that stays on screen stays itself as the page above '
+        'it leaves and comes back, the brush ${brush ? 'on' : 'off'}: its ink '
+        'is on the screens it was on', (tester) async {
+      final session = sessionOf();
+      final stack = stackOf(pagesOf(session));
+      final seam = stack.pageRect(2).bottom + stack.gap / 2;
+      // A view shorter than a page, so the paper's end stops no scroll here.
+      final view = await pump(
+        tester,
+        session,
+        seed: CanvasViewport(
+          panX: -stack.margin,
+          panY: (200 - seam).roundToDouble(),
+        ),
+        brush: brush,
+        surface: const Size(900, 400),
+      );
+      Finder page(int index) =>
+          find.byKey(ValueKey<String>('conte-page-$index'));
+      final both = view.value!;
+      final zoom = both.zoom * paperScale;
+
+      List<Object> standing() => [
+        tester.element(page(3)),
+        ...find
+            .descendant(of: page(3), matching: find.byType(StaticRaster))
+            .evaluate(),
+        ...find.byType(ContePaperAdds).evaluate().where(
+          (element) =>
+              (element.widget as ContePaperAdds).page.pageIndex == 3,
+        ),
+        if (brush) tester.element(find.byType(ConteInkLayer)),
+        if (brush)
+          ...find
+              .descendant(of: page(3), matching: find.byType(LiveCelScreen))
+              .evaluate(),
+      ];
+      final before = standing();
+      expect(before, hasLength(greaterThan(brush ? 6 : 4)), reason: '⛔premise');
+
+      view.value = both.copyWith(panY: both.panY - 400 * zoom);
+      await tester.pump();
+      expect(page(2), findsNothing, reason: '⛔premise: it left');
+      // And more of it: the cells of it that came into view.
+      expect(standing(), containsAll(before));
+
+      view.value = both;
+      await tester.pump();
+      expect(page(2), findsOneWidget, reason: '⛔premise: it came back');
+      expect(standing(), containsAll(before));
+    });
+  }
+
+  testWidgets('a page is laid before it is seen, as far off the panel as a '
+      'screen is up — its ink comes with it, not after', (tester) async {
+    final session = sessionOf();
+    final stack = stackOf(pagesOf(session));
+    const surface = Size(900, 900);
+    final spares = LiveCelScreen.spares(tester.view.devicePixelRatio);
+    for (final (off, laid) in [(spares / 2, true), (spares * 2, false)]) {
+      final foot = stack.pageRect(3).top - surface.height - off;
+      await pump(
+        tester,
+        session,
+        seed: CanvasViewport(panX: -stack.margin, panY: -foot),
+        surface: surface,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('conte-page-3')),
+        laid ? findsOneWidget : findsNothing,
+        reason: '$off past the foot of the panel',
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('a turn scrolls to the page — its top at the top of the view, '

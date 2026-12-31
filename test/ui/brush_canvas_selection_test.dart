@@ -9322,7 +9322,7 @@ void main() {
         expect(env.commands.turningShape, isNotNull);
         expect(env.commands.hasOpenTrace, isTrue);
         expect(
-          antsOnScreen(tester)?.marqueeShapes,
+          antsOnScreen(tester)?.outlines,
           hasLength(1),
           reason: 'its outline stands while it waits',
         );
@@ -9333,7 +9333,7 @@ void main() {
         expect(laidAQuarterTurned(env.coordinator), isTrue);
         expect(env.commands.turningShape, isNull, reason: 'the press is spent');
         expect(env.history.undoCount, undoable + 1, reason: 'one landing');
-        expect(antsOnScreen(tester)?.marqueeShapes, isEmpty);
+        expect(antsOnScreen(tester)?.outlines, isEmpty);
       });
 
       testWidgets('with the switch off a box is laid as it is let go', (
@@ -9373,7 +9373,7 @@ void main() {
 
         await mouse.moveTo(origin + aQuarterOn);
         await tester.pump();
-        final shown = antsOnScreen(tester)!.marqueeShapes.single.points;
+        final shown = antsOnScreen(tester)!.outlines.single.points;
         expect(shown.first.x, closeTo(175, 1e-9));
         expect(shown.first.y, closeTo(75, 1e-9));
         expect(nothingLaid(env.coordinator), isTrue);
@@ -10731,7 +10731,7 @@ void main() {
       await gesture.moveTo(origin + const Offset(480, 200));
       await tester.pump();
 
-      final live = antsOnScreen(tester)!.marqueeShapes;
+      final live = antsOnScreen(tester)!.outlines;
       expect(live, isNotEmpty, reason: 'the drag is tracing');
       for (final point in [for (final shape in live) ...shape.points]) {
         expect(point.x, lessThanOrEqualTo(wall.right), reason: '$point');

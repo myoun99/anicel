@@ -574,6 +574,10 @@ enum _VerbKnown {
   /// hold. Only a claim taken BELOW it — offered the down first — is a verb
   /// to make way for.
   atTheDown,
+
+  /// Never — a button's on a canvas ([DragHeldClaim]): it is the claim, and
+  /// there is no verb under it to make way for.
+  never,
 }
 
 /// The pair's one question: hold this drag, or make way for a verb?
@@ -598,6 +602,7 @@ class _MakeWay {
       _VerbKnown.byTheFirstMove =>
         pointer != null && valueControlOwnsPointer(pointer),
       _VerbKnown.atTheDown => _verbAtTheDown,
+      _VerbKnown.never => false,
     };
   }
 }
@@ -715,6 +720,45 @@ mixin HoldsDragVerb on RenderBox {
       case PointerCancelEvent():
         releasePointerForValueControl(event.pointer);
     }
+  }
+}
+
+/// 🚨A DRAG FROM A BUTTON THAT STANDS ON A CANVAS IS NOBODY'S: the canvas
+/// does not pan by it, and no scroller around the canvas moves.
+///
+/// Inside the button's [ControlPressClaim], whose hold is not enough there: a
+/// finger pans a canvas from over a claimed tap, for what is claimed on one is
+/// as often the paper itself — a sheet's cells, the playback view. So a button
+/// says that the drag is its own, as a bar does ([HoldsDragVerb]) — and both
+/// pairs that would have held it against a scroller, the button's claim's and
+/// the canvas's ([SurfaceDragClaim]), make way for a verb. This holds it.
+///
+/// ↩️The conte paper's numbers wore [DragVerbClaim], which mounts nothing that
+/// takes the drag: the dock scrolled by it (검증/서피스 2026-12-31, F-756).
+class DragHeldClaim extends SingleChildRenderObjectWidget {
+  const DragHeldClaim({super.key, required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderDragHeldClaim();
+}
+
+class _RenderDragHeldClaim extends RenderProxyBoxWithHitTestBehavior
+    with HoldsDragVerb {
+  _RenderDragHeldClaim() : super(behavior: HitTestBehavior.opaque);
+
+  final _AbsorbingPair _pair = _AbsorbingPair(_VerbKnown.never);
+
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    super.handleEvent(event, entry);
+    _pair.offer(event);
+  }
+
+  @override
+  void dispose() {
+    _pair.dispose();
+    super.dispose();
   }
 }
 

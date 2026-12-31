@@ -2,8 +2,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/guide_transform.dart';
 import 'package:anicel/src/services/canvas_selection.dart';
-import 'package:anicel/src/services/guide_geometry.dart' show GuideTransform;
 import 'package:anicel/src/services/resample/resample_kernel.dart';
 import 'package:anicel/src/services/resample/selection_resample.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -188,10 +188,18 @@ void main() {
     expect((across.top, across.bottom), (18, 42));
   });
 
-  test('a camera lens blur\'s iris: its radius every way', () {
+  test('a camera lens blur\'s iris: its radius every way, soft or parted', () {
     const pass = IrisGatherPass(
       radius: 12.5,
-      iris: (sides: 5, roundness: 0, aspect: 1, rotation: 0, fringe: 0),
+      iris: (
+        sides: 5,
+        roundness: 0,
+        aspect: 1,
+        rotation: 0,
+        fringe: 0,
+        softness: 1,
+        colours: (0.7, 0.85, 1),
+      ),
       paper: null,
       light: null,
     );

@@ -153,6 +153,75 @@ void main() {
     expect([for (final cel in [a, b, c]) redOf(target, cel)], [10, 20, 30]);
   });
 
+  /// Every cel whose picture [target]'s store keeps in hand.
+  Set<BrushFrameKey> keptBy(BrushFrameEditingCoordinator target) =>
+      target.frameStore.bakedSnapshotForSave().hot.keys.toSet();
+
+  // Card a-picture-written-over-is-kept-for-the-undo (2026-12-31).
+  test('🎯a cel that takes a picture and gives none has the one it kept '
+      'back with the undo, each time round', () {
+    final target = coordinator();
+    seed(target, a, 10);
+    seed(target, b, 20);
+    seed(target, c, 30);
+    seed(target, d, 40);
+    final command = MoveCelPicturesCommand(
+      coordinator: target,
+      moves: [(a, b), (b, a), (c, d)],
+    );
+
+    for (final _ in [1, 2]) {
+      command.execute();
+      expect([for (final cel in [a, b, d]) redOf(target, cel)], [20, 10, 30]);
+
+      command.undo();
+      expect([for (final cel in [a, b, c, d]) redOf(target, cel)], [
+        10,
+        20,
+        30,
+        40,
+      ]);
+      expect(keptBy(target), {a, b, c, d}, reason: 'nothing left aside');
+    }
+  });
+
+  test('what is told of a picture goes where the picture goes, each way', () {
+    final target = coordinator();
+    for (final cel in [a, b, c, d]) {
+      seed(target, cel, 10);
+    }
+    target.frameStore
+      ..tellNotAsSaved(a)
+      ..tellNotAsSaved(d);
+    List<BrushFrameKey> told() => [
+      for (final cel in [a, b, c, d])
+        if (target.frameStore.isNotAsSaved(cel)) cel,
+    ];
+    final command = MoveCelPicturesCommand(
+      coordinator: target,
+      moves: [(a, b), (b, a), (c, d)],
+    )..execute();
+
+    expect(told(), [b]);
+
+    command.undo();
+    expect(told(), [a, d]);
+  });
+
+  test('a trade where each cel gives its own keeps nothing beside the '
+      'two', () {
+    final target = coordinator();
+    seed(target, a, 10);
+    seed(target, b, 20);
+
+    MoveCelPicturesCommand(
+      coordinator: target,
+      moves: [(a, b), (b, a)],
+    ).execute();
+
+    expect(keptBy(target), {a, b});
+  });
+
   test('a cel named twice gives its picture once — the second move would '
       'give it again', () {
     final target = coordinator();

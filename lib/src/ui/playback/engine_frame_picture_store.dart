@@ -95,7 +95,7 @@ class EngineFramePicture extends ChangeNotifier {
 
   /// Whether one besides the one writing into it shows it: who writes into
   /// a picture shows it.
-  bool get _shownByAnother => _holds > 1;
+  bool get isShownByAnother => _holds > 1;
 
   /// Why a step composed into it did not go in — null while every one has:
   /// the store let go of it then, and it holds no frame (F-509 — who shows
@@ -183,6 +183,11 @@ final class _Tools {
   /// Whether the lay on its way with them waits for kernels.
   bool waitsForKernels = false;
 }
+
+/// A write into the picture of [from] on its way to [to]
+/// ([EngineFramePictureStore.patchThrough]): the [frame], laid at [rect] in
+/// world pixels.
+typedef WriteThrough<K> = ({K from, K to, StackedFrame frame, ui.Rect rect});
 
 /// The frames' pictures on the engine, each under the identity of what it
 /// shows ([K]): laid whole once ([lay]), then composed again where it
@@ -416,7 +421,7 @@ class EngineFramePictureStore<K extends Object> {
     ui.Rect rect,
     EngineChainHolds? holds,
   ) {
-    if (from == to || !picture._shownByAnother) {
+    if (from == to || !picture.isShownByAnother) {
       PictureWrites.wrote(PictureWrite.inPlace);
       _watched(picture, picture._composed(frame, changed: rect, holds: holds));
       return picture;
@@ -474,28 +479,29 @@ class EngineFramePictureStore<K extends Object> {
   }
 
   /// [patch] of a frame that waits for its plugins: composed in once they
-  /// have run, the picture as it is meanwhile — from and to the keys [into]
-  /// says at each round, where it says any and a picture is under `from`
-  /// then (↩️what it was: `FramePictureView._writeThrough`). Answers the
-  /// key it went in under: none where it did not.
+  /// have run, the picture as it is meanwhile — the frame, where it changed,
+  /// and from and to the keys, [into] says at each round, where it says any and a
+  /// picture is under `from` then (↩️what it was: `FramePictureView._writeThrough`).
+  /// Answers the key it went in under: none where it did not.
   Future<K?> patchThrough({
-    required ({K from, K to})? Function() into,
-    required ui.Rect rect,
-    required StackedFrame frame,
+    required WriteThrough<K>? Function() into,
     EngineChainHolds? holds,
   }) async {
-    ({({K from, K to}) keys, _Entry entry})? at;
+    ({K from, K to, _Entry entry})? at;
     // Its plug-ins' steps run first: nothing goes in until they have
     // (🗣️I-132-Q34 a).
     FxPluginRunsTold? told;
     final made = await FxPluginStages.recordedThrough<EngineFramePicture?>(
       () {
-        final keys = into();
-        final entry = keys == null ? null : _entries[keys.from];
-        at = entry == null ? null : (keys: keys!, entry: entry);
-        return entry == null
-            ? null
-            : _stepped(entry.picture, keys!.from, keys.to, frame, rect, holds);
+        final asked = into();
+        final entry = asked == null ? null : _entries[asked.from];
+        if (asked == null || entry == null) {
+          at = null;
+          return null;
+        }
+        final (:from, :to, :frame, :rect) = asked;
+        at = (from: from, to: to, entry: entry);
+        return _stepped(entry.picture, from, to, frame, rect, holds);
       },
       discard: (made) {
         if (!identical(made, at?.entry.picture)) {
@@ -508,7 +514,7 @@ class EngineFramePictureStore<K extends Object> {
     if (made == null || went == null) {
       return null;
     }
-    final (keys: (:from, :to), :entry) = went;
+    final (:from, :to, :entry) = went;
     made._told = {...made._told, ...?told};
     _stepTaken(entry, made, from: from, to: to);
     return to;
@@ -713,7 +719,8 @@ class EngineFramePictureStore<K extends Object> {
   ///
   /// ⚠️A lay stays in [_lays] until it is done: the same key asked for
   /// meanwhile waits on it, not laid a second time over it. A key a
-  /// picture moved to meanwhile ([move]) answers with it: one picture a key.
+  /// picture moved to meanwhile ([move]) answers with it, before its turn
+  /// and in it ([_lay]): one picture a key.
   Future<bool> _layTheFirst() async {
     if (toolsOpen == null) {
       return false;
@@ -755,12 +762,18 @@ class EngineFramePictureStore<K extends Object> {
       // (🔬main PC, S5_BA cut 352: a compose's submit to its done 0.75 ms
       // at the median, 3.7 ms at p90).
       await composed;
-      if (lay.done.isCompleted) {
+      // ↩️Held over the one that moved to its key while it was laid, that
+      // one was no key's and never let go of: a whole picture kept for good
+      // (2026-12-30, a stroke landed while its frame was laid ahead).
+      final there = peek(lay.key);
+      if (lay.done.isCompleted || there != null) {
         picture._letGo();
       } else {
         _entries.hold(lay.key, _Entry(picture)..lastUsed = ++_clock);
         _laidOrLetGoTold.ask();
-        lay.done.complete(picture);
+      }
+      if (!lay.done.isCompleted) {
+        lay.done.complete(there ?? picture);
       }
     } on Object catch (error, stack) {
       picture._letGo();

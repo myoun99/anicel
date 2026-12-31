@@ -28,30 +28,39 @@ import 'package:anicel/src/native/gpu_adapter_choice.dart';
 /// A file of `flutter test` and not of the suite: it opens the app's engine
 /// and compiles for a model the machine names, which no test asks — so it
 /// stands in tool/, where no run of the suite finds it.
+///
+/// With a bake laid beside a build named in `ANICEL_BAKE_LAID`, it asks
+/// instead whether that bake answers the whole list, as the app's first
+/// launch asks it: from the folder beside the engine, nothing kept.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final model = int.tryParse(Platform.environment['ANICEL_BAKE_MODEL'] ?? '');
+  final into = Platform.environment['ANICEL_BAKE_INTO']!;
+  final laid = Platform.environment['ANICEL_BAKE_LAID'] ?? '';
+
+  if (laid.isNotEmpty) {
+    test(
+      'what was baked answers all the app compiles ahead: DXC makes nothing',
+      () async {
+        final beside = _laidBesideTheEngine(Directory(laid));
+        addTearDown(() => beside.deleteSync(recursive: true));
+        final made = await _whatDxcMakes(model, into);
+        expect(
+          made.map((file) => file.path),
+          isEmpty,
+          reason: '$laid lacks ${made.length} of what the app asks for '
+              'shader model $model',
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 10)),
+    );
+    return;
+  }
 
   test(
     'what DXC makes of all the app compiles ahead, for one shader model',
     () async {
-      final model = int.tryParse(
-        Platform.environment['ANICEL_BAKE_MODEL'] ?? '',
-      );
-      final into = Platform.environment['ANICEL_BAKE_INTO']!;
-      debugGpuAdapterChoice = GpuAdapterChoice.first;
-      // The folder the app keeps its shaders in, named as a test names it:
-      // the bake is a run of `flutter test`, in tool/ for no suite to find.
-      // ignore: invalid_use_of_visible_for_testing_member
-      debugAppShaderFolder = into;
-      GpuEngine.compileShadersAs(model);
-      final compiling = Stopwatch()..start();
-      await compileAppKernelsAhead();
-      stdout.writeln('the list took ${compiling.elapsedMilliseconds} ms');
-      final baked = Directory(into)
-          .listSync()
-          .whereType<File>()
-          .where((file) => file.path.endsWith('.dxil'))
-          .toList();
+      final baked = await _whatDxcMakes(model, into);
       expect(baked, isNotEmpty, reason: 'DXC made what the app asks');
       // For the model said — or less, where the device goes less: what was
       // asked of DXC is in each file, its profile with it. The model is the
@@ -74,4 +83,42 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 10)),
   );
+}
+
+/// What DXC makes in [into] as the app's list is compiled for [model] — a
+/// shader the folder beside the engine answers is no file here.
+Future<List<File>> _whatDxcMakes(int? model, String into) async {
+  debugGpuAdapterChoice = GpuAdapterChoice.first;
+  // The folder the app keeps its shaders in, named as a test names it:
+  // the bake is a run of `flutter test`, in tool/ for no suite to find.
+  // ignore: invalid_use_of_visible_for_testing_member
+  debugAppShaderFolder = into;
+  GpuEngine.compileShadersAs(model);
+  final compiling = Stopwatch()..start();
+  await compileAppKernelsAhead();
+  stdout.writeln('the list took ${compiling.elapsedMilliseconds} ms');
+  return _shadersIn(Directory(into));
+}
+
+List<File> _shadersIn(Directory folder) => [
+  for (final file in folder.listSync().whereType<File>())
+    if (file.path.endsWith('.dxil')) file,
+];
+
+/// [baked]'s shaders laid where a test's engine reads what was baked: in
+/// the folder `dxil` beside its library (rust/src/platform/windows.rs,
+/// `baked_beside_engine`) — and nothing else in it: what a run cut short
+/// left there would answer for what [baked] lacks.
+Directory _laidBesideTheEngine(Directory baked) {
+  final engine = Directory('build/native_assets/windows');
+  expect(engine.existsSync(), isTrue, reason: 'where a test\'s engine lies');
+  final beside = Directory('${engine.path}/dxil');
+  if (beside.existsSync()) {
+    beside.deleteSync(recursive: true);
+  }
+  beside.createSync();
+  for (final file in _shadersIn(baked)) {
+    file.copySync('${beside.path}/${file.uri.pathSegments.last}');
+  }
+  return beside;
 }

@@ -1231,6 +1231,10 @@ class AnicelCelBlob {
     (_) => (codec: reader.u8(), showsSomething: reader.u8() != 0),
   );
 
+  /// This cel labelled [key]: itself where it is already.
+  AnicelCelBlob named(BrushFrameKey key) =>
+      this.key == key ? this : AnicelCelBlob.reKeyed(this, key);
+
   /// Rewrites ONLY the header's key label, splicing the deflate stream
   /// through untouched — a rekeyed cel (cross-layer block move) has
   /// identical pixels, so re-encoding them would be pure waste (R22-C).
@@ -1369,6 +1373,15 @@ class AnicelCelBlob {
       stretches.letGo();
     }
   }
+
+  /// Whether [other]'s stream is this one's, byte for byte: the one is the
+  /// other re-named ([reKeyed]), and their picture one with nothing
+  /// decoded. Two pressed each on its own are not, whatever they hold — a
+  /// stream names its cel.
+  bool isPressedAs(AnicelCelBlob other) => listEquals(
+    Uint8List.sublistView(bytes, _deflatedOffset),
+    Uint8List.sublistView(other.bytes, other._deflatedOffset),
+  );
 
   /// Whether [other] holds the very picture this one does, whatever cel each
   /// is kept as: the same tiles, pixel for pixel, on the same canvas.

@@ -1,10 +1,10 @@
-import 'dart:collection';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 
 import '../../core/path_names.dart';
+import '../../core/landing_line.dart';
 import '../../core/worker_count.dart';
 import 'still_frame_bytes.dart';
 
@@ -20,7 +20,7 @@ typedef ExportImageEncoder = Future<StillPress> Function(GpuShown frame);
 
 /// Streams rendered frames to disk: a frame rendered at a time, a few read
 /// off the engine and pressed at once beside it ([pressesAtOnce]), and the
-/// files written one after another in the run's order ([_FilesInLine])
+/// files written one after another in the run's order ([LandingLine])
 /// — so a full-resolution sequence never lives in memory at once. The bytes
 /// of the one before are kept until the next is in, to know it by
 /// ([_BytesBefore]).
@@ -49,6 +49,12 @@ class PngSequenceExportService {
   /// rest. Settable for a test.
   @visibleForTesting
   static int mostHeld = 256 << 20;
+
+  /// A line for what is pressed beside the drawing of the next: a run's
+  /// files, or one file's rows (`LayeredPsd`) — [pressesAtOnce] of them,
+  /// [mostHeld] bytes.
+  static LandingLine pressesInLine() =>
+      LandingLine(atOnce: pressesAtOnce, mostHeld: mostHeld);
 
   /// How many frames every run has encoded (test hook) — a file whose frame
   /// is the one before, handed again, encodes none.
@@ -92,7 +98,7 @@ class PngSequenceExportService {
     var written = 0;
     var processed = 0;
     final before = _BytesBefore();
-    final line = _FilesInLine(atOnce: pressesAtOnce, mostHeld: mostHeld);
+    final line = pressesInLine();
     try {
       for (var index = 0; index < count; index += 1) {
         if (isCancelled?.call() ?? false) {
@@ -137,51 +143,6 @@ class PngSequenceExportService {
     }
     await file.writeAsBytes(bytes, flush: true);
     return file.path;
-  }
-}
-
-/// The files of a run whose frames are needed no more: read and pressed
-/// beside each other, and written one after another, in the run's order.
-final class _FilesInLine {
-  _FilesInLine({required this.atOnce, required this.mostHeld});
-
-  final int atOnce;
-  final int mostHeld;
-
-  final Queue<({Future<void> landed, int held})> _line = Queue();
-  int _held = 0;
-  Future<void> _last = Future.value();
-
-  /// Ends once another file, whose frame is [held] bytes as it is read, may
-  /// be pressed beside those in line. Throws what stopped one of them.
-  Future<void> roomFor(int held) async {
-    while (_line.isNotEmpty &&
-        (_line.length >= atOnce || _held + held > mostHeld)) {
-      await _first();
-    }
-  }
-
-  /// [land], run once every file before this one is in — and not at all
-  /// where one of them failed.
-  void add(int held, Future<void> Function() land) {
-    // Told to whoever asks it ([_first]), whenever that is.
-    final landed = _last.then((_) => land())..ignore();
-    _last = landed;
-    _held += held;
-    _line.add((landed: landed, held: held));
-  }
-
-  /// Ends once no file is in line. Throws what stopped the run.
-  Future<void> allIn() async {
-    while (_line.isNotEmpty) {
-      await _first();
-    }
-  }
-
-  Future<void> _first() async {
-    final (:landed, :held) = _line.removeFirst();
-    await landed;
-    _held -= held;
   }
 }
 

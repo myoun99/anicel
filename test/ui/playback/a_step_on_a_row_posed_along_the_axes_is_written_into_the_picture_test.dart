@@ -7,9 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/models/guide_transform.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_effect.dart';
-import 'package:anicel/src/services/guide_geometry.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 
 import '../../helpers/a_stroke_written_into_the_picture_shown.dart';

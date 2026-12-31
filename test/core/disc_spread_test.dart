@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:anicel/src/core/disc_spread.dart';
+import 'package:anicel/src/core/round_law.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The discs a picture grows and shrinks by, as numbers alone: what the
@@ -51,6 +52,18 @@ void main() {
     for (var tenths = 1; tenths < 140; tenths += 1) tenths / 10,
     17.0, 33.3, 61.9, 100.0, //
   ];
+
+  test('all of them go as many whole pixels as they are told, at the least', () {
+    for (final radius in radii) {
+      expect(
+        RoundLaw.spread(-radius)
+            .map((law) => law.surely)
+            .reduce((all, by) => all + by),
+        radius.floor(),
+        reason: '$radius',
+      );
+    }
+  });
 
   test('each has a part for all of it, and no more pixels than the engine '
       'takes', () {

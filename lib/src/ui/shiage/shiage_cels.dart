@@ -62,7 +62,7 @@ List<BitmapSurface> shiageCelsOf(
         ?session.renderCaches.celSurfaceIn(
           cut,
           frameKey.layerId,
-          frameKey.pictureId.cel,
+          frameKey.pictureId,
         ),
   ];
 }

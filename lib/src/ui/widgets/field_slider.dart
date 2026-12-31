@@ -425,7 +425,8 @@ class FieldSlider extends StatefulWidget implements NamesItself {
   ///
   /// 🗣️F-643 (유저 2026-12-03): 「색버튼의 색삭제 남기기 2치화 이런것도
   /// 더블클릭시 넘버패드 공용창뜨게」 — the 색 편집 list's byte bars say it too
-  /// (`timeline_bar_menus.dart`). ↩️The two rail bars alone until then.
+  /// (`timeline_bar_menus.dart`), and a cel's row says it as a layer's does
+  /// (`layer_cel_row.dart`). ↩️The two rail bars alone until then.
   final bool typesOnDoubleClick;
 
   /// Whether the bar is drawn at full strength.

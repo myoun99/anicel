@@ -40,7 +40,7 @@ void main() {
     for (final dab in drawn.beforeLift) {
       expect(
         _across(dab),
-        closeTo(size * math.min(1, (dab.center.x - 10) / 40), _quarter),
+        closeTo(size * math.min(1, (dab.center.x - 10) / 40), _aStep),
         reason: 'at x ${dab.center.x}',
       );
     }
@@ -73,7 +73,7 @@ void main() {
     for (final dab in drawn.committed) {
       expect(
         _across(dab),
-        closeTo(size * math.min(1, (170 - dab.center.x) / 40), _quarter),
+        closeTo(size * math.min(1, (170 - dab.center.x) / 40), _aStep),
         reason: 'at x ${dab.center.x}',
       );
     }
@@ -98,7 +98,7 @@ void main() {
       final reach = math.min(travelled / 100, (160 - travelled) / 100);
       expect(
         _across(dab),
-        closeTo(size * reach, _quarter),
+        closeTo(size * reach, _aStep),
         reason: 'at x ${dab.center.x}',
       );
     }
@@ -158,9 +158,8 @@ void main() {
 }
 
 /// How far [_across] may be from the width asked for: a size is laid in
-/// quarter-pixel steps, from a quarter up
-/// (`BrushTipStampCache.quantizeSizeStep`).
-const _quarter = 0.25 + 1e-9;
+/// steps of a 16th of a pixel (`BrushTipStampCache.quantizeSizeStep`).
+const _aStep = 1 / 16 + 1e-9;
 
 /// How wide [dab] lands: a dab under a pixel lands one pixel across at its
 /// width's share of its opacity (`liftedToOnePixel`).

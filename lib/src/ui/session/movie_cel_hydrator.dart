@@ -8,7 +8,6 @@ import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
-import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/media_reference.dart';
@@ -308,7 +307,7 @@ class MovieCelHydrator {
       final key = _project.brushFrameKeyForCut(
         cut,
         entry.layer.id,
-        PictureId.first(entry.frame.id),
+        entry.picture,
       );
       // A movie past the allowance stands as blank paper — its pictures
       // decoded while it fitted too, or it would show some frames and not

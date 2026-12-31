@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../models/timeline_row_address.dart';
+import '../widgets/hover_wash.dart' show HoverWash;
 import 'axis_turn.dart' show partAcross, partAlong;
 import 'property_lane_model.dart' show TimelineDisplayRow;
 import 'timeline_frame_geometry.dart';
@@ -55,114 +55,10 @@ TimelineRowAddress? Function(int index) timelineDisplayRowAddressOf(
   List<TimelineDisplayRow> rows,
 ) => (index) => index < rows.length ? rows[index].address : null;
 
-/// A wash: where it stands and what it wears — a box's, or the shape of
-/// what it lies over (a V row's cut, `storyboardCutWashOn`).
-typedef TimelineWash = ({Rect rect, Decoration decoration});
-
-/// [wash] on [canvas]: what it wears, over where it stands — a layer's
-/// one way to paint a wash it is handed rather than lays as a box.
-void paintTimelineWash(Canvas canvas, TimelineWash wash) {
-  final painter = wash.decoration.createBoxPainter();
-  painter.paint(
-    canvas,
-    wash.rect.topLeft,
-    ImageConfiguration(size: wash.rect.size),
-  );
-  painter.dispose();
-}
-
-/// THE HOVERED UNIT'S WASH (I-211-Q1): what [washOf] answers for where
-/// [hover] stands — the standing wash's own place, from its own code, and
-/// the hover's look (`timelineHoverWashDecorationAt`): a hovered block
-/// wears what the block the playhead stands on wears, a cell with none the
-/// hover's lift; none where it would stand on what the playhead does.
-///
-/// 🚨A HOVER MOVES NO BUILD: painted alone, in a layer of its own — the
-/// hover is all that moves it (`HeldHover`). 🔬The rulers' hover, the same
-/// way: a frame crossed built nothing and painted its writing alone (I-211
-/// census).
-class TimelineHoverWash extends StatefulWidget {
-  const TimelineHoverWash({
-    super.key,
-    required this.hover,
-    required this.washOf,
-  });
-
-  final ValueListenable<TimelineFrameHover?> hover;
-
-  /// The wash where the pointer hovers — at the host's standing wash's
-  /// place, where the playhead does not stand.
-  final TimelineWash? Function(TimelineFrameHover hover) washOf;
-
-  @override
-  State<TimelineHoverWash> createState() => _TimelineHoverWashState();
-}
-
-class _TimelineHoverWashState extends State<TimelineHoverWash> {
-  /// What its layer shows — one for every painter it is built with.
-  final _ShownWash _shown = _ShownWash();
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: RepaintBoundary(
-      child: CustomPaint(
-        painter: _TimelineHoverWashPainter(
-          hover: widget.hover,
-          washOf: widget.washOf,
-          shown: _shown,
-        ),
-      ),
-    ),
-  );
-}
-
-/// The wash a [TimelineHoverWash]'s layer shows, as its last paint left it.
-final class _ShownWash {
-  TimelineWash? wash;
-  bool painted = false;
-}
-
-class _TimelineHoverWashPainter extends CustomPainter {
-  _TimelineHoverWashPainter({
-    required this.hover,
-    required this.washOf,
-    required this.shown,
-  }) : super(repaint: hover);
-
-  final ValueListenable<TimelineFrameHover?> hover;
-  final TimelineWash? Function(TimelineFrameHover hover) washOf;
-  final _ShownWash shown;
-
-  TimelineWash? get _wash {
-    final at = hover.value;
-    return at == null ? null : washOf(at);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final wash = _wash;
-    shown
-      ..wash = wash
-      ..painted = true;
-    if (wash != null) {
-      paintTimelineWash(canvas, wash);
-    }
-  }
-
-  /// 🚨Built again with its host at every playhead move — a playing tick
-  /// among them — it repaints only where the wash it draws changed.
-  ///
-  /// ⛔Never asks [old] for its wash: [old]'s [washOf] answers off the
-  /// host as it was built then. 🔬The conte's held its track's old copy,
-  /// and asked again after a drag laid the cuts anew it looked that track
-  /// up in the new project and found none (I-211, 2026-12-10). The wash
-  /// the layer shows ([shown]) is what is compared.
-  @override
-  bool shouldRepaint(_TimelineHoverWashPainter old) =>
-      old.hover != hover || !old.shown.painted || old.shown.wash != _wash;
-
-  /// It says nothing to a screen reader — asked, the framework takes
-  /// [shouldRepaint] for the answer, and the wash was found once more.
-  @override
-  bool shouldRebuildSemantics(_TimelineHoverWashPainter old) => false;
-}
+/// THE HOVERED UNIT'S WASH (I-211-Q1) in the frame area: what its host
+/// answers for where the pointer stands — the standing wash's own place, from
+/// its own code, and the hover's look (`timelineHoverWashDecorationAt`): a
+/// hovered block wears what the block the playhead stands on wears, a cell
+/// with none the hover's lift; none where it would stand on what the playhead
+/// does.
+typedef TimelineHoverWash = HoverWash<TimelineFrameHover>;

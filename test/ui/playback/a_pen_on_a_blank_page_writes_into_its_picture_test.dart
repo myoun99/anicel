@@ -95,7 +95,7 @@ void main() {
     surface: surface,
     overlayModel: overlay,
     showTransparentBackground: false,
-    lineage: 'a-pen-on-a-blank-page',
+    lineage: cel.cel,
   );
 
   /// The cels, their pictures and the store of the frames', torn down after.

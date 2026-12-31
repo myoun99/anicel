@@ -4,12 +4,16 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/media_asset.dart' show MediaFitMode;
 import 'package:anicel/src/services/import/cel_picture.dart';
+import 'package:anicel/src/services/import/image_frames.dart';
 import 'package:anicel/src/services/import/raster_cel_import.dart';
+import 'package:anicel/src/services/layer_pose_matrix.dart'
+    show picturePlacement;
 import 'package:anicel/src/services/media/package_picture.dart';
 import 'package:anicel/src/services/photoshop/psd_writer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
+import '../../helpers/every_frame_of.dart';
 import '../../helpers/psd_fixture.dart';
 
 /// What a numbered run reads of each of its pictures (F-679): the cel it
@@ -67,7 +71,7 @@ void main() {
     testWidgets('$name: its still is the first of its frames', (tester) async {
       theEngineRefuses();
       await tester.runAsync(() async {
-        final frames = await decodeImageFrames(file());
+        final frames = await everyFrameOf(file());
         final still = (await decodeStillPicture(file()))!;
         final first = frames.first.picture;
         expect(still.size, first.size);
@@ -110,7 +114,7 @@ void main() {
     final layersAlone = buildPsd(width: 4, height: 4);
     await tester.runAsync(() async {
       await expectLater(decodeStillPicture(layersAlone), throwsFormatException);
-      await expectLater(decodeImageFrames(layersAlone), throwsFormatException);
+      await expectLater(everyFrameOf(layersAlone), throwsFormatException);
     });
   });
 
@@ -141,7 +145,10 @@ void main() {
         await tester.runAsync(() async {
           const canvas = CanvasSize(width: 300, height: 40);
           final still = (await decodeStillPicture(file()))!;
-          final placement = fitPlacement(still.size, canvas, fit);
+          final placement = picturePlacement(
+            fitPose(picture: still.size, canvas: canvas, fit: fit),
+            still.size,
+          );
           final (:print, :cel) = await layAndPrintCelPicture(
             picture: still,
             canvas: canvas,

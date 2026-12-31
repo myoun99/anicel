@@ -121,7 +121,7 @@ use crate::kernels::effects::blur::median::{Median, Medians};
 use crate::kernels::effects::blur::mosaic::{Mosaic, Mosaics};
 use crate::kernels::effects::blur::{Again, Edge, Hands, TileRect};
 use crate::kernels::shared::room;
-use crate::kernels::effects::blur::lens::{BlurMap, Lens, LensBlur};
+use crate::kernels::effects::blur::lens::{BlurMap, Lens, LensBlur, PutOver};
 use crate::kernels::effects::blur::line::{LineBlur, LinePass};
 use crate::kernels::effects::blur::told::{Told, ToldPass};
 
@@ -521,7 +521,8 @@ impl Chain {
     /// a-glow-joins-the-fx-list): an effect more was its compile more of
     /// that window. 🔬The Surface Pro 11, release, no shader kept, the 27 of
     /// them: 7.1–10.3 s one after another, 2.5–3.4 s so — the lens's gather
-    /// alone is most of it —, the process's memory 90 MB more at its peak.
+    /// alone is most of it (2.4 s, and 1.1 since 12-31: gather.wgsl) —, the
+    /// process's memory 90 MB more at its peak.
     pub(crate) fn new(engine: &Engine) -> Self {
         engine.at_once(|at_once| {
             let gaussian = at_once.begins(|| Gaussian::new(engine));
@@ -570,9 +571,9 @@ impl Chain {
     /// 🚨SINCE THE RUN BEFORE IT, AS A PLUG-IN IS (관제 2026-12-19, a-stroke-
     /// under-a-lens-blurs-the-whole-row-again 「since 법은 플러그인과 하나로」):
     /// where it is run `since` one over the same rectangle laid out the same,
-    /// it puts again only the tiles its iris reaches from those that changed
-    /// ([`LensBlur::put_again`]) — gathered, and mixed, over what that one
-    /// made —, and hands on what that made where none; whole where they are
+    /// it puts again only what its iris reaches from the tiles that changed
+    /// ([`LensBlur::put_again`]) — its pixels gathered over what that one
+    /// made, or their tiles mixed over it —, and hands on what that made where none; whole where they are
     /// every one, or it reads a map, whose rows are read anew each run.
     /// ↩️Every stroke under a lens blurred the whole of its row again till
     /// then: 🔬on the Surface, a new project's canvas, 35 ms at a radius of
@@ -593,19 +594,23 @@ impl Chain {
         let again = since
             .filter(|since| since.rect == rect && map.is_none())
             .and_then(|since| Some((LensBlur::put_again(rect, picture, lens, since.changed)?, since.made)));
-        if let Some((_, made)) = again.as_ref().filter(|(tiles, _)| tiles.columns == 0 || tiles.rows == 0) {
+        if let Some((_, made)) = again.as_ref().filter(|(again, _)| again.tiles.columns == 0 || again.tiles.rows == 0) {
             drop(kept);
             return then(engine, Some((made.clone(), made_so)));
         }
         let mixing = (mix < WHOLE).then(|| self.mix.clone());
         // Gathered over what that made — but where it is mixed after, over
-        // nothing: what it made is mixed, and the mix lies over it.
-        let gathered_over = again.as_ref().map(|(tiles, made)| (*tiles, mixing.is_none().then(|| made.buffer().clone())));
+        // nothing: what it made is mixed, a tile at a time, and the mix lies
+        // over it.
+        let gathered_over = again.as_ref().map(|(again, made)| match mixing {
+            None => (again.pixels, Some(made.buffer().clone())),
+            Some(_) => (again.tiles.pixels(), None),
+        });
         let put = move |engine: &Engine, put: Option<Lent>| {
             let put = match (put, mixing) {
                 (Some(put), Some(mixing)) => {
                     let (handed, put) = ((kept.tiles.buffer(), hands), (put.buffer(), made_so));
-                    let over = again.as_ref().map(|(tiles, made)| Again { tiles: *tiles, under: Some(made.buffer()) });
+                    let over = again.as_ref().map(|(again, made)| Again { tiles: again.tiles, under: Some(made.buffer()) });
                     mixing.run(engine, Laying { handed, put, rect, to: made_so }, (mix, None), over)
                 }
                 (put, _) => put,
@@ -613,7 +618,7 @@ impl Chain {
             drop(kept);
             then(engine, put.map(|put| (put, made_so)));
         };
-        let gathered = gathered_over.as_ref().map(|(tiles, under)| Again { tiles: *tiles, under: under.as_ref() });
+        let gathered = gathered_over.as_ref().map(|(pixels, under)| PutOver { pixels: *pixels, under: under.as_ref() });
         self.lens.run_then(engine, (&tiles, rect, [hands, made_so]), picture, (lens, map), gathered, put);
     }
 

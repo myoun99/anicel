@@ -55,6 +55,7 @@ class EditorActionDefinition {
     required this.defaultActivators,
     this.defaultTouchGesture,
     this.hold = false,
+    this.switches = false,
     this.zoomsView = false,
     this.toolPress,
     this.pixelVerb,
@@ -81,6 +82,7 @@ class EditorActionDefinition {
     this.blendMode,
     this.menuRow = false,
     this.panelButton = false,
+    this.switches = false,
   }) : label = name(AppLanguage.en),
        composedName = name,
        defaultTouchGesture = null,
@@ -130,6 +132,17 @@ class EditorActionDefinition {
   /// with it — the pan on Space. It is not an intent, so it never enters
   /// the Shortcuts map; `EditorKeyHolds` takes it on the same road instead.
   final bool hold;
+
+  /// A SWITCH: pressed again, it takes back what the press before it did —
+  /// on and off, one of two and the other, turned over and back. So its key
+  /// presses it once, however long it is held.
+  ///
+  /// 🗣️유저 2026-12-30 (card a-key-let-go-under-load-repeats-for-ever):
+  /// 「솔로같은건 한번만 바뀌게하자」 — ⛔the kind of action says it, not a
+  /// list of names beside the keys. A menu row that wears a check is one
+  /// (`PanelFlyoutItem.checked`), and
+  /// `every_switch_is_pressed_once_test.dart` holds the two together.
+  final bool switches;
 
   /// A viewport ZOOM — I-19's two steps, and fit and 1:1 (I-40), which land
   /// a zoom too.
@@ -522,13 +535,15 @@ final List<LayerBlendMode> railBlendModes = LayerBlendMode.optionsFor(
 
 EditorActionDefinition _railLegendAction(
   String id,
-  String Function(AppLanguage language) name,
-) => EditorActionDefinition.composed(
+  String Function(AppLanguage language) name, {
+  bool switches = false,
+}) => EditorActionDefinition.composed(
   id: id,
   name: name,
   shelf: ShortcutShelf.layerHeader,
   defaultActivators: const [],
   menuRow: true,
+  switches: switches,
 );
 
 List<EditorActionDefinition> _railLegendActions() {
@@ -538,23 +553,28 @@ List<EditorActionDefinition> _railLegendActions() {
     _railLegendAction(
       RailLegendActionIds.pinCamera,
       (l) => s(l).tlPinCameraRows,
+      switches: true,
     ),
     _railLegendAction(
       RailLegendActionIds.sectionCamera,
       (l) => s(l).tlShowCameraRows,
+      switches: true,
     ),
     _railLegendAction(
       RailLegendActionIds.pinSe,
       (l) => s(l).tlPinSeRows,
+      switches: true,
     ),
     _railLegendAction(
       RailLegendActionIds.sectionSe,
       (l) => s(l).tlShowSeRows,
+      switches: true,
     ),
     // I-219: the conte panel's words row, under the sections.
     _railLegendAction(
       RailLegendActionIds.sectionConteWords,
       (l) => s(l).tlShowConteWordsRows,
+      switches: true,
     ),
     _railLegendAction(
       RailLegendActionIds.sheetAllOn,
@@ -567,6 +587,7 @@ List<EditorActionDefinition> _railLegendActions() {
     _railLegendAction(
       RailLegendActionIds.soloSheet,
       (l) => s(l).tlSoloSheetOnRows,
+      switches: true,
     ),
     _railLegendAction(
       RailLegendActionIds.markFilterClear,
@@ -583,6 +604,7 @@ List<EditorActionDefinition> _railLegendActions() {
     _railLegendAction(
       RailLegendActionIds.soloClip,
       (l) => s(l).tlSoloClips,
+      switches: true,
     ),
     _railLegendAction(
       RailLegendActionIds.matteClear,
@@ -591,6 +613,7 @@ List<EditorActionDefinition> _railLegendActions() {
     _railLegendAction(
       RailLegendActionIds.soloMatte,
       (l) => s(l).tlSoloMattes,
+      switches: true,
     ),
     _railLegendAction(
       RailLegendActionIds.fxEnableAll,
@@ -600,10 +623,15 @@ List<EditorActionDefinition> _railLegendActions() {
       RailLegendActionIds.fxBypassAll,
       (l) => s(l).tlBypassAllFx,
     ),
-    _railLegendAction(RailLegendActionIds.soloFx, (l) => s(l).tlSoloFxOnRows),
+    _railLegendAction(
+      RailLegendActionIds.soloFx,
+      (l) => s(l).tlSoloFxOnRows,
+      switches: true,
+    ),
     _railLegendAction(
       RailLegendActionIds.onionOnDisplayed,
       (l) => s(l).tlOnionOnDisplayedToggle,
+      switches: true,
     ),
     _railLegendAction(
       RailLegendActionIds.onionOpenPanel,
@@ -633,20 +661,26 @@ List<EditorActionDefinition> _railLegendActions() {
 List<EditorActionDefinition> _projectSettingsActions() {
   EditorActionDefinition named(
     String id,
-    String Function(AppStrings strings) title,
-  ) => EditorActionDefinition.composed(
+    String Function(AppStrings strings) title, {
+    bool switches = false,
+  }) => EditorActionDefinition.composed(
     id: id,
     name: (language) => title(AppStrings.of(language)),
     shelf: ShortcutShelf.settings,
     defaultActivators: const [],
     menuRow: true,
+    switches: switches,
   );
   return [
     named(EditorActionIds.projectFrameRate, (s) => s.projectFpsTitle),
     named(EditorActionIds.projectAudioRate, (s) => s.tlProjectAudioRate),
     named(EditorActionIds.projectCameraSize, (s) => s.cameraSizeTitle),
     named(EditorActionIds.projectPlaybackMode, (s) => s.playbackMode),
-    named(EditorActionIds.projectSeLinesRead, (s) => s.seLinesReadInProject),
+    named(
+      EditorActionIds.projectSeLinesRead,
+      (s) => s.seLinesReadInProject,
+      switches: true,
+    ),
   ];
 }
 
@@ -1146,6 +1180,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [
       SingleActivator(LogicalKeyboardKey.keyX, shift: true),
     ],
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.playbackToStart,
@@ -1160,6 +1195,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     label: 'Loop / Play Once',
     shelf: ShortcutShelf.playback,
     defaultActivators: [],
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.voiceRecordToggle,
@@ -1170,6 +1206,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [
       SingleActivator(LogicalKeyboardKey.keyR, control: true),
     ],
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.undo,
@@ -1860,12 +1897,14 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     name: (language) => AppStrings.of(language).selectionInvertInCanvas,
     shelf: ShortcutShelf.selection,
     defaultActivators: const [],
+    switches: true,
   ),
   EditorActionDefinition.composed(
     id: EditorActionIds.selectionInvert,
     name: (language) => AppStrings.of(language).selectionInvert,
     shelf: ShortcutShelf.selection,
     defaultActivators: const [],
+    switches: true,
   ),
   // I-40: the selection pill's ▲▼◀▶ (I-200), a key each and none given —
   // the arrows already walk the frames and the rows.
@@ -1899,6 +1938,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.selection,
     defaultActivators: [],
     panelButton: true,
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.transformFlipVertical,
@@ -1906,6 +1946,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.selection,
     defaultActivators: [],
     panelButton: true,
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.transformReset,
@@ -1927,12 +1968,14 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     // ↩️I-63 (유저 2026-10-03): 「활성레이어솔로 그냥 q로 이동,
     // 어니언스킨을 t로이동」 — the two trade places.
     defaultActivators: [SingleActivator(LogicalKeyboardKey.keyT)],
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.cameraViewToggle,
     label: 'Toggle Camera View',
     shelf: ShortcutShelf.timelineBar,
     defaultActivators: [],
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.canvasRotateCcw,
@@ -1951,12 +1994,14 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     label: 'Flip Canvas View Horizontal',
     shelf: ShortcutShelf.view,
     defaultActivators: [SingleActivator(LogicalKeyboardKey.keyH)],
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.canvasFlipVertical,
     label: 'Flip Canvas View Vertical',
     shelf: ShortcutShelf.view,
     defaultActivators: [],
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.canvasStraighten,
@@ -2091,12 +2136,14 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     label: 'In-between Mark 1',
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.frameToggleMarkTwo,
     label: 'In-between Mark 2',
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
+    switches: true,
   ),
   // 🗣️I-186 (유저 2026-12-01): 「중간나누기 자동지정버튼 오른쪽에 마크버튼」 —
   // a marker on the selection's cells, else the cursor's. No key was said
@@ -2106,6 +2153,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     label: 'Block Marker',
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.timelinePushBlocks,
@@ -2159,6 +2207,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     label: 'Timeline / X-sheet',
     shelf: ShortcutShelf.timelineBar,
     defaultActivators: [],
+    switches: true,
   ),
   // 🗣️I-19: 「= 버튼은 활성레이어 솔로 버튼으로 연결」.
   // ↩️F-261 (유저 2026-10-02): 「활성레이어솔로도 옮길까 … 지워줘 … T로가자」
@@ -2173,6 +2222,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     // skin's. ↩️Canvas › View since F-580's reading.
     shelf: ShortcutShelf.layerHeader,
     defaultActivators: [SingleActivator(LogicalKeyboardKey.keyQ)],
+    switches: true,
   ),
   // 🗣️I-40 (유저 2026-09-18): 「버튼 전수감사해서 숏컷리스트에 등록. 타임라인
   // 버튼같은거나」 — the rows of the timeline bar's menus, in the bar's own
@@ -2280,6 +2330,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.layerPill,
     defaultActivators: [],
     menuRow: true,
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.layerColorPresetsManage,
@@ -2345,6 +2396,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
     menuRow: true,
+    switches: true,
   ),
   // 🗣️I-58 (유저 2026-10-01): the ● every n koma — 「중간나누기 마크
   // 자동추가」 — from each selected block's head, else from the playhead's
@@ -2425,6 +2477,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.debug,
     defaultActivators: [],
     menuRow: true,
+    switches: true,
   ),
   // ⚠️LAST, and that is the point: the workspace's own panels follow these
   // as rows of the same shelf (`panelActionsOf`).
@@ -2434,6 +2487,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.panels,
     defaultActivators: [],
     menuRow: true,
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.regionOnTop,
@@ -2441,6 +2495,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.panels,
     defaultActivators: [],
     menuRow: true,
+    switches: true,
   ),
   // 🗣️the-brush-values-pill-stands-anywhere-Q1 (유저 2026-12-24): 「스크롤도
   // 없앨수있게하듯이, 브러시바도 패널설정에서 없애게 가능하도록」. ↩️The row
@@ -2452,6 +2507,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.panels,
     defaultActivators: [],
     menuRow: true,
+    switches: true,
   ),
   // 🗣️I-128 (유저 2026-10-25): 「이 숏컷 버튼 안쓰는 사람 위해서 설정의 패널에
   // 해당 영역 끌수있게 옵션 제공」 — named, as its neighbours, for the
@@ -2462,6 +2518,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.panels,
     defaultActivators: [],
     menuRow: true,
+    switches: true,
   ),
   // 🗣️I-103-Q2 (유저 2026-10-16): a row of the workspace drawer and a row of
   // this list. Its default key waits on I-103-Q3 — the F11 the question
@@ -2473,12 +2530,14 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [],
     menuRow: true,
     platforms: WindowFullScreen.platforms,
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.regionFold,
     label: 'Fold / unfold the timeline region',
     shelf: ShortcutShelf.panels,
     defaultActivators: [],
+    switches: true,
   ),
   const EditorActionDefinition(
     id: EditorActionIds.resetLayout,

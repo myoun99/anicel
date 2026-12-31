@@ -576,6 +576,58 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('🎯one whose landing stands on the frame by its own door '
+        'stands there as it ends, and is put up', (tester) async {
+      final s = await onAScreen(tester);
+      int? stoodAsItEnded;
+      s.moves.moveTo(1, () {
+        s.goTo(1);
+        stoodAsItEnded = s.landed.lastOrNull;
+      }, onRow: const LayerId('another'));
+
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      expect(stoodAsItEnded, 1);
+      expect(s.moves.waitsFor.value, isNull);
+      expect(s.putUp, [(frame: 1, stand: 1)]);
+      await tester.pump();
+      expect(s.landed, [1]);
+    });
+
+    testWidgets('🎯…and leaves the newest asked for meanwhile waiting', (
+      tester,
+    ) async {
+      final s = await onAScreen(tester);
+      s.moves.moveTo(1, () => s.goTo(1), onRow: const LayerId('another'));
+      s.goTo(2);
+
+      s.drawn.first.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1]);
+      expect(s.moves.waitsFor.value, 2);
+      await tester.pump();
+      s.drawn.last.whole.complete();
+      await tester.idle();
+      expect(s.landed, [1, 2]);
+      await tester.pump();
+    });
+
+    testWidgets('one whose landing goes on to a frame with no picture waits '
+        'for that one', (tester) async {
+      final s = await onAScreen(tester, made: const [0, 1]);
+      s.moves.moveTo(1, () {
+        s.goesTo(1);
+        s.goTo(2);
+      });
+
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      expect(s.landed, isEmpty);
+      expect(s.moves.waitsFor.value, 2);
+      await tester.pump();
+      s.moves.letGo();
+    });
+
     testWidgets('one whose cut is left meanwhile does not land', (
       tester,
     ) async {

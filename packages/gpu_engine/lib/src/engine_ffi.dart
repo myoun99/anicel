@@ -2004,14 +2004,20 @@ external bool exportStands(Pointer<Shown> frame);
     Uint32,
     Uint32,
     Uint32,
+    Pointer<Pointer<Shown>>,
+    Pointer<Uint16>,
+    UintPtr,
   )
->(symbol: 'gpu_engine_export_blank')
-external Pointer<Shown> exportBlank(
+>(symbol: 'gpu_engine_export_stack')
+external Pointer<Shown> exportStack(
   Pointer<Export> passes,
   Pointer<Engine> engine,
   int width,
   int height,
   int ground,
+  Pointer<Pointer<Shown>> laid,
+  Pointer<Uint16> strengths,
+  int length,
 );
 
 @Native<
@@ -2094,27 +2100,6 @@ external void exportLay(
   Pointer<Shown> source,
   int x,
   int y,
-  int opacity,
-  Pointer<Cover> cover,
-  Pointer<Int32> within,
-);
-
-@Native<
-  Void Function(
-    Pointer<Export>,
-    Pointer<Engine>,
-    Pointer<Shown>,
-    Uint32,
-    Uint16,
-    Pointer<Cover>,
-    Pointer<Int32>,
-  )
->(symbol: 'gpu_engine_export_lay_colour')
-external void exportLayColour(
-  Pointer<Export> passes,
-  Pointer<Engine> engine,
-  Pointer<Shown> onto,
-  int colour,
   int opacity,
   Pointer<Cover> cover,
   Pointer<Int32> within,
@@ -2317,6 +2302,11 @@ external bool readoutRows(
   Pointer<Uint8> dst,
   int dstStride,
 );
+
+@Native<Pointer<Uint8> Function(Pointer<Readout>)>(
+  symbol: 'gpu_engine_readout_lies',
+)
+external Pointer<Uint8> readoutLies(Pointer<Readout> readout);
 
 @Native<Void Function(Pointer<Readout>)>(symbol: 'gpu_engine_readout_free')
 external void readoutFree(Pointer<Readout> readout);

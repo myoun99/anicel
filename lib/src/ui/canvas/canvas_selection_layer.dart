@@ -16,6 +16,7 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/drawing_guide.dart';
+import '../../models/guide_transform.dart';
 import '../../models/shape_tool_options.dart' show ShapeToolOptions;
 import '../../models/tile_coord.dart';
 import '../../models/transform_values.dart';
@@ -57,6 +58,7 @@ import 'canvas_touch_contacts.dart';
 import 'float_warp.dart';
 import 'interactive_brush_edit_canvas_view.dart'
     show InteractiveBrushEditCanvasView;
+import 'outline_in_hand.dart';
 import 'selection_ants_painter.dart';
 import 'selection_drag.dart';
 import 'transform_box.dart';
@@ -4113,15 +4115,19 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
 
   /// The outlines on screen not yet landed: the drag's, with every copy the
   /// guide makes of it — or the shape waiting for its angle (I-190-Q5),
-  /// with the copies it was let go with.
-  List<CanvasSelectionShape> _outlinesBeingDrawn() {
+  /// with the copies it was let go with. What the release will land: each
+  /// cut at the wall by the law [_commitDrawnOutline]'s door cuts by (I-23).
+  List<OutlineInHand> _outlinesBeingDrawn() {
+    final wall = widget.pasteboard.rect;
     final drag = _marqueeDrag;
-    final turning = widget.selectionCommands?.turningShape;
-    if (drag != null || turning == null) {
-      return _symmetryCopies(drag?.shape());
+    if (drag != null) {
+      return drag.outlines(wall: wall, carries: _guideCarries);
     }
     return [
-      for (final copy in turning.copies()) CanvasSelectionShape(copy.points),
+      for (final copy
+          in widget.selectionCommands?.turningShape?.copies() ??
+              const <DrawnShapePath>[])
+        ?OutlineInHand.of(CanvasSelectionShape(copy.points), wall),
     ];
   }
 
@@ -4629,6 +4635,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     SelectionTransformChrome? chrome,
     ValueListenable<int?> underHand,
   ) {
+    final outlines = _outlinesBeingDrawn();
     return IgnorePointer(
         child: CustomPaint(
           painter: SelectionAntsPainter(
@@ -4669,23 +4676,20 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             // already carries it — and adding the drag on top would
             // step the ants twice.
             screenOffset: Offset.zero,
-            // What the release will land: each copy cut at the wall by the
-            // same door [_commitDrawnOutline] takes (I-23).
-            marqueeShapes: [
-              for (final copy in _outlinesBeingDrawn())
-                ?copy.clippedTo(widget.pasteboard.rect),
-            ],
-            // A trail still being drawn — the lasso's, the line's two
-            // ends, the polygon's vertices — with every copy the guide
-            // makes of it, the promise [marqueeShapes] keeps for an
+            outlines: outlines,
+            // A trail still being drawn — the lasso's first points, the
+            // line's two ends, the polygon's vertices — with every copy the
+            // guide makes of it, the promise [outlines] keep for an
             // outline; the polygon's band rides each copy's carry to the
             // cursor (a-polygon-being-tapped-shows-no-copies).
-            openTrails: guideCopiesOf(
-              _tapsVertices
-                  ? widget.selectionCommands?.polygonPoints ?? const []
-                  : _marqueeDrag?.openTrail ?? const [],
-              _guideCarries,
-            ),
+            openTrails: outlines.isNotEmpty
+                ? const []
+                : guideCopiesOf(
+                    _tapsVertices
+                        ? widget.selectionCommands?.polygonPoints ?? const []
+                        : _marqueeDrag?.openTrail ?? const [],
+                    _guideCarries,
+                  ),
             trailCarries: _guideCarries,
             // TS6: from the FIRST vertex, not from the third. It used
             // to wait for `canClosePolygon` so the ring never offered

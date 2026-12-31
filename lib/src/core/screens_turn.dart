@@ -25,6 +25,22 @@ Future<void> theScreensTurn() {
   return walk._turn();
 }
 
+/// Takes [steps] one after another, a [stretch] of them at a time, the
+/// screen taking its turn between two ([theScreensTurn]) — for a walk of
+/// many short steps that wait for nothing.
+Future<void> aStretchAtATime(
+  Iterable<void> steps, {
+  Duration stretch = const Duration(milliseconds: 8),
+}) async {
+  final clock = Stopwatch()..start();
+  for (final _ in steps) {
+    if (clock.elapsed >= stretch) {
+      await theScreensTurn();
+      clock.reset();
+    }
+  }
+}
+
 /// A walk that is let go of as it goes: every screen's turn it takes
 /// ([theScreensTurn]) is withdrawn once it is ([letGo]), and so is every
 /// one it takes after — it takes no next stretch, and leaves nothing
@@ -77,11 +93,22 @@ final class WalkToLetGo {
 ({Future<void> turn, void Function() withdraw}) aScreensTurnToWithdraw() {
   final turn = Completer<void>();
   final timer = Timer(
-    (debugInputWaits ?? windowsInputWaits)() ? _forTheInput : Duration.zero,
+    inputWaits() ? _forTheInput : Duration.zero,
     turn.complete,
   );
   return (turn: turn.future, withdraw: timer.cancel);
 }
+
+/// Whether something the hand did waits to be heard: known on Windows alone,
+/// where what the app posts to itself goes ahead of it
+/// ([aScreensTurnToWithdraw]).
+bool inputWaits() => (debugInputWaits ?? windowsInputWaits)();
+
+/// [inputWaits], of a key or a button alone: a mouse on the move or a pen in
+/// range says something every millisecond, and what waited for that to end
+/// would wait for the hand to lie still.
+bool aKeyOrButtonWaits() =>
+    (debugKeyOrButtonWaits ?? debugInputWaits ?? windowsKeyOrButtonWaits)();
 
 /// The shortest length a turn can have (a Dart timer counts in these).
 const Duration _forTheInput = Duration(milliseconds: 1);
@@ -89,3 +116,9 @@ const Duration _forTheInput = Duration(milliseconds: 1);
 /// What a test says of the input that waits, in place of the machine's own.
 @visibleForTesting
 bool Function()? debugInputWaits;
+
+/// What a test says of the keys and the buttons that wait, where the moves
+/// that do are not to count ([debugInputWaits] answers for both unless it is
+/// set).
+@visibleForTesting
+bool Function()? debugKeyOrButtonWaits;

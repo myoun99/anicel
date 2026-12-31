@@ -14,7 +14,8 @@ import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart'
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineHoverLift;
 import 'package:anicel/src/ui/timeline/timeline_frame_hover.dart'
-    show TimelineHoverWash, TimelineWash;
+    show TimelineHoverWash;
+import 'package:anicel/src/ui/widgets/hover_wash.dart' show Wash;
 
 import '../../helpers/storyboard_host.dart' show pumpStoryboardHostOn;
 import '../storyboard_cut_block_probe.dart';
@@ -97,7 +98,7 @@ void main() {
     final cut = s.requireActiveCut.id.value;
     final block = cutBlockScreenRect(tester, cut);
     final hoverWash = find.byType(TimelineHoverWash);
-    TimelineWash? washed() {
+    Wash? washed() {
       final wash = tester.widget<TimelineHoverWash>(hoverWash);
       final at = wash.hover.value;
       return at == null ? null : wash.washOf(at);

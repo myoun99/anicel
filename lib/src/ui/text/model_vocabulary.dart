@@ -2,6 +2,7 @@ import 'package:file_selector/file_selector.dart' show XTypeGroup;
 
 import '../../models/app_language.dart';
 import '../../models/brush_blend_mode.dart';
+import '../../models/cel_layers.dart';
 import '../../models/effect_layout.dart' show EffectPart;
 import '../../models/fx_basis.dart';
 import '../../models/key_path.dart' show KeyPathKind;
@@ -53,6 +54,17 @@ extension BrushBlendModeWords on BrushBlendMode {
 extension SeparableBlendModeWords on SeparableBlendMode {
   String labelFor(AppLanguage language) =>
       AppStrings.of(language).blendModeName(name, label);
+}
+
+/// What a thing inside a cel is called: the name a hand gave it, or what it
+/// is ([CelLayerNode.name]).
+extension CelLayerNodeWords on CelLayerNode {
+  String labelIn(AppStrings strings) =>
+      name ??
+      switch (this) {
+        CelLayer(:final number) => strings.innerLayerNumbered(number),
+        CelFolder() => strings.tlKindFolder,
+      };
 }
 
 extension EffectKindWords on EffectKind {

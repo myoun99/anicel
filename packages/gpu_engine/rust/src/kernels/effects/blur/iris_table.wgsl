@@ -28,12 +28,14 @@ const IRIS_ROUNDED: u32 = 2u;
 const IRIS_EDGE_BITS: u32 = 10u;
 
 // The table: its rows either way of a pixel and all of them, its shapes,
-// its sides; A·U (Q.30) and 1 / |D| (Q.28); E, D / |D| and the
+// a level's, the words of a level's head, its sides; A·U (Q.30) and 1 / |D| (Q.28); E, D / |D| and the
 // perpendicular to it (Q.30).
 struct IrisPass {
   reach: u32,
   rows: u32,
   shapes: u32,
+  level_shapes: u32,
+  head: u32,
   sides: u32,
   squeeze: u32,
   inverse: u32,
@@ -50,7 +52,7 @@ struct IrisPass {
 @group(0) @binding(1) var<storage, read> iris_sides: array<i32>;
 @group(0) @binding(2) var<storage, read> iris_shapes: array<u32>;
 // Each shape's rows, left and right column, row after row; then each
-// level's head, four words.
+// level's head.
 @group(0) @binding(3) var<storage, read_write> iris_table: array<u32>;
 
 const IRIS_NONE = vec2<i32>(1, 0);
@@ -213,20 +215,21 @@ fn iris_rows(@builtin(global_invocation_id) id: vec3<u32>) {
   iris_table[at + 1u] = bitcast<u32>(run.y);
 }
 
-// Each level's head: its reach, and the centres its outline and its core
-// cover — all their rows; its fourth word stays as wgpu made it, nothing.
+// Each level's head: its reach, and the centres each of its shapes covers —
+// its outline and its core, all their rows, circle after circle; its last
+// word stays as wgpu made it, nothing.
 @compute @workgroup_size(64, 1, 1)
 fn iris_heads(@builtin(global_invocation_id) id: vec3<u32>) {
   let level = id.x;
-  if (level * 2u >= iris.shapes) {
+  if (level * iris.level_shapes >= iris.shapes) {
     return;
   }
-  let head = iris.shapes * iris.rows * 2u + level * 4u;
-  iris_table[head] = iris_shapes[level * 2u * IRIS_SHAPE_WORDS];
-  for (var k = 0u; k < 2u; k++) {
+  let head = iris.shapes * iris.rows * 2u + level * iris.head;
+  iris_table[head] = iris_shapes[level * iris.level_shapes * IRIS_SHAPE_WORDS];
+  for (var k = 0u; k < iris.level_shapes; k++) {
     var covered = 0u;
     for (var row = 0u; row < iris.rows; row++) {
-      let at = ((level * 2u + k) * iris.rows + row) * 2u;
+      let at = ((level * iris.level_shapes + k) * iris.rows + row) * 2u;
       let run = vec2<i32>(bitcast<i32>(iris_table[at]), bitcast<i32>(iris_table[at + 1u]));
       covered += u32(max(0, run.y - run.x + 1));
     }

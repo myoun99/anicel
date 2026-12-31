@@ -1,16 +1,14 @@
-// Lays a picture over the frame an export makes (gpu-export-path ①⑵):
-// the frame's last picture is made on the engine — its ground, the cut's
-// picture cut at the canvas's edge, what is drawn over it, a track's units
-// one over another and a fade thinning one as a whole — so what a writer
-// takes is read back once. Each is this one pass: a source laid over the
-// frame at a strength, under a cover where one is given.
+// Lays a picture over the frame an export makes (gpu-export-path ①⑵), at a
+// strength, under a cover where one is given: what a shot shows over its
+// picture, a cel's ink cut to its box, and what a frame holds past the
+// pictures it is made with (stack.wgsl) — so what a writer takes is read
+// back once.
 //
-// The source is a frame's rows (frame_shown.wgsl: premultiplied RGBA,
-// `params.stride` words a row) or one colour. The frame laid onto is
-// premultiplied RGBA, `params.onto_stride` words a row. laid_over.wgsl has
-// the law.
+// The picture is a frame's rows (frame_shown.wgsl: premultiplied RGBA,
+// `params.stride` words a row). The frame laid onto is premultiplied RGBA,
+// `params.onto_stride` words a row. laid_over.wgsl has the law.
 //
-// Needs laid_over.wgsl and what it needs before it.
+// Needs laid_over.wgsl and what it needs before it, and covering.wgsl.
 
 struct Params {
   // The source's words a row, as frame_shown.wgsl reads it.
@@ -28,11 +26,7 @@ struct Params {
   // The source's strength, 65535 whole (blend.wgsl's scale): W_ONE lays
   // it as it is.
   opacity: u32,
-  // 1: `colour` everywhere — straight, red the low byte — in place of the
-  // source's rows.
-  solid: u32,
-  colour: u32,
-  // 1: each pixel takes of the source what the cover says (laid_over.wgsl).
+  // 1: each pixel takes of the source what the cover says (covering.wgsl).
   covered: u32,
   // The word of the frame laid onto, of the cover, and of the source, its
   // binding begins on: a pass binds the band of rows it lays, not the
@@ -42,7 +36,9 @@ struct Params {
   onto_base: u32,
   cover_base: u32,
   frame_base: u32,
-  pad3: u32,
+  pad0: u32,
+  pad1: u32,
+  pad2: u32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -56,10 +52,7 @@ fn lay_pass(@builtin(global_invocation_id) id: vec3<u32>) {
   let x = params.x0 + id.x;
   let y = params.y0 + id.y;
   let at = y * params.onto_stride + x;
-  var word = premultiply8(params.colour);
-  if (params.solid == 0u) {
-    word = frame_premultiplied(params.sx + id.x, params.sy + id.y);
-  }
+  let word = frame_premultiplied(params.sx + id.x, params.sy + id.y);
   var cover = 255u;
   if (params.covered == 1u) {
     cover = covering(at);

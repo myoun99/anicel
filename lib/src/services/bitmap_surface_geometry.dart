@@ -14,11 +14,11 @@ import '../models/cel_text.dart';
 import '../models/cut_content_translation.dart'
     show ResizeWalk, carriedPoint, carriedPose, resizeSizeOf, resizeWalk;
 import '../models/dirty_region.dart';
+import '../models/guide_transform.dart';
 import '../models/pasteboard_bounds.dart';
 import '../models/tile_coord.dart';
 import '../native/engine_tile_ledger.dart';
 import 'cel_text_box_edits.dart' show celTextScaledAbout;
-import 'guide_geometry.dart' show GuideTransform;
 
 /// Raster geometry ops for baked surfaces (R19 bake-only): canvas resize
 /// and anchored-content translation operate on PIXELS now — the raster

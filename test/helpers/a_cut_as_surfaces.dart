@@ -1,10 +1,15 @@
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/fx_binding.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
+
+/// A layer's cel as a surface; `null` where the cel has no artwork.
+typedef LayerFrameSurfaceResolver =
+    BitmapSurface? Function(Layer layer, Frame frame);
 
 /// How a route reads each row's cel: its surface ([surfaces]), and
 /// what runs the plugins the row's chain runs ([plugins]) — null for a

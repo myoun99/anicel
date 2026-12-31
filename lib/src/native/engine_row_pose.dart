@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/display_filter.dart';
-import '../services/guide_geometry.dart' show GuideTransform;
+import '../models/guide_transform.dart';
 
 /// The engine's sampling for [quality], the display's law's answer
 /// ([filterQualityForDisplayScale]), as Flutter samples by it: `none` is

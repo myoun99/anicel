@@ -1,4 +1,5 @@
 import 'widgets/empty_state_text.dart';
+import 'timesheet/timesheet_ink_layer.dart' show timesheetInkWindows;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -37,7 +38,6 @@ import 'timesheet/cut_sheet_document.dart';
 import 'timesheet/timesheet_document_painter.dart';
 import 'effective_device_pixel_ratio.dart';
 import 'timesheet/timesheet_ink_controller.dart';
-import 'timesheet/timesheet_ink_layer.dart' show timesheetInkWindows;
 import 'timesheet/timesheet_paper.dart';
 import 'sheet/sheet_image_cache.dart' show SheetImageLookup;
 import 'sheet/sheet_playhead.dart'

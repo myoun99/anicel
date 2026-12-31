@@ -237,6 +237,60 @@ void main() {
         for (var x = 2; x < 9; x += 1) (x, y),
     ];
 
+    // Something else drawn far off has a chain run over the way there too:
+    // what comes out here is the same, or the narrower run cut it.
+    test('it is cut nowhere by how little it runs over', () {
+      final alone = surface({gone: tiles[gone]!});
+      final withMore = surface({
+        gone: tiles[gone]!,
+        TileCoord(x: 0, y: 11): tiles[TileCoord(x: 0, y: 11)]!,
+      });
+      for (final lanes in const [
+        {'geometricSoftness1': 12.0, 'choke1': 0.0, 'iterations': 20.0},
+        {'geometricSoftness1': 7.0, 'choke1': -2.0, 'iterations': 20.0},
+        {
+          'geometricSoftness1': 9.0,
+          'greyLevelSoftness1': 100.0,
+          'iterations': 20.0,
+        },
+        {
+          'geometricSoftness1': 9.0,
+          'greyLevelSoftness1': 60.0,
+          'geometricSoftness2': 11.0,
+          'choke2': -1.0,
+          'iterations': 12.0,
+        },
+        // Drawn in by so much and let go by as much, or by all but a pixel.
+        {
+          'geometricSoftness1': 5.0,
+          'choke1': 3.5,
+          'geometricSoftness2': 5.0,
+          'choke2': -3.5,
+          'iterations': 12.0,
+        },
+        {
+          'geometricSoftness1': 11.0,
+          'choke1': 5.0,
+          'geometricSoftness2': 9.0,
+          'choke2': -4.0,
+          'iterations': 8.0,
+        },
+      ]) {
+        final effect = sampled(EffectKind.matteChoker, lanes);
+        final made = laid(alone, effect, round);
+        expect(
+          apart(made, laid(withMore, effect, round), round, (_) => true),
+          0,
+          reason: '$lanes',
+        );
+        expect(
+          made.any((each) => each != 0),
+          isTrue,
+          reason: '⛔premise: $lanes leave some of it',
+        );
+      }
+    });
+
     for (final kind in EffectKind.values) {
       // A little of everything it has, as a lane at rest says nothing of what
       // it is times.
@@ -255,11 +309,7 @@ void main() {
             {...strong, spec.id: word + 0.0},
         for (final spec in numbersOf(kind))
           for (final value in const [-30.0, 8.0, 100.0])
-            if (value >= spec.minimum &&
-                value <= spec.maximum &&
-                // ⚠️A hundred rounds of a Matte Choker hold past 8 GB (card
-                // a-matte-choker-of-many-rounds-holds-gigabytes).
-                (spec.id != 'iterations' || value < 100))
+            if (value >= spec.minimum && value <= spec.maximum)
               {...strong, spec.id: value},
       ];
       final effects = [

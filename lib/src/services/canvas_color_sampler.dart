@@ -10,7 +10,9 @@ import '../models/bitmap_tile.dart';
 import '../models/brush_frame_key.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
+import '../models/composite_tree.dart';
 import '../models/cut.dart';
+import '../models/frame.dart';
 import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_effect.dart';
@@ -23,9 +25,11 @@ import '../native/engine_tile_ledger.dart';
 import 'composite_effect_paint.dart' show PixelOfPaper, pixelThroughChain;
 import 'layer_pose_matrix.dart' show canvasToArtwork;
 import 'canvas_read_source.dart';
+import 'cel_layers_laid.dart';
 import 'cel_text_laying.dart';
 import 'cut_frame_composite_plan.dart';
 import 'mask_cut.dart';
+import 'row_paint.dart' show paintedPlain;
 
 /// A cel as a pick reads it: `at` a pixel of its own artwork, the
 /// straight-alpha RGBA, or null beyond the pasteboard's wall — and the
@@ -38,13 +42,19 @@ typedef CelPixels = ({
   int? Function(int x, int y) at,
 });
 
-/// The cel [cel] of [row] as a canvas SHOWS it where it draws it from
-/// anything but the store — the hole a lift cut with its float over it, a
-/// text in hand: what a pick there reads. Null where it draws the store's.
+/// The picture [picture] of [row]'s cel as a canvas SHOWS it where it draws
+/// it from anything but the store — the hole a lift cut with its float over
+/// it, a text in hand: what a pick there reads. Null where it draws the
+/// store's.
 ///
 /// A held eyedropper picks over what is open (a hold puts nothing down —
 /// `TemporaryTool`); ↩️it landed it first, so the store was what was shown.
-typedef HeldCels = CelPixels? Function(LayerId row, FrameId cel);
+typedef HeldCels = CelPixels? Function(LayerId row, PictureId picture);
+
+/// The surface of a picture of [layer]'s cel as the store has it — null
+/// where it has none.
+typedef PictureSurfaceResolver =
+    BitmapSurface? Function(Layer layer, PictureId picture);
 
 /// Samples the visible composite's colour at a canvas point, over what the
 /// canvas asking holds open ([HeldCels]). Null where there is none.
@@ -239,26 +249,48 @@ _Stack? _throughAdjustment(
   ).visible) {
     return null;
   }
-  final (:r, :g, :b, :coverage) = stack;
-  final (:red, :green, :blue, :alpha) = _straightOf(stack);
   final effects = effectsOnTheCanvas(cut, adjustment, frameIndex);
   // What its masks leave out is the stack as it is: its mix is theirs.
   final share = mix * maskedShareAt(_masksOn(effects, cut.canvasSize), point);
-  final graded = pixelThroughChain(
+  final graded = _throughChain(
+    stack,
     effects,
     on: _pixelAt(point, cut.canvasSize),
+  );
+  double mixed(double from, double to) => from + (to - from) * share;
+  return (
+    r: mixed(stack.r, graded.r),
+    g: mixed(stack.g, graded.g),
+    b: mixed(stack.b, graded.b),
+    coverage: mixed(stack.coverage, graded.coverage),
+  );
+}
+
+/// [stack] through [effects] in their order ([pixelThroughChain]), their
+/// masks not asked.
+_Stack _throughChain(
+  _Stack stack,
+  List<ResolvedLayerEffect> effects, {
+  required PixelOfPaper on,
+}) {
+  if (effects.isEmpty) {
+    return stack;
+  }
+  final (:red, :green, :blue, :alpha) = _straightOf(stack);
+  final made = pixelThroughChain(
+    effects,
+    on: on,
     red: red,
     green: green,
     blue: blue,
     alpha: alpha,
   );
-  final gradedCoverage = graded.alpha / 255;
-  double mixed(double from, double to) => from + (to - from) * share;
+  final coverage = made.alpha / 255;
   return (
-    r: mixed(r, graded.red * gradedCoverage),
-    g: mixed(g, graded.green * gradedCoverage),
-    b: mixed(b, graded.blue * gradedCoverage),
-    coverage: mixed(coverage, gradedCoverage),
+    r: made.red * coverage,
+    g: made.green * coverage,
+    b: made.blue * coverage,
+    coverage: coverage,
   );
 }
 
@@ -320,6 +352,137 @@ CelPixels _storedCel(BitmapSurface drawing) => (
   shows: drawing.showsSomethingNow,
   at: (x, y) => surfacePixelRgba(celSurfaceWithTextsLaid(drawing), x, y),
 );
+
+/// [cel] as a pick reads it: the one picture it holds as [pictureOf] has it,
+/// or its layers' laid together a pixel at a time, as they are laid
+/// ([_pixelOver]).
+CelPixels? _celAsShown(
+  Frame cel,
+  CelPixels? Function(PictureId picture) pictureOf,
+) {
+  if (cel.layers.isPlain) {
+    return pictureOf(PictureId.first(cel.id));
+  }
+  final pictures = {
+    for (final number in celLayersShown(cel.layers))
+      number: ?pictureOf(PictureId.at(cel.id, number)),
+  };
+  if (pictures.isEmpty) {
+    return null;
+  }
+  final nodes = celLaidAlone(cel.layers, paintedPlain);
+  final paper = pictures.values.first.paper;
+  return (
+    paper: paper,
+    shows: pictures.values.any((picture) => picture.shows),
+    at: (x, y) => _rgbaOf(
+      nodes.fold(
+        _clear,
+        (under, node) => _pixelOver(
+          under,
+          node,
+          (layer) => _throughChain(
+            _over(_clear, pictures[layer.number]?.at(x, y) ?? 0, 1),
+            layer.paint.effects,
+            on: (paper: paper, x: x, y: y),
+          ),
+          on: (paper: paper, x: x, y: y),
+        ),
+      ),
+    ),
+  );
+}
+
+/// [stack] with the pixel [rgba] laid over it at [strength].
+_Stack _over(_Stack stack, int rgba, double strength) {
+  final alpha = (rgba & 0xFF) / 255 * strength;
+  double laid(double under, int shift) =>
+      ((rgba >> shift) & 0xFF) * alpha + under * (1 - alpha);
+  return (
+    r: laid(stack.r, 24),
+    g: laid(stack.g, 16),
+    b: laid(stack.b, 8),
+    coverage: alpha + stack.coverage * (1 - alpha),
+  );
+}
+
+/// [over] laid over [under] at [strength].
+_Stack _stackOver(_Stack under, _Stack over, double strength) {
+  final left = 1 - over.coverage * strength;
+  return (
+    r: over.r * strength + under.r * left,
+    g: over.g * strength + under.g * left,
+    b: over.b * strength + under.b * left,
+    coverage: over.coverage * strength + under.coverage * left,
+  );
+}
+
+/// [stack] as a straight RGBA pixel.
+int _rgbaOf(_Stack stack) {
+  final (:red, :green, :blue, :alpha) = _straightOf(stack);
+  int byte(double value) => value.round().clamp(0, 255);
+  return byte(red) << 24 | byte(green) << 16 | byte(blue) << 8 | byte(alpha);
+}
+
+/// [under] with [node] of a cel's layers laid over it at the pixel [on],
+/// each layer's as [pixelOf] has it, in its colour — a clip by its base's
+/// alpha ([CompositeClip]).
+///
+/// ⚠️In the normal blend, whatever its own is: this sampler's flat fidelity
+/// for a row's blend too ([sampleCompositeColor]).
+_Stack _pixelOver(
+  _Stack under,
+  CompositeNode<CelLayerAlone> node,
+  _Stack Function(CelLayerAlone layer) pixelOf, {
+  required PixelOfPaper on,
+}) {
+  _Stack together(List<CompositeNode<CelLayerAlone>> nodes) => nodes.fold(
+    _clear,
+    (under, node) => _pixelOver(under, node, pixelOf, on: on),
+  );
+  switch (node) {
+    case CompositeLeaf(:final payload):
+      return _stackOver(
+        under,
+        pixelOf(payload),
+        payload.paint.opacity,
+      );
+    case CompositeGroup(:final children, :final opacity, :final effects):
+      return _stackOver(
+        under,
+        _throughChain(together(children), effects, on: on),
+        opacity,
+      );
+    case CompositeBackdropBlend(:final backdrop, :final source):
+      return _pixelOver(
+        _stackOver(under, together(backdrop), 1),
+        source,
+        pixelOf,
+        on: on,
+      );
+    case CompositeClip(:final base, :final scope, :final opacity):
+      final cutBy = together([base]);
+      final over = together(scope);
+      final left = 1 - over.coverage;
+      return _stackOver(under, (
+        r: over.r * cutBy.coverage + cutBy.r * left,
+        g: over.g * cutBy.coverage + cutBy.g * left,
+        b: over.b * cutBy.coverage + cutBy.b * left,
+        coverage: cutBy.coverage,
+      ), opacity);
+    case CompositeOpaque():
+      final (:r, :g, :b, :coverage) = together(node.children);
+      return coverage <= 0
+          ? under
+          : (r: r / coverage, g: g / coverage, b: b / coverage, coverage: 1);
+    // A cel's layers wear no chain, matte or number of their own.
+    case CompositeAdjustment() ||
+        CompositeMatte() ||
+        CompositeCelNumber() ||
+        CompositeReadsRows():
+      return under;
+  }
+}
 
 /// The tile [_storedCel] of [drawing] reads for a pick at [point] of its
 /// artwork — null where it reads none.
@@ -410,7 +573,7 @@ double _leftByMattes(
 int? sampleCompositeColor({
   required Cut cut,
   required int frameIndex,
-  required LayerFrameSurfaceResolver surfaceResolver,
+  required PictureSurfaceResolver surfaceResolver,
   required CanvasPoint point,
   int paperColor = canvasPaperColor,
   CanvasReadSource source = CanvasReadSource.display,
@@ -418,19 +581,22 @@ int? sampleCompositeColor({
   HeldCels? held,
   List<ResolvedLayerEffect> overTheCut = const [],
 }) {
-  final drawings = <(LayerId, FrameId), BitmapSurface?>{};
-  BitmapSurface? drawingOf(CutFrameCompositeEntry entry) =>
+  final drawings = <(LayerId, PictureId), BitmapSurface?>{};
+  BitmapSurface? drawingOf(Layer row, PictureId picture) =>
       drawings.putIfAbsent(
-        (entry.layer.id, entry.frame.id),
-        () => surfaceResolver(entry.layer, entry.frame),
+        (row.id, picture),
+        () => surfaceResolver(row, picture),
       );
   CelPixels? pixelsOf(CutFrameCompositeEntry entry) {
-    final cel =
-        held?.call(entry.layer.id, entry.frame.id) ??
-        switch (drawingOf(entry)) {
-          null => null,
-          final drawing => _storedCel(drawing),
-        };
+    final cel = _celAsShown(
+      entry.frame,
+      (picture) =>
+          held?.call(entry.layer.id, picture) ??
+          switch (drawingOf(entry.layer, picture)) {
+            null => null,
+            final drawing => _storedCel(drawing),
+          },
+    );
     return cel != null && cel.shows ? cel : null;
   }
 
@@ -442,8 +608,13 @@ int? sampleCompositeColor({
   _readTogether([
     for (final entry in entries)
       if (read == null || read.contains(entry.layer.id))
-        if (held?.call(entry.layer.id, entry.frame.id) == null)
-          ?_storedTileUnder(drawingOf(entry), _artworkPointFor(entry, point)),
+        for (final number in celLayersShown(entry.frame.layers))
+          if (PictureId.at(entry.frame.id, number) case final picture
+              when held?.call(entry.layer.id, picture) == null)
+            ?_storedTileUnder(
+              drawingOf(entry.layer, picture),
+              _artworkPointFor(entry, point),
+            ),
   ]);
   // The LAYER STACK accumulates on its own, PREMULTIPLIED, with its own
   // coverage — the paper, for a read that has one, joins once at the end.

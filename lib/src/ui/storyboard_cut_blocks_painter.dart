@@ -23,8 +23,6 @@ import 'timeline/timeline_cell_style.dart';
 import 'timeline/timeline_frame_coordinate_policy.dart'
     show timelineFrameAt, timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'timeline/timeline_frame_geometry.dart';
-import 'timeline/timeline_frame_hover.dart'
-    show TimelineWash, paintTimelineWash;
 import 'timeline/timeline_frame_range_policy.dart'
     show timelineRunLengthLabel;
 import 'text/laid_out_glyph.dart';
@@ -36,6 +34,7 @@ import 'panel_picture_paint.dart';
 import 'repaint_props.dart';
 import 'text/word_bake.dart' show RepaintOnWordBakes;
 import 'timeline/memo_token.dart';
+import 'widgets/hover_wash.dart' show Wash, paintWash;
 
 /// The ground EVERY piece of CARRIED writing on a cut block receives — all
 /// of it in the bands: the cut's own number and length.
@@ -722,7 +721,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
 
   /// The wash over [cutId]'s block where the window keeps it, row-local
   /// ([storyboardCutWashOn]); none outside the window.
-  TimelineWash? washOf(CutId cutId) {
+  Wash? washOf(CutId cutId) {
     final window = visibleFrameWindow();
     for (final at in _cutsBy(window)) {
       final entry = entries[at];
@@ -1338,7 +1337,7 @@ List<Rect> storyboardCutBandGround(
 /// as its bands' ground, and a cut crossed while you stood on the V row
 /// painted every block's words and edges again (🔬1.5 ms of a crossing's
 /// 2.4 ms paint, 검증 12-11).
-TimelineWash storyboardCutWashOn(
+Wash storyboardCutWashOn(
   Rect plate, {
   required List<({double from, double to})> panelSpans,
   required Radius corner,
@@ -1438,7 +1437,7 @@ class _StoryboardCutWashPainter extends CustomPainter {
     final cutId = cut.value;
     final wash = cutId == null ? null : blocks.washOf(cutId);
     if (wash != null) {
-      paintTimelineWash(canvas, wash);
+      paintWash(canvas, wash);
     }
   }
 

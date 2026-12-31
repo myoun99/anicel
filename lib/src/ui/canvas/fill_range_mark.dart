@@ -1,13 +1,11 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
-import '../../native/lost_screen.dart';
 import '../../services/canvas_flood_fill.dart'
     show FillRangeCover, FloodFillRegion;
-import 'display_resample.dart';
 import 'paper_background.dart' show checkerTile;
+import 'repeated_tile.dart';
 
 /// 🚨★★★THE RANGE A FILL HELD DOWN WILL COVER, AS THE CANVAS MARKS IT
 /// (I-160-Q1 a, 유저 2026-11-04 「TVPaint 처럼 체크 격자」): a checker of
@@ -78,7 +76,7 @@ final class FillRangeMark {
   /// extent on the device and fills it WHITE past 16384 device pixels a
   /// side — a 4K range held at 5× would. Inside the outline, the shader
   /// goes through the one draw that covers only what shows
-  /// ([drawShadedRect]).
+  /// ([RepeatedTile.fill]).
   ///
   /// [shift] moves the canvas the shader is read in, not the shader: the
   /// one paint serves every push.
@@ -87,51 +85,22 @@ final class FillRangeMark {
       ..save()
       ..clipPath(outline)
       ..translate(shift.dx, shift.dy);
-    drawShadedRect(canvas, bounds.shift(-shift), _checkerPaint);
+    _checker.fill(canvas, bounds.shift(-shift));
     canvas.restore();
   }
 }
 
-/// [_checkerTile] repeated from the origin of the row's space: canvas-space
-/// cells, as the alpha checkerboard's (`paintAlphaCheckerboard`), so the
-/// mark lies on the row's grid at every zoom and in the frame's one
-/// picture. Nearest, for the same reason as that one's.
+/// The mark's checker: canvas-space cells, as the alpha checkerboard's
+/// (`paintAlphaCheckerboard`), so the mark lies on the row's grid at every
+/// zoom and in the frame's one picture.
 ///
-/// 🚨MADE AGAIN EACH TIME THE SCREEN STANDS AGAIN IN A CONTEXT MADE ANEW
-/// (board the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
-/// 2026-11-26): its tile was drawn in the context that went, and draws
-/// empty in the new one — as the alpha checkerboard's.
-///
-/// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04): the
-/// alpha checkerboard's `_checkerShader` (paper_background.dart) makes the
-/// same tile shader — repeated, nearest, made again where the screen stood
-/// again — over its own tile. The third tile shader is the one that makes
-/// them one maker.
-Paint get _checkerPaint {
-  if (_checker case final made? when !_checkerStands.stoodSince) {
-    return made;
-  }
-  _checker?.shader?.dispose();
-  return _checker = Paint()
-    ..shader = ui.ImageShader(
-      // One period of the mark: two by two cells of eight, white where row
-      // + column is even and black where it is odd, each at half opacity —
-      // 「밑 색이 살짝 보임」.
-      checkerTile(
-        light: const Color(0x80FFFFFF),
-        dark: const Color(0x80000000),
-        cell: 8,
-      ),
-      TileMode.repeated,
-      TileMode.repeated,
-      Float64List(16)
-        ..[0] = 1
-        ..[5] = 1
-        ..[10] = 1
-        ..[15] = 1,
-      filterQuality: FilterQuality.none,
-    );
-}
-
-Paint? _checker;
-final _checkerStands = ScreenStandsSeen();
+/// One period of it is two by two cells of eight, white where row + column
+/// is even and black where it is odd, each at half opacity — 「밑 색이 살짝
+/// 보임」.
+final _checker = RepeatedTile(
+  () => checkerTile(
+    light: const Color(0x80FFFFFF),
+    dark: const Color(0x80000000),
+    cell: 8,
+  ),
+);

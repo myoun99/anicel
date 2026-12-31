@@ -1,0 +1,122 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:gpu_engine/gpu_engine.dart' show GpuExport, GpuShown;
+
+import '../../core/landing_line.dart';
+import '../../core/on_a_worker.dart';
+import '../../models/bitmap_surface.dart';
+import '../../models/brush_frame_key.dart';
+import '../../models/cel_photo.dart';
+import '../../models/sheet_marks.dart' show SheetPictureKey;
+import '../../services/pdf/pdf_pressed_image.dart';
+import 'png_sequence_export_service.dart';
+import 'sheet_ink_picture.dart';
+import 'still_frame_bytes.dart';
+
+/// The pictures of a conte's PDF on their way into it: each pressed on a
+/// worker as it is read, beside the making of the next — as a run of
+/// pictures presses its files ([PngSequenceExportService.pressesInLine]) —
+/// and kept pressed till the document is written.
+///
+/// ↩️They were kept raw to the end and pressed one after another by the
+/// document's own save (card a-contes-pdf-holds-every-panel-raw-to-the-end).
+class ContePdfPictures {
+  /// Test seam: [pressed] — how straight pixels become a page's picture, a
+  /// worker's job unless a test holds one back.
+  ContePdfPictures({@visibleForTesting this.pressed = _pressedOnAWorker});
+
+  final Future<PressedPicture> Function(Uint8List rgba, int width, int height)
+  pressed;
+
+  final LandingLine _line = PngSequenceExportService.pressesInLine();
+  final Set<Object> _taken = {};
+
+  /// The cells' composites, by each picture's key ([SheetPicture.key]).
+  final Map<SheetPictureKey, PressedPicture> cells = {};
+
+  /// Each window of ink's raster, and the photos laid on its surface (I-97).
+  final Map<BrushFrameKey, PressedPicture> ink = {};
+  final Map<BrushFrameKey, List<CelPhoto>> inkPhotos = {};
+
+  /// The media images the pages print, by asset path.
+  final Map<String, PressedPicture> images = {};
+
+  /// Whether what [key] names was taken: a picture is made once, however
+  /// many cells print it, and a run made again past one that would not read
+  /// goes on from there.
+  bool has(Object key) => _taken.contains(key);
+
+  /// [frame] — made on the engine — read back once as the file keeps it:
+  /// three bytes a pixel where every pixel is opaque ([GpuExport.opaque]),
+  /// laid over a ground none of it shows ([rgbRowsOf]), and straight
+  /// ([straightRowsOf]) where one is not. Needed no more once this ends.
+  ///
+  /// ↩️It was read back as a picture and read again from that, and every
+  /// cell — on its opaque ground — carried an alpha mask of its own, until
+  /// card conte-pdf-panels-read-back-twice.
+  Future<void> takeCell(SheetPictureKey key, GpuShown frame) async {
+    final (width, height) = (frame.width, frame.height);
+    final press = await frame.export.opaque(frame, width, height)
+        ? await rgbRowsOf(frame, 0xFF000000)
+        : await straightRowsOf(frame);
+    await _put(cells, key, width * height * 4, press());
+  }
+
+  /// [surface]'s ink over its canvas ([sheetInkPixelsOf]), and its photos.
+  ///
+  /// ↩️Its pixels were premultiplied, uploaded and read back straight.
+  Future<void> takeInk(BrushFrameKey key, BitmapSurface surface) {
+    final (width, height) = (
+      surface.canvasSize.width,
+      surface.canvasSize.height,
+    );
+    if (surface.photos.isNotEmpty) {
+      inkPhotos[key] = surface.photos;
+    }
+    final rgba = sheetInkPixelsOf(surface);
+    return _put(ink, key, rgba.length, pressed(rgba, width, height));
+  }
+
+  /// [image], a file's picture, whole. The caller's to dispose.
+  Future<void> takeImage(String path, ui.Image image) async {
+    final read = await image.toByteData(
+      format: ui.ImageByteFormat.rawStraightRgba,
+    );
+    if (read != null) {
+      final rgba = read.buffer.asUint8List(
+        read.offsetInBytes,
+        read.lengthInBytes,
+      );
+      final press = pressed(rgba, image.width, image.height);
+      await _put(images, path, rgba.length, press);
+    }
+  }
+
+  /// Ends once every picture taken is in its map. Throws what stopped one.
+  Future<void> allIn() => _line.allIn();
+
+  /// [pressed] on its way into [into], [held] bytes till it is there. Ends
+  /// once there is room to make another like it.
+  Future<void> _put<K extends Object>(
+    Map<K, PressedPicture> into,
+    K key,
+    int held,
+    Future<PressedPicture> pressed,
+  ) async {
+    // Told in its turn, which may be some pictures away.
+    pressed.ignore();
+    _taken.add(key);
+    _line.add(held, () async => into[key] = await pressed);
+    await _line.roomFor(held);
+  }
+
+  /// ⚠️Made out here, so what crosses to the worker is the pixels and
+  /// nothing of the run they are of (`onAWorkerReporting`'s 🚨).
+  static Future<PressedPicture> _pressedOnAWorker(
+    Uint8List rgba,
+    int width,
+    int height,
+  ) => onAWorker(() => PressedPicture.ofStraight(rgba, width, height));
+}

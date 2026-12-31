@@ -780,6 +780,11 @@ enum AppStrings {
 
   /// '{name}' is the colliding file name.
   String get replaceFileMessageTemplate => _s('replaceFileMessageTemplate');
+
+  /// The same asked of several at once, their names listed under it.
+  String get replaceFilesTitle => _s('replaceFilesTitle');
+  String replaceFilesMessage(int count) =>
+      _s('replaceFilesMessage').replaceFirst('{n}', '$count');
   String get commonReplace => _s('commonReplace');
 
   // --- The native folder pickers (PICK-2) ---
@@ -1445,6 +1450,17 @@ enum AppStrings {
   String get tlKindUnread => _s('tlKindUnread');
   String get unreadRowsMakeNoCopy => _s('unreadRowsMakeNoCopy');
   String get tlKindFolder => _s('tlKindFolder');
+
+  /// What a hand does to the layers inside a cel.
+  String get innerLayerAdd => _s('innerLayerAdd');
+  String get innerLayerDelete => _s('innerLayerDelete');
+  String get innerLayerMergeDown => _s('innerLayerMergeDown');
+  String get innerLayerIntoFolder => _s('innerLayerIntoFolder');
+  String get innerFolderDissolve => _s('innerFolderDissolve');
+
+  /// A layer inside a cel nobody named, by its number in the cel.
+  String innerLayerNumbered(int number) =>
+      _s('innerLayerNumberedTemplate').replaceAll('{n}', '$number');
   String get tlKindSe => _s('tlKindSe');
   String get tlKindTransition => _s('tlKindTransition');
   String get tlKindCamera => _s('tlKindCamera');
@@ -3425,7 +3441,7 @@ enum AppStrings {
     'convertLinkedCutTargetLabel': 'Link with cut',
     'convertLinkedCutLinksHeading': 'Layers linked',
     'convertLinkedCutReplacedTemplate':
-        'Same-name drawings in "{cut}" will be replaced by the '
+        'These drawings in "{cut}" will be replaced by the '
         "origin's.",
     'convertLinkedCutReplacedHeading': 'Drawings replaced',
     'convertLinkedCutSettingsHeading': 'Layer settings replaced',
@@ -3531,6 +3547,8 @@ enum AppStrings {
         'relinked.',
     'replaceFileTitle': 'Replace file?',
     'replaceFileMessageTemplate': '{name} already exists here.',
+    'replaceFilesTitle': 'Replace files?',
+    'replaceFilesMessage': '{n} files already exist here.',
     'commonReplace': 'Replace',
     'folderNoPathTitle': 'This location has no file path',
     'folderStorageOffTitle': 'Storage access is off',
@@ -5195,6 +5213,12 @@ enum AppStrings {
         'A cut holding layers this version cannot read is linked, copied or '
         'duplicated only in a newer version.',
     'tlKindFolder': 'Folder',
+    'innerLayerNumberedTemplate': 'Layer {n}',
+    'innerLayerAdd': 'Add inner layer',
+    'innerLayerDelete': 'Delete inner layer',
+    'innerLayerMergeDown': 'Merge with the inner layer below',
+    'innerLayerIntoFolder': 'Put in a folder',
+    'innerFolderDissolve': 'Dissolve folder',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -5563,7 +5587,7 @@ enum AppStrings {
     'convertLinkedCutTargetLabel': 'リンクするカット',
     'convertLinkedCutLinksHeading': 'リンクするレイヤー',
     'convertLinkedCutReplacedTemplate':
-        '「{cut}」の同名作画が原本のもので置き換わります（原本優先）。',
+        '「{cut}」の次の作画が原本のもので置き換わります（原本優先）。',
     'convertLinkedCutReplacedHeading': '置き換わる作画',
     'convertLinkedCutSettingsHeading': '置き換わるレイヤー設定',
     'convertLinkedCutKeysHeading': '置き換わるキー',
@@ -5696,6 +5720,8 @@ enum AppStrings {
         '再リンクできません。',
     'replaceFileTitle': 'ファイルを置き換えますか？',
     'replaceFileMessageTemplate': '{name} はここに既にあります。',
+    'replaceFilesTitle': 'ファイルを置き換えますか？',
+    'replaceFilesMessage': '{n}ファイルがここに既にあります。',
     'commonReplace': '置き換え',
     'folderNoPathTitle': 'この場所にはファイルパスがありません',
     'folderStorageOffTitle': 'ストレージへのアクセスがオフです',
@@ -6513,6 +6539,7 @@ enum AppStrings {
     'fxPreset.ambience': '環境音',
     'fxPreset.transmittedLight': '透過光',
     'fxPreset.diffusion': 'ディフュージョン',
+    'fxPreset.bokeh': '玉ボケ',
     'fxPreset.evening': '夕方',
     'fxPreset.night': '夜',
     'fxPreset.underwater': '水中',
@@ -6600,6 +6627,9 @@ enum AppStrings {
     'effectParameter.irisAspectRatio': '縦横比',
     'effectParameter.irisRotation': '回転',
     'effectParameter.irisDiffractionFringe': '回折フリンジ',
+    'effectParameter.irisSoftness': 'エッジの柔らかさ',
+    'effectParameter.irisAberration': '色収差',
+    'effectParameter.irisEdgeColor': 'エッジカラー',
     'effectParameter.blurMapLayer': 'ブラーマップのレイヤー',
     'effectParameter.blurMapChannel': 'ブラーマップのチャンネル',
     'effectParameter.blurFocalDistance': 'ブラーの焦点距離',
@@ -6607,6 +6637,7 @@ enum AppStrings {
     'effectParameter.highlightGain': 'ハイライトのゲイン',
     'effectParameter.highlightThreshold': 'ハイライトのしきい値',
     'effectParameter.highlightSaturation': 'ハイライトの彩度',
+    'effectParameter.highlightPreserve': 'ハイライトのカラーを保持',
     'effectParameter.useLinearWorkingSpace': 'リニア化された作業スペースを使用',
     'effectParameter.lowCut': 'ローカット',
     'effectParameter.highCut': 'ハイカット',
@@ -7697,6 +7728,8 @@ enum AppStrings {
         '{name}: After Effects ではマスクのモードと反転にキーを打てないため、最初のフレームの値で書き出しました。',
     'importWarning.gradientMapAsTritone':
         '{name}: After Effects の「トライトーン」は 3 色のため、グラデーションマップを両端と中央の色で書き出しました。',
+    'importWarning.lensBlurAsHardAndWhite':
+        '{name}: After Effects の「ブラー（カメラレンズ）」には「エッジの柔らかさ」「色収差」「ハイライトのカラーを保持」がないため、これらを除いて書き出しました。',
     'importWarning.vignetteAsCircle':
         '{name}: After Effects の「円」は半径が一つのため、ビネットの楕円を円として書き出しました。',
     'importWarning.tdtsHasNoSuchTerm': '{name}: 指示「{term}」は TDTS に番号がないため、書き出していません。',
@@ -7721,9 +7754,6 @@ enum AppStrings {
     'importWarning.clipFps': 'タイムラインごとにフレームレートが違います — プロジェクトは最初のタイムラインの {fps} fps にしました。',
     'importWarning.clipUnplaced': '{name}: どのタイムラインにも置かれていないセルが{count}枚あります — 取り込みませんでした。',
     'importWarning.clipNoSuchCel': '{name}: フォルダーにないセルを指すキーが{count}個あります。',
-    'importWarning.clipCelLayers': '{name}: セルの中のレイヤーは、ほかのセルと同じ名前なら名前で、それ以外は上から何番目かで行に分けました — それぞれの名前とフォルダーは残りません。',
-    'importWarning.clipSpread': '{name}: {count}枚のセルで、フォルダーの不透明度や合成モードを中の各レイヤーに分けて付けました — レイヤーが重なる所は見え方が変わることがあります。',
-    'importWarning.clipLineOrder': '{name}: {count}枚のセルで、2枚のレイヤーの重なり順がCLIP STUDIOと逆になりました — レイヤーが重なる所は見え方が変わることがあります。',
     'importWarning.clipVector':
         '{name}: ベクターレイヤー — 丸ペンで描画しました。ブラシの形と質感は再現していません。',
     'importWarning.clipVectorUnread':
@@ -8580,6 +8610,12 @@ enum AppStrings {
         'このバージョンで読めないレイヤーがあるカットの兼用・コピー・複製は、'
         '新しいバージョンでのみできます。',
     'tlKindFolder': 'フォルダー',
+    'innerLayerNumberedTemplate': 'レイヤー {n}',
+    'innerLayerAdd': 'インナーレイヤーを追加',
+    'innerLayerDelete': 'インナーレイヤーを削除',
+    'innerLayerMergeDown': '下のインナーレイヤーと結合',
+    'innerLayerIntoFolder': 'フォルダーに入れる',
+    'innerFolderDissolve': 'フォルダーを解除',
     'tlKindSe': 'SE',
     'tlKindTransition': 'トランジション',
     'tlKindCamera': 'カメラ',
@@ -8950,7 +8986,7 @@ enum AppStrings {
     'convertLinkedCutTargetLabel': '링크할 컷',
     'convertLinkedCutLinksHeading': '링크할 레이어',
     'convertLinkedCutReplacedTemplate':
-        '"{cut}"의 같은 이름 원화가 원본 것으로 대체됩니다(원본 승리).',
+        '"{cut}"의 아래 원화가 원본 것으로 대체됩니다(원본 승리).',
     'convertLinkedCutReplacedHeading': '대체되는 원화',
     'convertLinkedCutSettingsHeading': '대체되는 레이어 설정',
     'convertLinkedCutKeysHeading': '대체되는 키',
@@ -9080,6 +9116,8 @@ enum AppStrings {
     'folderNoPathMessage': '클라우드 문서에는 이 기기의 파일 경로가 없어 다시 연결할 수 없습니다.',
     'replaceFileTitle': '파일을 바꿀까요?',
     'replaceFileMessageTemplate': '{name}이(가) 여기 이미 있습니다.',
+    'replaceFilesTitle': '파일을 바꿀까요?',
+    'replaceFilesMessage': '파일 {n}개가 여기 이미 있습니다.',
     'commonReplace': '바꾸기',
     'folderNoPathTitle': '이 위치에는 파일 경로가 없습니다',
     'folderStorageOffTitle': '저장소 접근이 꺼져 있습니다',
@@ -9911,6 +9949,7 @@ enum AppStrings {
     'fxPreset.ambience': '환경음',
     'fxPreset.transmittedLight': '투과광',
     'fxPreset.diffusion': '디퓨전',
+    'fxPreset.bokeh': '타마보케',
     'fxPreset.evening': '저녁',
     'fxPreset.night': '밤',
     'fxPreset.underwater': '물속',
@@ -9998,6 +10037,9 @@ enum AppStrings {
     'effectParameter.irisAspectRatio': '종횡비',
     'effectParameter.irisRotation': '회전',
     'effectParameter.irisDiffractionFringe': '에돌이 줄무늬',
+    'effectParameter.irisSoftness': '가장자리 부드러움',
+    'effectParameter.irisAberration': '색수차',
+    'effectParameter.irisEdgeColor': '테두리 색',
     'effectParameter.blurMapLayer': '흐림 맵 레이어',
     'effectParameter.blurMapChannel': '흐림 맵 채널',
     'effectParameter.blurFocalDistance': '흐림 초점 거리',
@@ -10005,6 +10047,7 @@ enum AppStrings {
     'effectParameter.highlightGain': '하이라이트 증폭',
     'effectParameter.highlightThreshold': '하이라이트 문턱',
     'effectParameter.highlightSaturation': '하이라이트 채도',
+    'effectParameter.highlightPreserve': '하이라이트 색 유지',
     'effectParameter.useLinearWorkingSpace': '선형 작업 공간 사용',
     'effectParameter.lowCut': '로우컷',
     'effectParameter.highCut': '하이컷',
@@ -11094,6 +11137,8 @@ enum AppStrings {
         '{name}: After Effects 에서는 마스크의 모드와 반전에 키를 줄 수 없어, 첫 프레임의 값으로 내보냈습니다.',
     'importWarning.gradientMapAsTritone':
         '{name}: After Effects 의 삼중톤은 세 색이라, 그라디언트 맵을 양 끝과 가운데의 색으로 내보냈습니다.',
+    'importWarning.lensBlurAsHardAndWhite':
+        '{name}: After Effects 의 카메라 렌즈 흐림에는 가장자리 부드러움 · 색수차 · 하이라이트 색 유지가 없어, 빼고 내보냈습니다.',
     'importWarning.vignetteAsCircle':
         '{name}: After Effects 의 원은 반지름이 하나라, 비네팅의 타원을 원으로 내보냈습니다.',
     'importWarning.tdtsHasNoSuchTerm': '{name}: "{term}" 지시는 TDTS 에 번호가 없어 적지 않았습니다.',
@@ -11118,9 +11163,6 @@ enum AppStrings {
     'importWarning.clipFps': '타임라인마다 프레임 레이트가 다릅니다 — 프로젝트는 첫 타임라인의 {fps} fps 로 했습니다.',
     'importWarning.clipUnplaced': '{name}: 어느 타임라인에도 놓이지 않은 셀 {count}장은 가져오지 않았습니다.',
     'importWarning.clipNoSuchCel': '{name}: 폴더에 없는 셀을 가리키는 키가 {count}개 있습니다.',
-    'importWarning.clipCelLayers': '{name}: 셀 안의 레이어는 다른 셀과 이름이 같으면 이름으로, 아니면 위에서 몇 번째인가로 행에 나눴습니다 — 각자의 이름과 폴더는 남지 않습니다.',
-    'importWarning.clipSpread': '{name}: 셀 {count}장에서 폴더의 불투명도나 합성 모드를 안의 레이어마다 나눠 줬습니다 — 레이어가 겹치는 자리는 다르게 보일 수 있습니다.',
-    'importWarning.clipLineOrder': '{name}: 셀 {count}장에서 두 레이어의 순서가 CLIP STUDIO와 반대가 됐습니다 — 레이어가 겹치는 자리는 다르게 보일 수 있습니다.',
     'importWarning.clipVector':
         '{name}: 벡터 레이어 — 둥근 펜으로 그렸습니다. 브러시의 모양과 질감은 옮기지 못했습니다.',
     'importWarning.clipVectorUnread':
@@ -11971,6 +12013,12 @@ enum AppStrings {
         '이 버전이 읽지 못한 레이어가 있는 컷은 새 버전에서만 겸용 · 복사 · '
         '복제할 수 있습니다.',
     'tlKindFolder': '폴더',
+    'innerLayerNumberedTemplate': '레이어 {n}',
+    'innerLayerAdd': '이너 레이어 추가',
+    'innerLayerDelete': '이너 레이어 삭제',
+    'innerLayerMergeDown': '아래 이너 레이어와 병합',
+    'innerLayerIntoFolder': '폴더에 넣기',
+    'innerFolderDissolve': '폴더 풀기',
     'tlKindSe': 'SE',
     'tlKindTransition': '트랜지션',
     'tlKindCamera': '카메라',
@@ -12363,7 +12411,7 @@ enum AppStrings {
     'convertLinkedCutTargetLabel': 'Lier au plan',
     'convertLinkedCutLinksHeading': 'Calques liés',
     'convertLinkedCutReplacedTemplate':
-        'Les dessins de même nom dans « {cut} » seront remplacés par '
+        'Ces dessins de « {cut} » seront remplacés par '
         "ceux de l'origine.",
     'convertLinkedCutReplacedHeading': 'Dessins remplacés',
     'convertLinkedCutSettingsHeading': 'Réglages de calque remplacés',
@@ -12503,6 +12551,8 @@ enum AppStrings {
         'il ne peut pas être relié.',
     'replaceFileTitle': 'Remplacer le fichier ?',
     'replaceFileMessageTemplate': '{name} existe déjà ici.',
+    'replaceFilesTitle': 'Remplacer les fichiers ?',
+    'replaceFilesMessage': '{n} fichiers existent déjà ici.',
     'commonReplace': 'Remplacer',
     'folderNoPathTitle': "Cet emplacement n'a pas de chemin de fichier",
     'folderStorageOffTitle': "L'accès au stockage est désactivé",
@@ -13429,6 +13479,7 @@ enum AppStrings {
     'fxPreset.ambience': 'Ambiance',
     'fxPreset.transmittedLight': 'Lumière transmise',
     'fxPreset.diffusion': 'Diffusion',
+    'fxPreset.bokeh': 'Bokeh',
     'fxPreset.evening': 'Soir',
     'fxPreset.night': 'Nuit',
     'fxPreset.underwater': 'Sous l’eau',
@@ -13516,6 +13567,9 @@ enum AppStrings {
     'effectParameter.irisAspectRatio': 'Format',
     'effectParameter.irisRotation': 'Rotation',
     'effectParameter.irisDiffractionFringe': 'Frange de diffraction',
+    'effectParameter.irisSoftness': 'Lissage',
+    'effectParameter.irisAberration': 'Aberration chromatique',
+    'effectParameter.irisEdgeColor': 'Couleur du contour',
     'effectParameter.blurMapLayer': 'Calque de la carte de flou',
     'effectParameter.blurMapChannel': 'Couche de la carte de flou',
     'effectParameter.blurFocalDistance': 'Distance focale du flou',
@@ -13523,6 +13577,7 @@ enum AppStrings {
     'effectParameter.highlightGain': 'Gain des tons clairs',
     'effectParameter.highlightThreshold': 'Seuil des tons clairs',
     'effectParameter.highlightSaturation': 'Saturation des tons clairs',
+    'effectParameter.highlightPreserve': 'Préserver la couleur des tons clairs',
     'effectParameter.useLinearWorkingSpace': "Utiliser l'espace de travail linéaire",
     'effectParameter.lowCut': 'Coupe-bas',
     'effectParameter.highCut': 'Coupe-haut',
@@ -14656,6 +14711,8 @@ enum AppStrings {
         '{name} : After Effects ne peut pas animer le Mode ni l\'option Inversé d\'un masque — exportés avec la valeur de la première image.',
     'importWarning.gradientMapAsTritone':
         '{name} : le Trichrome d\'After Effects n\'a que trois couleurs — la Courbe de transfert de dégradé a été exportée avec celles de ses extrémités et de son milieu.',
+    'importWarning.lensBlurAsHardAndWhite':
+        '{name} : le Flou objectif appareil photo d\'After Effects n\'a ni lissage, ni aberration chromatique, ni couleur préservée des tons clairs — exporté sans eux.',
     'importWarning.vignetteAsCircle':
         '{name} : le Cercle d\'After Effects n\'a qu\'un rayon — l\'ellipse du Vignettage a été exportée comme un cercle.',
     'importWarning.tdtsHasNoSuchTerm':
@@ -14698,19 +14755,6 @@ enum AppStrings {
         'importé(s).',
     'importWarning.clipNoSuchCel':
         '{name} : {count} clé(s) désignent un cellulo absent du dossier.',
-    'importWarning.clipCelLayers':
-        '{name} : les calques de ses cellulos sont devenus des rangées — par '
-        'leur nom quand d\'autres cellulos le partagent, sinon selon leur '
-        'place depuis le haut ; leurs noms et leurs dossiers ne sont pas '
-        'conservés.',
-    'importWarning.clipSpread':
-        '{name} : dans {count} cellulo(s), l\'opacité ou le mode de fusion '
-        'd\'un dossier a été donné à chacun de ses calques — là où ils se '
-        'chevauchent, le rendu peut différer.',
-    'importWarning.clipLineOrder':
-        '{name} : dans {count} cellulo(s), deux calques se superposent dans '
-        'l\'ordre inverse de CLIP STUDIO — là où ils se chevauchent, le '
-        'rendu peut différer.',
     'importWarning.clipVector':
         '{name} : calque vectoriel — dessiné au stylo rond ; la forme et la '
         'texture du pinceau ne sont pas reprises.',
@@ -15602,6 +15646,12 @@ enum AppStrings {
         'Un plan contenant des calques que cette version ne sait pas lire ne '
         'peut être lié, copié ou dupliqué que dans une version plus récente.',
     'tlKindFolder': 'Dossier',
+    'innerLayerNumberedTemplate': 'Calque {n}',
+    'innerLayerAdd': 'Ajouter un calque interne',
+    'innerLayerDelete': 'Supprimer le calque interne',
+    'innerLayerMergeDown': 'Fusionner avec le calque interne inférieur',
+    'innerLayerIntoFolder': 'Mettre dans un dossier',
+    'innerFolderDissolve': 'Dissoudre le dossier',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -16018,7 +16068,7 @@ enum AppStrings {
     'convertLinkedCutBodyTemplate': '将“{cut}”（原本）与另一个镜头链接。同名图层会合并为一张共用画面。',
     'convertLinkedCutTargetLabel': '链接的镜头',
     'convertLinkedCutLinksHeading': '链接的图层',
-    'convertLinkedCutReplacedTemplate': '“{cut}”中的同名原画将被原本的替换（以原本为准）。',
+    'convertLinkedCutReplacedTemplate': '“{cut}”中的以下原画将被原本的替换（以原本为准）。',
     'convertLinkedCutReplacedHeading': '被替换的原画',
     'convertLinkedCutSettingsHeading': '被替换的图层设置',
     'convertLinkedCutKeysHeading': '被替换的关键帧',
@@ -16141,6 +16191,8 @@ enum AppStrings {
     'folderNoPathMessage': '云端文档在此设备上没有文件路径，无法重新链接。',
     'replaceFileTitle': '替换文件？',
     'replaceFileMessageTemplate': '{name} 已存在于此处。',
+    'replaceFilesTitle': '替换文件？',
+    'replaceFilesMessage': '{n}个文件已存在于此处。',
     'commonReplace': '替换',
     'folderNoPathTitle': '此位置没有文件路径',
     'folderStorageOffTitle': '存储访问已关闭',
@@ -16892,6 +16944,7 @@ enum AppStrings {
     'fxPreset.ambience': '环境音',
     'fxPreset.transmittedLight': '透射光',
     'fxPreset.diffusion': '柔光',
+    'fxPreset.bokeh': '焦外光斑',
     'fxPreset.evening': '傍晚',
     'fxPreset.night': '夜晚',
     'fxPreset.underwater': '水下',
@@ -16979,6 +17032,9 @@ enum AppStrings {
     'effectParameter.irisAspectRatio': '长宽比',
     'effectParameter.irisRotation': '旋转',
     'effectParameter.irisDiffractionFringe': '衍射条纹',
+    'effectParameter.irisSoftness': '边缘柔和度',
+    'effectParameter.irisAberration': '色差',
+    'effectParameter.irisEdgeColor': '边缘颜色',
     'effectParameter.blurMapLayer': '模糊图图层',
     'effectParameter.blurMapChannel': '模糊图通道',
     'effectParameter.blurFocalDistance': '模糊焦距',
@@ -16986,6 +17042,7 @@ enum AppStrings {
     'effectParameter.highlightGain': '高光增益',
     'effectParameter.highlightThreshold': '高光阈值',
     'effectParameter.highlightSaturation': '高光饱和度',
+    'effectParameter.highlightPreserve': '保持高光颜色',
     'effectParameter.useLinearWorkingSpace': '使用线性工作空间',
     'effectParameter.lowCut': '低切',
     'effectParameter.highCut': '高切',
@@ -18067,6 +18124,8 @@ enum AppStrings {
         '{name}：After Effects 无法为蒙版的模式与反转设置关键帧，已按第一帧的值导出。',
     'importWarning.gradientMapAsTritone':
         '{name}：After Effects 的“三色调”只有三种颜色，渐变映射已按两端和中间的颜色导出。',
+    'importWarning.lensBlurAsHardAndWhite':
+        '{name}：After Effects 的“摄像机镜头模糊”没有边缘柔和度、色差和保持高光颜色，已去掉这些导出。',
     'importWarning.vignetteAsCircle':
         '{name}：After Effects 的“圆形”只有一个半径，晕影的椭圆已导出为圆形。',
     'importWarning.tdtsHasNoSuchTerm': '{name}：TDTS 中没有指示“{term}”的编号，未写入。',
@@ -18091,9 +18150,6 @@ enum AppStrings {
     'importWarning.clipFps': '各时间轴的帧率不同——项目采用第一条时间轴的 {fps} fps。',
     'importWarning.clipUnplaced': '{name}：有 {count} 张赛璐珞不在任何时间轴上——未导入。',
     'importWarning.clipNoSuchCel': '{name}：有 {count} 个关键帧指向文件夹中不存在的赛璐珞。',
-    'importWarning.clipCelLayers': '{name}：赛璐珞中的图层与其他赛璐珞同名的按名称、其余按从上往下的位置分成了行——各自的名称和文件夹不保留。',
-    'importWarning.clipSpread': '{name}：在 {count} 张赛璐珞中，文件夹的不透明度或混合模式分给了其中的每个图层——图层重叠处看起来可能不同。',
-    'importWarning.clipLineOrder': '{name}：在 {count} 张赛璐珞中，两个图层的叠放顺序与 CLIP STUDIO 相反——图层重叠处看起来可能不同。',
     'importWarning.clipVector': '{name}：矢量图层——已用圆头笔绘制；画笔的形状和质感未能保留。',
     'importWarning.clipVectorUnread': '{name}：{count} 条无法读取的矢量线——未绘制。',
     'importWarning.clipSound': '{name}：未导入声音图层。',
@@ -18881,6 +18937,12 @@ enum AppStrings {
     'tlKindUnread': '无法读取的类型',
     'unreadRowsMakeNoCopy': '含有此版本无法读取的图层的镜头，只能在新版本中链接、复制或创建副本。',
     'tlKindFolder': '文件夹',
+    'innerLayerNumberedTemplate': '图层 {n}',
+    'innerLayerAdd': '添加内部图层',
+    'innerLayerDelete': '删除内部图层',
+    'innerLayerMergeDown': '与下方内部图层合并',
+    'innerLayerIntoFolder': '放入文件夹',
+    'innerFolderDissolve': '解散文件夹',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',
@@ -19298,7 +19360,7 @@ enum AppStrings {
     'convertLinkedCutBodyTemplate': '將「{cut}」（原本）與另一個鏡頭連結。同名圖層會合併為一張共用畫面。',
     'convertLinkedCutTargetLabel': '連結的鏡頭',
     'convertLinkedCutLinksHeading': '連結的圖層',
-    'convertLinkedCutReplacedTemplate': '「{cut}」中的同名原畫將被原本的取代（以原本為準）。',
+    'convertLinkedCutReplacedTemplate': '「{cut}」中的以下原畫將被原本的取代（以原本為準）。',
     'convertLinkedCutReplacedHeading': '被取代的原畫',
     'convertLinkedCutSettingsHeading': '被取代的圖層設定',
     'convertLinkedCutKeysHeading': '被取代的關鍵影格',
@@ -19415,6 +19477,8 @@ enum AppStrings {
     'folderNoPathMessage': '雲端文件在此裝置上沒有檔案路徑，無法重新連結。',
     'replaceFileTitle': '取代檔案？',
     'replaceFileMessageTemplate': '{name} 已存在於此處。',
+    'replaceFilesTitle': '取代檔案？',
+    'replaceFilesMessage': '{n}個檔案已存在於此處。',
     'commonReplace': '取代',
     'folderNoPathTitle': '此位置沒有檔案路徑',
     'folderStorageOffTitle': '儲存空間存取權限已關閉',
@@ -20141,6 +20205,7 @@ enum AppStrings {
     'fxPreset.ambience': '環境音',
     'fxPreset.transmittedLight': '透射光',
     'fxPreset.diffusion': '柔光',
+    'fxPreset.bokeh': '散景光斑',
     'fxPreset.evening': '傍晚',
     'fxPreset.night': '夜晚',
     'fxPreset.underwater': '水下',
@@ -20226,6 +20291,9 @@ enum AppStrings {
     'effectParameter.irisAspectRatio': '長寬比',
     'effectParameter.irisRotation': '旋轉',
     'effectParameter.irisDiffractionFringe': '繞射條紋',
+    'effectParameter.irisSoftness': '邊緣柔和度',
+    'effectParameter.irisAberration': '色差',
+    'effectParameter.irisEdgeColor': '邊緣色彩',
     'effectParameter.blurMapLayer': '模糊圖圖層',
     'effectParameter.blurMapChannel': '模糊圖通道',
     'effectParameter.blurFocalDistance': '模糊焦距',
@@ -20233,6 +20301,7 @@ enum AppStrings {
     'effectParameter.highlightGain': '亮部增益',
     'effectParameter.highlightThreshold': '亮部臨界值',
     'effectParameter.highlightSaturation': '亮部飽和度',
+    'effectParameter.highlightPreserve': '保留亮部色彩',
     'effectParameter.useLinearWorkingSpace': '使用線性工作空間',
     'effectParameter.lowCut': '低切',
     'effectParameter.highCut': '高切',
@@ -21305,6 +21374,8 @@ enum AppStrings {
         '{name}：After Effects 無法為遮罩的模式與反轉設定關鍵影格，已以第一個影格的值匯出。',
     'importWarning.gradientMapAsTritone':
         '{name}：After Effects 的「三色調」只有三種顏色，漸層對應已按兩端和中間的顏色匯出。',
+    'importWarning.lensBlurAsHardAndWhite':
+        '{name}：After Effects 的「相機鏡頭模糊」沒有邊緣柔和度、色差和保留亮部色彩，已去除這些匯出。',
     'importWarning.vignetteAsCircle':
         '{name}：After Effects 的「圓形」只有一個半徑，暈映的橢圓已匯出為圓形。',
     'importWarning.tdtsHasNoSuchTerm': '{name}：TDTS 中沒有指示「{term}」的編號，未寫入。',
@@ -21327,12 +21398,6 @@ enum AppStrings {
     'importWarning.clipFps': '各時間軸的影格速率不同——專案採用第一條時間軸的 {fps} fps。',
     'importWarning.clipUnplaced': '{name}：有 {count} 張賽璐珞不在任何時間軸上——未匯入。',
     'importWarning.clipNoSuchCel': '{name}：有 {count} 個關鍵影格指向資料夾中不存在的賽璐珞。',
-    'importWarning.clipCelLayers':
-        '{name}：賽璐珞中的圖層，與其他賽璐珞同名的依名稱、其餘依由上而下的位置分成各列——各自的名稱和資料夾不保留。',
-    'importWarning.clipSpread':
-        '{name}：在 {count} 張賽璐珞中，資料夾的不透明度或混合模式分給了其中的每個圖層——圖層重疊處看起來可能不同。',
-    'importWarning.clipLineOrder':
-        '{name}：在 {count} 張賽璐珞中，兩個圖層的疊放順序與 CLIP STUDIO 相反——圖層重疊處看起來可能不同。',
     'importWarning.clipVector': '{name}：向量圖層——已用圓頭筆繪製；筆刷的形狀和質感未能保留。',
     'importWarning.clipVectorUnread': '{name}：{count} 條無法讀取的向量線——未繪製。',
     'importWarning.clipSound': '{name}：未匯入聲音圖層。',
@@ -22118,6 +22183,12 @@ enum AppStrings {
     'tlKindUnread': '無法讀取的類型',
     'unreadRowsMakeNoCopy': '含有此版本無法讀取的圖層的鏡頭，只能在新版本中連結、複製或建立副本。',
     'tlKindFolder': '資料夾',
+    'innerLayerNumberedTemplate': '圖層 {n}',
+    'innerLayerAdd': '新增內部圖層',
+    'innerLayerDelete': '刪除內部圖層',
+    'innerLayerMergeDown': '與下方內部圖層合併',
+    'innerLayerIntoFolder': '放入資料夾',
+    'innerFolderDissolve': '解散資料夾',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
     'tlKindCamera': 'Camera',

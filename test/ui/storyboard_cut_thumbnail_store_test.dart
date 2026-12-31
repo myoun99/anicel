@@ -11,12 +11,15 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cel_layers.dart';
+import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_camera.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -759,6 +762,104 @@ void main() {
         );
       });
     }
+
+    /// A cut whose one cel holds [layers].
+    Cut holding(CelLayers layers) {
+      final base = cut();
+      final row = base.layers.single;
+      return base.copyWith(
+        layers: [
+          row.copyWith(
+            frames: [
+              row.frames.first.copyWith(layers: layers),
+              ...row.frames.skip(1),
+            ],
+          ),
+        ],
+      );
+    }
+
+    final two = CelLayers.plain.withLayerOver(const [0], number: 2);
+    final three = two.withLayerOver(const [1], number: 3);
+    final inAFolder = two.foldered(
+      const [1],
+      name: null,
+      laying: laidPlain,
+    );
+
+    // A cel's layers are the cut's as its rows are: each change of them that
+    // is one of the picture. ↩️None was told (상담 2026-12-31): an eye shut on
+    // a layer inside a cel left the conte's panel as it stood till the next
+    // stroke.
+    for (final (what, before, after) in <(String, CelLayers, CelLayers)>[
+      ('the eye', two, two.relaid(const [1], laidPlain.withEye(
+        isVisible: false,
+      ))),
+      ('the strength', two, two.relaid(const [1], laidPlain.withOpacity(0.5))),
+      ('the blend', two, two.relaid(
+        const [1],
+        laidPlain.withBlend(LayerBlendMode.multiply),
+      )),
+      ('the clip', two, two.relaid(const [1], laidPlain.withClip(
+        clips: true,
+      ))),
+      ('the colour', two, two.relaid(const [1], (
+        opacity: 1,
+        blendMode: LayerBlendMode.normal,
+        isVisible: true,
+        clipsToBelow: false,
+        layerColor: const LayerColor(main: 0xFF3E8CEC),
+      ))),
+      ('the place', two, two.moved(const [1], const [0])),
+      ('the going', two, two.without(const [1])!),
+      ('another in its place', two, three.without(const [1])!),
+      ('a folder\'s eye', inAFolder, inAFolder.relaid(
+        const [1],
+        laidPlain.withEye(isVisible: false),
+      )),
+      ('the eye in a folder', inAFolder, inAFolder.relaid(
+        const [1, 0],
+        laidPlain.withEye(isVisible: false),
+      )),
+      ('the cel\'s own strength', two, two.laidBy(laidPlain.withOpacity(0.5))),
+    ]) {
+      testWidgets('$what of a layer inside a cel re-renders, and its undo '
+          'again', (tester) async {
+        expect(
+          await renderCountAfter(
+            tester,
+            () => holding(before),
+            () => holding(after),
+          ),
+          2,
+        );
+        expect(
+          await renderCountAfter(
+            tester,
+            () => holding(after),
+            () => holding(before),
+          ),
+          2,
+        );
+      });
+    }
+
+    testWidgets('a name given to a layer inside a cel and a folder in it shut '
+        'do NOT re-render', (tester) async {
+      for (final (before, after) in [
+        (two, two.renamed(const [1], 'line')),
+        (inAFolder, inAFolder.turned(const [1], collapsed: true)),
+      ]) {
+        expect(
+          await renderCountAfter(
+            tester,
+            () => holding(before),
+            () => holding(after),
+          ),
+          1,
+        );
+      }
+    });
 
     testWidgets('exposure-only timeline edits re-render', (tester) async {
       expect(

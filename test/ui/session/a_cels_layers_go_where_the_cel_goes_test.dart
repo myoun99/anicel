@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/cel_layers.dart';
+import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/cel_owners.dart';
 import 'package:anicel/src/models/cel_pictures.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -10,6 +11,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/services/commands/convert_to_linked_cut_plan.dart'
     show LayerMergeResolution;
 import 'package:anicel/src/services/editing/default_layer_helpers.dart'
@@ -26,11 +28,18 @@ import '../../helpers/reference_to.dart';
 /// empty one.
 typedef Held = ({CelLayers layers, String reds});
 
+/// The rows a cel is about to leave one of.
+typedef _Left = ({EditorSessionManager s, LayerId row, LayerId other});
+
 /// 🗣️유저 2026-12-29 (card a-cel-holds-layers-of-its-own): 「셀안에 별개로
 /// 레이어 두자는것도 직관적이고 마음에들어」 — and what a cel holds goes where
 /// the cel goes: every picture of it, and which layers they are, their
 /// order, their names and how each is laid.
 void main() {
+  // A cel of several layers copied is made one picture on the engine, whose
+  // faces come out of the bundle.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   /// Three made, the second deleted: the first, and the third in a folder.
   final layers = CelLayers(
     nodes: [
@@ -52,7 +61,6 @@ void main() {
         ],
       ),
     ],
-    made: 3,
   );
   const third = 200;
 
@@ -412,8 +420,8 @@ void main() {
     expect(given.reds, mirrors.reds);
     expect(given.layers.nodes, mirrors.layers.nodes);
     expect(
-      given.layers.made,
-      3,
+      rowIn(s.requireActiveCut, row).frames.first.nextLayerNumber(),
+      greaterThan(3),
       reason: 'the next one is numbered past what an undo brings back',
     );
     expect(s.historyManager.undoCount, steps + 1);
@@ -467,8 +475,177 @@ void main() {
     ], [true, false, true, false]);
   });
 
-  test('🎯a pixel verb takes the picture stood on, and over a range the '
-      'whole cel', () {
+  test('🎯a cel copied, given another layer, then deleted comes back by a '
+      'linked paste with the layers it was left with, and a save holds every '
+      'picture of it — under the name it was copied by', () {
+    final (:s, :row, other: _, mirror: _, held: _) = rows();
+    final cut = s.requireActiveCut;
+    final cel = rowIn(cut, row).timeline[0]!.frameId!;
+    s.copyFrameAtCurrentFrame();
+    s.standingCelLayers.pick(cel, 3);
+    s.celLayers.add(row, cel);
+    final added = s.standingCelLayers.numberIn(s.selectedFrame!);
+    s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
+      keyOf(s, cut, row, PictureId.at(cel, added)),
+      aCelFilled(cut.canvasSize, [90, 0, 0, 255]),
+    );
+    final copied = rowIn(s.requireActiveCut, row).frameById(cel)!.name;
+    expect(s.frameVerbs.renameSelectedFrame('left'), isNull);
+    final left = heldAt(s, row, 0);
+    expect(left.layers.layers, hasLength(3), reason: '⛔premise');
+    expect(left.reds, endsWith(' 90'), reason: '⛔premise');
+
+    s.deleteSelectionSubject();
+    expect(
+      rowIn(s.requireActiveCut, row).frameById(cel),
+      isNull,
+      reason: '⛔premise: gone from the row',
+    );
+    s.pasteLinkedFrameAtCurrentFrame();
+
+    final back = s.requireActiveCut;
+    expect(heldBy(s, back, row, cel), left);
+    expect(rowIn(back, row).frameById(cel)!.name, copied);
+    final owners = CelOwners(s.repository.requireProject());
+    expect([
+      for (final number in [1, 3, added])
+        owners.stillHold(keyOf(s, back, row, PictureId.at(cel, number))),
+    ], everyElement(isTrue));
+
+    // The board's own copy is as it was copied: a paste of its own is.
+    s.selectFrameIndex(4);
+    s.pasteIndependentFrameAtCurrentFrame();
+    final copy = [
+      for (final frame in rowIn(s.requireActiveCut, row).frames)
+        if (frame.id != cel && frame.layers == layers) frame,
+    ];
+    expect(copy, hasLength(1));
+
+    s.historyManager.undo();
+    s.historyManager.undo();
+    expect(rowIn(s.requireActiveCut, row).frameById(cel), isNull);
+    s.historyManager.undo();
+    expect(heldAt(s, row, 0), left);
+  });
+
+  // ↩️Only a cel its own row's edit let go of was remembered (상담
+  // 2027-01-01): merged away, it came back with the layers it was copied
+  // with, and one put in it since was in no list.
+  for (final (way, leaves) in <(String, void Function(_Left))>[
+    ('deleted', (of) => of.s.deleteSelectionSubject()),
+    (
+      'merged with the block after it',
+      (of) {
+        sweep(of.s, of.row, from: 0, to: 2);
+        final merging = of.s.layerMerging;
+        expect(merging.landBlocks(merging.planOfBand()), isTrue);
+        of.s.clearFrameRangeSelection();
+      },
+    ),
+    (
+      // The topmost row a merge takes is the one that stays.
+      'merged with the row under it',
+      (of) {
+        final under = drawingRow(of.s, [0]);
+        final cut = of.s.requireActiveCut;
+        final rows = [...cut.layers]..removeWhere((it) => it.id == under);
+        of.s.repository.setCutLayers(
+          cutId: cut.id,
+          layers: [rowIn(cut, under), ...rows],
+        );
+        of.s.rowSelection.value = [
+          LayerRowAddress(under),
+          LayerRowAddress(of.row),
+        ];
+        final merging = of.s.layerMerging;
+        final plan = merging.planOfSelection()!;
+        expect(plan.result.id, of.row, reason: '⛔premise');
+        expect(merging.land(plan), isTrue);
+      },
+    ),
+  ]) {
+    for (final before in [false, true]) {
+      test('🚨a cel copied, given another layer and then $way comes back by a '
+          'linked paste with the layers it was left with'
+          '${before ? ', though it had left once before' : ''}', () {
+        final (:s, :row, :other, mirror: _, held: _) = rows();
+        final cut = s.requireActiveCut;
+        final cel = rowIn(cut, row).timeline[0]!.frameId!;
+        if (before) {
+          s.deleteSelectionSubject();
+          s.historyManager.undo();
+        }
+        s.copyFrameAtCurrentFrame();
+        s.standingCelLayers.pick(cel, 3);
+        s.celLayers.add(row, cel);
+        s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
+          keyOf(s, cut, row, PictureId.at(cel, 4)),
+          aCelFilled(cut.canvasSize, [90, 0, 0, 255]),
+        );
+        final left = heldAt(s, row, 0);
+        expect(left.layers.layers, hasLength(3), reason: '⛔premise');
+        expect(left.reds, endsWith(' 90'), reason: '⛔premise');
+
+        leaves((s: s, row: row, other: other));
+        expect(
+          rowIn(s.requireActiveCut, row).frameById(cel),
+          isNull,
+          reason: '⛔premise: gone from the row, the row still there',
+        );
+        s.selectLayer(row);
+        s.selectFrameIndex(0);
+        s.pasteLinkedFrameAtCurrentFrame();
+
+        final back = s.requireActiveCut;
+        expect(heldBy(s, back, row, cel), left);
+        expect(
+          CelOwners(
+            s.repository.requireProject(),
+          ).stillHold(keyOf(s, back, row, PictureId.at(cel, 4))),
+          isTrue,
+          reason: 'a save holds it',
+        );
+      });
+    }
+  }
+
+  // What a row let go of once is remembered under the cel, and a cel its row
+  // holds is past asking that: two promises, the board's and the paste's.
+  test('🚨a cel that left once, came back and was given another layer keeps '
+      'them all as it is pasted as a link where it stands', () {
+    final (:s, :row, other: _, mirror: _, held: _) = rows();
+    final cel = rowIn(s.requireActiveCut, row).timeline[0]!.frameId!;
+    s.deleteSelectionSubject();
+    s.historyManager.undo();
+    s.selectFrameIndex(0);
+    s.copyFrameAtCurrentFrame();
+    s.celLayers.add(row, cel);
+    s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
+      keyOf(s, s.requireActiveCut, row, PictureId.at(cel, 4)),
+      aCelFilled(s.requireActiveCut.canvasSize, [90, 0, 0, 255]),
+    );
+    final own = heldAt(s, row, 0);
+    expect(own.layers.layers, hasLength(3), reason: '⛔premise');
+    expect(
+      s.repository.layersLastHeldIn(cel)!.layers,
+      hasLength(2),
+      reason: '⛔premise: what it left with is another',
+    );
+
+    s.selectFrameIndex(6);
+    s.pasteLinkedFrameAtCurrentFrame();
+
+    expect(
+      rowIn(s.requireActiveCut, row).timeline[6]!.frameId,
+      cel,
+      reason: '⛔premise: the same cel, twice',
+    );
+    expect(heldAt(s, row, 0), own);
+    expect(heldAt(s, row, 6), own);
+  });
+
+  test('🎯a pixel verb takes the picture stood on, and over a range every one '
+      'its cel shows', () {
     final (:s, :row, other: _, mirror: _, held: _) = rows();
     final cel = rowIn(s.requireActiveCut, row).timeline[0]!.frameId!;
     List<PictureId> named() => [
@@ -476,6 +653,18 @@ void main() {
     ];
     expect(named(), [PictureId.first(cel)]);
     sweep(s, row, from: 0, to: 0);
+    expect(named(), [PictureId.first(cel)], reason: 'the third is shut');
+    void eye({required bool isVisible}) => s.celLayers.lay(
+      (row: row, cel: cel, at: const [1, 0]),
+      (now) => now.withEye(isVisible: isVisible).withClip(clips: false),
+    );
+    eye(isVisible: true);
+    sweep(s, row, from: 0, to: 0);
     expect(named(), [PictureId.first(cel), PictureId.at(cel, 3)]);
+
+    s.standingCelLayers.pick(cel, 3);
+    eye(isVisible: false);
+    s.clearTimelineSelections();
+    expect(named(), isEmpty, reason: '🚨none, stood on one that is shut');
   });
 }

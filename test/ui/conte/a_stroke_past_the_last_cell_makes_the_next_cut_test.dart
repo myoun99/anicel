@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/conte_book.dart';
 import '../../helpers/device_viewport.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
@@ -254,6 +255,71 @@ void main() {
     expect(cel, isNotNull, reason: 'kept where the made cut keeps its cels');
     // The picture's middle is the camera's centre, the canvas's middle.
     expect(surfaceRgbaInPlace(cel!, 320, 180) ?? 0, isNot(0));
+  });
+
+  testWidgets('🎯one stroke over that row\'s words and its picture makes ONE '
+      'cut with one block, its handwriting and its cel both drawn — and ONE '
+      'undo takes it all (F-756)', (tester) async {
+    final slot = await pumpPanel(tester, autoCreates: true);
+    final steps = session.historyManager.undoCount;
+
+    await strokeFrom(
+      tester,
+      slot.picture.centerRight + const Offset(40, 0),
+      slot.picture.center,
+    );
+
+    expect(namesOnTheSecond(), ['39', '40', '41']);
+    final made = cutsOnTheSecond().last;
+    final row = storyboardLayerForCut(made)!;
+    expect(row.timeline, hasLength(1));
+    final band = conteInkRowKey(made.id, row.timeline[0]!.memo!.inkId);
+    BitmapSurface? cel() => session.renderCaches.brushFrameStore
+        .bakedSurfaceOrNull(
+          session.brushFrameKeyForCut(
+            made,
+            row.id,
+            PictureId.first(row.frames.single.id),
+          ),
+        );
+    expect(ink.hasInkFor(null, band), isTrue);
+    expect(surfaceRgbaInPlace(cel()!, 320, 180) ?? 0, isNot(0));
+    expect(session.historyManager.undoCount, steps + 1);
+
+    session.historyManager.undo();
+    await tester.pumpAndSettle();
+    expect(namesOnTheSecond(), ['39', '40']);
+    expect(ink.hasInkFor(null, band), isFalse);
+
+    session.historyManager.redo();
+    await tester.pumpAndSettle();
+    expect(namesOnTheSecond(), ['39', '40', '41']);
+    expect(ink.hasInkFor(null, band), isTrue);
+    expect(surfaceRgbaInPlace(cel()!, 320, 180) ?? 0, isNot(0));
+  });
+
+  testWidgets('with it off, a stroke that runs on into the row leaves '
+      'nothing there and says why — what it drew before stays (F-756)', (
+    tester,
+  ) async {
+    final slot = await pumpPanel(tester, autoCreates: false);
+    final notices = cursorNotices.revision;
+    final at = besideThePicture(slot);
+    final steps = session.historyManager.undoCount;
+
+    await strokeFrom(tester, at - Offset(0, slot.picture.height), at);
+
+    expect(namesOnTheSecond(), ['39', '40']);
+    expect(session.historyManager.undoCount, steps + 1);
+    expect(cursorNotices.revision, greaterThan(notices));
+    expect(
+      cursorNotices.message,
+      AppStrings.of(
+        session.languageSettings.value.programLanguage,
+      ).noticeNoFrameHere,
+    );
+    // The notice goes of itself.
+    await tester.pump(CursorNoticeController.defaultDuration);
   });
 
   for (final (part, spot) in [

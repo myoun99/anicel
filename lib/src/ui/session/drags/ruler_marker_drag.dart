@@ -14,6 +14,7 @@ class RulerMarkerDrag implements EditorDragSession {
     required this.holder,
     required RulerMarkers before,
     required this.index,
+    required this.grabFrame,
     required ValueNotifier<TimelineDragPreview?> preview,
     required void Function(RulerMarkers markers) commit,
   }) : _before = before,
@@ -24,6 +25,9 @@ class RulerMarkerDrag implements EditorDragSession {
 
   /// Which marker of the set the drag found the hand holds.
   final int index;
+
+  /// The ruler's frame the hand went down on.
+  final int grabFrame;
 
   /// The ruler's markers when the hand went down.
   final RulerMarkers _before;
@@ -40,7 +44,11 @@ class RulerMarkerDrag implements EditorDragSession {
 
   @override
   void update(int cumulativeDelta) {
-    final next = _before.moved(index, cumulativeDelta);
+    final next = _before.moved(
+      index,
+      cumulativeDelta,
+      heldAt: grabFrame,
+    );
     _after = next == _before ? null : next;
     _preview.value = next == _before
         ? null

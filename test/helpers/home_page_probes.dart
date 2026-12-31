@@ -275,8 +275,11 @@ Future<void> dragCutOnto(
     final delta = target.startFrame - source.startFrame;
 
     final cutMove = panel.cutMove!;
-    expect(cutMove.onBegin(CutId(sourceCutId)), isTrue);
-    cutMove.onUpdate(delta < 0 ? delta - 1 : delta);
+    expect(
+      cutMove.onBegin(CutId(sourceCutId), source.startFrame),
+      isTrue,
+    );
+    cutMove.onUpdate(delta);
     cutMove.onEnd();
 
     await tester.pumpAndSettle();

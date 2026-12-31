@@ -214,7 +214,7 @@ void main() {
       return session.renderCaches.celSurfaceIn(
         session.cutById(cutId)!,
         key.layerId,
-        key.pictureId.cel,
+        key.pictureId,
       );
     }
 
@@ -261,11 +261,7 @@ void main() {
       final key = keyOf(cutId);
       return {
         ...?session.renderCaches
-            .celSurfaceIn(
-              session.cutById(cutId)!,
-              key.layerId,
-              key.pictureId.cel,
-            )
+            .celSurfaceIn(session.cutById(cutId)!, key.layerId, key.pictureId)
             ?.tiles
             .keys,
       };

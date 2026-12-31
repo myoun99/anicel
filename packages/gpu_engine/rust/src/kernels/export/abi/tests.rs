@@ -37,6 +37,22 @@ fn ran() -> &'static ToCome<Shown> {
     handed(frame(WIDTH, HEIGHT, mixed(11)))
 }
 
+/// A frame of `ground` alone, as the ABI hands one out.
+///
+/// # Safety
+/// Both are live, `export` on `engine`.
+pub(super) unsafe fn ground(
+    export: *const Export,
+    engine: &Engine,
+    width: u32,
+    height: u32,
+    ground: u32,
+) -> *mut ToCome<Shown> {
+    let none = (std::ptr::null(), std::ptr::null());
+    // SAFETY: see the function's contract; none is laid.
+    unsafe { gpu_engine_export_stack(export, engine, width, height, ground, none.0, none.1, 0) }
+}
+
 /// Why `readout`, whose pass put nothing, is refused — by its map and by
 /// its rows alike; the readout is freed.
 fn refused(readout: *mut Readout) -> String {
@@ -154,7 +170,7 @@ fn a_png_of_a_frames_own_bytes_keeps_them() {
     let (cover, within) = (std::ptr::null(), std::ptr::null());
     // SAFETY: all are live, made on `engine`, and let go of once.
     unsafe {
-        let frame = gpu_engine_export_blank(export(), *engine, WIDTH, HEIGHT, 0x4020_80ff);
+        let frame = ground(export(), *engine, WIDTH, HEIGHT, 0x4020_80ff);
         gpu_engine_export_lay(export(), *engine, frame, ran(), 0, 0, u16::MAX, cover, within);
         let bytes = read_out(gpu_engine_export_read(*engine, frame, WIDTH, HEIGHT));
         let source = engine.filled("a frame's own", &bytes, wgpu::BufferUsages::STORAGE);
@@ -287,6 +303,27 @@ fn a_readout_maps_once() {
     unsafe { gpu_engine_readout_free(readout) };
 }
 
+// Read there and not copied out — asked twice, as a frame held over two of a
+// movie's is, and after its rows were.
+#[test]
+fn a_readout_says_where_its_bytes_lie() {
+    let (readout, whole) = mapped_rows();
+    let bytes = whole.len() as u64;
+    let mut dst = vec![0; whole.len()];
+    for _ in 0..2 {
+        // SAFETY: `readout` is live and mapped, its bytes where it says till
+        // it is freed; `dst` holds them.
+        unsafe {
+            let lies = gpu_engine_readout_lies(readout);
+            assert!(!lies.is_null(), "{}", last_error());
+            assert_eq!(std::slice::from_raw_parts(lies, whole.len()), whole);
+            assert!(gpu_engine_readout_rows(readout, 0, bytes, bytes, 1, dst.as_mut_ptr(), bytes));
+        }
+    }
+    // SAFETY: `readout` is live.
+    unsafe { gpu_engine_readout_free(readout) };
+}
+
 // The last of 21 rows of 152 ends at the 3,192nd byte, the readout's last;
 // a byte more is past it, as is a stride whose rows do not fit a u64.
 #[test]
@@ -321,6 +358,8 @@ fn rows_are_read_only_once_mapped() {
     // SAFETY: `readout` is live and `word` holds its four bytes.
     unsafe {
         assert!(!gpu_engine_readout_rows(readout, 0, 4, 4, 1, word.as_mut_ptr(), 4));
+        assert_eq!(last_error(), "a readout is mapped before its rows are read");
+        assert!(gpu_engine_readout_lies(readout).is_null());
         assert_eq!(last_error(), "a readout is mapped before its rows are read");
         gpu_engine_readout_free(readout);
     }
@@ -449,13 +488,19 @@ fn a_frame_is_asked_laid_converted_and_freed_while_the_engines_thread_stands() {
     // last call.
     unsafe {
         let asked = || {
-            let frame = gpu_engine_export_blank(export, engine, 2, 2, 0xff00_00ff);
+            let frame = ground(export, engine, 2, 2, 0xff00_00ff);
             let shown = shot_of(surface, 2, 2);
             let laid = gpu_engine_export_upload(engine, picture.as_ptr(), 16, 2, 2);
             let covering = gpu_engine_export_cover(engine, cover.as_ptr(), 4, 2, 2);
             gpu_engine_export_lay(export, engine, frame, shown, 0, 0, 9000, std::ptr::null(), std::ptr::null());
             gpu_engine_export_lay(export, engine, frame, laid, 0, 0, u16::MAX, covering, [1, 0, 2, 2].as_ptr());
-            gpu_engine_export_lay_colour(export, engine, frame, 0x4000_ff00, u16::MAX, covering, std::ptr::null());
+            let frame = {
+                let (both, strengths) = ([frame.cast_const(), laid.cast_const()], [u16::MAX, 30_000]);
+                let (both, strengths) = (both.as_ptr(), strengths.as_ptr());
+                let stacked = gpu_engine_export_stack(export, engine, 2, 2, 0x4000_ff00, both, strengths, 2);
+                gpu_engine_export_shown_free(frame);
+                stacked
+            };
             let rgb = gpu_engine_export_shown_over_ground(export, engine, frame, 2, 2, 0, -1);
             let out = [
                 gpu_engine_export_read(engine, frame, 2, 2),
@@ -496,14 +541,18 @@ fn a_frame_laid_of_one_refused_is_refused_by_its_why() {
     // SAFETY: all are live, made on `engine`.
     unsafe {
         let refused_picture = gpu_engine_export_upload(engine, [0u8; 15].as_ptr(), 15, 2, 2);
-        let frame = gpu_engine_export_blank(export, engine, 2, 2, 0);
+        let frame = ground(export, engine, 2, 2, 0);
         assert_eq!(stands(frame), Ok(()));
         gpu_engine_export_lay(export, engine, frame, refused_picture, 0, 0, u16::MAX, std::ptr::null(), std::ptr::null());
-        gpu_engine_export_lay_colour(export, engine, frame, 0, u16::MAX, std::ptr::null(), std::ptr::null());
-        let over = gpu_engine_export_blank(export, engine, 2, 2, 0);
+        let whole = ground(export, engine, 2, 2, 0);
+        gpu_engine_export_lay(export, engine, frame, whole, 0, 0, u16::MAX, std::ptr::null(), std::ptr::null());
+        let over = ground(export, engine, 2, 2, 0);
         gpu_engine_export_lay(export, engine, over, frame, 0, 0, u16::MAX, std::ptr::null(), std::ptr::null());
+        let laid = [whole.cast_const(), frame.cast_const()];
+        let stacked =
+            gpu_engine_export_stack(export, engine, 2, 2, 0, laid.as_ptr(), [u16::MAX; 2].as_ptr(), 2);
 
-        for made in [refused_picture, frame, over] {
+        for made in [refused_picture, frame, over, stacked] {
             assert_eq!(stands(made), Err(short.to_owned()));
         }
         assert_eq!(refused(gpu_engine_export_read(engine, over, 2, 2)), short);
@@ -516,10 +565,10 @@ fn a_frame_laid_of_one_refused_is_refused_by_its_why() {
         assert_eq!(told.recv(), Ok(Ok(())), "a done failed by what the export's frame was refused");
 
         let cover = gpu_engine_export_cover(engine, [0u8; 3].as_ptr(), 3, 2, 2);
-        let covered = gpu_engine_export_blank(export, engine, 2, 2, 0);
-        gpu_engine_export_lay_colour(export, engine, covered, 0, u16::MAX, cover, std::ptr::null());
+        let covered = ground(export, engine, 2, 2, 0);
+        gpu_engine_export_lay(export, engine, covered, whole, 0, 0, u16::MAX, cover, std::ptr::null());
         assert_eq!(stands(covered), Err("a 2x2 cover is 4 bytes, not 3".to_owned()));
-        for made in [refused_picture, frame, over, covered] {
+        for made in [refused_picture, whole, frame, over, stacked, covered] {
             gpu_engine_export_shown_free(made);
         }
         gpu_engine_export_cover_free(cover);

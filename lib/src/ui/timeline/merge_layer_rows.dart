@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/progress_share.dart';
 import '../../models/bitmap_surface.dart';
+import '../../models/cel_layers.dart';
+import '../../models/cel_pictures.dart' show celLayersOf;
 import '../../models/cut.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
@@ -12,13 +14,13 @@ import '../../models/pasteboard_bounds.dart' show PasteboardWall;
 import '../../models/pill_subject.dart';
 import '../../services/cut_frame_composite_plan.dart' show CutApart;
 import '../../services/editing/layer_merge_plan.dart';
-import '../../services/guide_geometry.dart' show GuideTransform;
-import '../../services/import/raster_cel_import.dart' show layCelPicture;
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_progress_dialog.dart';
 import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
 import '../export/export_frame_renderer.dart';
+import '../frame_shots.dart' show RegionShot;
+import '../session/cel_layer_verbs.dart';
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
@@ -233,6 +235,40 @@ Future<void> mergeBlocks(
   );
 }
 
+/// MERGE DOWN inside a cel: [held] and the layer under it made one
+/// ([CelLayerVerbs.mergeDownOf]), its picture what the two showed, drawn as
+/// a merge of blocks draws its cels, and landed as one undo step.
+Future<void> mergeInnerLayerDown(
+  BuildContext context,
+  EditorSessionManager session,
+  CelNodeHeld held,
+) async {
+  final merged = session.celLayers.mergeDownOf(held);
+  final cut = session.activeCutOrNull;
+  if (merged == null || cut == null) {
+    return;
+  }
+  late BitmapSurface picture;
+  await _pastAnUnreadPicture(
+    context,
+    session,
+    windowKey: 'inner-merge-progress',
+    title: editorActionLabel(EditorActionIds.editMerge),
+    icon: Icons.merge,
+    lay: (report) async {
+      final laying = _Laying(session, cut);
+      try {
+        picture = await laying.pictureOf(
+          laying.stack(held.row, [(cel: held.cel, layers: merged.pair)]),
+        );
+      } finally {
+        laying.dispose();
+      }
+    },
+    land: () => session.celLayers.landMergeDown(held, merged, picture),
+  );
+}
+
 /// Each of [pictures] drawn of the cut it is made from, laid on its new
 /// cel in the cut that keeps it ([LayerMergePicture.into]) — a merge of a
 /// track's conte rows lays each cut's own (I-78-Q20), one cut's after
@@ -289,7 +325,10 @@ Future<void> _layBlockPictures(
         await laying.lay(
           picture.rowId,
           picture.frameId,
-          laying.stack(picture.rowId, picture.cels),
+          laying.stack(picture.rowId, [
+            for (final cel in picture.cels)
+              (cel: cel, layers: celLayersOf(plan.cut, picture.rowId, cel)),
+          ]),
         );
         laid += 1;
         report(doneShare(laid, total));
@@ -327,43 +366,27 @@ final class _Laying {
 
   /// [cels] of [cut]'s [rowId] stacked bottom → top over the wall
   /// ([ExportFrameRenderer.frameOfCels]), as [draw] draws.
-  Future<RegionShot?> stack(LayerId rowId, List<FrameId> cels) =>
-      _renderer.frameOfCels(cut, rowId, cels, wall.rect);
+  Future<RegionShot?> stack(
+    LayerId rowId,
+    List<({FrameId cel, CelLayers layers})> cels,
+  ) => _renderer.frameOfCels(cut, rowId, cels, wall.rect);
 
-  /// The frame [drawn] laid as [cut]'s cel [frameId] of [rowId], where it
-  /// lies — read back where its ink is ([inkOfFrame]), an empty cel where
-  /// it holds none — and freed.
+  /// The frame [drawn] laid as [cut]'s cel [frameId] of [rowId]
+  /// ([pictureOf]).
   Future<void> lay(
     LayerId rowId,
     FrameId frameId,
     Future<RegionShot?> drawn,
-  ) async {
-    final shot = await drawn;
-    try {
-      final ink = shot == null ? null : await inkOfFrame(shot.frame);
-      session.layerMerging.layPicture(
-        cut,
-        rowId,
-        frameId,
-        ink == null
-            ? BitmapSurface(canvasSize: cut.canvasSize)
-            : await layCelPicture(
-                picture: ink.pixels,
-                canvas: cut.canvasSize,
-                placement: GuideTransform(
-                  1,
-                  0,
-                  0,
-                  1,
-                  shot!.over.left + ink.left,
-                  shot.over.top + ink.top,
-                ),
-              ),
-      );
-    } finally {
-      shot?.frame.free();
-    }
-  }
+  ) async => session.layerMerging.layPicture(
+    cut,
+    rowId,
+    frameId,
+    await pictureOf(drawn),
+  );
+
+  /// The frame [drawn] as a cel's picture of [cut] ([celPictureOf]).
+  Future<BitmapSurface> pictureOf(Future<RegionShot?> drawn) =>
+      celPictureOf(drawn, cut.canvasSize);
 
   void dispose() => _renderer.dispose();
 }

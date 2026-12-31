@@ -1,4 +1,3 @@
-import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -153,24 +152,16 @@ void main() {
     expect(field, findsNothing);
   });
 
-  /// Presses the TIME column [down] a row, [row] rows down, and gives
-  /// [frames] to the window it opens — under [prefix], or none.
+  /// Presses the length [of] a cell and gives [frames] to the window it
+  /// opens — under [prefix].
   Future<void> giveLength(
-    WidgetTester tester,
-    ContePageLayout page, {
-    required int row,
-    required double down,
+    WidgetTester tester, {
+    required String of,
     required String prefix,
     required int frames,
   }) async {
-    final m = page.metrics;
-    await pressPaper(
-      tester,
-      Offset(
-        (m.timeLeft + m.bodyRight) / 2,
-        m.rowTop(row) + m.rowHeight * down,
-      ),
-    );
+    await tester.tap(keyed(of));
+    await tester.pumpAndSettle();
     expect(keyed('$prefix-dialog'), findsOneWidget);
     await tester.tap(keyed('$prefix-entry-frames'));
     await tester.pump();
@@ -188,9 +179,7 @@ void main() {
 
     await giveLength(
       tester,
-      page,
-      row: 0,
-      down: 0.5,
+      of: 'conte-panel-length-of-a-0',
       prefix: 'conte-panel-length',
       frames: 6,
     );
@@ -200,9 +189,7 @@ void main() {
 
     await giveLength(
       tester,
-      page,
-      row: 1,
-      down: 0.5,
+      of: 'conte-panel-length-of-a-1',
       prefix: 'conte-panel-length',
       frames: 5,
     );
@@ -210,21 +197,17 @@ void main() {
 
     await giveLength(
       tester,
-      page,
-      row: 1,
-      down: 0.9,
+      of: 'conte-cut-length-of-a-1',
       prefix: 'cut-end-line',
       frames: 20,
     );
     expect(lengthsOf(s), [('a', 20), ('c', 8), ('d', 8)]);
     expect(panels(), [6, 14]);
 
-    // One panel prints one length: its cut's, all the way up.
+    // One panel prints one length: its cut's.
     await giveLength(
       tester,
-      page,
-      row: 2,
-      down: 0.2,
+      of: 'conte-cut-length-of-c-0',
       prefix: 'cut-end-line',
       frames: 9,
     );
@@ -244,9 +227,7 @@ void main() {
 
     await giveLength(
       tester,
-      page,
-      row: 0,
-      down: 0.5,
+      of: 'conte-panel-length-of-a-0',
       prefix: 'conte-panel-length',
       frames: 6,
     );
@@ -313,9 +294,7 @@ void main() {
 
     await giveLength(
       tester,
-      page,
-      row: 0,
-      down: 0.5,
+      of: 'conte-panel-length-of-a-0',
       prefix: 'conte-panel-length',
       frames: 6,
     );

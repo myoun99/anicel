@@ -27,17 +27,23 @@ use crate::kernels::effects::tables_tests::tables;
 use crate::kernels::effects::{Tables, matrix_words};
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::abi::gpu_engine_lens_render_read_unwaited;
+use crate::kernels::plugin::Pace;
 use crate::kernels::plugin::abi::gpu_engine_plugin_made_free;
 use crate::kernels::pool::folded_tests::{has_told, numbered, told, told_within};
-use crate::kernels::shared::le_words;
+use crate::kernels::shared::{built_here, le_words};
 use crate::testing::{an_engine_of_its_own, last_error, read_buffer};
 use crate::told::Listener;
 
 /// The chain's blurs, compiled once on the executor's device for every
-/// test here (blend's tests have why).
+/// test here (blend's tests have why), and that device's pace measured with
+/// them, as an app has the two made ready (`gpu_engine_composite_chains`).
 fn chain() -> &'static Chain {
     static CHAIN: OnceLock<Chain> = OnceLock::new();
-    CHAIN.get_or_init(|| Chain::new(composite_rig().engine))
+    CHAIN.get_or_init(|| {
+        let engine = composite_rig().engine;
+        Pace::of(engine).expect("the pace");
+        Chain::new(engine)
+    })
 }
 
 // One more effect is one more compile, and no more of a wait: the app
@@ -98,8 +104,13 @@ pub(super) fn chained(tiles: wgpu::Buffer, ops: &[Op]) -> Option<Lent> {
 
 /// [`chained`], the ops reading `stored` beside the tiles.
 fn chained_over(tiles: wgpu::Buffer, stored: Stored, ops: &[Op]) -> Option<Lent> {
-    let rig = composite_rig();
-    chain().run(rig.engine, &rig.composite, stored, Some(Lent::alone(tiles)), (RECT, RECT), ops)
+    let (rig, chain) = (composite_rig(), chain());
+    let built = built_here();
+    let put = chain.run(rig.engine, &rig.composite, stored, Some(Lent::alone(tiles)), (RECT, RECT), ops);
+    // The app stands behind its window till the chain's kernels are made
+    // (`Chain::new`): one made as an effect is first run stops the canvas.
+    assert_eq!(built_here(), built, "an effect runs on the kernels a chain is made with");
+    put
 }
 
 /// The tiles over `rect` holding `pixels` at `picture`, clear elsewhere:
@@ -163,6 +174,8 @@ pub(crate) fn lens() -> Lens {
         iris: square(),
         radius: 3.0,
         fringe: 0.0,
+        softness: 0.0,
+        colours: [1.0; 3],
         light: Light::STORED,
         paper: None,
     }
@@ -738,8 +751,8 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
     let handing_on = [gaussian.clone(), lensed.clone(), mixed, unrounded];
     assert_same(&held(&chained(tiles(picture), &handing_on).expect("chain")), &mixed_in_the_chain);
 
-    let Lens { iris, radius, fringe, light, .. } = lens();
-    let thirteen = [
+    let Lens { iris, radius, fringe, softness, colours: [red, green, blue], light, .. } = lens();
+    let eighteen = [
         iris.roundness,
         iris.aspect,
         iris.turn[0],
@@ -753,6 +766,11 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
         light.gain,
         light.threshold,
         light.saturation,
+        softness,
+        red,
+        green,
+        blue,
+        light.preserves,
     ];
     let run = |read: &ChainRead, edge, mix| {
         let (mut rect, mut made) = ([0; 4], std::ptr::null_mut());
@@ -766,7 +784,7 @@ fn a_lens_run_apart_puts_what_the_lens_in_the_chain_puts() {
                 read,
                 PICTURE.as_ptr(),
                 iris.sides,
-                thirteen.as_ptr(),
+                eighteen.as_ptr(),
                 light.linear,
                 std::ptr::null(),
                 edge,
@@ -844,8 +862,8 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
     composite.chains(&engine).run(&engine, &composite, stored, Some(tiles()), (RECT, RECT), &[first, reading]).expect("read");
     let alone = Kept { tiles: tiles(), hands: Hands::Tiles, rect: RECT, rows: Vec::new(), map: None };
 
-    let Lens { iris, radius, fringe, light, .. } = lens();
-    let thirteen = [
+    let Lens { iris, radius, fringe, softness, colours: [red, green, blue], light, .. } = lens();
+    let eighteen = [
         iris.roundness,
         iris.aspect,
         iris.turn[0],
@@ -859,6 +877,11 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
         light.gain,
         light.threshold,
         light.saturation,
+        softness,
+        red,
+        green,
+        blue,
+        light.preserves,
     ];
     let (mut put, mut made) = ([0; 4], std::ptr::null_mut());
     let number = numbered();
@@ -873,7 +896,7 @@ fn a_lens_run_apart_holds_what_it_reads_till_it_is_through() {
             &read,
             PICTURE.as_ptr(),
             iris.sides,
-            thirteen.as_ptr(),
+            eighteen.as_ptr(),
             light.linear,
             std::ptr::null(),
             0,

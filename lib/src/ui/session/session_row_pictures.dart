@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 
 import '../../models/cut.dart';
+import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../services/cut_frame_composite_plan.dart' show exposedCelIdAt;
@@ -27,13 +28,17 @@ import 'session_roles.dart' show CelPictureKeys;
 /// starts on. A cel with no pixels, or no cel there, shows the checker
 /// alone (🗣️I-187-Q11 E1).
 ///
+/// Of the layer numbered [inner] inside each cel instead, as drawn — its eye
+/// and what it is laid with are its row's in the layer panel to say.
+///
 /// ⚠️Only a row whose cels hold artwork ([LayerKind.isDrawingCel] — the
 /// drawing rows' own law) shows one: a camera, an SE, a transition, a
 /// folder, an adjustment has no cel to show, and its room stays empty.
 RowPictures sessionRowPictures(
   EditorSessionManager session,
-  StoryboardCutThumbnailStore store,
-) => (
+  StoryboardCutThumbnailStore store, {
+  int? inner,
+}) => (
   standsAt: (layer) =>
       _inHand(session, layer)?.cut.id == session.activeCutId
       ? session.playheadCursors.cutFrame.value
@@ -49,16 +54,30 @@ RowPictures sessionRowPictures(
       cut.canvasSize.height.toDouble(),
     );
     final celId = exposedCelIdAt(cut: cut, layerId: layer, frameIndex: frame);
-    final cel = celId == null
+    final key = celId == null
         ? null
-        : session.keyShownBy(cut, layer, celId);
-    if (cel == null ||
-        !session.renderCaches.brushFrameStore.celHasRenderableContent(cel)) {
+        : session.brushFrameKeyForCut(
+            cut,
+            layer,
+            inner == null
+                ? PictureId.first(celId)
+                : PictureId.at(celId, inner),
+          );
+    final pictures = session.renderCaches.brushFrameStore;
+    if (key == null ||
+        !(inner == null ? session.keysOfCel(cut, layer, celId!) : [key]).any(
+          pictures.celHasRenderableContent,
+        )) {
       return (canvas: canvas, image: null, drawn: false);
     }
     return (
       canvas: canvas,
-      image: store.celPictureFor(cut, cel, frame, shownHeight: shownHeight),
+      image: (inner == null ? store.celPictureFor : store.layerPictureFor)(
+        cut,
+        key,
+        frame,
+        shownHeight: shownHeight,
+      ),
       drawn: true,
     );
   },

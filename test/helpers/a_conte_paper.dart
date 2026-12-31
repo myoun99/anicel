@@ -20,7 +20,8 @@ import 'sheet_paper_view.dart';
 
 /// The conte's panel in a [window], its first page of cells at its top left
 /// corner, [zoom] pixels a point: the session and that page. The film is
-/// [aConteWithWords] where none is handed.
+/// [aConteWithWords] where none is handed; the panel stands [within] what a
+/// test names round it.
 Future<(EditorSessionManager, ContePageLayout)> pumpContePaper(
   WidgetTester tester, {
   bool brush = false,
@@ -28,6 +29,7 @@ Future<(EditorSessionManager, ContePageLayout)> pumpContePaper(
   Size window = const Size(900, 1000),
   double zoom = 1,
   StoryboardThumbnails? thumbnails,
+  Widget Function(Widget panel)? within,
 }) async {
   final session = EditorSessionManager(
     initialProject: film ?? aConteWithWords(),
@@ -56,23 +58,25 @@ Future<(EditorSessionManager, ContePageLayout)> pumpContePaper(
       home: Scaffold(
         body: ListenableBuilder(
           listenable: session,
-          builder: (context, _) => ConteTabHost(
-            session: session,
-            thumbnails: thumbnails,
-            viewport: seedFromRender(
-              tester,
-              paperViewShowing(
-                CanvasViewport(
-                  zoom: zoom,
-                  panX: 20,
-                  panY: (20 - stack.pageRect(2).top * zoom).roundToDouble(),
+          builder: (context, _) => (within ?? (panel) => panel)(
+            ConteTabHost(
+              session: session,
+              thumbnails: thumbnails,
+              viewport: seedFromRender(
+                tester,
+                paperViewShowing(
+                  CanvasViewport(
+                    zoom: zoom,
+                    panX: 20,
+                    panY: (20 - stack.pageRect(2).top * zoom).roundToDouble(),
+                  ),
+                  metrics.paperScale,
                 ),
-                metrics.paperScale,
               ),
+              inkController: ink,
+              brushToolState: tool,
+              brushAllowed: brush,
             ),
-            inkController: ink,
-            brushToolState: tool,
-            brushAllowed: brush,
           ),
         ),
       ),

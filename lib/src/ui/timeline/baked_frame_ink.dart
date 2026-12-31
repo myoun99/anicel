@@ -2,8 +2,13 @@ import 'dart:typed_data';
 
 import 'package:gpu_engine/gpu_engine.dart' show GpuExport, GpuShown;
 
+import '../../models/bitmap_surface.dart';
+import '../../models/canvas_size.dart';
 import '../../models/dirty_region.dart';
+import '../../models/guide_transform.dart';
 import '../../services/import/cel_picture.dart' show PixelsPicture;
+import '../../services/import/raster_cel_import.dart' show layCelPicture;
+import '../frame_shots.dart' show RegionShot;
 
 /// What a frame on the engine holds where its ink is: the box of its pixels
 /// that are not clear, straight, and where that box stands in the frame.
@@ -22,7 +27,7 @@ typedef FrameInk = ({PixelsPicture pixels, int left, int top});
 ///
 /// So the frame stays on the engine. Which of its pixels are clear comes
 /// back a bit apiece ([GpuExport.clear]); the box of the rest is cut out
-/// there ([GpuExport.blank], [GpuExport.lay]) and it alone crosses,
+/// there ([GpuExport.stack], [GpuExport.lay]) and it alone crosses,
 /// straight ([GpuExport.straight]) — the bytes a still's writer takes of a
 /// frame (`straightOf`). By the export that made the frame
 /// ([GpuShown.export]): none is handed beside it.
@@ -37,7 +42,7 @@ Future<FrameInk?> inkOfFrame(GpuShown frame) async {
   if (box == null) {
     return null;
   }
-  final cut = export.blank(box.width, box.height);
+  final cut = export.stack(box.width, box.height);
   try {
     export.lay(cut, frame, x: -box.left, y: -box.top);
     return (
@@ -51,6 +56,35 @@ Future<FrameInk?> inkOfFrame(GpuShown frame) async {
     );
   } finally {
     cut.free();
+  }
+}
+
+/// The frame [drawn] as a cel's picture on [canvas], where it lies — read
+/// back where its ink is ([inkOfFrame]), an empty one where it holds none —
+/// and freed.
+Future<BitmapSurface> celPictureOf(
+  Future<RegionShot?> drawn,
+  CanvasSize canvas,
+) async {
+  final shot = await drawn;
+  try {
+    final ink = shot == null ? null : await inkOfFrame(shot.frame);
+    return ink == null
+        ? BitmapSurface(canvasSize: canvas)
+        : await layCelPicture(
+            picture: ink.pixels,
+            canvas: canvas,
+            placement: GuideTransform(
+              1,
+              0,
+              0,
+              1,
+              shot!.over.left + ink.left,
+              shot.over.top + ink.top,
+            ),
+          );
+  } finally {
+    shot?.frame.free();
   }
 }
 

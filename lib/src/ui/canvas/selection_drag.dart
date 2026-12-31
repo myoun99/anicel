@@ -1,16 +1,19 @@
 import 'dart:ui' show Offset, Rect;
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/corner_roundness.dart';
 import '../../models/drawing_guide.dart';
+import '../../models/guide_transform.dart';
 import '../../models/shape_tool_options.dart' show ShapeToolOptions;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_region.dart';
-import '../../services/guide_geometry.dart'
-    show GuideTransform, symmetryTransforms;
+import '../../services/guide_geometry.dart' show symmetryTransforms;
 import '../../services/guide_stroke_input.dart';
 import '../../services/shape_ratio_lock.dart';
+import 'outline_in_hand.dart';
 
 /// ONE in-flight selection drag, as its own object — begun by CONSTRUCTING
 /// it, closed by exactly one of a commit or a cancel, then discarded.
@@ -446,9 +449,43 @@ final class MarqueeDrag extends SelectionDrag {
   /// Empty for the shapes that are read from their corners instead — but
   /// for the line, whose two ends are all there is to draw.
   /// A trail that grew is a new list, one that did not the same — what the
-  /// ants tell a change by.
+  /// ants tell a change by. A lasso's is drawn till it has something to
+  /// close ([outlines]).
   List<CanvasPoint> get openTrail =>
       _tracedShown ??= List.unmodifiable(_traced);
+
+  /// The outlines this drag shows while it runs — its own and every copy
+  /// [carries] make of it, the original first, each cut at [wall] as the
+  /// release cuts it. Empty while there is nothing to close ([openTrail]).
+  List<OutlineInHand> outlines({
+    required Rect wall,
+    required List<GuideTransform> carries,
+  }) {
+    final copies = carries.isEmpty
+        ? const [GuideTransform.identity()]
+        : carries;
+    if (shapeKind != CanvasShapeKind.lasso) {
+      final drawn = shape();
+      return [
+        if (drawn != null)
+          for (final points in guideCopiesOf(drawn.points, copies))
+            ?OutlineInHand.of(CanvasSelectionShape(points), wall),
+      ];
+    }
+    if (_traced.length < 3) {
+      return const [];
+    }
+    if (_growing.any((outline) => outline.wall != wall) ||
+        !listEquals([for (final outline in _growing) outline.carry], copies)) {
+      _growing = [
+        for (final carry in copies) OutlineGrowing(carry: carry, wall: wall),
+      ];
+    }
+    return [for (final outline in _growing) ?outline.grownTo(_traced)];
+  }
+
+  /// The lasso's outline and its copies, as far as they have grown.
+  List<OutlineGrowing> _growing = const [];
 
   /// The in-progress or final marquee polygon; null while degenerate.
   ///

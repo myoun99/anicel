@@ -37,6 +37,7 @@ import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/export/ae_effects.dart' show aeWholeAlpha;
 import 'package:anicel/src/services/export/ae_script.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
+import 'package:anicel/src/services/project_repository.dart';
 import 'package:anicel/src/ui/export/ae_script_plan.dart';
 import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
 
@@ -443,6 +444,67 @@ void main() {
     ]);
     final effects = layerNamed(compNamed(comps, 'C1 canvas'), 'A').effects;
     expect(effects.map((effect) => effect.matchName), ['ADBE Box Blur2']);
+  });
+
+  test('🎯a value that goes by an expression leaves as it shows, frame by '
+      'frame — After Effects throws a wiggle of its own', () {
+    PropertyTrack<double> keyed(
+      Map<int, double> keys, [
+      String? said,
+    ]) => PropertyTrack<double>(
+      keys: {
+        for (final MapEntry(:key, :value) in keys.entries)
+          key: PropertyKey(value),
+      },
+      expression: said == null ? null : ValueExpression(said, seed: 7),
+    );
+    AeLayer written(
+      PropertyTrack<double> turn,
+      PropertyTrack<double> blurs,
+    ) => layerNamed(
+      compNamed(
+        compsIn(
+          ProjectRepository(
+            initialProject: projectWith([
+              row(
+                'a',
+                blocks: {0: ('1', 6)},
+                transformTrack: TransformTrack.empty().copyWith(
+                  rotation: turn,
+                ),
+              ).copyWith(
+                effects: [
+                  LayerEffect(
+                    id: const EffectId('blur'),
+                    kind: EffectKind.blur,
+                    parameters: {
+                      'blurriness': EffectParameter(value: 10, track: blurs),
+                    },
+                  ),
+                ],
+              ),
+            ]),
+          ).requireProject(),
+        ),
+        'C1 canvas',
+      ),
+      'A',
+    );
+    final byWords = written(
+      keyed({0: 0, 2: 10}, 'value * 3 - 1'),
+      keyed({0: 20}, 'value + wiggle(8, 6)'),
+    );
+    final blurs = byWords.effects.single.values.values.where(
+      (channel) => channel.frames != null,
+    );
+    expect(byWords.transform!.rotation.frames, [
+      for (final turned in [-1, 14, 29, 29, 29, 29]) [turned],
+    ]);
+    expect(
+      {for (final [blur] in blurs.single.frames!) blur},
+      hasLength(6),
+      reason: 'thrown anew each frame',
+    );
   });
 
   test('an effect in a folder is switched as the two are, and no folder is '
@@ -1815,6 +1877,7 @@ void main() {
           layer('C', {AeNearer.edgeAsBlack}),
           layer('V', {AeNearer.ellipseAsCircle}),
           layer('S', {AeNearer.stripAsThreeColours}),
+          layer('L', {AeNearer.lensAsHardAndWhite}),
           masked,
         ]),
         comp([mirrored]),
@@ -1826,6 +1889,7 @@ void main() {
         borderTypeAsBlack('C'),
         vignetteAsCircle('V'),
         gradientMapAsTritone('S'),
+        lensBlurAsHardAndWhite('L'),
         maskModeAsItOpens('M'),
       ],
     );

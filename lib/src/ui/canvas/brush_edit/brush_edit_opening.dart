@@ -318,8 +318,7 @@ class _BrushEditOpening {
   bool get _awaitsTheMove =>
       (!_speedMeasured && _reads(BrushInputSource.speed)) ||
       (_pressDirection == null &&
-          ((_state._strokeDynamics?.readsDirection ?? false) ||
-              (_state._secondStroke?.readsDirection ?? false)));
+          (_state._dabs?.readsDirection ?? false));
 
   /// Whether the opening's last sample is still owed the force UIKit will
   /// send after the fact — by a brush that draws with it.

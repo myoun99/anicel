@@ -19,6 +19,7 @@ import 'package:anicel/src/ui/sheet/sheet_image_cache.dart'
     show SheetImageLookup;
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_photos.dart';
+import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import 'package:anicel/src/ui/sheet_painting.dart' show paintSheetInkWindow;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

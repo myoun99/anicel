@@ -62,7 +62,6 @@ void main() {
       told: told,
     ),
     screenOffset: Offset.zero,
-    marqueeShapes: const [],
     openTrails: const [],
   );
 
@@ -218,7 +217,6 @@ void main() {
         viewport: CanvasViewport(),
         committed: (shape: shape, told: told),
         screenOffset: Offset.zero,
-        marqueeShapes: const [],
         openTrails: const [],
       );
 

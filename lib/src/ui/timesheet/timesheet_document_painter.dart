@@ -160,15 +160,18 @@ class TimesheetDocumentLayout {
   /// where a turn takes the view.
   PageStack get pageStack => _stack;
 
-  int _columnCountOf(TimesheetColumnKind kind) {
-    var count = 0;
+  int _columnCountOf(TimesheetColumnKind kind) => _columnCounts[kind] ?? 0;
+
+  /// Counted once: each column's place asks it of every column before it.
+  /// 🔬Counted anew at each ask it was 0.5 of the 0.7 ms the sheet's paper
+  /// took to paint as a cut is crossed (S5_BA cut 352, main PC, 12-31).
+  late final Map<TimesheetColumnKind, int> _columnCounts = () {
+    final counts = <TimesheetColumnKind, int>{};
     for (final column in document.columns) {
-      if (column.kind == kind) {
-        count += 1;
-      }
+      counts.update(column.kind, (count) => count + 1, ifAbsent: () => 1);
     }
-    return count;
-  }
+    return counts;
+  }();
 
   /// The strips a page lays side by side ([TimesheetSheetKind.strips]).
   int get _strips => document.sheetKind.strips;

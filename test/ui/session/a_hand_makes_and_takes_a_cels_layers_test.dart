@@ -1,0 +1,116 @@
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_session_of_painted_rows.dart' show drawingRow, redOf;
+import '../../helpers/two_linked_cuts.dart';
+
+/// Card a-cel-holds-layers-of-its-own (2026-12-31): which layer of a cel the
+/// hand is left on, and the number a new one takes. A step undone takes its
+/// layer out of the cel and leaves the layer's picture under its number, for
+/// the redo to find ([CelLayerVerbs]).
+void main() {
+  late EditorSessionManager session;
+  late LayerId row;
+  late FrameId cel;
+
+  setUp(() {
+    session = EditorSessionManager(initialProject: createDefaultProject());
+    row = drawingRow(session, const [4]);
+    cel = session.layerById(row)!.frames.first.id;
+    session.selectFrameIndex(0);
+  });
+  tearDown(() => session.dispose());
+
+  Frame held() => session.layerById(row)!.frameById(cel)!;
+  bool drawn(int number) =>
+      session.renderCaches.brushFrameStore.celHasRenderableContent(
+        session.brushFrameKeyForCut(
+          session.activeCutOrNull!,
+          row,
+          PictureId.at(cel, number),
+        ),
+      );
+
+  test('🚨a layer made after a copy was undone is blank: it takes a number '
+      'the copy did not', () {
+    session.renderCaches.brushFrameStore.storeBakedSurface(
+      session.brushFrameKeyForCut(
+        session.activeCutOrNull!,
+        row,
+        PictureId.first(cel),
+      ),
+      aCelOfManyColours(session.activeCutOrNull!.canvasSize, 1),
+    );
+    session.celLayers.duplicate(
+      (row: row, cel: cel, at: const [0]),
+      nameOf: (node) => node.name,
+    );
+    final copy = held().layers.layers.last.number;
+    expect(drawn(copy), isTrue, reason: '⛔premise: the copy has its picture');
+
+    session.undo();
+    expect(held().layers.layers, hasLength(1), reason: '⛔premise: undone');
+    session.celLayers.add(row, cel);
+
+    final made = held().layers.layers.last.number;
+    expect(held().layers.layers, hasLength(2));
+    expect(drawn(made), isFalse);
+    expect(made, greaterThan(copy));
+    expect(session.standingCelLayers.numberIn(held()), made);
+  });
+
+  test('and so is one made in a cut that shows the cel of another', () {
+    final cuts = TwoLinkedCuts();
+    final s = cuts.s;
+    s.selectCut(cuts.two);
+    s.celLayers.duplicate(
+      (row: cuts.rowInTwo, cel: cuts.cel, at: const [0]),
+      nameOf: (_) => null,
+    );
+    s.undo();
+    s.celLayers.add(cuts.rowInTwo, cuts.cel);
+
+    final layers = cuts.rowOf(cuts.two).frameById(cuts.cel)!.layers.layers;
+    expect(layers, hasLength(2));
+    expect(redOf(s, cuts.inTwo.atLayer(layers.last.number)), 0);
+  });
+
+  test("a layer's number counts the layers of its own cel alone", () {
+    final other = drawingRow(session, const [4]);
+    final beside = session.layerById(other)!.frames.first.id;
+    for (final _ in [1, 2, 3]) {
+      session.celLayers.add(other, beside);
+    }
+    session.renderCaches.brushFrameStore.storeBakedSurface(
+      session.brushFrameKeyForCut(
+        session.activeCutOrNull!,
+        other,
+        PictureId.at(beside, 4),
+      ),
+      aCelOfManyColours(session.activeCutOrNull!.canvasSize, 1),
+    );
+
+    session.celLayers.add(row, cel);
+    expect(held().layers.layers.last.number, 2);
+  });
+
+  test('one taken out hands the hand on to the one right under it, and to '
+      'the lowest where none was', () {
+    session.celLayers
+      ..add(row, cel)
+      ..add(row, cel);
+    expect(session.standingCelLayers.numberIn(held()), 3);
+
+    session.celLayers.delete((row: row, cel: cel, at: const [2]));
+    expect(session.standingCelLayers.numberIn(held()), 2);
+
+    session.celLayers.standOn(cel, 1);
+    session.celLayers.delete((row: row, cel: cel, at: const [0]));
+    expect(session.standingCelLayers.numberIn(held()), 2);
+  });
+}

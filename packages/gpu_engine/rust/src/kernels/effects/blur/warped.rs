@@ -4,9 +4,15 @@
 //! from. A patch says where a place of the paper goes; a kernel asks the
 //! other way about, which only a search answers — the same in every place
 //! asked together and to the last bit on every device: sums, products and
-//! quotients of doubles alone.
+//! quotients of doubles alone. Where the net lies over itself more than one
+//! place goes to a pixel: `lapped.rs` says which of them shows.
+
+mod lapped;
+
+use lapped::{Lapped, Lies};
 
 use super::placed::{holds, paper_of, rect};
+use crate::device::by_every_core;
 
 pub(super) const WARPED_WGSL: &str = include_str!("warped.wgsl");
 
@@ -26,6 +32,9 @@ pub(crate) const WARPED_WORDS: usize = 11;
 /// canvas's own corner, whoever asks.
 const BLOCK_BITS: u32 = 6;
 const BLOCK: i32 = 1 << BLOCK_BITS;
+/// How many of them a core finds before it asks for the next ones: about
+/// what a thread's making costs.
+const AT_ONCE: usize = 8;
 /// What the kernel finds of a block: where its places begin in the table,
 /// and how far apart they lie, as a power of two — or [`NOTHING`] is drawn
 /// there.
@@ -37,6 +46,9 @@ const NOTHING: u32 = u32::MAX;
 /// ones: the patch turns over there, or lies nowhere near.
 const KNOWN: usize = 6;
 const FOLDED: u32 = 1 << 31;
+/// In the same word: every pixel before the next ones is told by itself, as
+/// far on from the block's first place as the word after this says.
+const BY_PIXEL: u32 = FOLDED + 1;
 /// How much finer than a place the kernel counts between them, and the most
 /// a turn is told: what its product still holds.
 const FINER: f64 = 8.0;
@@ -78,6 +90,8 @@ pub(crate) struct Warped {
     patches: Vec<[Cubic; 2]>,
     /// Some places a side: each its u and v, and where that goes.
     seeds: Vec<(Point, Point)>,
+    /// The net in squares, where it may lie over itself.
+    lapped: Option<Lapped>,
 }
 
 /// `named` as it may be run; `None` where a paper or what it lays is of no
@@ -109,13 +123,15 @@ pub(crate) fn warped_words(named: &[u32]) -> Option<Warped> {
     if !near(paper) || !near(lays) || !places.iter().all(|place| place.abs() < f64::from(1 << 20)) {
         return None;
     }
-    let patch = |cell: usize| {
+    let drawn_by = |cell: usize| -> [[Point; 4]; 4] {
         let (first, under) = (3 * (cell % cells[0]), 3 * (cell / cells[0]));
-        [0, 1].map(|way| cubic(std::array::from_fn(|j| std::array::from_fn(|i| places[2 * ((under + j) * row + first + i) + way]))))
+        std::array::from_fn(|j| std::array::from_fn(|i| [0, 1].map(|way| places[2 * ((under + j) * row + first + i) + way])))
     };
-    let patches = (0..cells[0] * cells[1]).map(patch).collect();
+    let drawn_by: Vec<_> = (0..cells[0] * cells[1]).map(drawn_by).collect();
+    let patch = |places: &[[Point; 4]; 4]| [0, 1].map(|way| cubic(places.map(|row| row.map(|place| place[way]))));
+    let patches = drawn_by.iter().map(patch).collect();
     let size = [0, 1].map(|way| f64::from(paper[2 + way] - paper[way]));
-    let mut warped = Warped { paper, lays, size, ends, patches, seeds: Vec::new() };
+    let mut warped = Warped { paper, lays, size, ends, patches, seeds: Vec::new(), lapped: None };
     // A little way in from the paper's edges: along one of those a patch may
     // stand still, and nothing is found from there.
     let [wide, high] = cells.map(|cells| SEEDS.max(2 * cells + 1));
@@ -124,6 +140,7 @@ pub(crate) fn warped_words(named: &[u32]) -> Option<Warped> {
         .map(|at| [share(at % wide, wide), share(at / wide, high)])
         .map(|place| (place, warped.spot(place).at))
         .collect();
+    warped.lapped = Lapped::of(&warped, &drawn_by);
     Some(warped)
 }
 
@@ -230,12 +247,16 @@ impl Warped {
 
     /// The place on the paper that goes to `to`, searched for from `from`.
     fn found(&self, to: Point, from: Point) -> Option<Point> {
+        // No farther at once than a patch may be told by where it is.
+        self.searched(to, from, self.cells().map(|cells| 0.25f64.min(1.0 / cells as f64)))
+    }
+
+    /// The same, `most` as far across and down at once as it goes.
+    fn searched(&self, to: Point, from: Point, most: Point) -> Option<Point> {
         const STEPS: usize = 12;
         // What is left after a step is a few times its square: of the widest
         // paper a hundredth of a pixel.
         const NEAR: f64 = 1.0 / 8192.0;
-        // No farther at once than a patch may be told by where it is.
-        let most = self.cells().map(|cells| 0.25f64.min(1.0 / cells as f64));
         let mut place = from;
         for _ in 0..STEPS {
             let step = self.step(&self.spot(place), to)?;
@@ -491,25 +512,50 @@ impl Warped {
         [x, y, turns[0][0], turns[0][1], turns[1][0], turns[1][1]].map(|part| part as i32 as u32)
     }
 
+    /// What the block at `first` is told by: how far apart its places lie, as
+    /// a power of two, and they — or nothing, where nothing is drawn in it.
+    /// `lies` is what the net's squares say of it, `edge` what of the paper's
+    /// edge is by it.
+    fn block(&self, first: [i32; 2], lies: Option<(&Lapped, &Lies)>, edge: &[Point]) -> Option<(u32, Vec<u32>)> {
+        if let Some((lapped, lies)) = lies.filter(|(_, lies)| lies.twice) {
+            return Some(lapped.table(self, (self.middle(first), lies), edge));
+        }
+        let middle = self.middle([first[0] + BLOCK / 2, first[1] + BLOCK / 2]);
+        let by_squares = || lies.and_then(|(lapped, lies)| lapped.begun(self, middle, lies));
+        let begun = self.found(middle, self.seed(middle)).or_else(by_squares);
+        // One the edge does not cross is all drawn or none of it.
+        if begun.is_none() && edge.is_empty() {
+            return None;
+        }
+        let bits = self.apart_by(first, begun, edge);
+        Some((bits, self.places(first, bits, begun, edge)))
+    }
+
     /// The kernel's words and its table, to put `put`.
+    ///
+    /// ⚡Each block by itself, and so by every core at once. 🔬Over 2048
+    /// pixels square, eight cores of a Core Ultra 7 268V (12-31,
+    /// `what_finding_a_patch_costs`): an arch 5.5 ms where one took 22, a mesh
+    /// of 16 a side 17 for 76, a handle carried over another 8 for 28.
     pub(crate) fn known(&self, put: [i32; 4]) -> ([u32; WARPED_WORDS], Vec<u32>) {
         let [left, top, right, bottom] = self.lays;
         let asked = [put[0].max(left), put[1].max(top), put[2].min(right), put[3].min(bottom)];
         let asked = if asked[0] < asked[2] && asked[1] < asked[3] { asked } else { [left, top, left + 1, top + 1] };
         let blocks = Blocks::over(asked);
         let edge = self.edge(&blocks);
-        let mut table = vec![NOTHING; HEAD * blocks.count()];
-        for (at, first) in blocks.each().enumerate() {
-            let middle = self.middle([first[0] + BLOCK / 2, first[1] + BLOCK / 2]);
-            let begun = self.found(middle, self.seed(middle));
-            // One the edge does not cross is all drawn or none of it.
-            if begun.is_none() && edge[at].is_empty() {
-                continue;
-            }
-            let bits = self.apart_by(first, begun, &edge[at]);
+        let lies = self.lapped.as_ref().map(|lapped| (lapped, lapped.on(&blocks, self.paper)));
+        let each: Vec<([i32; 2], &Vec<Point>)> = blocks.each().zip(&edge).collect();
+        let known = by_every_core(each.len().div_ceil(AT_ONCE), |part| {
+            let own = each.iter().enumerate().skip(part * AT_ONCE).take(AT_ONCE);
+            let lies = |at: usize| lies.as_ref().map(|(lapped, lies)| (*lapped, &lies[at]));
+            own.map(|(at, &(first, edge))| self.block(first, lies(at), edge)).collect::<Vec<_>>()
+        });
+        let mut table = vec![NOTHING; HEAD * each.len()];
+        for (at, block) in known.into_iter().flatten().enumerate() {
+            let Some((bits, places)) = block else { continue };
             table[HEAD * at] = table.len() as u32;
             table[HEAD * at + 1] = bits;
-            table.extend(self.places(first, bits, begun, &edge[at]));
+            table.extend(places);
         }
         let mut words = [0; WARPED_WORDS];
         for (at, word) in self.paper.iter().chain(&self.lays).chain(&blocks.first).enumerate() {

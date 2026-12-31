@@ -37,22 +37,6 @@ class _BrushEditPressure {
   /// [_pressedForce] is taken.
   bool _sidecarTouched = false;
 
-  List<BrushDab> withPressureDynamics(List<BrushDab> dabs) {
-    final settings =
-        _state._activeStrokeInputSettings ?? _state.widget.inputSettings();
-    if (!settings.hasPressureDynamics) {
-      return dabs;
-    }
-    return <BrushDab>[
-      for (final dab in dabs)
-        applyBrushInputDynamics(
-          dab,
-          shape: settings.shape,
-          random: _state._inputRandom,
-        ),
-    ];
-  }
-
   /// A pointer's pressure normalized into 0..1 — and whether it READ this
   /// contact, or is only what the device put in the reading's place.
   ///

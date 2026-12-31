@@ -90,9 +90,10 @@ class DrawingBlockMovePlan {
 /// Returns null when the move is impossible or a no-op:
 ///
 /// - a SAME-LAYER slide follows the shared rank rule ([planBlockRunMove]):
-///   reaching the seat beyond a neighbour reorders, and either way the run
+///   the hand reaching into a neighbour reorders, and either way the run
 ///   re-times inside the free space of the rank it ends up holding. It
-///   never pushes anything;
+///   never pushes anything. [heldAt] is the frame of [source] the hand went
+///   down on, null where no hand holds this row;
 /// - a CROSS-LAYER landing does with the blocks it lands on what [landing]
 ///   says: a move sends them back to [source] on their own frames
 ///   ([LandingSwapsThem], F-384); an insertion pushes them out of the way
@@ -116,6 +117,7 @@ DrawingBlockMovePlan? planDrawingRangeMove({
   required int frameDelta,
   required CelBankLanes sourceBank,
   required LandingOnBlocks landing,
+  int? heldAt,
   int? cutFrameCount,
 }) {
   if (rangeEndIndexExclusive <= rangeStartIndex) {
@@ -161,6 +163,7 @@ DrawingBlockMovePlan? planDrawingRangeMove({
       runStart: runStart,
       runEnd: runStart + moved.length - 1,
       frameDelta: frameDelta,
+      heldAt: heldAt,
       axisStart: layerBlockFloor(source),
       axisEndExclusive: _axisEndFor(source, cutFrameCount),
     );
@@ -355,6 +358,7 @@ _sameLayerRunMove({
   required int runStart,
   required int runEnd,
   required int frameDelta,
+  required int? heldAt,
   int axisStart = 0,
   int? axisEndExclusive,
 }) {
@@ -374,6 +378,7 @@ _sameLayerRunMove({
     runStart: runStart,
     runEnd: runEnd,
     frameDelta: frameDelta,
+    heldAt: heldAt == null ? null : heldAt - axisStart,
     axisEndExclusive: axisEndExclusive == null
         ? null
         : axisEndExclusive - axisStart,

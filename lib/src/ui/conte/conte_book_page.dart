@@ -5,31 +5,35 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/canvas_size.dart';
-import '../../models/conte/conte_page_adds.dart' show conteEndShare;
 import '../../models/conte/conte_page_marks.dart'
-    show conteActionWordsDrop, conteDialogueWords, conteInkArgb;
+    show
+        conteActionWordsDrop,
+        conteDialogueWords,
+        conteInkArgb,
+        conteLengthWords,
+        conteNameWords;
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/conte/conte_words.dart';
 import '../../models/cut_id.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
-import '../canvas/viewport_canvas_transform.dart' show rectOnScreen;
 import '../editor_session_manager.dart';
 import '../effective_device_pixel_ratio.dart';
-import '../input/control_press_claim.dart';
+import '../sheet/sheet_hover.dart' show SheetHoverLook;
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
-import '../sheet/sheet_ink_layer.dart'
-    show
-        SheetInkScreens,
-        SheetInkStrokes,
-        SheetInkWindow,
-        sheetInkAbovePicture;
+import '../sheet/sheet_ink_layer.dart' show SheetInkScreens, SheetInkStrokes;
 import '../sheet/sheet_playhead.dart'
     show SheetPlayheadPainter, sheetPlayheadMoves;
 import '../sheet/sheet_strata.dart';
 import '../sheet/sheet_text_edit_layer.dart';
+import '../sheet/sheet_windows.dart' show SheetInkWindow, sheetInkAbovePicture;
 import '../sheet_painting.dart'
-    show SheetPictureLookup, SheetPictureOverInk, sheetLineTops;
+    show
+        SheetPictureLookup,
+        SheetPictureOverInk,
+        SheetTextStyle,
+        sheetLineTops,
+        sheetWordsBox;
 import '../text/canvas_letter_faces.dart';
 import '../sliced_value_listenable_builder.dart'
     show SlicedValueListenableScope;
@@ -39,6 +43,7 @@ import '../widgets/tick_layer.dart' show TickLayer;
 import 'conte_fonts.dart';
 import 'conte_ink.dart';
 import 'conte_page_painter.dart';
+import 'conte_paper_presses.dart';
 import 'conte_picture_ink.dart';
 import 'conte_picture_live.dart';
 import 'conte_words_in.dart';
@@ -96,7 +101,7 @@ class ConteBookPage extends StatelessWidget {
   /// A cell's press: its cut, its storyboard row and its frame.
   final ValueChanged<ContePlacedCell> onSelectCell;
 
-  /// A press on a cut's name, at the head of its first cell's CUT box.
+  /// A press on a cut's name.
   final ValueChanged<ContePlacedCell> onNameCut;
 
   /// A press on a length of the TIME column: the cell's own panel's, or its
@@ -176,7 +181,13 @@ class ConteBookPage extends StatelessWidget {
         // Under the ink window: reachable exactly when the brush is off
         // (the switch doubles as the edit-mode switch, the timesheet's
         // header-edit rule).
-        _cellTaps(),
+        Positioned.fill(
+          child: ContePaperPresses(
+            key: const ValueKey<String>('conte-cell-tap-layer'),
+            presses: _presses(),
+            viewport: views.shown,
+          ),
+        ),
         Positioned.fill(
           child: SheetTextEditLayer(
             targets: _actionTargets(),
@@ -321,17 +332,23 @@ class ConteBookPage extends StatelessWidget {
         words: text,
       ),
       refusal: cell.source.frameId == null ? wordsRefusalOf(cell) : null,
+      look: cell.source.frameId == null
+          ? SheetHoverLook.blank
+          : SheetHoverLook.block,
     );
   }
 
-  /// Each cell's picture and its part of the CUT column, which go to it, and
-  /// over them what opens a window: the cut's name ([_nameTap]) and its
-  /// lengths ([_lengthTaps]) — claimed presses of their own.
+  /// Each cell's picture and its parts of the CUT and TIME columns, which go
+  /// to it, and over them what opens a window: the cut's name ([_name]) and
+  /// the lengths ([_lengths]), buttons as large as their words, and the
+  /// lines of the DIALOGUE column ([_dialogue]).
   ///
   /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper):
   /// 「컷이름누르면 컷이름 변경가능하고」 · 「초던 컷이름이던 누르면 창뜸」.
-  /// ↩️Both went to the cell and no more (F-753, -Q1 = a of the TIME
-  /// column); the windows' presses go there as well.
+  /// 🗣️F-756 (유저 2026-12-30): 「제대로 클릭한게아니라 아래쪽 멀리 클릭해도
+  /// 컷번호변경뜨는데 버튼은 제대로 컷번호만 버튼으로. 초수변경도 똑같음 …
+  /// 초수를 클릭해야 뜨게」. ↩️The name took the head of its box, three tenths
+  /// of a row, and the lengths the whole TIME box between them.
   ///
   /// 🗣️F-753 (유저 2026-12-26): 「콘티용지패널, 컷 번호 써져있는 칸 눌러도
   /// 해당컷으로 이동하게. 그림칸 눌러서 이동하는거랑 법/규칙 통일」, and
@@ -340,76 +357,113 @@ class ConteBookPage extends StatelessWidget {
   /// beside its own rows, as the playhead washes it (F-711), so the number is
   /// the cut's first cell.
   ///
-  /// 🚨H24 (2026-09-15): the canvas surface under the sheet takes the arena
-  /// on the first movement, and one tap recogniser over the whole page lost
-  /// its tap to it the moment a finger wobbled. A cell fires from its claim
-  /// instead — the timesheet's header boxes' law — and not for a press the
-  /// canvas turned into a pan or a pinch.
-  ///
   /// ⚠️REVERSED, so where two pictures overlap (a cell that encroaches with a
   /// horizontal camera move) the EARLIER cell is on top and takes the press,
   /// as the page-wide layer's first-match loop gave it.
-  ///
-  /// A cell of the paper, not a button: a press that drags pans at once,
-  /// on the picture as on the cell's words ([PressFire.upInsideOrPan], H53 ·
-  /// F-214 「픽쳐칸도 똑같음」).
-  Positioned _cellTaps() {
-    return Positioned.fill(
-      child: PressFireScope(
-        fireOn: PressFire.upInsideOrPan,
-        child: Stack(
-          key: const ValueKey<String>('conte-cell-tap-layer'),
-          children: [
-            for (final cell in page.cells.reversed) ...[
-              _cellTap(cell, cell.rowEnds(page.metrics).cut),
-              if (_showsName(cell)) _nameTap(cell),
-              ..._lengthTaps(cell),
-              ..._dialogueTaps(cell),
-              _cellTap(cell, cell.pictureRect),
-            ],
-          ],
-        ),
-      ),
+  List<ContePress> _presses() {
+    final style = conteTextStyleIn(source.fontFamily);
+    return [
+      for (final cell in page.cells.reversed) ...[
+        for (final (part, at) in [
+          ('cut', cell.rowEnds(page.metrics).cut),
+          ('time', cell.rowEnds(page.metrics).time),
+        ])
+          _cell(cell, part, at),
+        ?_name(cell, style),
+        ..._lengths(cell, style),
+        ..._dialogue(cell, style),
+        _cell(cell, 'picture', cell.pictureRect),
+      ],
+    ];
+  }
+
+  /// [part] of [cell], [at] its place: a press there goes to the cell.
+  ContePress _cell(ContePlacedCell cell, String part, Rect at) => (
+    name: 'conte-$part-of-${_named(cell)}',
+    at: at,
+    look: null,
+    onPressed: () => onSelectCell(cell),
+  );
+
+  static String _named(ContePlacedCell cell) =>
+      '${cell.cutId}-${cell.cellIndex}';
+
+  /// The name of the cut [cell] opens, where it prints.
+  ContePress? _name(ContePlacedCell cell, SheetTextStyle style) {
+    final band = page.cutBands
+        .where((band) => band.cutId == cell.cutId && band.showsNumber)
+        .firstOrNull;
+    if (cell.cellIndex > 0 || band == null) {
+      return null;
+    }
+    return _button(
+      'conte-name-of-${_named(cell)}',
+      sheetWordsBox(conteNameWords(band), style),
+      within: band.cutRect,
+      onPressed: () => onNameCut(cell),
     );
   }
 
-  bool _showsName(ContePlacedCell cell) => cell.cellIndex == 0;
-
-  double get _endHeight => page.metrics.rowHeight * conteEndShare;
-
-  /// The head of the CUT box, where the name prints ([conteEndShare]).
-  Positioned _nameTap(ContePlacedCell cell) {
-    final box = cell.rowEnds(page.metrics).cut;
-    return _tap(
-      Rect.fromLTWH(box.left, box.top, box.width, _endHeight),
-      () => onNameCut(cell),
-    );
-  }
-
-  /// The cell's TIME box: its panel's length, and where its cut's total
-  /// prints under it the cut's, at the box's foot ([conteEndShare]). A cut of
-  /// one panel prints one length, the cut's.
-  Iterable<Positioned> _lengthTaps(ContePlacedCell cell) sync* {
+  /// The lengths [cell]'s TIME box prints: its panel's, and its cut's under
+  /// the last — two buttons that part midway between the two numbers (F-756,
+  /// 유저 2026-12-30: 「제대로 둘이 버튼 나누게」). A cut of one panel prints one
+  /// length, the cut's.
+  Iterable<ContePress> _lengths(ContePlacedCell cell, SheetTextStyle style) {
+    final (:panel, :cut) = conteLengthWords(page, source, cell);
+    final own = panel == null ? null : sheetWordsBox(panel, style);
+    final whole = cut == null ? null : sheetWordsBox(cut, style);
     final box = cell.rowEnds(page.metrics).time;
-    final cut = source.cutById(cell.cutId);
-    if (!cut.tellsItsPanels) {
-      yield _tap(box, () => onLengthOf(cell, whole: true));
-      return;
-    }
-    final foot = cell.cellIndex == cut.cells.length - 1
-        ? box.bottom - _endHeight
-        : box.bottom;
-    yield _tap(
-      Rect.fromLTRB(box.left, box.top, box.right, foot),
-      () => onLengthOf(cell, whole: false),
-    );
-    if (foot < box.bottom) {
-      yield _tap(
-        Rect.fromLTRB(box.left, foot, box.right, box.bottom),
-        () => onLengthOf(cell, whole: true),
-      );
-    }
+    final part = own == null || whole == null
+        ? null
+        : (own.bottom + whole.top) / 2;
+    return [
+      if (own != null)
+        _button(
+          'conte-panel-length-of-${_named(cell)}',
+          own,
+          within: Rect.fromLTRB(
+            box.left,
+            box.top,
+            box.right,
+            part ?? box.bottom,
+          ),
+          onPressed: () => onLengthOf(cell, whole: false),
+        ),
+      if (whole != null)
+        _button(
+          'conte-cut-length-of-${_named(cell)}',
+          whole,
+          within: Rect.fromLTRB(
+            box.left,
+            part ?? box.top,
+            box.right,
+            box.bottom,
+          ),
+          onPressed: () => onLengthOf(cell, whole: true),
+        ),
+    ];
   }
+
+  /// How much wider and taller a button is than its [words] on each side, in
+  /// the page's points.
+  static const Size _buttonPadding = Size(3, 1.75);
+
+  static ContePress _button(
+    String name,
+    Rect words, {
+    required Rect within,
+    required VoidCallback onPressed,
+  }) => (
+    name: name,
+    at: Rect.fromLTRB(
+      words.left - _buttonPadding.width,
+      words.top - _buttonPadding.height,
+      words.right + _buttonPadding.width,
+      words.bottom + _buttonPadding.height,
+    ).intersect(within),
+    look: SheetHoverLook.button,
+    onPressed: onPressed,
+  );
 
   /// The cell's rows of the DIALOGUE column: each line it writes, from its
   /// own head to the next's, or the one it would write.
@@ -417,7 +471,10 @@ class ConteBookPage extends StatelessWidget {
   /// 🗣️유저 2026-12-29 (card the-conte-paper-is-edited-on-the-paper): 「대사도
   /// 누르면 대사창열리는데」. ⚖️Mine: in the cell's own rows alone, though its
   /// words run on under them — there they are over the next cell's.
-  Iterable<Positioned> _dialogueTaps(ContePlacedCell cell) sync* {
+  Iterable<ContePress> _dialogue(
+    ContePlacedCell cell,
+    SheetTextStyle style,
+  ) sync* {
     final m = page.metrics;
     final box = Rect.fromLTRB(
       cell.dialogueRect.left,
@@ -426,43 +483,31 @@ class ConteBookPage extends StatelessWidget {
       m.rowTop(cell.rowOnPage + cell.rowSpan),
     );
     final lines = conteLinesIn(source, cell);
-    if (lines.length < 2) {
-      yield _tap(box, () => onDialogue(cell, lines.firstOrNull));
-      return;
-    }
-    final tops = sheetLineTops(
-      conteDialogueWords(source, cell),
-      conteTextStyleIn(source.fontFamily),
-    );
-    for (final (index, line) in lines.indexed) {
-      final top = index == 0 ? box.top : tops[index];
-      final foot = index + 1 < lines.length ? tops[index + 1] : box.bottom;
+    final heads = [
+      box.top,
+      if (lines.length > 1)
+        ...sheetLineTops(conteDialogueWords(source, cell), style)
+            .take(lines.length)
+            .skip(1),
+    ];
+    for (final (index, top) in heads.indexed) {
+      final line = lines.elementAtOrNull(index);
+      final foot = heads.elementAtOrNull(index + 1) ?? box.bottom;
       if (top < box.bottom) {
-        yield _tap(
-          Rect.fromLTRB(box.left, top, box.right, math.min(foot, box.bottom)),
-          () => onDialogue(cell, line),
+        yield (
+          name: 'conte-dialogue-$index-of-${_named(cell)}',
+          at: Rect.fromLTRB(
+            box.left,
+            top,
+            box.right,
+            math.min(foot, box.bottom),
+          ),
+          look: line == null ? SheetHoverLook.blank : SheetHoverLook.block,
+          onPressed: () => onDialogue(cell, line),
         );
       }
     }
   }
-
-  Positioned _cellTap(ContePlacedCell cell, Rect place) =>
-      _tap(place, () => onSelectCell(cell));
-
-  Positioned _tap(Rect place, VoidCallback onPressed) => Positioned.fromRect(
-    rect: _onScreen(place),
-    child: ControlPressClaim(
-      onPressed: onPressed,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: silentPress(onPressed),
-      ),
-    ),
-  );
-
-  /// [documentRect] where the page stands on screen ([views]).
-  Rect _onScreen(Rect documentRect) =>
-      rectOnScreen(views.shown, documentRect);
 
   Positioned _strata(BuildContext context) {
     ContePagePainter painterOf(

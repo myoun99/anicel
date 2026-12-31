@@ -69,8 +69,9 @@ class RulerMarkerVerbs {
     _changes.notifyChanged();
   }
 
-  /// Starts a drag of the marker at [index] of [holder]'s ruler.
-  bool beginDrag(RulerMarkerHolder holder, int index) {
+  /// Starts a drag of the marker at [index] of [holder]'s ruler, the hand
+  /// down on the ruler's frame [grabFrame].
+  bool beginDrag(RulerMarkerHolder holder, int index, int grabFrame) {
     final before = markersOn(holder);
     if (index < 0 || index >= before.inOrder.length) {
       return false;
@@ -79,6 +80,7 @@ class RulerMarkerVerbs {
       holder: holder,
       before: before,
       index: index,
+      grabFrame: grabFrame,
       preview: _dragPreview,
       commit: (markers) => setMarkers(holder, markers),
     );

@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../helpers/a_row_laid_on_the_engine.dart';
+import '../helpers/an_effect_sampled.dart' show someOf, somewhere;
 
 /// What the app's effects say of when a value is read (`EffectLayout
 /// .reads`) is what the engine draws: at a word that does not read it the
@@ -65,32 +66,6 @@ void main() {
       tiles: {TileCoord(x: 0, y: 0): BitmapTile(size: side, pixels: pixels)},
     );
   }();
-
-  CanvasPoint somewhere(math.Random by) => CanvasPoint(
-    x: 20 + by.nextDouble() * 88,
-    y: 16 + by.nextDouble() * 64,
-  );
-
-  /// A value [spec] may hold, none of them so far that nothing shows.
-  double someOf(EffectParameterSpec spec, math.Random by) {
-    const words = {EffectParameterUnit.choice, EffectParameterUnit.flag};
-    if (words.contains(spec.unit)) {
-      return by.nextInt(spec.maximum.round() + 1).toDouble();
-    }
-    if (spec.unit == EffectParameterUnit.color) {
-      return (0xFF000000 | by.nextInt(0x1000000)).toDouble();
-    }
-    if (spec.unit == EffectParameterUnit.degrees) {
-      return spec.clamp(by.nextDouble() * 300 - 100);
-    }
-    final end = by.nextBool() ? spec.maximum : spec.minimum;
-    final most = math.min(40, (spec.maximum - spec.minimum) * .4);
-    return spec.clamp(
-      spec.defaultValue +
-          (end - spec.defaultValue).clamp(-most, most) *
-              (.2 + .7 * by.nextDouble()),
-    );
-  }
 
   for (final kind in EffectKind.values) {
     final reads = effectLayoutOf(kind).reads;

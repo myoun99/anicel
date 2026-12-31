@@ -1,10 +1,13 @@
 #import "GpuEnginePlugin.h"
 
 #import <CoreVideo/CoreVideo.h>
-#if TARGET_OS_IOS
 #import <IOSurface/IOSurfaceRef.h>
 #import <QuartzCore/QuartzCore.h>
+#import <os/lock.h>
+#if TARGET_OS_IOS
 #import <UIKit/UIKit.h>
+#else
+#import <Cocoa/Cocoa.h>
 #endif
 
 #include <dlfcn.h>
@@ -64,19 +67,15 @@
 // (FlutterDartProject.mm, FlutterEngine.mm — FLTEnableMergedPlatformUIThread).
 static id<FlutterTextureRegistry> gTextures;
 static NSMutableDictionary<NSNumber*, GpuEngineSharedTexture*>* gRegistered;
-#if TARGET_OS_IOS
 // Who says which view Flutter draws on, once there is one.
 static NSObject<FlutterPluginRegistrar>* gRegistrar;
-#endif
 
 @implementation GpuEnginePlugin
 
 + (void)registerWithRegistrar:(NSObject<FlutterPluginRegistrar>*)registrar {
   gTextures = [registrar textures];
   gRegistered = [NSMutableDictionary dictionary];
-#if TARGET_OS_IOS
   gRegistrar = registrar;
-#endif
   // Published, so that the engine lets go of it by name
   // (detachFromEngineForRegistrar:).
   [registrar publish:[[GpuEnginePlugin alloc] init]];
@@ -152,57 +151,122 @@ GPU_ENGINE_EXPORT void gpu_engine_texture_unregister(int64_t texture_id) {
 }
 
 #if TARGET_OS_IOS
+typedef UIView GpuEngineView;
+#else
+typedef NSView GpuEngineView;
+#endif
 
 // A place beneath all Flutter draws of the app: a view beneath Flutter's,
 // and on it the layer an engine's picture is shown on while a stroke is
 // drawn — seen where Flutter draws nothing, and in no frame of Flutter's
-// (rust/native/display/src/ios.rs, which looks these up by name).
-@interface GpuEngineBeneath : NSObject
-@property(nonatomic, readonly) UIView* view;
-// A layer of its own, not the view's: a view's layer is UIKit's to change,
-// on its thread, and this one is shown on from the engine's.
+// (rust/native/display/src/apple.rs, which looks these up by name).
+@interface GpuEngineBeneath : GpuEngineView
+// A layer of its own, not the view's: a view's layer is the view system's to
+// change, on its thread, and this one is shown on from the engine's.
 @property(nonatomic, readonly) CALayer* picture;
-@property(nonatomic, readonly) CGFloat scale;
+// How many of the window's pixels a point is, a side: read on the engine's
+// thread.
+@property(atomic) CGFloat scale;
 @end
 
 @implementation GpuEngineBeneath
 
-- (instancetype)initBeneath:(UIView*)flutter in:(UIView*)around {
-  if ((self = [super init])) {
-    _scale = flutter.traitCollection.displayScale;
-    _view = [[UIView alloc] initWithFrame:flutter.frame];
-    _view.autoresizingMask =
-        UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _view.userInteractionEnabled = NO;
+- (instancetype)initBeneath:(GpuEngineView*)flutter scale:(CGFloat)scale {
+  if ((self = [super initWithFrame:flutter.frame])) {
+    _scale = scale;
     _picture = [CALayer layer];
     _picture.opaque = YES;
-    [_view.layer addSublayer:_picture];
-    [around insertSubview:_view belowSubview:flutter];
+#if TARGET_OS_IOS
+    self.autoresizingMask =
+        UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.userInteractionEnabled = NO;
+    [flutter.superview insertSubview:self belowSubview:flutter];
+#else
+    self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    self.wantsLayer = YES;
+    [flutter.superview addSubview:self
+                       positioned:NSWindowBelow
+                       relativeTo:flutter];
+#endif
+    [self.layer addSublayer:_picture];
   }
   return self;
 }
 
+#if TARGET_OS_OSX
+
+// As Flutter's own view is (FlutterView.mm): its layers' places are told
+// from the top.
+- (BOOL)isFlipped {
+  return YES;
+}
+
+// No press is its own.
+- (NSView*)hitTest:(NSPoint)point {
+  return nil;
+}
+
+// The window went to a display of another scale.
+- (void)viewDidChangeBackingProperties {
+  [super viewDidChangeBackingProperties];
+  if (self.window != nil) {
+    self.scale = self.window.backingScaleFactor;
+  }
+}
+
+#endif  // TARGET_OS_OSX
+
 @end
 
-// One, or NULL where the app shows no view of Flutter's — or off UIKit's
+// The view Flutter draws on, seen through where it draws nothing from now
+// on; nil where the app shows none.
+static GpuEngineView* FlutterSeenThrough(void) {
+  id shows = gRegistrar.viewController;
+  if (![shows isKindOfClass:[FlutterViewController class]]) {
+    return nil;
+  }
+  FlutterViewController* flutter = shows;
+#if TARGET_OS_IOS
+  GpuEngineView* view = flutter.viewIfLoaded;
+  if (view.superview == nil) {
+    return nil;
+  }
+  flutter.viewOpaque = NO;
+#else
+  // The controller's view is a wrapper, and one of those in it is what
+  // Flutter draws on (FlutterViewController.mm, FlutterViewWrapper): the
+  // text input's is another, and this file's own.
+  GpuEngineView* view = nil;
+  for (NSView* in in flutter.viewLoaded ? flutter.view.subviews : @[]) {
+    if ([in isKindOfClass:NSClassFromString(@"FlutterView")]) {
+      view = in;
+    }
+  }
+  if (view.window == nil) {
+    return nil;
+  }
+  flutter.backgroundColor = NSColor.clearColor;
+#endif
+  return view;
+}
+
+// One, or NULL where the app shows no view of Flutter's — or off the main
 // thread. Let go of with gpu_engine_beneath_free.
 GPU_ENGINE_EXPORT void* gpu_engine_beneath_new(void) {
   if (!NSThread.isMainThread) {
     return NULL;
   }
-  UIViewController* shows = gRegistrar.viewController;
-  if (![shows isKindOfClass:[FlutterViewController class]]) {
+  GpuEngineView* flutter = FlutterSeenThrough();
+  if (flutter == nil) {
     return NULL;
   }
-  UIView* flutter = shows.viewIfLoaded;
-  if (flutter.superview == nil) {
-    return NULL;
-  }
-  // What it draws covers it but where a hole is laid.
-  ((FlutterViewController*)shows).viewOpaque = NO;
-  return (void*)CFBridgingRetain([[GpuEngineBeneath alloc]
-      initBeneath:flutter
-               in:flutter.superview]);
+#if TARGET_OS_IOS
+  const CGFloat scale = flutter.traitCollection.displayScale;
+#else
+  const CGFloat scale = flutter.window.backingScaleFactor;
+#endif
+  return (void*)CFBridgingRetain([[GpuEngineBeneath alloc] initBeneath:flutter
+                                                                scale:scale]);
 }
 
 // The CVPixelBuffer |pixels| shown on |beneath| from the display's next
@@ -216,8 +280,9 @@ GPU_ENGINE_EXPORT void gpu_engine_beneath_show(void* beneath,
   if (surface == NULL) {
     return;
   }
-  // The numbers Flutter's own layer is shown by (FlutterView.mm): said on
-  // the surface, for untold they are the display's own.
+  // The numbers Flutter's own layer is shown by (iOS' FlutterView.mm, macOS'
+  // FlutterSurface.mm): said on the surface, for untold they are the
+  // display's own.
   CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
   CFPropertyListRef named = CGColorSpaceCopyPropertyList(srgb);
   IOSurfaceSetValue(surface, kIOSurfaceColorSpace, named);
@@ -234,17 +299,46 @@ GPU_ENGINE_EXPORT void gpu_engine_beneath_show(void* beneath,
   [CATransaction commit];
 }
 
-// Whether the display reads |pixels| still.
+// Whether the display reads |pixels| still: whether anyone but this process
+// has their surface in use.
+//
+// 🚨A CVPIXELBUFFER IS A USE OF ITS SURFACE FOR AS LONG AS IT LIVES, and the
+// engine keeps one of each: asked of the surface as it is, the answer was
+// always yes. No surface ever came free, and a canvas newly there drew its
+// first 0.4 s of a stroke in the app's frames, for want of one — till the
+// app no longer waited for the word (`ScreenTurns.readBoundMicros`), and
+// from there on drew on what the display might read. 🔬검증/맥 2026-12-29
+// (card letters-break-in-a-virtual-old-mac): of 13,000 put up on an iPad
+// one came free; with this process's own uses taken off, on a Mac, 590 of
+// 590, 8.4 ms behind on the average.
+//
+// This process's uses are counted apart (IOSurfaceGetUseCount) but asked
+// after with everyone's (IOSurfaceIsInUse): so they are laid down for the
+// asking and taken up again. The pixel buffer holds the surface meanwhile.
 GPU_ENGINE_EXPORT bool gpu_engine_beneath_is_read(void* pixels) {
+  static os_unfair_lock one_at_a_time = OS_UNFAIR_LOCK_INIT;
   IOSurfaceRef surface = CVPixelBufferGetIOSurface((CVPixelBufferRef)pixels);
-  return surface != NULL && IOSurfaceIsInUse(surface);
+  if (surface == NULL) {
+    return false;
+  }
+  os_unfair_lock_lock(&one_at_a_time);
+  int32_t own = 0;
+  while (IOSurfaceGetUseCount(surface) > 0) {
+    IOSurfaceDecrementUseCount(surface);
+    own += 1;
+  }
+  const bool read = IOSurfaceIsInUse(surface);
+  for (; own > 0; own -= 1) {
+    IOSurfaceIncrementUseCount(surface);
+  }
+  os_unfair_lock_unlock(&one_at_a_time);
+  return read;
 }
 
+// ⚠️Let go of on the main thread too: a view is, by whoever holds it last.
 GPU_ENGINE_EXPORT void gpu_engine_beneath_free(void* beneath) {
-  GpuEngineBeneath* gone = CFBridgingRelease(beneath);
   dispatch_async(dispatch_get_main_queue(), ^{
-    [gone.view removeFromSuperview];
+    GpuEngineBeneath* gone = CFBridgingRelease(beneath);
+    [gone removeFromSuperview];
   });
 }
-
-#endif  // TARGET_OS_IOS

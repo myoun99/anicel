@@ -43,8 +43,9 @@ class RulerMarkerHooks {
   final RulerMarkers markers;
   final ValueListenable<TimelineDragPreview?> dragPreview;
 
-  /// Starts a drag of the marker at this place of [markers].
-  final bool Function(int index) onBeginDrag;
+  /// Starts a drag of the marker at this place of [markers], the hand down
+  /// on this frame of the ruler.
+  final bool Function(int index, int frame) onBeginDrag;
 
   /// Reports the cumulative whole-frame delta since the drag began.
   final ValueChanged<int> onUpdateDrag;
@@ -230,7 +231,8 @@ class _RulerMarkerLayerState extends State<RulerMarkerLayer> {
                 marker: marker,
                 axis: scale.axis,
                 cellExtent: scale.metrics.frameCellWidth,
-                onBegin: () => hooks.onBeginDrag(index),
+                onBegin: (into) =>
+                    hooks.onBeginDrag(index, marker.start + into),
                 onUpdate: hooks.onUpdateDrag,
                 onEnd: hooks.onEndDrag,
                 onCancel: hooks.onCancelDrag,
@@ -262,7 +264,9 @@ class _RulerMarkerRibbon extends StatelessWidget {
   final RulerMarker marker;
   final Axis axis;
   final double cellExtent;
-  final bool Function() onBegin;
+
+  /// Starts its drag, the hand down this many frames into it.
+  final bool Function(int into) onBegin;
   final ValueChanged<int> onUpdate;
   final VoidCallback onEnd;
   final VoidCallback onCancel;

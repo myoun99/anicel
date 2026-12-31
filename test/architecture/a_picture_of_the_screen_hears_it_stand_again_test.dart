@@ -92,6 +92,9 @@ const _export =
     'one export render\'s, let go with it — a stand mid-render is its '
     'failure to say, not a picture left on screen';
 const _inTheCall = 'made, read back or drawn, and let go inside the call';
+const _tile =
+    'draws one period of a pattern for the `RepeatedTile` that keeps it, '
+    'which draws it again once the screen stands again';
 
 const _ledger = <String, String>{
   'lib/src/services/brush_tip_image_codec.dart':
@@ -105,6 +108,8 @@ const _ledger = <String, String>{
   'lib/src/services/media/viewer_document.dart': _page,
   'lib/src/ui/media/audio_viewer_document.dart': _page,
   'lib/src/services/straight_rgba_image.dart': 'the upload $_aDoor',
+  'lib/src/ui/canvas/ants_strip.dart': _tile,
+  'lib/src/ui/canvas/paper_background.dart': _tile,
   'lib/src/ui/canvas/chained_picture.dart': 'the chain\'s $_aDoor',
   'lib/src/ui/canvas/raster_picture.dart': 'the raster $_aDoor',
   'lib/src/ui/frame_shots.dart':

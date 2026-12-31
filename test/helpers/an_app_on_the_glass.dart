@@ -54,6 +54,10 @@ class AppOnTheGlass {
   /// How many frames the app's screens drew since it was opened.
   static int framesDrawn = 0;
 
+  /// What the GPU is through with a frame drawn from here on by — null, at
+  /// once.
+  static Future<void>? throughWithIt;
+
   /// How often the engine sent work to the GPU for each of those, since the
   /// one before was read: its own read, which takes along what is not sent
   /// yet, is the last.
@@ -93,6 +97,7 @@ class AppOnTheGlass {
     // one's.
     BeneathTheWindow.debugForget();
     framesDrawn = 0;
+    throughWithIt = null;
     late final AppOnTheGlass app;
     BeneathTheWindow.debugOpen = (_) => (
       // Marked, it is looked at by the engine alone, and no ink is on it yet.
@@ -122,7 +127,7 @@ class AppOnTheGlass {
         surfaces,
         done: () {
           framesDrawn += 1;
-          return Future.value();
+          return throughWithIt?.then((_) => null) ?? Future.value();
         },
       );
     };
@@ -278,11 +283,17 @@ class AppOnTheGlass {
     return ink;
   }
 
+  /// How long the screen shows a frame, in the whole milliseconds a line
+  /// seen beneath the window is taken on by (`_BrushEditStroke
+  /// ._aBeatOfTheScreen`): a steadied line stands where the beats took it,
+  /// and lands so — the two ways' ink is one where their beats are.
+  static const Duration _aBeat = Duration(milliseconds: 17);
+
   /// [count] frames of the app's, whether or not any is asked for.
   Future<void> frames(int count) async {
     for (var frame = 0; frame < count; frame += 1) {
       tester.binding.scheduleFrame();
-      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(_aBeat);
     }
   }
 
@@ -320,4 +331,21 @@ class AppOnTheGlass {
     }
     return pen;
   }
+}
+
+/// Whether one of [inks] — [AppOnTheGlass.seen] — is less than one before it and one after.
+bool goesAndComesBack(List<int> inks) {
+  var most = 0;
+  var least = 0;
+  for (final ink in inks) {
+    if (ink > least && least < most) {
+      return true;
+    }
+    if (ink >= most) {
+      most = least = ink;
+    } else {
+      least = ink;
+    }
+  }
+  return false;
 }

@@ -247,6 +247,7 @@ import 'timeline/timeline_double_tap.dart'
 import 'timeline/lane_row_slice.dart';
 import 'timeline/held_hover.dart';
 import 'timeline/timeline_frame_hover.dart';
+import 'widgets/hover_wash.dart' show Wash;
 import 'timeline/block_move_end_lines.dart';
 import 'timeline/timeline_drag_preview.dart';
 import 'timeline/dialogue_fit_text.dart' show dialogueFitStyle;
@@ -525,8 +526,8 @@ class StoryboardStripEdgeCallbacks {
   onCutEdgeBegin;
 
   /// Resizes the comma of the panel whose block is keyed at
-  /// [blockStartIndex] (CUT-LOCAL) on [cutId]'s storyboard row — an inner
-  /// trailing edge; the later panels ripple and the cut's length follows.
+  /// [blockStartIndex] (CUT-LOCAL) on [cutId]'s storyboard row — a trailing
+  /// edge; the later panels ripple and the cut's length follows.
   /// Returns whether the drag may start.
   final bool Function(CutId cutId, int blockStartIndex) onCommaBegin;
 
@@ -560,7 +561,8 @@ class StoryboardCutMoveCallbacks {
     required this.onCancel,
   });
 
-  final bool Function(CutId cutId) onBegin;
+  /// Starts the drag of this cut, the hand down on this frame of the track.
+  final bool Function(CutId cutId, int grabFrame) onBegin;
 
   /// Reports the cumulative whole-frame delta since drag start.
   final ValueChanged<int> onUpdate;
@@ -2887,49 +2889,63 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
               viewportHeight: middleViewportHeight,
               contentHeight: _railRows.windowTable.edges.total,
             ),
-            body: ScrollConfiguration(
-              // The pinned rail IS this area's scrollbar — the desktop
-              // auto-overlay would double it (UI-R10 #22 unification).
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
-              child: TwoAxisDrag(
-                axes: [_verticalController, _horizontalController],
-                zoom: sheetZoom(
-                  widget.pixelsPerFrameListenable,
-                  widget.projectFrameRate,
-                  widget.onPixelsPerFrameChanged,
-                  _horizontalController,
-                ),
-                child: SingleChildScrollView(
-                  key: const ValueKey<String>(
-                    'storyboard-vertical-viewport',
-                  ),
-                  controller: _verticalController,
-                  child: DeviceGridScrollBody(
-                    controller: _verticalController,
-                    axisDirection: AxisDirection.down,
-                    // F-689: every drag pressed on the rows told where the
-                    // frozen rows stand.
-                    child: RowFreezeScope(
-                      freeze: _rowFreeze,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Sections live INSIDE the rows now (UI-R5): the
-                          // first S row and the V row carry inline tags — no
-                          // bracket gutter beside the rail.
-                          _railWindow(frame),
-                          const TimelineGridRailGap(
-                            barWidth: StoryboardPanel._scrollbarLaneWidth,
+            body: Stack(
+              // The rows' view as tight as the row lays it.
+              fit: StackFit.expand,
+              children: [
+                ScrollConfiguration(
+                  // The pinned rail IS this area's scrollbar — the desktop
+                  // auto-overlay would double it (UI-R10 #22 unification).
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  child: TwoAxisDrag(
+                    axes: [_verticalController, _horizontalController],
+                    zoom: sheetZoom(
+                      widget.pixelsPerFrameListenable,
+                      widget.projectFrameRate,
+                      widget.onPixelsPerFrameChanged,
+                      _horizontalController,
+                    ),
+                    child: SingleChildScrollView(
+                      key: const ValueKey<String>(
+                        'storyboard-vertical-viewport',
+                      ),
+                      controller: _verticalController,
+                      child: DeviceGridScrollBody(
+                        controller: _verticalController,
+                        axisDirection: AxisDirection.down,
+                        // F-689: every drag pressed on the rows told where the
+                        // frozen rows stand.
+                        child: RowFreezeScope(
+                          freeze: _rowFreeze,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Sections live INSIDE the rows now (UI-R5): the
+                              // first S row and the V row carry inline tags — no
+                              // bracket gutter beside the rail.
+                              _railWindow(frame),
+                              const TimelineGridRailGap(
+                                barWidth: StoryboardPanel._scrollbarLaneWidth,
+                              ),
+                              Expanded(child: _framesViewport(context, frame)),
+                            ],
                           ),
-                          Expanded(child: _framesViewport(context, frame)),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+                if (_railRows.conteWordsSplitter case final words?)
+                  Positioned(
+                    left: 0,
+                    width: frame.railWindowExtent,
+                    bottom: words.top - DockEdgeSplitter.thickness,
+                    height: DockEdgeSplitter.thickness,
+                    child: words.splitter,
+                  ),
+              ],
             ),
           );
         },
@@ -6336,7 +6352,7 @@ class _StoryboardTrackRow extends KeptPiece {
       onTapClear: (_) => cutSelect?.onClear(),
       onMoveBegin: (_, frame) {
         final entry = _cutAtFrame(frame);
-        return entry != null && (cutMove?.onBegin(entry.cutId) ?? false);
+        return entry != null && (cutMove?.onBegin(entry.cutId, frame) ?? false);
       },
       onMoveUpdate: (frameDelta, _) => cutMove?.onUpdate(frameDelta),
       onMoveEnd: cutMove?.onEnd ?? _noMove,

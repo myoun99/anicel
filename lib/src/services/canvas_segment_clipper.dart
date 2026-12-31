@@ -1,5 +1,5 @@
 import '../models/canvas_point.dart';
-import '../models/pasteboard_bounds.dart';
+import '../models/dirty_region.dart';
 
 class ClippedCanvasSegment {
   const ClippedCanvasSegment({
@@ -24,7 +24,7 @@ class CanvasSegmentClipper {
   ClippedCanvasSegment? clip({
     required CanvasPoint previous,
     required CanvasPoint current,
-    required PasteboardWall wall,
+    required DirtyRegion wall,
   }) {
     final xMin = wall.left.toDouble();
     final yMin = wall.top.toDouble();

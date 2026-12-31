@@ -1,5 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuScreen;
+
+import 'settle_async.dart';
 
 /// The tree [tester] pumped goes before what it listens to and draws into:
 /// package:test runs `addTearDown` callbacks last-added first, so called
@@ -19,3 +22,21 @@ import 'package:flutter_test/flutter_test.dart';
 /// (`a_tree_goes_first_through_one_helper_test`).
 void theTreeGoesFirst(WidgetTester tester) =>
     addTearDown(() => tester.pumpWidget(const SizedBox()));
+
+/// The tree [tester] pumps after this goes before its test ends, and the
+/// screens the engine makes for it are freed with it: the engine lets one go
+/// in its own time, and a test ends with every screen it made freed
+/// (test/flutter_test_config.dart).
+void theTreesScreensGo(WidgetTester tester) {
+  final made = GpuScreen.debugMade;
+  addTearDown(
+    () async => expect(
+      await settleAsync(
+        tester,
+        () => GpuScreen.debugUnfreedSince(made).isEmpty,
+      ),
+      isTrue,
+    ),
+  );
+  theTreeGoesFirst(tester);
+}

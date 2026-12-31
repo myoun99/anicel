@@ -3,8 +3,8 @@ import 'dart:typed_data';
 import 'package:gpu_engine/gpu_engine.dart' show GpuSampling, GpuStampCarrier;
 
 import '../../core/on_a_worker.dart';
+import '../../models/guide_transform.dart';
 import '../../native/app_gpu_engine.dart';
-import '../guide_geometry.dart' show GuideTransform;
 import '../selection_affine.dart';
 import 'resample_kernel.dart';
 

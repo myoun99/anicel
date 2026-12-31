@@ -26,21 +26,20 @@ import 'package:anicel/src/ui/debug/input_inspector.dart'
     show InputInspectorHost;
 import 'package:anicel/src/ui/envelope/cut_envelope_overlay.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 
-/// 🚨★★★A STROKE IS THE WINDOW'S IT STARTS IN — 유저 2026-09-30 (H49):
-/// 「그냥 선 시작한곳에따라 칸 나누자 … 일반칸은 일반칸내에서만 지정된 범위
-/// 안에서만 그려지도록」.
+/// 🚨★★★A STROKE RUNS ON INTO THE NEXT WINDOW — 유저 2026-12-30 (F-756):
+/// 「그냥 한 스트로크에서 다른칸 … 이어지게하고싶음 … 물론 언두한번에
+/// 돌아가고. 다른칸에도 그려지고」.
 ///
-/// The window on top where the pen lands takes the whole stroke and keeps
-/// it where it shows — nothing of it lands in a window it crosses into —
-/// and the pen-up is ONE undo. ↩️From 09-25 a stroke crossed the sheet as
-/// one paper, every window keeping the piece drawn over it (「진짜 하나의
-/// 용지처럼」); before that the start window kept it all, unclipped, off
-/// the bottom of a timesheet's left half into the top of the right one.
+/// Every window the stroke comes to keeps the piece drawn over it, where it
+/// shows, and the pen-up is ONE undo for them all. ↩️From 09-30 (H49) a
+/// stroke was the window's it started in and nothing of it landed in
+/// another; for the five days before, every window heard the pen itself.
 void main() {
   tearDown(CanvasTouchContacts.reset);
   const cutId = CutId('cut-1');
@@ -213,8 +212,8 @@ void main() {
       expect(controller.hasInkFor(null, page.key), isTrue);
     });
 
-    testWidgets('a stroke off the foot of one page onto the next keeps to '
-        'the page it starts on — the next keeps none of it', (tester) async {
+    testWidgets('🎯a stroke off the foot of one page goes on onto the next: '
+        'each keeps its own piece, and ONE undo takes both', (tester) async {
       final origin = await pumpSheet(tester);
       final first = window('page-0');
       final second = window('page-1');
@@ -233,18 +232,124 @@ void main() {
       ]);
 
       expect(inkUnder(first, start), isTrue);
+      expect(inkUnder(second, across), isTrue);
       expect(
-        controller.hasInkFor(null, second.key),
+        inkAt(surfaceOf(first), first.placement.pixelOf(across)),
         isFalse,
-        reason: 'the page it crossed into takes none of it',
+        reason: 'past its own foot the first page keeps nothing',
       );
+      expect(holds, [true, false], reason: 'one pen, one hold');
+      expect(history.undoCount, 1);
 
       history.undo();
       expect(controller.hasInkFor(null, first.key), isFalse);
+      expect(controller.hasInkFor(null, second.key), isFalse);
+      history.redo();
+      expect(inkUnder(first, start), isTrue);
+      expect(inkUnder(second, across), isTrue);
     });
 
-    testWidgets('the eraser keeps to the page it starts on, as the brush '
-        'does — and ONE undo brings back what it rubbed out', (tester) async {
+    testWidgets('a press alone, its tip over the next page too, marks both', (
+      tester,
+    ) async {
+      final brush = ValueNotifier<BrushToolState>(BrushToolState.defaults);
+      addTearDown(brush.dispose);
+      final origin = await pumpSheet(tester, brush: brush);
+      final (first, second) = (window('page-0'), window('page-1'));
+      final (at, over) = (nearFootOf(0, -4), nearHeadOf(1, 4));
+      brush.value = brush.value.copyWith(
+        size: ((over - at).distance + 8) * 2 * first.placement.scale,
+        opacity: 1,
+        flow: 1,
+        hardness: 1,
+      );
+      await tester.pump();
+      await stroke(tester, origin, [at]);
+      expect(inkUnder(first, at), isTrue);
+      expect(inkUnder(second, over), isTrue);
+    });
+
+    // 🗣️유저 2026-12-12: 「남긴다 — 거둬 간 자리까지 그린 획을 그대로 착지」
+    // (InteractiveBrushEditCanvasView's cancel) — on every page it got to.
+    testWidgets('a stroke the OS takes back on the next page lands on both, as '
+        'far as it got — and ONE undo takes both', (tester) async {
+      final origin = await pumpSheet(tester);
+      final (first, second) = (window('page-0'), window('page-1'));
+      final gesture = await tester.startGesture(
+        origin + nearFootOf(0, -40),
+        pointer: 7,
+      );
+      await tester.pump();
+      // On into the page, each move later than the last: the brush steadies
+      // the line, which comes behind the hand as time goes by.
+      for (final (index, at) in [
+        nearFootOf(0, -10),
+        for (var on = 10.0; on <= 100; on += 10) nearHeadOf(1, on),
+      ].indexed) {
+        await gesture.moveTo(
+          origin + at,
+          timeStamp: Duration(milliseconds: 16 * (index + 1)),
+        );
+        await tester.pump();
+      }
+      expect(strokes.of(second).strokeInHand, isTrue, reason: '⛔premise');
+
+      await gesture.cancel();
+      await tester.pump();
+
+      expect(strokes.of(second).strokeInHand, isFalse);
+      expect(controller.hasInkFor(null, first.key), isTrue);
+      expect(controller.hasInkFor(null, second.key), isTrue);
+      expect(history.undoCount, 1);
+      history.undo();
+      expect(controller.hasInkFor(null, first.key), isFalse);
+      expect(controller.hasInkFor(null, second.key), isFalse);
+    });
+
+    testWidgets('a finger\'s press that was the first of two leaves nothing on '
+        'either page, lit or laid', (tester) async {
+      final brush = ValueNotifier<BrushToolState>(BrushToolState.defaults);
+      addTearDown(brush.dispose);
+      final origin = await pumpSheet(tester, brush: brush);
+      final (first, second) = (window('page-0'), window('page-1'));
+      final (at, over) = (nearFootOf(0, -4), nearHeadOf(1, 4));
+      brush.value = brush.value.copyWith(
+        size: ((over - at).distance + 8) * 2 * first.placement.scale,
+        opacity: 1,
+        flow: 1,
+        hardness: 1,
+      );
+      await tester.pump();
+      final one = await tester.startGesture(origin + at, pointer: 7);
+      await tester.pump();
+      expect(strokes.of(second).strokeInHand, isTrue, reason: '⛔premise');
+
+      final two = await tester.startGesture(
+        origin + nearFootOf(0, -200),
+        pointer: 8,
+      );
+      await tester.pump();
+      expect(strokes.of(first).strokeInHand, isFalse);
+      expect(strokes.of(second).strokeInHand, isFalse);
+      await one.up();
+      await two.up();
+      await tester.pump();
+
+      expect(controller.hasInkFor(null, first.key), isFalse);
+      expect(controller.hasInkFor(null, second.key), isFalse);
+      expect(history.undoCount, 0);
+    });
+
+    testWidgets('a stroke that only comes near the next page leaves it as it '
+        'was', (tester) async {
+      final origin = await pumpSheet(tester);
+      await stroke(tester, origin, [nearFootOf(0, -40), nearFootOf(0, -12)]);
+      expect(controller.hasInkFor(null, window('page-0').key), isTrue);
+      expect(controller.hasInkFor(null, window('page-1').key), isFalse);
+    });
+
+    testWidgets('the eraser goes on onto the next page, as the brush does — '
+        'and ONE undo brings back what it rubbed out of both', (tester) async {
       final brush = ValueNotifier<BrushToolState>(BrushToolState.defaults);
       addTearDown(brush.dispose);
       final origin = await pumpSheet(tester, brush: brush);
@@ -263,14 +368,11 @@ void main() {
       );
       await stroke(tester, origin, [onFirst, nearFootOf(0, -10), onSecond]);
       expect(inkUnder(first, onFirst), isFalse, reason: 'where it started');
-      expect(
-        inkUnder(second, onSecond),
-        isTrue,
-        reason: 'the page it crossed into kept its ink',
-      );
+      expect(inkUnder(second, onSecond), isFalse, reason: 'and where it went');
 
       history.undo();
       expect(inkUnder(first, onFirst), isTrue);
+      expect(inkUnder(second, onSecond), isTrue);
     });
 
     testWidgets('🚨F-233: a window reads its page when the pen lands, not when '
@@ -532,8 +634,8 @@ void main() {
     });
   });
 
-  testWidgets('the envelope: a stroke from box to box is the box\'s it '
-      'starts in — the next box keeps none of it — and ONE undo', (
+  testWidgets('the envelope: a stroke from box to box is laid in both, each '
+      'keeping its own piece — and ONE undo', (
     tester,
   ) async {
     final layout = CutEnvelopeLayout.fit(
@@ -613,9 +715,9 @@ void main() {
       isTrue,
     );
     expect(
-      controller.hasInkFor(null, right.key),
-      isFalse,
-      reason: 'the box it crossed into takes none of it',
+      inkAt(surfaceOf(right), right.placement.pixelOf(const Offset(250, 200))),
+      isTrue,
+      reason: 'the box it ran on into has its piece',
     );
     expect(
       inkAt(surfaceOf(left), left.placement.pixelOf(const Offset(250, 200))),
@@ -625,5 +727,6 @@ void main() {
 
     history.undo();
     expect(controller.hasInkFor(null, left.key), isFalse);
+    expect(controller.hasInkFor(null, right.key), isFalse);
   });
 }

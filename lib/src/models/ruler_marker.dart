@@ -206,10 +206,11 @@ final class RulerMarkers {
   ]);
 
   /// These with the marker at [index] dragged [frameDelta] frames — THE
-  /// frame blocks' move ([planBlockRunMove]): it stops where it touches a
-  /// neighbour, trades places with one whose seat the hand has reached, and
-  /// a neighbour it has passed goes back to where it stood.
-  RulerMarkers moved(int index, int frameDelta) {
+  /// frame blocks' move ([planBlockRunMove]), the hand down on the ruler's
+  /// frame [heldAt]: it stops where it touches a neighbour, trades places
+  /// with one the hand has reached into, and a neighbour it has passed goes
+  /// back to where it stood.
+  RulerMarkers moved(int index, int frameDelta, {int? heldAt}) {
     final lengths = [for (final marker in inOrder) marker.length];
     final gaps = leadingGapsOf(
       starts: [for (final marker in inOrder) marker.start],
@@ -223,6 +224,7 @@ final class RulerMarkers {
       runStart: index,
       runEnd: index,
       frameDelta: frameDelta,
+      heldAt: heldAt,
     );
     return RulerMarkers._([
       for (final (position, slot) in layout.order.indexed)

@@ -91,7 +91,7 @@ void main() {
         '(brush ${brush ? 'on' : 'off'})', (tester) async {
       final (s, page) = await pumpContePaper(tester, brush: brush);
 
-      final hand = await carry(tester, page, handle(tester, cel: 'A'), 1);
+      final hand = await carry(tester, page, handle(tester, cel: 'A'), 0.8);
       expect(shownCells(tester).take(2), ['', '走る']);
       expect(panelsOf(s), film, reason: 'nothing is written yet');
       await drop(tester, hand);
@@ -210,7 +210,7 @@ void main() {
     final (s, page) = await pumpContePaper(tester);
     await drop(
       tester,
-      await carry(tester, page, handle(tester, cel: 'A'), 1),
+      await carry(tester, page, handle(tester, cel: 'A'), 0.8),
     );
     final carried = panelsOf(s);
 
@@ -247,13 +247,38 @@ void main() {
     expect(panelsOf(s), film);
   });
 
-  testWidgets('half a cell over a cut\'s end takes its last panel into the '
-      'next, first there', (tester) async {
+  // ⚖️card a-block-trades-places-by-a-rule-the-hand-expects ⑦ (12-30).
+  testWidgets('🎯over the last panel of a cut, the near half is the end of '
+      'that cut and the far half the head of the next', (tester) async {
     final (s, page) = await pumpContePaper(tester);
 
     await drop(
       tester,
-      await carry(tester, page, handle(tester, cel: 'B'), 0.5),
+      await carry(tester, page, handle(tester, cel: 'A'), 0.8),
+    );
+    expect(panelsOf(s).take(2), [('a', 0, 4, ''), ('a', 4, 4, '走る')]);
+    s.undo();
+    await tester.pumpAndSettle();
+    expect(panelsOf(s), film);
+
+    await drop(
+      tester,
+      await carry(tester, page, handle(tester, cel: 'A'), 1.2),
+    );
+    expect(panelsOf(s), [
+      ('a', 0, 4, ''),
+      ('c', 0, 4, '走る'),
+      ('c', 4, 8, '振り向く'),
+    ]);
+  });
+
+  testWidgets('a panel at a cut\'s end, its hand not yet over the next, '
+      'goes into the next cut, first there', (tester) async {
+    final (s, page) = await pumpContePaper(tester);
+
+    await drop(
+      tester,
+      await carry(tester, page, handle(tester, cel: 'B'), 0.3),
     );
 
     expect(panelsOf(s), [
@@ -263,11 +288,13 @@ void main() {
     ]);
   });
 
-  testWidgets('🎯a cut goes past the next, and up past one of two cells only '
-      'over both of them — one undo', (tester) async {
+  // 🗣️유저 2026-12-30 (a-block-trades-places-by-a-rule-the-hand-expects-Q1 →
+  // b): 「경계넘으면 방식으로」.
+  testWidgets('🎯a cut goes past the next, and up past one of two cells as '
+      'the hand comes over either of them — one undo', (tester) async {
     final (s, page) = await pumpContePaper(tester);
 
-    final hand = await carry(tester, page, handle(tester, cut: 'a'), 1);
+    final hand = await carry(tester, page, handle(tester, cut: 'a'), 2);
     expect(shownCells(tester).first, '振り向く');
     expect(orderOf(s), ['a', 'c', 'd']);
     await drop(tester, hand);
@@ -278,13 +305,13 @@ void main() {
 
     await drop(
       tester,
-      await carry(tester, page, handle(tester, cut: 'c'), -1),
+      await carry(tester, page, handle(tester, cut: 'c'), -0.4),
     );
     expect(orderOf(s), ['a', 'c', 'd']);
     expect(s.historyManager.canUndo, isFalse);
     await drop(
       tester,
-      await carry(tester, page, handle(tester, cut: 'c'), -2),
+      await carry(tester, page, handle(tester, cut: 'c'), -0.5),
     );
     expect(orderOf(s), ['c', 'a', 'd']);
   });
@@ -322,7 +349,7 @@ void main() {
 
     await drop(
       tester,
-      await carry(tester, page, handle(tester, cel: 'A'), 1),
+      await carry(tester, page, handle(tester, cel: 'A'), 0.8),
     );
     expect(lineAt(), 5);
     s.historyManager.undo();
@@ -332,7 +359,7 @@ void main() {
 
     await drop(
       tester,
-      await carry(tester, page, handle(tester, cut: 'a'), 1),
+      await carry(tester, page, handle(tester, cut: 'a'), 2),
     );
     expect(lineAt(), 9);
     s.historyManager.undo();
@@ -351,7 +378,7 @@ void main() {
         tester,
         page,
         handle(tester, cel: 'A'),
-        1,
+        0.8,
         kind: kind,
       );
       expect(shownCells(tester).take(2), ['', '走る']);
@@ -372,7 +399,7 @@ void main() {
     expect(s.activeCutOrNull?.id, const CutId('c'));
 
     final from = handle(tester, cel: 'A');
-    final hand = await carry(tester, page, from, 1);
+    final hand = await carry(tester, page, from, 0.8);
     await hand.moveTo(from);
     await tester.pump();
     expect(shownCells(tester).take(2), ['走る', '']);
@@ -388,7 +415,7 @@ void main() {
     tester,
   ) async {
     final (s, page) = await pumpContePaper(tester);
-    final hand = await carry(tester, page, handle(tester, cel: 'A'), 1);
+    final hand = await carry(tester, page, handle(tester, cel: 'A'), 0.8);
     expect(s.dragPreview.value, isNotNull);
 
     await tester.pumpWidget(const SizedBox());

@@ -5,11 +5,13 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/guide_transform.dart';
 import 'package:anicel/src/models/media_asset.dart' show MediaFitMode;
 import 'package:anicel/src/models/tile_coord.dart';
-import 'package:anicel/src/services/guide_geometry.dart' show GuideTransform;
 import 'package:anicel/src/services/import/cel_picture.dart';
 import 'package:anicel/src/services/import/raster_cel_import.dart';
+import 'package:anicel/src/services/layer_pose_matrix.dart'
+    show picturePlacement;
 import 'package:anicel/src/services/straight_rgba_image.dart';
 
 import '../../helpers/checker_sampling.dart';
@@ -41,13 +43,17 @@ void main() {
         format: ui.ImageByteFormat.rawStraightRgba,
       ))!.buffer.asUint8List();
 
+      final whole = EnginePicture(image);
       final surface = await layCelPicture(
-        picture: EnginePicture(image),
+        picture: whole,
         canvas: canvas,
-        placement: fitPlacement(
-          CanvasSize(width: image.width, height: image.height),
-          canvas,
-          MediaFitMode.stretch,
+        placement: picturePlacement(
+          fitPose(
+            picture: whole.size,
+            canvas: canvas,
+            fit: MediaFitMode.stretch,
+          ),
+          whole.size,
         ),
       );
       image.dispose();

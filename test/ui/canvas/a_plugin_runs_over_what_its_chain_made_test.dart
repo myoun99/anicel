@@ -7,6 +7,7 @@ import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/fx_plugin_description.dart';
 import 'package:anicel/src/models/fx_plugin_run.dart';
+import 'package:anicel/src/models/guide_transform.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
@@ -16,7 +17,6 @@ import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/native/plan_plugins.dart' show PlanPlugins;
 import 'package:anicel/src/services/composite_effect_paint.dart';
-import 'package:anicel/src/services/guide_geometry.dart';
 import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 import 'package:flutter/painting.dart' show EdgeInsets;
 import 'package:flutter_test/flutter_test.dart';
@@ -261,6 +261,47 @@ void main() {
       3,
       reason: 'the one that waited, then one to meet it and one to lay it',
     );
+  });
+
+  test('🚨a route waits for a row it reads that is still being made one '
+      'picture, as for the plugin\'s build: the step runs once, over that '
+      'picture', () async {
+    const green = [0, 200, 0, 255];
+    final runner = ShiftingFxPlugin(by: 0);
+    final row = _RowToCome();
+    final waits = <bool>[];
+    final laying = aRowLaidOnTheEngine(
+      composite,
+      letters,
+      source(),
+      [
+        ResolvedLayerEffect(
+          kind: EffectKind.plugin,
+          plugin: reading,
+          values: const [0],
+          layers: const {'map': map},
+          run: fxPluginRunOf(runner, rows: {map: row}),
+        ),
+      ],
+      waitsForKernels: waits.add,
+    );
+    await pumpEventQueue();
+    expect(waits, [true]);
+    expect(runner.renders, 0);
+
+    row.comes(
+      BitmapSurface(
+        canvasSize: const CanvasSize(width: width, height: height),
+        tileSize: defaultCelTileSize,
+        tiles: {TileCoord(x: 0, y: 0): tileOf({(2, 1): green})},
+      ),
+    );
+    await laying;
+    expect(waits, [true, false]);
+    expect(runner.renders, 1);
+    final picture = runner.inputs.single;
+    final at = ((1 - picture.top) * picture.width + (2 - picture.left)) * 4;
+    expect(runner.lastLayers.single.sublist(at, at + 4), green);
   });
 
   test('handed its picture where it lies on the paper, and each row it '
@@ -611,6 +652,22 @@ void main() {
     expect(await toldBy(ShiftingFxPlugin(by: 2)), [false]);
     expect((await toldBy(ShiftingFxPlugin(reachFails: true))).toSet(), {true});
   });
+}
+
+/// A row still being made one picture till it [comes].
+final class _RowToCome implements FxRowPicture {
+  final Completer<void> _made = Completer();
+
+  @override
+  BitmapSurface? surface;
+
+  @override
+  Future<void>? get toCome => _made.isCompleted ? null : _made.future;
+
+  void comes(BitmapSurface picture) {
+    surface = picture;
+    _made.complete();
+  }
 }
 
 /// [_build], its build still to come till [open] ([FxPluginRunner.toCome]),

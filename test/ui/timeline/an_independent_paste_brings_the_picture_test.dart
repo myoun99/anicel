@@ -73,7 +73,10 @@ void main() {
     if (frame == null) {
       return false;
     }
-    final surface = s.renderCaches.brushSurfaceForLayerFrame(layer, frame);
+    final surface = s.renderCaches.brushSurfaceOf(
+      layer,
+      PictureId.first(frame.id),
+    );
     return surface?.tiles.isNotEmpty ?? false;
   }
 
@@ -162,9 +165,9 @@ void main() {
     final target = f.session.layers.firstWhere((l) => l.id == f.to);
     expect(
       identical(
-        f.session.renderCaches.brushSurfaceForLayerFrame(
+        f.session.renderCaches.brushSurfaceOf(
           target,
-          exposedAtZero(f.session, f.to)!,
+          PictureId.first(exposedAtZero(f.session, f.to)!.id),
         ),
         asCopied,
       ),
@@ -221,7 +224,7 @@ void main() {
     expect(born.name, isNull, reason: '「이름만 없는상태로」');
     expect(
       f.session.renderCaches
-          .brushSurfaceForLayerFrame(layer, born)
+          .brushSurfaceOf(layer, PictureId.first(born.id))
           ?.tiles
           .isNotEmpty,
       isTrue,

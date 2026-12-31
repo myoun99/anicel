@@ -341,7 +341,7 @@ void main() {
       surface: thePensCel(),
       overlayModel: overlay,
       showTransparentBackground: false,
-      lineage: 'a-frame-that-waits-${nodes.hashCode}',
+      lineage: key.cel,
     );
     final store = laidBy ?? aStoreOfPictures();
     addTearDown(store.dispose);
@@ -2229,23 +2229,16 @@ class _WritesWhenLet extends EngineFramePictureStore<FramePictureKey> {
 
   @override
   Future<FramePictureKey?> patchThrough({
-    required ({FramePictureKey from, FramePictureKey to})? Function() into,
-    required Rect rect,
-    required StackedFrame frame,
+    required WriteThrough<FramePictureKey>? Function() into,
     EngineChainHolds? holds,
   }) async {
     final go = Completer<void>();
-    asked.add((rect: rect, go: go));
+    asked.add((rect: into()!.rect, go: go));
     if (_allGo) {
       letOneGo();
     }
     await go.future;
-    final did = await super.patchThrough(
-      into: into,
-      rect: rect,
-      frame: frame,
-      holds: holds,
-    );
+    final did = await super.patchThrough(into: into, holds: holds);
     went.add(did != null);
     lastTo = did ?? lastTo;
     return did;

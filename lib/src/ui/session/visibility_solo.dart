@@ -8,6 +8,7 @@ import '../../models/layer_id.dart';
 import '../../models/project.dart';
 import '../../services/cut_frame_composite_plan.dart'
     show clipBaseOf, clipsToLayerBelow;
+import '../../services/project_lookup.dart' show projectLayersAnywhere;
 import '../../services/project_tree_editor.dart';
 import 'session_roles.dart';
 
@@ -287,21 +288,13 @@ class VisibilitySolo {
     if (snapshot == null) {
       return project;
     }
-    return _projectsWithoutSolo.resolve(project, snapshot, () {
-      var asSaved = project;
-      snapshot.forEach((layerId, wasVisible) {
-        // Null = the row was deleted during the solo; nothing to put back,
-        // exactly as [_writeEyes] skips it on the way out.
-        asSaved =
-            updateLayerAnywhere(
-              asSaved,
-              layerId,
-              _eyeRestoredTo(wasVisible),
-            ) ??
-            asSaved;
-      });
-      return _project.repository.settledAsWritten(asSaved);
-    });
+    return _projectsWithoutSolo.resolve(
+      project,
+      snapshot,
+      () => _project.repository.settledAsWritten(
+        updateLayersAnywhere(project, _eyesOf(project, snapshot)) ?? project,
+      ),
+    );
   }
 
   /// [projectAsSavedWithoutSolo]'s project for each project, under the
@@ -439,18 +432,24 @@ class VisibilitySolo {
   /// Writes each row's eye OUTSIDE history — the solo is display, not an
   /// edit (F-125). Through the repository's anywhere seam; rows deleted
   /// during the solo have nothing to restore (skip).
-  void _writeEyes(Map<LayerId, bool> eyes) {
-    eyes.forEach((layerId, visible) {
-      try {
-        _project.repository.updateLayer(
-          layerId: layerId,
-          update: _eyeRestoredTo(visible),
-        );
-      } on StateError {
-        // Layer gone.
-      }
-    });
-  }
+  ///
+  /// ⚡ONE WRITE OF THE PROJECT, not one a row. 🗣️유저 2026-12-30 (card
+  /// a-key-let-go-under-load-repeats-for-ever ④, 「레이어가 많은 그 파일에서
+  /// 솔로 한 번」): ↩️each row's eye was a walk of every cut there is and a
+  /// settling of them all, thirty times a press.
+  void _writeEyes(Map<LayerId, bool> eyes) => _project.repository.updateLayers(
+    _eyesOf(_project.repository.requireProject(), eyes),
+  );
+
+  /// The write of each of [eyes] whose row [project] still has — one deleted
+  /// during the solo has nothing to put back.
+  Map<LayerId, Layer Function(Layer layer)> _eyesOf(
+    Project project,
+    Map<LayerId, bool> eyes,
+  ) => {
+    for (final row in projectLayersAnywhere(project))
+      if (eyes[row.id] case final visible?) row.id: _eyeRestoredTo(visible),
+  };
 
   /// Keeps the solo mode consistent after active-layer/cut changes: same
   /// cut → re-solo to the new active row; different cut → that cut's eyes

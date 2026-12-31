@@ -10,6 +10,7 @@ import '../../core/photo_filter.dart' show PhotoGlass;
 import '../../core/selective_color.dart' show ColourGroup;
 import '../../models/canvas_size.dart';
 import '../../models/color_strip.dart';
+import '../../models/guide_transform.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_effect.dart';
 import '../../models/levels_channel.dart';
@@ -20,7 +21,6 @@ import '../../models/timeline_exposure.dart';
 import '../../models/vignette_shape.dart';
 import '../composite_effect_paint.dart' show GaussianBlur;
 import '../effect_operation.dart';
-import '../guide_geometry.dart' show GuideTransform;
 import '../mask_cut.dart';
 import 'ae_script.dart';
 
@@ -995,7 +995,16 @@ class _AeKin extends _AeWritten {
     '0019': _same('highlightSaturation'),
     '0021': _repeatEdgePixels(),
     '0022': _flag('useLinearWorkingSpace'),
-  }, nearer: _edgeNearer());
+  }, nearer: {
+    ..._edgeNearer(),
+    if (samples.any(
+      (at) =>
+          at.parameter('irisSoftness') != 0 ||
+          at.parameter('irisAberration') != 0 ||
+          at.parameter('highlightPreserve') != 0,
+    ))
+      AeNearer.lensAsHardAndWhite,
+  });
 
   AeEffect dropShadow() => _ae('ADBE Drop Shadow', {
     '0001': _color('shadowColor'),

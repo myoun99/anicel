@@ -96,6 +96,10 @@ class DirtyRegion {
     return left <= x && x < rightExclusive && top <= y && y < bottomExclusive;
   }
 
+  /// [containsPixel] for a point between pixels — a pen's.
+  bool containsPoint({required double x, required double y}) =>
+      left <= x && x < rightExclusive && top <= y && y < bottomExclusive;
+
   bool intersects(DirtyRegion other) {
     return left < other.rightExclusive &&
         rightExclusive > other.left &&

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
@@ -43,6 +45,7 @@ Future<EditorSessionManager> pumpStoryboardHost(
   RowPictures? pictures,
   double conteWordsHeight = StoryboardPanel.defaultConteWordsHeight,
   double Function(double delta)? onResizeConteWords,
+  ValueNotifier<double>? conteWordsHeightOf,
   bool folded = false,
   bool sharedPill = false,
 }) async {
@@ -59,6 +62,7 @@ Future<EditorSessionManager> pumpStoryboardHost(
     pictures: pictures,
     conteWordsHeight: conteWordsHeight,
     onResizeConteWords: onResizeConteWords,
+    conteWordsHeightOf: conteWordsHeightOf,
     folded: folded,
     sharedPill: sharedPill,
   );
@@ -77,7 +81,8 @@ Future<EditorSessionManager> pumpStoryboardHost(
 /// window read the rows while the conte is worked in; [pictures] the big
 /// rows' pictures, where the workspace hands its own; [conteWordsHeight]
 /// and [onResizeConteWords] the words rows' height and splitter, which the
-/// workspace owns (I-219).
+/// workspace owns (I-219) — or, both in one, the notifier it keeps them in,
+/// written as it writes it ([conteWordsHeightOf]).
 Future<void> pumpStoryboardHostOn(
   WidgetTester tester,
   EditorSessionManager session, {
@@ -89,6 +94,7 @@ Future<void> pumpStoryboardHostOn(
   RowPictures? pictures,
   double conteWordsHeight = StoryboardPanel.defaultConteWordsHeight,
   double Function(double delta)? onResizeConteWords,
+  ValueNotifier<double>? conteWordsHeightOf,
   bool folded = false,
   bool sharedPill = false,
 }) async {
@@ -123,7 +129,10 @@ Future<void> pumpStoryboardHostOn(
             child: ListenableBuilder(
               // The workspace's merge for this tab, less what it owns itself,
               // and the session as the tab prints it.
-              listenable: session.railView.drawn,
+              listenable: Listenable.merge([
+                session.railView.drawn,
+                conteWordsHeightOf,
+              ]),
               builder: (context, _) => SlicedListenableBuilder<Object?>(
                 listenable: session,
                 slice: () => StoryboardTabHost.printedBy(session),
@@ -137,8 +146,18 @@ Future<void> pumpStoryboardHostOn(
                   onRulerViewChanged: (_) {},
                   thumbnails: null,
                   rowsChannel: rowsChannel,
-                  conteWordsHeight: conteWordsHeight,
-                  onResizeConteWords: onResizeConteWords,
+                  conteWordsHeight:
+                      conteWordsHeightOf?.value ?? conteWordsHeight,
+                  onResizeConteWords: conteWordsHeightOf == null
+                      ? onResizeConteWords
+                      : (delta) {
+                          final before = conteWordsHeightOf.value;
+                          conteWordsHeightOf.value = math.max(
+                            StoryboardPanel.minConteWordsHeight,
+                            before + delta,
+                          );
+                          return conteWordsHeightOf.value - before;
+                        },
                 ),
               ),
             ),

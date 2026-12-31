@@ -6,7 +6,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/affected_tests.dart'
-    show forcesFullRun, kNearConfigImports, kNearImports, selectTests;
+    show
+        forcesFullRun,
+        kNearConfigImports,
+        kNearImports,
+        selectTests,
+        withoutTheHubs;
 import '../../tool/import_graph.dart'
     show Reaches, buildImportGraph, kGraphRoots, pathsReadAsText;
 
@@ -192,6 +197,43 @@ void main() {
       expect(chosen('lib/a.dart', within: kNearImports), {plain});
       expect(chosen('lib/b.dart', within: kNearImports), isEmpty);
       expect(chosen('lib/b.dart'), {plain});
+    });
+
+    test('🎯a run of the few leaves out a hub\'s tests — not a test that '
+        'imports another changed file with it, nor a scan of the hub', () {
+      const hub = 'lib/src/services/hub.dart';
+      const seldom = 'lib/src/ui/seldom.dart';
+      const both = 'test/both_test.dart';
+      const hubsOnly = ['test/h1_test.dart', 'test/h2_test.dart'];
+      final imports = {
+        for (final test in hubsOnly) test: {hub},
+        both: {hub, seldom},
+      };
+      final tests = [...sources.keys, ...hubsOnly, both];
+      ({Set<String> chosen, Map<String, int> hubs}) few(int limit) {
+        final spared = withoutTheHubs(
+          imports: imports,
+          tests: tests,
+          changed: {hub, seldom},
+          limit: limit,
+        );
+        return (
+          chosen: selectTests(
+            changed: {hub, seldom},
+            tests: tests,
+            imports: spared.imports,
+            read: (path) => sources[path] ?? '',
+            within: kNearImports,
+          ),
+          hubs: spared.hubs,
+        );
+      }
+
+      expect(few(2).chosen, {scanAll, scanServices, both});
+      expect(few(2).hubs, {hub: 3});
+      expect(few(3).chosen, {scanAll, scanServices, ...hubsOnly, both});
+      expect(few(3).hubs, isEmpty);
+      expect(few(1).hubs, {hub: 3}, reason: 'one test imports the other');
     });
 
     test('🗣️Q11: before landing the config is its file alone — what it '

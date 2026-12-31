@@ -10,13 +10,13 @@ use std::time::{Duration, Instant};
 
 use super::super::iris::{Focus, Iris};
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, wrapped};
-use super::super::{Again, Edge, GROUP, Hands, Paper, TileRect};
-use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, gather_share, sums_bytes};
+use super::super::{Edge, GROUP, Hands, Paper, TileRect};
+use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, Passed, PutAgain, PutOver, gather_share, lit_bytes, sums_bytes};
 use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::Lent;
 use crate::kernels::plugin::{Batches, CHUNK_BUDGET, Chunked, Pace, batched_then};
-use crate::kernels::shared::room;
+use crate::kernels::shared::{built_here, room};
 use crate::testing::{
     an_engine_of_its_own, assert_pinned, first_engine, grown_past, one_pair_holds, read_buffer,
 };
@@ -57,9 +57,19 @@ fn lens(radius: f64) -> Lens {
         iris: square(),
         radius,
         fringe: 0.0,
+        softness: 0.0,
+        colours: [1.0; 3],
         light: Light::STORED,
         paper: None,
     }
+}
+
+/// The colours' circles of a rim of red past 0 and of blue below it, green's
+/// between the two: at 1 the least three tenths smaller than the largest.
+fn rim(by: f64) -> [f64; 3] {
+    let less = by.abs() * 0.3;
+    let [most, mid, least] = [1.0, 1.0 - less / 2.0, 1.0 - less];
+    if by < 0.0 { [least, mid, most] } else { [most, mid, least] }
 }
 
 /// The paper `rect`, its edge pixels read again past it — AE's Repeat Edge
@@ -100,8 +110,12 @@ fn blurred_in(
         focus,
     });
     let tiles = tiles(engine, rect, pixel);
-    let out = blur.run_in(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (lens, map), (room, pace))?;
-    Some(Blurred::read(engine, rect, &out))
+    let built = built_here();
+    let out = blur.run_in(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (lens, map), (room, pace));
+    // ↩️A lens that parted its colours had a kernel of its own made as it was
+    // first run, and the canvas stood still for it (12-31).
+    assert_eq!(built_here(), built, "{lens:?} runs on the kernels a lens is made with");
+    Some(Blurred::read(engine, rect, &out?))
 }
 
 /// `blurred_in` apart: its sums and gather a batch at a time, each told
@@ -140,7 +154,8 @@ fn quick() -> Pace {
 /// workgroups, each invocation at its whole share: half a group more than
 /// `most` take the budget, so the cut lands on it.
 fn chunking(lens: &Lens, most: u64) -> Pace {
-    let share = gather_share(lens.radius.floor() as u32, lens.fringe > 0.0);
+    let circles = if lens.colours == [1.0; 3] { 1 } else { 3 };
+    let share = gather_share(lens.radius.floor() as u32, lens.fringe > 0.0, circles);
     let group = f64::from(GROUP * GROUP);
     Pace::new(0.0, CHUNK_BUDGET.as_secs_f64() / (f64::from(share) * group * (most as f64 + 0.5)))
 }
@@ -305,33 +320,53 @@ fn past_the_paper_its_edge_repeats() {
 /// Around read past the paper as if it went on, its edge pixels again,
 /// mirrored or wrapped round, however far the iris reaches — what a lens
 /// keeping to no paper puts on a picture laid out so by hand, on the
-/// paper, and nothing off it. A paper four wide is reached past its far
-/// side; in bands of six rows the sums hold the rows past the paper, each
-/// as the edge reads it; and so they do past a picture that is the paper.
+/// paper, and nothing off it — and one that keeps to its picture on one
+/// laid out with nothing. A paper four wide is reached past its far side;
+/// in bands of six rows the sums hold the rows past the paper, each as the
+/// edge reads it; and so they do past a picture that is the paper. A soft
+/// lens's first circle lights what its second takes past it so too, an iris
+/// lying on its side, its colours parted, at a blur map's levels — in focus
+/// where the map holds nothing, as every third of its pixels does.
 #[test]
 fn past_the_paper_it_reads_as_its_edge_has_it() {
     let paper = [10, 20, 14, 40];
     let [left, top, right, bottom] = paper;
-    let edges: [(Edge, fn(i32, [i32; 2]) -> i32); 3] = [
+    let edges: [(Edge, fn(i32, [i32; 2]) -> i32); 4] = [
+        (Edge::Nothing, |p, _| p),
         (Edge::Repeat, |p, [first, end]| p.clamp(first, end - 1)),
         (Edge::Reflect, mirrored),
         (Edge::Wrap, wrapped),
     ];
+    let turned = Lens { iris: turned(3, 0.0, 1.5, [0.6, 0.8]), fringe: 200.0, ..lens(5.5) };
+    let soft = Lens { softness: 0.8, ..turned };
+    let parted = Lens { softness: 0.6, colours: rim(1.0), ..turned };
+    let far = Lens { radius: 9.0, softness: 1.0, ..turned };
+    let mapped = Some((MapChannel::Luminance, Focus { focal: 0.0, inverts: false }));
     let picture = ONE_TILE.pixels();
-    // Sixteen rows of sums: the tile's bytes, bands of six rows.
-    let bands = sums_bytes([0, 0, 128, 16])[0];
+    // Twenty rows of sums: the tile's bytes, bands of six rows or so.
+    let bands = sums_bytes([0, 0, 128, 20])[0];
     let ways = [("whole", picture, room(rig().engine)), ("bands", picture, bands), ("flush", paper, bands)];
-    for (edge, lands) in edges {
-        let laid = |x: i32, y: i32| pattern(lands(x, [left, right]), lands(y, [top, bottom]));
-        let by_hand = blurred(ONE_TILE, picture, &lens(5.5), laid, None).expect("by hand");
-        let lens = Lens { paper: Some(Paper { rect: paper, edge }), ..lens(5.5) };
-        for (how, picture, room) in ways {
-            let got = blurred_in(ONE_TILE, picture, (&lens, None), pattern, (room, quick()));
-            let got = got.unwrap_or_else(|| panic!("{edge:?} {how}: {}", crate::last_error()));
+    let is_on = |x: i32, y: i32| (left..right).contains(&x) && (top..bottom).contains(&y);
+    let lenses = [(lens(5.5), None), (turned, None), (soft, None), (parted, None), (far, mapped)];
+    for ((edge, lands), (lens, map)) in edges.iter().flat_map(|edge| lenses.iter().map(move |lens| (*edge, *lens))) {
+        let laid = |of: &dyn Fn(i32, i32) -> u32, x: i32, y: i32| {
+            let (x, y) = (lands(x, [left, right]), lands(y, [top, bottom]));
+            if is_on(x, y) { of(x, y) } else { 0 }
+        };
+        let names = |x: i32, y: i32| if (x + y) % 3 == 0 { 0 } else { pattern(y, x) };
+        let (names_laid, flat) = (|x, y| laid(&names, x, y), |x, y| laid(&pattern, x, y));
+        let by_hand = map.map(|(channel, focus)| (&names_laid as &dyn Fn(i32, i32) -> u32, channel, focus));
+        let by_hand = blurred(ONE_TILE, picture, &lens, flat, by_hand).expect("by hand");
+        let keeps = (edge != Edge::Nothing).then_some(Paper { rect: paper, edge });
+        let lens = Lens { paper: keeps, ..lens };
+        // Keeping to its picture, that is the paper.
+        for (how, picture, room) in ways.into_iter().filter(|way| keeps.is_some() || way.0 == "flush") {
+            let map = map.map(|(channel, focus)| (&names as &dyn Fn(i32, i32) -> u32, channel, focus));
+            let got = blurred_in(ONE_TILE, picture, (&lens, map), pattern, (room, quick()));
+            let got = got.unwrap_or_else(|| panic!("{lens:?} {how}: {}", crate::last_error()));
             for (x, y) in (0..128).flat_map(|y| (0..128).map(move |x| (x, y))) {
-                let on = (left..right).contains(&x) && (top..bottom).contains(&y);
-                let want = if on { by_hand.at(x, y) } else { 0 };
-                assert_eq!(got.at(x, y), want, "{edge:?} {how} ({x}, {y})");
+                let want = if is_on(x, y) { by_hand.at(x, y) } else { 0 };
+                assert_eq!(got.at(x, y), want, "{lens:?} {how} ({x}, {y})");
             }
         }
         assert!((top..bottom).any(|y| by_hand.at(left, y) != 0), "⛔premise: the paper shows");
@@ -422,6 +457,154 @@ fn light_past_its_alpha_covers() {
     }
 }
 
+/// 🗣️a-tamaboke-is-made-with-the-lens-blur-Q1 a (유저 2026-12-30): an edge
+/// as soft as asked. At 4 out and three quarters soft it is gathered 2.5 out
+/// and then 1.5 — 3 × 3 pixels, twice — so one white pixel is a slope of
+/// 1, 2, 3, 2, 1 ninths across and down of a ninth of it: 7282, 4855 and
+/// 2427 along its row, alphas 28, 19 and 9 — and at a corner a ninth of
+/// that, 3. A hard one 4 out is as large: 5 × 5.
+#[test]
+fn a_soft_circle_slopes_to_where_a_hard_one_ends() {
+    let soft = whole(&Lens { softness: 0.75, ..lens(4.0) }, one_white((64, 64)));
+    let of = |alpha: u32| if alpha == 0 { 0 } else { rgba(255, 255, 255, alpha) };
+    assert_eq!(soft.row(64, 61..68), [0, 9, 19, 28, 19, 9, 0].map(of));
+    assert_eq!(soft.row(62, 61..68), [0, 3, 6, 9, 6, 3, 0].map(of));
+    assert_eq!(soft.row(61, 61..68), [0; 7]);
+    let hard = whole(&lens(4.0), one_white((64, 64)));
+    let ends = |blur: &Blurred| (0..128).filter(|&x| blur.at(x, 64) != 0).collect::<Vec<_>>();
+    assert_eq!(ends(&soft), ends(&hard));
+}
+
+/// A second circle under a pixel covers its own pixel alone, and is not
+/// gathered: two fifths soft at 4 out is the hard one 3.2 out, to the byte.
+#[test]
+fn an_edge_softer_by_less_than_a_pixel_is_the_smaller_circle() {
+    let soft = Lens { softness: 0.4, ..lens(4.0) };
+    assert_eq!(soft.circles(), [3.2]);
+    assert!(whole(&soft, pattern).words == whole(&lens(3.2), pattern).words);
+    assert_eq!(lens(4.0).circles(), [4.0]);
+    assert_eq!(Lens { softness: 1.0, ..lens(4.0) }.circles(), [2.0, 2.0]);
+}
+
+/// The first circle reads the farthest round a band, whichever is gathered
+/// last: what a band binds at once is told by all of them.
+#[test]
+fn a_band_is_as_wide_as_its_first_circle_reads() {
+    let passed = Passed { across: [0, 100], paper: [-500, -500, 1000, 1000], edge: Edge::Nothing, reaches: vec![40, 3] };
+    let puts = passed.puts([0, 8]);
+    let sums = [0, 1].map(|at| sums_bytes(passed.sums(&puts, at))[0]);
+    assert!(sums[0] > 2 * sums[1].max(lit_bytes(puts[0])), "⛔premise");
+    assert_eq!(passed.bound([0, 8]), sums[0]);
+}
+
+/// What the first circle gathers is handed the second as bright as it is,
+/// past white too: a white lamp at gain 9 is 655350, a ninth of it 72817,
+/// and a pixel aside of the lamp has two thirds of that — 48545, 189. Cut to
+/// white between the two it would be 43690, 170.
+#[test]
+fn light_past_white_goes_from_one_circle_to_the_next() {
+    let lamp = Light { gain: 9.0, threshold: 0.0, ..Light::STORED };
+    let on_black = |x, y| if (x, y) == (64, 64) { WHITE } else { grey(0) };
+    let soft = whole(&Lens { softness: 0.75, light: lamp, ..lens(4.0) }, on_black);
+    assert_eq!(soft.row(64, 64..68), [WHITE, grey(189), grey(94), grey(0)]);
+}
+
+/// The same answer's rim of colour: each colour a circle of its own, the
+/// red's the largest past 0 and the blue's below it, the green's between. At
+/// 6 out a square is 9 × 9 pixels, 0.85 as big 7 × 7 and 0.7 as big 5 × 5:
+/// a white lamp of 655350 is 8091, 13374 and 26214 of each, on black — so
+/// its rim is red, then yellow, and within them all three. On nothing the
+/// rim covers what it shines on, though the alpha's circle is the green's.
+#[test]
+fn a_lens_that_parts_the_colours_gives_a_circle_a_rim() {
+    let lamp = Light { gain: 9.0, threshold: 0.0, ..Light::STORED };
+    let on_black = |x, y| if (x, y) == (64, 64) { WHITE } else { grey(0) };
+    let parted = |aberration: f64| Lens { colours: rim(aberration), light: lamp, ..lens(6.0) };
+    for (aberration, turned) in [(1.0, false), (-1.0, true)] {
+        let of = |[r, g, b]: [u32; 3]| if turned { rgba(b, g, r, 255) } else { rgba(r, g, b, 255) };
+        let want = [[31, 52, 102], [31, 52, 102], [31, 52, 0], [31, 0, 0], [0, 0, 0]].map(of);
+        let blur = whole(&parted(aberration), on_black);
+        assert_eq!(blur.row(64, 65..70), want, "{aberration}");
+        let down: Vec<_> = (65..70).map(|y| blur.at(64, y)).collect();
+        assert_eq!(down, want, "{aberration}, down");
+    }
+    // Whichever is the largest: green's, and all but green's.
+    for (colours, want) in [([0.7, 1.0, 0.7], [0, 31, 0]), ([1.0, 0.7, 1.0], [31, 0, 31])] {
+        let blur = whole(&Lens { colours, light: lamp, ..lens(6.0) }, on_black);
+        let [r, g, b] = want;
+        assert_eq!(blur.row(64, 67..69), [rgba(r, g, b, 255); 2], "{colours:?}");
+    }
+    let alone = whole(&Lens { colours: rim(1.0), ..lens(6.0) }, one_white((64, 64)));
+    assert_eq!(alone.at(68, 64), rgba(255, 0, 0, 3), "the red alone");
+}
+
+/// Each colour is what the lens as big as its circle puts of it alone: the
+/// green's as big as the lens, the blue's 0.85 and the red's 0.7 of it —
+/// whatever its shape, its fringe, and what it reads past the paper.
+#[test]
+fn a_colour_parted_is_the_lens_as_big_as_its_circle() {
+    let opaque = |x, y| pattern(x, y) | 0xff00_0000;
+    let iris = turned(6, 0.3, 1.6, [0.6, 0.8]);
+    for (edge, fringe) in [Edge::Repeat, Edge::Reflect, Edge::Wrap].into_iter().flat_map(|edge| [(edge, 0.0), (edge, 300.0)]) {
+        let paper = Some(Paper { rect: [30, 8, 45, 120], edge });
+        let of = |radius, colours| whole(&Lens { iris, fringe, colours, paper, ..lens(radius) }, opaque);
+        let sizes = [0.7, 1.0, 0.85];
+        let (parted, alone) = (of(9.25, sizes), sizes.map(|big| of(9.25 * big, [1.0; 3])));
+        for (x, y) in (8..120).flat_map(|y| (30..45).map(move |x| (x, y))) {
+            let [r, g, b] = [0, 1, 2].map(|c| alone[c].at(x, y) >> (8 * c) & 0xff);
+            assert_eq!(parted.at(x, y), rgba(r, g, b, 255), "{edge:?} {fringe} ({x}, {y})");
+        }
+        assert!(alone[0].words != alone[1].words && alone[1].words != alone[2].words, "⛔premise: the circles differ");
+    }
+}
+
+/// The fringe is each colour's own: its core is the circle's drawn smaller,
+/// whichever circle — so flat colour stays as it is, however far it is
+/// pushed and parted.
+#[test]
+fn flat_colour_parted_and_pushed_is_as_it_was() {
+    let flat = rgba(200, 90, 30, 255);
+    for fringe in [0.0, MOST_FRINGE] {
+        let blur = whole(&Lens { fringe, colours: rim(-0.6), softness: 0.5, ..lens(12.0) }, |_, _| flat);
+        assert_eq!(blur.at(64, 64), flat, "fringe {fringe}");
+    }
+}
+
+/// The same answer's colour kept: an orange lamp of its own colour at gain 9
+/// is past white in red and in green, and shows yellow; all of its colour
+/// kept it is orange, and a quarter of it a quarter of the way. What is
+/// under white is as it was, whatever is kept.
+#[test]
+fn a_light_past_white_keeps_as_much_of_its_colour_as_asked() {
+    let kept = |preserves: f64, linear: bool| Lens {
+        light: Light { gain: 9.0, threshold: 0.0, saturation: 1.0, linear, preserves },
+        ..lens(0.5)
+    };
+    let orange = rgba(255, 128, 0, 255);
+    let at = |preserves, linear| whole(&kept(preserves, linear), move |_, _| orange).at(64, 64);
+    assert_eq!(at(0.0, false), rgba(255, 255, 0, 255));
+    assert_eq!(at(1.0, false), orange);
+    assert_eq!(at(0.25, false), rgba(255, 223, 0, 255));
+    // Read in linear light its green is a quarter of the red's, and at that
+    // gain still under white: 0.929 of it.
+    assert_eq!((at(0.0, true), at(1.0, true)), (rgba(255, 247, 0, 255), orange));
+    // Spread over nothing it covers what it lights, white its brightest there
+    // too, however little of the lamp's own alpha there is.
+    let brighter = Light { gain: 50.0, ..kept(1.0, false).light };
+    let alone = whole(&Lens { light: brighter, ..lens(1.5) }, |x, y| if (x, y) == (64, 64) { orange } else { 0 });
+    assert_eq!(alone.row(64, 62..67), [0, orange, orange, orange, 0]);
+    let under = Lens { light: Light { preserves: 1.0, ..Light::STORED }, ..lens(3.0) };
+    assert!(whole(&under, pattern).words == whole(&lens(3.0), pattern).words);
+}
+
+/// A gather that reads a circle a colour, and its core beside each, is taken
+/// to spend as much more: what a chunk of it holds is cut by it.
+#[test]
+fn a_gather_of_more_circles_goes_in_smaller_chunks() {
+    let one = gather_share(3, false, 1);
+    assert_eq!((gather_share(3, true, 1), gather_share(3, true, 3)), (2 * one, 6 * one));
+}
+
 #[test]
 fn a_lens_past_its_range_is_refused() {
     let picture = ONE_TILE.pixels();
@@ -435,6 +618,13 @@ fn a_lens_past_its_range_is_refused() {
         Lens { paper: Some(repeating([0, 0, 129, 20])), ..lens(1.5) },
         Lens { radius: -1.0, ..lens(1.5) },
         Lens { light: Light { gain: -1.0, ..Light::STORED }, ..lens(1.5) },
+        Lens { light: Light { preserves: 1.5, ..Light::STORED }, ..lens(1.5) },
+        Lens { softness: -0.1, ..lens(1.5) },
+        Lens { softness: 1.1, ..lens(1.5) },
+        Lens { softness: f64::NAN, ..lens(1.5) },
+        Lens { colours: [1.01, 1.0, 1.0], ..lens(1.5) },
+        Lens { colours: [1.0, 1.0, 0.0], ..lens(1.5) },
+        Lens { colours: [1.0, f64::NAN, 1.0], ..lens(1.5) },
     ];
     for lens in refused {
         assert!(blurred(ONE_TILE, picture, &lens, |_, _| WHITE, None).is_none(), "{lens:?}");
@@ -465,12 +655,13 @@ fn a_map_short_of_its_rectangle_is_refused() {
 
 // ---- The ledger ----
 
-/// A hexagon and a pentagon whose turns are worked out by square roots
-/// alone, the same on every machine.
+/// A hexagon, a triangle and a pentagon whose turns are worked out by square
+/// roots alone, the same on every machine.
 fn turned(sides: u32, roundness: f64, aspect: f64, turn: [f64; 2]) -> Iris {
     let (r3, r5) = (3f64.sqrt() / 2.0, 5f64.sqrt());
     let (half_side, side) = match sides {
         6 => ([r3, 0.5], [0.5, r3]),
+        3 => ([0.5, r3], [-0.5, r3]),
         _ => (
             [(1.0 + r5) / 4.0, (10.0 - 2.0 * r5).sqrt() / 4.0],
             [(r5 - 1.0) / 4.0, (10.0 + 2.0 * r5).sqrt() / 4.0],
@@ -495,6 +686,7 @@ fn scenes() -> Vec<([i32; 4], Lens, Option<(MapChannel, Focus)>)> {
         threshold: 0.5,
         saturation: 0.6,
         linear: true,
+        ..Light::STORED
     };
     let hexagon = Lens {
         iris: turned(6, 0.3, 1.6, [0.6, 0.8]),
@@ -502,6 +694,7 @@ fn scenes() -> Vec<([i32; 4], Lens, Option<(MapChannel, Focus)>)> {
         fringe: 250.0,
         light: boosted,
         paper: Some(repeating([-90, 20, 240, 190])),
+        ..lens(0.0)
     };
     let pentagon = Lens {
         iris: turned(5, 0.5, 0.4, [-0.8, 0.6]),
@@ -527,18 +720,42 @@ fn scenes() -> Vec<([i32; 4], Lens, Option<(MapChannel, Focus)>)> {
     ]
 }
 
+/// A lamp's circle softened, parted and its colour kept: [`scenes`]'s
+/// hexagon, fringed, in boosted linear light on a paper it repeats; its
+/// pentagon at each of a blur map's levels; and the menu's two edges past
+/// the walk's, a paper narrower than the iris across.
+fn soft_scenes() -> Vec<([i32; 4], Lens, Option<(MapChannel, Focus)>)> {
+    let softer = |lens: Lens, softness, aberration, preserves| Lens {
+        softness,
+        colours: rim(aberration),
+        light: Light { preserves, ..lens.light },
+        ..lens
+    };
+    let values = [None, Some((0.6, 0.8, 0.5)), Some((1.0, -1.0, 0.0)), Some((0.5, 0.0, 0.0)), Some((0.5, 1.0, 0.0))];
+    let turned = scenes().into_iter().zip(values).filter_map(|((picture, lens, map), values)| {
+        let (softness, aberration, preserves) = values?;
+        Some((picture, softer(lens, softness, aberration, preserves), map))
+    });
+    turned.collect()
+}
+
+fn pinned(scenes: Vec<([i32; 4], Lens, Option<(MapChannel, Focus)>)>) -> Vec<u8> {
+    let read: &dyn Fn(i32, i32) -> u32 = &|x, y| pattern(y, x);
+    let words = scenes.into_iter().flat_map(|(picture, lens, map)| {
+        let map = map.map(|(channel, focus)| (read, channel, focus));
+        blurred(LEDGER_TILES, picture, &lens, pattern, map).expect("blur").words
+    });
+    words.flat_map(|word| word.to_le_bytes()).collect()
+}
+
 #[test]
 fn every_device_blurs_the_pinned_picture() {
-    let bytes: Vec<u8> = scenes()
-        .into_iter()
-        .flat_map(|(picture, lens, map)| {
-            let read: &dyn Fn(i32, i32) -> u32 = &|x, y| pattern(y, x);
-            let map = map.map(|(channel, focus)| (read, channel, focus));
-            blurred(LEDGER_TILES, picture, &lens, pattern, map).expect("blur").words
-        })
-        .flat_map(|word| word.to_le_bytes())
-        .collect();
-    assert_pinned("effects/lens-blur", &bytes);
+    assert_pinned("effects/lens-blur", &pinned(scenes()));
+}
+
+#[test]
+fn every_device_softens_and_parts_the_pinned_picture() {
+    assert_pinned("effects/lens-circles", &pinned(soft_scenes()));
 }
 
 // ---- Bands ----
@@ -551,7 +768,7 @@ fn every_device_blurs_the_pinned_picture() {
 #[test]
 fn a_picture_in_bands_is_blurred_as_it_is_whole() {
     let read: &dyn Fn(i32, i32) -> u32 = &|x, y| pattern(y, x);
-    for (picture, lens, map) in scenes() {
+    for (picture, lens, map) in scenes().into_iter().chain(soft_scenes()) {
         let map = map.map(|(channel, focus)| (read, channel, focus));
         let whole = blurred(LEDGER_TILES, picture, &lens, pattern, map).expect("whole");
         let room = sums_bytes(picture)[0] / 3;
@@ -605,7 +822,7 @@ fn a_picture_no_band_of_one_row_fits_is_refused() {
 #[test]
 fn a_gather_in_chunks_puts_what_it_puts_in_one() {
     let read: &dyn Fn(i32, i32) -> u32 = &|x, y| pattern(y, x);
-    for (picture, lens, map) in scenes() {
+    for (picture, lens, map) in scenes().into_iter().chain(soft_scenes()) {
         let map = map.map(|(channel, focus)| (read, channel, focus));
         let one = blurred(LEDGER_TILES, picture, &lens, pattern, map).expect("one");
         let across = u64::from(((picture[2] - picture[0]) as u32).div_ceil(GROUP));
@@ -635,7 +852,7 @@ fn a_gather_goes_in_submits_the_budget_holds() {
     let lens = lens(3.0);
     let picture = LEDGER_TILES.pixels();
     let pace = chunking(&lens, 500);
-    let most = pace.chunk(gather_share(3, false), GROUP * GROUP);
+    let most = pace.chunk(gather_share(3, false, 1), GROUP * GROUP);
     let tiles = tiles(&engine, LEDGER_TILES, pattern);
     let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
     let handed = (&tiles, LEDGER_TILES, [Hands::Tiles; 2]);
@@ -669,7 +886,7 @@ fn a_gather_goes_in_submits_the_budget_holds() {
 #[test]
 fn a_blur_apart_puts_what_it_puts_at_once() {
     let read: &dyn Fn(i32, i32) -> u32 = &|x, y| pattern(y, x);
-    for (picture, lens, map) in scenes() {
+    for (picture, lens, map) in scenes().into_iter().chain(soft_scenes()) {
         let map = map.map(|(channel, focus)| (read, channel, focus));
         let one = blurred(LEDGER_TILES, picture, &lens, pattern, map).expect("one");
         let across = u64::from(((picture[2] - picture[0]) as u32).div_ceil(GROUP));
@@ -742,6 +959,33 @@ fn a_wait_beside_a_blur_apart_waits_for_a_batch_not_the_blur() {
     assert!(held.is_ok(), "the blur at once and a read beside it apart, read in pairs: {held:?}");
 }
 
+#[test]
+fn a_small_blur_apart_has_all_gone_before_any_of_it_is_told() {
+    let engine = an_engine_of_its_own();
+    let blur = LensBlur::new(&engine);
+    let pace = Pace::of(&engine).expect("the device's pace");
+    let (tiles, lens) = (tiles(&engine, ONE_TILE, pattern), lens(2.0));
+    let (handed, picture) = ((&tiles, ONE_TILE, [Hands::Tiles; 2]), ONE_TILE.pixels());
+    let laid = blur.gathering(&engine, handed, picture, (&lens, None), (room(&engine), pace), None).expect("laid");
+    assert_eq!((laid.batches().size(), laid.pieces.len()), (2, 2), "⛔premise: small for this device");
+    drop(laid);
+    fn gone(engine: &Engine) -> u64 {
+        engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number)
+    }
+    let (tell, told) = std::sync::mpsc::channel();
+    // On the engine's thread, where a batch is told: none is, meanwhile.
+    let before = gone(&engine);
+    let by_then = engine.on_thread(|| {
+        blur.run_then(&engine, handed, picture, (&lens, None), None, move |engine, out| {
+            let _ = tell.send(out.is_some().then(|| gone(engine)));
+        });
+        gone(&engine)
+    });
+    let last = told.recv().expect("the blur told").expect("the blur apart ran");
+    assert!(by_then >= before + 2, "its sums and its gather: {before} → {by_then}");
+    assert_eq!(by_then, last, "none of it went once some was told");
+}
+
 /// What `blur` by `lens` over `rect` takes at once, waited for.
 fn took_at_once(engine: &Engine, blur: &LensBlur, (rect, lens): (TileRect, &Lens)) -> Option<Duration> {
     let tiles = tiles(engine, rect, pattern);
@@ -794,10 +1038,10 @@ fn a_row_of_the_iris_charges() {
         rows: 1654u32.div_ceil(tile),
     };
     let tiles = tiles(engine, rect, pattern);
-    let took = |radius: f64| {
+    let took = |radius: f64, aberration: f64| {
         let run = || {
             let started = std::time::Instant::now();
-            let lens = (&lens(radius), None);
+            let lens = (&Lens { colours: rim(aberration), ..lens(radius) }, None);
             let handed = (&tiles, rect, [Hands::Tiles; 2]);
             let out = blur.run_in(engine, handed, picture, lens, (room(engine), quick()));
             let out = out.expect("blur");
@@ -807,12 +1051,51 @@ fn a_row_of_the_iris_charges() {
         };
         (0..3).map(|_| run()).fold(f64::MAX, f64::min)
     };
-    let (near, far) = (took(75.0), took(150.0));
-    let per_row = (far - near) / (2340.0 * 1654.0 * 150.0);
-    println!(
-        "pace {pace:?} · radius 75 {near:.4} s · 150 {far:.4} s · a row {per_row:e} s a pixel · {:.2} charges",
-        per_row / pace.pixel()
-    );
+    for (circles, aberration) in [("a circle", 0.0), ("a circle a colour", 1.0)] {
+        let (near, far) = (took(75.0, aberration), took(150.0, aberration));
+        let per_row = (far - near) / (2340.0 * 1654.0 * 150.0);
+        println!(
+            "{circles} · pace {pace:?} · radius 75 {near:.4} s · 150 {far:.4} s · a row {per_row:e} s a pixel · {:.2} charges",
+            per_row / pace.pixel()
+        );
+    }
+}
+
+/// 🔬What a softened edge and a rim of colour cost beside the blur without
+/// them, on this device: a new project's canvas at the radius the app's 玉ボケ
+/// blurs at and at three times it, each the middle of five — run by hand, as
+/// [`a_row_of_the_iris_charges`].
+#[test]
+#[ignore = "measures the device: run by hand"]
+fn what_a_rim_and_a_soft_edge_take() {
+    let Rig { engine, blur } = rig();
+    let tile = crate::kernels::composite::TILE;
+    let picture = [0, 0, 2340, 1654];
+    let rect = TileRect { x0: 0, y0: 0, columns: 2340u32.div_ceil(tile), rows: 1654u32.div_ceil(tile) };
+    let tiles = tiles(engine, rect, pattern);
+    let took = |lens: &Lens| {
+        let mut took: Vec<f64> = (0..5)
+            .map(|_| {
+                let started = Instant::now();
+                let out = blur.run(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, lens, None).expect("blur");
+                crate::testing::done_here(engine).expect("done");
+                drop(out);
+                started.elapsed().as_secs_f64() * 1000.0
+            })
+            .collect();
+        took.sort_by(f64::total_cmp);
+        took[2]
+    };
+    for radius in [50.0, 150.0] {
+        let plain = lens(radius);
+        let ways = [("as it was", 0.0, 0.0), ("soft", 0.2, 0.0), ("parted", 0.0, 0.5), ("both", 0.2, 0.5)];
+        for (name, softness, aberration) in ways {
+            let lens = Lens { softness, colours: rim(aberration), ..plain };
+            // Compiled, its spares made.
+            took(&lens);
+            println!("RIM radius {radius} · {name} · {:.1} ms", took(&lens));
+        }
+    }
 }
 
 // ---- Since a run before ----
@@ -831,7 +1114,7 @@ fn changed_in(changed: TileRect) -> impl Fn(i32, i32) -> u32 {
 }
 
 /// What a blur of `lens` over `picture` puts over [`SINCE_TILES`] of
-/// `pixel`, laid out as `put` — whole, or the tiles `again` says over what
+/// `pixel`, laid out as `put` — whole, or the pixels `again` says over what
 /// it says lies under them —, its sums in bands a binding of `room` bytes
 /// holds: as many bytes as it lays.
 fn put_over(
@@ -839,7 +1122,7 @@ fn put_over(
     lens: &Lens,
     pixel: impl Fn(i32, i32) -> u32,
     (put, room): (Hands, u64),
-    again: Option<Again<'_>>,
+    again: Option<PutOver<'_>>,
 ) -> Option<(Lent, Vec<u8>)> {
     let Rig { engine, blur } = rig();
     let tiles = tiles(engine, SINCE_TILES, pixel);
@@ -863,13 +1146,14 @@ fn put_over(
 #[test]
 fn a_blur_put_again_since_another_is_the_blur_whole() {
     let Rig { engine, .. } = rig();
-    let boosted = Light { gain: 2.0, threshold: 0.5, saturation: 0.6, linear: true };
+    let boosted = Light { gain: 2.0, threshold: 0.5, saturation: 0.6, linear: true, ..Light::STORED };
     let hexagon = Lens {
         iris: turned(6, 0.3, 1.6, [0.6, 0.8]),
         radius: 7.25,
         fringe: 250.0,
         light: boosted,
         paper: Some(repeating([-90, -60, 500, 300])),
+        ..lens(0.0)
     };
     let round = Lens { iris: turned(6, 1.0, 1.0, [1.0, 0.0]), ..lens(200.0) };
     let paper = |edge| Lens { paper: Some(Paper { rect: [-60, -30, 400, 220], edge }), ..lens(9.5) };
@@ -880,11 +1164,16 @@ fn a_blur_put_again_since_another_is_the_blur_whole() {
         (picture, hexagon),
         (picture, paper(Edge::Reflect)),
         (picture, paper(Edge::Wrap)),
+        // Two circles, one after another, and a circle a colour.
+        (grid, Lens { softness: 0.4, colours: rim(0.5), ..round }),
+        (picture, Lens { softness: 0.8, colours: rim(-1.0), ..hexagon }),
+        (picture, Lens { softness: 0.5, ..paper(Edge::Reflect) }),
+        (picture, Lens { softness: 1.0, colours: rim(1.0), ..paper(Edge::Wrap) }),
     ];
     let one = |x0, y0| TileRect { x0, y0, columns: 1, rows: 1 };
     for (picture, lens) in scenes {
         for changed in [one(2, 1), one(3, 0), one(-1, -1)] {
-            let Some(tiles) = LensBlur::put_again(SINCE_TILES, picture, &lens, changed) else {
+            let Some(again) = LensBlur::put_again(SINCE_TILES, picture, &lens, changed) else {
                 // A corner's change wrapped round both ways: read past
                 // every side, it is run whole.
                 let wraps = matches!(lens.paper, Some(Paper { edge: Edge::Wrap, .. }));
@@ -901,7 +1190,7 @@ fn a_blur_put_again_since_another_is_the_blur_whole() {
                 let eight = sums_bytes([left, 0, right, 2 * lens.radius as i32 + 8])[0];
                 let banded = (sums_bytes(picture)[0] / 3).max(eight).max(put.bytes(SINCE_TILES));
                 for room in [room(engine), banded] {
-                    let again = Again { tiles, under: Some(before.buffer()) };
+                    let again = PutOver { pixels: again.pixels, under: Some(before.buffer()) };
                     let got = put_over(picture, &lens, changed_in(changed), (put, room), Some(again));
                     let (_, got) = got.unwrap_or_else(|| panic!("put again: {}", crate::testing::last_error()));
                     assert!(got == want, "{lens:?} at {changed:?} as {put:?}, room {room}: the whole's bytes");
@@ -909,4 +1198,42 @@ fn a_blur_put_again_since_another_is_the_blur_whole() {
             }
         }
     }
+}
+
+/// 🚨WHAT IS PUT AGAIN IS WHAT THE IRIS REACHES, not the tiles it lies in
+/// (card a-stroke-under-a-lens-blur-lags-the-pen, 2026-12-31): a stroke's
+/// write waits for its lens.
+#[test]
+fn what_is_put_again_is_what_the_iris_reaches() {
+    let changed = TileRect { x0: 2, y0: 1, columns: 1, rows: 1 };
+    let again = LensBlur::put_again(SINCE_TILES, SINCE_TILES.pixels(), &lens(9.5), changed);
+    let tiles = TileRect { x0: 1, y0: 0, columns: 3, rows: 3 };
+    let pixels = [256 - 10, 128 - 10, 384 + 10, 256 + 10];
+    assert_eq!(again, Some(PutAgain { tiles, pixels }));
+}
+
+/// 🚨A BLUR RECKONED TO BE BACK WITHIN HALF A BUDGET WAITS ONCE: its sums
+/// and gathers go to the device in one batch, a soft circle's second with
+/// them — one reckoned to take longer waits for its first sums, as every
+/// blur had.
+#[test]
+fn a_small_blurs_sums_and_gathers_go_in_one_batch() {
+    let Rig { engine, blur } = rig();
+    let handed = tiles(engine, SINCE_TILES, pattern);
+    let handed = (&handed, SINCE_TILES, [Hands::Tiles; 2]);
+    let batch = |lens: &Lens, pace| {
+        let laid = blur.gathering(engine, handed, SINCE_TILES.pixels(), (lens, None), (room(engine), pace), None);
+        let laid = laid.expect("laid");
+        (laid.batches().size(), laid.pieces.len())
+    };
+    let hard = lens(9.5);
+    let [left, top, right, bottom] = SINCE_TILES.pixels();
+    let groups = u64::from(GROUP).pow(2);
+    let groups = (right - left) as u64 * (bottom - top) as u64 / groups;
+    assert_eq!(batch(&hard, chunking(&hard, groups * 2)), (2, 2), "half a budget: both at once");
+    assert_eq!(batch(&hard, chunking(&hard, groups * 2 - 1)), (1, 2), "past half a budget: the sums first");
+    let soft = Lens { softness: 0.8, ..hard };
+    assert_eq!(batch(&soft, quick()), (4, 4), "two circles, quick: all four at once");
+    // Either alone would be back within half of it.
+    assert_eq!(batch(&soft, chunking(&hard, groups * 6 / 5)), (1, 4), "their gathers reckoned together");
 }

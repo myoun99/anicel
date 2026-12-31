@@ -9,7 +9,7 @@ import 'package:flutter/rendering.dart'
         MatrixUtils,
         PictureLayer,
         TextureLayer;
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'dart:ui'
     show
         BlendMode,
@@ -171,18 +171,32 @@ final class EngineScreenTexture {
 
   /// A rect as big as [texture] around [shown], on device pixels: what it
   /// spares of the texture half to either side, on an axis where it spares
-  /// any — from its start where it is the bigger.
-  static Rect windowOf(ScreenTexture texture, Rect shown) {
-    double startOf(double from, double to, int side) =>
-        from - (math.max(side - (to - from), 0) / 2).floorToDouble();
+  /// any — from its start where it is the bigger. Where what is shown goes
+  /// one [way] along an axis (1 on, -1 back), three quarters of it lie that
+  /// way ([shareAhead]).
+  static Rect windowOf(
+    ScreenTexture texture,
+    Rect shown, {
+    Offset way = Offset.zero,
+  }) {
+    double startOf(double from, double to, int side, double way) =>
+        from -
+        (math.max(side - (to - from), 0) * (1 - shareAhead(way)))
+            .floorToDouble();
 
     return Rect.fromLTWH(
-      startOf(shown.left, shown.right, texture.width),
-      startOf(shown.top, shown.bottom, texture.height),
+      startOf(shown.left, shown.right, texture.width, way.dx),
+      startOf(shown.top, shown.bottom, texture.height, way.dy),
       texture.width.toDouble(),
       texture.height.toDouble(),
     );
   }
+
+  /// How much of what a texture spares lies on past what is shown, which
+  /// goes [way] along the axis: half where it goes neither, three quarters
+  /// where it goes on, a quarter where it goes back. ⛔Not all of it: the
+  /// first step back would find none.
+  static double shareAhead(double way) => 0.5 + way / 4;
 
   /// What [texture] shows now, laid at [place] — a box's own, or the
   /// picture another left up for it ([PicturesLeftUp]). Of a frame seen
@@ -297,6 +311,13 @@ final class EngineScreenTexture {
 
   /// Opens the texture [_toOpen] says; the one it replaces is handed on
   /// ([replaced]) or freed once it is shown no more.
+  ///
+  /// 🚨ASKED AS A FRAME OF THE APP'S IS LAID OUT, IT IS OPENED ONCE THAT FRAME
+  /// IS MADE: what is opened comes after the frame either way, so making it
+  /// there only held the frame up. 🔬Card a-frames-build-takes-a-fifth-of-a-
+  /// second-under-the-hand (12-31, S5_BA cut 352, main PC): its surfaces took
+  /// 2–4 ms of the frame that crossed into a cut in 7 of 23, and 4–5 ms of
+  /// one that came back to another project in 6 of 7.
   Future<void> open() async {
     final engine = appGpuEngineOpen.value;
     final asked = _toOpen;
@@ -305,13 +326,22 @@ final class EngineScreenTexture {
     }
     final held = _texture;
     _opening = asked;
-    final (width, height) = asked;
-    final opened = await debugOpenEngineScreen(engine, width, height);
     // ⚠️Asked of the engine too: one opened on an engine let go meanwhile
     // comes at the size the next is being opened at.
-    if (_stopped ||
-        _opening != asked ||
-        !identical(engine, appGpuEngineOpen.value)) {
+    bool isStillAsked() =>
+        !_stopped &&
+        _opening == asked &&
+        identical(engine, appGpuEngineOpen.value);
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      await scheduler.endOfFrame;
+      if (!isStillAsked()) {
+        return;
+      }
+    }
+    final (width, height) = asked;
+    final opened = await debugOpenEngineScreen(engine, width, height);
+    if (!isStillAsked()) {
       await opened.free();
       return;
     }

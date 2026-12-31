@@ -190,7 +190,7 @@ void main() {
           child: WholeFramesGrip(
             axis: Axis.horizontal,
             cellExtent: 24,
-            onBegin: () => true,
+            onBegin: (_) => true,
             onUpdate: updates.add,
             onEnd: () {},
             onCancel: () {},

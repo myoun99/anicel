@@ -1,6 +1,6 @@
 //! The screen beneath the app's window where the compositor shows a buffer as
-//! it is (Android and iOS, `display::Beneath`): the app's own surface handed
-//! over, with its place.
+//! it is (Android, iOS and macOS, `display::Beneath`): the app's own surface
+//! handed over, with its place.
 //!
 //! 🚨THE SURFACE ITSELF, AND NO COPY OF IT: a step of a stroke draws what it
 //! changed alone, and nothing beneath the window passes over the rest. 관제
@@ -119,7 +119,7 @@ impl Under {
             }
         }
         self.puts += 1;
-        let (put, reads, size) = (self.puts, surface.beneath.clone(), surface.texture.size());
+        let (put, reads) = (self.puts, surface.beneath.clone());
         reads.0.is_up(put, windows);
         let before = self.up.replace((reads, put));
         let (beneath, seen) = (self.beneath.clone(), self.seen.clone());
@@ -142,7 +142,7 @@ impl Under {
                     came.to(true);
                 }
             };
-            if !beneath.puts_up(buffer, (size.width as i32, size.height as i32), at, composed) {
+            if !beneath.puts_up(buffer, at, composed) {
                 // No window to be up in: nothing says the one before is let
                 // go of, and nothing holds it.
                 if let Some((reads, put)) = before {

@@ -13,7 +13,7 @@
 // turn, by the GPU's own clock where it ran as fast in both — the PNG
 // filter's pass 5.6 ms a frame: the four 6.1 to 7.2 ms, this one 3.1).
 //
-// Needs laid_over.wgsl and what it needs before it.
+// Needs laid_over.wgsl and what it needs before it, and covering.wgsl.
 
 struct Params {
   width: u32,
@@ -28,7 +28,7 @@ struct Params {
   top: u32,
   right: u32,
   bottom: u32,
-  // 1: each pixel takes of the picture what the cover says (laid_over.wgsl).
+  // 1: each pixel takes of the picture what the cover says (covering.wgsl).
   covered: u32,
   // The word of the frame, and of the cover, its binding begins on.
   frame_base: u32,

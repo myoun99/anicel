@@ -80,7 +80,10 @@ Layer _row(String id, Map<int, int> blocks) => Layer(
 ///
 ///     b      ·  ·  [b2 ······]  ·  ·  ·  ·         2..6
 ///     a      [a0 ······]  ·  ·  ·  ·  [a8]         0..4, 8..10
-EditorSessionManager _twoRows() {
+EditorSessionManager _twoRows({
+  Map<int, int> a = const {0: 4, 8: 2},
+  Map<int, int> b = const {2: 4},
+}) {
   final session = EditorSessionManager(
     initialProject: Project(
       id: const ProjectId('rigid'),
@@ -97,8 +100,8 @@ EditorSessionManager _twoRows() {
               duration: 24,
               canvasSize: const CanvasSize(width: 320, height: 180),
               layers: [
-                _row('a', const {0: 4, 8: 2}),
-                _row('b', const {2: 4}),
+                _row('a', a),
+                _row('b', b),
               ],
             ),
           ],
@@ -164,7 +167,7 @@ void _pickUpBothRows(EditorSessionManager s) {
     reason: 'the premise: both rows, over a\'s first block and b\'s',
   );
   expect(heldBeside(s), isEmpty);
-  expect(moveOf(s).beginFrameRangeMoveDrag(const LayerId('a')), isTrue);
+  expect(moveOf(s).beginFrameRangeMoveDrag(const LayerId('a'), 1), isTrue);
 }
 
 void main() {
@@ -193,19 +196,116 @@ void main() {
     expect((landed.startIndex, landed.endIndexExclusive), (4, 10));
   });
 
-  test('…and take the seat beyond once every one of them reaches it', () {
+  test('…and pass it once the hand is over it, the others going as far', () {
     final s = _twoRows();
     _pickUpBothRows(s);
 
     moveOf(s).updateFrameRangeMoveDrag(frameDelta: 6);
+    expect(shownBlocks(s, 'a'), {4: 4, 8: 2}, reason: 'the hand is on 7');
+    moveOf(s).updateFrameRangeMoveDrag(frameDelta: 7);
     moveOf(s).endFrameRangeMoveDrag();
 
     expect(
       _blocks(s, 'a'),
-      {4: 2, 6: 4},
+      {5: 2, 7: 4},
       reason: 'a\'s block is past its neighbour, which closed up behind it',
     );
-    expect(_blocks(s, 'b'), {8: 4});
+    expect(_blocks(s, 'b'), {9: 4});
+  });
+
+  // 🗣️유저 2026-12-30 (a-block-trades-places-by-a-rule-the-hand-expects-Q1
+  // → b): 「경계넘으면 방식으로」.
+  test('🎯one row\'s block trades as the hand comes over the next, from the '
+      'frame it went down on', () {
+    for (final grab in [0, 1]) {
+      final s = _twoRows(a: const {0: 2, 2: 6}, b: const {0: 1});
+      s.updateFrameRangeSelectionDrag(
+        layerId: const LayerId('a'),
+        anchorIndex: 0,
+        headIndex: 0,
+      );
+      expect(
+        moveOf(s).beginFrameRangeMoveDrag(const LayerId('a'), grab),
+        isTrue,
+      );
+      if (grab == 0) {
+        moveOf(s).updateFrameRangeMoveDrag(frameDelta: 1);
+        expect(shownBlocks(s, 'a'), isNull, reason: 'the hand is on 1');
+      }
+      moveOf(s).updateFrameRangeMoveDrag(frameDelta: 2 - grab);
+      expect(shownBlocks(s, 'a'), {0: 6, 6: 2}, reason: 'grabbed at $grab');
+      moveOf(s).cancelFrameRangeMoveDrag();
+    }
+  });
+
+  // 검증/서피스 2026-12-31, in the app's window: 「되돌아올 때 같은 경계에서
+  // 돌아오지 않는다 … 그대로 놓으면 바뀐 자리로 적힌다」.
+  test('🎯…and comes home at the same edge on the way back, wherever on it '
+      'the hand holds it — let go there, nothing is written', () {
+    final s = _twoRows(a: const {0: 4, 4: 12, 16: 4}, b: const {0: 1});
+    s.updateFrameRangeSelectionDrag(
+      layerId: const LayerId('a'),
+      anchorIndex: 9,
+      headIndex: 9,
+    );
+    expect(moveOf(s).beginFrameRangeMoveDrag(const LayerId('a'), 9), isTrue);
+    void handOn(int frame) =>
+        moveOf(s).updateFrameRangeMoveDrag(frameDelta: frame - 9);
+
+    handOn(16);
+    expect(shownBlocks(s, 'a'), {0: 4, 7: 4, 11: 12});
+    for (final frame in [15, 11, 7, 4]) {
+      handOn(16);
+      handOn(frame);
+      expect(shownBlocks(s, 'a'), isNull, reason: 'the hand is on $frame');
+      final span = s.frameRangeSelection.value!;
+      expect((span.startIndex, span.endIndexExclusive), (4, 16));
+    }
+    handOn(3);
+    expect(shownBlocks(s, 'a'), {0: 12, 12: 4, 16: 4});
+    handOn(4);
+    expect(shownBlocks(s, 'a'), isNull);
+
+    moveOf(s).endFrameRangeMoveDrag();
+    expect(_blocks(s, 'a'), {0: 4, 4: 12, 16: 4});
+    expect(s.historyManager.canUndo, isFalse);
+  });
+
+  // ⚖️card a-block-trades-places-by-a-rule-the-hand-expects ⑥ (12-30).
+  test('🎯the row the hand is on says how far: past a long neighbour, the '
+      'rows beside it go all its length too', () {
+    final s = _twoRows(a: const {0: 1, 1: 10}, b: const {0: 1, 20: 2});
+    s.updateFrameRangeSelectionDrag(
+      layerId: const LayerId('a'),
+      anchorIndex: 0,
+      headIndex: 0,
+      headLayerId: const LayerId('b'),
+    );
+    expect(moveOf(s).beginFrameRangeMoveDrag(const LayerId('a'), 0), isTrue);
+
+    moveOf(s).updateFrameRangeMoveDrag(frameDelta: 1);
+    expect(shownBlocks(s, 'a'), {0: 10, 10: 1});
+    expect(shownBlocks(s, 'b'), {10: 1, 20: 2});
+    moveOf(s).endFrameRangeMoveDrag();
+    expect(_blocks(s, 'b'), {10: 1, 20: 2});
+  });
+
+  test('…and held by the other row, it is that row\'s edge that counts', () {
+    final s = _twoRows(a: const {0: 1, 1: 10}, b: const {0: 1, 20: 2});
+    s.updateFrameRangeSelectionDrag(
+      layerId: const LayerId('a'),
+      anchorIndex: 0,
+      headIndex: 0,
+      headLayerId: const LayerId('b'),
+    );
+    expect(moveOf(s).beginFrameRangeMoveDrag(const LayerId('b'), 0), isTrue);
+
+    moveOf(s).updateFrameRangeMoveDrag(frameDelta: 9);
+    expect(s.dragPreview.value, isNull, reason: 'a has no room for nine');
+    moveOf(s).updateFrameRangeMoveDrag(frameDelta: 10);
+    expect(shownBlocks(s, 'a'), {0: 10, 10: 1});
+    expect(shownBlocks(s, 'b'), {10: 1, 20: 2});
+    moveOf(s).cancelFrameRangeMoveDrag();
   });
 
   test('a step short of contact is the step asked for', () {

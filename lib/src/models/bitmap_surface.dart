@@ -41,6 +41,28 @@ import 'tile_coord.dart';
 /// GIMP uses 128, which is where this landed.
 const int defaultCelTileSize = 128;
 
+/// The picture of a cel as a plug-in reads a row (`FxPluginRun.rows`): the
+/// surface it is, or one still being made — of a cel of several layers
+/// (`CelInOne`), which stays the one object while it is.
+abstract interface class FxRowPicture {
+  /// The surface — null while it is [toCome], and where it would not be
+  /// made.
+  BitmapSurface? get surface;
+
+  /// The making of [surface] — null once it is made, or would not be. What
+  /// it is made of and why it failed are its maker's: it never throws.
+  Future<void>? get toCome;
+}
+
+/// A surface read as a row is itself, and is there.
+mixin _ItsOwnRowPicture implements FxRowPicture {
+  @override
+  BitmapSurface get surface => this as BitmapSurface;
+
+  @override
+  Future<void>? get toCome => null;
+}
+
 /// Where a picture keeps one of its tiles: in the drawing ([text] null), or
 /// in the plate of the text whose id is [text].
 typedef KeptTilePlace = ({int? text, TileCoord coord});
@@ -71,7 +93,7 @@ typedef KeptTilePlace = ({int? text, TileCoord coord});
 ///
 /// And where a FILE's picture was laid on it ([laidBounds]) — the one thing
 /// that keeps pixels past the pasteboard — by those roads again.
-class BitmapSurface {
+class BitmapSurface with _ItsOwnRowPicture {
   BitmapSurface({
     required this.canvasSize,
     this.pasteboardReach = PasteboardReach.whole,

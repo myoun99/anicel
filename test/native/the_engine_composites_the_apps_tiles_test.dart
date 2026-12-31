@@ -593,10 +593,13 @@ void main() {
   GpuLens hexagon(
     double radius, {
     double fringe = 0,
+    double softness = 0,
+    (double, double, double) colours = (1, 1, 1),
     double gain = 0,
     double threshold = 1,
     double saturation = 0,
     bool linear = false,
+    double preserves = 0,
     ({(int, int, int, int) rect, GpuEdge edge})? paper,
   }) {
     (double, double) turn(double degrees) {
@@ -613,13 +616,58 @@ void main() {
       side: turn(60),
       radius: radius,
       fringe: fringe,
+      softness: softness,
+      colours: colours,
       gain: gain,
       threshold: threshold,
       saturation: saturation,
       linear: linear,
+      preserves: preserves,
       paper: paper,
     );
   }
+
+  // 🗣️a-tamaboke-is-made-with-the-lens-blur-Q1 a: each value goes to the
+  // engine as itself.
+  test("a chain's lens blur softens its circle, parts its colours and keeps "
+      'a light its colour as asked', () {
+    List<int> lit(int dot, GpuLens lens, int x) {
+      final cel = Uint32List(gpuTileSide * gpuTileSide);
+      cel[64 * gpuTileSide + 64] = dot;
+      final plan = throughRow(storedOf(cel.buffer.asUint8List()), (plan) {
+        final chain = plan.chain(0, 0, 1, 1);
+        plan.chainLens(chain, (0, 0, gpuTileSide, gpuTileSide), lens);
+        return (keys: null, chain: chain);
+      });
+      return pixel(ran(plan, [(0, 0)]), [(0, 0)], x, 64);
+    }
+
+    const white = 0xFFFFFFFF;
+    const orange = 0xFF0080FF;
+    final hard = hexagon(9);
+    final soft = hexagon(9, softness: 1);
+    expect(lit(white, soft, 64)[3], greaterThan(lit(white, hard, 64)[3]));
+    // The rim is the colour's whose circle is the largest, and past it
+    // nothing is.
+    final rim = [
+      for (var x = 64; x < 80; x += 1)
+        if (lit(white, hard, x)[3] > 0) x,
+    ].last;
+    final [red, green, blue] = [
+      for (final colours in const [(1.0, 0.7, 0.7), (0.7, 1.0, 0.7), (0.7, 0.7, 1.0)])
+        lit(white, hexagon(9, colours: colours, gain: 9, threshold: 0), rim),
+    ];
+    expect([red[0], green[1], blue[2]], everyElement(greaterThan(0)));
+    expect([...red.sublist(1, 3), green[0], green[2], ...blue.sublist(0, 2)],
+        everyElement(0));
+    List<int> kept(double preserves) => lit(
+      orange,
+      hexagon(0.5, gain: 9, threshold: 0, saturation: 1, preserves: preserves),
+      64,
+    );
+    expect(kept(0), [255, 255, 0, 255]);
+    expect(kept(1), [255, 128, 0, 255]);
+  });
 
   // 🗣️I-226-Q4 A: a round iris of 9 about the dot at 64 of a paper
   // [50, 70) — 13 short of 51, save wrapped round to 44; 5 short of 69,
@@ -639,10 +687,13 @@ void main() {
           side: hexagonal.side,
           radius: 9,
           fringe: 0,
+          softness: 0,
+          colours: (1, 1, 1),
           gain: 0,
           threshold: 1,
           saturation: 0,
           linear: false,
+          preserves: 0,
           paper: (rect: (50, 60, 70, 80), edge: edge),
         ));
         return (keys: null, chain: chain);

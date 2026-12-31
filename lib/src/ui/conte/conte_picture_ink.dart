@@ -5,12 +5,12 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 import '../../models/brush_frame_key.dart';
 import '../../models/brush_history_policy.dart';
 import '../../models/canvas_size.dart';
-import '../../models/cel_pictures.dart';
 import '../../models/conte/conte_page_marks.dart'
     show conteCameraMarksOf, contePictureOf;
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -29,7 +29,7 @@ import '../canvas/active_stroke_overlay.dart';
 import '../editor_session_manager.dart';
 import '../playback/camera_shot.dart' show outlineThrough;
 import '../sheet/sheet_ink_controller.dart';
-import '../sheet/sheet_ink_layer.dart';
+import '../sheet/sheet_windows.dart';
 import '../sheet_painting.dart' show SheetPictureOverInk;
 import '../storyboard_layer_policy.dart';
 
@@ -40,6 +40,9 @@ typedef ContePictureProject = ({
   Cut? Function(CutId cutId) cutOf,
   BrushFrameKey Function(Cut cut, LayerId layerId, PictureId pictureId)
   celKeyOf,
+  // The picture of a cel its pen draws into ([StandingCelLayers]): the
+  // canvas's own answer.
+  PictureId Function(Frame cel) pictureStoodOn,
   CameraView Function(Cut cut, int frameIndex) cameraViewOf,
   // The cel a picture of a cell with no block draws into, the conte row it
   // is on and the cut the picture draws through — named before it exists
@@ -142,7 +145,15 @@ ContePicture? _pictureOf(
   return (
     window: SheetPictureWindow(
       id: id,
-      key: project.celKeyOf(cut, layer.id, pictureStoodOn(frameId)),
+      key: project.celKeyOf(
+        cut,
+        layer.id,
+        // One not made yet is born with its first.
+        switch (layer.frameById(frameId)) {
+          final cel? => project.pictureStoodOn(cel),
+          null => PictureId.first(frameId),
+        },
+      ),
       plane: cut.canvasSize,
       picture: (
         picture: mark,

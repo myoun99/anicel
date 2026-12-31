@@ -7,6 +7,7 @@ import '../core/turn_trig.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
 import '../models/canvas_viewport.dart';
+import '../models/guide_transform.dart';
 import '../models/transform_track.dart';
 import 'guide_geometry.dart';
 import 'viewport_transform_matrix.dart' show viewportAfter;

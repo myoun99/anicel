@@ -28,6 +28,12 @@
 #
 # It runs on the Mac's own bash, 3.2.
 set -u
+# 🚨THE HEADERS ARE READ IN ONE ORDER ON EVERY MAC, the frameworks' before the
+# system's: expat_config.h makes a macro of VERSION, sys/dtrace.h one of
+# proc_t, and what is read after them breaks on it. ↩️Sorted as the Mac's
+# language sorts, they came before IOKit on GitHub's and after it on the
+# user's (검증/맥 2026-12-31): one commit was red there and green here.
+export LC_ALL=C
 [ "$(uname -s)" = Darwin ] || {
   echo "apple_opens_on_its_oldest: not a Mac" >&2
   exit 2
@@ -80,19 +86,28 @@ reads_alone() {
   "${CLANG[@]}" -w "$W/alone.m" >/dev/null 2>&1
 }
 
-# Leaves out of $W/headers those of usr/include that cannot be read beside the
-# rest. 🔬The Mac's 27.3: NSSystemDirectories.h defines again what Foundation
-# has defined, and each is read by itself (검증/맥 2026-12-29).
+# Leaves out of $W/headers, one by one, what cannot be read after those before
+# it, and names each in $W/left. 🔬The Mac's 27.3: NSSystemDirectories.h
+# defines again what Foundation has defined, and each is read by itself
+# (검증/맥 2026-12-29).
+#
+# 🚨THE ONE THE LIST NAMES, by clang's "In file included from": the error may
+# stand in a header that one reads, and in a framework's as in the system's.
+# ↩️Left out by where the error stood, and of usr/include alone, two clashes
+# stayed in and nothing was asked at all (GitHub's Mac, 검증/맥 2026-12-31).
 drop_what_clashes() {
+  local line
+  : > "$W/left"
   while :; do
     sed 's/.*/#import <&>/' "$W/headers" > "$W/together.m"
-    "${CLANG[@]}" -ferror-limit=0 -w "$W/together.m" > "$W/said" 2>&1 && return
-    sed -n 's|^.*/usr/include/\([^:]*\):[0-9]*:[0-9]*: .*error:.*|\1|p' "$W/said" \
-      | sort -u > "$W/clashing"
+    "${CLANG[@]}" -w "$W/together.m" > "$W/said" 2>&1 && return
+    line="$(awk '
+      match($0, /\/together\.m:[0-9]+/) { at = substr($0, RSTART + 12, RLENGTH - 12) }
+      /error:/ { print at; exit }' "$W/said")"
     # None to leave out: what is wrong is said where the names are asked.
-    [ -s "$W/clashing" ] || return
-    grep -vxF -f "$W/clashing" "$W/headers" > "$W/kept"
-    cmp -s "$W/kept" "$W/headers" && return
+    [ -n "$line" ] || return
+    sed -n "${line}p" "$W/headers" >> "$W/left"
+    sed "${line}d" "$W/headers" > "$W/kept"
     mv "$W/kept" "$W/headers"
   done
 }
@@ -183,6 +198,9 @@ for app in "$@"; do
   awk 'FILENAME == ARGV[1] { bad[$1]; next } FNR in bad' "$W/lines" "$W/asks.m" \
     | sed -n 's/.*&(\(.*\)); }.*/\1/p; s/.*(void)\[\(.*\) class\].*/\1/p' | tr '\n' ' '
   echo
+  if [ -s "$W/left" ]; then
+    echo "⚠️headers left out, which clash with those before them: $(tr '\n' ' ' < "$W/left")"
+  fi
   if [ -s "$W/newer" ]; then
     RED=1
     while read -r symbol since; do

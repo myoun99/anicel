@@ -33,6 +33,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_ink.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_tab_host.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
@@ -733,7 +734,9 @@ void main() {
       await tester.pumpAndSettle();
       final picture = pictureOf(tester, '38');
       final from = picture.slot.center;
-      final to = from + Offset(picture.slot.width / 5, picture.slot.height / 5);
+      // Within the canvas: past it the picture shows nothing of the cel, and
+      // keeps nothing (F-756-Q2).
+      final to = from + Offset(picture.slot.width / 10, picture.slot.height / 10);
 
       await drag(tester, from, to);
       await tester.pumpAndSettle();

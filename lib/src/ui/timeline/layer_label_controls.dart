@@ -526,6 +526,7 @@ class LayerBlendModeChip extends StatelessWidget {
     required this.blendMode,
     required this.onBlendModeSelected,
     this.isGroup = false,
+    this.passes = false,
     this.axis = Axis.horizontal,
   });
 
@@ -548,6 +549,12 @@ class LayerBlendModeChip extends StatelessWidget {
   /// the caller already derived its old `subject` word from this flag.
   final bool isGroup;
 
+  /// Whether the pictures it holds lie among the rows each by its own blend
+  /// while it is in the plain one (`celPassesAt`): the plain blend reads as
+  /// what it does, 「통과」 — 🗣️유저 2026-12-29: 「통과는 실제로 통과할때만인거
+  /// ok. 원하는건 어떤 상태인지를 투명하게 보여주고싶은거니까」.
+  final bool passes;
+
   @override
   Widget build(BuildContext context) {
     // 🚨F-170 (유저 2026-09-20): 「앱 초기 실행시, 레이어의 블렌드 모드가
@@ -566,7 +573,11 @@ class LayerBlendModeChip extends StatelessWidget {
       optionKeyPrefix: optionKeyPrefix,
       value: blendMode,
       options: () => LayerBlendMode.optionsFor(isGroup: isGroup),
-      labelOf: (mode) => mode.labelFor(language),
+      labelOf: (mode) =>
+          (passes && mode == LayerBlendMode.normal
+                  ? LayerBlendMode.passThrough
+                  : mode)
+              .labelFor(language),
       marked: blendMode != LayerBlendMode.normal,
       onPicked: onBlendModeSelected,
       axis: axis,

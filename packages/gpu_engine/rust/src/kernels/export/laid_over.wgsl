@@ -4,11 +4,10 @@
 // composite lays a row by (blend_laid): on its 16-bit straight scale, and
 // kept as bytes premultiplied between passes (premultiply.wgsl), which the
 // conversions read. For the pass that lays over a frame (lay.wgsl) and the
-// one that makes a frame of a shot (shot.wgsl).
+// two that make one: of a shot (shot.wgsl), and of a ground and pictures
+// over it (stack.wgsl).
 //
-// Needs shared/isqrt.wgsl, blend/blend.wgsl and premultiply.wgsl before it,
-// and `cover_base` in the pass's params: the word of the cover its binding
-// begins on.
+// Needs shared/isqrt.wgsl, blend/blend.wgsl and premultiply.wgsl before it.
 
 // A premultiplied word on the blend family's scale: straight, 16 bits a
 // channel. No alpha is no colour.
@@ -45,15 +44,6 @@ fn narrowed(pixel: vec4<u32>) -> u32 {
     blend_to8(pixel.x) | (blend_to8(pixel.y) << 8u) | (blend_to8(pixel.z) << 16u)
       | (blend_to8(pixel.w) << 24u),
   );
-}
-
-// A byte a pixel of the frame laid onto, four a word, the low byte first:
-// how much of what is laid each pixel takes (`Cover`, lay.rs).
-@group(0) @binding(3) var<storage, read> cover: array<u32>;
-
-// The cover's byte at the frame's pixel `index`.
-fn covering(index: u32) -> u32 {
-  return (cover[index / 4u - params.cover_base] >> (index % 4u * 8u)) & 0xffu;
 }
 
 // `word` laid over `under` at `opacity`, 65535 whole (blend.wgsl's scale):

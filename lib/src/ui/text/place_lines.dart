@@ -155,6 +155,7 @@ List<String> drawingPlaceLines(
   final row = RowDrawingPlaces(
     owner: placeOwnerOf(project, track: owned.track, cut: owned.cut),
     layer: owned.layer,
+    cut: owned.cut,
   );
   return [
     for (final frameId in frameIds)

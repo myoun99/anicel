@@ -1489,10 +1489,12 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_line(
 }
 
 /// Adds to effect chain `chain` fx Camera Lens Blur over `picture`, [left,
-/// top, right, bottom): an iris of `sides` and `lens`'s thirteen — the
+/// top, right, bottom): an iris of `sides` and `lens`'s eighteen — the
 /// iris's roundness and aspect, its rotation's, half a side's and a whole
 /// side's turns as cosine and sine; the radius and the fringe; the light's
-/// gain, threshold and saturation —, the light linear where `linear`,
+/// gain, threshold and saturation; how soft its circle's edge is, how big
+/// red's, green's and blue's circles are of it, and how much of its colour
+/// what is brighter than white keeps —, the light linear where `linear`,
 /// keeping to the paper `paper` where not null and reading past it as
 /// `edge` has it, the menu's word (`Edge::of_menu`) — 0 for none, where
 /// there is no paper —, through blur map `map` where not -1. 0, or -1 where
@@ -1500,7 +1502,7 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_line(
 /// not the paper's; see the last error.
 ///
 /// # Safety
-/// `plan` is live, `picture` holds four words, `lens` thirteen doubles and
+/// `plan` is live, `picture` holds four words, `lens` eighteen doubles and
 /// `paper` is null or holds four words.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
@@ -1517,18 +1519,18 @@ pub unsafe extern "C" fn gpu_engine_plan_chain_lens(
 ) -> i32 {
     // SAFETY: see the function's contract.
     let (plan, picture, l, paper) =
-        unsafe { (&mut *plan, *picture.cast::<[i32; 4]>(), &*lens.cast::<[f64; 13]>(), rect_or_none(paper)) };
+        unsafe { (&mut *plan, *picture.cast::<[i32; 4]>(), &*lens.cast::<[f64; 18]>(), rect_or_none(paper)) };
     let Some(lens) = lens_of(sides, l, linear, (paper, edge)) else {
         return -1;
     };
     plan.op(chain, Op::Lens { picture, lens, map: None }, named(map))
 }
 
-/// The lens of an iris of `sides` and `l`'s thirteen, its light linear
+/// The lens of an iris of `sides` and `l`'s eighteen, its light linear
 /// where `linear`, keeping to `paper` and reading past it as `edge` has it
 /// — as [`gpu_engine_plan_chain_lens`] takes them; none where the edge is
 /// none of the menu's or not the paper's (the last error says).
-fn lens_of(sides: u32, l: &[f64; 13], linear: bool, (paper, edge): (Option<[i32; 4]>, u32)) -> Option<Lens> {
+fn lens_of(sides: u32, l: &[f64; 18], linear: bool, (paper, edge): (Option<[i32; 4]>, u32)) -> Option<Lens> {
     let paper = match (paper, Edge::of_menu(edge)) {
         (None, Some(Edge::Nothing)) => None,
         (Some(rect), Some(edge)) if edge != Edge::Nothing => Some(Paper { rect, edge }),
@@ -1545,7 +1547,9 @@ fn lens_of(sides: u32, l: &[f64; 13], linear: bool, (paper, edge): (Option<[i32;
         },
         radius: l[8],
         fringe: l[9],
-        light: Light { gain: l[10], threshold: l[11], saturation: l[12], linear },
+        softness: l[13],
+        colours: [l[14], l[15], l[16]],
+        light: Light { gain: l[10], threshold: l[11], saturation: l[12], linear, preserves: l[17] },
         paper,
     })
 }
@@ -1585,7 +1589,7 @@ fn lens_of(sides: u32, l: &[f64; 13], linear: bool, (paper, edge): (Option<[i32;
 /// # Safety
 /// `composite`, `engine` and `read` are live, `composite` made on `engine`,
 /// and `composite` and `read` live till `told` is called; `picture` holds
-/// four words, `lens` thirteen doubles and `paper` is null or holds four
+/// four words, `lens` eighteen doubles and `paper` is null or holds four
 /// words; `since` is null or a picture handed to the app, held through the
 /// call, and `changed` holds four words where it is not null; `rect` four
 /// writable words and `out` one, each live till `told` is called; and
@@ -1612,7 +1616,7 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
 ) -> bool {
     // SAFETY: see the function's contract.
     let (engine, picture, l, paper) =
-        unsafe { (&*engine, *picture.cast::<[i32; 4]>(), &*lens.cast::<[f64; 13]>(), rect_or_none(paper)) };
+        unsafe { (&*engine, *picture.cast::<[i32; 4]>(), &*lens.cast::<[f64; 18]>(), rect_or_none(paper)) };
     let Some(lens) = lens_of(sides, l, linear, (paper, edge)) else {
         return false;
     };

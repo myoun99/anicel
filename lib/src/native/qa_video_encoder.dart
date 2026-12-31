@@ -183,15 +183,15 @@ final class QaVideoEncoder {
   Future<bool> _andTaken(bool handed, bool Function()? leaveOff) async =>
       handed && await untilTheEncoderIsDone(_asksTheWriter, leaveOff: leaveOff);
 
-  /// Writes one top-down RGBA frame of the size [open] was given, to a
-  /// ProRes writer, which converts it itself: H.264 and H.265 refuse it,
-  /// and say so — they take [writeNv12]'s. ↩️Till 2026-11-15 they took RGBA
-  /// too, made NV12 on the CPU (board trimmed-movie-decodes-to-nv12-Q2).
-  Future<bool> writeFrame(Uint8List rgba, {bool Function()? leaveOff}) =>
-      _andTaken(
-        withNativeBytes(rgba, (buffer) => _writeFrame(buffer) != 0),
-        leaveOff,
-      );
+  /// Writes one top-down RGBA frame of the size [open] was given, from where
+  /// it lies, to a ProRes writer, which converts it itself: H.264 and H.265
+  /// refuse it, and say so — they take [writeNv12]'s. ↩️Till 2026-11-15
+  /// they took RGBA too, made NV12 on the CPU (board
+  /// trimmed-movie-decodes-to-nv12-Q2).
+  Future<bool> writeFrame(
+    Pointer<Uint8> rgba, {
+    bool Function()? leaveOff,
+  }) => _andTaken(_writeFrame(rgba) != 0, leaveOff);
 
   /// The frame the open writer takes as NV12 ([writeNv12]) — the encoder's,
   /// padded even — or none where it takes RGBA ([writeFrame]). Every
@@ -212,10 +212,18 @@ final class QaVideoEncoder {
     Uint8List bytes, {
     required int stride,
     bool Function()? leaveOff,
-  }) => _andTaken(
-    withNativeBytes(bytes, (buffer) => _writeNv12(buffer, stride) != 0),
-    leaveOff,
+  }) => withNativeBytes(
+    bytes,
+    (lies) => writeNv12At(lies, stride: stride, leaveOff: leaveOff),
   );
+
+  /// [writeNv12] of a frame from where it lies: copied as this is called,
+  /// and read no more once it has returned.
+  Future<bool> writeNv12At(
+    Pointer<Uint8> lies, {
+    required int stride,
+    bool Function()? leaveOff,
+  }) => _andTaken(_writeNv12(lies, stride) != 0, leaveOff);
 
   /// Writes interleaved int16 PCM ([frames] per channel) — call in chunks
   /// alongside the frames so neither side buffers the whole track.

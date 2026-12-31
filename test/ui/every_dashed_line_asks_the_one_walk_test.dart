@@ -1,7 +1,3 @@
-import 'package:anicel/src/models/canvas_point.dart';
-import 'package:anicel/src/models/canvas_viewport.dart';
-import 'package:anicel/src/services/canvas_selection_shape.dart';
-import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart';
 import 'package:anicel/src/ui/timeline/timeline_run_end_handles.dart';
 import 'package:anicel/src/ui/timeline/timeline_silhouette_painter.dart';
@@ -11,6 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 /// WHAT EACH DASHED LINE IN THE APP ASKS OF THE ONE WALK (`dashesAlong`,
 /// measured on its own in `dashed_path_test`): how long its dashes and its
 /// gaps are, and whether they march.
+///
+/// The ants of a line under the hand read theirs off a tile instead, and are
+/// read back as pixels (`the_ants_of_a_line_in_hand_test`).
 ///
 /// Three painters walked their own dashes until 2026-10-06 and nothing
 /// measured where those dashes fell — the look was pinned by eye. They read
@@ -36,46 +35,6 @@ void main() {
     );
     return paths;
   }
-
-  group('the selection\'s ants', () {
-    // A marquee 30 by 20: an outline 100 long.
-    SelectionAntsPainter ants(double turn) => SelectionAntsPainter(
-      repaint: AlwaysStoppedAnimation<double>(turn),
-      viewport: CanvasViewport(zoom: 1),
-      committed: null,
-      screenOffset: Offset.zero,
-      marqueeShapes: [
-        CanvasSelectionShape([
-          CanvasPoint(x: 10, y: 10),
-          CanvasPoint(x: 40, y: 10),
-          CanvasPoint(x: 40, y: 30),
-          CanvasPoint(x: 10, y: 30),
-        ]),
-      ],
-      openTrails: const [],
-    );
-
-    test('🚨are five of line and four of none, over the whole outline in '
-        'white', () {
-      final [white, dashes] = strokedPaths(
-        (canvas) => ants(0).paint(canvas, const Size(100, 100)),
-      );
-
-      expect(white, [100]);
-      // From 0, 9, 18 … 99: twelve, the last cut off by the outline's end.
-      expect(dashes, [...List.filled(11, 5.0), 1.0]);
-    });
-
-    test('🚨and they MARCH: half a turn on, the pattern has slid half its '
-        'own length back', () {
-      final [_, dashes] = strokedPaths(
-        (canvas) => ants(0.5).paint(canvas, const Size(100, 100)),
-      );
-
-      // From 4.5, 13.5 … 94.5: eleven whole dashes.
-      expect(dashes, List.filled(11, 5.0));
-    });
-  });
 
   group('the timeline\'s repeat span', () {
     test('is dashed five on, four off, each dash a stroke of its own', () {

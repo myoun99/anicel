@@ -17,6 +17,7 @@ import '../session/sheet_photo_hold.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet/sheet_ink_layer.dart';
 import '../sheet/sheet_ink_controller.dart';
+import '../sheet/sheet_windows.dart';
 import 'conte_picture_ink.dart';
 
 /// Owns the conte's sheet ink (#16 — the conte panel is the timesheet's
@@ -81,10 +82,10 @@ class ConteInkController extends SheetInkController<Null> {
 /// pages (`PageStack`) — the offset its page-local marks move by.
 typedef ConteShownPage = ({ContePageLayout page, Offset at});
 
-/// The ink windows for one page: a window per cell's band, so a stroke
-/// keeps to the cell it starts in ([sheetInkRegions]) and one that starts
-/// outside every cell leaves nothing — ink is the cells' alone (유저 09-26,
-/// H44 「칸에만」). A block not yet written on writes under the name
+/// The ink windows for one page: a window per cell's band, so each cell a
+/// stroke goes over keeps its own piece ([sheetInkRegions]) and one that
+/// starts outside every cell leaves nothing — ink is the cells' alone (유저
+/// 09-26, H44 「칸에만」). A block not yet written on writes under the name
 /// [unwrittenInkIdOf] gives it ahead.
 ///
 /// A cell with no block draws its band as its picture draws (유저 답

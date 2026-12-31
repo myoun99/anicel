@@ -302,7 +302,7 @@ class _StoryboardStanding {
   /// ([_rectOn]); on the V row a cut's, over its band ground alone
   /// ([storyboardCutWashOn]), the one the cut you stand on and the cut you
   /// hover wear alike (I-211-Q1).
-  TimelineWash _washOn(
+  Wash _washOn(
     Track track,
     _WashedUnit at,
     _WashLay lay,

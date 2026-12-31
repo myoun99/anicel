@@ -69,6 +69,6 @@ void main() {
         hits.add('${libPath(file)}:${m.group(1)}');
       }
     }
-    expect(hits, ['lib/src/ui/sheet/sheet_ink_layer.dart:SheetInkWindow']);
+    expect(hits, ['lib/src/ui/sheet/sheet_windows.dart:SheetInkWindow']);
   });
 }

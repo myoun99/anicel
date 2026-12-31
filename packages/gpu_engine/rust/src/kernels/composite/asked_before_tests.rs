@@ -28,7 +28,7 @@ fn of_pages(pages: usize) -> Compiled {
 /// A list of its own, made of `made_of`, its file read as `said` — and what
 /// is to be made of it.
 fn list(made_of: u64, said: &str) -> (AskedBefore, Vec<Compiled>) {
-    let mut list = AskedBefore::kept_in(PathBuf::from("passes"), made_of, Some("bgra8unorm"));
+    let mut list = AskedBefore::kept_in(PathBuf::from("passes"), made_of, Some("bgra8unorm"), 16);
     assert!(list.has_to_do());
     assert_eq!(list.next(), Some(Step::Recall(PathBuf::from("passes"))));
     let again = list.recalled(said);
@@ -88,9 +88,9 @@ fn a_run_made_of_the_same_makes_nothing_and_writes_nothing() {
 
 #[test]
 fn a_run_made_of_others_makes_each_once_the_latest_first_then_says_so() {
-    let said = a_run_before(1, &[of_pages(1), of_pages(2), of_pages(3)]);
+    let said = a_run_before(1, &[of_pages(1), of_pages(3), of_pages(7)]);
     let (mut next, again) = list(2, &said);
-    assert_eq!(again, [of_pages(3), of_pages(2), of_pages(1)]);
+    assert_eq!(again, [of_pages(7), of_pages(3), of_pages(1)]);
     assert!(next.has_to_do());
     let written = writes(&mut next).expect("written");
     assert_ne!(written, said);
@@ -100,34 +100,58 @@ fn a_run_made_of_others_makes_each_once_the_latest_first_then_says_so() {
 
 #[test]
 fn a_pass_a_plan_asked_for_meanwhile_is_not_made_again() {
-    let said = a_run_before(1, &[of_pages(1), of_pages(2), of_pages(3)]);
+    let said = a_run_before(1, &[of_pages(1), of_pages(3), of_pages(7)]);
     // Before the file was read, and after.
-    let mut early = AskedBefore::kept_in(PathBuf::from("passes"), 2, None);
-    early.asks(of_pages(2));
+    let mut early = AskedBefore::kept_in(PathBuf::from("passes"), 2, None, 16);
+    early.asks(of_pages(3));
     assert!(matches!(early.next(), Some(Step::Recall(_))));
-    assert_eq!(early.recalled(&said), [of_pages(3), of_pages(1)]);
+    assert_eq!(early.recalled(&said), [of_pages(7), of_pages(1)]);
     early.asks(of_pages(1));
     let kept = made_again_of(&writes(&mut early).expect("written"));
-    assert_eq!(kept, [of_pages(1), of_pages(2), of_pages(3)], "the latest asked for, the latest kept");
+    assert_eq!(kept, [of_pages(1), of_pages(3), of_pages(7)], "the latest asked for, the latest kept");
+}
+
+// A run that bound each count of pages, or by an adapter that binds more,
+// named passes no plan asks for here: each is made as what one is asked for
+// in its place, once, where the latest that comes to it was.
+#[test]
+fn a_pass_of_other_pages_is_made_again_as_its_step() {
+    let said = a_run_before(1, &[3, 5, 1, 7, 4, 13, 20].map(of_pages));
+    assert_eq!(made_again_of(&said), [16, 15, 7, 1, 3].map(of_pages));
+    let mut early = AskedBefore::kept_in(PathBuf::from("passes"), 2, None, 6);
+    early.asks(of_pages(3));
+    assert!(matches!(early.next(), Some(Step::Recall(_))));
+    assert_eq!(early.recalled(&said), [6, 1].map(of_pages), "to the widest here, and none asked for already");
 }
 
 #[test]
 fn the_longest_unasked_go_past_sixty_four() {
-    let passes: Vec<_> = (1..=70).map(of_pages).collect();
+    // Told apart by their switches: a line is no more than names one.
+    let of = |nth: usize| Compiled {
+        masked: nth & 1 > 0,
+        windowed: nth & 2 > 0,
+        normal: nth & 4 > 0,
+        outlined: nth & 8 > 0,
+        matted: nth & 16 > 0,
+        still: nth & 32 > 0,
+        levels: 1 + (nth >> 6),
+        ..PLAIN
+    };
+    let passes: Vec<_> = (1..=70).map(of).collect();
     let again = made_again_of(&a_run_before(1, &passes));
     assert_eq!(again.len(), 64);
-    assert_eq!((again[0], again[63]), (of_pages(70), of_pages(7)));
+    assert_eq!((again[0], again[63]), (of(70), of(7)));
 }
 
 // What names no pass this run asks for is passed by: a line cut short,
 // another build's, another adapter's surface, a variant of a measurement's.
 #[test]
 fn what_names_no_pass_of_this_run_is_passed_by() {
-    let good = a_run_before(1, &[of_pages(2)]);
+    let good = a_run_before(1, &[of_pages(3)]);
     let [head, made_of, pass] = good.lines().collect::<Vec<_>>()[..] else { panic!("{good}") };
     // Each the good one but for a word.
     let words: Vec<&str> = pass.split(' ').collect();
-    assert_eq!((words[0], &words[2..]), ("tiles", &["1", "001000", "2"][..]));
+    assert_eq!((words[0], &words[2..]), ("tiles", &["1", "001000", "3"][..]));
     let but = |at: usize, word: &str| {
         let mut words = words.clone();
         words[at] = word;
@@ -148,7 +172,7 @@ fn what_names_no_pass_of_this_run_is_passed_by() {
         String::new(),
     ] {
         let said = format!("{head}\n{made_of}\n{bad}\n{pass}\n");
-        assert_eq!(made_again_of(&said), [of_pages(2)], "{bad:?}");
+        assert_eq!(made_again_of(&said), [of_pages(3)], "{bad:?}");
     }
     for bad in ["", "\n", head, &format!("another\n{made_of}\n{pass}"), &format!("{head}\nxyz\n{pass}")] {
         let (mut other, again) = list(2, bad);
@@ -164,7 +188,7 @@ fn what_names_no_pass_of_this_run_is_passed_by() {
 #[test]
 fn the_list_waits_for_the_passes_to_be_made() {
     let passes = Passes::default();
-    passes.remember(AskedBefore::kept_in(PathBuf::from("passes"), 1, None));
+    passes.remember(AskedBefore::kept_in(PathBuf::from("passes"), 1, None, 16));
     passes.asked_behind(of_pages(3));
     let next = |rests: bool| passes.next(|| rests);
     assert!(next(false).is_none(), "a hand at work");
@@ -205,7 +229,7 @@ fn a_run_of_other_shaders_makes_at_rest_what_the_run_before_asked_for() {
         composite.settle();
         composite.passes.asked_for()
     };
-    let own = Compiled { modes: ResampleModes::default(), pages: 2, ..PLAIN };
+    let own = Compiled { modes: ResampleModes::default(), pages: 3, ..PLAIN };
 
     let first = run();
     let _ = first.pass(&engine, own, ResampleModes::default());
@@ -215,7 +239,7 @@ fn a_run_of_other_shaders_makes_at_rest_what_the_run_before_asked_for() {
     let kept = read(&file);
     assert_eq!(made_again_of(&kept), [own], "the one a plan asked for, none asked behind");
     // One made behind, then a plan's.
-    let wider = Compiled { pages: 3, ..own };
+    let wider = Compiled { pages: 7, ..own };
     assert!(first.passes.made(wider).is_some(), "⛔premise");
     let _ = first.pass(&engine, wider, ResampleModes::default());
     first.settle();

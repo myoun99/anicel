@@ -46,6 +46,8 @@ import '../media/media_fingerprints.dart';
 import 'anicel_payload_codec.dart';
 import 'anicel_project_carry.dart';
 import 'brush_drawing_binary_codec.dart';
+import 'cel_layers_as_rows.dart';
+import 'cel_names_in_file.dart';
 import 'media_blob_codec.dart';
 
 /// The project file's extension, without the dot — what a picker filter
@@ -71,6 +73,17 @@ String projectDisplayName(String path) {
       : file;
 }
 
+/// v47 (2026-12-30, card a-cel-holds-layers-of-its-own — 유저 2026-12-29:
+/// 「셀안에 별개로 레이어 두자는것도 직관적이고 마음에들어」): a cel says the
+/// layers it holds (`inner`, `CelLayers.toJson`) where they are not the one
+/// plain layer every cel is born with, and the file holds the same layers a
+/// second time as attach rows, for an older reader to show
+/// ([CelLayersAsRows]) — so the file's bones stay v41's
+/// ([anicelReadableFromFormatVersion]), and each picture is in it once,
+/// under the row that reader finds it in ([CelNamesInFile]). A project whose
+/// cels hold one plain layer each is written as it was, and a v46 file opens
+/// here unchanged.
+///
 /// v46 (2026-12-23, card the-cameras-percent-grows-as-its-frame-shrinks —
 /// 유저: 「다른 프로 애니메이션툴에 맞게 바꾸자」): a cut's camera says how
 /// large its frame is (`frameScale`, `CutCamera.toJson`) where it said how
@@ -703,7 +716,7 @@ String projectDisplayName(String path) {
 /// is DELETED (R20-E3) and the v2 raw-cel reader retired with the format
 /// bump: no production file of either version exists (user-confirmed);
 /// legacy entries are simply ignored.
-const int anicelFormatVersion = 46;
+const int anicelFormatVersion = 47;
 
 /// The oldest format this build reads. A file below it is turned away at
 /// the door, by its number ([decodeAnicelProjectDocument]).
@@ -1464,7 +1477,7 @@ final SignedMemo<int, Uint8List> _cutJson = SignedMemo('anicel cut json');
 Uint8List _cutJsonOf(Cut cut) => _cutJson.resolve(
   cut,
   anicelFormatVersion,
-  () => _jsonBytesOf(savedCutJson(cut)),
+  () => _jsonBytesOf(cutJsonWithRowsOfCelLayers(cut)),
 );
 
 /// [value] as `jsonEncode` writes it, as UTF-8 — written as bytes from the
@@ -1515,10 +1528,11 @@ final class AnicelProjectPieces {
     Object pieceOf(Cut cut) =>
         _cutJson.keptUnder(cut, anicelFormatVersion) ?? cut;
 
+    final told = CelLayersAsRows.of(project).toldIn(project);
     return AnicelProjectPieces._(
-      shell: project.copyWith(
+      shell: told.copyWith(
         timelines: [
-          for (final timeline in project.timelines)
+          for (final timeline in told.timelines)
             timeline.copyWith(
               tracks: [
                 for (final track in timeline.tracks)
@@ -1691,7 +1705,7 @@ final class AnicelProjectPieces {
 
   /// These pieces with each cut still to make made on THIS isolate and
   /// kept here — a stretch of [stretch] at a time, the screen taking its
-  /// turn between two ([theScreensTurn]) — so only bytes cross.
+  /// turn between two ([aStretchAtATime]) — so only bytes cross.
   ///
   /// 🔬F-534 (card a-save-of-the-1500-cut-file-holds-the-hand-nine-seconds,
   /// 11-30): on the first save after an open — and the first autosave —
@@ -1702,14 +1716,7 @@ final class AnicelProjectPieces {
   Future<AnicelProjectPieces> madeHere({
     Duration stretch = const Duration(milliseconds: 8),
   }) async {
-    final clock = Stopwatch()..start();
-    for (final cut in _toMake) {
-      _cutJsonOf(cut);
-      if (clock.elapsed >= stretch) {
-        await theScreensTurn();
-        clock.reset();
-      }
-    }
+    await aStretchAtATime(_toMake.map(_cutJsonOf), stretch: stretch);
     return AnicelProjectPieces._(
       shell: _shell,
       cuts: [
@@ -1818,9 +1825,11 @@ Uint8List buildAnicelArchiveBytes({
   // v3: cel blobs carry their own compression — STORE them as-is (an
   // inner deflate over a zstd frame would only burn CPU). Entry names are
   // stable per key so later incremental appends shadow them.
+  final names = CelLayersAsRows.of(project).names(project);
   for (final cel in cels) {
+    final filed = cel.named(names.of(cel.key));
     archive.add(
-      ArchiveFile.bytes(anicelCelEntryName(cel.key), cel.bytes)
+      ArchiveFile.bytes(anicelCelEntryName(filed.key), filed.bytes)
         ..compression = CompressionType.none,
     );
   }
@@ -1837,9 +1846,13 @@ class AnicelProjectDocument {
     required this.session,
     required this.carriesNamedAnew,
     required this.saved,
+    required this.celNames,
   });
 
   final Project project;
+
+  /// What the file calls [project]'s pictures.
+  final CelNamesInFile celNames;
 
   /// Pool path → where that asset sits relative to the `.anicel`.
   final Map<String, String> mediaRelativePaths;
@@ -1919,7 +1932,9 @@ AnicelProjectDocument _documentOf(
   Map<String, dynamic> decoded, {
   required int saved,
 }) {
-  final written = Project.fromJson(decoded['project'] as Map<String, dynamic>);
+  final json = decoded['project'] as Map<String, dynamic>;
+  final layersAsRows = CelLayersAsRows.takenOutOf(json);
+  final written = Project.fromJson(json);
   final project = projectWithEveryCarryNamed(written);
   return AnicelProjectDocument(
     project: project,
@@ -1932,6 +1947,7 @@ AnicelProjectDocument _documentOf(
     ),
     carriesNamedAnew: !identical(project, written),
     saved: saved,
+    celNames: layersAsRows.names(project),
   );
 }
 
@@ -2040,7 +2056,8 @@ AnicelArchiveContents parseAnicelArchiveBytes(Uint8List bytes) {
   final cels = <AnicelCelBlob>[
     for (final file in archive.files)
       if (file.isFile && isAnicelCelEntryName(file.name))
-        AnicelCelBlob(file.readBytes()!),
+        if (AnicelCelBlob(file.readBytes()!) case final cel)
+          cel.named(document.celNames.read(cel.key)),
   ];
 
   return AnicelArchiveContents(

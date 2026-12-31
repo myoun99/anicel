@@ -1,6 +1,9 @@
 import 'package:collection/collection.dart' show IterableExtension;
 
+import '../../models/attached_layer_resolve.dart' show attachedRowAsShown;
+import '../../models/cel_pictures.dart' show picturesOf;
 import '../../models/cut.dart';
+import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart'
@@ -45,10 +48,11 @@ class ConvertToLinkedCutPlan {
   /// gains linked copies with empty timelines.
   final List<LayerId> targetOnlyLayerIds;
 
-  /// Frames whose name exists on both sides with DIFFERENT ids: the
-  /// target's picture is REPLACED by the origin's ("같은 이름의 그림
-  /// n장이 원본 컷의 그림으로 바뀝니다") — by target row, so the 안내문 can
-  /// name each one (I-18 link-notice-Q1: 「겸용 변환 안내문을 목록으로」).
+  /// The target's drawings the origin's take the place of ("같은 이름의
+  /// 그림 n장이 원본 컷의 그림으로 바뀝니다") — by target row, so the 안내문
+  /// can name each one (I-18 link-notice-Q1: 「겸용 변환 안내문을 목록으로」):
+  /// those of a name both sides hold under DIFFERENT ids, and those the two
+  /// hold as one cel and changed apart since ([_changedApart]).
   final Map<LayerId, List<FrameId>> replacedFrames;
 
   /// What the target's rows are set to that becomes the origin's, by target
@@ -115,12 +119,22 @@ class LayerMergeResolution {
   final Map<FrameId, FrameId> picturesHandedOver;
 }
 
+/// Whether the rows [origin] and [target], each of its own cut, show one
+/// picture under [picture] (`BrushFrameStore.knownToShowOnePicture`).
+typedef ShowOnePicture =
+    bool Function(Layer origin, Layer target, PictureId picture);
+
 /// Computes the 겸용 변경 plan. Pure — safe to call for the dialog and
 /// again inside the command.
+///
+/// [showOnePicture] is asked for what the 안내문 says of the drawings
+/// ([ConvertToLinkedCutPlan.replacedFrames]): the command, which links alike
+/// whatever they show, asks it of none.
 ConvertToLinkedCutPlan planConvertToLinkedCut({
   required Project project,
   required Cut originCut,
   required Cut targetCut,
+  ShowOnePicture? showOnePicture,
 }) {
   final originDrawing = [
     for (final layer in originCut.layers)
@@ -166,8 +180,16 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     }
     pairs.add((originLayerId: origin.id, targetLayerId: target.id));
     final resolution = resolveLayerMerge(origin: origin, target: target);
-    if (resolution.retargetedFrameIds.isNotEmpty) {
-      replaced[target.id] = resolution.retargetedFrameIds.keys.toList();
+    final shown = attachedRowAsShown(target, targetCut.layers);
+    final replacedHere = [
+      for (final cel in target.frames)
+        if (resolution.retargetedFrameIds.containsKey(cel.id) ||
+            showOnePicture != null &&
+                _changedApart(cel, origin, shown, showOnePicture))
+          cel.id,
+    ];
+    if (replacedHere.isNotEmpty) {
+      replaced[target.id] = replacedHere;
     }
     final effects = effectsReplacedByLinking(origin: origin, target: target);
     if (effects.isNotEmpty) {
@@ -215,6 +237,33 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     replacedKeys: replacedKeys,
     joiningFrameCount: joining,
   );
+}
+
+/// Whether [cel], which [target] shows, is a cel of [origin]'s too and shows
+/// something else there: the two were 겸용 once, and one was drawn on after
+/// they were parted. [target] is the row as its cut shows it
+/// ([attachedRowAsShown]): a synced attach row keeps no block of its own.
+///
+/// ↩️One id was taken for one picture ([resolveLayerMerge]'s 「already the
+/// same physical cel」), and the 안내문 said nothing of it: what was drawn
+/// apart was gone from the cut with the press, and no list had named it
+/// (관제 2026-12-31, card a-cel-changed-apart-is-replaced-without-a-word —
+/// 1.0.1 does so).
+bool _changedApart(
+  Frame cel,
+  Layer origin,
+  Layer target,
+  ShowOnePicture showOnePicture,
+) {
+  final there = origin.frameById(cel.id);
+  if (there == null ||
+      !target.timeline.values.any((block) => block.frameId == cel.id)) {
+    return false;
+  }
+  return cel.layers != there.layers ||
+      picturesOf(cel).any(
+        (picture) => !showOnePicture(origin, target, picture),
+      );
 }
 
 /// Which target row each origin row links to, by origin id.
@@ -364,7 +413,8 @@ List<LayerEffect> effectsReplacedByLinking({
 }
 
 /// The frame-level merge for one matched pair (원본 승리):
-/// - same name, same id → already shared, nothing to do;
+/// - same id → one cel, the origin's as it stands ([_changedApart] says of
+///   it what the 안내문 has to);
 /// - same name, different id → RETARGET (target's picture superseded);
 /// - target-only name → JOIN the bank.
 LayerMergeResolution resolveLayerMerge({

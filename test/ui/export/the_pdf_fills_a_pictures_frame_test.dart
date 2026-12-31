@@ -7,6 +7,7 @@ import 'package:anicel/src/models/conte/conte_page_marks.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/conte/conte_sheet_source.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/services/pdf/pdf_pressed_image.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
 import 'package:anicel/src/ui/export/conte_pdf_writer.dart';
 import '../../helpers/pdf_content.dart';
@@ -40,7 +41,7 @@ void main() {
     final page = layoutConteSheet(source).single;
     final m = page.metrics;
     // 64×35 against the camera's 16:9 (64×36).
-    final picture = ContePdfPicture(pixels: _black, width: 64, height: 35);
+    final picture = PressedPicture.ofStraight(_black, 64, 35);
     final pdf = await tester.runAsync(
       () async => writeContePdf(
         source: source,

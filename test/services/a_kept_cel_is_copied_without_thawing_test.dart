@@ -170,6 +170,8 @@ void main() {
     expect(pixelsOf(copy), pixelsOf(inked(4)), reason: 'laid from the top left');
   });
 
+  // What stood there steps aside for the undo (`CelsLaid`) — for good, it
+  // goes.
   group('the copy is all its key keeps afterwards', () {
     test('a picture it showed before — hot, and drawn from its preview', () {
       final store = BrushFrameStore();
@@ -178,7 +180,7 @@ void main() {
         ..storeBakedSurface(key('b'), inked(9))
         ..storeRebuiltDisplayCache(key: key('b'), previewSurface: inked(9));
 
-      store.copyCel(key('a'), key('b'), canvasSize: size);
+      store.copyCel(key('a'), key('b'), canvasSize: size).forGood();
 
       expect(store.hotBakedSurfaceOrNull(key('b')), isNull);
       expect(store.hotBakedBytes, 0);
@@ -196,7 +198,7 @@ void main() {
       await store.drainCooling();
       expect(store.isCelCold(key('b')), isTrue, reason: 'fixture: parked');
 
-      store.copyCel(key('a'), key('b'), canvasSize: size);
+      store.copyCel(key('a'), key('b'), canvasSize: size).forGood();
 
       expect(store.isCelParked(key('b')), isFalse);
       expect(store.coldBakedBytes, 0);
@@ -221,19 +223,12 @@ void main() {
     });
   });
 
-  group('an undo that stores the copy a blank lets the copy go, and the '
-      'source keeps its own', () {
-    // `UnlinkLayerCommand` · `LeaveSyncCommand` undo a copy so: the key and
-    // its size, a surface that holds nothing.
-    void blank(BrushFrameStore store) =>
-        store.storeBakedSurface(key('b'), BitmapSurface(canvasSize: size));
-
+  group('a copy taken back goes, and the source keeps its own', () {
     test('a stretch of the saved file', () {
       final store = BrushFrameStore();
       keepInAFile(store, {key('a'): inked(1)});
-      store.copyCel(key('a'), key('b'), canvasSize: size);
 
-      blank(store);
+      store.copyCel(key('a'), key('b'), canvasSize: size).takeBack();
 
       expect(store.isCelFileBacked(key('b')), isFalse);
       expect(store.celHasRenderableContent(key('b')), isFalse);
@@ -244,9 +239,8 @@ void main() {
     test('a parked file', () async {
       final store = BrushFrameStore();
       parkCold(store, {key('a'): inked(2)});
-      store.copyCel(key('a'), key('b'), canvasSize: size);
 
-      blank(store);
+      store.copyCel(key('a'), key('b'), canvasSize: size).takeBack();
       await ScratchFile.lettingGo;
 
       expect(store.isCelParked(key('b')), isFalse);
@@ -255,24 +249,13 @@ void main() {
     });
   });
 
-  test('nothing kept, nothing copied — and it answers so', () {
+  test('nothing kept, nothing copied', () {
     final store = BrushFrameStore();
 
-    expect(store.copyCel(key('a'), key('b'), canvasSize: size), isNull);
+    store.copyCel(key('a'), key('b'), canvasSize: size);
+
     expect(store.celHasRenderableContent(key('b')), isFalse);
     expect(store.dirtyCelKeysSinceSave, isEmpty);
-  });
-
-  test('a copy answers the size it is kept at — what an undo empties', () {
-    final store = BrushFrameStore();
-    keepInAFile(store, {key('a'): inked(1)});
-    const bigger = CanvasSize(
-      width: 4 * defaultCelTileSize,
-      height: 4 * defaultCelTileSize,
-    );
-
-    expect(store.copyCel(key('a'), key('b'), canvasSize: size), size);
-    expect(store.copyCel(key('a'), key('c'), canvasSize: bigger), bigger);
   });
 
   // 🗣️Card store-copies-a-kept-cel-without-thawing (저장 → 타임라인/콘티,
@@ -292,7 +275,8 @@ void main() {
       final store = BrushFrameStore()
         ..storeBakedSurface(key('a'), onTheSheet(3));
 
-      expect(store.copyCel(key('a'), key('b')), sheet);
+      store.copyCel(key('a'), key('b'));
+
       expect(
         identical(
           store.hotBakedSurfaceOrNull(key('b')),
@@ -306,7 +290,9 @@ void main() {
       final store = BrushFrameStore();
       keepInAFile(store, {key('a'): onTheSheet(1)});
 
-      expect(store.copyCel(key('a'), key('b')), sheet);
+      store.copyCel(key('a'), key('b'));
+
+      expect(store.holdsAt(key('b'), sheet), isTrue);
       expect(store.hotBakedBytes, 0);
       expect(store.isCelFileBacked(key('b')), isTrue);
       expect(looked(store, 'b'), pixelsOf(inked(1)));
@@ -316,7 +302,9 @@ void main() {
       final store = BrushFrameStore();
       parkCold(store, {key('a'): onTheSheet(2)});
 
-      expect(store.copyCel(key('a'), key('b')), sheet);
+      store.copyCel(key('a'), key('b'));
+
+      expect(store.holdsAt(key('b'), sheet), isTrue);
       expect(store.hotBakedBytes, 0);
       expect(store.isCelCold(key('b')), isTrue);
       expect(looked(store, 'b'), pixelsOf(inked(2)));
@@ -490,7 +478,7 @@ void main() {
     );
     refuseTheRoom();
 
-    expect(store.copyCel(key('a'), key('b'), canvasSize: bigger), bigger);
+    store.copyCel(key('a'), key('b'), canvasSize: bigger);
 
     final copy = store.hotBakedSurfaceOrNull(key('b'))!;
     expect(copy.canvasSize, bigger);

@@ -19,10 +19,12 @@
 // playback rig reaches IN here for the composite cache, so if the caches
 // reached back out for the warmer neither could be built.
 
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../services/cel_layers_laid.dart' show celLayersShown;
 import '../../services/flutter_test_run.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_cache_invalidation.dart';
@@ -31,7 +33,7 @@ import '../../models/conte/conte_ink_keys.dart';
 import '../../models/cut.dart';
 import '../../models/cut_sync_alignment.dart' show syncedSheetInkKey;
 import '../../models/envelope/cut_envelope_ink_keys.dart';
-import '../../models/frame.dart';
+import '../../models/cel_pictures.dart' show celLayersOf;
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -256,11 +258,10 @@ class RenderCaches {
             [key],
       );
 
-  /// The drawable artwork of one layer frame in the active cut; `null` when
-  /// nothing is drawn. This is the production [LayerFrameSurfaceResolver]
-  /// for camera preview/export compositing and the canvas tools (eyedropper
-  /// sample, fill compose). The store's display cache is consumed when
-  /// valid (the editing coordinator donates the session surface on every
+  /// The drawable artwork of one picture of a row's cel in the active cut;
+  /// `null` when nothing is drawn. This is the production
+  /// [PictureSurfaceResolver], for the eyedropper's sample. The store's
+  /// display cache is consumed when valid (the editing coordinator donates the session surface on every
   /// commit/undo/redo); a cold rebuild replays the frame's paint commands
   /// ONCE and stores the result back as the new display cache — repeated
   /// tool taps must not replay the whole stroke history per tap (R11-②③).
@@ -269,19 +270,20 @@ class RenderCaches {
   /// ([ProjectAccess.brushFrameKeyForCut]) — this read built its key by
   /// hand from the SELECTED track, the old name for the active cut's track
   /// (the audit's twentieth family, 2026-09-29).
-  BitmapSurface? brushSurfaceForLayerFrame(Layer layer, Frame frame) =>
+  BitmapSurface? brushSurfaceOf(Layer layer, PictureId picture) =>
       switch (_project.activeCutOrNull) {
         null => null, // Gap state: no cut, no artwork.
-        final cut => celSurfaceIn(cut, layer.id, frame.id),
+        final cut => celSurfaceIn(cut, layer.id, picture),
       };
 
-  /// Cel [cel] of row [row] of [cut] as the store holds it — any cut's.
-  BitmapSurface? celSurfaceIn(Cut cut, LayerId row, FrameId cel) {
+  /// The picture [picture] of row [row] of [cut] as the store holds it —
+  /// any cut's.
+  BitmapSurface? celSurfaceIn(Cut cut, LayerId row, PictureId picture) {
     // R19 P3b: the baked raster is the truth — the resolver is a plain
     // reference read (valid display cache first, else baked). No replay
     // exists anymore.
     return brushFrameStore.currentSurfaceWithoutReplay(
-      _project.keyShownBy(cut, row, cel),
+      _project.brushFrameKeyForCut(cut, row, picture),
       canvasSize: cut.canvasSize,
     );
   }
@@ -291,7 +293,7 @@ class RenderCaches {
   /// "레이어 그림의 바운드에 걸리는게 알기쉬울거같기도하고? 그렇게하자").
   /// Null while the row shows nothing there, or the cel is blank.
   ///
-  /// Memoized on the surface INSTANCE, and that is not an optimisation but
+  /// Kept for the surface INSTANCE, and that is not an optimisation but
   /// the condition of calling it at all: the scan reads every tile of the
   /// cel, and the box is framed from `build`. `BitmapSurface` is immutable
   /// with structural tile sharing, so identity is an exact key — a changed
@@ -316,21 +318,34 @@ class RenderCaches {
     // 2026-10-06: 「셀의 그림이랑 정확히 동일」). ⚠️The transform TOOL's own box
     // frames the drawing alone — it never takes a text (「변형도구로 잡히지도
     // 아무 영향도 없음」) — and does not ask here.
-    final drawn = celSurfaceIn(cut, row, cel);
-    final surface = drawn == null ? null : celSurfaceWithTextsLaid(drawn);
-    if (surface == null) {
-      return null;
-    }
-    if (identical(surface, _layerContentBoundsSurface)) {
-      return _layerContentBoundsCached;
-    }
-    _layerContentBoundsSurface = surface;
-    return _layerContentBoundsCached = bitmapSurfaceContentBounds(surface);
+    //
+    // Of a cel of several layers it is the box round every one that shows.
+    final boxes = [
+      for (final number in celLayersShown(celLayersOf(cut, row, cel)))
+        if (celSurfaceIn(cut, row, PictureId.at(cel, number))
+            case final drawn?)
+          ?_inkBoxOf(celSurfaceWithTextsLaid(drawn)),
+    ];
+    return boxes.isEmpty
+        ? null
+        : boxes.reduce(
+            (a, b) => (
+              left: math.min(a.left, b.left),
+              top: math.min(a.top, b.top),
+              rightExclusive: math.max(a.rightExclusive, b.rightExclusive),
+              bottomExclusive: math.max(a.bottomExclusive, b.bottomExclusive),
+            ),
+          );
   }
 
-  BitmapSurface? _layerContentBoundsSurface;
-  ({int left, int top, int rightExclusive, int bottomExclusive})?
-  _layerContentBoundsCached;
+  static ({int left, int top, int rightExclusive, int bottomExclusive})?
+  _inkBoxOf(BitmapSurface surface) =>
+      (_inkBoxes[surface] ??= (box: bitmapSurfaceContentBounds(surface))).box;
+
+  static final Expando<
+    ({({int left, int top, int rightExclusive, int bottomExclusive})? box})
+  >
+  _inkBoxes = Expando('ink boxes of the pictures');
 
   // --- Playback render cache stack (all non-notifying; see plan R2-R4) -----
 

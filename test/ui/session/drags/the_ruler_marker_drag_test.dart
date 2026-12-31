@@ -22,7 +22,7 @@ void main() {
     ValueNotifier<TimelineDragPreview?> preview,
     List<RulerMarkers> committed,
   })
-  open({int index = 0}) {
+  open({int index = 0, int? grabFrame}) {
     final preview = ValueNotifier<TimelineDragPreview?>(null);
     addTearDown(preview.dispose);
     final committed = <RulerMarkers>[];
@@ -31,6 +31,7 @@ void main() {
         holder: holder,
         before: before,
         index: index,
+        grabFrame: grabFrame ?? before.inOrder[index].start,
         preview: preview,
         commit: committed.add,
       ),
@@ -64,6 +65,23 @@ void main() {
       reason: 'the timeline\'s ruler shows its own (I-169-Q2)',
     );
     expect(rulerMarkersUnder(null, holder, before), before);
+  });
+
+  test('🎯it trades places as the hand comes over the next marker, from the '
+      'frame it went down on', () {
+    List<String> after(int grabFrame, int delta) {
+      final session = open(grabFrame: grabFrame);
+      session.drag.update(delta);
+      session.drag.commit();
+      return [
+        for (final marker in session.committed.single.inOrder) marker.text,
+      ];
+    }
+
+    expect(after(2, 5), ['a', 'b']);
+    expect(after(2, 6), ['b', 'a']);
+    expect(after(3, 4), ['a', 'b']);
+    expect(after(3, 5), ['b', 'a']);
   });
 
   test('every step is planned from where the hand went down', () {

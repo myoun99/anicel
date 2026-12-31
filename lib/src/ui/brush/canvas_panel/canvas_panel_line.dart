@@ -316,7 +316,6 @@ class _CanvasPanelLine implements GradientLine {
               viewport: shown,
               committed: null,
               screenOffset: Offset.zero,
-              marqueeShapes: const [],
               openTrails: _endsOnTheirClocks([
                 ...trails.value,
                 ...gradientTrail.value,

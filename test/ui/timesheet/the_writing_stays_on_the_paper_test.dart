@@ -8,6 +8,7 @@
 // (timesheet-sheet-kind-ink-Q1, 09-27: 「프레임을 따라 옮겨 붙인다」), on a
 // frame-anchored plane of its own; F-252 reversed that.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
 
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
@@ -23,7 +24,6 @@ import 'package:anicel/src/services/brush_stroke_commit_data.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
-import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
 
 const _cutId = CutId('cut');
 

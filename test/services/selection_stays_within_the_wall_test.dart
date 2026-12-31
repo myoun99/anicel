@@ -85,19 +85,56 @@ void main() {
   // ⚠️Off-grid points on purpose: a pixel centre lying EXACTLY on an edge
   // would be decided by rounding in the cut's crossing, which is a fact
   // about floating point and not about the wall.
-  final lasso = CanvasSelectionRegion.shape(
-    CanvasSelectionShape([
-      at(-8.3, 6.2),
-      at(18.6, -7.1),
-      at(47.4, 9.7),
-      at(30.9, 36.3),
-      at(12.2, 18.8),
-      at(4.1, 33.6),
-    ]),
-  );
+  final corners = [
+    at(-8.3, 6.2),
+    at(18.6, -7.1),
+    at(47.4, 9.7),
+    at(30.9, 36.3),
+    at(12.2, 18.8),
+    at(4.1, 33.6),
+  ];
+  final lasso = CanvasSelectionRegion.shape(CanvasSelectionShape(corners));
 
   test('a lasso across the wall keeps what is inside, pixel for pixel', () {
     expectCutAtTheWall(lasso, lasso.clippedTo(wall));
+  });
+
+  test('and it is cut the same whichever point it begins at, either way '
+      'round', () {
+    for (final way in [corners, corners.reversed.toList()]) {
+      for (var first = 0; first < way.length; first += 1) {
+        final begun = CanvasSelectionRegion.shape(
+          CanvasSelectionShape([...way.skip(first), ...way.take(first)]),
+        );
+        expectCutAtTheWall(begun, begun.clippedTo(wall));
+      }
+    }
+  });
+
+  test('asked for as it grows, it is cut at every point as one drawn that '
+      'far', () {
+    for (final way in [corners, corners.reversed.toList()]) {
+      final grown = OutlineAtAWall(wall);
+      for (var length = 1; length <= way.length; length += 1) {
+        grown.add(way[length - 1]);
+        final whole = OutlineAtAWall(wall);
+        way.take(length).forEach(whole.add);
+        expect(grown.wayBack(), whole.wayBack(), reason: '$length points');
+        expect(grown.kept, whole.kept, reason: '$length points');
+      }
+    }
+  });
+
+  test('one that only touches the wall leaves nothing', () {
+    for (final beside in [
+      rect(wall.right, 5, wall.right + 9, 15),
+      rect(wall.left - 9, 5, wall.left, 15),
+      rect(5, wall.top - 9, 15, wall.top),
+      rect(5, wall.bottom, 15, wall.bottom + 9),
+      rect(wall.right, wall.bottom, wall.right + 9, wall.bottom + 9),
+    ]) {
+      expect(beside.clippedTo(wall), isNull, reason: '$beside');
+    }
   });
 
   test('an arch whose crown is past the wall keeps its gap unselected', () {

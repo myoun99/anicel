@@ -21,6 +21,7 @@ import 'timeline_grid_metrics.dart';
 import 'timeline_playhead.dart';
 import 'timeline_row_edges.dart';
 import '../text/app_strings.dart' show AppText;
+import '../widgets/hover_wash.dart' show Wash;
 import '../widgets/tick_layer.dart';
 
 /// Everything of a timeline grid that moves with the frame cursor — the
@@ -472,7 +473,7 @@ class TimelineCursorLayer extends StatelessWidget {
 
   /// The standing wash over [unit] on row [index] — where it stands
   /// ([_unitRect]) and what it wears.
-  TimelineWash _washOn(int index, StandingUnit unit) => (
+  Wash _washOn(int index, StandingUnit unit) => (
     rect: _unitRect(index, unit),
     decoration: timelineStandingWashDecorationAt(
       cellExtent: metrics.frameCellWidth,

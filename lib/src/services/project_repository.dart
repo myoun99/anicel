@@ -6,6 +6,7 @@ import '../models/attached_layer_resolve.dart'
         cutWithReconciledAttachedMirrors,
         cutWithoutAttachedMirrors;
 import '../models/audio_clip.dart';
+import '../models/cel_layers.dart';
 import '../models/se_name_tag.dart';
 import '../models/camera_instruction.dart';
 import '../models/canvas_size.dart';
@@ -59,6 +60,7 @@ import '../models/track.dart' show TrackFx;
 import '../models/track_id.dart';
 import 'project_lookup.dart'
     show attachedMirrorGroupOf, layerAnywhereOrNull, requireMemoBlockAt;
+import 'cels_rows_let_go_of.dart';
 import 'project_tree_editor.dart';
 import '../core/inserted_at.dart';
 import '../core/mapped_or_same.dart';
@@ -118,6 +120,30 @@ class ProjectRepository {
 
   Project? get currentProject => _currentProject;
 
+  /// Every project written here stands by this: what a cel its row let go
+  /// of held is kept ([layersLastHeldIn]), whichever write let go of it.
+  /// ↩️The write of one row alone kept it, and a cel a merge took away came
+  /// back as it was copied (상담 2027-01-01).
+  void _stand(Project project) {
+    if (_currentProject case final before?) {
+      for (final cel in celsRowsLetGoOf(before, project)) {
+        _layersGone[cel.id] = cel.layers;
+      }
+    }
+    _currentProject = project;
+  }
+
+  /// The layers each cel that left its row held last.
+  final Map<FrameId, CelLayers> _layersGone = {};
+
+  /// The layers [cel] held as its row let go of it, where one has — what a
+  /// linked paste brings it back with: its pictures are as they were left,
+  /// and so are the layers that list them (card
+  /// inner-layers-are-proven-from-every-side, 관제 2026-12-31). ↩️The
+  /// board's came back, and a layer put in the cel since the copy was not
+  /// among them: a save let that one's picture go.
+  CelLayers? layersLastHeldIn(FrameId cel) => _layersGone[cel];
+
   bool get hasProject => _currentProject != null;
 
   Project requireProject() {
@@ -152,7 +178,7 @@ class ProjectRepository {
       laidAgainst: _conteStart == null ? const {} : null,
     );
     _settled = pass.settled;
-    _currentProject = pass.project;
+    _stand(pass.project);
   }
 
   void clearProject() {
@@ -206,7 +232,7 @@ class ProjectRepository {
             : projectWithItsSyncsAligned(before, project);
         final pass = _settle(written, memo: _settled, laidAgainst: against);
         _settled = pass.settled;
-        _currentProject = pass.project;
+        _stand(pass.project);
       }
     }
     final laid = _currentProject;
@@ -293,10 +319,12 @@ class ProjectRepository {
   void updateProject(Project Function(Project project) update) {
     final before = requireProject();
     final written = update(before);
-    _currentProject = _normalized(
-      _conteStart == null
-          ? projectWithItsSyncsAligned(before, written)
-          : written,
+    _stand(
+      _normalized(
+        _conteStart == null
+            ? projectWithItsSyncsAligned(before, written)
+            : written,
+      ),
     );
   }
 

@@ -1,19 +1,23 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../../core/set_toggle.dart';
 import '../../models/attached_layer_resolve.dart' show AttachStands;
-import '../../models/frame.dart' show celNumberOrMark;
+import '../../models/cel_layers.dart';
+import '../../models/cel_layers_edited.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart' show LayerRowAddress;
-import '../../services/cut_frame_composite_plan.dart' show exposedCelIdAt;
+import '../../services/cel_layers_laid.dart' show celEyeShutOver;
 import '../brush/transform_tool_options.dart';
 import '../editor_session_manager.dart';
 import '../media/media_pool_chooser.dart' show MediaFileChooser;
+import '../session/cel_layer_verbs.dart' show CelNodeHeld;
 import '../session/tab_rail_wiring.dart';
 import '../text/app_strings.dart' show AppText;
+import '../text/model_vocabulary.dart' show CelLayerNodeWords;
 import '../timeline/held_row_pin.dart';
 import '../timeline/layer_controls_row_facts.dart';
 import '../timeline/layer_label_controls.dart' show layerSectionLabelSlotWidth;
@@ -22,15 +26,17 @@ import '../timeline/layer_row_cel.dart';
 import '../timeline/layer_row_drag.dart';
 import '../timeline/layer_timeline_display_adapter.dart'
     show horizontalLayerDisplayOrder;
+import '../timeline/press_menu.dart' show PanelPressMenus;
+import '../timeline/press_menu_scope.dart';
 import '../timeline/property_lane_model.dart';
 import '../timeline/rail_column_swipe.dart';
 import '../timeline/rail_eyes.dart';
 import '../timeline/rail_stand.dart';
+import '../timeline/row_picture.dart' show RowPictures;
 import '../timeline/row_berths.dart';
 import '../timeline/session_row_drag_hooks.dart';
 import '../timeline/timeline_grid_hooks.dart';
 import '../timeline/timeline_grid_metrics.dart';
-import '../timeline/timeline_row_edges.dart';
 import '../timeline/timeline_row_selection_bands.dart';
 import '../timeline/timeline_row_window_walk.dart';
 import '../timeline/timeline_section_zones.dart';
@@ -38,9 +44,14 @@ import '../timeline/timeline_swipe_columns.dart';
 import '../timeline/timeline_tile_raster_source.dart'
     show timelineSubstrateGeneration;
 import '../timeline/timeline_visible_range.dart';
+import '../timeline/toolbar_panel_context.dart' show TimelineToolbarPanelContext;
+import '../widgets/carry_edge_pan.dart';
 import '../widgets/content_scrollbar.dart';
 import '../widgets/empty_state_text.dart';
+import 'inner_layer_carry.dart';
+import 'inner_layer_hands.dart';
 import 'layer_cel_row.dart';
+import 'layer_panel_lines.dart';
 import 'layers_panel_view.dart';
 
 /// The cut's layers as a panel of their own (유저 2026-12-29, card
@@ -49,9 +60,10 @@ import 'layers_panel_view.dart';
 /// 자리」일 뿐」): the same rows in the same order, their buttons the same
 /// ([TabRailWiring.rows]), each with the cel it stands on beside its name.
 ///
-/// ⛔No layer row of the panel's own. What it adds is under one: a layer's
-/// cels ([LayerCelRow]), where [view] lists them all — the timeline shows
-/// those as frames.
+/// ⛔No layer row of the panel's own. What it adds is under one
+/// ([LayerCelRow]): a layer's cels, where [view] lists them all — the
+/// timeline shows those as frames — and the layers inside a cel, which the
+/// timeline never shows (유저 2026-12-29: 「타임라인에는 안 보인다」).
 ///
 /// A row's property lanes are not opened here: its twirl opens its cels.
 class LayersPanel extends StatefulWidget {
@@ -60,6 +72,7 @@ class LayersPanel extends StatefulWidget {
     required this.session,
     required this.rail,
     required this.view,
+    this.innerPictures,
     this.chooseReferenceFile,
     this.transformOptions,
   });
@@ -67,6 +80,9 @@ class LayersPanel extends StatefulWidget {
   final EditorSessionManager session;
   final TabRailWiring rail;
   final LayersPanelView view;
+
+  /// The rows' pictures of the layer numbered so inside each cel.
+  final RowPictures Function(int number)? innerPictures;
   final MediaFileChooser? chooseReferenceFile;
   final ValueNotifier<TransformToolOptions>? transformOptions;
 
@@ -79,25 +95,6 @@ class LayersPanel extends StatefulWidget {
   @override
   State<LayersPanel> createState() => _LayersPanelState();
 }
-
-/// One line of the panel: the [row]th of the timeline's rows, or, under it,
-/// a cel of it.
-typedef _Line = ({int row, CelFirstShown? cel});
-
-/// What one build lays, read by what turns a pointer into a row between
-/// builds and by the window.
-typedef _Laid = ({
-  List<TimelineDisplayRow> rows,
-  List<_Line> lines,
-
-  /// Where the rows stand along the list — a layer's open cels the ROOM
-  /// after its row, which is no row: nothing dragged, swept or selected
-  /// down the rows counts one ([TimelineRowSlot.room]).
-  TimelineRowEdges rowEdges,
-
-  /// Where every line stands, the cels' too: what the window is cut from.
-  TimelineRowEdges lineEdges,
-});
 
 class _LayersPanelState extends State<LayersPanel> {
   EditorSessionManager get _session => widget.session;
@@ -133,16 +130,15 @@ class _LayersPanelState extends State<LayersPanel> {
     _session.standing.activeLayerListenable,
   ]);
 
-  _Laid _laid = (
-    rows: const [],
-    lines: const [],
-    rowEdges: TimelineRowEdges.uniform(0, 0),
-    lineEdges: TimelineRowEdges.uniform(0, 0),
-  );
+  LayerPanelLaid _laid = layLayerPanel(const [], extent: 0, under: (_) => []);
   double _viewport = 0;
 
   /// What was stood on as the list last turned to it ([_turnToTheStand]).
   ({LayerId? layer, FrameId? cel})? _turnedTo;
+
+  /// The cels whose layers this build listed under their rows, where the
+  /// cels are not ([_list.boxesNow]).
+  List<FrameId> _boxes = const [];
   bool _turnAsked = false;
 
   @override
@@ -172,127 +168,34 @@ class _LayersPanelState extends State<LayersPanel> {
 
   // ── the cels ─────────────────────────────────────────────────────────
 
-  int get _frame => _session.playheadCursors.cutFrame.value;
-
-  /// The cels listed under [layer]'s row: a drawing row's, but an image
-  /// row's single one, which its own row is.
-  List<CelFirstShown> _celsOf(Layer layer) =>
-      widget.view.allCels &&
-          layer.kind.isDrawingCel &&
-          !layer.kind.holdsSingleCel
-      ? celsFirstShownIn(layer)
-      : const [];
-
-  bool _isShut(LayerId layer) =>
-      _session.panelViews.shutCels.value.contains(layer);
+  LayerPanelList get _list => LayerPanelList(_session, widget.view);
 
   void _turnCels(LayerId layer) {
     final shut = _session.panelViews.shutCels;
     setState(() => shut.value = toggledSet(shut.value, layer));
   }
 
-  /// The name [layer]'s block at [frame] writes — none where the row shows
-  /// no cel.
-  String _wordAt(Layer layer, int frame) {
-    if (!layer.kind.isDrawingCel) return '';
-    final cel = _session.frameVerbs.celForLayer(layer, frame);
-    return cel == null ? '' : celNumberOrMark(cel, kind: layer.kind);
-  }
-
-  /// What a layer's row writes after its name: the cel it stands on, where
-  /// the cels are not listed under it.
-  String _wordOfRow(LayerId id) {
-    final layer = _session.layerById(id);
-    return layer == null || _celsOf(layer).isNotEmpty
-        ? ''
-        : _wordAt(layer, _frame);
-  }
-
-  bool _standsOn(LayerId layer, CelFirstShown cel) {
-    final cut = _session.activeCutOrNull;
-    return cut != null &&
-        exposedCelIdAt(cut: cut, layerId: layer, frameIndex: _frame) == cel.cel;
-  }
-
   /// Stands on [cel] of [layer]: the playhead goes to where it first shows,
   /// and stays where it is if it already shows it.
   void _goTo(LayerId layer, CelFirstShown cel) => _session.standOnRow(
     LayerRowAddress(layer),
-    frameIndex: _standsOn(layer, cel) ? null : cel.at,
+    frameIndex: _list.standsOn(layer, cel) ? null : cel.at,
   );
 
   // ── the lines ────────────────────────────────────────────────────────
 
-  _Laid _layLines(List<TimelineDisplayRow> rows, double extent) {
-    final lines = <_Line>[];
-    final slots = <TimelineRowSlot>[];
-    for (var index = 0; index < rows.length; index += 1) {
-      final layer = rows[index].layer;
-      final cels = _isShut(layer.id)
-          ? const <CelFirstShown>[]
-          : _celsOf(layer);
-      lines
-        ..add((row: index, cel: null))
-        ..addAll([
-          for (final cel in widget.view.topDown ? cels : cels.reversed)
-            (row: index, cel: cel),
-        ]);
-      slots.add((
-        extent: extent,
-        room: extent * cels.length,
-        joinsNext: false,
-      ));
-    }
-    return (
-      rows: rows,
-      lines: lines,
-      rowEdges: TimelineRowEdges(slots),
-      lineEdges: TimelineRowEdges.uniform(lines.length, extent),
-    );
-  }
-
-  /// The line stood on — the active layer's cel where it has a line, its
-  /// row where it has none.
-  int _standLine() {
-    final active = _session.activeLayerId;
-    var row = -1;
-    for (var index = 0; index < _laid.lines.length; index += 1) {
-      final line = _laid.lines[index];
-      if (_laid.rows[line.row].layer.id != active) continue;
-      switch (line.cel) {
-        case null:
-          row = index;
-        case final cel when _standsOn(active!, cel):
-          return index;
-        default:
-      }
-    }
-    return row;
-  }
-
   void _stoodElsewhere() {
-    _light(_standLine());
+    _light(_list.standLine(_laid));
     // A run's playhead turns no list: it would never hold still.
     if (_session.playbackRig.playback.isActive) return;
-    if (_standNow() != _turnedTo) _turnToTheStand();
-  }
-
-  /// The layer stood on and the cel it shows there.
-  ({LayerId? layer, FrameId? cel}) _standNow() {
-    final layer = _session.activeLayerId;
-    final cut = _session.activeCutOrNull;
-    return (
-      layer: layer,
-      cel: layer == null || cut == null
-          ? null
-          : exposedCelIdAt(cut: cut, layerId: layer, frameIndex: _frame),
-    );
+    if (!listEquals(_list.boxesNow(_laid), _boxes)) setState(() {});
+    if (_list.standNow() != _turnedTo) _turnToTheStand();
   }
 
   /// Has the list show the line stood on once this frame has laid it: a
   /// cel just drawn has no line before.
   void _turnToTheStand() {
-    _turnedTo = _standNow();
+    _turnedTo = _list.standNow();
     if (_turnAsked) return;
     _turnAsked = true;
     SchedulerBinding.instance
@@ -310,7 +213,7 @@ class _LayersPanelState extends State<LayersPanel> {
   void _showTheStand() {
     _turnAsked = false;
     if (!mounted || !_scroll.hasClients || _viewport <= 0) return;
-    final line = _standLine();
+    final line = _list.standLine(_laid);
     if (line < 0) return;
     final from = _laid.lineEdges.startOf(line);
     final to = _laid.lineEdges.endOf(line);
@@ -382,25 +285,97 @@ class _LayersPanelState extends State<LayersPanel> {
         child: child,
       );
 
-  Widget _celRow(LayerControlsRowGrid grid, Layer layer, CelFirstShown cel) =>
-      LayerCelRow(
-        layer: layer,
-        cel: cel,
-        wordOf: () => _wordAt(layer, cel.at),
-        pictures: grid.hooks.rowPictures,
+  /// The [index]th line, a cel's or of a layer inside one.
+  Widget _celRow(LayerControlsRowGrid grid, int index) {
+    final (:row, cel: shown, :at) = _laid.lines[index];
+    final layer = _laid.rows[row].layer;
+    final cel = shown!;
+    final held = (row: layer.id, cel: cel.cel, at: at);
+    final face = _faceOf(layer, cel, held);
+    final node = face.node;
+    final verbs = _session.celLayers;
+    return LayerCelRow(
+      face: face,
+      look: (
+        pictures: switch (node) {
+          null => grid.hooks.rowPictures,
+          CelLayer(:final number) => widget.innerPictures?.call(number),
+          CelFolder() => null,
+        },
         pictureHeight: widget.view.pictures.height,
         twoLines: widget.view.pictures.twoLines,
+        columns: grid.metrics.railColumns,
+        optionalColumns: grid.hooks.optionalRailColumns,
         moves: _celMoves,
-        standOf: () {
-          final current = _standsOn(layer.id, cel);
-          return (
-            current: current,
-            stood: current && _session.activeLayerId == layer.id,
-          );
+      ),
+      standOf: () => (
+        current: _list.standsOn(layer.id, cel),
+        stood: index < _laid.lines.length && index == _list.standLine(_laid),
+      ),
+      hands: (
+        pick: () {
+          // The layer first: what stands on the cel stands on it.
+          if (node case CelLayer(:final number)) {
+            _session.celLayers.standOn(cel.cel, number);
+          }
+          _goTo(layer.id, cel);
+          _light(_list.standLine(_laid));
         },
-        onPressed: () => _goTo(layer.id, cel),
-        onSettledPress: grid.hooks.onSettledPress,
-      );
+        settled: grid.hooks.onSettledPress,
+        menu: (context, press) =>
+            node != null &&
+            openInnerLayerMenu(
+              context,
+              press,
+              _session,
+              on: (held: held, node: node),
+            ),
+        show: (laid) => verbs.showLaid(held, laid),
+        lay: (laid) => verbs.lay(held, laid),
+      ),
+    );
+  }
+
+  /// What the row of [held], in [cel] of [layer], says.
+  LayerCelFace _faceOf(Layer layer, CelFirstShown cel, CelNodeHeld held) {
+    final layers = layer.frameById(cel.cel)?.layers ?? CelLayers.plain;
+    final node = held.at.isEmpty ? null : layers.nodeAt(held.at);
+    return (
+      layer: layer,
+      cel: cel,
+      at: held.at,
+      node: node,
+      nameOf: () =>
+          node?.labelIn(AppText.strings) ??
+          '${layer.name}${_list.wordAt(layer, cel.at)}',
+      laying: node?.laying ?? layers.laying,
+      hiddenAbove: celEyeShutOver(layers, held.at),
+      passes: node == null && _list.passesAt(layer, cel.at),
+      twirl: _twirlOf(held, node, layers),
+    );
+  }
+
+  /// The twirl of a cel of several layers and of a folder inside one.
+  ({bool open, VoidCallback turn})? _twirlOf(
+    CelNodeHeld held,
+    CelLayerNode? node,
+    CelLayers layers,
+  ) {
+    final shut = _session.panelViews.shutInnerLayers;
+    return switch (node) {
+      CelLayer() => null,
+      CelFolder(:final collapsed) => (
+        open: !collapsed,
+        turn: () => _session.celLayers.turn(held, collapsed: !collapsed),
+      ),
+      null when layers.isPlain => null,
+      null => (
+        open: !shut.value.contains(held.cel),
+        turn: () =>
+            setState(() => shut.value = toggledSet(shut.value, held.cel)),
+      ),
+    };
+  }
 
   /// The lines in the window, each where it stands.
   Widget _windowedLines(LayerControlsRowGrid grid, RowBerthMap berths) =>
@@ -414,6 +389,7 @@ class _LayersPanelState extends State<LayersPanel> {
                     : ValueKey<Object>((
                         _laid.rows[line.row].layer.id,
                         line.cel!.cel,
+                        line.at.join('/'),
                       )),
                 left: 0,
                 right: 0,
@@ -431,7 +407,7 @@ class _LayersPanelState extends State<LayersPanel> {
                       onRowSelectionSpan: grid.hooks.onRowSelectionSpan,
                     ),
                   ),
-                  final cel => _celRow(grid, _laid.rows[line.row].layer, cel),
+                  _ => _celRow(grid, index),
                 },
               ),
         ],
@@ -450,26 +426,36 @@ class _LayersPanelState extends State<LayersPanel> {
     final attach = AttachStands.of(layers);
     final hooks = _hooks(context, attach);
     final rail = timelineRailMetricsIn(context);
-    _laid = _layLines(
-      hooks.displayRows(
-        horizontalLayerDisplayOrder(layers),
-        lanesForLayer: (_) => const [],
-      ),
-      layerRowExtentWith(
+    final rows = hooks.displayRows(
+      horizontalLayerDisplayOrder(layers),
+      lanesForLayer: (_) => const [],
+    );
+    _laid = layLayerPanel(
+      rows,
+      extent: layerRowExtentWith(
         widget.view.pictures.height,
         line: rail.layerRowHeight,
       ),
+      under: (row) => _list.linesUnder(row, rows[row].layer),
     );
-    _light(_standLine());
-    return RailStand<LayerId>(
-      stood: _litRow,
-      child: RailEyes.forLayers(
-        layers,
-        stack: layers,
-        groups: attach.groups,
-        child: LayoutBuilder(
-          builder: (context, constraints) =>
-              _list(hooks, rail, constraints.maxHeight),
+    _boxes = _list.boxesNow(_laid);
+    _light(_list.standLine(_laid));
+    return PressMenuScope(
+      menus: PanelPressMenus.over(
+        context,
+        _session,
+        panel: TimelineToolbarPanelContext(_session),
+      ),
+      child: RailStand<LayerId>(
+        stood: _litRow,
+        child: RailEyes.forLayers(
+          layers,
+          stack: layers,
+          groups: attach.groups,
+          child: LayoutBuilder(
+            builder: (context, constraints) =>
+                _scrolledList(hooks, rail, constraints.maxHeight),
+          ),
         ),
       ),
     );
@@ -484,19 +470,20 @@ class _LayersPanelState extends State<LayersPanel> {
         transformOptions: widget.transformOptions,
         attach: attach,
         under: (
-          has: (layer) => _celsOf(layer).isNotEmpty,
+          has: (layer) =>
+              _list.celsOf(layer).isNotEmpty || _list.boxUnder(layer) != null,
           open: {
             for (final layer in _session.layers)
-              if (!_isShut(layer.id)) layer.id,
+              if (!_list.isShut(layer.id)) layer.id,
           },
-          isOpen: (layer) => !_isShut(layer),
+          isOpen: (layer) => !_list.isShut(layer),
           toggle: _turnCels,
         ),
         // Each row shows its picture on its line.
         bigRows: false,
       ));
 
-  Widget _list(
+  Widget _scrolledList(
     TimelineGridHooks hooks,
     TimelineGridMetrics rail,
     double height,
@@ -528,15 +515,26 @@ class _LayersPanelState extends State<LayersPanel> {
             cel: (
               pictureHeight: widget.view.pictures.height,
               twoLines: widget.view.pictures.twoLines,
-              wordOf: _wordOfRow,
+              wordOf: _list.wordOfRow,
+              passes: _list.rowPasses,
               moves: _celMoves,
             ),
           );
-          return SingleChildScrollView(
-            controller: controller,
-            child: SizedBox(
-              height: _laid.lineEdges.total,
-              child: _berths.counting(_swept(grid, berths, constraints)),
+          return CarryEdgePan(
+            scrolled: controller,
+            child: SingleChildScrollView(
+              controller: controller,
+              child: SizedBox(
+                height: _laid.lineEdges.total,
+                child: _berths.counting(
+                  InnerLayersCarried(
+                    laid: _laid,
+                    namesAt: layerRowPictureSlot(widget.view.pictures.height),
+                    onMoved: _session.celLayers.move,
+                    child: _swept(grid, berths, constraints),
+                  ),
+                ),
+              ),
             ),
           );
         },

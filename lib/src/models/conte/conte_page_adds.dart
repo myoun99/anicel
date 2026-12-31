@@ -13,9 +13,7 @@ typedef ContePageAdds = ({
   List<ContePlacedCutBand> panels,
 });
 
-/// How much of a row a press on the paper is given at the head or at the
-/// foot of a box: a cut's name, its length, a ＋. What lies between two of
-/// them is the box's own.
+/// How much of a row the ＋ at the foot of a cut's box is given.
 const double conteEndShare = 0.3;
 
 /// What each of [pages] adds, by its place in the book.

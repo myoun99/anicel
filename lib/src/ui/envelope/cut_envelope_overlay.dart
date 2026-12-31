@@ -7,13 +7,14 @@ import '../brush/brush_tool_state.dart';
 import '../session/sheet_photo_hold.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet/sheet_ink_layer.dart';
+import '../sheet/sheet_windows.dart';
 import 'cut_envelope_ink.dart';
 
 /// The envelope's ink input layer: one brush canvas per MOUNTED box.
 ///
 /// Mounting is gated ([mountedEnvelopeInkWindows]) because the analog form
 /// has 86 inking boxes and each window costs a session — and a stroke is
-/// the mounted box's it starts in, kept inside it ([sheetInkRegions]).
+/// kept by the mounted boxes it goes over ([sheetInkRegions]).
 /// With the gate the count sits at conte's order of magnitude.
 ///
 /// The gate is applied by the HOST, not here: the ink's screens show what

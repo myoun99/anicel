@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/effect_layouts.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/services/camera_lens_blur_passes.dart';
@@ -22,12 +23,16 @@ void main() {
     double aspect = 1,
     double rotation = 0,
     double fringe = 0,
+    double softness = 0,
+    (double, double, double) colours = (1, 1, 1),
   }) => (
     sides: sides,
     roundness: roundness,
     aspect: aspect,
     rotation: rotation,
     fringe: fringe,
+    softness: softness,
+    colours: colours,
   );
 
   // ↩️Its row sums were passes of their own, pinned here as `row_sum.frag`
@@ -41,6 +46,7 @@ void main() {
     threshold: 1.0,
     saturation: 0.0,
     linear: false,
+    preserves: 0.0,
   );
 
   group('the light', () {
@@ -58,6 +64,7 @@ void main() {
         threshold: 0.8,
         saturation: 0.5,
         linear: false,
+        preserves: 0.25,
       );
       expect(lightOf(passesOf(boosted)), boosted);
     });
@@ -69,6 +76,7 @@ void main() {
         threshold: threshold,
         saturation: 1,
         linear: false,
+        preserves: 1,
       );
       expect(lightOf(passesOf(boost(0, 0))), isNull, reason: 'no gain');
       expect(
@@ -82,6 +90,7 @@ void main() {
         threshold: 1.0,
         saturation: 0.0,
         linear: true,
+        preserves: 0.0,
       );
       expect(lightOf(passesOf(linear)), linear, reason: 'linear light alone');
     });
@@ -133,6 +142,9 @@ void main() {
           'irisAspectRatio': 1.4,
           'irisRotation': 25,
           'irisDiffractionFringe': 200,
+          'irisSoftness': 70,
+          'irisAberration': 40,
+          'irisEdgeColor': 0xFF00FF80,
         });
         expect(
           pass.iris,
@@ -142,6 +154,8 @@ void main() {
             aspect: 1.4,
             rotation: 25 * math.pi / 180,
             fringe: 200,
+            softness: 0.7,
+            colours: (1 - 0.4 * 0.3, 1, 1 - 0.4 * 0.3 * (1 - 128 / 255)),
           ),
           reason: shape.choices[index].id,
         );
@@ -160,9 +174,16 @@ void main() {
           'highlightGain': 40,
           'highlightThreshold': 204,
           'highlightSaturation': 50,
+          'highlightPreserve': 30,
           'useLinearWorkingSpace': 1,
         }).light,
-        (gain: 40.0, threshold: 0.8, saturation: 0.5, linear: true),
+        (
+          gain: 40.0,
+          threshold: 0.8,
+          saturation: 0.5,
+          linear: true,
+          preserves: 0.3,
+        ),
       );
       expect(
         irisOf({
@@ -219,7 +240,25 @@ void main() {
       expect(effect.parameters['blurRadius']!.value, 0);
     });
 
-    test('begins with no highlight, read as stored', () {
+    test('parts the colours by the one its edge is to be, as bright as that '
+        'may be: the most of it as large as the iris', () {
+      (double, double, double) of(int edge, [double aberration = 1]) =>
+          irisColoursOf(aberration: aberration, edge: edge);
+      expect(of(0xFFFF0000), (1, 0.7, 0.7));
+      expect(of(0xFF00FF00), (0.7, 1, 0.7));
+      expect(of(0xFF00FFFF), (0.7, 1, 1));
+      expect(of(0xFFFF00FF), (1, 0.7, 1));
+      expect(of(0xFF003300), of(0xFF00FF00), reason: 'a dark one is as green');
+      expect(of(0xFF406080), (1 - 0.3 * 0.5, 1 - 0.3 * 0.25, 1));
+      expect(of(0xFF00FF00, 0.5), (0.85, 1, 0.85));
+      for (final none in const [0xFFFFFFFF, 0xFF808080, 0xFF000000]) {
+        expect(of(none), (1, 1, 1), reason: none.toRadixString(16));
+      }
+      expect(of(0xFF00FF00, 0), (1, 1, 1));
+    });
+
+    test('begins with no highlight, read as stored, its edge hard and its '
+        'colours together', () {
       final effect = LayerEffect.defaults(
         id: const EffectId('lens'),
         kind: EffectKind.cameraLensBlur,
@@ -230,6 +269,9 @@ void main() {
             'highlightGain',
             'highlightThreshold',
             'highlightSaturation',
+            'highlightPreserve',
+            'irisSoftness',
+            'irisAberration',
             'useLinearWorkingSpace',
           ])
             id: effect.parameters[id]!.value,
@@ -238,8 +280,23 @@ void main() {
           'highlightGain': 0,
           'highlightThreshold': 255,
           'highlightSaturation': 0,
+          'highlightPreserve': 0,
+          'irisSoftness': 0,
+          'irisAberration': 0,
           'useLinearWorkingSpace': 0,
         },
+      );
+      // How strong its rim is and of what colour are told apart: a lamp's
+      // behind what is looked at, once there is one.
+      const kind = EffectKind.cameraLensBlur;
+      final strength = kind.parameterSpec('irisAberration')!;
+      expect((strength.minimum, strength.maximum), (0, 100));
+      expect(kind.parameterSpec('irisEdgeColor')!.defaultValue, 0xFF0080FF);
+      // And stand one under the other, the iris's own.
+      final iris = effectLayoutOf(kind).parts.first.holds;
+      expect(
+        iris.skipWhile((id) => id != 'irisAberration'),
+        ['irisAberration', 'irisEdgeColor'],
       );
     });
   });

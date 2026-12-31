@@ -22,13 +22,19 @@
 // the one down, leaves the straight one by the next place, both ways in one:
 // half its turn, times how far apart they lie squared, 8192 to the pixel,
 // less than 2^20 — or, the first of these WARPED_FOLDED, that nothing is drawn
-// before the next ones: the patch turns over there, or is not near.
+// before the next ones: the patch turns over there, or is not near. Or that is
+// WARPED_BY_PIXEL, where the net lies over itself (`warped/lapped.rs`), and the
+// word after it how far on from its block's first place the pixels before the
+// next ones begin, row after row and six i32s each: where one is drawn from,
+// and the ways from there to the pixel beside it and to the one under it, 8192
+// to the pixel — or WARPED_FOLDED, that nothing is drawn on it.
 //
 // Needs round.wgsl before it.
 
 const WARPED_BLOCK: u32 = 6u;
 const WARPED_NOTHING: u32 = 0xffffffffu;
 const WARPED_FOLDED: u32 = 0x80000000u;
+const WARPED_BY_PIXEL: u32 = 0x80000001u;
 // How much finer than a place the sums between two of them count.
 const WARPED_FINER: u32 = 3u;
 // How many of the paper's pixels one may be wide for one place to stand for
@@ -68,14 +74,11 @@ struct WarpedPlace {
   drawn: bool,
 }
 
-// Where the pixel `own` of a block is drawn from, by its places from `first`
-// on, 2^`bits` apart: between the four round it, and off that as the first of
-// them turns.
-fn warped_place(own: vec2<u32>, first: u32, bits: u32) -> WarpedPlace {
-  let cell = own >> vec2<u32>(bits);
+// Where the pixel `own` of a block is drawn from, by its places 2^`bits`
+// apart, `row` words from one of them to the one under it: between the four
+// round it, the first of them at `upper`, and off that as that one turns.
+fn warped_place(own: vec2<u32>, upper: u32, row: u32, bits: u32) -> WarpedPlace {
   let part = vec2<i32>(own & vec2<u32>((1u << bits) - 1u));
-  let row = 6u * ((1u << (WARPED_BLOCK - bits)) + 1u);
-  let upper = first + cell.y * row + 6u * cell.x;
   let under = upper + row;
   let finer = vec2<u32>(WARPED_FINER);
   let begins = warped_pair(upper) << finer;
@@ -97,6 +100,19 @@ fn warped_place(own: vec2<u32>, first: u32, bits: u32) -> WarpedPlace {
     warped_way(across, bits),
     warped_way(down, bits),
     table_word(upper + 2u) != WARPED_FOLDED,
+  );
+}
+
+// Where the pixel `own` of a block is drawn from, by those of its cell alone,
+// 2^`bits` a side from `first` on.
+fn warped_alone(own: vec2<u32>, first: u32, bits: u32) -> WarpedPlace {
+  let part = own & vec2<u32>((1u << bits) - 1u);
+  let at = first + 6u * ((part.y << bits) + part.x);
+  return WarpedPlace(
+    warped_pair(at),
+    warped_pair(at + 2u),
+    warped_pair(at + 4u),
+    table_word(at + 2u) != WARPED_FOLDED,
   );
 }
 
@@ -144,7 +160,16 @@ fn warped_at(at: vec2<i32>) -> vec4<u32> {
     return vec4<u32>(0u);
   }
   let own = vec2<u32>(at & vec2<i32>((1i << WARPED_BLOCK) - 1));
-  let place = warped_place(own, table_word(head), bits);
+  let cell = own >> vec2<u32>(bits);
+  let row = 6u * ((1u << (WARPED_BLOCK - bits)) + 1u);
+  let known = table_word(head);
+  let upper = known + cell.y * row + 6u * cell.x;
+  var place: WarpedPlace;
+  if (table_word(upper + 2u) == WARPED_BY_PIXEL) {
+    place = warped_alone(own, known + table_word(upper + 3u), bits);
+  } else {
+    place = warped_place(own, upper, row, bits);
+  }
   if (!place.drawn) {
     return vec4<u32>(0u);
   }

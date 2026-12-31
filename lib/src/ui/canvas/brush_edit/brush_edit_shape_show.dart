@@ -283,7 +283,7 @@ class _BrushEditShapeShow implements ShapeShow {
       _state._stroke.clearStrokeInputState();
       _state._overlay.resetOverlay();
       // Native tiles back to the engine (R21).
-      _state._liveRasterizer?.clear();
+      _state._onTheCel.rasterizer?.clear();
     }
   }
 
@@ -522,7 +522,7 @@ class _BrushEditShapeShow implements ShapeShow {
       // An overlay that pictures as it shows stages nothing: [_putUp] does
       // it all at once.
       laying.staged = overlay.stageRegion(
-        source: _state._liveRasterizer!,
+        source: _state._onTheCel.rasterizer!,
         coords: coords,
       );
     }
@@ -536,7 +536,10 @@ class _BrushEditShapeShow implements ShapeShow {
     if (from == laying.made.length) {
       return;
     }
-    final region = _state._liveRasterizer!.blendFrom(laying.made, from: from);
+    final region = _state._onTheCel.rasterizer!.blendFrom(
+      laying.made,
+      from: from,
+    );
     laying.piled = laying.made.length;
     if (region != null) {
       laying.touched = laying.touched?.union(region) ?? region;
@@ -550,7 +553,10 @@ class _BrushEditShapeShow implements ShapeShow {
       ..showStaged(laying.made, ground: [...?laying.ground?.tiles.values]);
     final touched = laying.touched;
     if (!laying.staged && touched != null) {
-      overlay.updateRegion(source: _state._liveRasterizer!, region: touched);
+      overlay.updateRegion(
+        source: _state._onTheCel.rasterizer!,
+        region: touched,
+      );
     }
     _rasterHolds = laying;
   }

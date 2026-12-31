@@ -6,16 +6,17 @@ import 'package:flutter/material.dart';
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_viewport.dart';
-import '../../services/canvas_selection.dart';
+import '../../models/guide_transform.dart';
 import '../../services/canvas_selection_region.dart';
-import '../../services/guide_geometry.dart' show GuideTransform;
 import '../../services/viewport_transform_matrix.dart';
 import '../dashed_path.dart';
 import '../theme/app_theme.dart';
 import '../repaint_props.dart';
 import '../timeline/memo_token.dart';
+import 'ants_strip.dart';
 import 'box_chrome.dart';
 import 'canvas_viewport_offset.dart';
+import 'outline_in_hand.dart';
 
 /// The committed selection a painter's ants go round — [shape], none while
 /// there is none — and what says whose ants are up ([told]).
@@ -324,7 +325,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     required this.committed,
     this.startShape,
     required this.screenOffset,
-    required this.marqueeShapes,
+    this.outlines = const [],
     required this.openTrails,
     this.trailCarries = const [],
     this.closeTarget,
@@ -377,14 +378,14 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   final CanvasSelectionRegion? startShape;
   final Offset screenOffset;
 
-  /// The polygon being dragged right now (not yet folded into the region),
+  /// The outline being drawn right now (not yet folded into the region),
   /// with every copy a symmetry guide is making of it.
   ///
   /// A list because the preview has to show what will LAND: a mirrored drag
   /// commits every copy, so a preview that traced only the pointer's own
   /// rectangle would be a promise the commit breaks. Empty while no outline
   /// is being dragged.
-  final List<CanvasSelectionShape> marqueeShapes;
+  final List<OutlineInHand> outlines;
 
   /// Outlines still being drawn and not yet closable: the lasso's raw
   /// trail or a line's two ends, or a polygon's vertices with the rubber
@@ -565,26 +566,8 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
       // which keep `pathIn`.
       _paintCommitted(canvas, up, phase);
     }
-    if (marqueeShapes.isNotEmpty) {
-      // Copies UNION, the same way the committed fold does — two copies
-      // that overlap trace one outline, not two crossing ones.
-      var path = Path()
-        ..fillType = PathFillType.evenOdd
-        ..addPolygon([
-          for (final point in marqueeShapes.first.points) _map(point),
-        ], true);
-      for (final marquee in marqueeShapes.skip(1)) {
-        path = Path.combine(
-          PathOperation.union,
-          path,
-          Path()
-            ..fillType = PathFillType.evenOdd
-            ..addPolygon([
-              for (final point in marquee.points) _map(point),
-            ], true),
-        );
-      }
-      _paintAnts(canvas, path, phase);
+    if (outlines.isNotEmpty) {
+      _paintOutlines(canvas, size, phase);
     } else {
       // Not closable yet: show the outline as far as it has been drawn,
       // plus the segment the next tap would lay (TS6). With one vertex the
@@ -595,18 +578,14 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
         if (trail.isEmpty) {
           continue;
         }
-        final band = bandEndOf(i);
-        final path = Path()..moveTo(_map(trail.first).dx, _map(trail.first).dy);
-        for (final point in trail.skip(1)) {
-          final mapped = _map(point);
-          path.lineTo(mapped.dx, mapped.dy);
-        }
-        if (band != null) {
-          path.lineTo(band.dx, band.dy);
-        }
-        if (trail.length >= 2 || band != null) {
-          _paintAnts(canvas, path, phase);
-        }
+        AntsStrip(trail).paint(
+          canvas,
+          length: trail.length,
+          on: [?bandEndOf(i)],
+          closed: false,
+          view: viewport,
+          phase: phase,
+        );
       }
     }
 
@@ -639,25 +618,28 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     }
   }
 
-  /// White under-stroke + phase-offset dashes in [antsColour]. The white
-  /// underneath is what keeps the black readable on dark artwork, and the
-  /// black is what keeps the white readable on light — 「흰색바탕에 검정
-  /// 개미가 지나가도록」 is the pair, not the dash alone.
+  /// The ants of [outlines]. Copies UNION, the same way the committed fold
+  /// does — two copies that overlap trace one outline, not two crossing
+  /// ones: what of one lies inside another is not of the outline they
+  /// make. So each is laid twice as wide and the insides of all of them are
+  /// taken out, which leaves the outer half of what no copy covers.
   ///
-  /// ★THIS is 「이 공통 ui」. Every marching outline in the app is painted
-  /// here already (R28-S pulled it out of the selection layer so the same
-  /// ants show under every tool), so 「앞으로 개미행렬은 이 공통 ui를 사용」
-  /// is a rule about where the NEXT one goes rather than a change here.
-  ///
-  /// The pair itself is drawn in one place ([paintDashedOutline]) — a
-  /// dashed line that stands still is the same pair with no phase.
-  void _paintAnts(Canvas canvas, Path path, double phase) =>
-      paintDashedOutline(
-        canvas,
-        path,
-        color: antsColour,
-        dashes: antsDashes.marchedBy(phase),
-      );
+  /// ↩️The union was made as a path (`Path.combine`) at every frame.
+  void _paintOutlines(Canvas canvas, Size size, double phase) {
+    if (outlines case [final alone]) {
+      alone.paint(canvas, view: viewport, phase: phase);
+      return;
+    }
+    canvas.saveLayer(Offset.zero & size, Paint());
+    for (final outline in outlines) {
+      outline.paint(canvas, view: viewport, phase: phase, width: 2);
+    }
+    final out = Paint()..blendMode = BlendMode.clear;
+    for (final outline in outlines) {
+      canvas.drawPath(outline.inside(viewport), out);
+    }
+    canvas.restore();
+  }
 
   @override
   Object get props => (
@@ -666,7 +648,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     ByIdentity(committed?.told),
     startShape,
     screenOffset,
-    ByList(marqueeShapes),
+    ByList(outlines),
     // A live trail is a fresh list per pointer sample, and each is compared
     // by identity for that reason — as a `List`'s own `==` already was.
     ByList([for (final trail in openTrails) ByIdentity(trail)]),

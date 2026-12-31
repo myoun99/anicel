@@ -74,9 +74,9 @@ void main() {
     expect(read.imported, FilePicture);
     expect(read.viewed, ImageViewerDocument);
     expect(read.viewedFromBytes, ImageViewerDocument);
-    // The viewer's first frame from a file and from a project, and the
-    // brush tip's.
-    expect(framesAsked, 3);
+    // The viewer's as it opens and the page it shows, from a file and from a
+    // project, and the brush tip's.
+    expect(framesAsked, 5);
     expect(read.importedRgba, picture.pixels);
     expect(read.viewedRgba, picture.pixels);
     expect(read.viewedFromBytesRgba, picture.pixels);

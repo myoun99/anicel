@@ -161,6 +161,7 @@ const _unreachableInDefaultLayout = <String, String>{
   // reached by adding it from the panels menu, which is a different verb
   // from the one this sweep drives.
   EditorWorkspace.toolsTabId: 'no group in the default layout hosts it',
+  EditorWorkspace.layersTabId: 'it stands in the list of panels alone',
 };
 
 /// Named surfaces that MUST be baking while their tab is active.

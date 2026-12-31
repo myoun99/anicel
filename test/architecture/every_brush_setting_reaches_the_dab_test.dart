@@ -72,10 +72,11 @@ void main() {
       reason: 'fixture premise: the two models really do share fields',
     );
 
-    // Where a dab is built for the SCREEN. Both are UI, and both are the
-    // reason this is a source scan: one is private to a widget state.
+    // Where a dab is built for the SCREEN: the pen's, for the canvas and
+    // the sheets alike, and the settings' preview, which is private to its
+    // cache — the reason this is a source scan.
     const builders = [
-      'lib/src/ui/canvas/interactive_brush_edit_canvas_view.dart',
+      'lib/src/services/brush_stroke_dabs.dart',
       'lib/src/ui/brush/brush_stroke_preview_cache.dart',
     ];
 

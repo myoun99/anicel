@@ -6,12 +6,13 @@ import 'package:gpu_engine/gpu_engine.dart'
 import '../../core/on_a_worker.dart';
 import '../../models/export_format_selection.dart' show defaultExportPngLevel;
 import '../../services/media/png_writing.dart';
+import '../../services/pdf/pdf_pressed_image.dart' show PressedPicture;
 import 'png_srgb.dart';
 
 /// What a still file's writer takes of a frame on the engine — turned
 /// there into the bytes it writes and read back once (gpu-export-path ①):
 /// the frame's colour straight where the file keeps alpha ([straightOf]),
-/// laid over a ground where it does not ([rgbOverGroundOf]), and a PNG's
+/// laid over a ground where it does not ([overGroundOf]), and a PNG's
 /// rows under their filters ([rgbaPngOf], [rgbPngOf]).
 ///
 /// [frame] stays its maker's: nothing here frees it. Each is asked of the
@@ -24,12 +25,6 @@ import 'png_srgb.dart';
 /// the engine's passes keep (`over_ground.wgsl`, `png.wgsl`).
 Future<Uint8List> straightOf(GpuShown frame) =>
     frame.export.straight(frame, frame.width, frame.height).take();
-
-/// [frame] laid over [groundArgb] — a `Color`'s, A<<24|R<<16|G<<8|B, its
-/// alpha unread — three bytes a pixel, red first, row after row with
-/// nothing between.
-Future<Uint8List> rgbOverGroundOf(GpuShown frame, int groundArgb) =>
-    overGroundOf(frame, groundArgb).take();
 
 /// What is left of a frame's file once all it needs of the frame has been
 /// asked of the engine: its bytes, read and pressed, or null to write none.
@@ -126,16 +121,42 @@ Future<StillPress> rgbPngOf(
   GpuShown frame,
   int groundArgb, {
   int level = defaultExportPngLevel,
-}) async {
+}) async => _rgbPressed(
+  frame,
+  groundArgb,
+  (filtered, pixels, size) =>
+      _smallerPngOf(filtered, pixels, size, level: level),
+);
+
+/// [frame] over [groundArgb] as a PDF's page keeps it: the rows [rgbPngOf]
+/// deflates into its PNG, no alpha at all. Answers once [frame] is needed no
+/// more, as [StillPress] does.
+Future<Future<PressedPicture> Function()> rgbRowsOf(
+  GpuShown frame,
+  int groundArgb,
+) async => _rgbPressed(frame, groundArgb, _smallerPictureOf);
+
+/// What [press] makes, in an isolate of its own, of [frame] over
+/// [groundArgb]: its rows under the filters the engine picks, and as they
+/// are.
+Future<T> Function() _rgbPressed<T>(
+  GpuShown frame,
+  int groundArgb,
+  T Function() Function(
+    GpuMapped filtered,
+    GpuMapped pixels,
+    (int, int) size,
+  )
+  press,
+) {
   final size = (frame.width, frame.height);
   final rgb = overGroundOf(frame, groundArgb);
   final filtered = frame.export.pngOf(rgb, size.$1, size.$2, pixelBytes: 3);
   return () async {
     try {
       return await filtered.lent(
-        (rows) async => onAnIsolateOfItsOwn(
-          _smallerPngOf(rows, await rgb.mapped(), size, level: level),
-        ),
+        (rows) async =>
+            onAnIsolateOfItsOwn(press(rows, await rgb.mapped(), size)),
       );
     } finally {
       rgb.free();
@@ -143,8 +164,7 @@ Future<StillPress> rgbPngOf(
   };
 }
 
-/// The smaller of [filtered] and [pixels], the same rows of a picture of
-/// [size] under their filters and as they are, as a PNG of three channels.
+/// [_smallerRows] as a PNG of three channels.
 ///
 /// ⚠️Made out here, as [_pngOf] is.
 Uint8List Function() _smallerPngOf(
@@ -153,30 +173,76 @@ Uint8List Function() _smallerPngOf(
   (int, int) size, {
   required int level,
 }) =>
-    () {
-      final (width, height) = size;
-      final underFilters = pngDeflated(
-        filtered.copyPngRows(width, height, 3),
-        level: level,
-      );
-      final asTheyAre = pngDeflated(
-        pngUnfiltered(pixels.copy(), width * 3),
-        level: level,
-      );
-      return tagPngAsSrgb(
-        encodeStillPng(
-          width: width,
-          height: height,
-          colourType: pngRgb,
-          imageData: underFilters.length <= asTheyAre.length
-              ? underFilters
-              : asTheyAre,
-        ),
-      );
-    };
+    () => tagPngAsSrgb(
+      encodeStillPng(
+        width: size.$1,
+        height: size.$2,
+        colourType: pngRgb,
+        imageData: _smallerRows(filtered, pixels, size, level: level),
+      ),
+    );
 
-/// [frame] over [groundArgb] ([rgbOverGroundOf]), on the GPU: the ground
-/// is the engine's colour of it, red its low byte.
+/// [_smallerRows] as a PDF's page keeps them.
+///
+/// ⚠️Made out here, as [_pngOf] is.
+PressedPicture Function() _smallerPictureOf(
+  GpuMapped filtered,
+  GpuMapped pixels,
+  (int, int) size,
+) =>
+    () => PressedPicture(
+      width: size.$1,
+      height: size.$2,
+      colour: _smallerRows(
+        filtered,
+        pixels,
+        size,
+        level: defaultExportPngLevel,
+      ),
+    );
+
+/// The smaller of [filtered] and [pixels], the same rows of a picture of
+/// [size] and three bytes a pixel under their filters and as they are,
+/// deflated.
+Uint8List _smallerRows(
+  GpuMapped filtered,
+  GpuMapped pixels,
+  (int, int) size, {
+  required int level,
+}) {
+  final (width, height) = size;
+  final underFilters = pngDeflated(
+    filtered.copyPngRows(width, height, 3),
+    level: level,
+  );
+  final asTheyAre = pngDeflated(
+    pngUnfiltered(pixels.copy(), width * 3),
+    level: level,
+  );
+  return underFilters.length <= asTheyAre.length ? underFilters : asTheyAre;
+}
+
+/// [frame] as a PDF's page keeps one that lets it through: its colour
+/// straight ([straightOf]), and its alpha apart
+/// ([PressedPicture.ofStraight]). Answers once [frame] is needed no more, as
+/// [StillPress] does.
+Future<Future<PressedPicture> Function()> straightRowsOf(
+  GpuShown frame,
+) async {
+  final size = (frame.width, frame.height);
+  final straight = frame.export.straight(frame, size.$1, size.$2);
+  return () => straight.lent(
+    (rows) => onAnIsolateOfItsOwn(_pressedStraight(rows, size)),
+  );
+}
+
+/// ⚠️Made out here, as [_pngOf] is.
+PressedPicture Function() _pressedStraight(GpuMapped rows, (int, int) size) =>
+    () => PressedPicture.ofStraight(rows.copy(), size.$1, size.$2);
+
+/// [frame] laid over [groundArgb] — a `Color`'s, A<<24|R<<16|G<<8|B, its
+/// alpha unread — on the GPU: three bytes a pixel, red first, row after row
+/// with nothing between.
 GpuReadout overGroundOf(GpuShown frame, int groundArgb) =>
     frame.export.overGround(
       frame,

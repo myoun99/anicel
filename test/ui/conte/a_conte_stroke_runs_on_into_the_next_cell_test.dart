@@ -39,16 +39,15 @@ import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 
-/// 🗣️H49 (유저 2026-09-30): 「그냥 선 시작한곳에따라 칸 나누자. 픽쳐칸에서
-/// 그리기시작하면 해당 레이어? 칸에서만 작동하도록. 밖으로 나가면 해당
-/// 캔버스의 카메라 밖 영역에 그리긴 하게 … 일반칸은 일반칸내에서만 지정된
-/// 범위 안에서만 그려지도록」.
+/// 🗣️F-756 (유저 2026-12-30): 「그냥 한 스트로크에서 다른칸. 더 넘어서
+/// 그림칸까지 이어지게하고싶음. 그림칸에서 시작한 스트로크라도 내용이나
+/// 대사쪽으로 한 스트로크로 쓸수있게. 물론 언두한번에 돌아가고」. ↩️From
+/// 09-30 a stroke was the cell's it started in (H49).
 ///
-/// A stroke on the conte is the cell's it starts in: a picture's goes on
-/// into its cut's canvas wherever the pen goes, and a band's stays in the
-/// band — right up to a picture's edge, at every zoom, with no device pixel
-/// between the two (F-216, 유저 2026-09-28: 「칸 사이에 흰 빈공간이 존재.
-/// 줌 배율에 따라 사라지거나 생기거나 함」).
+/// A stroke on the conte goes on from cell to cell, a picture's and a
+/// band's alike, as wide on the paper all the way — and no device pixel
+/// stands empty where the two meet, at any zoom (F-216, 유저 2026-09-28:
+/// 「칸 사이에 흰 빈공간이 존재. 줌 배율에 따라 사라지거나 생기거나 함」).
 void main() {
   const canvas = CanvasSize(width: 640, height: 360);
   const boundary = ValueKey<String>('screen');
@@ -251,12 +250,13 @@ void main() {
   }
 
   for (final zoom in const [0.83, 1.37]) {
-    testWidgets('at ${(zoom * 100).round()}%, a stroke started in a picture '
-        'is the picture\'s: down through the silhouette into the next cell, '
-        'nothing of it shows outside the picture', (tester) async {
+    testWidgets('🎯at ${(zoom * 100).round()}%, a stroke started in a picture '
+        'goes on down through the silhouette into the next picture, and ONE '
+        'undo takes it from all of them', (tester) async {
       tester.view.devicePixelRatio = 1.25;
       addTearDown(tester.view.resetDevicePixelRatio);
-      await pumpPanel(tester, zoom: zoom, size: 24);
+      final session = await pumpPanel(tester, zoom: zoom, size: 24);
+      final steps = session.historyManager.undoCount;
       final page = (tester.widget<CustomPaint>(conteBodyForm()).painter!
               as ContePagePainter)
           .page;
@@ -270,28 +270,85 @@ void main() {
         onScreen(tester, lower.center + const Offset(0, 30)),
       );
 
-      final shot = await shoot(tester);
-      final between = Offset(upper.center.dx, (upper.bottom + lower.top) / 2);
-      expect(
-        _isInk(shot.pixelAt(onScreen(tester, upper.center))),
-        isTrue,
-        reason: 'fixture: the picture shows it',
+      final walk = (await shoot(tester)).walk(
+        onScreen(tester, upper.center),
+        onScreen(tester, lower.center),
       );
       expect(
-        _isInk(shot.pixelAt(onScreen(tester, between))),
-        isFalse,
-        reason: 'the black between the pictures is the band\'s, which took '
-            'none of it',
+        walk.where((pixel) => !_isInk(pixel)),
+        isEmpty,
+        reason: 'one line, over the black between the pictures too',
       );
-      expect(
-        _isInk(shot.pixelAt(onScreen(tester, lower.center))),
-        isFalse,
-        reason: 'nor the next picture',
-      );
+
+      expect(session.historyManager.undoCount, steps + 1);
+      session.historyManager.undo();
+      await _settle(tester);
+      final undone = await shoot(tester);
+      for (final at in [
+        upper.center,
+        Offset(upper.center.dx, (upper.bottom + lower.top) / 2),
+        lower.center,
+      ]) {
+        expect(_isInk(undone.pixelAt(onScreen(tester, at))), isFalse);
+      }
     });
 
-    testWidgets('at ${(zoom * 100).round()}%, a stroke started in a cell\'s '
-        'band stays in that band: the next cell\'s keeps none of it', (
+    for (final fromPicture in [true, false]) {
+      testWidgets('🎯at ${(zoom * 100).round()}%, one line from '
+          '${fromPicture ? 'a picture into its words' : 'the words into '
+              'their picture'} is each cel\'s own width, one line with no '
+          'gap between', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1.25;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await pumpPanel(tester, zoom: zoom, size: fromPicture ? 40 : 24);
+        final page = (tester.widget<CustomPaint>(conteBodyForm()).painter!
+                as ContePagePainter)
+            .page;
+        final slot = contePictureSlot(page.cells[0], page.metrics);
+        final y = slot.center.dy;
+        final inPicture = Offset(slot.right - 60, y);
+        final inWords = Offset(slot.right + 60, y);
+        await draw(
+          tester,
+          onScreen(tester, fromPicture ? inPicture : inWords),
+          onScreen(tester, fromPicture ? inWords : inPicture),
+        );
+
+        final shot = await shoot(tester);
+        int wideAt(Offset paper) => shot
+            .walk(
+              onScreen(tester, paper - const Offset(0, 40)),
+              onScreen(tester, paper + const Offset(0, 40)),
+            )
+            .where(_isInk)
+            .length;
+        // 🗣️「칸마다 제 굵기로」 (유저 2026-12-30): the camera's 640 pixels
+        // are the picture's width, the words' stand at the paper's own scale
+        // ([ConteSheetMetrics.paperScale]).
+        final picture = wideAt(Offset(slot.right - 30, y));
+        final words = wideAt(Offset(slot.right + 30, y));
+        expect(picture, greaterThan(4), reason: 'fixture: it shows');
+        expect(picture, closeTo(
+            words * page.metrics.paperScale * slot.width / canvas.width,
+            3,
+          ));
+        expect(
+          shot
+              // Short of the stroke's own two ends, which are the brush's.
+              .walk(
+                onScreen(tester, inPicture + const Offset(12, 0)),
+                onScreen(tester, inWords - const Offset(12, 0)),
+              )
+              .where((pixel) => !_isInk(pixel)),
+          isEmpty,
+        );
+      });
+    }
+
+    testWidgets('🎯at ${(zoom * 100).round()}%, a stroke started in a cell\'s '
+        'band goes on down the next cell\'s', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1.25;
@@ -307,19 +364,17 @@ void main() {
       await draw(
         tester,
         onScreen(tester, Offset(x, upper.center.dy)),
-        onScreen(tester, Offset(x, lower.center.dy)),
+        onScreen(tester, Offset(x, lower.center.dy + 30)),
       );
 
-      final shot = await shoot(tester);
-      expect(
-        _isInk(shot.pixelAt(onScreen(tester, Offset(x, upper.center.dy)))),
-        isTrue,
-        reason: 'fixture: the band shows it',
+      final walk = (await shoot(tester)).walk(
+        onScreen(tester, Offset(x, upper.center.dy)),
+        onScreen(tester, Offset(x, lower.center.dy)),
       );
       expect(
-        _isInk(shot.pixelAt(onScreen(tester, Offset(x, lower.center.dy)))),
-        isFalse,
-        reason: 'the next cell\'s band took none of it',
+        walk.where((pixel) => !_isInk(pixel)),
+        isEmpty,
+        reason: 'the next cell\'s band has its piece, with no gap between',
       );
     });
   }
@@ -373,12 +428,10 @@ void main() {
 
   // A camera that sees past the canvas: its frame shows the pasteboard, and
   // the picture is cropped at the canvas (「페이스트보드는 포함 안 시킴」). A
-  // stroke started on the canvas is the picture's all the way — past the
-  // canvas's edge it goes on into the cel, cropped from view like the rest
-  // of the pasteboard, and the band under the frame takes none of it.
+  // stroke out of the canvas goes on in the band under the frame there.
   for (final zoom in const [0.83, 1.37]) {
-    testWidgets('at ${(zoom * 100).round()}%, a stroke out of the canvas into '
-        'the pasteboard its picture shows stays the picture\'s', (
+    testWidgets('at ${(zoom * 100).round()}%, a stroke out of the canvas goes '
+        'on over the pasteboard its picture shows, and on into the words', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1.25;
@@ -418,9 +471,8 @@ void main() {
       final pasteboard = Offset((canvasRight + slot.right) / 2, slot.center.dy);
       expect(
         _isInk(shot.pixelAt(onScreen(tester, pasteboard))),
-        isFalse,
-        reason: 'the pasteboard the frame shows is cropped, and the band '
-            'under it took none of the stroke',
+        isTrue,
+        reason: 'the band under the frame has it there',
       );
       expect(
         _isInk(
@@ -428,8 +480,8 @@ void main() {
             onScreen(tester, Offset(slot.right + 40, slot.center.dy)),
           ),
         ),
-        isFalse,
-        reason: 'nor the words beside the picture',
+        isTrue,
+        reason: 'and the words beside the picture',
       );
     });
   }

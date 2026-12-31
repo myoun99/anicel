@@ -19,8 +19,11 @@ import 'package:anicel/src/services/bitmap_tile_rgba.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_ink.dart';
+import 'package:anicel/src/ui/playback/frame_picture_view.dart'
+    show LiveCelScreen;
 import 'package:anicel/src/ui/sheet/sheet_ink_controller.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 
@@ -188,5 +191,50 @@ void main() {
         reason: '$path must inherit the surface, not carry a copy',
       );
     }
+  });
+
+  testWidgets('a window whose cel is another is drawn as that one, though '
+      'the two are of one surface', (tester) async {
+    final strokes = SheetInkStrokes();
+    addTearDown(strokes.dispose);
+    final surface = freshSurface(red);
+    Future<void> shows(BrushFrameKey key) => tester.pumpWidget(
+      onAScreen(
+        screen,
+        size: const Size(16, 16),
+        under: const Color(0xFF000000),
+        view: SheetInkScreens(
+          windows: [
+            SheetInkWindow(
+              id: 'window',
+              key: key,
+              placement: const SheetInkPlacement(
+                window: Rect.fromLTWH(0, 0, 16, 16),
+                scale: 1,
+              ),
+            ),
+          ],
+          keyPrefix: 'sheet',
+          views: (live: CanvasViewport(), shown: CanvasViewport()),
+          surfaceOf: (_) => surface,
+          strokes: strokes,
+          inkChanges: const AlwaysStoppedAnimation(0),
+        ),
+      ),
+    );
+    Object? drawnAs() => tester
+        .widget<LiveCelScreen>(find.byType(LiveCelScreen))
+        .painter
+        .lineage;
+
+    final (first, second) = (
+      conteInkRowKey(const CutId('c1'), 'ink-1'),
+      conteInkRowKey(const CutId('c1'), 'ink-2'),
+    );
+    expect(first.cel, isNot(second.cel), reason: '⛔premise');
+    await shows(first);
+    expect(drawnAs(), first.cel);
+    await shows(second);
+    expect(drawnAs(), second.cel);
   });
 }

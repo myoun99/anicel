@@ -4,7 +4,8 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/ui/panel_picture_paint.dart' show panelBandHeight;
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_hover.dart'
-    show TimelineHoverWash, TimelineWash;
+    show TimelineHoverWash;
+import 'package:anicel/src/ui/widgets/hover_wash.dart' show Wash;
 
 /// The cut row's blocks are PAINTED, so tests read them off the painter's
 /// probe instead of hunting for a widget key per cut.
@@ -104,7 +105,7 @@ Rect cutBlockScreenRect(WidgetTester tester, String cutId, {String? trackId}) {
 /// The hover's wash where the pointer stands, in SCREEN coordinates — a
 /// V row's cut's over its band ground ([StoryboardCutBandWash]), any other
 /// unit's over its box — or null where it shows none.
-TimelineWash? hoverWashOnScreen(WidgetTester tester) {
+Wash? hoverWashOnScreen(WidgetTester tester) {
   final hovers = find.byType(TimelineHoverWash);
   for (final (index, element) in hovers.evaluate().indexed) {
     final hover = element.widget as TimelineHoverWash;

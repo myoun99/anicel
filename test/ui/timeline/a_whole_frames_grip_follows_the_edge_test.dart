@@ -343,7 +343,7 @@ void main() {
                                     child: WholeFramesGrip(
                                       axis: Axis.horizontal,
                                       cellExtent: 10,
-                                      onBegin: () => true,
+                                      onBegin: (_) => true,
                                       onUpdate: counted.add,
                                       onEnd: () {},
                                       onCancel: () {},

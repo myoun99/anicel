@@ -27,7 +27,9 @@ import '../models/transform_track.dart';
 import 'layer_pose_matrix.dart' show canvasToArtwork, pictureMoved;
 import 'layer_pose_paint.dart';
 import 'mask_cut.dart' show withMasksLaid;
+import 'cel_layers_laid.dart';
 import 'cel_numbered_row.dart';
+import 'row_paint.dart';
 import 'cel_text_laying.dart';
 
 /// One paintable layer of a composited cut frame, bottom → top order.
@@ -165,11 +167,6 @@ double resolveAnimatedOpacityAt(Layer carrier, int frameIndex) =>
       )
     : 1.0;
 
-/// Resolves the drawable surface for a layer's frame (e.g. by replaying the
-/// brush store's paint commands); `null` when the frame has no artwork.
-typedef LayerFrameSurfaceResolver =
-    BitmapSurface? Function(Layer layer, Frame frame);
-
 /// One ROW that paints in a cut frame's composite tree, bottom → top: an
 /// entry resolved from stored pixels, or the row being DRAWN ON with none
 /// exposed here.
@@ -218,10 +215,18 @@ class CutFrameCompositeEntry extends CutFrameCompositeRow {
     this.blendMode = LayerBlendMode.normal,
     this.placement,
     this.effects = const [],
+    this.celLayer = 1,
   });
 
   final Layer layer;
   final Frame frame;
+
+  /// Which of [frame]'s layers it paints ([Frame.layers]), by its number.
+  final int celLayer;
+
+  /// The picture it paints.
+  PictureId get picture => PictureId.at(frame.id, celLayer);
+
   @override
   final double opacity;
 
@@ -243,6 +248,7 @@ class CutFrameCompositeEntry extends CutFrameCompositeRow {
   CutFrameCompositeEntry withPaint(RowPaint paint) => CutFrameCompositeEntry(
     layer: layer,
     frame: frame,
+    celLayer: celLayer,
     opacity: paint.opacity,
     blendMode: paint.blendMode,
     placement: placement,
@@ -254,6 +260,7 @@ class CutFrameCompositeEntry extends CutFrameCompositeRow {
       CutFrameCompositeEntry(
         layer: layer,
         frame: frame,
+        celLayer: celLayer,
         opacity: opacity,
         blendMode: blendMode,
         placement: placement,
@@ -264,6 +271,7 @@ class CutFrameCompositeEntry extends CutFrameCompositeRow {
   CutFrameCompositeEntry paintedNormal() => CutFrameCompositeEntry(
     layer: layer,
     frame: frame,
+    celLayer: celLayer,
     opacity: opacity,
     placement: placement,
     effects: effects,
@@ -273,6 +281,7 @@ class CutFrameCompositeEntry extends CutFrameCompositeRow {
   CutFrameCompositeEntry paintedAsClipBase() => CutFrameCompositeEntry(
     layer: layer,
     frame: frame,
+    celLayer: celLayer,
     opacity: 1,
     placement: placement,
     effects: effects,
@@ -385,6 +394,7 @@ final class CutFrameCompositeGhost extends CutFrameCompositeRow {
     this.tint,
     this.blendMode = LayerBlendMode.normal,
     this.effects = const [],
+    this.celLayer = 1,
   });
 
   /// The onion row the ghost is of.
@@ -392,6 +402,10 @@ final class CutFrameCompositeGhost extends CutFrameCompositeRow {
 
   /// The cel it shows, of the frame its peg reaches.
   final FrameId frameId;
+
+  /// Which of its layers it paints, by its number
+  /// ([CutFrameCompositeEntry.celLayer]).
+  final int celLayer;
 
   /// The frame its peg reaches — where its chain is sampled, and the rows
   /// that chain reads are read ([readingTheirRows]).
@@ -415,6 +429,7 @@ final class CutFrameCompositeGhost extends CutFrameCompositeRow {
   CutFrameCompositeGhost withPaint(RowPaint paint) => CutFrameCompositeGhost(
     layer: layer,
     frameId: frameId,
+    celLayer: celLayer,
     frameIndex: frameIndex,
     opacity: paint.opacity,
     tint: paint.tint,
@@ -426,6 +441,7 @@ final class CutFrameCompositeGhost extends CutFrameCompositeRow {
   CutFrameCompositeGhost paintedNormal() => CutFrameCompositeGhost(
     layer: layer,
     frameId: frameId,
+    celLayer: celLayer,
     frameIndex: frameIndex,
     opacity: opacity,
     tint: tint,
@@ -436,6 +452,7 @@ final class CutFrameCompositeGhost extends CutFrameCompositeRow {
   CutFrameCompositeGhost paintedAsClipBase() => CutFrameCompositeGhost(
     layer: layer,
     frameId: frameId,
+    celLayer: celLayer,
     frameIndex: frameIndex,
     opacity: 1,
     tint: tint,
@@ -1865,9 +1882,10 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
             addTo(layer.folderId, node);
           }
         case ClipPlaced.clipped:
-          // Cut by the base it clips to: one picture.
-          final [node] = laid(asOnePicture: true);
-          place(layer, node);
+          // Cut by the base it clips to: one picture, or nothing.
+          if (laid(asOnePicture: true) case [final node]) {
+            place(layer, node);
+          }
         case ClipPlaced.nowhere:
           break;
       }
@@ -2127,7 +2145,8 @@ bool _laidAlike(
     ) =>
       identical(was.layer, now.layer) &&
           // By its value: a movie's cel is the held cel copied anew at each
-          // asking ([resolveExposedFrameAt]).
+          // asking ([resolveExposedFrameAt]). Which layer of the cel it is
+          // goes by it too: they stand in the cel's own order.
           was.frame == now.frame &&
           was.opacity == now.opacity &&
           was.blendMode == now.blendMode &&
@@ -2145,6 +2164,7 @@ bool _laidAlike(
       was.opacity == now.opacity &&
           was.blendMode == now.blendMode &&
           was.tint == now.tint &&
+          // A row's one picture lies where what it holds does.
           listEquals(was.effects, now.effects) &&
           _laidAlike(was.children, now.children),
     _ => false,
@@ -2176,7 +2196,8 @@ List<CompositeNode<CutFrameCompositeRow>> _ownNodesAt(
 
 /// [row] — [layer]'s, at a frame, or a ghost of it — as its nodes in a
 /// tree, bottom → top: its picture, and the letters of a cel number its
-/// chain writes ([celNumberedRow]).
+/// chain writes ([celNumberedRow]) — the picture of a cel of several layers
+/// by them ([CelLaid]).
 List<CompositeNode<CutFrameCompositeRow>> _rowNodes(
   Cut cut,
   Layer layer,
@@ -2206,7 +2227,84 @@ List<CompositeNode<CutFrameCompositeRow>> _rowNodes(
   ),
   paper: cut.canvasSize,
   asOnePicture: asOnePicture,
+  cel: _celLaid(layer, row),
+  placement: switch (row) {
+    CutFrameCompositeEntry(:final placement) => placement,
+    CutFrameCompositeGhost() || CutFrameCompositeLiveRow() => null,
+  },
 );
+
+/// The layers of the cel [row] shows, [layer]'s — null where it is one of
+/// one plain layer, as nearly every cel is, or none at all.
+CelLaid<CutFrameCompositeRow>? _celLaid(
+  Layer layer,
+  CutFrameCompositeRow row,
+) => switch (row) {
+  CutFrameCompositeEntry(:final frame) => celLaid(layer: layer, frame: frame),
+  CutFrameCompositeGhost(:final frameId, :final frameIndex) => switch (layer
+      .frameById(frameId)) {
+    final frame? when !frame.layers.isPlain => CelLaid(
+      layers: frame.layers,
+      layerOf: (number, paint, _) => CutFrameCompositeGhost(
+        layer: layer,
+        frameId: frameId,
+        celLayer: number,
+        frameIndex: frameIndex,
+        opacity: paint.opacity,
+        tint: paint.tint,
+        blendMode: paint.blendMode,
+        effects: paint.effects,
+      ),
+      blendOf: (row) => row.blendMode,
+      asClipBase: _asClipBase,
+    ),
+    _ => null,
+  },
+  CutFrameCompositeLiveRow() => null,
+};
+
+/// Whether the layers of the cel [layer] shows in [cut] at [frameIndex] lie
+/// among the rows, each by its own blend — nothing the row or the cel is
+/// laid with makes one picture of them first ([paintsEachAlike], [CelLaid]).
+bool celPassesAt(Cut cut, Layer layer, int frameIndex) {
+  final cel = resolveExposedFrameAt(layer, frameIndex);
+  return cel != null &&
+      !cel.layers.isPlain &&
+      cel.layers.laying.opacity >= 1 &&
+      cel.layers.laying.blendMode == LayerBlendMode.normal &&
+      cel.layers.laying.layerColor == null &&
+      paintsEachAlike((
+        opacity: resolveLayerEffectiveOpacityAt(
+          layer: layer,
+          frameIndex: frameIndex,
+        ),
+        blendMode: layer.blendMode,
+        effects: rowEffectsAt(cut, layer, frameIndex),
+        tint: null,
+      ));
+}
+
+/// [frame]'s layers as [layer]'s entries lay them ([CelLaid]) — null for a
+/// cel of one plain layer.
+CelLaid<CutFrameCompositeRow>? celLaid({
+  required Layer layer,
+  required Frame frame,
+}) => frame.layers.isPlain
+    ? null
+    : CelLaid(
+        layers: frame.layers,
+        layerOf: (number, paint, placement) => CutFrameCompositeEntry(
+          layer: layer,
+          frame: frame,
+          celLayer: number,
+          opacity: paint.opacity,
+          blendMode: paint.blendMode,
+          effects: paint.effects,
+          placement: placement,
+        ),
+        blendOf: (row) => row.blendMode,
+        asClipBase: _asClipBase,
+      );
 
 /// [nodes] of [cut]'s frame [frameIndex] with each whose own chain reads
 /// rows of the cut — a camera lens blur's blur map (🗣️I-132-Q16 a) —

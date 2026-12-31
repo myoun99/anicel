@@ -88,6 +88,9 @@ class ConteTrackLines {
   final TrackId _trackId;
   final List<_LineCut> _cuts;
 
+  /// The frame every line starts on: the first cut's conte start.
+  int get start => _cuts.isEmpty ? 0 : _cuts.first.lineStart;
+
   /// Where the line at [seat] ends: the end of the last cut holding a row
   /// there; null where none does.
   int? endAt(int seat) {

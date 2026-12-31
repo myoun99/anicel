@@ -77,7 +77,6 @@ void main() {
       viewport: CanvasViewport(zoom: zoom),
       committed: (shape: shape, told: told),
       screenOffset: screenOffset,
-      marqueeShapes: const [],
       openTrails: const [],
     );
   }

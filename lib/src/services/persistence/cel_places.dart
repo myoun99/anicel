@@ -1,6 +1,8 @@
 import 'package:collection/collection.dart' show IterableExtension;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../models/attached_layer_resolve.dart'
+    show attachedBaseFrameIdOf, attachedDisplayBaseOf, attachedRowAsShown;
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_bank_lanes.dart' show laneBlockStarts;
 import '../../models/conte/conte_ink_keys.dart';
@@ -103,10 +105,15 @@ final class DrawingCelPlace extends CelPlace {
 /// a drawing's blocks start is ONE walk of the row's lane however many of
 /// its drawings are asked for — a save that could not carry a row's
 /// thousand pictures asks a thousand times.
+///
+/// Placed as its [cut] shows it, where it stands in one: a synced attach
+/// row's drawings are found on its base's blocks, by the base's names
+/// ([attachedRowAsShown]). ↩️Such a drawing was named by no frame and no
+/// cel, as one no block shows.
 final class RowDrawingPlaces {
-  RowDrawingPlaces({required PlaceOwner owner, required Layer layer})
+  RowDrawingPlaces({required PlaceOwner owner, required Layer layer, Cut? cut})
     : _owner = owner,
-      _layer = layer;
+      _layer = cut == null ? layer : attachedRowAsShown(layer, cut.layers);
 
   final PlaceOwner _owner;
   final Layer _layer;
@@ -121,9 +128,17 @@ final class RowDrawingPlaces {
     return DrawingCelPlace(
       owner: _owner,
       layerName: _layer.name,
-      celName: celNumberOrMark(frame, kind: _layer.kind),
+      celName: celNumberOrMark(_named(frame), kind: _layer.kind),
       blockStarts: _blockStarts[frame.id] ?? const [],
     );
+  }
+
+  /// The drawing whose name [frame]'s blocks print: the base's, on a mirror
+  /// of it (UI-R24 #2).
+  Frame _named(Frame frame) {
+    final of = attachedBaseFrameIdOf(_layer, frame.id);
+    final base = of == null ? null : attachedDisplayBaseOf(_layer);
+    return base?.frameById(of!) ?? frame;
   }
 }
 
@@ -249,7 +264,7 @@ class _CelPlaceIndex {
         );
       }
       if (asked[owned.layer.id] case final frames?) {
-        _layDrawings(owned.layer, owner, frames);
+        _layDrawings(owned.layer, owner, frames, cut);
       }
       if (cut != null && cutsWrittenOn.contains(cut.id)) {
         _layWritings(owned.layer, owner, cut.id);
@@ -257,9 +272,14 @@ class _CelPlaceIndex {
     }
   }
 
-  /// The drawings [asked] of [layer].
-  void _layDrawings(Layer layer, PlaceOwner owner, Set<FrameId> asked) {
-    final row = RowDrawingPlaces(owner: owner, layer: layer);
+  /// The drawings [asked] of [layer], a row of [cut] or of its track.
+  void _layDrawings(
+    Layer layer,
+    PlaceOwner owner,
+    Set<FrameId> asked,
+    Cut? cut,
+  ) {
+    final row = RowDrawingPlaces(owner: owner, layer: layer, cut: cut);
     for (final frame in layer.frames) {
       if (asked.contains(frame.id)) {
         _drawings[(layer.id, frame.id)] = (

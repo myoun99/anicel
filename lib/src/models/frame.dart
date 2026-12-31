@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../core/read_each_once.dart';
+import '../core/run_count.dart';
 import 'frame_id.dart';
 import '../core/copy_with_sentinel.dart';
 import 'app_frame_grid_settings.dart';
@@ -170,7 +171,23 @@ class Frame {
          ),
          headMark,
          layers == null || layers.isPlain ? null : layers,
-       );
+       ) {
+    // 🚨Said as the drawing is made, whoever makes it — a hand, a link, a
+    // paste, a file's read: every number a layer of this cel ever wore is
+    // the run's to count past ([nextLayerNumber]).
+    if (_rare?.layers case final held?) {
+      for (final layer in held.layers) {
+        countedPastWithin(id, layer.number);
+      }
+    }
+  }
+
+  /// The number the next layer made in this cel takes: one none of its ever
+  /// wore this run ([countInRunWithin]).
+  int nextLayerNumber() {
+    countedPastWithin(id, CelLayer.first.number);
+    return countInRunWithin(id);
+  }
 
   final FrameId id;
   final int duration;
@@ -310,6 +327,8 @@ class Frame {
       'seReadingOf': line,
     },
     if (filePicture != null) 'filePicture': filePicture,
+    // A cel of one plain layer writes none of it, as it always did.
+    if (!layers.isPlain) 'inner': layers.toJson(),
   };
 
   /// A name read in a read is the one string that read holds for it
@@ -332,6 +351,10 @@ class Frame {
           ? null
           : (kana: reading, line: json['seReadingOf'] as String? ?? ''),
       filePicture: json['filePicture'] as int?,
+      layers: switch (json['inner']) {
+        final Map<String, dynamic> inner => CelLayers.fromJson(inner),
+        _ => null,
+      },
     );
   }
 

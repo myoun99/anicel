@@ -7,7 +7,7 @@ import '../../models/brush_frame_key.dart';
 import '../../native/lost_screen.dart';
 import '../../services/brush_frame_editing_coordinator.dart';
 import '../../services/brush_frame_store.dart'
-    show AnicelCelFileRef, CelKeptIn, CelReadMiss, CelUnreadableNow;
+    show CelKeptIn, CelReadMiss, CelUnreadableNow, LastSavedCel;
 import '../../services/cache_invalidation_executor.dart'
     show CacheInvalidationSink;
 import '../../services/history_manager.dart';
@@ -274,18 +274,18 @@ final class UnreadCelsOfAnEdit extends CelsAskedOf {
   /// (`BrushFrameEditingCoordinator.takeLastSaved`, 12-16) asked by no one:
   /// the way stood greyed, 「never saved」, over a cel the file had just
   /// saved (검증/서피스 12-18 16:24, ③).
-  Future<Map<BrushFrameKey, AnicelCelFileRef>?> lastSavedOfThem() async {
+  Future<Map<BrushFrameKey, LastSavedCel>?> lastSavedOfThem() async {
     final file = projectFile;
     if (file == null) {
       return null;
     }
-    final saved = <BrushFrameKey, AnicelCelFileRef>{};
+    final saved = <BrushFrameKey, LastSavedCel>{};
     for (final cel in misses.keys) {
-      final ref = await coordinator.lastSaved(cel, projectFile: file);
-      if (ref == null) {
+      final its = await coordinator.lastSaved(cel, projectFile: file);
+      if (its == null) {
         return null;
       }
-      saved[cel] = ref;
+      saved[cel] = its;
     }
     return saved;
   }
@@ -293,12 +293,12 @@ final class UnreadCelsOfAnEdit extends CelsAskedOf {
   /// 마지막 저장 판 불러오기, of every one ([lastSavedOfThem]): true once
   /// each is its picture.
   Future<bool> takeLastSaved(
-    Map<BrushFrameKey, AnicelCelFileRef> saved,
+    Map<BrushFrameKey, LastSavedCel> saved,
   ) async => _madeOf([
-    for (final MapEntry(key: cel, value: ref) in saved.entries)
+    for (final MapEntry(key: cel, value: its) in saved.entries)
       await coordinator.takeLastSaved(
         cel,
-        ref,
+        its,
         cacheInvalidationSink: cacheInvalidationSink,
       ),
   ]);

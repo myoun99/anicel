@@ -161,6 +161,7 @@ import 'session/project_file_door.dart';
 import 'session/project_fonts.dart';
 import 'session/project_audio.dart';
 import 'session/movie_cel_hydrator.dart';
+import 'session/cels_in_one.dart';
 import 'session/playback_rig.dart';
 import 'session/render_caches.dart';
 import 'session/run_frames.dart';
@@ -223,6 +224,7 @@ import 'session/layer_id_mint.dart';
 import 'session/layer_marks.dart';
 import 'session/exposure_verbs.dart';
 import 'session/block_naming.dart';
+import 'session/cel_layer_verbs.dart';
 import 'session/cell_instances.dart';
 import 'session/cell_verbs.dart';
 import 'session/pixel_verb_preview.dart';
@@ -234,6 +236,7 @@ import 'session/frame_verbs.dart';
 import 'session/track_axis_walk.dart';
 import 'session/track_fx_over_cuts.dart';
 import 'session/standing.dart';
+import 'session/standing_cel_layers.dart';
 import 'session/cut_move_drag.dart';
 import 'session/trimmed_pieces.dart';
 import 'session/layer_color_verbs.dart';
@@ -1185,6 +1188,7 @@ class EditorSessionManager extends ChangeNotifier
     frameIds: this,
     controllers: activeCutControllers,
     renderCaches: renderCaches,
+    celsInOne: celsInOne,
     crossing: mediaCrossing,
     laneVerbs: laneVerbs,
     transitions: transitions,
@@ -1497,8 +1501,9 @@ class EditorSessionManager extends ChangeNotifier
         // Every door that moves walks off first (I-41) — the cut stood in
         // too: [Standing.selectCut] keeps it.
         historyManager.places.leave();
-        standing.selectCut(cutId);
+        standingCelLayers.passing(() => standing.selectCut(cutId));
         (stand ?? () => _standOnFrame(frame))();
+        _comeToTheCel();
       },
       inCut: cutId,
       onRow: onRow,
@@ -2349,6 +2354,7 @@ class EditorSessionManager extends ChangeNotifier
     // The move that waits let go of, before the rig that makes its
     // pictures goes.
     standsWithItsPicture.dispose,
+    standingCelLayers.dispose,
     playbackRig.dispose,
     renderCaches.dispose,
     audioConformStore.dispose,
@@ -2652,6 +2658,9 @@ class EditorSessionManager extends ChangeNotifier
   // the playhead and which cel the brush may touch in it — one subject,
   // because `layerAcceptsBrushInput` answers both. Callers name it: a
   // forwarder here would be a second name for the same verb (round 8, G4).
+  @override
+  final StandingCelLayers standingCelLayers = StandingCelLayers();
+
   late final EditingCanvas editingCanvas = EditingCanvas(
     project: this,
     selection: this,
@@ -2684,14 +2693,21 @@ class EditorSessionManager extends ChangeNotifier
         ),
   );
 
+  /// Each cel as one picture (session/cels_in_one.dart).
+  late final CelsInOne celsInOne = CelsInOne(
+    project: this,
+    renderCaches: renderCaches,
+    rig: () => playbackRig,
+  );
+
   /// What [cut]'s chains are bound by on this device ([deviceFxBinding]):
   /// its builds of the plugins they run ([InstalledFxPlugins.runnerFor]),
-  /// the project's frame rate, and each row's cel as the store holds it.
+  /// the project's frame rate, and each row's cel as the one picture it
+  /// shows ([celsInOne]).
   FxBinding fxBindingIn(Cut cut) => deviceFxBinding(
     runnerFor: fxPlugins.runnerFor,
     frameRate: repository.requireProject().frameRate,
-    surfaceOf: (layer, frame) =>
-        renderCaches.celSurfaceIn(cut, layer.id, frame.id),
+    pictureOf: (row, cel) => celsInOne.of(cut, row.id, cel.id),
     outcomes: fxPlugins.outcomes,
   );
 
@@ -3141,6 +3157,9 @@ class EditorSessionManager extends ChangeNotifier
 
   // The layer switches (Round 6): eye, mute, audio, blend mode, target kind.
   late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo);
+
+  // What a hand does to the layers inside a cel.
+  late final CelLayerVerbs celLayers = CelLayerVerbs(project: this, changes: this, renderCaches: renderCaches, dragPreview: dragPreview);
 
   // The one colour a row shows in: its switch, its colours, their preview.
   late final LayerColorVerbs layerColors = LayerColorVerbs(project: this, changes: this, controllers: activeCutControllers, dragPreview: dragPreview);
@@ -4192,7 +4211,8 @@ class EditorSessionManager extends ChangeNotifier
   /// rows' seats there too ([Standing.followConteSeats], F-322), and whatever
   /// holds a position follows it told apart ([Standing.followPositions]);
   /// then the cut stood in and the rail's row are told
-  /// ([Standing.followStoodCut], [Standing.followRailRow]). And the pictures
+  /// ([Standing.followStoodCut], [Standing.followRailRow]), and the cel come
+  /// to is stood in ([StandingCelLayers.comeTo]). And the pictures
   /// of a cut the project holds no more go ([FramePictures
   /// .letGoOfGoneCuts]).
   void _followTheAnnouncement() {
@@ -4202,7 +4222,22 @@ class EditorSessionManager extends ChangeNotifier
     standing.followPositions();
     standing.followStoodCut();
     standing.followRailRow();
+    _comeToTheCel();
     playbackRig.framePictures.letGoOfGoneCuts(repository.requireProject());
+  }
+
+  /// The hand is told the cel it stands on ([StandingCelLayers.comeTo]) — by
+  /// every announcement, and by the landing of a seek, which is none
+  /// ([_standOnFrame]). ⛔Not while a run plays: it goes over the cels, and
+  /// the hand comes to the one it stops on. Nor while a move waits for its
+  /// picture: the hand is on its way.
+  void _comeToTheCel() {
+    if (playbackRig.playback.isActive || standsWithItsPicture.waiting != null) {
+      return;
+    }
+    if (selectedFrame case final cel?) {
+      standingCelLayers.comeTo(cel);
+    }
   }
 
   // --- Run-edge NEW FRAMES drag (UI-R8 [+] handle) --------------------------
@@ -4515,6 +4550,7 @@ class EditorSessionManager extends ChangeNotifier
     editingSession.gapGlobalFrame = null;
     labProbe('selectFrameIndex(sync)', () {
       activeCutControllers.timelineController.selectFrameIndex(frameIndex);
+      _comeToTheCel();
       editingFrameCursor.value = frameIndex;
       // A seek is activity (R13-3): rapid frame flipping keeps pushing the
       // warm window, so composite warming never lands a full-canvas build
@@ -4811,6 +4847,7 @@ class EditorSessionManager extends ChangeNotifier
     placement: () => onionSkin.settings.value.placement,
     shownOn: () => playheadCursors.canvas.screen,
     stand: () => playheadCursors.stand,
+    passing: standingCelLayers.passing<void>,
   );
 
   /// [cut] as the canvas shows it standing on [row] — a cut not stood in,

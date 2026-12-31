@@ -176,7 +176,7 @@ void main() {
               ).prepareFramePreview(cel).previewSurface,
               overlayModel: overlay,
               showTransparentBackground: false,
-              lineage: 'lent',
+              lineage: cel.cel,
             ),
             floatOverlay: null,
             liftedRows: const {},

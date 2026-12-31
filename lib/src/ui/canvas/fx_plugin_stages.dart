@@ -381,7 +381,7 @@ final class FxPluginStages implements PluginSteps {
           for (final row in fxPluginRowsOf(effect, run))
             (
               lineage: row,
-              tiles: switch (run.rows[row]) {
+              tiles: switch (run.rows[row]?.surface) {
                 null => const {},
                 // The row's own picture, its texts laid as the cel shows
                 // them (🗣️I-132-Q32 b 「그 행의 자기 픽셀을 용지 그대로」).
@@ -438,10 +438,10 @@ final class FxPluginStages implements PluginSteps {
     PluginStepSource? from,
     bool ofThePensFrame = false,
   }) {
-    if (effect.run?.runner.toCome case final toCome?) {
-      // Not met while its plug-in's build is still to come: the recording
-      // is made again once it is, as for a chain's kernels — with its
-      // reach, which is not known till then.
+    if (effect.run?.toCome case final toCome?) {
+      // Not met while its plug-in's build is still to come, or a row it
+      // reads: the recording is made again once they are, as for a chain's
+      // kernels — with its reach, which is not known till its build is.
       input.free();
       throw FrameKernelsToCome.forAPlugin(toCome);
     }

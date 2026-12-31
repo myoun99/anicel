@@ -56,6 +56,11 @@ void main() {
           'measures is where each stretch lies after a move, and what each '
           'still says of its picture',
     ),
+    'test/services/a_picture_laid_over_steps_aside_test.dart': (
+      2,
+      'opens what a real save wrote, before a picture was laid over and '
+          'after the undo',
+    ),
     'test/services/brush_frame_store_400cut_test.dart': (
       1,
       'opens what a real save of 400 cels wrote',
@@ -71,6 +76,11 @@ void main() {
         (1, 'opens what a compacting save wrote'),
     'test/services/persistence/a_cel_moved_while_a_whole_save_runs_test.dart':
         (2, 'opens what a real save wrote, before the move and after it'),
+    'test/services/persistence/a_cels_layers_are_saved_and_opened_test.dart': (
+      3,
+      'opens what real saves of cels holding layers wrote — two where the '
+          'project was opened, one into the session that goes on',
+    ),
     'test/services/persistence/a_parked_cel_is_saved_as_its_park_test.dart': (
       1,
       'opens what a real save of a parked cel wrote',
@@ -104,6 +114,11 @@ void main() {
     'test/services/persistence/the_project_file_disappeared_test.dart': (
       1,
       'an empty open that clears every tier',
+    ),
+    'test/services/two_cels_show_one_picture_test.dart': (
+      2,
+      'names a cel by bytes torn on purpose, written beside the ones it was '
+          'kept in',
     ),
     'test/ui/brush/'
             'an_edit_stands_on_the_picture_of_a_cel_just_read_again_test.dart':

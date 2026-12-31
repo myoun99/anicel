@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart'
-    show GpuExport, GpuShown, gpuColourOf;
+    show GpuExport, GpuLaid, GpuShown, gpuColourOf;
 
 import '../../models/brush_frame_key.dart';
 import '../../models/camera_path_settings.dart';
@@ -11,6 +11,7 @@ import '../../models/camera_work_marks.dart'
     show CameraMarksPrinted, cameraMarksAsTheyAre;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
+import '../../models/cel_layers.dart';
 import '../../models/cel_number_letters.dart' show celNumberWriting;
 import '../../models/cut.dart';
 import '../../models/pasteboard_bounds.dart';
@@ -43,7 +44,9 @@ import '../../models/track_matte_resolve.dart' show trackMatteOf;
 import '../../models/composite_tree.dart';
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/cel_looks.dart';
+import '../../services/cel_layers_laid.dart' show CelLaid;
 import '../../services/cel_numbered_row.dart';
+import '../../services/row_paint.dart';
 import '../../services/cut_frame_composite_plan.dart';
 import '../../services/layer_as_output.dart';
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
@@ -74,7 +77,6 @@ import '../canvas/canvas_layer_stack_view.dart'
         CanvasNameTagRow,
         CanvasStackRow,
         FramePage,
-        StackedFrame,
         celAsItself;
 import '../canvas/guide_overlay.dart' show paintGuideLines;
 import '../conte/conte_fonts.dart' show conteTextStyle;
@@ -92,6 +94,7 @@ import '../playback/transition_veil_paint.dart';
 import '../track_effect_paint_policy.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import 'export_cel_group_plan.dart';
+import 'export_cel_layer_rows.dart';
 import '../timeline/memo_token.dart';
 import 'export_plan.dart';
 import 'held_pictures.dart';
@@ -99,6 +102,7 @@ import 'still_frame_bytes.dart' show straightOf;
 import 'still_image_encoders.dart'
     show ExportLayerFolder, ExportLayerNode, ExportLayerRow;
 import '../text/app_strings.dart';
+import '../text/model_vocabulary.dart';
 import '../session/session_roles.dart' show CelPictureKeys;
 
 /// The ground a frame is rendered on unless a caller names another — what
@@ -123,10 +127,6 @@ List<CompositeNode<CanvasStackRow>> celsAsWritten(
     ? nodes
     : stackOfDrawnCels(nodes, drawn: (cel) => !leaveOut.contains(cel));
 
-/// A frame on the engine, for its taker to free, and the canvas rect it is
-/// a picture of, a pixel a pixel ([ExportFrameRenderer.frameOver]).
-typedef RegionShot = ({GpuShown frame, ui.Rect over});
-
 /// A row of a label-group cel ([ExportFrameRenderer.renderCelGroup]): the
 /// row and the cut it is a row of, its drawing there, the effects it
 /// wears, and where its pixels land — the one placement every tab lays a
@@ -149,9 +149,9 @@ typedef _CelRow = ({
   LayerPlacement? placement,
 });
 
-/// A [row] of a cel and how the cel lays it — [paint]
-/// ([ExportFrameRenderer._laidInTheCel]).
-typedef _CelLaid = ({_CelRow row, RowPaint paint});
+/// The picture [celLayer] of a [row] of a cel ([PictureId.number]) and how
+/// the cel lays it — [paint] ([ExportFrameRenderer._laidInTheCel]).
+typedef _CelLaid = ({_CelRow row, int celLayer, RowPaint paint});
 
 /// A label-group cel's rows, bottom-up, the view they are seen through,
 /// and the guides and the camera's work laid over them — null where the
@@ -587,8 +587,8 @@ class ExportFrameRenderer {
     final on = ground ?? this.ground;
     final page = _pageOf(cut, on, paper);
     return frameOnTheEngine(
-      session,
       pictures: session.playbackRig.framePictures,
+      letGoUnwanted: session.playbackRig.playbackCache.letGoUnwanted,
       nodes: _asWritten(nodes),
       frame: _frameOn(cut, frameIndex, page, ghosts: ghosts),
       page: page,
@@ -1115,7 +1115,7 @@ class ExportFrameRenderer {
       readingTheirRows(
         [
           for (final node in celNumberedRow(
-            paint: _alone(drawing.render.effects),
+            paint: paintedThrough(drawing.render.effects),
             rowOf: (paint) => CutFrameCompositeEntry(
               layer: layer,
               frame: frame,
@@ -1129,6 +1129,8 @@ class ExportFrameRenderer {
             // By itself in its picture: the file clips the picture, not a
             // node — but its matte cuts it here, letters and all.
             asOnePicture: trackMatteOf(laidOut.layers, layer) != null,
+            cel: celLaid(layer: layer, frame: frame),
+            placement: drawing.render.placement,
           ))
             cutByItsMatte(
               laidOut,
@@ -1226,94 +1228,50 @@ class ExportFrameRenderer {
   /// as the canvas stacks rows — each a row of its own, as it is: no look of
   /// the row's, in the normal blend at full strength — through the camera
   /// [frameOver] stands, as a frame on the engine for the caller to free:
-  /// what a block merge lays as the one cel the cels become
+  /// what a block merge lays as the one cel the cels become, and a merge of
+  /// two layers in a cel as the one they do, the cel holding those two
   /// (`merge_layer_rows`). Drawn over what of [region] their world reaches,
   /// as [frameOver] is.
   Future<RegionShot?> frameOfCels(
     Cut cut,
     LayerId row,
-    List<FrameId> cels,
+    List<({FrameId cel, CelLayers layers})> cels,
     ui.Rect region,
   ) {
     _startFrame();
     return _shotOver(cut, 0, [
-      for (final cel in cels)
-        celAsItself(
-          session.keyShownBy(cut, row, cel),
+      for (final (:cel, :layers) in cels)
+        ...celAsItself(
+          session.brushFrameKeyForCut(cut, row, PictureId.first(cel)),
+          layers: layers,
         ),
     ], region);
   }
 
-  /// [nodes] — [cut]'s frame [frameIndex] — shot square over what of the
-  /// canvas [region] the frame's world reaches ([_worldOf]), a pixel a
-  /// pixel, the pasteboard kept: past its world a frame holds nothing. Null
-  /// where its world reaches none of [region].
-  ///
-  /// 🔬Card a-rider-bake-draws-the-whole-wall-a-cel (저장 11-16, Surface):
-  /// a bake drew each cel over the whole wall — 7020×4962 on the default
-  /// canvas — ≈125 ms to draw and ≈60 ms to read which of its pixels are
-  /// clear, for a 28-pixel ink. ⛔Not the ink's own box: what a frame is
-  /// drawn over is where it stands, the page and every row's content as far
-  /// as its chain reaches — the one law its picture is kept over.
+  /// [nodes] — [cut]'s frame [frameIndex], as this run's files write them —
+  /// shot over what of the canvas [region] their world reaches
+  /// ([shotOfItsWorld]), on this renderer's ground.
   Future<RegionShot?> _shotOver(
     Cut cut,
     int frameIndex,
     List<CompositeNode<CanvasStackRow>> nodes,
     ui.Rect region,
-  ) async {
-    final over = (await _worldOf(cut, frameIndex, nodes)).intersect(region);
-    if (over.isEmpty) {
-      return null;
-    }
-    final frame = await _shot(
-      cut,
-      frameIndex,
-      nodes,
-      view: cameraViewOver(over),
-      cutsToTheCanvas: false,
-    );
-    return (frame: frame, over: over);
-  }
-
-  /// The world [nodes] — [cut]'s frame [frameIndex] on this renderer's
-  /// ground — stand in ([StackedFrame.extent]): the page and every row's
-  /// content as far as its chain reaches, which the engine keeps the
-  /// frame's picture over. Its cels are read as the shot reads them — as
-  /// written ([_asWritten]), as looks held for the frame ([_looks]) — and
-  /// one that would not read stops the frame with why, as the shot's
-  /// making stops it (`FramePictures.make`).
-  ///
-  /// 🚨Card an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-
-  /// a-read (공통 12-18): a cel that would not read was drawn without, and
-  /// a frame of it alone reached no world — the shot never asked, and a
-  /// bake laid its cel as an empty one and landed (an fx RASTERIZE of a
-  /// row whose one cel's file blinked).
-  Future<ui.Rect> _worldOf(
-    Cut cut,
-    int frameIndex,
-    List<CompositeNode<CanvasStackRow>> nodes,
-  ) async {
-    final written = _asWritten(nodes);
-    final pictures = session.playbackRig.framePictures;
+  ) {
     final page = _pageOf(cut, ground, null);
-    final frame = _frameOn(cut, frameIndex, page);
-    final ahead = await pictures.readInStack(
-      written,
-      frame,
-      page: page,
-      looks: _looks,
+    return shotOfItsWorld(
+      (
+        pictures: session.playbackRig.framePictures,
+        letGoUnwanted: session.playbackRig.playbackCache.letGoUnwanted,
+      ),
+      (
+        nodes: _asWritten(nodes),
+        frame: _frameOn(cut, frameIndex, page),
+        page: page,
+        ground: ground,
+        looks: _looks,
+      ),
+      region: region,
     );
-    final drawn = pictures.drawingNow(
-      written,
-      frame,
-      page: page,
-      looks: _looks,
-      ahead: ahead,
-    );
-    if (drawn.missed case (final missed, final stack)) {
-      Error.throwWithStackTrace(missed, stack);
-    }
-    return drawn.frame.extent;
   }
 
   /// [nodes] as this run's files write them ([celsAsWritten]).
@@ -1387,8 +1345,8 @@ class ExportFrameRenderer {
   }
 
   /// A video FRAME that is made of [made] and of nothing else: the one held
-  /// under it, laid on the engine — a frame the export makes, [made] laid
-  /// over it ([lay]) — and the renderer's own.
+  /// under it, made on the engine of what [laid] says lies on it
+  /// ([_stacked]) — and the renderer's own.
   ///
   /// 🚨A FRAME MADE OF WHAT THE FRAME BEFORE IT WAS MADE OF IS THAT FRAME'S
   /// PICTURE — not one like it: the same frame, handed again, and the same
@@ -1396,21 +1354,19 @@ class ExportFrameRenderer {
   /// frames can tell without looking at a pixel that it has these already,
   /// and a hold costs what the encoder charges to see a frame twice.
   ///
-  /// ⚠️[lay] is handed [made] AND NO MORE — a function of this library's
+  /// ⚠️[laid] is handed [made] AND NO MORE — a function of this library's
   /// top level, with no renderer to read from — so what a frame is keyed by
-  /// is all it can be laid from. A value that reached the lay and not the
+  /// is all it can be made from. A value that reached the frame and not the
   /// key would be a held frame shown where the picture moved.
   Future<GpuShown> _frameOf<T extends Object>(
     T made, {
     required int width,
     required int height,
-    required Future<void> Function(GpuExport export, GpuShown onto, T made)
-    lay,
+    required _LaidInFrame Function(T made) laid,
   }) => _onTheEngine(_pictures).of((T, made), () async {
     final export = await appGpuExportKernels.ready;
-    final frame = export.blank(width, height);
+    final frame = _stacked(export, width, height, laid(made));
     try {
-      await lay(export, frame, made);
       await frame.standing();
       return frame;
     } on Object {
@@ -1694,7 +1650,7 @@ class ExportFrameRenderer {
         (size: size, ground: ground),
         width: size.width,
         height: size.height,
-        lay: _layGapFrame,
+        laid: _laidInGap,
       );
 
   /// The CANVAS-size video frame of [task] ([renderVideoFrame]): the
@@ -1750,7 +1706,7 @@ class ExportFrameRenderer {
       ),
       width: image.width,
       height: image.height,
-      lay: _layBakedFrame,
+      laid: _laidInBaked,
     );
   }
 
@@ -1879,7 +1835,7 @@ class ExportFrameRenderer {
       ),
       width: size.width,
       height: size.height,
-      lay: _layMixedFrame,
+      laid: _laidInMixed,
     );
   }
 
@@ -1938,7 +1894,7 @@ class ExportFrameRenderer {
       ),
       width: size.width,
       height: size.height,
-      lay: _layStackFrame,
+      laid: _laidInStack,
     );
   }
 
@@ -2096,18 +2052,14 @@ class ExportFrameRenderer {
     // tab had nothing to clip (card
     // a-clip-goes-to-after-effects-as-preserve-transparency).
     final clips = ClipPlacing<_CelLaid>(
-      blendOf: (laid) => laid.paint.blendMode,
-      asClipBase: (laid) => (
-        base: (row: laid.row, paint: _alone(laid.paint.effects)),
-        opacity: laid.paint.opacity,
-        blendMode: laid.paint.blendMode,
-      ),
+      blendOf: _blendOf,
+      asClipBase: _asClipBase,
     );
     final stack = <CompositeNode<_CelLaid>>[];
     for (final row in cel.rows) {
       // R26 #30: the delivery cel is the stack as composited — the
       // members' strengths and blends apply.
-      final [standing, ...over] = _celNumbered(
+      final nodes = _celNumbered(
         row,
         (
           opacity: row.layer.opacity,
@@ -2117,13 +2069,17 @@ class ExportFrameRenderer {
         ),
         asOnePicture: meetsAClip(row.cut, row.layer),
       );
+      if (nodes.isEmpty) {
+        continue; // A cel whose eye is shut, or its every layer's.
+      }
+      final [standing, ...over] = nodes;
       if (_clipsPastTheCel(task, row)) {
         stack.add(standing);
       } else {
         clips.place(row.cut, row.layer, standing, into: stack);
       }
-      // The letters over a row that neither clips nor is clipped to — so
-      // [clips] laid it last in [stack].
+      // The letters over a row that neither clips nor is clipped to, or the
+      // rest of a cel's layers — so [clips] laid it last in [stack].
       stack.addAll(over);
     }
     final frameIndex = celGroupFirstExposure(task);
@@ -2133,9 +2089,10 @@ class ExportFrameRenderer {
       _celStack(
         composeOverTheirBackdrops(
           stack,
-          blendOf: (laid) => laid.paint.blendMode,
+          blendOf: _blendOf,
           paintedNormal: (laid) => (
             row: laid.row,
+            celLayer: laid.celLayer,
             paint: (
               opacity: laid.paint.opacity,
               blendMode: LayerBlendMode.normal,
@@ -2152,6 +2109,19 @@ class ExportFrameRenderer {
       over: _laidOver([cel.guides, cel.camera]),
     ));
   }
+
+  static LayerBlendMode _blendOf(_CelLaid laid) => laid.paint.blendMode;
+
+  static ({_CelLaid base, double opacity, LayerBlendMode blendMode})
+  _asClipBase(_CelLaid laid) => (
+    base: (
+      row: laid.row,
+      celLayer: laid.celLayer,
+      paint: paintedThrough(laid.paint.effects),
+    ),
+    opacity: laid.paint.opacity,
+    blendMode: laid.paint.blendMode,
+  );
 
   /// Whether [row] of [task]'s cel clips to a row its cut holds and the
   /// cel does not ([clipTargetOf]).
@@ -2177,7 +2147,7 @@ class ExportFrameRenderer {
   ///
   /// ⚠️It starts no frame: drawn after [renderCelGroup]'s picture of the
   /// same cel, its rows read no cel that picture did not.
-  List<ExportLayerRow> celGroupRows(
+  List<ExportLayerNode> celGroupRows(
     ExportCelGroupTask task,
     ExportSizeMode mode, {
     required ui.Color guideColor,
@@ -2207,17 +2177,27 @@ class ExportFrameRenderer {
       if (ground.a > 0)
         ExportLayerRow(name: strings.exBackground, draw: () => drawn(ground)),
       for (final row in cel.rows)
-        ExportLayerRow(
-          name: row.layer.name,
-          opacity: row.layer.opacity,
-          blendMode: row.layer.blendMode,
-          // Photoshop clips as the row does (I-92) — the switch as the row
-          // holds it, as [frameRows] carries it.
-          clipped: clipsToLayerBelow(row.layer),
-          draw: () => drawn(
+        celRowApart(
+          (
+            name: row.layer.name,
+            opacity: row.layer.opacity,
+            blendMode: row.layer.blendMode,
+            visible: true,
+            // Photoshop clips as the row does (I-92) — the switch as the
+            // row holds it, as [frameRows] carries it.
+            clipped: clipsToLayerBelow(row.layer),
+            throughAChain: row.effects.isNotEmpty,
+          ),
+          row.frame.layers,
+          nameOf: (node) => node.labelIn(strings),
+          draw: (held) => drawn(
             _clear,
             nodes: _celStack(
-              _celNumbered(row, _alone(row.effects), asOnePicture: false),
+              _celNumbered(
+                _holding(row, held),
+                paintedThrough(row.effects),
+                asOnePicture: false,
+              ),
               frameIndex: frameIndex,
             ),
           ),
@@ -2226,6 +2206,15 @@ class ExportFrameRenderer {
       if (cel.camera case final camera?) laidOver(strings.tlKindCamera, camera),
     ];
   }
+
+  /// [row], its cel holding [layers].
+  static _CelRow _holding(_CelRow row, CelLayers layers) => (
+    cut: row.cut,
+    layer: row.layer,
+    frame: row.frame.copyWith(layers: layers),
+    effects: row.effects,
+    placement: row.placement,
+  );
 
   /// What [renderCelGroup] lays and [celGroupRows] keeps apart: [task]'s
   /// rows bottom-up — the members, then the directions laid over them —
@@ -2319,20 +2308,23 @@ class ExportFrameRenderer {
     required bool asOnePicture,
   }) => celNumberedRow(
     paint: paint,
-    rowOf: (paint) => (row: row, paint: paint),
+    rowOf: (paint) => (row: row, celLayer: 1, paint: paint),
     writingOf: () => celNumberWriting(row: row.layer, drawing: row.frame),
     paper: row.cut.canvasSize,
     asOnePicture: asOnePicture,
-  );
-
-  /// [effects] whole and in no blend: the picture a layered file keeps and
-  /// lays by the row's own strength and blend ([celGroupRows]), or a clip's
-  /// base, whose strength and blend are its group's.
-  static RowPaint _alone(List<ResolvedLayerEffect> effects) => (
-    opacity: 1,
-    blendMode: LayerBlendMode.normal,
-    effects: effects,
-    tint: null,
+    cel: row.frame.layers.isPlain
+        ? null
+        : CelLaid(
+            layers: row.frame.layers,
+            layerOf: (number, paint, _) => (
+              row: row,
+              celLayer: number,
+              paint: paint,
+            ),
+            blendOf: _blendOf,
+            asClipBase: _asClipBase,
+          ),
+    placement: row.placement,
   );
 
   /// [stack] — a cel's rows, each as the cel lays it by its paint — as the
@@ -2356,10 +2348,10 @@ class ExportFrameRenderer {
     CanvasStackRow laidInTheCel(_CelLaid laid) {
       final row = laid.row;
       final request = CanvasLayerImageRequest(
-        frameKey: session.keyShownBy(
+        frameKey: session.brushFrameKeyForCut(
           row.cut,
           row.layer.id,
-          row.frame.id,
+          PictureId.at(row.frame.id, laid.celLayer),
         ),
         opacity: laid.paint.opacity,
         blendMode: laid.paint.blendMode,
@@ -2609,12 +2601,21 @@ typedef _SharedTransitionSpace = ({
 // --- what a video frame is made of ------------------------------------------
 //
 // Each is a VALUE that says when two frames are one picture, and the one
-// thing its lay is handed (`ExportFrameRenderer._frameOf`). The lays are
-// down here, out of the renderer, so that they have nothing else to read.
-// Each lays on the engine (gpu-export-path ①⑵): a frame the export makes,
-// and over it pictures held on the engine, at the strength a plan lays a
-// row at ([strengthOf]) — each weight already held to the unit range
-// where it is weighed ([sourceOverWeights]).
+// thing what lies in it is read from (`ExportFrameRenderer._frameOf`). The
+// readings are down here, out of the renderer, so that they have nothing
+// else to read. The frame is made on the engine (gpu-export-path ①⑵,
+// [_stacked]) of pictures held there, at the strength a plan lays a row at
+// ([strengthOf]) — each weight already held to the unit range where it is
+// weighed ([sourceOverWeights]).
+
+/// What a frame is made of: its ground, none where it is left clear, and
+/// the units over it, bottom up.
+typedef _LaidInFrame = ({ui.Color? ground, List<_Unit> units});
+
+/// Pictures laid one over another, bottom up — their whole at [weight]
+/// where that thins it: ONE layer thinned, revealing whatever lies behind
+/// (R3b: the fade is transparency).
+typedef _Unit = ({double weight, List<GpuLaid> laid});
 
 /// A frame nothing plays in: the ground alone.
 typedef _GapFrame = ({CanvasSize size, ui.Color? ground});
@@ -2697,106 +2698,90 @@ final class _StackUnits {
   int get hashCode => Object.hashAll(_props);
 }
 
-void _layGround(GpuExport export, GpuShown onto, ui.Color? ground) {
-  if (ground != null) {
-    export.layColour(onto, gpuColourOf(ground.toARGB32()));
-  }
-}
-
-/// What [lay] lays, over [onto] — through a frame of its own laid over it
-/// at [weight] where that thins it: ONE layer thinned as a whole, revealing
-/// whatever lies behind (R3b: the fade is transparency).
-Future<void> _thinnedAsOne(
+/// A frame [width] × [height] of what lies in it, for the caller to free:
+/// made at once ([GpuExport.stack]) — a unit thinned as one, of a frame of
+/// its own.
+///
+/// ↩️A frame was made clear, its ground laid over it, and each picture over
+/// that, a pass of the engine each: five for a film's (card a-movie-waits-
+/// for-each-frames-write-before-it-makes-the-next, 2026-12-30).
+GpuShown _stacked(
   GpuExport export,
-  GpuShown onto,
-  double weight,
-  Future<void> Function(GpuShown into) lay,
-) async {
-  if (weight >= 1) {
-    await lay(onto);
-    return;
+  int width,
+  int height,
+  _LaidInFrame made,
+) {
+  final thinned = <GpuShown>[];
+  GpuLaid asOne(_Unit unit) {
+    final layer = export.stack(width, height, laid: unit.laid);
+    thinned.add(layer);
+    return (frame: layer, strength: strengthOf(unit.weight));
   }
-  final layer = export.blank(onto.width, onto.height);
+
   try {
-    await lay(layer);
-    export.lay(onto, layer, opacity: strengthOf(weight));
+    return export.stack(
+      width,
+      height,
+      ground: switch (made.ground) {
+        null => 0,
+        final ground => gpuColourOf(ground.toARGB32()),
+      },
+      laid: [
+        for (final unit in made.units)
+          if (unit.weight >= 1) ...unit.laid else asOne(unit),
+      ],
+    );
   } finally {
-    layer.free();
+    for (final layer in thinned) {
+      layer.free();
+    }
   }
 }
 
-Future<void> _layGapFrame(
-  GpuExport export,
-  GpuShown onto,
-  _GapFrame made,
-) async => _layGround(export, onto, made.ground);
+_LaidInFrame _laidInGap(_GapFrame made) => (ground: made.ground, units: []);
 
-Future<void> _layBakedFrame(
-  GpuExport export,
-  GpuShown onto,
-  _BakedFrame made,
-) async {
-  // The BACKDROP ground (R3b): a fade thins the frame down to it. An alpha
-  // master leaves it transparent instead.
-  _layGround(export, onto, made.ground);
-  await _layCutInFrame(export, onto, made.cut);
-}
+// The BACKDROP ground (R3b): a fade thins the frame down to it. An alpha
+// master leaves it transparent instead.
+_LaidInFrame _laidInBaked(_BakedFrame made) =>
+    (ground: made.ground, units: [_cutInFrame(made.cut)]);
 
-Future<void> _layMixedFrame(
-  GpuExport export,
-  GpuShown onto,
-  _MixedFrame made,
-) async {
-  _layGround(export, onto, made.ground);
-  for (final cut in made.cuts.value) {
-    await _layCutInFrame(export, onto, cut);
-  }
-}
+_LaidInFrame _laidInMixed(_MixedFrame made) => (
+  ground: made.ground,
+  units: [for (final cut in made.cuts.value) _cutInFrame(cut)],
+);
 
-Future<void> _layStackFrame(
-  GpuExport export,
-  GpuShown onto,
-  _StackFrame made,
-) async {
-  _layGround(export, onto, made.ground);
-  for (final unit in made.stack.all) {
-    // The FADE is transparency (R3b): the stage's whole contribution —
-    // apron, paper, picture, names, veils — thins as one layer, revealing
-    // whatever lies behind (the tracks below, then the backdrop).
-    await _thinnedAsOne(export, onto, unit.fade, (into) async {
-      if (unit.under case final under?) {
-        export.lay(into, under);
-      }
-      export.lay(
-        into,
-        unit.picture,
-        opacity: strengthOf(unit.pictureOpacity),
-      );
-      if (unit.over case final over?) {
-        export.lay(into, over);
-      }
-    });
-  }
-}
+// The FADE is transparency (R3b): the stage's whole contribution — apron,
+// paper, picture, names, veils — thins as one layer, revealing whatever
+// lies behind (the tracks below, then the backdrop).
+_LaidInFrame _laidInStack(_StackFrame made) => (
+  ground: made.ground,
+  units: [
+    for (final unit in made.stack.all)
+      (
+        weight: unit.fade,
+        laid: [
+          if (unit.under case final under?) under.whole,
+          (frame: unit.picture, strength: strengthOf(unit.pictureOpacity)),
+          if (unit.over case final over?) over.whole,
+        ],
+      ),
+  ],
+);
 
-/// ONE cut laid into a canvas-size frame — the baked frame's only cut, and
-/// each cut of a mixed one.
+/// ONE cut in a canvas-size frame — the baked frame's only cut, and each cut
+/// of a mixed one.
 ///
 /// ↩️The two routes each wrote this out, a fade's weight in one and a
 /// dissolve's in the other.
-Future<void> _layCutInFrame(
-  GpuExport export,
-  GpuShown onto,
-  _CutInFrame cut,
-) =>
-    // The fade is transparency (R3b): the frame thins as one layer over
-    // the ground; no target-color wash.
-    _thinnedAsOne(export, onto, cut.weight, (into) async {
-      export.lay(into, cut.picture.value);
-      if (cut.veils case final veils?) {
-        export.lay(into, veils);
-      }
-    });
+_Unit _cutInFrame(_CutInFrame cut) => (
+  // The fade is transparency (R3b): the frame thins as one layer over the
+  // ground; no target-color wash.
+  weight: cut.weight,
+  laid: [
+    cut.picture.value.whole,
+    if (cut.veils case final veils?) veils.whole,
+  ],
+);
 
 /// The frame [shot] makes on the engine read off it straight, as every
 /// still is ([straightOf]) — a row of a layered file ([ExportLayerRow]) —

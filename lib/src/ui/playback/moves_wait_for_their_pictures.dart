@@ -375,6 +375,11 @@ class MovesWaitForTheirPictures {
   /// [_drawAhead]). The move after replaces it. [to] null is a place nothing
   /// stands for, landed at once.
   void moveToPlace(PicturePlace? to, VoidCallback land) {
+    if (_lands && to != null && _isThere(to)) {
+      // The landing's own ([_lands]): it has waited already.
+      land();
+      return;
+    }
     if (!_doing && !_lands) {
       _letGoOfTheSteps();
       if (holdsPresses) {
@@ -547,13 +552,21 @@ class MovesWaitForTheirPictures {
 
   /// Whether the move that waited is landing: a move it makes — the row it
   /// seats, the frame it stands on, each by its own door — is its own. No
-  /// press held refuses it, and it leaves the steps in line.
+  /// press held refuses it, it leaves the steps in line, and where its
+  /// pictures are there it waits for nothing more: what the landing does
+  /// after it stands where it went.
   ///
   /// ↩️The press held for the landing refused it: an undo that walks to its
   /// edit (I-41), a stroke right behind it, left the playhead where it was
   /// and the stroke on the frame left — on none, where that had no cel
   /// (card the-stroke-right-after-a-two-finger-undo-is-lost-now-and-then,
   /// 2026-12-28).
+  ///
+  /// ↩️One that landed as it was drawn had its own frame wait for the frame
+  /// that shows the drawing ([_drawnIsToShow]): a panel put on the conte's
+  /// paper was filed as made on the frame left, and the first undo only
+  /// walked back there (검증 2026-12-31, card
+  /// the-conte-paper-is-edited-on-the-paper).
   bool _lands = false;
 
   /// No move waits, and what is in line goes on.

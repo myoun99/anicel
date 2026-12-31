@@ -468,7 +468,7 @@ class _BrushEditPress {
     // (brush-in-and-out-Q2) — before the commit reads the tiles.
     _state._stroke.layAgainAtLift();
 
-    final hadDabs = _state._collectedDabs.isNotEmpty;
+    final hadDabs = _state._dabs?.laid.isNotEmpty ?? false;
     var landed = false;
     try {
       if (hadDabs) {

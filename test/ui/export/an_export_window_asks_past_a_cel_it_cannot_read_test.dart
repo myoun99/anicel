@@ -106,18 +106,23 @@ void main() {
     mark: const LayerMark(process: LayerProcess.key),
   );
 
-  /// The storyboard row a conte prints the cut by: one block, written on.
-  final storyboard = Layer(
+  /// The storyboard row a conte prints the cut by: a frame a block, each
+  /// written on — the first as [blockInk].
+  Layer storyboard({int blocks = 1}) => Layer(
     id: const LayerId('sb'),
     name: 'SB',
     kind: LayerKind.storyboard,
-    frames: [Frame(id: const FrameId('sb0'), duration: 1)],
-    timeline: const {
-      0: TimelineExposure.drawing(
-        FrameId('sb0'),
-        length: 1,
-        memo: ExposureMemo(inkId: blockInk),
-      ),
+    frames: [
+      for (var n = 0; n < blocks; n += 1)
+        Frame(id: FrameId('sb$n'), duration: 1),
+    ],
+    timeline: {
+      for (var n = 0; n < blocks; n += 1)
+        n: TimelineExposure.drawing(
+          FrameId('sb$n'),
+          length: 1,
+          memo: ExposureMemo(inkId: n == 0 ? blockInk : '$blockInk-$n'),
+        ),
     },
   );
 
@@ -130,8 +135,8 @@ void main() {
 
   /// A cut of the row under, red 40, and the one over, red 200 — each cel
   /// kept in a file of the run's room — the row under in hand; where
-  /// [conte], with the storyboard row a conte prints it by.
-  EditorSessionManager aCut({bool conte = false}) {
+  /// [conte], with the storyboard row a conte prints it by, of [blocks].
+  EditorSessionManager aCut({bool conte = false, int blocks = 1}) {
     final s = EditorSessionManager(
       initialProject: Project(
         id: const ProjectId('project'),
@@ -145,12 +150,12 @@ void main() {
               Cut(
                 id: cutId,
                 name: 'Cut',
-                duration: 1,
+                duration: blocks,
                 canvasSize: canvasSize,
                 layers: [
                   row(under),
                   row(over),
-                  if (conte) storyboard,
+                  if (conte) storyboard(blocks: blocks),
                   createCameraLayer(cutId: cutId),
                 ],
               ),
@@ -248,6 +253,12 @@ void main() {
 
   /// Starts [state]'s run, waits for the window it puts up over the cel
   /// that would not read, presses [key], and waits for the run to end.
+  ///
+  /// ⚠️Waited for as long as the run goes on, however slow: a conte's PSD
+  /// meets its handwriting on its last page's last row, and on a machine
+  /// full of other tests the pages before it took longer than the one wait
+  /// (card a-conte-export-in-a-crowd-may-never-ask-of-ink-it-could-not-
+  /// read, 2026-12-31). One that stands still is told, with where it stood.
   Future<void> exportAnswering(
     WidgetTester tester,
     ExportDialogState state,
@@ -255,21 +266,39 @@ void main() {
     void Function()? before,
   }) async {
     var ended = false;
+    var steps = 0;
+    var step = 'none';
+    state.debugOnProgress = (completed, total) {
+      steps += 1;
+      step = '$completed of $total';
+    };
+    Future<bool> asTheRunGoesOn(bool Function() ready) async {
+      for (var heard = -1; heard != steps;) {
+        heard = steps;
+        if (await settleAsync(tester, ready)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     await tester.runAsync(() async {
       unawaited(state.export().then((_) => ended = true));
     });
     expect(
-      await settleAsync(tester, () => way(key).evaluate().isNotEmpty),
+      await asTheRunGoesOn(() => way(key).evaluate().isNotEmpty),
       isTrue,
-      reason: 'the run asks of the cel that would not read',
+      reason:
+          'the run asks of the cel that would not read — ended: $ended, '
+          'its last step: $step',
     );
     before?.call();
     await tester.tap(way(key));
     await tester.pump();
     expect(
-      await settleAsync(tester, () => ended),
+      await asTheRunGoesOn(() => ended),
       isTrue,
-      reason: 'the run went on and ended',
+      reason: 'the run went on and ended — its last step: $step',
     );
     await tester.pump();
   }
@@ -495,6 +524,41 @@ void main() {
     );
 
     expect(anyPageShows(200), isTrue, reason: 'the cel over, read again');
+    expect(notice, findsNothing, reason: 'nothing was left out');
+    await tester.untilTheExportPreviewLands();
+  });
+
+  // The PDF keeps each picture it took to the end ([ContePdfPictures]).
+  testWidgets('the conte\'s PDF goes on from handwriting read again: none it '
+      'took before is made anew', (tester) async {
+    final session = aCut(conte: true, blocks: 2);
+    final keys = [
+      for (final id in [blockInk, '$blockInk-1']) conteInkRowKey(cutId, id),
+    ];
+    final store = session.renderCaches.sheetInkStoreFor(keys.first)!;
+    parkCold(store, {for (final key in keys) key: ink(120)});
+    final (:away, :home) = movedAway(store, keys.last);
+    final state = await pumpDialog(
+      tester,
+      session,
+      ExportTab.conte,
+      conteFormat: 'pdf',
+    );
+    await tester.untilTheExportPreviewLands();
+    final before = state.debugSheetPartsMade;
+
+    await exportAnswering(
+      tester,
+      state,
+      'read-again',
+      before: () => away.renameSync(home),
+    );
+
+    expect(
+      state.debugSheetPartsMade - before,
+      4,
+      reason: 'a panel and a window of ink a block, each once',
+    );
     expect(notice, findsNothing, reason: 'nothing was left out');
     await tester.untilTheExportPreviewLands();
   });

@@ -1,3 +1,5 @@
+import 'dart:async' show FutureOr;
+
 import '../editing/default_cut_helpers.dart';
 import '../../models/sheet_memo_side.dart';
 import '../editing/editing_session_state.dart';
@@ -9,6 +11,7 @@ import '../../models/attached_mode.dart';
 import '../../models/audio_clip.dart';
 import '../../models/camera_instruction.dart';
 import '../../models/camera_pose.dart';
+import '../../models/brush_frame_key.dart';
 import '../../models/canvas_picture_place.dart';
 import '../../models/canvas_resize_anchor.dart';
 import '../../models/canvas_size.dart';
@@ -534,6 +537,13 @@ class CutCommandCoordinator {
     required CutId originCutId,
     required CutId targetCutId,
   }) => _links.convertToLinkedCutPreview(
+    originCutId: originCutId,
+    targetCutId: targetCutId,
+  );
+  FutureOr<ConvertToLinkedCutPlan> convertToLinkedCutNotice({
+    required CutId originCutId,
+    required CutId targetCutId,
+  }) => _links.convertToLinkedCutNotice(
     originCutId: originCutId,
     targetCutId: targetCutId,
   );

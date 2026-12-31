@@ -357,9 +357,10 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 25] = [
         ],
     ),
     (
-        "copies rows out of a buffer the engine mapped for the CPU: wgpu's own word of where \
-         its bytes are, no call of the driver's (wgpu-core 30.0.1, `Buffer::get_mapped_range`)",
-        &["gpu_engine_readout_rows"],
+        "copies rows out of a buffer the engine mapped for the CPU, or says where they lie: \
+         wgpu's own word of where its bytes are, no call of the driver's (wgpu-core 30.0.1, \
+         `Buffer::get_mapped_range`)",
+        &["gpu_engine_readout_rows", "gpu_engine_readout_lies"],
     ),
     ("the plug-in's reach, run on the CPU (fx_wgsl's `Kernel::reach`)", &["gpu_engine_plugin_reach"]),
     (

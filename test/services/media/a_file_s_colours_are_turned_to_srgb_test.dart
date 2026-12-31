@@ -10,11 +10,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:anicel/src/services/import/cel_picture.dart';
-import 'package:anicel/src/services/import/raster_cel_import.dart';
-import 'package:anicel/src/services/media/animated_png_writer.dart';
 import 'package:anicel/src/services/media/png_writing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+
+import '../../helpers/animated_png.dart';
+import '../../helpers/every_frame_of.dart';
 
 void main() {
   /// Four pixels and a clear one — all zero, as a reader hands one
@@ -453,9 +454,9 @@ void main() {
   // file's colours as stored (an Adobe RGB 32 grey stays 32) — it is the
   // device's, Impeller, that turns them (🔬the Surface, 2026-11-14).
   group('within the engine\'s side', () {
-    /// The one picture [decodeImageFrames] holds of [file], and its pixels.
+    /// The one picture [everyFrameOf] holds of [file], and its pixels.
     Future<(CelPicture, Uint8List)> held(Uint8List file) async {
-      final frames = await decodeImageFrames(file);
+      final frames = await everyFrameOf(file);
       expect(frames, hasLength(1));
       final picture = frames.single.picture;
       try {
@@ -506,7 +507,7 @@ void main() {
     testWidgets('an animated PNG is no still: the engine\'s, every '
         'frame', (tester) async {
       final file = (await tester.runAsync(
-        () => encodeAnimatedPng(
+        () => animatedPngOf(
           width: pixels.length,
           height: 1,
           frames: [
@@ -516,7 +517,7 @@ void main() {
         ),
       ))!;
       await tester.runAsync(() async {
-        final frames = await decodeImageFrames(file);
+        final frames = await everyFrameOf(file);
 
         expect([for (final frame in frames) frame.duration.inMilliseconds], [
           40,

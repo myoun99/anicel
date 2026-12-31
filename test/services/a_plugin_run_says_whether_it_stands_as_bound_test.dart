@@ -55,7 +55,7 @@ void main() {
       deviceFxBinding(
         runnerFor: (_) => runner,
         frameRate: ProjectFrameRate.fps24,
-        surfaceOf: (_, _) => held,
+        pictureOf: (_, _) => held,
       )(
         resolveLayerEffectsAt(
           effects: [effect],

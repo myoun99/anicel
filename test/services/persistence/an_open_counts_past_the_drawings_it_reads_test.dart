@@ -5,6 +5,8 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/core/run_count.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/cel_layers_edited.dart';
+import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
@@ -66,6 +68,56 @@ void main() {
 
     final made = mintFrameId(const LayerId('a-row')).value as int;
     expect(made, greaterThan(held.reduce((a, b) => a > b ? a : b)));
+  });
+
+  test('🚨and a layer made in a cel after an open, past every layer the file '
+      'holds in it', () async {
+    final path = '${root.path}/other-runs-layers.anicel';
+    final cel = await Isolate.run(() async {
+      final project = newUntitledProject();
+      final track = project.tracks.first;
+      final cut = track.cuts.first;
+      final row = cut.layers.firstWhere((layer) => layer.frames.isNotEmpty);
+      final held = row.frames.first;
+      final layered = held.copyWith(
+        layers: held.layers.withLayerOver([0], number: 9),
+      );
+      await const AnicelFileService().save(
+        project: project.copyWith(
+          tracks: [
+            track.copyWith(
+              cuts: [
+                cut.copyWith(
+                  layers: [
+                    for (final layer in cut.layers)
+                      if (layer.id == row.id)
+                        layer.copyWith(
+                          frames: [layered, ...layer.frames.skip(1)],
+                        )
+                      else
+                        layer,
+                  ],
+                ),
+                ...track.cuts.skip(1),
+              ],
+            ),
+            ...project.tracks.skip(1),
+          ],
+        ),
+        brushFrameStore: BrushFrameStore(),
+        filePath: path,
+      );
+      return held.id;
+    });
+    expect(
+      countedSoFarWithin()[cel],
+      isNull,
+      reason: '⛔premise: this run never saw the cel',
+    );
+
+    await const AnicelFileService().open(filePath: path);
+    // The cel as a link leaves it, holding none of what the file held.
+    expect(Frame(id: cel, duration: 1).nextLayerNumber(), 10);
   });
 
   test('a counted drawing\'s cel is named by its number, and read back '

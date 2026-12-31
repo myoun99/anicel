@@ -13,11 +13,12 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/services/brush_tip_coverage.dart';
 import 'package:anicel/src/services/brush_tip_image_codec.dart';
-import 'package:anicel/src/services/import/raster_cel_import.dart';
 import 'package:anicel/src/services/media/image_viewer_document.dart';
 import 'package:anicel/src/services/media/media_byte_source.dart';
 import 'package:anicel/src/services/media/still_file_writing.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'every_frame_of.dart';
 
 /// A 4×4 picture, straight RGBA: opaque colours, its last pixel clear — no
 /// alpha a premultiply could round, so every reader gives it back exactly.
@@ -102,7 +103,7 @@ Future<ReadAtEveryDoor> readAtEveryDoor(
   Uint8List bytes,
   Directory dir,
 ) async {
-  final frames = (await tester.runAsync(() => decodeImageFrames(bytes)))!;
+  final frames = (await tester.runAsync(() => everyFrameOf(bytes)))!;
   final picture = frames.single.picture;
   final Uint8List importedRgba;
   try {
@@ -157,7 +158,7 @@ Future<List<bool>> refusedAtEveryDoor(
     ..writeAsBytesSync(bytes);
   return [
     await refused(() async {
-      for (final frame in await decodeImageFrames(bytes)) {
+      for (final frame in await everyFrameOf(bytes)) {
         frame.picture.dispose();
       }
     }),

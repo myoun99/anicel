@@ -91,7 +91,7 @@ void main() {
   });
 
   test('convertToLinkedCutPreviewData resolves names for the 안내문 and '
-      'convertActiveCutToLinked executes it', () {
+      'convertActiveCutToLinked executes it', () async {
     session.cutVerbs.duplicateActiveCut();
     final targetCutId = session.activeTrack.cuts
         .firstWhere((cut) => cut.id != session.requireActiveCut.id)
@@ -100,7 +100,8 @@ void main() {
     final candidates = session.cutVerbs.convertToLinkedCutCandidates;
     expect(candidates.map((candidate) => candidate.id), [targetCutId]);
 
-    final data = session.cutVerbs.convertToLinkedCutPreviewData(targetCutId)!;
+    final data =
+        (await session.cutVerbs.convertToLinkedCutPreviewData(targetCutId))!;
     expect(data.linksAnything, isTrue);
     expect(
       data.linkingLayerNames,
@@ -112,7 +113,8 @@ void main() {
     expect(layerVerbs.isLayerLinked(session.activeLayer!.id), isTrue);
 
     // Re-running has nothing left to do.
-    final rerun = session.cutVerbs.convertToLinkedCutPreviewData(targetCutId)!;
+    final rerun =
+        (await session.cutVerbs.convertToLinkedCutPreviewData(targetCutId))!;
     expect(rerun.linksAnything, isFalse);
   });
 

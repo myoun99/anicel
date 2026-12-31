@@ -1936,14 +1936,14 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       for (final MapEntry(:key, :value) in _rowsHeldBeside().entries)
         key.cel: (key: key, held: value),
     };
-    return (row, cel) {
-      if (own != null && painter != null && own.cel == (row, cel)) {
+    return (row, picture) {
+      if (own != null && painter != null && own.cel == (row, picture)) {
         return shownWith(
           painter.surface,
           painter.floatsOver(floating(own, _selectionFloat.value)),
         );
       }
-      return switch (beside[(row, cel)]) {
+      return switch (beside[(row, picture)]) {
         null => null,
         (:final key, :final held) => shownWith(held.surface, [
           ?floating(key, held.float?.value),
@@ -2692,8 +2692,6 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   ),
                   screenOffset:
                       Offset.zero,
-                  marqueeShapes:
-                      const [],
                   // The IDLE
                   // ants: no
                   // tool is

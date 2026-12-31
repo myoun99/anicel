@@ -1399,6 +1399,7 @@ class ProjectFileDoor {
     _renderCaches.brushFrameStore.restoreFromFile(
       cels.main,
       pasteboardReach: read.project.pasteboardReach,
+      from: (path: read.path, names: read._result.celNames),
     );
     final healed = _healStaleCelSizes(
       cels.main,
@@ -1406,7 +1407,7 @@ class ProjectFileDoor {
       store: _renderCaches.brushFrameStore,
     );
     final moved = read._result.celsMoved;
-    _renderCaches.brushFrameStore.rekeyFrames(moved);
+    _renderCaches.brushFrameStore.rekeyFrames(moved).forGood();
     for (final store in _renderCaches.sheetInkStores) {
       store.restoreFromFile(cels.ink[store] ?? const {});
     }

@@ -6,8 +6,6 @@ import 'package:flutter/material.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/on_a_worker.dart';
-import 'package:anicel/src/models/attached_layer_resolve.dart'
-    show attachedMirrorCelId;
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -368,16 +366,17 @@ void main() {
     return path;
   }
 
-  /// How many pixels of [layerId]'s cel [frameId] in [cut] carry ink — 0
-  /// when nothing was baked there.
+  /// How many pixels of layer [number] of [layerId]'s cel [frameId] in [cut]
+  /// carry ink — 0 when nothing was baked there.
   int inked(
     EditorSessionManager session,
     Cut cut,
     LayerId layerId,
-    FrameId frameId,
-  ) {
+    FrameId frameId, {
+    int number = 1,
+  }) {
     final surface = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      session.brushFrameKeyForCut(cut, layerId, PictureId.first(frameId)),
+      session.brushFrameKeyForCut(cut, layerId, PictureId.at(frameId, number)),
     );
     if (surface == null) {
       return 0;
@@ -408,8 +407,8 @@ void main() {
     );
 
     expect(
-      [for (final warning in warnings) warning.key],
-      ['clipCelLayers'],
+      warnings,
+      isEmpty,
       reason: '🚨every picture DECODED — a seek that lands anywhere else '
           'arrives as a warning, not a throw',
     );
@@ -452,15 +451,18 @@ void main() {
     final base = row(one, 'A', kind: LayerKind.animation);
     final cel1 = base.frames.firstWhere((cel) => cel.name == '1').id;
     final cel2 = base.frames.firstWhere((cel) => cel.name == '2').id;
-    final a1 = row(one, 'A-1');
     final bg = row(one, 'BG');
 
-    expect(inked(session, one, base.id, cel1), 6 * 6, reason: 'top');
+    expect(
+      inked(session, one, base.id, cel1, number: 2),
+      6 * 6,
+      reason: 'top',
+    );
     expect(inked(session, one, base.id, cel2), 8 * 8, reason: 'cel 2');
     expect(
-      inked(session, one, a1.id, attachedMirrorCelId(a1.id, cel1)),
+      inked(session, one, base.id, cel1),
       4 * 4,
-      reason: 'the layer under the top one, on the attach row',
+      reason: 'the layer under the top one, in the same cel',
     );
     expect(inked(session, one, bg.id, bg.frames.single.id), 10 * 10);
     expect(
@@ -744,7 +746,6 @@ void main() {
           (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
-        ('clipCelLayers', 'A'),
         ('clipNotColour', drawingPlaceIn(session, 'grey')),
         ('clipTransform', drawingPlaceIn(session, 'scan')),
         ('celUnreadable', drawingPlaceIn(session, 'lost')),
@@ -766,9 +767,7 @@ void main() {
     final session = opened!.session;
     addTearDown(session.dispose);
 
-    expect([for (final warning in opened.warnings) warning.key], [
-      'clipCelLayers',
-    ]);
+    expect(opened.warnings, isEmpty);
     final cut = session.repository.requireProject().tracks.single.cuts.first;
     final bg = cut.layers.singleWhere((layer) => layer.name == 'BG');
     expect(
@@ -791,7 +790,6 @@ void main() {
           (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
-        ('clipCelLayers', 'A'),
         ('layerMaskNotApplied', drawingPlaceIn(session, 'BG')),
       ]),
     );
@@ -836,7 +834,6 @@ void main() {
           (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
-        ('clipCelLayers', 'A'),
         ('clipVector', 'lines'),
         ('clipVectorUnread', drawingPlaceIn(session, 'lines')),
       ]),
@@ -872,7 +869,6 @@ void main() {
           (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
-        ('clipCelLayers', 'A'),
         ('clipVector', 'lines'),
         ('celUnreadable', drawingPlaceIn(session, 'lines')),
       ]),
@@ -894,7 +890,6 @@ void main() {
           (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
-        ('clipCelLayers', 'A'),
         ('clipVector', 'lines'),
         ('celUnreadable', drawingPlaceIn(session, 'lines')),
       ]),
@@ -915,7 +910,7 @@ void main() {
         for (final warning in opened.warnings)
           (warning.key, namedIn(warning)),
       ],
-      unorderedEquals([('clipCelLayers', 'A'), ('clipVector', 'lines')]),
+      [('clipVector', 'lines')],
     );
     final cut = session.repository.requireProject().tracks.single.cuts.first;
     final lines = cut.layers.singleWhere((layer) => layer.name == 'lines');

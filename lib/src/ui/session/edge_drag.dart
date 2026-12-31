@@ -4,7 +4,6 @@ import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_coverage.dart' show TimelineBlockEdge;
-import '../storyboard_layer_policy.dart';
 import 'active_cut_controllers.dart';
 import 'drags/cut_trim_drag.dart';
 import 'drags/edge_drag_roles.dart';
@@ -240,7 +239,7 @@ class EdgeDragVerbs {
   }
 
   /// Starts a comma drag on the block keyed [blockStartIndex] (cut-local) of
-  /// [cutId]'s storyboard row — an INNER panel's trailing edge on the strip
+  /// [cutId]'s storyboard row — a panel's trailing edge on the strip
   /// (see [ExposureEdgeDrag.beginStoryboardComma]). Returns false when the
   /// cut has no row, or no such drawing block.
   bool beginStoryboardCommaDrag({
@@ -313,12 +312,11 @@ class EdgeDragVerbs {
 
   /// Starts a cut edge drag on [cutId]'s [edge].
   ///
-  /// - the TRAILING edge asks what it sits on (feedback #9): on a cut with a
-  ///   storyboard row it is the LAST cell's comma and the cut's length
-  ///   follows it (the always-synced pair); otherwise it trims the duration
-  ///   ([CutTrimDrag.begin]);
-  /// - the LEAD edge is one verb for every cut (R10 R4) — see
-  ///   [CutTrimDrag.begin].
+  /// Either edge is one verb for every cut ([CutTrimDrag.begin]), its
+  /// conte's panels going with it. ↩️On a cut with a storyboard row the
+  /// trailing one was the last panel's comma (feedback #9), until the two
+  /// lengths were told apart (F-756): a panel's is
+  /// [beginStoryboardCommaDrag].
   ///
   /// The continuations ([updateCutEdgeDrag], [endCutEdgeDrag],
   /// [cancelCutEdgeDrag]) follow whichever verb began — they carry a delta
@@ -328,30 +326,6 @@ class EdgeDragVerbs {
     required TimelineBlockEdge edge,
     int panelIndex = 0,
   }) {
-    final cut = _roles.project.cutById(cutId);
-    final row = cut == null ? null : storyboardLayerForCut(cut);
-    // R10 R4: only the TRAILING edge still asks about the conte row, and its
-    // two arms agree at the cut level. The LEAD edge does not ask any more —
-    // one gesture, one meaning, whether or not the cut has been drawn on.
-    // The row still bounds the trailing drag, through
-    // [minimumCutDurationFor]: a cut's end is not trimmed past its panels.
-    //
-    // ⛔MUTANT SURVIVES on this edge test, and the classification is NEVER
-    // APPLIED (2026-09-08): every cut-edge fixture in the suite trims a cut
-    // with NO conte row, so `row` is null and the arm is not reached at all.
-    // A test that draws a panel first is what would kill it.
-    if (cut != null &&
-        row != null &&
-        edge == TimelineBlockEdge.end &&
-        _takeStripComma(
-          ExposureEdgeDrag.beginStoryboardLastComma(
-            roles: _roles,
-            beginRoles: _beginRoles,
-            cut: cut,
-          ),
-        )) {
-      return true;
-    }
     final trim = CutTrimDrag.begin(
       roles: _roles,
       cutId: cutId,

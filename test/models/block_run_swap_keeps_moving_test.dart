@@ -166,22 +166,21 @@ void main() {
   });
 
   test('the judgement is still read off the ORIGINAL layout', () {
-    // Coming back inside the neighbour's seat undoes the swap: the rank is
-    // measured against where the blocks started, so the drag is reversible
-    // within itself rather than chasing its own preview.
+    // Coming back off the neighbour undoes the swap: the rank is measured
+    // against where the blocks started, so the drag is reversible within
+    // itself rather than chasing its own preview.
     const slots = <BlockMoveSlot>[
       (leadingGap: 0, length: 1),
       (leadingGap: 20, length: 10),
     ];
+    final over = _move(slots: slots, runStart: 0, runEnd: 0, frameDelta: 21);
+    expect(over.order, [1, 0], reason: 'over B, which starts on 21');
+    final back = _move(slots: slots, runStart: 0, runEnd: 0, frameDelta: 20);
+    expect(back.order, [0, 1], reason: 'back off it');
     expect(
-      _move(slots: slots, runStart: 0, runEnd: 0, frameDelta: 29).order,
-      [0, 1],
-      reason: 'one short of the seat at 30',
-    );
-    expect(
-      _move(slots: slots, runStart: 0, runEnd: 0, frameDelta: 29).startOf(0),
+      back.startOf(0),
       20,
-      reason: 'and it clamps at contact with B, which has not moved',
+      reason: 'in contact with B, which has not moved',
     );
   });
 

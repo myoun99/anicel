@@ -6,7 +6,7 @@ import '../brush_frame_store.dart';
 import '../command.dart';
 import '../editing/editing_session_state.dart';
 import '../editing/links_without_cuts.dart'
-    show CelRekey, SheetInkMove, moveSheetInk, sheetInkMovesBack;
+    show CelRekey, SheetInkMove, moveSheetInk;
 import '../project_repository.dart';
 
 /// A change of the project's TIMELINES (I-150) — one made, copied, named or
@@ -66,6 +66,9 @@ class ChangeTimelinesCommand implements Command {
 
   _Standing? _before;
 
+  /// What [rekeys] and [inkMoves] laid, for the undo to take back.
+  List<CelsLaid> _laid = const [];
+
   @override
   void execute() {
     final project = repository.requireProject();
@@ -76,10 +79,10 @@ class ChangeTimelinesCommand implements Command {
       cut: editingSession.activeCutId,
       gap: editingSession.gapGlobalFrame,
     );
-    if (rekeys.isNotEmpty) {
-      brushFrameStore?.rekeyFrames(rekeys);
-    }
-    moveSheetInk(sheetInkStores, inkMoves);
+    _laid = [
+      ?brushFrameStore?.rekeyFrames(rekeys),
+      ...moveSheetInk(sheetInkStores, inkMoves),
+    ];
     _lay(timelines, current, links ?? project.linkRegistry);
     if (current == project.currentTimelineId) {
       return;
@@ -96,12 +99,9 @@ class ChangeTimelinesCommand implements Command {
     final before =
         _before ?? (throw StateError('Command has not been executed.'));
     _lay(before.timelines, before.current, before.links);
-    if (rekeys.isNotEmpty) {
-      brushFrameStore?.rekeyFrames([
-        for (final (from, to) in rekeys) (to, from),
-      ]);
+    for (final laid in _laid) {
+      laid.takeBack();
     }
-    moveSheetInk(sheetInkStores, sheetInkMovesBack(inkMoves));
     _stand(cut: before.cut, gap: before.gap);
   }
 

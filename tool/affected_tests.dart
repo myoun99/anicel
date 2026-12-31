@@ -30,6 +30,7 @@
 // Usage:
 //   bash tool/run.sh affected_tests            # the tests near the change
 //   bash tool/run.sh affected_tests --wide     # every test that reaches it
+//   bash tool/run.sh affected_tests --few 30   # near, past no hub's tests
 //   bash tool/run.sh affected_tests --list     # print them, run nothing
 //   bash tool/run.sh affected_tests --all      # the escape hatch
 //   bash tool/run.sh affected_tests --base HEAD~3     # master when not given
@@ -267,6 +268,46 @@ Map<BatchKind, List<String>> partitionByTag(
 /// second step reaches a thousand tests, the same thousand for every lane.
 const kNearImports = 1;
 
+/// [imports] without what [tests] import straight of the changed files more
+/// than [limit] of them do — and those files, with how many import each: what
+/// a run asked with `--few` selects by ([selectTests] reads the rest as ever,
+/// so a scan of such a file is still chosen).
+///
+/// 🔬A lane that touched `editor_session_manager.dart` and `app_strings.dart`
+/// was near 2,101 files, 1,245 of them for the first alone. Its owner ran 315
+/// picked by hand, and the one that went red on master (12-30, card
+/// a-stack-always-runs-the-pins-that-count-over-the-whole-app) was not among
+/// them, though it imports a changed file that seventeen tests do. Without the
+/// hubs the lane was near 170 at a limit of 30, and that one with them.
+({Map<String, Set<String>> imports, Map<String, int> hubs}) withoutTheHubs({
+  required Map<String, Set<String>> imports,
+  required List<String> tests,
+  required Set<String> changed,
+  required int limit,
+}) {
+  final importers = <String, int>{};
+  for (final test in tests) {
+    for (final file in imports[test] ?? const <String>{}) {
+      if (changed.contains(file)) {
+        importers[file] = (importers[file] ?? 0) + 1;
+      }
+    }
+  }
+  final hubs = {
+    for (final MapEntry(key: file, value: count) in importers.entries)
+      if (count > limit) file: count,
+  };
+  return (
+    imports: {
+      ...imports,
+      for (final test in tests)
+        if (imports[test] case final straight?)
+          test: straight.difference(hubs.keys.toSet()),
+    },
+    hubs: hubs,
+  );
+}
+
 /// How many imports from [kTestConfig] a change may stand and still be
 /// every suite's in the near run: none — the config file alone, which
 /// [forcesFullRun] already runs everything for. 🗣️유저 2026-10-20,
@@ -400,6 +441,13 @@ Future<void> main(List<String> args) async {
   final listOnly = args.contains('--list');
   final runAll = args.contains('--all');
   final wide = args.contains('--wide');
+  final fewAsked = args.contains('--few');
+  final few = int.tryParse(_flagValue(args, '--few') ?? '');
+  if (fewAsked && (few == null || few < 1 || wide)) {
+    stderr.writeln('--few takes how many tests may import a changed file, 1 '
+        'or more, and is the near run\'s: not with --wide.');
+    exit(2);
+  }
   final within = wide ? null : kNearImports;
   final configWithin = wide ? null : kNearConfigImports;
   // ↩️`origin/master` until 10-20. Since PRs go up in bundles (08-31) the
@@ -502,12 +550,20 @@ Future<void> main(List<String> args) async {
   }
   final imports = buildImportGraph(roots: kGraphRoots);
   final tests = _suitesIn(imports);
+  final spared = few == null
+      ? null
+      : withoutTheHubs(
+          imports: imports,
+          tests: tests,
+          changed: changed,
+          limit: few,
+        );
 
   final selected = {
     ...selectTests(
       changed: changed,
       tests: tests,
-      imports: imports,
+      imports: spared?.imports ?? imports,
       read: (path) => File(path).readAsStringSync(),
       within: within,
       configWithin: configWithin,
@@ -526,6 +582,14 @@ Future<void> main(List<String> args) async {
       '${changed.length} changed file(s)'
       '${within == null ? '' : ' within $within import(s) — --wide asks every one'}'
       '${named.isEmpty ? '' : ', with the ${named.length} named'}.');
+  if (spared != null && spared.hubs.isNotEmpty) {
+    final hubs = spared.hubs.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    _report('⚠️not chosen for ${hubs.length} changed file(s) that more than '
+        '$few tests import: '
+        '${hubs.map((hub) => '${hub.key} (${hub.value})').join(', ')} — '
+        'name what of theirs this change can break.');
+  }
   final known = timesOnThisMachine();
   _report('longest first, by this machine\'s times '
       '(${present.where(known.containsKey).length} of ${present.length} '

@@ -44,6 +44,29 @@ void main() {
     expect(restored!.docks['left']!.tabs, ['camera', 'newcomer']);
   });
 
+  test('one listed alone joins nothing, and stands where a save has it', () {
+    List<String> left({required String listed}) => restoreWorkspaceLayout(
+      payload: _payload(hiddenTabs: ['brushes']),
+      defaults: _defaults(),
+      listedAlone: {listed},
+    )!.docks['left']!.tabs;
+    expect(left(listed: 'layers'), ['camera', 'newcomer']);
+    final saved = _payload(hiddenTabs: ['brushes', 'newcomer']);
+    ((saved['layout']! as Map)['docks'] as Map)['left'] = [
+      {
+        'tabs': ['camera', 'layers'],
+        'active': 'layers',
+      },
+    ];
+    final restored = restoreWorkspaceLayout(
+      payload: saved,
+      defaults: _defaults(),
+      listedAlone: {'layers'},
+    )!;
+    expect(restored.docks['left']!.tabs, ['camera', 'layers']);
+    expect(restored.docks['left']!.activeTabId, 'layers');
+  });
+
   test('with nothing closed, every missing tab rejoins', () {
     final restored = restoreWorkspaceLayout(
       payload: _payload(),

@@ -309,8 +309,7 @@ class _LinkCommands {
           brushFrameStore: _coordinator.brushFrameStore,
         );
 
-  /// The 겸용 변경 preview for the confirmation dialog (링크 목록·교체
-  /// 장수·합류 수·양측 고유 레이어) — pure, no mutation.
+  /// What linking the two would do, as the rows say it — pure, no mutation.
   ConvertToLinkedCutPlan convertToLinkedCutPreview({
     required CutId originCutId,
     required CutId targetCutId,
@@ -321,6 +320,63 @@ class _LinkCommands {
       originCut: requireCut(project, originCutId),
       targetCut: requireCut(project, targetCutId),
     );
+  }
+
+  /// [convertToLinkedCutPreview] for the confirmation dialog (링크 목록·교체
+  /// 장수·합류 수·양측 고유 레이어), the drawings the two changed apart
+  /// named with the rest of what is replaced — told at once, or once the
+  /// drawings only their bytes tell apart are read
+  /// (`BrushFrameStore.readWhetherOnePicture`).
+  FutureOr<ConvertToLinkedCutPlan> convertToLinkedCutNotice({
+    required CutId originCutId,
+    required CutId targetCutId,
+  }) {
+    final store = _coordinator.brushFrameStore;
+    if (store == null) {
+      return convertToLinkedCutPreview(
+        originCutId: originCutId,
+        targetCutId: targetCutId,
+      );
+    }
+    final project = _coordinator.repository.requireProject();
+    final origin = requireCutPosition(project, originCutId);
+    final target = requireCutPosition(project, targetCutId);
+    BrushFrameKey keyIn(CutPosition at, Layer row, PictureId picture) =>
+        BrushFrameKey(
+          projectId: project.id,
+          trackId: at.track.id,
+          cutId: at.cut.id,
+          layerId: row.id,
+          pictureId: picture,
+        );
+    final told = <(BrushFrameKey, BrushFrameKey), bool>{};
+    final untold = <(BrushFrameKey, BrushFrameKey)>{};
+    ConvertToLinkedCutPlan asToldSoFar() => planConvertToLinkedCut(
+      project: project,
+      originCut: origin.cut,
+      targetCut: target.cut,
+      showOnePicture: (originRow, targetRow, picture) {
+        final two = (
+          keyIn(origin, originRow, picture),
+          keyIn(target, targetRow, picture),
+        );
+        final one = told[two] ?? store.knownToShowOnePicture(two.$1, two.$2);
+        if (one == null) {
+          untold.add(two);
+        }
+        return one ?? true;
+      },
+    );
+    final asKnown = asToldSoFar();
+    if (untold.isEmpty) {
+      return asKnown;
+    }
+    return Future.wait([
+      for (final two in untold)
+        store
+            .readWhetherOnePicture(two.$1, two.$2)
+            .then((one) => told[two] = one),
+    ]).then((_) => asToldSoFar());
   }
 
   /// 링크 복제 (L2): duplicates [layerId]'s whole attach group as a free

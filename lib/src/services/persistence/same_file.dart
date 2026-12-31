@@ -62,6 +62,40 @@ bool writesOver(String target, {required String original}) {
       FileSystemEntity.identicalSync(_ledTo(target), _ledTo(original));
 }
 
+/// What stands at a place a medium is to be written ([standsAt]).
+enum StandsThere {
+  /// No file.
+  nothing,
+
+  /// The very file the medium is read from: it is there already, and
+  /// writing it would empty what is to be read.
+  itself,
+
+  /// Another file, which the writing replaces.
+  another,
+}
+
+/// What stands at [target], where what is read from [original] is to be
+/// written — null for what is read from no file of its own (a stretch of the
+/// project's).
+///
+/// 🚨**ONE JUDGEMENT, FOR WHO ASKS AND FOR WHO WRITES.** ↩️Pool files taken
+/// into a folder were asked about against the path the pool names, and
+/// written against the file their bytes are read from. A file the project
+/// carries has two: put back where it had come from, it 「lay there already」
+/// to the asking and was 「another file」 to the writing, so what the user had
+/// since made of it was replaced with nothing said (검증 2026-12-31, card
+/// a-pool-file-is-taken-out-as-it-is). [original] is what IS read, whoever
+/// asks.
+StandsThere standsAt(String target, {required String? original}) {
+  if (original != null && writesOver(target, original: original)) {
+    return StandsThere.itself;
+  }
+  return File(target).existsSync()
+      ? StandsThere.another
+      : StandsThere.nothing;
+}
+
 /// Where [path] leads, its links followed — [path] itself on a volume that
 /// does not say.
 String _ledTo(String path) {

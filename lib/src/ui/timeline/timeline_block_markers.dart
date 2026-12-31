@@ -204,7 +204,7 @@ class _BlockMarkerRibbon extends StatelessWidget {
           axis: axis,
           cellExtent: _frameExtent,
           cursor: AppCursors.pressWhen(live: true),
-          onBegin: () => verbs()?.onBegin(layerId, frame) ?? false,
+          onBegin: (_) => verbs()?.onBegin(layerId, frame) ?? false,
           onUpdate: (frames) => verbs()?.onUpdate(frames),
           onEnd: () => verbs()?.onEnd(),
           onCancel: () => verbs()?.onCancel(),

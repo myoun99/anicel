@@ -146,11 +146,14 @@ void main() {
         // 드래그해서 버튼밖으로 나가야 드래그시작」 — a panel's tab and a
         // strip's button, dragged by themselves.
         'lib/src/ui/widgets/lifting_button.dart',
+        // A layer inside a cel (card a-cel-holds-layers-of-its-own) is stood
+        // on by its name — a press picks it — and a drag out of it carries it.
+        'lib/src/ui/panels/inner_layer_carry.dart',
       ]),
       reason:
           '⛔the brush cell, the group tab, the palette place, the matte '
-          'button and a panel\'s button are the '
-          'drag sources you must first STAND on. A sixth name here is '
+          'button, a panel\'s button and a layer inside a cel are the '
+          'drag sources you must first STAND on. A seventh name here is '
           'either a new standing '
           'surface — say so at the site — or F-126 quietly coming undone '
           'somewhere it was never the question',

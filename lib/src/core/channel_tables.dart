@@ -16,6 +16,7 @@
 /// give the same number (the_engine_lays_levels_as_the_eyedropper_reads_them_test).
 library;
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'alike_maths.dart';
@@ -148,6 +149,15 @@ final class ChannelTables {
 
   /// Whether what is clear comes out showing.
   bool get showsTheClear => _entry(_alpha, 0) > 0;
+
+  /// How opaque a pixel may be and come out clear, of 1: as far as the
+  /// entries say so one after another.
+  late final double clearUpTo = () {
+    final shows = Iterable<int>.generate(
+      256,
+    ).firstWhere((at) => _entry(_alpha, at) > 0, orElse: () => 256);
+    return math.max(0, shows - 1) / 255;
+  }();
 
   /// One straight pixel through the four — a clear one as the black it is.
   ///

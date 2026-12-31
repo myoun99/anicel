@@ -11,8 +11,10 @@ import 'row_picture.dart' show rowPictureInset;
 /// ⛔Not a BIG row's picture (I-187), which stands under the line on the
 /// timeline's rails: that one is the row's own switch, this the panel's.
 ///
-/// [wordOf] is what is written after a layer's name now, asked again when
-/// [moves] says so; [pictureHeight] how tall the picture stands, none at 0.
+/// [wordOf] is what is written after a layer's name now and [passes] whether
+/// its cel's layers pass through it (`LayerBlendModeChip.passes`), both
+/// asked again when [moves] says so; [pictureHeight] how tall the picture
+/// stands, none at 0.
 ///
 /// With [twoLines] the row's controls share its height in two: the blend
 /// column's on the lower line, the rest on the upper — 🗣️유저 2026-12-29
@@ -22,6 +24,7 @@ typedef LayerRowCel = ({
   double pictureHeight,
   bool twoLines,
   String Function(LayerId layer) wordOf,
+  bool Function(LayerId layer) passes,
   Listenable moves,
 });
 

@@ -27,6 +27,9 @@
 pub(crate) mod abi;
 #[cfg(test)]
 mod abi_tests;
+mod floats;
+#[cfg(test)]
+mod floats_tests;
 mod pace;
 #[cfg(test)]
 mod sdk_copy_tests;
@@ -135,7 +138,9 @@ impl Plugin {
     /// would not — what it gives less of than the plugin asks named first
     /// (`Asks::past`), all of it: a device's compiler names one, and wgpu
     /// 30 holds no shader to the bytes a group shares — the tile passes
-    /// with it, so no render waits for one.
+    /// with it, so no render waits for one. One that holds floats is
+    /// refused where the device works them out as no other does
+    /// ([`floats`]).
     pub(crate) fn open(engine: &Engine, kernel: Kernel) -> Result<Self, String> {
         let limits = engine.device().limits();
         let lacking = kernel.asks().past(&Asks {
@@ -147,6 +152,14 @@ impl Plugin {
         if !lacking.is_empty() {
             return Err(format!("this device gives a plugin less: {}", lacking.join(", ")));
         }
+        if kernel.holds_floats() {
+            floats::answered_alike(engine)?;
+        }
+        Self::compiled(engine, kernel)
+    }
+
+    /// [`Self::open`], nothing asked of the device but to compile it.
+    fn compiled(engine: &Engine, kernel: Kernel) -> Result<Self, String> {
         let pipeline = pipeline_or_why(engine, &[kernel.source()], RENDER)?;
         let tiles = Tiles::of(engine);
         tiles.compile(engine);

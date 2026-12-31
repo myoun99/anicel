@@ -1,15 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/attached_layer_resolve.dart'
-    show attachedMirrorCelId, cutWithReconciledAttachedMirrors;
-import 'package:anicel/src/models/attached_mode.dart';
-import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
-import 'package:anicel/src/models/frame.dart' show InbetweenMark;
+import 'package:anicel/src/models/frame.dart' show Frame, InbetweenMark;
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/import/import_warning.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -34,8 +31,8 @@ import 'clip_test_builder.dart';
 
 /// The shape a CLIP STUDIO file opens as (보드 `csp-clip-import-analysis`,
 /// the 10-07 「상담 끝」 memo): every timeline a 겸용 cut, folders as they
-/// are, an animation folder a folder row over a base and the attach rows
-/// its cels' other layers make — and the look kept by baking.
+/// are, an animation folder a folder row over the row of its cels, and each
+/// cel its layers.
 ///
 /// The documents are built here, layer by layer: the samples are work
 /// files and stay out of the repository.
@@ -262,6 +259,40 @@ void main() {
         layer.name,
   ];
 
+  /// The cels of the animation folder [name], by the names they have there.
+  Map<String, Frame> celsOf(Cut cut, String name) => {
+    for (final cel in cut.layers
+        .singleWhere(
+          (layer) => layer.name == name && layer.kind == LayerKind.animation,
+        )
+        .frames)
+      cel.name!: cel,
+  };
+
+  /// What cel `1` of [animationFolder] holds, and how it is laid.
+  CelLayers inside(ClipLayer animationFolder) {
+    final result = plan(root([animationFolder]), [
+      timeline([
+        keyed(animationFolder, [(0, '1')]),
+      ]),
+    ]);
+    return celsOf(result.cuts.single, animationFolder.name)['1']!.layers;
+  }
+
+  CelLaying laid({
+    double opacity = 1,
+    LayerBlendMode blend = LayerBlendMode.normal,
+    bool shown = true,
+    bool clips = false,
+    LayerColor? color,
+  }) => (
+    opacity: opacity,
+    blendMode: blend,
+    isVisible: shown,
+    clipsToBelow: clips,
+    layerColor: color,
+  );
+
   /// [layer]'s blocks as (start, length, cel name).
   List<(int, int, String?)> blocks(Layer layer) => [
     for (final MapEntry(key: start, value: exposure)
@@ -311,14 +342,16 @@ void main() {
         reason: 'the image row\'s one cel and its hold (D22)',
       );
       expect(folderStructureProblem(cut.layers), isNull);
-      expect(result.bakes.single.frameId, image.frames.single.id);
+      expect(
+        result.bakes.single.picture,
+        PictureId.first(image.frames.single.id),
+      );
       expect(result.bakes.single.source, bg);
-      expect(result.bakes.single.alpha, 1);
       expect(result.links.isEmpty, isTrue, reason: 'one cut links nothing');
       expect(result.fps, 24);
     });
 
-    test('🎯an animation folder is a folder row over its base: one cel per '
+    test('🎯an animation folder is a folder row over its cels\' row: one cel per '
         'CLIP STUDIO cel, named as there, held from its key to the next or '
         'its clip\'s end', () {
       final one = layer('1');
@@ -331,7 +364,7 @@ void main() {
       ]);
       final cut = result.cuts.single;
 
-      expect(names(cut), ['A', 'A'], reason: 'the base, then its folder');
+      expect(names(cut), ['A', 'A'], reason: 'the cels, then their folder');
       final [base, folderRow] = [
         for (final layer in cut.layers)
           if (layer.name == 'A') layer,
@@ -346,460 +379,254 @@ void main() {
       expect(folderStructureProblem(cut.layers), isNull);
     });
 
-    test('🎯a cel that is a folder: its top visible layer is the base\'s '
-        'picture, the ones under it attach rows below, synced — named '
-        'A-1, A-2 from the top, as the app names a row it adds below a '
-        'base (유저 10-09: 「그냥 우리방식대로 A라는 기준레이어랑 A-1 '
-        '이런식으로」)', () {
-      final line = layer('line');
+    // 🗣️유저 2026-12-29 (card a-cel-holds-layers-of-its-own): 「이너레이어
+    // 구현되면 클튜 임포트도 이너레이어로 하면 되보이고. 그럼 이너레이어에도
+    // 폴더 존재할수있게하고?」. ↩️They stood in attach rows under a base, their
+    // names and folders lost, their opacity baked into their pictures.
+    test('🎯a cel that is a folder holds what stands in it, as it stands: every '
+        'layer and folder by its name, eye, opacity, blend, clip and colour, '
+        'the hidden with the rest — and is laid as the folder is', () {
+      const red = LayerColor(main: 0xFFFF0000);
+      const blue = LayerColor(main: 0xFF0000FF, sub: 0xFFFFFF00);
+      final shadow = layer('shadow', opacity: 64, composite: 2, color: red);
+      final rough = layer('rough', shown: false, drawn: false);
       final colour = layer('colour');
-      final shadow = layer('shadow');
-      final cel1 = folder('1', [shadow, colour, line], composite: 0);
-      final cel2 = layer('2');
-      final a = animation('A', [cel1, cel2]);
+      final shade = layer('shade', clipped: true);
+      final line = layer('line');
+      final two = layer('2');
+      final a = animation('A', [
+        folder(
+          '1',
+          [
+            shadow,
+            folder(
+              'paint',
+              [
+                colour,
+                folder('old', [rough], shown: false, composite: 30),
+                shade,
+              ],
+              opacity: 192,
+              composite: 8,
+              collapsed: true,
+              clipped: true,
+              color: blue,
+            ),
+            line,
+          ],
+          opacity: 128,
+          composite: 2,
+          shown: false,
+          color: red,
+        ),
+        two,
+      ]);
       final result = plan(root([a]), [
         timeline([
           keyed(a, [(0, '1'), (6, '2')]),
         ]),
       ]);
       final cut = result.cuts.single;
+      final cels = celsOf(cut, 'A');
 
-      expect(names(cut), ['A-2', 'A-1', 'A', 'A']);
-      final base = cut.layers.firstWhere((layer) => layer.name == 'A');
-      final a1 = row(cut, 'A-1');
-      final a2 = row(cut, 'A-2');
-      for (final attach in [a1, a2]) {
-        expect(attach.attachedToLayerId, base.id);
-        expect(attach.attachedPlacement, AttachedPlacement.below);
-        expect(attach.attachedMode, AttachedMode.synced);
-        expect(attach.onTimesheet, isFalse);
-        expect(attach.timeline, isEmpty, reason: 'a synced row has no lane');
-        expect(attach.folderId, base.folderId);
-        expect(attach.isVisible, isTrue);
-      }
-      final [baseOf1, baseOf2] = [for (final cel in base.frames) cel.id];
-      expect(a1.baseFrameLinks, {
-        baseOf1: attachedMirrorCelId(a1.id, baseOf1),
-        baseOf2: attachedMirrorCelId(a1.id, baseOf2),
-      });
+      expect(names(cut), ['A', 'A'], reason: 'one row of cels in its folder');
       expect(
-        identical(cutWithReconciledAttachedMirrors(cut), cut),
-        isTrue,
-        reason: 'the always-mirror shape is made here, not by a first write',
+        cels['1']!.layers,
+        CelLayers(
+          nodes: [
+            CelLayer(
+              number: 1,
+              name: 'shadow',
+              laying: laid(
+                opacity: 0.25,
+                blend: LayerBlendMode.multiply,
+                color: red,
+              ),
+            ),
+            CelFolder(
+              name: 'paint',
+              collapsed: true,
+              laying: laid(
+                opacity: 0.75,
+                blend: LayerBlendMode.screen,
+                clips: true,
+                color: blue,
+              ),
+              nodes: [
+                CelLayer(number: 2, name: 'colour', laying: laid()),
+                CelFolder(
+                  name: 'old',
+                  laying: laid(
+                    shown: false,
+                    blend: LayerBlendMode.passThrough,
+                  ),
+                  nodes: [
+                    CelLayer(
+                      number: 3,
+                      name: 'rough',
+                      laying: laid(shown: false),
+                    ),
+                  ],
+                ),
+                CelLayer(number: 4, name: 'shade', laying: laid(clips: true)),
+              ],
+            ),
+            CelLayer(number: 5, name: 'line', laying: laid()),
+          ],
+          laying: laid(
+            opacity: 0.5,
+            blend: LayerBlendMode.multiply,
+            shown: false,
+            color: red,
+          ),
+        ),
       );
-      final into = {
-        for (final bake in result.bakes) bake.source.name: bake.frameId,
-      };
-      expect(into, {
-        'line': baseOf1,
-        '2': baseOf2,
-        'colour': attachedMirrorCelId(a1.id, baseOf1),
-        'shadow': attachedMirrorCelId(a2.id, baseOf1),
-      });
+      final first = cels['1']!.id;
+      expect(
+        {for (final bake in result.bakes) bake.picture: bake.source},
+        {
+          PictureId.at(first, 1): shadow,
+          PictureId.at(first, 2): colour,
+          PictureId.at(first, 4): shade,
+          PictureId.at(first, 5): line,
+          PictureId.first(cels['2']!.id): two,
+        },
+        reason: 'a layer with no picture has its place, and bakes nothing',
+      );
+      expect(
+        {for (final bake in result.bakes) bake.label},
+        {'A / 1', 'A / 2'},
+      );
+      expect(result.warnings, isEmpty);
       expect(folderStructureProblem(cut.layers), isNull);
     });
 
-    test('🎯hidden layers come too and line up like every other — by name or '
-        'by place — only their eyes off; a line shown in one cel and hidden '
-        'in another is two rows, as one that blends two ways is (유저 10-09: '
-        '「숨긴레이어 이상한 규칙 만들지말고 그냥 눈만 끄게하면되는거야」) — and '
-        'no folder the file never had (「이 숨김이라는 폴더는 뭐지?」)', () {
-      final a = animation('A', [
-        folder('1', [
-          layer('under1'),
-          layer('rough', shown: false),
-          layer('line1'),
-        ]),
-        folder('2', [layer('under2'), layer('rough'), layer('line2')]),
-        folder('3', [
-          folder('old', [layer('older')], shown: false),
-          layer('line3'),
-        ]),
-      ]);
-      final result = plan(root([a]), [
-        timeline([
-          keyed(a, [(0, '1'), (4, '2'), (8, '3')]),
-        ]),
-      ]);
-      final cut = result.cuts.single;
-      final base = cut.layers.firstWhere((layer) => layer.name == 'A');
-
-      /// The row cel [cel]'s layer [name] was baked into.
-      String rowOfLayer(String cel, String name) {
-        final frameId = result.bakes
-            .singleWhere(
-              (bake) => bake.source.name == name && bake.label == 'A / $cel',
-            )
-            .frameId;
-        return cut.layers
-            .singleWhere((layer) => layer.frameById(frameId) != null)
-            .name;
-      }
-
-      expect(names(cut), ['A-4', 'A-3', 'A-2', 'A-1', 'A', 'A']);
+    test('a cel that is one layer holds it plainly, and is laid as it is '
+        'there', () {
+      expect(inside(animation('A', [layer('1')])), CelLayers.plain);
       expect(
-        [
-          for (final name in ['A-1', 'A-2', 'A-3', 'A-4'])
-            row(cut, name).isVisible,
-        ],
-        [false, true, false, true],
+        inside(animation('A', [layer('1', clipped: true)])),
+        CelLayers.plain,
+        reason: 'no cel under it to be cut by',
       );
       expect(
-        [
-          rowOfLayer('1', 'rough'),
-          rowOfLayer('2', 'rough'),
-          rowOfLayer('3', 'older'),
-          rowOfLayer('1', 'under1'),
-          rowOfLayer('2', 'under2'),
-        ],
-        ['A-1', 'A-2', 'A-3', 'A-4', 'A-4'],
-        reason: 'one name, two eyes: two rows; a hidden layer keeps its place '
-            'among the shown ones, and the shown ones under it keep theirs',
-      );
-      expect(
-        [
-          for (final layer in cut.layers)
-            if (layer.kind == LayerKind.folder) layer.id,
-        ],
-        [base.folderId],
-        reason: 'the animation folder is the one folder row',
-      );
-      for (final name in ['A-1', 'A-2', 'A-3', 'A-4']) {
-        expect(row(cut, name).folderId, base.folderId);
-        expect(row(cut, name).attachedToLayerId, base.id);
-      }
-      expect(folderStructureProblem(cut.layers), isNull);
-    });
-
-    test('🎯a layer whose name another cel\'s layer wears stands in that '
-        'name\'s row, one whose name no other cel wears by its place from '
-        'the top (유저 10-09: 「같은이름 있으면 같은행 없으면 전처럼 '
-        '위치관계기준」) — and the rows keep every cel\'s own order', () {
-      final a = animation('A', [
-        folder('1', [layer('colour'), layer('shadow'), layer('line1')]),
-        folder('2', [layer('colour'), layer('line2')]),
-        folder('3', [
-          layer('colour'),
-          layer('shadow'),
-          layer('extra'),
-          layer('line3'),
-        ]),
-      ]);
-      final result = plan(root([a]), [
-        timeline([
-          keyed(a, [(0, '1'), (4, '2'), (8, '3')]),
-        ]),
-      ]);
-      final cut = result.cuts.single;
-      final base = cut.layers.firstWhere((layer) => layer.name == 'A');
-      final [cel1, cel2, cel3] = [for (final cel in base.frames) cel.id];
-
-      /// The row cel [cel]'s layer [name] was baked into.
-      String rowOfLayer(String cel, String name) {
-        final frameId = result.bakes
-            .singleWhere(
-              (bake) => bake.source.name == name && bake.label == 'A / $cel',
-            )
-            .frameId;
-        return cut.layers
-            .singleWhere((layer) => layer.frameById(frameId) != null)
-            .name;
-      }
-
-      expect(names(cut), ['A-3', 'A-2', 'A-1', 'A', 'A']);
-      expect(
-        [for (final cel in ['1', '3']) rowOfLayer(cel, 'shadow')],
-        ['A-2', 'A-2'],
-        reason: 'one row for the name two cels wear, at the second place '
-            'in one and the third in the other',
-      );
-      expect(
-        [for (final cel in ['1', '2', '3']) rowOfLayer(cel, 'colour')],
-        ['A-3', 'A-3', 'A-3'],
-      );
-      expect(
-        rowOfLayer('3', 'extra'),
-        'A-1',
-        reason: 'worn by one cel: by its place, above the rows under it',
-      );
-      expect(
-        {
-          for (final bake in result.bakes)
-            if (bake.source.name.startsWith('line')) bake.frameId,
-        },
-        {cel1, cel2, cel3},
-        reason: 'every cel\'s top layer is the base\'s, whatever its name',
-      );
-      expect(
-        [for (final warning in result.warnings) warning.key],
-        ['clipCelLayers'],
-        reason: 'no cel\'s order crossed',
-      );
-    });
-
-    test('cels that stack two names both ways cross one of them — and it is '
-        'said', () {
-      final a = animation('A', [
-        folder('1', [layer('b'), layer('a'), layer('top1')]),
-        folder('2', [layer('a'), layer('b'), layer('top2')]),
-      ]);
-      final result = plan(root([a]), [
-        timeline([
-          keyed(a, [(0, '1'), (6, '2')]),
-        ]),
-      ]);
-
-      expect(names(result.cuts.single), ['A-2', 'A-1', 'A', 'A']);
-      expect(
-        [
-          for (final warning in result.warnings)
-            (warning.key, warning.values['count']),
-        ],
-        [('clipCelLayers', null), ('clipLineOrder', '1')],
-      );
-    });
-
-    test('a cel\'s own order outranks where its rows stand on average — a '
-        'name worn high in most cels still comes under what one cel stacks '
-        'above it', () {
-      final a = animation('A', [
-        folder('1', [
-          layer('b'),
-          layer('a'),
-          layer('u2'),
-          layer('u1'),
-          layer('top1'),
-        ]),
-        folder('2', [layer('b'), layer('top2')]),
-        folder('3', [layer('b'), layer('top3')]),
-      ]);
-      final result = plan(root([a]), [
-        timeline([
-          keyed(a, [(0, '1'), (4, '2'), (8, '3')]),
-        ]),
-      ]);
-      final cut = result.cuts.single;
-      final rowOf = {
-        for (final bake in result.bakes)
-          if (bake.label == 'A / 1')
-            bake.source.name: cut.layers
-                .singleWhere((layer) => layer.frameById(bake.frameId) != null)
-                .name,
-      };
-
-      expect(
-        [for (final name in ['top1', 'u1', 'u2', 'a', 'b']) rowOf[name]],
-        ['A', 'A-1', 'A-2', 'A-3', 'A-4'],
-        reason: '「b」 stands second on average (cels 2 and 3) and fifth in '
-            'cel 1 — its row comes under all that cel stacks above it',
-      );
-      expect(
-        [for (final warning in result.warnings) warning.key],
-        ['clipCelLayers'],
-        reason: 'no cel\'s order crossed',
-      );
-    });
-
-    test('an attach row\'s name passes over one the file itself uses — the '
-        'first number no row wears, as the app names one (F-292)', () {
-      final a = animation('A', [
-        folder('1', [layer('under'), layer('line')]),
-      ]);
-      final result = plan(root([layer('A-1'), a]), [
-        timeline([
-          keyed(a, [(0, '1')]),
-        ]),
-      ]);
-
-      expect(names(result.cuts.single), ['A-1', 'A-2', 'A', 'A']);
-    });
-
-    test('the base is every cel\'s top layer even where it is hidden — then '
-        'its eye is off, and the layers under it come in with theirs', () {
-      final a = animation('A', [
-        folder('1', [layer('line1'), layer('rough1', shown: false)]),
-        folder('2', [layer('line2'), layer('rough2', shown: false)]),
-      ]);
-      final result = plan(root([a]), [
-        timeline([
-          keyed(a, [(0, '1'), (6, '2')]),
-        ]),
-      ]);
-      final cut = result.cuts.single;
-      final base = cut.layers.firstWhere(
-        (layer) => layer.kind == LayerKind.animation && layer.name == 'A',
-      );
-
-      expect(names(cut), ['A-1', 'A', 'A']);
-      expect((base.isVisible, row(cut, 'A-1').isVisible), (false, true));
-      expect(
-        {
-          for (final bake in result.bakes)
-            if (bake.source.name.startsWith('rough')) bake.frameId,
-        },
-        {for (final cel in base.frames) cel.id},
-      );
-    });
-
-    test('🎯every cel row stands at 100%, and each cel is baked at its OWN '
-        'opacity (Q5: 「그림에 구워 넣는다(행은 100%)」 — 「낮은채로 '
-        '구워버려서 더이상 진해지지 못하는거 받아들기게」)', () {
-      final a = animation('A', [
-        folder('1', [layer('rough1', opacity: 64), layer('line1')]),
-        folder('2', [
-          layer('rough2', opacity: 128),
-          layer('line2', opacity: 128),
-        ], opacity: 128),
-        folder('3', [
-          layer('rough3', opacity: 128, drawn: false),
-          layer('line3'),
-        ]),
-      ]);
-      final result = plan(root([a]), [
-        timeline([
-          keyed(a, [(0, '1'), (4, '2'), (8, '3')]),
-        ]),
-      ]);
-      final cut = result.cuts.single;
-      final alpha = {
-        for (final bake in result.bakes) bake.source.name: bake.alpha,
-      };
-
-      expect(
-        [
-          for (final layer in cut.layers)
-            if (layer.kind == LayerKind.animation) (layer.name, layer.opacity),
-        ],
-        [('A-1', 1), ('A', 1)],
-        reason: 'the rows are at 100% — the faint cels stay faint by their '
-            'pictures, not by a row that could be raised',
-      );
-      expect(alpha['line1'], 1);
-      expect(
-        alpha['line2'],
-        0.25,
-        reason: 'half in a folder at half — its cel folder\'s opacity counts',
-      );
-      expect(alpha['line3'], 1);
-      expect(alpha['rough1'], 0.25, reason: 'a 25% rough is baked at 25%');
-      expect(alpha['rough2'], 0.25);
-      expect(
-        alpha.containsKey('rough3'),
-        isFalse,
-        reason: 'a layer with no picture bakes nothing',
-      );
-    });
-
-    /// The row each source layer's picture was baked into, by [result]'s
-    /// cut.
-    String rowOf(ClipImportPlan result, String source) {
-      final frameId = result.bakes
-          .singleWhere((bake) => bake.source.name == source)
-          .frameId;
-      return result.cuts.single.layers
-          .singleWhere((layer) => layer.frameById(frameId) != null)
-          .name;
-    }
-
-    test('🎯a line that blends two ways is two rows — the base takes the '
-        'blend most cels stand in, even when the first cel blends the other '
-        'way', () {
-      final a = animation('A', [
-        folder('1', [layer('s1'), layer('l1', composite: 2)], composite: 0),
-        folder('2', [layer('s2', composite: 2), layer('l2')], composite: 0),
-        folder('3', [layer('s3', composite: 2), layer('l3')], composite: 0),
-        folder('4', [layer('s4', composite: 2), layer('l4')], composite: 0),
-      ]);
-      final result = plan(root([a]), [
-        timeline([
-          keyed(a, [(0, '1'), (3, '2'), (6, '3'), (9, '4')]),
-        ]),
-      ]);
-      final cut = result.cuts.single;
-      final base = cut.layers.firstWhere((layer) => layer.name == 'A');
-
-      expect(names(cut), ['A-3', 'A-2', 'A-1', 'A', 'A']);
-      expect(base.blendMode, LayerBlendMode.normal);
-      expect(
-        [for (final n in ['A-1', 'A-2', 'A-3']) row(cut, n).blendMode],
-        [
-          LayerBlendMode.multiply,
-          LayerBlendMode.multiply,
-          LayerBlendMode.normal,
-        ],
-        reason: 'from the top: the top line\'s other blend, then the second '
-            'line by how many cels stand in each',
-      );
-      expect(
-        [for (final s in ['l1', 'l2', 'l3', 'l4']) rowOf(result, s)],
-        ['A-1', 'A', 'A', 'A'],
-      );
-      expect(
-        [for (final s in ['s1', 's2', 's3', 's4']) rowOf(result, s)],
-        ['A-3', 'A-2', 'A-2', 'A-2'],
-      );
-    });
-
-    test('lines that stand in as many cels keep the order they came in — '
-        'the one whose first cel comes first is the base', () {
-      final a = animation('A', [
-        layer('m', composite: 2),
-        layer('n'),
-      ]);
-      final result = plan(root([a]), [
-        timeline([
-          keyed(a, [(0, 'm'), (6, 'n')]),
-        ]),
-      ]);
-
-      expect(rowOf(result, 'm'), 'A');
-      expect(rowOf(result, 'n'), 'A-1');
-    });
-
-    test('a folder inside a cel hands its blend to a layer alone in it; the '
-        'cel\'s own folder only when the animation folder passes through', () {
-      LayerBlendMode blendOf(ClipLayer animationFolder) {
-        final result = plan(root([animationFolder]), [
-          timeline([
-            keyed(animationFolder, [(0, '1')]),
-          ]),
-        ]);
-        return result.cuts.single.layers
-            .firstWhere((layer) => layer.name == animationFolder.name)
-            .blendMode;
-      }
-
-      expect(
-        blendOf(
+        inside(
           animation('A', [
-            folder('1', [
-              folder('in', [layer('x')], composite: 8),
-            ], composite: 2),
+            layer('1', opacity: 128, composite: 2, shown: false),
           ]),
         ),
-        LayerBlendMode.screen,
-        reason: 'the inner folder isolates; the cel folder meets an empty '
-            'group inside the multiply animation folder',
-      );
-      expect(
-        blendOf(
-          animation('B', [
-            folder('1', [layer('x')], composite: 2),
-          ], composite: 30),
+        CelLayers(
+          nodes: const [CelLayer.first],
+          laying: laid(
+            opacity: 0.5,
+            blend: LayerBlendMode.multiply,
+            shown: false,
+          ),
         ),
-        LayerBlendMode.multiply,
-        reason: 'through a passing folder the cel folder meets what lies '
-            'below',
+      );
+    });
+
+    test('a cel nothing of which comes in has a layer to draw on', () {
+      final fill = layer('fill', kind: ClipLayerKind.fill);
+      expect(inside(animation('A', [folder('1', [fill])])), CelLayers.plain);
+      expect(
+        inside(animation('A', [layer('1', kind: ClipLayerKind.fill)])),
+        CelLayers.plain,
       );
       expect(
-        blendOf(
-          animation('C', [
-            folder('1', [layer('x', composite: 2)]),
+        inside(
+          animation('A', [
+            folder('1', [folder('in', const [])]),
           ]),
         ),
-        LayerBlendMode.multiply,
-        reason: 'a passing cel folder leaves the layer its own blend',
+        CelLayers(
+          nodes: [
+            CelFolder(
+              name: 'in',
+              nodes: const [],
+              laying: laid(blend: LayerBlendMode.passThrough),
+            ),
+            CelLayer.first,
+          ],
+        ),
       );
+    });
+
+    test('🚨a blend a cel\'s folder keeps in it is kept in it: the folder '
+        'stands in the cel where the animation folder passes through — and '
+        'only there', () {
+      CelLayers holding(
+        List<ClipLayer> layers, {
+        int cel = 0,
+        required int animationFolder,
+      }) => inside(
+        animation('A', [
+          folder('1', layers, composite: cel),
+        ], composite: animationFolder),
+      );
+      List<ClipLayer> shaded() => [layer('paint'), layer('sh', composite: 2)];
+      final layers = [
+        CelLayer(number: 1, name: 'paint', laying: laid()),
+        CelLayer(
+          number: 2,
+          name: 'sh',
+          laying: laid(blend: LayerBlendMode.multiply),
+        ),
+      ];
+
+      expect(
+        holding(shaded(), animationFolder: 30),
+        CelLayers(nodes: [CelFolder(name: '1', nodes: layers)]),
+      );
+      expect(
+        holding(shaded(), animationFolder: 0),
+        CelLayers(nodes: layers),
+        reason: 'the animation folder keeps them in it',
+      );
+      expect(
+        holding(shaded(), cel: 30, animationFolder: 30),
+        CelLayers(nodes: layers),
+        reason: 'let through there as here',
+      );
+      expect(
+        holding(shaded(), cel: 2, animationFolder: 30),
+        CelLayers(
+          nodes: layers,
+          laying: laid(blend: LayerBlendMode.multiply),
+        ),
+        reason: 'a cel laid by a blend is laid as one picture',
+      );
+      for (final nothing in [
+        [layer('paint'), layer('line')],
+        [
+          folder('in', [layer('paint')]),
+        ],
+      ]) {
+        expect(
+          [
+            for (final node in holding(nothing, animationFolder: 30).nodes)
+              node.name,
+          ],
+          [for (final layer in nothing) layer.name],
+          reason: 'nothing in it to keep',
+        );
+      }
+      // One that passes through hands on what is in it, one that does not is
+      // laid by its own.
+      for (final (inner, stands) in [(30, true), (0, false), (8, true)]) {
+        expect(
+          holding(
+            [folder('in', shaded(), composite: inner)],
+            animationFolder: 30,
+          ).nodes.single,
+          isA<CelFolder>().having(
+            (folder) => folder.name,
+            'name',
+            stands ? '1' : 'in',
+          ),
+          reason: 'a folder laid by $inner',
+        );
+      }
     });
 
     test('blocks stop at their clip\'s end and the folders\' above — a key '
@@ -922,13 +749,14 @@ void main() {
 
       expect((first.name, first.duration), ('one', 12));
       expect((second.name, second.duration), ('two', 4));
-      for (final name in ['BG', 'A-1']) {
-        expect(row(first, name).frames, row(second, name).frames);
-        expect(row(first, name).id, isNot(row(second, name).id));
-      }
       Layer baseOf(Cut cut) => cut.layers.singleWhere(
         (layer) => layer.name == 'A' && layer.kind == LayerKind.animation,
       );
+      for (final of in [(Cut cut) => row(cut, 'BG'), baseOf]) {
+        expect(of(first).frames, of(second).frames);
+        expect(of(first).id, isNot(of(second).id));
+      }
+      expect(baseOf(second).frames.first.layers.layers, hasLength(2));
       expect(blocks(baseOf(first)), [(0, 6, '1'), (6, 6, '2')]);
       expect(blocks(baseOf(second)), [(0, 4, '2')]);
       expect(
@@ -937,22 +765,8 @@ void main() {
         reason: 'not in that timeline: an empty row there',
       );
       expect(
-        row(second, 'A-1').attachedToLayerId,
-        baseOf(second).id,
-        reason: 'each cut\'s attach rides its own base',
-      );
-      expect(
-        row(second, 'A-1').baseFrameLinks,
-        {
-          for (final cel in baseOf(first).frames)
-            cel.id: attachedMirrorCelId(row(first, 'A-1').id, cel.id),
-        },
-        reason: 'every cut mirrors a base cel with the canonical row\'s cel '
-            '(F-278)',
-      );
-      expect(
-        [for (final warning in result.warnings) warning.key],
-        ['clipCelLayers'],
+        result.warnings,
+        isEmpty,
         reason: 'a row a timeline does not hold at all is not 「part of it」',
       );
 
@@ -1033,15 +847,13 @@ void main() {
     expect(result.warnings, isEmpty);
   });
 
-  test('a folder\'s blend with no equivalent is said once however many '
-      'layers it holds, and a blend handed to layers that overlap is said', () {
+  test('a blend with no equivalent is said once, by whichever of a cel wears '
+      'it', () {
     final a = animation('A', [
       folder('1', [
         folder('in', [layer('x'), layer('y')], composite: 27),
       ]),
-      folder('2', [
-        folder('in', [layer('z'), layer('w')], composite: 8),
-      ]),
+      folder('2', [layer('z')], composite: 27),
     ]);
     final result = plan(root([a]), [
       timeline([
@@ -1052,10 +864,9 @@ void main() {
     expect(
       [
         for (final warning in result.warnings)
-          (warning.key, warning.values['count']),
+          (warning.key, warning.values['name']),
       ],
-      [('clipBlend', null), ('clipCelLayers', null), ('clipSpread', '1')],
-      reason: 'cel 2\'s screen went to both its layers',
+      [('clipBlend', 'A / 1'), ('clipBlend', 'A / 2')],
     );
   });
 
@@ -1086,8 +897,8 @@ void main() {
       expect(shown.frames, hasLength(1), reason: 'one picture, placed twice');
       expect(result.warnings, isEmpty);
       expect(
-        result.bakes.single.frameId,
-        shown.frames.single.id,
+        result.bakes.single.picture,
+        PictureId.first(shown.frames.single.id),
         reason: 'its picture is baked into that one cel',
       );
     });
@@ -1265,32 +1076,23 @@ void main() {
     });
   });
 
-  test('a kind not carried inside a cel is left out before it takes a place '
-      '— the layers under it line up as if it were not there — and named by '
-      'its folder and cel', () {
+  test('a kind not carried inside a cel is left out before it takes a number, '
+      'and named by its folder and cel', () {
     final a = animation('A', [
       folder('1', [
-        layer('line1'),
         layer('fill', kind: ClipLayerKind.fill),
+        layer('line1'),
       ]),
-      folder('2', [layer('line2')]),
     ]);
     final result = plan(root([a]), [
       timeline([
-        keyed(a, [(0, '1'), (6, '2')]),
+        keyed(a, [(0, '1')]),
       ]),
     ]);
-    final cut = result.cuts.single;
-    final base = cut.layers.firstWhere(
-      (layer) => layer.kind == LayerKind.animation,
-    );
+    final cel = celsOf(result.cuts.single, 'A')['1']!;
 
-    expect(names(cut), ['A', 'A'], reason: 'no row for the fill');
-    expect(
-      {for (final bake in result.bakes) bake.source.name: bake.frameId},
-      {'line1': base.frames[0].id, 'line2': base.frames[1].id},
-      reason: 'cel 1\'s top is the layer under the fill',
-    );
+    expect(result.bakes.single.picture, PictureId.first(cel.id));
+    expect(cel.layers.layers.single.name, 'line1');
     expect(result.warnings, contains(unsupportedLayerKind('A / 1')));
   });
 
@@ -1350,7 +1152,7 @@ void main() {
           for (final notice in result.notices)
             (notice.warning.key, notice.layerId, notice.frameId),
         ],
-        [('clipTextUnread', bake.layerId, bake.frameId)],
+        [('clipTextUnread', bake.layerId, bake.picture.cel)],
       );
     });
 
@@ -1379,11 +1181,13 @@ void main() {
       expect(result.warnings, isEmpty);
     });
 
-    test('in a cel: at the cel\'s opacity its letters are that faint, as '
-        'every picture of a cel is baked (Q5) — and it is named by its '
-        'folder and cel', () {
+    test('in a cel: a layer of it, whose opacity is its place\'s and not its '
+        'letters\' — and it is named by its folder and cel', () {
       final a = animation('A', [
-        folder('1', [letters('words', 'Hi', opacity: 128)]),
+        folder('1', [
+          layer('line'),
+          letters('words', 'Hi', opacity: 128),
+        ]),
       ]);
       final result = plan(root([a]), [
         timeline([
@@ -1391,9 +1195,14 @@ void main() {
         ]),
       ]);
 
-      final bake = result.bakes.single;
-      expect(bake.alpha, 0.5);
-      expect(bake.texts.single.content.spans.single.style.color, 0x80000000);
+      final cel = celsOf(result.cuts.single, 'A')['1']!;
+      expect(
+        cel.layers.nodes.last,
+        CelLayer(number: 2, name: 'words', laying: laid(opacity: 0.5)),
+      );
+      final bake = result.bakes.last;
+      expect(bake.picture, PictureId.at(cel.id, 2));
+      expect(bake.texts.single.content.spans.single.style.color, 0xFF000000);
       expect(bake.label, 'A / 1');
     });
 
@@ -1449,7 +1258,7 @@ void main() {
   });
 
   test('what CLIP STUDIO draws over what comes in — an effect of its '
-      'properties on, or a clip to the layer under it inside a cel — is '
+      'properties on, or a clip to the cel under it — is '
       'said in every decoder\'s words: a layer or folder outside the cels '
       'by its own name, one in a cel (the cel\'s folder too) by its folder '
       'and cel, and one left out only as left out', () {
@@ -1457,7 +1266,12 @@ void main() {
       'A',
       [
         folder('1', [layer('trace', effects: true), layer('line1')]),
-        folder('2', [layer('line2', clipped: true)], effects: true),
+        folder(
+          '2',
+          [layer('line2', clipped: true)],
+          effects: true,
+          clipped: true,
+        ),
       ],
       effects: true,
     );
@@ -1487,7 +1301,6 @@ void main() {
         ('layerEffectsNotApplied', 'A / 1'),
         ('layerEffectsNotApplied', 'A / 2'),
         ('clippingNotApplied', 'A / 2'),
-        ('clipCelLayers', 'A'),
         ('unsupportedLayerKind', 'f'),
       ],
     );
@@ -1530,66 +1343,6 @@ void main() {
       expect(result.warnings, isEmpty);
     });
 
-    test('🎯inside the cels stands on its line\'s row: two colours under one '
-        'name are two rows, as two blends are', () {
-      final a = animation('A', [
-        folder('1', [layer('trace', color: red), layer('line')]),
-        folder('2', [layer('trace', color: red), layer('line')]),
-        folder('3', [layer('trace', color: blue), layer('line')]),
-      ]);
-      final result = plan(root([a]), [
-        timeline([
-          keyed(a, [(0, '1'), (3, '2'), (6, '3')]),
-        ]),
-      ]);
-      final cut = result.cuts.single;
-
-      expect(
-        [
-          for (final layer in cut.layers)
-            if (layer.attachedToLayerId != null) layer.layerColor,
-        ],
-        unorderedEquals([red, blue]),
-      );
-      expect(
-        cut.layers
-            .singleWhere(
-              (layer) => layer.name == 'A' && layer.kind != LayerKind.folder,
-            )
-            .layerColor,
-        isNull,
-        reason: 'the base is the lines',
-      );
-    });
-
-    test('a folder inside a cel hands its colour to what it holds — a '
-        'coloured layer in it shows as the folder shows it', () {
-      final a = animation('A', [
-        folder('1', [
-          folder('inner', [layer('plain')], color: blue),
-        ]),
-      ]);
-      final b = animation('B', [
-        folder('1', [
-          folder('inner', [layer('red', color: red)], color: blue),
-        ]),
-      ]);
-      final cut = plan(root([a, b]), [
-        timeline([
-          keyed(a, [(0, '1')]),
-          keyed(b, [(0, '1')]),
-        ]),
-      ]).cuts.single;
-      LayerColor? baseOf(String name) => cut.layers
-          .singleWhere(
-            (layer) => layer.name == name && layer.kind != LayerKind.folder,
-          )
-          .layerColor;
-
-      expect(baseOf('A'), blue);
-      expect(baseOf('B'), red.shownIn(blue));
-      expect(baseOf('B')!.main, isNot(blue.main));
-    });
   });
 
   test('a layer and a folder outside every cel come in clipped to the layer '
@@ -1685,7 +1438,6 @@ void main() {
           ('layerMaskNotApplied', 'lost'),
           ('layerMaskNotApplied', 'colour'),
           ('layerMaskNotApplied', 'A / 1'),
-          ('clipCelLayers', 'A'),
         ],
       );
       expect(result.warnings[1], layerMaskNotApplied('LO'));
@@ -1727,33 +1479,10 @@ void main() {
         ('lockNotImported', 'LO'),
         ('lockNotImported', 'A'),
         ('lockNotImported', 'A / 1'),
-        ('clipCelLayers', 'A'),
         ('unsupportedLayerKind', 'f'),
       ],
     );
     expect(result.warnings.first, lockNotImported('held'));
-  });
-
-  test('a cel holding folders says its layers\' names are not kept, and '
-      'a folder value handed to layers that overlap is said', () {
-    final a = animation('A', [
-      folder('1', [layer('x'), layer('y')], opacity: 128),
-      folder('2', [layer('z')], opacity: 128),
-    ]);
-    final result = plan(root([a]), [
-      timeline([
-        keyed(a, [(0, '1'), (6, '2')]),
-      ]),
-    ]);
-
-    expect(
-      [
-        for (final warning in result.warnings)
-          (warning.key, warning.values['count']),
-      ],
-      [('clipCelLayers', null), ('clipSpread', '1')],
-      reason: 'cel 2 holds one layer — exact, nothing to say',
-    );
   });
 
   group('🗣️a sound plays on its cut\'s SE rows (유저 10-09: 「소리도 가져오게 '

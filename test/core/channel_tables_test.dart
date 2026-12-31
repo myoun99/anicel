@@ -193,6 +193,21 @@ void main() {
     }
   });
 
+  test('what is no more opaque than it says comes out clear, and what is more '
+      'shows', () {
+    for (final black in const [0.1, 0.5, 0.8]) {
+      final tables = tablesOf(alpha: ChannelLevels(inputBlack: black));
+      final clear = (tables.clearUpTo * 65535).round();
+      expect(tables.through((red: 0, green: 0, blue: 0, alpha: clear)).alpha, 0, reason: '$black');
+      expect(
+        tables.through((red: 0, green: 0, blue: 0, alpha: clear + 257)).alpha,
+        greaterThan(0),
+        reason: '$black, a byte on',
+      );
+    }
+    expect(tablesOf().clearUpTo, 0);
+  });
+
   test('⚡one pixel asks a curve for the two entries it lies between, and for '
       'one where it lies on it — as the tables the engine is handed have '
       'them', () {

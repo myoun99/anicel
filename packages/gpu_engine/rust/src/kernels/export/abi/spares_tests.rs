@@ -4,12 +4,12 @@
 //! own: taken again frame after frame, holding nothing of the one before,
 //! and let go of as the hand rests.
 
-use super::tests::read_out_on;
+use super::tests::{ground, read_out_on};
 use super::*;
 use crate::kernels::composite::abi::{
     gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes, gpu_engine_pictures_rest,
 };
-use crate::kernels::export::shot_tests::surface;
+use crate::kernels::export::shot_tests::{surface, ways};
 use crate::kernels::export::tests::premultiplied;
 use crate::kernels::pool::folded_tests::{numbered, told};
 use crate::platform::{
@@ -44,7 +44,7 @@ impl Own {
             .flat_map(|y| (0..width / 2).map(move |x| (x, y)))
             .flat_map(|(x, y)| pixel(x, y).to_le_bytes())
             .collect();
-        let shot = surface(engine, Picture { width, height }, true, &pixel);
+        let shot = surface(engine, Picture { width, height }, ways(engine).any(|bgra| bgra), &pixel);
         // SAFETY: the export is live.
         let passes = unsafe { &*export };
         let shown = passes.shot.run(engine, &shot, Picture { width, height }, 0, (None, None)).expect("a shot");
@@ -52,7 +52,7 @@ impl Own {
         let mut put = Vec::new();
         // SAFETY: all are live, made on `engine`, and let go of once.
         unsafe {
-            let made = gpu_engine_export_blank(export, engine, width, height, 0);
+            let made = ground(export, engine, width, height, 0);
             let picture = gpu_engine_export_upload(engine, part.as_ptr(), part.len(), width / 2, height / 2);
             let none = (std::ptr::null(), std::ptr::null());
             gpu_engine_export_lay(export, engine, made, picture, 3, 2, u16::MAX, none.0, none.1);
@@ -147,7 +147,7 @@ fn what_a_conversion_puts_is_a_spare_as_its_frame_is() {
     let (engine, export) = (&own.engine, own.export);
     // SAFETY: all are live, made on `engine`, and let go of once.
     unsafe {
-        let frame = gpu_engine_export_blank(export, engine, 37, 21, 0);
+        let frame = ground(export, engine, 37, 21, 0);
         engine.on_thread(|| ());
         assert_eq!(engine.exported.made(), 1, "the premise: the frame is one");
         read_out_on(engine, gpu_engine_export_shown_straight(export, engine, frame, 37, 21));
@@ -166,7 +166,7 @@ fn a_png_of_more_than_its_colours_put_is_refused_in_a_larger_frames_buffer() {
     own.frames(64, 64);
     // SAFETY: all are live, made on `engine`, and let go of once.
     unsafe {
-        let frame = gpu_engine_export_blank(export, engine, 2, 2, 0);
+        let frame = ground(export, engine, 2, 2, 0);
         let made = own.made();
         let rgb = gpu_engine_export_shown_over_ground(export, engine, frame, 2, 2, 0, -1);
         engine.on_thread(|| ());
@@ -294,14 +294,18 @@ fn a_shot_is_shown_on_the_surface_of_the_last_of_its_size() {
     let [one, other] = unsafe {
         let both = [(); 2].map(|()| gpu_engine_surface_of_a_shot(&own.engine, 37, 21, false));
         let textures = both.map(|surface| (*gpu_engine_surface_texture(surface)).clone());
-        both.map(|surface| gpu_engine_surface_free(surface));
+        for surface in both {
+            gpu_engine_surface_free(surface);
+        }
         textures
     };
     own.engine.on_thread(|| ());
     assert!(one == first && other != first, "one in hand is no one else's");
     let made = shots.made();
     assert_eq!(made, 2);
-    for (at, (width, height, bgra)) in [(21, 37, false), (20, 37, false), (20, 37, true)].into_iter().enumerate() {
+    let others = [(21, 37, false), (20, 37, false), (20, 37, true)];
+    let others = others.into_iter().filter(|(.., bgra)| ways(&own.engine).any(|way| way == *bgra));
+    for (at, (width, height, bgra)) in others.enumerate() {
         let shot = own.shot(width, height, bgra);
         assert_eq!((shot.width(), shot.height()), (width, height));
         assert_eq!(shot.format(), crate::platform::surface_format(bgra));

@@ -62,6 +62,36 @@ is "is red" "$RC" 1
 is "and it is named" \
   "$(grep -c '^❌ tap.dylib is built for macOS 13.0' "$E/out")" 1
 
+# An SDK that is the Mac's and a framework more, Clash: each of its headers is
+# read by itself, and after B.h the one a.h reads breaks on B's macro. Sorted
+# as English is, a.h would come first.
+echo "== two headers of a framework that clash"
+real="$(xcrun --sdk macosx --show-sdk-path)"
+frameworks="$E/sdk/System/Library/Frameworks"
+mkdir -p "$frameworks/Clash.framework/Headers" "$E/bin"
+ln -s "$real/usr" "$E/sdk/usr"
+ln -s "$real"/SDKSettings.* "$E/sdk"
+ln -s "$real"/System/Library/Frameworks/* "$frameworks"
+heads="$frameworks/Clash.framework/Headers"
+printf '#define VERSION "2.6.3"\nextern int clash_b(void);\n' > "$heads/B.h"
+printf '#pragma once\nstruct clash { int VERSION; };\n' > "$heads/Within.h"
+printf '#import <Clash/Within.h>\nextern int clash_a(void);\n' > "$heads/a.h"
+printf '#!/bin/bash\ncase "$*" in\n*--show-sdk-path) echo "%s" ;;\n*) exec /usr/bin/xcrun "$@" ;;\nesac\n' \
+  "$E/sdk" > "$E/bin/xcrun"
+chmod +x "$E/bin/xcrun"
+printf 'int clash_a(void) { return 1; }\nint clash_b(void) { return 2; }\n' > "$E/clash.c"
+xcrun clang -dynamiclib -mmacosx-version-min=12.0 "$E/clash.c" -o "$E/clash.dylib" \
+  -install_name /System/Library/Frameworks/Clash.framework/Clash
+app 12.0 -framework CoreAudio
+printf 'extern int clash_a(void), clash_b(void);\nint both(void) { return clash_a() + clash_b(); }\n' > "$E/both.c"
+xcrun clang -dynamiclib -mmacosx-version-min=12.0 "$E/both.c" "$E/clash.dylib" \
+  -o "$E/A.app/Contents/Frameworks/both.dylib"
+PATH="$E/bin:$PATH" LC_ALL=en_US.UTF-8 asked
+is "the rest is asked still" \
+  "$RC $(grep -c '^❌ AudioHardwareCreateProcessTap came with macOS 14.2' "$E/out")" "1 1"
+is "the one that breaks is left out, and named" \
+  "$(sed -n 's/^⚠️headers left out.*: //p' "$E/out")" "Clash/a.h "
+
 echo "== what is not an app"
 mkdir -p "$E/None.app"
 /bin/bash "$SCRIPT" "$E/None.app" >/dev/null 2>&1

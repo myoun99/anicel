@@ -29,6 +29,8 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/export/export_plan.dart';
+import 'package:anicel/src/ui/export/still_image_encoders.dart'
+    show ExportLayerRow;
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/cels_parked_cold.dart';
@@ -261,7 +263,7 @@ void main() {
         (1.0, LayerBlendMode.normal),
         reason: 'as the cel\'s picture lays them over its artwork',
       );
-      final guides = await rows.last.draw();
+      final guides = await (rows.last as ExportLayerRow).draw();
       // One picture, compared as both premultiply it: the row is read off
       // the engine straight, as every still is, and the bake by Flutter,
       // each unpremultiplying with its own rounding — a level apart where

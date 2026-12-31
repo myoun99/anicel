@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -11,6 +12,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/commands/convert_to_linked_cut_plan.dart';
@@ -293,6 +295,106 @@ void main() {
       );
       expect(pairsOf(plan), [('k-cel', 't-cel')]);
       expect(plan.originOnlyLayerIds, [const LayerId('k-image')]);
+    });
+
+    // 관제 2026-12-31, card a-cel-changed-apart-is-replaced-without-a-word:
+    // one id is one cel, and says nothing of what each cut shows by it.
+    group('of the cels both rows hold under one id, it says replaced those '
+        'the target shows and shows otherwise', () {
+      Frame cel(String id, {CelLayers? layers}) =>
+          Frame(id: FrameId(id), duration: 1, layers: layers);
+      Layer showing(String id, List<Frame> frames, List<String> shown) => Layer(
+        id: LayerId(id),
+        name: 'A',
+        frames: frames,
+        timeline: {
+          for (final (at, cel) in shown.indexed)
+            at: TimelineExposure.drawing(FrameId(cel), length: 1),
+        },
+      );
+      final two = CelLayers(
+        nodes: const [CelLayer.first, CelLayer(number: 2)],
+      );
+
+      ConvertToLinkedCutPlan planOf(
+        Layer origin,
+        Layer target, {
+        ShowOnePicture? showOnePicture,
+      }) {
+        final cuts = [cut('origin', [origin]), cut('target', [target])];
+        return planConvertToLinkedCut(
+          project: project(cuts),
+          originCut: cuts.first,
+          targetCut: cuts.last,
+          showOnePicture: showOnePicture,
+        );
+      }
+
+      test('by the pictures of each, asked of the two rows', () {
+        final asked = <(String, String, PictureId)>[];
+        final plan = planOf(
+          showing('o', [cel('alike'), cel('apart'), cel('unshown')], const []),
+          showing(
+            't',
+            [cel('unshown'), cel('apart'), cel('alike'), cel('own')],
+            ['alike', 'apart', 'own'],
+          ),
+          showOnePicture: (origin, target, picture) {
+            asked.add((origin.id.value, target.id.value, picture));
+            return picture.cel != const FrameId('apart');
+          },
+        );
+
+        expect(plan.replacedFrames, {
+          const LayerId('t'): [const FrameId('apart')],
+        });
+        expect(asked, [
+          ('o', 't', const PictureId.first(FrameId('apart'))),
+          ('o', 't', const PictureId.first(FrameId('alike'))),
+        ]);
+      });
+
+      test("by every picture of the cel's layers, and by the layers "
+          'themselves', () {
+        List<FrameId>? replaced(
+          CelLayers there,
+          CelLayers here, {
+          int? apart,
+        }) => planOf(
+          showing('o', [cel('x', layers: there)], const []),
+          showing('t', [cel('x', layers: here)], ['x']),
+          showOnePicture: (_, _, picture) =>
+              picture != PictureId.at(const FrameId('x'), apart ?? 0),
+        ).replacedFrames[const LayerId('t')];
+
+        const x = [FrameId('x')];
+        expect(replaced(two, two), isNull);
+        expect(replaced(two, two, apart: 2), x, reason: 'its second picture');
+        expect(replaced(CelLayers.plain, two), x, reason: 'a layer more');
+        expect(replaced(two, CelLayers.plain), x, reason: 'a layer fewer');
+      });
+
+      test('beside those of one name, in the order the row holds them', () {
+        final plan = planOf(
+          showing('o', [cel('x'), frame('one', name: '1')], const []),
+          showing('t', [frame('uno', name: '1'), cel('x')], ['x', 'uno']),
+          showOnePicture: (_, _, _) => false,
+        );
+
+        expect(plan.replacedFrames, {
+          const LayerId('t'): const [FrameId('uno'), FrameId('x')],
+        });
+        expect(plan.replacedFrameCount, 2);
+      });
+
+      test('none where nobody can say what they show', () {
+        final row = [cel('x')];
+        expect(
+          planOf(showing('o', row, const []), showing('t', row, ['x']))
+              .replacedFrames,
+          isEmpty,
+        );
+      });
     });
   });
 }

@@ -127,10 +127,9 @@ const ledger = <String, Why>{
           "'\$keyPrefix-layer-onion-\${layer.id}'":
       Why.aRow,
   // The blend mode's ▲▼ by the opacity bar (I-203): a step of the blend
-  // mode of the row they stand on.
-  'timeline/timeline_layer_controls_row.dart | '
-          "'\${widget.keyPrefix}-layer-blend-step-\$way-\${widget.layer.id}'":
-      Why.aRow,
+  // mode of the row they stand on — a layer's, a cel's or an inner
+  // layer's, whose row names them.
+  'timeline/timeline_layer_controls_row.dart | widget.nameOf(way)': Why.aRow,
   // The buttons at the end of a name (F-409: one button since): the link
   // badge, a reference row's file and a camera's path — one line, as the
   // three pass their slug.
@@ -338,6 +337,11 @@ const ledger = <String, Why>{
   "panels/stopwatch_panel.dart | 'stopwatch-lap-button'": Why.declined,
   "panels/stopwatch_panel.dart | 'stopwatch-reset-button'": Why.declined,
   "panels/stopwatch_panel.dart | 'stopwatch-apply-button'": Why.declined,
+
+  // ── NOT A BUTTON ────────────────────────────────────────────────────
+  // The layer panel's ＋ and ×: rows drawn as a pill, in the menu rows'
+  // ledger.
+  "panels/inner_layer_hands.dart | 'layers-inner-add'": Why.notAButton,
 };
 
 void main() {

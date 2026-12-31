@@ -41,8 +41,6 @@ void main() {
         picturesOf(Frame(id: cel, duration: 1)),
         [PictureId.first(cel)],
       );
-      expect(pictureShownBy(cel), PictureId.first(cel));
-      expect(pictureStoodOn(cel), PictureId.first(cel));
     }
   });
 }

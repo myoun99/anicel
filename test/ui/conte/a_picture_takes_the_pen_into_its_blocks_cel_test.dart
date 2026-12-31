@@ -78,6 +78,7 @@ import 'package:anicel/src/ui/sheet/sheet_image_cache.dart'
     show SheetImageLookup;
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_photos.dart' show SheetPhotosPainter;
+import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import 'package:anicel/src/ui/sheet/unread_sheet_ink.dart';
 import 'package:anicel/src/ui/sheet_painting.dart' show sheetPictureQuality;
 import 'package:anicel/src/ui/timeline/axis_turn.dart'
@@ -93,9 +94,8 @@ import '../../helpers/until_the_panel_pictures_land.dart';
 ///
 /// A stroke started on a cell's picture lands in the cel the picture shows
 /// — through the camera and the layer's placement, the maps the picture is
-/// printed by — all of it, past the picture's edge into the canvas beyond
-/// the camera; one started on the sheet's own ink stays there (유저
-/// 2026-09-30, H49: 「선 시작한곳에따라 칸 나누자」). While the brush is on, the picture is the cut's
+/// printed by — and each cell it runs on into keeps its own piece, the
+/// canvas beyond the camera none (유저 2026-12-30, F-756: 「옆칸에만」). While the brush is on, the picture is the cut's
 /// live composite (유저 답 conte-picture-display-Q1 「실시간 합성
 /// (정확)」), so the stroke shows in it while it is drawn.
 void main() {
@@ -186,6 +186,10 @@ void main() {
     late HistoryManager history;
     late ContePicture picture;
 
+    /// The layer of the cel the hand stands on, by its number.
+    var stoodOn = 1;
+    setUp(() => stoodOn = 1);
+
     /// The name the band of a block not yet written on is written under.
     String bandOf(ContePlacedCell cell) => 'band-${cell.source.startFrame}';
 
@@ -229,7 +233,8 @@ void main() {
       picture = contePictures(page, (
         cutOf: (id) => id == cutId ? drawn : null,
         celKeyOf: (cut, layer, picture) =>
-            celKeyOf(cut, layer, picture.cel),
+            celKeyOf(cut, layer, picture.cel).atLayer(picture.number),
+        pictureStoodOn: (cel) => PictureId.at(cel.id, stoodOn),
         cameraViewOf: (cut, frame) => (
           pose: pose,
           frameSize: canvas,
@@ -313,6 +318,27 @@ void main() {
         isFalse,
         reason: 'at its own size, it would have gone twice as far',
       );
+    });
+
+    testWidgets('🎯the pen draws into the layer of the cel stood on', (
+      tester,
+    ) async {
+      stoodOn = 2;
+      final origin = await pump(
+        tester,
+        CameraPose(center: CanvasPoint(x: 320, y: 180)),
+      );
+      final middle = picture.shown.center;
+      await stroke(tester, origin, [middle, middle + const Offset(12, 0)]);
+      final first = celKeyOf(cut(), layerId, frameId);
+      expect(
+        inkAt(
+          store.bakedSurfaceOrNull(first.atLayer(2)),
+          const Offset(320, 180),
+        ),
+        isTrue,
+      );
+      expect(store.bakedSurfaceOrNull(first), isNull);
     });
 
     // 관제 2026-12-23, the canvas's question asked of a picture: its window
@@ -534,11 +560,9 @@ void main() {
       });
     });
 
-    testWidgets('🗣️H49: a stroke from the picture out over its cell\'s band '
-        'is the picture\'s — past the camera it goes on into the cut\'s '
-        'canvas, and the cell\'s ink keeps none of it — ONE undo (유저 '
-        '2026-09-30: 「밖으로 나가면 해당 캔버스의 카메라 밖 영역에 그리긴 '
-        '하게」)', (tester) async {
+    testWidgets('🎯a stroke from the picture goes on out over its cell\'s band, '
+        'whose ink keeps it there, and nothing of it past the camera (🗣️F-756-Q2, '
+        '유저 2026-12-30: 「옆칸에만」) — ONE undo', (tester) async {
       // Closed in on the canvas's middle, so the canvas runs on past the
       // camera's frame.
       final origin = await pump(
@@ -580,26 +604,35 @@ void main() {
       expect(inkAt(cel(), underInside), isTrue);
       expect(
         inkAt(cel(), Offset(pastTheCamera.x, pastTheCamera.y)),
-        isTrue,
-        reason: 'the canvas past the camera takes the rest of it',
-      );
-      expect(
-        ink.hasInkFor(null, row.key),
         isFalse,
-        reason: 'the band it crossed into takes none of it',
+        reason: 'what no cell shows is kept nowhere',
+      );
+      BitmapSurface band() => ink
+          .sessionStateFor(null, row.key)
+          .canvasState
+          .currentSurface;
+      expect(inkAt(band(), row.placement.pixelOf(outside)), isTrue);
+      expect(
+        inkAt(band(), row.placement.pixelOf(inside)),
+        isFalse,
+        reason: 'under the picture the band keeps nothing',
       );
 
+      expect(history.undoCount, 1);
       history.undo();
       expect(inkAt(cel(), underInside), isFalse);
+      expect(ink.hasInkFor(null, row.key), isFalse);
       history.redo();
       expect(inkAt(cel(), underInside), isTrue);
+      expect(inkAt(band(), row.placement.pixelOf(outside)), isTrue);
     });
 
     // F-216: a band's stroke runs on under the picture's edge by
     // [sheetInkApron], so the line meets the picture wherever a screen's
     // pixels put that edge — and only by that much.
     testWidgets('a stroke from the cell\'s band into its picture keeps a ring '
-        'of itself past the picture\'s edge, and nothing deeper', (
+        'of itself past the picture\'s edge and nothing deeper — the '
+        'picture\'s cel has it from there', (
       tester,
     ) async {
       final origin = await pump(
@@ -628,6 +661,13 @@ void main() {
       expect(keeps(-2), isTrue, reason: 'fixture: the paper keeps its own');
       expect(keeps(sheetInkApron / 2), isTrue);
       expect(keeps(sheetInkApron + 1.5), isFalse);
+      expect(
+        inkAt(
+          store.bakedSurfaceOrNull(picture.window.key),
+          const Offset(320, 180),
+        ),
+        isTrue,
+      );
     });
 
     // 실기 (I-127, 2026-11-01): 「떼는 순간 미리보기에서 사라집니다」 — nothing

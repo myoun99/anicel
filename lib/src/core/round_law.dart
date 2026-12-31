@@ -51,6 +51,7 @@ final class RoundLaw {
     this.words, {
     this.right = 1,
     this.down = 1,
+    this.surely = 0,
     this.holdsThePaper = true,
   });
 
@@ -92,8 +93,14 @@ final class RoundLaw {
         ],
         right: disc.map((place) => place.across).reduce(math.max),
         down: disc.map((place) => place.down).reduce(math.max),
+        surely: surelyBy(disc),
         holdsThePaper: false,
       );
+
+  /// Whether it lets a picture go past where it ends, or keeps it within:
+  /// null where it does neither.
+  bool? get grows =>
+      kind == RoundLawKind.disc ? words.first == _yes(true) : null;
 
   /// What tells how deep within its picture each pixel lies: how much of each
   /// that covers, what is fainter than two and a half of a byte's 255 taken
@@ -138,6 +145,10 @@ final class RoundLaw {
   /// How many pixels away it reads, either way across and either way down.
   final int right;
   final int down;
+
+  /// How many it carries an edge by at the least, level or upright
+  /// ([grows]): none where it carries none.
+  final int surely;
 
   /// Whether the paper's edge stands in for what lies past it.
   final bool holdsThePaper;

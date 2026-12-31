@@ -62,10 +62,24 @@ import 'brush_frame_store.dart';
 /// 「보는 동안 슬롯을 지키는 것을 같은 레인에」).
 class CelLooks {
   /// Looks at [store]'s cels, standing on what they hold
-  /// ([BrushFrameStore.looksStandOn]).
-  CelLooks(this.store, {this.forAFile = false}) {
+  /// ([BrushFrameStore.looksStandOn]) — but the cels of [given], which are
+  /// looked at as they were handed, whatever the store holds of them since.
+  CelLooks(
+    this.store, {
+    this.forAFile = false,
+    Map<BrushFrameKey, BitmapSurface> given = const {},
+  }) : _given = {
+         for (final MapEntry(key: cel, value: surface) in given.entries)
+           store.canonicalKeyOf(cel): surface,
+       } {
     store.looksStandOn(this, _tilesHeld);
   }
+
+  /// The surfaces handed with these looks, by their cels.
+  final Map<BrushFrameKey, BitmapSurface> _given;
+
+  BitmapSurface? _givenOf(BrushFrameKey cel) =>
+      _given.isEmpty ? null : _given[store.canonicalKeyOf(cel)];
 
   /// Whether a file is made of these, which goes without no cel unasked: a
   /// cel noted unreadable (`UnreadableCels`) is looked at like any other,
@@ -100,6 +114,9 @@ class CelLooks {
   /// The tiles of every surface held now: this frame's, the frame
   /// before's, and what each frame reading ahead holds ([_aheads]).
   Iterable<BitmapTile> _tilesHeld() sync* {
+    for (final surface in _given.values) {
+      yield* surface.tiles.values;
+    }
     _aheads.removeWhere((ahead) => ahead.target == null);
     final held = [
       _thisFrame,
@@ -174,6 +191,9 @@ class CelLooks {
     required CanvasSize canvasSize,
     LooksAhead? ahead,
   }) {
+    if (_givenOf(cel) case final given?) {
+      return given;
+    }
     if (_isAMovies(cel)) {
       return _read(cel, canvasSize);
     }
@@ -219,6 +239,9 @@ class CelLooks {
   /// Whether [cel] at [canvasSize] is in hand — held, or a movie's, which
   /// the movie tier holds: [surfaceOf] would read nothing.
   bool holds(BrushFrameKey cel, {required CanvasSize canvasSize}) {
+    if (_givenOf(cel) != null) {
+      return true;
+    }
     if (_isAMovies(cel)) {
       return store.hasMovieCel(cel, canvasSize);
     }
@@ -249,7 +272,7 @@ class CelLooks {
     }
     await Future.wait([
       for (final cel in cels)
-        if (!_isAMovies(cel))
+        if (_givenOf(cel) == null && !_isAMovies(cel))
           _readAheadInto(hold._read, cel, canvasSize),
     ]);
     return hold;

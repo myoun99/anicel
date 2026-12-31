@@ -132,7 +132,7 @@ void main() {
         activeSurfacePainter: BitmapSurfacePainter(
           surface: BitmapSurface(canvasSize: canvasSize, tileSize: tileSize),
           showTransparentBackground: false,
-          lineage: 'a-frame-handed-again',
+          lineage: empty.cel,
         ),
         floatOverlay: null,
         liftedRows: const {},

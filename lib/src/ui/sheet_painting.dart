@@ -597,6 +597,20 @@ List<double> sheetLineTops(SheetWords words, SheetTextStyle style) {
   return tops;
 }
 
+/// Where [words]' letters stand on the paper, as they print — none of it past
+/// their slot, which clips them.
+Rect sheetWordsBox(SheetWords words, SheetTextStyle style) {
+  final slot = words.slot;
+  final laid = _wordsLaid(words, style);
+  return (_wordsAt(words, laid) & laid.size).intersect(slot);
+}
+
+/// Where [words], [laid], are set in their slot.
+Offset _wordsAt(SheetWords words, TextPainter laid) => Offset(
+  words.h.place(words.slot.left, words.slot.width, laid.width),
+  words.v.place(words.slot.top, words.slot.height, laid.height),
+);
+
 /// How wide [text] sets in [style] — what [sheetWordsSize] shrinks a line
 /// to its slot by and [sheetRunOnLines] breaks one at: measured once, in
 /// the one glyph cache (the-sheet-lays-its-own-words-every-paint).
@@ -890,13 +904,7 @@ class _SheetCanvas {
       canvas.translate(-slot.left, -slot.top);
     }
     canvas.clipRect(slot);
-    painter.paint(
-      canvas,
-      Offset(
-        words.h.place(slot.left, slot.width, painter.width),
-        words.v.place(slot.top, slot.height, painter.height),
-      ),
-    );
+    painter.paint(canvas, _wordsAt(words, painter));
     canvas.restore();
   }
 }

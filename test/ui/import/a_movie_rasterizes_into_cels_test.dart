@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/movie_cel.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -94,7 +95,10 @@ void main() {
       for (final exposure in after.timeline.values) exposure.length,
     ], [for (var i = 0; i < 12; i += 1) 2]);
     expect(
-      s.renderCaches.brushSurfaceForLayerFrame(after, after.frames.first),
+      s.renderCaches.brushSurfaceOf(
+        after,
+        PictureId.first(after.frames.first.id),
+      ),
       isNotNull,
       reason: 'the pixels are the row\'s own now',
     );
