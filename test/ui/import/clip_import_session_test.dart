@@ -1,5 +1,6 @@
 import 'dart:async' show unawaited;
 import 'dart:io';
+import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -107,6 +108,8 @@ void main() {
   /// [piled] puts so many plain layers more on top, each a picture of its
   /// own.
   ///
+  /// [faded] sets the layer under the top one in cel 「1」 at half.
+  ///
   /// [bgAt] is where BG's top-left stands.
   String writeClip({
     bool troubled = false,
@@ -115,6 +118,7 @@ void main() {
     _Masked? masked,
     bool clearBg = false,
     int piled = 0,
+    bool faded = false,
     (int, int) bgAt = (120, 50),
   }) {
     final attribute = offscreenAttributeBytes(
@@ -225,6 +229,9 @@ void main() {
         layer.execute(row);
       }
       layer.close();
+      if (faded) {
+        db.execute('UPDATE Layer SET LayerOpacity = 128 WHERE MainId = 5');
+      }
       if (papered) {
         db.execute(
           'UPDATE Layer SET DrawColorMainRed = ?, DrawColorMainGreen = ?, '
@@ -508,6 +515,57 @@ void main() {
     expect(inked(session, cut, base.id, cel1), 4 * 4, reason: 'the lower');
     expect(inked(session, cut, base.id, cel1, number: 2), 6 * 6);
     expect(inked(session, cut, base.id, cel2), 8 * 8);
+  });
+
+  test('🎯a layer inside a cel at half is baked half as strong on a row of '
+      'the cels — which stands whole — and whole in the cel, its place at '
+      'half', () async {
+    final clip = writeClip(faded: true);
+    Future<({int alpha, double opacity})> strongest(
+      ClipCelLayersAs celLayers,
+    ) async {
+      final session = (await openedClip(clip, celLayers: celLayers))!.session;
+      addTearDown(session.dispose);
+      final cut = session.repository.requireProject().tracks.single.cuts.first;
+      final base = cut.layers.singleWhere(
+        (layer) => layer.name == 'A' && layer.kind == LayerKind.animation,
+      );
+      final cel = base.frames.firstWhere((cel) => cel.name == '1');
+      final (row, picture, opacity) = switch (celLayers) {
+        ClipCelLayersAs.attachRows => () {
+          final under = cut.layers.singleWhere((layer) => layer.name == 'A-1');
+          return (
+            under.id,
+            PictureId.first(attachedMirrorCelId(under.id, cel.id)),
+            under.opacity,
+          );
+        }(),
+        ClipCelLayersAs.innerLayers => (
+          base.id,
+          PictureId.first(cel.id),
+          cel.layers.layers.first.laying.opacity,
+        ),
+      };
+      final surface = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
+        session.brushFrameKeyForCut(cut, row, picture),
+      )!;
+      var alpha = 0;
+      for (final tile in surface.tiles.values) {
+        for (var at = 3; at < tile.pixels.length; at += 4) {
+          alpha = max(alpha, tile.pixels[at]);
+        }
+      }
+      return (alpha: alpha, opacity: opacity);
+    }
+
+    expect(await strongest(ClipCelLayersAs.attachRows), (
+      alpha: 128,
+      opacity: 1.0,
+    ));
+    expect(await strongest(ClipCelLayersAs.innerLayers), (
+      alpha: 255,
+      opacity: 0.5,
+    ));
   });
 
   /// The door every .clip opens through, whichever way it is handed: the

@@ -593,6 +593,57 @@ void main() {
       );
     });
 
+    test('two that cross are said where both are seen — hidden, neither '
+        'covers the other', () {
+      final a = animation('A', [
+        folder('1', [layer('b'), layer('a', shown: false), layer('top1')]),
+        folder('2', [layer('a', shown: false), layer('b'), layer('top2')]),
+      ]);
+      final result = plan(root([a]), [
+        timeline([
+          keyed(a, [(0, '1'), (6, '2')]),
+        ]),
+      ]);
+
+      expect(names(result.cuts.single), ['A-2', 'A-1', 'A', 'A']);
+      expect([for (final warning in result.warnings) warning.key], [
+        'clipCelLayers',
+      ]);
+    });
+
+    test('two layers of one name in a cel stand in two rows — the first of '
+        'that name with the first in the others, the second with the '
+        'second', () {
+      final a = animation('A', [
+        folder('1', [layer('x'), layer('x'), layer('top1')]),
+        folder('2', [layer('x'), layer('extra'), layer('x'), layer('top2')]),
+      ]);
+      final result = plan(root([a]), [
+        timeline([
+          keyed(a, [(0, '1'), (6, '2')]),
+        ]),
+      ]);
+      final cut = result.cuts.single;
+      List<String> rowsOf(String cel) => [
+        for (final bake in result.bakes)
+          if (bake.label == 'A / $cel' && bake.source.name == 'x')
+            cut.layers
+                .singleWhere(
+                  (layer) => layer.frameById(bake.picture.cel) != null,
+                )
+                .name,
+      ]..sort();
+
+      expect(rowsOf('1'), hasLength(2));
+      expect(rowsOf('1').toSet(), hasLength(2), reason: 'a row each');
+      expect(rowsOf('2'), rowsOf('1'));
+      expect(
+        {for (final bake in result.bakes) bake.picture},
+        hasLength(result.bakes.length),
+        reason: 'no two are baked into one picture',
+      );
+    });
+
     test('a cel\'s own order outranks where its rows stand on average — a '
         'name worn high in most cels still comes under what one cel stacks '
         'above it', () {
