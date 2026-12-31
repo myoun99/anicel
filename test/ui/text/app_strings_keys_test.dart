@@ -334,6 +334,8 @@ void main() {
     'inputExtraFingerHelp': (s) => s.inputExtraFingerHelp,
     'inputStrokeFinger': (s) => s.inputStrokeFinger,
     'inputStrokeFingerHelp': (s) => s.inputStrokeFingerHelp,
+    'inputCurveFingerStarts': (s) => s.inputCurveFingerStarts,
+    'inputCurveFingerStartsHelp': (s) => s.inputCurveFingerStartsHelp,
     'inputTwoFingerRotation': (s) => s.inputTwoFingerRotation,
     'inputTwoFingerRotationHelp': (s) => s.inputTwoFingerRotationHelp,
     'inputRotationLock': (s) => s.inputRotationLock,

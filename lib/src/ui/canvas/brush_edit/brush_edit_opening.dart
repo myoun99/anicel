@@ -129,25 +129,22 @@ class _BrushEditOpening {
   /// Which way the stroke set off, or null until a move has said so.
   double? get pressDirection => _pressDirection;
 
-  /// Whether a contact of [kind] has a landing to be laid ([_Landing]): an
-  /// iOS finger's, and no other.
+  /// Whether a contact of [kind] has a landing to be laid ([_Landing]): a
+  /// finger's, where fingers' starts are curved
+  /// ([AppInputSettings.fingerStartsAreCurved]) — asked once, as its press
+  /// lands.
   ///
   /// 🔬F-611: UIKit makes no sample of a finger for the first 21–29 ms after
   /// its press, or for some 33 ms ones that are not the hand's way — read
   /// from the coalesced history the pen ledger reads ahead of the engine, with
   /// no public API below it.
   ///
-  /// 🗣️★THE ONE PLACE THE LAW DIVIDES BY DEVICE (유저 2026-12-03, F-611-Q2
-  /// 「아이폰·아이패드 손가락만」: 「대가가 크고 대상이 좁은데 비해 손해보는
-  /// 대상이 너무 많음. 아이폰의 결함이니 ios에만 적용」). A landing holds the
-  /// line back at every stroke's start, and a pen, a mouse or another platform
-  /// whose samples are the hand's from the press on would pay that for a shape
-  /// it already has. ⛔Against 「전플랫폼 최대한 통일」 (유저 2026-11-24) by the
-  /// user's own word: the arc and its laying are one code, and only who
-  /// gets it is asked here.
+  /// ⛔With none it is any other contact, and its samples are drawn as they
+  /// come: 🗣️「끔이면 이런 보정코드 없이 클린하게 되는게 목표」 (유저
+  /// 2026-12-31). A pen's and a mouse's are the hand's from the press on.
   static bool landsOf(PointerDeviceKind kind) =>
       kind == PointerDeviceKind.touch &&
-      defaultTargetPlatform == TargetPlatform.iOS;
+      AppInput.settings.value.fingerStartsAreCurved;
 
   /// A contact begins with what its press [read].
   void startContact(({bool pressure, bool speed}) read) {

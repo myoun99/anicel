@@ -27,6 +27,7 @@ import '../ui/brush_canvas_test_helpers.dart';
 /// [roundness] wide. [sizePressureCurve] makes it a brush that reads
 /// pressure, and [canvas] is how large the canvas is. [turned] turns the
 /// canvas under the view, by degrees: [hand] is then points of the view.
+/// [onceDown] runs between the press and the first move.
 Future<({List<BrushDab> beforeLift, List<BrushDab> committed})>
 drawWithPen(
   WidgetTester tester,
@@ -51,6 +52,7 @@ drawWithPen(
   BrushPressureCurve? sizePressureCurve,
   CanvasSize canvas = const CanvasSize(width: 200, height: 40),
   double turned = 0,
+  VoidCallback? onceDown,
 }) async {
   final committed = <List<BrushDab>>[];
   final laid = debugStrokeDabsLaid = <BrushDab>[];
@@ -123,6 +125,7 @@ drawWithPen(
 
   tester.binding.handlePointerEvent(at(hand.first, down: true));
   await tester.pump();
+  onceDown?.call();
   for (final point in hand.skip(1)) {
     tester.binding.handlePointerEvent(at(point, down: false));
     await tester.pump();

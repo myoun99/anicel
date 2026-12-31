@@ -36,6 +36,7 @@ class AppInputSettings {
     this.tabletService = TabletService.standard,
     this.pressureCurve = BrushPressureCurve.linear,
     this.curvesFastStrokes = false,
+    this.curvesFingerStarts,
     this.penByItsReports = false,
     this.canvasRightClick = const CanvasPointerMapping(
       action: CanvasPointerAction.eyedropper,
@@ -320,6 +321,37 @@ class AppInputSettings {
   /// own (`BrushCorrection`); this moves no point the pen gave.
   final bool curvesFastStrokes;
 
+  /// Whether the start of a finger's stroke is laid along an arc in place of
+  /// the samples the device gives there (`_Landing`), as somebody chose it —
+  /// null till they do, and the device's own answer then
+  /// ([curvesFingerStartsHere]).
+  ///
+  /// 🗣️유저 2026-12-31 (card the-fingers-opening-is-a-choice): 「이걸
+  /// 적용하는걸 옵션으로 두고싶어. 지금 적용대상만 기본켬이고 그 외는 끔.
+  /// 끔이면 이런 보정코드 없이 클린하게 되는게 목표. 즉 전처럼 직선되버리는
+  /// 코드」.
+  ///
+  /// ⚠️Only a choice is kept: a settings file that came from another device
+  /// brings that one's no further.
+  final bool? curvesFingerStarts;
+
+  /// Where they are curved till somebody chooses: on iOS.
+  ///
+  /// 🗣️★THE ONE PLACE THE LAW DIVIDES BY DEVICE (유저 2026-12-03, F-611-Q2
+  /// 「아이폰·아이패드 손가락만」: 「대가가 크고 대상이 좁은데 비해 손해보는
+  /// 대상이 너무 많음. 아이폰의 결함이니 ios에만 적용」). The arc holds the
+  /// line back at every stroke's start, and a platform whose samples are the
+  /// hand's from the press on would pay that for a shape it already has.
+  /// ⛔Against 「전플랫폼 최대한 통일」 (유저 2026-11-24) by the user's own
+  /// word: the arc and its laying are one code, and only who gets it unasked
+  /// is said here.
+  static bool get curvesFingerStartsHere =>
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// Whether they are: as chosen, or as this device has it.
+  bool get fingerStartsAreCurved =>
+      curvesFingerStarts ?? curvesFingerStartsHere;
+
   /// Whether a pen's line goes by its tablet's own reports, where its driver
   /// says the pen some reports late (native/pen own_reports.rs) — where there
   /// are such reports to go by ([penReportsAreRead]).
@@ -392,6 +424,7 @@ class AppInputSettings {
     TabletService? tabletService,
     BrushPressureCurve? pressureCurve,
     bool? curvesFastStrokes,
+    bool? curvesFingerStarts,
     bool? penByItsReports,
     CanvasPointerMapping? canvasRightClick,
     CanvasPointerMapping? canvasWheelClick,
@@ -417,6 +450,7 @@ class AppInputSettings {
     tabletService: tabletService ?? this.tabletService,
     pressureCurve: pressureCurve ?? this.pressureCurve,
     curvesFastStrokes: curvesFastStrokes ?? this.curvesFastStrokes,
+    curvesFingerStarts: curvesFingerStarts ?? this.curvesFingerStarts,
     penByItsReports: penByItsReports ?? this.penByItsReports,
     canvasRightClick: canvasRightClick ?? this.canvasRightClick,
     canvasWheelClick: canvasWheelClick ?? this.canvasWheelClick,
@@ -451,6 +485,7 @@ class AppInputSettings {
     'tabletService': tabletService.name,
     'pressureCurve': pressureCurve.toJson(),
     'curvesFastStrokes': curvesFastStrokes,
+    'curvesFingerStarts': curvesFingerStarts,
     'penByItsReports': penByItsReports,
     'canvasRightClick': canvasRightClick.toJson(),
     'canvasWheelClick': canvasWheelClick.toJson(),
@@ -496,6 +531,7 @@ class AppInputSettings {
         ? BrushPressureCurve.linear
         : BrushPressureCurve.fromJson(json['pressureCurve']),
     curvesFastStrokes: json['curvesFastStrokes'] as bool? ?? false,
+    curvesFingerStarts: json['curvesFingerStarts'] as bool?,
     penByItsReports: json['penByItsReports'] as bool? ?? false,
     canvasRightClick: CanvasPointerMapping.fromJson(
       json['canvasRightClick'],
@@ -553,6 +589,7 @@ class AppInputSettings {
       other.tabletService == tabletService &&
       other.pressureCurve == pressureCurve &&
       other.curvesFastStrokes == curvesFastStrokes &&
+      other.curvesFingerStarts == curvesFingerStarts &&
       other.penByItsReports == penByItsReports &&
       other.canvasRightClick == canvasRightClick &&
       other.canvasWheelClick == canvasWheelClick &&
@@ -580,6 +617,7 @@ class AppInputSettings {
     tabletService,
     pressureCurve,
     curvesFastStrokes,
+    curvesFingerStarts,
     penByItsReports,
     canvasRightClick,
     canvasWheelClick,

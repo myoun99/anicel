@@ -528,6 +528,27 @@ void main() {
     }
   }, variant: TargetPlatformVariant.all());
 
+  // 🗣️유저 2026-12-31: 「지금 적용대상만 기본켬이고 그 외는 끔」.
+  testWidgets("curving a finger's start is a switch of the touch section on "
+      'every device: on as it comes on iOS alone', (tester) async {
+    await pumpDialog(tester);
+    final row = find.byKey(
+      const ValueKey<String>('settings-curve-finger-starts'),
+    );
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    final here = defaultTargetPlatform == TargetPlatform.iOS;
+    bool shown() => tester.booleanDotIn(row).value;
+    bool curved() => AppInput.settings.value.fingerStartsAreCurved;
+    expect((shown(), curved()), (here, here));
+    for (final on in [!here, here]) {
+      await tester.pressRingIn(row);
+      await tester.pumpAndSettle();
+      expect((shown(), curved()), (on, on));
+      expect(AppInput.settings.value.curvesFingerStarts, on);
+    }
+  }, variant: TargetPlatformVariant.all());
+
   // 🗣️I-124 (유저 2026-10-22): 「모든 터치입력 무시하는 옵션」.
   testWidgets('ignoring every finger is a switch in the touch section: off '
       'as it comes, and pressed it is on', (tester) async {

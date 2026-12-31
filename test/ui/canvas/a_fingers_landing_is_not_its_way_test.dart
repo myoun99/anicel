@@ -429,16 +429,22 @@ void main() {
     variant: ios,
   );
 
-  testWidgets('a pen, and another platform\'s finger, keep the straight line '
-      'the device\'s samples make — their samples come from the press on', (
+  testWidgets('a pen, another platform\'s finger and one whose start is not '
+      'to be curved keep the straight line the device\'s samples make', (
     tester,
   ) async {
-    for (final (platform, kind) in [
-      (TargetPlatform.iOS, PointerDeviceKind.stylus),
-      (TargetPlatform.android, PointerDeviceKind.touch),
-      (TargetPlatform.windows, PointerDeviceKind.touch),
+    for (final (platform, kind, chosen) in [
+      (TargetPlatform.iOS, PointerDeviceKind.stylus, null),
+      (TargetPlatform.iOS, PointerDeviceKind.stylus, true),
+      (TargetPlatform.iOS, PointerDeviceKind.touch, false),
+      (TargetPlatform.android, PointerDeviceKind.touch, null),
+      (TargetPlatform.windows, PointerDeviceKind.touch, null),
+      (TargetPlatform.windows, PointerDeviceKind.mouse, true),
     ]) {
       debugDefaultTargetPlatformOverride = platform;
+      AppInput.settings.value = AppInputSettings.testCorpusBaseline.copyWith(
+        curvesFingerStarts: chosen,
+      );
       final drawn = await drawWithPen(
         tester,
         _hand,
@@ -452,11 +458,66 @@ void main() {
       expect(
         segment.map((dab) => _offTheChord(dab.center)),
         everyElement(lessThan(1e-9)),
-        reason: '$platform $kind',
+        reason: '$platform $kind, chosen: $chosen',
       );
     }
     debugDefaultTargetPlatformOverride = null;
   });
+
+  // 🗣️유저 2026-12-31: 「끔이면 이런 보정코드 없이 클린하게 되는게 목표」.
+  testWidgets('an iPhone\'s finger whose start is not to be curved draws as '
+      'an Android\'s does, dab for dab — and an Android\'s that is, as an '
+      'iPhone\'s', (tester) async {
+    Future<List<BrushDab>> drawnOn(
+      TargetPlatform platform, {
+      required bool curved,
+    }) async {
+      debugDefaultTargetPlatformOverride = platform;
+      AppInput.settings.value = AppInputSettings.testCorpusBaseline.copyWith(
+        curvesFingerStarts: curved,
+      );
+      final drawn = await fingerAlong(
+        tester,
+        _toldPast.hand,
+        times: _toldPast.times,
+      );
+      return drawn.committed;
+    }
+
+    for (final curved in [true, false]) {
+      final iPhone = await drawnOn(TargetPlatform.iOS, curved: curved);
+      final android = await drawnOn(TargetPlatform.android, curved: curved);
+      expect(iPhone, isNotEmpty);
+      expect(_centres(iPhone), _centres(android), reason: 'curved: $curved');
+      expect(
+        openingShape(_centres(iPhone)).bend,
+        curved ? lessThan(14) : greaterThan(40),
+      );
+    }
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a stroke keeps the start it was pressed with, whatever is '
+      'chosen while it is drawn', (tester) async {
+    final asPressed = await fingerAlong(
+      tester,
+      _turnsBack.hand,
+      times: _turnsBack.times,
+    );
+    void turnOff() => AppInput.settings.value = AppInput.settings.value
+        .copyWith(curvesFingerStarts: false);
+    final turned = await drawWithPen(
+      tester,
+      _turnsBack.hand,
+      stabilization: null,
+      kind: PointerDeviceKind.touch,
+      times: _turnsBack.times,
+      canvas: MadeFinger.canvas,
+      onceDown: turnOff,
+    );
+    expect(AppInput.settings.value.fingerStartsAreCurved, isFalse);
+    expect(_centres(turned.committed), _centres(asPressed.committed));
+  }, variant: ios);
 
   testWidgets(
     'a finger and a Pencil draw as the hand goes, whether the brush reads '
