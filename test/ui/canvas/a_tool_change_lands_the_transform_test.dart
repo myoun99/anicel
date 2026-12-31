@@ -324,6 +324,8 @@ void main() {
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
+    // Its landing comes once worked out (Q1 = a).
+    await theStepUnderWayLands(tester);
 
     expect(open.first, isTrue, reason: 'told while the box stands');
     expect(commands.transformActive, isFalse, reason: '⛔premise: it landed');
