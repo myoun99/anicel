@@ -26,7 +26,6 @@ import '../../models/layer_id.dart';
 import 'active_cut_controllers.dart';
 import 'session_roles.dart';
 import 'frame_verbs.dart';
-import 'layer_id_mint.dart';
 import '../storyboard_layer_policy.dart' show storyboardLayerForCut;
 
 /// The AUTO FRAME FOR A STROKE — a stroke landing on an empty cell makes
@@ -42,14 +41,12 @@ class AutoFrameForStroke {
     required SelectionAccess selection,
     required ChangeSink changes,
     required FrameIds frameIds,
-    required LayerIdMint layerIds,
     required ActiveCutControllers controllers,
     required FrameVerbs frameVerbs,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
        _frameIds = frameIds,
-       _layerIds = layerIds,
        _controllers = controllers,
        _frameVerbs = frameVerbs;
 
@@ -59,7 +56,6 @@ class AutoFrameForStroke {
   final SelectionAccess _selection;
   final ChangeSink _changes;
   final FrameIds _frameIds;
-  final LayerIdMint _layerIds;
   final ActiveCutControllers _controllers;
 
   /// Whether a stroke on an empty cell makes what it needs — the canvas's
@@ -105,7 +101,7 @@ class AutoFrameForStroke {
   ({Layer layer, int? index})? _conteCelPlan(Cut cut) {
     final row = storyboardLayerForCut(cut);
     if (row == null) {
-      final layerId = _nextConteRow.putIfAbsent(cut.id, _layerIds.mint);
+      final layerId = _nextConteRow.putIfAbsent(cut.id, LayerId.minted);
       final placement = conteRowPlacement(cut.layers);
       final born = bornRowOfKind(
         LayerKind.storyboard,

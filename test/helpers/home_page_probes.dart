@@ -33,6 +33,7 @@ import 'app_icon_button_probe.dart';
 import 'named_finders.dart';
 import 'shared_pill.dart';
 import 'text_finders.dart';
+import 'timeline_host.dart' show timelineSessionOf;
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
@@ -73,6 +74,10 @@ Future<void> addLayer(
   await tester.tap(find.byKey(ValueKey<String>('add-layer-kind-$kind')));
   await tester.pumpAndSettle();
 }
+
+/// The id of the row stood on — a new row's, after [addLayer].
+String activeRowId(WidgetTester tester) =>
+    timelineSessionOf(tester).activeLayer!.id.value;
 
 Finder timelineLayerRows() {
   return find.namedWhere((name) => name.startsWith('timeline-layer-row-'));
@@ -198,10 +203,6 @@ Future<void> makeCutWithItsWindow(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// The id of the drawing row [createSecondCutWithADrawingRow] makes: the
-/// second drawing row the session mints.
-const secondCutRowId = 'default-layer-2';
-
 /// [createSecondCut], and a drawing row in it — made the way a user makes
 /// one, with the layer pill's ＋ (it is named 「A」 there, and stood on).
 ///
@@ -209,10 +210,12 @@ const secondCutRowId = 'default-layer-2';
 /// A라는 기본 레이어도 존재안하도록」. ↩️A new cut was born with a blank layer
 /// A (`layer-1`), and the tests that edit cells in their second cut stood
 /// on it.
-Future<String> createSecondCutWithADrawingRow(WidgetTester tester) async {
-  final cutId = await createSecondCut(tester);
+Future<({String cut, String row})> createSecondCutWithADrawingRow(
+  WidgetTester tester,
+) async {
+  final cut = await createSecondCut(tester);
   await addLayer(tester);
-  return cutId;
+  return (cut: cut, row: activeRowId(tester));
 }
 
 Future<void> expectCutName(

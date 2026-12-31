@@ -198,13 +198,18 @@ void main() {
         );
 
         final cut = requireCut(fixture.project, const CutId('cut-1'));
-        expect(cut.layers.map((layer) => layer.id.value), [
+        expect(cut.layers.map((layer) => layer.name), [
           'base',
           'color',
-          'layer-1',
-          'layer-2',
+          'base',
+          'color',
           'unrelated',
         ]);
+        expect(
+          {for (final layer in cut.layers) layer.id},
+          hasLength(5),
+          reason: 'each row an id of its own',
+        );
         final baseCopy = cut.layers[2];
         final colorCopy = cut.layers[3];
         // Free group: the copy attaches internally, never to the source.
@@ -452,6 +457,10 @@ void main() {
           layerId: const LayerId('base'),
           insertionIndex: seatAbove(fixture.project, 'base'),
         );
+        final copy = requireCut(
+          fixture.project,
+          const CutId('cut-1'),
+        ).layers[2].id;
         fixture.coordinator.renameLayer(
           cutId: const CutId('cut-1'),
           layerId: const LayerId('base'),
@@ -461,8 +470,7 @@ void main() {
         final cut = requireCut(fixture.project, const CutId('cut-1'));
         final baseNames = [
           for (final layer in cut.layers)
-            if (layer.id == const LayerId('base') ||
-                layer.id == const LayerId('layer-1'))
+            if (layer.id == const LayerId('base') || layer.id == copy)
               layer.name,
         ];
         expect(baseNames, ['flower', 'flower']);
@@ -480,8 +488,7 @@ void main() {
         expect(
           [
             for (final layer in reverted.layers)
-              if (layer.id == const LayerId('base') ||
-                  layer.id == const LayerId('layer-1'))
+              if (layer.id == const LayerId('base') || layer.id == copy)
                 layer.name,
           ],
           ['base', 'base'],
@@ -1320,10 +1327,14 @@ void main() {
           layerId: const LayerId('base'),
           insertionIndex: seatAbove(fixture.project, 'base'),
         );
+        final copy = requireCut(
+          fixture.project,
+          const CutId('cut-1'),
+        ).layers[2].id;
         fixture.coordinator.linkDuplicateLayer(
           cutId: const CutId('cut-1'),
-          layerId: const LayerId('layer-1'),
-          insertionIndex: seatAbove(fixture.project, 'layer-1'),
+          layerId: copy,
+          insertionIndex: seatAbove(fixture.project, copy.value),
         );
 
         final registry = fixture.project.linkRegistry;
@@ -1911,7 +1922,13 @@ void main() {
         final existing = [sourceCut.id, targetCut.id];
         expect(existing, isNot(contains(duplicate.id)));
         expect(duplicate.name, 'Source Copy');
-        expect(duplicate.layers.single.id, const LayerId('layer-2'));
+        expect(
+          [
+            for (final cut in [sourceCut, targetCut])
+              for (final layer in cut.layers) layer.id,
+          ],
+          isNot(contains(duplicate.layers.single.id)),
+        );
         final cels = [
           for (final frame in duplicate.layers.single.frames) frame.id,
         ];

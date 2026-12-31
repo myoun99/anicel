@@ -1000,7 +1000,7 @@ List<(TvpImportPlan, Map<String, TvppSlot>)> _planTvppClips(
   List<(TvppClipConversion, CutCamera)> clips, {
   required List<ImportWarning> warnings,
 }) {
-  final mint = ImportIdMint.forANewProject();
+  const mint = ImportIdMint.ofTheRun();
   final plans = <(TvpImportPlan, Map<String, TvppSlot>)>[];
   for (final (conversion, camera) in clips) {
     final plan = planTvpImport(

@@ -31,7 +31,8 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const AnicelApp());
-    final second = await createSecondCutWithADrawingRow(tester);
+    final (cut: second, row: secondRow) =
+        await createSecondCutWithADrawingRow(tester);
     await switchToCut(tester, 'default-cut-1');
 
     await expectCutName(tester, 'default-cut-1', '1');
@@ -48,11 +49,11 @@ void main() {
     expect(find.text('B'), findsNothing);
     expect(find.text('A'), findsWidgets);
     expect(
-      find.named('timeline-row-cells-$secondCutRowId'),
+      find.named('timeline-row-cells-$secondRow'),
       findsOneWidget,
     );
     // Cut 2's row, born with its first cel (I-138).
-    expectCellMark(secondCutRowId, 0, unnamedDrawingMark);
+    expectCellMark(secondRow, 0, unnamedDrawingMark);
     expect(await activeCutIdOf(tester), CutId(second));
 
     await tapStoryboardCutBlock(tester, 'default-cut-1');
@@ -71,7 +72,8 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const AnicelApp());
-    final second = await createSecondCutWithADrawingRow(tester);
+    final (cut: second, row: secondRow) =
+        await createSecondCutWithADrawingRow(tester);
     await switchToCut(tester, 'default-cut-1');
     await showStoryboardPanel(tester);
 
@@ -99,7 +101,7 @@ void main() {
     await showTimelinePanel(tester);
 
     expect(
-      find.named('timeline-row-cells-$secondCutRowId'),
+      find.named('timeline-row-cells-$secondRow'),
       findsOneWidget,
     );
     expect(
@@ -112,7 +114,8 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const AnicelApp());
-    final second = await createSecondCutWithADrawingRow(tester);
+    final (cut: second, row: secondRow) =
+        await createSecondCutWithADrawingRow(tester);
     await showStoryboardPanel(tester);
     // The cut the panel is handed to hear: the session's own answer, read
     // live — what the panel shows of it through a crossing is
@@ -132,19 +135,20 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const AnicelApp());
-    final second = await createSecondCutWithADrawingRow(tester);
+    final (cut: second, row: secondRow) =
+        await createSecondCutWithADrawingRow(tester);
 
     await switchToCut(tester, second);
     await expectActiveCutName(tester, '2');
     expectActiveLayerName('A');
     // Born with its first cel (I-138).
-    expectCellMark(secondCutRowId, 0, unnamedDrawingMark);
+    expectCellMark(secondRow, 0, unnamedDrawingMark);
 
     await standOnSecondCutsFrameTwo(tester);
     await tapToolbarButton(tester, const ValueKey<String>('new-frame-button'));
 
-    expectCellMark(secondCutRowId, 0, unnamedDrawingMark);
-    expectCellMark(secondCutRowId, 1, unnamedDrawingMark);
+    expectCellMark(secondRow, 0, unnamedDrawingMark);
+    expectCellMark(secondRow, 1, unnamedDrawingMark);
     expect(selectedCellStateLabel(tester), 'drawing start');
 
     await switchToCut(tester, 'default-cut-1');
@@ -158,14 +162,15 @@ void main() {
     await switchToCut(tester, second);
 
     await expectActiveCutName(tester, '2');
-    expectCellMark(secondCutRowId, 1, unnamedDrawingMark);
+    expectCellMark(secondRow, 1, unnamedDrawingMark);
   });
 
   testWidgets(
     'blank and mark edits after switching to Cut 2 do not affect Cut 1',
     (WidgetTester tester) async {
       await tester.pumpWidget(const AnicelApp());
-      final second = await createSecondCutWithADrawingRow(tester);
+      final (cut: second, row: secondRow) =
+        await createSecondCutWithADrawingRow(tester);
 
       await switchToCut(tester, second);
       await standOnSecondCutsFrameTwo(tester);
@@ -173,32 +178,32 @@ void main() {
         tester,
         const ValueKey<String>('new-frame-button'),
       );
-      expectCellMark(secondCutRowId, 1, unnamedDrawingMark);
+      expectCellMark(secondRow, 1, unnamedDrawingMark);
 
       // Grow the block to [1,4) so a held cell can take the dot, cut the
       // hold back at 3, then dot the held cell at 2 (dots are block-owned).
       // It is the row's second block: the first is the cel the row was
       // born with (I-138).
-      await dragBlockEndGrip(tester, secondCutRowId, 1, 2);
+      await dragBlockEndGrip(tester, secondRow, 1, 2);
       await tapHomeTimelineCell(
         tester,
-        const ValueKey<String>('timeline-cell-$secondCutRowId-3'),
+        ValueKey<String>('timeline-cell-$secondRow-3'),
       );
       await tapToolbarButton(
         tester,
         const ValueKey<String>('blank-exposure-button'),
       );
-      expectCellText(secondCutRowId, 3, 'X');
+      expectCellText(secondRow, 3, 'X');
 
       await tapHomeTimelineCell(
         tester,
-        const ValueKey<String>('timeline-cell-$secondCutRowId-2'),
+        ValueKey<String>('timeline-cell-$secondRow-2'),
       );
       await tapToolbarButton(
         tester,
         const ValueKey<String>('toggle-mark-button'),
       );
-      expectCellMark(secondCutRowId, 2, InbetweenMark.two);
+      expectCellMark(secondRow, 2, InbetweenMark.two);
       expect(selectedCellStateLabel(tester), 'inbetween mark 2');
 
       await switchToCut(tester, 'default-cut-1');
@@ -220,19 +225,20 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const AnicelApp());
-    final second = await createSecondCutWithADrawingRow(tester);
+    final (cut: second, row: secondRow) =
+        await createSecondCutWithADrawingRow(tester);
 
     await switchToCut(tester, second);
     await tapToolbarButton(tester, const ValueKey<String>('new-frame-button'));
 
-    await dragBlockEndGrip(tester, secondCutRowId, 0, 1);
+    await dragBlockEndGrip(tester, secondRow, 0, 1);
 
     await tapHomeTimelineCell(
       tester,
-      const ValueKey<String>('timeline-cell-$secondCutRowId-1'),
+      ValueKey<String>('timeline-cell-$secondRow-1'),
     );
     expect(selectedCellStateLabel(tester), 'held exposure');
-    expectNoCellText(secondCutRowId, 1, 'X');
+    expectNoCellText(secondRow, 1, 'X');
 
     await switchToCut(tester, 'default-cut-1');
 
@@ -339,7 +345,8 @@ void main() {
     'cut switching clears copied frame before cross-cut linked paste',
     (WidgetTester tester) async {
       await tester.pumpWidget(const AnicelApp());
-      final second = await createSecondCutWithADrawingRow(tester);
+      final (cut: second, row: secondRow) =
+        await createSecondCutWithADrawingRow(tester);
       await switchToCut(tester, 'default-cut-1');
 
       await tapToolbarButton(
@@ -371,7 +378,7 @@ void main() {
         ),
         isFalse,
       );
-      expectNoCellMark(secondCutRowId, 1, unnamedDrawingMark);
+      expectNoCellMark(secondRow, 1, unnamedDrawingMark);
     },
   );
 
@@ -379,23 +386,24 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const AnicelApp());
-    final second = await createSecondCutWithADrawingRow(tester);
+    final (cut: second, row: secondRow) =
+        await createSecondCutWithADrawingRow(tester);
 
     await switchToCut(tester, second);
     await standOnSecondCutsFrameTwo(tester);
     await tapToolbarButton(tester, const ValueKey<String>('new-frame-button'));
-    expectCellMark(secondCutRowId, 1, unnamedDrawingMark);
+    expectCellMark(secondRow, 1, unnamedDrawingMark);
 
     await tapUndoButton(tester);
 
     await expectActiveCutName(tester, '2');
     expectActiveLayerName('A');
-    expectNoCellMark(secondCutRowId, 1, unnamedDrawingMark);
+    expectNoCellMark(secondRow, 1, unnamedDrawingMark);
 
     await tapRedoButton(tester);
 
     await expectActiveCutName(tester, '2');
-    expectCellMark(secondCutRowId, 1, unnamedDrawingMark);
+    expectCellMark(secondRow, 1, unnamedDrawingMark);
   });
 }
 
@@ -403,7 +411,7 @@ void main() {
 /// (I-138), whose [+] and property tag stand on that cell's leading half
 /// (UI-R11 #13), so the press lands on the half they leave the cell.
 Future<void> standOnSecondCutsFrameTwo(WidgetTester tester) async {
-  final cell = timelineCellGlobalRect(tester, secondCutRowId, 1);
+  final cell = timelineCellGlobalRect(tester, activeRowId(tester), 1);
   await tester.tapAt(cell.centerRight - Offset(cell.width / 4, 0));
   await tester.pumpAndSettle();
 }

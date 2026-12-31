@@ -159,6 +159,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    Iterable<String> layerIds() => [
+      for (final track in repository!.requireProject().tracks)
+        for (final cut in track.cuts)
+          for (final layer in cut.layers) layer.id.value,
+    ];
+    final before = layerIds();
     final addLayerButton = find.byKey(
       const ValueKey<String>('timeline-toolbar-add-layer-button'),
     );
@@ -171,13 +177,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final project = repository!.requireProject();
-    final layerIds = project.tracks
-        .expand((track) => track.cuts)
-        .expand((cut) => cut.layers)
-        .map((layer) => layer.id.value);
-    expect(layerIds, isNot(contains(startsWith('sample-'))));
-    expect(layerIds, contains('default-layer-2'));
+    expect(layerIds(), isNot(contains(startsWith('sample-'))));
+    expect(layerIds().toSet().difference(before.toSet()), hasLength(1));
   });
 
   testWidgets('R2 #12: NO canvas title on screen — the project name and the '

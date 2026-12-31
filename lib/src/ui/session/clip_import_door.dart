@@ -154,7 +154,7 @@ Future<ClipProjectRead?> readClipProject(
     celLayers: celLayers,
     name: name,
     trackId: _track,
-    mint: ImportIdMint.forANewProject(),
+    mint: const ImportIdMint.ofTheRun(),
     soundPaths: sounds,
   );
   return ClipProjectRead._(
