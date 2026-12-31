@@ -402,6 +402,9 @@ void main() {
     s.selectFrameIndex(4);
     s.pasteIndependentFrameAtCurrentFrame();
     expect(ofTheMirror(), held);
+    // ↩️It kept the blocks it is shown by, its base's, as its own
+    // (2026-12-31).
+    expect(rowIn(s.requireActiveCut, mirror).timeline, isEmpty);
     s.undo();
     expect(ofTheMirror(), before);
   });
