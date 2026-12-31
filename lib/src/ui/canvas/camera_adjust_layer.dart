@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/point_bounds.dart';
 import '../../models/camera_pose.dart';
 import '../../models/canvas_point.dart';
+import '../../models/canvas_size.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/transform_pose.dart';
@@ -41,6 +42,7 @@ class CameraAdjustLayer extends StatelessWidget {
     super.key,
     required this.adjust,
     required this.pose,
+    required this.size,
     required this.viewport,
     required this.pasteboard,
     required this.onLand,
@@ -50,6 +52,10 @@ class CameraAdjustLayer extends StatelessWidget {
 
   /// Where the camera stands at the frame the canvas shows.
   final CameraPose pose;
+
+  /// The size its frame is drawn at: the one [adjust] shows, or the one the
+  /// canvas's picture up has yet.
+  final CanvasSize size;
   final CanvasViewport viewport;
 
   /// The wall of the cut's canvas — the stage the box measures against.
@@ -80,7 +86,7 @@ class CameraAdjustLayer extends StatelessWidget {
       final corners = [
         for (final corner in cameraFrameCornersInCanvas(
           pose: pose,
-          cameraFrameSize: shown.size,
+          cameraFrameSize: size,
         ))
           CanvasPoint(x: corner.dx, y: corner.dy),
       ];

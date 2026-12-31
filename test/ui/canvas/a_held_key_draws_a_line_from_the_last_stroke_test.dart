@@ -887,4 +887,7 @@ final class _AtAView implements StandingPicture {
 
   @override
   CanvasViewport standingFor(CanvasViewport now) => at;
+
+  @override
+  Object? get heldBeneath => null;
 }

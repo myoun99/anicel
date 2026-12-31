@@ -19,6 +19,7 @@ void main() {
       pose: pose,
       cameraFrameSize: frameSize,
       viewport: viewport ?? CanvasViewport(),
+      dimOpacity: 0.5,
       outlineColor: CameraFrameOverlay.outlineColor,
     );
   }
@@ -124,6 +125,7 @@ void main() {
                   pose: CameraPose(center: CanvasPoint(x: 100, y: 100)),
                   cameraFrameSize: frameSize,
                   viewport: CanvasViewport(),
+                  dimOpacity: 0.5,
                 ),
               ),
             ],

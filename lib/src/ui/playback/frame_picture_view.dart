@@ -137,6 +137,7 @@ class FramePictureView extends StatefulWidget {
     this.stood,
     this.placedOnPanel,
     this.over = const [],
+    this.overBeneath,
     this.around,
     this.drawnAsItsPrint = false,
   });
@@ -280,6 +281,25 @@ class FramePictureView extends StatefulWidget {
   /// What is shown over the frame on this view's screen, bottom to top: as
   /// one picture with it, on its texture ([ShownOver]).
   final List<ShownOver> over;
+
+  /// What is laid last over the frame where it is seen beneath the window,
+  /// and in no other of its pictures: what the app draws over it there
+  /// itself, told what the picture up holds of it
+  /// ([PictureUpView.heldBeneath]) — the camera view's dim.
+  ///
+  /// 🚨WHAT MOVES IS THE APP'S TO DRAW (card an-outline-drawn-by-hand-keeps-up-
+  /// with-the-cursor, 검증/서피스 2026-12-31). In every picture, the dim was
+  /// drawn again with the whole of one at each step of a camera's frame
+  /// dragged, and stood 3 px and more off the outline the app draws in 71
+  /// pictures of 97; laid by the app, in none of 99. A picture at rest
+  /// beneath the window has it, for the app's cursor is over that one and
+  /// under all the app draws ([BeneathTheWindow]).
+  ///
+  /// 🚨WHAT IS IN A PICTURE GOES WITH THAT PICTURE. The first step of a hand
+  /// finds one up that holds it, and the next picture is a frame of the app's
+  /// away or more: till that is up, what the app draws of the same — the
+  /// camera's outline — stands as the picture has it.
+  final OverBeneath? overBeneath;
 
   /// What this view's own picture is laid with on its screen, under what is
   /// [over] it — as a guest's is ([ShownGuest.around]): cut where a run
@@ -2078,6 +2098,7 @@ class _FramePictureViewState extends State<FramePictureView>
     shown: _shown,
     asItStands: asItStands,
     over: over,
+    overBeneath: widget.overBeneath,
     around: widget.around,
     drawnAsItsPrint: widget.drawnAsItsPrint,
     ground: widget.ground,
@@ -2198,7 +2219,8 @@ _ScreenHolds _holdsOver((int, int) sides, Rect panel) {
 /// ([renderSnappedViewport]), the texel of the screen the view's corner
 /// stood on, and where the box lay on the panel, where the panel's view
 /// lays it ([_RenderFrameScreen._laidAt]) — null where the box is the
-/// panel's.
+/// panel's. And what lies over it where it is seen beneath the window
+/// ([FramePictureView.overBeneath]), whether it was drawn to be or not.
 typedef _DrawnFor = ({
   CutId cut,
   Object? stand,
@@ -2206,6 +2228,7 @@ typedef _DrawnFor = ({
   CanvasViewport panel,
   (int, int) corner,
   Rect? laidAt,
+  Object? overBeneath,
 });
 
 /// The box a [FramePictureView] shows its frame in.
@@ -2230,6 +2253,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.placedOnPanel,
     this.stood,
     this.over = const [],
+    this.overBeneath,
     this.around,
     this.drawnAsItsPrint = false,
   });
@@ -2239,6 +2263,9 @@ class _FrameScreen extends LeafRenderObjectWidget {
   /// What is shown over the frame, bottom to top
   /// ([FramePictureView.over]).
   final List<_Over> over;
+
+  /// [FramePictureView.overBeneath].
+  final OverBeneath? overBeneath;
 
   /// [FramePictureView.around].
   final List<ScreenStackPart> Function(StackedScreen picture)? around;
@@ -2401,8 +2428,9 @@ class _RenderFrameScreen extends RenderBox
   /// The clock of what is drawn over the canvas, where this box carries it.
   PictureUpView? _overlays;
 
-  /// The view of the frame up the clock was last told of.
-  CanvasViewport? _toldUp;
+  /// The view of the frame up the clock was last told of, and what that one
+  /// holds of what lies over it beneath the window ([heldBeneath]).
+  (CanvasViewport?, Object?) _toldUp = (null, null);
 
   /// Where the playhead stands for the frame this box was handed last, and
   /// the canvas it shows it on ([FramePictureView.stood]).
@@ -2479,13 +2507,20 @@ class _RenderFrameScreen extends RenderBox
   void _tellTheOverlays() {
     _stood?.canvas.moved();
     final shownFor = _shownFor();
-    final up = shownFor == null ? null : _upThrough(shownFor);
+    final up = (
+      shownFor == null ? null : _upThrough(shownFor),
+      heldBeneath,
+    );
     if (up == _toldUp) {
       return;
     }
     _toldUp = up;
     _overlays?.moved();
   }
+
+  @override
+  Object? get heldBeneath =>
+      _seen.now?.isDrawnToBeBeneath ?? false ? _shownFor()?.overBeneath : null;
 
   /// What the frame up was drawn for — null where none is up.
   _DrawnFor? _shownFor() {
@@ -3000,6 +3035,9 @@ class _RenderFrameScreen extends RenderBox
   /// What is shown over the frame ([FramePictureView.over]), bottom to top.
   List<_Over> _overs = const [];
 
+  /// [FramePictureView.overBeneath].
+  OverBeneath? _overBeneath;
+
   /// What the frame is laid with ([FramePictureView.around]).
   List<ScreenStackPart> Function(StackedScreen picture)? _around;
 
@@ -3019,6 +3057,8 @@ class _RenderFrameScreen extends RenderBox
     final moved =
         !identical(screen.viewport, _viewportOrNull) ||
         screen.landing != _landing;
+    final another = screen.overBeneath?.says != _overBeneath?.says;
+    _overBeneath = screen.overBeneath;
     final shifted = screen.panel != _panel;
     final placed = screen.placedOnPanel != _placedOnPanel;
     if (screen.devicePixelRatio != _devicePixelRatio) {
@@ -3049,12 +3089,20 @@ class _RenderFrameScreen extends RenderBox
     if (shifted && hasSize) {
       _wantAsHeld();
     }
-    if (changed || ((moved || shifted) && !_servedByTheFrameDrawnLast)) {
+    // 🚨A picture beneath the window is given what lies over it, or another,
+    // by one of the app's own frames between: laid there where the one up is
+    // seen, it would be seen by the compositor's next frame, over what the
+    // app has drawn of it still.
+    if (changed ||
+        (another &&
+            (_shownThrough.texture?.wasLastDrawnToBeBeneath ?? false)) ||
+        ((moved || shifted) && !_servedByTheFrameDrawnLast)) {
       markNeedsPaint();
-    } else if (moved || placed) {
+    } else if (moved || placed || another) {
       // The view alone, and the frame drawn last serves it yet — or the box
       // laid elsewhere on the paper: painted to move what is up with it,
-      // nothing drawn ([_standsMovedBy]).
+      // nothing drawn ([_standsMovedBy]). Or what lies over it beneath the
+      // window, which it does not hold: its rest begins anew.
       super.markNeedsPaint();
     }
     if (attached) {
@@ -3299,6 +3347,7 @@ class _RenderFrameScreen extends RenderBox
       stand: _,
       :panel,
       :laidAt,
+      overBeneath: _,
     ) = drawnFor;
     final ratio = _devicePixelRatio;
     final now = landedViewport(_viewport, ratio, _landing);
@@ -3349,6 +3398,7 @@ class _RenderFrameScreen extends RenderBox
     ),
     corner: corner,
     laidAt: _laidAt,
+    overBeneath: _overBeneath?.says,
   );
 
   /// Where the view of a panel's paper lays this box
@@ -3467,6 +3517,7 @@ class _RenderFrameScreen extends RenderBox
           next,
           (texture.width, texture.height),
           _onTheTexture(texture, corner, last: last),
+          beneath: beneath != null,
         ),
         drawnFor: _drawnFor(corner),
         upTogether: _together?.joined,
@@ -3673,9 +3724,10 @@ class _RenderFrameScreen extends RenderBox
     GpuSurface target,
     (int, int) size,
     _OnTheTexture on, {
+    bool beneath = false,
     Map<_FrameFeed, EngineStackScreen?>? ahead,
   }) => EngineStackScreen.showStack(
-    _laid(on.viewport, on.landing, ahead: ahead),
+    _laid(on.viewport, on.landing, beneath: beneath, ahead: ahead),
     target,
     size,
     devicePixelRatio: on.devicePixelRatio,
@@ -3686,10 +3738,12 @@ class _RenderFrameScreen extends RenderBox
   );
 
   /// What this box lays on its texture, through [viewport] and as [landing]
-  /// says, bottom to top ([_showOn]).
+  /// says, bottom to top ([_showOn]) — to be seen [beneath] the window or by
+  /// Flutter.
   List<ScreenStackPart> _laid(
     CanvasViewport viewport,
     PictureLanding landing, {
+    bool beneath = false,
     Map<_FrameFeed, EngineStackScreen?>? ahead,
   }) {
     final guests = [
@@ -3718,6 +3772,7 @@ class _RenderFrameScreen extends RenderBox
             [for (final rider in slots.skip(1)) rider.guest?._picture(ahead)],
           ),
         },
+      if (beneath) ...?_overBeneath?.parts,
     ];
   }
 
@@ -3868,6 +3923,16 @@ class _RenderFrameScreen extends RenderBox
 /// 4608 × 3584 — the step the Surface measured heavy).
 sealed class ShownOver {
   const ShownOver();
+}
+
+/// [parts] laid over a frame where it is seen beneath the window
+/// ([FramePictureView.overBeneath]), which [says] what they show of the
+/// canvas, whatever view shows it: another where that is another.
+final class OverBeneath {
+  const OverBeneath(this.parts, {required this.says});
+
+  final List<ScreenStackPart> parts;
+  final Object says;
 }
 
 /// [parts] laid over what is under them — on the canvases their cameras

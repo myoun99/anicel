@@ -51,6 +51,11 @@ CanvasViewport viewMovedBy(
 /// ([viewMovedBy] — the view as it is, where it shows none).
 abstract interface class StandingPicture {
   CanvasViewport standingFor(CanvasViewport now);
+
+  /// What it holds of what lies over it where it is seen beneath the window,
+  /// as that says of itself (`FramePictureView.overBeneath`) — null where it
+  /// holds none.
+  Object? get heldBeneath;
 }
 
 /// 🚨★★★WHAT IS DRAWN OVER THE CANVAS IS DRAWN THROUGH THE VIEW ITS PICTURE
@@ -92,6 +97,19 @@ final class PictureUpView extends ChangeNotifier {
       }
     }
     return now;
+  }
+
+  /// What the picture up holds of what lies over it where it is seen beneath
+  /// the window ([StandingPicture.heldBeneath]): what is drawn over the canvas
+  /// draws that itself where it holds none, and what goes with it as it is in
+  /// that picture where it does.
+  Object? get heldBeneath {
+    for (final picture in _pictures) {
+      if (picture.heldBeneath case final held?) {
+        return held;
+      }
+    }
+    return null;
   }
 
   /// [picture] carries the overlays from now on ([_told]).

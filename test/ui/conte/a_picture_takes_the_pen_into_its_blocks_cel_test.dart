@@ -2286,4 +2286,7 @@ final class _APictureLeftBehind implements StandingPicture {
   @override
   CanvasViewport standingFor(CanvasViewport now) =>
       now.translated(dx: 30, dy: 20);
+
+  @override
+  Object? get heldBeneath => null;
 }

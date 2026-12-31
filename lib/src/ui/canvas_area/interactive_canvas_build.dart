@@ -1172,11 +1172,12 @@ class _InteractiveCanvasBuild {
             EffectiveDevicePixelRatio.of(context),
             throughCamera: shot != null,
           ),
-        // Chrome about the shot, over all of the picture — and none of a
-        // run's, as the camera's frame is not ([_overlayStack]).
-        if (!_isPlaybackActive && _cameraOverlayVisible)
-          ?_state._dimPastTheCamera(session, viewport),
       ],
+      // Chrome about the shot, over all of the picture — and none of a
+      // run's, as the camera's frame is not ([_overlayStack]).
+      overBeneath: !_isPlaybackActive && _cameraOverlayVisible
+          ? _state._dimPastTheCamera(session, viewport)
+          : null,
       ),
     );
   }
@@ -1372,23 +1373,46 @@ class _InteractiveCanvasBuild {
     // the way playback has never drawn a guide or the camera's frame.
     final editing = !_isPlaybackActive;
     final shot = _shotAt(session, _look(session), viewport);
+    final held = _EditorCanvasAreaState._dimHeld(context);
     return _inTheCamerasFrame(
       viewport,
       shot,
       Stack(
         children: [
-          _state._underTheDim(
-            session,
+          _underTheDim(
+            held,
             viewport,
-            shown: editing && _cameraOverlayVisible,
-            over: editing ? _underTheCamerasFrame(viewport, frame) : const [],
+            editing ? _underTheCamerasFrame(viewport, frame) : const [],
           ),
-          if (editing && _cameraOverlayVisible)
+          // Where the picture up holds its dim yet, it is there with it.
+          if (held != null || editing && _cameraOverlayVisible)
             _state._cameraOverlay(frame.session, viewport),
         ],
       ),
     );
   }
+
+  /// [over], what is drawn over the picture under the camera's frame, as the
+  /// dim [held] in the picture leaves it past the frame
+  /// ([UnderTheCamerasDim]) — as it is where it holds none: the app's own lies
+  /// over it ([CameraFrameOverlay]).
+  Positioned _underTheDim(
+    CameraDimAt? held,
+    CanvasViewport viewport,
+    List<Widget> over,
+  ) => Positioned.fill(
+    child: UnderTheCamerasDim(
+      frame: held == null
+          ? const []
+          : cameraFrameCornersInViewport(
+              pose: held.pose,
+              cameraFrameSize: held.size,
+              viewport: viewport,
+            ),
+      opacity: held?.opacity ?? 0,
+      child: Stack(children: over),
+    ),
+  );
 
   /// What is over the picture under the camera's frame, while the canvas is
   /// edited on.
@@ -1518,9 +1542,10 @@ class _InteractiveCanvasBuild {
     return switch (adjust.draft) {
       CameraSizeDraft() => _state._atTheCameraPose(
         session,
-        (pose) => CameraAdjustLayer(
+        (pose, size) => CameraAdjustLayer(
           adjust: adjust,
           pose: pose,
+          size: size,
           viewport: viewport,
           pasteboard: session.pasteboardOf(_canvasSize),
           onLand: land,

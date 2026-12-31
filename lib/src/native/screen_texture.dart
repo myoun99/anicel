@@ -473,6 +473,14 @@ sealed class ScreenTexture with _DrawsAhead {
   PlaceBeneath? get shownBeneath =>
       _risen == shownAsked ? null : _frames.shown?.beneath;
 
+  /// Whether the frame up was drawn to be seen beneath the window, risen
+  /// from there since or not ([risesFromBeneath]).
+  bool get isDrawnToBeBeneath => _frames.shown?.beneath != null;
+
+  /// Whether the frame begun last was: the one being drawn, else the one up.
+  bool get wasLastDrawnToBeBeneath =>
+      (_frames.laying ?? _frames.shown)?.beneath != null;
+
   /// The frame up, seen beneath the window till now, is Flutter's to show
   /// from here on: the very picture seen there, on the surface it was drawn
   /// on — whole, for the frame after it is drawn on another
