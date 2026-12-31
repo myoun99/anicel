@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use super::super::iris::{Focus, Iris};
 use super::super::pictures::{Blurred, LEDGER_TILES, ONE_TILE, WHITE, mirrored, pattern, tiles, wrapped};
 use super::super::{Edge, GROUP, Hands, Paper, TileRect};
-use super::{BlurMap, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, Passed, PutAgain, PutOver, gather_share, lit_bytes, sums_bytes};
+use super::{BlurMap, By, Lens, LensBlur, Light, MOST_FRINGE, MapChannel, ONLY, Passed, PutAgain, PutOver, gather_share, lit_bytes, sums_bytes};
 use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::Lent;
@@ -112,11 +112,24 @@ fn blurred_in(
     });
     let tiles = tiles(engine, rect, pixel);
     let built = built_here();
-    let out = blur.run_in(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (lens, map), (room, pace));
+    let by = |way| {
+        ONLY.set(Some(way));
+        let out = blur.run_in(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (lens, map), (room, pace));
+        ONLY.set(None);
+        Some(Blurred::read(engine, rect, &out?))
+    };
+    // 🚨Whichever way it goes: what a device is reckoned to do quicker is no
+    // reason for another picture (유저: 플러그인은 모든 기기에서 같은 그림이 먼저).
+    let out = by(By::Rows);
+    let turned = by(By::Spectrum);
+    assert_eq!(turned.is_some(), out.is_some(), "{lens:?}");
+    if let Some((out, turned)) = out.as_ref().zip(turned) {
+        assert!(turned.words == out.words, "{lens:?} by its spectrum");
+    }
     // ↩️A lens that parted its colours had a kernel of its own made as it was
     // first run, and the canvas stood still for it (12-31).
     assert_eq!(built_here(), built, "{lens:?} runs on the kernels a lens is made with");
-    Some(Blurred::read(engine, rect, &out?))
+    out
 }
 
 /// `blurred_in` apart: its sums and gather a batch at a time, each told
@@ -518,7 +531,7 @@ fn an_edge_softer_by_less_than_a_pixel_is_the_smaller_circle() {
 /// last: what a band binds at once is told by all of them.
 #[test]
 fn a_band_is_as_wide_as_its_first_circle_reads() {
-    let passed = Passed { across: [0, 100], paper: [-500, -500, 1000, 1000], edge: Edge::Nothing, reaches: vec![40, 3] };
+    let passed = Passed { across: [0, 100], paper: [-500, -500, 1000, 1000], edge: Edge::Nothing, reaches: vec![40, 3], by: vec![By::Rows; 2] };
     let puts = passed.puts([0, 8]);
     let sums = [0, 1].map(|at| sums_bytes(passed.sums(&puts, at))[0]);
     assert!(sums[0] > 2 * sums[1].max(lit_bytes(puts[0])), "⛔premise");
