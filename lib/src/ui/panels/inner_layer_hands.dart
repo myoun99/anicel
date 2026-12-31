@@ -59,13 +59,8 @@ Widget innerLayerPill(EditorSessionManager session) => ListenableBuilder(
             label: strings.innerLayerAdd,
             icon: Icons.add,
             enabled: stood != null,
-            onSelected: () => unawaited(
-              _onceDrawnOn(context, session, stood!.row, () {
-                if (innerLayersStoodIn(session) case (:final row, :final cel)) {
-                  session.celLayers.add(row, cel.id);
-                }
-              }),
-            ),
+            onSelected: () =>
+                unawaited(_addAnother(context, session, stood!.row)),
           ),
           accent: true,
         ).strap(),
@@ -83,6 +78,17 @@ Widget innerLayerPill(EditorSessionManager session) => ListenableBuilder(
     );
   },
 );
+
+/// Another layer in the cel of [row] stood on.
+Future<void> _addAnother(
+  BuildContext context,
+  EditorSessionManager session,
+  LayerId row,
+) => _onceDrawnOn(context, session, row, () {
+  if (innerLayersStoodIn(session) case (:final row, :final cel)) {
+    session.celLayers.add(row, cel.id);
+  }
+});
 
 /// [act], which puts another layer in a cel of [row] — once the row is one a
 /// hand draws on: one that shows a file is rasterized first, asked, as a
