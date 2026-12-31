@@ -373,6 +373,15 @@ void main() {
       session.canvasAdjust.end();
       await looksAt('let go of', 10);
 
+      // Keyed elsewhere, the playhead where it is.
+      camera.setCameraKeyframeAtCurrentFrame(
+        smallAt(off + const Offset(30, 14)),
+      );
+      await looksAt('moved', 10);
+      expect(await isInThePicture(), beneath, reason: 'moved');
+      camera.setCameraKeyframeAtCurrentFrame(small);
+      await looksAt('moved back', 10);
+
       view.toggle();
       await looksAt('turned off', 10);
       expect(find.byType(CameraFrameOverlay), findsNothing);
@@ -433,7 +442,11 @@ void main() {
   testWidgets('built again with nothing moved, the canvas draws no frame', (
     tester,
   ) async {
-    final app = await AppOnTheGlass.open(tester, beneath: true);
+    final app = await AppOnTheGlass.open(
+      tester,
+      beneath: true,
+      forAPhoto: true,
+    );
     await app.inRealTime(8);
     expect(
       app.session.cameraViewMode.enabled.value,
