@@ -39,6 +39,10 @@ const _whys = <String, List<String>>{
     'a colour matrix does not ride a coordinate laid through a shader: '
         'Impeller takes it otherwise than on an image (10-28)',
   ],
+  'lib/src/ui/color/color_square_panel.dart': [
+    'three colours laid over one another share one edge: on the panel itself '
+        'each would cut its own, and the lowest would show in it (F-757)',
+  ],
   'lib/src/ui/text/canvas_letter_passes.dart': [
     'the colour\'s own alpha, round the hard letters: a paint\'s alpha is '
         'taken before its filter, and would be read as cover (10-07)',
