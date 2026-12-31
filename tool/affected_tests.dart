@@ -1532,7 +1532,7 @@ Future<int> _runTests(
         take: (left) {
           asked = DateTime.now();
           return turn.take(
-            files: filesNamed(left),
+            files: filesNamed(left)?.length,
             work: workOf(left, known),
             longest: longestOf(left, known),
           );

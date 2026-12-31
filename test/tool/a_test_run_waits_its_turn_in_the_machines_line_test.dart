@@ -584,9 +584,11 @@ void main() {
       expect(askedSuites(['bash', 'x.sh', '-j', '9']), isNull);
     });
 
-    test('a flutter test says how many test files it names — none for the '
-        'whole suite or a folder', () {
-      bool isFolder(String word) => word == 'test/tool';
+    test('a flutter test says how many test files it names, a folder by '
+        'what lies in it — none for the whole suite', () {
+      List<String>? testsIn(String word) => word == 'test/tool'
+          ? [r'test/tool\c_test.dart', 'test/tool/d_test.dart']
+          : null;
       expect(
         filesAsked(['flutter', 'test', 'a_test.dart', 'b_test.dart']),
         2,
@@ -594,22 +596,39 @@ void main() {
       expect(
         filesAsked(
           ['timeout', '300', 'flutter', 'test', '-r', 'expanded', 'a_test.dart'],
-          isFolder: isFolder,
+          testsIn: testsIn,
         ),
         1,
       );
-      expect(filesAsked(['flutter', 'test'], isFolder: isFolder), isNull);
+      expect(filesAsked(['flutter', 'test'], testsIn: testsIn), isNull);
       expect(
         filesAsked(
           ['flutter', 'test', 'test/tool', 'a_test.dart'],
-          isFolder: isFolder,
+          testsIn: testsIn,
         ),
-        isNull,
+        3,
       );
       expect(filesAsked(['dart', 'run', 'x.dart']), isNull);
       // A batch of affected_tests: its files, or the whole suite.
-      expect(filesNamed(['--exclude-tags', 'gc'], isFolder: isFolder), isNull);
+      expect(filesNamed(['--exclude-tags', 'gc'], testsIn: testsIn), isNull);
       expect(filesNamed(const []), isNull);
+
+      final command = ['flutter', 'test', './test/tool'];
+      const known = {'test/tool/c_test.dart': 4000, 'test/tool/d_test.dart': 9000};
+      List<String>? named(String word) => testsIn(word.substring(2));
+      expect(workAsked(command, known, testsIn: named), 13);
+      expect(longestAsked(command, known, testsIn: named), 9);
+    });
+
+    test('a folder is read as it lies: the test files at every level under '
+        'it, and nothing else', () {
+      expect(testFilesIn('test/no_such_folder'), isNull);
+      final here = testFilesIn('test/tool')!;
+      expect(
+        here.map((path) => path.replaceAll(r'\', '/')),
+        contains('test/tool/a_test_run_waits_its_turn_in_the_machines_line_test.dart'),
+      );
+      expect(here.where((path) => !path.endsWith('_test.dart')), isEmpty);
     });
 
     test('a flutter test says the work of the files it names, by this '

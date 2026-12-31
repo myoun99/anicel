@@ -170,7 +170,7 @@ const kAnalysisWork = 450;
 
 /// One held ticket as the line reads it: the suites its run holds, or null
 /// while it waits; the test files its `flutter test` names — null when it
-/// names none (the whole suite, a folder) or is no `flutter test`; the
+/// names none (the whole suite) or is no `flutter test`; the
 /// machine-seconds that `flutter test` should take ([workOf]) — null when
 /// it cannot say; the seconds the longest of those files should
 /// ([longestOf]) — null the same way, and for a tool from before
@@ -547,60 +547,82 @@ bool _analyzes(List<String> command) {
 /// one place: no more could work on it.
 int? filesAsked(
   List<String> command, {
-  bool Function(String word) isFolder = FileSystemEntity.isDirectorySync,
+  List<String>? Function(String word) testsIn = testFilesIn,
+}) => _analyzes(command) ? 1 : _filesNamedIn(command, testsIn)?.length;
+
+/// The test files the `flutter test` [arguments] name, as this machine's
+/// times name them — a folder's by what lies in it ([testsIn]) —, or null
+/// when they name none: the whole suite.
+///
+/// ↩️A folder was one that could not say (null) until 2027-01-01: four runs
+/// of `test/architecture` stood among the runs counted at an hour
+/// ([kUnknownWork]) for minutes of work (card
+/// a-wrapped-run-in-the-line-is-counted-an-hour).
+List<String>? filesNamed(
+  List<String> arguments, {
+  List<String>? Function(String word) testsIn = testFilesIn,
 }) {
-  if (_analyzes(command)) return 1;
-  final at = _flutterTestAt(command);
-  return at == null
-      ? null
-      : filesNamed(command.sublist(at + 2), isFolder: isFolder);
+  final files = [
+    for (final word in arguments)
+      if (word.endsWith('.dart'))
+        _asTimed(word)
+      else if (!word.startsWith('-'))
+        ...?testsIn(word)?.map(_asTimed),
+  ];
+  return files.isEmpty ? null : files;
 }
 
-/// How many test files the `flutter test` [arguments] name, or null when
-/// they name none — the whole suite — or a folder, which is a whole folder
-/// of them.
-int? filesNamed(
-  List<String> arguments, {
-  bool Function(String word) isFolder = FileSystemEntity.isDirectorySync,
-}) {
-  var files = 0;
-  for (final word in arguments) {
-    if (word.endsWith('.dart')) {
-      files++;
-    } else if (!word.startsWith('-') && isFolder(word)) {
-      return null;
-    }
-  }
-  return files == 0 ? null : files;
+String _asTimed(String path) {
+  final slashed = path.replaceAll(r'\', '/');
+  return slashed.startsWith('./') ? slashed.substring(2) : slashed;
+}
+
+/// The test files under the folder [word], or null when it is none.
+List<String>? testFilesIn(String word) {
+  final folder = Directory(word);
+  if (!folder.existsSync()) return null;
+  return [
+    for (final entity in folder.listSync(recursive: true))
+      if (entity is File && entity.path.endsWith('_test.dart')) entity.path,
+  ];
 }
 
 /// The machine-seconds the `flutter test` in [command] should take by
-/// [known] ([workOf]) — null when it names no test files (the whole suite,
-/// a folder) or is no `flutter test`. An analysis is [kAnalysisWork].
-int? workAsked(List<String> command, Map<String, int> known) {
+/// [known] ([workOf]) — null when it names no test files (the whole suite)
+/// or is no `flutter test`. An analysis is [kAnalysisWork].
+int? workAsked(
+  List<String> command,
+  Map<String, int> known, {
+  List<String>? Function(String word) testsIn = testFilesIn,
+}) {
   if (_analyzes(command)) return kAnalysisWork;
-  final at = _flutterTestAt(command);
-  if (at == null) return null;
-  return filesAsked(command) == null
-      ? null
-      : workOf(_filesNamedIn(command, at), known);
+  final files = _filesNamedIn(command, testsIn);
+  return files == null ? null : workOf(files, known);
 }
 
 /// The seconds the longest file the `flutter test` in [command] names should
 /// take by [known] ([longestOf]) — null where [workAsked] cannot say, and
 /// for an analysis, which is one thing to do.
-int? longestAsked(List<String> command, Map<String, int> known) {
-  final at = _flutterTestAt(command);
-  if (at == null || filesAsked(command) == null) return null;
-  return longestOf(_filesNamedIn(command, at), known);
+int? longestAsked(
+  List<String> command,
+  Map<String, int> known, {
+  List<String>? Function(String word) testsIn = testFilesIn,
+}) {
+  final files = _analyzes(command) ? null : _filesNamedIn(command, testsIn);
+  return files == null ? null : longestOf(files, known);
 }
 
-/// The test files the `flutter test` at [at] in [command] names, as this
-/// machine's times name them.
-List<String> _filesNamedIn(List<String> command, int at) => [
-  for (final word in command.skip(at + 2))
-    if (word.endsWith('.dart')) word.replaceAll(r'\', '/'),
-];
+/// The test files the `flutter test` in [command] names ([filesNamed]), or
+/// null when it names none or is none.
+List<String>? _filesNamedIn(
+  List<String> command,
+  List<String>? Function(String word) testsIn,
+) {
+  final at = _flutterTestAt(command);
+  return at == null
+      ? null
+      : filesNamed(command.sublist(at + 2), testsIn: testsIn);
+}
 
 /// [command] as its turn runs it: a `flutter test` holds [suites] suites,
 /// whatever it said; any other command runs as it was given.
