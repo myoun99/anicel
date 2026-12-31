@@ -2221,6 +2221,7 @@ typedef _DrawnFor = ({
   (int, int) corner,
   Rect? laidAt,
   Object? paper,
+  double devicePixelRatio,
 });
 
 /// 🚨THE ONE PLACE BENEATH THE WINDOW IS THE PICTURE'S THE PEN IS ON
@@ -2580,6 +2581,15 @@ class _RenderFrameScreen extends RenderBox
         ? shownFor
         : null;
   }
+
+  /// Whether the frame up has a sheet's paper in it ([PaperUnderInk]) for
+  /// pixels of another size, the window gone to a screen of those: it stands
+  /// at another size over the paper itself, and is not laid. The ink is back
+  /// with the next.
+  bool get _isPaperForOtherPixels => switch (_shownFor()) {
+    final up? => up.paper != null && up.devicePixelRatio != _devicePixelRatio,
+    null => false,
+  };
 
   /// The view the frame up stands at, the view being [now] — the view it
   /// was drawn through, moved by the pan it stands at ([_panStood]) — or
@@ -3498,8 +3508,12 @@ class _RenderFrameScreen extends RenderBox
       :laidAt,
       // Moves as the ink over it does.
       paper: _,
+      devicePixelRatio: drawnAt,
     ) = drawnFor;
     final ratio = _devicePixelRatio;
+    if (drawnAt != ratio) {
+      return false;
+    }
     final now = landedViewport(_viewport, ratio, _landing);
     if (viewport.copyWith(panX: now.panX, panY: now.panY) != now) {
       return false;
@@ -3549,6 +3563,7 @@ class _RenderFrameScreen extends RenderBox
     corner: corner,
     laidAt: _laidAt,
     paper: _stillNow,
+    devicePixelRatio: _devicePixelRatio,
   );
 
   /// Where the view of a panel's paper lays this box
@@ -3989,7 +4004,8 @@ class _RenderFrameScreen extends RenderBox
     if (_seen.ownUp) {
       _letGoOfTheStandIn();
     }
-    final shown = _seen.ownUp ? layer : _standingIn(offset) ?? layer;
+    final up = _seen.ownUp ? layer : _standingIn(offset) ?? layer;
+    final shown = _isPaperForOtherPixels ? null : up;
     // The layer it lays says so ([_laidOver]).
     _laidBeneath = null;
     _tellTheStrokes();

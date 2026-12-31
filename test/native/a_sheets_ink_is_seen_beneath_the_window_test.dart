@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart' show kTertiaryButton;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,8 +13,6 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart'
     show LiveCelScreen, PaperUnderInkBoundary;
-import 'package:anicel/src/ui/timesheet/timesheet_paper.dart'
-    show TimesheetPaper;
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/an_app_on_the_glass.dart';
@@ -293,19 +292,30 @@ void main() {
       }
       await twice('the sheet scrolled');
 
-      // And till its ink begins above the panel, where no paper is laid.
-      await tester.sendEventToBinding(wheel.scroll(const Offset(0, 200)));
+      // And carried till its ink begins above the panel, where no paper is
+      // laid.
+      final hand = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+        buttons: kTertiaryButton,
+        pointer: 7,
+      );
+      await hand.down(at);
+      for (var move = 0; move < 6; move += 1) {
+        await hand.moveBy(const Offset(-10, -20));
+        await app.frames(1);
+      }
+      await hand.up();
       await app.frames(1);
       expect(
         tester.getRect(_shownInk('timesheet').first).top,
         lessThan(tester.getRect(find.byType(PaperUnderInkBoundary).first).top),
         reason: '⛔premise',
       );
-      await twice('the sheet scrolled past its head');
+      await twice('the sheet carried past its head');
 
       // The window on a screen of finer pixels, the sheet standing as it did.
       tester.view.devicePixelRatio = 1.25;
-      sheet = tester.getRect(find.byType(TimesheetPaper).first);
+      sheet = tester.getRect(find.byType(PaperUnderInkBoundary).first);
       sheet = Rect.fromLTRB(
         sheet.left * 1.25,
         sheet.top * 1.25,
@@ -316,6 +326,9 @@ void main() {
       taken['pixels of another size, a frame on'] = await app.photo();
       await twice('pixels of another size');
 
+      // The mouse that scrolled goes as well: a brush's ring is drawn where one
+      // comes, and there still, the next app's would be come already.
+      await tester.sendEventToBinding(wheel.removePointer());
       await pen.removePointer();
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
