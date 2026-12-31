@@ -343,7 +343,7 @@ class _MultiRowRangeMovePlanner {
     required LayerId from,
     required Layer onto,
   }) {
-    final names = namesOnto(onto, from: from, cels: cels, namer: namer);
+    final names = celsCalledBy(namer, from: from, cels: cels);
     for (final MapEntry(key: cel, value: landsAs) in names.entries) {
       rekeys.add((from: from, to: onto.id, frameId: cel, landsAs: landsAs));
     }

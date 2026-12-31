@@ -12,6 +12,7 @@ import '../core/mapped_or_same.dart';
 import '../core/signed_memo.dart';
 import 'attached_mode.dart';
 import 'attached_placement.dart';
+import 'cel_rekey.dart' show CelRekey;
 import 'conte_group.dart' show ridesTheConte;
 import 'cut.dart';
 import 'cut_id.dart';
@@ -393,7 +394,11 @@ Layer _reconciledMirrorRow(
     final shared = _mirrorCelOfGroup(group, baseFrameId);
     final celId =
         shared?.id ??
-        attachedMirrorCelId(group?.mintedUnder ?? layer.id, baseFrameId);
+        _freeMirrorCelId(
+          [layer, ...?group?.others],
+          mintedUnder: group?.mintedUnder ?? layer.id,
+          baseCel: baseFrameId,
+        );
     if (ownFrameIds.add(celId)) {
       (addedFrames ??= []).add(
         shared ?? Frame(id: celId, duration: 1),
@@ -411,6 +416,47 @@ Layer _reconciledMirrorRow(
         : {...layer.baseFrameLinks, ...addedLinks},
   );
 }
+
+/// The id the new mirror of [baseCel] takes in the bank of [rows], a synced
+/// attach row and the uses of it: its mirror's ([attachedMirrorCelId]) — and
+/// where they keep another cel's picture under that one, the mirror of that
+/// in turn.
+///
+/// ⛔The law of `SyncedCelIds`: a new cel takes no id its bank holds. A cel
+/// that left the base by another name has its picture kept here for it
+/// ([mirrorKeepingCelsBy]): the one of its old name, come to the base after
+/// it, showed that picture for its own, and a line drawn on it was drawn on
+/// both (2026-12-31).
+FrameId _freeMirrorCelId(
+  List<Layer> rows, {
+  required LayerId mintedUnder,
+  required FrameId baseCel,
+}) {
+  var id = attachedMirrorCelId(mintedUnder, baseCel);
+  while (rows.any((row) => row.baseFrameLinks.containsValue(id))) {
+    id = attachedMirrorCelId(mintedUnder, id);
+  }
+  return id;
+}
+
+/// [row], where it is a synced attach row, with its picture of each base cel
+/// of [called] kept by the name that cel goes by now — [row] itself where it
+/// has none of one.
+///
+/// 🚨The picture is back the moment the block is (F-276), whatever the cel
+/// is called by then: kept by the name it left under, a cel that had been
+/// named apart on its way ([CelRekey.landsAs]) came home to an empty one
+/// (2026-12-31, the reading of card inner-layers-are-proven-from-every-side).
+Layer mirrorKeepingCelsBy(Layer row, Map<FrameId, FrameId> called) =>
+    called.keys.any(row.baseFrameLinks.containsKey)
+    ? row.copyWith(
+        baseFrameLinks: {
+          for (final MapEntry(key: baseCel, value: cel)
+              in row.baseFrameLinks.entries)
+            called[baseCel] ?? baseCel: cel,
+        },
+      )
+    : row;
 
 /// The cel [group]'s other rows already mirror [baseFrameId] with — the
 /// first of them, in the group's order — or null when none does. A link

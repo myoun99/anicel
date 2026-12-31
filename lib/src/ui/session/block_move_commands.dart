@@ -1,3 +1,5 @@
+import '../../models/attached_layer_resolve.dart'
+    show attachedLayersOf, mirrorKeepingCelsBy;
 import '../../models/cel_layers.dart' show CelLayers;
 import '../../models/cel_pictures.dart';
 import '../timeline/timeline_drag_preview.dart' show BlockMoveDragPreview;
@@ -11,7 +13,8 @@ import '../../services/command.dart';
 import '../../services/commands/move_cel_pictures_command.dart';
 import '../../services/commands/rekey_brush_frames_command.dart';
 import '../../services/commands/update_layer_timeline_command.dart';
-import '../../services/project_lookup.dart' show cutHoldingTheWriteOf;
+import '../../services/commands/link_mirror.dart' show linkMirrorTargets;
+import '../../services/project_lookup.dart' show cutHoldingTheWriteOf, requireCut;
 import 'session_roles.dart';
 import 'pixel_editing.dart';
 import 'render_caches.dart';
@@ -45,7 +48,7 @@ class BlockMoveCommands {
   /// rewrite, the target row's rewrite when the move crossed rows, and the
   /// brush-frame rekey that carries the cels across with it. (The multi-row
   /// rigid move is a different shape: SE row pairs, instruction and camera
-  /// riders — its cels cross by [celRekeyCommand] all the same.)
+  /// riders — its cels cross by [celCarryCommands] all the same.)
   ///
   /// ↩️It took the undo LABEL: the drawing-block drag and the frame-range
   /// drag both landed exactly this way and differed in that and nothing
@@ -72,7 +75,7 @@ class BlockMoveCommands {
         ),
     ];
     if (plan.rekeys.isNotEmpty) {
-      commands.add(celRekeyCommand(_project.requireActiveCut, plan.rekeys));
+      commands.addAll(celCarryCommands(_project.requireActiveCut, plan.rekeys));
     }
     // Never empty: the source row's rewrite is always the first.
     return oneStepOf('Move frame range', commands)!;
@@ -81,8 +84,41 @@ class BlockMoveCommands {
   /// The brush-frame rekey that carries [rekeys]' cels onto the rows they
   /// land on in [cut] — every move that carries cels across lands its
   /// pixels by it, from the list its drag showed them by
-  /// ([BlockMoveDragPreview.rekeys]).
-  RekeyBrushFramesCommand celRekeyCommand(Cut cut, List<CelRekey> rekeys) =>
+  /// ([BlockMoveDragPreview.rekeys]) — and what the synced rows riding the
+  /// ones they leave keep of them, in every cut with a use of those
+  /// ([mirrorKeepingCelsBy]). After the rows are written: a row still
+  /// showing the cel would have its link given again.
+  List<Command> celCarryCommands(Cut cut, List<CelRekey> rekeys) {
+    final called = <LayerId, Map<FrameId, FrameId>>{};
+    for (final (:from, to: _, :frameId, :landsAs) in rekeys) {
+      if (landsAs != frameId) {
+        (called[from] ??= {})[frameId] = landsAs;
+      }
+    }
+    final project = _project.repository.requireProject();
+    return [
+      _celRekeyCommand(cut, rekeys),
+      for (final MapEntry(key: base, value: names) in called.entries)
+        for (final use in linkMirrorTargets(
+          project,
+          cutId: cut.id,
+          layerId: base,
+        ))
+          for (final row in attachedLayersOf(
+            use.layerId,
+            requireCut(project, use.cutId).layers,
+          ))
+            if (mirrorKeepingCelsBy(row, names) case final kept
+                when !identical(kept, row))
+              UpdateLayerTimelineCommand(
+                repository: _project.repository,
+                before: row,
+                after: kept,
+              ),
+    ];
+  }
+
+  RekeyBrushFramesCommand _celRekeyCommand(Cut cut, List<CelRekey> rekeys) =>
       RekeyBrushFramesCommand(
         store: _renderCaches.brushFrameStore,
         pairs: [

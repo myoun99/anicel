@@ -11,7 +11,7 @@ import 'timeline_exposure.dart';
 /// row that owns it, so they stay under [from] until the release re-keys
 /// them to [to] — and until then, whatever shows the cel on [to] reads them
 /// under [from] (F-313). There it goes by [landsAs]: its own name, or
-/// another where the row has a cel of that one ([namesOnto]).
+/// another where a row beside [from] has a cel of that one ([CelNamer]).
 typedef CelRekey = ({
   LayerId from,
   LayerId to,
@@ -19,11 +19,8 @@ typedef CelRekey = ({
   FrameId landsAs,
 });
 
-/// What a cel of the row [from] is called on a row that has one of its name.
-typedef CelNamer = FrameId Function(LayerId from, FrameId cel);
-
-/// What each of [cels], coming from the row [from], is called on [onto]: its
-/// own name, and what [namer] says where [onto] has a cel of that name.
+/// What a cel of the row [from] is called on another it is carried to: its
+/// own name, or one no cel has where another row has one of its name.
 ///
 /// 🚨A CEL'S NAME IS ONE CEL'S IN ITS ROW, NOT IN ITS CUT. A row made
 /// independent of its links keeps its cels' names (`unlinkLayers`), so two
@@ -34,20 +31,19 @@ typedef CelNamer = FrameId Function(LayerId from, FrameId cel);
 /// any order). Where the two trade places as well, each picture was written
 /// over the other before it was read.
 ///
-/// [namer] null keeps every name: for lines whose cels are laid back into
-/// their rows by it.
-Map<FrameId, FrameId> namesOnto(
-  Layer onto, {
+/// ⛔ANOTHER ROW, NOT ONLY THE ONE IT LANDS ON: the row it leaves is the
+/// other's to come to next, and the synced rows riding that one keep what
+/// they had of this cel by its name — and showed it over the newcomer.
+typedef CelNamer = FrameId Function(LayerId from, FrameId cel);
+
+/// What each of [cels], carried off the row [from], is called by [namer] —
+/// null keeps every name: for lines whose cels are laid back into their rows
+/// by it.
+Map<FrameId, FrameId> celsCalledBy(
+  CelNamer? namer, {
   required LayerId from,
   required Iterable<FrameId> cels,
-  required CelNamer? namer,
-}) {
-  final held = {for (final frame in onto.frames) frame.id};
-  return {
-    for (final cel in cels)
-      cel: namer != null && held.contains(cel) ? namer(from, cel) : cel,
-  };
-}
+}) => {for (final cel in cels) cel: namer?.call(from, cel) ?? cel};
 
 /// [cels] each by the name it has in [names].
 Iterable<Frame> celsNamed(

@@ -25,6 +25,7 @@ import '../../../models/track_frame_range.dart';
 import '../../../models/track_id.dart';
 import '../../../models/track_projection_row.dart' show projectedRowOf;
 import '../../../services/command.dart';
+import '../../../services/commands/link_mirror.dart' show celNamesBeside;
 import '../../../services/commands/track_transition_commands.dart';
 import '../../../services/commands/update_cut_durations_command.dart';
 import '../../../services/commands/update_layer_timeline_command.dart';
@@ -1233,7 +1234,7 @@ class FrameRangeMoveDrag {
           sourceLayer.id,
         ),
         landing: _swapsOn(targetLayer.id),
-        namer: _namedApart,
+        namer: _calledElsewhere,
         cutFrameCount: _project.activeCutFrameCount,
       );
       final lanes = plan == null ? null : _lanesShiftedBy(frameDelta);
@@ -1608,7 +1609,7 @@ class FrameRangeMoveDrag {
         frameDelta: frameDelta,
         rowDelta: rowDelta,
         bankOf: _controllers.timelineController.bankLanesOf,
-        namer: _namedApart,
+        namer: _calledElsewhere,
       );
       if (plan == null) {
         // An illegal rigid landing HOLDS the last valid preview (R23 #10).
@@ -2136,11 +2137,20 @@ class FrameRangeMoveDrag {
     );
   }
 
-  /// What this drag calls a cel that lands on a row with one of its name
-  /// ([namesOnto]) — the same one at every step of the hand.
-  FrameId _namedApart(LayerId from, FrameId cel) =>
-      _names[(from, cel)] ??= FrameId.minted();
+  /// What this drag calls a cel of [from] on another row ([CelNamer]) — the
+  /// same at every step of the hand.
+  FrameId _calledElsewhere(LayerId from, FrameId cel) {
+    final beside = _namesBeside[from] ??= celNamesBeside(
+      _project.repository.requireProject(),
+      cutId: _project.requireActiveCut.id,
+      layerId: from,
+    );
+    return beside.contains(cel)
+        ? _names[(from, cel)] ??= FrameId.minted()
+        : cel;
+  }
 
+  final _namesBeside = <LayerId, Set<FrameId>>{};
   final _names = <(LayerId, FrameId), FrameId>{};
 
   /// [source]'s span [frameDelta] frames along, onto [target], the row it
@@ -2162,7 +2172,7 @@ class FrameRangeMoveDrag {
       frameDelta: frameDelta,
       sourceBank: _controllers.timelineController.bankLanesOf(source.id),
       landing: _swapsOn(target.id),
-      namer: _namedApart,
+      namer: _calledElsewhere,
       heldAt: _heldFrameOn(source.id),
       cutFrameCount: _project.activeCutFrameCount,
     );
@@ -2775,7 +2785,7 @@ class FrameRangeMoveDrag {
     commands.addAll(_multiRowLayerCommands(multiRowPlan));
     commands.addAll(_riderCommands());
     if (cut != null && (multiRowPlan?.rekeys.isNotEmpty ?? false)) {
-      commands.add(_blockMove.celRekeyCommand(cut, multiRowPlan!.rekeys));
+      commands.addAll(_blockMove.celCarryCommands(cut, multiRowPlan!.rekeys));
     }
     _landStandingOnTheAnchor(commands, landedSelection);
   }
