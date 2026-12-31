@@ -4864,7 +4864,7 @@ class BrushFrameStore {
     // (저장 11-14) read every door that copies, and none copies onto a
     // canvas of another size — a copy stays in its cut, goes to the cut's
     // own copy, or parts a link whose cuts a resize keeps at one size
-    // (`linkedCutSiblings`). One that MOVES does: a panel dragged into a cut
+    // (`cutsOnOnePaper`). One that MOVES does: a panel dragged into a cut
     // of another paper ([carryCels]), a cel or a few under one hand. Kept at
     // its source's size it would show EMPTY and be lost to the first stroke
     // (the D5 loss); 🔬~23 ms a cel of 2436×1524.
