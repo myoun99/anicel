@@ -29,9 +29,13 @@ import '../brush_canvas_test_helpers.dart';
 /// 「아이폰·아이패드 손가락만」 · 12-23 「획 첫부분 직선 아직도있음」 · 12-28
 /// 「안고쳐졋어」 — the play the phone tells a finger with ([MadeFinger]).
 void main() {
+  // The line straight from a sample to the next, as the way is asked of each
+  // below: a quick stroke's curve goes by them ([StrokeCurve]).
   setUp(() {
     CanvasTouchContacts.reset();
-    AppInput.settings.value = AppInputSettings.testCorpusBaseline;
+    AppInput.settings.value = AppInputSettings.testCorpusBaseline.copyWith(
+      curvesFastStrokes: false,
+    );
   });
   tearDown(() {
     InputInspector.reset();
@@ -115,6 +119,29 @@ void main() {
       );
     }
   });
+
+  testWidgets(
+    'a landing opens as round with quick strokes curved past it',
+    (tester) async {
+      AppInput.settings.value = AppInputSettings.testCorpusBaseline;
+      for (final from in [15.0, 105.0, 195.0, 285.0]) {
+        final finger = MadeFinger(from: from, radius: 110, pace: 9, inside: 10);
+        final drawn = await fingerAlong(
+          tester,
+          finger.hand,
+          times: finger.times,
+        );
+        final line = _centres(drawn.committed);
+        expect(openingShape(line).bend, lessThan(14), reason: '$from°');
+        expect(
+          line.last.distanceTo(_canvas(finger.hand.last)),
+          lessThan(1),
+          reason: '$from°',
+        );
+      }
+    },
+    variant: ios,
+  );
 
   // ⛔WHAT IS LEFT OF F-611, and no law of a curve's takes it away: the press
   // of a fast stroke that stands far outside the turn the hand goes on in
