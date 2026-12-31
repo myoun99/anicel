@@ -136,7 +136,7 @@ class CelsReadFirst implements SnapshotsPutBack {
   /// a composite's left and right strokes). Its bytes are read, kept for
   /// the step ([UndoSurfaceSnapshot.readParkedFirst]): bytes that would not
   /// read this moment stop the step as a cel that would not read does, the
-  /// copy the app kept in this run's room.
+  /// copy the step kept ([CelKeptIn.history]).
   @override
   void readSnapshot(
     BrushFrameKey key,
@@ -153,7 +153,7 @@ class CelsReadFirst implements SnapshotsPutBack {
       throw CelUnreadableNow(
         key,
         why: CelReadMiss.of(file),
-        keptIn: CelKeptIn.runsRoom,
+        keptIn: CelKeptIn.history,
       );
     }
   }

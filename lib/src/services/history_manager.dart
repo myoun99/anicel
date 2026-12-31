@@ -908,6 +908,22 @@ class HistoryManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Every step left to undo — or, with [undo] false, to redo — let go of,
+  /// the document as it stands: the next of them stops on a copy that is
+  /// gone ([CelKeptIn.history]), and none past it is reached but through it.
+  ///
+  /// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-
+  /// read-Q5 a (유저 2026-12-18): 「그 걸음과 그보다 오래된 걸음을 기록에서
+  /// 버린다(그림은 지금 그대로)」. ↩️The press asked of the same picture each
+  /// time, and undo never moved again.
+  void letGoOfWhatIsLeft({required bool undo}) {
+    _letTheUndoneGo();
+    final left = undo ? _undoStack : _redoStack;
+    dropPayloadsOf(left);
+    left.clear();
+    _changed();
+  }
+
   /// The steps [stack] lets go of with [cel] ([cutStepsOf]), taken off it.
   static List<Command> _cutOf(
     List<Command> stack,

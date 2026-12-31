@@ -15,7 +15,8 @@ import 'dialogs/app_confirm_dialog.dart';
 import 'widgets/app_window.dart' show AppWindowActionEmphasis;
 import 'dialogs/app_progress_dialog.dart' show runWithAppProgress;
 import 'dialogs/behind_the_wait_window.dart' show stepBehindTheWaitWindow;
-import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
+import 'dialogs/unread_cel_window.dart'
+    show takePastAnUnreadPicture, wayToLetStepsGo;
 import 'text/place_lines.dart' show refusedPlaceLine;
 import 'dialogs/first_run_settings_window.dart' show showFirstRunSettings;
 import 'dialogs/pen_trial_canvas.dart';
@@ -1135,10 +1136,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       contactIsDown: () => _contacts.anyAtWork,
       behindTheWaitWindow: (behind, step) =>
           stepBehindTheWaitWindow(context, behind, step),
-      pastAnUnreadPicture: (take) => takePastAnUnreadPicture(
+      pastAnUnreadPicture: (take, {required undo}) => takePastAnUnreadPicture(
         context,
         take,
         unread: session.unreadPictures,
+        pastAGoneStep: wayToLetStepsGo(
+          undo: undo,
+          letGo: () => session.historyManager.letGoOfWhatIsLeft(undo: undo),
+        ),
       ),
     );
     _keyHolds.strokeLive = session.brushInputActive;

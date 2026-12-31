@@ -1050,6 +1050,10 @@ enum AppStrings {
   String get unreadCelFromHistoryTip => _s('unreadCelFromHistoryTip');
   String get unreadCelHistoryOnDiskTip => _s('unreadCelHistoryOnDiskTip');
   String get unreadCelNoHistoryTip => _s('unreadCelNoHistoryTip');
+  String get unreadCelClearUndo => _s('unreadCelClearUndo');
+  String get unreadCelClearUndoTip => _s('unreadCelClearUndoTip');
+  String get unreadCelClearRedo => _s('unreadCelClearRedo');
+  String get unreadCelClearRedoTip => _s('unreadCelClearRedoTip');
   String get unreadCelReset => _s('unreadCelReset');
   String get unreadCelResetTip => _s('unreadCelResetTip');
   String get unreadCelCancelTip => _s('unreadCelCancelTip');
@@ -3920,6 +3924,12 @@ enum AppStrings {
         'cannot be restored from here.',
     'unreadCelNoHistoryTip':
         'The undo history holds no step of this drawing.',
+    'unreadCelClearUndo': 'Clear undo history',
+    'unreadCelClearUndoTip':
+        'The drawing stays as it is now. Undo no longer goes back past here.',
+    'unreadCelClearRedo': 'Clear redo history',
+    'unreadCelClearRedoTip':
+        'The drawing stays as it is now. What was undone cannot be redone.',
     'unreadCelReset': 'Reset',
     'unreadCelResetTip':
         'Starts this drawing over, empty. The drawing that does not read is '
@@ -6036,6 +6046,10 @@ enum AppStrings {
     'unreadCelFromHistoryTip': '取り消し履歴が最後に残したこの絵に戻します。履歴はそのまま残ります。',
     'unreadCelHistoryOnDiskTip': '取り消し履歴がこの絵をメモリではなくディスクに置いているため、ここからは復元できません。',
     'unreadCelNoHistoryTip': '取り消し履歴にこの絵の操作がありません。',
+    'unreadCelClearUndo': '取り消し履歴を消去',
+    'unreadCelClearUndoTip': '絵は今のまま残ります。これより前には戻せなくなります。',
+    'unreadCelClearRedo': 'やり直し履歴を消去',
+    'unreadCelClearRedoTip': '絵は今のまま残ります。これより先はやり直せなくなります。',
     'unreadCelReset': '初期化',
     'unreadCelResetTip': 'この絵を空の絵からやり直します。読めなかった絵は失われ、この絵の取り消し履歴も切れ、元に戻すでは戻りません。',
     'unreadCelCancelTip': '何も変えません。絵はそのままにし、次に描くときにもう一度読みます。',
@@ -9448,6 +9462,10 @@ enum AppStrings {
     'unreadCelFromHistoryTip': '실행 취소 기록이 마지막으로 남긴 이 그림으로 되돌립니다. 기록은 그대로 남습니다.',
     'unreadCelHistoryOnDiskTip': '실행 취소 기록이 이 그림을 메모리가 아니라 디스크에 두고 있어 여기서 되살릴 수 없습니다.',
     'unreadCelNoHistoryTip': '실행 취소 기록에 이 그림의 작업이 없습니다.',
+    'unreadCelClearUndo': '실행 취소 기록 지우기',
+    'unreadCelClearUndoTip': '그림은 지금 그대로 둡니다. 그 앞으로는 되돌릴 수 없게 됩니다.',
+    'unreadCelClearRedo': '다시 실행 기록 지우기',
+    'unreadCelClearRedoTip': '그림은 지금 그대로 둡니다. 그 뒤로는 다시 실행할 수 없게 됩니다.',
     'unreadCelReset': '초기화',
     'unreadCelResetTip': '이 그림을 빈 그림에서 다시 시작합니다. 읽지 못한 그림은 사라지고, 이 그림의 실행 취소 기록도 끊겨 실행 취소로 돌아오지 않습니다.',
     'unreadCelCancelTip': '아무것도 바꾸지 않습니다. 그림은 그대로 두고, 다음에 그릴 때 다시 읽습니다.',
@@ -12968,6 +12986,12 @@ enum AppStrings {
         "mémoire : il ne peut pas être restauré d'ici.",
     'unreadCelNoHistoryTip':
         "L'historique d'annulation ne contient aucune étape de ce dessin.",
+    'unreadCelClearUndo': "Effacer l'historique d'annulation",
+    'unreadCelClearUndoTip':
+        "Le dessin reste tel quel. Annuler n'ira plus au-delà d'ici.",
+    'unreadCelClearRedo': "Effacer l'historique de rétablissement",
+    'unreadCelClearRedoTip':
+        'Le dessin reste tel quel. Ce qui a été annulé ne se rétablit plus.',
     'unreadCelReset': 'Réinitialiser',
     'unreadCelResetTip':
         'Recommence ce dessin à vide. Le dessin qui ne se lit pas est perdu, '
@@ -16535,6 +16559,10 @@ enum AppStrings {
     'unreadCelFromHistoryTip': '将此画面恢复为撤销历史最后留下的样子。历史记录保持不变。',
     'unreadCelHistoryOnDiskTip': '撤销历史将此画面存放在磁盘而非内存中，因此无法在此恢复。',
     'unreadCelNoHistoryTip': '撤销历史中没有此画面的操作。',
+    'unreadCelClearUndo': '清除撤销历史',
+    'unreadCelClearUndoTip': '画面保持现状，之后无法再撤销到更早的状态。',
+    'unreadCelClearRedo': '清除重做历史',
+    'unreadCelClearRedoTip': '画面保持现状，之后无法再重做已撤销的操作。',
     'unreadCelReset': '重置',
     'unreadCelResetTip': '将此画面从空白重新开始。未能读取的画面将丢失，此画面的撤销历史也会被切断，且撤销无法恢复。',
     'unreadCelCancelTip': '不做任何更改。画面保持原样，下次绘制时会重新读取。',
@@ -19810,6 +19838,10 @@ enum AppStrings {
     'unreadCelFromHistoryTip': '將此畫面恢復為復原歷史最後留下的樣子。歷史記錄保持不變。',
     'unreadCelHistoryOnDiskTip': '復原歷史將此畫面存放在磁碟而非記憶體中，因此無法在此恢復。',
     'unreadCelNoHistoryTip': '復原歷史中沒有此畫面的操作。',
+    'unreadCelClearUndo': '清除復原歷史',
+    'unreadCelClearUndoTip': '畫面保持現狀，之後無法再復原到更早的狀態。',
+    'unreadCelClearRedo': '清除重做歷史',
+    'unreadCelClearRedoTip': '畫面保持現狀，之後無法再重做已復原的操作。',
     'unreadCelReset': '重設',
     'unreadCelResetTip': '將此畫面從空白重新開始。未能讀取的畫面將遺失，此畫面的復原歷史也會被切斷，且復原無法恢復。',
     'unreadCelCancelTip': '不做任何變更。畫面保持原樣，下次繪製時會重新讀取。',

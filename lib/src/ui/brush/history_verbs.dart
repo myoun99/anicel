@@ -76,9 +76,13 @@ class HistoryVerbs {
   final Future<void> Function(StepBehind behind, VoidCallback step)
   behindTheWaitWindow;
 
-  /// Takes a document step past a picture it would not read this moment —
-  /// asked of, and taken anew once it reads (`takePastAnUnreadPicture`).
-  final Future<void> Function(Future<void> Function() take)
+  /// Takes a document step — an [undo] or a redo — past a picture it would
+  /// not read this moment: asked of, and taken anew once it reads
+  /// (`takePastAnUnreadPicture`).
+  final Future<void> Function(
+    Future<void> Function() take, {
+    required bool undo,
+  })
   pastAnUnreadPicture;
 
   /// Everything [canUndo] and [canRedo] depend on.
@@ -227,7 +231,10 @@ class HistoryVerbs {
   void _stepTheDocument({required bool undo}) =>
       selection.landPendingMoveThen(
         () => unawaited(
-          pastAnUnreadPicture(() => _stepTheLandedDocument(undo: undo)),
+          pastAnUnreadPicture(
+            () => _stepTheLandedDocument(undo: undo),
+            undo: undo,
+          ),
         ),
       );
 

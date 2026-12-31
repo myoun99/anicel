@@ -105,6 +105,12 @@ enum CelKeptIn {
   /// The copy the app kept in this run's room ([SessionScratch]).
   runsRoom,
 
+  /// The copy a step of the history kept in this run's room
+  /// (`UndoSurfaceSnapshot`): not the cel's own, which reads or not apart
+  /// from it — a step is let go of where this one is gone
+  /// (`HistoryManager.letGoOfWhatIsLeft`).
+  history,
+
   /// The movie a reference row shows, decoded where it is looked at
   /// ([BrushFrameStore.refuseMovieCel]) — kept nowhere of the project's.
   movie;

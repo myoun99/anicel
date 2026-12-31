@@ -359,8 +359,9 @@ String unreadCelWhyWords(Iterable<CelUnreadableNow> misses) {
     (CelKeptIn.projectFile, CelReadMiss.gone) => strings.unreadCelFileGone,
     (CelKeptIn.projectFile, CelReadMiss.busy) => strings.unreadCelFileBusy,
     (CelKeptIn.projectFile, CelReadMiss.torn) => strings.unreadCelFileTorn,
-    (CelKeptIn.runsRoom, CelReadMiss.gone) => strings.unreadCelRoomGone,
-    (CelKeptIn.runsRoom, _) => strings.unreadCelRoomBusy,
+    (CelKeptIn.runsRoom || CelKeptIn.history, CelReadMiss.gone) =>
+      strings.unreadCelRoomGone,
+    (CelKeptIn.runsRoom || CelKeptIn.history, _) => strings.unreadCelRoomBusy,
     (CelKeptIn.movie, CelReadMiss.gone) => strings.unreadCelMovieGone,
     (CelKeptIn.movie, _) => strings.unreadCelMovieUnread,
   };
@@ -684,10 +685,14 @@ abstract interface class UnreadPictures {
 /// told nothing (브러시 0f5c7c43a stopped a copy · cut till this window
 /// came). ↩️Each door handed its own way to press anew — five copies of
 /// one closure.
+///
+/// [pastAGoneStep], an undo's or a redo's way on where the copy its step kept
+/// is gone ([wayToLetStepsGo]): no read again brings that back.
 Future<void> takePastAnUnreadPicture(
   BuildContext context,
   Future<void> Function() take, {
   required UnreadPictures unread,
+  UnreadCelWay? pastAGoneStep,
 }) async {
   final CelUnreadableNow miss;
   try {
@@ -699,6 +704,8 @@ Future<void> takePastAnUnreadPicture(
   if (!context.mounted) {
     return;
   }
+  final stepIsGone =
+      miss.keptIn == CelKeptIn.history && miss.why == CelReadMiss.gone;
   var read = false;
   await askOfAnUnreadCel(
     context,
@@ -706,11 +713,44 @@ Future<void> takePastAnUnreadPicture(
     why: unreadCelWhyWords([miss]),
     ways: waysToTakePastAnUnreadCel(
       readAgain: () async => read = await unread.readAgain(miss.cel),
+      pastAGoneStep: stepIsGone ? pastAGoneStep : null,
     ),
   );
   if (read && context.mounted) {
-    await takePastAnUnreadPicture(context, take, unread: unread);
+    await takePastAnUnreadPicture(
+      context,
+      take,
+      unread: unread,
+      pastAGoneStep: pastAGoneStep,
+    );
   }
+}
+
+/// 실행 취소 기록 지우기 — or, with [undo] false, 다시 실행 기록 지우기: the
+/// steps left that way [letGo], the drawing as it stands
+/// (`HistoryManager.letGoOfWhatIsLeft`).
+///
+/// 🗣️an-edit-can-start-from-an-empty-cel-when-its-room-file-misses-a-read-Q5
+/// a (유저 2026-12-18: 「이 걸음 버리기같은건 유저입장에서 뭔지 모르겟으니
+/// 아는단어로」): named by the words the menus and the memory tab have for it.
+/// ⛔Danger, as every way that loses work is ([_resetWay]).
+UnreadCelWay wayToLetStepsGo({
+  required bool undo,
+  required VoidCallback letGo,
+}) {
+  final strings = AppText.strings;
+  return UnreadCelWay(
+    label: undo ? strings.unreadCelClearUndo : strings.unreadCelClearRedo,
+    key: const ValueKey<String>('unread-cel-clear-history'),
+    tooltip: undo
+        ? strings.unreadCelClearUndoTip
+        : strings.unreadCelClearRedoTip,
+    emphasis: AppWindowActionEmphasis.danger,
+    press: () async {
+      letGo();
+      return true;
+    },
+  );
 }
 
 /// The ways out of a take — a copy, a cut, … — that met a picture that would
@@ -719,9 +759,11 @@ Future<void> takePastAnUnreadPicture(
 /// · 다시 읽기)」): a cancel that changes nothing — the clipboard, the cels,
 /// the references as they were —, and [readAgain], the take carried on to
 /// its end once it reads. ⛔No 초기화 or last saved: a take only reads, and
-/// is no door to changing the picture it reads.
+/// is no door to changing the picture it reads. And [pastAGoneStep] where the
+/// copy a step kept is gone ([takePastAnUnreadPicture]).
 List<UnreadCelWay> waysToTakePastAnUnreadCel({
   required Future<bool> Function() readAgain,
+  UnreadCelWay? pastAGoneStep,
 }) {
   final strings = AppText.strings;
   return [
@@ -732,6 +774,7 @@ List<UnreadCelWay> waysToTakePastAnUnreadCel({
       press: () async => true,
       walksAway: true,
     ),
+    ?pastAGoneStep,
     UnreadCelWay(
       label: strings.unreadCelReadAgain,
       key: const ValueKey<String>('unread-cel-read-again'),

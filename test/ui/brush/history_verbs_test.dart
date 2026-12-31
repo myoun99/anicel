@@ -37,7 +37,7 @@ void main() {
       session: session,
       contactIsDown: () => false,
       behindTheWaitWindow: (_, step) async => step(),
-      pastAnUnreadPicture: (take) => take(),
+      pastAnUnreadPicture: (take, {required undo}) => take(),
     );
     // What the fixtures had on its way is told before anything is listened
     // for: a channel tells on a microtask.
@@ -82,7 +82,7 @@ void main() {
         session: session,
         contactIsDown: () => false,
         behindTheWaitWindow: (_, step) async => step(),
-        pastAnUnreadPicture: (take) => take(),
+        pastAnUnreadPicture: (take, {required undo}) => take(),
       );
       final history = session.historyManager;
       history.execute(_Mark());
@@ -130,7 +130,7 @@ void main() {
       session: session,
       contactIsDown: () => false,
       behindTheWaitWindow: (_, step) async => step(),
-      pastAnUnreadPicture: (take) => take(),
+      pastAnUnreadPicture: (take, {required undo}) => take(),
     );
     final history = session.historyManager..execute(_Mark());
     canvas.holdTurningShape(

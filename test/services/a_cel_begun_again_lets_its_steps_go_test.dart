@@ -208,6 +208,34 @@ void main() {
     });
   });
 
+  // 🗣️-Q5 a (유저 2026-12-18): the way on past a step whose copy is gone.
+  group('letGoOfWhatIsLeft', () {
+    for (final undo in [true, false]) {
+      test('lets go of every step left to ${undo ? 'undo' : 'redo'}, whatever '
+          'its cel, and of none the other way — and says so', () {
+        final history = historyOf([
+          stroke(x, 0, 1, 'x1'),
+          _Resize([y], 'resize'),
+          stroke(z, 0, 1, 'z1'),
+          stroke(x, 1, 2, 'x2'),
+        ], undone: 2);
+        expect(undoable(history), ['x1', 'resize'], reason: '⛔premise');
+        expect(redoable(history), ['z1', 'x2'], reason: '⛔premise');
+        final revision = history.revision;
+        var told = 0;
+        history.addListener(() => told += 1);
+
+        history.letGoOfWhatIsLeft(undo: undo);
+
+        expect(told, 1);
+        expect(history.revision, isNot(revision));
+        expect((history.canUndo, history.canRedo), (!undo, undo));
+        expect(undoable(history), undo ? isEmpty : ['x1', 'resize']);
+        expect(redoable(history), undo ? ['z1', 'x2'] : isEmpty);
+      });
+    }
+  });
+
   group('heldPictureOf', () {
     void samePicture(BitmapSurface? actual, int fill) {
       expect(actual, isNotNull);

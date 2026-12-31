@@ -57,7 +57,7 @@ void main() {
       contactIsDown: () => false,
       behindTheWaitWindow: (behind, step) async =>
           waited.add((behind: behind, step: step)),
-      pastAnUnreadPicture: (take) => take(),
+      pastAnUnreadPicture: (take, {required undo}) => take(),
     );
   });
 
