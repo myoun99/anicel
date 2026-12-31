@@ -12,6 +12,8 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart'
     show LiveCelScreen;
+import 'package:anicel/src/ui/timesheet/timesheet_paper.dart'
+    show TimesheetPaper;
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/an_app_on_the_glass.dart';
@@ -196,7 +198,8 @@ void main() {
     }
     expect(app.putBeneath, before);
     await pen.up();
-    await app.frames(4);
+    // The pictures of the cut the camera moved in are made in real time.
+    await app.inRealTime(rest);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
@@ -259,6 +262,7 @@ void main() {
 
   testWidgets('🎯paper that changes under the pen, and a sheet moved under it, '
       'are seen as the app draws them', (tester) async {
+    late Rect sheet;
     Future<Map<String, Photo>> photos({required bool beneath}) async {
       final app = await aSheetDrawnOn(
         tester,
@@ -301,6 +305,13 @@ void main() {
 
       // The window on a screen of finer pixels, the sheet standing as it did.
       tester.view.devicePixelRatio = 1.25;
+      sheet = tester.getRect(find.byType(TimesheetPaper).first);
+      sheet = Rect.fromLTRB(
+        sheet.left * 1.25,
+        sheet.top * 1.25,
+        sheet.right * 1.25,
+        sheet.bottom * 1.25,
+      );
       await twice('pixels of another size');
 
       await pen.removePointer();
@@ -312,7 +323,13 @@ void main() {
     final inTheApp = await photos(beneath: false);
     final underIt = await photos(beneath: true);
     for (final said in inTheApp.keys) {
-      final (:whole, :halfClear) = _apart(inTheApp[said]!, underIt[said]!);
+      final (:whole, :halfClear) = _apart(
+        inTheApp[said]!,
+        underIt[said]!,
+        // The brushes' swatches are drawn again for such pixels as well, in
+        // real time of their own.
+        within: said == 'pixels of another size, at once' ? sheet : null,
+      );
       expect(whole, 0, reason: said);
       expect(halfClear, lessThan(40), reason: said);
     }
@@ -369,7 +386,7 @@ void main() {
 /// How many pixels of [one] and [other] differ by more than a rounding of the
 /// app's blend and the engine's: those Flutter drew half clear over what lies
 /// beneath, and the others.
-({int whole, int halfClear}) _apart(Photo one, Photo other) {
+({int whole, int halfClear}) _apart(Photo one, Photo other, {Rect? within}) {
   final (a, b) = (one.shot.rgba, other.shot.rgba);
   expect(b.length, a.length);
   var (whole, halfClear) = (0, 0);
@@ -378,7 +395,14 @@ void main() {
     for (var channel = at; channel < at + 4; channel += 1) {
       apart = math.max(apart, (a[channel] - b[channel]).abs());
     }
-    if (apart <= 1) {
+    if (apart <= 1 ||
+        within != null &&
+            !within.contains(
+              Offset(
+                (at ~/ 4 % one.shot.width).toDouble(),
+                (at ~/ 4 ~/ one.shot.width).toDouble(),
+              ),
+            )) {
       continue;
     }
     if (other.halfClear.contains(at ~/ 4)) {
