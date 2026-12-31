@@ -70,34 +70,59 @@ const MAP_LUMA: u32 = 4u;
 @group(0) @binding(5) var<storage, read> gather_table: array<u32>;
 @group(0) @binding(6) var<storage, read> gather_map: array<u32>;
 
+// Four sums of two words each, a channel's in each lane.
+struct GatherSum {
+  low: vec4<u32>,
+  high: vec4<u32>,
+}
+
+fn gather_plus(a: GatherSum, b: GatherSum) -> GatherSum {
+  let low = a.low + b.low;
+  return GatherSum(low, a.high + b.high + select(vec4<u32>(0u), vec4<u32>(1u), low < a.low));
+}
+
+// The most pixels of a row whose sum is one word: each is under 2^23
+// (light.wgsl).
+const GATHER_IN_A_WORD: i32 = 512;
+
+// The sums' words at `at`.
+fn gather_words(at: vec4<u32>) -> vec4<u32> {
+  return vec4<u32>(gather_sums[at.x], gather_sums[at.y], gather_sums[at.z], gather_sums[at.w]);
+}
+
 // Row y's pixels from column `left` to `right`, both in the paper, each
-// channel its own run of them, summed: two reads of its sums. ⚡A channel's
-// own words are added last, so a compiler reads those of one pixel at once
-// (🔬6% of a lens of one circle on the Surface, 2026-12-31).
-fn gather_between(left: vec4<i32>, right: vec4<i32>, y: i32) -> array<Wide, 4> {
-  var sum = array<Wide, 4>();
+// channel its own run of them, summed: two reads of its sums, none where it
+// has no pixel.
+//
+// ⚡OF THE SUMS' LOW WORDS ALONE where every run's own sum is one word: less
+// each other they are it, whatever their high words hold.
+fn gather_between(left: vec4<i32>, right: vec4<i32>, y: i32) -> GatherSum {
   let row = held_plane_word(gather.sums_left, y, gather.sums_left, gather.sums_top, gather.sums_width, 8u);
   let channel = vec4<u32>(0u, 2u, 4u, 6u);
+  let none = vec4<u32>(0u);
+  let some = left <= right;
+  let begun = left > vec4<i32>(gather.sums_left);
   let last = row + vec4<u32>(right - gather.sums_left) * 8u + channel;
-  let before = row + vec4<u32>(left - 1 - gather.sums_left) * 8u + channel;
-  for (var c = 0u; c < 4u; c++) {
-    if (left[c] <= right[c]) {
-      sum[c] = Wide(gather_sums[last[c]], gather_sums[last[c] + 1u]);
-      if (left[c] > gather.sums_left) {
-        sum[c] = wide_sub(sum[c], Wide(gather_sums[before[c]], gather_sums[before[c] + 1u]));
-      }
-    }
+  let before = select(last, row + vec4<u32>(left - 1 - gather.sums_left) * 8u + channel, begun);
+  let to = gather_words(last);
+  let from_ = select(none, gather_words(before), begun);
+  var high = none;
+  if (any(right - left >= vec4<i32>(GATHER_IN_A_WORD))) {
+    let borrow = select(none, vec4<u32>(1u), to < from_);
+    high = gather_words(last + 1u) - select(none, gather_words(before + 1u), begun) - borrow;
   }
-  return sum;
+  return GatherSum(select(none, to - from_, some), select(none, high, some));
 }
 
 // Adds each channel's `count` of row y's pixel at column x to `sum`, none
 // where it is none or less: what the row's sums grow by there, so as the
 // light reads it.
-fn gather_add_pixel(sum: ptr<function, array<Wide, 4>>, x: i32, y: i32, count: vec4<i32>) {
-  let pixel = gather_between(vec4<i32>(x), vec4<i32>(x), y);
+fn gather_add_pixel(sum: ptr<function, GatherSum>, x: i32, y: i32, count: vec4<i32>) {
+  let pixel = gather_between(vec4<i32>(x), vec4<i32>(x), y).low;
   for (var c = 0u; c < 4u; c++) {
-    (*sum)[c] = wide_add((*sum)[c], wide_by_u32(pixel[c], u32(max(count[c], 0))));
+    let more = wide_add(Wide((*sum).low[c], (*sum).high[c]), wide_mul_u32(pixel[c], u32(max(count[c], 0))));
+    (*sum).low[c] = more.x;
+    (*sum).high[c] = more.y;
   }
 }
 
@@ -105,7 +130,7 @@ fn gather_add_pixel(sum: ptr<function, array<Wide, 4>>, x: i32, y: i32, count: v
 // as the edge has it: nothing past the paper — the picture, where there is
 // none —, its edge pixels again, or its pixels mirrored or wrapped round
 // however far (edge.wgsl).
-fn gather_row(a: vec4<i32>, b: vec4<i32>, y: i32) -> array<Wide, 4> {
+fn gather_row(a: vec4<i32>, b: vec4<i32>, y: i32) -> GatherSum {
   let first = gather.paper_left;
   let last = gather.paper_right - 1;
   if (gather.across == EDGE_REFLECT || gather.across == EDGE_WRAP) {
@@ -116,11 +141,14 @@ fn gather_row(a: vec4<i32>, b: vec4<i32>, y: i32) -> array<Wide, 4> {
     let paper = gather_between(vec4<i32>(first), vec4<i32>(last), y);
     let more = gather_between(vec4<i32>(first), first + end.rest - 1, y);
     let less = gather_between(vec4<i32>(first), first + start.rest - 1, y);
-    var sum = array<Wide, 4>();
+    var sum = GatherSum();
     for (var c = 0u; c < 4u; c++) {
-      let round = wide_by_u32(paper[c], u32(end.papers[c] - start.papers[c]));
-      let rests = wide_sub(gather_facing(more[c], end.back[c]), gather_facing(less[c], start.back[c]));
-      sum[c] = wide_add(round, rests);
+      let round = wide_by_u32(Wide(paper.low[c], paper.high[c]), u32(end.papers[c] - start.papers[c]));
+      let on = gather_facing(Wide(more.low[c], more.high[c]), end.back[c]);
+      let off = gather_facing(Wide(less.low[c], less.high[c]), start.back[c]);
+      let all = wide_add(round, wide_sub(on, off));
+      sum.low[c] = all.x;
+      sum.high[c] = all.y;
     }
     return sum;
   }
@@ -218,12 +246,9 @@ fn gather_lies(shape: vec4<u32>, row: u32) -> GatherLies {
 
 // Adds what the shapes `shape` cover of the picture's row `row_y`, their own
 // row `row`, about column x to `sum`.
-fn gather_add_row(sum: ptr<function, array<Wide, 4>>, shape: vec4<u32>, row: u32, x: i32, row_y: i32) {
+fn gather_add_row(sum: ptr<function, GatherSum>, shape: vec4<u32>, row: u32, x: i32, row_y: i32) {
   let lies = gather_lies(shape, row);
-  let read = gather_row(x + lies.left, x + lies.right, row_y);
-  for (var c = 0u; c < 4u; c++) {
-    (*sum)[c] = wide_add((*sum)[c], read[c]);
-  }
+  *sum = gather_plus(*sum, gather_row(x + lies.left, x + lies.right, row_y));
 }
 
 @compute @workgroup_size(8, 8, 1)
@@ -261,8 +286,8 @@ fn iris_gather(@builtin(global_invocation_id) id: vec3<u32>) {
   let outlines = level * shapes + 2u * gather_circle();
   let on_outline = gather_covered(head, 0u);
   let on_core = gather_covered(head, 1u);
-  var outline = array<Wide, 4>();
-  var core = array<Wide, 4>();
+  var outline = GatherSum();
+  var core = GatherSum();
   for (var dy = -reach; dy <= reach; dy++) {
     // Past the paper the sums hold each row as the edge reads it, or there
     // is nothing.
@@ -290,8 +315,8 @@ fn iris_gather(@builtin(global_invocation_id) id: vec3<u32>) {
       let pushed = select(0u, gather.fringe, on_outline[c] > on_core[c]);
       let weight = wide_sub(wide_mul_u32(on_outline[c], 65536u), wide_mul_u32(on_core[c], pushed));
       let kept = wide128_add(
-        wide_times_u32(outline[c], 65536u),
-        wide128_neg(wide_times_u32(core[c], pushed)),
+        wide_times_u32(Wide(outline.low[c], outline.high[c]), 65536u),
+        wide128_neg(wide_times_u32(Wide(core.low[c], core.high[c]), pushed)),
       );
       // A mean of pixels, so no channel past the brightest: under 2^23.
       mean[c] = wide128_divr(kept, weight, 23u).x;
