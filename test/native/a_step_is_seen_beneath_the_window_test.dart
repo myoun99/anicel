@@ -38,10 +38,12 @@ import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
+import 'package:anicel/src/ui/canvas/ants_strip.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/fill_range_mark.dart';
 import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
+import 'package:anicel/src/ui/canvas/line_in_hand.dart';
 import 'package:anicel/src/ui/canvas/paper_background.dart'
     show absentPlaneCell, absentPlaneDark, absentPlaneLight;
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
@@ -1315,6 +1317,129 @@ void main() {
           20 - (texture.height - shown.size.height) ~/ 2,
         ),
       );
+    });
+
+    // 🗣️유저 2026-12-31 (card an-outline-drawn-by-hand-keeps-up-with-the-
+    // cursor): 「이건 거의 커서랑 동일한곳에 있을수준으로 빨라야할거같은데」.
+    group('a line under the hand', () {
+      /// A line from the canvas's corner to ([at], [at]).
+      AntsLine to(double at) => AntsLine(
+        AntsStrip([CanvasPoint(x: 0, y: 0), CanvasPoint(x: at, y: at)]),
+        length: 2,
+      );
+
+      /// How many texels of [one] the pictures seen last and before it show
+      /// otherwise.
+      int apart(Uint8List one, Uint8List other) {
+        var apart = 0;
+        for (var at = 0; at < one.length; at += 4) {
+          if (one[at] != other[at] || one[at + 2] != other[at + 2]) {
+            apart += 1;
+          }
+        }
+        return apart;
+      }
+
+      testWidgets('🎯is seen beneath the window as a step is, each move of it '
+          'in no frame of the app\'s — and gone, the picture is the one '
+          'before it', (tester) async {
+        aGpu();
+        final (
+          :clock,
+          together: _,
+          :stroke,
+          float: _,
+          seenThrough: _,
+        ) = await aCanvas(tester, home: CanvasViewport());
+        expect(clock.holdsTheLine, isTrue, reason: 'at rest, beneath');
+        // A step first, for a picture without the line to go back to.
+        stroke.to(2);
+        await tester.pump();
+        final before = seen.last.pixels;
+
+        for (final (nth, at) in const [40.0, 60.0, 90.0].indexed) {
+          clock.line.isNow([to(at)]);
+          await tester.idle();
+          expect(seen, hasLength(nth + 2), reason: 'drawn with no frame');
+          expect(tester.binding.hasScheduledFrame, isFalse);
+          final drawn = apart(before, seen.last.pixels);
+          expect(drawn, greaterThan(at ~/ 2));
+          expect(drawn, lessThan(at * 4));
+        }
+
+        clock.line.marchesTo(4);
+        await tester.idle();
+        expect(seen, hasLength(4), reason: 'told of the hand meanwhile');
+        final still = seen.last.pixels;
+        clock.line.marchesTo(6);
+        await tester.idle();
+        expect(seen, hasLength(5), reason: 'it marches on while the hand rests');
+        expect(apart(still, seen.last.pixels), greaterThan(0));
+
+        clock.line.isNow(const []);
+        await tester.idle();
+        expect(seen, hasLength(6));
+        expect(apart(before, seen.last.pixels), 0);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      });
+
+      testWidgets('🚨is in no picture the app shows itself, and in the first '
+          'seen beneath the window again', (tester) async {
+        aGpu();
+        final (
+          :clock,
+          together: _,
+          :stroke,
+          float: _,
+          :seenThrough,
+        ) = await aCanvas(tester, home: CanvasViewport());
+        stroke.to(2);
+        await tester.pump();
+        var told = 0;
+        clock.addListener(() => told += 1);
+        clock.line.isNow([to(90)]);
+        await tester.idle();
+        final lined = seen.length;
+
+        await seenThrough(CanvasViewport(zoom: 1.5));
+        await tester.pump();
+        expect(clock.holdsTheLine, isFalse, reason: 'the app draws it now');
+        expect(told, greaterThan(0), reason: 'and is told so');
+        clock.line.isNow([to(70)]);
+        await tester.idle();
+        expect(seen, hasLength(lined), reason: 'nothing goes there');
+
+        await seenThrough(CanvasViewport());
+        await atRest(tester);
+        expect(clock.holdsTheLine, isTrue);
+        expect(seen.length, greaterThan(lined));
+        final withIt = seen.last.pixels;
+        clock.line.isNow(const []);
+        await tester.idle();
+        expect(apart(withIt, seen.last.pixels), greaterThan(35));
+      });
+
+      testWidgets('🚨that moves between the picture\'s going beneath and the '
+          'frame that lays the hole over it is in the next', (tester) async {
+        aGpu();
+        final (
+          :clock,
+          together: _,
+          stroke: _,
+          float: _,
+          seenThrough: _,
+        ) = await aCanvas(tester, home: CanvasViewport(), lookedThrough: false);
+        // Till the picture up is one drawn to be there, its hole or none.
+        for (var frame = 0; frame < 40 && !clock.holdsTheLine; frame += 1) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(clock.holdsTheLine, isTrue, reason: '⛔premise');
+        final bare = seen.last.pixels;
+        clock.line.isNow([to(90)]);
+        await tester.idle();
+        await tester.pump();
+        expect(apart(bare, seen.last.pixels), greaterThan(45));
+      });
     });
 
     // 검증/서피스 2026-12-27 (card a-stroke-a-tenth-of-a-second-behind-the-

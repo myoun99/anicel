@@ -192,7 +192,7 @@ class _ProbeAppState extends State<_ProbeApp> {
           ),
         ),
       ],
-      rect: (0, 0, side, side),
+      rects: [(0, 0, side, side)],
     );
     under.show(picture, at.$1, at.$2);
     await engine.done();

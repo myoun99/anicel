@@ -5734,10 +5734,11 @@ class GpuScreen implements _OfAnEngine {
   }
 
   /// Shows [steps] — screens' canvases, each through its own camera, and
-  /// what is laid with them — onto the pixels [rect] of [target] — [left,
-  /// top, right, bottom) —, bottom to top, as one picture, by [composite],
-  /// leaving the rest of it as it was, and submits the work as [compose]
-  /// does. Each camera is a screen pixel to its canvas's, sampled by its
+  /// what is laid with them — onto the boxes [rects] of [target]'s pixels —
+  /// [left, top, right, bottom) each, ⛔NONE OVER ANOTHER: a step is laid on
+  /// every one of them before the next is —, bottom to top, as one picture,
+  /// by [composite], [over] over all of it, leaving the rest of it as it
+  /// was, and submits the work as [compose] does. Each camera is a screen pixel to its canvas's, sampled by its
   /// step's sampling: the one composite at every scale (F-610-Q4, 유저
   /// 2026-11-19 — the engine's `show_screens` has what a far reduction
   /// costs). ↩️A screen's show took the display's scale too till then, for
@@ -5761,10 +5762,18 @@ class GpuScreen implements _OfAnEngine {
     GpuComposite composite,
     GpuSurface target,
     List<GpuShowStep> steps, {
-    required (int, int, int, int) rect,
+    required List<(int, int, int, int)> rects,
     GpuSheets? sheets,
+    GpuLines? over,
   }) {
+    if (rects.isEmpty) {
+      return;
+    }
     final engine = composite._engine;
+    var drawnOn = nullptr.cast<rust.Texture>();
+    for (final rect in rects) {
+      drawnOn = engine._toDrawOn(target, rect);
+    }
     final screens = <GpuScreen>[];
     final words = <int>[];
     final cameras = <double>[];
@@ -5816,6 +5825,9 @@ class GpuScreen implements _OfAnEngine {
       }
     }
     using((arena) {
+      final (words: lineWords, :turns) = over == null
+          ? (words: nullptr, turns: nullptr)
+          : over._in(arena);
       final pointers = arena<Pointer<rust.Screen>>(_held(screens.length));
       for (final (at, screen) in screens.indexed) {
         pointers[at] = engine._its(screen)._screen;
@@ -5829,9 +5841,21 @@ class GpuScreen implements _OfAnEngine {
         words.length,
         _doubles(arena, cameras),
         cameras.length ~/ 6,
-        engine._toDrawOn(target, rect),
-        _edges(arena, rect),
+        drawnOn,
+        _words(arena, [
+          for (final (left, top, right, bottom) in rects) ...[
+            left,
+            top,
+            right,
+            bottom,
+          ],
+        ]),
+        rects.length,
         sheets == null ? nullptr : engine._its(sheets)._sheets,
+        lineWords,
+        over == null ? 0 : _lineHead + over.each.length,
+        turns,
+        over?.turnCount ?? 0,
       );
     });
     // A buffer opened is kept for the next show as a compose's are, till
@@ -6075,6 +6099,73 @@ final class GpuShowAllBut extends GpuShowStep {
 
   final GpuCorners corners;
   final int colour;
+}
+
+/// How many words a show's lines begin with ([GpuLines._in]): how they look.
+const int _lineHead = 6;
+
+/// Lines of one look over all of a show ([GpuScreen.showStack]): each a strip
+/// [half] either side of it, light, with dashes along it — the ants of a
+/// selection as it is drawn (rust/src/kernels/composite/line.rs).
+final class GpuLines {
+  GpuLines(
+    this.each, {
+    required this.half,
+    required this.period,
+    required this.on,
+    required this.from,
+    required this.light,
+    required this.dark,
+  }) : assert(
+         each.every((line) => line.length % floatsATurn == 0),
+         'a turn is $floatsATurn floats',
+       );
+
+  /// The floats of a turn: the corner of the strip one side of the line and
+  /// the other, x and y of the target's texels each — [half] and half a
+  /// texel off it, for its edge —, and how far along the line it is.
+  static const int floatsATurn = 5;
+
+  /// Each line's turns, one after another ([floatsATurn]).
+  final List<Float32List> each;
+
+  /// Half as wide as a line is, in texels.
+  final double half;
+
+  /// The dashes, in texels along a line: [on] of each [period] — the first
+  /// beginning [from] before the line does.
+  final double period;
+  final double on;
+  final double from;
+
+  /// Straight, `A<<24 | B<<16 | G<<8 | R`: the line's colour, and its
+  /// dashes'.
+  final int light;
+  final int dark;
+
+  int get turnCount =>
+      each.fold(0, (sum, line) => sum + line.length ~/ floatsATurn);
+
+  /// As the C ABI takes them: [_lineHead] words of how they look and one of
+  /// how many turns each line has, and the turns.
+  ({Pointer<Uint32> words, Pointer<Float> turns}) _in(Arena arena) {
+    final words = arena<Uint32>(_lineHead + each.length);
+    words.asTypedList(2).setAll(0, [light, dark]);
+    (words + 2).cast<Float>().asTypedList(4).setAll(0, [
+      half,
+      period,
+      on,
+      from,
+    ]);
+    final turns = arena<Float>(_held(turnCount * floatsATurn));
+    var at = 0;
+    for (final (nth, line) in each.indexed) {
+      words[_lineHead + nth] = line.length ~/ floatsATurn;
+      turns.asTypedList(turnCount * floatsATurn).setAll(at, line);
+      at += line.length;
+    }
+    return (words: words, turns: turns);
+  }
 }
 
 /// What a run put: its output tiles' pixels, on the GPU.

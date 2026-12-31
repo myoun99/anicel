@@ -37,8 +37,10 @@ import '../../services/resample/resample_kernel.dart';
 import '../../services/stamp_carry.dart';
 import '../../services/transform_box_law.dart';
 import '../../models/pasteboard_bounds.dart';
+import '../../native/beneath_the_window.dart';
 import '../brush/canvas_selection_commands.dart';
 import '../brush/transform_tool_options.dart';
+import '../dashed_path.dart' show antsDashes;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
@@ -58,7 +60,9 @@ import 'canvas_touch_contacts.dart';
 import 'float_warp.dart';
 import 'interactive_brush_edit_canvas_view.dart'
     show InteractiveBrushEditCanvasView;
+import 'line_in_hand.dart' show linesInHand;
 import 'outline_in_hand.dart';
+import 'picture_up_view.dart';
 import 'selection_ants_painter.dart';
 import 'selection_drag.dart';
 import 'selection_stage.dart';
@@ -66,6 +70,7 @@ import 'transform_box.dart';
 import 'selection_float_overlay.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../input/value_control_pointers.dart';
+import '../listenable_rebind.dart';
 import '../told_outside_the_build.dart';
 import 'canvas_press.dart';
 import 'canvas_target_pill.dart';
@@ -1406,6 +1411,22 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// press and placed on release). A pen with hover follows continuously.
   final ValueNotifier<Offset?> _cursor = ValueNotifier<Offset?>(null);
 
+  /// The clock of what is drawn over the canvas, and the line in the hand
+  /// its picture has in it where that is seen beneath the window
+  /// ([PictureUpView.line]) — null where this layer stands over none.
+  PictureUpView? _clock;
+
+  /// Whether the canvas's picture draws the line in the hand, and this layer
+  /// does not.
+  bool get _lineIsInThePicture => _clock?.holdsTheLine ?? false;
+
+  /// The outline let go of last, and the selection it made: it stands till
+  /// that one's ants are up ([AntsOnceTold]), whose runs the GPU has still
+  /// to tell.
+  ///
+  /// ↩️It went with the hand, and a frame or more showed neither.
+  ({List<OutlineInHand> outlines, CanvasSelectionRegion made})? _letGoOf;
+
   /// Mirrors the channel's open-trace length so a vertex added or taken
   /// back repaints this layer. The trace itself is never copied down here
   /// — the channel stays its only owner.
@@ -1425,6 +1446,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     _shape = _channelShape;
     _bindCommands();
     widget.selectionCommands?.addListener(_adoptChannelRegion);
+    widget.antsTold.addListener(_antsAreUp);
+    _ants.addListener(_theAntsMarch);
+    _cursor.addListener(_theBandFollows);
     // 🗣️F-671 (유저 2026-12-09, through 관제): 「선택 → 다른 브러시 → 선택
     // 도구로 돌아오면 개미행렬이 멈춘다」 — the region came back with the
     // layer and the ants stood still: nothing started them until the next
@@ -1493,8 +1517,25 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final clock = PictureUpViewScope.maybeOf(context);
+    if (!identical(clock, _clock)) {
+      _clock?.line.isNow(const []);
+      _clock = clock;
+    }
+  }
+
+  @override
+  void deactivate() {
+    _clock?.line.isNow(const []);
+    super.deactivate();
+  }
+
+  @override
   void didUpdateWidget(covariant CanvasSelectionLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    rebindListener(oldWidget.antsTold, widget.antsTold, _antsAreUp);
     if (!identical(oldWidget.selectionCommands, widget.selectionCommands)) {
       oldWidget.selectionCommands?.unbind(this);
       oldWidget.selectionCommands?.removeListener(_adoptChannelRegion);
@@ -1613,6 +1654,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
 
   @override
   void dispose() {
+    widget.antsTold.removeListener(_antsAreUp);
     widget.selectionCommands?.removeListener(_adoptChannelRegion);
     widget.selectionCommands?.unbind(this);
     _hearLandings(const {});
@@ -3555,11 +3597,64 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// A lasso traces every point the OS saw ([PenPath]), each its own step;
   /// a box and a line end where the newest is.
   void _traceMarquee(MarqueeDrag drag, PointerMoveEvent event) {
-    setState(() => PenPath.eventsOf(event).forEach(_marqueeStep(drag)));
+    PenPath.eventsOf(event).forEach(_marqueeStep(drag));
+    _tellTheLine();
+    // In the picture, the line is drawn in no frame of the app's.
+    if (!_lineIsInThePicture || _clock!.line.lines.isEmpty) {
+      setState(() {});
+    }
     if (widget.tool == CanvasSelectionTool.drawShape) {
       widget.onDrawShapeDragged?.call(
         drawnCopiesOf(drag.path(), _guideCarries),
       );
+    }
+  }
+
+  /// Tells the canvas's picture the line in the hand as it is now
+  /// ([PictureUpView.line]).
+  void _tellTheLine() {
+    final outlines = _outlinesBeingDrawn();
+    _clock?.line.isNow(
+      linesInHand(
+        outlines: outlines,
+        openTrails: _openTrails(outlines),
+        trailCarries: _guideCarries,
+        cursor: switch (_tapsVertices ? _cursor.value : null) {
+          null => null,
+          final at => _toCanvas(at),
+        },
+      ),
+    );
+  }
+
+  /// The rubber band goes to the cursor ([_cursor]).
+  void _theBandFollows() {
+    if (_tapsVertices && (widget.selectionCommands?.hasOpenPolygon ?? false)) {
+      _tellTheLine();
+    }
+  }
+
+  void _theAntsMarch() =>
+      _clock?.line.marchesTo(_ants.value * antsDashes.period);
+
+  /// The ants of the selection the outline let go of made are up: it goes —
+  /// with them, in the app's frame; from the canvas's picture once they are
+  /// seen, which is shown ahead of that frame.
+  void _antsAreUp() {
+    final made = _letGoOf?.made;
+    if (made == null || !widget.antsTold.isUp(made)) {
+      return;
+    }
+    bool still() => mounted && identical(_letGoOf?.made, made);
+    void goes() {
+      setState(() => _letGoOf = null);
+      _tellTheLine();
+    }
+
+    if (_lineIsInThePicture) {
+      BeneathTheWindow.onceShown(still, goes);
+    } else {
+      goes();
     }
   }
 
@@ -4189,6 +4284,13 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       // The wall left nothing to change (an 추가 wholly past it).
       return;
     }
+    final wall = widget.pasteboard.rect;
+    final outlines = _marqueeDrag == null
+        ? [
+            for (final copy in _symmetryCopies(drawn))
+              ?OutlineInHand.of(copy, wall),
+          ]
+        : _outlinesBeingDrawn();
     // The change routes through ONE undoable step (R11-⑧: selecting is
     // an undoable action); without a history host it applies directly.
     final commit = widget.onShapeCommitted;
@@ -4197,6 +4299,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     } else {
       applyCommittedRegion(after);
     }
+    _letGoOf = switch (_region) {
+      final made? when made != before => (outlines: outlines, made: made),
+      _ => null,
+    };
   }
 
   /// Hands [drawn] to a tool that takes an outline and selects nothing —
@@ -4239,19 +4345,41 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// guide makes of it — or the shape waiting for its angle (I-190-Q5),
   /// with the copies it was let go with. What the release will land: each
   /// cut at the wall by the law [_commitDrawnOutline]'s door cuts by (I-23).
+  /// Or the one that landed last, till its ants are up ([_letGoOf]).
   List<OutlineInHand> _outlinesBeingDrawn() {
     final wall = _wall.rect;
     final drag = _marqueeDrag;
     if (drag != null) {
       return drag.outlines(wall: wall, carries: _guideCarries);
     }
-    return [
-      for (final copy
-          in widget.selectionCommands?.turningShape?.copies() ??
-              const <DrawnShapePath>[])
-        ?OutlineInHand.of(CanvasSelectionShape(copy.points), wall),
-    ];
+    if (widget.selectionCommands?.turningShape case final turning?) {
+      return [
+        for (final copy in turning.copies())
+          ?OutlineInHand.of(CanvasSelectionShape(copy.points), wall),
+      ];
+    }
+    return switch (_letGoOf) {
+      (:final outlines, :final made)
+          when identical(made, _region) && _box == null =>
+        outlines,
+      _ => const [],
+    };
   }
+
+  /// What is drawn and closes no outline yet, [outlines] being those that
+  /// do — the lasso's first points, the line's two ends, the polygon's
+  /// vertices — with every copy the guide makes of it, the promise
+  /// [_outlinesBeingDrawn] keep for an outline; the polygon's band rides
+  /// each copy's carry to the cursor (a-polygon-being-tapped-shows-no-copies).
+  List<List<CanvasPoint>> _openTrails(List<OutlineInHand> outlines) =>
+      outlines.isNotEmpty
+      ? const []
+      : guideCopiesOf(
+          _tapsVertices
+              ? widget.selectionCommands?.polygonPoints ?? const []
+              : _marqueeDrag?.openTrail ?? const [],
+          _guideCarries,
+        );
 
   /// Every copy a symmetry guide makes of a drawn outline, the original
   /// first — the SAME list the brush replicates a stroke over, from the
@@ -4758,6 +4886,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     ValueListenable<int?> underHand,
   ) {
     final outlines = _outlinesBeingDrawn();
+    _tellTheLine();
     return IgnorePointer(
         child: CustomPaint(
           painter: SelectionAntsPainter(
@@ -4799,19 +4928,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             // step the ants twice.
             screenOffset: Offset.zero,
             outlines: outlines,
-            // A trail still being drawn — the lasso's first points, the
-            // line's two ends, the polygon's vertices — with every copy the
-            // guide makes of it, the promise [outlines] keep for an
-            // outline; the polygon's band rides each copy's carry to the
-            // cursor (a-polygon-being-tapped-shows-no-copies).
-            openTrails: outlines.isNotEmpty
-                ? const []
-                : guideCopiesOf(
-                    _tapsVertices
-                        ? widget.selectionCommands?.polygonPoints ?? const []
-                        : _marqueeDrag?.openTrail ?? const [],
-                    _guideCarries,
-                  ),
+            openTrails: _openTrails(outlines),
             trailCarries: _guideCarries,
             // TS6: from the FIRST vertex, not from the third. It used
             // to wait for `canClosePolygon` so the ring never offered
@@ -4854,6 +4971,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             // 🗣️유저 2026-09-18 (F-164): 「변형중에 다른프레임가면 변형
             // 실루엣 초록색되고 … **변형중이면 빨간색 유지**여야하고」.
             sessionHasChanges: _sessionHasChanges,
+            lineIsInThePicture: _lineIsInThePicture,
           ),
           child: const SizedBox.expand(),
         ),

@@ -7,6 +7,7 @@ import '../../models/guide_transform.dart';
 import '../../services/canvas_selection_shape.dart';
 import 'ants_strip.dart';
 import 'canvas_viewport_offset.dart';
+import 'line_in_hand.dart';
 
 /// A CLOSED OUTLINE UNDER THE HAND, as far as it has come: what the release
 /// lands, cut at the pasteboard's wall by the same law (I-23,
@@ -35,23 +36,12 @@ final class OutlineInHand {
   /// Its corners, in order.
   List<CanvasPoint> get points => [..._line.take(_length), ..._back];
 
-  /// Draws its ants as [view] shows it, [phase] along their march.
-  void paint(
-    Canvas canvas, {
-    required CanvasViewport view,
-    required double phase,
-    double width = 1,
-  }) => _strip.paint(
-    canvas,
+  /// Its ants, all the way round.
+  AntsLine get ants => AntsLine(
+    _strip,
     length: _length,
-    on: [
-      for (final point in _back) view.canvasToViewportOffset(point),
-      view.canvasToViewportOffset(_line.first),
-    ],
+    then: [..._back, _line.first],
     closed: true,
-    view: view,
-    phase: phase,
-    width: width,
   );
 
   /// Its inside as [view] shows it, by the even-odd rule a selection's is

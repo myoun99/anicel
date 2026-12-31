@@ -47,8 +47,9 @@ use crate::told::Listener;
 
 use super::held::{HeldChains, held_bytes};
 use super::kept::Kept;
-use super::screen::{Camera, Screen, ShowStep, show_screens};
-use super::shown::Shown;
+use super::line::{Dashes, Lines, Part};
+use super::screen::{Camera, Screen, ShowStep};
+use super::shown::{Shown, walked};
 use super::{
     Composite, Composited, KeptSet, KeyChain, Lent, Named, Nesting, Outline, Over, Paint, Plan, Step,
     TILE_BYTES, TileSet, WHOLE,
@@ -2631,13 +2632,27 @@ fn show_steps(words: &[u32], cameras: &[[f64; 6]]) -> Option<Vec<ShowStep>> {
     Some(steps)
 }
 
+/// The lines `words` and their `turns` spell
+/// ([`gpu_engine_screen_show_stack`]) — none of no words. None, saying so,
+/// where they are cut short or are none ([`Lines::new`]).
+fn lines(words: &[u32], turns: Vec<[f32; 5]>) -> Option<Option<Lines>> {
+    let &[light, dark, half, period, on, from, ref each @ ..] = words else {
+        return if words.is_empty() { Some(None) } else { fail("the show's lines are cut short") };
+    };
+    let [half, period, on, from] = [half, period, on, from].map(f32::from_bits);
+    Lines::new(Dashes { half, period, on, from, light, dark }, turns, each.to_vec()).map(Some)
+}
+
 /// Shows the canvases of the `screen_count` screens at `screens` onto the
-/// pixels `rect` of `target` — [left, top, right, bottom) — by the show
+/// `rect_count` boxes at `rects` of `target`'s pixels — [left, top, right,
+/// bottom) each, NONE OVER ANOTHER — by the show
 /// steps the `word_count` words at `steps` spell, bottom to top, as one
 /// plan ([`show_screens`]), leaving the rest of it as it was; submits the
 /// work, as [`gpu_engine_screen_compose`] does. Its failure is the calling
 /// thread's next done's, by name: a step malformed, a screen named twice
 /// or not at all, or one nothing is composed on.
+///
+/// [`show_screens`]: super::screen::show_screens
 ///
 /// Each step is its kind's word and its own — an opacity on the 16-bit
 /// scale, a colour straight RGBA8, A<<24|B<<16|G<<8|R, a quadrilateral four
@@ -2658,10 +2673,19 @@ fn show_steps(words: &[u32], cameras: &[[f64; 6]]) -> Option<Vec<ShowStep>> {
 /// first where its screens changed; by the walk itself where it is null:
 /// a show of one frame keeps nothing for the next.
 ///
+/// Over all of it, lines of one look ([`Lines`]): the `line_word_count` words
+/// at `line_words` — its light and its dark, straight RGBA8, and as floats
+/// half its width, its dashes' period, how much of that a dash is and how far
+/// into it the line starts, all in pixels; then how many turns each line has
+/// — and the `turn_count` turns at `turns`, five floats each. None of no
+/// words.
+///
 /// # Safety
 /// Every pointer is live, made on `engine`; `screens` holds `screen_count`
-/// screens, `steps` `word_count` words and `cameras` `camera_count` × 6
-/// doubles — none read for a count of none —, `rect` four words, and
+/// screens, `steps` `word_count` words, `cameras` `camera_count` × 6
+/// doubles, `rects` `rect_count` × 4 words, `line_words` `line_word_count`
+/// words and `turns` `turn_count` × 5 floats
+/// — none read for a count of none —, and
 /// `shown` null or from `gpu_engine_shown_new`, handed no other engine's
 /// show. What is handed is let go of on the engine's thread ([`let_go`]),
 /// behind this in turn.
@@ -2677,19 +2701,30 @@ pub unsafe extern "C" fn gpu_engine_screen_show_stack(
     cameras: *const f64,
     camera_count: usize,
     target: *const wgpu::Texture,
-    rect: *const u32,
+    rects: *const u32,
+    rect_count: usize,
     shown: *const ShownSheets,
+    line_words: *const u32,
+    line_word_count: usize,
+    turns: *const f32,
+    turn_count: usize,
 ) {
     // SAFETY: see the function's contract.
-    let (screens, words, cameras, rect) = unsafe {
+    let (screens, words, cameras) = unsafe {
         let cameras = copied(cameras.cast::<[f64; 6]>(), camera_count);
-        (copied(screens, screen_count), copied(steps, word_count), cameras, *rect.cast::<[u32; 4]>())
+        (copied(screens, screen_count), copied(steps, word_count), cameras)
+    };
+    // SAFETY: as above.
+    let (rects, line_words, turns) = unsafe {
+        let turns = copied(turns.cast::<[f32; 5]>(), turn_count);
+        (copied(rects.cast::<[u32; 4]>(), rect_count), copied(line_words, line_word_count), turns)
     };
     let handed = Sent((screens, composite, engine, target, shown));
     // SAFETY: see the function's contract.
     unsafe { &*engine }.posted(move || {
         let (screens, composite, engine, target, shown) = handed.taken();
         let steps = show_steps(&words, &cameras)?;
+        let part = Part { rects, over: lines(&line_words, turns)? };
         // Each is locked once: a screen named twice would wait on itself.
         if let Some(twice) = (1..screens.len()).find(|&k| screens[..k].contains(&screens[k])) {
             return fail(format!("the show names screen {twice} before"));
@@ -2704,10 +2739,10 @@ pub unsafe extern "C" fn gpu_engine_screen_show_stack(
         let budget = composite.widest();
         // SAFETY: as above.
         let Some(sheets) = (unsafe { shown.as_ref() }) else {
-            return show_screens(&laid, &steps, engine, composite, target, rect, budget).map(drop);
+            return walked(engine, composite, &laid, &steps, target, &part, budget);
         };
         let mut kept = sheets.shown.lock().unwrap_or_else(PoisonError::into_inner);
-        let drawn = kept.show(engine, composite, &laid, &steps, target, rect, budget);
+        let drawn = kept.show(engine, composite, &laid, &steps, target, &part, budget);
         sheets.bytes.store(kept.bytes(), Ordering::Relaxed);
         drawn
     });

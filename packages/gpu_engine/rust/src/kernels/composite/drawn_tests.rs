@@ -26,11 +26,11 @@ use crate::told::Listener;
 const WORLD: [i32; 4] = [-40, -30, CANVAS.0 as i32 + 40, CANVAS.1 as i32 + 30];
 
 /// The whole screen.
-const WHOLE_SCREEN: [u32; 4] = [0, 0, SCREEN.0, SCREEN.1];
+pub(super) const WHOLE_SCREEN: [u32; 4] = [0, 0, SCREEN.0, SCREEN.1];
 
 /// A screen of `seed`'s noise over the page — see-through and opaque
 /// pixels both —, composed whole.
-fn screen_of(seed: u32) -> Screen {
+pub(super) fn screen_of(seed: u32) -> Screen {
     let Rig { engine, composite } = rig();
     let (pages, set, _) = composite_of(noise(seed), CANVAS);
     let mut screen = Screen::new(WORLD, 1.0).expect("screen");
@@ -47,7 +47,7 @@ fn sheet_of(screens: &[&Screen], rows: &[SheetRow]) -> Sheet {
 }
 
 /// A screen's surface as the app's are made: stored to, drawn on, read.
-fn target(engine: &Engine, size: (u32, u32)) -> wgpu::Texture {
+pub(super) fn target(engine: &Engine, size: (u32, u32)) -> wgpu::Texture {
     target_as(engine, size, wgpu::TextureFormat::Rgba8Unorm)
 }
 
@@ -100,13 +100,13 @@ fn apart(one: &[u8], other: &[u8], slack: u8) -> (u8, usize, f64) {
 }
 
 /// A box of whole pixels, [left, top, right, bottom), as an outline.
-fn boxed([left, top, right, bottom]: [i32; 4]) -> Outline {
+pub(super) fn boxed([left, top, right, bottom]: [i32; 4]) -> Outline {
     let [left, top, right, bottom] = [left, top, right, bottom].map(|edge| edge * 256);
     Outline::new([[left, top], [right, top], [right, bottom], [left, bottom]]).expect("convex")
 }
 
 /// The app's checker under a plane that shows nothing.
-const CHECKER: Paint = Paint::Checker { light: 0xffff_ffff, dark: 0xffcc_cccc, cell: 8 * 256, origin: [0, 0] };
+pub(super) const CHECKER: Paint = Paint::Checker { light: 0xffff_ffff, dark: 0xffcc_cccc, cell: 8 * 256, origin: [0, 0] };
 
 // A sheet holds its screens composited at their own pixels: the walk's
 // show of the same rows through no camera but the sheet's place, texel for
@@ -450,7 +450,7 @@ fn shown_through(shown: &mut Shown, screens: &[&Screen], steps: &[ShowStep]) -> 
 fn shown_as(shown: &mut Shown, screens: &[&Screen], steps: &[ShowStep], format: wgpu::TextureFormat) -> Vec<u8> {
     let Rig { engine, composite } = rig();
     let texture = target_as(engine, SCREEN, format);
-    shown.show(engine, composite, screens, steps, &texture, WHOLE_SCREEN, composite.widest()).expect("show");
+    shown.show(engine, composite, screens, steps, &texture, &WHOLE_SCREEN.into(), composite.widest()).expect("show");
     engine.read_texture(&texture).expect("read the screen back")
 }
 
@@ -623,7 +623,7 @@ fn a_view_s_sheets_let_go_of_the_tiles_they_hold_as_they_are_dropped() {
     let steps = [ShowStep::Screen { screen: 0, camera: view, opacity: WHOLE }];
     let texture = target(&engine, SCREEN);
     let mut kept = Shown::default();
-    kept.show(&engine, &composite, &[&screen], &steps, &texture, WHOLE_SCREEN, budget).expect("show");
+    kept.show(&engine, &composite, &[&screen], &steps, &texture, &WHOLE_SCREEN.into(), budget).expect("show");
     let (other, other_set, _) = composite_on(&engine, noise(5), CANVAS);
     screen.compose(&engine, &composite, &laid(&other, &other_set), WORLD, budget).expect("compose");
     engine.wait().expect("the GPU done");

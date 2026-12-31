@@ -890,4 +890,7 @@ final class _AtAView implements StandingPicture {
 
   @override
   Object? get heldBeneath => null;
+
+  @override
+  bool get isDrawnToBeBeneath => false;
 }

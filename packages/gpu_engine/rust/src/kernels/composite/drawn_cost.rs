@@ -154,7 +154,7 @@ fn what_a_screen_drawn_from_its_sheet_costs() {
                 let plan = if turn.get() % 2 == 0 { laid(&pages, &set) } else { laid(&other_pages, &other_set) };
                 screen.compose(engine, composite, &plan, tile, budget).expect("compose");
                 match shown {
-                    Some(shown) => shown.show(engine, composite, &[&screen], &walk, &target, pen, budget),
+                    Some(shown) => shown.show(engine, composite, &[&screen], &walk, &target, &pen.into(), budget),
                     None => show_screens(&[&screen], &walk, engine, composite, &target, pen, budget).map(drop),
                 }
                 .expect("show");
@@ -313,7 +313,7 @@ fn what_a_played_frame_holds_the_engine_s_thread_for() {
     for round in 0..2 * ROUNDS {
         let screen = &frames[round % 2];
         let [by_sheets, through_sheets] = timed_through(&mut || {
-            shown.show(engine, composite, &[screen], &steps, &target, rect, budget).expect("show");
+            shown.show(engine, composite, &[screen], &steps, &target, &rect.into(), budget).expect("show");
         });
         let [walked, through_walk] = timed_through(&mut || {
             show_screens(&[screen], &steps, engine, composite, &target, rect, budget).expect("show");
@@ -321,7 +321,7 @@ fn what_a_played_frame_holds_the_engine_s_thread_for() {
         let [lay_encoded, lay_submitted, lay_through] =
             parted(&|encoding| sheet.lay(encoding, engine, composite, &[screen], &rows, world, budget));
         let [draw_encoded, draw_submitted, draw_through] =
-            parted(&|encoding| composite.drawn.draw_on(encoding, engine, &[&sheet], &draw, &target, rect));
+            parted(&|encoding| composite.drawn.draw_on(encoding, engine, &[&sheet], &draw, &target, &rect.into()));
         let holds = held_and_let_go(screen);
         if round >= ROUNDS {
             said.push([
@@ -347,7 +347,7 @@ fn what_a_played_frame_holds_the_engine_s_thread_for() {
         for round in 0..4 * ROUNDS {
             let started = Instant::now();
             let screen = &frames[round % 2];
-            shown.show(engine, composite, &[screen], &steps, &target, rect, budget).expect("show");
+            shown.show(engine, composite, &[screen], &steps, &target, &rect.into(), budget).expect("show");
             held.push(millis(started.elapsed()));
             if told {
                 engine.done_then(|_| ());

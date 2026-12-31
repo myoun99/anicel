@@ -122,7 +122,7 @@ void main() {
           inverse: const [1, 0, 0, 1, 0, 0],
           sampling: GpuSampling.nearest,
         ),
-      ], rect: (0, 0, 4, 4)),
+      ], rects: [(0, 0, 4, 4)]),
       'free': freed.free,
     };
     for (final MapEntry(key: verb, value: ask) in asks.entries) {

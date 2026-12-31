@@ -342,6 +342,9 @@ final class EngineStackScreen {
   /// a picture as the view it is shot through lands, what is laid at its
   /// edge as that picture, and what stands for the painters' planes fitted
   /// as they paint them.
+  ///
+  /// [ants] lie over all of it, and are drawn again by themselves
+  /// ([_Stacked._antsAgain]).
   static void showStack(
     List<ScreenStackPart> parts,
     GpuSurface target,
@@ -351,8 +354,11 @@ final class EngineStackScreen {
     (int, int, int, int)? holding,
     GpuSurface? last,
     GpuSheets Function(GpuEngine engine)? sheetsOn,
+    AntsOver? ants,
   }) {
-    final stack = _Stacked(size, devicePixelRatio, corner)..lay(parts);
+    final stack = _Stacked(size, devicePixelRatio, corner)
+      ..lay(parts)
+      ..layOver(ants);
     // Asked of the whole stack, not of a group in it: a unit's planes are
     // laid before its picture (`CanvasTrackStackView`).
     if (stack._screens.isEmpty) {
@@ -381,20 +387,23 @@ final class EngineStackScreen {
       MeasurementMode.compositeVariant.value,
     );
     final sheets = sheetsOn?.call(composite.engine);
-    for (final rect in drawn) {
+    for (final rects in drawn) {
       GpuScreen.showStack(
         composite,
         target,
         stack._steps,
-        rect: rect,
+        rects: rects,
         sheets: sheets,
+        over: stack._over,
       );
     }
     // A move of its own uncovers texels it draws: a show that drew none
     // moved none, or took the frame before as it is.
     if (drawn.isNotEmpty) {
       // For the frame statistics ([ScreenAsked]).
-      ScreenAsked.shown(_asked(moved, drawn, stack.scale, stack.mode));
+      ScreenAsked.shown(
+        _asked(moved, [...drawn.flattened], stack.scale, stack.mode),
+      );
     }
     target.kept = stack.keptAs(held);
   }
@@ -571,7 +580,27 @@ typedef _ShownOn = ({
   List<_Through> carried,
   Object shape,
   (int, int, int, int) held,
+  _AntsOn? ants,
 });
+
+/// The ants a target shows over its stack: which — [says] another where
+/// they lie otherwise —, and the squares of it they lie on.
+typedef _AntsOn = ({Object says, List<SquaresMet> squares});
+
+/// The ants of [lines] over all a target shows ([EngineStackScreen
+/// .showStack]), as [view] lays them on the app's canvas, [phase] along
+/// their march.
+///
+/// ⛔No [ScreenStackPart]: they lie over the stack and are none of its
+/// shape — a line that moves is drawn again where it was and where it is, and
+/// the stack under it stands.
+final class AntsOver {
+  const AntsOver(this.lines, {required this.view, required this.phase});
+
+  final List<AntsLine> lines;
+  final CanvasViewport view;
+  final double phase;
+}
 
 /// What a target shows of frames laid one over another
 /// ([EngineStackScreen.showStack]), bottom to top.
@@ -761,6 +790,11 @@ final class _Stacked {
   /// Whether a part lies in the target's own cells ([StackChecker]).
   bool _anchored = false;
 
+  /// The ants over it all ([layOver]) as the engine takes them, and as a
+  /// target is told it shows them: none where there are none.
+  GpuLines? _over;
+  _AntsOn? _ants;
+
   /// The composite the show runs on: its first screen's — every screen of
   /// a stack is of one engine's pictures.
   GpuComposite get composite => _screens.first.of._composite;
@@ -770,6 +804,34 @@ final class _Stacked {
   double get scale => _scale!;
   double? _scale;
   GpuSampling get mode => _screens.first.through.mode;
+
+  /// Lays [ants] over what is laid.
+  void layOver(AntsOver? ants) {
+    if (ants == null || ants.lines.isEmpty) {
+      return;
+    }
+    final AntsOver(:lines, :view, :phase) = ants;
+    final on = (
+      view: view,
+      scale: devicePixelRatio,
+      corner: corner,
+      size: size,
+    );
+    final laid = [for (final line in lines) line.laid(on: on)];
+    _over = GpuLines(
+      [for (final line in laid) line.turns],
+      half: AntsStrip.aPixel * devicePixelRatio / 2,
+      period: antsDashes.period * devicePixelRatio,
+      on: antsDashes.on * devicePixelRatio,
+      from: phase * devicePixelRatio,
+      light: gpuColourOf(0xFFFFFFFF),
+      dark: gpuColourOf(antsColour.toARGB32()),
+    );
+    _ants = (
+      says: (ByList(lines), on, phase),
+      squares: [for (final line in laid) ...line.squares],
+    );
+  }
 
   /// Lays [parts], bottom to top.
   void lay(List<ScreenStackPart> parts) {
@@ -969,8 +1031,13 @@ final class _Stacked {
 
   /// What a target holding the stack over its texels [held] is told
   /// ([GpuSurface.kept]).
-  _ShownOn keptAs((int, int, int, int) held) =>
-      (screens: _screens, carried: _carried, shape: _told, held: held);
+  _ShownOn keptAs((int, int, int, int) held) => (
+    screens: _screens,
+    carried: _carried,
+    shape: _told,
+    held: held,
+    ants: _ants,
+  );
 
   /// The stack's shape ([_shape]), laid.
   late final _ShapeOf _told = _ShapeOf([_anchored, ..._shape]);
@@ -982,20 +1049,21 @@ final class _Stacked {
   /// ([_serving]), or holds it panned and the frame before's serves it with
   /// fewer texels to draw, of what the frame before's does ([lent]), by
   /// nothing too; none where neither does —, the texels it draws then,
-  /// [left, top,
-  /// right, bottom) each, and those it holds after. [holding] alone,
+  /// [left, top, right, bottom) each — those of one show none over another
+  /// ([GpuScreen.showStack]) —, and those it holds after. [holding] alone,
   /// unless one of the two holds this stack through these cameras or
   /// their own panned. Through these cameras, the texels that read a tile
   /// made again since, or held otherwise by a screen shown in the place of
   /// the one held ([_shownOtherwise]), within what that one holds — no
   /// more held then. Panned, what it does not hold once moved ([_outside])
   /// — what a pan uncovers, and what a show through another camera left of
-  /// it — and those that read such a tile: all of it held then.
+  /// it — and those that read such a tile: all of it held then. And either
+  /// way those the ants lie on, or lay ([_antsAgain]).
   /// Nothing drawn where none of these is.
   ({
     (int, int)? moved,
     bool lent,
-    List<(int, int, int, int)> drawn,
+    List<List<(int, int, int, int)>> drawn,
     (int, int, int, int) held,
   })
   toShow(Object? kept, Object? last, (int, int, int, int) holding) {
@@ -1024,7 +1092,9 @@ final class _Stacked {
       (null, null) => (
         moved: null,
         lent: false,
-        drawn: [if (fromX < toX) holding],
+        drawn: [
+          if (fromX < toX) [holding],
+        ],
         held: holding,
       ),
     };
@@ -1036,7 +1106,7 @@ final class _Stacked {
   ({
     (int, int)? moved,
     bool lent,
-    List<(int, int, int, int)> drawn,
+    List<List<(int, int, int, int)>> drawn,
     (int, int, int, int) held,
   })
   _showFrom(
@@ -1044,12 +1114,13 @@ final class _Stacked {
       (int, int) by,
       (int, int, int, int)? changed,
       (int, int, int, int) held,
+      _AntsOn? ants,
     })
     serving, {
     required bool lent,
   }) {
     final (columns, rows) = size;
-    final (:by, :changed, held: (left, top, right, bottom)) = serving;
+    final (:by, :changed, held: (left, top, right, bottom), :ants) = serving;
     final (dx, dy) = by;
     // Its own, where they lie: nothing to move.
     final still = !lent && dx == 0 && dy == 0;
@@ -1065,25 +1136,61 @@ final class _Stacked {
         lent: lent,
         drawn: [
           if (within case (final fromX, _, final toX, _) when fromX < toX)
-            within,
+            [within],
+          ..._antsAgain(ants, by, stillHeld),
         ],
         held: stillHeld,
       );
     }
+    final whole = (0, 0, columns, rows);
     return (
       moved: by,
       lent: lent,
-      drawn: [..._outside(stillHeld, size), ?changed],
-      held: (0, 0, columns, rows),
+      drawn: [
+        for (final rect in _outside(stillHeld, size)) [rect],
+        if (changed != null) [changed],
+        ..._antsAgain(ants, by, whole),
+      ],
+      held: whole,
     );
+  }
+
+  /// The texels of [within] drawn again for the ants, a show's each, on a
+  /// target that shows them as [were], moved [by]: the squares they lay on
+  /// and those they lie on now — none where they lie as they did.
+  List<List<(int, int, int, int)>> _antsAgain(
+    _AntsOn? were,
+    (int, int) by,
+    (int, int, int, int) within,
+  ) {
+    final now = _ants;
+    if (were?.says == now?.says) {
+      return const [];
+    }
+    final (before, after) = (were?.squares ?? const [], now?.squares ?? const []);
+    // Moved, a square lies on no other's own: each kind by a show of its own.
+    final shows = by == (0, 0)
+        ? [
+            SquaresMet.boxesOf([...before, ...after]),
+          ]
+        : [SquaresMet.boxesOf(before, by: by), SquaresMet.boxesOf(after)];
+    return [
+      for (final boxes in shows)
+        if ([
+          for (final box in boxes)
+            if (_within(box, within) case final met when met.$1 < met.$3) met,
+        ]
+            case final met when met.isNotEmpty)
+          met,
+    ];
   }
 
   /// What a target that says it holds [kept] ([GpuSurface.kept]) serves
   /// this stack's show with: the whole texels every camera of it moves by
   /// to this one's ([_movedBy]) — one for them all —, the texels that read
   /// a tile any of its screens shows otherwise than the one that target
-  /// holds in its place ([_shownOtherwise]), null where none does, and the
-  /// texels it holds — null where it serves none: nothing known of it,
+  /// holds in its place ([_shownOtherwise]), null where none does, the
+  /// texels it holds and the ants it shows — null where it serves none: nothing known of it,
   /// another stack, a camera that is not its own panned by those texels,
   /// one panned off the target, a screen behind by more lays than are kept
   /// apart, one the engine does not tell apart from the one held in its
@@ -1092,6 +1199,7 @@ final class _Stacked {
     (int, int) by,
     (int, int, int, int)? changed,
     (int, int, int, int) held,
+    _AntsOn? ants,
   })?
   _serving(Object? kept) {
     if (kept is! _ShownOn ||
@@ -1142,7 +1250,7 @@ final class _Stacked {
       }
       changed = changed == null ? texels : _round(changed, texels);
     }
-    return (by: by!, changed: changed, held: kept.held);
+    return (by: by!, changed: changed, held: kept.held, ants: kept.ants);
   }
 }
 
@@ -1350,9 +1458,8 @@ List<(int, int, int, int)> _outside(
 }
 
 /// How many texels [boxes] cover, each [left, top, right, bottom) — those
-/// two of them cover counted twice: what a show draws ([toShow]'s), whose
-/// boxes lie apart.
-int _texels(List<(int, int, int, int)> boxes) => boxes.fold(
+/// two of them cover counted twice, for two of [toShow]'s shows draw them.
+int _texels(List<List<(int, int, int, int)>> shows) => shows.flattened.fold(
   0,
   (sum, box) => sum + (box.$3 - box.$1) * (box.$4 - box.$2),
 );

@@ -89,6 +89,9 @@ mod drawn_tests;
 mod chained_tests;
 pub(crate) mod held;
 pub(crate) mod kept;
+pub(crate) mod line;
+#[cfg(test)]
+mod line_tests;
 #[cfg(test)]
 mod made_of_tests;
 mod moved;
