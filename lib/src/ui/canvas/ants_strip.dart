@@ -144,10 +144,6 @@ final class AntsStrip {
       final at = points[i];
       final next = i + 1 < points.length ? points[i + 1] : beyond;
       final goes = next == null ? null : _wayOf(next - at);
-      if (goes == null && i + 1 < points.length) {
-        // The next is this very point.
-        continue;
-      }
       corners.turn(at, came ?? goes, goes ?? came, along);
       if (i + 1 < points.length) {
         along += (points[i + 1] - at).distance;
@@ -157,7 +153,8 @@ final class AntsStrip {
     return (strip: corners.strip(), to: along);
   }
 
-  /// The way [by] goes, one long — null where it goes nowhere.
+  /// The way [by] goes, one long — null where it goes nowhere: a point
+  /// that stands where the one before it does.
   static ui.Offset? _wayOf(ui.Offset by) {
     final long = by.distance;
     return long == 0 ? null : by / long;

@@ -42,11 +42,11 @@ void main() {
     openTrails: trails,
   );
 
-  /// What [painter] draws, a letter a pixel: `b` black, `w` white, `.` none,
+  /// What [paint] draws, a letter a pixel: `b` black, `w` white, `.` none,
   /// `?` anything between.
-  Future<List<String>> drawn(SelectionAntsPainter painter) async {
+  Future<List<String>> pixels(void Function(ui.Canvas canvas) paint) async {
     final recorder = ui.PictureRecorder();
-    painter.paint(ui.Canvas(recorder), size);
+    paint(ui.Canvas(recorder));
     final picture = recorder.endRecording();
     final image = await picture.toImage(wide, high);
     final bytes = (await image.toByteData())!;
@@ -64,6 +64,9 @@ void main() {
         [for (var x = 0; x < wide; x += 1) letterAt(x, y)].join(),
     ];
   }
+
+  Future<List<String>> drawn(SelectionAntsPainter painter) =>
+      pixels((canvas) => painter.paint(canvas, size));
 
   // 301 points a pixel apart, past two whole pieces of the strip.
   final straight = [for (var x = 0; x <= 300; x += 1) p(10.0 + x, 20.5)];
@@ -117,17 +120,29 @@ void main() {
 
   test('🚨and it is joined so at every turn, wherever the strip\'s pieces '
       'meet', () async {
-    // Teeth ten high with a turn at every point: cut into pieces at other
-    // points once one more stands on the first tooth's side.
-    final teeth = [
-      for (var i = 0; i < 300; i += 1)
-        p(10.0 + i, i.isEven ? 30.5 : 40.5),
+    // It turns at its 129th point and its 257th, where a piece ends and the
+    // next begins — and with one point more on its first side, inside a
+    // piece. Drawn wide, for a joint of a strip a pixel wide is half one.
+    final line = [
+      for (var i = 0; i < 128; i += 1) p(20.0 + i, 20),
+      for (var i = 0; i < 128; i += 1) p(148, 20 + i / 2),
+      for (var i = 0; i < 100; i += 1) p(148.0 - i, 84),
     ];
-    final oneMore = [teeth.first, p(10.5, 35.5), ...teeth.skip(1)];
-    expect(
-      await drawn(ants(trails: [teeth])),
-      await drawn(ants(trails: [oneMore])),
+    Future<List<String>> laid(List<CanvasPoint> line) => pixels(
+      (canvas) => AntsStrip(line).paint(
+        canvas,
+        length: line.length,
+        on: const [],
+        closed: false,
+        view: CanvasViewport(),
+        phase: 0,
+        width: 12,
+      ),
     );
+    final rows = await laid(line);
+    expect(rows[15][152], isNot('.'), reason: '⛔premise: the first joint');
+    expect(rows[88][152], isNot('.'), reason: '⛔premise: the second');
+    expect(rows, await laid([line.first, p(20.5, 20), ...line.skip(1)]));
   });
 
   test('copies that overlap have one outline between them', () async {
@@ -151,6 +166,29 @@ void main() {
     expect(rows[20], isNot(contains(RegExp('[bw]{2}'))));
   });
 
+  test('and one that stands in what another goes round twice is seen: that '
+      'is no inside of it, as it is none of a selection\'s', () async {
+    final twiceRound = CanvasSelectionShape([
+      p(40.5, 20.5), p(140.5, 20.5), p(140.5, 80.5), p(40.5, 80.5),
+      p(40.5, 20.5), //
+      p(60.5, 35.5), p(120.5, 35.5), p(120.5, 65.5), p(60.5, 65.5),
+      p(60.5, 35.5),
+    ]);
+    expect(twiceRound.containsPoint(p(90, 50)), isFalse, reason: '⛔premise');
+    final within = CanvasSelectionShape([
+      p(80, 45), p(100, 45), p(100, 55), p(80, 55), //
+    ]);
+    final rows = await drawn(
+      ants(
+        outlines: [
+          for (final shape in [twiceRound, within])
+            OutlineInHand.of(shape, wall)!,
+        ],
+      ),
+    );
+    expect(rows[44].substring(79, 101), isNot(contains('.')));
+  });
+
   group('a lasso', () {
     // A flower that goes out past every side of the wall and back.
     CanvasPoint flower(int i) {
@@ -172,7 +210,7 @@ void main() {
         'copy a guide makes of it, cut at the wall', () {
       final carries = [
         const GuideTransform.identity(),
-        const GuideTransform(-1, 0, 300, 0, 1, 0),
+        const GuideTransform(-1, 0, 0, 1, 300, 0),
       ];
       final drag = lasso();
       var cut = 0;
@@ -216,6 +254,92 @@ void main() {
         ),
       );
       expect(grown, whole);
+    });
+
+    test('asked for under another guide or within another wall, it is cut '
+        'and copied anew', () {
+      const mirrored = GuideTransform(-1, 0, 0, 1, 300, 0);
+      const narrow = ui.Rect.fromLTWH(20, 0, 200, 80);
+      List<List<CanvasPoint>> shownBy(
+        MarqueeDrag drag,
+        ui.Rect wall,
+        List<GuideTransform> carries,
+      ) => [
+        for (final outline in drag.outlines(wall: wall, carries: carries))
+          outline.points,
+      ];
+      final drag = lasso();
+      for (var i = 1; i < 60; i += 1) {
+        drag.update(flower(i));
+        shownBy(drag, wall, const []);
+      }
+      final asked = [
+        (narrow, const <GuideTransform>[]),
+        (narrow, const [GuideTransform.identity(), mirrored]),
+        (narrow, const [mirrored]),
+        (wall, const [mirrored]),
+      ];
+      final afresh = lasso();
+      for (var i = 1; i < 60; i += 1) {
+        afresh.update(flower(i));
+      }
+      final before = shownBy(drag, wall, const []);
+      for (final (wall, carries) in asked) {
+        final shown = shownBy(drag, wall, carries);
+        expect(shown, isNot(before));
+        expect(shown, [
+          for (final points in guideCopiesOf(
+            afresh.shape()!.points,
+            carries.isEmpty ? const [GuideTransform.identity()] : carries,
+          ))
+            ?CanvasSelectionShape(points).clippedTo(wall)?.points,
+        ]);
+      }
+    });
+
+    test('a copy that comes into the wall late is drawn beside the one that '
+        'was alone, each as wide as the other', () async {
+      // The copy stands past the wall until the lasso turns back its way.
+      const carries = [
+        GuideTransform.identity(),
+        GuideTransform(1, 0, 0, 1, 200, 0),
+      ];
+      final path = [
+        for (var y = 50.2; y > 20; y -= 1) p(290.2, y),
+        for (var x = 290.0; x > 40; x -= 1) p(x, 20.2),
+        for (var y = 20.5; y < 80; y += 1) p(40.5, y),
+        for (var x = 40.0; x < 90; x += 1) p(x, 80.5),
+      ];
+      final drag = MarqueeDrag(
+        pointer: 1,
+        shapeKind: CanvasShapeKind.lasso,
+        before: null,
+        at: path.first,
+        guides: CutGuides(),
+        zoom: 1,
+      );
+      final alone = <int>{};
+      late List<String> grown;
+      for (final (i, point) in path.skip(1).indexed) {
+        drag.update(point);
+        final outlines = drag.outlines(wall: wall, carries: carries);
+        alone.add(outlines.length);
+        if (i % 60 == 59 || i == path.length - 2) {
+          grown = await drawn(ants(outlines: outlines));
+        }
+      }
+      expect(alone, {0, 1, 2}, reason: '⛔premise: one was alone, then two');
+      expect(
+        grown,
+        await drawn(
+          ants(
+            outlines: [
+              for (final points in guideCopiesOf(drag.shape()!.points, carries))
+                ?OutlineInHand.of(CanvasSelectionShape(points), wall),
+            ],
+          ),
+        ),
+      );
     });
 
     test('🚨a point more costs a point, however long it is', () {
