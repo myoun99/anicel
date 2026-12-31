@@ -336,7 +336,8 @@ void main() {
   });
 
   testWidgets('a STAGGERED second finger still forms the two-finger '
-      'gesture (PEN-8 #3: pre-lock joins have no time window)', (tester) async {
+      'gesture (PEN-8 #3), however far apart short of the fingers\' rest '
+      '(F-769)', (tester) async {
     final probes = await pumpEngine(tester);
 
     final first = await tester.startGesture(
@@ -345,7 +346,7 @@ void main() {
     );
     // The second finger lands WELL past any simultaneity window (the
     // tablet-reported miss: 살짝 어긋난 핀치가 안 먹히던 케이스).
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 390));
     final second = await tester.startGesture(
       const Offset(260, 200),
       kind: PointerDeviceKind.touch,

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui show ClipOp;
 
 import 'package:flutter/material.dart';
 
@@ -38,8 +39,17 @@ import '../text/app_face.dart';
 import '../text/vertical_writing_text.dart';
 import '../text/word_condensation.dart';
 
-/// The flip HUD's metrics. One place, because the two axes are the same
-/// window turned ninety degrees.
+/// The flip HUD's metrics: a cross of the row stood on and the rows about it,
+/// met where you stand — whole while the flip has taken no way, and the one
+/// strip it goes along, where it stood, from then on.
+///
+/// 🗣️F-769-Q3 (유저 2027-01-01): 「같은 텍스트는 중복안되게. 그리고
+/// 프레임블록쪽은 지금처럼 블록색이나 모양 그대로 따라오게 … 최대한 기존
+/// ui에 가까운게 좋을지도? 그리고 좌우할땐 왼쪽에 레이어이름 보이니까
+/// 블록으로는 현 타임라인처럼 블록의 이름만 뜨게한다던가. 위아래면 지금처럼
+/// 좌우를 2줄로 둔다던가」 — the strip and the stack are the ones there were,
+/// laid across each other; ↩️each was a window of its own till then, one
+/// above the hand and one beside it.
 abstract final class FlipHudMetrics {
   /// The label rail — kind icon plus name, right-aligned so it sits
   /// against the strip and trails off to the left.
@@ -53,9 +63,12 @@ abstract final class FlipHudMetrics {
   /// A frame-axis column.
   static const double frameCellWidth = 18;
 
-  /// Five columns readable, with the sixth caught in the end fade.
-  static const double visibleSlots = 5.5;
-  static const double visibleRows = 5.4;
+  /// Where you stand and two either way, the outermost in the end fade.
+  static const double visibleSlots = 5;
+  static const double visibleRows = 5;
+
+  /// The room of the arrow at each of a strip's ends.
+  static const double arrowRoom = 16;
 
   /// The paper body's inset inside its column.
   static const double bodyInset = 3;
@@ -66,12 +79,13 @@ abstract final class FlipHudMetrics {
   /// The rail's own fade, which runs one way only.
   static const double railFade = 0.34;
 
-  /// Distance from the touch point, across the drag axis. A left/right
-  /// flip puts the window ABOVE the hand (wrist and palm own everything
-  /// below); an up/down flip puts it beside. On the timeline that is the
-  /// frame axis above and the row axis beside; on the sheet, the reverse.
-  static const double sidewaysFlipLift = 72;
-  static const double upDownFlipSideOffset = 88;
+  /// How far above the touch point the strip along the frames ends: wrist and
+  /// palm own everything below.
+  static const double lift = 72;
+
+  /// How far beside it the rest of the window begins: a hand pushing up or
+  /// down goes past it.
+  static const double sideOffset = 88;
 
   /// Never closer than this to the panel's edge.
   static const double edgeInset = 16;
@@ -99,74 +113,97 @@ abstract final class FlipHudMetrics {
     return stepInterval <= slideFloor ? Duration.zero : stepInterval;
   }
 
-  /// Where the current column's CENTRE sits in strip content pixels — the
-  /// one number the slide animates.
-  static double scrollCentreFor({
+  /// Where the current column's and the current row's CENTRES sit in their
+  /// strips' content pixels — the two numbers the slide animates.
+  static Offset scrollCentreFor({
     required FlipHudSnapshot snapshot,
-    required FlipHudAxis axis,
     required bool frameStep,
   }) {
     // The window outlives the snapshot: a cut can empty out (a close, a
     // gap) while the release hold is still drawing the last picture, and
     // clamping into an empty row list would throw rather than fade.
     if (snapshot.isEmpty) {
-      return 0;
+      return Offset.zero;
     }
-    if (axis == FlipHudAxis.row) {
-      return (snapshot.rowIndex.clamp(0, snapshot.rows.length - 1) + 0.5) *
-          rowExtent;
-    }
+    final down =
+        (snapshot.rowIndex.clamp(0, snapshot.rows.length - 1) + 0.5) *
+        rowExtent;
     final row = snapshot.currentRow;
-    if (row == null) {
-      return 0;
-    }
-    final slots = frameStep
-        ? flipHudFrameSlots(row, snapshot.frameCount)
-        : flipHudBlockSlots(row, snapshot.frameCount);
-    if (slots.isEmpty) {
-      return 0;
-    }
+    final slots = switch (row) {
+      null => const <FlipHudSlot>[],
+      _ when frameStep => flipHudFrameSlots(row, snapshot.frameCount),
+      _ => flipHudBlockSlots(row, snapshot.frameCount),
+    };
     final width = frameStep ? frameCellWidth : blockSlotWidth;
-    return (flipHudSlotIndexAt(slots, snapshot.frameIndex) + 0.5) * width;
+    return Offset(
+      slots.isEmpty
+          ? 0
+          : (flipHudSlotIndexAt(slots, snapshot.frameIndex) + 0.5) * width,
+      down,
+    );
   }
 
-  /// The window's box. [standing] is the X-sheet's window: the timeline's
-  /// turned a quarter (F-28), so its sides swap.
-  static Size sizeFor(FlipHudAxis axis, {bool standing = false}) {
-    final laidOut = axis == FlipHudAxis.frame
-        ? const Size(railWidth + visibleSlots * blockSlotWidth, rowExtent)
-        : const Size(railWidth + blockSlotWidth, visibleRows * rowExtent);
-    return standing ? laidOut.flipped : laidOut;
-  }
+  /// The window's box as the timeline lays it out — one for the cross and for
+  /// either strip of it, so that the strip a flip goes along stays where the
+  /// cross had it. The X-sheet's stands, turned a quarter (F-28).
+  static const Size size = Size(
+    railWidth + visibleSlots * blockSlotWidth + 2 * arrowRoom,
+    visibleRows * rowExtent + 2 * arrowRoom,
+  );
 
-  /// Pins the window beside the hand, clamped inside the panel.
-  ///
-  /// Where it goes follows the DRAG, not the axis: a strip that runs
-  /// [sideways] rides above the hand and one that runs down rides beside it.
+  /// Where you stand in the laid-out box: the middle of both strips.
+  static const Offset middle = Offset(
+    railWidth + arrowRoom + visibleSlots * blockSlotWidth / 2,
+    arrowRoom + visibleRows * rowExtent / 2,
+  );
+
+  /// [middle] in the box as it is shown.
+  static Offset middleIn({required bool standing}) =>
+      standing ? Offset(size.height - middle.dy, middle.dx) : middle;
+
+  /// The strip along the frames, in the laid-out box.
+  static final Rect frameStrip = Rect.fromCenter(
+    center: middle,
+    width: visibleSlots * blockSlotWidth,
+    height: rowExtent,
+  );
+
+  /// The strip down the rows, in the laid-out box.
+  static final Rect rowStrip = Rect.fromCenter(
+    center: middle,
+    width: blockSlotWidth,
+    height: visibleRows * rowExtent,
+  );
+
+  /// Pins the window beside the hand and above it, clamped inside the panel:
+  /// its middle — where you stand — over neither way the hand can push. Where
+  /// the panel is too narrow to have it beside, all of it above.
   static Offset placementFor({
     required Offset anchor,
-    required Size size,
-    required bool sideways,
+    required bool standing,
     required Size bounds,
   }) {
-    double left;
-    double top;
-    if (sideways) {
-      left = anchor.dx - size.width / 2;
-      top = anchor.dy - sidewaysFlipLift - size.height;
-    } else {
-      // Away from the nearer wall, so the window has room to be read.
-      final toTheLeft = anchor.dx > bounds.width / 2;
-      left = toTheLeft
-          ? anchor.dx - upDownFlipSideOffset - size.width
-          : anchor.dx + upDownFlipSideOffset;
-      top = anchor.dy - size.height / 2;
-    }
-    final maxLeft = math.max(edgeInset, bounds.width - size.width - edgeInset);
-    final maxTop = math.max(edgeInset, bounds.height - size.height - edgeInset);
-    return Offset(left.clamp(edgeInset, maxLeft), top.clamp(edgeInset, maxTop));
+    final box = standing ? size.flipped : size;
+    final middle = middleIn(standing: standing);
+    // Away from the nearer wall, so the window has room to be read. What
+    // stands out on either side of the middle: a cell, and the names it is
+    // read by, which are to its left (above it, on the sheet).
+    const cell = blockSlotWidth / 2;
+    final aside = anchor.dx > bounds.width / 2
+        ? -(sideOffset + cell)
+        : sideOffset + cell + (standing ? 0 : railWidth);
+    final maxLeft = math.max(edgeInset, bounds.width - box.width - edgeInset);
+    final maxTop = math.max(edgeInset, bounds.height - box.height - edgeInset);
+    final left = (anchor.dx + aside - middle.dx).clamp(edgeInset, maxLeft);
+    final clear = (left + middle.dx - anchor.dx).abs() >= sideOffset;
+    final bottom = clear ? middle.dy + rowExtent / 2 : box.height;
+    return Offset(left, (anchor.dy - lift - bottom).clamp(edgeInset, maxTop));
   }
 }
+
+/// What the window writes in over artwork, and the wash it lays under that.
+const Color flipHudInk = Color(0xFFE6E9EB);
+const Color flipHudWash = Color(0x8C181A1C);
 
 /// The flip HUD: a timeline window that appears beside the hand while a
 /// one-finger flip is live.
@@ -199,17 +236,15 @@ class FlipHudOverlay extends StatelessWidget {
           // way every entrance asks it ([FlipHudController.framesRunAlong]):
           // where a sideways step does not walk frames — the X-sheet — it
           // stands.
-          final framesSideways = controller.framesRunAlong(horizontal: true);
-          final standing = !framesSideways;
-          final size = FlipHudMetrics.sizeFor(axis, standing: standing);
+          final standing = !controller.framesRunAlong(horizontal: true);
+          final size = standing
+              ? FlipHudMetrics.size.flipped
+              : FlipHudMetrics.size;
           return LayoutBuilder(
             builder: (context, constraints) {
               final offset = FlipHudMetrics.placementFor(
                 anchor: anchor,
-                size: size,
-                // A strip runs sideways exactly when a sideways step walks
-                // the axis it shows.
-                sideways: framesSideways == (axis == FlipHudAxis.frame),
+                standing: standing,
                 bounds: constraints.biggest,
               );
               return Stack(
@@ -259,6 +294,7 @@ class FlipHudOverlay extends StatelessWidget {
   /// The KEY carries the mode, so switching between block and frame
   /// columns starts a fresh animation at its own target instead of
   /// sliding through a distance measured in the other mode's units.
+  /// ⛔Not the axis: a flip that takes its way goes on from the cross.
   Widget _slidingStrip(
     BuildContext context,
     FlipHudAxis axis,
@@ -268,14 +304,13 @@ class FlipHudOverlay extends StatelessWidget {
     final frameStep = controller.frameStep;
     final centre = FlipHudMetrics.scrollCentreFor(
       snapshot: snapshot,
-      axis: axis,
       frameStep: frameStep,
     );
-    return TweenAnimationBuilder<double>(
-      key: ValueKey<String>('flip-hud-${axis.name}-$frameStep-$standing'),
+    return TweenAnimationBuilder<Offset>(
+      key: ValueKey<String>('flip-hud-$frameStep-$standing'),
       // begin is read only on this key's first build, where it equals end
       // and nothing moves; later builds animate from wherever it is.
-      tween: Tween<double>(begin: centre, end: centre),
+      tween: Tween<Offset>(begin: centre, end: centre),
       duration: _motion(
         context,
         FlipHudMetrics.slideFor(controller.lastStepInterval),
@@ -343,28 +378,24 @@ class FlipHudPainter extends CustomPainter
   /// its own.
   final bool standing;
 
-  /// The animating position of the current column's centre, in strip
-  /// content pixels. Null pins it to wherever the snapshot says, which is
+  /// The animating position of the current column's and row's centres, in
+  /// their strips' content pixels. Null pins it to wherever the snapshot says, which is
   /// what a still frame wants.
-  final double? scrollCentre;
+  final Offset? scrollCentre;
 
-  double _scroll(FlipHudSnapshot snapshot) =>
+  Offset get _scroll =>
       scrollCentre ??
-      FlipHudMetrics.scrollCentreFor(
-        snapshot: snapshot,
-        axis: axis,
-        frameStep: frameStep,
-      );
+      FlipHudMetrics.scrollCentreFor(snapshot: snapshot, frameStep: frameStep);
 
   static const Color _railInk = Color(0xFF9DA2A6);
-  static const Color _railInkActive = Color(0xFFE6E9EB);
+  static const Color _railInkActive = flipHudInk;
 
   /// The rail is not a panel — it is a wash that thickens toward the
   /// strip and is gone by its left edge, so the window can sit over
   /// artwork without reading as a slab dropped on top.
   static const List<Color> _railWash = [
     Color(0x00181A1C),
-    Color(0x8C181A1C),
+    flipHudWash,
     Color(0xED181A1C),
   ];
   static const List<double> _railWashStops = [0, 0.38, 1];
@@ -410,17 +441,44 @@ class FlipHudPainter extends CustomPainter
   }
 
   void _paintLaidOut(Canvas canvas, Size size) {
-    final railRect = Rect.fromLTWH(0, 0, FlipHudMetrics.railWidth, size.height);
-    final stripRect = Rect.fromLTWH(
-      FlipHudMetrics.railWidth,
-      0,
-      size.width - FlipHudMetrics.railWidth,
-      size.height,
-    );
-    if (axis == FlipHudAxis.frame) {
-      _paintFrameAxis(canvas, railRect, stripRect);
-    } else {
-      _paintRowAxis(canvas, railRect, stripRect);
+    final frames = FlipHudMetrics.frameStrip;
+    final rows = FlipHudMetrics.rowStrip;
+    const arrow = FlipHudMetrics.arrowRoom;
+    const label = FlipHudMetrics.railWidth;
+    if (axis != FlipHudAxis.frame) {
+      canvas.save();
+      if (axis == FlipHudAxis.either) {
+        // Where the two cross, the strip along the frames is the one drawn:
+        // its washes over this one's would be laid twice.
+        canvas.clipRect(
+          Rect.fromLTRB(0, frames.top, size.width, frames.bottom),
+          clipOp: ui.ClipOp.difference,
+        );
+      }
+      _paintRowAxis(
+        canvas,
+        Rect.fromLTWH(rows.left - label, rows.top, label, rows.height),
+        rows,
+      );
+      canvas.restore();
+      for (final end in [Alignment.topCenter, Alignment.bottomCenter]) {
+        _paintArrow(canvas, rows.inflate(arrow / 2), end);
+      }
+    }
+    if (axis != FlipHudAxis.row) {
+      _paintFrameAxis(
+        canvas,
+        Rect.fromLTWH(
+          frames.left - arrow - label,
+          frames.top,
+          label,
+          frames.height,
+        ),
+        frames,
+      );
+      for (final end in [Alignment.centerLeft, Alignment.centerRight]) {
+        _paintArrow(canvas, frames.inflate(arrow / 2), end);
+      }
     }
   }
 
@@ -444,7 +502,7 @@ class FlipHudPainter extends CustomPainter
 
     _inFadedLayer(canvas, stripRect, Axis.horizontal, () {
       // The current column sits at the strip's centre; the strip slides.
-      final originX = stripRect.center.dx - _scroll(snapshot);
+      final originX = stripRect.center.dx - _scroll.dx;
       final first = flipHudFirstPaintedIndex(
         slots,
         ((stripRect.left - originX) / slotWidth).floor() - 1,
@@ -504,7 +562,7 @@ class FlipHudPainter extends CustomPainter
       );
     });
 
-    _inRailLayer(canvas, railRect, false, () {
+    _inRailLayer(canvas, railRect, () {
       _paintRailRow(canvas, railRect, row, active: true);
     });
   }
@@ -515,7 +573,7 @@ class FlipHudPainter extends CustomPainter
     final rows = snapshot.rows;
     final rowIndex = snapshot.rowIndex.clamp(0, rows.length - 1);
     const extent = FlipHudMetrics.rowExtent;
-    final originY = stripRect.center.dy - _scroll(snapshot);
+    final originY = stripRect.center.dy - _scroll.dy;
     final washTop = originY + rowIndex * extent;
     final first = math.max(0, ((stripRect.top - originY) / extent).floor() - 1);
     final last = math.min(
@@ -564,7 +622,7 @@ class FlipHudPainter extends CustomPainter
       );
     });
 
-    _inRailLayer(canvas, railRect, true, () {
+    _inRailLayer(canvas, railRect, fadesAcross: true, () {
       canvas.drawRect(
         Rect.fromLTWH(railRect.left, washTop, railRect.width, extent),
         Paint()..color = timelineActiveRowWashColor(colorScheme),
@@ -586,6 +644,30 @@ class FlipHudPainter extends CustomPainter
   }
 
   // --- pieces ------------------------------------------------------------
+
+  /// The arrow at [end] of [rect], pointing out of it: a way the flip goes.
+  void _paintArrow(Canvas canvas, Rect rect, Alignment end) {
+    const reach = 3.0;
+    final at = end.withinRect(rect);
+    final out = Offset(end.x, end.y) * reach;
+    final side = Offset(-out.dy, out.dx) * 1.4;
+    final tip = at + out * 0.5;
+    canvas.drawCircle(
+      at,
+      FlipHudMetrics.arrowRoom / 2 - 1,
+      Paint()..color = flipHudWash,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(tip.dx - out.dx + side.dx, tip.dy - out.dy + side.dy)
+        ..lineTo(tip.dx, tip.dy)
+        ..lineTo(tip.dx - out.dx - side.dx, tip.dy - out.dy - side.dy),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = _railInkActive,
+    );
+  }
 
   /// Paints [body] into its own layer, then eats both of its ends along
   /// [axis] away.
@@ -609,9 +691,9 @@ class FlipHudPainter extends CustomPainter
   void _inRailLayer(
     Canvas canvas,
     Rect rect,
-    bool fadeAcross,
-    VoidCallback body,
-  ) {
+    VoidCallback body, {
+    bool fadesAcross = false,
+  }) {
     canvas.saveLayer(rect, Paint());
     canvas.save();
     canvas.clipRect(rect);
@@ -638,7 +720,7 @@ class FlipHudPainter extends CustomPainter
           stops: [0, FlipHudMetrics.railFade],
         ).createShader(rect),
     );
-    if (fadeAcross) {
+    if (fadesAcross) {
       _fadeEnds(canvas, rect, Axis.vertical);
     }
     canvas.restore();

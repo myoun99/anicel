@@ -99,7 +99,7 @@ void main() {
       frameStep: true,
       colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
       baseTextStyle: const TextStyle(fontSize: 11),
-    ).paint(canvas, FlipHudMetrics.sizeFor(FlipHudAxis.frame));
+    ).paint(canvas, FlipHudMetrics.size);
     return [for (final call in canvas.invocations) call.invocation];
   }
 
@@ -165,7 +165,7 @@ void main() {
       frameStep: true,
       colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
       baseTextStyle: const TextStyle(fontSize: 11),
-    ).paint(canvas, FlipHudMetrics.sizeFor(FlipHudAxis.frame));
+    ).paint(canvas, FlipHudMetrics.size);
 
     // The key's mark is the one path drawn in a member key's box.
     final mark = [

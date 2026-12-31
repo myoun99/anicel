@@ -228,6 +228,42 @@ void main() {
     expect(tester.widget<FieldSlider>(bar).value, 16);
   });
 
+  // 🗣️F-769 (유저 2027-01-01): 「이 확정 제한시간은 설정에 옵션으로」.
+  testWidgets('how long fingers rest before they are decided is a bar of '
+      'tenths, off at its low end', (tester) async {
+    await pumpDialog(tester);
+    final bar = find.byKey(
+      const ValueKey<String>('settings-fingers-decide-after'),
+    );
+    await tester.ensureVisible(bar);
+    await tester.pumpAndSettle();
+    Finder within(String key) =>
+        find.descendant(of: bar, matching: find.byKey(ValueKey<String>(key)));
+    expect(find.descendant(of: bar, matching: find.text('0.4s')), findsOne);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is AppTooltip &&
+            widget.message == AppText.strings.inputFingersDecideAfterHelp,
+      ),
+      findsOne,
+    );
+
+    await tester.tap(within('field-slider-step-up'));
+    await tester.pumpAndSettle();
+    expect(AppInput.settings.value.fingersDecideAfter, closeTo(0.5, 1e-9));
+
+    for (var step = 0; step < 5; step += 1) {
+      await tester.tap(within('field-slider-step-down'));
+      await tester.pumpAndSettle();
+    }
+    expect(AppInput.settings.value.fingersDecideAfter, 0);
+    expect(
+      find.descendant(of: bar, matching: find.text(AppText.strings.commonOff)),
+      findsOne,
+    );
+  });
+
   // 🗣️F-480 (유저 2026-10-26): 「왼쪽 UI크기 텍스트, 오른쪽에 고르는거. 이렇게
   // 다른탭도 통일」 · 「세로가 서로 어긋나있음」 — a bar's control stands in the
   // pickers' column, at their width.

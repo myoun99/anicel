@@ -43,7 +43,7 @@ void main() {
       (FlipHudAxis.row, false),
     ]) {
       final canvas = TestRecordingCanvas();
-      painterFor(axis).paint(canvas, FlipHudMetrics.sizeFor(axis));
+      painterFor(axis).paint(canvas, FlipHudMetrics.size);
       final rules = [
         for (final call in canvas.invocations)
           if (call.invocation.memberName == #drawLine)
@@ -65,8 +65,8 @@ void main() {
 
   testWidgets('the fade runs along the strip — across it, the middle stands '
       'whole from side to side', (tester) async {
-    for (final axis in FlipHudAxis.values) {
-      final size = FlipHudMetrics.sizeFor(axis);
+    for (final axis in [FlipHudAxis.frame, FlipHudAxis.row]) {
+      const size = FlipHudMetrics.size;
       final recorder = ui.PictureRecorder();
       painterFor(axis).paint(Canvas(recorder), size);
       final picture = recorder.endRecording();
@@ -83,14 +83,10 @@ void main() {
       int alphaAt(double x, double y) =>
           bytes!.getUint8((y.floor() * width + x.floor()) * 4 + 3);
 
-      // The strip is what stands right of the rail; where you stand is its
-      // middle, between two of its rules.
-      final strip = Rect.fromLTRB(
-        FlipHudMetrics.railWidth,
-        0,
-        size.width,
-        size.height,
-      );
+      // Where you stand is the strip's middle, between two of its rules.
+      final strip = axis == FlipHudAxis.frame
+          ? FlipHudMetrics.frameStrip
+          : FlipHudMetrics.rowStrip;
       final (side, middle) = axis == FlipHudAxis.frame
           ? (
               Offset(strip.center.dx, strip.top + 0.5),

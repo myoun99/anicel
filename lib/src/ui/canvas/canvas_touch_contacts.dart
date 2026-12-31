@@ -181,6 +181,19 @@ class CanvasTouchContacts {
     }
   }
 
+  /// The canvases whose fingers are decided
+  /// (`_CanvasViewportGestureLayerState._decideGroup`), each until its
+  /// gesture ends.
+  static final Set<Object> _decided = <Object>{};
+
+  static void noteDecided(Object canvas) => _decided.add(canvas);
+
+  static void noteEnded(Object canvas) => _decided.remove(canvas);
+
+  /// Whether a finger landing now is laid beside a gesture that is decided:
+  /// that gesture's modifier, and no finger of a shortcut's (F-769).
+  static bool get aGestureIsDecided => _decided.isNotEmpty;
+
   /// Views listen so a stroke already running on ANOTHER view can stand
   /// down the moment a second finger lands — the sibling never sees that
   /// pointer's own down event.
@@ -212,5 +225,6 @@ class CanvasTouchContacts {
   static void reset() {
     _pointers.clear();
     _appWide.clear();
+    _decided.clear();
   }
 }

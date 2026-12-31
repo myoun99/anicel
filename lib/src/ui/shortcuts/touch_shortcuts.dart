@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kTouchSlop;
 import 'package:flutter/widgets.dart';
 
+import '../canvas/canvas_touch_contacts.dart';
+
 /// The multi-finger touch gesture vocabulary (R11-⑨, user-picked: taps +
 /// holds). Every registry action can bind ONE of these in the Shortcuts
 /// dialog, exactly like a key binding.
@@ -109,6 +111,9 @@ class _TouchShortcutLayerState extends State<TouchShortcutLayer> {
   void _handleDown(PointerDownEvent event) {
     final landed = event.original ?? event;
     if (event.kind != PointerDeviceKind.touch || _over[landed] != null) {
+      return;
+    }
+    if (CanvasTouchContacts.aGestureIsDecided) {
       return;
     }
     if (_downPositions.isEmpty) {

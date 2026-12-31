@@ -332,6 +332,8 @@ void main() {
     'inputDragThreeFingers': (s) => s.inputDragThreeFingers,
     'inputExtraFinger': (s) => s.inputExtraFinger,
     'inputExtraFingerHelp': (s) => s.inputExtraFingerHelp,
+    'inputFingersDecideAfter': (s) => s.inputFingersDecideAfter,
+    'inputFingersDecideAfterHelp': (s) => s.inputFingersDecideAfterHelp,
     'inputStrokeFinger': (s) => s.inputStrokeFinger,
     'inputStrokeFingerHelp': (s) => s.inputStrokeFingerHelp,
     'inputCurveFingerStarts': (s) => s.inputCurveFingerStarts,

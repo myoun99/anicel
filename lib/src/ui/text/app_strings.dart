@@ -830,6 +830,8 @@ enum AppStrings {
   String get inputDragThreeFingers => _s('inputDragThreeFingers');
   String get inputExtraFinger => _s('inputExtraFinger');
   String get inputExtraFingerHelp => _s('inputExtraFingerHelp');
+  String get inputFingersDecideAfter => _s('inputFingersDecideAfter');
+  String get inputFingersDecideAfterHelp => _s('inputFingersDecideAfterHelp');
   String get inputStrokeFinger => _s('inputStrokeFinger');
   String get inputStrokeFingerHelp => _s('inputStrokeFingerHelp');
   String get inputCurveFingerStarts => _s('inputCurveFingerStarts');
@@ -3603,6 +3605,11 @@ enum AppStrings {
     'inputExtraFingerHelp':
         'A finger added DURING a gesture constrains it — snap '
         'zoom/rotation/size, fine frame steps.',
+    'inputFingersDecideAfter': 'Finger rest time',
+    'inputFingersDecideAfterHelp':
+        'Fingers resting this long without moving settle on what that '
+        'many fingers do; a finger added after is the modifier. Off: only a '
+        'move settles it.',
     'inputStrokeFinger': 'Finger stroke modifier',
     'inputStrokeFingerHelp':
         'A finger resting on the screen while you draw holds the stroke to '
@@ -5783,6 +5790,11 @@ enum AppStrings {
     'inputExtraFingerHelp':
         'ジェスチャーの途中で指を足すと動作が制限されます — ズーム・回転・'
         'サイズのスナップ、フレームの微送り。',
+    'inputFingersDecideAfter': '指の確定時間',
+    'inputFingersDecideAfterHelp':
+        '指を動かさずにこの時間置いておくと、その本数の動作に決まります。'
+        'そのあとに足した指はモディファイアです。オフ：動かしたときだけ'
+        '決まります。',
     'inputStrokeFinger': '指ストロークモディファイア',
     'inputStrokeFingerHelp':
         '描いている間、別の指を画面に置いているとストロークが最も近い '
@@ -9190,6 +9202,11 @@ enum AppStrings {
     'inputExtraFingerHelp':
         '제스처 도중에 손가락을 더하면 동작이 제한됩니다 — 줌·회전·크기 '
         '스냅, 프레임 미세 이동.',
+    'inputFingersDecideAfter': '손가락 확정 시간',
+    'inputFingersDecideAfterHelp':
+        '손가락을 움직이지 않고 이만큼 대고 있으면 그 손가락 수의 동작으로 '
+        '정해집니다. 그 뒤에 더한 손가락은 모디파이어입니다. 끔: 움직일 때만 '
+        '정해집니다.',
     'inputStrokeFinger': '손가락 스트로크 모디파이어',
     'inputStrokeFingerHelp':
         '그리는 동안 다른 손가락을 화면에 대고 있으면 획이 가장 가까운 45° '
@@ -12637,6 +12654,11 @@ enum AppStrings {
     'inputExtraFingerHelp':
         'Un doigt ajouté PENDANT un geste le contraint — zoom, rotation et '
         'taille par crans, avance image par image fine.',
+    'inputFingersDecideAfter': 'Temps de pose des doigts',
+    'inputFingersDecideAfterHelp':
+        'Des doigts posés sans bouger pendant ce temps fixent l’action de ce '
+        'nombre de doigts ; un doigt ajouté ensuite est le modificateur. '
+        'Non : seul un mouvement la fixe.',
     'inputStrokeFinger': 'Modificateur de trait au doigt',
     'inputStrokeFingerHelp':
         'Un doigt posé sur l’écran pendant le tracé bloque le trait sur le '
@@ -16295,6 +16317,9 @@ enum AppStrings {
     'inputDragThreeFingers': '三指拖动',
     'inputExtraFinger': '加指修饰键',
     'inputExtraFingerHelp': '手势进行中再加一根手指会约束它 — 缩放/旋转/画笔大小吸附，逐帧微调。',
+    'inputFingersDecideAfter': '手指确定时间',
+    'inputFingersDecideAfterHelp':
+        '手指不动停留这么久，就定为该手指数的操作；之后再加的手指是修饰键。关：只有移动才会确定。',
     'inputStrokeFinger': '手指笔画修饰键',
     'inputStrokeFingerHelp': '绘制时另一根手指按在屏幕上，笔画会锁定到最近的45°方向（与Shift相同）。',
     'inputCurveFingerStarts': '手指笔画的开头用曲线连接',
@@ -19592,6 +19617,9 @@ enum AppStrings {
     'inputDragThreeFingers': '三指拖曳',
     'inputExtraFinger': '加指輔助鍵',
     'inputExtraFingerHelp': '手勢進行中再加一根手指會限制它 — 縮放／旋轉／筆刷大小貼齊，逐格微調。',
+    'inputFingersDecideAfter': '手指確定時間',
+    'inputFingersDecideAfterHelp':
+        '手指不動停留這麼久，就定為該手指數的操作；之後再加的手指是輔助鍵。關：只有移動才會確定。',
     'inputStrokeFinger': '手指筆畫輔助鍵',
     'inputStrokeFingerHelp': '繪製時另一根手指按在螢幕上，筆畫會鎖定到最近的45°方向（與Shift相同）。',
     'inputCurveFingerStarts': '手指筆畫的開頭用曲線連接',

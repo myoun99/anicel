@@ -601,28 +601,23 @@ void main() {
           );
           expect(
             window.size,
-            FlipHudMetrics.sizeFor(axis, standing: xSheet),
-          );
-          expect(
-            window.size,
             xSheet
-                ? FlipHudMetrics.sizeFor(axis).flipped
-                : FlipHudMetrics.sizeFor(axis),
+                ? FlipHudMetrics.size.flipped
+                : FlipHudMetrics.size,
             reason: 'the sheet\'s window is the timeline\'s turned a quarter',
           );
-          if (sideways) {
-            expect(
-              window.bottom,
-              lessThanOrEqualTo(anchor.dy),
-              reason: 'a sideways flip rides ABOVE the hand',
-            );
-          } else {
-            expect(
-              window.left >= anchor.dx || window.right <= anchor.dx,
-              isTrue,
-              reason: 'a downward flip rides BESIDE the hand',
-            );
-          }
+          final stood =
+              window.topLeft + FlipHudMetrics.middleIn(standing: xSheet);
+          expect(
+            stood.dy + FlipHudMetrics.blockSlotWidth / 2,
+            lessThan(anchor.dy),
+            reason: 'where you stand is ABOVE a hand pushing sideways',
+          );
+          expect(
+            (stood.dx - anchor.dx).abs(),
+            greaterThan(FlipHudMetrics.blockSlotWidth),
+            reason: 'and BESIDE one pushing up or down',
+          );
 
           await finger.up();
           await tester.pump(FlipHudController.holdAfterRelease);

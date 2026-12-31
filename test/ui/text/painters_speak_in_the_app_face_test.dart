@@ -173,7 +173,7 @@ void main() {
       baseTextStyle: face,
     );
     final painted = _PaintedWidths();
-    painter.paint(painted, FlipHudMetrics.sizeFor(FlipHudAxis.frame));
+    painter.paint(painted, FlipHudMetrics.size);
     final name = _widthIn(face, 'Rail', 11.5, FontWeight.w600);
     expect(
       name,
