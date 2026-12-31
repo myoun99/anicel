@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -18,10 +20,13 @@ import 'package:anicel/src/services/editing/default_layer_helpers.dart'
     show linkedCopyCoveringCelFor;
 import 'package:anicel/src/services/editing/rows_being_linked.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_session_of_painted_rows.dart';
+import '../../helpers/opened_session.dart';
 import '../../helpers/pill_row_clipboard.dart';
+import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/reference_to.dart';
 
 /// What a cel holds: its layers, and the red of each picture, 0 for an
@@ -401,21 +406,15 @@ void main() {
     expect(ofTheMirror(), before);
   });
 
-  // 상담 2027-01-01: a write a row, the second gave the first one's cel its
-  // old layers back, and a save and an open let the picture of the other go.
-  test('🚨a trade between two rows of one cut linked with each other keeps '
-      'every layer of both cels, in both rows', () {
+  /// Two synced rows of one cut linked with each other — one bank of cels —
+  /// the first cel of [layers] and the second of one plain layer: the row
+  /// they ride copied and pasted linked beside itself.
+  ({EditorSessionManager s, List<LayerId> pair, List<FrameId> cels})
+  linkedMirrors() {
     final (:s, :row, other: _, :mirror, held: _) = rows();
-    LayerId ridingOn(LayerId base) => s.requireActiveCut.layers
-        .firstWhere((layer) => layer.attachedToLayerId == base)
-        .id;
-    FrameId celOf(int frame) => rowIn(s.requireActiveCut, mirror)
-        .baseFrameLinks[
-            rowIn(s.requireActiveCut, row).timeline[frame]!.frameId!]!;
-    Held heldIn(LayerId row, int frame) =>
-        heldBy(s, s.requireActiveCut, row, celOf(frame));
-
-    // The mirror's first cel holds the layers.
+    final base = rowIn(s.requireActiveCut, row).timeline;
+    final links = rowIn(s.requireActiveCut, mirror).baseFrameLinks;
+    // Its first cel holds the layers.
     sweep(s, row, from: 0, to: 0);
     drag(s, row, onto: mirror);
     s.rangeMove.endFrameRangeMoveDrag();
@@ -424,25 +423,87 @@ void main() {
     final before = rowsNow(s);
     copyRowsWithThePill(s);
     pasteLinkedWithThePill(s);
-    final copied = ridingOn(theNewRow(s, before));
-    final (first, second) = (heldIn(mirror, 0), heldIn(mirror, 2));
+    final copy = theNewRow(s, before);
+    return (
+      s: s,
+      pair: [
+        mirror,
+        s.requireActiveCut.layers
+            .singleWhere((layer) => layer.attachedToLayerId == copy)
+            .id,
+      ],
+      cels: [for (final at in [0, 2]) links[base[at]!.frameId!]!],
+    );
+  }
+
+  /// What each row of [pair] holds in each of [cels].
+  List<List<Held>> heldByEach(
+    EditorSessionManager s,
+    List<LayerId> pair,
+    List<FrameId> cels,
+  ) => [
+    for (final row in pair)
+      [for (final cel in cels) heldBy(s, s.requireActiveCut, row, cel)],
+  ];
+
+  /// The first row's first block onto the second row's second.
+  void tradeTheTwo(EditorSessionManager s, List<LayerId> pair) {
+    sweep(s, pair.first, from: 0, to: 0);
+    drag(s, pair.first, onto: pair.last, frames: 2);
+    s.rangeMove.endFrameRangeMoveDrag();
+  }
+
+  // 상담 2027-01-01: a write a row, the second gave the first one's cel its
+  // old layers back, and a save and an open let the picture of the other go.
+  test('🚨a trade between two rows of one cut linked with each other keeps '
+      'every layer of both cels, in both rows', () {
+    final (:s, :pair, :cels) = linkedMirrors();
+    final [[first, second], others] = heldByEach(s, pair, cels);
+    expect(others, [first, second], reason: '⛔premise: the one bank');
     expect(first.layers.isPlain, isFalse, reason: '⛔premise');
     expect(second.layers.isPlain, isTrue, reason: '⛔premise');
-    expect(heldIn(copied, 0), first, reason: '⛔premise: the one cel');
 
-    sweep(s, mirror, from: 0, to: 0);
-    drag(s, mirror, onto: copied, frames: 2);
-    s.rangeMove.endFrameRangeMoveDrag();
-    for (final shown in [mirror, copied]) {
-      expect(heldIn(shown, 0), second, reason: '$shown');
-      expect(heldIn(shown, 2), first, reason: '$shown');
-    }
+    tradeTheTwo(s, pair);
+    expect(heldByEach(s, pair, cels), [
+      for (final _ in pair) [second, first],
+    ]);
 
     s.historyManager.undo();
-    for (final shown in [mirror, copied]) {
-      expect(heldIn(shown, 0), first, reason: '$shown');
-      expect(heldIn(shown, 2), second, reason: '$shown');
-    }
+    expect(heldByEach(s, pair, cels), [
+      for (final _ in pair) [first, second],
+    ]);
+  });
+
+  test('🚨and a save after it, opened again, has every picture of both',
+      () async {
+    final (:s, :pair, :cels) = linkedMirrors();
+    final [[first, second], _] = heldByEach(s, pair, cels);
+    tradeTheTwo(s, pair);
+
+    final folder = Directory.systemTemp.createTempSync('anicel-traded');
+    deleteAfterSessionEnds(folder);
+    final path = '${folder.path.replaceAll('\\', '/')}/project.anicel';
+    await s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byAPerson);
+    final opened = await openedSession(path);
+    addTearDown(opened.dispose);
+    standUpTheCanvasOn(
+      opened,
+      keyOf(
+        opened,
+        opened.requireActiveCut,
+        pair.first,
+        PictureId.first(cels.first),
+      ),
+    );
+    expect(
+      [
+        for (final row in heldByEach(opened, pair, cels))
+          [for (final cel in row) cel.reds],
+      ],
+      [
+        for (final _ in pair) [second.reds, first.reds],
+      ],
+    );
   });
 
   // 상담 2027-01-01 (card inner-layers-are-proven-from-every-side): the hand
@@ -457,6 +518,7 @@ void main() {
     int stood(LayerId row, FrameId cel) => s.standingCelLayers.numberIn(
       rowIn(s.requireActiveCut, row).frameById(cel)!,
     );
+
     /// Pressed till it steps: the first press only walks to where the edit
     /// was made (I-41).
     void pressed({required bool undo}) {
