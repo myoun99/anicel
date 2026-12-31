@@ -1200,7 +1200,7 @@ fn what_a_rim_and_a_soft_edge_take() {
         .map(|_| {
             let (tell, told) = std::sync::mpsc::channel();
             let started = Instant::now();
-            blur.run_then(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (&whole, None), None, move |_, out| {
+            blur.run_then(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (&whole, None), (None, GivenUp::NEVER), move |_, out| {
                 let _ = tell.send(out.is_some());
             });
             assert!(told.recv().expect("told"), "the blur apart ran");
