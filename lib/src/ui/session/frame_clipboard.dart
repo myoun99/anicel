@@ -40,7 +40,6 @@ import '../../services/brush_frame_store.dart'
     show CopiedPicture, LaidOnItsCanvas;
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cel_picture_replace_command.dart';
-import '../../services/commands/update_layer_timeline_command.dart';
 import '../../services/editing/cut_duplicate_helpers.dart'
     show MirrorCopies, mirrorCopiesFor;
 import '../../services/project_lookup.dart'
@@ -2376,26 +2375,24 @@ class FrameClipboard implements BringsMedia {
   ];
 
   /// Gives the cels [landing] hangs pictures in the layers those are held
-  /// in ([rowWithLayersHung]).
+  /// in ([StandingCelLayers.hangingStepOf]).
   void _hangLayersOn(_PasteLanding landing) {
     final row = _project.rangeLayerById(landing.target.id);
     if (row == null) {
       return;
     }
     final carried = {for (final cel in landing.cels) cel.id: cel.layers};
-    final after = rowWithLayersHung(row, {
-      for (final MapEntry(key: cel, value: drawing)
-          in _picturesTakenOn(landing).entries)
-        cel: ?carried[drawing],
-    });
-    if (!identical(after, row)) {
-      _project.historyManager.execute(
-        UpdateLayerTimelineCommand(
-          repository: _project.repository,
-          before: row,
-          after: after,
-        ),
-      );
+    final step = _project.standingCelLayers.hangingStepOf(
+      _project.repository,
+      row,
+      {
+        for (final MapEntry(key: cel, value: drawing)
+            in _picturesTakenOn(landing).entries)
+          cel: ?carried[drawing],
+      },
+    );
+    if (step != null) {
+      _project.historyManager.execute(step);
     }
   }
 

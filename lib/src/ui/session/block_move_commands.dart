@@ -170,17 +170,15 @@ class BlockMoveCommands {
       }
     }
     for (final MapEntry(key: row, value: layers) in hung.entries) {
-      final before = cut.layers.byId(row);
-      if (before == null) {
-        continue;
-      }
-      final after = rowWithLayersHung(before, layers);
-      if (!identical(after, before)) {
-        yield UpdateLayerTimelineCommand(
-          repository: _project.repository,
-          before: before,
-          after: after,
+      if (cut.layers.byId(row) case final before?) {
+        final step = _project.standingCelLayers.hangingStepOf(
+          _project.repository,
+          before,
+          layers,
         );
+        if (step != null) {
+          yield step;
+        }
       }
     }
   }

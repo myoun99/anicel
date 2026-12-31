@@ -92,6 +92,21 @@ void main() {
     );
   });
 
+  // An undo of a write that leaves the hand's layer out puts the next stroke
+  // in another (상담 2027-01-01).
+  test('🚨a cel that stays is given other layers by the one step that keeps '
+      'where the hand stands in it', () {
+    expect(linesWriting('rowWithLayersHung('), {
+      // The law, and a cut read with a row so.
+      'lib/src/models/cel_pictures.dart': 2,
+      // The step.
+      'lib/src/ui/session/standing_cel_layers.dart': 1,
+      // Shown while a hand is on it, and written by nobody.
+      'lib/src/ui/session/cel_layer_verbs.dart': 1,
+      'lib/src/ui/timeline/timeline_drag_preview.dart': 1,
+    });
+  });
+
   test('🚨a session keeps one answer to which layer is stood on', () {
     expect(linesWriting('StandingCelLayers()'), {
       'lib/src/ui/editor_session_manager.dart': 1,

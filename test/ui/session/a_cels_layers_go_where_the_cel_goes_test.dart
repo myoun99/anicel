@@ -401,6 +401,48 @@ void main() {
     expect(ofTheMirror(), before);
   });
 
+  // 상담 2027-01-01 (card inner-layers-are-proven-from-every-side): the hand
+  // was left on the layer it fell to in the cel with fewer, and the next
+  // stroke went there.
+  test('🎯a trade and a paste undone stand the hand on the layer it stood on '
+      'before them, though the cel had it no more', () {
+    final (:s, :row, other: _, :mirror, held: _) = rows();
+    final cut = s.requireActiveCut;
+    final cel = rowIn(cut, row).timeline[0]!.frameId!;
+    final mirrors = rowIn(cut, mirror).baseFrameLinks[cel]!;
+    int stood(LayerId row, FrameId cel) => s.standingCelLayers.numberIn(
+      rowIn(s.requireActiveCut, row).frameById(cel)!,
+    );
+    s.celLayers.standOn(cel, 3);
+
+    sweep(s, row, from: 0, to: 0);
+    drag(s, row, onto: mirror);
+    s.rangeMove.endFrameRangeMoveDrag();
+    s.selectLayer(row);
+    s.selectFrameIndex(0);
+    expect(stood(row, cel), 1, reason: '⛔premise: it has no third');
+    s.undo();
+    expect(stood(row, cel), 3);
+    s.redo();
+    expect(stood(row, cel), 1);
+
+    s.celLayers.standOn(mirrors, 3);
+    s.selectLayer(row);
+    s.selectFrameIndex(4);
+    s.copyFrameAtCurrentFrame();
+    s.selectLayer(mirror);
+    s.selectFrameIndex(0);
+    s.pasteIndependentFrameAtCurrentFrame();
+    expect(
+      heldBy(s, s.requireActiveCut, mirror, mirrors).layers.isPlain,
+      isTrue,
+      reason: '⛔premise: pasted',
+    );
+    expect(stood(mirror, mirrors), 1);
+    s.undo();
+    expect(stood(mirror, mirrors), 3);
+  });
+
   test('🎯a trade with a synced row trades them all, and one undo trades '
       'them back', () {
     final (:s, :row, other: _, :mirror, :held) = rows();

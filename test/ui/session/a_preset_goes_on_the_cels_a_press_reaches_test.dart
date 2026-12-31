@@ -133,6 +133,54 @@ void main() {
     );
   });
 
+  test('a cel that had them all already is no part of the step: its undo '
+      'leaves the hand where it is there', () {
+    late LayerId row;
+    final s = sessionOf((s) => row = drawingRow(s, [2]));
+    s.selectLayer(row);
+    s.selectFrameIndex(0);
+    putOn(s);
+    final full = celAt(s, row, 0)!;
+    s.celLayers.standOn(full.id, 1);
+    sweep(s, row, from: 0, to: 2);
+    putOn(s);
+    expect(held(s, row, 2), drawn, reason: '⛔premise: the other took them');
+    s.celLayers.standOn(full.id, 3);
+    s.undo();
+    expect(held(s, row, 2), ['#1'], reason: '⛔premise: undone');
+    expect(s.standingCelLayers.numberIn(celAt(s, row, 0)!), 3);
+  });
+
+  test('a redo stands the hand on the layer of the name it came by, as the '
+      'press did', () {
+    late LayerId row;
+    final s = sessionOf((s) => row = drawingRow(s, [2]));
+    s.selectLayer(row);
+    for (final blank in [false, true]) {
+      s.selectFrameIndex(0);
+      final other = celAt(s, row, 0)!;
+      if (other.layers.isPlain) {
+        s.celLayers.rename((row: row, cel: other.id, at: const [0]), 'paint');
+      }
+      s.celLayers.standOn(other.id, 1);
+      final at = blank ? 6 : 9;
+      if (blank) {
+        s.selectFrameIndex(at);
+        s.createDrawingAtCurrentFrame();
+      }
+      s.selectFrameIndex(at);
+      putOn(s);
+      final stood = s.standingCelLayers.numberIn(celAt(s, row, at)!);
+      s.undo();
+      s.redo();
+      expect(
+        s.standingCelLayers.numberIn(celAt(s, row, at)!),
+        stood,
+        reason: 'on a cel made before: $blank',
+      );
+    }
+  });
+
   test('🎯over a band every cel of every row it covers takes them, and every '
       'gap in it a cel of them — one undo step of it all', () {
     late LayerId low;

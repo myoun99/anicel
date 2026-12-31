@@ -4,13 +4,13 @@ import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_layers.dart';
 import '../../models/cel_layers_edited.dart';
+import '../../models/cel_pictures.dart' show rowWithLayersHung;
 import '../../models/cut.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../services/import/raster_cel_import.dart' show bakeCelSurface;
-import '../../services/commands/update_layer_timeline_command.dart';
 import '../../services/project_lookup.dart' show requireLayerAnywhere;
 import '../timeline/timeline_cell_exposure_state.dart' show timelineOwnCelAt;
 import '../timeline/timeline_drag_preview.dart';
@@ -30,8 +30,8 @@ typedef MergedDown = ({CelLayers layers, CelLayers pair, int number});
 /// out, put in order and in folders, laid and named.
 ///
 /// Each is one undo step, and the cel's wherever it is shown — a linked
-/// cut's too, by the funnel every change of a row's cels goes through
-/// ([UpdateLayerTimelineCommand]).
+/// cut's too, by the one step that hangs other layers in a cel
+/// ([StandingCelLayers.hangingStepOf]).
 class CelLayerVerbs {
   CelLayerVerbs({
     required ProjectAccess project,
@@ -197,7 +197,9 @@ class CelLayerVerbs {
     final cel = row.frameById(held.cel);
     if (cel != null) {
       _dragPreview.value = LaneEditPreview.row(
-        row: _rowHolding(row, {held.cel: _laidIn(cel.layers, held, laid)}),
+        row: rowWithLayersHung(row, {
+          held.cel: _laidIn(cel.layers, held, laid),
+        }),
       );
     }
   }
@@ -265,17 +267,6 @@ class CelLayerVerbs {
   BrushFrameKey _keyOf(Cut cut, CelNodeHeld held, int number) => _project
       .brushFrameKeyForCut(cut, held.row, PictureId.at(held.cel, number));
 
-  static Layer _rowHolding(Layer row, Map<FrameId, CelLayers> layers) =>
-      row.copyWith(
-        frames: [
-          for (final frame in row.frames)
-            if (layers.containsKey(frame.id))
-              frame.copyWith(layers: layers[frame.id])
-            else
-              frame,
-        ],
-      );
-
   Layer _rowOf(LayerId row) =>
       requireLayerAnywhere(_project.repository.requireProject(), row);
 
@@ -325,7 +316,7 @@ class CelLayerVerbs {
 
   /// [row]'s cels holding what [layers] gives each, one undo step of them
   /// all — whether anything changed — and the hand where [handedOn] leaves
-  /// it in them ([StandingCelLayers.stepOf]). Nobody is told: a caller that
+  /// it in them ([StandingCelLayers.hangingStepOf]). Nobody is told: a caller that
   /// writes several rows says so once.
   bool writeRow(
     LayerId row,
@@ -333,28 +324,18 @@ class CelLayerVerbs {
     String description, {
     Map<FrameId, int?> handedOn = const {},
   }) {
-    final before = _rowOf(row);
-    final changed = {
-      for (final MapEntry(key: cel, value: now) in layers.entries)
-        if (before.frameById(cel) case final held? when held.layers != now)
-          cel: now,
-    };
-    if (changed.isEmpty) {
+    final step = _project.standingCelLayers.hangingStepOf(
+      _project.repository,
+      _rowOf(row),
+      layers,
+      handedOn: handedOn,
+    );
+    if (step == null) {
       return false;
     }
     _project.historyManager.runAsOneStep(
       description,
-      () => _project.historyManager
-        ..execute(
-          _project.standingCelLayers.stepOf(changed.keys, handedOn: handedOn),
-        )
-        ..execute(
-          UpdateLayerTimelineCommand(
-            repository: _project.repository,
-            before: before,
-            after: _rowHolding(before, changed),
-          ),
-        ),
+      () => _project.historyManager.execute(step),
     );
     return true;
   }
