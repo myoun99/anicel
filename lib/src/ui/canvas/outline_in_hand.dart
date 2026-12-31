@@ -14,24 +14,23 @@ import 'canvas_viewport_offset.dart';
 /// lasso's grown by the points it has come by ([OutlineGrowing]).
 @immutable
 final class OutlineInHand {
-  const OutlineInHand._(this._line, this._length, this._back, this._strip);
+  const OutlineInHand._(this._strip, this._length, this._back);
 
   /// [shape] cut at [wall] — null where nothing of it is left inside.
   static OutlineInHand? of(CanvasSelectionShape shape, Rect wall) {
     final cut = shape.clippedTo(wall)?.points;
     return cut == null
         ? null
-        : OutlineInHand._(cut, cut.length, const [], AntsStrip());
+        : OutlineInHand._(AntsStrip(cut), cut.length, const []);
   }
 
-  /// The points it goes through from where it began: the first [_length]
-  /// of [_line], which may have grown since, and [_back] to there.
-  final List<CanvasPoint> _line;
+  /// The line it goes along, laid: its first [_length] points, for it may
+  /// have grown since, and [_back] to where it began.
+  final AntsStrip _strip;
   final int _length;
   final List<CanvasPoint> _back;
 
-  /// [_line], laid.
-  final AntsStrip _strip;
+  List<CanvasPoint> get _line => _strip.line;
 
   /// Its corners, in order.
   List<CanvasPoint> get points => [..._line.take(_length), ..._back];
@@ -44,7 +43,6 @@ final class OutlineInHand {
     double width = 1,
   }) => _strip.paint(
     canvas,
-    line: _line,
     length: _length,
     on: [
       for (final point in _back) view.canvasToViewportOffset(point),
@@ -90,7 +88,7 @@ final class OutlineGrowing {
   final Rect wall;
 
   final OutlineAtAWall _cut;
-  final AntsStrip _strip = AntsStrip();
+  late final AntsStrip _strip = AntsStrip(_cut.kept);
 
   /// How many of the trail's points have been taken in.
   int _taken = 0;
@@ -101,10 +99,9 @@ final class OutlineGrowing {
     for (; _taken < trail.length; _taken += 1) {
       _cut.add(carry.apply(trail[_taken]));
     }
-    final line = _cut.kept;
     final back = _cut.wayBack();
     return back == null
         ? null
-        : OutlineInHand._(line, line.length, back, _strip);
+        : OutlineInHand._(_strip, _cut.kept.length, back);
   }
 }

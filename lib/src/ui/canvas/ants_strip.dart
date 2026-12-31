@@ -39,6 +39,8 @@ import 'repeated_tile.dart';
 /// ⚠️The dashes are where [DashPattern.spansAlong] puts them, but for the
 /// piece of one before the line's start, which the tile shows.
 final class AntsStrip {
+  AntsStrip(this.line);
+
   static const int _piece = 128;
 
   static final _tile = RepeatedTile(_drawTile);
@@ -47,23 +49,24 @@ final class AntsStrip {
   @visibleForTesting
   static int debugLaid = 0;
 
+  /// The line, which may have grown since it was laid.
+  final List<CanvasPoint> line;
+
   final List<ui.Vertices> _whole = [];
 
   /// How far along the pattern each piece of [_whole] starts, and the one
   /// after them.
   final List<double> _from = [0];
 
-  /// What [_whole] was laid of: the line, as this view shows it, so wide.
-  List<CanvasPoint>? _line;
+  /// What [_whole] was laid for: the line as this view shows it, so wide.
   CanvasViewport? _view;
   double _width = 1;
 
-  /// Draws the first [length] points of [line] and [on], the way on from
+  /// Draws the first [length] points of the line and [on], the way on from
   /// them, as [view] shows them — [phase] along the march. [closed] where
   /// [on] ends at the line's first point.
   void paint(
     ui.Canvas canvas, {
-    required List<CanvasPoint> line,
     required int length,
     required List<ui.Offset> on,
     required bool closed,
@@ -71,9 +74,8 @@ final class AntsStrip {
     required double phase,
     double width = 1,
   }) {
-    if (!identical(line, _line) || view != _view || width != _width) {
+    if (view != _view || width != _width) {
       _letGo();
-      _line = line;
       _view = view;
       _width = width;
     }
@@ -84,7 +86,9 @@ final class AntsStrip {
           for (var i = first; i <= first + _piece; i += 1)
             view.canvasToViewportOffset(line[i]),
         ],
-        before: first == 0 ? null : view.canvasToViewportOffset(line[first - 1]),
+        before: first == 0
+            ? null
+            : view.canvasToViewportOffset(line[first - 1]),
         beyond: view.canvasToViewportOffset(line[first + _piece + 1]),
         from: _from.last,
         width: width,

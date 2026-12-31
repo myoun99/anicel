@@ -115,6 +115,21 @@ void main() {
     }
   });
 
+  test('🚨and it is joined so at every turn, wherever the strip\'s pieces '
+      'meet', () async {
+    // Teeth ten high with a turn at every point: cut into pieces at other
+    // points once one more stands on the first tooth's side.
+    final teeth = [
+      for (var i = 0; i < 300; i += 1)
+        p(10.0 + i, i.isEven ? 30.5 : 40.5),
+    ];
+    final oneMore = [teeth.first, p(10.5, 35.5), ...teeth.skip(1)];
+    expect(
+      await drawn(ants(trails: [teeth])),
+      await drawn(ants(trails: [oneMore])),
+    );
+  });
+
   test('copies that overlap have one outline between them', () async {
     OutlineInHand box(double left) => OutlineInHand.of(
       CanvasSelectionShape([

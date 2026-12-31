@@ -578,9 +578,8 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
         if (trail.isEmpty) {
           continue;
         }
-        AntsStrip().paint(
+        AntsStrip(trail).paint(
           canvas,
-          line: trail,
           length: trail.length,
           on: [?bandEndOf(i)],
           closed: false,
