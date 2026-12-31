@@ -14,7 +14,8 @@ import '../../services/commands/move_cel_pictures_command.dart';
 import '../../services/commands/rekey_brush_frames_command.dart';
 import '../../services/commands/update_layer_timeline_command.dart';
 import '../../services/commands/link_mirror.dart' show linkMirrorTargets;
-import '../../services/project_lookup.dart' show cutHoldingTheWriteOf, requireCut;
+import '../../services/project_lookup.dart'
+    show cutHoldingTheWriteOf, requireCut;
 import 'session_roles.dart';
 import 'pixel_editing.dart';
 import 'render_caches.dart';
