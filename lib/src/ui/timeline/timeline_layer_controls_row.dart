@@ -855,15 +855,7 @@ class TimelineLayerControlsRow extends StatefulWidget {
     bigRow: slots._keep(
       _Slot.bigRow,
       big,
-      layerRailBigRowCell(
-        name: '$keyPrefix-big-row-${layer.id}',
-        axis: axis,
-        big: big,
-        onPressed: switch (onToggleBigRow) {
-          final onToggle? => () => onToggle(layerIdNow(context, layer.id)),
-          null => null,
-        },
-      ),
+      _bigRowCell(context),
     ),
     laneToggle: slots._keep(
       _Slot.laneToggle,
@@ -879,18 +871,7 @@ class TimelineLayerControlsRow extends StatefulWidget {
         isSyncedAttachedLayer(layer),
         onToggleAttachSynced == null,
       ),
-      layerRailTimesheetCell(
-        keyPrefix: keyPrefix,
-        layer: layer,
-        onToggle: onToggleLayerTimesheet,
-        attachArrow: switch (attachArrowPlacement) {
-          final placement? => (
-            placement: placement,
-            onToggleSynced: onToggleAttachSynced,
-          ),
-          null => null,
-        },
-      ),
+      _timesheetCell(),
     ),
     // A big row's label stands the whole row instead ([_labelDownTheRow]),
     // and one on two lines. One as tall as its picture writes its name out
@@ -910,6 +891,29 @@ class TimelineLayerControlsRow extends StatefulWidget {
       ),
       _typeButton(context),
     ),
+  );
+
+  Widget? _bigRowCell(BuildContext context) => layerRailBigRowCell(
+    name: '$keyPrefix-big-row-${layer.id}',
+    axis: axis,
+    big: big,
+    onPressed: switch (onToggleBigRow) {
+      final onToggle? => () => onToggle(layerIdNow(context, layer.id)),
+      null => null,
+    },
+  );
+
+  Widget? _timesheetCell() => layerRailTimesheetCell(
+    keyPrefix: keyPrefix,
+    layer: layer,
+    onToggle: onToggleLayerTimesheet,
+    attachArrow: switch (attachArrowPlacement) {
+      final placement? => (
+        placement: placement,
+        onToggleSynced: onToggleAttachSynced,
+      ),
+      null => null,
+    },
   );
 
   /// The sheet keeps no section slot — its band is the strip above the
