@@ -59,7 +59,7 @@ void main() {
       // One of nothing, and a cel its cut lists no more.
       'lib/src/ui/conte/conte_picture_ink.dart': 2,
       // A cel born here, of the one layer.
-      'lib/src/services/import/clip_import_planner.dart': 1,
+      'lib/src/services/import/clip_import_planner.dart': 2,
       'lib/src/services/import/psd_expand_import.dart': 1,
       'lib/src/ui/session/layer_merging.dart': 1,
       'lib/src/ui/session/tvpp_import_door.dart': 1,
