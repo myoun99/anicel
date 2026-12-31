@@ -39,7 +39,7 @@ const LANES: usize = GRID * GRID;
 /// mix.wgsl's MIX_NONE: a point out of its circle, or on no tile of the cel.
 const NONE: u32 = u32::MAX;
 /// mix.wgsl's head, step and book words.
-const HEAD_WORDS: usize = 4;
+const HEAD_WORDS: usize = 5;
 const STEP_WORDS: usize = 10 + LANES;
 const BOOK_LOG: usize = 8;
 
@@ -118,6 +118,8 @@ pub(crate) struct Mixes {
 #[derive(Default)]
 pub(crate) struct Mixing {
     steps: Vec<Step>,
+    /// How many of them stay: the rest are shown ahead ([`Mixing::hand`]).
+    kept: usize,
     ground: Vec<(i32, i32)>,
     book: Book,
 }
@@ -126,7 +128,11 @@ impl Mixing {
     /// Hands `steps`, `first` the first's place in the stroke's chain — the
     /// next after those already run —, to be run with the next pile; gives
     /// the ground tiles they read ([`ground_of`]).
-    pub(crate) fn hand(&mut self, steps: &[Step], first: u32) -> Option<&[(i32, i32)]> {
+    ///
+    /// Those from `kept` on are the steps of dabs shown ahead
+    /// (`super::Ahead`): they lay their colours on what the ones before left,
+    /// and the chain goes on from the last that stays, as if none had run.
+    pub(crate) fn hand(&mut self, steps: &[Step], first: u32, kept: usize) -> Option<&[(i32, i32)]> {
         if first != self.book.steps {
             return fail(format!(
                 "mixing steps from {first}, where the stroke has run {}",
@@ -134,6 +140,7 @@ impl Mixing {
             ));
         }
         self.steps = steps.to_vec();
+        self.kept = kept.min(steps.len());
         self.ground = ground_of(steps);
         Some(&self.ground)
     }
@@ -269,9 +276,8 @@ impl Mixes {
             return Some(());
         }
         let (copied, at) = ground_copied(engine, &ground, &tiles)?;
-        let words = planned(&steps, first, &at, records);
-        let book_steps = first as usize + steps.len();
-        let book = mixing.book.grow(engine, book_steps);
+        let words = planned(&steps, (first, mixing.kept), &at, records);
+        let book = mixing.book.grow(engine, first as usize + steps.len());
         let mix_plan = words_buffer(engine, "mix plan", &words, wgpu::BufferUsages::STORAGE);
         // The pile's plan where it has one; one word else, which nothing
         // reads: no record names a step.
@@ -285,7 +291,7 @@ impl Mixes {
         };
         let bound = whole(&[(0, &mix_plan), (1, dab_plan), (2, &copied), (3, book)]);
         encode(engine, &[Encoded { pipeline: &self.pipeline, bound, groups: (1, 1, 1) }]);
-        mixing.book.steps = book_steps as u32;
+        mixing.book.steps = first + mixing.kept as u32;
         Some(())
     }
 }
@@ -324,16 +330,17 @@ fn ground_copied(
 }
 
 /// mix.wgsl's plan of `steps`, the first of them `first` in the stroke's
-/// chain, their points on the ground tiles `at`, and the `records` they
-/// colour.
+/// chain and `kept` of them its own, their points on the ground tiles `at`,
+/// and the `records` they colour.
 fn planned(
     steps: &[Step],
-    first: u32,
+    (first, kept): (u32, usize),
     at: &HashMap<(i32, i32), u32>,
     records: &[(u32, u32)],
 ) -> Vec<u32> {
     let records_at = HEAD_WORDS + steps.len() * STEP_WORDS;
-    let mut words = vec![steps.len() as u32, first, records_at as u32, records.len() as u32];
+    let mut words =
+        vec![steps.len() as u32, first, records_at as u32, records.len() as u32, kept as u32];
     for step in steps {
         let [red, green, blue, alpha] = step.colour.map(u32::from);
         let points = points_of(step);

@@ -463,6 +463,7 @@ class _BrushEditPress {
         _state._stroke.drawTo(locked);
       }
     }
+    _state._stroke.finishTheCurve();
     // The whole line is down now, and it is laid again where its 後補正
     // smooths it (F-418-Q7) or its 抜き takes its end out
     // (brush-in-and-out-Q2) — before the commit reads the tiles.

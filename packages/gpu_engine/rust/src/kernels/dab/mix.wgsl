@@ -36,7 +36,8 @@ const MIX_HEAD_STEPS: u32 = 0u;
 const MIX_HEAD_FIRST: u32 = 1u;
 const MIX_HEAD_RECORDS: u32 = 2u;
 const MIX_HEAD_RECORD_COUNT: u32 = 3u;
-const MIX_HEAD_WORDS: u32 = 4u;
+const MIX_HEAD_KEPT: u32 = 4u;
+const MIX_HEAD_WORDS: u32 = 5u;
 
 // A step: the drawing colour's three bytes, red lowest, and its alpha; the
 // reservoir's refill toward it and the share of it laid on top (a loaded
@@ -182,14 +183,16 @@ fn mix_steps(@builtin(local_invocation_index) lane: u32) {
         | mix_byte(deposit.y) << 8u
         | mix_byte(deposit.z);
     }
+    // The reservoir as the last step that stays left it: one shown ahead
+    // moves none of it (mix.rs `Mixing::hand`).
+    if (lane == 0u && step + 1u == mix_plan[MIX_HEAD_KEPT]) {
+      mix_book[0] = bitcast<u32>(paint.x);
+      mix_book[1] = bitcast<u32>(paint.y);
+      mix_book[2] = bitcast<u32>(paint.z);
+      mix_book[MIX_BOOK_SEEDED] = select(0u, 1u, seeded);
+      mix_book[MIX_BOOK_HELD] = bitcast<u32>(held);
+    }
     workgroupBarrier();
-  }
-  if (lane == 0u) {
-    mix_book[0] = bitcast<u32>(paint.x);
-    mix_book[1] = bitcast<u32>(paint.y);
-    mix_book[2] = bitcast<u32>(paint.z);
-    mix_book[MIX_BOOK_SEEDED] = select(0u, 1u, seeded);
-    mix_book[MIX_BOOK_HELD] = bitcast<u32>(held);
   }
   storageBarrier();
   let records = mix_plan[MIX_HEAD_RECORDS];

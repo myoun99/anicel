@@ -6,6 +6,7 @@ import '../models/brush_shape.dart';
 import '../models/canvas_point.dart';
 import 'brush_dab_share.dart';
 import 'input/pen_readings.dart';
+import 'takes_back.dart';
 
 /// Lightweight Brush T2 dab spacing/interpolation.
 ///
@@ -126,6 +127,18 @@ class BrushDabWalk {
 
   /// The next reading opens a line of its own.
   void restart() => _last = null;
+
+  /// ⚠️Once a reading has come: [_reading] is none before.
+  TakesBack mark() {
+    final (last, ratio) = (_last, _spacingRatio);
+    final (reading, since) = (_reading, _since);
+    return () {
+      _last = last;
+      _spacingRatio = ratio;
+      _reading = reading;
+      _since = since;
+    };
+  }
 
   /// The dabs from the reading before to [reading], numbered from
   /// [firstSequence] — none where it lies short of the next.

@@ -112,16 +112,22 @@ final class StrokeOnACel {
     }
   }
 
-  /// Lays [dabs] as the stroke's next, and shows them.
-  void lay(List<BrushDab> dabs) {
+  /// Lays [dabs] as the stroke's next, and shows them — and [ahead] over
+  /// them till the next, no part of the stroke
+  /// ([BrushLiveStrokeRasterizer.blendFrom]).
+  void lay(List<BrushDab> dabs, {List<BrushDab> ahead = const []}) {
     final rasterizer = _rasterizer;
-    if (dabs.isEmpty || rasterizer == null) {
+    if (rasterizer == null) {
       return;
     }
     final overlay = overlayNow();
     final from = overlay.dabs.length;
     overlay.dabs.addAll(dabs);
-    final region = rasterizer.blendFrom(overlay.dabs, from: from);
+    final region = rasterizer.blendFrom(
+      overlay.dabs,
+      from: from,
+      ahead: ahead,
+    );
     if (region != null) {
       overlay.updateRegion(source: rasterizer, region: region);
     }

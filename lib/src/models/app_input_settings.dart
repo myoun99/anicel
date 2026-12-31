@@ -35,7 +35,7 @@ class AppInputSettings {
   const AppInputSettings({
     this.tabletService = TabletService.standard,
     this.pressureCurve = BrushPressureCurve.linear,
-    this.curvesFastStrokes = false,
+    this.curvesFastStrokes = true,
     this.curvesFingerStarts,
     this.penByItsReports = false,
     this.canvasRightClick = const CanvasPointerMapping(
@@ -310,12 +310,13 @@ class AppInputSettings {
   /// ↩️It was one exponent — output = input^gamma — on a soft↔hard bar.
   final BrushPressureCurve pressureCurve;
 
-  /// Whether a stroke's line is curved the way the hand turns where its
-  /// points stand far apart (`StrokeBends`), read as each stroke begins.
+  /// Whether a stroke's line is curved through the pen's points as Clip
+  /// Studio curves it (`StrokeCurve`) or goes straight from each to the next,
+  /// read as each stroke begins.
   ///
-  /// 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」, 「기본끔」 — chosen by
-  /// drawing with it and without, off a switch in the debug window that the
-  /// next launch forgot.
+  /// 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」. On as it comes —
+  /// F-749-Q2 (유저 2026-12-31): 「처음부터 켜두자」, shown the same points
+  /// drawn here and in Clip Studio. ↩️「기본끔」 till then.
   ///
   /// ⛔NOT the stabilizer: that one steadies a hand that trembles, a brush's
   /// own (`BrushCorrection`); this moves no point the pen gave.
@@ -530,7 +531,7 @@ class AppInputSettings {
     pressureCurve: json['pressureCurve'] == null
         ? BrushPressureCurve.linear
         : BrushPressureCurve.fromJson(json['pressureCurve']),
-    curvesFastStrokes: json['curvesFastStrokes'] as bool? ?? false,
+    curvesFastStrokes: json['curvesFastStrokes'] as bool? ?? true,
     curvesFingerStarts: json['curvesFingerStarts'] as bool?,
     penByItsReports: json['penByItsReports'] as bool? ?? false,
     canvasRightClick: CanvasPointerMapping.fromJson(

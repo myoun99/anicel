@@ -6,6 +6,7 @@ import '../models/brush_tip_rotation_mode.dart';
 import '../models/canvas_point.dart';
 import '../models/brush_edit_canvas_input_settings.dart';
 import 'brush_tip_turns.dart';
+import 'takes_back.dart';
 
 /// Applies placement-time stroke dynamics — scatter, the tip's 向き (a fixed
 /// angle, the stroke's direction or the pen's, plus its random turn), and
@@ -41,6 +42,9 @@ class BrushStrokeDynamics {
 
   /// One stroke's turns, so they start over with the stroke.
   final BrushTipTurns? _tipTurns;
+
+  /// Its turns'; its dice are the stroke's to take back.
+  TakesBack? mark() => _tipTurns?.mark();
 
   /// Whether any dynamic is active for [settings]; when false the input
   /// dabs pass through untouched.

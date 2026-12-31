@@ -20,6 +20,11 @@ abstract interface class StrokeGoesOn {
   /// Its line goes on to [to].
   void goesTo(PenPoint to);
 
+  /// Its line is shown to [to] meanwhile, whichever way it goes there
+  /// ([BrushStrokeDabs.ahead]) — or, where [to] is null, stands where it is:
+  /// asked again before each step.
+  void looksAhead(PenPoint? to);
+
   /// Whether another cel has dabs not laid yet: the stroke's next step is
   /// asked for them too.
   bool get waits;

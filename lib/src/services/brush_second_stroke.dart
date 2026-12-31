@@ -6,6 +6,7 @@ import '../models/brush_shape.dart';
 import '../models/brush_tip_mask.dart';
 import 'brush_dab_interpolator.dart';
 import 'brush_stroke_dynamics.dart';
+import 'takes_back.dart';
 
 /// 🚨★★★THE SECOND TIP IS A SECOND STROKE (board
 /// an-imported-pencil-drops-its-second-brush Q3 b, 유저 2026-10-25 「두 번째
@@ -77,6 +78,19 @@ class BrushSecondStroke {
 
   /// The second tip's dab before the next, which that one grows from.
   BrushDab? _previous;
+
+  /// Its walk's and its turns'; its dice are the stroke's to take back.
+  TakesBack mark() {
+    final previous = _previous;
+    // No dab, no reading yet.
+    final walk = previous == null ? _walk.restart : _walk.mark();
+    final dynamics = _dynamics.mark();
+    return () {
+      _previous = previous;
+      walk();
+      dynamics?.call();
+    };
+  }
 
   /// The second tip's dabs along [path], numbered from [firstSequence] — a
   /// segment's worth at a time, the walk carried over from the last.

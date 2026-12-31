@@ -2125,6 +2125,7 @@ typedef GpuMixing = ({
   GpuComposite composite,
   GpuPool pool,
   List<GpuMixStep> steps,
+  int kept,
   int first,
   List<GpuTile?> Function(List<({int column, int row})> ground) under,
 });
@@ -2593,8 +2594,14 @@ class GpuStroke {
   /// their order, the stroke's reservoir carried from the pile before —
   /// and each dab that names a step ([GpuDab.mixStep]) lays the colour
   /// that step resolved ([mixed] reads them back).
+  ///
+  /// The first [kept] of [dabs] stay — all, where none says —, and of
+  /// [mixing]'s steps the first [GpuMixing.kept]: the rest are shown till the
+  /// next pile, which takes them back whatever it lays, none too
+  /// (rust/src/kernels/dab/mod.rs, `Ahead`).
   void pile(
     List<GpuDab> dabs, {
+    int? kept,
     GpuDabTexture? paper,
     double paperScale = 1,
     int paperMode = 0,
@@ -2611,6 +2618,7 @@ class GpuStroke {
       _engine._engine,
       _specsOf(arena, dabs),
       dabs.length,
+      kept ?? dabs.length,
       paper?._texture ?? nullptr,
       paperScale,
       paperMode,
@@ -2619,6 +2627,7 @@ class GpuStroke {
       secondDensity,
       ground?.steps ?? nullptr,
       mixing?.steps.length ?? 0,
+      mixing?.kept ?? 0,
       mixing?.first ?? 0,
       composite == null ? nullptr : _engine._its(composite)._composite,
       pool == null ? nullptr : _engine._its(pool)._pool,
@@ -2681,12 +2690,14 @@ class GpuStroke {
   /// work to the engine's thread, waiting for none of it
   /// (rust/src/kernels/dab/abi.rs, `gpu_engine_stroke_rub`, has why): a rub
   /// that fails is told by what reads the stroke next — [landBlur],
-  /// [landBlurOnItsWay].
+  /// [landBlurOnItsWay]. The first [kept] of [rubs] stay, as of a [pile]'s
+  /// dabs.
   void rub(
     GpuBlurs blurs,
     GpuComposite composite,
     GpuPool pool,
     List<GpuRub> rubs, {
+    int? kept,
     required List<GpuTile?> Function(List<({int column, int row})> read)
     under,
     GpuDabTexture? paper,
@@ -2720,6 +2731,7 @@ class GpuStroke {
       specs,
       radii,
       rubs.length,
+      kept ?? rubs.length,
       paper?._texture ?? nullptr,
       paperScale,
       paperMode,

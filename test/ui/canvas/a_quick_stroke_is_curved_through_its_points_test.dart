@@ -1,0 +1,82 @@
+import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
+
+import '../../helpers/a_pen_on_the_canvas.dart';
+
+/// F-749 (유저 2026-12-25 · 12-31): a pen's line curved through its points as
+/// Clip Studio curves it, where the settings say so — and it ends where the
+/// pen is, curved or not.
+void main() {
+  setUp(CanvasTouchContacts.reset);
+  tearDown(() {
+    CanvasTouchContacts.reset();
+    AppInput.settings.value = AppInputSettings.testCorpusBaseline;
+  });
+
+  const middle = Offset(100, 100);
+  const radius = 80.0;
+
+  /// A quick circle: a point every 20°, 28 px apart.
+  final hand = [
+    for (var i = 0; i < 14; i += 1)
+      middle + Offset.fromDirection(i * 20 * math.pi / 180, radius),
+  ];
+
+  Future<List<BrushDab>> draw(
+    WidgetTester tester, {
+    required bool curved,
+  }) async {
+    AppInput.settings.value = AppInput.settings.value.copyWith(
+      curvesFastStrokes: curved,
+    );
+    final drawn = await drawWithPen(
+      tester,
+      hand,
+      stabilization: null,
+      canvas: const CanvasSize(width: 200, height: 200),
+    );
+    return drawn.committed;
+  }
+
+  /// How round the dabs from the first piece's middle to the last's lie: the
+  /// farthest from the middle less the nearest.
+  double wobble(List<BrushDab> dabs) {
+    final reach = [
+      for (final dab in dabs)
+        if (Offset(dab.center.x, dab.center.y) - middle case final off
+            when (off.direction * 180 / math.pi + 360) % 360 > 10 &&
+                (off.direction * 180 / math.pi + 360) % 360 < 250)
+          off.distance,
+    ];
+    return reach.reduce(math.max) - reach.reduce(math.min);
+  }
+
+  testWidgets('a quick circle is a polygon straight and round curved', (
+    tester,
+  ) async {
+    expect(
+      wobble(await draw(tester, curved: false)),
+      greaterThan(1),
+      reason: '⛔premise',
+    );
+    expect(wobble(await draw(tester, curved: true)), lessThan(0.05));
+  });
+
+  testWidgets('and it lands to where the pen lifted, curved or not', (
+    tester,
+  ) async {
+    for (final curved in [false, true]) {
+      final last = (await draw(tester, curved: curved)).last.center;
+      expect(
+        (Offset(last.x, last.y) - hand.last).distance,
+        lessThan(1),
+        reason: 'curved: $curved',
+      );
+    }
+  });
+}
