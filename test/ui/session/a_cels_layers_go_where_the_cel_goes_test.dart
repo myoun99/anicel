@@ -32,6 +32,10 @@ typedef Held = ({CelLayers layers, String reds});
 /// the cel goes: every picture of it, and which layers they are, their
 /// order, their names and how each is laid.
 void main() {
+  // A cel of several layers copied is made one picture on the engine, whose
+  // faces come out of the bundle.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   /// Three made, the second deleted: the first, and the third in a folder.
   final layers = CelLayers(
     nodes: [
