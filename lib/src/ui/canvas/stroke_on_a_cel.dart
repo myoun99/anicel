@@ -286,6 +286,24 @@ final class StrokeOnACel {
     overlay.reset();
   }
 
+  /// Lands [tiles], the result of [dabs] on [base] that the overlay shows,
+  /// through the landing a stroke takes at pen-up ([landPromoted]): the
+  /// pictures hand over and the commit installs these very tiles.
+  void landResult({
+    required List<PromotedStrokeTile> tiles,
+    required List<BrushDab> dabs,
+    required BrushBlendMode blend,
+    required BitmapSurface base,
+  }) => landPromoted(
+    tiles,
+    BrushStrokeCommitData.ofResult(
+      tiles: tiles,
+      dabs: dabs,
+      blend: blend,
+      base: base,
+    ),
+  );
+
   /// Lets the stroke go with nothing of it landed.
   void drop() {
     overlayNow().reset();

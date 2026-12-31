@@ -61,6 +61,7 @@ import 'interactive_brush_edit_canvas_view.dart'
 import 'outline_in_hand.dart';
 import 'selection_ants_painter.dart';
 import 'selection_drag.dart';
+import 'selection_stage.dart';
 import 'transform_box.dart';
 import 'selection_float_overlay.dart';
 import '../effective_device_pixel_ratio.dart';
@@ -164,6 +165,12 @@ ShapeToolOptions _noShapeOptions() => const ShapeToolOptions();
 /// [CanvasSelectionLayer.polygonCorners] as nobody has set it.
 int _freshPolygonCorners() => RegularPolygonCorners.fresh;
 
+/// A finished outline handed to a tool that takes one, and where the hand
+/// began it, [begunAt] — a box's corners are laid from its top left,
+/// whichever way it was dragged.
+typedef OutlineDrawn =
+    void Function(CanvasSelectionRegion outline, CanvasPoint begunAt);
+
 /// The P9 selection interaction layer, mounted over the canvas while a
 /// selection tool is active (Photoshop/CSP language):
 ///
@@ -187,6 +194,7 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.shapeKind = CanvasShapeKind.rect,
     required this.viewport,
     required this.pasteboard,
+    this.stage,
     required this.frameToken,
     this.onShapeCommitted,
     this.onCutOutline,
@@ -279,6 +287,10 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// lands or lifts reaches past it.
   final PasteboardWall pasteboard;
 
+  /// Where the region stands, on content that is not one cel — null on one
+  /// cel, whose canvas is [viewport]'s and [pasteboard]'s own.
+  final SelectionStage? stage;
+
   /// Changes when the edited frame changes — the selection resets (a
   /// region has no meaning on another frame's pixels).
   final Object frameToken;
@@ -308,14 +320,14 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// is not a selection change, so it must not reach the selection history
   /// either. Ctrl+Z after a cut should undo whatever the user last DREW,
   /// not silently swallow one press.
-  final ValueChanged<CanvasSelectionRegion>? onCutOutline;
+  final OutlineDrawn? onCutOutline;
 
   /// A finished SHAPE FILL outline, with every copy the symmetry guide makes
   /// of it, as one region — as [onCutOutline] hands it, and for the same
   /// reason: the host paints the outline, and the committed selection is
   /// not touched. The undo it leaves behind is the fill itself, arriving
   /// through the stroke funnel like any other mark.
-  final ValueChanged<CanvasSelectionRegion>? onFillOutline;
+  final OutlineDrawn? onFillOutline;
 
   /// A finished MASK shape: its outline, and the box it was drawn in — a
   /// regular polygon's reaches past its corners, every other shape's is its
@@ -809,6 +821,77 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// The live shape's outline, selection or not.
   CanvasSelectionRegion? get _region => _shape?.region;
 
+  /// The view and the wall of the canvas the shape stands on
+  /// ([CanvasSelectionLayer.stage]).
+  CanvasViewport get _viewport =>
+      widget.stage?.through(widget.viewport) ?? widget.viewport;
+  PasteboardWall get _wall =>
+      widget.stage?.wallOr(widget.pasteboard) ?? widget.pasteboard;
+
+  /// Whether a lift can be asked for where the shape stands.
+  bool get _mayLift =>
+      widget.onLiftRequested != null && (widget.stage?.lifts ?? true);
+
+  bool _isOnTheStage(CanvasSelectionRegion region) =>
+      widget.stage?.holds(region) ?? true;
+
+  /// The channel's live shape as it stands here — null for a selection left
+  /// on another stage.
+  LiveShape? get _channelShape {
+    final selected = widget.selectionCommands?.region;
+    return selected != null && !_isOnTheStage(selected)
+        ? null
+        : widget.selectionCommands?.liveShape;
+  }
+
+  /// The region an outline begun now folds into, or replaces: the one
+  /// standing here, else the one left on another stage.
+  CanvasSelectionRegion? get _regionStanding => widget.stage == null
+      ? _region
+      : _region ?? widget.selectionCommands?.region;
+
+  /// A press at [position] takes the stage it is on, where it begins
+  /// something of its own: nothing is open, and no selection stands that it
+  /// works in, or takes away from. A press on the box at rest is that
+  /// box's, wherever its handles reach.
+  ///
+  /// ⚠️An outline that ADDS begins one too: the tool adds unless told
+  /// otherwise ([SelectionCombineMode.defaultMode]), and one drawn in the
+  /// next picture would add to the last picture's canvas, past its wall —
+  /// nothing at all to the hand that drew it. On the stage it is on already
+  /// it folds as it always does.
+  void _takeTheStage(Offset position) {
+    final stage = widget.stage;
+    final commands = widget.selectionCommands;
+    if (stage == null ||
+        _box != null ||
+        (commands?.hasOpenPolygon ?? false)) {
+      return;
+    }
+    final begins =
+        _toolFolds &&
+        switch (_foldModeNow()) {
+          SelectionCombineMode.replace || SelectionCombineMode.add => true,
+          SelectionCombineMode.subtract ||
+          SelectionCombineMode.intersect => false,
+        };
+    if (commands?.region != null && !begins) {
+      return;
+    }
+    final resting = _mayLift ? _restingBox() : null;
+    if (resting != null &&
+        switch (_onScreen(resting.box).grabAt(position)) {
+          null || HandleGrab(handle: TransformHandle.rotate) => false,
+          _ => true,
+        }) {
+      return;
+    }
+    setState(() {
+      stage.takenAt(position);
+      _shape = _channelShape;
+    });
+  }
+
   /// Assigns the region and pushes it to the app-level channel. Callers
   /// wrap in setState; the channel's setter is idempotent, so the round
   /// trip back through [applyCommittedRegion] settles immediately.
@@ -846,7 +929,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// the outline riding it keep their absolute values until then (the
   /// tool law: 「편집값은 절대값」).
   void _moveRegion(CanvasSelectionRegion region) => _setRegion(
-    region.clippedTo(widget.pasteboard.rect),
+    region.clippedTo(_wall.rect),
     implicit: _shapeIsImplicitWholePicture,
   );
 
@@ -876,7 +959,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// are asked here.
   CanvasSelectionShape _wholeCanvasShape({_InkOf? ink}) =>
       CanvasSelectionShape.wholePicture(
-        widget.pasteboard,
+        _wall,
         (ink ?? widget.contentBoundsProvider)?.call(),
       );
 
@@ -1142,7 +1225,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// [TransformBoxLaw.oneWay]) — after the view's turn is taken off, so a
   /// turned view still keeps it across or down the picture.
   CanvasPoint get _moveCanvasDelta {
-    final travel = widget.viewport.viewportDeltaToCanvasDelta(
+    final travel = _viewport.viewportDeltaToCanvasDelta(
       dx: _moveScreenDelta.dx,
       dy: _moveScreenDelta.dy,
     );
@@ -1339,7 +1422,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     // R28-S: adopt whatever the app already has selected — the region
     // outlives this layer (tool switches unmount it), so mounting must
     // pick it back up instead of starting empty.
-    _shape = widget.selectionCommands?.liveShape;
+    _shape = _channelShape;
     _bindCommands();
     widget.selectionCommands?.addListener(_adoptChannelRegion);
     // 🗣️F-671 (유저 2026-12-09, through 관제): 「선택 → 다른 브러시 → 선택
@@ -1370,7 +1453,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       setState(() => _turningSeen = turning);
       _syncAnts();
     }
-    final channelShape = widget.selectionCommands?.liveShape;
+    final channelShape = _channelShape;
     if (channelShape == _shape) {
       return;
     }
@@ -1415,7 +1498,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     if (!identical(oldWidget.selectionCommands, widget.selectionCommands)) {
       oldWidget.selectionCommands?.unbind(this);
       oldWidget.selectionCommands?.removeListener(_adoptChannelRegion);
-      _shape = widget.selectionCommands?.liveShape;
+      _shape = _channelShape;
       _bindCommands();
       widget.selectionCommands?.addListener(_adoptChannelRegion);
     }
@@ -1491,6 +1574,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       // the spot. Waiting for the next drag would show the old kernel's
       // picture and land the new one's.
       _scheduleResamples();
+    }
+    // A stage may have come up, or gone, that the selection stands on.
+    if (widget.stage != null && _box == null && _drag == null) {
+      _shape = _channelShape;
     }
     // Note what is NOT here: cancelling an open polygon trace on a tool
     // change. This layer does not mount for the painting tools, so on the
@@ -1880,7 +1967,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   ///
   /// [ink] as at [_wholeCanvasShape].
   bool _canEditTransform({_InkOf? ink}) {
-    if (widget.onLiftRequested == null) {
+    if (!_mayLift) {
       return false;
     }
     // A box already open is its own answer: the pixels are in hand, or the
@@ -2062,7 +2149,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// rebuilds the host, which is the 「called during build」 error that
   /// door exists for.
   void _startCarriedTransformHere() {
-    if (widget.onLiftRequested == null) {
+    if (!_mayLift) {
       return;
     }
     _tellHost(() {
@@ -2129,14 +2216,14 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         float: float,
         ink: ink,
         options: widget.transformOptions,
-        pasteboard: widget.pasteboard.region,
+        pasteboard: _wall.region,
       );
 
   /// [box] as the screen shows it now — its handles, what a press lands
   /// on and the chrome over it, read at the call. See [BoxOnScreen].
   BoxOnScreen _onScreen(TransformBox? box) => BoxOnScreen(
-    viewport: widget.viewport,
-    pasteboard: widget.pasteboard,
+    viewport: _viewport,
+    pasteboard: _wall,
     mode: _mode,
     warp: _warpOf(box),
   );
@@ -2187,7 +2274,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
     return canvasShownPadded(
       size,
-      widget.viewport.viewportToCanvas,
+      _viewport.viewportToCanvas,
       _previewClipPadding,
     );
   }
@@ -2247,7 +2334,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   Future<BitmapSurface> laidOnceTold(
     BrushDab resampled, {
     required void Function() unput,
-  }) => floatSurfaceOnceTold(resampled, widget.pasteboard, unput: unput);
+  }) => floatSurfaceOnceTold(resampled, _wall, unput: unput);
 
   /// The selection as the box shows it now ([_displayShape]) — the one
   /// region the ants are handed for the box as it stands — its runs asked
@@ -2338,7 +2425,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// answer happens not to move.
   CanvasSelectionRegion? _regionToTransformHere() {
     if (widget.tool != CanvasSelectionTool.move ||
-        widget.onLiftRequested == null) {
+        !_mayLift) {
       return _region;
     }
     final region = _region;
@@ -2441,7 +2528,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     if (targetRegion == null || _transform != null) {
       return;
     }
-    if (widget.onLiftRequested == null) {
+    if (!_mayLift) {
       return;
     }
     final box = _boxOver(targetRegion);
@@ -2901,7 +2988,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// happens moved. A warp open ⇒ the resampled preview IS the result. A pure
   /// move ⇒ the untouched lift at an offset is byte-exact by short circuit.
   SelectionFloatPaint _floatPaint(_Float float) {
-    final pasteboard = widget.pasteboard.rect;
+    final pasteboard = _wall.rect;
     // The tiles and the dab they were made of travel together, so the
     // rect the preview lays them on always belongs to the pixels in them.
     if (float.preview.shown case final shown?) {
@@ -3018,7 +3105,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   }
 
   CanvasPoint _toCanvas(Offset local) =>
-      widget.viewport.viewportOffsetToCanvas(local);
+      _viewport.viewportOffsetToCanvas(local);
 
   void _handlePointerDown(PointerDownEvent event) {
     // 🚨★★★**A PRESS THAT LANDED ON A CONTROL IS THAT CONTROL'S.**
@@ -3082,6 +3169,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     if (_laysTheTurningShape(event)) {
       return;
     }
+    _takeTheStage(event.localPosition);
     final canvasPoint = _toCanvas(event.localPosition);
     final pressed = _pressOnImplicitBox(event);
     if (pressed == null) {
@@ -3154,10 +3242,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
           shapeKind: widget.shapeKind,
           // Nothing to stash for the verbs that never touch the region: the
           // drag leaves it alone, so a cancel has nothing to put back.
-          before: folds ? _region : null,
+          before: folds ? _regionStanding : null,
           at: canvasPoint,
           guides: widget.guides ?? CutGuides(),
-          zoom: widget.viewport.zoom,
+          zoom: _viewport.zoom,
           combine: folds ? _foldModeNow() : null,
           addAtThePress: ToolModifier.addToSelection.isHeld,
           byTouch: byTouch,
@@ -3186,7 +3274,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     // R26 #13: with NO selection the always-on box frames the WHOLE
     // picture — grabbing one of its handles opens the session on the
     // implicit whole-canvas shape.
-    final resting = widget.onLiftRequested == null ? null : _restingBox();
+    final resting = _mayLift ? _restingBox() : null;
     if (resting == null) {
       return (box: _box, insideImplicitBox: false);
     }
@@ -3250,11 +3338,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       // grabbable out there (BoxOnScreen.grabAt has no such
       // gate), so a canvas-only gate meant the drawing you could see
       // framed was one you could not grab by pressing on it.
-      final onStage = widget.pasteboard.containsPoint(
+      final onStage = _wall.containsPoint(
         x: canvasPoint.x,
         y: canvasPoint.y,
       );
-      if (widget.onLiftRequested == null || !onStage) {
+      if (!_mayLift || !onStage) {
         return false;
       }
       setState(() {
@@ -3277,7 +3365,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     // them fresh from the current raster.
     if (liftShape == null ||
         box == null ||
-        widget.onLiftRequested == null ||
+        !_mayLift ||
         !_ensureLifted(liftShape, into: box)) {
       setState(_clearFailedImplicitShape);
       _syncAnts();
@@ -3795,7 +3883,12 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     );
     final drawn = commands.takePolygonShape();
     if (drawn != null) {
-      _commitDrawnOutline(drawn, before: _region, combine: combine);
+      _commitDrawnOutline(
+        drawn,
+        from: (at: drawn.points.first, box: null),
+        before: _regionStanding,
+        combine: combine,
+      );
     }
     _syncAnts();
     return true;
@@ -3807,7 +3900,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// Screen space, matching the ring: the target must be the same size to
   /// the hand at every zoom, and it is drawn at a fixed screen radius.
   bool _aimsAtCloseTarget(Offset local, CanvasPoint first) {
-    final mapped = widget.viewport.canvasToViewport(first);
+    final mapped = _viewport.canvasToViewport(first);
     final dx = local.dx - mapped.x;
     final dy = local.dy - mapped.y;
     return dx * dx + dy * dy <=
@@ -3866,8 +3959,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     // correct wherever the user looks next. It is also what lets the
     // commit reuse this buffer instead of computing a second one.
     final wasTransformDrag = drag is TransformDrag;
-    if (cancelled && drag is MarqueeDrag && drag.before != null) {
-      _setRegion(drag.before);
+    if (cancelled && drag is MarqueeDrag) {
+      final before = drag.before;
+      if (before != null && _isOnTheStage(before)) {
+        _setRegion(before);
+      }
     }
     if (cancelled &&
         drag is MarqueeDrag &&
@@ -3880,6 +3976,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
     if (notify && drag != null) {
       _notifyDragActive(false);
+    }
+    // The stage a press took is let go of with its drag.
+    if (widget.stage != null && _box == null) {
+      _shape = _channelShape;
     }
   }
 
@@ -3967,7 +4067,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
     _commitDrawnOutline(
       drag.shape(),
-      box: drag.box,
+      from: (at: drag.start, box: drag.box),
       before: drag.before,
       combine: _foldedAtTheLift(
         drag.combine,
@@ -4048,47 +4148,33 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// differs between shapes; what a finished outline MEANS is the verb's.
   ///
   /// [combine] is the mode read where the outline began ([_foldModeNow]);
-  /// a trace that began with none folds under the tool's own. [box] is the
-  /// one the outline was dragged out in, where it was ([MarqueeDrag.box]).
+  /// a trace that began with none folds under the tool's own. [from] is where
+  /// it was begun, and the box it was dragged out in, where it was
+  /// ([MarqueeDrag.box]).
   void _commitDrawnOutline(
     CanvasSelectionShape? drawn, {
-    Rect? box,
+    required ({CanvasPoint at, Rect? box}) from,
     required CanvasSelectionRegion? before,
     required SelectionCombineMode? combine,
   }) {
-    // CUT and SHAPE FILL stop here: the outline goes to the slot or to the
-    // paint, and the selection is left alone. 유저 확정: "잘라내기는
-    // 잘라내기만이야. 그러니 선택으로 남지 않아" — the same law reads for
-    // the shape fill, which fills what you drew rather than choosing it.
-    // So there is no combine mode to apply, no history entry to record for
-    // the region, and no stashed shape to consume.
-    if (widget.tool == CanvasSelectionTool.cut) {
-      final outline = _outlineWithCopies(drawn);
-      if (outline != null) {
-        widget.onCutOutline?.call(outline);
-      }
-      return;
-    }
-    if (widget.tool == CanvasSelectionTool.fillShape) {
-      final outline = _outlineWithCopies(drawn);
-      if (outline != null) {
-        widget.onFillOutline?.call(outline);
-      }
-      return;
-    }
-    if (widget.tool == CanvasSelectionTool.drawMask) {
-      if (drawn != null) {
-        widget.onDrawMask?.call(drawn, box ?? _boundsOf(drawn));
-      }
+    if (_takenByItsTool(drawn, from: from)) {
       return;
     }
     // R26 #16: the drawn polygon FOLDS into the region under the active
     // mode. A click (degenerate polygon) still deselects in 갱신 mode —
     // Photoshop's click-away — and is inert in the other three.
+    //
+    // One left on another stage is replaced by what is drawn, whatever the
+    // mode: the two are in no one space to be folded in.
+    final copies = _symmetryCopies(drawn);
+    final beginsAnew =
+        copies.isNotEmpty && before != null && !_isOnTheStage(before);
     final folded = CanvasSelectionRegion.combineCopies(
-      before,
-      _symmetryCopies(drawn),
-      combine ?? _toolsFoldMode,
+      beginsAnew ? null : before,
+      copies,
+      beginsAnew
+          ? SelectionCombineMode.replace
+          : combine ?? _toolsFoldMode,
     );
     if (identical(folded, before)) {
       // Nothing folded (a click in add/subtract/intersect, or with nothing
@@ -4098,7 +4184,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
     // 🚨THE STAGE DOOR (I-23): what lands is cut at the pasteboard wall —
     // marquee, ellipse and lasso on release, the polygon on its close.
-    final after = folded?.clippedTo(widget.pasteboard.rect);
+    final after = folded?.clippedTo(_wall.rect);
     if (before == after) {
       // The wall left nothing to change (an 추가 wholly past it).
       return;
@@ -4113,12 +4199,48 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
   }
 
+  /// Hands [drawn] to a tool that takes an outline and selects nothing —
+  /// answering whether the tool in hand is one.
+  ///
+  /// CUT and SHAPE FILL: the outline goes to the slot or to the paint, and
+  /// the selection is left alone. 유저 확정: "잘라내기는 잘라내기만이야.
+  /// 그러니 선택으로 남지 않아" — the same law reads for the shape fill, which
+  /// fills what you drew rather than choosing it. So there is no combine
+  /// mode to apply, no history entry to record for the region, and no
+  /// stashed shape to consume.
+  bool _takenByItsTool(
+    CanvasSelectionShape? drawn, {
+    required ({CanvasPoint at, Rect? box}) from,
+  }) {
+    void hand(OutlineDrawn? takes) {
+      if (_outlineWithCopies(drawn) case final outline?) {
+        takes?.call(outline, from.at);
+      }
+    }
+
+    switch (widget.tool) {
+      case CanvasSelectionTool.cut:
+        hand(widget.onCutOutline);
+      case CanvasSelectionTool.fillShape:
+        hand(widget.onFillOutline);
+      case CanvasSelectionTool.drawMask:
+        if (drawn != null) {
+          widget.onDrawMask?.call(drawn, from.box ?? _boundsOf(drawn));
+        }
+      case CanvasSelectionTool.select ||
+          CanvasSelectionTool.move ||
+          CanvasSelectionTool.drawShape:
+        return false;
+    }
+    return true;
+  }
+
   /// The outlines on screen not yet landed: the drag's, with every copy the
   /// guide makes of it — or the shape waiting for its angle (I-190-Q5),
   /// with the copies it was let go with. What the release will land: each
   /// cut at the wall by the law [_commitDrawnOutline]'s door cuts by (I-23).
   List<OutlineInHand> _outlinesBeingDrawn() {
-    final wall = widget.pasteboard.rect;
+    final wall = _wall.rect;
     final drag = _marqueeDrag;
     if (drag != null) {
       return drag.outlines(wall: wall, carries: _guideCarries);
@@ -4258,7 +4380,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     float
       ..surfaceCentre = pending.center
       ..surfaceStamp = pending.stamp;
-    return floatSurfaceOf(pending, widget.pasteboard);
+    return floatSurfaceOf(pending, _wall);
   }
 
   /// Every float's surface, built or kept ([_buildFloatSurface]).
@@ -4640,7 +4762,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         child: CustomPaint(
           painter: SelectionAntsPainter(
             repaint: _ants,
-            viewport: widget.viewport,
+            viewport: _viewport,
             committed: (shape: shape, told: widget.antsTold),
             // I-38 (유저 2026-09-16): 「변형도구 사용시 기존의 실루엣을
             // 초록색 선으로 보여줌. **확정시 사라짐.** 즉 변형중에는
@@ -4748,7 +4870,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
           key: const ValueKey<String>('transform-resample-preview'),
           painter: SelectionFloatPainter(
             floats: floats,
-            viewport: widget.viewport,
+            viewport: _viewport,
             // The pan-phase snap's device grid — same source the
             // ink view behind this fallback reads.
             devicePixelRatio: EffectiveDevicePixelRatio.of(context),

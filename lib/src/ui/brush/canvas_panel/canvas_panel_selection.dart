@@ -68,6 +68,7 @@ class _CanvasPanelSelection {
     // redraw — so the guard keeps the notify structure (R27 #7/#20) out
     // of the drag loop and only rebuilds when the ants this panel owns
     // actually change.
+    _state._onStage.heard();
     final next = idleSelectionRegion;
     if (next == _state._paintedIdleRegion) {
       return;
@@ -206,10 +207,6 @@ class _CanvasPanelSelection {
   ({int liftToken, List<LiftedFloat> floats})? handleSelectionLift(
     CanvasSelectionRegion region,
   ) {
-    final coordinator = _state.widget.coordinator;
-    if (coordinator == null) {
-      return null;
-    }
     // Every cel underfoot is lifted as it stands — where its picture reads:
     // a lift refused leaves the shape liftable, the shell's window up.
     final underfoot = _state._celsUnderfoot();
@@ -221,7 +218,6 @@ class _CanvasPanelSelection {
     final floats = <LiftedFloat>[];
     for (final under in underfoot) {
       final cut = _cutAtThePress(
-        coordinator,
         under,
         region,
         '$liftId-${cels.length}',
@@ -236,9 +232,8 @@ class _CanvasPanelSelection {
       final ownSlot = under.live ? null : SelectionFloatOverlay(null);
       cels.add(
         _LiftedCel(
-          key: under.key,
+          under: under,
           eraseDab: lift.eraseDab,
-          placement: under.placement,
           ownSlot: ownSlot,
           holed: holed,
         ),
@@ -255,6 +250,7 @@ class _CanvasPanelSelection {
       // null when this box is the move tool's own whole-picture target.
       userSelection: _state.widget.selectionCommands?.region,
       cels: cels,
+      stage: _state.widget.contentMarks == null ? null : _state._onStage.now,
     );
     _state._rebuild(() {});
     return (liftToken: token, floats: floats);
@@ -292,7 +288,6 @@ class _CanvasPanelSelection {
   /// ([_cutOneAhead]), which answer pixel for pixel what these do
   /// (a_stamp_laid_once_told_is_the_stamp_laid_waited_test.dart).
   _Cut? _cut(
-    BrushFrameEditingCoordinator coordinator,
     _Underfoot under,
     CanvasSelectionRegion region,
     BitmapSurface surface,
@@ -304,10 +299,7 @@ class _CanvasPanelSelection {
     // artwork it shows ([regionInArtworkSpace]), and the lifted stamp
     // comes out on the canvas, where the box that moves it lives
     // ([stampOnCanvas]). A row that shows nothing has nothing under it.
-    final inArtwork = regionInArtworkSpace(
-      region: region,
-      placement: under.placement,
-    );
+    final inArtwork = _inArtwork(under, region, surface, options);
     if (inArtwork == null) {
       return null;
     }
@@ -331,10 +323,47 @@ class _CanvasPanelSelection {
     // apart at the mask's edge, because they are one computation.
     final holed = lift == null
         ? null
-        : coordinator.deriveSurfaceWith([lift.eraseDab], key: under.key);
+        : under.coordinator.deriveSurfaceWith([
+            lift.eraseDab,
+          ], key: under.key);
     return lift == null || holed == null
         ? null
         : _Cut(lift: lift, holed: holed, float: null);
+  }
+
+  /// [region] on [under]'s own artwork, and of that what its window keeps
+  /// ([_Underfoot.keeps]) — null where nothing.
+  ///
+  /// ⚠️A soft selection is left whole where [surface] holds no ink the
+  /// window does not show: cut at the window's edge it would soften there
+  /// too, and leave a rim of the ink along every box it goes over.
+  CanvasSelectionRegion? _inArtwork(
+    _Underfoot under,
+    CanvasSelectionRegion region,
+    BitmapSurface surface,
+    SelectionMaskOptions options,
+  ) {
+    final inArtwork = regionInArtworkSpace(
+      region: region,
+      placement: under.placement,
+    );
+    final keeps = under.keeps;
+    if (inArtwork == null || keeps == null) {
+      return inArtwork;
+    }
+    final ink = bitmapSurfaceContentBounds(surface);
+    if (ink == null) {
+      return null;
+    }
+    final wholeInkKept =
+        keeps.singleShape != null &&
+        keeps.selectedBounds.left <= ink.left &&
+        keeps.selectedBounds.top <= ink.top &&
+        keeps.selectedBounds.right >= ink.rightExclusive &&
+        keeps.selectedBounds.bottom >= ink.bottomExclusive;
+    return options != SelectionMaskOptions.none && wholeInkKept
+        ? inArtwork
+        : CanvasSelectionRegion.within(inArtwork, keeps);
   }
 
   /// [under]'s cut where its lift took every inked tile of [surface] whole
@@ -378,13 +407,12 @@ class _CanvasPanelSelection {
   /// here (F-615's rule: work done ahead lands only on the picture it was
   /// done from).
   _Cut? _cutAtThePress(
-    BrushFrameEditingCoordinator coordinator,
     _Underfoot under,
     CanvasSelectionRegion region,
     String liftId,
   ) {
     final options = _maskOptions;
-    final surface = coordinator.currentSurfaceOf(under.key);
+    final surface = under.coordinator.currentSurfaceOf(under.key);
     final ahead = _ahead.cuts[under.key];
     if (ahead != null &&
         ahead.region == region &&
@@ -393,7 +421,7 @@ class _CanvasPanelSelection {
         identical(ahead.from, surface)) {
       return ahead.cut;
     }
-    return _cut(coordinator, under, region, surface, options, liftId);
+    return _cut(under, region, surface, options, liftId);
   }
 
   /// [cut]'s float as the press lifts it: its stamp on the canvas, where
@@ -696,11 +724,29 @@ class _CanvasPanelSelection {
 
 /// A cel under the hand as a lift reads it
 /// ([_BrushCanvasPanelState._celsUnderfoot]).
-typedef _Underfoot = ({
-  BrushFrameKey key,
-  LayerPlacement? placement,
-  bool live,
-});
+final class _Underfoot {
+  const _Underfoot(
+    this.cel, {
+    required this.placement,
+    required this.live,
+    this.keeps,
+  });
+
+  final CelTextCel cel;
+
+  /// Where its row stands on the canvas — null for an unplaced one.
+  final LayerPlacement? placement;
+
+  /// Whether it is the cel this canvas edits.
+  final bool live;
+
+  /// What of it is shown, on content that is not one cel
+  /// ([ContentLiftCel.keeps]) — null for all of it.
+  final CanvasSelectionRegion? keeps;
+
+  BrushFrameKey get key => cel.key;
+  BrushFrameEditingCoordinator get coordinator => cel.coordinator;
+}
 
 /// A cel's pixels cut through an outline: the lift's dabs, the picture
 /// with its hole ([_CanvasPanelSelection._cut]), and the float's surface

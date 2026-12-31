@@ -7,7 +7,6 @@ import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/sheet_marks.dart';
 import '../../services/camera_frame_corners.dart' show CameraView;
-import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/canvas_zoom_scale.dart';
 import '../playback/frame_picture_view.dart';
 import '../canvas/outline_clipper.dart';
@@ -16,6 +15,7 @@ import '../editor_session_manager.dart';
 import '../export/export_frame_renderer.dart' show exportFrameGround;
 import '../frame_shots.dart' show panelViewOnRaster;
 import '../panel_pictures.dart' show panelFrame;
+import '../sheet/sheet_ink_strokes.dart';
 import '../sheet_painting.dart';
 import '../text/canvas_letter_faces.dart';
 import 'conte_fonts.dart';
@@ -38,6 +38,7 @@ class ContePictureLive extends StatelessWidget {
     required this.pictures,
     required this.session,
     required this.surfaceOf,
+    required this.strokes,
     required this.views,
     required this.effectiveRatio,
     required this.paper,
@@ -50,6 +51,9 @@ class ContePictureLive extends StatelessWidget {
   /// The cel each picture draws — its window's own session, so the live
   /// row is the surface the pen is drawing on.
   final BitmapSurface Function(ContePicture picture) surfaceOf;
+
+  /// The sheet's strokes, and what a tool holds of its cels.
+  final SheetInkStrokes strokes;
 
   /// The page's own transforms — paper to screen: a picture is drawn for
   /// the view as it is ([PaperViews.live]); its shot and the camera's work
@@ -71,11 +75,14 @@ class ContePictureLive extends StatelessWidget {
     return ValueListenableBuilder<AppCameraLookSettings>(
       valueListenable: AppCameraLookSettings.settings,
       builder: (context, _, _) => IgnorePointer(
-        child: Stack(
-          children: [
-            for (final picture in pictures)
-              Positioned.fill(child: _live(context, picture)),
-          ],
+        child: ListenableBuilder(
+          listenable: strokes.heldMoved,
+          builder: (context, _) => Stack(
+            children: [
+              for (final picture in pictures)
+                Positioned.fill(child: _live(context, picture)),
+            ],
+          ),
         ),
       ),
     );
@@ -211,12 +218,7 @@ class ContePictureLive extends StatelessWidget {
       viewport: _onTheRaster(view, raster),
       landing: view.landing,
       live: (
-        activeSurfacePainter: BitmapSurfacePainter(
-          surface: surfaceOf(picture),
-          overlayModel: window.overlay,
-          showTransparentBackground: false,
-          lineage: window.key.cel,
-        ),
+        activeSurfacePainter: strokes.paintedOn(window, surfaceOf(picture)),
         floatOverlay: null,
         liftedRows: const {},
       ),

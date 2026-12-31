@@ -303,6 +303,7 @@ class _BrushEditFill implements GradientRangeHold {
     if (mark != null) {
       overlay.showFillRange(mark.shifted(shift));
     }
+    _state.widget.fillGoesOn?.marks(_state._fillPress?.range, shift: shift);
   }
 
   /// The held fill lands what its range showed — the flood the press made,
@@ -363,17 +364,19 @@ class _BrushEditFill implements GradientRangeHold {
     final drag = gradient?.drag;
     if (gradient != null && drag != null) {
       _state._heldForGradient = null;
-      final area = _gradientArea(gradient.range, drag.from, drag.to);
-      if (area == null) {
+      if (_state.widget.fillGradient?.call() == null) {
         _state._shapeShow.drop();
         _mark(null);
         return;
       }
-      if (gradient.over case final over?) {
-        over.land(area);
-      } else {
-        _asOneWithItsCel(() => _state._shapeShow.land(area));
-      }
+      final laid = _laidOf(gradient);
+      final onItsOwn = laid(gradient.range, _here);
+      _landGoingOn(
+        gradient.range,
+        laid,
+        () => _asOneWithItsCel(() => _state._shapeShow.landLaid(onItsOwn)),
+        asOneStep: gradient.over?.asOneStep,
+      );
       return;
     }
     final range = held?.range;
@@ -382,13 +385,67 @@ class _BrushEditFill implements GradientRangeHold {
       return;
     }
     final dabs =
-        held?.range?.dabsIn(_state.widget.inputSettings().color) ??
+        range?.dabsIn(_state.widget.inputSettings().color) ??
         const <BrushDab>[];
     // A range that lays nothing covers no pixel, so it never marked one:
     // nothing is left to take away.
-    if (dabs.isNotEmpty) {
-      _handleFillDabs(dabs);
+    if (range != null && dabs.isNotEmpty) {
+      _handleFillDabs(range, dabs);
     }
+  }
+
+  /// Lands [onItsOwn], what this view's cel takes of [range], and what
+  /// every other cel it comes out on does ([FillGoesOn]) — one step:
+  /// [asOneStep]'s, where what lands on this one alone is two commits.
+  void _landGoingOn(
+    FillRange range,
+    FillLaid laid,
+    VoidCallback onItsOwn, {
+    void Function(VoidCallback land)? asOneStep,
+  }) {
+    final goesOn = _state.widget.fillGoesOn;
+    if (goesOn != null) {
+      goesOn.lands(range, laid, onItsOwn: onItsOwn);
+    } else if (asOneStep != null) {
+      asOneStep(onItsOwn);
+    } else {
+      onItsOwn();
+    }
+  }
+
+  /// A point of this view's own cel, on it.
+  static CanvasPoint _here(CanvasPoint point) => point;
+
+  /// How [held] is laid as it stands — its gradient where its drag has it,
+  /// none before the drag — with what goes over it.
+  FillLaid _laidOf(_HeldForGradient held) {
+    final (range: _, :drag, :over) = held;
+    return (range, at) {
+      final gradient = range == null || drag == null
+          ? null
+          : _gradientArea(range, at(drag.from), at(drag.to));
+      return over?.laid(gradient, at) ??
+          (gradient == null ? null : areaLaid(gradient));
+    };
+  }
+
+  /// A range laid in the colour in hand.
+  ShapeLaid? _inTheColourInHand(
+    FillRange? range,
+    CanvasPoint Function(CanvasPoint point) _,
+  ) {
+    if (range == null) {
+      return null;
+    }
+    final BrushEditCanvasInputSettings(:color, :blendMode) =
+        _state.widget.inputSettings();
+    return areaLaid((
+      shape: (range, color),
+      pieces: () => range.dabsIn(color),
+      blend: blendMode,
+      selection: () => _state.widget.selectionNow?.call(),
+      ready: () => true,
+    ));
   }
 
   /// The press is not this fill's any more — a second finger joined, or the
@@ -401,17 +458,7 @@ class _BrushEditFill implements GradientRangeHold {
     _state._fillPress = null;
     final held = _state._heldForGradient;
     if (held != null && held.drag != null) {
-      _state._heldForGradient = (
-        range: held.range,
-        drag: null,
-        over: held.over,
-      );
-      if (held.over case final over?) {
-        over.show(null);
-      } else {
-        _state._shapeShow.drop();
-      }
-      _mark(held.range);
+      _wait((range: held.range, drag: null, over: held.over));
       return;
     }
     _mark(null);
@@ -424,8 +471,28 @@ class _BrushEditFill implements GradientRangeHold {
   @override
   void hold(FillRange range, {OverTheGradient? over}) {
     _celMade = null;
-    _state._heldForGradient = (range: range, drag: null, over: over);
-    _mark(range);
+    _wait((range: range, drag: null, over: over));
+  }
+
+  /// [held] waits for its gradient's drag: marked, with what goes over it
+  /// shown over none — here, and on every other cel it comes out on.
+  void _wait(_HeldForGradient held) {
+    _state._heldForGradient = held;
+    final laid = _laidOf(held);
+    _state._shapeShow.showLaid(laid(held.range, _here));
+    _mark(held.range);
+    if (held.over != null) {
+      _state.widget.fillGoesOn?.shows(held.range, laid);
+    }
+  }
+
+  @override
+  void land(FillRange range) {
+    _celMade = null;
+    final dabs = range.dabsIn(_state.widget.inputSettings().color);
+    if (_state._pendingFill == null && dabs.isNotEmpty) {
+      _handleFillDabs(range, dabs);
+    }
   }
 
   @override
@@ -455,20 +522,18 @@ class _BrushEditFill implements GradientRangeHold {
     required CanvasPoint from,
     required CanvasPoint to,
   }) {
-    _state._heldForGradient = (
+    final dragged = (
       range: held.range,
       drag: (from: from, to: to),
       over: held.over,
     );
-    final area = _gradientArea(held.range, from, to);
-    if (area == null) {
+    _state._heldForGradient = dragged;
+    if (_state.widget.fillGradient?.call() == null) {
       return;
     }
-    if (held.over case final over?) {
-      over.show(area);
-    } else {
-      _state._shapeShow.show(area);
-    }
+    final laid = _laidOf(dragged);
+    _state._shapeShow.showLaid(laid(held.range, _here));
+    _state.widget.fillGoesOn?.shows(held.range, laid);
   }
 
   /// [range] under the gradient from [from] to [to] in the colours in hand
@@ -507,6 +572,7 @@ class _BrushEditFill implements GradientRangeHold {
     _state._overlay._overlayModel.showFillRange(
       mark == null || mark.isEmpty ? null : mark,
     );
+    _state.widget.fillGoesOn?.marks(range, shift: shift);
   }
 
   /// 🚨★★★A FILL IS A STROKE OF ITS STAMP PIECES (유저 절대규칙 2026-09-17:
@@ -517,7 +583,7 @@ class _BrushEditFill implements GradientRangeHold {
   /// the tap frame through the same landing a stroke takes at pen-up
   /// ([StrokeOnACel.landPromoted]): the pictures hand over, nothing
   /// is decoded twice, nothing settles.
-  void _handleFillDabs(List<BrushDab> rawDabs) {
+  void _handleFillDabs(FillRange range, List<BrushDab> rawDabs) {
     final blend = _state.widget.inputSettings().blendMode;
     final dabs = [for (final dab in rawDabs) dab.underBlend(blend)];
     final surface = _state.widget.celNow();
@@ -533,10 +599,20 @@ class _BrushEditFill implements GradientRangeHold {
       // Nothing to land: outside the selection, or a no-op on these
       // pixels.
       _state._overlay.resetOverlay();
+      _landGoingOn(range, _inTheColourInHand, () {});
       return;
     }
-    _state._pendingFill = (dabs: dabs, base: surface, tiles: promoted);
-    showResult(base: surface, blend: blend, tiles: promoted);
+    _state._pendingFill = (
+      range: range,
+      dabs: dabs,
+      base: surface,
+      tiles: promoted,
+    );
+    _state._overlay.showResult(
+      base: surface,
+      blend: blend,
+      tiles: promoted,
+    );
     // Commit AFTER the tap frame renders, so the reveal and the commit's
     // frame overlap instead of stacking; the commit is a tile PUT of the
     // objects made above.
@@ -553,69 +629,18 @@ class _BrushEditFill implements GradientRangeHold {
     if (pending == null || !_state.mounted) {
       return false;
     }
-    _asOneWithItsCel(
-      () => landResult(
-        tiles: pending.tiles,
-        dabs: pending.dabs,
-        blend: _state.widget.inputSettings().blendMode,
-        base: pending.base,
+    _landGoingOn(
+      pending.range,
+      _inTheColourInHand,
+      () => _asOneWithItsCel(
+        () => _state._onTheCel.landResult(
+          tiles: pending.tiles,
+          dabs: pending.dabs,
+          blend: _state.widget.inputSettings().blendMode,
+          base: pending.base,
+        ),
       ),
     );
     return true;
   }
-
-  /// Shows [tiles] — a fill's result, made by the commit's own function
-  /// ([promoteFillDabs]) against [base] — as the overlay's pictures, in
-  /// place of whatever it showed.
-  ///
-  /// The fill composites like anything else (유저 확정: 버킷에도 블렌드를
-  /// 깐다) — 뒤에 그리기 puts colour UNDER the line art already on the cel,
-  /// which is the whole reason to want it. So the overlay is configured
-  /// exactly as a stroke's: the surface's grid, the blend, and the surface
-  /// as the pre-blend base, and its tiles REPLACE their coordinates.
-  void showResult({
-    required BitmapSurface base,
-    required BrushBlendMode blend,
-    required List<PromotedStrokeTile> tiles,
-  }) {
-    final overlay = _state._overlay._overlayModel;
-    _state._overlay.resetOverlay();
-    overlay.configureTileSize(base.tileSize);
-    overlay.erase = blend == BrushBlendMode.erase;
-    overlay.blendMode = blend;
-    overlay.preBlendBase = base;
-    overlay.showResultTiles(tiles);
-  }
-
-  /// Lands [tiles], the result of [dabs] on [base] that the overlay shows,
-  /// through the landing a stroke takes at pen-up
-  /// ([StrokeOnACel.landPromoted]): the pictures hand over and the
-  /// commit installs these very tiles.
-  void landResult({
-    required List<PromotedStrokeTile> tiles,
-    required List<BrushDab> dabs,
-    required BrushBlendMode blend,
-    required BitmapSurface base,
-  }) => _state._onTheCel.landPromoted(
-    tiles,
-    resultCommit(tiles: tiles, dabs: dabs, blend: blend, base: base),
-  );
-
-  /// The commit that makes [tiles] — the result of [dabs] on [base] under
-  /// [blend] — the cel's: what [landResult] lands, and what lands under a
-  /// stroke the shape tool lays over its inside
-  /// ([_BrushEditShapeShow.landStroke]).
-  static BrushStrokeCommitData resultCommit({
-    required Iterable<PromotedStrokeTile> tiles,
-    required List<BrushDab> dabs,
-    required BrushBlendMode blend,
-    required BitmapSurface base,
-  }) => BrushStrokeCommitData(
-    sourceDabs: dabs,
-    blendMode: blend,
-    promotedBase: base,
-    promotedTiles: [
-      for (final entry in tiles) (coord: entry.coord, tile: entry.tile),
-    ],
-  );
 }

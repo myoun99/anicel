@@ -156,6 +156,9 @@ class _WorkspaceTabs {
       fillReads: reads(fillSource),
       eyedropperReads: reads(eyedropperSource),
       pasteboard: session.activePasteboardOrNull,
+      selection:
+          _state.widget.selectionInHand?.now ??
+          _state.widget.canvasSelectionCommands,
       language: session.languageSettings.value.programLanguage,
     );
   }
@@ -422,9 +425,7 @@ class _WorkspaceTabs {
     cameraDimOpacity: _state.widget.session.cameraViewMode.dim,
     expandedLaneLayerIds: _state.widget.session.railView.expandedLaneLayerIds,
     colorBackground: _state.widget.colorBackground,
-    // The pill's 안티앨리어스 (I-165) writes the select tile's own (I-190-Q8).
-    onSelectionMaskOptionsChanged: (options) => _state._brushTool.value =
-        _state._brushTool.value.copyWith(selectionMaskOptions: options),
+    onSelectionMaskOptionsChanged: _state._softenTheSelection,
     transformOptions: _state._transformOptions,
     eyedropperSource: _state._views._eyedropperSource,
     flipHud: _state.widget.flipHud,
@@ -776,6 +777,8 @@ class _WorkspaceTabs {
                                           _state.widget.session,
                                           _state.widget.session
                                               .languageSettings,
+                                          ?_state.widget.selectionInHand
+                                              ?.channel,
                                         ]),
                                         slice: () => _toolSettingsCut(
                                           toolState.fillOptions.source,
@@ -846,9 +849,7 @@ class _WorkspaceTabs {
                                                   _state._transformOptions
                                                           .value =
                                                       options,
-                                          selectionCommands: _state
-                                              .widget
-                                              .canvasSelectionCommands,
+                                          selectionCommands: cut.selection,
                                           canvasTraces:
                                               _state.widget.canvasTraces,
                                           textOptions:
@@ -1457,6 +1458,9 @@ class _WorkspaceTabs {
               colorBackground: _state.widget.colorBackground,
               toolHold: _state.widget.toolHold,
               lastStroke: _state.widget.lastStroke,
+              eyedropper: _state._sheetEyedropper,
+              cutPieceSlot: _state._cutPieceSlot,
+              hands: _state._sheetHands,
               brushAllowed: _state._views._conteBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {
                 _state._views._conteBrushAllowed.value = enabled;
@@ -1502,6 +1506,9 @@ class _WorkspaceTabs {
               colorBackground: _state.widget.colorBackground,
               toolHold: _state.widget.toolHold,
               lastStroke: _state.widget.lastStroke,
+              eyedropper: _state._sheetEyedropper,
+              cutPieceSlot: _state._cutPieceSlot,
+              hands: _state._sheetHands,
               brushAllowed: _state._views._envelopeBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {
                 _state._views._envelopeBrushAllowed.value = enabled;
@@ -1554,6 +1561,9 @@ class _WorkspaceTabs {
               colorBackground: _state.widget.colorBackground,
               toolHold: _state.widget.toolHold,
               lastStroke: _state.widget.lastStroke,
+              eyedropper: _state._sheetEyedropper,
+              cutPieceSlot: _state._cutPieceSlot,
+              hands: _state._sheetHands,
               brushAllowed: _state._views._timesheetBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {
                 _state._views._timesheetBrushAllowed.value = enabled;
@@ -1811,5 +1821,8 @@ typedef _ToolSettingsCut = ({
   ByList<String>? fillReads,
   ByList<String>? eyedropperReads,
   PasteboardWall? pasteboard,
+
+  /// The one in hand: the canvas's, or a sheet's.
+  CanvasSelectionCommands? selection,
   AppLanguage language,
 });

@@ -35,10 +35,15 @@ bool aSheetEditMayBegin<P>(
 /// cels it [shows] would not read is [ink]'s to say. [turned] is what says
 /// the sheet shows another cut's, where its panel is not built again for
 /// that; null where it is.
+///
+/// What it is [of] now — a timesheet's cut, an envelope's, the one conte —
+/// is what a box open over it belongs to: another cut's sheet is another
+/// cel to it, as another cut's canvas is (`CanvasSelectionLayer.frameToken`).
 typedef SheetInkShownNow = ({
   EditorSessionManager session,
   SheetInkController<Object?> ink,
   Iterable<BrushFrameKey> Function() shows,
+  Object? Function() of,
   Listenable? turned,
 });
 

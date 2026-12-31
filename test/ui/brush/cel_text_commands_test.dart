@@ -88,6 +88,37 @@ void main() {
     expect(commands.tool, same(hand.tool));
   });
 
+  test('🚨a hand pressed lands what another holds and is the app\'s — and '
+      'the one before it is, once it goes', () async {
+    final commands = CelTextCommands();
+    addTearDown(commands.dispose);
+    final words = CelTextContent(
+      spans: const [
+        CelTextSpan(text: 'hi', style: TextLetterStyle(fontSize: 16)),
+      ],
+      anchor: CanvasPoint(x: 8, y: 8),
+    );
+    final canvas = textHand(bake: bakesAtOnce, text: words);
+    final sheet = aHand();
+    commands.bind(canvas.tool);
+
+    commands.takeUp(sheet.tool);
+    await turnOver();
+    expect(commands.tool, same(sheet.tool));
+    expect(canvas.tool.session, isNull);
+    var told = 0;
+    commands.addListener(() => told += 1);
+    canvas.tool.celTextsChanged();
+    expect(told, 0, reason: 'it is not the one in hand');
+
+    commands.unbind(sheet.tool);
+    expect(commands.tool, same(canvas.tool));
+    await turnOver();
+    told = 0;
+    canvas.tool.celTextsChanged();
+    expect(told, 1);
+  });
+
   test('what the bound hand itself tells of is told AT ONCE', () {
     final commands = CelTextCommands();
     addTearDown(commands.dispose);

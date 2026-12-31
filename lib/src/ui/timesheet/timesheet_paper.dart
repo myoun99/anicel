@@ -10,7 +10,7 @@ import '../canvas/picture_up_view.dart' show PaperViews;
 import '../editor_session_manager.dart';
 import '../sheet/paper_writes.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
-import '../sheet/sheet_ink_layer.dart' show SheetInkStrokesHold;
+import '../sheet/sheet_ink_strokes.dart' show SheetInkStrokesHold;
 import '../sheet/sheet_photo_drop.dart';
 import '../sheet/unread_sheet_ink.dart';
 import 'timesheet_document_painter.dart';
@@ -74,6 +74,9 @@ class TimesheetPaper extends StatelessWidget {
     final inkController = this.inkController;
     final inkTool = this.inkTool;
     final drawing = inkController != null && inkTool != null;
+    final words = timesheetWordsIn(
+      session.languageSettings.value.notationLanguage,
+    );
     return DialogueReaderHold(
       child: SheetInkStrokesHold(
         builder: (context, strokes) => Stack(
@@ -92,9 +95,7 @@ class TimesheetPaper extends StatelessWidget {
               child: TimesheetStrata(
                 layout: layout,
                 viewport: views.shown,
-                words: timesheetWordsIn(
-                  session.languageSettings.value.notationLanguage,
-                ),
+                words: words,
                 dragPreview: session.dragPreview,
                 cutId: cutId,
                 imageFor: imageFor,
@@ -162,6 +163,7 @@ class TimesheetPaper extends StatelessWidget {
                   imageFor: imageFor,
                   imageRepaint: imageRepaint,
                   strokes: strokes,
+                  words: words,
                   photoHold: session.sheetPhotoHold,
                 ),
               ),

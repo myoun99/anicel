@@ -6,7 +6,9 @@ import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
 import '../session/sheet_photo_hold.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
+import '../sheet/sheet_reads.dart';
 import '../sheet/sheet_ink_layer.dart';
+import '../sheet/sheet_ink_strokes.dart';
 import '../sheet/sheet_windows.dart';
 import 'cut_envelope_ink.dart';
 
@@ -32,6 +34,7 @@ class CutEnvelopeInkOverlay extends StatelessWidget {
     required this.strokeActive,
     required this.strokes,
     required this.anEditMayBegin,
+    required this.reads,
     this.imageFor,
     this.imageRepaint,
     this.photoHold,
@@ -58,6 +61,9 @@ class CutEnvelopeInkOverlay extends StatelessWidget {
   /// Forwarded to [SheetInkLayer.anEditMayBegin].
   final bool Function(SheetWindow window)? anEditMayBegin;
 
+  /// Forwarded to [SheetInkLayer.reads].
+  final SheetReads? reads;
+
   /// Forwarded to [SheetInkLayer.imageFor] and [SheetInkLayer.imageRepaint].
   final SheetImageLookup? imageFor;
   final Listenable? imageRepaint;
@@ -69,6 +75,7 @@ class CutEnvelopeInkOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     return SheetInkLayer(
       windows: windows,
+      reads: reads,
       keyPrefix: 'envelope',
       viewport: viewport,
       brushToolState: brushToolState,
@@ -80,6 +87,7 @@ class CutEnvelopeInkOverlay extends StatelessWidget {
       // ⛔One plane, so the window's plane stays null and this controller
       // never asks. That is the whole shape of the envelope's difference.
       sessionStateFor: (window) => controller.sessionStateFor(null, window.key),
+      textCelOf: (window) => controller.textCelOf(null, window.key),
       onStrokeCommitted: (window, strokeData) => controller.commitStroke(
         plane: null,
         key: window.key,

@@ -588,6 +588,15 @@ class CanvasSelectionCommands extends ChangeNotifier {
   /// is gone.
   bool get hasSelection => _hasSelection?.call() ?? false;
 
+  /// Told that a hand is on this channel's selection — which makes it the
+  /// one the app's verbs reach (`SelectionInHand`).
+  VoidCallback? whenPressed;
+
+  /// The wall of the canvas this channel's selection stands on, where it is
+  /// not the cut's on screen: a sheet's paper, or the picture of it a
+  /// selection was begun in.
+  PasteboardWall Function()? itsWall;
+
   /// Records a region change as ONE undoable step. Set by the canvas
   /// panel (it owns the history manager); null applies changes directly.
   void Function(CanvasSelectionRegion? before, CanvasSelectionRegion? after)?
@@ -619,7 +628,8 @@ class CanvasSelectionCommands extends ChangeNotifier {
 
   /// 선택 반전 — 유저 2026-09-12 (I-23): 「선택반전기능. 내용은 선택되지
   /// 않은 부분을 선택함. 위치는 선택툴일때의 툴설정. 버튼.」 Selects what is
-  /// NOT selected, out to [reach]'s wall of [pasteboard].
+  /// NOT selected, out to [reach]'s wall of [pasteboard] — of [itsWall]
+  /// where it stands on a canvas of its own.
   ///
   /// 🗣️TWO WALLS, ONE VERB (I-108, 유저 2026-10-18: 「용지 내에서만
   /// 작동하게하고싶을때의 방법이 필요하니 버튼 나눠서 용지 내 선택 반전, 용지
@@ -644,7 +654,7 @@ class CanvasSelectionCommands extends ChangeNotifier {
     final before = region;
     final after = CanvasSelectionRegion.invertedWithin(
       before,
-      reach.wallOf(pasteboard),
+      reach.wallOf(itsWall?.call() ?? pasteboard),
     );
     if (after == before) {
       return;

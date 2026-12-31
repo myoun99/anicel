@@ -115,7 +115,7 @@ typedef _Pressed = ({
 /// there, [otherwise].
 CelTextPress? _takeOr(_Pressed pressed, CelTextPress? Function() otherwise) {
   final (:scene, :cel, :event, :artwork) = pressed;
-  final other = _textAt(scene.tool, cel, artwork);
+  final other = celTextAt(scene.tool, cel, artwork);
   if (other == null) {
     return otherwise();
   }
@@ -262,7 +262,7 @@ double _reachOf(CelTextScene scene, Offset local, Offset centre) =>
 
 /// The topmost text of [cel] whose box [artwork] is in — the newest is on
 /// top (유저 2026-10-02) — leaving out the one in [tool]'s hand.
-CelText? _textAt(CelTextTool tool, CelTextCel cel, Offset artwork) {
+CelText? celTextAt(CelTextTool tool, CelTextCel cel, Offset artwork) {
   final inHand = tool.session?.textId;
   for (final text in tool.takeableOn(cel).reversed) {
     if (text.id == inHand) {

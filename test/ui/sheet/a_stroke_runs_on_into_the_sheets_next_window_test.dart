@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
@@ -26,10 +27,12 @@ import 'package:anicel/src/ui/debug/input_inspector.dart'
     show InputInspectorHost;
 import 'package:anicel/src/ui/envelope/cut_envelope_overlay.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
+import 'package:anicel/src/ui/sheet/sheet_ink_strokes.dart';
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_words_in.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 
 /// 🚨★★★A STROKE RUNS ON INTO THE NEXT WINDOW — 유저 2026-12-30 (F-756):
@@ -131,6 +134,7 @@ void main() {
                         strokeActive: strokeActive,
                         strokes: strokes,
                         anEditMayBegin: null,
+                        words: timesheetWordsIn(AppLanguage.ja),
                       ),
                     ],
                   ),
@@ -685,6 +689,7 @@ void main() {
                 strokeActive: strokeActive,
                 strokes: strokes,
                 anEditMayBegin: null,
+                reads: null,
               ),
             ),
           ),

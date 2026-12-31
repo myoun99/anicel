@@ -17,6 +17,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/wait_window.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/canvas_traces.dart';
+import 'package:anicel/src/ui/brush/selection_in_hand.dart';
 import 'package:anicel/src/ui/brush/cel_text_commands.dart';
 import 'package:anicel/src/ui/brush/history_verbs.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -50,7 +51,7 @@ void main() {
     });
     waited = [];
     verbs = HistoryVerbs(
-      selection: canvas,
+      selection: SelectionInHand(canvas),
       traces: CanvasTraces([canvas]),
       text: text,
       session: session,
