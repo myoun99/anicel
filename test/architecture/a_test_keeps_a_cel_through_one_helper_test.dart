@@ -70,6 +70,10 @@ void main() {
       'opens what real saves wrote (four), and an empty open that clears '
           'every tier (one)',
     ),
+    'test/services/keys_as_saved_test.dart': (
+      1,
+      'an empty open, which hands a store another file\'s cels',
+    ),
     // The save lane's (another machine's session) — read, not changed.
     'test/services/persistence/'
             'a_compacting_save_keeps_every_cel_readable_test.dart':
@@ -91,7 +95,11 @@ void main() {
     ),
     'test/services/persistence/'
             'a_save_goes_without_a_picture_that_would_not_read_test.dart':
-        (2, 'opens what a save made without a picture wrote'),
+        (
+          5,
+          'opens what saves made without a picture wrote (three), a file a '
+              'public release saved and what a real save of the cel wrote',
+        ),
     'test/services/persistence/a_photo_index_survives_every_save_test.dart': (
       2,
       'opens what each save wrote',
