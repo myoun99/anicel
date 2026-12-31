@@ -381,7 +381,10 @@ void main() {
         cel,
         PictureId.at(drawing, 2),
       );
+      // Both at once: a store restored holds what it was handed alone.
       parkCold(s.renderCaches.brushFrameStore, {
+        s.brushFrameKeyForCut(cut, cel, const PictureId.first(drawing)):
+            oneRed(),
         over: oneRed(colour: blue, x: 12),
       });
 
@@ -396,10 +399,9 @@ void main() {
       expect(run.standsAsBound, isTrue, reason: 'nothing moved');
       expect(runOf(s), run, reason: 'bound again, the same run');
 
-      s.renderCaches.brushFrameStore.storeBakedSurface(
-        over,
-        oneRed(colour: blue, x: 13),
-      );
+      s.renderCaches.brushFrameStore
+        ..storeBakedSurface(over, oneRed(colour: blue, x: 13))
+        ..markCelEdited(over);
       expect(run.standsAsBound, isFalse, reason: 'a layer of it was drawn on');
 
       // The frame stands at the front of the store's line as it waits.
