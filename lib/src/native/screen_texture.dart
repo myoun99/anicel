@@ -1560,11 +1560,16 @@ final class _AlternatedTextures extends ScreenTexture {
   /// Sees to it that those waiting are looked at again: in the app's next
   /// frame, asked for, where one waits for that — and between two frames
   /// where one waits for the compositor.
+  ///
+  /// Never while the app draws no frames — put behind another, its window
+  /// gone: nothing of it is to be seen then, and the frame that comes as it
+  /// is back looks first (상담 2027-01-01).
   static void _looksAgain() {
     if (_waiting.any((screen) => !screen._waitsForTheCompositorAlone)) {
       SchedulerBinding.instance.scheduleFrame();
     }
-    if (_waiting.any((screen) => screen._waitsForTheCompositorAlone)) {
+    if (SchedulerBinding.instance.framesEnabled &&
+        _waiting.any((screen) => screen._waitsForTheCompositorAlone)) {
       _look ??= Timer(_betweenLooks, () {
         _look = null;
         _tellThoseThatWait();
