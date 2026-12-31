@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:gpu_engine/gpu_engine.dart' show GpuEngine;
+
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_layers.dart';
@@ -10,6 +13,7 @@ import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardWall;
 import '../../models/project_background.dart';
+import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../services/cel_layers_laid.dart' show celLayersShown;
 import '../../services/cel_looks.dart';
 import '../../services/playback/frame_demand.dart';
@@ -68,7 +72,7 @@ class CelsInOne {
     final one = CelInOne._(
       layers,
       parts,
-      () => _madeOne(
+      () => (debugMake ?? _madeOne)(
         cut,
         _project.brushFrameKeyForCut(cut, row, PictureId.first(cel)),
         layers,
@@ -78,6 +82,16 @@ class CelsInOne {
     made.add(WeakReference(one));
     return one;
   }
+
+  /// Test seam: how a cel is made one, in place of the engine.
+  @visibleForTesting
+  static Future<BitmapSurface> Function(
+    Cut cut,
+    BrushFrameKey key,
+    CelLayers layers,
+    Map<BrushFrameKey, BitmapSurface> parts,
+  )?
+  debugMake;
 
   /// The surfaces of [layers] that show, the lowest first, by their keys.
   Map<BrushFrameKey, BitmapSurface> _partsOf(
@@ -167,9 +181,20 @@ final class CelInOne implements FxRowPicture {
   @override
   Future<void>? toCome;
 
-  /// Whether it would not be made: the cel is made one again for whoever
-  /// asks next.
-  bool get gone => toCome == null && surface == null;
+  /// The engine the making began on.
+  final GpuEngine? _madeOn = appGpuEngineOpen.value;
+
+  /// Whether it would not be made, and another engine stands since: the cel
+  /// is made one again for whoever asks next.
+  ///
+  /// 🚨Not while the one that refused it stands (상담 2027-01-01): a frame's
+  /// key asks for the cel at every reading and is another key by another
+  /// object, so one made again at each ask kept the frame being made for as
+  /// long as the engine refused.
+  bool get gone =>
+      toCome == null &&
+      surface == null &&
+      !identical(_madeOn, appGpuEngineOpen.value);
 
   bool _isOf(CelLayers layers, Map<BrushFrameKey, BitmapSurface> parts) =>
       layers == _layers &&
