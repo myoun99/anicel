@@ -174,8 +174,7 @@ class BrushDabPlan {
     if (region == null) {
       return null;
     }
-    final sourceArgb = dab.color;
-    final sourceA = argbAlpha(sourceArgb);
+    final sourceA = argbAlpha(dab.color);
     if (sourceA == 0 || dab.opacity == 0.0 || dab.flow == 0.0) {
       return null;
     }
@@ -200,9 +199,9 @@ class BrushDabPlan {
       tileXEnd: tiles.lastX,
       tileYStart: tiles.firstY,
       tileYEnd: tiles.lastY,
-      sourceR: argbRed(sourceArgb),
-      sourceG: argbGreen(sourceArgb),
-      sourceB: argbBlue(sourceArgb),
+      sourceR: argbRed(dab.color),
+      sourceG: argbGreen(dab.color),
+      sourceB: argbBlue(dab.color),
       sourceAlphaNorm: sourceA / 255.0,
       centerX: dab.center.x,
       centerY: dab.center.y,

@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show immutable;
+
 import '../core/bounded_memo.dart';
 import 'brush_paper_levels.dart';
 
@@ -59,22 +61,9 @@ final Float64List alphaByteOnUnit = Float64List.fromList([
 /// separable per-axis lattice, so anything that changed what a texel means
 /// at sample time would cost every textured brush its fast path.
 BrushTipMask brushTipMaskWithLevels(
-  BrushTipMask mask, {
-  bool invert = false,
-  double brightness = 0.0,
-  double contrast = 0.0,
-  BrushPaperLevels by = BrushPaperLevels.scaled,
-  BrushPaperStress? stress,
-}) {
-  final level = _levelOf(
-    invert: invert,
-    brightness: brightness,
-    contrast: contrast,
-    by: by,
-    stress: stress,
-  );
-  return level == null ? mask : _levelled(mask, level);
-}
+  BrushTipMask mask,
+  BrushMaskLevels levels,
+) => levels.areNeutral ? mask : _levelled(mask, levels.levelOf);
 
 /// How far a paper is spread about its own mean ([BrushPaperLevels.stressed]):
 /// the [density] it is laid at and its [mean], and whether it is laid by
@@ -95,21 +84,45 @@ double brushPaperMeanOf(BrushTipMask mask) => _paperMeans[mask] ??= () {
 
 final Expando<double> _paperMeans = Expando('brushPaperMean');
 
-/// What the levels make of one coverage, or null where they leave a paper as
-/// it is.
-double Function(double coverage)? _levelOf({
-  required bool invert,
-  required double brightness,
-  required double contrast,
-  required BrushPaperLevels by,
-  required BrushPaperStress? stress,
-}) {
-  if (!invert && brightness == 0.0 && contrast == 0.0 && stress == null) {
-    return null;
+/// What a brush makes of its paper: turned over ([invert]), its brightness
+/// and contrast [by] the law it came with, and spread about its mean
+/// ([stress]).
+@immutable
+class BrushMaskLevels {
+  const BrushMaskLevels({
+    this.invert = false,
+    this.brightness = 0.0,
+    this.contrast = 0.0,
+    this.by = BrushPaperLevels.scaled,
+    this.stress,
+  });
+
+  final bool invert;
+  final double brightness;
+  final double contrast;
+  final BrushPaperLevels by;
+  final BrushPaperStress? stress;
+
+  /// Whether they leave a paper as it is.
+  bool get areNeutral =>
+      !invert && brightness == 0.0 && contrast == 0.0 && stress == null;
+
+  /// What they make of one [coverage].
+  double levelOf(double coverage) {
+    final level = _lit(invert ? 1.0 - coverage : coverage);
+    final stress = this.stress;
+    if (stress == null) {
+      return level;
+    }
+    final mean = invert ? 1.0 - stress.mean : stress.mean;
+    final apart = 10.0 * stress.density * (level.clamp(0.0, 1.0) - mean);
+    return (mean + apart).clamp(0.0, 1.0) +
+        (stress.overHalf ? 0.5 - mean : 0.0);
   }
-  final shift = brightness.clamp(-1.0, 1.0);
-  final spread = contrast.clamp(-1.0, 1.0);
-  double lit(double coverage) {
+
+  double _lit(double coverage) {
+    final shift = brightness.clamp(-1.0, 1.0);
+    final spread = contrast.clamp(-1.0, 1.0);
     if (by == BrushPaperLevels.scaled) {
       final even = (coverage - 0.5) * (1.0 + spread) + 0.5;
       return shift >= 0.0
@@ -123,16 +136,17 @@ double Function(double coverage)? _levelOf({
         : (coverage - shift / 2 - 0.5) / math.max(1.0 - spread, 1 / 255) + 0.5;
   }
 
-  return (coverage) {
-    final level = lit(invert ? 1.0 - coverage : coverage);
-    if (stress == null) {
-      return level;
-    }
-    final mean = invert ? 1.0 - stress.mean : stress.mean;
-    final apart = 10.0 * stress.density * (level.clamp(0.0, 1.0) - mean);
-    return (mean + apart).clamp(0.0, 1.0) +
-        (stress.overHalf ? 0.5 - mean : 0.0);
-  };
+  @override
+  bool operator ==(Object other) =>
+      other is BrushMaskLevels &&
+      other.invert == invert &&
+      other.brightness == brightness &&
+      other.contrast == contrast &&
+      other.by == by &&
+      other.stress == stress;
+
+  @override
+  int get hashCode => Object.hash(invert, brightness, contrast, by, stress);
 }
 
 BrushTipMask _levelled(
@@ -182,14 +196,10 @@ BrushTipMask _levelled(
 /// ⚠️Neutral levels return the mask ITSELF and never touch the cache — the
 /// overwhelmingly common brush has no levels at all.
 BrushTipMask brushTipMaskWithCachedLevels(
-  BrushTipMask mask, {
-  bool invert = false,
-  double brightness = 0.0,
-  double contrast = 0.0,
-  BrushPaperLevels by = BrushPaperLevels.scaled,
-  BrushPaperStress? stress,
-}) {
-  if (!invert && brightness == 0.0 && contrast == 0.0 && stress == null) {
+  BrushTipMask mask,
+  BrushMaskLevels levels,
+) {
+  if (levels.areNeutral) {
     return mask;
   }
   // A slider DRAG is a fresh value every frame and every one of them is a
@@ -197,35 +207,14 @@ BrushTipMask brushTipMaskWithCachedLevels(
   // behind afterwards.
   return _levelCache.resolve(
     mask,
-    (
-      invert: invert,
-      brightness: brightness,
-      contrast: contrast,
-      by: by,
-      stress: stress,
-    ),
-    () => brushTipMaskWithLevels(
-      mask,
-      invert: invert,
-      brightness: brightness,
-      contrast: contrast,
-      by: by,
-      stress: stress,
-    ),
+    levels,
+    () => brushTipMaskWithLevels(mask, levels),
   );
 }
 
 const int _levelsPerMaskLimit = 4;
 
-typedef _MaskLevels = ({
-  bool invert,
-  double brightness,
-  double contrast,
-  BrushPaperLevels by,
-  BrushPaperStress? stress,
-});
-
-final BoundedMemoOn<_MaskLevels, BrushTipMask> _levelCache = BoundedMemoOn(
+final BoundedMemoOn<BrushMaskLevels, BrushTipMask> _levelCache = BoundedMemoOn(
   'brushTipMaskLevels',
   _levelsPerMaskLimit,
 );
