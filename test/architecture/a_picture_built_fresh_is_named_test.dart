@@ -135,6 +135,13 @@ void main() {
           'as `layCelPicture` does of a picture that lands nowhere — the '
           'texts it was drawn of are pixels of that frame, and none show',
     ),
+    'lib/src/ui/timeline/baked_frame_ink.dart': (
+      count: 1,
+      why:
+          'a frame that holds no ink is a cel\'s picture with nothing on it, '
+          'as `layCelPicture` lays one that lands nowhere — the texts it '
+          'was drawn of are pixels of that frame, and none show',
+    ),
     'lib/src/native/engine_letters.dart': (
       count: 1,
       why:

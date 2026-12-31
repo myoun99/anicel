@@ -59,68 +59,76 @@ void main() {
     },
   );
 
-  testWidgets('🎯the cel pressed is stood on in the layer named as the one '
-      'left, whatever its row shows on the way', (tester) async {
-    openTestWindow(tester, const Size(1600, 1000));
-    theTreesScreensGo(tester);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: HomePage(
-          initialProject: Project(
-            id: const ProjectId('p'),
-            name: 'Rows',
-            createdAt: DateTime.utc(2026, 12, 31),
-            tracks: [
-              Track(
-                id: const TrackId('t'),
-                name: 'Video',
-                cuts: [
-                  Cut(
-                    id: const CutId('c'),
-                    name: '1',
-                    duration: 6,
-                    canvasSize: defaultCutCanvasSize,
-                    layers: [
-                      row(rowA, {0: cel(left, ['lines', 'paint'])}),
-                      row(rowB, {
-                        0: cel(passed, ['sky']),
-                        3: cel(pressed, ['lines', 'paint']),
-                      }),
-                    ],
-                  ),
-                ],
-              ),
-            ],
+  // Under a solo the row waits for its picture, and is seated as the move
+  // lands (`StandsWithItsPicture`); else at the press.
+  for (final solo in [false, true]) {
+    testWidgets('🎯the cel pressed is stood on in the layer named as the one '
+        'left, whatever its row shows on the way'
+        '${solo ? ' — its row waited for under a solo' : ''}', (tester) async {
+      openTestWindow(tester, const Size(1600, 1000));
+      theTreesScreensGo(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomePage(
+            initialProject: Project(
+              id: const ProjectId('p'),
+              name: 'Rows',
+              createdAt: DateTime.utc(2026, 12, 31),
+              tracks: [
+                Track(
+                  id: const TrackId('t'),
+                  name: 'Video',
+                  cuts: [
+                    Cut(
+                      id: const CutId('c'),
+                      name: '1',
+                      duration: 6,
+                      canvasSize: defaultCutCanvasSize,
+                      layers: [
+                        row(rowA, {0: cel(left, ['lines', 'paint'])}),
+                        row(rowB, {
+                          0: cel(passed, ['sky']),
+                          3: cel(pressed, ['lines', 'paint']),
+                        }),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await openTheLayerPanel(tester);
-    await pickPanelSetting(tester, 'layers', 'layers-view');
-    final session = tester
-        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
-        .session;
-    Future<void> press(String line) async {
-      final found = find.named(line);
-      await tester.ensureVisible(found);
+      );
       await tester.pumpAndSettle();
-      await tester.tap(found);
+      await openTheLayerPanel(tester);
+      await pickPanelSetting(tester, 'layers', 'layers-view');
+      final session = tester
+          .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+          .session;
+      Future<void> press(String line) async {
+        final found = find.named(line);
+        await tester.ensureVisible(found);
+        await tester.pumpAndSettle();
+        await tester.tap(found);
+        await theMoveLands(tester, session);
+        await tester.pumpAndSettle();
+      }
+
+      PictureId drawnInto() =>
+          session.pixelEditing.coordinator!.activeFrameKey.pictureId;
+
+      session.selectLayer(rowA);
+      if (solo) {
+        session.visibilitySolo.toggleLayerVisibilitySolo();
+      }
       await theMoveLands(tester, session);
       await tester.pumpAndSettle();
-    }
+      await press('layers-cel-row-$rowA-$left-0');
+      expect(drawnInto(), PictureId.at(left, 1), reason: '⛔premise: the lines');
 
-    PictureId drawnInto() =>
-        session.pixelEditing.coordinator!.activeFrameKey.pictureId;
-
-    session.selectLayer(rowA);
-    await theMoveLands(tester, session);
-    await tester.pumpAndSettle();
-    await press('layers-cel-row-$rowA-$left-0');
-    expect(drawnInto(), PictureId.at(left, 1), reason: '⛔premise: the lines');
-
-    await press('layers-cel-row-$rowB-$pressed');
-    expect(session.currentFrameIndex, 3);
-    expect(drawnInto(), PictureId.at(pressed, 1), reason: 'the lines still');
-  });
+      await press('layers-cel-row-$rowB-$pressed');
+      expect(session.currentFrameIndex, 3);
+      expect(drawnInto(), PictureId.at(pressed, 1), reason: 'the lines still');
+    });
+  }
 }

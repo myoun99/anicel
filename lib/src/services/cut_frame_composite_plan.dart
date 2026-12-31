@@ -167,11 +167,6 @@ double resolveAnimatedOpacityAt(Layer carrier, int frameIndex) =>
       )
     : 1.0;
 
-/// Resolves the drawable surface for a layer's frame (e.g. by replaying the
-/// brush store's paint commands); `null` when the frame has no artwork.
-typedef LayerFrameSurfaceResolver =
-    BitmapSurface? Function(Layer layer, Frame frame);
-
 /// One ROW that paints in a cut frame's composite tree, bottom → top: an
 /// entry resolved from stored pixels, or the row being DRAWN ON with none
 /// exposed here.

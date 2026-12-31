@@ -295,15 +295,16 @@ final List<_Work> _works = [
     byHand: true,
     done: (app) async {
       final steps = app.steps;
+      final shows = app.standsWhereItShows;
       await app.tap(CanvasTool.fill);
       // What a fill floods is found on a real clock — nothing, where the
       // layer stood on does not show.
-      await settleAsync(
-        app.tester,
-        () => app.steps > steps,
-        patience: const Duration(seconds: 8),
-        step: const Duration(milliseconds: 16),
-      );
+      const step = Duration(milliseconds: 16);
+      if (shows) {
+        await settleAsync(app.tester, () => app.steps > steps, step: step);
+      } else {
+        await lendBothClocks(app.tester, rounds: 100, step: step);
+      }
       await app.lands();
     },
   ),
@@ -583,6 +584,11 @@ class _App {
           if (tile.pixels.any((byte) => byte != 0)) at: tile.pixels,
       },
   };
+
+  /// Whether the layer stood on shows.
+  bool get standsWhereItShows => celLayersShown(_layers).contains(
+    session.standingCelLayers.numberIn(session.selectedFrame!),
+  );
 
   CelLayers get _layers =>
       session.layerById(_row)!.frames.single.layers;
