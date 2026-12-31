@@ -516,10 +516,10 @@ void main() {
     ];
     expect(copy, hasLength(1));
 
-    s.undo();
-    s.undo();
+    s.historyManager.undo();
+    s.historyManager.undo();
     expect(rowIn(s.requireActiveCut, row).frameById(cel), isNull);
-    s.undo();
+    s.historyManager.undo();
     expect(heldAt(s, row, 0), left);
   });
 
@@ -535,7 +535,7 @@ void main() {
     expect(named(), [PictureId.first(cel)], reason: 'the third is shut');
     void eye({required bool isVisible}) => s.celLayers.lay(
       (row: row, cel: cel, at: const [1, 0]),
-      (now) => now.withEye(isVisible: isVisible),
+      (now) => now.withEye(isVisible: isVisible).withClip(clips: false),
     );
     eye(isVisible: true);
     sweep(s, row, from: 0, to: 0);
