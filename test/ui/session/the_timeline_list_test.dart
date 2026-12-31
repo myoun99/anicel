@@ -10,7 +10,6 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/conte/conte_ink_keys.dart'
     show conteInkRowKey;
-import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/exposure_memo.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/project_timeline.dart';
@@ -117,24 +116,6 @@ void main() {
     expect(s.historyManager.undoCount, steps);
     expect(picked, isNotNull, reason: '전제');
     expect(s.frameRangeSelection.value, picked);
-  });
-
-  test('🚨an import mints no cut id a closed timeline holds', () {
-    final project = newUntitledProject();
-    final s = EditorSessionManager(
-      initialProject: updateCutAnywhere(
-        project,
-        project.tracks.single.cuts.single.id,
-        (cut) => cut.copyWith(id: const CutId('import-cut-1')),
-      )!,
-    );
-    addTearDown(s.dispose);
-    s.timelineVerbs.addTimeline();
-
-    expect(
-      s.importLanding.idMint().nextCutId(),
-      isNot(const CutId('import-cut-1')),
-    );
   });
 
   test('🚨opening another timeline swaps all the panels read, SE rows and '

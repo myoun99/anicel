@@ -240,7 +240,9 @@ void main() {
 
       s.dragPreview.value = BlockMoveDragPreview(
         previewLayers: {rowB: carried},
-        rekeys: const [(from: layerId, to: rowB, frameId: frameId)],
+        rekeys: const [
+          (from: layerId, to: rowB, frameId: frameId, landsAs: frameId),
+        ],
       );
 
       expect(stack.celCannotBeReadForLayer(carried, 0), isTrue);

@@ -16,7 +16,6 @@ import '../widgets/cursor_notice.dart';
 import 'active_cut_controllers.dart';
 import 'active_cut_edits.dart';
 import 'rail_view.dart' show StandingLaw;
-import 'layer_id_mint.dart';
 import 'layer_verbs.dart';
 import 'session_roles.dart';
 
@@ -34,7 +33,6 @@ class FoldersAndAttachments {
     required SelectionAccess selection,
     required ChangeSink changes,
     required ActiveCutControllers controllers,
-    required LayerIdMint layerIds,
     required ActiveCutEdits activeCut,
     required void Function(LayerId folderId) handOffOnFolderFold,
     required StandingLaw keepStandingShown,
@@ -43,7 +41,6 @@ class FoldersAndAttachments {
        _selection = selection,
        _changes = changes,
        _controllers = controllers,
-       _layerIds = layerIds,
        _activeCut = activeCut,
        _handOffOnFolderFold = handOffOnFolderFold,
        _keepStandingShown = keepStandingShown,
@@ -53,7 +50,6 @@ class FoldersAndAttachments {
   final SelectionAccess _selection;
   final ChangeSink _changes;
   final ActiveCutControllers _controllers;
-  final LayerIdMint _layerIds;
   final ActiveCutEdits _activeCut;
   final void Function(LayerId folderId) _handOffOnFolderFold;
 
@@ -98,7 +94,7 @@ class FoldersAndAttachments {
     final base = isAttachedLayer(active)
         ? attachedBaseOf(active, cut.layers)!
         : active;
-    final layerId = _layerIds.mint();
+    final layerId = LayerId.minted();
     // The folder comes with the seat: a row with none inside a folder's
     // contiguous run would break the folder invariant.
     final seat = newAttachedRowBeside(active, cut.layers, side);

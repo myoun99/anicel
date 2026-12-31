@@ -659,13 +659,12 @@ final class _RowsAnywhere {
 /// 🚨★★★ONE WALK FOR 「every layer in the project」 (F-131, 2026-09-15). It
 /// was written out three times — finding a layer by id, collecting the ids
 /// in use, editing a layer by id — and the collecting one walked CUT layers
-/// only. So a new row could be minted the id of a track SE row (both come
-/// from the same `default-layer-N` counter, which restarts every session),
-/// and the finder, which checks SE rows first, then sent the new row's
-/// writes to the SE row: frames and an attach arrow appeared on S3. The
-/// finder and the collector read this walk now. [updateLayerAnywhere]
-/// rebuilds the tree and cannot, so its reach is pinned against this walk
-/// by test.
+/// only. So a new row could be minted the id of a track SE row (both came
+/// from one counter, which began again with every session), and the finder,
+/// which checks SE rows first, then sent the new row's writes to the SE row:
+/// frames and an attach arrow appeared on S3. The finder and the collector
+/// read this walk now. [updateLayerAnywhere] rebuilds the tree and cannot,
+/// so its reach is pinned against this walk by test.
 ///
 /// The walk itself is [projectRowStacks]: a caller that also needs what
 /// holds each layer reads [projectLayersWithOwners], rather than walking a

@@ -729,7 +729,7 @@ class ProjectImportDoors {
     List<String> labels,
     Layer row,
   ) {
-    final mint = _landing.idMint();
+    const mint = ImportIdMint.ofTheRun();
     final cels = [
       for (final cel in celsDrawnBy(labels, row: row))
         (id: cel ?? mint.nextFrameId(row.id), made: cel == null),
@@ -2173,7 +2173,7 @@ class ProjectImportDoors {
         sourceFrameIndices: [for (final position in shown) position.picture],
         displayName: use.layer.name,
         cutId: use.cut.id,
-        mint: _landing.idMint(),
+        mint: const ImportIdMint.ofTheRun(),
         assetKind: info == null ? MediaAssetKind.image : MediaAssetKind.video,
         sourceFps: info?.fps,
       ),

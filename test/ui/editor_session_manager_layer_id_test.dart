@@ -3,18 +3,22 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/run_count.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/services/project_tree_editor.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import '../helpers/opened_session.dart';
 import '../helpers/temp_dir.dart';
 
 /// Layer ids have to be unique across the project a session is editing, and
-/// the session mints them from a counter that starts at 1.
+/// they are the run's count, which starts from nothing at every launch.
 ///
 /// 🚩The bug this file was written for (feedback #30, a friend's working
-/// file): the counter is SESSION state and the project arrives from disk, so
-/// a project already holding `default-layer-2` gets a second one the moment
-/// a layer is added. It surfaced as a red screen —
+/// file): the counter was SESSION state and the project arrives from disk, so
+/// a project already holding `default-layer-2` got a second one the moment
+/// a layer was added. It surfaced as a red screen —
 /// `Column(…) has multiple children with key
 /// [<'timeline-rail-row-default-layer-2-row'>]` — but the duplicate key is
 /// the symptom. The assertion here is on the ids, because that is the fact
@@ -22,7 +26,8 @@ import '../helpers/temp_dir.dart';
 /// makes the rail tolerate collisions.
 ///
 /// A new project cannot reproduce it: its ids and its counter come from the
-/// same session. Reopening is the whole fixture.
+/// same run. A file of another run is the whole fixture — here, one whose
+/// row holds the very number this run counts next.
 void main() {
   late Directory directory;
 
@@ -38,6 +43,18 @@ void main() {
         for (final layer in cut.layers) layer.id,
   ];
 
+  Project withRows(Project project, List<LayerId> ids) => updateCutAnywhere(
+    project,
+    project.tracks.single.cuts.single.id,
+    (cut) => cut.copyWith(
+      layers: [
+        ...cut.layers,
+        for (final id in ids)
+          Layer(id: id, name: id.value, frames: const [], timeline: const {}),
+      ],
+    ),
+  )!;
+
   void expectNoDuplicateIds(EditorSessionManager session, {String? reason}) {
     final ids = everyLayerId(session);
     expect(
@@ -51,42 +68,30 @@ void main() {
       'already carries', () async {
     final path = '${directory.path}/scene.anicel';
 
-    final first = EditorSessionManager(initialProject: createDefaultProject());
-    first.layerStack.addLayer();
-    first.layerStack.addLayer();
-    first.layerStack.addLayer();
+    // Rows of the numbers this run comes to next, as a longer run wrote them.
+    final next = countedSoFar() + 1;
+    final spelled = LayerId.minted().value;
+    final first = EditorSessionManager(
+      initialProject: withRows(createDefaultProject(), [
+        for (var ahead = 1; ahead <= 60; ahead += 1)
+          LayerId(spelled.replaceFirst('$next', '${next + ahead}')),
+      ]),
+    );
     expectNoDuplicateIds(first, reason: 'precondition: one session is fine');
-    final savedIds = everyLayerId(first).map((id) => id.value).toSet();
     expect(
-      savedIds,
-      contains('default-layer-2'),
-      reason: 'fixture: the file must carry an id the fresh counter will '
-          'reach, or reopening proves nothing',
+      everyLayerId(first),
+      contains(LayerId.minted()),
+      reason: 'fixture: the file must carry an id the count will reach, or '
+          'reopening proves nothing',
     );
     await first.projectDoor.saveProjectToFile(path, asked: SaveAsked.byAPerson);
     first.dispose();
 
-    // A NEW session: its counter starts at 1 again, knowing nothing about
-    // the ids in the file it is about to open.
+    // The run counts past the ids of the file as it reads it.
     final second = await openedSession(path);
     addTearDown(second.dispose);
     expectNoDuplicateIds(second, reason: 'precondition: the file is sound');
 
-    second.layerStack.addLayer();
-    expectNoDuplicateIds(second);
-  });
-
-  test('the ids a reopened project mints keep climbing past the file', () async {
-    final path = '${directory.path}/scene.anicel';
-
-    final first = EditorSessionManager(initialProject: createDefaultProject());
-    first.layerStack.addLayer();
-    first.layerStack.addLayer();
-    await first.projectDoor.saveProjectToFile(path, asked: SaveAsked.byAPerson);
-    first.dispose();
-
-    final second = await openedSession(path);
-    addTearDown(second.dispose);
     // Several in a row: a fix that only skips the FIRST collision leaves the
     // second add colliding again.
     second.layerStack.addLayer();

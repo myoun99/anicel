@@ -205,7 +205,7 @@ void main() {
 
       await tapHomeTimelineCell(
         tester,
-        const ValueKey<String>('timeline-cell-default-layer-2-0'),
+        ValueKey<String>('timeline-cell-${activeRowId(tester)}-0'),
       );
       expect(
         await isActionButtonEnabled(

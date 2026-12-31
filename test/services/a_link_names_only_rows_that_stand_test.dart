@@ -103,7 +103,7 @@ void main() {
     HistoryManager history,
     CutCommandCoordinator commands,
   })
-  linkedPair({String folderInB = 'b-folder'}) {
+  linkedPair() {
     final repository = ProjectRepository(
       initialProject: project(
         inA: [
@@ -113,13 +113,16 @@ void main() {
         ],
         inB: [
           row('b-row'),
-          row('b-held', folder: folderInB),
-          folder(folderInB),
+          row('b-held', folder: 'b-folder'),
+          folder('b-folder'),
         ],
         groups: [
           linkOf('link-row', [member(a, 'a-row'), member(b, 'b-row')]),
           linkOf('link-held', [member(a, 'a-held'), member(b, 'b-held')]),
-          linkOf('link-folder', [member(a, 'a-folder'), member(b, folderInB)]),
+          linkOf('link-folder', [
+            member(a, 'a-folder'),
+            member(b, 'b-folder'),
+          ]),
         ],
       ),
     );
@@ -171,11 +174,7 @@ void main() {
 
   test('a row added where a dissolved folder stood is in one group, and is '
       'renamed from either cut', () {
-    // `layer-1` is the first free id, which the new row's copy takes when
-    // the folder that wore it has gone.
-    final (:repository, :history, :commands) = linkedPair(
-      folderInB: 'layer-1',
-    );
+    final (:repository, :history, :commands) = linkedPair();
     commands.dissolveFolder(cutId: a, folderId: const LayerId('a-folder'));
     history.execute(
       plannedAddLayerCommand(
@@ -186,27 +185,22 @@ void main() {
     );
 
     final links = repository.requireProject().linkRegistry;
-    expect(
-      links.counterpartIn(
-        cutId: a,
-        layerId: const LayerId('a-new'),
-        targetCutId: b,
-      ),
-      const LayerId('layer-1'),
-      reason: 'fixture: the copy wears the id the folder left',
-    );
-    expect(links.groupOf(cutId: b, layerId: const LayerId('layer-1'))!.members, [
+    final copy = links.counterpartIn(
+      cutId: a,
+      layerId: const LayerId('a-new'),
+      targetCutId: b,
+    )!;
+    // ↩️It wore the id the folder had left: a row takes a number of the
+    // run's now, and no row's that is gone.
+    expect(copy, isNot(const LayerId('b-folder')));
+    expect(links.groupOf(cutId: b, layerId: copy)!.members, [
       member(a, 'a-new'),
-      member(b, 'layer-1'),
+      member(b, copy.value),
     ]);
 
-    commands.renameLayer(
-      cutId: b,
-      layerId: const LayerId('layer-1'),
-      name: 'A',
-    );
+    commands.renameLayer(cutId: b, layerId: copy, name: 'A');
     expect(rowOf(repository, a, 'a-new').name, 'A');
-    expect(rowOf(repository, b, 'layer-1').name, 'A');
+    expect(rowOf(repository, b, copy.value).name, 'A');
   });
 
   group('a project that comes in naming a row that is gone', () {

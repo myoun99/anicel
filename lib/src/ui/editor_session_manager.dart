@@ -222,7 +222,6 @@ import 'session/block_move_commands.dart';
 import 'session/run_frames_add_drag.dart';
 import 'session/opacity_verbs.dart';
 import 'session/active_cut_edits.dart';
-import 'session/layer_id_mint.dart';
 import 'session/layer_marks.dart';
 import 'session/exposure_verbs.dart';
 import 'session/block_naming.dart';
@@ -1185,12 +1184,6 @@ class EditorSessionManager extends ChangeNotifier
     },
   );
 
-  // ── where a new row's id comes from: its own object ─────────────────
-  //
-  // A collaborator (session/layer_id_mint.dart): the `default-layer-N`
-  // counter, and the project scan that keeps it honest.
-  late final LayerIdMint layerIds = LayerIdMint(project: this);
-
   // ── the frame clipboard: its own object, in its own file ────────────
   //
   // A collaborator (session/frame_clipboard.dart). Callers name it: a forwarder here
@@ -1287,7 +1280,6 @@ class EditorSessionManager extends ChangeNotifier
     changes: this,
     frameIds: this,
     controllers: activeCutControllers,
-    layerIds: layerIds,
     layerVerbs: layerVerbs,
     standing: standing,
     folderBands: folderBands,
@@ -2586,7 +2578,6 @@ class EditorSessionManager extends ChangeNotifier
     project: this,
     timeline: this,
     changes: this,
-    layerIds: layerIds,
     renderCaches: renderCaches,
   );
 
@@ -3178,7 +3169,7 @@ class EditorSessionManager extends ChangeNotifier
   // A collaborator (session/folders_and_attachments.dart): the folder and
   // attach VERBS — grouping, dissolving, mounting, the 어태치 해제 and the
   // fold twirl — with the state each one reads.
-  late final FoldersAndAttachments folders = FoldersAndAttachments(project: this, selection: this, changes: this, controllers: activeCutControllers, layerIds: layerIds, activeCut: _activeCutEdits, handOffOnFolderFold: standing.handOffCurrentRowOnFolderFold, keepStandingShown: standing.keepStandingShown, layerVerbs: layerVerbs);
+  late final FoldersAndAttachments folders = FoldersAndAttachments(project: this, selection: this, changes: this, controllers: activeCutControllers, activeCut: _activeCutEdits, handOffOnFolderFold: standing.handOffCurrentRowOnFolderFold, keepStandingShown: standing.keepStandingShown, layerVerbs: layerVerbs);
 
   // The layer switches (Round 6): eye, mute, audio, blend mode, target kind.
   late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo);
@@ -3503,7 +3494,6 @@ class EditorSessionManager extends ChangeNotifier
     selection: this,
     frameIds: this,
     timeline: this,
-    layerIds: layerIds,
     acceptsPlacedFrames: acceptsPlacedFrames,
     placement: cutPlacement,
   );
@@ -3513,7 +3503,6 @@ class EditorSessionManager extends ChangeNotifier
     project: this,
     changes: this,
     frameIds: this,
-    layerIds: layerIds,
     hide: (rows) => activeCutControllers.layerController.setLayersVisible(
       layerIds: rows,
       visible: false,
@@ -3695,7 +3684,6 @@ class EditorSessionManager extends ChangeNotifier
     selection: this,
     changes: this,
     frameIds: this,
-    layerIds: layerIds,
     controllers: activeCutControllers,
     frameVerbs: frameVerbs,
   );

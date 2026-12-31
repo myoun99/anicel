@@ -1,11 +1,11 @@
 import '../../controllers/default_project_helpers.dart' show newTimelineIn;
+import '../../models/layer_id.dart';
 import '../../models/project_timeline.dart';
 import '../../models/timeline_id.dart';
 import '../../services/commands/timeline_commands.dart';
 import '../../services/editing/default_cut_helpers.dart'
     show defaultCutCanvasSize;
 import 'cut_copies.dart';
-import 'layer_id_mint.dart';
 import 'render_caches.dart';
 import 'session_roles.dart';
 
@@ -19,11 +19,9 @@ class TimelineVerbs {
     required ProjectAccess project,
     required TimelineAccess timeline,
     required ChangeSink changes,
-    required LayerIdMint layerIds,
     required RenderCaches renderCaches,
   }) : _project = project,
        _changes = changes,
-       _layerIds = layerIds,
        _copies = CutCopies(project: project, renderCaches: renderCaches),
        _commands = TimelineCommands(
          repository: project.repository,
@@ -35,7 +33,6 @@ class TimelineVerbs {
 
   final ProjectAccess _project;
   final ChangeSink _changes;
-  final LayerIdMint _layerIds;
   final CutCopies _copies;
   final TimelineCommands _commands;
 
@@ -51,7 +48,7 @@ class TimelineVerbs {
     () => _commands.add(
       newTimelineIn(
         _project.repository.requireProject(),
-        rowA: _layerIds.mint(),
+        rowA: LayerId.minted(),
         canvasSize:
             _project.activeCutOrNull?.canvasSize ?? defaultCutCanvasSize,
       ),
