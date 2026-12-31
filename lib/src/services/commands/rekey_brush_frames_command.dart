@@ -11,9 +11,14 @@ import '../command.dart';
 ///
 /// ⚠️The pairs are moved one after another, so a chain (a → b, b → c) takes
 /// the drawing of a on to c: a trade is `MoveCelPicturesCommand`'s. No
-/// caller builds one — a frameId names one cel, so a cel appears in exactly
-/// one pair and no `to` is another pair's `from`. ↩️Its undo would have
-/// dropped the drawing that landed on b too, replayed in the same order.
+/// caller builds one: a cel appears in exactly one pair, and it lands under
+/// a name its row had no cel of before the move (`namesOnto`), so no `to`
+/// is another pair's `from`. ↩️Its undo would have dropped the drawing that
+/// landed on b too, replayed in the same order.
+///
+/// ↩️「A frameId names one cel」, it said, measured 2026-09-05 — and two rows
+/// of one cut can each have a cel of one name, once their link is undone: a
+/// trade of the two was a → b, b → a, and lost one of them (2026-12-31).
 class RekeyBrushFramesCommand implements Command {
   RekeyBrushFramesCommand({required this.store, required this.pairs});
 

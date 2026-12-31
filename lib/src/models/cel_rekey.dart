@@ -4,13 +4,69 @@ import 'frame.dart';
 import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
+import 'timeline_coverage.dart';
 import 'timeline_exposure.dart';
 
 /// A cel a move carries onto another row: its pixels are stored under the
 /// row that owns it, so they stay under [from] until the release re-keys
 /// them to [to] — and until then, whatever shows the cel on [to] reads them
-/// under [from] (F-313).
-typedef CelRekey = ({LayerId from, LayerId to, FrameId frameId});
+/// under [from] (F-313). There it goes by [landsAs]: its own name, or
+/// another where the row has a cel of that one ([namesOnto]).
+typedef CelRekey = ({
+  LayerId from,
+  LayerId to,
+  FrameId frameId,
+  FrameId landsAs,
+});
+
+/// What a cel of the row [from] is called on a row that has one of its name.
+typedef CelNamer = FrameId Function(LayerId from, FrameId cel);
+
+/// What each of [cels], coming from the row [from], is called on [onto]: its
+/// own name, and what [namer] says where [onto] has a cel of that name.
+///
+/// 🚨A CEL'S NAME IS ONE CEL'S IN ITS ROW, NOT IN ITS CUT. A row made
+/// independent of its links keeps its cels' names (`unlinkLayers`), so two
+/// rows of one cut can each hold a cel of one name, two drawings. A block
+/// carried from one onto the other left the row with two cels of one name
+/// and one picture: the other's was gone, undo and all (card
+/// inner-layers-are-proven-from-every-side ②, 2026-12-31 — a run of verbs in
+/// any order). Where the two trade places as well, each picture was written
+/// over the other before it was read.
+///
+/// [namer] null keeps every name: for lines whose cels are laid back into
+/// their rows by it.
+Map<FrameId, FrameId> namesOnto(
+  Layer onto, {
+  required LayerId from,
+  required Iterable<FrameId> cels,
+  required CelNamer? namer,
+}) {
+  final held = {for (final frame in onto.frames) frame.id};
+  return {
+    for (final cel in cels)
+      cel: namer != null && held.contains(cel) ? namer(from, cel) : cel,
+  };
+}
+
+/// [cels] each by the name it has in [names].
+Iterable<Frame> celsNamed(
+  Iterable<Frame> cels,
+  Map<FrameId, FrameId> names,
+) => cels.map(
+  (cel) => names[cel.id] == cel.id ? cel : cel.copyWith(id: names[cel.id]),
+);
+
+/// [block] showing its cel by the name that has in [names].
+TimelineDrawingBlock blockCalled(
+  TimelineDrawingBlock block,
+  Map<FrameId, FrameId> names,
+) => names[block.frameId] == block.frameId
+    ? block
+    : TimelineDrawingBlock(
+        startIndex: block.startIndex,
+        entry: block.entry.copyWith(frameId: names[block.frameId]),
+      );
 
 /// A PICTURE a move hangs in another cel, the cels staying where they are
 /// (F-330): the pixels of [fromCel] on [fromRow] go to [toCel] on [toRow]

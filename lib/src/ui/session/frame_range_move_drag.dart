@@ -398,7 +398,7 @@ CarriedNameJoins _carriedNamesHeld(TimelineDragPreview? preview) {
   }
   final carried = <(LayerId, LayerId), Set<FrameId>>{};
   for (final rekey in preview.rekeys) {
-    (carried[(rekey.from, rekey.to)] ??= {}).add(rekey.frameId);
+    (carried[(rekey.from, rekey.to)] ??= {}).add(rekey.landsAs);
   }
   return [
     for (final MapEntry(key: (from, onto), value: ids) in carried.entries)
