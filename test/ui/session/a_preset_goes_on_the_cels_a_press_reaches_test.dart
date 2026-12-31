@@ -5,6 +5,9 @@ import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/track_conte_row.dart';
+import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart';
@@ -251,6 +254,32 @@ void main() {
     );
     expect(s.activeLayer!.id, row, reason: 'premise');
     expect(s.bandNamesRowsThisPressWouldMiss, isTrue, reason: 'premise');
+    expect(s.celLayerPresetVerbs.canPutOn, isFalse);
+    putOn(s);
+    expect(held(s, row, 0), ['#1']);
+  });
+
+  test('nor is one over the conte where no cut is, though it holds no row '
+      'at all', () {
+    late LayerId row;
+    final s = sessionOf((s) {
+      conteRow(s, []);
+      row = drawingRow(s, []);
+    });
+    s.selectLayer(row);
+    s.selectFrameIndex(0);
+    final track = s.activeTrack.id;
+    final conte = LayerRowAddress(trackConteRowId(track));
+    final past = s.projectSettings.axisForTrack(track).entries.last.endFrame;
+    s.trackFrameRangeSelection.value = TrackFrameRangeSelection(
+      trackId: track,
+      anchorRow: conte,
+      rows: [conte],
+      startFrame: past + 1,
+      endFrameExclusive: past + 4,
+    );
+    expect(s.rangeSelections.cellBandRows(), isEmpty, reason: '⛔premise');
+    expect(s.activeLayer!.id, row, reason: '⛔premise');
     expect(s.celLayerPresetVerbs.canPutOn, isFalse);
     putOn(s);
     expect(held(s, row, 0), ['#1']);
