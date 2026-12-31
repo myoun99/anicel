@@ -160,6 +160,30 @@ void main() {
     expect(held(s, row, 0), ['#1']);
   });
 
+  test('🎯a synced attach row takes them in its own cel, its base\'s left as '
+      'it was — and a band over both puts them in each', () {
+    late LayerId row;
+    late LayerId mirror;
+    final s = sessionOf((s) {
+      row = drawingRow(s, []);
+      mirror = mirrorsOn(s, row, 1).single;
+    });
+    s.selectLayer(mirror);
+    s.selectFrameIndex(0);
+    expect(held(s, mirror, 0), ['#1'], reason: '⛔premise');
+    expect(s.celLayerPresetVerbs.canPutOn, isTrue);
+    putOn(s);
+    expect(held(s, mirror, 0), drawn);
+    expect(held(s, row, 0), ['#1']);
+    s.historyManager.undo();
+    expect(held(s, mirror, 0), ['#1']);
+
+    sweep(s, mirror, from: 0, to: 0, over: row);
+    putOn(s);
+    expect(held(s, mirror, 0), drawn);
+    expect(held(s, row, 0), drawn);
+  });
+
   test('🚨a row that shows a file takes none till it is rasterized: a band '
       'passes over it, and stood on alone it is the one to ask of', () {
     late LayerId low;
