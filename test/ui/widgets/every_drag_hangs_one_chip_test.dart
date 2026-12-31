@@ -256,6 +256,15 @@ void main() {
         start + nudge,
         reason: '$what: its top-left on the pointer',
       );
+      final (:icon, label: _) = tester
+          .widget<DragChip>(find.byType(DragChip))
+          .items
+          .single;
+      expect(
+        tester.getSize(find.byWidget(icon)),
+        const Size.square(14),
+        reason: '$what: its glyph the size of every chip\'s',
+      );
       await gesture.up();
       await tester.pumpAndSettle();
     }
