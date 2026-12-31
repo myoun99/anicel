@@ -133,7 +133,8 @@ void main() {
     drawn(7, next, on: sheet, box: 'b');
     expect(held(sheet), [('a', 6.0), ('b', 7.0)]);
     drawn(8, next);
-    expect((held(sheet), held(null)), (isEmpty, [(null, 8.0)]));
+    expect(held(sheet), isEmpty);
+    expect(held(null), [(null, 8.0)]);
   });
 
   test('its bytes are its pixels and each picture its dabs stamp, once', () {
