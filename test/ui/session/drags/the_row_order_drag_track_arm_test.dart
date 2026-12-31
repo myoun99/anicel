@@ -70,7 +70,6 @@ void main() {
               required cutId,
               required plan,
               required subjectLayerId,
-              required movedIds,
             }) {},
       ),
       channel: channel,
@@ -185,7 +184,6 @@ void main() {
             required cutId,
             required plan,
             required subjectLayerId,
-            required movedIds,
           }) {},
     );
 

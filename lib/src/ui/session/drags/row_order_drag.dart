@@ -19,7 +19,6 @@ import '../../timeline/layer_drop_policy.dart'
         LayerDropPlan,
         PointerInRow,
         RowPointer,
-        layerDragRun,
         modelInsertionForSlot,
         resolveEffectDrop,
         resolveLayerDrop,
@@ -131,7 +130,6 @@ class RowOrderDrag {
       required CutId cutId,
       required LayerDropPlan plan,
       required LayerId subjectLayerId,
-      required Set<LayerId> movedIds,
     })
     commitPlacement,
   }) : _subject = subject,
@@ -243,7 +241,6 @@ class RowOrderDrag {
     required CutId cutId,
     required LayerDropPlan plan,
     required LayerId subjectLayerId,
-    required Set<LayerId> movedIds,
   })
   _commitPlacement;
 
@@ -644,18 +641,10 @@ class RowOrderDrag {
     if (plan == null || cut == null) {
       return;
     }
-    final run = layerDragRun(cut.layers, subject.layerId);
-    if (run == null) {
-      return;
-    }
     _commitPlacement(
       cutId: cut.id,
       plan: plan,
       subjectLayerId: subject.layerId,
-      movedIds: {
-        for (final layer in cut.layers.sublist(run.start, run.endExclusive))
-          layer.id,
-      },
     );
   }
 

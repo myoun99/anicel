@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/attached_layer_resolve.dart'
+    show attachedGroupMembers;
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -12,6 +14,9 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
     show LayerRowSubject;
+
+import '../../helpers/a_session_of_painted_rows.dart' show mirrorsOn;
+import '../../helpers/attached_run.dart';
 
 /// Two linked cuts may keep the rows they share in orders of their own (겸용
 /// 변경 pairs the rows and moves none). A row moved in one of them stands in
@@ -107,6 +112,102 @@ void main() {
     for (final cut in [here, there]) {
       expect(rowsOf(cut), contains('A'));
       expect(folderStructureProblem(cutOf(cut).layers), isNull);
+    }
+  });
+
+  test('🎯a folder dragged into another keeps what it holds in every one', () {
+    folderHolding('B');
+    final inner = s.activeLayer!;
+    folderHolding('C');
+    final outer = s.activeLayer!;
+
+    s.layerRowDragVerbs
+      ..beginLayerRowDrag(LayerRowSubject(inner.id))
+      ..updateLayerRowDropOnRow(
+        s.layers,
+        s.layers.indexWhere((row) => row.id == outer.id),
+        outer.id,
+      )
+      ..endLayerRowDrag();
+
+    for (final cut in [here, there]) {
+      expect(
+        rowsOf(cut),
+        containsAll([
+          '${inner.name}/B',
+          '${outer.name}/${inner.name}',
+          '${outer.name}/C',
+        ]),
+      );
+      expect(folderStructureProblem(cutOf(cut).layers), isNull);
+    }
+  });
+
+  test('🎯two rows moved together stand together in a cut that has one of '
+      'them in a folder of its own', () {
+    folderHolding('B');
+    final folder = s.activeLayer!.name;
+    // Here B is in none again.
+    final rows = cutOf(here).layers;
+    s.repository.setCutLayers(
+      cutId: here,
+      layers: [for (final row in rows) row.copyWith(folderId: null)],
+    );
+    expect(rowsOf(there), contains('$folder/B'), reason: '⛔전제');
+
+    s.rowSelection.value = [
+      LayerRowAddress(rowNamed('A').id),
+      LayerRowAddress(rowNamed('B').id),
+    ];
+    s.layerRowDragVerbs
+      ..beginLayerRowDrag(LayerRowSubject(rowNamed('B').id))
+      ..updateLayerRowDrag(s.layers, s.layers.length - 1)
+      ..endLayerRowDrag();
+
+    expect(rowsOf(here), [folder, 'C', 'A', 'B']);
+    expect(rowsOf(there), ['C', 'A', 'B', folder]);
+    expect(folderStructureProblem(cutOf(there).layers), isNull);
+  });
+
+  test('🎯rows dragged together move together in every one', () {
+    folderHolding('C');
+    final folder = s.activeLayer!;
+    s.rowSelection.value = [
+      LayerRowAddress(rowNamed('A').id),
+      LayerRowAddress(rowNamed('B').id),
+    ];
+
+    s.layerRowDragVerbs
+      ..beginLayerRowDrag(LayerRowSubject(rowNamed('B').id))
+      ..updateLayerRowDropOnRow(
+        s.layers,
+        s.layers.indexWhere((row) => row.id == folder.id),
+        folder.id,
+      )
+      ..endLayerRowDrag();
+
+    for (final cut in [here, there]) {
+      expect(rowsOf(cut), [
+        for (final row in ['C', 'A', 'B']) '${folder.name}/$row',
+        folder.name,
+      ]);
+    }
+  });
+
+  test('🎯a row let go of its base stands out of the group in every one', () {
+    mirrorsOn(s, rowNamed('B').id, 2);
+    // The one with the other between it and the way out.
+    final [_, inner, _] = attachedRun(rowNamed('B').id, cutOf(here).layers);
+    s
+      ..selectLayer(inner.id)
+      ..folders.detachRows();
+
+    for (final cut in [here, there]) {
+      final rows = cutOf(cut).layers;
+      final base = rows.firstWhere((row) => row.name == 'B').id;
+      final group = attachedGroupMembers(base, rows);
+      expect(group, hasLength(2), reason: '⛔전제: one still rides');
+      expect(attachedRun(base, rows), hasLength(group.length));
     }
   });
 }

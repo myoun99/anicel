@@ -152,13 +152,12 @@ class LayerRowDrag {
             required cutId,
             required plan,
             required subjectLayerId,
-            required movedIds,
           }) {
             _project.cutCommandCoordinator.setLayerPlacement(
               cutId: cutId,
               order: plan.order,
               folderIds: plan.folderIds,
-              movedIds: movedIds,
+              movedIds: plan.movedIds,
               // What the caret promised: the move AND the attach change it
               // named, as one undo step because it was one gesture.
               attach: plan.attach,
