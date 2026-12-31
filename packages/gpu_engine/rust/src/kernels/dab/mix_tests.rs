@@ -65,6 +65,8 @@ struct Fixture {
     pool: Pool,
     cel: Cel,
     stroke: Stroke,
+    /// How many of a call's steps stay, and of its dabs.
+    kept: (usize, usize),
 }
 
 fn fixture() -> Fixture {
@@ -77,6 +79,7 @@ fn fixture() -> Fixture {
         pool,
         cel,
         stroke: Stroke::new(engine).expect("a stroke"),
+        kept: (usize::MAX, usize::MAX),
     }
 }
 
@@ -98,14 +101,16 @@ impl Fixture {
         dabs: &[Dab],
         colours: &[(usize, u32)],
     ) {
-        let ground = self.stroke.hand_steps(steps, first).expect("steps handed").to_vec();
+        let ground = self.stroke.hand_steps(steps, first, self.kept.0).expect("steps handed").to_vec();
         let under: Vec<Option<TileAt>> = ground
             .iter()
             .map(|tile| cel.iter().find(|(at, _)| at == tile).map(|&(_, under)| under))
             .collect();
         let ground = Ground { executor: &self.composite, pages: self.pool.pages(), under: &under };
         let mixed = Some((ground, colours));
-        self.stroke.pile_mixed(self.engine, dabs, None, None, mixed).expect("a pile");
+        self.stroke
+            .pile_mixed(self.engine, (dabs, self.kept.1), None, None, mixed)
+            .expect("a pile");
     }
 
     fn mixed(&self, count: usize) -> Vec<u32> {
@@ -141,6 +146,46 @@ fn a_loaded_brush_over_a_red_ground_lifts_it_and_comes_back_to_its_own() {
     // The second lifts from what it carries: 54.30, 200.70; 47.78, 207.22;
     // 33.45, 221.55.
     assert_eq!(f.mixed(2), [argb([19, 0, 236, 255]), argb([33, 0, 222, 255])]);
+}
+
+#[test]
+fn a_step_shown_ahead_colours_its_dab_and_moves_nothing_of_the_chain() {
+    let run = |ahead: bool| {
+        let mut f = fixture();
+        let red = f.stored(RED);
+        let cel = [((0, 0), red)];
+        let step = loaded([64.0, 64.0], 10.0, 1.0);
+        let dabs = [square([0, 0, 8, 8], GREEN), square([64, 0, 72, 8], GREEN)];
+        if ahead {
+            f.kept = (1, 1);
+            f.pile(&[step, step], 0, &cel, &dabs, &[(0, 0), (1, 1)]);
+            // What the second step lays, as it would were it to stay.
+            assert_eq!(f.landed(68, 4), [33, 0, 222, 255]);
+            f.kept = (usize::MAX, usize::MAX);
+        } else {
+            f.pile(&[step], 0, &cel, &dabs[..1], &[(0, 0)]);
+        }
+        // Elsewhere, and over no ground: a chain moved by the step shown
+        // would lay another colour here.
+        f.pile(&[loaded([64.0, 300.0], 10.0, 1.0)], 1, &[], &[square([32, 0, 40, 8], GREEN)], &[(0, 1)]);
+        ([4, 36, 68].map(|x| f.landed(x, 4)), f.mixed(2))
+    };
+    assert_eq!(run(true), run(false));
+}
+
+#[test]
+fn none_of_the_steps_kept_leaves_the_chain_at_its_start() {
+    let mut f = fixture();
+    let red = f.stored(RED);
+    let cel = [((0, 0), red)];
+    let step = loaded([64.0, 64.0], 10.0, 1.0);
+    f.kept = (0, 0);
+    f.pile(&[step], 0, &cel, &[square([0, 0, 8, 8], GREEN)], &[(0, 0)]);
+    assert_eq!(f.landed(4, 4), [19, 0, 236, 255]);
+    f.kept = (usize::MAX, usize::MAX);
+    f.pile(&[step], 0, &cel, &[], &[]);
+    assert_eq!(f.landed(4, 4), [0; 4], "taken back by a pile of no dab");
+    assert_eq!(f.mixed(1), [argb([19, 0, 236, 255])]);
 }
 
 #[test]
@@ -225,8 +270,8 @@ fn a_cleared_stroke_starts_with_an_empty_brush() {
 fn steps_run_in_the_order_handed_and_only_with_their_ground() {
     let mut f = fixture();
     let step = loaded([64.0, 64.0], 10.0, 1.0);
-    assert!(f.stroke.hand_steps(&[step], 1).is_none(), "the chain starts at 0");
-    assert!(f.stroke.hand_steps(&[step], 0).is_some());
+    assert!(f.stroke.hand_steps(&[step], 1, 1).is_none(), "the chain starts at 0");
+    assert!(f.stroke.hand_steps(&[step], 0, 1).is_some());
     let pile = f.stroke.pile(f.engine, &[square([0, 0, 8, 8], GREEN)], None, None);
     assert!(pile.is_none(), "steps handed run with their ground");
     assert!(f.stroke.mixed(f.engine, 1).is_none(), "none has run");
@@ -237,8 +282,8 @@ fn a_step_that_ran_is_not_handed_again() {
     let mut f = fixture();
     let step = loaded([64.0, 64.0], 10.0, 1.0);
     f.pile(&[step], 0, &[], &[], &[]);
-    assert!(f.stroke.hand_steps(&[step], 0).is_none(), "step 0 has run");
-    assert!(f.stroke.hand_steps(&[step], 1).is_some());
+    assert!(f.stroke.hand_steps(&[step], 0, 1).is_none(), "step 0 has run");
+    assert!(f.stroke.hand_steps(&[step], 1, 1).is_some());
 }
 
 #[test]

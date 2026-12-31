@@ -114,7 +114,6 @@ const _callsTheDevices = <String, (int, String)>{
   ),
   'lib/src/services/round_tip_profile.dart': (1, _notYetAlike),
   'lib/src/services/shape_ratio_lock.dart': (1, _aHand),
-  'lib/src/services/stroke_bends.dart': (1, _aHand),
   'lib/src/services/stroke_corners.dart': (1, _notYetAlike),
   'lib/src/services/stroke_stabilizer.dart': (1, _notYetAlike),
   'lib/src/services/transform_box_law.dart': (1, _aHand),

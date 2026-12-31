@@ -56,6 +56,8 @@ struct Fixture {
     cel: Cel,
     stroke: Stroke,
     blurs: Option<Blurs>,
+    /// How many of a call's dabs stay ([`super::super::Ahead`]).
+    kept: usize,
 }
 
 fn fixture() -> Fixture {
@@ -69,6 +71,7 @@ fn fixture() -> Fixture {
         cel,
         stroke: Stroke::new(engine).expect("a stroke"),
         blurs: None,
+        kept: usize::MAX,
     }
 }
 
@@ -81,7 +84,7 @@ impl Fixture {
     }
 
     fn pile(&mut self, dabs: &[Dab]) {
-        self.stroke.pile(self.engine, dabs, None, None).expect("a pile");
+        self.stroke.pile_mixed(self.engine, (dabs, self.kept), None, None, None).expect("a pile");
     }
 
     fn land(
@@ -127,6 +130,103 @@ fn a_dab_lands_on_the_cel_under_it_in_a_slot_of_its_own() {
     assert_eq!(pixel(&bytes, 12, 12), RED);
     assert_eq!(pixel(&bytes, 5, 5), CEL_PIXEL);
     assert_eq!(pixel(&f.read(under), 12, 12), CEL_PIXEL);
+}
+
+/// A dab half as strong, so what lies under it and how often it was laid
+/// both show.
+fn faint(region: [i32; 4], colour: [u8; 4]) -> Dab<'static> {
+    Dab { flow: 0.5, ..square(region, colour) }
+}
+
+/// The stroke's tile (0, 0) over nothing.
+fn shown_at_first(f: &mut Fixture) -> Vec<u8> {
+    let landed = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false);
+    f.read(landed[0].1.expect("a slot"))
+}
+
+/// The stroke's tiles (0, 0) to (2, 0) over nothing.
+fn shown(f: &mut Fixture) -> Vec<Vec<u8>> {
+    (0..3)
+        .map(|column| {
+            let landed = f.land(&[asked(column, 0, None)], &NORMAL_WHOLE, false);
+            f.read(landed[0].1.expect("a slot"))
+        })
+        .collect()
+}
+
+#[test]
+fn a_dab_shown_ahead_is_seen_as_one_that_stays_and_leaves_nothing_behind() {
+    let stays = faint([10, 10, 30, 30], RED);
+    // Over the one that stays, past it on its tile, and on two more.
+    let ahead = [
+        faint([20, 20, 40, 40], INK),
+        faint([100, 60, 110, 70], RED),
+        faint([120, 10, 300, 20], INK),
+    ];
+    let goes_on = faint([25, 5, 60, 25], CEL_PIXEL);
+    let mut alone = fixture();
+    let mut f = fixture();
+    let all: Vec<Dab> = [stays].into_iter().chain(ahead).collect();
+    f.kept = 1;
+    f.pile(&all);
+    f.kept = usize::MAX;
+    alone.pile(&all);
+    assert!(shown(&mut f) == shown(&mut alone), "seen as they would be if they stayed");
+    // Taken back by the next step, wherever that one is.
+    let mut alone = fixture();
+    f.pile(&[goes_on]);
+    alone.pile(&[stays]);
+    alone.pile(&[goes_on]);
+    let left = shown(&mut f);
+    assert!(left[0] == shown_at_first(&mut alone), "nothing of them is left");
+    assert!(left[1..].iter().flatten().all(|&byte| byte == 0), "nor on the tiles they alone reached");
+}
+
+#[test]
+fn a_dab_shown_ahead_is_taken_back_by_a_step_that_lays_nothing() {
+    let mut f = fixture();
+    f.pile(&[faint([10, 10, 30, 30], RED)]);
+    let before = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false)[0].1.expect("a slot");
+    f.kept = 0;
+    f.pile(&[faint([20, 20, 100, 40], INK)]);
+    let seen = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false)[0].1.expect("a slot");
+    assert!(f.read(seen) != f.read(before), "⛔premise: it shows");
+    f.pile(&[]);
+    let after = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false)[0].1.expect("a slot");
+    assert!(f.read(after) == f.read(before));
+}
+
+#[test]
+fn a_second_tips_dab_shown_ahead_leaves_nothing_on_its_plane() {
+    let first = faint([10, 10, 60, 60], RED);
+    let second = Dab { second: true, ..faint([10, 10, 30, 30], INK) };
+    let ahead = Dab { second: true, ..faint([20, 20, 50, 50], INK) };
+    let landed = |shows: bool| {
+        let mut f = fixture();
+        let shown = Some((MULTIPLY, 1.0));
+        let calls: &[(&[Dab], usize)] =
+            if shows { &[(&[first, second, ahead], 2), (&[], 0)] } else { &[(&[first, second], 2)] };
+        for &(dabs, kept) in calls {
+            f.stroke.pile_mixed(f.engine, (dabs, kept), None, shown, None).expect("a pile");
+        }
+        f.stroke.pile_mixed(f.engine, (&[second], 1), None, shown, None).expect("a pile");
+        let at = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false)[0].1.expect("a slot");
+        f.read(at)
+    };
+    assert!(landed(true) == landed(false));
+}
+
+#[test]
+fn a_stroke_cleared_takes_back_nothing_of_the_one_before() {
+    let mut f = fixture();
+    f.kept = 0;
+    f.pile(&[faint([10, 10, 300, 30], RED)]);
+    f.stroke.clear(f.engine);
+    // Its tiles went with it: a step that walked them again would find none.
+    f.kept = usize::MAX;
+    f.pile(&[faint([10, 10, 20, 20], RED)]);
+    let at = f.land(&[asked(0, 0, None)], &NORMAL_WHOLE, false)[0].1.expect("a slot");
+    assert_eq!(pixel(&f.read(at), 100, 20), [0; 4]);
 }
 
 #[test]
@@ -496,7 +596,7 @@ impl Fixture {
         let told: HashMap<(i32, i32), Option<TileAt>> =
             read.iter().map(|&coordinate| (coordinate, under(coordinate))).collect();
         let tools = (blurs_of(self.engine, &mut self.blurs), &self.composite, self.pool.pages());
-        let met = self.stroke.rub(self.engine, tools, &told, dabs, None).expect("a rub");
+        let met = self.stroke.rub(self.engine, tools, &told, (dabs, self.kept), None).expect("a rub");
         assert!(met.iter().all(|tile| read.contains(tile)), "it met no tile past what it reads");
         met
     }
@@ -582,7 +682,7 @@ fn a_blur_of_no_radius_is_refused() {
     let dab = (square([60, 60, 68, 68], RED), 0);
     assert!(ground_of_rubs(&[dab]).is_none(), "no ground to tell of");
     let tools = (blurs_of(f.engine, &mut f.blurs), &f.composite, f.pool.pages());
-    assert!(f.stroke.rub(f.engine, tools, &HashMap::new(), &[dab], None).is_none());
+    assert!(f.stroke.rub(f.engine, tools, &HashMap::new(), (&[dab], 1), None).is_none());
 }
 
 #[test]
@@ -614,6 +714,29 @@ fn rubs_apart_are_the_rubs_together() {
     assert_eq!(tile_of(&[&dabs[..1], &dabs[1..]]), together);
     // The second reads what the first moved: alone it leaves another.
     assert_ne!(tile_of(&[&dabs[1..]]), together);
+}
+
+#[test]
+fn a_rub_shown_ahead_is_seen_as_one_that_stays_and_leaves_nothing_behind() {
+    let stays = rubbing([124, 10, 128, 20]);
+    let ahead = [rubbing([120, 10, 128, 20]), rubbing([116, 12, 136, 30])];
+    let goes_on = rubbing([118, 14, 126, 22]);
+    let tiles_of = |calls: &[(&[(Dab, u32)], usize)]| {
+        let mut f = fixture();
+        let ink = f.stored(INK);
+        for &(dabs, kept) in calls {
+            f.kept = kept;
+            f.rub(dabs, |tile| (tile == (1, 0)).then_some(ink));
+        }
+        [f.finished(0, 0, None), f.finished(1, 0, Some(ink))]
+    };
+    let all = [stays, ahead[0], ahead[1]];
+    let seen = tiles_of(&[(&all, 1)]);
+    assert!(seen == tiles_of(&[(&all, 3)]), "seen as they would be if they stayed");
+    let left = tiles_of(&[(&[stays], 1), (&[goes_on], 1)]);
+    assert!(seen != left, "⛔premise");
+    assert!(tiles_of(&[(&all, 1), (&[goes_on], 1)]) == left, "nothing of them is left");
+    assert!(tiles_of(&[(&all, 1), (&[], 0)]) == tiles_of(&[(&[stays], 1)]), "by a step of none");
 }
 
 #[test]
@@ -676,7 +799,7 @@ fn a_rub_that_meets_a_tile_it_was_told_nothing_of_is_refused() {
     let mut f = fixture();
     let dab = rubbing([60, 60, 68, 68]);
     let tools = (blurs_of(f.engine, &mut f.blurs), &f.composite, f.pool.pages());
-    assert!(f.stroke.rub(f.engine, tools, &HashMap::new(), &[dab], None).is_none());
+    assert!(f.stroke.rub(f.engine, tools, &HashMap::new(), (&[dab], 1), None).is_none());
     assert!(crate::take_last_error().contains("told nothing of"));
 }
 
@@ -890,7 +1013,7 @@ fn a_rub_over_a_paper_placed_ahead_writes_none_of_it() {
     let told: HashMap<(i32, i32), Option<TileAt>> =
         ground_of_rubs(&dabs).expect("a blur's ground").into_iter().map(|tile| (tile, None)).collect();
     let tools = (blurs_of(f.engine, &mut f.blurs), &f.composite, f.pool.pages());
-    f.stroke.rub(f.engine, tools, &told, &dabs, Some(&over(&paper))).expect("a rub");
+    f.stroke.rub(f.engine, tools, &told, (&dabs, 1), Some(&over(&paper))).expect("a rub");
     assert_eq!(KEPT_WORDS.get() - before, 256, "the paper written as it was placed alone");
 }
 

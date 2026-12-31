@@ -94,7 +94,17 @@ fn walk(
   }
   let first = plan[tile + TILE_FIRST];
   let count = plan[tile + TILE_COUNT];
+  // 🚨WHAT IS SHOWN AHEAD IS NO PART OF THE STROKE (mod.rs's `Ahead`): the
+  // planes keep the pixel as the last dab that stays left it, and the view
+  // shows it with the rest laid over.
+  let kept = plan[tile + TILE_KEPT];
+  var stays = pixel;
+  var stays_level = level;
   for (var each = 0u; each < count; each = each + 1u) {
+    if (each == kept) {
+      stays = pixel;
+      stays_level = level;
+    }
     let at = plan[first + each];
     if ((plan[at + DAB_FLAGS] & DAB_SECOND) == 0u) {
       pixel = dab_lay(at, x, y, pixel, paper);
@@ -107,12 +117,16 @@ fn walk(
       level = blend_alpha_over(source, level);
     }
   }
-  let pair = blend_pack16(pixel);
+  if (kept == count) {
+    stays = pixel;
+    stays_level = level;
+  }
+  let pair = blend_pack16(stays);
   planes_put(k, low, pair.x);
   planes_put(k, low + 1u, pair.y);
   let high = stroke_papered(pixel.w, paper);
   if (shown) {
-    levels_put(k, texel, level);
+    levels_put(k, texel, stays_level);
     view_put(k, texel, blend_pack8(vec4<u32>(pixel.xyz, dab_shown(high, level))));
   } else {
     view_put(k, texel, blend_pack8(vec4<u32>(pixel.xyz, high)));

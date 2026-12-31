@@ -29,7 +29,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::{Dab, KeptPlans, Paper, StrokeTile, TILE, Written, of_pages, on_pages};
+use super::{Ahead, Dab, KeptPlans, Paper, StrokeTile, TILE, Written, of_pages, on_pages};
 use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
@@ -590,7 +590,7 @@ impl Blurs {
         let mut encoding = Encoding::new(engine);
         let mut plans = self.plans.held();
         // A blur's walk reads no tile's walked workgroups (blur.wgsl).
-        let plan = plans.write(&mut encoding, (tiles, &Written::new()), &white, paper, None, |plan| {
+        let plan = plans.write(&mut encoding, (tiles, &Written::new()), (&white, Ahead::NONE), paper, None, |plan| {
             let mut words = Vec::new();
             for (index, window) in windows.iter().enumerate() {
                 words.extend([

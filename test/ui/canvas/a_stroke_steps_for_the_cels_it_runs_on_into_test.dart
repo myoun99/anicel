@@ -87,6 +87,8 @@ final class _Other implements StrokeGoesOn {
   @override
   void goesTo(PenPoint to) {}
   @override
+  void looksAhead(PenPoint? to) {}
+  @override
   void lands() {}
   @override
   void ends() {}

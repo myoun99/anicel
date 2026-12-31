@@ -5,6 +5,7 @@ import '../models/brush_input_source.dart';
 import '../models/brush_tip_mask.dart';
 import '../models/brush_tip_order.dart';
 import 'brush_pressure_dynamics.dart';
+import 'takes_back.dart';
 
 /// Which of a brush's tips each dab of ONE stroke takes, by its
 /// [BrushTipOrder] (F-176-Q3) over turns of `BrushShape.tipsPerTurn` tips
@@ -39,6 +40,14 @@ class BrushTipTurns {
   final math.Random _random;
   int _taken = 0;
   List<int>? _lap;
+
+  TakesBack mark() {
+    final (taken, lap) = (_taken, _lap);
+    return () {
+      _taken = taken;
+      _lap = lap;
+    };
+  }
 
   /// The tip [dab] takes, or `null` once a lap that does not come round
   /// again has run out — that dab is not drawn. [dab] answers only the

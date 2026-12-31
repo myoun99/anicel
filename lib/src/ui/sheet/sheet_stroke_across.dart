@@ -184,6 +184,9 @@ final class SheetStrokeAcross implements StrokeGoesOn {
   void goesTo(PenPoint to) => _running?.goTo(to);
 
   @override
+  void looksAhead(PenPoint? to) => _running?.looksAhead(to);
+
+  @override
   bool get waits => _running?.waits ?? false;
 
   @override
@@ -277,6 +280,15 @@ final class _Running {
       } else if (plane.isNear(to.position)) {
         _walkOn(plane);
       }
+    }
+  }
+
+  void looksAhead(PenPoint? to) {
+    for (final plane in _planes) {
+      if (!plane.walks && to != null && plane.isNearing(to.position)) {
+        _walkOn(plane);
+      }
+      plane.looksAhead(to);
     }
   }
 
@@ -409,19 +421,28 @@ final class _PlaneStroke {
   /// Whether one of them comes to the window: the others are laid with it.
   bool _comes = false;
 
-  bool get waits => _comes && _waiting.isNotEmpty;
+  /// What is shown past them ([StrokeGoesOn.looksAhead]), and whether it is
+  /// what the last step showed.
+  List<BrushDab> _ahead = const [];
+  bool _aheadIsShown = true;
+
+  bool get waits => _comes && (_waiting.isNotEmpty || !_aheadIsShown);
 
   /// Whether the line comes near on its way to [to].
   bool isNear(CanvasPoint to) {
-    final from = _at;
+    final near = isNearing(to);
     _at = _map.point(to);
-    return const CanvasSegmentClipper().clip(
-          previous: from,
-          current: _at,
-          wall: _wall,
-        ) !=
-        null;
+    return near;
   }
+
+  /// [isNear], the line left where it is.
+  bool isNearing(CanvasPoint to) =>
+      const CanvasSegmentClipper().clip(
+        previous: _at,
+        current: _map.point(to),
+        wall: _wall,
+      ) !=
+      null;
 
   void begins(BrushEditCanvasInputSettings stroke, StrokeOpening from) {
     _dabs = BrushStrokeDabs(
@@ -448,26 +469,39 @@ final class _PlaneStroke {
     ),
   );
 
-  void goesTo(PenPoint to) => _hears(
-    _dabs?.goTo((position: _map.point(to.position), readings: to.readings)),
-  );
+  void goesTo(PenPoint to) => _hears(_dabs?.goTo(_here(to)));
+
+  /// [to] as it lies on this cel.
+  PenPoint _here(PenPoint to) =>
+      (position: _map.point(to.position), readings: to.readings);
 
   void _hears(List<BrushDab>? dabs) {
     if (_shut || dabs == null) {
       return;
     }
     _waiting.addAll(dabs);
-    _comes = _comes ||
-        dabs.any(
-          (dab) => dirtyRegionForBrushDab(dab)?.rect.overlaps(_box) ?? false,
-        );
+    _comes = _comes || dabs.any(_reachesTheWindow);
+  }
+
+  bool _reachesTheWindow(BrushDab dab) =>
+      dirtyRegionForBrushDab(dab)?.rect.overlaps(_box) ?? false;
+
+  void looksAhead(PenPoint? to) {
+    if (_shut) {
+      return;
+    }
+    final ahead = to == null ? null : _dabs?.ahead(_here(to));
+    _aheadIsShown = _ahead.isEmpty && (ahead?.isEmpty ?? true);
+    _ahead = ahead ?? const [];
+    _comes = _comes || _ahead.any(_reachesTheWindow);
   }
 
   void lays({required StrokeOnACel? Function(SheetPlaneMap map) open}) {
     final on = this.on ??= open(_map);
     _shut = on == null;
-    on?.lay(List.of(_waiting));
+    on?.lay(List.of(_waiting), ahead: _ahead);
     _waiting.clear();
+    _aheadIsShown = true;
   }
 
   void lands(BrushEditCanvasInputSettings stroke) {

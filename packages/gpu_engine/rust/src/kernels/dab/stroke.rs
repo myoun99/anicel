@@ -49,7 +49,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use super::blur::{Blurs, Cover, blurs_anything, window_of};
 use super::landing::{self, Asked, Finished, Laid, Landed, Over, box_of, under_of};
 use super::mix::{Ground, MixRun, Mixes, Mixing, Step};
-use super::{Dab, Dabs, KeptPlans, Paper, Second, StrokeTile, Written};
+use super::{Ahead, Dab, Dabs, KeptPlans, Paper, Second, StrokeTile, Written};
 use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::composite::{Composite, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet};
@@ -94,6 +94,69 @@ pub(crate) struct Stroke {
     /// for a stroke with none.
     written: Written,
     written_under: Option<(u32, u64)>,
+    /// Where the last pile showed dabs it did not keep ([`Ahead`]): walked
+    /// again by the next, whatever that one lays.
+    shown: Vec<[i32; 4]>,
+    /// The picture as it was under the rubs the last call showed and did not
+    /// keep ([`Stroke::rub`]).
+    aside: Aside,
+}
+
+/// Tiles of a blur's picture put by: a rub rewrites the picture itself, so
+/// what shows one ahead takes it back from here. ⚖️A copy a tile each way, a
+/// blur's alone — a pile shows ahead in its view, and copies nothing
+/// ([`Ahead`]).
+#[derive(Default)]
+struct Aside {
+    buffer: Option<wgpu::Buffer>,
+    tiles: Vec<TileAt>,
+}
+
+impl Aside {
+    /// Puts `tiles` of `planes` by, to be taken back by [`Aside::back`].
+    fn put(&mut self, engine: &Engine, planes: &[wgpu::Buffer], tiles: Vec<TileAt>) {
+        let bytes = tiles.len() as u64 * PLANE_TILE_BYTES;
+        if self.buffer.as_ref().is_none_or(|buffer| buffer.size() < bytes) {
+            self.buffer = Some(engine.device().create_buffer(&wgpu::BufferDescriptor {
+                label: Some("a blur's picture put by"),
+                size: 2 * bytes,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            }));
+        }
+        self.tiles = tiles;
+        self.copied(engine, planes, |(page, slot), (by, at)| (page, slot, by, at));
+    }
+
+    /// The tiles put by, back in `planes`; none is by any more.
+    fn back(&mut self, engine: &Engine, planes: &[wgpu::Buffer]) {
+        self.copied(engine, planes, |(page, slot), (by, at)| (by, at, page, slot));
+        self.tiles.clear();
+    }
+
+    /// Copies each tile by one way or the other: `way` says which of its two
+    /// places is read, and which written.
+    fn copied<'a>(
+        &'a self,
+        engine: &Engine,
+        planes: &'a [wgpu::Buffer],
+        way: impl Fn(
+            (&'a wgpu::Buffer, u64),
+            (&'a wgpu::Buffer, u64),
+        ) -> (&'a wgpu::Buffer, u64, &'a wgpu::Buffer, u64),
+    ) {
+        let Some(by) = self.buffer.as_ref().filter(|_| !self.tiles.is_empty()) else {
+            return;
+        };
+        let mut encoder =
+            engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        for (index, tile) in self.tiles.iter().enumerate() {
+            let kept = (&planes[usize::from(tile.page)], u64::from(tile.slot) * PLANE_TILE_BYTES);
+            let (from, at, to, there) = way(kept, (by, index as u64 * PLANE_TILE_BYTES));
+            encoder.copy_buffer_to_buffer(from, at, to, there, PLANE_TILE_BYTES);
+        }
+        engine.queue.submit([encoder.finish()]);
+    }
 }
 
 impl Stroke {
@@ -114,6 +177,8 @@ impl Stroke {
             refused: None,
             written: Written::new(),
             written_under: None,
+            shown: Vec::new(),
+            aside: Aside::default(),
         })
     }
 
@@ -184,15 +249,21 @@ impl Stroke {
         paper: Option<&Paper>,
         second: Option<(u32, f64)>,
     ) -> Option<()> {
-        self.pile_mixed(engine, dabs, paper, second, None)
+        self.pile_mixed(engine, (dabs, dabs.len()), paper, second, None)
     }
 
     /// Hands a mixing brush's `steps`, `first` the first's place in the
     /// stroke's chain, to run with the next pile: the ground tiles they
     /// read, the ones the caller finds the cel's for ([`Stroke::pile_mixed`]).
-    pub(crate) fn hand_steps(&mut self, steps: &[Step], first: u32) -> Option<&[(i32, i32)]> {
+    /// `kept` of them are the chain's; the rest colour dabs shown ahead.
+    pub(crate) fn hand_steps(
+        &mut self,
+        steps: &[Step],
+        first: u32,
+        kept: usize,
+    ) -> Option<&[(i32, i32)]> {
         self.unrefused()?;
-        self.mixing.hand(steps, first)
+        self.mixing.hand(steps, first, kept)
     }
 
     /// `why` a pile or a rub handed over unwaited failed, kept where it is
@@ -225,11 +296,12 @@ impl Stroke {
 
     /// [`Stroke::pile`], the steps handed run first over `mixed`'s ground —
     /// the cel's tile under each tile they read — and colouring the dabs it
-    /// names by their index with the step each takes.
+    /// names by their index with the step each takes. The first `kept` of the
+    /// dabs stay; the rest are shown till the next pile ([`Ahead`]).
     pub(crate) fn pile_mixed(
         &mut self,
         engine: &Engine,
-        dabs: &[Dab],
+        (dabs, kept): (&[Dab], usize),
         paper: Option<&Paper>,
         second: Option<(u32, f64)>,
         mixed: Option<(Ground, &[(usize, u32)])>,
@@ -243,7 +315,9 @@ impl Stroke {
             make_pages(engine, levels, self.planes.len(), TILE_BYTES, "stroke levels")?;
         }
         self.zeroed(engine);
-        let tiles = reached_by(&self.tiles, dabs.iter().map(|dab| dab.region));
+        let shown = std::mem::take(&mut self.shown);
+        let regions = dabs.iter().map(|dab| dab.region);
+        let tiles = reached_by(&self.tiles, regions.chain(shown.iter().copied()));
         // A view not shown before is written whole on every tile.
         let under = second.map(|(mode, density)| (mode, density.to_bits()));
         if under != self.written_under {
@@ -261,7 +335,9 @@ impl Stroke {
             colours,
         });
         let reached = (tiles.as_slice(), &self.written);
-        self.dabs.pile(engine, reached, dabs, paper, second.as_ref(), pages, mix)?;
+        let ahead = Ahead { kept, shown: &shown };
+        self.dabs.pile(engine, reached, (dabs, ahead), paper, second.as_ref(), pages, mix)?;
+        self.shown.extend(dabs.iter().skip(kept).map(|dab| dab.region));
         self.written.extend(tiles.iter().map(|tile| (tile.column, tile.row)));
         Some(())
     }
@@ -298,7 +374,9 @@ impl Stroke {
     /// the cel's, which `told` tells of: the cel's tile at each coordinate
     /// the blur may read ([`ground_of_rubs`]), none where it has none. A
     /// coordinate it met and was told nothing of refuses the rub. Submits
-    /// the work; the coordinates it met, in their order.
+    /// the work; the coordinates it met, in their order. The first `kept` of
+    /// the dabs stay; the rest are shown till the next rub, which takes them
+    /// back first ([`Aside`]).
     ///
     /// 🚨ONE CALL, NOT A REACH AND A RUB (card
     /// a-stroke-step-waits-for-the-engines-turn, 2026-11-18): the app was
@@ -313,10 +391,11 @@ impl Stroke {
         engine: &Engine,
         (blurs, composite, pages): (&mut Blurs, &Composite, &[wgpu::Buffer]),
         told: &HashMap<(i32, i32), Option<TileAt>>,
-        dabs: &[(Dab, u32)],
+        (dabs, kept): (&[(Dab, u32)], usize),
         paper: Option<&Paper>,
     ) -> Option<Vec<(i32, i32)>> {
         let windows = windows_of(dabs)?;
+        self.aside.back(engine, &self.planes);
         // A rub writes the planes and not the view.
         self.written.clear();
         let mut met = Vec::new();
@@ -338,8 +417,20 @@ impl Stroke {
                 .or_else(|| fail("a rub met a tile it was told nothing of"))?;
             blurs.fill(engine, composite, (pages, &under_of(&asked)?), &met, &self.planes)?;
         }
-        let tiles = reached_by(&self.tiles, windows.into_iter());
-        blurs.blur(engine, &tiles, dabs, paper, &self.planes)?;
+        let (stay, ahead) = dabs.split_at(kept.min(dabs.len()));
+        for (dabs, stays) in [(stay, true), (ahead, false)] {
+            if dabs.is_empty() {
+                continue;
+            }
+            if !stays {
+                let written = dabs.iter().map(|(dab, _)| dab.region);
+                let tiles = written.flat_map(tiles_of).collect::<std::collections::HashSet<_>>();
+                let tiles = tiles.iter().filter_map(|tile| self.tiles.get(tile).copied()).collect();
+                self.aside.put(engine, &self.planes, tiles);
+            }
+            let tiles = reached_by(&self.tiles, windows_of(dabs)?.into_iter());
+            blurs.blur(engine, &tiles, dabs, paper, &self.planes)?;
+        }
         Some(met.iter().map(|tile| (tile.column, tile.row)).collect())
     }
 
@@ -472,6 +563,8 @@ impl Stroke {
         engine.queue.submit([encoder.finish()]);
         self.tiles.clear();
         self.written.clear();
+        self.shown.clear();
+        self.aside.tiles.clear();
         self.refused = None;
     }
 }

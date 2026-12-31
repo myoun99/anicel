@@ -162,8 +162,12 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// together when it ends.
   final List<GpuRub> _engineRubs = [];
 
-  /// The call's paper and second tip, which every dab of a stroke shares.
+  /// The stroke's paper and second tip, which every dab of it shares: a pile
+  /// that lays none reads them all the same, where it takes one back.
   BrushDabPlan? _engineDabsOf;
+
+  /// The dabs the last call showed ahead ([blendFrom]), as it laid them.
+  List<BrushDabPlan> _ahead = [];
 
   /// Each tile the stroke reached, per linear key — the promotion pass
   /// walks the touched tiles and needs their coordinates back. Its keys ARE
@@ -347,6 +351,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     _engineDabs.clear();
     _engineRubs.clear();
     _engineDabsOf = null;
+    _ahead = [];
     _viewsAt = null;
     _tiles.clear();
     _reached.clear();
@@ -746,9 +751,18 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   }
 
   /// The call's dabs on the engine, together: before anything reads the
-  /// tiles they touched.
-  void _pileOnEngine() {
-    if (_engineDabs.isEmpty && _engineRubs.isEmpty && _mixSteps.isEmpty) {
+  /// tiles they touched. Of them the first [kept] stay, and of their steps
+  /// the first [keptSteps]; the last call's that did not go, [takesBack]
+  /// where it had any.
+  void _pileOnEngine({
+    required int kept,
+    required int keptSteps,
+    required bool takesBack,
+  }) {
+    if (_engineDabs.isEmpty &&
+        _engineRubs.isEmpty &&
+        _mixSteps.isEmpty &&
+        !takesBack) {
       return;
     }
     debugPiles += 1;
@@ -758,7 +772,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     final stroke = _engineStroke ??= EngineStrokes.take();
     final blurBase = _blurBase;
     if (blurBase != null) {
-      _rubOnEngine(stroke, blurBase, first!, paper);
+      _rubOnEngine(stroke, blurBase, first!, paper, kept: kept);
     } else {
       final mixBase = _mixBase;
       final ledger = EngineTileLedger.instance;
@@ -766,6 +780,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
         final dual = first?.dual;
         stroke.pile(
           _engineDabs,
+          kept: kept,
           paper: paper,
           paperScale: first?.textureScale ?? 1,
           paperMode: paperModeNativeId(
@@ -784,6 +799,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
                   composite: appGpuComposite,
                   pool: ledger.pool,
                   steps: _mixSteps,
+                  kept: keptSteps,
                   first: _mixStepsTaken - _mixSteps.length,
                   under: (ground) => hold.slotsOfThose(
                     EngineTileLedger.landedCel,
@@ -796,10 +812,11 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
         );
       });
     }
+    // The chain goes on from the last step that stays.
+    _mixStepsTaken -= _mixSteps.length - keptSteps;
     _engineDabs.clear();
     _engineRubs.clear();
     _mixSteps.clear();
-    _engineDabsOf = null;
   }
 
   /// The call's blur dabs — [first] the first of them — rubbed into
@@ -808,8 +825,9 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     GpuStroke stroke,
     BitmapSurface base,
     BrushDabPlan first,
-    GpuDabTexture? paper,
-  ) {
+    GpuDabTexture? paper, {
+    required int kept,
+  }) {
     final ledger = EngineTileLedger.instance;
     ledger.held(
       (hold) => stroke.rub(
@@ -817,6 +835,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
         appGpuComposite,
         ledger.pool,
         _engineRubs,
+        kept: kept,
         under: (read) => hold.slotsOfThose(EngineTileLedger.landedCel, [
           for (final (:column, :row) in read)
             base.tileAt(TileCoord(x: column, y: row)),
@@ -1140,33 +1159,63 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// Blends `dabs[from..]` into the stroke tiles and returns the union of
   /// the newly touched region (clamped to the canvas), or `null` if nothing
   /// changed.
-  DirtyRegion? blendFrom(List<BrushDab> dabs, {int? from}) {
+  ///
+  /// [ahead] are laid over them and shown till the next call, which takes
+  /// them back whatever it lays — the end of the line, whose way there is not
+  /// known yet (`StrokeCurve`): no part of the stroke, and of nothing that
+  /// lands ([GpuStroke.pile]'s kept).
+  DirtyRegion? blendFrom(
+    List<BrushDab> dabs, {
+    int? from,
+    List<BrushDab> ahead = const [],
+  }) {
     final start = from ?? _blendedDabCount;
     DirtyRegion? touched;
+    void lay(BrushDabPlan? plan) {
+      if (plan?.clip case final clip?) {
+        touched = touched?.union(clip) ?? clip;
+      }
+    }
 
+    final back = _ahead..forEach(_touch);
+    back.forEach(lay);
+    _ahead = [];
+    var kept = 0;
+    var keptSteps = 0;
     try {
       for (var index = start; index < dabs.length; index += 1) {
-        final region = _blendDab(dabs[index]);
-        if (region != null) {
-          touched = touched == null ? region : touched.union(region);
+        lay(_blendDab(dabs[index]));
+      }
+      kept = _engineDabs.length + _engineRubs.length;
+      keptSteps = _mixSteps.length;
+      for (final dab in ahead) {
+        final plan = _blendDab(dab);
+        lay(plan);
+        if (plan != null) {
+          _ahead.add(plan);
         }
       }
     } finally {
       // The call's dabs on the engine land here, together — and before
       // anything reads the tiles they touched.
-      _pileOnEngine();
+      _pileOnEngine(
+        kept: kept,
+        keptSteps: keptSteps,
+        takesBack: back.isNotEmpty,
+      );
     }
     _blendedDabCount = math.max(_blendedDabCount, dabs.length);
-    if (touched != null) {
-      _strokeBounds = _strokeBounds == null
-          ? touched
-          : _strokeBounds!.union(touched);
+    if (back.isNotEmpty || ahead.isNotEmpty) {
+      _viewsAt = null;
+    }
+    if (touched case final touched?) {
+      _strokeBounds = _strokeBounds?.union(touched) ?? touched;
     }
     return touched;
   }
 
   /// [dab], a blur's, rubbed with the rest of its call ([_pileOnEngine]).
-  DirtyRegion? _rubbedOnEngine(BrushDab dab) {
+  BrushDabPlan? _rubbedOnEngine(BrushDab dab) {
     final plan = BrushBlurPicture.coverageOf(
       dab,
       wall: pasteboard,
@@ -1181,10 +1230,12 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     ));
     _engineDabsOf ??= plan;
     _touch(plan);
-    return plan.clip;
+    return plan;
   }
 
-  DirtyRegion? _blendDab(BrushDab dab) {
+  /// [dab] on its way to the engine with its call's — as it is laid, or null
+  /// where it lays nothing.
+  BrushDabPlan? _blendDab(BrushDab dab) {
     // Stamp dabs never reach the LIVE rasterizer: they only enter through
     // programmatic commits (fill, lift, paste, the stroke-blend landing),
     // which call the materializer directly, and it lays each stamp by
@@ -1235,7 +1286,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     _engineDabs.add(_gpuDabOf(plan, mixStep: dab.mix?.step));
     _engineDabsOf ??= plan;
     _touch(plan);
-    return plan.clip;
+    return plan;
   }
 }
 

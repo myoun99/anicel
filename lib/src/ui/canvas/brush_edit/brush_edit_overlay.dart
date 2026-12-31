@@ -17,6 +17,36 @@ class _BrushEditOverlay {
 
   void queueOverlayDabs(List<BrushDab> newDabs) {
     _state._pendingOverlayDabs.addAll(newDabs);
+    _askWhereAnythingWaits();
+  }
+
+  /// The line is shown to [to] past the dabs queued, by the next step — or no
+  /// further than they go, where [to] is null.
+  ///
+  /// 🚨WHAT IS LAID THERE IS WORKED OUT ONCE A STEP, NOT ONCE A POINT
+  /// ([flushPendingOverlayDabs]): a pen tells several points to a step, and
+  /// each but the last is taken back unseen.
+  void looksAhead(PenPoint? to) {
+    if (to == null && _ahead == null) {
+      return;
+    }
+    _ahead = to;
+    _aheadIsShown = false;
+    _askWhereAnythingWaits();
+  }
+
+  /// Where the line is shown to, and whether the last step showed it.
+  PenPoint? _ahead;
+  bool _aheadIsShown = true;
+
+  /// The stroke's dabs not laid go, and what it shows ahead.
+  void letGoOfWhatWaits() {
+    _state._pendingOverlayDabs.clear();
+    _ahead = null;
+    _aheadIsShown = true;
+  }
+
+  void _askWhereAnythingWaits() {
     if (_nothingWaits) {
       return;
     }
@@ -28,6 +58,7 @@ class _BrushEditOverlay {
   /// on into.
   bool get _nothingWaits =>
       _state._pendingOverlayDabs.isEmpty &&
+      _aheadIsShown &&
       !(_state.widget.goesOn?.waits ?? false);
 
   /// The stroke's next step asked for where it is seen soonest: at the next
@@ -61,7 +92,7 @@ class _BrushEditOverlay {
         if (_state.mounted) {
           stepPendingOverlayDabs();
         } else {
-          _state._pendingOverlayDabs.clear();
+          letGoOfWhatWaits();
         }
       }),
     );
@@ -121,7 +152,7 @@ class _BrushEditOverlay {
     if (_state.mounted) {
       _stepNow();
     } else {
-      _state._pendingOverlayDabs.clear();
+      letGoOfWhatWaits();
     }
   });
 
@@ -156,9 +187,17 @@ class _BrushEditOverlay {
     }
     final batch = List<BrushDab>.of(_state._pendingOverlayDabs);
     _state._pendingOverlayDabs.clear();
-    StrokeSteps.stepped(batch.length, together: _state._picturesUp);
-    _state._onTheCel.lay(batch);
-    _state.widget.goesOn?.lays();
+    final to = _ahead;
+    final ahead = to == null ? null : _state._dabs?.ahead(to);
+    _aheadIsShown = true;
+    StrokeSteps.stepped(
+      batch.length + (ahead?.length ?? 0),
+      together: _state._picturesUp,
+    );
+    _state._onTheCel.lay(batch, ahead: ahead ?? const []);
+    _state.widget.goesOn
+      ?..looksAhead(to)
+      ..lays();
   }
 
   /// Engages or releases the tail mapping as this view's hover or contact

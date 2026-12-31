@@ -47,7 +47,7 @@ class InputSettingsSection extends StatelessWidget {
                 onChangeEnd: (curve) => _keepPenResponse(session, curve),
               ),
             ),
-            // 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」, 「기본끔」.
+            // 🗣️F-749-Q1 (유저 2026-12-26): 「설정으로 고르게」.
             SettingsSwitchRow(
               tileKey: const ValueKey<String>('settings-curve-fast-strokes'),
               label: strings.inputCurveFastStrokes,

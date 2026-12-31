@@ -63,7 +63,8 @@ const TILE_COUNT: u32 = 4u;
 const TILE_PAPER_ACROSS: u32 = 5u;
 const TILE_PAPER_DOWN: u32 = 6u;
 const TILE_WALKED: u32 = 7u;
-const TILE_WORDS: u32 = 8u;
+const TILE_KEPT: u32 = 8u;
+const TILE_WORDS: u32 = 9u;
 
 // A dab's record. The centre is in 1/256 px; the region, the pixels it may
 // touch, [left, right) by [top, bottom). The colour is its three bytes,

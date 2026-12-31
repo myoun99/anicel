@@ -16,6 +16,8 @@ import 'brush_tip_stamp_cache.dart';
 import 'canvas_segment_clipper.dart';
 import 'guide_stroke_input.dart' show replicateDabs;
 import 'input/pen_readings.dart';
+import 'stroke_curve.dart' show StrokeCurve;
+import 'takes_back.dart';
 
 /// How a stroke opens: [at] a place of its cel, on its own roll of the
 /// [dice] — and [length] long, where that is known before it is laid.
@@ -34,17 +36,34 @@ typedef StrokeOpening = ({CanvasPoint at, int dice, double? length});
 class BrushStrokeDabs {
   /// Nothing is laid past [wall], and everything is laid once more for each
   /// of [copies].
-  BrushStrokeDabs(
-    this._settings, {
+  factory BrushStrokeDabs(
+    BrushEditCanvasInputSettings settings, {
     required StrokeOpening from,
     required DirtyRegion wall,
     List<GuideTransform> copies = const [],
+  }) => BrushStrokeDabs._(
+    settings,
+    [
+      for (var dice = 0; dice <= 6; dice += 1)
+        DiceThrownAgain(from.dice + dice),
+    ],
+    from: from,
+    wall: wall,
+    copies: copies,
+  );
+
+  BrushStrokeDabs._(
+    this._settings,
+    this._dice, {
+    required StrokeOpening from,
+    required DirtyRegion wall,
+    required List<GuideTransform> copies,
   }) : _wall = wall,
        _copies = copies,
        _at = from.at,
        _opensPast = !wall.containsPoint(x: from.at.x, y: from.at.y),
-       _walk = _walkOf(_settings.shape, random: math.Random(from.dice)),
-       _inputRandom = math.Random(from.dice + 3),
+       _walk = _walkOf(_settings.shape, random: _dice[0]),
+       _inputRandom = _dice[3],
        _inAndOut = BrushInAndOutAlong(
          _settings.shape.inAndOut,
          from: from.at,
@@ -52,20 +71,23 @@ class BrushStrokeDabs {
        ),
        _dynamics = BrushStrokeDynamics(
          settings: _settings,
-         random: math.Random(from.dice + 2),
-         tipRandom: math.Random(from.dice + 4),
+         random: _dice[2],
+         tipRandom: _dice[4],
        ),
        _secondStroke = BrushSecondStroke.of(
          _settings.shape,
-         random: math.Random(from.dice + 5),
+         random: _dice[5],
        ),
        _mixer = BrushGroundColorMixer(
          shape: _settings.shape,
-         random: math.Random(from.dice + 6),
+         random: _dice[6],
        );
 
   final BrushEditCanvasInputSettings _settings;
   final DirtyRegion _wall;
+
+  /// The stroke's dice, one for each thing it throws, from its press.
+  final List<DiceThrownAgain> _dice;
 
   /// The acting symmetry's copies, frozen as the stroke begins so an axis
   /// edited mid-stroke cannot tear the stroke in half.
@@ -173,6 +195,35 @@ class BrushStrokeDabs {
         strokeDirectionDegrees(from: from, to: to.position) ??
         _directionDegrees;
     return _lays(along, directionDegrees: _directionDegrees);
+  }
+
+  /// The dabs from where the line is to [to], as [goTo] would lay them now —
+  /// and the line left where it is: they are shown till the stroke says how it
+  /// went there ([StrokeCurve]), and what is laid then is thrown as they were.
+  /// None before the first dab.
+  ///
+  /// 🚨Whatever a dab moves is marked here: what was not would go on from
+  /// where the line never went.
+  List<BrushDab> ahead(PenPoint to) {
+    final from = laid.length;
+    final (at, direction, last) = (_at, _directionDegrees, _last);
+    final back = [
+      for (final dice in _dice) dice.mark(),
+      if (last != null) _walk.mark(),
+      _inAndOut.mark(),
+      _mixer.mark(),
+      ?_dynamics.mark(),
+      ?_secondStroke?.mark(),
+    ];
+    final shown = goTo(to);
+    laid.length = from;
+    _at = at;
+    _directionDegrees = direction;
+    _last = last;
+    for (final takesBack in back) {
+      takesBack();
+    }
+    return shown;
   }
 
   /// [path] — the first tip's dabs before anything placed them — thrown and

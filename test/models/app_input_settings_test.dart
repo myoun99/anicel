@@ -88,13 +88,21 @@ void main() {
     expect(CursorHand.right.mirrors, isFalse);
   });
 
-  // 🗣️F-749-Q1 (유저 2026-12-26): 「기본끔」 — and in a file written before
-  // the switch was there.
-  test('a fast stroke is curved only once somebody says so', () {
-    expect(const AppInputSettings().curvesFastStrokes, isFalse);
-    final before = const AppInputSettings().toJson()
-      ..remove('curvesFastStrokes');
-    expect(AppInputSettings.fromJson(before).curvesFastStrokes, isFalse);
+  // 🗣️F-749-Q2 (유저 2026-12-31): 「처음부터 켜두자」 — and in a file written
+  // before the switch was there; one that says off stays off.
+  test('a fast stroke is curved until somebody says no', () {
+    expect(const AppInputSettings().curvesFastStrokes, isTrue);
+    final kept = const AppInputSettings().toJson();
+    expect(
+      AppInputSettings.fromJson({...kept}..remove('curvesFastStrokes'))
+          .curvesFastStrokes,
+      isTrue,
+    );
+    expect(
+      AppInputSettings.fromJson({...kept, 'curvesFastStrokes': false})
+          .curvesFastStrokes,
+      isFalse,
+    );
   });
 
   // 🗣️I-61-Q3 (유저 2026-10-14): 「기본값은 off」 — and a file written before

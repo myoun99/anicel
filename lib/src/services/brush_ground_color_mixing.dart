@@ -5,6 +5,7 @@ import '../models/brush_pressure_curve.dart';
 import '../models/brush_shape.dart';
 import 'brush_dab_share.dart';
 import 'brush_pressure_dynamics.dart';
+import 'takes_back.dart';
 
 /// Makes each dab of a mixing brush a step of the stroke's chain — the
 /// colour it deposits is the engine's to resolve, one dab at a time.
@@ -43,6 +44,11 @@ class BrushGroundColorMixer {
 
   /// The next step's place in the stroke's chain.
   int _steps = 0;
+
+  TakesBack mark() {
+    final steps = _steps;
+    return () => _steps = steps;
+  }
 
   bool get isActive => shape.picksUpGround;
 

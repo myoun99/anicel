@@ -2,7 +2,7 @@
 //! what the formula gives by hand — never against a CPU copy of it
 //! (`kernels/mod.rs` has why).
 
-use super::{
+use super::{Ahead,
     Dab, Dabs, Edge, Paper, Ramp, RoundProfile, Second, Shape, StrokeTile, Table, Texture, Turn, Written,
     paper_mode,
 };
@@ -128,7 +128,7 @@ fn pile_into(
     let pages = (&buffers.planes[..], &buffers.view[..]);
     let papers = (paper, second.as_ref());
     let reached = (stroke.as_slice(), &Written::new());
-    kernel.pile_by(engine, reached, dabs, papers, pages, kept.per_pass, None)?;
+    kernel.pile_by(engine, reached, (dabs, Ahead::NONE), papers, pages, kept.per_pass, None)?;
     Some(buffers)
 }
 
@@ -1466,7 +1466,7 @@ fn a_tile_past_the_strokes_pages_is_refused() {
         let second = Second { plane: &levels, mode: MULTIPLY, density: 1.0 };
         let pages = (&planes[..], &view[..]);
         let reached = (stroke.as_slice(), &Written::new());
-        let piled = kernel.pile(engine, reached, &[dab], None, Some(&second), pages, None);
+        let piled = kernel.pile(engine, reached, (&[dab], Ahead::NONE), None, Some(&second), pages, None);
         (piled.is_some(), planes.iter().all(|page| words(page).iter().all(|&word| word == 0)))
     };
     assert_eq!(piles(1, 2, 2), (false, true));
