@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' show max;
 import 'dart:typed_data' show Uint8List;
 
@@ -21,6 +20,8 @@ import 'package:anicel/src/ui/session/canvas_adjust.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/dart_sources.dart';
 
 /// 🚨THE CAMERA VIEW'S DIM IS THE EDITING CANVAS'S, AND IN NO OTHER PICTURE
 /// (card the-tablets-have-a-screen-beneath-too, 관제 2026-12-30:
@@ -418,9 +419,6 @@ class _Marks extends CustomPainter {
 
 /// The files of lib that write [word].
 List<String> naming(String word) => [
-  for (final file in Directory('lib').listSync(recursive: true))
-    if (file is File &&
-        file.path.endsWith('.dart') &&
-        file.readAsStringSync().contains(word))
-      file.path.replaceAll(r'\', '/'),
+  for (final file in dartFilesUnder('lib'))
+    if (file.readAsStringSync().contains(word)) libPath(file),
 ];
