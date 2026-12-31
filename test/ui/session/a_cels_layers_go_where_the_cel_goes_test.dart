@@ -413,6 +413,17 @@ void main() {
     int stood(LayerId row, FrameId cel) => s.standingCelLayers.numberIn(
       rowIn(s.requireActiveCut, row).frameById(cel)!,
     );
+    /// Pressed till it steps: the first press only walks to where the edit
+    /// was made (I-41).
+    void pressed({required bool undo}) {
+      int steps() => s.historyManager.undoCount;
+      final before = steps();
+      for (var press = 0; press < 2 && steps() == before; press += 1) {
+        undo ? s.undo() : s.redo();
+      }
+      expect(steps(), before + (undo ? -1 : 1), reason: '⛔premise');
+    }
+
     s.celLayers.standOn(cel, 3);
 
     sweep(s, row, from: 0, to: 0);
@@ -421,9 +432,9 @@ void main() {
     s.selectLayer(row);
     s.selectFrameIndex(0);
     expect(stood(row, cel), 1, reason: '⛔premise: it has no third');
-    s.undo();
+    pressed(undo: true);
     expect(stood(row, cel), 3);
-    s.redo();
+    pressed(undo: false);
     expect(stood(row, cel), 1);
 
     s.celLayers.standOn(mirrors, 3);
@@ -439,7 +450,7 @@ void main() {
       reason: '⛔premise: pasted',
     );
     expect(stood(mirror, mirrors), 1);
-    s.undo();
+    pressed(undo: true);
     expect(stood(mirror, mirrors), 3);
   });
 

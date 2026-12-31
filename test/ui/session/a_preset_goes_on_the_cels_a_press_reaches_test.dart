@@ -122,7 +122,9 @@ void main() {
     s.selectLayer(drawnRow);
     s.selectFrameIndex(0);
     final cel = celAt(s, drawnRow, 0)!.id;
+    paint(s, drawnRow, cel, 90);
     putOn(s);
+    expect(held(s, drawnRow, 0), drawn, reason: '⛔premise');
     s.celLayers.standOn(cel, 3);
     s.undo();
     s.redo();

@@ -107,6 +107,16 @@ void main() {
       'drawn where it was seen: under the playhead, or where it first is', () {
     final verbs = session.celLayers;
     final whole = (row: row, cel: cel, at: const [0]);
+    // As a movie's one cel is shown: over many frames.
+    final born = session.layerById(row)!;
+    session.repository.replaceLayer(
+      layer: born.copyWith(
+        timeline: {
+          ...born.timeline,
+          0: TimelineExposure.drawing(cel, length: 4),
+        },
+      ),
+    );
     final under = verbs.heldPastItsFile(whole, here: 2);
     final elsewhere = verbs.heldPastItsFile(whole, here: 9);
     expect(under(), whole, reason: 'it is there yet');
