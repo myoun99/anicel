@@ -682,67 +682,90 @@ LayerId? linkCounterpartIn(
   targetCutId: targetCutId,
 );
 
-/// [sibling]'s own order after the same MOVE that produced [sourceOrder] —
-/// or null when the sibling shares none of the moved rows.
+/// How the rows of [sibling] stand after the same MOVE that left [source]'s
+/// as they are given — [movedIds] the run that travelled, [folderIds] the
+/// rows it put in another folder — with the folders it changes there. Null
+/// where the sibling shares none of the moved rows, or not the folder they
+/// joined: the structures have diverged, and the mirrors' rule is to stand
+/// down rather than guess.
 ///
 /// Stack ORDER is shared structure, like existence and kind, so a row moved
 /// in one use site moves in all of them. It cannot be copied verbatim: a
 /// sibling holds rows the source does not (its own SE/CAM fixtures,
-/// unlinked rows), so the move is restated the way [mirroredInsertionIndex]
-/// states an insertion — **directly above the nearest LINKED neighbour
-/// below the landing**, skipping rows the sibling does not share rather
-/// than counting them.
-List<LayerId>? mirroredOrderAfterMove(
-  Project project, {
-  required CutId cutId,
-  required List<LayerId> sourceOrder,
+/// unlinked rows), so the run is put where a row added there would be
+/// ([mirroredInsertionIndex]).
+///
+/// ↩️It stood above its neighbour below whatever folder either was in. The
+/// two cuts' rows in orders of their own (겸용 변경 pairs them and moves
+/// none), a row put in a folder was left among the rows outside it — and
+/// what was mirrored beside it next stood there too.
+({List<LayerId> order, Map<LayerId, LayerId?> folderIds})?
+mirroredPlacementAfterMove(
+  LayerLinkRegistry links, {
+  required CutRows source,
   required Set<LayerId> movedIds,
-  required Cut sibling,
+  required Map<LayerId, LayerId?> folderIds,
+  required CutRows sibling,
 }) {
-  LayerId? counterpart(LayerId layerId) => linkCounterpartIn(
-    project,
-    cutId: cutId,
-    layerId: layerId,
-    targetCutId: sibling.id,
+  LayerId? there(LayerId row) => links.counterpartIn(
+    cutId: source.cutId,
+    layerId: row,
+    targetCutId: sibling.cutId,
   );
 
-  var landing = -1;
-  final carried = <LayerId>[];
-  for (var index = 0; index < sourceOrder.length; index += 1) {
-    if (!movedIds.contains(sourceOrder[index])) {
-      continue;
-    }
-    if (landing < 0) {
-      landing = index;
-    }
-    final mirror = counterpart(sourceOrder[index]);
-    if (mirror != null) {
-      carried.add(mirror);
-    }
-  }
-  if (carried.isEmpty) {
+  final run = [
+    for (final Layer(:id) in source.layers)
+      if (movedIds.contains(id))
+        if (there(id) case final itself?)
+          if (sibling.layers.byId(itself) case final row?) (from: id, row: row),
+  ];
+  if (run.isEmpty) {
     return null;
   }
-  final carriedSet = carried.toSet();
-  final rest = [
-    for (final layer in sibling.layers)
-      if (!carriedSet.contains(layer.id)) layer.id,
+  final moved = {for (final each in run) each.row.id};
+  // The rows no folder of the run holds land in ONE: the folder the first of
+  // them joined, or its own there where it stayed in the one it was in.
+  final outermost = [
+    for (final each in run)
+      if (!moved.contains(each.row.folderId)) each,
   ];
-
-  var insertAt = 0;
-  for (var index = landing - 1; index >= 0; index -= 1) {
-    final id = sourceOrder[index];
-    if (movedIds.contains(id)) {
-      continue;
+  final first = outermost.first;
+  final LayerId? landsIn;
+  if (!folderIds.containsKey(first.from)) {
+    landsIn = first.row.folderId;
+  } else if (folderIds[first.from] case final joined?) {
+    landsIn = there(joined);
+    if (landsIn == null) {
+      return null;
     }
-    final mirror = counterpart(id);
-    final at = mirror == null ? -1 : rest.indexOf(mirror);
-    if (at >= 0) {
-      insertAt = at + 1;
-      break;
-    }
+  } else {
+    landsIn = null;
   }
-  return [...rest.sublist(0, insertAt), ...carried, ...rest.sublist(insertAt)];
+  final rest = [
+    for (final row in sibling.layers)
+      if (!moved.contains(row.id)) row,
+  ];
+  final at = mirroredInsertionIndex(
+    links,
+    source: (
+      cutId: source.cutId,
+      layers: source.layers,
+      index: source.layers.indexWhere((row) => movedIds.contains(row.id)),
+    ),
+    sibling: (cutId: sibling.cutId, layers: rest),
+    folderId: landsIn,
+  );
+  return (
+    order: [
+      for (final row in rest.take(at)) row.id,
+      ...moved,
+      for (final row in rest.skip(at)) row.id,
+    ],
+    folderIds: {
+      for (final (from: _, :row) in outermost)
+        if (row.folderId != landsIn) row.id: landsIn,
+    },
+  );
 }
 
 /// A cut's rows as a seat is looked for among them: the cut's own, or the
@@ -774,9 +797,10 @@ typedef CutSeat = ({CutId cutId, List<Layer> layers, int index});
 /// ([folderStructureProblem]).
 ///
 /// ⛔ONE law for every row a 겸용 cut takes because its twin did — a row
-/// added (`AddLayerCommand`), a linked paste (`LinkDuplicateLayerCommand`)
-/// and a row only one of two cuts made 겸용 held
-/// (`ConvertToLinkedCutCommand`, which put it on top of the stack).
+/// added (`AddLayerCommand`), a linked paste (`LinkDuplicateLayerCommand`),
+/// a row only one of two cuts made 겸용 held (`ConvertToLinkedCutCommand`,
+/// which put it on top of the stack) — and for the rows moved there
+/// ([mirroredPlacementAfterMove]).
 int mirroredInsertionIndex(
   LayerLinkRegistry registry, {
   required CutSeat source,

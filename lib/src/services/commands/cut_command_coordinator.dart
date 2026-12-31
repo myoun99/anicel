@@ -76,7 +76,7 @@ import 'link_mirror.dart'
         linkCounterpartIn,
         linkMirrorTargets,
         linkedCutSiblings,
-        mirroredOrderAfterMove,
+        mirroredPlacementAfterMove,
         namedTransformWrites,
         transformTrackOfRow;
 import 'set_cuts_layers_command.dart';
@@ -1415,7 +1415,7 @@ class CutCommandCoordinator {
   /// ORDER is shared structure, like a row's existence and kind: a row
   /// moved in one use site moves in all of them, or the two stacks drift
   /// and the NEXT insertion lands somewhere nobody chose.
-  /// [mirroredOrderAfterMove] RESTATES the move for each sibling rather
+  /// [mirroredPlacementAfterMove] RESTATES the move for each sibling rather
   /// than copying the permutation — a sibling holds rows this cut does not.
   ///
   /// [movedIds] names the rows that TRAVELLED (the whole run, not just the
@@ -1521,62 +1521,29 @@ class CutCommandCoordinator {
         description: description,
       ),
     ];
+    final laid = _requireCut(cutId).layers;
     for (final siblingId in linkedCutSiblings(project, cutId: cutId)) {
-      final sibling = requireCut(project, siblingId);
-      final mirroredOrder = mirroredOrderAfterMove(
-        project,
-        cutId: cutId,
-        sourceOrder: order,
+      final there = mirroredPlacementAfterMove(
+        project.linkRegistry,
+        source: (cutId: cutId, layers: [for (final id in order) ?laid.byId(id)]),
         movedIds: movedIds,
-        sibling: sibling,
-      );
-      if (mirroredOrder == null) {
-        continue;
-      }
-      final mirroredFolderIds = <LayerId, LayerId?>{};
-      var translatable = true;
-      for (final entry in folderIds.entries) {
-        final row = linkCounterpartIn(
-          project,
-          cutId: cutId,
-          layerId: entry.key,
-          targetCutId: siblingId,
-        );
-        if (row == null) {
-          continue;
-        }
-        final folder = entry.value;
-        if (folder == null) {
-          mirroredFolderIds[row] = null;
-          continue;
-        }
-        final mirrorFolder = linkCounterpartIn(
-          project,
-          cutId: cutId,
-          layerId: folder,
-          targetCutId: siblingId,
-        );
-        if (mirrorFolder == null) {
-          // The folder this row joined has no counterpart there — the
-          // structures have diverged, and the mirrors' rule is to stand
-          // down rather than guess.
-          translatable = false;
-          break;
-        }
-        mirroredFolderIds[row] = mirrorFolder;
-      }
-      if (!translatable) {
-        continue;
-      }
-      commands.add(
-        SetLayerPlacementCommand(
-          repository: repository,
+        folderIds: folderIds,
+        sibling: (
           cutId: siblingId,
-          order: mirroredOrder,
-          folderIds: mirroredFolderIds,
-          description: description,
+          layers: requireCut(project, siblingId).layers,
         ),
       );
+      if (there != null) {
+        commands.add(
+          SetLayerPlacementCommand(
+            repository: repository,
+            cutId: siblingId,
+            order: there.order,
+            folderIds: there.folderIds,
+            description: description,
+          ),
+        );
+      }
     }
     return commands;
   }
