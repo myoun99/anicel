@@ -159,10 +159,10 @@ void main() {
       expect(sounds('b'), {'a.wav': 'x of a'});
     });
 
-    test('⛔CONTROL: a name the row it lands on has no cel of is kept', () {
+    test('⛔CONTROL: a name the namer leaves is kept', () {
       final a = drawingLayer('a', {0: ('x', 1)});
       final b = drawingLayer('b', {0: ('y', 1)});
-      final plan = movedDown([a, b]);
+      final plan = movedDown([a, b], namer: (_, cel) => cel);
 
       expect(shown(plan.layersAfter[a.id]!), {0: 'y×1'});
       expect(shown(plan.layersAfter[b.id]!), {0: 'x×1'});

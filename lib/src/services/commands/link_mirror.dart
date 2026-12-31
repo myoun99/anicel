@@ -2,6 +2,7 @@ import '../../models/conte_group.dart' show conteGroupOf;
 import '../../models/conte_key.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/frame_id.dart';
 import '../../models/layer.dart' show Layer, LayerStackQueries;
 import '../../models/layer_folder.dart' show LayerFolderQueries;
 import '../../models/layer_id.dart';
@@ -44,6 +45,24 @@ List<({CutId cutId, LayerId layerId})> linkMirrorTargets(
     for (final member in group.members)
       (cutId: member.cutId, layerId: member.layerId),
   ];
+}
+
+/// The names the cels have on the rows beside ([cutId], [layerId]): the
+/// others of its cut, and of each cut with a use of its cel bank — those
+/// uses are the same cels, and are not asked.
+Set<FrameId> celNamesBeside(
+  Project project, {
+  required CutId cutId,
+  required LayerId layerId,
+}) {
+  final uses = linkMirrorTargets(project, cutId: cutId, layerId: layerId);
+  final itself = {for (final use in uses) use.layerId};
+  return {
+    for (final cut in {for (final use in uses) use.cutId})
+      for (final row in requireCut(project, cut).layers)
+        if (!itself.contains(row.id))
+          for (final cel in row.frames) cel.id,
+  };
 }
 
 /// The ROWS of [linkMirrorTargets]: every use of the row, by the id the

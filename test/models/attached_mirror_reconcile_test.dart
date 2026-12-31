@@ -81,6 +81,37 @@ void main() {
     expect(identical(next.layers.first, cut.layers.first), isTrue);
   });
 
+  // A cel that left the base by another name has its picture kept for it
+  // under the id its old name would mint ([mirrorKeepingCelsBy]) — on the
+  // rows that showed it, which this one may not be.
+  test('a new cel takes no id another use of the row keeps a picture under',
+      () {
+    final next = cutWithReconciledAttachedMirrors(
+      cutOf([baseLayer({0: ('a', 1)}), syncedAttach()]),
+      mirrorGroupOf: (_) => (
+        mintedUnder: const LayerId('first'),
+        others: [
+          syncedAttach(
+            links: {
+              const FrameId('a-by-now'): attachedMirrorCelId(
+                const LayerId('first'),
+                const FrameId('a'),
+              ),
+            },
+          ),
+        ],
+      ),
+    );
+
+    expect(
+      next.layers.last.baseFrameLinks[const FrameId('a')],
+      attachedMirrorCelId(
+        const LayerId('first'),
+        attachedMirrorCelId(const LayerId('first'), const FrameId('a')),
+      ),
+    );
+  });
+
   test('a complete cut passes through IDENTICALLY (no-op identity)', () {
     final once = cutWithReconciledAttachedMirrors(
       cutOf([baseLayer({0: ('a', 1)}), syncedAttach()]),

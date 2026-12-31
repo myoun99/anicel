@@ -106,8 +106,7 @@ class DrawingBlockMovePlan {
 ///   [sourceBank] too (F-136): a 겸용 cut's row showing the cel keeps it
 ///   exactly the way a second block on this row does.
 ///
-/// A cel that lands on a row with one of its name is called what [namer]
-/// says ([namesOnto]).
+/// A cel carried onto another row is called there what [namer] says.
 ///
 /// GHOST entries (derived repeat instances) never move and never obstruct:
 /// both timelines are planned ghost-free and the caller re-derives repeats
@@ -205,9 +204,8 @@ DrawingBlockMovePlan? planDrawingRangeMove({
 
   // A cel that stays in its bank keeps its name there.
   final oneBank = sourceBank.rows.contains(target.id);
-  final names = oneBank
-      ? const <FrameId, FrameId>{}
-      : namesOnto(target, from: source.id, cels: frameIds, namer: namer);
+  final callsIt = oneBank ? null : namer;
+  final names = celsCalledBy(callsIt, from: source.id, cels: frameIds);
   final arriving = [for (final block in moved) blockCalled(block, names)];
   final landed = switch (landing) {
     LandingPushesThem() => _landPushing(
@@ -227,14 +225,11 @@ DrawingBlockMovePlan? planDrawingRangeMove({
   }
   final (:destStart, :timeline, :returned, :returnedBlocks) = landed;
 
-  final returnedNames = oneBank
-      ? const <FrameId, FrameId>{}
-      : namesOnto(
-          source,
-          from: target.id,
-          cels: [for (final frame in returned) frame.id],
-          namer: namer,
-        );
+  final returnedNames = celsCalledBy(
+    callsIt,
+    from: target.id,
+    cels: [for (final frame in returned) frame.id],
+  );
   return DrawingBlockMovePlan(
     sourceAfter: source.copyWith(
       timeline: timelineTakingBack(sourceTimeline, [
