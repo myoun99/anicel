@@ -33,14 +33,13 @@ void main() {
   const room = 3 * 128;
   int steppedUp(int side, int step) => (side + step - 1) ~/ step * step;
 
-  // Records the sides of every picture view's screen opened.
+  // Records the sides of every screen of the engine's opened — by whom, no
+  // stack says: one asked for as a frame is laid out opens past that frame.
   List<(int, int)> heardOpening() {
     final opened = <(int, int)>[];
     final open = debugOpenEngineScreen;
     debugOpenEngineScreen = (engine, width, height) {
-      if (StackTrace.current.toString().contains('frame_picture_view.dart')) {
-        opened.add((width, height));
-      }
+      opened.add((width, height));
       return open(engine, width, height);
     };
     addTearDown(() => debugOpenEngineScreen = open);
