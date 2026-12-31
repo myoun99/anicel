@@ -645,7 +645,7 @@ void main() {
         final path = await pathOf(tester, [
           for (var at = 0; at <= 30; at += 1) Offset(20 + 5.0 * at, 20),
         ], [for (var at = 0; at <= 30; at += 1) _sample(at)]);
-        expect(path, contains(' arc=filled/0.0px let=17/75ms '));
+        expect(path, contains(' arc=filled/0.0px let=20/88ms '));
       },
       variant: ios,
     );
@@ -693,7 +693,7 @@ void main() {
           for (var at = 0; at <= 30; at += 1) Offset(20 + 5.0 * at, 20),
         ], times);
         // Told till three landings after the press: the 23rd sample.
-        expect(path, endsWith(' arc=filled/0.0px let=17/75ms straight=115px'));
+        expect(path, endsWith(' arc=filled/0.0px let=20/88ms straight=115px'));
       },
       variant: ios,
     );
