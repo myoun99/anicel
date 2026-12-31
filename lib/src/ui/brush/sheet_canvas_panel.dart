@@ -304,6 +304,7 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
     super.initState();
     widget.brushToolState?.addListener(_hearTool);
     _joined = widget.hands?.selection?..join(_selection);
+    _shapes.landsText = () => widget.hands?.text?.landForASave().coming;
     _shapes.paperScale = widget.paperScale;
   }
 

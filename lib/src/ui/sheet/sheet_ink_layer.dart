@@ -502,10 +502,15 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   /// as the pen's lift lands it.
   final Map<String, ViewHand<StrokeLander>> _landers = {};
 
-  void _landTheStroke() {
-    for (final id in [..._stroking]) {
-      _landers[id]?.now?.call();
-    }
+  /// What a hand holds over the sheet, landed for a save — the stroke in
+  /// flight, a fill let go of, the text its panel holds — and what of it is
+  /// still worked out.
+  Future<void>? _landForASave() {
+    final coming = [
+      for (final hand in [..._landers.values]) ?hand.now?.call().coming,
+      ?_shapeTargets?.landsText?.call(),
+    ];
+    return coming.isEmpty ? null : Future.wait(coming);
   }
 
   /// The last stroke drawn here, for 확정 to lay again.
@@ -631,12 +636,17 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     widget.brushToolState.addListener(_hearTool);
     widget.imageRepaint?.addListener(_marks.forgetColours);
     widget.inkChanges.addListener(_tellMarks);
+    widget.history.holds(_landForASave);
   }
 
   @override
   void didUpdateWidget(SheetInkLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     _last.windowsMoved(oldWidget.windows);
+    if (!identical(oldWidget.history, widget.history)) {
+      oldWidget.history.letsGo(_landForASave);
+      widget.history.holds(_landForASave);
+    }
     if (!identical(oldWidget.inkChanges, widget.inkChanges)) {
       oldWidget.inkChanges.removeListener(_tellMarks);
       widget.inkChanges.addListener(_tellMarks);
@@ -672,6 +682,7 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     widget.inkChanges.removeListener(_tellMarks);
     _shapeTargets?.stopAnswering(_marks);
     widget.strokes.shows(null);
+    widget.history.letsGo(_landForASave);
     _last.gone();
     for (final line in _shiftLines.values) {
       line.letGo();
@@ -731,10 +742,7 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     }
     final down = _stroking.isNotEmpty;
     if (down && !wasDown) {
-      _stroke = widget.history.open(
-        BrushStrokeHistoryCommand.label,
-        lands: _landTheStroke,
-      );
+      _stroke = widget.history.open(BrushStrokeHistoryCommand.label);
     }
     if (!down && wasDown) {
       _stroke?.close();
@@ -745,9 +753,28 @@ class _SheetInkLayerState extends State<SheetInkLayer>
 
   /// The stroke [window] took, confined to [keeps] of its surface as it
   /// stands NOW — the canvas selection's funnel — or whole where the window
-  /// keeps it all.
+  /// keeps it all. The last drawing action from here on, as one with what
+  /// else lands in its step.
   @override
   void land(
+    SheetWindow window,
+    SelectionClip keeps,
+    BrushStrokeCommitData strokeData,
+  ) {
+    if (_put(window, keeps, strokeData) case final landed?) {
+      _last.landed(window, landed);
+    }
+  }
+
+  @override
+  void put(
+    SheetWindow window,
+    SelectionClip keeps,
+    BrushStrokeCommitData laid,
+  ) => _put(window, keeps, laid);
+
+  /// What of [strokeData] landed — null for nothing.
+  BrushStrokeCommitData? _put(
     SheetWindow window,
     SelectionClip keeps,
     BrushStrokeCommitData strokeData,
@@ -760,8 +787,8 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     if (landed != null) {
       beforeLanding(window);
       widget.onStrokeCommitted(window, landed);
-      _last.landed(window, landed);
     }
+    return landed;
   }
 
   /// Whether a press at [position], a point of this layer, is [window]'s:

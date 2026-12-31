@@ -242,15 +242,20 @@ abstract interface class SheetFillSeat implements SheetStrokeGround {
 
   /// Runs [landings] as one step.
   void asOneStep(void Function() landings);
+
+  /// [land], of what is no drawing of the hand's — a hole, what was carried:
+  /// nothing 확정 lays again.
+  void put(SheetWindow window, SelectionClip keeps, BrushStrokeCommitData laid);
 }
 
 extension SheetDabsLanded on SheetFillSeat {
   /// Lands [dabs] under [blend] on [window]'s cel, whether its view is up or
-  /// not, in what it [keeps].
+  /// not, in what it [keeps] — [drawn] by the hand ([land]), or [put].
   void landDabs(
     SheetWindow window,
     List<BrushDab> dabs, {
     required SelectionClip keeps,
+    required bool drawn,
     BrushBlendMode blend = BrushBlendMode.color,
   }) {
     final base = celOf(window);
@@ -263,16 +268,13 @@ extension SheetDabsLanded on SheetFillSeat {
       pictureId: window.key.pictureId,
     );
     if (tiles.isNotEmpty) {
-      land(
-        window,
-        keeps,
-        BrushStrokeCommitData.ofResult(
-          tiles: tiles,
-          dabs: dabs,
-          blend: blend,
-          base: base,
-        ),
+      final laid = BrushStrokeCommitData.ofResult(
+        tiles: tiles,
+        dabs: dabs,
+        blend: blend,
+        base: base,
       );
+      (drawn ? land : put)(window, keeps, laid);
     }
   }
 }
@@ -392,6 +394,7 @@ final class SheetFillAcross implements FillGoesOn {
         window,
         [for (final dab in area.pieces()) dab.underBlend(area.blend)],
         keeps: keeps,
+        drawn: true,
         blend: area.blend,
       );
     }

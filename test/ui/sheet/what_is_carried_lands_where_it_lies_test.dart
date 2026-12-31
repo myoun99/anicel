@@ -214,7 +214,7 @@ final class _Seat implements SheetMarksSeat {
       ).afterSurface;
 
   @override
-  void land(
+  void put(
     SheetWindow window,
     SelectionClip keeps,
     BrushStrokeCommitData stroke,

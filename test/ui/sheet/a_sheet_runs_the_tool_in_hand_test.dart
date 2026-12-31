@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -27,12 +28,14 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/fill_gradient_options.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
+import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/services/cut_piece_slot.dart';
+import 'package:anicel/src/services/last_stroke_slot.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/cel_text_commands.dart';
@@ -102,6 +105,11 @@ void main() {
   late CutPieceSlot hand;
   setUp(() => hand = CutPieceSlot());
   tearDown(() => hand.dispose());
+
+  /// The app's last drawing action.
+  late LastStrokeSlot last;
+  setUp(() => last = LastStrokeSlot());
+  tearDown(() => last.dispose());
 
   /// The app's text channel, and what the next text starts as.
   late CelTextCommands words;
@@ -381,6 +389,7 @@ void main() {
         eyedropper: eyedropper(),
         cutPieceSlot: hand,
         hands: sheetHands(),
+        lastStroke: last,
         colorBackground: behind,
         brushAllowed: brushOn.value,
       ),
@@ -416,6 +425,7 @@ void main() {
         eyedropper: eyedropper(),
         cutPieceSlot: hand,
         hands: sheetHands(),
+        lastStroke: last,
         colorBackground: behind,
         brushAllowed: brushOn.value,
         onBrushAllowedChanged: (_) {},
@@ -498,6 +508,7 @@ void main() {
         eyedropper: eyedropper(),
         cutPieceSlot: hand,
         hands: sheetHands(),
+        lastStroke: last,
         colorBackground: behind,
         brushAllowed: brushOn.value,
       ),
@@ -649,7 +660,10 @@ void main() {
         expect(inkUnder(tester, window, here), isTrue, reason: 'not landed');
         expect(history.undoCount, steps);
 
+        var told = 0;
+        last.addListener(() => told += 1);
         await confirmed(tester);
+        expect(told, 0, reason: 'nor what was carried');
         ({bool here, bool there}) ink() => (
           here: inkUnder(tester, window, here),
           there: inkUnder(tester, window, here + by),
@@ -1004,6 +1018,110 @@ void main() {
         expect(inkUnder(tester, window, trail.middle), isFalse);
       });
 
+      /// The pixels of every cel of the sheet that holds any, by its window.
+      Map<String, Map<TileCoord, int>> inkOfAll(WidgetTester tester) => {
+        for (final window in sheetPhotoEntrance(tester).windows())
+          if (celOf(tester, window) case final cel when cel.showsSomething)
+            window.id: {
+              for (final MapEntry(key: at, value: tile) in cel.tiles.entries)
+                if (tile.pixels.any((byte) => byte != 0))
+                  at: Object.hashAll(tile.pixels),
+            },
+      };
+
+      // 🗣️유저 2026-09-24 (confirm-button-Q2): 「일반상태=마지막 스트로크
+      // 재입력」, 「그린걸 픽셀 보관해서 덮는게 … 근본적인 방법」.
+      for (final (name, tool) in [
+        ('a flood', CanvasTool.fill),
+        ('a box and its inside', CanvasTool.shape),
+        ('a stamp\'s trail', CanvasTool.cutStamp),
+      ]) {
+        testWidgets('🎯확정 lays $name again, whole and in every box of it '
+            '— ONE undo', (tester) async {
+          final inHand = filling(tool);
+          inHand.value = inHand.value.copyWith(
+            drawShape: CanvasShapeKind.rect,
+            shapeOptions: const ShapeToolOptions(
+              part: ShapePart.lineAndFill,
+              type: ShapeLineType.brush,
+            ),
+          );
+          final (session, _) = await sheet.pump(tester, inHand);
+          hand.hold(aRedPiece(12));
+          final window = aWindow(tester, sheet.keyPrefix);
+          final steps = session.historyManager.undoCount;
+          if (tool == CanvasTool.fill) {
+            await tester.tapAt(
+              sheetPaperOnScreen(tester, clearOf(tester, window).center),
+            );
+          } else {
+            await dragAcross(tester, window);
+          }
+          await landed(tester, session, steps);
+          final laid = inkOfAll(tester);
+          expect(laid, isNotEmpty);
+          session.undo();
+          await frames(tester);
+          expect(inkOfAll(tester), isEmpty, reason: '⛔premise');
+
+          expect(last.canReinput, isTrue);
+          last.reinput();
+          await frames(tester);
+          expect(inkOfAll(tester), laid);
+          expect(session.historyManager.undoCount, steps + 1);
+          session.undo();
+          await frames(tester);
+          expect(inkOfAll(tester), isEmpty);
+        });
+      }
+
+      testWidgets('🎯a save takes the text in hand on it, and the hand keeps '
+          'it', (tester) async {
+        final (session, _) = await sheet.pump(tester, holding(CanvasTool.text));
+        final window = aWindow(tester, sheet.keyPrefix);
+        await tester.tapAt(
+          sheetPaperOnScreen(tester, clearOf(tester, window).center),
+        );
+        await pumpFrames(tester);
+        await type(tester, 'AB');
+        expect(celOf(tester, window).texts, isEmpty, reason: '⛔premise');
+
+        List<String>? saved;
+        unawaited(
+          session.liveStrokeLanding.landAll().then((_) {
+            saved = [
+              for (final text in celOf(tester, window).texts)
+                text.content.spans.single.text,
+            ];
+          }),
+        );
+        await settleAsync(tester, () => saved != null);
+        expect(saved, ['AB']);
+        expect(words.holdsText, isTrue);
+      });
+
+      testWidgets('🎯a save takes a flood let go of on it, not yet landed', (
+        tester,
+      ) async {
+        final (session, _) = await sheet.pump(
+          tester,
+          filling(CanvasTool.fill),
+        );
+        final window = aWindow(tester, sheet.keyPrefix);
+        final middle = clearOf(tester, window).center;
+        await tester.tapAt(sheetPaperOnScreen(tester, middle));
+        expect(inkUnder(tester, window, middle), isFalse, reason: '⛔premise');
+
+        bool? saved;
+        unawaited(
+          session.liveStrokeLanding.landAll().then(
+            (_) => saved = inkUnder(tester, window, middle),
+          ),
+        );
+        await settleAsync(tester, () => saved != null);
+        expect(saved, isTrue);
+      });
+
       /// The cut in hand, a box, reading [source].
       BrushToolState cutting(
         BrushToolState from, {
@@ -1029,8 +1147,11 @@ void main() {
 
         tool.value = cutting(tool.value, takesIt: true);
         await frames(tester);
+        var told = 0;
+        last.addListener(() => told += 1);
         await drag(tester, from, box.to + const Offset(4, 4));
         await landed(tester, session, steps);
+        expect(told, 0, reason: 'a cut\'s hole is no drawing 확정 lays again');
 
         final piece = hand.piece!;
         final inside =

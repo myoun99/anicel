@@ -225,6 +225,10 @@ final class _Ground implements SheetStrokeGround {
   BitmapSurface celOf(SheetWindow window) => throw UnimplementedError();
 
   @override
+  SelectionClip? keepsAt(List<SheetWindow> windows, int index) =>
+      throw UnimplementedError();
+
+  @override
   ActiveStrokeOverlayModel strokeOn(SheetWindow window) =>
       throw UnimplementedError();
 
