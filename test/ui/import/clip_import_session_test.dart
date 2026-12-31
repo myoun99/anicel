@@ -1,12 +1,25 @@
+import 'dart:async' show unawaited;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/material.dart'
-    show Builder, MaterialApp, Scaffold, Text, TextButton, ValueKey;
+    show
+        BuildContext,
+        Builder,
+        MaterialApp,
+        Scaffold,
+        SizedBox,
+        Text,
+        TextButton,
+        ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/on_a_worker.dart';
+import 'package:anicel/src/models/attached_layer_resolve.dart'
+    show attachedMirrorCelId;
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/clip_import_settings.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -24,6 +37,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/menu/project_open_door.dart';
 import 'package:anicel/src/ui/open_projects.dart';
 import 'package:anicel/src/ui/session/clip_import_door.dart';
+import 'package:anicel/src/ui/widgets/pill_strip.dart' show PillStrip;
 
 import '../../helpers/a_memory_log_held.dart';
 import '../../helpers/opened_session.dart';
@@ -395,7 +409,9 @@ void main() {
 
   test('🎯a .clip opens AS the project: every timeline a 겸용 cut, its rate, '
       'its shooting frame the camera, and every picture baked', () async {
-    final read = await readClipProject(clipPath: writeClip());
+    final read = await readClipProject(
+      (path: writeClip(), celLayers: ClipCelLayersAs.attachRows),
+    );
     expect(read, isNotNull, reason: 'the file reads');
     final session = EditorSessionManager(initialProject: read!.project);
     addTearDown(session.dispose);
@@ -407,8 +423,8 @@ void main() {
     );
 
     expect(
-      warnings,
-      isEmpty,
+      [for (final warning in warnings) warning.key],
+      ['clipCelLayers'],
       reason: '🚨every picture DECODED — a seek that lands anywhere else '
           'arrives as a warning, not a throw',
     );
@@ -451,18 +467,15 @@ void main() {
     final base = row(one, 'A', kind: LayerKind.animation);
     final cel1 = base.frames.firstWhere((cel) => cel.name == '1').id;
     final cel2 = base.frames.firstWhere((cel) => cel.name == '2').id;
+    final a1 = row(one, 'A-1');
     final bg = row(one, 'BG');
 
-    expect(
-      inked(session, one, base.id, cel1, number: 2),
-      6 * 6,
-      reason: 'top',
-    );
+    expect(inked(session, one, base.id, cel1), 6 * 6, reason: 'top');
     expect(inked(session, one, base.id, cel2), 8 * 8, reason: 'cel 2');
     expect(
-      inked(session, one, base.id, cel1),
+      inked(session, one, a1.id, attachedMirrorCelId(a1.id, cel1)),
       4 * 4,
-      reason: 'the layer under the top one, in the same cel',
+      reason: 'the layer under the top one, on the attach row',
     );
     expect(inked(session, one, bg.id, bg.frames.single.id), 10 * 10);
     expect(
@@ -470,6 +483,183 @@ void main() {
       8 * 8,
       reason: 'the second cut shows the same cel — one bank, linked',
     );
+  });
+
+  test('🎯asked for in the cels, a cel\'s layers are baked each in its own '
+      'picture of the one cel, and no row stands beside', () async {
+    final opened = await openedClip(
+      writeClip(),
+      celLayers: ClipCelLayersAs.innerLayers,
+    );
+    final session = opened!.session;
+    addTearDown(session.dispose);
+
+    expect(opened.warnings, isEmpty);
+    final cut = session.repository.requireProject().tracks.single.cuts.first;
+    expect([
+      for (final layer in cut.layers)
+        if (layer.attachedToLayerId != null) layer.name,
+    ], isEmpty);
+    final base = cut.layers.singleWhere(
+      (layer) => layer.name == 'A' && layer.kind == LayerKind.animation,
+    );
+    final cel1 = base.frames.firstWhere((cel) => cel.name == '1').id;
+    final cel2 = base.frames.firstWhere((cel) => cel.name == '2').id;
+    expect(inked(session, cut, base.id, cel1), 4 * 4, reason: 'the lower');
+    expect(inked(session, cut, base.id, cel1, number: 2), 6 * 6);
+    expect(inked(session, cut, base.id, cel2), 8 * 8);
+  });
+
+  /// The door every .clip opens through, whichever way it is handed: the
+  /// menu's 「파일 열기」, a drop on the window, a Recent row.
+  ///
+  /// 🗣️유저 2026-12-31: 「이너레이어 안쓰는사람은 기존이랑 동작 전혀 다른게
+  /// 없도록」 → 「클튜파일 열때마다 묻는창이 확실해보이긴해」.
+  group('the open door asks where a cel\'s layers come in', () {
+    late OpenProjects projects;
+    late BuildContext window;
+
+    Future<void> stand(WidgetTester tester) async {
+      projects = OpenProjects(
+        first: createDefaultProject(),
+        openSession: (project) => EditorSessionManager(initialProject: project),
+        letGo: (session) => session.dispose(),
+      );
+      addTearDown(projects.dispose);
+      addTearDown(
+        () => ClipImportSettings.settings.value = const ClipImportSettings(),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) {
+              window = context;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+    }
+
+    final asking = find.byKey(const ValueKey<String>('clip-open-window'));
+    Finder button(String key) => find.byKey(ValueKey<String>('clip-open-$key'));
+
+    /// [paths] handed to the door, up to the window that asks.
+    Future<void> hand(WidgetTester tester, List<String> paths) async {
+      unawaited(
+        ProjectOpenDoor(projects).openAll(window, [
+          for (final path in paths)
+            (path: path, folderBookmark: null, placed: false),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(asking, findsOneWidget);
+    }
+
+    /// Which answer the window stands on.
+    String picked(WidgetTester tester) => [
+      for (final item
+          in tester
+              .widget<PillStrip>(
+                find.descendant(of: asking, matching: find.byType(PillStrip)),
+              )
+              .items)
+        if (item.selected) item.keyValue,
+    ].single;
+
+    /// The attach rows of the project in front, and how many layers its cel
+    /// `1` holds.
+    ({String rows, int layers}) held() {
+      final cut = projects.active.repository
+          .requireProject()
+          .tracks
+          .single
+          .cuts
+          .first;
+      final cel = cut.layers
+          .singleWhere(
+            (layer) => layer.name == 'A' && layer.kind == LayerKind.animation,
+          )
+          .frames
+          .firstWhere((cel) => cel.name == '1');
+      return (
+        rows: [
+          for (final layer in cut.layers)
+            if (layer.attachedToLayerId != null) layer.name,
+        ].join(' '),
+        layers: cel.layers.layers.length,
+      );
+    }
+
+    testWidgets('🎯every time, on rows until another is picked and on what was '
+        'picked last from then on — Enter opens', (tester) async {
+      await stand(tester);
+      final path = writeClip();
+
+      await hand(tester, [path]);
+      expect(picked(tester), 'clip-open-attachRows');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settleBehindTheWaitWindow(
+        tester,
+        () => projects.sessions.length == 2,
+      );
+      expect(held(), (rows: 'A-1', layers: 1));
+
+      await hand(tester, [path]);
+      expect(picked(tester), 'clip-open-attachRows');
+      await tester.tap(button('innerLayers'));
+      await tester.pump();
+      await tester.tap(button('submit'));
+      await settleBehindTheWaitWindow(
+        tester,
+        () => projects.sessions.length == 3,
+      );
+      expect(held(), (rows: '', layers: 2));
+
+      await hand(tester, [path]);
+      expect(picked(tester), 'clip-open-innerLayers');
+      await tester.tap(button('cancel'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('🎯several at once are asked of once, for them all', (
+      tester,
+    ) async {
+      await stand(tester);
+      final path = writeClip();
+
+      await hand(tester, [path, path]);
+      await tester.tap(button('innerLayers'));
+      await tester.pump();
+      await tester.tap(button('submit'));
+      await settleBehindTheWaitWindow(
+        tester,
+        () => projects.sessions.length == 2,
+      );
+      expect(held(), (rows: '', layers: 2));
+      await settleBehindTheWaitWindow(
+        tester,
+        () => projects.sessions.length == 3,
+      );
+      expect(held(), (rows: '', layers: 2));
+      expect(asking, findsNothing);
+    });
+
+    testWidgets('🎯backed out of, nothing opens and nothing is kept', (
+      tester,
+    ) async {
+      await stand(tester);
+
+      await hand(tester, [writeClip()]);
+      await tester.tap(button('innerLayers'));
+      await tester.pump();
+      await tester.tap(button('cancel'));
+      await tester.pumpAndSettle();
+
+      expect(asking, findsNothing);
+      expect(projects.sessions, hasLength(1));
+      expect(ClipImportSettings.settings.value, const ClipImportSettings());
+    });
   });
 
   testWidgets('🚨the open window\'s Cancel stops the bake after the pictures in '
@@ -504,6 +694,8 @@ void main() {
     final told = watchTheBar(tester);
 
     await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('clip-open-submit')));
     await tester.pump();
     // A local file has no wait to stop, so the first to hear it is the bake.
     await tester.tap(find.byKey(const ValueKey<String>('app-progress-cancel')));
@@ -546,7 +738,7 @@ void main() {
     final told = <double>[];
 
     final read = await readClipProject(
-      clipPath: writeClip(),
+      (path: writeClip(), celLayers: ClipCelLayersAs.attachRows),
       isCancelled: () => false,
       onRead: told.add,
     );
@@ -581,7 +773,7 @@ void main() {
     final told = <double>[];
 
     final read = await readClipProject(
-      clipPath: uri,
+      (path: uri, celLayers: ClipCelLayersAs.attachRows),
       isCancelled: () => false,
       onRead: told.add,
     );
@@ -746,6 +938,7 @@ void main() {
           (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
+        ('clipCelLayers', 'A'),
         ('clipNotColour', drawingPlaceIn(session, 'grey')),
         ('clipTransform', drawingPlaceIn(session, 'scan')),
         ('celUnreadable', drawingPlaceIn(session, 'lost')),
@@ -767,7 +960,9 @@ void main() {
     final session = opened!.session;
     addTearDown(session.dispose);
 
-    expect(opened.warnings, isEmpty);
+    expect([for (final warning in opened.warnings) warning.key], [
+      'clipCelLayers',
+    ]);
     final cut = session.repository.requireProject().tracks.single.cuts.first;
     final bg = cut.layers.singleWhere((layer) => layer.name == 'BG');
     expect(
@@ -790,6 +985,7 @@ void main() {
           (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
+        ('clipCelLayers', 'A'),
         ('layerMaskNotApplied', drawingPlaceIn(session, 'BG')),
       ]),
     );
@@ -834,6 +1030,7 @@ void main() {
           (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
+        ('clipCelLayers', 'A'),
         ('clipVector', 'lines'),
         ('clipVectorUnread', drawingPlaceIn(session, 'lines')),
       ]),
@@ -869,6 +1066,7 @@ void main() {
           (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
+        ('clipCelLayers', 'A'),
         ('clipVector', 'lines'),
         ('celUnreadable', drawingPlaceIn(session, 'lines')),
       ]),
@@ -890,6 +1088,7 @@ void main() {
           (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
+        ('clipCelLayers', 'A'),
         ('clipVector', 'lines'),
         ('celUnreadable', drawingPlaceIn(session, 'lines')),
       ]),
@@ -910,7 +1109,7 @@ void main() {
         for (final warning in opened.warnings)
           (warning.key, namedIn(warning)),
       ],
-      [('clipVector', 'lines')],
+      unorderedEquals([('clipCelLayers', 'A'), ('clipVector', 'lines')]),
     );
     final cut = session.repository.requireProject().tracks.single.cuts.first;
     final lines = cut.layers.singleWhere((layer) => layer.name == 'lines');

@@ -9,6 +9,7 @@ import '../../services/persistence/app_accent_settings_store.dart';
 import '../../services/persistence/app_camera_look_settings_store.dart';
 import '../../services/persistence/app_camera_path_settings_store.dart';
 import '../../services/persistence/app_canvas_scrollbar_settings_store.dart';
+import '../../services/persistence/app_clip_import_settings_store.dart';
 import '../../services/persistence/app_export_settings_store.dart';
 import '../../services/persistence/app_frame_count_settings_store.dart';
 import '../../services/persistence/app_frame_grid_settings_store.dart';
@@ -240,6 +241,12 @@ final List<SettingsRow> settingsRows = List.unmodifiable([
     AppSheetLayingSettingsStore.version,
     SettingsReader.appSettings,
     (s) => s.settingsRowSheetLaying,
+  ),
+  _one(
+    'clip_import_settings.json',
+    AppClipImportSettingsStore.version,
+    SettingsReader.appSettings,
+    (s) => s.clipOpenTitle,
   ),
   _one(
     'layer_color_settings.json',

@@ -16,6 +16,7 @@ import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_color_settings.dart';
 import 'package:anicel/src/models/pixel_verb_settings.dart';
+import 'package:anicel/src/models/clip_import_settings.dart';
 import 'package:anicel/src/models/sheet_laying_settings.dart';
 import 'package:anicel/src/services/persistence/app_accent_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_camera_look_settings_store.dart';
@@ -33,6 +34,7 @@ import 'package:anicel/src/services/persistence/app_memory_settings.dart';
 import 'package:anicel/src/services/persistence/app_onion_skin_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_layer_color_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_pixel_verb_settings_store.dart';
+import 'package:anicel/src/services/persistence/app_clip_import_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_sheet_laying_settings_store.dart';
 import 'package:anicel/src/models/onion_skin_settings.dart';
 import 'package:anicel/src/models/app_ui_scale.dart';
@@ -90,6 +92,7 @@ void main() {
     CameraPathSettings.ofFx.value = const CameraPathSettings();
     PixelVerbSettings.settings.value = const PixelVerbSettings();
     SheetLayingSettings.settings.value = const SheetLayingSettings();
+    ClipImportSettings.settings.value = const ClipImportSettings();
     LayerColorSettings.settings.value = const LayerColorSettings();
   }
 
@@ -119,6 +122,7 @@ void main() {
       'fxpath',
       'pixelverbs',
       'sheetlaying',
+      'clipimport',
       'layercolor',
     ];
     String path(String name) => '${directory.path}/$name.json';
@@ -165,6 +169,9 @@ void main() {
         ),
         sheetLayingSettingsStore: AppSheetLayingSettingsStore(
           filePath: path('sheetlaying'),
+        ),
+        clipImportSettingsStore: AppClipImportSettingsStore(
+          filePath: path('clipimport'),
         ),
         layerColorSettingsStore: AppLayerColorSettingsStore(
           filePath: path('layercolor'),
@@ -297,6 +304,9 @@ void main() {
     appSettingsOf(first).setSheetLayingSettings(
       const SheetLayingSettings(rowsNotOnSheet: RowsNotOnSheet.hide),
     );
+    appSettingsOf(first).setClipImportSettings(
+      const ClipImportSettings(celLayers: ClipCelLayersAs.innerLayers),
+    );
     // The colours a row is first shown in (a-row-shows-in-one-colour) —
     // both off their defaults.
     appSettingsOf(first).setLayerColorSettings(
@@ -356,6 +366,8 @@ void main() {
           PixelVerbSettings.settings.value.binarizeThreshold == 179 &&
           SheetLayingSettings.settings.value.rowsNotOnSheet ==
               RowsNotOnSheet.hide &&
+          ClipImportSettings.settings.value.celLayers ==
+              ClipCelLayersAs.innerLayers &&
           LayerColorSettings.settings.value.first.main == 0xFFFF0000 &&
           appSettingsOf(second).audioSyncSettings.value.offset == 42,
     );
@@ -426,6 +438,10 @@ void main() {
     expect(
       SheetLayingSettings.settings.value.rowsNotOnSheet,
       RowsNotOnSheet.hide,
+    );
+    expect(
+      ClipImportSettings.settings.value,
+      const ClipImportSettings(celLayers: ClipCelLayersAs.innerLayers),
     );
     expect(
       LayerColorSettings.settings.value.first,

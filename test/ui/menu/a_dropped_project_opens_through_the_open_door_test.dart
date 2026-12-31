@@ -286,6 +286,9 @@ void main() {
     final notClip = find.text(AppText.strings.imNotClip);
 
     await drop(tester, [path]);
+    final open = find.byKey(const ValueKey<String>('clip-open-submit'));
+    await until(tester, () => open.evaluate().isNotEmpty);
+    await tester.tap(open);
     expect(find.byType(ImportDialog), findsNothing);
     await until(tester, () => notClip.evaluate().isNotEmpty);
 

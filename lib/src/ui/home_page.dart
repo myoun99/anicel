@@ -58,6 +58,7 @@ import '../services/persistence/app_camera_path_settings_store.dart';
 import '../services/persistence/app_canvas_scrollbar_settings_store.dart';
 import '../services/persistence/app_frame_count_settings_store.dart';
 import '../services/persistence/app_camera_look_settings_store.dart';
+import '../services/persistence/app_clip_import_settings_store.dart';
 import '../services/persistence/app_frame_grid_settings_store.dart';
 import '../services/persistence/app_onion_skin_settings_store.dart';
 import '../services/persistence/app_pixel_verb_settings_store.dart';
@@ -395,6 +396,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     fxPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.ofFx),
     pixelVerbSettingsStore: _unlessTesting(AppPixelVerbSettingsStore.new),
     sheetLayingSettingsStore: _unlessTesting(AppSheetLayingSettingsStore.new),
+    clipImportSettingsStore: _unlessTesting(AppClipImportSettingsStore.new),
     layerColorSettingsStore: _unlessTesting(AppLayerColorSettingsStore.new),
     usageStatsStore: _usageStatsStore,
     usageStatsClient: widget.usageStatsClient,
@@ -2542,12 +2544,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final drawn = Completer<void>();
     _session.standsWithItsPicture.afterWhatCameFirst(drawn.complete);
     await drawn.future;
-    final door = ProjectOpenDoor(_projects);
-    for (final pick in picks) {
-      if (!mounted) {
-        return;
-      }
-      await door.open(context, pick);
+    if (mounted) {
+      await ProjectOpenDoor(_projects).openAll(context, picks);
     }
   }
 

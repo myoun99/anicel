@@ -173,6 +173,7 @@ const List<String> appSettingsEntries = <String>[
   'camera_look_settings.json',
   'camera_path_settings.json',
   'canvas_scrollbar_settings.json',
+  'clip_import_settings.json',
   'color_palette.json',
   'export_settings.json',
   'fonts',

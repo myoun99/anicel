@@ -184,12 +184,14 @@ void main() {
     const side = 128;
 
     ClipCelTarget canvas({
+      double alpha = 1,
       int across = 64,
       PasteboardReach reach = PasteboardReach.none,
     }) => (
       left: 0,
       top: 0,
       wall: CanvasSize(width: across, height: 64).pasteboardAt(reach),
+      alpha: alpha,
       tileSize: side,
     );
 
@@ -259,7 +261,7 @@ void main() {
               vectorStrokeBytes([(30, 5, 1), (30, 50, 1)], radius: 3),
             ],
             (x: 0, y: 0),
-            canvas(across: 192),
+            canvas(across: 192, alpha: 0.5),
           );
       await draw();
       final strokes = EngineStrokes.debugIdle;
@@ -319,16 +321,23 @@ void main() {
       );
     });
 
-    test('a stroke\'s own opacity is its ceiling, however its dabs '
+    test('the layer\'s opacity is baked over the whole picture, and a '
+        'stroke\'s own opacity is its ceiling, however its dabs '
         'overlap', () async {
       final stroke = vectorStrokeBytes(
         [(10, 20, 1), (50, 20, 1)],
         radius: 4,
         opacity: 0.5,
       );
-      final drawn = await clipVectorTiles([stroke], (x: 0, y: 0), canvas());
+      final full = await clipVectorTiles([stroke], (x: 0, y: 0), canvas());
+      final faint = await clipVectorTiles(
+        [stroke],
+        (x: 0, y: 0),
+        canvas(alpha: 0.5),
+      );
 
-      expect(pixel(drawn.tiles, 30, 20).$4, closeTo(128, 1));
+      expect(pixel(full.tiles, 30, 20).$4, closeTo(128, 1));
+      expect(pixel(faint.tiles, 30, 20).$4, closeTo(64, 1));
     });
 
     test('the picture is baked through the layer\'s mask as a stored one '

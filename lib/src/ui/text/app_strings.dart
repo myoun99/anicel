@@ -2947,6 +2947,15 @@ enum AppStrings {
   /// becomes of the rows it does not name, which a picture on one keeps from
   /// being deleted.
   String get settingsRowSheetLaying => _s('settingsRowSheetLaying');
+
+  /// The window a CLIP STUDIO file is asked of in before it opens
+  /// (`ClipOpenWindow`), and the row a settings file brings its answer by.
+  String get clipOpenTitle => _s('clipOpenTitle');
+  String get clipOpenCelLayers => _s('clipOpenCelLayers');
+  String get clipOpenAsAttachRows => _s('clipOpenAsAttachRows');
+  String get clipOpenAsInnerLayers => _s('clipOpenAsInnerLayers');
+  String get commonOpen => _s('commonOpen');
+
   String get imOntoOpenCut => _s('imOntoOpenCut');
   String get imOntoNumberedCut => _s('imOntoNumberedCut');
   String imOntoCutNamed(String name) =>
@@ -4965,6 +4974,11 @@ enum AppStrings {
         'the current ones will be gone.',
     'imSettingsUnreadable': 'Unreadable',
     'settingsRowSheetLaying': 'Laying a timesheet',
+    'clipOpenTitle': 'Open CLIP STUDIO file',
+    'clipOpenCelLayers': 'Layers inside cels',
+    'clipOpenAsAttachRows': 'Attach rows',
+    'clipOpenAsInnerLayers': 'Inner layers',
+    'commonOpen': 'Open',
     'imOntoOpenCut': 'Current cut',
     'imOntoNumberedCut': 'Cut of its number',
     'imOntoCutNamedTemplate': 'Cut {name}',
@@ -7761,6 +7775,9 @@ enum AppStrings {
     'importWarning.clipFps': 'タイムラインごとにフレームレートが違います — プロジェクトは最初のタイムラインの {fps} fps にしました。',
     'importWarning.clipUnplaced': '{name}: どのタイムラインにも置かれていないセルが{count}枚あります — 取り込みませんでした。',
     'importWarning.clipNoSuchCel': '{name}: フォルダーにないセルを指すキーが{count}個あります。',
+    'importWarning.clipCelLayers': '{name}: セルの中のレイヤーは、ほかのセルと同じ名前なら名前で、それ以外は上から何番目かで行に分けました — それぞれの名前とフォルダーは残りません。',
+    'importWarning.clipSpread': '{name}: {count}枚のセルで、フォルダーの不透明度や合成モードを中の各レイヤーに分けて付けました — レイヤーが重なる所は見え方が変わることがあります。',
+    'importWarning.clipLineOrder': '{name}: {count}枚のセルで、2枚のレイヤーの重なり順がCLIP STUDIOと逆になりました — レイヤーが重なる所は見え方が変わることがあります。',
     'importWarning.clipVector':
         '{name}: ベクターレイヤー — 丸ペンで描画しました。ブラシの形と質感は再現していません。',
     'importWarning.clipVectorUnread':
@@ -8336,6 +8353,11 @@ enum AppStrings {
     'imSettingsGoInPlace': '「設定」に入れる項目は、今の設定が消えます。',
     'imSettingsUnreadable': '読めません',
     'settingsRowSheetLaying': 'タイムシートの反映',
+    'clipOpenTitle': 'CLIP STUDIO のファイルを開く',
+    'clipOpenCelLayers': 'セルの中のレイヤー',
+    'clipOpenAsAttachRows': 'アタッチ行',
+    'clipOpenAsInnerLayers': 'インナーレイヤー',
+    'commonOpen': '開く',
     'imOntoOpenCut': '現在のカット',
     'imOntoNumberedCut': '番号のカット',
     'imOntoCutNamedTemplate': 'カット {name}',
@@ -11172,6 +11194,9 @@ enum AppStrings {
     'importWarning.clipFps': '타임라인마다 프레임 레이트가 다릅니다 — 프로젝트는 첫 타임라인의 {fps} fps 로 했습니다.',
     'importWarning.clipUnplaced': '{name}: 어느 타임라인에도 놓이지 않은 셀 {count}장은 가져오지 않았습니다.',
     'importWarning.clipNoSuchCel': '{name}: 폴더에 없는 셀을 가리키는 키가 {count}개 있습니다.',
+    'importWarning.clipCelLayers': '{name}: 셀 안의 레이어는 다른 셀과 이름이 같으면 이름으로, 아니면 위에서 몇 번째인가로 행에 나눴습니다 — 각자의 이름과 폴더는 남지 않습니다.',
+    'importWarning.clipSpread': '{name}: 셀 {count}장에서 폴더의 불투명도나 합성 모드를 안의 레이어마다 나눠 줬습니다 — 레이어가 겹치는 자리는 다르게 보일 수 있습니다.',
+    'importWarning.clipLineOrder': '{name}: 셀 {count}장에서 두 레이어의 순서가 CLIP STUDIO와 반대가 됐습니다 — 레이어가 겹치는 자리는 다르게 보일 수 있습니다.',
     'importWarning.clipVector':
         '{name}: 벡터 레이어 — 둥근 펜으로 그렸습니다. 브러시의 모양과 질감은 옮기지 못했습니다.',
     'importWarning.clipVectorUnread':
@@ -11742,6 +11767,11 @@ enum AppStrings {
     'imSettingsGoInPlace': '「설정」에 넣는 항목은 지금 것이 사라집니다.',
     'imSettingsUnreadable': '읽을 수 없음',
     'settingsRowSheetLaying': '타임시트 반영',
+    'clipOpenTitle': 'CLIP STUDIO 파일 열기',
+    'clipOpenCelLayers': '셀 안의 레이어',
+    'clipOpenAsAttachRows': '어태치 행',
+    'clipOpenAsInnerLayers': '이너 레이어',
+    'commonOpen': '열기',
     'imOntoOpenCut': '현재 컷',
     'imOntoNumberedCut': '번호의 컷',
     'imOntoCutNamedTemplate': '컷 {name}',
@@ -14767,6 +14797,19 @@ enum AppStrings {
         'importé(s).',
     'importWarning.clipNoSuchCel':
         '{name} : {count} clé(s) désignent un cellulo absent du dossier.',
+    'importWarning.clipCelLayers':
+        '{name} : les calques de ses cellulos sont devenus des rangées — par '
+        'leur nom quand d\'autres cellulos le partagent, sinon selon leur '
+        'place depuis le haut ; leurs noms et leurs dossiers ne sont pas '
+        'conservés.',
+    'importWarning.clipSpread':
+        '{name} : dans {count} cellulo(s), l\'opacité ou le mode de fusion '
+        'd\'un dossier a été donné à chacun de ses calques — là où ils se '
+        'chevauchent, le rendu peut différer.',
+    'importWarning.clipLineOrder':
+        '{name} : dans {count} cellulo(s), deux calques se superposent dans '
+        'l\'ordre inverse de CLIP STUDIO — là où ils se chevauchent, le '
+        'rendu peut différer.',
     'importWarning.clipVector':
         '{name} : calque vectoriel — dessiné au stylo rond ; la forme et la '
         'texture du pinceau ne sont pas reprises.',
@@ -15391,6 +15434,11 @@ enum AppStrings {
         'Ce qui va dans Préférences remplace l’actuel — il sera perdu.',
     'imSettingsUnreadable': 'Illisible',
     'settingsRowSheetLaying': 'Application d\'une feuille de temps',
+    'clipOpenTitle': 'Ouvrir un fichier CLIP STUDIO',
+    'clipOpenCelLayers': 'Calques dans les cellulos',
+    'clipOpenAsAttachRows': 'Rangées attachées',
+    'clipOpenAsInnerLayers': 'Calques internes',
+    'commonOpen': 'Ouvrir',
     'imOntoOpenCut': 'Plan actuel',
     'imOntoNumberedCut': 'Plan de ce numéro',
     'imOntoCutNamedTemplate': 'Plan {name}',
@@ -18164,6 +18212,9 @@ enum AppStrings {
     'importWarning.clipFps': '各时间轴的帧率不同——项目采用第一条时间轴的 {fps} fps。',
     'importWarning.clipUnplaced': '{name}：有 {count} 张赛璐珞不在任何时间轴上——未导入。',
     'importWarning.clipNoSuchCel': '{name}：有 {count} 个关键帧指向文件夹中不存在的赛璐珞。',
+    'importWarning.clipCelLayers': '{name}：赛璐珞中的图层与其他赛璐珞同名的按名称、其余按从上往下的位置分成了行——各自的名称和文件夹不保留。',
+    'importWarning.clipSpread': '{name}：在 {count} 张赛璐珞中，文件夹的不透明度或混合模式分给了其中的每个图层——图层重叠处看起来可能不同。',
+    'importWarning.clipLineOrder': '{name}：在 {count} 张赛璐珞中，两个图层的叠放顺序与 CLIP STUDIO 相反——图层重叠处看起来可能不同。',
     'importWarning.clipVector': '{name}：矢量图层——已用圆头笔绘制；画笔的形状和质感未能保留。',
     'importWarning.clipVectorUnread': '{name}：{count} 条无法读取的矢量线——未绘制。',
     'importWarning.clipSound': '{name}：未导入声音图层。',
@@ -18714,6 +18765,11 @@ enum AppStrings {
     'imSettingsGoInPlace': '放入“设置”的项目会替换当前设置，当前设置将丢失。',
     'imSettingsUnreadable': '无法读取',
     'settingsRowSheetLaying': '摄影表的应用',
+    'clipOpenTitle': '打开 CLIP STUDIO 文件',
+    'clipOpenCelLayers': '赛璐珞中的图层',
+    'clipOpenAsAttachRows': '附属行',
+    'clipOpenAsInnerLayers': '内部图层',
+    'commonOpen': '打开',
     'imOntoOpenCut': '当前镜头',
     'imOntoNumberedCut': '该编号的镜头',
     'imOntoCutNamedTemplate': '镜头 {name}',
@@ -21414,6 +21470,12 @@ enum AppStrings {
     'importWarning.clipFps': '各時間軸的影格速率不同——專案採用第一條時間軸的 {fps} fps。',
     'importWarning.clipUnplaced': '{name}：有 {count} 張賽璐珞不在任何時間軸上——未匯入。',
     'importWarning.clipNoSuchCel': '{name}：有 {count} 個關鍵影格指向資料夾中不存在的賽璐珞。',
+    'importWarning.clipCelLayers':
+        '{name}：賽璐珞中的圖層，與其他賽璐珞同名的依名稱、其餘依由上而下的位置分成各列——各自的名稱和資料夾不保留。',
+    'importWarning.clipSpread':
+        '{name}：在 {count} 張賽璐珞中，資料夾的不透明度或混合模式分給了其中的每個圖層——圖層重疊處看起來可能不同。',
+    'importWarning.clipLineOrder':
+        '{name}：在 {count} 張賽璐珞中，兩個圖層的疊放順序與 CLIP STUDIO 相反——圖層重疊處看起來可能不同。',
     'importWarning.clipVector': '{name}：向量圖層——已用圓頭筆繪製；筆刷的形狀和質感未能保留。',
     'importWarning.clipVectorUnread': '{name}：{count} 條無法讀取的向量線——未繪製。',
     'importWarning.clipSound': '{name}：未匯入聲音圖層。',
@@ -21963,6 +22025,11 @@ enum AppStrings {
     'imSettingsGoInPlace': '放入「設定」的項目會取代目前設定，目前設定將遺失。',
     'imSettingsUnreadable': '無法讀取',
     'settingsRowSheetLaying': '套用攝影表',
+    'clipOpenTitle': '開啟 CLIP STUDIO 檔案',
+    'clipOpenCelLayers': '賽璐珞中的圖層',
+    'clipOpenAsAttachRows': '附屬列',
+    'clipOpenAsInnerLayers': '內部圖層',
+    'commonOpen': '開啟',
     'imOntoOpenCut': '目前的鏡頭',
     'imOntoNumberedCut': '該編號的鏡頭',
     'imOntoCutNamedTemplate': '鏡頭 {name}',
