@@ -97,7 +97,15 @@ class AnicelOpenResult {
   final List<CelRekey> celsMoved;
 
   /// Pool path → the archive entry holding that asset's bytes, for the
-  /// media that travels INSIDE the project.
+  /// media that travels INSIDE the project — each one the file HOLDS, by its
+  /// directory, as [fontEntryNames] is.
+  ///
+  /// ↩️What the document said it held, and a name whose entry was gone went
+  /// on being held: the pool stood its file there, and every save after was
+  /// refused, under any name (card
+  /// a-lost-kept-copy-is-read-from-an-original-that-has-changed). Told here,
+  /// it is a file missing — read off its original while that is still the
+  /// file it was, found again by the relink hunt, and saved without.
   ///
   /// Names, not offsets. An offset belongs to one layout and a compaction
   /// rewrites the file, so anything holding one across a save would read a
@@ -2822,6 +2830,7 @@ class AnicelFileService {
       :project,
       :cels,
       :celsMoved,
+      :mediaEntryNames,
       :fontEntryNames,
       :counted,
       :countedWithin,
@@ -2889,6 +2898,11 @@ class AnicelFileService {
           project: linked?.project ?? document.project,
           cels: cels,
           celsMoved: linked?.rekeys ?? const <CelRekey>[],
+          mediaEntryNames: {
+            for (final MapEntry(key: path, value: name)
+                in document.mediaEntryNames.entries)
+              if (layout.entryNamed(name) != null) path: name,
+          },
           fontEntryNames: {
             for (final entry in layout.entries)
               if (entry.name.startsWith(anicelFontEntryPrefix)) entry.name,
@@ -2908,8 +2922,6 @@ class AnicelFileService {
     // (`Frame.nextLayerNumber`).
     countedPast(counted);
     countedWithin.forEach(countedPastWithin);
-
-    final mediaEntryNames = document.mediaEntryNames;
 
     // Media resolution, INSIDE FIRST. A copy the project carries cannot be
     // moved away or renamed out from under it, so it answers before any
