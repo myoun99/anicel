@@ -111,6 +111,9 @@ Future<InstalledFxPlugins> installedShiftingFxPlugin(
 /// bound to its chain ([ResolvedLayerEffect.run]), as the canvas's stack
 /// hands the row on.
 bool theCanvasRowRunsAPlugin(WidgetTester tester) {
+  bool runsOne(List<ResolvedLayerEffect> chain) => chain.any(
+    (effect) => effect.kind == EffectKind.plugin && effect.run != null,
+  );
   var runs = false;
   mapCompositeLeaves<CanvasStackRow, CanvasStackRow>(
     tester
@@ -118,11 +121,14 @@ bool theCanvasRowRunsAPlugin(WidgetTester tester) {
         .nodes,
     (row) {
       if (row case CanvasActiveLayerRow(:final effects)) {
-        runs = effects.any(
-          (effect) => effect.kind == EffectKind.plugin && effect.run != null,
-        );
+        runs = runs || runsOne(effects);
       }
       return row;
+    },
+    // A cel of more than one layer is a group, and the row's chain its.
+    chains: (chain) {
+      runs = runs || runsOne(chain);
+      return chain;
     },
   );
   return runs;

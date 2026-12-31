@@ -20,6 +20,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
+import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -28,6 +29,7 @@ import 'package:anicel/src/ui/panels/layers_panel.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/a_plugin_that_shifts.dart';
+import '../../helpers/key_chords.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/panel_finders.dart';
 import '../../helpers/panel_sill.dart';
@@ -35,6 +37,7 @@ import '../../helpers/rail_group_button.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 import '../../helpers/test_window.dart';
+import '../../helpers/wait_window.dart' show windowBehind;
 
 /// 🚨A LAYER PRESSED IN THE LAYER PANEL IS THE ONE DRAWN INTO — the panel,
 /// the canvas and the strokes stand on the one layer of the cel (card
@@ -105,28 +108,45 @@ void main() {
       .widget<EditorWorkspace>(find.byType(EditorWorkspace))
       .session;
 
-  /// Where the layer [number] of [of] holds ink, on a grid.
-  Set<(int, int)> inkedOn(
-    WidgetTester tester,
-    int number, {
-    FrameId of = cel,
-  }) {
+  /// Where the picture [key] names holds ink, on a grid.
+  Set<(int, int)> inkedIn(WidgetTester tester, BrushFrameKey key) {
     final coordinator = sessionOf(tester).pixelEditing.coordinator!;
-    final surface = coordinator.shownSurfaceOf(
-      BrushFrameKey(
-        projectId: const ProjectId('lp-project'),
-        trackId: const TrackId('lp-track'),
-        cutId: of == otherCel ? otherCut : cut,
-        layerId: of == otherCel ? otherRow : row,
-        pictureId: PictureId.at(of, number),
-      ),
-    );
+    final surface = coordinator.shownSurfaceOf(key);
     final size = surface.canvasSize;
     return {
       for (var y = 0; y < size.height; y += 4)
         for (var x = 0; x < size.width; x += 4)
           if ((surfaceRgbaInPlace(surface, x, y) ?? 0) != 0) (x, y),
     };
+  }
+
+  /// Where the layer [number] of [of] holds ink, on a grid.
+  Set<(int, int)> inkedOn(
+    WidgetTester tester,
+    int number, {
+    FrameId of = cel,
+  }) => inkedIn(
+    tester,
+    BrushFrameKey(
+      projectId: const ProjectId('lp-project'),
+      trackId: const TrackId('lp-track'),
+      cutId: of == otherCel ? otherCut : cut,
+      layerId: of == otherCel ? otherRow : row,
+      pictureId: PictureId.at(of, number),
+    ),
+  );
+
+  /// The app put away, and the screens made since [made] freed: the engine
+  /// lets one go in its own time.
+  Future<void> theScreensGo(WidgetTester tester, int made) async {
+    await tester.pumpWidget(const SizedBox());
+    expect(
+      await settleAsync(
+        tester,
+        () => GpuScreen.debugUnfreedSince(made).isEmpty,
+      ),
+      isTrue,
+    );
   }
 
   int inkOn(WidgetTester tester, int number, {FrameId of = cel}) =>
@@ -238,6 +258,8 @@ void main() {
     List<LayerEffect> effects = const [],
     InstalledFxPlugins? plugins,
   }) async {
+    final made = GpuScreen.debugMade;
+    addTearDown(() => theScreensGo(tester, made));
     openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(
       RepaintBoundary(
@@ -280,6 +302,7 @@ void main() {
   // names it was asked by none (관제 2026-12-31).
   for (final (:under, :effects) in [
     (under: 'nothing', effects: const <LayerEffect>[]),
+    (under: 'nothing, of a linked cut', effects: const <LayerEffect>[]),
     (
       under: 'a lens blur',
       effects: [
@@ -301,11 +324,29 @@ void main() {
           effects: effects,
           plugins: await installedShiftingFxPlugin(tester),
         );
+        final session = sessionOf(tester);
         if (layers == 2) {
-          sessionOf(tester).celLayers.add(row, cel);
+          session.celLayers.add(row, cel);
           await frames(tester);
           await pressLine(tester, [0]);
         }
+        final linked = under.endsWith('linked cut');
+        if (linked) {
+          session.cutVerbs
+            ..duplicateActiveCut()
+            ..convertActiveCutToLinked(cut);
+          await tester.pumpAndSettle();
+        }
+        final into = session.pixelEditing.coordinator!.activeFrameKey;
+        expect(
+          (
+            into.cutId == cut,
+            session.layerVerbs.isLayerLinked(into.layerId),
+            into.pictureId.number,
+          ),
+          (!linked, linked, 1),
+          reason: '⛔CONTROL',
+        );
         expect(
           theCanvasRowRunsAPlugin(tester),
           under == 'a plugin',
@@ -314,13 +355,27 @@ void main() {
         final before = await shown(tester);
 
         final pen = await strokeDown(tester, across.from, across.run);
-        final down = await shown(tester);
-        expect(apart(before, down), greaterThan(100));
+        // The engine puts a step up in its own time: seen as it comes, and
+        // all of it once two looks are alike.
+        var down = before;
+        expect(
+          await settleAsync(
+            tester,
+            step: const Duration(milliseconds: 16),
+            () async {
+              final was = down;
+              down = await shown(tester);
+              return apart(before, down) > 100 && apart(was, down) == 0;
+            },
+          ),
+          isTrue,
+          reason: 'the stroke is seen, the pen down yet',
+        );
 
         await pen.up();
         await frames(tester);
         expect(apart(down, await shown(tester)), 0);
-        expect(inkOn(tester, 1), greaterThan(0));
+        expect(inkedIn(tester, into), isNotEmpty);
       });
     }
   }
@@ -370,6 +425,34 @@ void main() {
       }
     });
   }
+
+  // 상담 2026-12-31: a box asks as it is confirmed which cels it lands on.
+  // It goes along to the layer pressed as to any cel walked to, its numbers
+  // kept and the one left as it was (F-164, 유저: 「편집중 그대로 유지」).
+  testWidgets('🎯a box open as another layer is pressed goes along to it, and '
+      'moves that one alone', (tester) async {
+    await open(tester);
+    await pressLine(tester, [0]);
+    final one = inkedOn(tester, 1);
+    final two = inkedOn(tester, 2);
+    await pressCtrl(tester, LogicalKeyboardKey.keyT);
+    final commands = tester
+        .widget<CanvasSelectionLayer>(find.byType(CanvasSelectionLayer).first)
+        .selectionCommands!;
+    commands.beginTransform();
+    await tester.pumpAndSettle();
+    expect(commands.transformActive, isTrue, reason: '⛔CONTROL');
+    commands.editTransformValues((now) => now.copyWith(tx: 20));
+    await tester.pumpAndSettle();
+
+    await pressLine(tester, [1]);
+    expect(commands.transformActive, isTrue, reason: 'the box is kept');
+    await windowBehind(tester, () async => commands.applyTransform());
+    await tester.pumpAndSettle();
+    await frames(tester);
+    expect(inkedOn(tester, 1), one);
+    expect(inkedOn(tester, 2), {for (final (x, y) in two) (x + 20, y)});
+  });
 
   testWidgets('🎯and in a folder, and out of it', (tester) async {
     final session = await open(tester);
@@ -466,7 +549,6 @@ void main() {
 
   testWidgets('🎯a stroke taken back while another layer is stood on leaves '
       'that one whole, and comes back with it', (tester) async {
-    final made = GpuScreen.debugMade;
     final session = await open(tester);
     final two = inkOn(tester, 2);
     // A step lands once its pictures are read.
@@ -490,14 +572,5 @@ void main() {
     await step(session.redo, leaves: two);
     expect(apart(await shown(tester), both), 0);
 
-    // A step's picture may be on its way still: let go of with the tree.
-    await tester.pumpWidget(const SizedBox());
-    expect(
-      await settleAsync(
-        tester,
-        () => GpuScreen.debugUnfreedSince(made).isEmpty,
-      ),
-      isTrue,
-    );
   });
 }
