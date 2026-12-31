@@ -27,6 +27,7 @@ import '../../models/timeline_row_address.dart';
 import '../../models/track_id.dart';
 import '../../models/viewport_point.dart';
 import '../../services/command.dart' show Command;
+import '../../services/cut_piece_slot.dart';
 import '../../services/last_stroke_slot.dart';
 import '../../services/project_lookup.dart' show brushFrameKeyIn;
 import '../brush/brush_canvas_panel.dart'
@@ -35,11 +36,12 @@ import '../brush/sheet_canvas_panel.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../playback/frame_picture_view.dart' show LiveCelScreen;
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
-import '../sheet/sheet_ink_layer.dart' show SheetInkStrokes;
+import '../sheet/sheet_ink_strokes.dart';
 import '../sheet/sheet_photo_drop.dart';
 import '../sheet/unread_sheet_ink.dart';
 import '../sheet/sheet_playhead.dart' show SheetPlayheadFollow;
-import '../sheet/sheet_windows.dart' show SheetPictureWindow, SheetWindow;
+import '../sheet/sheet_windows.dart'
+    show SheetPictureWindow, SheetWindow, sheetUnitsView;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/temporary_tool.dart' show ToolHoldMemory;
@@ -68,6 +70,7 @@ import '../widgets/app_icon_button.dart';
 import '../widgets/cursor_notice.dart' show cursorNotices;
 import '../widgets/page_turn_bar.dart' show viewerPage;
 import 'conte_book_page.dart';
+import 'conte_sheet_reads.dart';
 import 'conte_ink.dart';
 import 'conte_page_painter.dart';
 import 'conte_paper_adds.dart';
@@ -101,6 +104,9 @@ class ConteTabHost extends StatefulWidget {
     this.colorBackground,
     this.toolHold,
     this.lastStroke,
+    this.eyedropper,
+    this.cutPieceSlot,
+    this.hands,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
     this.imageFor,
@@ -158,6 +164,15 @@ class ConteTabHost extends StatefulWidget {
 
   /// Pass-through — see [SheetCanvasPanel.lastStroke].
   final LastStrokeSlot? lastStroke;
+
+  /// Pass-through — see [SheetCanvasPanel.eyedropper].
+  final SheetEyedropper? eyedropper;
+
+  /// Pass-through — see [SheetCanvasPanel.cutPieceSlot].
+  final CutPieceSlot? cutPieceSlot;
+
+  /// Pass-through — see [SheetCanvasPanel.hands].
+  final SheetHands? hands;
 
   /// The sheet's brush switch (브러시 허용): off protects the page from
   /// stray pen marks AND turns taps back into cell selection (the tap layer
@@ -951,6 +966,22 @@ class _ConteTabHostState extends State<ConteTabHost> {
     return [cut, time];
   }
 
+  /// The ink of [pages] as it reads now, for the warning of what would not.
+  SheetInkShownNow? _unreadInkOf(List<ContePageLayout> pages) =>
+      switch (widget.inkController) {
+        final ink? => (
+          session: _session,
+          ink: ink,
+          shows: () => [
+            for (final page in pages)
+              for (final window in conteInkWindows(page)) window.key,
+          ],
+          of: () => 'the conte',
+          turned: null,
+        ),
+        null => null,
+      };
+
   Widget _canvasPanel(
     List<ContePageLayout> pages,
     CanvasBook book,
@@ -987,22 +1018,15 @@ class _ConteTabHostState extends State<ConteTabHost> {
       viewLimit: stack.paper,
       book: book,
       drawingOn: _drawing,
-      unreadInk: switch (widget.inkController) {
-        final ink? => (
-          session: _session,
-          ink: ink,
-          shows: () => [
-            for (final page in pages)
-              for (final window in conteInkWindows(page)) window.key,
-          ],
-          turned: null,
-        ),
-        null => null,
-      },
+      unreadInk: _unreadInkOf(pages),
       brushToolState: widget.brushToolState,
       colorBackground: widget.colorBackground,
       toolHold: widget.toolHold,
       lastStroke: widget.lastStroke,
+      eyedropper: widget.eyedropper,
+      cutPieceSlot: widget.cutPieceSlot,
+      hands: widget.hands,
+      historyManager: widget.session.historyManager,
       strokeHold: _strokeHold,
       content: (context, views) => LayoutBuilder(
         builder: (context, box) => _book(context, views, box.biggest),
@@ -1078,7 +1102,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
               playheadPlace: () => _playheadPlaceOn(pages, page),
             ),
           ),
-        if (ink != null) _inkLayer(ink, live, pictures!),
+        if (ink != null) _inkLayer(ink, live, (shown, source), pictures!),
         if (widget.inkController case final controller?
             when shown.isNotEmpty)
           _photoDrop(controller, shown, live),
@@ -1262,22 +1286,37 @@ class _ConteTabHostState extends State<ConteTabHost> {
     child: SheetPhotoDrop(
       session: _session,
       ink: controller,
-      windows: () {
-        final brush = _brushPages(shown);
-        return conteSheetWindows(
-          brush.pages,
-          pictureWindows: _pictureWindowsOf(
-            brush.pages,
-            _picturesOf(brush.pages, brush.project),
-          ),
-          unwrittenInkIdOf: _unwrittenInkIdOf,
-          refusalOf: _refusalOfCell,
-        );
-      },
+      windows: () => _windowsOn(shown),
       viewport: viewport,
       beforeLanding: _makeWhatTheStrokeLandsIn,
     ),
   );
+
+  /// Every window of [pages] — not empty — as the brush draws on them.
+  List<SheetWindow> _windowsOn(List<ConteShownPage> pages) {
+    final brush = _brushPages(pages);
+    return conteSheetWindows(
+      brush.pages,
+      pictureWindows: _pictureWindowsOf(
+        brush.pages,
+        _picturesOf(brush.pages, brush.project),
+      ),
+      unwrittenInkIdOf: _unwrittenInkIdOf,
+      refusalOf: _refusalOfCell,
+    );
+  }
+
+  /// The windows of the pages that meet [paper], on screen or not
+  /// ([SheetReads.windowsMeeting]).
+  List<SheetWindow> _windowsMeeting(Rect paper) {
+    final (_, pages) = _resolveSheet();
+    final stack = _stackOf(pages);
+    final meeting = [
+      for (final index in stack.pagesMeeting(paper))
+        (page: pages[index], at: stack.pageRect(index).topLeft),
+    ];
+    return meeting.isEmpty ? const [] : _windowsOn(meeting);
+  }
 
   /// What stands the pictures down once [prints] owes none
   /// ([_awaitingPrints]).
@@ -1317,6 +1356,9 @@ class _ConteTabHostState extends State<ConteTabHost> {
     celKeyOf: (cut, layerId, pictureId) =>
         brushFrameKeyIn(project, cut, layerId, pictureId),
     pictureStoodOn: _session.standingCelLayers.pictureIn,
+    refusalIn: (cel) => _session.standingCelLayers.showsIn(cel)
+        ? null
+        : _strings.noticeLayerHidden,
     cameraViewOf: (cut, frameIndex) =>
         _session.camera.cameraViewForCut(
           cut,
@@ -1341,9 +1383,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
   /// no conte row, which is given one ([_writeWords]).
   String? _wordsRefusalFor(CutId cutId) => _lacksItsRow(cutId)
       ? null
-      : AppStrings.of(
-          _session.languageSettings.value.programLanguage,
-        ).noticeNoFrameHere;
+      : _strings.noticeNoFrameHere;
 
   /// Whether [cutId]'s cut has no conte row: what is drawn, dropped or typed
   /// in its cell makes it one, covered by its first frame
@@ -1373,6 +1413,9 @@ class _ConteTabHostState extends State<ConteTabHost> {
       );
     });
   }
+
+  AppStrings get _strings =>
+      AppStrings.of(_session.languageSettings.value.programLanguage);
 
   /// A piece of a stroke landing makes what it was drawn into, in the
   /// stroke's own undo step: the next cut's slot the cut (H44), a cell with
@@ -1437,6 +1480,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
   Positioned _inkLayer(
     _InkMount ink,
     CanvasViewport viewport,
+    (List<ConteShownPage>, ConteSheetSource) printed,
     List<List<ContePicture>> pictures,
   ) {
     return Positioned.fill(
@@ -1455,6 +1499,17 @@ class _ConteTabHostState extends State<ConteTabHost> {
         strokes: _inkStrokes,
         pictures: widget.pictures,
         pictureWindows: _pictureWindowsOf(ink.pages, pictures),
+        readsOn: ConteSheetReads(
+          _session,
+          pages: printed.$1,
+          pictures: [for (final page in pictures) ...page],
+          cels: widget.pictures,
+          source: printed.$2,
+          pictureFor: _pictureFor,
+          imageFor: widget.imageFor,
+          toolInHand: () => ink.tool.value,
+          windowsMeeting: _windowsMeeting,
+        ).of,
         unwrittenInkIdOf: _unwrittenInkIdOf,
         refusalOf: _refusalOfCell,
         beforeLanding: _makeWhatTheStrokeLandsIn,

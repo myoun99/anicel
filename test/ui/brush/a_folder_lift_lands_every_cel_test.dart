@@ -183,7 +183,7 @@ void main() {
   /// resample the step lands — kept by the float's preview, not made again
   /// at each ask (`FloatResamplePreview.warped`) — so the step makes no
   /// landing of its own. A row past the live one whose landing its row
-  /// already shows (`landingShownOn`) needs none made at all.
+  /// already shows (`_LandingsShown.shownOn`) needs none made at all.
   testWidgets('a turned box makes no landing in the step — the live cel\'s '
       'worked out ahead with the resample the step lands', (tester) async {
     final keys = BrushCanvasFixture.createFrameKeys();

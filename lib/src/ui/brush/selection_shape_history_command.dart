@@ -12,7 +12,18 @@ class SelectionShapeHistoryCommand implements Command, RetainedBytesCommand {
     required this.channel,
     required this.before,
     required this.after,
-  });
+  }) : _stands = false;
+
+  /// A change that stands already — an outline that went with the pixels it
+  /// was lifted with: written into their step, and nothing put anywhere
+  /// till that is taken back and done again.
+  SelectionShapeHistoryCommand.stood({
+    required this.channel,
+    required this.before,
+    required this.after,
+  }) : _stands = true;
+
+  bool _stands;
 
   final CanvasSelectionCommands channel;
   final CanvasSelectionRegion? before;
@@ -31,6 +42,10 @@ class SelectionShapeHistoryCommand implements Command, RetainedBytesCommand {
 
   @override
   void execute() {
+    if (_stands) {
+      _stands = false;
+      return;
+    }
     channel.applyRegion(after);
   }
 

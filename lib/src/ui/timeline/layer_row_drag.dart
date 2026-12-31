@@ -33,6 +33,7 @@ import '../theme/app_theme.dart' show AppShapes;
 import '../widgets/drag_chip.dart';
 import '../widgets/drag_chip_overlay.dart';
 import '../widgets/drawn_icons.dart';
+import '../widgets/followed.dart';
 import 'axis_turn.dart'
     show extentAcross, offsetAlong, partAcross, sizeAlong, stripAcross;
 import 'layer_drop_policy.dart';
@@ -844,11 +845,12 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final lines = _RailRowLinesScope.maybeOf(context);
-    if (!identical(lines, _railLines)) {
-      _railLines?._rows.remove(this);
-      _railLines = lines?.._rows.add(this);
-    }
+    _railLines = followed(
+      _railLines,
+      _RailRowLinesScope.maybeOf(context),
+      leaves: (lines) => lines._rows.remove(this),
+      joins: (lines) => lines._rows.add(this),
+    );
   }
 
   /// The hooks a drag on this row speaks to. A row without them builds no

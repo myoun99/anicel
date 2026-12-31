@@ -101,7 +101,7 @@ Future<ui.Image> renderTimesheetPageImage({
         width: width.toDouble(),
         height: height.toDouble(),
         ink: ink,
-        images: images,
+        imageFor: images?.imageFor,
         layers: layers,
         contentParts: contentParts,
       ),

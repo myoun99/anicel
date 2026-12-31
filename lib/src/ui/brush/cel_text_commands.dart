@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/once_a_microtask.dart';
 import '../../services/command.dart';
+import '../canvas/landed_now.dart';
 import '../canvas/text/cel_text_session.dart' show CelTextShown;
 import '../canvas/text/cel_text_tool.dart';
 
@@ -14,12 +15,15 @@ import '../canvas/text/cel_text_tool.dart';
 ///
 /// The app's, like the selection's channel (`CanvasSelectionCommands`):
 /// the main canvas binds the hand it holds texts with while it is mounted,
-/// and with nothing bound every question answers 「nothing」 and every verb
-/// does nothing.
+/// a sheet its own once a press takes it up ([takeUp]), and with nothing
+/// bound every question answers 「nothing」 and every verb does nothing.
 class CelTextCommands extends ChangeNotifier {
-  CelTextTool? _tool;
+  /// Every hand bound, the one taken up last at the end.
+  final List<CelTextTool> _hands = [];
 
-  /// The hand of the canvas on screen — null with none bound.
+  CelTextTool? get _tool => _hands.lastOrNull;
+
+  /// The hand taken up last — null with none bound.
   CelTextTool? get tool => _tool;
 
   /// What landing a text takes WITH it, as one step of history: [landing]
@@ -38,26 +42,46 @@ class CelTextCommands extends ChangeNotifier {
     if (identical(_tool, tool)) {
       return;
     }
-    _tool
-      ?..removeListener(notifyListeners)
-      ..shownInHand.removeListener(_relayShown);
-    _tool = tool
-      ..addListener(notifyListeners)
-      ..shownInHand.addListener(_relayShown);
+    _hear(null);
+    _hands
+      ..remove(tool)
+      ..add(tool);
+    _hear(tool);
     _tellOfTheHand();
   }
 
-  /// Lets go of [tool] — a no-op for one that is not bound, so a canvas
-  /// going away cannot unbind the one that replaced it.
-  void unbind(CelTextTool tool) {
-    if (!identical(_tool, tool)) {
+  /// [tool] is pressed: what another hand holds lands, and this one is the
+  /// app's.
+  void takeUp(CelTextTool tool) {
+    if (identical(_tool, tool)) {
       return;
     }
-    tool
-      ..removeListener(notifyListeners)
+    _tool?.confirm();
+    bind(tool);
+  }
+
+  /// Lets go of [tool] — a no-op for one that is not bound — and is the
+  /// hand's before it again: a sheet going away leaves the canvas its own.
+  void unbind(CelTextTool tool) {
+    final heard = identical(_tool, tool);
+    if (heard) {
+      _hear(null);
+    }
+    if (_hands.remove(tool) && heard) {
+      _hear(_tool);
+      _tellOfTheHand();
+    }
+  }
+
+  CelTextTool? _heard;
+
+  void _hear(CelTextTool? tool) {
+    _heard
+      ?..removeListener(notifyListeners)
       ..shownInHand.removeListener(_relayShown);
-    _tool = null;
-    _tellOfTheHand();
+    _heard = tool
+      ?..addListener(notifyListeners)
+      ..shownInHand.addListener(_relayShown);
   }
 
   /// What the text in hand shows — the bound hand's
@@ -109,7 +133,7 @@ class CelTextCommands extends ChangeNotifier {
   bool get typing => _tool?.letters != null;
 
   /// Whether anything is in hand or still owed a landing.
-  bool get holdsAnything => _tool?.holdsAnything ?? false;
+  bool get holdsAnything => _hands.any((hand) => hand.holdsAnything);
 
   /// Lands what is in hand and lets go of it — Esc with a text held by its
   /// box, and what a project going off screen asks.
@@ -117,7 +141,21 @@ class CelTextCommands extends ChangeNotifier {
 
   /// Lands everything as it is shown, now — what a step of history asks
   /// before it is taken, and a walk at its door.
-  void landNow() => _tool?.landNow();
+  void landNow() {
+    for (final hand in [..._hands]) {
+      hand.landNow();
+    }
+  }
+
+  /// Every hand's [CelTextTool.landForASave].
+  LandedNow landForASave() {
+    final all = [for (final hand in _hands) hand.landForASave()];
+    final coming = [for (final each in all) ?each.coming];
+    return (
+      landed: all.any((each) => each.landed),
+      coming: coming.isEmpty ? null : Future.wait(coming),
+    );
+  }
 
   /// Takes the text in hand off its cel.
   void deleteText() => _tool?.deleteText();
@@ -143,10 +181,8 @@ class CelTextCommands extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _tool
-      ?..removeListener(notifyListeners)
-      ..shownInHand.removeListener(_relayShown);
-    _tool = null;
+    _hear(null);
+    _hands.clear();
     _shownInHand.dispose();
     super.dispose();
   }

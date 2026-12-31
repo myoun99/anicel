@@ -12,6 +12,7 @@ import '../../services/cache_invalidation_executor.dart';
 import '../../services/commands/brush_stroke_history_command.dart';
 import '../../services/commands/cel_photo_edit_command.dart';
 import '../../services/history_manager.dart';
+import '../canvas/text/cel_text_tool.dart' show CelTextCel;
 import '../told_outside_the_build.dart';
 
 /// 🚨★★★WHAT EVERY SHEET'S INK CONTROLLER DOES, once.
@@ -144,6 +145,19 @@ abstract class SheetInkController<P> extends ChangeNotifier {
     final coordinator = coordinatorFor(plane);
     coordinator.selectFrame(key);
     return coordinator.activeSessionState;
+  }
+
+  /// [key]'s cel, for a text — null where its picture would not read, as
+  /// none of its texts is there to take.
+  CelTextCel? textCelOf(P plane, BrushFrameKey key) {
+    final coordinator = coordinatorFor(plane);
+    return coordinator.whyAnEditOfItIsRefused(key) != null
+        ? null
+        : (
+            key: key,
+            coordinator: coordinator,
+            cacheInvalidationSink: cacheInvalidationSink,
+          );
   }
 
   /// Commits a finished sheet stroke through the app history (one undo

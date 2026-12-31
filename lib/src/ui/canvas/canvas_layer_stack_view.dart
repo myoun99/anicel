@@ -1036,6 +1036,8 @@ final class _FrameRows {
     return [
       ?reading._activeSlot?.floatTold,
       if (landing != null) (value: landing, rect: landing.drawnWorldRect),
+      for (final float in activeSurfacePainter?.floats?.value ?? const [])
+        (value: float, rect: floatRectOnTheRow(float)),
       if (range != null) (value: range, rect: range.bounds),
     ];
   }

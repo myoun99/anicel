@@ -11,7 +11,6 @@ import 'package:anicel/src/models/viewer_ink_keys.dart';
 import 'package:anicel/src/services/persistence/app_memory_settings.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
-import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart' show sheetRunsTool;
 import 'package:anicel/src/ui/canvas/viewport_pages_painter.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/media/media_viewer_tab_host.dart';
@@ -687,7 +686,11 @@ void main() {
       for (final each in CanvasTool.values) {
         tool.value = tool.value.copyWith(tool: each);
         await tester.pump();
-        final runs = sheetRunsTool(each);
+        final runs = const {
+          CanvasTool.brush,
+          CanvasTool.eraser,
+          CanvasTool.shape,
+        }.contains(each);
         final cuts = armedCutShape(tool.value) != null;
         expect(
           (

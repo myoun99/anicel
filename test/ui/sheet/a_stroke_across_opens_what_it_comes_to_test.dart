@@ -14,7 +14,6 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_commit_builder.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
-import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/selection_clip.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
@@ -335,7 +334,11 @@ void main() {
       box(2, refusal: 'locked'),
       box(3),
     ];
-    final planes = sheetPlanesUnder(windows, from: windows[3]);
+    final planes = sheetPlanesUnder(
+      windows,
+      ground: _Ground(windows, const CanvasSize(width: 8, height: 8)),
+      from: windows[3],
+    );
     expect([for (final plane in planes) plane.window.id], ['box-0', 'box-1']);
     final at = planes[1].point(CanvasPoint(x: -150, y: 10));
     expect(at, CanvasPoint(x: 100, y: 20));
@@ -352,10 +355,8 @@ class _TurnedBox extends SheetInkWindow {
   });
 
   @override
-  CanvasSelectionShape surfaceShapeOf(List<Offset> paper) =>
-      super.surfaceShapeOf([
-        for (final at in paper) Offset(100 + at.dy, 200 - at.dx),
-      ]);
+  CanvasPoint surfacePointOf(Offset paper) =>
+      super.surfacePointOf(Offset(100 + paper.dy, 200 - paper.dx));
 }
 
 /// A sheet with nothing but its cels.
@@ -382,6 +383,13 @@ final class _Ground implements SheetStrokeGround {
   @override
   BitmapSurface celOf(SheetWindow window) =>
       _cels[window.key] ??= BitmapSurface(canvasSize: _size);
+
+  @override
+  SelectionClip? keepsAt(List<SheetWindow> windows, int index) =>
+      switch (sheetInkRegionOf(windows, index)) {
+        final region? => SelectionClip.outline(region),
+        null => null,
+      };
 
   @override
   ActiveStrokeOverlayModel strokeOn(SheetWindow window) =>

@@ -68,13 +68,17 @@ import 'brush/picked_file.dart' show BringIn;
 import 'brush/brush_tool_state.dart';
 import 'brush/canvas_selection_commands.dart';
 import 'brush/canvas_traces.dart';
+import 'brush/selection_in_hand.dart';
 import 'brush/cel_text_commands.dart';
 import 'brush/text_tool_options.dart';
+import '../services/canvas_selection.dart' show SelectionMaskOptions;
 import 'brush/confirm_verb.dart';
 import 'brush/history_verbs.dart';
 import 'brush/transform_tool_options.dart';
 import 'brush/canvas_view_commands.dart';
 import 'brush/paint_tool_state_notifier.dart';
+import 'brush/sheet_canvas_panel.dart' show SheetEyedropper, SheetHands;
+import 'canvas/lent_eyedropper.dart';
 import 'brush/tool_choice.dart';
 import 'brush/brush_canvas_defaults.dart';
 import 'brush/guide_panels.dart';
@@ -334,6 +338,7 @@ class EditorWorkspace extends StatefulWidget {
     this.canvasViewCommands,
     this.canvasNavigationRegionKey,
     this.canvasSelectionCommands,
+    this.selectionInHand,
     this.viewerSelections,
     this.canvasTraces,
     this.canvasTextCommands,
@@ -398,6 +403,10 @@ class EditorWorkspace extends StatefulWidget {
 
   /// The shell-owned selection shortcut channel (P9, Ctrl+D + nudges).
   final CanvasSelectionCommands? canvasSelectionCommands;
+
+  /// The selection the window's verbs reach (shell-owned): the canvas's, or
+  /// a sheet's, whose panel joins it.
+  final SelectionInHand? selectionInHand;
 
   /// Each viewer's selection channel, by its tab (F-380) — shell-owned, as
   /// the canvas's is: the window's verbs ask after the trace on it.
@@ -1064,9 +1073,35 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   late final PaintToolStateNotifier _brushTool =
       widget.brushTool ?? PaintToolStateNotifier(BrushToolState.defaults);
 
+  /// The sheets' and the viewers' eyedropper: read by the canvas's own
+  /// source, its colour where the canvas's goes.
+  late final SheetEyedropper _sheetEyedropper = (
+    source: () => _views._eyedropperSource.value,
+    pick: (color) => LentEyedropper.picked(
+      color,
+      brush: (color) =>
+          _brushTool.value = _brushTool.value.copyWith(color: color),
+    ),
+  );
+
   /// See [EditorWorkspace.transformOptions].
   late final ValueNotifier<TransformToolOptions> _transformOptions =
       widget.transformOptions ?? ValueNotifier(TransformToolOptions.defaults);
+
+  /// What the sheets' text, select and move tools take of the app's.
+  late final SheetHands _sheetHands = (
+    text: widget.canvasTextCommands,
+    textOptions: _views._textToolOptions,
+    selection: widget.selectionInHand,
+    transformOptions: _transformOptions,
+    onMaskOptionsChanged: _softenTheSelection,
+  );
+
+  /// The pills' 안티앨리어스 (I-165) writes the select tile's own (I-190-Q8).
+  void _softenTheSelection(SelectionMaskOptions options) =>
+      _brushTool.value = _brushTool.value.copyWith(
+        selectionMaskOptions: options,
+      );
 
   /// What a rail button or a tile presses — the write a tool shortcut makes
   /// in the shell, through the same [pressTool].
@@ -1644,8 +1679,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     session.pixelVerbs.cutToolHand = _cutPieceSlot.hold;
     // I-163: what the cut tool's 「표시」 cuts out of — the save as's
     // picture, its guides in this window's ink, read at the press.
-    session.pixelVerbs.shownPicture = () =>
-        shownFramePicture(session, guideInk: guideColorOf(context));
+    session.pixelVerbs.shownPicture = (on) =>
+        shownFramePicture(session, guideInk: guideColorOf(context), on: on);
     session.textClipboard.canvasText = _canvasTextHand;
     // The rows a paste with no band spreads down, as this window's panels
     // draw them.

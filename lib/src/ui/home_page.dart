@@ -112,6 +112,7 @@ import 'brush/canvas_selection_commands.dart';
 import 'canvas/canvas_selection_pill.dart' show SelectionNudgeWay;
 import 'selection_nudge_press.dart';
 import 'brush/canvas_traces.dart';
+import 'brush/selection_in_hand.dart';
 import 'brush/cel_text_commands.dart';
 import 'brush/canvas_view_commands.dart';
 import 'cut_command_group.dart' show landCanvasAdjust, newCutPress;
@@ -432,7 +433,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// canvas has landed what its box holds (F-615-Q2).
   late final PaintToolStateNotifier _brushTool = PaintToolStateNotifier(
     handBeforeTheLibrary,
-    landsFirst: _canvasSelectionCommands.landPendingMoveThen,
+    landsFirst: _selection.landPendingMoveThen,
   );
 
   /// The transform tool's options, hoisted beside [_brushTool] for the same
@@ -541,6 +542,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final CanvasSelectionCommands _canvasSelectionCommands =
       CanvasSelectionCommands();
 
+  /// The selection the window's verbs reach — the canvas's above, or a
+  /// sheet's.
+  late final SelectionInHand _selection = SelectionInHand(
+    _canvasSelectionCommands,
+  );
+
   /// Each viewer's selection channel, by its tab: where the cut's polygon
   /// trace is tapped out on a page, as the canvas's is on the window's.
   ///
@@ -558,9 +565,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// Every canvas's polygon trace, as 확정, ↶ ↷ and Escape ask after the
   /// one the user is in the middle of.
   late final CanvasTraces _traces = CanvasTraces([
-    _canvasSelectionCommands,
     ..._viewerSelections.values,
-  ]);
+  ], inHand: _selection);
 
   /// The text tool's channel (R9-rest): the keys, a step of history about
   /// to be taken and a project going off screen reach the text the canvas
@@ -573,7 +579,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// 확정 — Enter here, and the rail's ↵ and 적용 in the workspace.
   late final ConfirmVerb _confirm = ConfirmVerb(
-    selection: _canvasSelectionCommands,
+    selection: _selection,
     traces: _traces,
     text: _canvasTextCommands,
     lastStroke: _lastStroke,
@@ -795,7 +801,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       first: widget.initialProject ?? newUntitledProject(),
       openSession: _openSession,
       letGo: _letGo,
-      landsFirst: _canvasSelectionCommands.landPendingMoveThen,
+      landsFirst: _selection.landPendingMoveThen,
       languageDecided: _appSettings.languageDecided,
     )..addListener(_followProjectOnScreen);
     // The debug window's census adds up every open project, and sits
@@ -1139,14 +1145,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return false;
     }
     if (_onScreen != null) {
-      _canvasSelectionCommands.confirmPendingMove();
+      _selection.confirmPendingMove();
       // R9-rest: and a text in hand lands on the project it was set in.
       _canvasTextCommands.landNow();
     }
     _onScreen = session;
     _canvasSelectionCommands.document = session.canvasSelection;
     _history = HistoryVerbs(
-      selection: _canvasSelectionCommands,
+      selection: _selection,
       traces: _traces,
       text: _canvasTextCommands,
       session: session,
@@ -1948,7 +1954,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // ↩️For a day it let go of the timeline's selections too, after the
       // button's five kinds — the button was wrong, not the key.
       case EditorActionIds.selectionDeselect:
-        _canvasSelectionCommands.deselect();
+        _selection.selected.deselect();
       case EditorActionIds.selectionInvertInCanvas:
         _invertSelection(InvertReach.canvas);
       case EditorActionIds.selectionInvert:
@@ -2095,12 +2101,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   /// 선택 반전 by key, whatever tool is in hand (I-40-Q8) — out to
-  /// [reach]'s wall of the cut on screen, as its button in the Select
-  /// tool's settings does; nothing without a cut to take the wall from.
+  /// [reach]'s wall of the cut on screen — of the sheet a selection is on —
+  /// as its button in the Select tool's settings does; nothing without
+  /// either to take the wall from.
   void _invertSelection(InvertReach reach) {
-    final wall = _session.activePasteboardOrNull;
+    final hand = _selection.selected;
+    final wall = hand.itsWall?.call() ?? _session.activePasteboardOrNull;
     if (wall != null) {
-      _canvasSelectionCommands.invertSelection(pasteboard: wall, reach: reach);
+      hand.invertSelection(pasteboard: wall, reach: reach);
     }
   }
 
@@ -2155,7 +2163,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _canvasTextCommands.confirm();
       return;
     }
-    _canvasSelectionCommands.cancelTransform();
+    _selection.now.cancelTransform();
   }
 
   /// The editor, under the one word every bar and rail row in it holds
@@ -2341,6 +2349,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     _canvasNavigationRegionKey,
                                 canvasSelectionCommands:
                                     _canvasSelectionCommands,
+                                selectionInHand: _selection,
                                 viewerSelections: _viewerSelections,
                                 canvasTraces: _traces,
                                 canvasTextCommands: _canvasTextCommands,
@@ -2555,7 +2564,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final landed = Completer<void>();
       session.standsWithItsPicture.afterWhatCameFirst(() async {
         await session.liveStrokeLanding.landAll();
-        _canvasSelectionCommands.landPendingMoveThen(landed.complete);
+        _selection.landPendingMoveThen(landed.complete);
       });
       await landed.future;
       if (!mounted) {
@@ -2711,7 +2720,7 @@ final class _ProjectHooks {
     // left to take back (`HistoryVerbs`), and a document stepped under a
     // hold would leave its fold nothing whole to fold.
     history.onBeforeUndoRedo = () {
-      shell._canvasSelectionCommands.confirmPendingMove();
+      shell._selection.confirmPendingMove();
       shell._canvasTextCommands.landNow();
       session.sheetPhotoHold.letGo();
     };
@@ -2723,15 +2732,14 @@ final class _ProjectHooks {
     // ...and a step that WAITED behind the wait window asks first whether
     // there is anything to adopt: work begun after the press is the user's.
     history.pendingBeforeUndoRedo = () =>
-        shell._canvasSelectionCommands.movePending ||
-        shell._canvasSelectionCommands.transformActive ||
+        shell._selection.isOpen ||
         shell._canvasTextCommands.holdsAnything;
     history.addListener(shell._recordRecentColor);
     // F-615-Q2: a run takes the canvas once what its box holds has landed —
     // and the move of the playhead that waits.
     session.playbackRig.playback.landsBeforeARun = (start) =>
         session.standsWithItsPicture.beforeARun(
-          () => shell._canvasSelectionCommands.landPendingMoveThen(start),
+          () => shell._selection.landPendingMoveThen(start),
         );
     // REC1-B: takes the TRANSPORT finishes (stop pressed mid-take) report
     // through this channel — the toggle button was not the caller, so its
