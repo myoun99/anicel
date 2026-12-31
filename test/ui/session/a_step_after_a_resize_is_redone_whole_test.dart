@@ -18,6 +18,8 @@ import '../../helpers/pill_row_clipboard.dart';
 /// by verbs in any order: the picture was gone, and from the file with the
 /// next save — `BrushFrameStore.restoreBakedForCut`).
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   const small = CanvasSize(width: 320, height: 180);
   const large = CanvasSize(width: 3200, height: 1800);
 
@@ -55,13 +57,11 @@ void main() {
             '${cooled ? ', its pictures let go of memory' : ''}', () async {
           late LayerId row;
           final s = sessionOf((s) => row = drawingRow(s, [2]));
-          final cut = s.requireActiveCut.id;
 
           /// The canvas at the cut's paper, as its host stands it after each
           /// press (`MainCanvasBrushHost.didUpdateWidget`).
-          void canvasFollows() => s.pixelEditing.coordinator!.resizeCanvas(
+          void canvasFollows() => s.pixelEditing.coordinator!.adoptCanvasSize(
             s.requireActiveCut.canvasSize,
-            cutId: cut,
           );
           s.cutVerbs.resizeActiveCutCanvas(
             small,

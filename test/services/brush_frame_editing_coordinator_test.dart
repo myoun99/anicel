@@ -190,9 +190,8 @@ void main() {
       'stands at another\'s', () {
     final c = coordinator();
     final outcome = c.commitSourceStroke(sourceDabs: [_dab(0)])!;
-    c.resizeCanvas(
+    c.adoptCanvasSize(
       const CanvasSize(width: 4, height: 4),
-      cutId: const CutId('another'),
     );
     expect(c.currentSurfaceOf(c.activeFrameKey), same(outcome.postSurface));
 
@@ -216,13 +215,18 @@ void main() {
     expect(c.sessionStore.sessionOrNull(key('frame-d')), isNotNull);
   });
 
-  test('resizeCanvas reseeds the active session from the resized baked '
+  test('a canvas gone along to its cut\'s new size reseeds from the resized '
       'truth (pixels preserved, PS crop semantics)', () {
     final c = coordinator();
     c.commitSourceStroke(sourceDabs: [_dab(0)]);
     expect(alphaAt(c, 2, 2), greaterThan(0));
 
-    c.resizeCanvas(const CanvasSize(width: 12, height: 12), cutId: const CutId('cut'));
+    const larger = CanvasSize(width: 12, height: 12);
+    c.frameStore.adoptCutCanvasSize(
+      cutId: c.activeFrameKey.cutId,
+      canvasSize: larger,
+    );
+    c.adoptCanvasSize(larger);
 
     expect(
       c.currentSurfaceOf(c.activeFrameKey).canvasSize,
@@ -276,9 +280,8 @@ void main() {
       final picture = over(store);
       canvas
         ..commitSourceStroke(sourceDabs: [_dab(0)])
-        ..resizeCanvas(
+        ..adoptCanvasSize(
           const CanvasSize(width: 4, height: 4),
-          cutId: const CutId('another'),
         );
       expect(alphaAt(canvas, 2, 2), greaterThan(0), reason: '⛔전제: read');
 
