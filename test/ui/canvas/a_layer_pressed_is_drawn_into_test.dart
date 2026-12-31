@@ -120,10 +120,25 @@ void main() {
     };
   }
 
-  /// Where the layer [number] of [of] holds ink, on a grid.
+  /// The picture of the [nth] layer of [of], the lowest the first — by the
+  /// number it wears, read off the cel: the run gives each number of a cel
+  /// once, so the second layer made in one is a 2 in the first test alone.
+  PictureId pictureOf(WidgetTester tester, int nth, FrameId of) {
+    final cels = [
+      for (final cut
+          in sessionOf(tester).repository.requireProject().tracks.single.cuts)
+        for (final row in cut.layers) ?row.frameById(of),
+    ];
+    return PictureId.at(
+      of,
+      cels.single.layers.layers.elementAt(nth - 1).number,
+    );
+  }
+
+  /// Where the [nth] layer of [of] holds ink, on a grid.
   Set<(int, int)> inkedOn(
     WidgetTester tester,
-    int number, {
+    int nth, {
     FrameId of = cel,
   }) => inkedIn(
     tester,
@@ -132,7 +147,7 @@ void main() {
       trackId: const TrackId('lp-track'),
       cutId: of == otherCel ? otherCut : cut,
       layerId: of == otherCel ? otherRow : row,
-      pictureId: PictureId.at(of, number),
+      pictureId: pictureOf(tester, nth, of),
     ),
   );
 
@@ -149,8 +164,8 @@ void main() {
     );
   }
 
-  int inkOn(WidgetTester tester, int number, {FrameId of = cel}) =>
-      inkedOn(tester, number, of: of).length;
+  int inkOn(WidgetTester tester, int nth, {FrameId of = cel}) =>
+      inkedOn(tester, nth, of: of).length;
 
   Future<void> frames(WidgetTester tester) async {
     for (var i = 0; i < 8; i += 1) {
@@ -221,20 +236,20 @@ void main() {
     await frames(tester);
   }
 
-  /// A stroke aside goes into the layer [number] of [of] and into none of
+  /// A stroke aside goes into the [nth] layer of [of] and into none of
   /// [others].
   Future<void> drawsInto(
     WidgetTester tester,
-    int number, {
+    int nth, {
     required List<int> others,
     FrameId of = cel,
   }) async {
     expect(
       sessionOf(tester).pixelEditing.coordinator!.activeFrameKey.pictureId,
-      PictureId.at(of, number),
+      pictureOf(tester, nth, of),
       reason: 'the canvas stands where the panel does',
     );
-    final was = inkOn(tester, number, of: of);
+    final was = inkOn(tester, nth, of: of);
     final left = [for (final other in others) inkOn(tester, other, of: of)];
     // Somewhere no stroke of this file was before.
     drawn += 1;
@@ -243,7 +258,7 @@ void main() {
       Offset(-100 + 40.0 * (drawn % 5), 60 + 20.0 * (drawn ~/ 5)),
       const Offset(24, 10),
     );
-    expect(inkOn(tester, number, of: of), greaterThan(was));
+    expect(inkOn(tester, nth, of: of), greaterThan(was));
     expect([for (final other in others) inkOn(tester, other, of: of)], left);
   }
 
@@ -401,8 +416,8 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      for (final (number, at, other) in [(1, 0, 2), (2, 1, 1)]) {
-        final was = inkOn(tester, number);
+      for (final (nth, at, other) in [(1, 0, 2), (2, 1, 1)]) {
+        final was = inkOn(tester, nth);
         final left = inkedOn(tester, other);
         await tester.tap(
           find.named('layers-cel-row-$row-$cel-$at'),
@@ -420,7 +435,7 @@ void main() {
         }
         await pen.up();
         await frames(tester);
-        expect(inkOn(tester, number), greaterThan(was), reason: '$number');
+        expect(inkOn(tester, nth), greaterThan(was), reason: '$nth');
         expect(inkedOn(tester, other), left, reason: 'not $other');
       }
     });
