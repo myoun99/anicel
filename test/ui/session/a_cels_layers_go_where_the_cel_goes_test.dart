@@ -609,6 +609,41 @@ void main() {
     }
   }
 
+  // What a row let go of once is remembered under the cel, and a cel its row
+  // holds is past asking that: two promises, the board's and the paste's.
+  test('🚨a cel that left once, came back and was given another layer keeps '
+      'them all as it is pasted as a link where it stands', () {
+    final (:s, :row, other: _, mirror: _, held: _) = rows();
+    final cel = rowIn(s.requireActiveCut, row).timeline[0]!.frameId!;
+    s.deleteSelectionSubject();
+    s.historyManager.undo();
+    s.selectFrameIndex(0);
+    s.copyFrameAtCurrentFrame();
+    s.celLayers.add(row, cel);
+    s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
+      keyOf(s, s.requireActiveCut, row, PictureId.at(cel, 4)),
+      aCelFilled(s.requireActiveCut.canvasSize, [90, 0, 0, 255]),
+    );
+    final own = heldAt(s, row, 0);
+    expect(own.layers.layers, hasLength(3), reason: '⛔premise');
+    expect(
+      s.repository.layersLastHeldIn(cel)!.layers,
+      hasLength(2),
+      reason: '⛔premise: what it left with is another',
+    );
+
+    s.selectFrameIndex(6);
+    s.pasteLinkedFrameAtCurrentFrame();
+
+    expect(
+      rowIn(s.requireActiveCut, row).timeline[6]!.frameId,
+      cel,
+      reason: '⛔premise: the same cel, twice',
+    );
+    expect(heldAt(s, row, 0), own);
+    expect(heldAt(s, row, 6), own);
+  });
+
   test('🎯a pixel verb takes the picture stood on, and over a range every one '
       'its cel shows', () {
     final (:s, :row, other: _, mirror: _, held: _) = rows();
