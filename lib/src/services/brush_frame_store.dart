@@ -24,6 +24,7 @@ import '../models/layer_id.dart';
 import '../models/movie_cel.dart';
 import '../models/pasteboard_bounds.dart';
 import '../models/tile_coord.dart';
+import '../models/track_id.dart';
 import '../native/app_file.dart';
 import '../native/drawing_engines.dart';
 import '../native/engine_tile_ledger.dart' show EngineTileLedger;
@@ -4653,6 +4654,9 @@ class BrushFrameStore {
     required BrushFrameKey? source,
   }) {
     storeBakedSurface(key, picture.surface);
+    // A revision of its own ([_nextRevision]): a cel copied onto twice held
+    // another picture at the one it starts from.
+    _update(_canonicalize(key), _markCacheDirty);
     _sayNotAsSaved(key, picture.notAsSaved);
     final from = source == null ? null : _canonicalize(source);
     if (from == null || !identical(_bakedSurfaces[from], picture.surface)) {
@@ -4710,31 +4714,47 @@ class BrushFrameStore {
   /// (card store-copies-a-kept-cel-without-thawing: the sheets' copies are
   /// the same 「key A → key B」, a third copy of it).
   ///
-  /// Answers the size the copy is kept at, or null where nothing was
-  /// copied — what an undo that empties the copies it made empties.
-  CanvasSize? copyCel(
+  /// What [to] held steps aside first ([CelsLaid]) — of a source that shows
+  /// nothing too, whose copy shows nothing.
+  CelsLaid copyCel(
     BrushFrameKey from,
     BrushFrameKey to, {
     CanvasSize? canvasSize,
   }) {
     final source = _canonicalize(from);
+    final key = _canonicalize(to);
+    final laid = CelsLaid._(this);
+    if (key == source) {
+      return laid;
+    }
+    _layOn(key, laid);
+    _copy(source, key, canvasSize: canvasSize);
+    return laid;
+  }
+
+  /// [copyCel]'s own half: the picture of [source] made [key]'s, which
+  /// holds none.
+  void _copy(
+    BrushFrameKey source,
+    BrushFrameKey key, {
+    required CanvasSize? canvasSize,
+  }) {
     final hot = _bakedSurfaces[source];
     if (hot != null) {
-      final copy = (surface: hot, notAsSaved: isNotAsSaved(from))
+      final copy = (surface: hot, notAsSaved: isNotAsSaved(source))
           .laidOn(canvasSize ?? hot.canvasSize);
-      storeCopiedPicture(to, copy, source: from);
-      return copy.surface.canvasSize;
+      storeCopiedPicture(key, copy, source: source);
+      return;
     }
     final kept = _kept(source);
     if (kept == null) {
-      return null;
+      return;
     }
     final size = canvasSize ?? kept.ref.canvasSize;
-    final key = _canonicalize(to);
     if (kept.ref.canvasSize == size) {
       _keepCopy(key, kept);
       _sayNotAsSaved(key, isNotAsSaved(source));
-      return size;
+      return;
     }
     // ⚠️Laid HERE, on the UI thread, and no step works it out ahead: 🔬card
     // `a-kept-cel-copied-to-another-canvas-size-is-rewritten-on-the-ui-thread`
@@ -4764,10 +4784,9 @@ class BrushFrameStore {
       case (blob: final copy, path: null, was: _):
         storeBakedSurface(key, copy.toSurface());
       case null:
-        return null;
+        return;
     }
     _sayNotAsSaved(key, isNotAsSaved(source));
-    return size;
   }
 
   /// [key] keeping, from now on, only [kept] — its source's own bytes, or
@@ -4794,9 +4813,8 @@ class BrushFrameStore {
   /// Re-homes stored drawings under new keys, AS GIVEN — the cut-scoped ops
   /// that manage canonical storage directly (a cut deleted, a cut made
   /// 겸용). Content is untouched, so the display cache travels along and
-  /// stays valid. Missing sources are skipped (an empty cel moved). The
-  /// inverse pair list undoes the move exactly.
-  void rekeyFrames(List<(BrushFrameKey from, BrushFrameKey to)> pairs) =>
+  /// stays valid. An empty cel moves too: the key it goes to shows nothing.
+  CelsLaid rekeyFrames(List<(BrushFrameKey from, BrushFrameKey to)> pairs) =>
       _rehome(pairs);
 
   /// Carries cels from one ROW to another (a block moved across rows,
@@ -4809,61 +4827,106 @@ class BrushFrameStore {
   /// keys as given: in a cut its group is not canonical in, the row's key
   /// held nothing to move, and the row it landed on resolved to an empty
   /// cel.
-  void carryCels(List<(BrushFrameKey from, BrushFrameKey to)> rowPairs) =>
-      _rehome([
-        for (final (from, to) in rowPairs)
-          (_canonicalize(from), _canonicalize(to)),
-      ]);
+  CelsLaid carryCels(
+    List<(BrushFrameKey from, BrushFrameKey to)> rowPairs,
+  ) => _rehome([
+    for (final (from, to) in rowPairs) (_canonicalize(from), _canonicalize(to)),
+  ]);
 
-  void _rehome(List<(BrushFrameKey from, BrushFrameKey to)> pairs) {
-    for (final (from, to) in pairs) {
-      // A content new to [to]'s key: a revision of its own ([_nextRevision]).
-      _rememberHome(from);
-      final state = _frames.remove(from);
-      final revision = state == null ? null : _nextRevision();
-      if (state != null) {
-        _leave(state.sourceRevision);
-        _put(to, state.copyWithKey(to).copyWith(sourceRevision: revision));
+  /// Each of [pairs] moved, in order, once: two rows of a link group are one
+  /// cel, and the second time it would move nothing onto itself.
+  CelsLaid _rehome(List<(BrushFrameKey from, BrushFrameKey to)> pairs) {
+    final laid = CelsLaid._(this);
+    for (final (from, to) in {...pairs}) {
+      if (from == to) {
+        continue;
       }
-      // 🚨F-313 (유저 2026-10-08: 「다른행이동하면 일시적으로 빈 블록으로
-      // 만드는 로직 있는거같은데 싹 삭제하고 법 통일. 항상 보여야함」): the
-      // preview a cel is drawn from travels with it, so the frame it lands
-      // on draws it while its picture is laid — 🔬0 of 32 columns on that
-      // frame where a cel's pictures stayed under the key the move left, in
-      // `a_cel_carried_onto_another_row_shows_on_the_frame_it_lands_test`.
-      // ↩️The image cache's and the editing stack's pictures of it were
-      // told the move through listeners too, until no row's picture was
-      // kept (one-picture-per-frame ②-5b-1).
-      final cache = _displayCaches.remove(from);
-      if (cache != null) {
-        _displayCaches[to] = cache.copyWith(sourceRevision: revision);
-      }
-      // The baked truth travels with the cel (R19) — either tier.
-      final baked = _bakedSurfaces.remove(from);
-      if (baked != null) {
-        _bakedSurfaces[to] = baked;
-        _hotWeights.move(from, to);
-      }
-      final kept = _keptMoves(from, to);
-      _sayNotAsSaved(to, _notAsSaved.remove(from));
-      if (baked != null || kept) {
-        // The saved file still labels these bytes with the OLD key, so
-        // both cels are save-relevant: [from]'s entry must vanish and
-        // [to] must be rewritten under its own key (the saver re-keys
-        // moved blobs/refs — pixels are identical, only the label
-        // changes, so reads through a moved ref stay valid meanwhile).
-        // ⚠️Unless [to] is home again ([_homes]): the label is its own.
-        _markDirty(from);
-        _markDirtyUnlessHome(to);
-      }
-      // R27 #13, rekey edition: the move crosses the empty ↔ has-picture
-      // line at BOTH ends ([from] always empties; [to] usually gains its
-      // first content), and nothing else tells the timeline's content
-      // tint to look again — a rekey was a silent tier move whose tiles
-      // kept answering for the old world. No-ops when nothing crossed.
-      _noteCelContent(from);
-      _noteCelContent(to);
+      _layOn(to, laid);
+      _move(from, to);
+      laid._steps.add((from: from, to: to));
     }
+    return laid;
+  }
+
+  /// Readies [cels] for a picture each, laid by a door that is not this
+  /// store's own (`MoveCelPicturesCommand`): what each held steps aside.
+  CelsLaid setAside(Iterable<BrushFrameKey> cels) {
+    final laid = CelsLaid._(this);
+    for (final cel in cels) {
+      _layOn(_canonicalize(cel), laid);
+    }
+    return laid;
+  }
+
+  /// [key] holding nothing, ready for what [laid] lays on it: the picture it
+  /// held under a key of its own that no row names.
+  void _layOn(BrushFrameKey key, CelsLaid laid) {
+    if (_bakedSurfaces.containsKey(key) || _kept(key) != null) {
+      final aside = CelsLaid._asideOf(key);
+      _move(key, aside);
+      laid._steps.add((from: key, to: aside));
+    }
+    laid._steps.add((from: null, to: key));
+  }
+
+  /// [key] holding nothing, what was laid on it let go of.
+  void _emptied(BrushFrameKey key) {
+    if (!_bakedSurfaces.containsKey(key) && _kept(key) == null) {
+      return;
+    }
+    _removeBaked(key);
+    _sayNotAsSaved(key, false);
+    _update(key, _markCacheDirty);
+  }
+
+  /// All that is kept of the cel [from] made [to]'s, which holds nothing.
+  void _move(BrushFrameKey from, BrushFrameKey to) {
+    // A content new to [to]'s key: a revision of its own ([_nextRevision]).
+    _rememberHome(from);
+    final state = _frames.remove(from);
+    final revision = state == null ? null : _nextRevision();
+    if (state != null) {
+      _leave(state.sourceRevision);
+      _put(to, state.copyWithKey(to).copyWith(sourceRevision: revision));
+    }
+    // 🚨F-313 (유저 2026-10-08: 「다른행이동하면 일시적으로 빈 블록으로
+    // 만드는 로직 있는거같은데 싹 삭제하고 법 통일. 항상 보여야함」): the
+    // preview a cel is drawn from travels with it, so the frame it lands
+    // on draws it while its picture is laid — 🔬0 of 32 columns on that
+    // frame where a cel's pictures stayed under the key the move left, in
+    // `a_cel_carried_onto_another_row_shows_on_the_frame_it_lands_test`.
+    // ↩️The image cache's and the editing stack's pictures of it were
+    // told the move through listeners too, until no row's picture was
+    // kept (one-picture-per-frame ②-5b-1).
+    final cache = _displayCaches.remove(from);
+    if (cache != null) {
+      _displayCaches[to] = cache.copyWith(sourceRevision: revision);
+    }
+    // The baked truth travels with the cel (R19) — either tier.
+    final baked = _bakedSurfaces.remove(from);
+    if (baked != null) {
+      _bakedSurfaces[to] = baked;
+      _hotWeights.move(from, to);
+    }
+    final kept = _keptMoves(from, to);
+    _sayNotAsSaved(to, _notAsSaved.remove(from));
+    if (baked != null || kept) {
+      // The saved file still labels these bytes with the OLD key, so
+      // both cels are save-relevant: [from]'s entry must vanish and
+      // [to] must be rewritten under its own key (the saver re-keys
+      // moved blobs/refs — pixels are identical, only the label
+      // changes, so reads through a moved ref stay valid meanwhile).
+      // ⚠️Unless [to] is home again ([_homes]): the label is its own.
+      _markDirty(from);
+      _markDirtyUnlessHome(to);
+    }
+    // R27 #13, rekey edition: the move crosses the empty ↔ has-picture
+    // line at BOTH ends ([from] always empties; [to] usually gains its
+    // first content), and nothing else tells the timeline's content
+    // tint to look again — a rekey was a silent tier move whose tiles
+    // kept answering for the old world. No-ops when nothing crossed.
+    _noteCelContent(from);
+    _noteCelContent(to);
   }
 
   /// D5 (R7): adopts [canvasSize] for every cel of [cutId] AND applies
@@ -5660,6 +5723,75 @@ class AnicelCelFileRef {
 /// ([BrushFrameStore.isNotAsSaved]): what is told of a picture goes where
 /// the picture goes.
 typedef CopiedPicture = ({BitmapSurface surface, bool notAsSaved});
+
+/// The pictures one step laid on cels of a store — moved there
+/// ([BrushFrameStore.rekeyFrames]) or copied ([BrushFrameStore.copyCel]) —
+/// and those that stood there, stepped ASIDE for them: what the step holds
+/// for its undo ([takeBack]).
+///
+/// 🚨★★★**A KEY NO ROW SHOWS CAN HOLD THE UNDO'S PICTURE.** A row unlinked
+/// and drawn on, then linked again, keeps what was drawn under its own key;
+/// so does a cel deleted, and a cel's layer. Nothing on the screen says so,
+/// and the next step that lays a picture there wrote over it. ↩️The move and
+/// the copy dropped what stood there and each undo moved its pictures back,
+/// or emptied its copies, over nothing: a cut unlinked, drawn on, linked
+/// again and unlinked again came back from two undos with that drawing gone
+/// — and a linked cut deleted after it, a cel deleted and joined again, a
+/// layer deleted and its cel traded, the same (관제 2026-12-31, card
+/// a-picture-written-over-is-kept-for-the-undo).
+///
+/// So a picture is laid on a key that holds none, and nothing here writes
+/// over one: what stands there moves to a key of its own first, as any cel
+/// moves — hot, parked in the run's room or a stretch of the saved file, as
+/// it was kept, with what is told of it — and home again. No row names that
+/// key, so a save, a cooling and an open have it as they have the picture of
+/// a row deleted (`CelOwners`).
+final class CelsLaid {
+  CelsLaid._(this._store);
+
+  final BrushFrameStore _store;
+
+  /// What was done, in order: a cel moved, or — from none — a cel readied
+  /// for a picture that was laid on it since.
+  final List<({BrushFrameKey? from, BrushFrameKey to})> _steps = [];
+
+  /// Every picture laid gone from where it was laid — moved ones home —, and
+  /// what stood there standing there again.
+  void takeBack() {
+    for (final (:from, :to) in _steps.reversed) {
+      if (from == null) {
+        _store._emptied(to);
+      } else {
+        _store._move(to, from);
+      }
+    }
+    _steps.clear();
+  }
+
+  /// No undo is to take this back: what stepped aside goes.
+  void forGood() {
+    for (final (from: _, :to) in _steps) {
+      if (to.layerId == _aside) {
+        _store._emptied(to);
+      }
+    }
+    _steps.clear();
+  }
+
+  static const _aside = LayerId('aside');
+  static int _asides = 0;
+
+  /// A key for what [cel] held: of no track, cut or row there is, so none
+  /// lists it — and no other's of this run, whichever store's cel it is: a
+  /// save keeps every store's in one file.
+  static BrushFrameKey _asideOf(BrushFrameKey cel) => BrushFrameKey(
+    projectId: cel.projectId,
+    trackId: const TrackId('aside'),
+    cutId: const CutId('aside'),
+    layerId: _aside,
+    pictureId: PictureId.first(FrameId('aside-${_asides += 1}')),
+  );
+}
 
 extension LaidOnItsCanvas on CopiedPicture {
   /// The picture at [canvas] — a cel's is its cut's canvas large — and told

@@ -44,8 +44,10 @@ class DeleteCutCommand implements Command {
   CutId? _previousActiveCutId;
   LayerLinkRegistry? _registryBefore;
   LinksLeft? _swept;
-  List<CelRekey> get _rekeys => _swept?.rekeys ?? const [];
-  List<SheetInkMove> get _inkMoves => _swept?.inkMoves ?? const [];
+
+  /// What the cut's pictures and its sheets' handwriting, handed on, were
+  /// laid as — for the undo to take back.
+  List<CelsLaid> _laid = const [];
   bool _hasExecuted = false;
 
   /// ⑱'s two undo anchors: the neighbour whose leading gap grew, and the
@@ -94,10 +96,10 @@ class DeleteCutCommand implements Command {
       _swept = linksWithoutCuts(project, {cutId});
     }
     final swept = _swept!;
-    if (_rekeys.isNotEmpty) {
-      brushFrameStore?.rekeyFrames(_rekeys);
-    }
-    moveSheetInk(sheetInkStores, _inkMoves);
+    _laid = [
+      ?brushFrameStore?.rekeyFrames(swept.rekeys),
+      ...moveSheetInk(sheetInkStores, swept.inkMoves),
+    ];
     _deletedCut = location.cut;
     // ONE write, as a cut goes in ([CutInsertion]). ↩️It was four, and
     // every write settles the whole project — between the removal and the
@@ -151,12 +153,9 @@ class DeleteCutCommand implements Command {
       throw StateError('Command has not been executed.');
     }
 
-    if (_rekeys.isNotEmpty) {
-      brushFrameStore?.rekeyFrames([
-        for (final (from, to) in _rekeys) (to, from),
-      ]);
+    for (final laid in _laid) {
+      laid.takeBack();
     }
-    moveSheetInk(sheetInkStores, sheetInkMovesBack(_inkMoves));
     // ⑱ backwards, in one write as it went: the cut back where it stood,
     // the neighbour giving the hole back, the movie's tail and the link
     // table as they were.

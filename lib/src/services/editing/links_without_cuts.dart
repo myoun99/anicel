@@ -106,27 +106,17 @@ LinksLeft linksWithoutCuts(Project project, Set<CutId> gone) {
 /// [moves] made in each of [stores]: every sheet ink a gone canonical kept —
 /// a conte block's, a timesheet page's — kept under the cut taking it over,
 /// the same block, the same page ([sheetInkKeyOfCut]). A store holding no
-/// such ink is left as it was.
-void moveSheetInk(
+/// such ink is left as it was. Answers what each store laid, for the undo to
+/// take back.
+List<CelsLaid> moveSheetInk(
   Iterable<BrushFrameStore> stores,
   List<SheetInkMove> moves,
-) {
-  if (moves.isEmpty) {
-    return;
-  }
-  for (final store in stores) {
-    final pairs = <CelRekey>[
-      for (final (from, to) in moves)
-        for (final key in store.celKeysOfCut(from))
-          if (sheetInkKeyOfCut(key, to) case final moved?) (key, moved),
-    ];
-    if (pairs.isNotEmpty) {
-      store.rekeyFrames(pairs);
-    }
-  }
-}
-
-/// [moves] the other way round — what undoing them moves.
-List<SheetInkMove> sheetInkMovesBack(List<SheetInkMove> moves) => [
-  for (final (from, to) in moves) (to, from),
+) => [
+  if (moves.isNotEmpty)
+    for (final store in stores)
+      store.rekeyFrames([
+        for (final (from, to) in moves)
+          for (final key in store.celKeysOfCut(from))
+            if (sheetInkKeyOfCut(key, to) case final moved?) (key, moved),
+      ]),
 ];

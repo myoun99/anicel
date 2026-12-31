@@ -178,9 +178,7 @@ void main() {
     test('several DISJOINT pairs all move, and all come home', () {
       // ⚠️Disjoint is the shape the callers build, by construction: a
       // frameId names one cel, so a cel appears in exactly one pair and
-      // no `to` is another pair's `from`. An OVERLAPPING chain would need
-      // the replay to reverse the list order as well, and nothing makes
-      // one — see the note on the command.
+      // no `to` is another pair's `from` — see the note on the command.
       final store = BrushFrameStore();
       final first = surface();
       final second = surface();

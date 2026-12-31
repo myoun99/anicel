@@ -1,8 +1,12 @@
 import '../../models/brush_frame_key.dart';
 import '../brush_frame_editing_coordinator.dart';
+import '../brush_frame_store.dart' show CelsLaid, CopiedPicture;
 import '../cache_invalidation_executor.dart';
 import '../cels_ahead.dart' show CelsReadFirst;
 import '../command.dart';
+
+/// A picture with what is told of it, and the cel it is hung on.
+typedef _Hung = ({CopiedPicture picture, BrushFrameKey to});
 
 /// Moves PICTURES among cels — the pixels, the letters laid in them with
 /// them — and never the cels: ids, names, exposures and links stay where
@@ -29,6 +33,12 @@ import '../command.dart';
 /// first — a 겸용 row is a window onto its group's cel — and a move from a
 /// cel to itself, or of a cel an earlier move already gave, does nothing.
 ///
+/// 🚨A cel that takes a picture and gives none — the layer one cel holds
+/// and the other had deleted — may keep one no row shows, the deletion's to
+/// undo: that one steps aside for the picture hung there, and the undo has
+/// it back ([CelsLaid]). ↩️It was written over, and the layer came back
+/// with the other cel's picture on it.
+///
 /// A band's move is what writes one ([CarriedByTheBand]).
 class MoveCelPicturesCommand
     implements Command, CarriedByTheBand, ChangesOnlyPictures {
@@ -45,11 +55,28 @@ class MoveCelPicturesCommand
   @override
   String get description => 'Move pictures';
 
-  @override
-  void execute() => _hang(moves);
+  /// What the cels that take a picture and give none held.
+  CelsLaid? _over;
 
   @override
-  void undo() => _hang(_back);
+  void execute() {
+    final store = coordinator.frameStore;
+    final taken = _taken(moves);
+    final giving = {
+      for (final (from, _) in _given(moves)) store.canonicalKeyOf(from),
+    };
+    _over = store.setAside([
+      for (final (picture: _, :to) in taken)
+        if (!giving.contains(store.canonicalKeyOf(to))) to,
+    ]);
+    _hang(taken);
+  }
+
+  @override
+  void undo() {
+    _hang(_taken(_back));
+    _over?.takeBack();
+  }
 
   List<(BrushFrameKey from, BrushFrameKey to)> get _back => [
     for (final (from, to) in moves) (to, from),
@@ -79,17 +106,38 @@ class MoveCelPicturesCommand
     }
   }
 
-  void _hang(List<(BrushFrameKey from, BrushFrameKey to)> hangs) {
-    final taken = [
-      for (final (from, to) in _given(hangs))
-        (picture: coordinator.currentSurfaceOf(from), to: to),
+  /// The pictures [hangs] trade, each read and its cel asked whether it may
+  /// be written, before any cel changes.
+  List<_Hung> _taken(List<(BrushFrameKey from, BrushFrameKey to)> hangs) {
+    final store = coordinator.frameStore;
+    final given = _given(hangs);
+    for (final (_, to) in given) {
+      coordinator.refuseAWriteTo(to);
+    }
+    return [
+      for (final (from, to) in given)
+        (
+          // Read first: a read is what tells of a picture.
+          picture: (
+            surface: coordinator.currentSurfaceOf(from),
+            notAsSaved: store.isNotAsSaved(from),
+          ),
+          to: to,
+        ),
     ];
+  }
+
+  /// ↩️What is told of a picture stayed on the cel it left: the good one
+  /// hung there was told not to be what was saved, and the other no more.
+  void _hang(List<_Hung> taken) {
+    final store = coordinator.frameStore;
     for (final (:picture, :to) in taken) {
       coordinator.restoreSurfaceSnapshot(
         to,
-        picture,
+        picture.surface,
         cacheInvalidationSink: cacheInvalidationSink,
       );
+      picture.notAsSaved ? store.tellNotAsSaved(to) : store.settleAsItIs(to);
     }
   }
 

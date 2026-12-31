@@ -89,7 +89,7 @@ class CelLayerVerbs {
         _keyOf(cut, held, from),
         _keyOf(cut, held, copy),
         canvasSize: cut.canvasSize,
-      );
+      ).forGood();
     }
     if (copyOf.isNotEmpty) {
       _project.standingCelLayers.pick(held.cel, copyOf.keys.last);

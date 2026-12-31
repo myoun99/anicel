@@ -14,11 +14,10 @@ import '../project_repository.dart';
 /// 링크 해제 — and what varies between them is only the inverse walk, which
 /// is a subclass hook rather than a flag.
 ///
-/// ⚠️Remove the command's own payload FIRST, then restore the registry.
-/// [UnlinkLayerCommand] is where the order is load-bearing and says so:
-/// 「Remove the forked cels FIRST (keys still self-resolving), then restore
-/// the registry — reads flow back to the canonical cels.」 The template
-/// fixes that order for everyone.
+/// The command's own payload goes first, then the registry comes back: one
+/// order for everyone. ↩️[UnlinkLayerCommand] leaned on it while it emptied
+/// its copies by the rows' keys; what it takes back is kept by the store's
+/// own now (`CelsLaid`).
 ///
 /// ⛔THE SNAPSHOT IS TAKEN ONCE, on the first execute. Redo re-runs
 /// execute(), and re-reading the registry then would record the state the

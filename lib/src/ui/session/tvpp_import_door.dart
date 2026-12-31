@@ -524,7 +524,7 @@ class TvppImportDoor {
           }
         }
       }
-      store.rekeyFrames(moves);
+      store.rekeyFrames(moves).forGood();
       _project.repository.setCutLayers(cutId: cutId, layers: layers);
     }
   }

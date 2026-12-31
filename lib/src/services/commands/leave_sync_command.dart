@@ -1,6 +1,4 @@
-import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
-import '../../models/canvas_size.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_sync_alignment.dart' show sheetInkKeyOfCut;
 import '../brush_frame_store.dart';
@@ -28,9 +26,9 @@ class LeaveSyncCommand extends LinkRegistrySnapshotCommand {
   final List<BrushFrameStore> sheetInkStores;
   final CutId cutId;
 
-  /// The copies made at execute — undo empties exactly these. Keys and
-  /// sizes, never the surfaces (`UnlinkLayerCommand._forkedCels`'s reason).
-  final List<(BrushFrameStore, BrushFrameKey, CanvasSize)> _copied = [];
+  /// The copies made at execute — an undo takes back exactly these. Keys,
+  /// never the surfaces (`LinkPartCopies`' reason).
+  final List<CelsLaid> _copied = [];
 
   @override
   String get description => 'Leave the sync of $cutId';
@@ -80,20 +78,17 @@ class LeaveSyncCommand extends LinkRegistrySnapshotCommand {
     // a cut of its own.
     _copied.clear();
     for (final (store, from, to) in copies) {
-      if (store.copyCel(from, to) case final canvasSize?) {
-        _copied.add((store, to, canvasSize));
-      }
+      _copied.add(store.copyCel(from, to));
     }
     markExecuted();
   }
 
-  /// The copies emptied FIRST, while their keys still resolve to
-  /// themselves — then the table puts the sync back, and the copier reads
-  /// the paper again.
+  /// The copies taken back — then the table puts the sync back, and the
+  /// copier reads the paper again.
   @override
   void undoBeforeRegistry() {
-    for (final (store, key, canvasSize) in _copied) {
-      store.storeBakedSurface(key, BitmapSurface(canvasSize: canvasSize));
+    for (final laid in _copied.reversed) {
+      laid.takeBack();
     }
   }
 }

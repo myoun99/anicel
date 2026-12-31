@@ -1,4 +1,3 @@
-import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cel_pictures.dart';
@@ -67,18 +66,19 @@ typedef LinkPartCopy = ({
 
 /// The cels a parted group's copiers start from ([partLinkGroup]) — named
 /// through each copier's keys while the table still links them to the kept
-/// cels, copied under those keys once it no longer does, and emptied again
-/// by an undo.
+/// cels, copied under those keys once it no longer does, and taken back by
+/// an undo.
 final class LinkPartCopies {
   LinkPartCopies(this._store);
 
   /// Null where the session keeps no pictures: there is nothing to copy.
   final BrushFrameStore? _store;
 
-  /// The copies [keep] made — an undo empties exactly these.
+  /// The copies [keep] made — an undo takes back exactly these, and what
+  /// they were laid over stands there again ([CelsLaid]).
   ///
-  /// 🚨★★★**KEYS AND SIZES, NEVER THE SURFACES.** This used to hold the
-  /// forked [BitmapSurface]s and it read them for one field: undo puts an
+  /// 🚨★★★**KEYS, NEVER THE SURFACES.** This used to hold the
+  /// forked [BitmapSurface]s and it read them for one field: undo put an
   /// EMPTY surface of the same canvas size back. So an entry sitting on
   /// the undo stack for the rest of the session pinned a whole layer's
   /// pixels — invisibly, because this command reports no weight at all
@@ -89,7 +89,7 @@ final class LinkPartCopies {
   /// ⛔It cannot become a [RetainedBytesCommand] instead: the answer is
   /// not「report these bytes」, it is「do not hold them」. A redo copies
   /// again from the store on its way through execute anyway.
-  final List<(BrushFrameKey, CanvasSize)> _kept = [];
+  final List<CelsLaid> _kept = [];
 
   /// [copiers]' cels, each the key its picture is kept under now and the
   /// copier's own key it goes to — named BEFORE the table changes, while a
@@ -130,9 +130,7 @@ final class LinkPartCopies {
   }
 
   /// [taken] copied — AFTER the table changed, when a copier's keys resolve
-  /// to itself, the first of its part. The copies an undo empties are the
-  /// ones the store says it made: a cel whose source kept none was copied
-  /// nothing.
+  /// to itself, the first of its part.
   void keep(List<LinkPartCopy> taken) {
     _kept.clear();
     final store = _store;
@@ -140,17 +138,14 @@ final class LinkPartCopies {
       return;
     }
     for (final (:from, :to, :canvasSize) in taken) {
-      if (store.copyCel(from, to, canvasSize: canvasSize) case final kept?) {
-        _kept.add((to, kept));
-      }
+      _kept.add(store.copyCel(from, to, canvasSize: canvasSize));
     }
   }
 
-  /// The copies emptied — FIRST, while their keys still resolve to
-  /// themselves; the table goes back after.
+  /// The copies gone again; the table goes back after.
   void takeBack() {
-    for (final (key, canvasSize) in _kept) {
-      _store!.storeBakedSurface(key, BitmapSurface(canvasSize: canvasSize));
+    for (final laid in _kept.reversed) {
+      laid.takeBack();
     }
   }
 }

@@ -451,7 +451,7 @@ void copyBakedPictures({
         project.brushFrameKeyForCut(from.cut, from.row, picture.of(source)),
         project.brushFrameKeyForCut(to.cut, to.row, picture),
         canvasSize: to.cut.canvasSize,
-      );
+      ).forGood();
     }
   }
 }
@@ -583,7 +583,9 @@ void copyConteHandwriting({
   required Map<String, String> copies,
 }) {
   for (final MapEntry(key: copy, value: source) in copies.entries) {
-    store.copyCel(conteInkRowKey(cut, source), conteInkRowKey(cut, copy));
+    store
+        .copyCel(conteInkRowKey(cut, source), conteInkRowKey(cut, copy))
+        .forGood();
   }
 }
 

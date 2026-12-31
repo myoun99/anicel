@@ -14,7 +14,6 @@ import '../../models/project.dart';
 import '../brush_frame_store.dart';
 import '../command.dart';
 import '../editing/default_layer_helpers.dart';
-import '../editing/links_without_cuts.dart' show CelRekey;
 import '../editing/rows_being_linked.dart';
 import '../project_lookup.dart';
 import '../project_tree_editor.dart';
@@ -101,7 +100,8 @@ class ConvertToLinkedCutCommand implements Command {
   ];
 
   LayerLinkRegistry? _registryBefore;
-  List<CelRekey> _rekeys = const [];
+  /// The cels that joined the origin's banks, moved there.
+  CelsLaid? _joined;
   bool _hasExecuted = false;
 
   /// The pictures the copies' panels are born with (I-120-Q24), named as
@@ -134,7 +134,7 @@ class ConvertToLinkedCutCommand implements Command {
 
     // Move the joining cels to canonical keys BEFORE the resolver links
     // them (raw rekey).
-    brushFrameStore.rekeyFrames(_rekeys = rows.rekeys);
+    _joined = brushFrameStore.rekeyFrames(rows.rekeys);
 
     final linked = _withCuts(
       project,
@@ -226,9 +226,7 @@ class ConvertToLinkedCutCommand implements Command {
     // The panels' pictures emptied while the table still links them.
     _pictures.takeBack();
     // Invert the cel moves first (keys self-resolve with the link gone).
-    brushFrameStore.rekeyFrames([
-      for (final (from, to) in _rekeys) (to, from),
-    ]);
+    _joined?.takeBack();
     // Restore what the conversion wrote of each cut, and the registry.
     repository.updateProject(
       (current) => _withCuts(current, _cutsBefore.keys, (cut) {

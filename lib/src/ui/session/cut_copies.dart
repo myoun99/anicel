@@ -127,7 +127,7 @@ class CutCopies {
       final store = sheet.storeIn(_renderCaches);
       for (final key in store.celKeysOfCut(sheet.paperOf(project, source.id))) {
         if (sheet.onCopy(key, copy) case final onCopy?) {
-          store.copyCel(key, onCopy);
+          store.copyCel(key, onCopy).forGood();
         }
       }
     }

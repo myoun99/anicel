@@ -1,0 +1,337 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/persistence/anicel_file_service.dart';
+import 'package:anicel/src/services/persistence/scratch_file.dart';
+
+import '../helpers/a_project_showing_its_cels.dart';
+import '../helpers/cels_kept_in_a_file.dart';
+import '../helpers/cels_parked_cold.dart';
+import '../helpers/temp_dir.dart';
+
+/// Card a-picture-written-over-is-kept-for-the-undo (관제 2026-12-31): a
+/// picture laid on a cel — moved there, copied, or hung by a trade — is laid
+/// over none. What stood there steps aside as it was kept, and stands there
+/// again once the step is taken back ([CelsLaid]).
+void main() {
+  const size = CanvasSize(
+    width: 2 * defaultCelTileSize,
+    height: 2 * defaultCelTileSize,
+  );
+
+  BrushFrameKey key(String frame) => BrushFrameKey(
+    projectId: const ProjectId('p'),
+    trackId: const TrackId('t'),
+    cutId: const CutId('c'),
+    layerId: const LayerId('l'),
+    pictureId: PictureId.first(FrameId(frame)),
+  );
+  final from = key('from');
+  final to = key('to');
+
+  BitmapSurface inked(int seed) {
+    final pixels = Uint8List(defaultCelTileSize * defaultCelTileSize * 4);
+    for (var i = 0; i < pixels.length; i += 1) {
+      pixels[i] = (i * seed * 31 + seed) & 0xFF;
+    }
+    return BitmapSurface(
+      canvasSize: size,
+      tileSize: defaultCelTileSize,
+      tiles: {
+        TileCoord(x: 0, y: 0): BitmapTile(
+          size: defaultCelTileSize,
+          pixels: pixels,
+        ),
+      },
+    );
+  }
+
+  Uint8List? pixelsOf(BitmapSurface? surface) =>
+      surface?.tiles[TileCoord(x: 0, y: 0)]?.pixels;
+
+  /// What [store] shows for [cel], read as a render reads it.
+  Uint8List? shown(BrushFrameStore store, BrushFrameKey cel) =>
+      pixelsOf(store.bakedSurfaceOrNull(cel, read: CelRead.look));
+
+  /// Every cel [store] keeps, in whichever tier.
+  Set<BrushFrameKey> keptIn(BrushFrameStore store) {
+    final (:hot, :cold, :fileRefs, notAsSaved: _, dirtyTicks: _) = store
+        .bakedSnapshotForSave();
+    return {...hot.keys, ...cold.keys, ...fileRefs.keys};
+  }
+
+  final moved = pixelsOf(inked(1));
+  final stood = pixelsOf(inked(9));
+
+  final tiers =
+      <
+        String,
+        void Function(BrushFrameStore, Map<BrushFrameKey, BitmapSurface>)
+      >{
+        'in hand': (store, cels) => cels.forEach(store.storeBakedSurface),
+        'parked in the room': parkCold,
+        'kept in the saved file': keepInAFile,
+      };
+  final doors = <String, CelsLaid Function(BrushFrameStore)>{
+    'a cel moved there': (store) => store.rekeyFrames([(from, to)]),
+    'a cel carried there': (store) => store.carryCels([(from, to)]),
+    'a cel copied there': (store) => store.copyCel(from, to),
+  };
+
+  for (final MapEntry(key: tier, value: keep) in tiers.entries) {
+    for (final MapEntry(key: door, value: lay) in doors.entries) {
+      test('🎯$door over a picture $tier: taken back, each stands where it '
+          'did, kept as it was', () async {
+        final store = BrushFrameStore();
+        keep(store, {from: inked(1), to: inked(9)});
+        final before = store.bakedSnapshotForSave();
+        final unsaved = store.dirtyCelKeysSinceSave.intersection({from, to});
+
+        final laid = lay(store);
+        expect(shown(store, to), moved);
+
+        laid.takeBack();
+        await ScratchFile.lettingGo;
+        expect(shown(store, to), stood);
+        expect(shown(store, from), moved);
+        final after = store.bakedSnapshotForSave();
+        expect(after.hot.keys.toSet(), before.hot.keys.toSet());
+        expect(after.cold, before.cold, reason: 'the very parks');
+        expect(after.fileRefs, before.fileRefs, reason: 'the very stretches');
+        expect(
+          store.dirtyCelKeysSinceSave.intersection({from, to}),
+          unsaved,
+          reason: 'as saved as it was',
+        );
+      });
+    }
+
+    test('a cel hung there by another door over a picture $tier: the same',
+        () {
+      final store = BrushFrameStore();
+      keep(store, {to: inked(9)});
+
+      final laid = store.setAside([to]);
+      expect(shown(store, to), isNull, reason: 'nothing to be laid over');
+      store.storeBakedSurface(to, inked(1));
+
+      laid.takeBack();
+      expect(shown(store, to), stood);
+      expect(keptIn(store), {to});
+    });
+  }
+
+  test('a cel hung where none stood is gone once it is taken back', () {
+    final store = BrushFrameStore();
+
+    final laid = store.setAside([to]);
+    store.storeBakedSurface(to, inked(1));
+    laid.takeBack();
+
+    expect(shown(store, to), isNull);
+    expect(store.celHasRenderableContent(to), isFalse);
+  });
+
+  test('what is told of the picture that steps aside goes with it and comes '
+      'back with it', () {
+    for (final lay in doors.values) {
+      final store = BrushFrameStore()
+        ..storeBakedSurface(from, inked(1))
+        ..storeBakedSurface(to, inked(9))
+        ..tellNotAsSaved(to);
+
+      final laid = lay(store);
+      expect(store.isNotAsSaved(to), isFalse, reason: "not the other's");
+
+      laid.takeBack();
+      expect(store.isNotAsSaved(to), isTrue);
+      expect(store.isNotAsSaved(from), isFalse);
+    }
+  });
+
+  test("a copy told not to be what was saved leaves nothing of it on the "
+      'cel it was laid on', () {
+    final store = BrushFrameStore()
+      ..storeBakedSurface(from, inked(1))
+      ..storeBakedSurface(to, inked(9))
+      ..tellNotAsSaved(from);
+
+    store.copyCel(from, to).takeBack();
+
+    expect(store.isNotAsSaved(to), isFalse);
+    expect(store.isNotAsSaved(from), isTrue);
+  });
+
+  test('an empty cel moved or copied over a picture shows nothing there — '
+      'and the picture comes back', () {
+    for (final lay in doors.values) {
+      final store = BrushFrameStore()..storeBakedSurface(to, inked(9));
+
+      final laid = lay(store);
+      expect(shown(store, to), isNull);
+
+      laid.takeBack();
+      expect(shown(store, to), stood);
+      expect(shown(store, from), isNull);
+    }
+  });
+
+  test('a cel moved or copied onto itself, or moved twice in one step, is '
+      'laid over nothing of its own', () {
+    for (final lay in <CelsLaid Function(BrushFrameStore)>[
+      (store) => store.rekeyFrames([(to, to)]),
+      (store) => store.copyCel(to, to),
+      (store) => store.rekeyFrames([(from, to), (from, to)]),
+    ]) {
+      final store = BrushFrameStore()
+        ..storeBakedSurface(from, inked(9))
+        ..storeBakedSurface(to, inked(9));
+
+      final laid = lay(store);
+      expect(shown(store, to), stood);
+
+      laid.takeBack();
+      expect(shown(store, to), stood);
+      expect(shown(store, from), stood);
+    }
+  });
+
+  test('a cel named by the row that shows it through a link: what stands '
+      'under it steps aside', () {
+    final window = key('window');
+    for (final lay in <CelsLaid Function(BrushFrameStore)>[
+      (store) => store.carryCels([(from, window)]),
+      (store) => store.copyCel(from, window),
+      (store) {
+        final laid = store.setAside([window]);
+        store.storeBakedSurface(window, inked(1));
+        return laid;
+      },
+    ]) {
+      final store = BrushFrameStore()
+        ..setLinkResolver((key) => key == window ? to : key)
+        ..storeBakedSurface(from, inked(1))
+        ..storeBakedSurface(to, inked(9));
+
+      final laid = lay(store);
+      expect(shown(store, window), moved);
+
+      laid.takeBack();
+      expect(shown(store, window), stood);
+      expect(keptIn(store), {from, to});
+    }
+  });
+
+  test('moves that lean on one another come back whole', () {
+    final on = key('on');
+    final store = BrushFrameStore()
+      ..storeBakedSurface(from, inked(1))
+      ..storeBakedSurface(to, inked(9))
+      ..storeBakedSurface(on, inked(5));
+
+    store.rekeyFrames([(from, to), (to, on)]).takeBack();
+
+    expect(shown(store, from), moved);
+    expect(shown(store, to), stood);
+    expect(shown(store, on), pixelsOf(inked(5)));
+    expect(keptIn(store), {from, to, on});
+  });
+
+  test('a copy is at a revision of its own each time, and the preview it '
+      'was drawn from goes with it', () {
+    final store = BrushFrameStore();
+    keepInAFile(store, {to: inked(9)});
+    final revisions = <int>{store.sourceRevisionOf(to)};
+    for (final seed in [1, 2]) {
+      final picture = inked(seed);
+      store
+        ..storeBakedSurface(from, picture)
+        ..storeRebuiltDisplayCache(key: from, previewSurface: picture);
+
+      final laid = store.copyCel(from, to);
+      expect(store.validPreviewSurfaceOrNull(to), same(picture));
+      expect(revisions.add(store.sourceRevisionOf(to)), isTrue);
+
+      laid.takeBack();
+      expect(store.validPreviewSurfaceOrNull(to), isNull);
+      expect(revisions.add(store.sourceRevisionOf(to)), isTrue);
+    }
+  });
+
+  test('laid for good, what stepped aside is let go of', () async {
+    final store = BrushFrameStore();
+    parkCold(store, {from: inked(1), to: inked(9)});
+    final parked = store.coldBakedBytes;
+
+    final laid = store.rekeyFrames([(from, to)])..forGood();
+    await ScratchFile.lettingGo;
+    expect(keptIn(store), {to});
+    expect(store.coldBakedBytes, lessThan(parked));
+
+    laid.takeBack();
+    expect(shown(store, to), moved, reason: 'nothing is taken back');
+  });
+
+  group('a save between a step and its undo', () {
+    const service = AnicelFileService();
+    late Directory directory;
+    late String path;
+    setUp(() {
+      directory = Directory.systemTemp.createTempSync('anicel-laid-over');
+      path = '${directory.path}/project.anicel'.replaceAll(r'\', '/');
+    });
+    tearDown(() => deleteTempQuietly(directory));
+
+    final project = showingCels(createDefaultProject(), [from, to]);
+
+    for (final whole in [false, true]) {
+      for (final MapEntry(key: door, value: lay) in doors.entries) {
+        test('$door, the file ${whole ? 'written whole' : 'appended to'}: '
+            'what it was laid over is there after the undo, and in the file '
+            'the next save writes', () async {
+          Future<void> save(BrushFrameStore store, {bool whole = false}) =>
+              service.save(
+                project: project,
+                brushFrameStore: store,
+                filePath: path,
+                rewriteWhole: whole,
+              );
+          final first = BrushFrameStore()
+            ..storeBakedSurface(from, inked(1))
+            ..storeBakedSurface(to, inked(9));
+          await save(first);
+          final opened = await service.open(filePath: path);
+          final store = BrushFrameStore()..restoreFromFile(opened.cels);
+
+          final laid = lay(store);
+          await save(store, whole: whole);
+          expect(shown(store, to), moved);
+
+          laid.takeBack();
+          expect(shown(store, to), stood);
+          expect(shown(store, from), moved);
+
+          await save(store);
+          final read = await service.open(filePath: path);
+          final again = BrushFrameStore()..restoreFromFile(read.cels);
+          expect(shown(again, to), stood);
+          expect(shown(again, from), moved);
+          expect(read.cels.keys.toSet(), {from, to});
+        });
+      }
+    }
+  });
+}

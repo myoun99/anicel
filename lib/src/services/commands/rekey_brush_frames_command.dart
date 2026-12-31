@@ -4,17 +4,16 @@ import '../command.dart';
 
 /// Re-homes brush drawings to new store keys — the brush-store half of a
 /// cross-layer block move (R10-④b), composed with the layer timeline
-/// updates into one undo step. Undo replays the pairs reversed, so the
-/// drawings land back under their original keys. The pairs are the ROWS'
-/// keys; the store resolves them ([BrushFrameStore.carryCels]).
+/// updates into one undo step. Undo takes the moves back, the last first,
+/// so the drawings land under their original keys and whatever stood where
+/// they went is there again ([CelsLaid]). The pairs are the ROWS' keys; the
+/// store resolves them ([BrushFrameStore.carryCels]).
 ///
-/// ⚠️THE PAIRS ARE DISJOINT, by construction rather than by a check: a
-/// frameId names one cel, so a cel appears in exactly one pair and no
-/// `to` is another pair's `from`. That is what makes reversing each pair
-/// enough — an OVERLAPPING chain (a → b, b → c) would need the replay to
-/// reverse the list ORDER too, and the undo as written would drop the
-/// drawing that landed on b. Measured 2026-09-05 while pinning this; no
-/// caller builds one, and a caller that starts to must fix the replay.
+/// ⚠️The pairs are moved one after another, so a chain (a → b, b → c) takes
+/// the drawing of a on to c: a trade is `MoveCelPicturesCommand`'s. No
+/// caller builds one — a frameId names one cel, so a cel appears in exactly
+/// one pair and no `to` is another pair's `from`. ↩️Its undo would have
+/// dropped the drawing that landed on b too, replayed in the same order.
 class RekeyBrushFramesCommand implements Command {
   RekeyBrushFramesCommand({required this.store, required this.pairs});
 
@@ -24,13 +23,11 @@ class RekeyBrushFramesCommand implements Command {
   @override
   String get description => 'Rekey ${pairs.length} brush frame(s)';
 
-  @override
-  void execute() {
-    store.carryCels(pairs);
-  }
+  CelsLaid? _laid;
 
   @override
-  void undo() {
-    store.carryCels([for (final (from, to) in pairs) (to, from)]);
-  }
+  void execute() => _laid = store.carryCels(pairs);
+
+  @override
+  void undo() => _laid?.takeBack();
 }
