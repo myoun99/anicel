@@ -1,8 +1,6 @@
 import 'dart:math' show Random;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/attached_layer_resolve.dart'
-    show attachedGroupSlice;
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -27,6 +25,7 @@ import 'package:anicel/src/models/track_conte_laying.dart';
 import 'package:anicel/src/models/track_id.dart';
 
 import '../helpers/a_row_of_a_kind_unread.dart';
+import '../helpers/attached_run.dart';
 
 /// 🗣️F-343 (유저 2026-10-14): 「콘티행을 확실하게 글로벌행으로 해버리는거.
 /// 즉 어느정도 컷마다 프레임 독립? 하면서 구조 자체는 글로벌기준으로 해서
@@ -109,7 +108,7 @@ void main() {
   List<String> conteOf(Track track, String cut) {
     final layers = cutIn(track, cut).layers;
     return [
-      for (final row in attachedGroupSlice(LayerId('$cut-conte'), layers))
+      for (final row in attachedRun(LayerId('$cut-conte'), layers))
         '${isConteFill(row) ? '*' : ''}${row.name}',
     ];
   }

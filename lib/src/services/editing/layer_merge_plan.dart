@@ -3,7 +3,7 @@ import 'dart:ui' show Offset, Rect, Size;
 import '../../models/attached_layer_resolve.dart'
     show
         attachedGroupEndIndex,
-        attachedGroupSlice,
+        attachedGroupMembers,
         attachedGroupStartIndex,
         attachedLayersOf,
         attachedMirrorCelId,
@@ -990,7 +990,7 @@ Layer? _baseLeftBy(LayerMergeTaking taking) =>
     };
 
 /// The rows riding the rows [taking] takes that it does not take — each
-/// base's group but the base ([attachedGroupSlice]), organizer folders and
+/// base's group but the base ([attachedGroupMembers]), organizer folders and
 /// all — by the side of the base they stand on: what is led around the
 /// result (Q8 · Q13).
 ///
@@ -1009,7 +1009,7 @@ Layer? _baseLeftBy(LayerMergeTaking taking) =>
       continue;
     }
     var side = below;
-    for (final member in attachedGroupSlice(base.id, cut.layers)) {
+    for (final member in attachedGroupMembers(base.id, cut.layers)) {
       if (member.id == base.id) {
         side = above;
       } else if (!taken.contains(member.id) && !over.contains(member.id)) {

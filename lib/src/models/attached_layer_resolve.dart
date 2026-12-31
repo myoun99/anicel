@@ -630,8 +630,8 @@ int attachedGroupStartIndex(LayerId baseId, List<Layer> layers) {
 
 /// Whether [layer] is a row of [baseId]'s attach group other than the base:
 /// one riding it, or an organizer folder over rows that do — the one test
-/// the group's run ([attachedGroupSlice]) and its members wherever they
-/// stand ([attachedGroupMembers]) are read by.
+/// the group's run ([attachedGroupStartIndex], [attachedGroupEndIndex]) and
+/// its members wherever they stand ([attachedGroupMembers]) are read by.
 bool _ofAttachGroup(Layer layer, LayerId baseId, List<Layer> layers) =>
     layer.attachedToLayerId == baseId ||
     attachOrganizerBaseOf(layer, layers) == baseId;
@@ -707,32 +707,17 @@ newAttachedRowBeside(
 /// rides, or itself when it IS the base.
 LayerId attachBaseIdOf(Layer member) => member.attachedToLayerId ?? member.id;
 
-/// [baseId]'s whole attach group in stack order — the base, the
-/// below-placement rows that sit before it, the above-placement rows after
-/// it, and the organizer folder rows on either side.
-///
-/// Resolve to the group's base first ([attachBaseIdOf]), then take the
-/// contiguous run — below-side rows and organizer folder rows included (the
-/// gate scans the same slice).
-///
-/// A missing base answers `layers.length` on both ends, so the slice is
-/// EMPTY rather than silently spanning the whole stack — the contract
-/// [attachedGroupStartIndex] and [attachedGroupEndIndex] already document.
-List<Layer> attachedGroupSlice(LayerId baseId, List<Layer> layers) =>
-    layers.sublist(
-      attachedGroupStartIndex(baseId, layers),
-      attachedGroupEndIndex(baseId, layers),
-    );
-
-/// [baseId]'s attach group WHEREVER ITS ROWS STAND in [layers], in stack
-/// order: the base, the rows riding it and the organizer folders over them
-/// — the [attachedGroupSlice] when none stands apart from the run. Empty
-/// for a missing base, as the slice is.
+/// [baseId]'s whole attach group WHEREVER ITS ROWS STAND in [layers], in
+/// stack order: the base, the rows riding it on either side and the
+/// organizer folders over them. Resolve to the group's base first
+/// ([attachBaseIdOf]). Empty for a missing base.
 ///
 /// What a track's conte structure reads a cut's conte by (F-343): a row
 /// riding the conte is a seat of it wherever it stands — the seats count it
 /// so (`conteGroupOf`) — and the laying gathers the group back into one
 /// run, which nothing else may stand inside (R26 #36, `newRowPlacement`).
+/// And what a verb that takes a group whole takes: a project of 1.0.1 may
+/// hold a drawing's attach row apart from its base.
 List<Layer> attachedGroupMembers(LayerId baseId, List<Layer> layers) {
   if (!layers.any((layer) => layer.id == baseId)) {
     return const [];
