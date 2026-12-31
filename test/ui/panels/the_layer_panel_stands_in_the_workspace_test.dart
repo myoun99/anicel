@@ -69,7 +69,8 @@ void main() {
     Map<String, Object?>? saved;
     await settleAsync(tester, () async {
       saved = await tester.runAsync<Map<String, Object?>?>(store.load);
-      return '${saved?['layout']}'.contains(EditorWorkspace.layersTabId);
+      final layout = saved?['layout'];
+      return '$layout'.contains(EditorWorkspace.layersTabId);
     });
     await tester.pumpWidget(const SizedBox.shrink());
 
