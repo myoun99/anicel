@@ -1169,7 +1169,16 @@ ThemeData _buildAppTheme() {
         // beside it was charcoal. 유저 2026-08-28: 「이 색을 바탕으로 공통창
         // 다 변경하고싶어」 — a tooltip is a summoned window too.
         color: AppPopupSurface.color,
-        shape: AppShapes.container(AppShapes.wellRadius),
+        // Its edge and its shadow too: over a window of the same colour
+        // nothing told the tooltip from the words behind it (검증/서피스
+        // 2026-12-31). The edge stands outside the box, which keeps its size.
+        shape: AppShapes.container(
+          AppShapes.wellRadius,
+          side: AppPopupSurface.edge.copyWith(
+            strokeAlign: BorderSide.strokeAlignOutside,
+          ),
+        ),
+        shadows: kElevationToShadow[AppPopupSurface.elevation.toInt()],
       ),
       // Its lines stand as far apart as every other text's of this size (the
       // text theme's `bodySmall`), whose words are half over and half under
