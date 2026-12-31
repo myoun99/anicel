@@ -11,6 +11,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/services/commands/convert_to_linked_cut_plan.dart'
     show LayerMergeResolution;
 import 'package:anicel/src/services/editing/default_layer_helpers.dart'
@@ -26,6 +27,9 @@ import '../../helpers/reference_to.dart';
 /// What a cel holds: its layers, and the red of each picture, 0 for an
 /// empty one.
 typedef Held = ({CelLayers layers, String reds});
+
+/// The rows a cel is about to leave one of.
+typedef _Left = ({EditorSessionManager s, LayerId row, LayerId other});
 
 /// 🗣️유저 2026-12-29 (card a-cel-holds-layers-of-its-own): 「셀안에 별개로
 /// 레이어 두자는것도 직관적이고 마음에들어」 — and what a cel holds goes where
@@ -523,6 +527,87 @@ void main() {
     s.historyManager.undo();
     expect(heldAt(s, row, 0), left);
   });
+
+  // ↩️Only a cel its own row's edit let go of was remembered (상담
+  // 2027-01-01): merged away, it came back with the layers it was copied
+  // with, and one put in it since was in no list.
+  for (final (way, leaves) in <(String, void Function(_Left))>[
+    ('deleted', (of) => of.s.deleteSelectionSubject()),
+    (
+      'merged with the block after it',
+      (of) {
+        sweep(of.s, of.row, from: 0, to: 2);
+        final merging = of.s.layerMerging;
+        expect(merging.landBlocks(merging.planOfBand()), isTrue);
+        of.s.clearFrameRangeSelection();
+      },
+    ),
+    (
+      // The topmost row a merge takes is the one that stays.
+      'merged with the row under it',
+      (of) {
+        final under = drawingRow(of.s, [0]);
+        final cut = of.s.requireActiveCut;
+        final rows = [...cut.layers]..removeWhere((it) => it.id == under);
+        of.s.repository.setCutLayers(
+          cutId: cut.id,
+          layers: [rowIn(cut, under), ...rows],
+        );
+        of.s.rowSelection.value = [
+          LayerRowAddress(under),
+          LayerRowAddress(of.row),
+        ];
+        final merging = of.s.layerMerging;
+        final plan = merging.planOfSelection()!;
+        expect(plan.result.id, of.row, reason: '⛔premise');
+        expect(merging.land(plan), isTrue);
+      },
+    ),
+  ]) {
+    for (final before in [false, true]) {
+      test('🚨a cel copied, given another layer and then $way comes back by a '
+          'linked paste with the layers it was left with'
+          '${before ? ', though it had left once before' : ''}', () {
+        final (:s, :row, :other, mirror: _, held: _) = rows();
+        final cut = s.requireActiveCut;
+        final cel = rowIn(cut, row).timeline[0]!.frameId!;
+        if (before) {
+          s.deleteSelectionSubject();
+          s.historyManager.undo();
+        }
+        s.copyFrameAtCurrentFrame();
+        s.standingCelLayers.pick(cel, 3);
+        s.celLayers.add(row, cel);
+        s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
+          keyOf(s, cut, row, PictureId.at(cel, 4)),
+          aCelFilled(cut.canvasSize, [90, 0, 0, 255]),
+        );
+        final left = heldAt(s, row, 0);
+        expect(left.layers.layers, hasLength(3), reason: '⛔premise');
+        expect(left.reds, endsWith(' 90'), reason: '⛔premise');
+
+        leaves((s: s, row: row, other: other));
+        expect(
+          rowIn(s.requireActiveCut, row).frameById(cel),
+          isNull,
+          reason: '⛔premise: gone from the row, the row still there',
+        );
+        s.selectLayer(row);
+        s.selectFrameIndex(0);
+        s.pasteLinkedFrameAtCurrentFrame();
+
+        final back = s.requireActiveCut;
+        expect(heldBy(s, back, row, cel), left);
+        expect(
+          CelOwners(
+            s.repository.requireProject(),
+          ).stillHold(keyOf(s, back, row, PictureId.at(cel, 4))),
+          isTrue,
+          reason: 'a save holds it',
+        );
+      });
+    }
+  }
 
   test('🎯a pixel verb takes the picture stood on, and over a range every one '
       'its cel shows', () {
