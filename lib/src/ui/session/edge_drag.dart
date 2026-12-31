@@ -239,7 +239,7 @@ class EdgeDragVerbs {
   }
 
   /// Starts a comma drag on the block keyed [blockStartIndex] (cut-local) of
-  /// [cutId]'s storyboard row — an INNER panel's trailing edge on the strip
+  /// [cutId]'s storyboard row — a panel's trailing edge on the strip
   /// (see [ExposureEdgeDrag.beginStoryboardComma]). Returns false when the
   /// cut has no row, or no such drawing block.
   bool beginStoryboardCommaDrag({

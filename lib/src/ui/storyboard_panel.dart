@@ -526,8 +526,8 @@ class StoryboardStripEdgeCallbacks {
   onCutEdgeBegin;
 
   /// Resizes the comma of the panel whose block is keyed at
-  /// [blockStartIndex] (CUT-LOCAL) on [cutId]'s storyboard row — an inner
-  /// trailing edge; the later panels ripple and the cut's length follows.
+  /// [blockStartIndex] (CUT-LOCAL) on [cutId]'s storyboard row — a trailing
+  /// edge; the later panels ripple and the cut's length follows.
   /// Returns whether the drag may start.
   final bool Function(CutId cutId, int blockStartIndex) onCommaBegin;
 

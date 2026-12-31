@@ -531,7 +531,7 @@ class ExposureEdgeDrag implements EditorDragSession {
   }
 
   /// Starts a comma drag on the block keyed [blockStartIndex] (cut-local) of
-  /// [cut]'s storyboard row — an INNER panel's trailing edge on the strip.
+  /// [cut]'s storyboard row — a panel's trailing edge on the strip.
   /// The edge unification: every trailing edge on a storyboard row is the
   /// SAME comma verb, so the panel's comma resizes, the later panels ripple
   /// along glued, and the cut's length rides the row end (feedback #9) —

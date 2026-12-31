@@ -241,6 +241,16 @@ void main() {
     expect(_cutById(tester, 'cut-1').duration, 17);
   });
 
+  testWidgets('🎯and with nothing selected it is still that panel\'s: it keeps '
+      'its one frame, and the panels before it theirs (F-756)', (tester) async {
+    await open(tester);
+
+    await _dragGrip(tester, _conteRow, _panelGrip('end', 2), -8);
+
+    expect(_blocks(tester, 'cut-1', 'conte'), {0: 5, 5: 5, 10: 1});
+    expect(_cutById(tester, 'cut-1').duration, 11);
+  });
+
   testWidgets('a row riding the conte: its edge inside the selection retimes '
       'every selected block of it', (tester) async {
     final s = await open(tester);
