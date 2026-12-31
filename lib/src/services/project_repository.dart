@@ -48,8 +48,10 @@ import '../models/layer_link_standing.dart' show projectWithItsLinksStanding;
 import '../models/track_conte_laying.dart'
     show
         ConteHeadPut,
+        ConteRowsForgotten,
         conteFillsGiven,
         conteHeadsPut,
+        conteRowsForgotten,
         cutWithoutConteFills,
         isConteFill,
         projectWithItsContesLaid,
@@ -89,11 +91,13 @@ typedef _Settled = ({
 /// What one [ProjectRepository.asOneConteWrite]'s laying made that the
 /// write's undo must take back: the rows it gave the cuts, the heads it
 /// put on rows that joined a conte, and the links its passes gave the
-/// synced attach rows.
+/// synced attach rows — and the rows it let go of, for the undo to bring
+/// back as they were.
 typedef ConteWriteMade = ({
   Set<LayerId> fills,
   List<ConteHeadPut> heads,
   List<AttachedMirrorGiven> mirrors,
+  List<ConteRowsForgotten> forgotten,
 });
 
 /// [cut] with [layer] inserted at [index] (appended when null) — the cut a
@@ -194,8 +198,9 @@ class ProjectRepository {
   /// structure is laid once, after the last of them, against the cuts as
   /// they stood before the first — and what that laying made is what comes
   /// back: the rows it gave the cuts ([isConteFill]), the heads it put on
-  /// rows that joined a conte ([conteHeadsPut]), and the links the synced
-  /// attach rows were given ([attachedMirrorsGiven]).
+  /// rows that joined a conte ([conteHeadsPut]), the links the synced attach
+  /// rows were given ([attachedMirrorsGiven]) and the rows it let go of
+  /// ([conteRowsForgotten]).
   ///
   /// 🚨A step that takes a row out of every cut's conte writes cut by cut
   /// (`DeleteLayerCommand`), and its undo puts them back the same way. Laid
@@ -217,7 +222,12 @@ class ProjectRepository {
   ConteWriteMade asOneConteWrite(void Function() body) {
     if (_conteStart != null) {
       body();
-      return (fills: const {}, heads: const [], mirrors: const []);
+      return (
+        fills: const {},
+        heads: const [],
+        mirrors: const [],
+        forgotten: const [],
+      );
     }
     final before = _currentProject;
     Project? written;
@@ -248,6 +258,7 @@ class ProjectRepository {
           ? const []
           : conteHeadsPut(before, written, laid),
       mirrors: attachedMirrorsGiven(before, laid),
+      forgotten: conteRowsForgotten(before, laid),
     );
   }
 
@@ -286,6 +297,34 @@ class ProjectRepository {
       return;
     }
     _updateEveryCut((cut) => cutWithoutAttachedMirrors(cut, given));
+  }
+
+  /// Puts the rows [forgotten] names in their tracks' structures again
+  /// ([TrackConte.withRowsBack]) — rows the structure let go of, by
+  /// [asOneConteWrite]'s answer.
+  ///
+  /// The undo of the step that took them out of the cuts owes it
+  /// (`RepositoryStepScope`), and inside its one write: a row the cuts do not
+  /// hold after it the laying lets go of again.
+  void bringConteRowsBack(List<ConteRowsForgotten> forgotten) {
+    if (forgotten.isEmpty) {
+      return;
+    }
+    updateProject(
+      (project) => project.copyWith(
+        tracks: mappedOrSame(
+          project.tracks,
+          (track) => forgotten
+              .where((rows) => rows.trackId == track.id)
+              .fold(
+                track,
+                (track, rows) => track.copyWith(
+                  conte: track.conte.withRowsBack(rows.was, rows.keys),
+                ),
+              ),
+        ),
+      ),
+    );
   }
 
   /// One write of every cut of the open timeline through [update].
