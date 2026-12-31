@@ -858,12 +858,29 @@ class _WorkspaceRail {
     var contentEnd = top;
     for (final id in open) {
       run.take(_railGroupHeight(id, available));
+      run.take(_state._collapsedRows.rowExtentOf(id));
       contentEnd = run.position;
       run.take(_EditorWorkspaceState._railGroupGap);
     }
     final content = contentEnd - top;
     return (top: top, bottom: top + math.min(content, available));
   }
+
+  /// The row [railId]'s folded panel lays under it, as wide as the group:
+  /// over the artwork and outside the group's clip, as the region's is — and
+  /// in the column's room, so the next group stands under it.
+  Widget _foldedRow(
+    String railId, {
+    required double top,
+    required double height,
+  }) => Positioned(
+    key: ValueKey<String>('rail-group-row-$railId'),
+    left: 0,
+    right: 0,
+    top: top,
+    height: height,
+    child: _state._collapsedRows.rowOf(railId),
+  );
 
   /// The rail's column for the height it was given: the open groups
   /// stacked on the device grid, the gaps between them, the grip that
@@ -881,8 +898,11 @@ class _WorkspaceRail {
       for (final id in room.open) _railGroupHeight(id, railExtent),
     ];
     var content = 0.0;
-    for (final height in heights) {
-      content += height + _EditorWorkspaceState._railGroupGap;
+    final rows = [
+      for (final id in room.open) _state._collapsedRows.rowExtentOf(id),
+    ];
+    for (final (i, height) in heights.indexed) {
+      content += height + rows[i] + _EditorWorkspaceState._railGroupGap;
     }
     content -= _EditorWorkspaceState._railGroupGap;
     final controller = _state._railScrollControllers[room.right]!;
@@ -958,12 +978,16 @@ class _WorkspaceRail {
     for (var i = 0; i < room.open.length; i += 1) {
       final top = run.position;
       final height = run.take(heights[i]);
+      final row = run.take(rows[i]);
       stand ??= _takeStandShowing(
         room.open[i],
         window,
         top: top,
-        height: height,
+        height: height + row,
       );
+      if (row > 0) {
+        children.add(_foldedRow(room.open[i], top: top + height, height: row));
+      }
       children.add(
         Positioned(
           // 🚨★★★A GROUP IS WHICH GROUP IT IS, NOT WHERE IT SITS (F-103,

@@ -3508,9 +3508,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         ? bottomHeight +
               math.max(
                 DockEdgeSplitter.thickness,
-                _bottomDockCollapsed
-                    ? _collapsedRows.collapsedRowHeight()
-                    : 0.0,
+                _collapsedRows.rowExtentOf(EditorWorkspace.bottomGroupId),
               )
         : 0.0;
     // ★WHERE THE REGION STANDS: in by its one inset from both sides, and
@@ -3787,8 +3785,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       right: frame.region.right,
       top: frame.onTop ? frame.region.top + frame.bottomHeight : null,
       bottom: frame.onTop ? null : frame.bottomHeight,
-      height: _collapsedRows.collapsedRowHeight(),
-      child: _collapsedRows.collapsedRowOverlay(),
+      height: _collapsedRows.rowExtentOf(EditorWorkspace.bottomGroupId),
+      child: _collapsedRows.rowOf(EditorWorkspace.bottomGroupId),
     );
   }
 
@@ -3853,9 +3851,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // ⑩: the collapsed row lies ON the artwork just past the region's edge.
     // It frames nothing, so it is not in `insets` — but a bar on that edge
     // would be under it, at the top as at the bottom.
-    final row = frame.hasBottomDock && _bottomDockCollapsed
-        ? _collapsedRows.collapsedRowHeight()
-        : 0.0;
+    final row = _collapsedRows.rowExtentOf(EditorWorkspace.bottomGroupId);
     final overlay = frame.onTop
         ? EdgeInsets.only(top: row)
         : EdgeInsets.only(bottom: row);
