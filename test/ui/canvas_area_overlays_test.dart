@@ -14,6 +14,8 @@ import 'package:anicel/src/models/camera_instruction.dart'
     show InstructionEvent;
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/drawing_guide.dart';
+import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
+    show StackedAllBut;
 import 'package:anicel/src/ui/canvas/guide_overlay.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart' show backdropShareUnder;
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -38,11 +40,15 @@ Finder _guideOverlays() => find.byWidgetPredicate(
 );
 
 /// The canvas's pictures the cut's fade lays its wash over, on their screen
-/// ([FramePictureView.over]).
+/// ([FramePictureView.over]) — not a camera view's dim, laid there too.
 Finder _fadeWashes() => find.byWidgetPredicate(
   (widget) =>
       widget is FramePictureView &&
-      widget.over.any((over) => over is ShownParts),
+      widget.over.any(
+        (over) =>
+            over is ShownParts &&
+            over.parts.any((part) => part is! StackedAllBut),
+      ),
 );
 
 void main() {
