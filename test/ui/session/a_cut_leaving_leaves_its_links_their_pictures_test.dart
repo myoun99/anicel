@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -76,6 +77,13 @@ void main() {
       },
     ),
     (
+      'cut to the board',
+      (EditorSessionManager s, CutId cut) {
+        s.selectCut(cut);
+        s.cutClipboard.cut();
+      },
+    ),
+    (
       'let go of its links',
       (EditorSessionManager s, CutId cut) => s.cutVerbs.unlinkCuts([cut]),
     ),
@@ -100,6 +108,79 @@ void main() {
       expect(shown(s, reds.keys), reds, reason: '되돌린 뒤에도');
       s.redo();
       expect(shown(s, reds.keys), reds, reason: '다시 한 뒤에도');
+    });
+  }
+
+  test('the timeline of the first of synced cuts deleted leaves the cut in '
+      'the other every picture', () {
+    final s = sessionOf((s) => mirrorsOn(s, conteRow(s, [12]), 1));
+    final verbs = s.timelineVerbs;
+    final from = verbs.currentTimelineId;
+    s.cutClipboard.copy();
+    verbs.addTimeline();
+    final to = verbs.currentTimelineId;
+    s.cutClipboard.pasteLinked();
+    final cut = s.requireActiveCut.id;
+    paint(s, ridingOf(s.requireActiveCut).id, celOf(s.requireActiveCut), 90);
+    final was = shown(s, [cut]);
+    expect(was, {cut: 90}, reason: '전제');
+    verbs.openTimeline(from);
+
+    verbs.deleteTimeline(from);
+
+    expect(verbs.currentTimelineId, to);
+    expect(shown(s, [cut]), was);
+    s.undo();
+    verbs.openTimeline(to);
+    expect(shown(s, [cut]), was, reason: '되돌린 뒤에도');
+  });
+
+  // ↩️The row's whole list was written to the rows of the linked cuts: a cel
+  // only one of theirs names, of a panel it shows no more, was named by none
+  // — and its drawing in no file saved after.
+  for (final (writes, write) in [
+    (
+      'given an inner layer',
+      (EditorSessionManager s) {
+        final riding = ridingOf(s.requireActiveCut);
+        s.celLayers.add(riding.id, celOf(s.requireActiveCut));
+      },
+    ),
+    (
+      'named',
+      (EditorSessionManager s) {
+        expect(s.frameVerbs.renameSelectedFrame('a'), isNull);
+      },
+    ),
+  ]) {
+    test('a cel of the row riding the conte $writes leaves the linked cuts '
+        'theirs', () {
+      final (:s, first: _, :reds) = cuts();
+      List<Frame> cels(CutId cut) => ridingOf(
+        s.repository.requireProject().tracks.first.cuts.firstWhere(
+          (each) => each.id == cut,
+        ),
+      ).frames;
+      final [here, there] = [...reds.keys];
+      // There, the panel drawn on is shown no more, another in its place.
+      s.selectCut(there);
+      final drawnOn = celOf(s.requireActiveCut);
+      final conte = ridingOf(s.requireActiveCut).attachedToLayerId!;
+      s.selectLayer(conte);
+      s.selectFrameIndex(6);
+      s.createDrawingAtCurrentFrame();
+      s.selectFrameIndex(0);
+      s.cells.deleteCellAtCurrentFrame();
+      expect(celOf(s.requireActiveCut), isNot(drawnOn), reason: '전제');
+      final theirs = cels(there);
+      expect(theirs.map((cel) => cel.id), contains(drawnOn), reason: '전제');
+      s.selectCut(here);
+      s.selectLayer(ridingOf(s.requireActiveCut).id);
+      s.selectFrameIndex(0);
+
+      write(s);
+
+      expect(cels(there), containsAll(theirs));
     });
   }
 }

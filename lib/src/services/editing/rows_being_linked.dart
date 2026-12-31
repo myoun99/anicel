@@ -12,8 +12,7 @@ import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../../models/row_settings.dart';
 import '../../models/track_id.dart';
-import '../commands/convert_to_linked_cut_plan.dart'
-    show LayerMergeResolution, rowNamingItsFamilysCels;
+import '../commands/convert_to_linked_cut_plan.dart' show LayerMergeResolution;
 import '../project_lookup.dart' show requireCutPosition;
 import 'links_without_cuts.dart' show CelRekey;
 

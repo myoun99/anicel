@@ -1,7 +1,8 @@
 import 'package:collection/collection.dart' show IterableExtension;
 
 import '../../models/attached_layer_resolve.dart' show attachedRowAsShown;
-import '../../models/cel_pictures.dart' show picturesOf;
+import '../../models/cel_pictures.dart'
+    show picturesOf, rowNamingItsFamilysCels;
 import '../../models/cut.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
@@ -448,26 +449,6 @@ List<LayerEffect> effectsReplacedByLinking({
       })
         effect,
   ];
-}
-
-/// [row] naming the cels the rows of [family] name too — the rows linked
-/// with it already, which join a bank as it does — after its own: the row
-/// a merge asks of ([resolveLayerMerge]).
-///
-/// ⚠️They are its own but for a row riding a base, which names the mirrors
-/// of the cels its own cut has shown. ↩️The cut picked handed on the cels of
-/// its rows, and a drawing on the row riding the conte in a cut linked with
-/// it was gone (12-31, 1.0.1 too).
-Layer rowNamingItsFamilysCels(Layer row, Iterable<Layer> family) {
-  final own = {for (final cel in row.frames) cel.id};
-  final others = {
-    for (final other in family)
-      for (final cel in other.frames)
-        if (!own.contains(cel.id)) cel.id: cel,
-  };
-  return others.isEmpty
-      ? row
-      : row.copyWith(frames: [...row.frames, ...others.values]);
 }
 
 /// The frame-level merge for one matched pair (원본 승리):

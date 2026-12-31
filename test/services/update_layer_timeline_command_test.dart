@@ -6,6 +6,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -48,6 +49,45 @@ void main() {
     history.redo();
 
     expect(_layer(repository), after);
+  });
+
+  // The linked row keeps the cels only IT names as another's are written
+  // (`_land`), and this one is no such cel: it was asked for, and let go of,
+  // and no row shows it.
+  test('a cel let go of leaves the rows linked with it, and is back with the '
+      'undo', () {
+    Layer row(String id) => Layer(
+      id: LayerId(id),
+      name: 'A',
+      frames: [
+        for (final cel in ['a', 'b']) Frame(id: FrameId(cel), duration: 1),
+      ],
+      timeline: const {
+        0: TimelineExposure.drawing(FrameId('a'), length: 1),
+      },
+    );
+    final before = row('layer-1');
+    final linked = row('layer-2');
+    final repository = ProjectRepository(
+      initialProject: _project(before, linked: linked),
+    );
+    final history = HistoryManager();
+    Layer there() => repository.requireProject().tracks.single.cuts.last.layers
+        .single;
+
+    history.execute(
+      UpdateLayerTimelineCommand(
+        repository: repository,
+        before: before,
+        after: before.copyWith(frames: [before.frames.first]),
+      ),
+    );
+
+    expect([for (final cel in there().frames) cel.id.value], ['a']);
+    expect(there().timeline, linked.timeline);
+
+    history.undo();
+    expect(there(), linked);
   });
 
   // Nobody else writes the cels of a row linked with none: what it is
@@ -172,7 +212,7 @@ void main() {
   });
 }
 
-Project _project(Layer layer) {
+Project _project(Layer layer, {Layer? linked}) {
   return Project(
     id: const ProjectId('project-1'),
     name: 'Project',
@@ -189,9 +229,33 @@ Project _project(Layer layer) {
             canvasSize: const CanvasSize(width: 100, height: 100),
             layers: [layer],
           ),
+          if (linked != null)
+            Cut(
+              id: const CutId('cut-2'),
+              name: 'Linked',
+              duration: 1,
+              canvasSize: const CanvasSize(width: 100, height: 100),
+              layers: [linked],
+            ),
         ],
       ),
     ],
+    linkRegistry: LayerLinkRegistry(
+      groups: [
+        if (linked != null)
+          LayerLinkGroup(
+            id: 'link',
+            members: [
+              for (final (cut, row) in [('cut-1', layer), ('cut-2', linked)])
+                LayerLinkMember(
+                  trackId: const TrackId('track-1'),
+                  cutId: CutId(cut),
+                  layerId: row.id,
+                ),
+            ],
+          ),
+      ],
+    ),
   );
 }
 

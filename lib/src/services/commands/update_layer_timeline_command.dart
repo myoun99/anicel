@@ -18,11 +18,17 @@ import '../project_repository.dart';
 /// in the same command.
 ///
 /// "레인만 각자": timelines are per-use lanes and never mirror; the bank is
-/// the shared entity, so members simply ADOPT the
-/// edited layer's frames list wholesale (the invariant says the lists
-/// were identical before the edit — no delta math needed). A cel a member
-/// still shows stays in the bank ([rowOnItsBank]), so no write takes a block
-/// out of another's lane. One undo restores every member.
+/// the shared entity, so members ADOPT the edited layer's frames list —
+/// each keeping, after it, the cels it names and the edited layer did not.
+/// A cel a member still shows stays in the bank ([rowOnItsBank]), so no
+/// write takes a block out of another's lane. One undo restores every
+/// member.
+///
+/// ↩️Adopted WHOLESALE, on the word that the lists were identical before
+/// the edit. They are not on a row riding a base, which names the mirrors
+/// of the cels its own cut has shown: an inner layer put on one took from
+/// the rows of every linked cut the cels theirs had drawn on, and what was
+/// drawn with them (12-31).
 ///
 /// ↩️A member's blocks of a cel the edit left out were swept, as of one that
 /// ceased to exist everywhere ("한 실체"): a cel is where it is shown, and
@@ -164,10 +170,19 @@ class UpdateLayerTimelineCommand implements Command {
       return (stood: stood, row: row, mirrors: const []);
     }
     final said = saysThings ? saidByDirectionDrawings(row) : null;
+    final asked = {
+      for (final frame in [...before.frames, ...row.frames]) frame.id,
+    };
     final mirrors = <({Layer before, Layer after})>[];
     for (final (:cutId, layer: memberBefore) in members) {
-      // Adopt the canonical bank (order and metadata included).
-      var memberAfter = memberBefore.copyWith(frames: row.frames);
+      var memberAfter = memberBefore.copyWith(
+        frames: [
+          // Adopt the canonical bank (order and metadata included).
+          ...row.frames,
+          for (final frame in memberBefore.frames)
+            if (!asked.contains(frame.id)) frame,
+        ],
+      );
       if (said != null) {
         memberAfter = rederiveRunBehaviors(
           directionRowSaying(memberAfter, said),
