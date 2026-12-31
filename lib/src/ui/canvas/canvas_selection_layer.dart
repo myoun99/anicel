@@ -1251,8 +1251,24 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
 
   late final AnimationController _ants = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 600),
+    duration: _aPeriod,
   );
+
+  /// How long the ants take to come where the next of them were.
+  static const Duration _aPeriod = Duration(milliseconds: 600);
+
+  /// The march of a line only the canvas's picture draws ([_keepTheMarch]).
+  ///
+  /// ⛔Not by [_ants]: a ticker asks the app for a frame at each of the
+  /// display's, and those keep the picture's own waiting. 🔬Surface Pro 11,
+  /// 2027-01-01, a lasso in the hand: 10 ms behind the pen with the ticker
+  /// and 6.9 without, a line of 2,000 points 9.4 and 8.1 — and with it a
+  /// picture in ten was not seen at all.
+  Timer? _marchBeneath;
+  static const Duration _aStepBeneath = Duration(milliseconds: 16);
+  static final double _onAStep =
+      antsDashes.period *
+      (_aStepBeneath.inMicroseconds / _aPeriod.inMicroseconds);
 
   /// Whether a finger rests on the glass while a transform handle is
   /// dragged or a shape is drawn ([_dragTakesAModifierTouch]) — the
@@ -1528,6 +1544,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
 
   @override
   void deactivate() {
+    _marchBeneath?.cancel();
+    _marchBeneath = null;
     _clock?.line.isNow(const []);
     super.deactivate();
   }
@@ -2831,16 +2849,33 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   TransformValues? _transformValuesNow() => _transform?.values;
 
   void _syncAnts() {
-    final animate = _hasSelection || _drag is MarqueeDrag;
-    if (animate && !_ants.isAnimating) {
-      unawaited(_ants.repeat());
-    } else if (!animate && _ants.isAnimating) {
-      _ants.stop();
-    }
+    _keepTheMarch(_outlinesBeingDrawn());
     _publishTransformValues();
     // Every mutation path funnels through here — the settings panel's
     // numeric fields track the session via this (deferred) ping.
     widget.selectionCommands?.notifySessionChanged();
+  }
+
+  /// Keeps the ants on the screen marching, [outlines] those of the hand:
+  /// what this layer draws by [_ants], and a line the canvas's picture draws
+  /// by [_marchBeneath].
+  void _keepTheMarch(List<OutlineInHand> outlines) {
+    final drawing = _drag is MarqueeDrag;
+    final here = _hasSelection || (drawing && !_isInThePicture(outlines));
+    if (here && !_ants.isAnimating) {
+      unawaited(_ants.repeat());
+    } else if (!here && _ants.isAnimating) {
+      _ants.stop();
+    }
+    if (drawing && !here) {
+      _marchBeneath ??= Timer.periodic(_aStepBeneath, (_) {
+        final line = _clock?.line;
+        line?.marchesTo((line.phase + _onAStep) % antsDashes.period);
+      });
+    } else {
+      _marchBeneath?.cancel();
+      _marchBeneath = null;
+    }
   }
 
   /// 🗣️유저 2026-09-18 (F-164): 「변형중에 툴도구의 X,Y값같은거 **실시간으로
@@ -3599,8 +3634,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   void _traceMarquee(MarqueeDrag drag, PointerMoveEvent event) {
     PenPath.eventsOf(event).forEach(_marqueeStep(drag));
     _tellTheLine();
-    // In the picture, the line is drawn in no frame of the app's.
-    if (!_lineIsInThePicture || _clock!.line.lines.isEmpty) {
+    // In the picture, it is drawn in no frame of the app's.
+    if (!_isInThePicture(_outlinesBeingDrawn())) {
       setState(() {});
     }
     if (widget.tool == CanvasSelectionTool.drawShape) {
@@ -3609,6 +3644,12 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       );
     }
   }
+
+  /// Whether the canvas's picture draws what the hand does, [outlines] its
+  /// own: all but the one outline a guide's copies make between them
+  /// ([linesInHand]).
+  bool _isInThePicture(List<OutlineInHand> outlines) =>
+      _lineIsInThePicture && outlines.length < 2;
 
   /// Tells the canvas's picture the line in the hand as it is now
   /// ([PictureUpView.line]).
@@ -4887,6 +4928,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   ) {
     final outlines = _outlinesBeingDrawn();
     _tellTheLine();
+    // The picture may be another since: seen beneath the window, or not.
+    _keepTheMarch(outlines);
     return IgnorePointer(
         child: CustomPaint(
           painter: SelectionAntsPainter(

@@ -296,6 +296,19 @@ fn what_is_refused_says_why() {
 
 // The executor the app makes is the one the tests run: made and freed.
 #[test]
+fn a_shows_lines_are_told_by_their_look_and_how_many_turns_each_has() {
+    let look = Dashes { half: 1.0, period: 8.0, on: 3.0, from: 2.0, light: 0xff01_0203, dark: 0xff04_0506 };
+    let turns = vec![[0.0, 1.0, 2.0, 3.0, 4.0], [5.0; 5], [6.0; 5]];
+    let Dashes { half, period, on, from, light, dark } = look;
+    let [half, period, on, from] = [half, period, on, from].map(f32::to_bits);
+    let words = [light, dark, half, period, on, from, 1, 2];
+    assert_eq!(lines(&words, turns.clone()), Some(Lines::new(look, turns.clone(), vec![1, 2])));
+    assert_eq!(lines(&[], Vec::new()), Some(None));
+    assert_eq!(lines(&words[..5], turns), None);
+    assert!(last_error().contains("cut short"), "{}", last_error());
+}
+
+#[test]
 fn the_c_abi_makes_an_executor_and_frees_it() {
     // SAFETY: the engine is live; the executor is freed before it.
     let composite = unsafe { gpu_engine_composite_new(rig().engine) };

@@ -49,6 +49,7 @@ import 'package:anicel/src/ui/canvas/paper_background.dart'
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
+import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 
@@ -1401,13 +1402,23 @@ void main() {
         await tester.idle();
         final lined = seen.length;
 
+        Uint8List theApps() =>
+            shownScreens[texturesIn(tester).single.textureId]!.read();
         await seenThrough(CanvasViewport(zoom: 1.5));
         await tester.pump();
         expect(clock.holdsTheLine, isFalse, reason: 'the app draws it now');
         expect(told, greaterThan(0), reason: 'and is told so');
+        final itself = theApps();
+        ScreenAsked.forget();
         clock.line.isNow([to(70)]);
         await tester.idle();
+        await tester.pump();
         expect(seen, hasLength(lined), reason: 'nothing goes there');
+        expect(ScreenAsked.last, isNull, reason: 'nor is anything drawn');
+        clock.line.isNow(const []);
+        await seenAnew(tester);
+        expect(apart(itself, theApps()), 0, reason: 'it was in no picture');
+        clock.line.isNow([to(70)]);
 
         await seenThrough(CanvasViewport());
         await atRest(tester);
@@ -1417,6 +1428,49 @@ void main() {
         clock.line.isNow(const []);
         await tester.idle();
         expect(apart(withIt, seen.last.pixels), greaterThan(35));
+      });
+
+      testWidgets('🚨goes to the app where the picture does, the view and all '
+          'over it as they were', (tester) async {
+        aGpu();
+        final (
+          :clock,
+          together: _,
+          stroke: _,
+          float: _,
+          seenThrough: _,
+        ) = await aCanvas(tester, home: CanvasViewport());
+        clock.line.isNow([to(90)]);
+        await tester.idle();
+        var told = 0;
+        clock.addListener(() => told += 1);
+        // Moved in the window, the app lays the picture it has: the line is
+        // in that one, and in none it draws itself.
+        slid.value = const Offset(5, 0);
+        await tester.pump();
+        expect(clock.holdsTheLine, isTrue);
+        expect(told, 0);
+        clock.line.isNow([to(70)]);
+        await tester.pump();
+        await tester.pump();
+        expect(clock.holdsTheLine, isFalse);
+        expect(told, greaterThan(0));
+      });
+
+      testWidgets('is heard by no box that is gone', (tester) async {
+        aGpu();
+        final (
+          :clock,
+          together: _,
+          stroke: _,
+          float: _,
+          :seenThrough,
+        ) = await aCanvas(tester, home: CanvasViewport());
+        // ignore: invalid_use_of_protected_member
+        expect(clock.line.hasListeners, isTrue, reason: '⛔premise');
+        await seenThrough(CanvasViewport(), stands: false);
+        // ignore: invalid_use_of_protected_member
+        expect(clock.line.hasListeners, isFalse);
       });
 
       testWidgets('🚨that moves between the picture\'s going beneath and the '

@@ -74,14 +74,13 @@ impl Lines {
         words
     }
 
-    /// The corners of each line's strip — two a turn —, one after another:
-    /// none of a line of one turn, which goes nowhere.
+    /// The corners of each line's strip, two a turn, one after another.
     pub(crate) fn strips(&self) -> impl Iterator<Item = std::ops::Range<u32>> + '_ {
         let mut begins = 0;
-        self.each.iter().filter_map(move |&turns| {
+        self.each.iter().map(move |&turns| {
             let strip = 2 * begins..2 * (begins + turns);
             begins += turns;
-            (turns > 1).then_some(strip)
+            strip
         })
     }
 }
