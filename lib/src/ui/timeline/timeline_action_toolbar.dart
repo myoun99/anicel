@@ -575,21 +575,30 @@ class TimelineActionToolbar extends _PanelPills {
   ///
   /// Dark on a bar with no canvas beside it to show the pill on.
   Widget _sharedPillSwitch(BuildContext context) {
-    final open = SharedPillScope.maybeOf(context);
+    final scope = SharedPillScope.maybeOf(context);
+    final panel = panelContext.panel;
+    bool shown() => scope?.showsOn(panel) ?? false;
     return _StaticCommandGroup(
-      news: Listenable.merge([session.languageSettings, open]),
-      gates: () => (AppText.settings.value.programLanguage, open?.value),
+      news: Listenable.merge([session.languageSettings, scope?.openOn]),
+      gates: () => (
+        AppText.settings.value.programLanguage,
+        scope != null,
+        shown(),
+      ),
       zoned: true,
       builder: (context) => CommandPill.bakedWhole(
         key: const ValueKey<String>('timeline-toolbar-edit-group'),
-        enabled: open != null,
-        on: open?.value ?? false,
+        enabled: scope != null,
+        on: shown(),
         head: PillNameCell.toggle(
           keyValue: 'timeline-shared-pill-button',
           label: AppText.strings.tlEdit,
           tooltip: AppText.strings.tlEditCommands,
-          on: open?.value ?? false,
-          onPressed: open == null ? null : () => open.value = !open.value,
+          on: shown(),
+          // The scope of the press: the group is kept while it shows the same.
+          onPressed: scope == null
+              ? null
+              : () => SharedPillScope.maybeOf(context)?.turn(panel),
         ),
       ),
     );
@@ -788,6 +797,12 @@ class SharedCommandPill extends _PanelPills {
   @override
   Widget build(BuildContext context) => CanvasBarPill(
     keyValue: 'timeline-toolbar-shared-group',
+    // 🚨Another pill where it runs another way: its groups are kept for what
+    // they SHOW. ↩️One left open while its panel moved from the bottom to a
+    // rail stood up with its buttons still lying, and was cut off at its own
+    // width (F-770, 유저 2027-01-01: 「연채로 패널 이동하면 버그나서
+    // 잘리는거같은데」).
+    key: ValueKey((axis, previewAxis)),
     axis: axis,
     children: [
       _StaticCommandGroup(

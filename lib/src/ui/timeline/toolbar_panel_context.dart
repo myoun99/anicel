@@ -71,6 +71,8 @@ import '../text/app_strings.dart' show AppText;
 /// it and the storyboard's edit gate and edit dispatch share one resolver
 /// ([StoryboardToolbarPanelContext.editTarget]).
 abstract class ToolbarPanelContext {
+  WorkingPanel get panel;
+
   // --- LAYER pill -----------------------------------------------------------
 
   /// What the Add Layer KEY adds: ONE kind, always, no looking first (⑥'s
@@ -1013,6 +1015,9 @@ class TimelineToolbarPanelContext
   const TimelineToolbarPanelContext(this.session, {this.waitIn});
 
   @override
+  WorkingPanel get panel => WorkingPanel.timeline;
+
+  @override
   final EditorSessionManager session;
 
   @override
@@ -1270,6 +1275,9 @@ class StoryboardToolbarPanelContext
     with _ClipboardAtThePanelsPlace
     implements ToolbarPanelContext {
   const StoryboardToolbarPanelContext(this.session, {this.waitIn});
+
+  @override
+  WorkingPanel get panel => WorkingPanel.storyboard;
 
   @override
   final EditorSessionManager session;

@@ -24,10 +24,13 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
 import 'package:anicel/src/ui/timeline/timeline_action_toolbar.dart'
     show SharedCommandPill;
+import 'package:anicel/src/ui/timeline_tab_host.dart';
+import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/command_pill.dart';
 import 'package:anicel/src/ui/widgets/dock_edge_splitter.dart';
 
 import '../../helpers/project_scratch_folder.dart';
+import '../../helpers/rail_group_button.dart';
 import '../../helpers/settings_flyout.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/shared_pill.dart';
@@ -49,6 +52,23 @@ final _nameCell = find.byWidgetPredicate(
       widget is PillNameCell &&
       widget.keyValue == 'timeline-shared-pill-button',
 );
+
+/// The timeline at the bottom and the conte in the right rail, both in front.
+final _bothInFront = {
+  'layout': {
+    'docks': {
+      EditorWorkspace.bottomGroupId: {
+        'tabs': [EditorWorkspace.timelineTabId],
+        'active': EditorWorkspace.timelineTabId,
+      },
+      EditorWorkspace.railGroupId(right: true, slot: 1): {
+        'tabs': [EditorWorkspace.storyboardTabId],
+        'active': EditorWorkspace.storyboardTabId,
+      },
+    },
+  },
+  'openRails': [EditorWorkspace.railGroupId(right: true, slot: 1)],
+};
 
 /// Whether the 「편집」 button wears what is on: its word, and its pill.
 ({bool word, bool pill}) _lit(WidgetTester tester) => (
@@ -257,7 +277,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 900));
       await settleAsync(tester, () async {
         final saved = await tester.runAsync(store.load);
-        return saved?['sharedPillOpen'] == true;
+        return saved?['sharedPillOpen'] == WorkingPanel.timeline.name;
       });
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -268,6 +288,12 @@ void main() {
 
       await tapPanelsDrawerRow(tester, 'menu-window-reset-layout');
       expect(_pill, findsNothing);
+    });
+
+    testWidgets('is open still where 1.0.1 kept that it was, and not on '
+        'which', (tester) async {
+      await _openedWith(tester, const {});
+      expect(_pill, findsOneWidget);
     });
   });
 
@@ -488,60 +514,182 @@ void main() {
       });
     }
 
-    testWidgets('🎯past another panel\'s on the same side: two pills never '
-        'lie on each other', (tester) async {
-      await _openedWith(
-        tester,
-        const {},
-        inTheRightRail: const [
-          EditorWorkspace.timelineTabId,
-          EditorWorkspace.storyboardTabId,
-        ],
+    testWidgets('🎯whole, wherever its panel is moved with it open: to a rail '
+        'on either side and back, in a window of any size (F-770)', (
+      tester,
+    ) async {
+      await _pumpHome(tester);
+      await openSharedPill(tester);
+      final tab = find.byKey(
+        const ValueKey<String>('timeline-mode-timeline-button'),
       );
-      await _untilTheContesPicturesLand(tester);
 
-      final [nearer, farther] = [
-        _seat(tester, _timelines),
-        _seat(tester, _contes),
-      ]..sort((a, b) => b.right.compareTo(a.right));
-      expect(
-        nearer.top < farther.bottom && farther.top < nearer.bottom,
-        isTrue,
-        reason: '⛔premise: they share the edge',
-      );
-      expect(farther.right, closeTo(nearer.left - _margin, 0.01));
-    });
-
-    testWidgets('🎯one for each frame panel in front, and a press on either '
-        'is a press on its panel', (tester) async {
-      await _openedWith(
-        tester,
-        const {},
-        inTheRightRail: const [EditorWorkspace.storyboardTabId],
-      );
-      await _untilTheContesPicturesLand(tester);
-      expect(_pill, findsNWidgets(2));
-      final session = tester
-          .widget<EditorWorkspace>(find.byType(EditorWorkspace))
-          .session;
-
-      // Copy: a verb that opens no window over the other pill.
-      Future<void> press(String name) async {
-        await tester.tap(
-          find.descendant(
-            of: _drawn(name),
-            matching: find.byKey(const ValueKey<String>('shared-copy-button')),
-          ),
-        );
+      Future<void> move(Offset Function() to) async {
+        await tester.ensureVisible(tab);
+        await tester.pumpAndSettle();
+        final hand = await tester.startGesture(tester.getCenter(tab));
+        await tester.pump(const Duration(milliseconds: 20));
+        await hand.moveBy(const Offset(30, 0));
+        await tester.pump();
+        await hand.moveTo(to() + const Offset(0, -5));
+        await tester.pump();
+        await hand.moveTo(to());
+        await tester.pump();
+        await hand.up();
         await tester.pumpAndSettle();
       }
 
-      await press(_timelines);
-      expect(session.workingPanel, WorkingPanel.timeline);
-      await press(_contes);
+      void expectWhole(Axis axis, String where) {
+        expect(
+          _floor(tester).edgePills.standing.where(
+            (pill) => pill.name.startsWith('shared-'),
+          ),
+          hasLength(1),
+          reason: where,
+        );
+        final reckoned = SharedCommandPill.sizeAlongEdge(axis);
+        final own = tester.renderObject<RenderBox>(_pill).size;
+        expect(own, _asLargeAs(reckoned), reason: where);
+        final seen = tester.getRect(_pill);
+        expect(
+          tester.getRect(find.byType(CanvasFloorInsets)).expandToInclude(seen),
+          tester.getRect(find.byType(CanvasFloorInsets)),
+          reason: 'on the floor: $where',
+        );
+        for (final button in find
+            .descendant(of: _pill, matching: find.byType(AppIconButton))
+            .evaluate()) {
+          final box = button.renderObject! as RenderBox;
+          final at = MatrixUtils.transformRect(
+            box.getTransformTo(null),
+            Offset.zero & box.size,
+          );
+          expect(
+            seen.inflate(0.5).expandToInclude(at),
+            seen.inflate(0.5),
+            reason: 'each of its buttons in it: $where',
+          );
+        }
+      }
+
+      expectWhole(Axis.horizontal, 'at the bottom');
+      for (final (right, slot) in [(true, 3), (false, 1), (true, 1)]) {
+        await move(
+          () => tester.getCenter(
+            railGroupButton(
+              EditorWorkspace.railGroupId(right: right, slot: slot),
+            ),
+          ),
+        );
+        for (final size in const [
+          Size(1600, 1000),
+          Size(1200, 700),
+          Size(900, 560),
+          Size(1600, 1000),
+        ]) {
+          openTestWindow(tester, size);
+          await tester.pumpAndSettle();
+          expectWhole(
+            Axis.vertical,
+            '${right ? 'right' : 'left'} $slot, $size',
+          );
+        }
+      }
+      await _untilTheContesPicturesLand(tester);
+      await move(
+        () =>
+            tester.getCenter(
+              find.byKey(
+                const ValueKey<String>('timeline-mode-storyboard-button'),
+              ),
+            ) +
+            const Offset(20, 0),
+      );
+      expectWhole(Axis.horizontal, 'at the bottom again');
+    });
+
+    testWidgets('🎯over the panel it was opened on alone: the other\'s button '
+        'takes it there, and a panel put behind lends it to the one in front '
+        '(F-770)', (tester) async {
+      final store = await _storeOf(tester, _bothInFront);
+      await _pumpHome(tester, store: store);
+      await settleAsync(tester, () => _button.evaluate().length == 2);
+      await _untilTheContesPicturesLand(tester);
+      Finder buttonOf(Type host) => find.descendant(
+        of: find.byType(host),
+        matching: _button,
+      );
+      final timelines = buttonOf(TimelineTabHost);
+      final contes = buttonOf(StoryboardTabHost);
+      List<bool> lit() => [
+        for (final button in [timelines, contes])
+          tester
+              .widget<PillNameCell>(
+                find.ancestor(
+                  of: button,
+                  matching: find.byType(PillNameCell),
+                ),
+              )
+              .on,
+      ];
+      List<String> shown() => [
+        for (final pill in _floor(tester).edgePills.standing)
+          if (pill.name.startsWith('shared-')) pill.name,
+      ];
+      Future<void> press(Finder button) async {
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      expect(shown(), isEmpty);
+      expect(lit(), [false, false]);
+      await press(timelines);
+      expect(shown(), [_timelines]);
+      expect(lit(), [true, false]);
+      await press(contes);
+      expect(shown(), [_contes]);
+      expect(lit(), [false, true]);
+
+      // A press on it is a press on its panel.
+      final session = tester
+          .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+          .session;
+      session.claimTimelineRow();
+      await tester.tap(
+        find.descendant(
+          of: _drawn(_contes),
+          matching: find.byKey(const ValueKey<String>('shared-copy-button')),
+        ),
+      );
+      await tester.pumpAndSettle();
       expect(session.workingPanel, WorkingPanel.storyboard);
-      await press(_timelines);
-      expect(session.workingPanel, WorkingPanel.timeline);
+
+      // The conte's rail shut, and open again.
+      final rail = railGroupButton(
+        EditorWorkspace.railGroupId(right: true, slot: 1),
+      );
+      await press(rail);
+      expect(shown(), [_timelines]);
+      await press(rail);
+      await _untilTheContesPicturesLand(tester);
+      expect(shown(), [_contes]);
+
+      // Open on the conte again after a restart.
+      await tester.pump(const Duration(milliseconds: 900));
+      await settleAsync(tester, () async {
+        final saved = await tester.runAsync(store.load);
+        return saved?['sharedPillOpen'] == WorkingPanel.storyboard.name;
+      });
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpHome(tester, store: store);
+      await settleAsync(tester, () => _button.evaluate().length == 2);
+      await _untilTheContesPicturesLand(tester);
+      expect(shown(), [_contes]);
+      expect(lit(), [false, true]);
+
+      await press(contes);
+      expect(shown(), isEmpty);
+      expect(lit(), [false, false]);
     });
   });
 }

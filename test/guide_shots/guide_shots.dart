@@ -1059,10 +1059,10 @@ Future<void> withSharedPill(
   final open = SharedPillScope.maybeOf(
     tester.element(byKey('timeline-shared-pill-button')),
   )!;
-  open.value = true;
+  open.openOn.value = open.inFront.first;
   await settleReal(tester, 4);
   await within();
-  open.value = false;
+  open.openOn.value = null;
   await settleReal(tester, 4);
 }
 

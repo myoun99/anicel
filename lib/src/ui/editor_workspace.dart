@@ -1538,7 +1538,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       ..addListener(_followBar)
       ..overFloor = _brushPlaceAt;
     // And whether the shared pill stands open.
-    _sharedPillOpen.addListener(_layoutPersistence.scheduleLayoutSave);
+    _sharedPillOpenOn.addListener(_layoutPersistence.scheduleLayoutSave);
     _followBar();
     widget.panelsMenu?.attach(
       entriesProvider: _panelMenuEntries,
@@ -2240,7 +2240,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       ..removeListener(_followBar)
       ..removeListener(_layoutPersistence.scheduleLayoutSave);
     _ownBrushBar?.dispose();
-    _sharedPillOpen.dispose();
+    _sharedPillOpenOn.dispose();
     _viewPillBelow.dispose();
     // After the bridge lets go: its relay listens to it.
     _railToolsOnly.dispose();
@@ -2289,6 +2289,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         ? at.dockId
         : EditorWorkspace.centerGroupId;
   }
+
+  /// The panel the frame tab [tabId] is.
+  static WorkingPanel _panelOf(String tabId) =>
+      tabId == EditorWorkspace.storyboardTabId
+      ? WorkingPanel.storyboard
+      : WorkingPanel.timeline;
 
   /// The frame panels in front of a dock that shows.
   Set<String> _framePanelsInFront() => {
@@ -2716,9 +2722,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       widget.panelsMenu?.brushBar ?? (_ownBrushBar = BrushBar());
   BrushBar? _ownBrushBar;
 
-  /// Whether the frame panels' shared pill stands open over the canvas
+  /// The frame panel whose shared pill stands open over the canvas
   /// ([SharedPillScope]).
-  final ValueNotifier<bool> _sharedPillOpen = ValueNotifier<bool>(false);
+  final ValueNotifier<WorkingPanel?> _sharedPillOpenOn = ValueNotifier(null);
 
   /// Whether the view pill stood below the brush's bar when it was last laid
   /// out on the floor ([CanvasFloorInsets.viewPillBelow]) — kept here, with
@@ -3230,7 +3236,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         _laidFloorTab,
       ]),
       builder: (context, _) => SharedPillScope(
-        open: _sharedPillOpen,
+        openOn: _sharedPillOpenOn,
+        inFront: {for (final tab in _framePanelsInFront()) _panelOf(tab)},
         child: _workspace(context),
       ),
     );
@@ -3882,12 +3889,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           // I-34: the brush's values stand on the floor unless they stand on
           // the top strip, or nowhere.
           Positioned.fill(
-            child: SlicedListenableBuilder<(BrushBarPlace, bool, bool)>(
-              listenable: Listenable.merge([_brushBar, _sharedPillOpen]),
+            child: SlicedListenableBuilder<
+              (BrushBarPlace, bool, WorkingPanel?)
+            >(
+              listenable: Listenable.merge([_brushBar, _sharedPillOpenOn]),
               slice: () => (
                 _brushBar.place,
                 _brushBar.shown,
-                _sharedPillOpen.value,
+                _sharedPillOpenOn.value,
               ),
               builder: (context, _) => CanvasFloorInsets(
                 insets: frame.floorCover,
@@ -3945,35 +3954,41 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     );
   }
 
-  /// The shared pill of each frame panel in front, opened ([SharedPillScope]):
-  /// on the canvas's edge that panel lies on, where the panel's buttons
-  /// begin — past what stands there before them ([BrushBarGround.nearer]),
-  /// which is all there is while it is shut.
+  /// The shared pill, opened, of the frame panel that shows it
+  /// ([SharedPillScope.shownOn]): on the canvas's edge that panel lies on,
+  /// where the panel's buttons begin — past what stands there before them
+  /// ([BrushBarGround.nearer]), which is all there is while it is shut.
   CanvasEdgePills _sharedPillsOn(
     BuildContext context,
     BrushBarGround ground,
     _WorkspaceFrame frame,
   ) {
-    var pills = ground.nearer;
-    if (!_sharedPillOpen.value) {
-      return pills;
+    final inFront = {
+      for (final tab in _framePanelsInFront()) _panelOf(tab): tab,
+    };
+    final tabId =
+        inFront[SharedPillScope.shownOn(
+          _sharedPillOpenOn.value,
+          inFront.keys.toSet(),
+        )];
+    if (tabId == null) {
+      return ground.nearer;
     }
-    for (final tabId in _framePanelsInFront()) {
-      final (:edge, :from) = _edgeOfPanel(tabId, ground, frame);
-      final axis = edge.upright ? Axis.vertical : Axis.horizontal;
-      pills = pills.and(
-        CanvasEdgePill(
-          name: 'shared-$tabId',
-          edge: edge,
-          rect: ground
-              .past(pills)
-              .rectFrom(edge, from, SharedCommandPill.sizeAlongEdge(axis)),
-          floor: ground.size,
-          child: _sharedPillOf(context, tabId, axis),
+    final (:edge, :from) = _edgeOfPanel(tabId, ground, frame);
+    final axis = edge.upright ? Axis.vertical : Axis.horizontal;
+    return ground.nearer.and(
+      CanvasEdgePill(
+        name: 'shared-$tabId',
+        edge: edge,
+        rect: ground.rectFrom(
+          edge,
+          from,
+          SharedCommandPill.sizeAlongEdge(axis),
         ),
-      );
-    }
-    return pills;
+        floor: ground.size,
+        child: _sharedPillOf(context, tabId, axis),
+      ),
+    );
   }
 
   /// The edge of the canvas the frame panel [tabId] lies on, and how far
@@ -4010,9 +4025,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           session: widget.session,
           panelContext: panelContextOf(
             widget.session,
-            tabId == EditorWorkspace.storyboardTabId
-                ? WorkingPanel.storyboard
-                : WorkingPanel.timeline,
+            _panelOf(tabId),
             waitIn: context,
           ),
           axis: axis,

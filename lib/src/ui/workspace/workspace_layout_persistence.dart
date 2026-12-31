@@ -102,7 +102,7 @@ class _WorkspaceLayoutPersistence {
         _state._stopwatchUnit.value = StopwatchUnit.secondsPlusFrames;
         _state._layersView.value = const LayersPanelView();
         _state._brushBar.stand(place: BrushBarPlace.home, shown: true);
-        _state._sharedPillOpen.value = false;
+        _state._sharedPillOpenOn.value = null;
         _state._railToolsOnly.value = false;
       });
       _state._layout.restore(docks: _EditorWorkspaceState._defaultDocks());
@@ -151,7 +151,11 @@ class _WorkspaceLayoutPersistence {
       _state._regionOnTop = payload['regionOnTop'] == true;
       _restorePanelViews(payload);
       _restoreBrushBar(payload);
-      _state._sharedPillOpen.value = payload[_sharedPillOpenKey] == true;
+      _state._sharedPillOpenOn.value = switch (payload[_sharedPillOpenKey]) {
+        // 1.0.1 kept that it was open, and not on which.
+        true => WorkingPanel.timeline,
+        final said => WorkingPanel.values.asNameMap()[said],
+      };
       _state._railToolsOnly.value = payload['railToolsOnly'] == true;
       final savedInset = payload['bottomInset'];
       if (savedInset is num && savedInset.isFinite && savedInset >= 0) {
@@ -177,7 +181,8 @@ class _WorkspaceLayoutPersistence {
     return true;
   }
 
-  /// The layout file's key for the shared pill standing open over the canvas
+  /// The layout file's key for the panel whose shared pill stands open over
+  /// the canvas
   /// ([SharedPillScope]).
   static const _sharedPillOpenKey = 'sharedPillOpen';
 
@@ -364,7 +369,7 @@ class _WorkspaceLayoutPersistence {
     'layersView': _state._layersView.value.toJson(),
     'brushBar': _state._brushBar.place.toJson(),
     'brushBarHidden': !_state._brushBar.shown,
-    _sharedPillOpenKey: _state._sharedPillOpen.value,
+    _sharedPillOpenKey: _state._sharedPillOpenOn.value?.name,
     'railToolsOnly': _state._railToolsOnly.value,
     'brushPresetView': _state._brushPresetView.value.toJson(),
     // Absent until the window has been moved, by the rail extents' rule.
