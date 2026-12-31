@@ -60,7 +60,7 @@ class BrushStrokeDabs {
     required List<GuideTransform> copies,
   }) : _wall = wall,
        _copies = copies,
-       _at = from.at,
+       _line = (at: from.at, directionDegrees: null, last: null),
        _opensPast = !wall.containsPoint(x: from.at.x, y: from.at.y),
        _walk = _walkOf(_settings.shape, random: _dice[0]),
        _inputRandom = _dice[3],
@@ -97,8 +97,15 @@ class BrushStrokeDabs {
   final List<BrushDab> laid = [];
 
   /// Where the line is, past the [_wall] or not.
-  CanvasPoint get at => _at;
-  CanvasPoint _at;
+  CanvasPoint get at => _line.at;
+
+  /// The line as it stands: where it is, which way it went last (visual CCW
+  /// degrees) — kept across stationary events so direction-following tips do
+  /// not snap back —, and the walk's last dab as the pen and the line sized
+  /// it: the next grows from it ([sweptFromSizeToSize]). No dab opens a line.
+  ///
+  /// One, so that a line shown ahead is taken back whole ([ahead]).
+  ({CanvasPoint at, double? directionDegrees, BrushDab? last}) _line;
 
   /// Whether the press is past the wall: the line opens where a move crosses
   /// in, as it does wherever it has been out ([CanvasSegmentClipper]).
@@ -114,10 +121,6 @@ class BrushStrokeDabs {
   /// How far the line has come, for its 入り抜き.
   final BrushInAndOutAlong _inAndOut;
 
-  /// Latest known stroke direction (visual CCW degrees); kept across
-  /// stationary events so direction-following tips do not snap back.
-  double? _directionDegrees;
-
   /// The walk along the pen's readings: where the next dab stands. ⚠️On the
   /// UNTRANSFORMED dabs — anchoring on scattered or jittered ones would wander
   /// the spacing.
@@ -128,10 +131,6 @@ class BrushStrokeDabs {
         BrushDabInterpolator.of(shape),
         spacingOf: (dab) => brushSpacingFor(dab, shape, random: random),
       );
-
-  /// The walk's last dab as the pen and the line sized it: the next grows from
-  /// it ([sweptFromSizeToSize]). Null opens a line.
-  BrushDab? _last;
 
   /// Ground-colour mixing: it numbers the stroke's steps, so it must see the
   /// dabs in stroke order. The ground they read is the cel as it stood when
@@ -154,17 +153,21 @@ class BrushStrokeDabs {
       return const [];
     }
     final opening = _inAndOut.taper(
-      _pressed(_opensAt((position: _at, readings: readings))),
+      _pressed(_opensAt((position: at, readings: readings))),
     );
-    _last = opening.lastOrNull ?? _last;
+    _line = (
+      at: at,
+      directionDegrees: _line.directionDegrees,
+      last: opening.lastOrNull ?? _line.last,
+    );
     return _lays(opening, directionDegrees: directionDegrees);
   }
 
   /// The dabs from where the line is to [to].
   List<BrushDab> goTo(PenPoint to) {
     _inAndOut.goTo(to.position);
-    final from = _at;
-    _at = to.position;
+    final (at: from, directionDegrees: before, :last) = _line;
+    _line = (at: to.position, directionDegrees: before, last: last);
     final seen = const CanvasSegmentClipper().clip(
       previous: from,
       current: to.position,
@@ -173,7 +176,7 @@ class BrushStrokeDabs {
     if (seen == null) {
       return const [];
     }
-    final opens = seen.startsNewVisibleSegment || _last == null;
+    final opens = seen.startsNewVisibleSegment || last == null;
     final opening = opens
         ? _pressed(_opensAt((position: seen.start, readings: to.readings)))
         : const <BrushDab>[];
@@ -185,16 +188,15 @@ class BrushStrokeDabs {
     );
     final along = sweptFromSizeToSize(
       _inAndOut.taper([...opening, ...going]),
-      previous: opens ? null : _last,
+      previous: opens ? null : last,
     );
     if (along.isEmpty) {
       return const [];
     }
-    _last = along.last;
-    _directionDegrees =
-        strokeDirectionDegrees(from: from, to: to.position) ??
-        _directionDegrees;
-    return _lays(along, directionDegrees: _directionDegrees);
+    final direction =
+        strokeDirectionDegrees(from: from, to: to.position) ?? before;
+    _line = (at: to.position, directionDegrees: direction, last: along.last);
+    return _lays(along, directionDegrees: direction);
   }
 
   /// The dabs from where the line is to [to], as [goTo] would lay them now —
@@ -206,10 +208,10 @@ class BrushStrokeDabs {
   /// where the line never went.
   List<BrushDab> ahead(PenPoint to) {
     final from = laid.length;
-    final (at, direction, last) = (_at, _directionDegrees, _last);
+    final line = _line;
     final back = [
       for (final dice in _dice) dice.mark(),
-      if (last != null) _walk.mark(),
+      if (line.last != null) _walk.mark(),
       _inAndOut.mark(),
       _mixer.mark(),
       ?_dynamics.mark(),
@@ -217,9 +219,7 @@ class BrushStrokeDabs {
     ];
     final shown = goTo(to);
     laid.length = from;
-    _at = at;
-    _directionDegrees = direction;
-    _last = last;
+    _line = line;
     for (final takesBack in back) {
       takesBack();
     }

@@ -17,16 +17,16 @@ class DiceThrownAgain implements math.Random {
   /// has read again.
   final List<double> _thrown = [];
   int _read = 0;
+
+  /// Whether it has ever been marked: a stroke that shows nothing ahead
+  /// keeps no throw.
   bool _marked = false;
 
   TakesBack mark() {
     _thrown.removeRange(0, _read);
     _read = 0;
     _marked = true;
-    return () {
-      _read = 0;
-      _marked = false;
-    };
+    return () => _read = 0;
   }
 
   @override

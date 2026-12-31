@@ -10,6 +10,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/sheet_marks.dart';
+import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_commit_builder.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
@@ -106,6 +107,34 @@ void main() {
     expect(ground.landed, ['box-1']);
     expect(inkAt(windows[1], 30), isTrue);
     expect(inkAt(windows[2], 0), isFalse);
+  });
+
+  test('🎯a line shown into a box is seen there before it comes, and taken back '
+      'where it goes another way', () {
+    final windows = [box(0), box(1)];
+    on(windows);
+    bool shownAt(int x, int y) {
+      final tile = ground
+          .strokeOn(windows[1])
+          .shownTiles[TileCoord(x: 0, y: 0)];
+      return tile != null && tile.pixels[(y * tile.size + x) * 4 + 3] != 0;
+    }
+
+    // Farther from the box than the brush lays anything.
+    press(CanvasPoint(x: 20, y: 50));
+    across.looksAhead((position: CanvasPoint(x: 130, y: 50), readings: pressed));
+    expect(across.waits, isTrue);
+    across.lays();
+    expect(ground.asked, ['box-1']);
+    expect(shownAt(10, 50), isTrue);
+    expect(across.waits, isFalse);
+
+    across.looksAhead(null);
+    expect(across.waits, isTrue, reason: 'to be taken back');
+    across.lays();
+    expect(shownAt(10, 50), isFalse);
+    across.lands();
+    expect(ground.landed, isEmpty);
   });
 
   test('a stroke whose tip only reaches a box\'s edge lands nothing past '
