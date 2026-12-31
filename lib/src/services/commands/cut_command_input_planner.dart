@@ -549,7 +549,7 @@ LinkDuplicateUse _linkDuplicateShare(
   final source = cut.layers.byId(sourceLayerId)!;
   final minted = _mintLinkIds(
     ids,
-    attachedGroupSlice(attachBaseIdOf(source), cut.layers),
+    attachedGroupMembers(attachBaseIdOf(source), cut.layers),
   );
   return (
     cutId: cut.id,

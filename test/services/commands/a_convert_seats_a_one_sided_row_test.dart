@@ -22,6 +22,8 @@ import 'package:anicel/src/services/commands/cut_command_input_planner.dart'
     show planConvertToLinkedCutCommandInput;
 import 'package:anicel/src/services/project_repository.dart';
 
+import '../../helpers/attached_run.dart';
+
 /// 겸용 변경 unions a row only ONE cut holds into the other. A row that
 /// rides a base is nothing without it (`planAddLayerCommandInput`: 「an
 /// attach row without its base is not a row at all」) — but the union copied
@@ -247,7 +249,7 @@ void main() {
       );
     }
     expect(
-      names(attachedGroupSlice(base.id, target)),
+      names(attachedRun(base.id, target)),
       ['C-2', 'C-1', 'C', 'C+1', 'C+2'],
       reason: 'one group, contiguous',
     );

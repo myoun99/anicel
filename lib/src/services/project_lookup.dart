@@ -194,13 +194,13 @@ Layer requireLayer(
 ///
 /// 🚨ONE LAW, and it had been written twice. Both link-group commands
 /// (링크 복제 and 독립시키기) opened with the same eight lines: find the
-/// cut, find the layer, resolve its attach BASE, take the group slice,
-/// and throw when the slice comes back empty. Neither of them is about
+/// cut, find the layer, resolve its attach BASE, take the group's rows,
+/// and throw when none comes back. Neither of them is about
 /// resolving a group — they are about what to do with one — and a second
 /// copy of a lookup that throws is where the two messages drift.
 ///
 /// ⚠️A group is never legitimately empty: [attachBaseIdOf] answers the
-/// layer's own id when it is not attached to anything, so the slice
+/// layer's own id when it is not attached to anything, so the group
 /// always holds at least that layer. An empty one means the base names a
 /// layer this cut does not have.
 ({Track track, Cut cut, LayerId baseId, List<Layer> members})
@@ -212,7 +212,7 @@ requireAttachedGroup(
   final position = requireCutPosition(project, cutId);
   final source = requireLayer(project, cutId: cutId, layerId: layerId);
   final baseId = attachBaseIdOf(source);
-  final members = attachedGroupSlice(baseId, position.cut.layers);
+  final members = attachedGroupMembers(baseId, position.cut.layers);
   if (members.isEmpty) {
     throw StateError('Attach base not found: $baseId');
   }

@@ -164,7 +164,7 @@ class _LinkCommands {
     final project = _coordinator.repository.requireProject();
     final cut = requireCut(project, cutId);
     final source = requireLayer(project, cutId: cutId, layerId: layerId);
-    final anyLinked = attachedGroupSlice(
+    final anyLinked = attachedGroupMembers(
       attachBaseIdOf(source),
       cut.layers,
     ).any(

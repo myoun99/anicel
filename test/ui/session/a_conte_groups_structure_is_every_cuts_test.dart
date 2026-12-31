@@ -1,7 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_layer_mount.dart';
-import 'package:anicel/src/models/attached_layer_resolve.dart'
-    show attachedGroupSlice;
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -19,6 +17,8 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/commands/cut_command_input_planner.dart'
     show plannedAddLayerCommand;
 import 'package:anicel/src/ui/editor_session_manager.dart';
+
+import '../../helpers/attached_run.dart';
 
 /// 🗣️I-73-one-head-Q2 (유저 2026-10-09 → `all`): 「넷 다 모든 컷에 함께」 —
 /// the attach structure a track's contes wear as one head moves in every
@@ -236,7 +236,7 @@ void main() {
         ]);
         expect(
           [
-            for (final layer in attachedGroupSlice(
+            for (final layer in attachedRun(
               const LayerId('e-conte'),
               cutIn(session, const CutId('e')).layers,
             ))
