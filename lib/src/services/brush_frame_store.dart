@@ -4958,11 +4958,16 @@ class BrushFrameStore {
     laid._steps.add((from: null, to: key));
   }
 
-  /// [key] holding nothing, what was laid on it let go of.
+  /// [key] holding nothing, what was laid on it let go of — at a revision
+  /// of its own where it is at one. ⛔None is made for it: a cel whose
+  /// picture went home left no state, and one made here said the store
+  /// knew a cel no step had asked it for.
   void _emptied(BrushFrameKey key) {
     _removeBaked(key);
     _sayNotAsSaved(key, false);
-    _update(key, _markCacheDirty);
+    if (_frames.containsKey(key)) {
+      _update(key, _markCacheDirty);
+    }
   }
 
   /// All that is kept of the cel [from] made [to]'s, which holds nothing.
