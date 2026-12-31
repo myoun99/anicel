@@ -1411,6 +1411,7 @@ void main() {
         final itself = theApps();
         ScreenAsked.forget();
         clock.line.isNow([to(70)]);
+        expect(tester.binding.hasScheduledFrame, isFalse);
         await tester.idle();
         await tester.pump();
         expect(seen, hasLength(lined), reason: 'nothing goes there');

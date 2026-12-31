@@ -90,6 +90,12 @@ fn a_line_between_two_rows_covers_half_of_each_and_a_dash_ends_where_it_ends() {
     for x in [7, 11] {
         assert!(texel(&read, x, 10)[0].abs_diff(0x80) <= 1, "{x}: {:?}", texel(&read, x, 10));
     }
+    // Marched ¼, the next begins at 11.75: past the middle of the pixel it is
+    // the last quarter of, which is no less dark for that.
+    let a_quarter = Dashes { from: 0.25, ..ANTS };
+    let read = over_grey(&Part { rects: vec![WHOLE_SCREEN], over: Some(lines(a_quarter, &on_a_row)) });
+    assert!(texel(&read, 11, 10)[0].abs_diff(0xbf) <= 1, "11: {:?}", texel(&read, 11, 10));
+    assert_eq!(texel(&read, 12, 10), [0, 0, 0, 0xff]);
 }
 
 // A line that slants covers as many pixels as it is long and wide, light and
