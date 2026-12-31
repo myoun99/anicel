@@ -61,13 +61,14 @@ void main() {
       app.session.activeLayerId!,
     );
     await app.frames(12);
-    expect(AppOnTheGlass.framesDrawn, 1);
+    // The timeline's rows, and the canvas's picture.
+    expect(AppOnTheGlass.framesDrawn, 1 + 1);
 
     AppOnTheGlass.throughWithIt = null;
     through.complete();
     await app.frames(12);
     expect(app.seesThrough, isTrue);
-    expect(AppOnTheGlass.framesDrawn, 2);
+    expect(AppOnTheGlass.framesDrawn, 1 + 1 + 1, reason: 'and beneath');
     await tester.pumpAndSettle();
   });
 }

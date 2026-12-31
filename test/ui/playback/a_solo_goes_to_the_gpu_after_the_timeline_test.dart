@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -369,17 +370,26 @@ void main() {
     tester,
   ) async {
     await open(tester, rows);
-    final before = opened!;
+    // Its screen is there from when the test says.
+    final opener = debugOpenEngineScreen;
+    final handed = Completer<void>();
+    var isThere = false;
+    debugOpenEngineScreen = (engine, width, height) async {
+      final screen = await opener(engine, width, height);
+      isThere = true;
+      await handed.future;
+      return screen;
+    };
+    await tester.pumpWidget(shows(rows, key: const ValueKey('another')));
     expect(
-      await settleAsync(tester, () async {
-        await tester.pumpWidget(
-          shows(rows, key: const ValueKey('another')),
-        );
-        return !identical(opened, before) && opened!.askedLast > 0;
-      }),
+      await settleAsync(tester, () => isThere),
       isTrue,
       reason: '⛔premise',
     );
+    expect(opened!.askedLast, 0, reason: '⛔premise');
+    handed.complete();
+    await tester.idle();
+    await tester.pumpWidget(shows(rows, key: const ValueKey('another')));
     expect((askedAsTheSceneWasBuilt, opened!.askedLast), (0, 1));
     await theFrameIsShown(tester);
     await tester.pumpWidget(const SizedBox());
