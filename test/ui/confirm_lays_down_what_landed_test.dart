@@ -41,9 +41,9 @@ import '../helpers/the_tree_goes_first.dart';
 /// `a-selection-mask-is-built-on-the-cpu-at-every-move`.
 ///
 /// One pin for every drawing verb 확정 lays again: a stamp, a stroke of the
-/// brush, a fill and a filled shape under its line, each landed under a feathered marquee A whose right
-/// edge runs through it, the marquee moved to B, the next frame stood on and
-/// 확정 pressed — the cel there holds the bytes the first one does.
+/// brush, a fill and a filled shape under its line, each landed under a
+/// feathered marquee A whose right edge runs through it, the marquee moved
+/// to B, the next frame stood on and 확정 pressed — the cel there holds the bytes the first one does.
 void main() {
   /// Where each verb is aimed: at this harness's render 1.0 a point on the
   /// panel is the canvas point under it.
@@ -86,6 +86,9 @@ void main() {
       ),
     );
     addTearDown(brush.dispose);
+    // What a shape's inside is filled with, under its line.
+    final behind = ValueNotifier(0xFF2040C0);
+    addTearDown(behind.dispose);
     final commands = CanvasSelectionCommands();
     final slot = CutPieceSlot();
     addTearDown(slot.dispose);
@@ -104,6 +107,9 @@ void main() {
               cacheInvalidationSink: sink,
               historyManager: history,
               brushToolState: brush,
+              colorBackground: behind,
+              // The engine's answer never comes while time stands still.
+              runsAskedAhead: (_) => Future<void>.value(),
               selectionCommands: commands,
               cutPieceSlot: slot,
               lastStroke: last,
