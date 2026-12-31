@@ -207,9 +207,9 @@ void main() {
     test('🚨one moved to another row since keeps what the file last held of '
         'it, under the name it has now — '
         '${whole ? 'a whole write' : 'in place'}', () async {
-      project = showingCels(createDefaultProject(), [onAnotherRow, drawn]);
       await savedThenPastedOver();
       store.rekeyFrames([(pasted, onAnotherRow)]);
+      project = showingCels(createDefaultProject(), [onAnotherRow, drawn]);
       final to = whole ? '${directory.path}/elsewhere.anicel' : path;
       AnicelWrittenSpans? inPlace;
 
@@ -233,7 +233,8 @@ void main() {
         isFalse,
         reason: 'it is what was saved, relabelled',
       );
-      expect(store.dirtyCelKeysSinceSave, {onAnotherRow});
+      // The name it left too: no row shows it, so no save wrote it.
+      expect(store.dirtyCelKeysSinceSave, {onAnotherRow, pasted});
 
       // The file has it under the name it has now: moved back, it is asked
       // by that one.
