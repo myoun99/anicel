@@ -4835,8 +4835,9 @@ class BrushFrameStore {
   }
 
   /// [copyCel]'s own half: the picture of [source] made [key]'s, which
+  /// holds none. False where its bytes would not read, and [key] still
   /// holds none.
-  void _copy(
+  bool _copy(
     BrushFrameKey source,
     BrushFrameKey key, {
     required CanvasSize? canvasSize,
@@ -4846,26 +4847,27 @@ class BrushFrameStore {
       final copy = (surface: hot, notAsSaved: isNotAsSaved(source))
           .laidOn(canvasSize ?? hot.canvasSize);
       storeCopiedPicture(key, copy, source: source);
-      return;
+      return true;
     }
     final kept = _kept(source);
     if (kept == null) {
-      return;
+      return true;
     }
     final size = canvasSize ?? kept.ref.canvasSize;
     if (kept.ref.canvasSize == size) {
       _keepCopy(key, kept);
       _sayNotAsSaved(key, isNotAsSaved(source));
-      return;
+      return true;
     }
     // ⚠️Laid HERE, on the UI thread, and no step works it out ahead: 🔬card
     // `a-kept-cel-copied-to-another-canvas-size-is-rewritten-on-the-ui-thread`
     // (저장 11-14) read every door that copies, and none copies onto a
     // canvas of another size — a copy stays in its cut, goes to the cut's
     // own copy, or parts a link whose cuts a resize keeps at one size
-    // (`linkedCutSiblings`). This is the guard for a cut that is not, where
-    // a copy kept at its source's size would show EMPTY and be lost to the
-    // first stroke (the D5 loss); 🔬~23 ms a cel of 2436×1524.
+    // (`linkedCutSiblings`). One that MOVES does: a panel dragged into a cut
+    // of another paper ([carryCels]), a cel or a few under one hand. Kept at
+    // its source's size it would show EMPTY and be lost to the first stroke
+    // (the D5 loss); 🔬~23 ms a cel of 2436×1524.
     final laid = _takeKeptOrNull(
       source,
       (blob) => (
@@ -4886,9 +4888,10 @@ class BrushFrameStore {
       case (blob: final copy, path: null, was: _):
         storeBakedSurface(key, copy.toSurface());
       case null:
-        return;
+        return false;
     }
     _sayNotAsSaved(key, isNotAsSaved(source));
+    return true;
   }
 
   /// [key] keeping, from now on, only [kept] — its source's own bytes, or
@@ -4929,26 +4932,48 @@ class BrushFrameStore {
   /// keys as given: in a cut its group is not canonical in, the row's key
   /// held nothing to move, and the row it landed on resolved to an empty
   /// cel.
+  ///
+  /// [paperOf] says the paper of the cut a cel lands in, where the rows are
+  /// of other cuts: a cel at another size than its cut's shows as an empty
+  /// one. ↩️The canvas laid it so, as it came to that cut from one of
+  /// another size — and from one of its own size, never (2026-12-31).
   CelsLaid carryCels(
-    List<(BrushFrameKey from, BrushFrameKey to)> rowPairs,
-  ) => _rehome([
+    List<(BrushFrameKey from, BrushFrameKey to)> rowPairs, {
+    CanvasSize? Function(BrushFrameKey cel)? paperOf,
+  }) => _rehome([
     for (final (from, to) in rowPairs) (_canonicalize(from), _canonicalize(to)),
-  ]);
+  ], paperOf: paperOf);
 
   /// Each of [pairs] moved, in order, once: two rows of a link group are one
   /// cel, and the second time it would move nothing onto itself.
-  CelsLaid _rehome(List<(BrushFrameKey from, BrushFrameKey to)> pairs) {
+  CelsLaid _rehome(
+    List<(BrushFrameKey from, BrushFrameKey to)> pairs, {
+    CanvasSize? Function(BrushFrameKey cel)? paperOf,
+  }) {
     final laid = CelsLaid._(this);
     for (final (from, to) in {...pairs}) {
       if (from == to) {
         continue;
       }
       _layOn(to, laid);
-      _move(from, to);
-      laid._steps.add((from: from, to: to));
+      final paper = paperOf?.call(to);
+      if (paper == null ||
+          _laidAt(from) == paper ||
+          !_copy(from, to, canvasSize: paper)) {
+        _move(from, to);
+        laid._steps.add((from: from, to: to));
+      } else {
+        // Laid on another paper, what lies past its wall is cut: the picture
+        // it was steps aside, for the undo.
+        _layOn(from, laid);
+      }
     }
     return laid;
   }
+
+  /// The size of what is held of [key]'s picture — null where none is.
+  CanvasSize? _laidAt(BrushFrameKey key) =>
+      _bakedSurfaces[key]?.canvasSize ?? _kept(key)?.ref.canvasSize;
 
   /// Readies [cels] for a picture each, laid by a door that is not this
   /// store's own (`MoveCelPicturesCommand`): what each held steps aside.

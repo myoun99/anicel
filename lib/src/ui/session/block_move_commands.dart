@@ -140,10 +140,12 @@ class BlockMoveCommands {
 
   /// The brush-frame rekey that carries [crossings]' cels into the cuts
   /// they join (I-73-cross-cut-sweep ②) — from the list the drag showed
-  /// them by ([BlockMoveDragPreview.cutCrossings]).
+  /// them by ([BlockMoveDragPreview.cutCrossings]) — each onto the paper of
+  /// the cut it joins.
   RekeyBrushFramesCommand cutCrossingCommand(List<CelCutCrossing> crossings) =>
       RekeyBrushFramesCommand(
         store: _renderCaches.brushFrameStore,
+        paperOf: (cel) => _project.cutById(cel.cutId)?.canvasSize,
         pairs: [
           for (final crossing in crossings)
             if ((
