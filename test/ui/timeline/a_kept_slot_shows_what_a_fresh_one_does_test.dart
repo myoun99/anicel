@@ -66,9 +66,10 @@ void main() {
     ({bool inverted})? matte,
     bool drags = false,
     void Function(String verb)? heard,
-    bool presses = true,
+    String? without,
   }) {
     void hear(String verb) => heard?.call(verb);
+    T? unless<T>(String verb, T hand) => verb == without ? null : hand;
     return TimelineLayerControlsRow(
       axis: axis,
       keyPrefix: axis == Axis.horizontal ? 'timeline' : 'xsheet',
@@ -81,17 +82,18 @@ void main() {
       onLayerOpacityChangeEnd: (_, _) => hear('opacity end'),
       onToggleLayerTimesheet: (_) => hear('sheet'),
       onLayerMarkSelected: (_, _) => hear('mark'),
-      kindMenu: presses
-          ? (takes: (_, _) => true, pick: (_, _) => hear('kind'))
-          : null,
-      onOpenLayerColor: presses ? (_, _, _) => hear('colour') : null,
-      onToggleAttachSynced: presses ? (_) => hear('sync') : null,
+      kindMenu: unless(
+        'kind',
+        (takes: (_, _) => true, pick: (_, _) => hear('kind')),
+      ),
+      onOpenLayerColor: unless('colour', (_, _, _) => hear('colour')),
+      onToggleAttachSynced: unless('sync', (_) => hear('sync')),
       onToggleLayerClip: (_) => hear('clip'),
       matteFace: matte,
       matte: idleLayerMatteHands,
-      onToggleLayerMute: presses ? (_) => hear('mute') : null,
-      onLayerTotalVolumeChangeEnd: presses ? (_, _) => hear('total') : null,
-      onOpenCameraPath: presses ? (_) async => hear('path') : null,
+      onToggleLayerMute: unless('mute', (_) => hear('mute')),
+      onLayerTotalVolumeChangeEnd: unless('total', (_, _) => hear('total')),
+      onOpenCameraPath: unless('path', (_) async => hear('path')),
       isMoviePastAllowance: pastAllowance,
       hasLanes: true,
       lanesExpanded: lanesExpanded,
@@ -272,17 +274,23 @@ void main() {
     ),
     row(cel, arrow: AttachedPlacement.above),
   );
-  for (final (said, layer) in [
-    ('a cel', cel.copyWith(layerColor: const LayerColor(main: 0xFF3E8CEC))),
-    ('a sound', sound),
-    ('a camera', aLayer(LayerKind.camera)),
+  // One press at a time: two of one slot told together, either would do.
+  final coloured = cel.copyWith(
+    layerColor: const LayerColor(main: 0xFF3E8CEC),
+  );
+  for (final (verb, layer) in [
+    ('kind', coloured),
+    ('colour', coloured),
+    ('mute', sound),
+    ('total', sound),
+    ('path', aLayer(LayerKind.camera)),
   ]) {
-    turned('what is pressed, on $said', row(layer), row(layer, presses: false));
+    turned('the press of the $verb', row(layer), row(layer, without: verb));
   }
   turned(
     'the arrow\'s press',
     row(riding, arrow: AttachedPlacement.above),
-    row(riding, arrow: AttachedPlacement.above, presses: false),
+    row(riding, arrow: AttachedPlacement.above, without: 'sync'),
   );
   turned('the side it lies on', row(cel), row(cel, axis: Axis.vertical));
   changes['the colours of the app'] = (
