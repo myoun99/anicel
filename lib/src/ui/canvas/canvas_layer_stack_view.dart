@@ -654,6 +654,22 @@ final class LiftedRowPainters {
   }
 }
 
+/// Whether [painter] holds the very cel [row] is of — the pen's painter
+/// draws its own cel's row and no other's, as a lift draws the row it names
+/// ([LiveRows.liftedRows]).
+///
+/// 🚨The rows are the session's answer and the painter the canvas's. While
+/// they stood on different layers of a cel, a stroke laid down again drew
+/// the one's picture in the other's place wherever it had changed, and the
+/// frame's picture kept it (검증/서피스 2026-12-31, card a-cel-holds-layers-
+/// of-its-own). Such a row is drawn from what is stored, as a row nobody
+/// holds is.
+bool _holdsTheCelOf(CanvasActiveLayerRow row, BitmapSurfacePainter? painter) =>
+    painter != null &&
+    (row.frameKey == null ||
+        painter.lineage == null ||
+        painter.lineage == row.frameKey!.cel);
+
 /// [row] as a canvas that stands draws it live ([LiveRows]), or null where
 /// it is drawn from what is stored ([storedRowOf]).
 _PaintRow? _liveRowOf(
@@ -681,7 +697,8 @@ _PaintRow? _liveRowOf(
       effects: request.effects,
       keys: request.sourceEffects,
     ),
-  final CanvasActiveLayerRow active when live.activeSurfacePainter != null =>
+  final CanvasActiveLayerRow active
+      when _holdsTheCelOf(active, live.activeSurfacePainter) =>
     _PaintActiveSurface(
       opacity: active.opacity,
       blendMode: active.blendMode,

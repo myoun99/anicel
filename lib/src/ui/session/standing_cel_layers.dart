@@ -31,8 +31,25 @@ final class StandingCelLayers {
   /// The name of the layer the hand stood on last, in whichever cel.
   Object? _lastName;
 
-  /// The hand picks the layer [number] of [cel].
-  void pick(FrameId cel, int number) => _picked[cel] = number;
+  /// How many times the answer here moved with no cel written: another
+  /// layer picked in a cel, or another name to go by in one not come to yet.
+  ///
+  /// 🚨Whatever draws into the cels hears the session by it, beside the
+  /// project (`EditorCanvasArea.shownBy`, `ConteTabHost.printedBy`). Left
+  /// out of the two, a layer pressed lit in the layer panel while the canvas
+  /// drew on into the one before (검증/서피스 2026-12-31).
+  int get turns => _turns;
+  int _turns = 0;
+
+  /// The hand picks the layer [number] of [cel]. ⚠️Nobody is told: a verb
+  /// that writes the cel tells of both at once, and a hand that only stands
+  /// goes through `CelLayerVerbs.standOn`.
+  void pick(FrameId cel, int number) {
+    if (_picked[cel] != number) {
+      _picked[cel] = number;
+      _turns += 1;
+    }
+  }
 
   bool _passing = false;
 
@@ -55,10 +72,15 @@ final class StandingCelLayers {
       return;
     }
     final number = numberIn(cel);
+    // What it answered already: no turn.
     _picked[cel.id] = number;
-    _lastName = _nameOf(
+    final name = _nameOf(
       cel.layers.layers.firstWhereOrNull((layer) => layer.number == number),
     );
+    if (_lastName != name) {
+      _lastName = name;
+      _turns += 1;
+    }
   }
 
   /// The number of the layer stood on in [cel].

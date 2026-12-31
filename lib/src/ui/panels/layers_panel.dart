@@ -316,7 +316,7 @@ class _LayersPanelState extends State<LayersPanel> {
         pick: () {
           // The layer first: what stands on the cel stands on it.
           if (node case CelLayer(:final number)) {
-            _session.standingCelLayers.pick(cel.cel, number);
+            _session.celLayers.standOn(cel.cel, number);
           }
           _goTo(layer.id, cel);
           _light(_list.standLine(_laid));

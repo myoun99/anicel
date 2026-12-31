@@ -464,6 +464,7 @@ class EditorCanvasArea extends StatefulWidget {
       audioSpeed: (project.audioSpeedNumerator, project.audioSpeedDenominator),
       cut: session.activeCutId,
       layer: session.activeLayerId,
+      celLayers: session.standingCelLayers.turns,
       celContent: cels.celContentRevision.value,
       celPixels: cels.celPixelRevision.value,
     );

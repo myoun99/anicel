@@ -48,7 +48,8 @@ class CelLayerVerbs {
   /// number for the redo, and the next one made is numbered past it.
   final Map<FrameId, int> _given = {};
 
-  /// Stands on the layer [number] of [cel].
+  /// Stands on the layer [number] of [cel] and says so — a hand's door. One
+  /// only picked ([StandingCelLayers.pick]) told nobody.
   void standOn(FrameId cel, int number) {
     _project.standingCelLayers.pick(cel, number);
     _changes.notifyChanged();

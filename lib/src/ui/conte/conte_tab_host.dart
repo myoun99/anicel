@@ -196,6 +196,8 @@ class ConteTabHost extends StatefulWidget {
       ),
     ),
     activeCanvas: session.activeCutOrNull?.canvasSize,
+    // A cell's pen draws into the layer its cel is stood on.
+    celLayers: session.standingCelLayers.turns,
   );
 
   @override

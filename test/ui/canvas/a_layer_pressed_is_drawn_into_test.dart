@@ -1,0 +1,389 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuScreen;
+
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/cel_layers.dart' show laidPlain;
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/editing/default_cut_helpers.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/panels/layers_panel.dart';
+
+import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_move_lands.dart';
+import '../../helpers/named_finders.dart';
+import '../../helpers/panel_finders.dart';
+import '../../helpers/panel_sill.dart';
+import '../../helpers/rail_group_button.dart';
+import '../../helpers/settle_async.dart';
+import '../../helpers/surface_rgba_in_place.dart';
+import '../../helpers/test_window.dart';
+
+/// 🚨A LAYER PRESSED IN THE LAYER PANEL IS THE ONE DRAWN INTO — the panel,
+/// the canvas and the strokes stand on the one layer of the cel (card
+/// a-cel-holds-layers-of-its-own; 검증/서피스 2026-12-31: a press on another
+/// layer of the same cel lit nothing and the next strokes went into the
+/// layer left, and the last stroke laid down again then took a piece out of
+/// the picture).
+///
+/// The whole app: the panel alone wrote which layer was picked and read it
+/// back, and was right by itself.
+void main() {
+  var drawn = 0;
+  opensTheEnginesScreens();
+  const cut = CutId('lp-cut');
+  const row = LayerId('lp-row');
+  const cel = FrameId('lp-cel');
+  const next = FrameId('lp-next');
+  // Another cut, with a row and a cel of its own.
+  const otherCut = CutId('lp-other-cut');
+  const otherRow = LayerId('lp-other-row');
+  const otherCel = FrameId('lp-other-cel');
+  const screen = GlobalObjectKey('lp-screen');
+
+  Cut cutOf(CutId id, LayerId row, List<FrameId> cels) => Cut(
+    id: id,
+    name: '$id',
+    duration: defaultCutDuration,
+    canvasSize: defaultCutCanvasSize,
+    layers: [
+      Layer(
+        id: row,
+        name: 'A',
+        frames: [
+          for (final (at, cel) in cels.indexed)
+            Frame(id: cel, name: '${at + 1}', duration: 1),
+        ],
+        timeline: {
+          for (final (at, cel) in cels.indexed)
+            at: TimelineExposure.drawing(cel, length: 1),
+        },
+      ),
+    ],
+  );
+
+  Project project() => Project(
+    id: const ProjectId('lp-project'),
+    name: 'Layers',
+    createdAt: DateTime.utc(2026),
+    tracks: [
+      Track(
+        id: const TrackId('lp-track'),
+        name: 'Video Track',
+        cuts: [
+          cutOf(cut, row, const [cel, next]),
+          cutOf(otherCut, otherRow, const [otherCel]),
+        ],
+      ),
+    ],
+  );
+
+  EditorSessionManager sessionOf(WidgetTester tester) => tester
+      .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+      .session;
+
+  /// Where the layer [number] of [of] holds ink, on a grid.
+  Set<(int, int)> inkedOn(
+    WidgetTester tester,
+    int number, {
+    FrameId of = cel,
+  }) {
+    final coordinator = sessionOf(tester).pixelEditing.coordinator!;
+    final surface = coordinator.shownSurfaceOf(
+      BrushFrameKey(
+        projectId: const ProjectId('lp-project'),
+        trackId: const TrackId('lp-track'),
+        cutId: of == otherCel ? otherCut : cut,
+        layerId: of == otherCel ? otherRow : row,
+        pictureId: PictureId.at(of, number),
+      ),
+    );
+    final size = surface.canvasSize;
+    return {
+      for (var y = 0; y < size.height; y += 4)
+        for (var x = 0; x < size.width; x += 4)
+          if ((surfaceRgbaInPlace(surface, x, y) ?? 0) != 0) (x, y),
+    };
+  }
+
+  int inkOn(WidgetTester tester, int number, {FrameId of = cel}) =>
+      inkedOn(tester, number, of: of).length;
+
+  Future<void> frames(WidgetTester tester) async {
+    for (var i = 0; i < 8; i += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+  }
+
+  Future<void> stroke(WidgetTester tester, Offset from, Offset run) async {
+    final gesture = await tester.startGesture(
+      visibleCanvasPoint(tester, offset: from),
+      kind: PointerDeviceKind.stylus,
+    );
+    await tester.pump();
+    for (var step = 0; step < 4; step += 1) {
+      await gesture.moveBy(run / 4);
+      await tester.pump();
+    }
+    await gesture.up();
+    await frames(tester);
+  }
+
+  /// The canvas as the screen shows it, about its middle — where the two
+  /// strokes cross, clear of their ends: the brush's ring stands where the
+  /// pen was lifted.
+  Future<List<int>> shown(WidgetTester tester) async {
+    await theFrameIsShown(tester);
+    final shot = await shotOf(tester, screen);
+    final seen = Rect.fromCenter(
+      center: visibleCanvasPoint(tester) * tester.view.devicePixelRatio,
+      width: 150 * tester.view.devicePixelRatio,
+      height: 150 * tester.view.devicePixelRatio,
+    );
+    return [
+      for (var y = seen.top.round(); y < seen.bottom.round(); y += 1)
+        for (var x = seen.left.round(); x < seen.right.round(); x += 1)
+          shot.rgba[(y * shot.width + x) * 4],
+    ];
+  }
+
+  /// How many pixels [a] and [b] show apart.
+  int apart(List<int> a, List<int> b) => [
+    for (var at = 0; at < a.length; at += 1)
+      if ((a[at] - b[at]).abs() > 2) at,
+  ].length;
+
+  /// A press on the line at [at] of [of], by [hand].
+  Future<void> pressLine(
+    WidgetTester tester,
+    List<int> at, {
+    FrameId of = cel,
+    PointerDeviceKind hand = PointerDeviceKind.mouse,
+  }) async {
+    final held = of == otherCel ? otherRow : row;
+    final line = find.named(['layers-cel-row-$held-$of', ...at].join('-'));
+    await tester.ensureVisible(line);
+    await frames(tester);
+    await tester.tap(line, kind: hand);
+    await frames(tester);
+  }
+
+  /// A stroke aside goes into the layer [number] of [of] and into none of
+  /// [others].
+  Future<void> drawsInto(
+    WidgetTester tester,
+    int number, {
+    required List<int> others,
+    FrameId of = cel,
+  }) async {
+    expect(
+      sessionOf(tester).pixelEditing.coordinator!.activeFrameKey.pictureId,
+      PictureId.at(of, number),
+      reason: 'the canvas stands where the panel does',
+    );
+    final was = inkOn(tester, number, of: of);
+    final left = [for (final other in others) inkOn(tester, other, of: of)];
+    // Somewhere no stroke of this file was before.
+    drawn += 1;
+    await stroke(
+      tester,
+      Offset(-100 + 40.0 * (drawn % 5), 60 + 20.0 * (drawn ~/ 5)),
+      const Offset(24, 10),
+    );
+    expect(inkOn(tester, number, of: of), greaterThan(was));
+    expect([for (final other in others) inkOn(tester, other, of: of)], left);
+  }
+
+  setUp(() => drawn = 0);
+
+  const across = (from: Offset(-100, 0), run: Offset(200, 0));
+  const down = (from: Offset(0, -100), run: Offset(0, 200));
+
+  /// The app with a stroke across on the cel's first layer and one down on
+  /// its second, which is stood on.
+  Future<EditorSessionManager> open(WidgetTester tester) async {
+    openTestWindow(tester, const Size(1600, 1000));
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: screen,
+        child: MaterialApp(home: HomePage(initialProject: project())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(railGroupButton('rail-L4'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LayersPanel), findsOneWidget, reason: '⛔CONTROL');
+    await tester.tap(
+      inMainCanvas(
+        find.byKey(const ValueKey<String>('canvas-viewport-fit')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await stroke(tester, across.from, across.run);
+    final session = sessionOf(tester)..celLayers.add(row, cel);
+    await frames(tester);
+    await stroke(tester, down.from, down.run);
+    expect(inkOn(tester, 1), greaterThan(0), reason: '⛔CONTROL');
+    expect(inkOn(tester, 2), greaterThan(0), reason: '⛔CONTROL');
+    return session;
+  }
+
+  for (final hand in [
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.touch,
+  ]) {
+    testWidgets('🎯a press on another layer of the same cel is what the next '
+        'stroke goes into, by ${hand.name}', (tester) async {
+      await open(tester);
+      await pressLine(tester, [0], hand: hand);
+      await drawsInto(tester, 1, others: [2]);
+      await pressLine(tester, [1], hand: hand);
+      await drawsInto(tester, 2, others: [1]);
+    });
+  }
+
+  testWidgets('🎯and in a folder, and out of it', (tester) async {
+    final session = await open(tester);
+    session.celLayers.folder(
+      (row: row, cel: cel, at: const [0]),
+      laying: laidPlain,
+    );
+    await frames(tester);
+    await pressLine(tester, [0, 0]);
+    await drawsInto(tester, 1, others: [2]);
+    await pressLine(tester, [1]);
+    await drawsInto(tester, 2, others: [1]);
+  });
+
+  testWidgets('🎯and after another cel, and another cut, was gone to: each '
+      'cel is stood on where it was pressed', (tester) async {
+    final session = await open(tester);
+    await pressLine(tester, [0]);
+
+    session.selectFrameIndex(1);
+    await frames(tester);
+    session.celLayers.add(row, next);
+    await frames(tester);
+    await pressLine(tester, [0], of: next);
+    await drawsInto(tester, 1, others: [2], of: next);
+    await pressLine(tester, [1], of: next);
+    await drawsInto(tester, 2, others: [1], of: next);
+
+    session.selectFrameIndex(0);
+    await frames(tester);
+    await drawsInto(tester, 1, others: [2]);
+    await pressLine(tester, [1]);
+    await drawsInto(tester, 2, others: [1]);
+
+    session.selectCut(otherCut);
+    await frames(tester);
+    session.celLayers.add(otherRow, otherCel);
+    await frames(tester);
+    await pressLine(tester, [0], of: otherCel);
+    await drawsInto(tester, 1, others: [2], of: otherCel);
+
+    session.selectCut(cut);
+    await frames(tester);
+    session.selectFrameIndex(0);
+    await frames(tester);
+    await drawsInto(tester, 2, others: [1]);
+    await pressLine(tester, [0]);
+    await drawsInto(tester, 1, others: [2]);
+  });
+
+  testWidgets('🎯and on a cel the playhead is not on, where every cel is '
+      'listed', (tester) async {
+    final session = await open(tester);
+    session.selectFrameIndex(1);
+    await frames(tester);
+    session.celLayers.add(row, next);
+    await frames(tester);
+    await pickPanelSetting(tester, 'layers', 'layers-view');
+    await pressLine(tester, [0]);
+    await theMoveLands(tester, session);
+    expect(session.currentFrameIndex, 0);
+    await drawsInto(tester, 1, others: [2]);
+    await pressLine(tester, [0], of: next);
+    await theMoveLands(tester, session);
+    await drawsInto(tester, 1, others: [2], of: next);
+    await pressLine(tester, [1], of: next);
+    await drawsInto(tester, 2, others: [1], of: next);
+  });
+
+  testWidgets('🎯the last stroke laid down again on the layer pressed takes '
+      'nothing from the picture', (tester) async {
+    await open(tester);
+    final before = await shown(tester);
+    final (one, two) = (inkedOn(tester, 1), inkedOn(tester, 2));
+    await pressLine(tester, [0]);
+    expect(apart(await shown(tester), before), 0);
+
+    // The stroke down, laid on the layer across now: under itself.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await frames(tester);
+    expect(inkedOn(tester, 2), two);
+    expect(inkedOn(tester, 1), one.union(two), reason: 'both strokes, whole');
+    // Its soft edges lie over their like and are darker for it; nothing is
+    // lighter, as where ink is gone.
+    final after = await shown(tester);
+    expect(
+      [
+        for (final (at, was) in before.indexed)
+          if (after[at] > was + 2) at,
+      ],
+      isEmpty,
+    );
+  });
+
+  testWidgets('🎯a stroke taken back while another layer is stood on leaves '
+      'that one whole, and comes back with it', (tester) async {
+    final made = GpuScreen.debugMade;
+    final session = await open(tester);
+    final two = inkOn(tester, 2);
+    // A step lands once its pictures are read.
+    Future<void> step(void Function() taken, {required int leaves}) async {
+      taken();
+      expect(await settleAsync(tester, () => inkOn(tester, 2) == leaves), true);
+      await frames(tester);
+    }
+
+    final both = await shown(tester);
+    await step(session.undo, leaves: 0);
+    final across = await shown(tester);
+    expect(apart(across, both), greaterThan(0), reason: '⛔CONTROL');
+    await step(session.redo, leaves: two);
+    expect(apart(await shown(tester), both), 0);
+
+    await pressLine(tester, [0]);
+    await step(session.undo, leaves: 0);
+    expect(apart(await shown(tester), across), 0);
+    await pressLine(tester, [0]);
+    await step(session.redo, leaves: two);
+    expect(apart(await shown(tester), both), 0);
+
+    // A step's picture may be on its way still: let go of with the tree.
+    await tester.pumpWidget(const SizedBox());
+    expect(
+      await settleAsync(
+        tester,
+        () => GpuScreen.debugUnfreedSince(made).isEmpty,
+      ),
+      isTrue,
+    );
+  });
+}
