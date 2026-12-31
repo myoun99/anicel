@@ -69,6 +69,11 @@ void main() {
       ('that turns back as it lands', _turnsBack),
       // Told at 58 ms: its first samples catch up with it.
       ('told late', _toldLate),
+      // An axis stands still to the twelfth sample past the landing.
+      (
+        'that turns back slowly',
+        const MadeFinger(from: 240, radius: 70, pace: 6),
+      ),
     ]) {
       testWidgets(
         '$name: opens round, and every sample past its arc is on the line',
@@ -160,8 +165,8 @@ void main() {
 
   testWidgets(
     'the line waits four samples past the landing and one more — eight past '
-    'the first the phone gave, if that was late, and ten where an axis stands '
-    'still — and is then at the finger with every sample',
+    'the first the phone gave, if that was late, and thirteen where an axis '
+    'stands still — and is then at the finger with every sample',
     (tester) async {
       for (final (hand, times, waits) in [
         (_quarter.hand, _quarter.times, 5),
@@ -178,7 +183,7 @@ void main() {
         (
           [for (var at = 0; at <= 30; at += 1) Offset(20 + 5.0 * at, 20)],
           [for (var at = 0; at <= 30; at += 1) _sample(at)],
-          11,
+          14,
         ),
       ]) {
         final landed = _landedAt(times);
@@ -757,7 +762,7 @@ final Duration _landed = _sample(8);
 int _landedAt(List<Duration> times) => times.indexWhere((at) => at >= _landed);
 
 /// The longest the arc is carried on past that.
-final Duration _mostCarried = _sample(10);
+final Duration _mostCarried = _sample(13);
 
 /// A finger that turns back along an axis as it lands: the axis stands still
 /// four samples past the landing, and goes on four later.

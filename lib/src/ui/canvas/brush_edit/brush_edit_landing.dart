@@ -84,9 +84,15 @@ class _Landing {
   /// 31° and 28 to 22 and 33; with this to 18 and 17.
   static const Duration _carries = Duration(milliseconds: 16);
 
-  /// The longest the arc is carried on, ten samples: a hand that goes level
-  /// stands still along the other axis for good.
-  static const Duration _atMost = Duration(milliseconds: 41);
+  /// The longest the arc is carried on, thirteen samples: a hand that goes
+  /// level stands still along the other axis for good.
+  ///
+  /// ↩️Ten till 2026-12-31. 🔬The user's own four of that day, on the phone:
+  /// at the top of the second an axis stood till the twelfth, the arc ended
+  /// two samples short of it, and the line went level into a corner of 28°.
+  /// At thirteen that opening's sharpest bend is 11°; the other three, and
+  /// the two of 2026-12-28, end where they did.
+  static const Duration _atMost = Duration(milliseconds: 54);
 
   /// The most the arc turns either side of its chord. Past it the way on is
   /// not the arc's any more — a turn the hand made while it was carried on —
