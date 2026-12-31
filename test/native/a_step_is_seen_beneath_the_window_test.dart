@@ -825,6 +825,22 @@ void main() {
       await tester.pump();
       expect(asked, [true]);
 
+      // Behind another app it looks no more till it is back.
+      read.addAll(own.surfaces);
+      drawnOn = null;
+      step();
+      expect(drawnOn, isNull, reason: '⛔premise: turned back');
+      asked.clear();
+      void turned(List<AppLifecycleState> states) =>
+          states.forEach(tester.binding.handleAppLifecycleStateChanged);
+      turned([AppLifecycleState.inactive, AppLifecycleState.hidden]);
+      read.clear();
+      await goesOn();
+      expect(asked, isEmpty, reason: 'no look while no frame is drawn');
+      turned([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      await tester.pump();
+      expect(asked, [true]);
+
       // Let go of while it waits, it looks no more.
       read.addAll(own.surfaces);
       step();
