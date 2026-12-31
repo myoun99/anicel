@@ -219,44 +219,50 @@ void main() {
       await expectTheSamePixels(tester);
     });
 
-    testWidgets('one of layers, each in its share of the ink — in every ink '
-        'the face wears, and in its own', (tester) async {
+    group('one of layers, each in its share of the ink', () {
       // Every test glyph is the same square, so the faint one is told by a
       // flat mark over it.
       const layers = [
         (icon: Icons.visibility, ink: 0.4),
         (icon: Icons.volume_up, ink: 0.65),
       ];
-      final own = AppColors.accent.withValues(alpha: 0.5);
-      for (final (color, on) in [(null, false), (null, true), (own, false)]) {
-        await pumpPair(
-          tester,
+      for (final (said, own, on) in [
+        ('at rest', false, false),
+        ('on', false, true),
+        ('in a colour of its own', true, false),
+      ]) {
+        testWidgets(said, (tester) async {
+          final color = own ? AppColors.accent.withValues(alpha: 0.5) : null;
           // The key keeps the app's button from drawing it itself.
-          icon: switch (color) {
-            null => const LayeredGlyph(layers, key: ValueKey('drawn')),
-            final color => IconTheme.merge(
-              data: IconThemeData(color: color),
-              child: const LayeredGlyph(layers, key: ValueKey('drawn')),
-            ),
-          },
-          glyph: RailLayersGlyph(layers, color: color),
-          onPressed: () {},
-          isSelected: on,
-        );
-        await expectTheSamePixels(tester);
+          const drawn = LayeredGlyph(layers, key: ValueKey('drawn'));
+          await pumpPair(
+            tester,
+            icon: color == null
+                ? drawn
+                : IconTheme.merge(
+                    data: IconThemeData(color: color),
+                    child: drawn,
+                  ),
+            glyph: RailLayersGlyph(layers, color: color),
+            onPressed: () {},
+            isSelected: on,
+          );
+          await expectTheSamePixels(tester);
+        });
       }
 
-      await pumpPair(
-        tester,
-        icon: const Icon(Icons.volume_up),
-        glyph: const RailLayersGlyph(layers),
-        onPressed: () {},
-      );
-      expect(
-        await pixels(tester, 'rail'),
-        isNot(await pixels(tester, 'app')),
-        reason: '⛔CONTROL: the shares show',
-      );
+      testWidgets('⛔CONTROL: the shares show', (tester) async {
+        await pumpPair(
+          tester,
+          icon: const Icon(Icons.volume_up),
+          glyph: const RailLayersGlyph(layers),
+          onPressed: () {},
+        );
+        expect(
+          await pixels(tester, 'rail'),
+          isNot(await pixels(tester, 'app')),
+        );
+      });
     });
 
     testWidgets('the app\'s button draws a layered glyph itself, as the rail '
