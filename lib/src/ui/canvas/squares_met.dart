@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Rect;
 
 /// THE SQUARES OF A TARGET'S TEXELS A LINE LIES ON: where a show draws again
 /// for a line over it that moved, and no more — the box round a lasso is most
@@ -30,12 +30,9 @@ final class SquaresMet {
   void meet(Offset from, Offset to, double reach) {
     final (columns, rows) = size;
     final seen = _within(
+      Rect.fromLTRB(-reach, -reach, columns + reach, rows + reach),
       from,
       to,
-      left: -reach,
-      top: -reach,
-      right: columns + reach,
-      bottom: rows + reach,
     );
     if (seen == null) {
       return;
@@ -71,23 +68,16 @@ final class SquaresMet {
     }
   }
 
-  /// The part of the way [from] one place [to] another inside a box — null
+  /// The part of the way [from] one place [to] another inside [box] — null
   /// where none of it is (Liang and Barsky's clip).
-  static (Offset, Offset)? _within(
-    Offset from,
-    Offset to, {
-    required double left,
-    required double top,
-    required double right,
-    required double bottom,
-  }) {
+  static (Offset, Offset)? _within(Rect box, Offset from, Offset to) {
     final way = to - from;
     var (enters, leaves) = (0.0, 1.0);
     for (final (by, room) in [
-      (-way.dx, from.dx - left),
-      (way.dx, right - from.dx),
-      (-way.dy, from.dy - top),
-      (way.dy, bottom - from.dy),
+      (-way.dx, from.dx - box.left),
+      (way.dx, box.right - from.dx),
+      (-way.dy, from.dy - box.top),
+      (way.dy, box.bottom - from.dy),
     ]) {
       if (by == 0) {
         if (room < 0) {

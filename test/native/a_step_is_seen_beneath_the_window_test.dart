@@ -43,7 +43,7 @@ import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/fill_range_mark.dart';
 import 'package:anicel/src/ui/canvas/frame_on_canvas.dart';
-import 'package:anicel/src/ui/canvas/line_in_hand.dart';
+import 'package:anicel/src/ui/canvas/ants_line.dart';
 import 'package:anicel/src/ui/canvas/paper_background.dart'
     show absentPlaneCell, absentPlaneDark, absentPlaneLight;
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';

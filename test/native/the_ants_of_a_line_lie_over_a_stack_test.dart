@@ -23,7 +23,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/canvas/ants_strip.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/canvas_viewport_offset.dart';
-import 'package:anicel/src/ui/canvas/line_in_hand.dart';
+import 'package:anicel/src/ui/canvas/ants_line.dart';
 import 'package:anicel/src/ui/canvas/squares_met.dart';
 import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';

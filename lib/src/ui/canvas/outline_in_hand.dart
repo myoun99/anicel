@@ -5,9 +5,9 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/guide_transform.dart';
 import '../../services/canvas_selection_shape.dart';
+import 'ants_line.dart';
 import 'ants_strip.dart';
 import 'canvas_viewport_offset.dart';
-import 'line_in_hand.dart';
 
 /// A CLOSED OUTLINE UNDER THE HAND, as far as it has come: what the release
 /// lands, cut at the pasteboard's wall by the same law (I-23,
