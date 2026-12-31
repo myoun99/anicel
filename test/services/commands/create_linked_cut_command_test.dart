@@ -12,8 +12,10 @@ import 'package:anicel/src/models/conte/conte_camera_room.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/drawing_guide.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/timesheet_sheet_kind.dart';
@@ -91,6 +93,94 @@ void main() {
       groupsBefore,
     );
     expect(editingSession.activeCutId, source.id);
+  });
+
+  test('🎯a new panel joins the rows linked with the source beside the cels '
+      'they hold: one only such a row shows stays with it', () {
+    CreateLinkedCutCommand bornCovering(String said) => CreateLinkedCutCommand(
+      repository: repository,
+      editingSession: editingSession,
+      sourceCutId: source.id,
+      newCutId: CutId('cut-$said'),
+      newName: said,
+      layerIdMap: {sourceLayer.id: LayerId('row-$said')},
+      newGroupIdBySource: {sourceLayer.id: 'group-under-test'},
+      coveringFrameIdBySource: {sourceLayer.id: FrameId('panel-$said')},
+    );
+    Layer rowOf(String said) => track().cuts
+        .firstWhere((cut) => cut.id == CutId('cut-$said'))
+        .layers
+        .byId(LayerId('row-$said'))!;
+    bornCovering('one').execute();
+    // The source lets go of the panel the other shows.
+    repository.updateLayer(
+      layerId: sourceLayer.id,
+      update: (row) => row.copyWith(frames: const []),
+    );
+    final before = rowOf('one');
+
+    final another = bornCovering('two')..execute();
+
+    expect(
+      [for (final cel in rowOf('one').frames) cel.id.value],
+      ['panel-one', 'panel-two'],
+    );
+    expect(rowOf('one').timeline, before.timeline);
+
+    another.undo();
+    expect(rowOf('one'), before);
+  });
+
+  test('🎯the panels of two rows linked beside each other leave both with the '
+      'undo', () {
+    final beside = sourceLayer.copyWith(id: const LayerId('beside'));
+    LayerLinkMember member(LayerId row) => LayerLinkMember(
+      trackId: track().id,
+      cutId: source.id,
+      layerId: row,
+    );
+    repository.setCutLayers(
+      cutId: source.id,
+      layers: [sourceLayer, beside, ...source.layers.skip(1)],
+    );
+    repository.updateProject(
+      (project) => project.copyWith(
+        linkRegistry: LayerLinkRegistry(
+          groups: [
+            LayerLinkGroup(
+              id: 'pair',
+              members: [member(sourceLayer.id), member(beside.id)],
+            ),
+          ],
+        ),
+      ),
+    );
+    List<Layer> rows() => track().cuts.first.layers.take(2).toList();
+    final before = rows();
+    const panels = [FrameId('panel'), FrameId('panel beside')];
+
+    final create = CreateLinkedCutCommand(
+      repository: repository,
+      editingSession: editingSession,
+      sourceCutId: source.id,
+      newCutId: newCutId,
+      newName: 'Linked',
+      layerIdMap: {
+        sourceLayer.id: linkedLayerId,
+        beside.id: const LayerId('linked-beside'),
+      },
+      newGroupIdBySource: const {},
+      coveringFrameIdBySource: {
+        sourceLayer.id: panels.first,
+        beside.id: panels.last,
+      },
+    )..execute();
+
+    for (final row in rows()) {
+      expect([for (final cel in row.frames) cel.id], containsAll(panels));
+    }
+    create.undo();
+    expect(rows(), before);
   });
 
   test('undo before execute is refused', () {
