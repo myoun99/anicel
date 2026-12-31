@@ -124,7 +124,7 @@ void main() {
         'conte on the row synced on it, and its undo none', () {
       final (:s, :cuts) = threeCuts();
       s.selectCut(cuts[from]);
-      final was = [for (final id in cuts.take(2)) cutOf(s, id).layers];
+      final was = [for (final id in cuts) cutOf(s, id).layers];
 
       carry(s, from: cuts[from], at: from == 0 ? 4 : 2, to: cuts[to]);
 
@@ -149,7 +149,7 @@ void main() {
         }
       }
       s.historyManager.undo();
-      expect([for (final id in cuts.take(2)) cutOf(s, id).layers], was);
+      expect([for (final id in cuts) cutOf(s, id).layers], was);
     });
   }
 }

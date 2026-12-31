@@ -82,6 +82,24 @@ void main() {
     expect(row(s, rider), synced);
   });
 
+  test('🎯…and gives back all a turn to free took: the cel kept for a block '
+      'its base shows no more, back with the block (F-276)', () {
+    final s = session();
+    final (:base, :riders) = ridden(s, [AttachedMode.synced]);
+    s.selectLayer(base);
+    s.selectFrameIndex(3);
+    s.createDrawingAtCurrentFrame();
+    s.cells.deleteCellAtCurrentFrame();
+    final synced = row(s, riders.single);
+    expect(synced.baseFrameLinks, hasLength(2), reason: '⛔premise');
+
+    press(s, riders.single);
+    expect(row(s, riders.single).baseFrameLinks, isEmpty);
+
+    s.undo();
+    expect(row(s, riders.single), synced);
+  });
+
   test('🎯a free row of blocks its base has not stays free, and says why', () {
     final s = session();
     final rider = ridden(s, [AttachedMode.free]).riders.single;

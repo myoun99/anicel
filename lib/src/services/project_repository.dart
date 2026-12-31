@@ -92,11 +92,13 @@ typedef _Settled = ({
 /// write's undo must take back: the rows it gave the cuts, the heads it
 /// put on rows that joined a conte, and the links its passes gave the
 /// synced attach rows — and the rows it let go of, for the undo to bring
-/// back as they were.
+/// back as they were. And the links it left them without ([mirrorsTaken]):
+/// the ones that undo may give.
 typedef ConteWriteMade = ({
   Set<LayerId> fills,
   List<ConteHeadPut> heads,
   List<AttachedMirrorGiven> mirrors,
+  List<AttachedMirrorGiven> mirrorsTaken,
   List<ConteRowsForgotten> forgotten,
 });
 
@@ -226,6 +228,7 @@ class ProjectRepository {
         fills: const {},
         heads: const [],
         mirrors: const [],
+        mirrorsTaken: const [],
         forgotten: const [],
       );
     }
@@ -258,6 +261,7 @@ class ProjectRepository {
           ? const []
           : conteHeadsPut(before, written, laid),
       mirrors: attachedMirrorsGiven(before, laid),
+      mirrorsTaken: attachedMirrorsGiven(laid, before),
       forgotten: conteRowsForgotten(before, laid),
     );
   }
