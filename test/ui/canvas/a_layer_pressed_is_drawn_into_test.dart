@@ -11,6 +11,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
@@ -18,6 +19,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
+import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -25,6 +27,7 @@ import 'package:anicel/src/ui/panels/layers_panel.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_move_lands.dart';
+import '../../helpers/a_plugin_that_shifts.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/panel_finders.dart';
 import '../../helpers/panel_sill.dart';
@@ -55,7 +58,12 @@ void main() {
   const otherCel = FrameId('lp-other-cel');
   const screen = GlobalObjectKey('lp-screen');
 
-  Cut cutOf(CutId id, LayerId row, List<FrameId> cels) => Cut(
+  Cut cutOf(
+    CutId id,
+    LayerId row,
+    List<FrameId> cels, {
+    List<LayerEffect> effects = const [],
+  }) => Cut(
     id: id,
     name: '$id',
     duration: defaultCutDuration,
@@ -64,6 +72,7 @@ void main() {
       Layer(
         id: row,
         name: 'A',
+        effects: effects,
         frames: [
           for (final (at, cel) in cels.indexed)
             Frame(id: cel, name: '${at + 1}', duration: 1),
@@ -76,7 +85,7 @@ void main() {
     ],
   );
 
-  Project project() => Project(
+  Project project(List<LayerEffect> effects) => Project(
     id: const ProjectId('lp-project'),
     name: 'Layers',
     createdAt: DateTime.utc(2026),
@@ -85,7 +94,7 @@ void main() {
         id: const TrackId('lp-track'),
         name: 'Video Track',
         cuts: [
-          cutOf(cut, row, const [cel, next]),
+          cutOf(cut, row, const [cel, next], effects: effects),
           cutOf(otherCut, otherRow, const [otherCel]),
         ],
       ),
@@ -129,7 +138,12 @@ void main() {
     }
   }
 
-  Future<void> stroke(WidgetTester tester, Offset from, Offset run) async {
+  /// A stroke as far as where the pen would lift, the pen down yet.
+  Future<TestGesture> strokeDown(
+    WidgetTester tester,
+    Offset from,
+    Offset run,
+  ) async {
     final gesture = await tester.startGesture(
       visibleCanvasPoint(tester, offset: from),
       kind: PointerDeviceKind.stylus,
@@ -139,7 +153,12 @@ void main() {
       await gesture.moveBy(run / 4);
       await tester.pump();
     }
-    await gesture.up();
+    return gesture;
+  }
+
+  Future<void> stroke(WidgetTester tester, Offset from, Offset run) async {
+    final pen = await strokeDown(tester, from, run);
+    await pen.up();
     await frames(tester);
   }
 
@@ -213,14 +232,22 @@ void main() {
   const across = (from: Offset(-100, 0), run: Offset(200, 0));
   const down = (from: Offset(0, -100), run: Offset(0, 200));
 
-  /// The app with a stroke across on the cel's first layer and one down on
-  /// its second, which is stood on.
-  Future<EditorSessionManager> open(WidgetTester tester) async {
+  /// The app on the cel, its row under [effects], the layer panel up.
+  Future<void> openOn(
+    WidgetTester tester, {
+    List<LayerEffect> effects = const [],
+    InstalledFxPlugins? plugins,
+  }) async {
     openTestWindow(tester, const Size(1600, 1000));
     await tester.pumpWidget(
       RepaintBoundary(
         key: screen,
-        child: MaterialApp(home: HomePage(initialProject: project())),
+        child: MaterialApp(
+          home: HomePage(
+            initialProject: project(effects),
+            fxPlugins: plugins,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -233,6 +260,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  /// The app with a stroke across on the cel's first layer and one down on
+  /// its second, which is stood on.
+  Future<EditorSessionManager> open(WidgetTester tester) async {
+    await openOn(tester);
     await stroke(tester, across.from, across.run);
     final session = sessionOf(tester)..celLayers.add(row, cel);
     await frames(tester);
@@ -240,6 +273,56 @@ void main() {
     expect(inkOn(tester, 1), greaterThan(0), reason: '⛔CONTROL');
     expect(inkOn(tester, 2), greaterThan(0), reason: '⛔CONTROL');
     return session;
+  }
+
+  // 🗣️The canvas handed its pen's painter to a row it was not of, and every
+  // test of a row under a chain called the painter by hand: what the app
+  // names it was asked by none (관제 2026-12-31).
+  for (final (:under, :effects) in [
+    (under: 'nothing', effects: const <LayerEffect>[]),
+    (
+      under: 'a lens blur',
+      effects: [
+        LayerEffect.defaults(
+          id: const EffectId('lens'),
+          kind: EffectKind.cameraLensBlur,
+        ).withParameter('blurRadius', EffectParameter(value: 6)),
+      ],
+    ),
+    (under: 'a plugin', effects: [shiftingFxPluginLayerEffect()]),
+  ]) {
+    for (final layers in [1, 2]) {
+      testWidgets('🎯a stroke shows before the pen lifts and stays as it '
+          'lands: a row under $under, layers in its cel: $layers', (
+        tester,
+      ) async {
+        await openOn(
+          tester,
+          effects: effects,
+          plugins: await installedShiftingFxPlugin(tester),
+        );
+        if (layers == 2) {
+          sessionOf(tester).celLayers.add(row, cel);
+          await frames(tester);
+          await pressLine(tester, [0]);
+        }
+        expect(
+          theCanvasRowRunsAPlugin(tester),
+          under == 'a plugin',
+          reason: '⛔CONTROL',
+        );
+        final before = await shown(tester);
+
+        final pen = await strokeDown(tester, across.from, across.run);
+        final down = await shown(tester);
+        expect(apart(before, down), greaterThan(100));
+
+        await pen.up();
+        await frames(tester);
+        expect(apart(down, await shown(tester)), 0);
+        expect(inkOn(tester, 1), greaterThan(0));
+      });
+    }
   }
 
   for (final hand in [
@@ -254,6 +337,37 @@ void main() {
       await drawsInto(tester, 1, others: [2]);
       await pressLine(tester, [1], hand: hand);
       await drawsInto(tester, 2, others: [1]);
+    });
+  }
+
+  for (final whole in [false, true]) {
+    testWidgets('🎯a pen right behind the press, no frame between, goes into '
+        'the layer pressed${whole ? ', up again before one' : ''}', (
+      tester,
+    ) async {
+      await open(tester);
+      for (final (number, at, other) in [(1, 0, 2), (2, 1, 1)]) {
+        final was = inkOn(tester, number);
+        final left = inkedOn(tester, other);
+        await tester.tap(
+          find.named('layers-cel-row-$row-$cel-$at'),
+          kind: PointerDeviceKind.mouse,
+        );
+        final pen = await tester.startGesture(
+          visibleCanvasPoint(tester, offset: Offset(-60 + 40.0 * at, 60)),
+          kind: PointerDeviceKind.stylus,
+        );
+        for (var step = 0; step < 4; step += 1) {
+          await pen.moveBy(const Offset(6, 4));
+          if (!whole) {
+            await tester.pump();
+          }
+        }
+        await pen.up();
+        await frames(tester);
+        expect(inkOn(tester, number), greaterThan(was), reason: '$number');
+        expect(inkedOn(tester, other), left, reason: 'not $other');
+      }
     });
   }
 
