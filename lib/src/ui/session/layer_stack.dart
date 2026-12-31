@@ -353,10 +353,7 @@ class LayerStack {
         cutId: now.id,
         order: plan.order,
         folderIds: plan.folderIds,
-        movedIds: {
-          for (final layer in listed.sublist(run!.start, run.endExclusive))
-            layer.id,
-        },
+        movedIds: plan.movedIds,
         attach: plan.attach,
         description: 'Add folder',
       );

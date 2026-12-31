@@ -249,7 +249,7 @@ class FoldersAndAttachments {
         cutId: cut.id,
         order: plan.order,
         folderIds: plan.folderIds,
-        movedIds: {id},
+        movedIds: plan.movedIds,
         attach: attach,
         description: 'Detach layer',
       );

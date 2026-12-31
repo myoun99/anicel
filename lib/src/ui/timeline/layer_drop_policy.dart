@@ -50,6 +50,7 @@ import 'timeline_section_policy.dart';
 class LayerDropPlan {
   const LayerDropPlan({
     required this.order,
+    required this.movedIds,
     required this.folderIds,
     required this.joinedFolderId,
     this.attach = const LayerAttachDrop(),
@@ -57,6 +58,15 @@ class LayerDropPlan {
 
   /// The cut's layers, bottom → top, after the move.
   final List<LayerId> order;
+
+  /// The rows that travelled — the whole run, whatever else of the stack
+  /// flowed around it: what the move is restated by in a linked cut
+  /// (`mirroredPlacementAfterMove`).
+  ///
+  /// ↩️Whoever landed a plan worked the run out again. A drag did it without
+  /// the selection it carried: of rows dragged together, the held one alone
+  /// moved in the linked cuts.
+  final Set<LayerId> movedIds;
 
   /// The moved rows whose parent changes, to the folder they land in (null
   /// = out of every folder). Empty when the drop only re-orders.
@@ -669,6 +679,7 @@ LayerDropPlan? resolveLayerDrop({
   if (folderStructureProblem(placed) != null) return null;
   return LayerDropPlan(
     order: [for (final layer in placed) layer.id],
+    movedIds: lift.carriedIds,
     folderIds: folderIds,
     joinedFolderId: joinedFolderId,
     attach: attach,
