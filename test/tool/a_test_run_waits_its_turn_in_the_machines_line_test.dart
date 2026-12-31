@@ -628,7 +628,11 @@ void main() {
         here.map((path) => path.replaceAll(r'\', '/')),
         contains('test/tool/a_test_run_waits_its_turn_in_the_machines_line_test.dart'),
       );
-      expect(here.where((path) => !path.endsWith('_test.dart')), isEmpty);
+      // Helpers and tests in one folder.
+      expect(File('test/helpers/temp_dir.dart').existsSync(), isTrue);
+      final beside = testFilesIn('test/helpers')!;
+      expect(beside, isNotEmpty);
+      expect(beside.where((path) => !path.endsWith('_test.dart')), isEmpty);
     });
 
     test('a flutter test says the work of the files it names, by this '
@@ -636,7 +640,7 @@ void main() {
       final known = {'test/a_test.dart': 3000, 'test/b_test.dart': 7000};
       expect(
         workAsked(
-          ['flutter', 'test', 'test/a_test.dart', r'test\b_test.dart'],
+          ['flutter', 'test', './test/a_test.dart', r'test\b_test.dart'],
           known,
         ),
         10,
