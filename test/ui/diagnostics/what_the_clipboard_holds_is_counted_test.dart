@@ -199,13 +199,14 @@ void main() {
   test('⛔handwriting is no picture for the other programs — a block with '
       'nothing drawn on it has none', () {
     writeUnderTheBlock();
-    session.renderCaches.brushFrameStore.storeBakedSurface(
-      drawn,
-      BitmapSurface(
-        canvasSize: picture.canvasSize,
-        tileSize: picture.tileSize,
-      ),
+    final wiped = BitmapSurface(
+      canvasSize: picture.canvasSize,
+      tileSize: picture.tileSize,
     );
+    // Both, as an edit that wipes a cel lands.
+    session.renderCaches.brushFrameStore
+      ..storeRebuiltDisplayCache(key: drawn, previewSurface: wiped)
+      ..storeBakedSurface(drawn, wiped);
     copyTheBlock();
 
     expect(session.appClipboard.heldPictures, isNotEmpty);

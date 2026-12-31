@@ -4961,9 +4961,12 @@ class BrushFrameStore {
   /// [key] holding nothing, what was laid on it let go of — at a revision
   /// of its own where it is at one. ⛔None is made for it: a cel whose
   /// picture went home left no state, and one made here said the store
-  /// knew a cel no step had asked it for.
+  /// knew a cel no step had asked it for. And one that holds nothing is not
+  /// marked unsaved: a cel that keeps no picture was copied nothing.
   void _emptied(BrushFrameKey key) {
-    _removeBaked(key);
+    if (_bakedSurfaces.containsKey(key) || _kept(key) != null) {
+      _removeBaked(key);
+    }
     _sayNotAsSaved(key, false);
     if (_frames.containsKey(key)) {
       _update(key, _markCacheDirty);
