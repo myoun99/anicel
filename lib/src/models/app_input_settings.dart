@@ -273,10 +273,13 @@ class AppInputSettings {
   /// `AppInputSettings()`.
   ///
   /// The corpus was written, too, while the drawing tools wore the tip's
-  /// outline and nothing else (I-54 came later), so it starts from that.
+  /// outline and nothing else (I-54 came later), so it starts from that —
+  /// and while a line went straight from a point to the next (F-749 came
+  /// later): what it asks is where a line's dabs stand between two points.
   static const AppInputSettings testCorpusBaseline = AppInputSettings(
     touchDragOneFinger: CanvasTouchDragAction.draw,
     drawingCursor: DrawingCursor.brush,
+    curvesFastStrokes: false,
   );
 
   /// The canvas mapping for the RIGHT-CLICK bit (PEN-7a): pen side/

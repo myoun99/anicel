@@ -74,6 +74,18 @@ void main() {
     );
   });
 
+  test('at a corner that is kept it goes to it, and begins anew there', () {
+    final curve = StrokeCurve(start: at(0, 0))
+      ..to(at(40, 0))
+      ..to(at(80, 0));
+    expect(curve.turns(), [at(80, 0)]);
+    expect(curve.finish(), isEmpty, reason: 'it stands on the corner');
+    final on = curve.to(at(80, 40));
+    expect(placesOf(on.stays), [(80, 20)]);
+    expect(on.ahead, at(80, 40));
+    expect(curve.points, [at(0, 0), at(40, 0), at(80, 0), at(80, 40)]);
+  });
+
   test('a pen that never moved lays nothing more at the lift', () {
     final curve = StrokeCurve(start: at(5, 5))..to(at(5, 5, pressure: 1));
     expect(curve.finish(), isEmpty);
