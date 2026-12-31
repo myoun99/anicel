@@ -759,7 +759,6 @@ final class _Standing {
   /// What the canvas's picture holds now: its own where it shows what no
   /// cel stores, else the frame's.
   late final Uint8List Function() picture;
-  late final EngineFramePicture Function() shown;
 
   /// What the frame's own key answers with, if anything: what every other
   /// screen of the frame shows — a play, a shot, the frame come back to.
