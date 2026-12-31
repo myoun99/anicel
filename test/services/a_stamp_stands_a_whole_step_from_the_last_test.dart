@@ -162,7 +162,7 @@ void main() {
       'second tip\'s too, and no other\'s', () {
     final held = BrushShape(
       leastGap: 1,
-      dualMask: BrushTipMask(size: 1, alpha: Uint8List.fromList([255])),
+      dualMask: BrushTipMask(id: 'one', size: 1, alpha: Uint8List.fromList([255])),
     );
     for (final (shape, size, gap) in [
       (held, 5.0, 1.0),
