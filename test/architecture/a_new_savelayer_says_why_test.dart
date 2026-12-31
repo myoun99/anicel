@@ -18,6 +18,11 @@ import '../helpers/source_ledger.dart';
 /// What each `saveLayer` of a file is for, in the order they stand in it. One
 /// that goes takes its line with it.
 const _whys = <String, List<String>>{
+  'lib/src/ui/camera/under_the_cameras_dim.dart': [
+    'the lines a painter draws past the camera\'s frame are darkened in '
+        'their own colours: black over them would lie on the canvas between '
+        'them as well, which is dimmed already',
+  ],
   'lib/src/ui/canvas/flip_hud_overlay.dart': [
     'the column is drawn whole, then both its ends are eaten away by a '
         'gradient: over the canvas itself the gradient would eat the artwork',
