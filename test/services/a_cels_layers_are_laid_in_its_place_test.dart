@@ -192,6 +192,105 @@ void main() {
     }
   });
 
+  group('🎯a cel of which one layer shows, and as it was drawn, is laid as '
+      'the one of a plain cel is: no picture is made of it first', () {
+    final alone = [
+      of([layer(2)]),
+      of([layer(1, shown: false), layer(2)]),
+      of([
+        CelFolder(nodes: [layer(2)]),
+        layer(4, shown: false),
+      ]),
+    ];
+
+    test('by a row of any look, where the row lies', () {
+      for (final (opacity, blend, effects) in [
+        (0.5, normal, <LayerEffect>[]),
+        (1.0, multiply, <LayerEffect>[]),
+        (0.7, normal, [blur]),
+      ]) {
+        Cut row(CelLayers? layers) => cut(
+          layers,
+          opacity: opacity,
+          blend: blend,
+          effects: effects,
+          moved: moved,
+        );
+        CutFrameCompositeEntry entryOf(CelLayers? layers) =>
+            switch (nodesOf(row(layers)).single) {
+              _Leaf(:final CutFrameCompositeEntry payload) => payload,
+              CompositeBackdropBlend(
+                source: _Leaf(:final CutFrameCompositeEntry payload),
+              ) =>
+                payload,
+              final other => throw StateError('a picture first: $other'),
+            };
+        final plain = entryOf(null);
+        for (final layers in alone) {
+          final entry = entryOf(layers);
+          expect(entry.celLayer, 2);
+          expect(
+            (entry.opacity, entry.blendMode, entry.placement),
+            (plain.opacity, plain.blendMode, plain.placement),
+          );
+          expect(entry.effects, plain.effects);
+        }
+      }
+    });
+
+    test('and an onion ghost of it, in its tint', () {
+      for (final layers in alone) {
+        final nodes = resolveCutFrameCompositeTree(
+          cut: cut(layers),
+          frameIndex: 0,
+          ghostsOf: (row) => [
+            CutFrameCompositeGhost(
+              layer: row,
+              frameId: const FrameId('f'),
+              frameIndex: 1,
+              opacity: 0.4,
+              tint: 0xFF112233,
+            ),
+          ],
+        );
+        final ghost =
+            (nodes.first as _Leaf).payload as CutFrameCompositeGhost;
+        expect(
+          (ghost.celLayer, ghost.opacity, ghost.tint),
+          (2, 0.4, 0xFF112233),
+        );
+      }
+    });
+
+    test('nor is one made of it by a folder of its own that lays it as it '
+        'is; by one of any look it is', () {
+      CelFolder folder(CelLaying laying, CelLayer inIt) =>
+          CelFolder(laying: laying, nodes: [inIt]);
+      final half = of([folder(laidPlain, layer(2, opacity: 0.5))]);
+      expect(laid(nodesOf(cut(half))), [(2, 0.5, normal)]);
+      for (final looked in [
+        folder(laidPlain, layer(2, blend: multiply)),
+        folder(layer(1, opacity: 0.5).laying, layer(2)),
+        folder(layer(1, blend: multiply).laying, layer(2)),
+      ]) {
+        final (group, _) = onePicture(nodesOf(cut(of([looked]))));
+        expect(group.children, hasLength(1));
+      }
+    });
+
+    test('but not one laid in the cel by a look of its own, nor one of a '
+        'cel laid by one', () {
+      for (final layers in [
+        of([layer(2, opacity: 0.5)]),
+        of([layer(2, blend: multiply)]),
+        of([layer(2)], opacity: 0.5),
+      ]) {
+        final (group, _) = onePicture(nodesOf(cut(layers, opacity: 0.5)));
+        expect(group.opacity, 0.5);
+      }
+    });
+  });
+
   group('laid by a row with no look of its own, they stand in its place', () {
     test('the lowest first, each as it is laid itself', () {
       final nodes = nodesOf(

@@ -2256,6 +2256,7 @@ CelLaid<CutFrameCompositeRow>? _celLaid(
         celLayer: number,
         frameIndex: frameIndex,
         opacity: paint.opacity,
+        tint: paint.tint,
         blendMode: paint.blendMode,
         effects: paint.effects,
       ),

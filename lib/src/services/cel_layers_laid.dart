@@ -70,15 +70,32 @@ final class CelLaid<P> {
   /// ⛔Not a folder's group, whose chain spreads in the canvas's pixels: on
   /// a row its transform scales, a blur would then change from a block of
   /// one layer to the next of two.
+  ///
+  /// Where one alone shows, and as it was drawn, that one is the picture:
+  /// laid with [paint] itself, as the layer of a cel of one is — whatever
+  /// else the cel holds shut, and whatever its layers are called. ↩️It was
+  /// made one picture of itself first, a pass more for the same pixels.
   CompositeNode<P> asOne(RowPaint paint, LayerPlacement? placement) =>
-      CompositeGroup<P>(
-        children: at(placement),
-        opacity: paint.opacity,
-        blendMode: paint.blendMode,
-        effects: paint.effects,
-        tint: paint.tint,
-        placement: placement,
-      );
+      switch (_aloneAsDrawn) {
+        final number? => CompositeLeaf<P>(layerOf(number, paint, placement)),
+        null => CompositeGroup<P>(
+          children: at(placement),
+          opacity: paint.opacity,
+          blendMode: paint.blendMode,
+          effects: paint.effects,
+          tint: paint.tint,
+          placement: placement,
+        ),
+      };
+
+  /// The number of the one layer that shows, where nothing it is laid by in
+  /// the cel changes what was drawn.
+  int? get _aloneAsDrawn => switch (_aloneOf(layers).at(null)) {
+    [CompositeLeaf(payload: (:final number, :final paint))]
+        when paintsEachAlike(paint) =>
+      number,
+    _ => null,
+  };
 
   /// [nodes], each by itself or cut by what it clips to: the nearest one
   /// below in its list that clips to nothing — nowhere where there is none,
@@ -146,15 +163,18 @@ final class CelLaid<P> {
       laying.isVisible && laying.opacity > 0;
 
   /// [laid] as what holds them lays them by [laying]: in its place where it
-  /// [passes] them through and has no strength or colour of its own, one
-  /// picture otherwise.
+  /// [passes] them through — or they are one picture as it is — and has no
+  /// strength or colour of its own, one picture otherwise.
   List<CompositeNode<P>> _together(
     List<CompositeNode<P>> laid,
     CelLaying laying, {
     required bool passes,
   }) {
     final color = _inItsColor(laying);
-    if (laid.isEmpty || passes && laying.opacity >= 1 && color.isEmpty) {
+    if (laid.isEmpty ||
+        (passes || _isOneIn(laying, laid)) &&
+            laying.opacity >= 1 &&
+            color.isEmpty) {
       return laid;
     }
     return [
@@ -168,6 +188,16 @@ final class CelLaid<P> {
       ),
     ];
   }
+
+  /// Whether [laid] is one layer's picture, which one more made of it in
+  /// [laying]'s blend would show as it is: neither reads what lies below.
+  bool _isOneIn(CelLaying laying, List<CompositeNode<P>> laid) =>
+      laying.blendMode == LayerBlendMode.normal &&
+      switch (laid) {
+        [CompositeLeaf(:final payload)] =>
+          blendOf(payload) == LayerBlendMode.normal,
+        _ => false,
+      };
 
   /// The colour what is laid by [laying] shows in, as the chain a row's is
   /// ([layerColorStep]) — a folder's and the cel's over what they hold made
