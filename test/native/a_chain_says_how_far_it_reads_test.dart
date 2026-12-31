@@ -260,6 +260,21 @@ void main() {
           'choke2': -1.0,
           'iterations': 12.0,
         },
+        // Drawn in by so much and let go by as much, or by all but a pixel.
+        {
+          'geometricSoftness1': 5.0,
+          'choke1': 3.5,
+          'geometricSoftness2': 5.0,
+          'choke2': -3.5,
+          'iterations': 12.0,
+        },
+        {
+          'geometricSoftness1': 11.0,
+          'choke1': 5.0,
+          'geometricSoftness2': 9.0,
+          'choke2': -4.0,
+          'iterations': 8.0,
+        },
       ]) {
         final effect = sampled(EffectKind.matteChoker, lanes);
         final made = laid(alone, effect, round);

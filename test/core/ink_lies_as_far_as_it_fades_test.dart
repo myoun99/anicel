@@ -24,8 +24,9 @@ void main() {
   ({InkFade said, Float64List made}) through(
     List<_Step> steps, {
     required int times,
+    Rect within = ink,
   }) {
-    var said = const InkFade.within(ink);
+    var said = InkFade.within(within);
     var made = edge();
     for (var round = 0; round < times; round += 1) {
       for (final step in steps) {
@@ -76,6 +77,57 @@ void main() {
     ], times: 10);
     expect(lit(made), 70);
     expect(said.any.right, inInclusiveRange(70, 90));
+  });
+
+  /// As wide as the edge is long, for no other side to come near.
+  const wide = Rect.fromLTRB(-1000, -1000, 0, 0);
+
+  test('🎯what it shrinks by it lies farther in by, all of it, and what is '
+      'grown after goes on from there', () {
+    // Each cut may leave a pixel more, by what is said.
+    for (final (steps, times, ends, more) in const [
+      ([_Shrink(7), _Blur(9), _Cut(0.5)], 10, -70, 10),
+      ([_Shrink(40), _Blur(12), _Cut(0.5), _Grow(20)], 20, -400, 20),
+      ([_Shrink(300)], 1, -300, 0),
+    ]) {
+      final (:said, :made) = through(steps, times: times, within: wide);
+      expect(lit(made), ends, reason: '$steps');
+      expect(
+        said.any.right,
+        inInclusiveRange(ends, ends + more),
+        reason: '$steps',
+      );
+    }
+    // And what fades goes in as it is: three blurs of a sigma of 10 are one
+    // of 17.3, five of which are 87 pixels.
+    final (:said, :made) = through(
+      const [_Blur(30), _Shrink(25)],
+      times: 3,
+      within: wide,
+    );
+    expect(said.any.right, inInclusiveRange(lit(made), 88 - 75));
+    expect(lit(made), greaterThan(-15), reason: '⛔premise: it fades');
+  });
+
+  test('shrunk by more than there is of it, it lies at its middle, and grows '
+      'from there', () {
+    final gone = const InkFade.within(ink).shrunk((30, 19));
+    expect(gone.any, const Rect.fromLTRB(-20, -15, -20, -15));
+    expect(
+      gone.grown((5, 5)).any,
+      const Rect.fromLTRB(-25, -20, -15, -10),
+    );
+    expect(
+      through(const [
+        _Shrink(40),
+        _Blur(37),
+        _Cut(0.5),
+        _Grow(20),
+        _Blur(37),
+        _Cut(0.5),
+      ], times: 100).said.any.right,
+      lessThan(20),
+    );
   });
 
   test('a cut at any level leaves none past what it says', () {
@@ -189,6 +241,22 @@ final class _Grow extends _Step {
   @override
   Float64List laid(Float64List of) => Float64List.fromList([
     for (var place = 0; place < _long; place += 1) of[math.max(0, place - by)],
+  ]);
+}
+
+/// All of it [by] pixels less far.
+final class _Shrink extends _Step {
+  const _Shrink(this.by);
+
+  final int by;
+
+  @override
+  InkFade told(InkFade ink) => ink.shrunk((by, by));
+
+  @override
+  Float64List laid(Float64List of) => Float64List.fromList([
+    for (var place = 0; place < _long; place += 1)
+      of[math.min(_long - 1, place + by)],
   ]);
 }
 

@@ -11,11 +11,12 @@ import 'alike_maths.dart';
 /// all of them, and what is cut back after lies where the cut leaves it.
 ///
 /// 📐Gaussians one after another are one, whose variance is all of theirs.
-/// And none of what is counted here — a blur, a growing by so many pixels, a
-/// cut by a level — makes more of a picture that is less everywhere, so of
-/// one that ends at an edge it makes no more, past that, than of the edge by
-/// itself: what the threshold dynamics of Merriman, Bence and Osher
-/// ("Diffusion generated motion by mean curvature", 1992) stand on too.
+/// And none of what is counted here — a blur, a growing or a shrinking by so
+/// many pixels, a cut by a level — makes more of a picture that is less
+/// everywhere, so of one that ends at an edge it makes no more, past that,
+/// than of the edge by itself: what the threshold dynamics of Merriman, Bence
+/// and Osher ("Diffusion generated motion by mean curvature", 1992) stand on
+/// too.
 ///
 /// ↩️A blur's reach was added to the last's each time, cut back or not, till
 /// 2026-12-30 (card a-matte-choker-of-many-rounds-holds-gigabytes): a hundred
@@ -57,6 +58,17 @@ final class InkFade {
   InkFade grown((int, int) by) =>
       InkFade._(_wider(_whole, by), _wider(any, by), _variance);
 
+  /// It shrunk by so many pixels, across and down: an edge as many farther
+  /// in, and what it fades by with it.
+  ///
+  /// ↩️It was said to lie as before (till 2026-12-31, card a-choker-that-
+  /// truly-widens-passes-the-engines-thirty-seconds): of a Matte Choker that
+  /// draws in by 40 and lets go by 20 only the 20 were counted, so a hundred
+  /// rounds of it, which leave nothing, ran over 2,000 pixels more each way,
+  /// and past the time the engine gives a picture.
+  InkFade shrunk((int, int) by) =>
+      InkFade._(_narrower(_whole, by), _narrower(any, by), _variance);
+
   /// It with nothing left of what is no more opaque than [level], whatever
   /// becomes of the rest.
   InkFade cut(double level) => InkFade.within(
@@ -77,6 +89,19 @@ final class InkFade {
     of.right + by.$1,
     of.bottom + by.$2,
   );
+
+  /// ⛔Never past its middle: what is told of each side holds of any farther
+  /// out, and one past the other is no place.
+  static Rect _narrower(Rect of, (int, int) by) {
+    final across = math.min(by.$1, of.width ~/ 2).toDouble();
+    final down = math.min(by.$2, of.height ~/ 2).toDouble();
+    return Rect.fromLTRB(
+      of.left + across,
+      of.top + down,
+      of.right - across,
+      of.bottom - down,
+    );
+  }
 
   /// How many sigmas past an edge a Gaussian of it is down to [level]: none
   /// from a half on.

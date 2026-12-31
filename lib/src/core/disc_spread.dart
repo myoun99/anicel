@@ -52,6 +52,13 @@ List<List<DiscPlace>> discsOf(double radius) {
   return discs;
 }
 
+/// How far a picture goes under [disc] at the least, level and upright: as
+/// far as those lie that every part of it takes in.
+int surelyBy(List<DiscPlace> disc) => disc
+    .take(disc.indexWhere((place) => place.part > 0) + 1)
+    .map((place) => place.across)
+    .reduce(math.max);
+
 /// Every pixel within [radius] and one more, each with what lies between it
 /// and the next farther out of that one: the mean of the discs of every
 /// radius there.

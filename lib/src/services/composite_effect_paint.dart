@@ -2722,7 +2722,7 @@ final class PaintedRound extends PaintedEffect {
   @override
   InkFade? inkOf(InkFade handed) => switch (law.grows) {
     true => handed.grown((law.right, law.down)),
-    false => handed,
+    false => handed.shrunk((law.surely, law.surely)),
     null => null,
   };
 }

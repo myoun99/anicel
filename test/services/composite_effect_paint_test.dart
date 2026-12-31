@@ -8,6 +8,7 @@ import 'package:anicel/src/core/channel_shift.dart' show ChannelSource;
 import 'package:anicel/src/core/cloud_noise.dart' show CloudNoise;
 import 'package:anicel/src/core/color_change.dart';
 import 'package:anicel/src/core/color_matrix.dart';
+import 'package:anicel/src/core/ink_fade.dart';
 import 'package:anicel/src/core/light_table.dart';
 import 'package:anicel/src/core/moved_about.dart';
 import 'package:anicel/src/core/picture_by_rows.dart';
@@ -2744,6 +2745,29 @@ void main() {
       expect(
         runs([choked(const {'choke1': -20, 'iterations': 20})]),
         inInclusiveRange(420, 520),
+      );
+    });
+
+    test('🎯a hundred rounds that draw in more than they let go, by no more '
+        'than one does', () {
+      const rounds = {
+        'geometricSoftness1': 37.0,
+        'choke1': 40.0,
+        'geometricSoftness2': 37.0,
+        'choke2': -20.0,
+      };
+      final once = runs([choked(rounds)]);
+      expect(once, inInclusiveRange(1, 40));
+      expect(runs([choked(const {...rounds, 'iterations': 100})]), once);
+    });
+
+    test('what an edge drawn in by a part of a pixel leaves of that pixel is '
+        'ink yet', () {
+      final [disc] = RoundLaw.spread(-1.5);
+      const ink = ui.Rect.fromLTRB(-40, -40, 0, 0);
+      expect(
+        PaintedRound(disc).inkOf(const InkFade.within(ink))!.any,
+        const ui.Rect.fromLTRB(-39, -39, -1, -1),
       );
     });
 
