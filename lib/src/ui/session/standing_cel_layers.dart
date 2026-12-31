@@ -1,4 +1,5 @@
 import 'package:collection/collection.dart' show IterableExtension;
+import 'package:flutter/foundation.dart';
 
 import '../../models/cel_layers.dart';
 import '../../models/cel_layers_edited.dart';
@@ -34,13 +35,14 @@ final class StandingCelLayers {
   /// How many times the answer here moved with no cel written: another
   /// layer picked in a cel, or another name to go by in one not come to yet.
   ///
-  /// 🚨What draws into cels the hand has not come to hears the session by
-  /// it, beside the project (`ConteTabHost.printedBy`); the canvas draws in
-  /// the one stood on, and hears the answer there (`EditorCanvasArea.
-  /// shownBy`). Heard by neither, a layer pressed lit in the layer panel
-  /// while the canvas drew on into the one before (검증/서피스 2026-12-31).
-  int get turns => _turns;
-  int _turns = 0;
+  /// 🚨What draws into cels the hand has not come to hears it by itself — the
+  /// conte, whose pen does: a seek is no news of the session's. The canvas
+  /// draws in the one stood on, and hears the answer there
+  /// (`EditorCanvasArea.shownBy`). Heard by neither, a layer pressed lit in
+  /// the layer panel while the canvas drew on into the one before (검증/서피스
+  /// 2026-12-31).
+  ValueListenable<int> get turns => _turns;
+  final ValueNotifier<int> _turns = ValueNotifier(0);
 
   /// The hand picks the layer [number] of [cel]. ⚠️Nobody is told: a verb
   /// that writes the cel tells of both at once, and a hand that only stands
@@ -48,7 +50,7 @@ final class StandingCelLayers {
   void pick(FrameId cel, int number) {
     if (_picked[cel] != number) {
       _picked[cel] = number;
-      _turns += 1;
+      _turns.value += 1;
     }
   }
 
@@ -56,15 +58,20 @@ final class StandingCelLayers {
 
   /// The hand goes [over] cels to the one it is on its way to, and comes to
   /// none of them ([comeTo]): a cut gone into opens on its first frame, and
-  /// the cel there would have said what the one after is stood on in.
-  void passing(void Function() over) {
+  /// a row stood on at a frame of its own is stood on where the playhead was
+  /// first — the cel there would have said what the one after is stood on
+  /// in. What [over] answers.
+  T passing<T>(T Function() over) {
+    final within = _passing;
     _passing = true;
     try {
-      over();
+      return over();
     } finally {
-      _passing = false;
+      _passing = within;
     }
   }
+
+  void dispose() => _turns.dispose();
 
   /// The hand has come to [cel], or stands on in it: its layer stood on is
   /// its own from now, wherever the hand goes after.
@@ -80,7 +87,7 @@ final class StandingCelLayers {
     );
     if (_lastName != name) {
       _lastName = name;
-      _turns += 1;
+      _turns.value += 1;
     }
   }
 

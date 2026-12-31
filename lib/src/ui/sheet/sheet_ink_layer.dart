@@ -260,7 +260,11 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
     Set<String> showing,
   ) {
     final kept = _painters[window.id];
-    final painter = kept != null && identical(kept.over, surface)
+    // By its cel too: a painter draws its own cel's row and no other's.
+    final painter =
+        kept != null &&
+            identical(kept.over, surface) &&
+            kept.painter.lineage == window.key.cel
         ? kept.painter
         : BitmapSurfacePainter(
             surface: surface,

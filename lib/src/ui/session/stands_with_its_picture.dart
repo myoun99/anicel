@@ -44,6 +44,7 @@ class StandsWithItsPicture extends MovesWaitForTheirPictures {
     required OnionSkinPlacement Function() placement,
     CanvasFrameScreen? Function()? shownOn,
     Object Function()? stand,
+    void Function(VoidCallback seat)? passing,
   }) : this._(
          _CanvasFrames(
            pictures: pictures,
@@ -55,9 +56,10 @@ class StandsWithItsPicture extends MovesWaitForTheirPictures {
            shownOn: shownOn,
            stand: stand,
          ),
+         passing ?? (seat) => seat(),
        );
 
-  StandsWithItsPicture._(_CanvasFrames frames)
+  StandsWithItsPicture._(_CanvasFrames frames, this._passing)
     : _frames = frames,
       super(
         stood: frames.stood,
@@ -67,6 +69,10 @@ class StandsWithItsPicture extends MovesWaitForTheirPictures {
       );
 
   final _CanvasFrames _frames;
+
+  /// Seats a row on whose frame a move does not stay: it stands on another
+  /// next ([StandingCelLayers.passing]).
+  final void Function(VoidCallback seat) _passing;
 
   /// What the move that waits does as it lands, axis by axis — the row it
   /// seats and the frame it stands on, each the last asked: a move along
@@ -154,8 +160,14 @@ class StandsWithItsPicture extends MovesWaitForTheirPictures {
       if (identical(_landing, landing)) {
         _landing = null;
       }
-      landing.seat?.seat();
-      landing.stand?.call();
+      switch (landing) {
+        case _Landing(seat: (row: _, :final seat), stand: final stand?):
+          _passing(seat);
+          stand();
+        case _Landing(:final seat, :final stand):
+          seat?.seat();
+          stand?.call();
+      }
     });
   }
 

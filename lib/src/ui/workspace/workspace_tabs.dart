@@ -1440,6 +1440,8 @@ class _WorkspaceTabs {
               // Its pictures' cels, followed through the store: an undo
               // that moves no row still moves their pixels (F-80 ②).
               _state._views._contePictures,
+              // A cell's pen draws into the layer its cel is stood on.
+              _state.widget.session.standingCelLayers.turns,
             ]),
             printed: () => ConteTabHost.printedBy(_state.widget.session),
             host: (context) => ConteTabHost(

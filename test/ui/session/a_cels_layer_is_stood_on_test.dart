@@ -12,6 +12,7 @@ import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/services/canvas_color_sampler.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/services/playback/playback_scope.dart';
@@ -150,6 +151,32 @@ void main() {
     expect(drawnInto(s), PictureId.at(const FrameId('lines-over'), 2));
     s.goToCut(there, 5);
     expect(drawnInto(s), PictureId.at(const FrameId('gone to'), 5));
+  });
+
+  // 상담 2026-12-31 (card a-stroke-goes-to-the-layer-that-is-stood-on-
+  // everywhere): a press on a cel of another row, at another frame, stood on
+  // that row where the playhead was first.
+  test('🚨nor is the one a row shows under the playhead, where the press is '
+      'on another of its cels', () {
+    final (:s, :row) = stood([layer(1)]);
+    hang(s, row, {
+      10: cel('lines-over', [named(1, 'paint'), named(2, 'lines')]),
+    });
+    s.layerStack.addLayerOfKind(LayerKind.animation);
+    final other = s.activeLayer!.id;
+    expect(other, isNot(row), reason: '⛔premise');
+    s.selectLayer(row);
+    hang(s, other, {
+      10: cel('gone over', [named(3, 'sky')]),
+      12: cel('gone to', [named(5, 'lines'), layer(7)]),
+    });
+    s.selectFrameIndex(10);
+    expect(drawnInto(s), PictureId.at(const FrameId('lines-over'), 2));
+
+    s.standOnRow(LayerRowAddress(other), frameIndex: 12);
+    expect(drawnInto(s), PictureId.at(const FrameId('gone to'), 5));
+    s.selectFrameIndex(10);
+    expect(drawnInto(s), PictureId.at(const FrameId('gone over'), 3));
   });
 
   test('🚨nor is one a run goes over', () {

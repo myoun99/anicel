@@ -757,24 +757,11 @@ class Standing {
       // 선택 해제 — and the artwork's selection is a tool still in hand.
       _selection.clearTimelineSelections();
     }
-    var onTheStoryboard = false;
-    switch (row) {
-      case LayerRowAddress(:final layerId) when panel == WorkingPanel.timeline:
-        selectLayer(layerId);
-      case LaneRowAddress() when panel == WorkingPanel.timeline:
-        _standOnTimelineLane(row);
-      case LayerRowAddress() || LaneRowAddress():
-        // The storyboard's rails: the rail's row — and the timeline's seat,
-        // once the frame has landed (below).
-        selectRow(row);
-        onTheStoryboard = true;
-      case TrackRowAddress():
-        // A track row has no layer to make active, and it is the storyboard's
-        // row whichever surface names it. ↩️Standing on it is standing on
-        // the CUT, which seats one (F-187, below).
-        selectRow(row);
-        onTheStoryboard = true;
-    }
+    final seeks = frameIndex != null || globalFrameIndex != null;
+    // The cel under the playhead is on the way where a frame is named.
+    final onTheStoryboard = seeks
+        ? _project.standingCelLayers.passing(() => _standOnTheRow(row, panel))
+        : _standOnTheRow(row, panel);
     _standOnTheFrame(
       frameIndex: frameIndex,
       globalFrameIndex: globalFrameIndex,
@@ -784,6 +771,30 @@ class Standing {
         }
       },
     );
+  }
+
+  /// [standOnRow]'s row, the frame left to it — whether it is one of the
+  /// storyboard's.
+  bool _standOnTheRow(TimelineRowAddress row, WorkingPanel panel) {
+    switch (row) {
+      case LayerRowAddress(:final layerId) when panel == WorkingPanel.timeline:
+        selectLayer(layerId);
+        return false;
+      case LaneRowAddress() when panel == WorkingPanel.timeline:
+        _standOnTimelineLane(row);
+        return false;
+      case LayerRowAddress() || LaneRowAddress():
+        // The storyboard's rails: the rail's row — and the timeline's seat,
+        // once the frame has landed.
+        selectRow(row);
+        return true;
+      case TrackRowAddress():
+        // A track row has no layer to make active, and it is the storyboard's
+        // row whichever surface names it. ↩️Standing on it is standing on
+        // the CUT, which seats one (F-187).
+        selectRow(row);
+        return true;
+    }
   }
 
   /// Standing reached by a WALK — the layer keys and the flip's rows

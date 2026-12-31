@@ -2354,6 +2354,7 @@ class EditorSessionManager extends ChangeNotifier
     // The move that waits let go of, before the rig that makes its
     // pictures goes.
     standsWithItsPicture.dispose,
+    standingCelLayers.dispose,
     playbackRig.dispose,
     renderCaches.dispose,
     audioConformStore.dispose,
@@ -4228,9 +4229,10 @@ class EditorSessionManager extends ChangeNotifier
   /// The hand is told the cel it stands on ([StandingCelLayers.comeTo]) — by
   /// every announcement, and by the landing of a seek, which is none
   /// ([_standOnFrame]). ⛔Not while a run plays: it goes over the cels, and
-  /// the hand comes to the one it stops on.
+  /// the hand comes to the one it stops on. Nor while a move waits for its
+  /// picture: the hand is on its way.
   void _comeToTheCel() {
-    if (playbackRig.playback.isActive) {
+    if (playbackRig.playback.isActive || standsWithItsPicture.waiting != null) {
       return;
     }
     if (selectedFrame case final cel?) {
@@ -4845,6 +4847,7 @@ class EditorSessionManager extends ChangeNotifier
     placement: () => onionSkin.settings.value.placement,
     shownOn: () => playheadCursors.canvas.screen,
     stand: () => playheadCursors.stand,
+    passing: standingCelLayers.passing<void>,
   );
 
   /// [cut] as the canvas shows it standing on [row] — a cut not stood in,

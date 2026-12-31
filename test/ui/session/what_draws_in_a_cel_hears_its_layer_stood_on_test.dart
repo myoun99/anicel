@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
@@ -10,13 +9,9 @@ import '../../helpers/a_session_of_painted_rows.dart';
 /// (card a-cel-holds-layers-of-its-own; 검증/서피스 2026-12-31): the canvas
 /// and the conte are built again only for what they say they show of the
 /// session, and neither said the layer stood on — a layer pressed left both
-/// drawing into the one before.
+/// drawing into the one before. The conte hears the turns themselves
+/// (`StandingCelLayers.turns`): a seek is no news of the session's.
 void main() {
-  final heard = <String, Object Function(EditorSessionManager session)>{
-    'the canvas': EditorCanvasArea.shownBy,
-    'the conte': ConteTabHost.printedBy,
-  };
-
   /// A row of cels at 0, 2 and 4, the first of two layers, stood on its
   /// second.
   EditorSessionManager stood() {
@@ -27,33 +22,36 @@ void main() {
     return s;
   }
 
-  for (final MapEntry(key: who, value: of) in heard.entries) {
-    test('🎯$who hears another layer of the cel stood on, and nothing where '
-        'it is the one', () {
-      final s = stood();
-      final cel = s.selectedFrame!;
-      expect(s.standingCelLayers.numberIn(cel), 2, reason: '⛔premise');
-      final before = of(s);
+  test('🎯another layer of the cel stood on is heard, and nothing where it '
+      'is the one', () {
+    final s = stood();
+    final cel = s.selectedFrame!;
+    expect(s.standingCelLayers.numberIn(cel), 2, reason: '⛔premise');
+    var heard = 0;
+    s.standingCelLayers.turns.addListener(() => heard += 1);
+    final before = EditorCanvasArea.shownBy(s);
 
-      s.celLayers.standOn(cel.id, 2);
-      expect(of(s), before);
-      s.celLayers.standOn(cel.id, 1);
-      final first = of(s);
-      expect(first, isNot(before));
-      s.celLayers.standOn(cel.id, 2);
-      expect(of(s), isNot(first));
-    });
-  }
+    s.celLayers.standOn(cel.id, 2);
+    expect((EditorCanvasArea.shownBy(s), heard), (before, 0));
+    s.celLayers.standOn(cel.id, 1);
+    final first = EditorCanvasArea.shownBy(s);
+    expect(first, isNot(before));
+    expect(heard, greaterThan(0));
+    heard = 0;
+    s.celLayers.standOn(cel.id, 2);
+    expect(EditorCanvasArea.shownBy(s), isNot(first));
+    expect(heard, greaterThan(0));
+  });
 
   test('⛔the playhead going over cels of one layer each is no news of it', () {
     final s = stood();
     s.selectFrameIndex(2);
-    final turns = s.standingCelLayers.turns;
+    final turns = s.standingCelLayers.turns.value;
     for (final frame in [4, 2, 4]) {
       s.selectFrameIndex(frame);
     }
     expect(s.selectedFrame, isNotNull, reason: '⛔premise: on a cel');
-    expect(s.standingCelLayers.turns, turns);
+    expect(s.standingCelLayers.turns.value, turns);
   });
 
   test('🎯another name to go by is: a cel not come to yet is stood on by '
@@ -61,8 +59,9 @@ void main() {
     final s = stood();
     final [_, second, _] = s.activeLayer!.frames;
     s.celLayers.add(s.activeLayer!.id, second.id);
-    final turns = s.standingCelLayers.turns;
+    var heard = 0;
+    s.standingCelLayers.turns.addListener(() => heard += 1);
     s.selectFrameIndex(4);
-    expect(s.standingCelLayers.turns, isNot(turns));
+    expect(heard, 1, reason: 'and a seek tells it by itself');
   });
 }
