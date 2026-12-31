@@ -12,7 +12,9 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/cel_layers.dart';
+import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/cel_layers_edited.dart';
+import 'package:anicel/src/models/cel_pictures.dart' show rowWithLayersHung;
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/cut_piece.dart';
@@ -30,6 +32,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
+import 'package:anicel/src/services/cel_layers_laid.dart' show celLayersShown;
 import 'package:anicel/src/services/cel_pixel_overwrite.dart'
     show CelPixelVerb;
 import 'package:anicel/src/services/cel_text_laying.dart'
@@ -76,7 +79,7 @@ void main() {
     );
   });
 
-  for (final (:cel, :layers, :on) in _cels) {
+  for (final (:cel, :layers, :on, :synced) in _cels) {
     for (final hand in [
       PointerDeviceKind.mouse,
       PointerDeviceKind.stylus,
@@ -84,7 +87,13 @@ void main() {
     ]) {
       testWidgets('🎯every work writes the layer stood on alone, and is taken '
           'back and laid again: $cel, by ${hand.name}', (tester) async {
-        final app = await _App.open(tester, layers, on: on, hand: hand);
+        final app = await _App.open(
+          tester,
+          layers,
+          on: on,
+          hand: hand,
+          synced: synced,
+        );
         final wrong = <String>[];
         // What no pointer does is the same by each: asked with the first.
         for (final work in _works.where(
@@ -188,14 +197,27 @@ final List<({String cel, CelLayers layers, int on})> _shut = [
   ),
 ];
 
-const _row = LayerId('row');
-const _cel = FrameId('cel');
+const _drawn = (row: LayerId('row'), cel: FrameId('cel'));
 const _paper = CanvasSize(width: 640, height: 360);
 
 /// The cels the works are done in: how their layers lie, and the one stood
 /// on.
-final List<({String cel, CelLayers layers, int on})> _cels = [
-  (cel: 'a cel of one layer', layers: CelLayers.plain, on: 1),
+final List<({String cel, CelLayers layers, int on, bool synced})> _cels = [
+  (
+    cel: 'a cel of one layer',
+    layers: CelLayers.plain,
+    on: 1,
+    synced: false,
+  ),
+  (
+    cel: 'two layers in the cel of a synced attach row',
+    layers: CelLayers(
+      nodes: const [CelLayer.first, CelLayer(number: 2)],
+      made: 2,
+    ),
+    on: 1,
+    synced: true,
+  ),
   (
     cel: 'two layers, on the lower',
     layers: CelLayers(
@@ -203,6 +225,7 @@ final List<({String cel, CelLayers layers, int on})> _cels = [
       made: 2,
     ),
     on: 1,
+    synced: false,
   ),
   (
     cel: 'three layers, on the middle one, laid over the others at half',
@@ -215,6 +238,7 @@ final List<({String cel, CelLayers layers, int on})> _cels = [
       made: 3,
     ),
     on: 2,
+    synced: false,
   ),
   (
     cel: 'on one in a folder',
@@ -230,6 +254,7 @@ final List<({String cel, CelLayers layers, int on})> _cels = [
       made: 4,
     ),
     on: 2,
+    synced: false,
   ),
   (
     cel: 'on one clipping to the layer under it, another shut',
@@ -242,6 +267,7 @@ final List<({String cel, CelLayers layers, int on})> _cels = [
       made: 3,
     ),
     on: 2,
+    synced: false,
   ),
 ];
 
@@ -456,6 +482,10 @@ class _App {
   final WidgetTester tester;
   final PointerDeviceKind hand;
 
+  /// The row the works are done on, and its cel.
+  LayerId _row = _drawn.row;
+  FrameId _cel = _drawn.cel;
+
   EditorWorkspace get workspace =>
       tester.widget<EditorWorkspace>(find.byType(EditorWorkspace));
   EditorSessionManager get session => workspace.session;
@@ -466,6 +496,7 @@ class _App {
     CelLayers layers, {
     required int on,
     required PointerDeviceKind hand,
+    bool synced = false,
   }) async {
     // One of the screen's pixels a pixel of the paper's: the canvas counts
     // its view in the device's.
@@ -492,7 +523,18 @@ class _App {
     final app = _App._(tester, hand);
     final session = app.session;
     app._bringTheInkUp();
-    session.selectLayer(_row);
+    session.selectLayer(_drawn.row);
+    if (synced) {
+      session.folders.addAttachedLayer(AttachedPlacement.above);
+      final row = session.activeLayer!;
+      app
+        .._row = row.id
+        .._cel = row.frames.single.id;
+      session.repository.updateLayer(
+        layerId: row.id,
+        update: (row) => rowWithLayersHung(row, {app._cel: layers}),
+      );
+    }
     session.selectFrameIndex(0);
     await tester.pumpAndSettle();
     final coordinator = session.pixelEditing.coordinator!;
@@ -500,13 +542,13 @@ class _App {
       coordinator.restoreSurfaceSnapshot(
         session.brushFrameKeyForCut(
           session.requireActiveCut,
-          _row,
-          PictureId.at(_cel, layer.number),
+          app._row,
+          PictureId.at(app._cel, layer.number),
         ),
         _inkOf(layer.number),
       );
     }
-    session.celLayers.standOn(_cel, on);
+    session.celLayers.standOn(app._cel, on);
     // The colour a verb looks for is the layer's own, the one it lays the
     // hand's.
     final settings = PixelVerbSettings.settings;
@@ -519,9 +561,13 @@ class _App {
       cutSource: CanvasReadSource.layer,
     );
     await tester.pumpAndSettle();
+    // Stood on where it does not show, the canvas holds no cel at all.
     expect(
-      coordinator.activeFrameKey.pictureId,
-      PictureId.at(_cel, on),
+      (
+        session.standingCelLayers.numberIn(session.selectedFrame!),
+        coordinator.activeFrameKey.pictureId == PictureId.at(app._cel, on),
+      ),
+      (on, celLayersShown(layers).contains(on)),
       reason: '⛔premise',
     );
     return app;
@@ -673,11 +719,13 @@ class _App {
             canvasSize: _paper,
             layers: [
               Layer(
-                id: _row,
+                id: _drawn.row,
                 name: 'A',
-                frames: [Frame(id: _cel, duration: 1, layers: layers)],
-                timeline: const {
-                  0: TimelineExposure.drawing(_cel, length: 1),
+                frames: [
+                  Frame(id: _drawn.cel, duration: 1, layers: layers),
+                ],
+                timeline: {
+                  0: TimelineExposure.drawing(_drawn.cel, length: 1),
                 },
               ),
             ],

@@ -21,7 +21,8 @@ import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
-import '../../helpers/a_session_of_painted_rows.dart' show drawingRow;
+import '../../helpers/a_session_of_painted_rows.dart'
+    show drawingRow, mirrorsOn;
 import '../../helpers/named_finders.dart';
 import '../../helpers/number_pad_keyboard.dart';
 import '../../helpers/text_finders.dart';
@@ -121,6 +122,39 @@ void main() {
     await tester.tap(find.byKey(ValueKey<String>(key)));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('🚨on a synced attach row the ＋ goes into the row\'s own cel, '
+      'whose layers are the ones listed — and none of its base\'s', (
+    tester,
+  ) async {
+    session.celLayers.add(row, cels[0]);
+    final base = cel(0).layers;
+    final mirror = mirrorsOn(session, row, 1).single;
+    session.selectFrameIndex(0);
+    await pump(tester, now);
+    final own = innerLayersStoodIn(session)!;
+    expect(own.row, mirror);
+    expect(session.layerById(mirror)!.frameById(own.cel.id), isNotNull);
+    expect(find.named('layers-cel-row-$mirror-${own.cel.id}-0'), findsNothing);
+
+    await pressPill(tester, 'layers-inner-add');
+    expect(
+      session.layerById(mirror)!.frameById(own.cel.id)!.layers.layers,
+      hasLength(2),
+    );
+    expect(cel(0).layers, base);
+    final line = find.named('layers-cel-row-$mirror-${own.cel.id}-0');
+    expect(line, findsOneWidget);
+    await tester.tap(line);
+    await tester.pumpAndSettle();
+    expect(
+      session.standingCelLayers.numberIn(innerLayersStoodIn(session)!.cel),
+      1,
+    );
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(innerLayersStoodIn(session)!.cel.layers.isPlain, isTrue);
+  });
 
   testWidgets('＋ puts a layer over the one stood on and stands on it; × '
       'takes the one stood on out and stands on the one under it, never the '

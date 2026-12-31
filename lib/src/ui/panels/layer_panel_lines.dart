@@ -10,6 +10,7 @@ import '../../services/cut_frame_composite_plan.dart'
     show celPassesAt, exposedCelIdAt;
 import '../editor_session_manager.dart';
 import '../timeline/property_lane_model.dart' show TimelineDisplayRow;
+import '../timeline/timeline_cell_exposure_state.dart' show timelineOwnCelAt;
 import '../timeline/timeline_row_edges.dart';
 import 'layers_panel_view.dart';
 
@@ -108,13 +109,11 @@ final class LayerPanelList {
     );
   }
 
-  Frame? _celAt(Layer layer, int frame) => layer.kind.isDrawingCel
-      ? session.frameVerbs.celForLayer(layer, frame)
-      : null;
-
   /// The name [layer]'s block at [frame] writes — none where the row shows
-  /// no cel.
-  String wordAt(Layer layer, int frame) => switch (_celAt(layer, frame)) {
+  /// no cel; a synced attach row's is its base's.
+  String wordAt(Layer layer, int frame) => switch (layer.kind.isDrawingCel
+      ? session.frameVerbs.celForLayer(layer, frame)
+      : null) {
     null => '',
     final cel => celNumberOrMark(cel, kind: layer.kind),
   };
@@ -148,7 +147,12 @@ final class LayerPanelList {
 
   /// The cel [layer]'s row stands on, whose layers are listed under it: a
   /// cel of one plain layer lists none — the row is it.
-  CelFirstShown? boxUnder(Layer layer) => switch (_celAt(layer, _frame)) {
+  ///
+  /// The row's own cel, and not the one its name is of: ↩️a synced attach
+  /// row listed by its base's (검증/서피스 2026-12-31).
+  CelFirstShown? boxUnder(Layer layer) => switch (layer.kind.isDrawingCel
+      ? timelineOwnCelAt(layer, _frame)
+      : null) {
     final cel? when !view.allCels && !cel.layers.isPlain => (
       cel: cel.id,
       at: _frame,

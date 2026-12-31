@@ -21,6 +21,7 @@ import '../text/model_vocabulary.dart' show CelLayerNodeWords;
 import '../timeline/merge_layer_rows.dart' show mergeInnerLayerDown;
 import '../timeline/pill_button.dart';
 import '../timeline/rasterize_reference_rows.dart' show askThenRasterize;
+import '../timeline/timeline_cell_exposure_state.dart' show timelineOwnCelAt;
 import '../widgets/command_pill.dart' show CommandPill;
 import '../widgets/panel_flyout.dart';
 
@@ -30,10 +31,10 @@ import '../widgets/panel_flyout.dart';
 ({LayerId row, Frame cel})? innerLayersStoodIn(EditorSessionManager session) {
   final row = session.activeLayer;
   if (row == null || !row.kind.acceptsBrushInput) return null;
-  final cel = session.frameVerbs.celForLayer(
-    row,
-    session.playheadCursors.cutFrame.value,
-  );
+  // The row's own cel, and not the one its name is of: ↩️on a synced attach
+  // row the ＋ stood lit over its base's, and put a layer in nothing
+  // (검증/서피스 2026-12-31).
+  final cel = timelineOwnCelAt(row, session.playheadCursors.cutFrame.value);
   return cel == null ? null : (row: row.id, cel: cel);
 }
 
