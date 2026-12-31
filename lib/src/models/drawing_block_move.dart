@@ -239,7 +239,7 @@ DrawingBlockMovePlan? planDrawingRangeMove({
     timelineTakingBack(
       sourceTimeline,
       [for (final block in returnedBlocks) blockCalled(block, returnedNames)],
-      tiled: tiledFramesOf(source, conte),
+      tiles: layerCoversWithoutGaps(source),
     ),
     source,
     conte: conte,

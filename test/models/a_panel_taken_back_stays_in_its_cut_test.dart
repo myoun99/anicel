@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:anicel/src/models/block_row_swap.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cel_bank_lanes.dart';
@@ -11,6 +13,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/multi_row_range_move.dart';
+import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/transition_geometry.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -235,6 +238,43 @@ void main() {
       conte: whole,
     )!;
     expect(plan.destinationStartIndex, 23);
+  });
+
+  group('a block come back where another starts', () {
+    Map<int, String> takenBack(Map<int, int> row, Map<int, int> returned) {
+      List<TimelineDrawingBlock> blocksOf(Layer layer) => drawingBlocks(
+        SplayTreeMap.of(layer.timeline),
+      );
+      return {
+        for (final MapEntry(:key, :value) in timelineTakingBack(
+          rowOf('own', LayerKind.storyboard, row).timeline,
+          blocksOf(rowOf('back', LayerKind.animation, returned)),
+          tiles: true,
+        ).entries)
+          key: '${value.frameId!.value}×${value.length}',
+      };
+    }
+
+    test('has it, and that one follows it past its end', () {
+      expect(takenBack({0: 24}, {0: 6}), {0: 'back0×6', 6: 'own0×24'});
+    });
+
+    test('— or up to the next division, which stays', () {
+      expect(takenBack({0: 4, 4: 20}, {0: 20}), {
+        0: 'back0×3',
+        3: 'own0×1',
+        4: 'own4×20',
+      });
+    });
+
+    test('— which moves on only where it leaves no frame', () {
+      expect(takenBack({0: 1, 1: 1, 2: 22}, {0: 20}), {
+        0: 'back0×1',
+        1: 'own0×1',
+        2: 'own1×1',
+        3: 'own2×22',
+      });
+    });
   });
 
   test('⛔an insertion of more than the cut has frames for loses none', () {

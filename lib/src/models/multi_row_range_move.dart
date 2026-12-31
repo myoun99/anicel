@@ -477,7 +477,7 @@ class _RowInHand {
     timeline = timelineTakingBack(
       timeline,
       blocks,
-      tiled: tiledFramesOf(layer, conte),
+      tiles: layerCoversWithoutGaps(layer),
     );
     _own(cels);
   }

@@ -159,28 +159,18 @@ void main() {
         final session = open();
         final before = held(session);
         carry(session, cut, [2, 1], onTheConte: onTheConte);
-        final after = held(session);
-        expect(after['$cut-conte'], {
-          0: '$cut-conte0×4',
-          4: '$cut-low20×20',
+        // Both blocks landed on go to the row left empty: the low one's has
+        // the start of the one that stayed there, which follows it.
+        expect(held(session), {
+          ...before,
+          '$cut-high': {
+            0: '$cut-low0×3',
+            3: '$cut-high0×1',
+            4: '$cut-conte4×20',
+          },
+          '$cut-low': {0: '$cut-high20×24'},
+          '$cut-conte': {0: '$cut-conte0×4', 4: '$cut-low20×20'},
         });
-        expect(
-          {for (final row in after.values) ...row.values}.length,
-          {for (final row in before.values) ...row.values}.length,
-          reason: 'every block is somewhere',
-        );
-        for (final MapEntry(key: row, value: blocks) in after.entries) {
-          expect(
-            blocks.keys.every((at) => at < 24),
-            isTrue,
-            reason: '$row keeps them in its cut: $blocks',
-          );
-          expect(
-            blocks.values.every((cel) => cel.startsWith(row.split('-').first)),
-            isTrue,
-            reason: '$row holds none of the other cut\'s: $blocks',
-          );
-        }
         session.undo();
         expect(held(session), before);
       });
