@@ -121,8 +121,7 @@ pub(crate) struct RoundProfile<'a> {
 
 /// The anti-alias step's ramp of a flat tip whose edge piles, over what its
 /// tables lay (dab.wgsl `dab_ramp`): from where its major axis ends, `rim`,
-/// `wide` pixels in along both its axes — or as far as the minor is long —,
-/// in canvas pixels. A circle's lies along its radius, in its tables.
+/// `wide` pixels in along both its axes, in canvas pixels. A circle's lies along its radius, in its tables.
 #[derive(Clone, Copy)]
 pub(crate) struct Ramp {
     pub(crate) rim: f64,
@@ -133,10 +132,10 @@ impl Ramp {
     /// Its words of a record (`DAB_RIM`), at `unit` to the pixel, of a tip
     /// `roundness` as thick as it is long: where it ends along the major
     /// axis, and how far the ellipse it leaves whole reaches along the major
-    /// and, stretched as the minor is, down it.
+    /// and, stretched as the minor is, down it — nowhere on a nib thinner than
+    /// the ramp is wide, which is whole along its middle row alone.
     fn words(&self, unit: f64, roundness: f64) -> [u32; 3] {
-        let wide = self.wide.min(self.rim * roundness);
-        [self.rim, self.rim - wide, self.rim - wide / roundness]
+        [self.rim, self.rim - self.wide, self.rim - self.wide / roundness]
             .map(|reach| (reach.max(0.0) * unit).round() as u32)
     }
 }

@@ -446,10 +446,15 @@ fn a_table_not_as_long_as_it_is_read_is_refused() {
 /// What a hard tip 16 long and 8 thick with a ramp of 2 lays at pixel
 /// (10 + across, 10 + down)'s centre, its own at `centre`.
 fn ramped(turn: Turn, centre: [f64; 2], places: &[[i32; 2]]) -> Vec<u32> {
-    let whole = table(&[1.0; 144]);
+    ramped_over(1.0, turn, centre, places)
+}
+
+/// [`ramped`] over tables that lay `covers` all through.
+fn ramped_over(covers: f64, turn: Turn, centre: [f64; 2], places: &[[i32; 2]]) -> Vec<u32> {
+    let (coverage, pile) = (table(&[covers; 144]), table(&[1.0; 144]));
     let profile = RoundProfile {
         ramp: Some(Ramp { rim: 8.0, wide: 2.0 }),
-        ..radial(&whole, &whole, 8.5, 7.5)
+        ..radial(&coverage, &pile, 8.5, -1.0)
     };
     let piled = piled(&[(0, 0)], [0; 4], &[Dab { turn, ..round(&profile, centre) }]);
     let at = |[across, down]: &[i32; 2]| {
@@ -482,6 +487,10 @@ fn a_flat_tips_ramp_falls_along_its_rows() {
     let upright = Turn { cos: 0.0, sin: 1.0, roundness: 0.5 };
     let turned = ramped(upright, [10.5, 10.5], &places.map(|[across, down]| [-down, across]));
     assert_eq!(turned, ramped(flat, [10.5, 10.5], &places));
+    // Over what its tables lay — a tip that softens under its ramp.
+    for (laid, want) in ramped_over(0.5, flat, [10.5, 10.5], &places).iter().zip(want) {
+        assert!((f64::from(*laid) / 65535.0 - want / 2.0).abs() < 0.004, "{laid} for {want}/2");
+    }
 }
 
 // A nib thinner than the ramp is wide is whole along its middle row alone,
