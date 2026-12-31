@@ -25,6 +25,7 @@ import 'timeline_row_filter.dart';
 import '../text/app_strings.dart';
 import '../text/vertical_writing_text.dart';
 import '../widgets/drawn_icons.dart';
+import '../widgets/layered_glyph.dart';
 
 /// A button the legend's heading slot is
 /// ([TimelineLayerControlsHeader.heading]):
@@ -494,10 +495,13 @@ class TimelineLayerControlsHeader extends KeptPiece {
             keyValue: 'legend-onion',
             tooltip: AppText.strings.tlColOnionSkin,
             entriesBuilder: menus.onion,
-            child: _legendIcon(
-              Icons.filter_none,
-              restColor: restColor,
-              engaged: displayedOnionSkinOn,
+            // The drawing the row switches wear.
+            child: IconTheme.merge(
+              data: IconThemeData(
+                size: 13,
+                color: displayedOnionSkinOn ? AppColors.accent : restColor,
+              ),
+              child: const LayeredGlyph(DrawnIcons.onionSkin),
             ),
           );
   }
