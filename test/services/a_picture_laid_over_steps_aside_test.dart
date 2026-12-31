@@ -272,6 +272,80 @@ void main() {
     }
   });
 
+  // 상담 2026-12-31: the table of links and the pictures are not put back in
+  // one breath — a cel moves while the table still names it by what it was,
+  // or by what it is again.
+  group('a cel moved while the links name it another', () {
+    late bool linked;
+    late BrushFrameStore store;
+    final picture = inked(1);
+
+    /// A store in which [window] shows [cel] while they are [linked].
+    void linking(BrushFrameKey window, BrushFrameKey cel) => store =
+        BrushFrameStore()
+          ..setLinkResolver((key) => linked && key == window ? cel : key);
+
+    void showPicture(BrushFrameKey cel) => store
+      ..storeBakedSurface(cel, picture)
+      ..storeRebuiltDisplayCache(key: cel, previewSurface: picture)
+      ..tellNotAsSaved(cel);
+
+    test('🎯handed on to the row that showed it, and home again after the '
+        'links are: it is drawn from the preview it had, and told of', () {
+      linked = true;
+      linking(to, from);
+      showPicture(from);
+
+      final laid = store.rekeyFrames([(from, to)]);
+      linked = false;
+      expect(store.isNotAsSaved(to), isTrue);
+      expect(store.isNotAsSaved(from), isFalse);
+      expect(store.validPreviewSurfaceOrNull(to), same(picture));
+
+      linked = true;
+      laid.takeBack();
+      expect(store.validPreviewSurfaceOrNull(from), same(picture));
+      expect(store.isNotAsSaved(from), isTrue);
+      expect(shown(store, from), moved);
+    });
+
+    test('🎯moved in with another, and home again while it still shows that '
+        'one: the same', () {
+      linked = false;
+      linking(from, to);
+      showPicture(from);
+
+      final laid = store.rekeyFrames([(from, to)]);
+      linked = true;
+      laid.takeBack();
+      linked = false;
+      expect(store.validPreviewSurfaceOrNull(from), same(picture));
+      expect(store.isNotAsSaved(from), isTrue);
+      expect(store.isNotAsSaved(to), isFalse);
+      expect(shown(store, to), isNull);
+    });
+  });
+
+  test('a cel laid where an empty one was looked at is not drawn from what '
+      'was seen there', () {
+    for (final MapEntry(key: door, value: lay) in doors.entries) {
+      final store = BrushFrameStore();
+      keepInAFile(store, {from: inked(1)});
+      store.storeRebuiltDisplayCache(
+        key: to,
+        previewSurface: BitmapSurface(
+          canvasSize: size,
+          tileSize: defaultCelTileSize,
+          tiles: const {},
+        ),
+      );
+
+      lay(store);
+      expect(store.validPreviewSurfaceOrNull(to), isNull, reason: door);
+      expect(shown(store, to), moved, reason: door);
+    }
+  });
+
   test('moves that lean on one another come back whole', () {
     final on = key('on');
     final store = BrushFrameStore()

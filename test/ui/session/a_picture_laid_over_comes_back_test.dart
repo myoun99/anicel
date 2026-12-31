@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
@@ -14,14 +12,11 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_session_of_painted_rows.dart'
     show redOf, standUpTheCanvasOn;
 import '../../helpers/conte_track_fixture.dart' show conteTrackId;
-import '../../helpers/opened_session.dart';
-import '../../helpers/temp_dir.dart';
 import '../../helpers/two_linked_cuts.dart';
 
 /// Card a-picture-written-over-is-kept-for-the-undo (관제 2026-12-31): the
@@ -31,11 +26,11 @@ import '../../helpers/two_linked_cuts.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('a cel two linked cuts showed', () {
-    const one = TwoLinkedCuts.one;
-    const shared = TwoLinkedCuts.shared;
-    const drawnApart = TwoLinkedCuts.drawnApart;
+  const one = TwoLinkedCuts.one;
+  const shared = TwoLinkedCuts.shared;
+  const drawnApart = TwoLinkedCuts.drawnApart;
 
+  group('a cel two linked cuts showed', () {
     test('🎯parted again after it was linked again: what the second cut drew '
         'while it was apart is there two undos later', () {
       final cuts = TwoLinkedCuts()
@@ -220,25 +215,120 @@ void main() {
       expect(await cuts.saidReplaced(), isEmpty);
     });
 
+    // A synced attach row keeps no block of its own: it shows its drawings on
+    // its base's (상담 2026-12-31).
+    test("🎯a synced attach row's drawn on, it is named where its base shows "
+        "it, by its base's name", () async {
+      final cuts = TwoLinkedCuts();
+      final s = cuts.s;
+      s.selectCut(one);
+      s.selectLayer(cuts.row);
+      s.folders.addAttachedLayer(AttachedPlacement.above);
+      final mirror = s.activeLayer!;
+      final cel = mirror.baseFrameLinks[cuts.cel]!;
+      BrushFrameKey keyIn(CutId cut, LayerId row) => s.brushFrameKeyForCut(
+        cuts.cutOf(cut),
+        row,
+        PictureId.first(cel),
+      );
+      final inTwo = keyIn(cuts.two, cuts.there(mirror.id));
+      cuts
+        ..paint(keyIn(one, mirror.id), shared)
+        ..part();
+      expect(await cuts.saidReplaced(), isEmpty, reason: 'one picture yet');
+
+      cuts
+        ..paint(cuts.inTwo, drawnApart)
+        ..paint(inTwo, drawnApart);
+      String placed(String row) =>
+          '${cuts.cutOf(cuts.two).name} · $row · A · 2';
+      expect(
+        await cuts.saidReplaced(),
+        unorderedEquals([
+          placed(cuts.rowOf(one).name),
+          placed(mirror.name),
+        ]),
+      );
+    });
+
     for (final drawn in [true, false]) {
       test('saved and opened again meanwhile, it is ${drawn ? 'named where it '
           'was drawn on' : 'not where it was left'}', () async {
         final cuts = TwoLinkedCuts();
         drawn ? cuts.drawApart() : cuts.part();
-        final directory = Directory.systemTemp.createTempSync('anicel-apart');
-        addTearDown(() => deleteTempQuietly(directory));
-        final path = '${directory.path}${Platform.pathSeparator}a.anicel';
-        await cuts.s.projectDoor.saveProjectToFile(
-          path,
-          asked: SaveAsked.byAPerson,
-        );
-        final opened = await openedSession(path);
-        addTearDown(opened.dispose);
-        opened.selectCut(TwoLinkedCuts.one);
+        final opened = await cuts.reopened();
 
-        final told = opened.cutVerbs.convertToLinkedCutPreviewData(cuts.two);
+        final told = opened.s.cutVerbs.convertToLinkedCutPreviewData(cuts.two);
         expect(told, isA<Future<Object?>>(), reason: 'read to be told');
         expect((await told)!.replacedDrawings, hasLength(drawn ? 1 : 0));
+      });
+    }
+  });
+
+  // 상담 2026-12-31: the second cut's cel takes the first's layers by the
+  // link, and its own third keeps its picture for the undo — under a number
+  // the cel has given no layer it still has.
+  group('a cel that had a layer more before it was linked again and parted', () {
+    const third = 200;
+    final makes =
+        <String, ({int shows, void Function(TwoLinkedCuts cuts) press})>{
+          'one of its layers copied': (
+            shows: shared,
+            press: (cuts) => cuts.s.celLayers.duplicate(
+              (row: cuts.rowInTwo, cel: cuts.cel, at: const [0]),
+              nameOf: (_) => null,
+            ),
+          ),
+          'a layer added to it': (
+            shows: 0,
+            press: (cuts) => cuts.s.celLayers.add(cuts.rowInTwo, cuts.cel),
+          ),
+          'its second merged into its first': (
+            shows: 77,
+            press: (cuts) {
+              final held = (row: cuts.rowInTwo, cel: cuts.cel, at: const [1]);
+              cuts.s.celLayers.landMergeDown(
+                held,
+                cuts.s.celLayers.mergeDownOf(held)!,
+                aCelFilled(cuts.cutOf(cuts.two).canvasSize, [77, 0, 0, 255]),
+              );
+            },
+          ),
+        };
+    for (final MapEntry(key: how, value: made) in makes.entries) {
+      test('🎯$how: the layer made shows what it was made of, and the third '
+          'has its own three undos later', () async {
+        final drawn = TwoLinkedCuts();
+        drawn.s.selectCut(one);
+        drawn.s.celLayers.add(drawn.row, drawn.cel);
+        drawn.part();
+        drawn.s.selectCut(drawn.two);
+        drawn.s.celLayers.add(drawn.rowInTwo, drawn.cel);
+        drawn.paint(drawn.inTwo.atLayer(3), third);
+        final cuts = await drawn.reopened();
+        List<int> numbers() => [
+          for (final layer
+              in cuts.rowOf(cuts.two).frameById(cuts.cel)!.layers.layers)
+            layer.number,
+        ];
+        expect(numbers(), [1, 2, 3], reason: '⛔premise');
+        final steps = cuts.s.historyManager.undoCount;
+
+        cuts
+          ..linkAgain()
+          ..part();
+        expect(numbers(), [1, 2], reason: "⛔premise: the first cut's");
+        cuts.s.selectCut(cuts.two);
+        final before = numbers().toSet();
+        made.press(cuts);
+        final number = numbers().toSet().difference(before).single;
+        expect(redOf(cuts.s, cuts.inTwo.atLayer(number)), made.shows);
+
+        while (cuts.s.historyManager.undoCount > steps) {
+          cuts.s.historyManager.undo();
+        }
+        expect(numbers(), [1, 2, 3]);
+        expect(redOf(cuts.s, cuts.inTwo.atLayer(3)), third);
       });
     }
   });

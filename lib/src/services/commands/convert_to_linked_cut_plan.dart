@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart' show IterableExtension;
 
+import '../../models/attached_layer_resolve.dart' show attachedRowAsShown;
 import '../../models/cel_pictures.dart' show picturesOf;
 import '../../models/cut.dart';
 import '../../models/frame.dart';
@@ -179,11 +180,12 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     }
     pairs.add((originLayerId: origin.id, targetLayerId: target.id));
     final resolution = resolveLayerMerge(origin: origin, target: target);
+    final shown = attachedRowAsShown(target, targetCut.layers);
     final replacedHere = [
       for (final cel in target.frames)
         if (resolution.retargetedFrameIds.containsKey(cel.id) ||
             showOnePicture != null &&
-                _changedApart(cel, origin, target, showOnePicture))
+                _changedApart(cel, origin, shown, showOnePicture))
           cel.id,
     ];
     if (replacedHere.isNotEmpty) {
@@ -239,7 +241,8 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
 
 /// Whether [cel], which [target] shows, is a cel of [origin]'s too and shows
 /// something else there: the two were 겸용 once, and one was drawn on after
-/// they were parted.
+/// they were parted. [target] is the row as its cut shows it
+/// ([attachedRowAsShown]): a synced attach row keeps no block of its own.
 ///
 /// ↩️One id was taken for one picture ([resolveLayerMerge]'s 「already the
 /// same physical cel」), and the 안내문 said nothing of it: what was drawn

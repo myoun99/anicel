@@ -903,10 +903,12 @@ class BrushFrameStore {
   /// cels) are superseded by donations on the next edit.
   final Map<BrushFrameKey, BrushFrameDisplayCache> _displayCaches = {};
 
-  BrushFrameDrawingState getOrCreateFrame(BrushFrameKey key) {
-    key = _canonicalize(key);
-    return _frames.putIfAbsent(key, () => BrushFrameDrawingState(key: key));
-  }
+  BrushFrameDrawingState getOrCreateFrame(BrushFrameKey key) =>
+      _stateOf(_canonicalize(key));
+
+  /// The state kept under [key] itself.
+  BrushFrameDrawingState _stateOf(BrushFrameKey key) =>
+      _frames.putIfAbsent(key, () => BrushFrameDrawingState(key: key));
 
   /// The revision every cel a file gives is seeded at ([_restoreAll]) — and
   /// so the last before the first [_nextRevision] gives.
@@ -2506,18 +2508,20 @@ class BrushFrameStore {
     Uint8List bytes,
   ) {
     if (!ref.holdsWhatWasSaved(bytes)) {
-      tellNotAsSaved(key);
+      _sayNotAsSaved(key, true);
     }
   }
 
   /// [key]'s picture told not to be what was saved ([isNotAsSaved]).
-  void tellNotAsSaved(BrushFrameKey key) => _sayNotAsSaved(key, true);
+  void tellNotAsSaved(BrushFrameKey key) =>
+      _sayNotAsSaved(_canonicalize(key), true);
 
   /// [key]'s picture is what a person made of it: told no more.
-  void settleAsItIs(BrushFrameKey key) => _sayNotAsSaved(key, false);
+  void settleAsItIs(BrushFrameKey key) =>
+      _sayNotAsSaved(_canonicalize(key), false);
 
+  /// [key] is the cel itself ([_update]).
   void _sayNotAsSaved(BrushFrameKey key, bool now) {
-    key = _canonicalize(key);
     if (now ? _notAsSaved.add(key) : _notAsSaved.remove(key)) {
       _notAsSavedMoved.value += 1;
     }
@@ -4732,8 +4736,9 @@ class BrushFrameStore {
     storeBakedSurface(key, picture.surface);
     // A revision of its own ([_nextRevision]): a cel copied onto twice held
     // another picture at the one it starts from.
-    _update(_canonicalize(key), _markCacheDirty);
-    _sayNotAsSaved(key, picture.notAsSaved);
+    final to = _canonicalize(key);
+    _update(to, _markCacheDirty);
+    _sayNotAsSaved(to, picture.notAsSaved);
     final from = source == null ? null : _canonicalize(source);
     if (from == null || !identical(_bakedSurfaces[from], picture.surface)) {
       return;
@@ -4748,11 +4753,10 @@ class BrushFrameStore {
     // (②-5b-1).
     final preview = _displayCaches[from];
     if (preview != null && preview.isValid) {
-      final to = _canonicalize(key);
       _displayCaches[to] = BrushFrameDisplayCache(
         frameKey: to,
         previewSurface: preview.previewSurface,
-        sourceRevision: getOrCreateFrame(to).sourceRevision,
+        sourceRevision: _stateOf(to).sourceRevision,
       );
     }
   }
@@ -4936,11 +4940,17 @@ class BrushFrameStore {
 
   /// [key] holding nothing, ready for what [laid] lays on it: the picture it
   /// held under a key of its own that no row names.
+  ///
+  /// ↩️Where it held none, the preview of that — an empty cel gets one by
+  /// being looked at — was left there, and a cel moved in that had none yet
+  /// was drawn from it: empty (상담 2026-12-31).
   void _layOn(BrushFrameKey key, CelsLaid laid) {
     if (_bakedSurfaces.containsKey(key) || _kept(key) != null) {
       final aside = CelsLaid._asideOf(key);
       _move(key, aside);
       laid._steps.add((from: key, to: aside));
+    } else {
+      _displayCaches.remove(key);
     }
     laid._steps.add((from: null, to: key));
   }
@@ -5379,6 +5389,18 @@ class BrushFrameStore {
       if (key.cutId == cutId) key,
   }.toList();
 
+  /// The highest number a picture is held under in the cel [key] is of — of
+  /// a layer it has, or of one no row shows and an undo is to bring back; 0
+  /// where it holds none. A layer made in that cel is numbered past it, so
+  /// none is made over a picture.
+  int lastNumberHeld(BrushFrameKey key) {
+    final cel = _canonicalize(key);
+    return celKeysOfCut(cel.cutId).fold(0, (last, held) {
+      final number = held.pictureId.number;
+      return number > last && held == cel.atLayer(number) ? number : last;
+    });
+  }
+
   /// Adopts a new canvas size for [cutId]'s baked surfaces (R19: a resize
   /// is a raster crop/extend — top-left anchored, every tile kept, so
   /// shrinking then growing back restores exactly). Kept cels transform
@@ -5690,11 +5712,17 @@ class BrushFrameStore {
     return next;
   }
 
+  /// ⛔[key] is the cel ITSELF, asked of no link: what moves cels among keys
+  /// names each as it is kept, while the table says what it said before the
+  /// step or what it will after. ↩️A step taken back emptied the key the
+  /// cel had gone to — by then a window onto the cel that was home again,
+  /// whose preview was thrown away and whose 「not as saved」 was said no
+  /// more (상담 2026-12-31).
   BrushFrameDrawingState _update(
     BrushFrameKey key,
     BrushFrameDrawingState Function(BrushFrameDrawingState state) update,
   ) {
-    final next = update(getOrCreateFrame(key));
+    final next = update(_stateOf(key));
     _put(key, next);
     return next;
   }

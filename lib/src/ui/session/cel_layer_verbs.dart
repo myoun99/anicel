@@ -43,11 +43,6 @@ class CelLayerVerbs {
   final RenderCaches _renderCaches;
   final ValueNotifier<TimelineDragPreview?> _dragPreview;
 
-  /// The most layers each cel was ever given here, by the numbers of them:
-  /// a step undone takes its layer back and leaves its picture under the
-  /// number for the redo, and the next one made is numbered past it.
-  final Map<FrameId, int> _given = {};
-
   /// Stands on the layer [number] of [cel] and says so — a hand's door. One
   /// only picked ([StandingCelLayers.pick]) told nobody.
   void standOn(FrameId cel, int number) {
@@ -233,14 +228,27 @@ class CelLayerVerbs {
     }
   }
 
-  /// [cel] of [row], its next layer numbered past every one it was given.
-  Frame? _celOf(LayerId row, FrameId cel) =>
-      switch (_rowOf(row).frameById(cel)) {
-        final held? => held.copyWith(
-          layers: held.layers.madePast(_given[cel] ?? 0),
-        ),
-        null => null,
-      };
+  /// [cel] of [row], its next layer numbered past every picture held in it
+  /// ([BrushFrameStore.lastNumberHeld]): a step undone takes its layer back
+  /// and leaves its picture under the number for the redo, and a cel that
+  /// took another's layers by a link leaves its own there for the undo.
+  ///
+  /// ↩️The numbers given here were remembered beside the cel, by this run
+  /// alone: opened again and linked again, a cel's next layer was made over
+  /// the picture of one the undo was to bring back (상담 2026-12-31).
+  Frame? _celOf(LayerId row, FrameId cel) {
+    final held = _rowOf(row).frameById(cel);
+    final cut = _project.activeCutOrNull;
+    return held == null || cut == null
+        ? held
+        : held.copyWith(
+            layers: held.layers.madePast(
+              _renderCaches.brushFrameStore.lastNumberHeld(
+                _project.brushFrameKeyForCut(cut, row, PictureId.first(cel)),
+              ),
+            ),
+          );
+  }
 
   BrushFrameKey _keyOf(Cut cut, CelNodeHeld held, int number) => _project
       .brushFrameKeyForCut(cut, held.row, PictureId.at(held.cel, number));
@@ -262,7 +270,6 @@ class CelLayerVerbs {
     if (before.frameById(cel)?.layers.madePast(layers.made) == layers) {
       return;
     }
-    _given[cel] = layers.made;
     _project.historyManager.runAsOneStep(
       description,
       () => _project.historyManager.execute(

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -7,11 +9,14 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
 import 'a_cel_of_one_tile.dart';
 import 'a_session_of_painted_rows.dart' show redOf, standUpTheCanvasOn;
 import 'conte_track_fixture.dart';
+import 'opened_session.dart';
+import 'temp_dir.dart';
 
 /// The film of [conteTrackProject] with a drawing on its first cut's first
 /// row, and a linked cut of it beside it ([two]) that shows the same cel —
@@ -49,6 +54,19 @@ class TwoLinkedCuts {
       [cel, cel],
       reason: '⛔premise: each cut shows it',
     );
+  }
+
+  /// The cuts of [made], in a session that opened the file it was saved to.
+  TwoLinkedCuts._opened(this.s, TwoLinkedCuts made) {
+    addTearDown(s.dispose);
+    two = made.two;
+    row = made.row;
+    rowInTwo = made.rowInTwo;
+    cel = made.cel;
+    inOne = made.inOne;
+    inTwo = made.inTwo;
+    s.selectCut(one);
+    standUpTheCanvasOn(s, inOne);
   }
 
   static const one = CutId('cut-1');
@@ -107,6 +125,15 @@ class TwoLinkedCuts {
   void linkAgain() {
     s.selectCut(one);
     s.cutVerbs.convertActiveCutToLinked(two);
+  }
+
+  /// Saved, and opened again: nothing of the run that made them is left.
+  Future<TwoLinkedCuts> reopened() async {
+    final directory = Directory.systemTemp.createTempSync('anicel-apart');
+    addTearDown(() => deleteTempQuietly(directory));
+    final path = '${directory.path}${Platform.pathSeparator}a.anicel';
+    await s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byAPerson);
+    return TwoLinkedCuts._opened(await openedSession(path), this);
   }
 
   /// The drawings the re-link window says are replaced.

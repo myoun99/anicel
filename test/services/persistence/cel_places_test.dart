@@ -321,6 +321,55 @@ void main() {
       expect(starts('shown'), [3]);
       expect(starts('kept'), isEmpty);
     });
+
+    // 상담 2026-12-31: a synced attach row keeps no block of its own.
+    test("a synced attach row's drawing stands where its base's blocks show "
+        'it, by the name they print', () {
+      final base = layer(
+        'a',
+        'A',
+        [frame('a1', '1'), frame('a2', '2')],
+        timeline: {
+          3: const TimelineExposure.drawing(FrameId('a2'), length: 1),
+          7: const TimelineExposure.drawing(FrameId('a2'), length: 2),
+        },
+      );
+      final mirror = layer('m', 'M', [frame('m1'), frame('m2')]).copyWith(
+        attachedToLayerId: base.id,
+        baseFrameLinks: const {
+          FrameId('a1'): FrameId('m1'),
+          FrameId('a2'): FrameId('m2'),
+        },
+      );
+      final attached = Project(
+        id: const ProjectId('p'),
+        name: 'P',
+        createdAt: DateTime.utc(2026, 12, 31),
+        tracks: [
+          Track(
+            id: const TrackId('t'),
+            name: 'Track 1',
+            cuts: [
+              cut('c1', '1', [base, mirror]),
+            ],
+          ),
+        ],
+      );
+      final places = celPlacesOf(attached, [
+        drawn('c1', 'm', 'm1'),
+        drawn('c1', 'm', 'm2'),
+      ]);
+      expect(places.map(said), ['drawing 1/M/1', 'drawing 1/M/2']);
+      expect(
+        [
+          for (final place in places.cast<DrawingCelPlace>()) place.blockStarts,
+        ],
+        [
+          <int>[],
+          [3, 7],
+        ],
+      );
+    });
   });
 
   test('conte ink: a block\'s handwriting by its cut and the drawing the '
