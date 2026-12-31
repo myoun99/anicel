@@ -232,7 +232,10 @@ void main() {
     await tester.drag(angleSlider, const Offset(60, 0));
     await tester.pumpAndSettle();
     expect(read().angleDegrees, greaterThan(BrushToolState.defaultAngleDegrees));
-    expect(read().angleDegrees, lessThanOrEqualTo(180.0));
+    expect(
+      read().angleDegrees,
+      lessThanOrEqualTo(BrushToolState.maxAngleDegrees),
+    );
 
     // Both reach the sampled canvas input settings.
     final inputSettings = read().toInputSettings();
