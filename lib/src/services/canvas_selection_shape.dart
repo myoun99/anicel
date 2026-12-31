@@ -406,18 +406,13 @@ final class OutlineAtAWall {
   }
 
   /// What the wall keeps of the way from the last point back to the first —
-  /// null where too little is kept in all to enclose anything: two points,
-  /// or a run along one side of the wall. [kept] is as it was: the next
-  /// point added goes on from the last.
+  /// null where all it keeps encloses nothing: a point, or a run along one
+  /// side of the wall. [kept] is as it was: the next point added goes on
+  /// from the last.
   List<CanvasPoint>? wayBack() {
     final back = _cutBack();
     final box = back.fold(_box, _boxWith);
-    return box == null ||
-            box.width <= 0 ||
-            box.height <= 0 ||
-            kept.length + back.length < 3
-        ? null
-        : back;
+    return box == null || box.width <= 0 || box.height <= 0 ? null : back;
   }
 
   List<CanvasPoint> _cutBack() {

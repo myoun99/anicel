@@ -23,6 +23,11 @@ const _whys = <String, List<String>>{
         'gradient: over the canvas itself the gradient would eat the artwork',
     'the rail likewise: its wash and its labels, faded across and at its ends',
   ],
+  'lib/src/ui/canvas/selection_ants_painter.dart': [
+    'the outline under the hand and its copies are one outline round them '
+        'all: each one\'s inside takes out the lines of the others that '
+        'cross it, and over the canvas itself would take the artwork',
+  ],
   'lib/src/ui/canvas/surface_paint/surface_paint_pass.dart': [
     'a stroke that erases as it is drawn clears the cel\'s pixels alone, not '
         'the paper and the panel under them (R14)',
