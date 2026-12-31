@@ -43,7 +43,9 @@
 cd "$(dirname "$0")/.." || exit 2
 
 # The user's word, one by one: yes or no.
-MAY_STAND=no
+# Signing: 🗣️유저 2027-01-01, card the-apple-release-builds-are-made-on-the-
+# users-mac-Q2.
+MAY_STAND=yes
 MAY_SEND=no
 
 APP_ID=com.myoun.anicel

@@ -28,9 +28,9 @@ void main() {
 
   // ⛔A `yes` here is the user's word, said for that one: the commit that
   // turns it on says where it was given.
-  test('⛔signing for the stores and sending to them are off, each till the '
-      'user has said so', () {
-    expect(script, contains('\nMAY_STAND=no\n'));
+  test('⛔signing for the stores and sending to them wait each for the '
+      'user\'s word: signing has it, sending has not', () {
+    expect(script, contains('\nMAY_STAND=yes\n'));
     expect(script, contains('\nMAY_SEND=no\n'));
     final signs = function('build');
     final asked = signs.indexOf(r'[ "$MAY_STAND" = yes ] || why=');
