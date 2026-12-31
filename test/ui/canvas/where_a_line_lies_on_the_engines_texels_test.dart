@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show Offset;
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -114,9 +113,10 @@ void main() {
         0,
         (sum, box) => sum + (box.$3 - box.$1) * (box.$4 - box.$2),
       );
-      // A square a column, and one more where it crosses into the next row.
+      // A square a column of the 47, and by each of the 8 rows the box of the
+      // step that crosses into it: two more at most.
       const square = SquaresMet.side * SquaresMet.side;
-      expect(texels, lessThan(square * (47 + 8) * 2));
+      expect(texels, lessThanOrEqualTo(square * (47 + 8 * 2)));
     });
 
     test('moved, are the same boxes moved, as much of them as is on the '
@@ -146,7 +146,7 @@ void main() {
   });
 
   group('a line under the hand', () {
-    final OnTheTarget on = (
+    final on = (
       view: CanvasViewport(zoom: 1.4, panX: 30, panY: -12, rotationDegrees: 7),
       scale: 1.5,
       corner: (24, 9),

@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/brush_dab.dart';
@@ -424,11 +425,12 @@ void main() {
     await tester.pump();
     final phases = <double>{};
     clock.line.addListener(() => phases.add(clock.line.phase));
-    for (var frame = 0; frame < 6; frame += 1) {
+    // Longer than the ants take to come where the next of them were.
+    for (var frame = 0; frame < 14; frame += 1) {
       await tester.pump(const Duration(milliseconds: 50));
       expect(tester.binding.hasScheduledFrame, isFalse);
     }
-    expect(phases.length, greaterThan(3));
+    expect(phases.length, greaterThan(20));
     expect(phases.every((phase) => phase < antsDashes.period), isTrue);
 
     // The app's to draw, by the app's own ticker — and back.
@@ -446,6 +448,42 @@ void main() {
     await hand.up();
     await tester.pump();
     expect(tester.binding.hasScheduledFrame, isTrue);
+  });
+
+  testWidgets('🚨a line added to a selection marches in the picture with that '
+      'one\'s ants', (tester) async {
+    final (:clock, picture: _, :commands) = await aPanel(tester, beneath: true);
+    final origin = tester.getTopLeft(find.byKey(layerKey));
+
+    final first = await tester.startGesture(origin + const Offset(30, 20));
+    await tester.pump();
+    for (final to in path) {
+      await first.moveTo(origin + to);
+    }
+    await first.up();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    final hand = await tester.startGesture(origin + const Offset(130, 20));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    for (final to in const [Offset(170, 30), Offset(160, 80)]) {
+      await hand.moveTo(origin + to);
+    }
+    await tester.pump();
+    expect(clock.line.lines, hasLength(1));
+    expect(commands.hasSelection, isTrue, reason: '⛔premise');
+    final phases = <double>{};
+    var told = 0;
+    clock.line.addListener(() {
+      told += 1;
+      phases.add(clock.line.phase);
+    });
+    for (var frame = 0; frame < 6; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(phases.length, greaterThan(3));
+    expect(told, lessThanOrEqualTo(6), reason: 'by those ants alone');
+    await hand.cancel();
   });
 
   testWidgets('🚨a click that selects nothing leaves no line, and a layer that '
