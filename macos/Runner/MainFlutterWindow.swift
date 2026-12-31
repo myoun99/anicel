@@ -1337,7 +1337,7 @@ class MainFlutterWindow: NSWindow {
     // The red button, and what a quit asks before it is one.
     self.delegate = closeIsQuit
     (NSApp.delegate as? AppDelegate)?.quitQuestion.hear(
-      messenger: flutterViewController.engine.binaryMessenger)
+      messenger: flutterViewController.engine.binaryMessenger, over: self)
 
     // The pen sidecar stream (PEN-4).
     let penChannel = FlutterEventChannel(
