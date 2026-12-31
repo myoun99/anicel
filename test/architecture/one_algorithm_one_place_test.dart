@@ -1750,8 +1750,14 @@ final _bodies = cloneBodies('lib');
 /// one gone, none added — `_layBlockPictures | layBakedPictures`: a merge
 /// of blocks says of each cel which layers it is drawn with, and the two
 /// are no longer alike enough to count. Nothing was shared for it.
+///
+/// 173 → 172 (2026-12-31, what-is-laid-over-comes-back). 🔬
+/// `near_clones.dart --top 400` on the lane over its base (`a3e73f3433`):
+/// one gone, none added — `CutVerbs.convertToLinkedCutPreview |
+/// convertActiveCutToLinkedAhead`: the window says what is replaced from
+/// the pictures it has to read, which the way ahead of it does not.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 173;
+  const ceiling = 172;
 
   test(
     'near-miss copies across bodies do not grow past their count',
