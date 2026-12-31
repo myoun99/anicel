@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/panels/workspace_layout_store.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 
+import '../../helpers/lifting_buttons.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/rail_group_button.dart';
 import '../../helpers/settings_flyout.dart' show tapPanelsDrawerRow;
@@ -173,6 +174,55 @@ void main() {
     expect(mark, findsNothing);
     await letGo(tester, hand);
     expect(dockOf(tester, sheets).tabs, held);
+  });
+
+  testWidgets('a button let go of over the canvas goes nowhere', (tester) async {
+    await pump(tester);
+    final hand = await holdOver(
+      tester,
+      sheets,
+      () => tester.getCenter(keyed('workspace-floor')),
+    );
+    await letGo(tester, hand);
+    expect(dockOf(tester, sheets).tabs, held);
+    expect(dockOf(tester, region).tabs, own);
+  });
+
+  testWidgets('🚨a strip every button of which was docked takes a panel back', (
+    tester,
+  ) async {
+    await pump(tester);
+    final strip = [
+      for (var slot = 1; slot <= EditorWorkspace.railSlots; slot += 1)
+        EditorWorkspace.railGroupId(right: true, slot: slot),
+    ];
+    for (final group in strip) {
+      if (railGroupButton(group).evaluate().isNotEmpty) {
+        final hand = await holdOver(
+          tester,
+          group,
+          () => beforeTheConte(tester),
+        );
+        await letGo(tester, hand);
+      }
+    }
+    for (final group in strip) {
+      expect(railGroupButton(group), findsNothing, reason: group);
+    }
+
+    final media = panelTabToLift(EditorWorkspace.mediaTabId);
+    final hand = await tester.startGesture(tester.getCenter(media));
+    await tester.pump(const Duration(milliseconds: 20));
+    await hand.moveBy(const Offset(0, -30));
+    await tester.pump();
+    final slot = railGroupButton(strip.first);
+    expect(slot, findsOneWidget, reason: 'the empty slot, raised by the lift');
+    await hand.moveTo(tester.getCenter(slot) + const Offset(0, -3));
+    await tester.pump();
+    await hand.moveTo(tester.getCenter(slot));
+    await tester.pump();
+    await letGo(tester, hand);
+    expect(dockOf(tester, strip.first).tabs, [EditorWorkspace.mediaTabId]);
   });
 
   testWidgets('🎯the app opened again has them where they were docked', (
