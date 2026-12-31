@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
+import 'package:flutter/foundation.dart'
+    show ChangeNotifier, Listenable, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../../core/once_a_microtask.dart';
@@ -710,6 +711,11 @@ class EngineFramePictureStore<K extends Object> {
     due: () => _lays.isNotEmpty,
     pass: _layTheFirst,
   );
+
+  /// Whether a lay is on its way: its screen is freed only once it ends,
+  /// let go of meanwhile or not ([_lay]) — a test ends after it.
+  @visibleForTesting
+  bool get debugIsLaying => _turns.onItsWay;
 
   /// One turn: the lay at the front laid, answered with what is there, or
   /// given up — [dispose] answers them all. The turns end where the tools
