@@ -7,6 +7,7 @@
 // 36.4 px the stamps stood 18 to 35 px apart by the pen's pace, and a brush
 // at 25% was half as dark again drawn slowly.
 import 'dart:math' as math;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -15,6 +16,7 @@ import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_dab_sequence.dart';
 import 'package:anicel/src/models/brush_flow_by_spacing.dart';
 import 'package:anicel/src/models/brush_shape.dart';
+import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
@@ -153,6 +155,26 @@ void main() {
           keepsDarkest: true,
         );
       }
+    }
+  });
+
+  test('a brush\'s own least gap holds the stamps of a small one apart, its '
+      'second tip\'s too, and no other\'s', () {
+    final held = BrushShape(
+      leastGap: 1,
+      dualMask: BrushTipMask(size: 1, alpha: Uint8List.fromList([255])),
+    );
+    for (final (shape, size, gap) in [
+      (held, 5.0, 1.0),
+      (held.secondTip!, 5.0, 1.0),
+      (held, 40.0, 4.0),
+      (const BrushShape(), 5.0, 0.5),
+    ]) {
+      expect(
+        BrushDabInterpolator.of(shape).spacingForBrushSize(size, 0.1),
+        gap,
+        reason: '$size, held to ${shape.leastGap}',
+      );
     }
   });
 

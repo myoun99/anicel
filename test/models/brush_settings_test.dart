@@ -171,7 +171,7 @@ void main() {
           flowBySpacing: BrushFlowBySpacing.scaled,
         );
         expect(
-          brush.stampFlow * 255,
+          brush.stampFlowAt(100) * 255,
           closeTo(stamp, 1),
           reason: 'flow $flow, spacing $spacing, $roundness as thick',
         );
@@ -179,9 +179,36 @@ void main() {
           BrushFlowBySpacing.evened,
           BrushFlowBySpacing.whole,
         ]) {
-          expect(brush.copyWith(flowBySpacing: by).stampFlow, flow);
+          expect(brush.copyWith(flowBySpacing: by).stampFlowAt(100), flow);
         }
       }
+    });
+
+    // 📏One stamp at 5 px and 10 % is 0.584 of one laid whole, near enough
+    // three times the pixel its gap is held to; at 20 px, 0.3 of it.
+    test('a stamp is thinned for the gap it is laid at', () {
+      const brush = BrushShape(
+        flow: 0.5,
+        spacing: 0.1,
+        leastGap: 1,
+        flowBySpacing: BrushFlowBySpacing.scaled,
+      );
+      expect(brush.stampFlowAt(5), closeTo(0.3, 1e-9));
+      expect(brush.stampFlowAt(20), closeTo(0.15, 1e-9));
+      expect(brush.stampFlowAt(2), 0.5);
+      expect(
+        brush.copyWith(leastGap: 0).stampFlowAt(5),
+        closeTo(0.15, 1e-9),
+      );
+    });
+
+    test('a brush keeps the least gap of its stamps through the round trip, '
+        'and every other writes none', () {
+      final held = BrushSettings(leastGap: 1);
+      expect(BrushSettings.fromJson(held.toJson()).leastGap, 1);
+      expect(held.shape, isNot(BrushSettings().shape));
+      expect(BrushSettings().toJson().containsKey('leastGap'), isFalse);
+      expect(held.copyWith(size: 3).leastGap, 1);
     });
 
     test('a brush that keeps its darkest dab keeps that through the round '

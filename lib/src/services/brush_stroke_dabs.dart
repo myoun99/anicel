@@ -264,7 +264,7 @@ class BrushStrokeDabs {
       // ↩️Per dab it multiplied like flow, and a light press piled up to the
       // full slider wherever the stroke crossed itself.
       opacity: 1,
-      flow: settings.shape.stampFlow,
+      flow: settings.shape.stampFlowAt(settings.size),
       hardness: settings.hardness,
       falloff: settings.shape.falloff,
       pressure: readings.pressure,
