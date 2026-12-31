@@ -208,7 +208,7 @@ class ConvertToLinkedCutCommand implements Command {
     RowsBeingLinked rows,
   ) {
     final origin = rows.of(originCutId).byId(pair.originLayerId)!;
-    final target = rows.of(targetCutId).byId(pair.targetLayerId)!;
+    final target = rows.namingItsFamilysCels(targetCutId, pair.targetLayerId);
     rows.linkPair(
       origin: (from: originCutId, origin: origin),
       target: (into: targetCutId, target: target),

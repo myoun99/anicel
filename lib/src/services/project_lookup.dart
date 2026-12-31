@@ -2,6 +2,7 @@ import '../models/attached_layer_resolve.dart';
 import '../models/brush_frame_key.dart';
 import '../models/canvas_size.dart';
 import '../models/cel_bank_lanes.dart';
+import '../models/cel_pictures.dart';
 import '../models/cut.dart';
 import '../models/cut_position.dart';
 import '../models/track_id.dart';
@@ -10,6 +11,7 @@ import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
+import '../models/layer_link_registry.dart';
 import '../models/media_asset.dart';
 import '../models/project.dart';
 import '../models/timeline_exposure.dart';
@@ -516,6 +518,26 @@ List<({Layer before, Layer after})> leavingWhatTheyOrphaned(
       ),
   ];
 }
+
+/// The pictures of the cels [rows] — rows of one link group — name, each
+/// once: what is theirs of the bank the group keeps its cels in.
+///
+/// ⚠️Of EVERY row, never of one for all: a row riding a base names the
+/// mirrors of the cels its own cut has shown, and a cel another cut's names
+/// is in the bank as well. ↩️A cut deleted, or let go of its links, handed
+/// on what one row named, and the drawings of the others' went with it
+/// (12-31, 1.0.1 too).
+Set<PictureId> picturesOfLinkedRows(
+  Project project,
+  Iterable<LayerLinkMember> rows,
+) => {
+  for (final row in rows)
+    ...requireLayer(
+      project,
+      cutId: row.cutId,
+      layerId: row.layerId,
+    ).frames.expand(picturesOf),
+};
 
 /// What ([cutId], [attached])'s link group says about its mirror cels
 /// ([AttachedMirrorGroup]) — null when no other row is linked to it.

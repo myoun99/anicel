@@ -61,7 +61,7 @@ class PartLinksAcrossTimelinesCommand extends LinkRegistrySnapshotCommand {
           for (final cut in track.cuts) cut.id: timeline.id,
     };
     final groups = <LayerLinkGroup>[];
-    final copiers = <LayerLinkMember>[];
+    final copying = <List<LayerLinkMember>>[];
     for (final group in registry.groups) {
       if (!groupIds.contains(group.id)) {
         groups.add(group);
@@ -74,11 +74,11 @@ class PartLinksAcrossTimelinesCommand extends LinkRegistrySnapshotCommand {
         idOf: (part) => '${group.id}@${parts[part].$1?.value}',
       );
       groups.addAll(parted.groups);
-      copiers.addAll(parted.copiers);
+      copying.addAll(parted.copying);
     }
     snapshotRegistry(project);
-    if (copiers.isNotEmpty) {
-      final taken = _copies.take(project, copiers);
+    if (copying.isNotEmpty) {
+      final taken = _copies.take(project, copying);
       repository.updateProject(
         (current) => current.copyWith(
           linkRegistry: current.linkRegistry.copyWith(groups: groups),

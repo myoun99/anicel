@@ -11,6 +11,7 @@ import '../../models/layer_effect.dart'
 import '../../models/layer_id.dart';
 import '../../models/project.dart';
 import '../../models/row_settings.dart';
+import '../project_lookup.dart' show attachedMirrorGroupOf;
 import 'one_key_a_name.dart';
 
 /// The 겸용 변경 plan: what linking [targetCutId] to [originCutId] will
@@ -180,7 +181,18 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
       continue;
     }
     pairs.add((originLayerId: origin.id, targetLayerId: target.id));
-    final resolution = resolveLayerMerge(origin: origin, target: target);
+    final resolution = resolveLayerMerge(
+      origin: origin,
+      target: rowNamingItsFamilysCels(
+        target,
+        attachedMirrorGroupOf(
+              project,
+              cutId: targetCut.id,
+              attached: target,
+            )?.others ??
+            const [],
+      ),
+    );
     final shown = attachedRowAsShown(target, targetCut.layers);
     final replacedHere = [
       for (final cel in target.frames)
@@ -436,6 +448,26 @@ List<LayerEffect> effectsReplacedByLinking({
       })
         effect,
   ];
+}
+
+/// [row] naming the cels the rows of [family] name too — the rows linked
+/// with it already, which join a bank as it does — after its own: the row
+/// a merge asks of ([resolveLayerMerge]).
+///
+/// ⚠️They are its own but for a row riding a base, which names the mirrors
+/// of the cels its own cut has shown. ↩️The cut picked handed on the cels of
+/// its rows, and a drawing on the row riding the conte in a cut linked with
+/// it was gone (12-31, 1.0.1 too).
+Layer rowNamingItsFamilysCels(Layer row, Iterable<Layer> family) {
+  final own = {for (final cel in row.frames) cel.id};
+  final others = {
+    for (final other in family)
+      for (final cel in other.frames)
+        if (!own.contains(cel.id)) cel.id: cel,
+  };
+  return others.isEmpty
+      ? row
+      : row.copyWith(frames: [...row.frames, ...others.values]);
 }
 
 /// The frame-level merge for one matched pair (원본 승리):

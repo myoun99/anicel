@@ -12,7 +12,8 @@ import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../../models/row_settings.dart';
 import '../../models/track_id.dart';
-import '../commands/convert_to_linked_cut_plan.dart' show LayerMergeResolution;
+import '../commands/convert_to_linked_cut_plan.dart'
+    show LayerMergeResolution, rowNamingItsFamilysCels;
 import '../project_lookup.dart' show requireCutPosition;
 import 'links_without_cuts.dart' show CelRekey;
 
@@ -101,6 +102,14 @@ final class RowsBeingLinked {
         trackId: side.trackId,
         cutId: side.cutId,
         layerId: layerId,
+      );
+
+  /// [cutId]'s row [layerId] as it joins a bank: with the cels of every row
+  /// linked with it already ([rowNamingItsFamilysCels]).
+  Layer namingItsFamilysCels(CutId cutId, LayerId layerId) =>
+      rowNamingItsFamilysCels(
+        _rowOf(memberOf(sideOf(cutId), layerId)),
+        _familyOf(cutId, layerId).map(_rowOf),
       );
 
   /// Links [joiner], and every row it is linked with, to [origin]

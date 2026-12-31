@@ -1,16 +1,15 @@
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
-import '../../models/cel_pictures.dart';
 import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../brush_frame_store.dart';
 import '../project_lookup.dart';
 
 /// A link group parted ([partLinkGroup]): what the table keeps of it, and
-/// the members that start from their own copy of its cels.
+/// the parts that start from their own copy of its cels.
 typedef PartedLinkGroup = ({
   List<LayerLinkGroup> groups,
-  List<LayerLinkMember> copiers,
+  List<List<LayerLinkMember>> copying,
 });
 
 /// [group] parted into [parts] — every member in one of them, each part in
@@ -47,16 +46,16 @@ PartedLinkGroup partLinkGroup(
   }
   return (
     groups: groups,
-    copiers: held.length < 2
+    copying: held.length < 2
         ? const []
         : [
             for (final part in held)
-              if (!part.contains(holder)) part.first,
+              if (!part.contains(holder)) part,
           ],
   );
 }
 
-/// One cel a copier starts from ([LinkPartCopies.take]): the key its
+/// One cel a part starts from ([LinkPartCopies.take]): the key its
 /// picture is kept under, the copier's own key, and the copier's canvas.
 typedef LinkPartCopy = ({
   BrushFrameKey from,
@@ -64,10 +63,10 @@ typedef LinkPartCopy = ({
   CanvasSize canvasSize,
 });
 
-/// The cels a parted group's copiers start from ([partLinkGroup]) — named
-/// through each copier's keys while the table still links them to the kept
-/// cels, copied under those keys once it no longer does, and taken back by
-/// an undo.
+/// The cels the parts of a parted group start from ([partLinkGroup]) —
+/// named through each part's copier while the table still links it to the
+/// kept cels, copied under its keys once it no longer does, and taken back
+/// by an undo.
 final class LinkPartCopies {
   LinkPartCopies(this._store);
 
@@ -91,27 +90,27 @@ final class LinkPartCopies {
   /// again from the store on its way through execute anyway.
   List<CelsLaid> _kept = const [];
 
-  /// [copiers]' cels, each the key its picture is kept under now and the
-  /// copier's own key it goes to — named BEFORE the table changes, while a
-  /// copier's keys still resolve to the kept cels. Nothing is read: [keep]
-  /// hands each pair to the store, which copies in the tier the cel is kept
-  /// in ([BrushFrameStore.copyCel]). 🗣️Card `timeline-copy-thaws-every-cel`
+  /// The cels of the rows of each part [copying], each the key its picture
+  /// is kept under now and the copier's own key it goes to — named BEFORE
+  /// the table changes, while a copier's keys still resolve to the kept
+  /// cels. Nothing is read: [keep] hands each pair to the store, which
+  /// copies in the tier the cel is kept in ([BrushFrameStore.copyCel]).
+  /// 🗣️Card `timeline-copy-thaws-every-cel`
   /// (유저 2026-11-04): read as a use, every cel kept in the saved file
   /// thawed hot to be copied.
-  List<LinkPartCopy> take(Project project, Iterable<LayerLinkMember> copiers) {
+  List<LinkPartCopy> take(
+    Project project,
+    Iterable<List<LayerLinkMember>> copying,
+  ) {
     final store = _store;
     final taken = <LinkPartCopy>[];
     if (store == null) {
       return taken;
     }
-    for (final copier in copiers) {
+    for (final part in copying) {
+      final copier = part.first;
       final canvasSize = requireCut(project, copier.cutId).canvasSize;
-      final row = requireLayer(
-        project,
-        cutId: copier.cutId,
-        layerId: copier.layerId,
-      );
-      for (final picture in row.frames.expand(picturesOf)) {
+      for (final picture in picturesOfLinkedRows(project, part)) {
         final key = BrushFrameKey(
           projectId: project.id,
           trackId: copier.trackId,

@@ -1,12 +1,11 @@
 import '../../models/brush_frame_key.dart';
-import '../../models/cel_pictures.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_sync.dart';
 import '../../models/cut_sync_alignment.dart' show sheetInkKeyOfCut;
 import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../brush_frame_store.dart';
-import '../project_lookup.dart' show requireLayer;
+import '../project_lookup.dart' show picturesOfLinkedRows;
 
 /// A stored cel moved: from the address it was kept at, to the one taking
 /// it over.
@@ -27,7 +26,7 @@ typedef LinksLeft = ({
 
 /// 링크 정리 — WHAT THE LINK TABLE KEEPS ONCE [gone] CUTS LEAVE: every
 /// member they hold removed, a group left with one dissolved. A group whose
-/// CANONICAL member leaves promotes its first survivor, and the canonical's
+/// CANONICAL member leaves promotes its first survivor, and the group's
 /// cels re-key onto it ([rekeys]) so pixels keep routing — a lone survivor
 /// too, or its now self-resolving reads find nothing. Survivors keep their
 /// order, so the promoted canonical is exactly the one re-keyed onto.
@@ -58,12 +57,7 @@ LinksLeft linksWithoutCuts(Project project, Set<CutId> gone) {
       continue;
     }
     final promoted = survivors.first;
-    final cels = requireLayer(
-      project,
-      cutId: canonical.cutId,
-      layerId: canonical.layerId,
-    ).frames;
-    for (final picture in cels.expand(picturesOf)) {
+    for (final picture in picturesOfLinkedRows(project, group.members)) {
       rekeys.add((
         BrushFrameKey(
           projectId: project.id,
