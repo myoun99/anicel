@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/ui/timeline/berth_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart';
@@ -62,12 +63,24 @@ String _asTheRowStands(Element named, String name) {
   if (now == null) {
     return name;
   }
-  final builtFor = _keptRowAround(named)?.id.value;
-  if (builtFor == null || builtFor == now || !name.endsWith('-$builtFor')) {
-    return name;
+  for (final LayerId(value: builtFor) in _builtForAround(named)) {
+    if (builtFor != now && name.endsWith('-$builtFor')) {
+      return '${name.substring(0, name.length - builtFor.length)}$now';
+    }
   }
-  return '${name.substring(0, name.length - builtFor.length)}$now';
+  return name;
 }
+
+/// The layers what is kept around [named] was built for: the row's, and its
+/// slots', each kept by itself ([KeptSlots]) — the longest id first, for one
+/// may end another.
+List<LayerId> _builtForAround(Element named) => {
+  ?_keptRowAround(named)?.id,
+  ...?named
+      .findAncestorStateOfType<TimelineLayerControlsRowState>()
+      ?.slots
+      .debugBuiltFor,
+}.toList()..sort((a, b) => b.value.length - a.value.length);
 
 /// The layer the kept row around [named] was built for.
 Layer? _keptRowAround(Element named) =>
