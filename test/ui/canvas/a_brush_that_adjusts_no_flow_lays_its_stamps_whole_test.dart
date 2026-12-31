@@ -164,6 +164,13 @@ void main() {
     expect(dabs.map(stampShareOf), everyElement(1.0));
     // Three times 2% of a half.
     expect(dabs.map((dab) => dab.flow), everyElement(closeTo(0.03, 1e-9)));
+
+    // And for the gap they are held to at its size: 2 px of its 40.
+    final held = await dabsOf(
+      tester,
+      brush(flowBy: BrushFlowBySpacing.scaled).copyWith(leastGap: 2),
+    );
+    expect(held.map((dab) => dab.flow), everyElement(closeTo(0.075, 1e-9)));
   });
 
   testWidgets('every other brush goes on laying its share', (tester) async {

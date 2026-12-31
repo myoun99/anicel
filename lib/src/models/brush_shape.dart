@@ -497,10 +497,10 @@ class BrushShape {
   final BrushFlowBySpacing flowBySpacing;
 
   /// The flow a stamp of this brush lays at [size] ([flowBySpacing]), as far
-  /// from the next as [leastGap] leaves it.
+  /// from the next as [leastStampGap] leaves it.
   double stampFlowAt(double size) => flowBySpacing.flowAt(
     flow,
-    spacing: size > 0 ? math.max(spacing, leastGap / size) : spacing,
+    spacing: size > 0 ? math.max(spacing, leastStampGap / size) : spacing,
     roundness: roundness,
   );
 
@@ -512,9 +512,9 @@ class BrushShape {
   /// the same kind of column.
   final bool keepsDarkestDab;
 
-  /// The least two of its stamps, the second tip's too, stand apart, in canvas
-  /// pixels, whatever [spacing] asks of a small one — 0 for no more than every
-  /// brush's (`finestDabStep`). A brush's own that came in with it: no panel
+  /// The least two of its stamps, the second tip's too, stand apart where its
+  /// tip is whole ([leastStampGap]), in canvas pixels, whatever [spacing] asks
+  /// of a small one — 0 for no more than every brush's (`finestDabStep`). A brush's own that came in with it: no panel
   /// row is made for it, as none is for [flowBySpacing].
   ///
   /// 📏Clip Studio lays none nearer than a pixel, at any size and set to 1 %,
@@ -522,6 +522,14 @@ class BrushShape {
   /// every-column-of-a-clip-studio-brush-is-measured-or-guessed): a fine line
   /// of a brush brought in lay thicker and darker here than there.
   final double leastGap;
+
+  /// The least two stamps of this tip stand apart, in canvas pixels:
+  /// [leastGap], as much less as the tip is flat, to half of it.
+  ///
+  /// 📏Clip Studio's of 30 px set to 1 % stood 0.98 px apart, 0.58 at a
+  /// thickness of 60 and 0.50 at 30, and the particles of a spray 1.06, 0.62,
+  /// 0.50 and, at 10, 0.49 (검증/메인PC 2026-12-31, the same card).
+  double get leastStampGap => leastGap * math.max(0.5, roundness);
 
   /// How the line this brush draws is corrected — Clip Studio's 補正, the
   /// brush's own (F-418-Q6).

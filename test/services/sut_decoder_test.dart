@@ -643,17 +643,32 @@ void main() {
     expect(await onStroke(0, paper: false), isFalse);
   });
 
-  test('its stamps stand a pixel apart at the least, but a spray\'s', () async {
-    for (final (sprays, gap) in [(0, 1.0), (1, 0.0)]) {
+  test('its stamps stand a pixel apart at the least, as much less as they '
+      'are flat, a spray\'s too', () async {
+    for (final (sprays, thickness, gap) in [
+      (0, 100, 1.0),
+      (0, 60, 0.6),
+      (0, 30, 0.5),
+      (1, 100, 1.0),
+      (1, 60, 0.6),
+      (1, 10, 0.5),
+    ]) {
       final path = await buildFixture(tipPng: await blackPng(4, 4));
       sqlite3.open(path)
-        ..execute('UPDATE Variant SET BrushUseSpray = ?', [sprays])
+        ..execute(
+          'UPDATE Variant SET BrushUseSpray = ?, BrushThickness = ?',
+          [sprays, thickness],
+        )
         ..close();
       final s = (await decodeSutBrushFile(
         File(path).readAsBytesSync(),
         sourceName: 'fixture',
       )).presets.first.settings;
-      expect(s.leastGap, gap, reason: 'sprays $sprays');
+      expect(
+        s.shape.leastStampGap,
+        gap,
+        reason: 'sprays $sprays, $thickness thick',
+      );
     }
   });
 

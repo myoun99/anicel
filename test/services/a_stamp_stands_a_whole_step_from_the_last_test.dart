@@ -167,13 +167,18 @@ void main() {
     for (final (shape, size, gap) in [
       (held, 5.0, 1.0),
       (held.secondTip!, 5.0, 1.0),
+      // As much less as the tip is flat, each its own.
+      (held.copyWith(roundness: 0.75), 5.0, 0.75),
+      (held.copyWith(roundness: 0.75).secondTip!, 5.0, 1.0),
+      (held.copyWith(dualRoundness: 0.75).secondTip!, 5.0, 0.75),
+      (held.copyWith(roundness: 0.2, leastGap: 2), 5.0, 1.0),
       (held, 40.0, 4.0),
       (const BrushShape(), 5.0, 0.5),
     ]) {
       expect(
         BrushDabInterpolator.of(shape).spacingForBrushSize(size, 0.1),
         gap,
-        reason: '$size, held to ${shape.leastGap}',
+        reason: '$size, held to ${shape.leastStampGap}',
       );
     }
   });

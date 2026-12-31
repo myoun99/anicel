@@ -480,10 +480,8 @@ BrushSettings _settingsFromVariant(
     flowBySpacing: _flowBySpacingOf(variant, 'Brush'),
     // ブラシ先端同士を比較暗で合成.
     keepsDarkestDab: _intOf(variant['BrushBlendPatternByDarken']) == 1,
-    // Its stamps a pixel apart at the least ([BrushShape.leastGap]) — but for
-    // a spray's: laid so, a stroke of 30 by 9 px particles 0.72 px apart held
-    // 18% less ink than Clip Studio's (2026-12-31).
-    leastGap: _sprays(variant, 'Brush') ? 0 : 1,
+    // Its stamps a pixel apart at the least ([BrushShape.leastStampGap]).
+    leastGap: 1,
     blendMode: _blendModeOf(
       variant['CompositeMode'],
       brushName: brushName,

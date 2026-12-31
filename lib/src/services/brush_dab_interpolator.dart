@@ -24,11 +24,12 @@ class BrushDabInterpolator {
     : this(
         evens: shape.flowBySpacing == BrushFlowBySpacing.evened,
         sweeps: !shape.dealsEachDab,
-        leastGap: shape.leastGap,
+        leastGap: shape.leastStampGap,
       );
 
   /// The least a stamp stands from the next, in canvas pixels: the finest
-  /// there is ([finestDabStep]), or the brush's own ([BrushShape.leastGap]).
+  /// there is ([finestDabStep]), or the brush's own
+  /// ([BrushShape.leastStampGap]).
   final double leastGap;
 
   /// Whether a dab sweeps the stretch it stands for, its tip laid at each

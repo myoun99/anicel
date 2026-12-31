@@ -200,6 +200,11 @@ void main() {
         brush.copyWith(leastGap: 0).stampFlowAt(5),
         closeTo(0.15, 1e-9),
       );
+      // Half as thick, half as far apart: as much of a stamp as a whole one's.
+      expect(
+        brush.copyWith(roundness: 0.5).stampFlowAt(5),
+        closeTo(0.3, 1e-9),
+      );
     });
 
     test('a brush keeps the least gap of its stamps through the round trip, '
