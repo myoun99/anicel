@@ -650,6 +650,59 @@ final class MenuNames {
   }
 }
 
+/// The keys a name is written with in the Mac's own save and open windows:
+/// ⌘A, ⌘C, ⌘V, ⌘X and ⌘Z.
+///
+/// Those windows have no such keys of their own: a Mac app gives them by the
+/// items of its Edit menu, and this app has none (🗣️유저 2026-12-19,
+/// 「「Anicel」 하나만 남긴다」) — ⌘A did nothing in the save window's name
+/// (검증/맥 2027-01-01). So they are lent to the one menu while such a
+/// window has the keys, unseen, and taken back as it lets them go: ⛔never
+/// there over the app's own window, whose keys are Dart's.
+///
+/// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+final class FileWindowKeys {
+  private let items: [NSMenuItem] = [
+    ("undo:", "z"), ("cut:", "x"), ("copy:", "c"), ("paste:", "v"),
+    ("selectAll:", "a"),
+  ].map { action, key in
+    // ⌘ is what an item's key is pressed with unless it says otherwise, and
+    // no target is whichever box has the caret.
+    let item = NSMenuItem(
+      title: "", action: NSSelectorFromString(action), keyEquivalent: key)
+    item.isHidden = true
+    item.allowsKeyEquivalentWhenHidden = true
+    return item
+  }
+
+  init() {
+    // An open window is a save window to AppKit (NSOpenPanel).
+    let center = NotificationCenter.default
+    center.addObserver(
+      forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil
+    ) { [weak self] note in
+      if note.object is NSSavePanel { self?.lend() }
+    }
+    center.addObserver(
+      forName: NSWindow.didResignKeyNotification, object: nil, queue: nil
+    ) { [weak self] note in
+      if note.object is NSSavePanel { self?.takeBack() }
+    }
+  }
+
+  private func lend() {
+    takeBack()
+    guard let menu = NSApp.mainMenu?.items.first?.submenu else { return }
+    items.forEach(menu.addItem)
+  }
+
+  private func takeBack() {
+    for item in items {
+      item.menu?.removeItem(item)
+    }
+  }
+}
+
 /// I-103-Q2 (user 2026-10-16: 「데스크톱만 켜고 끄기, 모바일은 지금처럼 늘
 /// 전체 화면」): the window's full screen — the Mac's own, its Space, the
 /// menu bar and the Dock giving way. Thrown when Dart asks, and REPORTED
@@ -1264,6 +1317,7 @@ class MainFlutterWindow: NSWindow {
   /// Held for the channel's sake, like the handlers beside it.
   private var fullScreenSwitch: FullScreenSwitch?
   private var menuNames: MenuNames?
+  private let fileWindowKeys = FileWindowKeys()
   private var windowPlaceKeeper: WindowPlaceKeeper?
   private var pictureCursors: PictureCursors?
   private var osClipboard: OsClipboardWire?
