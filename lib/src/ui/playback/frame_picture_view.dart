@@ -3223,8 +3223,9 @@ class _RenderFrameScreen extends RenderBox
     if (screen.devicePixelRatio != _devicePixelRatio) {
       markNeedsLayout();
     }
-    if (shifted || placed || screen.devicePixelRatio != _devicePixelRatio) {
-      // Taken for where it stood, and for pixels as large.
+    if (shifted || placed) {
+      // Taken for where it stood. A window gone to a screen of other pixels
+      // has the paper itself painted anew, which tells it.
       _letGoOfTheStill();
     }
     _shown = screen.shown;
