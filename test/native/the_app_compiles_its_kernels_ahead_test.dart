@@ -17,7 +17,9 @@ import 'package:anicel/src/models/app_fx_preset.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cel_number_letters.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -514,7 +516,8 @@ void main() {
   // a lens that parts its colours was compiled as the first such lens ran
   // (8ed40549b8), and a person who had just updated found it.
   //
-  // ⛔Not a plug-in's, opened off this isolate as it is installed.
+  // ⛔Not a plug-in's, opened off this isolate as it is installed. A cel
+  // number is the cel's, in no chain: its letters are laid below.
   group('run as a frame runs it, its steps waited for, builds none:', () {
     const itself = LayerId('itself');
     const paper = CanvasSize(width: side, height: 96);
@@ -573,8 +576,9 @@ void main() {
     );
 
     const words = {EffectParameterUnit.choice, EffectParameterUnit.flag};
+    const elsewhere = {EffectKind.plugin, EffectKind.celNumber};
     for (final kind in EffectKind.values) {
-      if (kind == EffectKind.plugin || kind.parameters.isEmpty) {
+      if (elsewhere.contains(kind) || kind.parameters.isEmpty) {
         continue;
       }
       test(kind.name, () async {
@@ -593,6 +597,22 @@ void main() {
         expect(built.values.toSet(), {0}, reason: '$built');
       });
     }
+
+    test('a cel number\'s letters', () async {
+      final before = debugKernelsCompiledHere;
+      final plate = appEngineFrameToolsOpen!.letters.celNumberPlate(
+        CelNumberLetters(
+          text: 'A12',
+          color: 0xFF203040,
+          center: CanvasPoint(x: 64, y: 48),
+          scale: CanvasPoint(x: 1, y: 1),
+        ),
+        picture,
+      );
+      await appGpuEngine.done();
+      expect(plate.tiles, isNotEmpty, reason: '⛔premise: they are laid');
+      expect(debugKernelsCompiledHere, before);
+    });
 
     for (final preset in AppFxPreset.values) {
       test('the preset ${preset.name}', () async {
