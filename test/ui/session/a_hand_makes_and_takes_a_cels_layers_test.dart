@@ -282,6 +282,11 @@ void main() {
     expect(stood(), 2, reason: '⛔premise');
     session.celLayers.delete(middle);
     expect(stood(), 1);
+
+    session.undo();
+    session.celLayers.standOn(cel, 1);
+    session.celLayers.delete((row: row, cel: cel, at: const [0]));
+    expect(stood(), 2, reason: 'none under it: the lowest left');
   });
 
   test('a layer picked in a cel the hand has not come to is a turn, and '

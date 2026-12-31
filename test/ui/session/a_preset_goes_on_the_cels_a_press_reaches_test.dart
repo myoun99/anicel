@@ -135,6 +135,21 @@ void main() {
     );
   });
 
+  test('🎯a cel drawn on is left on the layer stood on in it, though a new '
+      'one wears the name of the layer stood on last', () {
+    late LayerId row;
+    final s = sessionOf((s) => row = drawingRow(s, [2]));
+    s.selectLayer(row);
+    s.selectFrameIndex(2);
+    s.selectFrameIndex(0);
+    putOn(s);
+    s.celLayers.standOn(celAt(s, row, 0)!.id, 3);
+    sweep(s, row, from: 2, to: 2);
+    putOn(s);
+    expect(held(s, row, 2), drawn, reason: '⛔premise');
+    expect(s.standingCelLayers.numberIn(celAt(s, row, 2)!), 1);
+  });
+
   test('a cel that had them all already is no part of the step: its undo '
       'leaves the hand where it is there', () {
     late LayerId row;
