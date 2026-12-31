@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import '../core/alike_maths.dart' show alikePower;
+
 /// How far from the path [random] throws a scattered stamp, of the scatter's
 /// reach.
 ///
@@ -21,6 +23,6 @@ double scatterDistance(math.Random random, {required double? bias}) {
   }
   final evenly = math.sqrt(thrown);
   return bias > 0
-      ? evenly * math.pow(random.nextDouble(), bias)
+      ? evenly * alikePower(random.nextDouble(), bias)
       : evenly - (1.0 - evenly) * bias;
 }
