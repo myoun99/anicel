@@ -65,6 +65,7 @@ import 'package:anicel/src/ui/playback/playback_transport_controls.dart'
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
     show editorActionLabel;
+import '../../helpers/ants_painted.dart';
 import '../../helpers/device_viewport.dart' show seedFromRender;
 import '../../helpers/panel_finders.dart' show visibleCanvasPoint;
 import '../../helpers/wait_window.dart' show watchTheBar, windowBehind;
@@ -979,26 +980,8 @@ void main() {
     Rect outlineOf(CanvasSelectionRegion region) => region.pixelContours.path
         .transform(viewportTransformMatrix(ants().viewport).storage)
         .getBounds();
-    List<Rect> painted() {
-      final paths = <Rect>[];
-      expect(
-        (Canvas canvas) => ants().paint(canvas, const Size(1700, 900)),
-        paints..everything((method, arguments) {
-          final paint = arguments.length > 1 ? arguments[1] : null;
-          if (method == #drawPath &&
-              paint is Paint &&
-              paint.style == PaintingStyle.stroke &&
-              paint.color == const Color(0xFFFFFFFF)) {
-            paths.add((arguments.first as Path).getBounds());
-          }
-          return true;
-        }),
-      );
-      return paths;
-    }
-
     expect(
-      await settleAsync(tester, () => painted().isNotEmpty),
+      await settleAsync(tester, () => antsPainted(ants()).isNotEmpty),
       isTrue,
       reason: '⛔premise: the range\'s selection told',
     );
@@ -1010,17 +993,7 @@ void main() {
       if (shown.length == 1 && shown.single != null) {
         agreed = shown.single!;
       }
-      final outline = outlineOf(agreed);
-      expect(painted(), [
-        predicate<Rect>(
-          (bounds) =>
-              (bounds.left - outline.left).abs() < 0.01 &&
-              (bounds.top - outline.top).abs() < 0.01 &&
-              (bounds.right - outline.right).abs() < 0.01 &&
-              (bounds.bottom - outline.bottom).abs() < 0.01,
-          'near $outline',
-        ),
-      ]);
+      expect(antsPainted(ants()), [near(outlineOf(agreed))]);
     }
 
     // ⚠️No count of the GPU's waits here: the frames this app draws make the

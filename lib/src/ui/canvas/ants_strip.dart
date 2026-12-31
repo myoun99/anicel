@@ -23,7 +23,7 @@ import 'strip_turns.dart';
 /// 🗣️F-65: 「흰색바탕에 검정 개미가 지나가도록. **앞으로 개미행렬은 이 공통
 /// ui를 사용**」 — the white is what keeps the black readable on dark
 /// artwork, and the black what keeps the white readable on light: the pair
-/// is the line, as it is a standing selection's (`paintCutOutline`).
+/// is the line, as it is a standing selection's (`AntsRound`).
 ///
 /// ↩️The line was a path stroked white and its dashes cut out of it, one
 /// after another, at every frame — the whole line again for each point it
@@ -115,13 +115,22 @@ final class AntsStrip {
       from: _from.last,
       width: width,
     );
+    march(canvas, [..._whole, end.strip], phase);
+    end.strip.dispose();
+  }
+
+  /// Draws [strips], laid along a line, with the ants [phase] along their
+  /// march.
+  static void march(
+    ui.Canvas canvas,
+    List<ui.Vertices> strips,
+    double phase,
+  ) {
     final shader = _tile.shaderFrom(-phase);
     final paint = ui.Paint()..shader = shader;
-    for (final piece in _whole) {
-      canvas.drawVertices(piece, ui.BlendMode.srcOver, paint);
+    for (final strip in strips) {
+      canvas.drawVertices(strip, ui.BlendMode.srcOver, paint);
     }
-    canvas.drawVertices(end.strip, ui.BlendMode.srcOver, paint);
-    end.strip.dispose();
     shader.dispose();
   }
 

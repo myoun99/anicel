@@ -48,19 +48,27 @@ final class SquaresMet {
     var at = start;
     for (var step = 1; step <= steps; step += 1) {
       final next = start + way * (step / steps);
-      _meetTheBox(at, next, reach);
+      meetTheBox(Rect.fromPoints(at, next), reach);
       at = next;
     }
   }
 
-  void _meetTheBox(Offset a, Offset b, double reach) {
+  /// Meets the squares [box] lies on, [reach] texels round it: those of the
+  /// target alone.
+  void meetTheBox(Rect box, double reach) {
     final (columns, rows) = size;
+    if (box.right + reach < 0 ||
+        box.bottom + reach < 0 ||
+        box.left - reach > columns ||
+        box.top - reach > rows) {
+      return;
+    }
     int square(double texel, int most) =>
         texel.floor().clamp(0, most - 1) ~/ side;
-    final left = square(math.min(a.dx, b.dx) - reach, columns);
-    final right = square(math.max(a.dx, b.dx) + reach, columns);
-    final top = square(math.min(a.dy, b.dy) - reach, rows);
-    final bottom = square(math.max(a.dy, b.dy) + reach, rows);
+    final left = square(box.left - reach, columns);
+    final right = square(box.right + reach, columns);
+    final top = square(box.top - reach, rows);
+    final bottom = square(box.bottom + reach, rows);
     for (var row = top; row <= bottom; row += 1) {
       for (var column = left; column <= right; column += 1) {
         _met.add(_of(row, column));

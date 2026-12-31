@@ -40,7 +40,6 @@ import '../../models/pasteboard_bounds.dart';
 import '../../native/beneath_the_window.dart';
 import '../brush/canvas_selection_commands.dart';
 import '../brush/transform_tool_options.dart';
-import '../dashed_path.dart' show antsDashes;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
@@ -60,6 +59,8 @@ import 'canvas_touch_contacts.dart';
 import 'float_warp.dart';
 import 'interactive_brush_edit_canvas_view.dart'
     show InteractiveBrushEditCanvasView;
+import 'ants.dart';
+import 'ants_march.dart';
 import 'line_in_hand.dart' show linesInHand;
 import 'outline_in_hand.dart';
 import 'picture_up_view.dart';
@@ -228,12 +229,18 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.selectionPill,
     this.oneFingerAction,
     required this.antsTold,
+    required this.march,
   });
 
   /// Whose ants are up — the host's, so the ants it draws while this layer
   /// is not mounted hand over to this layer's and back with no asking
   /// again.
   final AntsOnceTold antsTold;
+
+  /// The march the ants of this layer go by — the host's, for the same
+  /// reason, and with it the canvas's picture, which has them in it where it
+  /// is seen beneath the window.
+  final AntsMarch march;
 
   /// The host's own one-finger answer — a finger drives this layer only
   /// where that answer is draw ([AppInput.toolAcceptsPointer]). Null = the
@@ -1248,28 +1255,6 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// The open box's affine; null when no box is up.
   SelectionAffine? get _transform => _box?.affine;
 
-
-  late final AnimationController _ants = AnimationController(
-    vsync: this,
-    duration: _aPeriod,
-  );
-
-  /// How long the ants take to come where the next of them were.
-  static const Duration _aPeriod = Duration(milliseconds: 600);
-
-  /// The march of a line only the canvas's picture draws ([_keepTheMarch]).
-  ///
-  /// ⛔Not by [_ants]: a ticker asks the app for a frame at each of the
-  /// display's, and those keep the picture's own waiting. 🔬Surface Pro 11,
-  /// 2027-01-01, a lasso in the hand: 10 ms behind the pen with the ticker
-  /// and 6.9 without, a line of 2,000 points 9.4 and 8.1 — and with it a
-  /// picture in ten was not seen at all.
-  Timer? _marchBeneath;
-  static const Duration _aStepBeneath = Duration(milliseconds: 16);
-  static final double _onAStep =
-      antsDashes.period *
-      (_aStepBeneath.inMicroseconds / _aPeriod.inMicroseconds);
-
   /// Whether a finger rests on the glass while a transform handle is
   /// dragged or a shape is drawn ([_dragTakesAModifierTouch]) — the
   /// modifier's TOUCH entrance. Counted where every modifier finger is
@@ -1427,14 +1412,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// press and placed on release). A pen with hover follows continuously.
   final ValueNotifier<Offset?> _cursor = ValueNotifier<Offset?>(null);
 
-  /// The clock of what is drawn over the canvas, and the line in the hand
-  /// its picture has in it where that is seen beneath the window
-  /// ([PictureUpView.line]) — null where this layer stands over none.
-  PictureUpView? _clock;
-
-  /// Whether the canvas's picture draws the line in the hand, and this layer
-  /// does not.
-  bool get _lineIsInThePicture => _clock?.holdsTheLine ?? false;
+  /// Whether the canvas's picture draws the ants it can, and this layer does
+  /// not ([PictureUpView.ants]).
+  bool get _antsAreInThePicture => widget.march.picture.holdsTheAnts;
 
   /// The outline let go of last, and the selection it made: it stands till
   /// that one's ants are up ([AntsOnceTold]), whose runs the GPU has still
@@ -1463,7 +1443,6 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     _bindCommands();
     widget.selectionCommands?.addListener(_adoptChannelRegion);
     widget.antsTold.addListener(_antsAreUp);
-    _ants.addListener(_theAntsMarch);
     _cursor.addListener(_theBandFollows);
     // 🗣️F-671 (유저 2026-12-09, through 관제): 「선택 → 다른 브러시 → 선택
     // 도구로 돌아오면 개미행렬이 멈춘다」 — the region came back with the
@@ -1533,20 +1512,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final before = _clock;
-    _clock = PictureUpViewScope.maybeOf(context);
-    if (!identical(before, _clock)) {
-      before?.line.isNow(const []);
-    }
-  }
-
-  @override
   void deactivate() {
-    _marchBeneath?.cancel();
-    _marchBeneath = null;
-    _clock?.line.isNow(const []);
+    widget.march.areNow(this, byTheApp: false);
     super.deactivate();
   }
 
@@ -1554,6 +1521,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   void didUpdateWidget(covariant CanvasSelectionLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     rebindListener(oldWidget.antsTold, widget.antsTold, _antsAreUp);
+    if (!identical(oldWidget.march, widget.march)) {
+      oldWidget.march.areNow(this, byTheApp: false);
+    }
     if (!identical(oldWidget.selectionCommands, widget.selectionCommands)) {
       oldWidget.selectionCommands?.unbind(this);
       oldWidget.selectionCommands?.removeListener(_adoptChannelRegion);
@@ -1704,7 +1674,6 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     // No box rests over a layer that is gone.
     _tellTheBoxAtRest(null);
     _cursor.dispose();
-    _ants.dispose();
     super.dispose();
   }
 
@@ -2849,33 +2818,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   TransformValues? _transformValuesNow() => _transform?.values;
 
   void _syncAnts() {
-    _keepTheMarch(_outlinesBeingDrawn());
+    _tellTheAnts();
     _publishTransformValues();
     // Every mutation path funnels through here — the settings panel's
     // numeric fields track the session via this (deferred) ping.
     widget.selectionCommands?.notifySessionChanged();
-  }
-
-  /// Keeps the ants on the screen marching, [outlines] those of the hand:
-  /// what this layer draws by [_ants], and a line the canvas's picture draws
-  /// by [_marchBeneath].
-  void _keepTheMarch(List<OutlineInHand> outlines) {
-    final drawing = _drag is MarqueeDrag;
-    final here = _hasSelection || (drawing && !_isInThePicture(outlines));
-    if (here && !_ants.isAnimating) {
-      unawaited(_ants.repeat());
-    } else if (!here && _ants.isAnimating) {
-      _ants.stop();
-    }
-    if (drawing && !here) {
-      _marchBeneath ??= Timer.periodic(_aStepBeneath, (_) {
-        final line = _clock?.line;
-        line?.marchesTo((line.phase + _onAStep) % antsDashes.period);
-      });
-    } else {
-      _marchBeneath?.cancel();
-      _marchBeneath = null;
-    }
   }
 
   /// 🗣️유저 2026-09-18 (F-164): 「변형중에 툴도구의 X,Y값같은거 **실시간으로
@@ -3633,9 +3580,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// a box and a line end where the newest is.
   void _traceMarquee(MarqueeDrag drag, PointerMoveEvent event) {
     PenPath.eventsOf(event).forEach(_marqueeStep(drag));
-    _tellTheLine();
     // In the picture, it is drawn in no frame of the app's.
-    if (!_isInThePicture(_outlinesBeingDrawn())) {
+    if (_tellTheAnts()) {
       setState(() {});
     }
     if (widget.tool == CanvasSelectionTool.drawShape) {
@@ -3645,58 +3591,79 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
   }
 
-  /// Whether the canvas's picture draws what the hand does, [outlines] its
-  /// own: all but the one outline a guide's copies make between them
+  /// Tells the march what ants this layer has ([AntsMarch.areNow]) — the
+  /// lines in the hand as they are now, and the selection's that are up — and
+  /// says whether the app draws the hand's: where the canvas's picture has
+  /// none in it, and the one outline a guide's copies make between them
   /// ([linesInHand]).
-  bool _isInThePicture(List<OutlineInHand> outlines) =>
-      _lineIsInThePicture && outlines.length < 2;
-
-  /// Tells the canvas's picture the line in the hand as it is now
-  /// ([PictureUpView.line]).
-  void _tellTheLine() {
+  bool _tellTheAnts() {
     final outlines = _outlinesBeingDrawn();
-    _clock?.line.isNow(
-      linesInHand(
-        outlines: outlines,
-        openTrails: _openTrails(outlines),
-        trailCarries: _guideCarries,
-        cursor: switch (_tapsVertices ? _cursor.value : null) {
-          null => null,
-          final at => _toCanvas(at),
-        },
-      ),
+    final lines = linesInHand(
+      outlines: outlines,
+      openTrails: _openTrails(outlines),
+      trailCarries: _guideCarries,
+      cursor: switch (_tapsVertices ? _cursor.value : null) {
+        null => null,
+        final at => _toCanvas(at),
+      },
     );
+    final up = _hasSelection ? widget.antsTold.up : null;
+    final held = _antsAreInThePicture;
+    final linesByTheApp = !held || outlines.length > 1;
+    widget.march.areNow(
+      this,
+      inThePicture: [
+        ?_leavingThePicture(),
+        if (up != null && up.stands) up.ants,
+        ...lines,
+      ],
+      byTheApp:
+          outlines.length > 1 ||
+          (!held && lines.isNotEmpty) ||
+          (up != null && !(held && up.stands)),
+    );
+    return linesByTheApp;
   }
+
+  /// The standing selection's ants a box has taken
+  /// ([AntsOnceTold.takenByTheBox]), till the app's drawing of them is seen —
+  /// none while they stand.
+  Ants? _leavingThePicture() {
+    final taken = widget.antsTold.takenByTheBox;
+    if (!identical(taken, _taken)) {
+      _taken = taken;
+      _takenIsSeen = false;
+      if (taken != null) {
+        BeneathTheWindow.onceShown(
+          () => mounted && identical(_taken, taken),
+          () {
+            _takenIsSeen = true;
+            _tellTheAnts();
+          },
+        );
+      }
+    }
+    return _takenIsSeen ? null : taken;
+  }
+
+  Ants? _taken;
+  bool _takenIsSeen = false;
 
   /// The rubber band goes to the cursor ([_cursor]).
   void _theBandFollows() {
     if (_tapsVertices && (widget.selectionCommands?.hasOpenPolygon ?? false)) {
-      _tellTheLine();
+      _tellTheAnts();
     }
   }
 
-  void _theAntsMarch() =>
-      _clock?.line.marchesTo(_ants.value * antsDashes.period);
-
-  /// The ants of the selection the outline let go of made are up: it goes —
-  /// with them, in the app's frame; from the canvas's picture once they are
-  /// seen, which is shown ahead of that frame.
+  /// The ants of the selection the outline let go of made are up: it goes in
+  /// the frame they come in — the app's, or the picture's own.
   void _antsAreUp() {
     final made = _letGoOf?.made;
-    if (made == null || !widget.antsTold.isUp(made)) {
-      return;
-    }
-    bool still() => mounted && identical(_letGoOf?.made, made);
-    void goes() {
+    if (made != null && widget.antsTold.isUp(made)) {
       setState(() => _letGoOf = null);
-      _tellTheLine();
     }
-
-    if (_lineIsInThePicture) {
-      BeneathTheWindow.onceShown(still, goes);
-    } else {
-      goes();
-    }
+    _tellTheAnts();
   }
 
   /// One point the OS saw, one step of [drag] — a move's and the lift's
@@ -4406,8 +4373,12 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       ];
     }
     return switch (_letGoOf) {
+      // ⛔Asked of what is up, not of being told it came: a box may put the
+      // selection up and leave it so, and says nothing of it.
       (:final outlines, :final made)
-          when identical(made, _region) && _box == null =>
+          when identical(made, _region) &&
+              _box == null &&
+              !widget.antsTold.isUp(made) =>
         outlines,
       _ => const [],
     };
@@ -4932,14 +4903,15 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     SelectionTransformChrome? chrome,
     ValueListenable<int?> underHand,
   ) {
+    // What is up of it, as the painter is about to ask — and the picture may
+    // be another since: seen beneath the window, or not.
+    widget.antsTold.upOf(shape);
     final outlines = _outlinesBeingDrawn();
-    _tellTheLine();
-    // The picture may be another since: seen beneath the window, or not.
-    _keepTheMarch(outlines);
+    _tellTheAnts();
     return IgnorePointer(
         child: CustomPaint(
           painter: SelectionAntsPainter(
-            repaint: _ants,
+            repaint: widget.march.inTheApp,
             viewport: _viewport,
             committed: (shape: shape, told: widget.antsTold),
             // I-38 (유저 2026-09-16): 「변형도구 사용시 기존의 실루엣을
@@ -5020,7 +4992,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             // 🗣️유저 2026-09-18 (F-164): 「변형중에 다른프레임가면 변형
             // 실루엣 초록색되고 … **변형중이면 빨간색 유지**여야하고」.
             sessionHasChanges: _sessionHasChanges,
-            lineIsInThePicture: _lineIsInThePicture,
+            antsAreInThePicture: _antsAreInThePicture,
           ),
           child: const SizedBox.expand(),
         ),

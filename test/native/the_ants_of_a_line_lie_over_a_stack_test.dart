@@ -20,10 +20,14 @@ import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/canvas_selection_region.dart';
+import 'package:anicel/src/services/canvas_selection_shape.dart';
+import 'package:anicel/src/ui/canvas/ants.dart';
+import 'package:anicel/src/ui/canvas/ants_line.dart';
+import 'package:anicel/src/ui/canvas/ants_round.dart';
 import 'package:anicel/src/ui/canvas/ants_strip.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/canvas_viewport_offset.dart';
-import 'package:anicel/src/ui/canvas/ants_line.dart';
 import 'package:anicel/src/ui/canvas/squares_met.dart';
 import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
@@ -152,6 +156,53 @@ void main() {
 
   final allOfIt = width * height;
 
+  /// An ellipse with a hole in it, and a box apart.
+  final selected = CanvasSelectionRegion([
+    CanvasSelectionStep.copies([
+      CanvasSelectionShape.ellipse(left: 100, top: 60, right: 280, bottom: 260),
+      CanvasSelectionShape.rect(left: 60, top: 90, right: 90, bottom: 210),
+    ], SelectionCombineMode.replace),
+    CanvasSelectionStep.copies([
+      CanvasSelectionShape.rect(left: 150, top: 120, right: 230, bottom: 200),
+    ], SelectionCombineMode.subtract),
+  ]);
+  AntsRound aRound() => AntsRound(selected);
+
+  test('🚨a selection\'s ants that march are drawn again on the squares they '
+      'lie on alone, a line in the hand beside them, and show what a target '
+      'drawn whole shows', () {
+    final screen = screenOver(0xFFE0E4E8);
+    final target = aTarget();
+    askedOn(target, screen);
+    final bare = target.fingerprint();
+    final round = aRound();
+    final strip = flowerOf(40);
+    for (var step = 1; step <= 12; step += 1) {
+      strip.line.add(flower(39 + step));
+      AntsOver ants(List<Ants> all) =>
+          AntsOver(all, view: view, phase: step * 0.7);
+      final asked = askedOn(
+        target,
+        screen,
+        ants: ants([round, if (step.isEven) lasso(strip, 40 + step)]),
+      );
+      expect(asked!.moved, isNull);
+      expect(asked.texels, lessThan(allOfIt * 3 ~/ 4));
+      final fresh = aTarget();
+      askedOn(
+        fresh,
+        screen,
+        ants: ants([
+          aRound(),
+          if (step.isEven) lasso(flowerOf(40 + step), 40 + step),
+        ]),
+      );
+      expect(target.fingerprint(), fresh.fingerprint(), reason: '$step');
+    }
+    askedOn(target, screen);
+    expect(target.fingerprint(), bare);
+  });
+
   for (final (said, sheeted) in const [
     ('from a view\'s sheets', true),
     ('by the walk', false),
@@ -229,7 +280,7 @@ void main() {
       (3.0, view.copyWith(panX: view.panX + 1)),
     ]) {
       final before = target.fingerprint();
-      final moved = AntsOver(across().lines, view: seen, phase: phase);
+      final moved = AntsOver(across().all, view: seen, phase: phase);
       expect(askedOn(target, screen, ants: moved), isNotNull);
       expect(target.fingerprint(), isNot(before));
       expect(target.fingerprint(), whole(screen, ants: moved));
@@ -337,8 +388,10 @@ void main() {
     // Over black what it draws is its light, and over white its dark.
     final black = screenOver(0xFF000000);
     final white = screenOver(0xFFFFFFFF);
-    for (final (view, ratio, phase) in [
-      (CanvasViewport(), 1.0, 0.0),
+    final shownBy = [
+      // Not on the texels' own edges: the app's test canvas gives those to
+      // the texels on both sides.
+      (CanvasViewport(panX: 0.3, panY: 0.4), 1.0, 0.0),
       (view, 1.0, 3.0),
       (CanvasViewport(zoom: 0.8, panX: 10, panY: 20), 2.0, 1.5),
       (
@@ -349,8 +402,13 @@ void main() {
         1.5,
         7.0,
       ),
+    ];
+    for (final (Ants line, (view, ratio, phase)) in [
+      for (final shown in shownBy) ...[
+        (lasso(flowerOf(330), 330), shown),
+        (aRound(), shown),
+      ],
     ]) {
-      final line = lasso(flowerOf(330), 330);
       Uint8List over(EngineStackScreen screen, {bool bare = false}) {
         final target = aTarget();
         askedOn(
@@ -412,7 +470,7 @@ void main() {
           }
         }
       }
-      final said = '$view × $ratio';
+      final said = '${line.runtimeType} $view × $ratio';
       expect(astray, 0, reason: said);
       expect(appLight, greaterThan(300), reason: '⛔premise: $said');
       expect(engineDark, closeTo(appDark, appDark * 0.05), reason: said);

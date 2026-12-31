@@ -5,20 +5,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:anicel/src/models/brush_dab.dart';
-import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/drawing_guide.dart';
-import 'package:anicel/src/native/beneath_the_window.dart';
-import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
-import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
+import 'package:anicel/src/ui/canvas/ants_in_the_picture.dart';
 import 'package:anicel/src/ui/canvas/ants_line.dart';
+import 'package:anicel/src/ui/canvas/ants_round.dart';
 import 'package:anicel/src/ui/canvas/ants_strip.dart';
 import 'package:anicel/src/ui/canvas/canvas_viewport_offset.dart';
 import 'package:anicel/src/ui/canvas/line_in_hand.dart';
@@ -27,25 +24,10 @@ import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
 import 'package:anicel/src/ui/dashed_path.dart' show antsDashes;
 
-import '../../helpers/brush_canvas_fixture.dart';
-import '../../helpers/device_viewport.dart';
-
-/// A picture of the canvas, seen beneath the window or in the app's frames.
-final class _APicture implements StandingPicture {
-  _APicture({required this.isDrawnToBeBeneath});
-
-  @override
-  bool isDrawnToBeBeneath;
-
-  @override
-  Object? get heldBeneath => null;
-
-  @override
-  CanvasViewport standingFor(CanvasViewport now) => now;
-}
+import '../../helpers/a_panel_over_a_picture.dart';
 
 /// 🚨THE LINE IN THE HAND IS THE PICTURE'S WHERE THAT IS SEEN BENEATH THE
-/// WINDOW ([PictureUpView.line]): told as the hand moves, in no frame of the
+/// WINDOW ([PictureUpView.ants]): told as the hand moves, in no frame of the
 /// app's, by every tool that traces an outline and in every shape — the line
 /// the app would have drawn, which it draws no more.
 ///
@@ -68,70 +50,20 @@ void main() {
     return CutGuides(guides: [guide], activeSymmetryId: guide.id);
   }
 
-  Future<
-    ({PictureUpView clock, _APicture picture, CanvasSelectionCommands commands})
-  >
-  aPanel(
+  Future<APanel> aPanel(
     WidgetTester tester, {
     required bool beneath,
     CanvasTool tool = CanvasTool.select,
     CanvasShapeKind shape = CanvasShapeKind.lasso,
     CutGuides? guides,
-  }) async {
-    final frameKeys = BrushCanvasFixture.createFrameKeys();
-    // A cel drawn on: a box opens on a picture alone.
-    final coordinator = BrushCanvasFixture.createCoordinator(
-      frameKeys: frameKeys,
-      canvasSize: canvasSize,
-    )..commitSourceStroke(
-        sourceDabs: [
-          BrushDab(
-            center: CanvasPoint(x: 80, y: 50),
-            color: 0xFF000000,
-            size: 40,
-            opacity: 1,
-            flow: 1,
-            hardness: 1,
-            pressure: 1,
-            sequence: 0,
-            tipShape: BrushTipShape.round,
-          ),
-        ],
-      );
-    final commands = CanvasSelectionCommands();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: BrushCanvasPanel(
-            key: UniqueKey(),
-            coordinator: coordinator,
-            canvasSize: canvasSize,
-            availableFrameKeys: frameKeys,
-            cacheInvalidationSink: BrushEditCacheInvalidationSink(),
-            brushToolState: ValueNotifier(
-              BrushToolState.defaults.copyWith(
-                tool: tool,
-                selectShape: shape,
-                cutShape: shape,
-                fillShape: shape,
-                drawShape: shape,
-              ),
-            ),
-            selectionCommands: commands,
-            guides: guides,
-            viewport: seedFromRender(tester, CanvasViewport()),
-          ),
-        ),
-      ),
-    );
-    final clock = tester
-        .widget<PictureUpViewScope>(find.byType(PictureUpViewScope).first)
-        .view;
-    final picture = _APicture(isDrawnToBeBeneath: beneath);
-    clock.carriedBy(picture);
-    await tester.pump();
-    return (clock: clock, picture: picture, commands: commands);
-  }
+  }) => aPanelOverAPicture(
+    tester,
+    canvasSize: canvasSize,
+    beneath: beneath,
+    tool: tool,
+    shape: shape,
+    guides: guides,
+  );
 
   SelectionAntsPainter antsOn(WidgetTester tester) => tester
       .widgetList<CustomPaint>(
@@ -155,6 +87,27 @@ void main() {
     },
   );
 
+  /// The lines in the picture, the ants round a selection apart.
+  List<AntsLine> linesOf(PictureUpView clock) =>
+      clock.ants.all.whereType<AntsLine>().toList();
+
+  /// The ants round a selection in the picture.
+  List<AntsRound> roundsOf(PictureUpView clock) =>
+      clock.ants.all.whereType<AntsRound>().toList();
+
+  /// Waits for the runs of the selection the channel holds to be told, in no
+  /// frame of the app's.
+  Future<void> itsAntsAreUp(
+    WidgetTester tester,
+    CanvasSelectionCommands commands,
+  ) async {
+    bool up() => antsOn(tester).committed!.told.isUp(commands.region!);
+    for (var turn = 0; !up() && turn < 200; turn += 1) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    }
+    expect(up(), isTrue);
+  }
+
   const path = [
     Offset(60, 24),
     Offset(90, 30),
@@ -172,7 +125,7 @@ void main() {
     required CanvasTool tool,
     required CanvasShapeKind shape,
   }) async {
-    final (:clock, picture: _, commands: _) = await aPanel(
+    final (:clock, picture: _, commands: _, tools: _) = await aPanel(
       tester,
       beneath: beneath,
       tool: tool,
@@ -193,11 +146,11 @@ void main() {
     for (final (step, to) in path.indexed) {
       await hand.moveTo(origin + to);
       if (beneath) {
-        shown.add(clock.line.lines);
+        shown.add(linesOf(clock));
       }
       await tester.pump();
       final painter = antsOn(tester);
-      expect(painter.lineIsInThePicture, beneath);
+      expect(painter.antsAreInThePicture, beneath);
       if (!beneath) {
         shown.add(drawnBy(painter));
       }
@@ -284,7 +237,7 @@ void main() {
 
   testWidgets('🚨the copies of a guide make one outline between them, which is '
       'the app\'s to draw wherever the picture is seen', (tester) async {
-    final (:clock, picture: _, commands: _) = await aPanel(
+    final (:clock, picture: _, commands: _, tools: _) = await aPanel(
       tester,
       beneath: true,
       shape: CanvasShapeKind.rect,
@@ -295,7 +248,7 @@ void main() {
     await tester.pump();
     await hand.moveTo(origin + const Offset(60, 60));
     await tester.pump();
-    expect(clock.line.lines, isEmpty);
+    expect(clock.ants.all, isEmpty);
     expect(antsOn(tester).outlines, hasLength(2));
 
     await hand.moveTo(origin + const Offset(70, 70));
@@ -310,26 +263,26 @@ void main() {
 
   testWidgets('🚨the hand\'s line changes hands where the picture does: the app '
       'draws it as it is now, and leaves it again', (tester) async {
-    final (:clock, :picture, commands: _) = await aPanel(tester, beneath: true);
+    final (:clock, :picture, commands: _, tools: _) = await aPanel(tester, beneath: true);
     final origin = tester.getTopLeft(find.byKey(layerKey));
     final hand = await tester.startGesture(origin + const Offset(30, 20));
     await tester.pump();
     for (final to in path) {
       await hand.moveTo(origin + to);
     }
-    final told = clock.line.lines;
+    final told = clock.ants.all;
     expect(told, isNotEmpty);
 
     picture.isDrawnToBeBeneath = false;
     clock.moved();
     await tester.pump();
-    expect(antsOn(tester).lineIsInThePicture, isFalse);
+    expect(antsOn(tester).antsAreInThePicture, isFalse);
     expect(drawnBy(antsOn(tester)), told);
 
     picture.isDrawnToBeBeneath = true;
     clock.moved();
     await tester.pump();
-    expect(antsOn(tester).lineIsInThePicture, isTrue);
+    expect(antsOn(tester).antsAreInThePicture, isTrue);
     await hand.cancel();
   });
 
@@ -338,12 +291,12 @@ void main() {
         'it made are up (${beneath ? 'in the picture' : 'the app\'s'})', (
       tester,
     ) async {
-      final (:clock, picture: _, :commands) = await aPanel(
+      final (:clock, picture: _, :commands, tools: _) = await aPanel(
         tester,
         beneath: beneath,
       );
       List<AntsLine> line() =>
-          beneath ? clock.line.lines : drawnBy(antsOn(tester));
+          beneath ? linesOf(clock) : drawnBy(antsOn(tester));
       final origin = tester.getTopLeft(find.byKey(layerKey));
       final hand = await tester.startGesture(origin + const Offset(30, 20));
       await tester.pump();
@@ -355,23 +308,18 @@ void main() {
       expect(made, isNotNull, reason: '⛔premise');
       await tester.pump();
       expect(line(), hasLength(1), reason: 'its ants are not told yet');
+      expect(roundsOf(clock), isEmpty);
 
-      var frames = 0;
-      while (!antsOn(tester).committed!.told.isUp(made!) && frames < 200) {
-        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-        frames += 1;
-      }
-      expect(antsOn(tester).committed!.told.isUp(made), isTrue);
-      expect(line(), hasLength(1), reason: 'the frame that shows them is due');
-      await tester.pump(const Duration(milliseconds: 16));
+      await itsAntsAreUp(tester, commands);
+      expect(roundsOf(clock), hasLength(1));
       if (beneath) {
-        // Seen ahead of the app's frame: it goes once that one is.
-        for (var i = 1; i <= BeneathTheWindow.framesTillShown; i += 1) {
-          expect(line(), hasLength(1), reason: '$i frames past them');
-          await tester.pump(const Duration(milliseconds: 16));
-        }
+        expect(line(), isEmpty, reason: 'the one goes as the other comes');
+      } else {
+        expect(line(), hasLength(1), reason: 'the frame that shows them is due');
       }
+      await tester.pump(const Duration(milliseconds: 16));
       expect(line(), isEmpty);
+      expect(roundsOf(clock), hasLength(1));
       // Another outline begun has nothing of it.
       final next = await tester.startGesture(origin + const Offset(40, 40));
       await tester.pump();
@@ -379,6 +327,33 @@ void main() {
       await next.cancel();
       await tester.pump();
       expect(line(), isEmpty);
+    });
+
+    testWidgets('🚨an outline let go of goes with its selection\'s ants where a '
+        'box put them up and nothing was said of it '
+        '(${beneath ? 'in the picture' : 'the app\'s'})', (tester) async {
+      final (:clock, picture: _, :commands, tools: _) = await aPanel(
+        tester,
+        beneath: beneath,
+      );
+      List<AntsLine> line() =>
+          beneath ? linesOf(clock) : drawnBy(antsOn(tester));
+      final origin = tester.getTopLeft(find.byKey(layerKey));
+      final hand = await tester.startGesture(origin + const Offset(30, 20));
+      await tester.pump();
+      for (final to in path) {
+        await hand.moveTo(origin + to);
+      }
+      await hand.up();
+      await tester.pump();
+      expect(line(), hasLength(1), reason: '⛔premise: they are not told yet');
+
+      antsOn(tester).committed!.told.upOf(AntsThroughTheBox(commands.region!));
+      clock.moved();
+      await tester.pump();
+      await tester.pump();
+      expect(line(), isEmpty);
+      expect(roundsOf(clock), hasLength(1));
     });
   }
 
@@ -400,23 +375,23 @@ void main() {
   ]) {
     testWidgets('🚨an outline let go of goes with the selection it made, that '
         '$said before its ants were up', (tester) async {
-      final (:clock, picture: _, :commands) = await aPanel(
+      final (:clock, picture: _, :commands, tools: _) = await aPanel(
         tester,
         beneath: true,
       );
       await aLassoLetGoOf(tester);
       await tester.pump();
-      expect(clock.line.lines, hasLength(1), reason: '⛔premise');
+      expect(clock.ants.all, hasLength(1), reason: '⛔premise');
       then(commands);
       await tester.pump();
-      expect(clock.line.lines, isEmpty);
+      expect(clock.ants.all, isEmpty);
       expect(antsOn(tester).outlines, isEmpty);
     });
   }
 
   testWidgets('🚨the ants of the line in the hand march in the picture, and '
       'ask the app for no frame', (tester) async {
-    final (:clock, :picture, commands: _) = await aPanel(tester, beneath: true);
+    final (:clock, :picture, commands: _, tools: _) = await aPanel(tester, beneath: true);
     final origin = tester.getTopLeft(find.byKey(layerKey));
     final hand = await tester.startGesture(origin + const Offset(30, 20));
     await tester.pump();
@@ -425,7 +400,7 @@ void main() {
     }
     await tester.pump();
     final phases = <double>{};
-    clock.line.addListener(() => phases.add(clock.line.phase));
+    clock.ants.addListener(() => phases.add(clock.ants.phase));
     // Longer than the ants take to come where the next of them were.
     for (var frame = 0; frame < 14; frame += 1) {
       await tester.pump(const Duration(milliseconds: 50));
@@ -445,15 +420,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(tester.binding.hasScheduledFrame, isFalse);
 
-    // Let go of, it marches with the ants of the selection it made.
+    // Let go of, it marches on till the selection's own are up, and those
+    // after it.
     await hand.up();
     await tester.pump();
-    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    phases.clear();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(phases, isNotEmpty);
   });
 
   testWidgets('🚨a line added to a selection marches in the picture with that '
-      'one\'s ants', (tester) async {
-    final (:clock, picture: _, :commands) = await aPanel(tester, beneath: true);
+      'one\'s ants, by one march', (tester) async {
+    final (:clock, picture: _, :commands, tools: _) = await aPanel(tester, beneath: true);
     final origin = tester.getTopLeft(find.byKey(layerKey));
 
     final first = await tester.startGesture(origin + const Offset(30, 20));
@@ -463,6 +443,7 @@ void main() {
     }
     await first.up();
     await tester.pump();
+    await itsAntsAreUp(tester, commands);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     final hand = await tester.startGesture(origin + const Offset(130, 20));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -471,39 +452,39 @@ void main() {
       await hand.moveTo(origin + to);
     }
     await tester.pump();
-    expect(clock.line.lines, hasLength(1));
+    expect(linesOf(clock), hasLength(1));
+    expect(roundsOf(clock), hasLength(1));
     expect(commands.hasSelection, isTrue, reason: '⛔premise');
     final phases = <double>{};
     var told = 0;
-    clock.line.addListener(() {
+    clock.ants.addListener(() {
       told += 1;
-      phases.add(clock.line.phase);
+      phases.add(clock.ants.phase);
     });
-    for (var frame = 0; frame < 6; frame += 1) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(phases.length, greaterThan(3));
-    expect(told, lessThanOrEqualTo(6), reason: 'by those ants alone');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(phases.length, greaterThan(10));
+    expect(told, phases.length, reason: 'each step told once');
+    expect(tester.binding.hasScheduledFrame, isFalse);
     await hand.cancel();
   });
 
   testWidgets('🚨a click that selects nothing leaves no line, and a layer that '
       'goes takes its line with it', (tester) async {
-    final (:clock, picture: _, commands: _) = await aPanel(tester, beneath: true);
+    final (:clock, picture: _, commands: _, tools: _) = await aPanel(tester, beneath: true);
     final origin = tester.getTopLeft(find.byKey(layerKey));
     await tester.tapAt(origin + const Offset(30, 20));
     await tester.pump();
-    expect(clock.line.lines, isEmpty);
+    expect(clock.ants.all, isEmpty);
 
     final hand = await tester.startGesture(origin + const Offset(30, 20));
     await tester.pump();
     for (final to in path) {
       await hand.moveTo(origin + to);
     }
-    expect(clock.line.lines, isNotEmpty);
-    final lines = clock.line;
+    final ants = clock.ants;
+    expect(ants.all, isNotEmpty);
     var left = 0;
-    lines.addListener(() => left += lines.lines.isEmpty ? 1 : 0);
+    ants.addListener(() => left += ants.isEmpty ? 1 : 0);
     await tester.pumpWidget(const SizedBox());
     expect(left, 1);
     await hand.cancel();
@@ -511,10 +492,11 @@ void main() {
 
   test('🚨the picture is told of a line that moved, and of the march of one '
       'that rests — of no line, or the same again, nothing', () {
-    final line = LineInHand();
-    addTearDown(line.dispose);
+    final ants = AntsInThePicture();
+    addTearDown(ants.dispose);
+    final hand = Object();
     var told = 0;
-    line.addListener(() => told += 1);
+    ants.addListener(() => told += 1);
     void tells(int times, void Function() what, String reason) {
       final before = told;
       what();
@@ -525,22 +507,41 @@ void main() {
       AntsStrip([CanvasPoint(x: 0, y: 0), CanvasPoint(x: x, y: 0)]),
       length: 2,
     );
-    tells(0, () => line.marchesTo(1), 'no line marches');
-    tells(1, () => line.isNow([to(9)]), 'a line');
-    tells(0, () => line.isNow([to(9)]), 'the same');
-    tells(0, () => line.marchesTo(2), 'drawn since the last step');
-    tells(1, () => line.marchesTo(3), 'at rest');
-    tells(1, () => line.isNow([to(10)]), 'moved');
+    tells(0, () => ants.marchTo(1), 'none march');
+    tells(1, () => ants.areNow(hand, [to(9)]), 'a line');
+    ants.drawn();
+    tells(0, () => ants.areNow(hand, [to(9)]), 'the same');
+    tells(0, () => ants.marchTo(2), 'drawn since the last step');
+    tells(1, () => ants.marchTo(3), 'at rest');
+    ants.drawn();
+    tells(0, () => ants.marchTo(3), 'no step');
+    tells(1, () => ants.marchTo(4), 'its own picture is none of the hand\'s');
+    tells(1, () => ants.marchTo(5), 'nor is one not drawn yet');
+    ants
+      ..drawn()
+      ..drawn();
+    tells(0, () => ants.marchTo(6), 'and a stroke\'s');
+    expect(ants.phase, 6, reason: 'where the next picture has them');
+    ants.drawn();
+    tells(0, () => ants.marchTo(6.5), 'one of the hand\'s, and none told for');
+    tells(1, () => ants.marchTo(7), 'at rest again');
+    tells(1, () => ants.areNow(hand, [to(10)]), 'moved');
     AntsLine on(double x) => AntsLine(
       AntsStrip([CanvasPoint(x: 0, y: 0), CanvasPoint(x: 9, y: 0)]),
       length: 2,
       then: [CanvasPoint(x: x, y: 9)],
     );
-    tells(1, () => line.isNow([on(1)]), 'its band out');
-    tells(1, () => line.isNow([on(2)]), 'its band moved');
-    tells(1, () => line.isNow(const []), 'gone');
-    tells(0, () => line.marchesTo(4), 'gone since');
-    tells(0, () => line.marchesTo(5), 'no line marches');
+    tells(1, () => ants.areNow(hand, [on(1)]), 'its band out');
+    tells(1, () => ants.areNow(hand, [on(2)]), 'its band moved');
+    final another = Object();
+    tells(1, () => ants.areNow(another, [to(3)]), 'another\'s beside it');
+    expect(ants.all, [on(2), to(3)]);
+    tells(1, () => ants.areNow(hand, const []), 'gone');
+    expect(ants.all, [to(3)], reason: 'and the other\'s stay');
+    tells(1, () => ants.areNow(another, const []), 'gone too');
+    expect(ants.isEmpty, isTrue);
+    tells(0, () => ants.areNow(another, const []), 'none, as before');
+    tells(0, () => ants.marchTo(8), 'none march');
   });
 
   test('🚨what the picture has, the app draws none of — but the outline of a '
@@ -575,7 +576,7 @@ void main() {
       outlines: copies,
       openTrails: copies.isEmpty ? trails : const [],
       closeTarget: ring,
-      lineIsInThePicture: inThePicture,
+      antsAreInThePicture: inThePicture,
     );
     expect(await inkOf(painter(inThePicture: false)), 100);
     expect(await inkOf(painter(inThePicture: true)), 0);

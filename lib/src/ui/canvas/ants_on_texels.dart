@@ -49,6 +49,11 @@ final class AntsOnTexels {
   double _along = 0;
   late SquaresMet _squares;
 
+  /// Half of a strip [width] logical pixels wide on the engine's texels,
+  /// [scale] of them to one: half a texel past its edge, for the edge to
+  /// cover a texel in part.
+  static double halfOf(double width, double scale) => width * scale / 2 + 0.5;
+
   /// How far a strip [half] wide reaches off its line: to the point of the
   /// sharpest turn joined in one.
   static double _reachOf(double half) => StripTurns.miterLimit * half + 1;
@@ -62,8 +67,7 @@ final class AntsOnTexels {
     required bool closed,
     required OnTheTarget on,
   }) {
-    // Half a texel past its edge, for the edge to cover a texel in part.
-    final half = width * on.scale / 2 + 0.5;
+    final half = halfOf(width, on.scale);
     if (on != _on || half != _strip.half || length <= _points) {
       _on = on;
       _strip = StripTurns(half);

@@ -47,7 +47,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         pluginStepsOf,
         waitsForItsSteps;
 import '../canvas/frame_on_canvas.dart';
-import '../canvas/line_in_hand.dart' show LineInHand;
+import '../canvas/ants_in_the_picture.dart' show AntsInThePicture;
 import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
 import '../canvas/stage_planes_painter.dart'
@@ -2885,10 +2885,11 @@ class _RenderFrameScreen extends RenderBox
     }
   }
 
-  /// The line in the hand moved ([PictureUpView.line]): drawn where this
-  /// box's picture has it — the one up or the one coming is seen beneath the
-  /// window —, as a stroke's step is. The app draws it over any other.
-  void _lineMoved() {
+  /// The ants moved ([PictureUpView.ants]) — with the hand that draws a
+  /// line, or along their march: drawn where this box's picture has them —
+  /// the one up or the one coming is seen beneath the window —, as a
+  /// stroke's step is. The app draws them over any other.
+  void _antsMoved() {
     final texture = _shownThrough.texture;
     if (texture != null &&
         (texture.isDrawnToBeBeneath || texture.wasLastDrawnToBeBeneath)) {
@@ -2961,6 +2962,7 @@ class _RenderFrameScreen extends RenderBox
       return false;
     }
     _drawAsked = false;
+    _overlays?.ants.drawn();
     _tellTheTrace();
     return true;
   }
@@ -3303,7 +3305,7 @@ class _RenderFrameScreen extends RenderBox
     if (attached) {
       _overlays?.letGoOf(this);
       overlays?.carriedBy(this);
-      rebindListener(_overlays?.line, overlays?.line, _lineMoved);
+      rebindListener(_overlays?.ants, overlays?.ants, _antsMoved);
     }
     _overlays = overlays;
   }
@@ -3423,7 +3425,7 @@ class _RenderFrameScreen extends RenderBox
     _repaint?.addListener(_drawAgain);
     appEngineGetsReady.addListener(markNeedsPaint);
     _overlays?.carriedBy(this);
-    _overlays?.line.addListener(_lineMoved);
+    _overlays?.ants.addListener(_antsMoved);
     _stood?.canvas.shownOn(this);
     _shownThrough.start();
     // A box put back — moved under another parent, laid out with the
@@ -3446,7 +3448,7 @@ class _RenderFrameScreen extends RenderBox
     appEngineGetsReady.removeListener(markNeedsPaint);
     _breath?.cancel();
     _overlays?.letGoOf(this);
-    _overlays?.line.removeListener(_lineMoved);
+    _overlays?.ants.removeListener(_antsMoved);
     _stood?.canvas.letGoOf(this);
     _seen.leaveWhatIsUp();
     super.detach();
@@ -4027,16 +4029,16 @@ class _RenderFrameScreen extends RenderBox
     holding: on.holding,
     last: on.last,
     sheetsOn: on.sheetsOn,
-    ants: beneath ? _lineOver(on) : null,
+    ants: beneath ? _antsOver(on) : null,
   );
 
-  /// The line in the hand over the frame laid [on] a texture seen beneath
-  /// the window: where the app's own drawing of it lies, through the view
-  /// the picture stands at ([PictureUpView.standing]).
-  AntsOver? _lineOver(_OnTheTexture on) => switch (_overlays?.line) {
+  /// The ants over the frame laid [on] a texture seen beneath the window:
+  /// where the app's own drawing of them lies, through the view the picture
+  /// stands at ([PictureUpView.standing]).
+  AntsOver? _antsOver(_OnTheTexture on) => switch (_overlays?.ants) {
     null => null,
-    LineInHand(:final lines, :final phase) => AntsOver(
-      lines,
+    AntsInThePicture(:final all, :final phase) => AntsOver(
+      all,
       view: landedViewport(on.viewport, on.devicePixelRatio, on.landing),
       phase: phase,
     ),

@@ -587,17 +587,16 @@ typedef _ShownOn = ({
 /// they lie otherwise —, and the squares of it they lie on.
 typedef _AntsOn = ({Object says, List<SquaresMet> squares});
 
-/// The ants of [lines] over all a target shows ([EngineStackScreen
-/// .showStack]), as [view] lays them on the app's canvas, [phase] along
-/// their march.
+/// The ants [all] over what a target shows ([EngineStackScreen.showStack]),
+/// as [view] lays them on the app's canvas, [phase] along their march.
 ///
 /// ⛔No [ScreenStackPart]: they lie over the stack and are none of its
 /// shape — a line that moves is drawn again where it was and where it is, and
 /// the stack under it stands.
 final class AntsOver {
-  const AntsOver(this.lines, {required this.view, required this.phase});
+  const AntsOver(this.all, {required this.view, required this.phase});
 
-  final List<AntsLine> lines;
+  final List<Ants> all;
   final CanvasViewport view;
   final double phase;
 }
@@ -807,19 +806,19 @@ final class _Stacked {
 
   /// Lays [ants] over what is laid.
   void layOver(AntsOver? ants) {
-    if (ants == null || ants.lines.isEmpty) {
+    if (ants == null || ants.all.isEmpty) {
       return;
     }
-    final AntsOver(:lines, :view, :phase) = ants;
+    final AntsOver(:all, :view, :phase) = ants;
     final on = (
       view: view,
       scale: devicePixelRatio,
       corner: corner,
       size: size,
     );
-    final laid = [for (final line in lines) line.laid(on: on)];
+    final laid = [for (final each in all) each.laid(on: on)];
     _over = GpuLines(
-      [for (final line in laid) line.turns],
+      [for (final each in laid) each.turns],
       half: AntsStrip.aPixel * devicePixelRatio / 2,
       period: antsDashes.period * devicePixelRatio,
       on: antsDashes.on * devicePixelRatio,
@@ -828,8 +827,8 @@ final class _Stacked {
       dark: gpuColourOf(antsColour.toARGB32()),
     );
     _ants = (
-      says: (ByList(lines), on, phase),
-      squares: [for (final line in laid) ...line.squares],
+      says: (ByList(all), on, phase),
+      squares: [for (final each in laid) ...each.squares],
     );
   }
 

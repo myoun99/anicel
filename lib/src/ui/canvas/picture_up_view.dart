@@ -6,7 +6,7 @@ import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/canvas_viewport.dart';
 import '../engine_screen_texture.dart' show PicturesLeftUp;
 import '../told_outside_the_build.dart';
-import 'line_in_hand.dart';
+import 'ants_in_the_picture.dart';
 import 'viewport_canvas_transform.dart';
 
 /// The whole device pixels a picture drawn through [drawnFor] is moved by
@@ -59,7 +59,7 @@ abstract interface class StandingPicture {
   Object? get heldBeneath;
 
   /// Whether it was drawn to be seen beneath the window: what lies over the
-  /// canvas there is in it, the line in the hand among it ([LineInHand]).
+  /// canvas there is in it, the ants among it ([AntsInThePicture]).
   bool get isDrawnToBeBeneath;
 }
 
@@ -117,13 +117,14 @@ final class PictureUpView extends ChangeNotifier {
     return null;
   }
 
-  /// The line in the hand: told by the hand, and laid by the picture where
-  /// it is seen beneath the window.
-  final LineInHand line = LineInHand();
+  /// The ants on the canvas: told by the hand that draws a line and by the
+  /// selection that stands (`AntsMarch`), and laid by the picture where it
+  /// is seen beneath the window.
+  final AntsInThePicture ants = AntsInThePicture();
 
-  /// Whether the picture up holds [line], and what is drawn over the canvas
-  /// draws none of it.
-  bool get holdsTheLine =>
+  /// Whether the picture up holds [ants], and what is drawn over the canvas
+  /// draws none of them.
+  bool get holdsTheAnts =>
       _pictures.any((picture) => picture.isDrawnToBeBeneath);
 
   /// [picture] carries the overlays from now on ([_told]).
@@ -167,7 +168,7 @@ final class PictureUpView extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    line.dispose();
+    ants.dispose();
     super.dispose();
   }
 }

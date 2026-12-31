@@ -79,17 +79,32 @@ final class StripTurns {
   }
 
   void _pair(ui.Offset at, ui.Offset aside, double along) {
+    final off = aside * half;
+    pair(at + off, at - off, along);
+  }
+
+  /// Lays a turn: its corner on the [one] side and on the [other], [along]
+  /// the line.
+  void pair(ui.Offset one, ui.Offset other, double along) {
     if (_filled == _laid.length) {
       _laid = Float32List(_filled * 2)..setAll(0, _laid);
     }
-    final off = aside * half;
     _laid
-      ..[_filled] = at.dx + off.dx
-      ..[_filled + 1] = at.dy + off.dy
-      ..[_filled + 2] = at.dx - off.dx
-      ..[_filled + 3] = at.dy - off.dy
+      ..[_filled] = one.dx
+      ..[_filled + 1] = one.dy
+      ..[_filled + 2] = other.dx
+      ..[_filled + 3] = other.dy
       ..[_filled + 4] = along;
     _filled += _aTurn;
+  }
+
+  /// Goes from the turn laid last to another line's first, whose corner on
+  /// the one side is [one], and draws nothing on the way: a turn with no
+  /// width at either end of it.
+  void leapTo(ui.Offset one) {
+    final last = ui.Offset(_laid[_filled - 3], _laid[_filled - 2]);
+    pair(last, last, 0);
+    pair(one, one, 0);
   }
 
   /// What is laid, five floats a turn. ⛔Read before more is laid: it is no
