@@ -2507,6 +2507,7 @@ class _PanelFlyoutButtonState extends State<PanelFlyoutButton>
       enabled: widget.enabled,
       focus: keyboardFocus,
       shape: PanelFlyoutChip.faceOf(
+        context,
         fill: widget.fill,
         enabled: widget.enabled,
       ),
@@ -2540,17 +2541,21 @@ class PanelFlyoutChip extends StatelessWidget {
   /// ([RailPlateButton.shape]): a clear chip's edge — the hairline, dimmed
   /// with the chip — whose inside is the ground it stands on; a plate's
   /// outline alone, its ground its own ([fill]).
-  static RoundedSuperellipseBorder faceOf({Color? fill, bool enabled = true}) =>
-      AppShapes.container(
-        AppShapes.wellRadius,
-        side: fill != null
-            ? BorderSide.none
-            : BorderSide(
-                color: enabled
-                    ? AppColors.hairline
-                    : AppColors.hairline.withValues(alpha: 0.5),
-              ),
-      );
+  static RoundedSuperellipseBorder faceOf(
+    BuildContext context, {
+    Color? fill,
+    bool enabled = true,
+  }) {
+    final line = FaceGround.lineIn(context, AppColors.hairline);
+    return AppShapes.container(
+      AppShapes.wellRadius,
+      side: fill != null
+          ? BorderSide.none
+          : BorderSide(
+              color: enabled ? line : line.withValues(alpha: 0.5),
+            ),
+    );
+  }
 
   /// [PanelFlyoutButton.label].
   final String label;
@@ -2653,7 +2658,7 @@ class PanelFlyoutChip extends StatelessWidget {
         : DecoratedBox(
             decoration: ShapeDecoration(
               color: dimmedIfDisabled(ground, enabled: enabled),
-              shape: faceOf(fill: ground),
+              shape: faceOf(context, fill: ground),
             ),
             child: body,
           );

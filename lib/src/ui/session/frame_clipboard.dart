@@ -42,6 +42,7 @@ import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cel_picture_replace_command.dart';
 import '../../services/editing/cut_duplicate_helpers.dart'
     show MirrorCopies, mirrorCopiesFor;
+import '../../services/media/media_preset_sync.dart' show blocksShowing;
 import '../../services/project_lookup.dart'
     show attachedMirrorGroupOf, celBankLanesOf, cutIdOfLayer;
 import '../storyboard_layer_policy.dart' show ConteWordsBlock;
@@ -1020,6 +1021,16 @@ class FrameClipboard implements BringsMedia {
             ),
           ]);
   }
+
+  /// And of the cel [cel] of the synced attach row [row], wherever its base's
+  /// blocks show it.
+  Map<LayerId, List<FrameId>> picturesADeleteEmptiesOf(
+    Layer row,
+    FrameId cel,
+  ) => _picturesShownOn([
+    for (final MapEntry(key: start) in blocksShowing(row, cel))
+      (layer: row, start: start, endExclusive: start + 1),
+  ]);
 
   /// The cels whose pictures a press over [pieces] — each a row and the
   /// cells of it pressed, on its own axis, in the cut it is in — empties on

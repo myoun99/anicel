@@ -1,5 +1,7 @@
+import '../core/collection_equality.dart';
 import 'cel_layers.dart';
 import 'layer_blend_mode.dart';
+import 'layer_color.dart';
 
 /// Where a node stands in a cel ([CelLayers]): its place among the cel's,
 /// the lowest 0, then among the folder's standing there, and so on in.
@@ -7,6 +9,49 @@ import 'layer_blend_mode.dart';
 /// ⛔Good for the one tree it was read of: every edit moves what stands past
 /// it. What a hand holds on to is a layer's number ([CelLayersEdited.placeOf]).
 typedef CelNodePlace = List<int>;
+
+/// Whether [place] is [node]'s, or in what stands there.
+bool celPlaceIsIn(CelNodePlace place, CelNodePlace node) =>
+    place.length >= node.length &&
+    listEquals(place.sublist(0, node.length), node);
+
+/// [places] as a hand takes them all at once: from the lowest up, and none
+/// that goes along with a folder among them.
+List<CelNodePlace> celPlacesTaken(Iterable<CelNodePlace> places) {
+  final taken = <CelNodePlace>[];
+  for (final place in places.toList()..sort(_lowerFirst)) {
+    if (taken.isEmpty || !celPlaceIsIn(place, taken.last)) {
+      taken.add(place);
+    }
+  }
+  return taken;
+}
+
+int _lowerFirst(CelNodePlace a, CelNodePlace b) {
+  for (var depth = 0; depth < a.length && depth < b.length; depth += 1) {
+    if (a[depth] != b[depth]) {
+      return a[depth].compareTo(b[depth]);
+    }
+  }
+  return a.length.compareTo(b.length);
+}
+
+/// The gap [gap] of a cel as it stands, in the cel without what stands at
+/// [taken] ([celPlacesTaken]'s): one lower wherever one of those stood under
+/// it.
+CelNodePlace celGapWithout(List<CelNodePlace> taken, CelNodePlace gap) {
+  var left = gap;
+  // From the top: one gone moves none that stands under it.
+  for (final place in taken.reversed) {
+    final last = place.length - 1;
+    if (left.length > last &&
+        listEquals(left.sublist(0, last), place.sublist(0, last)) &&
+        left[last] > place[last]) {
+      left = [...left]..[last] -= 1;
+    }
+  }
+  return left;
+}
 
 /// What a hand makes of a cel's layers, each a cel of its own: no picture is
 /// touched, and a new one is numbered by whoever has it made — by a number
@@ -30,23 +75,44 @@ extension CelLayersEdited on CelLayers {
   }
 
   /// Where the layer [number] stands — null where the cel holds none such.
-  CelNodePlace? placeOf(int number) => _placeOf(nodes, number);
+  CelNodePlace? placeOf(int number) =>
+      _placeWhere(nodes, (it) => it is CelLayer && it.number == number);
 
-  /// These with a new layer directly over what stands at [place], [number]
-  /// its own, laid as drawn.
-  CelLayers withLayerOver(
-    CelNodePlace place, {
-    required int number,
-    String? name,
-  }) => _with(
-    _put(nodes, place, (node) => [node, CelLayer(number: number, name: name)]),
-  );
+  /// Where what stood at [place] of [before] stands in these, which an edit
+  /// made of it — null where it is gone. A layer is its number, a folder its
+  /// [CelFolder.self].
+  CelNodePlace? placeSince(CelLayers before, CelNodePlace place) =>
+      place.isEmpty
+      ? place
+      : switch (before.nodeAt(place)) {
+          null => null,
+          CelLayer(:final number) => placeOf(number),
+          CelFolder(:final self) => _placeWhere(
+            nodes,
+            (it) => it is CelFolder && identical(it.self, self),
+          ),
+        };
 
-  /// These without what stands at [place], a folder with all it holds — null
-  /// where the cel would hold no layer: it is born with one and keeps one.
-  CelLayers? without(CelNodePlace place) {
-    final left = _with(_put(nodes, place, (_) => const []));
+  /// These with [made] directly over what stands at [place].
+  CelLayers withOver(CelNodePlace place, CelLayerNode made) =>
+      _with(_put(nodes, place, (node) => [node, made]));
+
+  /// These without what stands at [taken] ([celPlacesTaken]), a folder with
+  /// all it holds — null where the cel would hold no layer: it is born with
+  /// one and keeps one.
+  CelLayers? without(List<CelNodePlace> taken) {
+    final left = _out(taken);
     return left.layers.isEmpty ? null : left;
+  }
+
+  /// [without], and nothing said of what is left.
+  CelLayers _out(List<CelNodePlace> taken) {
+    var left = nodes;
+    // From the top: one gone moves none that stands under it.
+    for (final place in taken.reversed) {
+      left = _put(left, place, (_) => const []);
+    }
+    return _with(left);
   }
 
   /// These with what stands at [place] once more, directly over it, its
@@ -79,15 +145,21 @@ extension CelLayersEdited on CelLayers {
     return (layers: _with(twice), copyOf: copyOf);
   }
 
-  /// These with what stands at [from] standing at [to] instead — a place of
-  /// the tree WITHOUT it. These themselves where that is no other place.
-  CelLayers moved(CelNodePlace from, CelNodePlace to) {
-    final node = nodeAt(from);
-    if (node == null) {
+  /// These with what stands at [taken] ([celPlacesTaken]) standing at [to]
+  /// instead, one over the other as they do — a place of the tree WITHOUT
+  /// them ([celGapWithout]). These themselves where that is no other place,
+  /// or in a folder they have not.
+  CelLayers moved(List<CelNodePlace> taken, CelNodePlace to) {
+    final held = [for (final place in taken) ?nodeAt(place)];
+    if (held.isEmpty) {
       return this;
     }
-    final out = _with(_put(nodes, from, (_) => const []));
-    final landed = _with(_inserted(out.nodes, to, node));
+    final left = _out(taken);
+    final into = to.sublist(0, to.length - 1);
+    if (into.isNotEmpty && left.nodeAt(into) is! CelFolder) {
+      return this;
+    }
+    final landed = _with(_inserted(left.nodes, to, held));
     return landed == this ? this : landed;
   }
 
@@ -111,17 +183,22 @@ extension CelLayersEdited on CelLayers {
     ]),
   );
 
-  /// These with what stands at [place] in a folder named [name], laid by
-  /// [laying].
+  /// These with what stands at [taken] ([celPlacesTaken]) in one folder named
+  /// [name], laid by [laying], where the topmost of them stood.
   CelLayers foldered(
-    CelNodePlace place, {
+    List<CelNodePlace> taken, {
     required String? name,
     required CelLaying laying,
-  }) => _with(
-    _put(nodes, place, (node) => [
-      CelFolder(nodes: [node], name: name, laying: laying),
-    ]),
-  );
+  }) {
+    final held = [for (final place in taken) ?nodeAt(place)];
+    return held.isEmpty
+        ? this
+        : _with(
+            _inserted(_out(taken).nodes, celGapWithout(taken, taken.last), [
+              CelFolder(nodes: held, name: name, laying: laying),
+            ]),
+          );
+  }
 
   /// These with what the folder at [place] holds standing in its place.
   CelLayers unfoldered(CelNodePlace place) => _with(
@@ -210,6 +287,14 @@ extension CelLayingEdited on CelLaying {
     layerColor: layerColor,
   );
 
+  CelLaying withColor(LayerColor layerColor) => (
+    opacity: opacity,
+    blendMode: blendMode,
+    isVisible: isVisible,
+    clipsToBelow: clipsToBelow,
+    layerColor: layerColor,
+  );
+
   CelLaying withClip({required bool clips}) => (
     opacity: opacity,
     blendMode: blendMode,
@@ -229,17 +314,18 @@ CelLayerNode _shown(CelLayerNode node) => _copied(
   },
 );
 
-CelNodePlace? _placeOf(List<CelLayerNode> nodes, int number) {
+CelNodePlace? _placeWhere(
+  List<CelLayerNode> nodes,
+  bool Function(CelLayerNode node) isIt,
+) {
   for (final (at, node) in nodes.indexed) {
-    switch (node) {
-      case CelLayer(number: final its):
-        if (its == number) {
-          return [at];
-        }
-      case CelFolder(:final nodes):
-        if (_placeOf(nodes, number) case final inside?) {
-          return [at, ...inside];
-        }
+    if (isIt(node)) {
+      return [at];
+    }
+    if (node case CelFolder(:final nodes)) {
+      if (_placeWhere(nodes, isIt) case final inside?) {
+        return [at, ...inside];
+      }
     }
   }
   return null;
@@ -262,6 +348,7 @@ CelLayerNode _copied(
     name: name == null ? node.name : name(),
     laying: laying ?? node.laying,
     collapsed: collapsed ?? node.collapsed,
+    self: node.self,
   ),
 };
 
@@ -282,11 +369,11 @@ List<CelLayerNode> _put(
       node,
 ];
 
-/// [nodes] with [node] standing at [place], what stood there over it.
+/// [nodes] with [held] standing at [place], what stood there over them.
 List<CelLayerNode> _inserted(
   List<CelLayerNode> nodes,
   CelNodePlace place,
-  CelLayerNode node,
+  List<CelLayerNode> held,
 ) {
   final at = place.first.clamp(0, nodes.length);
   final into = place.length > 1 ? nodes.elementAtOrNull(at) : null;
@@ -296,8 +383,8 @@ List<CelLayerNode> _inserted(
     // down stands somewhere, wherever it is asked to. ↩️It stood nowhere —
     // the layer was gone from its cel (2026-12-31).
     if (into case CelFolder(nodes: final inside))
-      _copied(into, nodes: _inserted(inside, place.sublist(1), node))
-    else ...[node, ?into],
+      _copied(into, nodes: _inserted(inside, place.sublist(1), held))
+    else ...[...held, ?into],
     ...nodes.skip(into == null ? at : at + 1),
   ];
 }

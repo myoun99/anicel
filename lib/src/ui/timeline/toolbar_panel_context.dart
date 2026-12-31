@@ -7,6 +7,7 @@ import '../../models/attached_mode.dart';
 import '../../models/attached_placement.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame.dart' show InbetweenMark;
+import '../../models/layer.dart' show layerAcceptsBrushInput;
 import '../../models/pill_subject.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
@@ -1161,12 +1162,33 @@ class TimelineToolbarPanelContext
   @override
   bool get canDuplicate =>
       session.effectClipboard.namesEffects ||
-      session.layerVerbs.canDuplicateActiveLayer;
+      session.layerVerbs.canDuplicateActiveLayer ||
+      _insideCels.isNotEmpty;
 
   @override
   void duplicate() => _duplicatesEffects
       ? session.effectClipboard.duplicate()
-      : session.layerVerbs.duplicateActiveLayer();
+      : _insideCels.isEmpty
+      ? session.layerVerbs.duplicateActiveLayer()
+      : session.historyManager.runAsOneStep('Duplicate rows', () {
+          session.celLayers.duplicate(
+            _insideCels,
+            // Named as it is; one nobody named is by its new number.
+            nameOf: (node) => node.name,
+          );
+          session.layerVerbs.duplicateSelectedLayers();
+        });
+
+  /// The layers and folders inside cels selected in the layer panel, on rows
+  /// a hand draws on: one that shows a file is asked about first, where its
+  /// own menu copies it.
+  List<CelNodeHeld> get _insideCels => [
+    for (final held in session.rowSelectionVerbs.selectedCelNodes)
+      if (held.at.isNotEmpty)
+        if (session.layerById(held.row) case final row?
+            when layerAcceptsBrushInput(row))
+          held,
+  ];
 
   @override
   Iterable<Object> get drawingsDuplicated => _duplicatesEffects

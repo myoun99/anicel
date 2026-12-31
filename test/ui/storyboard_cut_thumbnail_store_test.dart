@@ -844,10 +844,10 @@ void main() {
       );
     }
 
-    final two = CelLayers.plain.withLayerOver(const [0], number: 2);
-    final three = two.withLayerOver(const [1], number: 3);
+    final two = CelLayers.plain.withOver(const [0], const CelLayer(number: 2));
+    final three = two.withOver(const [1], const CelLayer(number: 3));
     final inAFolder = two.foldered(
-      const [1],
+      const [[1]],
       name: null,
       laying: laidPlain,
     );
@@ -875,9 +875,9 @@ void main() {
         clipsToBelow: false,
         layerColor: const LayerColor(main: 0xFF3E8CEC),
       ))),
-      ('the place', two, two.moved(const [1], const [0])),
-      ('the going', two, two.without(const [1])!),
-      ('another in its place', two, three.without(const [1])!),
+      ('the place', two, two.moved(const [[1]], const [0])),
+      ('the going', two, two.without(const [[1]])!),
+      ('another in its place', two, three.without(const [[1]])!),
       ('a folder\'s eye', inAFolder, inAFolder.relaid(
         const [1],
         laidPlain.withEye(isVisible: false),

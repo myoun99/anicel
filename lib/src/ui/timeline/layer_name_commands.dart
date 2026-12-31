@@ -51,8 +51,9 @@ Future<void> deleteRowSelectionWithDialog(
   final effects = session.effectsToDeleteOfRows();
   if (ids.isEmpty) {
     // Effects alone go unasked, as a range over their headers takes them
-    // (F-87): the window asks before ROWS go.
-    if (effects.isNotEmpty) {
+    // (F-87): the window asks before ROWS go. So do a cel and what is in it
+    // (F-765-Q9, 유저 2027-01-01: 「추천대로」).
+    if (session.rowsHoldWhatDeleteTakes) {
       session.deleteSelectionSubject();
     }
     return Future<void>.value();

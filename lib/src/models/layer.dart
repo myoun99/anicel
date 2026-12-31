@@ -1232,9 +1232,15 @@ bool laneIsWrittenHeld(Iterable<MapEntry<int, TimelineExposure>> entries) {
 /// A cel a lane shows, and the frame its lane first shows it at.
 typedef CelFirstShown = ({FrameId cel, int at});
 
-/// The cels [layer]'s lane shows, in the order they first come in, each
+/// The cels of [layer] in the order they first come in, each
 /// where it first does — a block that shows a cel again, by hand or as a
 /// repeat, brings no new one. The same list for the same layer.
+///
+/// 🗣️The layer panel lists a row's cels in THIS order, and the cel export
+/// lists them by name (F-177, `_inCelOrder`): 유저 2027-01-01 (F-763), told
+/// that the two differ: 「셀 정렬 기준은 확실히 레이어패널은 타임라인 순서대로
+/// 가능하니까 그게 맞을거같아. 출력탭은 출력되서 보이는거 기준이니까 지금대로.
+/// 즉 둘이 다른게 맞아보임」. ⛔Not one to be made of the other.
 List<CelFirstShown> celsFirstShownIn(Layer layer) =>
     _celsShown[layer] ??= _celsShownOf(layer);
 

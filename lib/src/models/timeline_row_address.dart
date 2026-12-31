@@ -1,4 +1,6 @@
 import '../core/collection_equality.dart';
+import 'cel_layers_edited.dart' show CelNodePlace;
+import 'frame_id.dart';
 import 'layer_id.dart';
 import 'track_id.dart';
 
@@ -10,10 +12,38 @@ typedef RowsNow = List<TimelineRowAddress> Function(TimelineRowAddress row);
 List<TimelineRowAddress>? rowsFollowed(
   List<TimelineRowAddress> rows,
   RowsNow now,
-) {
-  final next = <TimelineRowAddress>{for (final row in rows) ...now(row)}
-      .toList();
+) => _followed(rows, now);
+
+/// [rowsFollowed], of what a selection of rows holds: a line the layer panel
+/// has under a row goes on under the row's.
+List<SelectableRowAddress>? selectionFollowed(
+  List<SelectableRowAddress> rows,
+  RowsNow now,
+) => _followed(
+  rows,
+  (row) => switch (row) {
+    final TimelineRowAddress row => now(row),
+    CelNodeRowAddress(:final held) => [
+      for (final row in now(LayerRowAddress(held.row)))
+        if (row case LayerRowAddress(:final layerId))
+          CelNodeRowAddress((row: layerId, cel: held.cel, at: held.at)),
+    ],
+  },
+);
+
+List<T>? _followed<T>(List<T> rows, Iterable<T> Function(T row) now) {
+  final next = <T>{for (final row in rows) ...now(row)}.toList();
   return listEquals(next, rows) ? null : next;
+}
+
+/// A line a hand sweeps into a selection of rows (`RowSelection`): a row of
+/// the timeline, or a line the layer panel has under one.
+///
+/// ⛔Only the first is STOOD on, so the two are kinds apart: what asks where
+/// the hand stands names a [TimelineRowAddress], and has no line of a cel's
+/// to answer for.
+sealed class SelectableRowAddress {
+  const SelectableRowAddress();
 }
 
 /// WHICH row a timeline-grammar gesture is on.
@@ -29,7 +59,7 @@ List<TimelineRowAddress>? rowsFollowed(
 /// The verbs a row answers with still differ — a layer row re-times
 /// exposures, a track row re-times cuts — and that split lives at the
 /// session seam the address is handed to, not in the gesture.
-sealed class TimelineRowAddress {
+sealed class TimelineRowAddress extends SelectableRowAddress {
   const TimelineRowAddress();
 
   /// The row's identity as a widget-key fragment. Layer rows spell out the
@@ -152,6 +182,64 @@ final class LaneRowAddress extends TimelineRowAddress {
 
   @override
   String toString() => 'LaneRowAddress($layerId/$laneId)';
+}
+
+/// A cel's node a hand is on: its row, the cel, and where in the cel it
+/// stands — the cel itself, at no place in it ([CelNodeRowAddress]).
+typedef CelNodeHeld = ({LayerId row, FrameId cel, CelNodePlace at});
+
+/// [held] by what a delete takes of each: a cel itself where the cel is held,
+/// and what is held inside one that stays.
+({List<CelNodeHeld> cels, List<CelNodeHeld> inside}) celNodesByKind(
+  Iterable<CelNodeHeld> held,
+) {
+  final cels = [
+    for (final it in held)
+      if (it.at.isEmpty) it,
+  ];
+  final going = {for (final (:row, :cel, at: _) in cels) (row, cel)};
+  return (
+    cels: cels,
+    inside: [
+      for (final it in held)
+        if (!going.contains((it.row, it.cel))) it,
+    ],
+  );
+}
+
+/// A line the LAYER PANEL has under a layer's row: a cel of it, or a layer or
+/// a folder inside one.
+///
+/// 🗣️유저 2027-01-01 (F-759): 「드래그로 여러개 이너레이어 선택하거나 하는거.
+/// 타임라인꺼 그대로 써서 통일하고」 — so a sweep over them is the rows' own
+/// selection, in the kinds of row it passed.
+///
+/// ⛔Good for the document it was read of ([CelNodePlace]): a selection goes
+/// on with what it holds (`celNodeAfterChange`).
+final class CelNodeRowAddress extends SelectableRowAddress {
+  const CelNodeRowAddress(this.held);
+
+  final CelNodeHeld held;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CelNodeRowAddress &&
+          other.held.row == held.row &&
+          other.held.cel == held.cel &&
+          listEquals(other.held.at, held.at);
+
+  @override
+  int get hashCode => Object.hash(
+    CelNodeRowAddress,
+    held.row,
+    held.cel,
+    Object.hashAll(held.at),
+  );
+
+  @override
+  String toString() =>
+      'CelNodeRowAddress(${held.row}/${held.cel}/${held.at})';
 }
 
 /// A TRACK's cut row (the storyboard's V row) — the blocks are cuts on the

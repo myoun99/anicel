@@ -1809,6 +1809,9 @@ void Function(int steps, int? over, int inRow) effectRowCrossing(
 /// The sheet lists the stack RAW where the rail reverses it, and the
 /// chain the other way round from the rail — neither is stated here.
 /// Both are inferred by the policy from the lists themselves.
+///
+/// [selectRowDeltaAt] is how far a sweep has come where the list holds more
+/// than these rows — the layer panel's, with a cel's lines among them.
 Widget layerRowDragWrapper({
   required TimelineDisplayRow row,
   required List<TimelineDisplayRow> Function() dragRows,
@@ -1819,6 +1822,7 @@ Widget layerRowDragWrapper({
   required void Function(List<TimelineDisplayRow> rows, int rowDelta)?
   onRowSelectionSpan,
   HeldRowPin? pin,
+  int Function(double offset)? selectRowDeltaAt,
   required Widget child,
 }) {
   // The row is a still region of its own, inside every branch's target:
@@ -1830,7 +1834,7 @@ Widget layerRowDragWrapper({
   final address = row.address;
   final onGripTaken = pin == null ? null : () => pin.take(address);
   final onGripReleased = pin == null ? null : () => pin.release(address);
-  final reach = _rowReach(address, dragRows, dragEdges);
+  final reach = _rowReach(address, dragRows, dragEdges, selectRowDeltaAt);
   List<DragChipItem> grip() => layerRowDragChips(
     rows: dragRows(),
     pressed: row.layer.id,
@@ -1926,11 +1930,13 @@ _RowReach _rowReach(
   TimelineRowAddress address,
   List<TimelineDisplayRow> Function() dragRows,
   TimelineRowEdges Function() dragEdges,
+  int Function(double offset)? selectRowDeltaAt,
 ) => (
   pointerRowsAt: (offset) =>
       timelineRowsAt(dragRows(), dragEdges(), address, offset),
-  selectRowDeltaAt: (offset) =>
-      timelineRowDeltaAt(dragRows(), dragEdges(), address, offset),
+  selectRowDeltaAt:
+      selectRowDeltaAt ??
+      (offset) => timelineRowDeltaAt(dragRows(), dragEdges(), address, offset),
   linesBeyond: () {
     final rows = dragRows();
     final index = rows.indexWhere((row) => row.address == address);

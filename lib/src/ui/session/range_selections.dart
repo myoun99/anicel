@@ -44,7 +44,7 @@ typedef HeldSelections = ({
   TimelineFrameRangeSelection? cells,
   TimelineLaneSelection? lanes,
   TrackFrameRangeSelection? track,
-  List<TimelineRowAddress> rows,
+  List<SelectableRowAddress> rows,
 });
 
 /// The RANGE SELECTIONS — the frame, track and lane range sweeps, what a
@@ -68,7 +68,7 @@ class RangeSelections {
     required PlaybackRig playbackRig,
     required TrackSeDisplay trackSe,
     required RowSpans rowSpans,
-    required bool Function(TimelineRowAddress row) rowIsSelected,
+    required bool Function(SelectableRowAddress row) rowIsSelected,
     required void Function(TrackId trackId) selectTrackRow,
     required void Function(LayerId layerId) selectLayer,
     required void Function(TimelineRowAddress row, {WorkingPanel panel})
@@ -106,7 +106,7 @@ class RangeSelections {
   /// construction cycle — the ninth family's cure for a cycle edge
   /// (ARCH-session-state, the fourteenth family; they were asked through
   /// `SessionInternals` before).
-  final bool Function(TimelineRowAddress row) _rowIsSelected;
+  final bool Function(SelectableRowAddress row) _rowIsSelected;
   final void Function(TrackId trackId) _selectTrackRow;
   final void Function(LayerId layerId) _selectLayer;
   final void Function(TimelineRowAddress row, {WorkingPanel panel})
@@ -135,12 +135,16 @@ class RangeSelections {
   /// the playhead, because standing on a row without naming a frame IS
   /// standing there at the playhead.
   bool standingInsideSelection(
-    TimelineRowAddress row, [
+    SelectableRowAddress row, [
     int? frameIndex,
     bool frameIsGlobal = false,
   ]) {
     if (_rowIsSelected(row)) {
       return true;
+    }
+    // A line of the layer panel has no cells of its own.
+    if (row is! TimelineRowAddress) {
+      return false;
     }
     final cells = _selection.frameRangeSelection.value;
     if (cells != null &&
@@ -438,7 +442,7 @@ class RangeSelections {
     final track = _selection.trackFrameRangeSelection;
     track.value = track.value?.followed(now);
     final rows = _selection.rowSelection;
-    rows.value = rowsFollowed(rows.value, now) ?? rows.value;
+    rows.value = selectionFollowed(rows.value, now) ?? rows.value;
   }
 
   /// Asks the rails to scroll whatever is selected back into view.

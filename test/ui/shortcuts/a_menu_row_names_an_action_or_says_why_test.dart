@@ -152,6 +152,11 @@ const ledger = <String, Why>{
   // ＋ and ×, and a layer's own menu.
   "panels/inner_layer_hands.dart | 'layers-inner-add'": Why.declined,
   "panels/inner_layer_hands.dart | 'layers-inner-delete'": Why.declined,
+  // What the ＋ opens (F-762), and a cel's own menu (F-765-Q11).
+  'panels/inner_layer_hands.dart | keyValue': Why.declined,
+  "panels/inner_layer_hands.dart | 'layers-cel-name'": Why.declined,
+  "panels/inner_layer_hands.dart | 'layers-cel-copy'": Why.declined,
+  "panels/inner_layer_hands.dart | 'layers-cel-delete'": Why.declined,
   "panels/inner_layer_hands.dart | 'inner-layer-rename'": Why.declined,
   "panels/inner_layer_hands.dart | 'inner-layer-duplicate'": Why.declined,
   "panels/inner_layer_hands.dart | 'inner-layer-merge-down'": Why.declined,

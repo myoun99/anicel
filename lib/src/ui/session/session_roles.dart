@@ -114,7 +114,7 @@ abstract interface class SelectionAccess {
   int get editingGlobalFrame;
   ValueNotifier<TimelineFrameRangeSelection?> get frameRangeSelection;
   ValueNotifier<TimelineLaneSelection?> get laneRangeSelection;
-  ValueNotifier<List<TimelineRowAddress>> get rowSelection;
+  ValueNotifier<List<SelectableRowAddress>> get rowSelection;
   void selectFrameIndex(int frameIndex);
 
   /// [frame] of [cutId], open or not: the cut, its row and the frame land

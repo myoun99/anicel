@@ -176,7 +176,7 @@ typedef TimelineLabelDoubleClick = VoidCallback Function(LayerId pressed);
 final class _LabelPress {
   const _LabelPress(this.row, this.doubleClick);
 
-  final LayerId row;
+  final Object row;
   final VoidCallback doubleClick;
 }
 
@@ -184,9 +184,10 @@ final class _LabelPress {
 ///
 /// [layerId] is asked at the press: a kept row stands for the layer its
 /// berth holds now (`BerthRow`), not the one it was built for.
-void Function(Offset localPosition) timelineLabelDoubleTapRecord(
-  LayerId Function() layerId,
-  TimelineLabelDoubleClick doubleClick,
+void Function(Offset localPosition)
+timelineLabelDoubleTapRecord<TRow extends Object>(
+  TRow Function() layerId,
+  VoidCallback Function(TRow pressed) doubleClick,
 ) => (_) {
   final pressed = layerId();
   TimelineDoubleTapGate.recordTapDown(
@@ -197,7 +198,7 @@ void Function(Offset localPosition) timelineLabelDoubleTapRecord(
 /// The ACTIVATION half for a row label: runs what the FIRST press armed,
 /// when both taps landed on the label of [layerId] — asked at the press.
 GestureTapDownCallback timelineLabelDoubleTapActivation(
-  LayerId Function() layerId,
+  Object Function() layerId,
 ) => (_) {
   final first = TimelineDoubleTapGate.takeFirstPress();
   if (first is _LabelPress && first.row == layerId()) {
@@ -221,13 +222,20 @@ GestureTapDownCallback timelineLabelDoubleTapActivation(
 /// One render object holding the recognizer ([RecognizerBox], 2026-10-25),
 /// where a [RawGestureDetector] was three elements for every row a tab
 /// reopens.
-Widget timelineLabelDoubleTapDetector({
-  required LayerId Function() layerId,
-  required TimelineLabelDoubleClick doubleClick,
+///
+/// [layerId] is what the row is of: a layer — or, of a line the layer panel
+/// has under one, what the line is of there.
+Widget timelineLabelDoubleTapDetector<TRow extends Object>({
+  required TRow Function() layerId,
+  required VoidCallback Function(TRow pressed) doubleClick,
   required Widget child,
-}) => _LabelDoubleTap(layerId: layerId, doubleClick: doubleClick, child: child);
+}) => _LabelDoubleTap<TRow>(
+  layerId: layerId,
+  doubleClick: doubleClick,
+  child: child,
+);
 
-class _LabelDoubleTap
+class _LabelDoubleTap<TRow extends Object>
     extends RecognizerBox<ControlYieldingDoubleTapGestureRecognizer> {
   const _LabelDoubleTap({
     required this.layerId,
@@ -235,8 +243,8 @@ class _LabelDoubleTap
     required super.child,
   });
 
-  final LayerId Function() layerId;
-  final TimelineLabelDoubleClick doubleClick;
+  final TRow Function() layerId;
+  final VoidCallback Function(TRow pressed) doubleClick;
 
   @override
   ControlYieldingDoubleTapGestureRecognizer makeRecognizer() =>

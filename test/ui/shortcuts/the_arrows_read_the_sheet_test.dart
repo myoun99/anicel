@@ -14,7 +14,9 @@ import 'package:anicel/src/ui/shortcuts/shortcut_presets.dart';
 /// 레이어는 x시트로 되있는 상태면 단축키가 바뀌는데, 그런식으로 단축키 바뀐
 /// 상황에서 그에맞게 텍스트 내용도 변경」.
 ///
-/// SIX moves, named by what they do, all on the arrows — and the frame's
+/// SIX moves, named by what they do, all on the arrows — eight since F-761
+/// (유저 2027-01-01: 「함께 넣어도되. 세트야」), Shift on a row's key going
+/// inside its cel as on a block's it goes inside the block — and the frame's
 /// only keys are Shift+arrows: 「이전/다음 프레임은 ,.가 아니라 쉬프트<>만이야.
 /// ,.는 삭제」. The arrows are written as the timeline reads them, and the
 /// X-sheet — frames running down — turns a pressed arrow to the timeline's
@@ -31,6 +33,8 @@ void main() {
     EditorActionIds.drawingNext,
     EditorActionIds.layerUp,
     EditorActionIds.layerDown,
+    EditorActionIds.innerLayerUp,
+    EditorActionIds.innerLayerDown,
   };
 
   KeyDownEvent down(LogicalKeyboardKey key) => KeyDownEvent(
@@ -58,7 +62,7 @@ void main() {
   // 쉬프트d」 — the second set, asked for, beside the arrows. F-241's
   // 「컨트롤+, 이런건 삭제. 절대 멋대로 넣지말고 넣을땐 보고할것」 is why a
   // block's keys are pinned here exactly.
-  test('the six moves, and their keys as the timeline reads them', () {
+  test('the eight moves, and their keys as the timeline reads them', () {
     String keysOf(String id) => [
       for (final a in definitionFor(id).defaultActivators)
         '${a.shift ? 'Shift+' : ''}${a.control ? 'Ctrl+' : ''}'
@@ -75,6 +79,14 @@ void main() {
     expect(keysOf(EditorActionIds.drawingNext), 'Arrow Right · D');
     expect(keysOf(EditorActionIds.layerUp), 'Arrow Up · W');
     expect(keysOf(EditorActionIds.layerDown), 'Arrow Down · S');
+    expect(
+      keysOf(EditorActionIds.innerLayerUp),
+      'Shift+Arrow Up · Shift+W',
+    );
+    expect(
+      keysOf(EditorActionIds.innerLayerDown),
+      'Shift+Arrow Down · Shift+S',
+    );
 
     final walks = {
       for (final id in moves) id: definitionFor(id).sheetMove,
@@ -86,11 +98,13 @@ void main() {
       EditorActionIds.drawingNext: (arrow: SheetArrow.right, fine: false),
       EditorActionIds.layerUp: (arrow: SheetArrow.up, fine: false),
       EditorActionIds.layerDown: (arrow: SheetArrow.down, fine: false),
+      EditorActionIds.innerLayerUp: (arrow: SheetArrow.up, fine: true),
+      EditorActionIds.innerLayerDown: (arrow: SheetArrow.down, fine: true),
     });
     expect(
       editorActionDefinitions.where((d) => d.sheetMove != null),
       hasLength(moves.length),
-      reason: 'no move on the sheet beside the six',
+      reason: 'no move on the sheet beside the eight',
     );
   });
 
@@ -123,10 +137,14 @@ void main() {
       sheetMoveActionId(SheetArrow.down, fine: false),
       EditorActionIds.layerDown,
     );
+    expect(
+      sheetMoveActionId(SheetArrow.down, fine: true),
+      EditorActionIds.layerDown,
+    );
   });
 
   test('⛔no move on a Ctrl chord — and a direction key, bare or under '
-      'Shift, belongs to the six moves alone', () {
+      'Shift, belongs to the eight moves alone', () {
     final bindings = EditorShortcutBindings();
     addTearDown(bindings.dispose);
     final keys = bindings.sheetKeys;

@@ -122,9 +122,6 @@ void main() {
   LayerRowCel celAt(double height, {bool twoLines = false}) => (
     pictureHeight: height,
     twoLines: twoLines,
-    wordOf: (_) => '1',
-    passes: (_) => false,
-    moves: ValueNotifier(0),
   );
 
   test('the same facts, asked again, are the same facts — and a verb is '

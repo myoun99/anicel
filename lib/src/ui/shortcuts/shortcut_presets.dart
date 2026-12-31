@@ -416,6 +416,18 @@ final Map<String, ProgramRow> _clipStudioRows = {
       SingleActivator(LogicalKeyboardKey.arrowDown),
     ],
   ),
+  // 🗣️F-761 (유저 2027-01-01): Shift+↑ · ↓ stand on the layer inside the
+  // cel, where ↑ · ↓ step the rows. Neither program has the move, and F-417's
+  // 「키 없이 둔다」 would leave it none under theirs. ⛔Not W · S's too, as
+  // under anicel's: those step no rows here.
+  EditorActionIds.innerLayerUp: const ProgramRow(
+    [],
+    [SingleActivator(LogicalKeyboardKey.arrowUp, shift: true)],
+  ),
+  EditorActionIds.innerLayerDown: const ProgramRow(
+    [],
+    [SingleActivator(LogicalKeyboardKey.arrowDown, shift: true)],
+  ),
   // The hand, held on Space — and the view's turn on Shift+Space (I-88:
   // 「Shortcuts usable during operation」, Rotate = Shift + Space + drag).
   // No shortcut file holds these: the program keeps them in its modifier
@@ -865,6 +877,14 @@ final Map<String, ProgramRow> _tvpaintRows = {
   EditorActionIds.layerDown: const ProgramRow(
     ['LayerDown'],
     [SingleActivator(LogicalKeyboardKey.arrowDown)],
+  ),
+  EditorActionIds.innerLayerUp: const ProgramRow(
+    [],
+    [SingleActivator(LogicalKeyboardKey.arrowUp, shift: true)],
+  ),
+  EditorActionIds.innerLayerDown: const ProgramRow(
+    [],
+    [SingleActivator(LogicalKeyboardKey.arrowDown, shift: true)],
   ),
   // ズーム: 回転 +15(反時計回り) / -15(時計回り).
   EditorActionIds.canvasRotateCcw: const ProgramRow(

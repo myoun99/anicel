@@ -1,3 +1,5 @@
+import 'dart:math' show Random;
+
 import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
@@ -45,18 +47,32 @@ void main() {
   });
 
   test('🎯a new one stands directly over the one it was asked over', () {
-    final over = cel.withLayerOver([1, 1, 0], number: 8, name: 'n');
+    final over = cel.withOver(
+      [1, 1, 0],
+      const CelLayer(number: 8, name: 'n'),
+    );
     expect(shape(over), '1 (2 (3 8) 4) 5');
     expect(over.nodeAt([1, 1, 1]), layer(8, 'n'));
-    expect(shape(cel.withLayerOver([0], number: 8)), '1 8 (2 (3) 4) 5');
+    expect(
+      shape(cel.withOver([0], const CelLayer(number: 8))),
+      '1 8 (2 (3) 4) 5',
+    );
   });
 
   test('one taken out leaves the rest, a folder with all it holds — and the '
       'last layer stays', () {
-    expect(shape(cel.without([1, 0])!), '1 ((3) 4) 5');
-    expect(shape(cel.without([1])!), '1 5');
-    expect(CelLayers(nodes: [layer(1)]).without([0]), isNull);
-    expect(CelLayers(nodes: [folder([layer(1)])]).without([0]), isNull);
+    expect(shape(cel.without([[1, 0]])!), '1 ((3) 4) 5');
+    expect(shape(cel.without([[1]])!), '1 5');
+    expect(
+      shape(cel.without([[0], [1, 0], [1, 1, 0]])!),
+      '(() 4) 5',
+      reason: 'several at once, wherever they stand',
+    );
+    expect(CelLayers(nodes: [layer(1)]).without([[0]]), isNull);
+    expect(
+      CelLayers(nodes: [folder([layer(1)])]).without([[0]]),
+      isNull,
+    );
   });
 
   test('🎯a copy stands over its own, its pictures the copies of theirs', () {
@@ -72,12 +88,17 @@ void main() {
   });
 
   test('🎯one carried stands where it was let go, in the tree without it', () {
-    expect(shape(cel.moved([0], [1])), '(2 (3) 4) 1 5');
-    expect(shape(cel.moved([0], [0, 1])), '(2 1 (3) 4) 5');
-    expect(shape(cel.moved([1, 1, 0], [0])), '3 1 (2 () 4) 5');
-    expect(shape(cel.moved([1], [2])), '1 5 (2 (3) 4)');
-    expect(cel.moved([1, 1], [1, 1]), same(cel));
-    expect(cel.moved([7], [0]), same(cel));
+    expect(shape(cel.moved([[0]], [1])), '(2 (3) 4) 1 5');
+    expect(shape(cel.moved([[0]], [0, 1])), '(2 1 (3) 4) 5');
+    expect(shape(cel.moved([[1, 1, 0]], [0])), '3 1 (2 () 4) 5');
+    expect(shape(cel.moved([[1]], [2])), '1 5 (2 (3) 4)');
+    expect(cel.moved([[1, 1]], [1, 1]), same(cel));
+    expect(cel.moved([[7]], [0]), same(cel));
+    expect(
+      shape(cel.moved([[0], [1, 1, 0], [1, 2]], [0])),
+      '1 3 4 (2 ()) 5',
+      reason: 'several land one over the other, as they stood',
+    );
   });
 
   test('🚨one put down at a place inside what is no folder stands there '
@@ -167,11 +188,171 @@ void main() {
 
   test('one put in a folder stands in it, and what a folder holds stands in '
       'its place once it is gone', () {
-    final put = cel.foldered([0], name: 'new', laying: laidPlain);
+    final put = cel.foldered([[0]], name: 'new', laying: laidPlain);
     expect(shape(put), '(1) (2 (3) 4) 5');
     expect(put.nodeAt([0])!.name, 'new');
+    expect(
+      shape(cel.foldered([[0], [1, 0], [2]], name: null, laying: laidPlain)),
+      '((3) 4) (1 2 5)',
+      reason: 'several go in the one folder, where the topmost stood',
+    );
     expect(put.unfoldered([0]), cel);
     expect(shape(cel.unfoldered([1])), '1 2 (3) 4 5');
     expect(cel.unfoldered([0]), cel);
+  });
+
+  test('one let go into a folder that is gone stays where it was', () {
+    expect(cel.moved([[0]], [2, 0]), cel);
+    expect(cel.moved([[0]], [0, 1, 7, 0]), cel);
+  });
+
+  group('🚨a folder a hand holds is that folder after an edit, or none — '
+      'never another, whose delete takes what was not selected', () {
+    CelLayers of(List<CelLayerNode> nodes) => CelLayers(nodes: nodes);
+
+    test('one dissolved is let go, and the one round it is not held for '
+        'it', () {
+      final before = of([
+        folder([
+          folder([layer(1)]),
+          layer(2),
+        ]),
+      ]);
+      final after = before.unfoldered([0, 0]);
+      expect(after.placeSince(before, [0, 0]), isNull);
+      expect(after.placeSince(before, [0]), [0]);
+
+      final alone = of([
+        folder([
+          folder([layer(1)]),
+        ]),
+      ]);
+      expect(
+        alone.unfoldered([0, 0]).placeSince(alone, [0, 0]),
+        isNull,
+        reason: 'the one round it holds the very same',
+      );
+    });
+
+    test('one what it held was carried out of is still held, and not the '
+        'one that holds it now', () {
+      final before = of([
+        folder([layer(1)]),
+        folder([layer(2)]),
+      ]);
+      final after = before.moved([[0, 0]], [1, 0]);
+      expect(shape(after), '() (1 2)', reason: 'premise');
+      expect(after.placeSince(before, [0]), [0]);
+
+      final intoAnEmpty = of([
+        folder(const []),
+        folder([layer(1)]),
+      ]);
+      final swapped = intoAnEmpty.moved([[1, 0]], [0, 0]);
+      expect(shape(swapped), '(1) ()', reason: 'premise');
+      expect(swapped.placeSince(intoAnEmpty, [0]), [0]);
+      expect(swapped.placeSince(intoAnEmpty, [1]), [1]);
+    });
+
+    test('a copy of one is another', () {
+      final before = of([
+        folder([
+          folder([layer(1)]),
+        ]),
+      ]);
+      final twice = before
+          .duplicated([0], numbered: from(2), nameOf: (_) => null)
+          .layers;
+      expect(shape(twice), '((1)) ((2))', reason: 'premise');
+      final left = twice.without([[0]])!;
+      expect(left.placeSince(twice, [0]), isNull);
+      expect(left.placeSince(twice, [0, 0]), isNull);
+      expect(left.placeSince(twice, [1, 0]), [0, 0]);
+    });
+
+    test('one put in another, or carried out of it, is still held', () {
+      final alone = of([
+        folder([layer(1)]),
+      ]);
+      final within = alone.foldered([[0]], name: null, laying: laidPlain);
+      expect(shape(within), '((1))', reason: 'premise');
+      expect(within.placeSince(alone, [0]), [0, 0]);
+      final out = within.unfoldered([0]);
+      expect(out.placeSince(within, [0, 0]), [0]);
+    });
+
+    test('one laid, named or shut with what it holds is still held', () {
+      final before = of([
+        layer(1),
+        folder([
+          folder([layer(2)]),
+        ]),
+      ]);
+      final shut = laidPlain.withEye(isVisible: false);
+      final after = before
+          .relaid([1], shut)
+          .relaid([1, 0], shut)
+          .relaid([1, 0, 0], shut);
+      for (final place in const [
+        [1],
+        [1, 0],
+        [1, 0, 0],
+      ]) {
+        expect(after.placeSince(before, place), place);
+      }
+    });
+
+    test('whatever is done to whatever tree', () {
+      Object? told(CelLayerNode? node) => switch (node) {
+        null => null,
+        CelLayer(:final number) => number,
+        CelFolder(:final self) => self,
+      };
+      List<CelNodePlace> places(List<CelLayerNode> nodes) => [
+        for (final (at, node) in nodes.indexed) ...[
+          [at],
+          if (node case CelFolder(:final nodes))
+            for (final inside in places(nodes)) [at, ...inside],
+        ],
+      ];
+      for (var seed = 0; seed < 60; seed += 1) {
+        final by = Random(seed);
+        var now = of([layer(1), layer(2), layer(3)]);
+        var next = 4;
+        final seen = [now];
+        for (var step = 0; step < 40; step += 1) {
+          final all = places(now.nodes);
+          CelNodePlace any() => all[by.nextInt(all.length)];
+          final before = now;
+          now = switch (by.nextInt(9)) {
+            0 => now.withOver(any(), layer(next++)),
+            1 => now.withOver(any(), CelFolder(nodes: const [])),
+            2 => now.without([any()]) ?? now,
+            3 || 4 => now.foldered(
+              celPlacesTaken([any(), any()]),
+              name: null,
+              laying: laidPlain,
+            ),
+            5 || 6 => now.unfoldered(any()),
+            7 => now.moved([any()], any()),
+            // Back to how it was, as an undo goes.
+            _ => seen[by.nextInt(seen.length)],
+          };
+          seen.add(now);
+          for (final place in all) {
+            final was = before.nodeAt(place);
+            final since = now.placeSince(before, place);
+            final reason =
+                'seed $seed, step $step: ${shape(before)} → ${shape(now)}, '
+                '$place → $since';
+            final still = [
+              for (final it in places(now.nodes))
+                if (told(now.nodeAt(it)) == told(was)) it,
+            ];
+            expect(since, still.singleOrNull, reason: reason);
+          }
+        }
+      }
+    });
   });
 }

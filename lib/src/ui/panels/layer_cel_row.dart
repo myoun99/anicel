@@ -10,33 +10,40 @@ import '../input/held_press.dart';
 import '../sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import '../theme/app_theme.dart' show AppColors;
 import '../timeline/axis_turn.dart' show alongBox;
+import '../timeline/layer_color_dots.dart' show LayerColorDots, LayerColorOf;
 import '../timeline/layer_label_controls.dart';
 import '../timeline/layer_opacity_field.dart' show layerRailBarHeightIn;
 import '../timeline/layer_rail_columns.dart';
 import '../timeline/layer_row_cel.dart';
+import '../timeline/layer_row_on_two_lines.dart';
 import '../timeline/rail_eyes.dart';
+import '../timeline/rail_row_presses.dart';
 import '../timeline/row_picture.dart';
+import '../timeline/timeline_block_look.dart'
+    show timelineBlockLook, timelineBlockStateOf;
+import '../timeline/timeline_double_tap.dart'
+    show timelineLabelDoubleTapDetector;
 import '../timeline/timeline_layer_controls_row.dart'
-    show LayerBlendSteps, layerRowPlate;
+    show LayerBlendSteps, LayerRowPlate, layerRowPlate;
 import '../widgets/clip_button.dart';
+import '../widgets/drag_chip.dart' show DragChipItem;
 import '../widgets/ellipsis_text.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/instant_tap_region.dart';
 import '../widgets/named.dart';
-import '../widgets/press_menu_region.dart';
 import '../widgets/tick_layer.dart';
-import 'inner_layer_carry.dart' show InnerLayerGrip;
 
-/// How a row under a layer reads now: whether the layer's row stands on its
-/// cel — the others are quiet — and whether it is the one stood on, so the
-/// canvas draws on this very picture.
-typedef LayerCelStand = ({bool current, bool stood});
+/// How a row under a layer reads now: whether it is the one stood on, so the
+/// canvas draws on this very picture; and whether a picture is [drawn] in
+/// it, as the timeline says of the cel's block.
+typedef LayerCelStand = ({bool drawn, bool stood});
 
 /// What stands on a row under a layer: a [cel] of it, or what stands [at] a
 /// place in that cel.
 typedef LayerCelFace = ({
   Layer layer,
-  CelFirstShown cel,
+  /// Null for the place of the one the row stands on, where it has none.
+  CelFirstShown? cel,
   CelNodePlace at,
 
   /// What is inside the cel there — null on the cel's own row.
@@ -63,9 +70,10 @@ typedef LayerCelLook = ({
   RowPictures? pictures,
   double pictureHeight,
 
-  /// Whether the layers' rows stand on two lines ([LayerRowCel.twoLines]):
-  /// the blend column's cells on the lower one, as theirs are.
+  /// Whether the layers' rows stand on two lines ([LayerRowCel.twoLines]),
+  /// and this with them.
   bool twoLines,
+  Size size,
   LayerRailColumnWidths columns,
   LayerRailOptionalColumns optionalColumns,
 
@@ -79,11 +87,45 @@ typedef LayerCelHands = ({
   VoidCallback? settled,
   bool Function(BuildContext context, HeldPress held) menu,
 
+  /// What a double click on it does, asked at the first press.
+  VoidCallback Function(BuildContext context) doubleClick,
+
+  /// Opens the window of one of the two colours it shows in.
+  void Function(BuildContext anchorContext, LayerColorOf ofThePair) openColor,
+
   /// Lays it as said of how it is laid now: [show] while the hand is still
   /// on it, [lay] for good.
   void Function(CelLaying Function(CelLaying now) laid) show,
   void Function(CelLaying Function(CelLaying now) laid) lay,
 });
+
+/// The button a line of [face] has in [column] — whether it is on and what a
+/// press turns, the line laid by [lay] — or null where it has none: the row's
+/// own, and what a sweep down the column turns.
+({bool on, VoidCallback turn})? layerCelButtonIn(
+  RailSwipeColumn column,
+  LayerCelFace face,
+  void Function(CelLaying Function(CelLaying now) laid) lay,
+) => switch (column) {
+  RailSwipeColumn.laneToggle => switch (face.twirl) {
+    (:final open, :final turn) => (on: open, turn: turn),
+    null => null,
+  },
+  // A cel clips to nothing: its row does.
+  RailSwipeColumn.clip when face.node != null => (
+    on: face.laying.clipsToBelow,
+    turn: () => lay(
+      (now) => now.withClip(clips: !face.laying.clipsToBelow),
+    ),
+  ),
+  RailSwipeColumn.visibility when face.cel != null => (
+    on: face.laying.isVisible,
+    turn: () => lay(
+      (now) => now.withEye(isVisible: !face.laying.isVisible),
+    ),
+  ),
+  _ => null,
+};
 
 /// One row under a layer, in the layer panel — a cel, 🗣️유저 2026-12-29:
 /// 「모든 장이 보이게하는 모드 … A라는 큰 셀이 젤 위에 있고, A1 A2 이렇게
@@ -109,26 +151,37 @@ class LayerCelRow extends StatelessWidget {
   final LayerCelHands hands;
 
   /// `…-<layer>-<cel>`, and the place in the cel after it.
-  String get _id => [face.layer.id, face.cel.cel, ...face.at].join('-');
+  String get _id =>
+      [face.layer.id, face.cel?.cel ?? 'none', ...face.at].join('-');
+
+  /// Whether there is anything here to lay.
+  bool get _live => face.cel != null;
 
   @override
-  Widget build(BuildContext context) => TickLayer(
-    child: PressMenuRegion(
-      onMenu: hands.menu,
-      child: InstantTapRegion(
-        // The press picks, as a layer's row does (T10).
-        pressSeeksFor: AppInput.timelineCellPressSeeks,
-        behavior: HitTestBehavior.opaque,
-        onTap: (_) => hands.pick(),
-        onSettledTap: hands.settled == null ? null : (_) => hands.settled!(),
-        child: Named(
-          'layers-cel-row-$_id',
-          child: SlicedListenableBuilder<(LayerCelStand, String)>(
-            listenable: look.moves,
-            slice: () => (standOf(), face.nameOf()),
-            builder: (context, now) => RailEyeBuilder(
-              layer: face.layer,
-              builder: (context, eye) => _row(context, now.$1, now.$2, eye),
+  Widget build(BuildContext context) => SizedBox.fromSize(
+    size: look.size,
+    child: TickLayer(
+      child: railRowPresses(
+        onMenu: hands.menu,
+        child: InstantTapRegion(
+          // The press picks, as a layer's row does (T10).
+          pressSeeksFor: AppInput.timelineCellPressSeeks,
+          behavior: HitTestBehavior.opaque,
+          onTap: (_) => hands.pick(),
+          onSettledTap: hands.settled == null ? null : (_) => hands.settled!(),
+          child: timelineLabelDoubleTapDetector<String>(
+            layerId: () => _id,
+            doubleClick: (_) => hands.doubleClick(context),
+            child: Named(
+              'layers-cel-row-$_id',
+              child: SlicedListenableBuilder<(LayerCelStand, String)>(
+                listenable: look.moves,
+                slice: () => (standOf(), face.nameOf()),
+                builder: (context, now) => RailEyeBuilder(
+                  layer: face.layer,
+                  builder: (context, eye) => _row(context, now.$1, now.$2, eye),
+                ),
+              ),
             ),
           ),
         ),
@@ -143,70 +196,65 @@ class LayerCelRow extends StatelessWidget {
     RailEye eye,
   ) {
     final colours = Theme.of(context).colorScheme;
-    // Its lines take their room, as the layer row's do: the columns stand
-    // under its own.
-    final plate = layerRowPlate(colours, active: stand.stood);
-    final leading = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: layerRailLeadingCells(mark: _mark(eye), laneToggle: _twirl()),
-    );
-    final upper = [
-      ?layerRailDepthGuides(
-        Axis.horizontal,
-        face.at.length,
-        colorScheme: colours,
-      ),
-      Expanded(child: _grip(_name(context, stand, name), name)),
-      ..._trailing(eye),
-    ];
-    return DecoratedBox(
-      decoration: plate,
-      child: Padding(
-        padding: plate.padding.add(
-          const EdgeInsets.only(right: layerRailEndPadding),
-        ),
-        child: Row(
-          children: [
-            if (look.twoLines) _upperLine(leading) else leading,
-            ?_picture(colours, quiet: !stand.current),
-            Expanded(child: _lines(upper)),
-          ],
-        ),
-      ),
+    final named = Expanded(child: _name(context, stand, name, eye));
+    return LayerRowPlate(
+      size: look.size,
+      padding: const EdgeInsets.only(right: layerRailEndPadding),
+      decoration: layerRowPlate(colours, active: stand.stood),
+      stood: stand.stood,
+      child: look.twoLines
+          ? LayerRowOnTwoLines(
+              columns: look.columns,
+              optionalColumns: look.optionalColumns,
+              mark: _mark(eye),
+              laneToggle: _twirl(),
+              typeButton: _colorDots(),
+              picture: _picture(colours),
+              depth: face.at.length,
+              name: named,
+              clip: _clip(),
+              visibility: _eye(eye),
+              opacity: _opacity(),
+              blendStep: _blendSteps(),
+              blend: _blendChip(),
+            )
+          : Row(
+              children: [
+                ...layerRailLeadingCells(
+                  includeBigRowSlot: false,
+                  mark: _mark(eye),
+                  laneToggle: _twirl(),
+                  typeButton: _colorDots(),
+                ),
+                ?_picture(colours),
+                ?layerRailDepthGuides(
+                  Axis.horizontal,
+                  face.at.length,
+                  colorScheme: colours,
+                ),
+                named,
+                ...layerRailTrailingCells(
+                  columns: look.columns,
+                  optionalColumns: look.optionalColumns,
+                  clip: _clip(),
+                  visibility: _eye(eye),
+                  opacity: _opacity(),
+                  blendStep: _blendSteps(),
+                  blend: _blendChip(),
+                ),
+              ],
+            ),
     );
   }
 
-  /// The row's cells past its picture: [upper], the blend column's under them
-  /// where it stands on two lines.
-  Widget _lines(List<Widget> upper) => look.twoLines
-      ? Column(
-          children: [
-            Expanded(child: Row(children: upper)),
-            Expanded(
-              child: Row(children: [const Spacer(), ..._blendCells()]),
-            ),
-          ],
-        )
-      : Row(children: upper);
-
-  /// The [name], [said] on the row, that carries what is inside the cel — a
-  /// cel's own is carried by none.
-  Widget _grip(Widget name, String said) => face.node == null
-      ? name
-      : InnerLayerGrip(
-          held: (row: face.layer.id, cel: face.cel.cel, at: face.at),
-          chip: (
-            icon: Icon(
-              layerKindIcon(_isGroup ? LayerKind.folder : face.layer.kind),
-            ),
-            label: said,
-          ),
-          child: name,
-        );
-
-  static Widget _upperLine(Widget child) => Align(
-    alignment: Alignment.topLeft,
-    child: FractionallySizedBox(heightFactor: 0.5, child: child),
+  /// What it is drawn as in the hand that carries it.
+  static DragChipItem chipOf(LayerCelFace face) => (
+    icon: Icon(
+      layerKindIcon(
+        face.node is CelFolder ? LayerKind.folder : face.layer.kind,
+      ),
+    ),
+    label: face.nameOf(),
   );
 
   /// The layer's colour, run on beside its rows as one plate.
@@ -224,84 +272,113 @@ class LayerCelRow extends StatelessWidget {
     ),
   );
 
-  Widget? _twirl() => switch (face.twirl) {
-    null => null,
-    (:final open, :final turn) => LayerFoldTwirl(
-      name: 'layers-cel-twirl-$_id',
-      axis: Axis.horizontal,
-      expanded: open,
-      tooltip: layerCelTwirlTooltip(expanded: open),
-      onToggle: turn,
+  /// The button of [column], which owns the drag that starts on it: a sweep
+  /// down the column, as a layer row's is. Null where the line has none.
+  Widget? _inColumn(
+    RailSwipeColumn column,
+    Widget Function({required bool on, required VoidCallback turn}) button,
+  ) => switch (layerCelButtonIn(column, face, hands.lay)) {
+    (:final on, :final turn) => RailSwipeColumnPointer(
+      column: column,
+      child: button(on: on, turn: turn),
     ),
+    null => null,
   };
 
-  Widget _name(BuildContext context, LayerCelStand stand, String name) {
-    final style = layerRowNameStyleFor(
-      layerRowNameStyle(context),
-      shown: stand.current,
-    );
+  Widget? _twirl() => _inColumn(
+    RailSwipeColumn.laneToggle,
+    ({required on, required turn}) => LayerFoldTwirl(
+      name: 'layers-cel-twirl-$_id',
+      axis: Axis.horizontal,
+      expanded: on,
+      tooltip: layerCelTwirlTooltip(expanded: on),
+      onToggle: turn,
+    ),
+  );
+
+  /// The [name] — a layer's as a row's is, dim while an eye over it is shut;
+  /// a cel's in the ink of its block on the timeline ([timelineBlockLook]),
+  /// grey while nothing is drawn in it — 🗣️F-764 (유저 2027-01-01): 「블록 법
+  /// 그대로 통일사용해서 그림있으면 글자 흰색, 없으면 회색 되도록 … 지금
+  /// 서있다고 글자색을 강조색으로 만들지는 않잖아」.
+  Widget _name(
+    BuildContext context,
+    LayerCelStand stand,
+    String name,
+    RailEye eye,
+  ) {
+    final style = layerRowNameStyle(context);
+    final shown = eye.shown && !face.hiddenAbove && face.laying.isVisible;
     return Align(
       alignment: Alignment.centerLeft,
       child: EllipsisText(
         name,
-        style: stand.current
-            ? style.copyWith(color: Theme.of(context).colorScheme.primary)
-            : style,
+        style: face.node == null
+            ? style.copyWith(
+                color: timelineBlockLook(
+                  timelineBlockStateOf(shown: shown, drawn: stand.drawn),
+                  paper: const Color(0x00000000),
+                  ink: style.color ?? Theme.of(context).colorScheme.onSurface,
+                ).ink,
+              )
+            : layerRowNameStyleFor(style, shown: shown),
       ),
     );
   }
 
-  List<Widget> _trailing(RailEye eye) => layerRailTrailingCells(
-    columns: look.columns,
-    optionalColumns: (
-      onion: look.optionalColumns.onion,
-      blend: look.optionalColumns.blend && !look.twoLines,
-    ),
-    // A cel clips to nothing: its row does.
-    clip: face.node == null
-        ? null
-        : ClipButton(
-            name: 'layers-cel-clip-$_id',
-            isOn: face.laying.clipsToBelow,
-            size: railSlotBox(
-              Axis.horizontal,
-              slot: layerClipSlotWidth,
-              across: layerRailCellAcross,
-              iconSize: 16,
-            ),
-            onPressed: () => hands.lay(
-              (now) => now.withClip(clips: !now.clipsToBelow),
-            ),
-          ),
-    visibility: LayerVisibilityToggleButton(
-      name: 'layers-cel-visibility-$_id',
-      isVisible: face.laying.isVisible,
-      hiddenAbove: face.hiddenAbove || !eye.shown,
-      onToggle: () =>
-          hands.lay((now) => now.withEye(isVisible: !now.isVisible)),
-    ),
-    opacity: Builder(
-      builder: (context) => FieldSlider.opacity(
-        name: 'layers-cel-opacity-$_id',
-        value: face.laying.opacity,
-        height: layerRailBarHeightIn(context),
-        typesOnDoubleClick: true,
-        onChanged: (opacity) =>
-            hands.show((now) => now.withOpacity(opacity)),
-        onChangeEnd: (opacity) =>
-            hands.lay((now) => now.withOpacity(opacity)),
+  Widget? _clip() => _inColumn(
+    RailSwipeColumn.clip,
+    ({required on, required turn}) => ClipButton(
+      name: 'layers-cel-clip-$_id',
+      isOn: on,
+      size: railSlotBox(
+        Axis.horizontal,
+        slot: layerClipSlotWidth,
+        across: layerRailCellAcross,
+        iconSize: 16,
       ),
+      onPressed: turn,
     ),
-    blendStep: _blendSteps(),
-    blend: _blendChip(),
   );
 
-  List<Widget> _blendCells() => layerRailBlendCells(
-    axis: Axis.horizontal,
-    columns: look.columns,
-    step: _blendSteps(),
-    blend: _blendChip(),
+  Widget? _eye(RailEye eye) {
+    Widget eyeOf({required bool on, VoidCallback? turn}) =>
+        LayerVisibilityToggleButton(
+          name: 'layers-cel-visibility-$_id',
+          isVisible: on,
+          hiddenAbove: face.hiddenAbove || !eye.shown,
+          onToggle: turn,
+        );
+    return _live
+        ? _inColumn(RailSwipeColumn.visibility, eyeOf)
+        : eyeOf(on: true);
+  }
+
+  Widget _opacity() => Builder(
+    builder: (context) => FieldSlider.opacity(
+      name: 'layers-cel-opacity-$_id',
+      value: face.laying.opacity,
+      height: layerRailBarHeightIn(context),
+      typesOnDoubleClick: true,
+      onChanged: _live
+          ? (opacity) => hands.show((now) => now.withOpacity(opacity))
+          : null,
+      onChangeEnd: (opacity) => hands.lay((now) => now.withOpacity(opacity)),
+    ),
   );
+
+  /// The two colours it shows in, where a layer's row wears its own.
+  Widget? _colorDots() => switch (face.laying.layerColor) {
+    final color? when color.isOn => LayerColorDots(
+      axis: Axis.horizontal,
+      keyPrefix: 'layers-cel',
+      idValue: _id,
+      color: color,
+      onOpen: hands.openColor,
+      child: const SizedBox.shrink(),
+    ),
+    _ => null,
+  };
 
   bool get _isGroup => face.node is CelFolder;
 
@@ -312,7 +389,7 @@ class LayerCelRow extends StatelessWidget {
     axis: Axis.horizontal,
     nameOf: (way) => 'layers-cel-blend-step-$way-$_id',
     now: (mode: face.laying.blendMode, isGroup: _isGroup),
-    onSelected: (_, mode) => _blend(mode),
+    onSelected: _live ? (_, mode) => _blend(mode) : null,
   );
 
   Widget _blendChip() => LayerBlendModeChip(
@@ -321,15 +398,15 @@ class LayerCelRow extends StatelessWidget {
     blendMode: face.laying.blendMode,
     isGroup: _isGroup,
     passes: face.passes,
-    onBlendModeSelected: _blend,
+    onBlendModeSelected: _live ? _blend : null,
   );
 
   /// A cel's picture waits on no playhead.
   static final Listenable _still = Listenable.merge(const []);
 
-  /// The row's picture — a [quiet] one under a wash of the row's ground,
-  /// which takes no layer of its own — and a folder's glyph in its place.
-  Widget? _picture(ColorScheme colours, {required bool quiet}) {
+  /// The row's picture, and a folder's glyph in its place.
+  Widget? _picture(ColorScheme colours) {
+    final cel = face.cel;
     final height = look.pictureHeight;
     if (height <= 0) return null;
     final pictures = look.pictures;
@@ -338,25 +415,25 @@ class LayerCelRow extends StatelessWidget {
       layerRowPictureSlot(height),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: Container(
+        child: SizedBox(
           width: layerRowPictureSlot(height) - rowPictureInset,
           height: height,
-          foregroundDecoration: quiet
-              ? BoxDecoration(color: colours.surface.withValues(alpha: 0.45))
-              : null,
           child: _isGroup
               ? Icon(Icons.folder_outlined, color: colours.onSurfaceVariant)
               : pictures == null
               ? null
               : RowPicture(
                   layer: face.layer.id,
-                  pictures: (
-                    // This cel's picture, wherever the playhead stands.
-                    standsAt: (_) => face.cel.at,
-                    at: pictures.at,
-                    noticesFor: pictures.noticesFor,
-                    cursor: _still,
-                  ),
+                  // This cel's picture, wherever the playhead stands — and
+                  // where it stands on none, the row's own, the bare paper.
+                  pictures: cel == null
+                      ? pictures
+                      : (
+                          standsAt: (_) => cel.at,
+                          at: pictures.at,
+                          noticesFor: pictures.noticesFor,
+                          cursor: _still,
+                        ),
                 ),
         ),
       ),

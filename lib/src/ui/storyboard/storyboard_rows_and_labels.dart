@@ -480,7 +480,7 @@ class _StoryboardRowsAndLabels {
       if (seated == null || seated.row.graph == null || selection == null) {
         return label(shown, lane, seated, seated?.row.graph);
       }
-      return ValueListenableBuilder<List<TimelineRowAddress>>(
+      return ValueListenableBuilder<List<SelectableRowAddress>>(
         valueListenable: selection,
         // Seated where the lane stands NOW: a kept label outlives the pass
         // it was built in, and the rows above it come and go.

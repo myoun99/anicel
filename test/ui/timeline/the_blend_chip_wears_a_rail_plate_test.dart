@@ -55,12 +55,14 @@ Future<Uint8List> _pixelsOf(WidgetTester tester, String key) async {
 
 /// The rail's chip as a row wears it, on [ground] where one is given.
 Widget _railChip({Color? ground, bool groundSaid = false}) {
-  final chip = RailFlyoutTrigger(
-    name: 'rail-chip',
-    tooltip: 'Blend',
-    shape: PanelFlyoutChip.faceOf(),
-    entriesBuilder: _entries,
-    child: const PanelFlyoutChip(label: 'Normal', expand: true),
+  final chip = Builder(
+    builder: (context) => RailFlyoutTrigger(
+      name: 'rail-chip',
+      tooltip: 'Blend',
+      shape: PanelFlyoutChip.faceOf(context),
+      entriesBuilder: _entries,
+      child: const PanelFlyoutChip(label: 'Normal', expand: true),
+    ),
   );
   return groundSaid ? FaceGround(ground: ground, child: chip) : chip;
 }
@@ -140,7 +142,7 @@ void main() {
   testWidgets('a clear chip is drawn by fills — its inside the ground it '
       'stands on, the hover over that', (tester) async {
     final theme = buildAppTheme();
-    final shape = PanelFlyoutChip.faceOf().borderRadius
+    final shape = AppShapes.container(AppShapes.wellRadius).borderRadius
         .resolve(TextDirection.ltr)
         .toRSuperellipse(Offset.zero & _chipSize);
     for (final hovered in [false, true]) {
@@ -186,7 +188,9 @@ void main() {
         _railChip(ground: wash, groundSaid: true),
       ),
       paints
-        ..rsuperellipse(color: AppColors.hairline)
+        // As much lighter than the wash as the hairline is than the surface:
+        // on a row stood on the two were one colour (F-768).
+        ..rsuperellipse(color: const Color(0xFF415365))
         ..rsuperellipse(color: wash),
     );
 
@@ -234,7 +238,7 @@ void main() {
     expect(tester.widget(chip), isA<RailPlateButton>());
     expect(
       tester.widget<RailPlateButton>(chip).shape,
-      PanelFlyoutChip.faceOf(),
+      PanelFlyoutChip.faceOf(tester.element(chip)),
       reason: 'a clear chip shows its hover',
     );
     final host = find.byType(LayerBlendModeChip);

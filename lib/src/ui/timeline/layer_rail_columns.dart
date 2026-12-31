@@ -342,6 +342,7 @@ Widget? layerRailBigRowCell({
 List<Widget> layerRailLeadingCells({
   Axis axis = Axis.horizontal,
   bool includeSectionSlot = true,
+  bool includeBigRowSlot = true,
   Widget? sectionBand,
   Widget? bigRow,
 
@@ -373,7 +374,11 @@ List<Widget> layerRailLeadingCells({
     // controls breathing apart; the big-row button stands there now
     // (I-187-Q2, [layerBigRowSlotWidth]).
     layerRailSlot(axis, layerLabelSlotWidth, mark),
-    layerRailSlot(axis, layerBigRowSlotWidth, bigRow),
+    //
+    // [includeBigRowSlot] false is the layer panel's rows, which no button
+    // makes big — 🗣️F-767 (유저 2027-01-01): 「셀 접기버튼이랑 테이크버튼
+    // 사이 공간도 필요없는데 공간 비어있는거 신경쓰이고」.
+    if (includeBigRowSlot) layerRailSlot(axis, layerBigRowSlotWidth, bigRow),
     // 🪦THE NESTING RUN IS GONE — one blank cell per level plus a ↳ cell
     // used to sit here, and it pushed every button right by 32px at depth 1
     // and 16 more per level after that (유저 2026-08-29: 「무한으로 늘리면
@@ -520,9 +525,7 @@ List<Widget> layerRailTrailingCells({
   final blendBesideRegion =
       trailingRegion != null && blend != null && optionalColumns.blend;
   return [
-    layerRailSlot(axis, layerClipSlotWidth, clip),
-    layerRailSlot(axis, layerMatteSlotWidth, matte),
-    layerRailSlot(axis, layerFxSlotWidth, fx),
+    ...layerRailLaidCells(axis: axis, clip: clip, matte: matte, fx: fx),
     // R5 #7: everything AFTER fx as ONE region instead of its columns — a
     // group header has no eye and, but for a basis chip, no blend, so the
     // space is free and a preview wants it whole. The EXTENT is identical
@@ -542,10 +545,14 @@ List<Widget> layerRailTrailingCells({
       if (blendBesideRegion)
         layerRailSlot(axis, columns.blend, _plateIn(axis, blend)),
     ] else ...[
-      if (optionalColumns.onion)
-        layerRailSlot(axis, layerOnionSlotWidth, onion),
-      layerRailSlot(axis, layerVisibilitySlotWidth, visibility),
-      layerRailSlot(axis, columns.opacity, _plateIn(axis, opacity)),
+      ...layerRailShownCells(
+        axis: axis,
+        columns: columns,
+        optionalColumns: optionalColumns,
+        onion: onion,
+        visibility: visibility,
+        opacity: opacity,
+      ),
       if (optionalColumns.blend)
         ...layerRailBlendCells(
           axis: axis,
@@ -557,8 +564,34 @@ List<Widget> layerRailTrailingCells({
   ];
 }
 
+/// The run's first cells: what lays the row on those under it.
+List<Widget> layerRailLaidCells({
+  required Axis axis,
+  required Widget? clip,
+  required Widget? matte,
+  required Widget? fx,
+}) => [
+  layerRailSlot(axis, layerClipSlotWidth, clip),
+  layerRailSlot(axis, layerMatteSlotWidth, matte),
+  layerRailSlot(axis, layerFxSlotWidth, fx),
+];
+
+/// The run's middle cells: how the row shows.
+List<Widget> layerRailShownCells({
+  required Axis axis,
+  required LayerRailColumnWidths columns,
+  required LayerRailOptionalColumns optionalColumns,
+  required Widget? onion,
+  required Widget? visibility,
+  required Widget? opacity,
+}) => [
+  if (optionalColumns.onion) layerRailSlot(axis, layerOnionSlotWidth, onion),
+  layerRailSlot(axis, layerVisibilitySlotWidth, visibility),
+  layerRailSlot(axis, columns.opacity, _plateIn(axis, opacity)),
+];
+
 /// The run's last two cells, the blend column's: the end of the row's one
-/// line, or a line of their own ([LayerRowCel]).
+/// line, or of its lower one (`LayerRowOnTwoLines`).
 List<Widget> layerRailBlendCells({
   required Axis axis,
   required LayerRailColumnWidths columns,

@@ -1,3 +1,6 @@
+import 'dart:collection';
+
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
@@ -9,6 +12,9 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/ui/dialogs/rename_frame_dialog.dart';
+import 'package:anicel/src/ui/dialogs/rename_layer_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/panels/inner_layer_carry.dart';
 import 'package:anicel/src/ui/panels/inner_layer_hands.dart';
@@ -16,9 +22,16 @@ import 'package:anicel/src/ui/panels/layer_cel_row.dart';
 import 'package:anicel/src/ui/panels/layers_panel.dart';
 import 'package:anicel/src/ui/panels/layers_panel_view.dart';
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
+import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
+import 'package:anicel/src/ui/text/model_vocabulary.dart' show CelLayerNodeWords;
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/layer_color_window.dart'
+    show LayerColorHand;
+import 'package:anicel/src/ui/timeline/layer_name_commands.dart'
+    show deleteRowSelectionWithDialog;
 import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
     show LayerFoldTwirl;
+import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
@@ -95,13 +108,16 @@ void main() {
       find.named(['layers-cel-row-$row-${cels[celIndex]}', ...at].join('-'));
 
   /// The names of the lines under the layer, top to bottom.
+  /// The names of the cels' lines and of what is in them, top to bottom.
   List<String> lines(WidgetTester tester) => [
     for (final line in [
       for (final element in find.byType(LayerCelRow).evaluate())
-        (
-          top: tester.getTopLeft(find.byWidget(element.widget)).dy,
-          name: (element.widget as LayerCelRow).face.nameOf(),
-        ),
+        if ((element.widget as LayerCelRow).face case final face
+            when face.cel != null)
+          (
+            top: tester.getTopLeft(find.byWidget(element.widget)).dy,
+            name: face.nameOf(),
+          ),
     ]..sort((a, b) => a.top.compareTo(b.top)))
       line.name,
   ];
@@ -118,11 +134,46 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// A press of the pill's own button.
-  Future<void> pressPill(WidgetTester tester, String key) async {
-    await tester.tap(find.byKey(ValueKey<String>(key)));
+  /// A press of the pill's own button — of its ＋, and then of [adds] in the
+  /// list it opens.
+  Future<void> pressPill(
+    WidgetTester tester,
+    String key, {
+    String adds = 'layers-inner-add-layer',
+  }) async {
+    for (final button in [key, if (key == 'layers-inner-add') adds]) {
+      await tester.tap(find.byKey(ValueKey<String>(button)));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  /// What the cel `at` is called on its line: its row's name and its own.
+  String celName(int at) =>
+      '${session.layerById(row)!.name}'
+      '${celNumberOrMark(cel(at), kind: session.layerById(row)!.kind)}';
+
+  /// A drag of the mouse from [from] to [to], let go there.
+  Future<void> drag(WidgetTester tester, Offset from, Offset to) async {
+    final hand = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+    await hand.moveTo(Offset.lerp(from, to, 0.5)!);
+    await tester.pump();
+    await hand.moveTo(to);
+    await tester.pump();
+    await hand.up();
     await tester.pumpAndSettle();
   }
+
+  /// The names of the lines selected, top to bottom.
+  List<String> selected(WidgetTester tester) => [
+    for (final held in session.rowSelectionVerbs.selectedCelNodes)
+      if (held.at.isEmpty)
+        celName(cels.indexOf(held.cel))
+      else
+        cel(
+          cels.indexOf(held.cel),
+        ).layers.nodeAt(held.at)!.labelIn(AppText.strings),
+  ];
+
 
   testWidgets('🚨on a synced attach row the ＋ goes into the row\'s own cel, '
       'whose layers are the ones listed — and none of its base\'s', (
@@ -136,7 +187,10 @@ void main() {
     final own = innerLayersStoodIn(session)!;
     expect(own.row, mirror);
     expect(session.layerById(mirror)!.frameById(own.cel.id), isNotNull);
-    expect(find.named('layers-cel-row-$mirror-${own.cel.id}-0'), findsNothing);
+    expect(
+      find.named('layers-cel-row-$mirror-${own.cel.id}-0'),
+      findsOneWidget,
+    );
 
     await pressPill(tester, 'layers-inner-add');
     expect(
@@ -161,14 +215,18 @@ void main() {
       'takes the one stood on out and stands on the one under it, never the '
       'last', (tester) async {
     await pump(tester, now);
-    expect(lines(tester), ['Layer 1'], reason: 'F-758: one is shown too');
+    expect(
+      lines(tester),
+      [celName(0), 'Layer 1'],
+      reason: 'F-763: the cel over what it holds, one layer or more (F-758)',
+    );
     expect(stoodAt(tester, lineAt(0, [0])), isTrue);
     await pressPill(tester, 'layers-inner-delete');
     expect(cel(0).layers.layers, hasLength(1));
 
     await pressPill(tester, 'layers-inner-add');
     await pressPill(tester, 'layers-inner-add');
-    expect(lines(tester), ['Layer 3', 'Layer 2', 'Layer 1']);
+    expect(lines(tester), [celName(0), 'Layer 3', 'Layer 2', 'Layer 1']);
     expect(session.standingCelLayers.numberIn(cel(0)), 3);
     expect(stoodAt(tester, lineAt(0, [2])), isTrue);
 
@@ -176,10 +234,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.standingCelLayers.numberIn(cel(0)), 1);
     await pressPill(tester, 'layers-inner-add');
-    expect(lines(tester), ['Layer 3', 'Layer 2', 'Layer 4', 'Layer 1']);
+    expect(lines(tester), [celName(0), 'Layer 3', 'Layer 2', 'Layer 4', 'Layer 1']);
 
     await pressPill(tester, 'layers-inner-delete');
-    expect(lines(tester), ['Layer 3', 'Layer 2', 'Layer 1']);
+    expect(lines(tester), [celName(0), 'Layer 3', 'Layer 2', 'Layer 1']);
     expect(session.standingCelLayers.numberIn(cel(0)), 1);
   });
 
@@ -195,11 +253,11 @@ void main() {
     );
     session.selectFrameIndex(4);
     await tester.pumpAndSettle();
-    expect(lines(tester), ['Layer 1']);
+    expect(lines(tester), [celName(1), 'Layer 1']);
     expect(twirl, findsOneWidget);
     session.selectFrameIndex(0);
     await tester.pumpAndSettle();
-    expect(lines(tester), ['Layer 2', 'Layer 1']);
+    expect(lines(tester), [celName(0), 'Layer 2', 'Layer 1']);
     expect(twirl, findsOneWidget);
     expect(session.standingCelLayers.numberIn(cel(0)), 2);
   });
@@ -320,7 +378,7 @@ void main() {
         .data!;
     expect(said(), 'Pass Through');
     void lay({double opacity = 1, LayerColor? colour}) => session.celLayers.lay(
-      (row: row, cel: cels[0], at: const []),
+      [(row: row, cel: cels[0], at: const [])],
       (now) => (
         opacity: opacity,
         blendMode: now.blendMode,
@@ -337,51 +395,423 @@ void main() {
     expect(said(), 'Normal', reason: 'one picture in its colour');
   });
 
-  testWidgets('and so does its layer\'s row, where that is the row of the '
-      'cel', (tester) async {
-    await pump(tester, now);
-    String said() => tester
-        .widget<Text>(
-          find.descendant(
-            of: find.named('layers-layer-blend-$row'),
-            matching: find.anyText(),
-          ),
-        )
-        .data!;
-    expect(said(), 'Normal', reason: 'a cel of one plain layer is laid');
+  testWidgets('its layer\'s row says nothing of it: how the row itself is '
+      'laid', (tester) async {
     session.celLayers.add(row, cels[0]);
-    await tester.pumpAndSettle();
-    expect(said(), 'Pass Through');
-    session.celLayers.lay(
-      (row: row, cel: cels[0], at: const []),
-      (now) => now.withOpacity(0.5),
+    await pump(tester, now);
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: find.named('layers-layer-blend-$row'),
+              matching: find.anyText(),
+            ),
+          )
+          .data,
+      'Normal',
     );
-    session.opacityVerbs.setLayerOpacity(layerId: row, opacity: 0.5);
-    await tester.pumpAndSettle();
-    expect(said(), 'Pass Through', reason: 'at any strength');
-    session.celLayers.lay(
-      (row: row, cel: cels[0], at: const []),
-      (now) => (
-        opacity: now.opacity,
-        blendMode: now.blendMode,
-        isVisible: now.isVisible,
-        clipsToBelow: now.clipsToBelow,
-        layerColor: const LayerColor(main: 0xFFFF0000),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(said(), 'Normal');
   });
 
-  testWidgets('a layer carried by its name lands where the line stands, and '
-      'nowhere where it is let go off its cel', (tester) async {
+  testWidgets('🚨a folder pressed does nothing: the hand stays on the layer '
+      'it stood on, and the playhead where it was (F-765-Q2)', (tester) async {
+    session.celLayers
+      ..add(row, cels[0])
+      ..add(row, cels[0])
+      ..folder([(row: row, cel: cels[0], at: const [1])], laying: laidPlain);
+    session.selectFrameIndex(4);
+    await pump(tester, all);
+    final stood = [
+      for (final line in find.byType(LayerCelRow).evaluate())
+        (line.widget as LayerCelRow).standOf().stood,
+    ];
+
+    await tester.tap(lineAt(0, [1]));
+    await tester.pumpAndSettle();
+    expect(session.playheadCursors.cutFrame.value, 4);
+    expect([
+      for (final line in find.byType(LayerCelRow).evaluate())
+        (line.widget as LayerCelRow).standOf().stood,
+    ], stood);
+    expect(selected(tester), isEmpty);
+
+    // Its menu opens all the same, and stands nowhere either.
+    await tester.tap(lineAt(0, [1]), buttons: 2);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('inner-folder-dissolve')),
+      findsOneWidget,
+    );
+    expect(session.playheadCursors.cutFrame.value, 4);
+  });
+
+  testWidgets('🚨a drag begun on a line selects it and what it goes over, and '
+      'the × takes those and not the layer stood on (F-759 · F-765)', (
+    tester,
+  ) async {
+    session.celLayers
+      ..add(row, cels[0])
+      ..add(row, cels[0])
+      ..folder([(row: row, cel: cels[0], at: const [1])], laying: laidPlain);
+    await pump(tester, now);
+    expect(lines(tester), [
+      celName(0),
+      'Layer 3',
+      'Folder',
+      'Layer 2',
+      'Layer 1',
+    ]);
+    expect(stoodAt(tester, lineAt(0, [2])), isTrue, reason: 'premise');
+
+    // One alone, by a drag that stays on it.
+    final folder = tester.getCenter(find.text('Folder'));
+    await drag(tester, folder, folder + const Offset(12, 2));
+    expect(selected(tester), ['Folder']);
+    expect(stoodAt(tester, lineAt(0, [2])), isTrue);
+
+    await pressPill(tester, 'layers-inner-delete');
+    expect(lines(tester), [celName(0), 'Layer 3', 'Layer 1']);
+    expect(selected(tester), isEmpty);
+    session.undo();
+    await tester.pumpAndSettle();
+
+    await drag(
+      tester,
+      tester.getCenter(find.text('Folder')),
+      tester.getCenter(find.text('Layer 1')),
+    );
+    expect(selected(tester), ['Folder', 'Layer 2', 'Layer 1']);
+    final steps = session.historyManager.undoCount;
+    await pressPill(tester, 'layers-inner-delete');
+    expect(lines(tester), [celName(0), 'Layer 3']);
+    expect(session.historyManager.undoCount, steps + 1);
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(lines(tester), hasLength(5));
+
+    // With nothing selected it is the one stood on that goes.
+    await pressPill(tester, 'layers-inner-delete');
+    expect(lines(tester), [celName(0), 'Folder', 'Layer 2', 'Layer 1']);
+  });
+
+  testWidgets('🚨the shared delete takes the lines selected and no block; and '
+      'where a cel is selected, every block that shows it (F-765-Q1 · Q5 · '
+      'Q10)', (tester) async {
+    session.celLayers.add(row, cels[0]);
+    await pump(tester, now);
+    final panel = TimelineToolbarPanelContext(session);
+    void delete() => panel.deletePress(
+      onDeleteRowSelection: () => deleteRowSelectionWithDialog(
+        tester.element(find.byType(LayersPanel)),
+        session,
+      ),
+    )!();
+    Iterable<FrameId?> shown() => session
+        .layerById(row)!
+        .timeline
+        .values
+        .where((it) => it.isDrawing && !it.ghost)
+        .map((it) => it.frameId);
+
+    final line = tester.getCenter(find.text('Layer 2'));
+    await drag(tester, line, line + const Offset(12, 2));
+    delete();
+    await tester.pumpAndSettle();
+    expect(lines(tester), [celName(0), 'Layer 1']);
+    expect(shown(), cels);
+
+    // The one layer left can go nowhere, and no block goes for it.
+    final last = tester.getCenter(find.text('Layer 1'));
+    await drag(tester, last, last + const Offset(12, 2));
+    expect(panel.deletePress(onDeleteRowSelection: () {}), isNull);
+
+    // The cel, shown twice over.
+    session.selectFrameIndex(8);
+    final layer = session.layerById(row)!;
+    session.repository.replaceLayer(
+      layer: layer.copyWith(
+        timeline: SplayTreeMap.of({
+          ...layer.timeline,
+          8: layer.timeline[0]!,
+        }),
+      ),
+    );
+    session.selectFrameIndex(0);
+    await tester.pumpAndSettle();
+    expect(shown(), [cels[0], cels[1], cels[0]], reason: 'premise');
+    final box = tester.getCenter(find.text(celName(0)));
+    await drag(tester, box, box + const Offset(12, 2));
+    expect(selected(tester), [celName(0)]);
+    final steps = session.historyManager.undoCount;
+    delete();
+    await tester.pumpAndSettle();
+    expect(shown(), [cels[1]]);
+    expect(session.historyManager.undoCount, steps + 1);
+    session.undo();
+    expect(shown(), [cels[0], cels[1], cels[0]]);
+  });
+
+  testWidgets('🚨a cel\'s menu is of the cel: its name, its colour, a copy '
+      'with every layer in it, and its delete, which takes every block of it '
+      '(F-765-Q11)', (tester) async {
+    session.celLayers
+      ..add(row, cels[1])
+      ..addFolder(row, cels[1], laying: laidPlain);
+    await pump(tester, all);
+    Future<void> open() async {
+      await tester.tap(lineAt(1), buttons: 2);
+      await tester.pumpAndSettle();
+    }
+
+    Finder entry(String key) => find.byKey(ValueKey<String>(key));
+    Future<void> pick(String key) async {
+      await tester.tap(entry(key));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(session.playheadCursors.cutFrame.value, 4);
+    for (final key in const [
+      'layers-cel-name',
+      'layer-color-button',
+      'layers-cel-copy',
+      'layers-cel-delete',
+    ]) {
+      expect(entry(key), findsOneWidget, reason: key);
+    }
+    for (final key in const [
+      'press-menu-commas',
+      'shared-copy-button',
+      'shared-delete-button',
+    ]) {
+      expect(entry(key), findsNothing, reason: '$key is of a block');
+    }
+    await pick('layer-color-button');
+    expect(cel(1).layers.laying.layerColor?.isOn, isTrue);
+    expect(
+      find.named('layers-cel-layer-color-main-$row-${cels[1]}'),
+      findsOneWidget,
+    );
+
+    await open();
+    await pick('layers-cel-copy');
+    final before = celsFirstShownIn(session.layerById(row)!).length;
+    session.selectFrameIndex(8);
+    session.pasteIndependentFrameAtCurrentFrame();
+    await tester.pumpAndSettle();
+    final after = celsFirstShownIn(session.layerById(row)!);
+    expect(after, hasLength(before + 1));
+    expect(
+      session.layerById(row)!.frameById(after.last.cel)!.layers.nodes,
+      cel(1).layers.nodes,
+    );
+    session.undo();
+    await tester.pumpAndSettle();
+
+    await open();
+    await pick('layers-cel-name');
+    expect(find.byType(RenameFrameDialog), findsOneWidget);
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+
+    await open();
+    await pick('layers-cel-delete');
+    expect(
+      [for (final shown in celsFirstShownIn(session.layerById(row)!)) shown.cel],
+      [cels[0]],
+    );
+  });
+
+  group('🚨a menu\'s delete takes what is selected and no more: a cel where '
+      'the cel is selected, a layer in it where the layer is', () {
+    /// The upper cel's lowest layer and the lower cel with all its lines,
+    /// swept from the one to the other.
+    Future<void> sweep(WidgetTester tester, {required Finder to}) async {
+      session.celLayers
+        ..add(row, cels[0])
+        ..add(row, cels[1]);
+      await pump(tester, all);
+      expect(
+        lines(tester),
+        [celName(1), 'Layer 2', 'Layer 1', celName(0), 'Layer 2', 'Layer 1'],
+        reason: 'premise',
+      );
+      await drag(
+        tester,
+        tester.getCenter(lineAt(1, [0])),
+        tester.getCenter(to),
+      );
+    }
+
+    Future<void> pickIn(WidgetTester tester, Finder line, String key) async {
+      await tester.tap(line, buttons: 2);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(ValueKey<String>(key)));
+      await tester.pumpAndSettle();
+    }
+
+    List<FrameId> shown() => [
+      for (final it in celsFirstShownIn(session.layerById(row)!)) it.cel,
+    ];
+
+    for (final (from, at, key) in [
+      ('the cel\'s', const <int>[], 'layers-cel-delete'),
+      ('a layer\'s', const [1], 'inner-layer-delete'),
+    ]) {
+      testWidgets('from $from menu', (tester) async {
+        await sweep(tester, to: lineAt(0, [1]));
+        expect(selected(tester), ['Layer 1', celName(0), 'Layer 2']);
+        final steps = session.historyManager.undoCount;
+
+        await pickIn(tester, lineAt(0, at), key);
+
+        expect(shown(), [cels[1]], reason: 'the cel selected went');
+        expect(
+          [for (final layer in cel(1).layers.layers) layer.number],
+          [2],
+          reason: 'the other lost the one selected in it',
+        );
+        expect(session.historyManager.undoCount, steps + 1);
+        session.undo();
+        expect(shown(), cels);
+        expect(cel(1).layers.layers, hasLength(2));
+      });
+    }
+
+    testWidgets('and its other lines are of the layers alone', (tester) async {
+      await sweep(tester, to: lineAt(0, [1]));
+      await pickIn(tester, lineAt(0, [1]), 'inner-layer-duplicate');
+      expect(shown(), cels);
+      expect(cel(0).layers.layers, hasLength(3));
+      expect(cel(1).layers.layers, hasLength(3));
+      await pickIn(tester, lineAt(0, [1]), 'inner-layer-into-folder');
+      expect(cel(0).layers.nodes.whereType<CelFolder>(), hasLength(1));
+      expect(cel(1).layers.nodes.whereType<CelFolder>(), hasLength(1));
+    });
+  });
+
+  testWidgets('🚨a folder selected and dissolved is let go: the delete after '
+      'it takes nothing of the folder it was in', (tester) async {
+    session.celLayers
+      ..add(row, cels[0])
+      ..folder([(row: row, cel: cels[0], at: const [0])], laying: laidPlain)
+      ..folder([
+        (row: row, cel: cels[0], at: const [0]),
+        (row: row, cel: cels[0], at: const [1]),
+      ], laying: laidPlain);
+    await pump(tester, now);
+    expect(
+      lines(tester),
+      [celName(0), 'Folder', 'Layer 2', 'Folder', 'Layer 1'],
+      reason: 'premise',
+    );
+    final inner = tester.getCenter(lineAt(0, [0, 0]));
+    await drag(tester, inner, inner + const Offset(12, 2));
+    expect(session.rowSelectionVerbs.selectedCelNodes, hasLength(1));
+
+    session.celLayers.unfolder((row: row, cel: cels[0], at: const [0, 0]));
+    await tester.pumpAndSettle();
+    expect(session.rowSelectionVerbs.selectedCelNodes, isEmpty);
+
+    // Back it comes, and an undo of its making lets it go as well.
+    session.undo();
+    await tester.pumpAndSettle();
+    await drag(tester, inner, inner + const Offset(12, 2));
+    expect(session.rowSelectionVerbs.selectedCelNodes, hasLength(1));
+    session.undo();
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(session.rowSelectionVerbs.selectedCelNodes, isEmpty);
+  });
+
+  testWidgets('a button of one selected turns them all, one of another turns '
+      'itself (F-759)', (tester) async {
     session.celLayers
       ..add(row, cels[0])
       ..add(row, cels[0]);
     await pump(tester, now);
-    expect(lines(tester), ['Layer 3', 'Layer 2', 'Layer 1']);
+    await drag(
+      tester,
+      tester.getCenter(find.text('Layer 3')),
+      tester.getCenter(find.text('Layer 2')),
+    );
+    List<bool> eyes() => [
+      for (final layer in cel(0).layers.layers) layer.laying.isVisible,
+    ];
+    final steps = session.historyManager.undoCount;
+    await press(tester, 'layers-cel-visibility-$row-${cels[0]}-1');
+    expect(eyes(), [true, false, false]);
+    expect(session.historyManager.undoCount, steps + 1);
+    await press(tester, 'layers-cel-visibility-$row-${cels[0]}-0');
+    expect(eyes(), [false, false, false]);
+  });
+
+  testWidgets('the ＋ makes an empty folder over the layer stood on, which '
+      'stays so: one step, kept in the file (F-762)', (tester) async {
+    await pump(tester, now);
+    await pressPill(
+      tester,
+      'layers-inner-add',
+      adds: 'layers-inner-add-folder',
+    );
+    expect(lines(tester), [celName(0), 'Folder', 'Layer 1']);
+    expect(stoodAt(tester, lineAt(0, [0])), isTrue);
+    expect(
+      cel(0).layers.nodes.last.laying.blendMode,
+      LayerBlendMode.passThrough,
+    );
+    expect(
+      CelLayers.fromJson(cel(0).layers.toJson()),
+      cel(0).layers,
+      reason: 'one that holds nothing is written and read',
+    );
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(lines(tester), [celName(0), 'Layer 1']);
+  });
+
+  testWidgets('its name pressed twice asks for another, and its menu opens '
+      'with it stood on (F-765)', (tester) async {
+    session.celLayers.add(row, cels[0]);
+    await pump(tester, now);
+    for (var press = 0; press < 2; press += 1) {
+      await tester.tap(find.text('Layer 1'));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(RenameLayerDialog), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'line');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(lines(tester), [celName(0), 'Layer 2', 'line']);
+
+    await tester.tap(lineAt(0, [1]));
+    await tester.pumpAndSettle();
+    expect(stoodAt(tester, lineAt(0, [1])), isTrue, reason: 'premise');
+    await tester.tap(lineAt(0, [0]), buttons: 2);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('inner-layer-rename')), findsOneWidget);
+    expect(stoodAt(tester, lineAt(0, [0])), isTrue);
+  });
+
+  testWidgets('what is selected is carried where the line stands, all of it '
+      'at once, and nowhere where it is let go off its cel', (tester) async {
+    session.celLayers
+      ..add(row, cels[0])
+      ..add(row, cels[0]);
+    await pump(tester, now);
+    expect(lines(tester), [celName(0), 'Layer 3', 'Layer 2', 'Layer 1']);
+    await drag(
+      tester,
+      tester.getCenter(find.text('Layer 3')),
+      tester.getCenter(find.text('Layer 2')),
+    );
+    expect(selected(tester), ['Layer 3', 'Layer 2']);
+
+    final steps = session.historyManager.undoCount;
     final hand = await tester.startGesture(
       tester.getCenter(find.text('Layer 3')),
+      kind: PointerDeviceKind.mouse,
     );
     await hand.moveTo(tester.getCenter(lineAt(0, [1])));
     await tester.pump();
@@ -391,22 +821,49 @@ void main() {
     await tester.pump();
     expect(find.byType(InnerLayerDropLine), findsOneWidget);
     final chip = tester.widget<DragChip>(find.byType(DragChip));
-    expect([for (final item in chip.items) item.label], ['Layer 3']);
+    expect(
+      [for (final item in chip.items) item.label],
+      ['Layer 3', 'Layer 2'],
+    );
     await hand.up();
     await tester.pumpAndSettle();
     expect(find.byType(InnerLayerDropLine), findsNothing);
-    expect(lines(tester), ['Layer 2', 'Layer 1', 'Layer 3']);
+    expect(lines(tester), [celName(0), 'Layer 1', 'Layer 3', 'Layer 2']);
+    expect(session.historyManager.undoCount, steps + 1);
+    expect(selected(tester), ['Layer 3', 'Layer 2'], reason: 'still in hand');
 
-    final off = await tester.startGesture(
+    await drag(
+      tester,
       tester.getCenter(find.text('Layer 3')),
+      const Offset(280, 590),
     );
-    await off.moveBy(const Offset(0, 60));
-    await tester.pump();
-    await off.moveTo(const Offset(280, 590));
-    await tester.pump();
-    await off.up();
+    expect(lines(tester), [celName(0), 'Layer 1', 'Layer 3', 'Layer 2']);
+    session.undo();
     await tester.pumpAndSettle();
-    expect(lines(tester), ['Layer 2', 'Layer 1', 'Layer 3']);
+    expect(lines(tester), [celName(0), 'Layer 3', 'Layer 2', 'Layer 1']);
+    expect(selected(tester), ['Layer 3', 'Layer 2']);
+  });
+
+  testWidgets('a line that shows no more is in no hand: another cel\'s frame, '
+      'and a fold, which takes it into what was shut', (tester) async {
+    session.celLayers.add(row, cels[0]);
+    await pump(tester, now);
+    Future<void> pickTheTop() async {
+      final line = tester.getCenter(find.text('Layer 2'));
+      await drag(tester, line, line + const Offset(12, 2));
+      expect(selected(tester), ['Layer 2']);
+    }
+
+    await pickTheTop();
+    session.selectFrameIndex(4);
+    await tester.pumpAndSettle();
+    expect(selected(tester), isEmpty);
+
+    session.selectFrameIndex(0);
+    await tester.pumpAndSettle();
+    await pickTheTop();
+    await press(tester, 'layers-cel-twirl-$row-${cels[0]}');
+    expect(selected(tester), [celName(0)]);
   });
 
   testWidgets('held, it opens a menu of its own: into a folder, out of it, '
@@ -421,16 +878,16 @@ void main() {
     }
 
     await pick(lineAt(0, [1]), 'inner-layer-into-folder');
-    expect(lines(tester), ['Folder', 'Layer 2', 'Layer 1']);
+    expect(lines(tester), [celName(0), 'Folder', 'Layer 2', 'Layer 1']);
     await press(tester, 'layers-cel-twirl-$row-${cels[0]}-1');
-    expect(lines(tester), ['Folder', 'Layer 1']);
+    expect(lines(tester), [celName(0), 'Folder', 'Layer 1']);
     expect(stoodAt(tester, lineAt(0, [1])), isTrue);
     await pick(lineAt(0, [1]), 'inner-folder-dissolve');
-    expect(lines(tester), ['Layer 2', 'Layer 1']);
+    expect(lines(tester), [celName(0), 'Layer 2', 'Layer 1']);
     await pick(lineAt(0, [1]), 'inner-layer-duplicate');
-    expect(lines(tester), ['Layer 3', 'Layer 2', 'Layer 1']);
+    expect(lines(tester), [celName(0), 'Layer 3', 'Layer 2', 'Layer 1']);
     await pick(lineAt(0, [2]), 'inner-layer-delete');
-    expect(lines(tester), ['Layer 2', 'Layer 1']);
+    expect(lines(tester), [celName(0), 'Layer 2', 'Layer 1']);
   });
 
   testWidgets('its merge down is lit where it stands on another, in the cel '
@@ -443,8 +900,11 @@ void main() {
       for (final entry in innerLayerEntries(
         tester.element(find.byType(LayersPanel)),
         session,
-        (row: row, cel: cels[0], at: at),
-        cel(0).layers.nodeAt(at)!,
+        (
+          pressed: (row: row, cel: cels[0], at: at),
+          held: [(row: row, cel: cels[0], at: at)],
+          node: cel(0).layers.nodeAt(at)!,
+        ),
       ))
         if (entry case PanelFlyoutItem(
           keyValue: 'inner-layer-merge-down',
@@ -455,12 +915,106 @@ void main() {
 
     expect((merges([1]), merges([0])), (true, false));
     session.celLayers.folder(
-      (row: row, cel: cels[0], at: const [1]),
+      [(row: row, cel: cels[0], at: const [1])],
       laying: laidPlain,
     );
     expect((merges([1]), merges([1, 0])), (true, false));
     session.celLayers.add(row, cels[0]);
     expect(cel(0).layers.layers.map((layer) => layer.number), [1, 2, 3]);
+  });
+
+  testWidgets('🚨a step stands on the layer listed over the one stood on, or '
+      'under it: past a folder\'s own line, not into a shut one, and none '
+      'past the cel (F-761)', (tester) async {
+    session.celLayers
+      ..add(row, cels[0])
+      ..add(row, cels[0])
+      ..folder([(row: row, cel: cels[0], at: const [1])], laying: laidPlain);
+    await pump(tester, now);
+    List<int> stood() => cel(
+      0,
+    ).layers.placeOf(session.standingCelLayers.numberIn(cel(0)))!;
+    Future<List<int>> step({required bool up}) async {
+      stepInnerLayer(session, up: up);
+      await tester.pumpAndSettle();
+      return stood();
+    }
+
+    expect(stood(), [2], reason: 'premise');
+    session.rowSelectionVerbs.rowSelection.value = [
+      CelNodeRowAddress((row: row, cel: cels[0], at: const [2])),
+    ];
+    expect(await step(up: false), [1, 0]);
+    expect(selected(tester), isEmpty, reason: 'a walk lets it go');
+    expect(await step(up: false), [0]);
+    expect(await step(up: false), [0]);
+    expect(await step(up: true), [1, 0]);
+    expect(await step(up: true), [2]);
+    expect(await step(up: true), [2]);
+    expect(session.activeLayerId, row);
+    expect(session.playheadCursors.cutFrame.value, 0);
+
+    session.celLayers.turn(
+      (row: row, cel: cels[0], at: const [1]),
+      collapsed: true,
+    );
+    await tester.pumpAndSettle();
+    expect(await step(up: false), [0]);
+    expect(await step(up: true), [2]);
+  });
+
+  testWidgets('🚨a layer in a cel shows in one colour as a row does: its menu '
+      'turns it on for all selected, its dots stand on the line and open the '
+      'colour (F-765-Q6)', (tester) async {
+    session.celLayers.add(row, cels[0]);
+    await pump(tester, now);
+    List<bool> inColour() => [
+      for (final layer in cel(0).layers.layers)
+        layer.laying.layerColor?.isOn ?? false,
+    ];
+    Finder dot(int at, String which) =>
+        find.named('layers-cel-layer-color-$which-$row-${cels[0]}-$at');
+    LayerColorHand hand() => innerLayerColorHand(
+      session.celLayers,
+      laying: cel(0).layers.nodeAt(const [1])!.laying,
+      held: [
+        for (final at in const [[1], [0]]) (row: row, cel: cels[0], at: at),
+      ],
+    );
+
+    expect(dot(1, 'main'), findsNothing);
+    await tester.tap(lineAt(0, [1]), buttons: 2);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('layer-color-button')));
+    await tester.pumpAndSettle();
+    expect(inColour(), [false, true]);
+    expect(dot(1, 'main'), findsOneWidget);
+    expect(dot(1, 'sub'), findsOneWidget);
+    expect(dot(0, 'main'), findsNothing);
+
+    // Over several, and one step.
+    final steps = session.historyManager.undoCount;
+    hand().pick(main: 0xFF3366CC);
+    await tester.pumpAndSettle();
+    expect(
+      [for (final layer in cel(0).layers.layers) layer.laying.layerColor?.main],
+      [0xFF3366CC, 0xFF3366CC],
+    );
+    expect(session.historyManager.undoCount, steps + 1);
+    hand().toggle();
+    await tester.pumpAndSettle();
+    expect(inColour(), [false, false]);
+    expect(dot(1, 'main'), findsNothing);
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(inColour(), [true, true]);
+
+    await tester.tap(dot(1, 'main'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('color-picker-status')),
+      findsOneWidget,
+    );
   });
 
   group('where a carried layer lands', () {
@@ -478,7 +1032,7 @@ void main() {
     List<int>? landing(List<int> from, List<int> over, double down) =>
         innerLayerDropAt(
           layers,
-          (row: layer, cel: frame, at: from),
+          [(row: layer, cel: frame, at: from)],
           (line: 0, down: down, held: (row: layer, cel: frame, at: over)),
         )?.to;
 
@@ -502,7 +1056,7 @@ void main() {
       expect(
         innerLayerDropAt(
           layers,
-          (row: layer, cel: frame, at: const [0]),
+          [(row: layer, cel: frame, at: const [0])],
           (
             line: 0,
             down: 0.2,

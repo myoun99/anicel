@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
@@ -9,21 +11,30 @@ import '../../models/cel_layers_edited.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
-import '../../models/timeline_row_address.dart' show LayerRowAddress;
+import '../../models/timeline_row_address.dart'
+    show
+        CelNodeHeld,
+        CelNodeRowAddress,
+        LayerRowAddress,
+        SelectableRowAddress;
 import '../../services/cel_layers_laid.dart' show celEyeShutOver;
 import '../brush/transform_tool_options.dart';
 import '../editor_session_manager.dart';
 import '../media/media_pool_chooser.dart' show MediaFileChooser;
-import '../session/cel_layer_verbs.dart' show CelNodeHeld;
 import '../session/tab_rail_wiring.dart';
 import '../text/app_strings.dart' show AppText;
 import '../text/model_vocabulary.dart' show CelLayerNodeWords;
 import '../timeline/held_row_pin.dart';
+import '../timeline/layer_color_window.dart' show openLayerColorWindow;
 import '../timeline/layer_controls_row_facts.dart';
-import '../timeline/layer_label_controls.dart' show layerSectionLabelSlotWidth;
+import '../timeline/layer_label_controls.dart'
+    show RailSwipeColumn, layerSectionLabelSlotWidth;
 import '../timeline/layer_matte_entrance.dart' show LayerMatteEntrance;
+import '../timeline/layer_rail_columns.dart'
+    show layerBigRowSlotWidth, layerRailEndPadding, layerRailLeadingWidth;
 import '../timeline/layer_row_cel.dart';
 import '../timeline/layer_row_drag.dart';
+import '../timeline/layer_row_on_two_lines.dart';
 import '../timeline/layer_timeline_display_adapter.dart'
     show horizontalLayerDisplayOrder;
 import '../timeline/press_menu.dart' show PanelPressMenus;
@@ -37,6 +48,8 @@ import '../timeline/row_berths.dart';
 import '../timeline/session_row_drag_hooks.dart';
 import '../timeline/timeline_grid_hooks.dart';
 import '../timeline/timeline_grid_metrics.dart';
+import '../timeline/timeline_layer_controls_row.dart'
+    show timelineLayerRowLeadingBorder;
 import '../timeline/timeline_row_selection_bands.dart';
 import '../timeline/timeline_row_window_walk.dart';
 import '../timeline/timeline_section_zones.dart';
@@ -45,7 +58,6 @@ import '../timeline/timeline_tile_raster_source.dart'
     show timelineSubstrateGeneration;
 import '../timeline/timeline_visible_range.dart';
 import '../timeline/toolbar_panel_context.dart' show TimelineToolbarPanelContext;
-import '../widgets/carry_edge_pan.dart';
 import '../widgets/content_scrollbar.dart';
 import '../widgets/empty_state_text.dart';
 import 'inner_layer_carry.dart';
@@ -88,9 +100,23 @@ class LayersPanel extends StatefulWidget {
 
   /// The width the rows need: the rail's own, and the picture's.
   static double minContentWidthIn(BuildContext context, LayersPanelView view) =>
-      timelineRailMetricsIn(context).railRowExtent +
+      switch (timelineRailMetricsIn(context)) {
+        final rail when view.pictures.twoLines =>
+          LayerRowOnTwoLines.pictureAt +
+              LayerRowOnTwoLines.leastPastThePicture(rail.railColumns) +
+              layerRailEndPadding +
+              timelineLayerRowLeadingBorder * 2,
+        final rail => rail.railRowExtent - layerBigRowSlotWidth,
+      } +
       layerRowPictureSlot(view.pictures.height) +
       ContentScrollbar.laneIn(context);
+
+  /// Where the rows' names start.
+  double get _namesAt =>
+      (view.pictures.twoLines
+          ? LayerRowOnTwoLines.pictureAt
+          : layerRailLeadingWidth - layerBigRowSlotWidth) +
+      layerRowPictureSlot(view.pictures.height);
 
   @override
   State<LayersPanel> createState() => _LayersPanelState();
@@ -123,22 +149,32 @@ class _LayersPanelState extends State<LayersPanel> {
   /// stands on has a line of its own, which is lit instead.
   final ValueNotifier<LayerId?> _litRow = ValueNotifier(null);
 
-  /// What moves the cel a row stands on: the playhead and the document.
+  /// What moves the cel a row stands on — the playhead and the document —
+  /// and what a stroke on an empty one turns: its name's ink.
   late final Listenable _celMoves = Listenable.merge([
     _session,
     _session.playheadCursors.cutFrame,
     _session.standing.activeLayerListenable,
+    _session.layerStack.celTintRevision,
   ]);
+
+  /// The lines under the rows, swept as those are and carried in their cel.
+  late final InnerLayerCarry _carry = InnerLayerCarry(
+    _session,
+    standing: () => switch (_list.standLine(_laid)) {
+      -1 => _session.standing.timelineStandingRow,
+      final line => _keyOf(_laid.lines[line]),
+    },
+  );
 
   LayerPanelLaid _laid = layLayerPanel(const [], extent: 0, under: (_) => []);
   double _viewport = 0;
 
   /// What was stood on as the list last turned to it ([_turnToTheStand]).
-  ({LayerId? layer, FrameId? cel})? _turnedTo;
+  ({LayerId? layer, FrameId? cel, int? inner})? _turnedTo;
 
-  /// The cels whose layers this build listed under their rows, where the
-  /// cels are not ([_list.boxesNow]).
-  List<FrameId> _boxes = const [];
+  /// The cels stood on that this build listed ([LayerPanelList.celsStoodOn]).
+  List<FrameId> _celsListed = const [];
   bool _turnAsked = false;
 
   @override
@@ -153,15 +189,25 @@ class _LayersPanelState extends State<LayersPanel> {
   void didUpdateWidget(LayersPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Other rows, or rows of another height: the one stood on is elsewhere.
-    if (oldWidget.view != widget.view) _turnToTheStand();
+    if (oldWidget.view != widget.view) {
+      _turnToTheStand();
+      SchedulerBinding.instance.addPostFrameCallback((_) => _letGoOfTheGone());
+    }
   }
 
   @override
   void dispose() {
     _celMoves.removeListener(_stoodElsewhere);
+    // No hand holds a line it cannot see: said once this frame is built, as
+    // what hears it is being built.
+    final selection = _session.rowSelectionVerbs;
+    SchedulerBinding.instance.addPostFrameCallback(
+      (_) => selection.letGoOfCelNodesBut(const {}),
+    );
     _walk.dispose();
     _relaid.dispose();
     _litRow.dispose();
+    _carry.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -173,13 +219,34 @@ class _LayersPanelState extends State<LayersPanel> {
   void _turnCels(LayerId layer) {
     final shut = _session.panelViews.shutCels;
     setState(() => shut.value = toggledSet(shut.value, layer));
+    _foldInto(LayerRowAddress(layer), (held) => held.row == layer);
   }
 
-  /// Stands on [cel] of [layer]: the playhead goes to where it first shows,
-  /// and stays where it is if it already shows it.
-  void _goTo(LayerId layer, CelFirstShown cel) => _session.standOnRow(
-    LayerRowAddress(layer),
-    frameIndex: _list.standsOn(layer, cel) ? null : cel.at,
+  /// What a fold has put away goes from the selection into [swallower], as on
+  /// the timeline (`RowSelection.foldRowSelection`). An opened one put
+  /// nothing away: none of what is in it was selected.
+  void _foldInto(
+    SelectableRowAddress swallower,
+    bool Function(CelNodeHeld held) within,
+  ) => _session.rowSelectionVerbs.foldRowSelection(
+    vanished: (row) => row is CelNodeRowAddress && within(row.held),
+    swallower: swallower,
+  );
+
+  /// The lines a playhead or the view took away, out of the hand.
+  void _letGoOfTheGone() {
+    if (mounted) {
+      _session.rowSelectionVerbs.letGoOfCelNodesBut({
+        for (final line in _laid.lines) _keyOf(line),
+      });
+    }
+  }
+
+  /// Stands on what is [held] in [cel]: the playhead goes to
+  /// where it first shows, and stays where it is if it already shows it.
+  void _goTo(CelNodeHeld held, CelFirstShown cel) => _session.standOnRow(
+    CelNodeRowAddress(held),
+    frameIndex: _list.standsOn(held.row, cel) ? null : cel.at,
   );
 
   // ── the lines ────────────────────────────────────────────────────────
@@ -188,7 +255,10 @@ class _LayersPanelState extends State<LayersPanel> {
     _light(_list.standLine(_laid));
     // A run's playhead turns no list: it would never hold still.
     if (_session.playbackRig.playback.isActive) return;
-    if (!listEquals(_list.boxesNow(_laid), _boxes)) setState(() {});
+    if (!listEquals(_list.celsStoodOn(_laid), _celsListed)) {
+      setState(() {});
+      SchedulerBinding.instance.addPostFrameCallback((_) => _letGoOfTheGone());
+    }
     if (_list.standNow() != _turnedTo) _turnToTheStand();
   }
 
@@ -209,16 +279,25 @@ class _LayersPanelState extends State<LayersPanel> {
       : _session.activeLayerId;
 
   /// Brings the line stood on into view where none of it is — a step on the
-  /// timeline shows its cel here; a press here pressed what is shown.
+  /// timeline shows its cel here; a press here pressed what is shown — and
+  /// with it its cel's own line, which says whose it is, where both have
+  /// room.
   void _showTheStand() {
     _turnAsked = false;
     if (!mounted || !_scroll.hasClients || _viewport <= 0) return;
     final line = _list.standLine(_laid);
     if (line < 0) return;
-    final from = _laid.lineEdges.startOf(line);
-    final to = _laid.lineEdges.endOf(line);
+    final edges = _laid.lineEdges;
+    final to = edges.endOf(line);
     final at = _scroll.offset;
-    if (to > at && from < at + _viewport) return;
+    if (to > at && edges.startOf(line) < at + _viewport) return;
+    final head = _laid.lines.lastIndexWhere(
+      (line) => line.at?.isEmpty ?? true,
+      line,
+    );
+    final from = edges.startOf(
+      to - edges.startOf(head) <= _viewport ? head : line,
+    );
     _scroll.jumpTo(
       (from < at ? from : to - _viewport).clamp(
         0.0,
@@ -253,10 +332,7 @@ class _LayersPanelState extends State<LayersPanel> {
     final held = _held.held;
     final pinned = held == null
         ? -1
-        : _laid.lines.indexWhere(
-            (line) =>
-                line.cel == null && _laid.rows[line.row].address == held,
-          );
+        : _laid.lines.indexWhere((line) => _keyOf(line) == held);
     return [
       for (
         var index = laid.startIndex;
@@ -280,59 +356,195 @@ class _LayersPanelState extends State<LayersPanel> {
         dragEdges: () => _laid.rowEdges,
         axis: Axis.horizontal,
         hooks: _dragHooks,
-        onRowSelectionSpan: _session.rowSelectionVerbs.updateRowSelection,
+        // A sweep goes over the lines between the rows too.
+        onRowSelectionSpan: (_, delta) => _sweptOver(delta),
+        selectRowDeltaAt: (offset) =>
+            (offset / _laid.lineEdges.extentOf(0)).floor(),
         pin: _held,
         child: child,
       );
 
-  /// The [index]th line, a cel's or of a layer inside one.
-  Widget _celRow(LayerControlsRowGrid grid, int index) {
-    final (:row, cel: shown, :at) = _laid.lines[index];
-    final layer = _laid.rows[row].layer;
-    final cel = shown!;
-    final held = (row: layer.id, cel: cel.cel, at: at);
-    final face = _faceOf(layer, cel, held);
-    final node = face.node;
-    final verbs = _session.celLayers;
-    return LayerCelRow(
+  void _sweptOver(int lines) =>
+      _session.rowSelectionVerbs.updateRowSelectionOver([
+        for (final line in _laid.lines) _keyOf(line),
+      ], lines);
+
+  /// The [index]th line, a cel's or of what is inside one: grabbed as every
+  /// row of a rail is ([LayerRowDragTarget]) — all over but on its controls,
+  /// by the pen and the mouse, a finger scrolling the list — to be swept, or
+  /// carried where it is selected and inside a cel. Where a cel stands is the
+  /// timeline's to say.
+  Widget _celRow(
+    LayerControlsRowGrid grid,
+    int index,
+    CelFirstShown cel,
+    CelNodePlace at,
+  ) {
+    final line = _laid.lines[index];
+    final key = _keyOf(line);
+    final held = (row: _laid.rows[line.row].layer.id, cel: cel.cel, at: at);
+    final face = _faceOf(_laid.rows[line.row].layer, cel, held);
+    final row = LayerCelRow(
       face: face,
-      look: (
-        pictures: switch (node) {
-          null => grid.hooks.rowPictures,
-          CelLayer(:final number) => widget.innerPictures?.call(number),
-          CelFolder() => null,
-        },
-        pictureHeight: widget.view.pictures.height,
-        twoLines: widget.view.pictures.twoLines,
-        columns: grid.metrics.railColumns,
-        optionalColumns: grid.hooks.optionalRailColumns,
-        moves: _celMoves,
-      ),
+      look: _lookOf(grid, switch (face.node) {
+        null => grid.hooks.rowPictures,
+        CelLayer(:final number) => widget.innerPictures?.call(number),
+        CelFolder() => null,
+      }),
       standOf: () => (
-        current: _list.standsOn(layer.id, cel),
+        drawn: _session.layerStack.celHasContentForLayer(face.layer, cel.at),
         stood: index < _laid.lines.length && index == _list.standLine(_laid),
       ),
-      hands: (
-        pick: () {
-          // The layer first: what stands on the cel stands on it.
-          if (node case CelLayer(:final number)) {
-            _session.celLayers.standOn(cel.cel, number);
-          }
-          _goTo(layer.id, cel);
-          _light(_list.standLine(_laid));
-        },
-        settled: grid.hooks.onSettledPress,
-        menu: (context, press) =>
-            node != null &&
-            openInnerLayerMenu(
-              context,
-              press,
-              _session,
-              on: (held: held, node: node),
+      hands: _handsOn(held, cel, face, settled: grid.hooks.onSettledPress),
+    );
+    return face.node == null
+        ? LayerRowDragTarget.selectOnly(
+            subject: KeyRowSubject(key),
+            rowExtent: _laid.lineEdges.extentOf(0),
+            axis: Axis.horizontal,
+            hooks: _carry.hooks,
+            onSelectCrossed: _sweptOver,
+            onGripTaken: () => _held.take(key),
+            onGripReleased: () => _held.release(key),
+            grip: () => [LayerCelRow.chipOf(face)],
+            child: row,
+          )
+        : LayerRowDragTarget(
+            subject: KeyRowSubject(key),
+            slotBefore: null,
+            rowExtent: _laid.lineEdges.extentOf(0),
+            axis: Axis.horizontal,
+            hooks: _carry.hooks,
+            onGripTaken: () => _held.take(key),
+            onGripReleased: () => _held.release(key),
+            grip: () => [
+              for (final it in _carry.carriedBy(held))
+                LayerCelRow.chipOf(_faceOf(face.layer, cel, it)),
+            ],
+            onSelectCrossed: _sweptOver,
+            onCrossed: (steps, _, inRow) => _carry.crossed(
+              _laid,
+              held,
+              from: _laid.lines.indexWhere((line) => _keyOf(line) == key),
+              hand: (steps: steps, inRow: inRow),
             ),
-        show: (laid) => verbs.showLaid(held, laid),
-        lay: (laid) => verbs.lay(held, laid),
+            child: row,
+          );
+  }
+
+  /// The [index]th line, of the cel its row shows where it shows none: the
+  /// row's own to a hand — a press stands on it, a drag sweeps from it — with
+  /// nothing on it to turn.
+  Widget _noCelRow(LayerControlsRowGrid grid, int index) {
+    final layer = _laid.rows[_laid.lines[index].row].layer;
+    final LayerCelFace face = (
+      layer: layer,
+      cel: null,
+      at: const [],
+      node: null,
+      nameOf: () => '',
+      laying: laidPlain,
+      hiddenAbove: false,
+      passes: false,
+      twirl: null,
+    );
+    return LayerRowDragTarget.selectOnly(
+      subject: KeyRowSubject(_keyOf(_laid.lines[index])),
+      rowExtent: _laid.lineEdges.extentOf(0),
+      axis: Axis.horizontal,
+      hooks: _carry.hooks,
+      // Counted from the line of the row, the one over this.
+      onSelectCrossed: (lines) => _sweptOver(lines + 1),
+      grip: () => [LayerCelRow.chipOf(face)],
+      child: LayerCelRow(
+        face: face,
+        look: _lookOf(grid, grid.hooks.rowPictures),
+        standOf: () => (drawn: false, stood: false),
+        hands: (
+          pick: () => _session.standOnRow(LayerRowAddress(layer.id)),
+          settled: grid.hooks.onSettledPress,
+          menu: (_, _) => false,
+          doubleClick: (_) => () {},
+          openColor: (_, _) {},
+          show: (_) {},
+          lay: (_) {},
+        ),
       ),
+    );
+  }
+
+  /// How a line under a row stands, [pictures] beside its name.
+  LayerCelLook _lookOf(LayerControlsRowGrid grid, RowPictures? pictures) => (
+    pictures: pictures,
+    pictureHeight: widget.view.pictures.height,
+    twoLines: widget.view.pictures.twoLines,
+    size: Size(grid.metrics.railRowExtent, _laid.lineEdges.extentOf(0)),
+    columns: grid.metrics.railColumns,
+    optionalColumns: grid.hooks.optionalRailColumns,
+    moves: _celMoves,
+  );
+
+  /// What a press on the line of [held], in [cel], does.
+  LayerCelHands _handsOn(
+    CelNodeHeld held,
+    CelFirstShown cel,
+    LayerCelFace face, {
+    required VoidCallback? settled,
+  }) {
+    final node = face.node;
+    final verbs = _session.celLayers;
+    List<CelNodeHeld> actedOn() =>
+        _session.rowSelectionVerbs.celNodesActedOnBy(held);
+    // 🗣️F-765-Q2 (유저 2027-01-01): 「누른 폴더는 아무것도 안하는게 기존
+    // 규칙에 맞지않나?」 — a folder's line is pressed for nothing. ↩️It took
+    // the playhead to its cel.
+    void pick() {
+      if (node is CelFolder) return;
+      // The layer first: what stands on the cel stands on it.
+      if (node case CelLayer(:final number)) {
+        verbs.standOn(cel.cel, number);
+      }
+      _goTo(held, cel);
+      _light(_list.standLine(_laid));
+    }
+
+    return (
+      pick: pick,
+      settled: node is CelFolder ? null : settled,
+      // After the very pick its tap makes, as a layer's row opens its own.
+      menu: (context, press) {
+        // What is held with it before the press stands anywhere: a stand
+        // lets the selection go.
+        final all = actedOn();
+        pick();
+        return node == null
+            ? openCelMenu(
+                context,
+                press,
+                _session,
+                on: (laying: face.laying, held: all),
+              )
+            : openInnerLayerMenu(
+                context,
+                press,
+                _session,
+                on: (pressed: held, held: all, node: node),
+              );
+      },
+      openColor: (anchor, ofThePair) => openLayerColorWindow(
+        anchor,
+        innerLayerColorHand(verbs, laying: face.laying, held: actedOn()),
+        ofThePair,
+      ),
+      doubleClick: (context) {
+        if (node == null) {
+          return () => unawaited(nameCelStoodOn(context, _session));
+        }
+        final on = (pressed: held, held: actedOn(), node: node);
+        return () => unawaited(renameInnerLayer(context, _session, on: on));
+      },
+      show: (laid) => verbs.showLaid(actedOn(), laid),
+      lay: (laid) => verbs.lay(actedOn(), laid),
     );
   }
 
@@ -346,8 +558,7 @@ class _LayersPanelState extends State<LayersPanel> {
       at: held.at,
       node: node,
       nameOf: () =>
-          node?.labelIn(AppText.strings) ??
-          '${layer.name}${_list.wordAt(layer, cel.at)}',
+          node?.labelIn(AppText.strings) ?? _list.nameOf(layer, cel),
       laying: node?.laying ?? layers.laying,
       hiddenAbove: celEyeShutOver(layers, held.at),
       passes: node == null && _list.passesAt(layer, cel.at),
@@ -365,15 +576,48 @@ class _LayersPanelState extends State<LayersPanel> {
       CelLayer() => null,
       CelFolder(:final collapsed) => (
         open: !collapsed,
-        turn: () => _session.celLayers.turn(held, collapsed: !collapsed),
+        turn: () {
+          _session.celLayers.turn(held, collapsed: !collapsed);
+          _foldInto(
+            CelNodeRowAddress(held),
+            (it) =>
+                it.row == held.row &&
+                it.cel == held.cel &&
+                it.at.length > held.at.length &&
+                celPlaceIsIn(it.at, held.at),
+          );
+        },
       ),
       null => (
         open: !shut.value.contains(held.cel),
-        turn: () =>
-            setState(() => shut.value = toggledSet(shut.value, held.cel)),
+        turn: () {
+          setState(() => shut.value = toggledSet(shut.value, held.cel));
+          _foldInto(
+            CelNodeRowAddress(held),
+            (it) => it.cel == held.cel && it.at.isNotEmpty,
+          );
+        },
       ),
     };
   }
+
+  /// What [line] is of, wherever it stands: a row by its address, as its drag
+  /// takes its pin, and by that of its row a line of no cel.
+  SelectableRowAddress _keyOf(LayerPanelLine line) =>
+      switch ((line.cel, line.at)) {
+        (final shown?, final at?) => CelNodeRowAddress((
+          row: _laid.rows[line.row].layer.id,
+          cel: shown.cel,
+          at: at,
+        )),
+        _ => _laid.rows[line.row].address,
+      };
+
+  /// What tells [line] from every other: a line of no cel has its row's key.
+  Object _idOf(LayerPanelLine line) => switch (line) {
+    (row: _, cel: null, at: _?) => (none: _keyOf(line)),
+    _ => _keyOf(line),
+  };
 
   /// The lines in the window, each where it stands.
   Widget _windowedLines(LayerControlsRowGrid grid, RowBerthMap berths) =>
@@ -382,19 +626,15 @@ class _LayersPanelState extends State<LayersPanel> {
           for (final index in _window())
             if (_laid.lines[index] case final line)
               Positioned(
-                key: line.cel == null
+                key: line.at == null
                     ? berths.keyOf(_laid.rows[line.row])
-                    : ValueKey<Object>((
-                        _laid.rows[line.row].layer.id,
-                        line.cel!.cel,
-                        line.at.join('/'),
-                      )),
+                    : ValueKey<Object>(_idOf(line)),
                 left: 0,
                 right: 0,
                 top: _laid.lineEdges.startOf(index),
                 height: _laid.lineEdges.extentOf(index),
-                child: switch (line.cel) {
-                  null => _kept.layerRow(
+                child: switch ((line.cel, line.at)) {
+                  (_, null) => _kept.layerRow(
                     berths,
                     _laid.rows[line.row],
                     grid,
@@ -405,7 +645,8 @@ class _LayersPanelState extends State<LayersPanel> {
                       onRowSelectionSpan: grid.hooks.onRowSelectionSpan,
                     ),
                   ),
-                  _ => _celRow(grid, index),
+                  (final cel?, final at?) => _celRow(grid, index, cel, at),
+                  (null, _) => _noCelRow(grid, index),
                 },
               ),
         ],
@@ -436,7 +677,7 @@ class _LayersPanelState extends State<LayersPanel> {
       ),
       under: (row) => _list.linesUnder(row, rows[row].layer),
     );
-    _boxes = _list.boxesNow(_laid);
+    _celsListed = _list.celsStoodOn(_laid);
     _light(_list.standLine(_laid));
     return PressMenuScope(
       menus: PanelPressMenus.over(
@@ -468,8 +709,7 @@ class _LayersPanelState extends State<LayersPanel> {
         transformOptions: widget.transformOptions,
         attach: attach,
         under: (
-          has: (layer) =>
-              _list.celsOf(layer).isNotEmpty || _list.boxUnder(layer) != null,
+          has: _list.listsUnder,
           open: {
             for (final layer in _session.layers)
               if (!_list.isShut(layer.id)) layer.id,
@@ -513,24 +753,18 @@ class _LayersPanelState extends State<LayersPanel> {
             cel: (
               pictureHeight: widget.view.pictures.height,
               twoLines: widget.view.pictures.twoLines,
-              wordOf: _list.wordOfRow,
-              passes: _list.rowPasses,
-              moves: _celMoves,
             ),
           );
-          return CarryEdgePan(
-            scrolled: controller,
-            child: SingleChildScrollView(
-              controller: controller,
-              child: SizedBox(
-                height: _laid.lineEdges.total,
-                child: _berths.counting(
-                  InnerLayersCarried(
-                    laid: _laid,
-                    namesAt: layerRowPictureSlot(widget.view.pictures.height),
-                    onMoved: _session.celLayers.move,
-                    child: _swept(grid, berths, constraints),
-                  ),
+          return SingleChildScrollView(
+            controller: controller,
+            child: SizedBox(
+              height: _laid.lineEdges.total,
+              child: _berths.counting(
+                InnerLayersCarried(
+                  carry: _carry,
+                  extent: _laid.lineEdges.extentOf(0),
+                  namesAt: widget._namesAt,
+                  child: _swept(grid, berths, constraints),
                 ),
               ),
             ),
@@ -549,22 +783,24 @@ class _LayersPanelState extends State<LayersPanel> {
   ) {
     final hooks = grid.hooks;
     final laid = _laid;
-    return RailColumnSwipe<TimelineDisplayRow>(
+    return RailColumnSwipe<LayerPanelLine>(
       axis: Axis.vertical,
-      columns: timelineSwipeColumns(
-        hooks: timelineRailSwipeHooks(hooks, grid.layers),
+      columns: _sweptColumns(
+        timelineSwipeColumns(
+          hooks: timelineRailSwipeHooks(hooks, grid.layers),
+        ),
       ),
       rowsIn: (from, to) => railRowsAlong(
         from: from,
         to: to,
-        edges: laid.rowEdges,
+        edges: laid.lineEdges,
         built: TimelineVisibleRange(
           startIndex: 0,
-          endIndexExclusive: laid.rows.length,
+          endIndexExclusive: laid.lines.length,
         ),
         rowAt: (index) => (
-          row: laid.rows[index],
-          id: laid.rows[index].layer.id.value,
+          row: laid.lines[index],
+          id: _idOf(laid.lines[index]),
         ),
       ),
       child: RailRowLines(
@@ -588,8 +824,8 @@ class _LayersPanelState extends State<LayersPanel> {
                 left: layerSectionLabelSlotWidth,
                 child: TimelineRowSelectionBands(
                   selection: _session.rowSelection,
-                  rows: [for (final row in laid.rows) row.address],
-                  edges: laid.rowEdges,
+                  rows: [for (final line in laid.lines) _keyOf(line)],
+                  edges: laid.lineEdges,
                   crossExtent:
                       constraints.maxWidth - layerSectionLabelSlotWidth,
                 ),
@@ -598,6 +834,47 @@ class _LayersPanelState extends State<LayersPanel> {
           ),
         ),
       ),
+    );
+  }
+
+  /// The columns of the rail's rows, swept over every line: a layer's row
+  /// turns what it turns on the timeline, a line under it its own button's
+  /// ([layerCelButtonIn]) — 🗣️F-759 (유저 2027-01-01): 「비지블버튼같은거도
+  /// 드래그해서 여러개 일괄조작같은거 타임라인패널에서 쓰던거 그대로」.
+  List<RailToggleColumn<LayerPanelLine>> _sweptColumns(
+    List<RailToggleColumn<TimelineDisplayRow>> ofRows,
+  ) => [
+    for (final (:column, :valueOf, :toggle) in ofRows)
+      (
+        column: column,
+        valueOf: (line) => line.at == null
+            ? valueOf(_laid.rows[line.row])
+            : _buttonOf(line, column)?.on,
+        toggle: (line) => line.at == null
+            ? toggle(_laid.rows[line.row])
+            : _buttonOf(line, column)?.turn(),
+      ),
+  ];
+
+  /// The button [line] has in [column], as the document has it now: a sweep
+  /// asks before the panel is built again.
+  ({bool on, VoidCallback turn})? _buttonOf(
+    LayerPanelLine line,
+    Object column,
+  ) {
+    final layer = _session.layerById(_laid.rows[line.row].layer.id);
+    final (row: _, :cel, :at) = line;
+    if (layer == null ||
+        cel == null ||
+        at == null ||
+        column is! RailSwipeColumn) {
+      return null;
+    }
+    final held = (row: layer.id, cel: cel.cel, at: at);
+    return layerCelButtonIn(
+      column,
+      _faceOf(layer, cel, held),
+      (laid) => _session.celLayers.lay([held], laid),
     );
   }
 

@@ -469,7 +469,7 @@ void main() {
   testWidgets('🎯and in a folder, and out of it', (tester) async {
     final session = await open(tester);
     session.celLayers.folder(
-      (row: row, cel: cel, at: const [0]),
+      [(row: row, cel: cel, at: const [0])],
       laying: laidPlain,
     );
     await frames(tester);

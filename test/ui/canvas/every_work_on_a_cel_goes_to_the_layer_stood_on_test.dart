@@ -28,6 +28,7 @@ import 'package:anicel/src/models/pixel_verb_settings.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
@@ -45,6 +46,8 @@ import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/panels/inner_layer_hands.dart'
+    show stepInnerLayer;
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_marks.dart' show SheetPoints;
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
@@ -147,6 +150,69 @@ void main() {
         expect(wrong, isEmpty);
       });
     }
+  }
+
+  // F-761's key, pressed with the pen down (검증/메인PC 2027-01-01) — and
+  // the rows' own, and a press on either by another hand.
+  for (final (:by, :stands) in <({String by, void Function(_App) stands})>[
+    (by: 'nothing', stands: (_) {}),
+    (
+      by: 'the key of the layers in the cel',
+      stands: (app) => stepInnerLayer(app.session, up: false),
+    ),
+    (
+      by: 'a press on a layer in the cel',
+      stands: (app) => app.session.celLayers.standOn(app._cel, 1),
+    ),
+    (
+      by: 'the key of the rows',
+      stands: (app) => app.session.walkToRow(app.anotherRow),
+    ),
+    (
+      by: 'a press on a row',
+      stands: (app) => app.session.standOnRow(app.anotherRow),
+    ),
+  ]) {
+    testWidgets('🚨a stroke is whole in the layer it began on, whatever would '
+        'stand elsewhere under the pen: $by', (tester) async {
+      final app = await _App.open(
+        tester,
+        CelLayers(nodes: const [CelLayer.first, CelLayer(number: 2)]),
+        on: 2,
+        hand: PointerDeviceKind.stylus,
+      );
+      final before = app.pictures();
+      await app.drag(CanvasTool.brush);
+      final whole = app.pictures();
+      expect(_moved(before, whole), {2}, reason: '⛔premise');
+      app.session.undo();
+      await app.lands();
+
+      final steps = app.steps;
+      await app.drag(CanvasTool.brush, midway: () => stands(app));
+      expect(_moved(whole, app.pictures()), isEmpty);
+      expect(app.steps, steps + 1);
+      expect(
+        (
+          app.session.activeLayerId,
+          app.session.standingCelLayers.numberIn(app.session.selectedFrame!),
+        ),
+        (app._row, 2),
+        reason: 'it waits for the pen, as the playhead does',
+      );
+      stands(app);
+      await app.lands();
+      expect(
+        (
+          app.session.activeLayerId,
+          app.session.standingCelLayers.numberIn(
+            app.session.layerById(app._row)!.frames.single,
+          ),
+        ),
+        by == 'nothing' ? (app._row, 2) : isNot((app._row, 2)),
+        reason: '⛔premise: with the pen up it stands there',
+      );
+    });
   }
 
   // ↩️The selection's pill cut a layer whose eye was shut (검증/서피스
@@ -606,6 +672,11 @@ class _App {
     return app;
   }
 
+  /// A row besides the one drawn on.
+  LayerRowAddress get anotherRow => LayerRowAddress(
+    session.layers.firstWhere((layer) => layer.id != _row).id,
+  );
+
   /// Every layer's picture, by the tiles that hold ink, its texts laid.
   _Pictures pictures() => {
     for (final layer in _layers.layers)
@@ -756,7 +827,7 @@ class _App {
     _inkTop + _inkSide / 2,
   );
 
-  Future<void> drag(CanvasTool tool) async {
+  Future<void> drag(CanvasTool tool, {VoidCallback? midway}) async {
     await hold(tool);
     final gesture = await tester.startGesture(
       _ink(const Offset(-20, -20)),
@@ -766,6 +837,10 @@ class _App {
     for (var i = 0; i < 3; i += 1) {
       await gesture.moveBy(const Offset(14, 14));
       await tester.pump();
+      if (i == 1) {
+        midway?.call();
+        await tester.pump();
+      }
     }
     await gesture.up();
     await lands();
@@ -828,6 +903,7 @@ class _App {
             duration: 6,
             canvasSize: _paper,
             layers: [
+              Layer(id: const LayerId('under'), name: 'B', frames: const []),
               Layer(
                 id: _drawn.row,
                 name: 'A',

@@ -1,5 +1,3 @@
-import '../../models/timeline_row_address.dart';
-
 /// The row a drag gesture is HOLDING — move or select, layer row or fx
 /// header — for the host that windows its rows. A host that builds every
 /// row (the sheet) passes no pin at all.
@@ -22,16 +20,16 @@ import '../../models/timeline_row_address.dart';
 /// file through the grid hooks — parking the class in either one closes
 /// an import loop (`no_import_cycles_test`, round 8).
 class HeldRowPin {
-  TimelineRowAddress? _held;
+  Object? _held;
 
   /// The row whose grip is currently taken, or null.
-  TimelineRowAddress? get held => _held;
+  Object? get held => _held;
 
-  void take(TimelineRowAddress row) {
+  void take(Object row) {
     _held = row;
   }
 
-  void release(TimelineRowAddress row) {
+  void release(Object row) {
     if (_held == row) {
       _held = null;
     }

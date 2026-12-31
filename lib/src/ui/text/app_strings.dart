@@ -1472,6 +1472,7 @@ enum AppStrings {
   String get innerLayerDelete => _s('innerLayerDelete');
   String get innerLayerMergeDown => _s('innerLayerMergeDown');
   String get innerLayerIntoFolder => _s('innerLayerIntoFolder');
+  String get innerFolderAdd => _s('innerFolderAdd');
   String get innerFolderDissolve => _s('innerFolderDissolve');
 
   /// The presets of them: the list's head and rows, and the window's.
@@ -5280,6 +5281,7 @@ enum AppStrings {
     'innerLayerDelete': 'Delete inner layer',
     'innerLayerMergeDown': 'Merge with the inner layer below',
     'innerLayerIntoFolder': 'Put in a folder',
+    'innerFolderAdd': 'Add folder',
     'innerFolderDissolve': 'Dissolve folder',
     'innerLayerPresetsTitle': 'Inner layer presets',
     'innerLayerPresetAdd': 'Add a preset of this cel\'s layers',
@@ -6420,6 +6422,8 @@ enum AppStrings {
     'shortcutAction.selection-deselect': '選択解除',
     'shortcutAction.layer-up': 'レイヤーを上へ',
     'shortcutAction.layer-down': 'レイヤーを下へ',
+    'shortcutAction.inner-layer-up': '上のインナーレイヤー',
+    'shortcutAction.inner-layer-down': '下のインナーレイヤー',
     'shortcutAction.edit-confirm': '確定',
     'shortcutAction.selection-transform-cancel': '変形をキャンセル',
     'shortcutAction.transform-flip-horizontal': '変形を左右反転',
@@ -8709,6 +8713,7 @@ enum AppStrings {
     'innerLayerDelete': 'インナーレイヤーを削除',
     'innerLayerMergeDown': '下のインナーレイヤーと結合',
     'innerLayerIntoFolder': 'フォルダーに入れる',
+    'innerFolderAdd': 'フォルダーを追加',
     'innerFolderDissolve': 'フォルダーを解除',
     'innerLayerPresetsTitle': 'インナーレイヤープリセット',
     'innerLayerPresetAdd': '今のセルのレイヤーでプリセットを追加',
@@ -9858,6 +9863,8 @@ enum AppStrings {
     'shortcutAction.selection-deselect': '선택 해제',
     'shortcutAction.layer-up': '위 레이어',
     'shortcutAction.layer-down': '아래 레이어',
+    'shortcutAction.inner-layer-up': '위 이너 레이어',
+    'shortcutAction.inner-layer-down': '아래 이너 레이어',
     'shortcutAction.edit-confirm': '확정',
     'shortcutAction.selection-transform-cancel': '변형 취소',
     'shortcutAction.transform-flip-horizontal': '변형 좌우 반전',
@@ -12144,6 +12151,7 @@ enum AppStrings {
     'innerLayerDelete': '이너 레이어 삭제',
     'innerLayerMergeDown': '아래 이너 레이어와 병합',
     'innerLayerIntoFolder': '폴더에 넣기',
+    'innerFolderAdd': '폴더 추가',
     'innerFolderDissolve': '폴더 풀기',
     'innerLayerPresetsTitle': '이너 레이어 프리셋',
     'innerLayerPresetAdd': '지금 셀의 레이어로 프리셋 추가',
@@ -13426,6 +13434,8 @@ enum AppStrings {
     'shortcutAction.selection-deselect': 'Désélectionner',
     'shortcutAction.layer-up': 'Calque vers le haut',
     'shortcutAction.layer-down': 'Calque vers le bas',
+    'shortcutAction.inner-layer-up': 'Calque interne vers le haut',
+    'shortcutAction.inner-layer-down': 'Calque interne vers le bas',
     'shortcutAction.edit-confirm': 'Valider',
     'shortcutAction.selection-transform-cancel': 'Annuler la transformation',
     'shortcutAction.transform-flip-horizontal':
@@ -15826,6 +15836,7 @@ enum AppStrings {
     'innerLayerDelete': 'Supprimer le calque interne',
     'innerLayerMergeDown': 'Fusionner avec le calque interne inférieur',
     'innerLayerIntoFolder': 'Mettre dans un dossier',
+    'innerFolderAdd': 'Ajouter un dossier',
     'innerFolderDissolve': 'Dissoudre le dossier',
     'innerLayerPresetsTitle': 'Préréglages de calques internes',
     'innerLayerPresetAdd': 'Ajouter un préréglage des calques du cellulo actuel',
@@ -16936,6 +16947,8 @@ enum AppStrings {
     'shortcutAction.selection-deselect': '取消选择',
     'shortcutAction.layer-up': '图层上移',
     'shortcutAction.layer-down': '图层下移',
+    'shortcutAction.inner-layer-up': '上一个内部图层',
+    'shortcutAction.inner-layer-down': '下一个内部图层',
     'shortcutAction.edit-confirm': '确认',
     'shortcutAction.selection-transform-cancel': '取消变换',
     'shortcutAction.transform-flip-horizontal': '变换水平翻转',
@@ -19147,6 +19160,7 @@ enum AppStrings {
     'innerLayerDelete': '删除内部图层',
     'innerLayerMergeDown': '与下方内部图层合并',
     'innerLayerIntoFolder': '放入文件夹',
+    'innerFolderAdd': '添加文件夹',
     'innerFolderDissolve': '解散文件夹',
     'innerLayerPresetsTitle': '内部图层预设',
     'innerLayerPresetAdd': '用当前赛璐珞的图层添加预设',
@@ -20226,6 +20240,8 @@ enum AppStrings {
     'shortcutAction.selection-deselect': '取消選擇',
     'shortcutAction.layer-up': '圖層上移',
     'shortcutAction.layer-down': '圖層下移',
+    'shortcutAction.inner-layer-up': '上一個內部圖層',
+    'shortcutAction.inner-layer-down': '下一個內部圖層',
     'shortcutAction.edit-confirm': '確認',
     'shortcutAction.selection-transform-cancel': '取消變形',
     'shortcutAction.transform-flip-horizontal': '變形水平翻轉',
@@ -22425,6 +22441,7 @@ enum AppStrings {
     'innerLayerDelete': '刪除內部圖層',
     'innerLayerMergeDown': '與下方內部圖層合併',
     'innerLayerIntoFolder': '放入資料夾',
+    'innerFolderAdd': '新增資料夾',
     'innerFolderDissolve': '解散資料夾',
     'innerLayerPresetsTitle': '內部圖層預設集',
     'innerLayerPresetAdd': '以目前賽璐珞的圖層新增預設集',

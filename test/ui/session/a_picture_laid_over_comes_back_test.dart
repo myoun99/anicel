@@ -274,7 +274,7 @@ void main() {
           'one of its layers copied': (
             shows: shared,
             press: (cuts) => cuts.s.celLayers.duplicate(
-              (row: cuts.rowInTwo, cel: cuts.cel, at: const [0]),
+              [(row: cuts.rowInTwo, cel: cuts.cel, at: const [0])],
               nameOf: (_) => null,
             ),
           ),
@@ -389,7 +389,7 @@ void main() {
       expect(before.base, [10, others], reason: '⛔premise');
       expect(before.mirror, [20, drawn], reason: '⛔premise');
 
-      s.celLayers.delete((row: mirror, cel: mirrorCel, at: const [1]));
+      s.celLayers.delete([(row: mirror, cel: mirrorCel, at: const [1])]);
       expect(layersOf(mirror, mirrorCel), 1, reason: '⛔premise: deleted');
       s.selectLayer(base);
       s.updateFrameRangeSelectionDrag(

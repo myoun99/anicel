@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/layer.dart' show celsFirstShownIn;
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -11,6 +13,7 @@ import 'package:anicel/src/ui/panels/layers_panel.dart';
 import 'package:anicel/src/ui/panels/workspace_layout_store.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 
+import '../../helpers/a_session_of_painted_rows.dart' show drawingRow;
 import '../../helpers/named_finders.dart';
 import '../../helpers/panel_sill.dart';
 import '../../helpers/project_scratch_folder.dart';
@@ -151,7 +154,13 @@ void main() {
 
     final rows = rowsDown(tester, 'layers-layer-name-');
     expect(rows.length, greaterThan(2));
-    expect(rows, rowsDown(tester, 'timeline-layer-name-'));
+    // As many as it has room for, each cel's own lines among them, from
+    // where the one stood on is in sight.
+    final timeline = rowsDown(tester, 'timeline-layer-name-');
+    expect(
+      rows,
+      timeline.skip(timeline.indexOf(rows.first)).take(rows.length),
+    );
 
     final row = session.activeLayer!;
     expect(row.isVisible, isTrue);
@@ -161,6 +170,33 @@ void main() {
     await tester.tap(eye);
     await tester.pumpAndSettle();
     expect(session.layerById(row.id)!.isVisible, isFalse);
+  });
+
+  testWidgets('🚨Shift and a row\'s key stand on the layer inside the cel '
+      'over or under, with the row where it is (F-761)', (tester) async {
+    final session = await pumpTheApp(tester);
+    final row = drawingRow(session, const [4]);
+    session.selectFrameIndex(0);
+    final cel = celsFirstShownIn(session.layerById(row)!).first.cel;
+    session.celLayers.add(row, cel);
+    await tester.pumpAndSettle();
+    int stood() => session.standingCelLayers.numberIn(
+      session.layerById(row)!.frameById(cel)!,
+    );
+    Future<int> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(session.activeLayerId, row);
+      expect(session.playheadCursors.cutFrame.value, 0);
+      return stood();
+    }
+
+    final top = stood();
+    final under = await press(LogicalKeyboardKey.arrowDown);
+    expect(under, isNot(top));
+    expect(await press(LogicalKeyboardKey.arrowUp), top);
   });
 
   testWidgets('its views are in its ⋮, and a restart opens it in the ones '

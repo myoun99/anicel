@@ -1195,8 +1195,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     onOpenLayerColor: (anchorContext, rowId, ofThePair) =>
                         openLayerColorWindow(
                           anchorContext,
-                          _session,
-                          rowId,
+                          layerColorHandOnRow(_rowPresses, rowId),
                           ofThePair,
                         ),
                     // B5③ (ordered twice): the timeline rows' sheet toggle on

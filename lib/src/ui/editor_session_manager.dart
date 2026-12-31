@@ -1541,12 +1541,18 @@ class EditorSessionManager extends ChangeNotifier
   @override
   TimelineRowAddress get timelineStandingRow => standing.timelineStandingRow;
 
+  /// [Standing.standOnRow], by a hand — which waits for the pen to lift, as
+  /// the playhead does ([strokeInFlight]): a row stood on under it took the
+  /// canvas to another picture, and threw the stroke away.
   void standOnRow(
-    TimelineRowAddress row, {
+    SelectableRowAddress row, {
     WorkingPanel panel = WorkingPanel.timeline,
     int? frameIndex,
     int? globalFrameIndex,
   }) {
+    if (strokeInFlight) {
+      return;
+    }
     historyManager.places.leave();
     standing.standOnRow(
       row,
@@ -1557,11 +1563,14 @@ class EditorSessionManager extends ChangeNotifier
   }
 
   /// [Standing.walkToRow], leaving the place an undo walks to as
-  /// [standOnRow] does.
+  /// [standOnRow] does, and waiting for the pen as it does.
   void walkToRow(
     TimelineRowAddress row, {
     WorkingPanel panel = WorkingPanel.timeline,
   }) {
+    if (strokeInFlight) {
+      return;
+    }
     historyManager.places.leave();
     standing.walkToRow(row, panel: panel);
   }
@@ -1674,7 +1683,7 @@ class EditorSessionManager extends ChangeNotifier
   /// the notifier, the session plays the role every other collaborator
   /// names.
   @override
-  ValueNotifier<List<TimelineRowAddress>> get rowSelection =>
+  ValueNotifier<List<SelectableRowAddress>> get rowSelection =>
       rowSelectionVerbs.rowSelection;
 
   // ── the row selection: its own object, in its own file ──────────────
@@ -1766,7 +1775,7 @@ class EditorSessionManager extends ChangeNotifier
   );
   void clearLaneRangeSelection() => rangeSelections.clearLaneRangeSelection();
   bool standingInsideSelection(
-    TimelineRowAddress row, [
+    SelectableRowAddress row, [
     int? frameIndex,
     bool frameIsGlobal = false,
   ]) =>
@@ -3176,7 +3185,7 @@ class EditorSessionManager extends ChangeNotifier
   late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo);
 
   // What a hand does to the layers inside a cel.
-  late final CelLayerVerbs celLayers = CelLayerVerbs(project: this, changes: this, renderCaches: renderCaches, dragPreview: dragPreview);
+  late final CelLayerVerbs celLayers = CelLayerVerbs(project: this, changes: this, renderCaches: renderCaches, dragPreview: dragPreview, strokeInFlight: () => strokeInFlight);
 
   // The same layers in every cel a press reaches, from a preset.
   late final CelLayerPresetVerbs celLayerPresetVerbs = CelLayerPresetVerbs(project: this, selection: this, changes: this, controllers: activeCutControllers, renderCaches: renderCaches, instances: cellInstances, layers: celLayers);
@@ -4374,7 +4383,12 @@ class EditorSessionManager extends ChangeNotifier
             cutsAreThisPanels &&
             storyboardRows.storyboardSelectedCutIds.isNotEmpty,
         layers: () => rowsHoldWhatDeleteTakes,
-        cells: () => cells.canDeleteCellAtCurrentFrame,
+        // The layer panel's lines selected are what is meant, and the block
+        // under the playhead is not (F-765-Q1): one that can go nowhere — a
+        // cel keeps a layer — leaves nothing to press.
+        cells: () =>
+            rowSelectionVerbs.selectedCelNodes.isEmpty &&
+            cells.canDeleteCellAtCurrentFrame,
       );
 
   /// THE ROWS RUNG of the shared delete, asked by both panels' ladders:
@@ -4382,16 +4396,47 @@ class EditorSessionManager extends ChangeNotifier
   /// fx header row names ([effectsToDeleteOfRows], F-476).
   bool get rowsHoldWhatDeleteTakes =>
       layerVerbs.deletableSelectedLayerIds().isNotEmpty ||
-      effectsToDeleteOfRows().isNotEmpty;
+      effectsToDeleteOfRows().isNotEmpty ||
+      deletesCelNodes(celNodesToDelete);
+
+  /// The rows the shared delete takes whole, and all on them.
+  Set<LayerId> get _rowsTheDeleteTakes =>
+      layerVerbs.rowsADeleteTakes(layerVerbs.deletableSelectedLayerIds());
+
+  /// What the shared delete takes of the layer panel's lines selected: those
+  /// of rows that stay.
+  List<CelNodeHeld> get celNodesToDelete {
+    final going = _rowsTheDeleteTakes;
+    return [
+      for (final held in rowSelectionVerbs.selectedCelNodes)
+        if (!going.contains(held.row)) held,
+    ];
+  }
+
+  /// Whether [deleteCelNodes] of [held] would take anything.
+  bool deletesCelNodes(List<CelNodeHeld> held) {
+    final (:cels, :inside) = celNodesByKind(held);
+    return cells.canDeleteCels(cels) || celLayers.deletes(inside);
+  }
+
+  /// 🚨THE delete of the layer panel's lines, whichever door asks it: each
+  /// takes its own ([celNodesByKind]), in one step. ↩️A line's menu handed
+  /// all that was selected to the delete of its own kind, and a cel with one
+  /// layer selected went whole (F-759, 상담 2027-01-01).
+  void deleteCelNodes(List<CelNodeHeld> held) {
+    final (:cels, :inside) = celNodesByKind(held);
+    historyManager.runAsOneStep('Delete cels and inner layers', () {
+      celLayers.delete(inside);
+      cells.deleteCels(cels);
+    });
+  }
 
   /// The effects the shared delete takes of the selected ROWS besides their
   /// layers: what their fx header rows name on rows that stay (F-476,
   /// [LaneVerbs.effectsNamedBySelectedRows]) — a row that goes takes its
   /// chain with it, whatever takes the row ([LayerVerbs.rowsADeleteTakes]).
   List<({Layer row, List<EffectId> effects})> effectsToDeleteOfRows() {
-    final going = layerVerbs.rowsADeleteTakes(
-      layerVerbs.deletableSelectedLayerIds(),
-    );
+    final going = _rowsTheDeleteTakes;
     return [
       for (final named in laneVerbs.effectsNamedBySelectedRows)
         if (!going.contains(named.row.id)) named,
@@ -4406,10 +4451,15 @@ class EditorSessionManager extends ChangeNotifier
         cutVerbs.deleteActiveCut();
       case PillSubject.layers:
         final effects = effectsToDeleteOfRows();
+        final nodes = celNodesToDelete;
         historyManager.runAsOneStep('Delete rows', () {
+          deleteCelNodes(nodes);
           laneVerbs.removeEffectsNamedByRows(effects);
           layerVerbs.deleteSelectedLayers();
         });
+        if (nodes.isNotEmpty) {
+          rowSelectionVerbs.clearRowSelection();
+        }
       case PillSubject.cells:
         cells.deleteCellAtCurrentFrame();
       case PillSubject.nothing:

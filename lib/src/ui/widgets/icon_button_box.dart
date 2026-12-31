@@ -582,6 +582,23 @@ class FaceGround extends InheritedWidget {
         null => null,
       };
 
+  /// [line], a hairline made for the surface, as far off the ground
+  /// [context] stands on as it is off that — F-768 (유저 2027-01-01): the
+  /// blend's outline is seen on a row stood on or not. ↩️On the plate of the
+  /// row stood on, which is nearly its colour, it could not be told.
+  static Color lineIn(BuildContext context, Color line) {
+    final ground = of(context);
+    if (ground == null) return line;
+    final surface = AppColors.surface;
+    double on(double line, double ground, double surface) =>
+        (line + ground - surface).clamp(0.0, 1.0);
+    return line.withValues(
+      red: on(line.r, ground.r, surface.r),
+      green: on(line.g, ground.g, surface.g),
+      blue: on(line.b, ground.b, surface.b),
+    );
+  }
+
   @override
   bool updateShouldNotify(FaceGround oldWidget) => oldWidget.ground != ground;
 }

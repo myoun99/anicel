@@ -12,6 +12,7 @@ import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardWall;
 import '../../models/pill_subject.dart';
+import '../../models/timeline_row_address.dart' show CelNodeHeld;
 import '../../services/cut_frame_composite_plan.dart' show CutApart;
 import '../../services/editing/layer_merge_plan.dart';
 import '../dialogs/app_confirm_dialog.dart';

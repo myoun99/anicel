@@ -2,10 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../../models/layer_color.dart';
 import '../../models/layer_color_preset.dart';
 import '../../models/layer_color_settings.dart';
-import '../../models/layer_id.dart';
 import '../dialogs/layer_color_preset_window.dart';
 import '../editor_session_manager.dart';
 import '../session/session_row_button_presses.dart';
@@ -31,34 +29,38 @@ import 'toolbar_panel_context.dart';
 /// What it does is CLIP STUDIO's (the same day: 「판단 알아서 클튜기준으로
 /// 해줘」).
 class LayerColorRows {
-  const LayerColorRows({required this.session, required this.panel});
+  const LayerColorRows(this.session, this.hand);
+
+  /// On the row [panel]'s verbs press.
+  LayerColorRows.of(this.session, ToolbarPanelContext panel)
+    : hand = switch (panel.layerColorRow) {
+        final pressed? => layerColorHandOnRow(
+          SessionRowButtonPresses(session),
+          pressed,
+        ),
+        null => null,
+      };
 
   final EditorSessionManager session;
-  final ToolbarPanelContext panel;
 
-  SessionRowButtonPresses get _presses => SessionRowButtonPresses(session);
+  /// Null where nothing under the hand takes a colour.
+  final LayerColorHand? hand;
 
   /// The row. [context] is where a window it opens opens.
   PanelFlyoutItem row(BuildContext context) {
-    final pressed = panel.layerColorRow;
+    final hand = this.hand;
     return PanelFlyoutItem(
       keyValue: 'layer-color-button',
       label: editorActionLabel(EditorActionIds.layerColorToggle),
       shortcuts: const [EditorActionIds.layerColorToggle],
       icon: editorActionIcon(EditorActionIds.layerColorToggle),
-      checked:
-          pressed != null &&
-          session.layerColors.isLayerInItsColor(
-            session.rowSelectionVerbs.layerActedOn(pressed),
-          ),
-      enabled: pressed != null,
-      onSelected: () {
-        if (pressed != null) {
-          _presses.toggleColor(pressed);
-        }
-      },
+      checked: hand?.isOn ?? false,
+      enabled: hand != null,
+      // Dead by [enabled]: with nothing to press it were no split row, and
+      // its ▸ end were gone.
+      onSelected: hand?.toggle ?? () {},
       submenuBuilder: () => [
-        if (pressed != null) ..._ofTheRow(context, pressed),
+        if (hand != null) ..._ofTheRow(context, hand),
         PanelFlyoutItem(
           keyValue: 'layer-color-preset-manage',
           label: editorActionLabel(EditorActionIds.layerColorPresetsManage),
@@ -68,7 +70,7 @@ class LayerColorRows {
             showLayerColorPresetWindow(
               context,
               presets: session.layerColorPresets,
-              shown: pressed == null ? null : _presses.colorOf(pressed),
+              shown: hand?.color,
             ),
           ),
         ),
@@ -76,10 +78,10 @@ class LayerColorRows {
     );
   }
 
-  /// What the level holds for [pressed]'s row: its two colours and the pair
+  /// What the level holds for what [hand] is on: its two colours and the pair
   /// kept as the default, then the presets.
-  List<PanelFlyoutEntry> _ofTheRow(BuildContext context, LayerId pressed) {
-    final color = _presses.colorOf(pressed);
+  List<PanelFlyoutEntry> _ofTheRow(BuildContext context, LayerColorHand hand) {
+    final color = hand.color;
     final shown = color.copyWith(isOn: true);
     final kept = session.layerColorPresets.presets;
     return [
@@ -91,8 +93,7 @@ class LayerColorRows {
             LayerColorOf.main => _dots(main: color.main),
             LayerColorOf.sub => _dots(sub: color.sub),
           },
-          onSelected: () =>
-              openLayerColorWindow(context, session, pressed, ofThePair),
+          onSelected: () => openLayerColorWindow(context, hand, ofThePair),
         ),
       PanelFlyoutItem(
         keyValue: 'layer-color-keep-as-default',
@@ -105,7 +106,7 @@ class LayerColorRows {
         ),
       ),
       const PanelFlyoutDivider(),
-      for (final preset in kept) _presetRow(pressed, preset, color: color),
+      for (final preset in kept) _presetRow(hand, preset),
       if (kept.isNotEmpty) const PanelFlyoutDivider(),
     ];
   }
@@ -122,18 +123,14 @@ class LayerColorRows {
   /// two at once, one undo step. Current while the row shows in just those,
   /// as the export window's presets tell the one in force.
   PanelFlyoutItem _presetRow(
-    LayerId pressed,
-    LayerColorPreset preset, {
-    required LayerColor color,
-  }) => PanelFlyoutItem(
+    LayerColorHand hand,
+    LayerColorPreset preset,
+  ) => PanelFlyoutItem(
     keyValue: 'layer-color-preset-${preset.id}',
     label: preset.name,
     swatch: _dots(main: preset.color.main, sub: preset.color.sub),
-    selected: preset.color == color,
-    onSelected: () => _presses.pickColor(
-      pressed,
-      main: preset.color.main,
-      sub: preset.color.sub,
-    ),
+    selected: preset.color == hand.color,
+    onSelected: () =>
+        hand.pick(main: preset.color.main, sub: preset.color.sub),
   );
 }

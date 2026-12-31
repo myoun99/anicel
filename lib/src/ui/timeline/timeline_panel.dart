@@ -472,7 +472,7 @@ class TimelinePanel extends StatefulWidget {
   /// 🚨T1 — this used to be a `Set<LayerId>`, which cannot spell a lane row
   /// or an fx header. T5 made both selectable, so the loss ③ found inside the
   /// span would have reappeared here: selected, and not drawn.
-  final ValueListenable<List<TimelineRowAddress>>? rowSelection;
+  final ValueListenable<List<SelectableRowAddress>>? rowSelection;
 
   /// The run-edge [+]/[↻] handle hooks (UI-R8), both orientations; null
   /// hides the handles.

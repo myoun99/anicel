@@ -70,7 +70,7 @@ Set<TimelineRowAddress> _rows(List<String> ids) => {
   for (final id in ids) LayerRowAddress(LayerId(id)),
 };
 
-Set<TimelineRowAddress> _selected(EditorSessionManager session) =>
+Set<SelectableRowAddress> _selected(EditorSessionManager session) =>
     session.rowSelectionVerbs.rowSelection.value.toSet();
 
 Future<void> _press(

@@ -108,15 +108,26 @@ final class CelLayer extends CelLayerNode {
 }
 
 /// A folder of a cel's layers, the lowest first.
+///
+/// 🚨[self] IS WHICH FOLDER IT IS, as a layer's number says which layer: every
+/// edit of it, or of what it holds, hands it on, and one made or copied is
+/// another. No file has it and no two folders differ by it — a hand's hold on
+/// it lasts no longer than the run.
+/// ↩️It was told by the layers it held (F-759): the one layer of a folder
+/// carried into an empty one beside it made that one the first, and the next
+/// delete took a folder nobody had selected.
 final class CelFolder extends CelLayerNode {
   CelFolder({
     required Iterable<CelLayerNode> nodes,
     super.name,
     super.laying = laidPlain,
     this.collapsed = false,
-  }) : nodes = frozenList(nodes);
+    Object? self,
+  }) : nodes = frozenList(nodes),
+       self = self ?? Object();
 
   final List<CelLayerNode> nodes;
+  final Object self;
 
   /// Whether the layer panel shows it shut.
   final bool collapsed;

@@ -448,7 +448,7 @@ class TimelineBarMenus {
         enabled: serves && session.folders.canDetachRows,
         onSelected: session.folders.detachRows,
       ),
-      LayerColorRows(session: session, panel: panel).row(context),
+      LayerColorRows.of(session, panel).row(context),
       // R5 #5: IMPORT AUDIO left. The media pool is the one entrance —
       // it links an audio asset onto a frame block, which is the shape the
       // work actually has; this entry offered a second, thinner door.

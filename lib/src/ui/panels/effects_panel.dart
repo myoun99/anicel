@@ -179,7 +179,7 @@ class _EffectsPanelState extends State<EffectsPanel> {
 
   /// The part of the row selection an open graph's rows show, as the
   /// timeline reads its own ([selectionSeatedIn]): the bands hear the rest.
-  Set<TimelineRowAddress> _selectionShown() => selectionSeatedIn(
+  Set<LaneRowAddress> _selectionShown() => selectionSeatedIn(
     widget.session.rowSelection.value,
     widget.rail.laneGraphs,
   );
@@ -308,19 +308,19 @@ class _KeptWhileHeldState extends State<_KeptWhileHeld>
     with AutomaticKeepAliveClientMixin
     implements HeldRowPin {
   @override
-  TimelineRowAddress? held;
+  Object? held;
 
   @override
   bool get wantKeepAlive => held != null;
 
   @override
-  void take(TimelineRowAddress row) {
+  void take(Object row) {
     held = row;
     updateKeepAlive();
   }
 
   @override
-  void release(TimelineRowAddress row) {
+  void release(Object row) {
     held = null;
     if (mounted) {
       updateKeepAlive();

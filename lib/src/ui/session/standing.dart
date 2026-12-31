@@ -729,13 +729,22 @@ class Standing {
   /// ↩️It was a flag, `takesLayerActive`, and a flag could say only half of
   /// it: a LANE stood on in either panel went through one shared lane arm,
   /// which wrote both panels' rows at once. The panel says the whole of it.
+  ///
+  /// [pressed] is what the press landed on where that is no row to stand on —
+  /// a line of the layer panel, which stands on its layer's row: the
+  /// selection it may be inside is of lines (F-759).
   void standOnRow(
-    TimelineRowAddress row, {
+    SelectableRowAddress row, {
     WorkingPanel panel = WorkingPanel.timeline,
     int? frameIndex,
     int? globalFrameIndex,
   }) {
     final before = _selection.activeLayerId;
+    // A line of the layer panel stands on the row its cel is of.
+    final stood = switch (row) {
+      final TimelineRowAddress row => row,
+      CelNodeRowAddress(:final held) => LayerRowAddress(held.row),
+    };
     // 🚨T10. T4's law is untouched by this: the clearing still lives INSIDE
     // the verb rather than at its call sites — scattering it was T4's whole
     // bug. What changed is that the verb now asks a question first.
@@ -753,7 +762,11 @@ class Standing {
     // that carries no frame, and a null there would make the guard blind to
     // exactly the selection it exists to protect.
     if (globalFrameIndex != null
-        ? !_rangeSelections.standingInsideSelection(row, globalFrameIndex, true)
+        ? !_rangeSelections.standingInsideSelection(
+            row,
+            globalFrameIndex,
+            true,
+          )
         : !_rangeSelections.standingInsideSelection(
             row,
             frameIndex ?? _selection.currentFrameIndex,
@@ -766,8 +779,8 @@ class Standing {
     final seeks = frameIndex != null || globalFrameIndex != null;
     // The cel under the playhead is on the way where a frame is named.
     final onTheStoryboard = seeks
-        ? _project.standingCelLayers.passing(() => _standOnTheRow(row, panel))
-        : _standOnTheRow(row, panel);
+        ? _project.standingCelLayers.passing(() => _standOnTheRow(stood, panel))
+        : _standOnTheRow(stood, panel);
     _standOnTheFrame(
       frameIndex: frameIndex,
       globalFrameIndex: globalFrameIndex,
@@ -1102,7 +1115,7 @@ class Standing {
     WorkingPanel panel = WorkingPanel.timeline,
   }) {
     _rowSelectionVerbs.foldRowSelection(
-      vanished: vanished,
+      vanished: (row) => row is TimelineRowAddress && vanished(row),
       swallower: swallower,
     );
     if (panel == WorkingPanel.storyboard) {

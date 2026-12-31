@@ -267,14 +267,15 @@ class EditorActionDefinition {
 }
 
 /// The move that walks [arrow] on the timeline: its one-frame step when
-/// [fine] and the sheet has one that way, the block or row move otherwise —
-/// the extra finger on a row is still the row (F-28).
+/// [fine], along the frames, and the block or row move otherwise — the extra
+/// finger on a row is still the row (F-28), where Shift on its key goes
+/// inside its cel (F-761).
 String sheetMoveActionId(SheetArrow arrow, {required bool fine}) {
   String? moveOf({required bool step}) => editorActionDefinitions
       .where((definition) => definition.sheetMove == (arrow: arrow, fine: step))
       .firstOrNull
       ?.id;
-  return (fine ? moveOf(step: true) : null) ?? moveOf(step: false)!;
+  return moveOf(step: fine && arrow.horizontal)!;
 }
 
 /// The move on the sheet [actionId] is ([EditorActionDefinition.sheetMove]),
@@ -819,6 +820,8 @@ abstract final class EditorActionIds {
   static const selectionNudgeLeft = 'selection-nudge-left';
   static const selectionNudgeRight = 'selection-nudge-right';
   static const layerUp = 'layer-up';
+  static const innerLayerUp = 'inner-layer-up';
+  static const innerLayerDown = 'inner-layer-down';
   static const layerDown = 'layer-down';
   static const selectionTransformCancel = 'selection-transform-cancel';
   static const onionSkinToggle = 'onion-skin-toggle';
@@ -1133,6 +1136,29 @@ final List<EditorActionDefinition> editorActionDefinitions = [
       SingleActivator(LogicalKeyboardKey.keyS),
     ],
     sheetMove: (arrow: SheetArrow.down, fine: false),
+  ),
+  // 🗣️F-761 (유저 2027-01-01): Shift and a row key stand on the layer inside
+  // the cel over or under the one stood on — the arrows and W · S both:
+  // 「함께 넣어도되. 세트야」.
+  const EditorActionDefinition(
+    id: EditorActionIds.innerLayerUp,
+    label: 'Inner Layer Up',
+    shelf: ShortcutShelf.moves,
+    defaultActivators: [
+      SingleActivator(LogicalKeyboardKey.arrowUp, shift: true),
+      SingleActivator(LogicalKeyboardKey.keyW, shift: true),
+    ],
+    sheetMove: (arrow: SheetArrow.up, fine: true),
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.innerLayerDown,
+    label: 'Inner Layer Down',
+    shelf: ShortcutShelf.moves,
+    defaultActivators: [
+      SingleActivator(LogicalKeyboardKey.arrowDown, shift: true),
+      SingleActivator(LogicalKeyboardKey.keyS, shift: true),
+    ],
+    sheetMove: (arrow: SheetArrow.down, fine: true),
   ),
   // 🗣️I-15 (유저 2026-09-11): 「손바닥 툴을 만들지는 않음. 다만 단축키에
   // 이동? 추가하는건 추가하고, 기본값을 휠클릭이 아니라 스페이스바로

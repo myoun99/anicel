@@ -10,6 +10,8 @@ import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/timeline_row_address.dart'
+    show CelNodeHeld, CelNodeRowAddress;
 import '../../services/import/raster_cel_import.dart' show bakeCelSurface;
 import '../../services/project_lookup.dart' show requireLayerAnywhere;
 import '../timeline/timeline_cell_exposure_state.dart' show timelineOwnCelAt;
@@ -17,9 +19,9 @@ import '../timeline/timeline_drag_preview.dart';
 import 'render_caches.dart';
 import 'session_roles.dart';
 
-/// A cel's node a hand is on: its row, the cel, and where in the cel it
-/// stands.
-typedef CelNodeHeld = ({LayerId row, FrameId cel, CelNodePlace at});
+/// What a hand makes of a cel's layers, and the layer it is left on where it
+/// is handed on ([StandingCelLayers.hangingStepOf]).
+typedef CelLayersMade = ({CelLayers layers, int? stoodOn});
 
 /// What a merge down makes of a cel's layers: them with the one the two
 /// became, the [pair] whose picture together is its, and its number.
@@ -38,100 +40,123 @@ class CelLayerVerbs {
     required ChangeSink changes,
     required RenderCaches renderCaches,
     required ValueNotifier<TimelineDragPreview?> dragPreview,
+    required bool Function() strokeInFlight,
   }) : _project = project,
        _changes = changes,
        _renderCaches = renderCaches,
-       _dragPreview = dragPreview;
+       _dragPreview = dragPreview,
+       _strokeInFlight = strokeInFlight;
 
   final ProjectAccess _project;
   final ChangeSink _changes;
   final RenderCaches _renderCaches;
   final ValueNotifier<TimelineDragPreview?> _dragPreview;
+  final bool Function() _strokeInFlight;
 
   /// Stands on the layer [number] of [cel] and says so — a hand's door. One
   /// only picked ([StandingCelLayers.pick]) told nobody.
+  ///
+  /// Under the pen it stays where it is (`EditorSessionManager.standOnRow`):
+  /// F-761's key pressed in a stroke threw the stroke away.
   void standOn(FrameId cel, int number) {
+    if (_strokeInFlight()) {
+      return;
+    }
     _project.standingCelLayers.pick(cel, number);
     _changes.notifyChanged();
   }
 
   /// A new layer over the one stood on in [cel] of [row], stood on.
   void add(LayerId row, FrameId cel) {
-    final held = _celOf(row, cel);
-    if (held == null) {
-      return;
+    if (_celOf(row, cel) case final held?) {
+      final number = held.nextLayerNumber();
+      final layers = _withOverTheStood(held, CelLayer(number: number));
+      _write(
+        (row: row, cel: cel),
+        layers,
+        'Add inner layer',
+        stoodOn: number,
+      );
     }
-    final over = held.layers.placeOf(
-      _project.standingCelLayers.numberIn(held),
-    );
-    if (over == null) {
-      return;
-    }
-    final number = held.nextLayerNumber();
-    _write(
-      (row: row, cel: cel),
-      held.layers.withLayerOver(over, number: number),
-      'Add inner layer',
-      stoodOn: number,
-    );
   }
 
-  /// What [held] holds once more over it, pictures and all, its topmost
-  /// layer stood on. [nameOf] names the copy.
+  /// An empty folder over the layer stood on in [cel] of [row], laid by
+  /// [laying]; the hand stays on the layer — 🗣️F-765 (유저 2027-01-01): 「누른
+  /// 폴더는 아무것도 안하는게 기존 규칙에 맞지않나?」, none is stood on.
+  void addFolder(LayerId row, FrameId cel, {required CelLaying laying}) {
+    if (_celOf(row, cel) case final held?) {
+      _write(
+        (row: row, cel: cel),
+        _withOverTheStood(held, CelFolder(nodes: const [], laying: laying)),
+        'Add inner folder',
+      );
+    }
+  }
+
+  CelLayers _withOverTheStood(Frame cel, CelLayerNode made) =>
+      cel.layers.withOver(
+        cel.layers.placeOf(_project.standingCelLayers.numberIn(cel))!,
+        made,
+      );
+
+  /// What each of [helds] holds once more over it, pictures and all, and the
+  /// topmost copy in a cel stood on. [nameOf] names a copy.
   void duplicate(
-    CelNodeHeld held, {
+    Iterable<CelNodeHeld> helds, {
     required String? Function(CelLayerNode node) nameOf,
   }) {
-    final cel = _celOf(held.row, held.cel);
     final cut = _project.activeCutOrNull;
-    if (cel == null || cut == null || cel.layers.nodeAt(held.at) == null) {
+    if (cut == null) {
       return;
     }
-    final (:layers, :copyOf) = cel.layers.duplicated(
-      held.at,
-      numbered: cel.nextLayerNumber,
-      nameOf: nameOf,
-    );
-    for (final MapEntry(key: copy, value: from) in copyOf.entries) {
-      _renderCaches.brushFrameStore.copyCel(
-        _keyOf(cut, held, from),
-        _keyOf(cut, held, copy),
-        canvasSize: cut.canvasSize,
-      ).forGood();
-    }
-    _write(
-      (row: held.row, cel: held.cel),
-      layers,
-      'Duplicate inner layer',
-      stoodOn: copyOf.keys.lastOrNull,
-    );
+    _editEach(helds, 'Duplicate inner layer', (row, cel, taken) {
+      var layers = cel.layers;
+      int? top;
+      // From the top: a copy over one moves none that stands under it.
+      for (final place in taken.reversed) {
+        final twice = layers.duplicated(
+          place,
+          numbered: cel.nextLayerNumber,
+          nameOf: nameOf,
+        );
+        for (final MapEntry(key: copy, value: from) in twice.copyOf.entries) {
+          _renderCaches.brushFrameStore.copyCel(
+            _keyOf(cut, row, cel.id, from),
+            _keyOf(cut, row, cel.id, copy),
+            canvasSize: cut.canvasSize,
+          ).forGood();
+        }
+        top ??= twice.copyOf.keys.lastOrNull;
+        layers = twice.layers;
+      }
+      return (layers: layers, stoodOn: top);
+    });
   }
 
-  /// Whether what [held] holds can be taken out: the cel keeps a layer.
-  bool deletes(CelNodeHeld held) =>
-      _celOf(held.row, held.cel)?.layers.without(held.at) != null;
+  /// Whether any of what [helds] hold can be taken out: a cel keeps a layer.
+  bool deletes(Iterable<CelNodeHeld> helds) => _byCel(helds).any(
+    (of) => _celOf(of.row, of.cel)?.layers.without(of.taken) != null,
+  );
 
-  /// [held] taken out of its cel, and the one that stood under it stood on —
-  /// the lowest where none did. Its picture stays under its number for the
-  /// undo to find.
-  void delete(CelNodeHeld held) {
-    final cel = _celOf(held.row, held.cel);
-    final left = cel?.layers.without(held.at);
-    if (cel == null || left == null) {
-      return;
-    }
-    final stood = _project.standingCelLayers.numberIn(cel);
-    final before = [for (final layer in cel.layers.layers) layer.number];
-    final under = before
-        .take(before.indexOf(stood) + 1)
-        .where((number) => left.placeOf(number) != null);
-    _write(
-      (row: held.row, cel: held.cel),
-      left,
-      'Delete inner layer',
-      stoodOn: under.lastOrNull ?? left.layers.first.number,
-    );
-  }
+  /// What each of [helds] holds taken out of its cel, and the one that stood
+  /// under the one stood on stood on — the lowest where none did. A picture
+  /// stays under its number for the undo to find.
+  void delete(Iterable<CelNodeHeld> helds) =>
+      _editEach(helds, 'Delete inner layer', (row, cel, taken) {
+        final left = cel.layers.without(taken);
+        if (left == null) {
+          return (layers: cel.layers, stoodOn: null);
+        }
+        final stood = _project.standingCelLayers.numberIn(cel);
+        final before = [for (final layer in cel.layers.layers) layer.number];
+        final under = before
+            .take(before.indexOf(stood) + 1)
+            .where((number) => left.placeOf(number) != null);
+        return (
+          layers: left,
+          stoodOn: under.lastOrNull ?? left.layers.first.number,
+        );
+      });
 
   /// Whether [held] stands on something to be made one with.
   bool mergesDown(CelNodeHeld held) =>
@@ -162,7 +187,7 @@ class CelLayerVerbs {
     }
     bakeCelSurface(
       _renderCaches.brushFrameStore,
-      _keyOf(cut, held, merged.number),
+      _keyOf(cut, held.row, held.cel, merged.number),
       picture,
     );
     _write(
@@ -173,48 +198,77 @@ class CelLayerVerbs {
     );
   }
 
-  /// [held] standing at [to] instead, a place of the cel without it.
-  void move(CelNodeHeld held, CelNodePlace to) => _edit(
-    held,
+  /// What [helds], all of one cel, hold standing at [to] instead, a place of
+  /// the cel without them.
+  void move(Iterable<CelNodeHeld> helds, CelNodePlace to) => _editEach(
+    helds,
     'Move inner layer',
-    (layers) => layers.moved(held.at, to),
+    (_, cel, taken) => (layers: cel.layers.moved(taken, to), stoodOn: null),
   );
 
-  /// [held] laid as [laid] has it of how it is laid now: its eye, strength,
-  /// blend, clip or colour — the cel's own where [held] is at no place in
-  /// it.
-  void lay(CelNodeHeld held, CelLaying Function(CelLaying now) laid) {
+  /// [helds] laid as [laid] has it of how each is laid now: its eye,
+  /// strength, blend, clip or colour — the cel's own where one is at no
+  /// place in it.
+  void lay(
+    Iterable<CelNodeHeld> helds,
+    CelLaying Function(CelLaying now) laid,
+  ) {
     if (_dragPreview.value is LaneEditPreview) {
       _dragPreview.value = null;
     }
-    _edit(held, 'Lay inner layer', (layers) => _laidIn(layers, held, laid));
+    _project.historyManager.runAsOneStep('Lay inner layer', () {
+      for (final MapEntry(key: row, value: ofRow) in _byRow(helds).entries) {
+        writeRow(row, _laidIn(_rowOf(row), ofRow, laid), 'Lay inner layer');
+      }
+    });
+    _changes.notifyChanged();
   }
 
-  /// [held] shown laid as [lay] would leave it, nothing written: a bar the
-  /// hand is still on, let go by the [lay] its release makes.
-  void showLaid(CelNodeHeld held, CelLaying Function(CelLaying now) laid) {
-    final row = _rowOf(held.row);
-    final cel = row.frameById(held.cel);
-    if (cel != null) {
+  /// [helds] shown laid as [lay] would leave them, nothing written: a bar the
+  /// hand is still on, let go by the [lay] its release makes. A preview is of
+  /// one row — the first's.
+  void showLaid(
+    Iterable<CelNodeHeld> helds,
+    CelLaying Function(CelLaying now) laid,
+  ) {
+    if (_byRow(helds).entries.firstOrNull case final first?) {
       _dragPreview.value = LaneEditPreview.row(
-        row: rowWithLayersHung(row, {
-          held.cel: _laidIn(cel.layers, held, laid),
-        }),
+        row: rowWithLayersHung(
+          _rowOf(first.key),
+          _laidIn(_rowOf(first.key), first.value, laid),
+        ),
       );
     }
   }
 
-  static CelLayers _laidIn(
-    CelLayers layers,
-    CelNodeHeld held,
+  Map<LayerId, List<CelNodeHeld>> _byRow(Iterable<CelNodeHeld> helds) {
+    final byRow = <LayerId, List<CelNodeHeld>>{};
+    for (final held in _eachOnce(helds)) {
+      (byRow[held.row] ??= []).add(held);
+    }
+    return byRow;
+  }
+
+  /// The cels of [row] that [helds], all of it, are in, laid by [laid].
+  static Map<FrameId, CelLayers> _laidIn(
+    Layer row,
+    List<CelNodeHeld> helds,
     CelLaying Function(CelLaying now) laid,
-  ) => switch (held.at) {
-    [] => layers.laidBy(laid(layers.laying)),
-    final at => switch (layers.nodeAt(at)) {
-      final node? => layers.relaid(at, laid(node.laying)),
-      null => layers,
-    },
-  };
+  ) {
+    final made = <FrameId, CelLayers>{};
+    for (final (row: _, :cel, :at) in helds) {
+      final layers = made[cel] ?? row.frameById(cel)?.layers;
+      if (layers == null) {
+        continue;
+      }
+      made[cel] = switch ((at, layers.nodeAt(at))) {
+        ([], _) => layers.laidBy(laid(layers.laying)),
+        (_, final node?) => layers.relaid(at, laid(node.laying)),
+        (_, null) => layers,
+      };
+    }
+    return made;
+  }
 
   /// The folder [held] shut or open.
   void turn(CelNodeHeld held, {required bool collapsed}) => _edit(
@@ -223,22 +277,35 @@ class CelLayerVerbs {
     (layers) => layers.turned(held.at, collapsed: collapsed),
   );
 
-  /// [held] named [name], by its number where that is empty.
-  void rename(CelNodeHeld held, String name) {
+  /// [helds] named [name], by their numbers where that is empty.
+  void rename(Iterable<CelNodeHeld> helds, String name) {
     final trimmed = name.trim();
-    _edit(
-      held,
+    _editEach(
+      helds,
       'Rename inner layer',
-      (layers) => layers.renamed(held.at, trimmed.isEmpty ? null : trimmed),
+      (_, cel, _) => (
+        layers: helds
+            .where((held) => held.cel == cel.id && held.at.isNotEmpty)
+            .fold(
+              cel.layers,
+              (layers, held) =>
+                  layers.renamed(held.at, trimmed.isEmpty ? null : trimmed),
+            ),
+        stoodOn: null,
+      ),
     );
   }
 
-  /// [held] in a folder of its own.
-  void folder(CelNodeHeld held, {required CelLaying laying}) => _edit(
-    held,
-    'Put inner layer in a folder',
-    (layers) => layers.foldered(held.at, name: null, laying: laying),
-  );
+  /// What [helds] hold of a cel in one folder there.
+  void folder(Iterable<CelNodeHeld> helds, {required CelLaying laying}) =>
+      _editEach(
+        helds,
+        'Put inner layer in a folder',
+        (_, cel, taken) => (
+          layers: cel.layers.foldered(taken, name: null, laying: laying),
+          stoodOn: null,
+        ),
+      );
 
   /// The folder [held] gone, what it held in its place.
   void unfolder(CelNodeHeld held) => _edit(
@@ -262,10 +329,53 @@ class CelLayerVerbs {
     }
   }
 
+  /// [helds], each once: what two rows of the cut show of a cel they share is
+  /// one thing, and a second hand on it is on what the first made of it —
+  /// another layer, where one was taken out (F-759, 상담 2027-01-01).
+  List<CelNodeHeld> _eachOnce(Iterable<CelNodeHeld> helds) {
+    final rowOf = <FrameId, LayerId>{};
+    return {
+      for (final (:row, :cel, :at) in helds)
+        CelNodeRowAddress((row: rowOf[cel] ??= row, cel: cel, at: at)),
+    }.map((it) => it.held).toList();
+  }
+
+  /// Each cel [helds] are in, with what is held IN it as a hand takes it all
+  /// at once ([celPlacesTaken]): nothing of one held itself.
+  List<({LayerId row, FrameId cel, List<CelNodePlace> taken})> _byCel(
+    Iterable<CelNodeHeld> helds,
+  ) {
+    final byCel = <({LayerId row, FrameId cel}), List<CelNodePlace>>{};
+    for (final (:row, :cel, :at) in _eachOnce(helds)) {
+      if (at.isNotEmpty) {
+        (byCel[(row: row, cel: cel)] ??= []).add(at);
+      }
+    }
+    return [
+      for (final MapEntry(key: (:row, :cel), value: places) in byCel.entries)
+        (row: row, cel: cel, taken: celPlacesTaken(places)),
+    ];
+  }
+
+  /// Each cel [helds] are in as [edited] makes it, in one step.
+  void _editEach(
+    Iterable<CelNodeHeld> helds,
+    String description,
+    CelLayersMade Function(LayerId row, Frame cel, List<CelNodePlace> taken)
+    edited,
+  ) => _project.historyManager.runAsOneStep(description, () {
+    for (final (:row, :cel, :taken) in _byCel(helds)) {
+      if (_celOf(row, cel) case final held?) {
+        final (:layers, :stoodOn) = edited(row, held, taken);
+        _write((row: row, cel: cel), layers, description, stoodOn: stoodOn);
+      }
+    }
+  });
+
   Frame? _celOf(LayerId row, FrameId cel) => _rowOf(row).frameById(cel);
 
-  BrushFrameKey _keyOf(Cut cut, CelNodeHeld held, int number) => _project
-      .brushFrameKeyForCut(cut, held.row, PictureId.at(held.cel, number));
+  BrushFrameKey _keyOf(Cut cut, LayerId row, FrameId cel, int number) =>
+      _project.brushFrameKeyForCut(cut, row, PictureId.at(cel, number));
 
   Layer _rowOf(LayerId row) =>
       requireLayerAnywhere(_project.repository.requireProject(), row);
@@ -316,8 +426,8 @@ class CelLayerVerbs {
 
   /// [row]'s cels holding what [layers] gives each, one undo step of them
   /// all — whether anything changed — and the hand where [handedOn] leaves
-  /// it in them ([StandingCelLayers.hangingStepOf]). Nobody is told: a caller that
-  /// writes several rows says so once.
+  /// it in them ([StandingCelLayers.hangingStepOf]). Nobody is told: a caller
+  /// that writes several rows says so once.
   bool writeRow(
     LayerId row,
     Map<FrameId, CelLayers> layers,

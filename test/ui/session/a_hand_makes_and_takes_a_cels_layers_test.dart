@@ -1,7 +1,10 @@
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/timeline_row_address.dart'
+    show CelNodeHeld, CelNodeRowAddress;
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:collection/collection.dart' show IterableIntegerExtension;
@@ -9,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_session_of_painted_rows.dart' show drawingRow, redOf;
+import '../../helpers/pill_row_clipboard.dart' show linkDuplicateActiveRow;
 import '../../helpers/two_linked_cuts.dart';
 
 /// Card a-cel-holds-layers-of-its-own (2026-12-31): which layer of a cel the
@@ -49,7 +53,7 @@ void main() {
       aCelOfManyColours(session.activeCutOrNull!.canvasSize, 1),
     );
     session.celLayers.duplicate(
-      (row: row, cel: cel, at: const [0]),
+      [(row: row, cel: cel, at: const [0])],
       nameOf: (node) => node.name,
     );
     final copy = held().layers.layers.last.number;
@@ -71,7 +75,7 @@ void main() {
     final s = cuts.s;
     s.selectCut(cuts.two);
     s.celLayers.duplicate(
-      (row: cuts.rowInTwo, cel: cuts.cel, at: const [0]),
+      [(row: cuts.rowInTwo, cel: cuts.cel, at: const [0])],
       nameOf: (_) => null,
     );
     s.undo();
@@ -143,7 +147,7 @@ void main() {
       (row: row, cel: const FrameId('picture 2'), at: const [0]),
     );
     expect(elsewhere()?.cel, const FrameId('picture 0'));
-    verbs.duplicate(under()!, nameOf: (node) => node.name);
+    verbs.duplicate([under()!], nameOf: (node) => node.name);
     expect(
       session
           .layerById(row)!
@@ -163,14 +167,14 @@ void main() {
     (
       'one taken out',
       2,
-      () => session.celLayers.delete((row: row, cel: cel, at: const [1])),
+      () => session.celLayers.delete([(row: row, cel: cel, at: const [1])]),
       1,
     ),
     (
       'a copy',
       1,
       () => session.celLayers.duplicate(
-        (row: row, cel: cel, at: const [0]),
+        [(row: row, cel: cel, at: const [0])],
         nameOf: (node) => node.name,
       ),
       null,
@@ -191,11 +195,9 @@ void main() {
     (
       'a name',
       1,
-      () => session.celLayers.rename((
-        row: row,
-        cel: cel,
-        at: const [1],
-      ), 'lines'),
+      () => session.celLayers.rename([
+        (row: row, cel: cel, at: const [1]),
+      ], 'lines'),
       1,
     ),
   ]) {
@@ -232,6 +234,47 @@ void main() {
     });
   }
 
+  // Several at once are one step, and answer as one does.
+  for (final (said, edit) in <(String, void Function(List<CelNodeHeld>))>[
+    ('taken out', (held) => session.celLayers.delete(held)),
+    (
+      'copied',
+      (held) => session.celLayers.duplicate(held, nameOf: (_) => null),
+    ),
+  ]) {
+    test('🎯several $said in two cels, undone, stand the hand where it stood '
+        'right before it in each', () {
+      final other = session.layerById(row)!.frames.last.id;
+      expect(other, isNot(cel), reason: 'premise');
+      for (final it in [cel, other]) {
+        session.celLayers
+          ..add(row, it)
+          ..add(row, it)
+          ..standOn(it, 2);
+      }
+      List<int> stood() => [
+        for (final it in [cel, other])
+          session.standingCelLayers.numberIn(
+            session.layerById(row)!.frameById(it)!,
+          ),
+      ];
+      final steps = session.historyManager.undoCount;
+      edit([
+        for (final it in [cel, other])
+          for (final at in const [1, 2]) (row: row, cel: it, at: [at]),
+      ]);
+      final after = stood();
+      expect(after, isNot([2, 2]), reason: 'premise: the hand was handed on');
+      expect(session.historyManager.undoCount, steps + 1);
+
+      session.celLayers.standOn(cel, 1);
+      session.undo();
+      expect(stood(), [2, 2]);
+      session.redo();
+      expect(stood(), after);
+    });
+  }
+
   test('the canvas hears where an undo stands the hand', () {
     session.celLayers.add(row, cel);
     session.celLayers.standOn(cel, 1);
@@ -246,6 +289,122 @@ void main() {
     expect(turns, greaterThan(0));
   });
 
+  test('🚨a cel two rows of a cut share is edited once by a hand on both: '
+      'nothing goes but what is selected, and nothing comes twice', () {
+    session.celLayers
+      ..add(row, cel)
+      ..add(row, cel);
+    session.selectLayer(row);
+    final before = {for (final it in session.requireActiveCut.layers) it.id};
+    linkDuplicateActiveRow(session);
+    final twin = session.requireActiveCut.layers
+        .where((it) => !before.contains(it.id))
+        .single
+        .id;
+    expect(
+      session.layerById(twin)!.frameById(cel),
+      isNotNull,
+      reason: 'premise: one cel',
+    );
+    List<int> numbers() => [
+      for (final layer in held().layers.layers) layer.number,
+    ];
+    final lowest = [
+      for (final of in [row, twin]) (row: of, cel: cel, at: const [0]),
+    ];
+    final was = numbers();
+    expect(was, hasLength(3), reason: 'premise');
+
+    session.celLayers.delete(lowest);
+    expect(numbers(), was.sublist(1));
+    session.undo();
+
+    session.celLayers.duplicate(lowest, nameOf: (_) => null);
+    expect(numbers(), hasLength(4));
+    session.undo();
+
+    // One cel held on the one row and another on the other: each write reads
+    // the row as the one before left it, and both rows hold both.
+    final other = session.layerById(row)!.frames.last.id;
+    expect(other, isNot(cel), reason: 'premise');
+    session.celLayers.add(row, other);
+    List<int> held2(LayerId of, FrameId it) => [
+      for (final layer
+          in session.layerById(of)!.frameById(it)!.layers.layers)
+        layer.number,
+    ];
+    final others = held2(row, other);
+    final both = [
+      (row: row, cel: cel, at: const [0]),
+      (row: twin, cel: other, at: const [0]),
+    ];
+    session.celLayers.lay(both, (now) => now.withEye(isVisible: false));
+    for (final of in [row, twin]) {
+      for (final it in [cel, other]) {
+        expect(
+          session.layerById(of)!.frameById(it)!.layers.layers.first.laying
+              .isVisible,
+          isFalse,
+        );
+      }
+    }
+    session.celLayers.delete(both);
+    for (final of in [row, twin]) {
+      expect(held2(of, cel), was.sublist(1));
+      expect(held2(of, other), others.sublist(1));
+    }
+  });
+
+  test('🚨a cel taken off a row with a layer in it selected too keeps the '
+      'layer wherever the cel still is', () {
+    session.celLayers.add(row, cel);
+    session.selectLayer(row);
+    final before = {for (final it in session.requireActiveCut.layers) it.id};
+    linkDuplicateActiveRow(session);
+    final twin = session.requireActiveCut.layers
+        .where((it) => !before.contains(it.id))
+        .single
+        .id;
+    session.deleteCelNodes([
+      (row: row, cel: cel, at: const []),
+      (row: row, cel: cel, at: const [0]),
+    ]);
+    bool shows(LayerId of) => session
+        .layerById(of)!
+        .timeline
+        .values
+        .any((it) => it.frameId == cel);
+    expect((shows(row), shows(twin)), (false, true), reason: 'premise');
+    expect(session.layerById(twin)!.frameById(cel)!.layers.layers, hasLength(2));
+  });
+
+  test('🚨what was selected of a cel taken off its row is let go, though a '
+      'linked row still shows the cel: a second delete takes nothing there', () {
+    session.celLayers.add(row, cel);
+    session.selectLayer(row);
+    final before = {for (final it in session.requireActiveCut.layers) it.id};
+    linkDuplicateActiveRow(session);
+    final twin = session.requireActiveCut.layers
+        .singleWhere((it) => !before.contains(it.id))
+        .id;
+    final verbs = session.rowSelectionVerbs;
+    verbs.rowSelection.value = [
+      for (final at in const [
+        <int>[],
+        [0],
+      ])
+        CelNodeRowAddress((row: row, cel: cel, at: at)),
+    ];
+    session.deleteCelNodes(verbs.selectedCelNodes);
+    expect(verbs.selectedCelNodes, isEmpty);
+    expect(
+      session.layerById(twin)!.frameById(cel)!.layers.layers,
+      hasLength(2),
+    );
+    session.undo();
+    expect(verbs.selectedCelNodes, isEmpty);
+  });
+
   test('one taken out hands the hand on to the one right under it, and to '
       'the lowest where none was', () {
     session.celLayers
@@ -253,11 +412,19 @@ void main() {
       ..add(row, cel);
     expect(session.standingCelLayers.numberIn(held()), 3);
 
-    session.celLayers.delete((row: row, cel: cel, at: const [2]));
+    session.celLayers.delete([(row: row, cel: cel, at: const [2])]);
     expect(session.standingCelLayers.numberIn(held()), 2);
+    session.undo();
+
+    // The one under it, and not the topmost.
+    session.celLayers.standOn(cel, 2);
+    session.celLayers.delete([(row: row, cel: cel, at: const [1])]);
+    expect(session.standingCelLayers.numberIn(held()), 1);
+    session.undo();
+    session.celLayers.delete([(row: row, cel: cel, at: const [2])]);
 
     session.celLayers.standOn(cel, 1);
-    session.celLayers.delete((row: row, cel: cel, at: const [0]));
+    session.celLayers.delete([(row: row, cel: cel, at: const [0])]);
     expect(session.standingCelLayers.numberIn(held()), 2);
   });
 

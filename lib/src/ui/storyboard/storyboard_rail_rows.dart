@@ -2502,7 +2502,7 @@ class _StoryboardRailRows {
   /// table the rail is drawn from (F-322: 「타임라인이랑 완벽통일」).
   /// ↩️This rail drew none, so a span it selected could not be seen.
   Widget rowSelectionBands(
-    ValueListenable<List<TimelineRowAddress>> selection,
+    ValueListenable<List<SelectableRowAddress>> selection,
   ) {
     final table = _railTable();
     return TimelineRowSelectionBands(
@@ -3297,7 +3297,7 @@ class _StoryboardRailRows {
   /// Every lane of every track's table ([_trackGroupSlots]) seated for the
   /// row selection [selected] ([seatLaneGraphs]) and laid along a view as
   /// long as the rail's ([timelineRowEdgesOf]).
-  _LaneSeating _laneSeatingFor(List<TimelineRowAddress> selected) {
+  _LaneSeating _laneSeatingFor(List<SelectableRowAddress> selected) {
     final lanes = [
       for (final track in _in.project.tracks)
         for (final slot in _trackGroupSlots(track))
@@ -3339,7 +3339,7 @@ class _StoryboardRailRows {
   /// [selected] ([_pickedRows]).
   TimelineGraphSeat? _seatIn(
     _SeatedLane lane,
-    List<TimelineRowAddress> selected,
+    List<SelectableRowAddress> selected,
   ) => _pickedRows(selected)[lane.index].graph;
 
   /// [_laneSeating]'s rows with the row selection [selected] told to their
@@ -3347,7 +3347,7 @@ class _StoryboardRailRows {
   /// draws the selection on a listener of its own and a span grows per
   /// pointer move, so what reads the picked lanes reads them here, once a
   /// selection for every lane that asks.
-  List<TimelineDisplayRow> _pickedRows(List<TimelineRowAddress> selected) {
+  List<TimelineDisplayRow> _pickedRows(List<SelectableRowAddress> selected) {
     final lanes = _laneSeating.lanes;
     if (_picked case (:final of, :final by, :final rows)
         when identical(of, lanes) && identical(by, selected)) {
@@ -3366,7 +3366,7 @@ class _StoryboardRailRows {
   /// own list — and the selection it told them.
   ({
     List<TimelineDisplayRow> of,
-    List<TimelineRowAddress> by,
+    List<SelectableRowAddress> by,
     List<TimelineDisplayRow> rows,
   })?
   _picked;
@@ -3571,7 +3571,7 @@ class _StoryboardRailRows {
       return laid(seating.rows);
     }
     return [
-      ValueListenableBuilder<List<TimelineRowAddress>>(
+      ValueListenableBuilder<List<SelectableRowAddress>>(
         valueListenable: selection,
         builder: (context, selected, _) => Column(
           mainAxisSize: MainAxisSize.min,

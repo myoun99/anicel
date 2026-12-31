@@ -61,8 +61,8 @@ String? lanePinOf(Layer layer, PropertyLaneRow? lane) =>
 /// scrollbars painted again, and the dock drawn live instead of from its
 /// image, 8ms of raster a frame. The bands hear the selection themselves
 /// ([TimelineRowSelectionBands]); the rows are built from this slice alone.
-Set<TimelineRowAddress> selectionSeatedIn(
-  Iterable<TimelineRowAddress> selection,
+Set<LaneRowAddress> selectionSeatedIn(
+  Iterable<SelectableRowAddress> selection,
   LaneGraphsView graphs,
 ) => {
   for (final row in selection)
@@ -90,7 +90,7 @@ Set<TimelineRowAddress> selectionSeatedIn(
 List<TimelineDisplayRow> seatLaneGraphs(
   List<TimelineDisplayRow> rows,
   LaneGraphsView graphs, {
-  required Set<TimelineRowAddress> selection,
+  required Set<SelectableRowAddress> selection,
 }) {
   final open = graphs.open;
   if (open.isEmpty) {
@@ -158,7 +158,7 @@ Iterable<TimelineDisplayRow> _underPart(
 /// for those under it ([TimelineGraphSeat.picked]).
 Iterable<TimelineDisplayRow> _pickedOf(
   List<TimelineDisplayRow> group,
-  Set<TimelineRowAddress> selected,
+  Set<LaneRowAddress> selected,
 ) {
   final picked = {
     for (final row in group)

@@ -167,9 +167,9 @@ void main() {
 
     /// The row as the list would hold it now.
     PanelFlyoutItem listed(WidgetTester tester, EditorSessionManager s) =>
-        LayerColorRows(
-          session: s,
-          panel: TimelineToolbarPanelContext(s),
+        LayerColorRows.of(
+          s,
+          TimelineToolbarPanelContext(s),
         ).row(tester.element(find.byType(TimelineTabHost)));
 
     Future<void> pick(WidgetTester tester, String key) async {

@@ -359,9 +359,8 @@ class LayerRowDrag {
     }
     final carried = <LayerId>{
       for (final row in _rowSelectionVerbs.rowSelection.value)
-        if (row.owningLayerId case final rowId?)
-          if (row is LayerRowAddress)
-            if (_seatRowIn(cut, rowId) case final layer?) layer.id,
+        if (row is LayerRowAddress)
+          if (_seatRowIn(cut, row.layerId) case final layer?) layer.id,
     };
     return carried.contains(movingId) ? carried : const {};
   }

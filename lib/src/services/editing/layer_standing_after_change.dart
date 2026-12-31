@@ -1,3 +1,4 @@
+import '../../models/cel_layers_edited.dart';
 import '../../models/conte_group.dart'
     show conteGroupOf, conteHeadFamilyAt, conteRowAtSeat;
 import '../../models/cut.dart';
@@ -7,6 +8,7 @@ import '../../models/project.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart';
 import '../../models/track_id.dart';
+import '../project_lookup.dart' show layerAnywhereOrNull;
 
 /// Which layer stands after [deletedLayerId] leaves [beforeLayers]: the row
 /// that takes the deleted one's index, the row above it when it was the
@@ -111,6 +113,32 @@ TimelineRowAddress? conteRowAfterChange(
     }
   }
   return null;
+}
+
+/// A line of the layer panel ([CelNodeRowAddress]) once [before] became
+/// [after]: where what it names stands now ([CelLayersEdited.placeSince]),
+/// null once its row, its cel or it is gone.
+CelNodeRowAddress? celNodeAfterChange(
+  CelNodeRowAddress node, {
+  required Project before,
+  required Project after,
+}) {
+  final (:row, :cel, :at) = node.held;
+  final rowBefore = layerAnywhereOrNull(before, row);
+  final rowAfter = layerAnywhereOrNull(after, row);
+  bool showsIt(Layer? row) =>
+      row?.timeline.values.any((block) => block.frameId == cel) ?? false;
+  if (showsIt(rowBefore) && !showsIt(rowAfter)) {
+    // 🚨A row linked with it still has the cel among its drawings, and shows
+    // it: what stays selected there no line shows, and a delete would take.
+    return null;
+  }
+  final was = rowBefore?.frameById(cel)?.layers;
+  final now = rowAfter?.frameById(cel)?.layers;
+  final place = was == null || now == null ? null : now.placeSince(was, at);
+  return place == null
+      ? null
+      : CelNodeRowAddress((row: row, cel: cel, at: place));
 }
 
 /// Where a stand on [row] goes once its rows are all gone

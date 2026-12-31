@@ -196,6 +196,10 @@ class SessionRowButtonPresses {
       _row(session.rowSelectionVerbs.layerActedOn(pressed))?.layerColor ??
       LayerColorSettings.settings.value.first;
 
+  /// Whether [pressed]'s row shows in it.
+  bool showsInItsColor(LayerId pressed) => session.layerColors
+      .isLayerInItsColor(session.rowSelectionVerbs.layerActedOn(pressed));
+
   /// The one colour the rows show in, on or off.
   void toggleColor(LayerId pressed) =>
       session.rowSelectionVerbs.pressAcross(

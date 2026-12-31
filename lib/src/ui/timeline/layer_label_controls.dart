@@ -544,7 +544,9 @@ class LayerBlendModeChip extends StatelessWidget {
   final String optionKeyPrefix;
 
   final LayerBlendMode blendMode;
-  final ValueChanged<LayerBlendMode> onBlendModeSelected;
+
+  /// Null where there is nothing to lay: the chip stands dead.
+  final ValueChanged<LayerBlendMode>? onBlendModeSelected;
 
   /// GROUP rows get [LayerBlendMode.passThrough] in the list; a drawing
   /// layer has no members to pass through, so it never sees the option.
@@ -622,7 +624,9 @@ class RailChoiceChip<T extends Enum> extends StatelessWidget {
 
   /// Whether [value] wears the accent: it is not the plain choice.
   final bool marked;
-  final ValueChanged<T> onPicked;
+
+  /// Null for a dead chip: it opens nothing.
+  final ValueChanged<T>? onPicked;
 
   /// The RAIL's direction. Vertical is the x-sheet's stood-up column: the
   /// slot spends its extent as HEIGHT and the word reads down the button.
@@ -634,6 +638,7 @@ class RailChoiceChip<T extends Enum> extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final vertical = axis == Axis.vertical;
+    final onPicked = this.onPicked;
     // The chip's word grows with the OS text size, and the box around it
     // grows by as much (text-scale-rail-rows: the bars' law — a box drawn
     // around one line at 1× grows as that line grows; 0 at 1×). Measured:
@@ -660,15 +665,20 @@ class RailChoiceChip<T extends Enum> extends StatelessWidget {
         child: RailFlyoutTrigger(
           name: name,
           tooltip: tooltip,
-          shape: PanelFlyoutChip.faceOf(),
-          entriesBuilder: () => options().asFlyoutChoices(
-            current: value,
-            keyPrefix: optionKeyPrefix,
-            labelOf: labelOf,
-            onPicked: onPicked,
-          ),
+          shape: PanelFlyoutChip.faceOf(context, enabled: onPicked != null),
+          enabled: onPicked != null,
+          entriesBuilder: () => [
+            if (onPicked != null)
+              ...options().asFlyoutChoices(
+                current: value,
+                keyPrefix: optionKeyPrefix,
+                labelOf: labelOf,
+                onPicked: onPicked,
+              ),
+          ],
           child: PanelFlyoutChip(
             axis: axis,
+            enabled: onPicked != null,
             label: labelOf(value),
             expand: true,
             fontSize: _blendFontSize,
@@ -842,7 +852,9 @@ class LayerVisibilityToggleButton extends StatelessWidget {
   final String name;
 
   final bool isVisible;
-  final VoidCallback onToggle;
+
+  /// Null where there is nothing to hide: the eye stands dead.
+  final VoidCallback? onToggle;
   final double size;
 
   /// The x-sheet's column header runs a hair smaller than the rails.

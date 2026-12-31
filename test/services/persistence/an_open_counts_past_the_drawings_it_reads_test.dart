@@ -5,6 +5,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/core/run_count.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -80,7 +81,7 @@ void main() {
       final row = cut.layers.firstWhere((layer) => layer.frames.isNotEmpty);
       final held = row.frames.first;
       final layered = held.copyWith(
-        layers: held.layers.withLayerOver([0], number: 9),
+        layers: held.layers.withOver([0], const CelLayer(number: 9)),
       );
       await const AnicelFileService().save(
         project: project.copyWith(

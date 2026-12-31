@@ -80,7 +80,8 @@ List<T> resolveSelectionSpanOverAddresses<T>({
   final headIndex = (anchorIndex + rowDelta).clamp(0, rows.length - 1);
   final low = anchorIndex < headIndex ? anchorIndex : headIndex;
   final high = anchorIndex < headIndex ? headIndex : anchorIndex;
-  return rows.sublist(low, high + 1);
+  // A row of two lines is in the span once.
+  return {...rows.sublist(low, high + 1)}.toList();
 }
 
 /// A sweep that runs FROM a row other than the one pressed: a Shift

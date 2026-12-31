@@ -96,6 +96,7 @@ import 'timeline/rail_eyes.dart'
         railEyesOf,
         railSidesShownOf;
 import 'timeline/rail_column_swipe.dart';
+import 'timeline/rail_row_presses.dart';
 import 'timeline/rail_stand.dart';
 import 'timeline/layer_rail_window.dart';
 import 'timeline/frame_ruler_view.dart';
@@ -204,7 +205,7 @@ import 'timeline/timeline_cel_content_source.dart';
 import 'timeline/timeline_current_row.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart';
 import 'input/arena_tap_hold.dart';
-import 'input/control_press_claim.dart' show PressFire, PressFireScope;
+import 'input/held_press.dart' show HeldPress;
 import 'input/held_press.dart';
 import 'input/hit_gate.dart';
 import 'input/panel_pan.dart';
@@ -287,7 +288,12 @@ import '../models/storyboard_coverage.dart' show storyboardDivisionKeys;
 import '../models/timeline_frame_range.dart'
     show TimelineFrameRangeSelection, TimelineLaneSelection, standingUnitOnRow;
 import '../models/timeline_row_address.dart'
-    show LaneRowAddress, LayerRowAddress, TimelineRowAddress, TrackRowAddress;
+    show
+        LaneRowAddress,
+        LayerRowAddress,
+        SelectableRowAddress,
+        TimelineRowAddress,
+        TrackRowAddress;
 import '../models/track_frame_range.dart';
 import 'media/media_asset_drop_target.dart';
 import '../models/timeline_empty_gaps.dart' show emptyGapsBetween;
@@ -798,7 +804,7 @@ typedef ConteCelContent = ({
 typedef StoryboardRailInputs = ({
   Project project,
   TimelineRowAddress? sparedRow,
-  ValueListenable<List<TimelineRowAddress>>? rowSelection,
+  ValueListenable<List<SelectableRowAddress>>? rowSelection,
   Set<LayerId> expandedLaneLayerIds,
   Set<String> expandedLaneGroupKeys,
   LaneGraphsView laneGraphs,
@@ -1543,7 +1549,7 @@ class StoryboardPanel extends StatefulWidget {
   /// ([TimelineRowSelectionBands]). A listenable rather than a value: the
   /// selection grows per pointer move inside a gesture, and only the band
   /// has to hear it.
-  final ValueListenable<List<TimelineRowAddress>>? rowSelection;
+  final ValueListenable<List<SelectableRowAddress>>? rowSelection;
 
   /// Lane edit hooks for the S rows' Transform lanes — the lane verbs on
   /// the TRACK's S rows, handed [playheadFrame]'s global frames. Null =
@@ -3038,7 +3044,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   /// (A2) — heard by the bands, since a span grows per pointer move inside
   /// a gesture.
   Widget _railSelection(
-    ValueListenable<List<TimelineRowAddress>> selection,
+    ValueListenable<List<SelectableRowAddress>> selection,
   ) => Positioned(
     left: layerSectionLabelSlotWidth,
     top: 0,
@@ -3674,11 +3680,10 @@ class _StoryboardLabelShell extends StatelessWidget {
       onSettledTap: settled == null ? null : (_) => settled(),
       child: _surface(),
     );
-    // 🚨THE WHOLE ROW IS 「레이어 쪽」, as the timeline's row states it
-    // ([TimelineLayerControlsRow.build], 유저 확정 2026-08-30: 「레이어 쪽
-    // 버튼은 탭다운, 헤더쪽은 손떼면」). ↩️Only this rail's swipe columns were
-    // on the press, so its type button acted on the release while the twirl
-    // and the fx switch beside it acted on the press (I-89 ①).
+    // Pressed as every rail's row is ([railRowPresses]). ↩️Only this rail's
+    // swipe columns were on the press, so its type button acted on the
+    // release while the twirl and the fx switch beside it acted on the press
+    // (I-89 ①).
     //
     // 🚨On a layer of its own, in its own size, as the timeline's row stands
     // ([TimelineLayerControlsRow.build]): a stand lights or unlights the row,
@@ -3689,32 +3694,24 @@ class _StoryboardLabelShell extends StatelessWidget {
       width: StoryboardPanel.railWidthIn(context),
       height: height,
       child: TickLayer(
-        child: PressFireScope(
-          fireOn: PressFire.down,
-          child: _withPressMenu(strip),
+        child: railRowPresses(
+          onMenu: opensPressMenu ? _openPressMenu : null,
+          child: strip,
         ),
       ),
     );
   }
 
-  /// [strip], right-clicked or held, opening [address]'s press menu after
-  /// the label's own pick — the rail row's door (I-188).
-  Widget _withPressMenu(Widget strip) {
-    if (!opensPressMenu) {
-      return strip;
-    }
-    return PressMenuRegion(
-      onMenu: (menuContext, held) =>
-          PressMenuScope.maybeOf(menuContext)?.row(
-            menuContext,
-            held,
-            address,
-            pick: () => onTap?.call(),
-          ) ??
-          false,
-      child: strip,
-    );
-  }
+  /// [address]'s press menu, after the label's own pick — the rail row's
+  /// door (I-188).
+  bool _openPressMenu(BuildContext menuContext, HeldPress held) =>
+      PressMenuScope.maybeOf(menuContext)?.row(
+        menuContext,
+        held,
+        address,
+        pick: () => onTap?.call(),
+      ) ??
+      false;
 
   Widget _surface() {
     return ArenaTapHold(

@@ -59,6 +59,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_section_defaults.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/camera/camera_frame_overlay.dart';
@@ -1475,7 +1476,7 @@ Future<void> firstMovesShot(WidgetTester tester) async {
   await first.up();
   await settleReal(tester, 4);
   final selected = s.rowSelectionVerbs.rowSelection.value;
-  if (selected.length != 1 || selected.single.owningLayerId != carried) {
+  if (selected.length != 1 || selected.single != LayerRowAddress(carried)) {
     throw StateError('the first drag selected $selected, not $name\'s row');
   }
   if (order().toString() != before.toString()) {

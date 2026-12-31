@@ -1,6 +1,9 @@
 import '../../models/attached_layer_resolve.dart';
+import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/timeline_row_address.dart' show CelNodeHeld;
+import '../../services/media/media_preset_sync.dart' show blocksShowing;
 import '../storyboard_layer_policy.dart' show ConteWordsBlock;
 import 'active_cut_controllers.dart';
 import 'conte_words.dart';
@@ -288,6 +291,49 @@ class CellVerbs {
     _selection.clearStoryboardCutSelection();
     _changes.notifyChanged();
     return true;
+  }
+
+  /// Whether [deleteCels] of [cels] would take anything.
+  bool canDeleteCels(Iterable<CelNodeHeld> cels) {
+    final (:blocks, :pictures) = _ofCels(cels);
+    return blocks.isNotEmpty || pictures.isNotEmpty;
+  }
+
+  /// Deletes each of [cels] itself: every block that shows it, wherever its
+  /// row has one, in one step — 🗣️F-765-Q10 (유저 2027-01-01): 「셀박스가
+  /// 원본이고 타임라인에 있는 블록이 그 원본을 배치한것에 가까운 인상」. A
+  /// synced attach row's blocks are its base's, and lose the picture it hangs
+  /// on them, as a band's do (H101-Q1).
+  void deleteCels(Iterable<CelNodeHeld> cels) {
+    final (:blocks, :pictures) = _ofCels(cels);
+    _project.historyManager.runAsOneStep(_deleteStep, () {
+      _clipboard.emptyPictures(pictures, description: _deleteStep);
+      _controllers.timelineController.deleteBlocksForLayers(blocks);
+    });
+    _changes.notifyChanged();
+  }
+
+  ({Map<LayerId, List<int>> blocks, Map<LayerId, List<FrameId>> pictures})
+  _ofCels(Iterable<CelNodeHeld> cels) {
+    final blocks = <LayerId, List<int>>{};
+    final pictures = <LayerId, List<FrameId>>{};
+    for (final (row: id, :cel, at: _) in cels) {
+      final row = _project.rangeLayerById(id);
+      if (row == null) {
+        continue;
+      }
+      if (isSyncedAttachedLayer(row)) {
+        for (final MapEntry(key: row, value: shown)
+            in _clipboard.picturesADeleteEmptiesOf(row, cel).entries) {
+          (pictures[row] ??= []).addAll(shown);
+        }
+      } else {
+        for (final MapEntry(key: start) in blocksShowing(row, cel)) {
+          (blocks[id] ??= []).add(start);
+        }
+      }
+    }
+    return (blocks: blocks, pictures: pictures);
   }
 
   // --- 링크 독립 (I-45): the frame-axis rung --------------------------------

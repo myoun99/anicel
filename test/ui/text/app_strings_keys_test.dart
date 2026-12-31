@@ -1508,6 +1508,7 @@ void main() {
     'tlKindImage': (s) => s.tlKindImage,
     'tlKindAdjustment': (s) => s.tlKindAdjustment,
     'tlKindFolder': (s) => s.tlKindFolder,
+    'innerFolderAdd': (s) => s.innerFolderAdd,
     'innerLayerAdd': (s) => s.innerLayerAdd,
     'innerLayerDelete': (s) => s.innerLayerDelete,
     'innerLayerMergeDown': (s) => s.innerLayerMergeDown,

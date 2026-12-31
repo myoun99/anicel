@@ -8,7 +8,7 @@ import '../../models/timeline_selection_kind.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_projection_row.dart' show projectionRowInHand;
 import '../../services/editing/layer_standing_after_change.dart'
-    show conteRowAfterChange;
+    show celNodeAfterChange, conteRowAfterChange;
 import '../../services/history_manager.dart';
 import '../../services/project_lookup.dart' show layerAnywhereOrNull;
 import '../../services/project_repository.dart';
@@ -71,15 +71,20 @@ class RowSelection {
   /// Addresses, not layers, so every drawn row kind can be in it (뿌리 A):
   /// what a row IS never decides whether it can be selected, only what the
   /// edit then does to it.
-  final ValueNotifier<List<TimelineRowAddress>> rowSelection =
-      ValueNotifier<List<TimelineRowAddress>>(const []);
+  final ValueNotifier<List<SelectableRowAddress>> rowSelection =
+      ValueNotifier<List<SelectableRowAddress>>(const []);
 
   /// The sweep that grows [rowSelection] — the one the import window's
   /// file rows are swept by too (H91).
-  late final RowSpanSelection<TimelineRowAddress> _sweep =
-      RowSpanSelection<TimelineRowAddress>(rowSelection);
+  late final RowSpanSelection<SelectableRowAddress> _sweep =
+      RowSpanSelection<SelectableRowAddress>(rowSelection);
 
-  void dispose() => rowSelection.dispose();
+  bool _disposed = false;
+
+  void dispose() {
+    _disposed = true;
+    rowSelection.dispose();
+  }
 
   /// Whether [row] is selected — by its own address, or a lane by the layer
   /// every door acts on for it ([layerActedOn]): a storyboard projection
@@ -89,7 +94,7 @@ class RowSelection {
   /// layer, so a press standing there read as one outside the selection,
   /// and the stand that moved to the press let go of what the next drag
   /// was to move.
-  bool rowIsSelected(TimelineRowAddress row) {
+  bool rowIsSelected(SelectableRowAddress row) {
     final selection = rowSelection.value;
     if (selection.contains(row)) {
       return true;
@@ -99,7 +104,7 @@ class RowSelection {
   }
 
   /// [row], a lane, as its row in hand's lane ([layerActedOn]).
-  TimelineRowAddress _laneInHand(TimelineRowAddress row) => switch (row) {
+  SelectableRowAddress _laneInHand(SelectableRowAddress row) => switch (row) {
     LaneRowAddress(:final layerId, :final laneId) => LaneRowAddress(
       layerActedOn(layerId),
       laneId,
@@ -109,7 +114,7 @@ class RowSelection {
 
   /// A press that lands OUTSIDE the current selection starts a fresh one —
   /// the cells' rule, transposed (their range gesture's `isInSelection`).
-  void beginRowSelection(TimelineRowAddress anchor) {
+  void beginRowSelection(SelectableRowAddress anchor) {
     _rangeSelections.claimSelection(TimelineSelectionKind.rows);
     _sweep.begin(anchor);
   }
@@ -118,8 +123,8 @@ class RowSelection {
   /// row its rail stands on (🗣️I-182, [RowSpanSelection.beginFrom]) —
   /// inside the selection or out of it: the press selects, it never moves.
   void beginRowSelectionFrom(
-    TimelineRowAddress standing,
-    TimelineRowAddress pressed,
+    SelectableRowAddress standing,
+    SelectableRowAddress pressed,
   ) {
     _rangeSelections.claimSelection(TimelineSelectionKind.rows);
     _sweep.beginFrom(standing, pressed);
@@ -133,7 +138,7 @@ class RowSelection {
 
   /// [updateRowSelection] over a rail's rows by their addresses — the
   /// storyboard's, which are no one stack's display rows (F-322).
-  void updateRowSelectionOver(List<TimelineRowAddress> rows, int rowDelta) =>
+  void updateRowSelectionOver(List<SelectableRowAddress> rows, int rowDelta) =>
       _sweep.over(rows, rowDelta);
 
   void endRowSelection() => _sweep.end();
@@ -152,7 +157,18 @@ class RowSelection {
     final selection = rowSelection.value;
     final next = [
       for (final row in selection)
-        ?conteRowAfterChange(row, before: before, after: after),
+        ?switch (row) {
+          final CelNodeRowAddress node => celNodeAfterChange(
+            node,
+            before: before,
+            after: after,
+          ),
+          final TimelineRowAddress row => conteRowAfterChange(
+            row,
+            before: before,
+            after: after,
+          ),
+        },
     ];
     if (!listEquals(next, selection)) {
       rowSelection.value = next;
@@ -160,6 +176,37 @@ class RowSelection {
   }
 
   void clearRowSelection() => _sweep.clear();
+
+  /// The cels and what is inside them, of the lines selected
+  /// ([CelNodeRowAddress]).
+  List<CelNodeHeld> get selectedCelNodes => [
+    for (final row in rowSelection.value)
+      if (row is CelNodeRowAddress) row.held,
+  ];
+
+  /// What a press on [pressed]'s own button reaches: every line of its kind
+  /// selected where it is one of them, and it alone where it is not — a
+  /// row's ([rowsActedOnBy]).
+  List<CelNodeHeld> celNodesActedOnBy(CelNodeHeld pressed) =>
+      rowSelection.value.contains(CelNodeRowAddress(pressed))
+      ? selectedCelNodes
+      : [pressed];
+
+  /// Lets go of the lines the layer panel shows no more, [shown] being those
+  /// it does: a cel's lines go with the playhead, and a hand that cannot see
+  /// one holds it no longer.
+  void letGoOfCelNodesBut(Set<SelectableRowAddress> shown) {
+    if (_disposed) {
+      return;
+    }
+    final kept = [
+      for (final row in rowSelection.value)
+        if (row is! CelNodeRowAddress || shown.contains(row)) row,
+    ];
+    if (kept.length != rowSelection.value.length) {
+      rowSelection.value = kept;
+    }
+  }
 
   /// 🚨H6 (유저 2026-08-21) — THE FOLD LAW'S OTHER HALF.
   ///
@@ -179,8 +226,8 @@ class RowSelection {
   /// the same answer the standing row gets, for the same reason. A user
   /// who had rows selected still has rows selected after a fold.
   void foldRowSelection({
-    required bool Function(TimelineRowAddress address) vanished,
-    required TimelineRowAddress swallower,
+    required bool Function(SelectableRowAddress address) vanished,
+    required SelectableRowAddress swallower,
   }) {
     final selection = rowSelection.value;
     if (selection.isEmpty) {

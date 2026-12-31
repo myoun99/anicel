@@ -77,6 +77,10 @@ void main() {
       expect(keysOf(anicel, EditorActionIds.toolFillBucket), ['F']);
       expect(keysOf(anicel, EditorActionIds.toolGuide), ['G']);
       expect(keysOf(anicel, EditorActionIds.layerUp), ['↑', 'W']);
+      expect(keysOf(anicel, EditorActionIds.innerLayerUp), [
+        'Shift+↑',
+        'Shift+W',
+      ]);
       expect(keysOf(anicel, EditorActionIds.onionSkinToggle), ['T']);
       expect(keysOf(anicel, lassoCutId), ['C']);
       expect(keysOf(anicel, EditorActionIds.editDelete), ['Delete']);
@@ -102,6 +106,8 @@ void main() {
       // program's key for 「위 레이어」 and the arrows — W · S stay off.
       expect(keysOf(clipStudio, EditorActionIds.layerUp), ['Alt+]', '↑']);
       expect(keysOf(clipStudio, EditorActionIds.layerDown), ['Alt+[', '↓']);
+      expect(keysOf(clipStudio, EditorActionIds.innerLayerUp), ['Shift+↑']);
+      expect(keysOf(clipStudio, EditorActionIds.innerLayerDown), ['Shift+↓']);
       // ← · → are TVPaint's, which the program does not name (F-417).
       expect(keysOf(clipStudio, EditorActionIds.framePrevious), ['←']);
       expect(keysOf(clipStudio, EditorActionIds.frameNext), ['→']);
@@ -292,6 +298,8 @@ void main() {
       expect(keysOf(tvpaint, EditorActionIds.drawingNext), ['Ctrl+→']);
       expect(keysOf(tvpaint, EditorActionIds.layerUp), ['↑']);
       expect(keysOf(tvpaint, EditorActionIds.layerDown), ['↓']);
+      expect(keysOf(tvpaint, EditorActionIds.innerLayerUp), ['Shift+↑']);
+      expect(keysOf(tvpaint, EditorActionIds.innerLayerDown), ['Shift+↓']);
       expect(keysOf(tvpaint, EditorActionIds.playbackToggle), ['Space']);
       expect(keysOf(tvpaint, EditorActionIds.undo), ['Ctrl+Z', 'U']);
       expect(keysOf(tvpaint, EditorActionIds.redo), ['Ctrl+Y', 'Shift+U']);

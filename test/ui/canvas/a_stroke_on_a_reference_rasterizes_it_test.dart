@@ -196,6 +196,14 @@ void main() {
         }
         await tester.tap(find.byKey(ValueKey<String>(door)));
         await tester.pump();
+        if (!ofAnInnerRow) {
+          // The ＋ opens the list of what it makes (F-762).
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey<String>('layers-inner-add-layer')),
+          );
+          await tester.pump();
+        }
         expect(find.byKey(ask), findsOneWidget);
       }
 

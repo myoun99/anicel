@@ -70,12 +70,12 @@ class TimelineRowSelectionBands extends StatelessWidget {
 
   /// The row selection — heard here, so a span growing under the pointer
   /// lays and paints the bands alone.
-  final ValueListenable<List<TimelineRowAddress>> selection;
+  final ValueListenable<List<SelectableRowAddress>> selection;
 
   /// What each DRAWN row from [firstRow] is, in draw order: its address, or
   /// null for a row no selection holds. The rail knows what its rows are;
   /// this widget asks no more of a row than whether the selection holds it.
-  final List<TimelineRowAddress?> rows;
+  final List<SelectableRowAddress?> rows;
 
   /// Where the rail's rows sit along it ([TimelineRowEdges]) — the grids'
   /// rows and the storyboard's alike (F-322: its rows are not all one
@@ -99,13 +99,13 @@ class TimelineRowSelectionBands extends StatelessWidget {
     // (a-row-pick-breaks-the-timeline-dock-image, 12-18 —
     // [TickLayer.alwaysLive]).
     alwaysLive: true,
-    child: ValueListenableBuilder<List<TimelineRowAddress>>(
+    child: ValueListenableBuilder<List<SelectableRowAddress>>(
       valueListenable: selection,
       builder: (context, selected, _) => _bands(selected.toSet()),
     ),
   );
 
-  Widget _bands(Set<TimelineRowAddress> held) {
+  Widget _bands(Set<SelectableRowAddress> held) {
     final bands = <Widget>[];
     var runStart = -1;
     for (var index = 0; index <= rows.length; index += 1) {

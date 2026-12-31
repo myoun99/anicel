@@ -257,8 +257,7 @@ class TabRailWiring {
       onOpenLayerColor: (anchorContext, layerId, ofThePair) =>
           openLayerColorWindow(
             anchorContext,
-            session,
-            layerId,
+            layerColorHandOnRow(presses, layerId),
             ofThePair,
           ),
       // The AE-style fx MASTER over the row's per-group switches (R8:

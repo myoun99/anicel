@@ -1,14 +1,13 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/cel_layers.dart';
 import '../../models/cel_layers_edited.dart';
-import '../input/control_press_claim.dart' show pointerIsStillOn;
-import '../session/cel_layer_verbs.dart' show CelNodeHeld;
+import '../../models/timeline_row_address.dart'
+    show CelNodeHeld, SelectableRowAddress;
+import '../editor_session_manager.dart';
 import '../timeline/layer_rail_columns.dart' show layerRailNameIndent;
-import '../widgets/carry_edge_pan.dart';
-import '../widgets/drag_chip.dart';
-import '../widgets/owning_draggable.dart';
+import '../timeline/layer_row_drag.dart';
 import 'layer_panel_lines.dart' show LayerPanelLaid;
 
 /// Where a layer carried inside its cel would land if let go now: the place
@@ -20,20 +19,21 @@ typedef InnerLayerDrop = ({CelNodePlace to, int line, int depth});
 /// hand is — 0 its top, 1 its bottom —, and what stands there.
 typedef InnerLayerAim = ({int line, double down, CelNodeHeld held});
 
-/// Where [carried], of [layers], lands aimed at [aim]: over what stands
-/// there or under it, by the half of its line the hand is on — the lower
-/// half of a folder is the top of what it holds. Null where that is no other
-/// place, or none of its cel: a cel's layers go nowhere but in it.
+/// Where [carried], all of one cel and its [layers], lands aimed at [aim]: over what stands there or under
+/// it, by the half of its line the hand is on — the lower half of a folder is
+/// the top of what it holds. Null where that is no other place, or none of
+/// its cel.
 InnerLayerDrop? innerLayerDropAt(
   CelLayers layers,
-  CelNodeHeld carried,
+  List<CelNodeHeld> carried,
   InnerLayerAim aim,
 ) {
   final (row: _, cel: _, :at) = aim.held;
-  if (aim.held.row != carried.row ||
-      aim.held.cel != carried.cel ||
+  final taken = celPlacesTaken(carried.map((held) => held.at));
+  if (carried.any((held) => aim.held.row != held.row) ||
+      carried.any((held) => aim.held.cel != held.cel) ||
       at.isEmpty ||
-      _isIn(at, carried.at)) {
+      taken.any((place) => celPlaceIsIn(at, place))) {
     return null;
   }
   final over = aim.down < 0.5;
@@ -43,136 +43,152 @@ InnerLayerDrop? innerLayerDropAt(
     _ => [...at.take(at.length - 1), at.last + (over ? 1 : 0)],
   };
   if (gap == null) return null;
-  final to = _without(carried.at, gap);
-  return listEquals(to, carried.at)
+  final to = celGapWithout(taken, gap);
+  return identical(layers.moved(taken, to), layers)
       ? null
       : (to: to, line: aim.line + (over ? 0 : 1), depth: gap.length - 1);
 }
 
-/// Whether [place] is [node] or something it holds.
-bool _isIn(CelNodePlace place, CelNodePlace node) =>
-    place.length >= node.length &&
-    listEquals(place.sublist(0, node.length), node);
+/// An inner layer carried over the lines of the layer panel by the drag every
+/// row of a rail is carried by ([LayerRowDragTarget]): what is held, where it
+/// would land ([innerLayerDropAt]), and there let go, [onMoved].
+///
+/// 🗣️F-760 (유저 2027-01-01): 「어떤때는 레이어 드래그시작하고, 일반적으로는
+/// 패널 스크롤되고 이러니까」. ↩️A drag of its own, off the name alone, began
+/// once the hand LEFT the name — which a pull along it did not for as long as
+/// the name is, and one down it did at once — and until then the list was
+/// free to scroll by it.
+///
+/// Which of them is held is the rows' own law too: a drag begun on a line
+/// selected carries what is selected in its cel, one begun on another sweeps
+/// a selection — F-759 (유저 2027-01-01): 「타임라인꺼 그대로 써서 통일」.
+final class InnerLayerCarry {
+  InnerLayerCarry(this._session, {required this.standing});
 
-/// The gap [gap] of the cel as it stands, in the cel without what stands at
-/// [taken]: one lower wherever that stood under it.
-CelNodePlace _without(CelNodePlace taken, CelNodePlace gap) {
-  final last = taken.length - 1;
-  final shifts =
-      gap.length > last &&
-      listEquals(gap.sublist(0, last), taken.sublist(0, last)) &&
-      gap[last] > taken[last];
-  return [
-    for (final (depth, at) in gap.indexed)
-      if (depth == last && shifts) at - 1 else at,
-  ];
-}
+  final EditorSessionManager _session;
 
-/// The part of an inner layer's row it is carried by — its name: a drag that
-/// leaves it carries [held] ([OwningDraggable.stillOnTheThing]), and the
-/// list pans under it ([CarryEdgePan]), its name in the hand ([DragChip]) as
-/// a row's is. Where the hand is is where the drag
-/// says it is: what it is over is asked by the hand, not by what it holds.
-class InnerLayerGrip extends StatelessWidget {
-  const InnerLayerGrip({
-    super.key,
-    required this.held,
-    required this.chip,
-    required this.child,
-  });
+  /// The line stood on, which a Shift press sweeps from (I-182).
+  final SelectableRowAddress Function() standing;
 
-  final CelNodeHeld held;
-  final DragChipItem chip;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => OwningDraggable<CelNodeHeld>(
-    data: held,
-    stillOnTheThing: (global) => pointerIsStillOn(context, global),
-    dragAnchorStrategy: pointerDragAnchorStrategy,
-    feedback: DragChip(items: [chip]),
-    onDragStarted: () => CarryEdgePan.of(context)?.carrying = true,
-    onDragEnd: (_) => CarryEdgePan.of(context)?.carrying = false,
-    child: child,
-  );
-}
-
-/// The lines of the layer panel ([child], laid as [laid] says) with an inner
-/// layer carried over them: a line where it would land ([innerLayerDropAt]),
-/// and there let go, [onMoved].
-class InnerLayersCarried extends StatefulWidget {
-  const InnerLayersCarried({
-    super.key,
-    required this.laid,
-    required this.namesAt,
-    required this.onMoved,
-    required this.child,
-  });
-
-  final LayerPanelLaid laid;
-
-  /// Where the rows' names start.
-  final double namesAt;
-  final void Function(CelNodeHeld carried, CelNodePlace to) onMoved;
-  final Widget child;
-
-  @override
-  State<InnerLayersCarried> createState() => _InnerLayersCarriedState();
-}
-
-class _InnerLayersCarriedState extends State<InnerLayersCarried> {
+  /// Where what is held would land — null while nothing is, or nowhere.
+  ValueListenable<InnerLayerDrop?> get drop => _drop;
   final ValueNotifier<InnerLayerDrop?> _drop = ValueNotifier(null);
+  final ValueNotifier<LayerRowDragState?> _lifted = ValueNotifier(null);
+  List<CelNodeHeld> _held = const [];
 
-  @override
-  void dispose() {
-    _drop.dispose();
-    super.dispose();
+  static SelectableRowAddress _lineOf(LayerRowDragSubject subject) =>
+      (subject as KeyRowSubject).key as SelectableRowAddress;
+
+  /// What the lines' drags tell.
+  late final TimelineRowDragHooks hooks = TimelineRowDragHooks(
+    drag: _lifted,
+    // The line it lands on is drawn over all of them ([InnerLayersCarried]),
+    // and no row draws one.
+    onBegin: (subject) => _lifted.value = LayerRowDragState(
+      subject: subject,
+      caretSlot: -1,
+      legal: false,
+    ),
+    onUpdate: (_, _, {pointer}) {},
+    onRowTarget: (_, _, _) {},
+    onEffectUpdate: (_, _, {onRow}) {},
+    onEnd: () {
+      final (held, drop) = (_held, _drop.value);
+      _letGo();
+      if (drop != null) _session.celLayers.move(held, drop.to);
+    },
+    onCancel: _letGo,
+    isInRowSelection: (subject) =>
+        _session.rowSelectionVerbs.rowIsSelected(_lineOf(subject)),
+    onSelectBegin: (subject) =>
+        _session.rowSelectionVerbs.beginRowSelection(_lineOf(subject)),
+    onShiftSelectBegin: (subject) => _session.rowSelectionVerbs
+        .beginRowSelectionFrom(standing(), _lineOf(subject)),
+    onSelectEnd: _session.rowSelectionVerbs.endRowSelection,
+  );
+
+  /// What a drag begun on [held] carries: what is selected of its cel.
+  List<CelNodeHeld> carriedBy(CelNodeHeld held) => [
+    for (final it in _session.rowSelectionVerbs.celNodesActedOnBy(held))
+      if (it.row == held.row && it.cel == held.cel && it.at.isNotEmpty) it,
+  ];
+
+  void _letGo() {
+    _held = const [];
+    _drop.value = null;
+    _lifted.value = null;
   }
 
-  InnerLayerDrop? _dropOf(CelNodeHeld carried, Offset hand) {
-    final laid = widget.laid;
-    if (hand.dy < 0 || hand.dy >= laid.lineEdges.total) return null;
-    final down = hand.dy / laid.lineEdges.extentOf(0);
-    final line = down.floor();
+  /// The hand that took [held] off the [from]th line of [laid] is [steps]
+  /// gaps from it, on the line [inRow] from it
+  /// ([LayerRowDragTarget.onCrossed]).
+  void crossed(
+    LayerPanelLaid laid,
+    CelNodeHeld held, {
+    required int from,
+    required ({int steps, int inRow}) hand,
+  }) {
+    final (:steps, :inRow) = hand;
+    _held = carriedBy(held);
+    final line = from + inRow;
+    if (from < 0 || line < 0 || line >= laid.lines.length) {
+      _drop.value = null;
+      return;
+    }
+    // Over the line the hand is on where the gap it is nearest is that one's
+    // own, under it where it is the next one's.
+    final gap = steps > 0 ? steps + 1 : (steps < 0 ? steps : inRow.sign);
     final (:row, :cel, :at) = laid.lines[line];
     final layer = laid.rows[row].layer;
-    final layers = layer.frameById(carried.cel)?.layers;
-    return cel == null || layers == null
+    final layers = layer.frameById(held.cel)?.layers;
+    _drop.value = cel == null || at == null || layers == null
         ? null
-        : innerLayerDropAt(layers, carried, (
+        : innerLayerDropAt(layers, _held, (
             line: line,
-            down: down - line,
+            down: gap <= inRow ? 0 : 1,
             held: (row: layer.id, cel: cel.cel, at: at),
           ));
   }
 
+  void dispose() {
+    _drop.dispose();
+    _lifted.dispose();
+  }
+}
+
+/// The lines of the layer panel ([child], each [extent] tall) with a line
+/// where what [carry] holds would land.
+class InnerLayersCarried extends StatelessWidget {
+  const InnerLayersCarried({
+    super.key,
+    required this.carry,
+    required this.extent,
+    required this.namesAt,
+    required this.child,
+  });
+
+  final InnerLayerCarry carry;
+  final double extent;
+
+  /// Where the rows' names start.
+  final double namesAt;
+  final Widget child;
+
   @override
-  Widget build(BuildContext context) => DragTarget<CelNodeHeld>(
-    onMove: (carried) => _drop.value = _dropOf(
-      carried.data,
-      (context.findRenderObject()! as RenderBox).globalToLocal(carried.offset),
-    ),
-    onLeave: (_) => _drop.value = null,
-    onAcceptWithDetails: (carried) {
-      final drop = _drop.value;
-      _drop.value = null;
-      if (drop != null) widget.onMoved(carried.data, drop.to);
-    },
-    builder: (context, _, _) => Stack(
-      children: [
-        Positioned.fill(child: widget.child),
-        ValueListenableBuilder<InnerLayerDrop?>(
-          valueListenable: _drop,
-          builder: (context, drop, _) => drop == null
-              ? const SizedBox.shrink()
-              : InnerLayerDropLine(
-                  drop: drop,
-                  names: widget.namesAt,
-                  top: drop.line * widget.laid.lineEdges.extentOf(0),
-                ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(child: child),
+      ValueListenableBuilder<InnerLayerDrop?>(
+        valueListenable: carry.drop,
+        builder: (context, drop, _) => drop == null
+            ? const SizedBox.shrink()
+            : InnerLayerDropLine(
+                drop: drop,
+                names: namesAt,
+                top: drop.line * extent,
+              ),
+      ),
+    ],
   );
 }
 

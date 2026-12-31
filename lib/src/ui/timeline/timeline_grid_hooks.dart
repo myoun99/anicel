@@ -570,7 +570,7 @@ class TimelineGridHooks {
   /// A channel, not a value: a span grows per pointer move inside a
   /// gesture, and a value handed down is a host built again for it — the
   /// rows read only the part an open graph picks ([selectionSeatedIn]).
-  final ValueListenable<List<TimelineRowAddress>>? rowSelection;
+  final ValueListenable<List<SelectableRowAddress>>? rowSelection;
 
   /// The run-edge [+]/[↻] handle hooks (UI-R8); null hides the handles.
   final TimelineRunEditCallbacks? runEdit;

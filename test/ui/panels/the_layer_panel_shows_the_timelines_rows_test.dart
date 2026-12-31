@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -19,16 +20,25 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show
         LayerMarkPlate,
+        LayerVisibilityToggleButton,
+        layerLabelSlotWidth,
+        layerLaneToggleSlotWidth,
         layerStepAbbrev,
         layerStepLabel,
         railSelectedRowColor;
 import 'package:anicel/src/ui/timeline/layer_plate_words.dart'
     show RenderLabelPlate;
+import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
+    show layerRailLabelSlotStart;
+import 'package:anicel/src/ui/timeline/timeline_block_look.dart'
+    show timelineEmptyBlockGrey;
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart'
-    show TimelineLayerControlsRow;
+    show LayerRowPlate, TimelineLayerControlsRow;
+import 'package:anicel/src/ui/widgets/row_plate.dart';
 
 import '../../helpers/a_folder_written_around_a_row.dart';
-import '../../helpers/a_session_of_painted_rows.dart' show drawingRow;
+import '../../helpers/a_session_of_painted_rows.dart' 
+    show drawingRow, mirrorsOn, paint, standUpTheCanvasOn;
 import '../../helpers/named_finders.dart';
 import '../../helpers/text_finders.dart';
 
@@ -176,25 +186,182 @@ void main() {
   Color? inkOf(WidgetTester tester, String text) =>
       tester.widget<Text>(find.text(text)).style?.color;
 
-  testWidgets('a row says the cel it stands on after its name, and says the '
-      'next one as the playhead moves', (tester) async {
+  testWidgets('🗣️a row has the cel it stands on in it, and that its layers — '
+      'its own name what it is, whatever it stands on (F-763)', (tester) async {
     late LayerId row;
     final session = sessionWith((s) {
       row = numbered(s, [2, 4]);
       holdOn(s, row, 2);
     });
-    await pumpPanel(tester, session, now);
+    final view = await pumpPanel(tester, session, now);
     final name = session.layerById(row)!.name;
 
-    expect(nameOfRow(tester, row), '${name}1');
-    session.selectFrameIndex(3);
+    for (final (frame, cel) in [(0, '1'), (3, '2'), (4, '3')]) {
+      session.selectFrameIndex(frame);
+      await tester.pumpAndSettle();
+      expect(celLines(tester, row), ['$name$cel']);
+      expect(innerLines(tester, row), ['Layer 1'], reason: 'F-758');
+      expect(nameOfRow(tester, row), name);
+    }
+
+    // All of them listed, and one of them stood on: the names are the same.
+    view.value = all;
     await tester.pumpAndSettle();
-    expect(nameOfRow(tester, row), '${name}2');
-    session.selectFrameIndex(4);
+    final listed = ['${name}3', '${name}2', '${name}1'];
+    expect(celLines(tester, row), listed);
+    await tester.tap(find.text('${name}1'));
     await tester.pumpAndSettle();
-    expect(nameOfRow(tester, row), '${name}3');
-    expect(celLines(tester, row), isEmpty);
-    expect(innerLines(tester, row), ['Layer 1'], reason: 'F-758');
+    expect(celLines(tester, row), listed);
+    expect(nameOfRow(tester, row), name);
+  });
+
+  testWidgets('🚨where a row shows no cel its place for one stands all the '
+      'same, dead: a press there is the row\'s, and a sweep of the eyes goes '
+      'by it either way (F-763)', (tester) async {
+    late LayerId row;
+    final session = sessionWith((s) {
+      row = drawingRow(s, const [4]);
+    });
+    await pumpPanel(tester, session, now);
+    Rect celLine({required bool ofOne}) => tester.getRect(
+      find.byWidgetPredicate(
+        (it) =>
+            it is LayerCelRow &&
+            it.face.layer.id == row &&
+            it.face.node == null &&
+            (it.face.cel != null) == ofOne,
+      ),
+    );
+    final withOne = celLine(ofOne: true);
+    session.selectFrameIndex(1);
+    await tester.pumpAndSettle();
+    expect(celLines(tester, row), [''], reason: 'its name is empty');
+    expect(innerLines(tester, row), isEmpty);
+    expect(celLine(ofOne: false), withOne);
+    expect(session.activeLayerId, row, reason: '⛔premise');
+    final plates = [
+      for (final plate in tester.widgetList<LayerRowPlate>(
+        find.descendant(
+          of: find.byWidgetPredicate(
+            (it) => it is LayerCelRow && it.face.layer.id == row,
+          ),
+          matching: find.byType(LayerRowPlate),
+        ),
+      ))
+        plate.stood,
+    ];
+    expect(plates, [false], reason: "its row is stood on, and no cel's");
+
+    final steps = session.historyManager.undoCount;
+    for (final name in [
+      'layers-cel-visibility-$row-none',
+      'layers-cel-opacity-$row-none',
+      'layers-cel-blend-step-up-$row-none',
+      'layers-cel-blend-$row-none',
+    ]) {
+      expect(find.named(name), findsOneWidget, reason: name);
+      await tester.tap(find.named(name));
+      await tester.pumpAndSettle();
+    }
+    expect(session.historyManager.undoCount, steps);
+    expect(find.bySubtype<PopupMenuEntry<Object?>>(), findsNothing);
+    expect(
+      tester
+          .widget<LayerVisibilityToggleButton>(
+            find.byWidgetPredicate(
+              (it) =>
+                  it is LayerVisibilityToggleButton &&
+                  it.name == 'layers-cel-visibility-$row-none',
+            ),
+          )
+          .onToggle,
+      isNull,
+      reason: 'and it looks it',
+    );
+
+    final other = session.layers.firstWhere((it) => it.id != row).id;
+    session.selectLayer(other);
+    await tester.pumpAndSettle();
+    await tester.tapAt(
+      tester.getRect(find.named('layers-cel-row-$row-none')).center,
+    );
+    await tester.pumpAndSettle();
+    expect(session.activeLayerId, row);
+    expect(session.playheadCursors.cutFrame.value, 1);
+
+    // Off the row's eye and down past it, and up from under it.
+    final eye = tester.getCenter(
+      find.named('layers-layer-visibility-$row'),
+    );
+    final under = tester.getCenter(
+      find.named('layers-cel-visibility-$row-none'),
+    );
+    await tester.dragFrom(eye, under - eye);
+    await tester.pumpAndSettle();
+    expect(session.layerById(row)!.isVisible, isFalse);
+    await tester.tapAt(eye);
+    await tester.pumpAndSettle();
+    expect(session.layerById(row)!.isVisible, isTrue);
+    // The eye of the row under it, which hides that one first.
+    final below = Offset(eye.dx, under.dy + (under.dy - eye.dy));
+    await tester.dragFrom(below, eye - below);
+    await tester.pumpAndSettle();
+    expect(session.layerById(row)!.isVisible, isFalse);
+  });
+
+  testWidgets('🗣️an attach row\'s cels are called by its base, synced or free '
+      '(F-763)', (tester) async {
+    for (final synced in [true, false]) {
+      late LayerId base;
+      late LayerId attached;
+      final session = sessionWith((s) {
+        base = numbered(s, [2]);
+        attached = mirrorsOn(s, base, 1).single;
+        if (!synced) s.layerSwitches.toggleAttachSynced(attached);
+        s.selectFrameIndex(0);
+      });
+      expect(
+        isAttachedLayer(session.layerById(attached)!),
+        isTrue,
+        reason: 'premise',
+      );
+      final name = session.layerById(base)!.name;
+      await pumpPanel(tester, session, now);
+      // A free one's cel is its own, and named by none yet: as its block
+      // reads on the timeline.
+      expect(celLines(tester, attached), ['$name${synced ? '1' : '●'}']);
+      expect(
+        nameOfRow(tester, attached),
+        session.layerById(attached)!.name,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('🗣️a cel\'s name is in its block\'s ink: grey with nothing drawn '
+      'in it, the row\'s own once something is, stood on or not (F-764)', (tester) async {
+    late LayerId row;
+    final session = sessionWith((s) => row = numbered(s, [2]));
+    session.selectFrameIndex(0);
+    await pumpPanel(tester, session, all);
+    final name = session.layerById(row)!.name;
+    final rows = inkOf(tester, name);
+    expect(inkOf(tester, '${name}1'), timelineEmptyBlockGrey);
+    expect(inkOf(tester, '${name}2'), timelineEmptyBlockGrey);
+
+    final cel = celsFirstShownIn(session.layerById(row)!).first.cel;
+    standUpTheCanvasOn(
+      session,
+      session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        row,
+        PictureId.first(cel),
+      ),
+    );
+    paint(session, row, cel, 200);
+    await tester.pumpAndSettle();
+    expect(inkOf(tester, '${name}1'), rows);
+    expect(inkOf(tester, '${name}2'), timelineEmptyBlockGrey);
   });
 
   testWidgets('every cel stands under its layer, the first at the bottom — '
@@ -218,7 +385,7 @@ void main() {
   });
 
   testWidgets('a press on a cel stands on its layer at the frame the cel '
-      'first shows at, and the cel stood on is the one inked', (tester) async {
+      'first shows at, and the cel stood on is the one lit', (tester) async {
     late LayerId row;
     late LayerId other;
     final session = sessionWith((s) {
@@ -234,21 +401,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.activeLayerId, row);
     expect(session.playheadCursors.cutFrame.value, 4);
-    final accent = Theme.of(
-      tester.element(find.byType(LayersPanel)),
-    ).colorScheme.primary;
-    expect(inkOf(tester, '${name}3'), accent);
-    expect(inkOf(tester, '${name}1'), isNot(accent));
+    expect(
+      inkOf(tester, '${name}3'),
+      inkOf(tester, '${name}1'),
+      reason: 'F-764: a stand is said by its line, and by no name',
+    );
 
     // One line is lit, and it is of the layer in the cel: neither the cel's
     // nor its layer's row is.
     final lit = find.byWidgetPredicate(
       (widget) => switch (widget) {
-        DecoratedBox(
-          decoration: BoxDecoration(:final color),
-          position: DecorationPosition.background,
-        ) =>
-          color ==
+        RowPlate(:final decoration) =>
+          decoration?.color ==
               railSelectedRowColor(
                 Theme.of(tester.element(find.byType(LayersPanel))).colorScheme,
               ),
@@ -470,7 +634,8 @@ void main() {
     }
   });
 
-  testWidgets('a row of one picture lists no cels', (tester) async {
+  testWidgets('a row of one picture lists its cel in either view, and every '
+      'layer put in it', (tester) async {
     late Layer image;
     final session = sessionWith((s) {
       s.layerStack.addLayerOfKind(LayerKind.image);
@@ -478,16 +643,15 @@ void main() {
     });
     expect(image.kind.holdsSingleCel, isTrue);
     final view = await pumpPanel(tester, session, now);
-    final said = nameOfRow(tester, image.id);
-    view.value = all;
+    session.celLayers.add(image.id, session.selectedFrame!.id);
     await tester.pumpAndSettle();
-    expect(celLines(tester, image.id), isEmpty);
-    expect(innerLines(tester, image.id), ['Layer 1'], reason: 'F-758');
-    expect(
-      nameOfRow(tester, image.id),
-      said,
-      reason: 'its row is where its cel is said, listed or not',
-    );
+    for (final shown in [now, all]) {
+      view.value = shown;
+      await tester.pumpAndSettle();
+      expect(celLines(tester, image.id), hasLength(1), reason: '$shown');
+      expect(innerLines(tester, image.id), ['Layer 2', 'Layer 1']);
+      expect(nameOfRow(tester, image.id), image.name);
+    }
   });
 
   testWidgets('with no pictures the rows stand as tall as the timeline\'s; '
@@ -514,57 +678,167 @@ void main() {
     expect(rowPitch(), greaterThan(LayersPanelPictures.large.height));
   });
 
-  testWidgets('🚨beside the largest pictures a row stands on two lines: the '
-      'blend column\'s on the lower, all else on the upper — an S row\'s '
-      'volume and the camera\'s path with it (-Q11)', (tester) async {
+  testWidgets('🚨beside the largest pictures a row stands on two lines, as '
+      'drawn for the user: the sheet\'s button over the kind\'s, the picture, '
+      'the name with the eye and the opacity past it, and the rest under them '
+      '(F-767-Q1)', (tester) async {
     late LayerId row;
     final session = sessionWith((s) => row = numbered(s, [2]));
-    final view = await pumpPanel(tester, session, now, height: 1400);
+    await pumpPanel(
+      tester,
+      session,
+      const LayersPanelView(pictures: LayersPanelPictures.large),
+      height: 1400,
+    );
     LayerId rowOf(bool Function(LayerKind kind) isIt) =>
         session.layers.firstWhere((layer) => isIt(layer.kind)).id;
+    Rect at(String name) => tester.getRect(find.named('layers-layer-$name'));
     final sound = rowOf((kind) => kind == LayerKind.se);
     final camera = rowOf((kind) => kind.carriesCameraPath);
-    Rect at(String name) => tester.getRect(find.named('layers-$name'));
-    // What a row holds in the blend column, and what else it holds.
-    final held = {
-      row: ('layer-blend-$row', ['visibility', 'timesheet', 'fx']),
-      sound: ('layer-mute-$sound', ['visibility', 'timesheet', 'fx']),
-      camera: ('layer-camera-path-$camera', ['visibility', 'timesheet', 'fx']),
+    final blends = {
+      row: 'blend-$row',
+      sound: 'mute-$sound',
+      camera: 'camera-path-$camera',
     };
-    for (final MapEntry(key: id, value: (blend, others)) in held.entries) {
-      for (final other in others) {
-        expect(
-          at(blend).center.dy,
-          closeTo(at('layer-$other-$id').center.dy, 1),
-          reason: 'premise: $other of $id on one line with $blend',
-        );
+    final columns = <String, Set<double>>{};
+    for (final MapEntry(key: id, value: blend) in blends.entries) {
+      final middle = at('row-$id').center.dy;
+      for (final upper in ['name-$id', 'timesheet-$id', 'visibility-$id']) {
+        expect(at(upper).bottom, lessThanOrEqualTo(middle + 1), reason: upper);
+      }
+      for (final lower in ['type-button-$id', 'fx-$id', blend]) {
+        expect(at(lower).top, greaterThanOrEqualTo(middle - 1), reason: lower);
+        expect(at(lower).bottom, lessThanOrEqualTo(at('row-$id').bottom));
+      }
+      expect(at('type-button-$id').center.dx, at('timesheet-$id').center.dx);
+      expect(at('fx-$id').right, lessThanOrEqualTo(at(blend).left));
+      for (final column in ['timesheet', 'visibility', 'fx', 'type-button']) {
+        (columns[column] ??= {}).add(at('$column-$id').center.dx);
       }
     }
-    final ends = at('layer-blend-$row').right;
-
-    view.value = const LayersPanelView(pictures: LayersPanelPictures.large);
-    await tester.pumpAndSettle();
-    for (final MapEntry(key: id, value: (blend, others)) in held.entries) {
-      final whole = at('layer-row-$id');
-      for (final other in others) {
-        final rect = at('layer-$other-$id');
-        expect(rect.bottom, lessThanOrEqualTo(whole.center.dy + 1));
-        expect(
-          rect.center.dy,
-          closeTo(at('layer-name-$id').center.dy, 1),
-          reason: '$other of $id stands by the name',
-        );
-      }
-      expect(at(blend).top, greaterThanOrEqualTo(whole.center.dy - 1));
-      expect(at(blend).bottom, lessThanOrEqualTo(whole.bottom));
-      expect(whole.height, at('layer-row-$row').height);
+    for (final MapEntry(:key, :value) in columns.entries) {
+      expect(value, hasLength(1), reason: '$key stands in one column');
     }
-    expect(at('layer-blend-$row').right, ends);
-    final label = at('layer-mark-$row');
+    final inOrder = [
+      at('mark-$row').left,
+      at('timesheet-$row').left,
+      at('name-$row').left,
+      at('visibility-$row').left,
+    ];
+    expect(inOrder, [...inOrder]..sort());
+    expect(at('clip-$row').right, lessThanOrEqualTo(at('fx-$row').left));
     expect(
-      label.height,
-      closeTo(at('layer-row-$row').height, 2),
+      at('mark-$row').height,
+      closeTo(at('row-$row').height, 2),
       reason: 'the label is the whole row tall',
+    );
+  });
+
+  testWidgets('🚨in every size the buttons of a cel\'s line stand under its '
+      'row\'s, and the twirl beside the label (F-767)', (tester) async {
+    late LayerId row;
+    final session = sessionWith((s) => row = numbered(s, [2]));
+    final cel = celsFirstShownIn(session.layerById(row)!).first.cel;
+    session.selectFrameIndex(0);
+    session.celLayers.add(row, cel);
+    final view = await pumpPanel(tester, session, now, height: 1400);
+    for (final pictures in LayersPanelPictures.values) {
+      view.value = LayersPanelView(pictures: pictures);
+      await tester.pumpAndSettle();
+      Rect of(String column, {List<int>? inside}) => tester.getRect(
+        find.named(
+          inside == null
+              ? 'layers-layer-$column-$row'
+              : ['layers-cel-$column-$row-$cel', ...inside].join('-'),
+        ),
+      );
+      for (final column in ['visibility', 'opacity', 'blend']) {
+        for (final inside in const [<int>[], [0]]) {
+          final its = of(column, inside: inside);
+          expect(its.left, of(column).left, reason: '$pictures $column');
+          expect(
+            its.top - of('row', inside: inside).top,
+            closeTo(of(column).top - of('row').top, 0.5),
+            reason: '$pictures $column',
+          );
+        }
+      }
+      expect(of('clip', inside: [0]).left, of('clip').left);
+      final twirl = tester.getRect(find.named('layers-lane-toggle-$row'));
+      expect(tester.getRect(find.named('layers-cel-twirl-$row-$cel')).left,
+          twirl.left);
+      expect(
+        twirl.left - of('row').left,
+        lessThan(layerRailLabelSlotStart(includeSectionSlot: true) +
+            layerLabelSlotWidth + layerLaneToggleSlotWidth),
+        reason: 'no big-row button\'s room before it',
+      );
+    }
+  });
+
+  testWidgets('🚨the lines of the depth run on from line to line, in every '
+      'size (F-767)', (tester) async {
+    late LayerId row;
+    final session = sessionWith((s) => row = numbered(s, [2]));
+    final cel = celsFirstShownIn(session.layerById(row)!).first.cel;
+    session.selectFrameIndex(0);
+    session.celLayers.add(row, cel);
+    final view = await pumpPanel(tester, session, now, height: 1400);
+    for (final pictures in LayersPanelPictures.values) {
+      view.value = LayersPanelView(pictures: pictures);
+      await tester.pumpAndSettle();
+      for (final at in [0, 1]) {
+        final line = find.named('layers-cel-row-$row-$cel-$at');
+        final guide = find.descendant(
+          of: line,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is ColoredBox &&
+                widget.color ==
+                    Theme.of(tester.element(line)).colorScheme.outline,
+          ),
+        );
+        expect(guide, findsOneWidget, reason: 'premise');
+        expect(
+          tester.getSize(guide).height,
+          closeTo(tester.getSize(line).height, 1.5),
+          reason: '$pictures',
+        );
+      }
+    }
+  });
+
+  testWidgets('at the least width it says it takes, nothing runs over, and '
+      'the largest pictures take less than their one line would (F-767)', (
+    tester,
+  ) async {
+    late LayerId row;
+    final session = sessionWith((s) => row = numbered(s, [2]));
+    session.selectFrameIndex(0);
+    session.celLayers.add(
+      row,
+      celsFirstShownIn(session.layerById(row)!).first.cel,
+    );
+    final view = await pumpPanel(tester, session, now);
+    final least = <LayersPanelPictures, double>{};
+    for (final pictures in LayersPanelPictures.values) {
+      view.value = LayersPanelView(pictures: pictures);
+      least[pictures] = LayersPanel.minContentWidthIn(
+        tester.element(find.byType(LayersPanel)),
+        view.value,
+      );
+      await tester.binding.setSurfaceSize(Size(least[pictures]!, 600));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$pictures');
+      expect(
+        tester.getSize(find.named('layers-layer-name-$row')).width,
+        greaterThan(40),
+        reason: '$pictures: a name has room',
+      );
+    }
+    expect(
+      least[LayersPanelPictures.large],
+      lessThan(least[LayersPanelPictures.medium]!),
     );
   });
 

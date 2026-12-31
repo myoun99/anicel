@@ -817,7 +817,7 @@ void main() {
     sweep(s, row, from: 0, to: 0);
     expect(named(), [PictureId.first(cel)], reason: 'the third is shut');
     void eye({required bool isVisible}) => s.celLayers.lay(
-      (row: row, cel: cel, at: const [1, 0]),
+      [(row: row, cel: cel, at: const [1, 0])],
       (now) => now.withEye(isVisible: isVisible).withClip(clips: false),
     );
     eye(isVisible: true);

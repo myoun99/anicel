@@ -170,6 +170,7 @@ import 'session/editor_app_settings.dart';
 import 'lost_screen_evidence.dart';
 import 'lost_screen_restart.dart';
 import 'open_projects.dart';
+import 'panels/inner_layer_hands.dart' show stepInnerLayer;
 import 'raster_watch.dart';
 import 'screen_canary.dart';
 import 'session/project_file_door.dart' show SaveAsked;
@@ -1980,6 +1981,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case EditorActionIds.layerDown:
         _timelineLayerNav.step(1);
         _session.revealSelection();
+      case EditorActionIds.innerLayerUp:
+        stepInnerLayer(_session, up: true);
+      case EditorActionIds.innerLayerDown:
+        stepInnerLayer(_session, up: false);
       case EditorActionIds.confirm:
         _confirm.confirm();
       case EditorActionIds.selectionTransformCancel:

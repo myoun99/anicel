@@ -4,8 +4,6 @@ import 'package:flutter/foundation.dart' show ValueListenable, setEquals;
 import 'package:flutter/material.dart';
 
 import '../input/arena_tap_hold.dart';
-import '../input/control_press_claim.dart';
-import '../sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import '../dialogs/link_window.dart' show LinkKind;
 import '../widgets/app_icon_button.dart';
 import '../widgets/clip_button.dart';
@@ -22,7 +20,6 @@ import '../../models/app_input_settings.dart' show AppInput;
 import '../widgets/field_slider.dart';
 import '../widgets/handed_over.dart';
 import '../widgets/instant_tap_region.dart';
-import '../widgets/press_menu_region.dart';
 import '../widgets/named.dart';
 import 'lane_graph.dart' show LaneGraphVerbs;
 import 'lane_graph_seats.dart' show laneGraphHeadedBy;
@@ -36,9 +33,11 @@ import 'berth_row.dart';
 import 'layer_color_dots.dart';
 import 'layer_rail_columns.dart';
 import 'layer_row_cel.dart';
+import 'layer_row_on_two_lines.dart';
 import 'memo_token.dart' show ByIdentity, Kept, keptWhileSame;
 import 'press_menu_scope.dart';
 import 'rail_eyes.dart';
+import 'rail_row_presses.dart';
 import 'rail_stand.dart';
 import 'row_picture.dart';
 import '../widgets/rail_glyph_button.dart';
@@ -600,18 +599,6 @@ class TimelineLayerControlsRow extends StatefulWidget {
     // per column (「하나하나 실루엣 선택」) for exactly this reason (T1) — the
     // grid lays one band per contiguous run over the header strip instead,
     // through the same widget.
-    // 🚨★★★THE WHOLE ROW IS 「레이어 쪽」 (유저 확정 2026-08-30): 「**레이어
-    // 쪽 버튼은 탭다운, 헤더쪽은 손떼면**으로 충분할거같은데 맞지?」.
-    //
-    // ⛔Mounting this on the swipe columns alone was not enough, and the gap
-    // was visible on one row: the group-fold twirl is not a swipe column, so
-    // it acted on the RELEASE while the eye and the fx beside it acted on the
-    // press. The rule the user stated is about the row, so it is stated on
-    // the row — and the column-title header (`timeline_layer_controls_
-    // header.dart`), which is a different widget, keeps the default. In the
-    // x-sheet a layer's own strip is THIS widget stood up: the sheet is the
-    // rail transposed, so a layer's toggles sit at the head of its column
-    // instead of along its row — and 「헤더쪽은 손떼면」 does NOT mean it.
     // 🚨The row stands on a layer of its own, in its own size, as a cells
     // row does (`timelineGatedRow`): a stand rebuilds the plates of the two
     // rows it moved between ([RailStand]), and rebuilt in the rail's layout
@@ -630,24 +617,20 @@ class TimelineLayerControlsRow extends StatefulWidget {
       size: _size,
       child: TickLayer(
         child: RepaintBoundary(
-          child: PressFireScope(
-            fireOn: PressFire.down,
-            // 🗣️I-188: right-clicked or held, the strip opens the row's
-            // press menu after the very pick its tap makes. Its controls
-            // keep their presses — a press a control owns opens nothing.
-            child: PressMenuRegion(
-              onMenu: (menuContext, held) {
-                final id = layerIdNow(context, layer.id);
-                return PressMenuScope.maybeOf(menuContext)?.row(
-                      menuContext,
-                      held,
-                      address ?? LayerRowAddress(id),
-                      pick: () => onSelectLayer(id),
-                    ) ??
-                    false;
-              },
-              child: strip,
-            ),
+          // 🗣️I-188: the menu opens after the very pick the strip's tap
+          // makes.
+          child: railRowPresses(
+            onMenu: (menuContext, held) {
+              final id = layerIdNow(context, layer.id);
+              return PressMenuScope.maybeOf(menuContext)?.row(
+                    menuContext,
+                    held,
+                    address ?? LayerRowAddress(id),
+                    pick: () => onSelectLayer(id),
+                  ) ??
+                  false;
+            },
+            child: strip,
           ),
         ),
       ),
@@ -697,59 +680,38 @@ class TimelineLayerControlsRow extends StatefulWidget {
         ),
       );
 
-  Widget _alongTheRow(
-    List<Widget> cells, {
-    MainAxisSize extent = MainAxisSize.max,
-  }) => Flex(
+  Widget _alongTheRow(List<Widget> cells) => Flex(
     direction: axis,
-    mainAxisSize: extent,
     crossAxisAlignment: _crossAxisAlignment,
     children: cells,
   );
 
   bool get _twoLines => cel?.twoLines ?? false;
 
-  /// The row's controls on two lines, each half its height
-  /// ([LayerRowCel.twoLines]). The label and the picture are the row's
-  /// whole height, as a big row's label is.
+  /// The row's controls on two lines ([LayerRowCel.twoLines]).
   Widget _onTwoLines(
     BuildContext context,
     ColorScheme colorScheme,
     KeptSlots slots,
-  ) {
-    Widget lines(Widget upper, [Widget lower = const SizedBox.shrink()]) =>
-        Flex(
-          direction: flipAxis(axis),
-          children: [
-            Expanded(child: upper),
-            Expanded(child: lower),
-          ],
-        );
-    return Stack(
-      children: [
-        _alongTheRow([
-          lines(
-            _alongTheRow(
-              _leadingCells(context, slots),
-              extent: MainAxisSize.min,
-            ),
-          ),
-          ?_celPicture(),
-          Expanded(
-            child: lines(
-              _alongTheRow([
-                ?_depthGuides(colorScheme),
-                _nameArea(context, colorScheme, slots),
-                ..._trailingCells(context, colorScheme, slots),
-              ]),
-              _alongTheRow([const Spacer(), ..._blendCells(context, slots)]),
-            ),
-          ),
-        ]),
-        _labelDownTheRow(slots),
-      ],
-    );
-  }
+  ) => LayerRowOnTwoLines(
+    columns: metrics.railColumns,
+    optionalColumns: _optionalColumns,
+    mark: _markChip(slots, writtenOut: true),
+    laneToggle: _keptLaneToggle(context, slots),
+    timesheet: _keptTimesheet(slots),
+    typeButton: _keptTypeButton(context, slots),
+    picture: _celPicture(),
+    depth: depth,
+    name: _nameArea(context, colorScheme, slots),
+    clip: _keptClip(context, slots),
+    matte: _keptMatte(slots),
+    fx: _keptFx(context, slots),
+    onion: _keptOnion(context, colorScheme, slots),
+    visibility: _keptVisibility(slots),
+    opacity: _keptOpacity(slots),
+    blendStep: _keptBlendSteps(slots),
+    blend: _keptBlendCell(context, slots),
+  );
 
   /// The colour label the whole row tall, its name written out.
   Widget _labelDownTheRow(KeptSlots slots) => stripAlong(
@@ -853,46 +815,55 @@ class TimelineLayerControlsRow extends StatefulWidget {
   ) => layerRailLeadingCells(
     axis: axis,
     includeSectionSlot: _hasSectionSlot,
+    includeBigRowSlot: cel == null,
     bigRow: slots._keep(
       _Slot.bigRow,
       big,
       _bigRowCell(context),
     ),
-    laneToggle: slots._keep(
-      _Slot.laneToggle,
-      (lanesExpanded, cel == null),
-      _laneToggle(context),
-    ),
-    timesheet: slots._keep(
-      _Slot.timesheet,
-      (
-        layer.onTimesheet,
-        attachArrowPlacement,
-        isAttachedLayer(layer),
-        isSyncedAttachedLayer(layer),
-        onToggleAttachSynced == null,
-      ),
-      _timesheetCell(),
-    ),
-    // A big row's label stands the whole row instead ([_labelDownTheRow]),
-    // and one on two lines. One as tall as its picture writes its name out
-    // as theirs do (I-187-Q9).
-    mark: big || _twoLines
+    laneToggle: _keptLaneToggle(context, slots),
+    timesheet: _keptTimesheet(slots),
+    // A big row's label stands the whole row instead ([_labelDownTheRow]).
+    // One as tall as its picture writes its name out as that does
+    // (I-187-Q9).
+    mark: big
         ? null
         : _markChip(slots, writtenOut: (cel?.pictureHeight ?? 0) > 0),
-    typeButton: slots._keep(
-      _Slot.typeButton,
-      (
-        layer.kind,
-        layer.collapsed,
-        turnsBetweenKinds(layer),
-        layerColorShownBy(layer),
-        kindMenu == null,
-        onOpenLayerColor == null,
-      ),
-      _typeButton(context),
-    ),
+    typeButton: _keptTypeButton(context, slots),
   );
+
+  Widget? _keptLaneToggle(BuildContext context, KeptSlots slots) =>
+      slots._keep(
+        _Slot.laneToggle,
+        (lanesExpanded, cel == null),
+        _laneToggle(context),
+      );
+
+  Widget? _keptTimesheet(KeptSlots slots) => slots._keep(
+    _Slot.timesheet,
+    (
+      layer.onTimesheet,
+      attachArrowPlacement,
+      isAttachedLayer(layer),
+      isSyncedAttachedLayer(layer),
+      onToggleAttachSynced == null,
+    ),
+    _timesheetCell(),
+  );
+
+  Widget? _keptTypeButton(BuildContext context, KeptSlots slots) =>
+      slots._keep(
+        _Slot.typeButton,
+        (
+          layer.kind,
+          layer.collapsed,
+          turnsBetweenKinds(layer),
+          layerColorShownBy(layer),
+          kindMenu == null,
+          onOpenLayerColor == null,
+        ),
+        _typeButton(context),
+      );
 
   Widget? _bigRowCell(BuildContext context) => layerRailBigRowCell(
     name: '$keyPrefix-big-row-${layer.id}',
@@ -1117,7 +1088,6 @@ class TimelineLayerControlsRow extends StatefulWidget {
                   layer.unreadEntries.isEmpty,
                   isMovieReference(layer),
                   isMoviePastAllowance,
-                  cel,
                 ),
                 _nameText(context),
               ),
@@ -1169,15 +1139,7 @@ class TimelineLayerControlsRow extends StatefulWidget {
         layerRowNameStyle(context),
         shown: eye.shown && !unread,
       );
-      final cel = this.cel;
-      final name = cel == null
-          ? readableText(axis, layer.name, style: style)
-          : SlicedListenableBuilder<String>(
-              listenable: cel.moves,
-              slice: () => cel.wordOf(layerIdNow(context, layer.id)),
-              builder: (context, word) =>
-                  readableText(axis, '${layer.name}$word', style: style),
-            );
+      final name = readableText(axis, layer.name, style: style);
       if (!unread && layer.unreadEntries.isEmpty && !movie) {
         return name;
       }
@@ -1430,34 +1392,52 @@ class TimelineLayerControlsRow extends StatefulWidget {
   ) => layerRailTrailingCells(
     axis: axis,
     columns: metrics.railColumns,
-    optionalColumns: (
-      onion: onToggleLayerOnionSkin != null,
-      blend: onLayerBlendModeSelected != null && !_twoLines,
-    ),
-    clip: slots._keep(
-      _Slot.clip,
-      layer.clipsToBelow,
-      _clipToggle(context),
-    ),
-    matte: slots._keep(_Slot.matte, matteFace, _matteButton()),
-    fx: slots._keep(_Slot.fx, fxState, _fxSwitch(context)),
-    onion: slots._keep(
-      _Slot.onion,
-      onionSkinEnabled,
-      _onionToggle(context, colorScheme),
-    ),
-    visibility: slots._keep(_Slot.visibility, null, _visibilityToggle()),
-    opacity: slots._keep(
-      _Slot.opacity,
-      (
-        layer.opacity,
-        ByIdentity(opacityDragPreview),
-        onLayerOpacityChangeEnd == null,
-      ),
-      _opacitySlot(),
-    ),
+    optionalColumns: _optionalColumns,
+    clip: _keptClip(context, slots),
+    matte: _keptMatte(slots),
+    fx: _keptFx(context, slots),
+    onion: _keptOnion(context, colorScheme, slots),
+    visibility: _keptVisibility(slots),
+    opacity: _keptOpacity(slots),
     blendStep: _keptBlendSteps(slots),
     blend: _keptBlendCell(context, slots),
+  );
+
+  LayerRailOptionalColumns get _optionalColumns => (
+    onion: onToggleLayerOnionSkin != null,
+    blend: onLayerBlendModeSelected != null,
+  );
+
+  Widget? _keptClip(BuildContext context, KeptSlots slots) =>
+      slots._keep(_Slot.clip, layer.clipsToBelow, _clipToggle(context));
+
+  Widget? _keptMatte(KeptSlots slots) =>
+      slots._keep(_Slot.matte, matteFace, _matteButton());
+
+  Widget? _keptFx(BuildContext context, KeptSlots slots) =>
+      slots._keep(_Slot.fx, fxState, _fxSwitch(context));
+
+  Widget? _keptOnion(
+    BuildContext context,
+    ColorScheme colorScheme,
+    KeptSlots slots,
+  ) => slots._keep(
+    _Slot.onion,
+    onionSkinEnabled,
+    _onionToggle(context, colorScheme),
+  );
+
+  Widget? _keptVisibility(KeptSlots slots) =>
+      slots._keep(_Slot.visibility, null, _visibilityToggle());
+
+  Widget? _keptOpacity(KeptSlots slots) => slots._keep(
+    _Slot.opacity,
+    (
+      layer.opacity,
+      ByIdentity(opacityDragPreview),
+      onLayerOpacityChangeEnd == null,
+    ),
+    _opacitySlot(),
   );
 
   Widget? _keptBlendSteps(KeptSlots slots) => slots._keep(
@@ -1481,17 +1461,6 @@ class TimelineLayerControlsRow extends StatefulWidget {
       onOpenCameraPath == null,
     ),
     _blendCell(context),
-  );
-
-  /// The blend column's cells on a line of their own ([_onTwoLines]).
-  List<Widget> _blendCells(
-    BuildContext context,
-    KeptSlots slots,
-  ) => layerRailBlendCells(
-    axis: axis,
-    columns: metrics.railColumns,
-    step: _keptBlendSteps(slots),
-    blend: _keptBlendCell(context, slots),
   );
 
   /// Clip to layer below (I-92): every row that can clip
@@ -1674,53 +1643,43 @@ class TimelineLayerControlsRow extends StatefulWidget {
     );
   }
 
+  /// What a mode picked for the row's blend does; null where it shows none.
+  void Function(BuildContext context, LayerBlendMode mode)?
+  get _onBlendPicked => switch (onLayerBlendModeSelected) {
+    final onSelected? when layerKindShowsBlendControl(layer.kind) =>
+      (context, mode) => onSelected(layerIdNow(context, layer.id), mode),
+    _ => null,
+  };
+
   /// R27 #6: the blend mode, RIGHTMOST — the user's placement. Within a
   /// host that HAS the column, non-compositing kinds keep the slot so rows
   /// and the legend header stay aligned — two of them fill it with their
   /// own buttons ([_blendCell], F-577); a host without it skips the column
   /// outright, exactly like the onion cell (↩️the storyboard's track rail
   /// was one until I-73, 2026-10-08).
-  Widget? _blendChip(BuildContext context) {
-    final onSelected = onLayerBlendModeSelected;
-    if (onSelected == null || !layerKindShowsBlendControl(layer.kind)) {
-      return null;
-    }
-    Widget chip({required bool passes}) => LayerBlendModeChip(
+  Widget? _blendChip(BuildContext context) => switch (_onBlendPicked) {
+    null => null,
+    final pick => LayerBlendModeChip(
       axis: axis,
       name: '$keyPrefix-layer-blend-${layer.id}',
       optionKeyPrefix: '$keyPrefix-layer-blend-option-',
       blendMode: layer.blendMode,
       isGroup: layer.kind.groupsLayers,
-      passes: passes,
-      onBlendModeSelected: (mode) =>
-          onSelected(layerIdNow(context, layer.id), mode),
-    );
-    return switch (cel) {
-      null => chip(passes: false),
-      (:final passes, :final moves, twoLines: _, pictureHeight: _, wordOf: _) =>
-        SlicedListenableBuilder<bool>(
-          listenable: moves,
-          slice: () => passes(layerIdNow(context, layer.id)),
-          builder: (context, now) => chip(passes: now),
-        ),
-    };
-  }
+      onBlendModeSelected: (mode) => pick(context, mode),
+    ),
+  };
 
   /// The blend's STEPS ([LayerBlendSteps]) — where the chip is, so the conte
   /// panel's rows — the timeline's own row — wear them too.
-  Widget? _blendSteps() {
-    final onSelected = onLayerBlendModeSelected;
-    if (onSelected == null || !layerKindShowsBlendControl(layer.kind)) {
-      return null;
-    }
-    return LayerBlendSteps(
+  Widget? _blendSteps() => switch (_onBlendPicked) {
+    null => null,
+    final pick => LayerBlendSteps(
       nameOf: (way) => '$keyPrefix-layer-blend-step-$way-${layer.id}',
       now: (mode: layer.blendMode, isGroup: layer.kind.groupsLayers),
       axis: axis,
-      onSelected: (context, mode) =>
-          onSelected(layerIdNow(context, layer.id), mode),
-    );
-  }
+      onSelected: pick,
+    ),
+  };
 
   /// The row's opacity slider, live-following the session's drag preview
   /// when it targets this layer (the master bar sweep, UI-R6 #2). Stood up
@@ -1978,27 +1937,65 @@ class _StoodPlate extends StatelessWidget {
     final active =
         RailStand.standsOnRow(context, address: row.address) ?? row.active;
     final plate = row._plate(colorScheme, active: active);
-    // What the row's chips stand on: its plate over the panel — and,
-    // chromeless over the artwork, no one colour (Q12, [FaceGround]).
-    return FaceGround(
-      ground: switch (plate?.color) {
-        final wash? => FaceGround.washedIn(context, wash),
-        null => null,
-      },
-      child: RowPlate(
-        name: active ? '${row.keyPrefix}-selected-layer' : null,
-        width: row._size.width,
-        height: row._size.height,
-        padding: row._padding,
-        decoration: plate,
-        // The program language's word, as the conte's own rows say it.
-        label: active
-            ? AppText.strings.semSelectedLayer
-            : AppText.strings.semLayer,
-        child: child,
-      ),
+    return LayerRowPlate(
+      name: active ? '${row.keyPrefix}-selected-layer' : null,
+      size: row._size,
+      padding: row._padding,
+      decoration: plate,
+      stood: active,
+      child: child,
     );
   }
+}
+
+/// The plate of a layer's row, or of a line under it in the layer panel, and
+/// what its chips stand on.
+///
+/// 🚨F-768 (유저 2027-01-01): 「서있는 레이어 아니면 합성모드 버튼의 사각형
+/// 테두리 선이 사라져있고」. The lines under a layer laid their plate as a
+/// box of their own, and a button's look is laid on the sheet UNDER what is
+/// painted in place ([RowPlate]): the opaque plate covered every one — a
+/// chip's edge, and each button's hover — and the translucent plate of the
+/// one stood on let them through.
+class LayerRowPlate extends StatelessWidget {
+  const LayerRowPlate({
+    super.key,
+    this.name,
+    required this.size,
+    required this.padding,
+    required this.decoration,
+    required this.stood,
+    required this.child,
+  });
+
+  final String? name;
+  final Size size;
+  final EdgeInsets padding;
+  final BoxDecoration? decoration;
+  final bool stood;
+  final Widget child;
+
+  // What the chips stand on: the plate over the panel — and, chromeless
+  // over the artwork, no one colour (Q12, [FaceGround]).
+  @override
+  Widget build(BuildContext context) => FaceGround(
+    ground: switch (decoration?.color) {
+      final wash? => FaceGround.washedIn(context, wash),
+      null => null,
+    },
+    child: RowPlate(
+      name: name,
+      width: size.width,
+      height: size.height,
+      padding: padding,
+      decoration: decoration,
+      // The program language's word, as the conte's own rows say it.
+      label: stood
+          ? AppText.strings.semSelectedLayer
+          : AppText.strings.semLayer,
+      child: child,
+    ),
+  );
 }
 
 final class _NameButtonLook {
@@ -2030,7 +2027,8 @@ class LayerBlendSteps extends StatefulWidget {
   final Axis axis;
 
   /// Picks a mode; the context is where the press landed ([layerIdNow]).
-  final void Function(BuildContext context, LayerBlendMode mode) onSelected;
+  /// Null where there is nothing to lay: both halves stand dead.
+  final void Function(BuildContext context, LayerBlendMode mode)? onSelected;
 
   @override
   State<LayerBlendSteps> createState() => _LayerBlendStepsState();
@@ -2052,7 +2050,7 @@ class _LayerBlendStepsState extends State<LayerBlendSteps> {
     final next = _nextTo(_picked.orBuilt(widget.now.mode), by);
     if (next != null) {
       _picked.note(next);
-      widget.onSelected(context, next);
+      widget.onSelected?.call(context, next);
     }
   }
 
@@ -2061,7 +2059,8 @@ class _LayerBlendStepsState extends State<LayerBlendSteps> {
         name: widget.nameOf(way),
         tooltip: tooltip,
         glyph: RailIconGlyph(glyph),
-        onPressed: _nextTo(widget.now.mode, by) == null
+        onPressed:
+            widget.onSelected == null || _nextTo(widget.now.mode, by) == null
             ? null
             : () => _stepBy(by),
         size: railSlotBox(

@@ -22,7 +22,6 @@ import '../widgets/tick_layer.dart';
 import '../widgets/warning_glyph.dart';
 import '../sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import '../playback/playback_stillness.dart';
-import '../input/control_press_claim.dart';
 import 'dart:math' as math;
 import 'dart:ui' show ClipOp;
 
@@ -120,6 +119,7 @@ import 'timeline_frame_geometry.dart'
 import 'timeline_row_built_to.dart'
     show TimelineRowBuiltTo, timelineLaneBuiltTo;
 import 'memo_token.dart' show ByIdentity, ByList;
+import 'rail_row_presses.dart';
 
 /// A selected lane key rings in ACCENT 1 with a thin silhouette stroke
 /// (UI-R23 #4): two-thirds of the old 2px so the ring reads as a hairline,
@@ -786,7 +786,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       ),
       tooltip: '',
       onPressed: command == null ? null : () => command.toggle(layer, lane),
-      shape: PanelFlyoutChip.faceOf(enabled: command != null),
+      shape: PanelFlyoutChip.faceOf(context, enabled: command != null),
       child: PanelFlyoutChip(
         label: word,
         labelColor: on ? AppColors.accent : null,
@@ -1032,8 +1032,8 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
         // 쪽 버튼은 탭다운, 헤더쪽은 손떼면」. Said once for the whole row,
         // so the lane's twirl and its value button cannot drift from the
         // swipe columns standing beside them.
-        child: PressFireScope(
-          fireOn: PressFire.down,
+        child: railRowPresses(
+          onMenu: null,
           child: hooks == null
               ? _buildCell(context, _shownOf(null))
               : SlicedListenableBuilder<_ShownOfTheCurrentRow>(
