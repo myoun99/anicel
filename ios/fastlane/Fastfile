@@ -233,10 +233,7 @@ def app_store_connect_holds?(platform)
     platform: platform,
     processing_states: "PROCESSING,VALID",
   ).any?
-  if held
-    UI.important("App Store Connect holds build #{number} (#{platform}): " \
-                 "not sent again")
-  end
+  UI.important("App Store Connect holds build #{number} (#{platform})") if held
   held
 end
 
@@ -261,6 +258,33 @@ platform :ios do
   desc "Submit a promoted build of the iPhone and iPad app for review"
   lane :submit do
     submit_for_review(platform: "ios")
+  end
+
+  # The two that need App Store Connect's key and no Mac, for a round whose
+  # apps are built on the user's own, where that key is not kept
+  # (.github/workflows/app-store-check.yml).
+  desc "Settle what a tester is shown of the site, before a build is sent"
+  lane :store_ready do
+    asc_key
+    ensure_site_answers
+    point_test_information_at_site
+  end
+
+  # Apple's own word that a round's two apps came, whoever sent them. A build
+  # just sent is not listed at once, so it is asked for half an hour.
+  desc "Stop unless App Store Connect holds both apps of BUILD_NUMBER"
+  lane :store_holds do
+    asc_key
+    missing = ["IOS", "MAC_OS"]
+    30.times do |minute|
+      sleep(60) unless minute.zero?
+      missing = missing.reject { |platform| app_store_connect_holds?(platform) }
+      break if missing.empty?
+    end
+    unless missing.empty?
+      UI.user_error!("App Store Connect does not hold build " \
+                     "#{ENV.fetch("BUILD_NUMBER")} for #{missing.join(' and ')}")
+    end
   end
 
   # Built in one lane and sent in another, as the Mac's is: the two apps go
