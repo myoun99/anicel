@@ -3094,7 +3094,7 @@ class _RenderFrameScreen extends RenderBox
   void _takeTheRows(_FrameScreen screen) {
     final (was, now) = (_rowsStoodOn, screen.rowsStoodOn);
     _rowsStoodOn = now;
-    if (now != null && (was == null || !_shownAlike(was, now))) {
+    if (was != null && now != null && !_shownAlike(was, now)) {
       _rowsAreShownOtherwise = true;
     }
   }
@@ -3491,8 +3491,13 @@ class _RenderFrameScreen extends RenderBox
   List<film.Layer>? _rowsStoodOn;
 
   /// Whether they are other rows than a paint drew last, or shown another
-  /// way: another cut's, one more or less or moved, an eye, an opacity — or
-  /// the first it stands on.
+  /// way: another cut's, one more or less or moved, an eye, an opacity.
+  ///
+  /// ⛔Not the first it stands on: that picture takes another's place, or an
+  /// empty one, and goes up in the paint it is handed in. ↩️It went after the
+  /// timeline's too, and a canvas that waited for its plug-ins, or took the
+  /// place of the picture of its cut, stood without it for a frame (맥,
+  /// 2027-01-01).
   bool _rowsAreShownOtherwise = false;
 
   /// 🚨THE PICTURE OF OTHER ROWS GOES TO THE GPU AFTER THE TIMELINE'S: a
