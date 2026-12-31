@@ -10,6 +10,7 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -20,6 +21,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pixel_clipboard_verb.dart';
+import 'package:anicel/src/models/pixel_verb_settings.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -30,15 +32,21 @@ import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart'
     show CelPixelVerb;
+import 'package:anicel/src/services/cel_text_laying.dart'
+    show celSurfaceWithTextsLaid;
 import 'package:anicel/src/services/command.dart' show PressedStep;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/text/cel_text_bake.dart' show debugCelTextBaker;
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_fill_on_the_engine.dart' show celOfPixels;
+import '../../helpers/cel_text_tool_harness.dart'
+    show boxFillingBake, textField, typeText;
 import '../../helpers/panel_finders.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/test_window.dart';
 import '../../helpers/the_tree_goes_first.dart';
 import '../../helpers/wait_window.dart';
@@ -78,7 +86,10 @@ void main() {
           'back and laid again: $cel, by ${hand.name}', (tester) async {
         final app = await _App.open(tester, layers, on: on, hand: hand);
         final wrong = <String>[];
-        for (final work in _works) {
+        // What no pointer does is the same by each: asked with the first.
+        for (final work in _works.where(
+          (work) => hand == PointerDeviceKind.mouse || work.byHand,
+        )) {
           final before = app.pictures();
           final steps = app.steps;
           await work.done(app);
@@ -127,7 +138,7 @@ void main() {
       );
       final wrong = <String>[];
       final (before, steps) = (app.pictures(), app.steps);
-      for (final work in _works.where((work) => work.name != 'text')) {
+      for (final work in _works) {
         await work.done(app);
         await app.letGo();
         if (_moved(before, app.pictures()) case final wrote
@@ -247,6 +258,7 @@ const _writesNoCel = <Enum, String>{
 typedef _Work = ({
   String name,
   Set<Enum> of,
+  bool byHand,
   Future<void> Function(_App app) done,
 });
 
@@ -257,15 +269,29 @@ final List<_Work> _works = [
     CanvasTool.shape,
     CanvasTool.fillShape,
   ])
-    (name: tool.name, of: {tool}, done: (app) => app.drag(tool)),
+    (name: tool.name, of: {tool}, byHand: true, done: (app) => app.drag(tool)),
   (
     name: 'fill',
     of: {CanvasTool.fill},
-    done: (app) => app.tap(CanvasTool.fill),
+    byHand: true,
+    done: (app) async {
+      final steps = app.steps;
+      await app.tap(CanvasTool.fill);
+      // What a fill floods is found on a real clock — nothing, where the
+      // layer stood on does not show.
+      await settleAsync(
+        app.tester,
+        () => app.steps > steps,
+        patience: const Duration(seconds: 8),
+        step: const Duration(milliseconds: 16),
+      );
+      await app.lands();
+    },
   ),
   (
     name: 'stamp',
     of: {CanvasTool.cutStamp},
+    byHand: true,
     done: (app) async {
       await app.hold(CanvasTool.cutStamp);
       app.session.pixelVerbs.cutToolHand!(_redPiece);
@@ -276,6 +302,7 @@ final List<_Work> _works = [
   (
     name: 'transform',
     of: {CanvasTool.move},
+    byHand: true,
     done: (app) async {
       await app.drag(CanvasTool.move);
       await app.enter();
@@ -284,6 +311,7 @@ final List<_Work> _works = [
   (
     name: 'the last stroke laid again',
     of: {CanvasTool.brush},
+    byHand: false,
     done: (app) async {
       await app.drag(CanvasTool.brush);
       app.session.undo();
@@ -295,6 +323,7 @@ final List<_Work> _works = [
     (
       name: verb.name,
       of: {verb},
+      byHand: false,
       done: (app) async {
         await app.hold(CanvasTool.brush);
         await app.step(app.session.pixelVerbs.pixelVerbStep(verb));
@@ -303,6 +332,7 @@ final List<_Work> _works = [
   (
     name: 'a verb in a selection',
     of: {CelPixelVerb.clearPixels, CanvasTool.select},
+    byHand: false,
     done: (app) async {
       await app.select();
       await app.step(
@@ -313,6 +343,7 @@ final List<_Work> _works = [
   (
     name: 'pixels cut',
     of: {PixelClipboardVerb.cut},
+    byHand: false,
     done: (app) => app.step(
       app.session.pixelVerbs.pixelClipboardVerbStep(PixelClipboardVerb.cut),
     ),
@@ -324,6 +355,7 @@ final List<_Work> _works = [
     (
       name: verb.name,
       of: {verb},
+      byHand: false,
       done: (app) async {
         // Read off the cel, and laid back a step aside of it.
         app.session.appClipboard.pixels.hold(_redPiece);
@@ -333,16 +365,25 @@ final List<_Work> _works = [
   (
     name: 'a nudge',
     of: const {},
-    done: (app) => app.step(app.session.pixelVerbs.nudgeStep(dx: 3, dy: 2)),
+    byHand: false,
+    done: (app) async {
+      await app.select();
+      await app.step(app.session.pixelVerbs.nudgeStep(dx: 3, dy: 2));
+    },
   ),
   (
     name: 'text',
     of: {CanvasTool.text},
+    byHand: true,
     done: (app) async {
       await app.tap(CanvasTool.text);
-      await app.tester.enterText(find.byType(EditableText).last, 'Ab');
-      await app.frames();
-      await app.enter(ctrl: true);
+      // None is begun where the layer stood on does not show.
+      if (textField().evaluate().isEmpty) {
+        return;
+      }
+      await typeText(app.tester, 'Ab');
+      // A press away lands it.
+      await app.tap(CanvasTool.text, aside: const Offset(150, 90));
     },
   ),
 ];
@@ -364,6 +405,9 @@ final _redPiece = CutPiece(
 const _inkLeft = 290;
 const _inkTop = 150;
 const _inkSide = 60;
+
+/// The colour of layer [number]'s own.
+int _colourOf(int number) => 0xFF005A14 | (40 * number) << 16;
 
 /// What layer [number] holds: its own colour, a colour of the hand's, and
 /// its own again half through — a third each, over the same place as every
@@ -423,8 +467,16 @@ class _App {
     required int on,
     required PointerDeviceKind hand,
   }) async {
+    // One of the screen's pixels a pixel of the paper's: the canvas counts
+    // its view in the device's.
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
     openTestWindow(tester, const Size(1700, 900));
     theTreesScreensGo(tester);
+    // A text's letters are drawn by an engine that answers in no test's
+    // time: a plate as big stands in for them.
+    debugCelTextBaker = boxFillingBake;
+    addTearDown(() => debugCelTextBaker = null);
     if (hand == PointerDeviceKind.touch) {
       AppInput.settings.value = AppInputSettings.testCorpusBaseline.copyWith(
         touchDragOneFinger: CanvasTouchDragAction.draw,
@@ -439,7 +491,7 @@ class _App {
     await tester.pumpAndSettle();
     final app = _App._(tester, hand);
     final session = app.session;
-    frameOneToOne(session);
+    app._bringTheInkUp();
     session.selectLayer(_row);
     session.selectFrameIndex(0);
     await tester.pumpAndSettle();
@@ -455,6 +507,12 @@ class _App {
       );
     }
     session.celLayers.standOn(_cel, on);
+    // The colour a verb looks for is the layer's own, the one it lays the
+    // hand's.
+    final settings = PixelVerbSettings.settings;
+    final was = settings.value;
+    addTearDown(() => settings.value = was);
+    settings.value = was.copyWith(targetColour: _colourOf(on));
     final brush = app.workspace.brushTool!;
     brush.value = brush.value.copyWith(
       color: 0xFF3366CC,
@@ -469,27 +527,23 @@ class _App {
     return app;
   }
 
-  /// Every layer's picture, by the tiles that hold ink.
-  _Pictures pictures() {
-    final coordinator = session.pixelEditing.coordinator!;
-    return {
-      for (final layer in _layers.layers)
-        layer.number: {
-          for (final MapEntry(key: at, value: tile)
-              in coordinator
-                  .currentSurfaceOf(
-                    session.brushFrameKeyForCut(
-                      session.requireActiveCut,
-                      _row,
-                      PictureId.at(_cel, layer.number),
-                    ),
-                  )
-                  .tiles
-                  .entries)
-            if (tile.pixels.any((byte) => byte != 0)) at: tile.pixels,
-        },
-    };
-  }
+  /// Every layer's picture, by the tiles that hold ink, its texts laid.
+  _Pictures pictures() => {
+    for (final layer in _layers.layers)
+      layer.number: {
+        for (final MapEntry(key: at, value: tile)
+            in celSurfaceWithTextsLaid(
+              session.pixelEditing.coordinator!.currentSurfaceOf(
+                session.brushFrameKeyForCut(
+                  session.requireActiveCut,
+                  _row,
+                  PictureId.at(_cel, layer.number),
+                ),
+              ),
+            ).tiles.entries)
+          if (tile.pixels.any((byte) => byte != 0)) at: tile.pixels,
+      },
+  };
 
   CelLayers get _layers =>
       session.layerById(_row)!.frames.single.layers;
@@ -516,9 +570,31 @@ class _App {
 
   /// A point of the ink — its middle, [offset] aside.
   Offset _ink([Offset offset = Offset.zero]) {
-    final box = tester.getRect(mainCanvasPanelShell());
-    final at = box.topLeft + inkMiddle + offset;
+    final CanvasViewport(:panX, :panY) = session.canvasViewport.value!;
+    final at =
+        tester.getTopLeft(mainCanvasPanelShell()) +
+        Offset(panX, panY) +
+        inkMiddle +
+        offset;
+    expect(
+      visibleCanvasRect(tester).contains(at),
+      isTrue,
+      reason: '⛔premise: no panel lies on $at',
+    );
     return at;
+  }
+
+  /// The paper at 100%, the ink's middle in the middle of what no panel
+  /// lies on.
+  void _bringTheInkUp() {
+    final middle =
+        visibleCanvasRect(tester).center -
+        tester.getTopLeft(mainCanvasPanelShell()) -
+        inkMiddle;
+    session.canvasViewport.value = CanvasViewport(
+      panX: middle.dx.roundToDouble(),
+      panY: middle.dy.roundToDouble(),
+    );
   }
 
   static const inkMiddle = Offset(
@@ -541,9 +617,12 @@ class _App {
     await lands();
   }
 
-  Future<void> tap(CanvasTool tool) async {
+  Future<void> tap(
+    CanvasTool tool, {
+    Offset aside = const Offset(-40, -40),
+  }) async {
     await hold(tool);
-    await tester.tapAt(_ink(const Offset(-40, -40)), kind: hand);
+    await tester.tapAt(_ink(aside), kind: hand);
     await lands();
   }
 
@@ -560,14 +639,8 @@ class _App {
     await frames();
   }
 
-  Future<void> enter({bool ctrl = false}) async {
-    if (ctrl) {
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    }
+  Future<void> enter() async {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    if (ctrl) {
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    }
     await lands();
   }
 
