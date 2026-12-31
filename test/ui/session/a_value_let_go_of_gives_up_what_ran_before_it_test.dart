@@ -118,7 +118,13 @@ void main() {
           paintPaper: onPaper,
           ghosts: FrameGhosts.none,
         ));
-        return pictures.store.lay(key, frameOf(nodes), gone: () => left);
+        // As a screen asks for what it shows, a hand on a value or not.
+        return pictures.store.lay(
+          key,
+          frameOf(nodes),
+          shownNow: true,
+          gone: () => left,
+        );
       }
 
       final one = aRunner(1);

@@ -396,7 +396,9 @@ class EngineFramePictureStore<K extends Object> {
   /// 🚨NOT WHILE A HAND MOVES A VALUE (관제 2026-12-31, card a-tamabokes-
   /// radius-dragged-shows-its-last-picture-seconds-late): each value passed
   /// over is unwanted by the time its picture is laid, and is shown as it
-  /// comes ([FramePictures.giveUpWhatNobodyWaitsFor] says when).
+  /// comes ([FramePictures.giveUpWhatNobodyWaitsFor] says when). One no
+  /// screen asked for is given up between two of its parts all the same
+  /// ([_Lay.next]): the hand waits behind it.
   void giveUpTheUnwanted() {
     for (final lay in _lays) {
       if (lay.unwanted) {
