@@ -11,7 +11,7 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart'
-    show LiveCelScreen;
+    show LiveCelScreen, PaperUnderInkBoundary;
 import 'package:anicel/src/ui/timesheet/timesheet_paper.dart'
     show TimesheetPaper;
 
@@ -64,19 +64,9 @@ void main() {
 
   /// The place [along] the first window of [prefix]'s ink that is on screen.
   Offset onItsInk(WidgetTester tester, String prefix, Alignment along) {
-    final window = find.byWidgetPredicate(
-      (widget) => switch (widget.key) {
-        ValueKey<String>(:final value) => value.startsWith(
-          '$prefix-ink-shown-',
-        ),
-        _ => false,
-      },
-    );
+    final window = _windowsOfInk(prefix);
     expect(window, findsWidgets, reason: '⛔premise: $prefix shows its ink');
-    final shown = find.descendant(
-      of: window.first,
-      matching: find.byType(LiveCelScreen),
-    );
+    final shown = _shownInk(prefix);
     return along.withinRect(
       tester.getRect(shown).intersect(tester.getRect(window.first)),
     );
@@ -303,6 +293,16 @@ void main() {
       }
       await twice('the sheet scrolled');
 
+      // And till its ink begins above the panel, where no paper is laid.
+      await tester.sendEventToBinding(wheel.scroll(const Offset(0, 200)));
+      await app.frames(1);
+      expect(
+        tester.getRect(_shownInk('timesheet').first).top,
+        lessThan(tester.getRect(find.byType(PaperUnderInkBoundary).first).top),
+        reason: '⛔premise',
+      );
+      await twice('the sheet scrolled past its head');
+
       // The window on a screen of finer pixels, the sheet standing as it did.
       tester.view.devicePixelRatio = 1.25;
       sheet = tester.getRect(find.byType(TimesheetPaper).first);
@@ -312,6 +312,8 @@ void main() {
         sheet.right * 1.25,
         sheet.bottom * 1.25,
       );
+      await app.frames(1);
+      taken['pixels of another size, a frame on'] = await app.photo();
       await twice('pixels of another size');
 
       await pen.removePointer();
@@ -328,7 +330,11 @@ void main() {
         underIt[said]!,
         // The brushes' swatches are drawn again for such pixels as well, in
         // real time of their own.
-        within: said == 'pixels of another size, at once' ? sheet : null,
+        within:
+            said.startsWith('pixels of another size') &&
+                !said.endsWith('at rest')
+            ? sheet
+            : null,
       );
       expect(whole, 0, reason: said);
       expect(halfClear, lessThan(40), reason: said);
@@ -382,6 +388,20 @@ void main() {
     await tester.pumpAndSettle();
   });
 }
+
+/// The windows of [prefix]'s ink that are on screen.
+Finder _windowsOfInk(String prefix) => find.byWidgetPredicate(
+  (widget) => switch (widget.key) {
+    ValueKey<String>(:final value) => value.startsWith('$prefix-ink-shown-'),
+    _ => false,
+  },
+);
+
+/// The screen of the first of them.
+Finder _shownInk(String prefix) => find.descendant(
+  of: _windowsOfInk(prefix).first,
+  matching: find.byType(LiveCelScreen),
+);
 
 /// How many pixels of [one] and [other] differ by more than a rounding of the
 /// app's blend and the engine's: those Flutter drew half clear over what lies
