@@ -365,17 +365,19 @@ class BrushShape {
     }
     return brushTipMaskWithCachedLevels(
       source,
-      invert: textureInvert,
-      brightness: textureBrightness,
-      contrast: textureContrast,
-      by: textureLevels,
-      stress: _stressesItsPaper
-          ? (
-              density: textureDensity,
-              mean: brushPaperMeanOf(source),
-              overHalf: textureMode == BrushTextureMode.normal,
-            )
-          : null,
+      BrushMaskLevels(
+        invert: textureInvert,
+        brightness: textureBrightness,
+        contrast: textureContrast,
+        by: textureLevels,
+        stress: _stressesItsPaper
+            ? (
+                density: textureDensity,
+                mean: brushPaperMeanOf(source),
+                overHalf: textureMode == BrushTextureMode.normal,
+              )
+            : null,
+      ),
     );
   }
 
@@ -616,70 +618,14 @@ class BrushShape {
   /// Replaces — or CLEARS, with null — the dual or the texture mask.
   ///
   /// [copyWith] deliberately preserves them so a slider tweak never drops a
-  /// textured tip, which leaves no way to take one OFF. This is that way.
+  /// textured tip, and takes one OFF where it is told which ([copyWith]'s
+  /// `clears`). This says which.
   /// (The tips need none: `copyWith(tips: const [])` says "none" outright.)
-  BrushShape withMask(BrushMaskSlot slot, BrushTipMask? mask) {
-    return BrushShape(
-      color: color,
-      size: size,
-      opacity: opacity,
-      flow: flow,
-      hardness: hardness,
-      falloff: falloff,
-      spacing: spacing,
-      curves: curves,
-      roundness: roundness,
-      angleDegrees: angleDegrees,
-      tips: tips,
-      tipOrder: tipOrder,
-      tipsPerTurn: tipsPerTurn,
-      blendMode: blendMode,
-      antiAlias: antiAlias,
-      mixesGroundColor: mixesGroundColor,
-      mixingMethod: mixingMethod,
-      paintAmount: paintAmount,
-      paintDensity: paintDensity,
-      colorStretch: colorStretch,
-      flowBySpacing: flowBySpacing,
-      keepsDarkestDab: keepsDarkestDab,
-      leastGap: leastGap,
-      correction: correction,
-      inAndOut: inAndOut,
-      rotationMode: rotationMode,
-      angleJitter: angleJitter,
-      scatterRadiusRatio: scatterRadiusRatio,
-      scatterCount: scatterCount,
-      scatterBothAxes: scatterBothAxes,
-      scatterBias: scatterBias,
-      dualMask: slot == BrushMaskSlot.dual ? mask : dualMask,
-      dualMaskScale: dualMaskScale,
-      dualDensity: dualDensity,
-      dualCompositeMode: dualCompositeMode,
-      dualSpacing: dualSpacing,
-      dualRoundness: dualRoundness,
-      dualAngleDegrees: dualAngleDegrees,
-      dualRotationMode: dualRotationMode,
-      dualAngleJitter: dualAngleJitter,
-      dualScatterRadiusRatio: dualScatterRadiusRatio,
-      dualScatterCount: dualScatterCount,
-      dualScatterBothAxes: dualScatterBothAxes,
-      dualScatterBias: dualScatterBias,
-      dualFlow: dualFlow,
-      dualFlowBySpacing: dualFlowBySpacing,
-      dualKeepsDarkestDab: dualKeepsDarkestDab,
-      textureMaskSource: slot == BrushMaskSlot.texture
-          ? mask
-          : textureMaskSource,
-      textureInvert: textureInvert,
-      textureBrightness: textureBrightness,
-      textureContrast: textureContrast,
-      textureLevels: textureLevels,
-      textureScale: textureScale,
-      textureOnStroke: textureOnStroke,
-      textureDensity: textureDensity,
-      textureMode: textureMode,
-    );
-  }
+  BrushShape withMask(BrushMaskSlot slot, BrushTipMask? mask) => switch (slot) {
+    _ when mask == null => copyWith(clears: slot),
+    BrushMaskSlot.dual => copyWith(dualMask: mask),
+    BrushMaskSlot.texture => copyWith(textureMaskSource: mask),
+  };
 
   BrushShape copyWith({
     int? color,
@@ -738,6 +684,7 @@ class BrushShape {
     double? leastGap,
     BrushCorrection? correction,
     BrushInAndOut? inAndOut,
+    BrushMaskSlot? clears,
   }) {
     return BrushShape(
       color: color ?? this.color,
@@ -759,7 +706,9 @@ class BrushShape {
       scatterCount: scatterCount ?? this.scatterCount,
       scatterBothAxes: scatterBothAxes ?? this.scatterBothAxes,
       scatterBias: scatterBias ?? this.scatterBias,
-      dualMask: dualMask ?? this.dualMask,
+      dualMask: clears == BrushMaskSlot.dual
+          ? null
+          : dualMask ?? this.dualMask,
       dualMaskScale: dualMaskScale ?? this.dualMaskScale,
       dualDensity: dualDensity ?? this.dualDensity,
       dualCompositeMode: dualCompositeMode ?? this.dualCompositeMode,
@@ -776,7 +725,9 @@ class BrushShape {
       dualFlow: dualFlow ?? this.dualFlow,
       dualFlowBySpacing: dualFlowBySpacing ?? this.dualFlowBySpacing,
       dualKeepsDarkestDab: dualKeepsDarkestDab ?? this.dualKeepsDarkestDab,
-      textureMaskSource: textureMaskSource ?? this.textureMaskSource,
+      textureMaskSource: clears == BrushMaskSlot.texture
+          ? null
+          : textureMaskSource ?? this.textureMaskSource,
       textureInvert: textureInvert ?? this.textureInvert,
       textureBrightness: textureBrightness ?? this.textureBrightness,
       textureContrast: textureContrast ?? this.textureContrast,

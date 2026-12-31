@@ -145,7 +145,7 @@ void main() {
   test('levels turn those read down with it', () async {
     final turned = brushTipMaskWithLevels(
       await imported(600, (_, _) => 255),
-      invert: true,
+      const BrushMaskLevels(invert: true),
     );
     expect(sidesOf(turned), [600, 256]);
     expect(turned.readAt(100).alpha[128 * 256 + 128], 0);

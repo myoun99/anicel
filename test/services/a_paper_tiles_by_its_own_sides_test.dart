@@ -120,7 +120,10 @@ void main() {
             for (var x = 0; x < width; x += 1) grain(x, y),
         ]);
       }
-      final turned = brushTipMaskWithLevels(made, invert: true);
+      final turned = brushTipMaskWithLevels(
+        made,
+        const BrushMaskLevels(invert: true),
+      );
       expect((turned.width, turned.height), (width, height));
     }
   });

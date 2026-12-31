@@ -14,13 +14,15 @@ void main() {
   test('neutral levels return the mask untouched', () {
     final mask = maskOf(const [0, 80, 160, 255]);
 
-    expect(identical(brushTipMaskWithLevels(mask), mask), isTrue);
+    final out = brushTipMaskWithLevels(mask, const BrushMaskLevels());
+
+    expect(identical(out, mask), isTrue);
   });
 
   test('invert flips coverage', () {
     final out = brushTipMaskWithLevels(
       maskOf(const [0, 80, 160, 255]),
-      invert: true,
+      const BrushMaskLevels(invert: true),
     );
 
     expect(out.alpha, [255, 175, 95, 0]);
@@ -32,7 +34,7 @@ void main() {
     // nothing. As a lerp toward white it thins the paper instead.
     final out = brushTipMaskWithLevels(
       maskOf(const [0, 80, 160, 255]),
-      brightness: 0.75,
+      const BrushMaskLevels(brightness: 0.75),
     );
 
     expect(out.alpha, [0, 20, 40, 64]);
@@ -42,7 +44,7 @@ void main() {
   test('negative brightness pushes coverage up, still bounded', () {
     final out = brushTipMaskWithLevels(
       maskOf(const [0, 80, 160, 255]),
-      brightness: -0.75,
+      const BrushMaskLevels(brightness: -0.75),
     );
 
     expect(out.alpha.first, greaterThan(0));
@@ -55,7 +57,7 @@ void main() {
     // it is applied to the image or to the coverage that image inverts to.
     final out = brushTipMaskWithLevels(
       maskOf(const [0, 128, 255, 128]),
-      contrast: -1.0,
+      const BrushMaskLevels(contrast: -1.0),
     );
 
     expect(out.alpha, [128, 128, 128, 128]);
@@ -71,9 +73,11 @@ void main() {
     List<int> shifted({double brightness = 0, double contrast = 0}) =>
         brushTipMaskWithLevels(
           maskOf(paper),
-          brightness: brightness,
-          contrast: contrast,
-          by: BrushPaperLevels.shifted,
+          BrushMaskLevels(
+            brightness: brightness,
+            contrast: contrast,
+            by: BrushPaperLevels.shifted,
+          ),
         ).alpha;
 
     test('is moved by half its brightness', () {
@@ -93,9 +97,11 @@ void main() {
       int one(int grey, {required double brightness, required double contrast}) =>
           brushTipMaskWithLevels(
             BrushTipMask(id: 'one', size: 1, alpha: Uint8List.fromList([grey])),
-            brightness: brightness,
-            contrast: contrast,
-            by: BrushPaperLevels.shifted,
+            BrushMaskLevels(
+              brightness: brightness,
+              contrast: contrast,
+              by: BrushPaperLevels.shifted,
+            ),
           ).alpha.single;
       expect(one(160, brightness: 0.5, contrast: 0.5), closeTo(65, 1.5));
       expect(one(64, brightness: -0.5, contrast: 0.5), closeTo(128, 1.5));
@@ -196,11 +202,12 @@ void main() {
   test('levels asked again hand back the mask they baked', () {
     final mask = maskOf(const [0, 80, 160, 255]);
 
-    final first = brushTipMaskWithCachedLevels(mask, invert: true);
-    brushTipMaskWithCachedLevels(mask, brightness: 0.5);
-    expect(
-      identical(brushTipMaskWithCachedLevels(mask, invert: true), first),
-      isTrue,
-    );
+    BrushTipMask asked(BrushMaskLevels levels) =>
+        brushTipMaskWithCachedLevels(mask, levels);
+    final first = asked(const BrushMaskLevels(invert: true));
+    asked(const BrushMaskLevels(brightness: 0.5));
+    // As a brush asks: of levels put together anew.
+    final again = BrushMaskLevels(invert: first.size == 2);
+    expect(identical(asked(again), first), isTrue);
   });
 }
