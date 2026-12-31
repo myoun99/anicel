@@ -162,6 +162,9 @@ void main() {
       );
     }
 
+    AntsOnTexels antsOf(List<CanvasPoint> line) =>
+        AntsOnTexels(line, width: AntsStrip.aPixel);
+
     LaidOnTexels laid(
       AntsOnTexels ants,
       int length, {
@@ -171,12 +174,11 @@ void main() {
       then: [ants.line.first],
       closed: true,
       on: shownOn ?? on,
-      width: AntsStrip.aPixel,
     );
 
     void growsAsItIsLaidWhole(int stride) {
       final line = <CanvasPoint>[at(0), at(stride)];
-      final growing = AntsOnTexels(line);
+      final growing = antsOf(line);
       for (var length = 3; length <= 700; length += 1) {
         line.add(at((length - 1) * stride));
         // Not at each point: a stall's come as one.
@@ -187,7 +189,7 @@ void main() {
         if (length % 35 != 0) {
           continue;
         }
-        final whole = laid(AntsOnTexels([...line]), length);
+        final whole = laid(antsOf([...line]), length);
         expect(grown.turns.length, whole.turns.length);
         for (var i = 0; i < whole.turns.length; i += 1) {
           expect(grown.turns[i], closeTo(whole.turns[i], 1e-2));
@@ -209,7 +211,7 @@ void main() {
 
     test('🚨a point more costs a point, however long it is', () {
       final line = <CanvasPoint>[at(0), at(1)];
-      final growing = AntsOnTexels(line);
+      final growing = antsOf(line);
       final costs = <int>[];
       for (var length = 3; length <= 4000; length += 1) {
         line.add(at(length - 1));
@@ -223,7 +225,7 @@ void main() {
     test('is laid anew where the target shows the canvas otherwise, and where '
         'it is asked as it was when it was shorter', () {
       final line = [for (var i = 0; i < 90; i += 1) at(i)];
-      final ants = AntsOnTexels(line);
+      final ants = antsOf(line);
       final asked = [
         (90, on),
         (90, (view: on.view, scale: 1.0, corner: on.corner, size: size)),
@@ -236,7 +238,7 @@ void main() {
         expect(
           laid(ants, length, shownOn: shownOn).turns.toList(),
           laid(
-            AntsOnTexels([...line]),
+            antsOf([...line]),
             length,
             shownOn: shownOn,
           ).turns.toList(),
@@ -246,7 +248,7 @@ void main() {
 
     test('🚨closed, ends in the corner it goes round there, as at its every '
         'other', () {
-      final ants = AntsOnTexels([
+      final ants = antsOf([
         CanvasPoint(x: 40, y: 40),
         CanvasPoint(x: 90, y: 40),
         CanvasPoint(x: 90, y: 90),
@@ -258,7 +260,6 @@ void main() {
           then: [ants.line.first],
           closed: closed,
           on: (view: CanvasViewport(), scale: 1, corner: (0, 0), size: size),
-          width: 1,
         );
         final [x, y, otherX, otherY, _] = turns.sublist(turns.length - 5);
         return Offset(x - otherX, y - otherY).distance;
@@ -270,7 +271,7 @@ void main() {
 
     test('has a corner either side of it, half its width and half a texel off, '
         'and says how far along it is', () {
-      final ants = AntsOnTexels([
+      final ants = antsOf([
         CanvasPoint(x: 10, y: 20),
         CanvasPoint(x: 50, y: 20),
       ]);
@@ -279,7 +280,6 @@ void main() {
         then: const [],
         closed: false,
         on: (view: CanvasViewport(), scale: 2, corner: (3, 5), size: size),
-        width: 1,
       );
       expect(turns, [
         for (final (x, along) in const [(23.0, 0.0), (103.0, 80.0)])
