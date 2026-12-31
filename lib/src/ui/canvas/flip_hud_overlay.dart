@@ -709,16 +709,15 @@ class FlipHudPainter extends CustomPainter
     );
     body();
     canvas.restore();
-    canvas.drawRect(
+    _fade(
+      canvas,
       rect,
-      Paint()
-        ..blendMode = BlendMode.dstIn
-        ..shader = const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [Color(0x00000000), Color(0xFF000000)],
-          stops: [0, FlipHudMetrics.railFade],
-        ).createShader(rect),
+      const LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [Color(0x00000000), Color(0xFF000000)],
+        stops: [0, FlipHudMetrics.railFade],
+      ),
     );
     if (fadesAcross) {
       _fadeEnds(canvas, rect, Axis.vertical);
@@ -1084,23 +1083,33 @@ class FlipHudPainter extends CustomPainter
 
   void _fadeEnds(Canvas canvas, Rect rect, Axis axis) {
     const f = FlipHudMetrics.edgeFade;
-    canvas.drawRect(
+    _fade(
+      canvas,
       rect,
-      Paint()
-        ..blendMode = BlendMode.dstIn
-        ..shader = LinearGradient(
-          begin: centerStartAlong(axis),
-          end: centerEndAlong(axis),
-          colors: const [
-            Color(0x00000000),
-            Color(0xFF000000),
-            Color(0xFF000000),
-            Color(0x00000000),
-          ],
-          stops: const [0, f, 1 - f, 1],
-        ).createShader(rect),
+      LinearGradient(
+        begin: centerStartAlong(axis),
+        end: centerEndAlong(axis),
+        colors: const [
+          Color(0x00000000),
+          Color(0xFF000000),
+          Color(0xFF000000),
+          Color(0x00000000),
+        ],
+        stops: const [0, f, 1 - f, 1],
+      ),
     );
   }
+
+  /// Leaves of the layer what [gradient] over [rect] leaves — laid past the
+  /// rect's edge, whose pixels hold what was drawn there: a fade that cut
+  /// the same edge would leave a share of it behind (F-757).
+  void _fade(Canvas canvas, Rect rect, LinearGradient gradient) =>
+      canvas.drawRect(
+        rect.inflate(2),
+        Paint()
+          ..blendMode = BlendMode.dstIn
+          ..shader = gradient.createShader(rect),
+      );
 
   @override
   Object get props => (
