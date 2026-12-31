@@ -1259,14 +1259,18 @@ class ExportFrameRenderer {
   ) {
     final page = _pageOf(cut, ground, null);
     return shotOfItsWorld(
-      pictures: session.playbackRig.framePictures,
-      letGoUnwanted: session.playbackRig.playbackCache.letGoUnwanted,
-      nodes: _asWritten(nodes),
-      frame: _frameOn(cut, frameIndex, page),
-      page: page,
+      (
+        pictures: session.playbackRig.framePictures,
+        letGoUnwanted: session.playbackRig.playbackCache.letGoUnwanted,
+      ),
+      (
+        nodes: _asWritten(nodes),
+        frame: _frameOn(cut, frameIndex, page),
+        page: page,
+        ground: ground,
+        looks: _looks,
+      ),
       region: region,
-      ground: ground,
-      looks: _looks,
     );
   }
 

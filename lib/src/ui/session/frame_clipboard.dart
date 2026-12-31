@@ -3083,7 +3083,7 @@ class FrameBoard {
   /// standing on, its layers one picture — of several, the first that holds
   /// a drawing. Null where none does.
   Future<BrushStampImage?> Function()? get pictureForOthers {
-    final RowPicture? held = _copy?.inOne ?? _drawings.firstOrNull;
+    final held = _copy?.inOne ?? _drawings.firstOrNull;
     if (held == null) {
       return null;
     }

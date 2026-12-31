@@ -120,19 +120,23 @@ class CelsInOne {
     try {
       return await celPictureOf(
         shotOfItsWorld(
-          pictures: rig.framePictures,
-          letGoUnwanted: rig.playbackCache.letGoUnwanted,
-          nodes: celAsItself(key, layers: layers),
-          frame: (
-            cut: cut,
-            frameIndex: 0,
-            paintPaper: false,
-            ghosts: FrameGhosts.none,
+          (
+            pictures: rig.framePictures,
+            letGoUnwanted: rig.playbackCache.letGoUnwanted,
           ),
-          page: page,
+          (
+            nodes: celAsItself(key, layers: layers),
+            frame: (
+              cut: cut,
+              frameIndex: 0,
+              paintPaper: false,
+              ghosts: FrameGhosts.none,
+            ),
+            page: page,
+            ground: const ui.Color(0x00000000),
+            looks: looks,
+          ),
           region: PasteboardWall(cut.canvasSize, reach).rect,
-          ground: const ui.Color(0x00000000),
-          looks: looks,
           outOfTheLine: true,
         ),
         cut.canvasSize,

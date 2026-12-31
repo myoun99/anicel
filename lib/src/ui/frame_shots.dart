@@ -58,6 +58,20 @@ typedef ShotOver = ({
 /// (`PlaybackCacheBudget.letGoUnwanted`).
 typedef LetGoUnwanted = Future<void> Function(FramePictureKey key);
 
+/// Whose pictures a shot is read off, and who is told of one it is done with
+/// ([frameOnTheEngine]).
+typedef ShotOf = ({FramePictures pictures, LetGoUnwanted letGoUnwanted});
+
+/// What a shot of a frame's world draws ([shotOfItsWorld]): the [nodes] of
+/// [frame] on [page], over [ground], their cels read by [looks].
+typedef WorldDrawn = ({
+  List<CompositeNode<CanvasStackRow>> nodes,
+  DemandedPicture frame,
+  FramePage page,
+  ui.Color ground,
+  CelLooks looks,
+});
+
 /// The frame [shoot] makes on the engine ([frameOnTheEngine]) read back
 /// once as a picture of the caller's own to dispose ([pictureOfLaid]), and
 /// the frame let go.
@@ -258,8 +272,7 @@ Future<GpuShown> frameOnTheEngine({
   }
 }
 
-/// [nodes] — [frame]'s, on [page] — shot square over what of the canvas
-/// [region] the frame's world reaches ([_worldOf]), a pixel a pixel, the
+/// [drawn] shot square over what of the canvas [region] its world reaches ([_worldOf]), a pixel a pixel, the
 /// pasteboard kept: past its world a frame holds nothing. Null where its
 /// world reaches none of [region].
 ///
@@ -269,43 +282,38 @@ Future<GpuShown> frameOnTheEngine({
 /// 28-pixel ink. ⛔Not the ink's own box: what a frame is drawn over is where
 /// it stands, the page and every row's content as far as its chain reaches —
 /// the one law its picture is kept over.
-Future<RegionShot?> shotOfItsWorld({
-  required FramePictures pictures,
-  required LetGoUnwanted letGoUnwanted,
-  required List<CompositeNode<CanvasStackRow>> nodes,
-  required DemandedPicture frame,
-  required FramePage page,
+Future<RegionShot?> shotOfItsWorld(
+  ShotOf of,
+  WorldDrawn drawn, {
   required ui.Rect region,
-  required ui.Color ground,
-  required CelLooks looks,
   bool outOfTheLine = false,
 }) async {
-  final world = await _worldOf(pictures, nodes, frame, page, looks);
+  final world = await _worldOf(of.pictures, drawn);
   final over = world.intersect(region);
   if (over.isEmpty) {
     return null;
   }
   final view = cameraViewOver(over);
   final shot = await frameOnTheEngine(
-    pictures: pictures,
-    letGoUnwanted: letGoUnwanted,
-    nodes: nodes,
-    frame: frame,
-    page: page,
+    pictures: of.pictures,
+    letGoUnwanted: of.letGoUnwanted,
+    nodes: drawn.nodes,
+    frame: drawn.frame,
+    page: drawn.page,
     view: view,
     output: view.frameSize,
-    ground: ground,
+    ground: drawn.ground,
     cutsToTheCanvas: false,
-    looks: looks,
+    looks: drawn.looks,
     outOfTheLine: outOfTheLine,
   );
   return (frame: shot, over: over);
 }
 
-/// The world [nodes] — [frame]'s — stand in ([StackedFrame.extent]): the
+/// The world [of] stands in ([StackedFrame.extent]): the
 /// page and every row's content as far as its chain reaches, which the
 /// engine keeps the frame's picture over. Its cels are read as the shot
-/// reads them — as looks held for the frame ([looks]) — and one that would
+/// reads them — as looks held for the frame — and one that would
 /// not read stops the frame with why, as the shot's making stops it
 /// (`FramePictures.make`).
 ///
@@ -314,13 +322,8 @@ Future<RegionShot?> shotOfItsWorld({
 /// frame of it alone reached no world — the shot never asked, and a bake
 /// laid its cel as an empty one and landed (an fx RASTERIZE of a row whose
 /// one cel's file blinked).
-Future<ui.Rect> _worldOf(
-  FramePictures pictures,
-  List<CompositeNode<CanvasStackRow>> nodes,
-  DemandedPicture frame,
-  FramePage page,
-  CelLooks looks,
-) async {
+Future<ui.Rect> _worldOf(FramePictures pictures, WorldDrawn of) async {
+  final (:nodes, :frame, :page, ground: _, :looks) = of;
   final ahead = await pictures.readInStack(
     nodes,
     frame,
