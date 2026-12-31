@@ -29,10 +29,10 @@ import '../canvas/view_hand.dart';
 class LiveStrokeLanding {
   LiveStrokeLanding({HistoryGestures? gestures}) : _gestures = gestures;
 
-  /// Where a stroke on a sheet is under way as the gesture it is — landed
-  /// from there: a sheet's windows come and go with its pages, and hold up
-  /// no hand here. ↩️A save with the pen down on one left the line out of
-  /// the file (card a-save-lands-the-pen-on-a-sheet-too).
+  /// Where the ink of every sheet that is up says how what is held over it
+  /// lands ([HistoryGestures.holds]): a sheet's windows come and go with its
+  /// pages, and hold up no hand here. ↩️A save with the pen down on one left
+  /// the line out of the file (card a-save-lands-the-pen-on-a-sheet-too).
   final HistoryGestures? _gestures;
 
   /// Held up by the mounted canvas view and taken back when it goes — see
@@ -46,7 +46,9 @@ class LiveStrokeLanding {
   /// waited for — and done once what the engine still works out of it has
   /// landed too ([LandedNow.coming]).
   Future<void> landAll() async {
-    _gestures?.landOpen();
-    await lander.now?.call().coming;
+    final onSheets = _gestures?.landHeld();
+    final onTheCanvas = lander.now?.call().coming;
+    await onSheets;
+    await onTheCanvas;
   }
 }

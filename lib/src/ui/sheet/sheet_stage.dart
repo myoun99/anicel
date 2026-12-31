@@ -201,7 +201,12 @@ void _landOnThePaper(
   }
   seat.asOneStep(() {
     for (final (window, dabs, keeps) in shares) {
-      seat.landDabs(window, dabs, keeps: SelectionClip.outline(keeps));
+      seat.landDabs(
+        window,
+        dabs,
+        keeps: SelectionClip.outline(keeps),
+        drawn: false,
+      );
     }
     landing.beside();
   });

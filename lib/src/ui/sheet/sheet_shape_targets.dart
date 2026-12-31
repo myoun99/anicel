@@ -56,6 +56,10 @@ class SheetShapeTargets implements SheetInkMarks {
   @override
   void shows(ContentHeld? held) => _ink?.shows(held);
 
+  /// Lands the text in the panel's hand for a save, and says what it still
+  /// waits for — null while its tools set none.
+  Future<void>? Function()? landsText;
+
   /// The paper's pixels a unit of it takes on this panel.
   double paperScale = 1;
 

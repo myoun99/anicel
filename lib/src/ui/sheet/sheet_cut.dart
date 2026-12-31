@@ -316,7 +316,7 @@ final class _SheetCutRead {
           read.lifted,
           id: 'cut-erase-${read.piece.image.id}',
         ),
-      ], keeps: window.keeps);
+      ], keeps: window.keeps, drawn: false);
     }
   });
 }
