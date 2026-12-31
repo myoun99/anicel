@@ -109,8 +109,9 @@ void main() {
       expect(conteOf(session).entries, hasLength(3), reason: 'and gone again');
       session
         ..undo()
-        ..cutVerbs.createCut();
-      final given = conteGroupOf(projectOf(session).tracks.single.cuts.last);
+        ..cutVerbs.createCut()
+        ..layerStack.addLayerOfKind(LayerKind.storyboard);
+      final given = conteGroupOf(session.requireActiveCut);
       expect(
         {
           for (final (:row, seat: _) in given)
@@ -134,7 +135,8 @@ void main() {
     }
     expect(conteOf(session).entries, isEmpty, reason: '⛔premise');
     for (final conte in kept.reversed.skip(1)) {
-      session.undo();
+      // The history's own: the session's walks to the row's place first.
+      session.historyManager.undo();
       expect(conteOf(session), conte);
     }
   });
