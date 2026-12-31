@@ -24,10 +24,10 @@ mod tests;
 #[cfg(test)]
 #[path = "gather_tests.rs"]
 mod gather_tests;
-#[cfg(test)]
 #[path = "spectrum.rs"]
 mod spectrum;
 
+use self::spectrum::{Spectrum, Turn, Turned, Turning};
 use super::iris::{Focus, Iris, IrisLaid, IrisTable, reach_of};
 use super::{
     Edge, Encoded, GROUP, Hands, Held, Laid, Paper, TileRect, bands, checked, compile, encode_laid,
@@ -36,7 +36,7 @@ use super::{
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::composite::{Lent, TILE_TEXELS};
-use crate::kernels::plugin::{Batches, Chunked, GivenUp, Pace, Since, again, batched_then};
+use crate::kernels::plugin::{Batches, CHUNK_BUDGET, Chunked, GivenUp, Pace, Since, again, batched_then};
 use crate::kernels::shared::{LUMA_WGSL, PREMULTIPLY_WGSL, WIDE_WGSL, chunks, encode, q, room, sixteen_bit};
 
 /// The most gain a light takes — the app's Highlight Gain's.
@@ -377,12 +377,28 @@ impl Lens {
     }
 }
 
-/// fx Camera Lens Blur, whole: its sums, its iris's table and the gather,
-/// compiled once.
+/// The two ways a circle of a lens goes, the same bytes by either: a row of
+/// it read for each pixel within its radius (gather.wgsl), or its spectrum
+/// (spectrum.wgsl).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum By {
+    Rows,
+    Spectrum,
+}
+
+/// fx Camera Lens Blur, whole: its sums, its iris's table, the gather and
+/// the spectrum's kernels, compiled once.
 pub(crate) struct LensBlur {
     sums: LensSums,
     table: IrisTable,
     gather: wgpu::ComputePipeline,
+    spectrum: Spectrum,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The way every circle that can goes, whatever it costs: a test's own.
+    static ONLY: std::cell::Cell<Option<By>> = const { std::cell::Cell::new(None) };
 }
 
 impl LensBlur {
@@ -390,11 +406,35 @@ impl LensBlur {
         engine.at_once(|at_once| {
             let sums = at_once.begins(|| LensSums::new(engine));
             let table = at_once.begins(|| IrisTable::new(engine));
+            let spectrum = at_once.begins(|| Spectrum::new(engine));
             let more = [WIDE_WGSL, LUMA_WGSL, PREMULTIPLY_WGSL, include_str!("light.wgsl")];
             let own = concat!(include_str!("lit.wgsl"), include_str!("gather.wgsl"));
             let gather = compile(engine, &more, own, "iris_gather");
-            Self { sums: sums.made(), table: table.made(), gather }
+            Self {
+                sums: sums.made(),
+                table: table.made(),
+                gather,
+                spectrum: spectrum.made(),
+            }
         })
+    }
+
+    /// How `circle`, which puts `put` for so many `colours`, goes: the way
+    /// reckoned to cost the least of a device's time, told by no device's
+    /// name — each counted in what its [`Pace`] is measured in. By its rows
+    /// where a blur map names a circle a pixel, or a binding of `room` bytes
+    /// holds no block's points.
+    fn goes_by(&self, circle: &Circle, put: [i32; 4], (colours, mapped): (u32, bool), room: u64) -> By {
+        let turning = Turning::of(put, circle.reach(), colours);
+        let Some(turning) = turning.filter(|turning| !mapped && turning.bytes()[0] <= room) else {
+            return By::Rows;
+        };
+        #[cfg(test)]
+        if let Some(only) = ONLY.get() {
+            return only;
+        }
+        let rows = turning.gathered(circle.share(colours));
+        if turning.charges() < rows { By::Spectrum } else { By::Rows }
     }
 
     /// Blurs what is handed in over `rect` (`hands[0]`: straight RGBA8
@@ -581,10 +621,14 @@ impl LensBlur {
         });
         let circles: Vec<Circle> = circles.collect::<Option<_>>()?;
         let reaches = circles.iter().map(Circle::reach).collect();
-        let passed = Passed { across: [put[0], put[2]], paper, edge, reaches };
+        let mut passed = Passed { across: [put[0], put[2]], paper, edge, reaches, by: Vec::new() };
+        let colour_count = colours.len() as u32;
+        let whole_puts = passed.puts([put[1], put[3]]);
+        let ways = circles.iter().zip(whole_puts);
+        passed.by = ways.map(|(circle, put)| self.goes_by(circle, put, (colour_count, map.is_some()), room)).collect();
         let Some(bands) = bands([put[1], put[3]], |band| passed.bound(band) <= room) else {
             let row = passed.bound([put[1], put[1] + 1]);
-            return fail(format!("a band of one row sums {row} bytes, past a binding of {room}"));
+            return fail(format!("a band of one row keeps {row} bytes, past a binding of {room}"));
         };
         let puts: Vec<_> = bands.iter().map(|&band| passed.puts(band)).collect();
         // What a circle hands the next, each band's in turn.
@@ -592,6 +636,10 @@ impl LensBlur {
         let lit = lit.map(|bytes| engine.spares.of(engine, bytes));
         let out = engine.spares.of(engine, put_bytes);
         let uniform = |words: &[u32]| words_buffer(engine, "lens held", words, wgpu::BufferUsages::UNIFORM);
+        // The means of a last circle turned, till they are stored.
+        let turned_last = passed.by.last() == Some(&By::Spectrum);
+        let means = puts.iter().filter(|_| turned_last).map(|puts| lit_bytes(puts[puts.len() - 1])).max();
+        let means = means.map(|bytes| engine.spares.of(engine, bytes));
         let mut runs = Vec::new();
         for puts in &puts {
             for (at, (circle, &put)) in circles.iter().zip(puts).enumerate() {
@@ -605,6 +653,31 @@ impl LensBlur {
                 let far = circle.reach();
                 let sums = passed.sums(puts, at);
                 let (paper, edge) = passed.sheet(puts, at);
+                let reads_from = if at == 0 { tiles } else { lit.as_ref()?.buffer() };
+                let puts_in = if last { out.buffer() } else { lit.as_ref()?.buffer() };
+                if passed.by[at] == By::Spectrum {
+                    let turning = Turning::of(put, far, colour_count)?;
+                    let stored = last.then(|| uniform(&held_words(lit_over(put), writes, rect, [0; 2])));
+                    let turns = turning.turns(pace, last.then_some(drawn));
+                    runs.push(Run {
+                        reads: reads_from.clone(),
+                        puts: puts_in.clone(),
+                        held: uniform(&held_words(reads, lit_over(put), rect, [0; 2])),
+                        way: Way::Turned(Box::new(TurnedRun {
+                            turning,
+                            turns,
+                            means: if last { means.as_ref()? } else { lit.as_ref()? }.buffer().clone(),
+                            stored,
+                            laid: circle.laid.clone(),
+                            light,
+                            paper,
+                            edge,
+                            fringe: circle.fringe,
+                            preserves,
+                        })),
+                    });
+                    continue;
+                }
                 // Where none of its columns is past the paper, none of its
                 // rows is taken by how long the paper is: the sums hold the
                 // columns it takes alone.
@@ -614,39 +687,52 @@ impl LensBlur {
                 let mut own = light.to_vec();
                 own.extend(drawn.iter().chain(&paper).map(|&side| side as u32));
                 own.extend([edge.word(), across.word(), circle.fringe, *reach, *table_rows, *levels]);
-                own.extend([colours.len() as u32, map.map_or(0, |map| map.channel as u32), preserves]);
+                own.extend([colour_count, map.map_or(0, |map| map.channel as u32), preserves]);
                 own.extend([sums[0] as u32, (sums[2] - sums[0]) as u32, sums[1] as u32]);
                 runs.push(Run {
-                    laid: self.sums.lay(engine, (rect, reads), (sums, ([paper[1], paper[3]], edge)), light)?,
-                    reads: if at == 0 { tiles.clone() } else { lit.as_ref()?.buffer().clone() },
-                    puts: if last { out.buffer().clone() } else { lit.as_ref()?.buffer().clone() },
+                    reads: reads_from.clone(),
+                    puts: puts_in.clone(),
                     held: uniform(&held_words(reads, writes, rect, [0; 2])),
-                    table: table.clone(),
-                    own,
-                    put,
-                    most: pace.chunk(gather_share(*reach, circle.fringe > 0, colours.len() as u32), GROUP * GROUP),
+                    way: Way::Gathered(GatheredRun {
+                        laid: self.sums.lay(engine, (rect, reads), (sums, ([paper[1], paper[3]], edge)), light)?,
+                        table: table.clone(),
+                        own,
+                        put,
+                        most: pace.chunk(circle.share(colour_count), GROUP * GROUP),
+                    }),
                 });
             }
         }
-        fits(engine, &[], runs.iter().map(Run::groups))?;
-        let most = [0, 1].map(|k| runs.iter().map(|run| run.laid.bytes[k]).max().unwrap_or(0));
+        fits(engine, &[], runs.iter().filter_map(Run::gathered).map(GatheredRun::groups))?;
+        let most = [0, 1].map(|k| runs.iter().map(|run| run.bytes()[k]).max().unwrap_or(0));
         let planes = most.map(|bytes| engine.spares.of(engine, bytes));
         let map_tiles = map.map_or(tiles, |map| map.tiles).clone();
         // A band's sums, then its gather out of them a chunk at a time —
         // the next's sums go in the same plane after its last.
         let mut pieces = Vec::new();
         for (at, run) in runs.iter().enumerate() {
-            pieces.push(Piece::Sums(at));
-            let gathered = chunks(run.groups().into(), run.most).into_iter();
-            pieces.extend(gathered.map(|(first, size)| Piece::Gather { run: at, first, size }));
+            match &run.way {
+                Way::Gathered(gathered) => {
+                    pieces.push(Piece::Sums(at));
+                    let gathered = chunks(gathered.groups().into(), gathered.most).into_iter();
+                    pieces.extend(gathered.map(|(first, size)| Piece::Gather { run: at, first, size }));
+                }
+                Way::Turned(turned) => {
+                    let together = spectrum::together(&turned.turns, pace).into_iter();
+                    pieces.extend(together.map(|turns| Piece::Turns { run: at, turns }));
+                }
+            }
         }
+        let share = runs.iter().map(|run| run.share(pace)).sum();
         Some(Gathering {
             sums: self.sums.clone(),
             gather: self.gather.clone(),
+            spectrum: self.spectrum.clone(),
+            share,
             runs,
             planes,
             out,
-            _lit: lit,
+            _between: [lit, means],
             map_tiles,
             lies: Some((put_bytes, under.cloned())),
             pieces: pieces.into_iter(),
@@ -666,17 +752,24 @@ impl Circle {
     fn reach(&self) -> i32 {
         self.laid.reach as i32
     }
+
+    /// What a pixel of it gathered costs for so many `colours`
+    /// ([`gather_share`]).
+    fn share(&self, colours: u32) -> u32 {
+        gather_share(self.laid.reach, self.fringe > 0, colours)
+    }
 }
 
 /// What the circles of a lens put of a band, and read for it, one after
 /// another: the columns it puts, the paper it keeps to, read past as `edge`
-/// has it, and how far each circle reaches. Every rectangle [left, top,
-/// right, bottom).
+/// has it, how far each circle reaches, and the way each goes. Every
+/// rectangle [left, top, right, bottom).
 struct Passed {
     across: [i32; 2],
     paper: [i32; 4],
     edge: Edge,
     reaches: Vec<i32>,
+    by: Vec<By>,
 }
 
 impl Passed {
@@ -708,13 +801,16 @@ impl Passed {
         taken_by(puts[at], self.reaches[at], self.sheet(puts, at))
     }
 
-    /// The most bytes a band binds at once: a circle's sums, or the light it
-    /// hands the next.
+    /// The most bytes a band binds at once: a circle's sums — turned, its
+    /// means —, or the light it hands the next.
     fn bound(&self, band: [i32; 2]) -> u64 {
         let puts = self.puts(band);
-        let sums = (0..puts.len()).map(|at| sums_bytes(self.sums(&puts, at))[0]);
+        let kept = self.by.iter().enumerate().map(|(at, by)| match by {
+            By::Rows => sums_bytes(self.sums(&puts, at))[0],
+            By::Spectrum => lit_bytes(puts[at]),
+        });
         let lit = puts.iter().rev().skip(1).map(|&put| lit_bytes(put));
-        sums.chain(lit).max().unwrap_or(0)
+        kept.chain(lit).max().unwrap_or(0)
     }
 }
 
@@ -728,21 +824,77 @@ fn lit_over([left, top, right, _]: [i32; 4]) -> Held {
     Held::Lit { x0: left, y0: top, width: (right - left) as u32 }
 }
 
-/// A band's sums and gather by one circle: the sums' passes, what the two
-/// read and the gather puts, its table, its words but its chunk's, the
-/// pixels it puts, and the most workgroups of it one submit holds.
+/// A band by one circle: what it reads and puts, where they are found
+/// ([`held_words`]), and the way it goes.
 struct Run {
-    laid: Sums,
     reads: wgpu::Buffer,
     puts: wgpu::Buffer,
     held: wgpu::Buffer,
+    way: Way,
+}
+
+enum Way {
+    Gathered(GatheredRun),
+    Turned(Box<TurnedRun>),
+}
+
+/// A band's sums and gather by one circle: the sums' passes, its table, its
+/// words but its chunk's, the pixels it puts, and the most workgroups of it
+/// one submit holds.
+struct GatheredRun {
+    laid: Sums,
     table: wgpu::Buffer,
     own: Vec<u32>,
     put: [i32; 4],
     most: u64,
 }
 
+/// A band turned by one circle: its blocks and the dispatches of them, the
+/// plane its means go in and where they are found as they are stored — none
+/// where they are handed on —, and what its words say.
+struct TurnedRun {
+    turning: Turning,
+    turns: Vec<Turn>,
+    means: wgpu::Buffer,
+    stored: Option<wgpu::Buffer>,
+    laid: IrisLaid,
+    light: [u32; 4],
+    paper: [i32; 4],
+    edge: Edge,
+    fringe: u32,
+    preserves: u32,
+}
+
 impl Run {
+    fn gathered(&self) -> Option<&GatheredRun> {
+        match &self.way {
+            Way::Gathered(gathered) => Some(gathered),
+            Way::Turned(_) => None,
+        }
+    }
+
+    /// The bytes of the two planes it works in: its sums and their totals',
+    /// or its points and its iris's.
+    fn bytes(&self) -> [u64; 2] {
+        match &self.way {
+            Way::Gathered(gathered) => gathered.laid.bytes,
+            Way::Turned(turned) => turned.turning.bytes(),
+        }
+    }
+
+    /// How many chunks' budgets it is reckoned to take, at `pace`.
+    fn share(&self, pace: Pace) -> f64 {
+        match &self.way {
+            Way::Gathered(gathered) => {
+                let (across, down) = gathered.groups();
+                (u64::from(across) * u64::from(down)) as f64 / gathered.most as f64
+            }
+            Way::Turned(turned) => turned.turning.charges() as f64 * pace.pixel() / CHUNK_BUDGET.as_secs_f64(),
+        }
+    }
+}
+
+impl GatheredRun {
     /// Its gather's workgroups.
     fn groups(&self) -> (u32, u32) {
         let [left, top, right, bottom] = self.put;
@@ -750,29 +902,34 @@ impl Run {
     }
 }
 
-/// A camera lens blur's sums and gather as they go to the device
-/// ([`LensBlur::gathering`]), each a submit of its own: each band's, by one
-/// circle after another; the planes their sums go in, and what one circle
-/// hands the next, held till the last has gone; the bytes the first sums lay
-/// of what the gather puts — zeroed, or copied from what lies under it
-/// ([`PutOver`]) —, and the submits still to go.
+/// A camera lens blur's sums and gather, or its blocks turned, as they go to
+/// the device ([`LensBlur::gathering`]), each a submit of its own: each
+/// band's, by one circle after another; how many chunks' budgets they are
+/// reckoned to take; the planes they work in, and what one circle hands the
+/// next and the means of the last, held till the last has gone; the bytes the
+/// first lays of what the lens puts — zeroed, or copied from what lies under
+/// it ([`PutOver`]) —, and the submits still to go.
 struct Gathering {
     sums: LensSums,
     gather: wgpu::ComputePipeline,
+    spectrum: Spectrum,
+    share: f64,
     runs: Vec<Run>,
     planes: [Lent; 2],
     out: Lent,
-    _lit: Option<Lent>,
+    _between: [Option<Lent>; 2],
     map_tiles: wgpu::Buffer,
     lies: Option<(u64, Option<wgpu::Buffer>)>,
     pieces: std::vec::IntoIter<Piece>,
 }
 
-/// A submit of a lens blur's ([`Gathering`]): a run's sums, or a chunk of
-/// its gather — its first workgroup across and down, and how many.
+/// What of a lens blur's goes at a time ([`Gathering`]): a run's sums, a
+/// chunk of its gather — its first workgroup across and down, and how many —,
+/// or as many of its turns as a chunk's budget holds.
 enum Piece {
     Sums(usize),
     Gather { run: usize, first: [u32; 2], size: [u32; 2] },
+    Turns { run: usize, turns: std::ops::Range<usize> },
 }
 
 impl Gathering {
@@ -785,11 +942,7 @@ impl Gathering {
     /// of 10, 15.1 ms from its first round to its second, 0.2 to record
     /// one), and it waited twice: for its sums, then for its gather.
     fn batches(&self) -> Batches {
-        let share = |run: &Run| {
-            let (across, down) = run.groups();
-            (u64::from(across) * u64::from(down)) as f64 / run.most as f64
-        };
-        if self.runs.iter().map(share).sum::<f64>() * 2.0 > 1.0 {
+        if self.share * 2.0 > 1.0 {
             return Batches::default();
         }
         Batches::beginning_with(self.pieces.len())
@@ -808,20 +961,36 @@ impl Chunked for Gathering {
             return;
         };
         let planes = [self.planes[0].buffer(), self.planes[1].buffer()];
-        match piece {
-            Piece::Sums(run) => {
-                let Run { laid, reads, .. } = &self.runs[run];
-                let lies = self.lies.take();
-                let lies = lies.as_ref().map(|(bytes, under)| Laid {
-                    buffer: self.out.buffer(),
-                    bytes: *bytes,
-                    under: under.as_ref(),
-                });
-                let passes = self.sums.passes(reads, laid, planes);
-                encode_laid(engine, lies.as_slice(), &passes);
+        let lies = self.lies.take();
+        let lies = lies.as_ref().map(|(bytes, under)| Laid {
+            buffer: self.out.buffer(),
+            bytes: *bytes,
+            under: under.as_ref(),
+        });
+        let (Piece::Sums(run) | Piece::Gather { run, .. } | Piece::Turns { run, .. }) = piece;
+        let Run { reads, puts, held, way } = &self.runs[run];
+        match (piece, way) {
+            (Piece::Turns { turns, .. }, Way::Turned(run)) => {
+                let turned = Turned {
+                    reads,
+                    held,
+                    means: &run.means,
+                    stored: run.stored.as_ref().map(|held| (held, puts)),
+                    laid: &run.laid,
+                    light: run.light,
+                    paper: run.paper,
+                    edge: run.edge,
+                    fringe: run.fringe,
+                    preserves: run.preserves,
+                    planes,
+                };
+                run.turning.submit(engine, &self.spectrum, &turned, &run.turns[turns], lies.as_slice());
             }
-            Piece::Gather { run, first: [column, row], size: [wide, high] } => {
-                let Run { reads, puts, held, table, own, put: [left, top, ..], .. } = &self.runs[run];
+            (Piece::Sums(_), Way::Gathered(run)) => {
+                encode_laid(engine, lies.as_slice(), &self.sums.passes(reads, &run.laid, planes));
+            }
+            (Piece::Gather { first: [column, row], size: [wide, high], .. }, Way::Gathered(run)) => {
+                let GatheredRun { table, own, put: [left, top, ..], .. } = run;
                 let first = [left + (column * GROUP) as i32, top + (row * GROUP) as i32];
                 let mut own = own.clone();
                 own.extend(first.map(|word| word as u32));
@@ -842,6 +1011,9 @@ impl Chunked for Gathering {
                     groups: (wide, high, 1),
                 };
                 encode(engine, &[gather]);
+            }
+            (Piece::Turns { .. }, Way::Gathered(_)) | (Piece::Sums(_) | Piece::Gather { .. }, Way::Turned(_)) => {
+                unreachable!("a run goes one way")
             }
         }
     }

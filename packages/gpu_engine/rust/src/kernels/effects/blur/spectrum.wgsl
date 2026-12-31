@@ -7,13 +7,22 @@
 // 📐The prime is 2^64 − 2^32 + 1. A sum here is under it (lens.rs): a
 // pixel's channel is under 2^23, its weight 2^16 at most, and an iris of
 // the app's covers under 2^20 of them. In it 2 is a root of one of the
-// order 192, so a line of 64 is turned by shifts alone; a line of 2048 is
-// 64 by 32, with one product of two words for each of its points between.
+// order 192, so a line of 64 is turned by shifts alone; a line of 512, 1024
+// or 2048 is 64 by 8, 16 or 32, with one product of two words for each of its
+// points between.
 //
 // Needs shared/wide.wgsl, shared/luma.wgsl, light.wgsl, held.wgsl, lit.wgsl
 // and edge.wgsl.
 
-const LINE: u32 = 2048u;
+// The points of a line turned, and how many of 64 of them: 32, 16 or 8.
+override LINE: u32 = 2048u;
+override RUNS: u32 = LINE / 64u;
+// A line is turned by an invocation for every eight of its points.
+override THREADS: u32 = LINE / 8u;
+// The last step's points: 4, 2, or 1 where there is none left to it.
+override LASTS: u32 = LINE / 512u;
+// The order of `roots`'s.
+const ROOTS: u32 = 2048u;
 
 struct Spectrum {
   light: Light,
@@ -40,16 +49,20 @@ struct Spectrum {
   fringe: u32,
   channel: u32,
   preserves: u32,
+  // A block's points across and down, and the first line of it a pass turns.
+  across: u32,
+  down: u32,
+  first: u32,
 }
 
 @group(0) @binding(3) var<uniform> spectrum: Spectrum;
 @group(0) @binding(4) var<storage, read_write> points: array<vec2<u32>>;
 @group(0) @binding(5) var<storage, read_write> iris: array<vec2<u32>>;
 @group(0) @binding(6) var<storage, read> iris_table: array<u32>;
-// The powers of a root of one of the order LINE, its 32nd power 8.
+// The powers of a root of one of the order ROOTS, its 32nd power 8.
 @group(0) @binding(7) var<storage, read> roots: array<vec2<u32>>;
 
-var<workgroup> line: array<vec2<u32>, 2048>;
+var<workgroup> line: array<vec2<u32>, LINE>;
 
 // Every number below is under the prime, before and after.
 
@@ -165,11 +178,6 @@ fn turn_eight_back(x: Eight) -> Eight {
   return Eight(y.a, y.h, y.g, y.f, y.e, y.d, y.c, y.b);
 }
 
-fn turn_four_back(x: Four) -> Four {
-  let y = turn_four(x);
-  return Four(y.a, y.d, y.c, y.b);
-}
-
 // Each by its own power of 2^s: s · 7 < 192 — or, `back`, over it.
 fn shift_eight(x: Eight, s: u32, back: bool) -> Eight {
   let k = select(s, 192u - s, back);
@@ -205,7 +213,7 @@ fn line_put(at: u32, step: u32, x: Eight) {
 
 // The root's power e — or, `back`, over it.
 fn root(e: u32, back: bool) -> vec2<u32> {
-  return roots[select(e, (LINE - e) % LINE, back)];
+  return roots[select(e, LINE - e, back) % LINE * (ROOTS / LINE)];
 }
 
 // Each by the root's power m · (first + 8 · its place).
@@ -222,67 +230,81 @@ fn root_eight(x: Eight, m: u32, first: u32, back: bool) -> Eight {
   );
 }
 
-// A line's spectrum, 256 invocations of eight points: the first step here
-// on the points handed in — those 256 apart from the invocation's own on —,
-// two more, and the last left to line_last, four points at a time. It lies
-// as those steps leave it, out of order; the way back takes it so.
+// A line's spectrum, every invocation eight points of it: the first step
+// here on the points handed in — those THREADS apart from the invocation's
+// own on —, two more, and the last left to line_last, four points at a time.
+// It lies as those steps leave it, out of order; the way back takes it so.
 fn line_turned(i: u32, handed: Eight) {
-  line_put(i, 256u, shift_eight(turn_eight(handed), 3u * (i >> 5u), false));
+  let m = i % RUNS;
+  let first = i / RUNS;
+  line_put(i, THREADS, shift_eight(turn_eight(handed), 3u * first, false));
   workgroupBarrier();
-  let m = i & 31u;
-  let first = i >> 5u;
-  let at = m + 256u * first;
-  line_put(at, 32u, root_eight(turn_eight(line_eight(at, 32u)), m, first, false));
+  let at = m + THREADS * first;
+  line_put(at, RUNS, root_eight(turn_eight(line_eight(at, RUNS)), m, first, false));
   workgroupBarrier();
-  let q = i & 3u;
-  let block = 32u * (i >> 2u) + q;
-  line_put(block, 4u, shift_eight(turn_eight(line_eight(block, 4u)), 6u * q, false));
+  let q = i % LASTS;
+  let block = RUNS * (i / LASTS) + q;
+  line_put(block, LASTS, shift_eight(turn_eight(line_eight(block, LASTS)), 192u / RUNS * q, false));
   workgroupBarrier();
 }
 
+// The last step on four points: of four, of two twice, or none.
+fn turn_last(x: Four, back: bool) -> Four {
+  if (LASTS == 4u) {
+    let y = turn_four(x);
+    return Four(y.a, select(y.b, y.d, back), y.c, select(y.d, y.b, back));
+  }
+  if (LASTS == 2u) {
+    return Four(prime_add(x.a, x.b), prime_sub(x.a, x.b), prime_add(x.c, x.d), prime_sub(x.c, x.d));
+  }
+  return x;
+}
+
 fn line_last(at: u32) -> Four {
-  return turn_four(Four(line[at], line[at + 1u], line[at + 2u], line[at + 3u]));
+  return turn_last(Four(line[at], line[at + 1u], line[at + 2u], line[at + 3u]), false);
 }
 
 // The way back begun: line_last's, undone.
 fn line_first_back(at: u32, x: Four) {
-  let y = turn_four_back(x);
+  let y = turn_last(x, true);
   line[at] = y.a;
   line[at + 1u] = y.b;
   line[at + 2u] = y.c;
   line[at + 3u] = y.d;
 }
 
-// And the rest of it: the invocation's eight points, those 256 apart.
+// And the rest of it: the invocation's eight points, those THREADS apart.
 fn line_turned_back(i: u32) -> Eight {
   workgroupBarrier();
-  let q = i & 3u;
-  let block = 32u * (i >> 2u) + q;
-  line_put(block, 4u, turn_eight_back(shift_eight(line_eight(block, 4u), 6u * q, true)));
+  let q = i % LASTS;
+  let block = RUNS * (i / LASTS) + q;
+  line_put(block, LASTS, turn_eight_back(shift_eight(line_eight(block, LASTS), 192u / RUNS * q, true)));
   workgroupBarrier();
-  let m = i & 31u;
-  let first = i >> 5u;
-  let at = m + 256u * first;
-  line_put(at, 32u, turn_eight_back(root_eight(line_eight(at, 32u), m, first, true)));
+  let m = i % RUNS;
+  let first = i / RUNS;
+  let at = m + THREADS * first;
+  line_put(at, RUNS, turn_eight_back(root_eight(line_eight(at, RUNS), m, first, true)));
   workgroupBarrier();
-  return turn_eight_back(shift_eight(line_eight(i, 256u), 3u * (i >> 5u), true));
+  return turn_eight_back(shift_eight(line_eight(i, THREADS), 3u * first, true));
 }
 
-// How far from its pixel a point at `at` of the iris's block lies: the
-// block goes round, and what it is multiplied with reads it backwards.
-fn iris_from(at: u32) -> i32 {
-  return select(i32(LINE) - i32(at), -i32(at), at <= LINE / 2u);
+// How far from its pixel a point at `at` of `side` of the iris's block
+// lies: the block goes round, and what it is multiplied with reads it
+// backwards.
+fn iris_from(at: u32, side: u32) -> i32 {
+  return select(i32(side) - i32(at), -i32(at), at <= side / 2u);
 }
 
 // What the centre `x` across weighs in a row whose outline and core cover
 // the columns `lies` and `core`: 2^16, less the share pushed out of the
-// core — over how many points a block has, 2^22, as the way back gives that
-// many times over.
+// core — over how many points a block has, a power of two, as the way back
+// gives that many times over.
 fn iris_weighs(x: i32, lies: vec2<i32>, core: vec2<i32>, pushed: u32) -> vec2<u32> {
   if (x < lies.x || x > lies.y) {
     return vec2<u32>(0u);
   }
-  return prime_shift(vec2<u32>(65536u - select(0u, pushed, x >= core.x && x <= core.y), 0u), 170u);
+  let weighs = vec2<u32>(65536u - select(0u, pushed, x >= core.x && x <= core.y), 0u);
+  return prime_shift(weighs, 192u - countTrailingZeros(spectrum.across) - countTrailingZeros(spectrum.down));
 }
 
 fn iris_columns(shape: u32, row: u32) -> vec2<i32> {
@@ -319,9 +341,9 @@ fn points_eight(first: u32, step: u32) -> Eight {
   );
 }
 
-@compute @workgroup_size(256)
+@compute @workgroup_size(THREADS)
 fn spectrum_iris_rows(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) i: u32) {
-  let y = iris_from(group.x);
+  let y = iris_from(spectrum.first + group.x, spectrum.down);
   var lies = vec2<i32>(1, 0);
   var core = vec2<i32>(1, 0);
   if (abs(y) <= i32(spectrum.reach)) {
@@ -331,18 +353,18 @@ fn spectrum_iris_rows(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_in
   }
   let pushed = iris_pushed();
   line_turned(i, Eight(
-    iris_weighs(iris_from(i), lies, core, pushed),
-    iris_weighs(iris_from(i + 256u), lies, core, pushed),
-    iris_weighs(iris_from(i + 512u), lies, core, pushed),
-    iris_weighs(iris_from(i + 768u), lies, core, pushed),
-    iris_weighs(iris_from(i + 1024u), lies, core, pushed),
-    iris_weighs(iris_from(i + 1280u), lies, core, pushed),
-    iris_weighs(iris_from(i + 1536u), lies, core, pushed),
-    iris_weighs(iris_from(i + 1792u), lies, core, pushed),
+    iris_weighs(iris_from(i, LINE), lies, core, pushed),
+    iris_weighs(iris_from(i + THREADS, LINE), lies, core, pushed),
+    iris_weighs(iris_from(i + 2u * THREADS, LINE), lies, core, pushed),
+    iris_weighs(iris_from(i + 3u * THREADS, LINE), lies, core, pushed),
+    iris_weighs(iris_from(i + 4u * THREADS, LINE), lies, core, pushed),
+    iris_weighs(iris_from(i + 5u * THREADS, LINE), lies, core, pushed),
+    iris_weighs(iris_from(i + 6u * THREADS, LINE), lies, core, pushed),
+    iris_weighs(iris_from(i + 7u * THREADS, LINE), lies, core, pushed),
   ));
-  for (var at = 4u * i; at < LINE; at += 1024u) {
+  for (var at = 4u * i; at < LINE; at += 4u * THREADS) {
     let last = line_last(at);
-    let to = group.x * LINE + at;
+    let to = (spectrum.first + group.x) * LINE + at;
     iris[to] = last.a;
     iris[to + 1u] = last.b;
     iris[to + 2u] = last.c;
@@ -350,20 +372,23 @@ fn spectrum_iris_rows(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_in
   }
 }
 
-@compute @workgroup_size(256)
+@compute @workgroup_size(THREADS)
 fn spectrum_iris_columns(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) i: u32) {
-  let first_at = i * LINE + group.x;
-  let step = 256u * LINE;
+  let across = spectrum.across;
+  let column = spectrum.first + group.x;
+  let first_at = i * across + column;
+  let step = THREADS * across;
   line_turned(i, Eight(
     iris[first_at], iris[first_at + step], iris[first_at + 2u * step], iris[first_at + 3u * step],
     iris[first_at + 4u * step], iris[first_at + 5u * step], iris[first_at + 6u * step], iris[first_at + 7u * step],
   ));
-  for (var at = 4u * i; at < LINE; at += 1024u) {
+  for (var at = 4u * i; at < LINE; at += 4u * THREADS) {
     let last = line_last(at);
-    iris[at * LINE + group.x] = last.a;
-    iris[(at + 1u) * LINE + group.x] = last.b;
-    iris[(at + 2u) * LINE + group.x] = last.c;
-    iris[(at + 3u) * LINE + group.x] = last.d;
+    let to = at * across + column;
+    iris[to] = last.a;
+    iris[to + across] = last.b;
+    iris[to + 2u * across] = last.c;
+    iris[to + 3u * across] = last.d;
   }
 }
 
@@ -377,23 +402,23 @@ fn picture_at(at: u32, row: i32, there: bool) -> vec2<u32> {
   return vec2<u32>(lit_read(x, row, spectrum.light)[spectrum.channel], 0u);
 }
 
-@compute @workgroup_size(256)
+@compute @workgroup_size(THREADS)
 fn spectrum_rows(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) i: u32) {
-  let y = edge_at(spectrum.block_y + i32(group.x), spectrum.paper_top, spectrum.paper_bottom, spectrum.edge);
+  let y = edge_at(spectrum.block_y + i32(spectrum.first + group.x), spectrum.paper_top, spectrum.paper_bottom, spectrum.edge);
   let there = y >= spectrum.paper_top && y < spectrum.paper_bottom;
   line_turned(i, Eight(
     picture_at(i, y, there),
-    picture_at(i + 256u, y, there),
-    picture_at(i + 512u, y, there),
-    picture_at(i + 768u, y, there),
-    picture_at(i + 1024u, y, there),
-    picture_at(i + 1280u, y, there),
-    picture_at(i + 1536u, y, there),
-    picture_at(i + 1792u, y, there),
+    picture_at(i + THREADS, y, there),
+    picture_at(i + 2u * THREADS, y, there),
+    picture_at(i + 3u * THREADS, y, there),
+    picture_at(i + 4u * THREADS, y, there),
+    picture_at(i + 5u * THREADS, y, there),
+    picture_at(i + 6u * THREADS, y, there),
+    picture_at(i + 7u * THREADS, y, there),
   ));
-  for (var at = 4u * i; at < LINE; at += 1024u) {
+  for (var at = 4u * i; at < LINE; at += 4u * THREADS) {
     let last = line_last(at);
-    let to = group.x * LINE + at;
+    let to = (spectrum.first + group.x) * LINE + at;
     points[to] = last.a;
     points[to + 1u] = last.b;
     points[to + 2u] = last.c;
@@ -401,21 +426,23 @@ fn spectrum_rows(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocat
   }
 }
 
-@compute @workgroup_size(256)
+@compute @workgroup_size(THREADS)
 fn spectrum_columns(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) i: u32) {
-  let first_at = i * LINE + group.x;
-  line_turned(i, points_eight(first_at, 256u * LINE));
-  for (var at = 4u * i; at < LINE; at += 1024u) {
+  let across = spectrum.across;
+  let column = spectrum.first + group.x;
+  let first_at = i * across + column;
+  line_turned(i, points_eight(first_at, THREADS * across));
+  for (var at = 4u * i; at < LINE; at += 4u * THREADS) {
     let last = line_last(at);
-    let by = at * LINE + group.x;
+    let by = at * across + column;
     line_first_back(at, Four(
       prime_mul(last.a, iris[by]),
-      prime_mul(last.b, iris[by + LINE]),
-      prime_mul(last.c, iris[by + 2u * LINE]),
-      prime_mul(last.d, iris[by + 3u * LINE]),
+      prime_mul(last.b, iris[by + across]),
+      prime_mul(last.c, iris[by + 2u * across]),
+      prime_mul(last.d, iris[by + 3u * across]),
     ));
   }
-  put_eight(first_at, 256u * LINE, line_turned_back(i));
+  put_eight(first_at, THREADS * across, line_turned_back(i));
 }
 
 // The mean of the pixels the iris covers about the block's point (at, row).
@@ -433,26 +460,27 @@ fn mean_put(at: u32, y: i32, sum: vec2<u32>, weight: Wide) {
   }
 }
 
-@compute @workgroup_size(256)
+@compute @workgroup_size(THREADS)
 fn spectrum_means(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) i: u32) {
-  let y = spectrum.block_y + i32(group.x);
+  let row = spectrum.first + group.x;
+  let y = spectrum.block_y + i32(row);
   if (y < spectrum.put_top || y >= spectrum.put_bottom) {
     return;
   }
-  for (var at = 4u * i; at < LINE; at += 1024u) {
-    let first_at = group.x * LINE + at;
+  for (var at = 4u * i; at < LINE; at += 4u * THREADS) {
+    let first_at = row * LINE + at;
     line_first_back(at, Four(points[first_at], points[first_at + 1u], points[first_at + 2u], points[first_at + 3u]));
   }
   let sums = line_turned_back(i);
   let weight = wide_sub(wide_mul_u32(iris_covers(0u), 65536u), wide_mul_u32(iris_covers(1u), iris_pushed()));
   mean_put(i, y, sums.a, weight);
-  mean_put(i + 256u, y, sums.b, weight);
-  mean_put(i + 512u, y, sums.c, weight);
-  mean_put(i + 768u, y, sums.d, weight);
-  mean_put(i + 1024u, y, sums.e, weight);
-  mean_put(i + 1280u, y, sums.f, weight);
-  mean_put(i + 1536u, y, sums.g, weight);
-  mean_put(i + 1792u, y, sums.h, weight);
+  mean_put(i + THREADS, y, sums.b, weight);
+  mean_put(i + 2u * THREADS, y, sums.c, weight);
+  mean_put(i + 3u * THREADS, y, sums.d, weight);
+  mean_put(i + 4u * THREADS, y, sums.e, weight);
+  mean_put(i + 5u * THREADS, y, sums.f, weight);
+  mean_put(i + 6u * THREADS, y, sums.g, weight);
+  mean_put(i + 7u * THREADS, y, sums.h, weight);
 }
 
 // The means as a picture stores them, or as they are handed on unrounded.

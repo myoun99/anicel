@@ -222,6 +222,7 @@ impl Iris {
 
 /// A table laid, and what it is read by: its rows either way of a pixel,
 /// all its rows, and its levels.
+#[derive(Clone)]
 pub(crate) struct IrisLaid {
     pub(crate) table: wgpu::Buffer,
     pub(crate) reach: u32,
