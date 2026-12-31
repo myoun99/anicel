@@ -183,15 +183,25 @@ void main() {
     expect(alphaAt(c, 2, 2), greaterThan(0));
   });
 
-  test('a snapshot at the wrong canvas size is refused (no-op)', () {
+  // ↩️It was refused, the resize of the cut it was taken on being undone
+  // before it. The canvas hears of that a frame later — as it hears of
+  // another cut stood on.
+  test('a cel is read and put back on its own cut\'s paper while the canvas '
+      'stands at another\'s', () {
     final c = coordinator();
     final outcome = c.commitSourceStroke(sourceDabs: [_dab(0)])!;
-    c.resizeCanvas(const CanvasSize(width: 4, height: 4), cutId: const CutId('cut'));
+    c.resizeCanvas(
+      const CanvasSize(width: 4, height: 4),
+      cutId: const CutId('another'),
+    );
+    expect(c.currentSurfaceOf(c.activeFrameKey), same(outcome.postSurface));
 
+    c.restoreSurfaceSnapshot(c.activeFrameKey, outcome.preSurface);
+    expect(c.currentSurfaceOf(c.activeFrameKey).holdsNothing, isTrue);
+    c.restoreSurfaceSnapshot(c.activeFrameKey, outcome.postSurface);
     expect(
-      () => c.restoreSurfaceSnapshot(c.activeFrameKey, outcome.postSurface),
-      throwsA(isA<AssertionError>()),
-      reason: 'debug builds assert — LIFO must unwind resizes first',
+      c.frameStore.bakedSurfaceOrNull(c.activeFrameKey),
+      same(outcome.postSurface),
     );
   });
 
@@ -256,6 +266,30 @@ void main() {
       expect(
         surfaceRgbaInPlace(store.bakedSurfaceOrNull(key('frame-a'))!, 2, 2),
         isNot(0),
+      );
+    });
+
+    test('and on the cel\'s own paper, while this one\'s stands at '
+        'another\'s', () {
+      final store = BrushFrameStore();
+      final canvas = over(store);
+      final picture = over(store);
+      canvas
+        ..commitSourceStroke(sourceDabs: [_dab(0)])
+        ..resizeCanvas(
+          const CanvasSize(width: 4, height: 4),
+          cutId: const CutId('another'),
+        );
+      expect(alphaAt(canvas, 2, 2), greaterThan(0), reason: '⛔전제: read');
+
+      final theirs = picture.commitSourceStroke(
+        sourceDabs: [
+          _dab(1).copyWith(center: CanvasPoint(x: 6, y: 6)),
+        ],
+      )!;
+      expect(
+        canvas.currentSurfaceOf(canvas.activeFrameKey),
+        same(theirs.postSurface),
       );
     });
 

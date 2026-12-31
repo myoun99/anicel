@@ -123,9 +123,11 @@ void main() {
 
     // R27: canvas sizes are per cut, and a cel takes a new size from its
     // own cut's resize alone — laying another cut's cel on this canvas
-    // would crop it to a size that is not its own.
+    // would crop it to a size that is not its own. ↩️Its session seeded
+    // blank till 2026-12-31, and an undo that came before the canvas
+    // followed the cut took the blank for the cel.
     test('🚨a cel of ANOTHER size is never laid on the canvas: its session '
-        'seeds blank and the cel stays exactly as it was', () {
+        'stands on the cel exactly as it was', () {
       final c = coordinator();
       final other = key('frame-other');
       BrushFrameEditingCoordinator(
@@ -141,7 +143,7 @@ void main() {
 
       c.selectFrame(other);
 
-      expect(c.activeSessionState.canvasState.currentSurface.tiles, isEmpty);
+      expect(c.activeSessionState.canvasState.currentSurface, same(kept));
       expect(identical(c.frameStore.bakedSurfaceOrNull(other), kept), isTrue);
     });
   });
