@@ -436,6 +436,33 @@ fn a_row_summed_past_32_bits_reads_whole() {
     assert_eq!(blur.expect("blur").row(64, 668..671), [grey(28), grey(14), grey(0)]);
 }
 
+/// The lightest there is, 6619035 a channel, passes a word at 649 pixels: one
+/// row of it, read whole by a square as wide — a corner 459 out — is a grey of
+/// 6619035 / 649, 40. By its low word alone it is black. One 647 wide reads as
+/// much of a word as it holds.
+///
+/// Parted, each channel reads by a square of its own, 649 wide, 551 and 455:
+/// where one's run is past a word's the others' are not.
+#[test]
+fn a_run_past_what_a_word_holds_reads_both() {
+    let rect = TileRect { columns: 8, rows: 8, ..ONE_TILE };
+    let light = Light { gain: 100.0, threshold: 0.0, ..Light::STORED };
+    let row = |_, y| if y == 512 { WHITE } else { grey(0) };
+    for (radius, aberration, read) in [
+        (362.0, 0.0, [511, 511, 511]),
+        (363.0, 0.0, [513, 513, 513]),
+        (458.0, 0.0, [647, 647, 647]),
+        (459.0, 0.0, [649, 649, 649]),
+        (459.0, 1.0, [649, 551, 455]),
+        (459.0, -1.0, [455, 551, 649]),
+    ] {
+        let lens = Lens { light, colours: rim(aberration), ..lens(radius) };
+        let blur = blurred(rect, rect.pixels(), &lens, row, None).expect("blur");
+        let [r, g, b] = read.map(|wide| (6619035.0 / f64::from(wide) / 257.0).round() as u32);
+        assert_eq!(blur.at(512, 512), rgba(r, g, b, 255), "radius {radius}, parted {aberration}");
+    }
+}
+
 /// A boosted light spread over what is clear covers it (🗣️I-132-Q20 a): a
 /// white lamp at gain 1 is 131070 a channel, a ninth of it 14563 — past the
 /// ninth of its alpha, 7282 — so its bokeh is stored at alpha 57, not 28.
@@ -1061,10 +1088,23 @@ fn a_row_of_the_iris_charges() {
     }
 }
 
+/// The app's 玉ボケ (its app_fx_preset.dart's `bokeh`) over the paper `rect`.
+fn tamaboke(rect: [i32; 4]) -> Lens {
+    Lens {
+        fringe: 150.0,
+        softness: 0.1,
+        colours: rim(0.3),
+        light: Light { gain: 25.0, threshold: 110.0 / 255.0, saturation: 1.0, linear: true, preserves: 0.5 },
+        paper: Some(repeating(rect)),
+        ..lens(50.0)
+    }
+}
+
 /// 🔬What a softened edge and a rim of colour cost beside the blur without
 /// them, on this device: a new project's canvas at the radius the app's 玉ボケ
-/// blurs at and at three times it, each the middle of five — run by hand, as
-/// [`a_row_of_the_iris_charges`].
+/// blurs at and at three times it, each the middle of five — and that 玉ボケ
+/// whole, at once and apart as the app runs it: what is between the two is
+/// waited. Run by hand, as [`a_row_of_the_iris_charges`].
 #[test]
 #[ignore = "measures the device: run by hand"]
 fn what_a_rim_and_a_soft_edge_take() {
@@ -1096,6 +1136,22 @@ fn what_a_rim_and_a_soft_edge_take() {
             println!("RIM radius {radius} · {name} · {:.1} ms", took(&lens));
         }
     }
+    let whole = tamaboke(picture);
+    took(&whole);
+    println!("RIM the app's · at once · {:.1} ms", took(&whole));
+    let mut apart: Vec<f64> = (0..5)
+        .map(|_| {
+            let (tell, told) = std::sync::mpsc::channel();
+            let started = Instant::now();
+            blur.run_then(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (&whole, None), None, move |_, out| {
+                let _ = tell.send(out.is_some());
+            });
+            assert!(told.recv().expect("told"), "the blur apart ran");
+            started.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+    apart.sort_by(f64::total_cmp);
+    println!("RIM the app's · apart · {:.1} ms", apart[2]);
 }
 
 // ---- Since a run before ----
