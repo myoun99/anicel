@@ -4,7 +4,8 @@ import '../../models/layer_blend_mode.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
-import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
+import '../shortcuts/editor_action_icons.dart'
+    show editorActionGlyph, editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
