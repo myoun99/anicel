@@ -2916,6 +2916,7 @@ class _RenderFrameScreen extends RenderBox
         _stood!.carried ||
         !texture.mayGoBeneath ||
         // Painted again as it goes up.
+        _presentsAfter ||
         texture.comesUp) {
       return;
     }
@@ -3091,44 +3092,37 @@ class _RenderFrameScreen extends RenderBox
     _overlays = overlays;
   }
 
-  /// Takes [stood] for where the playhead stands for the frame handed —
-  /// telling the canvas, where the frame up may be its picture already:
-  /// nothing is drawn for it then ([CanvasFrameScreen.isOnItsWay]).
   void _takeTheRows(_FrameScreen screen) {
     final (was, now) = (_rowsStoodOn, screen.rowsStoodOn);
     _rowsStoodOn = now;
-    if (was != null &&
-        now != null &&
-        screen.cut == _cut &&
-        identical(screen.stood?.stand, _stood?.stand) &&
-        _shownOtherwise(was, now)) {
+    if (now != null && (was == null || !_shownAlike(was, now))) {
       _rowsAreShownOtherwise = true;
     }
   }
 
-  /// Whether a row of [was] is shown another way in [now], the same rows: its
-  /// eye, or how strong it lies.
-  static bool _shownOtherwise(
-    List<film.Layer> was,
-    List<film.Layer> now,
-  ) {
-    if (identical(was, now) || was.length != now.length) {
+  /// Whether [now] are the rows [was] were, each with its eye and as strong
+  /// as it lay.
+  static bool _shownAlike(List<film.Layer> was, List<film.Layer> now) {
+    if (identical(was, now)) {
+      return true;
+    }
+    if (was.length != now.length) {
       return false;
     }
-    var otherwise = false;
     for (final (index, row) in now.indexed) {
       final before = was[index];
-      if (before.id != row.id) {
+      if (before.id != row.id ||
+          before.isVisible != row.isVisible ||
+          before.opacity != row.opacity) {
         return false;
       }
-      otherwise =
-          otherwise ||
-          before.isVisible != row.isVisible ||
-          before.opacity != row.opacity;
     }
-    return otherwise;
+    return true;
   }
 
+  /// Takes [stood] for where the playhead stands for the frame handed —
+  /// telling the canvas, where the frame up may be its picture already:
+  /// nothing is drawn for it then ([CanvasFrameScreen.isOnItsWay]).
   void _takeTheStand(CanvasStand? stood) {
     if (!identical(stood?.stand, _stood?.stand)) {
       _paintedForIt = false;
@@ -3474,7 +3468,7 @@ class _RenderFrameScreen extends RenderBox
     final texture = _shownThrough.texture!;
     final corner = _cornerOn(texture);
     try {
-      final after = _goesAfterTheTimeline(texture);
+      final after = _goesAfterTheTimeline();
       _presentsAfter = false;
       if (!_isUpAlready(texture, corner)) {
         after
@@ -3497,27 +3491,34 @@ class _RenderFrameScreen extends RenderBox
   /// ([_FrameScreen.rowsStoodOn]).
   List<film.Layer>? _rowsStoodOn;
 
-  /// Whether one of them is shown another way — an eye, a solo, an opacity —
-  /// since a paint drew last, the playhead where it was.
+  /// Whether they are other rows than a paint drew last, or shown another
+  /// way: another cut's, one more or less or moved, an eye, an opacity — or
+  /// the first it stands on.
   bool _rowsAreShownOtherwise = false;
 
-  /// 🚨THE FRAME'S ROWS LAID ANOTHER WAY GO TO THE GPU AFTER THE TIMELINE'S
-  /// (card a-solos-composite-takes-the-most-of-it): a solo or an eye lays the
-  /// whole picture anew, and changes the button and the rows it is pressed
-  /// on in the same frame of the app's. Those are laid as that frame's scene
-  /// is built (`_RenderGridScreen._layAt`), after every paint — behind this
-  /// picture on the GPU, and up once it was through with it.
+  /// 🚨THE PICTURE OF OTHER ROWS GOES TO THE GPU AFTER THE TIMELINE'S: a
+  /// solo, an eye, a row more, another cut lays the whole picture anew, and
+  /// the timeline's rows in the same frame of the app's. Those are laid as
+  /// that frame's scene is built (`_RenderGridScreen._layAt`), after every
+  /// paint — behind this picture on the GPU, so the app's thread waited all
+  /// it may for them and then drew them itself.
+  ///
+  /// 🔬Card a-solos-composite-takes-the-most-of-it (Surface Pro 11,
+  /// 2026-12-31): with a heavy picture under the playhead the rows were up in
+  /// their frame at none of 40 solos, with a light one at all 40 — 42–46 ms
+  /// and 23–24 of the app's thread a solo, the picture seen beneath the
+  /// window or not. Card a-frames-build-takes-a-fifth-of-a-second-under-the-
+  /// hand (main PC, the same day): at 23 of 23 cuts changed to, 4 ms of the
+  /// wait and 2 of the rows drawn, of 30.
   ///
   /// ⛔NOTHING ELSE WAITS: a stroke in hand and the frame its pen lifts in, a
-  /// move of the playhead, a run's frame, and one seen beneath the window go
-  /// as they are painted. Named by what does wait, so that a road nobody
-  /// thought of keeps that order (브러시/렌더링, 2026-12-31).
-  bool _goesAfterTheTimeline(ScreenTexture texture) {
+  /// move of the playhead over the same rows and a run's frame go as they are
+  /// painted. Named by what does wait, so that a road nobody thought of keeps
+  /// that order (브러시/렌더링, 2026-12-31).
+  bool _goesAfterTheTimeline() {
     final otherwise = _rowsAreShownOtherwise;
     _rowsAreShownOtherwise = false;
-    return otherwise &&
-        !_view._holdsAStroke &&
-        _beneathNow(texture, _cornerOn(texture)) == null;
+    return otherwise && !_view._holdsAStroke;
   }
 
   /// Whether this paint's frame is to be presented once the app's is built
@@ -3538,8 +3539,9 @@ class _RenderFrameScreen extends RenderBox
       if (!attached || texture == null || !_drawsAnything) {
         return;
       }
+      final corner = _cornerOn(texture);
       try {
-        _present(texture, _cornerOn(texture), beneath: null);
+        _present(texture, corner, beneath: _beneathNow(texture, corner));
       } on FrameKernelsToCome {
         // The next paint asks, and stands on what is up ([_layerNow]).
         markNeedsPaint();

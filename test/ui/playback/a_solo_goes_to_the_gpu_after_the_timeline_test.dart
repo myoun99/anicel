@@ -46,10 +46,11 @@ import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/settle_async.dart';
 
-/// 🚨★★★A SOLO'S PICTURE GOES TO THE GPU AFTER THE TIMELINE'S (card
-/// a-solos-composite-takes-the-most-of-it): the rows and the button pressed
-/// are laid as the scene of the app's frame is built, after every paint, so
-/// the canvas whose rows are shown another way waits for that — and nothing
+/// 🚨★★★THE PICTURE OF OTHER ROWS GOES TO THE GPU AFTER THE TIMELINE'S (cards
+/// a-solos-composite-takes-the-most-of-it and a-frames-build-takes-a-fifth-
+/// of-a-second-under-the-hand): the rows and the button pressed are laid as
+/// the scene of the app's frame is built, after every paint, so the canvas
+/// whose rows are others, or shown another way, waits for that — and nothing
 /// else does: a stroke's frames, the playhead's and a run's go as they are
 /// painted.
 ///
@@ -85,9 +86,9 @@ void main() {
     },
   );
 
-  DemandedPicture frameOf(List<film.Layer> rows) => (
+  DemandedPicture frameOf(List<film.Layer> rows, {String cut = 'c'}) => (
     cut: Cut(
-      id: const CutId('c'),
+      id: CutId(cut),
       name: 'Cut',
       duration: 1,
       canvasSize: canvasSize,
@@ -177,9 +178,10 @@ void main() {
     bool plays = false,
     Object stand = 'here',
     CanvasViewport? through,
+    String cut = 'c',
+    Key key = const ValueKey('canvas'),
   }) {
-    final picture = frameOf(rows);
-    const key = ValueKey('canvas');
+    final picture = frameOf(rows, cut: cut);
     final viewport = through ?? CanvasViewport();
     final stood = (canvas: canvas, stand: stand, carried: false);
     final view = plays
@@ -334,19 +336,79 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a playhead moved, a row more and a run: as they are painted, '
-      'though an eye is another', (tester) async {
+  testWidgets('🎯another cut, a row more, a row moved: after it too', (
+    tester,
+  ) async {
+    await open(tester, rows);
+    for (final (said, next) in [
+      ('a row more', shows([...rows, rowOf('c')])),
+      ('a row less', shows(rows)),
+      ('a row moved', shows([...rows.reversed])),
+      (
+        'another cut, stood on elsewhere',
+        shows([rowOf('d'), rowOf('e')], cut: 'other', stand: 'there'),
+      ),
+    ]) {
+      expect(await askedBy(tester, next), (before: 0, all: 1), reason: said);
+      await theFrameIsShown(tester);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('🎯the first picture of a canvas: after it too', (
+    tester,
+  ) async {
+    await open(tester, rows);
+    final before = opened!;
+    var next = shows(rows, key: const ValueKey('another'));
+    for (var frame = 0; frame < 40; frame += 1) {
+      await tester.pumpWidget(next);
+      next = shows(rows, key: const ValueKey('another'));
+      if (!identical(opened, before) && opened!.askedLast > 0) {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+    }
+    expect(identical(opened, before), isFalse, reason: '⛔premise');
+    expect((askedAsTheSceneWasBuilt, opened!.askedLast), (0, 1));
+    await theFrameIsShown(tester);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('🚨a canvas gone by the time the scene is built asks for '
+      'nothing', (tester) async {
+    await open(tester, rows);
+    final stands = ValueNotifier(true);
+    addTearDown(stands.dispose);
+    Widget whileItStands(Widget app) => ValueListenableBuilder(
+      valueListenable: stands,
+      builder: (context, stands, _) => stands ? app : const SizedBox(),
+    );
+    await tester.pumpWidget(whileItStands(shows(rows)));
+    await theFrameIsShown(tester);
+    final had = opened!.askedLast;
+    // Before the canvas's own call after the frame.
+    tester.binding.addPostFrameCallback((_) {
+      stands.value = false;
+      tester.binding.buildOwner!
+        ..buildScope(tester.binding.rootElement!)
+        ..finalizeTree();
+    });
+    await tester.pumpWidget(whileItStands(shows(solo)));
+    expect(find.byType(FramePictureView), findsNothing, reason: '⛔premise');
+    expect(opened!.askedLast, had);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a playhead moved over the same rows and a run: as they are '
+      'painted', (tester) async {
     await open(tester, rows);
     expect(
-      await askedBy(tester, shows(solo, stand: 'there')),
+      await askedBy(tester, shows(rows, stand: 'there')),
       (before: 1, all: 1),
       reason: 'the playhead is elsewhere',
-    );
-    await theFrameIsShown(tester);
-    expect(
-      await askedBy(tester, shows([...rows, rowOf('c')], stand: 'there')),
-      (before: 1, all: 1),
-      reason: 'other rows',
     );
     await theFrameIsShown(tester);
     for (final shown in [rows, solo]) {
