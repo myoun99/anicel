@@ -2405,7 +2405,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     if (moved) {
       _landed(front, landed);
     }
-    _layoutPersistence.scheduleLayoutSave();
   }
 
   /// [going] of [data] into [dockId], from [insertIndex] on.
