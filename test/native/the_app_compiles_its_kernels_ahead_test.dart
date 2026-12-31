@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
@@ -12,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
+import 'package:anicel/src/models/app_fx_preset.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -41,6 +43,7 @@ import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
 
+import '../helpers/a_row_laid_on_the_engine.dart';
 import '../helpers/an_effect_sampled.dart';
 import '../helpers/tiles_on_the_engine.dart';
 
@@ -502,5 +505,105 @@ void main() {
       ]),
       0,
     );
+  });
+
+  // 🚨EVERY EFFECT THE APP HAS, AT EVERY WORD OF ITS MENUS, AND EVERY PRESET
+  // (관제 2026-12-31, card the-first-tamaboke-stops-the-canvas-while-its-
+  // shader-is-made). A kernel an effect asks for past the list's is seconds
+  // of a canvas that stands, and nothing said there was one: ↩️the gather of
+  // a lens that parts its colours was compiled as the first such lens ran
+  // (8ed40549b8), and a person who had just updated found it.
+  //
+  // ⛔Not a plug-in's, opened off this isolate as it is installed.
+  group('run as a frame runs it, its steps waited for, builds none:', () {
+    const itself = LayerId('itself');
+    const paper = CanvasSize(width: side, height: 96);
+    late EngineTileLedger ledger;
+    setUpAll(() => ledger = EngineTileLedger(appGpuEngine));
+    tearDownAll(() => ledger.pool.free());
+
+    final picture = BitmapSurface(
+      canvasSize: paper,
+      tileSize: side,
+      tiles: {
+        TileCoord(x: 0, y: 0): BitmapTile(
+          size: side,
+          pixels: Uint8List.fromList([
+            for (var at = 0; at < side * side; at += 1)
+              for (final by in const [7, 11, 13, 5]) at * by % 256,
+          ]),
+        ),
+      },
+    );
+
+    Future<int> builtBy(List<ResolvedLayerEffect> chain) async {
+      final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
+      final before = debugKernelsCompiledHere;
+      await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        picture,
+        chain,
+        ledger: ledger,
+        reads: {itself: picture},
+      );
+      await appGpuEngine.done();
+      return debugKernelsCompiledHere - before;
+    }
+
+    /// [kind] at values [by] picks, but for what it [says].
+    ResolvedLayerEffect picked(
+      EffectKind kind,
+      math.Random by, [
+      Map<String, double> says = const {},
+    ]) => ResolvedLayerEffect(
+      kind: kind,
+      values: [
+        for (final spec in kind.parameters) says[spec.id] ?? someOf(spec, by),
+      ],
+      points: {
+        for (final spec in kind.parameters)
+          if (spec.unit == EffectParameterUnit.point) spec.id: somewhere(by),
+      },
+      layers: {
+        for (final spec in kind.parameters)
+          if (spec.unit == EffectParameterUnit.layer) spec.id: itself,
+      },
+      frame: 3,
+    );
+
+    const words = {EffectParameterUnit.choice, EffectParameterUnit.flag};
+    for (final kind in EffectKind.values) {
+      if (kind == EffectKind.plugin || kind.parameters.isEmpty) {
+        continue;
+      }
+      test(kind.name, () async {
+        final by = math.Random(kind.index);
+        final built = {
+          'at its defaults': await builtBy([fx(kind, const {})]),
+          for (var n = 0; n < 8; n += 1)
+            'at any values, $n': await builtBy([picked(kind, by)]),
+          for (final menu in kind.parameters)
+            if (words.contains(menu.unit))
+              for (var word = 0; word <= menu.maximum; word += 1)
+                '${menu.id} $word': await builtBy([
+                  picked(kind, by, {menu.id: word.toDouble()}),
+                ]),
+        };
+        expect(built.values.toSet(), {0}, reason: '$built');
+      });
+    }
+
+    for (final preset in AppFxPreset.values) {
+      test('the preset ${preset.name}', () async {
+        final chain = resolveLayerEffectsAt(
+          effects: preset.effects,
+          frameIndex: 0,
+          blocks: null,
+          worn: null,
+        );
+        expect(await builtBy(chain), 0);
+      });
+    }
   });
 }

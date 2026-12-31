@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/drawn_value.dart';
 import 'package:anicel/src/models/layer_effect.dart';
@@ -45,5 +47,32 @@ ResolvedLayerEffect fx(
     drawn: drawn,
     frame: frame,
     ran: ran,
+  );
+}
+
+/// A point [by] picks, on a paper 128 wide and 96 tall.
+CanvasPoint somewhere(math.Random by) => CanvasPoint(
+  x: 20 + by.nextDouble() * 88,
+  y: 16 + by.nextDouble() * 64,
+);
+
+/// A value [spec] may hold, none of them so far that nothing shows.
+double someOf(EffectParameterSpec spec, math.Random by) {
+  const words = {EffectParameterUnit.choice, EffectParameterUnit.flag};
+  if (words.contains(spec.unit)) {
+    return by.nextInt(spec.maximum.round() + 1).toDouble();
+  }
+  if (spec.unit == EffectParameterUnit.color) {
+    return (0xFF000000 | by.nextInt(0x1000000)).toDouble();
+  }
+  if (spec.unit == EffectParameterUnit.degrees) {
+    return spec.clamp(by.nextDouble() * 300 - 100);
+  }
+  final end = by.nextBool() ? spec.maximum : spec.minimum;
+  final most = math.min(40, (spec.maximum - spec.minimum) * .4);
+  return spec.clamp(
+    spec.defaultValue +
+        (end - spec.defaultValue).clamp(-most, most) *
+            (.2 + .7 * by.nextDouble()),
   );
 }
