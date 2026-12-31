@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../tool/source_brackets.dart' show codeOnly, matchingClose;
 import '../helpers/dart_sources.dart';
 
 /// 🚨WHOEVER LAYS A PICTURE ON A CEL HOLDS WHAT STEPPED ASIDE FOR IT, OR SAYS
@@ -17,19 +18,10 @@ void main() {
   /// The calls of the doors [written] makes whose answer is dropped: a
   /// statement of its own, from its start to its semicolon.
   List<String> dropped(String written) {
-    final source = written.replaceAll(RegExp('//.*'), '');
+    final source = codeOnly(written);
     final found = <String>[];
     for (final call in lays.allMatches(source)) {
-      var depth = 0;
-      var end = call.end - 1;
-      do {
-        depth += switch (source[end]) {
-          '(' => 1,
-          ')' => -1,
-          _ => 0,
-        };
-        end += 1;
-      } while (depth > 0);
+      final end = matchingClose(source, call.end - 1)! + 1;
       final start = source.lastIndexOf(RegExp('[;{}]'), call.start) + 1;
       final before = source.substring(start, call.start).trim();
       if (source[end] == ';' && dropsIt.hasMatch(before)) {

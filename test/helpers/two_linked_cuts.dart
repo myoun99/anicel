@@ -16,7 +16,7 @@ import 'a_cel_of_one_tile.dart';
 import 'a_session_of_painted_rows.dart' show redOf, standUpTheCanvasOn;
 import 'conte_track_fixture.dart';
 import 'opened_session.dart';
-import 'temp_dir.dart';
+import 'project_scratch_folder.dart';
 
 /// The film of [conteTrackProject] with a drawing on its first cut's first
 /// row, and a linked cut of it beside it ([two]) that shows the same cel —
@@ -130,7 +130,7 @@ class TwoLinkedCuts {
   /// Saved, and opened again: nothing of the run that made them is left.
   Future<TwoLinkedCuts> reopened() async {
     final directory = Directory.systemTemp.createTempSync('anicel-apart');
-    addTearDown(() => deleteTempQuietly(directory));
+    deleteAfterSessionEnds(directory);
     final path = '${directory.path}${Platform.pathSeparator}a.anicel';
     await s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byAPerson);
     return TwoLinkedCuts._opened(await openedSession(path), this);

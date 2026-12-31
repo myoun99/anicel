@@ -19,6 +19,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
     show LayerFoldTwirl;
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
 import '../../helpers/a_session_of_painted_rows.dart' show drawingRow;
 import '../../helpers/named_finders.dart';
@@ -376,6 +377,36 @@ void main() {
     expect(lines(tester), ['Layer 3', 'Layer 2', 'Layer 1']);
     await pick(lineAt(0, [2]), 'inner-layer-delete');
     expect(lines(tester), ['Layer 2', 'Layer 1']);
+  });
+
+  testWidgets('its merge down is lit where it stands on another, in the cel '
+      'or in the folder it is in, and the lighting gives no number out', (
+    tester,
+  ) async {
+    session.celLayers.add(row, cels[0]);
+    await pump(tester, now);
+    bool merges(List<int> at) => [
+      for (final entry in innerLayerEntries(
+        tester.element(find.byType(LayersPanel)),
+        session,
+        (row: row, cel: cels[0], at: at),
+        cel(0).layers.nodeAt(at)!,
+      ))
+        if (entry case PanelFlyoutItem(
+          keyValue: 'inner-layer-merge-down',
+          :final enabled,
+        ))
+          enabled,
+    ].single;
+
+    expect((merges([1]), merges([0])), (true, false));
+    session.celLayers.folder(
+      (row: row, cel: cels[0], at: const [1]),
+      laying: laidPlain,
+    );
+    expect((merges([1]), merges([1, 0])), (true, false));
+    session.celLayers.add(row, cels[0]);
+    expect(cel(0).layers.layers.map((layer) => layer.number), [1, 2, 3]);
   });
 
   group('where a carried layer lands', () {
