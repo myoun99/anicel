@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -68,7 +69,11 @@ void main() {
   });
 
   for (final (:cel, :layers, :on) in _cels) {
-    for (final hand in [PointerDeviceKind.mouse, PointerDeviceKind.stylus]) {
+    for (final hand in [
+      PointerDeviceKind.mouse,
+      PointerDeviceKind.stylus,
+      PointerDeviceKind.touch,
+    ]) {
       testWidgets('🎯every work writes the layer stood on alone, and is taken '
           'back and laid again: $cel, by ${hand.name}', (tester) async {
         final app = await _App.open(tester, layers, on: on, hand: hand);
@@ -420,6 +425,14 @@ class _App {
   }) async {
     openTestWindow(tester, const Size(1700, 900));
     theTreesScreensGo(tester);
+    if (hand == PointerDeviceKind.touch) {
+      AppInput.settings.value = AppInputSettings.testCorpusBaseline.copyWith(
+        touchDragOneFinger: CanvasTouchDragAction.draw,
+      );
+      addTearDown(
+        () => AppInput.settings.value = AppInputSettings.testCorpusBaseline,
+      );
+    }
     await tester.pumpWidget(
       MaterialApp(home: HomePage(initialProject: _project(layers))),
     );
