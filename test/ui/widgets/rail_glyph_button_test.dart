@@ -220,6 +220,12 @@ void main() {
     });
 
     group('one of layers, each in its share of the ink', () {
+      test('a share of the ink is its opacity, of a dim ink too', () {
+        const dim = Color.from(alpha: 0.6, red: 1, green: 0.5, blue: 0);
+        expect(inkOfLayer(dim, 1), dim);
+        expect(inkOfLayer(dim, 0.5), dim.withValues(alpha: 0.3));
+      });
+
       // Every test glyph is the same square, so the faint one is told by a
       // flat mark over it.
       const layers = [
