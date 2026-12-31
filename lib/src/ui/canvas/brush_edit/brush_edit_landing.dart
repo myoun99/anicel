@@ -144,6 +144,35 @@ class _Landing {
   /// Which of [_past] the arc ends at, once that is known.
   int? _end;
 
+  /// Which of [_past] tells the way on from there: the one after it — or,
+  /// where a corner ended the arc, the first of those that waited to stand
+  /// [_tells] from it.
+  int? _onward;
+
+  /// How far a sample must stand from another to tell a way, in the view's
+  /// logical pixels: the phone gives each on a whole pixel, and one a third
+  /// off tells one of eight.
+  static const double _tells = 2;
+
+  /// How far a finger goes, at the most, before a phone tells of it and in
+  /// the samples that catch up — in the view's logical pixels. 🔬7 to 55 of
+  /// the phone's own in eighty-six strokes, and the same whether a stroke is
+  /// 2 mm across or 20 (the card, 2026-12-31).
+  static const double _hidden = 20;
+
+  /// The widest turn a stretch no longer than [_hidden] is taken to have gone
+  /// round: past it the hand comes back the way it came.
+  ///
+  /// 🗣️F-611-Q5 (유저 2026-12-31): 「둥글게 잇기」 — of a stroke a
+  /// few millimetres across that stretch is the whole of the first turn, and
+  /// whether the hand went round it or made a corner there, nothing tells.
+  /// ↩️It was taken for a corner, and small circles opened with one of 84° in
+  /// the middle of fourteen; round, 41. ⚠️The price said on the card: a small
+  /// ㄱ opens round too.
+  ///
+  /// ⛔Not of a longer one: there the corner is seen.
+  static const double _widest = 120 * math.pi / 180;
+
   /// Three landings after the press: far enough round for the hand's turn.
   static final Duration _told = _lasts * 3;
 
@@ -161,8 +190,20 @@ class _Landing {
     }
     if (open) {
       _end = _endKnown();
+      if (_end case final end?) {
+        _onward = _onwardFrom(end);
+      }
     }
     return _end == null;
+  }
+
+  int _onwardFrom(int end) {
+    final here = _past[end].seen;
+    final far = _past.indexWhere(
+      (sample) => (sample.seen - here).distance >= _tells,
+      end + 1,
+    );
+    return far < 0 ? _past.length - 1 : far;
   }
 
   /// Which of [_past] the arc ends at, now that its last came — null while
@@ -216,7 +257,8 @@ class _Landing {
     }
     final end = _end ?? _caughtUp ?? 0;
     final past = _past[end];
-    final on = _past.elementAtOrNull(end + 1);
+    final on = _past.elementAtOrNull(_onward ?? end + 1);
+    final hidden = (past.seen - _press.seen).distance <= _hidden;
     return (
       press: _press,
       within: {..._within, ..._past.take(end)},
@@ -227,6 +269,7 @@ class _Landing {
               press: _press.position,
               past: past.position,
               next: on.position,
+              widest: hidden ? _widest : StrokeCorners.sharpest,
             ),
     );
   }
