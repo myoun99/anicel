@@ -24,7 +24,6 @@ import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
-import 'package:anicel/src/ui/panels/layers_panel.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_move_lands.dart';
@@ -33,7 +32,7 @@ import '../../helpers/key_chords.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/panel_finders.dart';
 import '../../helpers/panel_sill.dart';
-import '../../helpers/rail_group_button.dart';
+import '../../helpers/the_layer_panel.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 import '../../helpers/test_window.dart';
@@ -288,9 +287,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(railGroupButton('rail-L4'));
-    await tester.pumpAndSettle();
-    expect(find.byType(LayersPanel), findsOneWidget, reason: '⛔CONTROL');
+    await openTheLayerPanel(tester);
     await tester.tap(
       inMainCanvas(
         find.byKey(const ValueKey<String>('canvas-viewport-fit')),

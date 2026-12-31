@@ -19,7 +19,7 @@ import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/panel_finders.dart' show visibleCanvasPoint;
-import '../../helpers/rail_group_button.dart';
+import '../../helpers/the_layer_panel.dart';
 import '../../helpers/wait_window.dart' show windowBehind;
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
@@ -170,8 +170,7 @@ void main() {
         'the same: a no leaves both as they were, a yes rasterizes it and '
         'puts the layer in', (tester) async {
       final (session, row) = await openOnAReference(tester);
-      await tester.tap(railGroupButton('rail-L4'));
-      await tester.pumpAndSettle();
+      await openTheLayerPanel(tester);
       int layersNow() =>
           rowOf(session, row).frames.single.layers.layers.length;
       final cel = rowOf(session, row).frames.single.id;

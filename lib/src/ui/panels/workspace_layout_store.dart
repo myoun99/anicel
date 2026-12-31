@@ -94,6 +94,7 @@ Map<String, double> restoreRailExtents(Map<String, Object?> payload) =>
 RestoredWorkspaceLayout? restoreWorkspaceLayout({
   required Map<String, Object?> payload,
   required Map<String, DockGroup?> defaults,
+  Set<String> listedAlone = const <String>{},
   Set<String> extraExtentKeys = const <String>{},
 }) {
   final layoutJson = payload['layout'];
@@ -109,7 +110,10 @@ RestoredWorkspaceLayout? restoreWorkspaceLayout({
     tabsByDock: <String, List<String>>{
       for (final dockId in defaults.keys) dockId: <String>[],
     },
-    knownTabs: <String>{for (final group in defaults.values) ...?group?.tabs},
+    knownTabs: <String>{
+      for (final group in defaults.values) ...?group?.tabs,
+      ...listedAlone,
+    },
     seen: <String>{},
     activeByDock: <String, String>{},
   );
@@ -117,7 +121,8 @@ RestoredWorkspaceLayout? restoreWorkspaceLayout({
 
   // Panels the user CLOSED stay closed; anything else missing from the
   // save (panels added by an app update) rejoins its default dock's group,
-  // so an update-added tab slips into the existing strip invisibly.
+  // so an update-added tab slips into the existing strip invisibly. One of
+  // [listedAlone] stands where the save has it, and nowhere else.
   _rejoinDefaultTabs(payload, defaults, read);
 
   final docks = <String, DockGroup?>{

@@ -132,6 +132,7 @@ class _WorkspaceLayoutPersistence {
     final restored = restoreWorkspaceLayout(
       payload: payload,
       defaults: _EditorWorkspaceState._defaultDocks(),
+      listedAlone: _EditorWorkspaceState._listedAlone().keys.toSet(),
       // The two rail WIDTHS are extents that are not docks — they belong to
       // the rail, which every group on it shares. Unnamed here they were
       // dropped on every restore, so a widened rail was narrow again at the

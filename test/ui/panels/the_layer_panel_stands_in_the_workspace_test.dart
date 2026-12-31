@@ -6,6 +6,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/panels/layers_panel.dart';
 import 'package:anicel/src/ui/panels/workspace_layout_store.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
@@ -15,6 +16,7 @@ import '../../helpers/panel_sill.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/rail_group_button.dart';
 import '../../helpers/settle_async.dart';
+import '../../helpers/the_layer_panel.dart';
 
 /// 🗣️유저 2026-12-29 (card layers-have-a-panel-of-their-own): the layer
 /// panel is the timeline's rows in another place — the same rows in its
@@ -34,18 +36,77 @@ void main() {
     return tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session;
   }
 
-  Future<void> openThePanel(WidgetTester tester) async {
+  /// The tabs of the group on the left strip's fourth button, opened by it.
+  Future<List<String>> theFourthButtonOpens(WidgetTester tester) async {
     await tester.tap(railGroupButton('rail-L4'));
     await tester.pumpAndSettle();
-    final tab = find.byKey(
-      const ValueKey<String>('panel-tab-${EditorWorkspace.layersTabId}'),
-    );
-    if (tab.evaluate().isNotEmpty) {
-      await tester.tap(tab.first);
-      await tester.pumpAndSettle();
-    }
-    expect(find.byType(LayersPanel), findsOneWidget);
+    return tester
+        .widgetList<EditorPanelTabs>(find.byType(EditorPanelTabs))
+        .singleWhere((shown) => shown.groupId == 'rail-L4')
+        .tabs
+        .map((tab) => tab.id)
+        .toList();
   }
+
+  testWidgets('🚨it stands in no arrangement until it is turned on: the '
+      'fourth button opens the effects alone', (tester) async {
+    await pumpTheApp(tester);
+    expect(await theFourthButtonOpens(tester), [EditorWorkspace.effectsTabId]);
+  });
+
+  testWidgets('🚨an arrangement 1.0.1 saved gains no tab, and one it was '
+      'turned on in keeps it', (tester) async {
+    final directory = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('layers_layout'),
+    ))!;
+    deleteAfterSessionEnds(directory);
+    final store = WorkspaceLayoutStore(
+      filePath: '${directory.path}/workspace_layout.json',
+    );
+    await pumpTheApp(tester, store: store);
+    await openTheLayerPanel(tester);
+    await tester.pump(const Duration(milliseconds: 900));
+    Map<String, Object?>? saved;
+    await settleAsync(tester, () async {
+      saved = await tester.runAsync<Map<String, Object?>?>(store.load);
+      return '${saved?['layout']}'.contains(EditorWorkspace.layersTabId);
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    // As it was left.
+    await pumpTheApp(tester, store: store);
+    await settleAsync(
+      tester,
+      () => find.byType(LayersPanel).evaluate().isNotEmpty,
+    );
+    expect(find.byType(LayersPanel), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    // As 1.0.1 wrote it: it knew of no such tab, on or away. The stopwatch
+    // stands beside the effects, so what is read is told from the first
+    // arrangement.
+    final docks = (saved!['layout']! as Map)['docks']! as Map;
+    docks['rail-L4'] = {
+      'tabs': [EditorWorkspace.effectsTabId, EditorWorkspace.stopwatchTabId],
+      'active': EditorWorkspace.effectsTabId,
+    };
+    docks['rail-R2'] = {
+      'tabs': [EditorWorkspace.timesheetTabId],
+      'active': EditorWorkspace.timesheetTabId,
+    };
+    saved!
+      ..remove('layersView')
+      ..['hiddenTabs'] = <String>[]
+      ..['openRails'] = <String>[];
+    await tester.runAsync(() => store.save(saved!));
+    await pumpTheApp(tester, store: store);
+    await lendBothClocks(tester, rounds: 10);
+    await tester.pumpAndSettle();
+    expect(await theFourthButtonOpens(tester), [
+      EditorWorkspace.effectsTabId,
+      EditorWorkspace.stopwatchTabId,
+    ]);
+  });
 
   /// The layer ids of the rows a rail names under [prefix], top to bottom.
   List<String> rowsDown(WidgetTester tester, String prefix) {
@@ -68,7 +129,7 @@ void main() {
     session.layerStack.addLayerOfKind(LayerKind.animation);
     session.layerStack.addLayerOfKind(LayerKind.animation);
     await tester.pumpAndSettle();
-    await openThePanel(tester);
+    await openTheLayerPanel(tester);
 
     final rows = rowsDown(tester, 'layers-layer-name-');
     expect(rows.length, greaterThan(2));
@@ -94,7 +155,7 @@ void main() {
       filePath: '${directory.path}/workspace_layout.json',
     );
     await pumpTheApp(tester, store: store);
-    await openThePanel(tester);
+    await openTheLayerPanel(tester);
 
     expect(
       (await readPanelSetting(tester, 'layers', 'layers-order')).enabled,

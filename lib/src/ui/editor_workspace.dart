@@ -799,8 +799,24 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   // warning through that project's `memoryPressureTicks`, the door the
   // media viewers already use.
 
+  /// The panels no arrangement holds until the hand turns one on in the list
+  /// of panels, and the dock each opens in.
+  ///
+  /// 🗣️이너레이어 (유저 2026-12-31): 「이너레이어 안쓰는사람은 기존이랑 동작
+  /// 전혀 다른게 없도록」 — the layer panel stands neither in the first
+  /// arrangement nor in one 1.0.1 saved, and opens in the effects' group.
+  /// ↩️It stood there before the effects, and the button that opened them
+  /// opened it.
+  static Map<String, String> _listedAlone() => {
+    EditorWorkspace.layersTabId: EditorWorkspace.railGroupId(
+      right: false,
+      slot: 4,
+    ),
+  };
+
   /// The factory-default arrangement (also the validation baseline when a
-  /// saved layout is restored: it names every known tab and its home dock).
+  /// saved layout is restored: with [_listedAlone] it names every known tab
+  /// and its home dock).
   ///
   /// 🆕유저 확정 (R3 #10) — ONE PANEL PER BUTTON except where the panels
   /// are the same thing seen differently. The tool strip carries the tool
@@ -859,7 +875,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // strip had two: a strip holds five panel buttons in the shortest
     // window the shrink-floor test defends.
     EditorWorkspace.railGroupId(right: false, slot: 4): DockGroup(
-      tabs: [EditorWorkspace.layersTabId, EditorWorkspace.effectsTabId],
+      tabs: [EditorWorkspace.effectsTabId],
     ),
     EditorWorkspace.railGroupId(right: false, slot: 5): DockGroup(
       tabs: [EditorWorkspace.shiageTabId],
@@ -1957,9 +1973,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     session.walkToRow(target);
   }
 
-  /// Every known panel's tab, in default-dock order.
+  /// Every known panel's tab, in default-dock order, those that stand in none
+  /// after.
   static Iterable<String> _knownTabIds() => [
     for (final group in _defaultDocks().values) ...?group?.tabs,
+    ..._listedAlone().keys,
   ];
 
   /// Every known panel in default-dock order, with its live visibility.
@@ -1979,7 +1997,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         return entry.key;
       }
     }
-    return EditorWorkspace.leftGroupId;
+    return _listedAlone()[tabId] ?? EditorWorkspace.leftGroupId;
   }
 
   void _togglePanelVisibility(String tabId) {
