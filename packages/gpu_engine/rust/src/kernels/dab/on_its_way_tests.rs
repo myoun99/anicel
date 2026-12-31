@@ -77,6 +77,8 @@ fn square(region: [i32; 4], colour: [u8; 4]) -> DabSpec {
         pile: std::ptr::null(),
         evening: std::ptr::null(),
         row_length: 0,
+        rim: 0.0,
+        wide: 0.0,
         flags: 0,
         region,
         colour: u32::from_le_bytes(colour),

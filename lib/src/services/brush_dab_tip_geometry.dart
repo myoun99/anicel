@@ -25,6 +25,7 @@ typedef BrushDabTipGeometry = ({
   BrushTipMask? tipMask,
   double boxAcross,
   double boxDown,
+  double ramp,
   bool isEllipse,
   double tipCos,
   double tipSin,
@@ -84,6 +85,7 @@ BrushDabTipGeometry brushTipGeometry(BrushTipNumbers tip) {
     tipMask: tipMask,
     boxAcross: box.across,
     boxDown: box.down,
+    ramp: _pilesFlat(tip) ? tip.edge.piling : 0.0,
     isEllipse: isEllipse,
     tipCos: turnCos(degrees),
     tipSin: turnSin(degrees),
@@ -103,10 +105,29 @@ RoundTipAsk? roundTipAskOf(BrushTipNumbers tip) {
     radius: tip.size / 2.0,
     hardness: tip.hardness,
     falloff: tip.falloff,
-    edge: tip.edge,
+    edge: _pilesFlat(tip) ? _withoutItsRamp(tip.edge) : tip.edge,
     antiAliasedCircle: tip.roundness >= 1.0 && !tip.threshold,
   );
 }
+
+/// Whether [tip]'s edge piles and it is flat: the step's ramp then runs along
+/// its rows, not its radius, and is laid beside its profile
+/// ([BrushDabTipGeometry]'s ramp, dab.wgsl `dab_ramp`).
+bool _pilesFlat(BrushTipNumbers tip) =>
+    tip.tipShape == BrushTipShape.round &&
+    tip.tipMask == null &&
+    tip.falloff == BrushTipFalloff.soft &&
+    tip.roundness < 1.0;
+
+/// [edge] without its ramp ([BrushTipEdge.piling]).
+BrushTipEdge _withoutItsRamp(BrushTipEdge edge) => (
+  piling: 0.0,
+  width: edge.width,
+  widthPerRadius: edge.widthPerRadius,
+  widthReach: edge.widthReach,
+  inset: edge.inset,
+  insetReach: edge.insetReach,
+);
 
 /// The box a dab of [radius] reads [tip]'s picture under — the width a
 /// round tip's ramp is ([brushTipEdgeWidth]), in canvas pixels, so across

@@ -1921,13 +1921,16 @@ final class GpuDabTexture implements Finalizable {
 
 /// A round tip's two tables and how they are read
 /// (rust/src/kernels/dab/mod.rs `RoundProfile`) — each made the engine's
-/// once, as [GpuDab.evening] is.
+/// once, as [GpuDab.evening] is — and a flat one's ramp, `wide` pixels in
+/// from `rim`, 0 for none.
 typedef GpuRoundTip = ({
   Float64List coverage,
   Float64List pile,
   double scale,
   double reach,
   double inner,
+  double rim,
+  double wide,
   int rowLength,
 });
 
@@ -2480,6 +2483,8 @@ Pointer<rust.DabSpec> _specsOf(Arena arena, List<GpuDab> dabs) {
       ..scale = round?.scale ?? 0
       ..reach = round?.reach ?? 0
       ..inner = round?.inner ?? 0
+      ..rim = round?.rim ?? 0
+      ..wide = round?.wide ?? 0
       ..density = dab.density ?? 0
       ..across = dab.across
       ..down = dab.down

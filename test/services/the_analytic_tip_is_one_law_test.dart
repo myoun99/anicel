@@ -37,6 +37,7 @@ void main() {
     double angleDegrees = 0,
     BrushTipMask? tipMask,
     BrushTipEdge edge = (
+      piling: 0.0,
       width: 0.0,
       widthPerRadius: 0.0,
       widthReach: 0.0,
@@ -61,6 +62,7 @@ void main() {
     double inset = 0.0,
     double insetReach = 1.0,
   }) => (
+    piling: 0.0,
     width: width,
     widthPerRadius: 0.0,
     widthReach: 0.0,
@@ -258,6 +260,7 @@ void main() {
       // Clip Studio's edge is wider on a bigger nib and stops widening
       // somewhere past 50 (Q4 · Q5's fits).
       const edge = (
+        piling: 0.0,
         width: 1.0,
         widthPerRadius: 0.04,
         widthReach: 25.0,

@@ -155,6 +155,10 @@ final class DabSpec extends Struct {
   @Double()
   external double inner;
   @Double()
+  external double rim;
+  @Double()
+  external double wide;
+  @Double()
   external double density;
   @Double()
   external double across;

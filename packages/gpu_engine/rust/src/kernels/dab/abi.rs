@@ -26,7 +26,7 @@ use super::landing::{self, Asked, Finished, Laid, Landed, Over};
 use super::mix::{Ground, Step, ground_of};
 use super::stamp::{Gradient, Paint, Shape as GradientShape, Source, StampLanding};
 use super::stroke::{Stroke, ground_of_rubs};
-use super::{Dab, Edge, KeptPlans, Paper, RoundProfile, Shape, Sweep, Table, Texture, Turn};
+use super::{Dab, Edge, KeptPlans, Paper, Ramp, RoundProfile, Shape, Sweep, Table, Texture, Turn};
 use crate::device::{
     Encoding, Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, on_thread_of,
 };
@@ -72,6 +72,9 @@ pub struct DabSpec {
     scale: f64,
     reach: f64,
     inner: f64,
+    /// Its `Ramp`, where `wide` is not 0.
+    rim: f64,
+    wide: f64,
     /// The paper's, where `PAPER` is set.
     density: f64,
     /// A bitmap tip's box (`Shape::Tip`): its width along the tip's rows
@@ -151,6 +154,7 @@ unsafe fn profile_of(spec: &DabSpec) -> Option<RoundProfile<'_>> {
         reach: spec.reach,
         inner: spec.inner,
         row_length: spec.row_length,
+        ramp: (spec.wide > 0.0).then_some(Ramp { rim: spec.rim, wide: spec.wide }),
     })
 }
 

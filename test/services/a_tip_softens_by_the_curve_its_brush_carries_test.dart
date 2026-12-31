@@ -106,20 +106,86 @@ void main() {
     }
   });
 
-  test('a hard one is a hard nib of ours', () {
-    for (final size in [3.0, 40.0]) {
-      expect(
-        aDabLaidAlone(dab(size: size, hardness: 1)),
-        aDabLaidAlone(
-          dab(size: size, hardness: 1, falloff: BrushTipFalloff.ramp),
+  // 📏One stamp of Clip Studio's at 강, a pixel's middle at a time from its
+  // rim in (검증/메인PC 2026-12-31): 30 px at three hardnesses.
+  test('its edge is its step\'s ramp in from its rim, times its curve', () {
+    double at(double hardness, double distance) {
+      final profile = brushDabTipGeometry(
+        dab(size: 30, hardness: hardness, antiAlias: BrushAntiAlias.high),
+      ).profile!;
+      return 255 * radialEntry(profile, profile.coverage, distance);
+    }
+
+    for (final (inward, level) in [(1.5, 109.0), (2.5, 182.0), (4.5, 255.0)]) {
+      expect(at(1, 15 - inward), closeTo(level, 2), reason: '$inward in');
+    }
+    expect(at(0.95, 15.375 - 1.875), closeTo(136, 3));
+    expect(at(0.9, 15.75 - 2.25), closeTo(163, 3));
+    for (final (step, wide) in [
+      (BrushAntiAlias.low, 1.5),
+      (BrushAntiAlias.medium, 2.5),
+      (BrushAntiAlias.high, 3.5),
+    ]) {
+      final profile = brushDabTipGeometry(
+        dab(size: 70, hardness: 1, antiAlias: step),
+      ).profile!;
+      expect(profile.holdsAnEdge, isFalse, reason: 'it piles');
+      double of(double inward) =>
+          radialEntry(profile, profile.coverage, 35 - inward);
+      expect(of(wide / 2), closeTo(0.5, 0.01), reason: '$step');
+      expect(of(wide + 0.625), 1, reason: '$step');
+    }
+    expect(
+      brushDabTipGeometry(
+        dab(size: 70, hardness: 1, falloff: BrushTipFalloff.ramp),
+      ).profile!.holdsAnEdge,
+      isTrue,
+      reason: 'ours does not',
+    );
+  });
+
+  test('a nib narrower than its ramp is a cone', () {
+    final laid = aDabLaidAlone(
+      dab(size: 6, hardness: 1, antiAlias: BrushAntiAlias.high),
+    );
+    // A third of its disc, and a pixel's read of it.
+    expect(laid.values.reduce((a, b) => a + b), closeTo(math.pi * 3, 0.3));
+    expect(laid.values.reduce(math.max), lessThan(1));
+  });
+
+  // 📏88.7 at 30 by 9 px and 1920 at 100 by 30 (the same day).
+  test('a flat stamp holds the ink of Clip Studio\'s', () {
+    for (final (size, ink, off) in [(30.0, 88.7, 6.0), (100.0, 1920.4, 60.0)]) {
+      final laid = aDabLaidAlone(
+        dab(
+          size: size,
+          hardness: 1,
+          roundness: 0.3,
+          antiAlias: BrushAntiAlias.high,
         ),
+      );
+      expect(
+        laid.values.reduce((a, b) => a + b),
+        closeTo(ink, off),
+        reason: '$size',
       );
     }
   });
 
-  test('a soft one is as soft at any anti-alias step', () {
-    final most = aDabLaidAlone(dab(antiAlias: BrushAntiAlias.high));
-    expect(aDabLaidAlone(dab(antiAlias: BrushAntiAlias.none)), most);
+  test('at 없음 a soft one keeps its curve whole, and a hard one is cut', () {
+    final none = brushDabTipGeometry(
+      dab(size: 200, hardness: 0.5, antiAlias: BrushAntiAlias.none),
+    ).profile!;
+    expect(
+      radialEntry(none, none.coverage, 118),
+      closeTo(curve(0.5, 1.18), 0.002),
+    );
+    expect(
+      aDabLaidAlone(
+        dab(hardness: 1, antiAlias: BrushAntiAlias.none),
+      ).values.toSet(),
+      {1.0},
+    );
     expect(
       aDabLaidAlone(
         dab(antiAlias: BrushAntiAlias.none, falloff: BrushTipFalloff.ramp),
@@ -135,16 +201,22 @@ void main() {
     expect(laid[(128 + 19, 128)], greaterThan(0.98));
   });
 
-  test('a small circle lays the area of its curve', () {
+  test('a small circle lays the area of its curve under its ramp', () {
     for (final (size, hardness) in [(3.0, 0.0), (4.0, 0.5), (1.0, 0.8)]) {
       final laid = aDabLaidAlone(dab(size: size, hardness: hardness));
       double ink(double across, double down) {
         const fine = 40;
+        final radius = size / 2;
+        final rim = radius * (1 + (1 - math.max(hardness, 0.01)) / 2);
+        final wide = math.min(BrushAntiAlias.medium.edge.piling, radius);
         var sum = 0.0;
         for (var i = 0; i < fine; i += 1) {
           for (var j = 0; j < fine; j += 1) {
             final (x, y) = (across + (i + 0.5) / fine, down + (j + 0.5) / fine);
-            sum += curve(hardness, math.sqrt(x * x + y * y) / (size / 2));
+            final out = math.sqrt(x * x + y * y);
+            sum +=
+                curve(hardness, out / radius) *
+                ((rim - out) / wide).clamp(0.0, 1.0);
           }
         }
         return sum / (fine * fine);
