@@ -2,7 +2,9 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/export/export_frame_renderer.dart';
 import 'package:anicel/src/ui/session/cels_in_one.dart';
+import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
@@ -18,8 +20,12 @@ import '../../helpers/the_apps_engine_let_go.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('🚨one the engine refused stands refused, the same object, till '
-      'another engine stands', () async {
+  test('🚨one the engine refused is said once and stands refused, the same '
+      'object, till a person begins an export or another engine stands', () async {
+    final said = <Object>[];
+    final before = FlutterError.onError;
+    FlutterError.onError = (details) => said.add(details.exception);
+    addTearDown(() => FlutterError.onError = before);
     await openAppGpuEngine();
     final s = EditorSessionManager(initialProject: createDefaultProject());
     addTearDown(s.dispose);
@@ -50,12 +56,21 @@ void main() {
     expect((refused.surface, refused.toCome), (null, null));
     expect(one(), same(refused));
     expect(asked, 1);
+    expect(said, [isA<GpuRefused>()]);
+
+    final film = ExportFrameRenderer(session: s);
+    addTearDown(film.dispose);
+    final asExported = one();
+    expect(asExported, isNot(same(refused)));
+    await asExported.toCome;
+    expect(one(), same(asExported));
+    expect(asked, 2);
 
     theAppsEngineLostAndLetGo();
     await openAppGpuEngine();
     final again = one();
-    expect(again, isNot(same(refused)));
-    expect(asked, 2);
+    expect(again, isNot(same(asExported)));
+    expect(asked, 3);
     await again.toCome;
   });
 }

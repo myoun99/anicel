@@ -1441,7 +1441,7 @@ class FrameClipboard implements BringsMedia {
       frameName: frame?.name,
       inOne: switch (_cutHolding(layer.id)) {
         final cut? when frame != null =>
-          _celsInOne.of(cut, layer.id, frame.id),
+          (_celsInOne..askAgain()).of(cut, layer.id, frame.id),
         _ => null,
       },
       clip: clip,

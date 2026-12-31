@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:gpu_engine/gpu_engine.dart' show GpuEngine;
 
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
@@ -19,6 +18,7 @@ import '../../services/cel_looks.dart';
 import '../../services/playback/frame_demand.dart';
 import '../canvas/canvas_layer_stack_view.dart' show FramePage, celAsItself;
 import '../frame_shots.dart' show shotOfItsWorld;
+import '../playback/picture_failure_report.dart' show reportPictureFailure;
 import '../timeline/baked_frame_ink.dart' show celPictureOf;
 import 'playback_rig.dart';
 import 'render_caches.dart';
@@ -51,6 +51,21 @@ class CelsInOne {
     'the cels made one picture',
   );
 
+  /// A person begins something that reads cels as one picture — an export, a
+  /// copy for the other programs: one the engine refused is made again for
+  /// it, once. What was refused for want of room may have it now, and a file
+  /// is written once.
+  void askAgain() => _begun += 1;
+  int _begun = 0;
+
+  /// What a refusal stands under: the engine that refused, and what a person
+  /// last began.
+  ///
+  /// 🚨Not each ask (상담 2027-01-01): a frame's key asks for the cel at
+  /// every reading and is another key by another object, so one made again
+  /// at each kept the frame being made for as long as the engine refused.
+  Object get _refusedUnder => (appGpuEngineOpen.value, _begun);
+
   /// [cel] of [cut]'s [row] — null where none of its layers shows anything.
   /// The same object for as long as its layers and their surfaces are.
   FxRowPicture? of(Cut cut, LayerId row, FrameId cel) {
@@ -63,7 +78,13 @@ class CelsInOne {
       return parts.values.single;
     }
     final made = _made[parts.values.first] ??= [];
-    made.removeWhere((one) => one.target?.gone ?? true);
+    final under = _refusedUnder;
+    made.removeWhere(
+      (one) => switch (one.target) {
+        final held? => held.wasRefused && held._askedUnder != under,
+        null => true,
+      },
+    );
     for (final one in made) {
       if (one.target case final held? when held._isOf(layers, parts)) {
         return held;
@@ -72,6 +93,7 @@ class CelsInOne {
     final one = CelInOne._(
       layers,
       parts,
+      under,
       () => (debugMake ?? _madeOne)(
         cut,
         _project.brushFrameKeyForCut(cut, row, PictureId.first(cel)),
@@ -167,6 +189,7 @@ final class CelInOne implements FxRowPicture {
   CelInOne._(
     this._layers,
     this._parts,
+    this._askedUnder,
     Future<BitmapSurface> Function() make,
   ) {
     toCome = _make(make);
@@ -175,40 +198,36 @@ final class CelInOne implements FxRowPicture {
   final CelLayers _layers;
   final Map<BrushFrameKey, BitmapSurface> _parts;
 
+  /// What stood as it was asked for ([CelsInOne._refusedUnder]).
+  final Object _askedUnder;
+
   @override
   BitmapSurface? surface;
 
   @override
   Future<void>? toCome;
 
-  /// The engine the making began on.
-  final GpuEngine? _madeOn = appGpuEngineOpen.value;
-
-  /// Whether it would not be made, and another engine stands since: the cel
-  /// is made one again for whoever asks next.
-  ///
-  /// 🚨Not while the one that refused it stands (상담 2027-01-01): a frame's
-  /// key asks for the cel at every reading and is another key by another
-  /// object, so one made again at each ask kept the frame being made for as
-  /// long as the engine refused.
-  bool get gone =>
-      toCome == null &&
-      surface == null &&
-      !identical(_madeOn, appGpuEngineOpen.value);
+  /// Whether it would not be made.
+  bool get wasRefused => toCome == null && surface == null;
 
   bool _isOf(CelLayers layers, Map<BrushFrameKey, BitmapSurface> parts) =>
       layers == _layers &&
       parts.length == _parts.length &&
       parts.entries.every((part) => identical(_parts[part.key], part.value));
 
-  /// ⛔Nothing thrown out of it: an engine that refused is told by who opened
-  /// it (`EngineRefusals`) — the frame that waits is drawn without the row,
-  /// as it is without a row that has no cel.
+  /// ⛔Nothing thrown out of it: the frame that waits is drawn without the
+  /// row, as it is without a row that has no cel — and what would not make
+  /// it is reported, for the app to say (`EngineRefusals`).
   Future<void> _make(Future<BitmapSurface> Function() make) async {
     try {
       surface = await make();
-    } on Object {
-      return;
+    } on Object catch (error, stack) {
+      reportPictureFailure(
+        (error, stack),
+        library: 'cels in one',
+        doing: 'making the layers of a cel one picture',
+        of: null,
+      );
     } finally {
       toCome = null;
     }
