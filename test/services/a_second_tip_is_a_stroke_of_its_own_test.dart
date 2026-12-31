@@ -91,6 +91,9 @@ void main() {
     );
     expect(flowOf(scaled), closeTo(0.3 * 0.6, 1e-9));
     expect(flowOf(scaled.copyWith(dualRoundness: 0.5)), closeTo(0.3, 1e-9));
+    // Held 5 px apart, a quarter of its own 20: not an eighth of the first's
+    // 40, which would leave it the fifth it is set to.
+    expect(flowOf(scaled.copyWith(leastGap: 5)), closeTo(0.3 * 0.75, 1e-9));
   });
 
   test('whether its dabs pile is the second tip\'s to say', () {

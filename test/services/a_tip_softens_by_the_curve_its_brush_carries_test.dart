@@ -193,7 +193,12 @@ void main() {
         reason: 'its curve alone at $step',
       );
     }
-    expect(brushDabTipGeometry(dab(hardness: 0.5)).ramp, 0);
+    for (final other in [
+      dab(hardness: 0.5),
+      dab(hardness: 0.5, roundness: 0.3, falloff: BrushTipFalloff.ramp),
+    ]) {
+      expect(brushDabTipGeometry(other).ramp, 0, reason: 'round, and ours');
+    }
   });
 
   test('a flat one\'s stretch is laid half its ramp apart, a ramp wider than '
