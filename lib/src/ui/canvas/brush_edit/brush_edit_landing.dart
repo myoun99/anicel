@@ -92,7 +92,7 @@ class _Landing {
   /// two samples short of it, and the line went level into a corner of 28°.
   /// At thirteen that opening's sharpest bend is 11°; the other three, and
   /// the two of 2026-12-28, end where they did.
-  static const Duration _atMost = Duration(milliseconds: 41);
+  static const Duration _atMost = Duration(milliseconds: 54);
 
   /// How near counts as the same place, in the view's logical pixels: a third
   /// of one is the phone's own.
