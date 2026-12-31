@@ -11,7 +11,13 @@ import '../../models/layer_id.dart';
 import '../../models/timeline_coverage.dart' show drawingBlocks;
 import '../../services/editing/fx_bake_plan.dart' show ReferenceRidersTaking;
 import '../../services/reference_move_carried.dart' show ReferenceMoveCarried;
-import '../dialogs/app_confirm_dialog.dart' show NoticeDetails, showAppNotice;
+import '../dialogs/app_confirm_dialog.dart'
+    show
+        ConfirmChoice,
+        ConfirmQuestion,
+        NoticeDetails,
+        askConfirm,
+        showAppNotice;
 import '../dialogs/app_progress_dialog.dart';
 import '../dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import '../editor_session_manager.dart';
@@ -43,6 +49,36 @@ int rasterizeCelCount(EditorSessionManager session, List<Layer> targets) {
     }
   }
   return cels;
+}
+
+/// Asks whether [reference] — the row a stroke was pressed on, or a cel of
+/// which is to hold another layer — is to be rasterized, and rasterizes it
+/// on a yes alone (🗣️F-699). Says whether it shows a file no more; any other
+/// answer leaves the row a reference and the press ends where it is.
+Future<bool> askThenRasterize(
+  BuildContext context,
+  EditorSessionManager session,
+  Layer reference,
+) async {
+  final strings = AppText.strings;
+  final yes = await askConfirm(
+    context,
+    ConfirmQuestion(
+      keys: (
+        window: const ValueKey<String>('reference-stroke-rasterize-ask'),
+        decline: const ValueKey<String>('reference-stroke-rasterize-no'),
+        accept: const ValueKey<String>('reference-stroke-rasterize-yes'),
+      ),
+      title: reference.name,
+      message: strings.referenceStrokeRasterizeAsk,
+    ),
+    accept: ConfirmChoice(strings.guideRasterize),
+  );
+  if (yes != true || !context.mounted) {
+    return false;
+  }
+  await rasterizeReferenceRows(context, session, [reference]);
+  return session.layerById(reference.id)?.mediaReference == null;
 }
 
 /// Rasterizes [targets] — the reference rows a press acts on — each the

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/cel_layers.dart';
 import '../../models/cel_layers_edited.dart';
 import '../../models/frame.dart';
+import '../../models/layer.dart' show layerAcceptsBrushInput;
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_id.dart';
 import '../dialogs/dialog_verb.dart' show askThenCommit;
@@ -19,6 +20,7 @@ import '../text/app_strings.dart' show AppText;
 import '../text/model_vocabulary.dart' show CelLayerNodeWords;
 import '../timeline/merge_layer_rows.dart' show mergeInnerLayerDown;
 import '../timeline/pill_button.dart';
+import '../timeline/rasterize_reference_rows.dart' show askThenRasterize;
 import '../widgets/command_pill.dart' show CommandPill;
 import '../widgets/panel_flyout.dart';
 
@@ -56,7 +58,13 @@ Widget innerLayerPill(EditorSessionManager session) => ListenableBuilder(
             label: strings.innerLayerAdd,
             icon: Icons.add,
             enabled: stood != null,
-            onSelected: () => session.celLayers.add(stood!.row, stood.cel.id),
+            onSelected: () => unawaited(
+              _onceDrawnOn(context, session, stood!.row, () {
+                if (innerLayersStoodIn(session) case (:final row, :final cel)) {
+                  session.celLayers.add(row, cel.id);
+                }
+              }),
+            ),
           ),
           accent: true,
         ).strap(),
@@ -74,6 +82,27 @@ Widget innerLayerPill(EditorSessionManager session) => ListenableBuilder(
     );
   },
 );
+
+/// [act], which puts another layer in a cel of [row] — once the row is one a
+/// hand draws on: one that shows a file is rasterized first, asked, as a
+/// stroke on it asks ([askThenRasterize]).
+///
+/// 🚨What a file shows is laid in the layer a cel is born with
+/// (`SwapLayerReferenceCommand`): a cel that held others, and that one
+/// merged away, went on showing what was drawn of the file before.
+Future<void> _onceDrawnOn(
+  BuildContext context,
+  EditorSessionManager session,
+  LayerId row,
+  VoidCallback act,
+) async {
+  final layer = session.layerById(row);
+  if (layer != null &&
+      (layerAcceptsBrushInput(layer) ||
+          await askThenRasterize(context, session, layer))) {
+    act();
+  }
+}
 
 CelNodeHeld? _stoodOn(
   EditorSessionManager session,
@@ -128,10 +157,17 @@ List<PanelFlyoutEntry> innerLayerEntries(
       keyValue: 'inner-layer-duplicate',
       label: editorActionLabel(EditorActionIds.editDuplicate),
       icon: editorActionIcon(EditorActionIds.editDuplicate),
-      onSelected: () => verbs.duplicate(
-        held,
-        // Named as it is; one nobody named is by its new number.
-        nameOf: (node) => node.name,
+      onSelected: () => unawaited(
+        _onceDrawnOn(
+          context,
+          session,
+          held.row,
+          () => verbs.duplicate(
+            held,
+            // Named as it is; one nobody named is by its new number.
+            nameOf: (node) => node.name,
+          ),
+        ),
       ),
     ),
     PanelFlyoutItem(

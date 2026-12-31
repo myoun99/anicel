@@ -122,12 +122,10 @@ import 'debug/input_inspector.dart';
 import 'text/app_face.dart';
 import 'dialogs/unread_cel_window.dart' show takePastAnUnreadPicture;
 import 'text/app_strings.dart';
-import 'dialogs/app_confirm_dialog.dart'
-    show ConfirmChoice, ConfirmQuestion, askConfirm;
 import 'text/se_name_tag_paint.dart';
 import 'timeline/colour_edit_rows.dart';
 import 'timeline/layer_label_controls.dart';
-import 'timeline/rasterize_reference_rows.dart' show rasterizeReferenceRows;
+import 'timeline/rasterize_reference_rows.dart' show askThenRasterize;
 import 'timeline/memo_token.dart'
     show AsPrinted, ByIdentity, ByList, Kept, keptWhileSame;
 import 'timeline/timeline_drag_preview.dart'
@@ -1104,7 +1102,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       return true;
     }
     if (_standingRowRasterizesFirst(session) case final reference?) {
-      unawaited(_askThenRasterize(session, reference));
+      unawaited(askThenRasterize(context, session, reference));
       return false;
     }
     cursorNotices.show(_drawRefusalFor(session));
@@ -1112,7 +1110,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   }
 
   /// The REFERENCE row you stand on when a stroke rasterizes it first
-  /// ([StrokeRefusal.rasterizesFirst]) — asked first ([_askThenRasterize]),
+  /// ([StrokeRefusal.rasterizesFirst]) — asked first ([askThenRasterize]),
   /// then its press the reference header's own (`rasterizeReferenceRows`),
   /// behind the wait window, one undo step, and the stroke drawn by the next
   /// press. Null on any other row, and on a property lane of it.
@@ -1130,33 +1128,6 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
               StrokeRefusal.rasterizesFirst
       ? session.activeLayer
       : null;
-
-  /// Asks whether [reference] — the row a stroke was pressed on — is to be
-  /// rasterized, and rasterizes it on a yes alone (🗣️F-699). Any other
-  /// answer leaves the row a reference and the press ends where it is.
-  Future<void> _askThenRasterize(
-    EditorSessionManager session,
-    Layer reference,
-  ) async {
-    final strings = AppText.strings;
-    final yes = await askConfirm(
-      context,
-      ConfirmQuestion(
-        keys: (
-          window: const ValueKey<String>('reference-stroke-rasterize-ask'),
-          decline: const ValueKey<String>('reference-stroke-rasterize-no'),
-          accept: const ValueKey<String>('reference-stroke-rasterize-yes'),
-        ),
-        title: reference.name,
-        message: strings.referenceStrokeRasterizeAsk,
-      ),
-      accept: ConfirmChoice(strings.guideRasterize),
-    );
-    if (yes != true || !mounted) {
-      return;
-    }
-    await rasterizeReferenceRows(context, session, [reference]);
-  }
 
   /// Where a value of [layer]'s OWN pose shows on the canvas, and back —
   /// through the placement of the folders above it
