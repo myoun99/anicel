@@ -99,6 +99,9 @@ class DrawingBlockMovePlan {
 ///   ([LandingSwapsThem], F-384); an insertion pushes them out of the way
 ///   (R12-②, [LandingPushesThem]), cascading, and clamps at the frame-0
 ///   wall on the way left;
+/// - a row that TILES its cut keeps every block of it inside, landed on or
+///   left ([timelineKeptInside]); a move that leaves it more of them than
+///   the cut has frames is refused;
 /// - cross-layer moves take the moved cels along, so a cel that an entry
 ///   OUTSIDE the moved set still references (linked cels) stays put — the
 ///   move is rejected rather than splitting the link; entries linked WITHIN
@@ -224,17 +227,31 @@ DrawingBlockMovePlan? planDrawingRangeMove({
     return null;
   }
   final (:destStart, :timeline, :returned, :returnedBlocks) = landed;
-
   final returnedNames = celsCalledBy(
     callsIt,
     from: target.id,
     cels: [for (final frame in returned) frame.id],
   );
+  final onto =
+      timelineKeptInside(timeline, target, cutFrameCount: cutFrameCount) ??
+      // An insertion of more than the cut has frames for loses none of it.
+      (landing is LandingPushesThem ? timeline : null);
+  final left = timelineKeptInside(
+    timelineTakingBack(
+      sourceTimeline,
+      [for (final block in returnedBlocks) blockCalled(block, returnedNames)],
+      tiled: tiledFramesOf(source, cutFrameCount),
+    ),
+    source,
+    cutFrameCount: cutFrameCount,
+  );
+  if (onto == null || left == null) {
+    return null;
+  }
+
   return DrawingBlockMovePlan(
     sourceAfter: source.copyWith(
-      timeline: timelineTakingBack(sourceTimeline, [
-        for (final block in returnedBlocks) blockCalled(block, returnedNames),
-      ]),
+      timeline: left,
       frames: oneBank
           ? source.frames
           : [
@@ -245,7 +262,7 @@ DrawingBlockMovePlan? planDrawingRangeMove({
     ),
     targetBefore: target,
     targetAfter: target.copyWith(
-      timeline: timeline,
+      timeline: onto,
       frames: oneBank
           ? target.frames
           : [
@@ -260,7 +277,10 @@ DrawingBlockMovePlan? planDrawingRangeMove({
       for (final MapEntry(key: cel, value: landsAs) in returnedNames.entries)
         (from: target.id, to: source.id, frameId: cel, landsAs: landsAs),
     ],
-    destinationStartIndex: destStart,
+    // As many blocks stand before it as did where it landed.
+    destinationStartIndex: onto.keys.elementAt(
+      timeline.keys.toList().indexOf(destStart),
+    ),
   );
 }
 

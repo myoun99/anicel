@@ -1,9 +1,11 @@
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'audio_clip.dart';
 import 'block_run_move.dart';
 import 'cel_bank_lanes.dart';
 import 'frame_id.dart';
+import 'layer.dart';
 import 'timeline_coverage.dart';
 import 'timeline_exposure.dart';
 
@@ -127,10 +129,18 @@ Map<T, T> landedOnGoBackTo<T>({
 /// ⚖️Mine, not the user's: the way the row makes room is always later.
 /// A push toward frame 0 can meet the wall, and a block sent back has
 /// nowhere else to stand.
+///
+/// 🚨A ROW THAT TILES ITS CUT GIVES WAY INSTEAD ([tiled], the frames it
+/// tiles): what a panel's start says is where the cut is divided, so the one
+/// a block sent back stands in the middle of ends there — as it did before
+/// the move, whose block it had only grown to cover. ↩️It was pushed past
+/// the block as on any row, over the end of its cut, where the conte has no
+/// panel for it (card a-conte-panel-is-left-past-its-cuts-end, 2027-01-01).
 SplayTreeMap<int, TimelineExposure> timelineTakingBack(
   Map<int, TimelineExposure> row,
-  Iterable<TimelineDrawingBlock> returned,
-) {
+  Iterable<TimelineDrawingBlock> returned, {
+  TiledFrames? tiled,
+}) {
   var own = [
     for (final block in drawingBlocks(SplayTreeMap.of(row)))
       (start: block.startIndex, entry: block.entry),
@@ -138,11 +148,19 @@ SplayTreeMap<int, TimelineExposure> timelineTakingBack(
   final back = [...returned]
     ..sort((a, b) => a.startIndex.compareTo(b.startIndex));
   for (final block in back) {
-    final first = own.indexWhere(
+    var first = own.indexWhere(
       (mine) => mine.start + mine.entry.length! > block.startIndex,
     );
     if (first < 0) {
       continue;
+    }
+    final (:start, :entry) = own[first];
+    if (tiled != null && start < block.startIndex) {
+      own[first] = (
+        start: start,
+        entry: entry.atLengthKeepingCellsToItsEnd(block.startIndex - start),
+      );
+      first += 1;
     }
     final reached = own.sublist(first);
     final starts = startsClearingFrontier([
@@ -159,6 +177,57 @@ SplayTreeMap<int, TimelineExposure> timelineTakingBack(
     for (final mine in own) mine.start: mine.entry,
     for (final block in back) block.startIndex: block.entry,
   });
+}
+
+/// The frames a row's blocks tile ([layerCoversWithoutGaps]).
+typedef TiledFrames = ({int start, int endExclusive});
+
+/// The frames [layer] tiles, of a cut [cutFrameCount] frames long — null for
+/// a row that tiles none, whose blocks may stand past their cut's end.
+TiledFrames? tiledFramesOf(Layer layer, int? cutFrameCount) {
+  if (cutFrameCount == null || !layerCoversWithoutGaps(layer)) {
+    return null;
+  }
+  final start = layerBlockFloor(layer);
+  return (start: start, endExclusive: start + cutFrameCount);
+}
+
+/// [timeline], as a move leaves [layer]'s, with every block inside the
+/// frames the row tiles ([tiledFramesOf]): one past their end comes in, the
+/// ones before it giving way a frame each as they must, and each ends where
+/// the next begins. Itself on a row that tiles none; null where the blocks
+/// are more than the frames there are.
+///
+/// ⚖️Mine, not the user's: a panel that comes in holds one frame. A row a
+/// move carries from may run on past the cut, and the conte may not.
+SplayTreeMap<int, TimelineExposure>? timelineKeptInside(
+  SplayTreeMap<int, TimelineExposure> timeline,
+  Layer layer, {
+  required int? cutFrameCount,
+}) {
+  final tiled = tiledFramesOf(layer, cutFrameCount);
+  if (tiled == null) {
+    return timeline;
+  }
+  final blocks = drawingBlocks(timeline);
+  if (blocks.length > tiled.endExclusive - tiled.start) {
+    return null;
+  }
+  final inside = SplayTreeMap<int, TimelineExposure>();
+  var end = tiled.endExclusive;
+  for (final (before, block) in blocks.indexed.toList().reversed) {
+    // Room is left in front for as many as come before it.
+    final start = math.max(
+      math.min(block.startIndex, end - 1),
+      tiled.start + before,
+    );
+    final length = math.min(block.length, end - start);
+    inside[start] = length == block.length
+        ? block.entry
+        : block.entry.atLengthKeepingCellsToItsEnd(length);
+    end = start;
+  }
+  return inside;
 }
 
 /// The sounds of [clips] anchored to [cels] — what a cel carries when it

@@ -1655,6 +1655,7 @@ class FrameRangeMoveDrag {
         rowDelta: rowDelta,
         bankOf: _controllers.timelineController.bankLanesOf,
         namer: _calledElsewhere,
+        cutFrameCount: _project.activeCutFrameCount,
       );
       if (plan == null) {
         // An illegal rigid landing HOLDS the last valid preview (R23 #10).

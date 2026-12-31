@@ -48,7 +48,8 @@ class MultiRowRangeMovePlan {
 /// Null when the rigid shift cannot land — any illegal landing voids the
 /// WHOLE move: a source row maps off the lattice, a landing dips below
 /// frame 0, a moved or a returned cel is linked from outside the blocks
-/// that carry it, or the range is not block-snapped on some row.
+/// that carry it, a row that tiles its cut — [cutFrameCount] long — would
+/// hold more blocks than it has frames, or the range is not block-snapped on some row.
 ///
 /// [bankOf] answers a row's OTHER lanes — outside the moved set too
 /// (F-136, see [CelBankLanes]). [rangeOffsetOf] is where the range stands
@@ -68,6 +69,7 @@ MultiRowRangeMovePlan? planMultiRowRangeMove({
   required CelBankLanes Function(LayerId layerId) bankOf,
   int Function(LayerId layerId) rangeOffsetOf = _whereTheRangeSays,
   CelNamer? namer,
+  int? cutFrameCount,
 }) {
   if (rowDelta == 0 || rangeEndIndexExclusive <= rangeStartIndex) {
     return null;
@@ -81,6 +83,7 @@ MultiRowRangeMovePlan? planMultiRowRangeMove({
     bankOf: bankOf,
     rangeOffsetOf: rangeOffsetOf,
     namer: namer,
+    cutFrameCount: cutFrameCount,
   );
   if (!planner.gather(sourceLayerIds)) {
     return null;
@@ -108,6 +111,7 @@ class _MultiRowRangeMovePlanner {
     required this.bankOf,
     required this.rangeOffsetOf,
     required this.namer,
+    required this.cutFrameCount,
   }) : indexById = <LayerId, int>{
          for (var i = 0; i < orderedLayers.length; i += 1)
            orderedLayers[i].id: i,
@@ -121,6 +125,10 @@ class _MultiRowRangeMovePlanner {
   final CelBankLanes Function(LayerId layerId) bankOf;
   final int Function(LayerId layerId) rangeOffsetOf;
   final CelNamer? namer;
+
+  /// How long the cut of these rows is, for the one that tiles it
+  /// ([timelineKeptInside]) — null where they are not one cut's.
+  final int? cutFrameCount;
   final Map<LayerId, int> indexById;
 
   /// Gathered per source row: its selected blocks + travelling cels.
@@ -140,7 +148,7 @@ class _MultiRowRangeMovePlanner {
   final _rows = <int, _RowInHand>{};
 
   _RowInHand _rowAt(int index) =>
-      _rows[index] ??= _RowInHand(orderedLayers[index]);
+      _rows[index] ??= _RowInHand(orderedLayers[index], cutFrameCount);
 
   /// Phase 1: each source row's selected blocks + travelling cels,
   /// validating the block-snap and the link-safety of every cel that
@@ -258,6 +266,9 @@ class _MultiRowRangeMovePlanner {
       landedOn[sourceIndex + rowDelta] = landed;
     }
     _sendBack(landedOn);
+    if (_rows.values.any((row) => !row.staysInside())) {
+      return null;
+    }
 
     return MultiRowRangeMovePlan(
       layersAfter: {for (final row in _rows.values) row.layer.id: _after(row)},
@@ -413,12 +424,13 @@ typedef _LandedOn = ({List<TimelineDrawingBlock> blocks, _Lifted cels});
 /// One row of a multi-row move while the rebuild works on it: what it
 /// shows, the cels it owns and the sounds anchored to them.
 class _RowInHand {
-  _RowInHand(this.layer)
+  _RowInHand(this.layer, this.cutFrameCount)
     : timeline = ghostFreeTimeline(layer),
       frames = [...layer.frames],
       clips = [...layer.audioClips];
 
   final Layer layer;
+  final int? cutFrameCount;
   SplayTreeMap<int, TimelineExposure> timeline;
   List<Frame> frames;
   List<AudioClip> clips;
@@ -461,8 +473,24 @@ class _RowInHand {
   /// [blocks] taken back on their own frames ([timelineTakingBack]), with
   /// the [cels] they bring.
   void takeBack(List<TimelineDrawingBlock> blocks, {required _Lifted cels}) {
-    timeline = timelineTakingBack(timeline, blocks);
+    timeline = timelineTakingBack(
+      timeline,
+      blocks,
+      tiled: tiledFramesOf(layer, cutFrameCount),
+    );
     _own(cels);
+  }
+
+  /// Its blocks brought inside the cut, on a row that tiles it
+  /// ([timelineKeptInside]) — and whether there is room for them.
+  bool staysInside() {
+    final inside = timelineKeptInside(
+      timeline,
+      layer,
+      cutFrameCount: cutFrameCount,
+    );
+    timeline = inside ?? timeline;
+    return inside != null;
   }
 
   void _own(_Lifted cels) {
