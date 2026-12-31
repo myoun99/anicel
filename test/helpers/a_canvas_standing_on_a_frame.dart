@@ -69,6 +69,7 @@ StackRun runOver(
   ProjectBackground paper = ProjectBackground.defaultBackground,
   QuietTurns? quietTurns,
   HeldNodesLine? line,
+  bool Function()? framesInFlight,
 }) {
   final landings = ValueNotifier<int>(0);
   addTearDown(landings.dispose);
@@ -87,6 +88,7 @@ StackRun runOver(
       ),
       quietTurns: quietTurns,
       line: line,
+      framesInFlight: framesInFlight,
     ),
   );
 }

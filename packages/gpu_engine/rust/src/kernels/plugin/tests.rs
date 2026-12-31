@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use fx_wgsl::{Cut, Frame, INPUT, Kernel, ROWS, Value, open, open_uncut};
 
-use super::{Batches, Begun, Laid, Pace, Plugin, PluginMade, Since, Tiled};
+use super::{Batches, Begun, GivenUp, Laid, Pace, Plugin, PluginMade, Since, Tiled};
 use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_waits_here};
 use crate::kernels::chain::tests::put_over;
 use crate::kernels::composite::{TILE, TILE_BYTES};
@@ -1050,7 +1050,7 @@ fn rendered(
     let (tell, heard) = std::sync::mpsc::channel();
     let then = move |_: &Engine, ran| tell.send(ran).expect("heard");
     let held = Held::of(frame, input, rows);
-    engine.on_thread(|| plugin.render_tiled_then(engine, held, at, since, then));
+    engine.on_thread(|| plugin.render_tiled_then(engine, held, at, (since, GivenUp::NEVER), then));
     heard.recv_timeout(Duration::from_secs(120)).expect("told")
 }
 

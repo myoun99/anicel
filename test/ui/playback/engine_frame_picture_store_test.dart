@@ -702,6 +702,59 @@ void main() {
       laid.release();
     });
 
+    // Card a-tamabokes-radius-dragged-shows-its-last-picture-seconds-late.
+    test('🎯a lay on its way that nobody waits for any more is given up as '
+        'asked — nothing is made or told of it, the next begins, and the same '
+        'asked for again is laid; one waited for runs to its end', () async {
+      final heard = <bool>[];
+      void told({required bool failed}) => heard.add(failed);
+      final answers = <Completer<void>>[];
+      final runner = ShiftingFxPlugin(
+        by: 1,
+        answersOnce: () => (answers..add(Completer<void>())).last.future,
+      );
+      StackedFrame through(int seed) =>
+          frameOfRows([runOf(key, runner, told)], (_) => cel(seed));
+      final store = storeOf();
+      final before = GpuScreen.liveBytes;
+      var left = false;
+      final one = store.lay('one', through(5), gone: () => left);
+      await pollUntil(() => answers.length == 1);
+
+      // Waited for still.
+      store.giveUpTheUnwanted();
+      answers[0].complete();
+      expect(await one, isNotNull);
+      final step = keptSince(before) - picture;
+      expect(runner.givenUp, 0);
+      expect(heard, [false]);
+
+      heard.clear();
+      final two = store.lay('two', through(6), gone: () => left);
+      await pollUntil(() => answers.length == 2);
+      left = true;
+      store.giveUpTheUnwanted();
+      final again = store.lay('two', through(6));
+      final three = store.lay('three', frameOf(cel(7)));
+      answers[1].complete();
+      expect(await two, isNull);
+      expect(runner.givenUp, 1);
+      expect(heard, isEmpty);
+      expect(store.holds('two'), isFalse);
+
+      await pollUntil(() => answers.length == 3);
+      answers[2].complete();
+      expect(await again, isNotNull);
+      expect(await three, isNotNull);
+      expect(runner.renders, 3);
+      expect(heard, [false]);
+      expect(
+        keptSince(before),
+        3 * picture + 2 * step,
+        reason: 'none kept of the one given up',
+      );
+    });
+
     // 🚨관제 12-19 03:2x: a write whose steps have run goes in though the
     // frame moved on meanwhile — a stroke that landed moves the picture
     // shown to the key it lands as. ↩️It went in nowhere where the picture

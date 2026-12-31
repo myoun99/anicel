@@ -39,7 +39,7 @@ use crate::kernels::effects::blur::told::Told;
 use crate::kernels::effects::{KEYS_PER_RUN, KeyRun, MATRIX_WORDS, matrix_words};
 use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::dab::abi::told_body;
-use crate::kernels::plugin::PluginMade;
+use crate::kernels::plugin::{GivenUp, PluginMade};
 use crate::kernels::pool::{Lying, Pool, Stamps, Taken, Weighs, told_by};
 use crate::kernels::shared::{Counted, ResampleMap, ResampleMode, words_buffer};
 use crate::platform::surface_format;
@@ -1573,7 +1573,9 @@ fn lens_of(sides: u32, l: &[f64; 18], linear: bool, (paper, edge): (Option<[i32;
 /// Where `since` is what a run of the same lens over the same picture made
 /// — handed to the app, and its still — and `changed` the tiles changed
 /// under it since (column, row, columns, rows), it puts again only what
-/// its iris reaches from them, over what that made ([`LensSince`]).
+/// its iris reaches from them, over what that made ([`LensSince`]). Once
+/// `given_up` is not 0 no more of it goes to the device, and `told` hears
+/// it failed ([`GivenUp`]).
 ///
 /// 🗣️lens-blur-sends-every-band-in-one-submit-Q1 a (유저 2026-12-18):
 /// 「렌즈도 플러그인처럼 따로 돈다(항상)」 — 🔬Galaxy Tab, a lens of radius
@@ -1591,7 +1593,8 @@ fn lens_of(sides: u32, l: &[f64; 18], linear: bool, (paper, edge): (Option<[i32;
 /// and `composite` and `read` live till `told` is called; `picture` holds
 /// four words, `lens` eighteen doubles and `paper` is null or holds four
 /// words; `since` is null or a picture handed to the app, held through the
-/// call, and `changed` holds four words where it is not null; `rect` four
+/// call, and `changed` holds four words where it is not null; `given_up` is
+/// null or a word live till `told` is called; `rect` four
 /// writable words and `out` one, each live till `told` is called; and
 /// `told` is one any thread may call.
 #[unsafe(no_mangle)]
@@ -1609,6 +1612,7 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
     mix: u32,
     since: *const PluginMade,
     changed: *const i32,
+    given_up: *const u32,
     rect: *mut i32,
     out: *mut *mut PluginMade,
     told: Listener,
@@ -1635,6 +1639,8 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
         }),
         _ => None,
     };
+    // SAFETY: live till `told` is called (the function's contract).
+    let given_up = unsafe { GivenUp::told_by(given_up) };
     let run = move |engine: &Engine, _: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<PluginMade>) + Send>| {
         // SAFETY: each lives till `told` is called (the function's
         // contract).
@@ -1645,7 +1651,7 @@ pub unsafe extern "C" fn gpu_engine_lens_render_read_unwaited(
         let rect = kept.rect;
         let made = move |(tiles, hands)| PluginMade { rect, tiles, far: 0, hands };
         let put = move |_: &Engine, out: Option<(Lent, Hands)>| then(out.map(made));
-        composite.chains(engine).lens_apart(engine, kept, picture, (&lens, mix), since, put);
+        composite.chains(engine).lens_apart(engine, kept, picture, (&lens, mix), (since, given_up), put);
     };
     let answer = move |engine: &Engine, made: Option<PluginMade>| {
         let Some(made) = made else {

@@ -153,6 +153,7 @@ class PlaybackRig implements PlaybackRun {
     stackOf: _stackOf,
     treeStamp: _treeStamp,
     cutStoodIn: _cutStoodIn,
+    framesInFlight: _framesInFlight,
     pageOf: (picture) => switch (picture.ghosts) {
       // The shot's own space: the camera frame's pixels, with nothing past
       // them — the film shows none — and no paper or look of the canvas's.

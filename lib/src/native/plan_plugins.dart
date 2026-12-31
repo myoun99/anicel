@@ -14,7 +14,12 @@ import 'engine_tile_ledger.dart';
 /// What a step run apart reads, held until it is run: a plug-in's picture
 /// ([PluginStepInput]), or what a camera lens blur's lens reads
 /// ([LensStepInput]).
-abstract interface class StepInput {
+abstract class StepInput {
+  /// The word on whether anyone waits for its run still, heard as it goes:
+  /// given up, it ends where it is and made nothing ([GpuGivenUp]). Null
+  /// where it is run to its end.
+  GpuGivenUp? givenUp;
+
   void free();
 }
 
@@ -43,7 +48,7 @@ abstract interface class PluginStepInput implements StepInput, FxPluginInput {}
 /// ([HeldStep]). ↩️Landed by a plug-in's door ([landedApart]) till then.
 ///
 /// ⚠️Freed only once its run has ended, as a plug-in's input is.
-final class LensStepInput implements StepInput {
+final class LensStepInput extends StepInput {
   LensStepInput(
     this.read, {
     required this.composite,
@@ -71,6 +76,7 @@ final class LensStepInput implements StepInput {
         picture,
         lens,
         mix: mix,
+        givenUp: givenUp,
         since: switch (since) {
           null => null,
           (final under, final changed) => (
@@ -199,7 +205,7 @@ Future<GpuPluginMade?> _madeApart(Future<GpuPluginMade> Function() run) async {
 ///
 /// ⚠️Freed only once its run has ended: a recording's stages are let go of
 /// after their runs (`FxPluginStages._recordedOnce`).
-final class EngineFxPluginInput implements PluginStepInput {
+final class EngineFxPluginInput extends StepInput implements PluginStepInput {
   EngineFxPluginInput(
     this.read, {
     required this.picture,

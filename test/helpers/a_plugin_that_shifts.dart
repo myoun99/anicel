@@ -11,13 +11,14 @@ import 'package:anicel/src/models/fx_plugin_run.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
-import 'package:anicel/src/native/plan_plugins.dart' show EngineFxPluginInput;
+import 'package:anicel/src/native/plan_plugins.dart' 
+    show EngineFxPluginInput, StepInput;
 import 'package:anicel/src/services/fx_plugins/fx_plugin_library_service.dart';
 import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show gpuTileSide;
+import 'package:gpu_engine/gpu_engine.dart' show GpuGivenUp, gpuTileSide;
 
 import 'a_canvas_standing_on_a_frame.dart' show theFramesPicture;
 import 'fx_plugin_file.dart';
@@ -255,6 +256,9 @@ final class ShiftingFxPlugin implements FxPluginRunner {
   /// the GPU has run it, turns of the app's later.
   final Future<void> Function()? answersOnce;
   int renders = 0;
+
+  /// How many of those were given up on their way.
+  int givenUp = 0;
   final List<({int left, int top, int width, int height})> inputs = [];
 
   /// Each size it was told its paper has, as it was asked its reach or run.
@@ -304,6 +308,11 @@ final class ShiftingFxPlugin implements FxPluginRunner {
     lastLayers = fxPluginInputRows(input);
     lastMoment = moment;
     await answersOnce?.call();
+    // As a device's run ends, given up ([GpuGivenUp]): with nothing.
+    if (input case StepInput(givenUp: GpuGivenUp(isSo: true)) when !fails) {
+      givenUp += 1;
+      return null;
+    }
     if (fails) {
       return null;
     }

@@ -329,7 +329,7 @@ class EngineFramePictureStore<K extends Object> {
       return Future.value(there);
     }
     for (final queued in _lays) {
-      if (queued.key == key) {
+      if (queued.key == key && !queued.givenUp.isSo) {
         queued.askers.add(gone);
         if (shownNow) {
           _lays
@@ -350,6 +350,23 @@ class EngineFramePictureStore<K extends Object> {
     _aTurn();
     return lay.done.future;
   }
+
+  /// Gives up the lay on its way where every one who asked for it is gone:
+  /// its steps run no further than is on its way to the GPU, and the next in
+  /// the line begins. Those still waiting for their turn are given up there.
+  ///
+  /// 🚨NOT WHILE A HAND MOVES A VALUE (관제 2026-12-31, card a-tamabokes-
+  /// radius-dragged-shows-its-last-picture-seconds-late): each value passed
+  /// over is unwanted by the time its picture is laid, and is shown as it
+  /// comes ([FramePictures.giveUpWhatNobodyWaitsFor] says when).
+  void giveUpTheUnwanted() {
+    if (_onItsWay case final lay? when lay.unwanted) {
+      lay.givenUp.giveUp();
+    }
+  }
+
+  /// The lay whose turn it is, on its way.
+  _Lay<K>? _onItsWay;
 
   /// Keeps [screen] as [key]'s picture — [key]'s frame laid on it already,
   /// by a screen that drew the frame as it stands — and answers it: what a
@@ -738,7 +755,9 @@ class EngineFramePictureStore<K extends Object> {
       _lays.remove(lay);
       return true;
     }
+    _onItsWay = lay;
     await _lay(lay);
+    _onItsWay = null;
     return true;
   }
 
@@ -756,6 +775,7 @@ class EngineFramePictureStore<K extends Object> {
           its.waitsForKernels = waits;
           _waits.tell();
         },
+        givenUp: lay.givenUp,
       );
       // 🚨ANSWERED ONCE THE GPU HAS LAID IT (the-ui-thread-never-enters-
       // the-driver B1-a, 2026-11-15): the engine lays it with this isolate
@@ -780,6 +800,11 @@ class EngineFramePictureStore<K extends Object> {
       }
       if (!lay.done.isCompleted) {
         lay.done.complete(there ?? picture);
+      }
+    } on StepsGivenUp {
+      picture._letGo();
+      if (!lay.done.isCompleted) {
+        lay.done.complete(null);
       }
     } on Object catch (error, stack) {
       picture._letGo();
@@ -912,6 +937,10 @@ final class _Lay<K> {
   /// Each asker's word on whether it still wants the picture.
   final List<bool Function()> askers = [];
   final _LayAnswer done = _LayAnswer();
+
+  /// Its steps' word on whether anyone waits for them still
+  /// ([EngineFramePictureStore.giveUpTheUnwanted]).
+  final GpuGivenUp givenUp = GpuGivenUp();
 
   /// Whether every one who asked for it is gone.
   bool get unwanted => askers.every((gone) => gone());
