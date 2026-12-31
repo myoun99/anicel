@@ -773,7 +773,7 @@ String _spelledSignature(Cut cut, int generation) {
 int _celsDigest(Layer layer) {
   var digest = 0;
   for (final cel in layer.frames) {
-    if (!cel.layers.isAsBorn) {
+    if (!cel.layers.isPlain) {
       digest = Object.hash(digest, cel.id, _laidDigest(cel.layers));
     }
   }
@@ -783,8 +783,8 @@ int _celsDigest(Layer layer) {
 /// What a picture of a cel of [layers] is made of besides their own: which
 /// they are, the lowest first, and how each and each folder is laid.
 ///
-/// ⛔Not a name, nor whether a folder is shut in the panel, nor how many were
-/// ever made ([CelLayers.made]): no picture is another for one.
+/// ⛔Not a name, nor whether a folder is shut in the panel: no picture is
+/// another for one.
 int _laidDigest(CelLayers layers) {
   int of(CelLayerNode node) => switch (node) {
     CelLayer(:final number, :final laying) => Object.hash(number, laying),

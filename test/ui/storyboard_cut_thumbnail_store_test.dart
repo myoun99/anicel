@@ -779,8 +779,8 @@ void main() {
       );
     }
 
-    final two = CelLayers.plain.withLayerOver(const [0]);
-    final three = two.withLayerOver(const [1]);
+    final two = CelLayers.plain.withLayerOver(const [0], number: 2);
+    final three = two.withLayerOver(const [1], number: 3);
     final inAFolder = two.foldered(
       const [1],
       name: null,
@@ -844,12 +844,11 @@ void main() {
       });
     }
 
-    testWidgets('a name given to a layer inside a cel, a folder in it shut '
-        'and a number taken by an undone one do NOT re-render', (tester) async {
+    testWidgets('a name given to a layer inside a cel and a folder in it shut '
+        'do NOT re-render', (tester) async {
       for (final (before, after) in [
         (two, two.renamed(const [1], 'line')),
         (inAFolder, inAFolder.turned(const [1], collapsed: true)),
-        (two, two.madePast(7)),
       ]) {
         expect(
           await renderCountAfter(
