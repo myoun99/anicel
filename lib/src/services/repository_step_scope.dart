@@ -39,6 +39,11 @@ import 'project_repository.dart';
 /// pixel paste landing 127 cels): an announcement each, every one walking
 /// every picture the frames keep, cost the step about 1.5 s of its 2.5 s,
 /// and its undo and its redo as much again; as one edit, about 0.2 s.
+///
+/// ⑥ The rows the structure LET GO OF in a step come back into it with the
+/// step's undo ([ProjectRepository.bringConteRowsBack]): the rows its own
+/// undo puts in the cuts say what each wears there, and not how the next cut
+/// is given one.
 final class RepositoryStepScope implements HistoryStepScope {
   RepositoryStepScope(this._repository, {required BrushFrameStore cels})
     : _cels = cels;
@@ -61,6 +66,10 @@ final class RepositoryStepScope implements HistoryStepScope {
       _repository.dropAttachedMirrors([
         for (final step in steps) ...step.mirrors,
       ]);
+      // The last step first, as they are undone.
+      _repository.bringConteRowsBack([
+        for (final step in steps.reversed) ...step.forgotten,
+      ]);
     });
   }
 
@@ -69,7 +78,10 @@ final class RepositoryStepScope implements HistoryStepScope {
 
   ConteWriteMade? _made(void Function() write) {
     final made = _repository.asOneConteWrite(() => _cels.asOneEdit(write));
-    return made.fills.isEmpty && made.heads.isEmpty && made.mirrors.isEmpty
+    return made.fills.isEmpty &&
+            made.heads.isEmpty &&
+            made.mirrors.isEmpty &&
+            made.forgotten.isEmpty
         ? null
         : made;
   }

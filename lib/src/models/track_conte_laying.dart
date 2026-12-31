@@ -11,6 +11,7 @@ import 'layer_link_registry.dart';
 import 'project.dart';
 import 'track.dart';
 import 'track_conte.dart';
+import 'track_id.dart';
 
 /// [project] with every track's conte laid ([trackWithItsConteLaid]) — and
 /// the rows that laying gave the cuts of a 겸용 pair made ONE LAYER.
@@ -114,6 +115,38 @@ Set<LayerId> conteFillsGiven(Project? before, Project? after) {
     }
   }
   return given;
+}
+
+/// The rows [keys] a write left in no cut's conte of a track, which its
+/// structure held as [was] ([conteRowsForgotten]).
+typedef ConteRowsForgotten = ({
+  TrackId trackId,
+  TrackConte was,
+  Set<ConteKey> keys,
+});
+
+/// The rows the structures of [before]'s tracks held and [after]'s hold no
+/// more (rule 3 of [trackWithItsConteLaid]).
+///
+/// The undo that brings such a row back gives the structure what the cuts
+/// do not say of it (`RepositoryStepScope`): how a cut that holds none is
+/// given it ([ConteEntry.kind], [ConteEntry.attachedMode]). ↩️Made anew of
+/// the row that came back, it was given as THAT cut's had been turned: a
+/// synced row let go free, deleted and undone was born free in the next cut
+/// (card a-deleted-conte-row-comes-back-as-it-was-turned, 2027-01-01).
+List<ConteRowsForgotten> conteRowsForgotten(Project? before, Project? after) {
+  if (before == null || after == null || identical(before, after)) {
+    return const [];
+  }
+  final now = {for (final track in after.tracks) track.id: track.conte};
+  return [
+    for (final track in before.tracks)
+      if (now[track.id] case final conte? when !identical(conte, track.conte))
+        if ({for (final entry in track.conte.entries) entry.key}
+                .difference({for (final entry in conte.entries) entry.key})
+            case final keys when keys.isNotEmpty)
+          (trackId: track.id, was: track.conte, keys: keys),
+  ];
 }
 
 /// A head the structure PUT ON a row that joined its cut's conte in a
