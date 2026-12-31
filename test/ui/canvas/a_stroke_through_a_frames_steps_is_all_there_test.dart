@@ -222,6 +222,7 @@ void main() {
       tester,
       cels: cels,
       overlay: overlay,
+      pen: key,
       thePensCel: thePensCel,
       dabs: dabs,
       stand: (live) => onAScreen(
@@ -738,6 +739,7 @@ final class _Standing {
     this.tester, {
     required this.cels,
     required this.overlay,
+    required this.pen,
     required this.thePensCel,
     required this.dabs,
     required this.stand,
@@ -746,6 +748,9 @@ final class _Standing {
   final WidgetTester tester;
   final BrushFrameStore cels;
   final ActiveStrokeOverlayModel overlay;
+
+  /// The cel the pen is on, and what it holds.
+  final BrushFrameKey pen;
   final BitmapSurface Function() thePensCel;
   final List<BrushDab> dabs;
   final Widget Function(BitmapSurfacePainter live) stand;
@@ -780,7 +785,7 @@ final class _Standing {
     surface: thePensCel(),
     overlayModel: overlay,
     showTransparentBackground: false,
-    lineage: 'a-stroke-through-steps',
+    lineage: pen.cel,
   );
 
   /// The canvas built, the pen's row as committed.

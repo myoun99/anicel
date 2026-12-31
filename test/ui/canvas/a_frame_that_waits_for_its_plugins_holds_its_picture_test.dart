@@ -341,7 +341,7 @@ void main() {
       surface: thePensCel(),
       overlayModel: overlay,
       showTransparentBackground: false,
-      lineage: 'a-frame-that-waits-${nodes.hashCode}',
+      lineage: key.cel,
     );
     final store = laidBy ?? aStoreOfPictures();
     addTearDown(store.dispose);

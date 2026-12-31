@@ -107,7 +107,7 @@ void main() {
     activeSurfacePainter: BitmapSurfacePainter(
       surface: BitmapSurface(canvasSize: canvasSize, tileSize: tileSize),
       showTransparentBackground: false,
-      lineage: 'a-cel-its-read-ahead-missed',
+      lineage: empty.cel,
     ),
     floatOverlay: null,
     liftedRows: const {},

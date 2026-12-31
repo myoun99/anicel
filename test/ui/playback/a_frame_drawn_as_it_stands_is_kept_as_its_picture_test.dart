@@ -142,10 +142,12 @@ void main() {
 
   /// A canvas's run over the cels kept in a file, its store saying what it
   /// laid, on a file put on screen already; the row a pen is on drawn by a
-  /// painter whose stroke on its way is [overlay].
+  /// painter whose stroke on its way is [overlay], over [pen] — [empty]
+  /// where null, as [treeOf] has it.
   ({StackRun run, StoreTellingItsWrites store, LiveRows live}) standing(
-    ActiveStrokeOverlayModel overlay,
-  ) {
+    ActiveStrokeOverlayModel overlay, {
+    BrushFrameKey? pen,
+  }) {
     final cels = BrushFrameStore();
     keepInAFile(cels, {
       inked: aCelOf(fill),
@@ -170,7 +172,7 @@ void main() {
           surface: BitmapSurface(canvasSize: canvasSize, tileSize: tileSize),
           overlayModel: overlay,
           showTransparentBackground: false,
-          lineage: 'a-frame-drawn-as-it-stands-is-kept',
+          lineage: (pen ?? empty).cel,
         ),
         floatOverlay: null,
         liftedRows: const {},
@@ -398,7 +400,7 @@ void main() {
       'cels', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
-    final canvas = standing(anOverlay());
+    final canvas = standing(anOverlay(), pen: inked);
     await theCelsRead(tester, canvas.run);
     await handed(tester, canvas, treeOf());
 

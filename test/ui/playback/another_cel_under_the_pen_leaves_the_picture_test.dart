@@ -193,7 +193,7 @@ void main() {
                       ),
                       overlayModel: overlay,
                       showTransparentBackground: false,
-                      lineage: 'another-cel-under-the-pen',
+                      lineage: pen.cel,
                     ),
               floatOverlay: null,
               liftedRows: const {},

@@ -260,7 +260,6 @@ void aStrokeIsWrittenIntoThePictureShown({
     WidgetTester tester,
     EngineFramePictureStore<FramePictureKey> store, {
     required CanvasViewport view,
-    required String lineage,
   }) async {
     final cels = storeWithTheCel();
     final images = LayerFrameImageCache(frameStore: cels);
@@ -272,7 +271,7 @@ void aStrokeIsWrittenIntoThePictureShown({
       surface: surfaceOfTheCel(cels),
       overlayModel: overlay,
       showTransparentBackground: false,
-      lineage: lineage,
+      lineage: key.cel,
     );
     final run = runOf(images, store);
     final picture = run.pictures.keyOfStack(nodes, frame);
@@ -306,7 +305,6 @@ void aStrokeIsWrittenIntoThePictureShown({
           tester,
           store,
           view: view,
-          lineage: 'a-stroke-step-$name-$ratio',
         );
         final before = await onScreen(tester);
 
@@ -356,7 +354,6 @@ void aStrokeIsWrittenIntoThePictureShown({
       tester,
       store,
       view: pannedView,
-      lineage: 'a-step-past-the-picture',
     );
     Rect worldOf(FramePictureKey key) => store.peek(key)!.screen.debugWorld;
     final before = store.peek(keptByTheCanvas(tester, standing.picture)) ==
@@ -413,7 +410,6 @@ void aStrokeIsWrittenIntoThePictureShown({
       tester,
       store,
       view: pannedView,
-      lineage: 'a-step-that-throws',
     );
     final before = await onScreen(tester);
     store.refuses = true;
@@ -461,7 +457,6 @@ void aStrokeIsWrittenIntoThePictureShown({
       tester,
       store,
       view: pannedView,
-      lineage: 'a-stroke-lands',
     );
     final (:cels, :overlay, :painter, :run) = (
       cels: standing.cels,
@@ -556,7 +551,6 @@ void aStrokeIsWrittenIntoThePictureShown({
       tester,
       store,
       view: pannedView,
-      lineage: 'a-stroke-handed-over',
     );
     final (:cels, :overlay, :painter, :run) = (
       cels: standing.cels,
@@ -676,7 +670,6 @@ void aStrokeIsWrittenIntoThePictureShown({
       tester,
       store,
       view: pannedView,
-      lineage: 'a-landing-with-a-float',
     );
     land(standing.cels, {origin: stroked(strokeAt)});
     final after = standing.run.pictures.keyOfStack(nodes, frame);
@@ -742,7 +735,6 @@ void aStrokeIsWrittenIntoThePictureShown({
       tester,
       store,
       view: pannedView,
-      lineage: 'a-refused-landing-with-a-float',
     );
     land(standing.cels, {origin: stroked(strokeAt)});
     final after = standing.run.pictures.keyOfStack(nodes, frame);

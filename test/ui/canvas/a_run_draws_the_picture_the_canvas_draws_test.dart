@@ -410,7 +410,6 @@ void main() {
   Future<({Shot still, Shot running})> stillThen(
     WidgetTester tester, {
     required double zoom,
-    required String lineage,
     required Widget Function(Road road, CanvasViewport view) road,
     int reach = 0,
     StagePlanesUnder planes = stage,
@@ -430,7 +429,7 @@ void main() {
         live: BitmapSurfacePainter(
           surface: surfaceOf(store),
           showTransparentBackground: false,
-          lineage: lineage,
+          lineage: key.cel,
         ),
         planes: planes,
       ),
@@ -482,7 +481,6 @@ void main() {
           final (:still, :running) = await stillThen(
             tester,
             zoom: zoom,
-            lineage: 'on-the-canvas-$where',
             road: (road, view) {
               warm(road);
               return canvas(road, view: view);
@@ -511,7 +509,6 @@ void main() {
           final (:still, :running) = await stillThen(
             tester,
             zoom: zoom,
-            lineage: 'the-film-$where',
             road: (road, view) =>
                 film(road, view: view, throughTheCamera: false),
           );
@@ -558,7 +555,6 @@ void main() {
               tester,
               zoom: zoom,
               reach: reach,
-              lineage: 'past-the-canvas-$stage-$where',
               // The stage's planes as the canvas area lays them.
               planes: (
                 pasteboard: (color: pasteboard, none: pasteboardNone),
@@ -718,7 +714,6 @@ void main() {
           final (:still, :running) = await stillThen(
             tester,
             zoom: zoom,
-            lineage: 'a-cut-through-the-camera-$where',
             road: (road, view) {
               warm(road);
               return canvas(road, view: view, shot: shotAtRest(view));
@@ -736,7 +731,6 @@ void main() {
           final (:still, :running) = await stillThen(
             tester,
             zoom: zoom,
-            lineage: 'the-film-through-the-camera-$where',
             road: (road, view) =>
                 film(road, view: view, throughTheCamera: true),
           );
@@ -773,7 +767,6 @@ void main() {
           final run = await stillThen(
             tester,
             zoom: zoom,
-            lineage: 'a-pasteboard-through-the-camera-$where',
             planes: ofItsOwn,
             road: (road, view) {
               warm(road);
@@ -790,7 +783,6 @@ void main() {
           final onTheFilm = await stillThen(
             tester,
             zoom: zoom,
-            lineage: 'a-pasteboard-on-the-film-$where',
             planes: ofItsOwn,
             road: (road, view) => film(
               road,

@@ -145,7 +145,7 @@ void main() {
               surface: cel,
               overlayModel: overlay,
               showTransparentBackground: false,
-              lineage: 'a-step-the-gpu-did-not-write',
+              lineage: key.cel,
             ),
             floatOverlay: null,
             liftedRows: const {},
