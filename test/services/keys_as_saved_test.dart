@@ -124,4 +124,23 @@ void main() {
 
     expect(store.keyAsSavedOf(b), b);
   });
+
+  test('🚨a cel one was moved over is under its own again once the move is '
+      'taken back, a save between them or not', () {
+    for (final saved in [false, true]) {
+      final store = BrushFrameStore()
+        ..storeBakedSurface(a, aCelOfManyColours(canvas, 1))
+        ..storeBakedSurface(b, aCelOfManyColours(canvas, 2));
+      final laid = store.rekeyFrames([(a, b)]);
+      expect(store.keyAsSavedOf(b), a, reason: '⛔premise: it was moved');
+      if (saved) {
+        store.bakedSnapshotForSave();
+      }
+
+      laid.takeBack();
+
+      expect(store.keyAsSavedOf(a), a, reason: 'saved between: $saved');
+      expect(store.keyAsSavedOf(b), b, reason: 'saved between: $saved');
+    }
+  });
 }
