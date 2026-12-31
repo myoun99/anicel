@@ -133,10 +133,9 @@ class _DirectionRows {
         _rows.linked.bankOf(cutId: into, layerId: row.id);
     final origins = _directionRowsOf(from);
     final partners = partnersByOrigin(
-      origins: origins,
-      targets: _directionRowsOf(into),
-      originBank: originBank,
-      targetBank: targetBank,
+      _rows.linked,
+      origin: (cutId: from, layers: origins),
+      target: (cutId: into, layers: _directionRowsOf(into)),
     );
     for (final Layer(:id) in origins) {
       final origin = _rows.of(from).byId(id)!;

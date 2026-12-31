@@ -5,6 +5,7 @@ import '../../models/sheet_memo_side.dart';
 import '../editing/editing_session_state.dart';
 import '../editing/run_id_mint.dart' show mintCutId;
 import '../../core/collection_equality.dart';
+import '../../core/first_unused.dart' show firstUnusedName;
 import '../../models/attached_layer_mount.dart';
 import '../../models/attached_layer_resolve.dart';
 import '../../models/attached_mode.dart';
@@ -26,6 +27,8 @@ import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart' show layerKindChoices;
+import '../../models/layer_link_registry.dart'
+    show LayerLinkGroup, LayerLinkMember;
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/timeline_repeat.dart' show rederiveRunBehaviors;
@@ -76,6 +79,7 @@ import 'link_mirror.dart'
         mirroredOrderAfterMove,
         namedTransformWrites,
         transformTrackOfRow;
+import 'set_cuts_layers_command.dart';
 import 'set_layer_attachment_command.dart';
 import 'set_layer_placement_command.dart';
 import 'track_se_layer_commands.dart' show AddTrackSeLayerCommand;

@@ -84,13 +84,12 @@ class CreateSyncedCutCommand implements Command {
       final source = position.cut;
       final before = project.linkRegistry;
       _registryBefore = before;
-      var groups = before.groups;
+      final linking = LinksInTheMaking(before);
       for (final row in source.layers) {
         if (!row.kind.linksIntoLinkedCut) {
           continue;
         }
-        groups = linkGroupsJoined(
-          groups,
+        linking.join(
           origin: LayerLinkMember(
             trackId: position.trackId,
             cutId: sourceCutId,
@@ -124,8 +123,7 @@ class CreateSyncedCutCommand implements Command {
       );
       _gapsBefore = inserted.gapsBefore;
       return inserted.project.copyWith(
-        linkRegistry: before.copyWith(
-          groups: groups,
+        linkRegistry: linking.links.copyWith(
           syncs: _syncsJoined(before.syncs),
         ),
       );

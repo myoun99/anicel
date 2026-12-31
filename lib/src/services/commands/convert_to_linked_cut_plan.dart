@@ -1,5 +1,3 @@
-import 'package:collection/collection.dart' show IterableExtension;
-
 import '../../models/attached_layer_resolve.dart' show attachedRowAsShown;
 import '../../models/cel_pictures.dart'
     show picturesOf, rowNamingItsFamilysCels;
@@ -9,10 +7,14 @@ import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart'
     show LayerEffect, effectsWithRowsRenamed;
+import '../../models/layer_folder.dart'
+    show LayerFolderIndex, attachGroupBaseOf;
 import '../../models/layer_id.dart';
+import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../../models/row_settings.dart';
 import '../project_lookup.dart' show attachedMirrorGroupOf;
+import 'link_mirror.dart' show CutRows;
 import 'one_key_a_name.dart';
 
 /// The 겸용 변경 plan: what linking [targetCutId] to [originCutId] will
@@ -152,10 +154,9 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
   Object targetBank(Layer row) =>
       links.bankOf(cutId: targetCut.id, layerId: row.id);
   final partners = partnersByOrigin(
-    origins: originDrawing,
-    targets: targetDrawing,
-    originBank: originBank,
-    targetBank: targetBank,
+    links,
+    origin: (cutId: originCut.id, layers: originDrawing),
+    target: (cutId: targetCut.id, layers: targetDrawing),
   );
   // The target's row an origin's is linked to once all are: its partner, or
   // the copy the target gains of it — which no row the target has is.
@@ -302,21 +303,34 @@ bool _changedApart(
 ///
 /// 🚨TWO ROWS EITHER CUT HOLDS APART STAY APART. A row brings every row
 /// linked with it into its partner's bank (`linkGroupsJoined`), so where two
-/// rows of the one cut share a bank ([originBank], [targetBank]) and the
-/// other's two of their names do not, the second pair would make one bank of
-/// those two: its row has no partner, and each cut gains a copy of the
-/// other's, as of any row the other has not. ↩️Both paired. Of two the
-/// origin held apart, the pictures the first had moved were in the bank no
-/// more — blank in both cuts, and gone from the file with the next save; of
-/// two the target did, the second showed the first's under one id, and no
-/// 안내문 had said so (2026-12-31, card
-/// inner-layers-are-proven-from-every-side ②).
-Map<LayerId, Layer> partnersByOrigin({
-  required List<Layer> origins,
-  required List<Layer> targets,
-  required Object Function(Layer origin) originBank,
-  required Object Function(Layer target) targetBank,
+/// rows of the one cut share a bank and the other's two of their names do
+/// not, the second pair would make one bank of those two: its row has no
+/// partner, and each cut gains a copy of the other's, as of any row the
+/// other has not. ↩️Both paired. Of two the origin held apart, the pictures
+/// the first had moved were in the bank no more — blank in both cuts, and
+/// gone from the file with the next save; of two the target did, the second
+/// showed the first's under one id, and no 안내문 had said so (2026-12-31,
+/// card inner-layers-are-proven-from-every-side ②).
+///
+/// 🚨A ROW RIDING ANOTHER IS TOLD BY THE ONE IT RIDES: it pairs with a row
+/// riding its base's partner, and with no other of its name. ↩️By the name
+/// alone it took one that rides elsewhere — a base pasted linked, its attach
+/// row on the paste alone, against a cut with the one row — and the other
+/// cut's was left on no row, seen no more, once the base it rode was deleted
+/// (01-01, 1.0.1 too).
+///
+/// ⛔Not a folder: which group it is of is each cut's own, by what it holds
+/// there, and one of its name on another base, or on none, is it where none
+/// is on its own. ↩️It was told so too: the conte's structure gives a cut its
+/// folders riding none, and each cut gained one more of every such folder
+/// (2027-01-01).
+Map<LayerId, Layer> partnersByOrigin(
+  LayerLinkRegistry links, {
+  required CutRows origin,
+  required CutRows target,
 }) {
+  final (cutId: from, layers: origins) = origin;
+  final (cutId: into, layers: targets) = target;
   // A cut's ONE row of a kind pairs by that kind; a row riding another is
   // not it — the conte row's attach rows are storyboard rows, and pair by
   // name like every row ([holdsSingletonOfKind]).
@@ -333,34 +347,70 @@ Map<LayerId, Layer> partnersByOrigin({
   // The other cut's bank each bank is one with. Those of a link there is
   // pair first: the rows of a link go by one name (`UpdateLayerNameCommand`).
   final oneWith = <Object, Object>{};
-  bool mayPair(Object origin, Object target) =>
-      (oneWith[origin] ?? target) == target &&
-      (oneWith[target] ?? origin) == origin;
+  void pair(Layer origin, Layer target) {
+    final there = links.bankOf(cutId: into, layerId: target.id);
+    final here = links.bankOf(cutId: from, layerId: origin.id);
+    if ((oneWith[here] ?? there) == there && (oneWith[there] ?? here) == here) {
+      partners[origin.id] = target;
+      taken.add(target.id);
+      oneWith[there] = here;
+      oneWith[here] = there;
+    }
+  }
 
-  void pairWhere(bool Function(Layer origin, Layer target) same) {
-    for (final origin in origins) {
-      if (partners.containsKey(origin.id)) {
-        continue;
-      }
-      final target = targetsByKey[pairingKey(origin)]?.firstWhereOrNull(
-        (target) =>
+  void pairWhere(
+    Iterable<Layer> rows,
+    bool Function(Layer origin, Layer target) same,
+  ) {
+    for (final origin in rows) {
+      for (final target
+          in targetsByKey[pairingKey(origin)] ?? const <Layer>[]) {
+        if (!partners.containsKey(origin.id) &&
             !taken.contains(target.id) &&
-            mayPair(originBank(origin), targetBank(target)) &&
-            same(origin, target),
-      );
-      if (target != null) {
-        partners[origin.id] = target;
-        taken.add(target.id);
-        oneWith[targetBank(target)] = originBank(origin);
-        oneWith[originBank(origin)] = targetBank(target);
+            same(origin, target)) {
+          pair(origin, target);
+        }
       }
     }
   }
 
-  pairWhere((origin, target) => originBank(origin) == targetBank(target));
-  pairWhere(_shareAPictureName);
-  pairWhere((_, _) => true);
+  final baseHere = _baseOfEach(origins);
+  final baseThere = _baseOfEach(targets);
+  // Two that ride none are, too — and one whose base has no partner is on
+  // no base with any.
+  bool onOneBase(Layer origin, Layer target) => switch (baseHere[origin.id]) {
+    null => baseThere[target.id] == null,
+    final base =>
+      partners.containsKey(base) && partners[base]!.id == baseThere[target.id],
+  };
+
+  pairWhere(
+    origins,
+    (origin, target) =>
+        links.counterpartIn(
+          cutId: from,
+          layerId: origin.id,
+          targetCutId: into,
+        ) ==
+        target.id,
+  );
+  // The rows that ride none first: a base is paired before those on it.
+  for (final riding in [false, true]) {
+    final rows = origins.where((row) => (baseHere[row.id] != null) == riding);
+    pairWhere(rows, (a, b) => onOneBase(a, b) && _shareAPictureName(a, b));
+    pairWhere(rows, onOneBase);
+  }
+  pairWhere(origins.where((row) => row.kind.groupsLayers), (_, _) => true);
   return partners;
+}
+
+/// The base whose attach group each of [rows] is of — null for one of none.
+Map<LayerId, LayerId?> _baseOfEach(List<Layer> rows) {
+  final folders = LayerFolderIndex(rows);
+  return {
+    for (final row in rows)
+      row.id: attachGroupBaseOf(row, rows, folders: folders),
+  };
 }
 
 /// Whether [origin] and [target] hold a cel of the same name — the name

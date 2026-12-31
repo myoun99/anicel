@@ -165,39 +165,42 @@ class ConvertToLinkedCutCommand implements Command {
   /// conte row and (F-98) the image row, is born covering the cut it lands
   /// in with a fresh panel instead, and the panel joins the bank of the row
   /// it came from (`_unionCopyOf`).
+  ///
+  /// Every copy is linked before any is seated: what it rides, and what it
+  /// stands beside, are found by the links ([_seated]).
   void _unionOneSided(RowsBeingLinked rows, ConvertToLinkedCutPlan plan) {
     final originSide = rows.sideOf(originCutId);
     final targetSide = rows.sideOf(targetCutId);
-    _unionInto(
-      rows,
-      from: originSide,
-      into: targetSide,
-      onlyIds: plan.originOnlyLayerIds,
-    );
-    _unionInto(
-      rows,
-      from: targetSide,
-      into: originSide,
-      onlyIds: plan.targetOnlyLayerIds,
-    );
-    // Each sibling takes the rows planned for it: the origin's what the
-    // origin takes in, the target's what the target does (F-398 ④⑤).
-    for (final sibling in _siblings) {
-      final side = rows.sideOf(sibling);
-      for (final (from, onlyIds) in [
-        (targetSide, plan.targetOnlyLayerIds),
-        (originSide, plan.originOnlyLayerIds),
-      ]) {
-        _unionInto(
-          rows,
-          from: from,
-          into: side,
-          onlyIds: [
-            for (final id in onlyIds)
-              if (siblingUnionLayerIdMap.containsKey((sibling, id))) id,
-          ],
+    final unions = [
+      (from: originSide, into: targetSide, onlyIds: plan.originOnlyLayerIds),
+      (from: targetSide, into: originSide, onlyIds: plan.targetOnlyLayerIds),
+      // Each sibling takes the rows planned for it: the origin's what the
+      // origin takes in, the target's what the target does (F-398 ④⑤).
+      for (final sibling in _siblings)
+        for (final (from, onlyIds) in [
+          (targetSide, plan.targetOnlyLayerIds),
+          (originSide, plan.originOnlyLayerIds),
+        ])
+          (
+            from: from,
+            into: rows.sideOf(sibling),
+            onlyIds: [
+              for (final id in onlyIds)
+                if (siblingUnionLayerIdMap.containsKey((sibling, id))) id,
+            ],
+          ),
+    ];
+    for (final (:from, :into, :onlyIds) in unions) {
+      for (final id in onlyIds) {
+        rows.link(
+          origin: rows.memberOf(from, id),
+          joiner: rows.memberOf(into, _plannedCopy(from, into, id).copyId),
+          plannedGroupId: newGroupIdBySource[id],
         );
       }
+    }
+    for (final (:from, :into, :onlyIds) in unions) {
+      _unionInto(rows, from: from, into: into, onlyIds: onlyIds);
     }
   }
 
@@ -309,11 +312,6 @@ class ConvertToLinkedCutCommand implements Command {
       );
       into.layers.insert(seat, row);
       copies.add(row.id);
-      rows.link(
-        origin: rows.memberOf(from, sourceId),
-        joiner: rows.memberOf(into, row.id),
-        plannedGroupId: newGroupIdBySource[sourceId],
-      );
     }
     // The rows a copy names, at their counterparts in [into] —
     // known once every copy is made, as a copy's base is ([_seated]); one
