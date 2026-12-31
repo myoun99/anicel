@@ -2207,6 +2207,51 @@ void main() {
       expect(session.requireActiveCut.name, '012');
     });
 
+    testWidgets('🚨…and there though the canvas has no picture of that cut yet, '
+        'for which a hand\'s way into it waits', (tester) async {
+      final pictures = await drawn(tester, 'A', ['A1', 'A2']);
+      final session = await open(
+        tester,
+        [...pictures, writeXdts('c012.xdts', twelve)],
+        cuts: [
+          timed('1', [('1', 24)]),
+          cut('012', [
+            row('B', [('1', 24)]),
+          ]),
+        ],
+        before: (session) {
+          final there = cutNamed(session, '012');
+          final cel = there.layers.single.frames.single;
+          inkCelIn(
+            session.renderCaches.brushFrameStore,
+            session.brushFrameKeyForCut(
+              there,
+              there.layers.single.id,
+              PictureId.first(cel.id),
+            ),
+            canvasSize: there.canvasSize,
+            at: CanvasPoint(x: 4, y: 4),
+            size: 4,
+          );
+
+          session.standsWithItsPicture.shownBy(Object());
+          session.selectCut(there.id);
+          expect(session.requireActiveCut.name, '1', reason: '⛔premise');
+          // A move of the hand's after it: that one is let go of.
+          session.selectFrameIndex(0);
+          expect(session.standsWithItsPicture.cutWaitedFor, isNull);
+        },
+      );
+      await import(tester);
+      expect(cutsOf(session), {
+        '1 24': ['A [0+24 1]'],
+        '012 12': [
+          'B [0+12 1] 1',
+          'A [0+6 1, 6+6 2] 1 2',
+        ],
+      });
+    });
+
     testWidgets('…and they stay where the person sends the sheet: on the open '
         'cut, or — the sheet left out — in it', (tester) async {
       for (final to in ['open', null]) {
