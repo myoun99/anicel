@@ -16,7 +16,7 @@ use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::Lent;
 use crate::kernels::plugin::{Batches, CHUNK_BUDGET, Chunked, Pace, batched_then};
-use crate::kernels::shared::room;
+use crate::kernels::shared::{built_here, room};
 use crate::testing::{
     an_engine_of_its_own, assert_pinned, first_engine, grown_past, one_pair_holds, read_buffer,
 };
@@ -102,8 +102,12 @@ fn blurred_in(
         focus,
     });
     let tiles = tiles(engine, rect, pixel);
-    let out = blur.run_in(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (lens, map), (room, pace))?;
-    Some(Blurred::read(engine, rect, &out))
+    let built = built_here();
+    let out = blur.run_in(engine, (&tiles, rect, [Hands::Tiles; 2]), picture, (lens, map), (room, pace));
+    // ↩️A lens that parted its colours had a kernel of its own made as it was
+    // first run, and the canvas stood still for it (12-31).
+    assert_eq!(built_here(), built, "{lens:?} runs on the kernels a lens is made with");
+    Some(Blurred::read(engine, rect, &out?))
 }
 
 /// `blurred_in` apart: its sums and gather a batch at a time, each told
@@ -518,6 +522,25 @@ fn a_lens_that_parts_the_colours_gives_a_circle_a_rim() {
     }
     let alone = whole(&Lens { aberration: 1.0, ..lens(6.0) }, one_white((64, 64)));
     assert_eq!(alone.at(68, 64), rgba(255, 0, 0, 3), "the red alone");
+}
+
+/// Each colour is what the lens as big as its circle puts of it alone: the
+/// red's as big as the lens, the green's 0.85 and the blue's 0.7 of it —
+/// whatever its shape, its fringe, and what it reads past the paper.
+#[test]
+fn a_colour_parted_is_the_lens_as_big_as_its_circle() {
+    let opaque = |x, y| pattern(x, y) | 0xff00_0000;
+    let iris = turned(6, 0.3, 1.6, [0.6, 0.8]);
+    for (edge, fringe) in [Edge::Repeat, Edge::Reflect, Edge::Wrap].into_iter().flat_map(|edge| [(edge, 0.0), (edge, 300.0)]) {
+        let paper = Some(Paper { rect: [30, 8, 45, 120], edge });
+        let of = |radius, aberration| whole(&Lens { iris, fringe, aberration, paper, ..lens(radius) }, opaque);
+        let (parted, alone) = (of(9.25, 1.0), [1.0, 0.85, 0.7].map(|big| of(9.25 * big, 0.0)));
+        for (x, y) in (8..120).flat_map(|y| (30..45).map(move |x| (x, y))) {
+            let [r, g, b] = [0, 1, 2].map(|c| alone[c].at(x, y) >> (8 * c) & 0xff);
+            assert_eq!(parted.at(x, y), rgba(r, g, b, 255), "{edge:?} {fringe} ({x}, {y})");
+        }
+        assert!(alone[0].words != alone[2].words, "⛔premise: the circles differ");
+    }
 }
 
 /// The fringe is each colour's own: its core is the circle's drawn smaller,

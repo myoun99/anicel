@@ -2932,7 +2932,7 @@ fn short(most: &wgpu::Limits) -> Vec<String> {
 /// kernel that uses most of each does, whatever the device (🔬every shader
 /// read, 2026-11-22: 68 files' 72 entry points and the plugins' prelude):
 /// - one bind group, and in it a stage binds two uniform buffers (a blur
-///   effect's held words and its pass's: held.wgsl with its own) — 88 bytes
+///   effect's held words and its pass's: held.wgsl with its own) — 104 bytes
 ///   the biggest, the lens gather's (gather.wgsl, since a chunk of its band
 ///   is a submit of its own and names its first column — 2026-11-22), the
 ///   composite's pass and the cel pixel verbs' 84 —, one storage texture

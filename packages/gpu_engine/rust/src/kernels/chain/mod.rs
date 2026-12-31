@@ -521,7 +521,8 @@ impl Chain {
     /// a-glow-joins-the-fx-list): an effect more was its compile more of
     /// that window. 🔬The Surface Pro 11, release, no shader kept, the 27 of
     /// them: 7.1–10.3 s one after another, 2.5–3.4 s so — the lens's gather
-    /// alone is most of it —, the process's memory 90 MB more at its peak.
+    /// alone is most of it (2.4 s, and 1.1 since 12-31: gather.wgsl) —, the
+    /// process's memory 90 MB more at its peak.
     pub(crate) fn new(engine: &Engine) -> Self {
         engine.at_once(|at_once| {
             let gaussian = at_once.begins(|| Gaussian::new(engine));

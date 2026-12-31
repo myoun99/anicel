@@ -48,9 +48,6 @@ const POLYGON: u32 = 1;
 const ROUNDED: u32 = 2;
 /// A blur map's levels: one for each of its values.
 const MAP_LEVELS: u32 = 256;
-/// The words of a level's head: its reach, what its outline and its core
-/// cover, nothing — of one circle, and of a circle for each colour.
-const HEAD_WORDS: [u32; 2] = [4, 8];
 /// iris_heads' workgroup.
 const HEADS_GROUP: u32 = 64;
 /// What an i32 holds, and what two words do with room to add.
@@ -132,16 +129,13 @@ impl Iris {
     /// space, unturned, unsqueezed and scaled by the squeeze A·U — the
     /// app's `at` and `along` without its divisions.
     fn words(&self, radius: f64, focus: Option<Focus>, circles: &[f64]) -> Option<Words> {
-        let as_big = circles.iter().all(|&circle| circle > 0.0 && circle <= 1.0);
+        let as_big = matches!(circles.len(), 1 | 3) && circles.iter().all(|&circle| circle > 0.0 && circle <= 1.0);
         if !self.in_range(radius, focus) || !as_big {
             return None;
         }
-        let head = match circles.len() {
-            1 => HEAD_WORDS[0],
-            3 => HEAD_WORDS[1],
-            _ => return None,
-        };
         let level_shapes = 2 * circles.len() as u32;
+        // A level's head: its reach, what each of its shapes covers, nothing.
+        let head = level_shapes + 2;
         let across = self.aspect.min(1.0);
         let up_down = (1.0 / self.aspect).min(1.0);
         let squeeze = across * up_down;

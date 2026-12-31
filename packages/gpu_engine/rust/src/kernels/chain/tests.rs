@@ -27,17 +27,23 @@ use crate::kernels::effects::tables_tests::tables;
 use crate::kernels::effects::{Tables, matrix_words};
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::composite::abi::gpu_engine_lens_render_read_unwaited;
+use crate::kernels::plugin::Pace;
 use crate::kernels::plugin::abi::gpu_engine_plugin_made_free;
 use crate::kernels::pool::folded_tests::{has_told, numbered, told, told_within};
-use crate::kernels::shared::le_words;
+use crate::kernels::shared::{built_here, le_words};
 use crate::testing::{an_engine_of_its_own, last_error, read_buffer};
 use crate::told::Listener;
 
 /// The chain's blurs, compiled once on the executor's device for every
-/// test here (blend's tests have why).
+/// test here (blend's tests have why), and that device's pace measured with
+/// them, as an app has the two made ready (`gpu_engine_composite_chains`).
 fn chain() -> &'static Chain {
     static CHAIN: OnceLock<Chain> = OnceLock::new();
-    CHAIN.get_or_init(|| Chain::new(composite_rig().engine))
+    CHAIN.get_or_init(|| {
+        let engine = composite_rig().engine;
+        Pace::of(engine).expect("the pace");
+        Chain::new(engine)
+    })
 }
 
 // One more effect is one more compile, and no more of a wait: the app
@@ -98,8 +104,13 @@ pub(super) fn chained(tiles: wgpu::Buffer, ops: &[Op]) -> Option<Lent> {
 
 /// [`chained`], the ops reading `stored` beside the tiles.
 fn chained_over(tiles: wgpu::Buffer, stored: Stored, ops: &[Op]) -> Option<Lent> {
-    let rig = composite_rig();
-    chain().run(rig.engine, &rig.composite, stored, Some(Lent::alone(tiles)), (RECT, RECT), ops)
+    let (rig, chain) = (composite_rig(), chain());
+    let built = built_here();
+    let put = chain.run(rig.engine, &rig.composite, stored, Some(Lent::alone(tiles)), (RECT, RECT), ops);
+    // The app stands behind its window till the chain's kernels are made
+    // (`Chain::new`): one made as an effect is first run stops the canvas.
+    assert_eq!(built_here(), built, "an effect runs on the kernels a chain is made with");
+    put
 }
 
 /// The tiles over `rect` holding `pixels` at `picture`, clear elsewhere:

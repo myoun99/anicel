@@ -43,8 +43,8 @@ pub(crate) const MOST_FRINGE: f64 = 500.0;
 /// How much smaller the last colour's circle is than the first's at the most
 /// a lens parts them.
 const MOST_APART: f64 = 0.3;
-/// gather.wgsl's `Gather`: the light's four words and twenty-one of its own.
-const GATHER_WORDS: usize = 25;
+/// gather.wgsl's `Gather`: the light's four words and twenty-two of its own.
+const GATHER_WORDS: usize = 26;
 /// What a row of the iris a gather's invocation reads costs, in the
 /// charges a device's [`Pace`] is measured in — what a chunk of the gather
 /// is sized by, its invocations each reading every row of the table's
@@ -253,13 +253,14 @@ fn sums_bytes(picture: [i32; 4]) -> [u64; 2] {
 /// The most one invocation of a gather spends, in charges
 /// ([`ROW_CHARGES`]): every row of the table's `reach` either way of its
 /// pixel, twice where `fringed` — the core read beside the outline
-/// (gather.wgsl) —, and as many times as there are `circles` (circles.wgsl),
+/// (gather.wgsl) —, and as many times as there are `circles`,
 /// whatever level a blur map names, as none reaches past the table's.
 ///
-/// 🔬Three circles take the Surface 1.4 times a circle's row, not three
-/// (12-31, 269 charges against 192 a row): its compiler leaves the channels
-/// unread that a circle has no part in. Counted whole, for a device whose
-/// compiler does not; the chunks are but smaller.
+/// 🔬Three circles take the Surface 1.7 times a circle's row, not three
+/// (12-31, 365 and 393 charges against 215 and 226 a row): each channel reads
+/// its own circle's run and no other's, but from three places of the sums.
+/// Counted whole, for a device that waits longer on them; the chunks are but
+/// smaller.
 fn gather_share(reach: u32, fringed: bool, circles: u32) -> u32 {
     let rows = (2 * reach + 1) * if fringed { 2 } else { 1 } * circles;
     rows.saturating_mul(ROW_CHARGES)
@@ -361,16 +362,6 @@ impl Lens {
     }
 }
 
-/// The gather whose channels read one circle, or a circle each where a lens
-/// parts them. ⚡The second is compiled where the first lens that parts them
-/// is run, and kept by the engine as every kernel is: most part none.
-fn gather_pipeline(engine: &Engine, circles: usize) -> wgpu::ComputePipeline {
-    let more = [WIDE_WGSL, LUMA_WGSL, PREMULTIPLY_WGSL, include_str!("light.wgsl")];
-    let one = concat!(include_str!("lit.wgsl"), include_str!("circle.wgsl"), include_str!("gather.wgsl"));
-    let each = concat!(include_str!("lit.wgsl"), include_str!("circles.wgsl"), include_str!("gather.wgsl"));
-    compile(engine, &more, if circles == 1 { one } else { each }, "iris_gather")
-}
-
 /// fx Camera Lens Blur, whole: its sums, its iris's table and the gather,
 /// compiled once.
 pub(crate) struct LensBlur {
@@ -384,7 +375,9 @@ impl LensBlur {
         engine.at_once(|at_once| {
             let sums = at_once.begins(|| LensSums::new(engine));
             let table = at_once.begins(|| IrisTable::new(engine));
-            let gather = gather_pipeline(engine, 1);
+            let more = [WIDE_WGSL, LUMA_WGSL, PREMULTIPLY_WGSL, include_str!("light.wgsl")];
+            let own = concat!(include_str!("lit.wgsl"), include_str!("gather.wgsl"));
+            let gather = compile(engine, &more, own, "iris_gather");
             Self { sums: sums.made(), table: table.made(), gather }
         })
     }
@@ -597,7 +590,7 @@ impl LensBlur {
                 let mut own = light.to_vec();
                 own.extend(drawn.iter().chain(&paper).map(|&side| side as u32));
                 own.extend([edge.word(), across.word(), circle.fringe, *reach, *table_rows, *levels]);
-                own.extend([map.map_or(0, |map| map.channel as u32), preserves]);
+                own.extend([colours.len() as u32, map.map_or(0, |map| map.channel as u32), preserves]);
                 own.extend([sums[0] as u32, (sums[2] - sums[0]) as u32, sums[1] as u32]);
                 runs.push(Run {
                     laid: self.sums.lay(engine, (rect, reads), (sums, ([paper[1], paper[3]], edge)), light)?,
@@ -625,7 +618,7 @@ impl LensBlur {
         }
         Some(Gathering {
             sums: self.sums.clone(),
-            gather: if colours.len() == 1 { self.gather.clone() } else { gather_pipeline(engine, colours.len()) },
+            gather: self.gather.clone(),
             runs,
             planes,
             out,
