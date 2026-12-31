@@ -1703,10 +1703,19 @@ void main() {
 
     expect(saidOf([blending], half), [passThroughNotApplied('F')]);
     expect(saidOf([plain, filter], half), [passThroughNotApplied('F')]);
-    // ⛔Nothing of one that keeps nothing in: whole, of rows in normal, with
-    // what blends in it hidden, hidden itself, or one picture in the app too.
+    // ⛔Nothing of one that keeps nothing in: whole, of rows in normal —
+    // whatever lies outside it —, with what blends in it hidden, hidden
+    // itself, or one picture in the app too.
     expect(saidOf([blending], folder('f')), isEmpty);
     expect(saidOf([plain], half), isEmpty);
+    expect(
+      saidOf([
+        row('b', blocks: {0: ('1', 6)})
+            .copyWith(blendMode: LayerBlendMode.multiply),
+        plain,
+      ], half),
+      isEmpty,
+    );
     expect(
       saidOf([plain, blending.copyWith(isVisible: false)], half),
       isEmpty,

@@ -241,6 +241,30 @@ void main() {
       expect(idsUnder(above), ['b']);
     });
 
+    test('a second one in it takes the first and all it took, once', () {
+      for (final around in [null, 'p']) {
+        final tree = treeOf(
+          cut([
+            drawing('a'),
+            drawing('b', folder: around),
+            drawing('m1', folder: 'f'),
+            adjustment('fx', folder: 'f'),
+            drawing('m2', folder: 'f'),
+            adjustment('over', folder: 'f'),
+            folderRow('f', parent: around, opacity: 0.5),
+            if (around != null) folderRow(around),
+          ]),
+        );
+        final passing = tree.single as CompositePassing<CutFrameCompositeRow>;
+        expect(passing.members, hasLength(1));
+        expect(idsUnder(passing), ['a', 'b', 'm1', 'm2'], reason: '$around');
+        expect(
+          [for (final node in passing.without!) ...idsUnder(node)],
+          ['a', 'b'],
+        );
+      }
+    });
+
     test('and one in another, each with what lies below it', () {
       final tree = treeOf(
         cut([
@@ -412,27 +436,34 @@ void main() {
       );
     });
 
-    test('a mixed folder says its rows, its strength and what lay below it',
-        () {
+    test('a mixed folder says its rows, its strength and what lay below it — '
+        'each by itself, whatever the frame is hashed as', () {
       CutFrameCompositeSignature mixed({
         double opacity = 0.5,
+        String below = 'a',
         String member = 'm1',
         bool reaches = false,
       }) => signatureOf(
         cut([
-          drawing('a'),
+          drawing(below),
           drawing(member, folder: 'f'),
           if (reaches) adjustment('fx', folder: 'f'),
           folderRow('f', opacity: opacity),
         ]),
       );
-      final base = mixed();
-      expect(mixed(), base);
-      expect(mixed(opacity: 0.6), isNot(base));
-      expect(mixed(member: 'm2'), isNot(base));
-      expect(mixed(reaches: true), mixed(reaches: true));
-      expect(mixed(reaches: true), isNot(base));
-      expect(mixed(reaches: true, opacity: 0.6), isNot(mixed(reaches: true)));
+      final base = mixed().nodes.last;
+      expect(mixed(), mixed());
+      expect(mixed().nodes.last, base);
+      expect(mixed(opacity: 0.6).nodes.last, isNot(base));
+      expect(mixed(member: 'm2').nodes.last, isNot(base));
+      final reached = mixed(reaches: true).nodes.single;
+      expect(mixed(reaches: true).nodes.single, reached);
+      expect(reached, isNot(base));
+      expect(
+        mixed(reaches: true, opacity: 0.6).nodes.single,
+        isNot(reached),
+      );
+      expect(mixed(reaches: true, below: 'b').nodes.single, isNot(reached));
       expect(
         [for (final row in mixed(reaches: true).layers) row.layerId.value],
         ['a', 'm1'],

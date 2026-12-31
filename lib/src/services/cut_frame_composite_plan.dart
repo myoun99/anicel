@@ -1581,46 +1581,42 @@ class _Gathered {
     holdBelow: _holdBelow.contains(folder),
   );
 
-  /// Everything below [row] in its scope, bottom → top, and the list the
-  /// node that is to stand for it all belongs to: [row]'s own, or that of
-  /// the outermost folder the scope reaches out of — but of no folder that
-  /// is mixed, which is mixed with it.
-  ({List<CompositeNode<CutFrameCompositeRow>> nodes, LayerId? into}) takeBelow(
-    Layer row,
-  ) {
+  /// Everything below [row] in its scope, bottom → top, for the one node
+  /// that is to stand for it all in [row]'s own list: what the folders
+  /// between pass out of theirs comes to lie where it did. Taken out of the
+  /// lists it lay in — but of none past a folder that is mixed, which is
+  /// mixed with it.
+  List<CompositeNode<CutFrameCompositeRow>> takeBelow(Layer row) {
     // The lists in scope, INNERMOST first: this row's own, then outward
     // through every pass-through ancestor, stopping at (and including) the
     // first that isolates — its buffer is a picture of its own and nothing
     // inside it reaches past. Reaching the top level with none isolating
     // adds the top-level list.
     final scope = <LayerId?>[];
-    // The mixed folders among them.
-    final mixed = <LayerId>[];
-    var isolated = false;
+    // The innermost mixed folder among them.
+    LayerId? mixed;
+    var ends = false;
     for (final folder in _stackOf(cut).folders.ancestryOf(row.folderId)) {
       scope.add(folder.id);
       if (folderIsolates(cut: cut, folder: folder, frameIndex: frameIndex)) {
-        isolated = true;
-        break;
-      }
-      if (folderNeedsCompositeBuffer(
+        ends = true;
+      } else if (folderNeedsCompositeBuffer(
         cut: cut,
         folder: folder,
         frameIndex: frameIndex,
       )) {
-        mixed.add(folder.id);
-        // Nothing past it is asked for: its list holds that.
-        if (_holdBelow.contains(folder.id)) {
-          break;
-        }
+        mixed ??= folder.id;
+        // Nothing past it is asked for where its list holds that.
+        ends = _holdBelow.contains(folder.id);
+      }
+      if (ends) {
+        break;
       }
     }
-    if (!isolated && !mixed.any(_holdBelow.contains)) {
+    if (!ends) {
       scope.add(null);
     }
-    final taken = mixed.isEmpty
-        ? scope.length
-        : scope.indexOf(mixed.first) + 1;
+    final taken = mixed == null ? scope.length : scope.indexOf(mixed) + 1;
     // Outermost list first: a folder's members are one contiguous run, so
     // everything already gathered in an OUTER list sits below that run.
     final nodes = [
@@ -1629,19 +1625,18 @@ class _Gathered {
       for (final list in scope.take(taken).toList().reversed)
         ...?_lists.remove(list),
     ];
-    if (mixed.isNotEmpty && nodes.isNotEmpty) {
-      _holdBelow.add(mixed.first);
+    if (mixed != null && nodes.isNotEmpty) {
+      _holdBelow.add(mixed);
     }
-    return (nodes: nodes, into: scope[taken - 1]);
+    return nodes;
   }
 }
 
 /// Lowers an ADJUSTMENT row into the tree being built (R6b): the node that
-/// wraps everything in its scope ([_Gathered.takeBelow]), and the list that
-/// node belongs to. Null when the row filters nothing — hidden, bypassed, no
-/// effects, mix 0, or simply nothing below it yet.
-({CompositeNode<CutFrameCompositeRow> node, LayerId? into})?
-_adjustmentScopeNode({
+/// wraps everything in its scope ([_Gathered.takeBelow]). Null when the row
+/// filters nothing — hidden, bypassed, no effects, mix 0, or simply nothing
+/// below it yet.
+CompositeNode<CutFrameCompositeRow>? _adjustmentScopeNode({
   required Layer adjustment,
   required Cut cut,
   required int frameIndex,
@@ -1668,17 +1663,14 @@ _adjustmentScopeNode({
     return null;
   }
 
-  final (:nodes, :into) = gathered.takeBelow(adjustment);
-  if (nodes.isEmpty) {
+  final below = gathered.takeBelow(adjustment);
+  if (below.isEmpty) {
     return null; // Nothing below to filter.
   }
-  return (
-    node: CompositeAdjustment<CutFrameCompositeRow>(
-      children: List.unmodifiable(nodes),
-      effects: effects,
-      mix: mix,
-    ),
-    into: into,
+  return CompositeAdjustment<CutFrameCompositeRow>(
+    children: List.unmodifiable(below),
+    effects: effects,
+    mix: mix,
   );
 }
 
@@ -1851,7 +1843,7 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
         gathered: gathered,
       );
       if (wrapped != null) {
-        addTo(wrapped.into, wrapped.node);
+        addTo(layer.folderId, wrapped);
       }
       continue;
     }
@@ -1881,9 +1873,9 @@ List<CompositeNode<CutFrameCompositeRow>> _layTree({
         // lies below. (Nothing clips to it, nor does it clip: either would
         // have isolated it.)
         if (holdBelow) {
-          final (nodes: below, :into) = gathered.takeBelow(layer);
+          final below = gathered.takeBelow(layer);
           addTo(
-            into,
+            layer.folderId,
             CompositePassing<CutFrameCompositeRow>(
               members: List.unmodifiable(children),
               opacity: opacity,

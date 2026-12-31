@@ -555,6 +555,25 @@ void main() {
       }
     });
 
+    test('laid alone, by a tint of its own — where its strength alone mixes '
+        'them', () {
+      List<CompositeNode<CelLayerAlone>> alone(int? tint) =>
+          celLaidAlone(two, (
+            opacity: 0.5,
+            blendMode: normal,
+            effects: const [],
+            tint: tint,
+          ));
+      final group = alone(0xffc80000).single;
+      expect(
+        ((group as CompositeGroup<CelLayerAlone>).tint, group.opacity),
+        (0xffc80000, 0.5),
+      );
+      final mixed = alone(null).single as CompositePassing<CelLayerAlone>;
+      expect(mixed.opacity, 0.5);
+      expect(mixed.members, hasLength(2));
+    });
+
     test('and so for a row that clips to it, whatever its look', () {
       final base = cut(two).layers.single;
       final over = Layer(
