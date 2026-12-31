@@ -498,6 +498,7 @@ class _FramePictureViewState extends State<FramePictureView>
       (!_waits && !_standsBare) ||
       (_shown != null &&
           _showing == _pictures.keyOfStack(widget.nodes, widget.picture) &&
+          !_writtenAsAnother &&
           !(_standing.whole && _movedSinceThrough) &&
           !_writesThrough.onItsWay &&
           (_owed == null || _owedThrew));
@@ -519,6 +520,16 @@ class _FramePictureViewState extends State<FramePictureView>
   /// ([FramePictureKey.standingOn]) where it holds what only the live rows
   /// show ([_keptUnder]).
   FramePictureKey? _keptAs;
+
+  /// Whether the picture shown was written into as another frame than the one
+  /// it was taken for ([_showing]): the pen's ink, in the row as it wears an
+  /// effect just laid on it, while the picture of that frame is on its way.
+  /// It is no frame's then: no key of one answers with it ([_keptUnder]), and
+  /// the frame it was taken for is asked for anew ([_look]).
+  ///
+  /// ↩️It went on answering for that one: the effect undone, it was shown
+  /// still (2026-12-31).
+  bool _writtenAsAnother = false;
 
   /// The frame the picture shown was taken for — the one [_letGo] asks
   /// whether this view leaves it for another picture of ([_frameShown]).
@@ -952,7 +963,7 @@ class _FramePictureViewState extends State<FramePictureView>
       cut: widget.picture.cut.id.value,
       frame: widget.picture.frameIndex,
     );
-    if (key == _showing && _shown != null) {
+    if (key == _showing && _shown != null && !_writtenAsAnother) {
       // Shown for the frame handed now, which may be another of its key's.
       _shown!.tellAs(pluginStepsOf(widget.nodes));
       return false;
@@ -967,7 +978,7 @@ class _FramePictureViewState extends State<FramePictureView>
       there.tellAs(pluginStepsOf(widget.nodes));
       return true;
     }
-    if (key == _showing) {
+    if (key == _showing && !_writtenAsAnother) {
       return _standOnItsPageIfRefused();
     }
     // 🚨A PAGE A PEN DRAWS ON IS A PICTURE TOO ([FramePictures.makeShown]):
@@ -1020,6 +1031,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// Shows [there], the picture of [key] — the one shown already where a
   /// stroke's landing moved it here, what it holds of the live rows kept.
   void _take(FramePictureKey key, EngineFramePicture there) {
+    _writtenAsAnother = false;
     if (identical(there, _shown)) {
       // ⛔Not let go and taken again: what the picture holds of the live
       // rows it holds under this one, and the next stroke patches in from
@@ -1299,7 +1311,7 @@ class _FramePictureViewState extends State<FramePictureView>
     final from = _showing;
     final drawnOn = _drawnOn;
     final shown = _shown;
-    if (shown == null || from == null || drawnOn == null) {
+    if (shown == null || from == null || drawnOn == null || _writtenAsAnother) {
       return false;
     }
     if (_pictures.keyOfStack(widget.nodes, widget.picture, asOf: drawnOn) !=
@@ -1405,13 +1417,15 @@ class _FramePictureViewState extends State<FramePictureView>
 
   /// The key the picture of [key] is kept under once it holds the live
   /// rows as [tokens] tell them: [key] where they show nothing no cel
-  /// stores, else this view's own ([FramePictureKey.standingOn]) — a
-  /// picture under the frame's key is the frame, for every screen that
-  /// asks for it.
+  /// stores and it is [key]'s frame ([_writtenAsAnother]), else this view's
+  /// own ([FramePictureKey.standingOn]) — a picture under the frame's key is
+  /// the frame, for every screen that asks for it.
   FramePictureKey _keptUnder(
     FramePictureKey key,
     LiveSurfaceTokens? tokens,
-  ) => _showsUnstored(tokens) ? key.standingOn(this) : key;
+  ) => _showsUnstored(tokens) || _writtenAsAnother
+      ? key.standingOn(this)
+      : key;
 
   /// The picture shown is kept under [key] from here on — held there for
   /// this view: the one [key] answers with, another where the one shown
@@ -1519,6 +1533,9 @@ class _FramePictureViewState extends State<FramePictureView>
       _held = moved.now;
       return;
     }
+    if (_comesInItsPicture(held, moved.now)) {
+      return;
+    }
     if (_showsUnstored(moved.now)) {
       _stepOfItsFrame = (key: key, live: live, now: moved.now, dirty: dirty);
       return;
@@ -1526,6 +1543,24 @@ class _FramePictureViewState extends State<FramePictureView>
     _held = moved.now;
     _writeIn(key, live, dirty);
   }
+
+  /// Whether what the live rows moved from [held] to [now] is in the picture
+  /// being made of the frame, the one shown another's: an effect laid on the
+  /// pen's row, a value of it dragged. All of it is stored, and so is what
+  /// the one shown holds.
+  ///
+  /// ↩️Written into the one shown as well, a lens blur laid on a row ran twice
+  /// at once, the second time for a picture let go of a moment later (🔬검증/맥
+  /// 2026-12-31, card one-lens-is-run-twice-for-one-frame: seven of nine
+  /// times it was laid, each run the longer for the other).
+  ///
+  /// ⛔INK WAITS FOR NO LENS (관제 2026-12-31): a stroke in hand goes in
+  /// meanwhile, and what its lift leaves to be written does.
+  bool _comesInItsPicture(LiveSurfaceTokens held, LiveSurfaceTokens now) =>
+      _making != null &&
+      _making == _looked?.key &&
+      !_showsUnstored(held) &&
+      !_showsUnstored(now);
 
   /// The step this paint found that leaves the picture this view's own
   /// ([_keptUnder]) — holding what the live rows show that no cel stores,
@@ -1778,6 +1813,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// 61.9 s, where it had come at 43.5 s before the lens ran apart).
   void _writeThrough(Rect dirty) {
     StrokeTimes.waits();
+    _writtenAsAnother = _writtenAsAnother || _looked?.key != _showing;
     _owes(dirty);
     _owedThrew = false;
     unawaited(_writesThrough.ask());

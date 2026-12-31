@@ -266,7 +266,9 @@ void main() {
   /// is shown as the track stack shows a cut it parks on instead: whole,
   /// made where it is missed, nothing of it drawn live. Where [justOpened],
   /// the frame is a file's first, nothing of it on screen yet (Q7);
-  /// elsewhere a view put one of the file's frames on screen before.
+  /// elsewhere a view put one of the file's frames on screen before. Where
+  /// [readAnew], the pen's row is handed next with tiles of its cel read
+  /// again, as they were.
   Future<
     ({
       EngineFramePictureStore<FramePictureKey> store,
@@ -288,6 +290,7 @@ void main() {
     bool penOnABlankCel = false,
     bool parked = false,
     bool justOpened = false,
+    bool readAnew = false,
     CanvasStand Function()? stood,
   }) async {
     final cels = BrushFrameStore();
@@ -337,8 +340,23 @@ void main() {
     final overlay = ActiveStrokeOverlayModel(tileSize: tileSize)
       ..preBlendBase = thePensCel();
     addTearDown(overlay.dispose);
-    BitmapSurfacePainter aPainter() => BitmapSurfacePainter(
-      surface: thePensCel(),
+    BitmapSurface readBefore() {
+      final cel = thePensCel();
+      return BitmapSurface(
+        canvasSize: canvasSize,
+        tileSize: tileSize,
+        tiles: {
+          for (final MapEntry(key: coord, value: tile) in cel.tiles.entries)
+            coord: BitmapTile(
+              size: tileSize,
+              pixels: tile.readPixels((_, straight) => Uint8List.fromList(straight)),
+            ),
+        },
+      );
+    }
+
+    BitmapSurfacePainter aPainter({bool before = false}) => BitmapSurfacePainter(
+      surface: before ? readBefore() : thePensCel(),
       overlayModel: overlay,
       showTransparentBackground: false,
       lineage: 'a-frame-that-waits-${nodes.hashCode}',
@@ -400,7 +418,7 @@ void main() {
               ),
       ),
     );
-    await standWith(aPainter());
+    await standWith(aPainter(before: readAnew));
     return (
       store: store,
       picture: run.pictures.keyOfStack(nodes, shown),
@@ -1177,6 +1195,117 @@ void main() {
     );
     expect(runner.renders, 4);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  // Card one-lens-is-run-twice-for-one-frame (2026-12-31): an effect laid on
+  // the pen's row ran for the frame's picture and again to be written into the
+  // one shown, which is of the row without it.
+  testWidgets('🎯an effect laid on the pen\'s row runs once, for the picture of '
+      'the frame that wears it — its cel read again meanwhile, the one shown '
+      'is written nothing', (tester) async {
+    final screen = GlobalKey();
+    final (:picture, overlay: _, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      const [live],
+      readAnew: true,
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await tester.pump();
+    final before = await shotOf(tester, screen);
+    // The run asked for first ends first.
+    final answers = <Completer<void>>[];
+    final runner = ShiftingFxPlugin(
+      by: 3,
+      answersOnce: () => (answers..add(Completer<void>())).last.future,
+    );
+    await handAnew([
+      CompositeLeaf(
+        CanvasActiveLayerRow(
+          opacity: 1,
+          frameKey: key,
+          effects: [aPlugin(runner)],
+        ),
+      ),
+    ]);
+    await lendBothClocks(tester, rounds: 8);
+    expect(answers, isNotEmpty, reason: '⛔premise');
+    answers.first.complete();
+    await lendBothClocks(tester, rounds: 8);
+    expect(
+      differences(before, await shotOf(tester, screen)),
+      isNotEmpty,
+      reason: 'the row that wears it',
+    );
+    expect(runner.renders, 1);
+
+    await handAnew(const [live]);
+    await lendBothClocks(tester, rounds: 8);
+    expect(
+      differences(before, await shotOf(tester, screen)),
+      isEmpty,
+      reason: 'the row without it, as it was',
+    );
+  });
+
+  // 🚨What a pen drew while the picture of the row that wears the effect was
+  // on its way went into the one shown, and the stroke gone with nothing left
+  // of it, that one answered for the row without the effect.
+  testWidgets('🎯a stroke taken back while the picture of an effect just laid '
+      'is on its way leaves none of the effect in the row without it', (
+    tester,
+  ) async {
+    final screen = GlobalKey();
+    final (:picture, :overlay, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      const [live],
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await tester.pump();
+    final before = await shotOf(tester, screen);
+    // The frame's own picture is asked for first, and is long in coming.
+    final itsOwn = Completer<void>();
+    var asked = 0;
+    final runner = ShiftingFxPlugin(
+      by: 3,
+      answersOnce: () => (asked += 1) == 1 ? itsOwn.future : Future.value(),
+    );
+    await handAnew([
+      CompositeLeaf(
+        CanvasActiveLayerRow(
+          opacity: 1,
+          frameKey: key,
+          effects: [aPlugin(runner)],
+        ),
+      ),
+    ]);
+    await lendBothClocks(tester, rounds: 8);
+    expect(asked, 1, reason: '⛔premise');
+    await aStep(tester, overlay, TileCoord(x: 0, y: 0));
+    await lendBothClocks(tester, rounds: 8);
+    expect(
+      differences(before, await shotOf(tester, screen)),
+      isNotEmpty,
+      reason: 'the ink waits for no other picture',
+    );
+    overlay.reset();
+    await tester.pump();
+    await lendBothClocks(tester, rounds: 8);
+
+    await handAnew(const [live]);
+    // The next picture's turn comes after the one on its way.
+    itsOwn.complete();
+    await lendBothClocks(tester, rounds: 8);
+    expect(differences(before, await shotOf(tester, screen)), isEmpty);
   });
 
   // 🚨A PLUG-IN THAT READS NO MOMENT IS ONE STEP AT EVERY FRAME (card
