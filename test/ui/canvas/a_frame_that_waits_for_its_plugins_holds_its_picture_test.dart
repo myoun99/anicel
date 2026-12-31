@@ -1334,11 +1334,19 @@ void main() {
     await lendBothClocks(tester, rounds: 8);
     expect(answers, isNotEmpty, reason: '⛔premise: run at its own moment');
     final before = await shotOf(tester, screen);
-    await aStep(tester, overlay, TileCoord(x: 1, y: 0));
+    // Not the run of what the ink goes in through: of the row as the picture
+    // shown has it.
     held = false;
-    await lendBothClocks(tester, rounds: 8);
-    expect(answers.first.isCompleted, isFalse, reason: '⛔premise');
-    expect(differences(before, await shotOf(tester, screen)), isNotEmpty);
+    await aStep(tester, overlay, TileCoord(x: 1, y: 0));
+    expect(
+      await settleAsync(
+        tester,
+        () async =>
+            differences(before, await shotOf(tester, screen)).isNotEmpty,
+      ),
+      isTrue,
+    );
+    expect(answers.single.isCompleted, isFalse, reason: '⛔premise');
     for (final answer in answers) {
       answer.complete();
     }
