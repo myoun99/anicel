@@ -272,6 +272,7 @@ class HistoryManager extends ChangeNotifier {
       return;
     }
     final group = <Command>[];
+    _groupsStep = gestures.stepUnderWay ?? group;
     _group = group;
     (Object, StackTrace)? thrown;
     final List<Object> made;
@@ -286,6 +287,7 @@ class HistoryManager extends ChangeNotifier {
       });
     } finally {
       _group = null;
+      _groupsStep = null;
     }
     // Already executed: this files them as one entry rather than running
     // anything a second time.
@@ -315,6 +317,9 @@ class HistoryManager extends ChangeNotifier {
   }
 
   List<Command>? _group;
+
+  /// The step [_group] goes into: its own, or the line's it was begun under.
+  Object? _groupsStep;
 
   /// What a gesture that writes across many events needs of this stack
   /// while the hand is down — see [HistoryGestures].
@@ -1113,6 +1118,13 @@ class HistoryGestures {
     _open = line;
     return line;
   }
+
+  /// The step being written now, whole or not — a line's, or a group's
+  /// ([HistoryManager.runAsOneStep]): what is written under the same one is
+  /// one thing the user did. Null while each command is a step of its own.
+  ///
+  /// The outermost: a line opened inside a group files into the group.
+  Object? get stepUnderWay => _history._groupsStep ?? _writing ?? _open;
 
   /// Lands the gesture under way, where it says how ([open]) — a save asks,
   /// so what a hand has drawn so far is in the file.

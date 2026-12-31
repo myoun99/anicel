@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
+import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/services/last_stroke_slot.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
@@ -147,29 +148,35 @@ void main() {
     expect(s.historyManager.undoCount, steps);
   });
 
-  testWidgets('a shape dragged on a sheet is laid again as a stroke is', (
-    tester,
-  ) async {
-    final s = await app(tester);
-    final (at, window) = onTheSheet(tester);
-    final tool =
-        tester.widget<TimesheetTabHost>(timesheetPanel()).brushToolState!
-            as ValueNotifier<BrushToolState>;
-    tool.value = tool.value.copyWith(
-      tool: CanvasTool.shape,
-      drawShape: CanvasShapeKind.rect,
-    );
-    await tester.pumpAndSettle();
-    await stroke(tester, at);
-    final box = pixels(inkOf(tester, window));
-    expect(box, isNotEmpty);
-    s.undo();
-    await tester.pumpAndSettle();
-    expect(pixels(inkOf(tester, window)), isEmpty);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(pixels(inkOf(tester, window)), box);
-  });
+  for (final options in const [
+    ShapeToolOptions(),
+    ShapeToolOptions(type: ShapeLineType.brush),
+    ShapeToolOptions(part: ShapePart.lineAndFill, type: ShapeLineType.brush),
+  ]) {
+    testWidgets('a shape dragged on a sheet is laid again as a stroke is: '
+        '${options.part.name}, ${options.type.name}', (tester) async {
+      final s = await app(tester);
+      final (at, window) = onTheSheet(tester);
+      final tool =
+          tester.widget<TimesheetTabHost>(timesheetPanel()).brushToolState!
+              as ValueNotifier<BrushToolState>;
+      tool.value = tool.value.copyWith(
+        tool: CanvasTool.shape,
+        drawShape: CanvasShapeKind.rect,
+        shapeOptions: options,
+      );
+      await tester.pumpAndSettle();
+      await stroke(tester, at);
+      final box = pixels(inkOf(tester, window));
+      expect(box, isNotEmpty);
+      s.undo();
+      await tester.pumpAndSettle();
+      expect(pixels(inkOf(tester, window)), isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(pixels(inkOf(tester, window)), box);
+    });
+  }
 
   testWidgets('every panel with ink on it tells the one slot', (tester) async {
     await app(tester);
