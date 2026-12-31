@@ -366,7 +366,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('🎯the first picture of a canvas: after it too', (
+  testWidgets('🚨the first picture of a canvas: as it is painted', (
     tester,
   ) async {
     await open(tester, rows);
@@ -390,7 +390,7 @@ void main() {
     handed.complete();
     await tester.idle();
     await tester.pumpWidget(shows(rows, key: const ValueKey('another')));
-    expect((askedAsTheSceneWasBuilt, opened!.askedLast), (0, 1));
+    expect((askedAsTheSceneWasBuilt, opened!.askedLast), (1, 1));
     await theFrameIsShown(tester);
     await tester.pumpWidget(const SizedBox());
   });
