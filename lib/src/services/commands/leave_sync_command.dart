@@ -28,7 +28,7 @@ class LeaveSyncCommand extends LinkRegistrySnapshotCommand {
 
   /// The copies made at execute — an undo takes back exactly these. Keys,
   /// never the surfaces (`LinkPartCopies`' reason).
-  final List<CelsLaid> _copied = [];
+  List<CelsLaid> _copied = const [];
 
   @override
   String get description => 'Leave the sync of $cutId';
@@ -76,10 +76,9 @@ class LeaveSyncCommand extends LinkRegistrySnapshotCommand {
 
     // The copier's keys resolve to itself now — the first of its part, or
     // a cut of its own.
-    _copied.clear();
-    for (final (store, from, to) in copies) {
-      _copied.add(store.copyCel(from, to));
-    }
+    _copied = [
+      for (final (store, from, to) in copies) store.copyCel(from, to),
+    ];
     markExecuted();
   }
 

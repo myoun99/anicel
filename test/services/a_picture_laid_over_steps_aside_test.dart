@@ -193,6 +193,31 @@ void main() {
     }
   });
 
+  test('said of a row that shows another\'s cel, it is said of that cel — '
+      'told, settled, or come with a copy', () {
+    final window = key('window');
+    final store = BrushFrameStore()
+      ..storeBakedSurface(to, inked(9))
+      ..setLinkResolver((key) => key == window ? to : key);
+    bool ofTheCel() {
+      store.setLinkResolver(null);
+      final told = store.isNotAsSaved(to);
+      store.setLinkResolver((key) => key == window ? to : key);
+      return told;
+    }
+
+    store.tellNotAsSaved(window);
+    expect(ofTheCel(), isTrue);
+    store.settleAsItIs(window);
+    expect(ofTheCel(), isFalse);
+    store.storeCopiedPicture(
+      window,
+      (surface: inked(1), notAsSaved: true),
+      source: null,
+    );
+    expect(ofTheCel(), isTrue);
+  });
+
   test('a copy told not to be what was saved leaves nothing of it on the '
       'cel it was laid on, drawn or not', () {
     for (final drawn in [true, false]) {

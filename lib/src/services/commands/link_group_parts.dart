@@ -89,7 +89,7 @@ final class LinkPartCopies {
   /// ⛔It cannot become a [RetainedBytesCommand] instead: the answer is
   /// not「report these bytes」, it is「do not hold them」. A redo copies
   /// again from the store on its way through execute anyway.
-  final List<CelsLaid> _kept = [];
+  List<CelsLaid> _kept = const [];
 
   /// [copiers]' cels, each the key its picture is kept under now and the
   /// copier's own key it goes to — named BEFORE the table changes, while a
@@ -131,16 +131,10 @@ final class LinkPartCopies {
 
   /// [taken] copied — AFTER the table changed, when a copier's keys resolve
   /// to itself, the first of its part.
-  void keep(List<LinkPartCopy> taken) {
-    _kept.clear();
-    final store = _store;
-    if (store == null) {
-      return;
-    }
-    for (final (:from, :to, :canvasSize) in taken) {
-      _kept.add(store.copyCel(from, to, canvasSize: canvasSize));
-    }
-  }
+  void keep(List<LinkPartCopy> taken) => _kept = [
+    for (final (:from, :to, :canvasSize) in taken)
+      ?_store?.copyCel(from, to, canvasSize: canvasSize),
+  ];
 
   /// The copies gone again; the table goes back after.
   void takeBack() {
