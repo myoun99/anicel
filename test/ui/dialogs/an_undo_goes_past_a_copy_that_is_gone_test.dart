@@ -153,10 +153,12 @@ void main() {
     });
   }
 
-  for (final language in AppLanguage.values) {
-    testWidgets('${language.name}: the three ways fit the window', (
-      tester,
-    ) async {
+  for (final (language, undo) in [
+    for (final language in AppLanguage.values)
+      for (final undo in [true, false]) (language, undo),
+  ]) {
+    testWidgets('${language.name}: the three ways of ${undo ? 'an undo' : 'a '
+        'redo'} fit the window', (tester) async {
       await loadTheAppFaces();
       AppText.settings.value = AppLanguageSettings(
         programLanguage: language,
@@ -167,7 +169,7 @@ void main() {
         tester,
         why: CelReadMiss.gone,
         keptIn: CelKeptIn.history,
-        undo: false,
+        undo: undo,
       );
 
       expect(tester.takeException(), isNull);
@@ -175,7 +177,7 @@ void main() {
       // One line each, as the cancel beside them.
       final oneLine = tester.getSize(find.text(strings.commonCancel));
       for (final label in [
-        strings.unreadCelClearRedo,
+        if (undo) strings.unreadCelClearUndo else strings.unreadCelClearRedo,
         strings.unreadCelReadAgain,
       ]) {
         expect(

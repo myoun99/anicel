@@ -12986,10 +12986,10 @@ enum AppStrings {
         "mémoire : il ne peut pas être restauré d'ici.",
     'unreadCelNoHistoryTip':
         "L'historique d'annulation ne contient aucune étape de ce dessin.",
-    'unreadCelClearUndo': "Effacer l'historique d'annulation",
+    'unreadCelClearUndo': 'Effacer les annulations',
     'unreadCelClearUndoTip':
         "Le dessin reste tel quel. Annuler n'ira plus au-delà d'ici.",
-    'unreadCelClearRedo': "Effacer l'historique de rétablissement",
+    'unreadCelClearRedo': 'Effacer les rétablissements',
     'unreadCelClearRedoTip':
         'Le dessin reste tel quel. Ce qui a été annulé ne se rétablit plus.',
     'unreadCelReset': 'Réinitialiser',
