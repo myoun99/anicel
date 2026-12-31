@@ -401,6 +401,50 @@ void main() {
     expect(ofTheMirror(), before);
   });
 
+  // 상담 2027-01-01: a write a row, the second gave the first one's cel its
+  // old layers back, and a save and an open let the picture of the other go.
+  test('🚨a trade between two rows of one cut linked with each other keeps '
+      'every layer of both cels, in both rows', () {
+    final (:s, :row, other: _, :mirror, held: _) = rows();
+    LayerId ridingOn(LayerId base) => s.requireActiveCut.layers
+        .firstWhere((layer) => layer.attachedToLayerId == base)
+        .id;
+    FrameId celOf(int frame) => rowIn(s.requireActiveCut, mirror)
+        .baseFrameLinks[
+            rowIn(s.requireActiveCut, row).timeline[frame]!.frameId!]!;
+    Held heldIn(LayerId row, int frame) =>
+        heldBy(s, s.requireActiveCut, row, celOf(frame));
+
+    // The mirror's first cel holds the layers.
+    sweep(s, row, from: 0, to: 0);
+    drag(s, row, onto: mirror);
+    s.rangeMove.endFrameRangeMoveDrag();
+    s.clearFrameRangeSelection();
+    s.selectLayer(row);
+    final before = rowsNow(s);
+    copyRowsWithThePill(s);
+    pasteLinkedWithThePill(s);
+    final copied = ridingOn(theNewRow(s, before));
+    final (first, second) = (heldIn(mirror, 0), heldIn(mirror, 2));
+    expect(first.layers.isPlain, isFalse, reason: '⛔premise');
+    expect(second.layers.isPlain, isTrue, reason: '⛔premise');
+    expect(heldIn(copied, 0), first, reason: '⛔premise: the one cel');
+
+    sweep(s, mirror, from: 0, to: 0);
+    drag(s, mirror, onto: copied, frames: 2);
+    s.rangeMove.endFrameRangeMoveDrag();
+    for (final shown in [mirror, copied]) {
+      expect(heldIn(shown, 0), second, reason: '$shown');
+      expect(heldIn(shown, 2), first, reason: '$shown');
+    }
+
+    s.historyManager.undo();
+    for (final shown in [mirror, copied]) {
+      expect(heldIn(shown, 0), first, reason: '$shown');
+      expect(heldIn(shown, 2), second, reason: '$shown');
+    }
+  });
+
   // 상담 2027-01-01 (card inner-layers-are-proven-from-every-side): the hand
   // was left on the layer it fell to in the cel with fewer, and the next
   // stroke went there.

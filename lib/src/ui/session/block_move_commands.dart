@@ -162,11 +162,21 @@ class BlockMoveCommands {
   /// The write of each row of [cut] whose cels hold other layers once
   /// [moves]' pictures hang in them — none where every cel holds one plain
   /// layer.
+  ///
+  /// 🚨One write for the rows linked with each other: a write hands the
+  /// others every cel of its row, as it was before the trade but for the
+  /// ones it changes. ↩️Written a row each, the second took back what the
+  /// first had given: two layers' pictures in a cel that said it held one,
+  /// and a save and an open let the other go (상담 2027-01-01).
   Iterable<Command> _layersMoved(Cut cut, List<CelPictureMove> moves) sync* {
+    final links = _project.repository.requireProject().linkRegistry;
+    final writtenBy = <Object, LayerId>{};
     final hung = <LayerId, Map<FrameId, CelLayers>>{};
     for (final (:fromRow, :fromCel, :toRow, :toCel) in moves) {
       if (cut.layers.byId(fromRow)?.frameById(fromCel) case final from?) {
-        (hung[toRow] ??= {})[toCel] = from.layers;
+        final cels = links.groupOf(cutId: cut.id, layerId: toRow)?.id ?? toRow;
+        final row = writtenBy[cels] ??= toRow;
+        (hung[row] ??= {})[toCel] = from.layers;
       }
     }
     for (final MapEntry(key: row, value: layers) in hung.entries) {
