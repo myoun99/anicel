@@ -200,7 +200,7 @@ void main() {
           appGpuComposite,
           surface,
           steps,
-          rect: whole,
+          rects: [whole],
           sheets: from,
         );
     final doors = <String, void Function()>{

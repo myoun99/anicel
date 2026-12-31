@@ -9,6 +9,7 @@ use crate::device::gpu_engine_compiles;
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::composite::tests::{assert_same_at, mix, pixel_at, rig, surface, surface_on};
 use crate::kernels::composite::kept::tests::A_REST_S_FOLDS;
+use crate::kernels::composite::screen::show_screens;
 use crate::kernels::composite::{Compiled, NO_TILE, TILE, TILE_TEXELS, TileAt};
 use crate::kernels::effects::change_tests::{change as change_of, named, oklab_table, srgb_light};
 use crate::kernels::effects::{
@@ -910,7 +911,12 @@ unsafe fn shown_alone(
             1,
             target,
             rect.as_ptr(),
+            1,
             std::ptr::null(),
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
         );
     }
 }
@@ -2030,7 +2036,12 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
                 camera_count,
                 &shown,
                 rect.as_ptr(),
+                1,
                 std::ptr::null(),
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0,
             );
         }
         done_here(engine)

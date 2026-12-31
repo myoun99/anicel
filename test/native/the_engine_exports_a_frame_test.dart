@@ -71,7 +71,7 @@ void main() {
         inverse: const [1, 0, 0, 0, 1, 0],
         sampling: GpuSampling.nearest,
       ),
-    ], rect: whole);
+    ], rects: [whole]);
     return surface;
   }
 

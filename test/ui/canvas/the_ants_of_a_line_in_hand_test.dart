@@ -132,7 +132,7 @@ void main() {
       (canvas) => AntsStrip(line).paint(
         canvas,
         length: line.length,
-        on: const [],
+        then: const [],
         closed: false,
         view: CanvasViewport(),
         phase: 0,

@@ -15,6 +15,7 @@ use crate::device::{Encoding, Engine};
 use crate::kernels::pool::Pictures;
 
 use super::drawn::DrawStep;
+use super::line::Part;
 use super::screen::{Camera, Screen, ShowStep, show_screens};
 use super::sheet::{Sheet, SheetRow};
 use super::{Budget, Composite, TileSet, WHOLE};
@@ -65,13 +66,13 @@ impl Shown {
         self.runs.iter().map(|run| run.sheet.texture().clone()).collect()
     }
 
-    /// `steps` of `screens` drawn onto the pixels `rect` of `target` —
-    /// [left, top, right, bottom) — from its sheets, each laid again first
-    /// where its screens changed since (the module's doc): the walk's show
-    /// ([`show_screens`]) drawn by the GPU's filter. Where a run's world is
-    /// past what a sheet of the device holds, the walk's show itself, and
-    /// no sheet is kept. Submits the work — one submit, as the walk's show
-    /// is — and waits for none of it.
+    /// `steps` of `screens` drawn onto `part` of `target` from its sheets,
+    /// each laid again first where its screens changed since (the module's
+    /// doc): the walk's show ([`show_screens`]) drawn by the GPU's filter —
+    /// and the part's line over it. Where a run's world is past what a sheet
+    /// of the device holds, the walk's show itself ([`walked`]), and no
+    /// sheet is kept. Submits the work — one submit, as the walk's show is —
+    /// and waits for none of it.
     #[track_caller]
     pub(crate) fn show(
         &mut self,
@@ -80,13 +81,13 @@ impl Shown {
         screens: &[&Screen],
         steps: &[ShowStep],
         target: &wgpu::Texture,
-        rect: [u32; 4],
+        part: &Part,
         budget: Budget,
     ) -> Option<()> {
         let (runs, drawn) = runs_of(screens, steps)?;
         if !runs.iter().all(|run| Sheet::fits(engine, run.world)) {
             self.runs.clear();
-            return show_screens(screens, steps, engine, composite, target, rect, budget).map(drop);
+            return walked(engine, composite, screens, steps, target, part, budget);
         }
         let by = std::panic::Location::caller();
         engine.on_thread(|| {
@@ -102,11 +103,31 @@ impl Shown {
                 kept.lay(&mut encoding, engine, composite, screens, &run.rows, budget)?;
             }
             let sheets: Vec<&Sheet> = self.runs.iter().map(|run| &run.sheet).collect();
-            let drawn = composite.drawn.draw_on(&mut encoding, engine, &sheets, &drawn, target, rect);
+            let drawn = composite.drawn.draw_on(&mut encoding, engine, &sheets, &drawn, target, part);
             encoding.submit();
             drawn
         })
     }
+}
+
+/// `steps` of `screens` shown onto each box of `part` of `target` by the walk
+/// ([`show_screens`]), and the part's line over them after: the walk lays
+/// none. Submits the work and waits for none of it.
+#[track_caller]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn walked(
+    engine: &Engine,
+    composite: &Composite,
+    screens: &[&Screen],
+    steps: &[ShowStep],
+    target: &wgpu::Texture,
+    part: &Part,
+    budget: Budget,
+) -> Option<()> {
+    for &rect in &part.rects {
+        show_screens(screens, steps, engine, composite, target, rect, budget)?;
+    }
+    composite.drawn.line_over(engine, target, part)
 }
 
 impl Run {

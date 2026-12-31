@@ -33,6 +33,7 @@ import '../canvas/after_frame_once.dart';
 import '../canvas/bitmap_surface_painter.dart' show BitmapSurfacePainter;
 import '../canvas/canvas_layer_stack_view.dart'
     show
+        AntsOver,
         CanvasActiveLayerRow,
         CanvasStackRow,
         EngineStackScreen,
@@ -46,6 +47,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         pluginStepsOf,
         waitsForItsSteps;
 import '../canvas/frame_on_canvas.dart';
+import '../canvas/line_in_hand.dart' show LineInHand;
 import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
 import '../canvas/stage_planes_painter.dart'
@@ -2593,8 +2595,9 @@ class _RenderFrameScreen extends RenderBox
   PictureUpView? _overlays;
 
   /// The view of the frame up the clock was last told of, and what that one
-  /// holds of what lies over it beneath the window ([heldBeneath]).
-  (CanvasViewport?, Object?) _toldUp = (null, null);
+  /// holds of what lies over it beneath the window ([heldBeneath],
+  /// [isDrawnToBeBeneath]).
+  (CanvasViewport?, Object?, bool) _toldUp = (null, null, false);
 
   /// Where the playhead stands for the frame this box was handed last, and
   /// the canvas it shows it on ([FramePictureView.stood]).
@@ -2675,6 +2678,7 @@ class _RenderFrameScreen extends RenderBox
     final up = (
       shownFor == null ? null : _upThrough(shownFor),
       heldBeneath,
+      isDrawnToBeBeneath,
     );
     if (up == _toldUp) {
       return;
@@ -2685,7 +2689,10 @@ class _RenderFrameScreen extends RenderBox
 
   @override
   Object? get heldBeneath =>
-      _seen.now?.isDrawnToBeBeneath ?? false ? _shownFor()?.overBeneath : null;
+      isDrawnToBeBeneath ? _shownFor()?.overBeneath : null;
+
+  @override
+  bool get isDrawnToBeBeneath => _seen.now?.isDrawnToBeBeneath ?? false;
 
   /// What the frame up was drawn for — null where none is up.
   _DrawnFor? _shownFor() {
@@ -2875,6 +2882,17 @@ class _RenderFrameScreen extends RenderBox
       _atTheTurnsEnd.ask();
     } else {
       markNeedsPaint();
+    }
+  }
+
+  /// The line in the hand moved ([PictureUpView.line]): drawn where this
+  /// box's picture has it — the one up or the one coming is seen beneath the
+  /// window —, as a stroke's step is. The app draws it over any other.
+  void _lineMoved() {
+    final texture = _shownThrough.texture;
+    if (texture != null &&
+        (texture.isDrawnToBeBeneath || texture.wasLastDrawnToBeBeneath)) {
+      _drawAgain();
     }
   }
 
@@ -3285,6 +3303,7 @@ class _RenderFrameScreen extends RenderBox
     if (attached) {
       _overlays?.letGoOf(this);
       overlays?.carriedBy(this);
+      rebindListener(_overlays?.line, overlays?.line, _lineMoved);
     }
     _overlays = overlays;
   }
@@ -3404,6 +3423,7 @@ class _RenderFrameScreen extends RenderBox
     _repaint?.addListener(_drawAgain);
     appEngineGetsReady.addListener(markNeedsPaint);
     _overlays?.carriedBy(this);
+    _overlays?.line.addListener(_lineMoved);
     _stood?.canvas.shownOn(this);
     _shownThrough.start();
     // A box put back — moved under another parent, laid out with the
@@ -3426,6 +3446,7 @@ class _RenderFrameScreen extends RenderBox
     appEngineGetsReady.removeListener(markNeedsPaint);
     _breath?.cancel();
     _overlays?.letGoOf(this);
+    _overlays?.line.removeListener(_lineMoved);
     _stood?.canvas.letGoOf(this);
     _seen.leaveWhatIsUp();
     super.detach();
@@ -4006,7 +4027,20 @@ class _RenderFrameScreen extends RenderBox
     holding: on.holding,
     last: on.last,
     sheetsOn: on.sheetsOn,
+    ants: beneath ? _lineOver(on) : null,
   );
+
+  /// The line in the hand over the frame laid [on] a texture seen beneath
+  /// the window: where the app's own drawing of it lies, through the view
+  /// the picture stands at ([PictureUpView.standing]).
+  AntsOver? _lineOver(_OnTheTexture on) => switch (_overlays?.line) {
+    null => null,
+    LineInHand(:final lines, :final phase) => AntsOver(
+      lines,
+      view: landedViewport(on.viewport, on.devicePixelRatio, on.landing),
+      phase: phase,
+    ),
+  };
 
   /// What this box lays on its texture, through [viewport] and as [landing]
   /// says, bottom to top ([_showOn]) — to be seen [beneath] the window or by

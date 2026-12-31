@@ -1,6 +1,7 @@
 import 'dart:async' show Completer;
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart' show IterableIterableExtension;
 import 'package:flutter/widgets.dart';
 import 'package:gpu_engine/gpu_engine.dart'
     show
@@ -8,6 +9,7 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuCorners,
         GpuEngine,
         GpuFloodPicture,
+        GpuLines,
         GpuMask,
         GpuPlan,
         GpuPool,
@@ -50,10 +52,12 @@ import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project_background.dart';
+import '../dashed_path.dart' show antsColour, antsDashes;
 import '../shiage/shiage_view.dart';
 import '../timeline/memo_token.dart' show ByList;
 import '../../models/tile_coord.dart';
 import 'active_stroke_overlay.dart' show OverlayMoveMark;
+import 'ants_strip.dart' show AntsStrip;
 import 'bitmap_surface_painter.dart';
 import '../../services/layer_pose_matrix.dart' show placedRectBounds;
 import '../../services/layer_pose_paint.dart';
@@ -61,7 +65,9 @@ import '../../services/pixel_marks.dart' show PixelMark;
 import '../../services/composite_effect_paint.dart';
 import 'display_resample.dart';
 import 'landing_preview.dart';
+import 'line_in_hand.dart' show AntsLine;
 import 'selection_float_overlay.dart';
+import 'squares_met.dart';
 import 'subtree_buffer_bounds.dart';
 import 'viewport_canvas_transform.dart';
 import '../../services/cel_source_effect_pass.dart';

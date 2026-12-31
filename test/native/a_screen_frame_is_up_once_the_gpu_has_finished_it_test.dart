@@ -336,7 +336,7 @@ void main() {
             inverse: const [1, 0, 0, 1, 0, 0],
             sampling: GpuSampling.nearest,
           ),
-        ], rect: (0, 0, 4, 4));
+        ], rects: [(0, 0, 4, 4)]);
         // Who asks the engine next: in this turn, once the screen's is.
         scheduleMicrotask(() => next = appGpuEngine.done());
       });

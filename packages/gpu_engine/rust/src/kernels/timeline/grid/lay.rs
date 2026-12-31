@@ -82,7 +82,7 @@ impl GridLay {
         }
         let sources = [WIDE_WGSL, RESAMPLE_WGSL, PREMULTIPLY_WGSL, COVER_WGSL, include_str!("lay.wgsl")];
         let made = ["lay_clear", "lay_tile"]
-            .map(|entry| render_pipeline(engine, &sources, ("cover", entry), format, None));
+            .map(|entry| render_pipeline(engine, &sources, ("cover", entry), Default::default(), format, None));
         self.pipelines.push((format, made.clone()));
         Some(made)
     }

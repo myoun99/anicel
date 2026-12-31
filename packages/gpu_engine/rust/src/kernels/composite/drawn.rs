@@ -31,6 +31,7 @@ use crate::kernels::shared::{
     kept_or_made, le_bytes, render_pipeline, storage_format,
 };
 
+use super::line::{Lines, Part};
 use super::screen::{Camera, affine};
 use super::sheet::Sheet;
 use super::spares::Lent;
@@ -65,8 +66,8 @@ const RECORD_WORDS: usize = STEP_WORDS + OUTLINE_WORDS + OWN_WORDS;
 const RECORD_BYTES: u64 = RECORD_WORDS as u64 * 4;
 
 /// The draws of one target format: [clear, a sheet read each way there is
-/// ([`reading`]), quad, within, closed].
-type Pipelines = [wgpu::RenderPipeline; 7];
+/// ([`reading`]), quad, within, closed, a line over them all (line.rs)].
+type Pipelines = [wgpu::RenderPipeline; 8];
 const CLEAR: usize = 0;
 const NEAREST: usize = 1;
 const BETWEEN: usize = 2;
@@ -74,6 +75,7 @@ const TENT: usize = 3;
 const QUAD: usize = 4;
 const WITHIN: usize = 5;
 const CLOSED: usize = 6;
+const LINE: usize = 7;
 
 /// Which draw reads a sheet through `camera` on the radius `floor`: the
 /// texel a centre lands on at 100% and over, R1's tent under it — at its
@@ -147,16 +149,19 @@ impl Drawn {
         };
         let over = Some(wgpu::BlendState { color: over, alpha: over });
         let times = Some(wgpu::BlendState { color: times, alpha: times });
+        let (whole, strip) = (wgpu::PrimitiveTopology::TriangleList, wgpu::PrimitiveTopology::TriangleStrip);
         let draws = [
-            ("drawn_clear", None),
-            ("drawn_nearest", over),
-            ("drawn_between", over),
-            ("drawn_tent", over),
-            ("drawn_quad", over),
-            ("drawn_within", times),
-            ("drawn_closed", over),
+            (("cover", "drawn_clear"), whole, None),
+            (("cover", "drawn_nearest"), whole, over),
+            (("cover", "drawn_between"), whole, over),
+            (("cover", "drawn_tent"), whole, over),
+            (("cover", "drawn_quad"), whole, over),
+            (("cover", "drawn_within"), whole, times),
+            (("cover", "drawn_closed"), whole, over),
+            (("line_strip", "line_dashes"), strip, over),
         ];
-        let pipelines = draws.map(|(entry, blend)| render_pipeline(engine, &SOURCES, ("cover", entry), format, blend));
+        let pipelines = draws
+            .map(|(entries, topology, blend)| render_pipeline(engine, &SOURCES, entries, topology, format, blend));
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(first) = kept(&made) {
             return Some(first);
@@ -195,14 +200,35 @@ impl Drawn {
         let by = std::panic::Location::caller();
         engine.on_thread(|| {
             let mut encoding = Encoding::by(engine, by);
-            let drawn = self.draw_on(&mut encoding, engine, sheets, steps, target, rect);
+            let drawn = self.draw_on(&mut encoding, engine, sheets, steps, target, &rect.into());
             encoding.submit();
             drawn
         })
     }
 
-    /// [`Drawn::draw`] encoded on `encoding` after what it holds, on the
-    /// engine's thread.
+    /// The line over `part` of `target` ([`Part`]), where there is one, over
+    /// what `target` holds: the walk's show has it laid so, which lays none.
+    /// Submits the work and waits for none of it.
+    #[track_caller]
+    pub(crate) fn line_over(&self, engine: &Engine, target: &wgpu::Texture, part: &Part) -> Option<()> {
+        let Some(lines) = &part.over else { return Some(()) };
+        let by = std::panic::Location::caller();
+        engine.on_thread(|| {
+            may_be_drawn_on(target, &part.rects)?;
+            let onto = self.pipelines(engine, target.format())?;
+            let mut encoding = Encoding::by(engine, by);
+            let records = records(&mut encoding, &[], &[], Some((lines, target)))?;
+            let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+            let mut pass = begun(encoding.encoder(), &view, wgpu::LoadOp::Load);
+            lay_the_line(&mut pass, engine, &onto[LINE], &records, lines, &part.rects);
+            drop(pass);
+            encoding.submit();
+            Some(())
+        })
+    }
+
+    /// [`Drawn::draw`] over all of `part`, its line over it, encoded on
+    /// `encoding` after what it holds, on the engine's thread.
     pub(crate) fn draw_on(
         &self,
         encoding: &mut Encoding,
@@ -210,19 +236,13 @@ impl Drawn {
         sheets: &[&Sheet],
         steps: &[DrawStep],
         target: &wgpu::Texture,
-        rect: [u32; 4],
+        part: &Part,
     ) -> Option<()> {
-        let [left, top, right, bottom] = rect;
-        if left >= right || top >= bottom || right > target.width() || bottom > target.height() {
-            return fail(format!("{rect:?} is no rectangle of a {} × {} screen", target.width(), target.height()));
-        }
-        if !target.usage().contains(wgpu::TextureUsages::RENDER_ATTACHMENT) {
-            return fail(format!("a {:?} screen made to be no render target is not drawn on", target.format()));
-        }
+        may_be_drawn_on(target, &part.rects)?;
         let segments = segments(steps)?;
         let onto = self.pipelines(engine, target.format())?;
         let buffered = if segments.len() > 1 { Some(self.pipelines(engine, BUFFER)?) } else { None };
-        let records = records(encoding, sheets, steps)?;
+        let records = records(encoding, sheets, steps, part.over.as_ref().map(|lines| (lines, target)))?;
         // This show is the compose of the buffers it takes: what it did not
         // take of those kept is let go of as it ends (spares.rs) — after
         // its own are back, as they are let go of before it.
@@ -240,28 +260,24 @@ impl Drawn {
             .collect::<Vec<_>>();
         let sampler = self.sampler(engine);
         let encoder = encoding.encoder();
-        for segment in &segments {
+        for (nth, segment) in segments.iter().enumerate() {
             let pipelines = if segment.onto == 0 { &onto } else { buffered.as_ref()? };
             let load = if segment.cleared { wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT) } else { wgpu::LoadOp::Load };
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("screen drawn"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &views[segment.onto],
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
-                })],
-                ..Default::default()
-            });
+            let mut pass = begun(encoder, &views[segment.onto], load);
             for draw in &segment.draws {
                 // A buffer is the target's size, its pixels the target's: the
-                // rect is all any draw makes of either.
-                let on = match *draw {
-                    Draw::Clear => Some(rect),
-                    Draw::Step(at, _) => shows_on(sheets, &steps[at], rect),
-                };
-                let Some([left, top, right, bottom]) = on else { continue };
-                pass.set_scissor_rect(left, top, right - left, bottom - top);
+                // rects are all any draw makes of either.
+                let on: Vec<[u32; 4]> = part
+                    .rects
+                    .iter()
+                    .filter_map(|&rect| match *draw {
+                        Draw::Clear => Some(rect),
+                        Draw::Step(at, _) => shows_on(sheets, &steps[at], rect),
+                    })
+                    .collect();
+                if on.is_empty() {
+                    continue;
+                }
                 let (kind, group) = match *draw {
                     Draw::Clear => (CLEAR, None),
                     Draw::Step(at, closed) => {
@@ -279,10 +295,69 @@ impl Drawn {
                 if let Some(group) = &group {
                     pass.set_bind_group(0, group, &[]);
                 }
-                pass.draw(0..3, 0..1);
+                for [left, top, right, bottom] in on {
+                    pass.set_scissor_rect(left, top, right - left, bottom - top);
+                    pass.draw(0..3, 0..1);
+                }
+            }
+            // The last segment is the target's ([`segments`]): over all of it.
+            if let Some(lines) = part.over.as_ref().filter(|_| nth + 1 == segments.len()) {
+                lay_the_line(&mut pass, engine, &onto[LINE], &records, lines, &part.rects);
             }
         }
         Some(())
+    }
+}
+
+/// None, saying so, where one of `rects` is not in `target` or it was made to
+/// be no render target.
+fn may_be_drawn_on(target: &wgpu::Texture, rects: &[[u32; 4]]) -> Option<()> {
+    for rect @ &[left, top, right, bottom] in rects {
+        if left >= right || top >= bottom || right > target.width() || bottom > target.height() {
+            return fail(format!("{rect:?} is no rectangle of a {} × {} screen", target.width(), target.height()));
+        }
+    }
+    if !target.usage().contains(wgpu::TextureUsages::RENDER_ATTACHMENT) {
+        return fail(format!("a {:?} screen made to be no render target is not drawn on", target.format()));
+    }
+    Some(())
+}
+
+/// A pass onto `view`, beginning as `load` says.
+fn begun<'a>(
+    encoder: &'a mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+    load: wgpu::LoadOp<wgpu::Color>,
+) -> wgpu::RenderPass<'a> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("screen drawn"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+        })],
+        ..Default::default()
+    })
+}
+
+/// `lines` laid on each of `rects`, whose words `records` ends with.
+fn lay_the_line(
+    pass: &mut wgpu::RenderPass<'_>,
+    engine: &Engine,
+    pipeline: &wgpu::RenderPipeline,
+    records: &Records,
+    lines: &Lines,
+    rects: &[[u32; 4]],
+) {
+    let words = wgpu::BufferBinding { buffer: &records.buffer, offset: records.line, size: None };
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, &grouped(engine, pipeline, words, None, None), &[]);
+    for &[left, top, right, bottom] in rects {
+        pass.set_scissor_rect(left, top, right - left, bottom - top);
+        for strip in lines.strips() {
+            pass.draw(strip, 0..1);
+        }
     }
 }
 
@@ -421,9 +496,28 @@ fn made_buffer(engine: &Engine, width: u32, height: u32) -> wgpu::Texture {
     })
 }
 
-/// Every step's record in one buffer, each at an offset the device binds
-/// (drawn.wgsl's `plan`), and the stride between them.
-fn records(encoding: &mut Encoding, sheets: &[&Sheet], steps: &[DrawStep]) -> Option<(wgpu::Buffer, u64)> {
+/// Every step's record in one buffer (drawn.wgsl's `plan`), each a stride
+/// past the one before, at an offset the device binds — and, from `line` on,
+/// the words of the line over them.
+struct Records {
+    buffer: wgpu::Buffer,
+    stride: u64,
+    line: u64,
+}
+
+/// `steps`' records and the words of the lines `over` them, if any, on the
+/// target they are laid on.
+///
+/// ⛔ONE BUFFER FOR THE TWO: a pass reads what was put before it began, and
+/// the next words asked for are put in the one kept ([`Work::of_words`]).
+///
+/// [`Work::of_words`]: super::Work::of_words
+fn records(
+    encoding: &mut Encoding,
+    sheets: &[&Sheet],
+    steps: &[DrawStep],
+    over: Option<(&Lines, &wgpu::Texture)>,
+) -> Option<Records> {
     let engine = encoding.engine();
     let align = u64::from(engine.device().limits().min_storage_buffer_offset_alignment);
     let stride = RECORD_BYTES.next_multiple_of(align);
@@ -431,7 +525,11 @@ fn records(encoding: &mut Encoding, sheets: &[&Sheet], steps: &[DrawStep]) -> Op
     for (record, step) in words.chunks_exact_mut((stride / 4) as usize).zip(steps) {
         record[..RECORD_WORDS].copy_from_slice(&record_of(sheets, step)?);
     }
-    Some((engine.plans.of_words(encoding, &le_bytes(&words)), stride))
+    let line = words.len() as u64 * 4;
+    if let Some((lines, target)) = over {
+        words.extend(lines.words(target.width(), target.height()));
+    }
+    Some(Records { buffer: engine.plans.of_words(encoding, &le_bytes(&words)), stride, line })
 }
 
 /// A step's record (drawn.wgsl): a quadrilateral's or a cut's step and
@@ -499,16 +597,28 @@ fn radii(camera: Camera, floor: f64) -> [f64; 2] {
 fn bound(
     engine: &Engine,
     pipeline: &wgpu::RenderPipeline,
-    (records, stride): &(wgpu::Buffer, u64),
+    records: &Records,
     at: usize,
     texture: Option<&wgpu::TextureView>,
     sampler: Option<&wgpu::Sampler>,
 ) -> wgpu::BindGroup {
     let record = wgpu::BufferBinding {
-        buffer: records,
-        offset: at as u64 * stride,
+        buffer: &records.buffer,
+        offset: at as u64 * records.stride,
         size: std::num::NonZeroU64::new(RECORD_BYTES),
     };
+    grouped(engine, pipeline, record, texture, sampler)
+}
+
+/// The bindings `pipeline` takes: the words it reads, and the texture and
+/// sampler where it reads them.
+fn grouped(
+    engine: &Engine,
+    pipeline: &wgpu::RenderPipeline,
+    record: wgpu::BufferBinding<'_>,
+    texture: Option<&wgpu::TextureView>,
+    sampler: Option<&wgpu::Sampler>,
+) -> wgpu::BindGroup {
     let mut entries = vec![wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(record) }];
     if let Some(texture) = texture {
         entries.push(wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(texture) });

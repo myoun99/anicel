@@ -146,8 +146,9 @@ pub(crate) fn pipeline_with(
 }
 
 /// The render pipeline of `sources`, one after another: `vertex`'s
-/// positions and no vertex buffer, `fragment`'s colour written onto what a
-/// target of `format` holds by `blend` — over it where none. Compiled as the engine's
+/// positions, taken as `topology` says, and no vertex buffer, `fragment`'s
+/// colour written onto what a target of `format` holds by `blend` — over it
+/// where none. Compiled as the engine's
 /// kernels are ([`Kernel::pipeline`]): on the engine's thread while the
 /// caller waits, in the engine's turn at the compiler, counted where the
 /// caller is ([`built_here`]). Kept by its caller: there is one of each it
@@ -158,6 +159,7 @@ pub(crate) fn render_pipeline(
     engine: &Engine,
     sources: &[&str],
     (vertex, fragment): (&str, &str),
+    topology: wgpu::PrimitiveTopology,
     format: wgpu::TextureFormat,
     blend: Option<wgpu::BlendState>,
 ) -> wgpu::RenderPipeline {
@@ -179,7 +181,7 @@ pub(crate) fn render_pipeline(
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     buffers: &[],
                 },
-                primitive: wgpu::PrimitiveState::default(),
+                primitive: wgpu::PrimitiveState { topology, ..Default::default() },
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {

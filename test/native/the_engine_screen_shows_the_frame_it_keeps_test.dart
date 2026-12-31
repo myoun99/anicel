@@ -1531,7 +1531,7 @@ void main() {
                 inverse: const [1, 0, 0, 1, 0, 0],
                 sampling: GpuSampling.nearest,
               ),
-            ], rect: all);
+            ], rects: [all]);
           } finally {
             raw.free();
           }
