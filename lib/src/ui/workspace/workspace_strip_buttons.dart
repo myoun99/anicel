@@ -31,13 +31,12 @@ class _WorkspaceStripButtons {
     required String? emptySlot,
     required bool after,
     Axis axis = Axis.vertical,
-  }) => ListenableBuilder(
-    listenable: Listenable.merge([
-      _state._draggingTab,
-      _state._draggingGroup,
-    ]),
-    builder: (context, _) {
-      final slot = emptySlot == null ? null : _emptySlot(emptySlot);
+  }) => ValueListenableBuilder<PanelsInHand?>(
+    valueListenable: _state._inHand,
+    builder: (context, inHand, _) {
+      final slot = emptySlot == null || _taken(emptySlot, inHand) == null
+          ? null
+          : _emptySlot(emptySlot, inHand);
       if (groups.isEmpty && slot == null) {
         return const SizedBox.shrink();
       }
@@ -51,7 +50,7 @@ class _WorkspaceStripButtons {
             child: StripPillButtons(
               axis: axis,
               children: [
-                for (final railId in groups) _button(railId),
+                for (final railId in groups) _button(railId, inHand),
                 ?slot,
               ],
             ),
@@ -61,16 +60,29 @@ class _WorkspaceStripButtons {
     },
   );
 
-  Widget _button(String railId) {
-    final dragging = _state._draggingTab.value;
-    final carried = _state._draggingGroup.value;
+  /// What of [inHand] [groupId] would take: it, or null.
+  PanelsInHand? _taken(String groupId, PanelsInHand? inHand) =>
+      inHand != null && _state._docks._canDockAccept(groupId, inHand)
+      ? inHand
+      : null;
+
+  /// What is dropped on [groupId]'s button JOINS that group.
+  void _drop(String groupId, PanelsInHand data) =>
+      _state._place(data, groupId, _state._layout.tabsIn(groupId).length);
+
+  Widget _button(String railId, PanelsInHand? inHand) {
+    final layout = _state._layout;
+    final tabIds = layout.tabsIn(railId);
     return _RailGroupButton(
       railId: railId,
       open: _state._rail.dockShows(railId),
-      tabs: [
-        for (final tabId in _state._layout.tabsIn(railId))
-          _state._tabs.tabFor(tabId),
-      ],
+      tabs: [for (final tabId in tabIds) _state._tabs.tabFor(tabId)],
+      lifts: PanelsInHand(
+        tabIds: tabIds,
+        front: layout.activeTabIn(railId) ?? tabIds.first,
+        fromGroupId: railId,
+        wholeGroup: true,
+      ),
       // The COLOUR group's button is the swatch itself. The strip's swatch
       // was the one place the two colours you paint with were readable
       // without opening anything, and moving the picker to a rail would
@@ -78,76 +90,24 @@ class _WorkspaceStripButtons {
       // them, and tapping the back slot still swaps (⛔there is no swap
       // glyph: that would be the same verb twice).
       face: _state._rail._colorRailFace(railId),
-      dragging:
-          dragging != null && _state._docks._canDockAccept(railId, dragging)
-          ? dragging
-          : null,
-      carried: carried != null && _canJoinGroup(railId, carried)
-          ? carried
-          : null,
+      takes: _taken(railId, inHand),
       onPressed: () => _state._rail._pressStripGroup(railId),
-      onTabDropped: (data) => _state._rail._dropIntoRailGroup(railId, data),
-      onGroupDropped: (data) =>
-          _state._rail.carryGroupTo(fromId: data.groupId, toId: railId),
-      onLifted: (data) => _state._draggingGroup.value = data,
+      onDropped: (data) => _drop(railId, data),
+      onLifted: (data) => _state._inHand.value = data,
     );
   }
 
   /// The one empty slot on offer, and only while something it would take
   /// is in flight: a permanently visible "+" would be a button that does
   /// nothing until you happen to be dragging.
-  Widget? _emptySlot(String slotId) {
-    final dragging = _state._draggingTab.value;
-    final carried = _state._draggingGroup.value;
-    final takes =
-        (dragging != null && _state._docks._canDockAccept(slotId, dragging)) ||
-        (carried != null && _canTakeGroup(slotId, carried));
-    if (!takes) {
-      return null;
-    }
-    return _RailGroupButton(
-      railId: slotId,
-      open: false,
-      tabs: const [],
-      dragging: dragging,
-      carried: carried,
-      onPressed: null,
-      onTabDropped: (data) => _state._rail._dropIntoRailGroup(slotId, data),
-      onGroupDropped: (data) =>
-          _state._rail.carryGroupTo(fromId: data.groupId, toId: slotId),
-    );
-  }
-
-  /// Whether the button [carried] may stand in the empty [slotId]: what it
-  /// holds may stand there ([_WorkspaceDocks._placeHolds]) — on the top
-  /// strip a button per panel (I-147-Q2 a), so there must be a slot for
-  /// each that goes, and what cannot lie on the floor stays behind
-  /// ([_WorkspaceRail.floorPanelsOf]).
-  bool _canTakeGroup(String slotId, _StripGroupDragData carried) {
-    if (!_WorkspaceRail.isTopSlot(slotId)) {
-      return _state._docks._placeHolds(
-        slotId,
-        _state._layout.tabsIn(carried.groupId),
-      );
-    }
-    final going = _state._rail.floorPanelsOf(carried.groupId, slotId);
-    final free = _WorkspaceRail._topSlotIds().where(
-      (id) => _state._layout.tabsIn(id).isEmpty,
-    );
-    return going.isNotEmpty && free.length >= going.length;
-  }
-
-  /// Whether the button [carried] may JOIN the group of the rail button
-  /// [groupId] — as a panel dropped on it does (I-147-Q2 a: 「사이드 띠 버튼
-  /// 위에 놓으면 그 묶음에 들어간다 — 지금 탭을 버튼에 놓을 때와 같은 법」). A
-  /// top strip button joins nothing: it is one panel.
-  bool _canJoinGroup(String groupId, _StripGroupDragData carried) =>
-      carried.groupId != groupId &&
-      !_WorkspaceRail.isTopSlot(groupId) &&
-      _state._docks._placeHolds(
-        groupId,
-        _state._layout.tabsIn(carried.groupId),
-      );
+  Widget _emptySlot(String slotId, PanelsInHand? inHand) => _RailGroupButton(
+    railId: slotId,
+    open: false,
+    tabs: const [],
+    takes: inHand,
+    onPressed: null,
+    onDropped: (data) => _drop(slotId, data),
+  );
 
   /// The top strip's floor buttons (I-147), handed to the strip through the
   /// panels bridge ([WorkspacePanelsMenuController.floorGroups]).

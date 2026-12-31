@@ -42,9 +42,9 @@ class _Harness extends StatelessWidget {
     // stands in for the workspace's drop rail here.
     final tabIds = model.tabsIn(dockId);
     if (tabIds.isEmpty) {
-      return DragTarget<EditorPanelTabDragData>(
+      return DragTarget<PanelsInHand>(
         onAcceptWithDetails: (details) => model.moveTab(
-          tabId: details.data.tabId,
+          tabId: details.data.front,
           toDockId: dockId,
           insertIndex: 0,
         ),
@@ -66,10 +66,10 @@ class _Harness extends StatelessWidget {
       ],
       activeTabId: model.activeTabIn(dockId)!,
       onTabSelected: (tabId) => model.selectTab(dockId, tabId),
-      canAcceptTab: (data) =>
-          model.canMoveTab(tabId: data.tabId, toDockId: dockId),
-      onTabMoved: (data, insertIndex) => model.moveTab(
-        tabId: data.tabId,
+      canAccept: (data) =>
+          model.canMoveTab(tabId: data.front, toDockId: dockId),
+      onPanelsDropped: (data, insertIndex) => model.moveTab(
+        tabId: data.front,
         toDockId: dockId,
         insertIndex: insertIndex,
       ),
@@ -376,8 +376,8 @@ void main() {
                     ],
                     activeTabId: id,
                     onTabSelected: (_) {},
-                    canAcceptTab: (_) => false,
-                    onTabMoved: (_, _) => fail('taken'),
+                    canAccept: (_) => false,
+                    onPanelsDropped: (_, _) => fail('taken'),
                   ),
                 ),
             ],

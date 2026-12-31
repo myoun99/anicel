@@ -905,7 +905,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // cut, read beside the drawing. I-195's stopwatch shares it
     // (the-onion-group-holds-five-panels-Q3, 유저 2026-12-15: 「시트 버튼에
     // 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」): carried to the top
-    // strip, the sheets go and it stays ([_WorkspaceRail.floorPanelsOf]).
+    // strip, the sheets go and it stays ([_WorkspaceDocks._goingTo]).
     EditorWorkspace.railGroupId(right: true, slot: 2): DockGroup(
       tabs: [
         EditorWorkspace.timesheetTabId,
@@ -1035,17 +1035,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// listens to.
   final PanelFlashController _panelFlash = PanelFlashController();
 
-  /// The tab in flight (null = none) — docks reveal their drop zones for
-  /// an eligible tab only while this is set.
-  final ValueNotifier<EditorPanelTabDragData?> _draggingTab = ValueNotifier(
-    null,
-  );
-
-  /// The strip BUTTON in flight (null = none) — the
-  /// strips raise their empty slot for it only while this is set.
-  final ValueNotifier<_StripGroupDragData?> _draggingGroup = ValueNotifier(
-    null,
-  );
+  /// The tab, or the strip's button, in flight (null = none) — the docks
+  /// reveal their drop zones, and the strips raise their empty slot, for one
+  /// they would take only while this is set.
+  final ValueNotifier<PanelsInHand?> _inHand = ValueNotifier(null);
 
   /// The panel laid on the floor out of a top strip group — null while the
   /// floor holds its own two, the canvas and the main viewer, whichever is
@@ -2235,8 +2228,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     }
     _mainViewer.dispose();
     _subViewer.dispose();
-    _draggingTab.dispose();
-    _draggingGroup.dispose();
+    _inHand.dispose();
     _laidFloorTab.dispose();
     widget.layerNav?.unbind(this);
     widget.barCommands?.unbind(this);
@@ -2383,24 +2375,75 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     }
   }
 
-  /// A tab PLACED by hand — dropped on a strip, on an empty dock or on a
-  /// rail button: the one move all three drops make, and the one claim.
+  /// Panels PLACED by hand — a tab, or a strip's button with all it holds
+  /// (🗣️I-147: 「해당 버튼들 패널들 통째로 옮길수있도록」), dropped on a dock's
+  /// strip, on an empty dock, on a strip's button or its empty slot: the one
+  /// move every drop makes, and the one claim.
   ///
-  /// Brought back to where it stands it is placed nowhere: the hand let go
-  /// of it, and a group that was folded stays so (검증/메인PC 12-26, on the
-  /// tablet: a drag brought back opened it).
-  void _placeTab(EditorPanelTabDragData data, String dockId, int insertIndex) {
+  /// They land showing ([_WorkspaceRail.ensureRailOpen]) — out of sight it
+  /// would be a silent move — the front of them in front, or the first that
+  /// goes where that one stays behind ([_WorkspaceDocks._goingTo]).
+  ///
+  /// Brought back to where it stands a tab is placed nowhere: the hand let
+  /// go of it, and a group that was folded stays so (검증/메인PC 12-26, on
+  /// the tablet: a drag brought back opened it).
+  void _place(PanelsInHand data, String dockId, int insertIndex) {
+    final going = _docks._goingTo(dockId, data.tabIds);
+    if (going.isEmpty) {
+      return;
+    }
+    final front = going.contains(data.front) ? data.front : going.first;
     var moved = false;
     _mutatingLayout(() {
-      moved = _layout.moveTab(
-        tabId: data.tabId,
+      moved = _move(data, going, front, dockId, insertIndex);
+      if (data.wholeGroup) {
+        _rebuild(() => _openRails.remove(data.fromGroupId));
+      }
+    });
+    final landed = _layout.locateTab(front)?.dockId ?? dockId;
+    _rail.ensureRailOpen(landed);
+    if (moved) {
+      _landed(front, landed);
+    }
+    _layoutPersistence.scheduleLayoutSave();
+  }
+
+  /// [going] of [data] into [dockId], from [insertIndex] on.
+  ///
+  /// A strip's button into a strip's empty slot is that button in another
+  /// place, its size with it ([EditorPanelLayoutModel.moveGroup]) — but
+  /// 🗣️I-147-Q2 a (유저 2026-10-30): 「상단 띠에서는 패널마다 버튼 하나」, so
+  /// a group of several stands on the top strip as a button per panel.
+  bool _move(
+    PanelsInHand data,
+    List<String> going,
+    String front,
+    String dockId,
+    int insertIndex,
+  ) {
+    final topSlot = _WorkspaceRail.isTopSlot(dockId);
+    final button =
+        data.wholeGroup &&
+        _layout.tabsIn(dockId).isEmpty &&
+        (topSlot || _WorkspaceRail.isRailGroup(dockId));
+    if (!button) {
+      return _layout.moveTabs(
+        tabIds: going,
+        front: front,
         toDockId: dockId,
         insertIndex: insertIndex,
       );
-    });
-    if (moved) {
-      _landed(data.tabId, dockId);
     }
+    if (topSlot && data.tabIds.length > 1) {
+      for (final tabId in going) {
+        if (_docks._emptyTopSlot() case final slot?) {
+          _layout.moveTab(tabId: tabId, toDockId: slot, insertIndex: 0);
+        }
+      }
+    } else {
+      _layout.moveGroup(fromDockId: data.fromGroupId, toDockId: dockId);
+    }
+    return true;
   }
 
   /// One rail's COLUMN: every group the user has open on that side,
@@ -4162,11 +4205,10 @@ class _RailGroupButton extends StatelessWidget {
     required this.railId,
     required this.open,
     required this.tabs,
-    required this.dragging,
+    required this.takes,
     required this.onPressed,
-    required this.onTabDropped,
-    this.carried,
-    this.onGroupDropped,
+    required this.onDropped,
+    this.lifts,
     this.onLifted,
     this.face,
   });
@@ -4175,12 +4217,13 @@ class _RailGroupButton extends StatelessWidget {
   final bool open;
   final List<EditorPanelTab> tabs;
 
-  /// The panel in flight that this button would take — null when none is,
-  /// or when the one that is may not stand here.
-  final EditorPanelTabDragData? dragging;
+  /// What is in flight that this button would take — null when nothing is,
+  /// or when what is may not stand here.
+  final PanelsInHand? takes;
 
-  /// The strip button in flight, for the empty slot that would take it.
-  final _StripGroupDragData? carried;
+  /// What the button carries, lifted — null for the empty slot, which holds
+  /// nothing.
+  final PanelsInHand? lifts;
 
   /// Drawn INSTEAD of the glyph, for a group whose state is what the button
   /// should be saying — the colour pair.
@@ -4188,13 +4231,10 @@ class _RailGroupButton extends StatelessWidget {
 
   /// Null for the empty slot, which is a target and not a switch.
   final VoidCallback? onPressed;
-  final ValueChanged<EditorPanelTabDragData> onTabDropped;
-
-  /// Where a carried button lands — the empty slot's alone.
-  final ValueChanged<_StripGroupDragData>? onGroupDropped;
+  final ValueChanged<PanelsInHand> onDropped;
 
   /// Told what this button carries as it is lifted, null as it lands.
-  final ValueChanged<_StripGroupDragData?>? onLifted;
+  final ValueChanged<PanelsInHand?>? onLifted;
 
   @override
   Widget build(BuildContext context) {
@@ -4202,12 +4242,15 @@ class _RailGroupButton extends StatelessWidget {
     final tooltip = tabs.isEmpty
         ? AppText.strings.panelNewGroup
         : [for (final tab in tabs) tab.label].join(' · ');
-    Widget lifted(Widget face) => LiftingButton<_StripGroupDragData>(
-      data: _StripGroupDragData(railId),
-      chip: [for (final tab in tabs) (icon: tab.icon, label: tab.label)],
-      onLifted: onLifted,
-      child: face,
-    );
+    final carried = lifts;
+    Widget lifted(Widget face) => carried == null
+        ? face
+        : LiftingButton<PanelsInHand>(
+            data: carried,
+            chip: [for (final tab in tabs) (icon: tab.icon, label: tab.label)],
+            onLifted: onLifted,
+            child: face,
+          );
     final shown = face;
     final button = shown == null
         ? RailButton(
@@ -4218,7 +4261,7 @@ class _RailGroupButton extends StatelessWidget {
                 : tabs.first.icon,
             selected: open,
             onPressed: onPressed,
-            lift: tabs.isEmpty ? null : lifted,
+            lift: carried == null ? null : lifted,
           )
         // 🚨ON A TICK LAYER (card the-left-tool-strip-rebakes-on-every-hover,
         // 2026-11-22): what this button shows is a value a hand moves
@@ -4243,37 +4286,23 @@ class _RailGroupButton extends StatelessWidget {
                     // the pair in the middle of it.
                     child: SizedBox.square(
                       dimension: ToolsPanel.buttonExtent,
-                      child: tabs.isEmpty
-                          ? Center(child: shown)
-                          : lifted(Center(child: shown)),
+                      child: lifted(Center(child: shown)),
                     ),
                   ),
                 ),
               ),
             ),
           );
-    final takesPanel = dragging == null
+    return takes == null
         ? button
-        : DragTarget<EditorPanelTabDragData>(
-            onAcceptWithDetails: (details) => onTabDropped(details.data),
+        : DragTarget<PanelsInHand>(
+            onAcceptWithDetails: (details) => onDropped(details.data),
             builder: (context, candidate, rejected) => _offered(
               colorScheme,
               hovered: candidate.isNotEmpty,
               child: button,
             ),
           );
-    final landing = onGroupDropped;
-    if (carried == null || landing == null) {
-      return takesPanel;
-    }
-    return DragTarget<_StripGroupDragData>(
-      onAcceptWithDetails: (details) => landing(details.data),
-      builder: (context, candidate, rejected) => _offered(
-        colorScheme,
-        hovered: candidate.isNotEmpty,
-        child: takesPanel,
-      ),
-    );
   }
 
   /// [child] outlined as a place something in flight may land.
@@ -4298,14 +4327,6 @@ class _RailGroupButton extends StatelessWidget {
     // the outline ([LiveSheet.inPlace]).
     child: LiveSheet.inPlace(child: child),
   );
-}
-
-/// A strip BUTTON in flight, with every panel it holds (I-147).
-class _StripGroupDragData {
-  const _StripGroupDragData(this.groupId);
-
-  /// The slot the button stood in as it was lifted.
-  final String groupId;
 }
 
 /// The workspace's resolved geometry for one layout pass — what the rail

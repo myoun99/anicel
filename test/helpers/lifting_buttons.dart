@@ -9,8 +9,9 @@ import 'package:anicel/src/ui/widgets/lifting_button.dart';
 /// wear keys of their own.
 Finder panelTabToLift(String tabId) => find.byWidgetPredicate(
   (widget) =>
-      widget is LiftingButton<EditorPanelTabDragData> &&
-      widget.data.tabId == tabId,
+      widget is LiftingButton<PanelsInHand> &&
+      !widget.data.wholeGroup &&
+      widget.data.front == tabId,
 );
 
 /// Whatever in [button] is dragged out of itself to move it.

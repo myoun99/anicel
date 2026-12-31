@@ -117,86 +117,6 @@ class _WorkspaceRail {
     }
   }
 
-  /// A strip button carried to [toId] — an empty slot of any
-  /// strip, or a rail's button — with every panel it holds (🗣️I-147:
-  /// 「해당 버튼들 패널들 통째로 옮길수있도록」), as a panel dropped there
-  /// goes ([_dropIntoRailGroup]: one verb for the slot and the button).
-  ///
-  /// It lands showing, as a placed panel does ([ensureRailOpen]): open
-  /// beside the drawing, or on the top strip its front panel laid.
-  void carryGroupTo({required String fromId, required String toId}) {
-    final going = isTopSlot(toId)
-        ? floorPanelsOf(fromId, toId)
-        : _state._layout.tabsIn(fromId);
-    final front = _state._layout.activeTabIn(fromId);
-    if (front == null || going.isEmpty) {
-      return;
-    }
-    // The front, if it goes; a panel that stays behind does not land.
-    final landing = going.contains(front) ? front : going.first;
-    _state._mutatingLayout(() {
-      _placeCarried(fromId: fromId, toId: toId, front: landing);
-      _state._rebuild(() => _state._openRails.remove(fromId));
-    });
-    _landShowing(landing);
-  }
-
-  /// 🗣️I-147-Q2 a (유저 2026-10-30): onto a rail's button what it holds
-  /// JOINS that group, its front panel in front; 「상단 띠에서는 패널마다
-  /// 버튼 하나」 — into the top strip a group of several stands as a button
-  /// per panel, in the strip's empty slots; anywhere else it moves whole,
-  /// its size with it ([EditorPanelLayoutModel.moveGroup]).
-  void _placeCarried({
-    required String fromId,
-    required String toId,
-    required String front,
-  }) {
-    final layout = _state._layout;
-    final tabs = layout.tabsIn(fromId);
-    if (layout.tabsIn(toId).isNotEmpty) {
-      // ⚠️[setToolRailOnRight] appends a group the same way — two, so not
-      // one body yet (CLAUDE.md, the rule of three): the third merges them.
-      for (final tabId in tabs) {
-        layout.moveTab(
-          tabId: tabId,
-          toDockId: toId,
-          insertIndex: layout.tabsIn(toId).length,
-        );
-      }
-      layout.selectTab(toId, front);
-    } else if (isTopSlot(toId) && tabs.length > 1) {
-      for (final tabId in floorPanelsOf(fromId, toId)) {
-        if (_state._docks._emptyTopSlot() case final slot?) {
-          layout.moveTab(tabId: tabId, toDockId: slot, insertIndex: 0);
-        }
-      }
-    } else {
-      layout.moveGroup(fromDockId: fromId, toDockId: toId);
-    }
-  }
-
-  /// What of [groupId]'s panels goes up when it is carried to the top
-  /// strip's [slotId]: those that may lie on the floor
-  /// ([_WorkspaceDocks._placeHolds]); the rest stay on its side button.
-  ///
-  /// 🗣️the-onion-group-holds-five-panels-Q3 (유저 2026-12-15): 「시트 버튼에
-  /// 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」 — the stopwatch shares
-  /// the sheets' button, and stays there when the sheets go up.
-  List<String> floorPanelsOf(String groupId, String slotId) => [
-    for (final tabId in _state._layout.tabsIn(groupId))
-      if (_state._docks._placeHolds(slotId, [tabId])) tabId,
-  ];
-
-  /// [tabId], carried with its button, showing where it landed.
-  void _landShowing(String tabId) {
-    final at = _state._layout.locateTab(tabId);
-    if (at != null) {
-      ensureRailOpen(at.dockId);
-      _state._landed(tabId, at.dockId);
-    }
-    _state._layoutPersistence.scheduleLayoutSave();
-  }
-
   void _toggleRailGroup(String railId) {
     final opening = !_state._openRails.contains(railId);
     _state._mutatingLayout(
@@ -535,13 +455,12 @@ class _WorkspaceRail {
       return; // Already on the requested edge.
     }
     _state._mutatingLayout(() {
-      for (final tabId in tabs) {
-        _state._layout.moveTab(
-          tabId: tabId,
-          toDockId: to,
-          insertIndex: _state._layout.tabsIn(to).length,
-        );
-      }
+      _state._layout.moveTabs(
+        tabIds: tabs,
+        front: tabs.last,
+        toDockId: to,
+        insertIndex: _state._layout.tabsIn(to).length,
+      );
     });
   }
 
@@ -855,14 +774,6 @@ class _WorkspaceRail {
         ),
       ),
     );
-  }
-
-  /// A panel dropped on a strip button JOINS that group and shows it —
-  /// dropping something out of sight would be a silent move. A top strip
-  /// button's group shows by lying on the floor ([ensureRailOpen]).
-  void _dropIntoRailGroup(String railId, EditorPanelTabDragData data) {
-    _state._placeTab(data, railId, _state._layout.tabsIn(railId).length);
-    ensureRailOpen(railId);
   }
 
   /// One rail group's height: what it was left at, floored by what its
