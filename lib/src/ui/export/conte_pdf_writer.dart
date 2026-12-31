@@ -2,7 +2,6 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:gpu_engine/gpu_engine.dart' show GpuExport, GpuShown;
 import 'package:pdf/pdf.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
@@ -17,6 +16,7 @@ import '../../models/sheet_marks.dart';
 import '../../services/font_file_reader.dart' show standaloneFontFace;
 import '../../services/layer_pose_matrix.dart'
     show picturePlacement, placementMatrix;
+import '../../services/pdf/pdf_pressed_image.dart';
 import '../../services/pdf/pdf_whole_font.dart';
 import '../conte/conte_fonts.dart';
 import '../conte/conte_page_painter.dart' show conteWrappedLines;
@@ -31,7 +31,6 @@ import '../text/canvas_letter_faces.dart';
 import '../text/imported_fonts.dart' show LetterFaceFile;
 import '../text/printed_letter_faces.dart';
 import '../theme/app_theme.dart' show AppTypography;
-import 'still_frame_bytes.dart' show rgbOverGroundOf, straightOf;
 
 /// The conte sheet as ONE vector PDF.
 ///
@@ -159,66 +158,6 @@ class ContePdfFonts {
 /// file twice for a family with one face — and whether it rides whole.
 typedef ContePdfFace = ({ByteData regular, ByteData bold, bool whole});
 
-/// A picture for the PDF as its file keeps it ([PdfImage]): four bytes a
-/// pixel, its colour straight (premultiplied bytes would darken translucent
-/// edges), the fourth made the image's alpha mask — or, where none of it
-/// lets the page through ([alpha] false), three, and no mask.
-class ContePdfPicture {
-  const ContePdfPicture({
-    required this.pixels,
-    required this.width,
-    required this.height,
-    this.alpha = true,
-  });
-
-  final Uint8List pixels;
-  final int width;
-  final int height;
-  final bool alpha;
-
-  /// [frame] — made on the engine — read back once as the file keeps it:
-  /// three bytes a pixel where every pixel is opaque ([GpuExport.opaque]),
-  /// laid over a ground none of it shows ([rgbOverGroundOf]), and straight
-  /// ([straightOf]) where one is not.
-  ///
-  /// ↩️It was read back as a picture and read again from that
-  /// ([fromImage]), and every cell — on its opaque ground — carried an
-  /// alpha mask of its own, until card conte-pdf-panels-read-back-twice.
-  static Future<ContePdfPicture> ofFrame(GpuShown frame) async {
-    final (width, height) = (frame.width, frame.height);
-    if (await frame.export.opaque(frame, width, height)) {
-      return ContePdfPicture(
-        pixels: await rgbOverGroundOf(frame, 0xFF000000),
-        width: width,
-        height: height,
-        alpha: false,
-      );
-    }
-    return ContePdfPicture(
-      pixels: await straightOf(frame),
-      width: width,
-      height: height,
-    );
-  }
-
-  static Future<ContePdfPicture?> fromImage(ui.Image? image) async {
-    if (image == null) {
-      return null;
-    }
-    final data = await image.toByteData(
-      format: ui.ImageByteFormat.rawStraightRgba,
-    );
-    if (data == null) {
-      return null;
-    }
-    return ContePdfPicture(
-      pixels: data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      width: image.width,
-      height: image.height,
-    );
-  }
-}
-
 /// Writes [pages] as one PDF document.
 ///
 /// [pictures] maps a picture's key ([SheetPicture.key]) to the
@@ -235,21 +174,15 @@ Future<Uint8List> writeContePdf({
   required ConteSheetSource source,
   required List<ContePageLayout> pages,
   required ContePdfFonts fonts,
-  Map<SheetPictureKey, ContePdfPicture> pictures = const {},
-  Map<String, ContePdfPicture> images = const {},
-  Map<BrushFrameKey, ContePdfPicture> inkPictures = const {},
+  Map<SheetPictureKey, PressedPicture> pictures = const {},
+  Map<String, PressedPicture> images = const {},
+  Map<BrushFrameKey, PressedPicture> inkPictures = const {},
   Map<BrushFrameKey, List<CelPhoto>> inkPhotos = const {},
   List<SheetPictureOverInk> Function(ContePageLayout page)? picturesOverInkOf,
   required ConteWords words,
 }) async {
   final document = PdfDocument();
-  PdfImage embed(ContePdfPicture picture) => PdfImage(
-    document,
-    image: picture.pixels,
-    width: picture.width,
-    height: picture.height,
-    alpha: picture.alpha,
-  );
+  PdfImage embed(PressedPicture picture) => PdfPressedImage(document, picture);
   // One font a file: a family with one face sets its bold in its regular.
   final made = Map<ByteData, PdfFont>.identity();
   PdfFont fontOf(ByteData bytes, {required bool whole}) => made[bytes] ??=

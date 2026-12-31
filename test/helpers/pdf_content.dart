@@ -3,6 +3,10 @@ import 'dart:io' show ZLibDecoder;
 import 'dart:typed_data';
 import 'dart:ui' show Offset, Rect;
 
+import 'package:anicel/src/services/media/png_writing.dart';
+import 'package:anicel/src/services/pdf/pdf_pressed_image.dart';
+import 'package:image/image.dart' as image;
+
 /// What a PDF's pages draw, read back out of the file — the writer's own
 /// operators, in PDF points (y up).
 ///
@@ -57,10 +61,77 @@ int pdfMaskedImageCount(Uint8List pdf) => _imageDictionaries(
   pdf,
 ).where((dictionary) => dictionary.contains('/SMask')).length;
 
+/// [picture]'s pixels as a reader of another maker's reads its rows: three
+/// bytes a pixel, and its alpha one — null where it keeps none.
+({List<int> colour, List<int>? alpha}) pressedPixels(PressedPicture picture) {
+  List<int> read(Uint8List rows, int colourType) => image
+      .decodePng(
+        encodeStillPng(
+          width: picture.width,
+          height: picture.height,
+          colourType: colourType,
+          imageData: rows,
+        ),
+      )!
+      .getBytes();
+  final alpha = picture.alpha;
+  return (
+    colour: read(picture.colour, pngRgb),
+    // A PNG of one channel: its grey.
+    alpha: alpha == null ? null : read(alpha, 0),
+  );
+}
+
+/// The first picture the file embeds, read by what its dictionary says of
+/// its rows — and its mask, where it names one.
+PressedPicture pdfPictureIn(Uint8List pdf) {
+  final text = latin1.decode(pdf);
+  int number(String dictionary, String key) =>
+      int.parse(RegExp('/$key\\s+(\\d+)').firstMatch(dictionary)![1]!);
+  Uint8List rowsOf(String dictionary, {required int channels}) {
+    final width = number(dictionary, 'Width');
+    if (!dictionary.contains('/FlateDecode') ||
+        number(dictionary, 'Predictor') != 15 ||
+        number(dictionary, 'Colors') != channels ||
+        number(dictionary, 'Columns') != width ||
+        number(dictionary, 'BitsPerComponent') != 8) {
+      throw StateError('not rows of $channels channels: $dictionary');
+    }
+    final from = text.indexOf('stream\n', text.indexOf(dictionary)) + 7;
+    return Uint8List.sublistView(
+      pdf,
+      from,
+      from + number(dictionary, 'Length'),
+    );
+  }
+
+  final colour = _imageDictionaries(
+    pdf,
+  ).firstWhere((dictionary) => dictionary.contains('/DeviceRGB'));
+  final masked = RegExp(r'/SMask\s+(\d+) 0 R').firstMatch(colour)?[1];
+  final mask = masked == null
+      ? null
+      : _imageDictionaries(
+          text.substring(text.indexOf('\n$masked 0 obj')).codeUnitsAsBytes,
+        ).first;
+  return PressedPicture(
+    width: number(colour, 'Width'),
+    height: number(colour, 'Height'),
+    colour: rowsOf(colour, channels: 3),
+    alpha: mask == null ? null : rowsOf(mask, channels: 1),
+  );
+}
+
+extension on String {
+  Uint8List get codeUnitsAsBytes => Uint8List.fromList(codeUnits);
+}
+
 /// Every image dictionary the file holds, in its own text or inside a
 /// compressed object stream.
 Iterable<String> _imageDictionaries(Uint8List pdf) sync* {
-  final image = RegExp(r'<<[^<>]*/Subtype\s*/Image\b[^<>]*>>');
+  // One dictionary may lie in it: how its rows are filtered.
+  const within = '(?:[^<>]|<<[^<>]*>>)*';
+  final image = RegExp('<<$within/Subtype\\s*/Image\\b$within>>');
   for (final text in [latin1.decode(pdf), ..._streamContents(pdf)]) {
     for (final match in image.allMatches(text)) {
       yield match[0]!;

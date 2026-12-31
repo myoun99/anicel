@@ -12,6 +12,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/media_reference.dart';
 import 'package:anicel/src/models/transform_pose.dart';
+import 'package:anicel/src/services/pdf/pdf_pressed_image.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
 import 'package:anicel/src/ui/export/conte_pdf_writer.dart';
 import '../../helpers/pdf_content.dart';
@@ -66,16 +67,16 @@ void main() {
     return Offset(paper.dx, m.pageHeight - paper.dy);
   }
 
-  ContePdfPicture blank(int width, int height) => ContePdfPicture(
-    pixels: Uint8List(width * height * 4),
-    width: width,
-    height: height,
+  PressedPicture blank(int width, int height) => PressedPicture.ofStraight(
+    Uint8List(width * height * 4),
+    width,
+    height,
   );
 
   Future<Uint8List?> written(
     WidgetTester tester, {
     required List<CelPhoto> photos,
-    ContePdfPicture? raster,
+    PressedPicture? raster,
   }) => tester.runAsync(
     () async => writeContePdf(
       source: source,

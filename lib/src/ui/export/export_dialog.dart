@@ -51,6 +51,7 @@ import '../../models/layer_id.dart';
 import '../../models/project.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import '../../models/app_language.dart';
+import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_photo.dart';
 import '../../models/conte/conte_ink_windows.dart';
@@ -76,6 +77,7 @@ import '../widgets/overflow_scrollers.dart';
 import '../widgets/preview_beside_or_above.dart';
 import '../widgets/quiet_line.dart';
 import 'export_envelope_render.dart';
+import 'conte_pdf_pictures.dart';
 import 'conte_pdf_writer.dart';
 import 'ae_script_plan.dart';
 import 'export_audio_mix.dart';
@@ -1539,7 +1541,6 @@ class ExportDialogState extends State<ExportDialog> {
     Iterable<BrushFrameKey> keys, {
     Set<SheetPaintLayer>? layers,
   }) async {
-    final caches = _session.renderCaches;
     final ink = (
       rasters: <BrushFrameKey, ui.Image>{},
       photos: <BrushFrameKey, List<CelPhoto>>{},
@@ -1547,29 +1548,46 @@ class ExportDialogState extends State<ExportDialog> {
     if (!drawsSheetLayer(layers, SheetPaintLayer.ink)) {
       return ink;
     }
-    final read = <BrushFrameKey>{..._goingWithout};
     try {
-      for (final key in keys) {
-        if (!read.add(key)) {
-          continue;
-        }
-        final surface = caches
-            .sheetInkStoreFor(key)
-            ?.bakedSurfaceOrNone(key, read: CelRead.look);
-        if (surface == null) {
-          continue;
-        }
-        _sheetPartsMade += 1;
-        ink.rasters[key] = await sheetInkPictureOf(surface);
-        if (surface.photos.isNotEmpty) {
-          ink.photos[key] = surface.photos;
-        }
-      }
+      await _forEachSheetInk(
+        keys,
+        take: (key, surface) async {
+          ink.rasters[key] = await sheetInkPictureOf(surface);
+          if (surface.photos.isNotEmpty) {
+            ink.photos[key] = surface.photos;
+          }
+        },
+      );
     } on Object {
       _disposeSheetInk(ink);
       rethrow;
     }
     return ink;
+  }
+
+  /// Hands [take] the ink of each of [keys] that has some, once, but for
+  /// what the run goes without ([_goingWithout]) and what the caller already
+  /// holds ([have]).
+  Future<void> _forEachSheetInk(
+    Iterable<BrushFrameKey> keys, {
+    required Future<void> Function(BrushFrameKey key, BitmapSurface surface)
+    take,
+    bool Function(BrushFrameKey key)? have,
+  }) async {
+    final caches = _session.renderCaches;
+    final read = <BrushFrameKey>{..._goingWithout};
+    for (final key in keys) {
+      if (!read.add(key) || (have?.call(key) ?? false)) {
+        continue;
+      }
+      final surface = caches
+          .sheetInkStoreFor(key)
+          ?.bakedSurfaceOrNone(key, read: CelRead.look);
+      if (surface != null) {
+        _sheetPartsMade += 1;
+        await take(key, surface);
+      }
+    }
   }
 
   /// The media images ONE render prints — the logos, the photos' files —
@@ -1675,10 +1693,12 @@ class ExportDialogState extends State<ExportDialog> {
   Future<_SheetInkRun> _renderConteInk(
     List<ContePageLayout> pages, {
     Set<SheetPaintLayer>? layers,
-  }) => _renderSheetInk([
+  }) => _renderSheetInk(_conteInkKeys(pages), layers: layers);
+
+  static List<BrushFrameKey> _conteInkKeys(List<ContePageLayout> pages) => [
     for (final page in pages)
       for (final ink in conteInkMarks(page, page.metrics)) ink.key,
-  ], layers: layers);
+  ];
 
   Cut? _conteCutById(String cutId) =>
       cutPositionOnCurrentTimeline(_project, CutId(cutId))?.cut;
@@ -1690,11 +1710,18 @@ class ExportDialogState extends State<ExportDialog> {
   /// caller already holds, and [take] receives each as the engine keeps it
   /// ([PanelPictures.frame]) and frees it: each export reads it back as it
   /// takes it, once — a page as a picture to draw, the PDF as its file
-  /// keeps it ([ContePdfPicture.ofFrame]).
+  /// keeps it ([ContePdfPictures.takeCell]).
+  ///
+  /// 🚨A PAGE BEGUN IS DRAWN WHOLE, the run told to stop or not: it is written
+  /// where it is a file of its own, and a preview's is no run's at all. Only
+  /// the PDF, which writes nothing once it is stopped, holds the rest for
+  /// made ([have]). ↩️The walk itself stopped: a page of a run cancelled
+  /// while it was drawn went out with its other cells blank, and the preview
+  /// drew no picture till the next run began.
   ///
   /// ⛔ONE WALK FOR BOTH CONTE EXPORTS. The sheets and the PDF each wrote
-  /// out the page/cell nesting, the (cut, frame) dedupe key, the cancel
-  /// check and the missing-cut skip; the picture a cell names is one
+  /// out the page/cell nesting, the (cut, frame) dedupe key and the
+  /// missing-cut skip; the picture a cell names is one
   /// question, and asking it twice is how one exporter starts framing a
   /// different picture than the other.
   Future<void> _forEachContePicture(
@@ -1715,7 +1742,7 @@ class ExportDialogState extends State<ExportDialog> {
       for (final cell in page.cells) {
         final picture = contePictureOf(cell, page.metrics);
         final key = picture.key;
-        if (have(key) || _cancelRequested) {
+        if (have(key)) {
           continue;
         }
         final cut = _conteCutById(cell.cutId);
@@ -3401,11 +3428,12 @@ class ExportDialogState extends State<ExportDialog> {
       }
     }
     // Vector PDF: one document, the layout's own points as page geometry.
-    // Each cell is made on the engine, read back once as the file keeps it
-    // and FREED before the next is made — only the raw copies (the
-    // document's own material) live to the end.
+    // Each picture of it is pressed as it is read, and let go of before the
+    // next is made — only the pressed ones (the document's own material)
+    // live to the end ([ContePdfPictures]).
     _reportProgress(0, pages.length + 1);
-    final pdfPictures = <SheetPictureKey, ContePdfPicture>{};
+    final pictures = ContePdfPictures();
+    bool made(Object key) => _cancelRequested || pictures.has(key);
     // Asked past each picture that would not read, as every file of a run
     // is ([_pastUnread]): made again from the cell it stopped at, those
     // taken kept.
@@ -3413,42 +3441,34 @@ class ExportDialogState extends State<ExportDialog> {
       () => _forEachContePicture(
         pages,
         width: cameraSize.width,
-        have: pdfPictures.containsKey,
+        have: made,
         take: (key, frame) async {
           try {
-            pdfPictures[key] = await ContePdfPicture.ofFrame(frame);
+            await pictures.takeCell(key, frame);
           } finally {
             frame.free();
           }
         },
       ),
     );
+    // The sheet ink (R5), a window at a time.
+    await _pastUnread(
+      () => _forEachSheetInk(
+        _conteInkKeys(pages),
+        have: made,
+        take: pictures.takeInk,
+      ),
+    );
     if (_cancelRequested) {
       return AppText.strings.exCancelled;
     }
-    // The sheet ink (R5): compose per window, convert to raw bytes, free
-    // the ui.Images — the same lifecycle the cell pictures follow.
-    final ink = await _pastUnread(() => _renderConteInk(pages));
-    final inkPictures = <BrushFrameKey, ContePdfPicture>{};
-    try {
-      for (final entry in ink.rasters.entries) {
-        final picture = await ContePdfPicture.fromImage(entry.value);
-        if (picture != null) {
-          inkPictures[entry.key] = picture;
-        }
-      }
-    } finally {
-      _disposeSheetInk(ink);
-    }
     // The media images the pages print (the logo, the cover's picture) and
     // the files the ink's photos are drawn from (I-97), by asset path —
-    // WHOLE: the PDF is looked at closer than the page it prints. One raw
-    // copy each for the file, the same lifecycle again.
-    final pdfImages = <String, ContePdfPicture>{};
+    // WHOLE: the PDF is looked at closer than the page it prints.
     final hold = _session.projectFile.holdMediaBytes;
     for (final path in {
       ...contePageImagePaths(pages, source, words),
-      for (final photos in ink.photos.values)
+      for (final photos in pictures.inkPhotos.values)
         for (final photo in photos) photo.reference.assetPath,
     }) {
       final image = await readSheetImage(hold, path, null);
@@ -3456,14 +3476,12 @@ class ExportDialogState extends State<ExportDialog> {
         continue;
       }
       try {
-        final picture = await ContePdfPicture.fromImage(image);
-        if (picture != null) {
-          pdfImages[path] = picture;
-        }
+        await pictures.takeImage(path, image);
       } finally {
         image.dispose();
       }
     }
+    await pictures.allIn();
     final family = source.fontFamily;
     final fonts = await ContePdfFonts.load(
       family: family,
@@ -3474,10 +3492,10 @@ class ExportDialogState extends State<ExportDialog> {
       source: source,
       pages: pages,
       fonts: fonts,
-      pictures: pdfPictures,
-      images: pdfImages,
-      inkPictures: inkPictures,
-      inkPhotos: ink.photos,
+      pictures: pictures.cells,
+      images: pictures.images,
+      inkPictures: pictures.ink,
+      inkPhotos: pictures.inkPhotos,
       picturesOverInkOf: (page) => contePicturesOverInkIn(_session, page),
       words: words,
     );
@@ -4363,6 +4381,7 @@ class ExportDialogState extends State<ExportDialog> {
   void cancelExport() {
     _cancelRequested = true;
   }
+
 
   // --- presets --------------------------------------------------------------
 

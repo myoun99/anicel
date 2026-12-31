@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import '../../models/bitmap_surface.dart';
@@ -9,8 +10,15 @@ import '../../services/straight_rgba_image.dart'
 import '../canvas/chained_picture.dart' show chainedPictureOf;
 
 /// [surface]'s ink over its canvas as an export's sheet shows it — with the
-/// texts it carries laid over it ([celSurfaceWithTextsLaid]) — its straight
-/// pixels premultiplied on a worker and uploaded
+/// texts it carries laid over it ([celSurfaceWithTextsLaid]) — straight, red
+/// first, row after row with nothing between: what a file that keeps its
+/// pixels takes.
+Uint8List sheetInkPixelsOf(BitmapSurface surface) => bitmapSurfaceRegionPixels(
+  celSurfaceWithTextsLaid(surface),
+  surface.canvasSize.canvasRegion,
+);
+
+/// [sheetInkPixelsOf] premultiplied on a worker and uploaded
 /// ([decodeStraightRgbaImageOnAWorker]), as the picture a sheet lays
 /// reduced (`paintSheetInkWindow`) and so with its chain
 /// ([chainedPictureOf]). The caller's to dispose.
@@ -21,10 +29,7 @@ import '../canvas/chained_picture.dart' show chainedPictureOf;
 Future<ui.Image> sheetInkPictureOf(BitmapSurface surface) async {
   final canvas = surface.canvasSize;
   final uploaded = await decodeStraightRgbaImageOnAWorker(
-    rgba: bitmapSurfaceRegionPixels(
-      celSurfaceWithTextsLaid(surface),
-      canvas.canvasRegion,
-    ),
+    rgba: sheetInkPixelsOf(surface),
     width: canvas.width,
     height: canvas.height,
   );

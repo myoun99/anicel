@@ -7,6 +7,7 @@ import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/conte/conte_sheet_source.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/services/pdf/pdf_pressed_image.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
 import 'package:anicel/src/ui/export/conte_pdf_writer.dart';
 import '../../helpers/pdf_content.dart';
@@ -47,10 +48,10 @@ void main() {
     // The row plane's surface: the body, at the ink's scale.
     final width = (m.bodyWidth * scale).ceil();
     final height = (m.bodyHeight * scale).ceil();
-    final ink = ContePdfPicture(
-      pixels: Uint8List(width * height * 4),
-      width: width,
-      height: height,
+    final ink = PressedPicture.ofStraight(
+      Uint8List(width * height * 4),
+      width,
+      height,
     );
     final pdf = await tester.runAsync(
       () async => writeContePdf(
