@@ -2879,8 +2879,7 @@ class _RenderFrameScreen extends RenderBox
       return;
     }
     if (attached) {
-      _paper?.removeListener(_thePaperChanged);
-      paper?.addListener(_thePaperChanged);
+      rebindListener(_paper, paper, _thePaperChanged);
     }
     _paper = paper;
     _letGoOfTheStill();
