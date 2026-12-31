@@ -612,6 +612,22 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('one whose landing goes on to a frame with no picture waits '
+        'for that one', (tester) async {
+      final s = await onAScreen(tester, made: const [0, 1]);
+      s.moves.moveTo(1, () {
+        s.goesTo(1);
+        s.goTo(2);
+      });
+
+      s.drawn.single.whole.complete();
+      await tester.idle();
+      expect(s.landed, isEmpty);
+      expect(s.moves.waitsFor.value, 2);
+      await tester.pump();
+      s.moves.letGo();
+    });
+
     testWidgets('one whose cut is left meanwhile does not land', (
       tester,
     ) async {
