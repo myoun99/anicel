@@ -678,6 +678,7 @@ class CutCommandCoordinator {
           [
             DeleteLayerCommand(
               repository: repository,
+              brushFrameStore: brushFrameStore,
               cutId: cutId,
               layerId: layerId,
               withItsConteRow: true,
@@ -685,6 +686,7 @@ class CutCommandCoordinator {
             for (final gone in emptied)
               DeleteLayerCommand(
                 repository: repository,
+                brushFrameStore: brushFrameStore,
                 cutId: gone.cutId,
                 layerId: gone.folder.id,
               ),
@@ -703,6 +705,7 @@ class CutCommandCoordinator {
       historyManager.execute(
         DeleteLayerCommand(
           repository: repository,
+          brushFrameStore: brushFrameStore,
           cutId: cutId,
           layerId: layerId,
           withItsConteRow: true,
@@ -725,17 +728,20 @@ class CutCommandCoordinator {
         for (final attached in attachedRows)
           DeleteLayerCommand(
             repository: repository,
+            brushFrameStore: brushFrameStore,
             cutId: cutId,
             layerId: attached.id,
           ),
         for (final organizer in organizerRows)
           DeleteLayerCommand(
             repository: repository,
+            brushFrameStore: brushFrameStore,
             cutId: cutId,
             layerId: organizer.id,
           ),
         DeleteLayerCommand(
           repository: repository,
+          brushFrameStore: brushFrameStore,
           cutId: cutId,
           layerId: layerId,
         ),
