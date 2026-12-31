@@ -9,9 +9,9 @@
 // cut to the paper. What is gathered is stored through the light
 // (light.wgsl), as the sums read it.
 //
-// The iris is one circle for every channel, or one for each colour, one
-// within another: what gives a lamp's circle a rim of colour (lens.rs's
-// `apart`). ⛔ONE KERNEL FOR BOTH: each channel reads its own circle's run of
+// The iris is one circle for every channel, or one for each colour, each as
+// big as it is told: what gives a lamp's circle a rim of colour (lens.rs's
+// `colours`). ⛔ONE KERNEL FOR BOTH: each channel reads its own circle's run of
 // a row, which of them that is a word of the pass (gather_circle), and an
 // edge pixel out of the row's sums as everything else is. ↩️Three circles had
 // a kernel of their own, a row's reads written out for each and every edge

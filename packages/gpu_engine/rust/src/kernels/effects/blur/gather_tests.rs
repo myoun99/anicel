@@ -58,10 +58,18 @@ fn lens(radius: f64) -> Lens {
         radius,
         fringe: 0.0,
         softness: 0.0,
-        aberration: 0.0,
+        colours: [1.0; 3],
         light: Light::STORED,
         paper: None,
     }
+}
+
+/// The colours' circles of a rim of red past 0 and of blue below it, green's
+/// between the two: at 1 the least three tenths smaller than the largest.
+fn rim(by: f64) -> [f64; 3] {
+    let less = by.abs() * 0.3;
+    let [most, mid, least] = [1.0, 1.0 - less / 2.0, 1.0 - less];
+    if by < 0.0 { [least, mid, most] } else { [most, mid, least] }
 }
 
 /// The paper `rect`, its edge pixels read again past it — AE's Repeat Edge
@@ -146,7 +154,7 @@ fn quick() -> Pace {
 /// workgroups, each invocation at its whole share: half a group more than
 /// `most` take the budget, so the cut lands on it.
 fn chunking(lens: &Lens, most: u64) -> Pace {
-    let circles = if lens.aberration == 0.0 { 1 } else { 3 };
+    let circles = if lens.colours == [1.0; 3] { 1 } else { 3 };
     let share = gather_share(lens.radius.floor() as u32, lens.fringe > 0.0, circles);
     let group = f64::from(GROUP * GROUP);
     Pace::new(0.0, CHUNK_BUDGET.as_secs_f64() / (f64::from(share) * group * (most as f64 + 0.5)))
@@ -331,7 +339,7 @@ fn past_the_paper_it_reads_as_its_edge_has_it() {
     ];
     let turned = Lens { iris: turned(3, 0.0, 1.5, [0.6, 0.8]), fringe: 200.0, ..lens(5.5) };
     let soft = Lens { softness: 0.8, ..turned };
-    let parted = Lens { softness: 0.6, aberration: 1.0, ..turned };
+    let parted = Lens { softness: 0.6, colours: rim(1.0), ..turned };
     let far = Lens { radius: 9.0, softness: 1.0, ..turned };
     let mapped = Some((MapChannel::Luminance, Focus { focal: 0.0, inverts: false }));
     let picture = ONE_TILE.pixels();
@@ -511,7 +519,7 @@ fn light_past_white_goes_from_one_circle_to_the_next() {
 fn a_lens_that_parts_the_colours_gives_a_circle_a_rim() {
     let lamp = Light { gain: 9.0, threshold: 0.0, ..Light::STORED };
     let on_black = |x, y| if (x, y) == (64, 64) { WHITE } else { grey(0) };
-    let parted = |aberration: f64| Lens { aberration, light: lamp, ..lens(6.0) };
+    let parted = |aberration: f64| Lens { colours: rim(aberration), light: lamp, ..lens(6.0) };
     for (aberration, turned) in [(1.0, false), (-1.0, true)] {
         let of = |[r, g, b]: [u32; 3]| if turned { rgba(b, g, r, 255) } else { rgba(r, g, b, 255) };
         let want = [[31, 52, 102], [31, 52, 102], [31, 52, 0], [31, 0, 0], [0, 0, 0]].map(of);
@@ -520,12 +528,18 @@ fn a_lens_that_parts_the_colours_gives_a_circle_a_rim() {
         let down: Vec<_> = (65..70).map(|y| blur.at(64, y)).collect();
         assert_eq!(down, want, "{aberration}, down");
     }
-    let alone = whole(&Lens { aberration: 1.0, ..lens(6.0) }, one_white((64, 64)));
+    // Whichever is the largest: green's, and all but green's.
+    for (colours, want) in [([0.7, 1.0, 0.7], [0, 31, 0]), ([1.0, 0.7, 1.0], [31, 0, 31])] {
+        let blur = whole(&Lens { colours, light: lamp, ..lens(6.0) }, on_black);
+        let [r, g, b] = want;
+        assert_eq!(blur.row(64, 67..69), [rgba(r, g, b, 255); 2], "{colours:?}");
+    }
+    let alone = whole(&Lens { colours: rim(1.0), ..lens(6.0) }, one_white((64, 64)));
     assert_eq!(alone.at(68, 64), rgba(255, 0, 0, 3), "the red alone");
 }
 
 /// Each colour is what the lens as big as its circle puts of it alone: the
-/// red's as big as the lens, the green's 0.85 and the blue's 0.7 of it —
+/// green's as big as the lens, the blue's 0.85 and the red's 0.7 of it —
 /// whatever its shape, its fringe, and what it reads past the paper.
 #[test]
 fn a_colour_parted_is_the_lens_as_big_as_its_circle() {
@@ -533,13 +547,14 @@ fn a_colour_parted_is_the_lens_as_big_as_its_circle() {
     let iris = turned(6, 0.3, 1.6, [0.6, 0.8]);
     for (edge, fringe) in [Edge::Repeat, Edge::Reflect, Edge::Wrap].into_iter().flat_map(|edge| [(edge, 0.0), (edge, 300.0)]) {
         let paper = Some(Paper { rect: [30, 8, 45, 120], edge });
-        let of = |radius, aberration| whole(&Lens { iris, fringe, aberration, paper, ..lens(radius) }, opaque);
-        let (parted, alone) = (of(9.25, 1.0), [1.0, 0.85, 0.7].map(|big| of(9.25 * big, 0.0)));
+        let of = |radius, colours| whole(&Lens { iris, fringe, colours, paper, ..lens(radius) }, opaque);
+        let sizes = [0.7, 1.0, 0.85];
+        let (parted, alone) = (of(9.25, sizes), sizes.map(|big| of(9.25 * big, [1.0; 3])));
         for (x, y) in (8..120).flat_map(|y| (30..45).map(move |x| (x, y))) {
             let [r, g, b] = [0, 1, 2].map(|c| alone[c].at(x, y) >> (8 * c) & 0xff);
             assert_eq!(parted.at(x, y), rgba(r, g, b, 255), "{edge:?} {fringe} ({x}, {y})");
         }
-        assert!(alone[0].words != alone[2].words, "⛔premise: the circles differ");
+        assert!(alone[0].words != alone[1].words && alone[1].words != alone[2].words, "⛔premise: the circles differ");
     }
 }
 
@@ -550,7 +565,7 @@ fn a_colour_parted_is_the_lens_as_big_as_its_circle() {
 fn flat_colour_parted_and_pushed_is_as_it_was() {
     let flat = rgba(200, 90, 30, 255);
     for fringe in [0.0, MOST_FRINGE] {
-        let blur = whole(&Lens { fringe, aberration: -0.6, softness: 0.5, ..lens(12.0) }, |_, _| flat);
+        let blur = whole(&Lens { fringe, colours: rim(-0.6), softness: 0.5, ..lens(12.0) }, |_, _| flat);
         assert_eq!(blur.at(64, 64), flat, "fringe {fringe}");
     }
 }
@@ -607,8 +622,9 @@ fn a_lens_past_its_range_is_refused() {
         Lens { softness: -0.1, ..lens(1.5) },
         Lens { softness: 1.1, ..lens(1.5) },
         Lens { softness: f64::NAN, ..lens(1.5) },
-        Lens { aberration: -1.1, ..lens(1.5) },
-        Lens { aberration: 1.1, ..lens(1.5) },
+        Lens { colours: [1.01, 1.0, 1.0], ..lens(1.5) },
+        Lens { colours: [1.0, 1.0, 0.0], ..lens(1.5) },
+        Lens { colours: [1.0, f64::NAN, 1.0], ..lens(1.5) },
     ];
     for lens in refused {
         assert!(blurred(ONE_TILE, picture, &lens, |_, _| WHITE, None).is_none(), "{lens:?}");
@@ -711,7 +727,7 @@ fn scenes() -> Vec<([i32; 4], Lens, Option<(MapChannel, Focus)>)> {
 fn soft_scenes() -> Vec<([i32; 4], Lens, Option<(MapChannel, Focus)>)> {
     let softer = |lens: Lens, softness, aberration, preserves| Lens {
         softness,
-        aberration,
+        colours: rim(aberration),
         light: Light { preserves, ..lens.light },
         ..lens
     };
@@ -1025,7 +1041,7 @@ fn a_row_of_the_iris_charges() {
     let took = |radius: f64, aberration: f64| {
         let run = || {
             let started = std::time::Instant::now();
-            let lens = (&Lens { aberration, ..lens(radius) }, None);
+            let lens = (&Lens { colours: rim(aberration), ..lens(radius) }, None);
             let handed = (&tiles, rect, [Hands::Tiles; 2]);
             let out = blur.run_in(engine, handed, picture, lens, (room(engine), quick()));
             let out = out.expect("blur");
@@ -1074,7 +1090,7 @@ fn what_a_rim_and_a_soft_edge_take() {
         let plain = lens(radius);
         let ways = [("as it was", 0.0, 0.0), ("soft", 0.2, 0.0), ("parted", 0.0, 0.5), ("both", 0.2, 0.5)];
         for (name, softness, aberration) in ways {
-            let lens = Lens { softness, aberration, ..plain };
+            let lens = Lens { softness, colours: rim(aberration), ..plain };
             // Compiled, its spares made.
             took(&lens);
             println!("RIM radius {radius} · {name} · {:.1} ms", took(&lens));
@@ -1149,10 +1165,10 @@ fn a_blur_put_again_since_another_is_the_blur_whole() {
         (picture, paper(Edge::Reflect)),
         (picture, paper(Edge::Wrap)),
         // Two circles, one after another, and a circle a colour.
-        (grid, Lens { softness: 0.4, aberration: 0.5, ..round }),
-        (picture, Lens { softness: 0.8, aberration: -1.0, ..hexagon }),
+        (grid, Lens { softness: 0.4, colours: rim(0.5), ..round }),
+        (picture, Lens { softness: 0.8, colours: rim(-1.0), ..hexagon }),
         (picture, Lens { softness: 0.5, ..paper(Edge::Reflect) }),
-        (picture, Lens { softness: 1.0, aberration: 1.0, ..paper(Edge::Wrap) }),
+        (picture, Lens { softness: 1.0, colours: rim(1.0), ..paper(Edge::Wrap) }),
     ];
     let one = |x0, y0| TileRect { x0, y0, columns: 1, rows: 1 };
     for (picture, lens) in scenes {

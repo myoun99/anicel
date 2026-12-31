@@ -3844,8 +3844,9 @@ typedef GpuLinePass = ({
 /// (rust/src/kernels/effects/blur/lens.rs): an iris of `sides`, its
 /// `roundness` (0 to 1) and `aspect`, its rotation's, half a side's and a
 /// whole side's turns as cosine and sine; the `radius` and the `fringe` (0
-/// to 500); how soft its circle's edge is (`softness`, 0 to 1) and how far
-/// it parts the colours' circles (`aberration`, −1 to 1); the light's
+/// to 500); how soft its circle's edge is (`softness`, 0 to 1) and how big
+/// red's, green's and blue's circles are of it (`colours`, past 0 to 1); the
+/// light's
 /// `gain`, `threshold` and `saturation`, `linear` or not, and how much of
 /// its colour what is brighter than white keeps (`preserves`, 0 to 1); and
 /// the `paper` it keeps to, if any, and what it reads past it — an edge but
@@ -3860,7 +3861,7 @@ typedef GpuLens = ({
   double radius,
   double fringe,
   double softness,
-  double aberration,
+  (double, double, double) colours,
   double gain,
   double threshold,
   double saturation,
@@ -3869,10 +3870,10 @@ typedef GpuLens = ({
   ({(int, int, int, int) rect, GpuEdge edge})? paper,
 });
 
-/// [lens]'s sixteen doubles, as the engine reads a lens: the iris's
+/// [lens]'s eighteen doubles, as the engine reads a lens: the iris's
 /// roundness and aspect, its turns' cosines and sines, the radius and the
 /// fringe, the light's gain, threshold and saturation, and the edge's
-/// softness, the colours' parting and how much of its colour is kept.
+/// softness, the three colours' circles and how much of its colour is kept.
 Pointer<Double> _lensWords(Arena arena, GpuLens lens) => _doubles(arena, [
   lens.roundness,
   lens.aspect,
@@ -3888,7 +3889,9 @@ Pointer<Double> _lensWords(Arena arena, GpuLens lens) => _doubles(arena, [
   lens.threshold,
   lens.saturation,
   lens.softness,
-  lens.aberration,
+  lens.colours.$1,
+  lens.colours.$2,
+  lens.colours.$3,
   lens.preserves,
 ]);
 

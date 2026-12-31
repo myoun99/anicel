@@ -3462,10 +3462,17 @@ enum EffectKind {
   /// 🗣️a-tamaboke-is-made-with-the-lens-blur-Q1 a (유저 2026-12-30: 「프리셋 ·
   /// 둘레의 색 · 가장자리의 부드러움 · 밝은 빛의 색 지키기」): what a lamp out of
   /// focus shows, which AE's has no item for — how soft its circle's edge is,
-  /// the rim of colour round it (Chromatic Aberration, Nuke's Bokeh's word:
-  /// the red's circle the largest past 0, the blue's below it), and how much
-  /// of its colour light brighter than white keeps, which else is white as a
-  /// photograph has it. Each begins at 0, the blur as it was before them.
+  /// the rim of colour round it (Chromatic Aberration, Nuke's Bokeh's word),
+  /// and how much of its colour light brighter than white keeps, which else is
+  /// white as a photograph has it. Each begins at 0, the blur as it was before
+  /// them.
+  ///
+  /// 🗣️THE RIM'S COLOUR IS CHOSEN, AND ITS ABERRATION IS HOW STRONG IT IS
+  /// (유저 2026-12-31: 「초록색으로도 가능하게하려면?」 · 「테두리색 고르게하고 …
+  /// 세기는 추천대로」, board the-tamaboke-rim-is-red-where-a-background-is-
+  /// greenish-Q1): any, as Nuke's Bokeh parts red, green and blue each by its
+  /// own. It begins as a lamp behind what is looked at has it (`irisColoursOf`)
+  /// — ↩️the red's circle was the largest past 0 and the blue's below it.
   cameraLensBlur(
     'cameraLensBlur',
     label: 'Camera Lens Blur',
@@ -3533,8 +3540,13 @@ enum EffectKind {
         id: 'irisAberration',
         label: 'Chromatic Aberration',
         defaultValue: 0,
-        minimum: -100,
+        minimum: 0,
         maximum: 100,
+      ),
+      EffectParameterSpec.color(
+        id: 'irisEdgeColor',
+        label: 'Edge Color',
+        defaultValue: 0xFF0080FF,
       ),
       EffectParameterSpec.layer(id: 'blurMapLayer', label: 'Blur Map Layer'),
       EffectParameterSpec.choice(

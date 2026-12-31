@@ -30,7 +30,7 @@ void main() {
       final ids = [
         for (final spec in EffectKind.cameraLensBlur.parameters) spec.id,
       ];
-      final last = ids.indexOf('irisAberration');
+      final last = ids.indexOf('irisEdgeColor');
       expect(ids.sublist(last + 1, last + 5), [
         map,
         'blurMapChannel',

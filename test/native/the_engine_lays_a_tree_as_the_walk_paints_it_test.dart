@@ -956,9 +956,9 @@ void main() {
   }
 
   // 🗣️a-tamaboke-is-made-with-the-lens-blur-Q1 a (유저 2026-12-30): each of
-  // the lens's three new values reaches the engine as itself. A blue's rim is
-  // below 0, where no edge is soft and no colour kept; and a colour kept
-  // where no light is brighter than white is the picture as it was.
+  // the lens's new values reaches the engine as itself. A rim is of the colour
+  // it is told; and a colour kept where no light is brighter than white is
+  // the picture as it was, as a colour chosen for no rim is.
   test("a lens's soft edge, its rim of colour and the colour it keeps are "
       'each its own', () async {
     Future<Uint8List> through(Map<String, double> values) => laidApart([
@@ -967,11 +967,16 @@ void main() {
     const lit = <String, double>{'highlightGain': 60, 'highlightThreshold': 0};
     final plain = await through(const {});
     final soft = await through(const {'irisSoftness': 100});
-    final parted = await through(const {'irisAberration': -100});
+    final parted = await through(const {'irisAberration': 100});
 
     expect(soft, isNot(equals(plain)));
     expect(parted, isNot(equals(plain)));
-    expect(parted, isNot(equals(await through(const {'irisAberration': 100}))));
+    const green = <String, double>{'irisEdgeColor': 0xFF00FF00};
+    expect(
+      parted,
+      isNot(equals(await through(const {'irisAberration': 100, ...green}))),
+    );
+    expect(await through(green), equals(plain));
     expect(await through(const {'highlightPreserve': 100}), equals(plain));
     expect(
       await through(const {...lit, 'highlightPreserve': 100}),

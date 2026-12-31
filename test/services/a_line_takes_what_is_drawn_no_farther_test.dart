@@ -198,7 +198,7 @@ void main() {
         rotation: 0,
         fringe: 0,
         softness: 1,
-        aberration: 1,
+        colours: (0.7, 0.85, 1),
       ),
       paper: null,
       light: null,
