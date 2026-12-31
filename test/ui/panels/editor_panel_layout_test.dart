@@ -78,6 +78,45 @@ void main() {
       expect(model.activeTabIn('bottom'), 'camera');
     });
 
+    test('moveTabs puts several side by side in their order, the one named in '
+        'front', () {
+      final model = _model();
+      expect(
+        model.moveTabs(
+          tabIds: ['tools', 'brushes', 'camera'],
+          front: 'brushes',
+          toDockId: 'bottom',
+          insertIndex: 1,
+        ),
+        isTrue,
+      );
+      expect(model.tabsIn('bottom'), [
+        'timeline',
+        'tools',
+        'brushes',
+        'camera',
+        'storyboard',
+      ]);
+      expect(model.activeTabIn('bottom'), 'brushes');
+      expect(model.tabsIn('left'), isEmpty);
+    });
+
+    test('moveTabs within a group leaves the one in front there, and one put '
+        'where it stands is no move', () {
+      final model = _model();
+      expect(model.activeTabIn('left'), 'brushes', reason: '⛔premise');
+      bool move(int to) => model.moveTabs(
+        tabIds: ['camera'],
+        front: 'camera',
+        toDockId: 'left',
+        insertIndex: to,
+      );
+      expect(move(3), isFalse);
+      expect(move(0), isTrue);
+      expect(model.tabsIn('left'), ['camera', 'tools', 'brushes']);
+      expect(model.activeTabIn('left'), 'brushes');
+    });
+
     test('moving the active tab out falls back to a neighbour', () {
       final model = _model();
 

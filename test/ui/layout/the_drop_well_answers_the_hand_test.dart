@@ -13,7 +13,11 @@ import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 
 void main() {
   const wellKey = ValueKey<String>('editor-dock-drop-rail-probe');
-  const payload = EditorPanelTabDragData(tabId: 't', fromGroupId: 'elsewhere');
+  const payload = PanelsInHand(
+    tabIds: ['t'],
+    front: 't',
+    fromGroupId: 'elsewhere',
+  );
 
   /// The well's border side right now — the hover tell.
   BorderSide wellBorder(WidgetTester tester) {
@@ -24,7 +28,7 @@ void main() {
 
   testWidgets('a tab held over the well deepens its border; away from it '
       'the well stays quiet', (tester) async {
-    final dragging = ValueNotifier<EditorPanelTabDragData?>(payload);
+    final dragging = ValueNotifier<PanelsInHand?>(payload);
     addTearDown(dragging.dispose);
 
     await tester.pumpWidget(
@@ -32,7 +36,7 @@ void main() {
         home: Scaffold(
           body: Row(
             children: [
-              const Draggable<EditorPanelTabDragData>(
+              const Draggable<PanelsInHand>(
                 data: payload,
                 feedback: SizedBox(width: 20, height: 20),
                 // A bare SizedBox is not hit-testable — the gesture would
@@ -48,8 +52,8 @@ void main() {
                 child: EditorDockDropZone(
                   dockId: 'probe',
                   axis: Axis.vertical,
-                  draggingTab: dragging,
-                  canAcceptTab: (_) => true,
+                  inHand: dragging,
+                  canAccept: (_) => true,
                   onDropped: (_) {},
                 ),
               ),
@@ -64,7 +68,7 @@ void main() {
 
     // Lift the tab and carry it onto the well.
     final from = tester.getCenter(
-      find.byType(Draggable<EditorPanelTabDragData>),
+      find.byType(Draggable<PanelsInHand>),
     );
     final onto = tester.getCenter(find.byKey(wellKey));
     final gesture = await tester.startGesture(from);
