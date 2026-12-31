@@ -89,6 +89,12 @@ class AppOnTheGlass {
   ///
   /// [forAPhoto], its screens are drawn as pictures, which a [photo] of the
   /// window has: what is [seen] is not told then.
+  ///
+  /// 🚨Else the camera's view is off. Its dim is in the canvas's picture
+  /// where that is seen beneath the window, and the app's own to lay over it
+  /// where not ([FramePictureView.overBeneath]): ink told off the pictures
+  /// alone would be another by all the dim covers, whenever the one way takes
+  /// the other's place. A [photo] has both.
   static Future<AppOnTheGlass> open(
     WidgetTester tester, {
     required bool beneath,
@@ -170,6 +176,10 @@ class AppOnTheGlass {
     // moved covers more texels here and fewer there.
     frameOneToOne(app.session);
     app.session.createDrawingAtCurrentFrame();
+    if (!forAPhoto) {
+      app.session.cameraViewMode.toggle();
+      expect(app.session.cameraViewMode.enabled.value, isFalse);
+    }
     await tester.pumpAndSettle();
     // The run's own settings are read as the app starts.
     AppGpu.settings.value = AppGpuSettings(beneathTheWindow: beneath);

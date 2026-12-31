@@ -776,7 +776,10 @@ void main() {
       final asked = <bool>[];
       screen.putUp = ({required behind}) => asked.add(behind);
       final up = drawnBy(screen, beneath: _placeAt(0, 0));
+      expect(screen.isDrawnToBeBeneath, isFalse, reason: 'none is up yet');
+      expect(screen.wasLastDrawnToBeBeneath, isTrue, reason: 'on its way');
       await goesUp(tester, screen, _placeAt(0, 0));
+      expect(screen.isDrawnToBeBeneath, isTrue);
       await tester.pumpAndSettle();
       expect(tester.binding.hasScheduledFrame, isFalse, reason: '⛔premise');
       asked.clear();
@@ -841,11 +844,14 @@ void main() {
       await tester.pump();
       expect(asked, [true]);
 
-      // Let go of while it waits, it looks no more.
+      // Let go of while it waits, it looks no more: the binding refuses a
+      // test that ends with a look still to come.
       read.addAll(own.surfaces);
+      drawnOn = null;
       step();
+      expect(drawnOn, isNull, reason: '⛔premise: turned back');
       unawaited(screen.free());
-      await tester.pumpAndSettle();
+      await tester.pump();
     });
 
     testWidgets('one more that is made once the screen is let go of goes '
