@@ -464,10 +464,35 @@ impl Warped {
         apart([a[0] * self.size[0], a[1] * self.size[1]], [b[0] * self.size[0], b[1] * self.size[1]]).sqrt()
     }
 
+    /// The ways from the pixel drawn at `place` to the one beside it and to the
+    /// one under it, neither longer than what of the paper that pixel takes in.
+    ///
+    /// ↩️By a fold the way is as long as you like, the net standing still on
+    /// it: a pixel a thousandth of one from the line read some hundred of the
+    /// paper's each way, and whatever lay there (a dotted line along it, in the
+    /// app 12-31).
+    ///
+    /// 📐There the net goes from the line as the square of how far the paper
+    /// does: d pixels off it at a place √(d / k) on, the way is that by d,
+    /// 1 / (2√(kd)), and turns shorter by all of itself in 2d. From the line to
+    /// its other side the pixel takes in √((d + ½) / k): the way, 2√(d(d + ½))
+    /// times.
+    fn taken_in(&self, place: Point) -> [Point; 2] {
+        let ways = self.ways(&self.spot(place)).unwrap_or_default();
+        let turns = self.turns(place).unwrap_or_default();
+        [0, 1].map(|on| {
+            let along = |by: Point| (0..2).map(|way| ways[on][way] * by[way] * self.size[way] * self.size[way]).sum::<f64>();
+            let off = along(ways[on]) / (2.0 * along(turns[on]).abs());
+            // As it is where it turns no way: `min` lets go of what is no number.
+            let part = (2.0 * (off * (off + 0.5)).sqrt()).min(1.0);
+            ways[on].map(|way| way * part)
+        })
+    }
+
     /// `place`, or the nearest to it from which a pixel as wide as there reads
     /// nothing past the paper's edge.
     fn whole(&self, place: Point) -> Point {
-        let [across, down] = self.ways(&self.spot(place)).unwrap_or_default();
+        let [across, down] = self.taken_in(place);
         [0, 1].map(|way| {
             let reach = 0.5 / self.size[way] + (across[way].abs() + down[way].abs()) / 2.0;
             place[way].clamp(reach.min(0.5), 1.0 - reach.min(0.5))
@@ -493,7 +518,7 @@ impl Warped {
     fn told_alone(&self, place: Point, on: Point) -> [u32; KNOWN] {
         // The longest the kernel takes.
         const LONGEST: f64 = 134_217_728.0;
-        let ways = self.ways(&self.spot(on)).unwrap_or_default().map(|way| {
+        let ways = self.taken_in(on).map(|way| {
             [0, 1].map(|side| (way[side] * self.size[side] * 1024.0 * FINER).round().clamp(-LONGEST, LONGEST))
         });
         let at = [0, 1].map(|way| ((place[way] * self.size[way] - 0.5) * 1024.0).round());

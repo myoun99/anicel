@@ -628,6 +628,39 @@ fn what_lies_over_the_rest_is_whole_to_its_edge() {
     assert!(by_an_edge > 50, "{by_an_edge} by an edge");
 }
 
+/// ↩️A pixel all but on a fold's line read hundreds of the paper's pixels
+/// round its place, though a few are drawn on it: a dotted line of whatever
+/// lay so far off (12-31, in the app).
+#[test]
+fn a_pixel_by_a_fold_reads_no_farther_than_what_is_drawn_on_it() {
+    let (side, far_in) = (1200, 12.0);
+    let [_, corner] = lapped_by_an_edge(WHOLE);
+    let mut by_a_fold = 0;
+    for (which, patch) in lapped(WHOLE).into_iter().chain([corner, crumpled(WHOLE)]).enumerate() {
+        let known = known(&patch, patch.lays());
+        // The places of the net drawn on each pixel, a third of one apart.
+        let mut drawn: std::collections::HashMap<[i32; 2], Vec<[f64; 2]>> = Default::default();
+        for place in places_all_over(side) {
+            let at = [place[0] * 384.0 - 0.5, place[1] * 256.0 - 0.5];
+            drawn.entry(patch.goes(place).map(|at| at.floor() as i32)).or_default().push(at);
+        }
+        for (&pixel, places) in &drawn {
+            let Some(Some((shown, wide))) = known.alone(pixel) else { continue };
+            // No edge of the paper by it, which ends what is drawn there.
+            if (0..2).any(|way| shown[way].min([384.0, 256.0][way] - shown[way]) < far_in) {
+                continue;
+            }
+            // Those that hang together with the one it shows.
+            let mut off: Vec<f64> = places.iter().map(|at| (at[0] - shown[0]).hypot(at[1] - shown[1])).collect();
+            off.sort_by(f64::total_cmp);
+            let last = off.windows(2).find(|two| two[1] - two[0] > 2.0).map_or(off[off.len() - 1], |two| two[0]);
+            assert!(wide / 2.0 < last + 1.0, "{which} at {pixel:?}: {wide} wide, though {last} is the farthest of {shown:?}");
+            by_a_fold += usize::from(wide > 6.0);
+        }
+    }
+    assert!(by_a_fold > 100, "{by_a_fold} by a fold");
+}
+
 /// A patch and its parts are one surface: they draw one picture.
 #[test]
 fn a_patch_cut_in_parts_draws_what_it_draws_whole() {
