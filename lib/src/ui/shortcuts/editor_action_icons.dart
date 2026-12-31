@@ -275,7 +275,7 @@ final Map<String, IconData> _icons = {
   EditorActionIds.toolRailOnRight: Icons.flip,
   EditorActionIds.regionOnTop: Icons.vertical_align_top,
   EditorActionIds.brushBar: DrawnIcons.toolSettings,
-  EditorActionIds.railToolsOnly: Icons.handyman_outlined,
+  EditorActionIds.railToolsOnly: DrawnIcons.tools,
   EditorActionIds.fullScreen: Icons.fullscreen,
   EditorActionIds.resetLayout: Icons.restart_alt,
 };

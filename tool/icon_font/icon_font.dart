@@ -65,6 +65,7 @@ const List<String> _unframed = [
   'effects',
   'onion_skin',
   'tool_settings',
+  'tools',
 ];
 
 /// How much larger a drawing stands without its frame, and how much finer its

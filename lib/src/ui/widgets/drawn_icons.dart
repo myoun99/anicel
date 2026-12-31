@@ -86,6 +86,8 @@ abstract final class DrawnIcons {
       IconData(0xE025, fontFamily: _family);
   static const IconData toolSettings =
       IconData(0xE026, fontFamily: _family);
-  static const IconData transform =
+  static const IconData tools =
       IconData(0xE027, fontFamily: _family);
+  static const IconData transform =
+      IconData(0xE028, fontFamily: _family);
 }
