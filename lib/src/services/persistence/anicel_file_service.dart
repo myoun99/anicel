@@ -61,6 +61,7 @@ class AnicelOpenResult {
     CelNamesInFile? celNames,
     this.carriesNamedAnew = false,
     this.savedByANewerAnicel = false,
+    this.mayHoldEmptiedRows = false,
   }) : celNames = celNames ?? CelNamesInFile.none;
 
   /// Whether the open gave a carry a name of its own
@@ -72,6 +73,10 @@ class AnicelOpenResult {
   /// ([AnicelProjectDocument.savedByANewerAnicel]) — the session opens it
   /// with no place to save back to, so the file is not written over.
   final bool savedByANewerAnicel;
+
+  /// Whether rows a delete emptied are looked for in it
+  /// ([AnicelProjectDocument.mayHoldEmptiedRows]).
+  final bool mayHoldEmptiedRows;
 
   /// The files the open found where the project's folder took them — old
   /// path to new — which [project]'s references already follow. What the
@@ -2962,6 +2967,7 @@ class AnicelFileService {
       mediaMoved: remap,
       carriesNamedAnew: document.carriesNamedAnew,
       savedByANewerAnicel: document.savedByANewerAnicel,
+      mayHoldEmptiedRows: document.mayHoldEmptiedRows,
       // Through the SAME remap the references just went through, and
       // narrowed to what the pool still holds. A fingerprint filed under a
       // path the project no longer uses describes nothing, and the one

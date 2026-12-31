@@ -27,6 +27,7 @@ import '../session/clip_import_door.dart' show readClipProject;
 import '../session/tvpp_import_door.dart' show readTvppProject;
 import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart' show ImportWarningWords;
+import '../text/place_lines.dart' show rowPlaceLineOf;
 
 /// A chosen project, plus the token that reopens it next launch.
 ///
@@ -329,7 +330,54 @@ final class ProjectOpenDoor {
         ].join('\n\n'),
       );
     }
+    if (context.mounted) {
+      await _askOfTheEmptiedRows(context, session);
+    }
     return opened.value;
+  }
+
+  /// Whether the pictures the file still holds of a row deleted from under
+  /// the ones linked with it go back on those ([EmptiedRows]) — asked, never
+  /// done unsaid, and asked until it is answered: walking away would let the
+  /// next save take them out of the file.
+  Future<void> _askOfTheEmptiedRows(
+    BuildContext context,
+    EditorSessionManager session,
+  ) async {
+    final emptied = session.projectDoor.emptiedRows;
+    if (emptied.rows.isEmpty) {
+      return;
+    }
+    final strings = AppText.strings;
+    final project = session.repository.requireProject();
+    final putBack = await askUntilAnswered(
+      context,
+      ConfirmQuestion(
+        keys: confirmDialogKeys('emptied-rows'),
+        title: strings.emptiedRowsTitle,
+        message: '${strings.emptiedRowsBody}\n\n${strings.emptiedRowsLost}',
+        details: [
+          NoticeDetails(
+            [
+              for (final (:track, :cut, :row, :pictures) in emptied.rows)
+                strings.emptiedRow(
+                  rowPlaceLineOf(project, (track: track, cut: cut, layer: row)),
+                  pictures.length,
+                ),
+            ],
+            heading: strings.emptiedRowsHeading,
+            open: true,
+          ),
+        ],
+      ),
+      accept: ConfirmChoice(strings.emptiedRowsPutBack),
+      decline: ConfirmChoice(strings.emptiedRowsOpenAsIs),
+    );
+    return switch (putBack) {
+      true => emptied.putBack(),
+      false => emptied.letGo(),
+      null => null,
+    };
   }
 
   /// The read itself, from wherever the bytes are, and the session born for

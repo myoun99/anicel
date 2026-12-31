@@ -28,6 +28,7 @@ import '../../native/engine_tile_ledger.dart' show EngineTileLedger;
 import '../../services/brush_frame_store.dart';
 import '../../services/diagnostics/memory_black_box.dart';
 import '../../services/dialogue_reader.dart';
+import '../../services/editing/rows_emptied_by_a_delete.dart';
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/media_moves.dart';
 import '../../services/media/sheet_photo_edits.dart';
@@ -61,6 +62,7 @@ import '../timeline/lane_graph.dart' show LaneGraphsView;
 import '../timeline/property_lane_model.dart' show parseLaneGroupKey;
 import 'project_resume.dart';
 import '../audio/audio_conform_store.dart';
+import 'emptied_rows.dart';
 import 'media_fingerprint_ledger.dart';
 import 'media_file_views.dart';
 import 'media_grant_ledger.dart';
@@ -290,6 +292,14 @@ class ProjectFileDoor {
   final FailedSaveCopies _failedCopies;
 
   static const AnicelFileService _anicelFileService = AnicelFileService();
+
+  /// The rows a delete emptied in the file this session was born for, until
+  /// the person says what becomes of their pictures.
+  late final EmptiedRows emptiedRows = EmptiedRows(
+    project: _project,
+    changes: _changes,
+    store: () => _renderCaches.brushFrameStore,
+  );
 
   /// The cel stores an archive holds beside the drawings': every sheet's
   /// ink ([RenderCaches.sheetInkStores]).
@@ -1394,6 +1404,7 @@ class ProjectFileDoor {
   /// ([_sortLoadedCels]).
   bool _landCels(ProjectFileRead read) {
     final cels = _sortLoadedCels(read._result, _renderCaches);
+    emptiedRows.found(cels.emptied);
     // The canvas's cels stand behind the project's pasteboard (I-109); a
     // sheet's ink keeps the whole wall — it sets no size.
     _renderCaches.brushFrameStore.restoreFromFile(
@@ -1632,33 +1643,57 @@ Future<ProjectFileRead> _readHeld(
 /// permanent: within a session a save keeps the pictures no owner shows
 /// whose bytes are in that file alone, so an undone delete still has them
 /// (`AnicelFileService.save`); the next open lets them go, and its first
-/// save takes their names out of the file. 🗣️keep-every-save-light-and-
+/// save takes their names out of the file. The pictures of a row a
+/// delete emptied are loaded all the same, and asked about
+/// ([rowsEmptiedByADelete]). 🗣️keep-every-save-light-and-
 /// every-file-small-Q1 (유저 2026-12-03, 「열 때 걷고, 세션 중 저장도 안
 /// 쓴다」) — ↩️till then the drawings were never pruned and only the ink
 /// was (R5, 07-29: 「saving never prunes」).
 ({
   Map<BrushFrameKey, AnicelCelFileRef> main,
   Map<BrushFrameStore, Map<BrushFrameKey, AnicelCelFileRef>> ink,
+  List<EmptiedRow> emptied,
 })
 _sortLoadedCels(AnicelOpenResult result, RenderCaches caches) {
   final main = <BrushFrameKey, AnicelCelFileRef>{};
   final ink = <BrushFrameStore, Map<BrushFrameKey, AnicelCelFileRef>>{};
+  final unowned = <BrushFrameKey, AnicelCelFileRef>{};
   final owners = CelOwners(result.project);
   // A cel the open moves is its owner's where it is moved to.
   final movedTo = {for (final (from, to) in result.celsMoved) from: to};
   for (final MapEntry(:key, value: ref) in result.cels.entries) {
-    if (!owners.stillHold(movedTo[key] ?? key)) {
-      continue;
-    }
+    final held = owners.stillHold(movedTo[key] ?? key);
     switch (caches.sheetInkStoreFor(key)) {
       case final store?:
-        (ink[store] ??= {})[key] = ref;
+        if (held) {
+          (ink[store] ??= {})[key] = ref;
+        }
       case null:
-        main[key] = ref;
+        (held ? main : unowned)[key] = ref;
     }
   }
-  return (main: main, ink: ink);
+  final emptied = result.mayHoldEmptiedRows
+      ? rowsEmptiedByADelete(
+          result.project,
+          owners: owners,
+          kept: _showing(main),
+          unowned: _showing(unowned),
+        )
+      : const <EmptiedRow>[];
+  for (final row in emptied) {
+    for (final (from, _) in row.pictures) {
+      main[from] = unowned[from]!;
+    }
+  }
+  return (main: main, ink: ink, emptied: emptied);
 }
+
+/// The keys of [cels] whose pictures show something.
+Iterable<BrushFrameKey> _showing(Map<BrushFrameKey, AnicelCelFileRef> cels) =>
+    [
+      for (final MapEntry(:key, value: ref) in cels.entries)
+        if (ref.showsSomething) key,
+    ];
 
 /// R7q2 (유저 08-18: 「치유가 가볍게 가능하다면 해도 됨」): heal cels whose
 /// stored canvas size disagrees with their cut.

@@ -311,6 +311,19 @@ enum AppStrings {
   String leftSaveAsk(String name) =>
       _s('leftSaveAskTemplate').replaceAll('{name}', name);
 
+  /// An opened file that still holds the drawings of layers 1.0.1 emptied
+  /// (`EmptiedRows`): the question, what a save takes where they are left,
+  /// the layers, and the two answers.
+  String get emptiedRowsTitle => _s('emptiedRowsTitle');
+  String get emptiedRowsBody => _s('emptiedRowsBody');
+  String get emptiedRowsLost => _s('emptiedRowsLost');
+  String get emptiedRowsHeading => _s('emptiedRowsHeading');
+  String emptiedRow(String row, int count) => _s(
+    'emptiedRowTemplate',
+  ).replaceAll('{row}', row).replaceAll('{count}', '$count');
+  String get emptiedRowsPutBack => _s('emptiedRowsPutBack');
+  String get emptiedRowsOpenAsIs => _s('emptiedRowsOpenAsIs');
+
   /// F-10: the title of the shared notice window that replaced the
   /// bottom-of-screen message strip.
   String get commonNotice => _s('commonNotice');
@@ -3292,6 +3305,17 @@ enum AppStrings {
     'leftSaveTitle': 'Project not saved',
     'leftSaveAskTemplate':
         'The app closed while {name} was being saved. Open it?',
+    'emptiedRowsTitle': 'Found the drawings of emptied layers',
+    'emptiedRowsBody':
+        'Some layers seem to have been emptied by a fault in an earlier '
+        'version. Their drawings are still in this file. Put them back?',
+    'emptiedRowsLost':
+        'If you open it as it is and save, these drawings are gone from the '
+        'file.',
+    'emptiedRowsHeading': 'Layers left empty',
+    'emptiedRowTemplate': '{row} · {count} drawing(s)',
+    'emptiedRowsPutBack': 'Put Back',
+    'emptiedRowsOpenAsIs': 'Open as It Is',
     'commonNotice': 'Notice',
     'tlSharedColourEdit': 'Color Edit',
     'tlLayerColorKeepAsDefault': 'Save as default',
@@ -5456,6 +5480,14 @@ enum AppStrings {
     'commonNo': 'いいえ',
     'leftSaveTitle': '保存されていないプロジェクト',
     'leftSaveAskTemplate': '{name} の保存中にアプリが終了しました。開きますか？',
+    'emptiedRowsTitle': '空になったレイヤーの絵が見つかりました',
+    'emptiedRowsBody':
+        '以前のバージョンの不具合で空になったと思われるレイヤーがあります。絵はこのファイルに残っています。元に戻しますか？',
+    'emptiedRowsLost': 'このまま開いて保存すると、これらの絵はファイルから消えます。',
+    'emptiedRowsHeading': '空になっているレイヤー',
+    'emptiedRowTemplate': '{row} · 絵 {count} 枚',
+    'emptiedRowsPutBack': '戻す',
+    'emptiedRowsOpenAsIs': 'このまま開く',
     'commonNotice': 'お知らせ',
     'tlSharedColourEdit': '色編集',
     'tlLayerColorKeepAsDefault': 'デフォルトに設定',
@@ -8879,6 +8911,14 @@ enum AppStrings {
     'commonNo': '아니오',
     'leftSaveTitle': '저장되지 않은 프로젝트',
     'leftSaveAskTemplate': '{name}을(를) 저장하던 중 앱이 종료되었습니다. 열겠습니까?',
+    'emptiedRowsTitle': '비어 버린 레이어의 그림을 찾았습니다',
+    'emptiedRowsBody':
+        '이전 버전의 문제로 비게 된 것으로 보이는 레이어가 있습니다. 그림이 이 파일에 남아 있으니 되돌려 놓을까요?',
+    'emptiedRowsLost': '그대로 열고 저장하면 이 그림은 파일에서 없어집니다.',
+    'emptiedRowsHeading': '비어 있는 레이어',
+    'emptiedRowTemplate': '{row} · 그림 {count}장',
+    'emptiedRowsPutBack': '되돌려 놓기',
+    'emptiedRowsOpenAsIs': '그대로 열기',
     'commonNotice': '알림',
     'tlSharedColourEdit': '색 편집',
     'tlLayerColorKeepAsDefault': '기본색으로 저장',
@@ -12320,6 +12360,18 @@ enum AppStrings {
     'leftSaveAskTemplate':
         "L'application s'est fermée pendant l'enregistrement de {name}. "
         "L'ouvrir ?",
+    'emptiedRowsTitle': 'Dessins de calques vidés retrouvés',
+    'emptiedRowsBody':
+        "Des calques semblent avoir été vidés par un défaut d'une version "
+        'précédente. Leurs dessins sont encore dans ce fichier. Les '
+        'remettre ?',
+    'emptiedRowsLost':
+        "Si vous l'ouvrez tel quel et l'enregistrez, ces dessins "
+        'disparaîtront du fichier.',
+    'emptiedRowsHeading': 'Calques restés vides',
+    'emptiedRowTemplate': '{row} · {count} dessin(s)',
+    'emptiedRowsPutBack': 'Remettre',
+    'emptiedRowsOpenAsIs': 'Ouvrir tel quel',
     'commonNotice': 'Avis',
     'tlSharedColourEdit': 'Édition couleur',
     'tlLayerColorKeepAsDefault': 'Enregistrer par défaut',
@@ -16032,6 +16084,13 @@ enum AppStrings {
     'commonNo': '否',
     'leftSaveTitle': '未保存的项目',
     'leftSaveAskTemplate': '保存 {name} 时应用已关闭。要打开吗？',
+    'emptiedRowsTitle': '找到了变空图层的画面',
+    'emptiedRowsBody': '有些图层似乎因旧版本的问题而变空。画面仍保留在此文件中，要放回吗？',
+    'emptiedRowsLost': '若按原样打开并保存，这些画面将从文件中消失。',
+    'emptiedRowsHeading': '变空的图层',
+    'emptiedRowTemplate': '{row} · {count} 张画面',
+    'emptiedRowsPutBack': '放回',
+    'emptiedRowsOpenAsIs': '按原样打开',
     'commonNotice': '提示',
     'tlSharedColourEdit': '颜色编辑',
     'tlLayerColorKeepAsDefault': '存为默认颜色',
@@ -19349,6 +19408,13 @@ enum AppStrings {
     'commonNo': '否',
     'leftSaveTitle': '未儲存的專案',
     'leftSaveAskTemplate': '儲存 {name} 時應用程式已關閉。要開啟嗎？',
+    'emptiedRowsTitle': '找到了變空圖層的畫面',
+    'emptiedRowsBody': '有些圖層似乎因舊版本的問題而變空。畫面仍保留在此檔案中，要放回嗎？',
+    'emptiedRowsLost': '若照原樣開啟並儲存，這些畫面將從檔案中消失。',
+    'emptiedRowsHeading': '變空的圖層',
+    'emptiedRowTemplate': '{row} · {count} 張畫面',
+    'emptiedRowsPutBack': '放回',
+    'emptiedRowsOpenAsIs': '照原樣開啟',
     'commonNotice': '提示',
     'tlSharedColourEdit': '顏色編輯',
     'tlLayerColorKeepAsDefault': '儲存為預設顏色',
