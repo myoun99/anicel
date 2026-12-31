@@ -660,7 +660,6 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     if (!down && wasDown) {
       _stroke?.close();
       _stroke = null;
-      _last.ended();
     }
     widget.strokeActive.value = down;
   }
@@ -682,10 +681,6 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     if (landed != null) {
       widget.onStrokeCommitted(window, landed);
       _last.landed(window, landed);
-      // A shape is no stroke under way: what it laid is the whole of it.
-      if (_stroke == null) {
-        _last.ended();
-      }
     }
   }
 

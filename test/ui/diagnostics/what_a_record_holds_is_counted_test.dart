@@ -94,6 +94,7 @@ void main() {
             ),
           ],
         ),
+        step: null,
       );
     expect(records() - before, 0, reason: 'the held stroke\'s row');
     held.dispose();

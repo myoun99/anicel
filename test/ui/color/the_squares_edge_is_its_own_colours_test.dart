@@ -77,7 +77,7 @@ void main() {
           );
           List<int> at(int x, int y) =>
               shot.bytes.sublist((y * shot.width + x) * 4).take(3).toList();
-          final first = 20;
+          const first = 20;
           final last = (20 + off + side * scale).ceil() - 1;
           final under = [
             (ground.r * 255).round(),

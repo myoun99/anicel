@@ -4292,6 +4292,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
             blendMode: stamp.blend,
             selection: record.within,
           ),
+          step: null,
         );
         _takeTheStamp(step, landings, rebuild: rebuild);
       },
@@ -4361,14 +4362,19 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// selection cut it again — the funnel reused, which nobody had asked
   /// for. It lands the way a stroke lands all the same ([_landStroke]).
   void _reinputLastStroke() {
-    final stroke = widget.lastStroke?.stroke;
-    if (stroke == null) {
+    final landed = widget.lastStroke?.heldOn(null) ?? const [];
+    if (landed.isEmpty) {
       return;
     }
+    void lay() => _asOneStep(() {
+      for (final (box: _, :stroke) in landed) {
+        _landStroke(stroke);
+      }
+    });
     if (widget._editableCoordinator != null) {
       // Laid on the cel as it stands — where its picture reads.
       if (_anEditMayBegin()) {
-        _landStroke(stroke);
+        lay();
       }
       return;
     }
@@ -4385,7 +4391,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (mounted && widget._editableCoordinator != null) {
-          _landStroke(stroke);
+          lay();
         }
         widget.onAutoFrameSettled?.call();
       })
@@ -4415,7 +4421,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // line, so none can be the one that forgets to record itself. The one
     // drawing verb that lands elsewhere — the cut tool's stamp, through the
     // piece door — records at its own ([_landStamp]).
-    widget.lastStroke?.hold(strokeData);
+    widget.lastStroke?.hold(
+      strokeData,
+      step: widget.historyManager?.gestures.stepUnderWay,
+    );
     _landStroke(strokeData);
   }
 

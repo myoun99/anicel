@@ -31,24 +31,15 @@ final class SheetLastStroke implements LaysAStrokeAgain {
   /// Null on a sheet whose app keeps none.
   LastStrokeSlot? slot;
 
-  /// What the stroke under way has landed so far, by the window's id.
-  final Map<String, BrushStrokeCommitData> _landing = {};
-
-  Map<String, BrushStrokeCommitData> _last = const {};
+  List<LandedStroke> get _last => slot?.heldOn(this) ?? const [];
 
   /// [stroke] landed in [window], cut to what the window keeps.
-  void landed(SheetWindow window, BrushStrokeCommitData stroke) =>
-      _landing[window.id] = stroke.withoutPromotion();
-
-  /// The stroke is down whole.
-  void ended() {
-    if (_landing.isEmpty) {
-      return;
-    }
-    _last = Map.of(_landing);
-    _landing.clear();
-    slot?.holdOf(this, [..._last.values]);
-  }
+  void landed(SheetWindow window, BrushStrokeCommitData stroke) => slot?.hold(
+    stroke,
+    step: _history().stepUnderWay,
+    sheet: this,
+    box: window.id,
+  );
 
   /// Whether [window] takes ink now — one that takes none any more says why,
   /// as it does to a stroke.
@@ -73,11 +64,12 @@ final class SheetLastStroke implements LaysAStrokeAgain {
   /// The boxes the last stroke was kept in, of [windows] — null where one
   /// of them is not there: it is laid whole or not at all.
   List<SheetWindow>? _kept(List<SheetWindow> windows) {
+    final boxes = {for (final landed in _last) landed.box};
     final there = [
       for (final window in windows)
-        if (_last.containsKey(window.id)) window,
+        if (boxes.contains(window.id)) window,
     ];
-    return there.isEmpty || there.length < _last.length ? null : there;
+    return there.isEmpty || there.length < boxes.length ? null : there;
   }
 
   @override
@@ -93,7 +85,11 @@ final class SheetLastStroke implements LaysAStrokeAgain {
     final line = _history().open(BrushStrokeHistoryCommand.label);
     try {
       for (final window in windows) {
-        _commit(window, _last[window.id]!);
+        for (final (:box, :stroke) in _last) {
+          if (box == window.id) {
+            _commit(window, stroke);
+          }
+        }
       }
     } finally {
       line.close();
