@@ -480,8 +480,9 @@ void main() {
     s.copyFrameAtCurrentFrame();
     s.standingCelLayers.pick(cel, 3);
     s.celLayers.add(row, cel);
+    final added = s.standingCelLayers.numberIn(s.selectedFrame!);
     s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
-      keyOf(s, cut, row, PictureId.at(cel, 4)),
+      keyOf(s, cut, row, PictureId.at(cel, added)),
       aCelFilled(cut.canvasSize, [90, 0, 0, 255]),
     );
     final copied = rowIn(s.requireActiveCut, row).frameById(cel)!.name;
@@ -503,7 +504,7 @@ void main() {
     expect(rowIn(back, row).frameById(cel)!.name, copied);
     final owners = CelOwners(s.repository.requireProject());
     expect([
-      for (final number in [1, 3, 4])
+      for (final number in [1, 3, added])
         owners.stillHold(keyOf(s, back, row, PictureId.at(cel, number))),
     ], everyElement(isTrue));
 

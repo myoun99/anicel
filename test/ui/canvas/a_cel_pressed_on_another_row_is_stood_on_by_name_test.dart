@@ -46,7 +46,6 @@ void main() {
         for (final (at, name) in names.indexed)
           CelLayer(number: at + 1, name: name),
       ],
-      made: names.length,
     ),
   );
 

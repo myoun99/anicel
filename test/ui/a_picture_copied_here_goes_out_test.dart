@@ -155,10 +155,11 @@ void main() {
     final cel = session.selectedFrame!.id;
     session.celLayers.add(session.activeLayer!.id, cel);
     await tester.pump();
-    await draw(tester, session, blue, number: 2, left: 12);
+    final over = session.selectedFrame!.layers.layers.last.number;
+    await draw(tester, session, blue, number: over, left: 12);
     TimelineToolbarPanelContext(session).copyFrame();
     // The pen goes on at once: the copy is of what stood.
-    await draw(tester, session, [0, 255, 0, 255], number: 2, left: 12);
+    await draw(tester, session, [0, 255, 0, 255], number: over, left: 12);
     await leaveAndComeBack(tester);
 
     final out = clipboard.givenOut!;
