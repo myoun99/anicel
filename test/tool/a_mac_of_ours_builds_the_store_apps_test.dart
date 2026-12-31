@@ -19,12 +19,61 @@ void main() {
   final check = codeOf(read('.github/workflows/app-store-check.yml'));
   final fastfile = read('ios/fastlane/Fastfile');
 
-  test('⛔it signs nothing and sends nothing until the user has said so', () {
-    expect(script, contains('CODE_SIGNING_ALLOWED=NO'));
-    expect(script, isNot(contains('-allowProvisioningUpdates')));
-    expect(script, isNot(contains('exportArchive')));
-    expect(script, isNot(contains('fastlane')));
-    expect(script, isNot(contains('altool')));
+  /// The code of the script's [name], from its line to the `}` it closes at.
+  String function(String name) => RegExp(
+    '^$name\\(\\) \\{\n(.*?)^\\}\$',
+    multiLine: true,
+    dotAll: true,
+  ).firstMatch(script)!.group(1)!;
+
+  // ⛔A `yes` here is the user's word, said for that one: the commit that
+  // turns it on says where it was given.
+  test('⛔signing for the stores and sending to them are off, each till the '
+      'user has said so', () {
+    expect(script, contains('\nMAY_STAND=no\n'));
+    expect(script, contains('\nMAY_SEND=no\n'));
+    final signs = function('build');
+    final asked = signs.indexOf(r'[ "$MAY_STAND" = yes ] || why=');
+    expect(asked, isNonNegative);
+    final refused = signs.indexOf(r'[ -z "$why" ] || {');
+    expect(refused, greaterThan(asked));
+    expect(signs.indexOf(r'archive "$platform"'), greaterThan(refused));
+    expect(
+      function('send').indexOf('export_it'),
+      greaterThan(function('send').indexOf(r'[ "$MAY_SEND" = yes ] || {')),
+    );
+  });
+
+  test('⛔what is sent stood here first, both of it, and is a number the '
+      'round has not taken back — by a board that answered', () {
+    final send = function('send');
+    final sends = send.indexOf('export_it');
+    for (final question in [
+      r'[ -n "$commit" ] || {',
+      '|| { not_sent "the board did not answer"; return 2; }',
+      r'*"apple-release withdrawn n=$number "*) not_sent',
+    ]) {
+      expect(send.indexOf(question), isNonNegative, reason: question);
+      expect(send.indexOf(question), lessThan(sends), reason: question);
+    }
+    expect(' upload > '.allMatches(script), hasLength(1));
+    // Written once both are read and right.
+    expect(
+      function('build'),
+      contains(r'[ $answer != stands ] || echo "$tree $commit" > "$out/stands"'),
+    );
+  });
+
+  test("the number is the round's to its end, and no key of the stores' is "
+      'asked for', () {
+    expect(
+      script,
+      contains('<key>manageAppVersionAndBuildNumber</key><false/>'),
+    );
+    for (final key in ['fastlane', 'altool', 'authenticationKey', 'MATCH_']) {
+      expect(script, isNot(contains(key)));
+    }
+    expect(script, contains(r'"$HOME/.anicel-release-team"'));
   });
 
   test('it builds what every release is built by, for both, and never a '
@@ -32,7 +81,7 @@ void main() {
     expect(script, contains(r'release_build.sh ios "$number" --no-codesign'));
     expect(script, contains(r'release_build.sh macos "$number"'));
     expect(script, isNot(contains('flutter build')));
-    expect(script, contains(r'local number=$1 '));
+    expect(function('build'), contains(r'local goal=$1 number=$2 '));
   });
 
   test('a checkout that is not fit is no answer: each thing is asked before '
