@@ -377,13 +377,24 @@ void main() {
     );
     final store = laidBy ?? aStoreOfPictures();
     addTearDown(store.dispose);
+    // Asked each time a screen asks for its picture. ⚠️One that asks again for
+    // what was given up on asks for ever, in the turn the app is in: no clock
+    // ends that, and the test would never say so.
+    var asked = 0;
+    bool handIsOnIt() {
+      if ((asked += 1) > 40) {
+        throw StateError('a screen asks for its picture for ever');
+      }
+      return inHand?.value ?? false;
+    }
+
     StackRun runBy(EngineFramePictureStore<FramePictureKey> store) {
       final run = runOver(
         images,
         store,
         canvasSize: canvasSize,
         stackOf: (_) => standing,
-        framesInFlight: inHand == null ? null : () => inHand.value,
+        framesInFlight: handIsOnIt,
       );
       // A file on screen already, unless [justOpened]: one just opened
       // stands bare till its first frame's picture comes (the-standing-
@@ -1402,10 +1413,15 @@ void main() {
 
   // The pen on another cel there: its ink goes into the picture shown still,
   // the frame's stepped from.
+  for (final (where, coord) in [
+    ('beside its drawing', TileCoord(x: 1, y: 0)),
+    // Where the frame stepped to has none: what the ink leaves as it is taken
+    // back is that frame's.
+    ('over its drawing', TileCoord(x: 0, y: 0)),
+  ]) {
   testWidgets('🚨a stroke begun and let go of on a frame stepped to, its '
-      'picture to come, is in nothing the frame stepped from is shown by', (
-    tester,
-  ) async {
+      'picture to come, is in nothing the frame stepped from is shown by — '
+      '$where', (tester) async {
     final screen = GlobalKey();
     final ends = Completer<void>();
     final (:picture, :overlay, :handAnew, :store) = await standOn(
@@ -1439,20 +1455,38 @@ void main() {
       1,
     );
     await lendBothClocks(tester, rounds: 4);
-    await aStep(tester, overlay, TileCoord(x: 1, y: 0));
+    await aStep(tester, overlay, coord);
     await lendBothClocks(tester, rounds: 8);
     expect(runs, greaterThan(1), reason: '⛔premise: the ink went through');
     overlay.reset();
     await tester.pump();
     await lendBothClocks(tester, rounds: 8);
     expect(ends.isCompleted, isFalse, reason: '⛔premise');
+    expect(
+      store.bytesOf(picture),
+      isNull,
+      reason: 'what the ink went through answers no screen of that frame',
+    );
     await handAnew(const [live], null, 0);
     await lendBothClocks(tester, rounds: 4);
-    expect(differences(before, await shotOf(tester, screen)), isEmpty);
+    // The next picture's turn comes after the one on its way.
     ends.complete();
     await laysItsLast(tester, store);
+    await lendBothClocks(tester, rounds: 8);
+    expect(differences(before, await shotOf(tester, screen)), isEmpty);
+
+    // The frame's own again: a stroke begun and let go of on it leaves the
+    // picture what every screen of the frame is shown by.
+    await aStep(tester, overlay, coord);
+    await tester.pump();
+    expect(store.bytesOf(picture), isNull, reason: '⛔premise: ink in it');
+    overlay.reset();
+    await tester.pump();
+    await lendBothClocks(tester, rounds: 4);
+    expect(store.bytesOf(picture), isNotNull);
     await tester.pumpWidget(const SizedBox());
   });
+  }
 
   // The rows stayed on are of a pen on another cel: drawn with this one's, the
   // row it was on would be seen without its drawing.
@@ -1690,6 +1724,143 @@ void main() {
     await lendBothClocks(tester, rounds: 8);
     expect(ran[24]!.givenUp, 0);
     expect(differences(before, await shotOf(tester, screen)), isNotEmpty);
+  });
+
+  /// The pen's row wearing a plugin that reads no moment, [by] its value: the
+  /// first there from the start, each of the rest ending as [ends] says.
+  List<CompositeNode<CanvasStackRow>> Function(int by) valuesOf(
+    Map<int, Completer<void>> ends,
+  ) => (by) => wears(
+    aPluginAt(
+      ShiftingFxPlugin(
+        by: by,
+        readsTheMoment: false,
+        answersOnce: () => ends[by]?.future ?? Future.value(),
+      ),
+      0,
+    ),
+  );
+
+  // The picture of a value passed over is shown while the next is to come
+  // ([FramePictureView] passes it on) — but none that takes what is seen now
+  // off the screen.
+  testWidgets('🎯the picture of a value passed over takes no ink in hand off '
+      'the screen', (tester) async {
+    final screen = GlobalKey();
+    final ends = {5: Completer<void>(), 9: Completer<void>()};
+    final at = valuesOf(ends);
+    final inHand = ValueNotifier(true);
+    addTearDown(inHand.dispose);
+    final (:picture, :overlay, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      at(1),
+      inHand: inHand,
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await lendBothClocks(tester, rounds: 8);
+    await handAnew(at(5));
+    await lendBothClocks(tester, rounds: 4);
+    await handAnew(at(9));
+    await lendBothClocks(tester, rounds: 4);
+    final bare = await shotOf(tester, screen);
+    await aStep(tester, overlay, TileCoord(x: 1, y: 0));
+    await lendBothClocks(tester, rounds: 8);
+    final inked = await shotOf(tester, screen);
+    expect(differences(bare, inked), isNotEmpty, reason: '⛔premise: seen');
+    ends[5]!.complete();
+    await lendBothClocks(tester, rounds: 8);
+    expect(differences(inked, await shotOf(tester, screen)), isEmpty);
+
+    overlay.reset();
+    ends[9]!.complete();
+    await laysItsLast(tester, store);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('🎯the picture of a value passed over on a frame stepped from is '
+      'not shown on the one stepped to, though its row is one at both', (
+    tester,
+  ) async {
+    final screen = GlobalKey();
+    final ends = {5: Completer<void>(), 9: Completer<void>()};
+    final at = valuesOf(ends);
+    final inHand = ValueNotifier(true);
+    addTearDown(inHand.dispose);
+    final (:picture, overlay: _, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      at(1),
+      inHand: inHand,
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await lendBothClocks(tester, rounds: 8);
+    await handAnew(at(5));
+    await lendBothClocks(tester, rounds: 4);
+    await handAnew(at(9), null, 1);
+    await lendBothClocks(tester, rounds: 4);
+    final before = await shotOf(tester, screen);
+    ends[5]!.complete();
+    await lendBothClocks(tester, rounds: 8);
+    expect(differences(before, await shotOf(tester, screen)), isEmpty);
+    ends[9]!.complete();
+    await laysItsLast(tester, store);
+    await lendBothClocks(tester, rounds: 4);
+    expect(
+      differences(before, await shotOf(tester, screen)),
+      isNotEmpty,
+      reason: 'LIVENESS: its own picture came',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('🎯a value given and taken back, a stroke begun and let go of '
+      'between: the picture shown is the frame\'s still, none made anew', (
+    tester,
+  ) async {
+    final screen = GlobalKey();
+    final ends = {5: Completer<void>()};
+    final at = valuesOf(ends);
+    final before = at(1);
+    final (:picture, :overlay, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      before,
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await lendBothClocks(tester, rounds: 8);
+    final stood = await shotOf(tester, screen);
+    await handAnew(at(5));
+    await lendBothClocks(tester, rounds: 4);
+    await aStep(tester, overlay, TileCoord(x: 0, y: 0));
+    await lendBothClocks(tester, rounds: 8);
+    expect(
+      differences(stood, await shotOf(tester, screen)),
+      isNotEmpty,
+      reason: '⛔premise: the ink is seen',
+    );
+    overlay.reset();
+    await tester.pump();
+    await lendBothClocks(tester, rounds: 8);
+    await handAnew(before);
+    expect(nothingOnItsWay(tester), isTrue);
+    expect(differences(stood, await shotOf(tester, screen)), isEmpty);
+
+    ends[5]!.complete();
+    await laysItsLast(tester, store);
+    await tester.pumpWidget(const SizedBox());
   });
 
   // 🚨What a pen drew while the picture of the row that wears the effect was
