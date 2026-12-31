@@ -117,12 +117,18 @@ class _Landing {
   /// ended at the first sample there was, 46 to 96 ms from the press — their
   /// sharpest bends 50 to 141°. Read past this, five of the six go to 1 to 17°;
   /// the sixth, which goes 40 px one way and comes back the other, from 141 to
-  /// 57. Three samples do it for every one of them; one more is to spare.
+  /// 110.
+  ///
+  /// Three samples would do it for those. Of the thirty-seven drawn after them
+  /// two more came round only from the seventh on — a finger rolling as it
+  /// lands goes 14 px up and then down. That sixth alone would be 57 with
+  /// four. ⚠️A corner the hand itself makes as early as that, on a stroke told
+  /// late, is cut across.
   ///
   /// ↩️Till then the late word held the arc's end alone (12-28), and an arc
   /// that would turn more than 50° either side of its chord ([_turnsSharply])
   /// went back to the landing's end: there it was that sample again.
-  static const Duration _catchesUp = Duration(milliseconds: 16);
+  static const Duration _catchesUp = Duration(milliseconds: 28);
 
   /// Which of [_past] is the first past that.
   int? _caughtUp;
