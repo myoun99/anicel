@@ -34,10 +34,11 @@ final class StandingCelLayers {
   /// How many times the answer here moved with no cel written: another
   /// layer picked in a cel, or another name to go by in one not come to yet.
   ///
-  /// 🚨Whatever draws into the cels hears the session by it, beside the
-  /// project (`EditorCanvasArea.shownBy`, `ConteTabHost.printedBy`). Left
-  /// out of the two, a layer pressed lit in the layer panel while the canvas
-  /// drew on into the one before (검증/서피스 2026-12-31).
+  /// 🚨What draws into cels the hand has not come to hears the session by
+  /// it, beside the project (`ConteTabHost.printedBy`); the canvas draws in
+  /// the one stood on, and hears the answer there (`EditorCanvasArea.
+  /// shownBy`). Heard by neither, a layer pressed lit in the layer panel
+  /// while the canvas drew on into the one before (검증/서피스 2026-12-31).
   int get turns => _turns;
   int _turns = 0;
 

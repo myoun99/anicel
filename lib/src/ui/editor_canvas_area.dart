@@ -464,7 +464,12 @@ class EditorCanvasArea extends StatefulWidget {
       audioSpeed: (project.audioSpeedNumerator, project.audioSpeedDenominator),
       cut: session.activeCutId,
       layer: session.activeLayerId,
-      celLayers: session.standingCelLayers.turns,
+      // The answer and not its turns: a cel of one layer has the one, and
+      // the first come to of all is no news.
+      celLayer: switch (session.selectedFrame) {
+        final cel? => session.standingCelLayers.numberIn(cel),
+        null => null,
+      },
       celContent: cels.celContentRevision.value,
       celPixels: cels.celPixelRevision.value,
     );
