@@ -47,6 +47,7 @@ void main() {
   Map<String, Command Function()> commands() => {
     'DeleteLayerCommand': () => DeleteLayerCommand(
       repository: repository,
+      brushFrameStore: BrushFrameStore(),
       cutId: cut.id,
       layerId: cut.layers.first.id,
     ),

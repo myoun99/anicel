@@ -19,8 +19,9 @@ import 'project.dart';
 ///
 /// ⚠️It moves no cel. A group's pictures are kept under its first member,
 /// so a row leaving a group that STAYS has them to hand on first
-/// (`linksWithoutCuts`); a row taken out by itself has its whole group
-/// taken with it (`linkMirrorTargets`), and owes nothing here.
+/// (`linkGroupsWithout`). ↩️A row taken out by itself was said to owe
+/// nothing here, its whole group going with it: since 「그 줄만 지운다」
+/// (🗣️Q1 2026-11-23) the other uses of it in its cut stay.
 ///
 /// ⛔Every timeline's cuts: a group reaches across them (동기컷).
 Project projectWithItsLinksStanding(Project project) {
