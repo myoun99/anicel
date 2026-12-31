@@ -180,7 +180,9 @@ void main() {
       s.selectFrameIndex(0);
       final other = celAt(s, row, 0)!;
       if (other.layers.isPlain) {
-        s.celLayers.rename((row: row, cel: other.id, at: const [0]), 'paint');
+        s.celLayers.rename([
+          (row: row, cel: other.id, at: const [0]),
+        ], 'paint');
       }
       s.celLayers.standOn(other.id, 1);
       final at = blank ? 6 : 9;
