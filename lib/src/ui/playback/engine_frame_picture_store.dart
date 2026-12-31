@@ -351,22 +351,21 @@ class EngineFramePictureStore<K extends Object> {
     return lay.done.future;
   }
 
-  /// Gives up the lay on its way where every one who asked for it is gone:
-  /// its steps run no further than is on its way to the GPU, and the next in
-  /// the line begins. Those still waiting for their turn are given up there.
+  /// Gives up every lay all who asked for it are gone from: the steps of the
+  /// one on its way run no further than is on its way to the GPU, and the next
+  /// in the line begins. Asked for again, a lay given up is another's.
   ///
   /// 🚨NOT WHILE A HAND MOVES A VALUE (관제 2026-12-31, card a-tamabokes-
   /// radius-dragged-shows-its-last-picture-seconds-late): each value passed
   /// over is unwanted by the time its picture is laid, and is shown as it
   /// comes ([FramePictures.giveUpWhatNobodyWaitsFor] says when).
   void giveUpTheUnwanted() {
-    if (_onItsWay case final lay? when lay.unwanted) {
-      lay.givenUp.giveUp();
+    for (final lay in _lays) {
+      if (lay.unwanted) {
+        lay.givenUp.giveUp();
+      }
     }
   }
-
-  /// The lay whose turn it is, on its way.
-  _Lay<K>? _onItsWay;
 
   /// Keeps [screen] as [key]'s picture — [key]'s frame laid on it already,
   /// by a screen that drew the frame as it stands — and answers it: what a
@@ -755,9 +754,7 @@ class EngineFramePictureStore<K extends Object> {
       _lays.remove(lay);
       return true;
     }
-    _onItsWay = lay;
     await _lay(lay);
-    _onItsWay = null;
     return true;
   }
 
