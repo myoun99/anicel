@@ -949,8 +949,8 @@ class _FramePictureViewState extends State<FramePictureView>
   bool get _inkIsInHand => _live?.tokens.overlay.isNotEmpty ?? false;
 
   /// The rows to stay on till the picture of the frame as handed comes: those
-  /// of the one shown, where that is of this very frame and the pen's cel, and
-  /// the other waits for its steps — or null.
+  /// of the one shown, where that is of the pen's cel — on this frame or on
+  /// the one stepped from — and the other waits for its steps — or null.
   ///
   /// 🚨★★★INK WAITS FOR NO LENS (관제 2026-12-31, card a-stroke-drawn-before-a-
   /// lens-picture-comes-is-not-seen). The picture shown meanwhile is of the
@@ -972,8 +972,6 @@ class _FramePictureViewState extends State<FramePictureView>
     if (of == null ||
         _shown == null ||
         widget.live == null ||
-        _writtenAsAnother ||
-        _keptFor != _frameShown ||
         !waitsForItsSteps(widget.nodes) ||
         _celDrawnOnOf(of) != _celDrawnOnOf(widget.nodes)) {
       return null;

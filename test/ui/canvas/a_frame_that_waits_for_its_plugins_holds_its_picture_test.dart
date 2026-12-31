@@ -142,6 +142,18 @@ void main() {
     ),
   ];
 
+  /// The cel of the row a pen is on in [nodes], a row of its own there.
+  BrushFrameKey theCelPenIsOn(List<CompositeNode<CanvasStackRow>> nodes) {
+    for (final node in nodes) {
+      if (node case CompositeLeaf(
+        payload: CanvasActiveLayerRow(:final frameKey?),
+      )) {
+        return frameKey;
+      }
+    }
+    return key;
+  }
+
   /// The row a pen is on, under a folder whose chain is [effects] holding
   /// another row, [over].
   List<CompositeNode<CanvasStackRow>> overThePen(
@@ -331,10 +343,11 @@ void main() {
     });
     final images = LayerFrameImageCache(frameStore: cels);
     addTearDown(images.dispose);
+    var standing = nodes;
     BitmapSurface thePensCel() => BrushFrameDisplayCacheService(
       frameStore: cels,
       canvasSize: canvasSize,
-    ).prepareFramePreview(key).previewSurface;
+    ).prepareFramePreview(theCelPenIsOn(standing)).previewSurface;
     // Pre-blended on its cel, as every stroke of the app's is: a step's
     // tile is the row's own where it lands, on the engine's screen too.
     final overlay = ActiveStrokeOverlayModel(tileSize: tileSize)
@@ -363,7 +376,6 @@ void main() {
     );
     final store = laidBy ?? aStoreOfPictures();
     addTearDown(store.dispose);
-    var standing = nodes;
     StackRun runBy(EngineFramePictureStore<FramePictureKey> store) {
       final run = runOver(
         images,
@@ -435,6 +447,13 @@ void main() {
       },
     );
   }
+
+  /// The row a pen is on wearing [effect].
+  List<CompositeNode<CanvasStackRow>> wears(ResolvedLayerEffect effect) => [
+    CompositeLeaf(
+      CanvasActiveLayerRow(opacity: 1, frameKey: key, effects: [effect]),
+    ),
+  ];
 
   /// A step of the pen over the tile at [coord].
   Future<void> aStep(
@@ -1253,6 +1272,268 @@ void main() {
       isEmpty,
       reason: 'the row without it, as it was',
     );
+  });
+
+  // Only what waits is waited for.
+  testWidgets('🎯the pen\'s row handed otherwise, with nothing in it that '
+      'waits, is seen so in the frame it is handed in', (tester) async {
+    final screen = GlobalKey();
+    final (:picture, overlay: _, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      const [live],
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await tester.pump();
+    final before = await shotOf(tester, screen);
+    await handAnew(const [
+      CompositeLeaf(CanvasActiveLayerRow(opacity: 0.4, frameKey: key)),
+    ]);
+    expect(differences(before, await shotOf(tester, screen)), isNotEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // 🗣️관제 2026-12-31: 「잉크는 기다리지 않는다」 — on a frame just stepped to,
+  // its cel the one of the frame before.
+  testWidgets('🎯a stroke on a frame stepped to, its effect run anew at that '
+      'moment, is seen before the run ends', (tester) async {
+    final screen = GlobalKey();
+    final answers = <Completer<void>>[];
+    var held = false;
+    final runner = ShiftingFxPlugin(
+      by: 0,
+      answersOnce: () => held
+          ? (answers..add(Completer<void>())).last.future
+          : Future.value(),
+    );
+    final (:picture, :overlay, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      wears(aPluginAt(runner, 0)),
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await lendBothClocks(tester, rounds: 8);
+    held = true;
+    await handAnew(wears(aPluginAt(runner, 1)), null, 1);
+    await lendBothClocks(tester, rounds: 8);
+    expect(answers, isNotEmpty, reason: '⛔premise: run at its own moment');
+    final before = await shotOf(tester, screen);
+    await aStep(tester, overlay, TileCoord(x: 1, y: 0));
+    held = false;
+    await lendBothClocks(tester, rounds: 8);
+    expect(answers.first.isCompleted, isFalse, reason: '⛔premise');
+    expect(differences(before, await shotOf(tester, screen)), isNotEmpty);
+    for (final answer in answers) {
+      answer.complete();
+    }
+    await lendBothClocks(tester, rounds: 8);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // The picture of a value passed over is shown — of the frame stood on alone.
+  testWidgets('🎯the picture of a frame stepped from, come late, is not shown '
+      'on the one stepped to', (tester) async {
+    final screen = GlobalKey();
+    final passed = Completer<void>();
+    final ends = Completer<void>();
+    final (:picture, overlay: _, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      const [live],
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await tester.pump();
+    await handAnew(
+      wears(
+        aPlugin(ShiftingFxPlugin(by: 3, answersOnce: () => passed.future)),
+      ),
+    );
+    await lendBothClocks(tester, rounds: 4);
+    await handAnew(
+      wears(aPlugin(ShiftingFxPlugin(by: 5, answersOnce: () => ends.future))),
+      null,
+      1,
+    );
+    await tester.pump();
+    final before = await shotOf(tester, screen);
+    passed.complete();
+    await lendBothClocks(tester, rounds: 8);
+    expect(differences(before, await shotOf(tester, screen)), isEmpty);
+    ends.complete();
+    await lendBothClocks(tester, rounds: 8);
+    expect(
+      differences(before, await shotOf(tester, screen)),
+      isNotEmpty,
+      reason: 'LIVENESS: its own picture came',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // The pen on another cel there: its ink goes into the picture shown still,
+  // the frame's stepped from.
+  testWidgets('🚨a stroke begun and let go of on a frame stepped to, its '
+      'picture to come, is in nothing the frame stepped from is shown by', (
+    tester,
+  ) async {
+    final screen = GlobalKey();
+    final ends = Completer<void>();
+    final (:picture, :overlay, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      const [live],
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await tester.pump();
+    final before = await shotOf(tester, screen);
+    var runs = 0;
+    final runner = ShiftingFxPlugin(
+      by: 3,
+      answersOnce: () => runs++ == 0 ? ends.future : Future.value(),
+    );
+    await handAnew(
+      [
+        CompositeLeaf(
+          CanvasActiveLayerRow(
+            opacity: 1,
+            frameKey: over,
+            effects: [aPlugin(runner)],
+          ),
+        ),
+      ],
+      null,
+      1,
+    );
+    await lendBothClocks(tester, rounds: 4);
+    await aStep(tester, overlay, TileCoord(x: 1, y: 0));
+    await lendBothClocks(tester, rounds: 8);
+    expect(runs, greaterThan(1), reason: '⛔premise: the ink went through');
+    overlay.reset();
+    await tester.pump();
+    await lendBothClocks(tester, rounds: 8);
+    expect(ends.isCompleted, isFalse, reason: '⛔premise');
+    await handAnew(const [live], null, 0);
+    await lendBothClocks(tester, rounds: 4);
+    expect(differences(before, await shotOf(tester, screen)), isEmpty);
+    ends.complete();
+    await lendBothClocks(tester, rounds: 8);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // The rows stayed on are of a pen on another cel: drawn with this one's, the
+  // row it was on would be seen without its drawing.
+  testWidgets('🎯a pen gone to another row as an effect is laid takes nothing '
+      'of the row it was on off the screen', (tester) async {
+    final screen = GlobalKey();
+    final ends = Completer<void>();
+    const bare = CompositeLeaf<CanvasStackRow>(
+      CanvasActiveLayerRow(opacity: 1, frameKey: over),
+    );
+    final (:picture, :overlay, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      const [
+        live,
+        CompositeLeaf(CanvasLayerImageRequest(frameKey: over, opacity: 1)),
+      ],
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await tester.pump();
+    final before = inkColumnsOf(await shotOf(tester, screen), colour: ink);
+    expect(before, isNotEmpty, reason: '⛔premise');
+
+    await handAnew([
+      CompositeLeaf(
+        CanvasLayerImageRequest(
+          frameKey: key,
+          opacity: 1,
+          effects: [
+            aPlugin(ShiftingFxPlugin(by: 0, answersOnce: () => ends.future)),
+          ],
+        ),
+      ),
+      bare,
+    ]);
+    await lendBothClocks(tester, rounds: 4);
+    final coord = TileCoord(x: 0, y: 0);
+    overlay.showResultTiles([
+      PromotedStrokeTile(
+        coord,
+        tileOf(coord, stroke, (at) => at.dx > tileSize * 3 / 4),
+        1,
+      ),
+    ]);
+    await tester.pump();
+    await lendBothClocks(tester, rounds: 8);
+    expect(ends.isCompleted, isFalse, reason: '⛔premise');
+    expect(inkColumnsOf(await shotOf(tester, screen), colour: ink), before);
+    ends.complete();
+    await lendBothClocks(tester, rounds: 8);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // It stays on the picture before for as long as one is to come: past that
+  // the canvas would show the row without its effect, and say nothing.
+  testWidgets('🎯an effect laid on the pen\'s row whose picture the graphics '
+      'device refused is not waited for: the canvas says so, by why', (
+    tester,
+  ) async {
+    final refused = GpuRefused('a job too large');
+    final store = StoreWhoseLaysThrow(refused)..throws = false;
+    await itsToolsOpen(tester, store);
+    final (:picture, overlay: _, :handAnew, store: _) = await standOn(
+      tester,
+      GlobalKey(),
+      const [live],
+      laidBy: store,
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await tester.pump();
+    final place = FrameWaitPlace.of(
+      tester.element(find.byType(FramePictureView)),
+    )!;
+    expect(place.refused.value, isEmpty, reason: '⛔premise');
+
+    store.throws = true;
+    await handAnew([
+      CompositeLeaf(
+        CanvasActiveLayerRow(
+          opacity: 1,
+          frameKey: key,
+          effects: [aPlugin(ShiftingFxPlugin(by: 3))],
+        ),
+      ),
+    ]);
+    expect(
+      await settleAsync(tester, () => place.refused.value.isNotEmpty),
+      isTrue,
+    );
+    expect(place.refused.value.single.why, same(refused));
+    expect(tester.takeException(), same(refused));
+    await tester.pumpWidget(const SizedBox());
   });
 
   // 🗣️I-132-Q34 a (유저 2026-10-30): 「결과가 올 때까지 그 프레임의 직전 완성
