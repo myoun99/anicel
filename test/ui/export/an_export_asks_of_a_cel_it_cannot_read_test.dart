@@ -146,7 +146,9 @@ void main() {
       CelKeptIn.projectFile => File(
         keepInAFile(store, cels)[celOf(s, over)]!.filePath,
       ),
-      CelKeptIn.movie => throw ArgumentError.value(keptIn),
+      // Neither keeps a cel of its own.
+      CelKeptIn.history || CelKeptIn.movie =>
+        throw ArgumentError.value(keptIn),
     };
   }
 
@@ -392,7 +394,9 @@ void main() {
             return store.bakedSnapshotForSave().cold[keptBy]!.filePath;
           }(),
           CelKeptIn.projectFile => keepInAFile(store, cels)[keptBy]!.filePath,
-          CelKeptIn.movie => throw ArgumentError.value(keptIn),
+          // Neither keeps a cel of its own.
+          CelKeptIn.history || CelKeptIn.movie =>
+            throw ArgumentError.value(keptIn),
         });
         final away = file.renameSync('${file.path}.away');
         addTearDown(() {
