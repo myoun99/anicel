@@ -269,9 +269,12 @@ fn known(patch: &Patch, put: [i32; 4]) -> Known {
                 let drawn = table[at + 2] != 1 << 31;
                 drawn.then(|| one(at)).into_iter().chain(rest).collect()
             };
+            // Of a cell told by its turns the word is one of them, and no way.
             let alone = |at: usize| {
-                let first = (head[0] + table[at + 3]) as usize;
-                own(at).then(|| (0..1 << (2 * head[1])).map(|pixel| told(first + 8 * pixel)).collect())
+                own(at).then(|| {
+                    let first = (head[0] + table[at + 3]) as usize;
+                    (0..1 << (2 * head[1])).map(|pixel| told(first + 8 * pixel)).collect()
+                })
             };
             Block { apart: 1 << head[1], places: places().map(place).collect(), alone: places().map(alone).collect() }
         })
