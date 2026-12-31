@@ -189,16 +189,22 @@ void main() {
         ),
       ],
     );
+    // The canvas stands beside other panels: not at its picture's corner.
+    const beside = Offset(7, 5);
+    final across = (size.width + beside.dx).toInt();
     Future<Uint8List> pixelsOf(List<Widget> stacked) async {
       await tester.pumpWidget(
         Center(
           child: RepaintBoundary(
             key: const ValueKey('page'),
-            child: SizedBox.fromSize(
-              size: size,
-              child: Stack(
-                textDirection: TextDirection.ltr,
-                children: stacked,
+            child: Padding(
+              padding: EdgeInsets.only(left: beside.dx, top: beside.dy),
+              child: SizedBox.fromSize(
+                size: size,
+                child: Stack(
+                  textDirection: TextDirection.ltr,
+                  children: stacked,
+                ),
               ),
             ),
           ),
@@ -239,10 +245,8 @@ void main() {
     // The frame's edge cuts what is drawn there to the pixel, where the dim's
     // own is softened: a pixel it crosses is told by neither picture.
     bool onTheEdge(int pixel) {
-      final centre = Offset(
-        pixel % size.width + 0.5,
-        (pixel ~/ size.width) + 0.5,
-      );
+      final centre =
+          Offset(pixel % across + 0.5, (pixel ~/ across) + 0.5) - beside;
       for (var i = 0; i < frame.length; i += 1) {
         final from = frame[i];
         final way = frame[(i + 1) % frame.length] - from;
