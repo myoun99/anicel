@@ -686,14 +686,18 @@ LayerId? linkCounterpartIn(
 /// as they are given — [movedIds] the run that travelled, [folderIds] the
 /// rows it put in another folder — with the folders it changes there. Null
 /// where the sibling shares none of the moved rows, or not the folder they
-/// joined: the structures have diverged, and the mirrors' rule is to stand
-/// down rather than guess.
+/// joined, or holds that one in a folder that moved: the structures have
+/// diverged, and the mirrors' rule is to stand down rather than guess.
 ///
 /// Stack ORDER is shared structure, like existence and kind, so a row moved
 /// in one use site moves in all of them. It cannot be copied verbatim: a
 /// sibling holds rows the source does not (its own SE/CAM fixtures,
 /// unlinked rows), so the run is put where a row added there would be
-/// ([mirroredInsertionIndex]).
+/// ([mirroredInsertionIndex]). A folder takes along what it holds THERE.
+///
+/// ↩️It took what it holds in the source: a row that is in it here and out of
+/// it there was moved beside it, and named where the run landed - so the
+/// folder went into no other there (상담, 01-01).
 ///
 /// ↩️It stood above its neighbour below whatever folder either was in. The
 /// two cuts' rows in orders of their own (겸용 변경 pairs them and moves
@@ -713,29 +717,50 @@ mirroredPlacementAfterMove(
     targetCutId: sibling.cutId,
   );
 
-  final run = [
-    for (final Layer(:id) in source.layers)
-      if (movedIds.contains(id))
+  LayerId? carrierOf(LayerId? folderId, Set<LayerId> among) => sibling.layers
+      .ancestryOf(folderId)
+      .where((folder) => among.contains(folder.id))
+      .firstOrNull
+      ?.id;
+  // What moved of itself, not with a folder it is in.
+  final alone = [
+    for (final Layer(:id, :folderId) in source.layers)
+      if (movedIds.contains(id) && !movedIds.contains(folderId))
         if (there(id) case final itself?)
           if (sibling.layers.byId(itself) case final row?) (from: id, row: row),
   ];
-  if (run.isEmpty) {
+  final aloneIds = {for (final (from: _, :row) in alone) row.id};
+  // One in a folder that moved THERE goes with it, unless it was put in
+  // another here.
+  final tops = [
+    for (final each in alone)
+      if (folderIds.containsKey(each.from) ||
+          carrierOf(each.row.folderId, aloneIds) == null)
+        each,
+  ];
+  if (tops.isEmpty) {
     return null;
   }
-  final moved = {for (final each in run) each.row.id};
-  // The rows no folder of the run holds land in ONE: the folder the first of
-  // them joined, or its own there where it stayed in the one it was in.
-  final outermost = [
-    for (final each in run)
-      if (!moved.contains(each.row.folderId)) each,
-  ];
-  final first = outermost.first;
+  final topIds = {for (final (from: _, :row) in tops) row.id};
+  // Each goes with what it holds THERE, in the order it holds it.
+  final moved = {
+    for (final (from: _, :row) in tops) ...[
+      for (final Layer(:id, :folderId) in sibling.layers)
+        if (!topIds.contains(id) && carrierOf(folderId, topIds) == row.id) id,
+      row.id,
+    ],
+  };
+  // They land in ONE folder: the one they joined, or where they stayed in the
+  // one they were in, the first's own there.
+  final joining = tops
+      .where((each) => folderIds.containsKey(each.from))
+      .firstOrNull;
   final LayerId? landsIn;
-  if (!folderIds.containsKey(first.from)) {
-    landsIn = first.row.folderId;
-  } else if (folderIds[first.from] case final joined?) {
+  if (joining == null) {
+    landsIn = tops.first.row.folderId;
+  } else if (folderIds[joining.from] case final joined?) {
     landsIn = there(joined);
-    if (landsIn == null) {
+    if (landsIn == null || carrierOf(landsIn, topIds) != null) {
       return null;
     }
   } else {
@@ -762,7 +787,7 @@ mirroredPlacementAfterMove(
       for (final row in rest.skip(at)) row.id,
     ],
     folderIds: {
-      for (final (from: _, :row) in outermost)
+      for (final (from: _, :row) in tops)
         if (row.folderId != landsIn) row.id: landsIn,
     },
   );

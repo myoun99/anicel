@@ -143,6 +143,199 @@ void main() {
     }
   });
 
+  group('of two cuts whose folders hold other rows', () {
+    late Layer inner;
+    late Layer outer;
+
+    /// The rows of [cut] as named, bottom to top, each in the folder said.
+    void stand(CutId cut, List<(String, Layer?)> rows) {
+      final layers = cutOf(cut).layers;
+      Layer row(String name) => layers.firstWhere((row) => row.name == name);
+      s.repository.setCutLayers(
+        cutId: cut,
+        layers: [
+          for (final (name, folder) in rows)
+            row(name).copyWith(
+              folderId: folder == null ? null : row(folder.name).id,
+            ),
+          for (final each in layers)
+            if (!rows.any((row) => row.$1 == each.name)) each,
+        ],
+      );
+      expect(folderStructureProblem(cutOf(cut).layers), isNull);
+    }
+
+    void putInnerIntoOuter() {
+      s.layerRowDragVerbs
+        ..beginLayerRowDrag(LayerRowSubject(inner.id))
+        ..updateLayerRowDropOnRow(
+          s.layers,
+          s.layers.indexWhere((row) => row.id == outer.id),
+          outer.id,
+        )
+        ..endLayerRowDrag();
+      expect(rowsOf(here), contains('${outer.name}/${inner.name}'));
+    }
+
+    setUp(() {
+      folderHolding('B');
+      inner = s.activeLayer!;
+      folderHolding('C');
+      outer = s.activeLayer!;
+    });
+
+    test('🎯a folder goes into another in every one, each with what it holds '
+        'there', () {
+      stand(there, [
+        ('B', null),
+        ('A', inner),
+        (inner.name, null),
+        ('C', outer),
+        (outer.name, null),
+      ]);
+
+      putInnerIntoOuter();
+
+      expect(rowsOf(there), [
+        'B',
+        '${outer.name}/C',
+        '${inner.name}/A',
+        '${outer.name}/${inner.name}',
+        outer.name,
+      ]);
+    });
+
+    test('🎯and stays where it is in the one that has the other inside it', () {
+      final was = [
+        ('A', null),
+        ('B', inner),
+        ('C', outer),
+        (outer.name, inner),
+        (inner.name, null),
+      ];
+      stand(there, was);
+      final before = rowsOf(there);
+
+      putInnerIntoOuter();
+
+      expect(rowsOf(there), before);
+    });
+
+    test('🎯and a row it holds there goes out as it is put elsewhere with '
+        'it', () {
+      // Side by side here, one in the other there.
+      stand(here, [
+        ('A', null),
+        ('B', null),
+        (inner.name, null),
+        ('C', outer),
+        (outer.name, null),
+      ]);
+      s.rowSelection.value = [
+        LayerRowAddress(rowNamed('B').id),
+        LayerRowAddress(inner.id),
+      ];
+
+      putInnerIntoOuter();
+
+      for (final cut in [here, there]) {
+        expect(rowsOf(cut), [
+          'A',
+          for (final row in ['C', 'B', inner.name]) '${outer.name}/$row',
+          outer.name,
+        ]);
+      }
+    });
+
+    test('🎯and stays in it as the two are moved among the rows they stand '
+        'by', () {
+      stand(here, [
+        ('A', null),
+        ('B', null),
+        (inner.name, null),
+        ('C', outer),
+        (outer.name, null),
+      ]);
+      s.rowSelection.value = [
+        LayerRowAddress(rowNamed('B').id),
+        LayerRowAddress(inner.id),
+      ];
+
+      s.layerRowDragVerbs
+        ..beginLayerRowDrag(LayerRowSubject(inner.id))
+        ..updateLayerRowDrag(s.layers, s.layers.length - 1)
+        ..endLayerRowDrag();
+
+      final below = ['A', '${outer.name}/C', outer.name];
+      expect(rowsOf(here), [...below, 'B', inner.name]);
+      expect(rowsOf(there), [...below, '${inner.name}/B', inner.name]);
+    });
+
+    test('🎯rows put in a folder one of them is in already are in it in '
+        'every one', () {
+      stand(here, [
+        ('A', outer),
+        ('B', inner),
+        ('C', inner),
+        (inner.name, outer),
+        (outer.name, null),
+      ]);
+      stand(there, [
+        ('A', null),
+        ('C', inner),
+        ('B', inner),
+        (inner.name, outer),
+        (outer.name, null),
+      ]);
+      s.rowSelection.value = [
+        LayerRowAddress(rowNamed('A').id),
+        LayerRowAddress(rowNamed('B').id),
+      ];
+
+      s.layerRowDragVerbs
+        ..beginLayerRowDrag(LayerRowSubject(rowNamed('B').id))
+        ..updateLayerRowDropOnRow(
+          s.layers,
+          s.layers.indexWhere((row) => row.id == outer.id),
+          outer.id,
+        )
+        ..endLayerRowDrag();
+
+      for (final cut in [here, there]) {
+        expect(rowsOf(cut), [
+          '${inner.name}/C',
+          for (final row in [inner.name, 'A', 'B']) '${outer.name}/$row',
+          outer.name,
+        ]);
+      }
+    });
+
+    test('🎯a row moved within its folder stays in it in every one', () {
+      for (final cut in [here, there]) {
+        stand(cut, [
+          ('A', outer),
+          ('B', outer),
+          ('C', outer),
+          (outer.name, null),
+          (inner.name, null),
+        ]);
+      }
+
+      s.layerRowDragVerbs
+        ..beginLayerRowDrag(LayerRowSubject(rowNamed('A').id))
+        ..updateLayerRowDrag(s.layers, 2)
+        ..endLayerRowDrag();
+
+      for (final cut in [here, there]) {
+        expect(rowsOf(cut), [
+          for (final row in ['B', 'A', 'C']) '${outer.name}/$row',
+          outer.name,
+          inner.name,
+        ]);
+      }
+    });
+  });
+
   test('🎯two rows moved together stand together in a cut that has one of '
       'them in a folder of its own', () {
     folderHolding('B');

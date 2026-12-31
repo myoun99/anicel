@@ -60,13 +60,35 @@ void main() {
     );
   });
 
-  test('a move into the unmirrored folder produces no sibling command', () {
-    final coordinator = CutCommandCoordinator(
-      repository: repository,
-      editingSession: editingSession,
-      historyManager: HistoryManager(),
-      brushFrameStore: BrushFrameStore(),
+  CutCommandCoordinator coordinating() => CutCommandCoordinator(
+    repository: repository,
+    editingSession: editingSession,
+    historyManager: HistoryManager(),
+    brushFrameStore: BrushFrameStore(),
+  );
+
+  test('nor does a move of rows the other has none of', () {
+    final order = [
+      for (final layer in requireCut(
+        repository.requireProject(),
+        source.id,
+      ).layers)
+        layer.id,
+    ];
+
+    expect(
+      coordinating().layerPlacementCommands(
+        cutId: source.id,
+        order: order,
+        folderIds: const {},
+        movedIds: {folderId},
+      ),
+      hasLength(1),
     );
+  });
+
+  test('a move into the unmirrored folder produces no sibling command', () {
+    final coordinator = coordinating();
     final order = [
       for (final layer in requireCut(
         repository.requireProject(),
