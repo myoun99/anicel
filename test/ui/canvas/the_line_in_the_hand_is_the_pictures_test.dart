@@ -4,7 +4,10 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
@@ -14,10 +17,13 @@ import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
+import 'package:anicel/src/ui/canvas/ants_strip.dart';
 import 'package:anicel/src/ui/canvas/canvas_viewport_offset.dart';
 import 'package:anicel/src/ui/canvas/line_in_hand.dart';
+import 'package:anicel/src/ui/canvas/outline_in_hand.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
+import 'package:anicel/src/ui/dashed_path.dart' show antsDashes;
 
 import '../../helpers/brush_canvas_fixture.dart';
 import '../../helpers/device_viewport.dart';
@@ -71,16 +77,32 @@ void main() {
     CutGuides? guides,
   }) async {
     final frameKeys = BrushCanvasFixture.createFrameKeys();
+    // A cel drawn on: a box opens on a picture alone.
+    final coordinator = BrushCanvasFixture.createCoordinator(
+      frameKeys: frameKeys,
+      canvasSize: canvasSize,
+    )..commitSourceStroke(
+        sourceDabs: [
+          BrushDab(
+            center: CanvasPoint(x: 80, y: 50),
+            color: 0xFF000000,
+            size: 40,
+            opacity: 1,
+            flow: 1,
+            hardness: 1,
+            pressure: 1,
+            sequence: 0,
+            tipShape: BrushTipShape.round,
+          ),
+        ],
+      );
     final commands = CanvasSelectionCommands();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: BrushCanvasPanel(
             key: UniqueKey(),
-            coordinator: BrushCanvasFixture.createCoordinator(
-              frameKeys: frameKeys,
-              canvasSize: canvasSize,
-            ),
+            coordinator: coordinator,
             canvasSize: canvasSize,
             availableFrameKeys: frameKeys,
             cacheInvalidationSink: BrushEditCacheInvalidationSink(),
@@ -358,6 +380,74 @@ void main() {
     });
   }
 
+  /// A lasso drawn along [path] and let go of: the selection it made is not
+  /// shown yet.
+  Future<void> aLassoLetGoOf(WidgetTester tester) async {
+    final origin = tester.getTopLeft(find.byKey(layerKey));
+    final hand = await tester.startGesture(origin + const Offset(30, 20));
+    await tester.pump();
+    for (final to in path) {
+      await hand.moveTo(origin + to);
+    }
+    await hand.up();
+  }
+
+  for (final (said, then) in <(String, void Function(CanvasSelectionCommands))>[
+    ('dropped', (commands) => commands.deselect()),
+    ('taken into a box', (commands) => commands.beginTransform()),
+  ]) {
+    testWidgets('🚨an outline let go of goes with the selection it made, that '
+        '$said before its ants were up', (tester) async {
+      final (:clock, picture: _, :commands) = await aPanel(
+        tester,
+        beneath: true,
+      );
+      await aLassoLetGoOf(tester);
+      await tester.pump();
+      expect(clock.line.lines, hasLength(1), reason: '⛔premise');
+      then(commands);
+      await tester.pump();
+      expect(clock.line.lines, isEmpty);
+      expect(antsOn(tester).outlines, isEmpty);
+    });
+  }
+
+  testWidgets('🚨the ants of the line in the hand march in the picture, and '
+      'ask the app for no frame', (tester) async {
+    final (:clock, :picture, commands: _) = await aPanel(tester, beneath: true);
+    final origin = tester.getTopLeft(find.byKey(layerKey));
+    final hand = await tester.startGesture(origin + const Offset(30, 20));
+    await tester.pump();
+    for (final to in path) {
+      await hand.moveTo(origin + to);
+    }
+    await tester.pump();
+    final phases = <double>{};
+    clock.line.addListener(() => phases.add(clock.line.phase));
+    for (var frame = 0; frame < 6; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    }
+    expect(phases.length, greaterThan(3));
+    expect(phases.every((phase) => phase < antsDashes.period), isTrue);
+
+    // The app's to draw, by the app's own ticker — and back.
+    picture.isDrawnToBeBeneath = false;
+    clock.moved();
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    picture.isDrawnToBeBeneath = true;
+    clock.moved();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // Let go of, it marches with the ants of the selection it made.
+    await hand.up();
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isTrue);
+  });
+
   testWidgets('🚨a click that selects nothing leaves no line, and a layer that '
       'goes takes its line with it', (tester) async {
     final (:clock, picture: _, commands: _) = await aPanel(tester, beneath: true);
@@ -380,6 +470,40 @@ void main() {
     await hand.cancel();
   });
 
+  test('🚨the picture is told of a line that moved, and of the march of one '
+      'that rests — of no line, or the same again, nothing', () {
+    final line = LineInHand();
+    addTearDown(line.dispose);
+    var told = 0;
+    line.addListener(() => told += 1);
+    void tells(int times, void Function() what, String reason) {
+      final before = told;
+      what();
+      expect(told - before, times, reason: reason);
+    }
+
+    AntsLine to(double x) => AntsLine(
+      AntsStrip([CanvasPoint(x: 0, y: 0), CanvasPoint(x: x, y: 0)]),
+      length: 2,
+    );
+    tells(0, () => line.marchesTo(1), 'no line marches');
+    tells(1, () => line.isNow([to(9)]), 'a line');
+    tells(0, () => line.isNow([to(9)]), 'the same');
+    tells(0, () => line.marchesTo(2), 'drawn since the last step');
+    tells(1, () => line.marchesTo(3), 'at rest');
+    tells(1, () => line.isNow([to(10)]), 'moved');
+    AntsLine on(double x) => AntsLine(
+      AntsStrip([CanvasPoint(x: 0, y: 0), CanvasPoint(x: 9, y: 0)]),
+      length: 2,
+      then: [CanvasPoint(x: x, y: 9)],
+    );
+    tells(1, () => line.isNow([on(1)]), 'its band out');
+    tells(1, () => line.isNow([on(2)]), 'its band moved');
+    tells(1, () => line.isNow(const []), 'gone');
+    tells(0, () => line.marchesTo(4), 'gone since');
+    tells(0, () => line.marchesTo(5), 'no line marches');
+  });
+
   test('🚨what the picture has, the app draws none of — but the outline of a '
       'guide\'s copies, and the ring that ends a polygon', () async {
     Future<int> inkOf(SelectionAntsPainter painter) async {
@@ -397,17 +521,20 @@ void main() {
       return ink;
     }
 
+    final trails = [
+      [CanvasPoint(x: 20, y: 20.5), CanvasPoint(x: 120, y: 20.5)],
+    ];
     SelectionAntsPainter painter({
       required bool inThePicture,
       CanvasPoint? ring,
+      List<OutlineInHand> copies = const [],
     }) => SelectionAntsPainter(
       repaint: const AlwaysStoppedAnimation(0),
       viewport: CanvasViewport(),
       committed: null,
       screenOffset: Offset.zero,
-      openTrails: [
-        [CanvasPoint(x: 20, y: 20.5), CanvasPoint(x: 120, y: 20.5)],
-      ],
+      outlines: copies,
+      openTrails: copies.isEmpty ? trails : const [],
       closeTarget: ring,
       lineIsInThePicture: inThePicture,
     );
@@ -418,6 +545,27 @@ void main() {
         painter(inThePicture: true, ring: CanvasPoint(x: 60, y: 60)),
       ),
       greaterThan(20),
+    );
+    final copies = [
+      for (final at in const [20.0, 90.0])
+        OutlineInHand.of(
+          CanvasSelectionShape([
+            CanvasPoint(x: at, y: 20),
+            CanvasPoint(x: at + 40, y: 20),
+            CanvasPoint(x: at + 40, y: 60),
+            CanvasPoint(x: at, y: 60),
+          ]),
+          const Rect.fromLTRB(0, 0, 200, 120),
+        )!,
+    ];
+    expect(
+      await inkOf(painter(inThePicture: true, copies: copies)),
+      await inkOf(painter(inThePicture: false, copies: copies)),
+    );
+    expect(
+      painter(inThePicture: true).shouldRepaint(painter(inThePicture: true)),
+      isFalse,
+      reason: '⛔premise',
     );
     expect(
       painter(inThePicture: true).shouldRepaint(painter(inThePicture: false)),
