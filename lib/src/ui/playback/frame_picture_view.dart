@@ -29,6 +29,7 @@ import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/playback/frame_demand.dart';
 import '../brush/canvas_floor_insets.dart' show CanvasFloorInsets;
+import '../canvas/after_frame_once.dart';
 import '../canvas/bitmap_surface_painter.dart' show BitmapSurfacePainter;
 import '../canvas/canvas_layer_stack_view.dart'
     show
@@ -919,22 +920,13 @@ class _FramePictureViewState extends State<FramePictureView>
 
   /// The frame looked at again once the app's next is built: a stroke that
   /// lands lets go of its ink before the build that hands the cel holding it.
-  void _looksAfterTheFrame() {
-    if (_looksAfter) {
-      return;
+  void _looksAfterTheFrame() => _looksAfter.ask(() {
+    if (mounted) {
+      _landed();
     }
-    _looksAfter = true;
-    SchedulerBinding.instance
-      ..addPostFrameCallback((_) {
-        _looksAfter = false;
-        if (mounted) {
-          _landed();
-        }
-      })
-      ..ensureVisualUpdate();
-  }
+  });
 
-  bool _looksAfter = false;
+  final AfterFrameOnce _looksAfter = AfterFrameOnce();
 
   /// The rows this view stands on: the frame's as handed — or those of the
   /// picture it shows, while the one of the frame as handed is on its way

@@ -1299,6 +1299,14 @@ void main() {
 
   // 🗣️관제 2026-12-31: 「잉크는 기다리지 않는다」 — on a frame just stepped to,
   // its cel the one of the frame before.
+  // What a run let go of at a test's end is a lay still to come, however busy
+  // the machine: its screen is freed as it lands.
+  Future<void> laysItsLast(
+    WidgetTester tester,
+    EngineFramePictureStore<FramePictureKey> store,
+  ) async =>
+      expect(await settleAsync(tester, () => !store.debugIsLaying), isTrue);
+
   testWidgets('🎯a stroke on a frame stepped to, its effect run anew at that '
       'moment, is seen before the run ends', (tester) async {
     final screen = GlobalKey();
@@ -1334,7 +1342,7 @@ void main() {
     for (final answer in answers) {
       answer.complete();
     }
-    await lendBothClocks(tester, rounds: 8);
+    await laysItsLast(tester, store);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -1431,7 +1439,7 @@ void main() {
     await lendBothClocks(tester, rounds: 4);
     expect(differences(before, await shotOf(tester, screen)), isEmpty);
     ends.complete();
-    await lendBothClocks(tester, rounds: 8);
+    await laysItsLast(tester, store);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -1487,7 +1495,7 @@ void main() {
     expect(ends.isCompleted, isFalse, reason: '⛔premise');
     expect(inkColumnsOf(await shotOf(tester, screen), colour: ink), before);
     ends.complete();
-    await lendBothClocks(tester, rounds: 8);
+    await laysItsLast(tester, store);
     await tester.pumpWidget(const SizedBox());
   });
 
