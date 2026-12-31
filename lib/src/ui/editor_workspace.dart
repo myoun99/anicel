@@ -156,7 +156,9 @@ import 'panels/editor_panel_tabs.dart';
 import 'panels/workspace_layout_store.dart';
 import 'panels/workspace_panels_menu.dart';
 import 'widgets/app_scrollbar.dart';
+import 'widgets/drawn_icons.dart';
 import 'widgets/face_ink_well.dart';
+import 'widgets/layered_glyph.dart';
 import 'widgets/lifting_button.dart';
 import 'widgets/live_sheet.dart';
 import 'widgets/panel_flyout.dart' show PanelFlyoutChoices;
@@ -4173,7 +4175,7 @@ class _RailGroupButton extends StatelessWidget {
         ? RailButton(
             keyValue: 'rail-group-$railId',
             tooltip: tooltip,
-            icon: Icon(tabs.isEmpty ? Icons.add : tabs.first.icon),
+            icon: tabs.isEmpty ? const Icon(Icons.add) : tabs.first.icon,
             selected: open,
             onPressed: onPressed,
             lift: tabs.isEmpty ? null : lifted,

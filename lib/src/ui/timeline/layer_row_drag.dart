@@ -32,6 +32,7 @@ import '../input/timeline_edit_pan.dart';
 import '../theme/app_theme.dart' show AppShapes;
 import '../widgets/drag_chip.dart';
 import '../widgets/drag_chip_overlay.dart';
+import '../widgets/drawn_icons.dart';
 import 'axis_turn.dart'
     show extentAcross, offsetAlong, partAcross, sizeAlong, stripAcross;
 import 'layer_drop_policy.dart';
@@ -1646,7 +1647,7 @@ List<DragChipItem> layerRowDragChips({
   return [
     for (final (:layer, rowIndex: _) in layerRowsOf(rows))
       if (carried.contains(layer.id))
-        (icon: layerKindIcon(layer.kind), label: layer.name),
+        (icon: Icon(layerKindIcon(layer.kind)), label: layer.name),
   ];
 }
 
@@ -1665,7 +1666,7 @@ List<DragChipItem> effectRowDragChips({
   return [
     for (final (:subject, :label) in headers)
       if (subject == pressed || together && chosen(subject))
-        (icon: Icons.auto_fix_high_outlined, label: label),
+        (icon: const Icon(DrawnIcons.effects), label: label),
   ];
 }
 

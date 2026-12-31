@@ -24,6 +24,7 @@ import 'timeline_legend_menus.dart';
 import 'timeline_row_filter.dart';
 import '../text/app_strings.dart';
 import '../text/vertical_writing_text.dart';
+import '../widgets/drawn_icons.dart';
 
 /// A button the legend's heading slot is
 /// ([TimelineLayerControlsHeader.heading]):
@@ -381,7 +382,7 @@ class TimelineLayerControlsHeader extends KeptPiece {
       tooltip: AppText.strings.tlColTimesheet,
       entriesBuilder: menus.sheet,
       child: _legendIcon(
-        Icons.table_chart_outlined,
+        DrawnIcons.timesheet,
         restColor: restColor,
         engaged: rowFilter.onTimesheetOnly,
       ),
@@ -468,14 +469,17 @@ class TimelineLayerControlsHeader extends KeptPiece {
     );
   }
 
-  Widget _buildFx(BuildContext context, TimelineLegendMenus menus) {
+  Widget _buildFx(TimelineLegendMenus menus, Color restColor) {
     return _cell(
       keyValue: 'legend-fx',
       tooltip: AppText.strings.tlColFx,
       entriesBuilder: menus.fx,
-      // The shared fx glyph (R28 follow-up) — the column
-      // header and the row switches read the same mark.
-      child: fxGlyph(context: context, active: rowFilter.fxOnly, fontSize: 11),
+      // The drawing the row switches wear.
+      child: _legendIcon(
+        DrawnIcons.effects,
+        restColor: restColor,
+        engaged: rowFilter.fxOnly,
+      ),
     );
   }
 
@@ -661,7 +665,7 @@ class TimelineLayerControlsHeader extends KeptPiece {
 
                       clip: _buildClip(menus, restColor),
                       matte: _buildMatte(menus, restColor),
-                      fx: _buildFx(context, menus),
+                      fx: _buildFx(menus, restColor),
                       // Onion legend (UI-R17 #5): bulk apply/clear over the
                       // displayed layers + the panel reveal. A host that
                       // carries no onion column skips the CELL so its row

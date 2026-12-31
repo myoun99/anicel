@@ -4,7 +4,7 @@ import '../theme/app_theme.dart';
 
 /// One thing a drag carries, as its chip names it: what kind of thing, and
 /// what it is called.
-typedef DragChipItem = ({IconData icon, String label});
+typedef DragChipItem = ({Widget icon, String label});
 
 /// 🚨★★★THE CHIP A DRAG HANGS AT THE POINTER — one look for every drag that
 /// does not show what it carries live (I-39).
@@ -74,7 +74,10 @@ class DragChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(item.icon, size: 14, color: AppColors.text),
+          IconTheme.merge(
+            data: IconThemeData(size: 14, color: AppColors.text),
+            child: item.icon,
+          ),
           const SizedBox(width: 5),
           Text(
             item.label,

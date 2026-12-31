@@ -17,6 +17,7 @@ import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_header.dart';
 import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart';
+import 'package:anicel/src/ui/widgets/drawn_icons.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
@@ -514,27 +515,24 @@ void main() {
     Finder fxButton(Layer layer) =>
         find.named('timeline-layer-fx-${layer.id}');
 
-    TextStyle glyphStyle(WidgetTester tester, Layer layer) {
-      final glyph = tester.widget<RailGlyphButton>(fxButton(layer)).glyph;
-      expect(glyph, isA<RailTextGlyph>().having((g) => g.text, 'text', 'fx'));
-      return (glyph as RailTextGlyph).style;
-    }
+    RailIconGlyph worn(WidgetTester tester, Layer layer) =>
+        tester.widget<RailGlyphButton>(fxButton(layer)).glyph as RailIconGlyph;
 
-    testWidgets('MIXED reads as neither on nor off — half accent plus an '
-        'underline the colour-blind eye can see', (tester) async {
+    testWidgets('MIXED reads as neither on nor off — half accent plus a '
+        'line under it the colour-blind eye can see', (tester) async {
       final layer = _layer();
 
       await tester.pumpWidget(
         _row(layer: layer, fxState: LayerFxState.on, onToggleLayerFx: (_) {}),
       );
-      final on = glyphStyle(tester, layer);
-      expect(on.decoration, TextDecoration.none);
+      final on = worn(tester, layer);
+      expect(on.icon, DrawnIcons.effects);
 
       await tester.pumpWidget(
         _row(layer: layer, fxState: LayerFxState.off, onToggleLayerFx: (_) {}),
       );
-      final off = glyphStyle(tester, layer);
-      expect(off.decoration, TextDecoration.none);
+      final off = worn(tester, layer);
+      expect(off.icon, DrawnIcons.effects);
 
       await tester.pumpWidget(
         _row(
@@ -543,8 +541,8 @@ void main() {
           onToggleLayerFx: (_) {},
         ),
       );
-      final mixed = glyphStyle(tester, layer);
-      expect(mixed.decoration, TextDecoration.underline);
+      final mixed = worn(tester, layer);
+      expect(mixed.icon, DrawnIcons.effectsMixed);
       expect(mixed.color, isNot(on.color));
       expect(mixed.color, isNot(off.color));
       expect(

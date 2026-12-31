@@ -36,6 +36,7 @@ import '../widgets/named.dart';
 import '../widgets/rail_glyph_button.dart';
 import '../widgets/value_box_row.dart';
 import '../text/text_line.dart' show textLineTypeIn;
+import '../widgets/drawn_icons.dart';
 import 'layer_plate_words.dart';
 import 'row_control_surface.dart';
 
@@ -774,56 +775,31 @@ TextStyle layerRowNameStyleFor(TextStyle style, {required bool shown}) {
       : style.copyWith(color: ink.withValues(alpha: AppColors.offAlpha));
 }
 
-/// The `fx` GLYPH — italic, bold, accent when the FX apply and dim when
-/// bypassed. Defined ONCE (R28 follow-up).
+/// The fx SWITCH's glyph — accent when the FX apply and dim when bypassed.
+/// Defined ONCE (R28 follow-up).
 ///
 /// Four copies of this styling existed: the layer switch, the folder
 /// switch, the storyboard's cut switch and the legend's column header.
 /// Restyling fx meant finding all four, which is exactly the failure the
 /// user keeps calling out — change it in one place, it changes
 /// everywhere.
-Widget fxGlyph({
-  required BuildContext context,
-  required bool active,
-  double fontSize = 13,
-  bool mixed = false,
-}) => Text(
-  'fx',
-  // The switch's ICON, drawn in type — and icons do not follow the OS
-  // text size (the viewport pill's `1:1` is the same case). Scaled as
-  // text it folded onto two lines in its slot at 1.5×
-  // (text-scale-rail-rows); the eye and the bucket beside it keep theirs.
-  textScaler: TextScaler.noScaling,
-  style: fxGlyphStyle(
-    context: context,
-    active: active,
-    fontSize: fontSize,
-    mixed: mixed,
-  ),
-);
-
-/// The `fx` glyph's type — what [fxGlyph] sets it in, and what the rail's
-/// fx switch draws it in ([RailTextGlyph]); one style for both.
-TextStyle fxGlyphStyle({
-  required BuildContext context,
-  required bool active,
-  double fontSize = 13,
-  bool mixed = false,
-}) => TextStyle(
-  fontSize: fontSize,
-  fontStyle: FontStyle.italic,
-  fontWeight: FontWeight.w700,
+///
+/// ↩️The word `fx` in italic type till 2026-12-31: it is the effects panel's
+/// drawing, without the panel's frame (icons-say-what-they-open).
+RailGlyph fxGlyph(BuildContext context, LayerFxState state) => switch (state) {
   // MIXED (R8): the row's master says "some of my groups are off" — the
-  // accent held back to half, so it reads as neither fully on nor off.
-  color: mixed
-      ? AppColors.accent.withValues(alpha: 0.5)
-      : active
-      ? AppColors.accent
-      : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.35),
-  // …plus a mark the colour-blind eye can still read.
-  decoration: mixed ? TextDecoration.underline : TextDecoration.none,
-  decorationColor: AppColors.accent.withValues(alpha: 0.5),
-);
+  // accent held back to half, so it reads as neither fully on nor off, and
+  // a line under it that the colour-blind eye can still read.
+  LayerFxState.mixed => RailIconGlyph(
+    DrawnIcons.effectsMixed,
+    color: AppColors.accent.withValues(alpha: 0.5),
+  ),
+  LayerFxState.on => RailIconGlyph(DrawnIcons.effects, color: AppColors.accent),
+  LayerFxState.off => RailIconGlyph(
+    DrawnIcons.effects,
+    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.35),
+  ),
+};
 
 /// The ONE eye: whether this row shows.
 ///
@@ -959,25 +935,15 @@ class FxToggleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mixed = state == LayerFxState.mixed;
     return RailGlyphButton(
       name: name,
       tooltip: _tooltipFor(AppText.strings),
-      // ⚠️The word sizes itself, so the box's iconSize reaches nothing
-      // here — it is passed honest rather than zero.
       size: AppIconButtonBox(
         width: size,
         height: layerRailCellAcross,
         iconSize: 16,
       ),
-      glyph: RailTextGlyph(
-        'fx',
-        style: fxGlyphStyle(
-          context: context,
-          active: state != LayerFxState.off,
-          mixed: mixed,
-        ),
-      ),
+      glyph: fxGlyph(context, state),
       onPressed: onToggle,
     );
   }
@@ -1075,7 +1041,7 @@ class LayerTimesheetToggleButton extends StatelessWidget {
         iconSize: 16,
       ),
       glyph: RailIconGlyph(
-        onTimesheet ? Icons.table_chart : Icons.table_chart_outlined,
+        DrawnIcons.timesheet,
         color: onTimesheet
             ? AppColors.accent
             : colorScheme.onSurface.withValues(alpha: 0.35),

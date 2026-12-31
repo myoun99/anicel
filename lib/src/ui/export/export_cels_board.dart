@@ -21,6 +21,7 @@ import '../widgets/app_icon_button.dart';
 import '../widgets/app_scrollbar.dart';
 import '../widgets/app_tooltip.dart';
 import '../widgets/boolean_dot.dart';
+import '../widgets/drawn_icons.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/pill_strip.dart';
 import '../widgets/warning_glyph.dart';
@@ -992,11 +993,11 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
 }
 
 /// The icon of one of the cut's documents: its own panel's, as the
-/// workspace's tab wears it.
+/// workspace's tab wears it, without the panel's frame.
 IconData exportDocumentIcon(ExportCelKind kind) => switch (kind) {
-  ExportCelKind.envelope => Icons.mail_outline,
+  ExportCelKind.envelope => DrawnIcons.envelope,
   ExportCelKind.video => Icons.movie_outlined,
-  _ => Icons.table_chart_outlined,
+  _ => DrawnIcons.timesheet,
 };
 
 /// ONE FILE in the list — a drawing, a page of a document: the timeline's

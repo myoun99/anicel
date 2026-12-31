@@ -217,7 +217,7 @@ void main() {
       final chip =
           tester.widget<Draggable<MediaAssetDragData>>(row).feedback
               as AnsweredDragChip;
-      final icon = chip.items().single.icon;
+      final icon = (chip.items().single.icon as Icon).icon;
       expect(icon, mediaAssetKindIcon(asset.kind));
       expect(chip.verdict, same(verdict));
       expect(

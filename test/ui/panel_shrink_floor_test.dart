@@ -546,7 +546,7 @@ void main() {
       EditorPanelTab tabFor(String id) => EditorPanelTab(
         id: id,
         label: id,
-        icon: Icons.circle,
+        icon: const Icon(Icons.circle),
         minContentHeight: id == 'tall' ? 156 : null,
         builder: (context) => ColoredBox(
           key: ValueKey<String>('body-$id'),

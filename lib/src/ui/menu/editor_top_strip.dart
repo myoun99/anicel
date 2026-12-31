@@ -607,7 +607,7 @@ class EditorTopStrip extends StatelessWidget {
           PanelFlyoutItem(
             keyValue: 'panels-menu-item-${entry.tabId}',
             label: entry.label,
-            icon: entry.icon,
+            glyph: entry.icon,
             shortcuts: [panelActionId(entry.tabId)],
             checked: entry.visible,
             onSelected: () => panelsMenu.toggle(entry.tabId),
@@ -1513,7 +1513,7 @@ class _FloorSwitch extends StatelessWidget {
                   RailButton(
                     keyValue: 'top-strip-floor-${tab.tabId}',
                     tooltip: tab.label,
-                    icon: Icon(tab.icon),
+                    icon: tab.icon,
                     selected: tab.tabId == active,
                     onPressed: () => panelsMenu.selectFloorTab(tab.tabId),
                   ),

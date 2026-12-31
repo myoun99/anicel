@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/brush/brush_value_group.dart';
+import 'package:anicel/src/ui/widgets/drawn_icons.dart';
 
 import 'package:anicel/src/ui/widgets/value_hands.dart' show ValuePencil;
 
@@ -178,11 +179,11 @@ void main() {
     await openStrip(tester, 'top-strip-settings-button');
     await hoverEntry(tester, 'menu-window-panels');
     // 🗣️the-shortcut-window-shows-each-actions-icon-Q2 a (유저 2026-12-14):
-    // each row wears its panel's tab icon — the brushes' widgets glyph.
+    // each row wears its panel's tab icon — the brushes' three pens.
     expect(
       find.descendant(
         of: find.byKey(const ValueKey<String>('panels-menu-item-brushes')),
-        matching: find.byIcon(Icons.widgets_outlined),
+        matching: find.byIcon(DrawnIcons.panelToolLibrary),
       ),
       findsOneWidget,
     );

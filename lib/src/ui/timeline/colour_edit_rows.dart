@@ -197,13 +197,12 @@ class ColourEditRows {
     // 규칙이야」 — every verb here is an action, so every row wears its
     // action's name and prints its key.
     label: editorActionLabel(pixelVerbActionIdFor(verb)),
-    // I-192: the fill's bucket and the eyedropper's dropper are held in the
-    // hand chosen, as the tools' own buttons wear them.
+    // I-192: the fill's bucket is held in the hand chosen, as the tool's own
+    // button wears it.
     glyph: _heldFaces[verb],
     icon: switch (verb) {
-      CelPixelVerb.replaceTargetColour ||
-      CelPixelVerb.replaceColour ||
-      CelPixelVerb.keepColour => null,
+      CelPixelVerb.replaceTargetColour || CelPixelVerb.replaceColour => null,
+      CelPixelVerb.keepColour ||
       CelPixelVerb.clearPixels ||
       CelPixelVerb.binarize ||
       CelPixelVerb.deleteColour => editorActionIcon(pixelVerbActionIdFor(verb)),
@@ -360,15 +359,15 @@ class ColourEditRows {
   }
 }
 
-/// The verbs whose row wears a drawn glyph: the fill's bucket and the
-/// eyedropper's dropper, as the tools' own buttons wear them, held in the
-/// hand chosen. Made once, as the const glyphs they were: the canvas's
-/// pill wears the very glyph its list's row names.
+/// The verbs whose row wears a drawn glyph: the fill's bucket, as the tool's
+/// own button wears it, held in the hand chosen. Made once, as the const
+/// glyphs they were: the canvas's pill wears the very glyph its list's row
+/// names. ↩️색 유지 wore the eyedropper's dropper till 2026-12-31: a drop with
+/// a tick is no tool in the hand.
 final Map<CelPixelVerb, Widget> _heldFaces = {
   for (final verb in [
     CelPixelVerb.replaceTargetColour,
     CelPixelVerb.replaceColour,
-    CelPixelVerb.keepColour,
   ])
     verb: HeldToolGlyph(editorActionGlyph(pixelVerbActionIdFor(verb))!),
 };

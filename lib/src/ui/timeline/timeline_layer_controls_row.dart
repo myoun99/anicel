@@ -55,6 +55,7 @@ import '../../models/attached_layer_resolve.dart'
         attachGroupSidesIn,
         groupFoldOpenOn,
         isSyncedAttachedLayer;
+import '../widgets/drawn_icons.dart';
 import 'property_lane_model.dart' show TimelineDisplayRow;
 
 /// Whether two [Layer] snapshots would make [TimelineLayerControlsRow] look
@@ -1587,8 +1588,8 @@ class TimelineLayerControlsRow extends StatefulWidget {
           across: layerRailCellAcross,
           iconSize: 15,
         ),
-        glyph: RailIconGlyph(
-          Icons.filter_none,
+        glyph: RailLayersGlyph(
+          DrawnIcons.onionSkin,
           color: onionSkinEnabled
               ? colorScheme.primary
               : colorScheme.outline.withValues(alpha: 0.45),

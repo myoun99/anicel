@@ -28,6 +28,7 @@ import 'package:anicel/src/ui/timeline/layer_timeline_grid.dart';
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/timeline_tab_host.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
+import 'package:anicel/src/ui/widgets/drawn_icons.dart';
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_twirls.dart';
@@ -425,8 +426,8 @@ void main() {
       nudge: const Offset(0, 12),
     );
     expect(
-      [for (final item in header) item.icon],
-      [Icons.auto_fix_high_outlined],
+      [for (final item in header) (item.icon as Icon).icon],
+      [DrawnIcons.effects],
       reason: 'an effect travels alone, under the glyph effects wear',
     );
 
@@ -560,8 +561,8 @@ void main() {
       nudge: const Offset(0, 12),
     );
     expect(
-      [for (final item in fxHeader) item.icon],
-      [Icons.auto_fix_high_outlined],
+      [for (final item in fxHeader) (item.icon as Icon).icon],
+      [DrawnIcons.effects],
     );
   });
 }

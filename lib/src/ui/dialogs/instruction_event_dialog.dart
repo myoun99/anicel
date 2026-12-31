@@ -10,6 +10,7 @@ import '../widgets/glyph_text_button.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
 import '../text/app_strings.dart';
+import '../widgets/drawn_icons.dart';
 
 /// What the instruction event dialog resolved to: an event to apply, a
 /// deletion, or (when the user edited the vocabulary meanwhile) the edited
@@ -289,7 +290,7 @@ class _InstructionEventDialogState extends State<InstructionEventDialog> {
             const SizedBox(height: 8),
             GlyphTextButton(
               keyValue: 'instruction-edit-set-button',
-              glyph: Icons.tune,
+              glyph: DrawnIcons.toolSettings,
               label: strings.instructionEditSetButton,
               onPressed: widget.onEditInstructionSet,
             ),

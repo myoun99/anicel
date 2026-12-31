@@ -624,7 +624,7 @@ class _StoryboardRowsAndLabels {
       grip: () => [
         if (_state._railRows._trackNamed(trackId)?.transitionLayer
             case final layer?)
-          (icon: layerKindIcon(layer.kind), label: layer.name),
+          (icon: Icon(layerKindIcon(layer.kind)), label: layer.name),
       ],
     );
   }
@@ -640,7 +640,7 @@ class _StoryboardRowsAndLabels {
     _state._railRows._in.conteWordsHeight,
     grip: () => [
       (
-        icon: layerKindIcon(LayerKind.storyboard),
+        icon: Icon(layerKindIcon(LayerKind.storyboard)),
         label: AppText.strings.cnHeadAction,
       ),
     ],
@@ -765,7 +765,7 @@ class _StoryboardRowsAndLabels {
     List<DragChipItem> grip() => [
       if (_state._railRows._trackNamed(trackId) case final now?)
         (
-          icon: layerKindIcon(LayerKind.storyboard),
+          icon: Icon(layerKindIcon(LayerKind.storyboard)),
           label: trackConteRowName(now.cuts, seat: seat),
         ),
     ];
@@ -905,7 +905,7 @@ class _StoryboardRowsAndLabels {
       grip: () => [
         if (_state._railRows._trackNamed(trackId) case final now?)
           (
-            icon: layerKindIcon(LayerKind.camera),
+            icon: Icon(layerKindIcon(LayerKind.camera)),
             label: trackCameraRowName(
               now.cuts,
               standingIn: _state._stoodIn,
@@ -1340,7 +1340,7 @@ class _StoryboardRowsAndLabels {
     final extent = _state._railRows._trackRowsExtent(track);
     final resizable = _state.widget.onResizeTrackLanes != null;
     List<DragChipItem> grip() => [
-      (icon: _vRowGlyph, label: storyboardVideoRowName(index)),
+      (icon: const Icon(_vRowGlyph), label: storyboardVideoRowName(index)),
     ];
     Widget split(Widget row) =>
         _state._railRows._withTrackLaneSplitter(trackId, row);

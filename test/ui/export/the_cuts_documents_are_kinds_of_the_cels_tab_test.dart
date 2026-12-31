@@ -35,6 +35,7 @@ import 'package:anicel/src/ui/timeline/layer_label_controls.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineDrawingHeldColor;
 import 'package:anicel/src/ui/widgets/boolean_dot.dart';
+import 'package:anicel/src/ui/widgets/drawn_icons.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
@@ -223,7 +224,7 @@ void main() {
   });
 
   testWidgets('a document\'s row is drawn with the rail\'s cells: its '
-      'switch, no label plate, its panel\'s icon for a kind, its name — and '
+      'switch, no label plate, its panel\'s drawing for a kind, its name — and '
       'its blocks are plain paper', (tester) async {
     final session = film();
     addTearDown(session.dispose);
@@ -231,8 +232,8 @@ void main() {
     final strings = AppText.strings;
 
     for (final (id, name, icon) in [
-      ('document-timesheet', strings.panelTimesheet, Icons.table_chart_outlined),
-      ('document-envelope', strings.panelEnvelope, Icons.mail_outline),
+      ('document-timesheet', strings.panelTimesheet, DrawnIcons.timesheet),
+      ('document-envelope', strings.panelEnvelope, DrawnIcons.envelope),
     ]) {
       final row = keyed('export-cels-row-$id');
       expect(textOf(tester, 'export-cels-name-$id'), name);

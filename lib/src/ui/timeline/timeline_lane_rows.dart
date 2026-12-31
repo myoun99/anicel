@@ -51,7 +51,7 @@ import 'layer_label_controls.dart'
         RailChoiceChip,
         RailSwipeColumn,
         RailSwipeColumnPointer,
-        fxGlyphStyle,
+        fxGlyph,
         layerLaneChipsSlotWidth,
         layerLanePinSlotWidth,
         layerMarkColor,
@@ -1441,10 +1441,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
                 .replaceAll('{name}', lane.label),
         onPressed: onToggle == null ? null : () => onToggle(layer, lane),
         size: AppIconButtonSize.bar,
-        glyph: RailTextGlyph(
-          'fx',
-          style: fxGlyphStyle(context: context, active: enabled, fontSize: 11),
-        ),
+        glyph: fxGlyph(context, enabled ? LayerFxState.on : LayerFxState.off),
       ),
     );
   }

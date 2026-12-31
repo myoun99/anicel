@@ -108,6 +108,7 @@ import '../widgets/drag_chip.dart' show DragChipItem;
 import '../widgets/pill_strip.dart' show PillItem, PillStrip, TogglePill;
 import '../menu/open_from_rows.dart';
 import '../text/model_vocabulary.dart';
+import '../widgets/drawn_icons.dart';
 
 part 'import_bundle_rows.dart';
 part 'import_own_rows.dart';

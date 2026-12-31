@@ -145,5 +145,5 @@ void main() {
 /// A stand-in icon: the floor tab record wants an [IconData], and the test
 /// has no icon font to care about.
 abstract final class IconDataProbe {
-  static const IconData icon = IconData(0xe000);
+  static const Widget icon = SizedBox();
 }

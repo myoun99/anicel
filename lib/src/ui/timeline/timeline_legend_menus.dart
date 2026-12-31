@@ -571,7 +571,7 @@ class TimelineLegendMenus {
             ? AppText.strings.tlClearOnionOnDisplayed
             : AppText.strings.tlApplyOnionToDisplayed,
         shortcuts: const [RailLegendActionIds.onionOnDisplayed],
-        icon: editorActionIcon(RailLegendActionIds.onionOnDisplayed),
+        glyph: editorActionGlyph(RailLegendActionIds.onionOnDisplayed),
         checked: displayedOnionSkinOn,
         onSelected: toggle,
       ),

@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
     show layerRailNameIndent;
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart';
+import 'package:anicel/src/ui/widgets/drawn_icons.dart';
 import 'package:anicel/src/ui/widgets/row_plate.dart';
 
 import '../../helpers/app_icon_button_probe.dart';
@@ -89,7 +90,7 @@ void main() {
         reason: '$key must be present',
       );
     }
-    expect(find.railText('fx'), findsOneWidget);
+    expect(find.railIcon(DrawnIcons.effects), findsOneWidget);
     expect(
       find.text('Pass Through'),
       findsOneWidget,

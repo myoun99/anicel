@@ -8,6 +8,8 @@ import 'package:anicel/src/ui/input/control_press_claim.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
+import 'package:anicel/src/ui/widgets/drawn_icons.dart';
+import 'package:anicel/src/ui/widgets/layered_glyph.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
@@ -217,19 +219,59 @@ void main() {
       await expectTheSamePixels(tester);
     });
 
-    testWidgets('a word set in type, as the fx switch is', (tester) async {
-      const style = TextStyle(
-        fontSize: 13,
-        fontStyle: FontStyle.italic,
-        fontWeight: FontWeight.w700,
-      );
+    testWidgets('one of layers, each in its share of the ink — in every ink '
+        'the face wears, and in its own', (tester) async {
+      // Every test glyph is the same square, so the faint one is told by a
+      // flat mark over it.
+      const layers = [
+        (icon: Icons.visibility, ink: 0.4),
+        (icon: Icons.volume_up, ink: 0.65),
+      ];
+      final own = AppColors.accent.withValues(alpha: 0.5);
+      for (final (color, on) in [(null, false), (null, true), (own, false)]) {
+        await pumpPair(
+          tester,
+          // The key keeps the app's button from drawing it itself.
+          icon: switch (color) {
+            null => const LayeredGlyph(layers, key: ValueKey('drawn')),
+            final color => IconTheme.merge(
+              data: IconThemeData(color: color),
+              child: const LayeredGlyph(layers, key: ValueKey('drawn')),
+            ),
+          },
+          glyph: RailLayersGlyph(layers, color: color),
+          onPressed: () {},
+          isSelected: on,
+        );
+        await expectTheSamePixels(tester);
+      }
+
       await pumpPair(
         tester,
-        icon: const Text('fx', textScaler: TextScaler.noScaling, style: style),
-        glyph: const RailTextGlyph('fx', style: style),
+        icon: const Icon(Icons.volume_up),
+        glyph: const RailLayersGlyph(layers),
         onPressed: () {},
       );
-      await expectTheSamePixels(tester);
+      expect(
+        await pixels(tester, 'rail'),
+        isNot(await pixels(tester, 'app')),
+        reason: '⛔CONTROL: the shares show',
+      );
+    });
+
+    testWidgets('the app\'s button draws a layered glyph itself, as the rail '
+        'does', (tester) async {
+      await pump(
+        tester,
+        const AppIconButton(
+          keyValue: 'layered',
+          tooltip: 'Layered',
+          icon: LayeredGlyph(DrawnIcons.onionSkin),
+          onPressed: null,
+        ),
+      );
+      expect(find.byType(LayeredGlyph), findsNothing);
+      expect(find.byType(Icon), findsNothing);
     });
 
     testWidgets('a token\'s box, laid on the device grid', (tester) async {
@@ -265,35 +307,38 @@ void main() {
     ) async {
       Widget rail(RailGlyphButton button) =>
           RepaintBoundary(key: const ValueKey<String>('rail'), child: button);
-      RailGlyphButton button({required bool on, required String word}) =>
+      RailGlyphButton button({required bool on, bool wide = false}) =>
           RailGlyphButton(
             name: 'changing',
             tooltip: 'Changing',
-            glyph: RailTextGlyph(word, style: const TextStyle(fontSize: 13)),
+            glyph: const RailIconGlyph(Icons.visibility),
             onPressed: () {},
             isSelected: on,
-            size: AppIconButtonSize.micro,
+            size: AppIconButtonBox(
+              width: wide ? 40 : 20,
+              height: 20,
+              iconSize: 13,
+            ),
           );
 
       // The ON state: the face only repaints.
-      await pump(tester, rail(button(on: false, word: 'x')));
+      await pump(tester, rail(button(on: false)));
       final rest = await pixels(tester, 'rail');
-      await pump(tester, rail(button(on: true, word: 'x')));
+      await pump(tester, rail(button(on: true)));
       final changed = await pixels(tester, 'rail');
       await pump(tester, const SizedBox());
-      await pump(tester, rail(button(on: true, word: 'x')));
+      await pump(tester, rail(button(on: true)));
       expect(changed, await pixels(tester, 'rail'), reason: 'repainted');
       expect(changed, isNot(rest), reason: '⛔CONTROL: the state shows');
 
-      // A bigger word: the face lays out again (a token's box grows with
-      // its glyph, up to the token's width).
+      // A wider box: the face lays out again.
       final small = tester.getSize(byName('changing'));
-      await pump(tester, rail(button(on: true, word: 'xxxxxxxx')));
+      await pump(tester, rail(button(on: true, wide: true)));
       final grown = tester.getSize(byName('changing'));
       await pump(tester, const SizedBox());
-      await pump(tester, rail(button(on: true, word: 'xxxxxxxx')));
+      await pump(tester, rail(button(on: true, wide: true)));
       expect(grown, tester.getSize(byName('changing')), reason: 'laid out');
-      expect(grown, isNot(small), reason: '⛔CONTROL: the word moves the box');
+      expect(grown, isNot(small), reason: '⛔CONTROL: the box moved');
     });
   });
 
@@ -917,26 +962,25 @@ void main() {
 
   group('a glyph is laid out once for the app — past 256 the least '
       'recently drawn is let go of', () {
-    const style = TextStyle(fontSize: 12);
-    TextPainter glyph(String text) => debugRailTextGlyph(text, style);
+    TextPainter glyph(double size) => debugRailIconGlyph(Icons.star, size);
 
     testWidgets('the same glyph again is the same painter', (_) async {
-      final first = glyph('lru a');
-      glyph('lru b');
+      final first = glyph(1000);
+      glyph(1001);
 
-      expect(identical(glyph('lru a'), first), isTrue);
+      expect(identical(glyph(1000), first), isTrue);
     });
 
     testWidgets('🚨past 256 the least recently drawn goes, disposed — not '
         'one drawn again since', (_) async {
-      final again = glyph('lru 0');
-      final oldest = glyph('lru 1');
+      final again = glyph(2000);
+      final oldest = glyph(2001);
       for (var i = 2; i < 256; i += 1) {
-        glyph('lru $i');
+        glyph(2000.0 + i);
       }
-      expect(identical(glyph('lru 0'), again), isTrue);
+      expect(identical(glyph(2000), again), isTrue);
 
-      glyph('lru 256');
+      glyph(2256);
 
       expect(oldest.debugDisposed, isTrue, reason: 'the least recently drawn');
       expect(again.debugDisposed, isFalse, reason: 'drawn again since');

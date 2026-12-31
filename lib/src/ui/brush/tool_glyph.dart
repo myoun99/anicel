@@ -7,7 +7,7 @@ import '../sliced_value_listenable_builder.dart';
 /// [Icon] or a [FillGlyphIcon], mirrored for the hand that holds it
 /// ([CursorHand.mirrors]): the canvas tools' buttons, as their cursors are
 /// (`ToolCursorLook.heldBy`), and wherever else a held tool's glyph stands
-/// for that tool — the colour edit's 색 변환 and 색 유지, the sheet's brush
+/// for that tool — the colour edit's 색 변환, the sheet's brush
 /// switch, an empty brush list's mark.
 ///
 /// 🗣️I-192 (유저 2026-12-03): 「적용하면 브러시도구같은게 지금 왼쪽방향인데

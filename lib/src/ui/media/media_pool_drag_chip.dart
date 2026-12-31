@@ -6,11 +6,11 @@ import 'media_pool_lines.dart';
 /// folder's folder — and its name, as the pool draws them.
 DragChipItem mediaPoolDragChipOf(MediaPoolLine line) => switch (line) {
   MediaPoolFileLine(:final asset) => (
-    icon: mediaAssetKindIcon(asset.kind, path: asset.path),
+    icon: Icon(mediaAssetKindIcon(asset.kind, path: asset.path)),
     label: asset.name,
   ),
   MediaPoolFolderLine(:final folder) => (
-    icon: mediaFolderIcon,
+    icon: const Icon(mediaFolderIcon),
     label: folder.name,
   ),
 };

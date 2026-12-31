@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import 'press_face.dart';
 import 'icon_button_box.dart';
 import 'keyboard_press.dart';
+import 'layered_glyph.dart';
 import 'rail_glyph_button.dart';
 
 export 'icon_button_box.dart';
@@ -311,8 +312,8 @@ class _AppIconButtonFaceState extends State<AppIconButtonFace>
 
   /// [AppIconButton.icon] as a glyph the face draws itself — an [Icon] that
   /// says nothing but its glyph and its colour, as nearly every icon
-  /// button's does — or null for anything else, which stays a widget under
-  /// [_faceAround].
+  /// button's does, or a [LayeredGlyph] — or null for anything else, which
+  /// stays a widget under [_faceAround].
   ///
   /// 🪶WHY (card frame-panels-build-in-one-frame, 2026-10-25): an [Icon] is
   /// six elements, and the theme and text style it was set in two more
@@ -349,6 +350,7 @@ class _AppIconButtonFaceState extends State<AppIconButtonFace>
                 Directionality.of(context) == TextDirection.rtl) &&
             IconTheme.of(context).applyTextScaling != true =>
       RailIconGlyph(data, color: color),
+    LayeredGlyph(key: null, :final layers) => RailLayersGlyph(layers),
     _ => null,
   };
 

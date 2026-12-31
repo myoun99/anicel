@@ -4,6 +4,8 @@ import '../editor_session_manager.dart';
 import '../layout/device_grid.dart';
 import '../layout/device_grid_scroll_controller.dart';
 import '../layout/seated_on_the_grid.dart';
+import '../shortcuts/editor_action_icons.dart';
+import '../shortcuts/editor_action_registry.dart';
 import '../text/app_strings.dart';
 import '../ui_scale.dart';
 import '../widgets/app_window.dart';
@@ -107,7 +109,7 @@ class FirstRunSettingsWindow extends StatelessWidget {
     return AppWindow(
       windowKey: const ValueKey<String>('first-run-settings'),
       title: strings.firstRunTitle,
-      titleIcon: Icons.tune,
+      titleIcon: editorActionIcon(EditorActionIds.preferences),
       onClose: close,
       width: width,
       // The content's own lane, as Preferences scrolls (F-440).

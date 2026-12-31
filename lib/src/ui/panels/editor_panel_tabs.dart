@@ -44,7 +44,12 @@ class EditorPanelTab {
   final String id;
 
   final String label;
-  final IconData icon;
+
+  /// Its picture, in the size and the colour of where it is shown: here, on
+  /// its button and in its row of a menu. ⛔Not an `IconData`: two of the
+  /// panels' drawings take less than all of the ink in part
+  /// (`LayeredGlyph`).
+  final Widget icon;
 
   /// Builds the tab's content. Only the ACTIVE tab is built, and only while
   /// its region shows it — what must survive a switch lives above the tab
@@ -970,7 +975,7 @@ class _PanelTabButton extends StatelessWidget {
   });
 
   final String label;
-  final IconData icon;
+  final Widget icon;
   final bool selected;
   final bool locked;
   final VoidCallback onPressed;
@@ -1008,7 +1013,10 @@ class _PanelTabButton extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: foreground),
+          IconTheme.merge(
+            data: IconThemeData(size: 16, color: foreground),
+            child: icon,
+          ),
           if (locked) ...[
             const SizedBox(width: 3),
             Icon(Icons.lock, size: 9, color: colorScheme.primary),
@@ -1101,7 +1109,7 @@ class _TabOverflowButton extends StatelessWidget {
           PanelFlyoutItem(
             keyValue: 'panel-tab-overflow-item-${tab.id}',
             label: tab.label,
-            icon: tab.icon,
+            glyph: tab.icon,
             // ⛔NOT a check. The open panel accents, exactly as the tinted
             // glyph here always did — 「어차피 선택하면 ui적으로 색 바뀌니까
             // 그거로 충분해」 (R11-①).
@@ -1129,7 +1137,10 @@ class _TabOverflowButton extends StatelessWidget {
                     color: colorScheme.onSurfaceVariant,
                   ),
                 )
-              : Icon(_activeHidden!.icon, size: 16, color: colorScheme.primary),
+              : IconTheme.merge(
+                  data: IconThemeData(size: 16, color: colorScheme.primary),
+                  child: _activeHidden!.icon,
+                ),
         ),
       ),
     );

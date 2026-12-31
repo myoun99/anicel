@@ -370,7 +370,7 @@ void main() {
                       EditorPanelTab(
                         id: id,
                         label: id,
-                        icon: Icons.abc,
+                        icon: const Icon(Icons.abc),
                         builder: (context) => const SizedBox(),
                       ),
                     ],

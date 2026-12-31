@@ -260,12 +260,14 @@ final class _BundleRowsOfTheWindow extends _RowsOfTheirOwn {
   DragChipItem _chipOf(String key) {
     final row = _window._tableRowOf(key);
     return (
-      icon: _window._ownKindOf(key) == null
-          ? mediaAssetKindIcon(
-              mediaAssetKindForPath(key) ?? MediaAssetKind.image,
-              path: key,
-            )
-          : Icons.table_chart_outlined,
+      icon: Icon(
+        _window._ownKindOf(key) == null
+            ? mediaAssetKindIcon(
+                mediaAssetKindForPath(key) ?? MediaAssetKind.image,
+                path: key,
+              )
+            : DrawnIcons.timesheet,
+      ),
       label: '${row.name}${row.extension}',
     );
   }
