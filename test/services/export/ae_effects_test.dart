@@ -1606,7 +1606,7 @@ void main() {
     expect(nearerOf({}), isEmpty);
     for (final lane in {
       'irisSoftness': 20.0,
-      'irisAberration': -20.0,
+      'irisAberration': 20.0,
       'highlightPreserve': 20.0,
     }.entries) {
       expect(

@@ -95,8 +95,17 @@ enum AppFxPreset {
     ),
   ]),
 
-  /// 玉ボケ: lamps out of focus, each a circle of its own light (board
-  /// a-tamaboke-is-made-with-the-lens-blur).
+  /// 玉ボケ: lamps out of focus behind what is looked at, each a circle of its
+  /// own light (board a-tamaboke-is-made-with-the-lens-blur).
+  ///
+  /// 🗣️ITS RIM IS THE ONE A LENS GIVES TO WHAT LIES BEHIND (유저 2026-12-31:
+  /// 「타마보케는 보통 앞에 피사체앞을 보케하는게아니라 뒤에 할때 많이쓰니까 그
+  /// 기준으로하자」, board the-tamaboke-rim-is-red-where-a-background-is-
+  /// greenish): blue, by half of what it was (「세기는 추천대로」). 📐Glass bends
+  /// blue the most, so it comes together the nearest behind the lens — of a
+  /// lamp farther off than what is sharp, the farthest before the film, and
+  /// its circle there is the largest; of one nearer it is red's. ↩️It was
+  /// red's, by 30.
   bokeh('bokeh', 'Bokeh', [
     (
       EffectKind.cameraLensBlur,
@@ -106,7 +115,8 @@ enum AppFxPreset {
         'irisRoundness': 100,
         'irisDiffractionFringe': 150,
         'irisSoftness': 10,
-        'irisAberration': 30,
+        'irisAberration': 15,
+        'irisEdgeColor': 0xFF0080FF,
         'highlightGain': 25,
         'highlightThreshold': 110,
         'highlightSaturation': 100,

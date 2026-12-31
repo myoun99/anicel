@@ -13,7 +13,7 @@
 //! 🗣️a-tamaboke-is-made-with-the-lens-blur-Q1 a (유저 2026-12-30): what a
 //! lamp out of focus shows — a rim of colour, an edge as hard or as soft as
 //! asked, and a colour that is not all gone where it is brightest. The rim
-//! is a circle for each colour, one within another ([`apart`]); the edge a
+//! is a circle for each colour ([`Lens::colours`]); the edge a
 //! second blur by a small circle of the same iris ([`Lens::circles`]); the
 //! colour is kept as the light is stored (light.wgsl's `light_covered`).
 //! Each begins at none, the blur then what it was before them, to the byte.
@@ -40,9 +40,6 @@ use crate::kernels::shared::{LUMA_WGSL, PREMULTIPLY_WGSL, WIDE_WGSL, chunks, enc
 pub(crate) const MOST_GAIN: f64 = 100.0;
 /// The most fringe a lens takes — the app's Diffraction Fringe's.
 pub(crate) const MOST_FRINGE: f64 = 500.0;
-/// How much smaller the last colour's circle is than the first's at the most
-/// a lens parts them.
-const MOST_APART: f64 = 0.3;
 /// gather.wgsl's `Gather`: the light's four words and twenty-two of its own.
 const GATHER_WORDS: usize = 26;
 /// What a row of the iris a gather's invocation reads costs, in the
@@ -293,28 +290,6 @@ fn gather_share(reach: u32, fringed: bool, circles: u32) -> u32 {
     rows.saturating_mul(ROW_CHARGES)
 }
 
-/// How big each colour's circle is, of the largest, where a lens parts them
-/// by `aberration`: red's, green's — and the alpha's —, blue's. Red's is the
-/// largest and blue's the smallest past 0, the other way below it, and green
-/// is between; one circle for all of them at none.
-///
-/// 📐A lens bends each colour as its glass does, so a point out of focus is
-/// a circle of another size in each: longitudinal chromatic aberration, a
-/// rim of the colour whose circle is the largest (Hecht, Optics, §6.3.2).
-/// None is larger than the blur's radius, so what a lens reads is what it
-/// read ([`reach_of`]).
-fn apart(aberration: f64) -> Vec<f64> {
-    if aberration == 0.0 {
-        return vec![1.0];
-    }
-    let less = aberration.abs() * MOST_APART;
-    let mut circles = vec![1.0, 1.0 - less / 2.0, 1.0 - less];
-    if aberration < 0.0 {
-        circles.reverse();
-    }
-    circles
-}
-
 /// The pixels a gather of `far` rows' and columns' reach takes to put `put`,
 /// each [left, top, right, bottom). Its columns are those of `paper` it reads
 /// as `edge` has them — the whole of its width where they go round or back
@@ -355,17 +330,20 @@ pub(crate) struct BlurMap<T> {
 
 /// A camera lens blur's settings — the app's `IrisGatherPass` but its map:
 /// its iris and radius (raster pixels), its fringe (0 to 500), how soft its
-/// circle's edge is (0 to 1), how far it parts the colours' circles, red
-/// outermost past 0 and blue below it (−1 to 1: [`apart`]), its light, and
-/// the paper it keeps to, reading past it as its edge has it — or none,
-/// where past the picture there is nothing.
+/// circle's edge is (0 to 1), how big each colour's circle is, of its own
+/// (past 0, to 1), its light, and the paper it keeps to, reading past it as
+/// its edge has it — or none, where past the picture there is nothing.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Lens {
     pub(crate) iris: Iris,
     pub(crate) radius: f64,
     pub(crate) fringe: f64,
     pub(crate) softness: f64,
-    pub(crate) aberration: f64,
+    /// Red's, green's — and the alpha's — and blue's: a rim of the colour
+    /// whose circles are the largest (the app's `irisColoursOf`). None is
+    /// larger than the lens's own ([`super::iris`] refuses one), so it reads
+    /// no farther ([`reach_of`]).
+    pub(crate) colours: [f64; 3],
     pub(crate) light: Light,
     pub(crate) paper: Option<Paper>,
 }
@@ -386,6 +364,13 @@ impl Lens {
         let small = self.radius * self.softness / 2.0;
         let own = self.radius - small;
         if small < 1.0 { vec![own] } else { vec![own, small] }
+    }
+
+    /// How big the circles are that each of those is drawn as: one for every
+    /// colour, or one for each where it parts them.
+    fn parted(&self) -> &[f64] {
+        let apart = self.colours != [1.0; 3];
+        &self.colours[..if apart { 3 } else { 1 }]
     }
 }
 
@@ -551,8 +536,8 @@ impl LensBlur {
         let Some(fringe) = fringe.flatten() else {
             return fail(format!("a fringe of {} is past 0 to {MOST_FRINGE}", lens.fringe));
         };
-        if !(0.0..=1.0).contains(&lens.softness) || !(-1.0..=1.0).contains(&lens.aberration) {
-            return fail(format!("{lens:?} is softer or parts its colours farther than a lens does"));
+        if !(0.0..=1.0).contains(&lens.softness) {
+            return fail(format!("{lens:?} is softer than a lens is"));
         }
         let paper = lens.paper.map_or(picture, |paper| paper.rect);
         let edge = lens.paper.map_or(Edge::Nothing, |paper| paper.edge);
@@ -583,10 +568,10 @@ impl LensBlur {
             return fail(format!("what lies under a lens blur holds less than {rect:?}"));
         }
         checked(engine, tiles, (rect, hands, room), &[], [].into_iter())?;
-        let colours = apart(lens.aberration);
+        let colours = lens.parted();
         // The fringe is its own circle's: the one that softens it has none.
         let circles = lens.circles().into_iter().enumerate().map(|(at, radius)| {
-            let laid = self.table.run(engine, (lens.iris, &colours), radius, map.map(|map| map.focus))?;
+            let laid = self.table.run(engine, (lens.iris, colours), radius, map.map(|map| map.focus))?;
             let fringe = if at == 0 { fringe as u32 } else { 0 };
             Some(Circle { laid, fringe })
         });

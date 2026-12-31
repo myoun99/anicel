@@ -1868,7 +1868,7 @@ class _TreePlan {
       radius: gather.radius,
       fringe: iris.fringe,
       softness: iris.softness,
-      aberration: iris.aberration,
+      colours: iris.colours,
       // Read as the picture is stored, nothing boosted, where it reads no
       // light of its own (cameraLensBlurPasses).
       gain: light?.gain ?? 0,

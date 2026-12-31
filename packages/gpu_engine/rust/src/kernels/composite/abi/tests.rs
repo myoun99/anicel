@@ -307,11 +307,11 @@ fn hexagon() -> (u32, [f64; 8]) {
 
 /// [`hexagon`]'s iris and then `rest` — the radius, the fringe, the light's
 /// gain, threshold and saturation, and an edge as soft, colours as far apart
-/// and as much of them kept as each lens here has: the sixteen
+/// and as much of them kept as each lens here has: the eighteen
 /// `gpu_engine_plan_chain_lens` reads.
-fn lens_words(rest: [f64; 5]) -> [f64; 16] {
+fn lens_words(rest: [f64; 5]) -> [f64; 18] {
     let (_, iris) = hexagon();
-    let last = [0.75, -0.5, 0.25];
+    let last = [0.75, 0.85, 0.925, 1.0, 0.25];
     std::array::from_fn(|at| match at {
         0..8 => iris[at],
         8..13 => rest[at - 8],
@@ -320,7 +320,7 @@ fn lens_words(rest: [f64; 5]) -> [f64; 16] {
 }
 
 /// The lens of `l`, as `gpu_engine_plan_chain_lens` reads it.
-fn lens_of(l: &[f64; 16], linear: bool, paper: Option<Paper>) -> Lens {
+fn lens_of(l: &[f64; 18], linear: bool, paper: Option<Paper>) -> Lens {
     let (sides, _) = hexagon();
     Lens {
         iris: Iris {
@@ -334,8 +334,8 @@ fn lens_of(l: &[f64; 16], linear: bool, paper: Option<Paper>) -> Lens {
         radius: l[8],
         fringe: l[9],
         softness: l[13],
-        aberration: l[14],
-        light: Light { gain: l[10], threshold: l[11], saturation: l[12], linear, preserves: l[15] },
+        colours: [l[14], l[15], l[16]],
+        light: Light { gain: l[10], threshold: l[11], saturation: l[12], linear, preserves: l[17] },
         paper,
     }
 }

@@ -594,7 +594,7 @@ void main() {
     double radius, {
     double fringe = 0,
     double softness = 0,
-    double aberration = 0,
+    (double, double, double) colours = (1, 1, 1),
     double gain = 0,
     double threshold = 1,
     double saturation = 0,
@@ -617,7 +617,7 @@ void main() {
       radius: radius,
       fringe: fringe,
       softness: softness,
-      aberration: aberration,
+      colours: colours,
       gain: gain,
       threshold: threshold,
       saturation: saturation,
@@ -653,14 +653,13 @@ void main() {
       for (var x = 64; x < 80; x += 1)
         if (lit(white, hard, x)[3] > 0) x,
     ].last;
-    final parted = [
-      for (final aberration in [1.0, -1.0])
-        lit(white, hexagon(9, aberration: aberration, gain: 9, threshold: 0), rim),
+    final [red, green, blue] = [
+      for (final colours in const [(1.0, 0.7, 0.7), (0.7, 1.0, 0.7), (0.7, 0.7, 1.0)])
+        lit(white, hexagon(9, colours: colours, gain: 9, threshold: 0), rim),
     ];
-    expect(parted.first[0], greaterThan(0));
-    expect(parted.first.sublist(1, 3), [0, 0]);
-    expect(parted.last[2], greaterThan(0));
-    expect(parted.last.sublist(0, 2), [0, 0]);
+    expect([red[0], green[1], blue[2]], everyElement(greaterThan(0)));
+    expect([...red.sublist(1, 3), green[0], green[2], ...blue.sublist(0, 2)],
+        everyElement(0));
     List<int> kept(double preserves) => lit(
       orange,
       hexagon(0.5, gain: 9, threshold: 0, saturation: 1, preserves: preserves),
@@ -689,7 +688,7 @@ void main() {
           radius: 9,
           fringe: 0,
           softness: 0,
-          aberration: 0,
+          colours: (1, 1, 1),
           gain: 0,
           threshold: 1,
           saturation: 0,

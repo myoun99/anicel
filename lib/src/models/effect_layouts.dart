@@ -294,6 +294,7 @@ const Map<EffectKind, EffectLayout> _layouts = {
           'irisDiffractionFringe',
           'irisSoftness',
           'irisAberration',
+          'irisEdgeColor',
         ],
       ),
       EffectPart(

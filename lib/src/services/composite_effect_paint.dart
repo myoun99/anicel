@@ -3265,7 +3265,10 @@ _PaintPart _cameraLensBlurPart(ResolvedLayerEffect effect, ui.Rect? paper) {
                 rotation: effect.parameter('irisRotation') * math.pi / 180,
                 fringe: effect.parameter('irisDiffractionFringe'),
                 softness: effect.parameter('irisSoftness') / 100,
-                aberration: effect.parameter('irisAberration') / 100,
+                colours: irisColoursOf(
+                  aberration: effect.parameter('irisAberration') / 100,
+                  edge: effect.color('irisEdgeColor'),
+                ),
               ),
               light: (
                 gain: effect.parameter('highlightGain'),
