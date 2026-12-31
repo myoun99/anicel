@@ -288,10 +288,21 @@ final class FxPluginStages implements PluginSteps {
     void Function(bool waits)? waitsForKernels,
     void Function(FxPluginRunsTold told)? told,
   }) async {
+    final number = _LensRuns.recordings += 1;
+    final who = StackTrace.current
+        .toString()
+        .split('\n')
+        .where((line) => line.contains('anicel') || line.contains('#'))
+        .take(14)
+        .map((line) => line.trim().replaceAll(RegExp(r'\s+'), ' '))
+        .join(' | ');
     while (true) {
       try {
-        return await _recordedOnce(record, discard, told);
+        return await _recordedOnce(record, discard, told, 'rec=$number $who');
       } on FrameKernelsToCome catch (wait) {
+        _LensRuns.say(
+          'LR kernels at=${_LensRuns.clock.elapsedMilliseconds} rec=$number',
+        );
         waitsForKernels?.call(true);
         try {
           await wait.compiled;
@@ -306,8 +317,9 @@ final class FxPluginStages implements PluginSteps {
     T Function() record,
     void Function(T made) discard,
     void Function(FxPluginRunsTold told)? told,
+    String asker,
   ) async {
-    final stages = FxPluginStages._();
+    final stages = FxPluginStages._()..asker = asker;
     try {
       var made = stages._recording(record);
       while (stages.aRoundComesAfter) {
@@ -324,6 +336,9 @@ final class FxPluginStages implements PluginSteps {
   }
 
   static const int _rounds = 16;
+
+  /// MEASURE ONLY.
+  String asker = '';
 
   /// What each step the last round met told — its plugin failed or drew,
   /// run or kept ([_Stage.takeKept]), or drew under a hold ([held]): what a
@@ -361,6 +376,7 @@ final class FxPluginStages implements PluginSteps {
     for (final stage in _met) {
       if (!stage.ran && (first || stage.fedByNone)) {
         first = false;
+        stage.asker = 'round=$_round $asker';
         await stage.run();
       }
     }
@@ -599,8 +615,21 @@ final class _Stage {
   /// ([StepMade.stands]).
   bool get stands => ran && output?.stands != false;
 
+  /// MEASURE ONLY: this recording's number, and who asked for it.
+  String asker = '';
+
   Future<void> run() async {
     ran = true;
+    final lens = _input is LensStepInput;
+    final asked = _LensRuns.clock.elapsedMilliseconds;
+    if (lens) {
+      _LensRuns.say(
+        'LR ask at=$asked step=${step.hashCode} fed=$fedByNone '
+        'kept=${_kept == null ? 'none' : identityHashCode(_kept)} '
+        'keptRan=${_kept?.ran} since=${_since != null} '
+        'over=${_over != null} $asker',
+      );
+    }
     final Future<({StepMade made, int far})?> running;
     switch ((_input, effect.run)) {
       case (final LensStepInput lens, _):
@@ -618,6 +647,12 @@ final class _Stage {
         return;
     }
     final done = await running;
+    if (lens) {
+      _LensRuns.say(
+        'LR done at=${_LensRuns.clock.elapsedMilliseconds} asked=$asked '
+        'made=${done != null}',
+      );
+    }
     final made = output = done?.made;
     if (_kept case final kept? when !kept.ran) {
       kept
@@ -682,4 +717,13 @@ final class _Stage {
     _input = null;
     output = null;
   }
+}
+
+/// MEASURE ONLY: every lens run, said as it is asked and done.
+abstract final class _LensRuns {
+  static final Stopwatch clock = Stopwatch()..start();
+  static int recordings = 0;
+
+  // ignore: avoid_print
+  static void say(String line) => print(line);
 }
