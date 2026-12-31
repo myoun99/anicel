@@ -34,6 +34,7 @@ import '../widgets/cursor_notice.dart' show cursorNotices;
 import 'sheet_image_cache.dart' show SheetImageLookup;
 import 'sheet_photo_boxes.dart';
 import 'sheet_photos.dart' show SheetPhotosPainter;
+import 'sheet_last_stroke.dart';
 import 'sheet_shape_targets.dart';
 import 'sheet_stroke_across.dart';
 import 'sheet_windows.dart';
@@ -474,6 +475,24 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   /// shapes for a session, F-419).
   final Map<String, ViewHand<ShapeShow>> _shapeShows = {};
 
+  /// Each window's view's hand for a save: the stroke in flight there landed
+  /// as the pen's lift lands it.
+  final Map<String, ViewHand<StrokeLander>> _landers = {};
+
+  void _landTheStroke() {
+    for (final id in [..._stroking]) {
+      _landers[id]?.now?.call();
+    }
+  }
+
+  /// The last stroke drawn here, for 확정 to lay again.
+  late final SheetLastStroke _last = SheetLastStroke(
+    ground: this,
+    underWay: () => _stroke != null,
+    history: () => widget.history,
+    commit: (window, stroke) => widget.onStrokeCommitted(window, stroke),
+  );
+
   /// Each window's line Shift holds past a stroke ([ShiftLine], I-121) —
   /// its own, as its view draws in its own cel. Each asks whether Shift is
   /// still held as the canvas's does ([CanvasTouchContacts.constrainIsHeld],
@@ -521,7 +540,9 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final targets = SheetShapeScope.maybeOf(context);
+    final scope = SheetShapeScope.maybeOf(context);
+    _last.slot = scope?.lastStroke;
+    final targets = scope?.targets;
     if (!identical(targets, _shapeTargets)) {
       _shapeTargets?.stopAnswering(_shapeAnswer);
       _shapeTargets = targets
@@ -530,8 +551,15 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   }
 
   @override
+  void didUpdateWidget(SheetInkLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _last.windowsMoved(oldWidget.windows);
+  }
+
+  @override
   void dispose() {
     _shapeTargets?.stopAnswering(_shapeAnswer);
+    _last.gone();
     for (final line in _shiftLines.values) {
       line.letGo();
     }
@@ -624,11 +652,15 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     }
     final down = _stroking.isNotEmpty;
     if (down && !wasDown) {
-      _stroke = widget.history.open(BrushStrokeHistoryCommand.label);
+      _stroke = widget.history.open(
+        BrushStrokeHistoryCommand.label,
+        lands: _landTheStroke,
+      );
     }
     if (!down && wasDown) {
       _stroke?.close();
       _stroke = null;
+      _last.ended();
     }
     widget.strokeActive.value = down;
   }
@@ -649,6 +681,11 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     );
     if (landed != null) {
       widget.onStrokeCommitted(window, landed);
+      _last.landed(window, landed);
+      // A shape is no stroke under way: what it laid is the whole of it.
+      if (_stroke == null) {
+        _last.ended();
+      }
     }
   }
 
@@ -697,6 +734,9 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   /// it holds one up — and its line.
   void _releaseWindowsGone(Set<String> mountedIds) {
     _shapeShows.removeWhere(
+      (id, hand) => hand.now == null && !mountedIds.contains(id),
+    );
+    _landers.removeWhere(
       (id, hand) => hand.now == null && !mountedIds.contains(id),
     );
     _across.removeWhere((id, _) => !mountedIds.contains(id));
@@ -892,6 +932,7 @@ class _SheetInkLayerState extends State<SheetInkLayer>
       paintsContent: false,
       // F-420: the shape tool's drag lands what it traced in this view.
       shapeShow: _shapeShows.putIfAbsent(window.id, ViewHand.new),
+      strokeLander: _landers.putIfAbsent(window.id, ViewHand.new),
       shiftLine: _shiftLines.putIfAbsent(window.id, _aShiftLine),
       goesOn: _acrossFrom(window),
       onActiveStrokeChanged: (stroke) => _windowStroking(

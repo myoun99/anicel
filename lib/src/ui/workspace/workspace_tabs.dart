@@ -252,6 +252,7 @@ class _WorkspaceTabs {
           // the piece the canvas's cuts fill.
           brushTool: _state._brushTool,
           toolHold: _state.widget.toolHold,
+          lastStroke: _state.widget.lastStroke,
           cutPieceSlot: _state._cutPieceSlot,
           // I-114: the brush writes on a file the project carries.
           inkController: _state._views._viewerInk,
@@ -1455,6 +1456,7 @@ class _WorkspaceTabs {
               brushToolState: _state._brushTool,
               colorBackground: _state.widget.colorBackground,
               toolHold: _state.widget.toolHold,
+              lastStroke: _state.widget.lastStroke,
               brushAllowed: _state._views._conteBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {
                 _state._views._conteBrushAllowed.value = enabled;
@@ -1499,6 +1501,7 @@ class _WorkspaceTabs {
               brushToolState: _state._brushTool,
               colorBackground: _state.widget.colorBackground,
               toolHold: _state.widget.toolHold,
+              lastStroke: _state.widget.lastStroke,
               brushAllowed: _state._views._envelopeBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {
                 _state._views._envelopeBrushAllowed.value = enabled;
@@ -1550,6 +1553,7 @@ class _WorkspaceTabs {
               brushToolState: _state._brushTool,
               colorBackground: _state.widget.colorBackground,
               toolHold: _state.widget.toolHold,
+              lastStroke: _state.widget.lastStroke,
               brushAllowed: _state._views._timesheetBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {
                 _state._views._timesheetBrushAllowed.value = enabled;

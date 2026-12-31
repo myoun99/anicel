@@ -1,3 +1,4 @@
+import '../../services/history_manager.dart' show HistoryGestures;
 import '../canvas/interactive_brush_edit_canvas_view.dart' show StrokeLander;
 import '../canvas/view_hand.dart';
 
@@ -26,6 +27,14 @@ import '../canvas/view_hand.dart';
 /// the moments between layer switches all really are: [landAll] lands
 /// nothing there rather than making every caller ask first.
 class LiveStrokeLanding {
+  LiveStrokeLanding({HistoryGestures? gestures}) : _gestures = gestures;
+
+  /// Where a stroke on a sheet is under way as the gesture it is — landed
+  /// from there: a sheet's windows come and go with its pages, and hold up
+  /// no hand here. ↩️A save with the pen down on one left the line out of
+  /// the file (card a-save-lands-the-pen-on-a-sheet-too).
+  final HistoryGestures? _gestures;
+
   /// Held up by the mounted canvas view and taken back when it goes — see
   /// [InteractiveBrushEditCanvasView.strokeLander], which explains
   /// why taking it back is not optional. ⛔Counted ([ViewHand]), not the
@@ -36,5 +45,8 @@ class LiveStrokeLanding {
   /// Lands what the hand has done: the stroke in flight, before anything is
   /// waited for — and done once what the engine still works out of it has
   /// landed too ([LandedNow.coming]).
-  Future<void> landAll() async => lander.now?.call().coming;
+  Future<void> landAll() async {
+    _gestures?.landOpen();
+    await lander.now?.call().coming;
+  }
 }

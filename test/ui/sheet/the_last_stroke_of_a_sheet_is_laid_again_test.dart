@@ -1,0 +1,219 @@
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/brush_tip_shape.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/sheet_marks.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_stroke_commit_data.dart';
+import 'package:anicel/src/services/command.dart';
+import 'package:anicel/src/services/history_manager.dart';
+import 'package:anicel/src/services/last_stroke_slot.dart';
+import 'package:anicel/src/services/selection_clip.dart';
+import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
+import 'package:anicel/src/ui/sheet/sheet_last_stroke.dart';
+import 'package:anicel/src/ui/sheet/sheet_stroke_across.dart';
+import 'package:anicel/src/ui/sheet/sheet_windows.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// The last stroke of a sheet as 확정 lays it again ([SheetLastStroke]): in
+/// every box it was kept in, as one step — or in none, where one of them is
+/// gone or takes no mark.
+void main() {
+  SheetInkWindow box(String id, {String? refusal}) => SheetInkWindow(
+    id: id,
+    key: BrushFrameKey(
+      projectId: const ProjectId('p'),
+      trackId: const TrackId('t'),
+      cutId: const CutId('c'),
+      layerId: const LayerId('l'),
+      pictureId: PictureId.first(FrameId(id)),
+    ),
+    placement: const SheetInkPlacement(
+      window: Rect.fromLTWH(0, 0, 100, 100),
+      scale: 1,
+    ),
+    refusal: refusal,
+  );
+
+  BrushStrokeCommitData stroke(double x) => BrushStrokeCommitData(
+    sourceDabs: [
+      BrushDab(
+        center: CanvasPoint(x: x, y: 4),
+        color: 0xFF000000,
+        size: 2,
+        opacity: 1,
+        flow: 1,
+        hardness: 1,
+        tipShape: BrushTipShape.round,
+        pressure: 1,
+        sequence: 0,
+      ),
+    ],
+  );
+
+  final (a, b) = (box('a'), box('b'));
+  late _Ground ground;
+  late HistoryManager history;
+  late LastStrokeSlot slot;
+  late SheetLastStroke last;
+  late List<(String, double)> laid;
+  late bool underWay;
+  late int told;
+
+  setUp(() {
+    ground = _Ground([a, b]);
+    history = HistoryManager();
+    laid = [];
+    underWay = false;
+    told = 0;
+    slot = LastStrokeSlot()..addListener(() => told += 1);
+    addTearDown(slot.dispose);
+    last = SheetLastStroke(
+      ground: ground,
+      underWay: () => underWay,
+      history: () => history.gestures,
+      commit: (window, stroke) => history.execute(
+        _Lays(() => laid.add((window.id, stroke.sourceDabs.single.center.x))),
+      ),
+    )..slot = slot;
+  });
+
+  /// A stroke down in both boxes.
+  void drawn() => last
+    ..landed(a, stroke(1))
+    ..landed(b, stroke(2))
+    ..ended();
+
+  test('🎯it is laid again in every box it was kept in, as one step', () {
+    expect(slot.canReinput, isFalse);
+    drawn();
+    expect((slot.canReinput, slot.stroke), (true, null));
+    slot.reinput();
+    expect(laid, [('a', 1.0), ('b', 2.0)]);
+    expect(history.undoCount, 1);
+  });
+
+  test('the next stroke is the last one, and one that landed nothing is '
+      'none', () {
+    drawn();
+    last
+      ..landed(b, stroke(7))
+      ..ended()
+      ..ended();
+    slot.reinput();
+    expect(laid, [('b', 7.0)]);
+  });
+
+  test('🚨with one of its boxes gone no door is lit and none of it is laid — '
+      'told as the box goes and as it comes back', () async {
+    drawn();
+    told = 0;
+    ground.strokeWindows = [b, box('c')];
+    last.windowsMoved([a, b]);
+    await pumpEventQueue();
+    expect((slot.canReinput, told), (false, 1));
+    slot.reinput();
+    expect(laid, isEmpty);
+
+    // Another going the same way is no news.
+    ground.strokeWindows = [box('c')];
+    last.windowsMoved([b, box('c')]);
+    await pumpEventQueue();
+    expect((slot.canReinput, told), (false, 1));
+    ground.strokeWindows = [a, b];
+    last.windowsMoved([box('c')]);
+    await pumpEventQueue();
+    expect((slot.canReinput, told), (true, 2));
+  });
+
+  test('🚨a box whose cel may not be marked keeps the whole of it off', () {
+    drawn();
+    ground.shut.add('b');
+    slot.reinput();
+    expect(laid, isEmpty);
+  });
+
+  test('a box that takes no ink any more says why, and none is laid', () {
+    drawn();
+    ground.strokeWindows = [a, box('b', refusal: 'no block')];
+    slot.reinput();
+    expect((laid, ground.said), (isEmpty, ['no block']));
+  });
+
+  test('a pen down on the sheet is drawing, and nothing is laid under it', () {
+    drawn();
+    underWay = true;
+    slot.reinput();
+    expect(laid, isEmpty);
+  });
+
+  test('🚨the sheet gone, it is laid nowhere — and the canvas\'s own is not '
+      'let go of with it', () async {
+    var canvas = 0;
+    slot.reinputHandler = () => canvas += 1;
+    drawn();
+    last.gone();
+    expect(slot.canReinput, isFalse);
+    slot.reinput();
+    expect((laid, canvas), (isEmpty, 0));
+
+    drawn();
+    slot.hold(stroke(9));
+    last.gone();
+    expect(slot.stroke?.sourceDabs.single.center.x, 9);
+    slot.reinput();
+    expect((laid, canvas), (isEmpty, 1));
+  });
+}
+
+final class _Lays implements Command {
+  _Lays(this._lay);
+
+  final VoidCallback _lay;
+
+  @override
+  String get description => 'lays';
+
+  @override
+  void execute() => _lay();
+
+  @override
+  void undo() {}
+}
+
+final class _Ground implements SheetStrokeGround {
+  _Ground(this.strokeWindows);
+
+  @override
+  List<SheetWindow> strokeWindows;
+
+  final Set<String> shut = {};
+
+  @override
+  bool mayMark(SheetWindow window) => !shut.contains(window.id);
+
+  @override
+  BitmapSurface celOf(SheetWindow window) => throw UnimplementedError();
+
+  @override
+  ActiveStrokeOverlayModel strokeOn(SheetWindow window) =>
+      throw UnimplementedError();
+
+  final List<String> said = [];
+
+  @override
+  void refuse(String why) => said.add(why);
+
+  @override
+  void land(
+    SheetWindow window,
+    SelectionClip keeps,
+    BrushStrokeCommitData stroke,
+  ) => throw UnimplementedError();
+}

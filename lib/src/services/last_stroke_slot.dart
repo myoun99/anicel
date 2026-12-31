@@ -2,11 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../models/brush_dab.dart';
 import '../models/brush_stamp_image.dart';
 import '../native/engine_stamp_pictures.dart';
 import 'brush_stroke_commit_data.dart';
 import 'cut_piece_slot.dart';
+
+/// A sheet a stroke was drawn on, which lays it there again.
+abstract interface class LaysAStrokeAgain {
+  /// Whether a box the stroke was kept in still stands.
+  bool get canLayAgain;
+
+  void layAgain();
+}
 
 /// The last drawing action, held so 확정 can lay it down again.
 ///
@@ -22,6 +29,13 @@ import 'cut_piece_slot.dart';
 /// Lifetime (유저 08-27): until the app closes. It survives cuts and
 /// projects, like [CutPieceSlot] and for the same reason: it holds dabs and
 /// pixels, nothing that belongs to the project it came from.
+///
+/// A stroke drawn on a sheet is laid again on that sheet ([LaysAStrokeAgain])
+/// for as long as its ink stands, and on nothing after: the canvas is not
+/// where it was drawn. ↩️Only the canvas's were held, so Enter after a
+/// stroke on the conte's paper laid the canvas's last one, on a picture the
+/// hand was not on (검증/서피스 2026-12-31, card enter-on-the-conte-paper-
+/// lays-the-canvas-stroke-again).
 class LastStrokeSlot extends ChangeNotifier {
   LastStrokeSlot() {
     census.add(this);
@@ -44,12 +58,19 @@ class LastStrokeSlot extends ChangeNotifier {
   /// The pictures every held stroke stamps ([_stamps]) — counted on this
   /// row, so on no other (`EngineTileLedger.recordsHold`).
   static Iterable<BrushStampImage> get allStamps => [
-    for (final slot in census) ..._stamps(slot._stroke),
+    for (final slot in census) ..._stamps(slot._strokes),
   ];
 
-  BrushStrokeCommitData? _stroke;
+  /// What landed: one stroke of the canvas's, or a sheet's in each box it
+  /// went over.
+  List<BrushStrokeCommitData> _strokes = const [];
 
-  BrushStrokeCommitData? get stroke => _stroke;
+  /// The sheet they were drawn on — null for the canvas's.
+  LaysAStrokeAgain? _sheet;
+
+  /// The canvas's, where the last was drawn there.
+  BrushStrokeCommitData? get stroke =>
+      _sheet == null ? _strokes.firstOrNull : null;
 
   /// Remembers [stroke] as the last drawing action.
   ///
@@ -61,8 +82,35 @@ class LastStrokeSlot extends ChangeNotifier {
   /// With its selection: what landed was cut there, where it landed, and is
   /// cut there again (2026-11-14 — ↩️the dabs came here cut on the CPU).
   void hold(BrushStrokeCommitData stroke) {
-    _stroke = stroke.withoutPromotion();
+    _strokes = [stroke.withoutPromotion()];
+    _sheet = null;
     notifyListeners();
+  }
+
+  /// Remembers [strokes], drawn on [sheet] and held by it without their
+  /// promotion ([hold]), as the last drawing action.
+  void holdOf(LaysAStrokeAgain sheet, List<BrushStrokeCommitData> strokes) {
+    _strokes = strokes;
+    _sheet = sheet;
+    notifyListeners();
+  }
+
+  /// Whether [sheet] can lay its stroke again changed: its boxes come and
+  /// go with its pages.
+  void standsOtherwise(LaysAStrokeAgain sheet) {
+    if (identical(_sheet, sheet)) {
+      _tellLater();
+    }
+  }
+
+  /// [sheet]'s ink stands no more: what was drawn there last is laid
+  /// nowhere again.
+  void letGoOf(LaysAStrokeAgain sheet) {
+    if (identical(_sheet, sheet)) {
+      _strokes = const [];
+      _sheet = null;
+      _tellLater();
+    }
   }
 
   /// What the held stroke costs resident: its rasterized pixels and what
@@ -78,12 +126,11 @@ class LastStrokeSlot extends ChangeNotifier {
   /// hold, and a cut piece stamped was counted here and on its slot's
   /// row both.
   int get strokeBytes {
-    final stroke = _stroke;
-    if (stroke == null) {
-      return 0;
+    var bytes = 0;
+    for (final stroke in _strokes) {
+      bytes += stroke.strokePixels?.lengthInBytes ?? 0;
     }
-    var bytes = stroke.strokePixels?.lengthInBytes ?? 0;
-    for (final stamp in _stamps(stroke)) {
+    for (final stamp in _stamps(_strokes)) {
       if (CutPieceSlot.census.any(
         (slot) => identical(slot.piece?.image, stamp),
       )) {
@@ -97,12 +144,12 @@ class LastStrokeSlot extends ChangeNotifier {
     return bytes;
   }
 
-  /// The pictures [stroke]'s dabs stamp, each once — by identity: two
+  /// The pictures the dabs of [strokes] stamp, each once — by identity: two
   /// pictures alike are held twice, and the stamp's `==` reads both.
-  static Set<BrushStampImage> _stamps(BrushStrokeCommitData? stroke) =>
+  static Set<BrushStampImage> _stamps(List<BrushStrokeCommitData> strokes) =>
       Set<BrushStampImage>.identity()..addAll([
-        for (final dab in stroke?.sourceDabs ?? const <BrushDab>[])
-          ?dab.stamp,
+        for (final stroke in strokes)
+          for (final dab in stroke.sourceDabs) ?dab.stamp,
       ]);
 
   /// Installed by the mounted canvas panel, which is the only thing that
@@ -118,19 +165,31 @@ class LastStrokeSlot extends ChangeNotifier {
       return;
     }
     _reinputHandler = handler;
-    scheduleMicrotask(() {
-      if (!_disposed) {
-        notifyListeners();
-      }
-    });
+    _tellLater();
   }
+
+  void _tellLater() => scheduleMicrotask(() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  });
 
   bool _disposed = false;
 
-  /// Whether there is a stroke to lay down and a canvas to lay it on.
-  bool get canReinput => _stroke != null && _reinputHandler != null;
+  /// Whether there is a stroke to lay down, and a canvas or its sheet to
+  /// lay it on.
+  bool get canReinput => switch (_sheet) {
+    final sheet? => sheet.canLayAgain,
+    null => _strokes.isNotEmpty && _reinputHandler != null,
+  };
 
-  void reinput() => _reinputHandler?.call();
+  void reinput() {
+    if (_sheet case final sheet?) {
+      sheet.layAgain();
+    } else {
+      _reinputHandler?.call();
+    }
+  }
 
   @override
   void dispose() {
