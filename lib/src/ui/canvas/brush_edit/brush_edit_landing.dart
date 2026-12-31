@@ -92,12 +92,7 @@ class _Landing {
   /// two samples short of it, and the line went level into a corner of 28°.
   /// At thirteen that opening's sharpest bend is 11°; the other three, and
   /// the two of 2026-12-28, end where they did.
-  static const Duration _atMost = Duration(milliseconds: 54);
-
-  /// The most the arc turns either side of its chord. Past it the way on is
-  /// not the arc's any more — a turn the hand made while it was carried on —
-  /// and the arc ends at the landing's end, as it does at a corner.
-  static const double _widest = 50 * math.pi / 180;
+  static const Duration _atMost = Duration(milliseconds: 41);
 
   /// How near counts as the same place, in the view's logical pixels: a third
   /// of one is the phone's own.
@@ -111,7 +106,29 @@ class _Landing {
   /// opening ([said]).
   final List<_WaitingSample> _past = [];
 
-  /// The corners of the line from the press through [_past].
+  /// How long after the phone first spoke ([_news]) its samples catch up with
+  /// the hand: some 25 to 55 px in three of them, and then one that stands or
+  /// goes back. None of them says where the hand turned, and none is an end for
+  /// the arc.
+  ///
+  /// 🔬The user's own nineteen of 2026-12-31 on the phone (the card,
+  /// 🗣️「괜찮은 획이 있고 가끔 직선인 획이 있어」): six of them opened
+  /// straight, the step back read as a corner of the hand's, and the arc
+  /// ended at the first sample there was, 46 to 96 ms from the press — their
+  /// sharpest bends 50 to 141°. Read past this, five of the six go to 1 to 17°;
+  /// the sixth goes 40 px one way and comes back the other, and keeps its
+  /// turn. Three samples do it for every one of them; one more is to spare.
+  ///
+  /// ↩️Till then the late word held the arc's end alone (12-28), and an arc
+  /// that would turn more than 50° either side of its chord went back to the
+  /// landing's end as at a corner: there it was that sample again.
+  static const Duration _catchesUp = Duration(milliseconds: 16);
+
+  /// Which of [_past] is the first past that.
+  int? _caughtUp;
+
+  /// The corners of the line from the press through [_past], as the hand made
+  /// them: from [_caughtUp] on.
   final StrokeCorners _corners = StrokeCorners();
 
   /// Which of [_past] the arc is carried on to, while the one after it — the
@@ -145,13 +162,16 @@ class _Landing {
   /// Which of [_past] the arc ends at, now that its last came — null while
   /// that is to be seen.
   int? _endKnown() {
-    final last = _past.last;
-    final carriedTo = _carriedTo;
-    if (carriedTo != null) {
-      return _turnsWide(_past[carriedTo], last) ? 0 : carriedTo;
+    if (_carriedTo case final carriedTo?) {
+      return carriedTo;
     }
+    final last = _past.last;
+    if (last.at - _news.at < _catchesUp) {
+      return null;
+    }
+    final caughtUp = _caughtUp ??= _past.length - 1;
     if (_corners.add(_pointOf(last)).isNotEmpty) {
-      return 0;
+      return caughtUp;
     }
     final carried = last.at - _past.first.at;
     if (carried < _carries ||
@@ -173,20 +193,15 @@ class _Landing {
     return gone.dx.abs() < _same || gone.dy.abs() < _same;
   }
 
-  /// Whether an arc from the press to [end] would turn more than [_widest]
-  /// either side of its chord, going on to [next].
-  bool _turnsWide(_WaitingSample end, _WaitingSample next) =>
-      turnBetween(_press.position, end.position, next.position) > _widest;
-
   /// How the landing is laid, once the finger is past it — null before, and
   /// so for a tap or a flick that lifts within it: as the device reported it.
   /// A finger that lifts before the arc's end is known ends it where the
-  /// landing ends.
+  /// landing ends, or where the phone had caught up with it.
   _LaidLanding? get laid {
     if (_past.isEmpty) {
       return null;
     }
-    final end = _end ?? 0;
+    final end = _end ?? _caughtUp ?? 0;
     final past = _past[end];
     final on = _past.elementAtOrNull(end + 1);
     return (
@@ -222,7 +237,7 @@ class _Landing {
     }
     final (:press, :within, :past, :arc) = landing;
     final on = [
-      for (final sample in _past.skip((_end ?? 0) + 1)) sample.position,
+      for (final sample in _past.skip(_past.indexOf(past) + 1)) sample.position,
     ];
     final laidAlong = arc == null ? [past.position] : laidBezier(arc);
     final bend = laidAlong
