@@ -662,17 +662,17 @@ extension CelThatWouldNotReadDoors on BrushFrameEditingCoordinator {
 
   /// The cel [key] as the project file at [projectFile] last saved it, for
   /// 마지막 저장 판 불러오기 (-Q2): its entry and head
-  /// ([AnicelFileService.lastSavedOf]), by the canonical key its entry is
-  /// named by. Null where the file holds none of it, would not be read, or
-  /// holds it at a size no session here stands on ([_standsAt]): no last
-  /// saved picture to take.
+  /// ([AnicelFileService.lastSavedOf]), by the key it was saved by
+  /// ([BrushFrameStore.keyAsSavedOf]). Null where the file holds none of it,
+  /// would not be read, or holds it at a size no session here stands on
+  /// ([_standsAt]): no last saved picture to take.
   Future<LastSavedCel?> lastSaved(
     BrushFrameKey key, {
     required String projectFile,
   }) async {
     final saved = await AnicelFileService.lastSavedOf(
       filePath: projectFile,
-      key: frameStore.canonicalKeyOf(key),
+      key: frameStore.keyAsSavedOf(key),
       names: frameStore.namesIn(projectFile),
     );
     return saved != null && _standsAt(saved.ref.canvasSize) ? saved : null;

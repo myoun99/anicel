@@ -204,6 +204,24 @@ void main() {
     expect(redAt(store, x: 6, y: 6), 0x30);
   });
 
+  test('🚨a cel moved since the save takes the picture saved under the name '
+      'it had', () async {
+    final path = await savedWith({cel: inked(0x30)});
+    final store = drawnOnAndGone();
+    final away = key('away');
+    store.rekeyFrames([(cel, away)]);
+    final coordinator = over(store);
+
+    // ⛔Mutation: asked by the name it has now → the file is said to hold
+    // no picture of it.
+    final saved = await coordinator.lastSaved(away, projectFile: path);
+    expect(saved, isNotNull);
+    expect(await coordinator.takeLastSaved(away, saved!), isTrue);
+
+    store.rekeyFrames([(away, cel)]);
+    expect(redAt(store, x: 6, y: 6), 0x30);
+  });
+
   test('a cel the file holds none of has no last saved picture', () async {
     final path = await savedWith({other: inked(0x70)});
     final coordinator = over(drawnOnAndGone());

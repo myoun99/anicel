@@ -31,6 +31,7 @@ import '../native/engine_tile_ledger.dart' show EngineTileLedger;
 import 'bitmap_surface_geometry.dart';
 import 'cel_shells.dart';
 import 'hot_cel_weights.dart';
+import 'keys_as_saved.dart';
 import 'memory_pressure_budget.dart';
 import 'persistence/brush_drawing_binary_codec.dart';
 import 'persistence/compress_in_worker.dart';
@@ -1304,6 +1305,13 @@ class BrushFrameStore {
     }
     _markDirty(key);
   }
+
+  final KeysAsSaved _keysAsSaved = KeysAsSaved();
+
+  /// The key the project file has [key]'s cel by, where it has it at all:
+  /// another than its own where it was moved since ([KeysAsSaved]).
+  BrushFrameKey keyAsSavedOf(BrushFrameKey key) =>
+      _keysAsSaved.of(_canonicalize(key));
 
   Set<BrushFrameKey> get dirtyCelKeysSinceSave =>
       Set.unmodifiable(_dirtySinceSave.keys);
@@ -3612,12 +3620,14 @@ class BrushFrameStore {
   /// as it is.
   ///
   /// [notAsSaved] of them are not what was saved ([isNotAsSaved]): the file
-  /// is to go on saying so.
+  /// is to go on saying so. [keysAsSaved], of each moved since it was saved,
+  /// is the key it had then ([KeysAsSaved]).
   ({
     Map<BrushFrameKey, BitmapSurface> hot,
     Map<BrushFrameKey, AnicelCelFileRef> cold,
     Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
     Set<BrushFrameKey> notAsSaved,
+    Map<BrushFrameKey, BrushFrameKey> keysAsSaved,
     Map<BrushFrameKey, int> dirtyTicks,
   })
   bakedSnapshotForSave() {
@@ -3627,6 +3637,7 @@ class BrushFrameStore {
       cold: {..._coldCels},
       fileRefs: {..._fileCels},
       notAsSaved: {..._notAsSaved},
+      keysAsSaved: _keysAsSaved.asASaveBegins(),
       // The dirty keys WITH their edit marks — what [adoptSavedFile] needs
       // to tell "written by this save" apart from "edited while it ran".
       dirtyTicks: {
@@ -3795,6 +3806,7 @@ class BrushFrameStore {
     _fileCels.clear();
     _hotWeights.clear();
     _dirtySinceSave.clear();
+    _keysAsSaved.clear();
     _dropCutAhead(_cutAhead);
     _cutAhead = null;
     _movedAhead.clear();
@@ -3897,6 +3909,7 @@ class BrushFrameStore {
         _editedSince(key, dirtyTicksAtSnapshot);
     // Taken while the save ran: what it named home may be gone ([_homes]).
     _homes.clear();
+    _keysAsSaved.written();
     for (final entry in saved.entries) {
       if (editedSinceSnapshot(entry.key)) {
         continue;
@@ -4983,6 +4996,7 @@ class BrushFrameStore {
   void _move(BrushFrameKey from, BrushFrameKey to) {
     // A content new to [to]'s key: a revision of its own ([_nextRevision]).
     _rememberHome(from);
+    _keysAsSaved.moved(from, to);
     final state = _frames.remove(from);
     final revision = state == null ? null : _nextRevision();
     if (state != null) {
