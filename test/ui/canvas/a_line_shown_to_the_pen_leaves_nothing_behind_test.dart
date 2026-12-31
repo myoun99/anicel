@@ -138,19 +138,14 @@ void main() {
       coord: Uint8List.fromList((over[coord] ?? tile).pixels),
   };
 
-  /// The pen through the first [to] points of [hand]: what each step shows,
-  /// and what lands as it lifts there.
-  Future<
-    ({List<Map<TileCoord, Uint8List>> shown, Map<TileCoord, Uint8List> landed})
-  >
-  draws(
+  /// A fresh canvas a stroke of [settings] is drawn on, and what shows it.
+  Future<ActiveStrokeOverlayModel> opens(
     WidgetTester tester,
     BrushEditCanvasInputSettings settings, {
-    required int to,
+    ValueChanged<BrushStrokeCommitData>? onLanded,
   }) async {
     final overlay = ActiveStrokeOverlayModel();
     addTearDown(overlay.dispose);
-    BrushStrokeCommitData? landed;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -163,45 +158,71 @@ void main() {
               pictureId: const PictureId.first(FrameId('frame-a')),
               inputSettings: () => settings,
               overlayModel: overlay,
-              onSourceStrokeCommitted: (data) => landed = data,
+              onSourceStrokeCommitted: (data) => onLanded?.call(data),
             ),
           ),
         ),
       ),
     );
-    Duration when(int at) => Duration(milliseconds: 100 + 8 * at);
-    Offset where(int at) => canvasGlobalOffset(tester, hand[at]);
+    return overlay;
+  }
+
+  /// When the pen's sample [at] is taken.
+  Duration when(int at) => Duration(milliseconds: 100 + 8 * at);
+
+  /// The pen at [place], its sample [at] of a stroke, seen by a frame.
+  Future<void> samples(WidgetTester tester, Offset place, int at) async {
+    final position = canvasGlobalOffset(tester, place);
+    tester.binding.handlePointerEvent(
+      at == 0
+          ? PointerDownEvent(
+              pointer: 1,
+              kind: PointerDeviceKind.stylus,
+              position: position,
+              timeStamp: when(at),
+              pressure: 1,
+              pressureMin: 0,
+              pressureMax: 1,
+            )
+          : PointerMoveEvent(
+              pointer: 1,
+              kind: PointerDeviceKind.stylus,
+              position: position,
+              timeStamp: when(at),
+              pressure: 1,
+              pressureMin: 0,
+              pressureMax: 1,
+            ),
+    );
+    await tester.pump();
+  }
+
+  /// The pen through the first [to] points of [hand]: what each step shows,
+  /// and what lands as it lifts there.
+  Future<
+    ({List<Map<TileCoord, Uint8List>> shown, Map<TileCoord, Uint8List> landed})
+  >
+  draws(
+    WidgetTester tester,
+    BrushEditCanvasInputSettings settings, {
+    required int to,
+  }) async {
+    BrushStrokeCommitData? landed;
+    final overlay = await opens(
+      tester,
+      settings,
+      onLanded: (data) => landed = data,
+    );
     final shown = <Map<TileCoord, Uint8List>>[];
     for (var at = 0; at < to; at += 1) {
-      tester.binding.handlePointerEvent(
-        at == 0
-            ? PointerDownEvent(
-                pointer: 1,
-                kind: PointerDeviceKind.stylus,
-                position: where(at),
-                timeStamp: when(at),
-                pressure: 1,
-                pressureMin: 0,
-                pressureMax: 1,
-              )
-            : PointerMoveEvent(
-                pointer: 1,
-                kind: PointerDeviceKind.stylus,
-                position: where(at),
-                timeStamp: when(at),
-                pressure: 1,
-                pressureMin: 0,
-                pressureMax: 1,
-              ),
-      );
-      await tester.pump();
+      await samples(tester, hand[at], at);
       shown.add(pixelsOf(overlay.shownTiles));
     }
     tester.binding.handlePointerEvent(
       PointerUpEvent(
         pointer: 1,
         kind: PointerDeviceKind.stylus,
-        position: where(to - 1),
+        position: canvasGlobalOffset(tester, hand[to - 1]),
         timeStamp: when(to),
       ),
     );
@@ -244,6 +265,45 @@ void main() {
       }
     });
   }
+
+  testWidgets('🚨a stroke let go leaves nothing for the next to show: its end, '
+      'shown and not laid, goes with it', (tester) async {
+    final settings = BrushEditCanvasInputSettings.fromShape(round);
+    Future<Map<TileCoord, Uint8List>> pressed({required bool afterOne}) async {
+      final overlay = await opens(tester, settings);
+      if (afterOne) {
+        await samples(tester, hand[4], 0);
+        await samples(tester, hand[5], 1);
+        expect(overlay.shownTiles, isNotEmpty, reason: '⛔premise');
+        tester.binding.handlePointerEvent(
+          PointerCancelEvent(
+            pointer: 1,
+            kind: PointerDeviceKind.stylus,
+            position: canvasGlobalOffset(tester, hand[5]),
+            timeStamp: when(2),
+          ),
+        );
+        await tester.pump();
+        expect(overlay.shownTiles, isEmpty, reason: '⛔premise: let go');
+      }
+      await samples(tester, hand[0], 0);
+      final shown = pixelsOf(overlay.shownTiles);
+      tester.binding.handlePointerEvent(
+        PointerCancelEvent(
+          pointer: 1,
+          kind: PointerDeviceKind.stylus,
+          position: canvasGlobalOffset(tester, hand[0]),
+          timeStamp: when(1),
+        ),
+      );
+      await tester.pump();
+      return shown;
+    }
+
+    final alone = await pressed(afterOne: false);
+    expect(apart(alone, pixelsOf(const {})), greaterThan(0));
+    expect(apart(await pressed(afterOne: true), alone), 0);
+  });
 
   testWidgets('the line reaches the pen at every point, and turns inside the '
       'corner the points make', (tester) async {

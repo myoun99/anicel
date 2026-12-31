@@ -20,16 +20,12 @@ class _BrushEditOverlay {
     _askWhereAnythingWaits();
   }
 
-  /// The line is shown to [to] past the dabs queued, by the next step — or no
-  /// further than they go, where [to] is null.
+  /// The line is shown to [to] past the dabs queued, by the next step.
   ///
   /// 🚨WHAT IS LAID THERE IS WORKED OUT ONCE A STEP, NOT ONCE A POINT
   /// ([flushPendingOverlayDabs]): a pen tells several points to a step, and
   /// each but the last is taken back unseen.
-  void looksAhead(PenPoint? to) {
-    if (to == null && _ahead == null) {
-      return;
-    }
+  void looksAhead(PenPoint to) {
     _ahead = to;
     _aheadIsShown = false;
     _askWhereAnythingWaits();

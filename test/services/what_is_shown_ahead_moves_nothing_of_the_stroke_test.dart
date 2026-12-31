@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_edit_canvas_input_settings.dart';
 import 'package:anicel/src/models/brush_in_and_out.dart';
@@ -10,7 +12,10 @@ import 'package:anicel/src/models/brush_tip_mask.dart';
 import 'package:anicel/src/models/brush_tip_order.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/dirty_region.dart';
+import 'package:anicel/src/models/pasteboard_bounds.dart';
+import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 import 'package:anicel/src/services/brush_stroke_dabs.dart';
 import 'package:anicel/src/services/input/pen_readings.dart';
 import 'package:anicel/src/services/takes_back.dart';
@@ -148,6 +153,54 @@ void main() {
     final (one, other) = (begun(), begun());
     expect(one.ahead(line.first), other.goTo(line.first));
     expect(one.at, CanvasPoint(x: 0, y: 0));
+  });
+
+  test('🚨ink shown ahead on a tile the stroke never comes to is gone at the '
+      'next step, though that lays nothing — and told, for who shows it', () {
+    const side = 128;
+    const canvas = CanvasSize(width: 3 * side, height: side);
+    final cel = BitmapSurface(canvasSize: canvas, tileSize: side);
+    final stroke = BrushLiveStrokeRasterizer(
+      pasteboard: canvas.pasteboardAt(PasteboardReach.whole),
+      tileSize: side,
+    );
+    BrushDab dabAt(double x) => BrushStrokeDabs(
+      BrushEditCanvasInputSettings.fromShape(round),
+      from: (at: CanvasPoint(x: x, y: 64), dice: 1, length: null),
+      wall: all,
+    ).press(at(x, 64, 1).readings).single;
+    ({bool inked, int? revision}) far() {
+      final shown = stroke.preBlendedOverlayTile(
+        tileX: 2,
+        tileY: 0,
+        base: cel,
+        mode: BrushBlendMode.color,
+        erase: false,
+      );
+      return (
+        inked: shown?.landed.pixels.any((byte) => byte != 0) ?? false,
+        revision: shown?.revision,
+      );
+    }
+
+    bool viewed() => stroke.strokePixelsWithinBounds()!.indexed.any(
+      // Past the first dab: the view is as wide as all that was laid.
+      (byte) => byte.$2 != 0 && byte.$1 ~/ 4 % (stroke.strokeBounds!.width) > 64,
+    );
+
+    final laid = [dabAt(40)];
+    stroke.blendFrom(laid, from: 0, ahead: [dabAt(320)]);
+    final before = far();
+    expect(before.inked, isTrue, reason: '⛔premise');
+    expect(viewed(), isTrue, reason: '⛔premise');
+
+    final told = stroke.blendFrom(laid, from: 1);
+    expect(told?.containsPixel(x: 320, y: 64), isTrue);
+    expect(told?.containsPixel(x: 40, y: 64), isFalse);
+    expect(far().inked, isFalse);
+    expect(far().revision, isNot(before.revision));
+    expect(viewed(), isFalse);
+    stroke.clear();
   });
 
   test('dice taken back throw again what they threw, and then go on', () {

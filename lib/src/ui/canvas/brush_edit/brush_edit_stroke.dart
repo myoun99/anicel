@@ -453,10 +453,7 @@ class _BrushEditStroke {
 
   /// The pen lifted, and the line goes no further than it is shown: what was
   /// shown of it ahead stays ([StrokeCurve.finish]).
-  void finishTheCurve() {
-    _state._overlay.looksAhead(null);
-    _goesThrough(_curve?.finish() ?? const []);
-  }
+  void finishTheCurve() => _goesThrough(_curve?.finish() ?? const []);
 
   /// The line the pen drew, laid again as this same stroke — from nothing,
   /// on its own dice, so its scatter and jitter roll as they did — before

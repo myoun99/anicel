@@ -32,6 +32,7 @@ void main() {
     WidgetTester tester, {
     required bool curved,
     BrushInAndOut inAndOut = BrushInAndOut.none,
+    double? stabilization,
   }) async {
     AppInput.settings.value = AppInput.settings.value.copyWith(
       curvesFastStrokes: curved,
@@ -39,7 +40,7 @@ void main() {
     final drawn = await drawWithPen(
       tester,
       hand,
-      stabilization: null,
+      stabilization: stabilization,
       inAndOut: inAndOut,
       canvas: const CanvasSize(width: 200, height: 200),
     );
@@ -68,6 +69,23 @@ void main() {
       reason: '⛔premise',
     );
     expect(wobble(await draw(tester, curved: true)), lessThan(0.05));
+  });
+
+  testWidgets('a line steadied is curved as well, by the points it is steadied '
+      'to: only a corner it keeps is turned', (tester) async {
+    List<Offset> along(List<BrushDab> dabs) => [
+      for (final dab in dabs) Offset(dab.center.x, dab.center.y),
+    ];
+    final straight = along(
+      await draw(tester, curved: false, stabilization: 10),
+    );
+    final curved = along(await draw(tester, curved: true, stabilization: 10));
+    double off(Offset at) => [
+      for (final other in straight) (at - other).distance,
+    ].reduce(math.min);
+    // A quarter of the way from a corner of the polygon to the middle between
+    // its neighbours' middles: 1.2 px at 28 px a piece and 20° a corner.
+    expect(curved.map(off).reduce(math.max), greaterThan(0.8));
   });
 
   testWidgets('laid again at the lift for its end, it is the curve it was', (
