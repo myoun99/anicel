@@ -495,7 +495,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// stands bare till it does ([_standsBare]).
   @visibleForTesting
   bool get nothingOnItsWay =>
-      (!_waits && !_standsBare) ||
+      (!_waits && !_standsBare && _standsOn == null) ||
       (_shown != null &&
           _showing == _pictures.keyOfStack(widget.nodes, widget.picture) &&
           !_writtenAsAnother &&
@@ -522,13 +522,13 @@ class _FramePictureViewState extends State<FramePictureView>
   FramePictureKey? _keptAs;
 
   /// Whether the picture shown was written into as another frame than the one
-  /// it was taken for ([_showing]): the pen's ink, in the row as it wears an
-  /// effect just laid on it, while the picture of that frame is on its way.
+  /// it was taken for ([_showing]): the pen's ink on a frame stepped to, while
+  /// the picture of that frame is on its way.
   /// It is no frame's then: no key of one answers with it ([_keptUnder]), and
   /// the frame it was taken for is asked for anew ([_look]).
   ///
-  /// ↩️It went on answering for that one: the effect undone, it was shown
-  /// still (2026-12-31).
+  /// ⚠️Ink on the frame it was taken for is not this: that goes into it as the
+  /// rows it was made of draw it ([_standsOn]).
   bool _writtenAsAnother = false;
 
   /// The frame the picture shown was taken for — the one [_letGo] asks
@@ -789,6 +789,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// [drawnLive] as they were last drawn.
   void _standAnew(Set<BrushFrameKey> drawnLive, FramePictureKey asItStands) {
     final shown = _onScreen;
+    _standsOn = _toStayOn();
     _standLive(
       onScreen: (cel) => shown.contains(cel) || drawnLive.contains(cel),
       asItStands: asItStands,
@@ -799,7 +800,7 @@ class _FramePictureViewState extends State<FramePictureView>
     // frame drew the other one wherever the two differ (F-104 again: the
     // frame you left stayed where the frame you went to has nothing, once
     // you went back and forth).
-    _look();
+    _lookWhereItStands();
     if (widget.live != null) {
       _liveRowsHandedAnew();
     }
@@ -863,7 +864,8 @@ class _FramePictureViewState extends State<FramePictureView>
   }) {
     _stoodBy =
         asItStands ?? _pictures.keyAsItStands(widget.nodes, widget.picture);
-    _waits = waitsForItsSteps(widget.nodes);
+    final nodes = _nodes;
+    _waits = waitsForItsSteps(nodes);
     _liveChanges?.removeListener(_liveMoved);
     _liveChanges = null;
     _live = null;
@@ -877,7 +879,7 @@ class _FramePictureViewState extends State<FramePictureView>
     if (onScreen != null) {
       _report(
         _pictures.readInStackNow(
-          widget.nodes,
+          nodes,
           widget.picture,
           onScreen: onScreen,
         ),
@@ -886,7 +888,7 @@ class _FramePictureViewState extends State<FramePictureView>
       );
     }
     final frame = _pictures.frameAsItStands(
-      widget.nodes,
+      nodes,
       widget.picture,
       live: live == null ? null : (rows: live, painters: _painters),
     );
@@ -894,7 +896,6 @@ class _FramePictureViewState extends State<FramePictureView>
     if (live != null) {
       _liveChanges = frame.changes..addListener(_liveMoved);
     }
-    final nodes = widget.nodes;
     _onScreen = {
       for (final cel in stackedCelsOf(nodes))
         if (_pictures.inHand(cel, widget.picture)) cel,
@@ -907,6 +908,82 @@ class _FramePictureViewState extends State<FramePictureView>
   void _liveMoved() {
     _standingMoved = true;
     _movedSinceThrough = true;
+    if (_standsOn != null && !_inkIsInHand) {
+      _looksAfterTheFrame();
+    }
+  }
+
+  /// The frame looked at again once the app's next is built: a stroke that
+  /// lands lets go of its ink before the build that hands the cel holding it.
+  void _looksAfterTheFrame() {
+    if (_looksAfter) {
+      return;
+    }
+    _looksAfter = true;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        _looksAfter = false;
+        if (mounted) {
+          _landed();
+        }
+      })
+      ..ensureVisualUpdate();
+  }
+
+  bool _looksAfter = false;
+
+  /// The rows this view stands on: the frame's as handed — or those of the
+  /// picture it shows, while the one of the frame as handed is on its way
+  /// ([_toStayOn]).
+  List<CompositeNode<CanvasStackRow>> get _nodes => _standsOn ?? widget.nodes;
+  List<CompositeNode<CanvasStackRow>>? _standsOn;
+
+  /// The rows the picture shown was taken for.
+  List<CompositeNode<CanvasStackRow>>? _shownOf;
+
+  /// Whether a stroke is in hand, not landed on its cel.
+  bool get _inkIsInHand => _live?.tokens.overlay.isNotEmpty ?? false;
+
+  /// The rows to stay on till the picture of the frame as handed comes: those
+  /// of the one shown, where that is of this very frame and the pen's cel, and
+  /// the other waits for its steps — or null.
+  ///
+  /// 🚨★★★INK WAITS FOR NO LENS (관제 2026-12-31, card a-stroke-drawn-before-a-
+  /// lens-picture-comes-is-not-seen). The picture shown meanwhile is of the
+  /// row without the lens just laid on it, or at the value before; and what
+  /// a pen draws goes into it as that row draws it. ↩️It went in as the row
+  /// handed draws it: through the whole of a lens that had never run, behind
+  /// the one running for the picture itself (🔬검증/맥, a tamaboke on a
+  /// MacBook Neo: a stroke of 2 s begun 0.5 s after it was laid was first
+  /// seen at 2.54 s, whole). And the lens ran twice at once for one frame,
+  /// the second time for a picture let go of a moment later (card
+  /// one-lens-is-run-twice-for-one-frame).
+  ///
+  /// ⛔Nor does the picture that comes take the place of one with ink in hand
+  /// it has not: the stroke would be gone from the screen till it had been
+  /// through the lens. Once it lands its cel is another, and so is the
+  /// picture of it.
+  List<CompositeNode<CanvasStackRow>>? _toStayOn() {
+    final of = _shownOf;
+    if (of == null ||
+        _shown == null ||
+        widget.live == null ||
+        _writtenAsAnother ||
+        _keptFor != _frameShown ||
+        !waitsForItsSteps(widget.nodes) ||
+        _celDrawnOnOf(of) != _celDrawnOnOf(widget.nodes)) {
+      return null;
+    }
+    FramePictureKey asShown(List<CompositeNode<CanvasStackRow>> nodes) =>
+        _pictures.keyOfStack(nodes, widget.picture, asOf: _drawnOn);
+    if (asShown(widget.nodes) == _showing || asShown(of) != _showing) {
+      return null;
+    }
+    final handed = _pictures.keyOfStack(widget.nodes, widget.picture);
+    return _pictures.gaveUpAt(handed) ||
+            _store.holds(handed) && !_inkIsInHand
+        ? null
+        : of;
   }
 
   /// Reads the cels [frame] stood without, and stands again where the read
@@ -923,7 +1000,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// 21 million stands in two minutes). What changes a cel after moves its
   /// revision, and the frame is handed anew ([didUpdateWidget]).
   void _readInThenStandAgain(StackedFrame frame) {
-    final nodes = widget.nodes;
+    final nodes = _nodes;
     final picture = widget.picture;
     final inHand = _onScreen;
     unawaited(
@@ -957,15 +1034,38 @@ class _FramePictureViewState extends State<FramePictureView>
   /// Takes the frame asked for where it is there; leaves what stands where
   /// it is not yet. Whether the view draws another for it.
   bool _look() {
+    final stood = _standsOn;
+    _standsOn = _toStayOn();
+    if (!identical(stood, _standsOn)) {
+      _standLive(onScreen: _onScreen.contains);
+    }
+    return _lookWhereItStands();
+  }
+
+  /// [_look], where the rows stood on are settled ([_nodes]).
+  bool _lookWhereItStands() {
     final key = _pictures.keyOfStack(widget.nodes, widget.picture);
     _looked = (
       key: key,
       cut: widget.picture.cut.id.value,
       frame: widget.picture.frameIndex,
     );
+    if (_standsOn case final of?) {
+      if (widget.laysWhatItMisses && !_store.holds(key)) {
+        _make(key);
+      }
+      // A stroke that landed on the picture shown moves it, as it does any.
+      final shown = _pictures.keyOfStack(of, widget.picture);
+      if (shown == _showing || _moves(shown)) {
+        return false;
+      }
+      _standsOn = null;
+      _standLive(onScreen: _onScreen.contains);
+    }
     if (key == _showing && _shown != null && !_writtenAsAnother) {
       // Shown for the frame handed now, which may be another of its key's.
       _shown!.tellAs(pluginStepsOf(widget.nodes));
+      _shownOf = widget.nodes;
       return false;
     }
     // ⛔Not peeked under this view's own key ([_keptUnder]) where a landing
@@ -974,8 +1074,7 @@ class _FramePictureViewState extends State<FramePictureView>
     // no screen told the two apart (F-473's mutants, 2026-10-26).
     final there = _store.peek(key);
     if (there != null) {
-      _take(key, there);
-      there.tellAs(pluginStepsOf(widget.nodes));
+      _take(key, there, of: widget.nodes);
       return true;
     }
     if (key == _showing && !_writtenAsAnother) {
@@ -1028,11 +1127,18 @@ class _FramePictureViewState extends State<FramePictureView>
     tellOutsideTheBuild(_paintAgain);
   }
 
-  /// Shows [there], the picture of [key] — the one shown already where a
-  /// stroke's landing moved it here, what it holds of the live rows kept.
-  void _take(FramePictureKey key, EngineFramePicture there) {
+  /// Shows [there], the picture of [key] and the rows it is [of] — the one
+  /// shown already where a stroke's landing moved it here, what it holds of
+  /// the live rows kept.
+  void _take(
+    FramePictureKey key,
+    EngineFramePicture there, {
+    required List<CompositeNode<CanvasStackRow>> of,
+  }) {
     _writtenAsAnother = false;
+    there.tellAs(pluginStepsOf(of));
     if (identical(there, _shown)) {
+      _shownOf = of;
       // ⛔Not let go and taken again: what the picture holds of the live
       // rows it holds under this one, and the next stroke patches in from
       // there — let go, a stroke whose first step came before the last
@@ -1045,6 +1151,7 @@ class _FramePictureViewState extends State<FramePictureView>
     _store.retainPin(key);
     _keptAs = key;
     _keptFor = _frameShown;
+    _shownOf = of;
     _shown = there.hold();
     there.addListener(_written);
     _showing = key;
@@ -1269,7 +1376,11 @@ class _FramePictureViewState extends State<FramePictureView>
             },
           )
           .whenComplete(() {
-            if (!mounted || _making != key) {
+            if (!mounted) {
+              return;
+            }
+            if (_making != key) {
+              _passedOver(key, nodes, picture);
               return;
             }
             _making = null;
@@ -1278,12 +1389,44 @@ class _FramePictureViewState extends State<FramePictureView>
     );
   }
 
+  /// The picture of [key], of [nodes], made though the frame has been handed
+  /// anew since: shown where the one shown is older and nothing but the next
+  /// is to come — a value dragged is seen at the lens's own pace, each run
+  /// for the picture it makes.
+  ///
+  /// 🗣️I-132-Q34 a as 관제 read it (12-19): 「결과가 올 때까지 그 프레임의 직전
+  /// 완성 그림에 머문다」, and the result finished meanwhile is that picture.
+  /// ⛔Not one of cels as they no longer are: a stroke landed since is in the
+  /// one shown, and not in it.
+  void _passedOver(
+    FramePictureKey key,
+    List<CompositeNode<CanvasStackRow>> nodes,
+    DemandedPicture picture,
+  ) {
+    final there = _store.peek(key);
+    if (there == null ||
+        _standsOn == null ||
+        _inkIsInHand ||
+        picture.cut.id != widget.picture.cut.id ||
+        picture.frameIndex != widget.picture.frameIndex ||
+        _pictures.keyOfStack(nodes, widget.picture) != key) {
+      return;
+    }
+    setState(() {
+      _standsOn = nodes;
+      _standLive(onScreen: _onScreen.contains);
+      _take(key, there, of: nodes);
+    });
+  }
+
   /// The cel of the row the pen is on, where a canvas that stands has one.
-  BrushFrameKey? _celDrawnOn() {
+  BrushFrameKey? _celDrawnOn() => _celDrawnOnOf(_nodes);
+
+  BrushFrameKey? _celDrawnOnOf(List<CompositeNode<CanvasStackRow>> nodes) {
     if (widget.live?.activeSurfacePainter == null) {
       return null;
     }
-    for (final node in preorderNodes(widget.nodes)) {
+    for (final node in preorderNodes(nodes)) {
       if (node case CompositeLeaf(
         payload: CanvasActiveLayerRow(frameKey: final cel?),
       )) {
@@ -1314,8 +1457,7 @@ class _FramePictureViewState extends State<FramePictureView>
     if (shown == null || from == null || drawnOn == null || _writtenAsAnother) {
       return false;
     }
-    if (_pictures.keyOfStack(widget.nodes, widget.picture, asOf: drawnOn) !=
-        from) {
+    if (_pictures.keyOfStack(_nodes, widget.picture, asOf: drawnOn) != from) {
       return false;
     }
     if (!_canCatchUp) {
@@ -1351,6 +1493,7 @@ class _FramePictureViewState extends State<FramePictureView>
       _keepAs(to);
     }
     _showing = key;
+    _shownOf = _nodes;
     _drawnOn = _celNow();
     return true;
   }
@@ -1546,9 +1689,6 @@ class _FramePictureViewState extends State<FramePictureView>
       _held = moved.now;
       return;
     }
-    if (_comesInItsPicture(held, moved.now)) {
-      return;
-    }
     if (_showsUnstored(moved.now)) {
       _stepOfItsFrame = (key: key, live: live, now: moved.now, dirty: dirty);
       return;
@@ -1556,24 +1696,6 @@ class _FramePictureViewState extends State<FramePictureView>
     _held = moved.now;
     _writeIn(key, live, dirty);
   }
-
-  /// Whether what the live rows moved from [held] to [now] is in the picture
-  /// being made of the frame, the one shown another's: an effect laid on the
-  /// pen's row, a value of it dragged. All of it is stored, and so is what
-  /// the one shown holds.
-  ///
-  /// ↩️Written into the one shown as well, a lens blur laid on a row ran twice
-  /// at once, the second time for a picture let go of a moment later (🔬검증/맥
-  /// 2026-12-31, card one-lens-is-run-twice-for-one-frame: seven of nine
-  /// times it was laid, each run the longer for the other).
-  ///
-  /// ⛔INK WAITS FOR NO LENS (관제 2026-12-31): a stroke in hand goes in
-  /// meanwhile, and what its lift leaves to be written does.
-  bool _comesInItsPicture(LiveSurfaceTokens held, LiveSurfaceTokens now) =>
-      _making != null &&
-      _making == _looked?.key &&
-      !_showsUnstored(held) &&
-      !_showsUnstored(now);
 
   /// The step this paint found that leaves the picture this view's own
   /// ([_keptUnder]) — holding what the live rows show that no cel stores,
@@ -1731,6 +1853,7 @@ class _FramePictureViewState extends State<FramePictureView>
     _showing = null;
     _keptAs = null;
     _keptFor = null;
+    _shownOf = null;
     _held = null;
     _owed = null;
   }
@@ -1826,7 +1949,8 @@ class _FramePictureViewState extends State<FramePictureView>
   /// 61.9 s, where it had come at 43.5 s before the lens ran apart).
   void _writeThrough(Rect dirty) {
     StrokeTimes.waits();
-    _writtenAsAnother = _writtenAsAnother || _looked?.key != _showing;
+    _writtenAsAnother =
+        _writtenAsAnother || _standsOn == null && _looked?.key != _showing;
     _owes(dirty);
     _owedThrew = false;
     unawaited(_writesThrough.ask());
