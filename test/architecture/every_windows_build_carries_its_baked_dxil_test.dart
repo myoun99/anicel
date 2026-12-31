@@ -62,6 +62,20 @@ void main() {
     expect(engine, contains('media::beside::named("dxil")'));
   });
 
+  // 관제 12-31, card a-windows-release-says-its-bake-holds-all-the-app-asks:
+  // a bake that lacked one shader was green.
+  test('what was laid is asked for the whole list again, model by model', () {
+    final lays = bake.indexOf(r'cp "$bake/$model"/*.dxil "$release/dxil/"');
+    final asks = bake.indexOf(
+      r'bake_for "$model" "$into" "$bake/$model.again.log" "$laid"',
+    );
+    expect(lays, isNonNegative);
+    expect(asks, greaterThan(lays), reason: 'asked of what lies there');
+    expect(bake, contains(r'laid=$(cd "$release/dxil"'));
+    expect(bake, contains(r'ANICEL_BAKE_LAID="$laid"'));
+    expect(baker, contains("Platform.environment['ANICEL_BAKE_LAID']"));
+  });
+
   test('a build made by hand is laid what this machine kept for it', () {
     // Kept in the checkout such a build is made in, for the device's own
     // model…

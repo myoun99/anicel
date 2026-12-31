@@ -52,11 +52,12 @@
 models='60 61 62 63 64 65 66 67 68'
 
 # One run of the bake: for shader model $1 — `own`, the device's —, kept in
-# the folder $2, what the run said in $3.
+# the folder $2, what the run said in $3. With a bake laid beside a build in
+# $4, the run asks whether that bake answers it all instead.
 bake_for() {
-  local model="$1" into="$2" said="$3" code ended
+  local model="$1" into="$2" said="$3" laid="${4:-}" code ended
   [ "$model" = own ] && model=
-  ANICEL_BAKE_MODEL=$model ANICEL_BAKE_INTO="$into" \
+  ANICEL_BAKE_MODEL=$model ANICEL_BAKE_INTO="$into" ANICEL_BAKE_LAID="$laid" \
     bash tool/run.sh test_queue flutter test tool/bake_dxil_test.dart -v 2>&1 \
     | tee "$said" | grep -a --line-buffered '^test_queue:'
   code=${PIPESTATUS[0]}
@@ -113,4 +114,21 @@ for release in $releases; do
     cp "$bake/$model"/*.dxil "$release/dxil/" || exit $?
   done
   echo "bake: $(ls "$release/dxil" | wc -l) files, $(du -sh "$release/dxil" | cut -f1) in $release/dxil"
+done
+
+# 🚨WHAT LIES BESIDE THE BUILD ANSWERS ALL THE APP ASKS, or the build is red:
+# a bake that lacks one shader was green, and every device made that one
+# behind its wait window (관제 2026-12-31, card
+# a-windows-release-says-its-bake-holds-all-the-app-asks). Asked by the list
+# run once more over what was laid, not by counting files: a file of another
+# name would fill the gap.
+for release in $releases; do
+  laid=$(cd "$release/dxil" && (pwd -W 2>/dev/null || pwd))
+  for model in $models; do
+    mkdir -p "$bake/$model.again"
+    into=$(cd "$bake/$model.again" && (pwd -W 2>/dev/null || pwd))
+    bake_for "$model" "$into" "$bake/$model.again.log" "$laid"
+    rm -rf "$bake/$model.again"
+    echo "bake: $release/dxil answers all the app asks for shader model $model"
+  done
 done
