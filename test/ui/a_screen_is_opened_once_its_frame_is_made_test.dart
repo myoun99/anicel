@@ -6,6 +6,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/settle_async.dart';
+
 /// 🚨THE SURFACES OF A SCREEN ASKED FOR AS A FRAME IS LAID OUT ARE MADE ONCE
 /// THAT FRAME IS (card a-frames-build-takes-a-fifth-of-a-second-under-the-
 /// hand): the frame that crosses into a cut, or comes back to a project, is
@@ -50,14 +52,8 @@ void main() {
     },
   );
 
-  Future<void> itComes(WidgetTester tester) async {
-    for (var turn = 0; turn < 200 && came == 0; turn += 1) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump();
-    }
-  }
+  Future<void> itComes(WidgetTester tester) async =>
+      expect(await settleAsync(tester, () => came > 0), isTrue);
 
   testWidgets('🎯it is opened after the frame that asks, with no frame more', (
     tester,
