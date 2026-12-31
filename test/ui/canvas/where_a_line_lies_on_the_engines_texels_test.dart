@@ -89,6 +89,36 @@ void main() {
       expect(texels, lessThan(3000 * 2000 ~/ 10));
     });
 
+    test('are the squares it is on and none between two lines, whichever way '
+        'they lie apart', () {
+      const far = SquaresMet.side * 2 + 9.0;
+      final squares = SquaresMet(size);
+      for (final at in const [Offset(9, 9), Offset(far, 9), Offset(9, far)]) {
+        squares.meet(at, at + const Offset(3, 3), 1);
+      }
+      const one = SquaresMet.side;
+      const two = one * 2;
+      const three = one * 3;
+      expect(SquaresMet.boxesOf([squares]).toSet(), {
+        (0, 0, one, one),
+        (two, 0, three, one),
+        (0, two, one, three),
+      });
+    });
+
+    test('of a slanted one are as many as it goes through, whatever its slant',
+        () {
+      final squares = SquaresMet((3000, 2000))
+        ..meet(const Offset(10, 10), const Offset(2990, 500), 1);
+      final texels = SquaresMet.boxesOf([squares]).fold(
+        0,
+        (sum, box) => sum + (box.$3 - box.$1) * (box.$4 - box.$2),
+      );
+      // A square a column, and one more where it crosses into the next row.
+      const square = SquaresMet.side * SquaresMet.side;
+      expect(texels, lessThan(square * (47 + 8) * 2));
+    });
+
     test('moved, are the same boxes moved, as much of them as is on the '
         'target — and those of two lines are one', () {
       final one = SquaresMet(size)
@@ -144,12 +174,11 @@ void main() {
       width: AntsStrip.aPixel,
     );
 
-    test('🚨laid by its end as it grows, is what it is laid whole — its strip, '
-        'and squares that hold it', () {
-      final line = <CanvasPoint>[at(0), at(1)];
+    void growsAsItIsLaidWhole(int stride) {
+      final line = <CanvasPoint>[at(0), at(stride)];
       final growing = AntsOnTexels(line);
       for (var length = 3; length <= 700; length += 1) {
-        line.add(at(length - 1));
+        line.add(at((length - 1) * stride));
         // Not at each point: a stall's come as one.
         if (length % 7 != 0 && length % 5 != 0) {
           continue;
@@ -171,7 +200,12 @@ void main() {
           }
         }
       }
-    });
+    }
+
+    test('🚨laid by its end as it grows, is what it is laid whole — its strip, '
+        'and squares that hold it', () => growsAsItIsLaidWhole(1));
+    test('🚨and so where each point is a leap from the one before',
+        () => growsAsItIsLaidWhole(37));
 
     test('🚨a point more costs a point, however long it is', () {
       final line = <CanvasPoint>[at(0), at(1)];
@@ -208,6 +242,30 @@ void main() {
           ).turns.toList(),
         );
       }
+    });
+
+    test('🚨closed, ends in the corner it goes round there, as at its every '
+        'other', () {
+      final ants = AntsOnTexels([
+        CanvasPoint(x: 40, y: 40),
+        CanvasPoint(x: 90, y: 40),
+        CanvasPoint(x: 90, y: 90),
+        CanvasPoint(x: 40, y: 90),
+      ]);
+      double acrossTheLast({required bool closed}) {
+        final (:turns, squares: _) = ants.laid(
+          length: 4,
+          then: [ants.line.first],
+          closed: closed,
+          on: (view: CanvasViewport(), scale: 1, corner: (0, 0), size: size),
+          width: 1,
+        );
+        final [x, y, otherX, otherY, _] = turns.sublist(turns.length - 5);
+        return Offset(x - otherX, y - otherY).distance;
+      }
+
+      expect(acrossTheLast(closed: false), closeTo(2, 1e-4));
+      expect(acrossTheLast(closed: true), closeTo(2 * math.sqrt2, 1e-4));
     });
 
     test('has a corner either side of it, half its width and half a texel off, '

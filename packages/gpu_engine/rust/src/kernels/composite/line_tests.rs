@@ -148,6 +148,12 @@ fn a_show_of_several_boxes_is_the_whole_show_in_each_of_them() {
         walked(engine, composite, screens, &steps, &texture, part, composite.widest()).expect("show");
         engine.read_texture(&texture).expect("read")
     };
+    // The line lies over all of it, the buffer's too, whichever way it is.
+    let all = Part { rects: vec![WHOLE_SCREEN], over: Some(line.clone()) };
+    let apart = std::iter::zip(by_sheets(&all, &[&screen]), by_the_walk(&all, &[&screen]))
+        .map(|(sheets, walk)| sheets.abs_diff(walk))
+        .max();
+    assert!(apart <= Some(2), "the two ways are {apart:?} apart");
     let shows: [(&str, &dyn Fn(&Part, &[&Screen]) -> Vec<u8>); 2] = [("sheets", &by_sheets), ("walk", &by_the_walk)];
     for (by, show) in shows {
         let whole = show(&Part { rects: vec![WHOLE_SCREEN], over: Some(line.clone()) }, &[&screen]);
@@ -177,5 +183,32 @@ fn lines_counted_wrong_or_dashed_by_nothing_are_refused() {
     for dashes in none_to_lay {
         assert!(Lines::new(dashes, turns.clone(), vec![2]).is_none(), "{dashes:?}");
         assert!(last_error().contains("dash no line"), "{}", last_error());
+    }
+}
+
+// A line's own colour may be seen through: it is laid as straight alpha says.
+#[test]
+fn a_line_seen_through_is_laid_by_its_own_alpha() {
+    let seen_through = Dashes { on: 0.0, light: 0x80ff_ffff, ..ANTS };
+    let over = Some(lines(seen_through, &[straight([4.0, 10.5], [44.0, 10.5], 0.5)]));
+    let read = over_grey(&Part { rects: vec![WHOLE_SCREEN], over });
+    let [red, .., alpha] = texel(&read, 9, 10);
+    assert!(red.abs_diff(0xc0) <= 1 && alpha == 0xff, "{:?}", texel(&read, 9, 10));
+}
+
+// One box of several past the target is no part of it, and nothing is drawn.
+#[test]
+fn a_box_past_the_target_is_refused_whichever_it_is() {
+    let Rig { engine, composite } = rig();
+    let screen = screen_of(3);
+    let steps = [ShowStep::Quad { paint: CHECKER, outline: boxed([0, 0, SCREEN.0 as i32, SCREEN.1 as i32]) }];
+    let texture = target(engine, SCREEN);
+    for past in [[4, 4, SCREEN.0 + 1, 9], [9, 4, 9, 8]] {
+        for rects in [vec![[0, 0, 4, 4], past], vec![past, [0, 0, 4, 4]]] {
+            let part = Part { rects, over: None };
+            let widest = composite.widest();
+            assert!(Shown::default().show(engine, composite, &[&screen], &steps, &texture, &part, widest).is_none());
+            assert!(last_error().contains("no rectangle of a"), "{}", last_error());
+        }
     }
 }

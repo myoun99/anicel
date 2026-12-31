@@ -1190,11 +1190,11 @@ final class _Stacked {
   /// to this one's ([_movedBy]) — one for them all —, the texels that read
   /// a tile any of its screens shows otherwise than the one that target
   /// holds in its place ([_shownOtherwise]), null where none does, the
-  /// texels it holds and the ants it shows — null where it serves none: nothing known of it,
-  /// another stack, a camera that is not its own panned by those texels,
-  /// one panned off the target, a screen behind by more lays than are kept
-  /// apart, one the engine does not tell apart from the one held in its
-  /// place, or a pan of what lies in the target's own cells.
+  /// texels it holds and the ants it shows — null where it serves none:
+  /// nothing known of it, another stack, a camera that is not its own panned
+  /// by those texels, one panned off the target, a screen behind by more
+  /// lays than are kept apart, one the engine does not tell apart from the
+  /// one held in its place, or a pan of what lies in the target's own cells.
   ({
     (int, int) by,
     (int, int, int, int)? changed,

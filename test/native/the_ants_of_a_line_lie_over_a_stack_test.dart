@@ -24,6 +24,7 @@ import 'package:anicel/src/ui/canvas/ants_strip.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/canvas_viewport_offset.dart';
 import 'package:anicel/src/ui/canvas/line_in_hand.dart';
+import 'package:anicel/src/ui/canvas/squares_met.dart';
 import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
@@ -222,6 +223,18 @@ void main() {
     expect(asked!.texels, lessThan(allOfIt ~/ 3));
     expect(askedOn(target, screen, ants: across()), isNull);
 
+    // The same line marched on, and seen through another view than its stack.
+    for (final (phase, seen) in [
+      (3.0, view),
+      (3.0, view.copyWith(panX: view.panX + 1)),
+    ]) {
+      final before = target.fingerprint();
+      final moved = AntsOver(across().lines, view: seen, phase: phase);
+      expect(askedOn(target, screen, ants: moved), isNotNull);
+      expect(target.fingerprint(), isNot(before));
+      expect(target.fingerprint(), whole(screen, ants: moved));
+    }
+
     askedOn(target, screen);
     expect(target.fingerprint(), bare);
     expect(askedOn(target, screen), isNull);
@@ -248,6 +261,51 @@ void main() {
       target.fingerprint(),
       whole(screen, ants: ants(panned, 260), through: panned),
     );
+  });
+
+  /// A line down the canvas at [x].
+  AntsLine downAt(double x) => AntsLine(
+    AntsStrip([CanvasPoint(x: x, y: 30), CanvasPoint(x: x, y: 290)]),
+    length: 2,
+  );
+
+  test('🚨panned, what it left behind goes from where the pan took it', () {
+    final screen = screenOver(0xFFE0E4E8);
+    final target = aTarget();
+    AntsOver at(double x, CanvasViewport view) =>
+        AntsOver([downAt(x)], view: view, phase: 0);
+    askedOn(target, screen, ants: at(60, view));
+    final panned = view.copyWith(panX: view.panX + 130);
+
+    askedOn(target, screen, ants: at(320, panned), through: panned);
+
+    expect(
+      target.fingerprint(),
+      whole(screen, ants: at(320, panned), through: panned),
+    );
+  });
+
+  test('🚨on a target that holds a part of the stack, it is drawn again in '
+      'that part alone', () {
+    final screen = screenOver(0xFFE0E4E8);
+    final target = aTarget();
+    ScreenAsk? asked(double x) {
+      ScreenAsked.forget();
+      EngineStackScreen.showStack(
+        stackOf(screen, view),
+        target,
+        size,
+        devicePixelRatio: 1,
+        holding: (0, 0, 200, 100),
+        ants: AntsOver([downAt(x)], view: view, phase: 0),
+      );
+      return ScreenAsked.last;
+    }
+
+    asked(300);
+    expect(asked(310), isNull, reason: 'past what it holds');
+    final into = asked(100);
+    expect(into!.texels, lessThanOrEqualTo(SquaresMet.side * 2 * 100));
   });
 
   test('🚨on a target that takes the frame before\'s, it is drawn where that '
@@ -318,6 +376,8 @@ void main() {
       final (bareWhite, overWhite) = (over(white, bare: true), over(white));
       var (appLight, appDark) = (0.0, 0.0);
       var (engineLight, engineDark) = (0.0, 0.0);
+      // How much of its dark lies on another texel than the app's.
+      var elsewhere = 0.0;
       var astray = 0;
       bool drawnBy(Uint8List app, int x, int y) {
         for (var dy = -1; dy <= 1; dy += 1) {
@@ -346,6 +406,7 @@ void main() {
           final toDark = bareWhite[at] - overWhite[at];
           engineLight += toLight / 255;
           engineDark += toDark / 255;
+          elsewhere += (toDark / 255 - (alpha - light)).abs();
           if (toLight + toDark > 24 && !drawnBy(app, x, y)) {
             astray += 1;
           }
@@ -356,6 +417,9 @@ void main() {
       expect(appLight, greaterThan(300), reason: '⛔premise: $said');
       expect(engineDark, closeTo(appDark, appDark * 0.05), reason: said);
       expect(engineLight, closeTo(appLight, appLight * 0.05), reason: said);
+      // A dash in another's place is all of it elsewhere, twice over; an edge
+      // softened by four samples and by what it covers, a part of it.
+      expect(elsewhere, lessThan(appDark * 0.8), reason: said);
     }
   });
 }
