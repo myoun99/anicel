@@ -146,6 +146,8 @@ void main() {
                     views: (live: view, shown: view),
                     surfaceOf: (_) => null,
                     strokes: strokes,
+                    paper: const SizedBox.expand(),
+                    drawnOn: false,
                   ),
                 ),
               ),
