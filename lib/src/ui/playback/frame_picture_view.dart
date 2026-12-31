@@ -1321,10 +1321,23 @@ class _FramePictureViewState extends State<FramePictureView>
     // the picture went this view's own until the lift's own patch gave it
     // back: no screen told the two apart, F-473's mutants 2026-10-26.)
     final to = _keptUnder(key, _live?.tokens);
-    if (_standing.whole || !_store.move(from: _keptAs!, to: to)) {
+    if (_standing.whole || !_store.holds(_keptAs!)) {
       return false;
     }
-    _keepAs(to);
+    // 🚨NOT ONE ANOTHER SCREEN SHOWS: what is written under the key a picture
+    // is at goes into that very one, and what is written on its way to
+    // another key leaves it to that screen ([EngineFramePictureStore.patch])
+    // — so it goes there as it is written, a copy. A stroke that lands moves
+    // its own: its first step made it. 🔬↩️Moved first, a stroke redone in one
+    // cell of the conte's paper stood in every other that showed the same
+    // empty page, and on the canvas (검증/서피스 2026-12-31, card a-stroke-on-
+    // a-sheet-runs-on-into-the-next-box). ⛔Not asked besides whether anything
+    // is out of it: a picture that lands is told before the build that hands
+    // the cel anew ([_landed]), and nothing seems to be then.
+    if (!shown.isShownByAnother) {
+      _store.move(from: _keptAs!, to: to);
+      _keepAs(to);
+    }
     _showing = key;
     _drawnOn = _celNow();
     return true;

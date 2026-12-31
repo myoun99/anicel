@@ -95,7 +95,7 @@ class EngineFramePicture extends ChangeNotifier {
 
   /// Whether one besides the one writing into it shows it: who writes into
   /// a picture shows it.
-  bool get _shownByAnother => _holds > 1;
+  bool get isShownByAnother => _holds > 1;
 
   /// Why a step composed into it did not go in — null while every one has:
   /// the store let go of it then, and it holds no frame (F-509 — who shows
@@ -421,7 +421,7 @@ class EngineFramePictureStore<K extends Object> {
     ui.Rect rect,
     EngineChainHolds? holds,
   ) {
-    if (from == to || !picture._shownByAnother) {
+    if (from == to || !picture.isShownByAnother) {
       PictureWrites.wrote(PictureWrite.inPlace);
       _watched(picture, picture._composed(frame, changed: rect, holds: holds));
       return picture;
