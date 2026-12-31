@@ -13,6 +13,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_color.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/dialogs/rename_frame_dialog.dart';
 import 'package:anicel/src/ui/dialogs/rename_layer_dialog.dart';
@@ -45,6 +46,7 @@ import '../../helpers/a_session_of_painted_rows.dart'
 import '../../helpers/named_finders.dart';
 import '../../helpers/number_pad_keyboard.dart';
 import '../../helpers/pill_row_clipboard.dart' show linkDuplicateActiveRow;
+import '../../helpers/reference_to.dart';
 import '../../helpers/text_finders.dart';
 import '../../helpers/two_linked_cuts.dart';
 
@@ -1051,6 +1053,130 @@ void main() {
     expect(cel(0).layers.laying, laidPlain);
   });
 
+  testWidgets('🎯a line is carried into another cel: between two of its '
+      'layers, or on its own line to the top of it (F-766)', (tester) async {
+    session.celLayers
+      ..add(row, cels[0])
+      ..add(row, cels[1]);
+    session.celLayers.rename([
+      (row: row, cel: cels[1], at: const [1]),
+    ], 'mine');
+    await pump(tester, all);
+    expect(
+      lines(tester),
+      [celName(1), 'mine', 'Layer 1', celName(0), 'Layer 2', 'Layer 1'],
+      reason: 'premise',
+    );
+    final mine = find.text('mine');
+    Future<void> carryTo(Offset to) async {
+      // Selected first, by a drag that stays on it.
+      await drag(
+        tester,
+        tester.getCenter(mine),
+        tester.getCenter(mine) + const Offset(12, 2),
+      );
+      expect(selected(tester), ['mine'], reason: 'premise');
+      await drag(tester, tester.getCenter(mine), to);
+    }
+
+    final steps = session.historyManager.undoCount;
+    await carryTo(
+      tester.getTopLeft(lineAt(0, [0])) + const Offset(200, 3),
+    );
+    expect(
+      lines(tester),
+      [celName(1), 'Layer 1', celName(0), 'Layer 2', 'mine', 'Layer 1'],
+    );
+    expect(session.historyManager.undoCount, steps + 1);
+    session.undo();
+    await tester.pumpAndSettle();
+
+    await carryTo(tester.getCenter(lineAt(0)));
+    expect(
+      lines(tester),
+      [celName(1), 'Layer 1', celName(0), 'mine', 'Layer 2', 'Layer 1'],
+    );
+    session.undo();
+    await tester.pumpAndSettle();
+
+    // A row's own line is in no cel, and nothing is let go into it.
+    await carryTo(
+      tester.getCenter(find.named('layers-layer-row-$row').first),
+    );
+    expect(session.historyManager.undoCount, steps);
+    expect(
+      lines(tester),
+      [celName(1), 'mine', 'Layer 1', celName(0), 'Layer 2', 'Layer 1'],
+    );
+  });
+
+  testWidgets('🚨a layer held over a cel that changes under it is put in no '
+      'place counted among what was there', (tester) async {
+    session.celLayers
+      ..add(row, cels[0])
+      ..add(row, cels[1]);
+    await pump(tester, all);
+    final held = tester.getCenter(lineAt(1, [1]));
+    await drag(tester, held, held + const Offset(12, 2));
+    final hand = await tester.startGesture(
+      held,
+      kind: PointerDeviceKind.mouse,
+    );
+    await hand.moveTo(tester.getCenter(lineAt(0, [1])));
+    await tester.pump();
+    final onto = tester.getTopLeft(lineAt(0, [0])) + const Offset(200, 3);
+    await hand.moveTo(onto);
+    await tester.pump();
+    expect(find.byType(InnerLayerDropLine), findsOneWidget);
+    session.celLayers.delete([(row: row, cel: cels[0], at: const [0])]);
+    final steps = session.historyManager.undoCount;
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(session.historyManager.undoCount, steps);
+    expect(cel(0).layers.layers, hasLength(1));
+    expect(cel(1).layers.layers, hasLength(2));
+  });
+
+  testWidgets('🎯let go in a cel that shows a file it asks as the ＋ does: a '
+      'no leaves both cels, a yes rasterizes the row and puts it on '
+      '(F-766)', (tester) async {
+    final other = drawingRow(session, const [4]);
+    final into = session.layerById(other)!.timeline[0]!.frameId!;
+    session.repository.updateLayer(
+      layerId: other,
+      update: (row) => row.copyWith(mediaReference: referenceTo('a.png')),
+    );
+    session
+      ..selectLayer(row)
+      ..selectFrameIndex(0);
+    session.celLayers.add(row, cels[0]);
+    await pump(tester, now);
+    final carried = lineAt(0, [1]);
+
+    Future<void> answer(String door) async {
+      for (final to in [
+        tester.getCenter(carried) + const Offset(12, 2),
+        tester.getCenter(find.named('layers-cel-row-$other-$into')),
+      ]) {
+        await drag(tester, tester.getCenter(carried), to);
+      }
+      await tester.tap(find.byKey(ValueKey<String>(door)));
+      await tester.pumpAndSettle();
+    }
+
+    await answer('reference-stroke-rasterize-no');
+    expect(session.layerById(other)!.mediaReference, isNotNull);
+    expect(cel(0).layers.layers, hasLength(2));
+    await answer('reference-stroke-rasterize-yes');
+    final drawn = session.layerById(other)!;
+    expect(drawn.mediaReference, isNull);
+    expect(cel(0).layers.layers, hasLength(1));
+    expect(
+      drawn.frameById(drawn.timeline[0]!.frameId!)!.layers.layers,
+      hasLength(2),
+    );
+  });
+
   testWidgets('a line that shows no more is in no hand: another cel\'s frame, '
       'and a fold, which takes it into what was shut', (tester) async {
     session.celLayers.add(row, cels[0]);
@@ -1266,7 +1392,7 @@ void main() {
           layers,
           [(row: layer, cel: frame, at: from)],
           (line: 0, down: down, held: (row: layer, cel: frame, at: over)),
-        )?.to;
+        )?.to.at;
 
     test('over it or under it, by the half the hand is on', () {
       expect(landing([0], [2], 0.2), [2]);
@@ -1284,7 +1410,34 @@ void main() {
       expect(landing([0], [1], 0.2), [1]);
       expect(landing([2], [1], 0.2), isNull);
     });
-    test('nowhere in another cel', () {
+    test('a row that lists cels is one drawn on, and takes a layer', () {
+      for (final kind in LayerKind.values) {
+        if (kind.isDrawingCel) {
+          expect(kind.acceptsBrushInput, isTrue, reason: kind.name);
+        }
+      }
+    });
+    test('on its cel\'s own line, at the top of all of it, drawn under that '
+        'line wherever on it the hand is', () {
+      for (final down in const [0.2, 0.8]) {
+        expect(
+          innerLayerDropAt(
+            layers,
+            [(row: layer, cel: frame, at: const [0])],
+            (
+              line: 4,
+              down: down,
+              held: (row: layer, cel: frame, at: const []),
+            ),
+          )?.line,
+          5,
+        );
+      }
+      expect(landing([0], [], 0.2), [2]);
+      expect(landing([0], [], 0.8), [2]);
+      expect(landing([2], [], 0.8), isNull);
+    });
+    test('in another cel, whose places nothing carried is taken out of', () {
       expect(
         innerLayerDropAt(
           layers,
@@ -1294,8 +1447,23 @@ void main() {
             down: 0.2,
             held: (row: layer, cel: const FrameId('other'), at: const [2]),
           ),
+        )?.to.at,
+        [3],
+      );
+      expect(
+        innerLayerDropAt(
+          layers,
+          [(row: layer, cel: frame, at: const [1])],
+          (
+            line: 5,
+            down: 0.8,
+            held: (row: layer, cel: const FrameId('other'), at: const [1]),
+          ),
         ),
-        isNull,
+        isA<InnerLayerDrop>()
+            .having((it) => it.to.cel, 'cel', const FrameId('other'))
+            .having((it) => it.to.at, 'gap', [1, 2])
+            .having((it) => it.line, 'line', 6),
       );
     });
   });

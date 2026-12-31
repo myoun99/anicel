@@ -10,43 +10,49 @@ import '../timeline/layer_rail_columns.dart' show layerRailNameIndent;
 import '../timeline/layer_row_drag.dart';
 import 'layer_panel_lines.dart' show LayerPanelLaid;
 
-/// Where a layer carried inside its cel would land if let go now: the place
-/// [to] in the cel without it ([CelLayersEdited.moved]), under [line] lines
+/// Where a layer carried would land if let go now: the gap [to] — in its own
+/// cel, of the cel without it ([CelLayersEdited.moved]) —, under [line] lines
 /// of the panel, [depth] folders in.
-typedef InnerLayerDrop = ({CelNodePlace to, int line, int depth});
+typedef InnerLayerDrop = ({CelNodeHeld to, int line, int depth});
 
 /// What a carry is aimed at: the line under the hand, how far down it the
 /// hand is — 0 its top, 1 its bottom —, and what stands there.
 typedef InnerLayerAim = ({int line, double down, CelNodeHeld held});
 
-/// Where [carried], all of one cel and its [layers], lands aimed at [aim]: over what stands there or under
-/// it, by the half of its line the hand is on — the lower half of a folder is
-/// the top of what it holds. Null where that is no other place, or none of
-/// its cel.
+/// Where [carried], all of one cel, lands aimed at [aim], a line of a cel
+/// holding [layers] — theirs or another (F-766): over what stands there or
+/// under it, by the half of its line the hand is on, the lower half of a
+/// folder the top of what it holds; and on a cel's own line the top of all
+/// it holds. Null where that is no other place.
 InnerLayerDrop? innerLayerDropAt(
   CelLayers layers,
   List<CelNodeHeld> carried,
   InnerLayerAim aim,
 ) {
-  final (row: _, cel: _, :at) = aim.held;
-  final taken = celPlacesTaken(carried.map((held) => held.at));
-  if (carried.any((held) => aim.held.row != held.row) ||
-      carried.any((held) => aim.held.cel != held.cel) ||
-      at.isEmpty ||
-      taken.any((place) => celPlaceIsIn(at, place))) {
+  final (:row, :cel, :at) = aim.held;
+  // What is carried leaves its own cel for the gap, and is in no other.
+  final taken = carried.any((held) => held.cel == cel)
+      ? celPlacesTaken(carried.map((held) => held.at))
+      : const <CelNodePlace>[];
+  if (taken.any((place) => celPlaceIsIn(at, place))) {
     return null;
   }
-  final over = aim.down < 0.5;
+  final over = at.isNotEmpty && aim.down < 0.5;
   final gap = switch (layers.nodeAt(at)) {
+    _ when at.isEmpty => [layers.nodes.length],
     null => null,
     CelFolder(:final nodes) when !over => [...at, nodes.length],
     _ => [...at.take(at.length - 1), at.last + (over ? 1 : 0)],
   };
   if (gap == null) return null;
   final to = celGapWithout(taken, gap);
-  return identical(layers.moved(taken, to), layers)
+  return taken.isNotEmpty && identical(layers.moved(taken, to), layers)
       ? null
-      : (to: to, line: aim.line + (over ? 0 : 1), depth: gap.length - 1);
+      : (
+          to: (row: row, cel: cel, at: to),
+          line: aim.line + (over ? 0 : 1),
+          depth: gap.length - 1,
+        );
 }
 
 /// An inner layer carried over the lines of the layer panel by the drag every
@@ -63,9 +69,16 @@ InnerLayerDrop? innerLayerDropAt(
 /// selected carries what is selected in its cel, one begun on another sweeps
 /// a selection — F-759 (유저 2027-01-01): 「타임라인꺼 그대로 써서 통일」.
 final class InnerLayerCarry {
-  InnerLayerCarry(this._session, {required this.standing});
+  InnerLayerCarry(
+    this._session, {
+    required this.standing,
+    required this.letGo,
+  });
 
   final EditorSessionManager _session;
+
+  /// What is held let go where it would land.
+  final void Function(List<CelNodeHeld> held, CelNodeHeld to) letGo;
 
   /// The line stood on, which a Shift press sweeps from (I-182).
   final SelectableRowAddress Function() standing;
@@ -85,6 +98,11 @@ final class InnerLayerCarry {
   /// carried off in its stead (상담 2027-01-01, F-759).
   CelLayers? _takenOff;
 
+  /// The layers of the cel [drop] is in, as it was aimed: a gap is counted
+  /// among them, and is no place of a cel that holds others by the time the
+  /// hand lets go (F-766).
+  CelLayers? _aimedInto;
+
   static SelectableRowAddress _lineOf(LayerRowDragSubject subject) =>
       (subject as KeyRowSubject).key as SelectableRowAddress;
 
@@ -98,6 +116,7 @@ final class InnerLayerCarry {
         CelNodeRowAddress(:final held) => _layersNow(held),
         _ => null,
       };
+      _aimedInto = null;
       _lifted.value = LayerRowDragState(
         subject: subject,
         caretSlot: -1,
@@ -109,9 +128,12 @@ final class InnerLayerCarry {
     onEffectUpdate: (_, _, {onRow}) {},
     onEnd: () {
       final (held, drop) = (_held, _drop.value);
-      final stands = held.isNotEmpty && _standsAsTaken(held.first);
+      final stands =
+          drop != null &&
+          _standsAsTaken(held.first) &&
+          identical(_layersNow(drop.to), _aimedInto);
       _letGo();
-      if (drop != null && stands) _session.celLayers.move(held, drop.to);
+      if (stands) letGo(held, drop.to);
     },
     onCancel: _letGo,
     isInRowSelection: (subject) =>
@@ -139,6 +161,7 @@ final class InnerLayerCarry {
   void _letGo() {
     _held = const [];
     _takenOff = null;
+    _aimedInto = null;
     _drop.value = null;
     _lifted.value = null;
   }
@@ -165,7 +188,8 @@ final class InnerLayerCarry {
     final gap = steps > 0 ? steps + 1 : (steps < 0 ? steps : inRow.sign);
     final (:row, :cel, :at) = laid.lines[line];
     final layer = laid.rows[row].layer;
-    final layers = layer.frameById(held.cel)?.layers;
+    final layers = cel == null ? null : layer.frameById(cel.cel)?.layers;
+    _aimedInto = layers;
     _drop.value = cel == null || at == null || layers == null
         ? null
         : innerLayerDropAt(layers, _held, (

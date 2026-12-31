@@ -46,6 +46,7 @@ import '../timeline/toolbar_panel_context.dart' show TimelineToolbarPanelContext
 import '../widgets/content_scrollbar.dart';
 import '../widgets/empty_state_text.dart';
 import 'inner_layer_carry.dart';
+import 'inner_layer_hands.dart' show carryInnerLayers;
 import 'layer_cel_lines.dart';
 import 'layer_panel_lines.dart';
 import 'layers_panel_view.dart';
@@ -153,6 +154,8 @@ class _LayersPanelState extends State<LayersPanel> {
       -1 => _session.standing.timelineStandingRow,
       final line => _laid.keyOf(_laid.lines[line]),
     },
+    letGo: (held, to) =>
+        carryInnerLayers(context, _session, held: held, to: to),
   );
 
   LayerPanelLaid _laid = layLayerPanel(const [], extent: 0, under: (_) => []);

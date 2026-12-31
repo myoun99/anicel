@@ -201,6 +201,34 @@ void main() {
     expect(cel.unfoldered([0]), cel);
   });
 
+  test('🎯what another cel held is taken in under numbers of this one\'s, and '
+      'a cel all was taken from keeps a layer', () {
+    final other = [
+      layer(1, 'a'),
+      folder([layer(2, 'b')]),
+    ];
+    final (:layers, :copyOf) = cel.takingIn(other, [1, 1], numbered: from(6));
+    expect(shape(layers), '1 (2 6 (7) (3) 4) 5');
+    expect(copyOf, {6: 1, 7: 2});
+    expect(layers.nodeAt([1, 1])!.name, 'a');
+    expect(
+      shape(cel.takingIn(other, [2, 0], numbered: from(6)).layers),
+      '1 (2 (3) 4) 6 (7) 5',
+      reason: 'no such folder: under what stands there',
+    );
+
+    expect(shape(cel.leftBy([[0], [2]], numbered: from(6))), '(2 (3) 4)');
+    expect(shape(cel.leftBy([[0], [1], [2]], numbered: from(6))), '6');
+    expect(
+      shape(
+        CelLayers(
+          nodes: [folder(const []), layer(1)],
+        ).leftBy([[1]], numbered: from(6)),
+      ),
+      '() 6',
+    );
+  });
+
   group('🚨a folder a hand holds is that folder after an edit, or none — '
       'never another, whose delete takes what was not selected', () {
     CelLayers of(List<CelLayerNode> nodes) => CelLayers(nodes: nodes);

@@ -124,25 +124,44 @@ extension CelLayersEdited on CelLayers {
     required String? Function(CelLayerNode node) nameOf,
   }) {
     final copyOf = <int, int>{};
-    CelLayerNode copied(CelLayerNode node, String? name) => switch (node) {
-      CelLayer(number: final from, :final laying) => () {
-        final number = numbered();
-        copyOf[number] = from;
-        return CelLayer(number: number, name: name, laying: laying);
-      }(),
-      CelFolder(:final nodes, :final laying, :final collapsed) => CelFolder(
-        nodes: [for (final node in nodes) copied(node, node.name)],
-        name: name,
-        laying: laying,
-        collapsed: collapsed,
-      ),
-    };
     final twice = _put(
       nodes,
       place,
-      (node) => [node, copied(node, nameOf(node))],
+      (node) => [
+        node,
+        _numberedAnew(node, nameOf(node), numbered: numbered, copyOf: copyOf),
+      ],
     );
     return (layers: _with(twice), copyOf: copyOf);
+  }
+
+  /// These with [held], what another cel held, at the gap [to], each as it is
+  /// laid and named and its layers under numbers of this cel's: which number
+  /// of the other's each one's picture is, by its own (F-766).
+  ({CelLayers layers, Map<int, int> copyOf}) takingIn(
+    List<CelLayerNode> held,
+    CelNodePlace to, {
+    required int Function() numbered,
+  }) {
+    final copyOf = <int, int>{};
+    final landed = [
+      for (final node in held)
+        _numberedAnew(node, node.name, numbered: numbered, copyOf: copyOf),
+    ];
+    return (layers: _with(_inserted(nodes, to, landed)), copyOf: copyOf);
+  }
+
+  /// These once what stands at [taken] ([celPlacesTaken]) went to another
+  /// cel: a layer with nothing drawn, of the number [numbered] gives, stays
+  /// where no other does — a cel keeps one (F-766).
+  CelLayers leftBy(
+    List<CelNodePlace> taken, {
+    required int Function() numbered,
+  }) {
+    final left = _out(taken);
+    return left.layers.isEmpty
+        ? _with([...left.nodes, CelLayer(number: numbered())])
+        : left;
   }
 
   /// These with what stands at [taken] ([celPlacesTaken]) standing at [to]
@@ -324,6 +343,30 @@ CelNodePlace? _placeWhere(
   }
   return null;
 }
+
+/// [node] named [name], its layers under a number of [numbered]'s each:
+/// which number each was, by its own, in [copyOf].
+CelLayerNode _numberedAnew(
+  CelLayerNode node,
+  String? name, {
+  required int Function() numbered,
+  required Map<int, int> copyOf,
+}) => switch (node) {
+  CelLayer(number: final from, :final laying) => () {
+    final number = numbered();
+    copyOf[number] = from;
+    return CelLayer(number: number, name: name, laying: laying);
+  }(),
+  CelFolder(:final nodes, :final laying, :final collapsed) => CelFolder(
+    nodes: [
+      for (final node in nodes)
+        _numberedAnew(node, node.name, numbered: numbered, copyOf: copyOf),
+    ],
+    name: name,
+    laying: laying,
+    collapsed: collapsed,
+  ),
+};
 
 CelLayerNode _copied(
   CelLayerNode node, {

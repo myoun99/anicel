@@ -208,6 +208,39 @@ Future<void> _onceDrawnOn(
   act();
 }
 
+/// [held], carried and let go at [to], a gap of its own cel or of another
+/// ([CelLayerVerbs.carry]) — of which one that shows a file is rasterized
+/// first, asked, on either side: what a file shows is in no layer to be
+/// carried off, and stays under one carried in.
+void carryInnerLayers(
+  BuildContext context,
+  EditorSessionManager session, {
+  required List<CelNodeHeld> held,
+  required CelNodeHeld to,
+}) {
+  final verbs = session.celLayers;
+  if (CelLayerVerbs.staysInItsCel(held, to)) {
+    verbs.carry(held, to);
+    return;
+  }
+  final here = session.playheadCursors.cutFrame.value;
+  final now = [
+    for (final it in held) verbs.heldPastItsFile(it, here: here),
+  ];
+  final into = verbs.heldPastItsFile(to, here: here);
+  unawaited(
+    _onceDrawnOn(context, session, {for (final it in held) it.row, to.row}, () {
+      if (into() case final gap?) {
+        verbs.carry(
+          [for (final it in now) ?it()],
+          // Over what the file showed, where it is a cel of its own now.
+          gap == to ? to : (row: gap.row, cel: gap.cel, at: const [1]),
+        );
+      }
+    }),
+  );
+}
+
 /// The presets of inner layers this device keeps, each put on every cel the
 /// timeline's band covers or the one stood on, and the one window they are
 /// kept in.

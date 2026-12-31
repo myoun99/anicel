@@ -217,6 +217,8 @@ class _Hand {
         ('folder', () => _folders(_one(inside))),
         ('eye', () => _blinks(_one(inside))),
         ('move', () => _moves(_one(inside))),
+        ('carry', () => _carries(_one(inside), _one(lines))),
+        ('carry', () => _carries(_one(inside), _one(lines))),
       ],
       if (folders.isNotEmpty) ...[
         ('dissolve', () => _dissolves(_one(folders))),
@@ -493,6 +495,41 @@ class _Hand {
           if (it.cel == line.cel && it.row == line.row) it,
       ], gap),
       (film) => film[_idOf(line)] = next[_idOf(line)],
+    );
+  }
+
+  /// What is held of [line]'s cel let go in the cel [into] is on, where that
+  /// is another (F-766).
+  void _carries(_Line line, _Line into) {
+    if (into.cel == line.cel) {
+      return;
+    }
+    final here = _outermost([
+      for (final it in _reached(line))
+        if (it.cel == line.cel && it.row == line.row) it,
+    ]);
+    final next = film.copy();
+    final (gap, put) = _gapIn(next[into.cel]);
+    put([for (final it in here) it.thing!.twice()]);
+    final left = next[line.cel];
+    for (final it in here.reversed) {
+      _listOf(left, it.at).removeAt(it.at.last);
+    }
+    if (left.every((it) => it.layers == 0)) {
+      left.add(_Thing.layer());
+    }
+    said.last += ' ${_name(line)} -> ${_name(into)}$gap';
+    final (from, to) = (_numbersIn(line), _numbersIn(into));
+    _step(
+      () => session.celLayers.carry([
+        for (final it in here) _heldOf(it),
+      ], (row: into.row, cel: into.cel, at: gap)),
+      (film) {
+        film[line.cel] = left;
+        film[into.cel] = next[into.cel];
+        _numberFrom(line.row, line.cel, film, from);
+        _numberFrom(into.row, into.cel, film, to);
+      },
     );
   }
 

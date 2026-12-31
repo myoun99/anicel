@@ -124,18 +124,30 @@ class CelLayerVerbs {
           numbered: cel.nextLayerNumber,
           nameOf: nameOf,
         );
-        for (final MapEntry(key: copy, value: from) in twice.copyOf.entries) {
-          _renderCaches.brushFrameStore.copyCel(
-            _keyOf(cut, row, cel.id, from),
-            _keyOf(cut, row, cel.id, copy),
-            canvasSize: cut.canvasSize,
-          ).forGood();
-        }
+        final here = (row: row, cel: cel.id);
+        _copyPictures(cut, twice.copyOf, from: here, to: here);
         top ??= twice.copyOf.keys.lastOrNull;
         layers = twice.layers;
       }
       return (layers: layers, stoodOn: top);
     });
+  }
+
+  /// The pictures of the cel [from] under the numbers [copyOf] gives, kept
+  /// in the cel [to] under those it gives them by.
+  void _copyPictures(
+    Cut cut,
+    Map<int, int> copyOf, {
+    required ({LayerId row, FrameId cel}) from,
+    required ({LayerId row, FrameId cel}) to,
+  }) {
+    for (final MapEntry(key: copy, value: number) in copyOf.entries) {
+      _renderCaches.brushFrameStore.copyCel(
+        _keyOf(cut, from.row, from.cel, number),
+        _keyOf(cut, to.row, to.cel, copy),
+        canvasSize: cut.canvasSize,
+      ).forGood();
+    }
   }
 
   /// Whether any of what [helds] hold can be taken out: a cel keeps a layer.
@@ -152,16 +164,19 @@ class CelLayerVerbs {
         if (left == null) {
           return (layers: cel.layers, stoodOn: null);
         }
-        final stood = _project.standingCelLayers.numberIn(row, cel);
-        final before = [for (final layer in cel.layers.layers) layer.number];
-        final under = before
-            .take(before.indexOf(stood) + 1)
-            .where((number) => left.placeOf(number) != null);
-        return (
-          layers: left,
-          stoodOn: under.lastOrNull ?? left.layers.first.number,
-        );
+        return (layers: left, stoodOn: _stoodOnIn(row, cel, left));
       });
+
+  /// The layer the hand is left on in [row]'s [cel] once [left] is what stays of it:
+  /// the one stood on, or the one that stood under it, or the lowest.
+  int _stoodOnIn(LayerId row, Frame cel, CelLayers left) {
+    final stood = _project.standingCelLayers.numberIn(row, cel);
+    final before = [for (final layer in cel.layers.layers) layer.number];
+    final under = before
+        .take(before.indexOf(stood) + 1)
+        .where((number) => left.placeOf(number) != null);
+    return under.lastOrNull ?? left.layers.first.number;
+  }
 
   /// Whether [held] stands on something to be made one with.
   bool mergesDown(CelNodeHeld held) =>
@@ -210,6 +225,47 @@ class CelLayerVerbs {
     'Move inner layer',
     (_, cel, taken) => (layers: cel.layers.moved(taken, to), stoodOn: null),
   );
+
+  /// Whether [helds] carried to [to] stay in the cel they are in.
+  static bool staysInItsCel(Iterable<CelNodeHeld> helds, CelNodeHeld to) =>
+      helds.every((held) => held.cel == to.cel);
+
+  /// What [helds], all of one cel, hold standing at [to]: a gap of that cel
+  /// without them ([move]), or one of another cel — of whichever row — whose
+  /// layers they are from then on, their pictures with them, in one step.
+  ///
+  /// 🗣️F-766 (유저 2027-01-01): 「가능했으면 하는데」. A picture goes as
+  /// [duplicate]'s copy does and is left as [delete] leaves one: under its
+  /// number in the cel it was of, for the undo to find. It keeps its place
+  /// on the cel, as a block carried to another row does.
+  void carry(Iterable<CelNodeHeld> helds, CelNodeHeld to) {
+    if (staysInItsCel(helds, to)) {
+      move(helds, to.at);
+      return;
+    }
+    final cut = _project.activeCutOrNull;
+    if (cut == null) {
+      return;
+    }
+    const step = 'Move inner layer to another cel';
+    final into = (row: to.row, cel: to.cel);
+    _editEach(helds, step, (row, cel, taken) {
+      final target = _celOf(into.row, into.cel);
+      final held = [for (final place in taken) ?cel.layers.nodeAt(place)];
+      if (target == null || held.isEmpty) {
+        return (layers: cel.layers, stoodOn: null);
+      }
+      final (:layers, :copyOf) = target.layers.takingIn(
+        held,
+        to.at,
+        numbered: target.nextLayerNumber,
+      );
+      _copyPictures(cut, copyOf, from: (row: row, cel: cel.id), to: into);
+      _write(into, layers, step, stoodOn: copyOf.keys.lastOrNull);
+      final left = cel.layers.leftBy(taken, numbered: cel.nextLayerNumber);
+      return (layers: left, stoodOn: _stoodOnIn(cel, left));
+    });
+  }
 
   /// [helds] laid as [laid] has it of how each is laid now: its eye,
   /// strength, blend, clip or colour — the cel's own where one is at no
