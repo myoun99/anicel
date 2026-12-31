@@ -12,7 +12,7 @@ import 'fx_plugin_outcomes.dart';
 
 /// The picture of [cel] of [row] as a plug-in reads it — null where there
 /// is none.
-typedef RowPictureResolver = RowPicture? Function(Layer row, Frame cel);
+typedef RowPictureResolver = FxRowPicture? Function(Layer row, Frame cel);
 
 /// The binding of a route that knows the device and the project: what runs
 /// on by itself where its frame's second at [frameRate] has it
@@ -56,7 +56,7 @@ FxBinding deviceFxBinding({
     final named = [
       for (final id in plugin.layers.values.nonNulls) ?cut.layers.byId(id),
     ];
-    RowPicture? ownPictureOf(Layer row) =>
+    FxRowPicture? ownPictureOf(Layer row) =>
         _ownPictureAt(cut, row, frameIndex, pictureOf);
     final rows = {for (final row in named) row.id: ownPictureOf(row)};
     return plugin.withRun(
@@ -88,7 +88,7 @@ FxBinding deviceFxBinding({
 /// [row]'s own picture at [frameIndex] of [cut] — the cel exposed there as
 /// its store holds it, with no pose and no chain (🗣️I-132-Q32 b 「그 행의
 /// 변형 · fx 없이」); null where no cel is.
-RowPicture? _ownPictureAt(
+FxRowPicture? _ownPictureAt(
   Cut cut,
   Layer row,
   int frameIndex,

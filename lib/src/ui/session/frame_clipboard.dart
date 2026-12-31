@@ -3157,7 +3157,7 @@ class _CopiedFrameReference implements BoardCopy {
   /// The cel [frameId] names as it stood at the copy, its layers one
   /// picture ([CelsInOne]) — what the other programs are handed
   /// ([FrameBoard.pictureForOthers]).
-  final RowPicture? inOne;
+  final FxRowPicture? inOne;
 
   /// The transition spans the band held on the track's row, by how far
   /// each starts from the band's first frame on the track's axis — put

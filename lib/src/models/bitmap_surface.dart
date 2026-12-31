@@ -44,7 +44,7 @@ const int defaultCelTileSize = 128;
 /// The picture of a cel as a plug-in reads a row (`FxPluginRun.rows`): the
 /// surface it is, or one still being made — of a cel of several layers
 /// (`CelInOne`), which stays the one object while it is.
-abstract interface class RowPicture {
+abstract interface class FxRowPicture {
   /// The surface — null while it is [toCome], and where it would not be
   /// made.
   BitmapSurface? get surface;
@@ -55,7 +55,7 @@ abstract interface class RowPicture {
 }
 
 /// A surface read as a row is itself, and is there.
-mixin _ItsOwnRowPicture implements RowPicture {
+mixin _ItsOwnRowPicture implements FxRowPicture {
   @override
   BitmapSurface get surface => this as BitmapSurface;
 

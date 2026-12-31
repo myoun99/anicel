@@ -49,7 +49,7 @@ class CelsInOne {
 
   /// [cel] of [cut]'s [row] — null where none of its layers shows anything.
   /// The same object for as long as its layers and their surfaces are.
-  RowPicture? of(Cut cut, LayerId row, FrameId cel) {
+  FxRowPicture? of(Cut cut, LayerId row, FrameId cel) {
     final layers = celLayersOf(cut, row, cel);
     final parts = _partsOf(cut, row, cel, layers);
     if (parts.isEmpty) {
@@ -149,7 +149,7 @@ class CelsInOne {
 
 /// A cel of several layers made one picture ([CelsInOne]): begun as it is
 /// asked for, and the one object from then on.
-final class CelInOne implements RowPicture {
+final class CelInOne implements FxRowPicture {
   CelInOne._(
     this._layers,
     this._parts,
