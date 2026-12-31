@@ -13,6 +13,8 @@ import 'package:anicel/src/services/brush_hand_overlay.dart';
 import 'package:anicel/src/services/brush_preset_defaults.dart';
 import 'package:anicel/src/services/brush_preset_file_service.dart';
 
+import '../helpers/temp_dir.dart';
+
 void main() {
   late Directory room;
   late BrushPresetFileService service;
@@ -21,7 +23,7 @@ void main() {
     room = Directory.systemTemp.createTempSync('gaps');
     service = BrushPresetFileService(filePath: '${room.path}/library.json');
   });
-  tearDown(() => room.deleteSync(recursive: true));
+  tearDown(() => deleteTempQuietly(room));
 
   /// [builtIn] with the gaps it was first given.
   BrushSettings asFirstGiven(BrushPreset builtIn) {
