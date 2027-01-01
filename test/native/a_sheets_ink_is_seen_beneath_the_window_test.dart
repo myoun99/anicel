@@ -328,6 +328,31 @@ void main() {
     expect(theSheet, isNot(theCanvas), reason: 'one place, of two pictures');
     expect(await comesOver(canvas.center, 'the canvas again'), theCanvas);
     expect(await comesOver(onSheet, 'the sheet again'), theSheet);
+
+    // The sheet carried till its ink, cut at its panel's edge, goes on under
+    // the canvas's middle.
+    final ink = tester.getRect(_shownInk('timesheet').first);
+    final way = ink.center.dx > canvas.center.dx
+        ? canvas.center.dx - 20 - ink.left
+        : canvas.center.dx + 20 - ink.right;
+    final hand = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kTertiaryButton,
+      pointer: 7,
+    );
+    await hand.down(onSheet);
+    for (var move = 0; move < 8; move += 1) {
+      await hand.moveBy(Offset(way / 8, 0));
+      await app.frames(1);
+    }
+    await hand.up();
+    await app.frames(2);
+    final carried = tester.getRect(_shownInk('timesheet').first);
+    expect(carried.contains(canvas.center), isTrue, reason: '⛔premise');
+    expect(
+      await comesOver(canvas.center, 'the canvas beside the sheet'),
+      theCanvas,
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
