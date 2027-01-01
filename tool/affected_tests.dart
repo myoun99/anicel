@@ -771,6 +771,38 @@ List<({String path, String name})> _redTestsIn(
   }
 }
 
+/// The last lines of a red run: each file of [runs] whose red holds the
+/// verdict back, and the first of its reason in [reasons].
+///
+/// 🆕관제 2027-01-02: a gate ended 「FAILED — batch(es) 1, 2 of 5」, four
+/// files still red among thirty-three asked again; two were read and the
+/// rest taken for the crowd's, and a real red cost the night an hour. Last,
+/// for a run is read through `tail`, and a land reads these lines for who
+/// is red (tool/lane.sh, `gates`).
+List<String> redsAtTheEnd(
+  Iterable<SuiteRun> runs,
+  bool Function(String file) forgiven,
+  Map<String, String> reasons,
+) => [
+  for (final file
+      in {
+        for (final run in runs)
+          if (run.green != true && !forgiven(run.path)) run.path,
+      }.toList()..sort())
+    'RED $file · ${reasons[file] ?? 'the report says nothing of it: it '
+        'did not end, or never began'}',
+];
+
+/// [whyRed] of the report in the file [report], and nothing where there is
+/// none to read.
+Map<String, String> _whyRedIn(File report, {required String root}) {
+  try {
+    return whyRed(report.readAsStringSync(), root: root);
+  } on FileSystemException {
+    return const {};
+  }
+}
+
 /// The files [report] says stood when their batch was cut ([stoodFiles]),
 /// by their paths from [root].
 Set<String> _stoodIn(File report, {required String root}) {
@@ -1407,6 +1439,8 @@ Future<int> _runTests(
   // red there, and those of the files that were green alone after.
   final redInBundle = <String>{};
   final bundledReds = <({String path, String name})>[];
+  // Why each file was red, by the last run that says so ([redsAtTheEnd]).
+  final reasons = <String, String>{};
   // Each file's bundle, in the order it ran: a batch's entries are gone as
   // it ends ([placeInBundle] says why the census needs them).
   final bundleOf = <String, List<String>>{};
@@ -1625,6 +1659,7 @@ Future<int> _runTests(
           redInBundle.addAll(stood);
         }
       }
+      reasons.addAll(_whyRedIn(report, root: root));
       slow.addAll(_slowIn(report, root: root));
       skipped += result.skipped;
       if (result.exitCode != 0) exits[i] = result.exitCode;
@@ -1659,6 +1694,7 @@ Future<int> _runTests(
     for (final files in rerunsOf(reds, stoodInCut)) {
       await runAll(files, (i, report, result, root, _) {
         again.addAll(_recordBatch(report, null, root: root));
+        reasons.addAll(_whyRedIn(report, root: root));
       });
     }
     // ⚠️「The same inputs」 is measured after the second run, not assumed
@@ -1810,6 +1846,9 @@ Future<int> _runTests(
         'a pass: a machine whose tester makes one sees them. '
         '${unrun.join(', ')}');
   }
+  redsAtTheEnd([
+    for (final i in failed) ...?runsOf[i - 1],
+  ], forgiven, reasons).forEach(_report);
   return nowhere.isNotEmpty && worst == 0 ? 1 : worst;
 }
 

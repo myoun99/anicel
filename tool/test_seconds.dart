@@ -166,6 +166,13 @@ final class ReportedTest {
   /// Whether it ended in anything but success — a failure, an error.
   bool red = false;
 
+  /// The first thing it was red for, as the report tells it.
+  String? error;
+
+  /// The exception flutter wrote out beside a widget test's red, whose own
+  /// error says only 「See exception logs above」.
+  String? thrown;
+
   /// A file's load, which the report tells as a test of its own: the
   /// compile, not a test of the file.
   bool get isLoading => name.startsWith('loading ');
@@ -259,7 +266,14 @@ Report readReport(String text) {
       // PASSED). 🧪A timer that throws 50 ms after its test passed wrote
       // exactly that order (main PC, 12-08).
       case 'error':
-        byId[event['testID']]?.red = true;
+        final test = byId[event['testID']];
+        test?.red = true;
+        test?.error ??= event['error'] as String?;
+      case 'print':
+        final said = event['message'];
+        if (said is String && said.contains('EXCEPTION CAUGHT BY')) {
+          byId[event['testID']]?.thrown ??= said;
+        }
       case 'done':
         report.ended = true;
     }
@@ -297,6 +311,45 @@ List<({String path, String name})> redTests(
       if (test.red)
         (path: _fromRoot(read.paths[test.suite] ?? '?', prefix), name: test.name),
   ];
+}
+
+/// Each file [report] has a red test of, by its path from [root]: that
+/// test's name and the first of its reason, on one line of [width] letters
+/// at most.
+Map<String, String> whyRed(
+  String report, {
+  required String root,
+  int width = 300,
+}) {
+  final read = readReport(report);
+  final prefix = _prefixOf(root);
+  final why = <String, String>{};
+  for (final test in read.tests) {
+    if (!test.red) continue;
+    final path = _fromRoot(read.paths[test.suite] ?? '?', prefix);
+    // A bundle's file is a group of its name over its tests.
+    final name = test.name.startsWith('$path ')
+        ? test.name.substring(path.length + 1)
+        : test.name;
+    final line = '$name — ${_reasonOf(test)}';
+    why.putIfAbsent(
+      path,
+      () => line.length <= width ? line : '${line.substring(0, width)}…',
+    );
+  }
+  return why;
+}
+
+/// What [test] was red for, its lines laid in one: what was thrown, where
+/// flutter wrote it out, past the frame and the sentence before it.
+String _reasonOf(ReportedTest test) {
+  final thrown = test.thrown?.split(RegExp(r'was thrown[^\n]*:\n')).last;
+  final said = (thrown ?? test.error ?? 'it gave no reason')
+      .split('\n\n')
+      .first
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return said.isEmpty ? 'it gave no reason' : said;
 }
 
 /// The tests [read] says started and never finished; a suite still loading

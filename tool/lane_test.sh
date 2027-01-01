@@ -248,6 +248,8 @@ case "${LANE_TEST_FLUTTER:-ok}" in
   commit) [ "$1" = analyze ] && { echo x >> during.txt; git add during.txt; git commit -q -m "during the gates"; } ;;
   together) [ "$1" = analyze ] && { sleep 3; echo "$(basename "$PWD") analyze done" >> "$LANE_TEST_LOG"; } ;;
   red_arch) [ "$1" = test ] && { echo "[E] the red one"; exit 1; } ;;
+  red_named) [ "$1" = test ] && { echo "[E] one that came back green"; echo "[affected] FAILED — batch(es) 1 of 2, exit 1"
+    echo "[affected] RED test/a_test.dart · it is red — Expected: true"; echo "[affected] RED test/b_test.dart · and this — late"; exit 1; } ;;
   # Every test passed and the run still ended red (the Surface, 12-01).
   red_quiet) [ "$1" = test ] && { echo "00:42 +689: All tests passed!"; exit 79; } ;;
   red_with) [ "$1" = analyze ] && [ -f breaks.txt ] && exit 1 ;;
@@ -817,6 +819,10 @@ O=$(LANE_TEST_FLUTTER=red_arch out "$E/home" land ta)
 has "a red architecture test refuses the land" "$O" "the architecture gate is red"
 has "and shows what failed" "$O" "[E] the red one"
 check "and the architecture tests ran once" "$(grep -c 'flutter test.* test/architecture' "$LANE_TEST_LOG")" 1
+O=$(LANE_TEST_FLUTTER=red_named out "$E/home" land ta)
+has "one that names its reds is refused by their names" "$O" "the architecture gate is red — test/a_test.dart test/b_test.dart;"
+has "with the reason of each" "$O" "RED test/a_test.dart · it is red — Expected: true"
+check "and not with what came back green" "$(grep -c 'came back green' <<<"$O")" 0
 quiet "$E/home" open tq; commit "$HW/lane-tq" tq.txt "tq"
 O=$(LANE_TEST_FLUTTER=red_quiet out "$E/home" land tq)
 has "an architecture run red with every test passed refuses the land" "$O" "the architecture gate is red"

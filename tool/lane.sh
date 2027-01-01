@@ -1503,7 +1503,7 @@ cmd_analyze() {
 }
 
 gates() {
-  local name="$1" p="$2" out analyze architecture analyzed tested tree
+  local name="$1" p="$2" out analyze architecture analyzed tested tree reds
   # Asked first: a refusal that takes no run.
   [ "${3:-}" != land ] || step apple platforms_asked "$p"
   room_first "${3:-}"
@@ -1548,13 +1548,17 @@ gates() {
     die "analyze is not clean — this is refusal 3; the whole log: $p/build/lane-analyze.log"
   fi
   if [ "$tested" -ne 0 ]; then
-    if grep -q '\[E\]' "$p/build/lane-architecture.log"; then
+    reds="$(grep -a '^\[affected\] RED ' "$p/build/lane-architecture.log")"
+    if [ -n "$reds" ]; then
+      echo "$reds" >&2
+    elif grep -q '\[E\]' "$p/build/lane-architecture.log"; then
       grep -A4 '\[E\]' "$p/build/lane-architecture.log" | head -20 >&2
     else
       # Red without [E]: a crash, or a run that never reported a test.
       tail -20 "$p/build/lane-architecture.log" >&2
     fi
-    die "the architecture gate is red; the whole log: $p/build/lane-architecture.log
+    reds="$(sed 's/^\[affected\] RED \([^ ]*\) .*/\1/' <<<"$reds" | tr '\n' ' ')"
+    die "the architecture gate is red${reds:+ — ${reds% }}; the whole log: $p/build/lane-architecture.log
   A 'grew past' failure is the lane's. A 'ceiling is slack' failure is the
   trunk's: land the lane, then lower the ceiling to the measured number."
   fi
