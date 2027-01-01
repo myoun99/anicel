@@ -264,6 +264,25 @@ final class EngineStackScreen {
     return laid;
   }
 
+  /// Runs what [frame] is laid from — its steps run apart, where a recording
+  /// is waited for ([FxPluginStages.recordedThrough]), and its chains, held
+  /// in [holds] — and lays it nowhere: what a stroke on it will read, ready
+  /// before the pen is down.
+  Future<void> runWhatItReads(StackedFrame frame, {EngineChainHolds? holds}) {
+    final ran = _planned(
+      frame,
+      _composite,
+      _letters,
+      maskOf: _range.of,
+      holds: holds,
+      run: (pool, plan, world) =>
+          _composite.runChains(pool, plan, _edgesOf(world)),
+      doneOf: (ran) => ran,
+    );
+    _range.settle();
+    return ran;
+  }
+
   /// The screen kept, made again where it is not of [world].
   GpuScreen _screenOver(Rect world) {
     if (_screen case final screen? when world == _kept) {

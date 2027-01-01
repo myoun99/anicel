@@ -39,6 +39,9 @@ final class SignedMemo<S, V> {
     return value;
   }
 
+  /// Keeps nothing for [source] from here on.
+  void letGo(Object source) => _kept[source] = null;
+
   /// The value kept for [source], under whatever signature it was last
   /// made — null where none is. A LOOKUP: it makes nothing.
   V? keptOf(Object source) => _kept[source]?.$2;
