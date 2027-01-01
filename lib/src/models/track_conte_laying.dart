@@ -270,7 +270,9 @@ List<LayerLinkGroup> _withoutGoneFills(
 
 /// The link groups the rows [given] make: the ones given for one row of
 /// the structure to cuts whose contes are one link group, the first cut's
-/// first — the group's canonical member.
+/// first — the group's canonical member. Not of one the table links already,
+/// as the undo of the step that took it away has put it back
+/// (`ProjectRepository.linkRowsAsTheyWere`).
 List<LayerLinkGroup> _groupsOfRowsGiven(Project project, Set<LayerId> given) {
   if (given.isEmpty) {
     return const [];
@@ -287,7 +289,9 @@ List<LayerLinkGroup> _groupsOfRowsGiven(Project project, Set<LayerId> given) {
         continue;
       }
       for (final layer in cut.layers) {
-        if (layer.conteKey case final key? when given.contains(layer.id)) {
+        if (layer.conteKey case final key?
+            when given.contains(layer.id) &&
+                !registry.isLinked(cutId: cut.id, layerId: layer.id)) {
           (byRow['${contes.id}~${key.value}'] ??= []).add(
             LayerLinkMember(
               trackId: track.id,

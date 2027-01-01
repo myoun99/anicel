@@ -162,6 +162,15 @@ void main() {
     final rows = [for (final row in _rowsOf(session(), 0)) row.name];
     for (var held = 0; held < rows.length; held += 1) {
       for (var beside = 0; beside < rows.length; beside += 1) {
+        if (beside < held) {
+          press('${rows[beside]} deleted with ${rows[held]}', () {
+            final s = session()..selectCut(session().activeTrack.cuts.first.id);
+            s.rowSelection.value = [
+              for (final at in [held, beside]) LayerRowAddress(s.layers[at].id),
+            ];
+            s.layerVerbs.deleteSelectedLayers();
+          });
+        }
         for (var onto = 0; onto < rows.length; onto += 1) {
           if (beside != held) {
             press(
@@ -218,6 +227,24 @@ final _cuts = <String, void Function(EditorSessionManager s)>{
     s.cutVerbs.createCut();
     conteRow(s, const [2]);
     s.cutVerbs.duplicateActiveCut();
+  },
+  'three cuts, the third linked with one given the conte\'s folder': (s) {
+    mirrorsOn(s, conteRow(s, const [2]), 1);
+    groupTheActiveAttachIntoAFolder(s);
+    s.cutVerbs.createCut();
+    conteRow(s, const [2]);
+    s.cutVerbs.createLinkedCutFromActiveCut();
+  },
+  'three cuts, two linked, then given the conte\'s folder': (s) {
+    mirrorsOn(s, conteRow(s, const [2]), 1);
+    s.cutVerbs.createCut();
+    conteRow(s, const [2]);
+    s.cutVerbs.createLinkedCutFromActiveCut();
+    s.selectCut(s.activeTrack.cuts.first.id);
+    s.selectLayer(
+      s.layers.firstWhere((row) => row.attachedToLayerId != null).id,
+    );
+    groupTheActiveAttachIntoAFolder(s);
   },
   'two cuts made linked, their rows in folders of their own': (s) {
     mirrorsOn(s, conteRow(s, const [2]), 1);

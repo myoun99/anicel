@@ -94,7 +94,8 @@ typedef _Settled = ({
 /// put on rows that joined a conte, and the links its passes gave the
 /// synced attach rows — and the rows it let go of, for the undo to bring
 /// back as they were, and how the rows it moved stood. And the links it
-/// left them without ([mirrorsTaken]): the ones that undo may give.
+/// left them without ([mirrorsTaken]): the ones that undo may give. And the
+/// link table as the write found it, where it left another ([links]).
 typedef ConteWriteMade = ({
   Set<LayerId> fills,
   List<ConteHeadPut> heads,
@@ -102,6 +103,7 @@ typedef ConteWriteMade = ({
   List<AttachedMirrorGiven> mirrorsTaken,
   List<ConteRowsForgotten> forgotten,
   StacksStanding stood,
+  LayerLinkRegistry? links,
 });
 
 /// [cut] with [layer] inserted at [index] (appended when null) — the cut a
@@ -233,6 +235,7 @@ class ProjectRepository {
         mirrorsTaken: const [],
         forgotten: const [],
         stood: const {},
+        links: null,
       );
     }
     final before = _currentProject;
@@ -244,9 +247,13 @@ class ProjectRepository {
       final against = _conteStart!;
       _conteStart = null;
       if (_currentProject case final project?) {
-        written = before == null
+        final aligned = before == null
             ? project
             : projectWithItsSyncsAligned(before, project);
+        written = _linksOwed == null
+            ? aligned
+            : aligned.copyWith(linkRegistry: _linksOwed);
+        _linksOwed = null;
         final pass = _settle(
           written,
           memo: _settled,
@@ -269,12 +276,33 @@ class ProjectRepository {
       stood: written == null || laid == null
           ? const {}
           : stacksLaidAnew(before, written, laid),
+      links: before?.linkRegistry == laid?.linkRegistry
+          ? null
+          : before?.linkRegistry,
     );
   }
 
   /// The cuts as the write before the first of an [asOneConteWrite]'s left
   /// them, while one is under way — null outside one.
   Map<CutId, _Settled>? _conteStart;
+
+  /// The link table an [asOneConteWrite] leaves, where its undo asked for
+  /// one ([linkRowsAsTheyWere]).
+  LayerLinkRegistry? _linksOwed;
+
+  /// Has the [asOneConteWrite] under way leave the link table as [links] —
+  /// as it was before a step, by that step's answer — less the rows that
+  /// stand nowhere once its contes are laid.
+  ///
+  /// The undo of the step owes it (`RepositoryStepScope`), and the last of
+  /// its writes gives it: a row the structure gives a cut is there from then
+  /// on. ↩️The step's own undo put the table back before, and a link to such
+  /// a row was taken for one to a row that is gone: the conte's folder taken
+  /// away and back, the cut linked with one that is given it held it linked
+  /// with none (2027-01-02, 1.0.1 too).
+  void linkRowsAsTheyWere(LayerLinkRegistry links) {
+    _linksOwed = links;
+  }
 
   /// Takes [rows] — rows the structure gave the cuts, by
   /// [asOneConteWrite]'s answer — out of every cut that holds one, what a

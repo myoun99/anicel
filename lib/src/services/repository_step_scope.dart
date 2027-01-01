@@ -55,6 +55,10 @@ import 'project_repository.dart';
 /// ⑦ The rows the structure MOVED in a step stand again as they stood with
 /// the step's undo ([ProjectRepository.standRowsAsTheyStood]), in the cuts
 /// its commands did not write as in those they did.
+///
+/// ⑧ The LINK TABLE is as it was before the step with the step's undo
+/// ([ProjectRepository.linkRowsAsTheyWere]), the rows the structure gives
+/// the cuts again linked as those it took were.
 final class RepositoryStepScope implements HistoryStepScope {
   RepositoryStepScope(this._repository, {required BrushFrameStore cels})
     : _cels = cels;
@@ -84,6 +88,11 @@ final class RepositoryStepScope implements HistoryStepScope {
       _repository.standRowsAsTheyStood({
         for (final step in steps.reversed) ...step.stood,
       });
+      // The first that changed it found it as it is to be.
+      if (steps.map((step) => step.links).nonNulls.firstOrNull
+          case final links?) {
+        _repository.linkRowsAsTheyWere(links);
+      }
     });
     final had = {
       for (final step in steps)
@@ -108,7 +117,8 @@ final class RepositoryStepScope implements HistoryStepScope {
             made.mirrors.isEmpty &&
             made.mirrorsTaken.isEmpty &&
             made.forgotten.isEmpty &&
-            made.stood.isEmpty
+            made.stood.isEmpty &&
+            made.links == null
         ? null
         : made;
   }
