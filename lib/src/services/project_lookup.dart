@@ -372,12 +372,14 @@ List<({CutId cutId, Layer layer})> rowsOfItsBankBeside(
   if (others.isEmpty) {
     return const [];
   }
-  final cuts = eachSyncOnce(project, [
-    for (final member in others) member.cutId,
-  ], standing: cutId);
+  final once = project.linkRegistry.syncs.isEmpty
+      ? null
+      : eachSyncOnce(project, [
+          for (final member in others) member.cutId,
+        ], standing: cutId);
   return [
     for (final member in others)
-      if (cuts.contains(member.cutId))
+      if (once == null || once.contains(member.cutId))
         (
           cutId: member.cutId,
           layer:
@@ -393,31 +395,32 @@ List<({CutId cutId, Layer layer})> rowsOfItsBankBeside(
 
 /// [cuts] with each 동기컷 among them once: as the cut [standing], else the
 /// one in the timeline open — whose content the others take
-/// ([projectWithItsSyncsAligned]) — else the first.
+/// ([projectWithItsSyncsAligned]) — else the sync's first, as that law reads
+/// them.
 Set<CutId> eachSyncOnce(
   Project project,
   Iterable<CutId> cuts, {
   required CutId standing,
 }) {
   final registry = project.linkRegistry;
-  if (registry.syncs.isEmpty) {
-    return cuts.toSet();
-  }
-  bool open(CutId id) =>
-      project.tracks.any((track) => track.cuts.any((cut) => cut.id == id));
-  final bySync = <CutId, Set<CutId>>{};
-  for (final cut in cuts) {
-    bySync.putIfAbsent(registry.syncCanonicalOf(cut), () => {}).add(cut);
-  }
-  return {
-    for (final same in bySync.values)
-      if (same.length == 1)
-        same.first
-      else if (same.contains(standing))
-        standing
-      else
-        same.where(open).firstOrNull ?? same.first,
+  late final open = {
+    for (final track in project.tracks)
+      for (final cut in track.cuts) cut.id,
   };
+  final asked = cuts.toSet();
+  CutId once(CutId cut) {
+    final same = [
+      for (final shown in registry.syncOf(cut)?.cuts ?? [cut])
+        if (asked.contains(shown)) shown,
+    ];
+    return same.length == 1
+        ? cut
+        : same.contains(standing)
+        ? standing
+        : same.where(open.contains).firstOrNull ?? same.first;
+  }
+
+  return {for (final cut in asked) once(cut)};
 }
 
 /// The lanes of every OTHER use of ([cutId], [layerId])'s cel bank
@@ -446,10 +449,13 @@ CelBankLanes celBankLanesOf(
       : CelBankLanes(
           [
             for (final (:cutId, :layer) in others)
-              attachedRowAsShown(layer, [
-                for (final row in requireCut(project, cutId).layers)
-                  laid[row.id] ?? row,
-              ]).timeline,
+              if (isSyncedAttachedLayer(layer))
+                attachedRowAsShown(layer, [
+                  for (final row in requireCut(project, cutId).layers)
+                    laid[row.id] ?? row,
+                ]).timeline
+              else
+                layer.timeline,
           ],
           rows: {for (final (cutId: _, :layer) in others) layer.id},
         );

@@ -43,7 +43,7 @@ import '../../services/commands/cel_picture_replace_command.dart';
 import '../../services/editing/cut_duplicate_helpers.dart'
     show MirrorCopies, mirrorCopiesFor;
 import '../../services/project_lookup.dart'
-    show attachedMirrorGroupOf, cutIdOfLayer;
+    show attachedMirrorGroupOf, celBankLanesOf, cutIdOfLayer;
 import '../storyboard_layer_policy.dart' show ConteWordsBlock;
 import '../text/app_strings.dart';
 import '../widgets/cursor_notice.dart' show cursorNotices;
@@ -2558,14 +2558,15 @@ class FrameClipboard implements BringsMedia {
   /// Shown elsewhere is 「the same picture exposed again」, which is all a
   /// link is (F-115): a block of this row outside its run (a link paste,
   /// Ctrl+B), or a block of a row linked to this one (링크 복제 · 겸용컷 —
-  /// one cel bank, so one id per picture). ⛔Ghosts are not showings: a
+  /// one cel bank, so one id per picture — asked of them as every writer
+  /// does, [celBankLanesOf]). ⛔Ghosts are not showings: a
   /// hold's ghost is its own block going on, not a second exposure. ⛔Nor is
   /// the row itself in its 동기컷's other cuts (I-150-Q3: 「실질 같은컷
   /// 취급」, [LayerLinkRegistry.linkedBeyondItsSync]): it shows every cel the
   /// row does, so every cel would read as shared, and a press would mint
   /// every one anew — unnamed — each time.
   Map<LayerId, Set<FrameId>> sharedCelsIn(List<UnlinkRun> runs) {
-    final registry = _project.repository.requireProject().linkRegistry;
+    final project = _project.repository.requireProject();
     final shared = <LayerId, Set<FrameId>>{};
     for (final run in runs) {
       // In the cut the row is in: a band over two cuts' conte names each
@@ -2585,17 +2586,12 @@ class FrameClipboard implements BringsMedia {
         }
         (start >= run.index && start < end ? inRun : elsewhere).add(id);
       }
-      for (final member in registry.linkedBeyondItsSync(
+      for (final lane in celBankLanesOf(
+        project,
         cutId: cut.id,
         layerId: run.layer.id,
-      )) {
-        final row = _project
-            .cutById(member.cutId)
-            ?.layers
-            .where((layer) => layer.id == member.layerId)
-            .firstOrNull;
-        for (final exposure
-            in row?.timeline.values ?? const <TimelineExposure>[]) {
+      ).others) {
+        for (final exposure in lane.values) {
           if (exposure.frameId case final id? when !exposure.ghost) {
             elsewhere.add(id);
           }

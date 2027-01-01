@@ -12,7 +12,6 @@ import '../../models/inbetween_mark.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../models/layer_link_registry.dart' show LayerLinkMember;
 import '../../models/layer_section_defaults.dart';
 import '../../models/sheet_laying_settings.dart' show RowsNotOnSheet;
 import '../../models/sheet_memo_side.dart';
@@ -33,6 +32,7 @@ import '../../services/import/digital_sheet_directions.dart';
 import '../../services/import/digital_sheet_lines.dart';
 import '../../services/import/digital_sheet_rows.dart';
 import '../../services/import/digital_sheet_transitions.dart';
+import '../../services/project_lookup.dart' show celBankLanesOf;
 import 'layer_id_mint.dart';
 import 'session_roles.dart';
 
@@ -192,26 +192,19 @@ class DigitalSheetLaying {
     CutId cutId,
     List<PicturesTakenOff> off,
   ) {
-    final links = _project.repository.requireProject().linkRegistry;
-    Layer? rowOf(CutId cut, LayerId row) =>
-        _project.cutById(cut)?.layers.byId(row);
-    Set<FrameId> shownOn(LayerId row) => {
-      for (final (cut, row) in [
-        (cutId, row),
-        for (final use
-            in links.groupOf(cutId: cutId, layerId: row)?.members ??
-                const <LayerLinkMember>[])
-          (use.cutId, use.layerId),
-      ])
-        if (rowOf(cut, row) case final layer?) ...celsShownOn(layer),
-    };
+    final project = _project.repository.requireProject();
+    final rows = _project.cutById(cutId)?.layers ?? const <Layer>[];
     return [
       for (final (:row, :cels) in off)
         // Another sheet's answer may have deleted it since.
-        if (rowOf(cutId, row) case final layer?)
-          if (cels.difference(shownOn(row)).length case final count
-              when count > 0)
-            (row: layer.name, count: count),
+        if (rows.byId(row) case final layer?)
+          if (celBankLanesOf(project, cutId: cutId, layerId: row)
+              case final bank)
+            if (cels
+                    .where((cel) => !bank.exposes(cel, lane: layer.timeline))
+                    .length
+                case final count when count > 0)
+              (row: layer.name, count: count),
     ];
   }
 

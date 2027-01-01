@@ -188,10 +188,15 @@ class LayerLinkRegistry {
     if (group == null) {
       return const [];
     }
-    final itself = rowAcrossItsSync(cutId: cutId, layerId: layerId);
+    final itself = syncOf(cutId) == null
+        ? null
+        : rowAcrossItsSync(cutId: cutId, layerId: layerId);
     return [
       for (final member in group.members)
-        if (!itself.contains((member.cutId, member.layerId))) member,
+        if (itself == null
+            ? member.cutId != cutId || member.layerId != layerId
+            : !itself.contains((member.cutId, member.layerId)))
+          member,
     ];
   }
 

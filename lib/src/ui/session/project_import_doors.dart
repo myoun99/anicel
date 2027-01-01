@@ -2201,8 +2201,7 @@ class ProjectImportDoors {
       Layer now(ReferenceUse use) =>
           _project.cutById(use.cut.id)!.layers.byId(use.layer.id)!;
       // Every use's exposure read before any lands: the first use's bank is
-      // every use's — the timeline funnel mirrors it, and sweeps the cels
-      // it replaces from the others' exposures.
+      // every use's — the timeline funnel mirrors it.
       final timelines = [
         for (final (index, letGo) in way.uses.indexed)
           timelineShowing(
