@@ -6,6 +6,7 @@ import '../../models/cel_layers_edited.dart';
 import '../../models/timeline_row_address.dart'
     show CelNodeHeld, CelNodeRowAddress, SelectableRowAddress;
 import '../editor_session_manager.dart';
+import '../session/session_roles.dart' show CelPictureKeys;
 import '../timeline/layer_rail_columns.dart' show layerRailNameIndent;
 import '../timeline/layer_row_drag.dart';
 import 'layer_panel_lines.dart' show LayerPanelLaid;
@@ -27,11 +28,13 @@ typedef InnerLayerAim = ({int line, double down, CelNodeHeld held});
 InnerLayerDrop? innerLayerDropAt(
   CelLayers layers,
   List<CelNodeHeld> carried,
-  InnerLayerAim aim,
-) {
+  InnerLayerAim aim, {
+  required Object Function(CelNodeHeld held) celOf,
+}) {
   final (:row, :cel, :at) = aim.held;
+  final into = celOf(aim.held);
   // What is carried leaves its own cel for the gap, and is in no other.
-  final taken = carried.any((held) => held.cel == cel)
+  final taken = carried.any((held) => celOf(held) == into)
       ? celPlacesTaken(carried.map((held) => held.at))
       : const <CelNodePlace>[];
   if (taken.any((place) => celPlaceIsIn(at, place))) {
@@ -196,7 +199,7 @@ final class InnerLayerCarry {
             line: line,
             down: gap <= inRow ? 0 : 1,
             held: (row: layer.id, cel: cel.cel, at: at),
-          ));
+          ), celOf: _session.celOf);
   }
 
   void dispose() {

@@ -197,7 +197,7 @@ void main() {
     final (from, to) = (cels[0], cels[2]);
     String? stood(_Cel of) {
       final frame = frameOf(s, of);
-      final number = s.standingCelLayers.numberIn(frame);
+      final number = s.standingCelLayers.numberIn(of.row, frame);
       return frame.layers.layers
           .firstWhere((layer) => layer.number == number)
           .name;
@@ -206,6 +206,7 @@ void main() {
     for (final cel in [from, to]) {
       final layers = frameOf(s, cel).layers.layers;
       s.celLayers.standOn(
+        cel.row,
         cel.cel,
         layers.firstWhere((layer) => layer.name == 'top').number,
       );
@@ -216,14 +217,14 @@ void main() {
     );
     expect(frameOf(s, to).layers.layers.first.name, 'top', reason: 'premise');
     expect(
-      s.standingCelLayers.numberIn(frameOf(s, to)),
+      s.standingCelLayers.numberIn(to.row, frameOf(s, to)),
       frameOf(s, to).layers.layers.first.number,
     );
     expect(stood(from), 'paint');
     s.historyManager.undo();
     expect((stood(from), stood(to)), ('top', 'top'));
     expect(
-      s.standingCelLayers.numberIn(frameOf(s, to)),
+      s.standingCelLayers.numberIn(to.row, frameOf(s, to)),
       frameOf(s, to).layers.layers.last.number,
     );
   });

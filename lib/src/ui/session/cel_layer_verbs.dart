@@ -227,8 +227,8 @@ class CelLayerVerbs {
   );
 
   /// Whether [helds] carried to [to] stay in the cel they are in.
-  static bool staysInItsCel(Iterable<CelNodeHeld> helds, CelNodeHeld to) =>
-      helds.every((held) => held.cel == to.cel);
+  bool staysInItsCel(Iterable<CelNodeHeld> helds, CelNodeHeld to) =>
+      helds.every((held) => _project.celOf(held) == _project.celOf(to));
 
   /// What [helds], all of one cel, hold standing at [to]: a gap of that cel
   /// without them ([move]), or one of another cel — of whichever row — whose
@@ -263,7 +263,7 @@ class CelLayerVerbs {
       _copyPictures(cut, copyOf, from: (row: row, cel: cel.id), to: into);
       _write(into, layers, step, stoodOn: copyOf.keys.lastOrNull);
       final left = cel.layers.leftBy(taken, numbered: cel.nextLayerNumber);
-      return (layers: left, stoodOn: _stoodOnIn(cel, left));
+      return (layers: left, stoodOn: _stoodOnIn(row, cel, left));
     });
   }
 

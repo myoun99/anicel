@@ -501,7 +501,7 @@ class _Hand {
   /// What is held of [line]'s cel let go in the cel [into] is on, where that
   /// is another (F-766).
   void _carries(_Line line, _Line into) {
-    if (into.cel == line.cel) {
+    if (_idOf(into) == _idOf(line)) {
       return;
     }
     final here = _outermost([
@@ -509,9 +509,9 @@ class _Hand {
         if (it.cel == line.cel && it.row == line.row) it,
     ]);
     final next = film.copy();
-    final (gap, put) = _gapIn(next[into.cel]);
+    final (gap, put) = _gapIn(next[_idOf(into)]);
     put([for (final it in here) it.thing!.twice()]);
-    final left = next[line.cel];
+    final left = next[_idOf(line)];
     for (final it in here.reversed) {
       _listOf(left, it.at).removeAt(it.at.last);
     }
@@ -525,8 +525,8 @@ class _Hand {
         for (final it in here) _heldOf(it),
       ], (row: into.row, cel: into.cel, at: gap)),
       (film) {
-        film[line.cel] = left;
-        film[into.cel] = next[into.cel];
+        film[_idOf(line)] = left;
+        film[_idOf(into)] = next[_idOf(into)];
         _numberFrom(line.row, line.cel, film, from);
         _numberFrom(into.row, into.cel, film, to);
       },

@@ -1492,12 +1492,21 @@ void main() {
     );
     const layer = LayerId('row');
     const frame = FrameId('cel');
-    List<int>? landing(List<int> from, List<int> over, double down) =>
+    const linked = LayerId('a row linked with it');
+    InnerLayerDrop? drop(List<int> from, InnerLayerAim aim) =>
         innerLayerDropAt(
           layers,
           [(row: layer, cel: frame, at: from)],
-          (line: 0, down: down, held: (row: layer, cel: frame, at: over)),
-        )?.to.at;
+          aim,
+          celOf: (held) => (
+            held.row == linked ? layer : held.row,
+            held.cel,
+          ),
+        );
+    List<int>? landing(List<int> from, List<int> over, double down) => drop(
+      from,
+      (line: 0, down: down, held: (row: layer, cel: frame, at: over)),
+    )?.to.at;
 
     test('over it or under it, by the half the hand is on', () {
       expect(landing([0], [2], 0.2), [2]);
@@ -1526,15 +1535,11 @@ void main() {
         'line wherever on it the hand is', () {
       for (final down in const [0.2, 0.8]) {
         expect(
-          innerLayerDropAt(
-            layers,
-            [(row: layer, cel: frame, at: const [0])],
-            (
-              line: 4,
-              down: down,
-              held: (row: layer, cel: frame, at: const []),
-            ),
-          )?.line,
+          drop(const [0], (
+            line: 4,
+            down: down,
+            held: (row: layer, cel: frame, at: const []),
+          ))?.line,
           5,
         );
       }
@@ -1544,32 +1549,35 @@ void main() {
     });
     test('in another cel, whose places nothing carried is taken out of', () {
       expect(
-        innerLayerDropAt(
-          layers,
-          [(row: layer, cel: frame, at: const [0])],
-          (
-            line: 0,
-            down: 0.2,
-            held: (row: layer, cel: const FrameId('other'), at: const [2]),
-          ),
-        )?.to.at,
+        drop(const [0], (
+          line: 0,
+          down: 0.2,
+          held: (row: layer, cel: const FrameId('other'), at: const [2]),
+        ))?.to.at,
         [3],
       );
       expect(
-        innerLayerDropAt(
-          layers,
-          [(row: layer, cel: frame, at: const [1])],
-          (
-            line: 5,
-            down: 0.8,
-            held: (row: layer, cel: const FrameId('other'), at: const [1]),
-          ),
-        ),
+        drop(const [1], (
+          line: 5,
+          down: 0.8,
+          held: (row: layer, cel: const FrameId('other'), at: const [1]),
+        )),
         isA<InnerLayerDrop>()
             .having((it) => it.to.cel, 'cel', const FrameId('other'))
             .having((it) => it.to.at, 'gap', [1, 2])
             .having((it) => it.line, 'line', 6),
       );
+    });
+    // F-759, 검증 2027-01-01: the id alone says neither.
+    test('on a row linked with its own it is in its own cel, and on one whose '
+        'link was cut in another, though of one id', () {
+      List<int>? on(LayerId row) => drop(const [0], (
+        line: 0,
+        down: 0.2,
+        held: (row: row, cel: frame, at: const [2]),
+      ))?.to.at;
+      expect(on(linked), [2]);
+      expect(on(const LayerId('a row whose link was cut')), [3]);
     });
   });
 }

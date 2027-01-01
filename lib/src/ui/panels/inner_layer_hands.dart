@@ -232,7 +232,7 @@ void carryInnerLayers(
   required CelNodeHeld to,
 }) {
   final verbs = session.celLayers;
-  if (CelLayerVerbs.staysInItsCel(held, to)) {
+  if (verbs.staysInItsCel(held, to)) {
     verbs.carry(held, to);
     return;
   }
