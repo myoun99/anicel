@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/models/sheet_memo_side.dart';
 import 'package:anicel/src/native/beneath_the_window.dart' show PlaceBeneath;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -248,6 +249,26 @@ void main() {
       );
     }
     expect(there, 4, reason: 'it goes beneath with the line in the hand');
+
+    // Written on meanwhile, the paper is taken again with the pen still down.
+    final cut = app.session.activeCutOrNull!.id;
+    app.session.cutVerbs.updateCutNote(
+      cutId: cut,
+      side: SheetMemoSide.left,
+      note: 'again',
+    );
+    await app.frames(3);
+    final written = app.putBeneath;
+    for (var move = 0; move < 500 && app.putBeneath < written + 4; move += 1) {
+      time += const Duration(milliseconds: 16);
+      await pen.moveBy(Offset(move % 24 < 12 ? 3 : -3, 1), timeStamp: time);
+      await app.inRealTime(1);
+    }
+    expect(
+      app.putBeneath,
+      greaterThanOrEqualTo(written + 4),
+      reason: 'with the paper as it is now',
+    );
     await pen.up();
     for (var frame = 0; frame < 4; frame += 1) {
       await app.frames(1);

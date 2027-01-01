@@ -3146,6 +3146,11 @@ class _RenderFrameScreen extends RenderBox
     } finally {
       _takesAStill = false;
     }
+    if (still != null || paper._changes != changes) {
+      // Over — and where neither, something there is seen through: asked
+      // again at the next rest, not at each step.
+      _restsToTakeAStill = null;
+    }
     final texture = _shownThrough.texture;
     if (still == null) {
       if (attached && paper._changes != changes) {
@@ -3260,6 +3265,24 @@ class _RenderFrameScreen extends RenderBox
   static const Duration _aBreath = Duration(milliseconds: 20);
   Timer? _breath;
 
+  /// Where the box stands and what its frames are drawn for through the rest
+  /// that a picture of what lies under it is taken after — null where none is
+  /// under way ([_goesOnResting]).
+  (PlaceBeneath, _DrawnFor)? _restsToTakeAStill;
+
+  /// Whether a step of the stroke in hand leaves the rest as it is: what lies
+  /// under a sheet's ink is as still with the pen down as with none.
+  ///
+  /// ↩️Each step began the rest anew, and a stroke begun as the pen came over
+  /// a sheet was seen in the app's frames to its end (2027-01-01).
+  bool _goesOnResting(ScreenTexture texture) {
+    if (!_view._holdsAStroke || _restsToTakeAStill == null) {
+      return false;
+    }
+    final corner = _cornerOn(texture);
+    return _restsToTakeAStill == (_inTheWindow(corner), _drawnFor(corner));
+  }
+
   /// Has the canvas's own picture drawn once more where it stands, to be
   /// seen beneath the window, once it has stood still for [_aBreath] and as
   /// long as Flutter may still show a frame from before it did: nothing
@@ -3290,18 +3313,24 @@ class _RenderFrameScreen extends RenderBox
   /// (관제 2026-12-27: 「재생하는 동안과 손가락으로 넘기는 동안에는 베끼지 않는
   /// 것」).
   void _goesBeneathOnceItRests() {
+    final texture = _shownThrough.texture;
+    if (attached && texture != null && _goesOnResting(texture)) {
+      return;
+    }
     _rests += 1;
     _restsFor = null;
+    _restsToTakeAStill = null;
     _breath?.cancel();
-    final texture = _shownThrough.texture;
+    final takesAStill = !_isTheCanvasItself && _stillNow == null;
     if (!attached ||
         texture == null ||
         !(_isTheCanvasItself || _paper != null && _ThePensPlace.isHere(this)) ||
         (_stood?.carried ?? false) ||
         _ThePensPlace.isElsewhereThan(this) ||
         !texture.mayGoBeneath ||
-        // Painted again as it goes up.
-        texture.comesUp) {
+        // Painted again as it goes up — by a stroke's steps, with the next of
+        // them on its way each time.
+        texture.comesUp && !(takesAStill && _view._holdsAStroke)) {
       return;
     }
     final corner = _cornerOn(texture);
@@ -3313,6 +3342,9 @@ class _RenderFrameScreen extends RenderBox
     if (!texture.goesBeneath) {
       BeneathTheWindow.onceFree(_goesBeneathOnceItRests);
       return;
+    }
+    if (takesAStill) {
+      _restsToTakeAStill = (place, _drawnFor(corner));
     }
     final rest = _rests;
     bool rests() => attached && _rests == rest;
