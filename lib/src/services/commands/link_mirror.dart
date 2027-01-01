@@ -710,10 +710,12 @@ LayerId? linkCounterpartIn(
 /// it there was moved beside it, and named where the run landed - so the
 /// folder went into no other there (상담, 01-01).
 ///
-/// Its side of the base is the one it has HERE after the move. ↩️A folder's
-/// was told there, by the stack it had not moved in yet: let go under the
-/// base, it stood over it in the other cut, with the rows that ride below
-/// (01-01, against 1.0.1).
+/// Its side of the base it rides there is what its rows there say, which the
+/// move has turned with those here. ↩️A folder's was told by the stack it had
+/// not moved in yet: let go under the base, it stood over it in the other
+/// cut, with the rows that ride below (01-01, against 1.0.1). ↩️And then by
+/// its side here, which may be of another base: let go under one the other
+/// cut has none of, it went under the one it rode there still (01-02).
 ///
 /// ↩️It stood above its neighbour below whatever folder either was in. The
 /// two cuts' rows in orders of their own (겸용 변경 pairs them and moves
@@ -774,6 +776,10 @@ mirroredPlacementAfterMove(
       if (baseOf(row) case final base when !moved.contains(base)) base,
   };
   final rides = bases.length == 1 ? bases.single : null;
+  final riding = sibling.layers
+      .where((row) => moved.contains(row.id))
+      .where((row) => row.attachedToLayerId == rides)
+      .firstOrNull;
   // They land in ONE folder: the one they joined, or where they stayed in the
   // one they were in, the first's own there. Rows that ride a base have their
   // seat by it, whatever folder is there.
@@ -807,13 +813,7 @@ mirroredPlacementAfterMove(
     home: (
       folderId: landsIn,
       rides: rides,
-      side:
-          attachGroupSideOf(
-            source.layers.byId(tops.first.from)!,
-            source.layers,
-          ) ??
-          attachGroupSideOf(tops.first.row, sibling.layers) ??
-          AttachedPlacement.above,
+      side: riding?.attachedPlacement ?? AttachedPlacement.above,
     ),
   );
   final landed = [
@@ -844,9 +844,11 @@ mirroredPlacementAfterMove(
   );
 }
 
-/// [rows] with each of [moved] that rides a base and stands out of its run
-/// brought to that run's end, on its side: one that came in a folder which
-/// holds other rows there, and so is none of the group's.
+/// [rows] with each of [moved] that rides a base and stands out of its run,
+/// or across the base from its side, brought to that run's end on its side:
+/// one that came in a folder which holds other rows there, and so is none of
+/// the group's, or that is in none there and did not come. A folder is on the
+/// side it stands on.
 ///
 /// ↩️It was left in that folder, which went where its folder did: the row
 /// rode a base another group and a folder stood between (01-01, the save's
@@ -855,11 +857,15 @@ List<Layer> _ridersBroughtToTheirBases(List<Layer> rows, Set<LayerId> moved) {
   var laid = rows;
   for (final row in rows) {
     final base = laid.byId(row.attachedToLayerId ?? row.id);
+    if (base == null || base.id == row.id || !moved.contains(row.id)) {
+      continue;
+    }
     final at = laid.indexOf(row);
-    if (base == null ||
-        !moved.contains(row.id) ||
-        at >= attachedGroupStartIndex(base.id, laid) &&
-            at < attachedGroupEndIndex(base.id, laid)) {
+    final under = at < laid.indexOf(base);
+    if (at >= attachedGroupStartIndex(base.id, laid) &&
+        at < attachedGroupEndIndex(base.id, laid) &&
+        (row.kind.groupsLayers ||
+            under == (row.attachedPlacement == AttachedPlacement.below))) {
       continue;
     }
     final others = [
