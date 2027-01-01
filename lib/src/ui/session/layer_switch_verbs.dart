@@ -15,9 +15,11 @@ import '../../services/commands/link_mirror.dart'
     show linkMirrorRows, selvesInEveryCut;
 import '../../services/commands/update_layer_clip_command.dart';
 import '../../services/commands/update_layer_kind_command.dart'
-    show rowCanTurnInto, rowCoveringItsCut, rowsTurningTogether;
+    show rowCanTurnInto, rowsTurningTogether;
 import '../../services/commands/update_layer_matte_command.dart';
 import '../../services/commands/update_layer_timesheet_command.dart';
+import '../../services/editing/default_layer_helpers.dart'
+    show rowCoveringItsCut;
 
 import '../../services/project_lookup.dart'
     show
