@@ -61,6 +61,7 @@ void main() {
     WidgetTester tester, {
     bool mounted = true,
     bool wrapped = false,
+    void Function(BrushStrokeCommitData stroke)? onCommitted,
   }) async {
     final store = BrushFrameEditSessionStore(canvasSize: canvasSize);
     final view = InteractiveBrushEditCanvasView(
@@ -69,7 +70,7 @@ void main() {
       layerId: const LayerId('layer'),
       pictureId: const PictureId.first(FrameId('frame')),
       inputSettings: BrushEditCanvasInputSettings.new,
-      onSourceStrokeCommitted: commits.add,
+      onSourceStrokeCommitted: onCommitted ?? commits.add,
       strokeLander: landers,
       shapeShow: shapes,
       onActiveStrokeChanged: (stroke) =>
@@ -157,6 +158,33 @@ void main() {
 
     await pumpInk(tester, mounted: false);
     expect(shapes.now, isNull, reason: 'a gone canvas puts it down');
+  });
+
+  // An edit lands the stroke first (`HistoryManager.onBeforeAnEdit`), and
+  // what a stroke lands may be one: the block its press made.
+  testWidgets('a landing asked for again as it lands does nothing', (
+    tester,
+  ) async {
+    final again = <bool>[];
+    await pumpInk(
+      tester,
+      onCommitted: (stroke) {
+        commits.add(stroke);
+        again.add(landers.now!().landed);
+      },
+    );
+    final pen = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey<String>('ink'))),
+      kind: PointerDeviceKind.stylus,
+    );
+    await pen.moveBy(const Offset(20, 12));
+    await tester.pump();
+    await pen.up();
+    await tester.pumpAndSettle();
+
+    expect(commits, hasLength(1));
+    expect(again, [false]);
+    expect(strokeActive, [true, false], reason: 'it ends once');
   });
 
   testWidgets('🚨★★★and the published lander really lands the stroke — the '
