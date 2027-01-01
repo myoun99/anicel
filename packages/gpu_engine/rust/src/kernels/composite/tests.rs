@@ -3548,16 +3548,28 @@ fn a_row_lays_nothing_where_it_is_not_live() {
     assert!(culled[half..].iter().all(|&byte| byte == 0), "the dead tile");
 }
 
-// A picture's tiles are put by the run's last pass itself, on a page it
-// binds to put on (to_tiles.wgsl): onto a page its plan lays rows from as
-// well, the run is refused, nothing submitted — the device refuses one
-// buffer read and put in one pass.
+// 🚨A picture's tiles are put by the run's last pass itself, on a page it
+// binds to put on (to_tiles.wgsl), and the device refuses one buffer read
+// and put in one pass: onto a page its plan lays rows from, they are made
+// apart and copied there, each to its place and nothing beside it. ↩️Such a
+// run was refused till 2027-01-01, when a screen came to be composed of what
+// another shows (`Screen::compose_shown`): it failed by chance, where the two
+// lay on one page of the pictures' pool.
 #[test]
-fn a_picture_is_put_onto_no_page_its_plan_reads() {
+fn a_picture_is_put_on_a_page_its_plan_reads() {
     let Rig { engine, composite } = rig();
     let mut pool = Pool::default();
-    let sets = vec![pool.set(54, (0, 0), (1, 1), |_, _| Some(0))];
-    let pages = pool.upload(engine);
+    let sets = vec![pool.set(54, (0, 0), (2, 1), |_, _| Some(0))];
+    let read = pool.upload(engine);
+    let bytes = read[0].size();
+    let page = engine.device().create_buffer(&wgpu::BufferDescriptor {
+        label: Some("a page of rows and of pictures"),
+        size: bytes + 3 * TILE_BYTES,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    engine.queue.write_buffer(&page, 0, &read_buffer(engine, &read[0]));
+    let pages = [page];
     let steps = [row(0, (0, 0), WHOLE, NORMAL)];
     let plan = Plan {
         pages: &pages,
@@ -3570,10 +3582,25 @@ fn a_picture_is_put_onto_no_page_its_plan_reads() {
         stamps: None,
         variant: 0,
     };
-    let onto = super::Placed { pages: &pages, at: &[TileAt { page: 0, slot: 1 }] };
-    let ran = composite.run_onto(engine, &plan, &[(0, 0)], NO_EDGE, onto, composite.widest());
-    assert!(ran.is_none());
-    assert_eq!(crate::last_error(), "a picture is put onto a page its plan lays rows from");
+    let (tiles, rows) = ([(0, 0), (1, 0)], (bytes / TILE_BYTES) as u16);
+    let places = [rows + 2, rows].map(|slot| TileAt { page: 0, slot });
+    // Its edge crosses both.
+    let edge = [0, 0, 2 * TILE as i32, TILE as i32 / 2];
+    let of = |edge| {
+        let ran = composite.run(engine, &plan, &tiles, edge, composite.widest()).expect("run");
+        read_buffer(engine, &ran.out)
+    };
+    let (ran, whole) = (of(edge), of(NO_EDGE));
+    let (tile, rows) = (TILE_BYTES as usize, bytes as usize);
+    assert!(ran[..tile] != ran[tile..] && ran != whole, "the premise");
+
+    let onto = super::Placed { pages: &pages, at: &places };
+    composite.run_onto(engine, &plan, &tiles, edge, onto, composite.widest()).expect("put");
+    let put = read_buffer(engine, &pages[0]);
+    assert!(put[..rows] == read_buffer(engine, &read[0])[..], "the rows it reads stay");
+    assert!(put[rows..rows + tile] == ran[tile..], "the second's place");
+    assert!(put[rows + tile..rows + 2 * tile].iter().all(|&byte| byte == 0), "and nothing between");
+    assert!(put[rows + 2 * tile..] == ran[..tile], "the first's place");
 }
 
 // A page given back is the engine's stand-in in a pool's pages
