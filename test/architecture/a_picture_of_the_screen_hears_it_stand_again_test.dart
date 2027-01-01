@@ -123,6 +123,9 @@ const _ledger = <String, String>{
   'lib/src/ui/debug/screen_check.dart':
       'a debug check reading its own pattern back — $_inTheCall',
   'lib/src/ui/gpu_fences.dart': 'a one-pixel fence — $_inTheCall',
+  'lib/src/ui/playback/paper_under_ink.dart':
+      'the paper under a sheet\'s ink read back to bytes, and let go of — '
+      '$_inTheCall',
   'lib/src/ui/screen_canary.dart':
       'a one-pixel ask of the screen\'s context — $_inTheCall',
   'lib/src/ui/text/canvas_letter_plate.dart':

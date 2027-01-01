@@ -16,6 +16,7 @@ import '../../core/one_pass_at_a_time.dart';
 import '../../core/stroke_times.dart';
 import '../../core/tree_nodes.dart';
 import '../../core/ui_work_clock.dart';
+import '../../core/zero_bytes.dart';
 import '../../models/bitmap_surface.dart'
     show BitmapSurface, defaultCelTileSize;
 import '../../models/bitmap_tile.dart' show BitmapTile;
