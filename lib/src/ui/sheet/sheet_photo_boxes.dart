@@ -237,11 +237,11 @@ class _PhotoBoxState extends State<_PhotoBox> {
       changed: (value) => hold.show(at, poseOf(value)),
       committed: (value) => hold.land(at, poseOf(value)),
     );
-    final box = RowTransformBox(
+    Widget box(CanvasViewport viewport) => RowTransformBox(
       corners: sheetPhotoCorners(widget.photo),
       pose: pose,
       pasteboard: _sheetWall(window.canvasSize),
-      viewport: window.viewport,
+      viewport: viewport,
       presses: RowBoxPresses.taken,
       onCancelled: () => hold.dropShowing(at),
       outlined: held,
@@ -281,8 +281,11 @@ class _PhotoBoxState extends State<_PhotoBox> {
                 }
               },
         child: switch (window.laid) {
-          final laid? => Transform(transform: laid, child: box),
-          null => box,
+          final laid? => LayoutBuilder(
+            builder: (context, constraints) =>
+                _laidOver(constraints.biggest, window.viewport, laid, box),
+          ),
+          null => box(window.viewport),
         },
       ),
     );
@@ -290,6 +293,48 @@ class _PhotoBoxState extends State<_PhotoBox> {
 }
 
 bool _anywhere(Offset position) => true;
+
+/// [box] over a view [viewport] says and [laid] lays, on a layer [size]
+/// large: as wide as what [laid] brings onto the layer, wherever that lies
+/// of the view.
+///
+/// 🚨A PRESS IS NOT BOUNDED BY THE VIEW'S OWN BOX, as a pen's is not
+/// (`DrawThroughTransform`, F-737). ↩️The box was as large as the layer and
+/// laid as it stood: a picture's layer moved far, or the sheet laid wider
+/// than its ink and panned, showed a photo no press could take (card
+/// a-photo-on-a-moved-sheet-picture-is-grabbed-where-it-shows). ⛔Not that
+/// widget: it asks at the nearest point of the view's box, and this one
+/// tells its corners from its inside by where it is asked.
+Widget _laidOver(
+  Size size,
+  CanvasViewport viewport,
+  Matrix4 laid,
+  Widget Function(CanvasViewport viewport) box,
+) {
+  final back = Matrix4.tryInvert(laid);
+  if (back == null) {
+    return const SizedBox.shrink();
+  }
+  final reach = MatrixUtils.transformRect(back, Offset.zero & size);
+  return OverflowBox(
+    alignment: Alignment.topLeft,
+    minWidth: reach.width,
+    maxWidth: reach.width,
+    minHeight: reach.height,
+    maxHeight: reach.height,
+    child: Transform(
+      transform: laid.multiplied(
+        Matrix4.translationValues(reach.left, reach.top, 0),
+      ),
+      child: box(
+        viewport.copyWith(
+          panX: viewport.panX - reach.left,
+          panY: viewport.panY - reach.top,
+        ),
+      ),
+    ),
+  );
+}
 
 /// A sheet's wall: a sheet sets no pasteboard size — it has no pasteboard
 /// plane and no colour window of its own (F-179 · F-272) — so its photos
