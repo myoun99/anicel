@@ -25,6 +25,7 @@ import '../input/control_press_claim.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/icon_button_box.dart' show resetWearsAccent;
+import '../widgets/own_width_row.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
 import '../widgets/settings_rows.dart' show settingsHelpTooltip;
@@ -380,9 +381,7 @@ class ExportModuleRow extends StatelessWidget {
 /// What an [ExportModuleRow] holds.
 enum _RowHolds { control, strip, buttons }
 
-/// [buttons] in a row, [_gap] apart ([ExportModuleRow.buttons]) — each
-/// giving its label's end up only where the row is narrower than the
-/// button alone, as a button laid bare gives it up.
+/// [buttons] in a row, [_gap] apart ([ExportModuleRow.buttons]).
 class _ListButtons extends StatelessWidget {
   const _ListButtons(this.buttons);
 
@@ -402,11 +401,8 @@ class _ListButtons extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: _gap,
-    children: [for (final button in buttons) Flexible(child: button)],
-  );
+  Widget build(BuildContext context) =>
+      OwnWidthRow(gap: _gap, children: buttons);
 }
 
 /// How the export names a colour label in a button or a summary: the

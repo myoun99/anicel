@@ -73,6 +73,7 @@ import '../conte/conte_sheet_builder.dart';
 import '../conte/conte_words_in.dart';
 import '../envelope/cut_envelope_builder.dart';
 import '../widgets/ellipsis_text.dart';
+import '../widgets/own_width_row.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/preview_beside_or_above.dart';
 import '../widgets/quiet_line.dart';
@@ -5582,14 +5583,9 @@ class ExportDialogState extends State<ExportDialog> {
           Divider(height: 11, color: Theme.of(context).dividerColor),
           _celRuleCaption(strings.exLabel),
           const SizedBox(height: 3),
-          // Both pickers give width up (their text ellipsising) before the
-          // row overflows the column.
-          Row(
-            children: [
-              Flexible(child: _celLabelPicker(spec)),
-              const SizedBox(width: 5),
-              Flexible(child: _celTakePicker(spec)),
-            ],
+          OwnWidthRow(
+            gap: 5,
+            children: [_celLabelPicker(spec), _celTakePicker(spec)],
           ),
           const SizedBox(height: 6),
           _celRuleCaption(strings.exLayerFilter),

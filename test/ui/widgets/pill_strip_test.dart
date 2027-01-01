@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/ui/widgets/face_ink_well.dart';
+import 'package:anicel/src/ui/widgets/own_width_row.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
 import '../../helpers/text_finders.dart';
@@ -267,8 +268,9 @@ void main() {
         width,
         Align(
           alignment: Alignment.centerLeft,
-          child: PillStrips(
-            strips: [
+          child: OwnWidthRow(
+            gap: 8,
+            children: [
               PillStrip(items: items(['ab'])),
               PillStrip(items: items(['cd', 'a long long word'])),
             ],
@@ -282,8 +284,10 @@ void main() {
       };
     }
 
+    // The outer row: a strip lays its own pills in one.
+    final strips = find.byType(OwnWidthRow).first;
     final own = await widthsIn(2000);
-    final both = tester.getSize(find.byType(PillStrips)).width;
+    final both = tester.getSize(strips).width;
     Rect at(String label) =>
         tester.getRect(find.byKey(ValueKey<String>(label)));
     expect(
@@ -301,7 +305,7 @@ void main() {
       closeTo(own['a long long word']! - 30, 0.01),
     );
     expect(
-      tester.getSize(find.byType(PillStrips)).width,
+      tester.getSize(strips).width,
       closeTo(both - 30, 0.01),
       reason: 'they give up no more than they have to',
     );
