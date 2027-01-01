@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../text/app_strings.dart';
 import 'app_icon_button.dart';
+import 'icon_while_on.dart';
 import 'rail_glyph_button.dart';
 
 /// A row's CLIP TO LAYER BELOW ([Layer.clipsToBelow], I-92) as the rail's
@@ -36,7 +37,7 @@ class ClipButton extends StatelessWidget {
       tooltip: isOn ? AppText.strings.railClipOn : AppText.strings.railClip,
       size: size,
       glyph: RailIconGlyph(
-        Icons.vertical_align_bottom,
+        iconWhileOn(Icons.vertical_align_bottom, on: isOn),
         color: isOn
             ? colorScheme.primary
             : colorScheme.outline.withValues(alpha: 0.45),

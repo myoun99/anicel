@@ -3,19 +3,19 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/widgets/drawn_icons.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
-/// ① (유저 확정): 「어태치 레이어 생성 항목의 화살표 아이콘이 실제 어태치
-/// 아이콘과 다르다 ⇒ 통일」.
+/// 🗣️simple-icons-that-fill-when-on (유저 2027-01-01, 「모두 안 1로」): the
+/// four attach entries each wear a picture of what they make — above or
+/// under the base, filled where it mirrors the base's exposures.
 ///
-/// The four attach entries drew `north_east`/`south_east` — a second
-/// vocabulary for attachment, so the menu that MAKES an attached row and the
-/// row it makes did not look like the same idea. The rail already
-/// distinguishes above from below by FLIPPING one glyph
-/// ([LayerAttachArrowCell]), so the menu does the same thing rather than
-/// inventing a pair.
+/// ↩️They wore the rail's own arrow, flipped for the ones above (① 유저
+/// 확정), so FREE and SYNCED looked the same.
 void main() {
-  Future<void> openAddLayerMenu(WidgetTester tester) async {
+  testWidgets('each attach entry wears the picture of what it makes', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -26,41 +26,24 @@ void main() {
       find.byKey(const ValueKey<String>('timeline-toolbar-add-layer-button')),
     );
     await tester.pumpAndSettle();
-  }
 
-  PanelFlyoutItem itemNamed(WidgetTester tester, String keyValue) {
-    final menuItem = tester.widget<PopupMenuItem<PanelFlyoutItem>>(
-      find.byKey(ValueKey<String>(keyValue)),
-    );
-    return menuItem.value!;
-  }
-
-  testWidgets('every attach entry wears the rail\'s own attach glyph', (
-    tester,
-  ) async {
-    await openAddLayerMenu(tester);
-
-    for (final keyValue in const [
-      'add-layer-attach-free-above',
-      'add-layer-attach-free-below',
-      'add-layer-attach-above',
-      'add-layer-attach-below',
+    for (final (keyValue, icon) in const [
+      ('add-layer-attach-free-above', DrawnIcons.attachFreeAbove),
+      ('add-layer-attach-free-below', DrawnIcons.attachFreeBelow),
+      ('add-layer-attach-above', DrawnIcons.attachSyncedAbove),
+      ('add-layer-attach-below', DrawnIcons.attachSyncedBelow),
     ]) {
+      final row = find.byKey(ValueKey<String>(keyValue));
       expect(
-        itemNamed(tester, keyValue).icon,
-        Icons.subdirectory_arrow_right,
-        reason: '$keyValue should speak the rail\'s vocabulary',
+        tester.widget<PopupMenuItem<PanelFlyoutItem>>(row).value!.icon,
+        icon,
+        reason: keyValue,
+      );
+      expect(
+        find.descendant(of: row, matching: find.byIcon(icon)),
+        findsOneWidget,
+        reason: keyValue,
       );
     }
-  });
-
-  testWidgets('above is that glyph FLIPPED, exactly as the rail flips it — '
-      'not a different arrow', (tester) async {
-    await openAddLayerMenu(tester);
-
-    expect(itemNamed(tester, 'add-layer-attach-free-above').iconFlipY, isTrue);
-    expect(itemNamed(tester, 'add-layer-attach-above').iconFlipY, isTrue);
-    expect(itemNamed(tester, 'add-layer-attach-free-below').iconFlipY, isFalse);
-    expect(itemNamed(tester, 'add-layer-attach-below').iconFlipY, isFalse);
   });
 }

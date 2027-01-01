@@ -1870,7 +1870,7 @@ class LaneGraphTools extends StatelessWidget {
           tooltip: pen ? strings.laneGraphPenOn : strings.laneGraphPen,
           size: AppIconButtonSize.strip,
           isSelected: pen,
-          icon: const Icon(Icons.draw),
+          icon: const Icon(Icons.draw_outlined),
           onPressed: onPen,
         ),
         const SizedBox(width: _graphToolsGap),

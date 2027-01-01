@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <rect fill="currentColor" x="1" y="1" width="22" height="22" rx="5"/>
+  <g transform="translate(2.4 2.4) scale(.8)">
+  <path class="cut" fill="currentColor" d="M15.984 12.984L12.984 12.984L12.984 3L11.016 3L11.016 12.984L8.016 12.984L12 17.016L15.984 12.984ZM3.984 18.984L3.984 21L20.016 21L20.016 18.984L3.984 18.984Z"/></g>
+</svg>

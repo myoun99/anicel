@@ -28,6 +28,7 @@ import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
 import '../widgets/app_icon_button.dart';
+import '../widgets/icon_while_on.dart';
 import '../widgets/panel_flyout.dart' show PanelFlyoutEntry;
 import 'brush_canvas_panel.dart';
 import 'brush_tool_state.dart';
@@ -524,7 +525,9 @@ Widget sheetBrushSwitch({
 }) => AppIconButton(
   keyValue: '$keyPrefix-brush-toggle-button',
   tooltip: AppText.strings.sheetBrushAllow,
-  icon: const HeldToolGlyph(Icon(Icons.brush)),
+  icon: HeldToolGlyph(
+    Icon(iconWhileOn(Icons.brush_outlined, on: allowed)),
+  ),
   isSelected: allowed,
   size: AppIconButtonSize.strip,
   onPressed: onChanged == null ? null : () => onChanged(!allowed),

@@ -25,8 +25,8 @@ import 'svg_drawing.dart';
 /// simple-icons-that-fill-when-on: 「시안은 나로 하자. 채움이랑 심플한게
 /// 맘에드네. 심플이즈베스트야」 · 「우리 앱 버튼 컨셉은 심플+채움」). What an
 /// icon is while what it stands for is on is a glyph of its own
-/// ([drawnWhileOn]), and the one place that picks between the two is written
-/// with their names (`DrawnIcons.of`).
+/// ([drawnWhileOn]), named so beside it, and the app picks between the two in
+/// one place (`iconWhileOn`).
 void main() {
   final icons = iconsDrawn();
   final on = drawnWhileOn();
@@ -41,8 +41,8 @@ void main() {
     names.write(_declared(name, layers, _firstCode + glyphs.length));
     glyphs.addAll([for (final layer in layers) layer.shape.outlines()]);
   }
-  names.write('\n  static final Map<IconData, IconData> _whileOn = {\n');
-  for (final name in on.keys.toList()..sort()) {
+  names.write(_whileOn);
+  for (final name in on.keys.where(icons.containsKey).toList()..sort()) {
     names.write('    ${_camel(name)}: ${_lit(name)},\n');
   }
   names.write('  };\n}\n');
@@ -74,8 +74,8 @@ Map<String, List<SvgDrawing>> iconsDrawn() => {
     if (!_frames.contains(name)) name: [_drawn(name)],
 };
 
-/// What an icon is while what it stands for is on, by its name — an icon with
-/// none here says it by its colour alone. A panel's is its frame filled, and
+/// What an icon is while what it stands for is on, by its name — Material's
+/// too, where the font there has no filled one. A panel's is its frame filled, and
 /// its picture taken out of it: the picture itself, or where that has to
 /// change for it, the one in `drawings/panel/on`.
 Map<String, Shape> drawnWhileOn() {
@@ -174,13 +174,6 @@ import 'package:flutter/widgets.dart' show IconData;
 /// One whose parts take less than all of the ink is a list of them, the
 /// faintest first (`LayeredGlyph`).
 abstract final class DrawnIcons {
-  /// [icon] as it is drawn while what it stands for is [on], or is not. ★THE
-  /// ONE PLACE that picks: whoever shows an icon that is on asks here, and
-  /// one drawn the same either way comes back as it is, its colour alone to
-  /// say it.
-  static IconData of(IconData icon, {required bool on}) =>
-      on ? _whileOn[icon] ?? icon : icon;
-
   static const String _family = '$_family';
 ''';
 
@@ -191,6 +184,13 @@ String _camel(String name) {
     for (final word in words.skip(1)) word[0].toUpperCase() + word.substring(1),
   ].join();
 }
+
+const String _whileOn = '''
+
+  /// What each of these is while what it stands for is on. ⛔Asked through
+  /// `iconWhileOn`, which knows the other icons' too.
+  static final Map<IconData, IconData> whileOn = {
+''';
 
 /// What the icon of [name] goes by while it is on.
 String _lit(String name) => '${_camel(name)}On';

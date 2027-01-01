@@ -55,7 +55,7 @@ class LaneGraphToggle extends StatelessWidget {
         RailSwipeColumn.graph,
       ),
       LaneGraphToggleKind.pin => (
-        Icons.push_pin,
+        Icons.push_pin_outlined,
         layerLanePinSlotWidth,
         on ? strings.railLanePinOn : strings.railLanePin,
         RailSwipeColumn.lanePin,

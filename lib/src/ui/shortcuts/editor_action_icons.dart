@@ -11,6 +11,7 @@ import '../timeline/inbetween_mark_icon.dart';
 import '../timeline/layer_kind_icon.dart';
 import '../widgets/drawn_icons.dart';
 import '../widgets/flip_glyph.dart';
+import '../widgets/layered_glyph.dart';
 import 'editor_action_registry.dart';
 
 /// THE ICON EACH ACTION WEARS, by its id — ONE place: the action's own
@@ -75,6 +76,7 @@ final Map<String, Widget> _drawn = {
   EditorActionIds.transformFlipVertical: flipGlyph(horizontal: false),
   EditorActionIds.canvasFlipHorizontal: flipGlyph(horizontal: true),
   EditorActionIds.canvasFlipVertical: flipGlyph(horizontal: false),
+  EditorActionIds.frameSelectRowSpan: const LayeredGlyph(DrawnIcons.rowSpan),
 };
 
 /// The icon a shape tile wears — under every tool that speaks the shape
@@ -167,7 +169,7 @@ final Map<String, IconData> _icons = {
   for (final verb in CanvasTool.values)
     for (final shape in canvasToolShapes(verb))
       shapeTileActionId(verb, shape): canvasShapeIcon(shape),
-  EditorActionIds.toolTransformNormal: Icons.crop_free,
+  EditorActionIds.toolTransformNormal: DrawnIcons.transformNormal,
   EditorActionIds.toolTransformFree: Icons.transform,
   EditorActionIds.toolTransformMesh: Icons.grid_4x4,
   EditorActionIds.toolCutWhole: DrawnIcons.cutOutWhole,
@@ -199,8 +201,8 @@ final Map<String, IconData> _icons = {
   EditorActionIds.frameToggleMarkTwo: inbetweenMarkIcon(InbetweenMark.two),
   EditorActionIds.frameMarkEvery: markEveryIcon,
   EditorActionIds.frameBlockMarker: Icons.bookmark,
-  EditorActionIds.timelinePushBlocks: Icons.keyboard_tab,
-  EditorActionIds.timelinePullBlocks: Icons.keyboard_backspace,
+  EditorActionIds.timelinePushBlocks: DrawnIcons.pushBlocks,
+  EditorActionIds.timelinePullBlocks: DrawnIcons.pullBlocks,
   EditorActionIds.frameAutoCreate: DrawnIcons.autoFrame,
   // The timeline bar (timeline_view_cluster.dart · press_menu.dart ·
   // timeline_panel.dart).
@@ -224,11 +226,10 @@ final Map<String, IconData> _icons = {
   EditorActionIds.layerDetach: Icons.link_off,
   for (final kind in addLayerKinds)
     addLayerKindActionId(kind): layerKindIcon(kind),
-  EditorActionIds.layerAttachFreeAbove: Icons.subdirectory_arrow_right,
-  EditorActionIds.layerAttachFreeBelow: Icons.subdirectory_arrow_right,
-  EditorActionIds.layerAttachSyncedAbove: Icons.subdirectory_arrow_right,
-  EditorActionIds.layerAttachSyncedBelow: Icons.subdirectory_arrow_right,
-  EditorActionIds.frameSelectRowSpan: Icons.select_all,
+  EditorActionIds.layerAttachFreeAbove: DrawnIcons.attachFreeAbove,
+  EditorActionIds.layerAttachFreeBelow: DrawnIcons.attachFreeBelow,
+  EditorActionIds.layerAttachSyncedAbove: DrawnIcons.attachSyncedAbove,
+  EditorActionIds.layerAttachSyncedBelow: DrawnIcons.attachSyncedBelow,
   EditorActionIds.frameStripLeadingZeros: Icons.exposure_zero,
   for (final preset in AppFxPreset.values)
     appFxPresetActionId(preset): _effect,
@@ -269,9 +270,9 @@ final Map<String, IconData> _icons = {
   EditorActionIds.sendFeedback: Icons.feedback_outlined,
   EditorActionIds.debugWindow: Icons.query_stats_outlined,
   // Panels (editor_top_strip.dart).
-  EditorActionIds.toolRailOnRight: Icons.flip,
-  EditorActionIds.regionOnTop: Icons.vertical_align_top,
-  EditorActionIds.brushBar: DrawnIcons.toolSettings,
+  EditorActionIds.toolRailOnRight: DrawnIcons.toolRailRight,
+  EditorActionIds.regionOnTop: DrawnIcons.regionOnTop,
+  EditorActionIds.brushBar: DrawnIcons.brushBar,
   EditorActionIds.railToolsOnly: DrawnIcons.tools,
   EditorActionIds.fullScreen: Icons.fullscreen,
   EditorActionIds.resetLayout: Icons.restart_alt,

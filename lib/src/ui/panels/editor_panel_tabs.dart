@@ -7,6 +7,7 @@ import '../layout/device_grid.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dock_edge_splitter.dart' show DockSplitterEdges;
 import '../widgets/drawn_icons.dart';
+import '../widgets/icon_while_on.dart';
 import '../widgets/lifting_button.dart';
 import '../widgets/kept_tail_row.dart';
 import '../widgets/live_sheet.dart';
@@ -1038,7 +1039,7 @@ class _PanelTabButton extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            DrawnIcons.of(icon, on: selected),
+            iconWhileOn(icon, on: selected),
             size: 16,
             color: foreground,
           ),
@@ -1167,7 +1168,7 @@ class _TabOverflowButton extends StatelessWidget {
                   ),
                 )
               : Icon(
-                  DrawnIcons.of(_activeHidden!.icon, on: true),
+                  iconWhileOn(_activeHidden!.icon, on: true),
                   size: 16,
                   color: colorScheme.primary,
                 ),

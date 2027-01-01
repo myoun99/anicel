@@ -25,6 +25,7 @@ import 'timeline_row_filter.dart';
 import '../text/app_strings.dart';
 import '../text/vertical_writing_text.dart';
 import '../widgets/drawn_icons.dart';
+import '../widgets/icon_while_on.dart';
 
 /// A button the legend's heading slot is
 /// ([TimelineLayerControlsHeader.heading]):
@@ -579,7 +580,7 @@ class TimelineLayerControlsHeader extends KeptPiece {
     required Color restColor,
     bool engaged = false,
   }) => Icon(
-    DrawnIcons.of(icon, on: engaged),
+    iconWhileOn(icon, on: engaged),
     size: 13,
     color: engaged ? AppColors.accent : restColor,
   );
