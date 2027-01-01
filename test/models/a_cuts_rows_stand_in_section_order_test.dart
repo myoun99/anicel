@@ -141,19 +141,26 @@ void main() {
     ]);
 
     const organizer = LayerId('G');
+    final folder = Layer(
+      id: organizer,
+      name: 'G',
+      kind: LayerKind.folder,
+      frames: const [],
+      timeline: const {},
+    );
+    expect(
+      standing([riding(direction.id, inside: organizer), folder, direction]),
+      ['A', 'B', 'rider', 'G', direction.name, camera.name],
+    );
+
+    // The base stands where its folder does, and so does what rides it.
     expect(
       standing([
-        riding(direction.id, inside: organizer),
-        Layer(
-          id: organizer,
-          name: 'G',
-          kind: LayerKind.folder,
-          frames: const [],
-          timeline: const {},
-        ),
-        direction,
+        riding(direction.id),
+        direction.copyWith(folderId: organizer),
+        folder,
       ]),
-      ['A', 'B', 'rider', 'G', direction.name, camera.name],
+      ['A', 'rider', direction.name, 'G', 'B', camera.name],
     );
 
     expect(
