@@ -20,8 +20,10 @@ import 'text_cel_render.dart';
 /// look.
 ///
 /// Set as the text tool sets letters ([layoutTextCel] — the app's own faces,
-/// at the tool's size and in [CelNumberLetters.color]), the middle of their
-/// box on [CelNumberLetters.center] of the row's paper and scaled about it.
+/// at the tool's size and in [CelNumberLetters.color]), the middle of the
+/// number's box on [CelNumberLetters.center] of the row's paper and scaled
+/// about it — the last number's word hangs under it, so a row's numbers
+/// stand in one place from its first cel to its last.
 ///
 /// 🚨★★★CANVAS PIXELS, LAID AS THE ROW'S PICTURE IS (card
 /// cel-number-letters-drawn-as-vectors, 유저 2026-11-07 「지금까지가 셀번호가
@@ -52,13 +54,16 @@ import 'text_cel_render.dart';
   );
 }
 
-/// What [letters] say: their text, and after it the sheet's hold word in
-/// their notation ([CelNumberLetters.holdIn], F-735) — the word the sheet
-/// prints there ([timesheetWordsIn]).
-String celNumberSays(CelNumberLetters letters) => switch (letters.holdIn) {
-  final notation? => '${letters.text}${timesheetWordsIn(notation).hold}',
-  null => letters.text,
-};
+/// The word on the line under [letters]' number ([CelNumberLetters.under],
+/// F-781): the sheet's hold word in its notation, the one the sheet prints
+/// ([timesheetWordsIn]), or [celNumberEndWord] — null under a number that is
+/// not its row's last.
+String? celNumberWordUnder(CelNumberLetters letters) =>
+    switch (letters.under) {
+      (holdIn: final notation?) => timesheetWordsIn(notation).hold,
+      (holdIn: null) => celNumberEndWord,
+      null => null,
+    };
 
 /// The rect of the row's paper [letters] may paint, on whole pixels — the
 /// plate they are drawn from, and what a buffer that holds them must cover.
@@ -81,26 +86,56 @@ ui.Rect _onThePaper(
   return MatrixUtils.transformRect(_standOf(letters, laid), rectOf(laid));
 }
 
-/// The layout of what [letters] say, whole ([_layoutOf]).
+/// The layout of [letters]' number, whole ([_layoutOf]).
 @visibleForTesting
 TextCelLayout celNumberLayoutOf(CelNumberLetters letters) =>
-    _layoutOf(celNumberSays(letters), letters.color);
+    _layoutOf(letters.text, letters.color);
 
 /// [letters] laid with their anchor at the origin: the shapes they cover,
-/// their ink's box and where they may paint.
+/// their ink's box, where they may paint, and the point that stands on
+/// their [CelNumberLetters.center] — the middle of the number's own box.
 typedef _Laid = ({
   List<CanvasLetterShapes> shapes,
   ui.Rect inkBounds,
   ui.Rect paintBounds,
+  ui.Offset middle,
 });
 
-/// [letters] laid ([_Laid]): what they say as one layout ([_layoutOf]) —
-/// or, where their drawing's number wears its head ring (I-185, F-735),
-/// the words before it, the number and the words after it each laid so,
-/// one after the other, the ring under the number and room made for it as
-/// a word in its ring takes on the timeline ([headRingBoxScaledTo]).
+/// [letters] laid ([_Laid]): their number's line ([_lineOf]), and the word
+/// under it ([celNumberWordUnder]) as a line of its own, middle under
+/// middle.
+///
+/// 🗣️F-781 (유저 2027-01-01): 「end나 토메 이런건 개행해서 붙이도록. 지금
+/// B14end 이런식으로 같은줄에서 표시됨」.
 _Laid _laidOf(CelNumberLetters letters) {
-  final says = celNumberSays(letters);
+  final line = _lineOf(letters);
+  final says = celNumberWordUnder(letters);
+  if (says == null) {
+    return line;
+  }
+  final word = _layoutOf(says, letters.color);
+  final by = ui.Offset(
+    line.middle.dx - word.inkBounds.center.dx,
+    line.inkBounds.bottom - word.inkBounds.top,
+  );
+  return (
+    shapes: [
+      ...line.shapes,
+      for (final layer in word.shapes) _shifted(layer, by),
+    ],
+    inkBounds: line.inkBounds.expandToInclude(word.inkBounds.shift(by)),
+    paintBounds: line.paintBounds.expandToInclude(word.paintBounds.shift(by)),
+    middle: line.middle,
+  );
+}
+
+/// [letters]' number laid ([_Laid]): their text as one layout ([_layoutOf])
+/// — or, where the drawing's number wears its head ring (I-185, F-735), the
+/// words before it, the number and the words after it each laid so, one
+/// after the other, the ring under the number and room made for it as a
+/// word in its ring takes on the timeline ([headRingBoxScaledTo]).
+_Laid _lineOf(CelNumberLetters letters) {
+  final says = letters.text;
   final ring = letters.ring;
   if (ring == null) {
     final whole = _layoutOf(says, letters.color);
@@ -108,6 +143,7 @@ _Laid _laidOf(CelNumberLetters letters) {
       shapes: whole.shapes,
       inkBounds: whole.inkBounds,
       paintBounds: whole.paintBounds,
+      middle: whole.inkBounds.center,
     );
   }
   final number = _layoutOf(says.substring(ring.start, ring.end), letters.color);
@@ -140,7 +176,7 @@ _Laid _laidOf(CelNumberLetters letters) {
   }
   final layers = [
     for (final (piece, dx) in pieces)
-      [for (final layer in piece.shapes) _shifted(layer, dx)],
+      [for (final layer in piece.shapes) _shifted(layer, ui.Offset(dx, 0))],
   ];
   return (
     shapes: [
@@ -166,11 +202,12 @@ _Laid _laidOf(CelNumberLetters letters) {
     ],
     inkBounds: inkBounds,
     paintBounds: paintBounds,
+    middle: inkBounds.center,
   );
 }
 
-/// [layer] moved [dx] along its line.
-CanvasLetterShapes _shifted(CanvasLetterShapes layer, double dx) => (
+/// [layer] moved [by].
+CanvasLetterShapes _shifted(CanvasLetterShapes layer, ui.Offset by) => (
   argb: layer.argb,
   hard: layer.hard,
   outline: layer.outline,
@@ -183,14 +220,14 @@ CanvasLetterShapes _shifted(CanvasLetterShapes layer, double dx) => (
             size: size,
             clusters: [
               for (final (:text, :left, :baseline) in clusters)
-                (text: text, left: left + dx, baseline: baseline),
+                (text: text, left: left + by.dx, baseline: baseline + by.dy),
             ],
           ),
         CanvasLetterRect(:final rect) =>
-          CanvasLetterRect(rect.shift(ui.Offset(dx, 0))),
+          CanvasLetterRect(rect.shift(by)),
         CanvasLetterContours(:final contours) => CanvasLetterContours([
           for (final contour in contours)
-            [for (final corner in contour) corner + ui.Offset(dx, 0)],
+            [for (final corner in contour) corner + by],
         ]),
       },
   ],
@@ -212,10 +249,10 @@ TextCelLayout _layoutOf(String text, int color) => textCelLaidOut(
   canvas: const CanvasSize(width: 0, height: 0),
 );
 
-/// Where [laid] stands on the row's paper: its box's middle moved onto
+/// Where [laid] stands on the row's paper: its [_Laid.middle] moved onto
 /// [CelNumberLetters.center], scaled about it.
 Matrix4 _standOf(CelNumberLetters letters, _Laid laid) {
-  final middle = laid.inkBounds.center;
+  final middle = laid.middle;
   return Matrix4.translationValues(letters.center.x, letters.center.y, 0)
     ..scaleByDouble(letters.scale.x, letters.scale.y, 1, 1)
     ..translateByDouble(-middle.dx, -middle.dy, 0, 1);

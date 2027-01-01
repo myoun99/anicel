@@ -140,6 +140,6 @@ CelNumberLetters celNumberLettersOf(
     center: stand.center,
     scale: stand.scale,
     ring: writing.ring,
-    holdIn: writing.holdIn,
+    under: writing.under,
   );
 }

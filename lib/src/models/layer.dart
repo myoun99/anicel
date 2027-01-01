@@ -75,6 +75,7 @@ class Layer {
     this.attachedPlacement = AttachedPlacement.above,
     this.attachedMode = AttachedMode.synced,
     Map<FrameId, FrameId> baseFrameLinks = const {},
+    Set<FrameId> celsShownBeside = const {},
     this.folderId,
     this.conteKey,
     UnreadJson? unread,
@@ -103,6 +104,7 @@ class Layer {
        effects = frozenList(effectsInTheirOrder(effects)),
        expandedLaneGroups = frozenSet(expandedLaneGroups),
        baseFrameLinks = frozenMap(baseFrameLinks),
+       celsShownBeside = frozenSet(celsShownBeside),
        unreadEntries = unreadEntries.isEmpty
            ? const []
            : frozenList(
@@ -340,6 +342,14 @@ class Layer {
   /// come back with the cel (audio-clip semantics).
   final Map<FrameId, FrameId> baseFrameLinks;
 
+  /// The cels of its bank the rows linked with it show — its 겸용 cuts' and
+  /// any other of its group — empty for a row linked with none: what a row
+  /// alone cannot say of the pictures it shares (F-781).
+  ///
+  /// ⛔Given by the gate every write passes (`projectWithCelsShownBeside`),
+  /// never written by a hand nor to a file: it is read off those rows.
+  final Set<FrameId> celsShownBeside;
+
   /// The cel with [id], or null.
   ///
   /// 🚨ONE lookup. Twelve call sites used to spell this loop themselves
@@ -405,6 +415,7 @@ class Layer {
     AttachedPlacement? attachedPlacement,
     AttachedMode? attachedMode,
     Map<FrameId, FrameId>? baseFrameLinks,
+    Set<FrameId>? celsShownBeside,
     Object? folderId = copyWithSentinel,
     Object? mediaReference = copyWithSentinel,
     Object? seNameTag = copyWithSentinel,
@@ -453,6 +464,7 @@ class Layer {
       attachedPlacement: attachedPlacement ?? this.attachedPlacement,
       attachedMode: attachedMode ?? this.attachedMode,
       baseFrameLinks: baseFrameLinks ?? this.baseFrameLinks,
+      celsShownBeside: celsShownBeside ?? this.celsShownBeside,
       // Sentinel: moving a layer OUT of its folder (null) must be
       // expressible.
       folderId: identical(folderId, copyWithSentinel)
@@ -777,11 +789,13 @@ class Layer {
       other is Layer &&
           sameBesideTimeline(other) &&
           mapEquals(other.timeline, timeline) &&
+          setEquals(other.celsShownBeside, celsShownBeside) &&
           foldsLike(other);
 
-  /// Whether [other] is this layer in every field but its [timeline] and
-  /// its folds ([foldsLike]) — the ONE list of those fields, and [==]'s
-  /// own.
+  /// Whether [other] is this layer in every field but its [timeline], what
+  /// its bank's other rows show ([celsShownBeside] — none of the row's cells
+  /// reads it) and its folds ([foldsLike]) — the ONE list of those fields,
+  /// and [==]'s own.
   ///
   /// 🚨F-244: the timeline's tiles keep what an edit left alone across the
   /// new instance the edit made (`firstCellThatMayDiffer`), and this is
@@ -887,7 +901,13 @@ class Layer {
       ),
     ),
     // Folded with folderId: Object.hash caps at 20 positional args.
-    Object.hash(folderId, conteKey, unread, Object.hashAll(unreadEntries)),
+    Object.hash(
+      folderId,
+      conteKey,
+      unread,
+      Object.hashAll(unreadEntries),
+      Object.hashAllUnordered(celsShownBeside),
+    ),
   );
 
   @override
@@ -1186,10 +1206,9 @@ bool laneHoldsOnePictureAtMost(Layer layer) {
 /// that cel on. A cel held of its own length, with no hold after it, is
 /// written as a cel and its held rows.
 ///
-/// 🚨ONE LAW for the sheet, which prints its hold word there, and a cel
-/// number, which writes that word after the cel (F-735, 유저 2026-12-20:
-/// 「타임시트에서 … 토메 라고 표기하는데, 그거랑 기준이 부합한다면. 법이나
-/// 규칙 통일할수있으면 통일」).
+/// ⛔The sheet's alone. ↩️A cel number wrote the sheet's hold word by this
+/// too (F-735); it writes it of a bank's one cel now, wherever the cel
+/// stands (F-781, `celNumberWriting`).
 bool laneIsWrittenHeld(Iterable<MapEntry<int, TimelineExposure>> entries) {
   var authoredBlockCount = 0;
   var heldOn = false;
@@ -1209,13 +1228,6 @@ bool laneIsWrittenHeld(Iterable<MapEntry<int, TimelineExposure>> entries) {
       entries.isNotEmpty &&
       entries.first.key == 0;
 }
-
-/// The cel [layer]'s lane shows last for the first time — the last of its
-/// sheets, the drawings in the order they first come in (a cut's cels are
-/// numbered so: 「A25end」) —, or null where it shows none. A block that
-/// shows a cel again, by hand or as a repeat, brings no new one.
-FrameId? lastCelShownFirstIn(Layer layer) =>
-    celsFirstShownIn(layer).lastOrNull?.cel;
 
 /// A cel a lane shows, and the frame its lane first shows it at.
 typedef CelFirstShown = ({FrameId cel, int at});

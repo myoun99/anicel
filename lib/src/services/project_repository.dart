@@ -7,6 +7,7 @@ import '../models/attached_layer_resolve.dart'
         cutWithoutAttachedMirrors;
 import '../models/audio_clip.dart';
 import '../models/cel_layers.dart';
+import '../models/cels_of_a_bank.dart' show projectWithCelsShownBeside;
 import '../models/se_name_tag.dart';
 import '../models/camera_instruction.dart';
 import '../models/canvas_size.dart';
@@ -177,6 +178,7 @@ class ProjectRepository {
               cut.id: last,
       },
       laidAgainst: _conteStart == null ? const {} : null,
+      standing: _currentProject,
     );
     _settled = pass.settled;
     _stand(pass.project);
@@ -235,6 +237,7 @@ class ProjectRepository {
           written,
           memo: _settled,
           laidAgainst: against,
+          standing: _currentProject,
           before: before,
         );
         _settled = pass.settled;
@@ -482,6 +485,9 @@ class ProjectRepository {
   ///    row that goes by one holds the rows it follows as this write leaves
   ///    them, of the cut's rows and of the track's own. After all that
   ///    writes a key.
+  /// Last, of every row of them: WHAT ITS BANK'S OTHER ROWS SHOW
+  /// ([projectWithCelsShownBeside], F-781), read off the blocks as the rest
+  /// left them.
   /// Identity-preserving on no-ops, so an already-normal project passes
   /// through untouched.
   Project _normalized(Project project, {Project? before}) {
@@ -490,6 +496,7 @@ class ProjectRepository {
       memo: _settled,
       // Inside [asOneConteWrite] the structure waits for the last write.
       laidAgainst: _conteStart == null ? _settled : null,
+      standing: _currentProject,
       before: before,
     );
     _settled = pass.settled;
@@ -509,6 +516,7 @@ class ProjectRepository {
     draft,
     memo: _settled,
     laidAgainst: _conteStart ?? _settled,
+    standing: _currentProject,
   ).project;
 
   /// The tracks' contes laid against [laidAgainst] — not at all when it is
@@ -519,10 +527,13 @@ class ProjectRepository {
   /// A write's own [before] is the project it was made on: its contes are
   /// laid through the 동기컷 ([projectWithItsSyncedContesLaid]). A project
   /// put in place whole has none, and its open timeline alone is laid.
+  /// [standing]: the project that stands here until this one does, whose
+  /// rows are told what their banks show.
   static ({Project project, Map<CutId, _Settled> settled}) _settle(
     Project written, {
     required Map<CutId, _Settled> memo,
     required Map<CutId, _Settled>? laidAgainst,
+    required Project? standing,
     Project? before,
   }) {
     final project = projectWithItsLinksStanding(
@@ -569,12 +580,25 @@ class ProjectRepository {
         framesPerSecond: framesPerSecond,
       );
     });
-    return (
-      project: identical(tracks, project.tracks)
+    final told = projectWithCelsShownBeside(
+      identical(tracks, project.tracks)
           ? project
           : project.copyWith(tracks: tracks),
-      settled: settled,
+      told: standing,
     );
+    for (final track in told.tracks) {
+      for (final cut in track.cuts) {
+        final (cut: _, :handles, :conteRowId, framesPerSecond: fps) =
+            settled[cut.id]!;
+        settled[cut.id] = (
+          cut: cut,
+          handles: handles,
+          conteRowId: conteRowId,
+          framesPerSecond: fps,
+        );
+      }
+    }
+    return (project: told, settled: settled);
   }
 
   /// [project] with each track's conte laid ([projectWithItsContesLaid]),
