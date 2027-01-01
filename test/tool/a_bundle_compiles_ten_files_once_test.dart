@@ -262,7 +262,9 @@ void main() {
           ).allMatches(body))
             set[1],
         ],
-        ['_documents'],
+        // The second is the run's own too: what hears a test fail, laid over
+        // the framework's once, its one word put back at every tearDown.
+        ['_documents', 'reportTestException'],
         reason: 'a value testExecutable sets is set once an entry — in a '
             'bundle, the second file starts from what the first left. It '
             "belongs in startATestFile; the run's own temp and the Documents "
