@@ -608,8 +608,8 @@ void main() {
       (
         'picked in the layer panel',
         [
-          CelNodeRowAddress((row: a, cel: cel(a, 0), at: const [0])),
-          CelNodeRowAddress((row: a, cel: cel(a, 0), at: const [1])),
+          for (final at in [0, 1])
+            CelNodeRowAddress((row: a, cel: cel(a, 0), at: [at])),
         ],
       ),
       ('a range took with their cel', null),
@@ -809,6 +809,46 @@ void main() {
           cel(row, 0).spelling: lefts[w],
           cel(row, 1).spelling: 25,
         },
+      });
+    });
+
+    testWidgets('🚨a row a range took with no cel in it keeps its seat: the '
+        'rows round it go where they stood, and it takes nothing', (
+      tester,
+    ) async {
+      final (session, drawn) = await stood(
+        tester,
+        blankFrom: 4,
+        project: rows(blank: b),
+      );
+      final [w, x, y] = drawn.where({a, b, c}.contains).toList();
+      expect(x, b, reason: '⛔premise: the one in the middle');
+      session.selectLayer(w);
+      session.frameRangeSelection.value = TimelineFrameRangeSelection(
+        layerId: w,
+        layerIds: [w, x, y],
+        startIndex: 0,
+        endIndexExclusive: 1,
+      );
+      await board(tester, session, PixelClipboardVerb.copy);
+      expect(
+        session.appClipboard.pixels.clip!.rows[1],
+        isEmpty,
+        reason: '⛔premise',
+      );
+
+      session.frameRangeSelection.value = null;
+      session.selectFrameIndex(1);
+      for (final row in [w, x, y]) {
+        ink(session, row, 1, null);
+      }
+      await tester.pump();
+      final before = inkLefts(session);
+      await board(tester, session, PixelClipboardVerb.pasteAbove);
+      expect(inkLefts(session), {
+        ...before,
+        cel(w, 1).spelling: lefts[w],
+        cel(y, 1).spelling: lefts[y],
       });
     });
 

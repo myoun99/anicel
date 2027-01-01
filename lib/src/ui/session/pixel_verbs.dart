@@ -584,7 +584,8 @@ class PixelVerbs {
   /// [layer]'s cel at the playhead and those after it, one for each of
   /// [cels], each by as many pictures as that says: the one a hand stands on
   /// in it ([_pictureStoodOnIn]) and those under it. The first seat is the
-  /// playhead's, cel or none.
+  /// playhead's, cel or none — and none at all for a clip's row that holds no
+  /// cel, which keeps its seat among the rows alone.
   List<List<BrushFrameKey>> _celsFromThePlayhead(
     Cut cut,
     Layer layer,
@@ -593,7 +594,7 @@ class PixelVerbs {
     final row = _reachableRow(cut, layer);
     final from = _selection.currentFrameIndex;
     final frames = [
-      from,
+      if (cels.isNotEmpty) from,
       if (row != null && cels.length > 1)
         ..._framesABlockIsMetAt(
           row,
