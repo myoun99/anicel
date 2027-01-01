@@ -111,6 +111,18 @@ final class RowsBeingLinked {
         _familyOf(cutId, layerId).map(_rowOf),
       );
 
+  /// Has [row] and every row linked with it by now ([linked]) name the cels
+  /// any of them does ([rowNamingItsFamilysCels]).
+  void holdOneBank(LayerLinkMember row) {
+    final members = linked
+        .groupOf(cutId: row.cutId, layerId: row.layerId)!
+        .members;
+    final family = [for (final member in members) _rowOf(member)];
+    for (final member in members) {
+      _rewrite(member, (row) => rowNamingItsFamilysCels(row, family));
+    }
+  }
+
   /// Links [joiner], and every row it is linked with, to [origin]: the two
   /// are one row ([LinksInTheMaking.join]).
   void link({
