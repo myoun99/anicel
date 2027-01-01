@@ -1,4 +1,5 @@
-// The card a session that waits on nothing but tests is shown — what the
+// The card a session that waits on nothing but tests, or on nothing, is
+// shown — what the
 // board's server answers the hook `tool/session_hooks/next_card.sh` with.
 //
 // 🗣️유저 2027-01-01, sessions-pull-their-own-next-work-Q2 「훅 넣자」: 「돌고
@@ -23,7 +24,7 @@ const kShownNoCard = <String>{'관제'};
 /// What is put in front of [owner]'s session — the card's id on the first
 /// line, and the words after it — or empty when there is nothing to show.
 /// [shown] are the cards this session was shown before: each is shown once,
-/// whatever became of it.
+/// whatever became of it. [atRest] is a session nothing runs for.
 ///
 /// A card is [owner]'s to move on when it is not ended and either the user
 /// spoke last on it, or it stands in 할 일 or 진행 중 with no question open
@@ -35,6 +36,7 @@ String nextCardText(
   Iterable<BoardCard> cards,
   String owner, {
   Set<String> shown = const {},
+  bool atRest = false,
 }) {
   final name = owner.trim();
   if (name.isEmpty || kShownNoCard.contains(name)) return '';
@@ -64,6 +66,7 @@ String nextCardText(
       fresh.first,
       name,
       spoken: identical(group, spoken),
+      atRest: atRest,
       making: full && identical(group, making) ? making.length : null,
     );
   }
@@ -77,10 +80,14 @@ String _told(
   BoardCard card,
   String owner, {
   required bool spoken,
+  required bool atRest,
   required int? making,
 }) => [
   card.id,
-  '🧭 돌고 있는 것이 시험뿐입니다. 기다리는 동안 할 「$owner」 의 카드 하나:',
+  atRest
+      ? '🧭 돌고 있는 일이 없습니다. 이어서 할 「$owner」 의 카드 하나:'
+      : '🧭 돌고 있는 것이 시험뿐입니다. 기다리는 동안 할 「$owner」 의 '
+            '카드 하나:',
   '  「${card.title}」',
   '  ${card.id} · '
       '${spoken ? '유저가 마지막에 말함' : kStatusName[statusOf(card)]}',

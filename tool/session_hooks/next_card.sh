@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stop hook: a session that would end its turn with nothing but tests to wait
-# for is shown ONE card of its own first.
+# for, or nothing at all, is shown ONE card of its own first.
 #
 #   bash next_card.sh <board folder> <board address>
 #
@@ -18,12 +18,17 @@
 #  · Claude Code ends a turn its hooks carried on eight times in a row.
 # `.no-next-card` in the board folder turns it off on this machine.
 #
-# WAITING is read from `background_tasks`, the work in flight as Claude Code
-# hands it to a Stop hook: a shell of the session's runs, other than one
-# that stands all day (its command says watch or serve), and no helper of
-# the session's own (a subagent, a workflow) is at work — what that brings
-# back is the session's next work. A session with nothing in flight has
-# ended its turn because it is done, or waits for a person.
+# WHAT IT WAITS FOR is read from `background_tasks`, the work in flight as
+# Claude Code hands it to a Stop hook. Left alone while a helper of the
+# session's own (a subagent, a workflow) is at work: what that brings back
+# is the session's next work. A shell that runs is waited for, other than one
+# that stands all day (its command says watch or serve); with none the
+# session is at rest, and the words say so (`rest`).
+# ↩️One with nothing in flight was left alone till that night (관제, for 유저's
+# 「기존의 감시같은 쓸데없는거들 다 안하도록. 도구로 대체되니까」): it had ended
+# because it was done, the hook took it — and twenty-eight ends passed by so
+# in an evening, two of the sessions standing 26 and 41 minutes with cards
+# of their own to do.
 # ↩️A command had to name a test tool till later that day (관제): half of
 # the runs stood behind a script the session had written itself.
 #
@@ -84,16 +89,13 @@ tasks="${tasks%%\"session_crons\"*}"
 tasks="${tasks%%\"last_assistant_message\"*}"
 [[ "$tasks" =~ \"type\"[[:space:]]*:[[:space:]]*\"(subagent|workflow|teammate) ]] && quiet "도움꾼이 일하는 중"
 # A task at a time: from one type's name to the next.
-shells=0 waits=0 rest="$tasks"
-while [[ "$rest" == *'"type"'* ]]; do
-  rest="${rest#*\"type\"}"
-  one="${rest%%\"type\"*}"
+at_rest=1 left="$tasks"
+while [[ "$left" == *'"type"'* ]]; do
+  left="${left#*\"type\"}"
+  one="${left%%\"type\"*}"
   [[ "$one" =~ ^[[:space:]]*:[[:space:]]*\"shell\" ]] || continue
-  shells=$((shells + 1))
-  [[ "$one" =~ ([Ww]atch|[Ss]erve) ]] || waits=$((waits + 1))
+  [[ "$one" =~ ([Ww]atch|[Ss]erve) ]] || at_rest=
 done
-[ "$shells" -gt 0 ] || quiet "도는 셸이 없음"
-[ "$waits" -gt 0 ] || quiet "늘 도는 것뿐 ($shells)"
 
 [ -n "$name" ] || quiet "등록하지 않은 세션"
 
@@ -110,7 +112,8 @@ fi
 # Asked once more where no answer came: the board answers in a moment, save
 # on a machine so full that five seconds are not enough — and a session then
 # rested for eleven minutes beside a card (관제 2027-01-01, 18:49).
-next_card() { ask_board "$MEM" GET "${BOARD%/}/next-card" "to=$name" "shown=$ids"; }
+next_card() { ask_board "$MEM" GET "${BOARD%/}/next-card" "to=$name" "shown=$ids" \
+  "rest=$at_rest"; }
 text=$(next_card) || text=$(next_card) || quiet "보드가 안 닿음"
 card="${text%%$'\n'*}"
 [ -n "$card" ] && [ "$card" != "$text" ] || quiet "보일 카드가 없음"

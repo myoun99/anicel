@@ -75,19 +75,25 @@ done
 fresh
 chk "칸 사이가 떨어져 있어도 읽는다"                      "$(hook s "${RUN//\":\"/\": \"}" | grep -c '"block"')" 1
 
+# --- and where nothing is waited for -----------------------------------------
+rested() { grep -c '^data-urlencode = "rest=1"$' "$STUB/stdin"; }
+fresh
+chk "🚨도는 일이 없으면 보이고, 쉰다고 대고 묻는다"        "$(hook s "" | grep -c '"block"') $(rested)" "1 1"
+chk "그때도 15분 안에는 다시 묻지 않는다"                 "$(hook s "")$(calls)" 1
+fresh
+chk "늘 도는 것뿐이어도 그렇다"                           "$(hook s "$(shell 'node serve_site.mjs'),$(shell 'bash user_item_watch.sh')" | grep -c '"block"') $(rested)" "1 1"
+fresh
+chk "시험을 기다리면 쉰다고 대지 않는다"                  "$(hook s "$RUN" | grep -c '"block"') $(rested)" "1 0"
+fresh
+chk "🚨시험이 제 끝말에만 있으면 쉬는 것이다"             "$(hook s "" false 'affected_tests 를 걸었습니다 \"background_tasks\":[flutter test]' | grep -c '"block"') $(rested)" "1 1"
+fresh
+chk "🚨끝말이 도는 일의 뒤에 와도 끝말이다"               "$(printf '{"session_id":"s","stop_hook_active":false,"background_tasks":[],"last_assistant_message":"flutter test 를 봤습니다"}' | PATH="$STUB/bin:$PATH" bash "$HOOK" "$MEM" "http://board.test:4321" | grep -c '"block"') $(rested)" "1 1"
+
 # --- left alone --------------------------------------------------------------
 quiet "🚨훅이 이미 이어 준 턴"                            s "$RUN" true
-quiet "도는 일이 없다"                                    s ""
-chk "🚨까닭을 한 줄 남긴다"                               "$(why)" $'보드/통합\t도는 셸이 없음'
-quiet "늘 도는 것뿐이다"                                  s "$(shell 'node serve_site.mjs'),$(shell 'bash user_item_watch.sh')"
-chk "그 까닭도"                                           "$(why)" $'보드/통합\t늘 도는 것뿐 (2)'
-fresh
 chk "늘 도는 것 곁에 시험이 돌면 보인다"                  "$(hook s "$(shell 'bash user_item_watch.sh'),$RUN" | grep -c '"block"')" 1
 hook s "$RUN" > /dev/null
 chk "15분 안이라 조용했다고 남긴다"                    "$(why)" $'보드/통합\t15분 안에 보였음 (0분 전)'
-quiet "🚨시험은 제 끝말에만 있다"                         s "" false 'affected_tests 를 걸었습니다 \"background_tasks\":[flutter test]'
-fresh
-chk "조용하다: 🚨끝말이 도는 일의 뒤에 와도 끝말이다"     "$(printf '{"session_id":"s","stop_hook_active":false,"background_tasks":[],"last_assistant_message":"flutter test 를 봤습니다"}' | PATH="$STUB/bin:$PATH" bash "$HOOK" "$MEM" "http://board.test:4321")$(calls)" 0
 quiet "보조 에이전트가 함께 돈다"                         s "$RUN,{\"id\":\"a1\",\"type\":\"subagent\",\"status\":\"running\",\"description\":\"x\"}"
 chk "도움꾼이라고 남긴다"                                 "$(why)" $'보드/통합\t도움꾼이 일하는 중'
 quiet "등록하지 않은 세션"                                nobody "$RUN"
@@ -108,7 +114,7 @@ chk "안 닿았다고 남긴다"                                  "$(why)" $'보
 rm -f "$STUB/exit"; : > "$STUB/once"; fresh
 chk "🚨한 번 안 닿으면 한 번 더 묻고 보인다"              "$(hook s "$RUN" | grep -c '셋째')$(calls)" 12
 for i in $(seq 1 2000); do echo "$i"; done > "$MEM/.next-card.log"
-hook s "" > /dev/null
+hook s "$RUN" > /dev/null
 chk "🚨기록은 2,000줄을 넘으면 뒤의 반만 남는다"          "$(wc -l < "$MEM/.next-card.log" | tr -d ' ')" 1001
 rm -f "$STUB/exit"
 printf '오류 한 줄' > "$STUB/answer"; fresh

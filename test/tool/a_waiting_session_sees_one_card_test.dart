@@ -83,6 +83,16 @@ void main() {
     );
   });
 
+  test('a session nothing runs for is told that, and shown the same card', () {
+    final cards = board([card('a', '진행 중')]);
+    final waiting = nextCardText(cards, mine).split('\n');
+    final resting = nextCardText(cards, mine, atRest: true).split('\n');
+    expect(waiting[1], contains('돌고 있는 것이 시험뿐입니다'));
+    expect(resting[1], contains('돌고 있는 일이 없습니다'));
+    expect([resting.first, ...resting.skip(2)],
+        [waiting.first, ...waiting.skip(2)]);
+  });
+
   test('a card the user spoke last on goes first, wherever it stands', () {
     final lines = [
       card('making', '진행 중'),
@@ -190,12 +200,12 @@ void main() {
     addTearDown(() => server.close(force: true));
     unawaited(answerAll(server));
     final before = records.readAsStringSync();
-    Future<String> asked(String shown) async {
+    Future<String> asked(String shown, {String rest = ''}) async {
       final client = HttpClient();
       addTearDown(client.close);
       final request = await client.getUrl(
         Uri.parse('http://127.0.0.1:${server.port}/next-card').replace(
-          queryParameters: {'to': mine, 'shown': shown},
+          queryParameters: {'to': mine, 'shown': shown, 'rest': rest},
         ),
       );
       final answer = await request.close();
@@ -206,6 +216,8 @@ void main() {
     expect((await asked('')).split('\n').first, 'first');
     expect((await asked('zero,first,')).split('\n').first, 'second');
     expect(await asked('first,second'), '');
+    expect(await asked('', rest: '1'), contains('돌고 있는 일이 없습니다'));
+    expect(await asked(''), isNot(contains('돌고 있는 일이 없습니다')));
     expect(records.readAsStringSync(), before);
   });
 }
