@@ -7,7 +7,7 @@ import '../../services/canvas_selection_region.dart';
 import '../../services/layer_pose_matrix.dart' show placedRectBounds;
 import '../../services/selection_clip.dart';
 import '../canvas/content_marks.dart';
-import 'sheet_fill.dart' show SheetDabsLanded;
+import 'sheet_fill.dart' show SheetDabsLaid;
 import 'sheet_marks_seat.dart';
 import 'sheet_stroke_across.dart' show SheetRefusals, paperOntoTheCelOf;
 import 'sheet_windows.dart';
