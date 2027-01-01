@@ -187,7 +187,7 @@ send() {
   [ "$MAY_SEND" = yes ] || { not_sent "sending is not allowed yet"; return 2; }
   [ -n "$commit" ] || { not_sent "both do not stand here"; return 2; }
   team="$(cat "$TEAM_FILE" 2>/dev/null)"
-  told="$(bash tool/run.sh board_ask "$ANICEL_BOARD" "/api/records?since=$(date -v-2d +%FT%T)")" \
+  told="$(bash tool/run.sh board_ask "$ANICEL_BOARD" "/api/records?since=$(/bin/date -v-2d +%FT%T)")" \
     || { not_sent "the board did not answer"; return 2; }
   case "$told" in *"apple-release withdrawn n=$number "*) not_sent "the round took the number back"; return 2 ;; esac
   # One that went stays gone: asked again after a stop, the other goes alone.
