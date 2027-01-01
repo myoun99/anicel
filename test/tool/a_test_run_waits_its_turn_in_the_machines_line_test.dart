@@ -98,6 +98,7 @@ void main() {
     List<Standing> line, {
     int? asked,
     int machine = kMachineSuites,
+    int analyses = 1,
   }) => suitesToRun(
     [
       for (final s in line)
@@ -107,6 +108,7 @@ void main() {
     asked: asked,
     now: t0,
     machine: machine,
+    analyses: analyses,
   );
   List<String> turnOrder(List<Standing> line) => [
     for (final s in waitingInTurn(line, t0)) whoOf(s.name),
@@ -552,6 +554,23 @@ void main() {
         decide('later', [waits, waiting('later', files: 1, analyzes: true)]),
         isNull,
         reason: 'the first of two takes it, though nine stand free',
+      );
+    });
+
+    test('🆕and a second beside it where the memory holds it, the third not',
+        () {
+      // 관제 2027-01-02: a bundle's stood behind three, 9.8 GB free.
+      final runs = runningAt('runs', 1, files: 1, analyzes: true);
+      final next = waiting('next', files: 1, waited: 900, analyzes: true);
+      final third = waiting('third', files: 1, analyzes: true);
+      int? of(String mine, List<Standing> line) =>
+          decide(mine, line, analyses: 2);
+      expect(of('next', [runs, next, third]), 1);
+      expect(of('third', [runs, next, third]), isNull);
+      expect(of('third', [next, third]), 1, reason: 'neither runs yet');
+      expect(
+        of('third', [runs, runningAt('also', 1, files: 1, analyzes: true), third]),
+        isNull,
       );
     });
 
@@ -1747,6 +1766,40 @@ void main() {
         room: () async => true,
       );
       File('${line.path}/$kHurryFile').deleteSync();
+    });
+
+    test('🆕an analysis is let beside another by what the machine says as it '
+        'asks, and no other run asks', () async {
+      const analysis = 'dart analyze';
+      final says = [1, 1, 2];
+      await standInLine(analysis, line: line, room: () async => true, (
+        first,
+      ) async {
+        expect(await first.take(files: 1), 1);
+        await standInLine(
+          analysis,
+          (second) async => expect(await second.take(files: 1), 1),
+          line: line,
+          room: () async => true,
+          analyses: () => says.length > 1 ? says.removeAt(0) : says.single,
+          lookAgain: Duration.zero,
+        );
+        await standInLine(
+          'timeout 9 flutter test',
+          (run) async => expect(await run.take(files: 1), 1),
+          line: line,
+          room: () async => true,
+          analyses: () => fail('asked of an analysis alone'),
+        );
+      }, analyses: () => 1);
+      expect(says, [2]);
+    });
+
+    test('the analyses side by side are what the memory left holds', () {
+      expect(analysesInMemory(kLeftOfMemory + kMemoryOfAnAnalysis), 2);
+      expect(analysesInMemory(kLeftOfMemory + kMemoryOfAnAnalysis - 1), 1);
+      expect(analysesInMemory(48000), 2, reason: 'never a third');
+      expect(analysesInMemory(null), 1, reason: 'off Windows');
     });
 
     test('the memory left is real, and the suites are what it holds', () {

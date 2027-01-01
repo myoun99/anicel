@@ -468,7 +468,9 @@ List<Standing> waitingInTurn(
 /// and an analysis is a second Dart SDK's worth of memory reading the whole
 /// tree. Six stood side by side that evening over a land, 3 GB of memory
 /// left, and one took seven minutes. One after another they are the same
-/// work, each done sooner. One that waits keeps no suite from
+/// work, each done sooner. 🆕And a second beside it where the machine's real
+/// memory holds it ([analysesInMemory], 관제 2027-01-02: a bundle's stood
+/// behind three while 9.8 GB lay free). One that waits keeps no suite from
 /// the runs behind it. ⚠️A tool from before counts its one suite as taken.
 ///
 /// 🆕A RUN THAT STANDS LAST TAKES WHAT NOBODY WANTS ([Standing.last]): while
@@ -482,9 +484,10 @@ int? suitesToRun(
   int? asked,
   DateTime? now,
   int machine = kMachineSuites,
+  int analyses = 1,
 }) {
   final at = now ?? DateTime.now();
-  final line = _oneAnalysis([
+  final line = _withAnalyses(analyses, [
     for (final s in all)
       if (!s.last) s,
   ], at, machine: machine);
@@ -532,21 +535,26 @@ const kLeftForWhoComes = 2;
 /// head: a build waits on what it checks (`master_check`).
 const kHurryFile = 'hurry';
 
-/// The [line] with one analysis in it — the one that runs, or the first in
+/// The [line] with [most] analyses in it — those that run, then the first in
 /// turn: another waits, and no run keeps a suite for it meanwhile.
-List<Standing> _oneAnalysis(
+List<Standing> _withAnalyses(
+  int most,
   List<Standing> line,
   DateTime now, {
   required int machine,
 }) {
-  if (line.where((s) => s.analyzes).length < 2) return line;
-  final one = line
-          .where((s) => s.analyzes && s.suites != null)
-          .firstOrNull ??
-      waitingInTurn(line, now, machine: machine).firstWhere((s) => s.analyzes);
+  final analyses = line.where((s) => s.analyzes);
+  if (analyses.length <= most) return line;
+  final run = analyses.where((s) => s.suites != null).length;
+  final next = {
+    for (final s in waitingInTurn(line, now, machine: machine)
+        .where((s) => s.analyzes)
+        .take(math.max(0, most - run)))
+      s.name,
+  };
   return [
     for (final s in line)
-      if (!s.analyzes || s.suites != null || s.name == one.name) s,
+      if (!s.analyzes || s.suites != null || next.contains(s.name)) s,
   ];
 }
 
@@ -1513,6 +1521,7 @@ class Turn {
     bool first = false,
     bool last = false,
     this.spare = spareSuites,
+    this.analyses = analysesNow,
     Directory? beside,
   }) : _first = first,
        _last = last,
@@ -1549,6 +1558,9 @@ class Turn {
 
   /// The suites the machine has to spare for a run that stands last.
   final Future<int> Function() spare;
+
+  /// The analyses the machine lets run side by side.
+  final int Function() analyses;
 
   /// The most suites this run asked for, whatever the line would give.
   final int? asked;
@@ -1641,10 +1653,18 @@ class Turn {
       }
       final line = standings();
       final machine = machineSuitesOf(folder);
-      if (suitesToRun(_ticket!.name, line, asked: asked, machine: machine) !=
+      // Measured for a run that is one: no other starts by it.
+      final most = _analyzes(_what.split(' ')) ? analyses() : 1;
+      if (suitesToRun(
+            _ticket!.name,
+            line,
+            asked: asked,
+            machine: machine,
+            analyses: most,
+          ) !=
           null) {
         final spared = last ? await spare() : null;
-        final most = [?asked, ?spared].fold<int?>(
+        final wide = [?asked, ?spared].fold<int?>(
           null,
           (a, b) => a == null ? b : math.min(a, b),
         );
@@ -1658,8 +1678,9 @@ class Turn {
                 : suitesToRun(
                     _ticket!.name,
                     standings(),
-                    asked: most,
+                    asked: wide,
                     machine: machineSuitesOf(folder),
+                    analyses: most,
                   );
             if (now != null) {
               _ticket!.running(now, files, work: work, longest: longest);
@@ -1728,6 +1749,7 @@ Future<T> standInLine<T>(
   Directory? line,
   Future<bool> Function()? room,
   Future<int> Function() spare = spareSuites,
+  int Function() analyses = analysesNow,
   bool Function(File ticket) ended = runHasEnded,
   void Function(String) say = print,
   Duration lookAgain = kLookAgain,
@@ -1745,6 +1767,7 @@ Future<T> standInLine<T>(
     first: first,
     last: last,
     spare: spare,
+    analyses: analyses,
   );
   try {
     return await run(turn);
@@ -1880,10 +1903,24 @@ Future<bool> machineHasRoom({
 /// What a run that stands last leaves of the machine's real memory, in MB.
 const kLeftOfMemory = 6500;
 
-/// What one suite of it is taken to hold, in MB. 📏Main PC 2027-01-01 21:29,
-/// nineteen testers at work: 8.3 GB between them, and a compiler 1 to 2 GB
-/// each run.
-const kMemoryOfASuite = 600;
+/// What one suite of it is taken to hold, in MB. 📏Main PC 2027-01-02 05:05,
+/// twenty testers at work: 19.5 GB between them (8.3 the evening before), and
+/// a compiler 1 to 2 GB each run.
+const kMemoryOfASuite = 1000;
+
+/// What an analysis of the tree holds at its most, in MB. 📏Main PC
+/// 2027-01-02, four of them: 1.5 to 1.9 GB.
+const kMemoryOfAnAnalysis = 2000;
+
+/// The analyses that may stand side by side with [freeMb] of real memory: a
+/// second where it holds one beside what is left of it, and no more than the
+/// one where it cannot be measured.
+int analysesInMemory(int? freeMb) =>
+    freeMb != null && freeMb >= kLeftOfMemory + kMemoryOfAnAnalysis ? 2 : 1;
+
+/// The analyses the line lets run now: one while a lane lands, whose own
+/// runs beside the line.
+int analysesNow() => aLaneLands() ? 1 : analysesInMemory(freeMemoryMb());
 
 /// The suites [freeMb] of real memory holds beside what is left of it — as
 /// many as the line gives where it cannot be measured.
