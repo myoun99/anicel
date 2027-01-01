@@ -159,6 +159,10 @@ typedef ConteHeadPut = ({CutId cutId, Layer laid, ConteHead own});
 /// (I-73), and the undo of the write that made it takes that head off
 /// again (`RepositoryStepScope`).
 ///
+/// An empty folder riding a conte alone is in none yet ([_ridesAlone]).
+/// ↩️It counted as one that was, and went on by the name of another cut's
+/// folder once the row let go in that one was taken back (상담 2027-01-01).
+///
 /// 🗣️F-424 (유저 2026-10-21): 「기존 레이어 콘티레이어 변경하고 언두하면
 /// 색라벨도 돌아오도록」 — the undo gave the kind back, and the row went on
 /// wearing the conte's label and name: no laying takes a head off a row
@@ -189,7 +193,11 @@ List<ConteHeadPut> conteHeadsPut(
     if (own == null || old == null || identical(own, cut)) {
       continue;
     }
-    final rode = {for (final row in _conteRowsOf(old)) row.id};
+    final base = conteBaseOf(old);
+    final rode = {
+      for (final row in _conteRowsOf(old))
+        if (base == null || !_ridesAlone(row, base)) row.id,
+    };
     for (final row in _conteRowsOf(cut)) {
       final mine = own.layers.byId(row.id);
       // A row the write made goes with its undo, head and all.
@@ -400,6 +408,11 @@ Track trackWithItsConteLaid(
       cuts.indexed.any((entry) => !identical(entry.$2, track.cuts[entry.$1]));
   return changed ? track.copyWith(conte: laid, cuts: cuts) : track;
 }
+
+/// Whether [row] of the group of the conte [base] is no row of its structure:
+/// an empty folder, hung on it by itself (F-139).
+bool _ridesAlone(Layer row, Layer base) =>
+    row.conteKey == null && row.id != base.id;
 
 /// Whether a cut of [track] has a conte to wear its structure — or it has
 /// none to wear.
