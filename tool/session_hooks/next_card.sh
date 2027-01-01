@@ -107,8 +107,11 @@ if [ -f "$SHOWN" ]; then
 fi
 [ $((now - last)) -ge 900 ] || quiet "15분 안에 보였음 ($(((now - last) / 60))분 전)"
 
-text=$(ask_board "$MEM" GET "${BOARD%/}/next-card" "to=$name" "shown=$ids") \
-  || quiet "보드가 안 닿음"
+# Asked once more where no answer came: the board answers in a moment, save
+# on a machine so full that five seconds are not enough — and a session then
+# rested for eleven minutes beside a card (관제 2027-01-01, 18:49).
+next_card() { ask_board "$MEM" GET "${BOARD%/}/next-card" "to=$name" "shown=$ids"; }
+text=$(next_card) || text=$(next_card) || quiet "보드가 안 닿음"
 card="${text%%$'\n'*}"
 [ -n "$card" ] && [ "$card" != "$text" ] || quiet "보일 카드가 없음"
 # Kept before it is said: one that cannot be kept would be shown every turn.

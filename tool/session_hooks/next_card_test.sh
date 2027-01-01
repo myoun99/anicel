@@ -15,6 +15,7 @@ cat > "$STUB/bin/curl" <<'CURL'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB/argv"
 cat > "$STUB/stdin"
+[ -f "$STUB/once" ] && { rm -f "$STUB/once"; exit 28; }
 [ -f "$STUB/exit" ] && exit "$(cat "$STUB/exit")"
 cat "$STUB/answer" 2>/dev/null
 exit 0
@@ -104,6 +105,8 @@ chk "보인 것으로는 적지 않는다"                       "$(ls -A "$MEM/
 printf 'card-c\n셋째' > "$STUB/answer"; echo 22 > "$STUB/exit"
 chk "🚨보드가 안 닿거나 길을 모르면 조용하다"             "$(hook s "$RUN")" ""
 chk "안 닿았다고 남긴다"                                  "$(why)" $'보드/통합\t보드가 안 닿음'
+rm -f "$STUB/exit"; : > "$STUB/once"; fresh
+chk "🚨한 번 안 닿으면 한 번 더 묻고 보인다"              "$(hook s "$RUN" | grep -c '셋째')$(calls)" 12
 for i in $(seq 1 2000); do echo "$i"; done > "$MEM/.next-card.log"
 hook s "" > /dev/null
 chk "🚨기록은 2,000줄을 넘으면 뒤의 반만 남는다"          "$(wc -l < "$MEM/.next-card.log" | tr -d ' ')" 1001
