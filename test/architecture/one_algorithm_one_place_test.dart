@@ -1791,8 +1791,13 @@ final _bodies = cloneBodies('lib');
 /// `near_clones.dart --top 1000` on the lane over its base (`0a48660785`):
 /// one gone, none added — `_blockMoveLattice | _onionSweepLayers`: the
 /// lattice asks whose blocks change rows, and not whose move.
+///
+/// 165 → 164 (2027-01-02, every-picture-picked-is-copied). 🔬`near_clones.dart
+/// --top 400` on the whole line over its base (`f0e900b3b5`): one gone, none
+/// added — `_takeOffTheCel` of the canvas and of the pixel verbs: a cel is
+/// taken off for a copy in one place.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 165;
+  const ceiling = 164;
 
   test(
     'near-miss copies across bodies do not grow past their count',
