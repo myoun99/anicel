@@ -178,8 +178,9 @@ const kAnalysisWork = 450;
 /// has waited ([Standing.since]) — null for every run of this tool, which
 /// stands from its [name] ([askedAt]); whether its tool takes what is
 /// left of its share ([suitesToRun]) — false for a tool from before, which
-/// takes all of it or waits; and whether it stands at the head of the line
-/// ([Standing.first], [waitingInTurn]).
+/// takes all of it or waits; whether it stands at the head of the line
+/// ([Standing.first], [waitingInTurn]); and whether it is an analysis
+/// ([Standing.analyzes], [suitesToRun]), read off what it runs.
 ///
 /// ⚠️[Standing.since] IS READ, NEVER WRITTEN: a run of a tool from before
 /// the run kept its place (tests-crowd-the-machine-Q15) counts its own wait
@@ -203,6 +204,7 @@ typedef Standing = ({
   DateTime? since,
   bool takesWhatIsLeft,
   bool first,
+  bool analyzes,
 });
 
 /// When the ticket [name] was asked, read off its name ([ticketName]).
@@ -408,6 +410,13 @@ List<Standing> waitingInTurn(
 /// held all twelve were in batches of ten to thirty minutes, and round
 /// 1113's DXIL bake — one suite, two and a half minutes — stood first for
 /// twenty-eight. Its nine models are nine such runs, one after another.
+///
+/// ⚖️ONE ANALYSIS AT A TIME (관제 2027-01-01): a place counts one tester,
+/// and an analysis is a second Dart SDK's worth of memory reading the whole
+/// tree. Six stood side by side that evening over a land, 3 GB of memory
+/// left, and one took seven minutes. One after another they are the same
+/// work, each done sooner. What waits for the one that runs keeps no suite from
+/// the runs behind it. ⚠️A tool from before counts its one suite as taken.
 int? suitesToRun(
   String mine,
   List<Standing> line, {
@@ -424,11 +433,17 @@ int? suitesToRun(
       ? 0
       : _sideOf(behind.first, line, machine) -
             behind.fold<int>(0, (n, s) => n + (s.suites ?? 0));
+  var analyzing = line.any((s) => s.analyzes && s.suites != null);
   final turn = waitingInTurn(line, now ?? DateTime.now(), machine: machine);
   for (final s in turn) {
     final free = s.first ? left : math.min(left, leftBehind);
     if (free <= 0) return null;
     final isMe = s.name == mine;
+    if (s.analyzes && analyzing) {
+      if (isMe) return null;
+      continue;
+    }
+    analyzing = analyzing || s.analyzes;
     final wants = _wants(
       s,
       line,
@@ -530,17 +545,18 @@ int? askedSuites(List<String> command) {
 }
 
 /// Whether [command] is an analysis: `dart analyze` or `flutter analyze`.
-/// A session hands the line one while the machine's window is open
-/// (tool/session_hooks/guard_dart_run.sh).
+/// A session hands every one to the line
+/// (tool/session_hooks/guard_commands.sh).
 bool _analyzes(List<String> command) {
   for (var i = 0; i + 1 < command.length; i++) {
-    if ((command[i] == 'dart' || command[i] == 'flutter') &&
-        command[i + 1] == 'analyze') {
+    if (_anAnalyzer.hasMatch(command[i]) && command[i + 1] == 'analyze') {
       return true;
     }
   }
   return false;
 }
+
+final _anAnalyzer = RegExp(r'(^|[/\\])(dart|flutter)(\.bat|\.exe)?$');
 
 /// How many test files [command] names, if it is a `flutter test` that
 /// names them — see [filesNamed]. An analysis is one thing to do, and holds
@@ -804,6 +820,7 @@ Standing standingOf(Directory line, String name) {
         since: DateTime.tryParse('${about['since'] ?? ''}'),
         takesWhatIsLeft: about['takesWhatIsLeft'] == true,
         first: about['first'] == true,
+        analyzes: _analyzes('${about['what']}'.split(' ')),
       );
     }
   } on Object {
@@ -818,6 +835,7 @@ Standing standingOf(Directory line, String name) {
     since: null,
     takesWhatIsLeft: false,
     first: false,
+    analyzes: false,
   );
 }
 
@@ -1305,6 +1323,7 @@ class Turn {
             since: null,
             takesWhatIsLeft: true,
             first: first,
+            analyzes: _analyzes(_what.split(' ')),
           )
         else
           standingOf(folder, name),

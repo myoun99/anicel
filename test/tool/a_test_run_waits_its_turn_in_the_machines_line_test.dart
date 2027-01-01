@@ -58,6 +58,7 @@ void main() {
     int waited = 0,
     bool old = false,
     bool first = false,
+    bool analyzes = false,
   }) => (
     name: askedAs(who, waited),
     suites: null,
@@ -67,6 +68,7 @@ void main() {
     since: null,
     takesWhatIsLeft: !old,
     first: first,
+    analyzes: analyzes,
   );
   Standing runningAt(
     String who,
@@ -75,6 +77,7 @@ void main() {
     int? work,
     int? longest,
     bool first = false,
+    bool analyzes = false,
   }) => (
     name: askedAs(who, 0),
     suites: suites,
@@ -84,6 +87,7 @@ void main() {
     since: null,
     takesWhatIsLeft: true,
     first: first,
+    analyzes: analyzes,
   );
   int? decide(
     String mine,
@@ -256,6 +260,7 @@ void main() {
         since: ago(10),
         takesWhatIsLeft: true,
         first: false,
+        analyzes: false,
       );
       expect(turnOrder([old, waiting('new', waited: 100)]), ['new', 'old']);
       expect(turnOrder([waiting('new', waited: 5), old]), ['old', 'new']);
@@ -411,6 +416,24 @@ void main() {
       ];
       expect(decide('wide', both), 6);
       expect(decide('b', both), 3);
+    });
+
+    test('🚨one analysis at a time, and the runs behind the one that waits '
+        'take what stands free', () {
+      // 관제 2027-01-01: six at once, a land among them.
+      final runs = runningAt('runs', 1, files: 1, analyzes: true);
+      final waits = waiting('waits', files: 1, waited: 900, analyzes: true);
+      expect(decide('waits', [runs, waits]), isNull);
+      expect(decide('a', [runs, waits, waiting('a')]), 9);
+      expect(
+        decide('waits', [waits, waiting('later', files: 1, analyzes: true)]),
+        1,
+      );
+      expect(
+        decide('later', [waits, waiting('later', files: 1, analyzes: true)]),
+        isNull,
+        reason: 'the first of two takes it, though nine stand free',
+      );
     });
 
     test('on a machine of one suite two runs take turns at it', () {
@@ -686,6 +709,7 @@ void main() {
         ['dart', 'analyze'],
         ['flutter', 'analyze', '--no-pub'],
         ['timeout', '900', 'flutter', 'analyze'],
+        [r'C:\flutter\bin\flutter.bat', 'analyze'],
       ]) {
         expect(filesAsked(command), 1, reason: '$command');
         expect(workAsked(command, const {}), kAnalysisWork);
@@ -1083,6 +1107,7 @@ void main() {
         since: null,
         takesWhatIsLeft: true,
         first: false,
+        analyzes: false,
       ));
       // A tool from before says nothing of how it takes: all or nothing.
       expect(standingOf(line, 'b.ticket'), (
@@ -1094,6 +1119,7 @@ void main() {
         since: t0,
         takesWhatIsLeft: false,
         first: false,
+        analyzes: false,
       ));
       expect(standingOf(line, 'c.ticket').suites, isNull);
       expect(standingOf(line, 'd.ticket'), (
@@ -1105,7 +1131,13 @@ void main() {
         since: null,
         takesWhatIsLeft: false,
         first: false,
+        analyzes: false,
       ));
+      ticket(
+        'f.ticket',
+        told: {'state': 'waiting', 'what': 'timeout 9 flutter analyze'},
+      );
+      expect(standingOf(line, 'f.ticket').analyzes, isTrue);
       ticket('e.ticket', told: {'state': 'waiting', 'first': true});
       expect(standingOf(line, 'e.ticket').first, isTrue);
     });
