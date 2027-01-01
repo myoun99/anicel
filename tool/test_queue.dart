@@ -788,9 +788,38 @@ final _saysNothingMore = RegExp(
 );
 final _underTest = RegExp(r'^test/(?!.*\.\.)');
 
-/// Runs [files] as a list of `affected_tests`, which stands in the line
-/// itself, and answers with its exit code.
-Future<int> _askTheRecord(List<String> files, {int? asked}) async {
+/// What is said of [command] as its [files] are handed over — and what of it
+/// is not kept: no word a session typed goes without one.
+String handedOver(List<String> command, List<String> files) {
+  final limit = timeLimitOf(command).limit;
+  return '${files.length} file(s) through affected_tests, which keeps their '
+      'greens and runs none again that is green. As typed: $kAsTyped=1 '
+      'before it.'
+      '${limit == null ? '' : ' ⚠️Its timeout of ${limit.inSeconds} s is not '
+          'kept: affected_tests cuts a batch that stands still itself.'}';
+}
+
+/// The words `affected_tests` is asked with for the files in [list], at the
+/// most [suites] at once where the [command] says so, by either word.
+List<String> askedOfTheRecord(
+  List<String> command,
+  String list, {
+  int? suites,
+}) => [
+  '--files-from', list, //
+  if (suites ?? askedSuites(command) case final most?) ...[
+    '--concurrency',
+    '$most',
+  ],
+];
+
+/// Runs [files], the [command]'s, as a list of `affected_tests`, which stands
+/// in the line itself, and answers with its exit code.
+Future<int> _askTheRecord(
+  List<String> command,
+  List<String> files, {
+  int? suites,
+}) async {
   final temp = RunTemp.take();
   try {
     final list = File('${temp.folder.path}/asked.txt')
@@ -799,8 +828,7 @@ Future<int> _askTheRecord(List<String> files, {int? asked}) async {
       bashExecutable,
       [
         'tool/run.sh', 'affected_tests', //
-        '--files-from', list.path,
-        if (asked != null) ...['--concurrency', '$asked'],
+        ...askedOfTheRecord(command, list.path, suites: suites),
       ],
       mode: ProcessStartMode.inheritStdio,
     );
@@ -2187,12 +2215,8 @@ Future<void> main(List<String> args) async {
       ? null
       : namedForTheRecord(asks);
   if (named != null) {
-    stdout.writeln(
-      'test_queue: ${named.length} file(s) through affected_tests, which keeps '
-      'their greens and runs none again that is green ($kAsTyped=1 before it: '
-      'as typed). Its own limits hold, for a time limit said here.',
-    );
-    exitCode = await _askTheRecord(named, asked: suites ?? askedSuites(asks));
+    stdout.writeln('test_queue: ${handedOver(asks, named)}');
+    exitCode = await _askTheRecord(asks, named, suites: suites);
     return;
   }
   exitCode = await inTurn(

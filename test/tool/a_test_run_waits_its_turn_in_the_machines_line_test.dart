@@ -232,6 +232,11 @@ void main() {
         'flutter test --name one test/a_test.dart',
         'flutter test --enable-impeller test/a_test.dart',
         'flutter test -t gpu test/a_test.dart',
+        'flutter test --tags gpu test/a_test.dart',
+        'flutter test --exclude-tags gpu test/a_test.dart',
+        'flutter test --tags=gpu test/a_test.dart',
+        'flutter test --timeout 2x test/a_test.dart',
+        'flutter test --dart-define=A=1 test/a_test.dart',
         'flutter test tool/bake_dxil_test.dart',
         'flutter test test/../packages/x/test/a_test.dart',
         'flutter test test/helpers/poll_until.dart',
@@ -241,6 +246,28 @@ void main() {
       ]) {
         expect(named(typed), isNull, reason: typed);
       }
+      // ⛔No word of it goes unsaid (관제 2027-01-02): how many at once is
+      // asked on, and a time limit that is not kept is named.
+      for (final asked in ['-j 2', '-j2', '--concurrency=2']) {
+        expect(
+          askedOfTheRecord(
+            'timeout 9 flutter test $asked test/a_test.dart'.split(' '),
+            'l.txt',
+          ),
+          ['--files-from', 'l.txt', '--concurrency', '2'],
+        );
+      }
+      final plain = 'flutter test test/a_test.dart'.split(' ');
+      expect(askedOfTheRecord(plain, 'l.txt'), ['--files-from', 'l.txt']);
+      expect(
+        askedOfTheRecord(plain, 'l.txt', suites: 3),
+        ['--files-from', 'l.txt', '--concurrency', '3'],
+      );
+      expect(handedOver(plain, ['a']), isNot(contains('timeout')));
+      expect(
+        handedOver(['timeout', '15m', ...plain], ['a']),
+        contains('timeout of 900 s is not kept'),
+      );
       // What reads a run's own words has it as typed.
       expect(
         File('tool/named_mutants.dart').readAsStringSync(),
