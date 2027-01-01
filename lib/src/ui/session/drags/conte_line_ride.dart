@@ -548,14 +548,21 @@ class ConteLineRide {
 
   /// The bank of [seat]'s line: what its cuts keep off it, and each cut's
   /// linked lanes (F-136).
-  CelBankLanes _bankAt(int seat) => _lines.bankAt(
-    seat,
-    bankOf: (cutId, layerId) => celBankLanesOf(
-      _project.repository.requireProject(),
-      cutId: cutId,
-      layerId: layerId,
-    ),
-  );
+  CelBankLanes _bankAt(int seat) =>
+      _banks[seat] ??= _lines.bankAt(seat, bankOf: _bankOf);
+
+  /// Each seat's bank ([_bankAt]) and each cut's row's ([_bankOf]), as the
+  /// hand went down: like the lines, they are the project's, which a hand
+  /// writes as it lets go. ↩️Asked at every step, of every cut of the track.
+  final Map<int, CelBankLanes> _banks = {};
+  final Map<(CutId, LayerId), CelBankLanes> _rowBanks = {};
+
+  CelBankLanes _bankOf(CutId cutId, LayerId layerId) =>
+      _rowBanks[(cutId, layerId)] ??= celBankLanesOf(
+        _project.repository.requireProject(),
+        cutId: cutId,
+        layerId: layerId,
+      );
 
   /// [free]'s blocks slid [lineDelta] frames along its line — by the hand on
   /// them where [held] — and how far they went on the track, or null —
@@ -742,11 +749,7 @@ class ConteLineRide {
         .firstOrNull
         ?.row;
     return row == null ||
-        celBankLanesOf(
-          _project.repository.requireProject(),
-          cutId: cutId,
-          layerId: row.id,
-        ).exposes(cel, lane: laneAfter);
+        _bankOf(cutId, row.id).exposes(cel, lane: laneAfter);
   }
 
   /// Whether every cut [lengths] shortens keeps what lives inside it, its
