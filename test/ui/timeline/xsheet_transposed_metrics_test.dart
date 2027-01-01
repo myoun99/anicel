@@ -669,7 +669,11 @@ void main() {
         expect(
           label.height,
           greaterThanOrEqualTo(
-            math.min(2 * timelineFrameCellWidth, height - 8),
+            // Its padding, its two hairlines and the line it stands behind.
+            math.min(
+              2 * timelineFrameCellWidth,
+              height - 8 - 1 - layerRailNameIndent(1),
+            ),
           ),
           reason: 'the lane label was crushed at $height',
         );

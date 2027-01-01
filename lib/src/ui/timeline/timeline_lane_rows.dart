@@ -53,6 +53,7 @@ import 'layer_label_controls.dart'
         fxGlyph,
         layerLaneChipsSlotWidth,
         layerLanePinSlotWidth,
+        layerLaneToggleSlotWidth,
         layerMarkColor,
         layerRailColumnWidthsIn,
         railSelectedRowColor;
@@ -73,7 +74,9 @@ import 'layer_rail_columns.dart'
     show
         LayerFoldTwirl,
         LayerRailOptionalColumns,
+        layerRailDepthGuides,
         layerRailEndPadding,
+        layerRailNameIndent,
         layerRailTrailingCells,
         noOptionalRailColumns;
 import 'key_mark_glyph.dart' show keyMarkIsHollow, paintKeyMark;
@@ -144,7 +147,11 @@ const double _laneLabelFloor = 2 * timelineFrameCellWidth;
 /// name (R10 R6). Above the name since I-89-Q17, its gap is the one after
 /// it ([_laneStoodNavigatorGap]) — and the column paid that 4 twice, so the
 /// navigator stood 4px later than it fit (found by a mutant, 2026-10-16).
-const double _laneNavigatorExtent = 3 * 20;
+const double _laneNavigatorExtent = 3 * _laneKeyButtonHeight;
+
+/// One of a lane's key buttons, the same box on either axis.
+const double _laneKeyButtonWidth = 16;
+const double _laneKeyButtonHeight = 20;
 
 /// The stood-up switch of a lane's value, its chain or what tells it apart
 /// — [AppIconButtonSize.micro]'s height.
@@ -167,10 +174,11 @@ const double _laneColumnEndPadding = 4;
 const double _laneChipSize = 9;
 const double _laneChipGap = 2;
 
-/// How far a header stands in from the one it is under
-/// ([PropertyLaneRow.stepsIn]): the width of a twirl, so its own opens under
-/// that one's name.
-const double _headerStep = 16;
+/// Between a lane's key buttons and its name, along the rail.
+const double _laneNavigatorGap = 6;
+
+/// What the rail lays before a header's twirl, past the section band.
+const double _headerLead = 10;
 
 /// A folder's glyph between its twirl and its name, with the gap it keeps
 /// from it — a layer row's icon does —, and the gap to the small word after
@@ -1184,45 +1192,86 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     ColorScheme colorScheme,
     Color plate,
   ) {
+    Widget laid(double extent) => Flex(
+      direction: widget.axis,
+      // START on BOTH axes (user, 2026-08-08): the sheet's headers used
+      // to center their contents while the rail's began at the leading
+      // edge, so the twirl and the name sat at a different place on each
+      // surface for no reason either of them has.
+      mainAxisAlignment: MainAxisAlignment.start,
+      children: [
+        ...?_sectionLead(_headerLead),
+        _groupTwirl(),
+        if (lane.depth > 0) ...[
+          SizedBox.square(dimension: _headerNameGap(extent)),
+          ?_depthGuides(colorScheme),
+        ],
+        if (lane.headsAFolder) ...[
+          Icon(
+            layerKindIcon(LayerKind.folder),
+            size: _folderGlyphSize,
+            color: colorScheme.onSurface,
+          ),
+          const SizedBox.square(dimension: _folderGlyphGap),
+        ],
+        // The name takes the leftover; the controls after it are a fixed
+        // grid, so `Expanded` (not `Flexible`) — the trailing run has to
+        // start at the same place on every header, and shrink-wrapping
+        // the name is what made it start wherever a name happened to end.
+        Expanded(child: _headerName(colorScheme)),
+        ?_groupGraph(),
+        ..._headerTrailing(context, colorScheme),
+      ],
+    );
     return _cellBox(
       plate: plate,
       colorScheme: colorScheme,
       padding: _headerPadding,
-      child: Flex(
-        direction: widget.axis,
-        // START on BOTH axes (user, 2026-08-08): the sheet's headers used
-        // to center their contents while the rail's began at the leading
-        // edge, so the twirl and the name sat at a different place on each
-        // surface for no reason either of them has.
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: [
-          ...?_sectionLead(10),
-          if (lane.stepsIn > 0)
-            SizedBox.square(dimension: _headerStep * lane.stepsIn),
-          _groupTwirl(),
-          if (lane.headsAFolder) ...[
-            Icon(
-              layerKindIcon(LayerKind.folder),
-              size: _folderGlyphSize,
-              color: colorScheme.onSurface,
-            ),
-            const SizedBox.square(dimension: _folderGlyphGap),
-          ],
-          // The name takes the leftover; the controls after it are a fixed
-          // grid, so `Expanded` (not `Flexible`) — the trailing run has to
-          // start at the same place on every header, and shrink-wrapping
-          // the name is what made it start wherever a name happened to end.
-          Expanded(child: _headerName(colorScheme)),
-          ?_groupGraph(),
-          ..._headerTrailing(context, colorScheme),
-        ],
-      ),
+      child: lane.depth == 0 ? laid(0) : _inItsExtent(laid),
     );
   }
 
+  /// The lines a name stands in behind, one a row it was opened out of
+  /// ([PropertyLaneRow.depth]) — a folder's own ([layerRailDepthGuides]), in
+  /// the name's room: no button moves for them.
+  Widget? _depthGuides(ColorScheme colorScheme) =>
+      layerRailDepthGuides(widget.axis, lane.depth, colorScheme: colorScheme);
+
+  /// Where a lane's name begins, its lines before it, in a cell [extent]
+  /// long: past the key buttons, whether the lane has them or not.
+  ///
+  /// 🗣️F-774: one place for every row that was opened out of another, so the
+  /// lines run on from row to row — a value with no key, and a header among
+  /// values, stand theirs where their neighbours do. (The picture shown to
+  /// the user 2027-01-01.)
+  double _nameSeat(double extent) => widget.axis == Axis.horizontal
+      ? 3 * _laneKeyButtonWidth + _laneNavigatorGap
+      : _stoodShows(extent, hasValue: true, hasLink: false).navigator
+      ? _laneNavigatorExtent + _laneStoodNavigatorGap
+      : 0;
+
+  /// What a header leaves between its twirl and its name to begin it there.
+  double _headerNameGap(double extent) => math.max(
+    0,
+    _nameSeat(extent) -
+        layerLaneToggleSlotWidth -
+        (_sectionLead(_headerLead) == null ? 0 : _headerLead),
+  );
+
+  /// [laid] in a cell as long as this one is — asked of the cell on the sheet
+  /// alone, where a short one sheds its key buttons ([_stoodShows]).
+  Widget _inItsExtent(Widget Function(double extent) laid) =>
+      widget.axis == Axis.horizontal
+      ? laid(_cellWidth)
+      : LayoutBuilder(
+          builder: (context, constraints) => laid(constraints.maxHeight),
+        );
+
   EdgeInsets get _headerPadding => widget.axis == Axis.horizontal
       ? const EdgeInsets.only(right: layerRailEndPadding)
-      : const EdgeInsets.symmetric(horizontal: 2, vertical: 4);
+      // Along the column only ([_memberPadding]): the lines before its name
+      // run on into the next one's.
+      : const EdgeInsets.symmetric(vertical: _laneColumnEndPadding);
 
   /// The TWIRL is the chevron's, not the whole header's (R10 #19's rail
   /// half). A header is a row you stand on and — next round — grab to
@@ -1583,9 +1632,15 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
   /// its side in the sheet, as a lane's value is.
   Widget _wordsCell(ColorScheme colorScheme, Color plate) {
     final words = widget.laneEdit?.words;
-    final cell = Row(
+    Widget laid(double extent) => Row(
       children: [
         ...?_sectionLead(0),
+        SizedBox(width: _nameSeat(extent)),
+        ?layerRailDepthGuides(
+          Axis.horizontal,
+          lane.depth,
+          colorScheme: colorScheme,
+        ),
         Text(
           lane.label,
           style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
@@ -1613,9 +1668,11 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       colorScheme: colorScheme,
       padding: _memberPadding,
       alignment: centerStartAlong(widget.axis),
-      child: widget.axis == Axis.horizontal
-          ? cell
-          : RotatedBox(quarterTurns: 1, child: cell),
+      child: _inItsExtent(
+        (extent) => widget.axis == Axis.horizontal
+            ? laid(extent)
+            : RotatedBox(quarterTurns: 1, child: laid(extent)),
+      ),
     );
   }
 
@@ -1689,8 +1746,10 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       children: [
         if (lane.showsKeyNavigator) ...[
           _navigator(colorScheme),
-          const SizedBox(width: 6),
-        ],
+          const SizedBox(width: _laneNavigatorGap),
+        ] else
+          SizedBox(width: _nameSeat(_cellWidth)),
+        ?_depthGuides(colorScheme),
         Expanded(child: label),
         ?_valueSwitch(),
         if (graphs) ...[
@@ -1865,9 +1924,13 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (shows.navigator) ...[
-              _navigator(colorScheme),
+              SizedBox(
+                height: _laneNavigatorExtent,
+                child: lane.showsKeyNavigator ? _navigator(colorScheme) : null,
+              ),
               const SizedBox(height: _laneStoodNavigatorGap),
             ],
+            ?_depthGuides(colorScheme),
             Expanded(child: label),
             if (shows.link)
               SizedBox(
@@ -1929,7 +1992,8 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     required bool hasValue,
     required bool hasLink,
   }) {
-    var floor = _laneLabelFloor;
+    // The lines it stands in behind are the name's own ([_depthGuides]).
+    var floor = _laneLabelFloor + layerRailNameIndent(lane.depth);
     bool paid(bool has, double slot) {
       final fits = has && extent >= floor + slot;
       if (has) {
@@ -1942,8 +2006,9 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       hasValue,
       _laneValueGap + layerRailColumnWidthsIn(context).laneValue,
     );
+    // Laid on a lane without one too ([_nameSeat]).
     final navigator = paid(
-      lane.showsKeyNavigator,
+      true,
       _laneStoodNavigatorGap + _laneNavigatorExtent,
     );
     final link = paid(hasValue && hasLink, _laneValueLinkExtent);
@@ -2038,8 +2103,8 @@ class _NavigatorButton extends StatelessWidget {
       onPressed: enabled ? onTap : null,
       shape: AppShapes.container(AppShapes.wellRadius),
       child: SizedBox(
-        width: 16,
-        height: 20,
+        width: _laneKeyButtonWidth,
+        height: _laneKeyButtonHeight,
         child: Center(
           child:
               child ??

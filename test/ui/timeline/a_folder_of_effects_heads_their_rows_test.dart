@@ -11,7 +11,7 @@ import 'package:anicel/src/ui/timeline/effect_lane_editing.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
 import 'package:anicel/src/ui/timeline/layer_kind_icon.dart';
 import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
-    show LayerFoldTwirl;
+    show LayerFoldTwirl, layerRailGuideWidth;
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:anicel/src/ui/timeline/timeline_current_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
@@ -66,7 +66,7 @@ void main() {
   test('🎯its header is over theirs, each a step in, and says how many it '
       'holds; a named effect says what it is', () {
     expect(
-      [for (final row in headers()) (row.label, row.stepsIn, row.aside)],
+      [for (final row in headers()) (row.label, row.depth, row.aside)],
       [
         ('Glow up', 0, '2'),
         ('Haze', 1, 'Gaussian Blur'),
@@ -163,9 +163,14 @@ void main() {
   );
 
   for (final axis in Axis.values) {
-    testWidgets('its row wears the folder\'s glyph, and its twirl is a step '
-        'in for each it stands in (${axis.name})', (tester) async {
-      Future<double> twirlAt(PropertyLaneRow lane) async {
+    // ↩️Its twirl stood in with it, a step for each (F-774).
+    testWidgets('its row wears the folder\'s glyph, and its name is a step in '
+        'for each it stands in, its twirl in one place (${axis.name})', (
+      tester,
+    ) async {
+      Future<({double twirl, double name})> placesOf(
+        PropertyLaneRow lane,
+      ) async {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
@@ -204,13 +209,22 @@ void main() {
             reason: 'it stands clear of the name',
           );
         }
-        return startAlong(axis, tester.getRect(find.byType(LayerFoldTwirl)));
+        final name = lane.headsAFolder
+            ? find.byIcon(layerKindIcon(LayerKind.folder))
+            : nameOf(lane);
+        return (
+          twirl: startAlong(axis, tester.getRect(find.byType(LayerFoldTwirl))),
+          name: startAlong(axis, tester.getRect(name)),
+        );
       }
 
-      final starts = [for (final row in headers()) await twirlAt(row)];
+      final places = [for (final row in headers()) await placesOf(row)];
+      expect({for (final place in places) place.twirl}, hasLength(1));
+      final one = places[1].name - places.first.name;
+      expect(one, greaterThan(0));
       expect(
-        [for (final start in starts) start - starts.first],
-        [0, 16, 16, 32, 0],
+        [for (final place in places) place.name - places.first.name],
+        [0, one, one, one + layerRailGuideWidth, 0],
       );
     });
   }

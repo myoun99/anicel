@@ -98,6 +98,7 @@ List<PropertyLaneRow> withNumberLanes(
               keyMarks: const {},
               valueKind: PropertyLaneValueKind.expression,
               showsKeyNavigator: false,
+              depth: lane.depth + 1,
             ),
         ],
       ];
@@ -162,6 +163,7 @@ PropertyLaneRow _numberLane(
       null => null,
     },
     bar: _barOf(lane, place),
+    depth: lane.depth + 1,
   );
 }
 

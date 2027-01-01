@@ -337,7 +337,7 @@ List<PropertyLaneRow> effectPropertyLanes(
         isGroupHeader: true,
         groupExpanded: expanded,
         headsAGraph: !effect.kind.groupsEffects,
-        stepsIn: folders.length,
+        depth: folders.length,
         headsAFolder: effect.kind.groupsEffects,
       ),
     );
@@ -352,7 +352,7 @@ List<PropertyLaneRow> effectPropertyLanes(
         valueAt: valueAt,
         standAt: standAt,
         shown: shown,
-        stepsIn: folders.length + 1,
+        depth: folders.length + 1,
       ).all(),
     );
   }
@@ -369,7 +369,7 @@ class _RowsUnderAnEffect {
     required this.valueAt,
     required this.standAt,
     required this.shown,
-    required this.stepsIn,
+    required this.depth,
   }) : layout = layoutOf(effect.kind, effect.plugin);
 
   final LayerEffect effect;
@@ -384,8 +384,9 @@ class _RowsUnderAnEffect {
   /// The frame whose value is shown at a frame — null: its own.
   final int Function(int frame)? shown;
 
-  /// How many headers its parts' stand under: its own, and its folders'.
-  final int stepsIn;
+  /// How deep its values stand ([PropertyLaneRow.depth]): under its header,
+  /// and its folders'. A part's stand one deeper, under that one's.
+  final int depth;
 
   /// Every row, a part's where the first of its values stands.
   List<PropertyLaneRow> all() {
@@ -398,11 +399,11 @@ class _RowsUnderAnEffect {
     final headed = <EffectPart>{};
     final rows = <PropertyLaneRow>[
       if (effect.kind.drawsItsOwnPicture)
-        ..._standLanes(effect, standAt, shown),
+        ..._standLanes(effect, standAt, shown, depth: depth),
     ];
     for (final (:index, :spec, :part) in specs) {
       if (part == null) {
-        rows.add(_rowOf(spec, index));
+        rows.add(_rowOf(spec, index, depth));
         continue;
       }
       if (!headed.add(part)) {
@@ -413,7 +414,8 @@ class _RowsUnderAnEffect {
       if (header.groupExpanded) {
         rows.addAll([
           for (final each in specs)
-            if (each.part == part) _rowOf(each.spec, each.index),
+            if (each.part == part)
+              _rowOf(each.spec, each.index, depth + 1),
         ]);
       }
     }
@@ -436,7 +438,7 @@ class _RowsUnderAnEffect {
       showsKeyNavigator: false,
       isGroupHeader: true,
       groupExpanded: isExpanded(laneId),
-      stepsIn: stepsIn,
+      depth: depth,
       headsAPart: true,
     );
   }
@@ -456,8 +458,8 @@ class _RowsUnderAnEffect {
 
   double _shownAt(int frame) => (shown?.call(frame) ?? frame).toDouble();
 
-  /// The row of value [spec], the [index]th of the effect's.
-  PropertyLaneRow _rowOf(EffectParameterSpec spec, int index) {
+  /// The row of value [spec], the [index]th of the effect's, [depth] deep.
+  PropertyLaneRow _rowOf(EffectParameterSpec spec, int index, int depth) {
     // A point is a Position of its own: the transform's row of it.
     if (effect.points[spec.id] case final point?) {
       final standAt = this.standAt;
@@ -470,23 +472,24 @@ class _RowsUnderAnEffect {
             : (time) => standAt(effect.id, spec.id, time),
         shownFrame: shown,
         readAt: _readAt(spec.id),
+        depth: depth,
       );
     }
     if (effect.layers.containsKey(spec.id)) {
-      return _rowLane(effect, spec, cutRows);
+      return _rowLane(effect, spec, cutRows, depth: depth);
     }
     if (spec.unit == EffectParameterUnit.command) {
-      return _commandLane(effect, spec);
+      return _commandLane(effect, spec, depth: depth);
     }
     if (effect.handDrawn[spec.id] case final keys?) {
-      return _drawnLane(effect, spec, keys, shown);
+      return _drawnLane(effect, spec, keys, shown, depth: depth);
     }
-    return _valueLane(spec, index);
+    return _valueLane(spec, index, depth);
   }
 
   /// The row of a value that is a number, a menu's word, a colour or on and
   /// off.
-  PropertyLaneRow _valueLane(EffectParameterSpec spec, int index) {
+  PropertyLaneRow _valueLane(EffectParameterSpec spec, int index, int depth) {
     // A colour's keys are its own ([LayerEffect.colors]); a number's its
     // parameter's.
     final keys = effect.laneTrack(spec.id)!;
@@ -527,6 +530,7 @@ class _RowsUnderAnEffect {
       bar: effectLaneBar(spec, look: look),
       hasDial: look != EffectLook.value,
       readAt: _readAt(spec.id),
+      depth: depth,
       motion: numbered ? laneMotionOf(keys) : null,
       curve: valueAt == null || !numbered
           ? null
@@ -549,8 +553,9 @@ class _RowsUnderAnEffect {
 PropertyLaneRow _rowLane(
   LayerEffect effect,
   EffectParameterSpec spec,
-  List<Layer> cutRows,
-) {
+  List<Layer> cutRows, {
+  required int depth,
+}) {
   final named = effectLaneRowNamed(effect.layers[spec.id], cutRows);
   final none = AppText.strings.commonNone;
   return PropertyLaneRow(
@@ -565,13 +570,18 @@ PropertyLaneRow _rowLane(
       for (final row in cutRows) effectLaneRowText(row.id),
     ],
     choiceHeld: effectLaneRowText(named?.id),
+    depth: depth,
     valueLabel: (_) => named?.name ?? none,
   );
 }
 
 /// The lane of command [spec] of [effect] ([EffectParameterUnit.command]):
 /// its button, reading its name, and no key to walk to.
-PropertyLaneRow _commandLane(LayerEffect effect, EffectParameterSpec spec) {
+PropertyLaneRow _commandLane(
+  LayerEffect effect,
+  EffectParameterSpec spec, {
+  required int depth,
+}) {
   final label = spec.labelFor(AppText.language);
   return PropertyLaneRow(
     laneId: effectLaneId(effect.id, spec.id),
@@ -579,6 +589,7 @@ PropertyLaneRow _commandLane(LayerEffect effect, EffectParameterSpec spec) {
     keyMarks: const {},
     showsKeyNavigator: false,
     valueKind: PropertyLaneValueKind.command,
+    depth: depth,
     valueLabel: (_) => label,
   );
 }
@@ -592,8 +603,9 @@ PropertyLaneRow _drawnLane(
   LayerEffect effect,
   EffectParameterSpec spec,
   PropertyTrack<DrawnValue> keys,
-  int Function(int frame)? shown,
-) => PropertyLaneRow(
+  int Function(int frame)? shown, {
+  required int depth,
+}) => PropertyLaneRow(
   laneId: effectLaneId(effect.id, spec.id),
   label: spec.labelFor(AppText.language),
   keyMarks: keyMarksOf(keys),
@@ -603,6 +615,7 @@ PropertyLaneRow _drawnLane(
       ? PropertyLaneValueKind.readout
       : PropertyLaneValueKind.drawn,
   drawnBy: spec.isDrawnOnTheCanvas ? null : spec,
+  depth: depth,
   valueLabel: (frame) => switch (drawnAt(
     effect,
     spec,
@@ -643,8 +656,9 @@ List<PropertyLaneRow> _standLanes(
   LayerEffect effect,
   TransformPose Function(EffectId effectId, String lane, double time)?
   standAt,
-  int Function(int frame)? shownFrame,
-) {
+  int Function(int frame)? shownFrame, {
+  required int depth,
+}) {
   final ids = {
     for (final lane in effectStandLanes) effectLaneId(effect.id, lane),
   };
@@ -658,6 +672,7 @@ List<PropertyLaneRow> _standLanes(
           : (time) => standAt(effect.id, effectStandLanes.first, time),
       shownFrame: shownFrame,
       laneIdOf: (lane) => effectLaneId(effect.id, lane),
+      depth: depth,
     ))
       if (ids.contains(row.laneId)) row,
   ];

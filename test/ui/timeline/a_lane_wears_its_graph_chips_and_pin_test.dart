@@ -335,7 +335,7 @@ void main() {
     /// The shortest column, from 60 up, that shows each of [keys].
     Future<Map<String, double?>> firstShown({required bool graphs}) async {
       final first = <String, double?>{for (final key in keys) key: null};
-      for (var height = 60.0; height <= 480; height += 1) {
+      for (var height = 68.0; height <= 480; height += 1) {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(

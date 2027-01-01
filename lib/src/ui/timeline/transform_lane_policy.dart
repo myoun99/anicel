@@ -224,6 +224,8 @@ List<PropertyLaneRow> cameraPropertyLanes(
 /// [shownFrame] is the frame whose value the canvas shows at a frame — the
 /// head of its block where the group reads by blocks (I-120-Q12); the value
 /// column prints that one ([_reading]). Null: each frame its own.
+///
+/// [depth] is how deep they stand ([PropertyLaneRow.depth]).
 List<PropertyLaneRow> transformPropertyLanes(
   TransformTrack track, {
   required ScaleLaneForm scaleForm,
@@ -234,6 +236,7 @@ List<PropertyLaneRow> transformPropertyLanes(
   int Function(int frame)? shownFrame,
   String Function(String laneId) laneIdOf = _itsOwnLaneId,
   bool tellsApart = false,
+  int depth = 1,
 }) {
   const point = [LaneCurvePalette.across, LaneCurvePalette.down];
   return [
@@ -254,6 +257,7 @@ List<PropertyLaneRow> transformPropertyLanes(
         scrubValue: (label, delta) =>
             scrubTransformLaneValue('anchor-point', label, delta),
         space: pathKeySpace,
+        depth: depth,
       ),
     if (track.halves case (:final x, :final y)) ...[
       _positionHalfLane(
@@ -266,6 +270,7 @@ List<PropertyLaneRow> transformPropertyLanes(
         ),
         poseAt: poseAt,
         shownFrame: shownFrame,
+        depth: depth,
       ),
       _positionHalfLane(
         (
@@ -277,6 +282,7 @@ List<PropertyLaneRow> transformPropertyLanes(
         ),
         poseAt: poseAt,
         shownFrame: shownFrame,
+        depth: depth,
       ),
     ] else
       transformPositionLane(
@@ -286,6 +292,7 @@ List<PropertyLaneRow> transformPropertyLanes(
         poseAt: poseAt,
         shownFrame: shownFrame,
         apart: tellsApart ? false : null,
+        depth: depth,
       ),
     _lane(
       laneIdOf('scale'),
@@ -307,6 +314,7 @@ List<PropertyLaneRow> transformPropertyLanes(
       scrubValue: scaleForm.scrubbed,
       linkable: scaleForm.links,
       space: pointKeySpace,
+      depth: depth,
     ),
     _lane(
       laneIdOf('rotation'),
@@ -322,6 +330,7 @@ List<PropertyLaneRow> transformPropertyLanes(
       scrubValue: (label, delta) =>
           scrubTransformLaneValue('rotation', label, delta),
       space: doubleKeySpace,
+      depth: depth,
     ),
     if (includeAnchorAndOpacity)
       _lane(
@@ -340,6 +349,7 @@ List<PropertyLaneRow> transformPropertyLanes(
             scrubTransformLaneValue('opacity', label, delta),
         bar: percentLaneBar(100),
         space: doubleKeySpace,
+        depth: depth,
       ),
   ];
 }
@@ -358,6 +368,7 @@ PropertyLaneRow transformPositionLane(
   int Function(int frame)? shownFrame,
   bool? apart,
   bool Function(int frame)? readAt,
+  int depth = 1,
 }) => _lane(
   laneId,
   label,
@@ -374,6 +385,7 @@ PropertyLaneRow transformPositionLane(
   space: pathKeySpace,
   apart: apart,
   readAt: readAt,
+  depth: depth,
 );
 
 /// One half of a position told apart, its X or its Y: its keys, the row it
@@ -392,6 +404,7 @@ PropertyLaneRow _positionHalfLane(
   _PositionHalf half, {
   required TransformPose Function(double time)? poseAt,
   required int Function(int frame)? shownFrame,
+  required int depth,
 }) => _lane(
   half.laneId,
   half.label,
@@ -407,6 +420,7 @@ PropertyLaneRow _positionHalfLane(
       scrubTransformLaneValue('position-x', label, delta),
   space: doubleKeySpace,
   apart: true,
+  depth: depth,
 );
 
 String _itsOwnLaneId(String laneId) => laneId;
@@ -608,6 +622,7 @@ PropertyLaneRow _lane<T>(
   PropertyTrack<T> track,
   _LaneReading reading, {
   required KeyValueSpace<T> space,
+  required int depth,
   String? Function(String currentLabel, Offset dragDelta)? scrubValue,
   bool linkable = false,
   LaneValueBar? bar,
@@ -626,6 +641,7 @@ PropertyLaneRow _lane<T>(
     bar: bar,
     apart: apart,
     readAt: readAt,
+    depth: depth,
     motion: laneMotionOf(track),
     curve: switch (reading.curve) {
       (:final parts, :final at) => (

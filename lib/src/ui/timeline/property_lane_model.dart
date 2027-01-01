@@ -171,11 +171,11 @@ class PropertyLaneRow {
     this.hasDial = true,
     this.readAt,
     this.aside,
-    this.stepsIn = 0,
+    int? depth,
     this.headsAPart = false,
     this.headsAFolder = false,
     this.motion,
-  });
+  }) : depth = depth ?? (isGroupHeader ? 0 : 1);
 
   /// What gives the lane's value beside its keys — the letter after its last
   /// key says it, and picks another. Null on a lane whose value is no number,
@@ -201,10 +201,19 @@ class PropertyLaneRow {
   /// effect is, how many a folder holds.
   final String? aside;
 
-  /// Group headers only: how many headers it stands under, a step in from
-  /// each — the folders its effect is in (`LayerEffect.folderId`), and the
-  /// effect itself for a part of its values.
-  final int stepsIn;
+  /// How many rows it was opened out of, each in the one before, below its
+  /// layer's own: a value its header's, a number of what a value goes by
+  /// that value's too, an effect the folders it is in
+  /// (`LayerEffect.folderId`). Its name stands in as far, behind a line a
+  /// row, as a layer's in a folder does (`layerRailDepthGuides`).
+  ///
+  /// 🗣️F-774 (유저 2027-01-01): 「위치를 흔들기로 하면 빠르기나 세기같은
+  /// 키가 생기는데, 위치의 파생된 키라는 느낌이 하나도안나거든? …
+  /// 폴더안에 들어간 레이어처럼 세로선을 넣자」. ↩️A header alone said it, and
+  /// stood in whole, its twirl with it.
+  ///
+  /// ⛔Not its layer's own depth added: the layer's row says that one.
+  final int depth;
 
   /// Whether it heads a part of an effect's values (`EffectPart`).
   final bool headsAPart;
