@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_accents.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -157,8 +158,8 @@ void main() {
       greaterThan(half * 0.8),
       reason: 'the end line sits under row 30 — 24 conte + 6 のりしろ',
     );
-    expect(lineInk(raster, 24, AppColors.danger), 0);
-    expect(lineInk(raster, 30, AppColors.danger), 0);
+    expect(lineInk(raster, 24, TimesheetDocumentPainter.red), 0);
+    expect(lineInk(raster, 30, TimesheetDocumentPainter.red), 0);
   });
 
   testWidgets('CONTROL: with nothing crossing, the red line ends the conte', (
@@ -166,7 +167,24 @@ void main() {
   ) async {
     final raster = await rasterize(tester, sheet(const []));
     expect(
-      lineInk(raster, 24, AppColors.danger),
+      lineInk(raster, 24, TimesheetDocumentPainter.red),
+      greaterThan(raster.$3.halfWidth * 0.8),
+    );
+  });
+
+  testWidgets('its red is the paper\'s own: the app in its light palette '
+      'prints the same line', (tester) async {
+    final look = AppColors.accentSettings.value;
+    addTearDown(() => AppColors.accentSettings.value = look);
+    AppColors.accentSettings.value = look.copyWith(mode: AppColorMode.light);
+    expect(
+      AppColors.danger,
+      isNot(TimesheetDocumentPainter.red),
+      reason: '⛔premise: the app warns in another red',
+    );
+    final raster = await rasterize(tester, sheet(const []));
+    expect(
+      lineInk(raster, 24, TimesheetDocumentPainter.red),
       greaterThan(raster.$3.halfWidth * 0.8),
     );
   });
@@ -230,7 +248,7 @@ void main() {
         for (var dx = -1; dx <= 1; dx += 1) {
           final x = at.dx.floor() + dx;
           final y = at.dy.floor() + dy;
-          if (near(bytes, (y * width + x) * 4, AppColors.danger)) {
+          if (near(bytes, (y * width + x) * 4, TimesheetDocumentPainter.red)) {
             return true;
           }
         }

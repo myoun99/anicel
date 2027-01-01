@@ -980,6 +980,13 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
   /// 「애매한 회색」 is exactly how an unasked-for tint reads.
   static const Color _paper = Color(0xFFFFFFFF);
   static const Color _ink = Color(0xFF33322F);
+
+  /// The red of its two lines — the cut's end, and the one that closes an SE
+  /// entry. The paper's own, whatever the app wears: the sheet printed is
+  /// the sheet of the cut. ↩️They were drawn in the app's warning red, so
+  /// the one cut printed another red from a light screen than from a dark
+  /// one. The value is the one 1.0.1 printed from a dark screen.
+  static const Color red = Color(0xFFC95C5C);
   static const Color _gridLight = Color(0xFFCFC9BF);
   static const Color _gridMedium = Color(0xFFA9A296);
   static const Color _gridBold = Color(0xFF6E6759);

@@ -316,7 +316,7 @@ class _TimesheetSePass {
       Offset(columnLeft, y),
       Offset(columnLeft + columnWidth, y),
       Paint()
-        ..color = AppColors.danger
+        ..color = TimesheetDocumentPainter.red
         ..strokeWidth = 2,
     );
   }

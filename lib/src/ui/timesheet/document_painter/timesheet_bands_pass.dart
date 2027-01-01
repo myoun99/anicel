@@ -344,7 +344,9 @@ class _TimesheetBandsPass {
         // The のりしろ colour IS the accent ([AppColors.noriShiro]); the
         // painter reads the one it was built with, for the reason its
         // `accent` field gives.
-        ..color = _owesNoriShiro ? _painter.accent : AppColors.danger
+        ..color = _owesNoriShiro
+            ? _painter.accent
+            : TimesheetDocumentPainter.red
         ..strokeWidth = 2.4,
     );
   }
