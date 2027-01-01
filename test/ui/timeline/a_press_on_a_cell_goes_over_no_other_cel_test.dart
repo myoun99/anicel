@@ -120,6 +120,9 @@ void main() {
         2,
         prefix: sheet ? 'xsheet' : 'timeline',
       );
+      // The sheet's cell waits out a second tap, and its picture may be
+      // there before that is over.
+      await tester.pump(kDoubleTapTimeout);
       await theMoveLands(tester, s);
       // The cells wait for a second tap this long.
       await tester.pump(kDoubleTapTimeout);
