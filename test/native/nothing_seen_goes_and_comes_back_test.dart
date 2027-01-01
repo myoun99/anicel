@@ -12,6 +12,7 @@ import 'package:anicel/src/models/pixel_clipboard_verb.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart';
 import 'package:anicel/src/services/command.dart' show PressedStep;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/canvas/ants_in_the_picture.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/an_app_on_the_glass.dart';
@@ -34,9 +35,12 @@ import '../helpers/wait_window.dart' show windowBehind;
 ///
 /// Counted as ink, not as what it is of: what nobody has thought of yet is
 /// caught by the same line (관제 the same day, 「나간 그림의 잉크가 줄지
-/// 않는다」).
+/// 않는다」). The ants are no ink, and are in no picture here: an outline in
+/// the hand goes as the hand lets go of it, over the picture or in it.
 void main() {
   opensTheEnginesScreens();
+  setUp(() => AntsInThePicture.debugNone = true);
+  tearDown(() => AntsInThePicture.debugNone = false);
 
   /// The line every act starts from, this far from the canvas's middle.
   const drawn = Offset(-200, 0);

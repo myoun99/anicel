@@ -17,10 +17,18 @@ import 'ants.dart';
 final class AntsInThePicture extends ChangeNotifier {
   final Map<Object, List<Ants>> _told = Map.identity();
 
-  /// Everyone's, none while nobody has any.
-  List<Ants> get all => [for (final ants in _told.values) ...ants];
+  /// Draws none of them, for a test that counts what is drawn: ants go over
+  /// ink as they march, and with the hand that lets go of them.
+  @visibleForTesting
+  static bool debugNone = false;
 
-  bool get isEmpty => _told.isEmpty;
+  /// Everyone's, none while nobody has any.
+  List<Ants> get all => [
+    if (!debugNone)
+      for (final ants in _told.values) ...ants,
+  ];
+
+  bool get isEmpty => debugNone || _told.isEmpty;
 
   /// How far along their march they are.
   double get phase => _phase;
