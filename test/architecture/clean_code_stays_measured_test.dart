@@ -2208,7 +2208,13 @@ void main() {
   /// `adjustmentScopeNode` and `_lockGroup`, which decides a gesture of two
   /// fingers, are under sixty lines again. 🔬`clean_code_diff` over master
   /// (`fe454c2ab1`) names these and no other.
-  const longBodies = 396;
+  ///
+  /// ⚠️396 → 398 on 2027-01-01, two named and none gone, both as a sheet is
+  /// seen beneath the window: `_RenderFrameScreen.paint` lays a sheet's
+  /// handwriting and its paper beside a canvas's rows, and
+  /// `_PhotoBoxState.build` holds a photo where the sheet shows it.
+  /// 🔬`clean_code_diff` over `eb58271b67` names these and no other.
+  const longBodies = 398;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
@@ -2900,7 +2906,11 @@ void main() {
   /// master (`fe454c2ab1`) names these three and no other class. ⛔Not split
   /// to fit: the first two are a value a setting, and the third is one canvas
   /// laid from its first row to its last.
-  const longClasses = 108;
+  ///
+  /// ⚠️108 → 109 on 2027-01-01, one named: `LayerSwitchVerbs`, as a row's
+  /// kind turns only where every cut linked with it lets it.
+  /// 🔬`clean_code_diff` over `eb58271b67` names it and no other.
+  const longClasses = 109;
 
   late CleanCodeScan scan;
   setUpAll(() {
