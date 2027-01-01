@@ -132,8 +132,7 @@ extension CelLayersEdited on CelLayers {
         _numberedAnew(
           node,
           nameOf(node),
-          numbered: numbered,
-          copyOf: copyOf,
+          numberFor: _toldOf(numbered, copyOf),
           nameInside: (node) => node.name,
         ),
       ],
@@ -156,8 +155,7 @@ extension CelLayersEdited on CelLayers {
         _numberedAnew(
           node,
           nameOf(node),
-          numbered: numbered,
-          copyOf: copyOf,
+          numberFor: _toldOf(numbered, copyOf),
           nameInside: nameOf,
         ),
     ];
@@ -357,29 +355,37 @@ CelNodePlace? _placeWhere(
   return null;
 }
 
-/// [node] named [name], its layers under a number of [numbered]'s each:
-/// which number each was, by its own, in [copyOf]. What is in it is named by
-/// [nameInside].
+/// The number a copy of the layer of a number goes by: one of [numbered]'s,
+/// told [copyOf] whose copy it is.
+int Function(int from) _toldOf(
+  int Function() numbered,
+  Map<int, int> copyOf,
+) => (from) {
+  final number = numbered();
+  copyOf[number] = from;
+  return number;
+};
+
+/// [node] named [name], its layers each under the number [numberFor] gives
+/// for the one it was. What is in it is named by [nameInside].
 CelLayerNode _numberedAnew(
   CelLayerNode node,
   String? name, {
-  required int Function() numbered,
-  required Map<int, int> copyOf,
+  required int Function(int from) numberFor,
   required String? Function(CelLayerNode node) nameInside,
 }) => switch (node) {
-  CelLayer(number: final from, :final laying) => () {
-    final number = numbered();
-    copyOf[number] = from;
-    return CelLayer(number: number, name: name, laying: laying);
-  }(),
+  CelLayer(:final number, :final laying) => CelLayer(
+    number: numberFor(number),
+    name: name,
+    laying: laying,
+  ),
   CelFolder(:final nodes, :final laying, :final collapsed) => CelFolder(
     nodes: [
       for (final node in nodes)
         _numberedAnew(
           node,
           nameInside(node),
-          numbered: numbered,
-          copyOf: copyOf,
+          numberFor: numberFor,
           nameInside: nameInside,
         ),
     ],
