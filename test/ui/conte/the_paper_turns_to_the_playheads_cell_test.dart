@@ -268,10 +268,12 @@ void main() {
     /// top until three cells stand in the window.
     Future<void> play(WidgetTester tester) async {
       (session, pages) = await pump(tester);
-      final zoom = find.byKey(
-        const ValueKey<String>('canvas-viewport-zoom-in'),
+      // A hand on the paper, so the view is the reader's to zoom.
+      final [number, _] = endsOf(pages, 2, '1');
+      await tester.dragFrom(
+        onScreen(tester, 2, number),
+        const Offset(0, 40),
       );
-      await tester.tap(zoom);
       await tester.pumpAndSettle();
       view.value = view.value!.copyWith(zoom: view.value!.zoom * 1.8);
       await tester.pumpAndSettle();
