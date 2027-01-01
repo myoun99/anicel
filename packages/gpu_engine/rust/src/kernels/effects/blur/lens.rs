@@ -519,7 +519,7 @@ impl LensBlur {
         };
         match Pace::of(engine).and_then(laid) {
             Some(gathering) => {
-                let batches = gathering.batches();
+                let batches = given_up.held(gathering.batches());
                 batched_then(engine, gathering, batches, given_up, then)
             }
             None => then(engine, None),
