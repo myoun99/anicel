@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use fx_wgsl::{Cut, Frame, INPUT, Kernel, ROWS, Value, open, open_uncut};
 
-use super::{Batches, Begun, Chunked, GivenUp, Laid, Pace, Plugin, PluginMade, Since, Tiled, batched_then};
+use super::{Batches, Begun, GivenUp, Laid, Pace, Plugin, PluginMade, Since, Tiled};
 use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_waits_here};
 use crate::kernels::chain::tests::put_over;
 use crate::kernels::composite::{TILE, TILE_BYTES};
@@ -1257,58 +1257,22 @@ fn a_run_nobody_waits_for_yet_goes_in_chunks_of_a_screens_picture() {
     assert_eq!(told(&given_up), waited, "waited for by now");
 }
 
-/// So many bodies that do nothing, and how many of them each batch took.
-struct Counted {
-    left: usize,
-    sent: usize,
-    batches: Vec<usize>,
-    word: &'static AtomicU32,
-}
-
-impl Chunked for Counted {
-    type Ended = Vec<usize>;
-
-    fn goes_on(&self) -> bool {
-        self.left > 0
-    }
-
-    fn submit_next(&mut self, _: &Engine) {
-        self.left -= 1;
-        self.sent += 1;
-    }
-
-    fn told(&self) -> Option<wgpu::Buffer> {
-        None
-    }
-
-    fn heard(&mut self, _: &[u8]) -> Option<Self::Ended> {
-        self.batches.push(std::mem::take(&mut self.sent));
-        if self.batches.len() == 3 {
-            self.word.store(0, Ordering::Relaxed);
-        }
-        (!self.goes_on()).then(|| std::mem::take(&mut self.batches))
-    }
-}
-
-/// However soon its batches come back: each is what stands before the next
-/// thing asked. Once somebody waits for it they grow, as any run's do.
+/// And its batches keep what is asked meanwhile waiting no longer than that:
+/// as many chunks as come back within it, and no more.
 #[test]
-fn a_run_nobody_waits_for_yet_goes_a_chunk_at_a_time() {
+fn a_run_nobody_waits_for_yet_goes_in_batches_of_a_screens_picture() {
     static WORD: AtomicU32 = AtomicU32::new(GivenUp::AHEAD);
     // SAFETY: the word lives for good.
-    let given_up = unsafe { GivenUp::told_by(WORD.as_ptr()) };
-    let engine = first_engine();
-    let (tell, told) = std::sync::mpsc::channel();
-    let counted = Counted { left: 10, sent: 0, batches: Vec::new(), word: &WORD };
-    // A budget no batch takes, whatever else the machine does.
-    let batches = Batches::within(Duration::from_secs(3600));
-    engine.on_thread(|| {
-        batched_then(engine, counted, batches, given_up, move |_, ran| {
-            let _ = tell.send(ran);
-        });
-    });
-    let went = told.recv_timeout(Duration::from_secs(120)).expect("told").expect("it ran");
-    assert_eq!(went, [1, 1, 1, 1, 2, 4]);
+    let ahead = unsafe { GivenUp::told_by(WORD.as_ptr()) };
+    let after = |given_up: &GivenUp, took: &[u64]| {
+        let mut batches = given_up.held(Batches::default());
+        took.iter().for_each(|took| batches.took(Duration::from_millis(*took)));
+        batches.size()
+    };
+    assert_eq!(after(&ahead, &[1, 2, 4]), 8, "it grows while they come back soon");
+    assert_eq!(after(&ahead, &[1, 2, 4, 20]), 4, "past a screen's picture it shrinks");
+    assert_eq!(after(&ahead, &[1, 2, 12]), 4, "and near it stays");
+    assert_eq!(after(&GivenUp::NEVER, &[1, 2, 4, 20]), 16, "⛔CONTROL: waited for, 20 ms is soon");
 }
 
 #[test]
