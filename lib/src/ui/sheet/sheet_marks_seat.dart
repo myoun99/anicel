@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show Listenable;
 import 'package:flutter/rendering.dart';
 
 import '../../models/canvas_viewport.dart';
+import '../../services/cel_text_laying.dart' show celSurfaceWithTextsLaid;
 import '../brush/brush_tool_state.dart';
 import '../canvas/shape_show.dart' show GradientRangeHold;
 import '../canvas/text/cel_text_tool.dart' show CelTextCel;
@@ -53,7 +54,11 @@ abstract interface class SheetMarksSeat implements SheetFillSeat {
 }
 
 extension SheetCelsOfASeat on SheetMarksSeat {
-  /// The sheet's ink as it stands, for what reads it.
-  SheetCels get cels =>
-      (windows: fillWindows, celOf: celOf, photoFiles: photoFiles);
+  /// The sheet's ink as it shows, for what reads it: a letter is ink, where
+  /// the bucket stops and what the eyedropper takes, as on the canvas.
+  SheetCels get cels => (
+    windows: fillWindows,
+    celOf: (window) => celSurfaceWithTextsLaid(celOf(window)),
+    photoFiles: photoFiles,
+  );
 }

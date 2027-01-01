@@ -252,7 +252,20 @@ final class _SheetCutRead {
     return read?.piece;
   }
 
-  /// The ink of what was taken over [under], a cel of [ground]. Each is
+  /// The windows whose ink the piece is of, and each one's cel: as it shows,
+  /// its letters with it, where the paper is taken as shown, and what was
+  /// taken of its drawing where the ink alone is.
+  Iterable<(_CutWindow, BitmapSurface)> get _ink => paper == null
+      ? [
+          for (final (window, _) in _taken)
+            (window, seat.celOf(window.window)),
+        ]
+      : [
+          for (final window in under)
+            (window, seat.cels.celOf(window.window)),
+        ];
+
+  /// The [_ink] over [under], a cel of [ground]. Each is
   /// taken a little past the outline, which then cuts the whole: a pixel at
   /// its edge laid between two of the ground's is whole there.
   Future<BitmapSurface> _inkOver(
@@ -269,7 +282,7 @@ final class _SheetCutRead {
       ),
     );
     final dabs = <BrushDab>[];
-    for (final (window, _) in _taken) {
+    for (final (window, cel) in _ink) {
       // A picture's is on the paper already, among its cut's other rows.
       if (window.window is SheetPictureWindow) {
         continue;
@@ -278,10 +291,7 @@ final class _SheetCutRead {
       final back = window.onTheCel.back;
       final read = region == null || back == null
           ? null
-          : await readCutPieceAhead(
-              region: region,
-              surface: seat.celOf(window.window),
-            );
+          : await readCutPieceAhead(region: region, surface: cel);
       if (read != null && back != null) {
         dabs.add(
           stampOnCanvas(
@@ -311,12 +321,15 @@ final class _SheetCutRead {
       if (window.window.refusal != null || !seat.mayMark(window.window)) {
         continue;
       }
-      seat.landDabs(window.window, [
+      final hole = seat.dabsLaid(window.window, [
         selectionEraseDab(
           read.lifted,
           id: 'cut-erase-${read.piece.image.id}',
         ),
-      ], keeps: window.keeps, drawn: false);
+      ], keeps: window.keeps);
+      if (hole != null) {
+        seat.put(window.window, window.keeps, hole);
+      }
     }
   });
 }
