@@ -225,12 +225,16 @@ void main() {
     ].reduce((a, b) => area(a) >= area(b) ? a : b);
   }
 
+  /// What reads [window]'s cel, for one that asks inside a pump, where no
+  /// widget is to be found.
+  BitmapSurface Function() celReader(WidgetTester tester, SheetWindow window) {
+    final layer = tester.widget<SheetInkLayer>(find.byType(SheetInkLayer));
+    return () => layer.sessionStateFor(window).canvasState.currentSurface;
+  }
+
   /// [window]'s cel as it stands.
-  BitmapSurface celOf(WidgetTester tester, SheetWindow window) => tester
-      .widget<SheetInkLayer>(find.byType(SheetInkLayer))
-      .sessionStateFor(window)
-      .canvasState
-      .currentSurface;
+  BitmapSurface celOf(WidgetTester tester, SheetWindow window) =>
+      celReader(tester, window)();
 
   /// Whether [window]'s cel holds ink at its own [pixel].
   bool celInkAt(WidgetTester tester, SheetWindow window, Offset pixel) {
@@ -1092,11 +1096,12 @@ void main() {
         await type(tester, 'AB');
         expect(celOf(tester, window).texts, isEmpty, reason: '⛔premise');
 
+        final cel = celReader(tester, window);
         List<String>? saved;
         unawaited(
           session.liveStrokeLanding.landAll().then((_) {
             saved = [
-              for (final text in celOf(tester, window).texts)
+              for (final text in cel().texts)
                 text.content.spans.single.text,
             ];
           }),
@@ -1118,14 +1123,22 @@ void main() {
         await tester.tapAt(sheetPaperOnScreen(tester, middle));
         expect(inkUnder(tester, window, middle), isFalse, reason: '⛔premise');
 
-        bool? saved;
+        final cel = celReader(tester, window);
+        final pixel = window.placement.pixelOf(middle);
+        int? saved;
         unawaited(
           session.liveStrokeLanding.landAll().then(
-            (_) => saved = inkUnder(tester, window, middle),
+            (_) => saved =
+                surfaceRgbaInPlace(
+                  cel(),
+                  pixel.dx.floor(),
+                  pixel.dy.floor(),
+                ) ??
+                0,
           ),
         );
         await settleAsync(tester, () => saved != null);
-        expect(saved, isTrue);
+        expect(saved, isNot(0));
       });
 
       /// The cut in hand, a box, reading [source].
@@ -2215,7 +2228,12 @@ void main() {
       await undoneAndConfirmed();
 
       await take(tester, tool, CanvasTool.brush);
-      final line = await dragAcross(tester, pictureOf(tester, '38'));
+      // Off the handwriting: what is begun in a picture stays its canvas's.
+      final written = sheetPhotoEntrance(tester)
+          .windows()
+          .whereType<SheetInkWindow>()
+          .firstWhere((window) => window.key.cutId == const CutId('38'));
+      final line = await dragAcross(tester, written);
       await frames(tester);
       await take(tester, tool, CanvasTool.move);
       await carry(tester, line.middle, to - line.middle);

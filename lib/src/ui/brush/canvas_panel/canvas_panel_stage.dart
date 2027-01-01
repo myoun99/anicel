@@ -23,9 +23,9 @@ class _CanvasPanelStage implements SelectionStage {
   /// selection it found stands on its own stage till that is through.
   bool _taken = false;
 
-  /// The cel a press of the move tool found with nothing selected — what is
+  /// Where a press of the move tool was with nothing selected — what is
   /// lifted then: a sheet has no one picture to stand for 「the whole」.
-  BrushFrameKey? _pressed;
+  ContentPlace? _pressed;
 
   /// Which picture each region was selected in ([_on]) — kept beside the
   /// region, so a step of the history that puts one back puts its stage
@@ -89,11 +89,11 @@ class _CanvasPanelStage implements SelectionStage {
     final tool = _state._brush.tool;
     ContentPlace? picture;
     if (tool == CanvasTool.move) {
-      final cel = marks.celAt(global, pressed: true);
-      if (cel == null) {
+      final pressed = marks.placeAt(global, pressed: true);
+      if (pressed == null) {
         return;
       }
-      _pressed = cel;
+      _pressed = pressed;
       picture = marks.pictureAt(global);
     } else {
       _pressed = null;
@@ -124,18 +124,31 @@ class _CanvasPanelStage implements SelectionStage {
   /// press was on.
   List<_Underfoot> get cels {
     final region = _region;
+    final up = now?.cels ?? const <ContentLiftCel>[];
     return [
-      for (final cel in now?.cels ?? const <ContentLiftCel>[])
-        if (region == null
-            ? cel.cel.key == _pressed
-            : _reaches(region, cel))
-          _Underfoot(
-            cel.cel,
-            placement: cel.placement,
-            live: false,
-            keeps: cel.keeps,
-          ),
+      for (final cel
+          in region == null
+              ? _pressedOf(up)
+              : up.where((cel) => _reaches(region, cel)))
+        _Underfoot(
+          cel.cel,
+          placement: cel.placement,
+          live: false,
+          keeps: cel.keeps,
+        ),
     ];
+  }
+
+  /// The one of [up] the press was on — or, its cel gone, as the sheet of a
+  /// cut walked away from is, the one seen through the same box now: the box
+  /// goes on over its ink (F-86 · F-564). ↩️The cel alone was asked, and the
+  /// box walked over found nothing to take up.
+  Iterable<ContentLiftCel> _pressedOf(List<ContentLiftCel> up) {
+    final pressed = _pressed;
+    final its = up.where((cel) => cel.cel.key == pressed?.cel);
+    return its.isNotEmpty
+        ? its
+        : up.where((cel) => cel.window == pressed?.window);
   }
 
   static bool _reaches(CanvasSelectionRegion region, ContentLiftCel cel) {

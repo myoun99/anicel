@@ -144,6 +144,7 @@ ContentLiftCel? _liftCelOf(
       ? null
       : (
           cel: cel,
+          window: window.id,
           placement: placement,
           keeps: keeps,
           landIn: (land) => seat.asOneStep(() {

@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart' show Listenable;
 import 'package:flutter/rendering.dart';
 
 import '../../core/neighbour_pairs.dart';
-import '../../models/brush_frame_key.dart';
 import '../../models/canvas_point.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/cut_piece.dart';
@@ -186,12 +185,12 @@ final class SheetMarksOnTheInk implements SheetInkMarks {
   };
 
   @override
-  BrushFrameKey? celAt(Offset global, {required bool pressed}) {
+  ContentPlace? placeAt(Offset global, {required bool pressed}) {
     final window = _windowAt(global);
     if (window?.refusal != null && pressed) {
       refuseAt(_seat.box!.globalToLocal(global));
     }
-    return window == null || window.refusal != null ? null : window.key;
+    return window == null || window.refusal != null ? null : window.place;
   }
 
   SheetWindow? _windowAt(Offset global) => switch (_seat.box) {

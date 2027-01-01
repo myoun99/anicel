@@ -144,6 +144,26 @@ void main() {
     );
   });
 
+  test('🎯a name whose writing is undone is its block\'s again — one step, '
+      'each way', () {
+    final manager = session();
+    final cursor = manager.storyboardCursor;
+    final named = cursor.conteInkIdFor(cutId, 0);
+    final steps = manager.historyManager.undoCount;
+    cursor.writeConteBlockInk(cutId, named);
+    expect(manager.historyManager.undoCount, steps + 1);
+
+    manager.historyManager.undo();
+    expect(memoAt(manager, 0), isNull);
+    expect(cursor.conteInkIdFor(cutId, 0), named);
+
+    cursor.writeConteBlockInk(cutId, named);
+    expect(memoAt(manager, 0)?.inkId, named);
+    manager.historyManager.undo();
+    manager.historyManager.redo();
+    expect(memoAt(manager, 0)?.inkId, named);
+  });
+
   test('🚨a stale name never overwrites a block\'s own — the redo gave the '
       'block its id back', () {
     final manager = session();
