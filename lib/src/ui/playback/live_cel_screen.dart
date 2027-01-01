@@ -70,8 +70,10 @@ class LiveCelScreen extends StatefulWidget {
   /// What the engine keeps for every cel shown so, on the screens of all
   /// of them up now ([EngineStackScreen.bytes]): no store keeps them, so
   /// the census reads them here.
+  /// And the rasters the pictures on a sheet are shown through
+  /// ([ShownAsAPrint]).
   static int get keptBytes => _LiveCelScreenState._up.fold(
-    0,
+    _PrintsRaster.keptBytes,
     (sum, state) => sum + (state._laidOn?.screen.bytes ?? 0),
   );
 }
@@ -304,9 +306,7 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       view: this,
       shown: null,
       asItStands: _frame,
-      ground: null,
       floor: null,
-      cutAtCanvas: null,
       cut: widget.cel.cutId,
       rowsStoodOn: null,
       viewport: widget.viewport,

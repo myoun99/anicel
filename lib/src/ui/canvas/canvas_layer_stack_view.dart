@@ -1,4 +1,4 @@
-import 'dart:async' show Completer;
+import 'dart:async' show Completer, unawaited;
 import 'dart:math' as math;
 
 import 'package:collection/collection.dart' show IterableIterableExtension;

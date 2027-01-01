@@ -1024,8 +1024,46 @@ fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
     show_screens(&[&in_rust], &steps, engine, composite, &want, rect, composite.widest()).expect("show");
     assert_same_at(&read(&shown), &read(&want), row_after_row, "over a ground");
     assert!(read(&shown) != screens[1], "the ground is on it");
+    // Composed on a screen of its own, a pixel a texel, that show is what a
+    // camera that stands still shows of it — and of itself a screen is
+    // composed by no call, nor of one named twice.
+    let whole = [0, 0, width as i32, size.1 as i32];
+    let still = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    under.extend([0, 0, NEAREST, 65535]);
+    // SAFETY: the engine is live, and the extent holds four words.
+    let made = unsafe { gpu_engine_screen_new(first_engine(), whole.as_ptr(), 1.0) };
+    let compose = |of: &[*const Arc<ScreenAndBytes>]| {
+        // SAFETY: every pointer is live; each array holds its count of what
+        // it holds.
+        unsafe {
+            gpu_engine_screen_compose_shown(
+                made,
+                of.as_ptr(),
+                of.len(),
+                composite,
+                engine,
+                under.as_ptr(),
+                under.len(),
+                camera.as_ptr(),
+                1,
+                whole.as_ptr(),
+            );
+        }
+        done_here(engine)
+    };
+    compose(&[screen]).expect("composed of the show");
+    let of_it = surface(size, wgpu::TextureFormat::Rgba8Unorm);
+    // SAFETY: as above.
+    unsafe { shown_alone(made, composite, engine, &still, &[], &of_it, rect) };
+    done_here(engine).expect("shown");
+    assert_same_at(&read(&of_it), &read(&shown), row_after_row, "composed of the show");
+    let of_itself = compose(&[made]).expect_err("of itself");
+    assert!(of_itself.contains("shows itself"), "{of_itself}");
+    let twice = compose(&[screen, screen]).expect_err("twice");
+    assert!(twice.contains("names screen 1 before"), "{twice}");
     // SAFETY: none is used again.
     unsafe {
+        gpu_engine_screen_free(made);
         gpu_engine_screen_free(screen);
         gpu_engine_plan_free(plan);
         gpu_engine_plan_free(again);
