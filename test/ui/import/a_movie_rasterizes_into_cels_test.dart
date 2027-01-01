@@ -13,6 +13,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/movie_cel.dart';
+import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/services/project_lookup.dart';
@@ -163,6 +164,71 @@ void main() {
         expect(row.mediaReference, isNotNull);
         expect(row.frames, hasLength(1));
       }
+    });
+  }
+
+  for (final (how, :linked, :parted, :cels) in [
+    ('the same cel again', linked: true, parted: false, cels: 12),
+    ('a cel of its own', linked: false, parted: false, cels: 24),
+    ('the same cel, unlinked since', linked: true, parted: true, cels: 24),
+  ]) {
+    test('🎯shown in a second block — $how: each block is the movie\'s cels, '
+        'the movie from its start', () async {
+      final (s, layer) = await placed(frameCount: 12, fps: 12);
+      s
+        ..selectLayer(layer.id)
+        ..frameVerbs.duplicateActiveBlock(linked: linked);
+      if (parted) {
+        s.cells.unlinkCells();
+      }
+      expect(
+        [
+          for (final block in drawingBlocks(rowOf(s, layer).timeline))
+            (block.startIndex, block.length),
+        ],
+        [(0, 24), (24, 24)],
+        reason: '⛔premise',
+      );
+      final reader = FakeVideoBackend(frameCount: 12, fpsNumerator: 12);
+      debugVideoDecodeBackend = reader;
+
+      expect(
+        await s.importDoors.rasterizeReferenceFrames(
+          cutId: s.requireActiveCut.id,
+          layerId: layer.id,
+        ),
+        isTrue,
+      );
+
+      final after = rowOf(s, layer);
+      expect(after.mediaReference, isNull);
+      expect(after.frames, hasLength(cels));
+      expect(after.timeline.keys, [for (var i = 0; i < 24; i += 1) i * 2]);
+      expect({for (final block in after.timeline.values) block.length}, {2});
+      expect(
+        reader.asked,
+        [
+          for (var again = 0; again < cels; again += 12)
+            for (var frame = 0; frame < 12; frame += 1) frame,
+        ],
+        reason: 'the movie from its start, a picture of one cel read once',
+      );
+      for (final cel in after.frames) {
+        expect(
+          s.renderCaches.brushSurfaceOf(after, PictureId.first(cel.id)),
+          isNotNull,
+        );
+      }
+      if (cels == 12) {
+        for (var at = 0; at < 24; at += 2) {
+          expect(
+            after.timeline[24 + at]!.frameId,
+            after.timeline[at]!.frameId,
+          );
+        }
+      }
+      s.undo();
+      expect(rowOf(s, layer).mediaReference, isNotNull);
     });
   }
 
