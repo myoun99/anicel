@@ -377,7 +377,7 @@ void main() {
         () {
       final told = [
         for (final group in hooksFor(holder)['SessionStart'] as List)
-          if ('${(group as Map)['hooks']}'.contains('after_compact.sh')) group,
+          if ('$group'.contains('after_compact.sh')) group,
       ];
       expect(told.single, containsPair('matcher', 'compact'));
     });
