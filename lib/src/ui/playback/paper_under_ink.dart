@@ -150,7 +150,7 @@ final class PaperUnderInk extends ChangeNotifier {
               side * side,
             );
             if (wide < side || down < side) {
-              into.fillRange(0, into.length, 0);
+              zeroBytes(pixels);
             }
             for (var row = 0; row < down; row += 1) {
               final from = (y * side + row) * across + x * side;

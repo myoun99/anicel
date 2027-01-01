@@ -68,6 +68,12 @@ void main() {
           'the row a cel number is written on, standing bare where its '
           'cel has nothing drawn (F-481) — as the plan\'s does',
     ),
+    'lib/src/ui/playback/paper_under_ink.dart': (
+      count: 1,
+      why:
+          'the paper under a sheet\'s ink, read back from the screen as it is '
+          'seen: its letters and photos are pixels of it, and no cel keeps it',
+    ),
     'lib/src/services/brush_frame_edit_session_store.dart': (
       count: 1,
       why: 'a session that has not been seeded from its cel yet',
@@ -219,7 +225,7 @@ void main() {
           'these build fewer pictures fresh than the ledger says — lower '
           'the count, or take the line out',
     );
-    expect(found.values.fold<int>(0, (sum, count) => sum + count), 23);
+    expect(found.values.fold<int>(0, (sum, count) => sum + count), 24);
   });
 
   test('the places that rebuild a picture from its parts hand the texts, '
