@@ -73,10 +73,9 @@ final class SheetColours {
     if (paper == null) {
       return null;
     }
-    final under = _printOf((
-      paper: paper,
-      photos: sheetPhotosOn(paper.paper, cels),
-    ))?.at(at);
+    final under = _printOf(
+      _Printed(paper, sheetPhotosOn(paper.paper, cels)),
+    )?.at(at);
     return under == null ? null : _over(under, ink);
   }
 
@@ -165,9 +164,17 @@ int _opaque(int red, int green, int blue) =>
     0xFF000000 | red << 16 | green << 8 | blue;
 
 /// What a drawn paper shows.
-typedef _Printed = ({SheetPaperShown paper, SheetPhotosLaid photos});
+///
+/// 🚨AN OBJECT: two askings that show the same are two — [SheetColours.forget]
+/// between them says so —, and only the last one's answer is kept. ↩️It was a
+/// record, whose identity no compiled build answers for: the release kept no
+/// paper at all (저장 2027-01-02).
+final class _Printed {
+  const _Printed(this.paper, this.photos);
 
-extension on _Printed {
+  final SheetPaperShown paper;
+  final SheetPhotosLaid photos;
+
   /// Whether [other] shows the same.
   bool isAs(_Printed other) =>
       paper.paper == other.paper.paper &&

@@ -362,5 +362,23 @@ void main() {
       expect(await taken(at, shown), 0xFF0000FF);
       expect(drawn, 3);
     });
+
+    test('🚨a paper forgotten on its way is not what the next asking is '
+        'answered with, though the two show the same', () async {
+      const at = Offset(105, 60.5);
+      const shown = CanvasReadSource.display;
+      expect(take(at, shown), isNull);
+      final first = colours.coming!;
+
+      colours.forget();
+      rule = const Color(0xFF0000FF);
+      expect(take(at, shown), isNull);
+      final next = colours.coming!;
+      await Future.wait([first, next]);
+
+      expect(drawn, 2);
+      expect(take(at, shown), 0xFF0000FF);
+      expect(colours.coming, isNull);
+    });
   });
 }
