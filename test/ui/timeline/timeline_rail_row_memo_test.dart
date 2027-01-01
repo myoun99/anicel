@@ -329,7 +329,11 @@ void main() {
       reason: 'the eye is the one thing that changed — the rest of the row '
           'must come back as the cached instance',
     );
-    expect(eyeGlyph(), Icons.visibility_off, reason: 'the eye shows the flip');
+    expect(
+      eyeGlyph(),
+      Icons.visibility_off_outlined,
+      reason: 'the eye shows the flip',
+    );
     expect(
       plateLit(),
       isFalse,

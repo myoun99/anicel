@@ -51,7 +51,7 @@ void main() {
     final off = await pumpEye(tester, visible: false);
     final on = await pumpEye(tester, visible: true);
 
-    expect(off.icon, Icons.visibility_off);
+    expect(off.icon, Icons.visibility_off_outlined);
     expect(
       off.iconColor,
       isNotNull,

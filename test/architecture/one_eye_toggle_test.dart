@@ -34,6 +34,9 @@ void main() {
         'control with an on state (↩️they stood in the legend menus, I-40, '
         'till the one 「동작 → 아이콘」 table took every action\'s face — '
         'the-shortcut-window-shows-each-actions-icon)',
+    'lib/src/ui/widgets/icon_while_on.dart':
+        'the table of the picture each icon is on by: the legend column\'s '
+        'eye fills there, and nothing toggles',
   };
 
   test('only the ledger names the eye glyph', () {

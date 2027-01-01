@@ -314,7 +314,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(eyeOf('outside').icon, Icons.visibility_off, reason: 'CONTROL');
+      expect(
+        eyeOf('outside').icon,
+        Icons.visibility_off_outlined,
+        reason: 'CONTROL',
+      );
       expect(labelLit('outside'), isFalse);
       expect(nameInk('outside'), off.outside, reason: 'I-62');
       expect(nameInk('member'), lit.member, reason: 'each by its own eye');

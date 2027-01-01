@@ -245,7 +245,7 @@ void main() {
     expect(tester.widget<Text>(silentLine).data, '2');
     final speaker = find.descendant(
       of: transport,
-      matching: find.byIcon(Icons.volume_off),
+      matching: find.byIcon(Icons.volume_off_outlined),
     );
     final frames = tester.getRect(dropLine);
     final sounds = tester.getRect(silentLine);

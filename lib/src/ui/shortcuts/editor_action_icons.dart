@@ -256,7 +256,7 @@ final Map<String, IconData> _icons = {
   RailLegendActionIds.onionOnDisplayed: DrawnIcons.onionSkin,
   RailLegendActionIds.onionOpenPanel: Icons.open_in_new,
   RailLegendActionIds.eyeShowAll: Icons.visibility,
-  RailLegendActionIds.eyeHideAll: Icons.visibility_off,
+  RailLegendActionIds.eyeHideAll: Icons.visibility_off_outlined,
   // Settings (editor_top_strip.dart · project_settings_menu.dart).
   EditorActionIds.workSettings: Icons.theaters_outlined,
   EditorActionIds.projectFrameRate: Icons.speed_outlined,

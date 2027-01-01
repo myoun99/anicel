@@ -19,6 +19,7 @@ IconData iconWhileOn(IconData icon, {required bool on}) =>
 /// out of, as the loop's was chosen.
 final Map<IconData, IconData> _whileOn = {
   ...DrawnIcons.whileOn,
+  DrawnIcons.trackMatte: Icons.contrast,
   Icons.brush_outlined: Icons.brush,
   Icons.build_outlined: Icons.build,
   Icons.draw_outlined: Icons.draw,

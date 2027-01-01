@@ -864,7 +864,7 @@ class LayerVisibilityToggleButton extends StatelessWidget {
         iconSize: iconSize,
       ),
       glyph: RailIconGlyph(
-        isVisible ? Icons.visibility : Icons.visibility_off,
+        isVisible ? Icons.visibility : Icons.visibility_off_outlined,
         // 🚨F-58 (유저): 「비지블off일경우 색라벨이 불투명도가 낮아지는데.
         // 이거 멋대로 추가한건데 맘에드니 채용. 근데 내가말한건 **비지블off시
         // 비지블버튼 자체를 비활성화색(어둡게)** 하란거였음. 그러니 작업하고,

@@ -436,7 +436,7 @@ class TransportBar extends StatelessWidget {
         AppIconButton(
           keyValue: _key('mute'),
           tooltip: AppText.strings.audioMute,
-          icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+          icon: Icon(muted ? Icons.volume_off_outlined : Icons.volume_up),
           size: AppIconButtonSize.strip,
           onPressed: sound?.onMuteToggled,
         ),

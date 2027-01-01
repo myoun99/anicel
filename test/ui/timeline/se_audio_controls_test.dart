@@ -161,7 +161,7 @@ void main() {
     expect(_seLayer(repository).muted, isTrue);
     expect(
       tester.appIconButton(speaker).icon,
-      Icons.volume_off,
+      Icons.volume_off_outlined,
       reason: 'the rail row memo sees the mute',
     );
 
