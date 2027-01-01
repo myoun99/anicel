@@ -103,6 +103,11 @@ void main() {
     // 순서」), and the grid carries the whole cell — a claim inside it would
     // take the arena first and the strip could no longer be reordered.
     'brush-tip-turn-at-': 'its drag is its own verb (a reorder)',
+    // And a group's tab, in the brush library's rail: its drag puts the
+    // groups in order. ↩️It passed as a row's surface till 2027-01-02, for
+    // the press it kept from a key too (card
+    // a-group-tab-is-not-pressed-by-a-key).
+    'onDoubleTap: onDoubleTap,': 'a group\'s tab: its drag is a reorder',
     // ⛔GRID SURFACES, not buttons. Each covers a whole region and exists so
     // that a press ANYWHERE lands somewhere; claiming one would mean the
     // region under it could never be scrolled at all.

@@ -227,8 +227,10 @@ void main() {
     }
   });
 
-  testWidgets('a tap, the keyboard\'s press and a screen reader\'s are one '
-      'press, and a double tap another', (tester) async {
+  testWidgets('the keyboard\'s press and a screen reader\'s are its one '
+      'press, a pointer\'s is not its to tell, and a double tap is', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     final presses = <String>[];
     await tester.pumpWidget(
@@ -239,19 +241,19 @@ void main() {
           child: FaceWell(
             key: key,
             edge: edge,
-            onTap: () => presses.add('tap'),
+            onTap: () => presses.add('press'),
             child: const SizedBox(width: 80, height: 40, child: Text('well')),
           ),
         ),
       ),
     );
     await tester.tap(find.byKey(key));
-    expect(presses, ['tap']);
+    expect(presses, isEmpty);
 
     final node = tester.getSemantics(find.text('well'));
     expect(node, isSemantics(hasTapAction: true, isFocused: false));
     node.owner!.performAction(node.id, SemanticsAction.tap);
-    expect(presses, ['tap', 'tap']);
+    expect(presses, ['press']);
 
     Focus.of(tester.element(find.text('well'))).requestFocus();
     await tester.pump();
@@ -261,7 +263,7 @@ void main() {
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    expect(presses, hasLength(4));
+    expect(presses, hasLength(3));
 
     await tester.pumpWidget(
       MaterialApp(

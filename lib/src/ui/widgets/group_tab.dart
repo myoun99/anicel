@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../input/control_press_claim.dart' show silentPress;
 import 'ellipsis_text.dart';
 import 'face_well.dart';
 import 'instant_tap_region.dart';
@@ -94,10 +95,9 @@ class GroupTab extends StatelessWidget {
       edge: edge,
       fill: fill,
       margin: const EdgeInsets.symmetric(vertical: 1),
-      // The switch rides the raw pointer (R10) — see the wrapper below.
-      // The well keeps a no-op tap so its hover and its semantics stay,
-      // the same shape the timeline cells use.
-      onTap: () {},
+      // A key's and a screen reader's: a pointer's switch rides the raw
+      // pointer (R10) — see the wrapper below.
+      onTap: silentPress(onTap),
       onDoubleTap: onDoubleTap,
       child: SuperellipseClip(
         // The tab's picture — its first brush — reaches into its corners.

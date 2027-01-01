@@ -71,8 +71,18 @@ class FaceWell extends StatefulWidget {
   /// face the eye's.
   final EdgeInsets margin;
 
-  /// What a tap does, a key's press and a screen reader's — null is a dead
-  /// well, which shows no hover and takes no focus.
+  /// What a key's press does and a screen reader's — null is a dead well,
+  /// which shows no hover and takes no focus.
+  ///
+  /// 🚨A POINTER'S PRESS IS NOT ITS: every well stands in what hears the
+  /// pointer itself and acts for it (`ControlPressClaim`,
+  /// `InstantTapRegion`), and the well says nothing of it. ↩️Until
+  /// 2027-01-02 it passed a tap on, and each wearer kept that quiet by
+  /// `silentPress` — which cannot where a double tap is heard too: the tap
+  /// comes only once that window is over, long after the lift the silence
+  /// is read of. So a group's tab did nothing for a key at all (card
+  /// a-group-tab-is-not-pressed-by-a-key; 🗣️유저 2026-10-23, F-450-Q1,
+  /// 「통일 — 아이콘 버튼도 Enter · Space 로 눌린다」).
   final VoidCallback? onTap;
 
   /// What a double tap does.
@@ -97,7 +107,8 @@ class _FaceWellState extends State<FaceWell> with KeyboardPress {
         behavior: HitTestBehavior.opaque,
         // The face's node says the tap.
         excludeFromSemantics: true,
-        onTap: widget.onTap,
+        // Held, for nothing around the well to take it, and said to nobody.
+        onTap: widget.onTap == null ? null : () {},
         onDoubleTap: widget.onDoubleTap,
         child: _InkFace(
           look: (

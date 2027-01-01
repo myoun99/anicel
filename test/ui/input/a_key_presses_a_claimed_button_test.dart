@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kDoubleTapMinTime, kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:anicel/src/ui/input/control_press_claim.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart';
+import 'package:anicel/src/ui/widgets/group_tab.dart';
 import 'package:anicel/src/ui/widgets/instant_tap_region.dart';
 
 /// F-450 ② (유저 2026-10-23): on the close prompt, the arrow keys moved
@@ -190,6 +192,51 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       expect(presses, 3, reason: 'and so does Space');
+    });
+  }
+
+  // The brush library's rail and the brush settings' window's (card
+  // a-group-tab-is-not-pressed-by-a-key). Its double tap opens the group's
+  // editor, so its own tap is heard only once that window is over.
+  for (final kind in const [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+    testWidgets('🎯a group\'s tab is pressed by Enter and by Space, once '
+        'each, a click is one press for good, and two are its editor too — '
+        '${kind.name}', (tester) async {
+      var switches = 0;
+      var edits = 0;
+      await tester.pumpWidget(
+        app(
+          GroupTab(
+            keyValue: 'tab',
+            label: 'Pencils',
+            selected: false,
+            onTap: () => switches += 1,
+            onDoubleTap: () => edits += 1,
+          ),
+        ),
+      );
+      final tab = find.byKey(const ValueKey<String>('tab'));
+      await tester.tap(tab, kind: kind);
+      await tester.pump();
+      expect(switches, 1, reason: 'at once, by the raw pointer');
+      await tester.pump(kDoubleTapTimeout * 2);
+      expect(switches, 1, reason: 'the tap that comes after is no press');
+
+      await tabTo(tester, tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(switches, 2);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(switches, 3);
+      expect(edits, 0);
+
+      await tester.tap(tab, kind: kind);
+      await tester.pump(kDoubleTapMinTime);
+      await tester.tap(tab, kind: kind);
+      await tester.pump(kDoubleTapTimeout * 2);
+      expect(edits, 1);
+      expect(switches, 5, reason: 'each of the two switches, as it did');
     });
   }
 
