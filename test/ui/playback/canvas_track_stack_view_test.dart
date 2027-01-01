@@ -314,6 +314,7 @@ void main() {
           StackedQuad(:final paint) => [paint],
           StackedGroup(:final parts) => of(parts),
           StackedScreen() ||
+          StackedPrint() ||
           StackedFloor() ||
           StackedAllBut() => const <Object>[],
         },

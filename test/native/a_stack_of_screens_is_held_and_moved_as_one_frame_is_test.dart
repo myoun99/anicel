@@ -293,10 +293,20 @@ void main() {
     final raster = a.another();
     addTearDown(raster.free);
     void lay() => raster.layShown(stackOf(a, b), size, devicePixelRatio: 1);
-    List<ScreenStackPart> laidAt(double zoom, FilterQuality quality) => [
-      StackedScreen.asAPrint(
+    List<ScreenStackPart> laidAt(
+      double wider,
+      FilterQuality quality, {
+      double? taller,
+    }) => [
+      StackedPrint(
         raster,
-        viewport: CanvasViewport(zoom: zoom),
+        size: CanvasSize(width: size.$1, height: size.$2),
+        laid: Rect.fromLTWH(
+          0,
+          0,
+          size.$1 * wider,
+          size.$2 * (taller ?? wider),
+        ),
         quality: quality,
       ),
     ];
@@ -309,17 +319,21 @@ void main() {
     lay();
     expect(askedOn(target, asItIs), isNull, reason: 'nothing changed');
 
+    // On the second tile of the first, which shows from 148 texels in: the
+    // raster's second column of tiles alone, from 128.
+    final before = target.fingerprint();
     unawaited(
-      b.compose(
-        frameOf(cel(22, marked: (40, 30, 70, 52)), 'b', 0xFFF0E0D0),
-        changed: const Rect.fromLTRB(40, 30, 70, 52),
+      a.compose(
+        frameOf(cel(21, marked: (140, 30, 190, 62)), 'a', 0xFF30A060),
+        changed: const Rect.fromLTRB(140, 30, 190, 62),
       ),
     );
     lay();
     final asked = askedOn(target, asItIs);
     expect(asked, isNotNull);
-    expect(asked!.texels, lessThan(allOfIt), reason: 'the tiles laid again');
+    expect(asked!.texels, (220 - 128) * 150, reason: 'the tiles laid again');
     expect(target.fingerprint(), whole(stackOf(a, b)));
+    expect(target.fingerprint(), isNot(before), reason: '⛔premise');
 
     // Another stack there, and another size.
     raster.layShown(stackOf(b, a), size, devicePixelRatio: 1);
@@ -333,6 +347,11 @@ void main() {
       whole(laidAt(1.5, FilterQuality.none)),
       isNot(whole(laidAt(1.5, FilterQuality.low))),
       reason: 'read as it is told to be',
+    );
+    expect(
+      whole(laidAt(1, FilterQuality.none, taller: 0.5)),
+      isNot(whole(laidAt(1, FilterQuality.none))),
+      reason: 'as tall as it is told, apart from how wide',
     );
   });
 
