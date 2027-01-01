@@ -17,7 +17,8 @@ import '../models/cut.dart';
 import '../models/cut_camera.dart';
 import '../models/cut_content_translation.dart'
     show ResizeWalk, carryCutContentModel;
-import '../models/cut_sync_alignment.dart' show projectWithItsSyncsAligned;
+import '../models/cut_sync_alignment.dart'
+    show projectWithItsSyncedContesLaid, projectWithItsSyncsAligned;
 import '../models/drawing_guide.dart';
 import '../models/cut_id.dart';
 import '../models/direction_spans_normalize.dart';
@@ -230,7 +231,12 @@ class ProjectRepository {
         written = before == null
             ? project
             : projectWithItsSyncsAligned(before, project);
-        final pass = _settle(written, memo: _settled, laidAgainst: against);
+        final pass = _settle(
+          written,
+          memo: _settled,
+          laidAgainst: against,
+          before: before,
+        );
         _settled = pass.settled;
         _stand(pass.project);
       }
@@ -324,6 +330,7 @@ class ProjectRepository {
         _conteStart == null
             ? projectWithItsSyncsAligned(before, written)
             : written,
+        before: before,
       ),
     );
   }
@@ -477,12 +484,13 @@ class ProjectRepository {
   ///    writes a key.
   /// Identity-preserving on no-ops, so an already-normal project passes
   /// through untouched.
-  Project _normalized(Project project) {
+  Project _normalized(Project project, {Project? before}) {
     final pass = _settle(
       project,
       memo: _settled,
       // Inside [asOneConteWrite] the structure waits for the last write.
       laidAgainst: _conteStart == null ? _settled : null,
+      before: before,
     );
     _settled = pass.settled;
     return pass.project;
@@ -507,15 +515,20 @@ class ProjectRepository {
   /// null — the link table held to the rows that stand, then the eight
   /// invariants over every cut [memo] does not already hold settled, and
   /// the memo the next write reads.
+  ///
+  /// A write's own [before] is the project it was made on: its contes are
+  /// laid through the 동기컷 ([projectWithItsSyncedContesLaid]). A project
+  /// put in place whole has none, and its open timeline alone is laid.
   static ({Project project, Map<CutId, _Settled> settled}) _settle(
     Project written, {
     required Map<CutId, _Settled> memo,
     required Map<CutId, _Settled>? laidAgainst,
+    Project? before,
   }) {
     final project = projectWithItsLinksStanding(
       laidAgainst == null
           ? written
-          : _withContesLaid(written, against: laidAgainst),
+          : _withContesLaid(written, against: laidAgainst, before: before),
     );
     final handlesByCut = transitionHandlesByCut(project);
     final framesPerSecond = project.frameRate.approximateFps;
@@ -569,10 +582,17 @@ class ProjectRepository {
   static Project _withContesLaid(
     Project project, {
     required Map<CutId, _Settled> against,
-  }) => projectWithItsContesLaid(
-    project,
-    settledCut: (cutId) => against[cutId]?.cut,
-  );
+    required Project? before,
+  }) {
+    Cut? settledCut(CutId cutId) => against[cutId]?.cut;
+    return before == null
+        ? projectWithItsContesLaid(project, settledCut: settledCut)
+        : projectWithItsSyncedContesLaid(
+            project,
+            before: before,
+            settledCut: settledCut,
+          );
+  }
 
   /// Each cut as the last write left it, with the のりしろ its conte row and
   /// run edges were settled against — so a write settles only the cuts it

@@ -29,14 +29,41 @@ import 'track_conte.dart';
 Project projectWithItsContesLaid(
   Project project, {
   required Cut? Function(CutId cutId) settledCut,
+}) => projectWithTheRowsGivenLinked(
+  project,
+  laid: projectWithItsTracksLaid(project, settledCut: settledCut),
+);
+
+/// [project] with the contes of its tracks laid: the open timeline's,
+/// always; of the others, the tracks that are not [before]'s — what a
+/// 동기컷 carried into one is its structure's as much as a verb's own
+/// (`projectWithItsSyncedContesLaid`). Without [before], none of those.
+Project projectWithItsTracksLaid(
+  Project project, {
+  required Cut? Function(CutId cutId) settledCut,
+  Project? before,
 }) {
-  final tracks = mappedOrSame(
-    project.tracks,
-    (track) => trackWithItsConteLaid(track, settledCut: settledCut),
+  final open = project.tracks;
+  final stood = Set<Track>.identity()
+    ..addAll(before?.tracksOfEveryTimeline ?? const []);
+  return project.withTracksOfEveryTimeline(
+    (tracks) => mappedOrSame(tracks, (track) {
+      if (identical(tracks, open)) {
+        return trackWithItsConteLaid(track, settledCut: settledCut);
+      }
+      return before == null || stood.contains(track)
+          ? track
+          : _carriedIntoLaid(track, before);
+    }),
   );
-  final laid = identical(tracks, project.tracks)
-      ? project
-      : project.copyWith(tracks: tracks);
+}
+
+/// [laid] with the rows laying [project] gave the cuts of a 겸용 pair, or of
+/// a 동기컷, made one layer — and the ones gone since out of their groups.
+Project projectWithTheRowsGivenLinked(
+  Project project, {
+  required Project laid,
+}) {
   final registry = laid.linkRegistry;
   final kept = _withoutGoneFills(laid, registry.groups);
   final made = _groupsOfRowsGiven(laid, conteFillsGiven(project, laid));
@@ -48,6 +75,13 @@ Project projectWithItsContesLaid(
   );
 }
 
+/// [track] of a timeline that is not open, laid against its cuts as they
+/// stood in [before].
+Track _carriedIntoLaid(Track track, Project before) {
+  final was = cutsOfEveryTimelineById(before);
+  return trackWithItsConteLaid(track, settledCut: (cutId) => was[cutId]);
+}
+
 /// The rows the structure gave the cuts between [before] and [after]: each
 /// one [after] holds that the same cut of [before] did not ([isConteFill]).
 Set<LayerId> conteFillsGiven(Project? before, Project? after) {
@@ -56,7 +90,7 @@ Set<LayerId> conteFillsGiven(Project? before, Project? after) {
   }
   final was = cutsOfEveryTimelineById(before);
   final given = <LayerId>{};
-  for (final track in after.tracks) {
+  for (final track in after.tracksOfEveryTimeline) {
     for (final cut in track.cuts) {
       final old = was[cut.id];
       if (identical(old, cut)) {
@@ -90,6 +124,11 @@ typedef ConteHeadPut = ({CutId cutId, Layer laid, ConteHead own});
 /// 색라벨도 돌아오도록」 — the undo gave the kind back, and the row went on
 /// wearing the conte's label and name: no laying takes a head off a row
 /// that has left the conte.
+///
+/// And the heads a 동기컷 carried into a timeline that is not open, off the
+/// track it was linked into: the undo that takes the cut out of that track
+/// leaves nothing to say what the cut wore before (card
+/// a-synced-cuts-conte-row-takes-another-timelines-head, 저장 2027-01-01).
 List<ConteHeadPut> conteHeadsPut(
   Project? before,
   Project written,
@@ -100,6 +139,10 @@ List<ConteHeadPut> conteHeadsPut(
   }
   final was = cutsOfEveryTimelineById(before);
   final wrote = cutsOfEveryTimelineById(written);
+  final open = {
+    for (final track in laid.tracks)
+      for (final cut in track.cuts) cut.id,
+  };
   final put = <ConteHeadPut>[];
   for (final cut in cutsOfEveryTimelineById(laid).values) {
     final own = wrote[cut.id];
@@ -112,7 +155,7 @@ List<ConteHeadPut> conteHeadsPut(
       final mine = own.layers.byId(row.id);
       // A row the write made goes with its undo, head and all.
       if (mine == null ||
-          rode.contains(row.id) ||
+          (rode.contains(row.id) && open.contains(cut.id)) ||
           old.layers.byId(row.id) == null) {
         continue;
       }
@@ -182,7 +225,7 @@ List<LayerLinkGroup> _groupsOfRowsGiven(Project project, Set<LayerId> given) {
   }
   final registry = project.linkRegistry;
   final byRow = <String, List<LayerLinkMember>>{};
-  for (final track in project.tracks) {
+  for (final track in project.tracksOfEveryTimeline) {
     for (final cut in track.cuts) {
       final base = conteBaseOf(cut);
       final contes = base == null
