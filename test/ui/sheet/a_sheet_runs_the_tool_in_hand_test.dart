@@ -173,11 +173,12 @@ void main() {
     originTop: 0,
   );
 
-  /// The panel, brush on, with [tool] in hand, on [session]'s own stores —
-  /// and every view it reports from here on.
+  /// The panel, brush on, with [tool] in hand, on the session's own stores —
+  /// and every view it reports from here on. It is built again for what is
+  /// [heard] and for no news of the session, as the workspace builds it:
+  /// what a cut come to changes, a sheet hears itself (F-90).
   Future<List<CanvasViewport>> pumpPanel(
     WidgetTester tester,
-    EditorSessionManager session,
     Widget Function(ValueChanged<CanvasViewport> onViewportChanged) panel,
     List<Listenable> heard,
   ) async {
@@ -189,7 +190,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: ListenableBuilder(
-            listenable: Listenable.merge([session, ...heard]),
+            listenable: Listenable.merge(heard),
             builder: (context, _) => panel(views.add),
           ),
         ),
@@ -387,7 +388,6 @@ void main() {
     addTearDown(cels.dispose);
     final views = await pumpPanel(
       tester,
-      session,
       (onViewportChanged) => ConteTabHost(
         session: session,
         thumbnails: null,
@@ -425,7 +425,6 @@ void main() {
     addTearDown(ink.dispose);
     final views = await pumpPanel(
       tester,
-      session,
       (onViewportChanged) => TimesheetTabHost(
         session: session,
         viewport: CanvasViewport(),
@@ -509,7 +508,6 @@ void main() {
     addTearDown(ink.dispose);
     final views = await pumpPanel(
       tester,
-      session,
       (onViewportChanged) => CutEnvelopeTabHost(
         session: session,
         onViewportChanged: onViewportChanged,
