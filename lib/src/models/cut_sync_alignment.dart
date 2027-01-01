@@ -13,6 +13,7 @@ import 'layer_kind.dart';
 import 'layer_link_registry.dart';
 import 'project.dart';
 import 'timesheet_ink_keys.dart';
+import 'track_conte_laying.dart';
 
 /// [source]'s content laid onto [onto]'s ids — 🚨THE ONE LAW of what a
 /// 동기컷 ([CutSync]) shares: a sync is made with it
@@ -31,7 +32,8 @@ import 'timesheet_ink_keys.dart';
 /// [source] comes across as — the empty rows its own track's conte gave it
 /// (`conteFillId`) — where it stands; and the key a row it already held
 /// rides its own track's conte by ([Layer.conteKey]), which is that track's
-/// structure, not the cut's.
+/// structure, not the cut's — one that has none yet takes [source]'s, so a
+/// row both tracks are given in a write is one row of both.
 Cut syncedCopy(
   Cut source, {
   required Cut onto,
@@ -46,10 +48,7 @@ Cut syncedCopy(
           id: id,
           folderId: across(row.folderId),
           attachedToLayerId: across(row.attachedToLayerId),
-          conteKey: switch (held[id]) {
-            null => row.conteKey,
-            final own => own.conteKey,
-          },
+          conteKey: held[id]?.conteKey ?? row.conteKey,
         ).namingRows(across),
   ];
   final cameAcross = rowOf.values.toSet();
@@ -128,9 +127,10 @@ LayerId syncedRowId(Layer row, CutId cutId) =>
 /// over every row list rebuilds every cut).
 ///
 /// ⛔Not the write-time invariants' pass: what a timeline's own track does
-/// to a cut — the のりしろ its transitions ask, the conte its track lays —
-/// is laid by that pass when the timeline is the open one, so this runs
-/// BEFORE it and carries what the step wrote, never what the laying made.
+/// to a cut — the のりしろ its transitions ask — is laid by that pass when
+/// the timeline is the open one, so this runs BEFORE it and carries what
+/// the step wrote. The conte alone goes across as laid
+/// ([projectWithItsSyncedContesLaid]).
 Project projectWithItsSyncsAligned(Project before, Project after) {
   final registry = after.linkRegistry;
   if (registry.syncs.isEmpty || identical(before.timelines, after.timelines)) {
@@ -174,6 +174,55 @@ Project projectWithItsSyncsAligned(Project before, Project after) {
       return identical(cuts, track.cuts) ? track : track.copyWith(cuts: cuts);
     }),
   );
+}
+
+/// [written] with its tracks' contes laid ([projectWithItsContesLaid]) and
+/// what that made of a 동기컷's conte carried to the cuts it is one with,
+/// into their tracks' structures, and on from there — till nothing moves.
+/// [before] is the project the write was made on.
+///
+/// 🗣️I-150-Q3 「실질 같은컷」: a 동기컷 is one cut, its conte's rows in one
+/// order under one set of heads, and a track's conte is one structure
+/// (F-343). ↩️The open timeline's alone was laid, after the syncs were one
+/// again: a row moved on a cut BESIDE the synced one took its new name into
+/// the other timeline and not its seat, the undo turned the seats there
+/// round, and what the structure put on a cut linked in crossed only with
+/// the next edit, which no undo took back (저장's random hunt 2027-01-01,
+/// cards a-synced-cut-keeps-another-seat-for-its-conte-rows-in-the-other-
+/// timeline and a-synced-cuts-conte-row-takes-another-timelines-head).
+///
+/// The rows both tracks' structures give the cuts of another 동기컷 are made
+/// one layer, as the cut's other rows are: what is drawn on one is on the
+/// other.
+///
+/// A change goes from one timeline to the next, so there are as many rounds
+/// as timelines at most.
+Project projectWithItsSyncedContesLaid(
+  Project written, {
+  required Project before,
+  required Cut? Function(CutId cutId) settledCut,
+}) {
+  if (written.linkRegistry.syncs.isEmpty) {
+    return projectWithItsContesLaid(written, settledCut: settledCut);
+  }
+  var told = written;
+  var stood = before;
+  var laid = projectWithItsTracksLaid(written, settledCut: settledCut);
+  for (var round = 0; round < written.timelines.length; round += 1) {
+    final carried = projectWithItsSyncsAligned(told, laid);
+    final was = cutsOfEveryTimelineById(laid);
+    final next = projectWithItsTracksLaid(
+      carried,
+      settledCut: (cutId) => was[cutId],
+      before: stood,
+    );
+    if (identical(next, laid)) {
+      break;
+    }
+    told = carried;
+    stood = laid = next;
+  }
+  return projectWithTheRowsGivenLinked(written, laid: laid);
 }
 
 /// The cut of [present] whose content the others take — null when the
