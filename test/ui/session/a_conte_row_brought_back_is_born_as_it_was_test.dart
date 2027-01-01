@@ -5,6 +5,7 @@ import 'package:anicel/src/models/conte_group.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
@@ -13,7 +14,12 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_conte.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
+    show LayerRowSubject;
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/a_folder_made_by_hand.dart';
+import '../../helpers/a_session_of_painted_rows.dart';
 
 /// 🚨A CONTE'S ROW DELETED AND UNDONE IS IN ITS TRACK'S STRUCTURE AS IT WAS
 /// (card a-deleted-conte-row-comes-back-as-it-was-turned, 저장's random
@@ -138,6 +144,52 @@ void main() {
       session.historyManager.undo();
       expect(conteOf(session), conte);
     }
+  });
+
+  // ↩️The structure forgot the folder the carry emptied, and made it anew of
+  // the first cut's as that one came back — on the side of the conte the row
+  // had been carried to, where the linked cut's folder does not stand: that
+  // cut was given one more of the name, and a redo threw (저장's random
+  // hands, 2027-01-01).
+  test('🎯the last row carried out of a folder on the conte and back is in '
+      'the one folder of it each linked cut has', () {
+    late LayerId conte;
+    final session = sessionOf((s) {
+      conte = conteRow(s, const [2]);
+      s.selectLayer(drawingRow(s, const [4]));
+      groupTheActiveRowIntoAFolder(s);
+      s.cutVerbs.createLinkedCutFromActiveCut();
+    });
+    session.selectCut(session.activeTrack.cuts.first.id);
+    void letGoOnTheConte(Layer held) => session.layerRowDragVerbs
+      ..beginLayerRowDrag(LayerRowSubject(held.id))
+      ..updateLayerRowDropOnRow(
+        session.layers,
+        session.layers.indexWhere((row) => row.id == conte),
+        conte,
+      )
+      ..endLayerRowDrag();
+    List<List<Layer>> rows() => [
+      for (final cut in session.activeTrack.cuts) cut.layers,
+    ];
+
+    final folder = session.layers.folderLayers.single;
+    letGoOnTheConte(folder);
+    final before = rows();
+    letGoOnTheConte(
+      session.layers.singleWhere((row) => row.folderId == folder.id),
+    );
+    final after = rows();
+    expect(
+      session.layers.where((row) => row.folderId == folder.id),
+      isEmpty,
+      reason: '⛔premise',
+    );
+
+    session.undo();
+    expect(rows(), before);
+    session.redo();
+    expect(rows(), after);
   });
 
   group('a structure with rows of another brought back (withRowsBack)', () {
