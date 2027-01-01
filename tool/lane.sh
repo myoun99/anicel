@@ -2010,15 +2010,19 @@ bundle_goes_on_past() {
 # rebase is put back as it was and leaves the bundle (LEFT_OUT) — back to
 # the commit it held, for a stack it sat on may since have been refused.
 stack_bundle() {
-  local i name p base
+  local i name p base was
   local kept=() below=() orig=() heads=()
   base="$(git -C "$ROOT" rev-parse "$TRUNK")"
   for i in "${!BUNDLE[@]}"; do
     name="${BUNDLE[$i]}"
     p="$(lane_path "$name")"
     require_worktree "$p"
+    # Written before the lane is laid there: a land killed between the two
+    # left it stacked with no word of it (2027-01-01, lane_test.sh on a
+    # crowded machine). Until it is laid, own_base passes the word by.
+    was="$(git -C "$ROOT" rev-parse -q --verify "$(below_ref "$name")")"
+    git -C "$ROOT" update-ref "$(below_ref "$name")" "$base"
     if git -C "$p" rebase --onto "$base" "${BELOW[$i]}" >/dev/null 2>&1; then
-      git -C "$ROOT" update-ref "$(below_ref "$name")" "$base"
       kept+=("$name")
       below+=("$base")
       orig+=("${ORIG[$i]}")
@@ -2027,6 +2031,8 @@ stack_bundle() {
     else
       git -C "$p" rebase --abort >/dev/null 2>&1
       git -C "$p" reset -q --hard "${ORIG[$i]}"
+      if [ -n "$was" ]; then git -C "$ROOT" update-ref "$(below_ref "$name")" "$was"
+      else git -C "$ROOT" update-ref -d "$(below_ref "$name")"; fi
       LEFT_OUT+=("$name")
       echo "lane: work/$name does not rebase onto the lanes before it — left out, as it was; land it alone, where the conflict is resolved"
     fi
