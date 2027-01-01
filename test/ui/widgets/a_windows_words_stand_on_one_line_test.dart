@@ -12,6 +12,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app_faces.dart';
+import '../../helpers/text_finders.dart';
 
 /// 🗣️korean-tab-names-without-a-space-stand-a-hair-higher (검증/서피스
 /// 2026-12-22): a name of Hangul alone is measured in 나눔고딕, and one with
@@ -27,7 +28,7 @@ void main() {
   /// Where the letters of [label] are painted to stand, down the window.
   double lineOf(WidgetTester tester, String label) {
     final words = tester.renderObject<RenderParagraph>(
-      find.descendant(of: find.text(label), matching: find.byType(RichText)),
+      find.descendant(of: find.text(label), matching: find.anyRichText()),
     );
     // Flutter paints a line's letters on a whole px of its layout.
     return words.localToGlobal(Offset.zero).dy +
