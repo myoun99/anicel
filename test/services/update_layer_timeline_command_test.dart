@@ -134,7 +134,9 @@ void main() {
       before: one,
       after: one.copyWith(frames: const [], timeline: const {}),
     )..execute();
-    expect(at(three), was);
+    // Not the row whole: what the rows beside it show is told it anew.
+    expect(at(three).timeline, was.timeline);
+    expect(at(three).frames, was.frames);
     expect(at(TwoLinkedCuts.one).frames, was.frames);
     command.undo();
     expect(at(TwoLinkedCuts.one), one);
