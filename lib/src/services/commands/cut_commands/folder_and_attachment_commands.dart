@@ -18,14 +18,36 @@ class _FolderAndAttachmentCommands {
 
   /// 폴더 해산: releases members to the parent and removes the folder row
   /// (layers stay). Mirrors into 겸용 cuts.
+  ///
+  /// An empty folder let out of one that files an attach group's rows rides
+  /// the group's base itself (F-139): it stands among them still. ↩️It was of
+  /// no group from then on, between a rider and its base (01-01, the save's
+  /// random hands).
   void dissolveFolder({required CutId cutId, required LayerId folderId}) {
-    _coordinator.historyManager.execute(
-      DissolveFolderCommand(
-        repository: _coordinator.repository,
+    final before = _coordinator.repository.requireProject();
+    final cuts = {
+      for (final self in selvesInEveryCut(
+        before,
         cutId: cutId,
-        folderId: folderId,
-      ),
+        layerId: folderId,
+      ))
+        self.cutId,
+    };
+    final dissolve = DissolveFolderCommand(
+      repository: _coordinator.repository,
+      cutId: cutId,
+      folderId: folderId,
     );
+    _coordinator.historyManager.runAsOneStep(dissolve.description, () {
+      _coordinator.historyManager.execute(dissolve);
+      _coordinator._keepInTheirGroups(
+        foldersLeftEmpty(
+          before: before,
+          after: _coordinator.repository.requireProject(),
+          cuts: cuts,
+        ),
+      );
+    });
   }
 
   /// 어태치 장착·분리 as one undo step across the whole 겸용 link group.
@@ -66,22 +88,7 @@ class _FolderAndAttachmentCommands {
         if (row.attachedToLayerId == null) {
           continue;
         }
-        commands.add(
-          SetLayerAttachmentCommand(
-            repository: _coordinator.repository,
-            layerId: use.rowId,
-            attachment: LayerAttachment.of(
-              detachedLayer(
-                attached: row,
-                // The counterpart's OWN base in its OWN cut — the pointer
-                // is per-cut even though the relation is shared.
-                base: attachedBaseOf(row, cut.layers),
-                drawnFrameCount: cutDrawnFrameCount(project, cut.id)!,
-              ),
-            ),
-            description: description,
-          ),
-        );
+        commands.add(lettingGo(cut, row, description: description));
       }
     }
 
@@ -147,6 +154,29 @@ class _FolderAndAttachmentCommands {
     }
     return commands;
   }
+
+  /// [row] of [cut] let go of the base it rides there.
+  SetLayerAttachmentCommand lettingGo(
+    Cut cut,
+    Layer row, {
+    String description = 'Detach layer',
+  }) => SetLayerAttachmentCommand(
+    repository: _coordinator.repository,
+    layerId: row.id,
+    attachment: LayerAttachment.of(
+      detachedLayer(
+        attached: row,
+        // The counterpart's OWN base in its OWN cut — the pointer is per-cut
+        // even though the relation is shared.
+        base: attachedBaseOf(row, cut.layers),
+        drawnFrameCount: cutDrawnFrameCount(
+          _coordinator.repository.requireProject(),
+          cut.id,
+        )!,
+      ),
+    ),
+    description: description,
+  );
 
   /// Whether [rowId] is a folder with rows in it, which rides a base by
   /// those (F-139) — a linked cut may hold some in one that is empty in the
