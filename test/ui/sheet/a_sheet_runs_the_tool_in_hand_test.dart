@@ -1534,6 +1534,10 @@ void main() {
       conteRow(id).copyWith(frames: const [], timeline: const {}),
     ]);
 
+    /// A cut drawn on its animation row alone, with no conte row to draw in.
+    Cut rowless(String id) =>
+        conteCut(id, [conteRow(id).copyWith(kind: LayerKind.animation)]);
+
     /// With 「프레임 자동 생성」 as [makes] says: off, a band with no block
     /// takes no pen.
     void makingBlocks(bool makes) {
@@ -1976,7 +1980,7 @@ void main() {
         cursorNotices.message,
         AppStrings.of(
           session.languageSettings.value.programLanguage,
-        ).noticeNoConteLayer,
+        ).noticeNoFrameHere,
       );
       await tester.pump(CursorNoticeController.defaultDuration);
     });
@@ -2100,7 +2104,7 @@ void main() {
       addTearDown(() => AppInput.settings.value = input);
       final (session, _) = await pumpConte(tester, tool, [
         conteCut('38', [conteRow('38')]),
-        conteCut('39', [conteRow('39').copyWith(kind: LayerKind.animation)]),
+        rowless('39'),
       ], active: '38');
       return session;
     }
@@ -2343,13 +2347,13 @@ void main() {
     });
 
     testWidgets('a text pressed in a picture is set on that picture\'s cel, '
-        'and one on a band with no block makes the block it stands in', (
+        'and one in a cut with no conte row makes the block it stands in', (
       tester,
     ) async {
       makingBlocks(true);
       final (session, _) = await pumpConte(tester, holding(CanvasTool.text), [
         conteCut('38', [conteRow('38')]),
-        blockless('39'),
+        rowless('39'),
       ], active: '38');
       final picture = pictureOf(tester, '38');
       await tester.tapAt(sheetPaperOnScreen(tester, picture.slot.center));
