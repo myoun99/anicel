@@ -1772,8 +1772,13 @@ final _bodies = cloneBodies('lib');
 /// `near_clones.dart --top 400` on the lane over its base (`9bb1c31d14`):
 /// one gone, none added — `celBankLanesOf | attachedMirrorGroupOf`: the
 /// bank names the rows linked with its own, and not their lanes alone.
+///
+/// 169 → 168 (2027-01-01, a-cel-shown-beside-stays-in-its-bank). 🔬
+/// `near_clones.dart --top 400` on the lane over its base (`eb58271b67`):
+/// one gone, none added — `linkedBeyondItsSync | linkMirrorTargets`: the
+/// first answers a row linked with none before it asks its sync's.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 169;
+  const ceiling = 168;
 
   test(
     'near-miss copies across bodies do not grow past their count',
