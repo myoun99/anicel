@@ -1937,20 +1937,23 @@ class _StoodPlate extends StatelessWidget {
     final active =
         RailStand.standsOnRow(context, address: row.address) ?? row.active;
     final plate = row._plate(colorScheme, active: active);
-    return layerPlateUnder(
+    return chipsStandOn(
       context,
-      name: active ? '${row.keyPrefix}-selected-layer' : null,
-      size: row._size,
-      padding: row._padding,
-      decoration: plate,
-      stood: active,
-      child: child,
+      RowPlate(
+        name: active ? '${row.keyPrefix}-selected-layer' : null,
+        width: row._size.width,
+        height: row._size.height,
+        padding: row._padding,
+        decoration: plate,
+        label: layerRowSays(stood: active),
+        child: child,
+      ),
     );
   }
 }
 
-/// The plate of a layer's row, or of a line under it in the layer panel, and
-/// what its chips stand on.
+/// What the chips of a layer's row, or of a line under it in the layer panel,
+/// stand on: the row's own [plate].
 ///
 /// 🚨F-768 (유저 2027-01-01): 「서있는 레이어 아니면 합성모드 버튼의 사각형
 /// 테두리 선이 사라져있고」. The lines under a layer laid their plate as a
@@ -1962,32 +1965,20 @@ class _StoodPlate extends StatelessWidget {
 /// ⛔No widget of its own: a row is an element a box from its pick to its
 /// plate (a_row_body_is_light_boxes_test.dart), and this was one more on
 /// every row of the rail (검증/서피스 2027-01-02).
-Widget layerPlateUnder(
-  BuildContext context, {
-  String? name,
-  required Size size,
-  required EdgeInsets padding,
-  required BoxDecoration? decoration,
-  required bool stood,
-  required Widget child,
-}) => FaceGround(
-  // What the chips stand on: the plate over the panel — and, chromeless
-  // over the artwork, no one colour (Q12, [FaceGround]).
-  ground: switch (decoration?.color) {
+Widget chipsStandOn(BuildContext context, RowPlate plate) => FaceGround(
+  // The plate over the panel — and, chromeless over the artwork, no one
+  // colour (Q12, [FaceGround]).
+  ground: switch (plate.decoration?.color) {
     final wash? => FaceGround.washedIn(context, wash),
     null => null,
   },
-  child: RowPlate(
-    name: name,
-    width: size.width,
-    height: size.height,
-    padding: padding,
-    decoration: decoration,
-    // The program language's word, as the conte's own rows say it.
-    label: stood ? AppText.strings.semSelectedLayer : AppText.strings.semLayer,
-    child: child,
-  ),
+  child: plate,
 );
+
+/// What a layer's row, and a line under it, says to a screen reader: the
+/// program language's word, as the conte's own rows say it.
+String layerRowSays({required bool stood}) =>
+    stood ? AppText.strings.semSelectedLayer : AppText.strings.semLayer;
 
 final class _NameButtonLook {
   const _NameButtonLook(this.glyph, {this.danger = false});

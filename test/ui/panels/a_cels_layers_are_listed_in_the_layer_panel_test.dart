@@ -1016,8 +1016,11 @@ void main() {
         );
         await hand.moveTo(tester.getCenter(lineAt(0, [1])));
         await tester.pump();
-        final onto = tester.getTopLeft(lineAt(0, [3])) + const Offset(200, 4);
-        await hand.moveTo(onto);
+        // Under all of them: what stands at the place it was taken from, once
+        // it is gone, is the topmost — and would show as moved.
+        Offset under() =>
+            tester.getBottomLeft(lineAt(0, [0])) + const Offset(200, -4);
+        await hand.moveTo(under());
         await tester.pump();
         expect(find.byType(InnerLayerDropLine), findsOneWidget);
         change();
@@ -1030,7 +1033,7 @@ void main() {
           await hand.moveTo(tester.getCenter(lineAt(0, [1])));
           await tester.pump();
           expect(find.byType(InnerLayerDropLine), findsNothing);
-          await hand.moveTo(onto);
+          await hand.moveTo(under());
           await tester.pump();
           expect(find.byType(InnerLayerDropLine), findsNothing);
         }

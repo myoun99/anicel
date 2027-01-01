@@ -24,13 +24,14 @@ import '../timeline/timeline_block_look.dart'
 import '../timeline/timeline_double_tap.dart'
     show timelineLabelDoubleTapDetector;
 import '../timeline/timeline_layer_controls_row.dart'
-    show LayerBlendSteps, layerPlateUnder, layerRowPlate;
+    show LayerBlendSteps, chipsStandOn, layerRowPlate, layerRowSays;
 import '../widgets/clip_button.dart';
 import '../widgets/drag_chip.dart' show DragChipItem;
 import '../widgets/ellipsis_text.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/instant_tap_region.dart';
 import '../widgets/named.dart';
+import '../widgets/row_plate.dart';
 import '../widgets/tick_layer.dart';
 
 /// How a row under a layer reads now: whether it is the one stood on, so the
@@ -197,54 +198,57 @@ class LayerCelRow extends StatelessWidget {
   ) {
     final colours = Theme.of(context).colorScheme;
     final named = Expanded(child: _name(context, stand, name, eye));
-    return layerPlateUnder(
+    return chipsStandOn(
       context,
-      size: look.size,
-      padding: const EdgeInsets.only(right: layerRailEndPadding),
-      decoration: layerRowPlate(colours, active: stand.stood),
-      stood: stand.stood,
-      child: look.twoLines
-          ? LayerRowOnTwoLines(
-              columns: look.columns,
-              optionalColumns: look.optionalColumns,
-              mark: _mark(eye),
-              laneToggle: _twirl(),
-              typeButton: _colorDots(),
-              picture: _picture(colours),
-              depth: face.at.length,
-              name: named,
-              clip: _clip(),
-              visibility: _eye(eye),
-              opacity: _opacity(),
-              blendStep: _blendSteps(),
-              blend: _blendChip(),
-            )
-          : Row(
-              children: [
-                ...layerRailLeadingCells(
-                  includeBigRowSlot: false,
-                  mark: _mark(eye),
-                  laneToggle: _twirl(),
-                  typeButton: _colorDots(),
-                ),
-                ?_picture(colours),
-                ?layerRailDepthGuides(
-                  Axis.horizontal,
-                  face.at.length,
-                  colorScheme: colours,
-                ),
-                named,
-                ...layerRailTrailingCells(
-                  columns: look.columns,
-                  optionalColumns: look.optionalColumns,
-                  clip: _clip(),
-                  visibility: _eye(eye),
-                  opacity: _opacity(),
-                  blendStep: _blendSteps(),
-                  blend: _blendChip(),
-                ),
-              ],
-            ),
+      RowPlate(
+        width: look.size.width,
+        height: look.size.height,
+        padding: const EdgeInsets.only(right: layerRailEndPadding),
+        decoration: layerRowPlate(colours, active: stand.stood),
+        label: layerRowSays(stood: stand.stood),
+        child: look.twoLines
+            ? LayerRowOnTwoLines(
+                columns: look.columns,
+                optionalColumns: look.optionalColumns,
+                mark: _mark(eye),
+                laneToggle: _twirl(),
+                typeButton: _colorDots(),
+                picture: _picture(colours),
+                depth: face.at.length,
+                name: named,
+                clip: _clip(),
+                visibility: _eye(eye),
+                opacity: _opacity(),
+                blendStep: _blendSteps(),
+                blend: _blendChip(),
+              )
+            : Row(
+                children: [
+                  ...layerRailLeadingCells(
+                    includeBigRowSlot: false,
+                    mark: _mark(eye),
+                    laneToggle: _twirl(),
+                    typeButton: _colorDots(),
+                  ),
+                  ?_picture(colours),
+                  ?layerRailDepthGuides(
+                    Axis.horizontal,
+                    face.at.length,
+                    colorScheme: colours,
+                  ),
+                  named,
+                  ...layerRailTrailingCells(
+                    columns: look.columns,
+                    optionalColumns: look.optionalColumns,
+                    clip: _clip(),
+                    visibility: _eye(eye),
+                    opacity: _opacity(),
+                    blendStep: _blendSteps(),
+                    blend: _blendChip(),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 
