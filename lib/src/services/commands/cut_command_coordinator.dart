@@ -1476,12 +1476,9 @@ class CutCommandCoordinator {
     historyManager.runAsOneStep(description, () {
       commands.forEach(historyManager.execute);
       final project = repository.requireProject();
-      _keepInTheirGroups(
-        emptyFoldersAmongAGroup(
-          project,
-          cuts: [cutId, ...linkedCutSiblings(project, cutId: cutId)],
-        ),
-      );
+      final cuts = [cutId, ...linkedCutSiblings(project, cutId: cutId)];
+      _keepInTheirGroups(emptyFoldersAmongAGroup(project, cuts: cuts));
+      cuts.forEach(_turnFoldersToTheirSides);
       final after = _requireCut(cutId).layers;
       for (final MapEntry(key: layerId, value: name)
           in attachNamesForMovedSeats(before, after).entries) {
@@ -1495,6 +1492,31 @@ class CutCommandCoordinator {
         );
       }
     });
+  }
+
+  /// Has each folder of [cutId] that rides a base by itself say the side of
+  /// it that it stands on. Carried across the base here, the rows it holds
+  /// are turned in every cut, and the folder is not where it rides in a
+  /// linked one alone: it said over the base there and stood under it
+  /// (2027-01-02).
+  void _turnFoldersToTheirSides(CutId cutId) {
+    final layers = _requireCut(cutId).layers;
+    for (final folder in layers.folderLayers) {
+      final side = attachGroupSideOf(folder, layers);
+      if (folder.attachedToLayerId != null &&
+          side != null &&
+          side != folder.attachedPlacement) {
+        historyManager.execute(
+          SetLayerAttachmentCommand(
+            repository: repository,
+            layerId: folder.id,
+            attachment: LayerAttachment.of(
+              folder.copyWith(attachedPlacement: side),
+            ),
+          ),
+        );
+      }
+    }
   }
 
   /// The commands one row-placement write needs with the attach change it

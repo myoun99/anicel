@@ -402,6 +402,42 @@ void main() {
     );
   });
 
+  test('🎯a folder let go on a base the other cut has none of stays on its '
+      'side of the one its row rides there', () {
+    const rows = ['A', 'Folder 1/B>A', 'Folder 1', 'C', 'D', 'Folder 2'];
+    stand(here, rows);
+    stand(there, rows);
+    final base = rowNamed('C').id;
+    s.repository.updateProject(
+      (project) => project.copyWith(
+        linkRegistry: LayerLinkRegistry(
+          groups: [
+            for (final link in project.linkRegistry.groups)
+              if (!link.members.any((row) => row.layerId == base)) link,
+          ],
+        ),
+      ),
+    );
+
+    expectLeft(
+      () => letGoOn('Folder 1', 'C'),
+      inThisCut: ['A', 'Folder 1/B>C', 'Folder 1', 'C', 'D', 'Folder 2'],
+      inTheOther: rows,
+    );
+  });
+
+  test('🎯a row let go on a base in a folder goes to its side of it there, '
+      'where it is in none and stood on the other', () {
+    stand(here, ['B', 'Folder 1/A', 'Folder 1', 'C', 'D', 'Folder 2']);
+    stand(there, ['A', 'B', 'C', 'Folder 1>C', 'D', 'Folder 2']);
+
+    expectLeft(
+      () => letGoOn('Folder 1', 'B'),
+      inThisCut: ['B', 'Folder 1/A>B', 'Folder 1', 'C', 'D', 'Folder 2'],
+      inTheOther: ['B', 'A>B', 'C', 'Folder 1>C', 'D', 'Folder 2'],
+    );
+  });
+
   test('🎯a folder of a base\'s rows let go on it goes under it there too, '
       'with the rows it holds', () {
     const rows = ['A', 'Folder 1/B>A', 'Folder 1', 'C', 'D', 'Folder 2'];
@@ -413,6 +449,18 @@ void main() {
       () => letGoOn('Folder 1', 'A'),
       inThisCut: under,
       inTheOther: under,
+    );
+  });
+
+  test('🎯and says it is under it, where it rides the base by itself there',
+      () {
+    stand(here, ['A', 'Folder 1/B>A', 'Folder 1', 'C', 'D', 'Folder 2']);
+    stand(there, ['A', 'Folder 1/B>A', 'Folder 1>A', 'C', 'D', 'Folder 2']);
+
+    expectLeft(
+      () => letGoOn('Folder 1', 'A'),
+      inThisCut: ['Folder 1/B>A', 'Folder 1', 'A', 'C', 'D', 'Folder 2'],
+      inTheOther: ['Folder 1/B>A', 'Folder 1>A', 'A', 'C', 'D', 'Folder 2'],
     );
   });
 
