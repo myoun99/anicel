@@ -1871,6 +1871,17 @@ refuse_the_lump() {
 firm_folder() { echo "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-firm"; }
 firm_file() { echo "$(firm_folder)/$(tr '/' '%' <<<"$1")"; }
 
+# The lane $1, firm at $2, was laid on another end by its land: firm where it
+# is now. ↩️2027-01-02, 브러시/렌더링: somebody looked at the line while a lane
+# landed, and it was let go as one written in after it was firm — and so it
+# was by the look that measures what goes next, which nobody asks.
+firm_follows() {
+  local file sha rest; file="$(firm_file "$1")"
+  { read -r sha && read -r rest; } <"$file" 2>/dev/null || return 0
+  [ "$sha" = "$2" ] || return 0
+  printf '%s\n%s\n' "$(git -C "$ROOT" rev-parse "work/$1")" "$rest" >"$file.$$" && mv -f "$file.$$" "$file"
+}
+
 # The lanes of the line, the longest firm first; what is firm no more goes.
 firm_lanes() {
   local file name sha
@@ -2153,6 +2164,7 @@ cmd_land() {
   and lost that way before anyone noticed.
   If the conflict is a LAW rather than a line, read the rule at the top of
   this file before choosing a side."
+    firm_follows "$name" "$head"
     # Refusal 7: the commit the gates below are measuring.
     local measured; measured="$(git -C "$p" rev-parse HEAD)"
     land_stands_on "$measured" "$name"
@@ -2446,6 +2458,7 @@ stack_bundle() {
     was="$(git -C "$ROOT" rev-parse -q --verify "$(below_ref "$name")")"
     git -C "$ROOT" update-ref "$(below_ref "$name")" "$base"
     if git -C "$p" rebase --onto "$base" "${BELOW[$i]}" >/dev/null 2>&1; then
+      firm_follows "$name" "${ORIG[$i]}"
       kept+=("$name")
       below+=("$base")
       orig+=("${ORIG[$i]}")

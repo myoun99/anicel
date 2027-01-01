@@ -1120,6 +1120,20 @@ echo edit > "$HW/lane-bad1/b1.txt"
 O=$(out "$E/home" firm bad1)
 has "one with an edit nobody committed is not firm" "$O" "uncommitted changes"
 rm -rf "$E/home/.git/lane-firm.turn"; git -C "$HW/lane-bad1" checkout -q -- .; quiet "$E/home" drop bad1
+# A lane its land moved is firm where it was moved to. Open before the
+# trunk moves, so that its land lays it anew.
+quiet "$E/home" open seen1; commit "$HW/lane-seen1" s1.txt 1
+quiet "$E/home" open past1; commit "$HW/lane-past1" p1.txt 1; quiet "$E/home" firm past1
+(cd "$HW/lane-seen1" && bash "$E/home/tool/lane.sh" analyze >/dev/null 2>&1)
+WAS=$(git -C "$E/home" rev-parse work/seen1)
+(cd "$E/home" && LANE_TEST_SLOW=25 bash tool/lane.sh firm seen1 >"$E/seen.out" 2>&1) & SEEN=$!
+for _ in $(seq 300); do grep -qx seen1 "$E/home/.git/lane-land.turn/tip" 2>/dev/null && break; sleep 0.2; done
+check "its land laid it on another end" "$([ "$(git -C "$E/home" rev-parse work/seen1)" != "$WAS" ] && echo moved)" moved
+O=$(out "$E/home" firm)
+has "a lane that is landing is still in the line for who looks" "$O" "seen1"
+check "and is not said to be written in" "$(grep -c 'written in' <<<"$O") $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "0 1"
+wait "$SEEN"
+check "and lands, and is out of it" "$(went seen1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "gone 0"
 say "T3 A WHOLE RUN HAS A REASON, AND A BUNDLE LEAVES SMALL"
 quiet "$E/home" open whole; mkdir -p "$HW/lane-whole/packages/gpu_engine/rust"
 commit "$HW/lane-whole" packages/gpu_engine/rust/w.rs "a lane that would ask them all"
