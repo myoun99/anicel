@@ -694,7 +694,11 @@ class _Hand {
     final layers = celOf(spot).layers.layers;
     String? key;
     final (before, after) = _step(() {
-      s.celLayers.standOn(spot.cel, pick(layers.toList()).number);
+      s.celLayers.standOn(
+        spot.row,
+        spot.cel,
+        pick(layers.toList()).number,
+      );
       key = _draw(spot);
     });
     did.add('stroke${key == null ? ' (nothing)' : ''}');
@@ -1970,25 +1974,25 @@ class _Hand {
     _inner(
       'copy',
       (hand, held) => hand.s.celLayers.duplicate(
-        held,
+        [held],
         nameOf: (node) => '${node.name ?? ''}+',
       ),
     ),
     _inner(
       'delete',
-      (hand, held) => hand.s.celLayers.delete(held),
+      (hand, held) => hand.s.celLayers.delete([held]),
       keeps: false,
     ),
     _inner('move', (hand, held) {
       final layers = hand.celOf(
         hand.spots().firstWhere((spot) => spot.cel == held.cel),
       ).layers;
-      hand.s.celLayers.move(held, hand.pick(_placesIn(layers.nodes)));
+      hand.s.celLayers.move([held], hand.pick(_placesIn(layers.nodes)));
     }),
     _inner(
       'lay',
       (hand, held) => hand.s.celLayers.lay(
-        held,
+        [held],
         (now) => (
           opacity: hand.chance.nextInt(101) / 100,
           blendMode: hand.pick(LayerBlendMode.values),
@@ -2001,11 +2005,11 @@ class _Hand {
     _inner(
       'rename',
       (hand, held) =>
-          hand.s.celLayers.rename(held, hand.pick(['', 'hair', 'shadow'])),
+          hand.s.celLayers.rename([held], hand.pick(['', 'hair', 'shadow'])),
     ),
     _inner(
       'folder',
-      (hand, held) => hand.s.celLayers.folder(held, laying: laidPlain),
+      (hand, held) => hand.s.celLayers.folder([held], laying: laidPlain),
     ),
     _inner('unfolder', (hand, held) => hand.s.celLayers.unfolder(held)),
     _inner(

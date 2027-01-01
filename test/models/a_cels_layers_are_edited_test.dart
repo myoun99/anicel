@@ -103,11 +103,11 @@ void main() {
 
   test('🚨one put down at a place inside what is no folder stands there '
       'instead, under it — nothing put down is lost', () {
-    expect(shape(cel.moved([0], [1, 0])), '(2 (3) 4) 1 5');
-    expect(shape(cel.moved([0], [1, 0, 0])), '(2 (3) 4) 1 5');
-    expect(shape(cel.moved([0], [0, 0, 0])), '(1 2 (3) 4) 5');
-    expect(shape(cel.moved([1], [0, 0])), '(2 (3) 4) 1 5');
-    expect(shape(cel.moved([0], [9, 0])), '(2 (3) 4) 5 1');
+    expect(shape(cel.moved([[0]], [1, 0])), '(2 (3) 4) 1 5');
+    expect(shape(cel.moved([[0]], [1, 0, 0])), '(2 (3) 4) 1 5');
+    expect(shape(cel.moved([[0]], [0, 0, 0])), '(1 2 (3) 4) 5');
+    expect(shape(cel.moved([[1]], [0, 0])), '(2 (3) 4) 1 5');
+    expect(shape(cel.moved([[0]], [9, 0])), '(2 (3) 4) 5 1');
   });
 
   test('one is laid, named and shut by itself, and nothing else is', () {
@@ -199,11 +199,6 @@ void main() {
     expect(put.unfoldered([0]), cel);
     expect(shape(cel.unfoldered([1])), '1 2 (3) 4 5');
     expect(cel.unfoldered([0]), cel);
-  });
-
-  test('one let go into a folder that is gone stays where it was', () {
-    expect(cel.moved([[0]], [2, 0]), cel);
-    expect(cel.moved([[0]], [0, 1, 7, 0]), cel);
   });
 
   group('🚨a folder a hand holds is that folder after an edit, or none — '

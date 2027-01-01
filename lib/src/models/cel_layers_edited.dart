@@ -147,19 +147,13 @@ extension CelLayersEdited on CelLayers {
 
   /// These with what stands at [taken] ([celPlacesTaken]) standing at [to]
   /// instead, one over the other as they do — a place of the tree WITHOUT
-  /// them ([celGapWithout]). These themselves where that is no other place,
-  /// or in a folder they have not.
+  /// them ([celGapWithout]). These themselves where that is no other place.
   CelLayers moved(List<CelNodePlace> taken, CelNodePlace to) {
     final held = [for (final place in taken) ?nodeAt(place)];
     if (held.isEmpty) {
       return this;
     }
-    final left = _out(taken);
-    final into = to.sublist(0, to.length - 1);
-    if (into.isNotEmpty && left.nodeAt(into) is! CelFolder) {
-      return this;
-    }
-    final landed = _with(_inserted(left.nodes, to, held));
+    final landed = _with(_inserted(_out(taken).nodes, to, held));
     return landed == this ? this : landed;
   }
 

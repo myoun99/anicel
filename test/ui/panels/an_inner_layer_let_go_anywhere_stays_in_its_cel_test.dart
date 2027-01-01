@@ -3,10 +3,10 @@ import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/timeline_row_address.dart' show CelNodeHeld;
 import 'package:anicel/src/ui/panels/inner_layer_carry.dart';
 import 'package:anicel/src/ui/panels/layer_panel_lines.dart'
     show celPlacesListed;
-import 'package:anicel/src/ui/session/cel_layer_verbs.dart' show CelNodeHeld;
 
 /// Every way up to five things can stand in a cel, layers and folders, each
 /// of them carried over each line of the layer panel and let go on either
@@ -28,14 +28,14 @@ void main() {
             for (final down in [0.25, 0.75]) {
               final drop = innerLayerDropAt(
                 cel,
-                _held(carried),
+                [_held(carried)],
                 (line: line, down: down, held: _held(aimed)),
               );
               if (drop == null) {
                 continue;
               }
               landings += 1;
-              final landed = cel.moved(carried, drop.to);
+              final landed = cel.moved([carried], drop.to);
               expect(
                 _all(landed.nodes)..sort(),
                 _all(cel.nodes)..sort(),
