@@ -6,6 +6,7 @@ import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/timeline_row_address.dart';
 import '../../models/rows_of_numbers.dart' show effectsCopied;
 import '../../models/track_burn_in.dart';
 import '../../models/track_id.dart';
@@ -34,14 +35,22 @@ class EffectsAndFx {
     required SelectionAccess selection,
     required ChangeSink changes,
     required ActiveCutEdits activeCut,
+    required List<LayerId> Function(bool Function(Layer layer) keep)
+    selectedRowsWhere,
     required Command? Function(LayerId row, String laneId) laneGroupShown,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
        _activeCut = activeCut,
+       _selectedRowsWhere = selectedRowsWhere,
        _laneGroupShown = laneGroupShown;
 
   final ActiveCutEdits _activeCut;
+
+  /// The selected rows a verb of the rows acts on
+  /// ([LayerVerbs.selectedLayerIdsWhere]).
+  final List<LayerId> Function(bool Function(Layer layer) keep)
+  _selectedRowsWhere;
 
   /// The step that shows a row's lane group — its lanes twirled down and
   /// the group open among them; null where it already shows (F-396).
@@ -73,7 +82,8 @@ class EffectsAndFx {
     ),
   );
 
-  /// Whether the ACTIVE row can take an effect of [kind]: a row that carries
+  /// Whether [layer], a row of the cut, can take an effect of [kind]: one
+  /// that carries
   /// its own FX — and, for a kind that draws a cel number
   /// ([EffectKind.drawsItsOwnPicture]), one whose drawings carry one
   /// ([LayerKind.numbersItsDrawings]): the letters print it. A sound's
@@ -85,9 +95,7 @@ class EffectsAndFx {
   /// and 유저's law for a global row is that every cut can work it (F-102:
   /// 「로컬에서도 조작은 가능」) — so the chain goes where the row lives
   /// ([ProjectAccess.commitLayerById]).
-  bool canAddEffectToActiveLayer(EffectKind kind) {
-    final layer = _selection.activeLayer;
-    return layer != null &&
+  bool _rowCanTake(Layer layer, EffectKind kind) =>
         // A row that wears its BASE's fx has no lanes of its own — the
         // effect belongs on the base. ↩️It asked `attachedToLayerId` alone,
         // so a 공정 organizer folder took an effect no lane could reach
@@ -97,7 +105,10 @@ class EffectsAndFx {
           _project.activeCutOrNull?.layers ?? const [],
         ) &&
         layerTakesEffect(layer, kind);
-  }
+
+  /// [canAddEffect] where the cut's rows hold the chain.
+  bool canAddEffectToActiveLayer(EffectKind kind) =>
+      canAddEffect(const ActiveRowChain(), kind);
 
   /// Whether [layer]'s own chain can hold an effect of [kind] — what an add
   /// to the active row and a drop on any row both ask
@@ -107,64 +118,138 @@ class EffectsAndFx {
       kind.isTakenByARow(playsSound: layer.kind.playsSound) &&
       (!kind.drawsItsOwnPicture || layer.kind.numbersItsDrawings);
 
-  /// Appends a fresh effect of [kind] (every parameter at its default, so
-  /// adding one changes nothing until a value moves) to the active row —
-  /// and shows it: the row's lanes twirled down and the effect's header
-  /// open, in the same undo step ([_laneGroupShown], F-396).
-  ///
-  /// ⚠️Built from the row that HOLDS the chain, not from the active row: an
-  /// SE row's active row is its cut's projection, whose keys sit on the
-  /// cut's frames — appending to that would write them back onto the
-  /// track's row at the wrong frames.
+  /// [addEffect] where the cut's rows hold the chain.
   void addEffectToActiveLayer(
     EffectKind kind, {
     FxPluginDescription? plugin,
-  }) {
-    if (canAddEffectToActiveLayer(kind)) {
-      _appendToActiveLayer(
-        (mint) => [LayerEffect.defaults(id: mint(), kind: kind, plugin: plugin)],
-        description: 'Add ${LayerEffect.labelOf(kind, plugin)}',
-      );
+  }) => addEffect(const ActiveRowChain(), kind, plugin: plugin);
+
+  /// The chains an add lands on: the selected rows' it can go on, each of
+  /// them — or, with none such selected, [holder]'s where it can.
+  ///
+  /// 🗣️F-574 (유저 2026-11-08): 「이런 로직은 모두 복수선택이면 복수선택에
+  /// 적용이 기본임. 물론 선택한 레이어중 가능한레이어만」. ↩️The row stood on
+  /// alone took an add, a paste and a preset, whatever was selected.
+  List<_Chain> _chainsOf(
+    EffectChainHolder holder,
+    bool Function(_Chain chain) canGo,
+  ) {
+    final selected = [
+      for (final id in _selectedRowsWhere((_) => true))
+        if (_project.layerById(id) case final row?) _chainOfRow(row),
+      for (final row in _selection.rowSelection.value)
+        if (row case TrackRowAddress(:final trackId)) ?_chainOfTrack(trackId),
+    ].where(canGo).toList();
+    if (selected.isNotEmpty) {
+      return selected;
     }
+    final held = switch (holder) {
+      ActiveRowChain() => switch (_selection.activeLayer) {
+        final active? => _chainOfRow(active),
+        null => null,
+      },
+      TrackChain(:final trackId) => _chainOfTrack(trackId),
+    };
+    return [if (held != null && canGo(held)) held];
   }
 
-  /// Whether [holder]'s chain can take an effect of [kind] — the active
-  /// row's gate or the V row's.
-  bool canAddEffect(EffectChainHolder holder, EffectKind kind) =>
-      switch (holder) {
-        ActiveRowChain() => canAddEffectToActiveLayer(kind),
-        TrackChain(:final trackId) => canAddEffectToTrack(trackId, kind),
-      };
+  /// The chain of the cut's [row].
+  ///
+  /// ⚠️Read from the row that HOLDS the chain, not from the cut's: an SE
+  /// row in the cut is a projection, whose keys sit on the cut's frames —
+  /// appending to that would write them back onto the track's row at the
+  /// wrong frames.
+  _Chain _chainOfRow(Layer row) {
+    Layer held() => _project.commitLayerById(row.id) ?? row;
+    return (
+      takes: (kind) => _rowCanTake(row, kind),
+      effects: () => held().effects,
+      append: (effects, description) =>
+          _appendToRow(held(), effects, description: description),
+      owner: row.id.value,
+    );
+  }
 
-  /// Adds an effect of [kind] to [holder]'s chain — of [plugin], for a
-  /// plugin's ([EffectKind.plugin]).
+  _Chain? _chainOfTrack(TrackId id) {
+    final track = _project.trackById(id);
+    if (track == null) {
+      return null;
+    }
+    return (
+      takes: (kind) => canAddEffectToTrack(id, kind),
+      effects: () => _project.trackById(id)?.effects ?? const [],
+      append: (effects, description) =>
+          _appendToTrack(id, effects, description: description),
+      owner: id.value,
+    );
+  }
+
+  /// Appends to each of [chains] what [made] makes for it, each effect
+  /// under an id minted for its row — ONE undo step, by [description].
+  ///
+  /// A row whose chain an earlier one's write already reached — linked rows
+  /// wear one chain's shape (`layerEffectsCommands`) — has it, and takes no
+  /// second.
+  void _appendToEach(
+    List<_Chain> chains,
+    List<LayerEffect> Function(_Chain chain, EffectId Function() mint) made, {
+    required String description,
+  }) {
+    if (chains.isEmpty) {
+      return;
+    }
+    final before = [for (final chain in chains) chain.effects()];
+    _project.historyManager.runAsOneStep(description, () {
+      for (final (index, chain) in chains.indexed) {
+        if (!identical(chain.effects(), before[index])) {
+          continue;
+        }
+        final effects = made(chain, () => mintEffectId(chain.owner));
+        if (effects.isNotEmpty) {
+          chain.append(effects, description);
+        }
+      }
+    });
+  }
+
+  /// Whether an add of [kind] to [holder]'s chain lands anywhere
+  /// ([_chainsOf]).
+  bool canAddEffect(EffectChainHolder holder, EffectKind kind) =>
+      _chainsOf(holder, (chain) => chain.takes(kind)).isNotEmpty;
+
+  /// Appends a fresh effect of [kind] (every parameter at its default, so
+  /// adding one changes nothing until a value moves) — of [plugin], for a
+  /// plugin's ([EffectKind.plugin]) — to every chain an add lands on
+  /// ([_chainsOf]), and shows it: the row's lanes twirled down and the
+  /// effect's header open, in the same undo step ([_laneGroupShown], F-396).
   void addEffect(
     EffectChainHolder holder,
     EffectKind kind, {
     FxPluginDescription? plugin,
-  }) => switch (holder) {
-    ActiveRowChain() => addEffectToActiveLayer(kind, plugin: plugin),
-    TrackChain(:final trackId) => addEffectToTrack(
-      trackId,
-      kind,
-      plugin: plugin,
-    ),
-  };
+  }) => _appendToEach(
+    _chainsOf(holder, (chain) => chain.takes(kind)),
+    (_, mint) => [
+      LayerEffect.defaults(id: mint(), kind: kind, plugin: plugin),
+    ],
+    description: 'Add ${LayerEffect.labelOf(kind, plugin)}',
+  );
 
-  /// Whether [holder]'s chain takes any of [effects] — each by the gate an
-  /// add of its kind keeps ([canAddEffect]).
+  /// Whether any of [effects] lands anywhere ([_chainsOf]) — each by the
+  /// gate an add of its kind keeps.
   bool canAddEffectCopies(
     EffectChainHolder holder,
     List<LayerEffect> effects,
-  ) => _takenOf(holder, effects).isNotEmpty;
+  ) => _chainsTakingAnyOf(holder, effects).isNotEmpty;
 
-  /// Those of [effects] [holder]'s chain takes — a folder with what it holds,
-  /// so none of one that would come empty.
-  List<LayerEffect> _takenOf(
+  List<_Chain> _chainsTakingAnyOf(
     EffectChainHolder holder,
     List<LayerEffect> effects,
-  ) {
-    bool taken(LayerEffect effect) => canAddEffect(holder, effect.kind);
+  ) => _chainsOf(holder, (chain) => _takenOf(chain, effects).isNotEmpty);
+
+  /// Those of [effects] [chain] takes — a folder with what it holds,
+  /// so none of one that would come empty.
+  List<LayerEffect> _takenOf(_Chain chain, List<LayerEffect> effects) {
+    bool taken(LayerEffect effect) => chain.takes(effect.kind);
     return [
       for (final effect in effects)
         if (taken(effect))
@@ -176,8 +261,9 @@ class EffectsAndFx {
   }
 
   /// 🗣️F-476-Q1 (유저 2026-10-27, 「b + 복제도」): a paste of effects is an
-  /// ADD of them — each [holder]'s chain takes, a copy under an id of its
-  /// own, at the end of its chain, shown as an add shows it. One undo, by
+  /// ADD of them — each a chain it lands on ([_chainsOf]) takes, a copy
+  /// under an id of its
+  /// own, at the end of the chain, shown as an add shows it. One undo, by
   /// [description] — a paste's, or a preset's, which adds its bundle as a
   /// paste does (board audio-fx-second-effect-and-presets ②), in one folder
   /// of its name ([inFolderNamed], 🗣️the-fx-system-grows-with-its-users-Q3).
@@ -187,37 +273,25 @@ class EffectsAndFx {
     String description = 'Paste effects',
     String? inFolderNamed,
   }) {
-    final taken = _takenOf(holder, effects);
-    List<LayerEffect> made(EffectId Function() mint) {
-      final copies = effectsCopied(taken, mint: mint);
-      return inFolderNamed == null || copies.isEmpty
-          ? copies
-          : effectsInOneFolder(copies, inFolderNamed, mint: mint);
-    }
-
-    switch (holder) {
-      case ActiveRowChain():
-        _appendToActiveLayer(made, description: description);
-      case TrackChain(:final trackId):
-        _appendToTrack(trackId, made, description: description);
-    }
+    _appendToEach(
+      _chainsTakingAnyOf(holder, effects),
+      (chain, mint) {
+        final copies = effectsCopied(_takenOf(chain, effects), mint: mint);
+        return inFolderNamed == null || copies.isEmpty
+            ? copies
+            : effectsInOneFolder(copies, inFolderNamed, mint: mint);
+      },
+      description: description,
+    );
   }
 
-  /// Appends what [made] makes, each under an id it mints for the row, to the
-  /// active row's chain, and shows them ([showEffects]) — one undo.
-  void _appendToActiveLayer(
-    List<LayerEffect> Function(EffectId Function() mint) made, {
+  /// Appends [effects] to the chain [layer] holds, and shows them
+  /// ([showEffects]) — one undo.
+  void _appendToRow(
+    Layer layer,
+    List<LayerEffect> effects, {
     required String description,
   }) {
-    final active = _selection.activeLayer;
-    if (active == null) {
-      return;
-    }
-    final layer = _project.commitLayerById(active.id) ?? active;
-    final effects = made(() => mintEffectId(layer.id.value));
-    if (effects.isEmpty) {
-      return;
-    }
     final history = _project.historyManager;
     _activeCut.onCutOfRowQuietly(
       layer.id,
@@ -527,34 +601,23 @@ class EffectsAndFx {
       kind.isTakenByARow(playsSound: false) &&
       !kind.drawsItsOwnPicture;
 
-  /// Adds an effect to the V row's chain, as [addEffectToActiveLayer] does
-  /// to a layer's.
+  /// [addEffect] where [trackId]'s V row holds the chain.
   void addEffectToTrack(
     TrackId trackId,
     EffectKind kind, {
     FxPluginDescription? plugin,
-  }) {
-    if (canAddEffectToTrack(trackId, kind)) {
-      _appendToTrack(
-        trackId,
-        (mint) => [LayerEffect.defaults(id: mint(), kind: kind, plugin: plugin)],
-        description: 'Add ${LayerEffect.labelOf(kind, plugin)}',
-      );
-    }
-  }
+  }) => addEffect(TrackChain(trackId), kind, plugin: plugin);
 
-  /// Appends what [made] makes to [trackId]'s chain, as
-  /// [_appendToActiveLayer] does to the active row's. The ids are minted off
-  /// the TRACK id, since that is what carries the chain, and the effects are
-  /// shown on the row's lane carrier ([trackTransformLaneCarrierId]).
+  /// Appends [effects] to [trackId]'s chain, as [_appendToRow] does to a
+  /// row's — shown on the row's lane carrier
+  /// ([trackTransformLaneCarrierId]).
   void _appendToTrack(
     TrackId trackId,
-    List<LayerEffect> Function(EffectId Function() mint) made, {
+    List<LayerEffect> effects, {
     required String description,
   }) {
     final track = _project.trackById(trackId);
-    final effects = made(() => mintEffectId(trackId.value));
-    if (track == null || effects.isEmpty) {
+    if (track == null) {
       return;
     }
     final history = _project.historyManager;
@@ -617,8 +680,22 @@ class EffectsAndFx {
   }
 }
 
-/// The row whose chain an add of effects lands on — the fx menu's, and a
-/// paste of effects, which is an add of them (F-476-Q1).
+/// One row's effect chain, as an add asks it and writes it.
+typedef _Chain = ({
+  /// Whether it can hold an effect of a kind.
+  bool Function(EffectKind kind) takes,
+
+  /// What it holds now.
+  List<LayerEffect> Function() effects,
+  void Function(List<LayerEffect> effects, String description) append,
+
+  /// What its effects' ids are minted off.
+  String owner,
+});
+
+/// The row stood on, whose chain an add of effects lands on where no
+/// selected row takes it — the fx menu's, and a paste of effects, which is
+/// an add of them (F-476-Q1).
 sealed class EffectChainHolder {
   const EffectChainHolder();
 }

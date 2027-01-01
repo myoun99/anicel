@@ -2800,6 +2800,7 @@ class EditorSessionManager extends ChangeNotifier
     selection: this,
     changes: this,
     activeCut: _activeCutEdits,
+    selectedRowsWhere: (keep) => layerVerbs.selectedLayerIdsWhere(keep),
     laneGroupShown: (row, laneId) => activeCutControllers.layerController
         .twirls
         .laneGroupShownCommand(row, laneId),
