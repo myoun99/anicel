@@ -737,6 +737,34 @@ fn a_rub_shown_ahead_is_seen_as_one_that_stays_and_leaves_nothing_behind() {
     assert!(seen != left, "⛔premise");
     assert!(tiles_of(&[(&all, 1), (&[goes_on], 1)]) == left, "nothing of them is left");
     assert!(tiles_of(&[(&all, 1), (&[], 0)]) == tiles_of(&[(&[stays], 1)]), "by a step of none");
+    // Once: a step more takes back nothing of the one that stayed.
+    let on = [goes_on, rubbing([122, 16, 130, 24])];
+    assert!(
+        tiles_of(&[(&all, 1), (&on[..1], 1), (&on[1..], 1)])
+            == tiles_of(&[(&[stays], 1), (&on[..1], 1), (&on[1..], 1)]),
+        "the step after them stays"
+    );
+}
+
+#[test]
+fn a_blur_stroke_cleared_puts_back_nothing_of_the_one_before() {
+    let mut f = fixture();
+    let ink = f.stored(INK);
+    // Shown ahead on two tiles, and let go of there.
+    f.kept = 0;
+    f.rub(&[rubbing([124, 10, 136, 20])], |_| Some(ink));
+    f.stroke.clear(f.engine);
+    // A blur of one tile, whose clear zeroes that one's slot alone.
+    f.kept = usize::MAX;
+    f.rub(&[rubbing([60, 60, 68, 68])], |_| None);
+    f.stroke.clear(f.engine);
+    f.pile(&[faint([10, 10, 20, 20], RED), faint([SIDE + 10, 10, SIDE + 20, 20], RED)]);
+    let landed = f.land(&[asked(0, 0, None), asked(1, 0, None)], &NORMAL_WHOLE, false);
+    for (_, at, _) in landed {
+        let bytes = f.read(at.expect("a slot"));
+        assert!(pixel(&bytes, 15, 15)[3] > 0, "⛔premise: the dab");
+        assert_eq!(pixel(&bytes, 100, 100), [0; 4]);
+    }
 }
 
 #[test]
