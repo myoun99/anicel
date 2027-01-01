@@ -97,6 +97,13 @@ final _cuts = <String, void Function(EditorSessionManager s)>{
     s.cutVerbs.createCut();
     conteRow(s, const [2]);
   },
+  'two cuts, a folder of its own alone on the conte of each': (s) {
+    mirrorsOn(s, conteRow(s, const [2]), 1);
+    _folderAlone(s, 'one');
+    s.cutVerbs.createCut();
+    conteRow(s, const [2]);
+    _folderAlone(s, 'other');
+  },
   'three cuts, the conte\'s folder made in the second': (s) {
     mirrorsOn(s, conteRow(s, const [2]), 1);
     for (var more = 0; more < 2; more += 1) {
@@ -155,6 +162,23 @@ void _rowsOnAConte(EditorSessionManager s) {
 void _rowInAFolder(EditorSessionManager s) {
   s.selectLayer(drawingRow(s, const [4]));
   groupTheActiveRowIntoAFolder(s);
+}
+
+/// An empty folder by [name], let go on the conte of the cut stood in.
+void _folderAlone(EditorSessionManager s, String name) {
+  s.selectLayer(s.layers.first.id);
+  s.layerStack.addLayerOfKind(LayerKind.folder);
+  final folder = s.activeLayerId!;
+  s.layerVerbs.renameLayer(folder, name);
+  _letGo(
+    s,
+    cut: s.activeTrack.cuts.indexOf(s.requireActiveCut),
+    held: s.layers.indexWhere((row) => row.id == folder),
+    onto: s.layers.indexWhere(
+      (row) =>
+          row.kind == LayerKind.storyboard && row.attachedToLayerId == null,
+    ),
+  );
 }
 
 List<Layer> _rowsOf(EditorSessionManager s, int cut) =>
