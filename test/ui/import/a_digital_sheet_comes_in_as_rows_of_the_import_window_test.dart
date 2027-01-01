@@ -32,8 +32,6 @@ import 'package:anicel/src/services/import/digital_sheet_rows.dart'
     show BlocksOfRuns;
 import 'package:anicel/src/services/import/import_layer_spot.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
-import 'package:anicel/src/services/playback/frame_demand.dart'
-    show standingPicturesOf;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/import/import_file_settings.dart';
@@ -47,6 +45,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_canvas_whose_frame_is_told.dart' show aCanvasToldOf;
 import '../../helpers/a_session_of_painted_rows.dart'
     show redOfCel, standUpTheCanvasOn;
 import '../../helpers/cloud_placeholder.dart';
@@ -2209,8 +2208,8 @@ void main() {
       expect(session.requireActiveCut.name, '012');
     });
 
-    testWidgets('🚨…and there though the canvas has no picture of that cut yet, '
-        'for which a hand\'s way into it waits', (tester) async {
+    testWidgets('🚨…and there though the canvas is drawing that cut still, for '
+        'which a hand\'s way into it waits', (tester) async {
       final pictures = await drawn(tester, 'A', ['A1', 'A2']);
       final session = await open(
         tester,
@@ -2222,55 +2221,23 @@ void main() {
           ]),
         ],
         before: (session) {
-          final there = cutNamed(session, '012');
-          final cel = there.layers.single.frames.single;
-          inkCelIn(
-            session.renderCaches.brushFrameStore,
-            session.brushFrameKeyForCut(
-              there,
-              there.layers.single.id,
-              PictureId.first(cel.id),
-            ),
-            canvasSize: there.canvasSize,
-            at: CanvasPoint(x: 4, y: 4),
-            size: 4,
-          );
-
+          // The canvas's screen draws the cut's first frame for as long as
+          // the files are read, and past it. ⛔Not its picture held back: the
+          // app makes that in the time a small file takes, and the cut is
+          // open by the time its rows go in — a race the test won.
+          aCanvasToldOf(session).drawnAhead = [];
           session.standsWithItsPicture.shownBy(Object());
-          session.selectCut(there.id);
+          session.selectCut(cutNamed(session, '012').id);
           expect(session.requireActiveCut.name, '1', reason: '⛔premise');
-          // A move of the hand's after it: that one is let go of.
           session.selectFrameIndex(0);
           expect(session.standsWithItsPicture.cutWaitedFor, isNull);
-          // The app makes it while the files are read: it is let go of again
-          // at every frame, the one stood on kept.
-          var holdsBack = true;
-          addTearDown(() => holdsBack = false);
-          tester.binding.addPersistentFrameCallback((_) {
-            if (!holdsBack || session.requireActiveCut.name != '1') {
-              return;
-            }
-            final pictures = session.playbackRig.framePictures;
-            final shown = standingPicturesOf(
-              session.requireActiveCut,
-              session.currentFrameIndex,
-              session.onionSkin.settings.value.placement,
-            );
-            final stood = {
-              pictures.keyOf(shown.frame),
-              if (shown.over case final over?) pictures.keyOf(over),
-            };
-            session.renderCaches.framePictureStore.letGoUnpinnedWhere(
-              (key) => !stood.contains(key),
-            );
-          });
         },
       );
       await import(tester);
       expect(cutsOf(session), {
         '1 24': ['A [0+24 1]'],
         '012 12': [
-          'B [0+24 1] 1',
+          'B [0+24 1]',
           'A [0+6 1, 6+6 2] 1 2',
         ],
       });
