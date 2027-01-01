@@ -382,7 +382,7 @@ while IFS=$'\t' read -r law detail; do
     add) word='⛔ 전체 스테이징(-A / --all / .)은 이 리포에서 금지입니다. 2026-08-23 에 이걸로 오타 파일 둘(`downs=2`·`seen=6783`)이 공개 리포에 커밋됐습니다(c72e6d01). 올릴 파일 경로를 직접 적으세요.' ;;
     cd) word="⛔ 맨 \`$detail\` — 세션의 자리를 옮깁니다(10-14~16 스물한 번: 레인 · 본진 하위 폴더 · \`cd \$변수\`). 괄호 서브셸 \`( cd X && … )\` · 절대 경로 · \`git -C <경로>\` 로 쓰세요(PowerShell 은 Push-Location · Pop-Location). 통과하는 맨 \`cd\` 는 본진으로 돌아오는 \`cd $root\` 하나입니다." ;;
     run) word='⛔ `dart run tool/…` 은 이 체크아웃에 엔진 Rust 를 한 벌 더 짓는다(Dart VM 의 설정으로 — 485 MB · 1분). `bash tool/run.sh <도구> <인자…>`(도구의 exe) 또는 `dart tool/<도구>.dart <인자…>`(JIT) 로 돌려라.' ;;
-    analysis) word="⛔ 분석은 줄에서 돈다: \`bash tool/run.sh test_queue timeout 2700 $detail analyze …\`. 줄 밖의 분석은 착지보다 앞서 CPU 를 쓰고, 줄에서는 한 번에 하나다. $outside" ;;
+    analysis) word="⛔ 분석은 줄에서 돈다: 레인 전체는 \`bash tool/lane.sh analyze\`(초록이 남아 \`firm\` 과 착지가 다시 안 돈다), 파일 몇은 \`bash tool/run.sh test_queue timeout 2700 $detail analyze …\`. 줄 밖의 분석은 착지보다 앞서 CPU 를 쓰고, 줄에서는 한 번에 하나다. $outside" ;;
     format) word='⛔ `dart format` 은 파일 하나에도 안 쓴다 — 온 파일이 바뀌어 무엇을 고쳤는지 못 읽는다. 새 코드만 손으로 80자에 맞춘다. 보기만 하려면 `--output=none`.' ;;
     chars) word="⛔ \`$detail\` 에 넘기는 글 안의 < > | & 와 줄바꿈은 cmd 가 먼저 읽는다(여기서 dart · flutter 는 .bat). 시험 이름이면 그 글자 앞까지만 적고, 긴 글이면 파일로 넘긴다." ;;
     line) word="⛔ \`flutter test\` 는 기계의 줄로: \`bash tool/run.sh test_queue timeout <초> flutter test <파일>\`, 바뀐 곳의 시험은 \`bash tool/run.sh affected_tests\`. $outside" ;;

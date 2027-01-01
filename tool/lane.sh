@@ -6,6 +6,7 @@
 #   bash tool/lane.sh land  <name> <name>…   a bundle: stacked, the gates once (A BUNDLE)
 #   bash tool/lane.sh firm  <name> ["<what was run>"]   the lane is done: it lands by itself (A FIRM LANE); alone, the line
 #   bash tool/lane.sh unfirm <name>    take it out of that line
+#   bash tool/lane.sh analyze          analyze this checkout in the machine's line, and keep its green: `firm` and the land find it
 #   bash tool/lane.sh gate  <name>     run the land's gates on a lane as it stands, and stamp it
 #   bash tool/lane.sh hold "<why>" [<name>…]   nothing lands but the lanes named, till `unhold`; alone, what stands
 #   bash tool/lane.sh unhold           lands go on
@@ -1461,6 +1462,22 @@ analyze_is_clean() {
   echo "$2" >>"$MACHINE_FOLDER/analyze_greens"
 }
 
+# The checkout $1 analyzed in the machine's line, where it was not yet: its
+# green is kept for its tree, so a land of that very tree asks no more.
+analyzed_clean() {
+  local tree; tree="$(analyze_key "$1")"
+  [ -n "$tree" ] || { echo "lane: $1 holds an edit nobody committed — an analysis of it is nobody's green" >&2; return 1; }
+  analyze_was_clean "$tree" && { echo "lane: analyze was clean on this very tree — not run again"; return 0; }
+  (cd "$1" && bash "$ROOT/tool/run.sh" test_queue timeout 2700 flutter analyze --no-pub) || return 1
+  analyze_is_clean "$1" "$tree"
+  analyze_was_clean "$(analyze_key "$1")" \
+    || { echo "lane: $1 was written in while it was analyzed" >&2; return 1; }
+}
+cmd_analyze() {
+  local at; at="$(git rev-parse --show-toplevel 2>/dev/null)" || die "stand in the checkout to analyze"
+  analyzed_clean "$at" || die "analyze is not clean in $at"
+}
+
 gates() {
   local name="$1" p="$2" out analyze architecture analyzed tested tree
   # Asked first: a refusal that takes no run.
@@ -1905,6 +1922,10 @@ cmd_firm() {
   lane_is_clean "$p" || die "uncommitted changes in work/$name — commit them first"
   git -C "$ROOT" merge-base --is-ancestor "work/$name" "$TRUNK" \
     && die "work/$name holds nothing the trunk does not"
+  # 🚨NOT FIRM WHERE THE ANALYZER SAID A WORD, OR WAS NOT ASKED (관제
+  # 2027-01-01): a bundle was put in the line while its analysis still ran,
+  # the analysis found three, and the lane it stood with came down too.
+  analyzed_clean "$p" || die "work/$name is not firm: analyze is not clean — mend it and say \`firm\` again"
   file="$(firm_file "$name")"
   mkdir -p "$(firm_folder)"
   printf '%s\n%s\n' "$(git -C "$ROOT" rev-parse "work/$name")" \
@@ -2833,6 +2854,7 @@ carry_wide() {
   land) shift; cmd_land "$@" ;;
   hold) shift; cmd_hold "$@" ;;
   unhold) shift; cmd_unhold "$@" ;;
+  analyze) cmd_analyze ;;
   firm) shift; cmd_firm "$@" ;;
   unfirm) shift; cmd_unfirm "$@" ;;
   crate) shift; cmd_crate "$@" ;;

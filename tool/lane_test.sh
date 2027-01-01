@@ -271,6 +271,12 @@ if [ "$(basename "$1")" = affected_tests.dart ]; then
   [ "${LANE_TEST_AFFECTED:-ok}" = red ] && exit 1
   exit 0
 fi
+# The machine's line runs what it is given (`firm`'s analysis).
+if [ "$(basename "$1")" = test_queue.dart ]; then
+  shift; [ "$1" = timeout ] && shift 2
+  [ "$1" = flutter ] && exec "$@"
+  exit 0
+fi
 [ "$(basename "$1")" = flutter_room.dart ] || exit 0
 case "${LANE_TEST_ROOM:-ok}" in
   full) mkdir "$LANE_TEST_LOG.asked" 2>/dev/null && { echo "runs=4 free_gb=9 room=no"; exit 1; } ;;
@@ -1048,8 +1054,17 @@ check "its worktree went, and it is out of the line" "$(went done1) $(ls "$E/hom
 quiet "$E/home" open held1; commit "$HW/lane-held1" h1.txt 1
 quiet "$E/home" open held2; commit "$HW/lane-held2" h2.txt 2
 quiet "$E/home" open rust1; mkdir -p "$HW/lane-rust1/packages/gpu_engine/rust"; commit "$HW/lane-rust1" packages/gpu_engine/rust/f1.rs "fn f() {}"
+O=$(LANE_TEST_FLUTTER=red out "$E/home" firm held1)
+has "🚨one the analyzer has a word on is not firm" "$O" "work/held1 is not firm: analyze is not clean"
+check "and never stands in the line" "$(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ') $(went held1)" "0 stands"
+: > "$LANE_TEST_LOG"
+O=$(cd "$HW/lane-held1" && bash "$E/home/tool/lane.sh" analyze 2>&1)
+check "its owner asks it where it stands, and its green is kept" \
+  "$(grep -c 'lane-held1 flutter analyze' "$LANE_TEST_LOG")" 1
 mkdir -p "$E/home/.git/lane-firm.turn"; echo "$$" > "$E/home/.git/lane-firm.turn/pid"
 O=$(out "$E/home" firm held1)
+has "so firm asks no more" "$O" "analyze was clean on this very tree — not run again"
+check "and it ran once" "$(grep -c 'lane-held1 flutter analyze' "$LANE_TEST_LOG")" 1
 has "where the line is being landed it is taken next, and this ends" "$O" "it takes this one next"
 check "nothing landed of it" "$(went held1)" stands
 check "and nothing is run wide for it" "$(grep -c "run wide" <<<"$O")" 0
@@ -1083,8 +1098,8 @@ printf '%s\n' "$(git -C "$E/home" rev-parse master)" on-its-way > "$E/home/.git/
 : > "$LANE_TEST_LOG"; : > "$LANE_TEST_LOG.affected"
 O=$(out "$E/home" firm next1)
 has "while another lands, what goes next is measured as it would land" "$O" "what goes next is green as it would land"
-check "analyzed and tested in a checkout of its own" \
-  "$(grep -c '^next-in-line .*flutter analyze' "$LANE_TEST_LOG") $(grep -c '^next-in-line .*--files-from' "$LANE_TEST_LOG.affected")" "1 1"
+check "analyzed once, as it was called firm, and tested in a checkout of its own" \
+  "$(grep -c '^lane-next1 flutter analyze' "$LANE_TEST_LOG") $(grep -c '^next-in-line .*flutter analyze' "$LANE_TEST_LOG") $(grep -c '^next-in-line .*--files-from' "$LANE_TEST_LOG.affected")" "1 0 1"
 check "and nothing of it landed" "$(went next1)" stands
 rm -rf "$E/home/.git/lane-firm.turn" "$E/home/.git/lane-land.turn"
 : > "$LANE_TEST_LOG"
