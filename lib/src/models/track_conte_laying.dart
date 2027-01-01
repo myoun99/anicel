@@ -384,7 +384,7 @@ Track trackWithItsConteLaid(
   final cuts = [
     for (final cut in track.cuts)
       if (byId[cut.id] case final group?)
-        _keyedInItsConte(_laidCut(group, structure), group.base)
+        _keyedInItsConte(_laidCut(group, structure), group.base, structure)
       // Laid from this structure already: its conte wears it, and one with
       // no conte holds no key outside one.
       else if (identical(_laidFrom[cut], track.conte))
@@ -442,12 +442,18 @@ final Expando<TrackConte> _laidFrom = Expando('F-343 laid from');
 /// a step mounted on the conte, a cut whose conte a step made of a row: the
 /// undo that takes them out leaves the cut as it was before, key and all.
 /// [cut] itself when no such row is in it; [base] is its conte, or null.
-Cut _keyedInItsConte(Cut cut, Layer? base) {
+///
+/// And none in it naming one the [structure] let go of: an empty folder may
+/// ride the conte by itself (F-139), and is no row of the structure.
+Cut _keyedInItsConte(Cut cut, Layer? base, [_Structure? structure]) {
   final riding = base == null
       ? const <LayerId>{}
       : {for (final row in attachedGroupMembers(base.id, cut.layers)) row.id};
-  bool stale(Layer layer) =>
-      layer.conteKey != null && !riding.contains(layer.id);
+  bool stale(Layer layer) => switch (layer.conteKey) {
+    final key? =>
+      !riding.contains(layer.id) || !structure!.entries.containsKey(key),
+    null => false,
+  };
   if (!cut.layers.any(stale)) {
     return cut;
   }
