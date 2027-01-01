@@ -2009,12 +2009,41 @@ Map<String, double> holdersOf(
   Iterable<String> rows, {
   required DateTime from,
   required DateTime to,
+}) => _hoursOf(rows, 3, from: from, to: to, read: (run) {
+  final cut = run.lastIndexOf('=');
+  final suites = cut < 0 ? null : int.tryParse(run.substring(cut + 1));
+  return suites == null ? null : (who: run.substring(0, cut), times: suites);
+});
+
+/// The same of the runs that waited: the hours each folder's stood in the
+/// line with no place, two at once counted twice.
+///
+/// 🗣️유저 2027-01-02 「기다린 시간이 왜 이렇게 길지? 그 사이에 뭐가 있고
+/// 줄이고 있는 건가」: a row had named who waits since the day before, and
+/// nothing read it. By the folder, for that is a lane's.
+Map<String, double> waitersOf(
+  Iterable<String> rows, {
+  required DateTime from,
+  required DateTime to,
+}) => _hoursOf(rows, 4, from: from, to: to, read: (run) {
+  final who = run.split(' ').first;
+  return who.isEmpty ? null : (who: who, times: 1);
+});
+
+/// The hours the runs in the [column] of [rows] stood there, as [read] names
+/// and counts each: a row stands until the next, the last until [to].
+Map<String, double> _hoursOf(
+  Iterable<String> rows,
+  int column, {
+  required DateTime from,
+  required DateTime to,
+  required ({String who, int times})? Function(String run) read,
 }) {
   final states = [
     for (final row in rows)
-      if (row.split('\t') case [final at, _, _, final holders, ...])
-        if (DateTime.tryParse(at) case final DateTime at?)
-          (at: at, holders: holders),
+      if (row.split('\t') case final cells when cells.length > column)
+        if (DateTime.tryParse(cells.first) case final DateTime at?)
+          (at: at, runs: cells[column]),
   ]..sort((a, b) => a.at.compareTo(b.at));
   final hours = <String, double>{};
   for (final (i, state) in states.indexed) {
@@ -2024,12 +2053,10 @@ Map<String, double> holdersOf(
     if (!end.isAfter(start)) continue;
     final span =
         end.difference(start).inMilliseconds / Duration.millisecondsPerHour;
-    for (final run in state.holders.split(kUsageRuns)) {
-      final cut = run.lastIndexOf('=');
-      final suites = cut < 0 ? null : int.tryParse(run.substring(cut + 1));
-      if (suites == null) continue;
-      final who = run.substring(0, cut);
-      hours[who] = (hours[who] ?? 0) + suites * span;
+    for (final run in state.runs.split(kUsageRuns)) {
+      final stood = read(run);
+      if (stood == null) continue;
+      hours[stood.who] = (hours[stood.who] ?? 0) + stood.times * span;
     }
   }
   return hours;
@@ -2116,11 +2143,17 @@ Future<void> main(List<String> args) async {
       '${((machine - held) * waited.inMinutes / 60).toStringAsFixed(1)}'
       ' suite-hours stood free',
     );
-    final holders = holdersOf(rows, from: from, to: to).entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    for (final MapEntry(key: who, value: suiteHours) in holders) {
-      stdout.writeln('  ${suiteHours.toStringAsFixed(1)} suite-hours  $who');
+    void most(Map<String, double> hours, String of) {
+      final all = hours.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      for (final MapEntry(key: who, :value) in all) {
+        stdout.writeln('  ${value.toStringAsFixed(1)} $of  $who');
+      }
     }
+
+    most(holdersOf(rows, from: from, to: to), 'suite-hours');
+    stdout.writeln('and waited, by folder:');
+    most(waitersOf(rows, from: from, to: to), 'hours');
     return;
   }
   if (args.isNotEmpty && args.first == '--window') {

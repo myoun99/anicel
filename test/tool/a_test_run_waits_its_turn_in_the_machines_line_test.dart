@@ -1976,6 +1976,20 @@ void main() {
       );
       expect(hours['lane-one affected_tests'], closeTo(9 * 1.0, 1e-9));
       expect(hours['lane-two x=y z'], closeTo(9 * 0.5, 1e-9));
+      // And who waited, by its folder.
+      final waits = waitersOf(
+        [
+          '${t0.toIso8601String()}\t9\t2\tx a=9\tlane-one a b | lane-one c',
+          '${t0.add(const Duration(minutes: 30)).toIso8601String()}'
+              '\t9\t1\tx a=9\tlane-two d',
+          '${t0.add(const Duration(minutes: 45)).toIso8601String()}\t9\t0\t\t',
+        ],
+        from: t0,
+        to: t0.add(const Duration(minutes: 90)),
+      );
+      expect(waits.keys, unorderedEquals(['lane-one', 'lane-two']));
+      expect(waits['lane-one'], closeTo(1.0, 1e-9));
+      expect(waits['lane-two'], closeTo(0.25, 1e-9));
       // The named rows count in usageOf as the counts alone did.
       expect(
         usageOf(record, from: t0, to: t0.add(const Duration(minutes: 90)))
