@@ -79,6 +79,28 @@ void main() {
         tester.widget<ConteTabHost>(find.byType(ConteTabHost)).thumbnails!,
       );
 
+  testWidgets('🚨a paper is built again as its pictures stand elsewhere, and '
+      'for nothing else its clock tells', (tester) async {
+    final shown = <CanvasViewport>[];
+    final view = CanvasViewport();
+    await tester.pumpWidget(
+      PaperWithItsPictures(
+        view: view,
+        builder: (context, views) {
+          shown.add(views.shown);
+          return const SizedBox(key: ValueKey<String>('paper'));
+        },
+      ),
+    );
+    final paper = find.byKey(const ValueKey<String>('paper'));
+    await leaveAPictureOn(tester, paper);
+    expect(shown, [view, leftBehind(view)]);
+
+    PictureUpViewScope.paperOf(tester.element(paper))!.clock.moved();
+    await tester.pump();
+    expect(shown, hasLength(2), reason: 'it stands where it stood');
+  });
+
   testWidgets("the timesheet's paper, its words and its playhead stand with "
       'its pictures; its pen at the view as it is', (tester) async {
     await pumpApp(tester);
