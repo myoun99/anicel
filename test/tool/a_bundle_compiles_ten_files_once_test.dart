@@ -295,6 +295,27 @@ void main() {
       for (var i = 0; i < count; i++) 'test/f${'$i'.padLeft(2, '0')}_test.dart',
     ];
 
+    test('🆕weighing about alike by what each file takes — the longest is '
+        'not joined by the longest of every round', () {
+      final files = named(25);
+      // The first takes as long as thirty of the others.
+      int timeOf(String path) => path == files.first ? 30 : 1;
+      final cut = bundlesOf(files, read: sourceOf, timeOf: timeOf);
+      expect([for (final bundle in cut.bundles) ...bundle]..sort(), [
+        ...files,
+      ]..sort());
+      expect(cut.bundles, hasLength(3));
+      for (final bundle in cut.bundles) {
+        expect(bundle.length, lessThanOrEqualTo(kFilesPerBundle));
+      }
+      final beside = cut.bundles.singleWhere((b) => b.contains(files.first));
+      expect(
+        beside.length,
+        25 - kFilesPerBundle * 2,
+        reason: 'only what fills no other joins it: $beside',
+      );
+    });
+
     test('of ten at most, dealt in turn from the longest, the files that '
         'cannot share left as they are', () {
       final files = [...named(23), 'test/own_test.dart'];

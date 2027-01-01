@@ -22,6 +22,7 @@ import '../../tool/affected_tests.dart'
         runInBatches;
 import '../../tool/master_check.dart' show kWideCheckStandsFirst;
 import '../../tool/test_queue.dart' show kMachineSuites, outsideTheLine;
+import '../helpers/the_one_side_of_a_run.dart';
 
 /// 🚨★★★**A PIN THAT WAITS FOR THE COLLECTOR CANNOT RUN IN A CROWD.**
 ///
@@ -115,14 +116,16 @@ void main() {
         inTheLine: true,
         // A file the tree does not hold is a plain one.
         read: (path) => tree[path] ?? '',
-        take: (left) async {
-          asked.add(left);
-          return suites[turn++ % suites.length];
-        },
-        run: (batch, suites, {required kind}) async {
-          ran.add((batch.join(' '), suites, kind == BatchKind.collector));
-          return true;
-        },
+        here: theOneSide(
+          take: (left) async {
+            asked.add(left);
+            return suites[turn++ % suites.length];
+          },
+          run: (batch, suites, {required kind}) async {
+            ran.add((batch.join(' '), suites, kind == BatchKind.collector));
+            return true;
+          },
+        ),
       );
       return (ran, asked);
     }

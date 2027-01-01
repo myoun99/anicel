@@ -17,6 +17,7 @@ import '../../tool/affected_tests.dart'
         realtimeTag,
         realtimeTagMarker,
         runInBatches;
+import '../helpers/the_one_side_of_a_run.dart';
 
 /// ⏱️**A PIN THAT READS A RUNNING DEVICE ON TIME CANNOT RUN IN COMPANY**
 /// (transport-real-time-pins-fail-under-load ⓑ, 2026-11-05).
@@ -65,14 +66,16 @@ void main() {
       known: const {},
       inTheLine: true,
       read: (path) => tree[path]!,
-      take: (left) async {
-        asked.add(left);
-        return 5;
-      },
-      run: (batch, suites, {required kind}) async {
-        ran.add((batch.join(' '), kind));
-        return true;
-      },
+      here: theOneSide(
+        take: (left) async {
+          asked.add(left);
+          return 5;
+        },
+        run: (batch, suites, {required kind}) async {
+          ran.add((batch.join(' '), kind));
+          return true;
+        },
+      ),
     );
     expect(ran, [
       ('a_test.dart e_test.dart', BatchKind.crowd),

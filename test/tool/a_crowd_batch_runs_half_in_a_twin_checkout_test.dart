@@ -1,13 +1,14 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/affected_tests.dart'
     show
-        BatchKind,
+        RunSide,
         gcTagMarker,
         gpuTagMarker,
         impellerTagMarker,
@@ -18,49 +19,58 @@ import '../../tool/affected_tests.dart'
 /// 🆕2026-11-20 (card the-wide-check-takes-five-hours, 유저 「최대한
 /// 줄이고싶어」): `flutter test` compiles one file at a time, and the wide
 /// check's light files ran at that one compiler's pace. Another checkout
-/// of the same commit runs half of each crowd batch beside it, with a
+/// of the same commit runs batches of the crowd beside it, with a
 /// compiler of its own — 251 s as one run, 188 · 203 s as two, on 200
 /// light files at eight suites.
 void main() {
   // Five minutes of work a file: a batch at n suites holds about n files.
   const fiveMinutes = 300000;
 
-  /// What a run of [files] did, in order — `take`, `put down`, and each
-  /// batch as `<here|twin> <kind> @<suites>` when it starts and
-  /// `<here|twin> ended` when it ends — and the files each side ran.
+  /// What a run of [files] did, in order — `<here|twin> takes`, each batch
+  /// as `<here|twin> <kind> @<suites>` when it starts, `puts down` and
+  /// `steps out` — and the files each side ran. A batch of a side ends when
+  /// [batchEnds] of it does; the line gives a side half of [suites] while
+  /// it asks for no more, and the next side's place comes when [placeComes].
   Future<({List<String> events, List<String> here, List<String> twin})>
   runOf(
     List<String> files, {
-    required List<int> suites,
+    int suites = 4,
     bool withTwin = true,
     Map<String, String> tree = const {},
     bool hereThrows = false,
+    Future<void> Function(String where, int batch)? batchEnds,
+    Future<void> Function(String where, bool Function() wanted)? placeComes,
   }) async {
     final events = <String>[];
     final ran = {'here': <String>[], 'twin': <String>[]};
-    var turn = 0;
-    Future<bool> Function(List<String>, int, {required BatchKind kind})
-    side(String where) => (batch, suites, {required kind}) async {
-      events.add('$where ${kind.name} @$suites');
-      ran[where]!.addAll(batch);
-      await Future<void>.delayed(Duration.zero);
-      events.add('$where ended');
-      if (hereThrows && where == 'here') throw StateError('red launch');
-      return true;
-    };
+    RunSide side(String where) {
+      var batches = 0;
+      return (
+        take: (left, {required half, required wanted}) async {
+          events.add('$where takes');
+          await placeComes?.call(where, wanted);
+          return half ? suites ~/ 2 : suites;
+        },
+        run: (batch, suites, {required kind}) async {
+          events.add('$where ${kind.name} @$suites');
+          ran[where]!.addAll(batch);
+          await (batchEnds?.call(where, batches++) ?? Future<void>.value());
+          if (hereThrows && where == 'here') throw StateError('red launch');
+          return true;
+        },
+        putDown: () => events.add('$where puts down'),
+        stepOut: () => events.add('$where steps out'),
+      );
+    }
+
     try {
       await runInBatches(
         files,
         known: {for (final file in files) file: fiveMinutes},
         inTheLine: true,
         read: (path) => tree[path] ?? '',
-        take: (left) async {
-          events.add('take');
-          return suites[turn++ % suites.length];
-        },
-        run: side('here'),
-        runInTwin: withTwin ? side('twin') : null,
-        putDown: () => events.add('put down'),
+        here: side('here'),
+        twin: withTwin ? side('twin') : null,
       );
     } on StateError {
       events.add('threw');
@@ -72,71 +82,94 @@ void main() {
     for (var i = 0; i < count; i++) '${prefix}_${i}_test.dart',
   ];
 
-  group('a crowd take, given a twin', () {
-    test('is cut in two at half its suites each; the halves run at once, '
-        'and the suites go back once both have ended', () async {
+  Iterable<String> of(String where, List<String> events) => [
+    for (final said in events)
+      if (said.startsWith('$where ')) said.substring(where.length + 1),
+  ];
+
+  group('the crowd, given a twin', () {
+    test('runs in both, each in batches at half the suites, every file '
+        'once', () async {
       final files = named('a', 8);
-      final run = await runOf(files, suites: const [4]);
-      expect(run.events, [
-        for (var round = 0; round < 2; round++) ...[
-          'take',
-          'here crowd @2',
-          'twin crowd @2',
-          'here ended',
-          'twin ended',
-          'put down',
-        ],
-      ]);
+      final run = await runOf(files);
+      for (final where in ['here', 'twin']) {
+        expect(of(where, run.events).take(3), [
+          'takes',
+          'crowd @2',
+          'puts down',
+        ]);
+        expect(of(where, run.events).last, 'steps out');
+      }
       expect([...run.here, ...run.twin]..sort(), files);
-      expect(run.here.toSet().intersection(run.twin.toSet()), isEmpty);
     });
 
-    test('an odd take keeps the larger half here', () async {
-      final run = await runOf(named('b', 10), suites: const [5]);
-      expect(run.events.take(6), [
-        'take',
-        'here crowd @3',
-        'twin crowd @2',
-        'here ended',
-        'twin ended',
-        'put down',
-      ]);
-    });
-
-    test('when the half here holds every file left, nothing runs beside it '
-        'and it keeps the whole take', () async {
-      final run = await runOf(named('c', 2), suites: const [8]);
-      expect(run.events, [
-        'take',
-        'here crowd @8',
-        'here ended',
-        'put down',
-      ]);
-      expect(run.twin, isEmpty);
-    });
-
-    test('a take of one suite cannot be halved', () async {
-      final run = await runOf(named('d', 3), suites: const [1]);
-      expect(run.twin, isEmpty);
-      expect(run.here, hasLength(3));
-    });
-
-    test('a batch that throws still hands its suites back — after its twin '
-        'has ended', () async {
+    test('🚨neither waits for the other: one takes batch after batch while '
+        "the other's first still runs", () async {
+      // 2027-01-02: the wide check's halves ended together, and what the
+      // shorter had held stood free till the longer was over.
+      final hereEnds = Completer<void>();
+      final files = named('b', 12);
       final run = await runOf(
-        named('e', 8),
-        suites: const [4],
-        hereThrows: true,
+        files,
+        batchEnds: (where, batch) async {
+          if (where == 'here') return hereEnds.future;
+          // Two files a batch: the twin runs the ten that are left, and is
+          // done with its last a while before the first ends here.
+          if (batch == 4) {
+            Timer(const Duration(milliseconds: 20), hereEnds.complete);
+          }
+        },
       );
-      expect(run.events, [
-        'take',
-        'here crowd @2',
-        'twin crowd @2',
-        'here ended',
-        'twin ended',
-        'put down',
-        'threw',
-      ]);
+      expect(run.here, hasLength(2));
+      expect(run.twin, hasLength(10));
+      expect([...run.here, ...run.twin]..sort(), [...files]..sort());
+      expect(
+        run.events.indexOf('twin steps out'),
+        lessThan(run.events.indexOf('here puts down')),
+        reason: 'with nothing left to run it keeps no place in the line',
+      );
+    });
+
+    test('one that stood in line for what the other ran takes none of it, '
+        'and waits no longer', () async {
+      // Two files a batch: the second of the one takes the last of them.
+      final noneLeft = Completer<void>();
+      final run = await runOf(
+        named('c', 4),
+        batchEnds: (_, batch) async {
+          if (batch == 1) noneLeft.complete();
+        },
+        placeComes: (where, wanted) async {
+          if (where == 'here') return;
+          expect(wanted(), isTrue);
+          await noneLeft.future;
+          expect(wanted(), isFalse);
+        },
+      );
+      expect(run.twin, isEmpty);
+      expect(run.here, hasLength(4));
+      expect(of('twin', run.events), ['takes', 'puts down', 'steps out']);
+    });
+
+    test('a batch that throws still hands its suites back, and the other '
+        'starts no more', () async {
+      final run = await runOf(
+        named('e', 12),
+        hereThrows: true,
+        batchEnds: (where, _) => Future<void>.delayed(
+          Duration(milliseconds: where == 'here' ? 0 : 20),
+        ),
+      );
+      expect(run.events.last, 'threw');
+      expect(run.twin, hasLength(2));
+      for (final where in ['here', 'twin']) {
+        expect(of(where, run.events), [
+          'takes',
+          'crowd @2',
+          'puts down',
+          'steps out',
+        ]);
+      }
     });
   });
 
@@ -148,23 +181,18 @@ void main() {
       for (final file in named('imp', 6)) file: impellerTagMarker,
       for (final file in named('rt', 2)) file: realtimeTagMarker,
     };
-    final run = await runOf(
-      tree.keys.toList(),
-      suites: const [8],
-      tree: tree,
-    );
+    final run = await runOf(tree.keys.toList(), suites: 8, tree: tree);
     expect(run.twin, isEmpty);
     expect(run.here, hasLength(tree.length));
   });
 
   test('given no twin, a take runs as one batch, as before', () async {
-    final run = await runOf(named('f', 8), suites: const [4], withTwin: false);
+    final run = await runOf(named('f', 8), withTwin: false);
     expect(run.events, [
       for (var round = 0; round < 2; round++) ...[
-        'take',
+        'here takes',
         'here crowd @4',
-        'here ended',
-        'put down',
+        'here puts down',
       ],
     ]);
   });
@@ -210,8 +238,8 @@ void main() {
 
   test('the twin runs in its own checkout, and its reports are read from '
       'there — where each is said', () {
-    // The halves above are what is run; this is that the second runs, and
-    // is read, where it is.
+    // The batches above are what is run; this is that the second's run, and
+    // are read, where it is.
     final source = File('tool/affected_tests.dart').readAsStringSync();
     expect(source, contains('final twin = twinAsked == null ? null : '
         '_twinAt(twinAsked);'));

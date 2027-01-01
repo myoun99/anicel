@@ -1847,6 +1847,65 @@ void main() {
       expect(ran, 3);
     });
 
+    test('🆕a run in two checkouts stands in two places: each holds no more '
+        'than half, and the one that steps out is counted no more', () async {
+      await standInLine(
+        'the wide check',
+        (turn) async {
+          final twin = turn.another();
+          expect(tickets(), hasLength(1), reason: 'it stands as it takes');
+          expect(await turn.take(files: 40, work: 44000, half: true), 5);
+          expect(await twin.take(files: 40, work: 44000, half: true), 5);
+          expect(tickets(), hasLength(2));
+          for (final ticket in tickets()) {
+            expect(standingOf(line, ticket).first, isTrue);
+          }
+          turn.putDown();
+          twin
+            ..putDown()
+            ..stepOut();
+          expect(tickets(), hasLength(1));
+          expect(await turn.take(files: 40, work: 44000), 10);
+          turn
+            ..putDown()
+            ..stepOut();
+          expect(tickets(), isEmpty);
+          expect(
+            await turn.take(files: 40, work: 44000),
+            10,
+            reason: 'and it stands there again as it takes',
+          );
+        },
+        first: true,
+        line: line,
+        room: () async => true,
+      );
+      expect(tickets(), isEmpty);
+    });
+
+    test('🆕a place nobody wants any more stops waiting, and holds '
+        'nothing', () async {
+      runningBefore(1, 10);
+      var looks = 0;
+      await standInLine(
+        'the wide check',
+        (turn) async {
+          expect(await turn.take(files: 40, wanted: () => ++looks < 4), 0);
+          expect(
+            tickets().where((t) => standingOf(line, t).suites != null),
+            hasLength(1),
+            reason: 'the one that ran before',
+          );
+        },
+        line: line,
+        room: () async => true,
+        ended: (_) => false,
+        say: (_) {},
+        lookAgain: Duration.zero,
+      );
+      expect(looks, 4);
+    });
+
     test('a run that throws still gives its ticket back', () async {
       await expectLater(
         inTurn<void>(

@@ -7,7 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/affected_tests.dart'
-    show BatchKind, gcTagMarker, gpuTagMarker, realtimeTagMarker, runInBatches;
+    show RunSide, gcTagMarker, gpuTagMarker, realtimeTagMarker, runInBatches;
 import '../../tool/held_assets.dart';
 import '../helpers/temp_dir.dart';
 
@@ -44,28 +44,30 @@ void main() {
     final ran = <String>[];
     final handed = {'here': 0, 'twin': 0};
     var out = 0;
-    Future<bool> Function(List<String>, int, {required BatchKind kind})
-    side(String where) => (batch, suites, {required kind}) async {
-      events.add('$where ${kind.name} ${batch.length}');
-      final before = handed[where]!;
-      handed[where] = before + 1;
-      await Future<void>.delayed(Duration.zero);
-      if (dead(where, before)) return false;
-      ran.addAll(batch);
-      return true;
-    };
+    RunSide side(String where) => (
+      take: (left, {required half, required wanted}) async {
+        out++;
+        return half ? suites ~/ 2 : suites;
+      },
+      run: (batch, suites, {required kind}) async {
+        events.add('$where ${kind.name} ${batch.length}');
+        final before = handed[where]!;
+        handed[where] = before + 1;
+        await Future<void>.delayed(Duration.zero);
+        if (dead(where, before)) return false;
+        ran.addAll(batch);
+        return true;
+      },
+      putDown: () => out--,
+      stepOut: () {},
+    );
     final nowhere = await runInBatches(
       files,
       known: {for (final file in files) file: fiveMinutes},
       inTheLine: true,
       read: (path) => tree[path] ?? '',
-      take: (left) async {
-        out++;
-        return suites;
-      },
-      run: side('here'),
-      runInTwin: withTwin ? side('twin') : null,
-      putDown: () => out--,
+      here: side('here'),
+      twin: withTwin ? side('twin') : null,
     );
     expect(out, 0, reason: 'every take was handed back');
     return (events: events, ran: ran, nowhere: nowhere);

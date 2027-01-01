@@ -698,9 +698,20 @@ ResultCache? _cacheOr(
   int alone,
   void Function() end,
 })
-_writeBundles(List<String> batch, int i, String root, {required bool reversed}) {
+_writeBundles(
+  List<String> batch,
+  int i,
+  String root, {
+  required Map<String, int> known,
+  required bool reversed,
+}) {
   String read(String path) => File('$root/$path').readAsStringSync();
-  final cut = bundlesOf(batch, read: read, reversed: reversed);
+  final cut = bundlesOf(
+    batch,
+    read: read,
+    timeOf: (path) => known[path] ?? kUntimedFileMs,
+    reversed: reversed,
+  );
   final folder = Directory('$root/$kBundleFolder/batch$i');
   if (folder.existsSync()) folder.deleteSync(recursive: true);
   folder.createSync(recursive: true);
@@ -717,7 +728,11 @@ _writeBundles(List<String> batch, int i, String root, {required bool reversed}) 
     entries[entry] = cut.bundles[b];
   }
   return (
-    args: [...entries.keys, ...cut.alone],
+    args: longestFirst([...entries.keys, ...cut.alone], {
+      ...known,
+      for (final MapEntry(:key, :value) in entries.entries)
+        key: workOf(value, known) * 1000,
+    }),
     entries: entries,
     alone: cut.alone.length,
     end: () {
@@ -1220,91 +1235,126 @@ List<String> nextBatch(
 /// Runs [files] batch by batch ([partitionByTag]), kind by kind in
 /// [kRunOrder]: each cut as it goes to the suites each batch is given
 /// ([nextBatch]), but each real-time pin as a batch of one and the pins
-/// that wait for the collector as one batch of their own. [take] stands in
-/// the line for the files still to run and says
-/// how many suites the next batch has; [run] runs the batch at them, on the
-/// engine its [BatchKind] names. [putDown] hands each take's suites back
-/// once what they ran has ended.
+/// that wait for the collector as one batch of their own. [here] stands in
+/// the line for the files still to run and runs each batch on the engine its
+/// [BatchKind] names.
 ///
 /// 🆕A SECOND COMPILER (2026-11-20, card the-wide-check-takes-five-hours).
 /// `flutter test` compiles one file at a time (flutter_tools'
 /// TestCompiler, 「one compilation request at a time」), and the light
 /// files that are most of the wide check ran at that compiler's pace —
-/// eighteen suites mostly stood in its queue. Given [runInTwin], a take of
-/// the crowd is cut into two batches at half its suites each, and the
-/// second runs in another checkout of the same commit — its own
-/// `flutter test`, its own compiler — beside the first. Measured on 200
-/// light files at eight suites: 251 s as one run, 188 · 203 s as two.
+/// eighteen suites mostly stood in its queue. Given [twin], another checkout
+/// of the same commit runs batches of the crowd beside the first — its own
+/// `flutter test`, its own compiler. Measured on 200 light files at eight
+/// suites: 251 s as one run, 188 · 203 s as two.
 /// The batches that run apart (the collector's, the real-time pins, the
-/// engines' own) are never paired: what they are apart from is company.
+/// engines' own) are never beside another: what they are apart from is
+/// company.
+///
+/// 🚨NEITHER CHECKOUT WAITS FOR THE OTHER (관제 2027-01-02): each stands in
+/// the line by itself and takes the next batch as its own ends, out of one
+/// list. ↩️Till then one take was cut in two halves that ended together: that
+/// morning the wide check began at three suites a half beside other runs, and
+/// seven of its twelve stood free for as long as the longer half ran.
 ///
 /// 🚨A CHECKOUT THAT STARTS NOTHING IS LEFT, AND ITS FILES RUN IN THE OTHER
-/// (관제 2026-12-26, card a-dead-tester-took-half-the-wide-check). [run] and
-/// [runInTwin] answer whether their batch ran at all. One that did not has
-/// failed at its checkout, not at its files: the files stand in the line
-/// again and nothing more is handed to that checkout. That day one checkout
-/// started nothing for an hour, and every second batch of the wide check
-/// went into it — 24 batches, 1,147 files nobody ran. Once no checkout is
-/// left the run stops there, and what ran nowhere is returned.
+/// (관제 2026-12-26, card a-dead-tester-took-half-the-wide-check). A side
+/// answers whether its batch ran at all. One that did not has failed at its
+/// checkout, not at its files: the files stand in the line again and nothing
+/// more is handed to that checkout. That day one checkout started nothing for
+/// an hour, and every second batch of the wide check went into it — 24
+/// batches, 1,147 files nobody ran. Once no checkout is left the run stops
+/// there, and what ran nowhere is returned.
 Future<List<String>> runInBatches(
   List<String> files, {
   required Map<String, int> known,
   required bool inTheLine,
   required String Function(String path) read,
-  required Future<int> Function(List<String> left) take,
-  required RunBatch run,
-  RunBatch? runInTwin,
-  void Function()? putDown,
+  required RunSide here,
+  RunSide? twin,
 }) async {
-  var here = run;
-  var twin = runInTwin;
+  var sides = [here, ?twin];
   final split = partitionByTag(files, read);
   for (final (at, kind) in kRunOrder.indexed) {
     var left = split[kind]!;
-    while (left.isNotEmpty) {
-      final next = kind == BatchKind.realtime ? [left.first] : left;
-      final suites = await take(next);
-      final pair = kind == BatchKind.crowd && suites >= 2 ? twin : null;
-      final there = pair == null ? 0 : suites ~/ 2;
-      final batch = switch (kind) {
-        BatchKind.collector || BatchKind.realtime => next,
-        _ => nextBatch(
-          left,
-          known,
-          suites: suites - there,
-          inTheLine: inTheLine,
-        ),
-      };
-      final rest = _without(left, batch);
-      final beside = pair == null || rest.isEmpty
-          ? const <String>[]
-          : nextBatch(rest, known, suites: there, inTheLine: inTheLine);
-      final List<bool> ran;
+    var stopped = false;
+    var taking = 0;
+    bool wanted() => left.isNotEmpty && !stopped;
+
+    // Takes batches till none is left: whether every one of them ran.
+    Future<bool> keepOn(RunSide side, {required bool beside}) async {
       try {
-        ran = await Future.wait([
-          here(batch, beside.isEmpty ? suites : suites - there, kind: kind),
-          if (beside.isNotEmpty) pair!(beside, there, kind: kind),
-        ]);
-      } finally {
-        putDown?.call();
-      }
-      final twinRan = beside.isEmpty || ran.last;
-      left = _without(left, [if (ran.first) ...batch, if (twinRan) ...beside]);
-      if (!twinRan) twin = null;
-      if (!ran.first) {
-        if (twin == null) {
-          return [
-            ...left,
-            for (final later in kRunOrder.skip(at + 1)) ...split[later]!,
-          ];
+        while (wanted()) {
+          final suites = await side.take(
+            kind == BatchKind.realtime ? [left.first] : left,
+            half: taking > 1,
+            wanted: wanted,
+          );
+          try {
+            // The other took the last of them while this one stood in line.
+            if (!wanted()) break;
+            final batch = switch (kind) {
+              BatchKind.realtime => [left.first],
+              BatchKind.collector => left,
+              _ => nextBatch(left, known, suites: suites, inTheLine: inTheLine),
+            };
+            left = _without(left, batch);
+            if (!await side.run(batch, suites, kind: kind)) {
+              left = [...batch, ...left];
+              return false;
+            }
+          } finally {
+            side.putDown();
+          }
         }
-        here = twin;
-        twin = null;
+        return true;
+      } catch (_) {
+        stopped = true;
+        rethrow;
+      } finally {
+        taking--;
+        // It keeps no suites from anyone while the other ends.
+        if (beside) side.stepOut();
       }
+    }
+
+    while (left.isNotEmpty) {
+      if (sides.isEmpty) {
+        return [
+          ...left,
+          for (final later in kRunOrder.skip(at + 1)) ...split[later]!,
+        ];
+      }
+      final those = kind == BatchKind.crowd ? sides : [sides.first];
+      taking = those.length;
+      final ran = await Future.wait([
+        for (final side in those) keepOn(side, beside: those.length > 1),
+      ]);
+      sides = [
+        for (final (i, side) in sides.indexed)
+          if (i >= ran.length || ran[i]) side,
+      ];
     }
   }
   return const [];
 }
+
+/// One checkout a run hands batches to ([runInBatches]), and its own place in
+/// the machine's line: [take] stands there for the files still to run, for no
+/// longer than they are wanted, and says how many suites the next batch has —
+/// no more than half of them while the other checkout takes too; [putDown]
+/// hands them back once the batch has ended, [stepOut] the place as well.
+typedef RunSide = ({
+  RunBatch run,
+  Future<int> Function(
+    List<String> left, {
+    required bool half,
+    required bool Function() wanted,
+  })
+  take,
+  void Function() putDown,
+  void Function() stepOut,
+});
 
 /// Runs one batch in one checkout, and answers whether it ran: false when
 /// not one test started there ([runInBatches]).
@@ -1473,10 +1523,12 @@ Future<int> _runTests(
   var launched = 0;
   final times = RunTimes();
   final started = DateTime.now();
-  var asked = started;
+  // When each checkout last asked the line, by its path (null is here).
+  final askedAt = <String?, DateTime>{};
   sweepHeldAssets(Directory.current.path);
   if (twin != null) sweepHeldAssets(twin);
   Future<void> runBatches(Turn turn) async {
+    final twinTurn = twin == null ? null : turn.another();
     // Runs every file of [files] in batches ([runInBatches]) and hands
     // [record] each batch's number, report, result and the checkout it ran
     // in — but one that stood idle where [idleGoesBack], whose files go to
@@ -1503,10 +1555,16 @@ Future<int> _runTests(
       }) async {
         final i = launched++;
         final began = DateTime.now();
-        final inLine = began.difference(asked);
+        final inLine = began.difference(askedAt[checkout] ?? started);
         final where = checkout ?? Directory.current.path;
         final made = bundle != null && bundled && kind == BatchKind.crowd
-            ? _writeBundles(batch, i, where, reversed: bundle.reversed)
+            ? _writeBundles(
+                batch,
+                i,
+                where,
+                known: known,
+                reversed: bundle.reversed,
+              )
             : null;
         _report('batch ${i + 1}: ${batch.length} file(s) at $suites '
             'suite(s)${switch (kind) {
@@ -1595,32 +1653,47 @@ Future<int> _runTests(
             '${held.stuck.isEmpty ? '' : '${held.stuck.join(', ')} can be '
                   'neither deleted nor moved. '}'
             'It starts there once more.');
-        asked = DateTime.now();
+        askedAt[checkout] = DateTime.now();
         if (await start(batch, suites, kind, checkout: checkout)) return true;
         _report('🚨twice in a row not one test ran in $where — the launch '
             'error is above, and nothing more is run there.');
         return false;
       }
 
+      RunSide side(Turn turn, String? checkout, RunBatch run) => (
+        run: run,
+        take: (left, {required half, required wanted}) {
+          askedAt[checkout] = DateTime.now();
+          return turn.take(
+            files: filesNamed(left)?.length,
+            work: workOf(left, known),
+            longest: longestOf(left, known),
+            half: half,
+            wanted: wanted,
+          );
+        },
+        putDown: turn.putDown,
+        stepOut: turn.stepOut,
+      );
+
       nowhere.addAll(await runInBatches(
         files,
         known: known,
         inTheLine: inTheLine,
         read: (path) => File(path).readAsStringSync(),
-        take: (left) {
-          asked = DateTime.now();
-          return turn.take(
-            files: filesNamed(left)?.length,
-            work: workOf(left, known),
-            longest: longestOf(left, known),
-          );
-        },
-        run: (batch, suites, {required kind}) => launch(batch, suites, kind),
-        runInTwin: twin == null
+        here: side(
+          turn,
+          null,
+          (batch, suites, {required kind}) => launch(batch, suites, kind),
+        ),
+        twin: twinTurn == null
             ? null
-            : (batch, suites, {required kind}) =>
-                  launch(batch, suites, kind, checkout: twin),
-        putDown: turn.putDown,
+            : side(
+                twinTurn,
+                twin,
+                (batch, suites, {required kind}) =>
+                    launch(batch, suites, kind, checkout: twin),
+              ),
       ));
     }
 

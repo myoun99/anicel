@@ -1523,12 +1523,33 @@ class Turn {
     this.spare = spareSuites,
     this.analyses = analysesNow,
     Directory? beside,
+    bool stands = true,
   }) : _first = first,
        _last = last,
        _outsideOf = beside {
     final folder = _folder;
-    if (folder != null) _ticket = _newTicket(folder);
+    if (folder != null && stands) _ticket = _newTicket(folder);
   }
+
+  /// A second place for the same run, which stands in the line from its first
+  /// [take] till it [stepOut]s: each checkout it runs in takes batches as its
+  /// own end (`runInBatches`).
+  Turn another() => Turn._(
+    _folder,
+    _what,
+    asked: asked,
+    room: room,
+    ended: ended,
+    say: say,
+    lookAgain: lookAgain,
+    askAgain: askAgain,
+    first: _first,
+    last: _last,
+    spare: spare,
+    analyses: analyses,
+    beside: _outsideOf,
+    stands: false,
+  );
 
   Ticket _newTicket(Directory folder) =>
       Ticket.take(folder, _what, first: first, last: last);
@@ -1575,11 +1596,28 @@ class Turn {
   /// ([longestOf]), may hold ([suitesToRun]), once its
   /// turn has come and the machine has [room]. [say] hears where it stands;
   /// nothing is said while nothing changes.
-  Future<int> take({int? files, int? work, int? longest}) async {
+  ///
+  /// With [half] it asks for no more than half the machine: another place of
+  /// this run ([another]) takes the rest. Once it is no longer [wanted] it
+  /// stops waiting and holds none — 0.
+  Future<int> take({
+    int? files,
+    int? work,
+    int? longest,
+    bool half = false,
+    bool Function()? wanted,
+  }) async {
+    int? mostAsked(int machine) => half
+        ? [?asked, math.max(1, machine ~/ 2)].reduce(math.min)
+        : asked;
     final folder = _folder;
     if (folder == null) {
       // No machine folder: no line to stand in, and the machine is its own.
-      final suites = [kMachineSuites, ?asked, ?files].reduce(math.min);
+      final suites = [
+        kMachineSuites,
+        ?mostAsked(kMachineSuites),
+        ?files,
+      ].reduce(math.min);
       if (_outsideOf case final line?) {
         (_note ??= Ticket.take(line, _what, beside: true)).running(
           suites,
@@ -1591,7 +1629,7 @@ class Turn {
       }
       return suites;
     }
-    _ticket!
+    (_ticket ??= _newTicket(folder))
       ..stands(first: first, last: last)
       ..waiting(files, work: work, longest: longest);
     _noteUsage();
@@ -1620,6 +1658,7 @@ class Turn {
     var unread = 0;
     var atTheEnd = last;
     while (true) {
+      if (wanted != null && !wanted()) return 0;
       if (atTheEnd != last) {
         atTheEnd = last;
         _ticket!
@@ -1658,13 +1697,13 @@ class Turn {
       if (suitesToRun(
             _ticket!.name,
             line,
-            asked: asked,
+            asked: mostAsked(machine),
             machine: machine,
             analyses: most,
           ) !=
           null) {
         final spared = last ? await spare() : null;
-        final wide = [?asked, ?spared].fold<int?>(
+        final wide = [?mostAsked(machine), ?spared].fold<int?>(
           null,
           (a, b) => a == null ? b : math.min(a, b),
         );
@@ -1722,6 +1761,14 @@ class Turn {
   void putDown() {
     _ticket?.waiting(null);
     _note?.waiting(null);
+    _noteUsage();
+  }
+
+  /// Leaves the line till it [take]s again: what has nothing more to run keeps
+  /// no suites from another, waiting or not.
+  void stepOut() {
+    _ticket?.giveBack();
+    _ticket = null;
     _noteUsage();
   }
 

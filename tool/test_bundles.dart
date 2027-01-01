@@ -233,8 +233,8 @@ Iterable<String> _testFilesUsed(String path, String source) sync* {
 }
 
 /// A batch's [files] — longest first — as entries of at most
-/// [kFilesPerBundle], dealt in turn so each starts on a heavy file and the
-/// entries weigh about alike, a file only with files of its own library
+/// [kFilesPerBundle], each starting on a heavy file and all weighing about
+/// alike by what [timeOf] says each takes ([_dealt]), a file only with files of its own library
 /// annotations ([entrySource] makes them the entry's), with files that
 /// load fonts as it does or does not ([loadsFonts]) and that start a
 /// binding as it does or does not ([startsABinding]); and the files that
@@ -243,6 +243,7 @@ Iterable<String> _testFilesUsed(String path, String source) sync* {
 ({List<List<String>> bundles, List<String> alone}) bundlesOf(
   List<String> files, {
   required String Function(String path) read,
+  int Function(String path) timeOf = _alike,
   bool reversed = false,
 }) {
   final sources = <String, String>{};
@@ -265,20 +266,37 @@ Iterable<String> _testFilesUsed(String path, String source) sync* {
   return (
     bundles: [
       for (final shared in alike.values)
-        for (final bundle in _dealt(shared))
+        for (final bundle in _dealt(shared, timeOf))
           [if (reversed) ...bundle.reversed else ...bundle],
     ],
     alone: alone,
   );
 }
 
-/// [files] dealt in turn into as few entries of [kFilesPerBundle] as hold
-/// them.
-List<List<String>> _dealt(List<String> files) {
+int _alike(String path) => 1;
+
+/// [files] dealt into as few entries of [kFilesPerBundle] as hold them: each
+/// to the lightest that has room — in turn, where all take as long.
+///
+/// ↩️In turn whatever they took until 2027-01-02: the first entry was given
+/// the longest of every round, and was the last to end in six of the wide
+/// check's six batches that morning — 17.4 minutes beside 8.3, the other
+/// suites standing free.
+List<List<String>> _dealt(
+  List<String> files,
+  int Function(String path) timeOf,
+) {
   final count = (files.length / kFilesPerBundle).ceil();
   final bundles = [for (var i = 0; i < count; i++) <String>[]];
-  for (var i = 0; i < files.length; i++) {
-    bundles[i % count].add(files[i]);
+  final weighs = List.filled(count, 0);
+  for (final file in files) {
+    var to = -1;
+    for (var i = 0; i < count; i++) {
+      if (bundles[i].length == kFilesPerBundle) continue;
+      if (to < 0 || weighs[i] < weighs[to]) to = i;
+    }
+    bundles[to].add(file);
+    weighs[to] += timeOf(file);
   }
   return bundles;
 }

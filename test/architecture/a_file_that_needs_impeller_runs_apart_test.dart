@@ -23,6 +23,7 @@ import '../../tool/affected_tests.dart'
         ranNowhere,
         runInBatches;
 import '../helpers/dart_sources.dart' show filesUnder;
+import '../helpers/the_one_side_of_a_run.dart';
 
 /// 🖥️**A FILE THAT NEEDS IMPELLER RUNS ON IT, APART.**
 ///
@@ -100,11 +101,13 @@ void main() {
         known: known,
         inTheLine: inTheLine,
         read: (path) => tree[path]!,
-        take: (left) async => suites[turn++ % suites.length],
-        run: (batch, suites, {required kind}) async {
-          ran.add((batch.join(' '), kind));
-          return true;
-        },
+        here: theOneSide(
+          take: (left) async => suites[turn++ % suites.length],
+          run: (batch, suites, {required kind}) async {
+            ran.add((batch.join(' '), kind));
+            return true;
+          },
+        ),
       );
       return ran;
     }
