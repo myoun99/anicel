@@ -261,14 +261,14 @@ void main() {
     };
     standing.onScreen = () => shotOf(tester, screen);
     standing.framesOwn = () => switch (store.peek(
-      run.pictures.keyOfStack(nodes, picture),
+      run.pictures.keyOfStack(handed, picture),
     )) {
       null => null,
       final own => pixelsOfPicture(own, page),
     };
     standing
       ..shown = () {
-        final shown = run.pictures.keyOfStack(nodes, picture);
+        final shown = run.pictures.keyOfStack(handed, picture);
         return store.peek(keptByTheCanvas(tester, shown)) ?? store.peek(shown)!;
       }
       ..picture = () => pixelsOfPicture(standing.shown(), page);
