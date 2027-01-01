@@ -45,6 +45,7 @@ import '../models/project_font_file.dart';
 import '../models/project_frame_rate.dart';
 import '../models/transform_track.dart';
 import '../models/layer_link_standing.dart' show projectWithItsLinksStanding;
+import '../models/stacks_standing.dart';
 import '../models/track_conte_laying.dart'
     show
         ConteHeadPut,
@@ -92,14 +93,15 @@ typedef _Settled = ({
 /// write's undo must take back: the rows it gave the cuts, the heads it
 /// put on rows that joined a conte, and the links its passes gave the
 /// synced attach rows — and the rows it let go of, for the undo to bring
-/// back as they were. And the links it left them without ([mirrorsTaken]):
-/// the ones that undo may give.
+/// back as they were, and how the rows it moved stood. And the links it
+/// left them without ([mirrorsTaken]): the ones that undo may give.
 typedef ConteWriteMade = ({
   Set<LayerId> fills,
   List<ConteHeadPut> heads,
   List<AttachedMirrorGiven> mirrors,
   List<AttachedMirrorGiven> mirrorsTaken,
   List<ConteRowsForgotten> forgotten,
+  StacksStanding stood,
 });
 
 /// [cut] with [layer] inserted at [index] (appended when null) — the cut a
@@ -201,8 +203,8 @@ class ProjectRepository {
   /// they stood before the first — and what that laying made is what comes
   /// back: the rows it gave the cuts ([isConteFill]), the heads it put on
   /// rows that joined a conte ([conteHeadsPut]), the links the synced attach
-  /// rows were given ([attachedMirrorsGiven]) and the rows it let go of
-  /// ([conteRowsForgotten]).
+  /// rows were given ([attachedMirrorsGiven]), the rows it let go of
+  /// ([conteRowsForgotten]) and how those it moved stood ([stacksLaidAnew]).
   ///
   /// 🚨A step that takes a row out of every cut's conte writes cut by cut
   /// (`DeleteLayerCommand`), and its undo puts them back the same way. Laid
@@ -230,6 +232,7 @@ class ProjectRepository {
         mirrors: const [],
         mirrorsTaken: const [],
         forgotten: const [],
+        stood: const {},
       );
     }
     final before = _currentProject;
@@ -263,6 +266,9 @@ class ProjectRepository {
       mirrors: attachedMirrorsGiven(before, laid),
       mirrorsTaken: attachedMirrorsGiven(laid, before),
       forgotten: conteRowsForgotten(before, laid),
+      stood: written == null || laid == null
+          ? const {}
+          : stacksLaidAnew(before, written, laid),
     );
   }
 
@@ -328,6 +334,24 @@ class ProjectRepository {
               ),
         ),
       ),
+    );
+  }
+
+  /// Stands the rows of the cuts [stood] names as it says
+  /// ([cutStandingAs]) — as they stood before a laying moved them, by
+  /// [asOneConteWrite]'s answer.
+  ///
+  /// The undo of the step that was laid owes it (`RepositoryStepScope`),
+  /// inside its one write and after the rows the step gave are gone.
+  void standRowsAsTheyStood(StacksStanding stood) {
+    if (stood.isEmpty) {
+      return;
+    }
+    _updateEveryCut(
+      (cut) => switch (stood[cut.id]) {
+        final rows? => cutStandingAs(cut, rows),
+        null => cut,
+      },
     );
   }
 
