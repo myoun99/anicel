@@ -45,6 +45,8 @@ import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_picture_ink.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/engine_screen_texture.dart'
+    show debugOpenEngineScreen;
 import 'package:anicel/src/ui/envelope/cut_envelope_ink.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_tab_host.dart';
 import 'package:anicel/src/ui/sheet/sheet_image_cache.dart'
@@ -363,18 +365,39 @@ void main() {
         // 1.0, was 300 pixels off it, up to 117/255).
         final ratio = tester.view.devicePixelRatio;
         final before = await shoot(tester, pixelRatio: ratio);
+        // ⛔NO COUNT OF FRAMES for the conte's live pictures to come up by:
+        // each has a texture to open, in its own time. ↩️Two, till
+        // 2027-01-01: red now and then on a machine with much to do.
+        final opens = Completer<void>();
+        if (sheet.sheet == 'conte' && on) {
+          final openAsEver = debugOpenEngineScreen;
+          addTearDown(() => debugOpenEngineScreen = openAsEver);
+          debugOpenEngineScreen = (engine, width, height) async {
+            await opens.future;
+            return openAsEver(engine, width, height);
+          };
+        }
         brushAllowed.value = on;
         await tester.pump();
+        var first = await shoot(tester, pixelRatio: ratio);
         if (sheet.sheet == 'conte' && on) {
-          // Its live one has a texture to open: the print stands till then.
+          await lendBothClocks(tester, rounds: 4);
+          first = await shoot(tester, pixelRatio: ratio);
           expect(
-            (await shoot(tester, pixelRatio: ratio)).differingFrom(before),
+            first.differingFrom(before),
             0,
             reason: 'the print stands while the live picture opens',
           );
-          await tester.pump();
+          opens.complete();
+          for (
+            var frames = 0;
+            frames < 200 && first.differingFrom(before) == 0;
+            frames += 1
+          ) {
+            await lendBothClocks(tester, rounds: 1);
+            first = await shoot(tester, pixelRatio: ratio);
+          }
         }
-        final first = await shoot(tester, pixelRatio: ratio);
         await _settle(tester);
         final settled = await shoot(tester, pixelRatio: ratio);
 
