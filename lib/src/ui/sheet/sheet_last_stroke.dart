@@ -51,7 +51,7 @@ final class SheetLastStroke implements LaysAStrokeAgain {
     return _ground.mayMark(window);
   }
 
-  /// The sheet shows other boxes than it did, [before].
+  /// The sheet holds other boxes than it did, [before].
   void windowsMoved(List<SheetWindow> before) {
     if ((_kept(before) != null) != canLayAgain) {
       slot?.standsOtherwise(this);
@@ -73,11 +73,11 @@ final class SheetLastStroke implements LaysAStrokeAgain {
   }
 
   @override
-  bool get canLayAgain => _kept(_ground.strokeWindows) != null;
+  bool get canLayAgain => _kept(_ground.fillWindows) != null;
 
   @override
   void layAgain() {
-    final windows = _kept(_ground.strokeWindows);
+    final windows = _kept(_ground.fillWindows);
     // A pen down on the sheet has its own line open.
     if (windows == null || _underWay() || !windows.every(_takesInk)) {
       return;

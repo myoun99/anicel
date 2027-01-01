@@ -111,6 +111,10 @@ abstract interface class SheetStrokeGround {
   /// The sheet's windows now, bottom of the stack first.
   List<SheetWindow> get strokeWindows;
 
+  /// Every window of the papers on screen, one too far off to be drawn
+  /// through among them: a fill reaches it, and lands in it.
+  List<SheetWindow> get fillWindows;
+
   /// [window]'s cel as it stands.
   BitmapSurface celOf(SheetWindow window);
 

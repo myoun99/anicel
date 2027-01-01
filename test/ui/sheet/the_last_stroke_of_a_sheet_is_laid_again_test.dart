@@ -167,6 +167,16 @@ void main() {
     expect(ground.said, ['no block']);
   });
 
+  test('🎯a box too far off to be drawn through has its fill again', () {
+    drawn();
+    ground.strokeWindows = [a];
+    expect(slot.canReinput, isFalse, reason: '⛔premise: it is nowhere');
+    ground.farOff = [b];
+    expect(slot.canReinput, isTrue);
+    slot.reinput();
+    expect({for (final (box, _) in laid) box}, {'a', 'b'});
+  });
+
   test('a pen down on the sheet is drawing, and nothing is laid under it', () {
     drawn();
     underWay = true;
@@ -215,6 +225,11 @@ final class _Ground implements SheetStrokeGround {
 
   @override
   List<SheetWindow> strokeWindows;
+
+  List<SheetWindow> farOff = const [];
+
+  @override
+  List<SheetWindow> get fillWindows => [...strokeWindows, ...farOff];
 
   final Set<String> shut = {};
 

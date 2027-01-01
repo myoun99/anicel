@@ -230,9 +230,6 @@ ui.Color _farFrom(BitmapSurface cel, CanvasPoint at) {
 /// What a fill coming out over a sheet asks of it, beside what a stroke
 /// does.
 abstract interface class SheetFillSeat implements SheetStrokeGround {
-  /// Every window a fill comes out on, bottom of the stack first.
-  List<SheetWindow> get fillWindows;
-
   /// [window]'s view's hand for what is laid as an area — null while it has
   /// none up.
   ShapeShow? showOn(SheetWindow window);

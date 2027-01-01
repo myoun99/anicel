@@ -95,11 +95,13 @@ typedef ContentStage = ({
   void Function(ContentLanding landing)? land,
 });
 
-/// A cel of a [ContentStage]: where it lies there — null where the stage is
-/// its own canvas —, what of it its window [keeps] — null for all of it —
-/// and how a step on it is landed ([ContentTextSeat]).
+/// A cel of a [ContentStage]: the [window] it is seen through, where it lies
+/// there — null where the stage is its own canvas —, what of it its window
+/// [keeps] — null for all of it — and how a step on it is landed
+/// ([ContentTextSeat]).
 typedef ContentLiftCel = ({
   CelTextCel cel,
+  String window,
   LayerPlacement? placement,
   CanvasSelectionRegion? keeps,
   void Function(VoidCallback land) landIn,
@@ -153,9 +155,9 @@ abstract interface class ContentMarks {
   /// The picture a selection begun at [global] is in — null for the paper.
   ContentPlace? pictureAt(Offset global);
 
-  /// The cel under [global], for a lift with nothing selected; [pressed] as
-  /// [targetsAt]'s.
-  BrushFrameKey? celAt(Offset global, {required bool pressed});
+  /// The cel under [global], and where, for a lift with nothing selected;
+  /// [pressed] as [targetsAt]'s.
+  ContentPlace? placeAt(Offset global, {required bool pressed});
 
   /// The stage of the picture [on], or of the paper — null once that
   /// picture is up nowhere.
