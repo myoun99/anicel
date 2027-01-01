@@ -1969,6 +1969,33 @@ external void screenComposeOver(
 
 @Native<
   Void Function(
+    Pointer<Screen>,
+    Pointer<Pointer<Screen>>,
+    Size,
+    Pointer<Composite>,
+    Pointer<Engine>,
+    Pointer<Uint32>,
+    Size,
+    Pointer<Double>,
+    Size,
+    Pointer<Int32>,
+  )
+>(symbol: 'gpu_engine_screen_compose_shown')
+external void screenComposeShown(
+  Pointer<Screen> screen,
+  Pointer<Pointer<Screen>> screens,
+  int screenCount,
+  Pointer<Composite> composite,
+  Pointer<Engine> engine,
+  Pointer<Uint32> steps,
+  int wordCount,
+  Pointer<Double> cameras,
+  int cameraCount,
+  Pointer<Int32> changed,
+);
+
+@Native<
+  Void Function(
     Pointer<Pointer<Screen>>,
     Size,
     Pointer<Composite>,

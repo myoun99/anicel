@@ -14,7 +14,7 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart'
-    show LiveCelScreen, PaperUnderInkBoundary;
+    show FramePictureView, LiveCelScreen, PaperUnderInkBoundary;
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/an_app_on_the_glass.dart';
@@ -22,7 +22,10 @@ import '../helpers/an_app_on_the_glass.dart';
 /// 🚨★★★A SHEET'S HANDWRITING IS SEEN BENEATH THE WINDOW AS A CANVAS'S
 /// STROKE IS, AND LOOKS AS IN THE APP'S OWN FRAMES: on the timesheet, the
 /// conte and the cut envelope alike, the picture seen there is the ink over
-/// the sheet's paper, pixel for pixel what the app draws.
+/// the sheet's paper, pixel for pixel what the app draws — and so is a
+/// conte's own picture, drawn into on its page: 🗣️유저 2027-01-01 (F-778)
+/// 「콘티용지패널에서 그림칸안에 그릴때, 일반 캔버스에서 그릴때보다
+/// 느린거같은데 … 그만큼 동일하게 빨라야할거같은데.」
 ///
 /// 🔬검증/맥 2026-12-30 (card handwriting-on-a-sheets-paper-is-seen-in-the-
 /// apps-frames): of the steps drawn on an iPad's timesheet 0 of 95 were seen
@@ -105,13 +108,23 @@ void main() {
     );
   }
 
-  for (final (tab, prefix, along) in const [
-    (EditorWorkspace.timesheetTabId, 'timesheet', Alignment.center),
+  /// The middle of the first picture of the conte's page.
+  Offset onItsPicture(WidgetTester tester) {
+    final picture = find.byWidgetPredicate(
+      (widget) => widget is FramePictureView && widget.print != null,
+    );
+    expect(picture, findsWidgets, reason: '⛔premise: a picture is live');
+    return tester.getCenter(picture.first);
+  }
+
+  for (final (said, tab, prefix, along) in const [
+    ('timesheet', EditorWorkspace.timesheetTabId, 'timesheet', Alignment.center),
     // Off the picture, which takes the pen for its cut's cel.
-    (EditorWorkspace.conteTabId, 'conte', Alignment(0.6, 0)),
-    (EditorWorkspace.envelopeTabId, 'envelope', Alignment.center),
+    ('conte', EditorWorkspace.conteTabId, 'conte', Alignment(0.6, 0)),
+    ('conte\'s picture', EditorWorkspace.conteTabId, 'conte', null),
+    ('envelope', EditorWorkspace.envelopeTabId, 'envelope', Alignment.center),
   ]) {
-    testWidgets('🎯the $prefix', (tester) async {
+    testWidgets('🎯the $said', (tester) async {
       Future<Map<String, Photo>> photos({required bool beneath}) async {
         final app = await aSheetDrawnOn(
           tester,
@@ -119,7 +132,9 @@ void main() {
           prefix: prefix,
           beneath: beneath,
         );
-        final at = onItsInk(tester, prefix, along);
+        final at = along == null
+            ? onItsPicture(tester)
+            : onItsInk(tester, prefix, along);
         final taken = <String, Photo>{};
         final was = app.beneathNow?.place;
         final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
@@ -211,76 +226,86 @@ void main() {
   // 🗣️관제 2027-01-01: that it comes, and that no picture on the way is
   // without the line, is this test's; how soon it comes is a device's to say
   // (card F-778's four places).
-  testWidgets('🎯a stroke begun as the pen comes over a sheet is seen in every '
-      'picture on the way beneath, and there', (tester) async {
-    final app = await aSheetDrawnOn(
-      tester,
-      tab: EditorWorkspace.timesheetTabId,
-      prefix: 'timesheet',
-      beneath: true,
-    );
-    final at = onItsInk(tester, 'timesheet', Alignment.center);
-    final begun = Rect.fromCenter(center: at, width: 3, height: 3);
-    final was = app.beneathNow?.place;
-    final isUp = anotherOver(app, at, was: was);
-    final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
-    await pen.addPointer(location: at);
-    addTearDown(pen.removePointer);
-    await pen.moveTo(at);
-    await app.frames(1);
-    final bare = await app.photo();
-    var time = const Duration(seconds: 1);
-    await pen.down(at, timeStamp: time);
-    var (onTheWay, there) = (0, 0);
-    for (var move = 0; move < 500 && there < 4; move += 1) {
-      time += const Duration(milliseconds: 16);
-      // To and fro, for as long as it takes.
-      await pen.moveBy(Offset(move % 24 < 12 ? 3 : -3, 1), timeStamp: time);
-      await app.inRealTime(1);
-      // The brush's ring is over where it began till it is this far.
-      if (move < 4) {
-        continue;
-      }
-      isUp() ? there += 1 : onTheWay += 1;
-      expect(
-        _apart(bare, await app.photo(), within: begun).whole,
-        greaterThan(0),
-        reason: 'gone at move $move, ${isUp() ? 'beneath' : 'on the way'}',
+  for (final (said, tab, prefix, along) in const [
+    ('a sheet', EditorWorkspace.timesheetTabId, 'timesheet', Alignment.center),
+    ("a conte's picture", EditorWorkspace.conteTabId, 'conte', null),
+  ]) {
+    testWidgets('🎯a stroke begun as the pen comes over $said is seen in '
+        'every picture on the way beneath, and there', (tester) async {
+      final app = await aSheetDrawnOn(
+        tester,
+        tab: tab,
+        prefix: prefix,
+        beneath: true,
       );
-    }
-    expect(there, 4, reason: 'it goes beneath with the line in the hand');
-
-    // Written on meanwhile, the paper is taken again with the pen still down.
-    final cut = app.session.activeCutOrNull!.id;
-    app.session.cutVerbs.updateCutNote(
-      cutId: cut,
-      side: SheetMemoSide.left,
-      note: 'again',
-    );
-    await app.frames(3);
-    final written = app.putBeneath;
-    for (var move = 0; move < 500 && app.putBeneath < written + 4; move += 1) {
-      time += const Duration(milliseconds: 16);
-      await pen.moveBy(Offset(move % 24 < 12 ? 3 : -3, 1), timeStamp: time);
-      await app.inRealTime(1);
-    }
-    expect(
-      app.putBeneath,
-      greaterThanOrEqualTo(written + 4),
-      reason: 'with the paper as it is now',
-    );
-    await pen.up();
-    for (var frame = 0; frame < 4; frame += 1) {
+      final at = along == null
+          ? onItsPicture(tester)
+          : onItsInk(tester, prefix, along);
+      final begun = Rect.fromCenter(center: at, width: 3, height: 3);
+      final was = app.beneathNow?.place;
+      final isUp = anotherOver(app, at, was: was);
+      final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+      await pen.addPointer(location: at);
+      addTearDown(pen.removePointer);
+      await pen.moveTo(at);
       await app.frames(1);
-      expect(
-        _apart(bare, await app.photo(), within: begun).whole,
-        greaterThan(0),
-        reason: 'gone ${frame + 1} frames after the pen lifted',
-      );
-    }
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-  });
+      final bare = await app.photo();
+      var time = const Duration(seconds: 1);
+      await pen.down(at, timeStamp: time);
+      var (onTheWay, there) = (0, 0);
+      for (var move = 0; move < 500 && there < 4; move += 1) {
+        time += const Duration(milliseconds: 16);
+        // To and fro, for as long as it takes.
+        await pen.moveBy(Offset(move % 24 < 12 ? 3 : -3, 1), timeStamp: time);
+        await app.inRealTime(1);
+        // The brush's ring is over where it began till it is this far.
+        if (move < 4) {
+          continue;
+        }
+        isUp() ? there += 1 : onTheWay += 1;
+        expect(
+          _apart(bare, await app.photo(), within: begun).whole,
+          greaterThan(0),
+          reason: 'gone at move $move, ${isUp() ? 'beneath' : 'on the way'}',
+        );
+      }
+      expect(there, 4, reason: 'it goes beneath with the line in the hand');
+
+      if (along != null) {
+        // Written on meanwhile, the paper is taken again with the pen still
+        // down.
+        final cut = app.session.activeCutOrNull!.id;
+        app.session.cutVerbs.updateCutNote(
+          cutId: cut,
+          side: SheetMemoSide.left,
+          note: 'again',
+        );
+        await app.frames(3);
+        final written = app.putBeneath;
+        for (var move = 0; move < 500 && app.putBeneath < written + 4; move += 1) {
+          time += const Duration(milliseconds: 16);
+          await pen.moveBy(Offset(move % 24 < 12 ? 3 : -3, 1), timeStamp: time);
+          await app.inRealTime(1);
+        }
+        expect(
+          app.putBeneath,
+          greaterThanOrEqualTo(written + 4),
+          reason: 'with the paper as it is now',
+        );
+      }
+      await pen.up();
+      for (var frame = 0; frame < 4; frame += 1) {
+        await app.frames(1);
+        expect(
+          _apart(bare, await app.photo(), within: begun).whole,
+          greaterThan(0),
+          reason: 'gone ${frame + 1} frames after the pen lifted',
+        );
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets('a conte\'s ink over a picture\'s pasteboard stays in the '
       'app\'s frames: a live picture is in no picture of the paper', (

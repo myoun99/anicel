@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart'
-    show ClipPathLayer, ClipRectLayer, TextureLayer;
+import 'package:flutter/rendering.dart' show ClipRectLayer, TextureLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
@@ -501,7 +500,6 @@ void main() {
       ({PictureUpView view, PicturesUpTogether together})? canvas,
       bool carries = true,
       bool beside = false,
-      CanvasSize? cutAtCanvas,
       BitmapSurface? cel,
     }) async {
       tester.view.devicePixelRatio = 1;
@@ -543,7 +541,6 @@ void main() {
           nodes: nodes,
           viewport: camera ?? view,
           live: live,
-          cutAtCanvas: cutAtCanvas,
           carriesTheOverlays: carry ?? carries,
           panelsView: camera == null ? null : view,
         );
@@ -1706,38 +1703,6 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       expect(canvas.view.debugCarrier, isNull);
       expect(told(), greaterThan(carried), reason: 'told as it went');
-    });
-
-    testWidgets("the frame's cut stands where the frame does: through a zoom, "
-        'as it was drawn', (tester) async {
-      final (:gates, :hold) = aGpuHeld();
-      final float = SelectionFloatOverlay(null);
-      addTearDown(float.dispose);
-      final seenThrough = await standOver(
-        tester,
-        float,
-        cutAtCanvas: canvasSize,
-      );
-      // ⚠️Read off the layer, not the pixels: a test's screen is one
-      // surface (ScreenTexture.debugOnSurface), drawn on as the next frame
-      // is asked for — what it shows is not what is up.
-      Rect cut() => tester.layers.whereType<ClipPathLayer>().last.clipPath!
-          .getBounds();
-      await seenThrough(CanvasViewport());
-      await tester.pump();
-      final home = cut();
-      expect(home.topLeft, Offset.zero, reason: '⛔premise');
-      hold();
-
-      await seenThrough(CanvasViewport(zoom: 2, panX: 10, panY: 6));
-      expect(gates, hasLength(1), reason: '⛔premise: the step is on the GPU');
-
-      expect(cut(), home, reason: "cut by the view's outline as it is");
-
-      gates.last.complete();
-      await tester.pump();
-      await tester.pump();
-      expect(cut().topLeft, const Offset(10, 6), reason: 'and the next is up');
     });
 
     // 🗣️관제 2026-11-16 (a-pan-moves-the-overlays-before-the-canvas (ㄱ)):

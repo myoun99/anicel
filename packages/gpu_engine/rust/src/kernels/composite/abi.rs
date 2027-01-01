@@ -2559,6 +2559,78 @@ unsafe fn copied<T: Copy>(items: *const T, count: usize) -> Vec<T> {
     }
 }
 
+/// What `work` makes of `screens`, each read till it is done. None, saying
+/// so, where one is named twice: each is locked once, and would wait on
+/// itself.
+///
+/// # Safety
+/// Every one is live till this returns.
+unsafe fn with_screens<T>(
+    screens: &[*const Arc<ScreenAndBytes>],
+    work: impl FnOnce(&[&Screen]) -> Option<T>,
+) -> Option<T> {
+    if let Some(twice) = (1..screens.len()).find(|&k| screens[..k].contains(&screens[k])) {
+        return fail(format!("the show names screen {twice} before"));
+    }
+    // SAFETY: see the function's contract.
+    let held: Vec<RwLockReadGuard<'_, Screen>> = screens.iter().map(|&screen| unsafe { &*screen }.kept()).collect();
+    work(&held.iter().map(|screen| &**screen).collect::<Vec<&Screen>>())
+}
+
+/// Composites onto `screen`'s canvas, over its tiles that meet the pixels
+/// `changed` — [left, top, right, bottom); the whole canvas the first time —,
+/// what a show of the `screen_count` screens at `screens` by the
+/// `word_count` words at `steps` and the `camera_count` cameras at
+/// `cameras` shows ([`gpu_engine_screen_show_stack`] has how they are
+/// spelt): a texel there, a pixel here ([`Screen::compose_shown`]). Submits
+/// the work, and tells why it did not, as [`gpu_engine_screen_compose`] does.
+///
+/// # Safety
+/// As [`gpu_engine_screen_show_stack`]'s, of what it names too, and
+/// `screen` is none of `screens`; `changed` holds four words.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn gpu_engine_screen_compose_shown(
+    screen: *const Arc<ScreenAndBytes>,
+    screens: *const *const Arc<ScreenAndBytes>,
+    screen_count: usize,
+    composite: *const Composite,
+    engine: *const Engine,
+    steps: *const u32,
+    word_count: usize,
+    cameras: *const f64,
+    camera_count: usize,
+    changed: *const i32,
+) {
+    // SAFETY: see the function's contract.
+    let (screens, words, cameras) = unsafe {
+        let cameras = copied(cameras.cast::<[f64; 6]>(), camera_count);
+        (copied(screens, screen_count), copied(steps, word_count), cameras)
+    };
+    // SAFETY: as above.
+    let (changed, laying) = unsafe { (*changed.cast::<[i32; 4]>(), (*screen).laying()) };
+    let handed = Sent((screen, screens, composite, engine));
+    // SAFETY: see the function's contract.
+    unsafe { &*engine }.posted(move || {
+        let _laying = laying;
+        let (screen, screens, composite, engine) = handed.taken();
+        let steps = show_steps(&words, &cameras)?;
+        if screens.contains(&screen) {
+            return fail("a screen is composed of what it shows itself");
+        }
+        // SAFETY: live till let go of, behind this (the function's
+        // contract).
+        let (screen, composite, engine) = unsafe { (&*screen, &*composite, &*engine) };
+        let budget = composite.widest();
+        // SAFETY: as above.
+        unsafe {
+            with_screens(&screens, |laid| {
+                screen.with(|screen| screen.compose_shown(engine, composite, (laid, &steps), changed, budget))
+            })
+        }
+    });
+}
+
 /// The words of each show step's kind ([`gpu_engine_screen_show_stack`]),
 /// its kind's own among them; none for a word of no kind.
 ///
@@ -2725,26 +2797,23 @@ pub unsafe extern "C" fn gpu_engine_screen_show_stack(
         let (screens, composite, engine, target, shown) = handed.taken();
         let steps = show_steps(&words, &cameras)?;
         let part = Part { rects, over: lines(&line_words, turns)? };
-        // Each is locked once: a screen named twice would wait on itself.
-        if let Some(twice) = (1..screens.len()).find(|&k| screens[..k].contains(&screens[k])) {
-            return fail(format!("the show names screen {twice} before"));
-        }
         // SAFETY: live till let go of, behind this (the function's
         // contract).
         let (composite, engine, target) = unsafe { (&*composite, &*engine, &*target) };
-        // SAFETY: as above.
-        let held: Vec<RwLockReadGuard<'_, Screen>> =
-            screens.iter().map(|&screen| unsafe { &*screen }.kept()).collect();
-        let laid: Vec<&Screen> = held.iter().map(|screen| &**screen).collect();
         let budget = composite.widest();
         // SAFETY: as above.
-        let Some(sheets) = (unsafe { shown.as_ref() }) else {
-            return walked(engine, composite, &laid, &steps, target, &part, budget);
+        let sheets = unsafe { shown.as_ref() };
+        let show = |laid: &[&Screen]| {
+            let Some(sheets) = sheets else {
+                return walked(engine, composite, laid, &steps, target, &part, budget);
+            };
+            let mut kept = sheets.shown.lock().unwrap_or_else(PoisonError::into_inner);
+            let drawn = kept.show(engine, composite, laid, &steps, target, &part, budget);
+            sheets.bytes.store(kept.bytes(), Ordering::Relaxed);
+            drawn
         };
-        let mut kept = sheets.shown.lock().unwrap_or_else(PoisonError::into_inner);
-        let drawn = kept.show(engine, composite, &laid, &steps, target, &part, budget);
-        sheets.bytes.store(kept.bytes(), Ordering::Relaxed);
-        drawn
+        // SAFETY: as above.
+        unsafe { with_screens(&screens, show) }
     });
 }
 
