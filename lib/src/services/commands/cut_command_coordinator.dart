@@ -727,32 +727,23 @@ class CutCommandCoordinator {
   }
 
   /// Has each folder of [left] that is of no group ride the base of the one
-  /// it stood in, or stands in, itself (F-139).
-  ///
-  /// ⛔Not its cut's conte: that group is laid from the track's structure,
-  /// which has an empty folder step out of it. ↩️Hung on it, one the
-  /// structure had given the cut was a row of the group and was taken away
-  /// with the step, and the undo, which had it to let go of, threw (상담
-  /// 2027-01-01).
+  /// it stood in, or stands in, itself ([folderKeptInItsGroup]).
   void _keepInTheirGroups(List<FolderLeftEmpty> left) {
     // The outermost first: what is in one that rides is of its group.
     for (final (:cutId, :layerId, :base, :side) in left.reversed) {
       final cut = _requireCut(cutId);
-      final layers = cut.layers;
-      if ((layers.byId(layerId), layers.byId(base))
-          case (final folder?, final base?)
-          when attachGroupBaseOf(folder, layers) == null &&
-              base.id != conteBaseOf(cut)?.id) {
+      final riding = folderKeptInItsGroup(
+        layerId,
+        cut.layers,
+        group: (base: base, side: side),
+        conte: conteBaseOf(cut)?.id,
+      );
+      if (riding != null) {
         historyManager.execute(
           SetLayerAttachmentCommand(
             repository: repository,
             layerId: layerId,
-            attachment: attachmentForMount(
-              standaloneRow: folder,
-              base: base,
-              placement: side,
-              mode: AttachedMode.free,
-            ),
+            attachment: riding,
           ),
         );
       }

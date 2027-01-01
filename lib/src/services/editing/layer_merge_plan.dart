@@ -46,6 +46,7 @@ import '../layer_pose_matrix.dart'
 import '../playback/cut_frame_composite_signature.dart';
 import '../playback/cut_frame_composite_spans.dart';
 import '../project_lookup.dart' show requireCut, requireCutPosition;
+import 'rows_left_by_a_delete.dart' show foldersKeptAmongTheirGroups;
 import 'synced_cel_ids.dart';
 
 /// Why a merge's row may show otherwise than the rows it was made of did —
@@ -986,9 +987,11 @@ LayerId? _standingFolderOf(LayerMergeTaking taking) {
 
 /// The base the topmost row taken rides, when it is not taken itself (Q14)
 /// — but the conte, which the result of its rows rides as they did
-/// ([_onTheConte]).
+/// ([_onTheConte]). A folder rides the base its rows do. ↩️One that rode none
+/// itself was none's: merged, its row stood in the midst of the group and was
+/// none of it (2027-01-02, 1.0.1 too).
 Layer? _baseLeftBy(LayerMergeTaking taking) =>
-    switch (taking._anchor.attachedToLayerId) {
+    switch (attachGroupBaseOf(taking._anchor, taking.cut.layers)) {
       final baseId?
           when taking._conte == null && !taking._taken.contains(baseId) =>
         taking.cut.layers.byId(baseId),
@@ -1030,7 +1033,8 @@ Layer? _baseLeftBy(LayerMergeTaking taking) =>
 /// [result] standing where the topmost of them stood — or just outside the
 /// group of the base it rode without as the group stood, on the side it
 /// rode (Q14) — with the rows [_ledAround] it, [ridden] where it bakes them
-/// anew: those of a base's folder in the result's.
+/// anew: those of a base's folder in the result's. A folder it takes the last
+/// row of from among a group's stays the group's ([foldersKeptAmongTheirGroups]).
 List<Layer> _layersAfter(
   LayerMergeTaking taking,
   Set<LayerId> over,
@@ -1058,13 +1062,13 @@ List<Layer> _layersAfter(
     null => order[anchor.id]!,
   };
   final at = kept.where((row) => order[row.id]! < edge).length;
-  return [
+  return foldersKeptAmongTheirGroups([
     ...kept.take(at),
     for (final row in led.below) seated(row),
     result,
     for (final row in led.above) seated(row),
     ...kept.skip(at),
-  ];
+  ], conte: conteBaseOf(cut)?.id);
 }
 
 /// A row whose cels hold artwork — "a real drawing row"
