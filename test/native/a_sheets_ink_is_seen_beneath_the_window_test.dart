@@ -131,6 +131,13 @@ void main() {
         );
         taken['at rest'] = await app.photo();
 
+        // ↩️It came back into the app's frames and went beneath again, and
+        // so on for as long as nobody did anything: a stroke begun meanwhile
+        // was seen in the app's frames (2027-01-01).
+        final up = app.putBeneath;
+        await app.inRealTime(2 * rest);
+        expect(app.putBeneath, up, reason: 'left alone, it stays');
+
         final before = app.putBeneath;
         var time = const Duration(seconds: 1);
         await pen.down(at, timeStamp: time);
@@ -154,6 +161,7 @@ void main() {
 
         app.tool = app.tool.copyWith(tool: CanvasTool.eraser, size: 12);
         await app.inRealTime(rest);
+        final beforeErasing = app.putBeneath;
         time += const Duration(seconds: 1);
         await pen.down(at, timeStamp: time);
         for (var move = 0; move < 4; move += 1) {
@@ -161,6 +169,11 @@ void main() {
           await pen.moveBy(const Offset(3, 1), timeStamp: time);
           await tester.idle();
         }
+        expect(
+          app.putBeneath > beforeErasing,
+          beneath,
+          reason: 'nor is the next, once it landed',
+        );
         await app.frames(2);
         taken['an eraser in hand'] = await app.photo();
         await pen.up();
