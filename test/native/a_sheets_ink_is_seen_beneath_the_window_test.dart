@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/gestures.dart' show kTertiaryButton;
@@ -28,9 +29,39 @@ import '../helpers/an_app_on_the_glass.dart';
 void main() {
   opensTheEnginesScreens();
 
-  /// More of the app's frames than a picture takes to come to rest and have
-  /// its paper taken.
+  /// More of the app's frames than a picture takes to come to rest, the
+  /// engine through with each at once.
   const rest = 20;
+
+  /// The app's frames till a picture [isUp] beneath the window, where it is
+  /// seen [beneath] — and a few more, so that what comes after finds it at
+  /// rest; [rest] of them where it is not.
+  ///
+  /// ⚠️Till it is there, not for so many frames: what is put there has its
+  /// paper drawn, read back and laid first, which takes the real time the
+  /// machine gives it. ↩️Twenty frames, and on a machine busy with the other
+  /// tests a stroke began before its picture was there (2027-01-01).
+  Future<void> till(
+    AppOnTheGlass app, {
+    required bool beneath,
+    required bool Function() isUp,
+  }) async {
+    for (var round = 0; beneath && round < 500 && !isUp(); round += 1) {
+      await app.inRealTime(1);
+    }
+    expect(!beneath || isUp(), isTrue, reason: '⛔premise: it comes to rest');
+    await app.inRealTime(beneath ? 3 : rest);
+  }
+
+  /// Whether what is seen beneath is over [at], and elsewhere than [was].
+  bool Function() anotherOver(
+    AppOnTheGlass app,
+    Offset at, {
+    required PlaceBeneath? was,
+  }) => () => switch (app.beneathNow) {
+    final now? => now.place != was && _rectOf(now).contains(at),
+    null => false,
+  };
 
   /// The app with [tab]'s sheet up and its brush on.
   Future<AppOnTheGlass> aSheetDrawnOn(
@@ -58,6 +89,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await app.inRealTime(4);
+    // The canvas's picture is there till the pen comes over another.
+    await till(app, beneath: beneath, isUp: () => app.beneathNow != null);
     return app;
   }
 
@@ -87,10 +120,15 @@ void main() {
         );
         final at = onItsInk(tester, prefix, along);
         final taken = <String, Photo>{};
+        final was = app.beneathNow?.place;
         final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
         await pen.addPointer(location: at);
         await pen.moveTo(at + const Offset(1, 0));
-        await app.inRealTime(rest);
+        await till(
+          app,
+          beneath: beneath,
+          isUp: anotherOver(app, at, was: was),
+        );
         taken['at rest'] = await app.photo();
 
         final before = app.putBeneath;
@@ -156,6 +194,60 @@ void main() {
     });
   }
 
+  // 🗣️관제 2027-01-01: that it comes, and that no picture on the way is
+  // without the line, is this test's; how soon it comes is a device's to say
+  // (card F-778's four places).
+  testWidgets('🎯a stroke begun as the pen comes over a sheet is seen in every '
+      'picture on the way beneath, and there', (tester) async {
+    final app = await aSheetDrawnOn(
+      tester,
+      tab: EditorWorkspace.timesheetTabId,
+      prefix: 'timesheet',
+      beneath: true,
+    );
+    final at = onItsInk(tester, 'timesheet', Alignment.center);
+    final begun = Rect.fromCenter(center: at, width: 3, height: 3);
+    final was = app.beneathNow?.place;
+    final isUp = anotherOver(app, at, was: was);
+    final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+    await pen.addPointer(location: at);
+    addTearDown(pen.removePointer);
+    await pen.moveTo(at);
+    await app.frames(1);
+    final bare = await app.photo();
+    var time = const Duration(seconds: 1);
+    await pen.down(at, timeStamp: time);
+    var (onTheWay, there) = (0, 0);
+    for (var move = 0; move < 500 && there < 4; move += 1) {
+      time += const Duration(milliseconds: 16);
+      // To and fro, for as long as it takes.
+      await pen.moveBy(Offset(move % 24 < 12 ? 3 : -3, 1), timeStamp: time);
+      await app.inRealTime(1);
+      // The brush's ring is over where it began till it is this far.
+      if (move < 4) {
+        continue;
+      }
+      isUp() ? there += 1 : onTheWay += 1;
+      expect(
+        _apart(bare, await app.photo(), within: begun).whole,
+        greaterThan(0),
+        reason: 'gone at move $move, ${isUp() ? 'beneath' : 'on the way'}',
+      );
+    }
+    expect(there, 4, reason: 'it goes beneath with the line in the hand');
+    await pen.up();
+    for (var frame = 0; frame < 4; frame += 1) {
+      await app.frames(1);
+      expect(
+        _apart(bare, await app.photo(), within: begun).whole,
+        greaterThan(0),
+        reason: 'gone ${frame + 1} frames after the pen lifted',
+      );
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a conte\'s ink over a picture\'s pasteboard stays in the '
       'app\'s frames: a live picture is in no picture of the paper', (
     tester,
@@ -202,6 +294,7 @@ void main() {
       beneath: true,
     );
     final onSheet = onItsInk(tester, 'timesheet', Alignment.center);
+    PlaceBeneath? was;
     // The canvas lies under the panels as well, the sheet's among them.
     final canvas = tester.getRect(theFramesPicture());
     final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
@@ -213,18 +306,8 @@ void main() {
     var time = const Duration(seconds: 1);
     Future<PlaceBeneath> comesOver(Offset on, String said) async {
       await pen.moveTo(on);
-      await app.inRealTime(rest);
-      final (:place, :width, :pixels) = app.beneathNow!;
-      expect(
-        Rect.fromLTWH(
-          place.x.toDouble(),
-          place.y.toDouble(),
-          width.toDouble(),
-          pixels.length / 4 / width,
-        ).contains(on),
-        isTrue,
-        reason: '$said: the pen is on the picture beneath',
-      );
+      await till(app, beneath: true, isUp: anotherOver(app, on, was: was));
+      final place = was = app.beneathNow!.place;
       final before = app.putBeneath;
       time += const Duration(seconds: 1);
       await pen.down(on, timeStamp: time);
@@ -261,22 +344,23 @@ void main() {
       );
       final at = onItsInk(tester, 'timesheet', Alignment.center);
       final taken = <String, Photo>{};
+      final was = app.beneathNow?.place;
       final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
       await pen.addPointer(location: at);
       await pen.moveTo(at + const Offset(1, 0));
-      await app.inRealTime(rest);
+      await till(app, beneath: beneath, isUp: anotherOver(app, at, was: was));
 
       Future<void> twice(String said) async {
         await app.frames(3);
         taken['$said, at once'] = await app.photo();
+        // Beneath again, with the paper as it is now.
         final before = app.putBeneath;
-        await app.inRealTime(rest);
-        taken['$said, at rest'] = await app.photo();
-        expect(
-          app.putBeneath > before,
-          beneath,
-          reason: '$said: beneath again, with the paper as it is now',
+        await till(
+          app,
+          beneath: beneath,
+          isUp: () => app.putBeneath > before,
         );
+        taken['$said, at rest'] = await app.photo();
       }
 
       app.session.selectFrameIndex(3);
@@ -373,11 +457,12 @@ void main() {
       beneath: true,
     );
     final at = onItsInk(tester, 'timesheet', Alignment.center);
+    final was = app.beneathNow?.place;
     final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
     await pen.addPointer(location: at);
     addTearDown(pen.removePointer);
     await pen.moveTo(at + const Offset(1, 0));
-    await app.inRealTime(rest);
+    await till(app, beneath: true, isUp: anotherOver(app, at, was: was));
     var frame = 3;
     Future<void> change() async {
       app.session.selectFrameIndex(frame += 1);
@@ -394,13 +479,21 @@ void main() {
       await change();
       await app.frames(rest);
       final before = app.putBeneath;
-      await app.inRealTime(rest);
-      expect(app.putBeneath, greaterThan(before), reason: '$since frames on');
+      await till(app, beneath: true, isUp: () => app.putBeneath > before);
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
 }
+
+/// What the picture beneath the window covers of it.
+Rect _rectOf(({Uint8List pixels, PlaceBeneath place, int width}) picture) =>
+    Rect.fromLTWH(
+      picture.place.x.toDouble(),
+      picture.place.y.toDouble(),
+      picture.width.toDouble(),
+      picture.pixels.length / 4 / picture.width,
+    );
 
 /// The windows of [prefix]'s ink that are on screen.
 Finder _windowsOfInk(String prefix) => find.byWidgetPredicate(
