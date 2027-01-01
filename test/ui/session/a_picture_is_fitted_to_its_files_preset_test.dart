@@ -23,6 +23,8 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/import/raster_cel_import.dart'
     show placedReference;
+import 'package:anicel/src/services/media/media_asset_uses.dart'
+    show RowMediaUse;
 import 'package:anicel/src/services/media/media_preset_sync.dart';
 import 'package:anicel/src/services/project_lookup.dart' show requireLayer;
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -225,6 +227,48 @@ void main() {
     );
     expect(row.kind, LayerKind.animation);
     expect(row.mediaReference!.pose.scale, CanvasPoint(x: 0.5, y: 0.5));
+  });
+
+  // ↩️The row in the cut of the place was asked alone, and the cut linked
+  // with it was left one block of the cels it showed (상담 2027-01-01).
+  test('🚨a row of one cel keeps its kind where a cut linked with its own '
+      'shows more', () {
+    final session = EditorSessionManager(initialProject: _project());
+    addTearDown(session.dispose);
+    session.selectCut(_cutId);
+    session.cutVerbs.createLinkedCutFromActiveCut();
+    Layer rowIn(CutId cut) => requireLayer(
+      session.repository.requireProject(),
+      cutId: cut,
+      layerId: switch (cut) {
+        _cutId => _twoCels,
+        _ => session.repository.requireProject().linkRegistry.counterpartIn(
+          cutId: _cutId,
+          layerId: _twoCels,
+          targetCutId: cut,
+        )!,
+      },
+    );
+    final there = session.requireActiveCut.id;
+    expect(there, isNot(_cutId), reason: '⛔premise');
+    final was = rowIn(_cutId);
+    session.repository.replaceLayer(
+      layer: rowIn(there).copyWith(timeline: {0: was.timeline[0]!}),
+    );
+
+    session.mediaPool.syncPlaces(
+      _cloud,
+      fields: {MediaSyncField.kind},
+      places: [
+        for (final place in _placesIn(session.repository.requireProject()))
+          if (place.use case RowMediaUse(:final layerId)
+              when layerId == rowIn(there).id)
+            place,
+      ],
+    );
+
+    expect(rowIn(there).kind, LayerKind.animation);
+    expect(rowIn(_cutId), was);
   });
 
   // 🗣️유저 2026-12-20: 「레이어이름 B 프레임이름 1 이런식으로 … 법 통일」: the

@@ -3,12 +3,34 @@ import '../../models/frame.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../models/layer_kind_choices.dart' show ridersTurningWith;
+import '../../models/layer_kind_choices.dart'
+    show canTurnInto, ridersTurningWith;
 import '../../models/project.dart';
 import '../../models/timeline_exposure.dart';
 import '../project_lookup.dart' show requireCut, requireLayerAnywhere;
 import 'link_mirror.dart' show linkMirrorTargets;
 import 'mirrored_field_command.dart';
+
+/// Whether the row ([cutId], [layerId]) can turn into [kind]: it turns in
+/// every cut linked with its own ([UpdateLayerKindCommand]), so in each it
+/// has to be one that can ([canTurnInto]).
+///
+/// ↩️The row pressed was asked alone: empty in its cut it was offered the
+/// image, and the cels the others show became one block; the conte was
+/// offered where another had one, and the press threw (상담 2027-01-01).
+bool rowCanTurnInto(
+  Project project, {
+  required CutId cutId,
+  required LayerId layerId,
+  required LayerKind kind,
+}) =>
+    linkMirrorTargets(project, cutId: cutId, layerId: layerId).every(
+      (member) => canTurnInto(
+        requireLayerAnywhere(project, member.layerId),
+        kind,
+        cut: requireCut(project, member.cutId),
+      ),
+    );
 
 /// Changes a layer's kind — and, when it is LINKED, every member of its
 /// group in the same command (kind is a shared property like name/mark:

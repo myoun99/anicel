@@ -25,7 +25,7 @@ import '../../models/layer_effect.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../models/layer_kind_choices.dart' show canTurnInto, layerKindChoices;
+import '../../models/layer_kind_choices.dart' show layerKindChoices;
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/timeline_repeat.dart' show rederiveRunBehaviors;
@@ -1851,7 +1851,12 @@ class CutCommandCoordinator {
       return;
     }
     if (isAttachedLayer(layer) &&
-        !canTurnInto(layer, kind, cut: _requireCut(cutId))) {
+        !rowCanTurnInto(
+          repository.requireProject(),
+          cutId: cutId,
+          layerId: layerId,
+          kind: kind,
+        )) {
       throw StateError('The attach row wears its base\'s kind: $layerId');
     }
     if (layer.kind.isFixed || kind.isFixed) {
