@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' show Offset, Path, Rect;
 
 import '../../models/bitmap_surface.dart';
@@ -34,20 +35,36 @@ final class SheetPlaneMap {
   /// out where it is asked: most marks come to no other window.
   late final SelectionClip? keeps = _ground.keepsAt(_windows, _index);
 
-  /// Whether the window is seen to keep what lies at [point] of its cel.
-  bool _keepsAt(CanvasPoint point) => switch (keeps) {
-    final keeps? when keeps.readsHere =>
-      keeps
-              .maskFor(
-                left: point.x.floor(),
-                top: point.y.floor(),
-                width: 1,
-                height: 1,
-              )
-              .single >
-          0,
-    _ => false,
-  };
+  /// What the window keeps of the pixels [dabs] can lay on — null where the
+  /// GPU would be asked for it ([SelectionClip.readsHere]).
+  ///
+  /// 🚨ASKED ONCE FOR THE STROKE. ↩️A dab at a time, each a wait for the GPU:
+  /// 🔬검증/맥 2027-01-02 (card F-778), a MacBook Neo, a stroke of 606 dabs
+  /// drawn in a conte's picture stood the app still for 236–267 ms as the pen
+  /// lifted, asking of the cell under it, and the next stroke was heard late.
+  _Kept? _keptUnder(List<BrushDab> dabs) {
+    final keeps = this.keeps;
+    if (keeps != null && !keeps.readsHere) {
+      return null;
+    }
+    final reached = dabs
+        .map(dirtyRegionForBrushDab)
+        .nonNulls
+        .fold<DirtyRegion?>(null, (all, one) => all?.union(one) ?? one);
+    final box = switch (keeps?.box) {
+      (:final left, :final top, :final width, :final height) =>
+        reached?.intersection(
+          DirtyRegion(
+            left: left,
+            top: top,
+            rightExclusive: left + width,
+            bottomExclusive: top + height,
+          ),
+        ),
+      null => null,
+    };
+    return box == null ? const _Kept.none() : _Kept(box, keeps!);
+  }
 
   /// Whether [stroke], cut to what the window [keeps], leaves anything on its
   /// cel. One that only came near leaves nothing — no block, no cut — though
@@ -58,8 +75,15 @@ final class SheetPlaneMap {
   /// held nothing there: one the engine alone holds is waited for.
   bool isMarkedBy(BrushStrokeCommitData stroke) {
     final tiles = stroke.promotedTiles;
-    return tiles == null ||
-        stroke.sourceDabs.any((dab) => _keepsAt(dab.center)) ||
+    if (tiles == null) {
+      return true;
+    }
+    final kept = _keptUnder(stroke.sourceDabs);
+    if (kept != null && !kept.isAny) {
+      return false;
+    }
+    return kept != null &&
+            stroke.sourceDabs.any((dab) => kept.takes(dab.center)) ||
         tiles.any(
           (laid) =>
               stroke.promotedBase?.tileAt(laid.coord) != null ||
@@ -78,6 +102,39 @@ final class SheetPlaneMap {
     paperOntoTheCelOf(window),
     window.documentRect,
   );
+}
+
+/// What a window keeps of its cel over a box of it, read there once.
+final class _Kept {
+  _Kept(DirtyRegion box, SelectionClip keeps)
+    : _box = box,
+      _bytes = keeps.maskFor(
+        left: box.left,
+        top: box.top,
+        width: box.rightExclusive - box.left,
+        height: box.bottomExclusive - box.top,
+      );
+
+  const _Kept.none() : _box = null, _bytes = null;
+
+  final DirtyRegion? _box;
+  final Uint8List? _bytes;
+
+  /// Whether it keeps any pixel there.
+  bool get isAny => _bytes?.any((byte) => byte > 0) ?? false;
+
+  /// Whether it keeps what lies at [point].
+  bool takes(CanvasPoint point) {
+    final (box, bytes) = (_box, _bytes);
+    if (box == null || bytes == null) {
+      return false;
+    }
+    final (x, y) = (point.x.floor() - box.left, point.y.floor() - box.top);
+    final width = box.rightExclusive - box.left;
+    return x >= 0 && x < width && y >= 0 && y * width < bytes.length
+        ? bytes[y * width + x] > 0
+        : false;
+  }
 }
 
 /// The planes under a mark made on [from]: every other of [windows] that
@@ -379,6 +436,8 @@ final class _Running {
   /// where no mark may begin there.
   StrokeOnACel? _open(SheetPlaneMap map) {
     final SheetPlaneMap(:window, :keeps) = map;
+    // Read as the stroke lands ([SheetPlaneMap.isMarkedBy]).
+    keeps?.asksAhead();
     return keeps != null && _ground.mayMark(window)
         ? (StrokeOnACel(
             celNow: () => _ground.celOf(window),

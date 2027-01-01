@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -154,6 +155,11 @@ sealed class SelectionClip {
     return _everyByteAtLeast(mask, anyByte ? 1 : 255);
   }
 
+  /// Has what [maskFor] reads told with no wait for the GPU, where it can be
+  /// ([CanvasSelectionRegion.askRunsAhead]): what will read it, and may wait
+  /// for nothing then, says so as soon as it knows.
+  void asksAhead() {}
+
   /// Whether [maskFor] answers with nothing asked of the GPU — what the
   /// engine made of this clip read here already, or never made there.
   bool get readsHere;
@@ -203,6 +209,9 @@ final class _OutlineClip extends SelectionClip {
     feather: 0,
     antiAlias: false,
   );
+
+  @override
+  void asksAhead() => unawaited(_region.askRunsAhead());
 
   @override
   bool get readsHere => true;
