@@ -30,6 +30,7 @@ import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'a_canvas_standing_on_a_frame.dart';
 import 'a_shown_surface.dart';
 import 'panel_finders.dart' show frameOneToOne, visibleCanvasPoint;
+import 'settle_async.dart';
 
 /// The app whole, on one frame of a cut, and what the user sees of the
 /// canvas's picture there, one after another ([seen]): the frame of the
@@ -177,6 +178,16 @@ class AppOnTheGlass {
       tester,
       tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)),
       forAPhoto: forAPhoto,
+    );
+    // The brushes are read off the disk. Till they are in, the hand holds none
+    // of them, and a brush made of that hand is no brush the library knows:
+    // the workspace hands its first one instead, at its own size. ↩️A test
+    // that took the hand as the app opened drew every brush as that one on a
+    // busy machine (2027-01-01, a land's gate, red twice and green alone).
+    expect(
+      await settleAsync(tester, () => app.tool.presetId != null),
+      isTrue,
+      reason: 'LIVENESS: a brush comes to hand',
     );
     // The artwork's pixels at their own size: smaller, a line that is only
     // moved covers more texels here and fewer there.
