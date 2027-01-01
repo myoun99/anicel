@@ -313,10 +313,10 @@ n "its flags apart"             'rm -f -r $X' remove
 n "in a loop"                   'for d in a b; do rm -rf "$d"; done' remove
 n "given nothing"               'X=; rm -rf "$X/"' remove
 n "what another command says"   'X=$(cat where); rm -rf "$X"' remove
-n "given in this command"       'X=E:/x/one; rm -rf "$X" && mkdir "$X"' allow
+n "given in this command"       'X=/srv/one; rm -rf "$X" && mkdir "$X"' allow
 n "made by mktemp"              'T=$(mktemp -d); rm -rf "$T"' allow
 n "made by mktemp, quoted"      'T="$(mktemp -d)"; cp a "$T/"; rm -rf "$T/a"' allow
-n "a folder by its own name"    'rm -rf E:/x/one; echo $HOME' allow
+n "a folder by its own name"    'rm -rf /srv/one; echo $HOME' allow
 n "a file, by a variable"       'rm -f "$X"' allow
 n "quoted, it is a name"        "rm -rf '\$X'" allow
 n "Remove-Item"                 'Remove-Item -Recurse -Force $env:LOCALAPPDATA' remove PowerShell

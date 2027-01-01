@@ -415,15 +415,17 @@ List<Standing> waitingInTurn(
 /// and an analysis is a second Dart SDK's worth of memory reading the whole
 /// tree. Six stood side by side that evening over a land, 3 GB of memory
 /// left, and one took seven minutes. One after another they are the same
-/// work, each done sooner. What waits for the one that runs keeps no suite from
+/// work, each done sooner. One that waits keeps no suite from
 /// the runs behind it. ⚠️A tool from before counts its one suite as taken.
 int? suitesToRun(
   String mine,
-  List<Standing> line, {
+  List<Standing> all, {
   int? asked,
   DateTime? now,
   int machine = kMachineSuites,
 }) {
+  final at = now ?? DateTime.now();
+  final line = _oneAnalysis(all, at, machine: machine);
   if (line.any((s) => s.name == mine && s.first && s.files == 1)) return 1;
   var left = machine - line.fold<int>(0, (n, s) => n + (s.suites ?? 0));
   // A run that does not stand first takes what is free of its side alone:
@@ -433,17 +435,11 @@ int? suitesToRun(
       ? 0
       : _sideOf(behind.first, line, machine) -
             behind.fold<int>(0, (n, s) => n + (s.suites ?? 0));
-  var analyzing = line.any((s) => s.analyzes && s.suites != null);
-  final turn = waitingInTurn(line, now ?? DateTime.now(), machine: machine);
+  final turn = waitingInTurn(line, at, machine: machine);
   for (final s in turn) {
     final free = s.first ? left : math.min(left, leftBehind);
     if (free <= 0) return null;
     final isMe = s.name == mine;
-    if (s.analyzes && analyzing) {
-      if (isMe) return null;
-      continue;
-    }
-    analyzing = analyzing || s.analyzes;
     final wants = _wants(
       s,
       line,
@@ -458,6 +454,24 @@ int? suitesToRun(
     if (!s.first) leftBehind -= takes;
   }
   return null;
+}
+
+/// The [line] with one analysis in it — the one that runs, or the first in
+/// turn: another waits, and no run keeps a suite for it meanwhile.
+List<Standing> _oneAnalysis(
+  List<Standing> line,
+  DateTime now, {
+  required int machine,
+}) {
+  if (line.where((s) => s.analyzes).length < 2) return line;
+  final one = line
+          .where((s) => s.analyzes && s.suites != null)
+          .firstOrNull ??
+      waitingInTurn(line, now, machine: machine).firstWhere((s) => s.analyzes);
+  return [
+    for (final s in line)
+      if (!s.analyzes || s.suites != null || s.name == one.name) s,
+  ];
 }
 
 /// Why a run a session asks for does not run where it stands — or null when
