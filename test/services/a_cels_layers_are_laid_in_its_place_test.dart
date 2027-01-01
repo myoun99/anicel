@@ -289,8 +289,9 @@ void main() {
         of([layer(2, blend: multiply)]),
         of([layer(2)], opacity: 0.5),
       ]) {
-        final (group, _) = onePicture(nodesOf(cut(layers, opacity: 0.5)));
-        expect(group.opacity, 0.5);
+        // Passed through, and mixed at the row's strength.
+        final node = nodesOf(cut(layers, opacity: 0.5)).single;
+        expect((node as CompositePassing).opacity, 0.5);
       }
     });
   });

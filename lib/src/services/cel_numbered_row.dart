@@ -66,7 +66,7 @@ List<CompositeNode<P>> celNumberedRow<P>({
   LayerPlacement? placement,
 }) {
   if (cel != null && !asOnePicture && passesThrough(paint)) {
-    return passedThrough(cel.at(placement), paint.opacity);
+    return cel.passedBy(paint, placement);
   }
   CompositeNode<P> pictured(RowPaint paint) =>
       cel?.asOne(paint, placement) ?? CompositeLeaf<P>(rowOf(paint));

@@ -88,6 +88,15 @@ final class CelLaid<P> {
         ),
       };
 
+  /// They laid by a row of [paint], which passes them through
+  /// ([passesThrough]), lying at [placement]: each in its place, mixed at its
+  /// strength — or the one that shows as it was drawn, at that strength
+  /// itself, which is the same pixels and no buffer ([asOne]).
+  List<CompositeNode<P>> passedBy(RowPaint paint, LayerPlacement? placement) =>
+      _aloneAsDrawn == null
+      ? passedThrough(at(placement), paint.opacity)
+      : [asOne(paint, placement)];
+
   /// The number of the one layer that shows, where nothing it is laid by in
   /// the cel changes what was drawn.
   int? get _aloneAsDrawn => switch (_aloneOf(layers).at(null)) {
@@ -244,7 +253,7 @@ List<CompositeNode<CelLayerAlone>> celLaidAlone(
   final cel = _aloneOf(layers);
   return composeOverTheirBackdrops(
     passesThrough(paint)
-        ? passedThrough(cel.at(null), paint.opacity)
+        ? cel.passedBy(paint, null)
         : [cel.asOne(paint, null)],
     blendOf: (layer) => layer.paint.blendMode,
     paintedNormal: (layer) => (
