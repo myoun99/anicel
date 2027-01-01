@@ -273,6 +273,78 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  group('in a rail too short for its groups', () {
+    const short = Size(1600, 560);
+
+    /// The rail's own scroll, and where its view ends.
+    (ScrollPosition, double) scrollOf(WidgetTester tester, String dock) {
+      final scroll = Scrollable.of(
+        tester.element(body(dock)),
+        axis: Axis.vertical,
+      );
+      final box = scroll.context.findRenderObject()! as RenderBox;
+      return (
+        scroll.position,
+        box.localToGlobal(box.size.bottomLeft(Offset.zero)).dy,
+      );
+    }
+
+    testWidgets('🚨the row is in how far the column scrolls: its end is the '
+        'last group\'s foot', (tester) async {
+      await pump(tester, window: short);
+      await open(tester, underRight);
+      await dockIn(tester, timeline, right);
+      await fold(tester, right);
+      final (position, foot) = scrollOf(tester, underRight);
+      expect(position.maxScrollExtent, greaterThan(0), reason: '⛔premise');
+      expect(rowUnder(right), findsOneWidget, reason: '⛔premise');
+
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(body(underRight)).bottom,
+        moreOrLessEquals(foot, epsilon: 1),
+      );
+    });
+
+    testWidgets('🚨a group opened folded is brought into view with its row',
+        (tester) async {
+      await pump(tester, window: short);
+      await dockIn(tester, timeline, underRight);
+      await fold(tester, underRight);
+      await press(tester, railGroupButton(underRight));
+      await open(tester, right);
+      scrollOf(tester, right).$1.jumpTo(0);
+      await tester.pumpAndSettle();
+
+      await tester.tap(railGroupButton(underRight));
+      await tester.pumpAndSettle();
+
+      final (position, foot) = scrollOf(tester, underRight);
+      expect(position.maxScrollExtent, greaterThan(0), reason: '⛔premise');
+      expect(
+        tester.getRect(rowUnder(underRight)).bottom,
+        lessThanOrEqualTo(foot + 1),
+      );
+    });
+  });
+
+  testWidgets('🚨what lies on the canvas beside a rail is told that the row '
+      'of its last group lies there', (tester) async {
+    await pump(tester);
+    await dockIn(tester, timeline, underRight);
+    await fold(tester, underRight);
+    final floor = find.byType(CanvasFloorInsets);
+    final band = tester.widget<CanvasFloorInsets>(floor).rightRailBand!;
+    expect(
+      tester.getTopLeft(floor).dy + band.bottom,
+      moreOrLessEquals(
+        tester.getRect(rowUnder(underRight)).bottom,
+        epsilon: 1,
+      ),
+    );
+  });
+
   testWidgets('the region folded on a panel of no line of its own lays '
       'nothing on the canvas and holds no room there', (tester) async {
     await pump(tester);
