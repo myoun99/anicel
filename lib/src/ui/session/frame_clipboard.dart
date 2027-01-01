@@ -1,3 +1,5 @@
+import 'package:collection/collection.dart'
+    show IterableIntegerExtension;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../controllers/timeline_controller.dart'
@@ -567,10 +569,14 @@ class FrameClipboard implements BringsMedia {
 
   /// The pictures a copy — or a cut — at [place] reads
   /// ([_picturesCarriedBy]), thawed ahead of it ([picturesShownAhead]).
-  WorkAhead takeAheadAt(ClipboardPlace? place) => picturesShownAhead(
+  WorkAhead takeAheadAt(ClipboardPlace? place) =>
+      _aheadOf(drawingsTakenAt(place));
+
+  WorkAhead _aheadOf(Iterable<(LayerId, FrameId)> drawings) =>
+      picturesShownAhead(
     store: _renderCaches.brushFrameStore,
     drawings: [
-      for (final (row, cel) in drawingsTakenAt(place))
+      for (final (row, cel) in drawings)
         if (_cutHolding(row) case final cut?) (cut: cut, row: row, cel: cel),
     ],
     keyOf: _project.brushFrameKeyForCut,
@@ -1400,9 +1406,108 @@ class FrameClipboard implements BringsMedia {
   static TimelineClipRow _oneCellOf(
     FrameId frameId, {
     ExposureInstruction? saying,
-  }) => TimelineClipRow.untimed(
-    TimelineExposure.drawing(frameId, length: 1, instruction: saying),
+  }) => TimelineClipRow.untimed(_commaOf(frameId, saying: saying));
+
+  static TimelineExposure _commaOf(
+    FrameId frameId, {
+    required ExposureInstruction? saying,
+  }) => TimelineExposure.drawing(frameId, length: 1, instruction: saying);
+
+  /// [cels] of [row], each one comma and one after the other, in a run of
+  /// [cells] — [timed] unless it is the one cel a copy takes in all, which is
+  /// then the copy of it stood on ([_oneCellOf]).
+  static TimelineClipRow _celsInTurn(
+    Layer row,
+    List<FrameId> cels, {
+    required int cells,
+    required bool timed,
+  }) => TimelineClipRow(
+    exposures: {
+      for (final (at, cel) in cels.indexed)
+        at: _commaOf(cel, saying: _sayingOf(row, cel)),
+    },
+    length: cells,
+    timed: timed,
   );
+
+  /// The rows a copy of [cels] takes, as a band over them would: from the
+  /// first that holds one to the last, in the order the timeline draws them,
+  /// each with those of its own in the order its blocks show them.
+  ///
+  /// 🗣️F-765-Q15 b (유저 2027-01-01): 「고른 셀을 한 코마씩 차례로」 — 「이거도
+  /// 되네 싶은 느낌이 들도록 다양한 동작을 직관적으로 가능하게만드는게 목표」.
+  /// A cel box has no time of its own, so each is one comma; all else — where
+  /// it lands, what is there already, the rows under the one stood on — is
+  /// the paste's own law, the clip being one a band could have taken.
+  /// ↩️The one pressed was copied, whatever was selected with it.
+  List<({Layer row, List<FrameId> cels})> _rowsOfCels(
+    Iterable<CelNodeHeld> cels,
+  ) {
+    final held = <LayerId, Set<FrameId>>{};
+    for (final (:row, :cel, at: _) in cels) {
+      (held[row] ??= {}).add(cel);
+    }
+    if (held.isEmpty) {
+      return const [];
+    }
+    final drawn = {
+      for (final row
+          in rowsDrawnIn?.call(WorkingPanel.timeline) ??
+              const <TimelineRowAddress>[])
+        ?row.blockLayerId,
+    }.toList();
+    final at = [for (final row in held.keys) drawn.indexOf(row)]..sort();
+    final rows = at.first < 0
+        ? held.keys
+        : drawn.sublist(at.first, at.last + 1);
+    return [
+      for (final id in rows)
+        if (_project.rangeLayerById(id) case final row?
+            when row.kind.takesAuthoredCels)
+          (
+            row: row,
+            cels: [
+              for (final shown in celsFirstShownIn(row))
+                if (held[id]?.contains(shown.cel) ?? false) shown.cel,
+            ],
+          ),
+    ];
+  }
+
+  /// The drawings a copy of [cels] takes ([drawingsTakenAt]).
+  List<(LayerId, FrameId)> drawingsOfCels(Iterable<CelNodeHeld> cels) => [
+    for (final (:row, cels: own) in _rowsOfCels(cels))
+      for (final cel in own) (row.id, cel),
+  ];
+
+  /// The pictures it reads ([takeAheadAt]).
+  WorkAhead takeAheadOfCels(Iterable<CelNodeHeld> cels) =>
+      _aheadOf(drawingsOfCels(cels));
+
+  bool canCopyCels(Iterable<CelNodeHeld> cels) =>
+      drawingsOfCels(cels).isNotEmpty;
+
+  /// Copies [cels], each itself ([_rowsOfCels]).
+  void copyCels(Iterable<CelNodeHeld> cels) {
+    final taken = _rowsOfCels(cels);
+    final each = [for (final it in taken) it.cels.length];
+    final rows = [
+      for (final (:row, cels: own) in taken)
+        _copiedRowFor(
+          row,
+          _celsInTurn(row, own, cells: each.max, timed: each.sum > 1),
+        ),
+    ];
+    final first = taken.indexWhere((it) => it.cels.isNotEmpty);
+    if (first < 0) {
+      return;
+    }
+    _hold(
+      rows[first],
+      frame: taken[first].row.frameById(taken[first].cels.first),
+      rows: rows,
+    );
+  }
 
   /// What the blocks of [drawing] on [row] say — one thing, as the drawing
   /// is (`Instructions.upsertInstructionEventAt` says it on all of them).
@@ -1427,51 +1532,69 @@ class FrameClipboard implements BringsMedia {
     required TimelineClipRow clip,
   }) {
     final layer = place._row;
-    final layers = _layersOf(layer, place._band);
-    final cels = _celsCarriedOn(layers, clip);
+    final taken = _copiedRowFor(
+      layer,
+      clip,
+      band: place._band,
+      keys: _laneVerbs.bandKeysOf(layer.id),
+    );
     // 🚨결정 14 ②ⓐ — the board takes EVERY swept row, in the band's order
     // ([_seatsOf]), and each the keys the band holds on its lanes
     // (one-band-no-lane-tail-Q1).
     final rows = [
       for (final seat in _seatsOf(place))
-        if (seat.id == layer.id)
-          _copiedRowFor(
-            layer,
-            clip,
-            band: place._band,
-            keys: _laneVerbs.bandKeysOf(layer.id),
-          )
-        else
-          _bandRowOf(seat, place._band!),
+        if (seat.id == layer.id) taken else _bandRowOf(seat, place._band!),
     ];
+    _hold(
+      taken,
+      frame: frame,
+      rows: rows,
+      besides: (
+        beganOverItsRows: switch (place._band) {
+          final band? when band.rows.isNotEmpty =>
+            _celRowOf(band, band.rows.first) == null,
+          _ => false,
+        },
+        lanesAlone: _laneVerbs.bandKeysBesides({
+          for (final row in rows) row.layerId,
+        }),
+        transitions: {
+          for (final MapEntry(key: at, value: event)
+              in _transitionsUnder(place).entries)
+            at - _trackStartOf(place): event,
+        },
+        words: [for (final block in _wordsUnder(place)) block.words],
+      ),
+    );
+  }
+
+  /// Puts [rows] in the hand as the copy of [frame] on the row of [taken],
+  /// one of them where that row takes cels, with what was copied [besides]
+  /// them.
+  void _hold(
+    _CopiedRow taken, {
+    required Frame? frame,
+    required List<_CopiedRow> rows,
+    _BesidesTheRows besides = _noneBesides,
+  }) {
     _board._take(_CopiedFrameReference(
       from: this,
-      layerId: layer.id,
+      layerId: taken.layerId,
       frameId: frame?.id,
       frameName: frame?.name,
-      inOne: switch (_cutHolding(layer.id)) {
+      inOne: switch (_cutHolding(taken.layerId)) {
         final cut? when frame != null =>
-          (_celsInOne..askAgain()).of(cut, layer.id, frame.id),
+          (_celsInOne..askAgain()).of(cut, taken.layerId, frame.id),
         _ => null,
       },
-      clip: clip,
-      cels: cels,
-      sounds: _soundsCarriedOn(layers, cels),
+      clip: taken.clip,
+      cels: taken.cels,
+      sounds: taken.sounds,
       rows: rows,
-      beganOverItsRows: switch (place._band) {
-        final band? when band.rows.isNotEmpty =>
-          _celRowOf(band, band.rows.first) == null,
-        _ => false,
-      },
-      lanesAlone: _laneVerbs.bandKeysBesides({
-        for (final row in rows) row.layerId,
-      }),
-      transitions: {
-        for (final MapEntry(key: at, value: event)
-            in _transitionsUnder(place).entries)
-          at - _trackStartOf(place): event,
-      },
-      words: [for (final block in _wordsUnder(place)) block.words],
+      beganOverItsRows: besides.beganOverItsRows,
+      lanesAlone: besides.lanesAlone,
+      transitions: besides.transitions,
+      words: besides.words,
       names: _crossing.namesOf(
         media: {
           for (final row in rows)
@@ -2987,6 +3110,23 @@ class _ClipboardBand {
 
 /// A row and the cells of it a band covers, on the row's own axis.
 typedef _Piece = ({Layer layer, int start, int endExclusive});
+
+/// What a copy takes besides its rows' cells: whether its band began over
+/// them ([_CopiedFrameReference.beganOverItsRows]), and the keys on lanes
+/// alone, the spans and the words it held.
+typedef _BesidesTheRows = ({
+  bool beganOverItsRows,
+  List<LanesAlone> lanesAlone,
+  Map<int, InstructionEvent> transitions,
+  List<String> words,
+});
+
+const _BesidesTheRows _noneBesides = (
+  beganOverItsRows: false,
+  lanesAlone: [],
+  transitions: {},
+  words: [],
+);
 
 /// 🚨결정 14 ②ⓐ (유저 확정 2026-08-22) — ONE ROW OF THE CLIPBOARD.
 ///

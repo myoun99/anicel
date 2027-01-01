@@ -282,11 +282,10 @@ Future<void> renameInnerLayer(
   commit: (name) => session.celLayers.rename(on.held, name),
 );
 
-/// The press menu of the cel stood on, opened by [press]: its colour and its
-/// delete for it and all held with it, its name and a copy for it alone — a
-/// block's name is the one's stood on too, whatever is selected
-/// (`FrameVerbs.renameSelectedFrame`), and several cels have no times to lie
-/// at in a copy, as a band's blocks have (F-765-Q15).
+/// The press menu of the cel stood on, opened by [press]: its colour, its
+/// copy and its delete for it and all held with it, its name for it alone —
+/// as a block's is the one's stood on, whatever is selected
+/// (`FrameVerbs.renameSelectedFrame`).
 ///
 /// 🗣️F-765-Q11 a (유저 2027-01-01): its name, its colour, a copy of it and
 /// its delete, and no more. A cel's block has a menu of its own on the
@@ -318,8 +317,8 @@ bool openCelMenu(
           keyValue: 'layers-cel-copy',
           label: editorActionLabel(EditorActionIds.editCopy),
           icon: editorActionIcon(EditorActionIds.editCopy),
-          enabled: session.canCopyFrameAtCurrentFrame,
-          onSelected: session.copyFrameAtCurrentFrame,
+          enabled: session.clipboard.canCopyCels(held),
+          onSelected: () => session.clipboard.copyCels(held),
         ),
         const PanelFlyoutDivider(),
         PanelFlyoutItem(

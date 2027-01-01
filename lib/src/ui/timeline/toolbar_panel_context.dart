@@ -450,7 +450,7 @@ extension ToolbarSharedPresses on ToolbarPanelContext {
 
 /// The boards the shared pill's copy takes into — one copy in hand,
 /// whichever of them took it (`AppClipboard`).
-enum _Board { text, rows, effects, keys, frames, cuts }
+enum _Board { text, rows, effects, cels, keys, frames, cuts }
 
 /// The clipboard's four buttons, said ONCE for both panels: a panel answers
 /// only WHERE its press stands ([clipboardPlace]), and the board's verbs
@@ -518,6 +518,7 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   bool get canCutRun => switch (_boardTaken) {
     _Board.rows => session.layerClipboard.canCutSelectedRows,
     _Board.cuts => session.cutClipboard.canCut,
+    _Board.cels => session.cells.canDeleteCels(session.celsToCopy),
     _Board.frames => session.clipboard.canCutAt(clipboardPlace),
     _Board.text || _Board.effects || _Board.keys => true,
     null => false,
@@ -536,6 +537,10 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
         }
       case _Board.effects:
         session.effectClipboard.cut();
+      case _Board.cels:
+        final cels = session.celsToCopy;
+        session.clipboard.copyCels(cels);
+        session.cells.deleteCels(cels);
       case _Board.keys:
         session.keyClipboard.cut();
       case _Board.frames:
@@ -559,7 +564,10 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
     cuts:
         cutsAreThisPanels &&
         session.storyboardRows.storyboardSelectedCutIds.isNotEmpty,
-    layers: () => _copiesRows || session.effectClipboard.namesEffects,
+    layers: () =>
+        _copiesRows ||
+        session.effectClipboard.namesEffects ||
+        session.clipboard.canCopyCels(session.celsToCopy),
     cells: () =>
         session.keyClipboard.canCopy ||
         standsOnACut ||
@@ -595,7 +603,9 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
     return switch (_copySubject) {
       PillSubject.cuts => _Board.cuts,
       PillSubject.layers when _copiesRows => _Board.rows,
-      PillSubject.layers => _Board.effects,
+      PillSubject.layers when session.effectClipboard.namesEffects =>
+        _Board.effects,
+      PillSubject.layers => _Board.cels,
       PillSubject.cells when session.keyClipboard.canCopy => _Board.keys,
       PillSubject.cells when standsOnACut => _Board.cuts,
       PillSubject.cells => _Board.frames,
@@ -619,6 +629,8 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
         }
       case _Board.effects:
         session.effectClipboard.copy();
+      case _Board.cels:
+        session.clipboard.copyCels(session.celsToCopy);
       case _Board.keys:
         session.keyClipboard.copy();
       case _Board.frames:
@@ -635,6 +647,7 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
       switch (_boardTaken) {
         _Board.rows => session.layerClipboard.drawingsTaken(lifted: lifted),
         _Board.cuts => session.cutClipboard.drawingsInHand,
+        _Board.cels => session.clipboard.drawingsOfCels(session.celsToCopy),
         _Board.frames => session.clipboard.drawingsTakenAt(clipboardPlace),
         _Board.text || _Board.effects || _Board.keys || null => const [],
       };
@@ -644,6 +657,7 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   WorkAhead? takeAhead({required bool lifted}) => switch (_boardTaken) {
     _Board.rows => session.layerClipboard.takeAhead(lifted: lifted),
     _Board.cuts => session.cutClipboard.takeAhead,
+    _Board.cels => session.clipboard.takeAheadOfCels(session.celsToCopy),
     _Board.frames => session.clipboard.takeAheadAt(clipboardPlace),
     _Board.text || _Board.effects || _Board.keys || null => null,
   };

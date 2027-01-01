@@ -705,6 +705,34 @@ void main() {
     );
   });
 
+  testWidgets('🎯cels selected together are copied together by the menu of '
+      'one of them, one comma each (F-765-Q15)', (tester) async {
+    await pump(tester, all);
+    await drag(
+      tester,
+      tester.getCenter(lineAt(1)),
+      tester.getCenter(lineAt(0)),
+    );
+    expect(
+      selected(tester),
+      containsAll([celName(0), celName(1)]),
+      reason: '⛔premise',
+    );
+    await tester.tap(lineAt(1), buttons: 2);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('layers-cel-copy')));
+    await tester.pumpAndSettle();
+    session
+      ..selectLayer(row)
+      ..selectFrameIndex(12)
+      ..pasteLinkedFrameAtCurrentFrame();
+    final blocks = session.layerById(row)!.timeline;
+    expect(
+      [for (final at in const [12, 13]) (blocks[at]?.frameId, blocks[at]?.length)],
+      [(cels[0], 1), (cels[1], 1)],
+    );
+  });
+
   group('🚨a menu\'s delete takes what is selected and no more: a cel where '
       'the cel is selected, a layer in it where the layer is', () {
     /// The upper cel's lowest layer and the lower cel with all its lines,

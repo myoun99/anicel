@@ -4418,6 +4418,11 @@ class EditorSessionManager extends ChangeNotifier
     ];
   }
 
+  /// The cels among them: what the shared copy and 잘라내기 take, a layer
+  /// inside a cel being no board's (F-765-Q15).
+  List<CelNodeHeld> get celsToCopy =>
+      celNodesByKind(celNodesToDelete, celOf: celOf).cels;
+
   /// Whether [deleteCelNodes] of [held] would take anything.
   bool deletesCelNodes(List<CelNodeHeld> held) {
     final (:cels, :inside) = celNodesByKind(held, celOf: celOf);
