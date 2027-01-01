@@ -538,6 +538,16 @@ fn a_band_is_as_wide_as_its_first_circle_reads() {
     assert_eq!(passed.bound([0, 8]), sums[0]);
 }
 
+/// A circle turned binds its means, and no sums: a band by one is as wide
+/// as those let it be, though it hands no light on.
+#[test]
+fn a_band_turned_is_as_wide_as_its_means() {
+    let passed = Passed { across: [0, 100], paper: [-500, -500, 1000, 1000], edge: Edge::Nothing, reaches: vec![40], by: vec![By::Spectrum] };
+    let means = lit_bytes(passed.puts([0, 8])[0]);
+    assert!(means > 0, "⛔premise");
+    assert_eq!(passed.bound([0, 8]), means);
+}
+
 /// What the first circle gathers is handed the second as bright as it is,
 /// past white too: a white lamp at gain 9 is 655350, a ninth of it 72817,
 /// and a pixel aside of the lamp has two thirds of that — 48545, 189. Cut to
