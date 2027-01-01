@@ -23,6 +23,8 @@ import 'package:anicel/src/ui/panels/layer_cel_row.dart';
 import 'package:anicel/src/ui/panels/layer_panel_lines.dart';
 import 'package:anicel/src/ui/panels/layers_panel.dart';
 import 'package:anicel/src/ui/panels/layers_panel_view.dart';
+import 'package:anicel/src/ui/playback/canvas_playback_controller.dart'
+    show PlaybackScope;
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
 import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
 import 'package:anicel/src/ui/text/model_vocabulary.dart' show CelLayerNodeWords;
@@ -37,6 +39,7 @@ import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/drag_chip.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
+import '../../helpers/a_canvas_whose_frame_is_told.dart';
 import '../../helpers/a_session_of_painted_rows.dart'
     show drawingRow, mirrorsOn;
 import '../../helpers/named_finders.dart';
@@ -297,6 +300,50 @@ void main() {
     expect(lines(tester), [celName(0), 'Layer 2', 'Layer 1']);
     expect(twirl, findsOneWidget);
     expect(session.standingCelLayers.numberIn(row, cel(0)), 2);
+  });
+
+  testWidgets('🚨a film played and stopped on another cel of the row lists '
+      'that cel\'s, and lights the one stood on', (tester) async {
+    await pump(tester, now);
+    Finder line(int cel) => find.named('layers-cel-row-$row-${cels[cel]}-0');
+    expect(line(0), findsOneWidget, reason: '⛔premise');
+
+    // On a canvas, whose picture the playhead is drawn for: it is on the
+    // frame the run is stopped at while the run is still on.
+    final screen = aCanvasToldOf(session);
+    void up() {
+      final cursors = session.playheadCursors;
+      screen
+        ..standHanded = cursors.stand
+        ..standUp = cursors.stand;
+      cursors.canvas.moved();
+    }
+
+    final playback = session.playbackRig.playback
+      ..play(scope: PlaybackScope.activeCut)
+      ..seekToGlobalFrame(4);
+    up();
+    await tester.pump();
+    expect(session.playheadCursors.cutFrame.value, 4, reason: '⛔premise');
+    expect(line(0), findsOneWidget, reason: 'a run turns no list');
+
+    final went = <int>[];
+    session.playheadCursors.cutFrame.addListener(
+      () => went.add(session.playheadCursors.cutFrame.value),
+    );
+    playback.stop();
+    await tester.pump();
+    up();
+    await tester.pumpAndSettle();
+    expect(went, isEmpty, reason: '⛔premise: drawn there all along');
+    expect(session.currentFrameIndex, 4, reason: '⛔premise');
+    expect(line(0), findsNothing);
+    expect(
+      tester.widget<LayerCelRow>(
+        find.ancestor(of: line(1), matching: find.byType(LayerCelRow)),
+      ).standOf().stood,
+      isTrue,
+    );
   });
 
   testWidgets('with every cel listed a cel\'s layers stand under it, and '

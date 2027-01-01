@@ -157,6 +157,10 @@ class _LayersPanelState extends State<LayersPanel> {
     _session.playheadCursors.cutFrame,
     _session.standing.activeLayerListenable,
     _session.layerStack.celTintRevision,
+    // A run turns no list ([_stoodElsewhere]), and the playhead stands where
+    // it left it before it has ended: its end turns it. ↩️Nothing did, and a
+    // film played within one cut left the cel of the frame it began on.
+    _session.playbackRig.playback.isActiveListenable,
   ]);
 
   /// The lines under the rows, swept as those are and carried in their cel.
