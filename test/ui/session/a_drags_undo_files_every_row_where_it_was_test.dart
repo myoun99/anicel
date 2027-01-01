@@ -62,6 +62,40 @@ void main() {
     expect(s.layers, before);
   });
 
+  // ↩️The folder kept the name it had been given in the track's structure
+  // while it filed the row (`Layer.conteKey`), and the structure had let go
+  // of it (01-01, the save's random hands).
+  test('🎯an empty folder riding the conte is as it was once the row let go '
+      'in it is taken back', () {
+    late LayerId conte;
+    final s = sessionOf((s) {
+      conte = conteRow(s, const [2]);
+      drawingRow(s, const [4]);
+      s.layerStack.addLayerOfKind(LayerKind.folder);
+    });
+    final drawn = s.layers.lastWhere((row) => row.kind == LayerKind.animation);
+    final folder = s.layers.folderLayers.single;
+    void letGoOn(LayerId held, LayerId onto) => s.layerRowDragVerbs
+      ..beginLayerRowDrag(LayerRowSubject(held))
+      ..updateLayerRowDropOnRow(
+        s.layers,
+        s.layers.indexWhere((row) => row.id == onto),
+        onto,
+      )
+      ..endLayerRowDrag();
+
+    letGoOn(folder.id, conte);
+    final before = s.layers;
+    expect(before.byId(folder.id)!.attachedToLayerId, conte, reason: '⛔전제');
+
+    letGoOn(drawn.id, folder.id);
+    expect(s.layers.byId(drawn.id)!.folderId, folder.id, reason: '⛔전제');
+    expect(s.layers.byId(folder.id)!.conteKey, isNotNull, reason: '⛔전제');
+
+    s.undo();
+    expect(s.layers, before);
+  });
+
   for (final there in ['in no folder', 'in the other folder']) {
     test('🎯a folder let go on the conte is taken back, and done again, where '
         'a linked cut files its row $there', () {
