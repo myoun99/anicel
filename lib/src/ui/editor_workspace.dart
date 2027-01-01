@@ -160,7 +160,6 @@ import 'panels/editor_panel_tabs.dart';
 import 'panels/workspace_layout_store.dart';
 import 'panels/workspace_panels_menu.dart';
 import 'widgets/app_scrollbar.dart';
-import 'widgets/drawn_icons.dart';
 import 'widgets/face_ink_well.dart';
 import 'widgets/lifting_button.dart';
 import 'widgets/live_sheet.dart';
@@ -286,6 +285,7 @@ import 'timesheet_tab_host.dart';
 import 'input/control_press_claim.dart';
 import 'input/os_file_drop.dart';
 import 'input/wheel_law.dart' show ShortRoomScrollPhysics;
+import 'widgets/icon_while_on.dart';
 
 part 'workspace/workspace_collapsed_rows.dart';
 part 'workspace/workspace_folded_storyboard.dart';
@@ -4251,7 +4251,7 @@ class _RailGroupButton extends StatelessWidget {
             tooltip: tooltip,
             icon: tabs.isEmpty
                 ? Icon(Icons.add, color: AppColors.addGlyph(enabled: true))
-                : Icon(DrawnIcons.of(tabs.first.icon, on: open)),
+                : Icon(iconWhileOn(tabs.first.icon, on: open)),
             selected: open,
             onPressed: onPressed,
             lift: carried == null ? null : lifted,

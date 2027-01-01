@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:anicel/src/ui/widgets/drawn_icons.dart';
+import 'package:anicel/src/ui/widgets/icon_while_on.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,17 +58,17 @@ void main() {
 
   test('an icon that is on is the one drawn so, and any other stays', () {
     final names = File(iconNames).readAsStringSync();
-    for (final name in drawnWhileOn().keys) {
+    for (final name in drawnWhileOn().keys.where(iconsDrawn().containsKey)) {
       final camel = name.replaceAllMapped(
         RegExp('_(.)'),
         (letter) => letter[1]!.toUpperCase(),
       );
       expect(names, contains('    $camel: ${camel}On,'), reason: name);
     }
-    expect(DrawnIcons.of(DrawnIcons.solo, on: true), DrawnIcons.soloOn);
-    expect(DrawnIcons.of(DrawnIcons.solo, on: false), DrawnIcons.solo);
-    expect(DrawnIcons.of(DrawnIcons.soloOn, on: true), DrawnIcons.soloOn);
-    expect(DrawnIcons.of(DrawnIcons.transform, on: true), DrawnIcons.transform);
+    expect(iconWhileOn(DrawnIcons.solo, on: true), DrawnIcons.soloOn);
+    expect(iconWhileOn(DrawnIcons.solo, on: false), DrawnIcons.solo);
+    expect(iconWhileOn(DrawnIcons.soloOn, on: true), DrawnIcons.soloOn);
+    expect(iconWhileOn(DrawnIcons.transform, on: true), DrawnIcons.transform);
   });
 
   test('a panel that is on is its frame filled, its picture taken out', () {
@@ -108,7 +109,15 @@ void main() {
     const side = 96;
     final drawn = iconsDrawn();
     final on = drawnWhileOn();
+    final rowSpan = layersOf(drawn['row_span']!);
+    expect(
+      [for (final (icon: _, :ink) in DrawnIcons.rowSpan) ink],
+      [.45, 1],
+      reason: 'the lines over and under the row are faint',
+    );
     for (final (name, icon, shape) in [
+      for (final (at, layer) in rowSpan.indexed)
+        ('row_span $at', DrawnIcons.rowSpan[at].icon, layer.shape),
       for (final (name, icon) in [
         ('solo', DrawnIcons.solo),
         ('keep_colour', DrawnIcons.keepColour),
@@ -118,6 +127,7 @@ void main() {
         (name, icon, layersOf(drawn[name]!).single.shape),
       ('solo, on', DrawnIcons.soloOn, on['solo']!),
       ('onion_skin, on', DrawnIcons.onionSkinOn, on['onion_skin']!),
+      ('repeat, on', DrawnIcons.repeatOn, on['repeat']!),
       (
         'panel_timesheet, on',
         DrawnIcons.panelTimesheetOn,

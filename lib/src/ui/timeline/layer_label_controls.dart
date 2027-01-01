@@ -38,6 +38,7 @@ import '../widgets/rail_glyph_button.dart';
 import '../widgets/value_box_row.dart';
 import '../text/text_line.dart' show textLineTypeIn;
 import '../widgets/drawn_icons.dart';
+import '../widgets/icon_while_on.dart';
 import 'layer_plate_words.dart';
 import 'row_control_surface.dart';
 
@@ -799,7 +800,7 @@ RailIconGlyph fxGlyph(
     color: AppColors.accent.withValues(alpha: 0.5),
   ),
   LayerFxState.on => RailIconGlyph(
-    DrawnIcons.of(DrawnIcons.effects, on: true),
+    iconWhileOn(DrawnIcons.effects, on: true),
     color: AppColors.accent,
   ),
   LayerFxState.off => RailIconGlyph(
@@ -1048,7 +1049,7 @@ class LayerTimesheetToggleButton extends StatelessWidget {
         iconSize: 16,
       ),
       glyph: RailIconGlyph(
-        DrawnIcons.of(DrawnIcons.timesheet, on: onTimesheet),
+        iconWhileOn(DrawnIcons.timesheet, on: onTimesheet),
         color: onTimesheet
             ? AppColors.accent
             : colorScheme.onSurface.withValues(alpha: 0.35),

@@ -6,6 +6,7 @@ import '../input/control_press_claim.dart';
 import 'icon_button_box.dart';
 import 'app_tooltip.dart';
 import 'drawn_icons.dart';
+import 'icon_while_on.dart';
 import 'named.dart';
 import 'press_face.dart';
 
@@ -28,7 +29,7 @@ final class RailIconGlyph {
 
   /// This one on a button that is [on], or is not ([DrawnIcons.of]).
   RailIconGlyph shown({required bool on}) =>
-      RailIconGlyph(DrawnIcons.of(icon, on: on), color: color, flipped: flipped);
+      RailIconGlyph(iconWhileOn(icon, on: on), color: color, flipped: flipped);
 
   @override
   bool operator ==(Object other) =>

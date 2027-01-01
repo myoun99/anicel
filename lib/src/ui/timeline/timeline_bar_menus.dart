@@ -17,7 +17,8 @@ import '../dialogs/fx_preset_window.dart' show showFxPresetWindow;
 import '../dialogs/kept_preset_window.dart' show KeptPresetWindow;
 import '../editor_session_manager.dart';
 import '../session/effects_and_fx.dart' show EffectChainHolder;
-import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
+import '../shortcuts/editor_action_icons.dart'
+    show editorActionGlyph, editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
@@ -136,17 +137,16 @@ class TimelineBarMenus {
       // Layer menu has — own cels riding the base's FX. FREE authors its
       // own timeline; SYNCED mirrors the base's exposures (ghost rows).
       const PanelFlyoutDivider(),
-      // ① (유저 확정): the SAME glyph the rail draws on an attached row
-      // ([LayerAttachArrowCell]), flipped the same way for the above
-      // placement. These used to be `north_east`/`south_east` — a second
-      // vocabulary for attachment, so the menu that MAKES the row and the
-      // row it makes did not look like the same idea.
+      // 🗣️simple-icons-that-fill-when-on (유저 2027-01-01, 「모두 안 1로」):
+      // each its own picture — the base, the row it makes above or under it
+      // and the elbow between, the row filled where it mirrors the base's
+      // exposures. ↩️All four were the rail's arrow ([LayerAttachArrowCell]),
+      // flipped for the ones above, and the two kinds looked the same.
       PanelFlyoutItem(
         keyValue: 'add-layer-attach-free-above',
         label: editorActionLabel(EditorActionIds.layerAttachFreeAbove),
         shortcuts: const [EditorActionIds.layerAttachFreeAbove],
         icon: editorActionIcon(EditorActionIds.layerAttachFreeAbove),
-        iconFlipY: true,
         enabled: panel.canAddAttachedLayer,
         onSelected: () => panel.addAttachedLayer(
           AttachedPlacement.above,
@@ -169,7 +169,6 @@ class TimelineBarMenus {
         label: editorActionLabel(EditorActionIds.layerAttachSyncedAbove),
         shortcuts: const [EditorActionIds.layerAttachSyncedAbove],
         icon: editorActionIcon(EditorActionIds.layerAttachSyncedAbove),
-        iconFlipY: true,
         enabled: panel.canAddAttachedLayer,
         onSelected: () =>
             panel.addAttachedLayer(AttachedPlacement.above),
@@ -539,7 +538,7 @@ class TimelineBarMenus {
         keyValue: 'select-row-span-button',
         label: editorActionLabel(EditorActionIds.frameSelectRowSpan),
         shortcuts: const [EditorActionIds.frameSelectRowSpan],
-        icon: editorActionIcon(EditorActionIds.frameSelectRowSpan),
+        glyph: editorActionGlyph(EditorActionIds.frameSelectRowSpan),
         enabled: panel.canSelectRowSpan,
         onSelected: panel.selectRowSpan,
       ),

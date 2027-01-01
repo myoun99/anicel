@@ -16,8 +16,8 @@ import '../theme/disabled_ink.dart';
 import '../input/control_press_claim.dart';
 import 'app_icon_button.dart';
 import 'boolean_dot.dart';
-import 'drawn_icons.dart';
 import 'ellipsis_text.dart';
+import 'icon_while_on.dart';
 import 'keyboard_press.dart';
 import 'press_outside_closes.dart';
 import 'rail_glyph_button.dart';
@@ -253,7 +253,6 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
     required this.keyValue,
     required this.label,
     this.icon,
-    this.iconFlipY = false,
     this.glyph,
     this.ink,
     this.swatch,
@@ -321,14 +320,6 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
 
   final String label;
   final IconData? icon;
-
-  /// Mirrors [icon] vertically.
-  ///
-  /// For the ONE case the rail already solved this way: an attach arrow
-  /// points down-right natively, and the above-placement one is that same
-  /// glyph flipped ([LayerAttachArrowCell]). A separate up-arrow glyph would
-  /// be a second vocabulary for a distinction the rail makes by flipping.
-  final bool iconFlipY;
 
   /// A glyph the icon font does not draw as it stands — the fill's bucket
   /// pouring left (F-645, `FillGlyphIcon`) — inked as [icon] is: the row's
@@ -2246,16 +2237,13 @@ List<Widget> _leadingMark(PanelFlyoutItem entry) => [
     ),
     const SizedBox(width: 8),
   ] else if (entry.icon != null) ...[
-    Transform.flip(
-      flipY: entry.iconFlipY,
-      child: Icon(
-        DrawnIcons.of(
-          entry.icon!,
-          on: entry.selected || (entry.checked ?? false),
-        ),
-        size: 16,
-        color: _glyphInkFor(entry),
+    Icon(
+      iconWhileOn(
+        entry.icon!,
+        on: entry.selected || (entry.checked ?? false),
       ),
+      size: 16,
+      color: _glyphInkFor(entry),
     ),
     const SizedBox(width: 8),
   ],
