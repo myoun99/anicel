@@ -563,6 +563,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
               onSelectLayer: rows.onSelectLayer,
               labelDoubleClick: rows.labelDoubleClick,
               onSelectFrame: rows.onSelectFrame,
+              onSelectFrameOfCell: rows.onSelectFrameOfCell,
               // 🚨T10's second half (유저: 「클릭하고 떼면 뭐든 비우게」). The
               // press picks and may deliberately hold the selection — it could
               // be the start of a move — so something has to clear when the

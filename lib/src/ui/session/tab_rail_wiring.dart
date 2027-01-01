@@ -203,6 +203,7 @@ class TabRailWiring {
       labelDoubleClick: (pressed) =>
           renameOnLabelDoubleClick(context, session, pressed),
       onSelectFrame: sessionCutFramePress(session),
+      onSelectFrameOfCell: sessionCellFramePress(session),
       onSettledPress: session.clearTimelineSelections,
       attachArrowPlacementOf: attach.arrowOf,
       attachGroups: attach.groups,
