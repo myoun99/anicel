@@ -61,6 +61,31 @@ void main() {
       refused(set([mutant(), mutant()]), 'two mutants');
       refused('{}', 'no list');
     });
+
+    test('🚨one that removes a folder whole is refused, and so is one that '
+        'takes away the folder made for it', () {
+      // 2027-01-01: a mutant was to put the first of these in tool/run.sh,
+      // which this tool runs for real.
+      for (final to in [
+        r'rm -rf "$LOCALAPPDATA"',
+        r'Remove-Item $d -Recurse',
+        'folder.deleteSync(recursive: true);',
+        r'find "$X" -type f -delete',
+      ]) {
+        expect(
+          () => mutantsOf(set([mutant(to: to)])),
+          throwsFormatException,
+          reason: to,
+        );
+      }
+      const makes = r'own=$(mktemp -d)';
+      expect(
+        () => mutantsOf(set([mutant(from: makes, to: r'own=$HOME')])),
+        throwsFormatException,
+      );
+      expect(mutantsOf(set([mutant(from: makes, to: '$makes;')])), hasLength(1));
+      expect(mutantsOf(set([mutant(to: r'rm -f "$one"')])), hasLength(1));
+    });
   });
 
   group('where it lies', () {

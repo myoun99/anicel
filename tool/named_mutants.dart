@@ -79,6 +79,11 @@ NamedMutant _mutantOf(Object? one, Map<dynamic, dynamic> set, Set<String> had) {
     throw FormatException('$name: it needs a file, and words "from" and "to"');
   }
   if (from == to) throw FormatException('$name: it changes nothing');
+  if (_removes.allMatches(to).length > _removes.allMatches(from).length ||
+      _makes.allMatches(to).length < _makes.allMatches(from).length) {
+    throw FormatException('$name: it removes a folder whole, or takes '
+        'away the one made to be removed, and it lies in the real file — pin that on a piece of text the test holds');
+  }
   if (tests is! List || tests.isEmpty) {
     throw FormatException('$name: no tests are to notice it');
   }
@@ -90,6 +95,19 @@ NamedMutant _mutantOf(Object? one, Map<dynamic, dynamic> set, Set<String> had) {
     tests: tests.cast<String>(),
   );
 }
+
+/// What removes a folder whole, in a script or in Dart.
+///
+/// 🚨NO MUTANT BRINGS ONE (2027-01-01, card a-hook-test-began-removing-the-
+/// users-appdata): an hour after a test had begun on the user's AppData, the
+/// mutant for the law against it was to put `rm -rf "$LOCALAPPDATA"` in
+/// tool/run.sh — which this very tool runs, for real, to ask its tests.
+final _removes = RegExp(
+  r'\brm\s+-\w*[rR]|--recursive\b|recursive: true|Remove-Item|rmSync|-delete\b',
+);
+
+/// What makes the folder a script removes at its end.
+final _makes = RegExp(r'\bmktemp\b|createTemp(Sync)?\(');
 
 String? _words(Object? said) => switch (said) {
   String() => said,
