@@ -24,7 +24,7 @@ import '../timeline/timeline_block_look.dart'
 import '../timeline/timeline_double_tap.dart'
     show timelineLabelDoubleTapDetector;
 import '../timeline/timeline_layer_controls_row.dart'
-    show LayerBlendSteps, LayerRowPlate, layerRowPlate;
+    show LayerBlendSteps, layerPlateUnder, layerRowPlate;
 import '../widgets/clip_button.dart';
 import '../widgets/drag_chip.dart' show DragChipItem;
 import '../widgets/ellipsis_text.dart';
@@ -197,7 +197,8 @@ class LayerCelRow extends StatelessWidget {
   ) {
     final colours = Theme.of(context).colorScheme;
     final named = Expanded(child: _name(context, stand, name, eye));
-    return LayerRowPlate(
+    return layerPlateUnder(
+      context,
       size: look.size,
       padding: const EdgeInsets.only(right: layerRailEndPadding),
       decoration: layerRowPlate(colours, active: stand.stood),

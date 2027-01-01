@@ -32,8 +32,9 @@ import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
     show layerRailLabelSlotStart;
 import 'package:anicel/src/ui/timeline/timeline_block_look.dart'
     show timelineEmptyBlockGrey;
+import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart'
-    show LayerRowPlate, TimelineLayerControlsRow;
+    show TimelineLayerControlsRow;
 import 'package:anicel/src/ui/widgets/row_plate.dart';
 
 import '../../helpers/a_folder_written_around_a_row.dart';
@@ -240,17 +241,21 @@ void main() {
     expect(celLine(ofOne: false), withOne);
     expect(session.activeLayerId, row, reason: '⛔premise');
     final plates = [
-      for (final plate in tester.widgetList<LayerRowPlate>(
+      for (final plate in tester.widgetList<RowPlate>(
         find.descendant(
           of: find.byWidgetPredicate(
             (it) => it is LayerCelRow && it.face.layer.id == row,
           ),
-          matching: find.byType(LayerRowPlate),
+          matching: find.byType(RowPlate),
         ),
       ))
-        plate.stood,
+        plate.label,
     ];
-    expect(plates, [false], reason: "its row is stood on, and no cel's");
+    expect(
+      plates,
+      [AppText.strings.semLayer],
+      reason: "its row is stood on, and no cel's",
+    );
 
     final steps = session.historyManager.undoCount;
     for (final name in [
