@@ -5,6 +5,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/gestures.dart' show kTertiaryButton;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuScreen;
 
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/camera_pose.dart';
@@ -18,6 +19,7 @@ import 'package:anicel/src/ui/playback/frame_picture_view.dart'
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/an_app_on_the_glass.dart';
+import '../helpers/settle_async.dart';
 
 /// 🚨★★★A SHEET'S HANDWRITING IS SEEN BENEATH THE WINDOW AS A CANVAS'S
 /// STROKE IS, AND LOOKS AS IN THE APP'S OWN FRAMES: on the timesheet, the
@@ -232,6 +234,7 @@ void main() {
   ]) {
     testWidgets('🎯a stroke begun as the pen comes over $said is seen in '
         'every picture on the way beneath, and there', (tester) async {
+      final madeBefore = GpuScreen.debugMade;
       final app = await aSheetDrawnOn(
         tester,
         tab: tab,
@@ -304,6 +307,12 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
+      // A panel's shot of the page drawn on may be on its way still, and
+      // holds the picture it is taken of till it is through.
+      await settleAsync(
+        tester,
+        () => GpuScreen.debugUnfreedSince(madeBefore).isEmpty,
+      );
     });
   }
 
