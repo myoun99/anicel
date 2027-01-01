@@ -36,7 +36,6 @@ class InstantTapRegion extends SingleChildRenderObjectWidget {
     this.onPressDown,
     this.onSettledTap,
     this.onShiftTap,
-    this.settlesInside = false,
     this.pressSeeksFor,
     this.behavior = HitTestBehavior.deferToChild,
   });
@@ -72,11 +71,6 @@ class InstantTapRegion extends SingleChildRenderObjectWidget {
   /// This fires whether or not [onTap] already ran on the down, so a caller
   /// can use both: the down is the pick, the settled release is the tap.
   final void Function(Offset localPosition)? onSettledTap;
-
-  /// Whether [onSettledTap] asks the release to be on the box too, as a
-  /// button's is: a box smaller than [travelSlop] reaches is left by a press
-  /// that has not travelled.
-  final bool settlesInside;
 
   /// The primary action of a SHIFT press ([aPressHoldsShift], judged at the
   /// down), in place of [onTap] and at its moment: the range from where you
@@ -288,9 +282,7 @@ class RenderInstantTapRegion extends RenderProxyBoxWithHitTestBehavior {
     }
     // And whoever acted, a press that did not travel was a TAP — but not
     // a Shift press's, whose action was to select.
-    final onIt =
-        !_region.settlesInside || size.contains(event.localPosition);
-    if (!travelled && !shift && onIt) {
+    if (!travelled && !shift) {
       _region.onSettledTap?.call(local);
     }
   }

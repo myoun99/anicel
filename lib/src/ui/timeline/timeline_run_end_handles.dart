@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,12 +9,16 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_repeat.dart';
 import '../dashed_path.dart';
+import '../input/control_press_claim.dart' show ControlPressClaim;
+import '../repaint_props.dart';
 import 'axis_turn.dart' show extentAlong;
 import 'timeline_cell_style.dart'
     show timelineDrawingHeldColor, timelineTextOnColor;
 import 'timeline_frame_geometry.dart';
 import 'timeline_frame_span_layout.dart';
+import '../text/app_face.dart';
 import '../text/laid_out_glyph.dart';
+import '../theme/app_theme.dart' show AppCursors;
 import '../theme/text_on_ground.dart' show textOnColor;
 
 /// Session-level hooks for the run-edge affordances (UI-R9 #10, TVP
@@ -462,6 +467,109 @@ void paintTimelineRunGlyph(
 final SignedMemo<Null, TextStyle> _onABoldLine = SignedMemo(
   'a type on a bold line',
 );
+
+/// A letter saying how something goes on past its last block or key, as the
+/// button that opens the list to pick another: a run's property tag as a
+/// widget of its own, for a row whose chrome draws none — an fx lane's.
+///
+/// 🗣️F-773 (유저 2027-01-01): 「블록 뒤의 성질 변경 버튼이랑 다른게 신경쓰여.
+/// 성질변경은 그거자체로 하나의 버튼이라 누른다고 거기로 인덱스 이동
+/// 되는것도아니고 제대로 버튼이란 느낌나는데 … 그쪽으로 통일」 — its size, its
+/// glyph, its three inks and its press, which is no one's but its own.
+class TimelineRunLetterButton extends StatefulWidget {
+  const TimelineRunLetterButton({
+    super.key,
+    required this.letter,
+    required this.label,
+    required this.frameCellExtent,
+    required this.fit,
+    required this.open,
+  });
+
+  final String letter;
+
+  /// What a reader says of it.
+  final String label;
+  final double frameCellExtent;
+
+  /// The share of its size its box kept ([timelineRunClusterGlyphFit]).
+  final double fit;
+
+  /// Opens its list, over once that is shut.
+  final Future<void> Function(BuildContext context) open;
+
+  @override
+  State<TimelineRunLetterButton> createState() =>
+      _TimelineRunLetterButtonState();
+}
+
+class _TimelineRunLetterButtonState extends State<TimelineRunLetterButton> {
+  bool _hovered = false;
+  bool _open = false;
+
+  Future<void> _press() async {
+    setState(() => _open = true);
+    await widget.open(context);
+    if (mounted) {
+      setState(() => _open = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: widget.label,
+    onTap: () => unawaited(_press()),
+    child: MouseRegion(
+      cursor: AppCursors.pressWhen(live: true),
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: ControlPressClaim(
+        onPressed: () => unawaited(_press()),
+        child: CustomPaint(
+          painter: RunLetterPainter(
+            letter: widget.letter,
+            type: styleInked(
+              styleSized(
+                appFaceOf(DefaultTextStyle.of(context).style),
+                timelineRunClusterGlyphSize(widget.frameCellExtent) *
+                    widget.fit,
+              ),
+              timelineRunGlyphColor(
+                Theme.of(context).colorScheme,
+                hovered: _hovered,
+                operating: _open,
+              ),
+            ),
+          ),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    ),
+  );
+}
+
+/// [TimelineRunLetterButton]'s letter, in the ink the pointer gives it.
+class RunLetterPainter extends CustomPainter with RepaintOnProps {
+  RunLetterPainter({required this.letter, required this.type});
+
+  final String letter;
+  final TextStyle type;
+
+  @override
+  void paint(Canvas canvas, Size size) => paintTimelineRunGlyph(
+    canvas,
+    text: letter,
+    slot: Offset.zero & size,
+    type: type,
+  );
+
+  @override
+  bool hitTest(Offset position) => true;
+
+  @override
+  Object get props => (letter, type);
+}
 
 /// The pattern span's outline (UI-R19 #2).
 ///

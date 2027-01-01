@@ -2176,7 +2176,7 @@ class TimelineLaneFrameRow extends StatelessWidget {
                       layer: layer,
                       lane: lane,
                       hooks: motions,
-                      crossExtent: _crossExtent,
+                      geometry: geometry,
                       axis: axis,
                     ),
                     at: math.max(_firstFrame, laneMotionFrame(lane)),

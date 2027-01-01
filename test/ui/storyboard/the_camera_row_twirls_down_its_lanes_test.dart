@@ -30,6 +30,8 @@ import 'package:anicel/src/ui/timeline/property_lane_model.dart'
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
 import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart'
     show TimelineLaneKeyMarker, timelineLaneKeyMarkerSizeOf;
+import 'package:anicel/src/ui/timeline/timeline_run_end_handles.dart'
+    show timelineRunClusterMainExtent;
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
     show transformGroupHeaderLane;
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
@@ -98,7 +100,7 @@ void main() {
     ],
   );
 
-  Project film() => Project(
+  Project film({List<int> lastKeys = const []}) => Project(
     id: const ProjectId('camera-lanes'),
     name: 'Camera lanes',
     createdAt: DateTime.utc(2026, 10, 9),
@@ -109,7 +111,7 @@ void main() {
         cuts: [
           cutOf('a', 24, [0, 12, 20, 30], positionOnly: [16]),
           cutOf('b', 24, [2, 6, 12]),
-          cutOf('c', 12, const [], gap: 4),
+          cutOf('c', 12, lastKeys, gap: 4),
         ],
       ),
     ],
@@ -122,8 +124,11 @@ void main() {
     WidgetTester tester, {
     Map<int, InstructionEvent> transitions = const {},
     bool open = true,
+    List<int> lastKeys = const [],
   }) async {
-    final session = EditorSessionManager(initialProject: film());
+    final session = EditorSessionManager(
+      initialProject: film(lastKeys: lastKeys),
+    );
     addTearDown(session.dispose);
     if (transitions.isNotEmpty) {
       session.transitions.updateTransitionInstructions(transitions);
@@ -1095,6 +1100,33 @@ void main() {
     });
   });
 
+  testWidgets("🎯a key on its cut's last frame is taken in hand beside the "
+      'letter in its cell', (tester) async {
+    final session = await pumpPanel(tester, lastKeys: [4, 11]);
+    final letter = find.named('lane-motion-letter-c-cam-position');
+    final cell = markRect(tester, 'position', 'c-cam', 11);
+    expect(tester.getRect(letter).left, moreOrLessEquals(cell.center.dx));
+    final on = cell.center - const Offset(2, 0);
+
+    await tester.tapAt(on, kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(session.storyboardStandingRow, LaneRowAddress(rowId, 'position'));
+    expect(session.currentFrameIndex, 11);
+    expect(key('lane-motion-hold'), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 500));
+    await sweep(tester, on, on - const Offset(36, 0));
+    final swept = session.laneRangeSelection.value!;
+    expect((swept.startIndex, swept.endIndexExclusive), (8, 12));
+    await tester.pump(const Duration(milliseconds: 500));
+    await sweep(tester, on, on - const Offset(36, 0));
+    expect(positionKeysOf(session, const CutId('c')), [4, 8]);
+
+    await tester.tap(letter);
+    await tester.pumpAndSettle();
+    expect(key('lane-motion-hold'), findsOneWidget);
+  });
+
   testWidgets('🎯each cut has its own letter among its own frames, and a '
       "pick on one is that cut's camera's", (tester) async {
     final session = await pumpPanel(tester);
@@ -1103,29 +1135,25 @@ void main() {
         const ValueKey<String>('storyboard-camera-lane-key-b-cam-rotation-2'),
       ),
     );
-    Rect letter(String camera) => tester.getRect(
-      find.byKey(
-        ValueKey<String>('storyboard-camera-lane-motion-$camera-rotation'),
-      ),
-    );
-    // b is keyed last at its 12, c not at all, and a past its own end.
+    Rect letter(String camera) =>
+        tester.getRect(find.named('lane-motion-letter-$camera-rotation'));
+    // b is keyed last at its 12, c not at all, and a past its own end — half
+    // of its last cell is the letter's there, and half the key's.
     double edgeOf(int frame) => b2.dx + (frame - 26 - 0.5) * 12;
+    final half = timelineRunClusterMainExtent(12);
     expect(letter('b-cam').left, moreOrLessEquals(edgeOf(24 + 13)));
-    expect(letter('c-cam').left, moreOrLessEquals(edgeOf(53)));
-    expect(letter('a-cam').left, moreOrLessEquals(edgeOf(23)));
-    expect(letter('a-cam').right, lessThanOrEqualTo(edgeOf(24) + 0.01));
+    expect(letter('b-cam').width, moreOrLessEquals(half));
+    expect(letter('c-cam').left, moreOrLessEquals(edgeOf(52)));
+    expect(letter('c-cam').width, moreOrLessEquals(6));
+    expect(letter('a-cam').left, moreOrLessEquals(edgeOf(23) + 6));
+    expect(letter('a-cam').right, moreOrLessEquals(edgeOf(24)));
 
-    // Its first cell: here it is wider than one.
-    final at = letter('b-cam').centerLeft + const Offset(6, 0);
+    // A press on it is its own: its list, and nothing stood on.
+    final stood = (session.storyboardStandingRow, session.currentFrameIndex);
+    final at = letter('b-cam').center;
     await tester.tapAt(at, kind: PointerDeviceKind.mouse);
     await tester.pumpAndSettle();
-    expect(
-      session.storyboardStandingRow,
-      LaneRowAddress(rowId, 'rotation'),
-      reason: 'a press on it stands on its row, its list up',
-    );
-    expect(session.activeCutId, b);
-    expect(session.currentFrameIndex, 13);
+    expect((session.storyboardStandingRow, session.currentFrameIndex), stood);
     await tester.tap(find.byKey(const ValueKey<String>('lane-motion-repeat')));
     await tester.pumpAndSettle();
     String? goesBy(int cut) => session
@@ -1142,11 +1170,15 @@ void main() {
       null,
     ]);
 
-    // Every other press there is its row's.
-    final sweep = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+    // The rest of its cell is its row's.
+    final beside = Offset(edgeOf(24 + 13) + 10, at.dy);
+    final sweep = await tester.startGesture(
+      beside,
+      kind: PointerDeviceKind.mouse,
+    );
     await tester.pump();
     for (var step = 1; step <= 3; step += 1) {
-      await sweep.moveTo(at + Offset(12.0 * step, 0));
+      await sweep.moveTo(beside + Offset(12.0 * step, 0));
       await tester.pump();
     }
     await sweep.up();
@@ -1154,24 +1186,6 @@ void main() {
     final swept = session.laneRangeSelection.value;
     expect(swept?.layerId, const LayerId('b-cam'));
     expect((swept!.startIndex, swept.endIndexExclusive), (13, 17));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tapAt(
-      at + const Offset(36, 0),
-      kind: PointerDeviceKind.mouse,
-    );
-    await tester.pumpAndSettle();
-    expect(session.laneRangeSelection.value, isNull);
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.tapAt(at, kind: PointerDeviceKind.mouse);
-    await tester.pumpAndSettle();
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    final picked = session.laneRangeSelection.value;
-    expect((picked!.startIndex, picked.endIndexExclusive), (13, 17));
-    expect(
-      find.byKey(const ValueKey<String>('lane-motion-hold')),
-      findsNothing,
-    );
     await tester.pump(const Duration(milliseconds: 500));
 
     // Its text opens on the rail beside, as tall as its strip.
