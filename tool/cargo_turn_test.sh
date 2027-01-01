@@ -55,10 +55,11 @@ LANE="$TMP/lane"
 LOG="$TMP/calls"
 mkdir -p "$STAGE/tool" "$TMP/bin"
 cp "$HERE/cargo_turn.sh" "$HERE/build_floor.sh" "$HERE/machine_folder.sh" "$HERE/measure_window.sh" "$HERE/nap.sh" \
-  "$HERE/at_idle.sh" "$STAGE/tool/"
+  "$HERE/at_idle.sh" "$HERE/whole_run.sh" "$STAGE/tool/"
 git -C "$STAGE" init -q
 git -C "$STAGE" -c user.name=t -c user.email=t@t add tool/cargo_turn.sh tool/build_floor.sh \
-  tool/machine_folder.sh tool/measure_window.sh tool/nap.sh tool/at_idle.sh
+  tool/machine_folder.sh tool/measure_window.sh tool/nap.sh tool/at_idle.sh tool/whole_run.sh
+unset LANE_LAND_TURN GITHUB_ACTIONS ANICEL_WHOLE
 # The machine's folder, the run's own: a measurement window open on this
 # machine is not this run's to wait for.
 export LOCALAPPDATA="$TMP/cache"
@@ -902,6 +903,64 @@ for asked in "build --release" "test --no-run" "test --doc"; do
 done
 check "what is no test, builds alone, or is built as it runs has no build before it" \
   "$([ "$(wc -l < "$TMP/built" | tr -d ' ')" = 1 ] && grep -qx 'held test --no-run' "$TMP/built"; echo $?)"
+
+# 22 (관제 2027-01-01, card bundles-leave-by-the-clock): a landing has its own
+# place — one checkout at one path, laid at the commit it is given once the
+# turn is its, and a target folder nobody else builds in.
+mkdir -p "$STAGE/packages/gpu_engine/rust"
+echo one > "$STAGE/packages/gpu_engine/rust/lib.rs"
+git -C "$STAGE" add packages/gpu_engine/rust/lib.rs 2>/dev/null
+git -C "$STAGE" -c user.name=t -c user.email=t@t commit -qm one
+ONE="$(git -C "$STAGE" rev-parse HEAD)"
+echo two > "$STAGE/packages/gpu_engine/rust/lib.rs"
+git -C "$STAGE" -c user.name=t -c user.email=t@t commit -qam two
+TWO="$(git -C "$STAGE" rev-parse HEAD)"
+landing() { (cd "$STAGE" && bash tool/cargo_turn.sh --landing "$@"); }
+: > "$LOG"
+landing gate "$ONE" check 2>"$TMP/landing.err"; code=$?
+check "a machine that names no place for its landings is told so" \
+  "$([ "$code" -eq 2 ] && grep -q landing_place "$TMP/landing.err" && [ ! -s "$LOG" ]; echo $?)"
+PLACE="$TMP/place"; printf '%s\r\n' "$PLACE" > "$TMP/cache/anicel/landing_place"
+FAKE_SECONDS=0 landing gate "$ONE" check 2>/dev/null
+at="$PLACE/gate/checkout"
+check "the checkout is laid at the commit it is given" \
+  "$([ "$(git -C "$at" rev-parse HEAD)" = "$ONE" ] && [ "$(cat "$at/packages/gpu_engine/rust/lib.rs")" = one ]; echo $?)"
+check "and it builds into a folder of the landing's own" \
+  "$(grep -q " $PLACE/gate/target check" "$LOG"; echo $?)"
+# What a run left there goes, and a file that did not change keeps its time.
+touch -d '2001-01-01' "$at/tool/nap.sh"; echo edited > "$at/packages/gpu_engine/rust/lib.rs"
+# It waits for its own turn and no other, and moves nothing till it is its.
+mkdir -p "$TURN" "$PLACE/gate/target.turn"
+echo "$$" > "$TURN/pid"; echo "$$" > "$PLACE/gate/target.turn/pid"; echo held > "$PLACE/gate/target.turn/what"
+FAKE_SECONDS=0 landing gate "$TWO" check 2>"$TMP/landing.err" &
+waiter=$!
+until_it grep -q waiting "$TMP/landing.err"
+check "while another holds the place it moves nothing" \
+  "$([ "$(git -C "$at" rev-parse HEAD)" = "$ONE" ]; echo $?)"
+rm -rf "$PLACE/gate/target.turn"
+wait "$waiter"; code=$?
+check "it moves there once the turn is its, the lanes' own turn held all the while (got $code)" \
+  "$([ "$code" -eq 0 ] && [ "$(cat "$at/packages/gpu_engine/rust/lib.rs")" = two ] && [ -d "$TURN" ]; echo $?)"
+check "🚨a file the commit did not change keeps its time, which cargo builds again by" \
+  "$([ "$(date -r "$at/tool/nap.sh" +%Y)" = 2001 ]; echo $?)"
+rm -rf "$TURN"
+FAKE_SECONDS=0 landing release "$ONE" check 2>/dev/null
+check "release has a place of its own beside it" \
+  "$([ "$(git -C "$PLACE/release/checkout" rev-parse HEAD)" = "$ONE" ] && [ "$(git -C "$at" rev-parse HEAD)" = "$TWO" ]; echo $?)"
+: > "$LOG"
+landing gate 0123456789012345678901234567890123456789 check 2>/dev/null; code=$?
+landing nightly "$ONE" check 2>/dev/null; code="$code $?"
+check "no such commit, and no such build, run nothing (got $code)" \
+  "$([ "$code" = "2 2" ] && [ ! -s "$LOG" ]; echo $?)"
+
+# 23 (the same day): the whole tests, asked by hand, want a reason.
+: > "$LOG"
+(cd "$STAGE" && bash tool/cargo_turn.sh test --workspace) 2>"$TMP/whole.err"; code=$?
+check "the whole tests without a reason are refused (got $code)" \
+  "$([ "$code" -eq 2 ] && grep -q ANICEL_WHOLE "$TMP/whole.err" && [ ! -s "$LOG" ]; echo $?)"
+(cd "$STAGE" && FAKE_SECONDS=0 ANICEL_WHOLE="section 23" bash tool/cargo_turn.sh test --workspace) 2>/dev/null
+check "and run with one, which is kept" \
+  "$(grep -q '^start' "$LOG" && grep -q 'section 23' "$TMP/cache/anicel/whole_runs.tsv"; echo $?)"
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

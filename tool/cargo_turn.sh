@@ -5,6 +5,7 @@
 #   bash tool/cargo_turn.sh [--folder hook | --folder <path>] <cargo arguments…>
 #   bash tool/cargo_turn.sh [--folder hook] --hold <pid>
 #   bash tool/cargo_turn.sh [--folder hook] --where
+#   bash tool/cargo_turn.sh --landing <gate|debug|release> <commit> <cargo arguments…>
 #
 # cargo, run where it is called from, with the trunk's
 # packages/gpu_engine/rust/target as its target folder and no incremental
@@ -58,6 +59,21 @@
 # the-adapters-under-load): till 2026-12-27 it was let past this script,
 # and on the Surface one ran at Normal beside the machine's Idle engine
 # tests, which starved — an adapter 30 s in coming, at 05:22 that day.
+#
+# 🆕THE LANDING HAS ITS OWN PLACE (관제 2027-01-01, card bundles-leave-by-
+# the-clock, for 유저's 「착지때문에 계속 병목발생하고있으니까 … 극한까지
+# 개선하고싶은데」). `--landing` runs cargo on the engine at <commit> in a
+# checkout at ONE path, with a target folder nobody else builds in: in the
+# folder that `landing_place` in the machine's folder names,
+# <profile>/checkout and <profile>/target. 🔬Every checkout builds its own
+# copy of the workspace's crates into the shared folder (QA_CHECKOUT, below
+# — it is right to: cargo takes another checkout's build for fresh by its
+# file times), so a land from a new lane built all of them again, and waited
+# for the lanes' cargo first. From one path, what a land did not change is
+# what the land before it built. gate and release are two places: what is
+# asked after a landing may stand beside the next one's.
+# The checkout is moved once the turn is this run's — another's tests read
+# those files till then.
 #
 # WHY (관제 2026-11-06, native-memory-safety): the trunk and every lane
 # build the GPU engine's workspace into that one folder — wgpu is minutes
@@ -150,6 +166,7 @@ TOOL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$TOOL_DIR/at_idle.sh"
 FLOOR_WHO=cargo_turn
 . "$TOOL_DIR/build_floor.sh"
+. "$TOOL_DIR/whole_run.sh"
 COMMON="$(git -C "$TOOL_DIR" rev-parse --path-format=absolute --git-common-dir)" || {
   echo "cargo_turn: $TOOL_DIR is not in a git checkout" >&2
   exit 2
@@ -157,10 +174,32 @@ COMMON="$(git -C "$TOOL_DIR" rev-parse --path-format=absolute --git-common-dir)"
 TRUNK_ROOT="$(cd "$COMMON/.." && pwd)"
 FOLDER=crate
 OWN=
+LANDING=
 if [ "$1" = --folder ]; then
   FOLDER="$2"
   shift 2
+elif [ "$1" = --landing ]; then
+  case "$2" in
+    gate | debug | release) LANDING="$(landing_place)/$2" COMMIT="$3" ;;
+    *) echo "cargo_turn: --landing takes gate, debug or release, and a commit" >&2; exit 2 ;;
+  esac
+  [ "$LANDING" != "/$2" ] || {
+    echo "cargo_turn: this machine names no place for its landings" \
+      "($MACHINE_FOLDER/landing_place)" >&2
+    exit 2
+  }
+  git -C "$TRUNK_ROOT" cat-file -e "$COMMIT^{commit}" 2>/dev/null || {
+    echo "cargo_turn: no commit $COMMIT to land" >&2
+    exit 2
+  }
+  FOLDER=landing
+  shift 3
 fi
+# The engine's whole tests, asked by hand from a lane, want a reason.
+case " $* " in
+  *" test "*"--workspace "* | *" test "*"--all "*)
+    whole_run_allowed "엔진 시험 전체 — cargo $*" || exit 2 ;;
+esac
 case "$FOLDER" in
   crate)
     SHARED_TARGET="$TRUNK_ROOT/packages/gpu_engine/rust/target"
@@ -169,6 +208,11 @@ case "$FOLDER" in
   hook)
     SHARED_TARGET="$TRUNK_ROOT/packages/gpu_engine/rust/target-hook"
     TURN="$COMMON/cargo-target-hook.turn"
+    ;;
+  landing)
+    SHARED_TARGET="$LANDING/target"
+    TURN="$LANDING/target.turn"
+    mkdir -p "$LANDING" || exit 2
     ;;
   */*)
     OWN=1
@@ -346,6 +390,30 @@ trap "floor_shared_target; rm -rf '$TURN'" EXIT
 [ -z "$told" ] || echo "cargo_turn: the target folder is this run's now" >&2
 empty_a_crowded_crate_folder
 
+# The landing's checkout, at the commit this run was given: made the first
+# time, and moved after. ⚠️Its files keep the times of what did not change,
+# which is what cargo builds again by. What a run left uncommitted there is
+# nobody's.
+lay_the_landing() {
+  local at="$LANDING/checkout"
+  if git -C "$at" rev-parse --show-toplevel >/dev/null 2>&1 && [ -e "$at/.git" ]; then
+    # A file whose time alone moved is the commit's: looked at again first,
+    # or the checkout writes it anew.
+    git -C "$at" update-index -q --refresh
+    git -C "$at" checkout -q --force --detach "$COMMIT"
+  else
+    rm -rf "$at"
+    git -C "$TRUNK_ROOT" worktree prune
+    git -C "$TRUNK_ROOT" worktree add -q --detach "$at" "$COMMIT"
+  fi >/dev/null 2>&1
+  [ "$(git -C "$at" rev-parse HEAD 2>/dev/null)" = "$(git -C "$TRUNK_ROOT" rev-parse "$COMMIT^{commit}")" ] || {
+    echo "cargo_turn: the landing's checkout at $at could not be laid at $COMMIT" >&2
+    exit 2
+  }
+  cd "$at/packages/gpu_engine/rust" || exit 2
+}
+[ -z "$LANDING" ] || lay_the_landing
+
 # Ends process [1] and every process it started, deepest first. Killing a
 # process ends none of its children — a test binary would run on, holding
 # the GPU and the target folder. Git Bash keeps who started whom in
@@ -481,8 +549,11 @@ at_idle
 [ -n "$OWN" ] || export CARGO_INCREMENTAL=0
 export CARGO_TARGET_DIR="$SHARED_TARGET"
 if builds_first "$@"; then
+  began=$SECONDS
   cargo test --no-run "${@:2}" <&0 &
   see_it_out $! || exit
+  # What a landing's line of times is made of (tool/lane.sh, step_took).
+  echo "cargo_turn: built in $((SECONDS - began)) s" >&2
 fi
 cargo "$@" <&0 &
 see_it_out $!

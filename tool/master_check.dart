@@ -38,6 +38,7 @@ import 'bash_executable.dart';
 import 'import_graph.dart';
 import 'process_tree.dart';
 import 'test_seconds.dart';
+import 'whole_run.dart';
 
 /// The lane the check runs in.
 const kCheckLane = 'master-check';
@@ -159,8 +160,12 @@ class MasterRecords {
   Map<String, String> get misses => _read(_misses);
 
   /// Keeps a check of [checked]: its [reds], and [checked] as green when
-  /// there are none.
-  void keep({required String checked, required Map<String, Landing> reds}) {
+  /// there are none and [android] is not red.
+  void keep({
+    required String checked,
+    required Map<String, Landing> reds,
+    bool android = true,
+  }) {
     updatePairs(_reds, (_) => {
       for (final MapEntry(:key, :value) in reds.entries)
         key: '${value.sha} ${value.name}',
@@ -168,7 +173,7 @@ class MasterRecords {
     updatePairs(_check, (known) => {
       ...known,
       'checked': checked,
-      if (reds.isEmpty) 'green': checked,
+      if (reds.isEmpty && android) 'green': checked,
     });
   }
 
@@ -263,6 +268,7 @@ Future<int> _check(String root, MasterRecords records) async {
   final lane = await _laneAt(root, head);
   final twin = await _laneAt(root, head, name: kTwinLane);
   final known = records.reds;
+  final android = _androidAt(root, head);
   final red = await _redsAt(root, lane, [
     '--wide',
     '--base',
@@ -290,8 +296,9 @@ Future<int> _check(String root, MasterRecords records) async {
         '${landings[i].sha} $file':
             '${away(file, _changedBy(root, landings[i - 1].sha, landings[i].sha)) ?? '-'}',
   };
+  final compiles = await android;
   records
-    ..keep(checked: head, reds: reds)
+    ..keep(checked: head, reds: reds, android: compiles)
     ..noteMisses(misses);
   for (final file in known.keys) {
     if (!red.contains(file)) _say('✅green again: $file');
@@ -302,11 +309,35 @@ Future<int> _check(String root, MasterRecords records) async {
     _say('🔴$file — red since ${landing.name} (${_short(landing.sha)})'
         '${far == null ? '' : ', $far import(s) from its change'}');
   }
-  _say(reds.isEmpty
+  if (!compiles) {
+    _say("🔴the engine's tests do not compile for Android at "
+        '${_short(head)} — asked again by: '
+        'bash tool/lane.sh engine android');
+  }
+  _say(reds.isEmpty && compiles
       ? 'GREEN through ${_short(head)} — a bundle PR may go up to it.'
-      : 'RED — ${reds.length} file(s); the last green master is '
+      : 'RED — ${reds.length} file(s)${compiles ? '' : ' and Android'}; the last green master is '
           '${_short(records.green ?? '(none)')}.');
-  return reds.isEmpty ? 0 : 1;
+  return reds.isEmpty && compiles ? 0 : 1;
+}
+
+/// Whether the engine's tests compile for Android at [sha] — what a landing
+/// asks itself only of a lane that touched Android's own
+/// (tool/landing_steps.tsv, `android-after`). It runs beside the tests: one
+/// compile, in the landing's own place. True on a machine that names none.
+Future<bool> _androidAt(String root, String sha) async {
+  final folder = machineCacheFolder(Platform.environment);
+  if (folder == null || !File('$folder/landing_place').existsSync()) {
+    _say('⚠️no landing_place here: Android was not asked.');
+    return true;
+  }
+  final run = await Process.start(
+    bashExecutable,
+    ['tool/lane.sh', 'engine', 'android', sha],
+    workingDirectory: root,
+    mode: ProcessStartMode.inheritStdio,
+  );
+  return await run.exitCode == 0;
 }
 
 /// How far each of [reds] stands from a change ([importsAway]), asked of
@@ -347,6 +378,8 @@ Future<Set<String>> _redsAt(String root, String lane, List<String> args) async {
       '--reds-to', out.path, ...args,
     ],
     workingDirectory: lane,
+    // It is the wide run the lanes leave to it (whole_run.dart).
+    environment: const {kWholeReason: 'master_check — 착지 뒤의 넓은 검사'},
     mode: ProcessStartMode.inheritStdio,
   );
   final code = await run.exitCode;

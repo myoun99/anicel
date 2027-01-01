@@ -4,10 +4,13 @@
 #   bash tool/lane.sh open  <name>     a worktree + branch off master, ready to run
 #   bash tool/lane.sh land  <name>     rebase onto master, run the gates, merge, clean up
 #   bash tool/lane.sh land  <name> <name>…   a bundle: stacked, the gates once (A BUNDLE)
+#   bash tool/lane.sh firm  <name> ["<what was run>"]   the lane is done: it lands by itself (A FIRM LANE); alone, the line
+#   bash tool/lane.sh unfirm <name>    take it out of that line
 #   bash tool/lane.sh gate  <name>     run the land's gates on a lane as it stands, and stamp it
 #   bash tool/lane.sh hold "<why>" [<name>…]   nothing lands but the lanes named, till `unhold`; alone, what stands
 #   bash tool/lane.sh unhold           lands go on
 #   bash tool/lane.sh crate <name>     run the GPU engine crate's tests in the lane
+#   bash tool/lane.sh engine <release|android> [<commit>]   the engine, asked of a commit after it landed, in the landing's own place
 #   bash tool/lane.sh furnish <dir>    a worktree that is not a lane, made ready to run as `open` makes one
 #   bash tool/lane.sh backup           copy the trunk and every open lane to the mirror
 #   bash tool/lane.sh list             what is open right now
@@ -91,9 +94,9 @@
 #    ledger its tests hold every kernel to (test/fixtures/fingerprints.json),
 #    had only the `cargo test` its author ran by hand behind it (저장 · 관제
 #    2026-11-05, gpu-engine-skeleton). Such a lane runs the crate's tests
-#    here, on this machine's GPU, in debug and in release — the shaders a
-#    debug build compiles are not the ones the app ships (cmd_crate says
-#    why); a lane that touched neither pays nothing.
+#    here, on this machine's GPU, in one build that answers for debug and
+#    for release (crate_tests says why); a lane that touched neither pays
+#    nothing.
 #    ⚠️A STAMP DOES NOT STAND FOR IT. The ledger says every GPU gives the
 #    same bytes, and a row pinned on one GPU is a claim only another can
 #    check — so a stamped land still runs it, here (관제 2026-11-05: the
@@ -121,7 +124,8 @@
 #    🆕AND ITS TESTS COMPILE FOR ANDROID TOO (2026-11-24): tests behind
 #    cfg(target_os) compile on that target's cargo only, and none was asked
 #    for — crate_compiles_for says why, and how the other targets keep the
-#    same law.
+#    same law. ↩️Of a lane that touched Android's own alone since 2027-01-01;
+#    of the rest beside the wide check (tool/landing_steps.tsv).
 # 9. Land while the trunk stands still for a round (card a-landing-can-begin-
 #    while-master-stands-still, 관제 2026-12-29). With the round's news landed
 #    last, the build waits for a trunk that does not move: a commit after it
@@ -136,6 +140,11 @@
 #    lane that is held.
 #    ⚠️관제 puts it and lifts it; the round lifts it once it has the commit it
 #    builds. It runs out by no clock: a round that is late still needs it.
+# 10. Land what is Apple's own that no Mac has seen (관제 2027-01-01, card
+#    bundles-leave-by-the-clock). A lane that touched ios/, macos/ or the
+#    engine's cfg for them asks for a Mac's green on the same files
+#    (platforms_asked); every other platform's law is on the same list,
+#    tool/landing_steps.tsv.
 #
 # ⚠️WHAT THIS CANNOT DO FOR YOU: judge a LAW COLLISION. Two lanes that never
 # touch the same file still invent the same law under two names — seven times in
@@ -252,6 +261,10 @@ TRUNK=master
 # …AND THE TRUNK RESOLVED ONLY WHERE A PUBSPEC MOVED (`pub_moved`,
 # tool/pub_moved.sh — trunk_resolved).
 . "$ROOT/tool/pub_moved.sh"
+# …WHAT THE ENGINE'S TESTS ANSWER TO, AND WHERE THEY WERE GREEN…
+. "$ROOT/tool/crate_greens.sh"
+# …AND A WHOLE RUN ONLY FOR A REASON.
+. "$ROOT/tool/whole_run.sh"
 # THE MIRROR. ⛔Not a second trunk, and `.githooks/pre-push` lets it through
 # ungated precisely because it runs no CI.
 # ↩️Until 2026-10-07 this said 「nothing is ever pulled from it」. 유저 that
@@ -987,67 +1000,6 @@ host_triple() {
   rustc -vV | tr -d '\r' | sed -n 's/^host: //p'
 }
 
-# What the crate's tests answer to: the crate, and what they read from
-# outside the crate's tree — the ledger, the movies and the letters'
-# clusters in test/fixtures, the fonts the app ships, and three Dart files a
-# pin holds the Rust to. A lane that changed any of it pays refusal 8
-# (crate_gate), and a green is kept for all of it (crate_input).
-# 🗣️ONE LIST FOR BOTH (관제 2026-11-14, a-land-runs-the-crate-tests-the-
-# lane-already-passed-here): both answer 「what do the crate's tests answer
-# to」. ↩️Refusal 8 asked of the crate, the ledger and the fx SDK alone, so a
-# lane that changed qa_tablet_bridge.dart — which native/pen's tests read —
-# landed with no crate test run; two lists would part the same way again.
-# ⛔A Rust test that reads one more file outside its tree is refused until
-# it is here (a_land_takes_only_what_its_gates_measured_test.dart walks
-# them), and one no test reads any more is no input: sdk/fx went when the
-# spec 1 fx host did (fx-plugin-sdk-publish, 2026-12-02).
-# ⚖️test/fixtures but one folder, not the files by name: two helpers of the
-# crate's read a file there by a name handed to them, which no walk can
-# list, so what is new there is an input till somebody says it is not.
-# public_files are other programs' files the app's own readers are held to;
-# two of them more, and no line of Rust, asked a land for an hour of engine
-# tests (12-30, card a-public-sample-makes-the-gate-run-every-engine-test).
-CRATE_INPUTS=(packages/gpu_engine/rust test/fixtures assets/fonts
-  lib/src/native/qa_pen_points.dart
-  lib/src/native/qa_tablet_bridge.dart
-  lib/src/services/audio/audio_resample_stream.dart
-  ':!test/fixtures/public_files')
-
-# What the crate's tests in the lane at $1 answer to, as one word: this
-# machine (its GPU answers), its toolchain, and what they read as the
-# lane's commit holds it — or nothing while any of that holds an edit nobody
-# committed, for then the commit is not what ran.
-crate_input() {
-  local p="$1"
-  [ -z "$(git -C "$p" status --porcelain -- "${CRATE_INPUTS[@]}")" ] || return 0
-  {
-    echo "${MACHINE:-trunk}"
-    rustc -vV
-    # The index, which is the commit where nothing is edited: `ls-tree`
-    # takes no path left out.
-    git -C "$p" ls-files --stage -- "${CRATE_INPUTS[@]}"
-  } | git hash-object --stdin
-}
-
-# Where this machine keeps the crate's greens.
-crate_greens() { echo "$MACHINE_FOLDER/crate_greens.tsv"; }
-
-# When the profile $2 was green here with the input $1, and what passed —
-# or nothing.
-crate_green() {
-  [ -n "$1" ] || return 0
-  grep -aF "$1 $2	" "$(crate_greens)" 2>/dev/null | tail -n 1 | cut -f2
-}
-
-# Keeps the profile $2 green with the input $1, $3 having passed. ⛔Only a
-# green: a red is asked again, every time.
-keep_crate_green() {
-  [ -n "$1" ] || return 0
-  mkdir -p "$MACHINE_FOLDER"
-  printf '%s %s\t%s, %s\n' "$1" "$2" "$(date '+%Y-%m-%d %H:%M')" "$3" \
-    >>"$(crate_greens)"
-}
-
 # The Android NDK's clang for the target $2 at the app's minSdk, then its
 # llvm-ar, a line each — or nothing when this machine has no NDK. The SDK
 # is the one Android Studio and Flutter name (ANDROID_HOME, or the trunk's
@@ -1095,13 +1047,13 @@ ndk_tools() {
 # 12-10 18:3x). Landed before libwebp: the land's check is the trunk's
 # lane.sh, which a lane bringing both could not pass.
 crate_compiles_for() {
-  local p="$1" input="$2" log="$3" target="$4" green tools cc ar var from kept
+  local p="$1" input="$2" log="$3" target="$4" commit="$5" green tools cc ar var from kept
   green="$(crate_green "$input" "compile-$target")"
   if [ -n "$green" ]; then
     echo "lane: crate — the tests compiled for $target here with the same input ($green) — not asked again"
     return 0
   fi
-  tools="$(ndk_tools "$p" "$target")"
+  tools="$(ndk_tools "${p:-$ROOT}" "$target")"
   cc="$(echo "$tools" | sed -n 1p)"
   ar="$(echo "$tools" | sed -n 2p)"
   if [ -z "$cc" ]; then
@@ -1113,19 +1065,18 @@ crate_compiles_for() {
   var="$(echo "$target" | tr '-' '_')"
   echo "lane: crate — the tests compile for $target"
   from=$(wc -l <"$log")
-  (cd "$p/packages/gpu_engine/rust" \
-    && env "CC_$var=$cc" "AR_$var=$ar" bash "$ROOT/tool/cargo_turn.sh" \
-      check --locked --offline --target "$target" --lib --tests) >>"$log" 2>&1 || {
+  (export "CC_$var=$cc" "AR_$var=$ar"; crate_cargo "$([ -n "$p" ] && echo gate || echo release)" "$p" "$commit" \
+    check --locked --offline --target "$target" --lib --tests) >>"$log" 2>&1 || {
     tail -n +$((from + 1)) "$log" | grep -aqE 'offline mode|--offline was specified' \
       && echo "lane: crate — this machine has not downloaded every crate $target takes" \
         "(the engine's Android build fetches them; a download is the user's to allow)" >&2
     tail -n +$((from + 1)) "$log" | grep -aE -A4 '^error' | head -20 >&2
-    kept="$p/build/lane-crate-$target-red-$(date +%Y%m%d-%H%M%S).log"
+    kept="${log%/*}/lane-crate-$target-red-$(date +%Y%m%d-%H%M%S).log"
     tail -n +$((from + 1)) "$log" >"$kept"
     echo "lane: crate — the tests do not compile for $target (kept: $kept)" >&2
     return 1
   }
-  keep_crate_green "$input" "compile-$target" "compiled"
+  keep_crate_green "$input" "compile-$target" "compiled" "$commit"
 }
 
 # The test cargo named running past 60 seconds first in [1] — the one that
@@ -1140,17 +1091,73 @@ hung_tests() {
     [ "$n" -gt 1 ] && echo " (and $((n - 1)) more past 60 s)")"
 }
 
-# Refusal 8, runnable on its own. The header says why it is there.
+# cargo with the arguments after $3, on the engine at the commit $3 — in the
+# landing's own place for the profile $1 (cargo_turn.sh, THE LANDING HAS ITS
+# OWN PLACE) where this is a land, or there is no checkout at $2; else in the
+# checkout at $2, in the turn every lane takes.
+# 🚨A commit, not what lies in the lane: a land measures what it merges.
+crate_cargo() {
+  local profile="$1" p="$2" commit="$3"; shift 3
+  if [ -n "$(landing_place)" ] && { [ -n "$HELD_TURN" ] || [ -z "$p" ]; }; then
+    bash "$ROOT/tool/cargo_turn.sh" --landing "$profile" "$commit" "$@"
+  else
+    (cd "$p/packages/gpu_engine/rust" && bash "$ROOT/tool/cargo_turn.sh" "$@")
+  fi
+}
+
+# Refusal 8, runnable on its own. The header says why it is there. 🆕For a
+# reason (관제 2027-01-01, tool/whole_run.sh): a land asks it of what it
+# lands, and a lane runs its own tests.
 cmd_crate() {
   local name="${1:-}"; [ -n "$name" ] || die "crate needs a name"
   name="$(lane_named "$name")" || exit 1
   local p; p="$(lane_path "$name")"
   require_worktree "$p"
+  whole_run_allowed "엔진 시험 전체 — $name" || exit 2
+  crate_tests "$name" "$p" "$(git -C "$p" rev-parse HEAD)" gate android
+}
+
+# What a land leaves for after it, asked of the commit $2 — the trunk as it
+# stands when none is given: the tests in plain `release`, as the app ships
+# the engine, before a build goes out; that they compile for `android`,
+# beside the wide check (tool/master_check.dart).
+cmd_engine() {
+  local what="${1:-}" asked="${2:-$TRUNK}" commit
+  case "$what" in release | android) ;; *) die "engine takes release or android, and a commit" ;; esac
+  commit="$(git -C "$ROOT" rev-parse -q --verify "$asked^{commit}")" \
+    || die "engine $what needs a commit, and $asked is none"
+  [ -n "$(landing_place)" ] || die "engine $what runs in the landing's own place, and this machine names none
+  Write the folder it may take — some 20 GB — in $MACHINE_FOLDER/landing_place."
+  export ANICEL_WHOLE="${ANICEL_WHOLE:-착지 뒤의 엔진 시험}"
+  crate_tests "${commit:0:10}" "" "$commit" "$what"
+}
+
+# The engine's tests at the commit $3 in each profile after it, the checkout
+# at $2 holding it — or none, and the landing's place lays it. $1 names it
+# in what is said. `android`, the last of them, is no profile: that they
+# compile for it.
+# The builds that answer for the landing's one (`gate`) at the commit $1:
+# itself, where that commit's engine has it ([profile.gate], Cargo.toml), and
+# the two it stands for where it does not — this script lands before it does,
+# and a release branch may be cut from before it.
+gate_builds() {
+  if git -C "$ROOT" show "$1:packages/gpu_engine/rust/Cargo.toml" 2>/dev/null \
+    | tr -d '\r' | grep -qxF '[profile.gate]'; then echo gate
+  else echo "debug release"; fi
+}
+
+crate_tests() {
+  local name="$1" p="$2" commit="$3"; shift 3
+  # shellcheck disable=SC2046
+  [ "$1" != gate ] || { shift; set -- $(gate_builds "$commit") "$@"; }
   command -v cargo >/dev/null 2>&1 || die "cargo is not on PATH — this is refusal 8
   The lane changed what the GPU engine crate's tests answer to. Put this
   machine's Rust on PATH, with its RUSTUP_HOME and CARGO_HOME, and run it again."
-  local log="$p/build/lane-crate.log" profile flag from passed red= unasked= code hung past
-  mkdir -p "$p/build"
+  local logs="$p/build" profile flag from passed red= unasked= code hung past
+  local at="$p"
+  [ -n "$p" ] || { logs="$(landing_place)/release/build"; at="$(landing_place)/release/checkout"; }
+  local log="$logs/lane-crate.log"
+  mkdir -p "$logs"
   : >"$log"
   # 🆕THE SAME INPUT, GREEN HERE, IS NOT ASKED AGAIN (관제 2026-11-14, card
   # a-land-runs-the-crate-tests-the-lane-already-passed-here; 유저 「레인
@@ -1164,31 +1171,38 @@ cmd_crate() {
   # answers for nothing here (the header: A STAMP DOES NOT STAND FOR IT).
   # ⚖️What the input leaves out: the GPU's driver. A driver Windows updated
   # under a green is not asked until the input changes.
-  local input todo= green kept
-  input="$(crate_input "$p")"
-  for profile in debug release; do
+  local input todo= green kept android= built
+  if [ -n "$p" ]; then input="$(crate_input "$p")"; else input="$(crate_input_at "$commit")"; fi
+  for profile in "$@"; do
+    [ "$profile" != android ] || { android=1; continue; }
     green="$(crate_green "$input" "$profile")"
     if [ -n "$green" ]; then
       echo "lane: crate — $profile green here with the same input ($green) — not run again"
     else
+      crate_last_green "$profile" "$commit"
       todo="$todo $profile"
     fi
   done
-  # Both profiles green here: what is left to ask is the Android build.
+  # The profiles green here: what is left to ask is the Android build.
   if [ -z "$todo" ]; then
-    crate_compiles_for "$p" "$input" "$log" aarch64-linux-android \
+    [ -n "$android" ] || return 0
+    step android crate_compiles_for "$p" "$input" "$log" aarch64-linux-android "$commit" \
       || die "the GPU engine crate's tests do not compile for aarch64-linux-android — this is refusal 8; the whole log: $log"
     return 0
   fi
-  # Both builds (관제 2026-11-05, gpu-engine-skeleton). A debug build's wgpu
-  # turns InstanceFlags::DEBUG on, and on DX12 that compiles every shader
-  # with optimizations skipped (wgpu-hal 30, dx12/shader_compilation.rs) —
-  # the grid kernel's X3507 failed in release alone, with debug green on the
-  # same tree. Release compiles the shaders the app ships; debug keeps the
-  # validation layers.
+  # 🗣️ONE BUILD ANSWERS WHAT TWO DID (유저 2027-01-01 「개발용엔진을 따로
+  # 돌리는 이유가뭐야? 못합치나?」): [profile.gate], the engine's Cargo.toml —
+  # release's optimizer and the shaders the app ships, with the assertions,
+  # the overflow checks and the validation layer of a debug build.
+  # ↩️Both builds (관제 2026-11-05, gpu-engine-skeleton) till then: a debug
+  # build's wgpu turned InstanceFlags::DEBUG on, and on DX12 that compiles
+  # every shader with optimizations skipped (wgpu-hal 30, dx12/shader_
+  # compilation.rs) — the grid kernel's X3507 failed in release alone, with
+  # debug green on the same tree. The flags are the engine's own word now
+  # (platform::instance).
   # 🚨ONE RED HIDES NOTHING (관제 2026-11-07, gpu-engine-skeleton): every
   # crate runs past a red one (--no-fail-fast) and release runs after a red
-  # debug, as the GPU engine's CI runs them (.github/workflows/gpu-engine.yml
+  # gate, as the GPU engine's CI runs them (.github/workflows/gpu-engine.yml
   # says why) — a gate that named the first red alone refused again, for
   # the next one, once that was fixed.
   # ↩️BUT A LAND STOPS AT ITS FIRST RED (관제 2026-12-03, card
@@ -1202,7 +1216,11 @@ cmd_crate() {
       unasked="$unasked $profile"
       continue
     fi
-    flag=; [ "$profile" = release ] && flag=--release
+    case "$profile" in
+      release) flag=--release ;;
+      debug) flag=--profile=dev ;;
+      *) flag=--profile=gate ;;
+    esac
     still_landing
     echo "lane: crate — the GPU engine's tests ($profile)"
     from=$(wc -l <"$log")
@@ -1216,9 +1234,8 @@ cmd_crate() {
     # GIVES THE TURN BACK — card
     # a-hung-crate-test-holds-the-landing-turn-for-everyone): red here,
     # naming the test that waited first, and the land gives its turn back.
-    (cd "$p/packages/gpu_engine/rust" \
-      && bash "$ROOT/tool/cargo_turn.sh" \
-        test --locked --offline --no-fail-fast --workspace ${flag:+"$flag"}) >>"$log" 2>&1 || {
+    crate_cargo "$profile" "$p" "$commit" \
+      test --locked --offline --no-fail-fast --workspace "$flag" >>"$log" 2>&1 || {
       code=$?
       if [ "$code" -eq 124 ]; then
         tail -n +$((from + 1)) "$log" >"$log.part"
@@ -1227,7 +1244,7 @@ cmd_crate() {
         rm -f "$log.part"
         echo "lane: crate tests $past — ${hung:-no test said it ran past 60 s (the build, or between crates)}" >&2
         red="$red $profile($past — ${hung:-in the build})"
-        kept="$p/build/lane-crate-$profile-red-$(date +%Y%m%d-%H%M%S).log"
+        kept="$logs/lane-crate-$profile-red-$(date +%Y%m%d-%H%M%S).log"
         tail -n +$((from + 1)) "$log" >"$kept"
         echo "lane: crate — $profile red (kept: $kept)" >&2
         continue
@@ -1235,15 +1252,15 @@ cmd_crate() {
       tail -n +$((from + 1)) "$log" | grep -aqE 'offline mode|--offline was specified' \
         && not_downloaded \
           "this machine has not downloaded every crate its build takes — this is refusal 8" \
-          "$(crates_not_here "$p/packages/gpu_engine/rust" | tr '\n' ' ')" \
+          "$(crates_not_here "$at/packages/gpu_engine/rust" | tr '\n' ' ')" \
           "$(cargo_home)/registry/cache · $(cargo_home)/git/db" \
-          "(cd $p/packages/gpu_engine/rust && cargo fetch --locked --target $(host_triple))" "$log"
+          "(cd $at/packages/gpu_engine/rust && cargo fetch --locked --target $(host_triple))" "$log"
       tail -n +$((from + 1)) "$log" | grep -aE '^test .*FAILED|panicked|^error' | head -15 >&2
       # 🗣️A RED KEEPS ITS EVIDENCE (관제 2026-11-14, same card): the next
       # run empties the log, and a red seen under load and run again green
       # left nothing to read — canvas base's posed-row mask test, that day.
       # Its part of the log stays under a name no run reuses.
-      kept="$p/build/lane-crate-$profile-red-$(date +%Y%m%d-%H%M%S).log"
+      kept="$logs/lane-crate-$profile-red-$(date +%Y%m%d-%H%M%S).log"
       tail -n +$((from + 1)) "$log" >"$kept"
       echo "lane: crate — $profile red (kept: $kept)" >&2
       red="$red $profile"
@@ -1251,6 +1268,8 @@ cmd_crate() {
     }
     # Each crate of the workspace says its own `test result`, the last one
     # a doc-test of nothing ("0 passed"): what passed is their sum.
+    built=$(tail -n +$((from + 1)) "$log" | sed -n 's/^cargo_turn: built in \([0-9]*\) s$/\1/p' | tail -n 1)
+    step_took engine_build "${built:-0}"
     passed=$(tail -n +$((from + 1)) "$log" | grep -a '^test result' \
       | awk '{ n += $4 } END { print n + 0 }')
     # ⛔A RUN THAT PASSED NO TEST IS NOT GREEN (관제 2026-11-06): it exits 0
@@ -1258,18 +1277,18 @@ cmd_crate() {
     [ "$passed" -gt 0 ] \
       || die "the GPU engine crate ran no test in $profile — this is refusal 8; the whole log: $log"
     echo "lane: crate — $profile green ($passed passed)"
-    keep_crate_green "$input" "$profile" "$passed passed"
+    keep_crate_green "$input" "$profile" "$passed passed" "$commit"
   done
-  if [ -n "$red" ] && [ -n "$HELD_TURN" ]; then
+  if [ -n "$red" ] && [ -n "$HELD_TURN" ] && [ -n "$android" ]; then
     unasked="$unasked aarch64-linux-android(compile)"
-  else
-    crate_compiles_for "$p" "$input" "$log" aarch64-linux-android \
+  elif [ -n "$android" ]; then
+    step android crate_compiles_for "$p" "$input" "$log" aarch64-linux-android "$commit" \
       || red="$red aarch64-linux-android(compile)"
   fi
   [ -z "$red" ] \
     || die "the GPU engine crate's tests are red in$red — this is refusal 8; the whole log: $log${unasked:+
   Not asked, for this land holds the turn the others wait for:$unasked —
-  \`bash tool/lane.sh crate $name\` asks them all, holding no turn.}"
+  \`ANICEL_WHOLE=\"<why>\" bash tool/lane.sh crate $name\` asks them all, holding no turn.}"
 }
 
 # Is the lane's working tree exactly its commits? Printing what is not.
@@ -1396,20 +1415,74 @@ gates_folder() {
 # architecture tests queued on one compiler for 93s. One after the other a
 # land paid both; side by side it pays the longer. They share no file:
 # analyze writes nothing under build/, and the gates run on a furnished tree.
+# 🆕THE STRUCTURE TESTS ARE ASKED THROUGH `affected_tests` (관제
+# 2027-01-01): ten files a compile — the 252 of them took 19 minutes of one
+# suite a file each, and 5 as one program (캔버스 베이스, card tests-without-
+# a-window-run-as-one-program) — and a file green here with the same inputs
+# is not run again: they are run once at a bundle's end, and the land that
+# follows on the same tree asked the machine for all of them over.
 # Each one's output is KEPT, so a red one is shown without being run again
 # — the old shape ran a red gate a second time just to print it.
+# The tests a land asks, a file a line: every one of test/architecture, and
+# what stands near what the lanes changed — one import away, past no hub's
+# tests. 🆕NEAR TOO (관제 2027-01-01): a bundle's end was asked its near tests
+# by hand, and no land by itself asked any; that day they held two lanes
+# that were green apart and red on each other.
+# ⚠️A change every test reads (test/flutter_test_config.dart) chooses them
+# all. Here it chooses none — the wide check after the landing asks them —
+# and says so.
+NEAR_MOST=1500
+tests_of_the_land() {
+  local p="$1" near
+  near="$(cd "$p" && ANICEL_WHOLE="착지가 고르는 가까운 시험" bash "$ROOT/tool/run.sh" \
+    affected_tests --base "$TRUNK" --few 30 --list 2>/dev/null | tr -d '\r' | grep '^test/.*_test\.dart$')"
+  if [ "$(wc -l <<<"$near")" -gt "$NEAR_MOST" ]; then
+    echo "lane: what changed is read by every test — the near ones are left to the wide check" >&2
+    near=
+  fi
+  { (cd "$p" && find test/architecture -name '*_test.dart' 2>/dev/null); printf '%s\n' "$near"; } \
+    | grep . | sort -u
+}
+
+# Whether `flutter analyze` said nothing of this very tree on this machine —
+# the tests keep their own greens by what each reads (tool/test_results.dart);
+# an analyze reads all of it, so its key is the tree's and Flutter's.
+# Empty of a checkout with an edit in it.
+analyze_key() {
+  [ -z "$(git -C "$1" status --porcelain)" ] || return 0
+  echo "$(git -C "$1" rev-parse 'HEAD^{tree}') $(git hash-object \
+    "$(dirname "$(command -v flutter)")/cache/flutter.version.json" 2>/dev/null)"
+}
+analyze_was_clean() { [ -n "$1" ] && grep -qxF -- "$1" "$MACHINE_FOLDER/analyze_greens" 2>/dev/null; }
+# Kept for the tree $2 that was asked, where $1 still holds it.
+analyze_is_clean() {
+  [ -n "$2" ] && [ "$(analyze_key "$1")" = "$2" ] || return 0
+  mkdir -p "$MACHINE_FOLDER"
+  echo "$2" >>"$MACHINE_FOLDER/analyze_greens"
+}
+
 gates() {
-  local name="$1" p="$2" out analyze architecture analyzed tested
+  local name="$1" p="$2" out analyze architecture analyzed tested tree
+  # Asked first: a refusal that takes no run.
+  [ "${3:-}" != land ] || step apple platforms_asked "$p"
   room_first "${3:-}"
   at_idle
   resolve_offline "$p" 3
   gates_folder
   out="$GATES_IN"
-  echo "lane: flutter analyze (no arguments) and flutter test test/architecture, together"
-  (cd "$p" && flutter analyze --no-pub) > "$out/analyze" 2>&1 &
+  echo "lane: flutter analyze (no arguments) and the tests in test/architecture, together"
+  tree="$(analyze_key "$p")"
+  if analyze_was_clean "$tree"; then
+    echo "lane: analyze was clean on this very tree — not run again"
+    : > "$out/analyze" &
+  else
+    (cd "$p" && step analyze flutter analyze --no-pub) > "$out/analyze" 2>&1 &
+  fi
   analyze=$!
+  tests_of_the_land "$p" > "$out/tests"
   (cd "$p" && TMP="$out/made" TEMP="$out/made" TMPDIR="$out/made" \
-    flutter test --no-pub test/architecture) > "$out/architecture" 2>&1 &
+    ANICEL_WHOLE="착지의 관문 — $name" step tests bash "$ROOT/tool/run.sh" affected_tests \
+    --files-from "$out/tests" --outside-the-line) > "$out/architecture" 2>&1 &
   architecture=$!
   wait "$analyze"; analyzed=$?
   wait "$architecture"; tested=$?
@@ -1445,8 +1518,66 @@ gates() {
   trunk's: land the lane, then lower the ceiling to the measured number."
   fi
 
+  analyze_is_clean "$p" "$tree"
   still_landing
   crate_gate "$name" "$p"
+}
+
+# 📏EVERY STEP OF A LANDING IS ON ONE LIST (tool/landing_steps.tsv says
+# why): `step <name> <command…>` runs the command and refuses a name the list
+# does not hold before a landing. What each took goes beside the turn, and on
+# the landing's line (landing_told).
+step() {
+  local name="$1" began rc=0; shift
+  grep -qE "^$name	before	" "$ROOT/tool/landing_steps.tsv" 2>/dev/null \
+    || die "a landing has no step '$name' — tool/landing_steps.tsv lists them, with who asked and the minutes"
+  began=$SECONDS
+  "$@" || rc=$?
+  step_took "$name" $((SECONDS - began))
+  return "$rc"
+}
+
+# The seconds $2 a step $1 took, kept while this land holds its turn.
+step_took() {
+  [ -z "$HELD_TURN" ] || echo "$1=$2" >>"$HELD_TURN/steps" 2>/dev/null
+}
+
+# One line a landing, in landings.tsv of the machine's folder — what 관제's
+# watch reads (2027-01-01): when it landed, the trunk's commit and the
+# lanes, then name=value words, each there when it is known:
+#   commits · engine=yes|no · firm (its newest commit, before any rebase) ·
+#   waited (for the turn) · analyze · tests · engine (all of it, of
+#   which engine_build and android) · took (from the turn to the merge), in
+#   seconds.
+# The steps are summed: a bundle that was halved asked them again.
+landing_told() {
+  local to="$1" from="$2" engine=no steps; shift 2
+  git -C "$ROOT" diff --quiet "$from" "$to" -- "${CRATE_INPUTS[@]}" || engine=yes
+  steps="$(awk -F= '{ took[$1] += $2 } END { for (name in took) printf "%s=%d ", name, took[name] }' \
+    "$HELD_TURN/steps" 2>/dev/null)"
+  mkdir -p "$MACHINE_FOLDER"
+  printf '%s\t%s\t%s\tcommits=%s engine=%s firm=%s waited=%s %stook=%s\n' \
+    "$(date '+%Y-%m-%dT%H:%M:%S')" "${to:0:10}" "$*" \
+    "$(git -C "$ROOT" rev-list --count --no-merges "$from..$to")" "$engine" \
+    "$FIRM" "$WAITED" "$steps" "$((SECONDS - TOOK_AT))" >>"$MACHINE_FOLDER/landings.tsv"
+  : >"$HELD_TURN/steps"
+  TOOK_AT=$SECONDS
+}
+
+# What the other machines answer, asked of a lane that touched what is theirs
+# (tool/landing_steps.tsv, ONE LAW FOR EVERY PLATFORM).
+platforms_asked() {
+  local head; head="$(git -C "$1" rev-parse HEAD)"
+  ! linux_touched "$TRUNK" "$head" \
+    || echo "lane: Linux's own changed — nothing here builds it; the PR's jobs do"
+  apple_touched "$TRUNK" "$head" || return 0
+  apple_green "$head" && { echo "lane: Apple's own changed, and a Mac was green on it"; return 0; }
+  [ -z "${LANE_APPLE_LATER:-}" ] \
+    || { echo "lane: Apple's own changed, and no Mac has seen it — $LANE_APPLE_LATER"; return 0; }
+  die "what is Apple's own changed, and no Mac was green on it — this is refusal 10
+  Give the lane to the user's Mac first (tool/apple_tests.sh all, its green
+  under refs/apple-tests), or say why it goes on without:
+  LANE_APPLE_LATER=\"<why>\" bash tool/lane.sh land …"
 }
 
 # Did the lane at $1 itself change anything under the paths that follow?
@@ -1465,9 +1596,14 @@ lane_touched() {
 # (CRATE_INPUTS). `gates` asks it, and so does a stamped land: the header
 # says why a stamp does not stand for it.
 crate_gate() {
-  local name="$1" p="$2"
+  local name="$1" p="$2" head android=
   if lane_touched "$p" "${CRATE_INPUTS[@]}"; then
-    cmd_crate "$name"
+    head="$(git -C "$p" rev-parse HEAD)"
+    if android_touched "$TRUNK" "$head"; then
+      android=android
+      echo "lane: crate — Android's own changed: its compile is asked before it lands"
+    fi
+    step engine crate_tests "$name" "$p" "$head" gate ${android:+"$android"}
   fi
 }
 
@@ -1579,6 +1715,7 @@ land_turn() {
   local line="$turn.line" ticket holder told= minute ROUNDS=
   mkdir -p "$line" "$turn.taken"
   ticket="$(date +%s)-$$"
+  STOOD_AT=$SECONDS
   ticket_names "$line/$ticket"
   # shellcheck disable=SC2064
   trap "rm -f '$line/$ticket' '$turn.taken/$ticket'; cleared_by_the_taker" EXIT
@@ -1611,6 +1748,8 @@ land_turn() {
   rm -f "$line/$ticket"
   echo "$$" >"$turn/pid"
   HELD_TURN="$turn"
+  WAITED=$((SECONDS - STOOD_AT))
+  TOOK_AT=$SECONDS
   # What the land runs keeps it alive while it waits too (cargo_turn.sh).
   export LANE_LAND_TURN="$turn"
   # The lands whose lanes it takes are told before the turn is free, and what
@@ -1670,6 +1809,245 @@ give_turn_back() {
   fi
 }
 
+# A BUNDLE LEAVES SMALL (관제 2027-01-01 for 유저's 「착지때문에 계속
+# 병목발생하고있으니까」, card bundles-leave-by-the-clock): what is
+# firm when the line comes free, some twenty commits. ↩️That morning's held 166: one red
+# in it asked for all of it again, and everybody's next work waited on it.
+# So past LUMP_OVER commits a land wants its reason, which its log then shows.
+LUMP_OVER=40
+# When the lanes asked for were last written to, how long the land stood for
+# its turn and when it took it (landing_told).
+FIRM= STOOD_AT=0 WAITED=0 TOOK_AT=0
+refuse_the_lump() {
+  local name count all=0
+  for name in "${NAMES[@]}"; do
+    count="$(git -C "$ROOT" rev-list --count --no-merges "$TRUNK..work/$name" 2>/dev/null)"
+    all=$(( all + ${count:-0} ))
+  done
+  [ "$all" -gt "$LUMP_OVER" ] || return 0
+  [ -n "${LANE_LUMP:-}" ] || die "$all commits in one land, over $LUMP_OVER — a bundle leaves small
+  A red among them takes all of them down. Land the first part that stands by
+  itself, or say why they go as one: LANE_LUMP=\"<why>\" bash tool/lane.sh land …"
+  echo "lane: $all commits in one land — $LANE_LUMP"
+}
+
+# 🆕A FIRM LANE LANDS BY ITSELF (유저 2027-01-01, card bundles-leave-by-the-
+# clock: 「그냥 되는대로 착지하면서 쌓이면 묶음하고 … 되는대로 하는게
+# 효율적이지않나?」). Its owner says it is done (`firm`), and whoever said so
+# lands it: when nobody lands, every lane that is firm goes at once, one
+# alone or several as a bundle; what becomes firm meanwhile goes next, by
+# the same run, till none is left. ⛔No hour is waited for and nothing is
+# gathered: a lane that waits waits for the land before it.
+# ↩️That day a bundle was laid by hand, tested, told to the control tower
+# and landed by another hand — six lanes stood done for an evening while
+# the line between them was people.
+#
+# · The one firm the longest goes first, and with it those of its kind: what
+#   changed the engine's tests goes apart from what did not, for the engine's
+#   are asked once and hold up nobody else (유저, the same day).
+# · A bundle holds $LUMP_OVER commits at most; what does not fit goes next.
+# · A LANE THAT WENT RED, OR DOES NOT REBASE, LEAVES THE LINE and is named,
+#   with its logs: its owner mends it and says `firm` again.
+# · A lane written in after it was called firm is not: it leaves the line.
+# · ONE THAT WAITS FOR THE MAC KEEPS ITS PLACE and holds up nobody: the rest
+#   goes without it, and `firm` said again once the Mac is green sends it.
+firm_folder() { echo "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-firm"; }
+firm_file() { echo "$(firm_folder)/$(tr '/' '%' <<<"$1")"; }
+
+# The lanes of the line, the longest firm first; what is firm no more goes.
+firm_lanes() {
+  local file name sha
+  for file in $(ls -tr "$(firm_folder)" 2>/dev/null); do
+    name="$(tr '%' '/' <<<"$file")"
+    { read -r sha; } <"$(firm_folder)/$file" 2>/dev/null
+    if [ "$(git -C "$ROOT" rev-parse -q --verify "work/$name")" != "$sha" ]; then
+      echo "lane: work/$name was written in after it was firm, or is gone — out of the line" >&2
+      rm -f "$(firm_folder)/$file"
+      continue
+    fi
+    echo "$name"
+  done
+}
+
+# What goes next: a name a line, passing by those named.
+firm_batch() {
+  local name count all=0 kind= its
+  while IFS= read -r name; do
+    named_in "$name" "$@" && continue
+    let_through "$name" || continue
+    if apple_touched "$TRUNK" "work/$name" && ! apple_green "work/$name" \
+      && [ -z "${LANE_APPLE_LATER:-}" ]; then
+      echo "lane: work/$name waits in the line for the Mac's green" >&2
+      continue
+    fi
+    its=app; git -C "$ROOT" diff --quiet "$TRUNK...work/$name" -- "${CRATE_INPUTS[@]}" || its=engine
+    [ -n "$kind" ] || kind="$its"
+    [ "$its" = "$kind" ] || continue
+    count="$(git -C "$ROOT" rev-list --count --no-merges "$TRUNK..work/$name")"
+    [ "$all" -eq 0 ] || [ $(( all + count )) -le "$LUMP_OVER" ] || continue
+    all=$(( all + count ))
+    echo "$name"
+  done < <(firm_lanes)
+}
+
+cmd_firm() {
+  away && die "a lane is firm on the trunk's machine — `send` it there"
+  local name p file
+  if [ $# -eq 0 ]; then
+    firm_lanes | while IFS= read -r name; do
+      echo "$name  $(sed -n 2p "$(firm_file "$name")")"
+    done
+    return
+  fi
+  name="$(lane_named "$1")" || exit 1
+  p="$(lane_path "$name")"
+  require_worktree "$p"
+  lane_is_clean "$p" || die "uncommitted changes in work/$name — commit them first"
+  git -C "$ROOT" merge-base --is-ancestor "work/$name" "$TRUNK" \
+    && die "work/$name holds nothing the trunk does not"
+  file="$(firm_file "$name")"
+  mkdir -p "$(firm_folder)"
+  printf '%s\n%s\n' "$(git -C "$ROOT" rev-parse "work/$name")" \
+    "$(date '+%m-%d %H:%M') ${2:-}" >"$file.$$" && mv -f "$file.$$" "$file" \
+    || die "work/$name could not be put in the line"
+  echo "lane: work/$name is firm at $(git -C "$ROOT" rev-parse --short "work/$name")"
+  land_the_firm
+}
+
+cmd_unfirm() {
+  local name; name="$(lane_named "${1:-}")" || exit 1
+  rm -f "$(firm_file "$name")"
+  echo "lane: work/$name is out of the line — a land that has taken it goes on"
+}
+
+# Whether this process has the folder $1 to itself: 1 where a live one has.
+only_one() {
+  local holder
+  while ! mkdir "$1" 2>/dev/null; do
+    holder=
+    { read -r holder <"$1/pid"; } 2>/dev/null
+    [ -z "$holder" ] || ! kill -0 "$holder" 2>/dev/null || return 1
+    # Made a moment ago, its number still to come; or a dead one's.
+    [ -n "$holder" ] || [ -n "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ] || { nap 1; continue; }
+    rm -rf "$1"
+  done
+  echo "$$" >"$1/pid"
+}
+
+# WHAT GOES NEXT IS MEASURED WHILE ANOTHER LANDS (관제 2027-01-01): laid on
+# the end the land under way would leave, in a checkout of its own, and asked
+# what its own land will ask — analyze, and the tests of test/architecture
+# and near the change, at the head of the machine's line: every landing waits
+# for it. Green, the land after finds the same tree and runs none of it
+# again. ↩️That evening a bundle waited an hour for the one before it, and
+# then went red at its own structure tests, eighteen minutes into the turn.
+# ⚠️A red is said, not judged: no lane leaves the line for it, and the land
+# asks again. The engine's tests are left to the land — its GPU is one.
+where_the_land_stands() { echo "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-land.turn/tip"; }
+# The land that holds the turn says the end it measures, and its lanes.
+land_stands_on() {
+  [ -n "$HELD_TURN" ] || return 0
+  printf '%s\n' "$@" >"$HELD_TURN/tip.$$" && mv -f "$HELD_TURN/tip.$$" "$HELD_TURN/tip"
+}
+measure_the_next() {
+  local one stands p was= name landing batch
+  one="$(firm_folder).next" stands="$(where_the_land_stands)"
+  p="$ROOT/.claude/worktrees/next-in-line"
+  [ -f "$stands" ] || return 0
+  only_one "$one" || { echo "lane: what goes next is being measured already"; return 0; }
+  (
+    # shellcheck disable=SC2064
+    trap "rm -rf '$one'" EXIT
+    at_idle
+    while { mapfile -t landing <"$stands"; } 2>/dev/null && [ "${#landing[@]}" -gt 1 ]; do
+      mapfile -t batch < <(firm_batch "${landing[@]:1}")
+      [ "${#batch[@]}" -gt 0 ] && [ "${landing[0]} ${batch[*]}" != "$was" ] || break
+      was="${landing[0]} ${batch[*]}"
+      [ -f "$p/.git" ] || { rm -rf "$p"; git -C "$ROOT" worktree add --detach "$p" "${landing[0]}" >/dev/null 2>&1; } \
+        || die "the checkout of what goes next could not be made: $p"
+      git -C "$p" cherry-pick --abort >/dev/null 2>&1
+      git -C "$p" checkout -q --force --detach "${landing[0]}" || die "could not stand on ${landing[0]}"
+      for name in "${batch[@]}"; do
+        git -C "$p" cherry-pick "$(own_base "work/$name")..work/$name" >/dev/null 2>&1 && continue
+        git -C "$p" cherry-pick --abort >/dev/null 2>&1
+        echo "lane: ⚠️work/$name does not lie on what goes before it — its owner rebases it"
+      done
+      (furnish "$p") || echo "lane: what goes next is asked with what is here"
+      echo "lane: measuring what goes next, on ${landing[*]:1} — ${batch[*]}"
+      (TRUNK="${landing[0]}"; measure_ahead "$p")
+    done
+  )
+}
+
+measure_ahead() {
+  local p="$1" tree red=
+  mkdir -p "$p/build"
+  tree="$(analyze_key "$p")"
+  if ! analyze_was_clean "$tree"; then
+    if (cd "$p" && flutter analyze --no-pub) >"$p/build/lane-analyze.log" 2>&1; then
+      analyze_is_clean "$p" "$tree"
+    else
+      red=1; tail -20 "$p/build/lane-analyze.log"
+    fi
+  fi
+  tests_of_the_land "$p" >"$p/build/tests-of-the-land"
+  (cd "$p" && ANICEL_WHOLE="다음 착지를 미리 잰다" bash "$ROOT/tool/run.sh" affected_tests \
+    --first-in-line --files-from "$p/build/tests-of-the-land") >"$p/build/lane-architecture.log" 2>&1 \
+    || { red=1; grep -a '\[E\]' "$p/build/lane-architecture.log" | sort -u | head -20; }
+  if [ -n "$red" ]; then echo "lane: ⚠️what goes next is red as it would land — its logs: $p/build"
+  else echo "lane: what goes next is green as it would land"; fi
+}
+
+# Lands the line till it is empty, one run on this machine at a time.
+land_the_firm() {
+  local one; one="$(firm_folder).turn"
+  local name rc log batch
+  mkdir -p "$MACHINE_FOLDER"
+  log="$MACHINE_FOLDER/land_firm.log"
+  while :; do
+    if ! only_one "$one"; then
+      echo "lane: the line is being landed already — it takes this one next"
+      measure_the_next
+      return 0
+    fi
+    # shellcheck disable=SC2064
+    trap "rm -rf '$one'" EXIT
+    # A land somebody called by itself goes before this one.
+    measure_the_next
+    while mapfile -t batch < <(firm_batch) && [ "${#batch[@]}" -gt 0 ]; do
+      echo "lane: firm — ${batch[*]}"
+      : >"$log"
+      bash "$0" land "${batch[@]}" 2>&1 | tee "$log"
+      rc="${PIPESTATUS[0]}"
+      for name in "${batch[@]}"; do firm_no_more "$name" "$log"; done
+      # The land could not be asked at all (no room, no turn, a download):
+      # what it was given stays firm, and a person is told.
+      if [ "$rc" -ne 0 ] && [ "$(firm_batch | tr '\n' ' ')" = "${batch[*]} " ]; then
+        rm -rf "$one"
+        die "the land did not come to an answer — ${batch[*]} stay firm; its words: $log"
+      fi
+    done
+    rm -rf "$one"
+    trap - EXIT
+    # Firm in the moment between the last look and the turn's end.
+    [ -n "$(firm_batch)" ] || return 0
+  done
+}
+
+# Takes the lane $1 out of the line where the land that wrote $2 answered
+# for it: it landed, or it went down.
+firm_no_more() {
+  local file; file="$(firm_file "$1")"
+  if ! git -C "$ROOT" rev-parse -q --verify "work/$1" >/dev/null \
+    || git -C "$ROOT" merge-base --is-ancestor "work/$1" "$TRUNK"; then
+    rm -f "$file"
+  elif grep -E "^lane: (refused, red|left out, a conflict) — " "$2" | grep -qwF -- "$1" \
+    || grep -qE "^REBASE CONFLICT|this is refusal (3|8|10)|the architecture gate is red|REBASE CONFLICT in" "$2"; then
+    rm -f "$file"
+    echo "lane: ⚠️work/$1 went down — mend it and say \`firm\` again; its logs: $(lane_path "$1")/build"
+  fi
+}
+
 cmd_land() {
   # ⛔NOTHING LANDS ON AN AWAY MACHINE. Its master is a copy of the trunk;
   # a merge into it would be a second trunk that no other machine has.
@@ -1684,6 +2062,11 @@ cmd_land() {
   done
   NAMES=("${ASKED[@]}")
 
+  refuse_the_lump
+  for name in "${NAMES[@]}"; do
+    FIRM="$(printf '%s\n' "$FIRM" "$(git -C "$ROOT" log -1 --format=%cd \
+      --date=format-local:%Y-%m-%dT%H:%M:%S "work/$name")" | sort | tail -n 1)"
+  done
   refuse_the_held "${NAMES[@]}"
   land_turn
   refuse_the_held "${NAMES[@]}"
@@ -1713,7 +2096,8 @@ cmd_land() {
   if [ "$(gated_at "$name")" = "$head" ] \
     && git -C "$p" merge-base --is-ancestor "$TRUNK" HEAD \
     && git -C "$p" merge-base --is-ancestor "$below" "$TRUNK"; then
-    echo "lane: work/$name was gated at ${head:0:10} and sits on $TRUNK as it stands — not measured again, save refusal 8"
+    echo "lane: work/$name was gated at ${head:0:10} and sits on $TRUNK as it stands — not measured again, save refusals 8 and 10"
+    step apple platforms_asked "$p"
     # The stamp says nothing of where it was made: a lane gated and landed
     # here pays one more run of the crate (minutes) — rare, since this
     # machine's lanes land without a `gate`.
@@ -1737,12 +2121,15 @@ cmd_land() {
   this file before choosing a side."
     # Refusal 7: the commit the gates below are measuring.
     local measured; measured="$(git -C "$p" rev-parse HEAD)"
+    land_stands_on "$measured" "$name"
     gates "$name" "$p" land
     unmoved_since "$p" "$measured" land
   fi
 
+  local from; from="$(git -C "$ROOT" rev-parse "$TRUNK")"
   refuse_the_held "$name"
   git -C "$ROOT" merge --ff-only "work/$name" >/dev/null || die "fast-forward refused — someone moved $TRUNK under you; run land again"
+  landing_told "$(git -C "$ROOT" rev-parse "$TRUNK")" "$from" "$name"
   echo "lane: merged work/$name -> $(git -C "$ROOT" log --oneline -1)"
   lanes_landed "$name"
   LANDED+=("$name")
@@ -1811,6 +2198,8 @@ clear_the_landed() {
   # the lane read as one nobody took (card
   # a-lane-landed-during-a-sync-is-kept-as-turned-down, 2026-10-08).
   mirror_lets_go_of_what_landed "${TO_CLEAR[@]}"
+  # The lanes a bundle was laid of stand in worktrees of their own yet.
+  [ ! -e "$ROOT/tool/shed_idle_builds.sh" ] || bash "$ROOT/tool/shed_idle_builds.sh" || true
 }
 
 # Whether the landed lane at $1 holds nothing but what landed: no edit, and
@@ -2041,6 +2430,7 @@ stack_bundle() {
   BELOW=(${below[@]+"${below[@]}"})
   ORIG=(${orig[@]+"${orig[@]}"})
   HEADS=(${heads[@]+"${heads[@]}"})
+  [ "${#HEADS[@]}" -eq 0 ] || land_stands_on "$base" "${BUNDLE[@]}"
 }
 
 # Whether the gates are green on the stack up to the lane at $1 of the
@@ -2100,10 +2490,12 @@ land_stack() {
     unmoved_since "$(lane_path "${BUNDLE[$i]}")" "${HEADS[$i]}" land
     merging+=("work/${BUNDLE[$i]}")
   done
-  refuse_the_held "${BUNDLE[@]:0:$(( $1 + 1 ))}"
   # The trunk's log names every lane of the stack, for whatever reads a
   # landing from it (관제's watch finds each lane's card by its name).
+  local from; from="$(git -C "$ROOT" rev-parse "$TRUNK")"
+  refuse_the_held "${BUNDLE[@]:0:$(( $1 + 1 ))}"
   GIT_REFLOG_ACTION="merge ${merging[*]}" git -C "$ROOT" merge --ff-only "work/${BUNDLE[$1]}" >/dev/null || die "fast-forward refused — someone moved $TRUNK under you; run land again"
+  landing_told "$(git -C "$ROOT" rev-parse "$TRUNK")" "$from" "${BUNDLE[@]:0:$(( $1 + 1 ))}"
   echo "lane: merged ${BUNDLE[*]:0:$(( $1 + 1 ))} -> $(git -C "$ROOT" log --oneline -1)"
   lanes_landed "${BUNDLE[@]:0:$(( $1 + 1 ))}"
   LANDED+=("${BUNDLE[@]:0:$(( $1 + 1 ))}")
@@ -2417,7 +2809,8 @@ carry_wide() {
   fi
   furnish "$p"
   echo "lane: the wide check on $branch, from where it was cut (${cut:0:10})"
-  (cd "$p" && bash tool/run.sh affected_tests --wide --base "$cut") \
+  (cd "$p" && ANICEL_WHOLE="넓은 검사 — $branch" \
+    bash tool/run.sh affected_tests --wide --base "$cut") \
     || die "the wide check on $branch is red"
   echo "lane: $branch is green wide at $(git -C "$p" rev-parse --short HEAD)"
 }
@@ -2427,7 +2820,10 @@ carry_wide() {
   land) shift; cmd_land "$@" ;;
   hold) shift; cmd_hold "$@" ;;
   unhold) shift; cmd_unhold "$@" ;;
+  firm) shift; cmd_firm "$@" ;;
+  unfirm) shift; cmd_unfirm "$@" ;;
   crate) shift; cmd_crate "$@" ;;
+  engine) shift; cmd_engine "$@" ;;
   furnish) shift; cmd_furnish "$@" ;;
   backup) shift; cmd_backup "$@" ;;
   list) shift; cmd_list "$@" ;;
@@ -2440,5 +2836,5 @@ carry_wide() {
   incoming) shift; cmd_incoming "$@" ;;
   gate) shift; cmd_gate "$@" ;;
   carry) shift; cmd_carry "$@" ;;
-  *) sed -n '2,23p' "$0"; exit 2 ;;
+  *) sed -n '2,26p' "$0"; exit 2 ;;
 esac; exit; }

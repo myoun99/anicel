@@ -262,6 +262,11 @@ echo "$(basename "$PWD") dart $(basename "$1")${2:+ $2}" >> "$LANE_TEST_LOG"
 # refusal 8 is checked for.
 [ "$(basename "$1")" = crates_for_host.dart ] && exec "$LANE_TEST_DART" "$@"
 if [ "$(basename "$1")" = affected_tests.dart ]; then
+  # A gate's structure tests (gates, lane.sh): what flutter would be asked.
+  case " $* " in *" --outside-the-line "*)
+    echo "$(basename "$PWD") ${ANICEL_WHOLE:-no reason}" >> "$LANE_TEST_LOG.structure"
+    exec flutter test --no-pub test/architecture ;;
+  esac
   shift; echo "$(basename "$PWD") $*" >> "$LANE_TEST_LOG.affected"
   [ "${LANE_TEST_AFFECTED:-ok}" = red ] && exit 1
   exit 0
@@ -280,7 +285,7 @@ EOF
 # or, when LANE_TEST_CARGO says empty, the doc-tests alone. When it says
 # absent, a crate is not downloaded: offline it fails as cargo does, and
 # online it downloads — which it writes down where no section clears it.
-# When it says redrelease, the tests fail in release alone.
+# When it says redgate, the landing's build of the tests fails alone.
 cat > "$E/bin/cargo" <<'EOF'
 #!/bin/bash
 # The build before a test is cargo_turn.sh's (cargo_turn_test.sh, 21): it
@@ -331,8 +336,8 @@ if [ "${LANE_TEST_CARGO:-ok}" = hang ] && [ "$1" = test ]; then
   exit 0
 fi
 [ "${LANE_TEST_CARGO:-ok}" = red ] && { echo "test grid ... FAILED"; exit 101; }
-if [ "${LANE_TEST_CARGO:-ok}" = redrelease ] && [ "$1" = test ]; then
-  case " $* " in *" --release "*) echo "test grid ... FAILED"; exit 101 ;; esac
+if [ "${LANE_TEST_CARGO:-ok}" = redgate ] && [ "$1" = test ]; then
+  case " $* " in *" --profile=gate "*) echo "test grid ... FAILED"; exit 101 ;; esac
 fi
 [ "${LANE_TEST_CARGO:-ok}" = empty ] || echo "test result: ok. 2 passed; 0 failed"
 echo "test result: ok. 0 passed; 0 failed"
@@ -397,6 +402,9 @@ export PATH="$E/bin:$PATH"
 # are the same bytes every time.
 export LOCALAPPDATA="$E/cache"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+# What a whole run is asked for (tool/whole_run.sh); section T3 asks without.
+export ANICEL_WHOLE="lane_test.sh"
+unset LANE_LUMP GITHUB_ACTIONS LANE_LAND_TURN
 FAILS=0
 say() { echo; echo "== $*"; }
 check() {  # check <what> <got> <want>
@@ -455,12 +463,16 @@ cp "$(dirname "${BASH_SOURCE[0]}")/run.sh" "$(dirname "${BASH_SOURCE[0]}")/exe_s
   "$(dirname "${BASH_SOURCE[0]}")/machine_folder.sh" "$(dirname "${BASH_SOURCE[0]}")/measure_window.sh" \
   "$(dirname "${BASH_SOURCE[0]}")/nap.sh" \
   "$(dirname "${BASH_SOURCE[0]}")/at_idle.sh" "$(dirname "${BASH_SOURCE[0]}")/cargo_turn.sh" "$(dirname "${BASH_SOURCE[0]}")/build_floor.sh" \
+  "$(dirname "${BASH_SOURCE[0]}")/crate_greens.sh" "$(dirname "${BASH_SOURCE[0]}")/whole_run.sh" \
+  "$(dirname "${BASH_SOURCE[0]}")/landing_steps.tsv" \
   "$(dirname "${BASH_SOURCE[0]}")/crates_for_host.dart" \
   "$(dirname "${BASH_SOURCE[0]}")/source_brackets.dart" "$E/home/tool/"
 # And the packages the app does not depend on, with one to resolve — and
 # whether a folder's packages moved since they were last resolved.
 cp "$(dirname "${BASH_SOURCE[0]}")/resolve_packages.sh" "$(dirname "${BASH_SOURCE[0]}")/pub_moved.sh" "$E/home/tool/"
-mkdir -p "$E/home/packages/gpu_engine"; echo "name: gpu_engine" > "$E/home/packages/gpu_engine/pubspec.yaml"
+mkdir -p "$E/home/packages/gpu_engine/rust"; echo "name: gpu_engine" > "$E/home/packages/gpu_engine/pubspec.yaml"
+# The engine has the landing's one build (gate_builds, lane.sh).
+printf '[profile.gate]\ninherits = "release"\n' > "$E/home/packages/gpu_engine/rust/Cargo.toml"
 # The app's minSdk, and an SDK of the run's own whose newest NDK has that
 # API's clang and llvm-ar: the crate's Android check takes them (ndk_tools,
 # bdf9d2d5f), and with none here every crate land was refused as a machine
@@ -477,8 +489,8 @@ touch "$E/sdk/ndk/27.0.0/toolchains/llvm/prebuilt/lane-test/bin/aarch64-linux-an
 export ANDROID_HOME="$E/sdk"; unset ANDROID_SDK_ROOT
 printf '.claude/\nbuild/\n.dart_tool/\n' > "$E/home/.gitignore"
 git -C "$E/home" add -f tool/lane.sh tool/run.sh tool/exe_stamp.sh tool/machine_folder.sh tool/measure_window.sh tool/nap.sh tool/at_idle.sh tool/cargo_turn.sh tool/build_floor.sh \
-  tool/crates_for_host.dart tool/source_brackets.dart tool/resolve_packages.sh tool/pub_moved.sh \
-  packages/gpu_engine/pubspec.yaml android/app/build.gradle.kts a.txt .gitignore 2>/dev/null
+  tool/crate_greens.sh tool/whole_run.sh tool/landing_steps.tsv tool/crates_for_host.dart tool/source_brackets.dart tool/resolve_packages.sh tool/pub_moved.sh \
+  packages/gpu_engine/pubspec.yaml packages/gpu_engine/rust/Cargo.toml android/app/build.gradle.kts a.txt .gitignore 2>/dev/null
 git -C "$E/home" commit -q -m first
 git -C "$E/home" remote add backup "$E/mirror.git"
 quiet "$E/home" backup
@@ -732,12 +744,17 @@ check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
 check "the lane is kept" "$(git -C "$E/home" branch --list work/x --format='%(refname:short)')" "work/x"
 check "and the turn is free" "$(ls -d "$E/home/.git/lane-land.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
 
-say "Q AT IDLE: what the gates launch runs in the lowest class"
+say "Q ONE CLASS UP: what a land's gates launch runs below Normal, above every lane's — and a gate's own at Idle"
 if command -v powershell.exe >/dev/null 2>&1; then
   rm -f "$LANE_TEST_LOG.priority"
   O=$(LANE_TEST_PRIORITY=1 out "$E/home" land x)
   has "the lane lands" "$O" "merged work/x"
-  check "and every gate ran at Idle" "$(gates_class)" "Idle "
+  check "and every gate of the land ran at BelowNormal (유저 2027-01-01)" "$(gates_class)" "BelowNormal "
+  quiet "$E/home" open idle; rm -f "$LANE_TEST_LOG.priority"
+  O=$(LANE_TEST_PRIORITY=1 out "$E/home" gate idle)
+  has "a lane is gated" "$O" "gated work/idle"
+  check "and its gates, holding no turn, ran at Idle" "$(gates_class)" "Idle "
+  quiet "$E/home" drop idle
 else
   echo "  (not Windows: nothing is lowered here)"
 fi
@@ -815,11 +832,23 @@ commit "$HW/lane-kern" packages/gpu_engine/rust/k.wgsl "a kernel"
 : > "$LANE_TEST_LOG"
 O=$(out "$E/home" land kern)
 has "a lane that changed the crate lands" "$O" "merged work/kern"
-check "and its tests ran, debug and release" "$(cargo_runs lane-kern)" 2
-has "and each says what passed in all the crates, debug" "$O" "debug green (2 passed)"
-has "and release, its own run alone" "$O" "release green (2 passed)"
-check "and they compiled for Android with the newest NDK's clang at the app's minSdk" \
-  "$(grep -c 'lane-kern cc aarch64-linux-android24-clang ar llvm-ar' "$LANE_TEST_LOG")" 1
+check "and its tests ran, in the one build a land asks (유저 2027-01-01)" \
+  "$(cargo_runs lane-kern) $(grep -c 'lane-kern cargo test .*--profile=gate' "$LANE_TEST_LOG")" "1 1"
+has "which says what passed in all the crates" "$O" "gate green (2 passed)"
+check "and no other platform is asked of a shader" "$(grep -c 'lane-kern cargo check' "$LANE_TEST_LOG")" 0
+quiet "$E/home" open nogate; commit "$HW/lane-nogate" packages/gpu_engine/rust/Cargo.toml "[workspace]"
+: > "$LANE_TEST_LOG"
+O=$(out "$E/home" gate nogate)
+check "an engine without that build is asked in the two it stands for" \
+  "$(grep -c 'lane-nogate cargo test .*--profile=dev' "$LANE_TEST_LOG") $(grep -c 'lane-nogate cargo test .*--release' "$LANE_TEST_LOG") $(grep -c 'lane-nogate cargo test .*--profile=gate' "$LANE_TEST_LOG")" "1 1 0"
+quiet "$E/home" drop nogate
+quiet "$E/home" open droid; mkdir -p "$HW/lane-droid/packages/gpu_engine/rust/src"
+commit "$HW/lane-droid" packages/gpu_engine/rust/src/a.rs '#[cfg(target_os = "android")] fn a() {}'
+: > "$LANE_TEST_LOG"
+O=$(out "$E/home" land droid)
+has "a lane that touched Android's own lands" "$O" "merged work/droid"
+check "compiled for Android with the newest NDK's clang at the app's minSdk" \
+  "$(grep -c 'lane-droid cc aarch64-linux-android24-clang ar llvm-ar' "$LANE_TEST_LOG")" 1
 : > "$LANE_TEST_LOG"
 O=$(out "$E/home" gate dart4)
 has "a lane opened before the trunk took the crate is gated" "$O" "gated work/dart4"
@@ -833,10 +862,11 @@ quiet "$E/home" receive surface11/line
 O=$(out "$E/home" land surface11/line)
 has "a stamped lane on an unmoved trunk is not measured again" "$O" "not measured again"
 check "no gate ran" "$(gates_run)" 0
-check "but the crate's tests ran here, debug and release" "$(cargo_runs lane-surface11-line)" 2
+check "but the crate's tests ran here" "$(cargo_runs lane-surface11-line)" 1
 has "and it lands" "$O" "merged work/surface11/line"
 quiet "$E/away" sync
-quiet "$E/away" open row; mkdir -p "$AW/lane-surface11-row/test/fixtures"
+quiet "$E/away" open row; mkdir -p "$AW/lane-surface11-row/test/fixtures" "$AW/lane-surface11-row/packages/gpu_engine/rust"
+commit "$AW/lane-surface11-row" packages/gpu_engine/rust/build.rs "a build script, which Android's compile reads too"
 commit "$AW/lane-surface11-row" test/fixtures/fingerprints.json "a row this GPU disagrees with"
 quiet "$E/away" gate row; quiet "$E/away" send row
 quiet "$E/home" receive surface11/row
@@ -844,27 +874,25 @@ BEFORE=$(git -C "$E/home" rev-parse master)
 : > "$LANE_TEST_LOG"
 O=$(LANE_TEST_CARGO=red out "$E/home" land surface11/row)
 has "a row this machine's GPU disagrees with refuses the stamped land" "$O" "this is refusal 8"
-check "the land, holding the turn, stops at debug's red (2026-12-03)" \
+check "the land, holding the turn, stops at the first red (2026-12-03)" \
   "$(grep -c 'lane-surface11-row cargo test .*--no-fail-fast' "$LANE_TEST_LOG")" 1
-has "every crate ran past a red one in it" "$O" "tests are red in debug — this is refusal 8"
+has "every crate ran past a red one in it" "$O" "tests are red in gate — this is refusal 8"
 has "and the refusal names what it left unasked" "$O" \
-  "holds the turn the others wait for: release aarch64-linux-android(compile) —"
+  "holds the turn the others wait for: aarch64-linux-android(compile) —"
 check "nor was the Android check asked" \
   "$(grep -c 'lane-surface11-row cargo check' "$LANE_TEST_LOG")" 0
 check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
 check "and the turn is free" "$(ls -d "$E/home/.git/lane-land.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
 : > "$LANE_TEST_LOG"
 O=$(LANE_TEST_CARGO=red out "$E/home" crate surface11/row)
-check "\`crate\`, holding no turn, runs release after a red debug" \
-  "$(grep -c 'lane-surface11-row cargo test .*--no-fail-fast' "$LANE_TEST_LOG")" 2
-has "and names both, and the Android compile after them (2026-11-24)" "$O" \
-  "tests are red in debug release aarch64-linux-android(compile) — this is refusal 8"
+has "\`crate\`, holding no turn, runs past the red, and names the Android compile too (2026-11-24)" "$O" \
+  "tests are red in gate aarch64-linux-android(compile) — this is refusal 8"
 quiet "$E/home" open none; mkdir -p "$HW/lane-none/packages/gpu_engine/rust"
 commit "$HW/lane-none" packages/gpu_engine/rust/n.wgsl "a kernel whose crate ran no test"
 : > "$LANE_TEST_LOG"; BEFORE=$(git -C "$E/home" rev-parse master)
 O=$(LANE_TEST_CARGO=empty out "$E/home" land none)
 has "a crate run that passed no test is refused, though it exits 0" \
-  "$O" "ran no test in debug — this is refusal 8"
+  "$O" "ran no test in gate — this is refusal 8"
 check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
 # A hung crate test gives the landing turn back (관제 2026-12-15, card
 # a-hung-crate-test-holds-the-landing-turn-for-everyone).
@@ -875,7 +903,7 @@ O=$(LANE_TEST_CARGO=hang CARGO_TURN_LIMIT=3 out "$E/home" land hang)
 has "a hung crate test ends at the turn's ceiling, naming the test that waited first" "$O" \
   "crate tests ran past 3 s — grid::a_stuck_test (and 1 more past 60 s)"
 has "and the land is refused for it, holding the turn no longer" "$O" \
-  "red in debug(ran past 3 s — grid::a_stuck_test (and 1 more past 60 s)) — this is refusal 8"
+  "red in gate(ran past 3 s — grid::a_stuck_test (and 1 more past 60 s)) — this is refusal 8"
 check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
 check "the landing turn is free" "$(ls -d "$E/home/.git/lane-land.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
 check "the shared target's turn is free" "$(ls -d "$E/home/.git/cargo-target.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
@@ -887,12 +915,12 @@ quiet "$E/home" open twice; mkdir -p "$HW/lane-twice/packages/gpu_engine/rust"
 commit "$HW/lane-twice" packages/gpu_engine/rust/t.wgsl "a kernel tested before it lands"
 : > "$LANE_TEST_LOG"
 O=$(out "$E/home" crate twice)
-check "a crate run asks this GPU, debug and release" "$(cargo_runs lane-twice)" 2
+check "a crate run asks this GPU, once" "$(cargo_runs lane-twice)" 1
 : > "$LANE_TEST_LOG"
 O=$(out "$E/home" crate twice)
 check "asked again with the same input, it runs none" "$(cargo_runs lane-twice)" 0
-has "and says when it was green, debug" "$O" "debug green here with the same input ("
-has "and release" "$O" "release green here with the same input ("
+has "and says when it was green" "$O" "gate green here with the same input ("
+has "and for Android" "$O" "compiled for aarch64-linux-android here with the same input ("
 check "nor builds the module only the tests open" "$(grep -c 'lane-twice cargo build' "$LANE_TEST_LOG")" 0
 commit "$E/home" moved.txt "the trunk moves on, with no Rust"
 : > "$LANE_TEST_LOG"
@@ -900,41 +928,213 @@ O=$(out "$E/home" land twice)
 has "its land, rebased onto that trunk, lands" "$O" "merged work/twice"
 check "and runs the crate's tests no more" "$(cargo_runs lane-twice)" 0
 quiet "$E/home" open half; mkdir -p "$HW/lane-half/packages/gpu_engine/rust"
-commit "$HW/lane-half" packages/gpu_engine/rust/h.wgsl "a kernel release disagrees with"
+commit "$HW/lane-half" packages/gpu_engine/rust/h.wgsl "a kernel the gate disagrees with"
 : > "$LANE_TEST_LOG"
-O=$(LANE_TEST_CARGO=redrelease out "$E/home" crate half)
-has "a crate run red in release is refused" "$O" "tests are red in release — this is refusal 8"
+O=$(LANE_TEST_CARGO=redgate out "$E/home" crate half)
+has "a crate run red is refused" "$O" "tests are red in gate — this is refusal 8"
 : > "$LANE_TEST_LOG"
 O=$(out "$E/home" crate half)
-has "asked again, the debug green answers for itself" "$O" "debug green here with the same input ("
-check "and the release red is asked again" "$(grep -c 'lane-half cargo test .*--release' "$LANE_TEST_LOG")" 1
-check "alone" "$(cargo_runs lane-half)" 1
+has "asked again, the Android green answers for itself" "$O" "compiled for aarch64-linux-android here with the same input ("
+check "and the red is asked again" "$(cargo_runs lane-half)" 1
 check "and what the red said is still there, under a name no run reuses" \
-  "$(cat "$HW"/lane-half/build/lane-crate-release-red-*.log 2>/dev/null | grep -c FAILED)" 1
+  "$(cat "$HW"/lane-half/build/lane-crate-gate-red-*.log 2>/dev/null | grep -c FAILED)" 1
 commit "$HW/lane-half" packages/gpu_engine/rust/h2.wgsl "one more line of Rust"
 : > "$LANE_TEST_LOG"
 O=$(out "$E/home" crate half)
-check "a line of Rust more is asked again, debug and release" "$(cargo_runs lane-half)" 2
+check "a line of Rust more is asked again" "$(cargo_runs lane-half)" 1
 mkdir -p "$HW/lane-half/test/fixtures"
 commit "$HW/lane-half" test/fixtures/clusters.json "a fixture the crate's tests read"
 : > "$LANE_TEST_LOG"
 O=$(out "$E/home" crate half)
-check "and so is a file they read outside the crate" "$(cargo_runs lane-half)" 2
+check "and so is a file they read outside the crate" "$(cargo_runs lane-half)" 1
 commit "$HW/lane-half" packages/gpu_engine/rust/h3.wgsl "a kernel never asked of this GPU"
 echo "an edit nobody committed" >> "$HW/lane-half/packages/gpu_engine/rust/h3.wgsl"
 quiet "$E/home" crate half
 git -C "$HW/lane-half" checkout -q -- packages/gpu_engine/rust/h3.wgsl
 : > "$LANE_TEST_LOG"
 O=$(out "$E/home" crate half)
-check "a run of an edit nobody committed answers for no commit" "$(cargo_runs lane-half)" 2
+check "a run of an edit nobody committed answers for no commit" "$(cargo_runs lane-half)" 1
 quiet "$E/home" drop half
 quiet "$E/home" open reads; mkdir -p "$HW/lane-reads/lib/src/native"
 commit "$HW/lane-reads" lib/src/native/qa_tablet_bridge.dart "a Dart file the crate's tests read"
 : > "$LANE_TEST_LOG"
 O=$(out "$E/home" land reads)
 has "a lane that changed only a file the crate's tests read lands" "$O" "merged work/reads"
-check "and pays for them, debug and release — one list says what they answer to" \
-  "$(cargo_runs lane-reads)" 2
+check "and pays for them — one list says what they answer to" \
+  "$(cargo_runs lane-reads)" 1
+say "T2 THE LANDING'S OWN PLACE: a land builds there from one path, and what it leaves for after it — plain release, Android — is asked of a commit there"
+: > "$LANE_TEST_LOG"
+O=$(out "$E/home" engine release)
+has "a machine that names no place for it is told where to write one" "$O" "landing_place."
+check "and no cargo ran" "$(grep -c 'cargo ' "$LANE_TEST_LOG")" 0
+PLACE="$E/place"; mkdir -p "$E/cache/anicel"; echo "$PLACE" > "$E/cache/anicel/landing_place"
+TIP=$(git -C "$E/home" rev-parse master)
+O=$(out "$E/home" engine release)
+has "the trunk's tests run in plain release" "$O" "release green (2 passed)"
+check "alone, in the place's own checkout" \
+  "$(grep -c '^checkout cargo test .*--release' "$LANE_TEST_LOG") $(grep -c 'cargo ' "$LANE_TEST_LOG")" "1 1"
+check "which stands at the trunk's commit" "$(git -C "$PLACE/release/checkout" rev-parse HEAD)" "$TIP"
+has "the green names the commit it was seen at" "$(tail -n 1 "$E/cache/anicel/crate_greens.tsv")" "$TIP"
+: > "$LANE_TEST_LOG"
+O=$(out "$E/home" engine release)
+has "asked again with the same input, it runs none" "$O" "release green here with the same input ("
+check "no cargo" "$(grep -c 'cargo ' "$LANE_TEST_LOG")" 0
+quiet "$E/home" engine android
+check "Android's compile is asked there too, and no test" \
+  "$(grep -c '^checkout cargo check .*aarch64' "$LANE_TEST_LOG") $(grep -c 'cargo test' "$LANE_TEST_LOG")" "1 0"
+O=$(out "$E/home" engine debug)
+has "and nothing else is" "$O" "engine takes release or android"
+quiet "$E/home" open placed; mkdir -p "$HW/lane-placed/packages/gpu_engine/rust"
+commit "$HW/lane-placed" packages/gpu_engine/rust/p.rs "a line of Rust"
+: > "$LANE_TEST_LOG"; rm -f "$E/cache/anicel/landings.tsv"
+O=$(out "$E/home" land placed)
+has "a land on a machine with a place lands" "$O" "merged work/placed"
+check "its tests ran in the place, and nowhere else" \
+  "$(grep -c '^checkout cargo test' "$LANE_TEST_LOG") $(cargo_runs lane-placed)" "1 0"
+check "on the commit it merged" "$(git -C "$PLACE/gate/checkout" rev-parse HEAD)" \
+  "$(git -C "$E/home" rev-parse master)"
+has "why it asked is said: what changed since the last green" "$O" "gate was last green at"
+has "by name" "$O" "packages/gpu_engine/rust/p.rs"
+TOLD="$(cat "$E/cache/anicel/landings.tsv" 2>/dev/null)"
+check "a landing leaves one line" "$(printf '%s\n' "$TOLD" | wc -l | tr -d ' ')" 1
+has "which names it" "$TOLD" "$(printf '%s\tplaced\tcommits=1 engine=yes firm=' "$(git -C "$E/home" rev-parse master | cut -c1-10)")"
+for word in waited analyze tests apple engine engine_build took; do
+  has "and how long it took: $word" "$TOLD" " $word="
+done
+quiet "$E/home" open placed2; mkdir -p "$HW/lane-placed2/packages/gpu_engine/rust"
+commit "$HW/lane-placed2" packages/gpu_engine/rust/q.rs "a line of Rust by hand"
+echo "left by a run" > "$PLACE/gate/checkout/a.txt"
+: > "$LANE_TEST_LOG"
+O=$(out "$E/home" crate placed2)
+check "a lane's own run stays in the lane's turn, out of the place" \
+  "$(grep -c '^checkout cargo test' "$LANE_TEST_LOG") $(cargo_runs lane-placed2)" "0 1"
+O=$(out "$E/home" land placed2)
+has "and its green answers its land" "$O" "gate green here with the same input ("
+quiet "$E/home" open counted; mkdir -p "$HW/lane-counted/packages/gpu_engine/rust"
+commit "$HW/lane-counted" packages/gpu_engine/rust/r.rs "one more line"
+git -C "$HW/lane-counted" revert --no-edit HEAD >/dev/null 2>&1
+sed -i 's/^[0-9a-f]* gate\t/0000 gate\t/' "$E/cache/anicel/crate_greens.tsv"
+O=$(out "$E/home" crate counted)
+has "🚨greens that stop answering though nothing changed are said to" "$O" "NOTHING its tests read"
+rm -f "$E/cache/anicel/landing_place"; git -C "$E/home" worktree prune
+quiet "$E/home" drop counted
+say "T4 EVERY PLATFORM'S OWN: Apple's asks for a Mac's green on the same files, and Linux's is the PR's"
+git init -q --bare "$E/origin.git"; git -C "$E/home" remote add origin "$E/origin.git"
+quiet "$E/home" open mac; mkdir -p "$HW/lane-mac/macos"; commit "$HW/lane-mac" macos/Runner.swift "a window of the Mac's"
+BEFORE=$(git -C "$E/home" rev-parse master)
+O=$(out "$E/home" land mac)
+has "a lane that touched the Mac's own, seen by no Mac, is refused" "$O" "this is refusal 10"
+check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
+SEEN=$(git -C "$HW/lane-mac" rev-parse HEAD)
+git -C "$E/home" push -q origin "$SEEN:refs/apple-tests/$(git -C "$E/home" rev-parse "$SEEN^{tree}")"
+commit "$E/home" past.txt "the trunk moves on past what the Mac saw"
+O=$(out "$E/home" land mac)
+has "green on a Mac as it stood, it lands rebased" "$O" "merged work/mac"
+quiet "$E/home" open mac2; commit "$HW/lane-mac2" macos/Runner.swift "another window"
+O=$(LANE_APPLE_LATER="the Mac is away tonight" out "$E/home" land mac2)
+has "or for a reason, which it says" "$O" "no Mac has seen it — the Mac is away tonight"
+quiet "$E/home" open lin; mkdir -p "$HW/lane-lin/linux"; commit "$HW/lane-lin" linux/main.cc "Linux's own"
+O=$(out "$E/home" land lin)
+has "Linux's is said to be the PR's, and lands" "$O" "the PR's jobs do"
+has "it lands" "$O" "merged work/lin"
+git -C "$E/home" remote remove origin
+say "T5 A FIRM LANE LANDS BY ITSELF — what is firm goes at once, what becomes firm meanwhile goes next"
+went() { [ ! -e "$HW/lane-$1" ] && echo gone || echo stands; }
+quiet "$E/home" open done1; commit "$HW/lane-done1" d1.txt 1
+O=$(out "$E/home" firm done1 "its own tests, and the two that name it")
+has "said to be firm where nobody lands, it lands" "$O" "merged work/done1"
+check "its worktree went, and it is out of the line" "$(went done1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "gone 0"
+quiet "$E/home" open held1; commit "$HW/lane-held1" h1.txt 1
+quiet "$E/home" open held2; commit "$HW/lane-held2" h2.txt 2
+quiet "$E/home" open rust1; mkdir -p "$HW/lane-rust1/packages/gpu_engine/rust"; commit "$HW/lane-rust1" packages/gpu_engine/rust/f1.rs "fn f() {}"
+mkdir -p "$E/home/.git/lane-firm.turn"; echo "$$" > "$E/home/.git/lane-firm.turn/pid"
+O=$(out "$E/home" firm held1)
+has "where the line is being landed it is taken next, and this ends" "$O" "it takes this one next"
+check "nothing landed of it" "$(went held1)" stands
+quiet "$E/home" firm rust1; quiet "$E/home" firm held2 "a word"
+O=$(out "$E/home" firm)
+has "the line says who stands, in the order they were firm" "$(tr '\n' ' ' <<<"$O")" "held1"
+has "and what was run" "$O" "a word"
+rm -rf "$E/home/.git/lane-firm.turn"
+quiet "$E/home" open last1; commit "$HW/lane-last1" l1.txt 1
+: > "$LANE_TEST_LOG"
+O=$(out "$E/home" firm last1)
+has "the app's go together" "$O" "firm — held1 held2 last1"
+has "the engine's apart, after them" "$O" "firm — rust1"
+check "and every one landed, by two lands" \
+  "$(went held1) $(went held2) $(went last1) $(went rust1) $(grep -o 'lane: firm — ' <<<"$O" | wc -l | tr -d ' ')" "gone gone gone gone 2"
+check "the engine's tests were asked once" "$(grep -c 'cargo test' "$LANE_TEST_LOG")" 1
+quiet "$E/home" open bad1; commit "$HW/lane-bad1" b1.txt 1
+quiet "$E/home" open mac1; mkdir -p "$HW/lane-mac1/ios"; commit "$HW/lane-mac1" ios/m1.swift "let a = 1"
+O=$(out "$E/home" firm mac1)
+has "one that waits for the Mac keeps its place" "$O" "work/mac1 waits in the line for the Mac"
+check "and it is in the line yet, not landed" "$(went mac1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "stands 1"
+quiet "$E/home" open app1; commit "$HW/lane-app1" a1.txt 1
+quiet "$E/home" firm app1
+check "and the rest goes without it" "$(went app1) $(went mac1)" "gone stands"
+git -C "$E/home" update-ref refs/apple-tests/seen "$(git -C "$E/home" rev-parse work/mac1)"
+quiet "$E/home" firm mac1
+check "the Mac green on it, it lands" "$(went mac1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "gone 0"
+quiet "$E/home" open next1; commit "$HW/lane-next1" n1.txt 1
+for t in lane-firm.turn lane-land.turn; do mkdir -p "$E/home/.git/$t"; echo "$$" > "$E/home/.git/$t/pid"; done
+printf '%s\n' "$(git -C "$E/home" rev-parse master)" on-its-way > "$E/home/.git/lane-land.turn/tip"
+: > "$LANE_TEST_LOG"; : > "$LANE_TEST_LOG.affected"
+O=$(out "$E/home" firm next1)
+has "while another lands, what goes next is measured as it would land" "$O" "what goes next is green as it would land"
+check "analyzed and tested in a checkout of its own" \
+  "$(grep -c '^next-in-line .*flutter analyze' "$LANE_TEST_LOG") $(grep -c '^next-in-line .*--files-from' "$LANE_TEST_LOG.affected")" "1 1"
+check "and nothing of it landed" "$(went next1)" stands
+rm -rf "$E/home/.git/lane-firm.turn" "$E/home/.git/lane-land.turn"
+: > "$LANE_TEST_LOG"
+O=$(out "$E/home" firm next1)
+has "its own land finds the same tree" "$O" "analyze was clean on this very tree — not run again"
+check "analyzes nothing, and lands it" "$(grep -c 'flutter analyze' "$LANE_TEST_LOG") $(went next1)" "0 gone"
+O=$(LANE_TEST_FLUTTER=red_arch out "$E/home" firm bad1)
+has "🚨a lane that went red leaves the line, and is named" "$O" "work/bad1 went down"
+check "its worktree stands, and the line is empty" "$(went bad1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "stands 0"
+mkdir -p "$E/home/.git/lane-firm.turn"; echo "$$" > "$E/home/.git/lane-firm.turn/pid"
+quiet "$E/home" firm bad1; commit "$HW/lane-bad1" b1.txt 2
+O=$(out "$E/home" firm)
+has "one written in after it was firm is not" "$O" "was written in after it was firm"
+check "and is out of the line" "$(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" 0
+quiet "$E/home" firm bad1; quiet "$E/home" unfirm bad1
+check "unfirm takes one out" "$(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" 0
+echo edit > "$HW/lane-bad1/b1.txt"
+O=$(out "$E/home" firm bad1)
+has "one with an edit nobody committed is not firm" "$O" "uncommitted changes"
+rm -rf "$E/home/.git/lane-firm.turn"; git -C "$HW/lane-bad1" checkout -q -- .; quiet "$E/home" drop bad1
+say "T3 A WHOLE RUN HAS A REASON, AND A BUNDLE LEAVES SMALL"
+quiet "$E/home" open whole; mkdir -p "$HW/lane-whole/packages/gpu_engine/rust"
+commit "$HW/lane-whole" packages/gpu_engine/rust/w.rs "a lane that would ask them all"
+: > "$LANE_TEST_LOG"
+O=$(unset ANICEL_WHOLE; out "$E/home" crate whole)
+has "the engine's whole tests, asked from a lane, are refused" "$O" "ANICEL_WHOLE="
+has "with the value of a refusal" "$O" "[exit 2]"
+O="$O$(ANICEL_WHOLE=x out "$E/home" crate whole)"
+check "nor for a word that says nothing, and no cargo ran" "$(grep -c 'cargo test' "$LANE_TEST_LOG")" 0
+O=$(cd "$HW/lane-whole/packages/gpu_engine/rust" && unset ANICEL_WHOLE \
+  && bash "$E/home/tool/cargo_turn.sh" test --workspace 2>&1; echo "[exit $?]")
+has "nor by cargo's turn, called past lane.sh" "$O" "[exit 2]"
+O=$(cd "$HW/lane-whole/packages/gpu_engine/rust" && unset ANICEL_WHOLE \
+  && bash "$E/home/tool/cargo_turn.sh" test -p media 2>&1; echo "[exit $?]")
+has "one crate's own are asked of nobody" "$O" "[exit 0]"
+rm -f "$E/cache/anicel/whole_runs.tsv"
+O=$(ANICEL_WHOLE="seeing it whole" out "$E/home" crate whole)
+check "with its reason it runs" "$(cargo_runs lane-whole)" 1
+check "and the reason is kept, once" "$(grep -c 'seeing it whole' "$E/cache/anicel/whole_runs.tsv")" 1
+O=$(unset ANICEL_WHOLE; out "$E/home" land whole)
+has "a land asks nobody for one" "$O" "merged work/whole"
+has "and its structure tests say whose they are" "$(tail -n 1 "$LANE_TEST_LOG.structure")" "착지의 관문"
+quiet "$E/home" open lump
+for n in $(seq 41); do git -C "$HW/lane-lump" commit -q --allow-empty -m "commit $n"; done
+BEFORE=$(git -C "$E/home" rev-parse master); N=$(gates_run)
+O=$(out "$E/home" land lump)
+has "a land of 41 commits wants to say why" "$O" "41 commits in one land, over 40"
+check "before a gate ran" "$(( $(gates_run) - N ))" 0
+check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
+O=$(LANE_LUMP="one change, all of it" out "$E/home" land lump)
+has "and says it in its log" "$O" "41 commits in one land — one change, all of it"
+has "then lands" "$O" "merged work/lump"
 # A lock of seven crates from the registry and the workspace's own, and a
 # machine that downloaded one of them. Of the six not here, four are built
 # for this machine's platform — cpal; windows-only, which the member
@@ -1156,7 +1356,7 @@ rm -f "$LANE_TEST_LOG.priority"
 O=$(LANE_TEST_PRIORITY=1 out "$E/home" land b1 b2 b3)
 has "three lanes land together" "$O" "merged b1 b2 b3"
 if command -v powershell.exe >/dev/null 2>&1; then
-  check "and their gates ran at Idle too" "$(gates_class)" "Idle "
+  check "and their gates ran at a land's class too" "$(gates_class)" "BelowNormal "
 fi
 has "and say so" "$O" "[exit 0]"
 check "under one run of the gates" "$(( $(gates_run) - G0 ))" 2
