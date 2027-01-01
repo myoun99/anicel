@@ -30,10 +30,12 @@ import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
 void main() {
   /// The editing canvas over the default 2340×1654 canvas, its drawing row
   /// active and wearing a cel number — unkeyed, its letters stand in the
-  /// paper's middle (1170, 827), at their size.
+  /// paper's middle (1170, 827), at their size. Its number is its row's
+  /// [last], or has one after it.
   Future<(EditorSessionManager, Layer, EffectId)> onTheCanvas(
-    WidgetTester tester,
-  ) async {
+    WidgetTester tester, {
+    bool last = false,
+  }) async {
     final s = EditorSessionManager(initialProject: createDefaultProject());
     addTearDown(s.dispose);
     s.playbackRig.prerenderScheduler.beginInputHold();
@@ -43,6 +45,14 @@ void main() {
     s.createDrawingAtCurrentFrame();
     s.frameVerbs.renameSelectedFrame('1');
     expect(s.selectedFrame?.celNumber, '1', reason: 'the premise');
+    // Nor is it the last of its row's, which has a word under it (F-781).
+    if (!last) {
+      s.selectFrameIndex(6);
+      s.createDrawingAtCurrentFrame();
+      s.frameVerbs.renameSelectedFrame('2');
+      s.selectFrameIndex(0);
+      expect(s.selectedFrame?.celNumber, '1', reason: 'the premise');
+    }
     s.effectsAndFx.addEffectToActiveLayer(EffectKind.celNumber);
     final number = s.layerById(row.id)!.effects.single;
     expect(number.kind, EffectKind.celNumber, reason: 'the premise');
@@ -217,6 +227,29 @@ void main() {
     final box = boxOf(tester)!;
     expect(box.corners[2].x - box.corners[0].x, closeTo(width * 2, 1e-6));
     expectPoint(middleOf(box), CanvasPoint(x: 1170, y: 827));
+    await wrapUp(tester, s);
+  });
+
+  testWidgets('round the last number the box holds the word under it too, and '
+      'moves and scales the two about the number (F-781)', (tester) async {
+    final (s, row, id) = await onTheCanvas(tester, last: true);
+    s.standOnRow(LaneRowAddress(row.id, effectGroupLaneId(id)));
+    await tester.pump();
+    (double, double) reachOf(RowTransformBox box) => (
+      box.pose.center.y - box.corners[0].y,
+      box.corners[2].y - box.pose.center.y,
+    );
+    final box = boxOf(tester)!;
+    expectPoint(box.pose.center, CanvasPoint(x: 1170, y: 827));
+    final (over, under) = reachOf(box);
+    expect(under, greaterThan(over * 2), reason: 'a line more under it');
+
+    (box.scale! as RowBoxTwoScales).landing.committed(CanvasPoint(x: 2, y: 2));
+    await tester.pump();
+    final scaled = boxOf(tester)!;
+    expectPoint(scaled.pose.center, CanvasPoint(x: 1170, y: 827));
+    expect(reachOf(scaled).$1, closeTo(over * 2, 1e-6));
+    expect(reachOf(scaled).$2, closeTo(under * 2, 1e-6));
     await wrapUp(tester, s);
   });
 
