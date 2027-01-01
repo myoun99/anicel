@@ -51,15 +51,32 @@ int rasterizeCelCount(EditorSessionManager session, List<Layer> targets) {
   return cels;
 }
 
-/// Asks whether [reference] — the row a stroke was pressed on, or a cel of
-/// which is to hold another layer — is to be rasterized, and rasterizes it
-/// on a yes alone (🗣️F-699). Says whether it shows a file no more; any other
-/// answer leaves the row a reference and the press ends where it is.
+/// Asks of each of [references] — the row a stroke was pressed on, or those
+/// whose cels are to hold another layer — whether it is to be rasterized, and
+/// rasterizes them on a yes to every one alone (🗣️F-699). Says whether they
+/// show a file no more; any other answer leaves each row a reference and the
+/// press ends where it is. ↩️Each was rasterized on its own yes, and a no to
+/// the second left the first rasterized for nothing (상담 2027-01-01).
 Future<bool> askThenRasterize(
   BuildContext context,
   EditorSessionManager session,
-  Layer reference,
+  List<Layer> references,
 ) async {
+  for (final reference in references) {
+    if (!context.mounted || !await _mayRasterize(context, reference)) {
+      return false;
+    }
+  }
+  if (!context.mounted) {
+    return false;
+  }
+  await rasterizeReferenceRows(context, session, references);
+  return references.every(
+    (row) => session.layerById(row.id)?.mediaReference == null,
+  );
+}
+
+Future<bool> _mayRasterize(BuildContext context, Layer reference) async {
   final strings = AppText.strings;
   final yes = await askConfirm(
     context,
@@ -74,11 +91,7 @@ Future<bool> askThenRasterize(
     ),
     accept: ConfirmChoice(strings.guideRasterize),
   );
-  if (yes != true || !context.mounted) {
-    return false;
-  }
-  await rasterizeReferenceRows(context, session, [reference]);
-  return session.layerById(reference.id)?.mediaReference == null;
+  return yes ?? false;
 }
 
 /// Rasterizes [targets] — the reference rows a press acts on — each the

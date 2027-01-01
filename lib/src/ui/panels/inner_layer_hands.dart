@@ -6,12 +6,13 @@ import '../../models/cel_layers.dart';
 import '../../models/cel_layers_edited.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
-import '../../models/layer.dart' show layerAcceptsBrushInput;
+import '../../models/layer.dart' show Layer, layerAcceptsBrushInput;
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_color_settings.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart' show CelNodeHeld;
+import '../../services/project_lookup.dart' show celBankLanesOfRow;
 import '../dialogs/dialog_verb.dart' show askThenCommit;
 import '../dialogs/inner_layer_preset_window.dart';
 import '../dialogs/rename_layer_dialog.dart';
@@ -196,16 +197,28 @@ Future<void> _onceDrawnOn(
   Set<LayerId> rows,
   VoidCallback act,
 ) async {
+  final showing = <Layer>[];
+  // Rows linked let go of their file together, and are asked of once.
+  final spokenFor = <LayerId>{};
   for (final row in rows) {
     final layer = session.layerById(row);
-    if (layer == null ||
-        !context.mounted ||
-        !layerAcceptsBrushInput(layer) &&
-            !await askThenRasterize(context, session, layer)) {
+    if (layer == null) {
       return;
     }
+    if (!layerAcceptsBrushInput(layer) && !spokenFor.contains(row)) {
+      showing.add(layer);
+      spokenFor.addAll(
+        celBankLanesOfRow(
+          session.repository.requireProject(),
+          row,
+          standing: session.activeCutOrNull?.id,
+        ).rows,
+      );
+    }
   }
-  act();
+  if (showing.isEmpty || await askThenRasterize(context, session, showing)) {
+    act();
+  }
 }
 
 /// [held], carried and let go at [to], a gap of its own cel or of another

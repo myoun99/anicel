@@ -1137,6 +1137,105 @@ void main() {
     expect(cel(1).layers.layers, hasLength(2));
   });
 
+  /// The first cel's second layer carried into [into] of [other], through a
+  /// window for each of [doors].
+  Future<void> carryPastTheWindows(
+    WidgetTester tester, {
+    required LayerId other,
+    required FrameId into,
+    required List<String> doors,
+  }) async {
+    final carried = tester.getCenter(lineAt(0, [1]));
+    for (final to in [
+      carried + const Offset(12, 2),
+      tester.getCenter(find.named('layers-cel-row-$other-$into')),
+    ]) {
+      await drag(tester, carried, to);
+    }
+    for (final door in doors) {
+      await tester.tap(
+        find.byKey(ValueKey<String>('reference-stroke-rasterize-$door')),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(
+      find.byKey(const ValueKey<String>('reference-stroke-rasterize-ask')),
+      findsNothing,
+    );
+  }
+
+  void showAFile(LayerId of) => session.repository.updateLayer(
+    layerId: of,
+    update: (row) => row.copyWith(mediaReference: referenceTo('a.png')),
+  );
+
+  testWidgets('🚨between two rows that show files both are asked of before '
+      'either is rasterized: a no to the second leaves the first', (
+    tester,
+  ) async {
+    session.celLayers.add(row, cels[0]);
+    final other = drawingRow(session, const [4]);
+    final into = session.layerById(other)!.timeline[0]!.frameId!;
+    showAFile(row);
+    showAFile(other);
+    session
+      ..selectLayer(row)
+      ..selectFrameIndex(0);
+    await pump(tester, now);
+    final steps = session.historyManager.undoCount;
+
+    await carryPastTheWindows(
+      tester,
+      other: other,
+      into: into,
+      doors: const ['yes', 'no'],
+    );
+    expect(session.layerById(row)!.mediaReference, isNotNull);
+    expect(session.layerById(other)!.mediaReference, isNotNull);
+    expect(session.historyManager.undoCount, steps);
+
+    await carryPastTheWindows(
+      tester,
+      other: other,
+      into: into,
+      doors: const ['yes', 'yes'],
+    );
+    expect(session.layerById(row)!.mediaReference, isNull);
+    final drawn = session.layerById(other)!;
+    expect(drawn.mediaReference, isNull);
+    expect(
+      drawn.frameById(drawn.timeline[0]!.frameId!)!.layers.layers,
+      hasLength(2),
+    );
+    expect(session.historyManager.undoCount, steps + 2);
+  });
+
+  testWidgets('and two rows linked, which let go of it together, once', (
+    tester,
+  ) async {
+    session.celLayers.add(row, cels[0]);
+    session.selectLayer(row);
+    final before = {for (final it in session.layers) it.id};
+    linkDuplicateActiveRow(session);
+    final linked = session.layers
+        .singleWhere((it) => !before.contains(it.id))
+        .id;
+    showAFile(row);
+    showAFile(linked);
+    session
+      ..selectLayer(row)
+      ..selectFrameIndex(0);
+    await pump(tester, all);
+    await carryPastTheWindows(
+      tester,
+      other: linked,
+      into: cels[1],
+      doors: const ['yes'],
+    );
+    expect(session.layerById(row)!.mediaReference, isNull);
+    expect(session.layerById(linked)!.mediaReference, isNull);
+  });
+
   testWidgets('🎯let go in a cel that shows a file it asks as the ＋ does: a '
       'no leaves both cels, a yes rasterizes the row and puts it on '
       '(F-766)', (tester) async {

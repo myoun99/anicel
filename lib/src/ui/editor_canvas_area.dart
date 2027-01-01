@@ -1107,7 +1107,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       return true;
     }
     if (_standingRowRasterizesFirst(session) case final reference?) {
-      unawaited(askThenRasterize(context, session, reference));
+      unawaited(askThenRasterize(context, session, [reference]));
       return false;
     }
     cursorNotices.show(_drawRefusalFor(session));
