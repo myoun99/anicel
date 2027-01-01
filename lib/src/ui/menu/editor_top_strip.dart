@@ -863,7 +863,11 @@ class EditorTopStrip extends StatelessWidget {
 /// And past THAT — a window too narrow for the button beside the list's
 /// place, 320 (an iPad's third) — the group is all of it, smaller
 /// ([KeptTailRow]): the list button's place is the one kept to the end, in
-/// the answer's own words. ↩️The tabs were left less than that place, and
+/// the answer's own words — narrower there, down to a button's own width
+/// (the-brush-bar-on-the-top-strip-shrinks-to-nothing-on-a-narrow-window-Q1,
+/// 유저 2027-01-01 「a로하고」; ↩️it kept a whole tab's, and under 300 the
+/// brush's button was left no width at all), and past that the two smaller
+/// together. ↩️The tabs were left less than that place, and
 /// their row ran 15px over (measured 2026-10-15).
 ///
 /// 🔬Measured 2026-10-07 in the app's faces at 1×, one project open: the
@@ -1055,6 +1059,7 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
           ? tabs
           : KeptTailRow(
               headKeeps: _ProjectTabRow.leastWidth,
+              headFloor: _ProjectTabRow.listWidth,
               head: tabs,
               tail: gauge,
             );
@@ -1062,21 +1067,25 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
     final narrowest = BrushValueBars.narrowestIn(context);
     return LayoutBuilder(
       builder: (context, constraints) {
+        // What the group may take once the tabs hold only their list
+        // button's place and the battery stands.
+        final room =
+            constraints.maxWidth -
+            _ProjectTabRow.leastWidth -
+            (gauge == null ? 0 : StripPill.gap + gauge.width);
         final bars = BrushValueBars.widthsIn(
-          // What the two bars may take between them once the tabs hold
-          // only their list button's place and the group's fixed parts
-          // and the battery stand.
-          constraints.maxWidth -
-              _ProjectTabRow.leastWidth -
-              StripBrushGroup.fixedWidth -
-              (gauge == null ? 0 : StripPill.gap + gauge.width),
+          room - StripBrushGroup.fixedWidth,
           narrowest,
         );
         return _withTheGroup(
           tabs,
           StripBrushGroup(bar: bar, brushTool: tool, bars: bars),
           gauge,
-          bar.place.along,
+          // Nothing is left empty to stand off the end in: the group and the
+          // gauge give way as one.
+          room < StripBrushGroup.buttonWidth
+              ? BrushBarPlace.stripEnd
+              : bar.place.along,
         );
       },
     );
@@ -1114,6 +1123,7 @@ class _TabsAndBrushGroupState extends State<_TabsAndBrushGroup> {
 
   static Widget _held(Widget tabs, Widget tail, double along) => KeptTailRow(
     headKeeps: _ProjectTabRow.leastWidth,
+    headFloor: _ProjectTabRow.listWidth,
     head: tabs,
     tail: tail,
     tailAlong: along,
@@ -1268,6 +1278,9 @@ class _ProjectTabRow extends StatelessWidget {
   /// The least the row keeps: one tab's place, in its pill.
   static const double leastWidth = _minTabWidth + StripPill.pad * 2;
 
+  /// The row as its list's button alone, as wide as any button of the strip.
+  static const double listWidth = StripPill.thickness;
+
   @override
   Widget build(BuildContext context) {
     final sessions = projects.sessions;
@@ -1283,6 +1296,14 @@ class _ProjectTabRow extends StatelessWidget {
         }
         final shown = sessions.take(room).toList();
         final hidden = sessions.skip(room).toList();
+        final list = SizedBox(
+          width: _minTabWidth,
+          child: _ProjectTabOverflow(
+            projects: projects,
+            hidden: hidden,
+            onClose: onClose,
+          ),
+        );
         return Align(
           alignment: Alignment.centerLeft,
           widthFactor: 1,
@@ -1310,15 +1331,9 @@ class _ProjectTabRow extends StatelessWidget {
                         ),
                       ),
                     ),
+                  // By itself it is as narrow as the row is left.
                   if (hidden.isNotEmpty)
-                    SizedBox(
-                      width: _minTabWidth,
-                      child: _ProjectTabOverflow(
-                        projects: projects,
-                        hidden: hidden,
-                        onClose: onClose,
-                      ),
-                    ),
+                    if (shown.isEmpty) Flexible(child: list) else list,
                 ],
               ),
             ),

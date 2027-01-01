@@ -41,6 +41,14 @@ class StripBrushGroup extends StatelessWidget {
   /// The group with its bars whole.
   static const double fullWidth = fixedWidth + BrushValueBars.fullBar * 2;
 
+  /// The group as its button.
+  static const double buttonWidth =
+      StripPill.pad * 2 +
+      StripPill.rowEnd +
+      BrushBarGrip.run +
+      _gripGap +
+      AppShapes.controlLarge;
+
   /// How far in from the group's start a hand on its grip holds it.
   static const double heldAt =
       StripPill.pad + StripPill.rowEnd + BrushBarGrip.run / 2;
