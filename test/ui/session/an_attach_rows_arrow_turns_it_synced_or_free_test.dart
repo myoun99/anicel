@@ -64,6 +64,38 @@ void main() {
     expect(cursorNotices.message, isNull);
   });
 
+  test('🎯a folder that rides a base turns no way, and takes no cel as the '
+      'base is drawn', () {
+    final s = session();
+    final base = s.activeLayerId!;
+    s.layerStack.addLayerOfKind(LayerKind.folder);
+    final folder = s.activeLayerId!;
+    s.repository.updateLayer(
+      layerId: folder,
+      update: (row) => row.copyWith(attachedToLayerId: base),
+    );
+    final riding = row(s, folder);
+    expect(riding.attachedMode, AttachedMode.synced, reason: '⛔premise');
+
+    s.selectLayer(base);
+    s.createDrawingAtCurrentFrame();
+    expect(row(s, folder), riding);
+
+    final free = riding.copyWith(attachedMode: AttachedMode.free);
+    s.repository.replaceLayer(layer: free);
+    s.folders.addAttachedLayer(
+      AttachedPlacement.above,
+      mode: AttachedMode.free,
+    );
+    final rider = s.activeLayerId!;
+    s.rowSelection.value = [
+      for (final id in [rider, folder]) LayerRowAddress(id),
+    ];
+    press(s, rider);
+    expect(row(s, rider).attachedMode, AttachedMode.synced);
+    expect(row(s, folder), free);
+  });
+
   test('🎯an undo of a turn leaves nothing of it: an empty row turned synced '
       'is given its base\'s cels, and they go with the undo', () {
     final s = session();
