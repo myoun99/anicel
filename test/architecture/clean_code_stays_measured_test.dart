@@ -1650,7 +1650,13 @@ void main() {
   /// what was picked with the line pressed — files and folders, a set each —
   /// beside that line and where it is born. ⛔Not one bag of the four: a
   /// press that holds the line alone says only that.
-  const wideSignatures = 496;
+  ///
+  /// ⚠️496 → 497 on 2027-01-02, one named: `_onItsGrid` (six) is the half a
+  /// canvas's camera and a print's share (F-778): the camera told apart by
+  /// whoever lays it — its turn, its move, its whole texels and how it is
+  /// read —, and the target's corner and size, which each was handed.
+  /// 🔬`clean_code_diff` over `34745dee76` names it and no other.
+  const wideSignatures = 497;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2914,7 +2920,13 @@ void main() {
   /// ⚠️108 → 109 on 2027-01-01, one named: `LayerSwitchVerbs`, as a row's
   /// kind turns only where every cut linked with it lets it.
   /// 🔬`clean_code_diff` over `eb58271b67` names it and no other.
-  const longClasses = 109;
+  ///
+  /// ⚠️109 → 110 on 2027-01-02, one named: `EngineStackScreen` crossed when a
+  /// conte's picture came to be laid on a screen of its own by the engine
+  /// (`layShown`, F-778). 🔬`clean_code_diff` over `34745dee76` names it and
+  /// no other. ⛔Not split to fit: what the kept frame holds is one subject
+  /// with what lays it.
+  const longClasses = 110;
 
   late CleanCodeScan scan;
   setUpAll(() {
