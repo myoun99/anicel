@@ -99,6 +99,16 @@ void main() {
       );
     });
 
+    test('and still is over a copy of the row made in the hand, before any '
+        'write tells it again', () {
+      final told = row({
+        0: cel('1'),
+        2: cel('2'),
+      }).copyWith(celsShownBeside: {const FrameId('c3')});
+      final held = told.copyWith(timeline: {0: cel('2'), 2: cel('1')});
+      expect(underIn(held), [null, null, end]);
+    });
+
     test('in the order the export writes its files: 2a before 3, 10 after '
         '9, and not by the order they were drawn in', () {
       Layer named(List<String> names) => Layer(

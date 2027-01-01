@@ -295,6 +295,16 @@ void main() {
     );
   });
 
+  test('a row edited with no cel come or gone leaves the cut linked with it '
+      'the very one it was', () {
+    final on = pair(['1', '2'], ['1', '3']);
+    final before = on.repository.requireProject().tracks.single.cuts;
+    show(on, a, ['2', '1']);
+    final after = on.repository.requireProject().tracks.single.cuts;
+    expect(identical(after.first, before.first), isFalse, reason: '⛔premise');
+    expect(identical(after.last, before.last), isTrue);
+  });
+
   test('what the others show is in no file', () {
     final on = pair(['1'], ['2']);
     final row = requireCut(on.repository.requireProject(), a).layers.single;
