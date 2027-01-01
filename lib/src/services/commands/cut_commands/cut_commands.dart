@@ -515,11 +515,17 @@ class _CutCommands {
   /// kept clear behind it ([cutLandingInBlock]): a cut this project holds,
   /// or one a board holds (I-150), which may be gone from it since, or
   /// never have been this project's.
+  ///
+  /// The copies of the rows linked with each other in it are linked with
+  /// each other, as the 겸용 cuts of a block are (F-720) and a copied
+  /// timeline's rows (I-150-Q2). ↩️A linked paste's alone were (01-01); any other copy's came
+  /// down apart, and what was drawn on the one showed on the other no more.
   DuplicatedCut copyCut(
-    Cut source, {
+    CutCopied copied, {
     required CutInBlock placed,
     String? newName,
   }) {
+    final (cut: source, :linkedRows) = copied;
     final landing = placed.landing;
     final plan = planDuplicateCutCommandInput(
       project: _coordinator.repository.requireProject(),
@@ -541,10 +547,45 @@ class _CutCommands {
         roomAfter: placed.roomAfter,
       ),
     );
+    _linkRows([
+      for (final rows in linkedRows)
+        if (rows.length > 1)
+          [
+            for (final row in rows)
+              LayerLinkMember(
+                trackId: landing.trackId,
+                cutId: plan.newCutId,
+                layerId: plan.layerIdMap[row]!,
+              ),
+          ],
+    ]);
     return (
       cutId: plan.newCutId,
       rows: plan.layerIdMap,
       minted: plan.frameIdMap,
+    );
+  }
+
+  /// Makes each of [layers], the rows that are one, a link of its own.
+  void _linkRows(List<List<LayerLinkMember>> layers) {
+    if (layers.isEmpty) {
+      return;
+    }
+    final links = _coordinator.repository.requireProject().linkRegistry;
+    final taken = {for (final group in links.groups) group.id};
+    final made = <LayerLinkGroup>[];
+    for (final members in layers) {
+      final id = firstUnusedName(taken, (index) => 'link-$index');
+      taken.add(id);
+      made.add(LayerLinkGroup(id: id, members: members));
+    }
+    _coordinator.historyManager.execute(
+      SetCutsLayersCommand(
+        repository: _coordinator.repository,
+        layers: const {},
+        links: links.copyWith(groups: [...links.groups, ...made]),
+        description: 'Link rows',
+      ),
     );
   }
 }

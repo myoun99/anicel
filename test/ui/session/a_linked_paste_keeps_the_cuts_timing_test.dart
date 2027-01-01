@@ -295,7 +295,7 @@ void main() {
     final steps = s.historyManager.undoCount;
 
     s.cutCommandCoordinator.createLinkedCutAsItStands(
-      ten,
+      s.cutCommandCoordinator.copied(ten),
       sourceCutId: ten.id,
       placed: (
         landing: (trackId: v, index: 2, leadingGapFrames: 0),

@@ -9,7 +9,6 @@ import '../../models/canvas_size.dart';
 import '../../models/conte/conte_camera_room.dart';
 import '../../models/cut.dart';
 import '../../models/drawing_guide.dart';
-import '../../models/frame_id.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_metadata.dart';
 import '../../models/layer.dart' show LayerStackQueries;
@@ -23,7 +22,7 @@ import '../../models/timesheet_info.dart';
 import '../../services/command.dart' show Command, WorkAhead;
 import '../../services/commands/convert_to_linked_cut_plan.dart';
 import '../../services/commands/cut_command_coordinator.dart'
-    show DuplicatedCut;
+    show CelsByRow, DuplicatedCut;
 import '../../services/commands/cut_insertion.dart'
     show CutInBlock, cutLandingInBlock;
 import '../../services/commands/link_mirror.dart'
@@ -365,18 +364,12 @@ class CutVerbs {
     CutId? linkedTo,
   }) {
     final coordinator = _project.cutCommandCoordinator;
-    final copy = coordinator.copyCut(source, placed: placed);
-    void carry(DuplicatedCut landed, Set<FrameId> replaced) =>
-        _copies.duplicate(
-          source,
-          copy: landed.cutId,
-          rows: landed.rows,
-          cels: {
-            for (final MapEntry(key: cel, value: minted)
-                in landed.minted.entries)
-              if (!replaced.contains(minted)) cel: minted,
-          },
-        );
+    final copy = coordinator.copyCut(
+      coordinator.copied(source),
+      placed: placed,
+    );
+    void carry(DuplicatedCut landed, CelsByRow replaced) =>
+        _copies.duplicate(source, onto: landed, replaced: replaced);
     switch (linkedTo) {
       case final origin?:
         coordinator.linkAsItStands(copy, sourceCutId: origin, carry: carry);

@@ -72,68 +72,35 @@ class _LinkCommands {
   /// length, the timing, the camera's keys and the direction rows are the
   /// copy's, and its pictures link by name — an unnamed one stays its own
   /// (F-278: 「이름이 없으면 독립적인 그림」).
+  ///
+  /// Of its rows linked with each other as it was copied, those that are
+  /// still come down so ([_CutCommands.copyCut]).
   void createLinkedCutAsItStands(
-    Cut copied, {
+    CutCopied copied, {
     required CutId sourceCutId,
     required CutInBlock placed,
-    required void Function(DuplicatedCut landed, Set<FrameId> replaced) carry,
+    required CarryPictures carry,
   }) {
+    final (:cut, :linkedRows) = copied;
     final name = _nameWhere(placed.landing, sourceCutId: sourceCutId);
+    final now = _coordinator.repository
+        .requireProject()
+        .linkRegistry
+        .rowsLinkedWithin(cut.id);
     _coordinator.historyManager.runAsOneStep('Create linked cut $name', () {
       final landed = _coordinator._cuts.copyCut(
-        copied,
+        (
+          cut: cut,
+          linkedRows: [
+            for (final then in linkedRows)
+              for (final rows in now) then.intersection(rows),
+          ],
+        ),
         placed: placed,
         newName: name,
       );
-      _linkRowsAsIn(copied.id, landed);
       linkAsItStands(landed, sourceCutId: sourceCutId, carry: carry);
     });
-  }
-
-  /// Links the rows of [landed], a copy of the cut [copied], that are copies
-  /// of rows linked with each other there. A copy's rows are each on their
-  /// own, and two rows of a cut that are so stay so when it is made a 겸용
-  /// ([partnersByOrigin]): a linked paste of a cut with a row pasted linked
-  /// in it gave both cuts that row once more.
-  void _linkRowsAsIn(CutId copied, DuplicatedCut landed) {
-    final project = _coordinator.repository.requireProject();
-    final links = project.linkRegistry;
-    final trackId = requireCutPosition(project, landed.cutId).trackId;
-    final groups = [...links.groups];
-    for (final group in links.groups) {
-      final rows = [
-        for (final member in group.members)
-          if (member.cutId == copied) ?landed.rows[member.layerId],
-      ];
-      if (rows.length < 2) {
-        continue;
-      }
-      groups.add(
-        LayerLinkGroup(
-          id: firstUnusedName({
-            for (final group in groups) group.id,
-          }, (index) => 'link-$index'),
-          members: [
-            for (final row in rows)
-              LayerLinkMember(
-                trackId: trackId,
-                cutId: landed.cutId,
-                layerId: row,
-              ),
-          ],
-        ),
-      );
-    }
-    if (groups.length > links.groups.length) {
-      _coordinator.historyManager.execute(
-        SetCutsLayersCommand(
-          repository: _coordinator.repository,
-          layers: const {},
-          links: links.copyWith(groups: groups),
-          description: 'Link rows',
-        ),
-      );
-    }
   }
 
   /// [landed] — a copy just put down, its pictures not yet carried — made
@@ -143,16 +110,28 @@ class _LinkCommands {
   /// A linked paste's second half ([createLinkedCutAsItStands]), and what
   /// keeps a block's 겸용 cuts 겸용 among themselves when it is put down
   /// (F-720, `linksWithinBlock`).
+  ///
+  /// ↩️[carry] was told the cels by their ids alone, of no row: one of a row
+  /// once linked with another went with that one's of the same id, and the
+  /// copy showed nothing there (2027-01-02, 1.0.1 too).
   void linkAsItStands(
     DuplicatedCut landed, {
     required CutId sourceCutId,
-    required void Function(DuplicatedCut landed, Set<FrameId> replaced) carry,
+    required CarryPictures carry,
   }) {
     final plan = convertToLinkedCutPreview(
       originCutId: sourceCutId,
       targetCutId: landed.cutId,
     );
-    carry(landed, {for (final cels in plan.replacedFrames.values) ...cels});
+    final copied = {
+      for (final MapEntry(key: cel, value: minted) in landed.minted.entries)
+        minted: cel,
+    };
+    carry(landed, {
+      for (final MapEntry(key: source, value: row) in landed.rows.entries)
+        if (plan.replacedFrames[row] case final cels?)
+          source: {for (final cel in cels) copied[cel]!},
+    });
     convertCutToLinked(originCutId: sourceCutId, targetCutId: landed.cutId);
   }
 

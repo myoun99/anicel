@@ -1905,7 +1905,7 @@ void main() {
         );
 
         fixture.coordinator.copyCut(
-          sourceCut,
+          fixture.coordinator.copied(sourceCut),
           placed: (
             landing: (
               trackId: const TrackId('track-target'),
@@ -2794,7 +2794,7 @@ void main() {
       );
 
       fixture.coordinator.copyCut(
-        sourceCut,
+        fixture.coordinator.copied(sourceCut),
         placed: (
           landing: (
             trackId: const TrackId('track-1'),

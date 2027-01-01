@@ -11,8 +11,9 @@ import '../../helpers/pill_row_clipboard.dart';
 /// (2026-12-31, found by verbs in any order: the pictures of both were blank
 /// in both — `partnersByOrigin`).
 ///
-/// A row pasted linked beside its own, the cut copied, and the copy linked
-/// with the cut it was copied from — is that.
+/// A row pasted linked beside its own, the cut copied, the copy's two let out
+/// of their link, and the copy linked with the cut it was copied from — is
+/// that.
 void main() {
   /// The reds [cut]'s [rows] show, by row and frame.
   Map<(LayerId, int), int> reds(
@@ -47,6 +48,7 @@ void main() {
         for (final layer in s.layers)
           if (layer.name == name) layer.id,
       ];
+      s.layerVerbs.unlinkLayers([copies.last]);
       var red = 100;
       for (final row in copies) {
         for (final frame in [0, 2]) {

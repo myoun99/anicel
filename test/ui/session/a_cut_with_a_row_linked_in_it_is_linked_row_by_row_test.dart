@@ -213,5 +213,33 @@ void main() {
       s.undo();
       expect(ridersOf(s, cut, name), [1, 1]);
     });
+
+    // The cut it is made one with is as it is by now.
+    test('🎯…and so where one of three was let out of their link since it '
+        'was copied', () {
+      final (:s, :cut, copy: _, :row, :name) = twins(under: under);
+      copyRowsWithThePill(s);
+      pasteLinkedWithThePill(s);
+      Set<LayerId> linkedIn(CutId id) => s.repository
+          .requireProject()
+          .linkRegistry
+          .rowsLinkedWithin(id)
+          .firstWhere(
+            (rows) => cutOf(s, id).layers.byId(rows.first)!.name == name,
+          );
+      expect(linkedIn(cut), hasLength(3), reason: '⛔전제');
+      s.cutClipboard.copy();
+      s.layerVerbs.unlinkLayers([row]);
+      expect(linkedIn(cut), hasLength(2), reason: '⛔전제');
+
+      s.cutClipboard.pasteLinked();
+
+      final pasted = s.requireActiveCut.id;
+      expect(pasted, isNot(cut), reason: '⛔전제');
+      for (final id in [cut, pasted]) {
+        expect(ridersOf(s, id, name), [1, 1, 1]);
+        expect(linkedIn(id), hasLength(2), reason: 'the one is apart still');
+      }
+    });
   }
 }

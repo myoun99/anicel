@@ -12,6 +12,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/app_clipboard.dart';
 
 import 'a_cel_of_one_tile.dart';
 
@@ -68,8 +69,14 @@ Future<void> letGoOfMemory(EditorSessionManager s) async {
 /// A session over rows built by [build], every cel of every row painted
 /// its own red, the coordinator the canvas would hand the pixel verbs set
 /// up.
-EditorSessionManager sessionOf(void Function(EditorSessionManager) build) {
-  final s = EditorSessionManager(initialProject: createDefaultProject());
+EditorSessionManager sessionOf(
+  void Function(EditorSessionManager) build, {
+  AppClipboard? board,
+}) {
+  final s = EditorSessionManager(
+    initialProject: createDefaultProject(),
+    appClipboard: board,
+  );
   addTearDown(s.dispose);
   build(s);
   final first = s.layers.firstWhere((row) => row.frames.isNotEmpty);

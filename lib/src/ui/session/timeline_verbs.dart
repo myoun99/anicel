@@ -67,9 +67,11 @@ class TimelineVerbs {
       for (final cut in track.cuts) {
         _copies.duplicate(
           cut,
-          copy: ids.cuts[cut.id]!,
-          rows: ids.rows,
-          cels: ids.cels,
+          onto: (
+            cutId: ids.cuts[cut.id]!,
+            rows: ids.rows,
+            minted: ids.cels,
+          ),
         );
       }
     }

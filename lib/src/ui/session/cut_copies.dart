@@ -13,6 +13,8 @@ import '../../models/timesheet_ink_keys.dart' show timesheetInkKeyOfCut;
 import '../../services/brush_frame_store.dart'
     show BrushFrameStore, CopiedPicture;
 import '../../services/command.dart' show WorkAhead;
+import '../../services/commands/cut_command_coordinator.dart'
+    show CelsByRow, DuplicatedCut;
 import '../../services/wait_window.dart' show drawingsOf;
 import '../envelope/cut_envelope_builder.dart' show cutEnvelopeInkOwner;
 import 'independent_clip_mint.dart'
@@ -100,24 +102,27 @@ class CutCopies {
     keyOf: _project.brushFrameKeyForCut,
   );
 
-  /// [source] onto its copy [copy] at once, its source standing beside it —
-  /// whose rows [rows] and whose cels [cels] name, by the ones they copy.
+  /// [source] onto its copy, [onto], at once, its source standing beside it.
   /// Each picture and each sheet's handwriting goes through its store
   /// ([BrushFrameStore.copyCel], [copyBakedPictures]), so nothing kept
-  /// thaws (card `timeline-copy-thaws-every-cel`). A cel [cels] names no
-  /// copy of is left behind — one a 겸용 conversion replaces (F-720).
+  /// thaws (card `timeline-copy-thaws-every-cel`). The cels [replaced] names
+  /// are left behind — those a 겸용 conversion replaces (F-720).
   void duplicate(
     Cut source, {
-    required CutId copy,
-    required Map<LayerId, LayerId> rows,
-    required Map<FrameId, FrameId> cels,
+    required DuplicatedCut onto,
+    CelsByRow replaced = const {},
   }) {
+    final (cutId: copy, :rows, minted: cels) = onto;
     final into = _project.cutById(copy)!;
     for (final row in source.layers) {
+      final gone = replaced[row.id] ?? const {};
       copyBakedPictures(
         project: _project,
         store: _renderCaches.brushFrameStore,
-        minted: {for (final cel in row.frames) cel.id: ?cels[cel.id]},
+        minted: {
+          for (final cel in row.frames)
+            if (!gone.contains(cel.id)) cel.id: cels[cel.id]!,
+        },
         from: (cut: source, row: row.id),
         to: (cut: into, row: rows[row.id]!),
       );
@@ -133,14 +138,9 @@ class CutCopies {
     }
   }
 
-  /// [shown] onto the copy [copy] — whose rows [rows] and whose cels [cels]
-  /// name, by the ones they copy.
-  void carry({
-    required CutPictures shown,
-    required CutId copy,
-    required Map<LayerId, LayerId> rows,
-    required Map<FrameId, FrameId> cels,
-  }) {
+  /// What a cut [shown]s onto the copy of it, [onto].
+  void carry(CutPictures shown, {required DuplicatedCut onto}) {
+    final (cutId: copy, :rows, minted: cels) = onto;
     final into = _project.cutById(copy)!;
     final store = _renderCaches.brushFrameStore;
     for (final MapEntry(key: row, value: pictures) in shown.cels.entries) {
@@ -226,15 +226,16 @@ class CutPictures {
         _Sheet.timesheet => timesheet,
       };
 
-  /// These without the pictures of the cels [gone] names — what a copy
+  /// These without the pictures of the cels [replaced] names — what a copy
   /// takes along that lets those cels go as it lands (a linked paste's,
   /// whose namesakes the source's replace — `createLinkedCutAsItStands`).
-  CutPictures withoutCels(Set<FrameId> gone) => CutPictures(
+  CutPictures withoutCels(CelsByRow replaced) => CutPictures(
     cels: {
       for (final MapEntry(key: row, value: pictures) in cels.entries)
         row: {
-          for (final MapEntry(key: cel, value: picture) in pictures.entries)
-            if (!gone.contains(cel)) cel: picture,
+          for (final MapEntry(key: picture, value: shown) in pictures.entries)
+            if (!(replaced[row]?.contains(picture.cel) ?? false))
+              picture: shown,
         },
     },
     conte: conte,

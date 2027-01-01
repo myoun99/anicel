@@ -229,6 +229,18 @@ class LayerLinkRegistry {
   LayerLinkGroup? groupOf({required CutId cutId, required LayerId layerId}) =>
       _groupOfMember[(cutId, layerId)];
 
+  /// The rows of [cutId] linked with each other — one pasted linked beside
+  /// the row it was copied from —, a set for each layer a cut shows twice.
+  List<Set<LayerId>> rowsLinkedWithin(CutId cutId) => [
+    for (final group in groups)
+      if ({
+            for (final member in group.members)
+              if (member.cutId == cutId) member.layerId,
+          }
+          case final rows when rows.length > 1)
+        rows,
+  ];
+
   /// (cut, layer)'s counterpart inside [targetCutId] — the member of its
   /// group that lives there, or null when the row does not reach that cut.
   ///

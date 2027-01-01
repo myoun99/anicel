@@ -172,6 +172,21 @@ typedef DuplicatedCut = ({
   Map<FrameId, FrameId> minted,
 });
 
+/// A cut as it stood when it was copied, with the rows of it that were
+/// linked with each other then (`LayerLinkRegistry.rowsLinkedWithin`): the
+/// table that says so is the project's, and may say another thing by now.
+typedef CutCopied = ({Cut cut, List<Set<LayerId>> linkedRows});
+
+/// Cels, each told with the row that holds it. ⛔Never by their ids alone: a
+/// row let out of its link holds the ids of the row it was linked with, with
+/// pictures of its own.
+typedef CelsByRow = Map<LayerId, Set<FrameId>>;
+
+/// Hands a cut just put down the pictures of the one it is a copy of, but
+/// those of the cels [replaced] names, by that one's rows.
+typedef CarryPictures =
+    void Function(DuplicatedCut landed, CelsByRow replaced);
+
 class CutCommandCoordinator {
   const CutCommandCoordinator({
     required this.repository,
@@ -339,8 +354,15 @@ class CutCommandCoordinator {
   void deleteCuts({required List<CutId> cutIds}) =>
       _cuts.deleteCuts(cutIds: cutIds);
   List<Command> deletionOf(List<CutId> cutIds) => _cuts.deletionOf(cutIds);
+  /// [cut] as a copy of it is taken now.
+  CutCopied copied(Cut cut) => (
+    cut: cut,
+    linkedRows: repository.requireProject().linkRegistry.rowsLinkedWithin(
+      cut.id,
+    ),
+  );
   DuplicatedCut copyCut(
-    Cut source, {
+    CutCopied source, {
     required CutInBlock placed,
     String? newName,
   }) => _cuts.copyCut(source, placed: placed, newName: newName);
@@ -514,10 +536,10 @@ class CutCommandCoordinator {
   CutId createLinkedCut({required CutId sourceCutId, String? name}) =>
       _links.createLinkedCut(sourceCutId: sourceCutId, name: name);
   void createLinkedCutAsItStands(
-    Cut copied, {
+    CutCopied copied, {
     required CutId sourceCutId,
     required CutInBlock placed,
-    required void Function(DuplicatedCut landed, Set<FrameId> replaced) carry,
+    required CarryPictures carry,
   }) => _links.createLinkedCutAsItStands(
     copied,
     sourceCutId: sourceCutId,
@@ -527,7 +549,7 @@ class CutCommandCoordinator {
   void linkAsItStands(
     DuplicatedCut landed, {
     required CutId sourceCutId,
-    required void Function(DuplicatedCut landed, Set<FrameId> replaced) carry,
+    required CarryPictures carry,
   }) => _links.linkAsItStands(landed, sourceCutId: sourceCutId, carry: carry);
   void createSyncedCut({
     required CutId sourceCutId,
