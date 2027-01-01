@@ -30,6 +30,7 @@ void main() {
                 cel,
                 [_held(carried)],
                 (line: line, down: down, held: _held(aimed)),
+                celOf: (held) => held.cel,
               );
               if (drop == null) {
                 continue;

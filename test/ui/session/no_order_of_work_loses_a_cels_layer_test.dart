@@ -55,7 +55,6 @@ import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/reference_move_carried.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/app_clipboard.dart';
-import 'package:anicel/src/ui/session/cel_layer_verbs.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart';
 import 'package:anicel/src/ui/session/session_row_button_presses.dart';
 import 'package:anicel/src/ui/storyboard_layer_policy.dart'
