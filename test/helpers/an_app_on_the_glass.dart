@@ -243,11 +243,14 @@ class AppOnTheGlass {
   BrushToolState get tool => _workspace.brushTool!.value;
   set tool(BrushToolState taken) => _workspace.brushTool!.value = taken;
 
+  /// ⚠️Called as the app draws, in the middle of a pump too: it looks at the
+  /// tree itself, never through [tester], which refuses to be asked anything
+  /// while a pump it began is on its way.
   void _shownBeneath(Uint8List pixels, PlaceBeneath place, int width) {
     if (beneathNow case final before?
         when !listEquals(before.pixels, pixels) &&
             (PictureUpViewScope.togetherOf(
-                  tester.element(theFramesPicture()),
+                  theFramesPicture().evaluate().first,
                 )?.seenBeneath ??
                 false)) {
       putUnderTheHole += 1;
