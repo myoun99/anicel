@@ -332,9 +332,6 @@ class ConteBookPage extends StatelessWidget {
       ),
       onCommitted: (words) => onWords(cell, words),
       refusal: cell.source.frameId == null ? wordsRefusalOf(cell) : null,
-      look: cell.source.frameId == null
-          ? SheetHoverLook.blank
-          : SheetHoverLook.block,
     );
   }
 
@@ -502,7 +499,7 @@ class ConteBookPage extends StatelessWidget {
             box.right,
             math.min(foot, box.bottom),
           ),
-          look: line == null ? SheetHoverLook.blank : SheetHoverLook.block,
+          look: SheetHoverLook.cell,
           onPressed: () => onDialogue(cell, line),
         );
       }
