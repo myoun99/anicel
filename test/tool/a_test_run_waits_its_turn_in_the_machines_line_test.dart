@@ -637,7 +637,16 @@ void main() {
       expect(askedSuites(['flutter', 'test', '-j12', '--no-pub']), 12);
       expect(askedSuites(['flutter', 'test', '--concurrency=20']), 20);
       expect(askedSuites(['flutter', 'test', '--concurrency', '3']), 3);
-      expect(askedSuites(['bash', 'x.sh', '-j', '9']), isNull);
+    });
+
+    test('🚨a script holds two and no more: what the line gives it, it is '
+        'never told', () {
+      expect(askedSuites(['bash', 'x.sh']), kSuitesOfAScript);
+      expect(askedSuites(['bash', 'x.sh', '-j', '9']), kSuitesOfAScript);
+      expect(askedSuites(['timeout', '9', 'dart', 'tool/x.dart']), 2);
+      // An analysis holds one, by the files it is counted to have.
+      expect(askedSuites(['flutter', 'analyze']), isNull);
+      expect(filesAsked(['flutter', 'analyze']), 1);
     });
 
     test('a flutter test says how many test files it names, a folder by '

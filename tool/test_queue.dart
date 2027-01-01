@@ -574,10 +574,22 @@ String? sessionInTheMainCheckoutHere({required bool runsFlutter}) {
 /// command by.
 bool runsFlutterTest(List<String> command) => _flutterTestAt(command) != null;
 
-/// How many suites [command] asks for, if it is a `flutter test` that says.
+/// What a command the line can read nothing of holds — a script, a tool.
+///
+/// It is run as it was given ([placed]), so no number the line gives it
+/// reaches what it runs: it held the half a long run is given and filled one
+/// or two of it. 📏2027-01-01 23:31: a set of mutants stood at nine for
+/// seventy minutes with one test at a time, and eleven runs waited. The two
+/// are the most the machine's law gives mutants.
+const kSuitesOfAScript = 2;
+
+/// How many suites [command] asks for: what a `flutter test` says, or
+/// nothing where it says none; [kSuitesOfAScript] of what is neither that
+/// nor an analysis, which holds one place by the files it has
+/// ([filesAsked]).
 int? askedSuites(List<String> command) {
   final at = _flutterTestAt(command);
-  if (at == null) return null;
+  if (at == null) return _analyzes(command) ? null : kSuitesOfAScript;
   int? asked;
   for (var i = at + 2; i < command.length; i++) {
     final word = command[i];
