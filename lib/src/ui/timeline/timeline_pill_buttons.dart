@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import '../../models/app_frame_count_settings.dart';
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/ruler_marker.dart' show RulerMarkerColor;
+import '../canvas/canvas_selection_pill.dart' show selectionNudgeRows;
 import '../dialogs/marker_dialog.dart' show markerColorName;
 import '../editor_session_manager.dart';
+import '../selection_nudge_press.dart';
 import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
@@ -191,7 +193,7 @@ class TimelinePillButtons {
     ),
   ];
 
-  /// The shared pill's last button, 색 편집 — a head that RUNS NOTHING: its
+  /// The shared pill's 색 편집 — a head that RUNS NOTHING: its
   /// rows are the colour edit list ([ColourEditRows]), open while any of
   /// them can run. The pill opens them under the head with their heading
   /// ([TimelineBarMenus.colourEdit]); a press menu one level down beside it.
@@ -218,6 +220,19 @@ class TimelinePillButtons {
       ),
     );
   }
+
+  /// The shared pill's ▲▼◀▶, right of 색 편집 — 🗣️I-239 (유저 2027-01-02):
+  /// 「편집버튼의 색편집버튼 오른쪽에 상하좌우 버튼 추가. 동작은 선택도구
+  /// 사용시 등장하는 알약의 오른쪽 1px밀기등과 버튼 법 통일」.
+  List<PillButton> nudgeButtons(BuildContext context) => [
+    for (final row in selectionNudgeRows(
+      keyPrefix: 'shared',
+      nudge: session.pixelVerbs.canNudge
+          ? (way) => unawaited(pressSelectionNudge(context, session, way))
+          : null,
+    ))
+      PillButton(row),
+  ];
 
   /// The frame pill's push and pull (design D): the rigid shove a drag used
   /// to do, aimed — at the live selection's rows, or with none at the row

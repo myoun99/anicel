@@ -11,6 +11,8 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/pixel_clipboard_verb.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart';
+import 'package:anicel/src/ui/canvas/canvas_selection_pill.dart'
+    show SelectionNudgeWay;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -112,9 +114,12 @@ void main() {
         for (var i = 0; i < built.length; i++)
           if (!identical(built[i], atRest[i])) built[i].keyValue,
       },
-      {'shared-colour-edit-button'},
-      reason: 'the head lit in its own group, and no verb beside it was '
-          'built again',
+      {
+        'shared-colour-edit-button',
+        for (final way in SelectionNudgeWay.values) 'shared-nudge-${way.name}',
+      },
+      reason: 'the head lit in its own group, and the four that slide the '
+          'picture in theirs: no verb beside them was built again',
     );
     final bar = tester.widget(_bar);
     await press.moveBy(const Offset(30, 20));

@@ -765,9 +765,10 @@ class SharedCommandPill extends _PanelPills {
   /// The way the panel's frames run — the Edit window draws its pictures so.
   final Axis previewAxis;
 
-  /// How many buttons each group holds, the 색 편집 head after them.
+  /// How many buttons each group holds, the 색 편집 head before the last.
   static const int _editButtons = 2;
   static const int _clipButtons = 8;
+  static const int _nudgeButtons = 4;
 
   /// How large it stands along [axis], known before it is laid out: whoever
   /// seats it asks ([CanvasEdgePill.rect]).
@@ -779,7 +780,7 @@ class SharedCommandPill extends _PanelPills {
           CanvasCapsule.barPillEnd * 2 +
           PillDivider.extent * 2 +
           extentAlong(axis, Size(button.minWidth, button.height)) *
-              (_editButtons + _clipButtons + 1),
+              (_editButtons + _clipButtons + 1 + _nudgeButtons),
       across: CanvasCapsule.barPillHeight,
     );
   }
@@ -938,6 +939,21 @@ class SharedCommandPill extends _PanelPills {
                 : null,
           );
         },
+      ),
+      _StaticCommandGroup(
+        news: _news,
+        zoned: true,
+        gates: () => (
+          AppText.settings.value.programLanguage,
+          session.pixelVerbs.canNudge,
+        ),
+        builder: (context) => _run(
+          _nudgeButtons,
+          [
+            for (final button in _buttons.nudgeButtons(context))
+              flyoutRowButton(button.row),
+          ],
+        ),
       ),
     ],
   );

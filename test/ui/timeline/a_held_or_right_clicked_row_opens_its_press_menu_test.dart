@@ -62,7 +62,7 @@ void main() {
     final row = session.activeLayerId!.value;
     final shared = _sharedActions(tester);
     final nameList = await _nameCellRows(tester, 'timeline-frame-menu-button');
-    expect(shared, hasLength(11), reason: '⛔premise: the pill is drawn');
+    expect(shared, hasLength(15), reason: '⛔premise: the pill is drawn');
     expect(nameList, isNotEmpty, reason: '⛔premise');
 
     await _rightClick(tester, timelineCellCenter(tester, row, 3));
@@ -1090,8 +1090,8 @@ Finder _menuRow(String key) => find.byWidgetPredicate(
 );
 
 /// The keys of the buttons the shared pill draws, in order — the press
-/// menu's first rows, its 색 편집 ▸ the last of them (🗣️I-188-Q5: 「셋 다
-/// 넣는다」; ↩️the approved drawing had left that door out).
+/// menu's first rows, its 색 편집 ▸ among them (🗣️I-188-Q5: 「셋 다 넣는다」;
+/// ↩️the approved drawing had left that door out).
 List<String> _sharedActions(WidgetTester tester) => [
   for (final button in tester.widgetList<AppIconButton>(
     find.descendant(

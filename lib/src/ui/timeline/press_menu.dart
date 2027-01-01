@@ -214,7 +214,7 @@ class PanelPressMenus implements PressMenus {
   /// 「알약 전체 — 목록 + 알약 위 버튼 + 공용 알약」).
   ///
   /// 🗣️I-188-Q5 (유저 2026-12-03): 「셋 다 넣는다」 — the shared pill's 색
-  /// 편집 ▸ ends its rows, its list one level down; the frame pill's push
+  /// 편집 ▸ is among its rows, its list one level down; the frame pill's push
   /// and pull end the frame's, two rows at the bottom (the question's own
   /// words: 「프레임 메뉴 맨 아래에 줄 둘」). ↩️The approved drawing had left
   /// the three out.
@@ -260,6 +260,7 @@ class PanelPressMenus implements PressMenus {
           onDeleteRowSelection: onDeleteRowSelection,
         ),
         buttons.colourEditButton(context),
+        ...buttons.nudgeButtons(context),
       ])
         button.row,
       const PanelFlyoutDivider(),

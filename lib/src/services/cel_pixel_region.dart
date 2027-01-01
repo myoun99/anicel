@@ -1,10 +1,23 @@
 import '../models/bitmap_surface.dart';
 import '../models/dirty_region.dart';
+import 'bitmap_surface_geometry.dart' show bitmapSurfaceContentBounds;
 import 'layer_pose_matrix.dart' show LayerPlacement, canvasToArtwork;
 import 'canvas_selection.dart' show SelectionMaskOptions;
 import 'canvas_selection_region.dart';
+import 'canvas_selection_shape.dart';
 import 'cel_pixel_overwrite.dart';
 import 'selection_clip.dart';
+
+/// [surface]'s whole picture ([CanvasSelectionShape.wholePicture]), round its
+/// own ink: what a verb that lifts takes of a cel with nothing selected —
+/// the transform, the copy and the cut, the nudge.
+CanvasSelectionRegion wholePictureOf(BitmapSurface surface) =>
+    CanvasSelectionRegion.shape(
+      CanvasSelectionShape.wholePicture(
+        surface.pasteboard,
+        bitmapSurfaceContentBounds(surface),
+      ),
+    );
 
 /// WHICH PIXELS a pixel verb acts on — 선택 있으면 그 영역, 없으면 전체.
 ///

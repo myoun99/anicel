@@ -56,7 +56,7 @@ void main() {
       for (final item in nameList)
         if (item.shortcuts.contains(EditorActionIds.cutRename)) item.keyValue,
     ];
-    expect(shared, hasLength(11), reason: '⛔premise: the pill is drawn');
+    expect(shared, hasLength(15), reason: '⛔premise: the pill is drawn');
     expect(renames, isNotEmpty, reason: '⛔premise: the cut button lists it');
 
     await _rightClick(tester, cutBlockCenter(tester, second.id.value));

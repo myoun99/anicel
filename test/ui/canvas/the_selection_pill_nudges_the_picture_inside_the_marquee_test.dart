@@ -26,6 +26,7 @@ import '../../helpers/a_move_lands.dart';
 import '../../helpers/wait_window.dart' show theStepUnderWayLands;
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/cel_text_tool_harness.dart' show pumpFrames;
+import '../../helpers/shared_pill.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 
 /// 🗣️I-200 (유저 2026-12-08, through 관제): the selection pill's ▲▼◀▶ —
@@ -324,19 +325,134 @@ void main() {
     );
   });
 
-  testWidgets('with no marquee nothing slides, and no step is taken', (
+  // 🗣️I-239 (유저 2027-01-02): 「동작은 선택도구 사용시 등장하는 알약의 오른쪽
+  // 1px밀기등과 버튼 법 통일」 — with nothing selected, all of it.
+  testWidgets('🎯with no marquee each cel a range names slides whole, what is '
+      'off the canvas with it, a held one once — ONE undo', (tester) async {
+    final session = await pump(tester);
+    final off = -originOf(session).x - 20;
+    for (final cel in ['c1', 'c2', 'c3']) {
+      paint(session, cel, {
+        (15, 15): red,
+        (40, 90): [90, 60, 30, 120],
+        (off, 15): blue,
+      });
+    }
+    final thin = pixel(session, 'c1', 40, 90);
+    marquee(session, null);
+    session.frameRangeSelection.value = TimelineFrameRangeSelection(
+      layerId: row(session).id,
+      startIndex: 1,
+      endIndexExclusive: 6,
+    );
+    await tester.pump();
+
+    for (final (way, x, y) in [
+      (SelectionNudgeWay.up, 0, -1),
+      (SelectionNudgeWay.down, 0, 1),
+      (SelectionNudgeWay.left, -1, 0),
+      (SelectionNudgeWay.right, 1, 0),
+    ]) {
+      final steps = session.historyManager.undoCount;
+      nudge(session, way);
+      await tester.pump();
+      for (final cel in ['c1', 'c2', 'c3']) {
+        expect(
+          [
+            pixel(session, cel, 15, 15),
+            pixel(session, cel, 15 + x, 15 + y),
+            pixel(session, cel, 40 + x, 90 + y),
+            pixel(session, cel, off, 15),
+            pixel(session, cel, off + x, 15 + y),
+          ],
+          [0, redAt, thin, 0, blueAt],
+          reason: '$cel ${way.name}',
+        );
+      }
+      expect(session.historyManager.undoCount, steps + 1);
+      session.historyManager.undo();
+      await tester.pump();
+      for (final cel in ['c1', 'c2', 'c3']) {
+        expect(pixel(session, cel, 15, 15), redAt);
+      }
+    }
+  });
+
+  testWidgets('🎯slid off the canvas and back, the whole picture is what it '
+      'was', (tester) async {
+    final session = await pump(tester);
+    final edge = -originOf(session).x;
+    final dots = {
+      for (var x = 0; x < 5; x += 1) (edge + x, 15): [200, 10 * x, 0, 255],
+    };
+    paint(session, 'c0', dots);
+    List<int> line([int by = 0]) => [
+      for (final (x, y) in dots.keys) pixel(session, 'c0', x + by, y),
+    ];
+    final was = line();
+    marquee(session, null);
+
+    for (var step = 0; step < 8; step += 1) {
+      nudge(session, SelectionNudgeWay.left);
+      await tester.pump();
+    }
+    expect(line(-8), was, reason: 'all of it off the canvas');
+    for (var step = 0; step < 8; step += 1) {
+      nudge(session, SelectionNudgeWay.right);
+      await tester.pump();
+    }
+    expect(line(), was);
+  });
+
+  testWidgets('with no marquee and nothing drawn no step is taken', (
     tester,
   ) async {
     final session = await pump(tester);
-    paint(session, 'c0', {(15, 15): red});
     marquee(session, null);
-    final undoable = session.historyManager.canUndo;
+    final steps = session.historyManager.undoCount;
 
     nudge(session, SelectionNudgeWay.right);
     await tester.pump();
 
-    expect(pixel(session, 'c0', 15, 15), redAt);
-    expect(session.historyManager.canUndo, undoable);
+    expect(session.historyManager.undoCount, steps);
+  });
+
+  group('in the shared pill', () {
+    Finder shared(String name) => find.byKey(ValueKey<String>('shared-$name'));
+    Finder button(SelectionNudgeWay way) => shared('nudge-${way.name}');
+
+    testWidgets('🎯the four stand right of the colour edit\'s, in the '
+        'selection pill\'s order, and slide the whole picture', (
+      tester,
+    ) async {
+      final session = await pump(tester);
+      await openSharedPill(tester);
+      for (final way in SelectionNudgeWay.values) {
+        expect(tester.appIconButton(button(way)).onPressed, isNull);
+      }
+
+      paint(session, 'c0', {(15, 15): red});
+      session.selectFrameIndex(1);
+      await tester.pumpAndSettle();
+      session.selectFrameIndex(0);
+      await tester.pumpAndSettle();
+      await theMoveLands(tester, session);
+      var left = tester.getRect(shared('colour-edit-button')).left;
+      for (final way in SelectionNudgeWay.values) {
+        final reading = tester.appIconButton(button(way));
+        expect(reading.tooltip, way.label);
+        final at = tester.getRect(button(way));
+        expect(at.left, closeTo(left + at.width, 0.5), reason: way.name);
+        left = at.left;
+      }
+
+      await tester.tap(button(SelectionNudgeWay.down));
+      await pumpFrames(tester);
+      await theStepUnderWayLands(tester);
+
+      expect(pixel(session, 'c0', 15, 16), redAt);
+      expect(pixel(session, 'c0', 15, 15), 0);
+    });
   });
 
   group('in the pill', () {

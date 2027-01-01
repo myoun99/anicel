@@ -5,11 +5,11 @@ import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import 'dialogs/behind_the_wait_window.dart';
 import 'editor_session_manager.dart';
 
-/// THE NUDGE'S PRESS — the selection pill's ▲▼◀▶ and their keys (I-200,
-/// I-40) through one door: the picture inside the marquee slid [way] on
-/// every cel the press names, behind the wait window where it lands on
-/// more than one block, as the colour edit's rows are (F-566). Nothing
-/// where no marquee stands ([PixelVerbs.nudgeStep]).
+/// THE NUDGE'S PRESS — the selection pill's ▲▼◀▶, the shared pill's
+/// (I-239) and their keys (I-200, I-40) through one door: the picture
+/// inside the marquee, or the whole of it with none, slid [way] on every cel
+/// the press names ([PixelVerbs.nudgeStep]), behind the wait window where it
+/// lands on more than one block, as the colour edit's rows are (F-566).
 Future<void> pressSelectionNudge(
   BuildContext context,
   EditorSessionManager session,

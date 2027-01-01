@@ -15,6 +15,8 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/ui/canvas/canvas_selection_pill.dart'
+    show SelectionNudgeWay;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -168,8 +170,12 @@ void main() {
     // its eleven verbs again. A group is what the pill's dividers bound.
     expect(
       _builtAgain(tester, _sharedPill, before),
-      {'shared-colour-edit-button'},
-      reason: 'the head is a group of its own — nothing beside it changed',
+      {
+        'shared-colour-edit-button',
+        for (final way in SelectionNudgeWay.values) 'shared-nudge-${way.name}',
+      },
+      reason: 'the head and the four that slide it are groups of their own — '
+          'nothing beside them changed',
     );
     expect(_builtAgain(tester, bar, onTheBar), isEmpty);
     expect(

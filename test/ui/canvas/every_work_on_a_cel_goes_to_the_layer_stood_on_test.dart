@@ -488,6 +488,15 @@ final List<_Work> _works = [
     },
   ),
   (
+    name: 'a nudge with nothing selected',
+    of: const {},
+    byHand: false,
+    done: (app) async {
+      await app.hold(CanvasTool.brush);
+      await app.step(app.session.pixelVerbs.nudgeStep(dx: 3, dy: 2));
+    },
+  ),
+  (
     name: 'text',
     of: {CanvasTool.text},
     byHand: true,

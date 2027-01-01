@@ -685,14 +685,7 @@ class _ConfirmRange {
         ? null
         : regionInArtworkSpace(region: userSelection, placement: row.placement);
     return lift(
-      region:
-          userSelectionInArtwork ??
-          CanvasSelectionRegion.shape(
-            CanvasSelectionShape.wholePicture(
-              surface.pasteboard,
-              bitmapSurfaceContentBounds(surface),
-            ),
-          ),
+      region: userSelectionInArtwork ?? wholePictureOf(surface),
       surface: surface,
       liftId: '${session.token}-${row.index}',
       options: _state._brush.selectionMaskOptions,

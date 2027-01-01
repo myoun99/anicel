@@ -89,19 +89,29 @@ void main() {
     return coordinator;
   }
 
-  /// The slide a pixel to the right inside [10, 20) × [10, 20).
-  SelectionNudge nudged(BrushFrameEditingCoordinator coordinator) =>
-      SelectionNudge.of(
-        coordinator: coordinator,
-        ground: PieceGround(
-          cels: cels,
-          placementOf: (_) => null,
-          selection: CanvasSelectionRegion.shape(
-            CanvasSelectionShape.rect(left: 10, top: 10, right: 20, bottom: 20),
-          ),
-        ),
-        by: (dx: 1, dy: 0),
-      )!;
+  /// The slide a pixel to the right inside [10, 20) × [10, 20), or of every
+  /// cel's [whole] picture.
+  SelectionNudge nudged(
+    BrushFrameEditingCoordinator coordinator, {
+    bool whole = false,
+  }) => SelectionNudge(
+    coordinator: coordinator,
+    ground: PieceGround(
+      cels: cels,
+      placementOf: (_) => null,
+      selection: whole
+          ? null
+          : CanvasSelectionRegion.shape(
+              CanvasSelectionShape.rect(
+                left: 10,
+                top: 10,
+                right: 20,
+                bottom: 20,
+              ),
+            ),
+    ),
+    by: (dx: 1, dy: 0),
+  );
 
   void step(SelectionNudge nudge) {
     for (final landing in nudge.landings()) {
@@ -120,6 +130,31 @@ void main() {
 
   List<int> at(List<int> bytes, int x, int y) =>
       bytes.sublist((y * tileSize + x) * 4, (y * tileSize + x) * 4 + 4);
+
+  test('the whole of a cel is lifted once, ahead as where it stands, and '
+      'goes as it is', () async {
+    for (final ahead in [true, false]) {
+      final coordinator = seeded();
+      final nudge = nudged(coordinator, whole: true);
+      final lifts = debugSelectionLiftsBuilt;
+      if (ahead) {
+        await nudge.workAhead((_) {});
+      }
+      step(nudge);
+      expect(debugSelectionLiftsBuilt - lifts, cels.length);
+      for (final bytes in pixelsOf(coordinator)) {
+        expect(
+          [for (final x in [9, 10, 15, 16]) at(bytes, x, 15)],
+          [
+            [0, 0, 0, 0],
+            blue,
+            [0, 0, 0, 0],
+            red,
+          ],
+        );
+      }
+    }
+  });
 
   test('🚨every cel is lifted ahead with no wait for the GPU here, and the '
       'step lifts none — and lands what a step with none ahead lands', () async {

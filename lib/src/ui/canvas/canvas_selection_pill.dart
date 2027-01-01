@@ -29,8 +29,8 @@ typedef SelectionPillRows = ({
   Object Function() gates,
 });
 
-/// The pill's four slides of the picture inside the marquee (I-200), in
-/// its order — 「상 · 하 · 좌 · 우 (TVP 와 같게)」: a canvas pixel each way,
+/// The four slides of the picture inside the marquee (I-200), in the
+/// pill's order — 「상 · 하 · 좌 · 우 (TVP 와 같게)」: a canvas pixel each way,
 /// each an action of its own (I-40).
 enum SelectionNudgeWay {
   up(0, -1, EditorActionIds.selectionNudgeUp),
@@ -53,6 +53,26 @@ enum SelectionNudgeWay {
 /// is ([CanvasSelectionPill.nudge]).
 typedef SelectionNudge = void Function(SelectionNudgeWay way);
 
+/// The ▲▼◀▶ — 「상 · 하 · 좌 · 우 (TVP 와 같게)」 (I-200) — each press one undo
+/// ([nudge]), each an action (I-40): the selection pill's, and the shared
+/// pill's (🗣️I-239, 유저 2027-01-02: 「버튼 법 통일」). Null: refused.
+///
+/// Rows, as a press menu lists the shared pill's (I-188).
+List<PanelFlyoutItem> selectionNudgeRows({
+  required String keyPrefix,
+  required SelectionNudge? nudge,
+}) => [
+  for (final way in SelectionNudgeWay.values)
+    PanelFlyoutItem(
+      keyValue: '$keyPrefix-nudge-${way.name}',
+      shortcuts: [way.actionId],
+      label: way.label,
+      glyph: editorActionGlyph(way.actionId),
+      enabled: nudge != null,
+      onSelected: () => nudge?.call(way),
+    ),
+];
+
 /// The pill under a finished selection: 선택 해제 · 캔버스 안 선택 반전 ·
 /// 캔버스 밖도 선택 반전 · 안티앨리어스, side by side.
 ///
@@ -68,7 +88,7 @@ typedef SelectionNudge = void Function(SelectionNudgeWay way);
 /// in ([rows]).
 ///
 /// 🗣️I-200 (유저 2026-12-08, through 관제): the four that slide the
-/// picture inside the marquee a pixel, LEFTMOST ([_nudgeButtons]).
+/// picture inside the marquee a pixel, LEFTMOST ([selectionNudgeRows]).
 ///
 /// 🗣️the-selections-pill-stays-with-any-tool (유저 2026-12-25): it is up for
 /// as long as something is selected, whatever tool is in hand — among the
@@ -126,7 +146,11 @@ class CanvasSelectionPill extends StatelessWidget {
       keyValue: 'selection-pill',
       target: _target(),
       children: [
-        ..._nudgeButtons(),
+        for (final row in selectionNudgeRows(
+          keyPrefix: 'selection-pill',
+          nudge: nudge,
+        ))
+          flyoutRowButton(row),
         AppIconButton(
           keyValue: 'selection-pill-deselect',
           shortcuts: const [EditorActionIds.selectionDeselect],
@@ -181,22 +205,6 @@ class CanvasSelectionPill extends StatelessWidget {
         viewport.canvasToViewportOffset(CanvasPoint(x: x, y: y)),
     ]);
   }
-
-  /// The pill's ▲▼◀▶ — 「상 · 하 · 좌 · 우 (TVP 와 같게)」 (I-200) — each
-  /// press one undo ([nudge]), each an action (I-40).
-  List<Widget> _nudgeButtons() => [
-    for (final way in SelectionNudgeWay.values)
-      AppIconButton(
-        keyValue: 'selection-pill-nudge-${way.name}',
-        shortcuts: [way.actionId],
-        tooltip: way.label,
-        icon: editorActionGlyph(way.actionId)!,
-        onPressed: switch (nudge) {
-          final nudge? => () => nudge(way),
-          null => null,
-        },
-      ),
-  ];
 
   /// [rows]' items as the pill's buttons ([flyoutRowButton]): a row that runs
   /// as it is pressed runs so, and a row with a knob opens a window of that

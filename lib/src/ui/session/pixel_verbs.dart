@@ -29,8 +29,6 @@ import '../../native/engine_stamp_pictures.dart' show EngineStampPictures;
 import '../../models/timeline_row_address.dart' show CelNodeHeld;
 import '../../native/os_clipboard.dart';
 import '../../services/brush_frame_editing_coordinator.dart';
-import '../../services/bitmap_surface_geometry.dart'
-    show bitmapSurfaceContentBounds;
 import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
 import '../../services/canvas_selection_region.dart';
@@ -892,8 +890,11 @@ class PixelVerbs {
   /// block went white at pen-down and the head lit a stroke later, so every
   /// first stroke on an empty cel built the bar again as the pen lifted, and
   /// the timeline dock drew whole for four more frames.
-  bool get canOpenColourEdit =>
-      _anOverwriteCould(_subjectOn(_showsADrawing)) || _canPastePixels;
+  bool get canOpenColourEdit => canNudge || _canPastePixels;
+
+  /// Whether the shared pill's ▲▼◀▶ have a picture to slide ([nudgeStep]) —
+  /// asked as the head beside them asks, of a cel as its block shows it.
+  bool get canNudge => _anOverwriteCould(_subjectOn(_showsADrawing));
 
   /// A pixel verb of the colour edit list ([CelPixelVerb]) — one operation
   /// with the channel, the value and the pixels swapped, so one method.
@@ -1115,12 +1116,7 @@ class PixelVerbs {
     }
     final surface = of ?? coordinator.currentSurfaceOf(key);
     final region = selection == null
-        ? CanvasSelectionRegion.shape(
-            CanvasSelectionShape.wholePicture(
-              surface.pasteboard,
-              bitmapSurfaceContentBounds(surface),
-            ),
-          )
+        ? wholePictureOf(surface)
         : _onTheRow(key, selection);
     if (region == null) {
       return null;
@@ -1720,29 +1716,35 @@ class PixelVerbs {
   /// ([SelectionNudge]: 「창처럼 — 개미행렬 안에서만 그림이
   /// 미끄러진다」), each cel lifted ahead of the step.
   ///
+  /// 🗣️I-239 (유저 2027-01-02): 「편집버튼의 색편집버튼 오른쪽에 상하좌우 버튼
+  /// 추가. 동작은 선택도구 사용시 등장하는 알약의 오른쪽 1px밀기등과 버튼 법
+  /// 통일」 — the shared pill's four are these, and with no marquee each cel's
+  /// whole picture slides. ↩️Nothing did.
+  ///
   /// Its ground is the paste's ([pieceGround]): a range, a posed row and a
   /// marquee's softness answer here as they answer there (절대명령 2).
   PressedStep nudgeStep({required int dx, required int dy}) {
     final coordinator = _pixelEditing.coordinator;
     final ground = pieceGround();
     // Every cel it lands on is asked first ([PixelEditing.mayEdit]).
-    final nudge = coordinator == null || !_pixelEditing.mayEdit(ground.cels)
-        ? null
-        : SelectionNudge.of(
-            coordinator: coordinator,
-            ground: ground,
-            by: (dx: dx, dy: dy),
-            cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
-          );
-    return nudge == null
-        ? (ahead: null, step: () {})
-        : (
-            ahead: nudge.workAhead,
-            step: () => _project.historyManager.executeAsOneStep(
-              'Nudge selection',
-              nudge.landings(),
-            ),
-          );
+    if (coordinator == null ||
+        !canRunPixelVerb ||
+        !_pixelEditing.mayEdit(ground.cels)) {
+      return (ahead: null, step: () {});
+    }
+    final nudge = SelectionNudge(
+      coordinator: coordinator,
+      ground: ground,
+      by: (dx: dx, dy: dy),
+      cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+    );
+    return (
+      ahead: nudge.workAhead,
+      step: () => _project.historyManager.executeAsOneStep(
+        'Nudge selection',
+        nudge.landings(),
+      ),
+    );
   }
 
   /// [landing] as a press: the step that executes it, and the work it can

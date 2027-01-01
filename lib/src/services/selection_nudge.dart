@@ -6,7 +6,7 @@ import 'brush_frame_editing_coordinator.dart';
 import 'cache_invalidation_executor.dart';
 import 'canvas_selection.dart' show SelectionMaskOptions, carryStampDab;
 import 'canvas_selection_region.dart';
-import 'cel_pixel_region.dart' show regionInArtworkSpace;
+import 'cel_pixel_region.dart' show regionInArtworkSpace, wholePictureOf;
 import 'command.dart' show WorkAhead;
 import 'commands/brush_lift_move_history_command.dart';
 import 'layer_pose_matrix.dart' show LayerPlacement;
@@ -28,6 +28,10 @@ import 'selection_placement.dart';
 /// nothing changes. A line that crosses the ants is cut there, and the
 /// line a slide leaves behind takes what lay just outside the window. ⛔No
 /// float: each press lands at once.
+///
+/// With no marquee there is no window: each cel's whole picture goes
+/// ([wholePictureOf] — 「선택 있으면 그 영역, 없으면 전체」, I-239), and what is
+/// carried past the pasteboard's wall is cut there, as a transform's is.
 ///
 /// It is the transform's confirm moved by [by], cel by cel
 /// (`_ConfirmRange._workRow`): the move's lift ([buildSelectionLiftDabs]),
@@ -52,7 +56,7 @@ import 'selection_placement.dart';
 /// a cel the ladder names twice lands once, keyed by the physical cel as
 /// the piece door keys it (`pieceDabs`). A cel the slide changes nothing
 /// of — nothing in the window, nothing beside it to take in — lands
-/// nothing; with no marquee, nothing lands at all.
+/// nothing.
 ///
 /// 🚨EACH CEL IS LIFTED AHEAD OF THE STEP ([workAhead]), THE GPU TOLD OF AND
 /// NOT WAITED FOR (card the-ui-isolate-still-waits-for-the-gpu-in-places,
@@ -63,23 +67,16 @@ import 'selection_placement.dart';
 /// into it —, waiting for the GPU each time, before there was a step whose
 /// work could go ahead of it.
 final class SelectionNudge {
-  SelectionNudge._(this._coordinator, this._ground, this._slide, this._sink);
-
-  /// The nudge [by] on what [ground] names — null with no marquee.
-  static SelectionNudge? of({
+  /// The nudge [by] on what [ground] names.
+  SelectionNudge({
     required BrushFrameEditingCoordinator coordinator,
     required PieceGround ground,
     required ({int dx, int dy}) by,
     CacheInvalidationSink? cacheInvalidationSink,
-  }) => switch (ground.selection) {
-    null => null,
-    final window => SelectionNudge._(
-      coordinator,
-      ground,
-      _Slide(window, by, ground.options),
-      cacheInvalidationSink,
-    ),
-  };
+  }) : _coordinator = coordinator,
+       _ground = ground,
+       _slide = _Slide(ground.selection, by, ground.options),
+       _sink = cacheInvalidationSink;
 
   final BrushFrameEditingCoordinator _coordinator;
   final PieceGround _ground;
@@ -186,22 +183,22 @@ final class SelectionNudge {
         );
 }
 
-/// One press's slide — the marquee it slides inside ([window]), how far
-/// ([by]) and the mask it reads the marquee through ([options]) — the same
-/// on every cel the press lands on.
+/// One press's slide — the marquee it slides inside ([window], null where
+/// each cel's whole picture goes), how far ([by]) and the mask it reads the
+/// marquee through ([options]) — the same on every cel the press lands on.
 final class _Slide {
   _Slide(this.window, this.by, this.options)
-    : source = window.translated(
+    : source = window?.translated(
         dx: -by.dx.toDouble(),
         dy: -by.dy.toDouble(),
       );
 
-  final CanvasSelectionRegion window;
+  final CanvasSelectionRegion? window;
   final ({int dx, int dy}) by;
   final SelectionMaskOptions options;
 
   /// The [window] moved back by [by]: what the slide carries into it.
-  final CanvasSelectionRegion source;
+  final CanvasSelectionRegion? source;
 
   /// What the slide lays on one cel's [surface], shown through
   /// [placement]: the [window]'s picture erased and, over it, what lay at
@@ -248,14 +245,24 @@ final class _Slide {
 
   /// What the slide lifts of [surface], each as [lift] does — waited for,
   /// or told: [out] of the [window] and [into] it of the [source], both in
-  /// the artwork of a row shown through [placement]. Null where the row
-  /// shows either as nothing.
+  /// the artwork of a row shown through [placement] — one and the same
+  /// where the whole picture goes. Null where the row shows either as
+  /// nothing.
   ({T out, T into})? _lifted<T>(
     SelectionLiftDoor<T> lift,
     BitmapSurface surface, {
     required LayerPlacement? placement,
     required String liftId,
   }) {
+    final (window, source) = (this.window, this.source);
+    if (window == null || source == null) {
+      final whole = lift(
+        region: wholePictureOf(surface),
+        surface: surface,
+        liftId: liftId,
+      );
+      return (out: whole, into: whole);
+    }
     final windowOnTheRow = regionInArtworkSpace(
       region: window,
       placement: placement,

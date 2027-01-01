@@ -1976,6 +1976,10 @@ const sharedPillButtons = [
   'shared-merge-button',
   'shared-delete-button',
   'shared-colour-edit-button',
+  'shared-nudge-up',
+  'shared-nudge-down',
+  'shared-nudge-left',
+  'shared-nudge-right',
 ];
 
 /// The timeline's transport, left to right.
