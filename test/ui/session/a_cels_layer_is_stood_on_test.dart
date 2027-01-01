@@ -262,19 +262,39 @@ void main() {
   });
 
   // A row stood on already says nothing as it is stood on again.
-  test('🚨and the one pressed on the row stood on is come to', () {
-    final (:s, :row) = stood([layer(1)]);
-    hang(s, row, {
-      10: cel('here', [named(1, 'paint'), named(2, 'lines')]),
-      12: cel('pressed', [named(3, 'sky')]),
-      14: cel('the next', [named(5, 'sky'), named(7, 'lines')]),
+  for (final conte in [false, true]) {
+    test('🚨and the one pressed on the row stood on is come to, on the '
+        '${conte ? 'storyboard' : 'timeline'}', () {
+      final (:s, row: cels) = stood([layer(1)]);
+      if (conte) {
+        s.layerStack.addLayerOfKind(LayerKind.storyboard);
+      }
+      final row = conte
+          ? storyboardLayerForCut(s.requireActiveCut)!.id
+          : cels;
+      hang(s, row, {
+        10: cel('here', [named(1, 'paint'), named(2, 'lines')]),
+        12: cel('pressed', [named(3, 'sky')]),
+        14: cel('the next', [named(5, 'sky'), named(7, 'lines')]),
+      });
+      s
+        ..selectLayer(row)
+        ..selectFrameIndex(10);
+      expect(drawnInto(s), PictureId.at(const FrameId('here'), 2));
+      if (conte) {
+        s.standing.standInStoryboard(() {
+          s.selectRow(LayerRowAddress(trackConteRowId(s.selectedTrackId)));
+          s.selectGlobalFrame(12);
+        });
+      } else {
+        sessionCellFramePress(s)(12);
+        s.standOnRow(LayerRowAddress(row));
+      }
+      expect((s.activeLayerId, s.currentFrameIndex), (row, 12));
+      s.selectFrameIndex(14);
+      expect(drawnInto(s), PictureId.at(const FrameId('the next'), 5));
     });
-    s.selectFrameIndex(10);
-    sessionCellFramePress(s)(12);
-    s.standOnRow(LayerRowAddress(row));
-    s.selectFrameIndex(14);
-    expect(drawnInto(s), PictureId.at(const FrameId('the next'), 5));
-  });
+  }
 
   // The ruler, and the label after it: two presses, and the hand stood there.
   test('a frame gone to by its ruler is come to, whatever row is pressed '
