@@ -125,6 +125,7 @@ void main() {
     SheetInkWindow? from,
     Map<String, Set<(int, int)>> inked = const {},
     bool withPicture = false,
+    bool pastTheCanvas = false,
   }) async {
     final window = from ?? left;
     final at = window.placement.pixelOf(press);
@@ -143,6 +144,7 @@ void main() {
         expandPx: 0,
         antiAlias: false,
         source: source,
+        extendBeyondCanvas: pastTheCanvas,
       ),
       opacity: 1,
     );
@@ -193,6 +195,22 @@ void main() {
     );
     expect(takes(const Offset(125, 55)), isTrue);
     expect(takes(const Offset(135, 55)), isFalse);
+  });
+
+  test('with 「캔버스 밖」 on it goes round no line that crosses the whole '
+      'paper: there is nothing past the edge to go round by', () async {
+    for (final source in CanvasReadSource.values) {
+      final takes = await fill(
+        const Offset(105, 55),
+        source: source,
+        pastTheCanvas: true,
+        inked: {
+          'right': {for (var y = 0; y < 20; y += 1) (10, y)},
+        },
+      );
+      expect(takes(const Offset(125, 55)), isTrue, reason: '$source');
+      expect(takes(const Offset(135, 55)), isFalse, reason: '$source');
+    }
   });
 
   test('read as the layer, a picture\'s edge walls it, pressed on blank '
