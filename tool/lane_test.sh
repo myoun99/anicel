@@ -1043,6 +1043,7 @@ went() { [ ! -e "$HW/lane-$1" ] && echo gone || echo stands; }
 quiet "$E/home" open done1; commit "$HW/lane-done1" d1.txt 1
 O=$(out "$E/home" firm done1 "its own tests, and the two that name it")
 has "said to be firm where nobody lands, it lands" "$O" "merged work/done1"
+has "and what landed is run wide by itself" "$O" "what landed is run wide by itself"
 check "its worktree went, and it is out of the line" "$(went done1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "gone 0"
 quiet "$E/home" open held1; commit "$HW/lane-held1" h1.txt 1
 quiet "$E/home" open held2; commit "$HW/lane-held2" h2.txt 2
@@ -1051,6 +1052,7 @@ mkdir -p "$E/home/.git/lane-firm.turn"; echo "$$" > "$E/home/.git/lane-firm.turn
 O=$(out "$E/home" firm held1)
 has "where the line is being landed it is taken next, and this ends" "$O" "it takes this one next"
 check "nothing landed of it" "$(went held1)" stands
+check "and nothing is run wide for it" "$(grep -c "run wide" <<<"$O")" 0
 quiet "$E/home" firm rust1; quiet "$E/home" firm held2 "a word"
 O=$(out "$E/home" firm)
 has "the line says who stands, in the order they were firm" "$(tr '\n' ' ' <<<"$O")" "held1"

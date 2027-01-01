@@ -180,7 +180,8 @@ const kAnalysisWork = 450;
 /// left of its share ([suitesToRun]) — false for a tool from before, which
 /// takes all of it or waits; whether it stands at the head of the line
 /// ([Standing.first], [waitingInTurn]); and whether it is an analysis
-/// ([Standing.analyzes], [suitesToRun]), read off what it runs.
+/// ([Standing.analyzes], [suitesToRun]), read off what it runs; and whether
+/// it stands at the end, for what nobody else wants ([Standing.last]).
 ///
 /// ⚠️[Standing.since] IS READ, NEVER WRITTEN: a run of a tool from before
 /// the run kept its place (tests-crowd-the-machine-Q15) counts its own wait
@@ -204,6 +205,7 @@ typedef Standing = ({
   DateTime? since,
   bool takesWhatIsLeft,
   bool first,
+  bool last,
   bool analyzes,
 });
 
@@ -360,21 +362,30 @@ double _forwardness(
 /// until 11-20; beside another run it is now two thirds ([wideCheckShare]).
 /// ↩️The build's own runs stand there too since 12-15 — a release build's
 /// DXIL bake waited seventy minutes in 1109 ([aReleaseBuildRunsIn]).
+///
+/// 🆕AND THE CHECK NOBODY ASKED FOR STANDS AT THE END ([Standing.last]; 관제
+/// 2027-01-01, card bundles-leave-by-the-clock): what landed is run wide by
+/// itself, on what the others leave.
 List<Standing> waitingInTurn(
   List<Standing> line,
   DateTime now, {
   int machine = kMachineSuites,
 }) {
+  final asked = [
+    for (final s in line)
+      if (!s.last) s,
+  ];
   final forward = {
     for (final s in line)
       if (s.suites == null)
-        s.name: _forwardness(s, line, now, machine: machine),
+        s.name: _forwardness(s, asked, now, machine: machine),
   };
   return [
     for (final s in line)
       if (s.suites == null) s,
   ]..sort((a, b) {
     if (a.first != b.first) return a.first ? -1 : 1;
+    if (a.last != b.last) return a.last ? 1 : -1;
     final ahead = forward[b.name]!.compareTo(forward[a.name]!);
     return ahead != 0 ? ahead : a.name.compareTo(b.name);
   });
@@ -417,6 +428,12 @@ List<Standing> waitingInTurn(
 /// left, and one took seven minutes. One after another they are the same
 /// work, each done sooner. One that waits keeps no suite from
 /// the runs behind it. ⚠️A tool from before counts its one suite as taken.
+///
+/// 🆕A RUN THAT STANDS LAST TAKES WHAT NOBODY WANTS ([Standing.last]): while
+/// any other waits it takes nothing, and beside one that runs it leaves
+/// [kLeftForWhoComes] for the next. What it holds counts in nobody's share —
+/// no run is halved for it. Its batches are as short as any (`kBatchWall`),
+/// so whoever comes waits for no more than one.
 int? suitesToRun(
   String mine,
   List<Standing> all, {
@@ -425,9 +442,18 @@ int? suitesToRun(
   int machine = kMachineSuites,
 }) {
   final at = now ?? DateTime.now();
-  final line = _oneAnalysis(all, at, machine: machine);
+  final line = _oneAnalysis([
+    for (final s in all)
+      if (!s.last) s,
+  ], at, machine: machine);
   if (line.any((s) => s.name == mine && s.first && s.files == 1)) return 1;
-  var left = machine - line.fold<int>(0, (n, s) => n + (s.suites ?? 0));
+  var left = machine - all.fold<int>(0, (n, s) => n + (s.suites ?? 0));
+  final me = all.where((s) => s.name == mine).firstOrNull;
+  if (me != null && me.last) {
+    if (line.any((s) => s.suites == null)) return null;
+    final free = left - (line.isEmpty ? 0 : kLeftForWhoComes);
+    return free < 1 ? null : [free, ?asked, ?_mostOf(me)].reduce(math.min);
+  }
   // A run that does not stand first takes what is free of its side alone:
   // the rest stands for the check to take as its batch ends.
   final behind = line.where((s) => !s.first);
@@ -455,6 +481,14 @@ int? suitesToRun(
   }
   return null;
 }
+
+/// The suites a run that stands last ([Standing.last]) leaves free beside
+/// another: who comes next finds them, and waits for no batch of its.
+const kLeftForWhoComes = 2;
+
+/// The file in the line's folder that calls the run standing last to its
+/// head: a build waits on what it checks (`master_check`).
+const kHurryFile = 'hurry';
 
 /// The [line] with one analysis in it — the one that runs, or the first in
 /// turn: another waits, and no run keeps a suite for it meanwhile.
@@ -834,6 +868,7 @@ Standing standingOf(Directory line, String name) {
         since: DateTime.tryParse('${about['since'] ?? ''}'),
         takesWhatIsLeft: about['takesWhatIsLeft'] == true,
         first: about['first'] == true,
+        last: about['last'] == true,
         analyzes: _analyzes('${about['what']}'.split(' ')),
       );
     }
@@ -849,6 +884,7 @@ Standing standingOf(Directory line, String name) {
     since: null,
     takesWhatIsLeft: false,
     first: false,
+    last: false,
     analyzes: false,
   );
 }
@@ -1177,8 +1213,13 @@ class Ticket {
   Ticket._(this.file, this._lock, this._about);
 
   /// Takes a ticket at the back of [line] for a run that does [what] — at
-  /// its head when it is [first] ([waitingInTurn]).
-  factory Ticket.take(Directory line, String what, {bool first = false}) {
+  /// its head when it is [first], at its end when [last] ([waitingInTurn]).
+  factory Ticket.take(
+    Directory line,
+    String what, {
+    bool first = false,
+    bool last = false,
+  }) {
     line.createSync(recursive: true);
     final file = File(
       '${line.path}/${ticketName(DateTime.now().microsecondsSinceEpoch, pid)}',
@@ -1195,6 +1236,7 @@ class Ticket {
       'asked': DateTime.now().toIso8601String(),
       'takesWhatIsLeft': true,
       'first': first,
+      'last': last,
     };
     final ticket = Ticket._(file, lock, about);
     ticket.waiting(null);
@@ -1217,6 +1259,10 @@ class Ticket {
       // The line reads this ticket as waiting; nobody behind it starts.
     }
   }
+
+  /// It stands elsewhere from its next word on ([kHurryFile]).
+  void stands({required bool first, required bool last}) =>
+      _about.addAll({'first': first, 'last': last});
 
   /// Holds no suites, and its next `flutter test` names [files] and should
   /// take [work] machine-seconds, the longest of them [longest].
@@ -1292,17 +1338,38 @@ class Turn {
     required this.say,
     required this.lookAgain,
     required this.askAgain,
-    this.first = false,
-  }) : _ticket = _folder == null
-           ? null
-           : Ticket.take(_folder, _what, first: first);
+    bool first = false,
+    bool last = false,
+    this.spare = spareSuites,
+  }) : _first = first,
+       _last = last {
+    final folder = _folder;
+    if (folder != null) _ticket = _newTicket(folder);
+  }
+
+  Ticket _newTicket(Directory folder) =>
+      Ticket.take(folder, _what, first: first, last: last);
 
   final Directory? _folder;
   final String _what;
   Ticket? _ticket;
 
+  final bool _first;
+  final bool _last;
+
   /// Whether this run stands at the head of the line ([waitingInTurn]).
-  final bool first;
+  bool get first => _first || (_last && _hurried);
+
+  /// Whether it stands at the line's end ([Standing.last]).
+  bool get last => _last && !_hurried;
+
+  bool get _hurried => switch (_folder) {
+    final folder? => File('${folder.path}/$kHurryFile').existsSync(),
+    null => false,
+  };
+
+  /// The suites the machine has to spare for a run that stands last.
+  final Future<int> Function() spare;
 
   /// The most suites this run asked for, whatever the line would give.
   final int? asked;
@@ -1323,7 +1390,9 @@ class Turn {
       // No machine folder: no line to stand in, and the machine is its own.
       return [kMachineSuites, ?asked, ?files].reduce(math.min);
     }
-    _ticket!.waiting(files, work: work, longest: longest);
+    _ticket!
+      ..stands(first: first, last: last)
+      ..waiting(files, work: work, longest: longest);
     _noteUsage();
     List<Standing> standings() => [
       for (final name in heldTickets(folder, mine: _ticket!.name, ended: ended))
@@ -1337,6 +1406,7 @@ class Turn {
             since: null,
             takesWhatIsLeft: true,
             first: first,
+            last: last,
             analyzes: _analyzes(_what.split(' ')),
           )
         else
@@ -1347,11 +1417,18 @@ class Turn {
     MeasureWindow? waitedFor;
     int? readAt;
     var unread = 0;
+    var atTheEnd = last;
     while (true) {
+      if (atTheEnd != last) {
+        atTheEnd = last;
+        _ticket!
+          ..stands(first: first, last: last)
+          ..waiting(files, work: work, longest: longest);
+      }
       // A ticket swept in the instant between being made and being locked
       // stands nowhere; it takes another at the back.
       if (!_ticket!.file.existsSync()) {
-        _ticket = Ticket.take(folder, _what, first: first)
+        _ticket = _newTicket(folder)
           ..waiting(files, work: work, longest: longest);
       }
       // 🪟While the machine's measurement window is open no run takes
@@ -1377,7 +1454,12 @@ class Turn {
       final machine = machineSuitesOf(folder);
       if (suitesToRun(_ticket!.name, line, asked: asked, machine: machine) !=
           null) {
-        if (await room()) {
+        final spared = last ? await spare() : null;
+        final most = [?asked, ?spared].fold<int?>(
+          null,
+          (a, b) => a == null ? b : math.min(a, b),
+        );
+        if (spared != 0 && await room()) {
           // Asked again under the lock: the line may have moved while the
           // machine was measured — or a window opened — and what is taken is
           // said before the lock goes.
@@ -1387,7 +1469,7 @@ class Turn {
                 : suitesToRun(
                     _ticket!.name,
                     standings(),
-                    asked: asked,
+                    asked: most,
                     machine: machineSuitesOf(folder),
                   );
             if (now != null) {
@@ -1444,15 +1526,17 @@ class Turn {
 }
 
 /// Runs [run] with a place in the machine's line ([Turn]) — at its head
-/// when [first] — never more than [asked] suites for any of its
+/// when [first], at its end when [last] — never more than [asked] suites for any of its
 /// `flutter test`s.
 Future<T> standInLine<T>(
   String what,
   Future<T> Function(Turn turn) run, {
   int? asked,
   bool first = false,
+  bool last = false,
   Directory? line,
   Future<bool> Function()? room,
+  Future<int> Function() spare = spareSuites,
   bool Function(File ticket) ended = runHasEnded,
   void Function(String) say = print,
   Duration lookAgain = kLookAgain,
@@ -1468,6 +1552,8 @@ Future<T> standInLine<T>(
     lookAgain: lookAgain,
     askAgain: askAgain,
     first: first,
+    last: last,
+    spare: spare,
   );
   try {
     return await run(turn);
@@ -1593,6 +1679,25 @@ Future<bool> machineHasRoom({
   final measured = await ask(headroomAlone: true);
   return measured?.room ?? false;
 }
+
+/// What a run that stands last leaves of the machine's real memory, in MB,
+/// and what one suite of it is taken to hold. 📏Main PC 2027-01-01 21:29,
+/// nineteen testers at work: 8.3 GB between them, and a compiler 1 to 2 GB
+/// each run.
+const kLeftOfMemory = 6500, kMemoryOfASuite = 600;
+
+/// The suites [freeMb] of real memory holds beside what is left of it — as
+/// many as the line gives where it cannot be measured.
+int suitesInMemory(int? freeMb) => freeMb == null
+    ? kMachineSuites
+    : math.max(0, (freeMb - kLeftOfMemory) ~/ kMemoryOfASuite);
+
+/// The suites a run that stands last may begin now ([Standing.last]): none
+/// while a lane lands — every session waits for it — and no more than the
+/// memory holds. ⚠️The headroom `flutter_room` measures is of what Windows
+/// may promise, and that evening it said 37 GB with 4.8 of them real.
+Future<int> spareSuites() async =>
+    aLaneLands() ? 0 : suitesInMemory(freeMemoryMb());
 
 /// The line's record of itself, in its folder: one row each time a run
 /// starts to wait, takes its suites, puts them down or leaves — when, the
@@ -1796,7 +1901,11 @@ String _about(File ticket) {
     final work = about['work'] == null
         ? ''
         : ' · ~${((about['work'] as int) / 60).ceil()} machine-min';
-    final head = about['first'] == true ? ' · first in line' : '';
+    final head = about['first'] == true
+        ? ' · first in line'
+        : about['last'] == true
+        ? ' · last in line'
+        : '';
     return '${about['state']}$head$suites$files$work · pid ${about['pid']} · '
         'since ${about['asked']} · ${about['what']} · ${about['where']}';
   } on Object {

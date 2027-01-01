@@ -353,6 +353,13 @@ List<BashProcess> _bashTable() {
   }
 }
 
+/// Whether a lane lands in this repository now: its turn is held, by a
+/// script that runs.
+bool aLaneLands() {
+  final holder = _landHolder();
+  return holder != null && _bashTable().any((bash) => bash.pid == holder);
+}
+
 /// The number the landing lane's script wrote into its turn, if a land is
 /// under way in this repository.
 int? _landHolder() {

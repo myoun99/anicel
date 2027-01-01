@@ -1998,10 +1998,22 @@ measure_ahead() {
   else echo "lane: what goes next is green as it would land"; fi
 }
 
+# WHAT LANDED IS RUN WIDE BY ITSELF (관제 2027-01-01, for 유저's 「도구로
+# 대체되니까」): apart from this run, which ends as the line is empty, and
+# on what nobody else uses (master_check --when-free). One that runs already
+# goes on to what landed since, so each land may ask.
+# ↩️Somebody asked for it by hand, and an alarm said when nobody had.
+check_what_landed() {
+  local log="$MACHINE_FOLDER/wide_check.log"
+  nohup bash "$ROOT/tool/run.sh" master_check --when-free >>"$log" 2>&1 </dev/null &
+  disown 2>/dev/null
+  echo "lane: what landed is run wide by itself, on what nobody uses — $log"
+}
+
 # Lands the line till it is empty, one run on this machine at a time.
 land_the_firm() {
   local one; one="$(firm_folder).turn"
-  local name rc log batch
+  local name rc log batch was; was="$(git -C "$ROOT" rev-parse "$TRUNK")"
   mkdir -p "$MACHINE_FOLDER"
   log="$MACHINE_FOLDER/land_firm.log"
   while :; do
@@ -2030,8 +2042,9 @@ land_the_firm() {
     rm -rf "$one"
     trap - EXIT
     # Firm in the moment between the last look and the turn's end.
-    [ -n "$(firm_batch)" ] || return 0
+    [ -n "$(firm_batch)" ] || break
   done
+  [ "$(git -C "$ROOT" rev-parse "$TRUNK")" = "$was" ] || check_what_landed
 }
 
 # Takes the lane $1 out of the line where the land that wrote $2 answered

@@ -88,6 +88,7 @@ void main() {
       longest: null,
       takesWhatIsLeft: true,
       first: first,
+      last: false,
       analyzes: false,
     );
     final full = [

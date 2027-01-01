@@ -171,6 +171,18 @@ double? freeDiskGb(String folder) {
   }
 }
 
+/// The real memory free now, in MB — or null where it cannot be told, off
+/// Windows among them.
+int? freeMemoryMb() {
+  if (!Platform.isWindows) return null;
+  final now = calloc<_MemoryNow>()..ref.size = sizeOf<_MemoryNow>();
+  try {
+    return _memoryNow(now) == 0 ? null : now.ref.free ~/ (1 << 20);
+  } finally {
+    calloc.free(now);
+  }
+}
+
 /// One process of the machine, as [readProcessTable] found it: what it has
 /// committed in [bytes] (the figure the machine runs out of), when it began
 /// in [born], which only ever orders two rows of one table, the CPU it has
@@ -747,6 +759,20 @@ final class _MemoryCounters extends Struct {
   external int peakCommitted;
 }
 
+/// `MEMORYSTATUSEX`.
+final class _MemoryNow extends Struct {
+  @Uint32()
+  external int size;
+  @Uint32()
+  external int load;
+  @Uint64()
+  external int whole;
+  @Uint64()
+  external int free;
+  @Array(5)
+  external Array<Uint64> pagesAndAddresses;
+}
+
 typedef _WalkNative = Int32 Function(IntPtr, Pointer<_ProcessEntry>);
 typedef _WalkDart = int Function(int, Pointer<_ProcessEntry>);
 typedef _TimesNative =
@@ -804,6 +830,11 @@ final _memoryInfo = _kernel32
       Int32 Function(IntPtr, Pointer<_MemoryCounters>, Uint32),
       int Function(int, Pointer<_MemoryCounters>, int)
     >('K32GetProcessMemoryInfo');
+final _memoryNow = _kernel32
+    .lookupFunction<
+      Int32 Function(Pointer<_MemoryNow>),
+      int Function(Pointer<_MemoryNow>)
+    >('GlobalMemoryStatusEx');
 final _systemTimes = _kernel32
     .lookupFunction<
       Int32 Function(Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>),

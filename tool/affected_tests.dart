@@ -39,6 +39,7 @@
 //   bash tool/run.sh affected_tests --no-cache        # run the record's greens too
 //   bash tool/run.sh affected_tests --reds-to <file>  # write the reds there
 //   bash tool/run.sh affected_tests --first-in-line   # the wide check's own
+//   bash tool/run.sh affected_tests --when-free       # its own, unasked
 //   bash tool/run.sh affected_tests --twin <checkout>  # a second compiler there
 //   bash tool/run.sh affected_tests --bundle          # ten files a compile,
 //       as a run of more than ten files is anyway ([bundleFor])
@@ -63,11 +64,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'bash_executable.dart';
 import 'held_assets.dart';
 import 'import_graph.dart';
 import 'master_check.dart';
 import 'process_tree.dart';
+import 'say_on_board.dart';
 import 'stuck_stacks.dart';
 import 'test_queue.dart';
 import 'test_results.dart';
@@ -393,20 +394,27 @@ const kNearConfigImports = 0;
 /// A run that says `--first-in-line` stands at its head — the build's wide
 /// check, which `master_check` asks for (유저 10-22, tests-crowd-the-machine-
 /// Q18; `waitingInTurn` has why).
-({bool inTheLine, bool first, String? refusal}) lineFor(List<String> args) {
+///
+/// One that says `--when-free` stands at its end ([Standing.last]): the wide
+/// check a landing leaves behind it, which nobody waits for.
+({bool inTheLine, bool first, bool last, String? refusal}) lineFor(
+  List<String> args,
+) {
   final first = args.contains('--first-in-line');
+  final last = !first && args.contains('--when-free');
   if (!args.contains('--outside-the-line')) {
-    return (inTheLine: true, first: first, refusal: null);
+    return (inTheLine: true, first: first, last: last, refusal: null);
   }
   if (!args.contains('--files-from')) {
     return (
       inTheLine: true,
       first: first,
+      last: last,
       refusal: "--outside-the-line is a CI shard's, for a --files-from "
           'list',
     );
   }
-  return (inTheLine: false, first: first, refusal: null);
+  return (inTheLine: false, first: first, last: last, refusal: null);
 }
 
 /// How a run of [count] files asked with [args] compiles: bundled, each
@@ -539,6 +547,7 @@ Future<void> main(List<String> args) async {
       redsTo: redsTo,
       inTheLine: turn.inTheLine,
       firstInLine: turn.first,
+      lastInLine: turn.last,
       twin: twin,
       bundle: bundleFor(args, files.length),
     ));
@@ -1335,6 +1344,7 @@ Future<int> _runTests(
   String? redsTo,
   bool inTheLine = true,
   bool firstInLine = false,
+  bool lastInLine = false,
   String? twin,
   ({bool reversed})? bundle,
 }) async {
@@ -1691,6 +1701,7 @@ Future<int> _runTests(
       say: _report,
       asked: concurrency,
       first: firstInLine,
+      last: lastInLine,
     );
   } else {
     await outsideTheLine(
@@ -1862,35 +1873,14 @@ void _quarantine(List<String> flaky, ResultCache? cache) {
   } on FileSystemException catch (e) {
     _report('the quarantine was not kept: ${e.message}');
   }
-  final line = jsonEncode({
+  sayOnBoard({
     'id': kFlakyCard,
     'note': '⚠️**불안정 — 같은 입력으로 빨강 → 초록**(affected_tests, 기계 '
         '`${Platform.localHostname}`): '
         '${flaky.map((file) => '`$file`').join(' · ')}. 그 파일이 읽는 것'
         '(시험 · import · 도우미 · 읽는 파일 · Flutter · 엔진)이 바뀔 '
         '때까지 이 기계에서 격리 — 빨강이 판정을 안 막는다.',
-  });
-  final board = Platform.environment['ANICEL_BOARD'];
-  if (board == null || board.isEmpty) {
-    _report('no board named here — record it with board_say: $line');
-    return;
-  }
-  final lines = File('${Directory.systemTemp.path}/affected-flaky-$pid.jsonl')
-    ..writeAsStringSync('$line\n');
-  try {
-    final said = Process.runSync(bashExecutable, [
-      'tool/run.sh', 'board_say', board, lines.path, //
-    ]);
-    if (said.exitCode != 0) {
-      _report('the board did not take it — record it with board_say: $line');
-    }
-  } finally {
-    try {
-      lines.deleteSync();
-    } on FileSystemException {
-      // The temp folder's to clear.
-    }
-  }
+  }, _report);
 }
 
 /// The tests of [report] that took a minute ([slowTests]); none when it

@@ -178,4 +178,25 @@ void main() {
     expect(away({'lib/y.dart'}), 3);
     expect(away({'lib/z.dart'}), isNull);
   });
+
+  test('🆕a red the check found by itself is told to the tower, each file '
+      'under the landing that made it', () {
+    const head = '0123456789abcdef0123456789abcdef01234567';
+    const one = (sha: '1111111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', name: 'one');
+    final line = wideRedLine(head, {
+      'test/a_test.dart': one,
+      'test/b_test.dart': one,
+    }, false);
+    expect(line['id'], startsWith('$kWideRedCard-0123456'));
+    expect([line['to'], line['owner']], ['관제', '관제']);
+    expect(
+      line['note'],
+      allOf(
+        contains('**one (1111111'),
+        contains('`test/a_test.dart` · `test/b_test.dart`'),
+        contains('안드로이드'),
+      ),
+    );
+    expect('${wideRedLine(head, const {}, false)['note']}', isNot(contains('**')));
+  });
 }

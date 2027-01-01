@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/flutter_room.dart' show FlutterRun;
-import '../../tool/process_tree.dart' show freeDiskGb;
+import '../../tool/process_tree.dart' show freeDiskGb, freeMemoryMb;
 import '../../tool/test_queue.dart';
 import '../../tool/test_seconds.dart' show kUntimedFileMs;
 import '../helpers/project_scratch_folder.dart';
@@ -58,6 +58,7 @@ void main() {
     int waited = 0,
     bool old = false,
     bool first = false,
+    bool last = false,
     bool analyzes = false,
   }) => (
     name: askedAs(who, waited),
@@ -68,6 +69,7 @@ void main() {
     since: null,
     takesWhatIsLeft: !old,
     first: first,
+    last: last,
     analyzes: analyzes,
   );
   Standing runningAt(
@@ -77,6 +79,7 @@ void main() {
     int? work,
     int? longest,
     bool first = false,
+    bool last = false,
     bool analyzes = false,
   }) => (
     name: askedAs(who, 0),
@@ -87,6 +90,7 @@ void main() {
     since: null,
     takesWhatIsLeft: true,
     first: first,
+    last: last,
     analyzes: analyzes,
   );
   int? decide(
@@ -260,6 +264,7 @@ void main() {
         since: ago(10),
         takesWhatIsLeft: true,
         first: false,
+        last: false,
         analyzes: false,
       );
       expect(turnOrder([old, waiting('new', waited: 100)]), ['new', 'old']);
@@ -434,6 +439,33 @@ void main() {
         isNull,
         reason: 'the first of two takes it, though nine stand free',
       );
+    });
+
+    test('🆕the check nobody asked for takes what nobody wants: nothing '
+        'while another waits, and never the last places beside one', () {
+      // 관제 2027-01-01: asked at the head, it held six suites that evening
+      // while every session's tests stood behind it.
+      final check = waiting('check', work: 120000, waited: 90000, last: true);
+      expect(decide('check', [check]), kMachineSuites, reason: 'the night');
+      expect(
+        decide('check', [check, runningAt('a', 3)]),
+        kMachineSuites - 3 - kLeftForWhoComes,
+      );
+      expect(decide('check', [check, runningAt('a', 9)]), isNull);
+      expect(decide('check', [check, waiting('a', files: 1)]), isNull);
+      expect(decide('check', [check, waiting('a')], asked: 4), isNull);
+      expect(turnOrder([check, waiting('a', waited: 1)]), ['a', 'check']);
+    });
+
+    test('🚨and no run is halved for it, nor waits for more than it holds',
+        () {
+      final holds = runningAt('check', 6, work: 120000, last: true);
+      expect(decide('a', [waiting('a'), holds]), kMachineSuites - 6);
+      expect(
+        decide('a', [waiting('a'), waiting('check', last: true)]),
+        kMachineSuites,
+      );
+      expect(decide('a', [waiting('a'), waiting('b'), holds], machine: 18), 9);
     });
 
     test('on a machine of one suite two runs take turns at it', () {
@@ -1107,6 +1139,7 @@ void main() {
         since: null,
         takesWhatIsLeft: true,
         first: false,
+        last: false,
         analyzes: false,
       ));
       // A tool from before says nothing of how it takes: all or nothing.
@@ -1119,6 +1152,7 @@ void main() {
         since: t0,
         takesWhatIsLeft: false,
         first: false,
+        last: false,
         analyzes: false,
       ));
       expect(standingOf(line, 'c.ticket').suites, isNull);
@@ -1131,6 +1165,7 @@ void main() {
         since: null,
         takesWhatIsLeft: false,
         first: false,
+        last: false,
         analyzes: false,
       ));
       ticket(
@@ -1524,6 +1559,48 @@ void main() {
       );
       expect((await told(first: true)).first, isTrue);
       expect((await told(first: false)).first, isFalse);
+    });
+
+    test('🆕one that stands last waits for the machine to have some to spare, '
+        'and takes no more', () async {
+      final spares = [0, 0, 3];
+      await standInLine(
+        'the check nobody asked for',
+        (turn) async {
+          expect(standingOf(line, tickets().single).last, isTrue);
+          expect(await turn.take(files: 40, work: 44000), 3);
+        },
+        last: true,
+        line: line,
+        spare: () async => spares.removeAt(0),
+        room: () async => true,
+        askAgain: Duration.zero,
+      );
+      expect(spares, isEmpty);
+    });
+
+    test('🚨and a build that waits on it calls it to the head', () async {
+      File('${line.path}/$kHurryFile').writeAsStringSync('');
+      await standInLine(
+        'the check',
+        (turn) async {
+          await turn.take(files: 40, work: 44000);
+          final stands = standingOf(line, tickets().single);
+          expect((stands.first, stands.last), (true, false));
+        },
+        last: true,
+        line: line,
+        spare: () async => fail('asked of one that stands last alone'),
+        room: () async => true,
+      );
+      File('${line.path}/$kHurryFile').deleteSync();
+    });
+
+    test('the memory left is real, and the suites are what it holds', () {
+      expect(suitesInMemory(4800), 0);
+      expect(suitesInMemory(kLeftOfMemory + 3 * kMemoryOfASuite), 3);
+      expect(suitesInMemory(null), kMachineSuites, reason: 'off Windows');
+      expect(freeMemoryMb(), Platform.isWindows ? greaterThan(0) : isNull);
     });
 
     test('🚨a run that stands first reads ITSELF at the head: it takes what '
