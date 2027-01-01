@@ -18,11 +18,10 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/theme/strip_ground.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
 import 'package:anicel/src/ui/widgets/dock_edge_splitter.dart';
-import 'package:anicel/src/ui/widgets/face_ink_well.dart';
+import 'package:anicel/src/ui/widgets/face_well.dart';
 import 'package:anicel/src/ui/widgets/swatch_dot.dart';
 
 import '../helpers/app_icon_button_probe.dart';
-import '../helpers/drawn_shapes.dart';
 import '../helpers/lifting_buttons.dart';
 import '../helpers/panel_finders.dart';
 import '../helpers/settings_flyout.dart';
@@ -655,23 +654,17 @@ void main() {
 
       // Open, the button's face is filled the way a lit glyph button's is
       // (a-live-dock-frame-costs-a-whole-draw-Q12).
-      final face = find
-          .ancestor(of: swatch, matching: find.byType(FaceInkWell))
-          .first;
-      expect(
-        face,
-        isNot(paintsShape(color: StripGround.worn.pillShown)),
-        reason: 'shut',
-      );
+      Color? fill() => tester
+          .widget<FaceWell>(
+            find.ancestor(of: swatch, matching: find.byType(FaceWell)).first,
+          )
+          .fill;
+      expect(fill(), isNull, reason: 'shut');
 
       await tester.tap(swatch);
       await tester.pumpAndSettle();
 
-      expect(
-        face,
-        paintsShape(color: StripGround.worn.pillShown),
-        reason: 'open',
-      );
+      expect(fill(), StripGround.worn.pillShown, reason: 'open');
       expect(find.byType(ColorWheelPanel), findsOneWidget);
       // SIDEWAYS: beside the strip, not hanging off it downward the way the
       // strip popup did. The panel's own box: the wheel in it may be wider,

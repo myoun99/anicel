@@ -11,6 +11,10 @@ import 'package:anicel/src/services/brush_tip_library_service.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/tool_size_preset_panel.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/widgets/face_well.dart';
+import 'package:anicel/src/ui/widgets/group_tab.dart';
+import 'package:anicel/src/ui/widgets/pill_strip.dart';
+import 'package:anicel/src/ui/widgets/setting_source_button.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 
@@ -27,6 +31,11 @@ import '../../helpers/until_the_brushes_land.dart';
 /// each onion skin number, size preset and palette place leaves the dock
 /// drawn from its image. ↩️Each was an InkWell, whose highlight had a
 /// Material paint again: the dock's image taken again at every one.
+///
+/// And every well (`FaceWell`): a brush group's tab, a pill of a strip, a
+/// setting's source (card a-hover-in-a-capsule-or-a-dock-takes-the-regions-
+/// image-again-Q3, 유저 2026-11-26: 「채움까지 불빛 층에」). ↩️Until 2027-01-02
+/// each took the dock's image as the pointer came onto it and as it left.
 const _capture = ValueKey<String>('dock-panel-capture');
 const _size = Size(1600, 1000);
 const _away = Offset(800, 500);
@@ -153,20 +162,32 @@ void main() {
     _ => '',
   };
 
-  /// What is on screen of what [wanted] names by its key.
-  List<RenderBox> plates(
-    WidgetTester tester,
-    bool Function(String key) wanted,
-  ) => [
-    for (final element in find
-        .byWidgetPredicate((widget) => wanted(keyOf(widget)))
-        .evaluate())
+  /// What of [found] is on screen.
+  List<RenderBox> shownOf(Finder found) => [
+    for (final element in found.evaluate())
       if (element.renderObject case final RenderBox box
           when box.attached &&
               (Offset.zero & _size).contains(
                 box.localToGlobal(box.size.center(Offset.zero)),
               ))
         box,
+  ];
+
+  /// What is on screen of what [wanted] names by its key.
+  List<RenderBox> plates(
+    WidgetTester tester,
+    bool Function(String key) wanted,
+  ) => shownOf(find.byWidgetPredicate((widget) => wanted(keyOf(widget))));
+
+  /// The wells a dock shows within itself — not one scrolled out of it.
+  List<RenderBox> wellsShown() => [
+    for (final well in shownOf(find.byType(FaceWell)))
+      if (regionOf(well) case final region
+          when region.debugLabel.startsWith('dock:') &&
+              (region.localToGlobal(Offset.zero) & region.size).contains(
+                well.localToGlobal(well.size.center(Offset.zero)),
+              ))
+        well,
   ];
 
   /// Each of [boxes] with the pointer on it leaves its dock drawn from its
@@ -298,6 +319,44 @@ void main() {
     );
     expect(unheld, isNotEmpty, reason: '⛔premise: one is not held');
     await lights(tester, mouse, unheld.first);
+
+    // The library's groups, down its left side.
+    final groups = wellsShown();
+    expect(
+      find.byType(GroupTab).evaluate().length,
+      allOf(greaterThan(2), groups.length),
+      reason: '⛔premise: the wells read are the groups\' tabs',
+    );
+    await passOver(tester, mouse, groups);
+    for (final group in groups) {
+      await lights(tester, mouse, group);
+    }
+  });
+
+  testWidgets('🎯a pointer going onto each well of the brush\'s settings — '
+      'a setting\'s source, a pill of a strip — leaves its dock drawn from '
+      'its image, takes none again, and is seen', (tester) async {
+    final mouse = await pumpPage(tester);
+    await tester.tap(railGroupButton('rail-L2'));
+    await tester.pumpAndSettle();
+    final tab = find.byKey(
+      const ValueKey<String>('panel-tab-brush-settings'),
+    );
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    await frames(tester, 60);
+    final wells = wellsShown();
+    expect(
+      find.byType(SettingSourceButton),
+      findsWidgets,
+      reason: '⛔premise: the settings\' sources',
+    );
+    expect(find.byType(Pill), findsWidgets, reason: '⛔premise: the strips');
+    expect(wells.length, greaterThan(4), reason: 'the wells are there');
+    await passOver(tester, mouse, wells);
+    for (final well in wells) {
+      await lights(tester, mouse, well);
+    }
   });
 
   testWidgets('an onion skin number lights where it stands', (tester) async {

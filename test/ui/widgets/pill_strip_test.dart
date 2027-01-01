@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:anicel/src/ui/widgets/face_ink_well.dart';
+import 'package:anicel/src/ui/widgets/face_well.dart';
 import 'package:anicel/src/ui/widgets/own_width_row.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
@@ -394,12 +394,12 @@ void main() {
         )
         .style!
         .color;
-    // The wash is the pill's share of the strip (Q12, [FaceInkWell.share]).
+    // The wash is the pill's share of the strip (Q12, [FaceWell.share]).
     Color? washOf(String key) => tester
-        .widget<FaceInkWell>(
+        .widget<FaceWell>(
           find.descendant(
             of: find.byKey(ValueKey<String>(key)),
-            matching: find.byType(FaceInkWell),
+            matching: find.byType(FaceWell),
           ),
         )
         .fill;

@@ -160,7 +160,7 @@ import 'panels/editor_panel_tabs.dart';
 import 'panels/workspace_layout_store.dart';
 import 'panels/workspace_panels_menu.dart';
 import 'widgets/app_scrollbar.dart';
-import 'widgets/face_ink_well.dart';
+import 'widgets/face_well.dart';
 import 'widgets/lifting_button.dart';
 import 'widgets/live_sheet.dart';
 import 'widgets/panel_flyout.dart' show PanelFlyoutChoices;
@@ -4261,29 +4261,25 @@ class _RailGroupButton extends StatelessWidget {
           )
         // 🚨ON A TICK LAYER (card the-left-tool-strip-rebakes-on-every-hover,
         // 2026-11-22): what this button shows is a value a hand moves
-        // elsewhere — the colour pair, on every step of a pick — and its
-        // well repaints its `Material` for a hover it lays no ink for
-        // (`InkHighlight`, 🔬eleven frames of the strip drawn live for one
-        // pass of a pointer). Drawn live between the strip's strata, it
-        // moves and the strip keeps its image ([TickSceneLayer]).
+        // elsewhere — the colour pair, on every step of a pick. Drawn live
+        // between the strip's strata, it moves and the strip keeps its
+        // image ([TickSceneLayer]). ↩️Its well's hover was a second reason,
+        // until the sheet took that ([FaceWell], 2027-01-02).
         : TickLayer.heard(
             child: AppTooltip(
               message: tooltip,
-              child: Material(
+              child: ControlPressClaim(
                 key: ValueKey<String>('rail-group-$railId'),
-                color: Colors.transparent,
-                child: ControlPressClaim(
-                  onPressed: onPressed,
-                  child: FaceInkWell(
-                    edge: AppShapes.container(ToolsPanel.buttonExtent / 2),
-                    fill: open ? StripGround.worn.pillShown : null,
-                    onTap: silentPress(onPressed),
-                    // The same circle as every other button of the strip,
-                    // the pair in the middle of it.
-                    child: SizedBox.square(
-                      dimension: ToolsPanel.buttonExtent,
-                      child: lifted(Center(child: shown)),
-                    ),
+                onPressed: onPressed,
+                child: FaceWell(
+                  edge: AppShapes.container(ToolsPanel.buttonExtent / 2),
+                  fill: open ? StripGround.worn.pillShown : null,
+                  onTap: silentPress(onPressed),
+                  // The same circle as every other button of the strip, the
+                  // pair in the middle of it.
+                  child: SizedBox.square(
+                    dimension: ToolsPanel.buttonExtent,
+                    child: lifted(Center(child: shown)),
                   ),
                 ),
               ),

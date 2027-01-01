@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../input/control_press_claim.dart';
 import '../theme/app_theme.dart' show AppCursors, SuperellipseFace;
 import 'app_tooltip.dart';
-import 'icon_button_box.dart' show IconButtonLayer;
+import 'icon_button_box.dart' show IconButtonLayer, inked;
 import 'live_sheet.dart';
 
 /// What a light face's spec says of the one it replaces ([PressFace.respec]).
@@ -104,7 +104,8 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   ShapeDecoration? get stateLayer;
 
   /// [stateLayer] — for tests: a face whose layer has ink at rest is a
-  /// FILLED face, its inside laid on the sheet at rest too ([_sheetDraws]).
+  /// FILLED face, its inside laid on the sheet at rest too
+  /// ([paintStateLayer]).
   @visibleForTesting
   ShapeDecoration? get debugStateLayer => stateLayer;
 
@@ -121,10 +122,10 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   late final LaidLook<ShapeDecoration> _laidStateLayer =
       LaidLook<ShapeDecoration>(
         this,
-        _stateLayerOnTheSheet,
-        (canvas, layer) => _stateLayerPaint.paint(
+        () => inked(stateLayer),
+        (canvas, offset, layer) => _stateLayerPaint.paint(
           canvas,
-          Offset.zero & size,
+          offset & size,
           layer,
           pressTextDirection,
         ),
@@ -146,42 +147,23 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   /// — the sheet's law ([LiveSheet]), which a row's ground broke until its
   /// contents stood aside (`RowPlate`; `every_look_on_a_sheet_is_seen_test`
   /// holds the app to it).
-  bool _sheetDraws(ShapeDecoration? layer) =>
-      _laidStateLayer.onSheet && layer != null;
-
-  /// The state layer at [rect] in the face's own picture — nothing where
+  ///
+  /// A layer with no ink is no look ([inked]): a clear face at rest lays
+  /// nothing. A filled one lays its inside at rest too, and where it stands
+  /// is asked only in a frame that changed something under its sheet, one
+  /// transform a face.
+  ///
+  /// The state layer at [offset] in the face's own picture — nothing where
   /// the sheet under the face draws it.
   @protected
-  void paintStateLayer(Canvas canvas, Rect rect) {
-    final layer = stateLayer;
-    if (layer == null) {
-      return;
-    }
-    if (_sheetDraws(layer)) {
-      return;
-    }
-    _stateLayerPaint.paint(canvas, rect, layer, pressTextDirection);
-  }
-
-  /// What the sheet under the face draws of the state layer now — nothing
-  /// while it shows nothing.
-  ///
-  /// A layer with no ink is no look: a clear face at rest lays nothing. A
-  /// filled one lays its inside at rest too (Q3, [_sheetDraws]), and where
-  /// it stands is asked only in a frame that changed something under its
-  /// sheet, one transform a face ([LiveSheet]).
-  ShapeDecoration? _stateLayerOnTheSheet() {
-    final layer = stateLayer;
-    return _sheetDraws(layer) && layer?.color != null ? layer : null;
-  }
+  void paintStateLayer(Canvas canvas, Offset offset) =>
+      _laidStateLayer.paint(canvas, offset);
 
   /// The hover or the press changed: the state layer is laid again — on
   /// the sheet, or by the face painting itself.
   void _lookChanged() {
-    _laidStateLayer.changed();
-    final layer = stateLayer;
-    if (layer != null && !_sheetDraws(layer)) {
-      markNeedsPaint();
+    if (stateLayer != null) {
+      _laidStateLayer.turned();
     }
     pressLookChanged();
   }
@@ -357,7 +339,9 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
 
   @override
   void detach() {
-    _hovered = false;
+    // ⛔Not the hover: a face carried in the tree under a pointer that rests
+    // on it is told of no second arrival, and one the pointer is no longer
+    // on is told that it left.
     _pressed = false;
     _laidStateLayer.detached();
     super.detach();

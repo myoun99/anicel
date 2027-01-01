@@ -260,7 +260,7 @@ class _SizeCell extends StatelessWidget {
     // fills its shape under the dot, on the sheet the panel stands on — and
     // the dock keeps its image (card an-ink-well-repaints-its-material-for-
     // a-hover-it-lays-no-ink-for, 2026-11-25). The press is the plate's, as
-    // the claim's was. ↩️A [Material] and a `FaceInkWell`, whose well had
+    // the claim's was. ↩️A [Material] and an [InkWell] in a face, whose well had
     // the Material paint again for a hover it laid no ink for, and whose
     // face painted that hover in the dock's picture.
     return RailPlateButton(

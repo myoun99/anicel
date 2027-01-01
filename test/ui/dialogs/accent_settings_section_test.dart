@@ -14,7 +14,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/models/app_accents.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart'
     show AppColors, buildAppTheme;
-import 'package:anicel/src/ui/widgets/face_ink_well.dart';
+import 'package:anicel/src/ui/widgets/face_well.dart';
 
 void main() {
   testWidgets('a preset tap applies the accent and the palette marks it', (
@@ -40,7 +40,7 @@ void main() {
     // The swatch's face is its well's (a-live-dock-frame-costs-a-whole-
     // draw-Q12): its edge, and its colour inside.
     BorderSide edgeOf(Color color) =>
-        tester.widget<FaceInkWell>(presetOf(color)).edge!.side;
+        tester.widget<FaceWell>(presetOf(color)).edge!.side;
 
     const preset = Color(0xFF5B9BD5);
     expect(edgeOf(preset), isNot(edgeOf(before.accent)), reason: '⛔전제');
@@ -76,7 +76,7 @@ void main() {
       ),
     );
     final swatches = tester
-        .widgetList<FaceInkWell>(find.byType(FaceInkWell))
+        .widgetList<FaceWell>(find.byType(FaceWell))
         .toList();
     final fills = [for (final swatch in swatches) swatch.fill!];
     expect(fills, containsAll(const [Color(0xFFFFFFFF), Color(0xFF000000)]));

@@ -271,6 +271,10 @@ final class LiveLooks extends ChangeNotifier {
   @visibleForTesting
   int get debugLaid => _laid.length;
 
+  /// The boxes that laid them — for tests.
+  @visibleForTesting
+  Iterable<RenderBox> get debugBoxes => _laid.keys;
+
   /// Whether [box] stands in what the sheet lies under and over in the
   /// render tree too. A thing built there and drawn elsewhere — an
   /// overlay's — does not, and paints its own look; nor does one standing
@@ -316,7 +320,9 @@ final class LiveLooks extends ChangeNotifier {
 /// sheet with the keyboard's focus on it showed that focus in no picture
 /// (`live_sheet_test`, a face moved onto a sheet).
 ///
-/// What lays one: a light face's state layer (`PressFace`).
+/// What lays one: a light face's state layer (`PressFace`), a well's face
+/// and the face a strip of wells shares (`FaceWell`, `SharedFace`), a
+/// scrollbar's lit thumb.
 final class LaidLook<L extends Object> {
   LaidLook(this._box, this._look, this._paint);
 
@@ -325,8 +331,8 @@ final class LaidLook<L extends Object> {
   /// What the box's look is now — null where it shows none.
   final L? Function() _look;
 
-  /// Paints a look in the box's own coordinates.
-  final void Function(Canvas canvas, L look) _paint;
+  /// Paints a look of the box where the box stands at [offset].
+  final void Function(Canvas canvas, Offset offset, L look) _paint;
 
   LiveLooks? _looks;
   bool _onSheet = false;
@@ -364,8 +370,28 @@ final class LaidLook<L extends Object> {
     _onSheet = false;
   }
 
-  /// The box's look may be another now. Equal looks are one look: said
-  /// again, nothing is drawn again.
+  /// The box's look in the picture the box paints, standing at [offset]
+  /// there — nothing where the sheet draws it.
+  void paint(Canvas canvas, Offset offset) {
+    if (_onSheet) {
+      return;
+    }
+    if (_look() case final look?) {
+      _paint(canvas, offset, look);
+    }
+  }
+
+  /// The box's look is another now, by nothing the box paints again for:
+  /// the sheet draws it again — or the box does, where it stands on none.
+  void turned() {
+    changed();
+    if (!_onSheet) {
+      _box.markNeedsPaint();
+    }
+  }
+
+  /// The box's look may be another now, where the sheet draws it. Equal
+  /// looks are one look: said again, nothing is drawn again.
   void changed() {
     final shown = _onSheet ? _look() : null;
     if (shown == _laid) {
@@ -381,7 +407,7 @@ final class LaidLook<L extends Object> {
 
   void _draw(Canvas canvas) {
     if (_laid case final look?) {
-      _paint(canvas, look);
+      _paint(canvas, Offset.zero, look);
     }
   }
 

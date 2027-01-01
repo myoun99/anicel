@@ -733,7 +733,7 @@ class RenderIconButtonPressFace extends RenderShiftedBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    paintStateLayer(context.canvas, offset & size);
+    paintStateLayer(context.canvas, offset);
     super.paint(context, offset);
   }
 

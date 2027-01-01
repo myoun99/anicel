@@ -7,7 +7,7 @@ import '../color/color_hex.dart';
 import '../dialogs/app_confirm_dialog.dart' show Fold;
 import '../input/control_press_claim.dart';
 import '../text/app_strings.dart';
-import '../widgets/face_ink_well.dart';
+import '../widgets/face_well.dart';
 import '../widgets/swatch_dot.dart';
 import 'shiage_cels.dart';
 import 'shiage_view.dart';
@@ -147,7 +147,7 @@ class _ColourRow extends StatelessWidget {
     );
     return ControlPressClaim(
       onPressed: onPressed,
-      child: FaceInkWell(
+      child: FaceWell(
         edge: edge,
         fill: fill,
         onTap: silentPress(onPressed),

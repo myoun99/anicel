@@ -504,7 +504,7 @@ class RenderRailGlyphFace extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    paintStateLayer(context.canvas, offset & size);
+    paintStateLayer(context.canvas, offset);
     final ink = _spec.ink.foreground(_states);
     _paintedInk = ink;
     final painter = _glyphPainter(ink);
@@ -605,7 +605,7 @@ class RenderRailPlateFace extends RenderProxyBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    paintStateLayer(context.canvas, offset & size);
+    paintStateLayer(context.canvas, offset);
     super.paint(context, offset);
   }
 

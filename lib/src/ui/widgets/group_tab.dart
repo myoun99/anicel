@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'ellipsis_text.dart';
-import 'face_ink_well.dart';
+import 'face_well.dart';
 import 'instant_tap_region.dart';
 import 'name_line.dart';
 import 'superellipse_clip.dart';
@@ -89,49 +89,46 @@ class GroupTab extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final face = this.face;
     final (:edge, :fill) = chosenCellFace(colorScheme, selected: selected);
-    final body = Material(
-      color: Colors.transparent,
-      child: FaceInkWell(
-        key: ValueKey<String>(keyValue),
-        edge: edge,
-        fill: fill,
-        margin: const EdgeInsets.symmetric(vertical: 1),
-        // The switch rides the raw pointer (R10) — see the wrapper below.
-        // The InkWell keeps a no-op tap so its ripple and its semantics
-        // stay, the same shape the timeline cells use.
-        onTap: () {},
-        onDoubleTap: onDoubleTap,
-        child: SuperellipseClip(
-          // The tab's picture — its first brush — reaches into its corners.
-          shape: edge,
-          child: Padding(
-            padding: edge.dimensions,
-            child: showName
-                ? NameLine(
-                    lead: face,
-                    leadWidth: _faceWidth,
-                    inset: EdgeInsets.only(
-                      left: face != null ? 0 : 5,
-                      right: 3,
+    final body = FaceWell(
+      key: ValueKey<String>(keyValue),
+      edge: edge,
+      fill: fill,
+      margin: const EdgeInsets.symmetric(vertical: 1),
+      // The switch rides the raw pointer (R10) — see the wrapper below.
+      // The well keeps a no-op tap so its hover and its semantics stay,
+      // the same shape the timeline cells use.
+      onTap: () {},
+      onDoubleTap: onDoubleTap,
+      child: SuperellipseClip(
+        // The tab's picture — its first brush — reaches into its corners.
+        shape: edge,
+        child: Padding(
+          padding: edge.dimensions,
+          child: showName
+              ? NameLine(
+                  lead: face,
+                  leadWidth: _faceWidth,
+                  inset: EdgeInsets.only(
+                    left: face != null ? 0 : 5,
+                    right: 3,
+                  ),
+                  name: EllipsisText(
+                    label,
+                    maxLines: 1,
+                    // Group names run long — a pack keeps the file's name
+                    // — so the tail is what gives.
+                    style: TextStyle(
+                      fontSize: nameFontSize,
+                      color: selected
+                          ? colorScheme.onSurface
+                          : colorScheme.onSurfaceVariant,
                     ),
-                    name: EllipsisText(
-                      label,
-                      maxLines: 1,
-                      // Group names run long — a pack keeps the file's name
-                      // — so the tail is what gives.
-                      style: TextStyle(
-                        fontSize: nameFontSize,
-                        color: selected
-                            ? colorScheme.onSurface
-                            : colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    tail: trailing,
-                  )
-                // No fixed width: the selected tab's border is thicker, so a
-                // hard-sized box overflows it by a pixel.
-                : Row(children: [if (face != null) Expanded(child: face)]),
-          ),
+                  ),
+                  tail: trailing,
+                )
+              // No fixed width: the selected tab's border is thicker, so a
+              // hard-sized box overflows it by a pixel.
+              : Row(children: [if (face != null) Expanded(child: face)]),
         ),
       ),
     );

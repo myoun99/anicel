@@ -5,7 +5,7 @@ import '../../models/app_accents.dart';
 import '../theme/app_theme.dart' show AppColors, AppShapes;
 import '../text/app_strings.dart';
 import '../widgets/settings_rows.dart';
-import '../widgets/face_ink_well.dart';
+import '../widgets/face_well.dart';
 import '../input/control_press_claim.dart';
 
 /// A compact swatch palette (hue sweep + the historical teal first), then
@@ -57,7 +57,7 @@ class AccentSettingsRow extends StatelessWidget {
             for (final preset in _presetAccents)
               ControlPressClaim(
                 onPressed: () => pick(preset),
-                child: FaceInkWell(
+                child: FaceWell(
                   key: ValueKey<String>(
                     '$_keyPrefix-preset-'
                     '${preset.toARGB32().toRadixString(16)}',

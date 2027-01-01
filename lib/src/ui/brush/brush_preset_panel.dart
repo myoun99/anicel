@@ -25,7 +25,7 @@ import '../widgets/app_window.dart';
 import '../widgets/content_scrollbar.dart';
 import '../widgets/dock_edge_splitter.dart' show DockSplitterEdges;
 import '../widgets/group_tab.dart';
-import '../widgets/face_ink_well.dart';
+import '../widgets/face_well.dart';
 import '../widgets/instant_tap_region.dart';
 import '../widgets/name_line.dart';
 import '../widgets/overflow_scrollers.dart';
@@ -1484,7 +1484,7 @@ class _GroupIconPicker extends StatelessWidget {
       final (:edge, :fill) = chosenCellFace(colorScheme, selected: isSelected);
       return ControlPressClaim(
         onPressed: onTap,
-        child: FaceInkWell(
+        child: FaceWell(
           key: ValueKey<String>(keyValue),
           edge: edge,
           fill: fill,

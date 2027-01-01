@@ -6,7 +6,7 @@ import '../theme/text_on_ground.dart' show textOnColor;
 import 'app_tooltip.dart';
 import 'boolean_dot.dart';
 import 'ellipsis_text.dart';
-import 'face_ink_well.dart';
+import 'face_well.dart';
 
 /// The button at a settings row's END that says whether anything moves the
 /// setting and opens the window that sets what does — the curve button
@@ -109,20 +109,17 @@ class SettingSourceButton extends StatelessWidget {
     );
     return AppTooltip(
       message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        child: ControlPressClaim(
-          onPressed: () => onPressed(context),
-          child: FaceInkWell(
-            key: ValueKey<String>(keyValue),
-            edge: edge,
-            onTap: silentPress(() => onPressed(context)),
-            child: Padding(
-              padding: const EdgeInsets.all(_padding),
-              child: CustomPaint(
-                size: _glyphSize,
-                painter: glyph(active ? AppColors.accent : offInk),
-              ),
+      child: ControlPressClaim(
+        onPressed: () => onPressed(context),
+        child: FaceWell(
+          key: ValueKey<String>(keyValue),
+          edge: edge,
+          onTap: silentPress(() => onPressed(context)),
+          child: Padding(
+            padding: const EdgeInsets.all(_padding),
+            child: CustomPaint(
+              size: _glyphSize,
+              painter: glyph(active ? AppColors.accent : offInk),
             ),
           ),
         ),

@@ -755,13 +755,7 @@ class RenderAppScrollbarThumb extends RenderBox {
   /// The colour the thumb shows now.
   Color get shown => _look.shown;
 
-  void _show() {
-    if (_laid.onSheet) {
-      _laid.changed();
-    } else {
-      markNeedsPaint();
-    }
-  }
+  void _show() => _laid.turned();
 
   // The rest is in the picture; what lights it lies over it, in its shape.
   // All three colours are opaque, so the lit one laid over the rest shows
@@ -770,7 +764,8 @@ class RenderAppScrollbarThumb extends RenderBox {
       LaidLook<(Color, ShapeBorder)>(
         this,
         () => shown == rest ? null : (shown, _shape),
-        (canvas, lit) => _paint(canvas, Offset.zero & size, lit.$2, lit.$1),
+        (canvas, offset, lit) =>
+            _paint(canvas, offset & size, lit.$2, lit.$1),
       );
 
   void wearSheet(LiveLooks? looks) => _laid.wear(looks);
@@ -803,9 +798,7 @@ class RenderAppScrollbarThumb extends RenderBox {
   void paint(PaintingContext context, Offset offset) {
     final thumb = offset & size;
     _paint(context.canvas, thumb, _shape, rest);
-    if (!_laid.onSheet && shown != rest) {
-      _paint(context.canvas, thumb, _shape, shown);
-    }
+    _laid.paint(context.canvas, offset);
   }
 
   // A colour and a shape: nothing to load, nothing to paint again for.

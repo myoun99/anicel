@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/widgets/face_well.dart';
 import 'package:anicel/src/ui/widgets/live_sheet.dart';
 import 'package:anicel/src/ui/widgets/press_face.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
@@ -48,6 +49,9 @@ String? _opaque(RenderObject box) => switch (box) {
 };
 
 void main() {
+  /// How many looks the sheets under a well were read to hold.
+  var wells = 0;
+
   Future<TestGesture> pumpPage(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(_size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -64,18 +68,26 @@ void main() {
     return mouse;
   }
 
-  /// Every face on a sheet, and what opaque stands between it and that
-  /// sheet's host — none, by the law.
+  /// Every face on a sheet and every box that laid a look on one — a well
+  /// (`FaceWell`), a strip of them — and what opaque stands between it
+  /// and that sheet's host: none, by the law.
   Map<String, List<String>> hiddenFaces(WidgetTester tester) {
     final hidden = <String, List<String>>{};
+    final laid = <RenderBox>{};
     for (final element in find.byWidgetPredicate((_) => true).evaluate()) {
       final face = element.renderObject;
-      if (face is! RenderBox || face is! PressFace || !face.attached) {
-        continue;
+      if (face is RenderBox && face is PressFace && face.attached) {
+        if (face.debugLaysOnSheet) {
+          laid.add(face);
+        }
       }
-      if (!face.debugLaysOnSheet) {
-        continue;
+      if (element.widget is FaceWell || element.widget is SharedFace) {
+        final boxes = LiveSheet.underOf(element)?.debugBoxes ?? const [];
+        laid.addAll(boxes);
+        wells += boxes.length;
       }
+    }
+    for (final face in laid) {
       final between = <String>[];
       var above = face.parent;
       while (above != null &&
@@ -105,7 +117,9 @@ void main() {
     );
     await pressToolSettingsButton(tester);
     await tester.pumpAndSettle();
+    wells = 0;
     expect(hiddenFaces(tester), isEmpty, reason: 'the tool settings');
+    expect(wells, greaterThan(0), reason: '⛔전제: its wells are read');
     await tester.tap(find.byKey(const ValueKey<String>('panel-tab-brushes')));
     await tester.pumpAndSettle();
     expect(hiddenFaces(tester), isEmpty, reason: 'the brushes');

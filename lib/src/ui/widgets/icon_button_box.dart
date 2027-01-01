@@ -505,15 +505,16 @@ Color? inkWellOverlay({Color? focus, Color? hover}) =>
 ///
 /// 🗣️a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q3 (유저
 /// 2026-11-26, 「채움까지 불빛 층에」): a filled face's inside is laid on the
-/// sheet under it, its hover over it there (`PressFace._sheetDraws`) — a
+/// sheet under it, its hover over it there (`PressFace.paintStateLayer`) — a
 /// brush group's tab, the blend mode plate, a group icon's cell, a
 /// setting's source, the selected panel tab, the shown project's — so a
 /// pointer going onto or off one takes no image of its still region.
 /// ↩️Q1 (11-24, 「그대로」) kept that inside in the face's own picture and
 /// paid the image, once a hover. ⛔Not laid over the face, tinting its
-/// words, nor its edge stroked again: Q1's two others, and Q3's. A
-/// `FaceInkWell` (a pill strip's pill, `SharedFace`) paints its own: it is
-/// no `PressFace`.
+/// words, nor its edge stroked again: Q1's two others, and Q3's. ↩️Until
+/// 2027-01-02 a well (`FaceWell`) — the brush group's tab, the group icon's
+/// cell and the setting's source of that list among them — painted its own
+/// all the same, and took the image as it was come onto and as it was left.
 ShapeDecoration iconButtonLayerOf(
   ShapeBorder shape,
   Color? overlay, {
@@ -535,6 +536,16 @@ ShapeDecoration iconButtonLayerOf(
         ? overlay
         : Color.alphaBlend(overlay ?? const Color(0x00000000), fill),
   ),
+};
+
+/// [layer] where it shows anything — an inside, or an edge around none —
+/// and null where it does not: a clear shape with nothing over it.
+ShapeDecoration? inked(ShapeDecoration? layer) => switch (layer) {
+  ShapeDecoration(color: _?) ||
+  ShapeDecoration(
+    shape: OutlinedBorder(side: BorderSide(style: BorderStyle.solid)),
+  ) => layer,
+  _ => null,
 };
 
 /// THE GROUND A FACE STANDS ON — the one colour painted under it, which an

@@ -7,7 +7,7 @@ import '../../models/brush_tip_mask.dart';
 import '../text/app_strings.dart';
 import '../widgets/anchored_popup.dart';
 import '../widgets/ellipsis_text.dart';
-import '../widgets/face_ink_well.dart';
+import '../widgets/face_well.dart';
 import 'brush_tip_preview.dart';
 import '../input/control_press_claim.dart';
 import '../theme/app_theme.dart' show AppShapes, SuperellipseFace;
@@ -185,7 +185,7 @@ class _TipSwatch extends StatelessWidget {
       message: tooltip,
       child: ControlPressClaim(
         onPressed: onTap,
-        child: FaceInkWell(
+        child: FaceWell(
           key: ValueKey<String>(keyValue),
           edge: edge,
           fill: colorScheme.surfaceContainerHighest,
@@ -529,7 +529,7 @@ class _PickerCell extends StatelessWidget {
       message: tooltip,
       child: ControlPressClaim(
         onPressed: onTap,
-        child: FaceInkWell(
+        child: FaceWell(
           key: ValueKey<String>(keyValue),
           edge: edge,
           fill: fill,
@@ -574,7 +574,7 @@ class _TurnCell extends StatelessWidget {
       message: tooltip,
       child: InstantTapRegion(
         onTap: (_) => onTap(),
-        child: FaceInkWell(
+        child: FaceWell(
           key: ValueKey<String>('brush-tip-turn-at-$index'),
           edge: edge,
           fill: fill,

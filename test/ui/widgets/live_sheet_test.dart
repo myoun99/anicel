@@ -10,6 +10,7 @@ import 'package:anicel/src/ui/keyed_keep_alive_stack.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/live_sheet.dart';
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
@@ -70,10 +71,13 @@ class _RenderLamp extends RenderBox {
 
   late final LaidLook<Color> laid = LaidLook<Color>(this, () => _color, (
     canvas,
+    offset,
     color,
   ) {
-    drawnBySheet += 1;
-    canvas.drawRect(Offset.zero & size, Paint()..color = color);
+    if (laid.onSheet) {
+      drawnBySheet += 1;
+    }
+    canvas.drawRect(offset & size, Paint()..color = color);
   });
 
   Size _lampSize = Size.zero;
@@ -115,14 +119,8 @@ class _RenderLamp extends RenderBox {
   void performLayout() => size = constraints.constrain(_lampSize);
 
   @override
-  void paint(PaintingContext context, Offset offset) {
-    if (laid.onSheet) {
-      return;
-    }
-    if (_color case final color?) {
-      context.canvas.drawRect(offset & size, Paint()..color = color);
-    }
-  }
+  void paint(PaintingContext context, Offset offset) =>
+      laid.paint(context.canvas, offset);
 }
 
 void main() {
@@ -754,6 +752,37 @@ void main() {
         _red,
       );
     });
+  });
+
+  testWidgets('a plate that paints itself, with no shape to light, paints '
+      'nothing again for a pointer on it — and one with a shape does', (
+    tester,
+  ) async {
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(290, 190));
+    Future<bool> repaintsFor(RoundedSuperellipseBorder? shape) async {
+      await mouse.moveTo(const Offset(290, 190));
+      await pump(
+        tester,
+        Align(
+          alignment: Alignment.topLeft,
+          child: RailPlateButton(
+            tooltip: '',
+            shape: shape,
+            onPressed: () {},
+            child: const SizedBox(width: 60, height: 40),
+          ),
+        ),
+      );
+      final plate = tester.renderObject(find.byType(RailPlateButton));
+      expect(plate.debugNeedsPaint, isFalse);
+      await mouse.moveTo(const Offset(30, 20));
+      return plate.debugNeedsPaint;
+    }
+
+    expect(await repaintsFor(null), isFalse);
+    expect(await repaintsFor(AppShapes.container(4)), isTrue);
   });
 
   group('a face on the sheet', () {

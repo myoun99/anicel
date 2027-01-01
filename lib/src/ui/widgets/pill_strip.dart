@@ -7,7 +7,7 @@ import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
 import 'app_tooltip.dart';
 import 'ellipsis_text.dart';
-import 'face_ink_well.dart';
+import 'face_well.dart';
 import 'field_slider.dart' show FieldSlider;
 import 'own_width_row.dart';
 
@@ -206,7 +206,7 @@ class PillStrip extends StatelessWidget {
         : null;
     final edge = frame?.edge ?? _outlineOf(theme);
     // Each pill's hover and choice are its share of the strip's inside
-    // ([FaceInkWell.share]): nothing is clipped to the strip's corners.
+    // ([FaceWell.share]): nothing is clipped to the strip's corners.
     final strip = SharedFace(
       edge: edge,
       fill: frame?.color,
@@ -307,7 +307,7 @@ class Pill extends StatelessWidget {
     final hairline = _hairlineOf(theme);
     return ControlPressClaim(
       onPressed: onTap,
-      child: FaceInkWell.share(
+      child: FaceWell.share(
         fill: selected ? accent.withValues(alpha: 0.14) : null,
         onTap: silentPress(onTap),
         // 🚨A PILL'S WORD IS PAINTED IN ITS PILL ALONE (board
