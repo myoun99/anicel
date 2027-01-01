@@ -21,7 +21,8 @@ enum PixelVerbSubject {
   /// A live frame-range selection: every cel in its (frame × row) block.
   range,
 
-  /// No range, and layer rows are picked: each one's cel at the playhead.
+  /// No range, and layer rows are picked: each one's cel at the playhead —
+  /// or lines of the layer panel: what each holds.
   rows,
 
   /// Neither: the one cel where you are standing.

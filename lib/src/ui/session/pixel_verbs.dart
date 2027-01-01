@@ -12,6 +12,7 @@ import '../../models/brush_blend_mode.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/brush_stamp_image.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cel_layers_edited.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_piece.dart';
@@ -25,6 +26,7 @@ import '../../models/pixel_clipboard_verb.dart';
 import '../../models/pixel_verb_settings.dart';
 import '../../models/pixel_verb_subject.dart';
 import '../../native/engine_stamp_pictures.dart' show EngineStampPictures;
+import '../../models/timeline_row_address.dart' show CelNodeHeld;
 import '../../native/os_clipboard.dart';
 import '../../services/brush_frame_editing_coordinator.dart';
 import '../../services/bitmap_surface_geometry.dart'
@@ -109,6 +111,10 @@ typedef _ShownCut = ({
 /// the row as its cut shows it — what its frames are found through.
 typedef _ReachedRow = ({LayerId id, Layer shown});
 
+/// A line picked: a row, or what is [held] of one of its cels — a line the
+/// layer panel has under it.
+typedef _PickedLine = ({Layer row, CelNodeHeld? held});
+
 /// What a read off a cel reads ([PixelVerbs._cutAskedOf]): the cel, its
 /// surface, and the region it reads through at its softness.
 typedef _CutAsked = ({
@@ -191,6 +197,7 @@ class PixelVerbs {
     required ValueListenable<bool> brushInputActive,
     required List<BandRow> Function() bandRows,
     required List<LayerId> Function() pickedRows,
+    required List<CelNodeHeld> Function() pickedCelNodes,
     required List<LayerId> Function() rowsDrawn,
     required bool Function(CutId cut, LayerId row, FrameId cel)
     liveStrokeDraws,
@@ -204,6 +211,7 @@ class PixelVerbs {
        _brushInputActive = brushInputActive,
        _bandRows = bandRows,
        _pickedRows = pickedRows,
+       _pickedCelNodes = pickedCelNodes,
        _rowsDrawn = rowsDrawn,
        _liveStrokeDraws = liveStrokeDraws;
 
@@ -218,6 +226,10 @@ class PixelVerbs {
   /// The picked LAYER rows, as the layers a verb acts on
   /// ([RowSelection.selectedLayerIds]).
   final List<LayerId> Function() _pickedRows;
+
+  /// The lines of the layer panel picked besides them: cels, and layers and
+  /// folders inside one ([RowSelection.selectedCelNodes]).
+  final List<CelNodeHeld> Function() _pickedCelNodes;
 
   /// The rows that hold cels as the panel worked in draws them, top to
   /// bottom ([FrameClipboard.celRowsDrawn]) — what a clip's rows are laid
@@ -268,14 +280,15 @@ class PixelVerbs {
     }
     return _bandRows().isNotEmpty
         ? PixelVerbSubject.range
-        : _pickedLayers().isNotEmpty
+        : _pickedLines().isNotEmpty
         ? PixelVerbSubject.rows
         : PixelVerbSubject.standing;
   }
 
   /// The cels a pixel verb would touch: a live frame range's whole block,
-  /// the picked rows' at the playhead, or the one cel you are standing on —
-  /// each with a drawing in it.
+  /// the picked rows' at the playhead and what the picked lines of the layer
+  /// panel hold, or the one cel you are standing on — each with a drawing in
+  /// it.
   List<BrushFrameKey> pixelVerbCellKeys() => [
     for (final key in _cellsTheLadderNames())
       if (_holdsADrawing(key)) key,
@@ -347,13 +360,7 @@ class PixelVerbs {
   Set<BrushFrameKey> _celsTheCanvasShows(Cut cut, [int? frameIndex]) => {
     for (final layer in cut.layers)
       if (_reachableRow(cut, layer) case final row?)
-        if (_celAt(row, frameIndex) case final cel?)
-          for (final number in celLayersShown(cel.layers))
-            _project.brushFrameKeyForCut(
-              cut,
-              row.id,
-              PictureId.at(cel.id, number),
-            ),
+        ..._picturesAt(cut, row, frameIndex),
   };
 
   /// 🚨A PIXEL VERB NEEDS A DRAWING TO ACT ON. 유저 2026-08-27: 「색변환은
@@ -388,7 +395,8 @@ class PixelVerbs {
   /// 🗣️A range's, else the picked rows' at the playhead, else the one stood
   /// on — 유저 2027-01-01 (places-that-act-on-one-of-several-picked-Q1):
   /// 「서있거나 선택한 대상에 라고 확장하면될듯. 모두적용」. ↩️Picked rows were
-  /// no rung (유저 2026-08-26: 「조작은 무조건 서있는 레이어에」).
+  /// no rung (유저 2026-08-26: 「조작은 무조건 서있는 레이어에」). A line of
+  /// the layer panel picked is picked as a row is ([_pickedLines]).
   ///
   /// ⛔NO DEDUPE HERE. Whatever lands on the cels skips one it has done,
   /// keyed by `frameStore.canonicalKeyOf` — `CelPixelOverwriteCommand`, a
@@ -415,10 +423,13 @@ class PixelVerbs {
     final band = _bandRows();
     if (band.isEmpty) {
       final cut = _asAnEditSees(standing);
-      final picked = _pickedLayers();
+      final picked = _pickedLines();
       return [
-        for (final row in picked.isEmpty ? [?_standingLayer()] : picked)
-          ..._rowCels(cut, row, intoFolders: intoFolders),
+        for (final (:row, :held) in picked.isEmpty ? _lineStoodOn() : picked)
+          ...switch (held) {
+            null => _rowCels(cut, row, intoFolders: intoFolders),
+            final held => _picturesIn(cut, row, held),
+          },
       ];
     }
     return [
@@ -448,7 +459,8 @@ class PixelVerbs {
   /// for what holds or lays several in their order ([PixelClip]): a band's
   /// rows, each its cels in the band; else the picked rows, or the one stood
   /// on and, for a clip [rows] deep, the rows drawn below it, each its cels
-  /// from the playhead on.
+  /// from the playhead on. A picked line of the layer panel is a row of one
+  /// cel: the pictures it holds.
   ///
   /// A row no verb may reach keeps its seat and has no cels, as in the frame
   /// clipboard (`FrameClipboard._seatsOf`).
@@ -466,8 +478,11 @@ class PixelVerbs {
     }
     final cut = _asAnEditSees(standing);
     return [
-      for (final row in _rowsPressed(rows))
-        (cels) => _celsFromThePlayhead(cut, row, cels),
+      for (final (:row, :held) in _linesPressed(rows))
+        switch (held) {
+          null => (cels) => _celsFromThePlayhead(cut, row, cels),
+          final held => (_) => [_picturesIn(cut, row, held)],
+        },
     ];
   }
 
@@ -488,13 +503,13 @@ class PixelVerbs {
     return lines;
   }
 
-  /// The rows a press with no band over it names: the picked ones as they
-  /// are drawn, or [count] of them from the one stood on down.
-  List<Layer> _rowsPressed(int count) {
+  /// The lines a press with no band over it names: the picked ones as they
+  /// are drawn, or [count] rows from the one stood on down.
+  List<_PickedLine> _linesPressed(int count) {
     final drawn = _rowsDrawn();
-    final picked = _pickedLayers();
+    final picked = _pickedLines();
     if (picked.isNotEmpty) {
-      int seat(Layer row) => switch (drawn.indexOf(row.id)) {
+      int seat(_PickedLine line) => switch (drawn.indexOf(line.row.id)) {
         -1 => drawn.length,
         final at => at,
       };
@@ -504,10 +519,10 @@ class PixelVerbs {
     final stood = _standingLayer();
     final at = stood == null ? -1 : drawn.indexOf(stood.id);
     return [
-      ?stood,
+      ..._lineStoodOn(),
       if (at != -1)
         for (final id in drawn.skip(at + 1).take(count - 1))
-          ?_project.layers.byId(id),
+          if (_project.layers.byId(id) case final row?) (row: row, held: null),
     ];
   }
 
@@ -601,10 +616,44 @@ class PixelVerbs {
       for (final row in reached) ..._picturesAt(cut, row, i),
   ];
 
-  /// The picked rows of the open cut, in the order they were picked.
-  List<Layer> _pickedLayers() => [
-    for (final id in _pickedRows()) ?_project.layers.byId(id),
+  /// The picked lines of the open cut: the rows in the order they were
+  /// picked, and the layer panel's under each of theirs from the top — none
+  /// that goes along with another picked, as a layer does with its folder, a
+  /// folder with its cel, and the picture a row is stood on with its cel.
+  List<_PickedLine> _pickedLines() {
+    final held = <({LayerId row, FrameId cel}), List<CelNodePlace>>{};
+    for (final (:row, :cel, :at) in _pickedCelNodes()) {
+      (held[(row: row, cel: cel)] ??= []).add(at);
+    }
+    final whole = {
+      for (final MapEntry(:key, :value) in held.entries)
+        if (value.any((at) => at.isEmpty)) key.row,
+    };
+    return [
+      for (final id in _pickedRows())
+        if (!whole.contains(id))
+          if (_project.layers.byId(id) case final row?) (row: row, held: null),
+      for (final MapEntry(key: (:row, :cel), value: places) in held.entries)
+        if (_project.layers.byId(row) case final layer?)
+          for (final at in celPlacesTaken(places).reversed)
+            (row: layer, held: (row: row, cel: cel, at: at)),
+    ];
+  }
+
+  /// The row stood on, as the one line a press names where none is picked.
+  List<_PickedLine> _lineStoodOn() => [
+    if (_standingLayer() case final row?) (row: row, held: null),
   ];
+
+  /// The pictures of what is [held] of a cel of [layer], of those that show:
+  /// a cel's all, a folder's in it, a layer's own.
+  List<BrushFrameKey> _picturesIn(Cut cut, Layer layer, CelNodeHeld held) {
+    final row = _reachableRow(cut, layer);
+    final cel = row?.shown.frameById(held.cel);
+    return row == null || cel == null
+        ? const []
+        : _shownIn(cut, row, cel, at: held.at);
+  }
 
   /// The row you are standing on: the ACTIVE layer.
   ///
@@ -687,15 +736,25 @@ class PixelVerbs {
     int? frameIndex,
   ) => switch (_celAt(row, frameIndex)) {
     null => const [],
-    final cel => [
-      for (final number in celLayersShown(cel.layers))
+    final cel => _shownIn(cut, row, cel),
+  };
+
+  /// The pictures of [row]'s [cel] that show, of what stands at [at] in it —
+  /// the whole cel, at no place.
+  List<BrushFrameKey> _shownIn(
+    Cut cut,
+    _ReachedRow row,
+    Frame cel, {
+    CelNodePlace at = const [],
+  }) => [
+    for (final number in celLayersShown(cel.layers))
+      if (at.isEmpty || celPlaceIsIn(cel.layers.placeOf(number)!, at))
         _project.brushFrameKeyForCut(
           cut,
           row.id,
           PictureId.at(cel.id, number),
         ),
-    ],
-  };
+  ];
 
   /// [row]'s cel at [frameIndex] (the playhead when null).
   Frame? _celAt(_ReachedRow row, int? frameIndex) =>

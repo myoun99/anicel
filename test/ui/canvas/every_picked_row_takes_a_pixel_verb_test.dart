@@ -9,6 +9,7 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/cel_layers.dart';
+import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -369,6 +370,96 @@ void main() {
         mask: SelectionMaskOptions.none,
       );
 
+  // The lines of the layer panel are picked as its rows are (F-759), and the
+  // user's 「선택한 대상에 … 모두적용」 is said of them too.
+  group('the lines of the layer panel picked', () {
+    /// 1 · a folder of 2 and 3 · 4, whose eye is shut.
+    final layers = CelLayers(
+      nodes: [
+        CelLayer.first,
+        CelFolder(
+          name: 'in',
+          nodes: const [CelLayer(number: 2), CelLayer(number: 3)],
+        ),
+        CelLayer(number: 4, laying: laidPlain.withEye(isVisible: false)),
+      ],
+    );
+
+    Future<EditorSessionManager> pumpLayered(WidgetTester tester) =>
+        pump(tester, rows(layersOf: {a: layers, b: layers}));
+
+    CelNodeRowAddress line(LayerId row, [List<int> at = const []]) =>
+        CelNodeRowAddress((row: row, cel: cel(row, 0), at: at));
+
+    String picture(LayerId row, int number) =>
+        PictureId.at(cel(row, 0), number).spelling;
+
+    for (final (named, lines, worked) in [
+      (
+        'layers of two cels: each of them, not the one stood on',
+        [line(a, [1, 1]), line(b, [0])],
+        {picture(a, 3), picture(b, 1)},
+      ),
+      (
+        'a folder: what it holds',
+        [line(a, [1])],
+        {picture(a, 2), picture(a, 3)},
+      ),
+      (
+        'a cel: all it shows, and not the layer whose eye is shut',
+        [line(b)],
+        {picture(b, 1), picture(b, 2), picture(b, 3)},
+      ),
+      (
+        'a row with a line of another: both',
+        [const LayerRowAddress(a), line(b, [0])],
+        {picture(a, 1), picture(b, 1)},
+      ),
+      (
+        'a row with its own cel: the cel, all of it',
+        [const LayerRowAddress(a), line(a)],
+        {picture(a, 1), picture(a, 2), picture(a, 3)},
+      ),
+      (
+        'a folder with a layer in it: once each',
+        [line(a, [1]), line(a, [1, 0])],
+        {picture(a, 2), picture(a, 3)},
+      ),
+    ]) {
+      testWidgets('🎯$named — in one step', (tester) async {
+        final session = await pumpLayered(tester);
+        session.standingCelLayers.pick(a, cel(a, 0), 1);
+        final before = inkLefts(session);
+        session.rowSelection.value = lines;
+        expect(session.pixelVerbs.pixelVerbSubject, PixelVerbSubject.rows);
+        markAll(session);
+        final steps = session.historyManager.undoCount;
+
+        await press(
+          tester,
+          session,
+          () => session.pixelVerbs.nudgeStep(dx: 7, dy: 0),
+        );
+
+        expect(inkLefts(session), after(before, worked, by: 7));
+        expect(session.historyManager.undoCount, steps + 1);
+        session.historyManager.undo();
+        await tester.pump();
+        expect(inkLefts(session), before);
+      });
+    }
+
+    testWidgets('a layer whose eye is shut, picked alone, is nothing to '
+        'work', (tester) async {
+      final session = await pumpLayered(tester);
+      session.rowSelection.value = [
+        line(a, [2]),
+      ];
+      expect(session.pixelVerbs.pixelVerbSubject, PixelVerbSubject.nothing);
+      expect(session.pixelVerbs.canRunPixelVerb, isFalse);
+    });
+  });
+
   testWidgets('🚨a picture two picked rows share is worked once: slid by the '
       'step, not by two', (tester) async {
     final session = await pump(tester, rows(linked: [b, c]));
@@ -388,6 +479,91 @@ void main() {
   // 🗣️유저 2027-01-01 (-Q3 = a): every picture picked is copied, and they go
   // back one by one from where you stand.
   group('the pixel board', () {
+    Future<void> board(
+      WidgetTester tester,
+      EditorSessionManager session,
+      PixelClipboardVerb verb,
+    ) => press(
+      tester,
+      session,
+      () => session.pixelVerbs.pixelClipboardVerbStep(verb),
+    );
+
+    // Each line is a row of the clip, as the panel lists them: the pictures
+    // are told apart by where their ink stands.
+    testWidgets('🎯the layers of a cel picked in the layer panel go onto '
+        'those picked then, top to bottom, whatever order the hand picked '
+        'them in — one step', (tester) async {
+      final layers = CelLayers(
+        nodes: [
+          CelLayer.first,
+          CelFolder(
+            name: 'in',
+            nodes: const [CelLayer(number: 2), CelLayer(number: 3)],
+          ),
+        ],
+      );
+      final session = await pump(tester, rows(layersOf: {a: layers, b: layers}));
+      PictureId id(LayerId row, int number) =>
+          PictureId.at(cel(row, 0), number);
+      void ink(LayerId row, int number, int left) =>
+          session.renderCaches.brushFrameStore.storeBakedSurface(
+            session.brushFrameKeyForCut(
+              session.requireActiveCut,
+              row,
+              id(row, number),
+            ),
+            columnOn(session, left),
+          );
+      for (final (number, left) in [(1, 10), (2, 30), (3, 50)]) {
+        ink(a, number, left);
+        ink(b, number, 100);
+      }
+      final before = inkLefts(session);
+      void pickLines(LayerId row, List<List<int>> places) =>
+          session.rowSelection.value = [
+            for (final at in places)
+              CelNodeRowAddress((row: row, cel: cel(row, 0), at: at)),
+          ];
+
+      // The folder takes the layer in it along.
+      pickLines(a, [
+        [0],
+        [1, 1],
+        [1],
+      ]);
+      await board(tester, session, PixelClipboardVerb.copy);
+      expect(
+        [
+          for (final row in session.appClipboard.pixels.clip!.rows)
+            [for (final held in row) held.length],
+        ],
+        [
+          [2],
+          [1],
+        ],
+        reason: 'the folder over the layer under it',
+      );
+
+      pickLines(b, [
+        [0],
+        [1],
+      ]);
+      final steps = session.historyManager.undoCount;
+      await board(tester, session, PixelClipboardVerb.pasteAbove);
+
+      expect(inkLefts(session), {
+        ...before,
+        id(b, 1).spelling: 10,
+        id(b, 2).spelling: 30,
+        id(b, 3).spelling: 50,
+      });
+      expect(session.historyManager.undoCount, steps + 1);
+      session.historyManager.undo();
+      await tester.pump();
+      expect(inkLefts(session), before);
+    });
+
     /// [cel]'s ink made one column at [left], or none.
     void ink(EditorSessionManager session, LayerId row, int at, int? left) {
       final key = session.brushFrameKeyForCut(
@@ -406,16 +582,6 @@ void main() {
       for (final id in session.clipboard.celRowsDrawn(WorkingPanel.timeline))
         if (lefts.containsKey(id)) id,
     ];
-
-    Future<void> board(
-      WidgetTester tester,
-      EditorSessionManager session,
-      PixelClipboardVerb verb,
-    ) => press(
-      tester,
-      session,
-      () => session.pixelVerbs.pixelClipboardVerbStep(verb),
-    );
 
     /// Stood on the top row, the cels of the rows from [blankFrom] down
     /// blank.
