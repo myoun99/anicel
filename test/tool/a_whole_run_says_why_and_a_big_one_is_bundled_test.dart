@@ -9,7 +9,8 @@ import '../../tool/affected_tests.dart' show bundleFor;
 import '../../tool/process_tree.dart' show classFor, kLandsTurn;
 import '../../tool/test_results.dart';
 import '../../tool/whole_run.dart';
-import '../helpers/temp_dir.dart';
+import '../helpers/dart_sources.dart';
+import '../helpers/project_scratch_folder.dart';
 
 /// 🗣️유저 2027-01-01 「착지때문에 계속 병목발생하고있으니까 … 최대한 다
 /// 도구로 강제하고싶어」 (관제's law, card bundles-leave-by-the-clock): what
@@ -40,7 +41,7 @@ void main() {
 
     test('the reason is kept, a line a run', () {
       final folder = Directory.systemTemp.createTempSync('whole_fx');
-      addTearDown(() => deleteTempQuietly(folder));
+      deleteAfterSessionEnds(folder);
       final machine = {
         'LOCALAPPDATA': folder.path,
         'HOME': folder.path,
@@ -49,9 +50,7 @@ void main() {
       };
       keepWholeReason(null, machine);
       keepWholeReason('--all', machine);
-      final kept = folder
-          .listSync(recursive: true)
-          .whereType<File>()
+      final kept = filesUnder(folder.path)
           .where((file) => file.path.endsWith(kWholeRuns))
           .single
           .readAsLinesSync();
@@ -92,7 +91,7 @@ void main() {
   // it left is green in a bundle and red alone.
   test('🚨a green seen in a bundle answers a bundled run and no other', () {
     final folder = Directory.systemTemp.createTempSync('company_fx');
-    addTearDown(() => deleteTempQuietly(folder));
+    deleteAfterSessionEnds(folder);
     const file = 'test/tool/a_whole_run_says_why_and_a_big_one_is_bundled_'
         'test.dart';
     final cache = ResultCache.open(

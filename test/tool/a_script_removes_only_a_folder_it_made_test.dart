@@ -1,6 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/dart_sources.dart';
 
 /// 🚨A SCRIPT REMOVES WHOLE ONLY A FOLDER IT MADE (관제 2027-01-01, card
 /// a-hook-test-began-removing-the-users-appdata): a test set `LOCALAPPDATA`
@@ -102,10 +102,8 @@ void main() {
   test('what each removes besides is named, and nothing else is', () {
     final scripts = [
       for (final folder in ['tool', '.githooks'])
-        for (final entity in Directory(folder).listSync(recursive: true))
-          if (entity is File &&
-              (entity.path.endsWith('.sh') || folder == '.githooks'))
-            entity,
+        for (final file in filesUnder(folder))
+          if (file.path.endsWith('.sh') || folder == '.githooks') file,
     ];
     expect(scripts.length, greaterThan(40), reason: '⛔premise');
     expect({
