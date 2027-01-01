@@ -1,3 +1,4 @@
+import '../../models/attached_layer_resolve.dart' show attachedBaseOf;
 import '../../models/brush_frame_key.dart';
 import '../../models/cel_pictures.dart';
 import '../../models/cut_id.dart';
@@ -12,7 +13,9 @@ import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../../models/row_settings.dart';
 import '../../models/track_id.dart';
-import '../commands/convert_to_linked_cut_plan.dart' show LayerMergeResolution;
+import '../commands/convert_to_linked_cut_plan.dart'
+    show LayerMergeResolution, mirrorsHeldBy, mirrorsHungOn, mirrorsReplaced;
+import '../commands/one_key_a_name.dart' show LinkedRow;
 import '../project_lookup.dart' show requireCutPosition;
 import 'links_without_cuts.dart' show CelRekey;
 
@@ -49,6 +52,9 @@ final class RowsBeingLinked {
   /// The link table with every link made so far.
   LayerLinkRegistry get linked => _linking.links;
   late final _linking = LinksInTheMaking(project.linkRegistry);
+
+  /// The cels of each row joined so far that are the origin's now, by it.
+  final _reaimed = <LinkedRow, Map<FrameId, FrameId>>{};
 
   /// The rows joined so far, each with the origin row it joined.
   final _joined = <({LayerLinkMember row, LayerLinkMember origin})>[];
@@ -111,6 +117,32 @@ final class RowsBeingLinked {
         _familyOf(cutId, layerId).map(_rowOf),
       );
 
+  /// The cels of the synced attach row [into] that [origin]'s take the place
+  /// of, each with the one that does ([mirrorsReplaced]) — its base joined
+  /// before it.
+  Map<FrameId, FrameId> mirrorsReplacedBy(
+    LinkedRow origin, {
+    required LinkedRow into,
+  }) => mirrorsReplaced(
+    _mirrorsOf(into),
+    origins: _mirrorsOf(origin),
+    reaimed: _baseReaimed(into),
+  );
+
+  Map<FrameId, FrameId> _mirrorsOf(LinkedRow row) => mirrorsHeldBy([
+    of(row.cutId).byId(row.layerId)!,
+    ..._familyOf(row.cutId, row.layerId).map(_rowOf),
+  ]);
+
+  /// The cels of the base [row] rides that are the origin's now.
+  Map<FrameId, FrameId> _baseReaimed(LinkedRow row) {
+    final rows = of(row.cutId);
+    final base = attachedBaseOf(rows.byId(row.layerId)!, rows);
+    return base == null
+        ? const {}
+        : _reaimed[(cutId: row.cutId, layerId: base.id)] ?? const {};
+  }
+
   /// Has [row] and every row linked with it by now ([linked]) name the cels
   /// any of them does ([rowNamingItsFamilysCels]).
   void holdOneBank(LayerLinkMember row) {
@@ -160,8 +192,11 @@ final class RowsBeingLinked {
     _adopt(mergedBank, family);
 
     final joined = memberOf(sideOf(from), originRow.id);
+    final mirrors = _mirrorsOf((cutId: from, layerId: originRow.id));
     for (final joiner in _familyOf(into, targetRow.id)) {
+      final place = (cutId: joiner.cutId, layerId: joiner.layerId);
       _joined.add((row: joiner, origin: joined));
+      (_reaimed[place] ??= {}).addAll(resolution.retargetedFrameIds);
       _rewrite(
         joiner,
         (row) => directionRowSaying(
@@ -170,6 +205,12 @@ final class RowsBeingLinked {
             origin: originRow,
             bank: mergedBank,
             retargets: resolution.retargetedFrameIds,
+          ).copyWith(
+            baseFrameLinks: mirrorsHungOn(
+              row.baseFrameLinks,
+              origins: mirrors,
+              reaimed: _baseReaimed(place),
+            ),
           ),
           said,
         ),

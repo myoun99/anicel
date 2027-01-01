@@ -401,6 +401,30 @@ void main() {
         );
       }
 
+      test('the cels a link\'s rows have on their bases\' are told by the row '
+          'asked, where two of them have another on one', () {
+        Layer on(String id, Map<String, String> mirrors) => Layer(
+          id: LayerId(id),
+          name: id,
+          frames: const [],
+          timeline: const {},
+          baseFrameLinks: {
+            for (final MapEntry(:key, :value) in mirrors.entries)
+              FrameId(key): FrameId(value),
+          },
+        );
+        expect(
+          mirrorsHeldBy([
+            on('asked', {'a': 'own'}),
+            on('other', {'a': 'theirs', 'b': 'more'}),
+          ]),
+          {
+            const FrameId('a'): const FrameId('own'),
+            const FrameId('b'): const FrameId('more'),
+          },
+        );
+      });
+
       test('by the pictures of each, asked of the two rows', () {
         final asked = <(String, String, PictureId)>[];
         final plan = planOf(
@@ -410,9 +434,14 @@ void main() {
             [cel('unshown'), cel('apart'), cel('alike'), cel('own')],
             ['alike', 'apart', 'own'],
           ),
-          showOnePicture: (origin, target, picture) {
-            asked.add((origin.id.value, target.id.value, picture));
-            return picture.cel != const FrameId('apart');
+          showOnePicture: (origin, target) {
+            expect(origin.picture, target.picture);
+            asked.add((
+              origin.row.id.value,
+              target.row.id.value,
+              target.picture,
+            ));
+            return target.picture.cel != const FrameId('apart');
           },
         );
 
@@ -434,8 +463,8 @@ void main() {
         }) => planOf(
           showing('o', [cel('x', layers: there)], const []),
           showing('t', [cel('x', layers: here)], ['x']),
-          showOnePicture: (_, _, picture) =>
-              picture != PictureId.at(const FrameId('x'), apart ?? 0),
+          showOnePicture: (_, target) =>
+              target.picture != PictureId.at(const FrameId('x'), apart ?? 0),
         ).replacedFrames[const LayerId('t')];
 
         const x = [FrameId('x')];
@@ -449,7 +478,7 @@ void main() {
         final plan = planOf(
           showing('o', [cel('x'), frame('one', name: '1')], const []),
           showing('t', [frame('uno', name: '1'), cel('x')], ['x', 'uno']),
-          showOnePicture: (_, _, _) => false,
+          showOnePicture: (_, _) => false,
         );
 
         expect(plan.replacedFrames, {

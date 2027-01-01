@@ -368,25 +368,21 @@ class _LinkCommands {
     final project = _coordinator.repository.requireProject();
     final origin = requireCutPosition(project, originCutId);
     final target = requireCutPosition(project, targetCutId);
-    BrushFrameKey keyIn(CutPosition at, Layer row, PictureId picture) =>
-        BrushFrameKey(
-          projectId: project.id,
-          trackId: at.track.id,
-          cutId: at.cut.id,
-          layerId: row.id,
-          pictureId: picture,
-        );
+    BrushFrameKey keyIn(CutPosition at, RowsPicture one) => BrushFrameKey(
+      projectId: project.id,
+      trackId: at.track.id,
+      cutId: at.cut.id,
+      layerId: one.row.id,
+      pictureId: one.picture,
+    );
     final told = <(BrushFrameKey, BrushFrameKey), bool>{};
     final untold = <(BrushFrameKey, BrushFrameKey)>{};
     ConvertToLinkedCutPlan asToldSoFar() => planConvertToLinkedCut(
       project: project,
       originCut: origin.cut,
       targetCut: target.cut,
-      showOnePicture: (originRow, targetRow, picture) {
-        final two = (
-          keyIn(origin, originRow, picture),
-          keyIn(target, targetRow, picture),
-        );
+      showOnePicture: (here, there) {
+        final two = (keyIn(origin, here), keyIn(target, there));
         final one = told[two] ?? store.knownToShowOnePicture(two.$1, two.$2);
         if (one == null) {
           untold.add(two);

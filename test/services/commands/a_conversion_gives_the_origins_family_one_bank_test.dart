@@ -141,11 +141,14 @@ void main() {
     expect(bankOf(repository, sibling), ['f-o1']);
   });
 
-  test('a cel a sibling held that the origin\'s list did not is kept', () {
+  test('a cel a sibling held that the origin\'s list did not is kept, and is '
+      'the whole family\'s', () {
     final repository = family(extra: [kept]);
 
     convert(repository, HistoryManager());
 
-    expect(bankOf(repository, sibling), ['f-o1', 'f-t2', 'f-s9']);
+    for (final cut in [origin, sibling, target]) {
+      expect(bankOf(repository, cut), ['f-o1', 'f-s9', 'f-t2']);
+    }
   });
 }

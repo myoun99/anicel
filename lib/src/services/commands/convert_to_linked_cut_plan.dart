@@ -1,4 +1,5 @@
-import '../../models/attached_layer_resolve.dart' show attachedRowAsShown;
+import '../../models/attached_layer_resolve.dart'
+    show attachedBaseOf, attachedRowAsShown, isSyncedAttachedLayer;
 import '../../models/cel_pictures.dart'
     show picturesOf, rowNamingItsFamilysCels;
 import '../../models/cut.dart';
@@ -54,7 +55,8 @@ class ConvertToLinkedCutPlan {
 
   /// The target's drawings the origin's take the place of ("같은 이름의
   /// 그림 n장이 원본 컷의 그림으로 바뀝니다") — by target row, so the 안내문
-  /// can name each one (I-18 link-notice-Q1: 「겸용 변환 안내문을 목록으로」):
+  /// can name each one (I-18 link-notice-Q1: 「겸용 변환 안내문을 목록으로」),
+  /// or by the row linked with that one that alone holds it:
   /// those of a name both sides hold under DIFFERENT ids, and those the two
   /// hold as one cel and changed apart since ([_changedApart]).
   final Map<LayerId, List<FrameId>> replacedFrames;
@@ -123,10 +125,12 @@ class LayerMergeResolution {
   final Map<FrameId, FrameId> picturesHandedOver;
 }
 
-/// Whether the rows [origin] and [target], each of its own cut, show one
-/// picture under [picture] (`BrushFrameStore.knownToShowOnePicture`).
-typedef ShowOnePicture =
-    bool Function(Layer origin, Layer target, PictureId picture);
+/// A picture on a row of one of the two cuts.
+typedef RowsPicture = ({Layer row, PictureId picture});
+
+/// Whether the picture of the origin's cut and the target's are one
+/// (`BrushFrameStore.knownToShowOnePicture`).
+typedef ShowOnePicture = bool Function(RowsPicture origin, RowsPicture target);
 
 /// Computes the 겸용 변경 plan. Pure — safe to call for the dialog and
 /// again inside the command.
@@ -166,11 +170,17 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
   final matchedOriginIds = <LayerId>{};
 
   final pairs = <({LayerId originLayerId, LayerId targetLayerId})>[];
-  final replaced = <LayerId, List<FrameId>>{};
+  final replaced = <LayerId, Set<FrameId>>{};
   final replacedSettings = <LayerId, List<RowSetting>>{};
   final replacedEffects = <LayerId, List<LayerEffect>>{};
   final replacedKeys = <LayerId, NamesReplaced>{};
   var joining = 0;
+  final cels = _CelsOfThePairs(
+    project,
+    originCut: originCut,
+    targetCut: targetCut,
+    partners: partners,
+  );
   for (final origin in originDrawing) {
     final target = partners[origin.id];
     if (target == null) {
@@ -183,28 +193,9 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
       continue;
     }
     pairs.add((originLayerId: origin.id, targetLayerId: target.id));
-    final resolution = resolveLayerMerge(
-      origin: origin,
-      target: rowNamingItsFamilysCels(
-        target,
-        attachedMirrorGroupOf(
-              project,
-              cutId: targetCut.id,
-              attached: target,
-            )?.others ??
-            const [],
-      ),
-    );
-    final shown = attachedRowAsShown(target, targetCut.layers);
-    final replacedHere = [
-      for (final cel in target.frames)
-        if (resolution.retargetedFrameIds.containsKey(cel.id) ||
-            showOnePicture != null &&
-                _changedApart(cel, origin, shown, showOnePicture))
-          cel.id,
-    ];
-    if (replacedHere.isNotEmpty) {
-      replaced[target.id] = replacedHere;
+    for (final (:row, :cel)
+        in cels.replaced(origin, target, showOnePicture: showOnePicture)) {
+      replaced.putIfAbsent(row, () => {}).add(cel);
     }
     final effects = effectsReplacedByLinking(origin: origin, target: target);
     if (effects.isNotEmpty) {
@@ -230,7 +221,7 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
     if (keys.transform.isNotEmpty || keys.effects.isNotEmpty) {
       replacedKeys[target.id] = keys;
     }
-    joining += resolution.joiningFrameIds.length;
+    joining += cels.resolutionOf(origin, target).joiningFrameIds.length;
   }
 
   return ConvertToLinkedCutPlan(
@@ -246,12 +237,126 @@ ConvertToLinkedCutPlan planConvertToLinkedCut({
       for (final target in targetDrawing)
         if (!matchedTargetIds.contains(target.id)) target.id,
     ],
-    replacedFrames: replaced,
+    replacedFrames: {
+      for (final MapEntry(key: row, value: cels) in replaced.entries)
+        row: [...cels],
+    },
     replacedSettings: replacedSettings,
     replacedEffects: replacedEffects,
     replacedKeys: replacedKeys,
     joiningFrameCount: joining,
   );
+}
+
+/// How the cels of the rows that link come to be one bank's, a pair at a
+/// time — each row with the cels every row linked with it names
+/// ([rowNamingItsFamilysCels]).
+class _CelsOfThePairs {
+  _CelsOfThePairs(
+    this._project, {
+    required Cut originCut,
+    required Cut targetCut,
+    required Map<LayerId, Layer> partners,
+  }) : _originCut = originCut,
+       _targetCut = targetCut,
+       _originOf = {
+         for (final MapEntry(key: id, value: target) in partners.entries)
+           target.id: originCut.layers.byId(id)!,
+       };
+
+  final Project _project;
+  final Cut _originCut;
+  final Cut _targetCut;
+
+  /// Each target row's partner.
+  final Map<LayerId, Layer> _originOf;
+
+  final _resolved = <LayerId, LayerMergeResolution>{};
+
+  /// [row] and the rows linked with it.
+  List<Layer> _familyOf(Cut cut, Layer row) => [
+    row,
+    ...?attachedMirrorGroupOf(
+      _project,
+      cutId: cut.id,
+      attached: row,
+    )?.others,
+  ];
+
+  /// How [target]'s cels come into [origin]'s bank ([resolveLayerMerge]).
+  LayerMergeResolution resolutionOf(Layer origin, Layer target) =>
+      _resolved[target.id] ??= _resolve(origin, target);
+
+  LayerMergeResolution _resolve(Layer origin, Layer target) {
+    final origins = _familyOf(_originCut, origin);
+    final targets = _familyOf(_targetCut, target);
+    return resolveLayerMerge(
+      origin: rowNamingItsFamilysCels(origin, origins),
+      target: rowNamingItsFamilysCels(target, targets),
+      mirrors: mirrorsReplaced(
+        mirrorsHeldBy(targets),
+        origins: mirrorsHeldBy(origins),
+        reaimed: _reaimedUnder(target),
+      ),
+    );
+  }
+
+  /// The cels of the base [target] rides that are the origin's now.
+  Map<FrameId, FrameId> _reaimedUnder(Layer target) {
+    final base = attachedBaseOf(target, _targetCut.layers);
+    final partner = _originOf[base?.id];
+    return base == null || partner == null
+        ? const {}
+        : resolutionOf(partner, base).retargetedFrameIds;
+  }
+
+  /// The cels of [target] the cels of [origin] take the place of, each by
+  /// the row that holds it — [target], or one linked with it: those the
+  /// resolution says, and where [showOnePicture] is asked, each of the two
+  /// rows' that was changed apart ([_changedApart]).
+  ///
+  /// A synced attach row's goes by the cel it is on, which has the name: two
+  /// on cels of one name that show one picture are no replacing, and the
+  /// 안내문 is told of none.
+  Iterable<({LayerId row, FrameId cel})> replaced(
+    Layer origin,
+    Layer target, {
+    required ShowOnePicture? showOnePicture,
+  }) {
+    final takers = resolutionOf(origin, target).retargetedFrameIds;
+    final family = _familyOf(_targetCut, target);
+    final there = rowNamingItsFamilysCels(
+      origin,
+      _familyOf(_originCut, origin),
+    );
+    final here = attachedRowAsShown(
+      rowNamingItsFamilysCels(target, family),
+      _targetCut.layers,
+    );
+    bool isReplaced(Frame cel) {
+      final taker = takers[cel.id];
+      if (showOnePicture == null) {
+        return taker != null;
+      }
+      return taker == null
+          ? _changedApart(cel, there, here, showOnePicture)
+          : !isSyncedAttachedLayer(target) ||
+                _showAnother(
+                  (row: there, cel: there.frameById(taker)),
+                  (row: here, cel: cel),
+                  showOnePicture,
+                );
+    }
+
+    return [
+      for (final cel in here.frames)
+        if (isReplaced(cel))
+          (
+            row: family.firstWhere((row) => row.frameById(cel.id) != null).id,
+            cel: cel.id,
+          ),
+    ];
+  }
 }
 
 /// Whether [cel], which [target] shows, is a cel of [origin]'s too and shows
@@ -275,10 +380,77 @@ bool _changedApart(
       !target.timeline.values.any((block) => block.frameId == cel.id)) {
     return false;
   }
-  return cel.layers != there.layers ||
-      picturesOf(cel).any(
-        (picture) => !showOnePicture(origin, target, picture),
+  return _showAnother(
+    (row: origin, cel: there),
+    (row: target, cel: cel),
+    showOnePicture,
+  );
+}
+
+/// Whether the cel of the target shows something else than the origin's.
+bool _showAnother(
+  ({Layer row, Frame? cel}) origin,
+  ({Layer row, Frame cel}) target,
+  ShowOnePicture showOnePicture,
+) {
+  final (:row, :cel) = origin;
+  return cel == null ||
+      cel.layers != target.cel.layers ||
+      picturesOf(target.cel).any(
+        (picture) => !showOnePicture(
+          (row: row, picture: picture.of(cel.id)),
+          (row: target.row, picture: picture),
+        ),
       );
+}
+
+/// Which cel of their row each of the [rows] of one link has on which of
+/// their base's: the cell links of all of them, the first one's first — a
+/// row names those of the cels its own cut has shown.
+Map<FrameId, FrameId> mirrorsHeldBy(Iterable<Layer> rows) => {
+  for (final row in rows.toList().reversed) ...row.baseFrameLinks,
+};
+
+/// [mirrors] — a synced attach row's cels, by its base's — as they hang once
+/// its base is one with the origin's and the cels [reaimed] are that one's:
+/// each on the cel its base shows there, and where the [origins] have one on
+/// it, that one.
+///
+/// 🚨A mirror is the picture ON a base cel (F-278), so it is told by that
+/// cel as a drawing is by its name, and 원본 승리 answers for it too. ↩️Its
+/// own links were kept as they were: the base showed the cel of the origin
+/// that took its namesake's place, the row had nothing on that one, and what
+/// was drawn there was seen no more (2027-01-02, 1.0.1 too).
+Map<FrameId, FrameId> mirrorsHungOn(
+  Map<FrameId, FrameId> mirrors, {
+  required Map<FrameId, FrameId> origins,
+  required Map<FrameId, FrameId> reaimed,
+}) {
+  final hung = <FrameId, FrameId>{
+    for (final MapEntry(key: cel, value: mirror) in mirrors.entries)
+      if (!reaimed.containsKey(cel)) cel: origins[cel] ?? mirror,
+  };
+  for (final MapEntry(key: cel, value: taker) in reaimed.entries) {
+    if (mirrors[cel] case final mirror?) {
+      hung[taker] ??= origins[taker] ?? mirror;
+    }
+  }
+  return hung;
+}
+
+/// The cels of [mirrors] another takes the place of as they hang there
+/// ([mirrorsHungOn]), each with the one that does.
+Map<FrameId, FrameId> mirrorsReplaced(
+  Map<FrameId, FrameId> mirrors, {
+  required Map<FrameId, FrameId> origins,
+  required Map<FrameId, FrameId> reaimed,
+}) {
+  final hung = mirrorsHungOn(mirrors, origins: origins, reaimed: reaimed);
+  final kept = {...hung.values};
+  return {
+    for (final MapEntry(key: cel, value: mirror) in mirrors.entries)
+      if (!kept.contains(mirror)) mirror: hung[reaimed[cel] ?? cel]!,
+  };
 }
 
 /// Which target row each origin row links to, by origin id.
@@ -505,10 +677,13 @@ List<LayerEffect> effectsReplacedByLinking({
 /// - same id → one cel, the origin's as it stands ([_changedApart] says of
 ///   it what the 안내문 has to);
 /// - same name, different id → RETARGET (target's picture superseded);
-/// - target-only name → JOIN the bank.
+/// - target-only name → JOIN the bank;
+/// - one of [mirrors], a synced attach row's that the origin's has another on
+///   the base's cel for ([mirrorsReplaced]) → RETARGET to that one.
 LayerMergeResolution resolveLayerMerge({
   required Layer origin,
   required Layer target,
+  Map<FrameId, FrameId> mirrors = const {},
 }) {
   final originByName = <String?, FrameId>{
     for (final frame in origin.frames) frame.name: frame.id,
@@ -528,6 +703,11 @@ LayerMergeResolution resolveLayerMerge({
   for (final frame in target.frames) {
     if (originIds.contains(frame.id)) {
       continue; // Already the same physical cel.
+    }
+    final mirror = mirrors[frame.id];
+    if (mirror != null) {
+      retargeted[frame.id] = mirror;
+      continue;
     }
     final originId = originByName[frame.name];
     // UNNAMED frames never conflict (no identity to match on) — they

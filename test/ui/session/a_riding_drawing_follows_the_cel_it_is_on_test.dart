@@ -1,0 +1,312 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/attached_layer_resolve.dart'
+    show attachedRowAsShown;
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+
+import '../../helpers/a_session_of_painted_rows.dart';
+
+/// A drawing on a row riding another is the picture ON a cel of that one
+/// (F-278): where two cuts are made one and the cel takes its namesake's
+/// place in the other, the drawing on it goes with it.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  List<Cut> cutsOf(EditorSessionManager s) => s.activeTrack.cuts;
+
+  Cut cutOf(EditorSessionManager s, CutId id) =>
+      cutsOf(s).firstWhere((cut) => cut.id == id);
+
+  /// The row with one riding it, and the one riding.
+  (Layer, Layer) pairOf(Cut cut) {
+    final rider = cut.layers.firstWhere((row) => row.attachedToLayerId != null);
+    final base = cut.layers.firstWhere(
+      (row) => row.id == rider.attachedToLayerId,
+    );
+    return (base, rider);
+  }
+
+  /// The cels the two rows of [cut] show on its first frame.
+  (FrameId, FrameId) celsOf(Cut cut) {
+    final (base, rider) = pairOf(cut);
+    return (
+      base.timeline[0]!.frameId!,
+      attachedRowAsShown(rider, cut.layers).timeline[0]!.frameId!,
+    );
+  }
+
+  /// The reds they show.
+  (int, int) redsOf(EditorSessionManager s, CutId id) {
+    final cut = cutOf(s, id);
+    final (base, rider) = pairOf(cut);
+    final (cel, on) = celsOf(cut);
+    int redIn(LayerId row, FrameId cel) =>
+        redOf(s, s.brushFrameKeyForCut(cut, row, PictureId.first(cel)));
+    return (redIn(base.id, cel), redIn(rider.id, on));
+  }
+
+  void paintTheRider(EditorSessionManager s, CutId id, int red) {
+    s.selectCut(id);
+    paint(s, pairOf(cutOf(s, id)).$2.id, celsOf(cutOf(s, id)).$2, red);
+  }
+
+  /// Two cuts that are one, the second showing a cel named 2 the first holds
+  /// and does not show, with a drawing on it.
+  ({EditorSessionManager s, CutId first, CutId second}) twoCuts() {
+    late LayerId row;
+    final s = sessionOf((s) {
+      row = drawingRow(s, const [0]);
+      mirrorsOn(s, row, 1);
+    });
+    final first = s.requireActiveCut.id;
+    s.cutVerbs.createLinkedCutFromActiveCut();
+    final second = s.requireActiveCut.id;
+    s
+      ..selectLayer(pairOf(s.requireActiveCut).$1.id)
+      ..selectFrameIndex(0)
+      ..createDrawingAtCurrentFrame()
+      ..frameVerbs.renameSelectedFrame('2');
+    final (base, rider) = pairOf(s.requireActiveCut);
+    final (cel, on) = celsOf(s.requireActiveCut);
+    paint(s, base.id, cel, 70);
+    paint(s, rider.id, on, 90);
+    expect(redsOf(s, second), (70, 90), reason: '⛔전제');
+    expect(
+      pairOf(cutOf(s, first)).$2.baseFrameLinks.containsKey(cel),
+      isFalse,
+      reason: '⛔전제: the first cut has nothing on it',
+    );
+    return (s: s, first: first, second: second);
+  }
+
+  /// A duplicate of the cut [id], alone: a cut of its own.
+  CutId aloneFrom(EditorSessionManager s, CutId id) {
+    s
+      ..selectCut(id)
+      ..cutVerbs.duplicateActiveCut();
+    return s.requireActiveCut.id;
+  }
+
+  /// [into] made one with [origin], whose drawings stay.
+  void link(EditorSessionManager s, {required CutId origin, required CutId into}) {
+    s
+      ..selectCut(origin)
+      ..cutVerbs.convertActiveCutToLinked(into);
+  }
+
+  // ↩️The cel came to its namesake of the other cut, and the drawing on it
+  // stayed by the cel that was gone: the row showed an empty one there
+  // (2027-01-02, 1.0.1 too).
+  test('🎯a cut made one with another that has nothing on the cel of that '
+      'name: the drawing stays on it', () {
+    final (:s, :first, :second) = twoCuts();
+    final origin = aloneFrom(s, first);
+    final target = aloneFrom(s, second);
+    expect(redsOf(s, target), (70, 90), reason: '⛔전제');
+
+    link(s, origin: origin, into: target);
+
+    expect(redsOf(s, target), (70, 90));
+    expect(
+      celsOf(cutOf(s, target)).$1,
+      isIn([for (final cel in pairOf(cutOf(s, origin)).$1.frames) cel.id]),
+      reason: '⛔전제: one cel in the two',
+    );
+    s.undo();
+    expect(redsOf(s, target), (70, 90));
+    s.redo();
+    expect(redsOf(s, target), (70, 90));
+  });
+
+  test('🎯two cuts that are one duplicated together: each shows the drawing '
+      'it showed', () {
+    final (:s, first: _, :second) = twoCuts();
+    final had = [for (final cut in cutsOf(s)) cut.id];
+    s
+      ..updateStoryboardCutSelectionByFrame(
+        anchorGlobalFrame: 0,
+        headGlobalFrame:
+            cutsOf(s).fold(0, (at, cut) => at + cut.duration) - 1,
+      )
+      ..cutVerbs.duplicateActiveCut();
+
+    final made = [
+      for (final cut in cutsOf(s))
+        if (!had.contains(cut.id)) cut.id,
+    ];
+    expect(made, hasLength(2), reason: '⛔전제');
+    expect(redsOf(s, made.last), redsOf(s, second));
+  });
+
+  /// What the window says is replaced as [into] is made one with [origin].
+  Future<List<String>> said(
+    EditorSessionManager s, {
+    required CutId origin,
+    required CutId into,
+  }) async {
+    s.selectCut(origin);
+    return (await s.cutVerbs.convertToLinkedCutPreviewData(into))!
+        .replacedDrawings;
+  }
+
+  // The row asked is not the whole of its link: each names what its own cut
+  // has shown.
+  test('🎯the drawing on the cel is in the origin\'s linked cut alone: it '
+      'shows, and the window names the one it takes the place of', () async {
+    final (:s, :first, :second) = twoCuts();
+    final (_, on) = celsOf(cutOf(s, second));
+    final target = aloneFrom(s, second);
+    expect(pairOf(cutOf(s, first)).$2.frameById(on), isNull, reason: '⛔전제');
+    final same = await said(s, origin: first, into: target);
+    paintTheRider(s, target, 120);
+    expect(
+      await said(s, origin: first, into: target),
+      hasLength(same.length + 1),
+    );
+
+    link(s, origin: first, into: target);
+
+    expect(redsOf(s, second), (70, 90));
+    expect(redsOf(s, target), (70, 90));
+    for (final id in [second, target]) {
+      expect(celsOf(cutOf(s, id)).$2, on);
+      expect(pairOf(cutOf(s, id)).$2.frameById(on), isNotNull);
+    }
+  });
+
+  test('🎯…and it is the cel the other cut has one of by the same id: the '
+      'origin\'s shows in every cut', () {
+    final (:s, :first, :second) = twoCuts();
+    s
+      ..selectCut(second)
+      ..cutVerbs.createLinkedCutFromActiveCut();
+    final target = s.requireActiveCut.id;
+    s
+      ..selectLayer(pairOf(s.requireActiveCut).$1.id)
+      ..selectFrameIndex(0)
+      ..createDrawingAtCurrentFrame()
+      ..frameVerbs.linkSelectedFrame(celsOf(cutOf(s, second)).$1)
+      ..cutVerbs.unlinkCuts([target]);
+    paintTheRider(s, target, 120);
+    expect(
+      pairOf(cutOf(s, first)).$2.frameById(celsOf(cutOf(s, second)).$2),
+      isNull,
+      reason: '⛔전제: the row asked does not name it',
+    );
+    expect(
+      celsOf(cutOf(s, target)).$2,
+      celsOf(cutOf(s, second)).$2,
+      reason: '⛔전제: one cel in the two',
+    );
+    expect(redsOf(s, second), (70, 90), reason: '⛔전제');
+    expect(redsOf(s, target), (70, 120), reason: '⛔전제');
+
+    link(s, origin: first, into: target);
+
+    expect(redsOf(s, second), (70, 90));
+    expect(redsOf(s, target), (70, 90));
+    s.undo();
+    expect(redsOf(s, second), (70, 90));
+    expect(redsOf(s, target), (70, 120));
+  });
+
+  test('🎯the drawing on the cel is in the target\'s linked cut alone: it '
+      'becomes the origin\'s there, and the window names it', () async {
+    final (:s, :first, :second) = twoCuts();
+    final origin = aloneFrom(s, second);
+    final same = await said(s, origin: origin, into: first);
+    paintTheRider(s, second, 120);
+    expect(
+      await said(s, origin: origin, into: first),
+      hasLength(same.length + 1),
+    );
+    final gone = celsOf(cutOf(s, second)).$2;
+
+    link(s, origin: origin, into: first);
+
+    expect(redsOf(s, origin), (70, 90));
+    expect(redsOf(s, second), (70, 90));
+    for (final id in [origin, first, second]) {
+      expect([
+        for (final cel in pairOf(cutOf(s, id)).$2.frames) cel.id,
+      ], isNot(contains(gone)));
+    }
+  });
+
+  // ↩️One cel of the base showed two drawings on it, each in its cut, on a
+  // row that says it is one (2027-01-02, 1.0.1 too).
+  test('🎯two cuts parted and each given a row on the cel they both show, '
+      'made one again: the origin\'s drawing is on it in both', () async {
+    late LayerId row;
+    final s = sessionOf((s) => row = drawingRow(s, const [0]));
+    s
+      ..selectLayer(row)
+      ..selectFrameIndex(0)
+      ..frameVerbs.renameSelectedFrame('1');
+    final first = s.requireActiveCut.id;
+    s.cutClipboard
+      ..copy()
+      ..pasteLinked();
+    final second = s.requireActiveCut.id;
+    s.cutVerbs.unlinkCuts([second]);
+    var red = 60;
+    for (final id in [first, second]) {
+      s.selectCut(id);
+      mirrorsOn(
+        s,
+        cutOf(s, id).layers.firstWhere((row) => row.timeline.isNotEmpty).id,
+        1,
+      );
+      paintTheRider(s, id, red += 20);
+    }
+    expect(
+      celsOf(cutOf(s, first)).$1,
+      celsOf(cutOf(s, second)).$1,
+      reason: '⛔전제: one cel in the two',
+    );
+    expect(redsOf(s, first).$2, 80, reason: '⛔전제');
+    expect(redsOf(s, second).$2, 100, reason: '⛔전제');
+    expect(await said(s, origin: first, into: second), hasLength(1));
+
+    link(s, origin: first, into: second);
+
+    expect(redsOf(s, first).$2, 80);
+    expect(redsOf(s, second).$2, 80);
+    s.undo();
+    expect(redsOf(s, second).$2, 100);
+  });
+
+  // 원본 승리, and the window says so: ↩️the drawing was the origin's from
+  // there on and no line had told it, and what it had been stayed in the
+  // file on no cel (2027-01-02, 1.0.1 too).
+  test('🎯a cut made one with another that has a drawing on the cel of that '
+      'name: the origin\'s shows, and the window names the one it takes the '
+      'place of', () async {
+    final (:s, first: _, :second) = twoCuts();
+    final origin = aloneFrom(s, second);
+    final target = aloneFrom(s, second);
+    final same = await said(s, origin: origin, into: target);
+    paintTheRider(s, target, 120);
+    expect(redsOf(s, target), (70, 120), reason: '⛔전제');
+    expect(
+      await said(s, origin: origin, into: target),
+      hasLength(same.length + 1),
+    );
+    final gone = celsOf(cutOf(s, target)).$2;
+
+    link(s, origin: origin, into: target);
+
+    for (final id in [origin, target]) {
+      expect(redsOf(s, id), (70, 90));
+      expect([
+        for (final cel in pairOf(cutOf(s, id)).$2.frames) cel.id,
+      ], isNot(contains(gone)));
+    }
+    s.undo();
+    expect(redsOf(s, target), (70, 120));
+  });
+}

@@ -128,9 +128,15 @@ class ConvertToLinkedCutCommand implements Command {
     final rows = RowsBeingLinked(project);
     _pictured.clear();
 
-    // 1. Matched pairs: merge banks (origin wins) and link.
-    for (final pair in plan.layerPairs) {
-      _linkPair(pair, rows);
+    // 1. Matched pairs: merge banks (origin wins) and link — a base before
+    // the rows on it, whose drawings go by its cels ([mirrorsHungOn]).
+    final target = rows.of(targetCutId);
+    for (final riding in [false, true]) {
+      for (final pair in plan.layerPairs) {
+        if (isAttachedLayer(target.byId(pair.targetLayerId)!) == riding) {
+          _linkPair(pair, rows);
+        }
+      }
     }
     _unionOneSided(rows, plan);
     rows.setTheRowsAsTheOriginsAre();
@@ -222,12 +228,19 @@ class ConvertToLinkedCutCommand implements Command {
     ({LayerId originLayerId, LayerId targetLayerId}) pair,
     RowsBeingLinked rows,
   ) {
-    final origin = rows.of(originCutId).byId(pair.originLayerId)!;
+    final origin = rows.namingItsFamilysCels(originCutId, pair.originLayerId);
     final target = rows.namingItsFamilysCels(targetCutId, pair.targetLayerId);
     rows.linkPair(
       origin: (from: originCutId, origin: origin),
       target: (into: targetCutId, target: target),
-      resolution: resolveLayerMerge(origin: origin, target: target),
+      resolution: resolveLayerMerge(
+        origin: origin,
+        target: target,
+        mirrors: rows.mirrorsReplacedBy(
+          (cutId: originCutId, layerId: origin.id),
+          into: (cutId: targetCutId, layerId: target.id),
+        ),
+      ),
       plannedGroupId: newGroupIdBySource[origin.id],
     );
   }
