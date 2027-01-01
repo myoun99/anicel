@@ -242,13 +242,14 @@ impl GivenUp {
 pub(crate) fn batched_then<C: Chunked>(
     engine: &Engine,
     mut chunked: C,
-    mut batches: Batches,
+    batches: Batches,
     given_up: GivenUp,
     then: impl FnOnce(&Engine, Option<C::Ended>) + Send + 'static,
 ) {
     if given_up.is_so() {
         return then(engine, fail("a run was given up: nobody waits for it"));
     }
+    let mut batches = given_up.held(batches);
     let began = Instant::now();
     batch(engine, &mut chunked, &batches);
     let asked = chunked.told();
