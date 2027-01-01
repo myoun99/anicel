@@ -617,11 +617,15 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   @override
   void refuse(String why) => cursorNotices.show(why);
 
-  /// Whether the bucket is in hand, as the windows were last built with it:
+  /// Whether the bucket pours here, as the windows were last built with it:
   /// the one thing of the brush a window is built from (H40 ②).
   late bool _fills = _fillsNow;
 
-  bool get _fillsNow => widget.brushToolState.value.tool == CanvasTool.fill;
+  /// It reads the sheet, so ink over what is not read — a viewer's page —
+  /// takes none: its panel moves the page under it (`inkTakesTool`).
+  bool get _fillsNow =>
+      widget.brushToolState.value.tool == CanvasTool.fill &&
+      widget.reads != null;
 
   void _hearTool() {
     if (widget.brushToolState.value.tool != CanvasTool.eyedropper) {

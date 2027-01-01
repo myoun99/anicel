@@ -156,6 +156,29 @@ void main() {
     expect(slot.strokeBytes, 40 + 16, reason: '같은 그림을 찍은 둘은 한 번');
   });
 
+  test('every stroke of one step is counted, and a picture two of them '
+      'stamp once', () {
+    final slot = LastStrokeSlot();
+    addTearDown(slot.dispose);
+    final stamp = BrushStampImage(
+      id: 'piece',
+      width: 2,
+      height: 2,
+      rgba: Uint8List(16),
+    );
+    final step = Object();
+    for (final pixels in [40, 24]) {
+      slot.hold(
+        BrushStrokeCommitData(
+          sourceDabs: [dab(stamp: stamp)],
+          strokePixels: Uint8List(pixels),
+        ),
+        step: step,
+      );
+    }
+    expect(slot.strokeBytes, 40 + 24 + 16);
+  });
+
   // F-627 (2026-12-02): a set of pictures by their `==` folded two alike
   // into one — and told them apart by reading both.
   test('two pictures alike are two held, and telling them apart reads '
