@@ -202,8 +202,15 @@ Project projectWithItsSyncedContesLaid(
   required Project before,
   required Cut? Function(CutId cutId) settledCut,
 }) {
+  // ↩️The open timeline's alone: the undo of the one sync there was gave the
+  // rows of the other timeline their heads back and not its track, and the
+  // timeline put the track's on them as it opened (검증/서피스 2027-01-02).
   if (written.linkRegistry.syncs.isEmpty) {
-    return projectWithItsContesLaid(written, settledCut: settledCut);
+    return projectWithItsContesLaid(
+      written,
+      settledCut: settledCut,
+      before: before,
+    );
   }
   var told = written;
   var stood = before;

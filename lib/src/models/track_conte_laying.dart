@@ -29,15 +29,21 @@ import 'track_conte.dart';
 Project projectWithItsContesLaid(
   Project project, {
   required Cut? Function(CutId cutId) settledCut,
+  Project? before,
 }) => projectWithTheRowsGivenLinked(
   project,
-  laid: projectWithItsTracksLaid(project, settledCut: settledCut),
+  laid: projectWithItsTracksLaid(
+    project,
+    settledCut: settledCut,
+    before: before,
+  ),
 );
 
 /// [project] with the contes of its tracks laid: the open timeline's,
 /// always; of the others, the tracks that are not [before]'s — what a
 /// 동기컷 carried into one is its structure's as much as a verb's own
-/// (`projectWithItsSyncedContesLaid`). Without [before], none of those.
+/// (`projectWithItsSyncedContesLaid`), and what its undo takes out again.
+/// Without [before], none of those.
 Project projectWithItsTracksLaid(
   Project project, {
   required Cut? Function(CutId cutId) settledCut,

@@ -7,6 +7,8 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
@@ -259,6 +261,62 @@ void main() {
     expect(contesOf(s), linked);
   });
 
+  // 검증/서피스 2027-01-02, by hand: what the undo leaves is what each
+  // timeline lays as it opens — the track's own structure goes back too.
+  for (final synced in ['the first cut', 'its copy beside it']) {
+    test('🚨$synced linked into a timeline of other names and labels, and '
+        'undone: each timeline opens on the names it had', () {
+      final s = EditorSessionManager(initialProject: conteTrackProject());
+      addTearDown(s.dispose);
+      attachTo(s, first);
+      copy(s, first);
+      StoryboardToolbarPanelContext(s).pasteIndependentFrame();
+      standIn(s, first);
+      final rows = conteOf(s.requireActiveCut);
+      s.layerVerbs
+        ..renameLayer(rows.last.id, 'c')
+        ..renameLayer(rows.first.id, 'SB');
+      copy(s, cutsOf(s, 0)[synced == 'the first cut' ? 0 : 1].id);
+      s.timelineVerbs.addTimeline();
+      final there = cutsOf(s, 1).last.id;
+      standIn(s, there);
+      s.layerStack.giveTheCutAConte();
+      attachTo(s, there);
+      for (final row in conteOf(s.requireActiveCut)) {
+        s.layerMarks.setLayerMark(
+          row.id,
+          const LayerMark(process: LayerProcess.key),
+        );
+      }
+      List<String> headsOf() => [
+        for (final timeline in projectOf(s).timelines)
+          for (final track in timeline.tracks)
+            for (final cut in track.cuts)
+              for (final row in conteOf(cut))
+                '${cut.id} ${row.id} ${row.name} ${row.mark}',
+      ];
+      final before = headsOf();
+      expect(
+        [for (final cut in cutsOf(s, 0).take(2)) namesOf(cut)],
+        [
+          ['SB', 'c'],
+          ['SB', 'c'],
+        ],
+        reason: '⛔premise',
+      );
+
+      StoryboardToolbarPanelContext(s).pasteLinkedFrame();
+      expect(projectOf(s).linkRegistry.syncs, hasLength(1), reason: '⛔premise');
+      expect(headsOf(), isNot(before), reason: '⛔premise');
+      s.undo();
+      expect(headsOf(), before);
+      for (final timeline in projectOf(s).timelines) {
+        s.timelineVerbs.openTimeline(timeline.id);
+        expect(headsOf(), before, reason: '${timeline.number} opened');
+      }
+    });
+  }
+
   test('🚨a name given to a conte\'s row reaches a third timeline, whose cut is '
       'one with another cut of the second, and a fourth by another of the '
       'third', () {
@@ -383,6 +441,10 @@ void main() {
         expectOne(s, 'seed $seed, undone to ${s.historyManager.undoCount}');
       }
       expect(contesOf(s), started, reason: 'seed $seed: $told');
+      for (final timeline in projectOf(s).timelines) {
+        s.timelineVerbs.openTimeline(timeline.id);
+        expect(contesOf(s), started, reason: 'seed $seed, opened: $told');
+      }
     }
   });
 }
