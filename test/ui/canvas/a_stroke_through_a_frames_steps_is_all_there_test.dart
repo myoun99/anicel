@@ -45,6 +45,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/native/engine_chain_holds.dart';
 import 'package:anicel/src/native/engine_frame_tools.dart';
+import 'package:anicel/src/native/plan_plugins.dart' show LensStepInput;
 import 'package:anicel/src/services/brush_frame_display_cache_service.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
@@ -53,6 +54,7 @@ import 'package:anicel/src/services/playback/frame_demand.dart'
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/fx_plugin_stages.dart';
 import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart'
@@ -241,15 +243,18 @@ void main() {
           picture: picture,
           nodes: handed,
           viewport: CanvasViewport(),
-          live: (
-            activeSurfacePainter: live,
-            floatOverlay: null,
-            liftedRows: const {},
-          ),
+          live: live == null
+              ? null
+              : (
+                  activeSurfacePainter: live,
+                  floatOverlay: null,
+                  liftedRows: const {},
+                ),
         ),
       ),
     );
     store.laidSoFar = () => standing.laid;
+    standing.holds = run.pictures.heldNodes;
     standing.handAnew = (nodes) {
       handed = nodes;
       return standing.build();
@@ -839,6 +844,221 @@ void main() {
     });
   }
 
+  // 🔬검증/맥 2027-01-01 (card a-stroke-on-a-lens-frame-just-stepped-to-waits-
+  // for-its-picture): the first stroke on a frame stepped to was seen 394 ms
+  // after the pen, 71 in place: a frame made ahead keeps no step for a pen.
+  group('a frame come to rest on, its picture made ahead,', () {
+    /// What each lens blur run from here on is told changed since the last:
+    /// null, run whole.
+    List<Object?> lensRuns() {
+      final heard = <Object?>[];
+      LensStepInput.debugRunSince = heard.add;
+      addTearDown(() => LensStepInput.debugRunSince = null);
+      return heard;
+    }
+
+    /// A canvas that stands on a frame under a lens, nothing of the lens kept
+    /// for the pen: as on one a walk made.
+    Future<_Standing> come(
+      WidgetTester tester,
+      _Landings store,
+      List<CompositeNode<CanvasStackRow>> nodes,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final standing = await standOn(tester, store, nodes);
+      FxPluginStages.letGoOf(standing.overlay.preBlendBase!);
+      return standing;
+    }
+
+    Future<void> rests(WidgetTester tester, int milliseconds) async {
+      await tester.pump(Duration(milliseconds: milliseconds));
+      await _turnsFor(tester, const Duration(milliseconds: 40));
+      await theFrameIsShown(tester);
+    }
+
+    testWidgets('🎯has its lens run before the pen is down, and the first '
+        'stroke runs it round its dabs alone', (tester) async {
+      final runs = lensRuns();
+      final nodes = [
+        penOn([lens()]),
+      ];
+      final store = _Landings();
+      final standing = await come(tester, store, nodes);
+      final own = runs.length;
+      expect(own, greaterThan(0), reason: '⛔premise: run for its picture');
+      final shown = (await standing.onScreen()).rgba;
+
+      await rests(tester, 99);
+      expect(runs, hasLength(own), reason: 'not at rest yet');
+      await rests(tester, 2);
+      expect(runs.skip(own), [null], reason: 'whole, once');
+      expect(store.asked, 0, reason: 'no write');
+      expect(_apart((await standing.onScreen()).rgba, shown), isEmpty);
+
+      await standing.dab(4);
+      await tester.pump();
+      await theFrameIsShown(tester);
+      expect(runs.skip(own + 1), isNotEmpty, reason: '⛔premise: it ran');
+      expect(runs.skip(own + 1), everyElement(isNotNull));
+      expect(
+        _apart(standing.picture(), await wholeAt(tester, nodes, [4])),
+        isEmpty,
+      );
+    });
+
+    testWidgets('has its other folders run through their chains too, and '
+        'held for the pen', (tester) async {
+      final standing = await come(tester, _Landings(), [
+        CompositeGroup(
+          children: const [
+            CompositeLeaf(CanvasLayerImageRequest(frameKey: over, opacity: 1)),
+          ],
+          opacity: 1,
+          blendMode: LayerBlendMode.normal,
+          effects: [
+            fx(EffectKind.blur, const {'blurriness': 8}),
+          ],
+        ),
+        penOn([lens()]),
+      ]);
+      expect(standing.holds.heldBytes, greaterThan(0), reason: '⛔premise');
+      standing.holds.clear();
+      await rests(tester, 101);
+      expect(standing.holds.heldBytes, greaterThan(0));
+    });
+
+    testWidgets('and left before it rested, has nothing run; left after, '
+        'keeps nothing of what was', (tester) async {
+      final runs = lensRuns();
+      final nodes = [
+        penOn([lens()]),
+      ];
+      final standing = await come(tester, _Landings(), nodes);
+      final own = runs.length;
+      await standing.handAnew([penOn(const [])]);
+      await rests(tester, 200);
+      expect(runs, hasLength(own), reason: 'left at once');
+
+      await standing.handAnew(nodes);
+      await theFrameIsShown(tester);
+      FxPluginStages.letGoOf(standing.overlay.preBlendBase!);
+      final again = runs.length;
+      await rests(tester, 101);
+      expect(runs, hasLength(again + 1), reason: '⛔premise: run ahead');
+      await standing.handAnew([penOn(const [])]);
+      await rests(tester, 200);
+      await standing.handAnew(nodes);
+      await theFrameIsShown(tester);
+      expect(
+        runs,
+        hasLength(again + 2),
+        reason: 'its picture found none of it kept, and ran it',
+      );
+    });
+
+    testWidgets('and a stroke begun before it rested: runs its lens itself, '
+        'once', (tester) async {
+      final runs = lensRuns();
+      final nodes = [
+        penOn([lens()]),
+      ];
+      final standing = await come(tester, _Landings(), nodes);
+      final own = runs.length;
+      await standing.dab(4);
+      await rests(tester, 200);
+      expect(runs.skip(own), [null]);
+      expect(
+        _apart(standing.picture(), await wholeAt(tester, nodes, [4])),
+        isEmpty,
+      );
+    });
+
+    testWidgets('left while it is run, keeps nothing of it', (tester) async {
+      final ends = [Completer<void>()..complete(), Completer<void>()];
+      var runs = 0;
+      final nodes = [
+        penOn([
+          plugin(answersOnce: () {
+            runs += 1;
+            return ends[runs == 2 ? 1 : 0].future;
+          }),
+        ]),
+      ];
+      final standing = await come(tester, _Landings(), nodes);
+      expect(runs, 1, reason: '⛔premise');
+      await tester.pump(const Duration(milliseconds: 101));
+      await _turnsFor(tester, const Duration(milliseconds: 40));
+      expect(runs, 2, reason: '⛔premise: on its way');
+      await standing.handAnew([penOn(const [])]);
+      ends.last.complete();
+      await rests(tester, 200);
+      await standing.handAnew(nodes);
+      await theFrameIsShown(tester);
+      expect(runs, 3);
+    });
+
+    for (final rested in [false, true]) {
+      testWidgets('a run begun on it ${rested ? 'after' : 'before'} it rested '
+          '${rested ? 'lets go of what was run' : 'has nothing run'}',
+          (tester) async {
+        final runs = lensRuns();
+        final standing = await come(tester, _Landings(), [
+          penOn([lens()]),
+        ]);
+        final own = runs.length;
+        if (rested) {
+          await rests(tester, 101);
+          expect(runs, hasLength(own + 1), reason: '⛔premise: run ahead');
+        }
+        final before = runs.length;
+        await standing.plays();
+        await rests(tester, 200);
+        expect(runs, hasLength(before), reason: 'none under a run');
+        await standing.build();
+        await standing.dab(4);
+        await tester.pump();
+        await theFrameIsShown(tester);
+        expect(runs.skip(before).first, isNull, reason: 'nothing was kept');
+      });
+    }
+
+    for (final (who, pen) in [('the same', key), ('another', over)]) {
+      testWidgets('left for one of $who row whose picture is still to come, '
+          'has nothing run either, though it is shown till then',
+          (tester) async {
+        final comes = Completer<void>();
+        final runs = <String>[];
+        final standing = await come(tester, _Landings(), [
+          penOn([plugin(answersOnce: () async => runs.add('left'))]),
+        ]);
+        expect(runs, ['left'], reason: '⛔premise: for its picture');
+        await standing.handAnew([
+          CompositeLeaf(
+            CanvasActiveLayerRow(
+              opacity: 1,
+              frameKey: pen,
+              effects: [
+                plugin(
+                  by: 5,
+                  answersOnce: () {
+                    runs.add('come to');
+                    return comes.future;
+                  },
+                ),
+              ],
+            ),
+          ),
+        ]);
+        await tester.pump(const Duration(milliseconds: 200));
+        await _turnsFor(tester, const Duration(milliseconds: 40));
+        expect(runs, ['left', 'come to'], reason: 'for its picture alone');
+        comes.complete();
+        await theFrameIsShown(tester);
+      });
+    }
+  });
+
   // Card a-stroke-under-a-lens-blur-lags-the-pen, 2026-12-31.
   for (final (what, another, nodesOf) in [
     ('the picture shown', false, frames.values.first),
@@ -1013,7 +1233,7 @@ final class _Standing {
   final BrushFrameKey pen;
   final BitmapSurface Function() thePensCel;
   final List<BrushDab> dabs;
-  final Widget Function(BitmapSurfacePainter live) stand;
+  final Widget Function(BitmapSurfacePainter? live) stand;
 
   /// What the screen it stands on shows.
   late final Future<Shot> Function() onScreen;
@@ -1028,6 +1248,9 @@ final class _Standing {
   /// What the frame's own key answers with, if anything: what every other
   /// screen of the frame shows — a play, a shot, the frame come back to.
   late final Uint8List? Function() framesOwn;
+
+  /// What is held of its frames' chains for the pen.
+  late final EngineChainHolds holds;
 
   /// The canvas built with the frame's rows as they are now.
   late final Future<void> Function(List<CompositeNode<CanvasStackRow>> nodes)
@@ -1054,6 +1277,9 @@ final class _Standing {
 
   /// The canvas built, the pen's row as committed.
   Future<void> build() => tester.pumpWidget(stand(painter()));
+
+  /// The canvas built as a run draws it: no pen on it.
+  Future<void> plays() => tester.pumpWidget(stand(null));
 
   /// The stroke's next [count] dabs laid, no frame drawn.
   Future<void> dab(int count) async {
