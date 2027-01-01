@@ -252,8 +252,13 @@ void main() {
       AppTooltip(message: 'the same words', child: box(0)),
     );
     // Its edge stands in the room round the words, where Flutter's lays the
-    // theme's outside it: a pixel less on every side.
-    expect(ours, (theirs.$1, theirs.$2.deflate(1)));
+    // theme's outside it: a pixel less at either end — and as tall, both
+    // being the least a tooltip is.
+    final wide = theirs.$2;
+    expect(ours, (
+      theirs.$1,
+      Rect.fromLTRB(wide.left + 1, wide.top, wide.right - 1, wide.bottom),
+    ));
   });
 
   for (final language in AppLanguage.values) {
