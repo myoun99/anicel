@@ -390,6 +390,20 @@ void main() {
     );
   });
 
+  test('🎯a folder of a base\'s rows let go on it goes under it there too, '
+      'with the rows it holds', () {
+    const rows = ['A', 'Folder 1/B>A', 'Folder 1', 'C', 'D', 'Folder 2'];
+    const under = ['Folder 1/B>A', 'Folder 1', 'A', 'C', 'D', 'Folder 2'];
+    stand(here, rows);
+    stand(there, rows);
+
+    expectLeft(
+      () => letGoOn('Folder 1', 'A'),
+      inThisCut: under,
+      inTheOther: under,
+    );
+  });
+
   test('🎯a row moved takes along none there that stands apart from its base '
       'of its own', () {
     for (final cut in [here, there]) {

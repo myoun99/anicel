@@ -943,12 +943,15 @@ LayerAttachDrop? _attachPlan(
 /// reads off the stack). Nothing else about the attachment moves.
 ///
 /// Every carried row that rides the base turns — the selection carried
-/// with the held row included ([LayerAttachDrop.sideChanges], F-322).
+/// with the held row included ([LayerAttachDrop.sideChanges], F-322), and
+/// what a folder holds, whether it rides itself or not. ↩️The held row had
+/// to ride: of a folder that files the base's rows and rides nothing itself
+/// (the conte's structure gives a cut such) the rows went under the base
+/// and said over it (01-01, 1.0.1 too).
 List<({LayerId layerId, AttachedPlacement placement})> _sideChanges(
   _Lift lift,
   LayerId ownBase,
 ) {
-  if (lift.moving.attachedToLayerId != ownBase) return const [];
   final side = _slotSideOfBase(lift.rest, lift.restInsertAt, ownBase);
   if (side == null) return const [];
   return [
