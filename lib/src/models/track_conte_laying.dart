@@ -989,10 +989,12 @@ Cut _laidCut(_GroupOf group, _Structure structure) {
       .take(layers.indexOf(base))
       .where((layer) => !byId.containsKey(layer.id))
       .length;
+  final out = _foldersSteppingOut(group, mine, base);
   final laid = [
     ...others.take(under),
+    ...out.below,
     ...run,
-    ..._foldersSteppingOut(group, mine, base),
+    ...out.above,
     ...others.skip(under),
   ];
   final same =
@@ -1008,7 +1010,11 @@ Cut _laidCut(_GroupOf group, _Structure structure) {
 /// One the structure gave is the cut's own once it rides the conte by itself
 /// (F-139): no laying hangs a folder so. ↩️It was taken away as it was let go
 /// on the conte, and the undo had nothing to take off (2027-01-01).
-List<Layer> _foldersSteppingOut(
+///
+/// Such a one stands on the side of the conte it rides, and any other over
+/// the group. ↩️All stood over it: one let go under the conte said it was
+/// under, and stood over (2027-01-01).
+({List<Layer> below, List<Layer> above}) _foldersSteppingOut(
   _GroupOf group,
   Map<ConteKey, LayerId> mine,
   Layer base,
@@ -1021,14 +1027,25 @@ List<Layer> _foldersSteppingOut(
           (!isConteFill(member) || member.attachedToLayerId != null))
         member,
   ];
-  final outIds = {for (final member in out) member.id};
-  return [
-    for (final member in out)
-      if (outIds.contains(member.folderId) || member.folderId == base.folderId)
+  final byId = {for (final member in out) member.id: member};
+  bool ridesBelow(Layer member) => switch (byId[member.folderId]) {
+    final outer? => ridesBelow(outer),
+    null =>
+      member.attachedToLayerId == base.id &&
+          member.attachedPlacement == AttachedPlacement.below,
+  };
+  List<Layer> filed(bool Function(Layer member) here) => [
+    for (final member in out.where(here))
+      if (byId.containsKey(member.folderId) ||
+          member.folderId == base.folderId)
         member
       else
         member.copyWith(folderId: base.folderId),
   ];
+  return (
+    below: filed(ridesBelow),
+    above: filed((member) => !ridesBelow(member)),
+  );
 }
 
 /// [conteFillId], or — where another row of [cutId] has that id already —
@@ -1053,21 +1070,26 @@ typedef _Stand = ({Layer base, AttachedPlacement side, LayerId? folderId});
 /// [row] standing as [entry]'s row of a cut's conte, where [stand] puts it:
 /// its key, its head, its side of the conte and its folder — [row] itself
 /// when it stands so already.
+///
+/// A folder need not ride the conte to be of its group, and one that does
+/// takes its side as the rows do. ↩️It kept its own, and said it was over
+/// the conte once another cut had put it under (2027-01-01).
 Layer _worn(Layer row, ConteEntry entry, _Stand stand) {
   final (:base, :side, :folderId) = stand;
-  final rides = !entry.isFolder;
+  final ridesOn = entry.isFolder ? row.attachedToLayerId : base.id;
+  final placement = ridesOn == null ? row.attachedPlacement : side;
   final stands =
       row.conteKey == entry.key &&
       row.folderId == folderId &&
-      (!rides ||
-          (row.attachedToLayerId == base.id && row.attachedPlacement == side));
+      row.attachedToLayerId == ridesOn &&
+      row.attachedPlacement == placement;
   final placed = stands
       ? row
       : row.copyWith(
           conteKey: entry.key,
           folderId: folderId,
-          attachedToLayerId: rides ? base.id : row.attachedToLayerId,
-          attachedPlacement: rides ? side : row.attachedPlacement,
+          attachedToLayerId: ridesOn,
+          attachedPlacement: placement,
         );
   return entry.head.wornBy(placed);
 }
