@@ -9,12 +9,14 @@ import '../models/app_camera_look_settings.dart';
 import '../models/brush_frame_cache_invalidation.dart';
 import '../models/brush_frame_key.dart';
 import '../models/cel_layers.dart';
+import '../models/cel_number_letters.dart' show celNumberReadsNow;
 import '../models/cel_pictures.dart' show celLayersOf, cutWithLayersHung;
 import '../models/conte_group.dart' show contePanelsOf, storyboardLayerForCut;
 import '../models/cut.dart';
 import '../models/cut_id.dart';
 import '../models/frame_id.dart';
 import '../models/layer.dart';
+import '../models/layer_effect.dart' show EffectKind;
 import '../models/layer_id.dart';
 import '../models/project_background.dart';
 import '../models/storyboard_coverage.dart';
@@ -689,11 +691,13 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
 
   /// What every panel's picture of [pictured] is made of: the cut
   /// ([_signatureFor]) on the paper it is drawn on ([_paper]), landing as
-  /// the screen's look says ([_look]).
+  /// the screen's look says ([_look]), its numbers in the notation picked
+  /// now.
   Object _madeOf(Cut pictured) => (
     _signatureFor(pictured),
     _paper(),
     _look?.value.landing,
+    celNumberReadsNow(),
   );
 
   String _signatureFor(Cut cut) {
@@ -743,15 +747,29 @@ String _spelledSignature(
     // never bake into the thumbnail's composite.
     ..write('#cam')
     ..write(cut.camera.track.hashCode);
+  final numbered = cut.layers.any(
+    (row) => row.effects.any((fx) => fx.kind == EffectKind.celNumber),
+  );
   for (final layer in cut.layers) {
-    _spellRow(buffer, layer, bank: bankOf(cut, layer.id));
+    _spellRow(
+      buffer,
+      layer,
+      bank: bankOf(cut, layer.id),
+      numbered: numbered,
+    );
   }
   return buffer.toString();
 }
 
 /// What [layer] is of its cut's picture ([_spelledSignature]), written on
-/// [into] — whose its pictures are ([bank]).
-void _spellRow(StringBuffer into, Layer layer, {required Object bank}) {
+/// [into] — whose its pictures are ([bank]), and what its numbers say too,
+/// where the cut writes any ([numbered]).
+void _spellRow(
+  StringBuffer into,
+  Layer layer, {
+  required Object bank,
+  required bool numbered,
+}) {
   into
     ..write('|')
     ..write(layer.id.value)
@@ -793,8 +811,23 @@ void _spellRow(StringBuffer into, Layer layer, {required Object bank}) {
     // And what stands inside its cels, by the law of a cel's own picture
     // ([_laidDigest]).
     ..write(':')
-    ..write(_celsDigest(layer));
+    ..write(_celsDigest(layer))
+    ..write(':')
+    ..write(numbered ? _numbersDigest(layer) : 0);
 }
+
+/// What a cel number writes over [layer]'s cels (`celNumberWriting`): the
+/// row's name, each cel's and the mark round it, and which of its bank the
+/// rows linked with it show — asked only in a cut where one is written.
+/// ↩️None was told: a cel given another name left its cut's panels wearing
+/// the one it had (F-781).
+int _numbersDigest(Layer layer) => Object.hash(
+  layer.name,
+  Object.hashAll([
+    for (final cel in layer.frames) (cel.celNumber, cel.headMark),
+  ]),
+  Object.hashAllUnordered(layer.celsShownBeside),
+);
 
 /// What the cels of [layer] show of the layers inside them — 0 where each
 /// holds the one it was born with.
