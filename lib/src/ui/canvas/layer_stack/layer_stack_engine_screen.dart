@@ -143,6 +143,72 @@ final class EngineStackScreen {
     return laid;
   }
 
+  /// Lays what [parts] show on a target of [size] texels, its view's corner
+  /// on the first of them ([showStack]), onto the kept frame: its world
+  /// pixels are those texels — where they show otherwise than they did last,
+  /// alone. Of a screen of another engine's tools than this one's, nothing
+  /// ([isOnTheToolsOf]). Why it was not laid is what the next show of it
+  /// fails by.
+  ///
+  /// 🗣️F-215-Q1 (유저 2026-10-08): 「둘 다 카메라 해상도로」 — a conte's
+  /// picture is its camera's pixels laid on the page, and no one camera over
+  /// the canvas shows those ([StackedScreen.asAPrint]).
+  void layShown(
+    List<ScreenStackPart> parts,
+    (int, int) size, {
+    required double devicePixelRatio,
+  }) {
+    final stack = _Stacked(size, devicePixelRatio, (0, 0))..lay(parts);
+    final (columns, rows) = size;
+    final world = Rect.fromLTWH(0, 0, columns.toDouble(), rows.toDouble());
+    final whole = _edgesOf(world);
+    final held = _screen != null && world == _kept ? _shown : null;
+    var (:moved, lent: _, :drawn, held: _) = stack.toShow(held, null, whole);
+    if (moved != null) {
+      // No tile of a kept frame is moved.
+      drawn = [
+        [whole],
+      ];
+    }
+    _shown = stack.keptAs(whole);
+    final boxes = drawn.flattened.toList();
+    if (boxes.isEmpty) {
+      return;
+    }
+    final changed = boxes.reduce(_round);
+    final screen = _screenOver(world);
+    _lays.made(
+      changed == whole
+          ? null
+          : Rect.fromLTRB(
+              changed.$1.toDouble(),
+              changed.$2.toDouble(),
+              changed.$3.toDouble(),
+              changed.$4.toDouble(),
+            ),
+    );
+    unawaited(
+      screen.composeShown(stack._steps, changed).then<void>(
+        (_) {},
+        onError: (Object _, StackTrace _) {
+          // It keeps no canvas it failed on (`Screen::compose`).
+          _shown = null;
+        },
+      ),
+    );
+  }
+
+  /// What the kept frame holds of the parts laid on it last ([layShown]).
+  _ShownOn? _shown;
+
+  /// Whether this screen is of the tools [other] is: the one's frame can be
+  /// laid on the other ([layShown]).
+  bool isOnTheToolsOf(EngineStackScreen other) =>
+      identical(_composite, other._composite);
+
+  /// Another screen of this one's tools, nothing laid on it yet.
+  EngineStackScreen another() => EngineStackScreen(_composite, _letters);
+
   /// [frame]'s rows planned ([_planned]) and handed to [lay] with the kept
   /// frame — made again over the world the frame holds where it is not the
   /// one kept: what [lay] ends by. Its chains' puts are held in [holds], if
@@ -544,6 +610,7 @@ final class EngineStackScreen {
   void free() {
     _screen?.free();
     _screen = null;
+    _shown = null;
     _range.free();
   }
 }
@@ -615,11 +682,24 @@ final class StackedScreen extends ScreenStackPart {
     this.screen, {
     required this.viewport,
     required this.landing,
-  });
+  }) : quality = null;
+
+  /// [screen]'s frame — a raster's pixels ([EngineStackScreen.layShown]) —
+  /// where [viewport] puts it, to a part of a pixel, read as [quality] says:
+  /// as a page lays the print of it (`paintSheetImageIn`).
+  const StackedScreen.asAPrint(
+    this.screen, {
+    required this.viewport,
+    required FilterQuality this.quality,
+  }) : landing = PictureLanding.smooth;
 
   final EngineStackScreen screen;
   final CanvasViewport viewport;
   final PictureLanding landing;
+
+  /// How it is read where that is not the landing's to say
+  /// ([filterQualityLanded]).
+  final FilterQuality? quality;
 }
 
 /// [paint] over the whole target, moved by no view: the floor the canvas
@@ -836,8 +916,8 @@ final class _Stacked {
   void lay(List<ScreenStackPart> parts) {
     for (final part in parts) {
       switch (part) {
-        case StackedScreen(:final screen, :final viewport, :final landing):
-          _layScreen(screen, viewport, landing);
+        case final StackedScreen screen:
+          _layScreen(screen);
         case StackedFloor(:final paint):
           _layQuad(_whole, paint);
         case StackedQuad(
@@ -875,11 +955,8 @@ final class _Stacked {
     }
   }
 
-  void _layScreen(
-    EngineStackScreen screen,
-    CanvasViewport viewport,
-    PictureLanding landing,
-  ) {
+  void _layScreen(StackedScreen part) {
+    final StackedScreen(:screen, :viewport, :landing, :quality) = part;
     final shown =
         screen._screen ??
         (throw StateError('a screen is shown before a frame is laid on it'));
@@ -889,6 +966,7 @@ final class _Stacked {
       landing,
       corner,
       size,
+      quality: quality,
     );
     _scale ??= displayScaleOf(viewport.zoom, devicePixelRatio);
     _screens.add((of: screen, lay: screen._lays.last, through: through));
@@ -1328,8 +1406,9 @@ double _onTheGrid(double value) =>
     (value * _cameraSteps).roundToDouble() / _cameraSteps;
 
 /// The camera through [viewport] at [devicePixelRatio], landed as [landing]
-/// says ([landedViewport]) and read in the mode its scale's law gives it
-/// ([filterQualityLanded]), onto a target of [size] texels, the view's
+/// says ([landedViewport]) and read as [quality] says — in the mode its
+/// scale's law gives it where none does ([filterQualityLanded]) —, onto a
+/// target of [size] texels, the view's
 /// corner on its texel [corner] ([EngineStackScreen.showStack]).
 ///
 /// 🚨ON THE ENGINE'S GRID, ITS PAN WHOLE TEXELS OF IT: every entry is one
@@ -1353,8 +1432,9 @@ _Through _throughOf(
   double devicePixelRatio,
   PictureLanding landing,
   (int, int) corner,
-  (int, int) size,
-) {
+  (int, int) size, {
+  FilterQuality? quality,
+}) {
   // Landed smooth, the pan keeps its part of a texel: what is left of it
   // once its whole texels are taken off is the camera's own move below.
   final snapped = landedViewport(viewport, devicePixelRatio, landing);
@@ -1384,7 +1464,7 @@ _Through _throughOf(
       gridD,
       ownY - gridC * atX - gridD * atY,
     ],
-    mode: gpuSamplingOf(filterQualityLanded(scale, landing)),
+    mode: gpuSamplingOf(quality ?? filterQualityLanded(scale, landing)),
     size: size,
     at: (atX, atY),
   );

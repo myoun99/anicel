@@ -172,7 +172,7 @@ pub(crate) fn show_screens_on(
 }
 
 /// What `show` answers of the plan `steps` of `screens` are shown by.
-fn shown_by(screens: &[&Screen], steps: &[ShowStep], show: impl FnOnce(&Plan) -> Option<usize>) -> Option<usize> {
+fn shown_by<T>(screens: &[&Screen], steps: &[ShowStep], show: impl FnOnce(&Plan) -> Option<T>) -> Option<T> {
     let canvases = screens.iter().map(|screen| screen.shows()).collect::<Option<Vec<&Kept>>>()?;
     let steps = steps.iter().map(|step| step.step(screens)).collect::<Option<Vec<Step>>>()?;
     let laid = kept::laid(&canvases)?;
@@ -280,6 +280,30 @@ impl Screen {
         let fresh = |tile| meets(tile, fresh);
         let made = Kept::made_over(engine, composite, plan, self.extent, under, fresh, budget);
         self.holds(made.map(Some))
+    }
+
+    /// `steps` of `screens`, as [`show_screens`] shows them, composited onto
+    /// the kept canvas as [`Screen::compose`] does a plan's: what a show puts
+    /// on a target's texels are this canvas's pixels, for a camera of its own
+    /// to show. None of `screens` is this one.
+    ///
+    /// A conte's picture is a raster of its camera's pixels laid on the
+    /// page (F-215-Q1, 유저 2026-10-08: 「둘 다 카메라 해상도로」): shown
+    /// through one camera it would have the canvas's pixels, not those.
+    pub(crate) fn compose_shown(
+        &mut self,
+        engine: &Engine,
+        composite: &Composite,
+        (screens, steps): (&[&Screen], &[ShowStep]),
+        changed: [i32; 4],
+        budget: Budget,
+    ) -> Option<()> {
+        let laid = shown_by(screens, steps, |plan| self.compose(engine, composite, plan, changed, budget));
+        if laid.is_none() {
+            // One of them shows nothing: nor does this one, by why.
+            self.canvas = Err(crate::last_error());
+        }
+        laid
     }
 
     /// The canvas a show of it reads. Fails where there is none, by why:

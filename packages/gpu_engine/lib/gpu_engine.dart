@@ -5774,6 +5774,91 @@ class GpuScreen implements _OfAnEngine {
     for (final rect in rects) {
       drawnOn = engine._toDrawOn(target, rect);
     }
+    final shown = _spelt(steps);
+    using((arena) {
+      final (words: lineWords, :turns) = over == null
+          ? (words: nullptr, turns: nullptr)
+          : over._in(arena);
+      rust.screenShowStack(
+        _pointersTo(arena, engine, shown.screens),
+        shown.screens.length,
+        engine._its(composite)._composite,
+        engine._engine,
+        _words(arena, shown.words),
+        shown.words.length,
+        _doubles(arena, shown.cameras),
+        shown.cameras.length ~/ 6,
+        drawnOn,
+        _words(arena, [
+          for (final (left, top, right, bottom) in rects) ...[
+            left,
+            top,
+            right,
+            bottom,
+          ],
+        ]),
+        rects.length,
+        sheets == null ? nullptr : engine._its(sheets)._sheets,
+        lineWords,
+        over == null ? 0 : _lineHead + over.each.length,
+        turns,
+        over?.turnCount ?? 0,
+      );
+    });
+    // A buffer opened is kept for the next show as a compose's are, till
+    // the hand rests (rust/src/kernels/composite/spares.rs) — drawn from
+    // [sheets], what it is drawn through; by the walk, what it runs in.
+    if (steps.any((step) => step is GpuShowOpen)) {
+      engine._handAtWork();
+    }
+  }
+
+  /// Composites what a show of [steps] shows ([showStack]) onto the kept
+  /// canvas over its tiles that meet the pixels [changed] — the whole canvas
+  /// the first time —: what that show puts on a target's texels are this
+  /// canvas's pixels, for a camera of its own to show. None of its screens
+  /// is this one. Submits the work, and ends or fails, as [compose] does.
+  Future<void> composeShown(
+    List<GpuShowStep> steps,
+    (int, int, int, int) changed,
+  ) {
+    final shown = _spelt(steps);
+    using(
+      (arena) => rust.screenComposeShown(
+        _screen,
+        _pointersTo(arena, _engine, shown.screens),
+        shown.screens.length,
+        _engine._its(_composite)._composite,
+        _engine._engine,
+        _words(arena, shown.words),
+        shown.words.length,
+        _doubles(arena, shown.cameras),
+        shown.cameras.length ~/ 6,
+        _rect(arena, changed),
+      ),
+    );
+    _engine._handAtWork();
+    return _engine.done();
+  }
+
+  /// [screens], each of [engine]'s, as the C ABI takes them.
+  static Pointer<Pointer<rust.Screen>> _pointersTo(
+    Arena arena,
+    GpuEngine engine,
+    List<GpuScreen> screens,
+  ) {
+    final pointers = arena<Pointer<rust.Screen>>(_held(screens.length));
+    for (final (at, screen) in screens.indexed) {
+      pointers[at] = engine._its(screen)._screen;
+    }
+    return pointers;
+  }
+
+  /// [steps] as the C ABI spells them (rust/src/kernels/composite/abi.rs,
+  /// `gpu_engine_screen_show_stack`): the screens they name, their words and
+  /// their cameras.
+  static ({List<GpuScreen> screens, List<int> words, List<double> cameras})
+  _spelt(List<GpuShowStep> steps) {
     final screens = <GpuScreen>[];
     final words = <int>[];
     final cameras = <double>[];
@@ -5824,46 +5909,7 @@ class GpuScreen implements _OfAnEngine {
         cameras.addAll(step.inverse);
       }
     }
-    using((arena) {
-      final (words: lineWords, :turns) = over == null
-          ? (words: nullptr, turns: nullptr)
-          : over._in(arena);
-      final pointers = arena<Pointer<rust.Screen>>(_held(screens.length));
-      for (final (at, screen) in screens.indexed) {
-        pointers[at] = engine._its(screen)._screen;
-      }
-      rust.screenShowStack(
-        pointers,
-        screens.length,
-        engine._its(composite)._composite,
-        engine._engine,
-        _words(arena, words),
-        words.length,
-        _doubles(arena, cameras),
-        cameras.length ~/ 6,
-        drawnOn,
-        _words(arena, [
-          for (final (left, top, right, bottom) in rects) ...[
-            left,
-            top,
-            right,
-            bottom,
-          ],
-        ]),
-        rects.length,
-        sheets == null ? nullptr : engine._its(sheets)._sheets,
-        lineWords,
-        over == null ? 0 : _lineHead + over.each.length,
-        turns,
-        over?.turnCount ?? 0,
-      );
-    });
-    // A buffer opened is kept for the next show as a compose's are, till
-    // the hand rests (rust/src/kernels/composite/spares.rs) — drawn from
-    // [sheets], what it is drawn through; by the walk, what it runs in.
-    if (steps.any((step) => step is GpuShowOpen)) {
-      engine._handAtWork();
-    }
+    return (screens: screens, words: words, cameras: cameras);
   }
 
   /// Where [screen] is among [screens], the C ABI's place of it — put
