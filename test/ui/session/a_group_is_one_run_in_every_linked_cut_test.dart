@@ -457,6 +457,300 @@ void main() {
     });
   });
 
+  group('a base deleted here', () {
+    test('🎯leaves the folder that files its rows here, where that holds '
+        'another row there', () {
+      stand(here, ['A', 'Folder 1/B>A', 'Folder 1', 'C', 'D']);
+      stand(there, ['A', 'B>A', 'Folder 1/C', 'Folder 1', 'D']);
+      s.selectLayer(rowNamed('A').id);
+
+      expectLeft(
+        s.layerVerbs.deleteActiveLayer,
+        inThisCut: ['Folder 1', 'C', 'D', 'Folder 2'],
+        inTheOther: ['Folder 1/C', 'Folder 1', 'D', 'Folder 2'],
+      );
+    });
+
+    test('🎯lets go of a row that rides it there and none here', () {
+      stand(here, ['A', 'B>A', 'C', 'D']);
+      stand(there, ['A', 'B>A', 'C>A', 'D']);
+      s.selectLayer(rowNamed('A').id);
+
+      expectLeft(
+        s.layerVerbs.deleteActiveLayer,
+        inThisCut: ['C', 'D', 'Folder 1', 'Folder 2'],
+        inTheOther: ['C', 'D', 'Folder 1', 'Folder 2'],
+      );
+    });
+
+    test('🎯leaves the folder that files its rows there and none here', () {
+      stand(here, ['A', 'B>A', 'C', 'D', 'Folder 1']);
+      stand(there, ['A', 'Folder 1/B>A', 'Folder 1', 'C', 'D']);
+      s.selectLayer(rowNamed('A').id);
+
+      expectLeft(
+        s.layerVerbs.deleteActiveLayer,
+        inThisCut: ['C', 'D', 'Folder 1', 'Folder 2'],
+        inTheOther: ['Folder 1', 'C', 'D', 'Folder 2'],
+      );
+    });
+
+    test('🎯lets go of a row that rides, there alone, a row that goes with '
+        'it', () {
+      stand(here, ['A', 'B>A', 'C', 'D']);
+      stand(there, ['A', 'B', 'C>B', 'D']);
+      s.selectLayer(rowNamed('A').id);
+
+      expectLeft(
+        s.layerVerbs.deleteActiveLayer,
+        inThisCut: ['C', 'D', 'Folder 1', 'Folder 2'],
+        inTheOther: ['C', 'D', 'Folder 1', 'Folder 2'],
+      );
+    });
+
+    test('🎯leaves a row that rides it there the drawings it is seen with', () {
+      stand(here, ['A', 'B', 'C', 'D']);
+      s.repository.setCutLayers(
+        cutId: there,
+        layers: [
+          for (final row in cutOf(there).layers)
+            row.copyWith(timeline: rowNamed(row.name).timeline),
+        ],
+      );
+      final (b, c) = (rowNamed('B', of: there), rowNamed('C', of: there));
+      final cel = c.frames.single.id;
+      s.repository.setLayerAttachment(
+        layerId: c.id,
+        attachment: LayerAttachment(
+          attachedToLayerId: b.id,
+          placement: AttachedPlacement.above,
+          mode: AttachedMode.synced,
+          timeline: const {},
+          baseFrameLinks: {b.frames.single.id: cel},
+        ),
+      );
+      Iterable<FrameId?> shown() => attachedRowAsShown(
+        rowNamed('C', of: there),
+        cutOf(there).layers,
+      ).timeline.values.map((block) => block.frameId);
+      expect(shown(), [cel], reason: '⛔전제');
+
+      s.selectLayer(rowNamed('B').id);
+      s.layerVerbs.deleteActiveLayer();
+
+      expect(shown(), [cel]);
+    });
+  });
+
+  test('🎯a rider deleted here lets go of what rides it there', () {
+    stand(here, ['A', 'B>A', 'C', 'D']);
+    stand(there, ['A', 'B', 'C>B', 'D']);
+    s.selectLayer(rowNamed('B').id);
+
+    expectLeft(
+      s.layerVerbs.deleteActiveLayer,
+      inThisCut: ['A', 'C', 'D', 'Folder 1', 'Folder 2'],
+      inTheOther: ['A', 'C', 'D', 'Folder 1', 'Folder 2'],
+    );
+  });
+
+  test('🎯a folder deleted here with what it holds lets out what it holds '
+      'there alone', () {
+    stand(here, ['A', 'Folder 1/B', 'Folder 1', 'C', 'D']);
+    stand(there, ['A', 'B', 'Folder 1/C', 'Folder 1', 'D']);
+    s.selectLayer(rowNamed('Folder 1').id);
+
+    expectLeft(
+      s.layerVerbs.deleteActiveLayer,
+      inThisCut: ['A', 'C', 'D', 'Folder 2'],
+      inTheOther: ['A', 'C', 'D', 'Folder 2'],
+    );
+  });
+
+  group('the last row of a folder in a group deleted here', () {
+    test('🎯takes the folder with it, where that is empty there too', () {
+      const rows = ['A', 'Folder 1/B>A', 'Folder 1', 'C>A', 'D'];
+      stand(here, rows);
+      stand(there, rows);
+      s.selectLayer(rowNamed('B').id);
+
+      expectLeft(
+        s.layerVerbs.deleteActiveLayer,
+        inThisCut: ['A', 'C>A', 'D', 'Folder 2'],
+        inTheOther: ['A', 'C>A', 'D', 'Folder 2'],
+      );
+    });
+
+    test('🎯leaves it in the group, where it holds another there', () {
+      stand(here, ['A', 'Folder 1/B>A', 'Folder 1', 'C>A', 'D']);
+      stand(there, ['A', 'B>A', 'C>A', 'Folder 1/D', 'Folder 1']);
+      s.selectLayer(rowNamed('B').id);
+
+      expectLeft(
+        s.layerVerbs.deleteActiveLayer,
+        inThisCut: ['A', 'Folder 1>A', 'C>A', 'D', 'Folder 2'],
+        inTheOther: ['A', 'C>A', 'Folder 1/D', 'Folder 1', 'Folder 2'],
+      );
+    });
+  });
+
+  group('a row deleted here leaves as it was', () {
+    test('🎯the folder that still files another of its base', () {
+      stand(here, ['A', 'Folder 1/B>A', 'Folder 1/C>A', 'Folder 1', 'D']);
+      stand(there, ['A', 'B>A', 'C', 'D']);
+      s.selectLayer(rowNamed('B').id);
+
+      expectLeft(
+        s.layerVerbs.deleteActiveLayer,
+        inThisCut: ['A', 'Folder 1/C>A', 'Folder 1', 'D', 'Folder 2'],
+        inTheOther: ['A', 'C', 'D', 'Folder 1', 'Folder 2'],
+      );
+    });
+
+    test('🎯an empty folder that rides beside it', () {
+      stand(here, ['A', 'Folder 1>A', 'B>A', 'C', 'D']);
+      stand(there, ['A', 'B>A', 'Folder 1', 'C', 'D']);
+      s.selectLayer(rowNamed('B').id);
+
+      expectLeft(
+        s.layerVerbs.deleteActiveLayer,
+        inThisCut: ['A', 'Folder 1>A', 'C', 'D', 'Folder 2'],
+        inTheOther: ['A', 'Folder 1', 'C', 'D', 'Folder 2'],
+      );
+    });
+
+    test('🎯an empty folder that rides beside it in every cut', () {
+      const rows = ['A', 'Folder 1>A', 'B>A', 'C', 'D'];
+      stand(here, rows);
+      stand(there, rows);
+      s.selectLayer(rowNamed('B').id);
+
+      expectLeft(
+        s.layerVerbs.deleteActiveLayer,
+        inThisCut: ['A', 'Folder 1>A', 'C', 'D', 'Folder 2'],
+        inTheOther: ['A', 'Folder 1>A', 'C', 'D', 'Folder 2'],
+      );
+    });
+  });
+
+  test('🎯of two folders left empty, one in the other, the outer one rides '
+      'the base and the inner one is in it', () {
+    stand(here, [
+      'A',
+      'Folder 1/B>A',
+      'Folder 2/Folder 1',
+      'Folder 2',
+      'C',
+      'D',
+    ]);
+    stand(there, [
+      'A',
+      'B>A',
+      'Folder 1/C>A',
+      'Folder 2/Folder 1',
+      'Folder 2',
+      'D',
+    ]);
+    s.selectLayer(rowNamed('B').id);
+
+    expectLeft(
+      s.layerVerbs.deleteActiveLayer,
+      inThisCut: ['A', 'Folder 2/Folder 1', 'Folder 2>A', 'C', 'D'],
+      inTheOther: [
+        'A',
+        'Folder 1/C>A',
+        'Folder 2/Folder 1',
+        'Folder 2',
+        'D',
+      ],
+    );
+  });
+
+  group('a folder dissolved here lets an empty one out of it', () {
+    void dissolve() => s.folders.dissolveFolder(rowNamed('Folder 1').id);
+
+    test('🎯to ride the base whose rows it filed', () {
+      stand(here, [
+        'A',
+        'Folder 1/Folder 2',
+        'Folder 1/B>A',
+        'Folder 1',
+        'C',
+        'D',
+      ]);
+      stand(there, [
+        'A',
+        'B>A',
+        'Folder 1/Folder 2',
+        'Folder 1',
+        'C',
+        'D',
+      ]);
+
+      expectLeft(
+        dissolve,
+        inThisCut: ['A', 'Folder 2>A', 'B>A', 'C', 'D'],
+        inTheOther: ['A', 'B>A', 'Folder 2', 'C', 'D'],
+      );
+    });
+
+    test('🎯to ride the base it filed rows of there', () {
+      stand(here, ['A', 'B>A', 'Folder 1/Folder 2', 'Folder 1', 'C', 'D']);
+      stand(there, [
+        'Folder 1/Folder 2',
+        'Folder 1/B>A',
+        'Folder 1',
+        'A',
+        'C',
+        'D',
+      ]);
+
+      expectLeft(
+        dissolve,
+        inThisCut: ['A', 'B>A', 'Folder 2', 'C', 'D'],
+        inTheOther: ['Folder 2>A', 'B>A', 'A', 'C', 'D'],
+      );
+      expect(
+        rowNamed('Folder 2', of: there).attachedToLayerId,
+        isNull,
+        reason: 'the undo lets it go again',
+      );
+    });
+
+    test('🎯to ride the base it rode itself', () {
+      const rows = ['A', 'Folder 1/Folder 2', 'Folder 1>A', 'B>A', 'C', 'D'];
+      stand(here, rows);
+      stand(there, rows);
+
+      expectLeft(
+        dissolve,
+        inThisCut: ['A', 'Folder 2>A', 'B>A', 'C', 'D'],
+        inTheOther: ['A', 'Folder 2>A', 'B>A', 'C', 'D'],
+      );
+    });
+  });
+
+  test('🎯a base deleted goes with a folder inside the one that files its '
+      'rows', () {
+    const rows = [
+      'A',
+      'Folder 1/B>A',
+      'Folder 1/Folder 2',
+      'Folder 1',
+      'C',
+      'D',
+    ];
+    stand(here, rows);
+    stand(there, rows);
+    s.selectLayer(rowNamed('A').id);
+
+    expectLeft(
+      s.layerVerbs.deleteActiveLayer,
+      inThisCut: ['C', 'D'],
+      inTheOther: ['C', 'D'],
+    );
+  });
+
   test('🎯a row carried from one base to another stands right above that one '
       'there too, under what rides it there alone', () {
     stand(here, ['A', 'B', 'C>B', 'D']);
