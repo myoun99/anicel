@@ -1645,7 +1645,12 @@ void main() {
   /// that rubs, beside the half that lays, and takes what the two read.
   /// 🔬`clean_code_diff` over master (`fe454c2ab1`), which stood at 489,
   /// names those three beside the three above and nothing gone.
-  const wideSignatures = 495;
+  ///
+  /// ⚠️495 → 496 on 2027-01-01, one named: `MediaPool.addMediaFolder` takes
+  /// what was picked with the line pressed — files and folders, a set each —
+  /// beside that line and where it is born. ⛔Not one bag of the four: a
+  /// press that holds the line alone says only that.
+  const wideSignatures = 496;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
