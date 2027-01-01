@@ -83,6 +83,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// The tab of the panel [id] of the sheets' group, opened from its button.
+  Future<Finder> tabOfTheSheets(WidgetTester tester, String id) async {
+    await tester.tap(railGroupButton(sheets));
+    await tester.pumpAndSettle();
+    final tab = keyed('panel-tab-$id');
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    return tab;
+  }
+
   /// The near side of the conte's tab: between the region's own two.
   Offset beforeTheConte(WidgetTester tester) =>
       tester.getRect(conteButton).centerLeft + const Offset(4, 0);
@@ -127,9 +137,7 @@ void main() {
   testWidgets('the panel that was in front of the button\'s is in front of the '
       'region', (tester) async {
     await pump(tester);
-    final tab = keyed('panel-tab-${EditorWorkspace.envelopeTabId}');
-    await tester.ensureVisible(tab);
-    await tester.pumpAndSettle();
+    final tab = await tabOfTheSheets(tester, EditorWorkspace.envelopeTabId);
     await tester.tap(tab);
     await tester.pumpAndSettle();
 
@@ -166,9 +174,7 @@ void main() {
   testWidgets('a button over its own group\'s strip marks nothing and moves '
       'nothing', (tester) async {
     await pump(tester);
-    final tab = keyed('panel-tab-${EditorWorkspace.conteTabId}');
-    await tester.ensureVisible(tab);
-    await tester.pumpAndSettle();
+    final tab = await tabOfTheSheets(tester, EditorWorkspace.conteTabId);
 
     final hand = await holdOver(tester, sheets, () => tester.getCenter(tab));
     expect(mark, findsNothing);
