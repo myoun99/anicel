@@ -253,8 +253,36 @@ class _MultiRowRangeMovePlanner {
     _sendBack(landedOn);
 
     return MultiRowRangeMovePlan(
-      layersAfter: {for (final row in _rows.values) row.layer.id: row.after},
+      layersAfter: {for (final row in _rows.values) row.layer.id: _after(row)},
       rekeys: rekeys,
+    );
+  }
+
+  /// [row] as the move leaves it: a cel it gave to a row linked with it, or
+  /// took from one, is in the bank they share as it was
+  /// ([CelBankLanes.rows]).
+  Layer _after(_RowInHand row) {
+    final linked = bankOf(row.layer.id).rows;
+    final beside = [
+      for (final other in _rows.values)
+        if (linked.contains(other.layer.id)) other,
+    ];
+    if (beside.isEmpty) {
+      return row.after;
+    }
+    final had = {for (final cel in row.layer.frames) cel.id};
+    final stands = {
+      for (final cel in row.frames) cel.id,
+      for (final other in beside)
+        for (final block in other.timeline.values) block.frameId,
+    };
+    return row.after.copyWith(
+      frames: [
+        for (final cel in row.layer.frames)
+          if (stands.contains(cel.id)) cel,
+        for (final cel in row.frames)
+          if (!had.contains(cel.id)) cel,
+      ],
     );
   }
 

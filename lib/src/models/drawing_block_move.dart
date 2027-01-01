@@ -218,23 +218,28 @@ DrawingBlockMovePlan? planDrawingRangeMove({
   final (:destStart, :timeline, :returned, :returnedBlocks) = landed;
 
   final returnedIds = {for (final frame in returned) frame.id};
+  final oneBank = sourceBank.rows.contains(target.id);
   return DrawingBlockMovePlan(
     sourceAfter: source.copyWith(
       timeline: timelineTakingBack(sourceTimeline, returnedBlocks),
-      frames: [
-        for (final frame in source.frames)
-          if (!frameIds.contains(frame.id)) frame,
-        ...returned,
-      ],
+      frames: oneBank
+          ? source.frames
+          : [
+              for (final frame in source.frames)
+                if (!frameIds.contains(frame.id)) frame,
+              ...returned,
+            ],
     ),
     targetBefore: target,
     targetAfter: target.copyWith(
       timeline: timeline,
-      frames: [
-        for (final frame in target.frames)
-          if (!returnedIds.contains(frame.id)) frame,
-        ...movedFrames,
-      ],
+      frames: oneBank
+          ? target.frames
+          : [
+              for (final frame in target.frames)
+                if (!returnedIds.contains(frame.id)) frame,
+              ...movedFrames,
+            ],
     ),
     movedFrameIds: [...frameIds],
     returnedFrameIds: [for (final frame in returned) frame.id],

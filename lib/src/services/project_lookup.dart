@@ -354,15 +354,21 @@ CelBankLanes celBankLanesOf(
   if (group == null) {
     return CelBankLanes.unshared;
   }
-  return CelBankLanes([
+  final others = [
     for (final member in group.members)
-      if (member.cutId != cutId || member.layerId != layerId)
+      if (member.cutId != cutId || member.layerId != layerId) member,
+  ];
+  return CelBankLanes(
+    [
+      for (final member in others)
         requireLayer(
           project,
           cutId: member.cutId,
           layerId: member.layerId,
         ).timeline,
-  ]);
+    ],
+    rows: {for (final member in others) member.layerId},
+  );
 }
 
 /// What ([cutId], [attached])'s link group says about its mirror cels
