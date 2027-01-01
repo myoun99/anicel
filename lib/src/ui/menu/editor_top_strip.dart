@@ -795,20 +795,9 @@ class EditorTopStrip extends StatelessWidget {
         children: [
           _appPill(context),
           _FloorSwitch(panelsMenu: panelsMenu),
-          // 🗣️I-147 (유저 2026-10-30): 「상단띠에서 배경에 붙은 고정패널이랑
-          // 변동이랑 구분하기위해 사이에 세로선추가」 — the floor's own two,
-          // which nothing moves, in one pill, and the buttons whose panels lie
-          // on the floor in the next. ↩️The rule itself went as the strip's
-          // clusters took their plates (F-750).
           ListenableBuilder(
             listenable: panelsMenu,
-            builder: (context, _) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                panelsMenu.floorGroups(context),
-                panelsMenu.historyPill(context),
-              ],
-            ),
+            builder: (context, _) => panelsMenu.historyPill(context),
           ),
           SizedBox(width: StripPill.gap),
           Expanded(
@@ -1522,16 +1511,27 @@ class _FloorSwitch extends StatelessWidget {
           padding: EdgeInsets.only(left: StripPill.gap),
           child: StripPill(
             debugLabel: 'strip:floor',
-            child: StripPillButtons(
+            // 🗣️I-147 (유저 2026-10-30): 「상단띠에서 배경에 붙은
+            // 고정패널이랑 변동이랑 구분하기위해 사이에 세로선추가」, and
+            // F-775 — the floor's own two, which nothing moves, and past the
+            // rule the buttons whose panels lie on it. ↩️They stood in a pill
+            // of their own (F-750).
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                for (final tab in tabs)
-                  RailButton(
-                    keyValue: 'top-strip-floor-${tab.tabId}',
-                    tooltip: tab.label,
-                    icon: tab.icon,
-                    selected: tab.tabId == active,
-                    onPressed: () => panelsMenu.selectFloorTab(tab.tabId),
-                  ),
+                StripPillButtons(
+                  children: [
+                    for (final tab in tabs)
+                      RailButton(
+                        keyValue: 'top-strip-floor-${tab.tabId}',
+                        tooltip: tab.label,
+                        icon: tab.icon,
+                        selected: tab.tabId == active,
+                        onPressed: () => panelsMenu.selectFloorTab(tab.tabId),
+                      ),
+                  ],
+                ),
+                panelsMenu.floorGroups(context),
               ],
             ),
           ),

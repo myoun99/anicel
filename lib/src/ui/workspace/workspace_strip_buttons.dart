@@ -14,9 +14,8 @@ class _WorkspaceStripButtons {
 
   final _EditorWorkspaceState _state;
 
-  /// [groups]' buttons along [axis] in one pill, in their order, and
-  /// [emptySlot]'s at its end while something it would take is in flight.
-  /// [after] a pill of the strip's own, it stands the pills' gap from it.
+  /// [groups]' buttons down a side strip in one pill ([_buttons]). [after] a
+  /// pill of the strip's own, it stands the pills' gap from it.
   ///
   /// 🗣️F-750 (유저 2026-12-26): 「컬러패널도 일반 패널이니까 독립되지
   /// 않도록」. ↩️The button that shows the colours stood in a pill of its own.
@@ -30,33 +29,37 @@ class _WorkspaceStripButtons {
     required List<String> groups,
     required String? emptySlot,
     required bool after,
-    Axis axis = Axis.vertical,
+  }) => _whereAny(
+    groups: groups,
+    emptySlot: emptySlot,
+    of: (buttons) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (after) SizedBox(height: StripPill.gap),
+        StripPill(
+          debugLabel: 'strip:${groups.firstOrNull ?? emptySlot}',
+          child: StripPillButtons(axis: Axis.vertical, children: buttons),
+        ),
+      ],
+    ),
+  );
+
+  /// [of] the buttons of [groups], in their order, and [emptySlot]'s at
+  /// their end while something it would take is in flight — nothing where
+  /// there is none.
+  Widget _whereAny({
+    required List<String> groups,
+    required String? emptySlot,
+    required Widget Function(List<Widget> buttons) of,
   }) => ValueListenableBuilder<PanelsInHand?>(
     valueListenable: _state._inHand,
     builder: (context, inHand, _) {
-      final slot = emptySlot == null || _taken(emptySlot, inHand) == null
-          ? null
-          : _emptySlot(emptySlot, inHand);
-      if (groups.isEmpty && slot == null) {
-        return const SizedBox.shrink();
-      }
-      return Flex(
-        direction: axis,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (after) alongBox(axis, StripPill.gap),
-          StripPill(
-            debugLabel: 'strip:${groups.firstOrNull ?? emptySlot}',
-            child: StripPillButtons(
-              axis: axis,
-              children: [
-                for (final railId in groups) _button(railId, inHand),
-                ?slot,
-              ],
-            ),
-          ),
-        ],
-      );
+      final buttons = [
+        for (final railId in groups) _button(railId, inHand),
+        if (emptySlot != null && _taken(emptySlot, inHand) != null)
+          _emptySlot(emptySlot, inHand),
+      ];
+      return buttons.isEmpty ? const SizedBox.shrink() : of(buttons);
     },
   );
 
@@ -110,11 +113,11 @@ class _WorkspaceStripButtons {
   );
 
   /// The top strip's floor buttons (I-147), handed to the strip through the
-  /// panels bridge ([WorkspacePanelsMenuController.floorGroups]).
-  Widget buildFloorGroupButtons() => build(
+  /// panels bridge ([WorkspacePanelsMenuController.floorGroups]): past a rule
+  /// in the pill of the floor's own two, and no rule where there is none.
+  Widget buildFloorGroupButtons() => _whereAny(
     groups: _state._rail._topGroups(),
     emptySlot: _state._docks._emptyTopSlot(),
-    after: true,
-    axis: Axis.horizontal,
+    of: (buttons) => StripPillRuled(buttons: buttons),
   );
 }
