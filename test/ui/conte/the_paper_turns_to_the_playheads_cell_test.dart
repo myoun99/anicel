@@ -49,10 +49,6 @@ Future<void> closeTheWindow(WidgetTester tester) async {
   }
 }
 
-/// How many pixels of the view's canvas a unit of the paper takes (F-294).
-double _paperScale(List<ContePageLayout> pages) =>
-    pages.first.metrics.paperScale;
-
 void main() {
   /// Eight one-cell cuts: five rows a page, so two body pages (2 and 3)
   /// after the cover and its blank back.
@@ -256,12 +252,17 @@ void main() {
         (page) => page.cells.any((cell) => cell.cutId == cutId),
       );
       final [number, _] = endsOf(pages, page.pageIndex, cutId);
-      final at = onScreen(tester, page.pageIndex, number);
-      final half = number.height / 2 * view.value!.zoom * _paperScale(pages);
       final window =
           tester.getTopLeft(find.byType(SheetCanvasPanel)).dy +
           pillBandOf(tester);
-      return (top: at.dy - half - window, bottom: at.dy + half - window);
+      double down(double y) =>
+          onScreen(
+            tester,
+            page.pageIndex,
+            Rect.fromLTRB(number.left, y, number.right, y),
+          ).dy -
+          window;
+      return (top: down(number.top), bottom: down(number.bottom));
     }
 
     /// The film played from its first frame, the paper zoomed on the page's
