@@ -58,6 +58,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         StackedFloor,
         StackedFrame,
         StackedGroup,
+        StackedPrint,
         StackedScreen,
         pluginStepsOf,
         waitsForItsSteps;
@@ -159,7 +160,10 @@ class FramePictureView extends StatefulWidget {
     this.over = const [],
     this.overBeneath,
     this.around,
-  });
+  }) : assert(
+         print == null || around == null,
+         'a print is laid by its own, with nothing around it',
+       );
 
   final StackRun run;
 
@@ -4330,21 +4334,18 @@ class _RenderFrameScreen extends RenderBox
       viewport: viewport,
       landing: landing,
     );
-    final picture = switch (_print) {
-      final print? => _raster.of(
-        canvas,
-        print,
-        devicePixelRatio: _devicePixelRatio,
-      ),
-      null => canvas,
-    };
     return [
       if (_isTheCanvasItself)
         StackedFloor(stackPaintOfPlane(_floor!)!)
       else
         ?_stillNow?.under(_devicePixelRatio),
-      if (_print case final print?) print._floor,
-      ...(_around?.call(picture) ?? [picture]),
+      ...switch (_print) {
+        final print? => [
+          print._floor,
+          _raster.of(canvas, print, devicePixelRatio: _devicePixelRatio),
+        ],
+        null => _around?.call(canvas) ?? [canvas],
+      },
       for (final over in _overs)
         ...switch (over) {
           _OverParts(:final parts) => parts,
