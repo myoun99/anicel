@@ -197,12 +197,12 @@ typedef CelNodeHeld = ({LayerId row, FrameId cel, CelNodePlace at});
     for (final it in held)
       if (it.at.isEmpty) it,
   ];
-  final going = {for (final (:row, :cel, at: _) in cels) (row, cel)};
+  final going = {for (final it in cels) it.cel};
   return (
     cels: cels,
     inside: [
       for (final it in held)
-        if (!going.contains((it.row, it.cel))) it,
+        if (!going.contains(it.cel)) it,
     ],
   );
 }

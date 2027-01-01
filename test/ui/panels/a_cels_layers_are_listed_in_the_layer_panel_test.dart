@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/cel_layers_edited.dart';
+import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -19,6 +20,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/panels/inner_layer_carry.dart';
 import 'package:anicel/src/ui/panels/inner_layer_hands.dart';
 import 'package:anicel/src/ui/panels/layer_cel_row.dart';
+import 'package:anicel/src/ui/panels/layer_panel_lines.dart';
 import 'package:anicel/src/ui/panels/layers_panel.dart';
 import 'package:anicel/src/ui/panels/layers_panel_view.dart';
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
@@ -40,6 +42,7 @@ import '../../helpers/a_session_of_painted_rows.dart'
 import '../../helpers/named_finders.dart';
 import '../../helpers/number_pad_keyboard.dart';
 import '../../helpers/text_finders.dart';
+import '../../helpers/two_linked_cuts.dart';
 
 /// 🗣️유저 2026-12-29 (card a-cel-holds-layers-of-its-own): the layers a cel
 /// holds stand under it in the layer panel, each with an eye, a strength and
@@ -62,6 +65,36 @@ void main() {
     session.selectFrameIndex(0);
   });
   tearDown(() => session.dispose());
+
+  test('🚨a cel laid in one of two linked cuts only is no line of the other '
+      'cut\'s, whichever cels are listed, and stands nowhere in it '
+      '(F-765-Q13)', () {
+    final t = TwoLinkedCuts();
+    final s = t.s;
+    List<FrameId> listed(CutId cut, LayersPanelView view) => [
+      for (final shown in LayerPanelList(s, view).celsOf(t.rowOf(cut)))
+        shown.cel,
+    ];
+    s.selectCut(TwoLinkedCuts.one);
+    expect(listed(TwoLinkedCuts.one, all), [t.cel], reason: 'premise');
+    s.deleteCelNodes([(row: t.row, cel: t.cel, at: const [])]);
+
+    expect(
+      t.rowOf(TwoLinkedCuts.one).frameById(t.cel),
+      isNotNull,
+      reason: 'premise: in the bank the two share',
+    );
+    for (var at = 0; at < s.requireActiveCut.duration; at += 1) {
+      s
+        ..selectFrameIndex(at)
+        ..selectLayer(t.row);
+      expect(listed(TwoLinkedCuts.one, all), isEmpty);
+      expect(listed(TwoLinkedCuts.one, now), isEmpty);
+      expect(LayerPanelList(s, all).standNow().cel, isNull);
+    }
+    s.selectCut(t.two);
+    expect(listed(t.two, all), [t.cel]);
+  });
 
   Frame cel(int index) => session.layerById(row)!.frameById(cels[index])!;
 

@@ -1,7 +1,11 @@
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/attached_placement.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/cel_layers_edited.dart';
+import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart'
     show CelNodeHeld, CelNodeRowAddress;
@@ -355,54 +359,147 @@ void main() {
     }
   });
 
-  test('🚨a cel taken off a row with a layer in it selected too keeps the '
-      'layer wherever the cel still is', () {
-    session.celLayers.add(row, cel);
-    session.selectLayer(row);
-    final before = {for (final it in session.requireActiveCut.layers) it.id};
-    linkDuplicateActiveRow(session);
-    final twin = session.requireActiveCut.layers
-        .where((it) => !before.contains(it.id))
-        .single
-        .id;
-    session.deleteCelNodes([
-      (row: row, cel: cel, at: const []),
-      (row: row, cel: cel, at: const [0]),
-    ]);
-    bool shows(LayerId of) => session
-        .layerById(of)!
-        .timeline
-        .values
-        .any((it) => it.frameId == cel);
-    expect((shows(row), shows(twin)), (false, true), reason: 'premise');
-    expect(session.layerById(twin)!.frameById(cel)!.layers.layers, hasLength(2));
-  });
+  for (final onTheLinked in [false, true]) {
+    test('🚨a cel deleted on ${onTheLinked ? 'a linked row' : 'its row'} goes '
+        'with every block that shows it on the rows of its cut linked to it, '
+        'and comes back with one undo', () {
+      session.celLayers.add(row, cel);
+      session.selectLayer(row);
+      final before = {for (final it in session.requireActiveCut.layers) it.id};
+      linkDuplicateActiveRow(session);
+      final twin = session.requireActiveCut.layers
+          .singleWhere((it) => !before.contains(it.id))
+          .id;
+      List<List<(int, FrameId?)>> shown() => [
+        for (final id in [row, twin])
+          [
+            for (final MapEntry(key: at, value: block)
+                in session.layerById(id)!.timeline.entries)
+              (at, block.frameId),
+          ],
+      ];
+      final was = shown();
+      expect([
+        for (final blocks in was) blocks.any((block) => block.$2 == cel),
+      ], [true, true], reason: '⛔premise');
+      final steps = session.historyManager.undoCount;
 
-  test('🚨what was selected of a cel taken off its row is let go, though a '
-      'linked row still shows the cel: a second delete takes nothing there', () {
-    session.celLayers.add(row, cel);
-    session.selectLayer(row);
-    final before = {for (final it in session.requireActiveCut.layers) it.id};
-    linkDuplicateActiveRow(session);
-    final twin = session.requireActiveCut.layers
-        .singleWhere((it) => !before.contains(it.id))
-        .id;
-    final verbs = session.rowSelectionVerbs;
-    verbs.rowSelection.value = [
-      for (final at in const [
-        <int>[],
-        [0],
-      ])
-        CelNodeRowAddress((row: row, cel: cel, at: at)),
-    ];
-    session.deleteCelNodes(verbs.selectedCelNodes);
-    expect(verbs.selectedCelNodes, isEmpty);
-    expect(
-      session.layerById(twin)!.frameById(cel)!.layers.layers,
-      hasLength(2),
+      session.deleteCelNodes([
+        (row: onTheLinked ? twin : row, cel: cel, at: const []),
+      ]);
+      expect(shown(), [
+        for (final blocks in was)
+          [
+            for (final block in blocks)
+              if (block.$2 != cel) block,
+          ],
+      ]);
+      for (final id in [row, twin]) {
+        expect(
+          session.layerById(id)!.frameById(cel),
+          isNull,
+          reason: 'out of their bank',
+        );
+      }
+      expect(session.historyManager.undoCount, steps + 1);
+      session.undo();
+      expect(shown(), was);
+      expect(held().layers.layers, hasLength(2));
+
+      // Both of them named is the one cel once.
+      session.deleteCelNodes([
+        for (final id in [row, twin]) (row: id, cel: cel, at: const []),
+      ]);
+      expect(shown().expand((it) => it).where((it) => it.$2 == cel), isEmpty);
+      session.undo();
+      expect(shown(), was);
+    });
+  }
+
+  for (final ofALinkedRow in [false, true]) {
+    test('🚨a cel taken off a cut with '
+        'a layer in it selected too${ofALinkedRow ? ', on a linked row,' : ''} '
+        'keeps the layer in the linked cut that shows it still, and lets go of '
+        'both', () {
+      final t = TwoLinkedCuts();
+      t.s.selectCut(TwoLinkedCuts.one);
+      t.s.celLayers.add(t.row, t.cel);
+      t.s.selectLayer(t.row);
+      final before = {for (final it in t.s.requireActiveCut.layers) it.id};
+      linkDuplicateActiveRow(t.s);
+      final twin = t.s.requireActiveCut.layers
+          .singleWhere((it) => !before.contains(it.id))
+          .id;
+      final verbs = t.s.rowSelectionVerbs;
+      verbs.rowSelection.value = [
+        CelNodeRowAddress((row: t.row, cel: t.cel, at: const [])),
+        CelNodeRowAddress((
+          row: ofALinkedRow ? twin : t.row,
+          cel: t.cel,
+          at: const [0],
+        )),
+      ];
+      t.s.deleteCelNodes(verbs.selectedCelNodes);
+      Layer rowIn(CutId of) => t.cutOf(of).layers.byId(
+        of == TwoLinkedCuts.one ? t.row : t.rowInTwo,
+      )!;
+      bool shows(CutId of) =>
+          rowIn(of).timeline.values.any((it) => it.frameId == t.cel);
+      expect((shows(TwoLinkedCuts.one), shows(t.two)), (false, true));
+      expect(rowIn(t.two).frameById(t.cel)!.layers.layers, hasLength(2));
+      expect(redOf(t.s, t.inTwo), TwoLinkedCuts.shared);
+      expect(verbs.selectedCelNodes, isEmpty);
+
+      // Deleted there too, it is laid nowhere and leaves the bank.
+      t.s
+        ..selectCut(t.two)
+        ..deleteCelNodes([(row: t.rowInTwo, cel: t.cel, at: const [])]);
+      expect(shows(t.two), isFalse);
+      for (final cut in [TwoLinkedCuts.one, t.two]) {
+        expect(rowIn(cut).frameById(t.cel), isNull);
+      }
+      t.s.undo();
+      expect((shows(TwoLinkedCuts.one), shows(t.two)), (false, true));
+      expect(redOf(t.s, t.inTwo), TwoLinkedCuts.shared);
+      // An undo of another cut's step would walk there first.
+      t.s
+        ..selectCut(TwoLinkedCuts.one)
+        ..undo();
+      expect(shows(TwoLinkedCuts.one), isTrue);
+      expect(verbs.selectedCelNodes, isEmpty);
+    });
+  }
+
+  test('🚨a synced attach row\'s cel deleted is emptied in both linked cuts, '
+      'its picture being one, and every block stays (F-765-Q14)', () {
+    final t = TwoLinkedCuts();
+    final s = t.s;
+    s
+      ..selectCut(TwoLinkedCuts.one)
+      ..selectLayer(t.row);
+    final known = {for (final it in s.requireActiveCut.layers) it.id};
+    s.folders.addAttachedLayer(AttachedPlacement.above);
+    final attached = s.requireActiveCut.layers.singleWhere(
+      (it) => !known.contains(it.id),
     );
-    session.undo();
-    expect(verbs.selectedCelNodes, isEmpty);
+    final there = t.there(attached.id);
+    final own = attached.baseFrameLinks[t.cel]!;
+    BrushFrameKey keyIn(CutId cut, LayerId row) =>
+        s.brushFrameKeyForCut(t.cutOf(cut), row, PictureId.first(own));
+    final keys = [keyIn(TwoLinkedCuts.one, attached.id), keyIn(t.two, there)];
+    t.paint(keys.first, 77);
+    List<int> reds() => [for (final key in keys) redOf(s, key)];
+    expect(reds(), [77, 77], reason: '⛔premise');
+    final tracks = s.repository.requireProject().tracks;
+    final steps = s.historyManager.undoCount;
+
+    s.deleteCelNodes([(row: attached.id, cel: own, at: const [])]);
+    expect(reds(), [0, 0]);
+    expect(t.shown(), (TwoLinkedCuts.shared, TwoLinkedCuts.shared));
+    expect(s.repository.requireProject().tracks, tracks);
+    expect(s.historyManager.undoCount, steps + 1);
+    s.undo();
+    expect(reds(), [77, 77]);
   });
 
   test('one taken out hands the hand on to the one right under it, and to '
@@ -447,12 +544,12 @@ void main() {
 
     session.undo();
     expect(stood(), 2, reason: '⛔premise');
-    session.celLayers.delete(middle);
+    session.celLayers.delete([middle]);
     expect(stood(), 1);
 
     session.undo();
     session.celLayers.standOn(cel, 1);
-    session.celLayers.delete((row: row, cel: cel, at: const [0]));
+    session.celLayers.delete([(row: row, cel: cel, at: const [0])]);
     expect(stood(), 2, reason: 'none under it: the lowest left');
   });
 

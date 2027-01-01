@@ -82,12 +82,10 @@ class _Film {
     {for (final MapEntry(:key, :value) in rowsOf.entries) key: {...value}},
   );
 
-  void take(LayerId row, FrameId cel) {
-    rowsOf[cel]!.remove(row);
-    if (rowsOf[cel]!.isEmpty) {
-      rowsOf.remove(cel);
-      cels.remove(cel);
-    }
+  /// A cel goes from every row it is on.
+  void take(FrameId cel) {
+    rowsOf.remove(cel);
+    cels.remove(cel);
   }
 }
 
@@ -269,14 +267,12 @@ class _Hand {
     _step(() => session.deleteCelNodes(held), (film) {
       final going = {
         for (final it in reached)
-          if (it.thing == null) (it.row, it.cel),
+          if (it.thing == null) it.cel,
       };
       for (final cel in film.cels.keys) {
         final taken = [
           for (final it in reached)
-            if (it.cel == cel &&
-                it.thing != null &&
-                !going.contains((it.row, cel)))
+            if (it.cel == cel && it.thing != null && !going.contains(cel))
               it.thing!.id,
         ];
         final left = _copy(film[cel]);
@@ -292,9 +288,7 @@ class _Hand {
           film[cel] = left;
         }
       }
-      for (final (row, cel) in going) {
-        film.take(row, cel);
-      }
+      going.forEach(film.take);
     });
   }
 
