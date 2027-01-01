@@ -2394,7 +2394,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     final front = going.contains(data.front) ? data.front : going.first;
     var moved = false;
     _mutatingLayout(() {
-      moved = _move(data, going, front, dockId, insertIndex);
+      moved = _move(data, dockId, insertIndex, (tabs: going, front: front));
       if (data.wholeGroup) {
         _rebuild(() => _openRails.remove(data.fromGroupId));
       }
@@ -2414,10 +2414,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// a group of several stands on the top strip as a button per panel.
   bool _move(
     PanelsInHand data,
-    List<String> going,
-    String front,
     String dockId,
     int insertIndex,
+    ({List<String> tabs, String front}) going,
   ) {
     final topSlot = _WorkspaceRail.isTopSlot(dockId);
     final button =
@@ -2426,14 +2425,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         (topSlot || _WorkspaceRail.isRailGroup(dockId));
     if (!button) {
       return _layout.moveTabs(
-        tabIds: going,
-        front: front,
+        tabIds: going.tabs,
+        front: going.front,
         toDockId: dockId,
         insertIndex: insertIndex,
       );
     }
     if (topSlot && data.tabIds.length > 1) {
-      for (final tabId in going) {
+      for (final tabId in going.tabs) {
         if (_docks._emptyTopSlot() case final slot?) {
           _layout.moveTab(tabId: tabId, toDockId: slot, insertIndex: 0);
         }

@@ -25,7 +25,7 @@ import 'package:anicel/src/ui/timesheet_tab_host.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/opened_session.dart';
 import '../../helpers/panel_finders.dart';
-import '../../helpers/temp_dir.dart';
+import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
 /// THE HAND DREW ON A SHEET, AND THE APP KNOWS IT: Enter lays the last
@@ -219,7 +219,7 @@ void main() {
     SaveAsked asked,
   ) async => (await tester.runAsync(() async {
     final folder = await Directory.systemTemp.createTemp('anicel-sheet-pen');
-    addTearDown(() => deleteTempQuietly(folder));
+    deleteAfterSessionEnds(folder);
     final path = '${folder.path}/scene.anicel';
     await s.projectDoor.saveProjectToFile(path, asked: asked);
     final read = await openedSession(path);

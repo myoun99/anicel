@@ -202,12 +202,10 @@ void _landOnThePaper(
   }
   seat.asOneStep(() {
     for (final (window, dabs, keeps) in shares) {
-      seat.landDabs(
-        window,
-        dabs,
-        keeps: SelectionClip.outline(keeps),
-        drawn: false,
-      );
+      final clip = SelectionClip.outline(keeps);
+      if (seat.dabsLaid(window, dabs, keeps: clip) case final laid?) {
+        seat.put(window, clip, laid);
+      }
     }
     landing.beside();
   });

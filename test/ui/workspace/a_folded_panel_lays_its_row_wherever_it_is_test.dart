@@ -16,8 +16,8 @@ import 'package:anicel/src/models/working_panel.dart';
 
 import '../../helpers/panel_finders.dart';
 import '../../helpers/rail_group_button.dart';
-import '../../helpers/screens_left_of_the_engine.dart';
 import '../../helpers/test_window.dart';
+import '../../helpers/the_tree_goes_first.dart';
 
 /// 🗣️F-771 (유저 2027-01-01): 「타임라인패널 지금 아래있을때만 접었을때
 /// 오버레이 보이는데, 법 통일해서 다른곳에 있어도 접히면 오버레이
@@ -27,7 +27,6 @@ import '../../helpers/test_window.dart';
 /// over the artwork as they do in the region: under their group, in the
 /// column's own room, and letting every press through.
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   const region = EditorWorkspace.bottomGroupId;
   const timeline = EditorWorkspace.timelineTabId;
   const conte = EditorWorkspace.storyboardTabId;
@@ -46,6 +45,7 @@ void main() {
     Size window = const Size(1600, 1100),
   }) async {
     openTestWindow(tester, window);
+    theTreesScreensGo(tester);
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const HomePage()),
     );

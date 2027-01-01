@@ -248,10 +248,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 900));
     await settleAsync(tester, () async {
       final saved = await tester.runAsync(store.load);
-      return '${saved?['layout']}'.contains(region) &&
-          '${((saved!['layout']! as Map)['docks']! as Map)[region]}'.contains(
-            EditorWorkspace.stopwatchTabId,
-          );
+      final docks = (saved?['layout'] as Map?)?['docks'] as Map?;
+      return '${docks?[region]}'.contains(EditorWorkspace.stopwatchTabId);
     });
     await tester.pumpWidget(const SizedBox.shrink());
 

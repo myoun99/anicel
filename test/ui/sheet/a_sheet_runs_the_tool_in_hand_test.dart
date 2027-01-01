@@ -971,11 +971,7 @@ void main() {
 
         Future<void> tap(Offset at) async {
           await tester.tapAt(sheetPaperOnScreen(tester, at));
-          await settleAsync(
-            tester,
-            () => taken.isNotEmpty,
-            patience: const Duration(seconds: 5),
-          );
+          await settleAsync(tester, () => taken.isNotEmpty);
           await frames(tester);
         }
 
@@ -1269,6 +1265,82 @@ void main() {
         session.undo();
         await tester.pump();
         expect(celOf(tester, window).texts, isEmpty);
+      });
+
+      // A letter is ink (R9-rest, 유저 2026-10-06: 「셀의 그림이랑 정확히
+      // 동일」), for what reads a sheet as for what reads the canvas.
+      testWidgets('🎯a letter on the paper is what the eyedropper takes, in '
+          'a cut of what is shown, and where the bucket stops', (tester) async {
+        readBy = CanvasReadSource.layer;
+        final tool = filling(CanvasTool.text);
+        final (session, _) = await sheet.pump(tester, tool);
+        final window = aWindow(tester, sheet.keyPrefix);
+        final rect = clearOf(tester, window);
+        await tester.tapAt(sheetPaperOnScreen(tester, rect.center));
+        await pumpFrames(tester);
+        await type(tester, 'AB');
+        words.confirm();
+        await pumpFrames(tester);
+
+        final cel = celOf(tester, window);
+        final letters = cel.copyWith(
+          tiles: cel.texts.single.plate,
+          texts: const [],
+        );
+        int? at(Offset paper) {
+          final pixel = window.placement.pixelOf(paper);
+          return surfaceRgbaInPlace(
+            letters,
+            pixel.dx.floor(),
+            pixel.dy.floor(),
+          );
+        }
+
+        // Well inside a letter: as far as two pixels of it, it is solid.
+        final pixel = 1 /
+            (window.placement.pixelOf(const Offset(1, 0)).dx -
+                window.placement.pixelOf(Offset.zero).dx);
+        final solid = [
+          for (var y = -40; y < 120; y += 1)
+            for (var x = -40; x < 120; x += 1)
+              rect.center + Offset(x * pixel, y * pixel),
+        ].firstWhere(
+          (point) => [
+            for (var y = -2; y <= 2; y += 1)
+              for (var x = -2; x <= 2; x += 1)
+                at(point + Offset(x * pixel, y * pixel)),
+          ].every((rgba) => (rgba ?? 0) & 0xFF == 0xFF),
+        );
+
+        await take(tester, tool, CanvasTool.eyedropper);
+        await tester.tapAt(sheetPaperOnScreen(tester, solid));
+        await settleAsync(tester, () => taken.isNotEmpty);
+        await frames(tester);
+        final colour = at(solid)! >> 8;
+        expect(taken.toSet(), {0xFF000000 | colour});
+
+        tool.value = cutting(tool.value, source: CanvasReadSource.display);
+        await frames(tester);
+        final around = Offset(rect.width / 8, rect.height / 8);
+        await drag(tester, solid - around, solid + around);
+        await settleAsync(tester, () => hand.piece != null);
+        final image = hand.piece!.image;
+        final middle =
+            (image.height ~/ 2 * image.width + image.width ~/ 2) * 4;
+        expect(image.rgba.sublist(middle, middle + 4), [
+          colour >> 16,
+          (colour >> 8) & 0xFF,
+          colour & 0xFF,
+          0xFF,
+        ]);
+
+        await take(tester, tool, CanvasTool.fill);
+        final steps = session.historyManager.undoCount;
+        final beside = rect.center - Offset(rect.width / 4, rect.height / 4);
+        await tester.tapAt(sheetPaperOnScreen(tester, beside));
+        await landed(tester, session, steps);
+        expect(inkUnder(tester, window, beside), isTrue);
+        expect(inkUnder(tester, window, solid), isFalse);
       });
 
       testWidgets('an eraser drag over a window that holds no ink makes no '
