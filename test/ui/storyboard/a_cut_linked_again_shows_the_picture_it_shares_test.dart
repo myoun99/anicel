@@ -120,6 +120,6 @@ void main() {
     );
     expect(madeOf(second()), isNot(linked));
     // A picture on its way as the panel goes keeps the screen it is laid on.
-    expect(await settleAsync(tester, () => !pictures.pending), isTrue);
+    expect(await settleAsync(tester, () => !pictures.pending()), isTrue);
   });
 }
