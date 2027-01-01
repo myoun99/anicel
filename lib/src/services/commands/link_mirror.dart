@@ -1,3 +1,11 @@
+import '../../models/attached_layer_resolve.dart'
+    show
+        attachGroupBaseOf,
+        attachGroupSideOf,
+        attachedGroupEndIndex,
+        attachedGroupStartIndex,
+        newAttachedRowIndex;
+import '../../models/attached_placement.dart';
 import '../../models/conte_group.dart' show conteGroupOf;
 import '../../models/conte_key.dart';
 import '../../models/cut.dart';
@@ -8,6 +16,7 @@ import '../../models/layer_folder.dart' show LayerFolderQueries;
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_link_registry.dart' show LayerLinkRegistry;
+import '../../models/new_row_placement.dart' show newRowPlacement;
 import '../../models/project.dart';
 import '../../models/transform_track.dart';
 import '../project_lookup.dart';
@@ -686,18 +695,25 @@ LayerId? linkCounterpartIn(
 /// as they are given — [movedIds] the run that travelled, [folderIds] the
 /// rows it put in another folder — with the folders it changes there. Null
 /// where the sibling shares none of the moved rows, or not the folder they
-/// joined, or holds that one in a folder that moved: the structures have
-/// diverged, and the mirrors' rule is to stand down rather than guess.
+/// joined, or takes that one along — as the folder that moved, one in it, or
+/// one filing what rides the base that moved: the structures have diverged,
+/// and the mirrors' rule is to stand down rather than guess.
 ///
 /// Stack ORDER is shared structure, like existence and kind, so a row moved
 /// in one use site moves in all of them. It cannot be copied verbatim: a
 /// sibling holds rows the source does not (its own SE/CAM fixtures,
 /// unlinked rows), so the run is put where a row added there would be
-/// ([mirroredInsertionIndex]). A folder takes along what it holds THERE.
+/// ([mirroredSeat]). A folder takes along what it holds THERE, and a base the
+/// rows riding it there.
 ///
 /// ↩️It took what it holds in the source: a row that is in it here and out of
 /// it there was moved beside it, and named where the run landed - so the
 /// folder went into no other there (상담, 01-01).
+///
+/// Its side of the base is the one it has HERE after the move. ↩️A folder's
+/// was told there, by the stack it had not moved in yet: let go under the
+/// base, it stood over it in the other cut, with the rows that ride below
+/// (01-01, against 1.0.1).
 ///
 /// ↩️It stood above its neighbour below whatever folder either was in. The
 /// two cuts' rows in orders of their own (겸용 변경 pairs them and moves
@@ -717,11 +733,12 @@ mirroredPlacementAfterMove(
     targetCutId: sibling.cutId,
   );
 
-  LayerId? carrierOf(LayerId? folderId, Set<LayerId> among) => sibling.layers
+  LayerId? folderAmong(LayerId? folderId, Set<LayerId> among) => sibling.layers
       .ancestryOf(folderId)
       .where((folder) => among.contains(folder.id))
       .firstOrNull
       ?.id;
+  LayerId? baseOf(Layer row) => attachGroupBaseOf(row, sibling.layers);
   // What moved of itself, not with a folder it is in.
   final alone = [
     for (final Layer(:id, :folderId) in source.layers)
@@ -730,28 +747,36 @@ mirroredPlacementAfterMove(
           if (sibling.layers.byId(itself) case final row?) (from: id, row: row),
   ];
   final aloneIds = {for (final (from: _, :row) in alone) row.id};
-  // One in a folder that moved THERE goes with it, unless it was put in
-  // another here.
+  // One that rides another of them THERE goes with it, and one in a folder
+  // that moved there with that, unless it was put in another here.
   final tops = [
     for (final each in alone)
-      if (folderIds.containsKey(each.from) ||
-          carrierOf(each.row.folderId, aloneIds) == null)
+      if (!aloneIds.difference({each.row.id}).contains(baseOf(each.row)) &&
+          (folderIds.containsKey(each.from) ||
+              folderAmong(each.row.folderId, aloneIds) == null))
         each,
   ];
   if (tops.isEmpty) {
     return null;
   }
   final topIds = {for (final (from: _, :row) in tops) row.id};
-  // Each goes with what it holds THERE, in the order it holds it.
+  // Each goes with what it holds and what rides it THERE, as those stand.
+  LayerId goesWith(Layer row) => topIds.contains(row.id)
+      ? row.id
+      : folderAmong(row.folderId, topIds) ?? baseOf(row) ?? row.id;
   final moved = {
-    for (final (from: _, :row) in tops) ...[
-      for (final Layer(:id, :folderId) in sibling.layers)
-        if (!topIds.contains(id) && carrierOf(folderId, topIds) == row.id) id,
-      row.id,
-    ],
+    for (final (from: _, row: top) in tops)
+      for (final row in sibling.layers)
+        if (goesWith(row) == top.id) row.id,
   };
+  final bases = {
+    for (final (from: _, :row) in tops)
+      if (baseOf(row) case final base when !moved.contains(base)) base,
+  };
+  final rides = bases.length == 1 ? bases.single : null;
   // They land in ONE folder: the one they joined, or where they stayed in the
-  // one they were in, the first's own there.
+  // one they were in, the first's own there. Rows that ride a base have their
+  // seat by it, whatever folder is there.
   final joining = tops
       .where((each) => folderIds.containsKey(each.from))
       .firstOrNull;
@@ -760,7 +785,8 @@ mirroredPlacementAfterMove(
     landsIn = tops.first.row.folderId;
   } else if (folderIds[joining.from] case final joined?) {
     landsIn = there(joined);
-    if (landsIn == null || carrierOf(landsIn, topIds) != null) {
+    if (rides == null &&
+        (landsIn == null || folderAmong(landsIn, moved) != null)) {
       return null;
     }
   } else {
@@ -770,7 +796,7 @@ mirroredPlacementAfterMove(
     for (final row in sibling.layers)
       if (!moved.contains(row.id)) row,
   ];
-  final at = mirroredInsertionIndex(
+  final seat = mirroredSeat(
     links,
     source: (
       cutId: source.cutId,
@@ -778,19 +804,75 @@ mirroredPlacementAfterMove(
       index: source.layers.indexWhere((row) => movedIds.contains(row.id)),
     ),
     sibling: (cutId: sibling.cutId, layers: rest),
-    folderId: landsIn,
+    home: (
+      folderId: landsIn,
+      rides: rides,
+      side:
+          attachGroupSideOf(
+            source.layers.byId(tops.first.from)!,
+            source.layers,
+          ) ??
+          attachGroupSideOf(tops.first.row, sibling.layers) ??
+          AttachedPlacement.above,
+    ),
+  );
+  final landed = [
+    for (final row in sibling.layers)
+      if (moved.contains(row.id))
+        // What rides a base there is filed with it, where it was.
+        if (topIds.contains(row.id) ||
+            folderAmong(row.folderId, moved) == null)
+          row.copyWith(folderId: seat.folderId)
+        else
+          row,
+  ];
+  final laid = _ridersBroughtToTheirBases(
+    [
+      ...rest.take(seat.index),
+      ...landed,
+      ...rest.skip(seat.index),
+    ],
+    {for (final id in movedIds) ?there(id)},
   );
   return (
-    order: [
-      for (final row in rest.take(at)) row.id,
-      ...moved,
-      for (final row in rest.skip(at)) row.id,
-    ],
+    order: [for (final row in laid) row.id],
     folderIds: {
-      for (final (from: _, :row) in tops)
-        if (row.folderId != landsIn) row.id: landsIn,
+      for (final row in laid)
+        if (row.folderId != sibling.layers.byId(row.id)!.folderId)
+          row.id: row.folderId,
     },
   );
+}
+
+/// [rows] with each of [moved] that rides a base and stands out of its run
+/// brought to that run's end, on its side: one that came in a folder which
+/// holds other rows there, and so is none of the group's.
+///
+/// ↩️It was left in that folder, which went where its folder did: the row
+/// rode a base another group and a folder stood between (01-01, the save's
+/// random hands).
+List<Layer> _ridersBroughtToTheirBases(List<Layer> rows, Set<LayerId> moved) {
+  var laid = rows;
+  for (final row in rows) {
+    final base = laid.byId(row.attachedToLayerId ?? row.id);
+    final at = laid.indexOf(row);
+    if (base == null ||
+        !moved.contains(row.id) ||
+        at >= attachedGroupStartIndex(base.id, laid) &&
+            at < attachedGroupEndIndex(base.id, laid)) {
+      continue;
+    }
+    final others = [
+      for (final other in laid)
+        if (other.id != row.id) other,
+    ];
+    laid = others
+      ..insert(
+        newAttachedRowIndex(base.id, others, row.attachedPlacement),
+        row.copyWith(folderId: base.folderId),
+      );
+  }
+  return laid;
 }
 
 /// A cut's rows as a seat is looked for among them: the cut's own, or the
@@ -801,8 +883,118 @@ typedef CutRows = ({CutId cutId, List<Layer> layers});
 /// it.
 typedef CutSeat = ({CutId cutId, List<Layer> layers, int index});
 
+/// What a row is of in a cut: the folder it is in, and the base it rides, on
+/// which side of it (none: it rides none).
+typedef RowHome = ({
+  LayerId? folderId,
+  LayerId? rides,
+  AttachedPlacement side,
+});
+
+/// Where a row at [source]'s seat stands in [sibling]: its seat among the
+/// rows there ([mirroredInsertionIndex]), in the folder of its [home] there
+/// where it may stand in that one.
+///
+/// An attach group is one run, and what files its rows holds no other: a row
+/// of none stands past the group and out of its folders, one that rides
+/// stands in the group — where its folder holds other rows there, at the
+/// group's end, in the base's folder.
+///
+/// ⛔ONE law for every row a 겸용 cut takes because its twin did — a row
+/// added (`AddLayerCommand`), a linked paste (`LinkDuplicateLayerCommand`),
+/// a row only one of two cuts made 겸용 held (`ConvertToLinkedCutCommand`,
+/// which put it on top of the stack) — and for the rows moved there
+/// ([mirroredPlacementAfterMove]).
+///
+/// ↩️The two cuts were taken to file alike and to group alike, and the seat
+/// alone was asked: a row pasted past a group in one cut stood in the middle
+/// of it in the other, whose group had a row more, and one of a folder that
+/// files a base's rows in the other stood among those (01-01, the save's
+/// random hands).
+({int index, LayerId? folderId}) mirroredSeat(
+  LayerLinkRegistry registry, {
+  required CutSeat source,
+  required CutRows sibling,
+  required RowHome home,
+}) {
+  final (:folderId, :rides, :side) = home;
+  final rows = sibling.layers;
+  int seatIn(LayerId? folder) => mirroredInsertionIndex(
+    registry,
+    source: source,
+    sibling: sibling,
+    folderId: folder,
+  );
+  final base = rides == null ? null : rows.byId(rides);
+  if (base == null) {
+    final filing = rows
+        .ancestryOf(folderId)
+        .where((folder) => attachGroupBaseOf(folder, rows) != null)
+        .lastOrNull;
+    final folder = filing == null ? folderId : filing.folderId;
+    return (
+      index: newRowPlacement(rows, seatIn(folder)).index,
+      folderId: folder,
+    );
+  }
+  final at = rows.indexOf(base);
+  final (start, end) = (
+    attachedGroupStartIndex(base.id, rows),
+    attachedGroupEndIndex(base.id, rows),
+  );
+  if (folderId == base.folderId) {
+    final index = seatIn(folderId);
+    final (from, to) = side == AttachedPlacement.below
+        ? (start, at)
+        : (at + 1, end);
+    if (index >= from && index <= to) {
+      return (index: index, folderId: folderId);
+    }
+  } else if (_filesTheRowsOf(base, folderId, rows, side: side)) {
+    return (index: seatIn(folderId), folderId: folderId);
+  }
+  return (
+    index: newAttachedRowIndex(base.id, rows, side),
+    folderId: base.folderId,
+  );
+}
+
+/// Whether [folder] files rows riding [base] on [side] of it in [rows]: one
+/// that does, or an empty one at that end of their run — by itself, or in
+/// one that holds nothing but such.
+bool _filesTheRowsOf(
+  Layer base,
+  LayerId? folder,
+  List<Layer> rows, {
+  required AttachedPlacement side,
+}) {
+  final over = rows.ancestryOf(folder);
+  if (over.isEmpty) {
+    return false;
+  }
+  if (attachGroupBaseOf(over.first, rows) case final filed?) {
+    return filed == base.id && attachGroupSideOf(over.first, rows) == side;
+  }
+  final outer = over
+      .where((it) => it.folderId == base.folderId)
+      .firstOrNull;
+  if (outer == null) {
+    return false;
+  }
+  final held = rows.subtreeMembersOf(outer.id);
+  return held.every((row) => row.kind.groupsLayers) &&
+      rows.indexOf(outer) ==
+          switch (side) {
+            AttachedPlacement.above =>
+              attachedGroupEndIndex(base.id, rows) + held.length,
+            AttachedPlacement.below =>
+              attachedGroupStartIndex(base.id, rows) - 1,
+          };
+}
+
 /// Where a layer inserted at [source]'s index among its cut's rows must sit
-/// in [sibling]'s own list, in [folderId] there (none = the top level).
+/// in [sibling]'s own list, in [folderId] there (none = the top level) —
+/// where [mirroredSeat] starts from.
 ///
 /// The layer list runs bottom-up (inserting ABOVE a row is `index + 1`),
 /// so this walks DOWN from the insertion point for the nearest LINKED
@@ -820,12 +1012,6 @@ typedef CutSeat = ({CutId cutId, List<Layer> layers, int index});
 /// not between two that were each their own (겸용 변경): the row would have
 /// stood in the middle of a folder's run without belonging to it
 /// ([folderStructureProblem]).
-///
-/// ⛔ONE law for every row a 겸용 cut takes because its twin did — a row
-/// added (`AddLayerCommand`), a linked paste (`LinkDuplicateLayerCommand`),
-/// a row only one of two cuts made 겸용 held (`ConvertToLinkedCutCommand`,
-/// which put it on top of the stack) — and for the rows moved there
-/// ([mirroredPlacementAfterMove]).
 int mirroredInsertionIndex(
   LayerLinkRegistry registry, {
   required CutSeat source,

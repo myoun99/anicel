@@ -1,6 +1,6 @@
 import 'attached_layer_resolve.dart' show attachedGroupEndIndex;
 import 'layer.dart';
-import 'layer_folder.dart' show attachOrganizerBaseOf;
+import 'layer_folder.dart' show attachGroupBaseOf;
 import 'layer_id.dart';
 import 'layer_kind.dart';
 import 'layer_sections.dart' show sectionPlaceIn;
@@ -58,10 +58,10 @@ import 'layer_sections.dart' show sectionPlaceIn;
 /// 정정: 「폴더에 선 상태 유지가아니라 만든 레이어에 서지도록」). ↩️Staying
 /// on the folder was read into 「서있는상태는 유지」 and is gone.
 ///
-/// ⛔Not an attach ORGANIZER: everything inside one rides its base (유저
+/// ⛔Not a folder of an attach GROUP: everything inside one rides its base (유저
 /// 2026-08-29: 「a레이어 어태치 안에 있는 모든거는 a에 대한 어태치여야해」),
-/// and a new row rides nothing — it goes above the organizer, as above any
-/// row.
+/// and a new row rides nothing — it goes above the group, as above any row
+/// of it.
 ({int index, LayerId? folderId}) newRowPlacementOn(
   List<Layer> stack,
   LayerId? standing,
@@ -71,7 +71,7 @@ import 'layer_sections.dart' show sectionPlaceIn;
     return newRowPlacement(stack, stack.length);
   }
   final row = stack[index];
-  if (row.kind.groupsLayers && attachOrganizerBaseOf(row, stack) == null) {
+  if (row.kind.groupsLayers && attachGroupBaseOf(row, stack) == null) {
     // The folder row sits right above its members: its own seat is the
     // top of their run, and the folder steps up over the new row.
     return (index: index, folderId: row.id);
@@ -93,11 +93,10 @@ import 'layer_sections.dart' show sectionPlaceIn;
 ({int index, LayerId? folderId}) conteRowPlacement(List<Layer> stack) =>
     newRowPlacement(stack, 0);
 
-/// The attach group [layer] belongs to, named by its base: a rider names
-/// the base it rides, an organizer folder the base it organizes, and any
-/// other row its own group.
+/// The attach group [layer] belongs to, named by its base
+/// ([attachGroupBaseOf]) — and any row of none its own.
 LayerId attachGroupOf(Layer layer, List<Layer> stack) =>
-    layer.attachedToLayerId ?? attachOrganizerBaseOf(layer, stack) ?? layer.id;
+    attachGroupBaseOf(layer, stack) ?? layer.id;
 
 /// Where a row put down above [row] goes in [stack] as it stands NOW: the
 /// seat right above it, and the top of the stack when [row] names none

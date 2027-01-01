@@ -44,7 +44,7 @@ class _FolderAndAttachmentCommands {
   /// That single line is what makes "an empty row mounts FREE" a consequence
   /// rather than a special case, and it errs only toward keeping work: a cut
   /// where the row has real timing of its own never has it replaced.
-  List<Command> layerAttachmentCommands({
+  List<SetLayerAttachmentCommand> layerAttachmentCommands({
     required CutId cutId,
     required LayerAttachDrop attach,
     String description = 'Attach layer',
@@ -53,7 +53,7 @@ class _FolderAndAttachmentCommands {
       return const [];
     }
     final project = _coordinator.repository.requireProject();
-    final commands = <Command>[];
+    final commands = <SetLayerAttachmentCommand>[];
 
     for (final layerId in attach.detachIds) {
       for (final use in _coordinator._links.linkedRowUses(
@@ -127,6 +127,9 @@ class _FolderAndAttachmentCommands {
       );
       final mode = _coordinator._mountMode(uses);
       for (final use in uses) {
+        if (_holdsRows(project, use.rowId)) {
+          continue;
+        }
         commands.add(
           SetLayerAttachmentCommand(
             repository: _coordinator.repository,
@@ -144,6 +147,15 @@ class _FolderAndAttachmentCommands {
     }
     return commands;
   }
+
+  /// Whether [rowId] is a folder with rows in it, which rides a base by
+  /// those (F-139) — a linked cut may hold some in one that is empty in the
+  /// cut it is let go on a base in.
+  static bool _holdsRows(Project project, LayerId rowId) =>
+      requireCut(project, cutIdOfLayer(project, rowId, standing: null)!)
+          .layers
+          .subtreeMembersOf(rowId)
+          .any((row) => !row.kind.groupsLayers);
 
   /// The attach row [layerId] turned to [mode] on the base it rides, in
   /// every cut of its link group as one step — false, and nothing written,
@@ -265,21 +277,29 @@ class _FolderAndAttachmentCommands {
 
   /// Commits an attach change on its own — the Layer menu's 장착·해제, where
   /// no row is dragged. Its rows still change seats, so the default names
-  /// follow them as a drag's do. Empty input is a no-op rather than an
-  /// empty undo entry.
+  /// follow them as a drag's do — and they may have to move where they do
+  /// not here: a linked cut's group can go on past a row that is the last of
+  /// it in this one. One that changes nothing is a no-op rather than an empty
+  /// undo entry.
   void setLayerAttachment({
     required CutId cutId,
     required LayerAttachDrop attach,
     String description = 'Attach layer',
   }) {
-    _coordinator._executeMovingSeats(
-      cutId,
-      description,
-      layerAttachmentCommands(
-        cutId: cutId,
-        attach: attach,
-        description: description,
-      ),
+    if (layerAttachmentCommands(cutId: cutId, attach: attach).isEmpty) {
+      return;
+    }
+    _coordinator.setLayerPlacement(
+      cutId: cutId,
+      order: [
+        for (final row in _coordinator._requireCut(cutId).layers) row.id,
+      ],
+      movedIds: {
+        ...attach.detachIds,
+        for (final mount in attach.mounts) mount.layerId,
+      },
+      attach: attach,
+      description: description,
     );
   }
 }

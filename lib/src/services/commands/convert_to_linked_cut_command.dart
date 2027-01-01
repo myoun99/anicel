@@ -1,15 +1,18 @@
 import '../../models/attached_layer_resolve.dart'
-    show isAttachedLayer, newAttachedRowIndex;
+    show
+        attachGroupBaseOf,
+        attachGroupSideOf,
+        isAttachedLayer,
+        newAttachedRowIndex;
 import '../../models/attached_placement.dart';
 import '../../models/cel_pictures.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
-import '../../models/layer_folder.dart' show attachOrganizerBaseOf;
+import '../../models/layer_folder.dart' show LayerFolderQueries;
 import '../../models/layer_id.dart';
 import '../../models/layer_link_registry.dart';
-import '../../models/new_row_placement.dart' show newRowPlacement;
 import '../../models/project.dart';
 import '../brush_frame_store.dart';
 import '../command.dart';
@@ -20,7 +23,7 @@ import '../project_tree_editor.dart';
 import '../project_repository.dart';
 import 'convert_to_linked_cut_plan.dart';
 import 'link_group_parts.dart' show LinkPartCopies, LinkPartCopy;
-import 'link_mirror.dart' show linkedCutSiblings, mirroredInsertionIndex;
+import 'link_mirror.dart' show linkedCutSiblings, mirroredSeat;
 import 'linked_cut_field_command.dart' show withLinkedCutFieldsOf;
 import 'one_key_a_name.dart' show withOneKeyAName;
 
@@ -355,30 +358,46 @@ class ConvertToLinkedCutCommand implements Command {
   /// them — and outward from the base, the rows above it bottom-up and the
   /// rows below it top-down. Each then lands at its group's outer end
   /// ([_seated]), and the group keeps the order it stood in.
+  ///
+  /// A folder that rides a base itself (F-139) goes with the rows that do,
+  /// before the riders in it, and the folders in it after them all. ↩️It was
+  /// counted a folder and a rider, and stood in the cut twice (01-01, 1.0.1
+  /// too).
   List<LayerId> _inLandingOrder(List<Layer> layers, List<LayerId> onlyIds) {
     final rows = [for (final id in onlyIds) layers.byId(id)!];
     bool ridesBelow(Layer row) =>
         isAttachedLayer(row) &&
         row.attachedPlacement == AttachedPlacement.below;
     bool ridesAbove(Layer row) => isAttachedLayer(row) && !ridesBelow(row);
-    return [
-      // A folder stands above all it holds.
+    Iterable<Layer> ridingOver(Layer row) =>
+        layers.ancestryOf(row.folderId).where(isAttachedLayer);
+    // A folder stands above all it holds.
+    final folders = [
       for (final row in rows.reversed)
-        if (row.kind.groupsLayers) row.id,
+        if (row.kind.groupsLayers && !isAttachedLayer(row)) row,
+    ];
+    return {
+      for (final row in folders)
+        if (ridingOver(row).isEmpty) row.id,
       for (final row in rows)
         if (!isAttachedLayer(row) && !row.kind.groupsLayers) row.id,
-      for (final row in rows)
-        if (ridesAbove(row)) row.id,
-      for (final row in rows.reversed)
-        if (ridesBelow(row)) row.id,
-    ];
+      for (final row in [
+        ...rows.where(ridesAbove),
+        ...rows.reversed.where(ridesBelow),
+      ]) ...[
+        for (final folder in ridingOver(row).toList().reversed)
+          if (onlyIds.contains(folder.id)) folder.id,
+        row.id,
+      ],
+      for (final row in folders) row.id,
+    }.toList();
   }
 
   /// [copy] as it stands in the cut it is copied into, and its seat there:
   /// where the row it was copied from — the one at [above] of the other of
   /// [sides] — stands in its own cut, by the law a row added to a 겸용 cut
-  /// finds its place in the twin ([mirroredInsertionIndex]), in the folder
-  /// linked to that row's.
+  /// finds its place in the twin ([mirroredSeat]), in the folder linked to
+  /// that row's.
   ///
   /// ↩️On top of the stack, out of every folder. A folder one cut held
   /// alone arrived empty with its rows loose above it, and where a row
@@ -418,44 +437,40 @@ class ConvertToLinkedCutCommand implements Command {
             targetCutId: into.cutId,
           );
     final source = from.layers[above];
-    final base = switch (source.attachedToLayerId) {
+    final base = switch (attachGroupBaseOf(source, from.layers)) {
       final id? => from.layers.byId(id),
       null => null,
     };
-    final seat = switch (there(base?.id)) {
+    final rides = switch (there(base?.id)) {
       final id? => into.layers.byId(id),
       null => null,
     };
-    if (seat != null && source.folderId == base!.folderId) {
+    final row = isAttachedLayer(source) && rides != null
+        ? copy.copyWith(attachedToLayerId: rides.id)
+        : copy;
+    if (isAttachedLayer(row) &&
+        rides != null &&
+        source.folderId == base!.folderId) {
       return (
-        row: copy.copyWith(
-          attachedToLayerId: seat.id,
-          folderId: seat.folderId,
-        ),
+        row: row.copyWith(folderId: rides.folderId),
         index: newAttachedRowIndex(
-          seat.id,
+          rides.id,
           into.layers,
           copy.attachedPlacement,
         ),
       );
     }
-    final folderId = there(source.folderId);
-    final index = mirroredInsertionIndex(
+    final (:index, :folderId) = mirroredSeat(
       linked,
       source: (cutId: from.cutId, layers: from.layers, index: above),
       sibling: (cutId: into.cutId, layers: into.layers),
-      folderId: folderId,
-    );
-    return (
-      row: copy.copyWith(
-        attachedToLayerId: seat?.id ?? copy.attachedToLayerId,
-        folderId: folderId,
+      home: (
+        folderId: there(source.folderId),
+        rides: rides?.id,
+        side: attachGroupSideOf(source, from.layers) ?? copy.attachedPlacement,
       ),
-      // A row of no group stands beside one, never in it.
-      index: seat != null || attachOrganizerBaseOf(source, from.layers) != null
-          ? index
-          : newRowPlacement(into.layers, index).index,
     );
+    return (row: row.copyWith(folderId: folderId), index: index);
   }
 
   /// [source]'s union copy as [planned] — an EMPTY timeline, the bank

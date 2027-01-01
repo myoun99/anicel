@@ -22,7 +22,11 @@ import 'layer.dart';
 import 'layer_folder.dart';
 
 export 'layer_folder.dart'
-    show attachFolderLevelsAbove, attachGroupBaseOf, attachOrganizerBaseOf;
+    show
+        attachFolderBaseOf,
+        attachFolderLevelsAbove,
+        attachGroupBaseOf,
+        attachOrganizerBaseOf;
 import 'layer_id.dart';
 import 'layer_kind.dart' show LayerKind;
 import '../core/first_unused.dart' show firstUnusedName;
@@ -628,13 +632,12 @@ int attachedGroupStartIndex(LayerId baseId, List<Layer> layers) {
   return start;
 }
 
-/// Whether [layer] is a row of [baseId]'s attach group other than the base:
-/// one riding it, or an organizer folder over rows that do — the one test
+/// Whether [layer] is a row of [baseId]'s attach group other than the base
+/// ([attachGroupBaseOf]): one riding it, or a folder of those — the one test
 /// the group's run ([attachedGroupStartIndex], [attachedGroupEndIndex]) and
 /// its members wherever they stand ([attachedGroupMembers]) are read by.
 bool _ofAttachGroup(Layer layer, LayerId baseId, List<Layer> layers) =>
-    layer.attachedToLayerId == baseId ||
-    attachOrganizerBaseOf(layer, layers) == baseId;
+    attachGroupBaseOf(layer, layers) == baseId;
 
 /// The index just past [baseId]'s attach group — base plus its contiguous
 /// attach rows AND their organizer folder rows — in [layers]; insertion
@@ -1067,7 +1070,7 @@ AttachedPlacement? _organizerFolderPlacement(
   List<Layer> layers, {
   LayerFolderIndex? folders,
 }) {
-  final baseId = attachOrganizerBaseOf(layer, layers, folders: folders);
+  final baseId = attachFolderBaseOf(layer, layers, folders: folders);
   if (baseId == null) {
     return null;
   }

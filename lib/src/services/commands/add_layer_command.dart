@@ -179,7 +179,19 @@ class AddLayerCommand implements Command {
         index: sourceIndex,
       );
       for (final mirror in mirrors) {
-        final sibling = requireCut(next, mirror.cutId);
+        final seat = mirroredSeat(
+          project.linkRegistry,
+          source: (cutId: cutId, layers: source.layers, index: sourceIndex),
+          sibling: (
+            cutId: mirror.cutId,
+            layers: requireCut(next, mirror.cutId).layers,
+          ),
+          home: (
+            folderId: mirror.folderId,
+            rides: mirror.attachedToLayerId,
+            side: row.attachedPlacement,
+          ),
+        );
         next = _withLayerInserted(
           next,
           cutId: mirror.cutId,
@@ -188,22 +200,13 @@ class AddLayerCommand implements Command {
             // Anchors point at the SIBLING's rows; `folderId` takes null
             // through its sentinel, so a source outside any folder puts
             // its copies outside too.
-            folderId: mirror.folderId,
+            folderId: seat.folderId,
             attachedToLayerId: mirror.attachedToLayerId,
             effects: mirror.effects,
             matte: mirror.matte,
             timeline: panels[mirror.layerId]?.timeline ?? const {},
           ),
-          index: mirroredInsertionIndex(
-            project.linkRegistry,
-            source: (
-              cutId: cutId,
-              layers: source.layers,
-              index: sourceIndex,
-            ),
-            sibling: (cutId: mirror.cutId, layers: sibling.layers),
-            folderId: mirror.folderId,
-          ),
+          index: seat.index,
         );
       }
 
