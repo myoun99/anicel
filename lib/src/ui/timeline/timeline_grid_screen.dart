@@ -609,6 +609,32 @@ final class _GridScreen {
     _laid = null;
   }
 
+  /// [slot]'s row has painted, and laid what it [laidBefore] or something
+  /// else.
+  ///
+  /// 🚨THE SAME TILES WHERE THEY STOOD CHANGE NOTHING ON THE SCREEN: it is
+  /// not laid again for them, and no frame waits ([_RenderGridScreen
+  /// .upWithin]) for a lay that shows what the one up does. A value carried
+  /// by a handle on the canvas is another layer to its rows at every step,
+  /// and they paint. 🔬Surface Pro 11, a point of a Mesh Warp led by a pen
+  /// (2027-01-01): a quarter of the UI thread's time went in that wait,
+  /// behind the warp the engine was making.
+  ///
+  /// Where the frame up lacks any of it, the row drew that itself till the
+  /// next lay is up ([_RenderGridScreenSlot._drawnItselfTill]): laid again.
+  ///
+  /// A frame laid ahead is let go of whatever it laid: what the next page
+  /// holds of the row may be new.
+  void _rowPainted(
+    _RenderGridScreenSlot slot, {
+    required List<TimelineGridScreenTile> laidBefore,
+  }) {
+    _letGoOfAhead();
+    if (slot._drawsWhatIsNotUp || !listEquals(slot._laid, laidBefore)) {
+      _rowChanged();
+    }
+  }
+
   /// Whether rows lay here changed ([shows]): every row asks again whether
   /// it lays its tiles here, and the box whether it shows what they lay.
   void _laysChanged() {
@@ -2078,6 +2104,7 @@ class _RenderGridScreenSlot extends RenderProxyBox
   /// into a scene. What it laid before is let go, and what it asked of the
   /// engine is handed over as it is done ([AppGpuGridBatch.handOver]).
   void _paintRow(void Function() paint, {_DrawnItselfLayer? drawingItself}) {
+    final laidBefore = [..._laid];
     _letGo();
     _drawingItself = drawingItself;
     debugDrawsHanded = 0;
@@ -2088,7 +2115,6 @@ class _RenderGridScreenSlot extends RenderProxyBox
     _laidSince = [];
     _drawsWhatIsNotUp = false;
     final screen = _screen;
-    screen?._rowChanged();
     _lays = screen?._answers(this) ?? false;
     _aheadOf = null;
     final outer = _painting;
@@ -2105,6 +2131,7 @@ class _RenderGridScreenSlot extends RenderProxyBox
     if (_drawsWhatIsNotUp && _lays && screen != null) {
       _drawnItselfTill = screen._laysMade + 1;
     }
+    screen?._rowPainted(this, laidBefore: laidBefore);
   }
 
   /// What the row says it lays where the next page's turn stands it
