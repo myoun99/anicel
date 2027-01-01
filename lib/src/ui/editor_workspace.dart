@@ -285,6 +285,7 @@ import 'timesheet_tab_host.dart';
 import 'input/control_press_claim.dart';
 import 'input/os_file_drop.dart';
 import 'input/wheel_law.dart' show ShortRoomScrollPhysics;
+import 'widgets/drawn_icons.dart';
 import 'widgets/icon_while_on.dart';
 
 part 'workspace/workspace_collapsed_rows.dart';

@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <rect fill="currentColor" x="1" y="1" width="22" height="22" rx="5"/>
   <g transform="translate(2.4 2.4) scale(.8)">
-  <path class="cut" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round" d="M14.6 6.1l3.3 3.3-7.6 7.6-4.3 1 1-4.3z"/></g>
+  <g transform="translate(-5.04 -5.04) scale(1.42)">
+  <path class="cut" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round" d="M14.6 6.1l3.3 3.3-7.6 7.6-4.3 1 1-4.3z"/></g></g>
 </svg>
