@@ -342,17 +342,24 @@ CanvasSize? rowPoseSpace(
   )?.canvasSize,
 );
 
-/// The lanes of every OTHER use of ([cutId], [layerId])'s cel bank — its
-/// 겸용 siblings in other cuts and its link-duplicated twins in its own —
-/// or [CelBankLanes.unshared] when the row is not linked (F-136) — each as
-/// [laid] has it, where the step that asks lays that row too.
+/// The rows that use ([cutId], [layerId])'s cels besides it — its 겸용
+/// siblings in other cuts and its link-duplicated twins in its own — each as
+/// [laid] has it, where the step that asks lays that row too; none for a row
+/// linked with no other.
 ///
-/// ⛔Not the row itself in its 동기컷's other cuts
-/// ([LayerLinkRegistry.linkedBeyondItsSync], I-150-Q3: 「실질 같은컷 취급」):
-/// what this one lets go of they do, in the same step. ↩️They were asked, and
-/// showed it still: no cel such a cut let go of ever left its bank, and no
-/// panel of its conte went to another cut (2027-01-01).
-CelBankLanes celBankLanesOf(
+/// 🚨WHO HOLDS A ROW'S BANK, ASKED IN ONE PLACE: whether another row still
+/// shows a cel is asked of these ([celBankLanesOf]), and a write of the bank
+/// is written to these (`UpdateLayerTimelineCommand`). ↩️Each counted for
+/// itself, and a fix of one left the other as it was (상담 2027-01-01).
+///
+/// ⛔A 동기컷 is ONE cut (I-150-Q3: 「실질 같은컷 취급」): not the row itself
+/// in the sync's other cuts ([LayerLinkRegistry.linkedBeyondItsSync]), and
+/// another row once however many timelines show it ([eachSyncOnce]) — what
+/// is written to the one is laid on the others whole as the step ends
+/// ([projectWithItsSyncsAligned]), and until then they stand as before it.
+/// ↩️They were asked, and showed it still: no cel such a cut let go of ever
+/// left its bank, and no panel of its conte went to another cut.
+List<({CutId cutId, Layer layer})> rowsOfItsBankBeside(
   Project project, {
   required CutId cutId,
   required LayerId layerId,
@@ -363,21 +370,89 @@ CelBankLanes celBankLanesOf(
     layerId: layerId,
   );
   if (others.isEmpty) {
-    return CelBankLanes.unshared;
+    return const [];
   }
-  return CelBankLanes(
-    [
-      for (final member in others)
-        (laid[member.layerId] ??
-                requireLayer(
-                  project,
-                  cutId: member.cutId,
-                  layerId: member.layerId,
-                ))
-            .timeline,
-    ],
-    rows: {for (final member in others) member.layerId},
+  final cuts = eachSyncOnce(project, [
+    for (final member in others) member.cutId,
+  ], standing: cutId);
+  return [
+    for (final member in others)
+      if (cuts.contains(member.cutId))
+        (
+          cutId: member.cutId,
+          layer:
+              laid[member.layerId] ??
+              requireLayer(
+                project,
+                cutId: member.cutId,
+                layerId: member.layerId,
+              ),
+        ),
+  ];
+}
+
+/// [cuts] with each 동기컷 among them once: as the cut [standing], else the
+/// one in the timeline open — whose content the others take
+/// ([projectWithItsSyncsAligned]) — else the first.
+Set<CutId> eachSyncOnce(
+  Project project,
+  Iterable<CutId> cuts, {
+  required CutId standing,
+}) {
+  final registry = project.linkRegistry;
+  if (registry.syncs.isEmpty) {
+    return cuts.toSet();
+  }
+  bool open(CutId id) =>
+      project.tracks.any((track) => track.cuts.any((cut) => cut.id == id));
+  final bySync = <CutId, Set<CutId>>{};
+  for (final cut in cuts) {
+    bySync.putIfAbsent(registry.syncCanonicalOf(cut), () => {}).add(cut);
+  }
+  return {
+    for (final same in bySync.values)
+      if (same.length == 1)
+        same.first
+      else if (same.contains(standing))
+        standing
+      else
+        same.where(open).firstOrNull ?? same.first,
+  };
+}
+
+/// The lanes of every OTHER use of ([cutId], [layerId])'s cel bank
+/// ([rowsOfItsBankBeside]), or [CelBankLanes.unshared] when the row is not
+/// linked (F-136).
+///
+/// Each as its cut SHOWS it ([attachedRowAsShown]): a synced row keeps no
+/// blocks of its own and shows its cels by its base's. ↩️Asked for its own
+/// it showed none, and a block of the row linked with it, let go of its
+/// base, took the cel from under it — carried onto another row, or deleted
+/// with what was drawn there (01-01, 1.0.1 too).
+CelBankLanes celBankLanesOf(
+  Project project, {
+  required CutId cutId,
+  required LayerId layerId,
+  Map<LayerId, Layer> laid = const {},
+}) {
+  final others = rowsOfItsBankBeside(
+    project,
+    cutId: cutId,
+    layerId: layerId,
+    laid: laid,
   );
+  return others.isEmpty
+      ? CelBankLanes.unshared
+      : CelBankLanes(
+          [
+            for (final (:cutId, :layer) in others)
+              attachedRowAsShown(layer, [
+                for (final row in requireCut(project, cutId).layers)
+                  laid[row.id] ?? row,
+              ]).timeline,
+          ],
+          rows: {for (final (cutId: _, :layer) in others) layer.id},
+        );
 }
 
 /// [celBankLanesOf] the row [layerId] in the cut it is in, [standing] the
