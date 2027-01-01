@@ -16,6 +16,7 @@ import 'package:anicel/src/services/last_stroke_slot.dart';
 import 'package:anicel/src/ui/diagnostics/memory_census.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/session/pixel_clip.dart';
 
 import '../../helpers/tiles_on_the_engine.dart';
 
@@ -100,9 +101,18 @@ void main() {
     held.dispose();
     expect(records() - before, 400);
 
-    final board = session.appClipboard.pixels..hold(pieceOf(picture));
+    void copied(BrushStampImage image) {
+      final piece = pieceOf(image);
+      session.appClipboard.pixels.hold(
+        PixelClip.one(piece),
+        forOthers: piece,
+        of: const [],
+      );
+    }
+
+    copied(picture);
     expect(records() - before, 0, reason: '픽셀 복사\'s board, on its row');
-    board.hold(pieceOf(pictureOf('copied')));
+    copied(pictureOf('copied'));
     expect(records() - before, 400);
 
     tile.readPixels((_, _) {});

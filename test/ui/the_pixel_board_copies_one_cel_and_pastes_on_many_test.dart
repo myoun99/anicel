@@ -24,6 +24,7 @@ import 'package:anicel/src/services/wait_window.dart' show reachesManyBlocks;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/session/pixel_board.dart';
 
 import '../helpers/a_move_lands.dart';
 import '../helpers/settle_async.dart';
@@ -34,8 +35,10 @@ import '../helpers/shared_pill.dart';
 /// 존재하는것들 …), 다만 선택도구로 선택한게 있으면 선택된곳만 복사 …
 /// 프레임 복사랑 같은 클립보드 기억하는게아니야 … 붙여넣기는 위나 아래로
 /// 나뉨 … 붙여넣기로 선택도구 있으면 선택부분에만, 없으면 기억된 전체 …
-/// 여러 프레임 선택해서 동시 붙여넣기 가능. 다만 복사는 여러프레임
-/// 선택해도 무시. 현재 그림만 복사임」.
+/// 여러 프레임 선택해서 동시 붙여넣기 가능」.
+/// ↩️「다만 복사는 여러프레임 선택해도 무시. 현재 그림만 복사임」 — till
+/// 유저 2027-01-01 (places-that-act-on-one-of-several-picked-Q3 = a): a copy
+/// holds every picture picked.
 void main() {
   // The one drawable row's timeline: three single cels, a cel HELD for two
   // frames (3–4), an EMPTY frame (5) and one more cel (6).
@@ -174,8 +177,8 @@ void main() {
     );
   }
 
-  testWidgets('copy reads the cel you stand on — a frame range does not '
-      'widen it (「복사는 여러프레임 선택해도 무시」)', (tester) async {
+  testWidgets('copy reads every cel of a frame range, and gives the other '
+      'programs the one you stand on', (tester) async {
     final session = await pump(tester);
     paint(session, 'c0', left: 10, top: 10, right: 20, bottom: 20, rgba: red);
     paint(session, 'c1', left: 40, top: 40, right: 50, bottom: 50, rgba: blue);
@@ -185,13 +188,23 @@ void main() {
     await theMoveLands(tester, session);
 
     session.pixelVerbs.pixelClipboardVerbStep(PixelClipboardVerb.copy).step();
-    final piece = session.appClipboard.pixels.piece!;
+    final PixelBoard(piece: piece!, clip: clip!) = session.appClipboard.pixels;
 
     expect(
-      (piece.originLeft, piece.originTop),
-      (40, 40),
-      reason: 'the STANDING cel (c1) and nothing of c0, though the range '
-          'covers both',
+      [for (final held in clip.pieces) (held.originLeft, held.originTop)],
+      [(10, 10), (40, 40)],
+      reason: 'c0 and c1, in the range\'s order; c2 holds nothing',
+    );
+    expect((piece.originLeft, piece.originTop), (40, 40));
+    bool heldPastItsProject(String cel) => session.pixelEditing.coordinator!
+        .currentSurfaceOf(keyOf(session, cel))
+        .tiles
+        .values
+        .every((tile) => tile.isCopied);
+    expect(
+      (heldPastItsProject('c0'), heldPastItsProject('c1')),
+      (true, true),
+      reason: 'every piece is held one way, the one stood on too',
     );
     expect(piece.image.rgba.sublist(0, 4), blue);
     expect(
@@ -357,6 +370,43 @@ void main() {
     await tester.pump();
     expect(pixel(session, 'c1', 15, 15), clear, reason: 'one undo, all cels');
     expect(pixel(session, 'c2', 15, 15), clear);
+  });
+
+  testWidgets('🎯a range\'s pictures go one by one onto the cels of another, '
+      'and from the cel stood on along the row — a cel held over frames '
+      'once, an empty frame passed by', (tester) async {
+    final session = await pump(tester);
+    paint(session, 'c0', left: 10, top: 10, right: 20, bottom: 20, rgba: red);
+    paint(session, 'c1', left: 10, top: 10, right: 20, bottom: 20, rgba: blue);
+    selectAcross(session, 0, 2);
+    session.pixelVerbs.pixelClipboardVerbStep(PixelClipboardVerb.copy).step();
+
+    Future<void> pasted(String onto) async {
+      final steps = session.historyManager.undoCount;
+      session.pixelVerbs
+          .pixelClipboardVerbStep(PixelClipboardVerb.pasteAbove)
+          .step();
+      await tester.pump();
+      expect(
+        [
+          for (final cel in ['c2', 'c3', 'c4']) pixel(session, cel, 15, 15),
+        ],
+        [clear, red, blue],
+        reason: onto,
+      );
+      expect(session.historyManager.undoCount, steps + 1);
+      session.historyManager.undo();
+      await tester.pump();
+    }
+
+    selectAcross(session, 3, 7);
+    await pasted('over the range of c3, held for two frames, and c4');
+
+    session.frameRangeSelection.value = null;
+    session.selectFrameIndex(3);
+    await tester.pump();
+    await theMoveLands(tester, session);
+    await pasted('from c3, where you stand');
   });
 
   testWidgets('above and below are composite ORDER — below keeps what the '

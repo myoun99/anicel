@@ -5,6 +5,7 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/pixel_clipboard_verb.dart';
 import 'package:anicel/src/models/pixel_verb_subject.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
@@ -174,6 +175,13 @@ void main() {
       anchorRow: _seat(s, 0),
       startFrame: entries.first.startFrame,
       endFrameExclusive: entries.last.endFrame,
+    );
+
+    // Copied, the line is one row of pictures, whichever cut each is in.
+    s.pixelVerbs.pixelClipboardVerbStep(PixelClipboardVerb.copy).step();
+    expect(
+      [for (final row in s.appClipboard.pixels.clip!.rows) row.length],
+      [keys.length],
     );
 
     s.pixelVerbs.pixelVerbStep(CelPixelVerb.clearPixels).step();

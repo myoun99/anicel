@@ -8,11 +8,13 @@ import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/conte/conte_ink_keys.dart';
 import 'package:anicel/src/models/exposure_memo.dart';
+import 'package:anicel/src/models/pixel_clipboard_verb.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/ui/diagnostics/memory_census.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
+import '../../helpers/a_session_of_painted_rows.dart' show standUpTheCanvasOn;
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/pill_row_clipboard.dart';
 import '../../helpers/tiles_on_the_engine.dart';
@@ -92,6 +94,26 @@ void main() {
     expect(kept, greaterThan(0), reason: 'fixture premise');
 
     expect(drawingsRow([session]), storesHold(session) + kept);
+  });
+
+  test('🗣️유저 2027-01-01, 「복사한 당시를 따로 드는게」: a pixel copy\'s pictures '
+      'are weighed as the other boards\' are — nothing while the source '
+      'stands, what it alone holds once drawn over', () {
+    session.pixelEditing.coordinator ?? standUpTheCanvasOn(session, drawn);
+    session.pixelVerbs.pixelClipboardVerbStep(PixelClipboardVerb.copy).step();
+    expect(
+      session.appClipboard.heldPictures,
+      [same(picture)],
+      reason: '⛔premise',
+    );
+    expect(drawingsRow([session]), storesHold(session));
+
+    final over = drawOver();
+
+    expect(
+      drawingsRow([session]),
+      storesHold(session) + picture.bytesNotSharedWith(over),
+    );
   });
 
   test('what is in hand, held by the app\'s one board for two open '

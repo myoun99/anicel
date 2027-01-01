@@ -49,7 +49,7 @@ void main() {
   /// Three stamps along a line, each overlapping the one before.
   final laid = <PieceOnTheRow>[
     for (final x in [50.0, 56.0, 62.0])
-      (_) => buildCutStampDab(piece: piece, center: CanvasPoint(x: x, y: 60)),
+      (_, _) => buildCutStampDab(piece: piece, center: CanvasPoint(x: x, y: 60)),
   ];
 
   /// A coordinator whose cels hold a bar of ink under the trail, so that

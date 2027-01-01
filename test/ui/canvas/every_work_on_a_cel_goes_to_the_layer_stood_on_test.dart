@@ -48,6 +48,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/inner_layer_hands.dart'
     show stepInnerLayer;
+import 'package:anicel/src/ui/session/pixel_clip.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_marks.dart' show SheetPoints;
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
@@ -469,7 +470,11 @@ final List<_Work> _works = [
       byHand: false,
       done: (app) async {
         // Read off the cel, and laid back a step aside of it.
-        app.session.appClipboard.pixels.hold(_redPiece);
+        app.session.appClipboard.pixels.hold(
+          PixelClip.one(_redPiece),
+          forOthers: _redPiece,
+          of: const [],
+        );
         await app.step(app.session.pixelVerbs.pixelClipboardVerbStep(verb));
       },
     ),

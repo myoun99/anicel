@@ -239,8 +239,8 @@ abstract final class EngineStampPictures {
   /// UI's answer 129–160 ms on a Surface Pro 11 (12-09, 5000² · F1). It
   /// holds its cel till they are told, and no longer.
   static void readAhead(BrushStampImage stamp) {
-    final picture = _of[stamp];
-    if (picture == null || _makes[stamp] == null) {
+    final picture = _makes[stamp] == null ? null : _of[stamp];
+    if (picture == null) {
       return;
     }
     _reading[stamp] = picture
@@ -255,13 +255,27 @@ abstract final class EngineStampPictures {
         .catchError((Object _) {}, test: (e) => e is GpuRefused);
   }
 
-  /// [stamp]'s bytes once a read ahead of them is told ([readAhead]) — as
-  /// it holds them then, or read where they are, waited for, where none is
-  /// on its way or it failed: what reads a stamp's bytes for itself, off
-  /// the press that made it (a cut piece's preview).
+  /// [stamp]'s bytes for whoever reads them for itself, off the press that
+  /// made it (a cut piece's preview, a copy going out to the other
+  /// programs): as it holds them, once a read ahead of them is told
+  /// ([readAhead]), and where it holds none asked of the engine here — told,
+  /// and the stamp left as it was, no byte and no picture kept for having
+  /// been read. Read where they are, waited for, where the engine refuses.
   static Future<Uint8List> rgbaOnceTold(BrushStampImage stamp) async {
     await _reading[stamp];
-    return stamp.rgba;
+    if (_makes[stamp] == null || stamp.bytesHere > 0) {
+      return stamp.rgba;
+    }
+    final held = _of[stamp] != null;
+    try {
+      return await of(stamp).toldPixels();
+    } on GpuRefused {
+      return stamp.rgba;
+    } finally {
+      if (!held) {
+        letGo(stamp);
+      }
+    }
   }
 
   /// Each read ahead on its way ([readAhead]), ending as its bytes are

@@ -160,5 +160,6 @@ class AppClipboard {
     ...frames.heldPictures,
     ...layers.heldPictures,
     ...cuts.heldPictures,
+    ...pixels.heldPictures,
   ];
 }

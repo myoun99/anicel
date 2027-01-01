@@ -2174,14 +2174,31 @@ class FrameClipboard implements BringsMedia {
     final drawn = rowsDrawnIn?.call(place._panel) ?? const [];
     final stoodAt = place._stoodAt;
     final stood = stoodAt == null ? -1 : drawn.indexOf(stoodAt);
-    return [
-      if (stood != -1)
-        for (final row in drawn.skip(stood + 1))
-          if (_layerDrawnBy(place._panel, row) case final layer?
-              when layer.kind.takesAuthoredCels)
-            layer,
-    ];
+    return stood == -1
+        ? const []
+        : _celRowsAmong(drawn.skip(stood + 1), place._panel);
   }
+
+  List<Layer> _celRowsAmong(
+    Iterable<TimelineRowAddress> drawn,
+    WorkingPanel panel,
+  ) => [
+    for (final row in drawn)
+      if (_layerDrawnBy(panel, row) case final layer?
+          when layer.kind.takesAuthoredCels)
+        layer,
+  ];
+
+  /// The rows [panel] draws that hold cels, top to bottom — what a pixel
+  /// clip's rows are laid down ([PixelVerbs]), as this clipboard's are
+  /// ([_rowsBelow]).
+  List<LayerId> celRowsDrawn(WorkingPanel panel) => [
+    for (final layer in _celRowsAmong(
+      rowsDrawnIn?.call(panel) ?? const [],
+      panel,
+    ))
+      layer.id,
+  ];
 
   /// The layer [row] of [panel] shows where the press stands: on the conte
   /// panel a projection row's layer of the cut stood in (I-73), else the

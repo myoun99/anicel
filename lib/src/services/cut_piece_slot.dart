@@ -77,7 +77,14 @@ class CutPieceSlot extends ChangeNotifier {
   /// Replacing is the whole of "cut again" (유저: "잘라내기 할 때마다 가지고
   /// 있는 찍기 팁 교체야") — there is no accumulate mode and no combine mode,
   /// because the cut drag makes no selection for a mode to combine WITH.
+  ///
+  /// ⛔ITS OWN BYTES, read ahead: the hand outlives the cel its piece was cut
+  /// from, and a stamp the engine keeps is taken again off that cel on the
+  /// next engine (`EngineStampPictures.lifted`) — holding the cel's every
+  /// tile for as long as the piece lives. ↩️Read at the cut, waited for,
+  /// till 2026-12-10 ([EngineStampPictures.readAhead] has why).
   void hold(CutPiece piece) {
+    EngineStampPictures.readAhead(piece.image);
     _piece = piece;
     notifyListeners();
   }

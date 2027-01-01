@@ -5,7 +5,6 @@ import '../models/brush_frame_key.dart';
 import '../models/brush_stamp_image.dart';
 import '../models/cut_piece.dart';
 import '../models/dirty_region.dart';
-import '../native/engine_stamp_pictures.dart' show EngineStampPictures;
 import 'brush_frame_editing_coordinator.dart';
 import 'cache_invalidation_executor.dart';
 import 'canvas_selection.dart';
@@ -49,6 +48,12 @@ typedef CutRead = ({CutPiece piece, SelectionPixels lifted});
 /// pixel-verbs-mask-options: 「선택의 aa 따르게」) — the same reading the
 /// move's lift gives it. ⛔The cut tool's own outline and a whole picture
 /// pass nothing: the hard edge above is their law, not a default.
+///
+/// The piece is the cel's tiles as they stood — values nothing writes
+/// after, so it is the picture as it was cut whatever becomes of the cel —
+/// and the picture of it the engine took. Whoever holds it says what it
+/// keeps: the cut tool's hand its own bytes (`CutPieceSlot.hold`), the
+/// pixel board the tiles alone (`PixelBoard.hold`).
 CutRead? readCutPiece({
   required CanvasSelectionRegion region,
   required BitmapSurface surface,
@@ -96,12 +101,6 @@ CutRead? _readAs(SelectionPixels? lifted) {
     return null;
   }
   final box = lifted.box;
-  // ⛔ITS OWN BYTES, read ahead: a piece outlives the cel it was cut from,
-  // and a stamp the engine keeps is taken again off that cel on the next
-  // engine (`EngineStampPictures.lifted`) — holding the cel's every tile
-  // for as long as the piece lives. ↩️Read here, waited for, till
-  // 2026-12-10 (`EngineStampPictures.readAhead` has why).
-  EngineStampPictures.readAhead(lifted.stamp);
   return (
     piece: CutPiece(
       image: lifted.stamp,

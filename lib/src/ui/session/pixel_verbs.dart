@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
+import 'package:collection/collection.dart' show mergeSort;
 import 'package:flutter/foundation.dart'
     show ValueListenable, VoidCallback, visibleForTesting;
 
@@ -23,11 +24,11 @@ import '../../models/media_asset.dart' show MediaFitMode;
 import '../../models/pixel_clipboard_verb.dart';
 import '../../models/pixel_verb_settings.dart';
 import '../../models/pixel_verb_subject.dart';
+import '../../native/engine_stamp_pictures.dart' show EngineStampPictures;
 import '../../native/os_clipboard.dart';
 import '../../services/brush_frame_editing_coordinator.dart';
 import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds;
-import '../../services/brush_frame_store.dart' show CelUnreadableNow;
 import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
 import '../../services/canvas_selection_region.dart';
@@ -56,8 +57,11 @@ import '../../services/project_lookup.dart' show cutHoldingTheWriteOf;
 import '../../services/selection_nudge.dart';
 import '../../services/selection_placement.dart' show stampInArtwork;
 import '../brush/cut_into_the_hand.dart';
+import '../text/app_strings.dart';
+import '../widgets/cursor_notice.dart' show cursorNotices;
 import 'active_cut_controllers.dart';
 import 'pixel_board.dart';
+import 'pixel_clip.dart';
 import 'pixel_editing.dart';
 import 'range_selections.dart' show BandRow;
 import 'render_caches.dart';
@@ -105,14 +109,56 @@ typedef _ShownCut = ({
 /// the row as its cut shows it — what its frames are found through.
 typedef _ReachedRow = ({LayerId id, Layer shown});
 
-/// What a read off the standing cel reads ([PixelVerbs._standingCutAsked]):
-/// the cel, its surface, and the region it reads through at its softness.
+/// What a read off a cel reads ([PixelVerbs._cutAskedOf]): the cel, its
+/// surface, and the region it reads through at its softness.
 typedef _CutAsked = ({
   BrushFrameKey key,
   CanvasSelectionRegion region,
   BitmapSurface surface,
   SelectionMaskOptions options,
 });
+
+/// What was read off a cel.
+typedef _CelCut = ({BrushFrameKey key, CutRead read});
+
+/// The reads a press asks of cels, by the physical cel: each told ahead of
+/// its step with no wait for the GPU here ([readCutPieceAhead]) — or, where
+/// the step is taken before that is told, read where it stands, waited for
+/// (`StepUnderWay`).
+class _CutsAsked {
+  _CutsAsked(this._asked);
+
+  final Map<BrushFrameKey, _CutAsked> _asked;
+
+  final _told = <BrushFrameKey, CutRead?>{};
+
+  Future<void> ahead(void Function(double done) report) async {
+    for (final MapEntry(key: cel, value: asked) in _asked.entries) {
+      _told[cel] = await readCutPieceAhead(
+        region: asked.region,
+        surface: asked.surface,
+        options: asked.options,
+      );
+      report(_told.length / _asked.length);
+    }
+  }
+
+  /// What was read, in the order it was asked — none of a cel whose region
+  /// held nothing.
+  Map<BrushFrameKey, _CelCut> taken() => {
+    for (final MapEntry(key: cel, value: asked) in _asked.entries)
+      if (_told.putIfAbsent(
+            cel,
+            () => readCutPiece(
+              region: asked.region,
+              surface: asked.surface,
+              options: asked.options,
+            ),
+          )
+          case final read?)
+        cel: (key: asked.key, read: read),
+  };
+}
 
 /// How many times a row was asked whether a pixel verb reaches it — a
 /// test's count of what a range walk asks ONCE a row.
@@ -145,6 +191,7 @@ class PixelVerbs {
     required ValueListenable<bool> brushInputActive,
     required List<BandRow> Function() bandRows,
     required List<LayerId> Function() pickedRows,
+    required List<LayerId> Function() rowsDrawn,
     required bool Function(CutId cut, LayerId row, FrameId cel)
     liveStrokeDraws,
   }) : _project = project,
@@ -157,6 +204,7 @@ class PixelVerbs {
        _brushInputActive = brushInputActive,
        _bandRows = bandRows,
        _pickedRows = pickedRows,
+       _rowsDrawn = rowsDrawn,
        _liveStrokeDraws = liveStrokeDraws;
 
   /// Whether a stroke is live — the list's rows wait for it to land
@@ -170,6 +218,11 @@ class PixelVerbs {
   /// The picked LAYER rows, as the layers a verb acts on
   /// ([RowSelection.selectedLayerIds]).
   final List<LayerId> Function() _pickedRows;
+
+  /// The rows that hold cels as the panel worked in draws them, top to
+  /// bottom ([FrameClipboard.celRowsDrawn]) — what a clip's rows are laid
+  /// down and picked rows are read in the order of.
+  final List<LayerId> Function() _rowsDrawn;
 
   /// Whether a live stroke draws a cel — which its block counts as drawn
   /// from pen-down, and so does the list's head ([canOpenColourEdit]).
@@ -368,6 +421,15 @@ class PixelVerbs {
           ..._rowCels(cut, row, intoFolders: intoFolders),
       ];
     }
+    return [
+      for (final (:cut, :row) in _inItsCuts(band, standing))
+        ..._bandRowCels(cut, row, intoFolders: intoFolders),
+    ];
+  }
+
+  /// The rows of [band], each with the cut that holds it, as an edit sees
+  /// it.
+  List<({Cut cut, BandRow row})> _inItsCuts(List<BandRow> band, Cut standing) {
     final project = _project.repository.requireProject();
     final seen = <CutId, Cut>{};
     return [
@@ -378,12 +440,134 @@ class PixelVerbs {
               standing: standing.id,
             )
             case final cut?)
-          ..._bandRowCels(
-            seen[cut.id] ??= _asAnEditSees(cut),
-            row,
-            intoFolders: intoFolders,
-          ),
+          (cut: seen[cut.id] ??= _asAnEditSees(cut), row: row),
     ];
+  }
+
+  /// The ladder's cels where they stand — by the row, by the cel along it —,
+  /// for what holds or lays several in their order ([PixelClip]): a band's
+  /// rows, each its cels in the band; else the picked rows, or the one stood
+  /// on and, for a clip [rows] deep, the rows drawn below it, each its cels
+  /// from the playhead on.
+  ///
+  /// A row no verb may reach keeps its seat and has no cels, as in the frame
+  /// clipboard (`FrameClipboard._seatsOf`).
+  List<PixelRowSeats> _seats({int rows = 1}) {
+    final standing = _project.activeCutOrNull;
+    if (standing == null) {
+      return const [];
+    }
+    final band = _bandRows();
+    if (band.isNotEmpty) {
+      return [
+        for (final line in _linesOf(_inItsCuts(band, standing)))
+          (_) => [for (final (:cut, :row) in line) ..._celsAcross(cut, row)],
+      ];
+    }
+    final cut = _asAnEditSees(standing);
+    return [
+      for (final row in _rowsPressed(rows))
+        (cels) => _celsFromThePlayhead(cut, row, cels),
+    ];
+  }
+
+  /// [pieces] of a band joined into the rows they are of: a conte row's in
+  /// each cut are one line (I-73-cross-cut-sweep), and a line holds a cut
+  /// once.
+  static List<List<({Cut cut, BandRow row})>> _linesOf(
+    List<({Cut cut, BandRow row})> pieces,
+  ) {
+    final lines = <List<({Cut cut, BandRow row})>>[];
+    for (final piece in pieces) {
+      if (lines.isEmpty ||
+          lines.last.any((before) => before.cut.id == piece.cut.id)) {
+        lines.add([]);
+      }
+      lines.last.add(piece);
+    }
+    return lines;
+  }
+
+  /// The rows a press with no band over it names: the picked ones as they
+  /// are drawn, or [count] of them from the one stood on down.
+  List<Layer> _rowsPressed(int count) {
+    final drawn = _rowsDrawn();
+    final picked = _pickedLayers();
+    if (picked.isNotEmpty) {
+      int seat(Layer row) => switch (drawn.indexOf(row.id)) {
+        -1 => drawn.length,
+        final at => at,
+      };
+      mergeSort(picked, compare: (a, b) => seat(a).compareTo(seat(b)));
+      return picked;
+    }
+    final stood = _standingLayer();
+    final at = stood == null ? -1 : drawn.indexOf(stood.id);
+    return [
+      ?stood,
+      if (at != -1)
+        for (final id in drawn.skip(at + 1).take(count - 1))
+          ?_project.layers.byId(id),
+    ];
+  }
+
+  /// The cels [band]'s row shows in [cut] over its frames, one a block, each
+  /// whole ([_picturesAt]).
+  List<List<BrushFrameKey>> _celsAcross(Cut cut, BandRow band) {
+    final row = _reachableRow(cut, band.layer);
+    return [
+      if (row != null)
+        for (final i in _framesABlockIsMetAt(row, band.start, band.endExclusive))
+          _picturesAt(cut, row, i).toList(),
+    ];
+  }
+
+  /// [layer]'s cel at the playhead and those after it, [count] in all, each
+  /// by the picture a hand stands on in it ([_pictureStoodOnIn]). The first
+  /// seat is the playhead's, cel or none.
+  List<List<BrushFrameKey>> _celsFromThePlayhead(
+    Cut cut,
+    Layer layer,
+    int count,
+  ) {
+    final row = _reachableRow(cut, layer);
+    final from = _selection.currentFrameIndex;
+    return [
+      [?_pictureStoodOnIn(cut, layer)],
+      if (row != null && count > 1)
+        for (final i
+            in _framesABlockIsMetAt(
+              row,
+              from,
+              cut.duration,
+            ).where((i) => i > from).take(count - 1))
+          [?_pictureStoodOnIn(cut, layer, i)],
+    ];
+  }
+
+  /// The first frame of each block [row] shows from [start] to [end] — two
+  /// blocks of one cel are two, as a timeline's clip holds them. What a hold
+  /// or a repeat shows of a cel already met is no block of its own.
+  Iterable<int> _framesABlockIsMetAt(
+    _ReachedRow row,
+    int start,
+    int end,
+  ) sync* {
+    final met = <FrameId>{};
+    for (var i = start; i < end;) {
+      final block = _controllers.timelineController.blockForLayerAt(
+        layer: row.shown,
+        frameIndex: i,
+      );
+      if (block == null) {
+        i += 1;
+        continue;
+      }
+      if (met.add(block.frameId) || !block.entry.ghost) {
+        yield i;
+      }
+      i = block.endIndexExclusive;
+    }
   }
 
   /// The cels [row] of a band holds in [cut], as an edit sees it.
@@ -473,18 +657,19 @@ class PixelVerbs {
       ?_reachableRow(cut, member),
   ];
 
-  /// The picture a hand stands on of [layer]'s cel at the playhead, if a
-  /// pixel verb may reach it: with no range — of a picked row, or the one
-  /// stood on — a verb is that picture's, and with one the cel's whole
-  /// ([_picturesAt]) — 유저 2026-12-29, card a-cel-holds-layers-of-its-own.
+  /// The picture a hand stands on of [layer]'s cel at [frameIndex] (the
+  /// playhead when null), if a pixel verb may reach it: with no range — of a
+  /// picked row, or the one stood on — a verb is that picture's, and with one
+  /// the cel's whole ([_picturesAt]) — 유저 2026-12-29, card
+  /// a-cel-holds-layers-of-its-own.
   ///
   /// ⛔None where that layer's eye is shut, for [_reachableRow]'s reason: a
   /// pixel verb acts on what you can see. ↩️The row's eyes alone were asked,
   /// and the selection's pill cut a layer that did not show (검증/서피스
   /// 2026-12-31).
-  BrushFrameKey? _pictureStoodOnIn(Cut cut, Layer layer) {
+  BrushFrameKey? _pictureStoodOnIn(Cut cut, Layer layer, [int? frameIndex]) {
     final row = _reachableRow(cut, layer);
-    final cel = row == null ? null : _celAt(row, null);
+    final cel = row == null ? null : _celAt(row, frameIndex);
     return cel == null || !_project.standingCelLayers.showsIn(row!.id, cel)
         ? null
         : _project.brushFrameKeyForCut(
@@ -583,9 +768,7 @@ class PixelVerbs {
   /// first stroke on an empty cel built the bar again as the pen lifted, and
   /// the timeline dock drew whole for four more frames.
   bool get canOpenColourEdit =>
-      _anOverwriteCould(_subjectOn(_showsADrawing)) ||
-      _standingDrawing(_showsADrawing) != null ||
-      _canPastePixels;
+      _anOverwriteCould(_subjectOn(_showsADrawing)) || _canPastePixels;
 
   /// A pixel verb of the colour edit list ([CelPixelVerb]) — one operation
   /// with the channel, the value and the pixels swapped, so one method.
@@ -746,25 +929,26 @@ class PixelVerbs {
 
   // --- 픽셀 잘라내기 (I-90) · 복사 · 붙여넣기 (I-55) · 전체 잘라내기 (I-28) ------
 
-  /// The cel 픽셀 잘라내기 · 복사 and 전체 잘라내기 read — the one you stand
-  /// on, with a drawing in it — or null.
-  ///
-  /// [drawn] is what says the cel holds a drawing — the store's answer
-  /// ([_holdsADrawing]) unless the head asks ([canOpenColourEdit]).
-  BrushFrameKey? _standingDrawing([
-    bool Function(BrushFrameKey key)? drawn,
-  ]) {
+  /// The cel you stand on, with a drawing in it — what 전체 잘라내기 reads,
+  /// and whose piece of a copy the other programs are given — or null.
+  BrushFrameKey? _standingDrawing() {
     final cut = _project.activeCutOrNull;
     if (cut == null || _pixelEditing.coordinator == null) {
       return null;
     }
     final key = _standingCel(cut);
-    return key != null && (drawn ?? _holdsADrawing)(key) ? key : null;
+    return key != null && _holdsADrawing(key) ? key : null;
   }
 
-  /// The standing cel's pixels as a piece — what 픽셀 복사 (I-55) puts on the
-  /// pixel board and 전체 잘라내기 (I-28) puts in the cut tool's hand — and
-  /// the cel it was read off, for a cut that takes what it read (I-90).
+  /// The cel 전체 잘라내기 reads, for the wait window's measure
+  /// (`reachesManyBlocks`).
+  Iterable<BrushFrameKey> cutWholeCels() => [?_standingDrawing()];
+
+  /// What [key]'s pixels are read by as a piece — what 픽셀 복사 (I-55) puts
+  /// on the pixel board, a piece of every cel picked, and 전체 잘라내기
+  /// (I-28) puts in the cut tool's hand, of the one stood on. Read now: its
+  /// surface, and the region it reads through at its softness — null where
+  /// there is none.
   ///
   /// 🗣️유저 2026-10-01: 「픽셀복사는 화면 전체(현재 셀의 그림 존재하는것들.
   /// 잘라내기도구의 전체 잘라내기랑 정확히 동일 …), 다만 선택도구로 선택한게
@@ -777,16 +961,8 @@ class PixelVerbs {
   /// nothing selected ([CanvasSelectionShape.wholePicture]). Raw cel
   /// pixels, no layer transform (유저 08-12 C1), in cel coordinates (C10).
   ///
-  /// ⛔A frame range is not read: 「복사는 여러프레임 선택해도 무시. 현재
-  /// 그림만 복사임」.
-  ///
-  /// Null when there is nothing to read, and a holder then keeps what it
-  /// held (the cut's law — `readCutPiece`).
-  ///
-  /// A STEP, handed to [hold]: the cel and the selection read at the press,
-  /// and the piece read ahead of the step with no wait for the GPU here
-  /// ([readCutPieceAhead]) — or, where the step is taken before that is
-  /// told, read where it stands, waited for (`StepUnderWay`).
+  /// The cel and the selection are read at the press, and the piece ahead of
+  /// the step ([_CutsAsked]).
   ///
   /// 🗣️card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas ③
   /// (브러시/렌더링 2026-12-10): the press waited for the lift to say
@@ -802,59 +978,17 @@ class PixelVerbs {
   /// to read (e97309d79, till that window was decided): a copy held
   /// nothing, the board kept the last piece, and 전체 잘라내기 said there
   /// was nothing to cut.
-  PressedStep _standingCut(
-    void Function(({BrushFrameKey key, CutRead read})? cut) hold, {
+  _CutAsked? _cutAskedOf(
+    BrushFrameKey key, {
+    BitmapSurface? of,
     CanvasSelectionRegion? selection,
     SelectionMaskOptions options = SelectionMaskOptions.none,
   }) {
-    final asked = _standingCutAsked(selection, options);
-    if (asked == null) {
-      return (ahead: null, step: () => hold(null));
-    }
-    final (:key, :region, :surface, options: softness) = asked;
-    ({BrushFrameKey key, CutRead read})? cutOf(CutRead? read) =>
-        read == null ? null : (key: key, read: read);
-    ({BrushFrameKey key, CutRead read})? told;
-    var isTold = false;
-    return (
-      ahead: (_) async {
-        told = cutOf(
-          await readCutPieceAhead(
-            region: region,
-            surface: surface,
-            options: softness,
-          ),
-        );
-        isTold = true;
-      },
-      step: () => hold(
-        isTold
-            ? told
-            : cutOf(
-                readCutPiece(
-                  region: region,
-                  surface: surface,
-                  options: softness,
-                ),
-              ),
-      ),
-    );
-  }
-
-  /// What [_standingCut] reads, read now: the standing cel, its surface,
-  /// and the region it reads through at its softness — null where there is
-  /// none. A cel whose picture would not read this moment throws its
-  /// [CelUnreadableNow] (`currentSurfaceOf`, a strict read).
-  _CutAsked? _standingCutAsked(
-    CanvasSelectionRegion? selection,
-    SelectionMaskOptions options,
-  ) {
-    final key = _standingDrawing();
     final coordinator = _pixelEditing.coordinator;
-    if (key == null || coordinator == null) {
+    if (coordinator == null) {
       return null;
     }
-    final surface = coordinator.currentSurfaceOf(key);
+    final surface = of ?? coordinator.currentSurfaceOf(key);
     final region = selection == null
         ? CanvasSelectionRegion.shape(
             CanvasSelectionShape.wholePicture(
@@ -875,24 +1009,23 @@ class PixelVerbs {
     );
   }
 
-  /// Takes what [cut] read off its cel, as one undo — the cut that takes
-  /// what it cuts (I-90, [cutPixelsTaken]).
-  void _takeOffTheCel(({BrushFrameKey key, CutRead read}) cut) {
-    final coordinator = _pixelEditing.coordinator;
-    if (coordinator == null) {
-      return;
-    }
-    _project.historyManager.execute(
-      cutPixelsTaken(
-        coordinator: coordinator,
-        key: cut.key,
-        read: cut.read,
-        // Without the hub the canvas keeps the old composite until you
-        // leave the frame (see [pixelVerbStep]).
-        cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
-      ),
-    );
-  }
+  /// What takes [cuts] off the cels they were read off, as one undo — the
+  /// cut that takes what it cuts (I-90, [cutPixelsTaken]).
+  Command? _takenOffTheCels(Iterable<_CelCut> cuts) =>
+      switch (_pixelEditing.coordinator) {
+        null => null,
+        final coordinator => oneStepOf('Cut pixels', [
+          for (final (:key, :read) in cuts)
+            cutPixelsTaken(
+              coordinator: coordinator,
+              key: key,
+              read: read,
+              // Without the hub the canvas keeps the old composite until you
+              // leave the frame (see [pixelVerbStep]).
+              cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+            ),
+        ]),
+      };
 
   /// Where 전체 잘라내기 puts what it cuts: the cut tool's slot, published by
   /// the workspace that owns it — the session asks, the workspace holds.
@@ -918,7 +1051,7 @@ class PixelVerbs {
   /// [source] is the cut tool's 대상 (I-163): under 「표시」 the whole is
   /// the whole of what the canvas SHOWS ([cutShown]), and the cut has its
   /// picture to work out [ahead] of the step that takes it; the cel's own
-  /// pixels, the piece read off it ([_standingCut]).
+  /// pixels, the piece read off it ([_cutAskedOf]).
   PressedStep cutWhole({
     required CanvasReadSource source,
     required bool takeWhatItCuts,
@@ -926,16 +1059,25 @@ class PixelVerbs {
     if (source == CanvasReadSource.display) {
       return cutShown(null, takeWhatItCuts: takeWhatItCuts);
     }
-    return _standingCut((cut) {
-      final hand = cutToolHand;
-      if (hand == null) {
-        return;
-      }
-      cutIntoTheHand(cut?.read.piece, hand);
-      if (cut != null && takeWhatItCuts) {
-        _takeOffTheCel(cut);
-      }
-    });
+    final standing = _standingDrawing();
+    final asked = standing == null ? null : _cutAskedOf(standing);
+    final cuts = _CutsAsked({?asked?.key: ?asked});
+    return (
+      ahead: asked == null ? null : cuts.ahead,
+      step: () {
+        final hand = cutToolHand;
+        if (hand == null) {
+          return;
+        }
+        final taken = cuts.taken().values;
+        cutIntoTheHand(taken.firstOrNull?.read.piece, hand);
+        if (takeWhatItCuts) {
+          if (_takenOffTheCels(taken) case final take?) {
+            _project.historyManager.execute(take);
+          }
+        }
+      },
+    );
   }
 
   /// What 「표시」 cuts out of (I-163): 「다른 이름으로 저장」's picture, held
@@ -1117,21 +1259,24 @@ class PixelVerbs {
       !_brushInputActive.value &&
       switch (verb) {
         PixelClipboardVerb.cut ||
-        PixelClipboardVerb.copy => _standingDrawing() != null,
+        PixelClipboardVerb.copy => _anOverwriteCould(pixelVerbSubject),
         PixelClipboardVerb.pasteAbove ||
         PixelClipboardVerb.pasteBelow => _canPastePixels,
       };
 
-  /// The cels the 색 편집 list's clipboard row [verb] lands on — a cut or a
-  /// copy reads the one you stand on, a paste lands on every cel the ladder
-  /// names ([pieceGround]) — for the wait window's measure
-  /// (`reachesManyBlocks`).
+  /// The cels the 색 편집 list's clipboard row [verb] reads or lands on, for
+  /// the wait window's measure (`reachesManyBlocks`): the overwrite verbs'
+  /// for a cut or a copy, and for a paste the cels its clip meets
+  /// ([_boardOnItsSeats]) — of the picture copied elsewhere, every cel the
+  /// ladder names.
   Iterable<BrushFrameKey> pixelClipboardVerbCels(PixelClipboardVerb verb) =>
       switch (verb) {
         PixelClipboardVerb.cut ||
-        PixelClipboardVerb.copy => [?_standingDrawing()],
-        PixelClipboardVerb.pasteAbove ||
-        PixelClipboardVerb.pasteBelow => _cellsTheLadderNames(),
+        PixelClipboardVerb.copy => pixelVerbCellKeys(),
+        PixelClipboardVerb.pasteAbove || PixelClipboardVerb.pasteBelow =>
+          laysTheOutsidePicture(verb)
+              ? _cellsTheLadderNames()
+              : _boardOnItsSeats().keys,
       };
 
   /// Whether [verb] lays the picture copied elsewhere: a paste, and that was
@@ -1146,15 +1291,15 @@ class PixelVerbs {
   /// Both pastes' one gate: something on the board, and a cel the ladder
   /// names — a blank one will do.
   bool get _canPastePixels =>
-      (_pixelBoard.piece != null || _pixelBoard.outside.inHand) &&
+      (_pixelBoard.clip != null || _pixelBoard.outside.inHand) &&
       _pixelEditing.coordinator != null &&
       _cellsTheLadderNames().isNotEmpty;
 
   /// The 색 편집 list's clipboard row [verb], pressed — the step it takes
   /// and what it works out ahead of it, as [pixelVerbStep]'s rows hand
   /// theirs to the door that stands them behind the wait window: a paste
-  /// its cels' landings ([_land]), a copy nothing. A press the row could
-  /// not run is a step that does nothing.
+  /// its cels' landings ([_land]), a copy its reads ([_CutsAsked]). A press
+  /// the row could not run is a step that does nothing.
   PressedStep pixelClipboardVerbStep(PixelClipboardVerb verb) {
     if (!canRunPixelClipboardVerb(verb)) {
       return (ahead: null, step: () {});
@@ -1224,36 +1369,114 @@ class PixelVerbs {
     );
   }
 
-  /// 픽셀 복사: the standing cel onto the pixel board — through the marquee
-  /// the user drew, at its softness, both read at the press.
+  /// 픽셀 복사: every cel the ladder names onto the pixel board, each where it
+  /// stands among them ([PixelClip]) — through the marquee the user drew, at
+  /// its softness, both read at the press. A physical cel named twice is
+  /// read once, as its first row shows it.
   ///
   /// ⛔Not the cursor: 「이렇게 복사한건 커서 프리뷰로 등록하는게아니야」 — the
   /// board holds it and nothing shows it.
   ///
   /// [takeWhatItCopies] is 픽셀 잘라내기 (I-90): what the board took leaves
-  /// the cel, as one undo — 「원본대상 삭제하고 복사한단느낌. 진짜 단어 그대로
+  /// its cels, as one undo — 「원본대상 삭제하고 복사한단느낌. 진짜 단어 그대로
   /// 잘라내기」.
   PressedStep _copyPixels({bool takeWhatItCopies = false}) {
-    final canvas = pixelVerbCanvas?.call();
-    return _standingCut(
-      (cut) {
-        if (cut == null) {
+    final (:rows, :asked) = _askOfThePicked();
+    final standing = _celForOthers(asked.keys);
+    final cuts = _CutsAsked(asked);
+    Command? taking;
+    return (
+      ahead: (report) async {
+        final share = takeWhatItCopies ? 0.5 : 1.0;
+        await cuts.ahead((done) => report(done * share));
+        taking = takeWhatItCopies
+            ? _takenOffTheCels(cuts.taken().values)
+            : null;
+        await _worksAheadOf(taking)?.call(
+          (done) => report(share + done * (1 - share)),
+        );
+      },
+      step: () {
+        final taken = cuts.taken();
+        if (taken.isEmpty) {
           return;
         }
-        _pixelBoard.hold(cut.read.piece);
-        if (takeWhatItCopies) {
-          _takeOffTheCel(cut);
+        _pixelBoard.hold(
+          PixelClip([
+            for (final row in rows)
+              [
+                for (final cel in row)
+                  [for (final picture in cel) taken[picture]?.read.piece],
+              ],
+          ]),
+          forOthers: (taken[standing] ?? taken.values.first).read.piece,
+          of: [for (final cel in taken.keys) asked[cel]!.surface],
+        );
+        final take = takeWhatItCopies
+            ? taking ?? _takenOffTheCels(taken.values)
+            : null;
+        if (take != null) {
+          _project.historyManager.execute(take);
         }
       },
-      selection: canvas?.region,
-      options: canvas?.mask ?? SelectionMaskOptions.none,
+    );
+  }
+
+  /// Which of [cels] the other programs are given the piece of: the one
+  /// stood on, else the first.
+  BrushFrameKey? _celForOthers(Iterable<BrushFrameKey> cels) {
+    final standing = switch (_standingDrawing()) {
+      null => null,
+      final key => _renderCaches.brushFrameStore.canonicalKeyOf(key),
+    };
+    return cels.contains(standing) ? standing : cels.firstOrNull;
+  }
+
+  /// What a copy reads: the physical cels the ladder names, where they stand
+  /// among its rows, and the read of each that holds a drawing — once, as
+  /// the first row that names it shows it — off its picture as a copy
+  /// takes one, which outlives its project
+  /// ([BrushFrameStore.pictureForACopy]).
+  ({
+    List<List<List<BrushFrameKey>>> rows,
+    Map<BrushFrameKey, _CutAsked> asked,
+  })
+  _askOfThePicked() {
+    final canvas = pixelVerbCanvas?.call();
+    final celOf = _renderCaches.brushFrameStore.canonicalKeyOf;
+    final asked = <BrushFrameKey, _CutAsked>{};
+    final rows = [for (final row in _seats()) row(1)];
+    for (final key in rows.expand((row) => row).expand((cel) => cel)) {
+      if (asked.containsKey(celOf(key)) || !_holdsADrawing(key)) {
+        continue;
+      }
+      if (_cutAskedOf(
+            key,
+            of: _renderCaches.brushFrameStore.pictureForACopy(key)?.surface,
+            selection: canvas?.region,
+            options: canvas?.mask ?? SelectionMaskOptions.none,
+          )
+          case final read?) {
+        asked[celOf(key)] = read;
+      }
+    }
+    return (
+      rows: [
+        for (final row in rows)
+          [
+            for (final cel in row) [for (final key in cel) celOf(key)],
+          ],
+      ],
+      asked: asked,
     );
   }
 
   /// 픽셀 위 / 아래 붙여넣기: the pixel board, back at the cel coordinates it
   /// was read from (유저 08-12 C9·C10), on every cel the ladder names — a
   /// frame range's whole block, or the cel you stand on (「변형도구처럼 여러
-  /// 프레임 선택해서 동시 붙여넣기 가능」).
+  /// 프레임 선택해서 동시 붙여넣기 가능」). Several pieces go one by one
+  /// ([PixelClip.laidOn]); those that meet no cel are left out, and the
+  /// paste says how many.
   ///
   /// [blend] is the ORDER: `color` lays it over, `behind` under (위/아래 =
   /// 합성순서, 유저 08-10). ONE landing per physical cel (C5: 「같은게 두개인곳에
@@ -1266,21 +1489,48 @@ class PixelVerbs {
   /// tool's stamp lands through too (F-293): one cel or a whole range, the
   /// same code answers (절대명령 2) — one undo.
   PressedStep _pastePixels(BrushBlendMode blend) {
-    final piece = _pixelBoard.piece;
-    if (piece == null) {
+    final clip = _pixelBoard.clip;
+    final laid = _boardOnItsSeats();
+    if (clip == null || !_pixelEditing.mayEdit(laid.keys)) {
       return (ahead: null, step: () {});
     }
-    // ONE dab for every row: the board goes back where it was read from,
-    // whichever row takes it.
-    final dab = buildCutPasteDab(piece);
-    return _land(
+    // ONE dab a piece, for every cel it lands on: the board goes back where
+    // it was read from, whichever row takes it.
+    final dabs = {
+      for (final piece in clip.pieces) piece: buildCutPasteDab(piece),
+    };
+    final land = _land(
       PieceStamp(
-        onTheRow: (_) => dab,
+        onTheRow: (_, key) => dabs[laid[key]],
         blend: blend,
         description: 'Paste pixels',
       ),
+      cels: laid.keys.toList(),
+    );
+    final leftOut = clip.pieces.difference(laid.values.toSet()).length;
+    return (
+      ahead: land.ahead,
+      step: () {
+        land.step();
+        for (final piece in clip.pieces) {
+          EngineStampPictures.letGo(piece.image);
+        }
+        if (leftOut > 0) {
+          cursorNotices.show(AppText.strings.noticePasteLeftOut(leftOut));
+        }
+      },
     );
   }
+
+  /// The cels a paste of the pixel board lands on, each with its piece.
+  Map<BrushFrameKey, CutPiece> _boardOnItsSeats() =>
+      switch (_pixelBoard.clip) {
+        null => const {},
+        final clip => clip.laidOn(
+          _seats(rows: clip.rows.length),
+          celOf: _renderCaches.brushFrameStore.canonicalKeyOf,
+        ),
+      };
 
   /// A picture drawn ON THE CANVAS — [picture] at canvas coordinates —
   /// laid over every cel the ladder names, each where its row shows it, as
@@ -1305,7 +1555,7 @@ class PixelVerbs {
     final dab = buildCutPasteDab(picture);
     return _land(
       PieceStamp(
-        onTheRow: (placement) => stampInArtwork(dab, placement),
+        onTheRow: (placement, _) => stampInArtwork(dab, placement),
         blend: blend,
         description: description,
       ),
@@ -1313,13 +1563,14 @@ class PixelVerbs {
   }
 
   /// [stamp] through the piece door onto the ground a press reads
-  /// ([pieceGround]), as one undo — the press: its landings named as it is
-  /// pressed, the step that lands them, and each cel's landing worked out
-  /// ahead of it (`BrushLiftMoveHistoryCommand.workAhead`, 🗣️F-615).
+  /// ([pieceGround]) — onto [cels] alone where they are given —, as one undo:
+  /// its landings named as it is pressed, the step that lands them, and each
+  /// cel's landing worked out ahead of it
+  /// (`BrushLiftMoveHistoryCommand.workAhead`, 🗣️F-615).
   /// No step where no canvas is up to land them.
-  PressedStep _land(PieceStamp stamp) {
+  PressedStep _land(PieceStamp stamp, {List<BrushFrameKey>? cels}) {
     final coordinator = _pixelEditing.coordinator;
-    final ground = pieceGround();
+    final ground = pieceGround(cels: cels);
     // Every cel it lands on is asked first ([PixelEditing.mayEdit]).
     return _pressOf(
       coordinator == null || !_pixelEditing.mayEdit(ground.cels)
@@ -1376,13 +1627,16 @@ class PixelVerbs {
       return (ahead: null, step: () {});
     }
     return (
-      ahead: switch (landing) {
-        final WorksAheadCommand works => works.workAhead(undo: false),
-        _ => null,
-      },
+      ahead: _worksAheadOf(landing),
       step: () => _project.historyManager.execute(landing),
     );
   }
+
+  /// What [landing] works out ahead of its step, where it does.
+  static WorkAhead? _worksAheadOf(Command? landing) => switch (landing) {
+    final WorksAheadCommand works => works.workAhead(undo: false),
+    _ => null,
+  };
 
   /// WHERE a held picture lands, read at the press — 픽셀 붙여넣기's ground
   /// and, handed to the canvas, the cut tool's stamp's (F-293: 「색편집의
@@ -1394,12 +1648,13 @@ class PixelVerbs {
   /// picture.
   ///
   /// The cels are the LADDER's, before a verb asks what is in them: a blank
-  /// cel is exactly where a paste goes ([_holdsADrawing]).
-  PieceGround pieceGround() {
+  /// cel is exactly where a paste goes ([_holdsADrawing]) — or [cels], of a
+  /// clip that names which it meets.
+  PieceGround pieceGround({List<BrushFrameKey>? cels}) {
     // Read ONCE, at the moment of the press — see [PixelVerbCanvas].
     final canvas = pixelVerbCanvas?.call();
     return PieceGround(
-      cels: _cellsTheLadderNames(),
+      cels: cels ?? _cellsTheLadderNames(),
       placementOf: placementOf,
       selection: canvas?.region,
       options: canvas?.mask ?? SelectionMaskOptions.none,

@@ -616,8 +616,8 @@ int _heldBesideTheStoresBytes(Iterable<EditorSessionManager> sessions) {
   final counted = Set<Object>.identity();
   var bytes = 0;
   for (final session in sessions) {
-    // 픽셀 복사's board (I-55) holds a copy of its own — never a tile a
-    // store shares — so it is weighed whole, once per clipboard.
+    // What 픽셀 복사's pieces (I-55) hold beside their cels' tiles, which
+    // are weighed with the other boards' pictures below.
     if (counted.add(session.appClipboard)) {
       bytes += session.appClipboard.pixels.heldBytes;
     }
@@ -657,9 +657,10 @@ int _recordsHoldBytes(Iterable<EditorSessionManager> sessions) {
     ..addAll(LastStrokeSlot.allStamps)
     ..addAll(CutPieceSlot.allPieces);
   for (final session in sessions) {
-    if (session.appClipboard.pixels.piece case final piece?) {
-      counted.add(piece.image);
-    }
+    counted.addAll([
+      for (final piece in {...?session.appClipboard.pixels.clip?.pieces})
+        piece.image,
+    ]);
   }
   return ledger.recordsHold(counted);
 }

@@ -18,6 +18,7 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/session/pixel_clip.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
@@ -186,17 +187,20 @@ void main() {
 
     // I-55: a paste lands on a blank cel too, so a board that holds a piece
     // opens the head — and the board's news is no notify and no seek.
-    s.appClipboard.pixels.hold(
-      CutPiece(
-        image: BrushStampImage(
-          id: 'board-probe',
-          width: 2,
-          height: 2,
-          rgba: Uint8List(16)..fillRange(0, 16, 0xFF),
-        ),
-        originLeft: 0,
-        originTop: 0,
+    final held = CutPiece(
+      image: BrushStampImage(
+        id: 'board-probe',
+        width: 2,
+        height: 2,
+        rgba: Uint8List(16)..fillRange(0, 16, 0xFF),
       ),
+      originLeft: 0,
+      originTop: 0,
+    );
+    s.appClipboard.pixels.hold(
+      PixelClip.one(held),
+      forOthers: held,
+      of: const [],
     );
     await tester.pump();
 

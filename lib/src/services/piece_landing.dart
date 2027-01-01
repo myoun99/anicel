@@ -60,13 +60,15 @@ class PieceGround {
   );
 }
 
-/// The picture as a row standing at [placement] takes it, in that row's own
-/// artwork — a paste hands every row the same dab, a stamp pressed on the
-/// canvas restates its press on each. Null where the row cannot take it.
+/// The picture as the cel [key] takes it, its row standing at [placement],
+/// in that row's own artwork — a paste hands each cel the piece that is its,
+/// a stamp pressed on the canvas restates its press on each row. Null where
+/// it cannot take it.
 ///
 /// ⚠️Hand back the SAME dab wherever the answer is the same: the door cuts
 /// one dab through one outline once, however many cels take it.
-typedef PieceOnTheRow = BrushDab? Function(LayerPlacement? placement);
+typedef PieceOnTheRow =
+    BrushDab? Function(LayerPlacement? placement, BrushFrameKey key);
 
 /// WHAT lands: the picture, how it composites, and what the step is called.
 class PieceStamp {
@@ -241,7 +243,7 @@ Map<BrushFrameKey, PieceDab> pieceDabs({
     final dabs = <BrushDab>[];
     SelectionClip? within;
     for (final onTheRow in stamp.laid) {
-      final whole = onTheRow(placement);
+      final whole = onTheRow(placement, key);
       final inside = whole == null
           ? null
           : through.cut(whole, row: key.layerId, placement: placement);

@@ -29,6 +29,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
+import 'package:anicel/src/ui/session/pixel_clip.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -355,7 +356,12 @@ void main() {
           CanvasTool.brush,
           (tester, s) async {
             overBoth(s);
-            s.appClipboard.pixels.hold(piece());
+            final held = piece();
+            s.appClipboard.pixels.hold(
+              PixelClip.one(held),
+              forOthers: held,
+              of: const [],
+            );
             s.pixelVerbs
                 .pixelClipboardVerbStep(PixelClipboardVerb.pasteAbove)
                 .step();

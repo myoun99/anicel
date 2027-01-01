@@ -125,8 +125,12 @@ void main() {
     final verbs = File(
       'lib/src/ui/session/pixel_verbs.dart',
     ).readAsStringSync();
+    // ⚠️The whole parameter list: the body is the first `{` after it.
     expect(
-      sourceBodyOf(verbs, 'PressedStep _land(').contains('pieceLandings('),
+      sourceBodyOf(
+        verbs,
+        RegExp(r'PressedStep _land\([^)]*\)'),
+      ).contains('pieceLandings('),
       isTrue,
       reason: 'and the paste lands through the same one',
     );
@@ -135,7 +139,6 @@ void main() {
       isTrue,
     );
     // vanishing-point-types-Q5: 래스터라이즈 lays its picture as a paste does.
-    // ⚠️The whole parameter list: the body is the first `{` after it.
     expect(
       sourceBodyOf(
         verbs,

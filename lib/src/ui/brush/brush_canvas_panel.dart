@@ -4553,7 +4553,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     unawaited(
       takeBehindTheWaitWindow(
         context,
-        _landStamp(_stampLaying([(_) => dab])),
+        _landStamp(_stampLaying([(_, _) => dab])),
         window: AppWaitWindow.working(
           editorActionLabel(EditorActionIds.cutStampPasteAtOrigin),
         ),

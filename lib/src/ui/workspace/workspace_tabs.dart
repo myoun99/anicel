@@ -36,7 +36,7 @@ class _WorkspaceTabs {
   /// stands behind the app's wait window while it is worked out, on one cel
   /// too ([workAheadBehindTheWaitWindow]). The cel's own read takes the
   /// door of the steps that land on cels, as 픽셀 복사 · 잘라내기 do
-  /// (`pixelClipboardVerbCels`): one block, no window (F-566 「대상이 한
+  /// (`PixelVerbs.cutWholeCels`): one block, no window (F-566 「대상이 한
   /// 블록이면 안띄움」), its piece read ahead of the step and taken as it
   /// comes (a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 =
   /// a). ↩️This door was its own — 「work ahead, a window」 — and stood the
@@ -72,7 +72,7 @@ class _WorkspaceTabs {
               context,
               cut,
               window: window,
-              blocks: pixels.pixelClipboardVerbCels(PixelClipboardVerb.copy),
+              blocks: pixels.cutWholeCels(),
             ),
           };
         },

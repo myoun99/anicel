@@ -445,13 +445,13 @@ class _CanvasPanelTap {
   /// One dab per distinct centre: rows are mostly unplaced and a range is
   /// mostly one row, so a posed piece is resampled once and the door cuts
   /// it once.
-  BrushDab? Function(LayerPlacement? placement) pieceCentredOn(
+  PieceOnTheRow pieceCentredOn(
     CutPiece piece,
     CanvasPoint onCanvas, {
     required double opacity,
   }) {
     final atCentre = <CanvasPoint, BrushDab>{};
-    return (placement) {
+    return (placement, _) {
       final centre = _state._selectionSeat.pointOnARow(onCanvas, placement);
       return centre == null
           ? null

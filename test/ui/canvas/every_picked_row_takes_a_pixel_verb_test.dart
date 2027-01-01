@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,12 +15,14 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
+import 'package:anicel/src/models/pixel_clipboard_verb.dart';
 import 'package:anicel/src/models/pixel_verb_subject.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/services/canvas_selection.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart';
@@ -29,6 +33,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/wait_window.dart';
 
@@ -378,6 +383,187 @@ void main() {
     );
 
     expect(inkLefts(session), after(before, {'row-a-0', 'row-b-0'}, by: 7));
+  });
+
+  // 🗣️유저 2027-01-01 (-Q3 = a): every picture picked is copied, and they go
+  // back one by one from where you stand.
+  group('the pixel board', () {
+    /// [cel]'s ink made one column at [left], or none.
+    void ink(EditorSessionManager session, LayerId row, int at, int? left) {
+      final key = session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        row,
+        PictureId.first(cel(row, at)),
+      );
+      final surface = left == null
+          ? BitmapSurface(canvasSize: session.requireActiveCut.canvasSize)
+          : columnOn(session, left);
+      session.renderCaches.brushFrameStore.storeBakedSurface(key, surface);
+    }
+
+    /// The drawing rows from the top of the timeline down.
+    List<LayerId> drawnRows(EditorSessionManager session) => [
+      for (final id in session.clipboard.celRowsDrawn(WorkingPanel.timeline))
+        if (lefts.containsKey(id)) id,
+    ];
+
+    Future<void> board(
+      WidgetTester tester,
+      EditorSessionManager session,
+      PixelClipboardVerb verb,
+    ) => press(
+      tester,
+      session,
+      () => session.pixelVerbs.pixelClipboardVerbStep(verb),
+    );
+
+    /// Stood on the top row, the cels of the rows from [blankFrom] down
+    /// blank.
+    Future<(EditorSessionManager, List<LayerId>)> stood(
+      WidgetTester tester, {
+      required int blankFrom,
+      Project? project,
+    }) async {
+      final session = await pump(tester, project ?? rows());
+      final drawn = drawnRows(session);
+      expect(drawn, hasLength(4), reason: '⛔premise');
+      for (final row in drawn.skip(blankFrom)) {
+        ink(session, row, 0, null);
+        ink(session, row, 1, null);
+      }
+      session.selectLayer(drawn.first);
+      await tester.pump();
+      return (session, drawn);
+    }
+
+    testWidgets('🎯the picked rows\' pictures go onto the rows picked then, '
+        'top to bottom, whatever order the hand picked them in — one step', (
+      tester,
+    ) async {
+      final (session, [w, x, y, z]) = await stood(tester, blankFrom: 2);
+      final before = inkLefts(session);
+      pick(session, [x, w]);
+      await board(tester, session, PixelClipboardVerb.copy);
+      expect(inkLefts(session), before, reason: 'a copy takes nothing');
+
+      pick(session, [z, y]);
+      final steps = session.historyManager.undoCount;
+      await board(tester, session, PixelClipboardVerb.pasteAbove);
+
+      expect(inkLefts(session), {
+        ...before,
+        cel(y, 0).spelling: lefts[w],
+        cel(z, 0).spelling: lefts[x],
+      });
+      expect(session.historyManager.undoCount, steps + 1);
+      session.historyManager.undo();
+      await tester.pump();
+      expect(inkLefts(session), before);
+    });
+
+    testWidgets('🎯with none picked they go down from the row stood on, and '
+        'those with no row there are told', (tester) async {
+      final (session, [w, x, y, z]) = await stood(tester, blankFrom: 3);
+      final before = inkLefts(session);
+      pick(session, [w, x, y]);
+      await board(tester, session, PixelClipboardVerb.copy);
+      expect(session.appClipboard.pixels.clip!.pieces, hasLength(3));
+
+      pick(session, const []);
+      session.selectLayer(y);
+      await tester.pump();
+      await board(tester, session, PixelClipboardVerb.pasteBelow);
+
+      expect(inkLefts(session), {
+        ...before,
+        // Under its own, the leftmost of the two shows.
+        cel(y, 0).spelling: [lefts[w]!, lefts[y]!].reduce(min),
+        cel(z, 0).spelling: lefts[x],
+      });
+      expect(find.text(AppText.strings.noticePasteLeftOut(1)), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
+    testWidgets('🎯the pictures of a range go along the row from the '
+        'playhead', (tester) async {
+      final (session, [w, x, y, _]) = await stood(tester, blankFrom: 1);
+      ink(session, w, 1, 25);
+      final before = inkLefts(session);
+      session.frameRangeSelection.value = TimelineFrameRangeSelection(
+        layerId: w,
+        startIndex: 0,
+        endIndexExclusive: 2,
+      );
+      await board(tester, session, PixelClipboardVerb.copy);
+
+      session.frameRangeSelection.value = null;
+      pick(session, [x, y]);
+      await board(tester, session, PixelClipboardVerb.pasteAbove);
+
+      // One row goes onto every row picked.
+      expect(inkLefts(session), {
+        ...before,
+        for (final row in [x, y]) ...{
+          cel(row, 0).spelling: lefts[w],
+          cel(row, 1).spelling: 25,
+        },
+      });
+    });
+
+    testWidgets('a cut takes every picture it copied, in one step, and gives '
+        'the other programs the one stood on', (tester) async {
+      final (session, [w, x, _, _]) = await stood(tester, blankFrom: 4);
+      final before = inkLefts(session);
+      pick(session, [x, w]);
+      session.selectLayer(x);
+      pick(session, [x, w]);
+      final steps = session.historyManager.undoCount;
+
+      await board(tester, session, PixelClipboardVerb.cut);
+
+      expect(
+        inkLefts(session),
+        after(before, {cel(w, 0).spelling, cel(x, 0).spelling}),
+      );
+      expect(session.appClipboard.pixels.piece!.originLeft, lefts[x]);
+      expect(session.historyManager.undoCount, steps + 1);
+      session.historyManager.undo();
+      await tester.pump();
+      expect(inkLefts(session), before);
+    });
+
+    testWidgets('🚨a picture two picked rows share is held once, and taken '
+        'once', (tester) async {
+      final session = await pump(tester, rows(linked: [b, c]));
+      final before = inkLefts(session);
+      pick(session, [a, b, c]);
+
+      await board(tester, session, PixelClipboardVerb.cut);
+
+      expect(session.appClipboard.pixels.clip!.pieces, hasLength(2));
+      expect(inkLefts(session), after(before, {'row-a-0', 'row-b-0'}));
+    });
+
+    testWidgets('two rows that share a picture are two rows of the clip, as '
+        'a timeline\'s are: pasted, they go onto two', (tester) async {
+      final session = await pump(tester, rows(linked: [b, c]));
+      for (final row in [a, inner]) {
+        ink(session, row, 0, null);
+      }
+      final before = inkLefts(session);
+      pick(session, [b, c]);
+      await board(tester, session, PixelClipboardVerb.copy);
+      expect(session.appClipboard.pixels.clip!.rows, hasLength(2));
+
+      pick(session, [a, inner]);
+      await board(tester, session, PixelClipboardVerb.pasteAbove);
+
+      expect(inkLefts(session), {
+        ...before,
+        for (final row in [a, inner])
+          cel(row, 0).spelling: inkLefts(session)[cel(b, 0).spelling],
+      });
+    });
   });
 
   group('the transform', () {

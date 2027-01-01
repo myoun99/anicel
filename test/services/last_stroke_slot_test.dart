@@ -18,6 +18,7 @@ import 'package:anicel/src/services/cut_piece_slot.dart';
 import 'package:anicel/src/services/last_stroke_slot.dart';
 import 'package:anicel/src/ui/session/outgoing_copy.dart';
 import 'package:anicel/src/ui/session/pixel_board.dart';
+import 'package:anicel/src/ui/session/pixel_clip.dart';
 
 /// What 확정 holds between strokes (confirm-button) — the pixels to lay
 /// down again, and nothing that belongs to the cel they came from.
@@ -313,12 +314,14 @@ void main() {
     final cut = CutPieceSlot();
     addTearDown(cut.dispose);
     final board = PixelBoard(OutgoingCopy());
+    void hold(CutPiece piece) =>
+        board.hold(PixelClip.one(piece), forOthers: piece, of: const []);
     addTearDown(board.dispose);
     CutPiece pieceOf(BrushStampImage image) =>
         CutPiece(image: image, originLeft: 0, originTop: 0);
     final flood = ofMask('a flood\'s piece', heldHere: 6);
     cut.hold(pieceOf(flood));
-    board.hold(pieceOf(flood));
+    hold(pieceOf(flood));
 
     expect(cut.pieceBytes, 6);
     expect(board.heldBytes, 6);
@@ -326,7 +329,7 @@ void main() {
     final reads = <int>[];
     final carried = carriedAs('carried', reads: reads);
     cut.hold(pieceOf(carried));
-    board.hold(pieceOf(carried));
+    hold(pieceOf(carried));
 
     expect([cut.pieceBytes, board.heldBytes], [0, 0]);
     expect(reads, isEmpty);
