@@ -90,11 +90,15 @@ const int _cameraSectionTopRank = 2;
 /// therefore stands in it, with the folder, and is painted where it is
 /// seen — 🗣️F-596-Q1 (유저 2026-11-16): 「폴더 안에 두면 폴더 자리에서
 /// 그린다」.
+///
+/// 🚨AND A ROW OF AN ATTACH GROUP STANDS WHERE ITS BASE STANDS, by the same
+/// law: a group is one run (R26 #36, `newRowPlacement`), and a drawing row
+/// dropped on the direction row rides it. ↩️It was placed by its own kind,
+/// so a base and its attach stood in two places, and the next rows pasted
+/// or added came to stand between them (저장's random hand, 2027-01-01).
 List<Layer> sectionedLayerOrder(List<Layer> layers) {
-  final placeOf = sectionPlaceIn(layers);
-  final places = [
-    for (final layer in layers) placeOf(layer.kind, layer.folderId),
-  ];
+  final standing = SectionPlaces(layers);
+  final places = [for (final layer in layers) standing.of(layer)];
   // A partition by place, which is stable by construction: rows of one
   // place keep the order they arrived in, and that is what lets several
   // Direction rows be re-ordered among themselves.
@@ -108,10 +112,10 @@ List<Layer> sectionedLayerOrder(List<Layer> layers) {
 /// Whether [layers] already stand in section order ([sectionedLayerOrder]):
 /// no row's place below the place of the row before it.
 bool isInSectionOrder(List<Layer> layers) {
-  final placeOf = sectionPlaceIn(layers);
+  final standing = SectionPlaces(layers);
   var last = 0;
   for (final layer in layers) {
-    final place = placeOf(layer.kind, layer.folderId);
+    final place = standing.of(layer);
     if (place < last) {
       return false;
     }
@@ -120,18 +124,47 @@ bool isInSectionOrder(List<Layer> layers) {
   return true;
 }
 
-/// The place in section order a row of `kind` in the folder `folderId`
-/// stands at among [layers]: its outermost folder's ([sectionedLayerOrder]
-/// has why), or its own outside every folder. Asked of a row not put down
-/// yet too — where a block lands its next row (`seatUnderBlock`).
-int Function(LayerKind kind, LayerId? folderId) sectionPlaceIn(
-  List<Layer> layers,
-) {
-  final folders = LayerFolderIndex(layers);
-  return (kind, folderId) {
-    final ancestry = folders.ancestryOf(folderId);
-    return _placeOf(ancestry.isEmpty ? kind : ancestry.last.kind);
-  };
+/// The places in section order the rows of a stack stand at: each its
+/// outermost folder's and its attach base's ([sectionedLayerOrder] has
+/// why), or its own outside both.
+class SectionPlaces {
+  SectionPlaces(List<Layer> layers)
+    : _folders = LayerFolderIndex(layers),
+      _anyRides = layers.any((layer) => layer.attachedToLayerId != null);
+
+  final LayerFolderIndex _folders;
+
+  /// Whether the stack has an attach row at all: with none, no row asks
+  /// whose group it is in — every new [Cut] asks its whole stack.
+  final bool _anyRides;
+
+  /// Where [row], a row of the stack, stands.
+  int of(Layer row) {
+    final outermost = _outermostOf(row.folderId) ?? row;
+    final base = _anyRides ? _baseOf(outermost) : null;
+    return _placeOf(
+      base == null
+          ? outermost.kind
+          : (_outermostOf(base.folderId) ?? base).kind,
+    );
+  }
+
+  /// Where a row of [kind] not put down yet would stand in the folder
+  /// [folderId] — where a block lands its next row (`seatUnderBlock`).
+  int ofNew(LayerKind kind, LayerId? folderId) =>
+      switch (_outermostOf(folderId)) {
+        final folder? => of(folder),
+        null => _placeOf(kind),
+      };
+
+  Layer? _outermostOf(LayerId? folderId) =>
+      _folders.ancestryOf(folderId).lastOrNull;
+
+  /// The base whose attach group [row] is of, where it stands here.
+  Layer? _baseOf(Layer row) {
+    final base = attachGroupBaseOf(row, _folders.layers, folders: _folders);
+    return base == null ? null : _folders.layers.byId(base);
+  }
 }
 
 /// [kind]'s place: its section, and inside the camera section its rank.

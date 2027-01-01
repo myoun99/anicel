@@ -5,6 +5,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/services/project_tree_editor.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/app_clipboard.dart';
 import 'package:anicel/src/ui/session/frame_clipboard.dart';
@@ -242,6 +243,52 @@ void main() {
       pill(r.s).pasteIndependentFrame();
 
       expect(names(r.s), ['A', 'A', 'B', 'C']);
+    });
+
+    test('a row riding a row of another place stays by it, copied or '
+        'pasted over', () {
+      final r = threeRows();
+      final direction = r.s.requireActiveCut.layers.firstWhere(
+        (layer) => layer.kind == LayerKind.instruction,
+      );
+      r.s.repository.updateProject(
+        (project) => updateCutAnywhere(
+          project,
+          r.s.requireActiveCut.id,
+          (cut) => cut.copyWith(
+            layers: [
+              for (final layer in cut.layers)
+                layer.id == r.c
+                    ? layer.copyWith(
+                        attachedToLayerId: direction.id,
+                        attachedPlacement: AttachedPlacement.below,
+                      )
+                    : layer,
+            ],
+          ),
+        )!,
+      );
+      select(r.s, [r.a, r.b, r.c, direction.id]);
+      pill(r.s).copyFrame();
+      r.s.clearRowSelection();
+      r.s.selectLayer(direction.id);
+
+      pill(r.s).pasteIndependentFrame();
+
+      final rows = [
+        for (final layer in r.s.requireActiveCut.layers)
+          if (layer.kind != LayerKind.camera) layer,
+      ];
+      expect(
+        [for (final row in rows) row.name],
+        [
+          ...['A', 'B', 'A', 'B'],
+          ...['C', direction.name, 'C', direction.name],
+        ],
+      );
+      for (final at in [4, 6]) {
+        expect(rows[at].attachedToLayerId, rows[at + 1].id);
+      }
     });
 
     test('in another PROJECT they paste independent only', () {

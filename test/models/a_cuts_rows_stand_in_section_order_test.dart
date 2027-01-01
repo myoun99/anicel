@@ -111,6 +111,58 @@ void main() {
     ]);
   });
 
+  // A group is one run (R26 #36): what rides a row goes where it goes.
+  test('a row that rides another stands where its base stands — a drawing '
+      'row riding the direction row stays by it, in a folder of its group '
+      'or not', () {
+    Layer riding(LayerId base, {LayerId? inside}) => Layer(
+      id: const LayerId('rider'),
+      name: 'rider',
+      frames: const [],
+      timeline: const {},
+      attachedToLayerId: base,
+      folderId: inside,
+    );
+    List<String> standing(List<Layer> rows) => namesOf(
+      Cut(
+        id: cutId,
+        name: 'C1',
+        layers: [drawing('A'), ...rows, camera, drawing('B')],
+        duration: 24,
+        canvasSize: const CanvasSize(width: 100, height: 100),
+      ).layers,
+    );
+    expect(standing([riding(direction.id), direction]), [
+      'A',
+      'B',
+      'rider',
+      direction.name,
+      camera.name,
+    ]);
+
+    const organizer = LayerId('G');
+    expect(
+      standing([
+        riding(direction.id, inside: organizer),
+        Layer(
+          id: organizer,
+          name: 'G',
+          kind: LayerKind.folder,
+          frames: const [],
+          timeline: const {},
+        ),
+        direction,
+      ]),
+      ['A', 'B', 'rider', 'G', direction.name, camera.name],
+    );
+
+    expect(
+      standing([direction, riding(const LayerId('B'))]),
+      ['A', 'rider', 'B', direction.name, camera.name],
+      reason: 'and a row riding a drawing row by that one',
+    );
+  });
+
   test('a row made with ＋ in a NEW cut — its direction row and camera, '
       'nothing else — stands under the direction row', () {
     final session = EditorSessionManager(initialProject: newUntitledProject());

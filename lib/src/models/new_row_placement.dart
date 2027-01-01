@@ -3,7 +3,7 @@ import 'layer.dart';
 import 'layer_folder.dart' show attachGroupBaseOf;
 import 'layer_id.dart';
 import 'layer_kind.dart';
-import 'layer_sections.dart' show sectionPlaceIn;
+import 'layer_sections.dart' show SectionPlaces;
 
 /// Where a NEW row joins [stack] when it is aimed at [insertAt]: the model
 /// index it takes and the folder it belongs to.
@@ -111,7 +111,7 @@ int seatAboveRow(List<Layer> stack, LayerId? row) {
 /// row of [kind], in the folder [folderId] when the block names one for it
 /// (the rows of a folder it put down), the block put down TOP FIRST over
 /// the row `over` names: right under the lowest row of the block already
-/// `down` in the place it will stand in ([sectionPlaceIn]), so the block
+/// `down` in the place it will stand in ([SectionPlaces]), so the block
 /// reads as it was copied; the first of its place right above `over`
 /// ([seatAboveRow]). A row of the block counts with the attach group it
 /// brought — a linked paste lands a whole group.
@@ -141,13 +141,13 @@ int seatUnderBlock(
   required LayerKind kind,
   LayerId? folderId,
 }) {
-  final placeOf = sectionPlaceIn(stack);
-  final place = placeOf(kind, folderId);
+  final standing = SectionPlaces(stack);
+  final place = standing.ofNew(kind, folderId);
   final down = block.down.toSet();
   for (var index = 0; index < stack.length; index += 1) {
     final row = stack[index];
     if (down.contains(attachGroupOf(row, stack)) &&
-        placeOf(row.kind, row.folderId) == place) {
+        standing.of(row) == place) {
       return index;
     }
   }
