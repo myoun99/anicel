@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuGivenUp, gpuTileSide;
 
 import '../../core/signed_memo.dart';
@@ -354,6 +354,10 @@ final class FxPluginStages implements PluginSteps {
   /// Lets go of what the step over [source] made there ([_keptSteps]): what
   /// was run ahead of a stroke on a frame, and the frame left.
   static void letGoOf(Object source) => _keptSteps.letGo(source);
+
+  /// Whether what the step over [source] made there is kept.
+  @visibleForTesting
+  static bool debugKeepsOn(Object source) => _keptSteps.keptOf(source) != null;
 
   static const int _rounds = 16;
 
