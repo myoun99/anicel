@@ -744,50 +744,56 @@ String _spelledSignature(
     ..write('#cam')
     ..write(cut.camera.track.hashCode);
   for (final layer in cut.layers) {
-    buffer
-      ..write('|')
-      ..write(layer.id.value)
-      ..write(':')
-      ..write(bankOf(cut, layer.id))
-      ..write(':')
-      ..write(layer.isVisible)
-      ..write(':')
-      ..write(layer.opacity)
-      ..write(':')
-      ..write(layer.frames.length)
-      ..write(':')
-      ..write(layer.frames.isEmpty ? '' : layer.frames.first.id.value)
-      // Layer transforms apply at composite time — lane edits must
-      // re-render (was signature-blind — R4-⑩).
-      ..write(':')
-      ..write(layer.transformTrack.hashCode)
-      // Same rule for the blend, the R6 effect chain, the colour a row
-      // shows in, its clip and the folder it stands in: each changes the
-      // composited pixels and nothing else in this signature would move.
-      // ↩️The clip and the folder were not told: a row clipped, or put in
-      // a hidden folder, left its cut's panels as they stood.
-      ..write(':')
-      ..write(layer.blendMode.name)
-      ..write(':')
-      ..write(Object.hashAll(layer.effects))
-      ..write(':')
-      ..write(layer.layerColor.hashCode)
-      ..write(':')
-      ..write(layer.clipsToBelow)
-      ..write(':')
-      ..write(layer.folderId?.value ?? '')
-      // Which frame is EXPOSED at the thumbnail index is timeline data;
-      // exposure-only edits used to leave a stale thumb (documented gap,
-      // now closed). Deterministic fold over the entries — Map itself
-      // hashes by identity.
-      ..write(':')
-      ..write(_timelineDigest(layer))
-      // And what stands inside its cels, by the law of a cel's own picture
-      // ([_laidDigest]).
-      ..write(':')
-      ..write(_celsDigest(layer));
+    _spellRow(buffer, layer, bank: bankOf(cut, layer.id));
   }
   return buffer.toString();
+}
+
+/// What [layer] is of its cut's picture ([_spelledSignature]), written on
+/// [into] — whose its pictures are ([bank]).
+void _spellRow(StringBuffer into, Layer layer, {required Object bank}) {
+  into
+    ..write('|')
+    ..write(layer.id.value)
+    ..write(':')
+    ..write(bank)
+    ..write(':')
+    ..write(layer.isVisible)
+    ..write(':')
+    ..write(layer.opacity)
+    ..write(':')
+    ..write(layer.frames.length)
+    ..write(':')
+    ..write(layer.frames.isEmpty ? '' : layer.frames.first.id.value)
+    // Layer transforms apply at composite time — lane edits must
+    // re-render (was signature-blind — R4-⑩).
+    ..write(':')
+    ..write(layer.transformTrack.hashCode)
+    // Same rule for the blend, the R6 effect chain, the colour a row
+    // shows in, its clip and the folder it stands in: each changes the
+    // composited pixels and nothing else in this signature would move.
+    // ↩️The clip and the folder were not told: a row clipped, or put in
+    // a hidden folder, left its cut's panels as they stood.
+    ..write(':')
+    ..write(layer.blendMode.name)
+    ..write(':')
+    ..write(Object.hashAll(layer.effects))
+    ..write(':')
+    ..write(layer.layerColor.hashCode)
+    ..write(':')
+    ..write(layer.clipsToBelow)
+    ..write(':')
+    ..write(layer.folderId?.value ?? '')
+    // Which frame is EXPOSED at the thumbnail index is timeline data;
+    // exposure-only edits used to leave a stale thumb (documented gap,
+    // now closed). Deterministic fold over the entries — Map itself
+    // hashes by identity.
+    ..write(':')
+    ..write(_timelineDigest(layer))
+    // And what stands inside its cels, by the law of a cel's own picture
+    // ([_laidDigest]).
+    ..write(':')
+    ..write(_celsDigest(layer));
 }
 
 /// What the cels of [layer] show of the layers inside them — 0 where each
