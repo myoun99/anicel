@@ -564,17 +564,23 @@ class LayerSwitchVerbs {
   /// first (F-424). The panel is the birth's; the row stays the row.
   /// ↩️The panel stood alone in its bank: a cut linked with this one lost
   /// every cel it showed there (상담 2027-01-01).
+  ///
+  /// 🚨A block past the conte's end stays where it is, as the store leaves
+  /// one (`covering_storyboard_normalize.dart`): covering is no reason to
+  /// lose a drawing. ↩️It went with the cover, and in a cut nobody looked at
+  /// (상담 2027-01-01).
   void _coverItsCut(CutId cutId, LayerId layerId) {
     final project = _project.repository.requireProject();
     final layer = requireLayerAnywhere(project, layerId);
     final cutDuration = requireCut(project, cutId).duration;
+    // The row's drawings stay where they are in the cut's frames; its
+    // panels take the conte's timing from where the conte starts in them —
+    // after the のりしろ an arriving O.L asks for (F-227).
+    final conteStart = cutTransitionHandlesIn(project, cutId).head;
     final filled = storyboardTimelineFilledToCover(
       timeline: layer.timeline,
       cutDuration: cutDuration,
-      // The row's drawings stay where they are in the cut's frames; its
-      // panels take the conte's timing from where the conte starts in
-      // them — after the のりしろ an arriving O.L asks for (F-227).
-      conteStart: cutTransitionHandlesIn(project, cutId).head,
+      conteStart: conteStart,
     );
     final blank = filled == null
         ? coveringCelFor(
@@ -582,12 +588,16 @@ class LayerSwitchVerbs {
             cutDuration: cutDuration,
           )
         : null;
-    final covered = blank == null
-        ? layer.copyWith(timeline: filled)
-        : layer.copyWith(
-            frames: [...layer.frames, blank.frame],
-            timeline: blank.timeline,
-          );
+    final covered = layer.copyWith(
+      frames: [...layer.frames, ?blank?.frame],
+      timeline: {
+        ...?filled,
+        ...?blank?.timeline,
+        for (final MapEntry(key: start, value: block)
+            in layer.timeline.entries)
+          if (!block.ghost && start >= conteStart + cutDuration) start: block,
+      },
+    );
     if (covered != layer) {
       _controllers.timelineController.commitLayerTimelineDrag(
         before: layer,

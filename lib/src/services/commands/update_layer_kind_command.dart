@@ -13,7 +13,8 @@ import 'mirrored_field_command.dart';
 
 /// Whether the row ([cutId], [layerId]) can turn into [kind]: it turns in
 /// every cut linked with its own ([UpdateLayerKindCommand]), so in each it
-/// has to be one that can ([canTurnInto]).
+/// has to be one that can ([canTurnInto]) — and a cut holding two of the
+/// linked rows would hold two contes.
 ///
 /// ↩️The row pressed was asked alone: empty in its cut it was offered the
 /// image, and the cels the others show became one block; the conte was
@@ -23,14 +24,20 @@ bool rowCanTurnInto(
   required CutId cutId,
   required LayerId layerId,
   required LayerKind kind,
-}) =>
-    linkMirrorTargets(project, cutId: cutId, layerId: layerId).every(
-      (member) => canTurnInto(
-        requireLayerAnywhere(project, member.layerId),
-        kind,
-        cut: requireCut(project, member.cutId),
-      ),
-    );
+}) {
+  final members = linkMirrorTargets(project, cutId: cutId, layerId: layerId);
+  final cuts = {for (final member in members) member.cutId};
+  if (kind == LayerKind.storyboard && cuts.length < members.length) {
+    return false;
+  }
+  return members.every(
+    (member) => canTurnInto(
+      requireLayerAnywhere(project, member.layerId),
+      kind,
+      cut: requireCut(project, member.cutId),
+    ),
+  );
+}
 
 /// Changes a layer's kind — and, when it is LINKED, every member of its
 /// group in the same command (kind is a shared property like name/mark:
@@ -117,7 +124,15 @@ class UpdateLayerKindCommand
           requireLayerAnywhere(project, member.layerId),
         ),
     };
-    super.execute();
+    try {
+      super.execute();
+    } on Object {
+      // A cut refuses its own ([ProjectRepository.updateLayerKind]), and the
+      // rows written before it asked would stay turned, in no step an undo
+      // takes back.
+      undo();
+      rethrow;
+    }
   }
 
   @override

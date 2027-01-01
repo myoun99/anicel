@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -9,6 +10,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart';
+import '../../helpers/pill_row_clipboard.dart';
 
 /// A row's type button (F-613) turns it in every cut linked with its own:
 /// so it offers what each of them can take, and what it lays in the one cut
@@ -122,6 +124,144 @@ void main() {
     expect(s.historyManager.undoCount, steps + 1);
     s.historyManager.undo();
     expect([for (final id in [one, two]) cutOf(s, id).layers], layers);
+  });
+
+  for (final past in ['one', 'every']) {
+    for (final pressed in ['here', 'there']) {
+      test('🚨a cut with $past block past its end keeps it as its row is made '
+          'the conte from $pressed', () {
+        final (:s, :one, :two, :row, :there) = linkedCuts(shown: 1);
+        final end = cutOf(s, one).duration;
+        final lane = cutOf(s, one).layers.byId(row)!.timeline;
+        s.repository.replaceLayer(
+          layer: cutOf(s, one).layers.byId(row)!.copyWith(
+            timeline: {
+              if (past == 'one') 0: lane[0]!,
+              end + 2: lane[2]!,
+            },
+          ),
+        );
+        final was = blocks(s, one, row);
+        expect(was, contains(end + 2), reason: '⛔premise');
+        final layers = [for (final id in [one, two]) cutOf(s, id).layers];
+
+        s.layerSwitches.changeLayerKind(
+          pressed == 'here' ? row : there,
+          LayerKind.storyboard,
+        );
+
+        expect(cutOf(s, one).layers.byId(row)!.kind, LayerKind.storyboard);
+        expect(blocks(s, one, row), {if (past == 'every') 0: 0, ...was});
+        expect(uncovered(s, one, row), isEmpty);
+        expect(uncovered(s, two, there), isEmpty);
+        s.historyManager.undo();
+        expect([for (final id in [one, two]) cutOf(s, id).layers], layers);
+      });
+    }
+  }
+
+  test('🚨three cuts linked, each of a length of its own, are covered each '
+      'to its end', () {
+    final (:s, :one, :two, :row, :there) = linkedCuts(shown: 0);
+    s.cutVerbs.createLinkedCutFromActiveCut();
+    final three = s.requireActiveCut.id;
+    final third = s.repository.requireProject().linkRegistry.counterpartIn(
+      cutId: one,
+      layerId: row,
+      targetCutId: three,
+    )!;
+    final duration = cutOf(s, one).duration;
+    s.repository
+      ..updateCutDuration(cutId: two, duration: duration + 5)
+      ..updateCutDuration(cutId: three, duration: duration + 9);
+    final cuts = [(one, row), (two, there), (three, third)];
+    final was = blocks(s, one, row);
+    final layers = [for (final (id, _) in cuts) cutOf(s, id).layers];
+
+    s.layerSwitches.changeLayerKind(third, LayerKind.storyboard);
+
+    expect(blocks(s, one, row), was);
+    for (final (id, its) in cuts) {
+      expect(cutOf(s, id).layers.byId(its)!.kind, LayerKind.storyboard);
+      expect(uncovered(s, id, its), isEmpty, reason: '$id');
+    }
+    s.historyManager.undo();
+    expect([for (final (id, _) in cuts) cutOf(s, id).layers], layers);
+  });
+
+  test('🚨a synced attach row turns with it in both cuts', () {
+    final (:s, :one, :two, :row, :there) = linkedCuts(shown: 0);
+    s.selectCut(one);
+    s.selectLayer(row);
+    s.folders.addAttachedLayer(AttachedPlacement.above);
+    Iterable<Layer> riders(CutId id) =>
+        cutOf(s, id).layers.where((each) => each.attachedToLayerId != null);
+    for (final id in [one, two]) {
+      expect(riders(id), hasLength(1), reason: '⛔premise');
+    }
+    final was = blocks(s, one, row);
+    final layers = [for (final id in [one, two]) cutOf(s, id).layers];
+
+    s.selectCut(two);
+    s.layerSwitches.changeLayerKind(there, LayerKind.storyboard);
+
+    expect(blocks(s, one, row), was);
+    for (final id in [one, two]) {
+      expect(riders(id).single.kind, LayerKind.storyboard);
+    }
+    s.historyManager.undo();
+    expect([for (final id in [one, two]) cutOf(s, id).layers], layers);
+  });
+
+  group('two rows of one cut linked with each other', () {
+    ({EditorSessionManager s, LayerId row, LayerId twin}) twins() {
+      late LayerId row;
+      final s = sessionOf((s) => row = drawingRow(s, [2, 4]));
+      s.selectLayer(row);
+      linkDuplicateActiveRow(s);
+      final twin = s.repository
+          .requireProject()
+          .linkRegistry
+          .groupOf(cutId: s.requireActiveCut.id, layerId: row)!
+          .members
+          .singleWhere((member) => member.layerId != row)
+          .layerId;
+      expect(
+        s.requireActiveCut.layers.byId(twin),
+        isNotNull,
+        reason: '⛔premise',
+      );
+      return (s: s, row: row, twin: twin);
+    }
+
+    test('🚨are no conte, for a cut holds one', () {
+      final (:s, :row, :twin) = twins();
+      final was = s.requireActiveCut.layers;
+      for (final id in [row, twin]) {
+        expect(
+          s.layerSwitches.canChangeLayerKind(id, LayerKind.storyboard),
+          isFalse,
+        );
+        s.layerSwitches.changeLayerKind(id, LayerKind.storyboard);
+      }
+      expect(s.requireActiveCut.layers, was);
+    });
+
+    test('🚨and a write that asks it all the same leaves neither turned', () {
+      final (:s, :row, twin: _) = twins();
+      final was = s.requireActiveCut.layers;
+      final steps = s.historyManager.undoCount;
+      expect(
+        () => s.cutCommandCoordinator.updateLayerKind(
+          cutId: s.requireActiveCut.id,
+          layerId: row,
+          kind: LayerKind.storyboard,
+        ),
+        throwsStateError,
+      );
+      expect(s.requireActiveCut.layers, was);
+      expect(s.historyManager.undoCount, steps);
+    });
   });
 
   test('🚨it is no conte where a cut linked with it has one', () {
