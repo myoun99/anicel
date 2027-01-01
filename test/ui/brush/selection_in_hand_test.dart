@@ -49,6 +49,24 @@ void main() {
     expect(told, [same(sheet), same(canvas)]);
   });
 
+  test('what another holds open is landed as one is pressed', () {
+    final landed = <String>[];
+    for (final (name, its) in [('canvas', canvas), ('sheet', sheet)]) {
+      its.bind(
+        its,
+        hasSelection: () => false,
+        deselect: () {},
+        confirmPendingMove: () => landed.add(name),
+      );
+    }
+    sheet.whenPressed!();
+    expect(landed, ['canvas']);
+    sheet.whenPressed!();
+    expect(landed, ['canvas'], reason: 'its own goes on');
+    canvas.whenPressed!();
+    expect(landed, ['canvas', 'sheet']);
+  });
+
   test('a deselect is of the last pressed that has a selection', () {
     canvas.setRegion(box(4));
     sheet.whenPressed!();
