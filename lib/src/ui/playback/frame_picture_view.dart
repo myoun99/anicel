@@ -54,8 +54,10 @@ import '../canvas/canvas_layer_stack_view.dart'
         LiveRows,
         LiveSurfaceTokens,
         ScreenStackPart,
+        StackColour,
         StackedFloor,
         StackedFrame,
+        StackedGroup,
         StackedScreen,
         pluginStepsOf,
         waitsForItsSteps;
@@ -72,7 +74,7 @@ import '../effective_device_pixel_ratio.dart';
 import '../engine_screen_texture.dart';
 import '../picture_seen_through.dart';
 import '../told_outside_the_build.dart';
-import 'camera_shot.dart' show canvasCutOnScreen;
+import 'camera_shot.dart' show canvasOutline;
 import 'engine_frame_picture_store.dart';
 import 'frame_pictures.dart';
 import 'frame_wait_mark.dart';
@@ -83,6 +85,7 @@ import '../listenable_rebind.dart';
 
 part 'live_cel_screen.dart';
 part 'paper_under_ink.dart';
+part 'shown_as_a_print.dart';
 
 /// What a screen showing frames takes from their maker: the signal that a
 /// frame's picture landed, and the pictures the frames are kept in.
@@ -149,15 +152,13 @@ class FramePictureView extends StatefulWidget {
     this.wholeFrames = true,
     this.alreadyShown = false,
     this.drawnLive = const {},
-    this.ground,
-    this.cutAtCanvas,
+    this.print,
     this.carriesTheOverlays = false,
     this.stood,
     this.placedOnPanel,
     this.over = const [],
     this.overBeneath,
     this.around,
-    this.drawnAsItsPrint = false,
   });
 
   final StackRun run;
@@ -246,22 +247,15 @@ class FramePictureView extends StatefulWidget {
   /// too (one-picture-per-frame ②-5b-1).
   final Set<BrushFrameKey> drawnLive;
 
-  /// The colour laid across the view under what it draws, where it draws
-  /// anything — past [cut] too.
+  /// How it is shown where its print lies — a conte's picture, drawn live
+  /// over the page that prints it —, null where it is shown as it is.
   ///
-  /// 🗣️F-215 · I-132-Q34 a: none while it draws nothing — a frame that
-  /// waits for its plugins, its picture not made yet — so what it took over
-  /// from shows meanwhile: the conte's print, the last finished picture
-  /// (「on하든off하든 바뀌는게 없어야」 · 「직전 완성 그림에 머문다」).
-  final Color? ground;
-
-  /// The canvas what the view draws is cut to ([canvasCutOnScreen]) — a
-  /// conte picture's, in its camera frame — and not its [ground], which
-  /// lies across the whole view as the print's does: cut to it too, the
-  /// print a live picture takes over from showed past the canvas (🔬F-215's
-  /// switch pin, 10-31). Null: nothing is cut.
-  final CanvasSize? cutAtCanvas;
-
+  /// 🗣️F-215 · I-132-Q34 a: nothing of it, its ground neither, while it
+  /// draws nothing — a frame that waits for its plugins, its picture not
+  /// made yet — so what it took over from shows meanwhile: the conte's
+  /// print, the last finished picture (「on하든off하든 바뀌는게 없어야」 ·
+  /// 「직전 완성 그림에 머문다」).
+  final ShownAsAPrint? print;
 
   /// Whether what is drawn over the canvas stands on this view's frame up
   /// ([PictureUpView]): the canvas's frame, seen through the panel's view.
@@ -283,11 +277,6 @@ class FramePictureView extends StatefulWidget {
   /// through none, so ⛔not one question with [carriesTheOverlays]. Null
   /// for every other view.
   final CanvasStand? stood;
-
-  /// Whether its frames are drawn by the walk over the screens' tiles, as
-  /// the print it stands for is (`frame_shots.dart`), rather than from the
-  /// sheets its texture keeps between them ([ScreenTexture.sheetsOn]).
-  final bool drawnAsItsPrint;
 
   /// Where the view of a panel's paper — [panelsView] — lays this view's
   /// box: its corner on the panel (a conte's picture drawing live, F-673).
@@ -2274,10 +2263,8 @@ class _FramePictureViewState extends State<FramePictureView>
     over: over,
     overBeneath: widget.overBeneath,
     around: widget.around,
-    drawnAsItsPrint: widget.drawnAsItsPrint,
-    ground: widget.ground,
+    print: widget.print,
     floor: StageFloor.under(context),
-    cutAtCanvas: widget.cutAtCanvas,
     cut: widget.picture.cut.id,
     rowsStoodOn: widget.live == null ? null : widget.picture.cut.layers,
     viewport: widget.viewport,
@@ -2396,7 +2383,8 @@ _ScreenHolds _holdsOver((int, int) sides, Rect panel) {
 /// lays it ([_RenderFrameScreen._laidAt]) — null where the box is the
 /// panel's. And what lies over it where it is seen beneath the window
 /// ([FramePictureView.overBeneath]), whether it was drawn to be or not.
-/// And what lies under it, where that is in the frame ([PaperUnderInk]).
+/// And what lies under it, where that is in the frame ([PaperUnderInk]), and
+/// how it is laid as a print ([FramePictureView.print]).
 typedef _DrawnFor = ({
   CutId cut,
   Object? stand,
@@ -2406,13 +2394,14 @@ typedef _DrawnFor = ({
   Rect? laidAt,
   Object? overBeneath,
   Object? paper,
+  ShownAsAPrint? print,
   double devicePixelRatio,
 });
 
 /// 🚨THE ONE PLACE BENEATH THE WINDOW IS THE PICTURE'S THE PEN IS ON
 /// ([BeneathTheWindow]): the box, of those that may be seen there, that a
-/// pointer came over last — the canvas or a sheet's ink —, and till one did
-/// whichever comes to rest there first.
+/// pointer came over last — the canvas, a sheet's ink or a picture on it —,
+/// and till one did whichever comes to rest there first.
 ///
 /// 🔬검증/맥 2026-12-30 (card handwriting-on-a-sheets-paper-is-seen-in-the-
 /// apps-frames): the canvas at rest had the place from the start on and
@@ -2453,17 +2442,11 @@ abstract final class _ThePensPlace {
       return;
     }
     final had = _under;
-    if (had != null && had._isUnder(event.position) && had._paper != null) {
-      return;
-    }
-    _RenderFrameScreen? now;
+    var now = had != null && had._isUnder(event.position) ? had : null;
     for (final box in _boxes) {
-      if (box._isUnder(event.position)) {
+      if (box._isUnder(event.position) &&
+          (now == null || box._liesOver > now._liesOver)) {
         now = box;
-        // A sheet lies over a canvas where they meet, never under one.
-        if (box._paper != null) {
-          break;
-        }
       }
     }
     if (now == null || identical(now, had)) {
@@ -2481,9 +2464,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.view,
     required this.shown,
     required this.asItStands,
-    required this.ground,
     required this.floor,
-    required this.cutAtCanvas,
     required this.cut,
     required this.rowsStoodOn,
     required this.viewport,
@@ -2500,7 +2481,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     this.over = const [],
     this.overBeneath,
     this.around,
-    this.drawnAsItsPrint = false,
+    this.print,
     this.paper,
   });
 
@@ -2519,16 +2500,14 @@ class _FrameScreen extends LeafRenderObjectWidget {
   /// [FramePictureView.around].
   final List<ScreenStackPart> Function(StackedScreen picture)? around;
 
-  /// [FramePictureView.drawnAsItsPrint].
-  final bool drawnAsItsPrint;
+  /// [FramePictureView.print].
+  final ShownAsAPrint? print;
   final EngineFramePicture? shown;
   final StackedFrame? asItStands;
-  final Color? ground;
 
   /// What the app lays under the box ([StageFloor]) — null where nobody
   /// says.
   final StagePlane? floor;
-  final CanvasSize? cutAtCanvas;
 
   /// The cut whose canvas the box shows.
   final CutId cut;
@@ -2597,9 +2576,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
 /// pixel, presented in this box's paint and laid as its layer — so what a
 /// frame's paint writes into the picture is what that frame shows.
 ///
-/// [_FrameScreen.ground] lies under it across the box; the texture is cut
-/// to the box, and to [_FrameScreen.cutAtCanvas] where one is named, and
-/// not the ground.
+/// The texture is cut to the box.
 ///
 
 /// 🚨★★★THE FRAME UP STANDS WHERE IT WAS DRAWN FOR, AND A PAN MOVES IT WITH
@@ -3084,14 +3061,24 @@ class _RenderFrameScreen extends RenderBox
       _overlays != null &&
       _floor != null &&
       _stood != null &&
-      _ground == null &&
-      _cutAtCanvas == null &&
+      _print == null &&
       _panel == null &&
       _placedOnPanel == null;
 
-  /// Whether nothing is seen through this box's picture: the canvas's own,
-  /// or a sheet's ink with its paper under it.
-  bool get _hasItsFloor => _isTheCanvasItself || _stillNow != null;
+  /// Whether nothing is seen through this box's picture: the canvas's own, a
+  /// picture on a sheet as its print lies there, or the sheet's ink with its
+  /// paper under it.
+  bool get _hasItsFloor =>
+      _isTheCanvasItself || _print != null || _stillNow != null;
+
+  /// Which of two boxes the pen is over is the one it draws on
+  /// ([_ThePensPlace]): a sheet lies over a canvas where they meet, and a
+  /// picture takes the pen off the ink of the sheet it is on.
+  int get _liesOver => switch ((_print, _paper)) {
+    (_?, _) => 2,
+    (null, _?) => 1,
+    (null, null) => 0,
+  };
 
   /// What lies under this box, where it is a sheet's ink that is drawn on
   /// ([LiveCelScreen.paper]).
@@ -3321,10 +3308,10 @@ class _RenderFrameScreen extends RenderBox
     _restsFor = null;
     _restsToTakeAStill = null;
     _breath?.cancel();
-    final takesAStill = !_isTheCanvasItself && _stillNow == null;
+    final takesAStill = !_hasItsFloor;
     if (!attached ||
         texture == null ||
-        !(_isTheCanvasItself || _paper != null && _ThePensPlace.isHere(this)) ||
+        !(_isTheCanvasItself || _liesOver > 0 && _ThePensPlace.isHere(this)) ||
         (_stood?.carried ?? false) ||
         _ThePensPlace.isElsewhereThan(this) ||
         !texture.mayGoBeneath ||
@@ -3363,7 +3350,7 @@ class _RenderFrameScreen extends RenderBox
                   frames: 0,
                 ),
         );
-      } else if (_isTheCanvasItself || _stillNow != null) {
+      } else if (_hasItsFloor) {
         _goesBeneathNow(texture);
       } else if (!_takesAStill) {
         unawaited(_takeAStill());
@@ -3387,7 +3374,7 @@ class _RenderFrameScreen extends RenderBox
   /// Whether the pen, [at] a place of the window's, is on this box — one
   /// that may be seen beneath it, and is in the frame up.
   bool _isUnder(Offset at) =>
-      (_isTheCanvasItself || _paper != null) &&
+      (_isTheCanvasItself || _liesOver > 0) &&
       hasSize &&
       (layer?.attached ?? false) &&
       size.contains(globalToLocal(at)) &&
@@ -3463,9 +3450,7 @@ class _RenderFrameScreen extends RenderBox
 
   EngineFramePicture? _shown;
   StackedFrame? _asItStands;
-  Color? _ground;
   StagePlane? _floor;
-  CanvasSize? _cutAtCanvas;
   late CutId _cut;
   late CanvasViewport _viewport;
 
@@ -3488,8 +3473,12 @@ class _RenderFrameScreen extends RenderBox
   /// What the frame is laid with ([FramePictureView.around]).
   List<ScreenStackPart> Function(StackedScreen picture)? _around;
 
-  /// [FramePictureView.drawnAsItsPrint].
-  bool _drawnAsItsPrint = false;
+  /// [FramePictureView.print], and the raster it is shown through.
+  ShownAsAPrint? _print;
+  final _PrintsRaster _raster = _PrintsRaster();
+
+  @visibleForTesting
+  EngineStackScreen? get printsRaster => _raster.screen;
 
   void takeFrom(_FrameScreen screen) {
     _takeTheRows(screen);
@@ -3511,11 +3500,9 @@ class _RenderFrameScreen extends RenderBox
     }
     _shown = screen.shown;
     _around = screen.around;
-    _drawnAsItsPrint = screen.drawnAsItsPrint;
+    _print = screen.print;
     _asItStands = screen.asItStands;
-    _ground = screen.ground;
     _floor = screen.floor;
-    _cutAtCanvas = screen.cutAtCanvas;
     _viewportOrNull = screen.viewport;
     _cut = screen.cut;
     _viewport = screen.viewport;
@@ -3562,9 +3549,8 @@ class _RenderFrameScreen extends RenderBox
       !identical(screen.around, _around) ||
       !identical(screen.shown, _shown) ||
       !identical(screen.asItStands, _asItStands) ||
-      screen.ground != _ground ||
+      screen.print != _print ||
       screen.floor != _floor ||
-      screen.cutAtCanvas != _cutAtCanvas ||
       screen.devicePixelRatio != _devicePixelRatio;
 
   /// Takes [overlays] for the clock of what is drawn over the canvas.
@@ -3717,6 +3703,7 @@ class _RenderFrameScreen extends RenderBox
     _repaint?.removeListener(_drawAgain);
     _paper?.removeListener(_thePaperChanged);
     _letGoOfTheStill();
+    _raster.free();
     _laidBeneath = null;
     _tellTheStrokes();
     _ThePensPlace.goes(this);
@@ -3842,10 +3829,11 @@ class _RenderFrameScreen extends RenderBox
       overBeneath: _,
       // Moves as the ink over it does.
       paper: _,
+      :print,
       devicePixelRatio: drawnAt,
     ) = drawnFor;
     final ratio = _devicePixelRatio;
-    if (drawnAt != ratio) {
+    if (drawnAt != ratio || print != _print) {
       return false;
     }
     final now = landedViewport(_viewport, ratio, _landing);
@@ -3898,6 +3886,7 @@ class _RenderFrameScreen extends RenderBox
     laidAt: _laidAt,
     overBeneath: _overBeneath?.says,
     paper: _stillNow,
+    print: _print,
     devicePixelRatio: _devicePixelRatio,
   );
 
@@ -3941,17 +3930,6 @@ class _RenderFrameScreen extends RenderBox
       panY + ((laidAt.top - here.top) * ratio).roundToDouble(),
     );
   }
-
-  /// The view of this box the frame up stands at ([_standsMovedBy]) — the
-  /// view as it is where it shows none.
-  CanvasViewport get _standingHere => switch (_frameStanding) {
-    final shownFor? => viewMovedBy(
-      shownFor.viewport,
-      _standsMovedBy(shownFor),
-      _devicePixelRatio,
-    ),
-    null => _viewport,
-  };
 
   /// Where the frame up on the screen stands, this box painting from
   /// [offset]: where it was drawn for ([_DrawnFor]) — its view's corner on
@@ -4289,7 +4267,8 @@ class _RenderFrameScreen extends RenderBox
     corner: corner,
     holding: _holdingOn(corner),
     last: last,
-    sheetsOn: _drawnAsItsPrint ? null : texture.sheetsOn,
+    // A print is drawn by the walk over its raster's tiles, as it was made.
+    sheetsOn: _print == null ? texture.sheetsOn : null,
   );
 
   /// The frame as it is drawn now onto [target] of [size] texels, laid [on]
@@ -4346,16 +4325,25 @@ class _RenderFrameScreen extends RenderBox
         guest._view._catchUp();
       }
     }
-    final picture = StackedScreen(
+    final canvas = StackedScreen(
       ahead?[_view] ?? _view._screenToShow(_asItStands),
       viewport: viewport,
       landing: landing,
     );
+    final picture = switch (_print) {
+      final print? => _raster.of(
+        canvas,
+        print,
+        devicePixelRatio: _devicePixelRatio,
+      ),
+      null => canvas,
+    };
     return [
       if (_isTheCanvasItself)
         StackedFloor(stackPaintOfPlane(_floor!)!)
       else
         ?_stillNow?.under(_devicePixelRatio),
+      if (_print case final print?) print._floor,
       ...(_around?.call(picture) ?? [picture]),
       for (final over in _overs)
         ...switch (over) {
@@ -4449,30 +4437,18 @@ class _RenderFrameScreen extends RenderBox
     if (shown == null) {
       return;
     }
-    if (_ground case final ground?) {
-      context.canvas.drawRect(offset & size, Paint()..color = ground);
-    }
     // Live between what a still region holds: no image can vouch for a
     // texture, and the conte's picture stands in a dock.
     context.pushLayer(TickSceneLayer(size: size, alwaysLive: true), (
       context,
       offset,
     ) {
-      context.pushClipRect(true, offset, _boxShown, (context, offset) {
-        final cut = _cutOnScreen();
-        if (cut == null) {
-          context.addLayer(shown);
-          return;
-        }
-        context.pushClipPath(
-          true,
-          offset,
-          Offset.zero & size,
-          Path()..addPolygon(cut.corners, true),
-          (context, _) => context.addLayer(shown),
-          clipBehavior: cut.behavior,
-        );
-      });
+      context.pushClipRect(
+        true,
+        offset,
+        _boxShown,
+        (context, _) => context.addLayer(shown),
+      );
     }, offset);
   }
 
@@ -4489,20 +4465,6 @@ class _RenderFrameScreen extends RenderBox
     final (x, y) = _standsMovedBy(shownFor);
     return Offset(x, y) / _devicePixelRatio & laidAt.size;
   }
-
-  /// Where what is shown is cut — where the picture stands: through a
-  /// zoom, as it was drawn ([standingFor]) — at the canvas where one is
-  /// named ([_FrameScreen.cutAtCanvas]). Null: nowhere.
-  ({List<Offset> corners, Clip behavior})? _cutOnScreen() =>
-      switch (_cutAtCanvas) {
-        final canvasSize? => canvasCutOnScreen(
-          canvasSize,
-          _standingHere,
-          _devicePixelRatio,
-          _landing,
-        ),
-        null => null,
-      };
 }
 
 /// What a view shows over its own frame on its screen

@@ -41,6 +41,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -59,13 +60,18 @@ import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/outline_clipper.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
-    show CanvasActiveLayerRow, CanvasStackRow, waitsForItsSteps;
+    show
+        CanvasActiveLayerRow,
+        CanvasStackRow,
+        EngineStackScreen,
+        waitsForItsSteps;
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart';
 import 'package:anicel/src/ui/conte/conte_book_page.dart';
 import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_page_painter.dart';
 import 'package:anicel/src/ui/conte/conte_picture_ink.dart';
+import 'package:anicel/src/ui/conte/conte_picture_live.dart';
 import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -1078,7 +1084,12 @@ void main() {
 
     List<Offset> shot() => (tester
             .widget<ClipPath>(
-              find.ancestor(of: live, matching: find.byType(ClipPath)).first,
+              find
+                  .descendant(
+                    of: find.byType(ContePictureLive),
+                    matching: find.byType(ClipPath),
+                  )
+                  .first,
             )
             .clipper! as OutlineClipper)
         .corners;
@@ -1870,19 +1881,18 @@ void main() {
         brushOn.value = true;
         final on = await shoot(tester);
 
-        final shot = await shotOfBox(
-          tester,
-          tester.renderObject<RenderBox>(
-            theFrameScreenIn(find.byType(FramePictureView)),
-          ),
+        final live = find.byType(FramePictureView);
+        final raster = tester.widget<FramePictureView>(live).print!.raster;
+        final liveBytes = pixelsOfScreen(
+          (tester.renderObject(theFrameScreenIn(live)) as dynamic).printsRaster
+              as EngineStackScreen,
+          raster.canvasRect,
         );
-        final liveBytes = shot.rgba;
-        final size = (shot.width, shot.rgba.length ~/ 4 ~/ shot.width);
         final printBytes = (await tester.runAsync(
           () async => (await printed.toByteData())!.buffer.asUint8List(),
         ))!;
         expect(
-          size,
+          (raster.width, raster.height),
           (printed.width, printed.height),
           reason: 'LIVENESS: the live one composites a raster of the print\'s',
         );
@@ -1954,11 +1964,8 @@ void main() {
         closeTo(4, 1e-6),
         reason: 'device pixels per canvas pixel: the camera\'s, no more',
       );
-      final laid = tester.widget<Transform>(
-        find.ancestor(of: live, matching: find.byType(Transform)).first,
-      );
       expect(
-        laid.filterQuality,
+        shown.print!.quality,
         sheetPictureQuality(640, Offset.zero & Size(slot.width, 1), 1.25),
         reason: 'laid on the screen with the print\'s own filter',
       );
@@ -1999,15 +2006,13 @@ void main() {
           const ValueKey<String>('conte-picture-live-picture-39-0'),
         );
         final region = askedRegions.last;
+        final print = tester.widget<FramePictureView>(live).print!;
         expect(
-          tester.getSize(live).width * tester.view.devicePixelRatio,
-          closeTo(
-            pictureRenderWidthFor(
-              askedHeights.last,
-              region?.size ??
-                  Size(canvas.width.toDouble(), canvas.height.toDouble()),
-            ),
-            0.5,
+          print.raster.width,
+          pictureRenderWidthFor(
+            askedHeights.last,
+            region?.size ??
+                Size(canvas.width.toDouble(), canvas.height.toDouble()),
           ),
           reason: 'as many pixels as the print${pans ? ' of the region' : ''}',
         );
@@ -2020,7 +2025,7 @@ void main() {
         final frame = contePictureOf(page.cells.single, page.metrics).frame;
         final origin = conteBodyTopLeft(tester);
         expect(
-          tester.getRect(live),
+          print.laid.shift(tester.getTopLeft(live)),
           rectMoreOrLessEquals(
             Rect.fromLTWH(
               origin.dx + zoom * frame.left,
@@ -2028,7 +2033,7 @@ void main() {
               zoom * frame.width,
               zoom * frame.height,
             ),
-            epsilon: 1e-6,
+            epsilon: 1e-3,
           ),
           reason: 'laid on the picture\'s frame, edge to edge',
         );
