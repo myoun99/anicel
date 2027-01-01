@@ -172,8 +172,8 @@ void main() {
     final over = SheetInkWindow(
       id: 'over',
       key: box(1).key,
-      placement: SheetInkPlacement(
-        window: const Rect.fromLTWH(20, 20, 60, 60),
+      placement: const SheetInkPlacement(
+        window: Rect.fromLTWH(20, 20, 60, 60),
         scale: 1,
       ),
     );

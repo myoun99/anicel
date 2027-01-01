@@ -131,9 +131,11 @@ final class _Kept {
     }
     final (x, y) = (point.x.floor() - box.left, point.y.floor() - box.top);
     final width = box.rightExclusive - box.left;
-    return x >= 0 && x < width && y >= 0 && y * width < bytes.length
-        ? bytes[y * width + x] > 0
-        : false;
+    return x >= 0 &&
+        x < width &&
+        y >= 0 &&
+        y * width < bytes.length &&
+        bytes[y * width + x] > 0;
   }
 }
 
