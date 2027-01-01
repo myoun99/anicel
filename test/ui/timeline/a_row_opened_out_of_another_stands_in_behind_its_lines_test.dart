@@ -1,6 +1,8 @@
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/effect_layouts.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -10,6 +12,8 @@ import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/text/model_vocabulary.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart'
     show extentAlong, partAlong;
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
@@ -22,6 +26,7 @@ import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart'
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
     show transformGroupHeaderLane;
+import 'package:anicel/src/ui/widgets/ellipsis_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -104,6 +109,89 @@ void main() {
     lane(held, 'masterOffset'): 3,
   };
 
+  group('🎯a value right under a header that is in its name goes by the rest '
+      'of it (F-774)', () {
+    void speak(AppLanguage language) =>
+        AppText.settings.value = AppLanguageSettings(programLanguage: language);
+    tearDown(() => AppText.settings.value = const AppLanguageSettings());
+
+    List<PropertyLaneRow> rowsOf(EffectKind kind) => effectPropertyLanes(
+      [LayerEffect.defaults(id: loose, kind: kind)],
+      isExpanded: (_) => true,
+    );
+
+    /// The rows under the part [id], as they read.
+    List<String> under(EffectKind kind, String id) {
+      final part = effectLayoutOf(kind).parts.firstWhere((at) => at.id == id);
+      return [
+        for (final row in rowsOf(kind))
+          if (part.holds.any((value) => row.laneId == lane(loose, value)))
+            row.shortLabel ?? row.label,
+      ];
+    }
+
+    test('in Korean, as it was drawn to the user', () {
+      speak(AppLanguage.ko);
+      expect(under(EffectKind.cameraLensBlur, 'blurMap'), [
+        '레이어',
+        '채널',
+        '초점 거리',
+        '반전',
+      ]);
+      expect(under(EffectKind.cameraLensBlur, 'highlight'), [
+        '증폭',
+        '문턱',
+        '채도',
+        '색 유지',
+      ]);
+      expect(under(EffectKind.cameraLensBlur, 'irisProperties').first, '모양');
+    });
+
+    test('in every language: no row says its header over, and each that is '
+        'called less keeps its whole name beside it', () {
+      for (final language in AppLanguage.values) {
+        speak(language);
+        for (final kind in EffectKind.values.where(
+          (kind) => effectLayoutOf(kind).parts.isNotEmpty,
+        )) {
+          final rows = {for (final row in rowsOf(kind)) row.laneId: row};
+          for (final part in effectLayoutOf(kind).parts) {
+            expect(
+              part.holds,
+              containsAll(part.called.keys),
+              reason: '${kind.name}.${part.id}',
+            );
+            for (final value in part.holds) {
+              final row = rows[lane(loose, value)];
+              if (row == null) {
+                continue;
+              }
+              final why =
+                  '${language.name} ${kind.name}.$value: ${row.shortLabel}';
+              expect(row.shortLabel != null, part.called.containsKey(value));
+              if (row.shortLabel case final short?) {
+                expect(short.length, lessThan(row.label.length), reason: why);
+              } else {
+                expect(
+                  row.label.toLowerCase(),
+                  isNot(contains(part.labelFor(language).toLowerCase())),
+                  reason: why,
+                );
+              }
+              expect(
+                row.label,
+                kind.parameters
+                    .firstWhere((spec) => spec.id == value)
+                    .labelFor(language),
+                reason: why,
+              );
+            }
+          }
+        }
+      }
+    });
+  });
+
   for (final orientation in TimelineOrientation.values) {
     testWidgets('${orientation.name}: 🎯a name stands in a line for each row '
         'its own was opened out of, the lines in one place from row to row '
@@ -141,6 +229,23 @@ void main() {
       await open('lane-motion-letter-a-rotation');
       await tester.tap(find.byKey(const ValueKey<String>('lane-motion-text')));
       await tester.pumpAndSettle();
+
+      // A short name says the whole of itself to a hover, where there is one.
+      if (orientation == TimelineOrientation.horizontal) {
+        final name = tester.widget<EllipsisText>(
+          find.descendant(
+            of: find.byKey(
+              ValueKey<String>(
+                'timeline-lane-label-a-${lane(loose, 'blurMapLayer')}',
+              ),
+            ),
+            matching: find.byWidgetPredicate(
+              (widget) => widget is EllipsisText && widget.data == 'Layer',
+            ),
+          ),
+        );
+        expect(name.whole, 'Blur Map Layer');
+      }
 
       final axis = orientation.axis;
       Rect rectOf(Finder found) => tester.getRect(found);

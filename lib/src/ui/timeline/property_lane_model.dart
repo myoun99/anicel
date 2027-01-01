@@ -143,6 +143,7 @@ class PropertyLaneRow {
   const PropertyLaneRow({
     required this.laneId,
     required this.label,
+    this.shortLabel,
     required this.keyMarks,
     this.keyNames = const {},
     this.valueLabel,
@@ -302,6 +303,10 @@ class PropertyLaneRow {
 
   /// Display name (AE naming for transform lanes).
   final String label;
+
+  /// What its row reads in its place, right under a header that says the
+  /// rest (`EffectPart.called`) — null where it reads [label].
+  final String? shortLabel;
 
   /// The lane's keys by frame, each with the mark it wears (I-89 ②): a
   /// member lane's own ([keyMarksOf]), a group header's the union of its

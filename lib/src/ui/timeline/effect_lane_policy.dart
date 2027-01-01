@@ -359,6 +359,11 @@ List<PropertyLaneRow> effectPropertyLanes(
   return rows;
 }
 
+/// Where a value's row stands under its effect's header: how deep
+/// ([PropertyLaneRow.depth]), and what it reads there
+/// ([PropertyLaneRow.shortLabel]).
+typedef _Seat = ({int depth, String? shortLabel});
+
 /// The rows under one [effect]'s header ([effectPropertyLanes]), its header
 /// twirled open.
 class _RowsUnderAnEffect {
@@ -403,7 +408,7 @@ class _RowsUnderAnEffect {
     ];
     for (final (:index, :spec, :part) in specs) {
       if (part == null) {
-        rows.add(_rowOf(spec, index, depth));
+        rows.add(_rowOf(spec, index, (depth: depth, shortLabel: null)));
         continue;
       }
       if (!headed.add(part)) {
@@ -415,7 +420,12 @@ class _RowsUnderAnEffect {
         rows.addAll([
           for (final each in specs)
             if (each.part == part)
-              _rowOf(each.spec, each.index, depth + 1),
+              _rowOf(each.spec, each.index, (
+                depth: depth + 1,
+                shortLabel: part.called[each.spec.id]?.labelFor(
+                  AppText.language,
+                ),
+              )),
         ]);
       }
     }
@@ -458,8 +468,8 @@ class _RowsUnderAnEffect {
 
   double _shownAt(int frame) => (shown?.call(frame) ?? frame).toDouble();
 
-  /// The row of value [spec], the [index]th of the effect's, [depth] deep.
-  PropertyLaneRow _rowOf(EffectParameterSpec spec, int index, int depth) {
+  /// The row of value [spec], the [index]th of the effect's.
+  PropertyLaneRow _rowOf(EffectParameterSpec spec, int index, _Seat seat) {
     // A point is a Position of its own: the transform's row of it.
     if (effect.points[spec.id] case final point?) {
       final standAt = this.standAt;
@@ -472,24 +482,24 @@ class _RowsUnderAnEffect {
             : (time) => standAt(effect.id, spec.id, time),
         shownFrame: shown,
         readAt: _readAt(spec.id),
-        depth: depth,
+        depth: seat.depth,
       );
     }
     if (effect.layers.containsKey(spec.id)) {
-      return _rowLane(effect, spec, cutRows, depth: depth);
+      return _rowLane(spec, seat);
     }
     if (spec.unit == EffectParameterUnit.command) {
-      return _commandLane(effect, spec, depth: depth);
+      return _commandLane(spec, seat);
     }
     if (effect.handDrawn[spec.id] case final keys?) {
-      return _drawnLane(effect, spec, keys, shown, depth: depth);
+      return _drawnLane(spec, keys, seat);
     }
-    return _valueLane(spec, index, depth);
+    return _valueLane(spec, index, seat);
   }
 
   /// The row of a value that is a number, a menu's word, a colour or on and
   /// off.
-  PropertyLaneRow _valueLane(EffectParameterSpec spec, int index, int depth) {
+  PropertyLaneRow _valueLane(EffectParameterSpec spec, int index, _Seat seat) {
     // A colour's keys are its own ([LayerEffect.colors]); a number's its
     // parameter's.
     final keys = effect.laneTrack(spec.id)!;
@@ -511,6 +521,7 @@ class _RowsUnderAnEffect {
     return PropertyLaneRow(
       laneId: effectLaneId(effect.id, spec.id),
       label: spec.labelFor(AppText.language),
+      shortLabel: seat.shortLabel,
       keyMarks: keyMarksOf(keys),
       keyLineStretches: keyLineStretchesOf(keys),
       keyNames: keys.namedKeysByFrame,
@@ -530,7 +541,7 @@ class _RowsUnderAnEffect {
       bar: effectLaneBar(spec, look: look),
       hasDial: look != EffectLook.value,
       readAt: _readAt(spec.id),
-      depth: depth,
+      depth: seat.depth,
       motion: numbered ? laneMotionOf(keys) : null,
       curve: valueAt == null || !numbered
           ? null
@@ -543,89 +554,75 @@ class _RowsUnderAnEffect {
             ),
     );
   }
-}
 
-/// The lane of row parameter [spec] of [effect] ([EffectParameterUnit
-/// .layer]): a menu, as a choice's, of none and [cutRows] by name, whose
-/// pick writes the row's id ([effectLaneRowText]) — one row at every
-/// frame, and no keys to walk to, as the SE audio lane has none
-/// (🗣️I-132-Q16 a: 「없음 + 행 이름들, 키 없음」).
-PropertyLaneRow _rowLane(
-  LayerEffect effect,
-  EffectParameterSpec spec,
-  List<Layer> cutRows, {
-  required int depth,
-}) {
-  final named = effectLaneRowNamed(effect.layers[spec.id], cutRows);
-  final none = AppText.strings.commonNone;
-  return PropertyLaneRow(
+  /// The lane of row parameter [spec] ([EffectParameterUnit.layer]): a
+  /// menu, as a choice's, of none and [cutRows] by name, whose pick writes
+  /// the row's id ([effectLaneRowText]) — one row at every
+  /// frame, and no keys to walk to, as the SE audio lane has none
+  /// (🗣️I-132-Q16 a: 「없음 + 행 이름들, 키 없음」).
+  PropertyLaneRow _rowLane(EffectParameterSpec spec, _Seat seat) {
+    final named = effectLaneRowNamed(effect.layers[spec.id], cutRows);
+    final none = AppText.strings.commonNone;
+    return PropertyLaneRow(
+      laneId: effectLaneId(effect.id, spec.id),
+      label: spec.labelFor(AppText.language),
+      shortLabel: seat.shortLabel,
+      keyMarks: const {},
+      showsKeyNavigator: false,
+      valueKind: PropertyLaneValueKind.choice,
+      choices: [none, for (final row in cutRows) row.name],
+      choiceValues: [
+        effectLaneRowText(null),
+        for (final row in cutRows) effectLaneRowText(row.id),
+      ],
+      choiceHeld: effectLaneRowText(named?.id),
+      depth: seat.depth,
+      valueLabel: (_) => named?.name ?? none,
+    );
+  }
+
+  /// The lane of command [spec] ([EffectParameterUnit.command]): its
+  /// button, reading its name, and no key to walk to.
+  PropertyLaneRow _commandLane(EffectParameterSpec spec, _Seat seat) {
+    final label = spec.labelFor(AppText.language);
+    return PropertyLaneRow(
+      laneId: effectLaneId(effect.id, spec.id),
+      label: label,
+      keyMarks: const {},
+      showsKeyNavigator: false,
+      valueKind: PropertyLaneValueKind.command,
+      depth: seat.depth,
+      valueLabel: (_) => label,
+    );
+  }
+
+  /// The lane of [spec], drawn by hand ([DrawnValue]): its [keys], and what
+  /// is drawn at the frame it is read at ([shown]'s of one read by a basis) —
+  /// a curve and a strip of colours as their cell shows them, what is drawn
+  /// on the canvas by how much of it there is: a mask's corners, and how many
+  /// of a mesh's handles are carried.
+  PropertyLaneRow _drawnLane(
+    EffectParameterSpec spec,
+    PropertyTrack<DrawnValue> keys,
+    _Seat seat,
+  ) => PropertyLaneRow(
     laneId: effectLaneId(effect.id, spec.id),
     label: spec.labelFor(AppText.language),
-    keyMarks: const {},
-    showsKeyNavigator: false,
-    valueKind: PropertyLaneValueKind.choice,
-    choices: [none, for (final row in cutRows) row.name],
-    choiceValues: [
-      effectLaneRowText(null),
-      for (final row in cutRows) effectLaneRowText(row.id),
-    ],
-    choiceHeld: effectLaneRowText(named?.id),
-    depth: depth,
-    valueLabel: (_) => named?.name ?? none,
+    keyMarks: keyMarksOf(keys),
+    keyLineStretches: keyLineStretchesOf(keys),
+    keyNames: keys.namedKeysByFrame,
+    valueKind: spec.isDrawnOnTheCanvas
+        ? PropertyLaneValueKind.readout
+        : PropertyLaneValueKind.drawn,
+    drawnBy: spec.isDrawnOnTheCanvas ? null : spec,
+    depth: seat.depth,
+    valueLabel: (frame) => switch (drawnAt(effect, spec, _shownAt(frame))) {
+      MaskPath(:final points) => AppText.strings.drawnPoints(points.length),
+      MeshShape(:final carried) => AppText.strings.drawnPoints(carried),
+      final drawn => drawnValueText(drawn),
+    },
   );
 }
-
-/// The lane of command [spec] of [effect] ([EffectParameterUnit.command]):
-/// its button, reading its name, and no key to walk to.
-PropertyLaneRow _commandLane(
-  LayerEffect effect,
-  EffectParameterSpec spec, {
-  required int depth,
-}) {
-  final label = spec.labelFor(AppText.language);
-  return PropertyLaneRow(
-    laneId: effectLaneId(effect.id, spec.id),
-    label: label,
-    keyMarks: const {},
-    showsKeyNavigator: false,
-    valueKind: PropertyLaneValueKind.command,
-    depth: depth,
-    valueLabel: (_) => label,
-  );
-}
-
-/// The lane of [spec] of [effect], drawn by hand ([DrawnValue]): its [keys],
-/// and what is drawn at the frame it is read at ([shown]'s of one read by a
-/// basis) — a curve and a strip of colours as their cell shows them, what is
-/// drawn on the canvas by how much of it there is: a mask's corners, and how
-/// many of a mesh's handles are carried.
-PropertyLaneRow _drawnLane(
-  LayerEffect effect,
-  EffectParameterSpec spec,
-  PropertyTrack<DrawnValue> keys,
-  int Function(int frame)? shown, {
-  required int depth,
-}) => PropertyLaneRow(
-  laneId: effectLaneId(effect.id, spec.id),
-  label: spec.labelFor(AppText.language),
-  keyMarks: keyMarksOf(keys),
-  keyLineStretches: keyLineStretchesOf(keys),
-  keyNames: keys.namedKeysByFrame,
-  valueKind: spec.isDrawnOnTheCanvas
-      ? PropertyLaneValueKind.readout
-      : PropertyLaneValueKind.drawn,
-  drawnBy: spec.isDrawnOnTheCanvas ? null : spec,
-  depth: depth,
-  valueLabel: (frame) => switch (drawnAt(
-    effect,
-    spec,
-    (shown?.call(frame) ?? frame).toDouble(),
-  )) {
-    MaskPath(:final points) => AppText.strings.drawnPoints(points.length),
-    MeshShape(:final carried) => AppText.strings.drawnPoints(carried),
-    final drawn => drawnValueText(drawn),
-  },
-);
 
 /// The row of [rows] that [row] names — null for none, and for a row that
 /// is not among them: deleted, or named in another cut, it reads as none,

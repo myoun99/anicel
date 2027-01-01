@@ -32,6 +32,11 @@ const Map<EffectKind, EffectLayout> _layouts = {
         'changeTolerance',
         label: 'Tolerance',
         holds: ['hueTolerance', 'lightnessTolerance', 'saturationTolerance'],
+        called: {
+          'hueTolerance': EffectPartWord.hue,
+          'lightnessTolerance': EffectPartWord.lightness,
+          'saturationTolerance': EffectPartWord.saturation,
+        },
       ),
     ],
     reads: {
@@ -96,16 +101,31 @@ const Map<EffectKind, EffectLayout> _layouts = {
         'exposureRed',
         label: 'Red',
         holds: ['redExposure', 'redOffset', 'redGammaCorrection'],
+        called: {
+          'redExposure': EffectPartWord.exposure,
+          'redOffset': EffectPartWord.offset,
+          'redGammaCorrection': EffectPartWord.gammaCorrection,
+        },
       ),
       EffectPart(
         'exposureGreen',
         label: 'Green',
         holds: ['greenExposure', 'greenOffset', 'greenGammaCorrection'],
+        called: {
+          'greenExposure': EffectPartWord.exposure,
+          'greenOffset': EffectPartWord.offset,
+          'greenGammaCorrection': EffectPartWord.gammaCorrection,
+        },
       ),
       EffectPart(
         'exposureBlue',
         label: 'Blue',
         holds: ['blueExposure', 'blueOffset', 'blueGammaCorrection'],
+        called: {
+          'blueExposure': EffectPartWord.exposure,
+          'blueOffset': EffectPartWord.offset,
+          'blueGammaCorrection': EffectPartWord.gammaCorrection,
+        },
       ),
     ],
     reads: {
@@ -152,6 +172,10 @@ const Map<EffectKind, EffectLayout> _layouts = {
         'circleFeather',
         label: 'Feather',
         holds: ['circleFeatherOuter', 'circleFeatherInner'],
+        called: {
+          'circleFeatherOuter': EffectPartWord.outerEdge,
+          'circleFeatherInner': EffectPartWord.innerEdge,
+        },
       ),
     ],
     // Edge: None, Edge Radius, and the three of a thickness.
@@ -223,6 +247,12 @@ const Map<EffectKind, EffectLayout> _layouts = {
         'inkReds',
         label: 'Reds',
         holds: ['redsCyan', 'redsMagenta', 'redsYellow', 'redsBlack'],
+        called: {
+          'redsCyan': EffectPartWord.cyan,
+          'redsMagenta': EffectPartWord.magenta,
+          'redsYellow': EffectPartWord.yellow,
+          'redsBlack': EffectPartWord.black,
+        },
       ),
       EffectPart(
         'inkYellows',
@@ -233,21 +263,45 @@ const Map<EffectKind, EffectLayout> _layouts = {
           'yellowsYellow',
           'yellowsBlack',
         ],
+        called: {
+          'yellowsCyan': EffectPartWord.cyan,
+          'yellowsMagenta': EffectPartWord.magenta,
+          'yellowsYellow': EffectPartWord.yellow,
+          'yellowsBlack': EffectPartWord.black,
+        },
       ),
       EffectPart(
         'inkGreens',
         label: 'Greens',
         holds: ['greensCyan', 'greensMagenta', 'greensYellow', 'greensBlack'],
+        called: {
+          'greensCyan': EffectPartWord.cyan,
+          'greensMagenta': EffectPartWord.magenta,
+          'greensYellow': EffectPartWord.yellow,
+          'greensBlack': EffectPartWord.black,
+        },
       ),
       EffectPart(
         'inkCyans',
         label: 'Cyans',
         holds: ['cyansCyan', 'cyansMagenta', 'cyansYellow', 'cyansBlack'],
+        called: {
+          'cyansCyan': EffectPartWord.cyan,
+          'cyansMagenta': EffectPartWord.magenta,
+          'cyansYellow': EffectPartWord.yellow,
+          'cyansBlack': EffectPartWord.black,
+        },
       ),
       EffectPart(
         'inkBlues',
         label: 'Blues',
         holds: ['bluesCyan', 'bluesMagenta', 'bluesYellow', 'bluesBlack'],
+        called: {
+          'bluesCyan': EffectPartWord.cyan,
+          'bluesMagenta': EffectPartWord.magenta,
+          'bluesYellow': EffectPartWord.yellow,
+          'bluesBlack': EffectPartWord.black,
+        },
       ),
       EffectPart(
         'inkMagentas',
@@ -258,11 +312,23 @@ const Map<EffectKind, EffectLayout> _layouts = {
           'magentasYellow',
           'magentasBlack',
         ],
+        called: {
+          'magentasCyan': EffectPartWord.cyan,
+          'magentasMagenta': EffectPartWord.magenta,
+          'magentasYellow': EffectPartWord.yellow,
+          'magentasBlack': EffectPartWord.black,
+        },
       ),
       EffectPart(
         'inkWhites',
         label: 'Whites',
         holds: ['whitesCyan', 'whitesMagenta', 'whitesYellow', 'whitesBlack'],
+        called: {
+          'whitesCyan': EffectPartWord.cyan,
+          'whitesMagenta': EffectPartWord.magenta,
+          'whitesYellow': EffectPartWord.yellow,
+          'whitesBlack': EffectPartWord.black,
+        },
       ),
       EffectPart(
         'inkNeutrals',
@@ -273,11 +339,23 @@ const Map<EffectKind, EffectLayout> _layouts = {
           'neutralsYellow',
           'neutralsBlack',
         ],
+        called: {
+          'neutralsCyan': EffectPartWord.cyan,
+          'neutralsMagenta': EffectPartWord.magenta,
+          'neutralsYellow': EffectPartWord.yellow,
+          'neutralsBlack': EffectPartWord.black,
+        },
       ),
       EffectPart(
         'inkBlacks',
         label: 'Blacks',
         holds: ['blacksCyan', 'blacksMagenta', 'blacksYellow', 'blacksBlack'],
+        called: {
+          'blacksCyan': EffectPartWord.cyan,
+          'blacksMagenta': EffectPartWord.magenta,
+          'blacksYellow': EffectPartWord.yellow,
+          'blacksBlack': EffectPartWord.black,
+        },
       ),
     ],
   ),
@@ -306,6 +384,12 @@ const Map<EffectKind, EffectLayout> _layouts = {
           'blurFocalDistance',
           'invertBlurMap',
         ],
+        called: {
+          'blurMapLayer': EffectPartWord.layer,
+          'blurMapChannel': EffectPartWord.channel,
+          'blurFocalDistance': EffectPartWord.focalDistance,
+          'invertBlurMap': EffectPartWord.invert,
+        },
       ),
       EffectPart(
         'highlight',
@@ -316,6 +400,12 @@ const Map<EffectKind, EffectLayout> _layouts = {
           'highlightSaturation',
           'highlightPreserve',
         ],
+        called: {
+          'highlightGain': EffectPartWord.gain,
+          'highlightThreshold': EffectPartWord.threshold,
+          'highlightSaturation': EffectPartWord.saturation,
+          'highlightPreserve': EffectPartWord.preserveColor,
+        },
       ),
     ],
   ),

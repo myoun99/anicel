@@ -1590,7 +1590,8 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     // reads OFF, in the app's one off language (the mock's 0.45, 5판).
     final label = readableText(
       widget.axis,
-      lane.label,
+      lane.shortLabel ?? lane.label,
+      whole: lane.label,
       style: TextStyle(
         fontSize: 12,
         color: drawn == false

@@ -70,6 +70,7 @@ class EffectPart {
     this.id, {
     required this.label,
     required this.holds,
+    this.called = const {},
     this.ownWords = false,
   });
 
@@ -84,6 +85,10 @@ class EffectPart {
   /// The values that stand in it.
   final List<String> holds;
 
+  /// What the ones whose own names say its name over are called on their
+  /// rows, which stand right under it.
+  final Map<String, EffectPartWord> called;
+
   /// Its row among the effect's lanes. ⛔No value's id, the app's or a
   /// plugin's, can hold the mark it opens with (`FxPluginDescription`).
   String get lane => '$_mark$id';
@@ -92,6 +97,43 @@ class EffectPart {
 
   /// Whether [lane] is the row of a part, whichever effect's.
   static bool isRowOf(String lane) => lane.startsWith(_mark);
+}
+
+/// A value's name without the name of the part it stands in
+/// ([EffectPart.called]).
+///
+/// 🗣️F-774 (유저 2027-01-01): 「흐림맵이라는 접는 항목이 있는데, 이런것도
+/// 펼치면」, drawn to the user with 「레이어 · 초점」 under it. Its rows stood
+/// in behind a third line, and every one of them read 「흐림 …」.
+///
+/// ⛔The row's word and no more: wherever a value stands without its header
+/// — a tooltip, an undo, an expression, a graph — it goes by its own name.
+/// ⛔Words of their own, never a name cut short: a language puts the part's
+/// name last (`Calque de la carte de flou`), or ties it on with a particle.
+enum EffectPartWord {
+  layer('Layer'),
+  channel('Channel'),
+  focalDistance('Focal Distance'),
+  invert('Invert'),
+  gain('Gain'),
+  threshold('Threshold'),
+  saturation('Saturation'),
+  preserveColor('Preserve Color'),
+  hue('Hue'),
+  lightness('Lightness'),
+  exposure('Exposure'),
+  offset('Offset'),
+  gammaCorrection('Gamma Correction'),
+  cyan('Cyan'),
+  magenta('Magenta'),
+  yellow('Yellow'),
+  black('Black'),
+  outerEdge('Outer Edge'),
+  innerEdge('Inner Edge');
+
+  const EffectPartWord(this.label);
+
+  final String label;
 }
 
 /// What a number or an angle is taken hold of by on its row.

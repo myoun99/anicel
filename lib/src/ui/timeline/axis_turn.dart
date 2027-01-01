@@ -126,9 +126,17 @@ Positioned pastAlong(
 /// would have left one glyph and a dot. Three cells spelled this fork by
 /// hand — the layer name, the lane group header, the lane member — before it
 /// had a name.
-Widget readableText(Axis axis, String text, {TextStyle? style}) =>
+///
+/// [whole] is what [text] says in short, where it does
+/// ([EllipsisText.whole]).
+Widget readableText(
+  Axis axis,
+  String text, {
+  String? whole,
+  TextStyle? style,
+}) =>
     axis == Axis.horizontal
-    ? EllipsisText(text, style: style)
+    ? EllipsisText(text, whole: whole, style: style)
     : ClipRect(
         child: VerticalWritingText(
           text: text,
