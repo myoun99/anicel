@@ -35,6 +35,8 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/services/bitmap_surface_geometry.dart'
+    show bitmapSurfaceContentBounds;
 import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/services/cut_piece_slot.dart';
 import 'package:anicel/src/services/last_stroke_slot.dart';
@@ -2433,6 +2435,46 @@ void main() {
           (x + dx, y): rgba,
       });
       expect(session.historyManager.undoCount, 2);
+    });
+
+    testWidgets('🎯what is moved in a picture of a row STRETCHED goes in its '
+        'cel through the row\'s placement — half as far across, twice as far '
+        'down', (tester) async {
+      final tool = holding(CanvasTool.brush);
+      await pumpConte(tester, tool, [
+        conteCut('38', [
+          conteRow(
+            '38',
+            pose: TransformPose(
+              center: CanvasPoint(x: 320, y: 180),
+              scaleX: 2,
+              scaleY: 0.5,
+            ),
+          ),
+        ]),
+      ], active: '38');
+      final picture = pictureOf(tester, '38');
+      final slot = picture.slot;
+      // A box as wide as its handles are pressed clear of.
+      final line = Offset(slot.width / 4, slot.height / 4);
+      final a = slot.center - line / 2;
+      await drag(tester, a, a + line);
+      await frames(tester);
+      Offset corner() {
+        final ink = bitmapSurfaceContentBounds(celOf(tester, picture))!;
+        return Offset(ink.left.toDouble(), ink.top.toDouble());
+      }
+
+      final was = corner();
+      final by = Offset(slot.width / 8, slot.height / 16);
+      await take(tester, tool, CanvasTool.move);
+      await carry(tester, a + line / 2, by);
+      await confirmed(tester);
+
+      final went = corner() - was;
+      final onTheCanvas = canvasOf(picture, a + by) - canvasOf(picture, a);
+      expect(went.dx, closeTo(onTheCanvas.dx / 2, 2));
+      expect(went.dy, closeTo(onTheCanvas.dy * 2, 2));
     });
 
     testWidgets('a text pressed in a picture is set on that picture\'s cel, '
