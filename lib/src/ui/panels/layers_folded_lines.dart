@@ -59,6 +59,8 @@ class _LayersFoldedLinesState extends State<LayersFoldedLines> {
   late final InnerLayerCarry _carry = InnerLayerCarry(
     _session,
     standing: () => _session.standing.timelineStandingRow,
+    // No hand takes a line off this one.
+    letGo: (_, _) {},
   );
 
   /// The panel's lines, to no hand: the glass lets every press through.
