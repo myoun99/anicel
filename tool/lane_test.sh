@@ -1118,7 +1118,7 @@ has "nor by cargo's turn, called past lane.sh" "$O" "[exit 2]"
 O=$(cd "$HW/lane-whole/packages/gpu_engine/rust" && unset ANICEL_WHOLE \
   && bash "$E/home/tool/cargo_turn.sh" test -p media 2>&1; echo "[exit $?]")
 has "one crate's own are asked of nobody" "$O" "[exit 0]"
-rm -f "$E/cache/anicel/whole_runs.tsv"
+: > "$LANE_TEST_LOG"; rm -f "$E/cache/anicel/whole_runs.tsv"
 O=$(ANICEL_WHOLE="seeing it whole" out "$E/home" crate whole)
 check "with its reason it runs" "$(cargo_runs lane-whole)" 1
 check "and the reason is kept, once" "$(grep -c 'seeing it whole' "$E/cache/anicel/whole_runs.tsv")" 1
