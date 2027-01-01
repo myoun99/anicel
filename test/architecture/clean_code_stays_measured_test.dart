@@ -2208,11 +2208,7 @@ void main() {
   /// `adjustmentScopeNode` and `_lockGroup`, which decides a gesture of two
   /// fingers, are under sixty lines again. 🔬`clean_code_diff` over master
   /// (`fe454c2ab1`) names these and no other.
-  ///
-  /// ⚠️396 → 397 on 2027-01-01, one named and none gone:
-  /// `_PhotoBoxState.build` holds a photo where the sheet shows it.
-  /// 🔬`clean_code_diff` over `eb58271b67` names it and no other.
-  const longBodies = 397;
+  const longBodies = 396;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
