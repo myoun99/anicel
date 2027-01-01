@@ -81,7 +81,7 @@ void main() {
 
     final queue = mainOf('tool/test_queue.dart');
     final asksQueue = queue.indexOf(
-      'sessionInTheMainCheckoutHere(runsFlutter: runsFlutterTest(args))',
+      'sessionInTheMainCheckoutHere(runsFlutter: runsFlutterTest(asks))',
     );
     expect(asksQueue, isNonNegative);
     expect(asksQueue, lessThan(queue.indexOf('runAtIdle();')));
