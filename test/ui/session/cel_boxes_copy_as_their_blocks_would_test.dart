@@ -2,6 +2,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/pill_subject.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -315,6 +316,46 @@ void main() {
     final tracks = s.repository.requireProject().tracks;
     pill.cutRun();
     expect(s.repository.requireProject().tracks, tracks);
+  });
+
+  test('🚨and no delete\'s, on either panel: a cel keeps its one layer, and '
+      'neither the block nor the cut stood on goes for it', () {
+    final (:s, :from, onto: _) = twoRows();
+    standOn(s, from, 4);
+    for (final pill in <ToolbarPanelContext>[
+      TimelineToolbarPanelContext(s),
+      StoryboardToolbarPanelContext(s),
+    ]) {
+      s.rowSelectionVerbs.clearRowSelection();
+      expect(
+        pill.deleteSubject,
+        PillSubject.cells,
+        reason: '⛔premise: a block to take',
+      );
+
+      select(s, [(row: from, cel: celsOf(s, from)[0], at: const [0])]);
+      expect(pill.deleteSubject, PillSubject.nothing);
+      final tracks = s.repository.requireProject().tracks;
+      pill.deleteSelectionSubject();
+      expect(s.repository.requireProject().tracks, tracks);
+    }
+  });
+
+  test('a row duplicated with a layer inside it selected too leaves the row '
+      'as it was, and is its copy', () {
+    final (:s, :from, onto: _) = twoRows();
+    standOn(s, from, 0);
+    final was = s.layerById(from)!;
+    final rows = s.layers.length;
+    s.rowSelectionVerbs.rowSelection.value = [
+      LayerRowAddress(from),
+      CelNodeRowAddress((row: from, cel: celsOf(s, from)[0], at: const [0])),
+    ];
+
+    TimelineToolbarPanelContext(s).duplicate();
+
+    expect(s.layers, hasLength(rows + 1));
+    expect(s.layerById(from)!.frames, was.frames);
   });
 
   test('pasted in the cut linked with theirs, a link shows the same cels and '

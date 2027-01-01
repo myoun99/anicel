@@ -1200,14 +1200,18 @@ class TimelineToolbarPanelContext
 
   /// The layers and folders inside cels selected in the layer panel, on rows
   /// a hand draws on: one that shows a file is asked about first, where its
-  /// own menu copies it.
-  List<CelNodeHeld> get _insideCels => [
-    for (final held in session.rowSelectionVerbs.selectedCelNodes)
-      if (held.at.isNotEmpty)
-        if (session.layerById(held.row) case final row?
-            when layerAcceptsBrushInput(row))
-          held,
-  ];
+  /// own menu copies it. None of a row selected too, which is copied with all
+  /// on it.
+  List<CelNodeHeld> get _insideCels {
+    final rows = session.rowSelectionVerbs.selectedLayerIds.toSet();
+    return [
+      for (final held in session.rowSelectionVerbs.selectedCelNodes)
+        if (held.at.isNotEmpty && !rows.contains(held.row))
+          if (session.layerById(held.row) case final row?
+              when layerAcceptsBrushInput(row))
+            held,
+    ];
+  }
 
   @override
   Iterable<Object> get drawingsDuplicated => _duplicatesEffects
@@ -1856,7 +1860,11 @@ class StoryboardToolbarPanelContext
 
   /// Whether a selection takes the press from this rail's cursor (a cut's
   /// delete, a cut stood on): a cell band, or one of this rail's own — or a
-  /// LANE range.
+  /// LANE range, or lines of the layer panel.
+  ///
+  /// ↩️The lines were not among them: with a cel's one layer selected, which
+  /// cannot go, the press fell to the cursor and deleted the cut
+  /// (2027-01-01).
   ///
   /// ↩️F-87: the lane range was not among them. A range over an S row's lane
   /// stands the rail on that ROW, so with no key under it the press fell to
@@ -1871,7 +1879,8 @@ class StoryboardToolbarPanelContext
   bool get _selectionTakesThePressFromTheCursor =>
       session.cells.cellSelectionClaimsSubject ||
       session.trackFrameRangeSelection.value != null ||
-      session.laneRangeSelection.value != null;
+      session.laneRangeSelection.value != null ||
+      session.rowSelectionVerbs.selectedCelNodes.isNotEmpty;
 
   /// A band of this rail that does not cover the row the press lands on.
   bool get _bandMissesTheStandingRow {
