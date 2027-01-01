@@ -23,9 +23,11 @@
 #            `$( )` it runs, and back to the main checkout it runs.
 #   run      `dart run tool/…`: it builds the engine's Rust once more, for
 #            the Dart VM — 485 MB and a minute (관제 2026-11-07).
-#   window   an analysis while the machine's window is open (관제
-#            2026-12-27, card what-runs-outside-the-line-rests-during-a-
-#            game-too): it goes through the line, which waits it out.
+#   analysis an analysis outside the machine's line (관제 2027-01-01: three
+#            `dart analyze`s ran there over a land, at a priority above
+#            its own, where nobody counted them). In the line it is one at
+#            a time, and waits out the machine's window. ↩️Until then only
+#            an open window refused it (관제 2026-12-27).
 #   format   `dart format` that writes: a diff nobody can read.
 #   chars    `<` `>` `|` `&` or a newline inside what `dart` or `flutter` is
 #            handed: both are .bat here, and cmd reads those itself.
@@ -38,6 +40,12 @@
 #            line of the file.
 #   encoding `perl -i`, and PowerShell's Set-Content · Add-Content ·
 #            Out-File, on a source: what is Korean in it breaks.
+#   remove   a folder removed whole by a name this command did not give a
+#            value: empty or another's, it is somebody else's folder. On
+#            2027-01-01 a script's `rm -rf "$LOCALAPPDATA"` outlived the line
+#            that had made it a folder of its own, and took seven minutes of
+#            the user's AppData (관제 that evening). What `mktemp` just made
+#            runs.
 #   stash    `git stash`: one pile for every worktree of the repository.
 #   hollow   `git -C` at a lane's folder that has no .git left: git goes up
 #            and works on the main checkout instead.
@@ -84,6 +92,7 @@ words="$begins(cd|chdir|sl|set-location|stash|perl|set-content|add-content|out-f
 words+="|add$blank+(-a|--all|\\.)|$begins(dart|flutter)(\\.bat|\\.exe)?$blank"
 words+="|affected_tests|test_queue|master_check|lane\\.sh|sdkmanager"
 words+="|(cargo|cargo_turn).*$blank(tree|metadata)$ends|${begins}sed$blank"
+words+="|${begins}(rm|rmdir|remove-item|ri|rd|del|erase)$blank.*[\$]"
 # The lanes it names whose folder is there and whose .git is not.
 hollow=
 rest=$asked
@@ -94,19 +103,11 @@ while [[ $rest =~ \.claude[/\\]+worktrees[/\\]+([a-z0-9._-]+) ]]; do
 done
 [[ "$tool" == AskUserQuestion || -n "$hollow" || $asked =~ $words ]] || exit 0
 
-# Whether the machine's window is open, which the shell reads off its file.
-window=
-if [[ $asked == *analyze* ]]; then
-  . "$here/../machine_folder.sh"
-  . "$here/../nap.sh"
-  . "$here/../measure_window.sh"
-  if window_is_open; then window=open; fi
-fi
 powershell=
 [ "$tool" != PowerShell ] || powershell=1
 found=ask
 [ "$tool" = AskUserQuestion ] || found=$(awk -v root="$root" \
-  -v window="$window" -v hollow="$hollow " -v ps="$powershell" "$READS_AWK"'
+  -v hollow="$hollow " -v ps="$powershell" "$READS_AWK"'
 function refuse(key, detail) {
   if (!(key in said)) print key "\t" detail
   said[key] = 1
@@ -130,6 +131,12 @@ function known(word,    name, out) {
     word = substr(word, RSTART + RLENGTH)
   }
   return out word
+}
+# What a variable is given: what `mktemp` just made is a folder of its own,
+# whatever it is called.
+function value_of(word) {
+  if (word ~ /^\$\(mktemp / || (made && word == "$")) return "/made/here"
+  return word
 }
 function is_source(word) {
   word = tolower(word)
@@ -182,7 +189,10 @@ function dart_law(name, k, n, words,    j, verb, file, dry) {
   if (words[k] !~ /\.exe$/)
     for (j = k + 1; j <= n; j++)
       if (words[j] ~ /[<>|&\n]/) { refuse("chars", name); break }
-  if (verb == "analyze" && window != "" && !queued) refuse("window")
+  if (verb == "analyze" && !queued && !outside) {
+    for (j = k + 2; j <= n && words[j] !~ /^(-h|--help)$/; j++) ;
+    if (j > n) refuse("analysis", name)
+  }
   if (name == "dart" && verb == "run") {
     for (j = k + 2; j <= n && words[j] ~ /^-/; j++) ;
     if (j <= n && words[j] ~ /(^|[\/\\])tool[\/\\]/) refuse("run")
@@ -241,6 +251,17 @@ function sed_law(k, n, words,    j, in_place, script, first) {
     if (words[j - 1] != "-e" && words[j - 1] != "--expression") return
   }
 }
+# A folder removed whole, where the name for it is not this command\047s own.
+function remove_law(k, n, words,    j, whole, path) {
+  for (j = k; j <= n; j++)
+    if (words[j] ~ /^(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)$/ && words[j] !~ /^-([fF]orce|[eE]rror.*|[cC]onfirm.*)$/) whole = 1
+  if (!whole) return
+  for (j = k; j <= n; j++) {
+    if (words[j] !~ /\$/) continue
+    path = known(words[j])
+    if (path ~ /\$/ || path ~ /^[\/\\]*$/) { refuse("remove", words[j]); return }
+  }
+}
 function perl_law(k, n, words,    j) {
   for (j = k; j <= n && words[j] !~ /^-[0-9pnlaswuCE]*i/; j++) ;
   for (j++; j <= n; j++)
@@ -262,6 +283,8 @@ function laws(from, n, words,    k, name, script) {
   else if (name == "dart" || name == "flutter") dart_law(name, k, n, words)
   else if (name == "cargo") cargo_law(k + 1, n, words)
   else if (name == "perl") perl_law(k + 1, n, words)
+  else if (name == "rm" || (ps && name ~ /^(rmdir|remove-item|ri|rd|del|erase)$/))
+    remove_law(k + 1, n, words)
   else if (name == "sed") sed_law(k + 1, n, words)
   else if (name == "sdkmanager") {
     if (words[n] != "--version") refuse("fetch", name)
@@ -299,10 +322,17 @@ function on_command(scope, n, words,    k, j, name) {
   k = program_from(1, n, words)
   name = k > n ? "" : name_of(words[k])
   after_gates(name, n, words)
-  if (k > n) {
+  if (name == "mktemp") made = 1
+  if (k > n || name == "export" || name == "local") {
     for (j = 1; j <= n; j++)
       if (match(words[j], /^[A-Za-z_][A-Za-z_0-9]*=/))
-        variable[substr(words[j], 1, RLENGTH - 1)] = substr(words[j], RLENGTH + 1)
+        variable[substr(words[j], 1, RLENGTH - 1)] = \
+          value_of(substr(words[j], RLENGTH + 1))
+    made = 0
+    return
+  }
+  if (ps && n >= 3 && words[1] ~ /^\$[A-Za-z_][A-Za-z_0-9]*$/ && words[2] == "=") {
+    variable[substr(words[1], 2)] = words[3]
     return
   }
   if (name == "cd" || (ps && name ~ /^(chdir|sl|set-location)$/)) {
@@ -352,7 +382,7 @@ while IFS=$'\t' read -r law detail; do
     add) word='⛔ 전체 스테이징(-A / --all / .)은 이 리포에서 금지입니다. 2026-08-23 에 이걸로 오타 파일 둘(`downs=2`·`seen=6783`)이 공개 리포에 커밋됐습니다(c72e6d01). 올릴 파일 경로를 직접 적으세요.' ;;
     cd) word="⛔ 맨 \`$detail\` — 세션의 자리를 옮깁니다(10-14~16 스물한 번: 레인 · 본진 하위 폴더 · \`cd \$변수\`). 괄호 서브셸 \`( cd X && … )\` · 절대 경로 · \`git -C <경로>\` 로 쓰세요(PowerShell 은 Push-Location · Pop-Location). 통과하는 맨 \`cd\` 는 본진으로 돌아오는 \`cd $root\` 하나입니다." ;;
     run) word='⛔ `dart run tool/…` 은 이 체크아웃에 엔진 Rust 를 한 벌 더 짓는다(Dart VM 의 설정으로 — 485 MB · 1분). `bash tool/run.sh <도구> <인자…>`(도구의 exe) 또는 `dart tool/<도구>.dart <인자…>`(JIT) 로 돌려라.' ;;
-    window) word="⛔ 지금 이 기계에서는 새로 무거운 것을 시작하지 않는다($(window_words)) — 재는 중이거나 유저가 게임 중이다. 분석도 줄에서 기다린다: \`bash tool/run.sh test_queue <그 명령 그대로>\`. 창이 닫히면 스스로 시작하고 맨 뒤 순위로 돈다. 배경으로 띄워라." ;;
+    analysis) word="⛔ 분석은 줄에서 돈다: \`bash tool/run.sh test_queue timeout 2700 $detail analyze …\`. 줄 밖의 분석은 착지보다 앞서 CPU 를 쓰고, 줄에서는 한 번에 하나다. $outside" ;;
     format) word='⛔ `dart format` 은 파일 하나에도 안 쓴다 — 온 파일이 바뀌어 무엇을 고쳤는지 못 읽는다. 새 코드만 손으로 80자에 맞춘다. 보기만 하려면 `--output=none`.' ;;
     chars) word="⛔ \`$detail\` 에 넘기는 글 안의 < > | & 와 줄바꿈은 cmd 가 먼저 읽는다(여기서 dart · flutter 는 .bat). 시험 이름이면 그 글자 앞까지만 적고, 긴 글이면 파일로 넘긴다." ;;
     line) word="⛔ \`flutter test\` 는 기계의 줄로: \`bash tool/run.sh test_queue timeout <초> flutter test <파일>\`, 바뀐 곳의 시험은 \`bash tool/run.sh affected_tests\`. $outside" ;;
@@ -364,6 +394,7 @@ while IFS=$'\t' read -r law detail; do
       fi ;;
     sed) word='⛔ `sed -i` 의 줄 번호가 변수다 — 비면 모든 줄을 고친다. Edit 도구를 쓰거나, 비면 멈추게 `${N:?}` 로 적는다.' ;;
     encoding) word="⛔ \`$detail\` 로 소스를 쓰면 한글이 깨진다. Edit · Write 도구나 node 로 고친다." ;;
+    remove) word="⛔ \`$detail\` 를 통째로 지우는데, 그 변수는 이 명령이 정한 것이 아니다 — 비었거나 남의 폴더일 수 있다(01-01 에 유저의 AppData 를 지우기 시작했다). 지울 폴더를 글자 그대로 적는다. 이 명령 안에서 정했거나 \`mktemp -d\` 로 만든 것은 된다." ;;
     stash) word='⛔ `git stash` 는 리포 전역이라 다른 워크트리의 것과 한 더미에 섞인다. 가지에 커밋해 둔다(`list` · `show` 는 된다).' ;;
     hollow) word="⛔ 레인 \`$detail\` 의 폴더에 .git 이 없다(지운 껍데기) — \`git -C\` 가 위로 올라가 본진에서 돈다. 살아 있는 자리는 \`git worktree list\`." ;;
     fetch) word="⛔ \`$detail\` 는 내려받는다 — 내려받기는 유저가 채팅에서 허락한 뒤에만. cargo 는 \`--offline\` 을 붙이면 된다." ;;

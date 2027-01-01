@@ -5,7 +5,7 @@
 # — as CI runs no bash here. Starts nothing it is asked about: it only reads.
 #
 # ↩️The first three parts are the tests of the three guards this one took in
-# (`git add`, `cd`, `dart run` with the window), case for case.
+# (`git add`, `cd`, `dart run`), case for case.
 set -u
 G="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/guard_commands.sh"
 root="$(cd "$(dirname "$G")/../.." && pwd)"
@@ -20,9 +20,9 @@ says() { # what the guard answered, expected(block|allow|<law>[,<law>]), name
   if [ -n "$1" ]; then
     got=
     for law in "add:전체 스테이징" "cd:세션의 자리를" "run:은 이 체크아웃에" \
-      "window:지금 이 기계" "format:dart format" "chars:cmd 가 먼저" \
+      "analysis:분석은 줄에서" "format:dart format" "chars:cmd 가 먼저" \
       "line:기계의 줄로" "whole:파일을 안 댄" "verdict:종료값" \
-      "sed:줄 번호가 변수" "encoding:소스를 쓰면" "stash:git stash" \
+      "remove:통째로 지우는데" "sed:줄 번호가 변수" "encoding:소스를 쓰면" "stash:git stash" \
       "hollow:지운 껍데기" "fetch:내려받는다" "ask:AskUserQuestion"; do
       case "$1" in *"${law#*:}"*) got+="${got:+,}${law%%:*}" ;; esac
     done
@@ -42,13 +42,6 @@ n() {
   t "$1" "{\"session_id\":\"s\",\"tool_name\":\"${4:-Bash}\",\"tool_input\":{\"command\":\"$(json_text "$2")\",\"description\":\"git stash; cd /x\"}}" "$3"
 }
 
-# The window this reads is one of its own, never the machine's.
-export LOCALAPPDATA="$(mktemp -d)" XDG_CACHE_HOME=
-trap 'rm -rf "$LOCALAPPDATA"' EXIT
-. "$(dirname "$G")/../machine_folder.sh"
-LINE="$MACHINE_FOLDER/test_queue"
-mkdir -p "$LINE"
-window() { printf '%s\t%s\n' "$(($(date +%s) + $1))" "a game" > "$LINE/window"; }
 TRUNK="$root"
 LANE="$TRUNK/.claude/worktrees/lane-x"
 
@@ -158,7 +151,7 @@ t "a both-target named cd"    "$(c '&>cd ls')"                             allow
 # --- edge: no command field (other tools) -----------------------------------
 t "no command field"          '{"tool_input":{"file_path":"/x/cd /y"}}'     allow
 
-# --- dart run, and the window ------------------------------------------
+# --- dart run, and an analysis ------------------------------------------
 d "bare"                       "dart run tool/affected_tests.dart --list" block
 d "a tool in a folder"         "dart run tool/session_hooks/install.dart --board x --memory y" block
 d "a flag before it"           "dart run --enable-asserts tool/import_graph.dart" block
@@ -200,33 +193,26 @@ out=$(printf '{"tool_input":{"command":"ls","description":"x; dart run tool/x.da
 if [ -z "$out" ]; then pass=$((pass+1)); mark="ok  "; else fail=$((fail+1)); mark="FAIL"; fi
 printf '%s  %-46s got=%-5s want=%s\n' "$mark" "the description is not read" "$([ -n "$out" ] && echo block || echo allow)" allow
 
-# --- 🪟 an analysis, by the machine's window ---
-d "no window: an analysis runs"  "dart analyze" allow
-window -5
-d "a window past its deadline"   "flutter analyze" allow
-window 600
-d "an open window: dart's"       "dart analyze" block
-d "flutter's, with its flags"    "flutter analyze --no-pub 2>&1 | tail -3" block
-d "in a lane"                    "( cd $LANE && dart analyze lib test )" block
-d "past timeout"                 "timeout 900 flutter analyze" block
-d "the SDK's by its path"        "/c/flutter/bin/flutter.bat analyze" block
+# --- an analysis, outside the machine's line ---
+d "dart's"                       "dart analyze" analysis
+d "flutter's, with its flags"    "flutter analyze --no-pub > l 2>&1" analysis
+d "in a lane"                    "( cd $LANE && dart analyze lib test )" analysis
+d "past timeout"                 "timeout 900 flutter analyze" analysis
+d "the SDK's by its path"        "/c/flutter/bin/flutter.bat analyze" analysis
+d "on purpose, outside"          "ANICEL_OUTSIDE_THE_LINE=1 dart analyze lib" allow
+d "what it takes, asked"         "flutter analyze --help" allow
 d "handed to the line"           "bash tool/run.sh test_queue flutter analyze --no-pub" allow
 d "handed to it with a limit"    "bash tool/run.sh test_queue timeout 900 dart analyze" allow
 d "a read beside the word"       "grep -n analyze tool/lane.sh; flutter --version" allow
 d "prose about it"               "echo no dart analyze now" allow
 d "another word of flutter's"    "echo no flutter analyze; flutter --version" allow
 d "another program's analyze"    "echo no flutter analyze; brew analyze" allow
-d "a tool is refused as ever"    "dart run tool/x.dart" block
+d "a tool is refused as ever"    "dart run tool/x.dart" run
 d "a tool runs as ever"          "dart tool/x.dart" allow
 out=$(printf '{"tool_input":{"command":"dart analyze","description":"x"}}' | bash "$G")
-case "$out" in *'"permissionDecision":"deny"'*'a game'*'test_queue'*) said=yes ;; *) said=no ;; esac
+case "$out" in *'"permissionDecision":"deny"'*'test_queue timeout 2700 dart analyze'*) said=yes ;; *) said=no ;; esac
 if [ "$said" = yes ]; then pass=$((pass+1)); mark="ok  "; else fail=$((fail+1)); mark="FAIL"; fi
-printf '%s  %-46s got=%-5s want=%s\n' "$mark" "it says whose window, and the way" "$said" yes
-out=$(printf '{"tool_input":{"command":"dart run tool/x.dart","description":"x"}}' | bash "$G")
-case "$out" in *'a game'*) said=no ;; *'dart tool/'*) said=yes ;; *) said=no ;; esac
-if [ "$said" = yes ]; then pass=$((pass+1)); mark="ok  "; else fail=$((fail+1)); mark="FAIL"; fi
-printf '%s  %-46s got=%-5s want=%s\n' "$mark" "a tool is told of its own way meanwhile" "$said" yes
-rm -f "$LINE/window"
+printf '%s  %-46s got=%-5s want=%s\n' "$mark" "it says the way, with its own word" "$said" yes
 
 # --- the shell's words as they are typed: `n <name> <command> <law|allow>
 # [tool]` writes the payload, and reads which law refused. ----------------
@@ -248,7 +234,7 @@ n "in brackets, into tail"      "( cd /x && $RUN affected_tests ) | tail -3" ver
 n "in brackets, tail inside"    "( cd /x && $RUN affected_tests 2>&1 | tail -3 )" verdict
 n "brackets in brackets"        "( ( cd /x; $RUN affected_tests ); date ) | tail" verdict
 n "a land into tee"             'bash tool/lane.sh land x | tee l' verdict
-n "analysis into tail"          'flutter analyze | tail -3' verdict
+n "analysis into tail"          'flutter analyze | tail -3' analysis,verdict
 n "an echo after it"            "$RUN affected_tests > l; echo done" verdict
 n "an echo on the next line"    "$RUN affected_tests > l"$'\n''echo done' verdict
 n "in brackets, then its log"  "( cd /x && $RUN affected_tests > l ); grep PASSED l" allow
@@ -264,7 +250,7 @@ n "before a pipe of others"     "$RUN affected_tests > l; cat l | tail" allow
 n "a list into head"            "$RUN affected_tests --list | head" allow
 n "the line's list"             "$RUN test_queue --list 2>&1 | head -20" allow
 n "another tool into head"      "$RUN board_say x y | tail -1" allow
-n "dart analyze into tail"      'dart analyze lib | tail -2' allow
+n "dart analyze into tail"      'dart analyze lib | tail -2' analysis
 n "brackets beside, piped"      "$RUN affected_tests; ( ls ) | tail" allow
 n "PowerShell keeps the value"  "$RUN affected_tests | Select-Object -Last 3" allow PowerShell
 
@@ -321,6 +307,23 @@ n "Set-Content of a log"        'Get-Date | Set-Content E:\x\now.txt' allow Powe
 n "Set-Content of a scratch"    '1 | Set-Content C:\Users\a\AppData\Local\Temp\x\a.ps1' allow PowerShell
 n "Get-Content"                 'Get-Content a.dart' allow PowerShell
 
+n "a folder by the machine's name" 'rm -rf "$LOCALAPPDATA"' remove
+n "under a name nobody gave"    'rm -rf "$X/one"' remove
+n "its flags apart"             'rm -f -r $X' remove
+n "in a loop"                   'for d in a b; do rm -rf "$d"; done' remove
+n "given nothing"               'X=; rm -rf "$X/"' remove
+n "what another command says"   'X=$(cat where); rm -rf "$X"' remove
+n "given in this command"       'X=E:/x/one; rm -rf "$X" && mkdir "$X"' allow
+n "made by mktemp"              'T=$(mktemp -d); rm -rf "$T"' allow
+n "made by mktemp, quoted"      'T="$(mktemp -d)"; cp a "$T/"; rm -rf "$T/a"' allow
+n "a folder by its own name"    'rm -rf E:/x/one; echo $HOME' allow
+n "a file, by a variable"       'rm -f "$X"' allow
+n "quoted, it is a name"        "rm -rf '\$X'" allow
+n "Remove-Item"                 'Remove-Item -Recurse -Force $env:LOCALAPPDATA' remove PowerShell
+n "Remove-Item, the flag after" 'Remove-Item "$d\x" -Recurse' remove PowerShell
+n "Remove-Item, given here"     '$d = "E:\x\one"; Remove-Item -Recurse $d' allow PowerShell
+n "Remove-Item of a file"       'Remove-Item $d' allow PowerShell
+
 n "cargo tree"                  'cargo tree -i wgpu' fetch
 n "cargo metadata, its turn"    'bash tool/cargo_turn.sh metadata' fetch
 n "cargo tree offline"          'cargo tree --offline' allow
@@ -344,7 +347,7 @@ n "a heredoc of all of them"    $'cat > f <<\'E\'\ngit stash\ndart format .\ndar
 mkdir -p "$root/.claude/worktrees"
 shell_of=$(mktemp -d "$root/.claude/worktrees/zz-hollow-XXXXXX")
 live_of=$(mktemp -d "$root/.claude/worktrees/zz-live-XXXXXX"); : > "$live_of/.git"
-trap 'rm -rf "$LOCALAPPDATA" "$shell_of" "$live_of"' EXIT
+trap 'rm -rf "$shell_of" "$live_of"' EXIT
 gone="${shell_of##*/}" live="${live_of##*/}"
 n "a lane's empty shell"        "git -C .claude/worktrees/$gone log" hollow
 n "by its whole path"           "git -C '$root_w/.claude/worktrees/$gone' log" hollow
