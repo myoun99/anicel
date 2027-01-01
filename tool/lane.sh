@@ -1473,8 +1473,32 @@ analyzed_clean() {
   analyze_was_clean "$(analyze_key "$1")" \
     || { echo "lane: $1 was written in while it was analyzed" >&2; return 1; }
 }
+# Tells 관제, once a commit, that the lane in $1 needs a Mac's green before it
+# lands: a Mac takes only what stands on origin, and what goes there is a
+# person's to send. ↩️관제 2027-01-02: a lane's need of the Mac was first
+# known as it was firm, and the night lost an hour to it. Asked where its
+# owner has it analyzed, which is before that.
+the_mac_is_asked_for() {
+  local head files name line; head="$(git -C "$1" rev-parse HEAD)"
+  apple_touched "$TRUNK" "$head" && ! apple_green "$head" || return 0
+  echo "lane: Apple's own changed, and no Mac was green on it — it lands once one is"
+  ! grep -qxF "$head" "$MACHINE_FOLDER/mac_asked" 2>/dev/null && [ -n "${ANICEL_BOARD:-}" ] || return 0
+  name="$(git -C "$1" branch --show-current)"
+  files="$(apple_files "$TRUNK" "$head" | head -8 | tr '\n' ' ')"
+  line="$(mktemp "${TMPDIR:-/tmp}/lane-mac.XXXXXX")"
+  printf '{"id":"a-lane-asks-for-the-mac","kind":"item","title":"맥의 초록이 있어야 앉는 레인","owner":"관제","from":"보드/인프라","to":"관제","note":"도구가 적음: **%s** @%s 는 애플 쪽을 바꿨고 맥의 초록이 없다. 그 끝을 origin 에 올리고 맥에 `tool/apple_tests.sh all` 을 청한다. 바뀐 것: %s"}\n' \
+    "${name:-이름 없는 끝}" "$head" "$files" >"$line"
+  if bash "$ROOT/tool/run.sh" board_say "$ANICEL_BOARD" "$line" >/dev/null 2>&1; then
+    echo "$head" >>"$MACHINE_FOLDER/mac_asked"
+    echo "lane: 관제 is told of it on the board"
+  else
+    echo "lane: ⚠️the board did not take it — tell 관제: $name @$head needs the Mac" >&2
+  fi
+  rm -f "$line"
+}
 cmd_analyze() {
   local at; at="$(git rev-parse --show-toplevel 2>/dev/null)" || die "stand in the checkout to analyze"
+  the_mac_is_asked_for "$at"
   analyzed_clean "$at" || die "analyze is not clean in $at"
 }
 
@@ -1933,6 +1957,7 @@ cmd_firm() {
   lane_is_clean "$p" || die "uncommitted changes in work/$name — commit them first"
   git -C "$ROOT" merge-base --is-ancestor "work/$name" "$TRUNK" \
     && die "work/$name holds nothing the trunk does not"
+  the_mac_is_asked_for "$p"
   # 🚨NOT FIRM WHERE THE ANALYZER SAID A WORD, OR WAS NOT ASKED (관제
   # 2027-01-01): a bundle was put in the line while its analysis still ran,
   # the analysis found three, and the lane it stood with came down too.

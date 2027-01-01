@@ -38,12 +38,14 @@ CRATE_INPUTS=(packages/gpu_engine/rust test/fixtures assets/fonts
 # the lines that changed and of the files they stand in — a source with no
 # word of the platform is read by every compiler alike.
 _engine_says() {  # _engine_says <from> <to> <words>: a source that changed says one
+  [ -n "$(_engine_sayers "$@")" ]
+}
+_engine_sayers() {  # the same, by their names
   local file
   while IFS= read -r file; do
-    git -C "$ROOT" grep -qE "$3" "$1" -- "$file" 2>/dev/null && return 0
-    git -C "$ROOT" grep -qE "$3" "$2" -- "$file" 2>/dev/null && return 0
+    if git -C "$ROOT" grep -qE "$3" "$1" -- "$file" 2>/dev/null \
+      || git -C "$ROOT" grep -qE "$3" "$2" -- "$file" 2>/dev/null; then echo "$file"; fi
   done < <(git -C "$ROOT" diff --name-only "$1...$2" -- ':(glob)packages/gpu_engine/rust/**/*.rs' 2>/dev/null)
-  return 1
 }
 _changed() { ! git -C "$ROOT" diff --quiet "$@" 2>/dev/null; }
 
@@ -62,8 +64,12 @@ android_touched() {
 
 # A Mac and an iPad: their two projects, and the engine's cfg for them.
 apple_touched() {
-  _changed "$1...$2" -- ios macos packages/gpu_engine/ios packages/gpu_engine/macos \
-    packages/gpu_engine/darwin || _engine_says "$1" "$2" '"(macos|ios|apple)"'
+  [ -n "$(apple_files "$1" "$2")" ]
+}
+apple_files() {  # what of it changed, by name
+  git -C "$ROOT" diff --name-only "$1...$2" -- ios macos packages/gpu_engine/ios \
+    packages/gpu_engine/macos packages/gpu_engine/darwin 2>/dev/null
+  _engine_sayers "$1" "$2" '"(macos|ios|apple)"'
 }
 
 # Linux: the same of it.

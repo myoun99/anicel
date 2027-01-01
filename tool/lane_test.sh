@@ -280,6 +280,8 @@ if [ "$(basename "$1")" = test_queue.dart ]; then
   [ "$1" = flutter ] && exec "$@"
   exit 0
 fi
+# What a tool tells the board.
+[ "$(basename "$1")" = board_say.dart ] && { cat "$3" >> "$LANE_TEST_LOG.board"; exit 0; }
 # The commits a Mac told the board it is green on.
 [ "$(basename "$1")" = apple_answer.dart ] && { cat "$LANE_TEST_MAC" 2>/dev/null; exit 0; }
 [ "$(basename "$1")" = flutter_room.dart ] || exit 0
@@ -1103,7 +1105,15 @@ git -C "$E/home" update-ref refs/apple-tests/seen "$(git -C "$E/home" rev-parse 
 quiet "$E/home" firm mac1
 check "the Mac green on it, it lands" "$(went mac1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "gone 0"
 quiet "$E/home" open mac4; mkdir -p "$HW/lane-mac4/ios"; commit "$HW/lane-mac4" ios/m4.swift "let b = 1"
-rm -f "$E/mac-told"
+rm -f "$E/mac-told" "$LANE_TEST_LOG.board"
+for _ in 1 2; do (cd "$HW/lane-mac4" && ANICEL_BOARD=the-board bash "$E/home/tool/lane.sh" analyze >/dev/null 2>&1); done
+has "관제 is told a lane needs the Mac as it is analyzed, with what changed" "$(cat "$LANE_TEST_LOG.board")" \
+  "work/mac4** @$(git -C "$HW/lane-mac4" rev-parse HEAD)"
+has "by its files" "$(cat "$LANE_TEST_LOG.board")" "ios/m4.swift"
+check "once a commit" "$(wc -l < "$LANE_TEST_LOG.board" | tr -d ' ')" 1
+commit "$HW/lane-mac4" ios/m4b.swift "let c = 1"
+(cd "$HW/lane-mac4" && ANICEL_BOARD=the-board bash "$E/home/tool/lane.sh" analyze >/dev/null 2>&1)
+check "and again for another" "$(wc -l < "$LANE_TEST_LOG.board" | tr -d ' ')" 2
 (cd "$E/home" && ANICEL_BOARD=the-board LANE_TEST_MAC="$E/mac-told" LANE_MAC_ROUNDS=60 LANE_MAC_NAP=1 \
   bash tool/lane.sh firm mac4 >"$E/mac4.out" 2>&1) & MAC4=$!
 for _ in $(seq 150); do grep -q "is asked for each minute" "$E/mac4.out" && break; sleep 0.2; done
