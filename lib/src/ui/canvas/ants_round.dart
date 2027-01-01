@@ -162,10 +162,7 @@ final class AntsRound implements Ants {
     final PixelContours(:starts, :xy) = _contours;
     for (var contour = 0; contour + 1 < starts.length; contour += 1) {
       final first = starts[contour];
-      final many = starts[contour + 1] - first;
-      if (many > 0) {
-        round(xy, first, many);
-      }
+      round(xy, first, starts[contour + 1] - first);
     }
   }
 }

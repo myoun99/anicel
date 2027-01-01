@@ -57,7 +57,8 @@ PixelContours pixelRunContours(
 
 /// The contours [pixelRunContours] walks, kept as the engine gave them:
 /// contour `c`'s points are `points[2 * starts[c] .. 2 * starts[c + 1]]`, a
-/// column and a line in turn, in CANVAS pixels.
+/// column and a line in turn, in CANVAS pixels. None is empty: the walk goes
+/// round a pixel at least, four corners.
 ///
 /// 🚨NO OBJECT A POINT (card pixel-ants-cost-a-frame-while-moving,
 /// 2026-11-16): a 4K lasso's outline is twenty thousand points, and a
@@ -94,9 +95,6 @@ final class PixelContours {
     for (var contour = 0; contour + 1 < starts.length; contour += 1) {
       final end = starts[contour + 1];
       var at = starts[contour];
-      if (at == end) {
-        continue;
-      }
       path.moveTo(xy[2 * at].toDouble(), xy[2 * at + 1].toDouble());
       for (at += 1; at < end; at += 1) {
         path.lineTo(
