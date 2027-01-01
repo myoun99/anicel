@@ -202,7 +202,7 @@ SplayTreeMap<int, TimelineExposure> _dividedAgain(
   });
   final starts = [
     for (final (order: (at, later), block: _) in blocks)
-      later == 0 ? at : endOfTheOneBackAt[at] ?? at,
+      if (later == 0) at else endOfTheOneBackAt[at] ?? at,
   ];
   for (var i = starts.length - 2; i >= 0; i -= 1) {
     starts[i] = math.min(starts[i], starts[i + 1] - 1);

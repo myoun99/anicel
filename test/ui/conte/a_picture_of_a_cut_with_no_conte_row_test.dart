@@ -496,7 +496,7 @@ void main() {
         tester,
         drawn,
         hide: (row) => session.celLayers.lay(
-          (row: row.id, cel: row.frames.single.id, at: const [0]),
+          [(row: row.id, cel: row.frames.single.id, at: const [0])],
           (laid) => laid.withEye(isVisible: false),
         ),
       );
