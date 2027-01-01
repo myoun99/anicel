@@ -317,8 +317,8 @@ void main() {
     );
     expect(across.label, AppText.strings.trFlipHorizontal);
     expect(down.label, AppText.strings.trFlipVertical);
-    expect((across.glyph as Icon).icon, DrawnIcons.flipAcross);
-    expect((down.glyph as Icon).icon, DrawnIcons.flipDown);
+    expect((across.glyph! as Icon).icon, DrawnIcons.flipAcross);
+    expect((down.glyph! as Icon).icon, DrawnIcons.flipDown);
   });
 
   testWidgets('Reset is dead until the piece is actually posed', (
