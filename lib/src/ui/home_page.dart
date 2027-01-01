@@ -106,6 +106,7 @@ import 'input/hand_at_rest.dart';
 import 'input/one_pointer_shows_the_cursor.dart';
 import 'input/warmer_hand.dart';
 import '../services/input/pencil_interaction_service.dart';
+import 'media/media_pool_keys.dart' show actPastThePool, poolTakesKey;
 import 'shortcuts/touch_shortcuts.dart';
 import 'brush/canvas_selection_commands.dart';
 import 'canvas/canvas_selection_pill.dart' show SelectionNudgeWay;
@@ -1731,8 +1732,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  /// What [actionId] does, in its turn ([_invokeAction]).
+  /// What [actionId] does, in its turn ([_invokeAction]) — asked of the
+  /// media pool first: what it picked is what the hand selected last, since
+  /// a press elsewhere, and a key that acts there, lets go of it.
   void _act(String actionId, EditorActionDefinition? definition) {
+    if (!poolTakesKey(_session.mediaPoolPicks, actionId)) {
+      actPastThePool(
+        _session,
+        actionId,
+        () => _actOnThePanels(actionId, definition),
+      );
+    }
+  }
+
+  /// What [actionId] does where the pool did not take it ([_act]).
+  void _actOnThePanels(String actionId, EditorActionDefinition? definition) {
     // 🗣️I-19 (유저 2026-09-13): 「툴 자체에 설정할수도있고 툴 내부의 세부툴도
     // 설정가능하게」 — a tool action presses what its rail button or tile
     // presses, through the one [pressTool]; a colour edit action runs its

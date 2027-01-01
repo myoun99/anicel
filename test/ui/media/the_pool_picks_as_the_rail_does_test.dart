@@ -38,17 +38,25 @@ void main() {
   late ValueNotifier<MediaPoolView> view;
   late ValueNotifier<bool?> verdict;
   late List<List<String>> exported;
+  late List<Set<String>> carried;
+  late List<List<String>> placed;
+  late List<Set<String>> readAgain;
 
   Future<EditorSessionManager> pumpPool(
     WidgetTester tester, {
     bool icons = false,
     double width = 400,
     List<String> paths = pool,
+    Set<String> missing = const {},
+    Iterable<String> Function(String path)? usesOf,
   }) async {
     view = ValueNotifier(MediaPoolView(icons: icons));
     addTearDown(view.dispose);
     verdict = ValueNotifier<bool?>(null);
     exported = [];
+    carried = [];
+    placed = [];
+    readAgain = [];
     addTearDown(verdict.dispose);
     final session = EditorSessionManager(
       initialProject: createDefaultProject().copyWith(
@@ -92,18 +100,27 @@ void main() {
                         toggle: verbs.toggleMediaFolderCollapsed,
                         move: verbs.moveIntoMediaFolder,
                         moveBeside: verbs.moveMediaBeside,
-                        delete: verbs.deleteMediaFolder,
                         filesIn: verbs.mediaAssetsInFolder,
                         holds: verbs.mediaFolderHolds,
                       ),
                       view: view.value,
                       onView: (next) => view.value = next,
                       onOpenAsset: (_) {},
-                      usesOf: (_) => const [],
+                      missingPaths: missing,
+                      usesOf: usesOf ?? (_) => const [],
                       onRenameAsset: (_, _) {},
                       onRelinkAsset: (_, _, _) {},
-                      onRemoveAsset: (_) {},
-                      onPromoteAsset: (_) async => false,
+                      onRemove: (items) => verbs.removeMedia(
+                        paths: items.paths,
+                        folders: items.folders,
+                      ),
+                      onPromoteAssets: (paths) async {
+                        carried.add(paths);
+                        return true;
+                      },
+                      onPlaceAssets: placed.add,
+                      onReadAgain: readAgain.add,
+                      readsAgain: (paths) => paths.difference(missing),
                       onExportAssets: (files) =>
                           exported.add([for (final file in files) file.path]),
                     ),
@@ -194,25 +211,139 @@ void main() {
     expect(picked(session), files([two, three, four]), reason: 'from two');
   });
 
+  /// The press menu's [row], pressed on what [at] draws.
+  Future<void> menuRow(WidgetTester tester, Finder at, String row) async {
+    await tester.tapAt(
+      tester.getCenter(at),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is PopupMenuEntry<Object?> &&
+            widget.key == ValueKey<String>(row),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  List<String> poolOf(EditorSessionManager session) => [
+    for (final asset in session.mediaPool.mediaAssets) asset.path,
+  ];
+
+  testWidgets('🗣️F-574: 품기 · 배치 · 다시 읽기 on a pick take every pick, in '
+      'the pool\'s order; on another file, that file alone', (tester) async {
+    await pumpPool(tester, missing: {two});
+    await click(tester, line(three));
+    await click(tester, line(one), shift: true);
+
+    await menuRow(tester, line(two), 'media-asset-menu-promote');
+    expect(carried.removeLast(), {one, two, three});
+    await menuRow(tester, line(two), 'media-asset-menu-place');
+    expect(placed.removeLast(), [one, two, three]);
+    await menuRow(tester, line(two), 'media-asset-menu-read-again');
+    expect(
+      readAgain.removeLast(),
+      {one, three},
+      reason: 'those that are there, though the one pressed is not',
+    );
+
+    await menuRow(tester, line(four), 'media-asset-menu-promote');
+    expect(carried.removeLast(), {four});
+    await menuRow(tester, line(four), 'media-asset-menu-place');
+    expect(placed.removeLast(), [four]);
+    await menuRow(tester, line(four), 'media-asset-menu-read-again');
+    expect(readAgain.removeLast(), {four});
+
+    // Dark: there is no file to take in.
+    await click(tester, line(two));
+    await menuRow(tester, line(two), 'media-asset-menu-promote');
+    expect(carried, isEmpty);
+  });
+
+  testWidgets('a picked folder\'s files are carried and read again with the '
+      'rest, and are no files to place (Q10)', (tester) async {
+    final session = await pumpPool(tester);
+    final folder = session.mediaPool.addMediaFolder(holdingFile: two);
+    session.mediaPool.toggleMediaFolderCollapsed(folder);
+    await tester.pumpAndSettle();
+    await click(tester, line(one));
+    await click(tester, key('media-folder-row-${folder.value}'), shift: true);
+
+    await menuRow(tester, line(one), 'media-asset-menu-promote');
+    expect(carried.single, {one, two});
+    await menuRow(tester, line(one), 'media-asset-menu-place');
+    expect(placed.single, [one]);
+  });
+
+  testWidgets('🗣️F-574: 삭제 on a pick takes every pick — one question with '
+      'the uses of them all, one step back', (tester) async {
+    final session = await pumpPool(
+      tester,
+      usesOf: (path) => path == two ? const [] : ['cut 1 · $path'],
+    );
+    await click(tester, line(one));
+    await click(tester, line(three), shift: true);
+
+    await menuRow(tester, line(two), 'media-asset-menu-remove');
+    expect(key('media-remove-in-use-dialog'), findsOneWidget);
+    await tester.tap(key('media-remove-in-use-cancel-button'));
+    await tester.pumpAndSettle();
+    expect(poolOf(session), pool, reason: 'cancelled');
+
+    await menuRow(tester, line(two), 'media-asset-menu-remove');
+    await tester.tap(key('media-remove-in-use-confirm-button'));
+    await tester.pumpAndSettle();
+    expect(poolOf(session), [four]);
+    session.undo();
+    expect(poolOf(session), pool);
+  });
+
+  testWidgets('a folder and files picked together go together, by the '
+      'folder\'s own row too', (tester) async {
+    final session = await pumpPool(tester);
+    final folder = session.mediaPool.addMediaFolder(holdingFile: two);
+    await tester.pumpAndSettle();
+    final row = key('media-folder-row-${folder.value}');
+    await click(tester, row);
+    await click(tester, line(one), shift: true);
+
+    await menuRow(tester, row, 'media-folder-menu-delete');
+    expect(poolOf(session), [three, four]);
+    expect(session.mediaPool.mediaFolders, isEmpty);
+    session.undo();
+    expect(poolOf(session), pool);
+    expect(session.mediaPool.mediaFolders, hasLength(1));
+  });
+
+  testWidgets('새 폴더 on a pick holds every pick (F-563\'s law of the '
+      'layer folder)', (tester) async {
+    final session = await pumpPool(tester);
+    await click(tester, line(one));
+    await click(tester, line(three), shift: true);
+
+    await menuRow(tester, line(two), 'media-menu-new-folder');
+    final folder = session.mediaPool.mediaFolders.single.id;
+    expect(
+      [
+        for (final asset in session.mediaPool.mediaAssets)
+          if (asset.folderId == folder) asset.path,
+      ],
+      [one, two, three],
+    );
+    session.undo();
+    expect(session.mediaPool.mediaFolders, isEmpty);
+  });
+
   testWidgets('🗣️12-29: 내보내기 on a pick writes out every pick, a picked '
       'folder\'s files among them; on another file, that file alone', (
     tester,
   ) async {
     final session = await pumpPool(tester);
-    Future<void> export(String path) async {
-      await tester.tapAt(
-        tester.getCenter(line(path)),
-        kind: PointerDeviceKind.mouse,
-        buttons: kSecondaryMouseButton,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byWidgetPredicate(
-        (widget) =>
-            widget is PopupMenuEntry<Object?> &&
-            widget.key == const ValueKey<String>('media-asset-menu-export'),
-      ));
-      await tester.pumpAndSettle();
-    }
+    Future<void> export(String path) =>
+        menuRow(tester, line(path), 'media-asset-menu-export');
 
     await click(tester, line(one));
     await click(tester, line(three), shift: true);

@@ -1662,16 +1662,19 @@ class _WorkspaceTabs {
         storedBytes: session.projectFile.mediaStoredBytes,
         conformBytes: session.projectFile.conformStoredBytes,
         onRelinkMissing: () => runMediaRelinkFlow(context, session),
-        onRemoveAsset: pool.removeMediaAsset,
-        onPromoteAsset: pool.promoteMediaAssetIntoProject,
+        onRemove: (items) => pool.removeMedia(
+          paths: items.paths,
+          folders: items.folders,
+        ),
+        onPromoteAssets: pool.promoteMediaAssetsIntoProject,
         onExportAssets: (files) => _state._exportPoolFiles(context, files),
         onOpenAsset: _openPoolAsset,
         onOpenAssetInSubViewer: _openPoolAssetInTheSubViewer,
-        onPlaceAsset: _placePoolAsset,
+        onPlaceAssets: _placePoolAssets,
         onEditPreset: (asset) => _editPoolPreset(context, asset),
         onSync: (asset) => unawaited(syncMediaPlaces(context, session, asset)),
-        onReadAssetAgain: (asset) =>
-            unawaited(readMediaAgain(context, session, {asset.path})),
+        onReadAgain: (paths) =>
+            unawaited(readMediaAgain(context, session, paths)),
         readsAgain: _poolReadsAgain,
         view: view.value,
         onView: (next) => view.value = next,
@@ -1696,7 +1699,6 @@ class _WorkspaceTabs {
       toggle: pool.toggleMediaFolderCollapsed,
       move: pool.moveIntoMediaFolder,
       moveBeside: pool.moveMediaBeside,
-      delete: pool.deleteMediaFolder,
       filesIn: pool.mediaAssetsInFolder,
       holds: pool.mediaFolderHolds,
     );
@@ -1741,18 +1743,18 @@ class _WorkspaceTabs {
         tabId: EditorWorkspace.mediaViewerSubTabId,
       );
 
-  /// Whether [path]'s file is there to be read again, asked as a line's
+  /// Which of [paths]' files are there to be read again, asked as a line's
   /// menu opens — the user asking, so the pool's files are looked for anew
   /// for the next that does ([MediaPool.readsAgain]).
-  bool _poolReadsAgain(String path) {
+  Set<String> _poolReadsAgain(Set<String> paths) {
     final pool = _state.widget.session.mediaPool;
     unawaited(pool.refreshMediaExistence());
-    return pool.readsAgain(path);
+    return paths.where(pool.readsAgain).toSet();
   }
 
-  /// The import window in its PLACE mode, on [asset].
-  void _placePoolAsset(MediaAsset asset) => unawaited(
-    _state._openImportWindow(initialPaths: [asset.path], placeOnly: true),
+  /// The import window in its PLACE mode, on the files at [paths].
+  void _placePoolAssets(List<String> paths) => unawaited(
+    _state._openImportWindow(initialPaths: paths, placeOnly: true),
   );
 
   void _editPoolPreset(BuildContext context, MediaAsset asset) => unawaited(

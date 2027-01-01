@@ -46,6 +46,7 @@ import 'media_asset_kind_icon.dart';
 import '../widgets/carry_edge_pan.dart';
 import 'media_pool_drag_chip.dart';
 import 'media_pool_folder_doors.dart';
+import 'media_pool_keys.dart';
 import 'media_pool_lines.dart';
 import 'media_pool_list.dart';
 import 'media_pool_icons.dart';
@@ -155,16 +156,16 @@ class MediaPoolPanel extends StatelessWidget {
     required this.usesOf,
     required this.onRenameAsset,
     required this.onRelinkAsset,
-    required this.onRemoveAsset,
-    required this.onPromoteAsset,
+    required this.onRemove,
+    required this.onPromoteAssets,
     required this.onExportAssets,
     this.onOpenAsset,
     this.onOpenAssetInSubViewer,
-    this.onPlaceAsset,
+    this.onPlaceAssets,
     this.onEditPreset,
     this.onSync,
-    this.onReadAssetAgain,
-    this.readsAgain = _always,
+    this.onReadAgain,
+    this.readsAgain = _all,
     this.mediaFilePicker,
     this.missingPaths = const <String>{},
     this.modifiedTimes = const <String, DateTime>{},
@@ -204,14 +205,14 @@ class MediaPoolPanel extends StatelessWidget {
   final void Function(String oldPath, String newPath, List<FolderGrant> grants)
   onRelinkAsset;
 
-  /// Removes the asset and every use of it with it — the panel has asked
-  /// first when [usesOf] names any.
-  final void Function(String path) onRemoveAsset;
+  /// Removes files and folders, and every use of every file that goes with
+  /// them — the panel has asked first when [usesOf] names any.
+  final void Function(MediaPoolItems items) onRemove;
 
-  /// Marks a referenced file as one the project carries, so the next save
-  /// writes its bytes inside the `.anicel`. Nothing on disk moves. False
+  /// Marks referenced files as ones the project carries, so the next save
+  /// writes their bytes inside the `.anicel`. Nothing on disk moves. False
   /// when there was nothing to promote.
-  final Future<bool> Function(String path) onPromoteAsset;
+  final Future<bool> Function(Set<String> paths) onPromoteAssets;
 
   /// Writes the files out where the user says — the format, the place and
   /// what did not come out are the flow's (`exportPoolFiles`).
@@ -229,9 +230,10 @@ class MediaPoolPanel extends StatelessWidget {
   /// the deliberate choice and the double-click is the reflex one.
   final void Function(MediaAsset asset)? onOpenAssetInSubViewer;
 
-  /// Puts this asset on the timeline — the import window in its PLACE
-  /// mode, so the answers are the same ones a fresh import gives.
-  final void Function(MediaAsset asset)? onPlaceAsset;
+  /// Puts these files on the timeline, in the pool's order — the import
+  /// window in its PLACE mode, so the answers are the same ones a fresh
+  /// import gives.
+  final void Function(List<String> paths)? onPlaceAssets;
 
   /// Opens the file's 배치 프리셋 window. Null leaves it off the menu.
   final void Function(MediaAsset asset)? onEditPreset;
@@ -240,14 +242,14 @@ class MediaPoolPanel extends StatelessWidget {
   /// mark opens ([_showUses]). Null leaves it off that window.
   final void Function(MediaAsset asset)? onSync;
 
-  /// Reads the file again as it is now (`readMediaAgain`). Null leaves it
-  /// off the menu.
-  final void Function(MediaAsset asset)? onReadAssetAgain;
+  /// Reads the files again as they are now (`readMediaAgain`). Null leaves
+  /// it off the menu.
+  final void Function(Set<String> paths)? onReadAgain;
 
-  /// Whether the file at a path is there to be read again — asked as a
+  /// Which of the files at [paths] are there to be read again — asked as a
   /// line's menu opens (`MediaPool.readsAgain`).
-  final bool Function(String path) readsAgain;
-  static bool _always(String path) => true;
+  final Set<String> Function(Set<String> paths) readsAgain;
+  static Set<String> _all(Set<String> paths) => paths;
 
   /// Injectable file dialog for a relink; defaults to the platform picker
   /// over every kind the pool registers.
@@ -410,77 +412,88 @@ class MediaPoolPanel extends StatelessWidget {
   ///
   /// ⚠️Async because carrying secures the bytes in an isolate and the
   /// answer waits for that.
-  Future<void> _promote(BuildContext context, MediaAsset asset) =>
-      onPromoteAsset(asset.path);
+  Future<void> _promote(Set<String> paths) => onPromoteAssets(paths);
 
-  /// The files 「내보내기」 pressed on [asset] writes out: it alone, or —
-  /// where it is picked — every file picked with it, a picked folder's
-  /// among them, as a drag of it carries them ([_carryOf]).
-  List<MediaAsset> _outWith(MediaAsset asset) {
-    final (:picked, :lifted) = _carryOf(
-      MediaPoolFileItem(asset.path),
-      _drawnIn(folders.standing(view.where)),
-    );
-    if (!picked) {
-      return [asset];
-    }
-    final out = {
-      for (final line in lifted)
-        ...switch (line) {
-          MediaPoolFileLine(:final asset) => [asset],
-          MediaPoolFolderLine(:final folder) =>
-            folderVerbs?.filesIn(folder.id) ?? const <MediaAsset>[],
-        },
-    };
-    return [for (final asset in assets) if (out.contains(asset)) asset];
+  /// What a row of [item]'s menu acts on: it alone, or — where it is picked
+  /// — everything picked with it, as a drag of it carries them
+  /// ([_carryOf]). 🗣️F-574 (유저 2026-11-08): 「이런 로직은 모두
+  /// 복수선택이면 복수선택에 적용이 기본임」. A row that names one file —
+  /// its name, its preset, its link, its uses — is that file's.
+  List<MediaPoolItem> _actedOn(MediaPoolItem item) {
+    final (:picked, :lifted) = _carryOf(item, _drawnNow);
+    return picked ? [for (final line in lifted) line.item] : [item];
   }
 
-  /// Removes [asset] — asking first when something uses it (F-118, 유저
+  /// The files [items] are and hold — a folder's among them — in the
+  /// pool's order.
+  List<MediaAsset> _filesOf(Iterable<MediaPoolItem> items) {
+    final (:paths, folders: held) = mediaPoolItemsApart(items);
+    final out = {
+      ...paths,
+      for (final id in held)
+        for (final asset
+            in folderVerbs?.filesIn(id) ?? const <MediaAsset>[])
+          asset.path,
+    };
+    return [for (final asset in assets) if (out.contains(asset.path)) asset];
+  }
+
+  /// What Delete does with the picks ([MediaPoolPicks.holdsKeys]): what the
+  /// menu's delete does on one of them.
+  void _deletePicked(BuildContext context) {
+    final shown = [
+      for (final line in _drawnNow)
+        if (picks.contains(line.item)) line.item,
+    ];
+    if (shown.isNotEmpty) {
+      unawaited(_remove(context, shown));
+    }
+  }
+
+  /// Removes [items] — asking first when something uses a file that goes
+  /// (F-118, 유저
   /// 2026-09-12: 「풀에서 그냥 제거버튼 누르면 사용중인데 제거하겠습니까?
-  /// 배치한 레이어/프레임이 삭제됩니다. 라고 표시해서 강제삭제할수있게」). The
-  /// uses ride in the question's fold; a yes removes them with the asset.
+  /// 배치한 레이어/프레임이 삭제됩니다. 라고 표시해서 강제삭제할수있게」).
+  /// Every use of every such file rides in the one question's fold; a yes
+  /// removes them with the files.
   ///
   /// 🗣️I-58 (유저 2026-10-18): 「ㅁㅁ 삭제」 — the button is 「미디어 삭제」:
   /// it takes the media and what was placed from it out of the project, as
   /// 「레이어 삭제」 takes a layer, and leaves the file on the disk. The
   /// question asks in the button's word. ↩️Both said 「제거」, F-118's word
   /// for the button as it was.
-  Future<void> _remove(BuildContext context, MediaAsset asset) async {
-    if (await _goesDespite(
-      context,
-      usesOf(asset.path).toList(),
-      asked: 'media-remove-in-use',
-      verb: AppText.strings.mediaRemove,
-    )) {
-      onRemoveAsset(asset.path);
-    }
-  }
-
-  /// Whether a press that takes what [uses] names out of the project goes
-  /// on — at once where nothing is used, and otherwise once [_remove]'s
-  /// question (F-118) is answered yes, the press's own word, [verb], on its
-  /// button: a file's remove and a folder's delete alike.
-  Future<bool> _goesDespite(
+  Future<void> _remove(
     BuildContext context,
-    List<String> uses, {
-    required String asked,
-    required String verb,
-  }) async {
-    if (uses.isEmpty) {
-      return true;
-    }
+    List<MediaPoolItem> items,
+  ) async {
     final strings = AppText.strings;
-    final goes = await askConfirm(
-      context,
-      ConfirmQuestion(
-        keys: confirmDialogKeys(asked),
-        title: strings.mpInUseOnTimeline,
-        message: strings.mediaRemoveInUse,
-        details: [NoticeDetails(uses, heading: strings.mediaUsesHeading)],
-      ),
-      accept: ConfirmChoice(verb, emphasis: AppWindowActionEmphasis.danger),
-    );
-    return goes == true;
+    final going = mediaPoolItemsApart(items);
+    final uses = [
+      for (final asset in _filesOf(items)) ...usesOf(asset.path),
+    ];
+    if (uses.isNotEmpty) {
+      // Folders alone are asked of in their own button's word.
+      final (:asked, :verb) = going.paths.isEmpty
+          ? (
+              asked: 'media-folder-delete-in-use',
+              verb: strings.mediaDeleteFolder,
+            )
+          : (asked: 'media-remove-in-use', verb: strings.mediaRemove);
+      final goes = await askConfirm(
+        context,
+        ConfirmQuestion(
+          keys: confirmDialogKeys(asked),
+          title: strings.mpInUseOnTimeline,
+          message: strings.mediaRemoveInUse,
+          details: [NoticeDetails(uses, heading: strings.mediaUsesHeading)],
+        ),
+        accept: ConfirmChoice(verb, emphasis: AppWindowActionEmphasis.danger),
+      );
+      if (goes != true) {
+        return;
+      }
+    }
+    onRemove(going);
   }
 
   /// The in-use mark's window: where [asset] is used, the list open, and
@@ -557,13 +570,17 @@ class MediaPoolPanel extends StatelessWidget {
   Widget build(BuildContext context) => TapRegion(
     groupId: picks,
     onTapOutside: (_) => _pressedElsewhere(),
-    child: OverflowScrollers(
-      minWidth: math.max(
-        _minBodyWidth + _extensionRoom(context),
-        _bannerRoom(context),
+    child: MediaPoolKeySeat(
+      picks: picks,
+      onDelete: () => _deletePicked(context),
+      child: OverflowScrollers(
+        minWidth: math.max(
+          _minBodyWidth + _extensionRoom(context),
+          _bannerRoom(context),
+        ),
+        minHeight: _minBodyHeight + (_missingCount == 0 ? 0 : _bannerHeight),
+        child: StaticRaster(debugLabel: 'body:media', child: _body(context)),
       ),
-      minHeight: _minBodyHeight + (_missingCount == 0 ? 0 : _bannerHeight),
-      child: StaticRaster(debugLabel: 'body:media', child: _body(context)),
     ),
   );
 
@@ -727,6 +744,10 @@ class MediaPoolPanel extends StatelessWidget {
       ),
     ],
   );
+
+  /// The lines the pool draws where it stands now.
+  List<MediaPoolLine> get _drawnNow =>
+      _drawnIn(folders.standing(view.where));
 
   /// The lines the pool draws of what stands in [place], in either view.
   List<MediaPoolLine> _drawnIn(MediaFolderId? place) => view.icons
@@ -1011,23 +1032,35 @@ class MediaPoolPanel extends StatelessWidget {
     );
   }
 
-  /// 「새 폴더」, holding the file or the folder pressed — or, on the empty
-  /// space and the sill, neither, born [into] where the pool stands
-  /// ([MediaPoolFolderVerbs.add]).
+  /// 「새 폴더」, holding what was [pressed] and what was picked with it
+  /// ([_actedOn]) — or, on the empty space and the sill, nothing, born
+  /// [into] where the pool stands ([MediaPoolFolderVerbs.add]).
   PanelFlyoutItem _newFolderRow(
     MediaPoolFolderVerbs verbs, {
-    String? holdingFile,
-    MediaFolderId? holdingFolder,
+    MediaPoolItem? pressed,
     MediaFolderId? into,
   }) => PanelFlyoutItem(
     keyValue: 'media-menu-new-folder',
     label: AppText.strings.mediaNewFolder,
     icon: Icons.create_new_folder_outlined,
-    onSelected: () => verbs.add(
-      holdingFile: holdingFile,
-      holdingFolder: holdingFolder,
-      into: into,
-    ),
+    onSelected: () {
+      final (:paths, :folders) = mediaPoolItemsApart([
+        if (pressed != null) ..._actedOn(pressed),
+      ]);
+      verbs.add(
+        holdingFile: switch (pressed) {
+          MediaPoolFileItem(:final path) => path,
+          _ => null,
+        },
+        holdingFolder: switch (pressed) {
+          MediaPoolFolderItem(:final id) => id,
+          _ => null,
+        },
+        withFiles: paths,
+        withFolders: folders,
+        into: into,
+      );
+    },
   );
 
   /// What the lines say column by column, from what the session holds.
@@ -1163,7 +1196,7 @@ class MediaPoolPanel extends StatelessWidget {
     MediaFolder folder,
     MediaPoolFolderVerbs verbs,
   ) => [
-    _newFolderRow(verbs, holdingFolder: folder.id),
+    _newFolderRow(verbs, pressed: MediaPoolFolderItem(folder.id)),
     PanelFlyoutItem(
       keyValue: 'media-folder-menu-rename',
       label: AppText.strings.commonRename,
@@ -1172,7 +1205,9 @@ class MediaPoolPanel extends StatelessWidget {
     PanelFlyoutItem(
       keyValue: 'media-folder-menu-delete',
       label: AppText.strings.mediaDeleteFolder,
-      onSelected: () => unawaited(_deleteFolder(context, folder, verbs)),
+      onSelected: () => unawaited(
+        _remove(context, _actedOn(MediaPoolFolderItem(folder.id))),
+      ),
     ),
   ];
 
@@ -1195,24 +1230,6 @@ class MediaPoolPanel extends StatelessWidget {
     ),
     commit: (name) => verbs.rename(folder.id, name),
   );
-
-  /// Deletes [folder] with what it holds — asked first where anything
-  /// uses a file it takes, in the words a file's own remove asks in
-  /// ([_remove]), every use of every such file listed.
-  Future<void> _deleteFolder(
-    BuildContext context,
-    MediaFolder folder,
-    MediaPoolFolderVerbs verbs,
-  ) async {
-    if (await _goesDespite(
-      context,
-      [for (final asset in verbs.filesIn(folder.id)) ...usesOf(asset.path)],
-      asked: 'media-folder-delete-in-use',
-      verb: AppText.strings.mediaDeleteFolder,
-    )) {
-      verbs.delete(folder.id);
-    }
-  }
 
   /// The line's name — or what its preset places — and the button on it:
   /// the list's name cell after its mark, and an icon box's caption.
@@ -1428,92 +1445,108 @@ class MediaPoolPanel extends StatelessWidget {
   /// What can be done to [asset], then where it is used ([_usesRow]): the
   /// line's ⋯ list and its press menu ([_openPressMenu]) alike. [context]
   /// is where a row's window opens.
-  List<PanelFlyoutEntry> _assetRows(BuildContext context, MediaAsset asset) => [
-    if (onOpenAsset != null)
+  List<PanelFlyoutEntry> _assetRows(BuildContext context, MediaAsset asset) {
+    final acted = _filesOf(_actedOn(MediaPoolFileItem(asset.path)));
+    final paths = {for (final asset in acted) asset.path};
+    final readable = onReadAgain == null
+        ? const <String>{}
+        : readsAgain(paths);
+    return [
+      if (onOpenAsset != null)
+        PanelFlyoutItem(
+          keyValue: 'media-asset-menu-open',
+          label: AppText.strings.mediaOpenInViewer,
+          onSelected: () => onOpenAsset?.call(asset),
+        ),
+      if (onOpenAssetInSubViewer != null)
+        PanelFlyoutItem(
+          keyValue: 'media-asset-menu-open-sub',
+          label: AppText.strings.mediaOpenInSubViewer,
+          onSelected: () => onOpenAssetInSubViewer?.call(asset),
+        ),
+      // The pool's way onto the timeline. A line can be DRAGGED there too,
+      // but a menu entry is what a tablet hand and a long list want.
+      if (onPlaceAssets != null)
+        PanelFlyoutItem(
+          keyValue: 'media-asset-menu-place',
+          label: AppText.strings.mediaPlace,
+          onSelected: () => onPlaceAssets?.call([
+            for (final item in _actedOn(MediaPoolFileItem(asset.path)))
+              if (item case MediaPoolFileItem(:final path)) path,
+          ]),
+        ),
+      // 🗣️asset-placement-presets Q6 (유저 2026-11-17 「시안대로」): under
+      // 배치, what every placement of the file starts from.
+      if (onEditPreset != null)
+        PanelFlyoutItem(
+          keyValue: 'media-asset-menu-preset',
+          label: AppText.strings.mediaPresetMenu,
+          onSelected: () => onEditPreset?.call(asset),
+        ),
       PanelFlyoutItem(
-        keyValue: 'media-asset-menu-open',
-        label: AppText.strings.mediaOpenInViewer,
-        onSelected: () => onOpenAsset?.call(asset),
+        keyValue: 'media-asset-menu-rename',
+        label: AppText.strings.commonRename,
+        onSelected: () => _rename(context, asset),
       ),
-    if (onOpenAssetInSubViewer != null)
+      // 🗣️I-221 (유저 2026-12-12): 「미디어풀 빈 공간이나 항목 클릭해도 폴더
+      // 생성 존재하게」 — the folder born holding the file pressed.
+      if (folderVerbs case final verbs?)
+        _newFolderRow(verbs, pressed: MediaPoolFileItem(asset.path)),
       PanelFlyoutItem(
-        keyValue: 'media-asset-menu-open-sub',
-        label: AppText.strings.mediaOpenInSubViewer,
-        onSelected: () => onOpenAssetInSubViewer?.call(asset),
+        keyValue: 'media-asset-menu-relink',
+        label: AppText.strings.mediaRelink,
+        onSelected: () => _relink(context, asset.path),
       ),
-    // The pool's way onto the timeline. A line can be DRAGGED there too,
-    // but a menu entry is what a tablet hand and a long list want.
-    if (onPlaceAsset != null)
+      // 🗣️I-205 (유저 2026-12-09 「참조버튼에 … 추가로 갱신버튼」, the pool's
+      // the same code): the file read as it is now — carried anew where the
+      // pool carries it (Q1 「원본에서 다시 품기」) — and every row showing it
+      // drawn again. Dark where the file is not there to be read.
+      if (onReadAgain != null)
+        PanelFlyoutItem(
+          keyValue: 'media-asset-menu-read-again',
+          label: AppText.strings.mediaReadAgain,
+          enabled: readable.isNotEmpty,
+          onSelected: () => onReadAgain?.call(readable),
+        ),
+      // The other half of importing by reference: the moment the user
+      // decides the project should own this file after all.
+      //
+      // 🪦It used to be offered on EVERY row, on the grounds that hiding it
+      // would change the menu's shape「for a reason the user cannot see」.
+      // 유저 2026-08-31 removed that ground and asked for both halves
+      // together: 「그걸 텍스트로 적어두고 **품어진 파일이면 프로젝트 파일에
+      // 품기 안뜨도록**」. The line now SAYS which one it is, so the reason is
+      // on screen — and an item whose only possible answer is「nothing to
+      // do」is not a verb.
+      if (acted.any((asset) => !asset.carried))
+        PanelFlyoutItem(
+          keyValue: 'media-asset-menu-promote',
+          label: AppText.strings.mediaRegisterInProject,
+          // Dark where no file is there to be taken in, as the row above.
+          enabled: acted.any(
+            (asset) => !asset.carried && !missingPaths.contains(asset.path),
+          ),
+          onSelected: () => _promote(paths),
+        ),
+      // 🗣️유저 2026-12-29: 「미디어풀에 있는 파일 내보내기기능도 있으면
+      // 좋겠는데 … 지금있는 wav로내보내기를 없애고 내보내기 형식에서
+      // wav고르게」 ([PoolFileFormat]).
       PanelFlyoutItem(
-        keyValue: 'media-asset-menu-place',
-        label: AppText.strings.mediaPlace,
-        onSelected: () => onPlaceAsset?.call(asset),
+        keyValue: 'media-asset-menu-export',
+        label: AppText.strings.exExport,
+        onSelected: () => onExportAssets(acted),
       ),
-    // 🗣️asset-placement-presets Q6 (유저 2026-11-17 「시안대로」): under
-    // 배치, what every placement of the file starts from.
-    if (onEditPreset != null)
       PanelFlyoutItem(
-        keyValue: 'media-asset-menu-preset',
-        label: AppText.strings.mediaPresetMenu,
-        onSelected: () => onEditPreset?.call(asset),
+        keyValue: 'media-asset-menu-remove',
+        label: AppText.strings.mediaRemove,
+        onSelected: () => unawaited(
+          _remove(context, _actedOn(MediaPoolFileItem(asset.path))),
+        ),
       ),
-    PanelFlyoutItem(
-      keyValue: 'media-asset-menu-rename',
-      label: AppText.strings.commonRename,
-      onSelected: () => _rename(context, asset),
-    ),
-    // 🗣️I-221 (유저 2026-12-12): 「미디어풀 빈 공간이나 항목 클릭해도 폴더
-    // 생성 존재하게」 — the folder born holding the file pressed.
-    if (folderVerbs case final verbs?)
-      _newFolderRow(verbs, holdingFile: asset.path),
-    PanelFlyoutItem(
-      keyValue: 'media-asset-menu-relink',
-      label: AppText.strings.mediaRelink,
-      onSelected: () => _relink(context, asset.path),
-    ),
-    // 🗣️I-205 (유저 2026-12-09 「참조버튼에 … 추가로 갱신버튼」, the pool's
-    // the same code): the file read as it is now — carried anew where the
-    // pool carries it (Q1 「원본에서 다시 품기」) — and every row showing it
-    // drawn again. Dark where the file is not there to be read.
-    if (onReadAssetAgain != null)
-      PanelFlyoutItem(
-        keyValue: 'media-asset-menu-read-again',
-        label: AppText.strings.mediaReadAgain,
-        enabled: readsAgain(asset.path),
-        onSelected: () => onReadAssetAgain?.call(asset),
-      ),
-    // The other half of importing by reference: the moment the user
-    // decides the project should own this file after all.
-    //
-    // 🪦It used to be offered on EVERY row, on the grounds that hiding it
-    // would change the menu's shape「for a reason the user cannot see」.
-    // 유저 2026-08-31 removed that ground and asked for both halves
-    // together: 「그걸 텍스트로 적어두고 **품어진 파일이면 프로젝트 파일에
-    // 품기 안뜨도록**」. The line now SAYS which one it is, so the reason is
-    // on screen — and an item whose only possible answer is「nothing to
-    // do」is not a verb.
-    if (!asset.carried)
-      PanelFlyoutItem(
-        keyValue: 'media-asset-menu-promote',
-        label: AppText.strings.mediaRegisterInProject,
-        onSelected: () => _promote(context, asset),
-      ),
-    // 🗣️유저 2026-12-29: 「미디어풀에 있는 파일 내보내기기능도 있으면
-    // 좋겠는데 … 지금있는 wav로내보내기를 없애고 내보내기 형식에서
-    // wav고르게」 ([PoolFileFormat]).
-    PanelFlyoutItem(
-      keyValue: 'media-asset-menu-export',
-      label: AppText.strings.exExport,
-      onSelected: () => onExportAssets(_outWith(asset)),
-    ),
-    PanelFlyoutItem(
-      keyValue: 'media-asset-menu-remove',
-      label: AppText.strings.mediaRemove,
-      onSelected: () => _remove(context, asset),
-    ),
-    const PanelFlyoutDivider(),
-    _usesRow(context, asset),
-  ];
+      const PanelFlyoutDivider(),
+      _usesRow(context, asset),
+    ];
+  }
 
   /// [drawn] opening [line]'s press menu wherever it is pressed — an icon
   /// view's tile whole, a list's line whole.

@@ -461,12 +461,16 @@ class MediaPool {
   /// was on: as F-563's layer folder holds the rows selected (「선택한
   /// 레이어들 폴더안에」), the folder is born where that line stood and
   /// takes it in — the pool's press menu lists only what acts on the line
-  /// pressed (its Q1). Holding none, it is born [into] where the pool
+  /// pressed (its Q1). [withFiles] and [withFolders] are what was picked
+  /// with it, which go in too; a folder the new one is born inside stays
+  /// where it is. Holding none, it is born [into] where the pool
   /// stands — the folder the big pictures are inside (I-221-Q1), or the top
   /// of the pool for none.
   MediaFolderId addMediaFolder({
     String? holdingFile,
     MediaFolderId? holdingFolder,
+    Set<String> withFiles = const {},
+    Set<MediaFolderId> withFolders = const {},
     MediaFolderId? into,
   }) {
     final folders = mediaFolders;
@@ -487,11 +491,19 @@ class MediaPool {
     _project.cutCommandCoordinator.updateMediaAssets(
       [
         for (final asset in mediaAssets)
-          if (identical(asset, file)) asset.copyWith(folderId: id) else asset,
+          if (identical(asset, file) || withFiles.contains(asset.path))
+            asset.copyWith(folderId: id)
+          else
+            asset,
       ],
       folders: [
         for (final each in folders)
-          if (identical(each, folder)) each.copyWith(folderId: id) else each,
+          if (identical(each, folder) ||
+              withFolders.contains(each.id) &&
+                  !folders.holds(each.id, folders.standing(where)))
+            each.copyWith(folderId: id)
+          else
+            each,
         MediaFolder(
           id: id,
           name: firstFreeFolderName([for (final f in folders) f.name]),
@@ -698,7 +710,7 @@ class MediaPool {
       mediaFolders.holds(folder, into);
 
   /// The files of the [id] folder, and of every folder in it — what
-  /// deleting it takes ([deleteMediaFolder]), and what the panel asks
+  /// deleting it takes ([removeMedia]), and what the panel asks
   /// about first when any of them is in use.
   List<MediaAsset> mediaAssetsInFolder(MediaFolderId id) {
     final folders = mediaFolders;
@@ -708,27 +720,42 @@ class MediaPool {
     ];
   }
 
-  /// Deletes the [id] folder, every folder in it and every file in them,
-  /// each with every use of it ([removeMediaAsset]) — ONE undo step. The
-  /// layer folder's delete takes every row it holds (「Deletes [folder]
-  /// and every row it holds」) and the brush group's every preset; the
-  /// pool's is the same law, and the panel asks first when anything uses
-  /// a file it takes, as a file's own remove does.
-  void deleteMediaFolder(MediaFolderId id) {
-    final going = mediaAssetsInFolder(id);
-    _project.historyManager.runAsOneStep('Delete folder', () {
-      for (final asset in going) {
-        removeMediaAsset(asset.path);
+  /// Takes the files at [paths] out of the pool, each with every use of it
+  /// ([removeMediaAsset]), and the [folders] with every folder in them and
+  /// every file in those — ONE undo step. The layer folder's delete takes
+  /// every row it holds (「Deletes [folder] and every row it holds」) and the
+  /// brush group's every preset; the pool's is the same law, and the panel
+  /// asks first when anything uses a file that goes.
+  void removeMedia({
+    Set<String> paths = const {},
+    Set<MediaFolderId> folders = const {},
+  }) {
+    final all = mediaFolders;
+    bool goes(MediaFolderId? standing) =>
+        folders.any((id) => all.holds(id, standing));
+    final files = [
+      for (final asset in mediaAssets)
+        if (paths.contains(asset.path) || goes(asset.folderId)) asset.path,
+    ];
+    final kept = [
+      for (final folder in all)
+        // [MediaFolderQueries.holds] counts the folder itself.
+        if (!goes(folder.id)) folder,
+    ];
+    final takesFolders = kept.length != all.length;
+    if (files.isEmpty && !takesFolders) {
+      return;
+    }
+    final description = takesFolders ? 'Delete folder' : 'Remove media';
+    _project.historyManager.runAsOneStep(description, () {
+      files.forEach(removeMediaAsset);
+      if (takesFolders) {
+        _project.cutCommandCoordinator.updateMediaAssets(
+          mediaAssets,
+          folders: kept,
+          description: description,
+        );
       }
-      final folders = mediaFolders;
-      _project.cutCommandCoordinator.updateMediaAssets(
-        mediaAssets,
-        folders: [
-          for (final folder in folders)
-            if (folder.id != id && !folders.holds(id, folder.folderId)) folder,
-        ],
-        description: 'Delete folder',
-      );
     });
     _changes.notifyChanged();
   }
@@ -1499,7 +1526,7 @@ class MediaPool {
     return result.conformBytes;
   }
 
-  /// Marks the [path] asset as one the project CARRIES — the per-asset
+  /// Marks the assets at [paths] as ones the project CARRIES — the
   /// promotion out of the media pool, and the answer to what a
   /// REFERENCE does when the user decides they want the project to own it
   /// after all.
@@ -1511,9 +1538,11 @@ class MediaPool {
   /// and the file stays exactly where it was. Same sound, same address —
   /// nothing to relink, nothing to re-conform.
   ///
-  /// Returns false when there is nothing to promote: no such asset, or one
-  /// already carried. A promotion that changed nothing must not spend an
-  /// undo step saying so.
+  /// Returns false when there is nothing to promote: no such asset, one
+  /// already carried, or one whose file is not there — of several, the rest
+  /// still go in. A promotion that changed nothing must not spend an undo
+  /// step saying so. ↩️A file that was not there was marked carried with no
+  /// bytes held.
   ///
   /// 🪦It used to add「or a kind that is never carried whatever anyone
   /// picks」. That ceiling died 2026-08-14 — every kind carries now, and
@@ -1528,38 +1557,44 @@ class MediaPool {
   /// ⚠️Async because securing the bytes runs in an isolate — see
   /// [MediaStagingStore.stageCarriedBytes]. The answer still means「something changed」, and
   /// it is still decided before any waiting happens.
-  Future<bool> promoteMediaAssetIntoProject(String path) async {
-    final pool = mediaAssets;
-    var promotes = false;
-    for (final asset in pool) {
-      if (asset.path != path) {
-        continue;
-      }
-      // Any kind: the kind decides the DEFAULT at import, and this verb is
-      // the user changing their mind afterwards.
-      promotes = !asset.carried;
-      break;
-    }
-    if (!promotes) {
+  Future<bool> promoteMediaAssetsIntoProject(Set<String> paths) async {
+    // Any kind: the kind decides the DEFAULT at import, and this verb is
+    // the user changing their mind afterwards.
+    final asked = {
+      for (final asset in mediaAssets)
+        if (!asset.carried && paths.contains(asset.path))
+          // A carry of its own, even for a path carried once before and
+          // removed: that one's bytes are an undo's to bring back
+          // ([MediaAsset.carriedAs]).
+          asset.path: (
+            token: mintMediaCarry(asset.path),
+            modified: readMediaModified(asset.path),
+          ),
+    };
+    if (asked.isEmpty) {
       return false;
     }
-    // A carry of its own, even for a path carried once before and removed:
-    // that one's bytes are an undo's to bring back ([MediaAsset.carriedAs]).
-    final carriedAs = (
-      token: mintMediaCarry(path),
-      modified: readMediaModified(path),
-    );
     await _staging.stageCarriedBytes([
-      (poolPath: path, token: carriedAs.token),
+      for (final MapEntry(key: path, value: carriedAs) in asked.entries)
+        (poolPath: path, token: carriedAs.token),
     ]);
+    final held = {
+      for (final MapEntry(key: path, value: carriedAs) in asked.entries)
+        if (_staging.find((poolPath: path, token: carriedAs.token)) != null)
+          path: carriedAs,
+    };
+    if (held.isEmpty) {
+      return false;
+    }
+    // Read after the wait, as [_admit] does: what changed meanwhile stays.
     _project.cutCommandCoordinator.updateMediaAssets([
-      for (final asset in pool)
-        if (asset.path == path)
+      for (final asset in mediaAssets)
+        if (held[asset.path] case final carriedAs? when !asset.carried)
           asset.copyWith(
             carriedAs: carriedAs,
             // Of the file carried now, which may have changed since the pool
             // pointed at it.
-            identity: readMediaIdentity(path),
+            identity: readMediaIdentity(asset.path),
           )
         else
           asset,

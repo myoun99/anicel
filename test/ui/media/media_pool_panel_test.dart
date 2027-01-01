@@ -49,7 +49,7 @@ Future<void> _pump(
   Map<String, int> conformBytes = const {},
   Map<String, DateTime> modifiedTimes = const {},
   void Function(MediaAsset asset)? onSync,
-  void Function(MediaAsset asset)? onReadAssetAgain,
+  void Function(Set<String> paths)? onReadAgain,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -65,10 +65,10 @@ Future<void> _pump(
               callbacks.relinked.add((oldPath, newPath));
               callbacks.relinkGrants.add(grants);
             },
-            onRemoveAsset: callbacks.removed.add,
+            onRemove: (items) => callbacks.removed.addAll(items.paths),
             onExportAssets: (_) {},
-            onPromoteAsset: (path) async {
-              callbacks.promoted.add(path);
+            onPromoteAssets: (paths) async {
+              callbacks.promoted.addAll(paths);
               return callbacks.promoteResult;
             },
             onOpenAsset: callbacks.opened.add,
@@ -77,8 +77,8 @@ Future<void> _pump(
             conformBytes: conformBytes,
             modifiedTimes: modifiedTimes,
             onSync: onSync,
-            onReadAssetAgain: onReadAssetAgain,
-            readsAgain: callbacks.existingPaths.contains,
+            onReadAgain: onReadAgain,
+            readsAgain: callbacks.existingPaths.intersection,
             // RELINK-2: the panel no longer probes the disk — the session
             // caches the answer and hands down the MISSING set. The suite
             // still declares which paths exist, so the inversion happens
@@ -649,7 +649,7 @@ void main() {
         MediaAsset(path: here, name: 'here'),
         MediaAsset(path: gone, name: 'gone'),
       ],
-      onReadAssetAgain: (asset) => asked.add(asset.path),
+      onReadAgain: asked.addAll,
     );
     const row = ValueKey<String>('media-asset-menu-read-again');
     Future<void> pressOn(String path) async {
@@ -705,7 +705,7 @@ void main() {
     testWidgets('hands the path to the host and says nothing on success', (
       tester,
     ) async {
-      final callbacks = _Callbacks();
+      final callbacks = _Callbacks()..existingPaths = {foot};
       await _pump(
         tester,
         callbacks,

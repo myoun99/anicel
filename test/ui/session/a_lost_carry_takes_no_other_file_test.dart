@@ -225,7 +225,7 @@ void main() {
     final path = aFile('board.png');
     await pool.importMediaFiles([path], copyIntoProject: false);
     aFile('board.png', length: 5000, at: then.add(const Duration(hours: 1)));
-    await pool.promoteMediaAssetIntoProject(path);
+    await pool.promoteMediaAssetsIntoProject({path});
     lose(path);
 
     for (final source in await read(path)) {

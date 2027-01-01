@@ -41,9 +41,13 @@ final class MediaPoolFolderItem extends MediaPoolItem {
   String toString() => 'folder ${id.value}';
 }
 
+/// Files and folders of the pool, as its verbs take them.
+typedef MediaPoolItems = ({Set<String> paths, Set<MediaFolderId> folders});
+
 /// [items] as the pool's verbs take them: the files' paths and the folders'
-/// ids — what a drag of them moves, and what a sort puts in order.
-({Set<String> paths, Set<MediaFolderId> folders}) mediaPoolItemsApart(
+/// ids — what a drag of them moves, what a sort puts in order, and what a
+/// delete takes.
+MediaPoolItems mediaPoolItemsApart(
   Iterable<MediaPoolItem> items,
 ) => (
   paths: {
@@ -161,6 +165,30 @@ final class MediaPoolPicks {
 
   /// Nothing picked — where the pool stands stays.
   void clear() => _sweep.clear();
+
+  /// The pool on the screen, and what Delete does there.
+  ({Object surface, VoidCallback delete})? _seat;
+
+  /// The pool stands on the screen as [surface]. One moving between docks
+  /// has two for a frame: the new one mounts before the old one is gone.
+  void sit(Object surface, VoidCallback delete) =>
+      _seat = (surface: surface, delete: delete);
+
+  void leave(Object surface) {
+    if (identical(_seat?.surface, surface)) {
+      _seat = null;
+    }
+  }
+
+  /// Whether a key that acts on what is selected is the pool's: it picked
+  /// something, and it is on the screen — off it, the keys are the panel's
+  /// that is still there (유저 2026-09-25 「화면에 남은 쪽이 받는다」).
+  ///
+  /// What was picked and is in the pool no more still holds them: a second
+  /// Delete takes nothing, rather than a block of the timeline.
+  bool get holdsKeys => _seat != null && items.value.isNotEmpty;
+
+  void deletePicked() => _seat?.delete();
 
   void dispose() => items.dispose();
 }

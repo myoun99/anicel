@@ -36,8 +36,8 @@ void main() {
       usesOf: (_) => const [],
       onRenameAsset: (_, _) {},
       onRelinkAsset: (_, _, _) {},
-      onRemoveAsset: (_) {},
-      onPromoteAsset: (_) async => true,
+      onRemove: (_) {},
+      onPromoteAssets: (_) async => true,
       onExportAssets: (_) {},
     );
     final list = find.descendant(
