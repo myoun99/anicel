@@ -10046,13 +10046,12 @@ typedef _PluginRun = ({
 ///
 /// Or whether nobody does yet: run [ahead] of what they are for, they go to
 /// the device in parts no longer than a screen's picture, so that whatever is
-/// asked meanwhile stands behind no more than that — till [isWaitedFor].
+/// asked meanwhile stands behind no more than that.
 final class GpuGivenUp {
-  GpuGivenUp({bool ahead = false}) : _ahead = ahead;
+  GpuGivenUp({this.isAhead = false});
 
   /// Whether nobody waits for them yet.
-  bool get isAhead => _ahead;
-  bool _ahead;
+  final bool isAhead;
 
   /// Whether it is ([giveUp]).
   bool get isSo => _isSo;
@@ -10066,12 +10065,6 @@ final class GpuGivenUp {
     _words.forEach(_says);
   }
 
-  /// Somebody waits for them from here on.
-  void isWaitedFor() {
-    _ahead = false;
-    _words.forEach(_says);
-  }
-
   void _tells(Pointer<Uint32> word) {
     _says(word);
     _words.add(word);
@@ -10079,7 +10072,7 @@ final class GpuGivenUp {
 
   /// Writes [word] as the engine reads it (rust/src/kernels/plugin/pace.rs,
   /// `GivenUp`).
-  void _says(Pointer<Uint32> word) => word.value = switch ((_isSo, _ahead)) {
+  void _says(Pointer<Uint32> word) => word.value = switch ((_isSo, isAhead)) {
     (true, _) => 1,
     (false, true) => 2,
     (false, false) => 0,

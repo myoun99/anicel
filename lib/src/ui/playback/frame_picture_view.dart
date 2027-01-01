@@ -1932,8 +1932,8 @@ class _FramePictureViewState extends State<FramePictureView>
   StepsApart? _ranApart;
 
   /// The writes through them, one at a time ([_writeThrough]) — and before
-  /// the first, its steps run ahead of it ([_ready]): a write that comes
-  /// meanwhile waits for those, which are what it needs.
+  /// the first, its steps run ahead of it ([_ready]), which a write has given
+  /// up.
   late final _writesThrough = OnePassAtATime(
     due: () => mounted && _live != null && (_mayWrite || _ready.isDue),
     pass: () => _mayWrite ? _writeWhatIsOwed() : _runItsStepsAhead(),

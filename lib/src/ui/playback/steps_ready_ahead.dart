@@ -47,12 +47,19 @@ final class _StepsReadyAhead {
     });
   }
 
-  /// A write runs them itself from here: none is run ahead of it, and it
-  /// waits for the run on its way.
+  /// A write is asked for, and runs them itself: none is run ahead of it from
+  /// here, and the run on its way is given up — what steps of it are through
+  /// stay for the write.
+  ///
+  /// ⛔NOT WAITED FOR, HOWEVER NEAR ITS END: the write runs what it needs
+  /// behind it. 🔬검증/맥 2027-01-02, waited for, on a MacBook Neo, a tamaboke
+  /// of 60 drawn on 0.15 and 0.4 s behind the step was seen 540 and 488 ms
+  /// after the pen — 422 and 382 with nothing run ahead —, and one of 436,
+  /// every write of which runs it whole, past 2.7 s for 0.9.
   void writes() {
     _resting?.cancel();
     _due = false;
-    _running?.isWaitedFor();
+    _running?.giveUp();
   }
 
   /// Runs what is [isDue] by [run] — and ends as the frame is left, whatever
@@ -64,16 +71,16 @@ final class _StepsReadyAhead {
     Future<void> Function(GpuGivenUp givenUp, void Function(Object) keeps) run,
   ) async {
     _due = false;
-    final running = _running = GpuGivenUp(ahead: true);
+    final running = _running = GpuGivenUp(isAhead: true);
     final left = _left = Completer<void>();
     try {
       await Future.any([
         left.future,
         run(running, (source) {
-          if (running.isSo) {
-            FxPluginStages.letGoOf(source);
-          } else {
+          if (identical(_running, running)) {
             _keptOn.add(source);
+          } else {
+            FxPluginStages.letGoOf(source);
           }
         }),
       ]);
@@ -88,12 +95,11 @@ final class _StepsReadyAhead {
 
   /// The frame is left, or its view gone.
   void leave() {
-    _running?.giveUp();
+    writes();
     _running = null;
     if (_left case final left? when !left.isCompleted) {
       left.complete();
     }
-    writes();
     _keptOn
       ..forEach(FxPluginStages.letGoOf)
       ..clear();
