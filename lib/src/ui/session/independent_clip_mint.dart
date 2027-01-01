@@ -17,6 +17,7 @@ import '../../services/command.dart' show WorkAhead;
 import '../../services/editing/cut_duplicate_helpers.dart'
     show duplicateFrameContent;
 import '../../services/editing/run_id_mint.dart' show mintConteInkId;
+import '../../services/project_lookup.dart' show celBankLanesOfRow;
 import 'session_roles.dart';
 
 /// A run of cells re-cut as CELS OF ITS OWN: every distinct source cel the
@@ -151,14 +152,17 @@ enum ClipLanding {
 Map<FrameId, FrameId> drawingsHeldUnderTheNamesOf(
   Layer layer,
   ({TimelineClipRow clip, List<Frame> cels}) row,
-) {
+) => celsHeldUnderTheirNames(layer.frames, celsShownIn(row));
+
+/// The cels of [row] its clip shows.
+List<Frame> celsShownIn(({TimelineClipRow clip, List<Frame> cels}) row) {
   final shown = {
     for (final exposure in row.clip.exposures.values) ?exposure.frameId,
   };
-  return celsHeldUnderTheirNames(layer.frames, [
+  return [
     for (final cel in row.cels)
       if (shown.contains(cel.id)) cel,
-  ]);
+  ];
 }
 
 /// Whether [row] wears the names [cels] carry: a direction row the names
@@ -185,6 +189,49 @@ Map<FrameId, FrameId> celsHeldUnderTheirNames(
     for (final frame in bank) ?frame.name: frame.id,
   };
   return {for (final cel in cels) cel.id: ?holders[cel.name]};
+}
+
+/// What one step brings to each row's bank, told row by row as it goes: a
+/// row's names are its bank's, which the rows linked with it share, so a cel
+/// come to one of them stands under its name for the next.
+///
+/// ↩️Each row was asked for what it held before the step alone: two drawings
+/// of one name moved onto two linked rows, or pasted there, were both taken
+/// in, and the bank had two of the name (서피스 01-02).
+class BanksAsTheyFill {
+  BanksAsTheyFill(this._project);
+
+  final ProjectAccess _project;
+  final Map<LayerId, List<Frame>> _came = {};
+
+  /// [cels] came to [row] — but those [joining] one already there.
+  void came(
+    LayerId row,
+    Iterable<Frame> cels, {
+    Map<FrameId, FrameId> joining = const {},
+  }) => (_came[row] ??= []).addAll([
+    for (final cel in cels)
+      if (!joining.containsKey(cel.id)) cel,
+  ]);
+
+  /// What came to [row]'s bank on the rows linked with it — a step asks a
+  /// row once, before its own come.
+  List<Frame> cameTo(LayerId row) => _came.isEmpty
+      ? const []
+      : [
+          for (final linked in celBankLanesOfRow(
+            _project.repository.requireProject(),
+            row,
+            standing: _project.activeCutId,
+          ).rows)
+            ...?_came[linked],
+        ];
+
+  /// [row] as the next cel to come finds it.
+  Layer filled(Layer row) => switch (cameTo(row.id)) {
+    [] => row,
+    final came => row.copyWith(frames: [...row.frames, ...came]),
+  };
 }
 
 /// WHAT A CLIP BECOMES WHEN IT LANDS ON [layer] — the linked branch and

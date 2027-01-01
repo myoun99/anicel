@@ -1731,8 +1731,19 @@ class FrameClipboard implements BringsMedia {
         ),
       );
     }
-    return landings;
+    return independent ? landings : _theSameDrawingsFirst(landings);
   }
+
+  /// [landings] of a link, the same drawings come back first: a row linked
+  /// with theirs finds them under their names, and makes none of its own.
+  static List<_PasteLanding> _theSameDrawingsFirst(
+    List<_PasteLanding> landings,
+  ) => [
+    for (final first in const [true, false])
+      for (final landing in landings)
+        if ((_linkLandingOf(landing) == ClipLanding.sameDrawings) == first)
+          landing,
+  ];
 
   /// What [band] lifts off [target]: its frames on the row's own axis, or
   /// — on a conte line's one piece — that piece (I-73-cross-cut-sweep).
@@ -1890,8 +1901,10 @@ class FrameClipboard implements BringsMedia {
     _CopiedFrameReference copied,
   ) {
     final landings = _landingsOn(place, copied, independent: false);
+    final banks = BanksAsTheyFill(_project);
     final held = {
-      for (final landing in landings) landing.target.id: _heldOn(landing),
+      for (final landing in landings)
+        landing.target.id: _heldOn(landing, banks),
     };
     final keyNames = <LayerId, Set<String>>{};
     for (final (:row, :keys, :at) in _keysLaidBy(place, copied, landings)) {
@@ -1914,16 +1927,25 @@ class FrameClipboard implements BringsMedia {
   /// The drawings of [landing]'s row a 링크 붙여넣기 would show under the
   /// names it pastes ([_joinsOf]) — none on a SYNCED row, which no link lands
   /// on ([rowHoldsLinks]).
-  List<FrameId> _heldOn(_PasteLanding landing) =>
-      _ownsItsBlocks(landing.target.id) &&
-          _linkLandingOf(landing) == ClipLanding.sameNames
-      ? {
-          ...drawingsHeldUnderTheNamesOf(landing.target, (
-            clip: landing.clip,
-            cels: landing.cels,
-          )).values,
-        }.toList()
-      : const [];
+  ///
+  /// The row is asked as [banks] fills, and fills it. The very drawing pasted
+  /// there, held on a row linked with its own or come in this press, is not
+  /// told of: nothing is left out for it, as on its own row.
+  List<FrameId> _heldOn(_PasteLanding landing, BanksAsTheyFill banks) {
+    final how = _linkLandingOf(landing);
+    if (!_ownsItsBlocks(landing.target.id) || how == ClipLanding.ownDrawings) {
+      return const [];
+    }
+    final row = (clip: landing.clip, cels: landing.cels);
+    final held = how == ClipLanding.sameNames
+        ? drawingsHeldUnderTheNamesOf(banks.filled(landing.target), row)
+        : const <FrameId, FrameId>{};
+    banks.came(landing.target.id, celsShownIn(row), joining: held);
+    return {
+      for (final MapEntry(key: cel, value: holder) in held.entries)
+        if (holder != cel) holder,
+    }.toList();
+  }
 
   /// Every row's keys a paste of [copied] on [place] lays: each landing's
   /// beside its cells ([landings]), and what the copy held on lanes alone
@@ -2164,6 +2186,7 @@ class FrameClipboard implements BringsMedia {
         ])) {
       return;
     }
+    final banks = BanksAsTheyFill(_project);
     for (final landing in landings) {
       final target = landing.target;
       // Its cells are its base's, or its one block is all it holds: it
@@ -2178,7 +2201,7 @@ class FrameClipboard implements BringsMedia {
           ? ClipLanding.ownDrawings
           : _linkLandingOf(landing);
       final placed = placedClipFor(
-        layer: target,
+        layer: banks.filled(target),
         row: (
           clip: _respelled(landing.clip, arrival.respell),
           cels: _celsLandingAs(how, landing.cels),
@@ -2187,6 +2210,7 @@ class FrameClipboard implements BringsMedia {
         landing: how,
         ids: _frameIds,
       );
+      banks.came(target.id, placed.born);
       if (placed.minted.isNotEmpty) {
         mintedByLayer.add((target.id, placed.minted, landing.pictures));
       }

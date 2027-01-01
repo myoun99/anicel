@@ -1,10 +1,15 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_coverage.dart';
+import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
+import 'package:anicel/src/ui/dialogs/frame_name_conflict_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/paste_linked_asking_first.dart';
+import 'package:anicel/src/ui/text/place_lines.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart';
@@ -221,10 +226,10 @@ void main() {
     });
   }
 
-  /// Two drawings of one name, each on a row of its own, in the hand over the
-  /// two linked rows.
+  /// Two drawings of one name, each on a row of its own, beside the two
+  /// linked rows: swept, both of them.
   ({EditorSessionManager s, List<LayerId> rows, FrameId one, FrameId other})
-  twoOfOneNameOverTheLinkedRows() {
+  twoOfOneName() {
     final (:s, rows: four) = fourRows();
     final top = drawingRow(s, const []);
     final shown = [for (final row in s.layers) row.id];
@@ -243,8 +248,25 @@ void main() {
     final (one, other) = (celOf(rows[3]), celOf(rows[4]));
     s.clearFrameRangeSelection();
     sweep(s, rows[3], from: at, to: at, over: rows[4]);
-    drag(s, rows[3], onto: rows[1], frames: 0);
     return (s: s, rows: rows, one: one, other: other);
+  }
+
+  /// [twoOfOneName], in the hand over the two linked rows.
+  ({EditorSessionManager s, List<LayerId> rows, FrameId one, FrameId other})
+  twoOfOneNameOverTheLinkedRows() {
+    final two = twoOfOneName();
+    drag(two.s, two.rows[3], onto: two.rows[1], frames: 0);
+    return two;
+  }
+
+  /// That the two linked rows of [rows] show one drawing at [at], the only
+  /// one of its name in their bank.
+  void expectOneOfTheName(EditorSessionManager s, List<LayerId> rows) {
+    final bank = s.requireActiveCut.layers.byId(rows[1])!.frames;
+    expect(bank.where((cel) => cel.name == '1'), hasLength(1));
+    final after = blocks(s, rows);
+    expect(after[(1, at)], after[(2, at)], reason: 'one drawing on both');
+    expectOneBank(s, rows);
   }
 
   test('🚨two drawings of one name come to the two at once: the second is '
@@ -263,15 +285,170 @@ void main() {
     );
 
     s.rangeMove.endFrameRangeMoveDrag(joinTakenNames: true);
-    final bank = s.requireActiveCut.layers.byId(rows[1])!.frames;
-    expect(bank.where((cel) => cel.name == '1'), hasLength(1));
-    final after = blocks(s, rows);
-    expect(after[(1, at)], after[(2, at)], reason: 'one drawing on both');
-    expectOneBank(s, rows);
+    expectOneOfTheName(s, rows);
     expect(s.historyManager.undoCount, steps + 1);
     s.historyManager.undo();
     expect(s.requireActiveCut.layers, layers);
   });
+
+  test('🚨two drawings of one name pasted on the two at once: the second is '
+      'asked of, and linked it is the first', () {
+    final (:s, :rows, :one, :other) = twoOfOneName();
+    final reds = {redOfCel(s, rows[3], one), redOfCel(s, rows[4], other)};
+    expect(reds, hasLength(2), reason: '⛔premise');
+    TimelineToolbarPanelContext(s).copyFrame();
+    s.clearFrameRangeSelection();
+    sweep(s, rows[1], from: at, to: at, over: rows[2]);
+    final steps = s.historyManager.undoCount;
+    final layers = s.requireActiveCut.layers;
+
+    final joins = s.clipboard.pasteLinkedFrameAtCurrentFrame();
+    expect(s.requireActiveCut.layers, layers, reason: 'nothing is written');
+    expect(joins, hasLength(1));
+
+    s.clipboard.pasteLinkedFrameAtCurrentFrame(joinTakenNames: true);
+    expectOneOfTheName(s, rows);
+    expect(s.historyManager.undoCount, steps + 1);
+    s.historyManager.undo();
+    expect(s.requireActiveCut.layers, layers);
+  });
+
+  for (final pasted in [true, false]) {
+    test('🚨two of a name their bank holds, ${pasted ? 'pasted' : 'moved'} '
+        'onto the two at once, each join the one held', () {
+      final (:s, :rows, one: _, other: _) = twoOfOneName();
+      if (pasted) {
+        TimelineToolbarPanelContext(s).copyFrame();
+      }
+      drawn(s, rows[2], 10, name: '1');
+      final kept = blocks(s, rows)[(2, 10)];
+      final held = s.requireActiveCut.layers
+          .byId(rows[2])!
+          .timeline[10]!
+          .frameId!;
+      s.clearFrameRangeSelection();
+      if (pasted) {
+        sweep(s, rows[1], from: at, to: at, over: rows[2]);
+        expect(
+          [
+            for (final join in s.clipboard.pasteLinkedFrameAtCurrentFrame()!)
+              join.held,
+          ],
+          [
+            [held],
+            [held],
+          ],
+        );
+        s.clipboard.pasteLinkedFrameAtCurrentFrame(joinTakenNames: true);
+      } else {
+        sweep(s, rows[3], from: at, to: at, over: rows[4]);
+        drag(s, rows[3], onto: rows[1], frames: 0);
+        expect(
+          [
+            for (final join in s.rangeMove.endFrameRangeMoveDrag()!)
+              join.held.values.single,
+          ],
+          [held, held],
+        );
+        s.rangeMove.endFrameRangeMoveDrag(joinTakenNames: true);
+      }
+
+      expect(blocks(s, rows)[(1, at)], kept);
+      expect(blocks(s, rows)[(2, 10)], kept);
+      expectOneOfTheName(s, rows);
+    });
+  }
+
+  testWidgets('🚨and the window asks by the row it comes to: the drawing it '
+      'would be is on no row yet', (tester) async {
+    final (:s, :rows, one: _, other: _) = twoOfOneName();
+    TimelineToolbarPanelContext(s).copyFrame();
+    s.clearFrameRangeSelection();
+    sweep(s, rows[1], from: at, to: at, over: rows[2]);
+    final asked = s.clipboard.pasteLinkedFrameAtCurrentFrame()!.single.layerId;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => pasteLinkedAskingFirst(
+              context,
+              s,
+              place: () => s.clipboard.timelinePlace,
+              window: AppWaitWindow.working('paste'),
+            ),
+            child: const Text('paste'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('paste'));
+    await tester.pumpAndSettle();
+
+    final window = tester.widget<FrameNameConflictDialog>(
+      find.byType(FrameNameConflictDialog),
+    );
+    expect(window.subject, LinkSubject.pastedFrames);
+    expect(window.targets, rowPlaceLines(s.repository.requireProject(), asked));
+    expect(window.targets, hasLength(1));
+  });
+
+  test('🚨one drawing pasted on the two at once is one drawing there, and '
+      'nothing is asked: none is left out', () {
+    final (:s, :rows, one: _, other: _) = twoOfOneName();
+    s.clearFrameRangeSelection();
+    sweep(s, rows[3], from: at, to: at);
+    TimelineToolbarPanelContext(s).copyFrame();
+    s.clearFrameRangeSelection();
+    sweep(s, rows[1], from: at, to: at, over: rows[2]);
+
+    expect(s.clipboard.pasteLinkedFrameAtCurrentFrame(), isNull);
+    expect(blocks(s, rows)[(1, at)], blocks(s, rows)[(3, at)]);
+    expectOneOfTheName(s, rows);
+  });
+
+  test('a drawing pasted linked on the row linked with its own is that '
+      'drawing, and nothing is asked, as on its own row', () {
+    final (:s, :rows) = fourRows();
+    drawn(s, rows[1], at, name: '1');
+    final cel = s.requireActiveCut.layers.byId(rows[1])!.timeline[at]!.frameId;
+    s.clearFrameRangeSelection();
+    sweep(s, rows[1], from: at, to: at);
+    TimelineToolbarPanelContext(s).copyFrame();
+    for (final (row, start) in [(rows[2], at), (rows[1], at + 2)]) {
+      s.clearFrameRangeSelection();
+      sweep(s, row, from: start, to: start);
+      expect(s.clipboard.pasteLinkedFrameAtCurrentFrame(), isNull);
+      expect(
+        s.requireActiveCut.layers.byId(row)!.timeline[start]!.frameId,
+        cel,
+      );
+    }
+    expectOneOfTheName(s, rows);
+  });
+
+  for (final first in [true, false]) {
+    test('🚨a drawing cut off the ${first ? 'upper' : 'lower'} of the two and '
+        'pasted on both comes back as it was, on both', () {
+      final (:s, :rows) = fourRows();
+      final row = first ? rows[2] : rows[1];
+      drawn(s, row, at, name: '1');
+      final cel = s.requireActiveCut.layers.byId(row)!.timeline[at]!.frameId!;
+      final red = blocks(s, rows)[(first ? 2 : 1, at)];
+      s.clearFrameRangeSelection();
+      sweep(s, row, from: at, to: at);
+      TimelineToolbarPanelContext(s).cutRun();
+      s.clearFrameRangeSelection();
+      sweep(s, rows[1], from: at, to: at, over: rows[2]);
+
+      expect(s.clipboard.pasteLinkedFrameAtCurrentFrame(), isNull);
+      expect(blocks(s, rows)[(1, at)], red);
+      expectOneOfTheName(s, rows);
+      for (final id in [rows[1], rows[2]]) {
+        final shown = s.requireActiveCut.layers.byId(id)!.timeline[at];
+        expect(shown!.frameId, cel);
+      }
+    });
+  }
 
   final lettingGo = <String, void Function(EditorSessionManager, LayerId)>{
     'deleted': (s, _) => s.cells.deleteCellAtCurrentFrame(),

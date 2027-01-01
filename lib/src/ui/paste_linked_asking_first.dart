@@ -6,7 +6,8 @@ import 'dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/frame_name_conflict_dialog.dart';
 import 'editor_session_manager.dart';
-import 'session/frame_clipboard.dart' show ClipboardPlace, LinkedPasteJoins;
+import 'session/frame_clipboard.dart'
+    show ClipboardPlace, LinkedPasteJoin, LinkedPasteJoins;
 import 'text/place_lines.dart' show drawingPlaceLines, rowPlaceLines;
 
 /// 링크 붙여넣기, asking first where it would link by NAME.
@@ -61,16 +62,7 @@ Future<void> pasteLinkedAskingFirst(
           ? LinkSubject.pastedFrames
           : LinkSubject.keys,
       lines: (joins) => [
-        for (final row in joins) ...[
-          ...drawingPlaceLines(
-            session.repository.requireProject(),
-            row.layerId,
-            row.held,
-            framePlace: session.framePlaceLabel,
-          ),
-          if (row.keyNames.isNotEmpty)
-            ...rowPlaceLines(session.repository.requireProject(), row.layerId),
-        ],
+        for (final row in joins) ..._placesJoinedOn(session, row),
       ],
       join: (_) {
         if (context.mounted) {
@@ -93,6 +85,26 @@ Future<void> pasteLinkedAskingFirst(
       decline: null,
     ),
   );
+}
+
+/// Where what [row] joins stands. A key has no place of its own, and a
+/// drawing that this same paste brings none yet: their row is named.
+List<String> _placesJoinedOn(
+  EditorSessionManager session,
+  LinkedPasteJoin row,
+) {
+  final project = session.repository.requireProject();
+  final places = drawingPlaceLines(
+    project,
+    row.layerId,
+    row.held,
+    framePlace: session.framePlaceLabel,
+  );
+  return [
+    ...places,
+    if (row.keyNames.isNotEmpty || places.length < row.held.length)
+      ...rowPlaceLines(project, row.layerId),
+  ];
 }
 
 /// The KEYS' 링크 붙여넣기 (F-388), asking first as the frames' does: the
