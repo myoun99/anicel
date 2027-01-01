@@ -143,6 +143,18 @@ fn the_way_that_costs_the_least_is_gone() {
     assert_eq!(goes(150.0, 1, false, 1 << 20), By::Rows);
 }
 
+/// What either way costs, all of it: an iris turned for each colour it is
+/// cut of, and the sums a gather reads, made first.
+#[test]
+fn what_a_way_costs_is_all_it_does() {
+    let put = [0, 0, 600, 400];
+    let one = Turning::of(put, 24, 1).expect("a block as large");
+    let three = Turning { colours: 3, ..one.clone() };
+    assert!(three.charges() > one.charges());
+    let rows_alone = 600 * 400 * 700;
+    assert!(one.gathered(700) > rows_alone);
+}
+
 /// A device slower than a chunk's budget a block is handed its lines a part
 /// at a time, and puts the same.
 #[test]
