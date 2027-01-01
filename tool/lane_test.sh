@@ -1447,6 +1447,14 @@ has "a lane stacked on the one before it lands with it" "$O" "merged s1 s2"
 has "and says so" "$O" "[exit 0]"
 check "each commit once, in its order" \
   "$(git -C "$E/home" log --format=%s -4 master | tr '\n' ' ')" "s2 s1 two s1 one the trunk moves under s1 "
+# One the lane below was mended under, after the upper was laid on it: its
+# end is another commit, and the upper holds the old one.
+stack q1 q2
+sed -i 's/^BB$/BBB/' "$HW/lane-q1/q1.txt"; git -C "$HW/lane-q1" commit -qa --amend --no-edit
+O=$(out "$E/home" land q1 q2)
+has "a lane on an earlier one's old end lands with the mended" "$O" "merged q1 q2"
+check "each commit once, and the mended one" \
+  "$(git -C "$E/home" log --format=%s -4 master | tr '\n' ' ')$(sed -n 2p "$E/home/q1.txt")" "q2 q1 two q1 one the trunk moves under q1 BBB"
 stack t1 t2
 quiet "$E/home" land t1
 check "the lower lane landed first, as a copy" \

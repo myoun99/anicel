@@ -2000,7 +2000,7 @@ measure_the_next() {
       git -C "$p" cherry-pick --abort >/dev/null 2>&1
       git -C "$p" checkout -q --force --detach "${landing[0]}" || die "could not stand on ${landing[0]}"
       for name in "${batch[@]}"; do
-        git -C "$p" cherry-pick "$(own_base "work/$name")..work/$name" >/dev/null 2>&1 && continue
+        git -C "$p" cherry-pick "$(own_base "work/$name" "$(git -C "$p" rev-parse HEAD)")..work/$name" >/dev/null 2>&1 && continue
         git -C "$p" cherry-pick --abort >/dev/null 2>&1
         echo "lane: ⚠️work/$name does not lie on what goes before it — its owner rebases it"
       done
@@ -2369,7 +2369,10 @@ trunk_resolved() {
 #     ended first: the commit that bundle laid it on (below_ref);
 #   · on a lane that has landed since — its commits are on the trunk as
 #     copies, each with its author, author's time and subject: the run of
-#     the lane's first commits that are.
+#     the lane's first commits that are. ↩️2026-12-30, ten lanes together:
+#     an earlier lane of the bundle that was mended after this one was laid
+#     on it holds them so too, and was asked for its end alone — this one
+#     carried the old ones, met the mended, and was left out.
 # 🐞관제 2026-11-18 03:35 (queued-lanes-land-under-one-gate): the name tag
 # fold and the pan keys were sent stacked. Measured from the fork alone, the
 # pan keys laid the fold's commits as sent again on their copies, and a
@@ -2384,7 +2387,7 @@ own_base() {
       below="$c"
     fi
   done
-  landed="$(git -C "$ROOT" log --format='%at %ae %s' "$below..$TRUNK")"
+  landed="$(git -C "$ROOT" log --format='%at %ae %s' "$TRUNK" "$@" "^$below")"
   while read -r c; do
     grep -qxF -- "$(git -C "$ROOT" log -1 --format='%at %ae %s' "$c")" \
       <<<"$landed" || break
