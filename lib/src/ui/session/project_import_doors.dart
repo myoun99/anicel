@@ -66,7 +66,7 @@ import '../../services/import/psd_expand_import.dart';
 import '../../services/import/image_frames.dart';
 import '../../services/import/raster_cel_import.dart';
 import '../../services/reference_move_carried.dart'
-    show ReferenceMoveCarried, ReferenceUse;
+    show ReferenceMoveCarried, ReferenceUse, ReferenceUseLetGo;
 import '../../services/media/media_asset_uses.dart' show RowMediaUse;
 import '../../services/project_lookup.dart'
     show cutPositionOf, layerAnywhereOrNull;
@@ -1492,15 +1492,7 @@ class ProjectImportDoors {
       cutId: cutId,
       layerId: layerId,
     );
-    // A movie reference is ONE block by construction — every reshaping verb
-    // stands its row down until this verb has run.
-    if (way == null ||
-        !way.framed ||
-        way.uses.any(
-          (use) =>
-              isMovieReference(use.use.layer) &&
-              drawingBlocks(use.use.layer.timeline).length != 1,
-        )) {
+    if (way == null || !way.framed || way.uses.any(_showsAMovieTwice)) {
       return false;
     }
     final opened = <String, _OpenFile>{};
@@ -1547,6 +1539,15 @@ class ProjectImportDoors {
       }
     }
   }
+
+  /// Whether [use] shows its movie in more than one block. A movie reference
+  /// is ONE by construction — every reshaping verb stands its row down until
+  /// it is rasterized — or none yet, in a cut made 겸용 of its. ↩️One block
+  /// was asked of every use: with such a cut there the row let go of its
+  /// file in neither (2027-01-01).
+  static bool _showsAMovieTwice(ReferenceUseLetGo use) =>
+      isMovieReference(use.use.layer) &&
+      drawingBlocks(use.use.layer.timeline).length > 1;
 
   /// [layer]'s file open for its rasterize ([_OpenFile]): a movie's
   /// reader, a still's pictures ([_openPictures]) — or null when it does
