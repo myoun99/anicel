@@ -248,6 +248,53 @@ String? refToNothingRefusal(
       '적으세요. 한 번 적힌 줄은 덧붙여서 못 지웁니다.';
 }
 
+/// What is wrong with the column this line names, or null: an `at` that
+/// stands a card nowhere, or a new card that names none — [placed] are the
+/// cards another line of the batch names one for.
+///
+/// 🚨THE GATE SAYS THIS TOO LATE, as of `ref` above: an `at` the board does
+/// not know moves nothing, in silence, and `board_check` tells every session
+/// of it at the end of its turn, where the line cannot be taken back
+/// (2026-12-21 「진행」 for 「진행 중」; 01-01 「다음」 and 「대기」).
+String? columnRefusal(
+  Map<String, dynamic> json,
+  int lineNo,
+  Map<String, BoardCard> cards, {
+  Set<String> placed = const {},
+}) {
+  final kind = '${json['kind'] ?? ''}';
+  if (kind == 'meta' || kind == 'law') return null;
+  final at = '${json['at'] ?? ''}'.trim();
+  final columns = {
+    for (final word in kStatusWord.values) word,
+    '순서 대기', '나중에', '질문',
+  }.join(' · ');
+  if (at.isEmpty) {
+    final id = '${json['id']}';
+    if (kind != 'item' || cards.containsKey(id) || placed.contains(id)) {
+      return null;
+    }
+    return '$lineNo번째 줄: 새 카드 「$id」 에 칸(`at`)이 없습니다 — '
+        '안 적으면 착수할 일인 척 앉습니다. 칸: $columns';
+  }
+  if (kSection.containsKey(at) || kSubStage.contains(at) || at == kReadMark) {
+    return null;
+  }
+  return '$lineNo번째 줄: 「$at」 라는 칸은 없습니다 — 카드가 아무 데로도 안 '
+      '갑니다. 칸: $columns';
+}
+
+/// A clock time with its minutes left out (「13:1x」) — as a warning, or
+/// null: it is a time nobody read, and the line gets the real one anyway.
+String? guessedTimeWarning(Map<String, dynamic> json) {
+  final guessed = RegExp(
+    r'\b\d{1,2}:\d?[xX]\b',
+  ).firstMatch('${json['note'] ?? ''}');
+  if (guessed == null) return null;
+  return '⚠️「${guessed[0]}」 는 어림한 시각입니다 — 줄에는 도구가 시각을 '
+      '찍습니다. 시각이 뜻이 있으면 `date` 로 읽은 것을 적으세요.';
+}
+
 /// Every letter of [cards], by the card and the stamp a mark names it with.
 Map<String, Map<String, BoardLog>> lettersByStamp(List<BoardCard> cards) {
   final found = <String, Map<String, BoardLog>>{};
@@ -426,6 +473,16 @@ String? _claimedBy(String raw) {
   try {
     final json = jsonDecode(raw.trim());
     return json is Map && json['pr'] != null ? '${json['id']}' : null;
+  } on Object {
+    return null;
+  }
+}
+
+/// The card a raw line names a column for, or null.
+String? _placedBy(String raw) {
+  try {
+    final json = jsonDecode(raw.trim());
+    return json is Map && json['at'] != null ? '${json['id']}' : null;
   } on Object {
     return null;
   }
@@ -669,6 +726,8 @@ Map<String, String> lawCares(List<BoardCard> cards) => {
   final cares = {...lawCare};
   // ⚠️A PR claimed anywhere in the batch counts — the gate reads the card
   // after all of it is written, whichever line came first.
+  final placed = {for (final raw in lines) ?_placedBy(raw)};
+  final toSomeone = <String>{};
   final claimedAfter = {
     ...claimed,
     for (final raw in lines) ?_claimedBy(raw),
@@ -698,6 +757,7 @@ Map<String, String> lawCares(List<BoardCard> cards) => {
         endedCardRefusal(json, lineNo, ended) ??
         standingQuestionRefusal(json, lineNo, standing, cards.keys) ??
         recordCardRefusal(json, lineNo, inRecords) ??
+        columnRefusal(json, lineNo, cards, placed: placed) ??
         readMarkRefusal(json, lineNo, letters) ??
         refToNothingRefusal(json, lineNo, cards) ??
         quotedPrRefusal(json, lineNo, claimedAfter) ??
@@ -709,6 +769,12 @@ Map<String, String> lawCares(List<BoardCard> cards) => {
       warnings.add('$lineNo번째 줄: $warning');
     }
     if (unknownReaderWarning(json, holders) case final warning?) {
+      warnings.add('$lineNo번째 줄: $warning');
+    }
+    if ('${json['to'] ?? ''}'.trim() case final to when to.isNotEmpty) {
+      toSomeone.add(to);
+    }
+    if (guessedTimeWarning(json) case final warning?) {
       warnings.add('$lineNo번째 줄: $warning');
     }
     if (uncountedAnswersWarning(json, cards, told) case final warning?) {
@@ -725,6 +791,14 @@ Map<String, String> lawCares(List<BoardCard> cards) => {
       bytes: null,
       warnings: const <String>[],
     );
+  }
+
+  if (toSomeone.isNotEmpty) {
+    // 2026-12-31: a session waited 47 minutes for an answer that stood on
+    // its card, and the one that had written it took it for read.
+    warnings.add('📨「${toSomeone.join('」 · 「')}」 이 쉬고 있으면 이 줄로는 '
+        '안 깹니다 — 그 세션의 다음 턴에 보입니다. 지금 읽어야 하면 '
+        'SendMessage 도 보내세요.');
   }
 
   // Each record a millisecond after the last, so the story keeps the order

@@ -89,6 +89,21 @@ dart_of() {
 dart_of || { echo "run.sh: no dart on this machine" >&2; exit 2; }
 jit() { exec "$DART" "$ENTRY" "$@"; }
 [ -f "$ENTRY" ] || jit "$@"
+# A tool's help is what stands at the top of it: most of them take a word
+# they do not know for a name, and began their work on `--help` (2026-12-27,
+# one waited in the machine's line over it).
+case "${1:-}" in
+  --help | -h)
+    while IFS= read -r LINE; do
+      LINE="${LINE%$'\r'}"
+      case "$LINE" in
+        '') [ -z "$SAID" ] || break ;;
+        //*) LINE="${LINE#//}"; LINE="${LINE#/}"; printf '%s\n' "${LINE# }"; SAID=1 ;;
+        *) [ -n "$SAID" ] && break ;;
+      esac
+    done < "$ENTRY"
+    exit 0 ;;
+esac
 
 # ⚠️Every step here is paid on every call, and a call made from an Idle
 # shell on a busy machine pays each process it starts many times over — so

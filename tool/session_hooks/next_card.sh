@@ -37,6 +37,23 @@ here=${BASH_SOURCE[0]%/*}
 [ "$here" != "${BASH_SOURCE[0]}" ] || here=.
 . "$here/hook_reads.sh"
 read_payload
+. "$here/hook_asks.sh"
+read_session "$MEM" || exit 0
+# When this hook last ran, and when it last spoke, one line each: what a
+# watch from outside can read to tell a hook that is set from one that is
+# not (관제 2027-01-01, 유저 「시간지나서 안하게 되지 않도록」).
+kept() {
+  local line ran='' said=''
+  printf -v now '%(%s)T' -1
+  if [ -f "$MEM/.next-card" ]; then
+    while IFS= read -r line; do
+      case "$line" in ran\ *) ran=$line ;; said\ *) said=$line ;; esac
+    done < "$MEM/.next-card"
+  fi
+  printf -v "$1" '%s' "$1 $now ${name:-$sid}${2:+ $2}"
+  printf '%s\n' "$ran" "$said" 2>/dev/null > "$MEM/.next-card" || true
+}
+kept ran
 [[ "$payload" =~ \"stop_hook_active\"[[:space:]]*:[[:space:]]*true ]] && exit 0
 # ⚠️The LAST of the name, and its quotes bare: what the session said stands in
 # the payload too, and there a quote is escaped.
@@ -50,8 +67,6 @@ tasks="${tasks%%\"last_assistant_message\"*}"
 [[ "$tasks" =~ (affected_tests|test_queue|named_mutants|master_check|cargo_turn|lane\.sh|flutter\ test) ]] || exit 0
 [[ "$tasks" =~ \"type\"[[:space:]]*:[[:space:]]*\"(subagent|workflow|teammate) ]] && exit 0
 
-. "$here/hook_asks.sh"
-read_session "$MEM" || exit 0
 [ -n "$name" ] || exit 0
 
 # The time it was last shown one, and the cards shown, a line each.
@@ -71,6 +86,8 @@ card="${text%%$'\n'*}"
 # Kept before it is said: one that cannot be kept would be shown every turn.
 { printf '%s\n' "$now"; printf '%s' "${ids//,/$'\n'}"; printf '%s\n' "$card"; } \
   2>/dev/null > "$SHOWN" || exit 0
+
+kept said "$card"
 
 . "$here/hook_says.sh"
 say_block "${text#*$'\n'}"

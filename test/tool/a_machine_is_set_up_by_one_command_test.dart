@@ -18,9 +18,9 @@ import '../../tool/session_hooks/install.dart';
 ///
 /// ⚠️The scripts themselves are bash and the suite spawns no process
 /// (tests_do_not_race_the_code_test): what they DO was run by hand from
-/// their new place that day — `guard_git_add_test.sh` 22/22, the conflicted-copy guard on names in
-/// three languages; `guard_bare_cd_test.sh` the day it came in (54/54,
-/// 2026-10-17). What is pinned here is what a machine is GIVEN, and that
+/// their new place that day, and each has its `_test.sh` beside it
+/// (`guard_commands_test.sh`, 235/235 on 2027-01-01). What is pinned here is
+/// what a machine is GIVEN, and that
 /// the scripts can be given it.
 void main() {
   const MachineSetup holder = (
@@ -65,7 +65,56 @@ void main() {
         ).readAsStringSync(),
   };
 
+  const oldNames = {
+    'autorun_arm.sh',
+    'autorun_gate.sh',
+    'guard_bare_cd.sh',
+    'guard_dart_run.sh',
+    'guard_git_add.sh',
+  };
+
   group('the hooks a machine is given', () {
+    // 관제 2027-01-01: a machine pulls before it is installed anew, and a
+    // session keeps the hooks it began with.
+    test('🚨a name that older settings call still guards: the three are the '
+        'table of laws, the two do nothing', () {
+      for (final name in oldNames) {
+        final code = [
+          for (final line in const LineSplitter().convert(scripts[name]!))
+            if (!line.startsWith('#')) line,
+        ];
+        expect(
+          code.single,
+          name.startsWith('guard')
+              ? r'. "${BASH_SOURCE[0]%/*}/guard_commands.sh"'
+              : 'exit 0',
+          reason: name,
+        );
+      }
+    });
+
+    test('🚨an install leaves what it was made from, and how it is done '
+        'again', () {
+      const source = 'tool/session_hooks/install.dart';
+      final record = installedRecord(away, source);
+      final split = record.indexOf('\n');
+      expect(
+        record.substring(0, split),
+        'dart "D:/work/anicel/tool/session_hooks/install.dart" '
+        '--board "D:/local/board" --memory "${away.memory}" '
+        '--home "http://MYOUN_HOME.local:4321"',
+      );
+      expect(
+        record.substring(split + 1),
+        File(source).readAsStringSync(),
+        reason: 'what the turn holds it against',
+      );
+      expect(
+        scripts['session_letters.sh'],
+        contains('whole "\$MEM/$kInstalledRecord"'),
+      );
+    });
+
     test('🚨every script the settings name IS in tool/session_hooks, and '
         'every hook there is named — a script nobody installs guards '
         'nothing', () {
@@ -84,13 +133,14 @@ void main() {
           'board_gate_test.sh',
           'board_up_test.sh',
           'guard_app_launch_test.sh',
-          'guard_bare_cd_test.sh',
-          'guard_dart_run_test.sh',
-          'guard_git_add_test.sh',
+          'guard_commands_test.sh',
           'guard_shared_target_test.sh',
           'hook_says_test.sh',
           'next_card_test.sh',
           'session_letters_test.sh',
+          'session_words_test.sh',
+          // The names older settings still call, a line each.
+          ...oldNames,
           // Read in by every hook that speaks, never run by itself
           // (a_hook_speaks_through_one_mouth_test).
           'hook_says.sh',
@@ -300,19 +350,47 @@ void main() {
       }
     });
 
-    // Board a-bare-cd-into-a-lane-is-refused (2026-10-14~16, twenty-one
-    // times): a `cd` that would move the session is refused before it runs.
-    test('🚨a Bash call with a cd in it goes past the bare-cd guard first', () {
-      final guards = {
-        for (final group in hooksFor(holder)['PreToolUse'] as List)
-          if ((group as Map)['matcher'] == 'Bash')
-            for (final hook in group['hooks'] as List)
-              '${(hook as Map)['if']}': '${hook['command']}',
-      };
+    // 유저 2027-01-01 (card rules-kept-by-tools-and-old-hooks-put-away): what
+    // had only been written down is held by a tool. Which calls it refuses
+    // is pinned by guard_commands_test.sh, run by hand. ↩️Three guards, each
+    // behind a filter of its own, and none in front of PowerShell.
+    test('🚨every Bash and PowerShell call, and the one tool it refuses whole, '
+        'goes past the table of laws first', () {
+      for (final setup in [holder, away]) {
+        final first = {
+          for (final group in hooksFor(setup)['PreToolUse'] as List)
+            '${(group as Map)['matcher']}': (group['hooks'] as List).first,
+        };
+        expect(first.keys, {'AskUserQuestion', 'Bash', 'PowerShell'});
+        for (final MapEntry(key: tool, value: hook) in first.entries) {
+          expect(
+            '${(hook as Map)['command']}',
+            endsWith('/tool/session_hooks/guard_commands.sh"'),
+            reason: tool,
+          );
+          expect(hook, isNot(contains('if')), reason: tool);
+        }
+      }
+    });
+
+    test('🚨a session is told after a summary alone how work is done here',
+        () {
+      final told = [
+        for (final group in hooksFor(holder)['SessionStart'] as List)
+          if ('${(group as Map)['hooks']}'.contains('after_compact.sh')) group,
+      ];
+      expect(told.single, containsPair('matcher', 'compact'));
+    });
+
+    test('🚨the tower\'s watch is watched on the machine it runs on alone',
+        () {
+      String stops(MachineSetup setup) =>
+          commandsOf(hooksFor(setup))['Stop']!.join('\n');
       expect(
-        guards['Bash(cd *)'],
-        endsWith('/tool/session_hooks/guard_bare_cd.sh"'),
+        stops(holder),
+        contains('/promises_watched.sh" "C:/local/board" "E:/Sync/memory"'),
       );
+      expect(stops(away), isNot(contains('promises_watched.sh')));
     });
 
     // 관제 2026-11-06 (native-memory-safety): two cargos in the trunk's
@@ -352,24 +430,6 @@ void main() {
       ];
       expect(guards, hasLength(1));
       expect(guards.single, isNot(contains('if')));
-    });
-
-    // 관제 2026-11-07 (connection-round-checklist 22:10): `dart run` builds
-    // the GPU engine's Rust once more for the Dart VM — 485 MB a checkout —
-    // where a tool's exe and its JIT build nothing. What the guard refuses
-    // is pinned by guard_dart_run_test.sh, run by hand.
-    test('🚨a Bash call with dart in it goes past the dart-run guard first',
-        () {
-      final guards = {
-        for (final group in hooksFor(holder)['PreToolUse'] as List)
-          if ((group as Map)['matcher'] == 'Bash')
-            for (final hook in group['hooks'] as List)
-              '${(hook as Map)['if']}': '${hook['command']}',
-      };
-      expect(
-        guards['Bash(*dart*)'],
-        endsWith('/tool/session_hooks/guard_dart_run.sh"'),
-      );
     });
 
     // 관제 2026-12-02 (card a-measured-app-on-the-main-pc-takes-the-users-
@@ -438,7 +498,7 @@ void main() {
     // machine that holds the board; the Surface's QA kit starts the app in
     // front on purpose. Its other guards stand as they do there.
     test('⛔no call goes past the app-launch guard, and PowerShell still past '
-        'the shared-target one', () {
+        'the two that are not about a screen', () {
       expect(
         every(away).where((command) => command.contains('guard_app_launch')),
         isEmpty,
@@ -450,6 +510,7 @@ void main() {
               '${(hook as Map)['command']}',
       ];
       expect(powerShell, [
+        'bash "D:/work/anicel/tool/session_hooks/guard_commands.sh"',
         'bash "D:/work/anicel/tool/session_hooks/guard_shared_target.sh"',
       ]);
     });

@@ -44,6 +44,28 @@ read_payload
 . "$here/hook_asks.sh"
 read_session "$MEM" || exit 0
 
+# 🚨HOOKS THAT ARE NOT THE REPOSITORY'S SAY SO (관제 2027-01-01, 유저
+# 「시간지나서 안하게 되지 않도록 하자」): what runs in front of a command is
+# what this machine's settings name, and those are written by install.dart,
+# by hand, after it changed — a step to remember. It leaves what it was
+# installed from (the record's first line is the command that did it); a
+# turn begins by holding that against the file, with no program, and says it
+# once a session. Here, as every machine's settings have called this script
+# since the first of them.
+stale=
+TOLD="$MEM/.session-names/.hooks-told.$sid"
+if [ "$WHEN" = start ] && [ ! -e "$TOLD" ]; then
+  . "$here/../exe_stamp.sh"
+  whole "$MEM/.hooks-installed" || true
+  installed=$WHOLE
+  whole "$here/install.dart" || true
+  if [ -n "$WHOLE" ] && [ "${installed#*$'\n'}" != "$WHOLE" ]; then
+    how="${installed%%$'\n'*}"
+    stale="🪝 이 기계의 훅이 낡았습니다 — 등록된 것이 리포의 install.dart 와 다릅니다(지킴이가 덜 돕니다). 설치는 유저나 관제의 손으로 한 번: ${how:-본진에서 tool/session_hooks/install.dart(쓰는 법은 그 파일 머리)}"
+    mkdir -p "$MEM/.session-names" 2>/dev/null && : > "$TOLD"
+  fi
+fi
+
 if [ -z "$name" ]; then
   # Said once a session, and only where a turn begins: an end is no place
   # to learn a new thing.
@@ -51,7 +73,9 @@ if [ -z "$name" ]; then
   [ -e "$MEM/.session-names/.asked.$sid" ] && exit 0
   mkdir -p "$MEM/.session-names" 2>/dev/null && : > "$MEM/.session-names/.asked.$sid"
   . "$here/hook_says.sh"
-  say_context UserPromptSubmit "📨 이 세션은 보드에 담당 이름을 등록하지 않았습니다 — 다른 세션이 이 세션 앞으로 남긴 전달을 받으려면 한 번 등록하세요:
+  say_context UserPromptSubmit "${stale:+$stale
+
+}📨 이 세션은 보드에 담당 이름을 등록하지 않았습니다 — 다른 세션이 이 세션 앞으로 남긴 전달을 받으려면 한 번 등록하세요:
   bash tool/run.sh board_me <담당 이름>   (예: 보드/인프라 · 공통 · 타임라인/콘티 · 캔버스 베이스 패널)
 등록하면 남기는 법도 그 명령이 알려 줍니다. 담당이 없는 세션이면 그대로 두면 됩니다. 이 안내는 다시 나오지 않습니다."
   exit 0
@@ -68,7 +92,10 @@ machine="${COMPUTERNAME:-${HOSTNAME:-}}"
 set -- "to=$name" "session=$sid" "machine=$machine"
 [ -z "$registered" ] || set -- "$@" "registered=$registered"
 text=$(ask_board "$MEM" POST "${BOARD%/}/letters/take" "$@" "when=$WHEN") \
-  || exit 0
+  || text=
+[ -z "$stale" ] || text="$stale${text:+
+
+$text}"
 [ -n "$text" ] || exit 0
 
 . "$here/hook_says.sh"

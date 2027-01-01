@@ -34,6 +34,25 @@ hook() {
 calls() { if [ -f "$STUB/argv" ]; then wc -l < "$STUB/argv" | tr -d ' '; else echo 0; fi; }
 fresh() { rm -f "$STUB/argv" "$STUB/stdin" "$STUB/exit" "$STUB/answer"; }
 
+# --- hooks older than the repository are said, once a session --------------
+fresh
+printf '보드/통합\n' > "$MEM/.session-names/old"
+installed() { { printf '%s\n' "$1"; cat "$HERE/install.dart"; [ -z "${2:-}" ] || printf '%s' "$2"; } > "$MEM/.hooks-installed"; }
+chk "끝에서는 낡은 훅을 말하지 않는다"                    "$(hook old stop)" ""
+out="$(hook old start)"
+chk "설치한 적이 적혀 있지 않으면 낡았다고 말한다"         "$(printf '%s' "$out" | grep -c '이 기계의 훅이 낡았습니다.*install.dart(쓰는 법은')" 1
+chk "그 말은 세션에 한 번이다"                           "$(hook old start)" ""
+rm "$MEM/.session-names/.hooks-told.old"
+installed 'dart "x/install.dart" --board "b"' '// older'
+printf '편지\n' > "$STUB/answer"
+out="$(hook old start)"
+chk "리포와 다르면 설치한 명령을 댄다"                     "$(printf '%s' "$out" | grep -c '한 번: dart \\"x/install.dart\\" --board \\"b\\"\\n\\n편지')" 1
+chk "편지와 한 줄로 나간다"                              "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" 1
+rm "$MEM/.session-names/.hooks-told.old"; rm "$STUB/answer"
+installed 'dart "x/install.dart" --board "b"'
+chk "리포와 같으면 조용하다"                             "$(hook old start)" ""
+chk "같을 때는 말했다는 표도 안 남긴다"                   "$([ -e "$MEM/.session-names/.hooks-told.old" ] && echo 있음)" ""
+
 # --- a session that registered no 담당 is told once, at a start, and left ---
 fresh
 out="$(hook nobody start)"

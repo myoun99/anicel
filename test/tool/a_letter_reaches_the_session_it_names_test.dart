@@ -275,9 +275,10 @@ void main() {
     ], now);
     expect(said.refusal, isNull);
     expect(said.lines, 3);
-    expect(said.warnings, hasLength(1));
+    expect(said.warnings, hasLength(2));
+    expect(said.warnings.last, contains('쉬고 있으면'), reason: 'each batch');
     expect(
-      said.warnings.single,
+      said.warnings.first,
       allOf(startsWith('1번째 줄'), contains('「타임라인」'), contains(theirs)),
     );
   });

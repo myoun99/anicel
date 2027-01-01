@@ -409,7 +409,7 @@ void main() {
         'and writes nothing — it is the same function', () async {
       final before = records.readAsBytesSync();
       final said = await sayToServer(BoardServer(base, secret: secret), [
-        jsonEncode({'kind': 'item', 'id': 'T-3', 'note': 'fine'}),
+        jsonEncode({'kind': 'item', 'id': 'T-3', 'at': '할 일', 'note': 'fine'}),
         jsonEncode({'kind': 'item', 'id': 'T-3', 'ts': '2030-01-01T00:00:00'}),
       ]);
 
@@ -430,7 +430,7 @@ void main() {
         sayToRecords(
           File('${dir.path}/nowhere.jsonl')..writeAsStringSync(''),
           [
-            jsonEncode({'kind': 'item', 'id': 'T-3', 'note': 'fine'}),
+            jsonEncode({'kind': 'item', 'id': 'T-3', 'at': '할 일', 'note': 'fine'}),
             jsonEncode({
               'kind': 'item',
               'id': 'T-3',
@@ -572,7 +572,7 @@ void main() {
         'on every route that writes — and nothing is written', () async {
       final before = records.readAsBytesSync();
       final line =
-          '${jsonEncode({'kind': 'item', 'id': 'T-6', 'note': 'x'})}\n';
+          '${jsonEncode({'kind': 'item', 'id': 'T-6', 'at': '할 일', 'note': 'x'})}\n';
       for (final (route, body) in [
         ('/say', line),
         ('/submit', '{"id":"T-1","memo":"from elsewhere"}'),
@@ -607,7 +607,7 @@ void main() {
     test('the board\'s own page and a tool still write', () async {
       final before = records.readAsLinesSync().length;
       final line =
-          '${jsonEncode({'kind': 'item', 'id': 'T-7', 'note': 'x'})}\n';
+          '${jsonEncode({'kind': 'item', 'id': 'T-7', 'at': '할 일', 'note': 'x'})}\n';
       final page = await ask(
         'POST',
         '/say',
@@ -897,7 +897,7 @@ void main() {
         'that would have carried it — and nothing is written', () async {
       final before = records.readAsBytesSync();
       final said = await sayToServer(BoardServer(base), [
-        jsonEncode({'kind': 'item', 'id': 'T-4', 'note': 'x'}),
+        jsonEncode({'kind': 'item', 'id': 'T-4', 'at': '할 일', 'note': 'x'}),
       ]);
       expect(said.refusal, contains(kDoorSecretFileVariable));
       expect(records.readAsBytesSync(), before);

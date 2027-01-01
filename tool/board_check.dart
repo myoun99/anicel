@@ -525,7 +525,7 @@ Iterable<String> _sectionsTheStoryCannotName(
     final at = line.at;
     if (at.isNotEmpty &&
         !kSection.containsKey(at) &&
-        !_kSubStage.contains(at) &&
+        !kSubStage.contains(at) &&
         !_refiledAfter(byId[id], when)) {
       unknownStage.add('$n:$id($at)');
     }
@@ -540,7 +540,7 @@ Iterable<String> _sectionsTheStoryCannotName(
         '못하고, 그 카드는 **조용히 「바로 가능」에 남습니다.**\n'
         '⇒ 그 카드에 바른 대분류로 한 줄 더 적으면 풀립니다.\n'
         '⇒ 대분류: ${kSection.keys.join(' · ')}\n'
-        '⇒ 소분류: ${_kSubStage.join(' · ')}';
+        '⇒ 소분류: ${kSubStage.join(' · ')}';
   }
   if (future.isNotEmpty) {
     yield '아직 오지 않은 시각이 찍힌 줄: ${future.join(', ')}\n'
@@ -575,42 +575,6 @@ bool _refiledAfter(BoardCard? card, DateTime? when) {
   }
   return false;
 }
-
-/// Stage names that are entries but NOT sections. ⚠️Kept here rather than in
-/// the model on purpose: the model needs to know which words MOVE a card,
-/// and this is the gate's separate business — which words it recognises at
-/// all. A name in neither list is a typo.
-const _kSubStage = <String>{
-  '작업 기록',
-  '확인 완료',
-  '코드 확인',
-  'AI 판단',
-  '구현',
-  '정정',
-  '유저 메모',
-  '유저 피드백',
-  '유저 대답',
-  '유저 아이디어',
-  '유저 지시',
-  '유저 정정',
-  '유저 결정',
-  '임시 메모',
-  '작업전 확인',
-  '착지 후 점검',
-  '검토 대기',
-  '확인함',
-  '확인할 것',
-  '착수 근거',
-  '확정',
-  // 🆕One session's word to another (2026-10-07): the stage a letter stands
-  // under, and the word of the mark its reader leaves on it. ⚠️BY THE
-  // MODEL'S OWN NAMES. On the day the letters landed neither was in this
-  // list, and the first letter any session read — a mark the hook writes,
-  // which nobody can 「fix」 on the board — turned every session's gate red
-  // until the two cards it stood on were acked by hand.
-  kLetterStage,
-  kReadMark,
-};
 
 /// When these rules started applying. ⛔Not retroactive: 1500 lines of
 /// history were written under the old model and re-firing them all in one

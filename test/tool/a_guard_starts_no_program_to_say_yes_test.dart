@@ -49,8 +49,10 @@ void main() {
       // `$(( ))` is the shell's own sum.
       RegExp(r'\$\((?!\()|`').hasMatch(line) ||
       RegExp(r'(^|[^|])\|([^|]|$)').hasMatch(
-        // A pattern's own bars, in a `[[ =~ ]]` and in a `case`, are none.
+        // A pattern's own bars, in a `[[ =~ ]]`, in a `case` and in a
+        // variable it is put in, are none.
         line
+            .replaceFirst(RegExp(r'^\w+\+?=["' "'" r'].*$'), '')
             .replaceAll(RegExp(r'\[\[ .* \]\]'), '')
             .replaceFirst(RegExp(r'^(case .* in )?[^()]*\)'), ''),
       ) ||
@@ -73,12 +75,11 @@ void main() {
         RegExp(r'\w+\.sh').firstMatch((hook as Map)['command'] as String)![0]!,
   };
 
-  test('the guards in front of a command are the five that were counted', () {
+  test('the guards in front of a command are three: the table of laws, and '
+      'the two that read more than a law', () {
     expect(guards, {
-      'guard_git_add.sh',
-      'guard_bare_cd.sh',
+      'guard_commands.sh',
       'guard_shared_target.sh',
-      'guard_dart_run.sh',
       'guard_app_launch.sh',
     });
   });
@@ -108,6 +109,15 @@ void main() {
         isEmpty,
         reason: guard,
       );
+    }
+  });
+
+  test('and so does what only says a word as a turn ends', () {
+    for (final hook in const ['korean_last.sh', 'promises_watched.sh']) {
+      final code = codeOf('tool/session_hooks/$hook');
+      final speaks = code.indexWhere((l) => l.startsWith('say_block'));
+      expect(speaks, greaterThan(0), reason: hook);
+      expect(code.take(speaks).where(startsSomething), isEmpty, reason: hook);
     }
   });
 
