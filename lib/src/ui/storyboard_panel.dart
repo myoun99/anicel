@@ -205,7 +205,6 @@ import 'timeline/timeline_cel_content_source.dart';
 import 'timeline/timeline_current_row.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart';
 import 'input/arena_tap_hold.dart';
-import 'input/held_press.dart' show HeldPress;
 import 'input/held_press.dart';
 import 'input/hit_gate.dart';
 import 'input/panel_pan.dart';

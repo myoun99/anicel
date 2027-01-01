@@ -300,14 +300,21 @@ void main() {
     );
   });
 
-  test('a layer inside a cel selected alone leaves the copy the one stood '
-      'on\'s', () {
+  test('🚨a layer inside a cel selected alone is no board\'s: the copy and '
+      'the cut are dead, and the block stood on stays', () {
     final (:s, :from, onto: _) = twoRows();
     final cels = celsOf(s, from);
     standOn(s, from, 4);
-    select(s, [(row: from, cel: cels[0], at: const [0])]);
     final pill = TimelineToolbarPanelContext(s);
-    expect(pill.drawingsTaken(lifted: false), [(from, cels[2])]);
+    expect(pill.canCutRun, isTrue, reason: '⛔premise: a block to take');
+
+    select(s, [(row: from, cel: cels[0], at: const [0])]);
+    expect(pill.canCopyFrame, isFalse);
+    expect(pill.canCutRun, isFalse);
+    expect(pill.drawingsTaken(lifted: true), isEmpty);
+    final tracks = s.repository.requireProject().tracks;
+    pill.cutRun();
+    expect(s.repository.requireProject().tracks, tracks);
   });
 
   test('pasted in the cut linked with theirs, a link shows the same cels and '

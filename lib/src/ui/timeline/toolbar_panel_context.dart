@@ -568,10 +568,15 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
         _copiesRows ||
         session.effectClipboard.namesEffects ||
         session.clipboard.canCopyCels(session.celsToCopy),
+    // Not under lines of the layer panel, as Delete's is not
+    // ([EditorSessionManager.deleteSubjectFor]). ↩️With a layer inside a cel
+    // selected alone, 잘라내기 took the block stood on, every layer in it
+    // gone (2027-01-01).
     cells: () =>
-        session.keyClipboard.canCopy ||
-        standsOnACut ||
-        session.clipboard.canCopyAt(clipboardPlace),
+        session.rowSelectionVerbs.selectedCelNodes.isEmpty &&
+        (session.keyClipboard.canCopy ||
+            standsOnACut ||
+            session.clipboard.canCopyAt(clipboardPlace)),
   );
 
   /// Whether the rows rung's copy takes the selected ROWS — ahead of the
