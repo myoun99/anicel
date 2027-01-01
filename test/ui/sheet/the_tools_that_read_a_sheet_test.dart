@@ -6,6 +6,7 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut_piece.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -15,13 +16,21 @@ import 'package:anicel/src/models/sheet_paint_layer.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
+import 'package:anicel/src/services/canvas_selection_region.dart';
+import 'package:anicel/src/services/canvas_selection_shape.dart';
+import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/sheet/sheet_colours.dart';
+import 'package:anicel/src/ui/sheet/sheet_cut.dart';
 import 'package:anicel/src/ui/sheet/sheet_fill.dart';
+import 'package:anicel/src/ui/sheet/sheet_image_cache.dart';
+import 'package:anicel/src/ui/sheet/sheet_marks_seat.dart';
+import 'package:anicel/src/ui/sheet/sheet_reads.dart';
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_fill_on_the_engine.dart';
+import '../../helpers/cel_text_fixture.dart' show textOf;
 
 /// 🗣️유저 2026-12-30 (sheets-ink-takes-the-canvas-tools-Q2): 「페인트는
 /// 참조가 표시면 모두에서고 레이어면 직접 그린 잉크만 포함 … 밖에서는
@@ -255,6 +264,55 @@ void main() {
     );
   });
 
+  for (final source in CanvasReadSource.values) {
+    test('a cut over two boxes has the ink of both — and the letters, read '
+        'as shown alone: ${source.name}', () async {
+      const size = CanvasSize(width: 60, height: 60);
+      final letters = celOfPixels(size, {
+        for (var x = 10; x < 14; x += 1) (x, 5): const [0, 0, 200, 255],
+      });
+      final ink = inkOf(right, {
+        'right': {(5, 5)},
+      });
+      final cels = {
+        left: inkOf(left, {
+          'left': {(36, 14)},
+        }),
+        right: ink.withTexts([textOf(1, plate: letters.tiles)]),
+      };
+      CutPiece? piece;
+      final cut = sheetCutOf(
+        _Seat(
+          cels,
+          tool: BrushToolState.defaults.copyWith(cutSource: source),
+          paper: ruled,
+        ),
+        CanvasSelectionRegion.shape(
+          CanvasSelectionShape.rect(left: 110, top: 52, right: 138, bottom: 59),
+        ),
+        begunAt: const Offset(110, 52),
+        hand: (cut) => piece = cut,
+      )!;
+      await cut.ahead((_) {});
+      cut.step();
+
+      // The blue of the letters, and the red of each box: ten units and a
+      // half from one to the other, two pixels to a unit.
+      final image = piece!.image;
+      var blue = false;
+      final red = <int>[];
+      for (var at = 0; at < image.rgba.length; at += 4) {
+        final [r, _, b, a] = image.rgba.sublist(at, at + 4);
+        final column = at ~/ 4 % image.width;
+        if (a > 127 && b > r + 100) blue = true;
+        if (a > 127 && r > b + 100) red.add(column);
+      }
+      red.sort();
+      expect(red.last - red.first, 21, reason: 'the ink of the two');
+      expect(blue, source == CanvasReadSource.display);
+    });
+  }
+
   // 🗣️유저 2026-12-30 (sheets-ink-takes-the-canvas-tools-Q3): 「스포이트는
   // 설정대로 표시/레이어에 맞춰서. 표시는 말한대로 보이는색그대로, 레이어는
   // 잉크만」.
@@ -381,4 +439,37 @@ void main() {
       expect(colours.coming, isNull);
     });
   });
+}
+
+/// A sheet of [cels] on [paper], with [tool] in hand.
+final class _Seat implements SheetMarksSeat {
+  _Seat(this.cels, {required this.tool, required SheetPaperShown paper})
+    : reads = (
+        windows: () => [...cels.keys],
+        windowsMeeting: (_) => fail('a cut lands nowhere'),
+        papers: () => [paper],
+        fillOnPicture: (_, _, _) async => null,
+        colourOnPicture: (_, _, _) => null,
+        cutOnPicture: (_, _, {required takeWhatItCuts}) => null,
+      );
+
+  final Map<SheetWindow, BitmapSurface> cels;
+
+  @override
+  final BrushToolState tool;
+
+  @override
+  final SheetReads reads;
+
+  @override
+  List<SheetWindow> get fillWindows => [...cels.keys];
+
+  @override
+  BitmapSurface celOf(SheetWindow window) => cels[window]!;
+
+  @override
+  SheetImageLookup? get photoFiles => null;
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
