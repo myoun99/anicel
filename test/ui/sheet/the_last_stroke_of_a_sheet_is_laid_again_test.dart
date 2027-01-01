@@ -1,23 +1,36 @@
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/sheet_marks.dart';
+import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
 import 'package:anicel/src/services/command.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/last_stroke_slot.dart';
 import 'package:anicel/src/services/selection_clip.dart';
+import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
+import 'package:anicel/src/ui/sheet/sheet_ink_strokes.dart';
 import 'package:anicel/src/ui/sheet/sheet_last_stroke.dart';
+import 'package:anicel/src/ui/sheet/sheet_shape_targets.dart';
 import 'package:anicel/src/ui/sheet/sheet_stroke_across.dart';
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_ink_layer.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_words_in.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -149,6 +162,90 @@ void main() {
     ground.strokeWindows = [a, b];
     last.windowsMoved([box('c')]);
     await pumpEventQueue();
+    expect((slot.canReinput, told), (true, 2));
+  });
+
+  testWidgets('🚨the sheet says so as the page drawn on goes, its cut made '
+      'short, and as it comes back', (tester) async {
+    final controller = TimesheetInkController();
+    final (active, strokes) = (ValueNotifier(false), SheetInkStrokes());
+    final (targets, tool) = (
+      SheetShapeTargets(),
+      ValueNotifier(BrushToolState.defaults),
+    );
+    addTearDown(controller.dispose);
+    addTearDown(active.dispose);
+    addTearDown(strokes.dispose);
+    addTearDown(tool.dispose);
+    await tester.binding.setSurfaceSize(const Size(2000, 4000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Future<TimesheetDocumentLayout> sheetOf(int duration) async {
+      final layout = TimesheetDocumentLayout(
+        document: TimesheetDocument.fromCut(
+          cut: Cut(
+            id: const CutId('c'),
+            name: '1',
+            layers: const [],
+            duration: duration,
+            canvasSize: const CanvasSize(width: 1280, height: 720),
+          ),
+          projectName: 'p',
+          fps: 24,
+        ),
+      );
+      controller.syncGeometry(layout);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SheetShapeScope(
+            targets: targets,
+            lastStroke: slot,
+            child: TimesheetInkLayer(
+              controller: controller,
+              layout: layout,
+              cutId: const CutId('c'),
+              brushToolState: tool,
+              historyManager: history,
+              viewport: CanvasViewport(),
+              strokeActive: active,
+              strokes: strokes,
+              anEditMayBegin: null,
+              words: timesheetWordsIn(AppLanguage.ja),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return layout;
+    }
+
+    final layout = await sheetOf(150);
+    final pen = await tester.startGesture(
+      layout.pageRect(1).center,
+      kind: PointerDeviceKind.stylus,
+    );
+    await pen.moveBy(const Offset(60, 10));
+    await pen.up();
+    await tester.pump();
+    expect(slot.canReinput, isTrue, reason: '⛔premise: drawn on page two');
+
+    // With the pen down for the next, nothing is laid under it.
+    await pen.down(layout.pageRect(1).center + const Offset(0, 40));
+    await pen.moveBy(const Offset(60, 10));
+    await tester.pump();
+    final steps = history.undoCount;
+    slot.reinput();
+    await tester.pump();
+    expect(history.undoCount, steps);
+    await pen.up();
+    await tester.pump();
+    expect(history.undoCount, steps + 1, reason: 'its own line, once');
+    slot.reinput();
+    expect(history.undoCount, steps + 2);
+
+    told = 0;
+    expect((await sheetOf(24)).pageIndexes, [0], reason: '⛔premise');
+    expect((slot.canReinput, told), (false, 1));
+    await sheetOf(150);
     expect((slot.canReinput, told), (true, 2));
   });
 

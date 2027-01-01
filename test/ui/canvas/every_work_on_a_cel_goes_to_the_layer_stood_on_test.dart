@@ -423,8 +423,12 @@ final List<_Work> _works = [
         return;
       }
       await typeText(app.tester, 'Ab');
-      // A press away lands it.
-      await app.tap(CanvasTool.text, aside: const Offset(150, 90));
+      // A press away lands it — in the conte's panel, the narrower, above
+      // what is typed.
+      await app.tap(
+        CanvasTool.text,
+        aside: app.conte ? const Offset(-40, -90) : const Offset(150, 90),
+      );
     },
   ),
 ];
@@ -657,12 +661,13 @@ class _App {
               Offset(panX, panY) +
               inkMiddle +
               offset;
+    final shown = conte
+        ? tester.getRect(_sheet)
+        : visibleCanvasRect(tester);
     expect(
-      (conte ? tester.getRect(_sheet) : visibleCanvasRect(tester)).contains(
-        at,
-      ),
+      shown.contains(at),
       isTrue,
-      reason: '⛔premise: no panel lies on $at',
+      reason: '⛔premise: no panel lies on $at, of $shown',
     );
     return at;
   }
@@ -700,7 +705,7 @@ class _App {
   }
 
   /// The conte beside the canvas, its brush on: the picture of the cel at
-  /// 100%, the ink's middle in the middle of the panel.
+  /// 100%, the ink all round its middle up in the panel.
   Future<void> _openTheConte() async {
     await tester.tap(
       find.byKey(const ValueKey<String>('timeline-mode-conte-button')),
@@ -733,8 +738,15 @@ class _App {
     );
     await tester.pumpAndSettle();
     expect(
-      (_ink() - tester.getCenter(_sheet)).distance,
-      lessThan(2),
+      (_onTheConte(inkMiddle + const Offset(100, 0)) -
+              _onTheConte(inkMiddle))
+          .dx,
+      moreOrLessEquals(100, epsilon: 0.01),
+      reason: '⛔premise: at 100%',
+    );
+    expect(
+      tester.getRect(_sheet).deflate(60).contains(_ink()),
+      isTrue,
       reason: '⛔premise: the ink is up',
     );
   }
