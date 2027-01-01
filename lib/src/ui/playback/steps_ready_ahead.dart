@@ -25,6 +25,7 @@ final class _StepsReadyAhead {
 
   Timer? _resting;
   GpuGivenUp? _running;
+  Completer<void>? _left;
 
   /// The sources what was run ahead is kept on.
   final List<Object> _keptOn = [];
@@ -46,27 +47,36 @@ final class _StepsReadyAhead {
     });
   }
 
-  /// A write runs them itself from here: none is run ahead of it.
+  /// A write runs them itself from here: none is run ahead of it, and it
+  /// waits for the run on its way.
   void writes() {
     _resting?.cancel();
     _due = false;
+    _running?.isWaitedFor();
   }
 
-  /// Runs what is [due] by [run], which ends once it has run or was given
-  /// up. Why it would not run is the write's to say that needs it.
+  /// Runs what is [isDue] by [run] — and ends as the frame is left, whatever
+  /// [run] waits for still: a frame come to has its first write go in behind
+  /// no kernel, nor plug-in, that the one before it waits to be compiled
+  /// (read, 2027-01-01). Why it would not run is the write's to say that
+  /// needs it.
   Future<void> run(
     Future<void> Function(GpuGivenUp givenUp, void Function(Object) keeps) run,
   ) async {
     _due = false;
-    final running = _running = GpuGivenUp();
+    final running = _running = GpuGivenUp(ahead: true);
+    final left = _left = Completer<void>();
     try {
-      await run(running, (source) {
-        if (running.isSo) {
-          FxPluginStages.letGoOf(source);
-        } else {
-          _keptOn.add(source);
-        }
-      });
+      await Future.any([
+        left.future,
+        run(running, (source) {
+          if (running.isSo) {
+            FxPluginStages.letGoOf(source);
+          } else {
+            _keptOn.add(source);
+          }
+        }),
+      ]);
     } on Object {
       // Nothing is shown of it.
     } finally {
@@ -78,9 +88,12 @@ final class _StepsReadyAhead {
 
   /// The frame is left, or its view gone.
   void leave() {
-    writes();
     _running?.giveUp();
     _running = null;
+    if (_left case final left? when !left.isCompleted) {
+      left.complete();
+    }
+    writes();
     _keptOn
       ..forEach(FxPluginStages.letGoOf)
       ..clear();

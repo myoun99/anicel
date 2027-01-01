@@ -34,6 +34,15 @@ use crate::fail;
 /// it is far under Windows' ~2 s reset.
 pub(crate) const CHUNK_BUDGET: Duration = Duration::from_millis(100);
 
+/// The longest one chunk of a run nobody waits for yet keeps it
+/// ([`GivenUp::is_ahead`]): a picture of a 60 Hz screen.
+///
+/// 🗣️관제 2027-01-01 (card a-stroke-on-a-lens-frame-just-stepped-to-waits-
+/// for-its-picture): 「아무도 청하지 않은 일이 다음 프레임의 그림이나 첫 획을
+/// 100ms 기다리게 하면 안 됩니다. 미리 도는 것의 덩이는 한 화면의 시간(16ms
+/// 안팎) 안으로. 덩이가 작아 전체가 느려지는 것은 괜찮습니다」.
+pub(crate) const AHEAD_BUDGET: Duration = Duration::from_millis(16);
+
 /// The most chunks one batch takes, however quick they come back: a run
 /// whose spend leaps from next to nothing to its whole share keeps the
 /// engine's own work waiting behind a batch for no more than this many
@@ -143,7 +152,8 @@ pub(crate) fn batched<C: Chunked>(engine: &Engine, mut chunked: C, mut batches: 
 
 /// The word who asked for a run sets once nobody waits for it any more, on
 /// any thread — or none, of a run waited for to its end: no batch of a run
-/// given up is submitted past the one on its way ([`batched_then`]).
+/// given up is submitted past the one on its way ([`batched_then`]). Or that
+/// nobody waits for it yet ([`Self::is_ahead`]), till somebody does.
 ///
 /// 🚨THE NEXT PICTURE STANDS BEHIND THE ONE BEFORE IT (card
 /// a-tamabokes-radius-dragged-shows-its-last-picture-seconds-late,
@@ -158,10 +168,15 @@ pub(crate) struct GivenUp(*const AtomicU32);
 unsafe impl Send for GivenUp {}
 
 impl GivenUp {
+    /// What the word says of a run: that nobody waits for it any more, and
+    /// that nobody does yet. Any other, that it is waited for.
+    pub(crate) const SO: u32 = 1;
+    pub(crate) const AHEAD: u32 = 2;
+
     /// Of a run waited for to its end.
     pub(crate) const NEVER: Self = GivenUp(std::ptr::null());
 
-    /// Told by `word`, once it is not 0.
+    /// Told by `word` ([`Self::SO`], [`Self::AHEAD`]).
     ///
     /// # Safety
     /// `word` is null — never — or an aligned word live till the run it is
@@ -172,8 +187,30 @@ impl GivenUp {
 
     /// Whether it is, by now.
     pub(crate) fn is_so(&self) -> bool {
+        self.says(Self::SO)
+    }
+
+    /// Whether nobody waits for the run yet: run before it is asked for, its
+    /// chunks are cut to [`AHEAD_BUDGET`] ([`Self::paced`]) and go one batch
+    /// no larger than the last ([`batched_then`]).
+    pub(crate) fn is_ahead(&self) -> bool {
+        self.says(Self::AHEAD)
+    }
+
+    fn says(&self, what: u32) -> bool {
         // SAFETY: null, or live ([`Self::told_by`]).
-        unsafe { self.0.as_ref() }.is_some_and(|word| word.load(Ordering::Relaxed) != 0)
+        unsafe { self.0.as_ref() }.is_some_and(|word| word.load(Ordering::Relaxed) == what)
+    }
+
+    /// `pace`, by which a run's chunks are cut — of one nobody waits for yet,
+    /// as were the device as many times slower as [`AHEAD_BUDGET`] is less
+    /// than [`CHUNK_BUDGET`].
+    pub(crate) fn paced(&self, pace: Pace) -> Pace {
+        if !self.is_ahead() {
+            return pace;
+        }
+        let slower = CHUNK_BUDGET.as_secs_f64() / AHEAD_BUDGET.as_secs_f64();
+        Pace { lane: pace.lane * slower, pixel: pace.pixel * slower }
     }
 }
 
@@ -208,7 +245,10 @@ pub(crate) fn batched_then<C: Chunked>(
         let Some(told) = told else {
             return then(engine, None);
         };
-        batches.took(began.elapsed());
+        // Somebody waits from some batch on, and they grow from there.
+        if !given_up.is_ahead() {
+            batches.took(began.elapsed());
+        }
         match chunked.heard(&told) {
             Some(ended) => then(engine, Some(ended)),
             None => batched_then(engine, chunked, batches, given_up, then),

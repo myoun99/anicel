@@ -5,11 +5,12 @@
 //! reach of anyway (fx_wgsl's run.rs), and what it computes is WGSL's.
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use fx_wgsl::{Cut, Frame, INPUT, Kernel, ROWS, Value, open, open_uncut};
 
-use super::{Batches, Begun, GivenUp, Laid, Pace, Plugin, PluginMade, Since, Tiled};
+use super::{Batches, Begun, Chunked, GivenUp, Laid, Pace, Plugin, PluginMade, Since, Tiled, batched_then};
 use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_waits_here};
 use crate::kernels::chain::tests::put_over;
 use crate::kernels::composite::{TILE, TILE_BYTES};
@@ -1159,7 +1160,7 @@ fn a_run_since_another_lays_of_its_pictures_what_its_pixels_can_ask() {
     let rows: Vec<_> = tiles[1..].iter().map(|tiles| Tiled { tiles, rect }).collect();
     let planes = |since: Option<Since>| {
         let input = Tiled { tiles: &tiles[0], rect };
-        let begun = engine.on_thread(|| plugin.begun(engine, &frame, [0, 0], input, &rows, (since, Laid::Asked)));
+        let begun = engine.on_thread(|| plugin.begun(engine, &frame, [0, 0], input, &rows, (since, Laid::Asked, &GivenUp::NEVER)));
         let Some(Begun::Rendering(rendering)) = begun else { panic!("it draws") };
         let plane = |name: &str| {
             let bound = plugin.kernel.bindings();
@@ -1205,6 +1206,18 @@ fn a_paced_engine() -> &'static Engine {
 /// How many chunks a run of `source` over `tiles` × `tiles` of a chain's
 /// goes in with `fuel` a pixel, as the app's runs begin — or its cut.
 fn chunks_of(source: &str, cut: bool, tiles: u32, values: &[[i32; 4]], fuel: u32) -> Result<usize, Cut> {
+    chunks_told(source, cut, tiles, values, fuel, &GivenUp::NEVER)
+}
+
+/// [`chunks_of`] a run `given_up` tells of.
+fn chunks_told(
+    source: &str,
+    cut: bool,
+    tiles: u32,
+    values: &[[i32; 4]],
+    fuel: u32,
+    given_up: &GivenUp,
+) -> Result<usize, Cut> {
     let engine = a_paced_engine();
     let kernel = if cut { open(source) } else { open_uncut(source) };
     let plugin = Plugin::open(engine, kernel.expect("opened")).expect("compiled");
@@ -1214,7 +1227,7 @@ fn chunks_of(source: &str, cut: bool, tiles: u32, values: &[[i32; 4]], fuel: u32
     let frame = Frame { fuel, ..over([left, top, right - left, bottom - top], &values) };
     let laid = laid(rect, &pictures(rect, 7));
     let input = Tiled { tiles: &laid[0], rect };
-    match engine.on_thread(|| plugin.begun(engine, &frame, [0, 0], input, &[], (None, Laid::Whole))) {
+    match engine.on_thread(|| plugin.begun(engine, &frame, [0, 0], input, &[], (None, Laid::Whole, given_up))) {
         Some(Begun::Rendering(rendering)) => Ok(rendering.chunking.left.len()),
         Some(Begun::Cut) => Err(Cut),
         _ => panic!("it draws"),
@@ -1227,6 +1240,76 @@ const SAYING: &str = "@compute @workgroup_size(16, 16)\nfn anicel_render(@builti
                       var n = 0u;\nfor (var i = 0u; i < 10u; i++) { n += at.x; }\nanicel_out(n | 0xff000000u);\n}\n\
                       fn anicel_reach() -> u32 { return 0u; }\n\
                       fn anicel_spends() -> u32 { return u32(anicel_value(0, 0)); }\n";
+
+/// 🚨WHAT NOBODY ASKED FOR KEEPS THE DEVICE NO LONGER THAN A SCREEN'S
+/// PICTURE: a run ahead of what it is for goes in chunks a sixth as large —
+/// and as it always did once it is waited for.
+#[test]
+fn a_run_nobody_waits_for_yet_goes_in_chunks_of_a_screens_picture() {
+    static WORD: AtomicU32 = AtomicU32::new(GivenUp::AHEAD);
+    // SAFETY: the word lives for good.
+    let given_up = unsafe { GivenUp::told_by(WORD.as_ptr()) };
+    let spends = [[2_000_000, 0, 0, 0]];
+    let told = |given_up: &GivenUp| chunks_told(SAYING, true, 2, &spends, 1 << 24, given_up).expect("not cut");
+    let (ahead, waited) = (told(&given_up), told(&GivenUp::NEVER));
+    assert!(ahead >= 4 * waited, "{ahead} ahead, {waited} waited for");
+    WORD.store(0, Ordering::Relaxed);
+    assert_eq!(told(&given_up), waited, "waited for by now");
+}
+
+/// So many bodies that do nothing, and how many of them each batch took.
+struct Counted {
+    left: usize,
+    sent: usize,
+    batches: Vec<usize>,
+    word: &'static AtomicU32,
+}
+
+impl Chunked for Counted {
+    type Ended = Vec<usize>;
+
+    fn goes_on(&self) -> bool {
+        self.left > 0
+    }
+
+    fn submit_next(&mut self, _: &Engine) {
+        self.left -= 1;
+        self.sent += 1;
+    }
+
+    fn told(&self) -> Option<wgpu::Buffer> {
+        None
+    }
+
+    fn heard(&mut self, _: &[u8]) -> Option<Self::Ended> {
+        self.batches.push(std::mem::take(&mut self.sent));
+        if self.batches.len() == 3 {
+            self.word.store(0, Ordering::Relaxed);
+        }
+        (!self.goes_on()).then(|| std::mem::take(&mut self.batches))
+    }
+}
+
+/// However soon its batches come back: each is what stands before the next
+/// thing asked. Once somebody waits for it they grow, as any run's do.
+#[test]
+fn a_run_nobody_waits_for_yet_goes_a_chunk_at_a_time() {
+    static WORD: AtomicU32 = AtomicU32::new(GivenUp::AHEAD);
+    // SAFETY: the word lives for good.
+    let given_up = unsafe { GivenUp::told_by(WORD.as_ptr()) };
+    let engine = first_engine();
+    let (tell, told) = std::sync::mpsc::channel();
+    let counted = Counted { left: 10, sent: 0, batches: Vec::new(), word: &WORD };
+    // A budget no batch takes, whatever else the machine does.
+    let batches = Batches::within(Duration::from_secs(3600));
+    engine.on_thread(|| {
+        batched_then(engine, counted, batches, given_up, move |_, ran| {
+            let _ = tell.send(ran);
+        });
+    });
+    let went = told.recv_timeout(Duration::from_secs(120)).expect("told").expect("it ran");
+    assert_eq!(went, [1, 1, 1, 1, 2, 4]);
+}
 
 #[test]
 fn a_run_goes_in_chunks_of_what_a_pixel_of_it_may_run() {

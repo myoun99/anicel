@@ -1599,8 +1599,9 @@ fn lens_of(sides: u32, l: &[f64; 18], linear: bool, (paper, edge): (Option<[i32;
 /// — handed to the app, and its still — and `changed` the tiles changed
 /// under it since (column, row, columns, rows), it puts again only what
 /// its iris reaches from them, over what that made ([`LensSince`]). Once
-/// `given_up` is not 0 no more of it goes to the device, and `told` hears
-/// it failed ([`GivenUp`]).
+/// `given_up` is 1 no more of it goes to the device, and `told` hears it
+/// failed; 2, nobody waits for it yet, and it goes in parts no longer than a
+/// screen's picture ([`GivenUp`]).
 ///
 /// 🗣️lens-blur-sends-every-band-in-one-submit-Q1 a (유저 2026-12-18):
 /// 「렌즈도 플러그인처럼 따로 돈다(항상)」 — 🔬Galaxy Tab, a lens of radius

@@ -498,7 +498,8 @@ impl LensBlur {
     /// engine's thread ([`batched_then`]) — so the bodies handed the engine
     /// meanwhile go between its batches, and a wait for the GPU waits for a
     /// batch of it, not the whole blur. `then` is told there what it put —
-    /// none where it failed, or was `given_up` (the last error says). Its
+    /// none where it failed, or was `given_up` (the last error says) — which
+    /// cuts it finer where nobody waits for it yet ([`GivenUp::paced`]). Its
     /// gather puts only the
     /// pixels `again` says, where it says any — the sums it reads alone
     /// summed —, the rest as it lays them ([`Self::put_again`]).
@@ -512,7 +513,10 @@ impl LensBlur {
         then: impl FnOnce(&Engine, Option<Lent>) + Send + 'static,
     ) {
         let handed = (tiles, rect, hands);
-        let laid = |pace| self.gathering(engine, handed, picture, (lens, map), (room(engine), pace), again);
+        let laid = |pace| {
+            let pace = given_up.paced(pace);
+            self.gathering(engine, handed, picture, (lens, map), (room(engine), pace), again)
+        };
         match Pace::of(engine).and_then(laid) {
             Some(gathering) => {
                 let batches = gathering.batches();

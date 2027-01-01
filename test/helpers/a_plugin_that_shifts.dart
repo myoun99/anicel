@@ -259,6 +259,9 @@ final class ShiftingFxPlugin implements FxPluginRunner {
 
   /// How many of those were given up on their way.
   int givenUp = 0;
+
+  /// What its last run is told by that nobody waits for it.
+  GpuGivenUp? lastTold;
   final List<({int left, int top, int width, int height})> inputs = [];
 
   /// Each size it was told its paper has, as it was asked its reach or run.
@@ -271,7 +274,7 @@ final class ShiftingFxPlugin implements FxPluginRunner {
   late FxPluginMoment lastMoment;
 
   @override
-  Future<void>? get toCome => null;
+  Future<void>? toCome;
 
   @override
   final bool readsTheMoment;
@@ -307,6 +310,7 @@ final class ShiftingFxPlugin implements FxPluginRunner {
     lastValues = values;
     lastLayers = fxPluginInputRows(input);
     lastMoment = moment;
+    lastTold = input is StepInput ? input.givenUp : null;
     await answersOnce?.call();
     // As a device's run ends, given up ([GpuGivenUp]): with nothing.
     if (input case StepInput(givenUp: GpuGivenUp(isSo: true)) when !fails) {

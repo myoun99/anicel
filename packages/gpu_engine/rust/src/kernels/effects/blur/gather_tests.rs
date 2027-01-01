@@ -1080,6 +1080,40 @@ fn a_blur_given_up_sends_no_more_than_is_on_its_way() {
     assert_eq!(run(&BEFORE, &|| ()).1, 0, "and none of it went");
 }
 
+/// 🚨WHAT NOBODY ASKED FOR KEEPS THE DEVICE NO LONGER THAN A SCREEN'S
+/// PICTURE: a blur run before the pen is down goes in many more submits than
+/// one waited for, and puts the same.
+#[test]
+fn a_blur_nobody_waits_for_yet_goes_in_parts_of_a_screens_picture() {
+    let engine = an_engine_of_its_own();
+    let blur = LensBlur::new(&engine);
+    let lens = lens(9.0);
+    // Its gather in some ten chunks, of a tile's 256 groups.
+    engine.plugin_pace.set(chunking(&lens, 24)).expect("a fresh engine's pace");
+    let tiles = tiles(&engine, ONE_TILE, pattern);
+    let (handed, picture) = ((&tiles, ONE_TILE, [Hands::Tiles; 2]), ONE_TILE.pixels());
+    let run = |given_up: GivenUp| {
+        let sent = || engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+        let (tell, told) = std::sync::mpsc::channel();
+        let before = engine.on_thread(|| {
+            let before = sent();
+            blur.run_then(&engine, handed, picture, (&lens, None), (None, given_up), move |_, out| {
+                let _ = tell.send(out);
+            });
+            before
+        });
+        let out = told.recv().expect("the blur told").expect("it ran");
+        let went = engine.on_thread(sent) - before;
+        (Blurred::read(&engine, ONE_TILE, &out).words, went)
+    };
+    static AHEAD: AtomicU32 = AtomicU32::new(GivenUp::AHEAD);
+    // SAFETY: the word lives for good.
+    let (ahead, parts) = run(unsafe { GivenUp::told_by(AHEAD.as_ptr()) });
+    let (waited, whole) = run(GivenUp::NEVER);
+    assert!(parts >= 3 * whole, "{parts} submits ahead, {whole} waited for");
+    assert!(ahead == waited, "the same bytes");
+}
+
 /// What `blur` by `lens` over `rect` takes at once, waited for.
 fn took_at_once(engine: &Engine, blur: &LensBlur, (rect, lens): (TileRect, &Lens)) -> Option<Duration> {
     let tiles = tiles(engine, rect, pattern);
