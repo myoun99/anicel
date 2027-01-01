@@ -280,8 +280,11 @@ Future<void> renameInnerLayer(
   commit: (name) => session.celLayers.rename(on.held, name),
 );
 
-/// The press menu of the cel stood on, opened by [press]: what is done to
-/// the CEL it is [on], and to all held with it.
+/// The press menu of the cel stood on, opened by [press]: its colour and its
+/// delete for it and all held with it, its name and a copy for it alone — a
+/// block's name is the one's stood on too, whatever is selected
+/// (`FrameVerbs.renameSelectedFrame`), and several cels have no times to lie
+/// at in a copy, as a band's blocks have (F-765-Q15).
 ///
 /// 🗣️F-765-Q11 a (유저 2027-01-01): its name, its colour, a copy of it and
 /// its delete, and no more. A cel's block has a menu of its own on the

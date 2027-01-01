@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../models/cel_layers.dart';
 import '../../models/cel_layers_edited.dart';
 import '../../models/timeline_row_address.dart'
-    show CelNodeHeld, SelectableRowAddress;
+    show CelNodeHeld, CelNodeRowAddress, SelectableRowAddress;
 import '../editor_session_manager.dart';
 import '../timeline/layer_rail_columns.dart' show layerRailNameIndent;
 import '../timeline/layer_row_drag.dart';
@@ -76,6 +76,15 @@ final class InnerLayerCarry {
   final ValueNotifier<LayerRowDragState?> _lifted = ValueNotifier(null);
   List<CelNodeHeld> _held = const [];
 
+  /// The layers of the cel what is held was taken off, as they stood then.
+  ///
+  /// 🚨What is held is held by its PLACES, and a place is one of these
+  /// layers' alone ([CelNodePlace]): once the cel holds others, the hand
+  /// holds nothing, and lets go of nothing. ↩️A Delete pressed under the hand
+  /// took what it held, and the layer that moved up into its place was
+  /// carried off in its stead (상담 2027-01-01, F-759).
+  CelLayers? _takenOff;
+
   static SelectableRowAddress _lineOf(LayerRowDragSubject subject) =>
       (subject as KeyRowSubject).key as SelectableRowAddress;
 
@@ -84,18 +93,25 @@ final class InnerLayerCarry {
     drag: _lifted,
     // The line it lands on is drawn over all of them ([InnerLayersCarried]),
     // and no row draws one.
-    onBegin: (subject) => _lifted.value = LayerRowDragState(
-      subject: subject,
-      caretSlot: -1,
-      legal: false,
-    ),
+    onBegin: (subject) {
+      _takenOff = switch (_lineOf(subject)) {
+        CelNodeRowAddress(:final held) => _layersNow(held),
+        _ => null,
+      };
+      _lifted.value = LayerRowDragState(
+        subject: subject,
+        caretSlot: -1,
+        legal: false,
+      );
+    },
     onUpdate: (_, _, {pointer}) {},
     onRowTarget: (_, _, _) {},
     onEffectUpdate: (_, _, {onRow}) {},
     onEnd: () {
       final (held, drop) = (_held, _drop.value);
+      final stands = held.isNotEmpty && _standsAsTaken(held.first);
       _letGo();
-      if (drop != null) _session.celLayers.move(held, drop.to);
+      if (drop != null && stands) _session.celLayers.move(held, drop.to);
     },
     onCancel: _letGo,
     isInRowSelection: (subject) =>
@@ -113,8 +129,16 @@ final class InnerLayerCarry {
       if (it.row == held.row && it.cel == held.cel && it.at.isNotEmpty) it,
   ];
 
+  CelLayers? _layersNow(CelNodeHeld held) =>
+      _session.layerById(held.row)?.frameById(held.cel)?.layers;
+
+  /// Whether the cel of [held] holds the very layers it was taken off.
+  bool _standsAsTaken(CelNodeHeld held) =>
+      _takenOff != null && identical(_layersNow(held), _takenOff);
+
   void _letGo() {
     _held = const [];
+    _takenOff = null;
     _drop.value = null;
     _lifted.value = null;
   }
@@ -129,9 +153,10 @@ final class InnerLayerCarry {
     required ({int steps, int inRow}) hand,
   }) {
     final (:steps, :inRow) = hand;
-    _held = carriedBy(held);
+    final stands = _standsAsTaken(held);
+    _held = stands ? carriedBy(held) : const [];
     final line = from + inRow;
-    if (from < 0 || line < 0 || line >= laid.lines.length) {
+    if (!stands || from < 0 || line < 0 || line >= laid.lines.length) {
       _drop.value = null;
       return;
     }

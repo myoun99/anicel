@@ -5,7 +5,8 @@ import '../../services/persistence/settings_file.dart';
 import '../../services/persistence/versioned_settings_file.dart';
 
 import '../../services/persistence/app_support_path.dart';
-import 'editor_action_registry.dart' show addEffectActionId;
+import 'editor_action_registry.dart'
+    show EditorActionIds, addEffectActionId, editorActionDefinitions;
 import 'shortcut_activator_codec.dart';
 import 'shortcut_presets.dart';
 import 'touch_shortcuts.dart' show TouchGesture;
@@ -72,6 +73,7 @@ Map<String, Object?> shortcutSettingsPayload({
   required Map<String, TouchGesture?> touch,
 }) => {
   _command: _commandHere(),
+  _keyed: _keyedSinceTheRelease,
   'preset': inUse.id,
   'overrides': {
     for (final MapEntry(key: layout, value: keys) in recorded.entries)
@@ -82,6 +84,53 @@ Map<String, Object?> shortcutSettingsPayload({
     for (final entry in touch.entries) entry.key: entry.value?.name,
   },
 };
+
+/// The actions that came with keys of their own after a public release — by
+/// when people had given keys of theirs to others.
+const List<String> _keyedSinceTheRelease = [
+  // 1.0.2 (F-761).
+  EditorActionIds.innerLayerUp,
+  EditorActionIds.innerLayerDown,
+];
+
+/// Where a shortcut document names those of [_keyedSinceTheRelease] the
+/// build that wrote it had.
+const String _keyed = 'keyed';
+
+/// What the actions of [_keyedSinceTheRelease] that the writer of [document]
+/// knew nothing of hold over [base]'s keys, where the person had [given] one
+/// of those to another action: the rest.
+///
+/// 🚨A key somebody gave an action presses it still, and who never uses what
+/// came later sees nothing of it (관제 2027-01-01, card F-759). ↩️Both held
+/// it, and the later in the registry won: a Shift+↑ recorded under 1.0.1
+/// could walk the layers in a cel. ⚠️Asked of a document once: written by
+/// this build it names them, and a key given since clashes as any does
+/// (I-158).
+Map<String, List<SingleActivator>> _lessWhatWasGiven(
+  ShortcutPreset base,
+  Map<String, List<SingleActivator>> given, {
+  required Map<String, Object?>? document,
+}) {
+  final known = document?[_keyed];
+  final law = ProgramKeys(given);
+  final less = <String, List<SingleActivator>>{};
+  for (final action in editorActionDefinitions) {
+    if (!_keyedSinceTheRelease.contains(action.id) ||
+        given.containsKey(action.id) ||
+        known is List && known.contains(action.id)) {
+      continue;
+    }
+    final ships = [
+      for (final key in presetActivators(base, action)) platformActivator(key),
+    ];
+    final left = law.of(action.id, ships);
+    if (left.length < ships.length) {
+      less[action.id] = left;
+    }
+  }
+  return less;
+}
 
 /// Where a shortcut document names the command key its keys were pressed
 /// under ([pressedHere]).
@@ -136,7 +185,7 @@ shortcutSettingsFromPayload(
           json,
           recordedById: byPreset,
           keeps: keeps,
-          pressed: pressed,
+          document: payload,
         ),
   ];
   final inUse = payload?['preset'];
@@ -147,7 +196,16 @@ shortcutSettingsFromPayload(
         _shippedPresetNamed(inUse),
     recorded: {
       for (final preset in ShortcutPreset.values)
-        preset: _shortcutKeysFromJson(byPreset[preset.name], keeps, pressed),
+        preset: switch (_shortcutKeysFromJson(
+          byPreset[preset.name],
+          keeps,
+          pressed,
+        )) {
+          final held => {
+            ..._lessWhatWasGiven(preset, held, document: payload),
+            ...held,
+          },
+        },
     },
     touch: _touchGesturesFromJson(payload?['touch'], keeps),
   );
@@ -175,6 +233,7 @@ String shortcutPresetSettingsFile(
     ShortcutSettingsStore.version,
     {
       _command: _commandHere(),
+      _keyed: _keyedSinceTheRelease,
       'presets': [
         _presetJson(
           UserShortcutPreset(
@@ -206,7 +265,7 @@ List<UserShortcutPreset>? shortcutPresetsInSettingsFile(
           preset,
           recordedById: const {},
           keeps: keeps,
-          pressed: pressedHere(lifted),
+          document: lifted,
         ),
     ];
   },
@@ -229,26 +288,38 @@ ShortcutPreset _shippedPresetNamed(Object? name) =>
     ShortcutPreset.named(name) ?? ShortcutPreset.anicel;
 
 /// One of the user's presets out of its saved [json], with what was
-/// recorded under it out of [recordedById], each key as it is [pressed]
-/// here; null where [json] is none. An action [keeps] declines is dropped.
+/// recorded under it out of [recordedById], each key as [document] has it
+/// pressed here ([pressedHere]); null where [json] is none. An action
+/// [keeps] declines is dropped.
 UserShortcutPreset? _userPresetFromJson(
   Object? json, {
   required Map<Object?, Object?> recordedById,
   required bool Function(String actionId) keeps,
-  required SingleActivator Function(SingleActivator) pressed,
+  required Map<String, Object?>? document,
 }) {
+  final pressed = pressedHere(document);
   if (json case {
     'id': final String id,
     'name': final String name,
     'base': final Object? base,
     'keys': final Object? keys,
   }) {
+    final own = _shortcutKeysFromJson(keys, keeps, pressed);
+    final recorded = _shortcutKeysFromJson(recordedById[id], keeps, pressed);
+    final standsOn = _shippedPresetNamed(base);
     return UserShortcutPreset(
       id: id,
       name: name,
-      base: _shippedPresetNamed(base),
-      keys: _shortcutKeysFromJson(keys, keeps, pressed),
-      recorded: {..._shortcutKeysFromJson(recordedById[id], keeps, pressed)},
+      base: standsOn,
+      keys: own,
+      recorded: {
+        ..._lessWhatWasGiven(
+          standsOn,
+          {...own, ...recorded},
+          document: document,
+        ),
+        ...recorded,
+      },
     );
   }
   return null;

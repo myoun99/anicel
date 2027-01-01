@@ -877,6 +877,101 @@ void main() {
     expect(selected(tester), ['Layer 3', 'Layer 2']);
   });
 
+  for (final (name, change) in <(String, void Function())>[
+    (
+      'taken out under the hand',
+      () => session.deleteCelNodes(session.rowSelectionVerbs.selectedCelNodes),
+    ),
+    (
+      'still there, one taken out from under it',
+      () => session.celLayers.delete([
+        (row: row, cel: cels[0], at: const [0]),
+      ]),
+    ),
+  ]) {
+    for (final movesOn in [true, false]) {
+      testWidgets('🚨a layer carried and $name carries nothing off: none '
+          'moves that was not taken${movesOn ? ', wherever the hand goes' : ''}', (
+        tester,
+      ) async {
+        session.celLayers
+          ..add(row, cels[0])
+          ..add(row, cels[0])
+          ..add(row, cels[0]);
+        await pump(tester, now);
+        final line = tester.getCenter(find.text('Layer 3'));
+        await drag(tester, line, line + const Offset(12, 2));
+        expect(selected(tester), ['Layer 3']);
+
+        final hand = await tester.startGesture(
+          line,
+          kind: PointerDeviceKind.mouse,
+        );
+        await hand.moveTo(tester.getCenter(lineAt(0, [1])));
+        await tester.pump();
+        final onto = tester.getTopLeft(lineAt(0, [3])) + const Offset(200, 4);
+        await hand.moveTo(onto);
+        await tester.pump();
+        expect(find.byType(InnerLayerDropLine), findsOneWidget);
+        change();
+        final left = [
+          for (final it in cel(0).layers.layers) it.number,
+        ];
+        final steps = session.historyManager.undoCount;
+        if (movesOn) {
+          await tester.pump();
+          await hand.moveTo(tester.getCenter(lineAt(0, [1])));
+          await tester.pump();
+          expect(find.byType(InnerLayerDropLine), findsNothing);
+          await hand.moveTo(onto);
+          await tester.pump();
+          expect(find.byType(InnerLayerDropLine), findsNothing);
+        }
+        await hand.up();
+        await tester.pumpAndSettle();
+        expect([for (final it in cel(0).layers.layers) it.number], left);
+        expect(session.historyManager.undoCount, steps);
+
+        // And the hand takes one again as ever.
+        final last = tester.getCenter(lineAt(0, [1]));
+        await drag(tester, last, last + const Offset(12, 2));
+        final again = await tester.startGesture(
+          last,
+          kind: PointerDeviceKind.mouse,
+        );
+        await again.moveTo(tester.getCenter(lineAt(0, [0])));
+        await tester.pump();
+        await again.moveTo(
+          tester.getBottomLeft(lineAt(0, [0])) + const Offset(200, -4),
+        );
+        await tester.pump();
+        await again.up();
+        await tester.pumpAndSettle();
+        expect(
+          [for (final it in cel(0).layers.layers) it.number],
+          isNot(left),
+        );
+        expect(session.historyManager.undoCount, steps + 1);
+      });
+    }
+  }
+
+  testWidgets('🚨a layer\'s clip pressed with its cel in the same hand leaves '
+      'the cel laid as it was: it has no clip to see', (tester) async {
+    session.celLayers.add(row, cels[0]);
+    await pump(tester, now);
+    await drag(
+      tester,
+      tester.getCenter(find.text(celName(0))),
+      tester.getCenter(find.text('Layer 2')),
+    );
+    expect(selected(tester), [celName(0), 'Layer 2'], reason: '⛔premise');
+    final id = '$row-${cels[0]}';
+    await press(tester, 'layers-cel-clip-$id-1');
+    expect(cel(0).layers.nodeAt(const [1])!.laying.clipsToBelow, isTrue);
+    expect(cel(0).layers.laying, laidPlain);
+  });
+
   testWidgets('a line that shows no more is in no hand: another cel\'s frame, '
       'and a fold, which takes it into what was shut', (tester) async {
     session.celLayers.add(row, cels[0]);

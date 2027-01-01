@@ -262,7 +262,12 @@ class CelLayerVerbs {
         continue;
       }
       made[cel] = switch ((at, layers.nodeAt(at))) {
-        ([], _) => layers.laidBy(laid(layers.laying)),
+        // A cel clips to nothing: no line of one has the switch, and one
+        // pressed on a layer in it with the cel in the same hand left it on
+        // in the cel, unseen (상담 2027-01-01, F-759).
+        ([], _) => layers.laidBy(
+          laid(layers.laying).withClip(clips: layers.laying.clipsToBelow),
+        ),
         (_, final node?) => layers.relaid(at, laid(node.laying)),
         (_, null) => layers,
       };
