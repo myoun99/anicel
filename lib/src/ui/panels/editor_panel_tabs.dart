@@ -607,6 +607,10 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
                                 _buildTabButton(index),
                               if (overflowing)
                                 _TabOverflowButton(
+                                  width: math.min(
+                                    EditorPanelTabs._tabExtent,
+                                    constraints.maxWidth,
+                                  ),
                                   groupId: widget.groupId,
                                   hidden: tabs.sublist(shown),
                                   activeTabId: widget.activeTabId,
@@ -1082,11 +1086,15 @@ class _PanelTabButton extends StatelessWidget {
 /// a puzzle rather than a list.
 class _TabOverflowButton extends StatelessWidget {
   const _TabOverflowButton({
+    required this.width,
     required this.groupId,
     required this.hidden,
     required this.activeTabId,
     required this.onTabSelected,
   });
+
+  /// A tab's place, or the whole of a strip narrower than that.
+  final double width;
 
   final String? groupId;
   final List<EditorPanelTab> hidden;
@@ -1127,7 +1135,7 @@ class _TabOverflowButton extends StatelessWidget {
       // tabs that jump under the pointer when you pick one are the thing
       // "selection must not rearrange the buttons" exists to prevent.
       child: SizedBox(
-        width: EditorPanelTabs._tabExtent,
+        width: width,
         child: Center(
           child: _activeHidden == null
               ? Text(

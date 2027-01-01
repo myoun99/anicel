@@ -20,6 +20,12 @@ import 'package:flutter/widgets.dart';
 /// promised. ([FloorFoldRow] is the row whose head's place is shown smaller
 /// with the rest.)
 ///
+/// 🗣️A head with a [headFloor] gives way first, its place down to that, and
+/// past it both are smaller by one factor, as [FloorFoldRow]'s are:
+/// the-brush-bar-on-the-top-strip-shrinks-to-nothing-on-a-narrow-window-Q1
+/// (유저 2027-01-01 「a로하고」 — 「목록 버튼도 줄인다 … 두 버튼이 모두
+/// 남고 누를 수 있습니다」).
+///
 /// ↩️Each of these rows was a `Row`, which lays a child that does not flex
 /// out with all the width there is: a tail wider than the row was laid out
 /// wider, and ran off it (the timeline's bar in a 360px window, a panel's
@@ -38,6 +44,7 @@ class KeptTailRow extends StatelessWidget {
     required this.tail,
     this.gap = 0,
     this.headKeeps = 0,
+    this.headFloor,
     this.tailAlong = 1,
   });
 
@@ -53,6 +60,10 @@ class KeptTailRow extends StatelessWidget {
   /// The least the [head] is left, where there is a head.
   final double headKeeps;
 
+  /// How far under [headKeeps] the [head]'s place goes before the tail is
+  /// shown smaller — null where it keeps that place.
+  final double? headFloor;
+
   /// How far along what the head leaves over the tail stands: at the row's
   /// end (1), against the head (0), or between.
   final double tailAlong;
@@ -64,6 +75,7 @@ class KeptTailRow extends StatelessWidget {
         tail: tail,
         gap: gap,
         headKeeps: headKeeps,
+        headFloor: headFloor,
         tailAlong: tailAlong,
       );
 }
@@ -261,6 +273,7 @@ class _KeptEnds extends SlottedMultiChildRenderObjectWidget<_Part, RenderBox> {
     required this.tail,
     required this.gap,
     required this.headKeeps,
+    required this.headFloor,
     required this.tailAlong,
   });
 
@@ -268,6 +281,7 @@ class _KeptEnds extends SlottedMultiChildRenderObjectWidget<_Part, RenderBox> {
   final Widget tail;
   final double gap;
   final double headKeeps;
+  final double? headFloor;
   final double tailAlong;
 
   @override
@@ -281,12 +295,18 @@ class _KeptEnds extends SlottedMultiChildRenderObjectWidget<_Part, RenderBox> {
 
   @override
   _RenderKeptEnds createRenderObject(BuildContext context) =>
-      _RenderKeptEnds(gap: gap, headKeeps: headKeeps, tailAlong: tailAlong);
+      _RenderKeptEnds(
+        gap: gap,
+        headKeeps: headKeeps,
+        headFloor: headFloor,
+        tailAlong: tailAlong,
+      );
 
   @override
   void updateRenderObject(BuildContext context, _RenderKeptEnds row) => row
     ..gap = gap
     ..headKeeps = headKeeps
+    ..headFloor = headFloor
     ..tailAlong = tailAlong;
 }
 
@@ -439,8 +459,10 @@ class _RenderKeptEnds extends _RenderScaledParts {
   _RenderKeptEnds({
     required super.gap,
     required double headKeeps,
+    required double? headFloor,
     required double tailAlong,
   }) : _headKeeps = headKeeps,
+       _headFloor = headFloor,
        _tailAlong = tailAlong;
 
   double _headKeeps;
@@ -448,6 +470,15 @@ class _RenderKeptEnds extends _RenderScaledParts {
   set headKeeps(double value) {
     if (value != _headKeeps) {
       _headKeeps = value;
+      markNeedsLayout();
+    }
+  }
+
+  double? _headFloor;
+  double? get headFloor => _headFloor;
+  set headFloor(double? value) {
+    if (value != _headFloor) {
+      _headFloor = value;
       markNeedsLayout();
     }
   }
@@ -469,11 +500,16 @@ class _RenderKeptEnds extends _RenderScaledParts {
     // The kept end is laid out at its own size, as a scaling box lays its
     // child, and shown smaller where the row cannot hold it.
     tail.layout(const BoxConstraints(), parentUsesSize: true);
+    final own = tail.size;
+    if ((head, _headFloor) case (final head?, final floor?)
+        when own.width > size.width - _gap - floor) {
+      _putBothSmaller(head, tail, floor);
+      return;
+    }
     final room = math.max(
       0.0,
-      size.width - (head == null ? 0 : _gap + _headKeeps),
+      size.width - (head == null ? 0 : _gap + (_headFloor ?? _headKeeps)),
     );
-    final own = tail.size;
     final byWidth = own.width > room ? room / own.width : 1.0;
     final byHeight = own.height > size.height ? size.height / own.height : 1.0;
     final scale = math.min(byWidth, byHeight);
@@ -497,6 +533,25 @@ class _RenderKeptEnds extends _RenderScaledParts {
     _put(_Part.head, head, 0, 1);
     final from = head.size.width + _gap;
     _put(_Part.tail, tail, from + (end - from) * _tailAlong, scale);
+  }
+
+  /// [head] at its [floor] and the tail after it, by the one factor that
+  /// stands the two in the row.
+  void _putBothSmaller(RenderBox head, RenderBox tail, double floor) {
+    final scale = math.min(
+      size.width / (floor + _gap + tail.size.width),
+      size.height / math.max(size.height, tail.size.height),
+    );
+    head.layout(
+      BoxConstraints(
+        minWidth: floor,
+        maxWidth: floor,
+        maxHeight: size.height,
+      ),
+      parentUsesSize: true,
+    );
+    _put(_Part.head, head, 0, scale);
+    _put(_Part.tail, tail, size.width - tail.size.width * scale, scale);
   }
 }
 
