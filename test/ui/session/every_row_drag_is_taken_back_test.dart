@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/session_row_button_presses.dart';
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
@@ -30,7 +32,17 @@ import '../../helpers/attached_run.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  for (final MapEntry(key: name, value: build) in _cuts.entries) {
+  /// Every press [asked] makes of a session [build] laid: the project is
+  /// taken back as it was, done again, and its rows stand whole.
+  void takesBackEvery(
+    String name,
+    void Function(EditorSessionManager s) build,
+    void Function(
+      EditorSessionManager Function() session,
+      void Function(String said, void Function() act) press,
+    )
+    asked,
+  ) {
     test('🎯$name', () {
       var s = sessionOf(build);
       final wrong = <String>[];
@@ -69,18 +81,27 @@ void main() {
         }
       }
 
-      for (var cut = 0; cut < s.activeTrack.cuts.length; cut += 1) {
-        for (var held = 0; held < _rowsOf(s, cut).length; held += 1) {
-          final row = _rowsOf(s, cut)[held];
-          for (var onto = 0; onto < _rowsOf(s, cut).length; onto += 1) {
+      asked(() => s, press);
+      expect(done, greaterThan(10), reason: '⛔전제');
+      expect(wrong, isEmpty);
+    });
+  }
+
+  for (final MapEntry(key: name, value: build) in _cuts.entries) {
+    takesBackEvery(name, build, (session, press) {
+      for (var cut = 0; cut < session().activeTrack.cuts.length; cut += 1) {
+        for (var held = 0; held < _rowsOf(session(), cut).length; held += 1) {
+          final row = _rowsOf(session(), cut)[held];
+          for (var onto = 0; onto < _rowsOf(session(), cut).length; onto += 1) {
             press(
               'in cut $cut, ${row.name} let go on '
-              '${_rowsOf(s, cut)[onto].name}',
-              () => _letGo(s, cut: cut, held: held, onto: onto),
+              '${_rowsOf(session(), cut)[onto].name}',
+              () => _letGo(session(), cut: cut, held: held, onto: onto),
             );
           }
           press('in cut $cut, ${row.name} deleted', () {
-            s.selectCut(s.activeTrack.cuts[cut].id);
+            final s = session()
+              ..selectCut(session().activeTrack.cuts[cut].id);
             s.selectLayer(s.layers[held].id);
             if (s.layerVerbs.canDeleteActiveLayer) {
               s.layerVerbs.deleteActiveLayer();
@@ -88,16 +109,50 @@ void main() {
           });
           if (row.kind.groupsLayers) {
             press('in cut $cut, ${row.name} taken away', () {
-              s.selectCut(s.activeTrack.cuts[cut].id);
+              final s = session()
+                ..selectCut(session().activeTrack.cuts[cut].id);
               s.folders.dissolveFolder(s.layers[held].id);
             });
           }
         }
       }
-      expect(done, greaterThan(10), reason: '⛔전제');
-      expect(wrong, isEmpty);
     });
   }
+
+  // Of rows chosen together the ones between go too, each with what it
+  // carries alone: a base with its group, a folder with what it holds. And
+  // where one of them stays in the group it rides, what stands between it
+  // and the group rides there too.
+  takesBackEvery('two rows of a cut chosen, in two linked cuts', (s) {
+    mirrorsOn(s, conteRow(s, const [2]), 1);
+    final under = drawingRow(s, const [4]);
+    final base = drawingRow(s, const [4]);
+    mirrorsOn(s, base, 2);
+    int at(LayerId id) => s.layers.indexWhere((row) => row.id == id);
+    _letGo(s, cut: 0, held: at(under), onto: at(base));
+    _rowInAFolder(s);
+    s.cutVerbs.createLinkedCutFromActiveCut();
+  }, (session, press) {
+    final rows = [for (final row in _rowsOf(session(), 0)) row.name];
+    for (var held = 0; held < rows.length; held += 1) {
+      for (var beside = 0; beside < rows.length; beside += 1) {
+        for (var onto = 0; onto < rows.length; onto += 1) {
+          if (beside != held) {
+            press(
+              '${rows[held]} let go with ${rows[beside]} on ${rows[onto]}',
+              () => _letGo(
+                session(),
+                cut: 0,
+                held: held,
+                beside: beside,
+                onto: onto,
+              ),
+            );
+          }
+        }
+      }
+    }
+  });
 }
 
 final _cuts = <String, void Function(EditorSessionManager s)>{
@@ -218,8 +273,13 @@ void _letGo(
   required int cut,
   required int held,
   required int onto,
+  int? beside,
 }) {
   s.selectCut(s.activeTrack.cuts[cut].id);
+  s.rowSelection.value = [
+    if (beside != null)
+      for (final at in [held, beside]) LayerRowAddress(s.layers[at].id),
+  ];
   s.layerRowDragVerbs
     ..beginLayerRowDrag(LayerRowSubject(s.layers[held].id))
     ..updateLayerRowDropOnRow(s.layers, onto, s.layers[onto].id)

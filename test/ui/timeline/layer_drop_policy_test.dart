@@ -72,6 +72,151 @@ void main() {
         endExclusive: 3,
       ));
     });
+
+    test('a base between two chosen rows takes its group, and a folder its '
+        'subtree, past the one chosen last', () {
+      final stack = [
+        _row('p'),
+        _row('m', folderId: 'F'),
+        _row('base', folderId: 'F'),
+        _row('over', attachedTo: 'base', folderId: 'F'),
+        _row('outer', attachedTo: 'base', folderId: 'F'),
+        _row('F', kind: LayerKind.folder),
+        _row('q'),
+      ];
+      expect(
+        layerDragRun(
+          stack,
+          const LayerId('p'),
+          alsoMoving: {const LayerId('p'), const LayerId('over')},
+        ),
+        (start: 0, endExclusive: 5),
+      );
+      expect(
+        layerDragRun(
+          stack,
+          const LayerId('q'),
+          alsoMoving: {const LayerId('q'), const LayerId('outer')},
+        ),
+        (start: 1, endExclusive: 7),
+      );
+    });
+  });
+
+  group('rows carried with one that stays in its group', () {
+    final stack = [
+      _row('p'),
+      _row('under', attachedTo: 'B', placement: AttachedPlacement.below),
+      _row('B'),
+      _row('over', attachedTo: 'B'),
+      _row('outer', attachedTo: 'B'),
+      _row('q'),
+      _row('r'),
+    ];
+    LayerDropPlan? drop(String held, String beside, int at) => resolveLayerDrop(
+      stack: stack,
+      movingId: LayerId(held),
+      insertAt: at,
+      alsoMoving: {LayerId(held), LayerId(beside)},
+    );
+    List<String> mounted(LayerDropPlan? plan) => [
+      for (final mount in plan!.attach.mounts)
+        '${mount.layerId}>${mount.baseId}:${mount.placement.name}',
+    ];
+
+    test('🎯between two rows of it they ride too, whoever is held, and the one '
+        'that rode is not mounted again', () {
+      for (final (held, beside) in [('outer', 'q'), ('q', 'outer')]) {
+        final plan = drop(held, beside, 3);
+        expect(_ids(plan!.order), ['p', 'under', 'B', 'outer', 'q', 'over', 'r']);
+        expect(mounted(plan), ['q>B:above']);
+        expect(plan.attach.detachIds, isEmpty);
+        expect(plan.attach.sideChanges, isEmpty);
+      }
+    });
+
+    test('carried to its other side, the one that rode turns to it', () {
+      final plan = drop('outer', 'q', 2);
+      expect(_ids(plan!.order), ['p', 'under', 'outer', 'q', 'B', 'over', 'r']);
+      expect(mounted(plan), ['q>B:below']);
+      expect(
+        [for (final change in plan.attach.sideChanges) change.layerId.value],
+        ['outer'],
+      );
+    });
+
+    test('🎯at its edge, what stands between it and the one that stays rides '
+        'too', () {
+      for (final (held, beside) in [('p', 'under'), ('under', 'p')]) {
+        final plan = drop(held, beside, 5);
+        expect(_ids(plan!.order), ['B', 'over', 'outer', 'p', 'under', 'q', 'r']);
+        expect(mounted(plan), ['p>B:above']);
+      }
+    });
+
+    test('⛔put down where they stood, the other joins nothing', () {
+      for (final (held, beside, at) in [
+        ('p', 'under', 0),
+        ('under', 'p', 0),
+        ('q', 'outer', 6),
+        ('outer', 'q', 6),
+      ]) {
+        expect(drop(held, beside, at), isNull, reason: held);
+      }
+    });
+
+    test('an empty folder that rides moves in its group, mounted no more', () {
+      final plan = resolveLayerDrop(
+        stack: [
+          _row('B'),
+          _row('F', kind: LayerKind.folder, attachedTo: 'B'),
+          _row('over', attachedTo: 'B'),
+        ],
+        movingId: const LayerId('F'),
+        insertAt: 3,
+      );
+      expect(_ids(plan!.order), ['B', 'over', 'F']);
+      expect(mounted(plan), isEmpty);
+    });
+
+    test('⛔and what stands past that one rides nothing', () {
+      // Put down where they stood, the other leaves its folder and no more.
+      final plan = resolveLayerDrop(
+        stack: [
+          _row('B'),
+          _row('outer', attachedTo: 'B'),
+          _row('q', folderId: 'F'),
+          _row('m', folderId: 'F'),
+          _row('F', kind: LayerKind.folder),
+        ],
+        movingId: const LayerId('outer'),
+        insertAt: 1,
+        alsoMoving: {const LayerId('outer'), const LayerId('q')},
+      );
+      expect(_ids(plan!.order), ['B', 'outer', 'q', 'm', 'F']);
+      expect(plan.folderIds, {const LayerId('q'): null});
+      expect(mounted(plan), isEmpty);
+      expect(plan.attach.detachIds, isEmpty);
+    });
+
+    test('⛔no landing where one of them may ride nothing', () {
+      final withBase = [
+        _row('B'),
+        _row('over', attachedTo: 'B'),
+        _row('outer', attachedTo: 'B'),
+        _row('C'),
+        _row('c', attachedTo: 'C'),
+      ];
+      expect(
+        resolveLayerDrop(
+          stack: withBase,
+          movingId: const LayerId('outer'),
+          insertAt: 1,
+          alsoMoving: {const LayerId('outer'), const LayerId('C')},
+        ),
+        isNull,
+      );
+    });
   });
 
   group('which way the surface runs is inferred, not declared', () {
