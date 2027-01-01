@@ -40,7 +40,12 @@ import '../services/commands/update_layer_timeline_command.dart';
 import '../services/commands/update_project_trailing_frames_command.dart';
 import '../services/history_manager.dart';
 import '../services/project_lookup.dart'
-    show celBankLanesOf, cutWritingRow, layerAnywhereOrNull, stackWritingRow;
+    show
+        celBankLanesOfRow,
+        cutWritingRow,
+        layerAnywhereOrNull,
+        leavingWhatTheyOrphaned,
+        stackWritingRow;
 import '../services/project_repository.dart';
 
 part 'timeline/timeline_marks.dart';
@@ -706,18 +711,26 @@ class TimelineController {
   /// The OTHER lanes [layerId]'s cel bank is exposed through — what every
   /// cel-lifetime decision here asks beside the edited lane, and what a drag
   /// that carries cels off the row asks too (F-136, see [CelBankLanes]).
-  /// With no cut, or for a track-owned row, the bank is nobody else's.
+  /// For a track-owned row the bank is nobody else's.
   ///
   /// The decision comment on what counts as exposing a cel (never a ghost)
   /// moved with the predicate to [laneExposesFrame].
   CelBankLanes bankLanesOf(LayerId layerId) {
     final project = _repository.currentProject;
-    final cutId = _cutId;
-    if (project == null || cutId == null) {
-      return CelBankLanes.unshared;
-    }
-    return celBankLanesOf(project, cutId: cutId, layerId: layerId);
+    return project == null
+        ? CelBankLanes.unshared
+        : celBankLanesOfRow(project, layerId, standing: _cutId);
   }
+
+  /// [edits], the rows one step lays, each less what the step orphaned
+  /// ([leavingWhatTheyOrphaned]).
+  List<({Layer before, Layer after})> leavingTogether(
+    List<({Layer before, Layer after})> edits,
+  ) => leavingWhatTheyOrphaned(
+    _repository.requireProject(),
+    edits,
+    standing: _cutId,
+  );
 
   Frame _requireFrameInLayer({required Layer layer, required FrameId frameId}) {
     return layer.frameById(frameId) ??

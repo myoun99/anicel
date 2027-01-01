@@ -4,7 +4,6 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart' show mapEquals;
 
-import '../../../models/cel_bank_lanes.dart' show layerLeavingWhatItOrphaned;
 import '../../../models/cut.dart';
 import '../../../models/cut_end_gap.dart';
 import '../../../models/cut_id.dart';
@@ -20,7 +19,6 @@ import '../../../models/timeline_repeat.dart' show ghostFreeTimeline;
 import '../../../models/track_id.dart';
 import '../../../models/held_blocks.dart' show HeldBand;
 import '../../../services/editing/cut_deletion_helpers.dart' show CutsLeaving;
-import '../../../services/project_lookup.dart' show celBankLanesOf;
 import '../../storyboard_layer_policy.dart';
 import '../../timeline/timeline_drag_preview.dart';
 import 'edge_drag_roles.dart';
@@ -379,23 +377,12 @@ sealed class CutTrimDrag implements EditorDragSession {
         if (next == null || mapEquals(next, ghostFreeTimeline(row))) {
           continue;
         }
-        // A panel a lead edge swept away takes its cel with it, as a frame
-        // block's does (F-136, I-179).
-        edits.add((
-          before: row,
-          after: layerLeavingWhatItOrphaned(
-            row,
-            row.copyWith(timeline: next),
-            bank: celBankLanesOf(
-              _roles.project.repository.requireProject(),
-              cutId: cutId,
-              layerId: row.id,
-            ),
-          ),
-        ));
+        edits.add((before: row, after: row.copyWith(timeline: next)));
       }
     }
-    return edits;
+    // A panel a lead edge swept away takes its cel with it, as a frame
+    // block's does (F-136, I-179).
+    return _roles.controllers.timelineController.leavingTogether(edits);
   }
 }
 

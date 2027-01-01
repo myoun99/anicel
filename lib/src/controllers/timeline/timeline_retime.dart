@@ -163,10 +163,13 @@ class _TimelineRetime {
     List<SpliceRider> riders = const [],
   }) => [
     for (final rider in riders) _riderEdit(rider),
-    for (final run in runs) _splicedLayer(run),
+    // A cel nothing points at any more leaves with the exposure that was
+    // its last use — the same bookkeeping the retired relink branch did,
+    // now asked of the WHOLE row rather than of one replaced block.
+    ..._controller.leavingTogether([for (final run in runs) _spliced(run)]),
   ];
 
-  ({Layer before, Layer after}) _splicedLayer(SpliceRun run) {
+  ({Layer before, Layer after}) _spliced(SpliceRun run) {
     final before = _controller._requireLayer(run.layerId);
     // 🚨F-134: the splice plans on the GHOST-FREE row, the base every
     // other planner reads. A ghost split at the insertion point came back
@@ -180,18 +183,14 @@ class _TimelineRetime {
       liftCount: run.liftCount,
       clip: run.clip,
     );
-    // A cel nothing points at any more leaves with the exposure that was
-    // its last use — the same bookkeeping the retired relink branch did,
-    // now asked of the WHOLE row rather than of one replaced block.
-    final after = _controller._leavingWhatItOrphaned(
-      before,
-      before.copyWith(
+    return (
+      before: before,
+      after: before.copyWith(
         frames: [...before.frames, ...run.bornFrames],
         timeline: nextTimeline,
         audioClips: [...before.audioClips, ...run.bornSounds],
       ),
     );
-    return (before: before, after: after);
   }
 
   /// [rider] gaining its born cels and the base links that name them.

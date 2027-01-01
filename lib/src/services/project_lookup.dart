@@ -344,11 +344,13 @@ CanvasSize? rowPoseSpace(
 
 /// The lanes of every OTHER use of ([cutId], [layerId])'s cel bank — its
 /// 겸용 siblings in other cuts and its link-duplicated twins in its own —
-/// or [CelBankLanes.unshared] when the row is not linked (F-136).
+/// or [CelBankLanes.unshared] when the row is not linked (F-136) — each as
+/// [laid] has it, where the step that asks lays that row too.
 CelBankLanes celBankLanesOf(
   Project project, {
   required CutId cutId,
   required LayerId layerId,
+  Map<LayerId, Layer> laid = const {},
 }) {
   final group = project.linkRegistry.groupOf(cutId: cutId, layerId: layerId);
   if (group == null) {
@@ -361,14 +363,72 @@ CelBankLanes celBankLanesOf(
   return CelBankLanes(
     [
       for (final member in others)
-        requireLayer(
-          project,
-          cutId: member.cutId,
-          layerId: member.layerId,
-        ).timeline,
+        (laid[member.layerId] ??
+                requireLayer(
+                  project,
+                  cutId: member.cutId,
+                  layerId: member.layerId,
+                ))
+            .timeline,
     ],
     rows: {for (final member in others) member.layerId},
   );
+}
+
+/// [celBankLanesOf] the row [layerId] in the cut it is in, [standing] the
+/// one stood in — or [CelBankLanes.unshared] for a track's own row, whose
+/// bank is nobody else's.
+///
+/// ↩️It was asked of the cut stood in: under a band over the track's conte
+/// (I-73-cross-cut-sweep) the row is in another, and is linked with nothing
+/// there — so a panel deleted in one took its picture from the cut linked
+/// with it (2027-01-01).
+CelBankLanes celBankLanesOfRow(
+  Project project,
+  LayerId layerId, {
+  required CutId? standing,
+  Map<LayerId, Layer> laid = const {},
+}) => switch (cutIdOfLayer(project, layerId, standing: standing)) {
+  final cutId? => celBankLanesOf(
+    project,
+    cutId: cutId,
+    layerId: layerId,
+    laid: laid,
+  ),
+  null => CelBankLanes.unshared,
+};
+
+/// The rows one step lays, each less the cels the step orphaned
+/// ([layerLeavingWhatItOrphaned]) — asked of its bank as the whole step
+/// leaves it: a cel one of two linked rows lets go of is the other's where
+/// it takes it in the same step, and gone where both let go of it.
+///
+/// ↩️Each row asked the other's lane as it stood before the step: a linked
+/// paste swept the block it had just laid, its picture with it, and a cel
+/// deleted from both rows at once stayed in their bank, shown nowhere
+/// (상담 2027-01-01).
+List<({Layer before, Layer after})> leavingWhatTheyOrphaned(
+  Project project,
+  List<({Layer before, Layer after})> edits, {
+  required CutId? standing,
+}) {
+  final laid = {for (final (before: _, :after) in edits) after.id: after};
+  return [
+    for (final (:before, :after) in edits)
+      (
+        before: before,
+        after: layerLeavingWhatItOrphaned(
+          before,
+          after,
+          bank: celBankLanesOfRow(
+            project,
+            before.id,
+            standing: standing,
+            laid: laid,
+          ),
+        ),
+      ),
+  ];
 }
 
 /// What ([cutId], [attached])'s link group says about its mirror cels
