@@ -161,6 +161,56 @@ void main() {
       }
     });
 
+    test('🚨what a run outside the line holds is taken off the line\'s — and '
+        'is the line\'s again once it puts it down', () async {
+      // 관제 2027-01-02: a land\'s ten stood on top of the line\'s eighteen.
+      final line = Directory.systemTemp.createTempSync('queue_beside');
+      addTearDown(() => deleteAfterSessionEnds(line));
+      File('${line.path}/$kSuitesFile').writeAsStringSync('18');
+      await outsideTheLine('gates', beside: line, (turn) async {
+        expect(machineSuitesOf(line), 18, reason: 'it holds nothing yet');
+        expect(await turn.take(files: 325), 10);
+        expect(machineSuitesOf(line), 8);
+        expect(heldTickets(line, mine: '', ended: runHasEnded), isEmpty);
+        turn.putDown();
+        expect(machineSuitesOf(line), 18, reason: 'between its batches');
+        expect(await turn.take(files: 2), 2);
+        expect(machineSuitesOf(line), 16);
+        // ⛔The line never stands still for one.
+        File('${line.path}/$kSuitesFile').writeAsStringSync('3');
+        expect(machineSuitesOf(line), 1);
+        File('${line.path}/$kSuitesFile').writeAsStringSync('18');
+      });
+      expect(machineSuitesOf(line), 18);
+      expect(
+        line.listSync().where((e) => e.path.contains(kBeside)),
+        isEmpty,
+      );
+      expect(
+        File('tool/affected_tests.dart').readAsStringSync(),
+        matches(
+          RegExp(
+            r'outsideTheLine\([^;]*beside: queueFolder\(Platform\.environment\)',
+          ),
+        ),
+        reason: 'the run a land starts says it',
+      );
+    });
+
+    test('⛔one that was killed outside the line holds nothing of it', () {
+      final line = Directory.systemTemp.createTempSync('queue_gone');
+      addTearDown(() => deleteAfterSessionEnds(line));
+      final note = File('${line.path}/${ticketName(1, 1)}$kBeside')
+        ..writeAsStringSync('1\n');
+      File('${note.path}.json').writeAsStringSync(
+        '{"state":"running","suites":6,"what":"gates"}',
+      );
+      expect(suitesBeside(line), 6, reason: 'not locked yet, maybe');
+      note.setLastModifiedSync(DateTime(2027));
+      expect(machineSuitesOf(line), kMachineSuites);
+      expect(note.existsSync(), isFalse);
+    });
+
     test('a run alone in the line takes the machine — or what it asked for',
         () {
       expect(decide('a', [waiting('a')]), 10);

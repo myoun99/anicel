@@ -1707,6 +1707,7 @@ Future<int> _runTests(
     await outsideTheLine(
       'affected_tests',
       runBatches,
+      beside: queueFolder(Platform.environment),
       say: _report,
       asked: concurrency,
     );

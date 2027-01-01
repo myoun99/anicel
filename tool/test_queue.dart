@@ -103,9 +103,50 @@ const kMachineSuites = 10;
 /// against 2.4 at ten, with less memory held. No file failed at any count.
 const kSuitesFile = 'suites';
 
-/// The suites [line] holds between its runs: what its [kSuitesFile] says,
-/// or [kMachineSuites] when it says no whole number above zero.
+/// What a run that stands in no line ([outsideTheLine]) lays beside the
+/// tickets: held as one is, and read by no one who counts the line's runs.
+const kBeside = '.beside';
+
+/// The suites held beside [line] by runs that stand outside it. One that is
+/// gone holds none, and its note goes.
+int suitesBeside(Directory line) {
+  var held = 0;
+  final now = DateTime.now();
+  try {
+    for (final entity in line.listSync()) {
+      if (entity is! File || !entity.path.endsWith(kBeside)) continue;
+      // As young as a ticket may be before it is locked ([heldTickets]).
+      final young = now.difference(entity.lastModifiedSync()) < kTicketSettles;
+      if (!young && runHasEnded(entity)) {
+        _deleteQuietly(entity);
+        _deleteQuietly(File('${entity.path}.json'));
+        continue;
+      }
+      held += standingOf(line, entity.uri.pathSegments.last).suites ?? 0;
+    }
+  } on FileSystemException {
+    // No folder yet: nobody stands beside it.
+  }
+  return held;
+}
+
+/// The suites [line] holds between its runs now: what the machine holds
+/// ([suitesNamed]) less what runs outside the line hold ([suitesBeside]) —
+/// and a third of it at the least, so that the line never stands still for
+/// one of them.
+///
+/// 관제 2027-01-02: a land's gate ran ten suites on top of the line's
+/// eighteen — twenty-eight testers on sixteen cores — and four files of it
+/// ran out of their time that are green. The number is the machine's, as
+/// 유저 set it; who runs outside the line is counted in it.
 int machineSuitesOf(Directory line) {
+  final named = suitesNamed(line);
+  return math.max((named + 2) ~/ 3, named - suitesBeside(line));
+}
+
+/// The suites the machine of [line] holds: what its [kSuitesFile] says, or
+/// [kMachineSuites] when it says no whole number above zero.
+int suitesNamed(Directory line) {
   try {
     final said = int.tryParse(
       File('${line.path}/$kSuitesFile').readAsStringSync().trim(),
@@ -1252,11 +1293,11 @@ class Ticket {
     String what, {
     bool first = false,
     bool last = false,
+    bool beside = false,
   }) {
     line.createSync(recursive: true);
-    final file = File(
-      '${line.path}/${ticketName(DateTime.now().microsecondsSinceEpoch, pid)}',
-    );
+    final named = ticketName(DateTime.now().microsecondsSinceEpoch, pid);
+    final file = File('${line.path}/$named${beside ? kBeside : ''}');
     final lock = file.openSync(mode: FileMode.append);
     lock.lockSync(FileLock.exclusive);
     // It has content on purpose, written under the lock: an empty ticket
@@ -1374,8 +1415,10 @@ class Turn {
     bool first = false,
     bool last = false,
     this.spare = spareSuites,
+    Directory? beside,
   }) : _first = first,
-       _last = last {
+       _last = last,
+       _outsideOf = beside {
     final folder = _folder;
     if (folder != null) _ticket = _newTicket(folder);
   }
@@ -1386,6 +1429,11 @@ class Turn {
   final Directory? _folder;
   final String _what;
   Ticket? _ticket;
+
+  /// The line this run stands outside of and tells what it holds
+  /// ([suitesBeside]).
+  final Directory? _outsideOf;
+  Ticket? _note;
 
   final bool _first;
   final bool _last;
@@ -1421,7 +1469,17 @@ class Turn {
     final folder = _folder;
     if (folder == null) {
       // No machine folder: no line to stand in, and the machine is its own.
-      return [kMachineSuites, ?asked, ?files].reduce(math.min);
+      final suites = [kMachineSuites, ?asked, ?files].reduce(math.min);
+      if (_outsideOf case final line?) {
+        (_note ??= Ticket.take(line, _what, beside: true)).running(
+          suites,
+          files,
+          work: work,
+          longest: longest,
+        );
+        _noteUsage();
+      }
+      return suites;
     }
     _ticket!
       ..stands(first: first, last: last)
@@ -1544,16 +1602,18 @@ class Turn {
   /// suites until it takes them again.
   void putDown() {
     _ticket?.waiting(null);
+    _note?.waiting(null);
     _noteUsage();
   }
 
   void _giveBack() {
     _ticket?.giveBack();
+    _note?.giveBack();
     _noteUsage();
   }
 
   void _noteUsage() {
-    final folder = _folder;
+    final folder = _folder ?? _outsideOf;
     if (folder != null) _deciding(folder, () => noteUsage(folder));
   }
 }
@@ -1601,19 +1661,19 @@ Future<T> standInLine<T>(
 ///
 /// ⚙️A CI SHARD'S (`affected_tests --outside-the-line`, which only a list
 /// run may ask for there): its runner holds one job, so there is no line
-/// to share. ↩️And a land's gates', for the parity list they ran through
-/// `affected_tests` till the C engine went (2026-11-13) — 유저 10-08,
+/// to share. And a land's gates' — 유저 10-08,
 /// a-sent-lane-is-gated-once-Q1 「착지 게이트는 이 넷에 세지 않는다」: a land
 /// waiting in the line would hold the land's turn all the while, and every
-/// other lane's land behind it. A land's analyze and architecture tests
-/// run straight from `tool/lane.sh`.
+/// other lane's land behind it. It says what it holds [beside] the line,
+/// which shares out the rest ([machineSuitesOf]).
 Future<T> outsideTheLine<T>(
   String what,
   Future<T> Function(Turn turn) run, {
   int? asked,
+  Directory? beside,
   void Function(String) say = print,
-}) => run(
-  Turn._(
+}) async {
+  final turn = Turn._(
     null,
     what,
     asked: asked,
@@ -1622,8 +1682,14 @@ Future<T> outsideTheLine<T>(
     say: say,
     lookAgain: kLookAgain,
     askAgain: kAskAgain,
-  ),
-);
+    beside: beside,
+  );
+  try {
+    return await run(turn);
+  } finally {
+    turn._giveBack();
+  }
+}
 
 /// Runs [run] — one `flutter test` naming [files] test files, or any one
 /// command — in its turn in the machine's line, at its head when [first],
@@ -1801,7 +1867,8 @@ int? lineMoved(Directory line) {
 void noteUsage(Directory line) {
   final standings = [
     for (final entity in line.listSync())
-      if (entity is File && entity.path.endsWith('.ticket'))
+      if (entity is File &&
+          (entity.path.endsWith('.ticket') || entity.path.endsWith(kBeside)))
         standingOf(line, entity.uri.pathSegments.last),
   ]..sort((a, b) => a.name.compareTo(b.name));
   final held = standings.fold<int>(0, (n, s) => n + (s.suites ?? 0));
@@ -1972,7 +2039,7 @@ Future<void> main(List<String> args) async {
     final from = to.subtract(Duration(hours: hours));
     final rows = file.readAsLinesSync();
     final (:waited, :held) = usageOf(rows, from: from, to: to);
-    final machine = machineSuitesOf(line!);
+    final machine = suitesNamed(line!);
     stdout.writeln(
       'the last $hours h: runs waited ${waited.inMinutes} min, and the runs '
       'held ${held.toStringAsFixed(1)} of $machine suites meanwhile — '
