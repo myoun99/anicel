@@ -1199,8 +1199,11 @@ O=$(out "$E/home" land lump)
 has "a land of 41 commits wants to say why" "$O" "41 commits in one land, over 40"
 check "before a gate ran" "$(( $(gates_run) - N ))" 0
 check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
-O=$(LANE_LUMP="one change, all of it" out "$E/home" land lump)
-has "and says it in its log" "$O" "41 commits in one land — one change, all of it"
+O=$(out "$E/home" firm lump)
+has "and is not firm without it" "$O" "41 commits in one land, over 40"
+check "nor in the line" "$(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ') $(( $(gates_run) - N ))" "0 0"
+O=$(LANE_LUMP="one change, all of it" out "$E/home" firm lump)
+has "firm with it, its land reads it where it is written" "$O" "41 commits in one land — one change, all of it"
 has "then lands" "$O" "merged work/lump"
 # A lock of seven crates from the registry and the workspace's own, and a
 # machine that downloaded one of them. Of the six not here, four are built

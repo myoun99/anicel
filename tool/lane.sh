@@ -1859,6 +1859,10 @@ give_turn_back() {
 # firm when the line comes free, some twenty commits. ↩️That morning's held 166: one red
 # in it asked for all of it again, and everybody's next work waited on it.
 # So past LUMP_OVER commits a land wants its reason, which its log then shows.
+# 🆕AND THE REASON IS WRITTEN WITH THE LANE, AS IT IS CALLED FIRM (관제
+# 2027-01-02): a lane is landed by whoever holds the line, whose environment
+# knows nothing of it. One of 66 commits was called firm without, its land
+# refused it, and it stood in the line with nobody landing.
 LUMP_OVER=40
 # When the lanes asked for were last written to, how long the land stood for
 # its turn and when it took it (landing_told).
@@ -1868,11 +1872,12 @@ refuse_the_lump() {
   for name in "${NAMES[@]}"; do
     count="$(git -C "$ROOT" rev-list --count --no-merges "$TRUNK..work/$name" 2>/dev/null)"
     all=$(( all + ${count:-0} ))
+    [ -n "${LANE_LUMP:-}" ] || LANE_LUMP="$(sed -n 3p "$(firm_file "$name")" 2>/dev/null)"
   done
   [ "$all" -gt "$LUMP_OVER" ] || return 0
   [ -n "${LANE_LUMP:-}" ] || die "$all commits in one land, over $LUMP_OVER — a bundle leaves small
   A red among them takes all of them down. Land the first part that stands by
-  itself, or say why they go as one: LANE_LUMP=\"<why>\" bash tool/lane.sh land …"
+  itself, or say why they go as one: LANE_LUMP=\"<why>\" bash tool/lane.sh firm …"
   echo "lane: $all commits in one land — $LANE_LUMP"
 }
 
@@ -1906,7 +1911,7 @@ firm_file() { echo "$(firm_folder)/$(tr '/' '%' <<<"$1")"; }
 # was by the look that measures what goes next, which nobody asks.
 firm_follows() {
   local file sha rest; file="$(firm_file "$1")"
-  { read -r sha && read -r rest; } 2>/dev/null <"$file" || return 0
+  { read -r sha && rest="$(cat)"; } 2>/dev/null <"$file" || return 0
   [ "$sha" = "$2" ] || return 0
   printf '%s\n%s\n' "$(git -C "$ROOT" rev-parse "work/$1")" "$rest" >"$file.$$" && mv -f "$file.$$" "$file"
 }
@@ -1962,6 +1967,8 @@ cmd_firm() {
   lane_is_clean "$p" || die "uncommitted changes in work/$name — commit them first"
   git -C "$ROOT" merge-base --is-ancestor "work/$name" "$TRUNK" \
     && die "work/$name holds nothing the trunk does not"
+  # Here and not by its land, which another hand may start.
+  (NAMES=("$name"); refuse_the_lump) || exit 1
   the_mac_is_asked_for "$p"
   # 🚨NOT FIRM WHERE THE ANALYZER SAID A WORD, OR WAS NOT ASKED (관제
   # 2027-01-01): a bundle was put in the line while its analysis still ran,
@@ -1969,9 +1976,10 @@ cmd_firm() {
   analyzed_clean "$p" || die "work/$name is not firm: analyze is not clean — mend it and say \`firm\` again"
   file="$(firm_file "$name")"
   mkdir -p "$(firm_folder)"
-  printf '%s\n%s\n' "$(git -C "$ROOT" rev-parse "work/$name")" \
-    "$(date '+%m-%d %H:%M') ${2:-}" >"$file.$$" && mv -f "$file.$$" "$file" \
+  printf '%s\n%s\n%s\n' "$(git -C "$ROOT" rev-parse "work/$name")" \
+    "$(date '+%m-%d %H:%M') ${2:-}" "${LANE_LUMP:-}" >"$file.$$" && mv -f "$file.$$" "$file" \
     || die "work/$name could not be put in the line"
+  unset LANE_LUMP  # this lane's, and its land reads it where it is written
   echo "lane: work/$name is firm at $(git -C "$ROOT" rev-parse --short "work/$name")"
   land_the_firm
 }
