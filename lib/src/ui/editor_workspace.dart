@@ -4241,7 +4241,9 @@ class _RailGroupButton extends StatelessWidget {
         ? face
         : LiftingButton<PanelsInHand>(
             data: carried,
-            chip: [for (final tab in tabs) (icon: Icon(tab.icon), label: tab.label)],
+            chip: [
+              for (final tab in tabs) (icon: Icon(tab.icon), label: tab.label),
+            ],
             onLifted: onLifted,
             child: face,
           );
