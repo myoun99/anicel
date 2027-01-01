@@ -33,8 +33,8 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 /// The two PIXEL verbs — 색 변환 and 픽셀 비우기 — and the ladder that decides
 /// what a press touches.
 ///
-/// 유저 2026-08-26: 「조작은 무조건 서있는 레이어에 조작하게 하는거야. 그러니
-/// **선택범위 있으면 그거 전부, 아니면 서있는곳** 조작하는거야」.
+/// 유저 2026-08-26: 「**선택범위 있으면 그거 전부, 아니면 서있는곳** 조작하는거야」,
+/// and 2027-01-01, of rows picked: 「서있거나 선택한 대상에 … 모두적용」.
 void main() {
   /// A project whose drawing row already HAS a cel.
   ///
@@ -181,39 +181,33 @@ void main() {
     expect(pixelVerbsOf(session).pixelVerbCellKeys(), hasLength(1));
   });
 
-  testWidgets(
-      'a ROW SELECTION does not fan the verb out — 유저: 「내가 비슷한얘기 '
-      '옛날에 했다가 폐기했어」', (tester) async {
+  // 🗣️유저 2027-01-01: 「서있거나 선택한 대상에 라고 확장하면될듯.
+  // 모두적용」. ↩️Picked rows were no rung, and this said so (유저
+  // 2026-08-26: 「조작은 무조건 서있는 레이어에」). What each takes:
+  // `every_picked_row_takes_a_pixel_verb_test.dart`.
+  testWidgets('a ROW SELECTION is a rung: each picked row that takes ink, '
+      'once', (tester) async {
     final session = await pump(tester);
     await drawableRow(tester, session);
     final standing = pixelVerbsOf(session).pixelVerbCellKeys();
     expect(standing, hasLength(1));
 
-    // Select every row there is. Under the discarded design this would have
-    // named one cel per row; the verb still answers with the one you are
-    // standing on.
     session.rowSelection.value = [
       for (final layer in session.layers) LayerRowAddress(layer.id),
     ];
     await tester.pump();
-    expect(session.rowSelection.value.length, greaterThan(1));
 
+    expect(session.pixelVerbs.pixelVerbSubject, PixelVerbSubject.rows);
     expect(
-      session.pixelVerbs.pixelVerbSubject,
-      PixelVerbSubject.standing,
-      reason: 'selecting rows says which rows are selected, not '
-          '「recolour all of their drawings」',
-    );
-    expect(
-      [
-        for (final key in pixelVerbsOf(session).pixelVerbCellKeys())
-          key.pictureId.cel,
-      ],
-      standing.map((k) => k.pictureId.cel).toList(),
+      {for (final key in pixelVerbsOf(session).pixelVerbCellKeys()) key.layerId},
+      {
+        for (final layer in session.layers)
+          if (layerAcceptsBrushInput(layer)) layer.id,
+      },
     );
   });
 
-  testWidgets('a FRAME RANGE is the one rung that touches more than one cel',
+  testWidgets('a FRAME RANGE touches every cel in it',
       (tester) async {
     final session = await pump(tester);
     final layer = await drawableRow(tester, session);

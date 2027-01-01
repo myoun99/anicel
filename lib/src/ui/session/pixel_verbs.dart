@@ -137,6 +137,7 @@ class PixelVerbs {
     required VisibilitySolo solo,
     required ValueListenable<bool> brushInputActive,
     required List<BandRow> Function() bandRows,
+    required List<LayerId> Function() pickedRows,
     required bool Function(CutId cut, LayerId row, FrameId cel)
     liveStrokeDraws,
   }) : _project = project,
@@ -148,6 +149,7 @@ class PixelVerbs {
        _solo = solo,
        _brushInputActive = brushInputActive,
        _bandRows = bandRows,
+       _pickedRows = pickedRows,
        _liveStrokeDraws = liveStrokeDraws;
 
   /// Whether a stroke is live — the list's rows wait for it to land
@@ -157,6 +159,10 @@ class PixelVerbs {
   /// The live cell band's rows ([RangeSelections.cellBandRows]) — what a
   /// band names for the ladder ([_cellsTheLadderNames]).
   final List<BandRow> Function() _bandRows;
+
+  /// The picked LAYER rows, as the layers a verb acts on
+  /// ([RowSelection.selectedLayerIds]).
+  final List<LayerId> Function() _pickedRows;
 
   /// Whether a live stroke draws a cel — which its block counts as drawn
   /// from pen-down, and so does the list's head ([canOpenColourEdit]).
@@ -200,13 +206,16 @@ class PixelVerbs {
     if (!_cellsTheLadderNames().any(drawn)) {
       return PixelVerbSubject.nothing;
     }
-    return _bandRows().isEmpty
-        ? PixelVerbSubject.standing
-        : PixelVerbSubject.range;
+    return _bandRows().isNotEmpty
+        ? PixelVerbSubject.range
+        : _pickedLayers().isNotEmpty
+        ? PixelVerbSubject.rows
+        : PixelVerbSubject.standing;
   }
 
-  /// The cels a pixel verb would touch: a live frame range's whole block, or
-  /// the one cel you are standing on — each with a drawing in it.
+  /// The cels a pixel verb would touch: a live frame range's whole block,
+  /// the picked rows' at the playhead, or the one cel you are standing on —
+  /// each with a drawing in it.
   List<BrushFrameKey> pixelVerbCellKeys() => [
     for (final key in _cellsTheLadderNames())
       if (_holdsADrawing(key)) key,
@@ -313,10 +322,10 @@ class PixelVerbs {
 
   /// The cels the ladder names, before a verb asks what is in them.
   ///
-  /// ⛔No row-selection rung. Selecting rows says which rows are selected, not
-  /// 「recolour all of their drawings」 — 유저 2026-08-26: 「내가 비슷한얘기
-  /// 옛날에 했다가 폐기했어」. A frame range is different in kind: it is drawn
-  /// across the cels themselves.
+  /// 🗣️A range's, else the picked rows' at the playhead, else the one stood
+  /// on — 유저 2027-01-01 (places-that-act-on-one-of-several-picked-Q1):
+  /// 「서있거나 선택한 대상에 라고 확장하면될듯. 모두적용」. ↩️Picked rows were
+  /// no rung (유저 2026-08-26: 「조작은 무조건 서있는 레이어에」).
   ///
   /// ⛔NO DEDUPE HERE. Whatever lands on the cels skips one it has done,
   /// keyed by `frameStore.canonicalKeyOf` — `CelPixelOverwriteCommand`, a
@@ -342,14 +351,12 @@ class PixelVerbs {
     }
     final band = _bandRows();
     if (band.isEmpty) {
-      final row = _standingLayer();
-      return row == null
-          ? const []
-          : _rowCels(
-              _asAnEditSees(standing),
-              row,
-              intoFolders: intoFolders,
-            );
+      final cut = _asAnEditSees(standing);
+      final picked = _pickedLayers();
+      return [
+        for (final row in picked.isEmpty ? [?_standingLayer()] : picked)
+          ..._rowCels(cut, row, intoFolders: intoFolders),
+      ];
     }
     final project = _project.repository.requireProject();
     final seen = <CutId, Cut>{};
@@ -398,6 +405,11 @@ class PixelVerbs {
   ) => [
     for (var i = start; i < end; i++)
       for (final row in reached) ..._picturesAt(cut, row, i),
+  ];
+
+  /// The picked rows of the open cut, in the order they were picked.
+  List<Layer> _pickedLayers() => [
+    for (final id in _pickedRows()) ?_project.layers.byId(id),
   ];
 
   /// The row you are standing on: the ACTIVE layer.
@@ -452,9 +464,9 @@ class PixelVerbs {
   ];
 
   /// The picture a hand stands on of [layer]'s cel at the playhead, if a
-  /// pixel verb may reach it: with no range a verb is that picture's, and
-  /// with one the cel's whole ([_picturesAt]) — 유저 2026-12-29, card
-  /// a-cel-holds-layers-of-its-own.
+  /// pixel verb may reach it: with no range — of a picked row, or the one
+  /// stood on — a verb is that picture's, and with one the cel's whole
+  /// ([_picturesAt]) — 유저 2026-12-29, card a-cel-holds-layers-of-its-own.
   ///
   /// ⛔None where that layer's eye is shut, for [_reachableRow]'s reason: a
   /// pixel verb acts on what you can see. ↩️The row's eyes alone were asked,
