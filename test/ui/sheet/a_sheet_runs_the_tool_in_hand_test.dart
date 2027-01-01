@@ -689,6 +689,13 @@ void main() {
         session.redo();
         await frames(tester);
         expect(ink(), (here: false, there: true));
+
+        // A step shorter than itself: it lies on where it was lifted off,
+        // and the hole is made before it is laid.
+        await carry(tester, here + by, size);
+        await confirmed(tester);
+        expect(inkUnder(tester, window, here + by + size / 2), isTrue);
+        expect(inkUnder(tester, window, here + by - size / 2), isFalse);
       });
 
       testWidgets('with nothing selected the move tool takes the ink of the '
