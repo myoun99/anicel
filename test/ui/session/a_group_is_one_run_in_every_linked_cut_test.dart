@@ -390,6 +390,18 @@ void main() {
     );
   });
 
+  test('🎯a row let go on a base lets go of the empty folder that rides it '
+      'there: no row rides one that rides', () {
+    stand(here, ['A', 'B', 'C', 'Folder 1', 'D', 'Folder 2']);
+    stand(there, ['A', 'B', 'C', 'Folder 1>C', 'D', 'Folder 2']);
+
+    expectLeft(
+      () => letGoOn('C', 'A'),
+      inThisCut: ['A', 'C>A', 'B', 'Folder 1', 'D', 'Folder 2'],
+      inTheOther: ['A', 'C>A', 'B', 'Folder 1', 'D', 'Folder 2'],
+    );
+  });
+
   test('🎯a folder of a base\'s rows let go on it goes under it there too, '
       'with the rows it holds', () {
     const rows = ['A', 'Folder 1/B>A', 'Folder 1', 'C', 'D', 'Folder 2'];
