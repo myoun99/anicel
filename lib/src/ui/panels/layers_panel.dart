@@ -415,21 +415,25 @@ class _LayersPanelState extends State<LayersPanel> {
     _celsListed = _list.celsStoodOn(_laid);
     _light(_list.standLine(_laid));
     _letGoOfTheGone();
-    return PressMenuScope(
-      menus: PanelPressMenus.over(
-        context,
-        _session,
-        panel: TimelineToolbarPanelContext(_session),
-      ),
-      child: RailStand<LayerId>(
-        stood: _litRow,
-        child: RailEyes.forLayers(
-          layers,
-          stack: layers,
-          groups: attach.groups,
-          child: LayoutBuilder(
-            builder: (context, constraints) =>
-                _scrolledList(hooks, rail, constraints.maxHeight),
+    return RailSweepHistory(
+      history: _session.historyManager.gestures,
+      changed: _session.notifyChanged,
+      child: PressMenuScope(
+        menus: PanelPressMenus.over(
+          context,
+          _session,
+          panel: TimelineToolbarPanelContext(_session),
+        ),
+        child: RailStand<LayerId>(
+          stood: _litRow,
+          child: RailEyes.forLayers(
+            layers,
+            stack: layers,
+            groups: attach.groups,
+            child: LayoutBuilder(
+              builder: (context, constraints) =>
+                  _scrolledList(hooks, rail, constraints.maxHeight),
+            ),
           ),
         ),
       ),

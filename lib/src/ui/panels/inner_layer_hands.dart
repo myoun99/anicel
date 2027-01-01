@@ -276,7 +276,7 @@ void carryInnerLayers(
 }) {
   final verbs = session.celLayers;
   if (verbs.staysInItsCel(held, to)) {
-    verbs.carry(held, to);
+    verbs.carry(held, to, nameOf: innerLayerWords);
     return;
   }
   final here = session.playheadCursors.cutFrame.value;
@@ -291,6 +291,7 @@ void carryInnerLayers(
           [for (final it in now) ?it()],
           // Over what the file showed, where it is a cel of its own now.
           gap == to ? to : (row: gap.row, cel: gap.cel, at: const [1]),
+          nameOf: innerLayerWords,
         );
       }
     }),

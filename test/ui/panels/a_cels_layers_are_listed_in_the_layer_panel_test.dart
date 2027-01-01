@@ -838,6 +838,32 @@ void main() {
     expect(session.rowSelectionVerbs.selectedCelNodes, isEmpty);
   });
 
+  testWidgets('🎯a sweep down the eyes is one undo, the cel\'s own and its '
+      'layers\' — and the edit before it is not part of it', (tester) async {
+    session.celLayers
+      ..add(row, cels[0])
+      ..add(row, cels[0]);
+    await pump(tester, now);
+    List<bool> eyes() => [
+      cel(0).layers.laying.isVisible,
+      for (final layer in cel(0).layers.layers) layer.laying.isVisible,
+    ];
+    final steps = session.historyManager.undoCount;
+    final id = '$row-${cels[0]}';
+    await drag(
+      tester,
+      tester.getCenter(find.named('layers-cel-visibility-$id')),
+      tester.getCenter(find.named('layers-cel-visibility-$id-0')),
+    );
+    expect(eyes(), [false, false, false, false], reason: '⛔premise');
+
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(eyes(), [true, true, true, true]);
+    expect(session.historyManager.undoCount, steps);
+    expect(cel(0).layers.layers, hasLength(3));
+  });
+
   testWidgets('a button of one selected turns them all, one of another turns '
       'itself (F-759)', (tester) async {
     session.celLayers
@@ -1108,6 +1134,29 @@ void main() {
       lines(tester),
       [celName(1), 'mine', 'Layer 1', celName(0), 'Layer 2', 'Layer 1'],
     );
+  });
+
+  testWidgets('a layer no hand named is called in another cel what it was '
+      'called in its own, and so once more after an undo', (tester) async {
+    session.celLayers
+      ..add(row, cels[0])
+      ..add(row, cels[1]);
+    await pump(tester, all);
+    for (var time = 0; time < 2; time += 1) {
+      final carried = tester.getCenter(lineAt(1, [1]));
+      await drag(tester, carried, carried + const Offset(12, 2));
+      await drag(tester, carried, tester.getCenter(lineAt(0)));
+      expect(lines(tester), [
+        celName(1),
+        'Layer 1',
+        celName(0),
+        'Layer 2',
+        'Layer 2',
+        'Layer 1',
+      ]);
+      session.undo();
+      await tester.pumpAndSettle();
+    }
   });
 
   for (final (said, changed, left) in [

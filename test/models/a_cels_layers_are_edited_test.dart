@@ -207,12 +207,20 @@ void main() {
       layer(1, 'a'),
       folder([layer(2, 'b')]),
     ];
-    final (:layers, :copyOf) = cel.takingIn(other, [1, 1], numbered: from(6));
+    ({CelLayers layers, Map<int, int> copyOf}) takenIn(CelNodePlace at) =>
+        cel.takingIn(
+          other,
+          at,
+          numbered: from(6),
+          nameOf: (node) => '${node.name}+',
+        );
+    final (:layers, :copyOf) = takenIn([1, 1]);
     expect(shape(layers), '1 (2 6 (7) (3) 4) 5');
     expect(copyOf, {6: 1, 7: 2});
-    expect(layers.nodeAt([1, 1])!.name, 'a');
+    expect(layers.nodeAt([1, 1])!.name, 'a+');
+    expect(layers.nodeAt([1, 2, 0])!.name, 'b+', reason: 'and in a folder');
     expect(
-      shape(cel.takingIn(other, [2, 0], numbered: from(6)).layers),
+      shape(takenIn([2, 0]).layers),
       '1 (2 (3) 4) 6 (7) 5',
       reason: 'no such folder: under what stands there',
     );

@@ -238,7 +238,16 @@ class CelLayerVerbs {
   /// [duplicate]'s copy does and is left as [delete] leaves one: under its
   /// number in the cel it was of, for the undo to find. It keeps its place
   /// on the cel, as a block carried to another row does.
-  void carry(Iterable<CelNodeHeld> helds, CelNodeHeld to) {
+  ///
+  /// [nameOf] says what each was called, which it is called from then on: one
+  /// with no name is called by its number in a cel, and is under another in
+  /// the other's (검증/서피스 2027-01-02: 「レイヤー 2」 stood there as
+  /// 「レイヤー 4」, and as 「レイヤー 6」 undone and carried again).
+  void carry(
+    Iterable<CelNodeHeld> helds,
+    CelNodeHeld to, {
+    required String? Function(CelLayerNode node) nameOf,
+  }) {
     if (staysInItsCel(helds, to)) {
       move(helds, to.at);
       return;
@@ -259,6 +268,7 @@ class CelLayerVerbs {
         held,
         to.at,
         numbered: target.nextLayerNumber,
+        nameOf: nameOf,
       );
       _copyPictures(cut, copyOf, from: (row: row, cel: cel.id), to: into);
       _write(into, layers, step, stoodOn: copyOf.keys.lastOrNull);

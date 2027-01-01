@@ -523,7 +523,7 @@ class _Hand {
     _step(
       () => session.celLayers.carry([
         for (final it in here) _heldOf(it),
-      ], (row: into.row, cel: into.cel, at: gap)),
+      ], (row: into.row, cel: into.cel, at: gap), nameOf: (node) => node.name),
       (film) {
         film[_idOf(line)] = left;
         film[_idOf(into)] = next[_idOf(into)];

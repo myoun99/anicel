@@ -129,24 +129,37 @@ extension CelLayersEdited on CelLayers {
       place,
       (node) => [
         node,
-        _numberedAnew(node, nameOf(node), numbered: numbered, copyOf: copyOf),
+        _numberedAnew(
+          node,
+          nameOf(node),
+          numbered: numbered,
+          copyOf: copyOf,
+          nameInside: (node) => node.name,
+        ),
       ],
     );
     return (layers: _with(twice), copyOf: copyOf);
   }
 
   /// These with [held], what another cel held, at the gap [to], each as it is
-  /// laid and named and its layers under numbers of this cel's: which number
-  /// of the other's each one's picture is, by its own (F-766).
+  /// laid and called by [nameOf], and its layers under numbers of this cel's:
+  /// which number of the other's each one's picture is, by its own (F-766).
   ({CelLayers layers, Map<int, int> copyOf}) takingIn(
     List<CelLayerNode> held,
     CelNodePlace to, {
     required int Function() numbered,
+    required String? Function(CelLayerNode node) nameOf,
   }) {
     final copyOf = <int, int>{};
     final landed = [
       for (final node in held)
-        _numberedAnew(node, node.name, numbered: numbered, copyOf: copyOf),
+        _numberedAnew(
+          node,
+          nameOf(node),
+          numbered: numbered,
+          copyOf: copyOf,
+          nameInside: nameOf,
+        ),
     ];
     return (layers: _with(_inserted(nodes, to, landed)), copyOf: copyOf);
   }
@@ -345,12 +358,14 @@ CelNodePlace? _placeWhere(
 }
 
 /// [node] named [name], its layers under a number of [numbered]'s each:
-/// which number each was, by its own, in [copyOf].
+/// which number each was, by its own, in [copyOf]. What is in it is named by
+/// [nameInside].
 CelLayerNode _numberedAnew(
   CelLayerNode node,
   String? name, {
   required int Function() numbered,
   required Map<int, int> copyOf,
+  required String? Function(CelLayerNode node) nameInside,
 }) => switch (node) {
   CelLayer(number: final from, :final laying) => () {
     final number = numbered();
@@ -360,7 +375,13 @@ CelLayerNode _numberedAnew(
   CelFolder(:final nodes, :final laying, :final collapsed) => CelFolder(
     nodes: [
       for (final node in nodes)
-        _numberedAnew(node, node.name, numbered: numbered, copyOf: copyOf),
+        _numberedAnew(
+          node,
+          nameInside(node),
+          numbered: numbered,
+          copyOf: copyOf,
+          nameInside: nameInside,
+        ),
     ],
     name: name,
     laying: laying,

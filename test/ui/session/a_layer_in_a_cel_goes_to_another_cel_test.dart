@@ -150,7 +150,7 @@ void main() {
 
       s.celLayers.carry([
         for (final place in taken) (row: from.row, cel: from.cel, at: place),
-      ], (row: to.row, cel: to.cel, at: gap));
+      ], (row: to.row, cel: to.cel, at: gap), nameOf: (node) => node.name);
 
       final here = at(held(s, to), gap).skip(
         gap.last + (gap.length == 1 ? 0 : 1),
@@ -214,6 +214,7 @@ void main() {
     s.celLayers.carry(
       [(row: from.row, cel: from.cel, at: const [2])],
       (row: to.row, cel: to.cel, at: const [0]),
+      nameOf: (node) => node.name,
     );
     expect(frameOf(s, to).layers.layers.first.name, 'top', reason: 'premise');
     expect(
@@ -263,6 +264,7 @@ void main() {
     s.celLayers.carry(
       [(row: cuts.rowInTwo, cel: cuts.cel, at: const [1])],
       (row: cuts.rowInTwo, cel: other, at: const [1]),
+      nameOf: (node) => node.name,
     );
     same([
       [before[0].first],
@@ -306,7 +308,7 @@ void main() {
     s.celLayers.carry([
       for (final row in [from.row, twin])
         (row: row, cel: from.cel, at: const [2]),
-    ], (row: twin, cel: to.cel, at: const [0]));
+    ], (row: twin, cel: to.cel, at: const [0]), nameOf: (node) => node.name);
     final after = [
       before[0].sublist(0, 2),
       [before[0].last, ...before[1]],
@@ -320,7 +322,11 @@ void main() {
     s.celLayers.carry([
       (row: from.row, cel: from.cel, at: const [2]),
       (row: twin, cel: to.cel, at: const [2]),
-    ], (row: cels[2].row, cel: cels[2].cel, at: const [3]));
+    ], (
+      row: cels[2].row,
+      cel: cels[2].cel,
+      at: const [3],
+    ), nameOf: (node) => node.name);
     expect(shown(), [
       for (var row = 0; row < 2; row += 1)
         for (final of in before.take(2)) of.sublist(0, 2),
@@ -349,6 +355,7 @@ void main() {
     s.celLayers.carry(
       [(row: hung.row, cel: hung.cel, at: const [0])],
       (row: base.row, cel: base.cel, at: const [1]),
+      nameOf: (node) => node.name,
     );
     expect(held(s, base), [...before[0], 'null plain red 77']);
     expect(held(s, hung), ['null plain red 0']);
@@ -358,6 +365,7 @@ void main() {
     s.celLayers.carry(
       [(row: base.row, cel: base.cel, at: const [0])],
       (row: hung.row, cel: hung.cel, at: const [0]),
+      nameOf: (node) => node.name,
     );
     expect(held(s, hung), [before[0].single, ...before[1]]);
     s.historyManager.undo();
