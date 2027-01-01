@@ -229,6 +229,27 @@ void main() {
     }
   });
 
+  test('a line goes where each place of it does, whichever way and at '
+      'whatever steps it is asked for', () {
+    final surface = MeshSurface(held);
+    for (final steps in const [1, 5, 96]) {
+      for (final along in const [0.0, 0.2, 1 / 3, 0.5, 0.91, 1.0]) {
+        for (final level in const [true, false]) {
+          final line = surface.line(along, level: level, steps: steps);
+          expect(line, hasLength(steps + 1));
+          for (final (step, place) in line.indexed) {
+            final on = step / steps;
+            expect(
+              place,
+              isAt(surface.goes(level ? at(on, along) : at(along, on))),
+              reason: '$along, level: $level, $step of $steps',
+            );
+          }
+        }
+      }
+    }
+  });
+
   test('of more grids than it draws it is told as near as sixty-four come', () {
     var shape = MeshShape.atRest;
     for (final cells in const [31, 30, 29]) {
