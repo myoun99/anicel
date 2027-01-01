@@ -1483,6 +1483,8 @@ stack q1 q2
 sed -i 's/^BB$/BBB/' "$HW/lane-q1/q1.txt"; git -C "$HW/lane-q1" commit -qa --amend --no-edit
 O=$(out "$E/home" land q1 q2)
 has "a lane on an earlier one's old end lands with the mended" "$O" "merged q1 q2"
+check "and a land nobody called firm says nothing of the line's files" \
+  "$(grep -c 'lane-firm' <<<"$O")" 0
 check "each commit once, and the mended one" \
   "$(git -C "$E/home" log --format=%s -4 master | tr '\n' ' ')$(sed -n 2p "$E/home/q1.txt")" "q2 q1 two q1 one the trunk moves under q1 BBB"
 stack t1 t2

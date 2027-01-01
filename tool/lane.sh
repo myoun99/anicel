@@ -1891,7 +1891,8 @@ refuse_the_lump() {
 #   with its logs: its owner mends it and says `firm` again.
 # · A lane written in after it was called firm is not: it leaves the line.
 # · ONE THAT WAITS FOR THE MAC KEEPS ITS PLACE and holds up nobody: the rest
-#   goes without it, and `firm` said again once the Mac is green sends it.
+#   goes without it, and it goes by itself as the Mac's answer comes
+#   ([the_mac_answers]), or when `firm` is said again.
 firm_folder() { echo "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-firm"; }
 firm_file() { echo "$(firm_folder)/$(tr '/' '%' <<<"$1")"; }
 
@@ -1901,7 +1902,7 @@ firm_file() { echo "$(firm_folder)/$(tr '/' '%' <<<"$1")"; }
 # was by the look that measures what goes next, which nobody asks.
 firm_follows() {
   local file sha rest; file="$(firm_file "$1")"
-  { read -r sha && read -r rest; } <"$file" 2>/dev/null || return 0
+  { read -r sha && read -r rest; } 2>/dev/null <"$file" || return 0
   [ "$sha" = "$2" ] || return 0
   printf '%s\n%s\n' "$(git -C "$ROOT" rev-parse "work/$1")" "$rest" >"$file.$$" && mv -f "$file.$$" "$file"
 }
@@ -1911,7 +1912,7 @@ firm_lanes() {
   local file name sha
   for file in $(ls -tr "$(firm_folder)" 2>/dev/null); do
     name="$(tr '%' '/' <<<"$file")"
-    { read -r sha; } <"$(firm_folder)/$file" 2>/dev/null
+    { read -r sha; } 2>/dev/null <"$(firm_folder)/$file"
     if [ "$(git -C "$ROOT" rev-parse -q --verify "work/$name")" != "$sha" ]; then
       echo "lane: work/$name was written in after it was firm, or is gone — out of the line" >&2
       rm -f "$(firm_folder)/$file"
