@@ -786,7 +786,10 @@ void main() {
       for (final word in words)
         if (word.startsWith("'")) word.substring(3, word.length - 1),
     ];
-    expect(leftOut, ['test/fixtures/public_files']);
+    expect(leftOut, [
+      'test/fixtures/public_files',
+      'assets/fonts/AnicelIcons.ttf',
+    ]);
     final read = <String>{};
     for (final file in _rustSources('packages/gpu_engine/rust')) {
       final crate = _crateOf(file.parent);

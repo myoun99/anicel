@@ -23,11 +23,15 @@
 # public_files are other programs' files the app's own readers are held to;
 # two of them more, and no line of Rust, asked a land for an hour of engine
 # tests (12-30, card a-public-sample-makes-the-gate-run-every-engine-test).
+# The icons' font is the same (2027-01-01, card simple-icons-that-fill-when-
+# on): no line of Rust names it, and new icons asked for that hour — while
+# the letters' fonts beside it are what the engine's letters are read from.
 CRATE_INPUTS=(packages/gpu_engine/rust test/fixtures assets/fonts
   lib/src/native/qa_pen_points.dart
   lib/src/native/qa_tablet_bridge.dart
   lib/src/services/audio/audio_resample_stream.dart
-  ':!test/fixtures/public_files')
+  ':!test/fixtures/public_files'
+  ':!assets/fonts/AnicelIcons.ttf')
 
 # WHAT IS EACH PLATFORM'S OWN (tool/landing_steps.tsv, `touched`): whether
 # what changed from $1 to $2 can answer otherwise there than here. Asked of
