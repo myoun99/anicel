@@ -49,7 +49,7 @@ class _WorkspaceDocks {
           going.isNotEmpty &&
           going.length <= _emptySlotsOf(_WorkspaceRail._topSlotIds()).length;
     }
-    return going.length == data.tabIds.length &&
+    return going.isNotEmpty &&
         going.every(
           (tabId) => _state._layout.canMoveTab(tabId: tabId, toDockId: dockId),
         );
