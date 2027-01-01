@@ -1275,15 +1275,23 @@ class FrameRangeMoveDrag {
     return false;
   }
 
-  /// The display-ordered lattice of move-eligible DRAWING rows — the rows a
-  /// multi-row rigid shift can travel across (all one section).
+  /// Whether [id]'s blocks change rows, and a row's land on it: a row whose
+  /// blocks move ([RetimeLaw.blockMoveEligible]), but one that shows a file —
+  /// its block is its file's, slides along its own row, and trades with no
+  /// other ([PictureTradeScope.traded], where the law's reason is).
+  bool _changesRows(LayerId id) =>
+      _retime.blockMoveEligible(id) &&
+      _project.layerById(id)?.mediaReference == null;
+
+  /// The display-ordered lattice of DRAWING rows whose blocks change rows —
+  /// the rows a multi-row rigid shift can travel across (all one section).
   List<Layer> _blockMoveLattice() {
     final ordered = sectionedLayerOrder(
       _project.activeCutOrNull?.layers ?? const [],
     );
     return [
       for (final layer in ordered)
-        if (_retime.blockMoveEligible(layer.id)) layer,
+        if (_changesRows(layer.id)) layer,
     ];
   }
 
@@ -1518,7 +1526,7 @@ class FrameRangeMoveDrag {
   /// Which [HopCast] the row [id] is for this hop, given whether a row
   /// [carriesBlockInRange].
   HopCast _castRowForHop(LayerId id, bool Function(Layer) carriesBlockInRange) {
-    if (_retime.blockMoveEligible(id)) {
+    if (_changesRows(id)) {
       final layer = _project.layerById(id);
       return layer != null && carriesBlockInRange(layer)
           ? HopCast.drawingSource
@@ -2216,12 +2224,13 @@ class FrameRangeMoveDrag {
   }
 
   /// The row a single-row range move lands on: [source] itself, or the
-  /// row [targetLayerId] names when it is move-eligible and in the same
-  /// section — else none, and the step has no plan.
+  /// row [targetLayerId] names when blocks change rows on both
+  /// ([_changesRows]) and it is in the same section — else none, and the
+  /// step has no plan.
   Layer? _singleRowMoveTarget(Layer source, LayerId? targetLayerId) {
     Layer? target = source;
     if (targetLayerId != null && targetLayerId != source.id) {
-      target = _retime.blockMoveEligible(targetLayerId)
+      target = _changesRows(source.id) && _changesRows(targetLayerId)
           ? _project.layerById(targetLayerId)
           : null;
       // Cross-row drops stay within the SAME SECTION (UI-R20 #2 P3b-3:

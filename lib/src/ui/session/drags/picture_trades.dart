@@ -168,6 +168,8 @@ class PictureTradeScope {
 
   Layer? _layerById(LayerId id) => _rows.byId(id);
 
+  bool _showsAFile(LayerId row) => _layerById(row)?.mediaReference != null;
+
   /// Whether [row] is one of the cut's rows.
   bool holds(LayerId row) => _layerById(row) != null;
 
@@ -214,7 +216,15 @@ class PictureTradeScope {
 
   /// The trade a step [frameDelta] frames along makes with the hand on
   /// [pointedAt]: on the same frames the group's ([tradedTo]), else the
-  /// landing's ([tradedInLanding]). Null where it trades nothing.
+  /// landing's ([tradedInLanding]). Null where it trades nothing, or with a
+  /// row that shows a file.
+  ///
+  /// 🗣️유저 2026-09-11: 「이미지 · 참조 레이어의 프레임 영역 → 받지
+  /// 않는다」, and F-593's 「not a row whose picture is a file's」: dragged
+  /// there, as pasted there. ↩️A cel row that shows one traded: a movie has
+  /// no pixels of its own, so the drawing that came to its row was under it
+  /// unseen, an empty cel where it had been — and gone for good once the
+  /// movie was made cels (2027-01-01).
   PictureTrade? traded(int frameDelta, LayerId? pointedAt) {
     final row = pointedAt == null
         ? null
@@ -224,6 +234,12 @@ class PictureTradeScope {
     final trade =
         (frameDelta == 0 ? tradedTo(row) : null) ??
         tradedInLanding(frameDelta, row);
+    if (trade != null &&
+        trade.moves.any(
+          (move) => _showsAFile(move.fromRow) || _showsAFile(move.toRow),
+        )) {
+      return null;
+    }
     final shownOn = axis;
     return trade == null || shownOn == null
         ? trade

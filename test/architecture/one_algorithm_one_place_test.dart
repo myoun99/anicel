@@ -1786,8 +1786,13 @@ final _bodies = cloneBodies('lib');
 /// `_LayerRowDragTargetState`'s: a third widget followed what stands over
 /// it, and the three are one `followed`. (`_landedOn | _landedOnceTold`
 /// moved file and is the pair it was.)
+///
+/// 166 → 165 (2027-01-02, a-linked-cuts-movie-bakes). 🔬
+/// `near_clones.dart --top 1000` on the lane over its base (`0a48660785`):
+/// one gone, none added — `_blockMoveLattice | _onionSweepLayers`: the
+/// lattice asks whose blocks change rows, and not whose move.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 166;
+  const ceiling = 165;
 
   test(
     'near-miss copies across bodies do not grow past their count',
