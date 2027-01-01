@@ -1037,7 +1037,8 @@ void main() {
         isEmpty,
       );
       compiles.complete();
-      await rests(tester, 200);
+      // The canvas is gone by now: what it waited for comes to nobody.
+      await _turnsFor(tester, const Duration(milliseconds: 40));
     });
 
     testWidgets('left while it is run, keeps nothing of it', (tester) async {
