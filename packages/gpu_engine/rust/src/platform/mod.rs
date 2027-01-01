@@ -126,10 +126,25 @@ fn buffer_by_wgpu(device: &wgpu::Device, desc: &wgpu::BufferDescriptor) -> Optio
     }
 }
 
+/// What the instance checks beside the work: the backend's own validation
+/// wherever the build carries its assertions — on DX12 the debug layer, whose
+/// error ends the process — and ⛔never wgpu's `DEBUG`, which its own default
+/// (`InstanceFlags::from_build_config`) puts on with it: on DX12 that has
+/// every shader compiled with its optimizations skipped, so a debug build
+/// tested shaders the app never runs, and what only the optimizer refuses
+/// (the grid kernel's X3507, 2026-11-05) was red in release alone. One build
+/// sees both now (`[profile.gate]`, Cargo.toml).
+pub(crate) fn instance_flags() -> wgpu::InstanceFlags {
+    let mut flags = wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL;
+    flags.set(wgpu::InstanceFlags::VALIDATION, cfg!(debug_assertions));
+    flags
+}
+
 /// The instance the engine's adapters come from.
 pub(crate) fn instance() -> wgpu::Instance {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = native::BACKENDS;
+    desc.flags = instance_flags();
     #[cfg(windows)]
     {
         desc.backend_options.dx12.shader_compiler = windows::shader_compiler();

@@ -610,6 +610,28 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         assert!(compiled.is_ok(), "{:?}", compiled.err());
     }
 
+    // The landing asks the engine's tests of one build (`[profile.gate]`):
+    // the shaders the app ships, and the layer that hears a wrong command.
+    // That the layer is up is asked of the device itself: D3D12 hands out
+    // its message queue only where the debug layer made it.
+    #[test]
+    fn a_build_with_assertions_stands_under_the_debug_layer_and_compiles_as_the_app_does() {
+        use wgpu::hal::api::Dx12;
+        use windows::Win32::Graphics::Direct3D12::ID3D12InfoQueue;
+        use windows::core::Interface;
+
+        let flags = crate::platform::instance_flags();
+        assert!(!flags.contains(wgpu::InstanceFlags::DEBUG), "it skips the shaders' optimizations");
+        let engine = first_engine();
+        // SAFETY: the raw device is asked for an interface of its own, and
+        // let go of at once.
+        let heard = unsafe {
+            let hal = engine.device().as_hal::<Dx12>().expect("a D3D12 device");
+            hal.raw_device().cast::<ID3D12InfoQueue>().is_ok()
+        };
+        assert_eq!(heard, cfg!(debug_assertions));
+    }
+
     #[test]
     fn a_missing_dxcompiler_opens_no_adapter() {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
