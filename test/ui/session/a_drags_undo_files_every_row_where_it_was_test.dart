@@ -96,6 +96,51 @@ void main() {
     expect(s.layers, before);
   });
 
+  // ↩️The conte's structure, which had given the cut the folder, took it away
+  // as it was let go on the conte, and the undo threw (01-01).
+  test('🎯a folder the conte of another cut gave is the cut\'s own once it is '
+      'let go on the conte by itself', () {
+    final s = sessionOf((s) {
+      mirrorsOn(s, conteRow(s, const [2]), 2);
+      groupTheActiveAttachIntoAFolder(s);
+      s.cutVerbs.createCut();
+      conteRow(s, const [2]);
+    });
+    final conte = s.layers.singleWhere(
+      (row) =>
+          row.kind == LayerKind.storyboard && row.attachedToLayerId == null,
+    );
+    final given = s.layers.folderLayers.single;
+    final row = s.layers.singleWhere((row) => row.folderId == given.id);
+    expect(isConteFill(given), isTrue, reason: '⛔전제');
+    void letGoOn(LayerId held, LayerId onto) => s.layerRowDragVerbs
+      ..beginLayerRowDrag(LayerRowSubject(held))
+      ..updateLayerRowDropOnRow(
+        s.layers,
+        s.layers.indexWhere((row) => row.id == onto),
+        onto,
+      )
+      ..endLayerRowDrag();
+
+    letGoOn(row.id, conte.id);
+    final before = s.layers;
+    expect(
+      before.byId(given.id)?.attachedToLayerId,
+      isNull,
+      reason: 'the carry leaves it out of the conte\'s rows, as the conte is '
+          'laid, and hangs it on none',
+    );
+
+    letGoOn(given.id, conte.id);
+    final after = s.layers;
+    expect(after.byId(given.id)?.attachedToLayerId, conte.id);
+
+    s.undo();
+    expect(s.layers, before);
+    s.redo();
+    expect(s.layers, after);
+  });
+
   for (final there in ['in no folder', 'in the other folder']) {
     test('🎯a folder let go on the conte is taken back, and done again, where '
         'a linked cut files its row $there', () {

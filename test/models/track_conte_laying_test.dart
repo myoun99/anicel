@@ -718,6 +718,39 @@ void main() {
     expect(rowOf(laid, 'b', 'Stray'), same(stray));
   });
 
+  test('and when a folder hung on the conte by hand has it', () {
+    final given = conteFillId(const ConteKey('a-f'), const CutId('b'));
+    final laid = write(
+      trackOf([
+        cutOf('a', [
+          rider(
+            'a',
+            'x',
+            name: 'X',
+            placement: AttachedPlacement.below,
+            folderId: const LayerId('a-f'),
+          ),
+          folder('a', 'f', name: 'F'),
+          conte('a'),
+        ]),
+        cutOf('b', [
+          conte('b'),
+          folder('b', 'f', name: 'hung').copyWith(
+            id: given,
+            attachedToLayerId: const LayerId('b-conte'),
+          ),
+        ]),
+      ]),
+    );
+
+    expect(rowOf(laid, 'b', 'hung').id, given);
+    expect(rowOf(laid, 'b', 'F').id, LayerId('${given.value}~2'));
+    expect(
+      rowOf(laid, 'b', 'X').folderId,
+      rowOf(laid, 'b', 'F').id,
+    );
+  });
+
   group('the rows it gives a 겸용 pair', () {
     LayerLinkMember use(String cut, String layer) => LayerLinkMember(
       trackId: const TrackId('t1'),
