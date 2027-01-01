@@ -237,7 +237,7 @@ void main() {
       );
       expect(
         File('tool/test_queue.dart').readAsStringSync(),
-        contains('longest: longestAsked(args, timesOnThisMachine()),'),
+        contains('longest: longestAsked(asks, timesOnThisMachine()),'),
       );
     });
 
@@ -331,7 +331,8 @@ void main() {
     });
 
     test("🗣️the build's wide check stands at the head of the line — every "
-        'run master_check makes says so, and no other affected run does', () {
+        'run of one that was asked for says so, and no other affected run '
+        'does', () {
       // 유저 10-22, tests-crowd-the-machine-Q18 「맨 앞에 세우고, 칸 몫은 지금
       // 법대로」. The build's own runs stand there by its mark, not by this
       // word (a_release_build_stands_first_in_both_lines_test).
@@ -344,9 +345,14 @@ void main() {
         hasLength(1),
         reason: 'master_check runs affected_tests in one place',
       );
+      expect(check, matches(RegExp(r"'affected_tests',\s*stands,")));
+      expect(check, contains('String stands = kWideCheckStandsFirst,'));
+      // One nobody asked for (관제 2027-01-01: what landed is run wide by
+      // itself, on what nobody else uses) stands at the end, and says so in
+      // one place.
       expect(
-        check,
-        matches(RegExp(r"'affected_tests',\s*kWideCheckStandsFirst,")),
+        RegExp('stands: kWideCheckStandsLast').allMatches(check),
+        hasLength(1),
       );
     });
 

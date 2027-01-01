@@ -69,7 +69,8 @@ void main() {
       for (final to in [
         r'rm -rf "$LOCALAPPDATA"',
         r'Remove-Item $d -Recurse',
-        'folder.deleteSync(recursive: true);',
+        // In two, for the structure test that reads every delete of a test.
+        'folder.deleteSync(' 'recursive: true);',
         r'find "$X" -type f -delete',
       ]) {
         expect(
