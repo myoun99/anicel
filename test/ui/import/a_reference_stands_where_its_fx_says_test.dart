@@ -2400,9 +2400,11 @@ void main() {
       await tester.pump(const Duration(minutes: 1));
     });
 
-    testWidgets('a movie a use of which exposes it in two blocks — what no '
-        'verb leaves a movie reference — is left as it is, and so is every '
-        'other use', (tester) async {
+    // ↩️Left as it was, and every other use with it, till 2027-01-01: no verb
+    // was thought to leave a movie in two blocks, and a block duplicated does.
+    testWidgets('a movie a use of which exposes it in two blocks is '
+        'rasterized with every other use — each block the movie from its '
+        'start, in the cels the row shows', (tester) async {
       final (s, row, _) = await placed(tester);
       final copy = s.cutCommandCoordinator.linkDuplicateLayer(
         cutId: s.requireActiveCut.id,
@@ -2421,8 +2423,22 @@ void main() {
       final before = [s.layerById(row.id)!, s.layerById(copy)!];
       expect(drawingBlocks(before.last.timeline), hasLength(2));
 
-      expect(await rasterized(tester, s, row), isFalse);
+      expect(await rasterized(tester, s, row), isTrue);
 
+      final baked = s.layerById(row.id)!;
+      final bakedCopy = s.layerById(copy)!;
+      expect([baked.mediaReference, bakedCopy.mediaReference], [null, null]);
+      expect(bakedCopy.frames, baked.frames, reason: 'one bank');
+      FrameId? celAt(Layer layer, int frame) =>
+          resolveExposedFrameAt(layer, frame)?.id;
+      final shown = [for (var at = 0; at < 4; at += 1) celAt(baked, at)];
+      expect(shown, everyElement(isNotNull));
+      expect(
+        [for (var at = 0; at < 12; at += 1) celAt(bakedCopy, at)],
+        [...shown, null, null, null, null, ...shown],
+      );
+
+      s.undo();
       expect([s.layerById(row.id)!, s.layerById(copy)!], before);
       await tester.pump(const Duration(minutes: 1));
     });
