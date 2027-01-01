@@ -134,8 +134,8 @@ use crate::kernels::mask::{BYTE_WGSL, Mask};
 use crate::kernels::plugin::Pace;
 use crate::kernels::pool::{Lying, Stamps};
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, LUMA_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
-    ResampleModes, WIDE_WGSL, encode_on, kept_or_made, le_bytes, page_table, pipeline_unzeroed,
+    Copied, Encoded, ISQRT_WGSL, LUMA_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
+    ResampleModes, WIDE_WGSL, copied, encode_on, kept_or_made, le_bytes, page_table, pipeline_unzeroed,
     passes_on_the_plan, range, room, runs, storage_format, tiles_a_page, tiles_a_pass, whole,
 };
 use crate::platform::{self, stores};
@@ -1527,6 +1527,22 @@ pub(crate) struct Placed<'a> {
     pub(crate) at: &'a [TileAt],
 }
 
+impl Placed<'_> {
+    /// Whether `plan` lays rows from a page a place is on.
+    ///
+    /// 🚨BY THE PAGES ITS PLACES ARE ON, the ones bound to put on — not
+    /// every page the pictures' pool has (card
+    /// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab,
+    /// 관제 2026-11-26 14:06): a page given back is the engine's stand-in
+    /// in both pools' pages (`Engine::no_page`), so a picture of a cel
+    /// pool that had given one back, put on a pictures' pool that had
+    /// too, was taken for one — S5_BA cut 352 on build 13baeeeb6, refused
+    /// then, the canvas stopped there.
+    fn is_read_by(&self, plan: &Plan) -> bool {
+        self.at.iter().any(|at| plan.pages.contains(&self.pages[usize::from(at.page)]))
+    }
+}
+
 /// The composite's work buffer, kept from one run to the next on its
 /// engine: a run takes the one the last left where it holds what the run
 /// needs, else makes one that does and leaves that.
@@ -1874,15 +1890,15 @@ impl Composite {
     /// took.
     ///
     /// ⚠️A place is a FRESH slot, put on by the run's last pass itself
-    /// (to_tiles.wgsl), so the page a place is on is bound to be put on: a
-    /// run fails, nothing submitted, where its plan lays rows from one —
-    /// a binding read and one put on are one buffer, which the device
-    /// refuses in one pass. The other pages `onto` names are bound by
-    /// none of its passes. ↩️Till 2026-11-26 the run's tiles were copied
-    /// onto their places after it, a copy a tile, and such a page was
-    /// allowed (a halving stage read the stage above it off the pool it
-    /// was kept in so, till 2026-11-19; no plan lays rows from the
-    /// pictures' pool now). 🔬The copies were most of a picture's CPU and
+    /// (to_tiles.wgsl), so the page a place is on is bound to be put on.
+    /// Where its plan lays rows from one, the run's tiles are made apart and
+    /// copied onto their places after it: a binding read and one put on are
+    /// one buffer, which the device refuses in one pass. A screen composed
+    /// of what others show is such a plan, and no other
+    /// (`Screen::compose_shown`): its rows are kept pictures, in the pool
+    /// it is kept in. The other pages `onto` names are bound by
+    /// none of its passes. ↩️Till 2026-11-26 every run's tiles were copied
+    /// so. 🔬The copies were most of a picture's CPU and
     /// a quarter of its GPU: CSM 14 cut 346's as the app plans it, ~1100
     /// tiles, 6.4 → 2.8 ms of the CPU and 1.90 → 1.44 of the GPU without
     /// them (RTX 4080, 2026-11-26, card a-warm-picture-composites-six-
@@ -1899,7 +1915,40 @@ impl Composite {
         if onto.at.len() != tiles.len() {
             return fail(format!("{} places for {} output tiles", onto.at.len(), tiles.len()));
         }
+        if onto.is_read_by(plan) {
+            return self.run_apart_onto(engine, plan, tiles, extent, onto, budget);
+        }
         self.walk(engine, plan, tiles, extent, None, &Target::Placed(onto), budget)
+    }
+
+    /// [`Composite::run_onto`] where the plan lays rows from a page a place
+    /// is on.
+    fn run_apart_onto(
+        &self,
+        engine: &Engine,
+        plan: &Plan,
+        tiles: &[(i32, i32)],
+        extent: [i32; 4],
+        onto: Placed,
+        budget: Budget,
+    ) -> Option<usize> {
+        engine.on_thread(|| {
+            let out = engine.spares.out(engine, tiles.len());
+            let made = out.buffer();
+            let mut encoding = Encoding::new(engine);
+            let target = Target::Tiles { onto: made, first: 0 };
+            let passes = self.walk_here(&mut encoding, engine, plan, tiles, extent, None, &target, budget)?;
+            copied(
+                encoding.encoder(),
+                (0..).step_by(TILE_BYTES as usize).zip(onto.at).map(|(from, at)| Copied {
+                    from: (made, from),
+                    into: (&onto.pages[usize::from(at.page)], u64::from(at.slot) * TILE_BYTES),
+                    bytes: TILE_BYTES,
+                }),
+            );
+            encoding.submit();
+            Some(passes)
+        })
     }
 
     /// What `plan` lays on nothing over the output `tiles`, with no edge,
@@ -2780,19 +2829,6 @@ impl Composite {
         budget: Budget,
     ) -> Option<usize> {
         let page_count = plan.pages.len();
-        // 🚨BY THE PAGES ITS PLACES ARE ON, the ones bound to put on — not
-        // every page the pictures' pool has (card
-        // a-warm-picture-composites-six-times-slower-on-the-galaxy-tab,
-        // 관제 2026-11-26 14:06): a page given back is the engine's stand-in
-        // in both pools' pages (`Engine::no_page`), so a picture of a cel
-        // pool that had given one back, put on a pictures' pool that had
-        // too, was refused — S5_BA cut 352 on build 13baeeeb6, the canvas
-        // stopped there.
-        if let Target::Placed(onto) = target
-            && onto.at.iter().any(|at| plan.pages.contains(&onto.pages[usize::from(at.page)]))
-        {
-            return fail("a picture is put onto a page its plan lays rows from");
-        }
         let batches = cut(laid, budget.pages, budget.levels)?;
         let laid = &spared(laid, &batches, tiles);
         let mut written =
