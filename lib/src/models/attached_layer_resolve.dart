@@ -469,26 +469,48 @@ List<AttachedMirrorGiven> attachedMirrorsGiven(
 Iterable<AttachedMirrorGiven> _mirrorsGivenIn(Cut old, Cut cut) sync* {
   final had = {for (final row in old.layers) row.id: row};
   for (final row in cut.layers) {
-    final before = had[row.id];
-    if (before == null ||
-        identical(before.baseFrameLinks, row.baseFrameLinks) ||
-        !isSyncedAttachedLayer(row)) {
-      continue;
-    }
-    for (final MapEntry(key: baseCel, value: cel)
-        in row.baseFrameLinks.entries) {
-      if (before.baseFrameLinks[baseCel] != cel) {
-        yield (
-          cutId: cut.id,
-          rowId: row.id,
-          baseCel: baseCel,
-          cel: cel,
-          celCame: before.frameById(cel) == null,
-        );
-      }
+    if (had[row.id] case final before?) {
+      yield* _mirrorsGivenTo(row, since: before, cutId: cut.id);
     }
   }
 }
+
+/// The links [row], a synced attach row of cut [cutId], holds that it did
+/// not as it was [since].
+Iterable<AttachedMirrorGiven> _mirrorsGivenTo(
+  Layer row, {
+  required Layer since,
+  required CutId cutId,
+}) sync* {
+  if (identical(since.baseFrameLinks, row.baseFrameLinks) ||
+      !isSyncedAttachedLayer(row)) {
+    return;
+  }
+  for (final MapEntry(key: baseCel, value: cel) in row.baseFrameLinks.entries) {
+    if (since.baseFrameLinks[baseCel] != cel) {
+      yield (
+        cutId: cutId,
+        rowId: row.id,
+        baseCel: baseCel,
+        cel: cel,
+        celCame: since.frameById(cel) == null,
+      );
+    }
+  }
+}
+
+/// [row], of cut [cutId], without the links it was given as it was [since],
+/// and without the cels that came with them: what a write of the same step
+/// is laid over. ↩️The empty cels the pass had given the row were read as
+/// what a row linked with it had written: they stayed in the bank, and the
+/// undo left them there (저장 2027-01-01).
+Layer withoutMirrorsGiven(
+  Layer row, {
+  required Layer since,
+  required CutId cutId,
+}) => _withoutLinksGiven(row, [
+  ..._mirrorsGivenTo(row, since: since, cutId: cutId),
+]);
 
 /// [cut] with each link of [given] its row still holds taken off it, and
 /// each cel that came with one where no link of the row is left on it —

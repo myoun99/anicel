@@ -346,20 +346,25 @@ CanvasSize? rowPoseSpace(
 /// 겸용 siblings in other cuts and its link-duplicated twins in its own —
 /// or [CelBankLanes.unshared] when the row is not linked (F-136) — each as
 /// [laid] has it, where the step that asks lays that row too.
+///
+/// ⛔Not the row itself in its 동기컷's other cuts
+/// ([LayerLinkRegistry.linkedBeyondItsSync], I-150-Q3: 「실질 같은컷 취급」):
+/// what this one lets go of they do, in the same step. ↩️They were asked, and
+/// showed it still: no cel such a cut let go of ever left its bank, and no
+/// panel of its conte went to another cut (2027-01-01).
 CelBankLanes celBankLanesOf(
   Project project, {
   required CutId cutId,
   required LayerId layerId,
   Map<LayerId, Layer> laid = const {},
 }) {
-  final group = project.linkRegistry.groupOf(cutId: cutId, layerId: layerId);
-  if (group == null) {
+  final others = project.linkRegistry.linkedBeyondItsSync(
+    cutId: cutId,
+    layerId: layerId,
+  );
+  if (others.isEmpty) {
     return CelBankLanes.unshared;
   }
-  final others = [
-    for (final member in group.members)
-      if (member.cutId != cutId || member.layerId != layerId) member,
-  ];
   return CelBankLanes(
     [
       for (final member in others)

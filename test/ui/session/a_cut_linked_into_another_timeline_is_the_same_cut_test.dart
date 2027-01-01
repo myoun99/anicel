@@ -219,6 +219,46 @@ void main() {
     expect(cutIn(s, 1, made.id).layers.first, drawn.layers.first);
   });
 
+  for (final there in [0, 1]) {
+    test('🚨a cel let go of in the ${there == 0 ? 'first' : 'second'} '
+        'timeline is in the bank of neither', () {
+      final s = session();
+      final made = linkedIntoANewTimeline(s);
+      standIn(s, made);
+      drawOnCurrentFrame(s);
+      final cel = s.selectedFrame!.id;
+      if (there == 0) {
+        open(s, 0);
+        s.clearFrameRangeSelection();
+        s.selectGlobalFrame(1);
+        s.selectLayer(cutIn(s, 0, first).layers.first.id);
+      }
+      List<Layer> both() => [
+        cutIn(s, 0, first).layers.first,
+        cutIn(s, 1, made.id).layers.first,
+      ];
+      final was = both();
+      for (final row in was) {
+        expect(row.frameById(cel), isNotNull, reason: '⛔premise');
+      }
+      expect(s.selectedFrame?.id, cel, reason: '⛔premise');
+
+      s.cells.deleteCellAtCurrentFrame();
+
+      final now = both();
+      expect(now.first.timeline, now.last.timeline);
+      for (final row in now) {
+        expect(row.frameById(cel), isNull);
+        expect(
+          [for (final block in row.timeline.values) block.frameId],
+          isNot(contains(cel)),
+        );
+      }
+      s.historyManager.undo();
+      expect(both(), was);
+    });
+  }
+
   test('drawn on in the first timeline, the cel is the second\'s too', () {
     final s = session();
     final made = linkedIntoANewTimeline(s);

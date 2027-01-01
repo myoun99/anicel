@@ -55,6 +55,18 @@ void main() {
     );
   });
 
+  test('🚨one another row shows stays, in its place, though the edit takes '
+      'every cel out — the rest go', () {
+    List<Frame> beside(Set<FrameId> shown) => rowOnItsBank(
+      row([d]),
+      before: row([a, b, c]),
+      bank: [a, b, c],
+      shownBeside: shown,
+    ).frames;
+    expect(beside({b.id}), [b, d]);
+    expect(beside(const {}), [d]);
+  });
+
   group('every cel gives its picture once', () {
     CelPictureMove move(String from, String cel, String to, String onto) => (
       fromRow: LayerId(from),

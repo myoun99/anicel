@@ -11,6 +11,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/command.dart';
 import 'package:anicel/src/services/commands/update_layer_timeline_command.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/project_repository.dart';
@@ -75,6 +76,68 @@ void main() {
     expect(_layer(repository), after);
     command.undo();
     expect(_layer(repository), before);
+  });
+
+  // ↩️The blocks went with the cel: each step that writes a bank had to ask
+  // the rows linked with its own first, and eight did not (상담 · 관제
+  // 2027-01-01).
+  test('🚨a write that hands a row a bank of its own takes no block of a row '
+      'linked with it — and a cel none shows goes', () {
+    final cuts = TwoLinkedCuts();
+    Layer at(CutId cut) => cuts.rowOf(cut);
+    final was = [at(TwoLinkedCuts.one), at(cuts.two)];
+    final alone = Frame(id: const FrameId('alone'), duration: 1);
+    Command handing(CutId cut) => UpdateLayerTimelineCommand(
+      repository: cuts.s.repository,
+      before: at(cut),
+      after: at(cut).copyWith(
+        frames: [alone],
+        timeline: {0: TimelineExposure.drawing(alone.id, length: 1)},
+      ),
+    );
+
+    final first = handing(TwoLinkedCuts.one)..execute();
+    expect(at(cuts.two).timeline, was.last.timeline);
+    expect(at(cuts.two).frames, [...was.last.frames, alone]);
+    expect(at(TwoLinkedCuts.one).frames, at(cuts.two).frames);
+
+    final second = handing(cuts.two)..execute();
+    for (final cut in [TwoLinkedCuts.one, cuts.two]) {
+      expect(at(cut).frames, [alone], reason: 'its last block went');
+    }
+
+    second.undo();
+    first.undo();
+    expect([at(TwoLinkedCuts.one), at(cuts.two)], was);
+  });
+
+  test('🚨nor of the last of three linked rows, where the second shows '
+      'none', () {
+    final cuts = TwoLinkedCuts();
+    final s = cuts.s;
+    s.selectCut(TwoLinkedCuts.one);
+    s.cutVerbs.createLinkedCutFromActiveCut();
+    final three = s.requireActiveCut.id;
+    Layer at(CutId cut) => cuts.rowOf(cut);
+    final lane = at(TwoLinkedCuts.one).timeline;
+    for (final (cut, its) in [(cuts.two, null), (three, lane)]) {
+      s.repository.replaceLayer(
+        layer: at(cut).copyWith(timeline: its ?? const {}),
+      );
+    }
+    final was = at(three);
+    expect(was.timeline.values.single.frameId, cuts.cel, reason: '⛔premise');
+
+    final one = at(TwoLinkedCuts.one);
+    final command = UpdateLayerTimelineCommand(
+      repository: s.repository,
+      before: one,
+      after: one.copyWith(frames: const [], timeline: const {}),
+    )..execute();
+    expect(at(three), was);
+    expect(at(TwoLinkedCuts.one).frames, was.frames);
+    command.undo();
+    expect(at(TwoLinkedCuts.one), one);
   });
 
   // 관제 2027-01-01: an undo goes back to what the write stood on, and not to
