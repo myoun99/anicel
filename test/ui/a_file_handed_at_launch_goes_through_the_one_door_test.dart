@@ -34,6 +34,8 @@ import 'package:anicel/src/services/label_words_file.dart';
 import 'package:anicel/src/services/layer_color_preset_library.dart';
 import 'package:anicel/src/services/motion_preset_library.dart';
 import 'package:anicel/src/services/persistence/app_language_settings_store.dart';
+import 'package:anicel/src/services/persistence/app_support_path.dart'
+    show appSettingsEntries;
 import 'package:anicel/src/services/persistence/file_type_groups.dart'
     show openableExtensions;
 import 'package:anicel/src/services/persistence/recent_projects.dart';
@@ -557,6 +559,17 @@ void main() {
     expect(session.projectSettings.labelWords, words);
 
     final kinds = [for (final file in files) file.documents.keys.single];
+    // A new kind of preset is kept in a file of its own, named there: one not
+    // handed here is told by its name. ⛔The brush library's own is no shelf's:
+    // a brush comes in a file of its own type.
+    expect(
+      [
+        for (final kept in appSettingsEntries)
+          if (kept.endsWith('_presets.json') && kept != 'brush_presets.json')
+            kept,
+      ],
+      everyElement(isIn(kinds)),
+    );
     for (final panel in [TimelinePanel, TimesheetTabHost]) {
       final mounted = find.byType(panel, skipOffstage: false);
       expect(mounted, findsWidgets, reason: '⛔premise: $panel is up');
