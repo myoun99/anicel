@@ -98,6 +98,9 @@ void main() {
         'stood on in it, as the open panel lays them, and takes them back as '
         'it opens', (tester) async {
       await pump(tester);
+      // Wider than its rows need, so that how wide they are is the room's.
+      await tester.drag(keyed('dock-resize-$rail'), const Offset(300, 0));
+      await tester.pumpAndSettle();
       if (dock == region) await dockInTheRegion(tester);
       expect(folded, findsNothing);
       final cel = celsFirstShownIn(session.layerById(row)!).first.cel;
