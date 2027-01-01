@@ -64,15 +64,22 @@ void main() {
     ),
   };
 
+  // ⚠️A case for each few: both ways photographed whole, all of them in one
+  // took as long as a case may on a busy machine.
   for (final ratio in const [1.0, 1.5]) {
-    testWidgets('at a ratio of $ratio', (tester) async {
-      // The shade the app lays past the camera's frame.
-      late int shade;
+    // The shade the app lays past the camera's frame.
+    late int shade;
 
-      /// The window at each step of the way, by its name.
-      Future<Map<String, Photo>> photos({
-        required bool beneath,
-      }) async {
+    /// The window on each floor of [on], by its name — and made [smaller]
+    /// then — with the canvas in the app's own frames and beneath the window:
+    /// alike.
+    Future<({Map<String, Photo> inTheApp, Map<String, Photo> beneath})>
+    photosOn(
+      WidgetTester tester,
+      List<String> on, {
+      bool smaller = false,
+    }) async {
+      Future<Map<String, Photo>> photos({required bool beneath}) async {
         final app = await AppOnTheGlass.open(
           tester,
           beneath: beneath,
@@ -113,93 +120,139 @@ void main() {
         final dim = app.session.cameraViewMode.dim.value;
         shade = (dim * 255).round() << 24;
         final planes = app.session.projectSettings;
-        for (final MapEntry(key: said, value: stage) in stages.entries) {
+        for (final said in on) {
+          final stage = stages[said]!;
           planes
             ..setProjectBackdrop(stage.backdrop)
             ..setPasteboard(stage.board);
           await app.inRealTime(3);
           await aStroke(said);
         }
-        // The canvas's box another, and elsewhere: its corner's checker too
-        // — from the very frame it is moved in.
-        // ⚠️Its canvas moves 120 device pixels at the most: a frame drawn as
-        // the box holds alone, as one that lets the shade go is, spares 128
-        // to a side, and a step past them stands bare there for a frame.
-        await tester.binding.setSurfaceSize(const Size(1440, 800));
-        for (final frame in const ['first', 'second', 'third']) {
-          await app.frames(1);
-          taken['a window made smaller, its $frame frame'] = await app.photo();
+        if (smaller) {
+          // The canvas's box another, and elsewhere: its corner's checker too
+          // — from the very frame it is moved in.
+          // ⚠️Its canvas moves 120 device pixels at the most: a frame drawn as
+          // the box holds alone, as one that lets the shade go is, spares 128
+          // to a side, and a step past them stands bare there for a frame.
+          await tester.binding.setSurfaceSize(const Size(1440, 800));
+          for (final frame in const ['first', 'second', 'third']) {
+            await app.frames(1);
+            taken['a window made smaller, its $frame frame'] =
+                await app.photo();
+          }
+          await app.inRealTime(4);
+          await aStroke('a window made smaller');
         }
-        await app.inRealTime(4);
-        await aStroke('a window made smaller');
         await tester.pumpWidget(const SizedBox());
         return taken;
       }
 
       final inTheApp = await photos(beneath: false);
       final beneath = await photos(beneath: true);
-
       expect(_apart(inTheApp, beneath), isEmpty);
-      // The shade is the picture's there: laid by the app over what is seen
-      // beneath, it would lie over the cursor too (card
-      // the-tablets-have-a-screen-beneath-too, 2026-12-30).
-      expect(
-        beneath['a strong one, a stroke in hand']!.halfClear.length,
-        lessThan(10000),
-        reason: 'what the app lays over the picture seen beneath',
-      );
+      return (inTheApp: inTheApp, beneath: beneath);
+    }
 
-      // And by what the stage is set to, for the two could be off alike: a
-      // floor past the pasteboard as it was set, and one seen through the
-      // pasteboard as the two make it — in hand and landed.
-      const backdrop = 0xFFC87832;
-      int through(int floor) => _over(0x6626323A, floor);
+    /// And by what the stage is set to, for the two could be off alike: a
+    /// floor past the pasteboard as it was set, and one seen through the
+    /// pasteboard as the two make it — in hand and landed.
+    void showsTheColours(
+      ({Map<String, Photo> inTheApp, Map<String, Photo> beneath}) taken,
+      List<(String, int)> colours,
+    ) {
       for (final when in const ['a stroke in hand', 'landed']) {
-        for (final (said, colour) in [
-          ('a dark one', 0xFF141517),
-          ('a light one', 0xFFEDE6D8),
-          ('a strong one', 0xFF1E8C46),
-          ('none', absentPlaneLight),
-          ('none', absentPlaneDark),
-          ('a pasteboard seen through, on a colour', backdrop),
-          ('a pasteboard seen through, on a colour', through(backdrop)),
-          ('a pasteboard seen through, on none', through(absentPlaneLight)),
-          ('a pasteboard seen through, on none', through(absentPlaneDark)),
-        ]) {
-          for (final (way, taken) in [
-            ('in the app', inTheApp),
-            ('beneath', beneath),
+        for (final (said, colour) in colours) {
+          for (final (way, photos) in [
+            ('in the app', taken.inTheApp),
+            ('beneath', taken.beneath),
           ]) {
             expect(
-              _pixelsOf(taken['$said, $when']!.shot, _over(shade, colour)),
+              _pixelsOf(photos['$said, $when']!.shot, _over(shade, colour)),
               greaterThan(100000),
               reason: '$said, $when, $way: ${colour.toRadixString(16)}',
             );
           }
         }
       }
+    }
 
-      // LIVENESS: the floor is seen past the pasteboard, and through it.
-      int apart(String one, String two) {
-        final (a, b) = (inTheApp[one]!.shot.rgba, inTheApp[two]!.shot.rgba);
-        var count = 0;
-        for (var at = 0; at < a.length; at += 4) {
-          count += a[at] == b[at] ? 0 : 1;
-        }
-        return count;
+    int apart(Photo one, Photo two) {
+      final (a, b) = (one.shot.rgba, two.shot.rgba);
+      var count = 0;
+      for (var at = 0; at < a.length; at += 4) {
+        count += a[at] == b[at] ? 0 : 1;
       }
+      return count;
+    }
 
+    testWidgets('at a ratio of $ratio, over a floor of a colour', (
+      tester,
+    ) async {
+      final taken = await photosOn(tester, const [
+        'a dark one',
+        'a light one',
+        'a strong one',
+      ]);
+      // The shade is the picture's there: laid by the app over what is seen
+      // beneath, it would lie over the cursor too (card
+      // the-tablets-have-a-screen-beneath-too, 2026-12-30).
       expect(
-        apart('a dark one, landed', 'a light one, landed'),
-        greaterThan(10000),
+        taken.beneath['a strong one, a stroke in hand']!.halfClear.length,
+        lessThan(10000),
+        reason: 'what the app lays over the picture seen beneath',
       );
+      showsTheColours(taken, const [
+        ('a dark one', 0xFF141517),
+        ('a light one', 0xFFEDE6D8),
+        ('a strong one', 0xFF1E8C46),
+      ]);
       expect(
         apart(
-          'a pasteboard seen through, on a colour, landed',
-          'a pasteboard seen through, on none, landed',
+          taken.inTheApp['a dark one, landed']!,
+          taken.inTheApp['a light one, landed']!,
         ),
-        greaterThan(apart('none, landed', 'a light one, landed')),
-        reason: 'through the pasteboard too',
+        greaterThan(10000),
+        reason: 'LIVENESS: the floor is seen past the pasteboard',
+      );
+    });
+
+    testWidgets('at a ratio of $ratio, over none, and through the pasteboard', (
+      tester,
+    ) async {
+      final taken = await photosOn(tester, const [
+        'a light one',
+        'none',
+        'a pasteboard seen through, on a colour',
+        'a pasteboard seen through, on none',
+      ]);
+      const backdrop = 0xFFC87832;
+      int through(int floor) => _over(0x6626323A, floor);
+      showsTheColours(taken, [
+        ('none', absentPlaneLight),
+        ('none', absentPlaneDark),
+        ('a pasteboard seen through, on a colour', backdrop),
+        ('a pasteboard seen through, on a colour', through(backdrop)),
+        ('a pasteboard seen through, on none', through(absentPlaneLight)),
+        ('a pasteboard seen through, on none', through(absentPlaneDark)),
+      ]);
+      Photo landed(String said) => taken.inTheApp['$said, landed']!;
+      expect(
+        apart(
+          landed('a pasteboard seen through, on a colour'),
+          landed('a pasteboard seen through, on none'),
+        ),
+        greaterThan(apart(landed('none'), landed('a light one'))),
+        reason: 'LIVENESS: through the pasteboard too',
+      );
+    });
+
+    testWidgets('at a ratio of $ratio, in a window made smaller', (
+      tester,
+    ) async {
+      await photosOn(
+        tester,
+        const ['a pasteboard seen through, on none'],
+        smaller: true,
       );
     });
   }
@@ -476,30 +529,13 @@ void main() {
   // off, a stroke goes the way it goes where no such screen stands (관제 the
   // same day: 「켬과 끔의 화소가 같은지 보는 것은 한 번 재고 끝내지 말고
   // 시험으로」).
-  testWidgets('through every kind of view, over every kind of row, by every '
-      'kind of brush', (tester) async {
-    Future<({Map<String, Photo> photos, Map<String, _Ink> inks})> taken({
-      required bool beneath,
-    }) async {
-      final app = await AppOnTheGlass.open(
-        tester,
-        beneath: beneath,
-        forAPhoto: true,
-      );
-      final session = app.session;
-      final straight = session.canvasViewport.value!;
-      final bare = app.tool;
-      final base = session.activeLayerId!;
+  final ways = <String, Map<String, void Function()> Function(AppOnTheGlass)>{
+    'through every kind of view': (app) {
+      final shown = app.session.canvasViewport;
+      final straight = shown.value!;
       final anchor = ViewportPoint(x: 600, y: 300);
-      void turned(CanvasViewport to) => session.canvasViewport.value = to;
-      LayerId aRowOverIt() {
-        session.layerStack.addLayer();
-        session.createDrawingAtCurrentFrame();
-        return session.activeLayerId!;
-      }
-
-      late LayerId over;
-      final scenes = <String, void Function()>{
+      void turned(CanvasViewport to) => shown.value = to;
+      return {
         'bare': () {},
         'closer': () =>
             turned(straight.zoomedAround(nextZoom: 2.5, anchor: anchor)),
@@ -511,10 +547,15 @@ void main() {
               .rotatedAround(nextRotationDegrees: 15, anchor: anchor)
               .flippedAround(anchor: anchor),
         ),
-        'an eraser': () {
-          turned(straight);
-          app.tool = bare.copyWith(tool: CanvasTool.eraser, size: 24);
-        },
+        'straight again': () => turned(straight),
+      };
+    },
+    'by every kind of brush': (app) {
+      final bare = app.tool;
+      return {
+        'bare': () {},
+        'an eraser': () =>
+            app.tool = bare.copyWith(tool: CanvasTool.eraser, size: 24),
         'a soft brush': () =>
             app.tool = bare.copyWith(size: 60, hardness: 0.1, opacity: 0.6),
         'a brush that multiplies': () => app.tool = bare.copyWith(
@@ -528,6 +569,25 @@ void main() {
           color: 0xFF3060E0,
           mixesGroundColor: true,
         ),
+        'a very large brush': () => app.tool = bare.copyWith(
+          size: 700,
+          color: 0xFF60B070,
+          opacity: 0.3,
+        ),
+      };
+    },
+    'over every kind of row': (app) {
+      final session = app.session;
+      final bare = app.tool;
+      final base = session.activeLayerId!;
+      LayerId aRowOverIt() {
+        session.layerStack.addLayer();
+        session.createDrawingAtCurrentFrame();
+        return session.activeLayerId!;
+      }
+
+      late LayerId over;
+      return {
         'a very large brush': () => app.tool = bare.copyWith(
           size: 700,
           color: 0xFF60B070,
@@ -565,60 +625,78 @@ void main() {
           session.onionSkin.toggleOnionSkin();
         },
       };
-      final photos = <String, Photo>{};
-      final inks = <String, _Ink>{};
-      for (final MapEntry(key: said, value: scene) in scenes.entries) {
-        scene();
-        await app.inRealTime(6);
-        photos['$said, at rest'] = await app.photo();
-        final pen = await app.aLine(
-          Offset(-60, -40 + 6.0 * photos.length / 3),
-          step: const Offset(30, 9),
+    },
+  };
+  for (final MapEntry(key: named, value: scenesOf) in ways.entries) {
+    testWidgets(named, (tester) async {
+      Future<({Map<String, Photo> photos, Map<String, _Ink> inks})> taken({
+        required bool beneath,
+      }) async {
+        final app = await AppOnTheGlass.open(
+          tester,
+          beneath: beneath,
+          forAPhoto: true,
         );
-        await app.frames(2);
+        final scenes = scenesOf(app);
+        final photos = <String, Photo>{};
+        final inks = <String, _Ink>{};
+        for (final MapEntry(key: said, value: scene) in scenes.entries) {
+          scene();
+          await app.inRealTime(6);
+          photos['$said, at rest'] = await app.photo();
+          final pen = await app.aLine(
+            Offset(-60, -40 + 6.0 * photos.length / 3),
+            step: const Offset(30, 9),
+          );
+          await app.frames(2);
+          expect(
+            app.beneathNow != null,
+            beneath,
+            reason: '⛔premise: $said, a stroke in hand',
+          );
+          photos['$said, a stroke in hand'] = await app.photo();
+          await pen.up();
+          await app.inRealTime(4);
+          photos['$said, landed'] = await app.photo();
+          inks[said] = _inkOf(app.session);
+          // Nor is a pen over the canvas the next app opens on.
+          await pen.removePointer();
+        }
+        await tester.pumpWidget(const SizedBox());
+        return (photos: photos, inks: inks);
+      }
+
+      final (photos: inTheApp, :inks) = await taken(beneath: false);
+      for (final said in inTheApp.keys.where(
+        (said) => said.endsWith('a stroke in hand'),
+      )) {
+        final rest = said.replaceFirst('a stroke in hand', 'at rest');
         expect(
-          app.beneathNow != null,
-          beneath,
-          reason: '⛔premise: $said, a stroke in hand',
+          _apart({'': inTheApp[rest]!}, {'': inTheApp[said]!}),
+          isNotEmpty,
+          reason: '⛔premise: $said, it draws',
         );
-        photos['$said, a stroke in hand'] = await app.photo();
-        await pen.up();
-        await app.inRealTime(4);
-        photos['$said, landed'] = await app.photo();
-        inks[said] = _inkOf(session);
-        // Nor is a pen over the canvas the next app opens on.
-        await pen.removePointer();
       }
-      await tester.pumpWidget(const SizedBox());
-      return (photos: photos, inks: inks);
-    }
+      final beneath = await taken(beneath: true);
+      expect(_apart(inTheApp, beneath.photos), isEmpty);
 
-    final (photos: inTheApp, :inks) = await taken(beneath: false);
-    for (final said in inTheApp.keys.where(
-      (said) => said.endsWith('a stroke in hand'),
-    )) {
-      final rest = said.replaceFirst('a stroke in hand', 'at rest');
-      expect(
-        _apart({'': inTheApp[rest]!}, {'': inTheApp[said]!}),
-        isNotEmpty,
-        reason: '⛔premise: $said, it draws',
-      );
-    }
-    final beneath = await taken(beneath: true);
-    expect(_apart(inTheApp, beneath.photos), isEmpty);
-
-    // And what lands is the same, to the byte: which way a stroke is seen is
-    // no part of the drawing (관제 2026-12-30: 「남은 잉크가 정말 다르면
-    // 그것은 화면이 아니라 저장되는 그림이 스위치에 따라 달라지는 것」).
-    for (final MapEntry(key: said, value: ink) in inks.entries) {
-      final other = beneath.inks[said]!;
-      expect(other.keys, unorderedEquals(ink.keys), reason: said);
-      for (final MapEntry(key: tile, value: pixels) in ink.entries) {
-        expect(listEquals(other[tile], pixels), isTrue, reason: '$said, $tile');
+      // And what lands is the same, to the byte: which way a stroke is seen is
+      // no part of the drawing (관제 2026-12-30: 「남은 잉크가 정말 다르면
+      // 그것은 화면이 아니라 저장되는 그림이 스위치에 따라 달라지는 것」).
+      for (final MapEntry(key: said, value: ink) in inks.entries) {
+        final other = beneath.inks[said]!;
+        expect(other.keys, unorderedEquals(ink.keys), reason: said);
+        for (final MapEntry(key: tile, value: pixels) in ink.entries) {
+          expect(
+            listEquals(other[tile], pixels),
+            isTrue,
+            reason: '$said, $tile',
+          );
+        }
       }
-    }
-    expect(inks.values.last, isNotEmpty, reason: 'LIVENESS');
-  });
+      expect(inks.values.last, isNotEmpty, reason: 'LIVENESS');
+    });
+  }
 }
 
 /// Every drawing of the cut stood in, as its store holds it: its tiles'
