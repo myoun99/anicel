@@ -139,7 +139,7 @@ void main() {
     if (solo) {
       s.visibilitySolo.toggleLayerVisibilitySolo();
     }
-    s.celLayers.standOn(const LayerId('a'), const FrameId('a-0'), 1);
+    s.celLayers.standOn(rowA, const FrameId('a-0'), 1);
     await settleAsync(tester, () => pictureIsThere(s, 0));
     await tester.pumpAndSettle();
     s.playbackRig.framePictures.store.letGoUnpinnedWhere((_) => true);

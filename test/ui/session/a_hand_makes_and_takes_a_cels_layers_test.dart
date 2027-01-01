@@ -424,8 +424,9 @@ void main() {
       expect(
         [saidOn(row), saidOn(parted)],
         [
+          // Two cels of one id count their numbers in one run.
           ['1', '2x-', '4y-', '3'],
-          ['1x-', '4y-', '2', '3'],
+          ['1x-', '5y-', '2', '3'],
         ],
       );
       session.celLayers.folder(onBoth(), laying: laidPlain);
