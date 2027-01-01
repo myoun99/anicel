@@ -492,6 +492,11 @@ void main() {
     final after = await lay(tester, 1, y: 100);
     expect(hud.fine, isTrue, reason: 'one frame a step, sideways');
 
+    await drag(tester, finger, const Offset(30, 40));
+    expect(hud.axis, FlipHudAxis.row);
+    expect(actions, isEmpty, reason: '⛔premise: short of a step');
+    expect(hud.fine, isTrue, reason: 'as it takes its way');
+
     await drag(tester, finger, const Offset(4, 60));
     expect(hud.axis, FlipHudAxis.row);
     expect(hud.fine, isTrue, reason: 'the layers inside the cel (F-769)');
