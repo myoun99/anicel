@@ -80,14 +80,20 @@ void main() {
     layers: CelLayers(nodes: nodes),
   );
 
-  /// [cels] on [row] beside what it holds, each a frame long at its key.
+  /// [cels] on [row] beside what it holds, each a frame long at its key —
+  /// and in place of a block that lies there, as a conte row is born with one.
   void hang(EditorSessionManager s, LayerId row, Map<int, Frame> cels) {
     final held = s.requireActiveCut.layers.byId(row)!;
     s.repository.replaceLayer(
       layer: held.copyWith(
         frames: [...held.frames, ...cels.values],
         timeline: {
-          ...held.timeline,
+          for (final MapEntry(key: start, value: block)
+              in held.timeline.entries)
+            if (!cels.keys.any(
+              (at) => at >= start && at < start + (block.length ?? 1),
+            ))
+              start: block,
           for (final MapEntry(key: at, value: cel) in cels.entries)
             at: TimelineExposure.drawing(cel.id, length: 1),
         },

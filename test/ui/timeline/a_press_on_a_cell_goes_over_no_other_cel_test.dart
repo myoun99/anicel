@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/cel_layers.dart';
@@ -19,6 +20,7 @@ import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/test_window.dart';
+import '../../helpers/the_bottom_panel_up.dart';
 import '../../helpers/the_tree_goes_first.dart';
 import 'timeline_cell_probe.dart';
 
@@ -53,7 +55,7 @@ void main() {
 
   for (final sheet in [false, true]) {
     testWidgets('🎯on the ${sheet ? 'x-sheet' : 'timeline'}', (tester) async {
-      openTestWindow(tester, const Size(1700, 1000));
+      openTestWindow(tester, const Size(1700, 1600));
       theTreesScreensGo(tester);
       await tester.pumpWidget(
         MaterialApp(
@@ -101,6 +103,7 @@ void main() {
         );
         await tester.pumpAndSettle();
       }
+      await pullTheBottomPanelUp(tester);
       s
         ..selectLayer(rowA)
         ..selectFrameIndex(0);
@@ -118,6 +121,8 @@ void main() {
         prefix: sheet ? 'xsheet' : 'timeline',
       );
       await theMoveLands(tester, s);
+      // The cells wait for a second tap this long.
+      await tester.pump(kDoubleTapTimeout);
       expect((s.activeLayerId, s.currentFrameIndex), (rowB, 2));
       expect(
         s.editingCanvas.activeBrushEditorSelection?.pictureId,
