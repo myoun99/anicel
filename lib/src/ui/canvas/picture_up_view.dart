@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/canvas_viewport.dart';
 import '../engine_screen_texture.dart' show PicturesLeftUp;
+import '../sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import '../told_outside_the_build.dart';
 import 'ants_in_the_picture.dart';
 import 'viewport_canvas_transform.dart';
@@ -404,6 +405,13 @@ typedef PaperViews = ({CanvasViewport live, CanvasViewport shown});
 /// box of its own laid where the view puts it, all of them going up
 /// together with the panel's others (`LiveCelScreen`), and is built again
 /// as they stand at another view.
+///
+/// 🚨★★★AND FOR NOTHING ELSE THE CLOCK TELLS. ↩️Built at all of it, the
+/// paper was painted again as a picture on it went beneath the window, which
+/// the clock tells too: another paper than the picture had taken along
+/// (`PaperUnderInk`), so it came back into the app's frames, rested, went
+/// beneath, and so on for as long as nobody did anything — and a stroke begun
+/// meanwhile waited for the app's frames (2027-01-01, card F-778).
 class PaperWithItsPictures extends StatefulWidget {
   const PaperWithItsPictures({
     super.key,
@@ -439,12 +447,11 @@ class _PaperWithItsPicturesState extends State<PaperWithItsPictures> {
       together: panel?.together ?? _together,
       picturesLeftUp: panel?.picturesLeftUp,
       panelsView: widget.view,
-      child: ListenableBuilder(
+      child: SlicedListenableBuilder<CanvasViewport>(
         listenable: _clock,
-        builder: (context, _) => widget.builder(context, (
-          live: widget.view,
-          shown: _clock.standing(widget.view),
-        )),
+        slice: () => _clock.standing(widget.view),
+        builder: (context, shown) =>
+            widget.builder(context, (live: widget.view, shown: shown)),
       ),
     );
   }
