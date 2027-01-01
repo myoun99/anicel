@@ -79,6 +79,7 @@ void main() {
   /// second cut of its own — the sync made first, or the 겸용.
   ({EditorSessionManager s, CutId synced, CutId linked}) bothWays({
     required bool syncFirst,
+    void Function(EditorSessionManager s)? prepared,
   }) {
     final project = conteTrackProject();
     final s = EditorSessionManager(
@@ -100,6 +101,7 @@ void main() {
       ),
     );
     addTearDown(s.dispose);
+    prepared?.call(s);
     void copyTheCut() {
       s.selectGlobalFrame(1);
       s.selectTrackRow(conteTrackId);
@@ -260,8 +262,38 @@ void main() {
     }
   }
 
-  test('🚨a cel a row riding its base in time shows stays as the free row '
-      'linked with it is written without it', () {
+  test('🚨a cut in two timelines is asked as the one stood in, the one in the '
+      'timeline open, or the first of them', () {
+    for (final syncFirst in [true, false]) {
+      final (:s, :synced, :linked) = bothWays(syncFirst: syncFirst);
+      s.timelineVerbs.addTimeline();
+      const none = CutId('none');
+      for (final (timeline, standing, once) in [
+        (0, none, first),
+        (0, synced, synced),
+        (1, none, synced),
+        (1, first, first),
+        (2, none, first),
+        (2, synced, synced),
+      ]) {
+        open(s, timeline);
+        for (final cuts in [
+          [first, synced, linked],
+          [linked, synced, first],
+        ]) {
+          expect(
+            eachSyncOnce(projectOf(s), cuts, standing: standing),
+            {once, linked},
+            reason: '$timeline open, in $standing',
+          );
+        }
+      }
+    }
+  });
+
+  /// A row riding its base in time, and a free one linked with it: both show
+  /// two cels.
+  ({EditorSessionManager s, LayerId synced, LayerId free}) syncedAndFree() {
     late LayerId synced;
     late LayerId free;
     final s = sessionOf((s) {
@@ -285,6 +317,111 @@ void main() {
       AttachedMode.synced,
       reason: '⛔premise',
     );
+    return (s: s, synced: synced, free: free);
+  }
+
+  test('🚨a cel a row riding its base in time shows is shared with the free '
+      'row linked with it, and is on a frame', () {
+    final (:s, :synced, :free) = syncedAndFree();
+    final there = s.layerById(free)!;
+    final cel = there.timeline[2]!.frameId!;
+    // The free row shows it here alone; the synced one by its base's block.
+    s
+      ..selectLayer(free)
+      ..selectFrameIndex(2);
+    expect(s.cells.canUnlinkCells, isTrue);
+    expect(s.cells.celsUnlinked, [(free, cel)]);
+
+    s.repository.replaceLayer(
+      layer: there.copyWith(timeline: {0: there.timeline[0]!}),
+    );
+    final cut = s.requireActiveCut.id;
+    expect(shownOn(s.layerById(free)!), isNot(contains(cel)));
+    expect(
+      s.digitalSheets.picturesOnNoFrame(cut, [(row: free, cels: {cel})]),
+      isEmpty,
+      reason: 'the synced row shows it',
+    );
+    expect(shownRow(s, synced).timeline[2]!.frameId, cel, reason: '⛔premise');
+  });
+
+  for (final syncFirst in [true, false]) {
+    for (final goes in [2, 1]) {
+      test('🚨two rows linked in a cut in two timelines, '
+          '${syncFirst ? 'sync first' : '겸용 first'}, $goes of them letting go '
+          'of a cel: in the bank while a row shows it', () {
+        late LayerId twin;
+        final (:s, :synced, :linked) = bothWays(
+          syncFirst: syncFirst,
+          prepared: (s) {
+            s
+              ..selectCut(first)
+              ..selectLayer(row)
+              ..selectFrameIndex(0)
+              ..createDrawingAtCurrentFrame();
+            copyRowsWithThePill(s);
+            pasteLinkedWithThePill(s);
+            twin = projectOf(s).linkRegistry
+                .groupOf(cutId: first, layerId: row)!
+                .members
+                .singleWhere((member) => member.layerId != row)
+                .layerId;
+          },
+        );
+        s.selectCut(first);
+        final cel = s.layerById(row)!.timeline[0]!.frameId!;
+        final mine = {first, synced};
+        for (final (:cutId, :layer) in usesOf(s, row)) {
+          if (cutId == linked) {
+            s.repository.replaceLayer(layer: layer.copyWith(timeline: {}));
+          }
+        }
+        final was = [for (final (cutId: _, :layer) in usesOf(s, row)) layer];
+        expect(usesOf(s, row), hasLength(6), reason: '⛔premise');
+        for (final (:cutId, :layer) in usesOf(s, row)) {
+          expect(
+            shownOn(layer),
+            mine.contains(cutId) ? {cel} : isEmpty,
+            reason: '⛔premise',
+          );
+        }
+
+        s.historyManager.execute(
+          oneStepOf('let go', [
+            for (final (:before, :after) in leavingWhatTheyOrphaned(
+              projectOf(s),
+              [
+                for (final id in [row, twin].take(goes))
+                  (
+                    before: s.layerById(id)!,
+                    after: s.layerById(id)!.copyWith(timeline: {}),
+                  ),
+              ],
+              standing: first,
+            ))
+              UpdateLayerTimelineCommand(
+                repository: s.repository,
+                before: before,
+                after: after,
+              ),
+          ])!,
+        );
+
+        final uses = usesOf(s, row);
+        expectOneBank(uses);
+        expect(
+          uses.first.layer.frames.map((held) => held.id),
+          goes == 2 ? isNot(contains(cel)) : contains(cel),
+        );
+        s.historyManager.undo();
+        expect([for (final (cutId: _, :layer) in usesOf(s, row)) layer], was);
+      });
+    }
+  }
+
+  test('🚨a cel a row riding its base in time shows stays as the free row '
+      'linked with it is written without it', () {
+    final (:s, :synced, :free) = syncedAndFree();
     final was = [for (final frame in [0, 2]) redAt(s, synced, frame)];
     expect(was, everyElement(isPositive), reason: '⛔premise');
     final before = s.layerById(free)!;
