@@ -191,11 +191,6 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
     'UserPromptSubmit': [
       {
         'hooks': [
-          {
-            'type': 'command',
-            'command': run('autorun_arm.sh', [setup.board]),
-            'timeout': 10,
-          },
           // What other sessions left for this one — at the start of a turn
           // here, and at its end below. Asked of the SERVER on every
           // machine: taking a letter marks it read, and the server is the
@@ -236,9 +231,12 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
           },
           {
             'type': 'command',
-            'command': run('autorun_gate.sh', [setup.board]),
-            'timeout': 15,
-            'statusMessage': '자율진행 확인',
+            'command': run('next_card.sh', [
+              setup.board,
+              boardAddressOf(setup),
+            ]),
+            'timeout': 10,
+            'statusMessage': '다음 카드 확인',
           },
           {
             'type': 'command',

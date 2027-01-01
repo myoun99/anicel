@@ -18,8 +18,7 @@ import '../../tool/session_hooks/install.dart';
 ///
 /// ⚠️The scripts themselves are bash and the suite spawns no process
 /// (tests_do_not_race_the_code_test): what they DO was run by hand from
-/// their new place that day — `autorun_test.sh` 35/35 and
-/// `guard_git_add_test.sh` 22/22, the conflicted-copy guard on names in
+/// their new place that day — `guard_git_add_test.sh` 22/22, the conflicted-copy guard on names in
 /// three languages; `guard_bare_cd_test.sh` the day it came in (54/54,
 /// 2026-10-17). What is pinned here is what a machine is GIVEN, and that
 /// the scripts can be given it.
@@ -82,7 +81,6 @@ void main() {
       expect(
         scripts.keys.toSet().difference(named),
         {
-          'autorun_test.sh',
           'board_gate_test.sh',
           'board_up_test.sh',
           'guard_app_launch_test.sh',
@@ -91,12 +89,15 @@ void main() {
           'guard_git_add_test.sh',
           'guard_shared_target_test.sh',
           'hook_says_test.sh',
+          'next_card_test.sh',
           'session_letters_test.sh',
           // Read in by every hook that speaks, never run by itself
           // (a_hook_speaks_through_one_mouth_test).
           'hook_says.sh',
           // Read in by the guards that read a call's commands.
           'hook_reads.sh',
+          // Read in by the hooks that ask the board's server.
+          'hook_asks.sh',
         },
         reason: 'what is there and not installed is a test run by hand, or '
             'a file the hooks read in',
@@ -159,8 +160,7 @@ void main() {
       for (final name in const [
         'board_up.sh',
         'board_gate.sh',
-        'autorun_arm.sh',
-        'autorun_gate.sh',
+        'next_card.sh',
         'session_letters.sh',
       ]) {
         final text = scripts[name]!;

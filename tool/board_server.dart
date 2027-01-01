@@ -58,6 +58,7 @@ import 'board_check.dart';
 import 'board_door.dart';
 import 'board_letter_holders.dart';
 import 'board_model.dart';
+import 'board_next_card.dart';
 import 'board_say.dart';
 
 const _repo = 'myoun99/anicel';
@@ -650,6 +651,25 @@ Future<void> _handle(HttpRequest req) async {
       ..headers.contentType = ContentType.text
       ..headers.set('Cache-Control', 'no-store')
       ..write(taken);
+    await req.response.close();
+    return;
+  }
+
+  // 🆕A CARD FOR A SESSION THAT WAITS ON TESTS ALONE (유저 2027-01-01,
+  // sessions-pull-their-own-next-work-Q2): `to` its 담당, `shown` the ids it
+  // was shown before, a comma between them. The server keeps nothing of it —
+  // which cards a session saw is that session's machine's to know — so this
+  // is a reading, and a GET.
+  if (req.method == 'GET' && path == '/next-card') {
+    final asked = req.uri.queryParameters;
+    req.response
+      ..headers.contentType = ContentType.text
+      ..headers.set('Cache-Control', 'no-store')
+      ..write(nextCardText(
+        readBoard(File(_recordsPath)),
+        asked['to'] ?? '',
+        shown: {...(asked['shown'] ?? '').split(',')},
+      ));
     await req.response.close();
     return;
   }

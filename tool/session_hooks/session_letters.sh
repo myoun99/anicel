@@ -23,10 +23,7 @@
 # IT ASKS THE SERVER, never the records: taking a letter marks it read, and
 # the server is the one hand that writes the board. The letters come back as
 # text and are marked by that same request (`takeLetters` says why it is one
-# act). Everything curl is told goes in on its standard input and nothing on
-# its command line: the door's secret because a command line is something
-# other processes can read, the 담당's name because a command line does not
-# carry Korean intact on Windows (below).
+# act).
 #
 # THIS RUNS ON EVERY PROMPT, so a session with no name costs no process: the
 # id is cut out of the payload and the name file is read by the shell itself.
@@ -44,28 +41,15 @@ here=${BASH_SOURCE[0]%/*}
 [ "$here" != "${BASH_SOURCE[0]}" ] || here=.
 . "$here/hook_reads.sh"
 read_payload
-case "$payload" in
-  *'"session_id"'*) ;;
-  *) exit 0 ;;
-esac
-sid="${payload#*\"session_id\"}"
-sid="${sid#*\"}"
-sid="${sid%%\"*}"
-[ -n "$sid" ] || exit 0
-
-NAMES="$MEM/.session-names"
-name=""
-if [ -f "$NAMES/$sid" ]; then
-  IFS= read -r name < "$NAMES/$sid" || true
-  name="${name%$'\r'}"
-fi
+. "$here/hook_asks.sh"
+read_session "$MEM" || exit 0
 
 if [ -z "$name" ]; then
   # Said once a session, and only where a turn begins: an end is no place
   # to learn a new thing.
   [ "$WHEN" = start ] || exit 0
-  [ -e "$NAMES/.asked.$sid" ] && exit 0
-  mkdir -p "$NAMES" 2>/dev/null && : > "$NAMES/.asked.$sid"
+  [ -e "$MEM/.session-names/.asked.$sid" ] && exit 0
+  mkdir -p "$MEM/.session-names" 2>/dev/null && : > "$MEM/.session-names/.asked.$sid"
   . "$here/hook_says.sh"
   say_context UserPromptSubmit "📨 이 세션은 보드에 담당 이름을 등록하지 않았습니다 — 다른 세션이 이 세션 앞으로 남긴 전달을 받으려면 한 번 등록하세요:
   bash tool/run.sh board_me <담당 이름>   (예: 보드/인프라 · 공통 · 타임라인/콘티 · 캔버스 베이스 패널)
@@ -73,49 +57,18 @@ if [ -z "$name" ]; then
   exit 0
 fi
 
-command -v curl >/dev/null 2>&1 || exit 0
-secret=""
-if [ -s "$MEM/.board-token" ]; then
-  IFS= read -r secret < "$MEM/.board-token" || true
-  secret="${secret%$'\r'}"
-fi
-# 🚨THE NAME GOES IN ON STANDARD INPUT TOO, and not for secrecy: a Windows
-# program is handed its command line in the machine's own code page, and a
-# Korean 담당 on curl's command line arrived as something else — the server
-# was asked for the letters of a name nobody has, and answered, correctly,
-# that there were none. 🧪2026-10-07, against a real server: a letter left
-# for 「타임라인/콘티」 was never delivered, while a notice to everyone was
-# (that one matches any reader), so it looked half alive. What curl reads
-# from a file it takes byte for byte.
-quoted="${name//\\/\\\\}"
-quoted="${quoted//\"/\\\"}"
 # WHO ASKS (card two-sessions-answer-to-one-owner-name, 12-01): this
 # session, its machine, and when it registered its 담당 — the name file's
 # time, which board_me writes — so the server hands a name's letters to the
 # one session that holds it (tool/board_letter_holders.dart) and says so to
 # another that asks under the same name. A `stat` that cannot say leaves
 # the time out, and the server then takes the letters as it did before.
-registered=$(stat -c %Y "$NAMES/$sid" 2>/dev/null) || registered=""
+registered=$(stat -c %Y "$MEM/.session-names/$sid" 2>/dev/null) || registered=""
 machine="${COMPUTERNAME:-${HOSTNAME:-}}"
-machine="${machine//\\/\\\\}"
-machine="${machine//\"/\\\"}"
-# One program, not a pipe of two shells beside it (hook_reads.sh says what a
-# program that starts costs).
-asks=
-[ -z "$secret" ] || asks="header = \"Authorization: Bearer $secret\"
-"
-asks+="request = \"POST\"
-get
-data-urlencode = \"to=$quoted\"
-data-urlencode = \"session=${sid//\"/}\"
-data-urlencode = \"machine=$machine\"
-"
-[ -z "$registered" ] || asks+="data-urlencode = \"registered=$registered\"
-"
-asks+="data-urlencode = \"when=$WHEN\"
-url = \"${BOARD%/}/letters/take\"
-"
-text=$(curl -s -f -m 5 -K - 2>/dev/null <<<"$asks") || exit 0
+set -- "to=$name" "session=$sid" "machine=$machine"
+[ -z "$registered" ] || set -- "$@" "registered=$registered"
+text=$(ask_board "$MEM" POST "${BOARD%/}/letters/take" "$@" "when=$WHEN") \
+  || exit 0
 [ -n "$text" ] || exit 0
 
 . "$here/hook_says.sh"

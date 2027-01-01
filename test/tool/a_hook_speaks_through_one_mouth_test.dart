@@ -16,8 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// ⚠️The suite spawns no process (tests_do_not_race_the_code_test), so what
 /// the scripts PRINT is pinned by the shell tests beside them, run by hand:
 /// `hook_says_test.sh` (the escaper, byte for byte), `board_gate_test.sh`
-/// (the gate on a stage, its PR half answered from files) and
-/// `autorun_test.sh`. What is pinned here is the thing that made twelve
+/// (the gate on a stage, its PR half answered from files). What is pinned here is the thing that made twelve
 /// copies possible: that there is one mouth, and no script grows a second.
 void main() {
   // The keys only a verdict has. ⚠️`"decision":` with its colon — the gate
