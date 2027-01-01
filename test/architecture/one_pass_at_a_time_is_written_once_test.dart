@@ -116,6 +116,11 @@ const _holders = [
 
 /// Flags of the shape that are not a pass kept on its way by hand.
 const _notAnotherOnePass = <String, String>{
+  'lib/src/ui/canvas/layer_stack/layer_stack_engine_screen.dart: _shown':
+      'what the kept frame holds of the parts laid on it last, and no flag: '
+      'let go of where that lay failed, which leaves the frame holding '
+      'nothing known. Each lay goes to the engine as it is asked — none '
+      'waits for the one before, and none is begun from its end',
   'lib/src/native/app_gpu_engine.dart: _telling':
       'a notifier telling its words in the order they were said, inside the '
       'one call that said the first: a word said by a hearer is told as that '
