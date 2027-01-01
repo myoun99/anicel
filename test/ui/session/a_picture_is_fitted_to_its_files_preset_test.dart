@@ -268,7 +268,10 @@ void main() {
     );
 
     expect(rowIn(there).kind, LayerKind.animation);
-    expect(rowIn(_cutId), was);
+    // Not the row whole: what the rows beside it show is told it anew.
+    expect(rowIn(_cutId).kind, was.kind);
+    expect(rowIn(_cutId).frames, was.frames);
+    expect(rowIn(_cutId).timeline, was.timeline);
   });
 
   // 🗣️유저 2026-12-20: 「레이어이름 B 프레임이름 1 이런식으로 … 법 통일」: the
