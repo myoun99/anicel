@@ -4,6 +4,7 @@ import '../timeline/timeline_drag_preview.dart'
 import 'dart:collection';
 
 import '../../models/cel_rekey.dart' show CelPictureMove;
+import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -13,6 +14,7 @@ import '../../models/timeline_repeat.dart';
 import '../../models/track_conte_words_row.dart' show trackIdOfConteWordsRow;
 import '../../models/track_frame_axis.dart';
 import '../../models/track_id.dart';
+import '../../services/project_lookup.dart' show celBankLanesOfRow;
 import 'active_cut_controllers.dart';
 import 'conte_words.dart';
 import 'lane_verbs.dart';
@@ -203,7 +205,14 @@ class FrameRangeMoveDragVerbs {
     if (drag == null) {
       return null;
     }
-    final joins = _carriedNamesHeld(_roles.dragPreview.value);
+    final joins = _carriedNamesHeld(
+      _roles.dragPreview.value,
+      linkedWith: (row) => celBankLanesOfRow(
+        _project.repository.requireProject(),
+        row,
+        standing: _project.activeCutId,
+      ).rows,
+    );
     if (joins.isNotEmpty && !joinTakenNames) {
       return joins;
     }
@@ -392,7 +401,15 @@ typedef CarriedNameJoins =
 ///
 /// Asked of the PREVIEW because the preview is what lands: the release
 /// re-keys the very list it shows.
-CarriedNameJoins _carriedNamesHeld(TimelineDragPreview? preview) {
+///
+/// A row's names are its bank's, which the rows [linkedWith] it share: of
+/// two drawings of one name that come to two of them at once, the second
+/// finds the first there. ↩️Each row was asked for what it held before the
+/// move alone, and the bank had two drawings of the name (서피스 01-02).
+CarriedNameJoins _carriedNamesHeld(
+  TimelineDragPreview? preview, {
+  required Set<LayerId> Function(LayerId row) linkedWith,
+}) {
   if (preview is! BlockMoveDragPreview) {
     return const [];
   }
@@ -400,21 +417,31 @@ CarriedNameJoins _carriedNamesHeld(TimelineDragPreview? preview) {
   for (final rekey in preview.rekeys) {
     (carried[(rekey.from, rekey.to)] ??= {}).add(rekey.landsAs);
   }
-  return [
-    for (final MapEntry(key: (from, onto), value: ids) in carried.entries)
-      if (preview.previewLayers[onto] case final landed?
-          when landed.kind.celNameIsIdentity)
-        if (celsHeldUnderTheirNames(
-              [
-                for (final frame in landed.frames)
-                  if (!ids.contains(frame.id)) frame,
-              ],
-              [
-                for (final frame in landed.frames)
-                  if (ids.contains(frame.id)) frame,
-              ],
-            )
-            case final held when held.isNotEmpty)
-          (from: from, onto: onto, held: held),
-  ];
+  final moving = {for (final ids in carried.values) ...ids};
+  final cameTo = <LayerId, List<Frame>>{};
+  final joins =
+      <({LayerId from, LayerId onto, Map<FrameId, FrameId> held})>[];
+  for (final MapEntry(key: (from, onto), value: ids) in carried.entries) {
+    final landed = preview.previewLayers[onto];
+    if (landed == null || !landed.kind.celNameIsIdentity) {
+      continue;
+    }
+    final cels = [
+      for (final frame in landed.frames)
+        if (ids.contains(frame.id)) frame,
+    ];
+    final held = celsHeldUnderTheirNames([
+      for (final row in linkedWith(onto)) ...?cameTo[row],
+      for (final frame in landed.frames)
+        if (!moving.contains(frame.id)) frame,
+    ], cels);
+    (cameTo[onto] ??= []).addAll([
+      for (final cel in cels)
+        if (!held.containsKey(cel.id)) cel,
+    ]);
+    if (held.isNotEmpty) {
+      joins.add((from: from, onto: onto, held: held));
+    }
+  }
+  return joins;
 }

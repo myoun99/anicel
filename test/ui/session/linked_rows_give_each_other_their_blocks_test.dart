@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_coverage.dart';
@@ -219,6 +220,58 @@ void main() {
       expectOneBank(s, rows);
     });
   }
+
+  /// Two drawings of one name, each on a row of its own, in the hand over the
+  /// two linked rows.
+  ({EditorSessionManager s, List<LayerId> rows, FrameId one, FrameId other})
+  twoOfOneNameOverTheLinkedRows() {
+    final (:s, rows: four) = fourRows();
+    final top = drawingRow(s, const []);
+    final shown = [for (final row in s.layers) row.id];
+    final rows = [...four, top]
+      ..sort((a, b) => shown.indexOf(a) - shown.indexOf(b));
+    if (rows.first == top) {
+      rows
+        ..clear()
+        ..addAll([...four.reversed, top]);
+    }
+    expect({rows[1], rows[2]}, {four[1], four[2]}, reason: '⛔premise');
+    drawn(s, rows[3], at, name: '1');
+    drawn(s, rows[4], at, name: '1');
+    FrameId celOf(LayerId row) =>
+        s.requireActiveCut.layers.byId(row)!.timeline[at]!.frameId!;
+    final (one, other) = (celOf(rows[3]), celOf(rows[4]));
+    s.clearFrameRangeSelection();
+    sweep(s, rows[3], from: at, to: at, over: rows[4]);
+    drag(s, rows[3], onto: rows[1], frames: 0);
+    return (s: s, rows: rows, one: one, other: other);
+  }
+
+  test('🚨two drawings of one name come to the two at once: the second is '
+      'asked of as of a name its row holds, and linked it is the first', () {
+    final (:s, :rows, :one, :other) = twoOfOneNameOverTheLinkedRows();
+    final steps = s.historyManager.undoCount;
+    final layers = s.requireActiveCut.layers;
+
+    final joins = s.rangeMove.endFrameRangeMoveDrag();
+    expect(s.requireActiveCut.layers, layers, reason: 'nothing is written');
+    expect(joins, hasLength(1));
+    final (:from, :onto, :held) = joins!.single;
+    expect(
+      (from, onto, held.keys.single, held.values.single),
+      anyOf((rows[4], rows[2], other, one), (rows[3], rows[1], one, other)),
+    );
+
+    s.rangeMove.endFrameRangeMoveDrag(joinTakenNames: true);
+    final bank = s.requireActiveCut.layers.byId(rows[1])!.frames;
+    expect(bank.where((cel) => cel.name == '1'), hasLength(1));
+    final after = blocks(s, rows);
+    expect(after[(1, at)], after[(2, at)], reason: 'one drawing on both');
+    expectOneBank(s, rows);
+    expect(s.historyManager.undoCount, steps + 1);
+    s.historyManager.undo();
+    expect(s.requireActiveCut.layers, layers);
+  });
 
   final lettingGo = <String, void Function(EditorSessionManager, LayerId)>{
     'deleted': (s, _) => s.cells.deleteCellAtCurrentFrame(),
