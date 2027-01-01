@@ -177,7 +177,7 @@ void main() {
         expect(await turn.take(files: 2), 2);
         expect(machineSuitesOf(line), 16);
         // ⛔The line never stands still for one.
-        File('${line.path}/$kSuitesFile').writeAsStringSync('3');
+        File('${line.path}/$kSuitesFile').writeAsStringSync('2');
         expect(machineSuitesOf(line), 1);
         File('${line.path}/$kSuitesFile').writeAsStringSync('18');
       });
