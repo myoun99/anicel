@@ -15,6 +15,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/services/editing/rows_left_by_a_delete.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
     show LayerRowSubject;
@@ -726,6 +727,114 @@ void main() {
         dissolve,
         inThisCut: ['A', 'Folder 2>A', 'B>A', 'C', 'D'],
         inTheOther: ['A', 'Folder 2>A', 'B>A', 'C', 'D'],
+      );
+    });
+  });
+
+  group('a folder a drag leaves empty among a base\'s rows rides it', () {
+    test('🎯where the last it held is carried off', () {
+      const rows = ['A', 'Folder 1/B>A', 'Folder 1', 'C>A', 'D', 'Folder 2'];
+      stand(here, rows);
+      stand(there, rows);
+
+      const left = ['A', 'Folder 1>A', 'C>A', 'B>D', 'D', 'Folder 2'];
+      expectLeft(
+        () {
+          letGoOn('B', 'D');
+          expect(
+            rowNamed('Folder 1').attachedPlacement,
+            AttachedPlacement.above,
+          );
+        },
+        inThisCut: left,
+        inTheOther: left,
+      );
+    });
+
+    test('🎯where the folder it held is carried off with the last', () {
+      const rows = [
+        'C>A',
+        'Folder 2/B>A',
+        'Folder 1/Folder 2',
+        'Folder 1',
+        'A',
+        'D',
+      ];
+      stand(here, rows);
+      stand(there, rows);
+
+      const left = ['C>A', 'Folder 1>A', 'A', 'Folder 2/B>D', 'Folder 2', 'D'];
+      expectLeft(
+        () {
+          letGoOn('Folder 2', 'D');
+          expect(
+            rowNamed('Folder 1').attachedPlacement,
+            AttachedPlacement.below,
+          );
+        },
+        inThisCut: left,
+        inTheOther: left,
+      );
+      expect(rowNamed('Folder 1').attachedToLayerId, isNull);
+    });
+
+    test('🎯where rows from both sides of it are let go on a base', () {
+      const rows = ['A', 'Folder 1', 'B', 'C', 'D', 'Folder 2'];
+      stand(here, rows);
+      stand(there, rows);
+
+      expectLeft(
+        () => letGoOn('A', 'D', beside: ['B']),
+        inThisCut: ['C', 'A>D', 'Folder 1>D', 'B>D', 'D', 'Folder 2'],
+        inTheOther: ['C', 'Folder 1', 'A>D', 'B>D', 'D', 'Folder 2'],
+      );
+    });
+
+    test('and one that holds a row is none of them', () {
+      // No hand leaves a group so; the rows are written where they stand.
+      void write(List<String> names, {required bool filed}) {
+        stand(here, ['Folder 1/C', 'Folder 1', 'A>D', 'D', 'B', 'Folder 2']);
+        s.repository.setCutLayers(
+          cutId: here,
+          layers: [
+            for (final name in names)
+              if (name == 'C' && !filed)
+                rowNamed(name).copyWith(folderId: null)
+              else
+                rowNamed(name),
+          ],
+        );
+      }
+
+      List<FolderLeftEmpty> among() => emptyFoldersAmongAGroup(
+        s.repository.requireProject(),
+        cuts: [here],
+      );
+
+      write(['A', 'C', 'Folder 1', 'D', 'B', 'Folder 2'], filed: true);
+      expect(among(), isEmpty);
+
+      write(['C', 'A', 'Folder 1', 'D', 'B', 'Folder 2'], filed: false);
+      expect(among(), [
+        (
+          cutId: here,
+          layerId: rowNamed('Folder 1').id,
+          base: rowNamed('D').id,
+          side: AttachedPlacement.below,
+        ),
+      ]);
+    });
+
+    test('and one left at the end of them stays as it was', () {
+      const rows = ['A', 'C>A', 'Folder 1/B>A', 'Folder 1', 'D', 'Folder 2'];
+      stand(here, rows);
+      stand(there, rows);
+
+      const left = ['A', 'C>A', 'Folder 1', 'B>D', 'D', 'Folder 2'];
+      expectLeft(
+        () => letGoOn('B', 'D'),
+        inThisCut: left,
+        inTheOther: left,
       );
     });
   });

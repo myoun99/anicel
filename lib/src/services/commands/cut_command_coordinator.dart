@@ -49,6 +49,7 @@ import '../../models/timesheet_info.dart';
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/exposure_memo.dart';
 import '../../models/track.dart' show TrackFx;
+import '../../models/track_conte_laying.dart' show conteBaseOf;
 import '../../models/track_id.dart';
 import '../../models/track_matte.dart';
 import '../../models/track_transitions.dart';
@@ -725,15 +726,23 @@ class CutCommandCoordinator {
     _keepInTheirGroups(left);
   }
 
-  /// Has each folder of [left] that stands in no group ride the base of the
-  /// one it stood in, itself (F-139).
+  /// Has each folder of [left] that is of no group ride the base of the one
+  /// it stood in, or stands in, itself (F-139).
+  ///
+  /// ⛔Not its cut's conte: that group is laid from the track's structure,
+  /// which has an empty folder step out of it. ↩️Hung on it, one the
+  /// structure had given the cut was a row of the group and was taken away
+  /// with the step, and the undo, which had it to let go of, threw (상담
+  /// 2027-01-01).
   void _keepInTheirGroups(List<FolderLeftEmpty> left) {
     // The outermost first: what is in one that rides is of its group.
     for (final (:cutId, :layerId, :base, :side) in left.reversed) {
-      final layers = _requireCut(cutId).layers;
+      final cut = _requireCut(cutId);
+      final layers = cut.layers;
       if ((layers.byId(layerId), layers.byId(base))
           case (final folder?, final base?)
-          when attachGroupBaseOf(folder, layers) == null) {
+          when attachGroupBaseOf(folder, layers) == null &&
+              base.id != conteBaseOf(cut)?.id) {
         historyManager.execute(
           SetLayerAttachmentCommand(
             repository: repository,
@@ -1466,6 +1475,13 @@ class CutCommandCoordinator {
     final before = _requireCut(cutId).layers;
     historyManager.runAsOneStep(description, () {
       commands.forEach(historyManager.execute);
+      final project = repository.requireProject();
+      _keepInTheirGroups(
+        emptyFoldersAmongAGroup(
+          project,
+          cuts: [cutId, ...linkedCutSiblings(project, cutId: cutId)],
+        ),
+      );
       final after = _requireCut(cutId).layers;
       for (final MapEntry(key: layerId, value: name)
           in attachNamesForMovedSeats(before, after).entries) {
