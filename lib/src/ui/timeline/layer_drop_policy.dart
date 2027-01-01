@@ -39,6 +39,8 @@ import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/new_row_placement.dart';
 import '../../models/timeline_row_address.dart';
+import '../../services/editing/rows_left_by_a_delete.dart'
+    show attachGroupAround;
 import 'effect_lane_policy.dart' show parseEffectLaneId;
 import 'number_lane.dart' show laneBearing;
 import 'property_lane_model.dart' show PropertyLaneRow, TimelineDisplayRow;
@@ -1224,6 +1226,11 @@ int? detachLandingIndex(List<Layer> stack, LayerId layerId) {
 /// [ownBase] is the base of the row being DRAGGED: while its only attach row
 /// is off the list, the base row would otherwise stop reading as a base and
 /// a lone attach row could not be moved from above its base to below it.
+///
+/// A folder whose only row is off the list is the group's still where it
+/// stands among the rows of it ([attachGroupAround]), as the landing keeps
+/// it. ↩️It was no one's: a row let go ON the folder it is in was let go of
+/// its base there, in the midst of the group (2027-01-02, 1.0.1 too).
 LayerId? _groupBaseOfRow(List<Layer> stack, Layer row, {LayerId? ownBase}) {
   final group = attachGroupBaseOf(row, stack);
   if (group != null) {
@@ -1233,7 +1240,7 @@ LayerId? _groupBaseOfRow(List<Layer> stack, Layer row, {LayerId? ownBase}) {
       stack.any((other) => other.attachedToLayerId == row.id)) {
     return row.id;
   }
-  return null;
+  return row.kind.groupsLayers ? attachGroupAround(row, stack)?.base : null;
 }
 
 /// The group the slot at [insertAt] sits STRICTLY INSIDE — both neighbours

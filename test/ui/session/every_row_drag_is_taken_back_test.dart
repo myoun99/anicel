@@ -119,6 +119,32 @@ void main() {
     });
   }
 
+  takesBackEvery('two rows of a cut merged, a folder among those on a base', (
+    s,
+  ) {
+    drawingRow(s, const [4]);
+    _aFolderAmongThoseOnABase(s);
+  }, (session, press) {
+    final rows = _rowsOf(session(), 0);
+    for (final (at, one) in rows.indexed) {
+      for (final other in rows.skip(at + 1)) {
+        // ⚠️None up into the direction row: its riders come apart from it
+        // there (card a-row-rides-a-base-of-another-section).
+        if (other.kind != LayerKind.instruction) {
+          press('${one.name} merged with ${other.name}', () {
+            final s = session();
+            s.rowSelection.value = [
+              for (final row in [one, other]) LayerRowAddress(row.id),
+            ];
+            if (s.layerMerging.planOfSelection() case final plan?) {
+              expect(s.layerMerging.land(plan), isTrue);
+            }
+          });
+        }
+      }
+    }
+  });
+
   // Of rows chosen together the ones between go too, each with what it
   // carries alone: a base with its group, a folder with what it holds. And
   // where one of them stays in the group it rides, what stands between it
@@ -207,6 +233,10 @@ final _cuts = <String, void Function(EditorSessionManager s)>{
     _rowsOnAConte(s);
     s.cutVerbs.createLinkedCutFromActiveCut();
   },
+  'two linked cuts, a folder among those on a base': (s) {
+    _aFolderAmongThoseOnABase(s);
+    s.cutVerbs.createLinkedCutFromActiveCut();
+  },
   'a cut in two timelines': (s) {
     _rowsOnAConte(s);
     s.cutClipboard.copy();
@@ -237,6 +267,25 @@ void _rowsOnAConte(EditorSessionManager s) {
   groupTheActiveAttachIntoAFolder(s);
   s.selectLayer(row);
   s.layerStack.addLayerOfKind(LayerKind.folder);
+}
+
+/// A drawing row with two on it, and a folder let go among those with the
+/// row it holds: the row rides, and the folder nothing itself.
+void _aFolderAmongThoseOnABase(EditorSessionManager s) {
+  final base = drawingRow(s, const [4]);
+  mirrorsOn(s, base, 2);
+  _rowInAFolder(s);
+  _letGo(
+    s,
+    cut: 0,
+    held: s.layers.indexWhere((row) => row.kind.groupsLayers),
+    onto: s.layers.indexWhere((row) => row.id == base),
+  );
+  expect(
+    s.layers.firstWhere((row) => row.kind.groupsLayers).attachedToLayerId,
+    isNull,
+    reason: '⛔전제',
+  );
 }
 
 /// A drawing row in a folder.
