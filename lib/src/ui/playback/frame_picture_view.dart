@@ -63,6 +63,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         pluginStepsOf,
         waitsForItsSteps;
 import '../canvas/frame_on_canvas.dart';
+import '../canvas/fx_plugin_stages.dart' show FxPluginStages;
 import '../canvas/ants_in_the_picture.dart' show AntsInThePicture;
 import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
@@ -87,6 +88,7 @@ import '../listenable_rebind.dart';
 part 'live_cel_screen.dart';
 part 'paper_under_ink.dart';
 part 'shown_as_a_print.dart';
+part 'steps_ready_ahead.dart';
 
 /// What a screen showing frames takes from their maker: the signal that a
 /// frame's picture landed, and the pictures the frames are kept in.
@@ -906,6 +908,9 @@ class _FramePictureViewState extends State<FramePictureView>
     _movedSinceThrough = true;
     _onScreen = const {};
     final live = widget.live;
+    if (live == null) {
+      _ready.leave();
+    }
     if (live == null && widget.wholeFrames) {
       _standing.whole = false;
       return;
@@ -1074,6 +1079,7 @@ class _FramePictureViewState extends State<FramePictureView>
       frame: widget.picture.frameIndex,
     );
     if (_standsOn case final of?) {
+      _ready.leave();
       if (widget.laysWhatItMisses && !_store.holds(key)) {
         _make(key);
       }
@@ -1114,6 +1120,8 @@ class _FramePictureViewState extends State<FramePictureView>
     if (_moves(key)) {
       return true;
     }
+    // The frame is left, though its picture stays till the next one's comes.
+    _ready.leave();
     if (widget.laysWhatItMisses) {
       _makeOrKeep(key);
     }
@@ -1182,6 +1190,7 @@ class _FramePictureViewState extends State<FramePictureView>
     _standing.whole = false;
     _movedSinceThrough = true;
     _tell();
+    _readiesItsSteps();
   }
 
   /// The cel the pen is on as the key of the picture shown reads it.
@@ -1864,6 +1873,7 @@ class _FramePictureViewState extends State<FramePictureView>
     EngineFramePictureStore<FramePictureKey> store, {
     bool forAnother = false,
   }) {
+    _ready.leave();
     if (_shown case final picture?) {
       picture.removeListener(_written);
       final kept = _keptAs!;
@@ -1921,16 +1931,41 @@ class _FramePictureViewState extends State<FramePictureView>
   /// picture as it is told written ([_written]).
   StepsApart? _ranApart;
 
-  /// The writes through them, one at a time ([_writeThrough]).
+  /// The writes through them, one at a time ([_writeThrough]) — and before
+  /// the first, its steps run ahead of it ([_ready]): a write that comes
+  /// meanwhile waits for those, which are what it needs.
   late final _writesThrough = OnePassAtATime(
-    due: () =>
-        mounted &&
-        _owed != null &&
-        _live != null &&
-        _showing != null &&
-        _onlyStepped,
-    pass: _writeWhatIsOwed,
+    due: () => mounted && _live != null && (_mayWrite || _ready.isDue),
+    pass: () => _mayWrite ? _writeWhatIsOwed() : _runItsStepsAhead(),
   );
+
+  bool get _mayWrite => _owed != null && _showing != null && _onlyStepped;
+
+  /// The steps of the frame stood on, run before the pen is down.
+  late final _StepsReadyAhead _ready = _StepsReadyAhead(
+    () => unawaited(_writesThrough.ask()),
+  );
+
+  /// Has the steps of the frame just shown run once it rests, where a pen may
+  /// come down on it and it waits for them.
+  void _readiesItsSteps() {
+    if (_waits && !_standing.whole && _celDrawnOn() != null) {
+      _ready.stands();
+    }
+  }
+
+  Future<bool> _runItsStepsAhead() async {
+    final (live, shown) = (_live!, _shown);
+    await _ready.run((givenUp, keeps) async {
+      await await FxPluginStages.recordedThrough<Future<void>?>(
+        () => shown?.screen.runWhatItReads(live, holds: _pictures.heldNodes),
+        discard: (round) => round?.ignore(),
+        keeps: keeps,
+        givenUp: givenUp,
+      );
+    });
+    return true;
+  }
 
   /// 🗣️I-132-Q34 a with F-240 (유저 2026-09-29: 「변형중에도 필터 통일적용하도록」):
   /// a frame that waits for its plugins is never drawn as it stands
@@ -1978,6 +2013,7 @@ class _FramePictureViewState extends State<FramePictureView>
     StrokeTimes.waits();
     _writtenAsAnother =
         _writtenAsAnother || _standsOn == null && _looked?.key != _showing;
+    _ready.writes();
     _owes(dirty);
     _owedThrew = false;
     unawaited(_writesThrough.ask());
