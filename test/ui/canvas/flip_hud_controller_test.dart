@@ -44,11 +44,13 @@ void main() {
     late List<int> ticks;
     var frame = 0;
     var rowIndex = 0;
+    FlipHudStack? inside;
     var clock = DateTime(2026);
 
     setUp(() {
       frame = 0;
       rowIndex = 0;
+      inside = null;
       clock = DateTime(2026);
       ticks = <int>[];
       controller =
@@ -63,6 +65,7 @@ void main() {
               rowIndex: rowIndex,
               frameIndex: frame,
               frameCount: 15,
+              inside: inside,
             ),
           );
     });
@@ -95,6 +98,27 @@ void main() {
 
       land(5); // onto block '2'
       expect(ticks.length, 2);
+    });
+
+    test('another layer of the cel ticks, and the finger that shows them '
+        'does not (F-769)', () {
+      const layers = [rowA, rowB];
+      frame = 2;
+      inside = (rows: layers, rowIndex: 0);
+      controller.begin(
+        axis: FlipHudAxis.row,
+        anchor: Offset.zero,
+        fine: false,
+      );
+      controller.refresh(fine: true);
+      expect(ticks, isEmpty, reason: 'the window alone turned');
+      expect(controller.fine, isTrue);
+
+      inside = (rows: layers, rowIndex: 1);
+      land(2);
+      expect(ticks.length, 1);
+      land(2); // at the cel's last: it goes no further
+      expect(ticks.length, 1);
     });
 
     test('empty space is silent, in and out', () {
@@ -237,6 +261,7 @@ void main() {
 
     test('the interval is measured landing to landing, not per notify', () {
       var frame = 0;
+      var layer = 0;
       var clock = DateTime(2026);
       final controller =
           FlipHudController(
@@ -250,6 +275,7 @@ void main() {
               rowIndex: 0,
               frameIndex: frame,
               frameCount: 15,
+              inside: (rows: const [rowA, rowB], rowIndex: layer),
             ),
           );
       addTearDown(controller.dispose);
@@ -279,6 +305,11 @@ void main() {
       clock = clock.add(const Duration(milliseconds: 500));
       controller.refresh(fine: true);
       expect(controller.lastStepInterval, const Duration(milliseconds: 30));
+
+      // Another layer of the cel is a landing as another frame is.
+      layer = 1;
+      controller.refresh();
+      expect(controller.lastStepInterval, const Duration(milliseconds: 500));
     });
   });
 

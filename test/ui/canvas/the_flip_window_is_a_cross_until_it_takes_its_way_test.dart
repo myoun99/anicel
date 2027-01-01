@@ -27,11 +27,16 @@ void main() {
     frameCount: 10,
   );
 
-  FlipHudPainter painter(FlipHudAxis axis, {bool standing = false}) =>
+  FlipHudPainter painter(
+    FlipHudAxis axis, {
+    bool standing = false,
+    bool fine = false,
+    FlipHudStack? inside,
+  }) =>
       FlipHudPainter(
-        snapshot: snapshot,
+        snapshot: snapshot.withInside(inside),
         axis: axis,
-        fine: false,
+        fine: fine,
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: 11),
         standing: standing,
@@ -39,9 +44,17 @@ void main() {
 
   /// Where each block's body stands, as painted: the box, and whether the
   /// strip along the frames has cut it out of the rows'.
-  List<Rect> bodies(FlipHudAxis axis) {
+  List<Rect> bodies(
+    FlipHudAxis axis, {
+    bool fine = false,
+    FlipHudStack? inside,
+  }) {
     final canvas = TestRecordingCanvas();
-    painter(axis).paint(canvas, FlipHudMetrics.size);
+    painter(
+      axis,
+      fine: fine,
+      inside: inside,
+    ).paint(canvas, FlipHudMetrics.size);
     return [
       for (final call in canvas.invocations)
         if (call.invocation.memberName == #drawRRect)
@@ -76,6 +89,23 @@ void main() {
     for (final strip in [along, down]) {
       expect(strip.where(here.overlaps), hasLength(1), reason: 'met there');
     }
+  });
+
+  // 🗣️F-769 (유저 2027-01-01): 「위아래도 추가로 이너레이어이동만」.
+  test('🎯with a finger more the layers inside the cel are down the rows\' '
+      'strip, the one stood on where you stand — the row alone, where there '
+      'are none', () {
+    final rows = bodies(FlipHudAxis.row);
+    final inside = (rows: [row('Layer 2'), row('Layer 1')], rowIndex: 1);
+    expect(bodies(FlipHudAxis.row, inside: inside), rows);
+
+    final middle = FlipHudMetrics.middle.dy;
+    List<double> down(FlipHudStack? stack) => [
+      for (final body in bodies(FlipHudAxis.row, fine: true, inside: stack))
+        ((body.center.dy - middle) / FlipHudMetrics.rowExtent).roundToDouble(),
+    ];
+    expect(down(inside), [-1, 0]);
+    expect(down(null), [0]);
   });
 
   test('where they cross, the frames\' strip alone is drawn: nothing — a '

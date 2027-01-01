@@ -67,7 +67,7 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
   bool _visible = false;
   FlipHudAxis? _axis;
   FlipHudAxis? _displayAxis;
-  bool _frameStep = false;
+  bool _fine = false;
   Offset? _anchor;
   FlipHudSnapshot _snapshot = FlipHudSnapshot.empty;
 
@@ -168,7 +168,7 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
   /// frames, and the row axis the layers of the cel stood on
   /// ([FlipHudSnapshot.stack], F-769) — the HUD's other mode, not a finer
   /// version of the same one.
-  bool get fine => _frameStep;
+  bool get fine => _fine;
 
   /// Where the axis locked, in the gesture layer's local coordinates. The
   /// HUD pins here for the whole gesture: the finger travels a long way
@@ -223,7 +223,7 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
     _axis = axis;
     _displayAxis = axis;
     _anchor = anchor;
-    _frameStep = fine;
+    _fine = fine;
     _snapshot = _snapshotOf?.call(axis) ?? FlipHudSnapshot.empty;
     _lastContentKey = _snapshot.contentKey;
     _lastPosition = _positionOf(_snapshot);
@@ -244,7 +244,7 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
       return;
     }
     if (fine != null) {
-      _frameStep = fine;
+      _fine = fine;
     }
     _snapshot = _snapshotOf?.call(live) ?? FlipHudSnapshot.empty;
     _visible = !_snapshot.isEmpty;
