@@ -221,7 +221,7 @@ void main() {
     // The wide check runs its batches through the same tool.
     expect(
       File('tool/master_check.dart').readAsStringSync(),
-      contains("'affected_tests', kWideCheckStandsFirst"),
+      contains("'affected_tests', stands,"),
     );
   });
 }
