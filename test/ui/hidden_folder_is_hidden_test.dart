@@ -321,6 +321,10 @@ const _mayAnswerVisibilityItself = <String, String>{
   'lib/src/models/layer.dart': 'the stored field itself',
   'lib/src/models/cel_layers.dart':
       'the stored field of a layer in a cel, and the word a file has for it',
+  'lib/src/ui/panels/layer_cel_row.dart':
+      'a line of the layer panel under a row: the eye of a cel or of a layer '
+      'in one, no row\'s — the eyes over it are asked beside it '
+      '(celEyeShutOver), and the row\'s by what the panel is handed',
   'lib/src/services/persistence/rows_of_cel_layers.dart':
       'a layer in a cel said as a row for an older Anicel: its eye is copied '
       'to that row and spelled in its line, and no picture is shown by it',
