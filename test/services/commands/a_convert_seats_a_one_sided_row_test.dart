@@ -440,6 +440,275 @@ void main() {
     );
   });
 
+  // A folder let go empty on a row rides it itself (F-139).
+  Layer ridingFolder(
+    String id,
+    String name, {
+    required String on,
+    AttachedPlacement placement = AttachedPlacement.above,
+  }) => folder(id, name).copyWith(
+    attachedToLayerId: LayerId(on),
+    attachedPlacement: placement,
+  );
+
+  test('🎯a folder that rides a base arrives once, among the rows that ride '
+      'it, with what it holds', () {
+    final (:repository, convert: _, plan: _) = converted(
+      origin: [
+        cel('a', 'A'),
+        rider('a+1', 'A+1', on: 'a'),
+        folder('i', 'I', within: 'o'),
+        rider('a+2', 'A+2', on: 'a').copyWith(folderId: const LayerId('o')),
+        ridingFolder('o', 'O', on: 'a'),
+        rider('a+3', 'A+3', on: 'a'),
+        cel('b', 'B'),
+      ],
+      target: [cel('ta', 'A'), cel('tb', 'B')],
+    );
+
+    final target = rowsOf(repository, targetId);
+    expect(standing(repository, targetId), [
+      ('A', null),
+      ('A+1', null),
+      ('I', 'O'),
+      ('A+2', 'O'),
+      ('O', null),
+      ('A+3', null),
+      ('B', null),
+    ]);
+    expect(
+      counterpart(repository, originId, 'o', targetId).attachedToLayerId,
+      const LayerId('ta'),
+    );
+    expect(rowsStandWhole(target), isTrue);
+  });
+
+  test('🎯…below its base too', () {
+    final (:repository, convert: _, plan: _) = converted(
+      origin: [
+        cel('b', 'B'),
+        ridingFolder('o', 'O', on: 'a', placement: AttachedPlacement.below),
+        rider('a-1', 'A-1', on: 'a', placement: AttachedPlacement.below),
+        cel('a', 'A'),
+      ],
+      target: [cel('ta', 'A'), cel('tb', 'B')],
+    );
+
+    final target = rowsOf(repository, targetId);
+    expect(names(target), ['O', 'A-1', 'A', 'B']);
+    expect(rowsStandWhole(target), isTrue);
+  });
+
+  test('🎯a folder that rides a base arrives in the one it is in, which rides '
+      'that base too', () {
+    final (:repository, convert: _, plan: _) = converted(
+      origin: [
+        cel('a', 'A'),
+        rider('a+1', 'A+1', on: 'a').copyWith(folderId: const LayerId('i')),
+        ridingFolder('i', 'I', on: 'a').copyWith(folderId: const LayerId('o')),
+        ridingFolder('o', 'O', on: 'a'),
+      ],
+      target: [cel('ta', 'A')],
+    );
+
+    expect(standing(repository, targetId), [
+      ('A', null),
+      ('A+1', 'I'),
+      ('I', 'O'),
+      ('O', null),
+    ]);
+  });
+
+  test('🎯the folder of the rows under a base arrives under it, and one in it '
+      'in it', () {
+    final (:repository, convert: _, plan: _) = converted(
+      origin: [
+        rider('b-1', 'B-1', on: 'b', placement: AttachedPlacement.below)
+            .copyWith(folderId: const LayerId('g')),
+        folder('g', 'G', within: 'f'),
+        folder('f', 'F'),
+        cel('b', 'B'),
+      ],
+      target: [cel('tb', 'B')],
+    );
+
+    expect(standing(repository, targetId), [
+      ('B-1', 'G'),
+      ('G', 'F'),
+      ('F', null),
+      ('B', null),
+    ]);
+  });
+
+  test('🎯…and the folder of the rows over it over it', () {
+    final (:repository, convert: _, plan: _) = converted(
+      origin: [
+        cel('a', 'A'),
+        rider('a+1', 'A+1', on: 'a').copyWith(folderId: const LayerId('g')),
+        folder('g', 'G', within: 'f'),
+        folder('f', 'F'),
+      ],
+      target: [cel('ta', 'A')],
+    );
+
+    expect(standing(repository, targetId), [
+      ('A', null),
+      ('A+1', 'G'),
+      ('G', 'F'),
+      ('F', null),
+    ]);
+  });
+
+  group('of a folder that files a base\'s rows in one cut and others in the '
+      'other', () {
+    late ProjectRepository repository;
+
+    void convert({
+      required List<Layer> origin,
+      required List<Layer> target,
+    }) {
+      repository = converted(origin: origin, target: target).repository;
+      for (final cut in [originId, targetId]) {
+        expect(rowsStandWhole(rowsOf(repository, cut)), isTrue);
+      }
+    }
+
+    test('🎯neither cut\'s rows are put in it with the other\'s', () {
+      convert(
+        origin: [
+          cel('n', 'N', folder: 'f'),
+          folder('f', 'F'),
+          cel('b', 'B'),
+        ],
+        target: [
+          rider('tb-1', 'B-1', on: 'tb', placement: AttachedPlacement.below)
+              .copyWith(folderId: const LayerId('tf')),
+          folder('tf', 'F'),
+          cel('tb', 'B'),
+        ],
+      );
+
+      expect(standing(repository, originId), [
+        ('N', 'F'),
+        ('F', null),
+        ('B-1', null),
+        ('B', null),
+      ]);
+      expect(standing(repository, targetId), [
+        ('N', null),
+        ('B-1', 'F'),
+        ('F', null),
+        ('B', null),
+      ]);
+    });
+
+    // The conte's structure gives a cut a folder riding none, by a name one
+    // of the cut's own may have.
+    test('🎯the folder of a base\'s rows is the one that holds them there, and '
+        'no other of its name', () {
+      convert(
+        origin: [
+          cel('b', 'B'),
+          rider('b+1', 'B+1', on: 'b')
+              .copyWith(folderId: const LayerId('f')),
+          folder('f', 'F').copyWith(attachedToLayerId: const LayerId('b')),
+        ],
+        target: [
+          folder('own', 'F'),
+          cel('tb', 'B'),
+          rider('tb+1', 'B+1', on: 'tb')
+              .copyWith(folderId: const LayerId('tf')),
+          folder('tf', 'F'),
+        ],
+      );
+
+      expect(
+        repository.requireProject().linkRegistry.counterpartIn(
+          cutId: originId,
+          layerId: const LayerId('f'),
+          targetCutId: targetId,
+        ),
+        const LayerId('tf'),
+      );
+    });
+
+    test('🎯nor a base\'s rows over it in the folder of those under it', () {
+      convert(
+        origin: [
+          cel('b', 'B'),
+          rider('b+1', 'B+1', on: 'b')
+              .copyWith(folderId: const LayerId('f')),
+          folder('f', 'F'),
+        ],
+        target: [
+          rider('tb-1', 'B-1', on: 'tb', placement: AttachedPlacement.below)
+              .copyWith(folderId: const LayerId('tf')),
+          folder('tf', 'F'),
+          cel('tb', 'B'),
+        ],
+      );
+
+      expect(standing(repository, originId), [
+        ('B-1', null),
+        ('B', null),
+        ('B+1', 'F'),
+        ('F', null),
+      ]);
+      expect(standing(repository, targetId), [
+        ('B-1', 'F'),
+        ('F', null),
+        ('B', null),
+        ('B+1', null),
+      ]);
+    });
+
+    test('🎯nor in an empty one that stands apart from the base, or on its '
+        'other side', () {
+      for (final target in [
+        [cel('tb', 'B'), cel('tn', 'N'), folder('tf', 'F')],
+        [folder('tf', 'F'), cel('tb', 'B'), cel('tn', 'N')],
+      ]) {
+        convert(
+          origin: [
+            cel('b', 'B'),
+            rider('b+1', 'B+1', on: 'b')
+                .copyWith(folderId: const LayerId('f')),
+            folder('f', 'F'),
+            cel('n', 'N'),
+          ],
+          target: target,
+        );
+
+        expect(standing(repository, targetId), [
+          for (final row in target) ...[
+            (row.name, null),
+            if (row.name == 'B') ('B+1', null),
+          ],
+        ]);
+      }
+    });
+
+    test('🎯nor in one that is in it', () {
+      convert(
+        origin: [
+          cel('n', 'N', folder: 'g'),
+          folder('g', 'G', within: 'f'),
+          folder('f', 'F'),
+          cel('b', 'B'),
+        ],
+        target: [
+          rider('tb-1', 'B-1', on: 'tb', placement: AttachedPlacement.below)
+              .copyWith(folderId: const LayerId('tf')),
+          folder('tg', 'G', within: 'tf'),
+          folder('tf', 'F'),
+          cel('tb', 'B'),
+        ],
+      );
+
+      expect(standing(repository, targetId).first, ('N', null));
+    });
+  });
+
   test('🚨an adjustment row is linked as every row is, and grades the rows '
       'its twin does', () {
     final (:repository, convert: _, plan: _) = converted(

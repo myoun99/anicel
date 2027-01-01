@@ -1194,6 +1194,29 @@ void main() {
       );
     });
 
+    test('🎯a rider is in the folder of the row it is let go on, from under '
+        'the folder too', () {
+      final stack = [
+        _row('n'),
+        _row('m', folderId: 'f'),
+        folder('f'),
+        _row('b-1', folderId: 'g', attachedTo: 'b', placement: .below),
+        _row('b', folderId: 'g'),
+        folder('g'),
+      ];
+      for (final target in ['m', 'b-1', 'b']) {
+        final plan = resolveLayerDropOnRow(
+          stack: stack,
+          movingId: const LayerId('n'),
+          targetId: LayerId(target),
+        )!;
+        expect(plan.folderIds, {
+          const LayerId('n'): stack.byId(LayerId(target))!.folderId,
+        });
+        expect(plan.attach.mounts.single.layerId, const LayerId('n'));
+      }
+    });
+
     test('a DRAWING row takes the dropped row as its first rider, above it',
         () {
       final stack = [_row('base'), _row('rider')];

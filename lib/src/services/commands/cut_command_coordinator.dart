@@ -576,15 +576,6 @@ class CutCommandCoordinator {
 
   void dissolveFolder({required CutId cutId, required LayerId folderId}) =>
       _folders.dissolveFolder(cutId: cutId, folderId: folderId);
-  List<Command> layerAttachmentCommands({
-    required CutId cutId,
-    required LayerAttachDrop attach,
-    String description = 'Attach layer',
-  }) => _folders.layerAttachmentCommands(
-    cutId: cutId,
-    attach: attach,
-    description: description,
-  );
   void setLayerAttachment({
     required CutId cutId,
     required LayerAttachDrop attach,
@@ -723,7 +714,7 @@ class CutCommandCoordinator {
     final organizerRows = [
       for (final row in cut.layers)
         if (row.attachedToLayerId != layerId &&
-            attachOrganizerBaseOf(row, cut.layers) == layerId)
+            attachGroupBaseOf(row, cut.layers) == layerId)
           row,
     ];
     historyManager.executeAsOneStep(
@@ -841,7 +832,11 @@ class CutCommandCoordinator {
       payload: copyLayerToPayload(sourceLayer),
       insertionIndex: insertionIndex ?? sourceIndex + 1,
       anchors: (
-        folderId: null,
+        // Right above itself on its own base, in the 공정 folder it is in;
+        // on another, in that one's.
+        folderId: riding == null && isAttachedLayer(sourceLayer)
+            ? sourceLayer.folderId
+            : null,
         riding:
             riding ??
             (isAttachedLayer(sourceLayer)
@@ -1433,23 +1428,22 @@ class CutCommandCoordinator {
     // be written into every other cut's conte here, seat by seat
     // (I-73-one-head-Q2). The track's structure carries them now (F-343,
     // `trackWithItsConteLaid`): this writes the cut it was given.
-    _executeMovingSeats(cutId, description, [
-      ...layerPlacementCommands(
+    //
+    // The attach change rides in the SAME undo step: it was one gesture,
+    // and a move that half-happened would leave a row inside a group it
+    // does not belong to.
+    _executeMovingSeats(
+      cutId,
+      description,
+      layerPlacementCommands(
         cutId: cutId,
         order: order,
         folderIds: folderIds,
         movedIds: movedIds,
-        description: description,
-      ),
-      // The attach change rides in the SAME undo step: it was one gesture,
-      // and a move that half-happened would leave a row inside a group it
-      // does not belong to.
-      ...layerAttachmentCommands(
-        cutId: cutId,
         attach: attach,
         description: description,
       ),
-    ]);
+    );
   }
 
   /// Adds [layer], an attach row, at [insertionIndex] of [cutId] — beside
@@ -1500,19 +1494,23 @@ class CutCommandCoordinator {
     });
   }
 
-  /// The commands one row-placement write needs, INCLUDING the 겸용 link
-  /// mirror. Exposed for the same reason [layerEffectsCommands] is: a drag
-  /// commits the move and the attach change it made as one undo step, and it
-  /// must not lose the mirror to get them.
+  /// The commands one row-placement write needs with the attach change it
+  /// makes, INCLUDING the 겸용 link mirror of both.
   List<Command> layerPlacementCommands({
     required CutId cutId,
     required List<LayerId> order,
     Map<LayerId, LayerId?> folderIds = const {},
     Set<LayerId> movedIds = const {},
+    LayerAttachDrop attach = const LayerAttachDrop(),
     String description = 'Move layers',
   }) {
     final project = repository.requireProject();
-    final commands = <Command>[
+    final rides = _folders.layerAttachmentCommands(
+      cutId: cutId,
+      attach: attach,
+      description: description,
+    );
+    final placed = [
       SetLayerPlacementCommand(
         repository: repository,
         cutId: cutId,
@@ -1521,20 +1519,23 @@ class CutCommandCoordinator {
         description: description,
       ),
     ];
-    final laid = _requireCut(cutId).layers;
+    List<Layer> riding(CutId cutId) => [
+      for (final row in requireCut(project, cutId).layers)
+        rides
+            .where((ride) => ride.layerId == row.id)
+            .fold(row, (row, ride) => ride.attachment.applyTo(row)),
+    ];
+    final laid = riding(cutId);
     for (final siblingId in linkedCutSiblings(project, cutId: cutId)) {
       final there = mirroredPlacementAfterMove(
         project.linkRegistry,
         source: (cutId: cutId, layers: [for (final id in order) ?laid.byId(id)]),
         movedIds: movedIds,
         folderIds: folderIds,
-        sibling: (
-          cutId: siblingId,
-          layers: requireCut(project, siblingId).layers,
-        ),
+        sibling: (cutId: siblingId, layers: riding(siblingId)),
       );
       if (there != null) {
-        commands.add(
+        placed.add(
           SetLayerPlacementCommand(
             repository: repository,
             cutId: siblingId,
@@ -1545,7 +1546,7 @@ class CutCommandCoordinator {
         );
       }
     }
-    return commands;
+    return [...placed, ...rides];
   }
 
   /// The MODE a mount of [layerId] onto [baseId] would take — the same scan

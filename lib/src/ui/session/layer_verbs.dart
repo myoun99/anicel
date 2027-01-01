@@ -131,10 +131,7 @@ class LayerVerbs {
     return {
       ...inAFolderThatGoes,
       for (final row in rows)
-        if (going.contains(
-          row.attachedToLayerId ?? attachOrganizerBaseOf(row, rows),
-        ))
-          row.id,
+        if (going.contains(attachGroupBaseOf(row, rows))) row.id,
     };
   }
 

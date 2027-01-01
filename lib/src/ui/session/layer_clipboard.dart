@@ -479,7 +479,7 @@ class LayerClipboard implements BringsMedia {
         if (here.byId(row.sourceId) case final layer?
             when layerTakesALinkedCopyBesideIt(layer) ||
                 layer.kind.groupsLayers &&
-                    attachOrganizerBaseOf(layer, here) == null)
+                    attachGroupBaseOf(layer, here) == null)
           row,
     ];
   }

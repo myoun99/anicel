@@ -522,6 +522,9 @@ LayerDropPlan? _dropOnRowAt(
     stack: stack,
     movingId: movingId,
     insertAt: fromBelow ? targetIndex : targetIndex + 1,
+    // A group is in its base's folder: under the lowest row of a folder is
+    // the folder's edge, which [_joinedFolderId] reads as out of it.
+    forceJoinFolderId: target.folderId,
     forceMountBaseId: target.id,
     forceMountPlacement: fromBelow
         ? AttachedPlacement.below
@@ -569,8 +572,7 @@ LayerDropPlan? _joinRidersGroup(
   final baseId = rider.attachedToLayerId;
   final baseIndex = stack.indexWhere((layer) => layer.id == baseId);
   final moving = stack.byId(movingId)!;
-  final rides =
-      moving.attachedToLayerId ?? attachOrganizerBaseOf(moving, stack);
+  final rides = attachGroupBaseOf(moving, stack);
   // A dangling link names no group to join.
   if (baseIndex < 0 || rides == baseId) {
     return null;
@@ -580,6 +582,7 @@ LayerDropPlan? _joinRidersGroup(
     stack: stack,
     movingId: movingId,
     insertAt: above ? riderIndex + 1 : riderIndex,
+    forceJoinFolderId: rider.folderId,
     forceMountBaseId: baseId,
     forceMountPlacement: above
         ? AttachedPlacement.above
@@ -631,7 +634,8 @@ LayerDropPlan? resolveLayerDrop({
 
   /// R5 #15: the folder the run joins, overriding the gap's own answer.
   /// Only [resolveLayerDropOnRow] passes it — it is how "inside this
-  /// folder" gets said at all when the folder has no members to sit among.
+  /// folder" gets said at all when the folder has no members to sit among,
+  /// and that a rider is in the folder of the row it was let go on.
   LayerId? forceJoinFolderId,
 
   /// R5 #15: the base the run mounts on, for the same reason — a base with
@@ -906,8 +910,7 @@ LayerAttachDrop? _attachPlan(
   required AttachedPlacement forceMountPlacement,
 }) {
   final moving = lift.moving;
-  final ownBase =
-      moving.attachedToLayerId ?? attachOrganizerBaseOf(moving, lift.stack);
+  final ownBase = attachGroupBaseOf(moving, lift.stack);
   final keepsOwnGroup = ownBase != null && _slotKeepsGroup(lift, ownBase);
   final target =
       (keepsOwnGroup
@@ -1152,13 +1155,9 @@ int? detachLandingIndex(List<Layer> stack, LayerId layerId) {
 /// is off the list, the base row would otherwise stop reading as a base and
 /// a lone attach row could not be moved from above its base to below it.
 LayerId? _groupBaseOfRow(List<Layer> stack, Layer row, {LayerId? ownBase}) {
-  final attached = row.attachedToLayerId;
-  if (attached != null) {
-    return attached;
-  }
-  final organizer = attachOrganizerBaseOf(row, stack);
-  if (organizer != null) {
-    return organizer;
+  final group = attachGroupBaseOf(row, stack);
+  if (group != null) {
+    return group;
   }
   if (row.id == ownBase ||
       stack.any((other) => other.attachedToLayerId == row.id)) {
