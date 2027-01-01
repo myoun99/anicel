@@ -107,6 +107,65 @@ void main() {
     expect(s.mediaPool.mediaAssets, hasLength(1), reason: '구워도 풀에 남음');
   });
 
+  for (final fromTheLinkedCut in [false, true]) {
+    test('🎯of a cut made 겸용 of, whose row shows nothing yet: rasterized '
+        'from ${fromTheLinkedCut ? 'that one' : 'the first'}, the movie is '
+        'its cels in both', () async {
+      final (s, layer) = await placed(frameCount: 12, fps: 12);
+      final first = s.requireActiveCut.id;
+      s.cutVerbs.createLinkedCutFromActiveCut();
+      final second = s.requireActiveCut.id;
+      Layer there() {
+        final project = s.repository.requireProject();
+        return requireLayer(
+          project,
+          cutId: second,
+          layerId: project.linkRegistry.counterpartIn(
+            cutId: first,
+            layerId: layer.id,
+            targetCutId: second,
+          )!,
+        );
+      }
+
+      Layer here() => requireLayer(
+        s.repository.requireProject(),
+        cutId: first,
+        layerId: layer.id,
+      );
+
+      expect(there().timeline, isEmpty, reason: '⛔premise');
+      expect(there().mediaReference, isNotNull, reason: '⛔premise');
+
+      expect(
+        await s.importDoors.rasterizeReferenceFrames(
+          cutId: fromTheLinkedCut ? second : first,
+          layerId: fromTheLinkedCut ? there().id : layer.id,
+        ),
+        isTrue,
+      );
+
+      expect(here().timeline, hasLength(12));
+      expect(there().timeline, isEmpty);
+      for (final row in [here(), there()]) {
+        expect(row.mediaReference, isNull);
+        expect(row.frames, hasLength(12));
+      }
+      final cut = s.repository.requireProject().tracks.first.cuts.first;
+      for (final cel in here().frames) {
+        expect(
+          s.renderCaches.celSurfaceIn(cut, here().id, PictureId.first(cel.id)),
+          isNotNull,
+        );
+      }
+      s.undo();
+      for (final row in [here(), there()]) {
+        expect(row.mediaReference, isNotNull);
+        expect(row.frames, hasLength(1));
+      }
+    });
+  }
+
   for (final syncFirst in [true, false]) {
     test('🚨of a cut in two timelines and linked with another, '
         '${syncFirst ? 'sync first' : '겸용 first'}: every use shows the '
