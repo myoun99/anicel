@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 import '../../models/attached_layer_resolve.dart' show attachBaseIdOf;
 import '../../models/cel_layers.dart';
 import '../../models/cel_layers_edited.dart';
@@ -11,8 +13,14 @@ import '../../services/cut_frame_composite_plan.dart'
     show celPassesAt, exposedCelIdAt;
 import '../editor_session_manager.dart';
 import '../session/session_roles.dart' show CelPictureKeys;
+import '../timeline/layer_controls_row_facts.dart' show LayerControlsRowGrid;
+import '../timeline/layer_row_cel.dart' show layerRowExtentWith;
+import '../timeline/layer_timeline_display_adapter.dart'
+    show horizontalLayerDisplayOrder;
 import '../timeline/property_lane_model.dart' show TimelineDisplayRow;
 import '../timeline/timeline_cell_exposure_state.dart' show timelineOwnCelAt;
+import '../timeline/timeline_grid_hooks.dart' show TimelineGridHooks;
+import '../timeline/timeline_grid_metrics.dart' show timelineRailMetricsIn;
 import '../timeline/timeline_row_edges.dart';
 import 'layers_panel_view.dart';
 
@@ -104,6 +112,26 @@ List<CelNodePlace> celPlacesListed(CelLayers layers) {
   return places;
 }
 
+/// How tall every line of the layer panel stands in [view], open or folded.
+double layersPanelLineExtentIn(BuildContext context, LayersPanelView view) =>
+    layerRowExtentWith(
+      view.pictures.height,
+      line: timelineRailMetricsIn(context).layerRowHeight,
+    );
+
+/// What moves the cel a row of [session] stands on — the playhead and the
+/// document — and what a stroke on an empty one turns: its name's ink.
+Listenable celStandMovesIn(EditorSessionManager session) => Listenable.merge([
+  session,
+  session.playheadCursors.cutFrame,
+  session.standing.activeLayerListenable,
+  session.layerStack.celTintRevision,
+  // A run turns no list, and the playhead stands where it left it before it
+  // has ended: its end turns it. ↩️Nothing did, and a film played within one
+  // cut left the cel of the frame it began on.
+  session.playbackRig.playback.isActiveListenable,
+]);
+
 /// What the layer panel lists under each row of [session] in [view], and
 /// which of its lines is stood on.
 final class LayerPanelList {
@@ -113,6 +141,30 @@ final class LayerPanelList {
   final LayersPanelView view;
 
   int get _frame => session.playheadCursors.cutFrame.value;
+
+  /// What the panel's rows are laid by, [width] wide.
+  LayerControlsRowGrid gridIn(
+    BuildContext context,
+    TimelineGridHooks hooks,
+    double width,
+  ) {
+    final rail = timelineRailMetricsIn(context);
+    return (
+      hooks: hooks,
+      layers: horizontalLayerDisplayOrder(session.layers),
+      metrics: rail.copyWith(
+        layerRowHeight: layersPanelLineExtentIn(context, view),
+        layerControlsWidth: width + rail.sectionLabelGutterWidth,
+      ),
+      axis: Axis.horizontal,
+      keyPrefix: 'layers',
+      mainExtent: null,
+      cel: (
+        pictureHeight: view.pictures.height,
+        twoLines: view.pictures.twoLines,
+      ),
+    );
+  }
 
   /// The cels listed under [layer]'s row, each a line of its own over the
   /// layers inside it: every one it shows, or the one it stands on.

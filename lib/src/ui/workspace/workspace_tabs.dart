@@ -979,12 +979,7 @@ class _WorkspaceTabs {
               session: session,
               rail: TabRailWiring.of(session, pictures: _state._rowPictures),
               view: _state._layersView.value,
-              innerPictures: (number) =>
-                  _state._innerPictures[number] ??= sessionRowPictures(
-                    session,
-                    _state._storyboardThumbnails,
-                    inner: number,
-                  ),
+              innerPictures: _state._innerPicturesOf,
               chooseReferenceFile: _chooseReferenceFile,
               transformOptions: _state._transformOptions,
             ),

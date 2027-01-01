@@ -239,6 +239,7 @@ import 'timeline/timeline_layer_nav.dart';
 import '../models/onion_skin_settings.dart';
 import 'panels/effects_panel.dart';
 import 'panels/inner_layer_hands.dart';
+import 'panels/layers_folded_lines.dart';
 import 'panels/layers_panel.dart';
 import 'panels/layers_panel_view.dart';
 import 'panels/panel_sill.dart';
@@ -1463,6 +1464,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// The same of one layer inside each cel, by its number there — the layer
   /// panel's.
   final Map<int, RowPictures> _innerPictures = {};
+  RowPictures _innerPicturesOf(int number) =>
+      _innerPictures[number] ??= sessionRowPictures(
+        widget.session,
+        _storyboardThumbnails,
+        inner: number,
+      );
 
   @override
   void initState() {

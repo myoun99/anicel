@@ -80,6 +80,10 @@ typedef LayerCelLook = ({
 
   /// What says the name and the stand may answer another way.
   Listenable moves,
+
+  /// Whether it is its contents and no ground, as every row of a folded
+  /// panel over the artwork is (`TimelineLayerControlsRow.chromeless`).
+  bool chromeless,
 });
 
 /// What a press on the row does.
@@ -204,7 +208,9 @@ class LayerCelRow extends StatelessWidget {
         width: look.size.width,
         height: look.size.height,
         padding: const EdgeInsets.only(right: layerRailEndPadding),
-        decoration: layerRowPlate(colours, active: stand.stood),
+        decoration: look.chromeless
+            ? null
+            : layerRowPlate(colours, active: stand.stood),
         label: layerRowSays(stood: stand.stood),
         child: look.twoLines
             ? LayerRowOnTwoLines(

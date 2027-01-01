@@ -13,9 +13,8 @@ class _WorkspaceCollapsedRows {
   final _EditorWorkspaceState _state;
 
   /// The panel whose row [dockId] lays over the artwork: the one in front of
-  /// it, while the dock is folded and that panel HAS a row — the timeline and
-  /// the conte. A folded viewer says nothing here, which is the same answer
-  /// its zero [EditorPanelTab.collapsedExtent] gives inside.
+  /// it, while the dock is folded and that panel HAS a row — the timeline,
+  /// the conte and the layer panel. A folded viewer says nothing here.
   ///
   /// 🗣️F-771 (유저 2027-01-01): 「타임라인패널 지금 아래있을때만 접었을때
   /// 오버레이 보이는데, 법 통일해서 다른곳에 있어도 접히면 오버레이 보이도록」
@@ -26,7 +25,8 @@ class _WorkspaceCollapsedRows {
     }
     final tabId = _state._layout.activeTabIn(dockId);
     return tabId == EditorWorkspace.timelineTabId ||
-            tabId == EditorWorkspace.storyboardTabId
+            tabId == EditorWorkspace.storyboardTabId ||
+            tabId == EditorWorkspace.layersTabId
         ? tabId
         : null;
   }
@@ -49,6 +49,10 @@ class _WorkspaceCollapsedRows {
   double rowExtentOf(String dockId) => switch (_rowPanelOf(dockId)) {
     EditorWorkspace.timelineTabId => _layerRowHeight(),
     EditorWorkspace.storyboardTabId => _trackRowHeight(),
+    EditorWorkspace.layersTabId => LayersFoldedLines.heightIn(
+      _state.context,
+      _state._layersView.value,
+    ),
     _ => 0,
   };
 
@@ -77,10 +81,22 @@ class _WorkspaceCollapsedRows {
       key: ObjectKey(_state.widget.session),
       child: ListenableBuilder(
         listenable: _collapsedRowStructure,
-        builder: (context, _) => tabId == EditorWorkspace.storyboardTabId
-            ? _collapsedTrackRow()
-            : _collapsedLayerRow(),
+        builder: (context, _) => switch (tabId) {
+          EditorWorkspace.storyboardTabId => _collapsedTrackRow(),
+          EditorWorkspace.layersTabId => _foldedLayerPanel(),
+          _ => _collapsedLayerRow(),
+        },
       ),
+    );
+  }
+
+  Widget _foldedLayerPanel() {
+    final session = _state.widget.session;
+    return LayersFoldedLines(
+      session: session,
+      rail: TabRailWiring.of(session, pictures: _state._rowPictures),
+      view: _state._layersView.value,
+      innerPictures: _state._innerPicturesOf,
     );
   }
 

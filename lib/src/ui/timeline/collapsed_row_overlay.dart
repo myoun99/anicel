@@ -81,6 +81,48 @@ import 'memo_token.dart';
 /// were `0x66` and `0x9E`, and having two was the bug.
 const double collapsedRowOverlayOpacity = 0.7;
 
+/// What a folded panel lays over the artwork: the open row seen through one
+/// glass, letting every press through to the canvas under it.
+class FoldedOverArtwork extends StatelessWidget {
+  const FoldedOverArtwork({
+    super.key,
+    required this.height,
+    required this.child,
+  });
+
+  final double height;
+  final Widget child;
+
+  // ★ONE translucency for the whole row (유저 확정 2026-08-14: 「반투명 =
+  // 오버레이 루트 하나, 70%」).
+  //
+  // ⛔It used to be two per-cell alphas inside the cells painter, `0x66`
+  // on a block's body and `0x9E` on its edge, which gave the folded row
+  // an opacity SCHEME of its own — parts fading by different amounts. It
+  // is supposed to be the open row seen through glass, and that is what
+  // a single value on the root makes it, by construction.
+  //
+  // ↩️The 08-10 confirmation 「the frame you are standing on is the one
+  // thing painted SOLIDLY」 went with F-212 (유저 2026-09-28: 「현재 블록이나
+  // 갭 등 위치를 알리는 실루엣 라인 … 삭제 … 재생 헤드 오버레이로
+  // 충분」): the playhead's wash says where you stand, here as on the
+  // open row.
+  //
+  // 🚨A LAYER OF ITS OWN (유저 2026-09-27: 「층 최대한 나눠서 굽는다던가」):
+  // the row lies over the artwork with nothing between, so a page turn
+  // or a structure rebuild here repainted whatever boundary stood above
+  // the workspace. The playhead inside is a tick layer of its own again.
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: RepaintBoundary(
+      child: Opacity(
+        opacity: collapsedRowOverlayOpacity,
+        child: SizedBox(height: height, child: child),
+      ),
+    ),
+  );
+}
+
 /// What a folded row turns its axis by, as the open panel turns its own:
 ///
 ///  * `playhead` — where the playhead stands, in this axis's frames: the
@@ -357,96 +399,70 @@ class _CollapsedRowOverlayState extends State<CollapsedRowOverlay> {
       return const SizedBox.shrink();
     }
     final colorScheme = Theme.of(context).colorScheme;
-    return IgnorePointer(
-      // ★ONE translucency for the whole row (유저 확정 2026-08-14: 「반투명 =
-      // 오버레이 루트 하나, 70%」).
-      //
-      // ⛔It used to be two per-cell alphas inside the cells painter, `0x66`
-      // on a block's body and `0x9E` on its edge, which gave the folded row
-      // an opacity SCHEME of its own — parts fading by different amounts. It
-      // is supposed to be the open row seen through glass, and that is what
-      // a single value on the root makes it, by construction.
-      //
-      // ↩️The 08-10 confirmation 「the frame you are standing on is the one
-      // thing painted SOLIDLY」 went with F-212 (유저 2026-09-28: 「현재 블록이나
-      // 갭 등 위치를 알리는 실루엣 라인 … 삭제 … 재생 헤드 오버레이로
-      // 충분」): the playhead's wash says where you stand, here as on the
-      // open row.
-      //
-      // 🚨A LAYER OF ITS OWN (유저 2026-09-27: 「층 최대한 나눠서 굽는다던가」):
-      // the row lies over the artwork with nothing between, so a page turn
-      // or a structure rebuild here repainted whatever boundary stood above
-      // the workspace. The playhead inside is a tick layer of its own again.
-      child: RepaintBoundary(
-        child: Opacity(
-          opacity: collapsedRowOverlayOpacity,
-          child: SizedBox(
-            height: widget.height,
-            // ★The rail window is CLAMPED to the room that exists. The stored
-            // width is the splitter's answer for a panel as wide as the region,
-            // and the collapsed row is laid over a region that can be pulled
-            // narrower than that — an inflexible 434 beside an `Expanded` then
-            // overflows by the difference rather than yielding, which is exactly
-            // what the region tests caught. Clamping keeps the rail model's own
-            // rule: the window never exceeds what there is to window.
-            child: LayoutBuilder(
-              builder: (context, constraints) => Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // ★THE RAIL MODEL, from the widget that owns it rather than
-                  // rebuilt by hand: 「레일은 자기 자연 크기로 눕고, 스플리터는
-                  // 그 위의 창을 정하고, 꼬리가 그냥 잘린다」.
-                  //
-                  // ⛔This was a `SizedBox(min(railWidth, maxWidth))` wrapping a
-                  // `ClipRect` + `OverflowBox` — the same three jobs
-                  // [LayerRailWindow] does, spelled out a second time. The copy
-                  // could not answer the one question that mattered: a stored
-                  // extent of null means NATURAL, and only the window widget
-                  // knows that. `availableExtent` carries over the clamp the
-                  // `min()` was doing, which is what keeps a narrowed region
-                  // from overflowing — the open grid's own, so in a dock as
-                  // narrow as a side's the frames keep their two cells here
-                  // too (F-771).
-                  LayerRailWindow(
-                    axis: Axis.horizontal,
-                    rail: widget.rail ?? (_ownedRail ??= LayerRailExtent()),
-                    naturalExtent: widget.naturalRailWidth,
-                    availableExtent: layerRailAvailableExtent(
-                      constraints,
-                      railAxis: Axis.horizontal,
-                      scrollbarLaneExtent: timelineVerticalScrollbarWidth,
-                    ),
-                    child: _haloed(
-                      context,
-                      // A layer row is the REAL row, chromeless. A property
-                      // lane is its name and its value, which is what the rail
-                      // shows there — so the caller hands null instead.
-                      widget.railChild ?? _rail(row, colorScheme),
-                    ),
-                  ),
-                  Expanded(
-                    child: ClipRect(
-                      child: LayoutBuilder(
-                        builder: (context, frameConstraints) {
-                          _viewport = frameConstraints.maxWidth;
-                          return ValueListenableBuilder<double>(
-                            valueListenable:
-                                widget.frameAxisOffset ?? _axisAtItsStart,
-                            builder: (context, origin, _) => _frameHalf(
-                              context,
-                              row,
-                              viewport: frameConstraints.maxWidth,
-                              origin: origin,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ],
+    return FoldedOverArtwork(
+      height: widget.height,
+      // ★The rail window is CLAMPED to the room that exists. The stored
+      // width is the splitter's answer for a panel as wide as the region,
+      // and the collapsed row is laid over a region that can be pulled
+      // narrower than that — an inflexible 434 beside an `Expanded` then
+      // overflows by the difference rather than yielding, which is exactly
+      // what the region tests caught. Clamping keeps the rail model's own
+      // rule: the window never exceeds what there is to window.
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ★THE RAIL MODEL, from the widget that owns it rather than
+            // rebuilt by hand: 「레일은 자기 자연 크기로 눕고, 스플리터는
+            // 그 위의 창을 정하고, 꼬리가 그냥 잘린다」.
+            //
+            // ⛔This was a `SizedBox(min(railWidth, maxWidth))` wrapping a
+            // `ClipRect` + `OverflowBox` — the same three jobs
+            // [LayerRailWindow] does, spelled out a second time. The copy
+            // could not answer the one question that mattered: a stored
+            // extent of null means NATURAL, and only the window widget
+            // knows that. `availableExtent` carries over the clamp the
+            // `min()` was doing, which is what keeps a narrowed region
+            // from overflowing — the open grid's own, so in a dock as
+            // narrow as a side's the frames keep their two cells here
+            // too (F-771).
+            LayerRailWindow(
+              axis: Axis.horizontal,
+              rail: widget.rail ?? (_ownedRail ??= LayerRailExtent()),
+              naturalExtent: widget.naturalRailWidth,
+              availableExtent: layerRailAvailableExtent(
+                constraints,
+                railAxis: Axis.horizontal,
+                scrollbarLaneExtent: timelineVerticalScrollbarWidth,
+              ),
+              child: _haloed(
+                context,
+                // A layer row is the REAL row, chromeless. A property
+                // lane is its name and its value, which is what the rail
+                // shows there — so the caller hands null instead.
+                widget.railChild ?? _rail(row, colorScheme),
               ),
             ),
-          ),
+            Expanded(
+              child: ClipRect(
+                child: LayoutBuilder(
+                  builder: (context, frameConstraints) {
+                    _viewport = frameConstraints.maxWidth;
+                    return ValueListenableBuilder<double>(
+                      valueListenable:
+                          widget.frameAxisOffset ?? _axisAtItsStart,
+                      builder: (context, origin, _) => _frameHalf(
+                        context,
+                        row,
+                        viewport: frameConstraints.maxWidth,
+                        origin: origin,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

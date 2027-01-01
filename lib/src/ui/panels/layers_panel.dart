@@ -134,18 +134,7 @@ class _LayersPanelState extends State<LayersPanel> {
   /// stands on has a line of its own, which is lit instead.
   final ValueNotifier<LayerId?> _litRow = ValueNotifier(null);
 
-  /// What moves the cel a row stands on — the playhead and the document —
-  /// and what a stroke on an empty one turns: its name's ink.
-  late final Listenable _celMoves = Listenable.merge([
-    _session,
-    _session.playheadCursors.cutFrame,
-    _session.standing.activeLayerListenable,
-    _session.layerStack.celTintRevision,
-    // A run turns no list ([_stoodElsewhere]), and the playhead stands where
-    // it left it before it has ended: its end turns it. ↩️Nothing did, and a
-    // film played within one cut left the cel of the frame it began on.
-    _session.playbackRig.playback.isActiveListenable,
-  ]);
+  late final Listenable _celMoves = celStandMovesIn(_session);
 
   /// The lines under the rows, swept as those are and carried in their cel.
   late final InnerLayerCarry _carry = InnerLayerCarry(
@@ -399,17 +388,13 @@ class _LayersPanelState extends State<LayersPanel> {
     final layers = _session.layers;
     final attach = AttachStands.of(layers);
     final hooks = _hooks(context, attach);
-    final rail = timelineRailMetricsIn(context);
     final rows = hooks.displayRows(
       horizontalLayerDisplayOrder(layers),
       lanesForLayer: (_) => const [],
     );
     _laid = layLayerPanel(
       rows,
-      extent: layerRowExtentWith(
-        widget.view.pictures.height,
-        line: rail.layerRowHeight,
-      ),
+      extent: layersPanelLineExtentIn(context, widget.view),
       under: (row) => _list.linesUnder(row, rows[row].layer),
     );
     _celsListed = _list.celsStoodOn(_laid);
@@ -432,7 +417,7 @@ class _LayersPanelState extends State<LayersPanel> {
             groups: attach.groups,
             child: LayoutBuilder(
               builder: (context, constraints) =>
-                  _scrolledList(hooks, rail, constraints.maxHeight),
+                  _scrolledList(hooks, constraints.maxHeight),
             ),
           ),
         ),
@@ -461,11 +446,7 @@ class _LayersPanelState extends State<LayersPanel> {
         bigRows: false,
       ));
 
-  Widget _scrolledList(
-    TimelineGridHooks hooks,
-    TimelineGridMetrics rail,
-    double height,
-  ) {
+  Widget _scrolledList(TimelineGridHooks hooks, double height) {
     _viewport = height;
     final berths = _berths.berthsFor(
       _laid.rows,
@@ -478,23 +459,7 @@ class _LayersPanelState extends State<LayersPanel> {
       controller: _scroll,
       builder: (context, controller) => LayoutBuilder(
         builder: (context, constraints) {
-          final metrics = rail.copyWith(
-            layerRowHeight: _laid.lineEdges.extentOf(0),
-            layerControlsWidth:
-                constraints.maxWidth + rail.sectionLabelGutterWidth,
-          );
-          final LayerControlsRowGrid grid = (
-            hooks: hooks,
-            layers: horizontalLayerDisplayOrder(_session.layers),
-            metrics: metrics,
-            axis: Axis.horizontal,
-            keyPrefix: 'layers',
-            mainExtent: null,
-            cel: (
-              pictureHeight: widget.view.pictures.height,
-              twoLines: widget.view.pictures.twoLines,
-            ),
-          );
+          final grid = _list.gridIn(context, hooks, constraints.maxWidth);
           return SingleChildScrollView(
             controller: controller,
             child: SizedBox(

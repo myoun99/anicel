@@ -43,6 +43,7 @@ final class LayerCelLines {
     required this.innerPictures,
     required this.relist,
     required this.light,
+    this.chromeless = false,
   }) : _listNow = list,
        _laidNow = laid;
 
@@ -61,6 +62,9 @@ final class LayerCelLines {
 
   /// Lights the line stood on now.
   final VoidCallback light;
+
+  /// Whether they stand on no ground of their own ([LayerCelLook]).
+  final bool chromeless;
 
   LayerPanelList get _list => _listNow();
 
@@ -185,6 +189,7 @@ final class LayerCelLines {
     columns: grid.metrics.railColumns,
     optionalColumns: grid.hooks.optionalRailColumns,
     moves: moves,
+    chromeless: chromeless,
   );
 
   /// What a press on the line of [held], in [cel], does.
