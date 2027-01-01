@@ -8,7 +8,7 @@ import '../text/app_strings.dart' show AppText;
 import '../widgets/ellipsis_text.dart';
 import '../widgets/named.dart';
 import '../widgets/panel_flyout.dart' show showPanelFlyout;
-import 'axis_turn.dart' show pastAlong;
+import 'axis_turn.dart' show pastAlong, stripAlong;
 import 'lane_motion.dart';
 import 'property_lane_model.dart';
 import 'timeline_frame_geometry.dart' show TimelineFrameGeometryHandle;
@@ -104,17 +104,13 @@ class LaneMotionLetter extends StatelessWidget {
     builder: (context, _) {
       final cell = geometry.value.frameCellExtent;
       final (:from, :extent) = _alongIts(cell);
-      final across = axis == Axis.horizontal;
       final name = hooks.nameOf(layer, lane);
       return Stack(
         children: [
-          Positioned(
-            left: across ? from : 0,
-            top: across ? 0 : from,
-            width: across ? extent : null,
-            height: across ? null : extent,
-            right: across ? null : 0,
-            bottom: across ? 0 : null,
+          stripAlong(
+            axis,
+            along: from,
+            alongExtent: extent,
             child: Named(
               'lane-motion-letter-${layer.id}-${lane.laneId}',
               child: TimelineRunLetterButton(

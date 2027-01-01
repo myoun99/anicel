@@ -516,37 +516,39 @@ class _TimelineRunLetterButtonState extends State<TimelineRunLetterButton> {
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: widget.label,
-    onTap: () => unawaited(_press()),
-    child: MouseRegion(
-      cursor: AppCursors.pressWhen(live: true),
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: ControlPressClaim(
-        onPressed: () => unawaited(_press()),
-        child: CustomPaint(
-          painter: RunLetterPainter(
-            letter: widget.letter,
-            type: styleInked(
-              styleSized(
-                appFaceOf(DefaultTextStyle.of(context).style),
-                timelineRunClusterGlyphSize(widget.frameCellExtent) *
-                    widget.fit,
-              ),
-              timelineRunGlyphColor(
-                Theme.of(context).colorScheme,
-                hovered: _hovered,
-                operating: _open,
+  Widget build(BuildContext context) {
+    final glyph = timelineRunClusterGlyphSize(widget.frameCellExtent);
+    return Semantics(
+      button: true,
+      label: widget.label,
+      onTap: () => unawaited(_press()),
+      child: MouseRegion(
+        cursor: AppCursors.pressWhen(live: true),
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: ControlPressClaim(
+          onPressed: () => unawaited(_press()),
+          child: CustomPaint(
+            painter: RunLetterPainter(
+              letter: widget.letter,
+              type: styleInked(
+                styleSized(
+                  appFaceOf(DefaultTextStyle.of(context).style),
+                  glyph * widget.fit,
+                ),
+                timelineRunGlyphColor(
+                  Theme.of(context).colorScheme,
+                  hovered: _hovered,
+                  operating: _open,
+                ),
               ),
             ),
+            child: const SizedBox.expand(),
           ),
-          child: const SizedBox.expand(),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// [TimelineRunLetterButton]'s letter, in the ink the pointer gives it.

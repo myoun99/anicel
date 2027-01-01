@@ -15,7 +15,7 @@ import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/model_vocabulary.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart'
-    show extentAlong, partAlong;
+    show extentAcross, extentAlong, partAlong;
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
 import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
     show layerRailGuideWidth;
@@ -296,7 +296,7 @@ void main() {
             moreOrLessEquals(first + level * layerRailGuideWidth),
             reason: '$laneId, line $level',
           );
-          final reach = axis == Axis.horizontal ? line.height : line.width;
+          final reach = extentAcross(axis, line.size);
           expect(reach, greaterThanOrEqualTo(across - 1.01), reason: laneId);
         }
       }
