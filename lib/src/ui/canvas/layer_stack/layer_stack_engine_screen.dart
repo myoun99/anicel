@@ -152,7 +152,7 @@ final class EngineStackScreen {
   ///
   /// 🗣️F-215-Q1 (유저 2026-10-08): 「둘 다 카메라 해상도로」 — a conte's
   /// picture is its camera's pixels laid on the page, and no one camera over
-  /// the canvas shows those ([StackedScreen.asAPrint]).
+  /// the canvas shows those ([StackedPrint]).
   void layShown(
     List<ScreenStackPart> parts,
     (int, int) size, {
@@ -682,24 +682,34 @@ final class StackedScreen extends ScreenStackPart {
     this.screen, {
     required this.viewport,
     required this.landing,
-  }) : quality = null;
-
-  /// [screen]'s frame — a raster's pixels ([EngineStackScreen.layShown]) —
-  /// where [viewport] puts it, to a part of a pixel, read as [quality] says:
-  /// as a page lays the print of it (`paintSheetImageIn`).
-  const StackedScreen.asAPrint(
-    this.screen, {
-    required this.viewport,
-    required FilterQuality this.quality,
-  }) : landing = PictureLanding.smooth;
+  });
 
   final EngineStackScreen screen;
   final CanvasViewport viewport;
   final PictureLanding landing;
+}
 
-  /// How it is read where that is not the landing's to say
-  /// ([filterQualityLanded]).
-  final FilterQuality? quality;
+/// [screen]'s frame — a raster of [size] pixels
+/// ([EngineStackScreen.layShown]) — laid over [laid], logical pixels and to
+/// a part of one, and read as [quality] says: as a page lays the print of it
+/// (`paintSheetImageIn`).
+///
+/// 🚨AS WIDE AND AS TALL AS THAT SAYS, each by its own: a raster's height is
+/// whole pixels, and the frame's it is a print of a part of one. Scaled by
+/// the one for both, the brush switch moved a picture's foot (F-215, 유저
+/// 2026-10-01: 「on하든 off하든 바뀌는게 없어야」).
+final class StackedPrint extends ScreenStackPart {
+  const StackedPrint(
+    this.screen, {
+    required this.size,
+    required this.laid,
+    required this.quality,
+  });
+
+  final EngineStackScreen screen;
+  final CanvasSize size;
+  final Rect laid;
+  final FilterQuality quality;
 }
 
 /// [paint] over the whole target, moved by no view: the floor the canvas
@@ -916,8 +926,21 @@ final class _Stacked {
   void lay(List<ScreenStackPart> parts) {
     for (final part in parts) {
       switch (part) {
-        case final StackedScreen screen:
-          _layScreen(screen);
+        case StackedScreen(:final screen, :final viewport, :final landing):
+          _scale ??= displayScaleOf(viewport.zoom, devicePixelRatio);
+          _layScreen(
+            screen,
+            _throughOf(viewport, devicePixelRatio, landing, corner, size),
+          );
+        case final StackedPrint print:
+          _scale ??= displayScaleOf(
+            print.laid.width / print.size.width,
+            devicePixelRatio,
+          );
+          _layScreen(
+            print.screen,
+            _overWhereLaid(print, devicePixelRatio, corner, size),
+          );
         case StackedFloor(:final paint):
           _layQuad(_whole, paint);
         case StackedQuad(
@@ -955,20 +978,10 @@ final class _Stacked {
     }
   }
 
-  void _layScreen(StackedScreen part) {
-    final StackedScreen(:screen, :viewport, :landing, :quality) = part;
+  void _layScreen(EngineStackScreen screen, _Through through) {
     final shown =
         screen._screen ??
         (throw StateError('a screen is shown before a frame is laid on it'));
-    final through = _throughOf(
-      viewport,
-      devicePixelRatio,
-      landing,
-      corner,
-      size,
-      quality: quality,
-    );
-    _scale ??= displayScaleOf(viewport.zoom, devicePixelRatio);
     _screens.add((of: screen, lay: screen._lays.last, through: through));
     _steps.add(
       GpuShowScreen(
@@ -1406,9 +1419,8 @@ double _onTheGrid(double value) =>
     (value * _cameraSteps).roundToDouble() / _cameraSteps;
 
 /// The camera through [viewport] at [devicePixelRatio], landed as [landing]
-/// says ([landedViewport]) and read as [quality] says — in the mode its
-/// scale's law gives it where none does ([filterQualityLanded]) —, onto a
-/// target of [size] texels, the view's
+/// says ([landedViewport]) and read in the mode its scale's law gives it
+/// ([filterQualityLanded]), onto a target of [size] texels, the view's
 /// corner on its texel [corner] ([EngineStackScreen.showStack]).
 ///
 /// 🚨ON THE ENGINE'S GRID, ITS PAN WHOLE TEXELS OF IT: every entry is one
@@ -1432,9 +1444,8 @@ _Through _throughOf(
   double devicePixelRatio,
   PictureLanding landing,
   (int, int) corner,
-  (int, int) size, {
-  FilterQuality? quality,
-}) {
+  (int, int) size,
+) {
   // Landed smooth, the pan keeps its part of a texel: what is left of it
   // once its whole texels are taken off is the camera's own move below.
   final snapped = landedViewport(viewport, devicePixelRatio, landing);
@@ -1445,15 +1456,62 @@ _Through _throughOf(
   final phase = samplingPhaseFor(scale);
   final pannedX = (snapped.panX * devicePixelRatio - phase).round();
   final pannedY = (snapped.panY * devicePixelRatio - phase).round();
+  return _onItsGrid(
+    (camera[0] * per, camera[4] * per, camera[1] * per, camera[5] * per),
+    move: (camera[12], camera[13]),
+    panned: (pannedX, pannedY),
+    mode: gpuSamplingOf(filterQualityLanded(scale, landing)),
+    corner: corner,
+    size: size,
+  );
+}
+
+/// The camera [print] is laid through ([_throughOf]): none of its landing's
+/// snap, and each side its own scale.
+_Through _overWhereLaid(
+  StackedPrint print,
+  double devicePixelRatio,
+  (int, int) corner,
+  (int, int) size,
+) {
+  final StackedPrint(size: raster, :laid, :quality) = print;
+  final a = raster.width / (laid.width * devicePixelRatio);
+  final d = raster.height / (laid.height * devicePixelRatio);
+  final (left, top) = (
+    laid.left * devicePixelRatio,
+    laid.top * devicePixelRatio,
+  );
+  return _onItsGrid(
+    (a, 0, 0, d),
+    move: (-left * a, -top * d),
+    panned: (left.round(), top.round()),
+    mode: gpuSamplingOf(quality),
+    corner: corner,
+    size: size,
+  );
+}
+
+/// A camera's [turn] — the canvas pixels a texel is, across and down — and
+/// [move], with the whole texels it is [panned] by told apart
+/// ([_throughOf]).
+_Through _onItsGrid(
+  (double, double, double, double) turn, {
+  required (double, double) move,
+  required (int, int) panned,
+  required GpuSampling mode,
+  required (int, int) corner,
+  required (int, int) size,
+}) {
+  final (a, b, c, d) = turn;
+  final (moveX, moveY) = move;
+  final (pannedX, pannedY) = panned;
   // The view's pixel a texel is: the texel less the corner.
   final (cornerX, cornerY) = corner;
   final (atX, atY) = (cornerX + pannedX, cornerY + pannedY);
-  final (a, b) = (camera[0] * per, camera[4] * per);
-  final (c, d) = (camera[1] * per, camera[5] * per);
   // The camera's own move: what is left of it with the pan's whole
   // texels taken off.
-  final ownX = _onTheGrid(camera[12] + a * pannedX + b * pannedY);
-  final ownY = _onTheGrid(camera[13] + c * pannedX + d * pannedY);
+  final ownX = _onTheGrid(moveX + a * pannedX + b * pannedY);
+  final ownY = _onTheGrid(moveY + c * pannedX + d * pannedY);
   final [gridA, gridB, gridC, gridD] = [a, b, c, d].map(_onTheGrid).toList();
   return (
     inverse: [
@@ -1464,7 +1522,7 @@ _Through _throughOf(
       gridD,
       ownY - gridC * atX - gridD * atY,
     ],
-    mode: gpuSamplingOf(quality ?? filterQualityLanded(scale, landing)),
+    mode: mode,
     size: size,
     at: (atX, atY),
   );
