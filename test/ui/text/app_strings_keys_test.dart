@@ -44,7 +44,6 @@ void main() {
     'noCutSelected': (s) => s.noCutSelected,
     'noticeNoFrameHere': (s) => s.noticeNoFrameHere,
     'noticeNothingToCut': (s) => s.noticeNothingToCut,
-    'noticeNoConteLayer': (s) => s.noticeNoConteLayer,
     'noticeNoSeLayer': (s) => s.noticeNoSeLayer,
     'noticeLayerNotDrawable': (s) => s.noticeLayerNotDrawable,
     'noticeLayerHidden': (s) => s.noticeLayerHidden,

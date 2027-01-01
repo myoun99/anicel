@@ -272,11 +272,6 @@ enum AppStrings {
   String get noticeNoFrameHere => _s('noticeNoFrameHere');
   String get noticeNothingToCut => _s('noticeNothingToCut');
 
-  /// The conte's pen on a cut with no conte row to draw into, while
-  /// 「프레임 자동 생성」 is off (유저 2026-09-30, H51: 「콘티레이어없으면
-  /// 프레임이 없다고뜨는데 … 콘티레이어가 없다고」).
-  String get noticeNoConteLayer => _s('noticeNoConteLayer');
-
   /// A press on the conte paper's DIALOGUE where no row would keep a line.
   String get noticeNoSeLayer => _s('noticeNoSeLayer');
 
@@ -3278,7 +3273,6 @@ enum AppStrings {
     'noCutSelected': 'No cut selected',
     'noticeNoFrameHere': 'No frame here',
     'noticeNothingToCut': 'There is nothing to cut',
-    'noticeNoConteLayer': 'This cut has no storyboard layer',
     'noticeNoSeLayer':
         'This track has no SE layer that prints on the sheet',
     'noticeLayerNotDrawable': 'This layer cannot be drawn on',
@@ -5445,7 +5439,6 @@ enum AppStrings {
     'noCutSelected': 'カット未選択',
     'noticeNoFrameHere': 'フレームがありません',
     'noticeNothingToCut': '切り取る対象がありません',
-    'noticeNoConteLayer': 'このカットには絵コンテレイヤーがありません',
     'noticeNoSeLayer':
         'このトラックにはシートに出るSEレイヤーがありません',
     'noticeLayerNotDrawable': 'このレイヤーには描けません',
@@ -8869,7 +8862,6 @@ enum AppStrings {
     'noCutSelected': '선택된 컷 없음',
     'noticeNoFrameHere': '프레임이 존재하지 않습니다',
     'noticeNothingToCut': '잘라낼 대상이 존재하지 않습니다',
-    'noticeNoConteLayer': '콘티 레이어가 존재하지 않습니다',
     'noticeNoSeLayer':
         '시트에 나오는 SE 레이어가 존재하지 않습니다',
     'noticeLayerNotDrawable': '드로잉이 허용되지 않은 레이어입니다',
@@ -12308,7 +12300,6 @@ enum AppStrings {
     'noCutSelected': 'Aucun plan sélectionné',
     'noticeNoFrameHere': 'Aucune image ici',
     'noticeNothingToCut': 'Rien à couper',
-    'noticeNoConteLayer': 'Ce plan n\'a pas de calque storyboard',
     'noticeNoSeLayer':
         'Cette piste n\'a pas de calque SE sur la feuille',
     'noticeLayerNotDrawable': 'Ce calque n\'accepte pas le dessin',
@@ -16024,7 +16015,6 @@ enum AppStrings {
     'noCutSelected': '未选择镜头',
     'noticeNoFrameHere': '此处没有帧',
     'noticeNothingToCut': '没有可剪切的内容',
-    'noticeNoConteLayer': '该镜头没有分镜图层',
     'noticeNoSeLayer':
         '该轨道没有显示在摄影表上的SE图层',
     'noticeLayerNotDrawable': '该图层不可绘制',
@@ -19342,7 +19332,6 @@ enum AppStrings {
     'noCutSelected': '未選擇鏡頭',
     'noticeNoFrameHere': '此處沒有影格',
     'noticeNothingToCut': '沒有可剪下的內容',
-    'noticeNoConteLayer': '該鏡頭沒有分鏡圖層',
     'noticeNoSeLayer':
         '該軌道沒有顯示在攝影表上的SE圖層',
     'noticeLayerNotDrawable': '該圖層不可繪製',

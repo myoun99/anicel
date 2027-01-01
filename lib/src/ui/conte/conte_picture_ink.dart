@@ -49,8 +49,7 @@ typedef ContePictureProject = ({
   // (`AutoFrameForStroke.conteCelFor`); null for a cut with a block.
   ({Cut cut, Layer layer, FrameId frameId})? Function(Cut cut) conteCelOf,
   // Why a picture of a cell with no block takes no ink, said of its cut —
-  // null while the canvas's 「프레임 자동 생성」 is on and the stroke makes
-  // its cel.
+  // null where the stroke makes its cel.
   String? Function(CutId cutId) refusalOf,
 });
 
@@ -82,8 +81,8 @@ typedef ContePicture = ({
 /// block is gone — has nothing to draw into yet. Its picture draws as the
 /// canvas's 「프레임 자동 생성」 would have it (유저 답 conte-drawing-target-
 /// Q2 「토글을 따른다 (캔버스와 한 법)」): into the cel its first stroke
-/// makes, through the cut as it will stand — or, with the toggle off, into
-/// nothing, refusing the pen as the canvas does
+/// makes, through the cut as it will stand — or, where there is a row and
+/// the toggle is off, into nothing, refusing the pen as the canvas does
 /// ([ContePictureProject.refusalOf]).
 ///
 /// [overlayOf] gives picture `id`'s live stroke, the one its pen draws and

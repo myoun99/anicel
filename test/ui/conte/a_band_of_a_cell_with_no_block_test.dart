@@ -218,11 +218,16 @@ void main() {
   bool bandHasInk(CutId cut, String inkId) =>
       ink.hasInkFor(null, conteInkRowKey(cut, inkId));
 
-  for (final (of, what) in [(empty, 'no conte row'), (hollow, 'no block')]) {
-    testWidgets('with 「프레임 자동 생성」 on, a stroke on the band of a cut with '
-        '$what makes the block and lands in ITS handwriting — ONE undo takes '
-        'both', (tester) async {
-      final cell = await pumpPanel(tester, autoCreates: true, of: of);
+  for (final (of, what, autoCreates) in [
+    (empty, 'no conte row', true),
+    // F-776: the row is made whatever it says.
+    (empty, 'no conte row', false),
+    (hollow, 'no block', true),
+  ]) {
+    testWidgets('with 「프레임 자동 생성」 ${autoCreates ? 'on' : 'off'}, a '
+        'stroke on the band of a cut with $what makes the block and lands in '
+        'ITS handwriting — ONE undo takes both', (tester) async {
+      final cell = await pumpPanel(tester, autoCreates: autoCreates, of: of);
       expect(inkIdOf(of), isNull, reason: 'fixture');
       final at = besideThePicture(cell);
 
@@ -284,19 +289,18 @@ void main() {
     });
   }
 
-  testWidgets('with it off, the band takes nothing, and the press says '
-      'why: its cut has no conte layer (H51)', (
-    tester,
-  ) async {
-    final cell = await pumpPanel(tester, autoCreates: false);
+  testWidgets('with it off, the band of a row with no block there takes '
+      'nothing, and the press says why', (tester) async {
+    final cell = await pumpPanel(tester, autoCreates: false, of: hollow);
+    final before = cutOf(hollow);
     final notices = cursorNotices.revision;
     final at = besideThePicture(cell);
 
     await strokeFrom(tester, at, at + const Offset(0, 8));
 
-    expect(storyboardLayerForCut(cutOf(empty)), isNull);
+    expect(cutOf(hollow), before);
     expect(
-      bandHasInk(empty, session.storyboardCursor.conteInkIdFor(empty, 0)),
+      bandHasInk(hollow, session.storyboardCursor.conteInkIdFor(hollow, 0)),
       isFalse,
       reason: 'the band it would have written is blank',
     );
@@ -305,7 +309,7 @@ void main() {
       cursorNotices.message,
       AppStrings.of(
         session.languageSettings.value.programLanguage,
-      ).noticeNoConteLayer,
+      ).noticeNoFrameHere,
     );
     // The notice goes of itself.
     await tester.pump(CursorNoticeController.defaultDuration);
@@ -352,7 +356,7 @@ void main() {
   ]) {
     testWidgets('…to a press that would draw alone: $hand '
         '${told ? 'is told' : 'is told nothing'}', (tester) async {
-      final cell = await pumpPanel(tester, autoCreates: false);
+      final cell = await pumpPanel(tester, autoCreates: false, of: hollow);
       AppInput.settings.value = AppInput.settings.value.copyWith(
         touchDragOneFinger: finger,
       );

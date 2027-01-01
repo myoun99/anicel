@@ -567,19 +567,10 @@ void main() {
   }
 
   group('the conte', () {
-    /// A cut drawn on its animation row alone: its band has no block to
-    /// write in.
+    /// A cut whose conte row lost every block: its band has none to write
+    /// in.
     Cut blockless(String id) => conteCut(id, [
-      Layer(
-        id: LayerId('anim-$id'),
-        name: 'A',
-        frames: [
-          Frame(id: FrameId('anim-$id-f'), duration: 1),
-        ],
-        timeline: {
-          0: TimelineExposure.drawing(FrameId('anim-$id-f'), length: 6),
-        },
-      ),
+      conteRow(id).copyWith(frames: const [], timeline: const {}),
     ]);
 
     /// With 「프레임 자동 생성」 off, so a band with no block takes no pen.
@@ -641,7 +632,7 @@ void main() {
         cursorNotices.message,
         AppStrings.of(
           session.languageSettings.value.programLanguage,
-        ).noticeNoConteLayer,
+        ).noticeNoFrameHere,
       );
       expect(session.historyManager.undoCount, steps);
       await tester.pump(CursorNoticeController.defaultDuration);

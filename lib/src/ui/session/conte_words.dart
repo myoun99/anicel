@@ -126,9 +126,9 @@ class ConteWords {
   ///
   /// A cell is a panel of the cut's storyboard row, so the text lands on the
   /// exposure that OPENS it — block-owned like the inbetween dots, which is
-  /// what lets it ride every move and copy with no re-indexing. Typing into
-  /// a cut with no storyboard row does nothing yet: there is no block to
-  /// hang it on until the row exists.
+  /// what lets it ride every move and copy with no re-indexing. In a cut with
+  /// no storyboard row it does nothing: there is no block to hang it on, and
+  /// the paper gives the cut one first (F-776).
   void write({
     required CutId cutId,
     required int cellIndex,

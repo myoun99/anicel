@@ -1046,6 +1046,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
               onLengthOf: _askLength,
               onDialogue: _pressDialogue,
               wordsRefusalOf: _wordsRefusalOf,
+              onWords: _writeWords,
               // Drawing while the pen's views are mounted, through windows.
               drawing: ink != null,
               inkWindows: conteInkWindows(
@@ -1313,24 +1314,50 @@ class _ConteTabHostState extends State<ConteTabHost> {
   );
 
   /// Why a cell of [cutId] with no block takes no ink, picture and band
-  /// alike — the canvas's notice for a press on a cell it may not fill
-  /// (`EditorCanvasArea._drawRefusalFor`), naming what the cut lacks: its
-  /// conte row itself, or a block on it (유저 2026-09-30, H51: 「콘티레이어
-  /// 없으면 프레임이 없다고뜨는데 이런 메시지 제대로 표시. 콘티레이어가
-  /// 없다고」). Null while its 「프레임 자동 생성」 is on and the stroke makes
-  /// what is missing.
+  /// alike: its conte row has no frame there, in the canvas's words for a
+  /// press on a cell it may not fill (`EditorCanvasArea._drawRefusalFor`).
+  /// Null while the canvas's 「프레임 자동 생성」 is on and the stroke makes
+  /// it — and for a cut with no conte row, which is given one whatever that
+  /// says ([_lacksItsRow]).
   String? _refusalFor(CutId cutId) =>
-      _session.autoFrame.autoCreates ? null : _whatTheCutLacks(cutId);
+      _session.autoFrame.autoCreates ? null : _wordsRefusalFor(cutId);
 
-  /// What a cell of [cutId] with no block lacks, in the canvas's words.
-  String _whatTheCutLacks(CutId cutId) {
-    final strings = AppStrings.of(
-      _session.languageSettings.value.programLanguage,
-    );
-    final cut = _session.cutById(cutId);
-    return cut != null && storyboardLayerForCut(cut) == null
-        ? strings.noticeNoConteLayer
-        : strings.noticeNoFrameHere;
+  /// Why a cell of [cutId] with no block takes no words: whatever 「프레임
+  /// 자동 생성」 says, they make no frame to be kept in — but for a cut with
+  /// no conte row, which is given one ([_writeWords]).
+  String? _wordsRefusalFor(CutId cutId) => _lacksItsRow(cutId)
+      ? null
+      : AppStrings.of(
+          _session.languageSettings.value.programLanguage,
+        ).noticeNoFrameHere;
+
+  /// Whether [cutId]'s cut has no conte row: what is drawn, dropped or typed
+  /// in its cell makes it one, covered by its first frame
+  /// (`AutoFrameForStroke.addConteCel`), in the one undo step.
+  ///
+  /// 🗣️F-776 (유저 2027-01-01): 「컷 만들고 화면이나 내용쪽 편집하려하면
+  /// 콘티레이어 존재하지 않는다하거든? 이런 동작 그냥 콘티레이어 생성하게해서
+  /// 자연스럽게 이어지게하고」. ↩️It was said that the cut has none (H51,
+  /// 유저 2026-09-30: 「콘티레이어가 없다고」), and nothing was taken.
+  bool _lacksItsRow(CutId cutId) => switch (_session.cutById(cutId)) {
+    final cut? => storyboardLayerForCut(cut) == null,
+    null => false,
+  };
+
+  /// Keeps [words] typed in [cell], on the conte row its cut is given where
+  /// it has none ([_lacksItsRow]).
+  void _writeWords(ContePlacedCell cell, String words) {
+    final cutId = CutId(cell.cutId);
+    _session.historyManager.runAsOneStep('Edit conte words', () {
+      if (_lacksItsRow(cutId)) {
+        _session.autoFrame.addConteCel(_session.cutById(cutId)!);
+      }
+      _session.conteWords.write(
+        cutId: cutId,
+        cellIndex: cell.cellIndex,
+        words: words,
+      );
+    });
   }
 
   /// A piece of a stroke landing makes what it was drawn into, in the
@@ -1366,10 +1393,9 @@ class _ConteTabHostState extends State<ConteTabHost> {
   String? _refusalOfCell(ContePlacedCell cell) =>
       _refusalFor(CutId(cell.cutId));
 
-  /// Why [cell], with no block, takes no words: whatever 「프레임 자동
-  /// 생성」 says, a tap on its words makes nothing to keep them.
-  String _wordsRefusalOf(ContePlacedCell cell) =>
-      _whatTheCutLacks(CutId(cell.cutId));
+  /// Why [cell], with no block, takes no words ([_wordsRefusalFor]).
+  String? _wordsRefusalOf(ContePlacedCell cell) =>
+      _wordsRefusalFor(CutId(cell.cutId));
 
   /// [pictures]' windows — each of [pages]' own — moved to where their
   /// page lies.

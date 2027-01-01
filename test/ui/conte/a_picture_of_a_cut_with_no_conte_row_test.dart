@@ -204,58 +204,61 @@ void main() {
             0;
   }
 
-  testWidgets('with 「프레임 자동 생성」 on, the stroke makes the conte row at '
-      'the bottom of ACTION and lands in its cel — ONE undo takes both, and '
-      'the canvas stays where it stood', (tester) async {
-    final picture = await pumpPanel(tester, autoCreates: true);
-    final standing = (
-      cut: session.activeCutOrNull?.id,
-      layer: session.activeLayerId,
-    );
-    expect(storyboardLayerForCut(cutOf(empty)), isNull, reason: 'fixture');
+  // F-776: the row is made whatever it says.
+  for (final autoCreates in [true, false]) {
+    testWidgets('with 「프레임 자동 생성」 ${autoCreates ? 'on' : 'off'}, the '
+        'stroke makes the conte row at the bottom of ACTION and lands in its '
+        'cel — ONE undo takes both, and the canvas stays where it stood', (tester) async {
+      final picture = await pumpPanel(tester, autoCreates: autoCreates);
+      final standing = (
+        cut: session.activeCutOrNull?.id,
+        layer: session.activeLayerId,
+      );
+      expect(storyboardLayerForCut(cutOf(empty)), isNull, reason: 'fixture');
 
-    final gesture = await tester.startGesture(picture.center, pointer: 7);
-    await tester.pump();
-    await gesture.moveTo(picture.center + const Offset(8, 0));
-    await tester.pump();
-    await gesture.up();
-    await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(picture.center, pointer: 7);
+      await tester.pump();
+      await gesture.moveTo(picture.center + const Offset(8, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
 
-    final row = storyboardLayerForCut(cutOf(empty));
-    expect(row, isNotNull);
-    expect(
-      cutOf(empty).layers.first.id,
-      row!.id,
-      reason: 'at the bottom of ACTION, under the cut\'s drawing (F-369)',
-    );
-    expect(row.frames, hasLength(1), reason: 'born covering the cut');
-    // ↩️'Conte' until I-73 (2026-10-08): the track's conte has ONE head, and
-    // cut 38 holds it — a conte born on a track with none is still named
-    // Conte (a_conte_row_is_born_named_conte_test).
-    expect(row.name, 'SB', reason: 'born wearing the track\'s conte head');
-    // The picture's middle is the camera's centre, the canvas's middle.
-    expect(celInkAt(row, const Offset(320, 180)), isTrue);
-    expect(
-      (cut: session.activeCutOrNull?.id, layer: session.activeLayerId),
-      standing,
-      reason: 'a drawing on the conte moves no focus',
-    );
-    expect(
-      session.autoFrame.frameIdForNextCel(row.id),
-      isNot(row.frames.single.id),
-      reason: 'the cel it was named for is made; the next is a new one',
-    );
+      final row = storyboardLayerForCut(cutOf(empty));
+      expect(row, isNotNull);
+      expect(
+        cutOf(empty).layers.first.id,
+        row!.id,
+        reason: 'at the bottom of ACTION, under the cut\'s drawing (F-369)',
+      );
+      expect(row.frames, hasLength(1), reason: 'born covering the cut');
+      // ↩️'Conte' until I-73 (2026-10-08): the track's conte has ONE head, and
+      // cut 38 holds it — a conte born on a track with none is still named
+      // Conte (a_conte_row_is_born_named_conte_test).
+      expect(row.name, 'SB', reason: 'born wearing the track\'s conte head');
+      // The picture's middle is the camera's centre, the canvas's middle.
+      expect(celInkAt(row, const Offset(320, 180)), isTrue);
+      expect(
+        (cut: session.activeCutOrNull?.id, layer: session.activeLayerId),
+        standing,
+        reason: 'a drawing on the conte moves no focus',
+      );
+      expect(
+        session.autoFrame.frameIdForNextCel(row.id),
+        isNot(row.frames.single.id),
+        reason: 'the cel it was named for is made; the next is a new one',
+      );
 
-    session.historyManager.undo();
-    await tester.pumpAndSettle();
-    expect(storyboardLayerForCut(cutOf(empty)), isNull);
-    expect(celInkAt(row, const Offset(320, 180)), isFalse);
+      session.historyManager.undo();
+      await tester.pumpAndSettle();
+      expect(storyboardLayerForCut(cutOf(empty)), isNull);
+      expect(celInkAt(row, const Offset(320, 180)), isFalse);
 
-    session.historyManager.redo();
-    await tester.pumpAndSettle();
-    expect(storyboardLayerForCut(cutOf(empty))?.id, row.id);
-    expect(celInkAt(row, const Offset(320, 180)), isTrue);
-  });
+      session.historyManager.redo();
+      await tester.pumpAndSettle();
+      expect(storyboardLayerForCut(cutOf(empty))?.id, row.id);
+      expect(celInkAt(row, const Offset(320, 180)), isTrue);
+    });
+  }
 
   testWidgets('a row made and deleted, drawn into again, is a new row — not '
       'the old one\'s cel come back', (tester) async {
@@ -329,10 +332,10 @@ void main() {
     });
   }
 
-  testWidgets('with it off, nothing is made and nothing drawn there — the '
-      'press says why: the cut has no conte layer (H51: 「콘티레이어가 '
-      '없다고」)', (tester) async {
-    final picture = await pumpPanel(tester, autoCreates: false);
+  testWidgets('with it off, a row with no block there has nothing made and '
+      'nothing drawn — the press says there is no frame', (tester) async {
+    final picture = await pumpPanel(tester, autoCreates: false, of: hollow);
+    final before = cutOf(hollow);
     final notices = cursorNotices.revision;
 
     final gesture = await tester.startGesture(picture.center, pointer: 7);
@@ -342,17 +345,22 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect(storyboardLayerForCut(cutOf(empty)), isNull);
+    expect(cutOf(hollow), before);
     expect(
       ink.hasInkFor(
         null,
-        conteInkRowKey(empty, session.storyboardCursor.conteInkIdFor(empty, 0)),
+        conteInkRowKey(
+          hollow,
+          session.storyboardCursor.conteInkIdFor(hollow, 0),
+        ),
       ),
       isFalse,
       reason: 'the band under the picture keeps none of it either',
     );
     expect(
-      find.byKey(const ValueKey<String>('conte-picture-live-picture-39-0')),
+      find.byKey(
+        ValueKey<String>('conte-picture-live-picture-${hollow.value}-0'),
+      ),
       findsNothing,
       reason: 'a picture that refuses the pen shows what it prints',
     );
@@ -361,32 +369,9 @@ void main() {
       cursorNotices.message,
       AppStrings.of(
         session.languageSettings.value.programLanguage,
-      ).noticeNoConteLayer,
-    );
-    // The notice goes of itself.
-    await tester.pump(CursorNoticeController.defaultDuration);
-  });
-
-  testWidgets('with it off, a cut that HAS a conte row but no block there '
-      'says there is no frame — the row is not what is missing (H51)', (
-    tester,
-  ) async {
-    final picture = await pumpPanel(tester, autoCreates: false, of: hollow);
-    expect(storyboardLayerForCut(cutOf(hollow)), isNotNull, reason: 'fixture');
-
-    final gesture = await tester.startGesture(picture.center, pointer: 7);
-    await tester.pump();
-    await gesture.moveTo(picture.center + const Offset(8, 0));
-    await tester.pump();
-    await gesture.up();
-    await tester.pumpAndSettle();
-
-    expect(
-      cursorNotices.message,
-      AppStrings.of(
-        session.languageSettings.value.programLanguage,
       ).noticeNoFrameHere,
     );
+    // The notice goes of itself.
     await tester.pump(CursorNoticeController.defaultDuration);
   });
 
@@ -429,7 +414,7 @@ void main() {
   ) async {
     // 유저 답 conte-drawing-target-Q3 「그림 칸과 같이 (토글을 따른다)」.
     // ↩️The corner was the paper's, and said nothing.
-    final picture = await pumpPanel(tester, autoCreates: false);
+    final picture = await pumpPanel(tester, autoCreates: false, of: hollow);
     final border = ConteSheetMetrics(
       cameraAspect: session.camera.cameraFrameAspect,
     ).silhouetteBorder;

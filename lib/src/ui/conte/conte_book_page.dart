@@ -70,6 +70,7 @@ class ConteBookPage extends StatelessWidget {
     required this.onLengthOf,
     required this.onDialogue,
     required this.wordsRefusalOf,
+    required this.onWords,
     required this.drawing,
     this.inkWindows = const [],
     this.inkStrokes,
@@ -112,8 +113,11 @@ class ConteBookPage extends StatelessWidget {
   /// writes, or on a cell that writes none.
   final void Function(ContePlacedCell cell, ConteDialogueLine? line) onDialogue;
 
-  /// Why a cell with no block takes no words.
-  final String Function(ContePlacedCell cell) wordsRefusalOf;
+  /// Why a cell with no block takes no words — null where it takes them.
+  final String? Function(ContePlacedCell cell) wordsRefusalOf;
+
+  /// Words typed in a cell.
+  final void Function(ContePlacedCell cell, String words) onWords;
 
   /// Whether the sheet takes ink now — its windows show the surfaces the
   /// pen draws on ([SheetInkController.shownSurfaceFor]).
@@ -326,11 +330,7 @@ class ConteBookPage extends StatelessWidget {
         color: const Color(conteInkArgb),
         family: source.fontFamily,
       ),
-      onCommitted: (text) => session.conteWords.write(
-        cutId: CutId(cell.cutId),
-        cellIndex: cell.cellIndex,
-        words: text,
-      ),
+      onCommitted: (words) => onWords(cell, words),
       refusal: cell.source.frameId == null ? wordsRefusalOf(cell) : null,
       look: cell.source.frameId == null
           ? SheetHoverLook.blank

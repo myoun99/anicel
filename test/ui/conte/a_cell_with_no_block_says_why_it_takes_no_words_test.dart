@@ -18,6 +18,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/conte/conte_book_page.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/storyboard_layer_policy.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/cursor_notice.dart';
 
@@ -25,6 +26,10 @@ import 'package:anicel/src/ui/widgets/cursor_notice.dart';
 /// 반응없는데 제대로 콘티레이어 있어야한다는 메시지? 이미 다른데서 같은방식으로
 /// 쓰는문장있을텐데 그거 뜨도록」 — a cell with no block has nowhere to keep
 /// its words, and the tap says so in the words the pen is refused with.
+///
+/// 🗣️F-776 (유저 2027-01-01): 「그냥 콘티레이어 생성하게해서 자연스럽게
+/// 이어지게하고」 — but for a cut with no conte row at all, which is given one
+/// by the words typed.
 void main() {
   const canvas = CanvasSize(width: 640, height: 360);
   const drawn = CutId('38');
@@ -150,32 +155,71 @@ void main() {
     return session;
   }
 
-  String wordsOf(EditorSessionManager session) => AppStrings.of(
-    session.languageSettings.value.programLanguage,
-  ).noticeNoConteLayer;
+  /// A press away from the open field.
+  Future<void> leaveTheField(WidgetTester tester) => tester.tapAt(
+    tester.getTopLeft(
+          find.byKey(const ValueKey('conte-action-edit-barrier')),
+        ) +
+        const Offset(4, 4),
+  );
 
   for (final autoCreates in [true, false]) {
-    testWidgets('🎯a tap on the words of a cut with no conte row says so, and '
-        'opens no field — 「프레임 자동 생성」 ${autoCreates ? 'on' : 'off'}', (
-      tester,
-    ) async {
+    testWidgets('🎯words typed in a cut with no conte row give it one, its '
+        'first frame over the cut — ONE undo takes both; 「프레임 자동 생성」 '
+        '${autoCreates ? 'on' : 'off'}', (tester) async {
       final session = await tapWordsOf(
         tester,
         noRow,
         autoCreates: autoCreates,
       );
+      final before = session.cutById(noRow)!;
+      final steps = session.historyManager.undoCount;
+      expect(cursorNotices.message, isNull);
 
-      expect(cursorNotices.message, wordsOf(session));
-      expect(find.byKey(const ValueKey('conte-action-field')), findsNothing);
+      await tester.enterText(
+        find.byKey(const ValueKey('conte-action-field')),
+        'runs',
+      );
       expect(
         session.cutById(noRow)!.layers,
-        hasLength(1),
-        reason: 'a tap makes nothing',
+        before.layers,
+        reason: 'typed, and not kept yet',
       );
-      // The notice goes of itself.
-      await tester.pump(CursorNoticeController.defaultDuration);
+      await leaveTheField(tester);
+      await tester.pumpAndSettle();
+
+      final row = storyboardLayerForCut(session.cutById(noRow)!)!;
+      expect(row.frames, hasLength(1));
+      expect(row.timeline[0]?.length, before.duration);
+      expect(row.timeline[0]?.memo?.actionMemo, 'runs');
+      expect(session.historyManager.undoCount, steps + 1);
+
+      session.historyManager.undo();
+      await tester.pumpAndSettle();
+      expect(session.cutById(noRow)!.layers, before.layers);
+      session.historyManager.redo();
+      await tester.pumpAndSettle();
+      expect(
+        storyboardLayerForCut(session.cutById(noRow)!)
+            ?.timeline[0]?.memo?.actionMemo,
+        'runs',
+      );
     });
   }
+
+  testWidgets('a field opened there and left with nothing typed leaves no '
+      'row', (tester) async {
+    final session = await tapWordsOf(tester, noRow, autoCreates: true);
+    final before = session.cutById(noRow)!;
+    final steps = session.historyManager.undoCount;
+
+    await leaveTheField(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('conte-action-field')), findsNothing);
+    expect(session.cutById(noRow)!.layers, before.layers);
+    expect(session.historyManager.undoCount, steps);
+  });
 
   testWidgets('a conte row with no block there says what it lacks: a frame', (
     tester,
