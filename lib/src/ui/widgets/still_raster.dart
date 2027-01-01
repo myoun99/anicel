@@ -83,7 +83,9 @@ typedef RegionTaken = ({int takes, int bytes});
 /// floating bottom region), which is where the measurement found the
 /// frames going, the two tool strips and the top strip, the chrome no dock
 /// holds, and each capsule on the canvas, in the one dock that opts out
-/// ([CanvasCapsule]). Only on Impeller ([cachePays]); on Skia the engine's own
+/// ([CanvasCapsule]) — and the looks laid on each sheet inside those
+/// (`LiveSheet`), which stand apart ([RenderStillRaster.apart]). Only on
+/// Impeller ([cachePays]); on Skia the engine's own
 /// raster cache and [StaticRaster]'s bakes stay what they were measured
 /// as, and this is a boundary with a clip.
 ///
@@ -254,6 +256,10 @@ enum StillStandDown {
   /// know.
   unvouched,
 
+  /// Pictures that stand apart, too few for an image of them to pay
+  /// ([RenderStillRaster.apart]).
+  few,
+
   /// The engine refused the capture.
   captureFailed,
 }
@@ -262,13 +268,36 @@ class RenderStillRaster extends RenderProxyBox
     with DrawnAgainWhenTheScreenStands, PaintsOnATick {
   RenderStillRaster({
     required this.debugLabel,
-    required bool enabled,
+    bool enabled = true,
     required double devicePixelRatio,
+    this.apart = false,
   }) : _enabled = enabled,
        _devicePixelRatio = devicePixelRatio;
 
   /// Names this region in diagnostics; carries no behaviour.
   String debugLabel;
+
+  /// Whether what the region holds STANDS APART — small pictures here and
+  /// there in a box they leave mostly empty, as the looks laid on a sheet
+  /// (`LiveSheet`): each picture is a part of the image of its own, as large
+  /// as it reaches, and all of them are put back in one draw. Fixed for the
+  /// region's life.
+  ///
+  /// 🔬Two looks at a dock's two ends would be an image of the dock, held and
+  /// laid over it whole in every frame. In parts of their own they are as
+  /// large as the two.
+  ///
+  /// ⚠️Such a region is drawn from an image only from [paysFrom] pictures
+  /// on, and it clips nothing to its box: there is none of it in the image.
+  final bool apart;
+
+  /// The pictures standing [apart] an image of them pays from. Fewer are
+  /// drawn as they are: 🔬a look costs the raster thread about 7 µs a frame
+  /// (the Surface, a profile build, 2027-01-02: seventeen of them 0.12 ms),
+  /// the one draw that puts an image's parts back about as much, and taking
+  /// the image 1.6–2.0 ms (`StillRaster._lastCaptureFrame`) — four pay for
+  /// it in the frames of a second.
+  static const int paysFrom = 4;
 
   /// See [StillRaster.enabled]. Turning it off drops the image at once
   /// rather than at the next change.
@@ -392,11 +421,15 @@ class RenderStillRaster extends RenderProxyBox
 
   final LayerHandle<ClipRectLayer> _clipLayer = LayerHandle<ClipRectLayer>();
 
+  @override
+  void paint(PaintingContext context, Offset offset) => apart
+      ? super.paint(context, offset)
+      : _paintInItsBox(context, offset);
+
   /// Paints the region, clipped to its own box — the box its image covers,
   /// so the two ways of showing it cannot disagree about what is inside
   /// ([RenderStaticRaster]'s paint-through, for the same reason).
-  @override
-  void paint(PaintingContext context, Offset offset) {
+  void _paintInItsBox(PaintingContext context, Offset offset) {
     _clipLayer.layer = context.pushClipRect(
       needsCompositing,
       offset,
@@ -996,7 +1029,11 @@ class _StillLayer extends TickSceneLayer {
       _owner._standDown = StillStandDown.unlocatable;
       return false;
     }
-    final layout = _Strata.layoutOf(this, _moving, fit);
+    final layout = _Strata.layoutOf(this, _moving, fit, apart: _owner.apart);
+    if (layout.apart && layout.strata.length < RenderStillRaster.paysFrom) {
+      _owner._standDown = StillStandDown.few;
+      return false;
+    }
     _owner._tickRefusals = layout.refusals;
     final signature = layout.refusals.isEmpty
         ? _signatureOf(layout.live.contains)
@@ -1197,12 +1234,14 @@ class _StillLayer extends TickSceneLayer {
 /// What a region paints, cut into strata at the ticks drawn live: each
 /// stratum's pictures with the layers above them, the ticks between the
 /// strata — as a list and as a set — and the live ticks that could not be
-/// cut out, each with why.
+/// cut out, each with why; and whether each stratum is one picture that
+/// stands apart ([RenderStillRaster.apart]).
 typedef _Layout = ({
   List<List<_Leaf>> strata,
   List<_Tick> ticks,
   Set<TickSceneLayer> live,
   List<String> refusals,
+  bool apart,
 });
 
 /// Where each stratum's part sits in the one image, in the pieces it was
@@ -1568,7 +1607,9 @@ class _Strata {
   final ui.Image image;
 
   /// A picture per stratum that puts its part of [image] back, null where
-  /// the stratum paints nothing — one more than [ticks].
+  /// the stratum paints nothing — one more than [ticks]. Where each is one
+  /// picture that stands apart, one for them all
+  /// ([RenderStillRaster.apart]).
   final List<ui.Picture?> _pictures;
 
   /// The ticks drawn live between the strata, in the order the region
@@ -1588,12 +1629,16 @@ class _Strata {
   /// live tick stands under a layer whose effect is the GROUP's (a fade, a
   /// filter, a mask): cut there, the group would be drawn as parts. What
   /// each reaches is told on the device pixels of [fit] ([_reach]).
+  ///
+  /// Where they stand [apart], each picture is a stratum
+  /// ([RenderStillRaster.apart]), and nothing among them ticks.
   static _Layout layoutOf(
     ContainerLayer region,
     bool Function(TickSceneLayer tick) live,
-    RasterGridFit fit,
-  ) {
-    final strata = <List<_Leaf>>[[]];
+    RasterGridFit fit, {
+    required bool apart,
+  }) {
+    final strata = <List<_Leaf>>[if (!apart) []];
     final ticks = <_Tick>[];
     final drawnLive = <TickSceneLayer>{};
     final refusals = <String>[];
@@ -1610,6 +1655,7 @@ class _Strata {
     void visit(Layer layer, Matrix4 toRegion, Rect clip) {
       switch (layer) {
         case TickSceneLayer() when live(layer):
+          assert(!apart, 'a tick among pictures that stand apart');
           final under = path.where((above) => !_splits(above));
           if (under.isNotEmpty) {
             refusals.add(
@@ -1633,7 +1679,11 @@ class _Strata {
             reach: _reach(toRegion, layer.canvasBounds, clip, fit),
             within: null,
           );
-          _lay(leaf, strata, ticks, strata.length - 1);
+          if (apart) {
+            strata.add([leaf]);
+          } else {
+            _lay(leaf, strata, ticks, strata.length - 1);
+          }
         case ContainerLayer():
           final inner = _inside(layer, toRegion);
           final within = _clipped(layer, toRegion, clip);
@@ -1658,6 +1708,7 @@ class _Strata {
       ticks: ticks,
       live: drawnLive,
       refusals: refusals,
+      apart: apart,
     );
   }
 
@@ -1872,48 +1923,57 @@ class _Strata {
     RasterGridFit fit, {
     Color? tint,
   }) {
-    final parts = _partsOf(layout.strata, size, fit);
+    final parts = _partsOf(layout.strata, layout.apart ? null : size, fit);
     final packing = _StrataPacking.packed(parts);
     final image = _imageOf(layout.strata, parts, packing, fit);
-    final pictures = <ui.Picture?>[];
-    for (var i = 0; i < parts.length; i += 1) {
-      final device = parts[i];
-      if (device == null) {
-        pictures.add(null);
-        continue;
+    ui.Picture? putBack(Iterable<_Piece> pieces, Iterable<Rect> reached) {
+      if (reached.isEmpty) {
+        return null;
       }
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
-      for (final (:from, :at) in packing.pieces[i]) {
-        fit.blitPart(canvas, image, at & from.size, fit.logicalOf(from));
-      }
+      fit.blitParts(canvas, image, [
+        for (final (:from, :at) in pieces)
+          (from: at & from.size, onto: fit.logicalOf(from)),
+      ]);
       if (tint != null) {
         // 🗣️유저 11-22 (a-docks-repaint-tint-covers-its-rows-own-Q1):
         // 「지금대로 — 독이 다시 뜨면 독 안 전부가 그 색」 — the rows a dock
         // holds are tinted with it, not spared: they were rastered again
         // with it. Which row took its own picture is the probe's to say
         // (StillRaster.census), not the tint's.
-        canvas.drawRect(fit.logicalOf(device), Paint()..color = tint);
+        for (final device in reached) {
+          canvas.drawRect(fit.logicalOf(device), Paint()..color = tint);
+        }
       }
-      pictures.add(recorder.endRecording());
+      return recorder.endRecording();
     }
+
     return _Strata._(
       image: image,
-      pictures: pictures,
+      pictures: layout.apart
+          ? [putBack(packing.pieces.expand((its) => its), parts.nonNulls)]
+          : [
+              for (final (i, part) in parts.indexed)
+                putBack(packing.pieces[i], [?part]),
+            ],
       ticks: layout.ticks,
       live: layout.live,
       fit: fit,
     );
   }
 
-  /// The device pixels each stratum's pictures reach in a region of [size]
-  /// — its part of the image — or null for one that reaches none.
+  /// The device pixels each stratum's pictures reach in a region of [size],
+  /// or wherever they stand where that is null — its part of the image — or
+  /// null for one that reaches none.
   static List<Rect?> _partsOf(
     List<List<_Leaf>> strata,
-    Size size,
+    Size? size,
     RasterGridFit fit,
   ) {
-    final whole = fit.devicePixelsOf(Offset.zero & size);
+    final whole = size == null
+        ? Rect.largest
+        : fit.devicePixelsOf(Offset.zero & size);
     final parts = <Rect?>[];
     for (final leaves in strata) {
       Rect? reach;

@@ -56,6 +56,27 @@ class RasterGridFit {
     );
   }
 
+  /// [blitPart] for every one of [parts], in one draw: each lies over those
+  /// before it.
+  void blitParts(
+    Canvas canvas,
+    ui.Image image,
+    Iterable<({Rect from, Rect onto})> parts,
+  ) {
+    canvas.drawAtlas(
+      image,
+      [
+        for (final (from: _, :onto) in parts)
+          ui.RSTransform(1 / scale, 0, onto.left, onto.top),
+      ],
+      [for (final (:from, onto: _) in parts) from],
+      null,
+      null,
+      null,
+      Paint()..filterQuality = FilterQuality.none,
+    );
+  }
+
   /// The pixels of the surface's image grid — the grid of an image taken
   /// over `Offset(-shift) & (size + shift)` at [scale], its origin on the
   /// device pixel the box begins in — that [logical], in the surface's own

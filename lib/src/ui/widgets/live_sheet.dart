@@ -4,11 +4,14 @@ import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import 'still_raster.dart' show PaintsOnATick, TickSceneLayer;
+import '../effective_device_pixel_ratio.dart';
+import 'still_raster.dart'
+    show PaintsOnATick, RenderStillRaster, TickSceneLayer;
 
 /// WHERE WHAT A POINTER LIGHTS IS DRAWN — two layers, one under what
-/// [child] holds and one over it, each drawn live between a still region's
-/// strata and never in them ([TickSceneLayer.alwaysLive]). What stands in
+/// [child] holds and one over it, each a still region of its own
+/// ([_StillLooks]) that the region around draws between its strata and
+/// never in them ([TickSceneLayer.alwaysLive]). What stands in
 /// [child] lays its looks on them ([LaidLook]) — a face its hover, its
 /// press and its focus UNDER its glyph, a grip its band OVER what it
 /// lifts — and the region around them keeps its image.
@@ -54,10 +57,9 @@ class LiveSheet extends StatefulWidget {
 
   final Widget child;
 
-  /// The ground [child] stands on, painted by the sheet's under layer
-  /// before any look — so a look laid under lies on it, and the still
-  /// region around holds none of it. Null for a sheet that lies on a
-  /// ground painted around it.
+  /// The ground [child] stands on, painted under the sheet's under layer —
+  /// so a look laid under lies on it, and the still region around holds
+  /// none of it. Null for a sheet that lies on a ground painted around it.
   ///
   /// 🚨WHERE A REGION PAINTS ITS GROUND INSIDE ITSELF (card
   /// an-ink-well-repaints-its-material-for-a-hover-it-lays-no-ink-for,
@@ -107,9 +109,15 @@ class _LiveSheetState extends State<LiveSheet> {
       // The child's own box: the sheet takes no part in its layout.
       fit: StackFit.passthrough,
       children: [
-        Positioned.fill(child: _Sheet(_under, ground: widget.ground)),
+        if (widget.ground case final ground?)
+          Positioned.fill(
+            child: LiveSheet.inPlace(
+              child: IgnorePointer(child: ColoredBox(color: ground)),
+            ),
+          ),
+        Positioned.fill(child: _StillLooks(child: _Sheet(_under))),
         _LiveSheetScope(under: _under, over: _over, child: widget.child),
-        Positioned.fill(child: _Sheet(_over)),
+        Positioned.fill(child: _StillLooks(child: _Sheet(_over))),
       ],
     ),
   );
@@ -185,7 +193,7 @@ class _HostLayer extends OffsetLayer {
   @override
   void addToScene(ui.SceneBuilder builder) {
     for (final looks in _host._looks) {
-      looks._sheet?._follow();
+      looks._sheet?._follow(this);
     }
     super.addToScene(builder);
   }
@@ -274,6 +282,10 @@ final class LiveLooks extends ChangeNotifier {
   /// The boxes that laid them — for tests.
   @visibleForTesting
   Iterable<RenderBox> get debugBoxes => _laid.keys;
+
+  /// The still region they are kept in ([_StillLooks]) — for tests.
+  @visibleForTesting
+  RenderStillRaster? get debugRegion => _sheet?.parent as RenderStillRaster?;
 
   /// Whether [box] stands in what the sheet lies under and over in the
   /// render tree too. A thing built there and drawn elsewhere — an
@@ -423,43 +435,58 @@ final class LaidLook<L extends Object> {
 /// between the two leaves of the host — null where none stands there.
 typedef _Place = ({Matrix4 at, Size size, Rect? cut});
 
+/// 🚨LOOKS THAT LIE STILL ARE ONE IMAGE, as a dock's pictures are — a still
+/// region of their own, each look a part of its image cut to itself
+/// ([RenderStillRaster.apart]). A region around it draws it live
+/// (`_StillLayer`), so a pointer that lights a face throws the looks' image
+/// away and never the region's.
+///
+/// 🗣️유저 「극한으로 성능개선」. 🔬A look drawn as it is costs the raster
+/// thread about 7 µs in every frame the app draws, and every well of a dock
+/// lays one at rest since they lie on the sheet: the brush's library and its
+/// settings open and still, seventeen wells took such a frame from 1.58 to
+/// 1.73 ms, and as one image it is 1.61, no more than the turns differ by
+/// (the Surface, a profile build, 2027-01-02, nine turns; strokes drawn in
+/// the app's frames, as its plain Flutter engine draws them — beneath the
+/// window a stroke asks for none).
+class _StillLooks extends SingleChildRenderObjectWidget {
+  const _StillLooks({required super.child});
+
+  @override
+  RenderStillRaster createRenderObject(BuildContext context) =>
+      RenderStillRaster(
+        debugLabel: 'looks',
+        devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+        apart: true,
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderStillRaster renderObject,
+  ) => renderObject.devicePixelRatio = EffectiveDevicePixelRatio.of(context);
+}
+
 class _Sheet extends LeafRenderObjectWidget {
-  const _Sheet(this.looks, {this.ground});
+  const _Sheet(this.looks);
 
   final LiveLooks looks;
 
-  /// What it paints before its looks ([LiveSheet.ground]).
-  final Color? ground;
-
   @override
-  _RenderSheet createRenderObject(BuildContext context) =>
-      _RenderSheet(looks)..ground = ground;
+  _RenderSheet createRenderObject(BuildContext context) => _RenderSheet(looks);
 
   @override
   void updateRenderObject(BuildContext context, _RenderSheet renderObject) {
     assert(identical(renderObject._looks, looks), 'a layer keeps its looks');
-    renderObject.ground = ground;
   }
 }
 
-/// One layer of the sheet: as large as what it lies under or over, on a
-/// layer of its own that a still region draws live
-/// ([TickSceneLayer.alwaysLive]).
-class _RenderSheet extends RenderBox with PaintsOnATick {
+/// One layer of the sheet: as large as what it lies under or over, each look
+/// a picture of its own on it ([_SheetLayer]).
+class _RenderSheet extends RenderBox {
   _RenderSheet(this._looks);
 
   final LiveLooks _looks;
-
-  /// What it paints before its looks ([LiveSheet.ground]).
-  Color? get ground => _ground;
-  Color? _ground;
-  set ground(Color? value) {
-    if (value == _ground) {
-      return;
-    }
-    _ground = value;
-    markNeedsPaint();
-  }
 
   /// Where each look was last drawn — its box's place in the sheet's host,
   /// or null where it was not, its box painted by nothing.
@@ -480,7 +507,9 @@ class _RenderSheet extends RenderBox with PaintsOnATick {
   bool hitTestSelf(Offset position) => false;
 
   @override
-  _SheetLayer tickOf(Size size) => _SheetLayer(size: size);
+  OffsetLayer updateCompositedLayer({
+    required covariant OffsetLayer? oldLayer,
+  }) => oldLayer ?? _SheetLayer();
 
   @override
   void attach(PipelineOwner owner) {
@@ -498,21 +527,19 @@ class _RenderSheet extends RenderBox with PaintsOnATick {
     super.detach();
   }
 
-  /// Draws the looks again, into the layer of the scene that is being
-  /// built, where a box stands elsewhere than its look was drawn
-  /// ([_RenderHost]).
+  /// Draws the looks again where a box stands elsewhere than its look was
+  /// drawn, for the scene [added], the layer of what the sheet lies in, is
+  /// being added to ([_RenderHost]).
   ///
   /// ⛔Not by painting the sheet again: the frame's painting is over.
-  void _follow() {
+  void _follow(_HostLayer added) {
     final host = _looks._host!;
     if (_drawnAt.entries.every(
       (drawn) => _placeOf(drawn.key, host) == drawn.value,
     )) {
       return;
     }
-    final recorder = ui.PictureRecorder();
-    _draw(Canvas(recorder), Offset.zero);
-    (layer! as _SheetLayer).show(recorder.endRecording());
+    (layer! as _SheetLayer).show(_drawn(Offset.zero), within: added);
   }
 
   /// [laid] as their boxes paint: one standing in another after it — the
@@ -558,16 +585,17 @@ class _RenderSheet extends RenderBox with PaintsOnATick {
 
   @override
   void paint(PaintingContext context, Offset offset) =>
-      _draw(context.canvas, offset);
+      _drawn(offset).forEach(context.addLayer);
 
-  void _draw(Canvas canvas, Offset offset) {
+  /// A picture a look, in the order they are painted in, each as large as
+  /// what shows of it — the sheet standing at [offset]. A look no part of
+  /// which shows is none.
+  List<PictureLayer> _drawn(Offset offset) {
     _drawnAt.clear();
     final host = _looks._host!;
-    if (_ground case final ground?) {
-      canvas.drawRect(offset & size, Paint()..color = ground);
-    }
     // The host's coordinates, from where the layer lies in it.
     final origin = offset - localToGlobal(Offset.zero, ancestor: host);
+    final drawn = <PictureLayer>[];
     for (final MapEntry(key: box, value: look) in _inPaintOrder(
       _looks._laid,
     )) {
@@ -576,16 +604,24 @@ class _RenderSheet extends RenderBox with PaintsOnATick {
       if (place == null) {
         continue;
       }
-      canvas
-        ..save()
-        ..translate(origin.dx, origin.dy);
-      if (place.cut case final cut?) {
+      final (:at, :size, :cut) = place;
+      final whole = MatrixUtils.transformRect(at, Offset.zero & size);
+      final shown = cut == null ? whole : whole.intersect(cut);
+      if (shown.isEmpty) {
+        continue;
+      }
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder)..translate(origin.dx, origin.dy);
+      // A clip that cuts nothing costs the card what one that does.
+      if (cut != null && shown != whole) {
         canvas.clipRect(cut);
       }
-      canvas.transform(place.at.storage);
-      look(canvas);
-      canvas.restore();
+      look(canvas..transform(at.storage));
+      drawn.add(
+        PictureLayer(shown.shift(origin))..picture = recorder.endRecording(),
+      );
     }
+    return drawn;
   }
 
   /// What every clip between [box] and [host] leaves of the host — null
@@ -613,11 +649,17 @@ class _RenderSheet extends RenderBox with PaintsOnATick {
 }
 
 /// The layer one of a sheet's two draws on.
-class _SheetLayer extends TickSceneLayer {
-  _SheetLayer({required super.size}) : super(alwaysLive: true);
-
-  /// Shows [picture] in place of what it was painted with.
-  void show(ui.Picture picture) => this
-    ..removeAllChildren()
-    ..append(PictureLayer(Offset.zero & size)..picture = picture);
+class _SheetLayer extends OffsetLayer {
+  /// Shows [drawn] in place of what it was painted with, in the scene
+  /// [within] is being added to: every layer between the two is added to it
+  /// again.
+  void show(List<PictureLayer> drawn, {required _HostLayer within}) {
+    removeAllChildren();
+    drawn.forEach(append);
+    for (ContainerLayer? changed = this;
+        changed != null && !identical(changed, within);
+        changed = changed.parent) {
+      changed.markNeedsAddToScene();
+    }
+  }
 }

@@ -165,6 +165,22 @@ void main() {
   _RenderLamp lampOf(WidgetTester tester, [Finder? lamp]) =>
       tester.renderObject<_RenderLamp>(lamp ?? find.byType(_Lamp));
 
+  /// That the scene just drawn holds the looks laid under as they are now.
+  /// ⚠️A capture cannot say: it adds what changed to a scene of its own, and
+  /// looks the frame left out are in it.
+  void expectTheFrameHasTheLooks(WidgetTester tester) {
+    final region = LiveSheet.underOf(
+      tester.element(find.byType(_Lamp).first),
+    )!.debugRegion!;
+    final layer = region.debugLayer!;
+    expect(layer.firstChild, isNotNull);
+    expect(
+      layer.firstChild!.debugSubtreeNeedsAddToScene,
+      isFalse,
+      reason: 'the looks are still to be added to a scene',
+    );
+  }
+
   group('a look laid on the sheet', () {
     testWidgets('lies under what the sheet holds, and one laid over it, '
         'over', (tester) async {
@@ -362,6 +378,7 @@ void main() {
       );
       // One frame: the move's own.
       await pump(tester, surface(const Offset(100, 80)));
+      expectTheFrameHasTheLooks(tester);
       final bytes = await captureBytes(tester);
       expect(at(tester, bytes, const Offset(105, 85)), _red);
       expect(at(tester, bytes, const Offset(15, 15)), isNot(_red));
@@ -465,6 +482,7 @@ void main() {
       await frames(1);
       expect(region.debugDrawnFromImage, isTrue, reason: '⛔premise');
       expect(region.debugCaptureCount, taken, reason: '⛔premise');
+      expectTheFrameHasTheLooks(tester);
       final bytes = await captureBytes(tester);
       expect(at(tester, bytes, const Offset(105, 85)), _red);
       expect(at(tester, bytes, const Offset(35, 35)), isNot(_red));
@@ -598,6 +616,179 @@ void main() {
         _red,
       );
       expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+  });
+
+  // 🗣️유저 「극한으로 성능개선」: a look at rest costs every frame the app
+  // draws, and a dock lays one for every well it holds.
+  group('looks that lie still are one image', () {
+    /// The sheet's looks laid under, as the region they are.
+    RenderStillRaster looksOf(WidgetTester tester) => LiveSheet.underOf(
+      tester.element(find.byType(_Lamp).first),
+    )!.debugRegion!;
+
+    Future<void> frames(WidgetTester tester, int count) async {
+      for (var frame = 0; frame < count; frame += 1) {
+        tester.binding.scheduleFrame();
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    /// As many lamps as there are [spots], each where it says.
+    Widget lamps(Map<Offset, Color?> spots) => LiveSheet(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final MapEntry(key: spot, value: color) in spots.entries)
+            Positioned(
+              left: spot.dx,
+              top: spot.dy,
+              child: _Lamp(color, size: const Size(20.5, 14)),
+            ),
+        ],
+      ),
+    );
+
+    /// Far apart, two of them one over the other, and one past the sheet.
+    final spots = <Offset, Color?>{
+      const Offset(2, 3): _red,
+      const Offset(12, 9): _green,
+      const Offset(270.5, 4): _blue,
+      const Offset(5, 200): _green,
+      const Offset(266, 190.5): _red,
+      const Offset(-9, 100): _blue,
+    };
+
+    setUp(() => StillRaster.debugCachePaysOverride = true);
+    tearDown(() => StillRaster.debugCachePaysOverride = null);
+
+    testWidgets('🎯as large as they are, not as the sheet, and the pixels '
+        'they have drawn as they are', (tester) async {
+      await pump(tester, lamps(spots));
+      final live = await captureBytes(tester);
+      expect(looksOf(tester).debugDrawnFromImage, isFalse, reason: '⛔premise');
+
+      await frames(tester, 12);
+      final looks = looksOf(tester);
+      expect(looks.debugDrawnFromImage, isTrue);
+      expectSame(
+        tester,
+        await captureBytes(tester),
+        live,
+        reason: 'from the image',
+      );
+      final ratio = tester.view.devicePixelRatio;
+      // A lamp's own pixels and the one each side it may reach into.
+      final lamp = (20.5 * ratio + 2) * (14 * ratio + 2);
+      expect(looks.rasterBytes / 4, lessThan(spots.length * lamp * 1.5));
+      expect(
+        looks.rasterBytes / 4,
+        lessThan(_width * ratio * _height * ratio / 8),
+      );
+    });
+
+    testWidgets('🎯a look that turns is the one it is in that frame, and the '
+        'image is taken again', (tester) async {
+      await pump(tester, lamps(spots));
+      await frames(tester, 12);
+      expect(looksOf(tester).debugDrawnFromImage, isTrue, reason: '⛔premise');
+      final taken = looksOf(tester).debugCaptureCount;
+
+      await pump(tester, lamps({...spots, const Offset(5, 200): _blue}));
+      expect(looksOf(tester).debugDrawnFromImage, isFalse);
+      expect(
+        at(tester, await captureBytes(tester), const Offset(10, 205)),
+        _blue,
+      );
+
+      await frames(tester, 60);
+      expect(looksOf(tester).debugDrawnFromImage, isTrue);
+      expect(looksOf(tester).debugCaptureCount, taken + 1);
+      expect(
+        at(tester, await captureBytes(tester), const Offset(10, 205)),
+        _blue,
+      );
+    });
+
+    testWidgets('goes with its box in the frame it moves in', (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await pump(
+        tester,
+        LiveSheet(
+          child: ListView(
+            controller: scroll,
+            children: [
+              for (var row = 0; row < 40; row += 1)
+                SizedBox(
+                  height: 20,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _Lamp(
+                      row.isEven ? _red : _green,
+                      size: const Size(30, 10),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+      await frames(tester, 12);
+      expect(looksOf(tester).debugDrawnFromImage, isTrue, reason: '⛔premise');
+      var bytes = await captureBytes(tester);
+      expect(at(tester, bytes, const Offset(5, 10)), _red);
+
+      scroll.jumpTo(20);
+      await frames(tester, 1);
+      bytes = await captureBytes(tester);
+      expect(at(tester, bytes, const Offset(5, 10)), _green);
+      expect(at(tester, bytes, const Offset(5, 30)), _red);
+    });
+
+    testWidgets('🎯fewer than pay for an image are drawn as they are', (
+      tester,
+    ) async {
+      const few = RenderStillRaster.paysFrom - 1;
+      await pump(tester, lamps(Map.fromEntries(spots.entries.take(few))));
+      await frames(tester, 60);
+      expect(looksOf(tester).debugCaptureCount, 0);
+      expect(looksOf(tester).standDown, StillStandDown.few);
+      expect(
+        looksOf(tester).debugLayer!.firstChild,
+        isNot(isA<ClipRectLayer>()),
+        reason: 'a clip they have no need of is one draw more in every frame',
+      );
+
+      await pump(tester, lamps(Map.fromEntries(spots.entries.take(few + 1))));
+      await frames(tester, 12);
+      expect(looksOf(tester).debugDrawnFromImage, isTrue);
+    });
+
+    testWidgets('🎯the region around keeps its image while a look turns', (
+      tester,
+    ) async {
+      Widget region(Map<Offset, Color?> spots) =>
+          StillRaster(debugLabel: 'region', child: lamps(spots));
+      await pump(tester, region(spots));
+      await frames(tester, 20);
+      final around = tester.renderObject<RenderStillRaster>(
+        find.byType(StillRaster),
+      );
+      expect(around.debugDrawnFromImage, isTrue, reason: '⛔premise');
+      expect(looksOf(tester).debugDrawnFromImage, isTrue, reason: '⛔premise');
+      final taken = around.debugCaptureCount;
+
+      // As a pointer turns one: the look alone, by nothing its box paints.
+      final lamp = lampOf(tester, find.byType(_Lamp).at(3)).._color = _blue;
+      lamp.laid.changed();
+      await frames(tester, 1);
+      expect(around.debugDrawnFromImage, isTrue);
+      expect(around.debugCaptureCount, taken);
+      expect(
+        at(tester, await captureBytes(tester), const Offset(10, 205)),
+        _blue,
+      );
     });
   });
 

@@ -116,7 +116,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
     }
 
-    final region = StillRaster.census.singleWhere((r) => r.attached);
+    final region = tester.renderObject<RenderStillRaster>(
+      find.byType(StillRaster),
+    );
     expect(
       region.debugDrawnFromImage,
       isTrue,
