@@ -589,10 +589,19 @@ void main() {
     String two(LayerId row, int at, int number) =>
         PictureId.at(cel(row, at), number).spelling;
 
-    /// Every row's cels of two layers, blank.
-    Future<EditorSessionManager> pumpOfTwo(WidgetTester tester) async {
+    /// Every row's cels of two layers, blank — [underOneShut], a third over
+    /// them, its eye shut.
+    Future<EditorSessionManager> pumpOfTwo(
+      WidgetTester tester, {
+      bool underOneShut = false,
+    }) async {
       final layers = CelLayers(
-        nodes: [CelLayer.first, const CelLayer(number: 2)],
+        nodes: [
+          CelLayer.first,
+          const CelLayer(number: 2),
+          if (underOneShut)
+            CelLayer(number: 3, laying: laidPlain.withEye(isVisible: false)),
+        ],
       );
       final session = await pump(
         tester,
@@ -712,6 +721,33 @@ void main() {
         ...before,
         two(b, 0, 1): 10,
         two(b, 0, 2): 30,
+        two(b, 1, 2): 50,
+      });
+    });
+
+    testWidgets('a cel picked by a layer whose eye is shut keeps its seat: '
+        'the one after it goes where it went from', (tester) async {
+      final session = await pumpOfTwo(tester, underOneShut: true);
+      // Two in it: one picture alone goes where you stand.
+      inkTwo(session, a, 1, under: 10, over: 50);
+      final before = inkLefts(session);
+      session.rowSelection.value = [
+        for (final (at, line) in [(0, 2), (1, 0), (1, 1)])
+          CelNodeRowAddress((row: a, cel: cel(a, at), at: [line])),
+      ];
+      await board(tester, session, PixelClipboardVerb.copy);
+
+      session.rowSelection.value = const [];
+      session.selectLayer(b);
+      for (final at in [0, 1]) {
+        session.standingCelLayers.pick(b, cel(b, at), 2);
+      }
+      await tester.pump();
+      await board(tester, session, PixelClipboardVerb.pasteAbove);
+
+      expect(inkLefts(session), {
+        ...before,
+        two(b, 1, 1): 10,
         two(b, 1, 2): 50,
       });
     });
