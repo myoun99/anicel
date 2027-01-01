@@ -95,6 +95,7 @@ class TimelineGridHooks {
     required this.onSelectLayer,
     this.labelDoubleClick,
     required this.onSelectFrame,
+    this.onSelectFrameOfCell,
     this.onSettledPress,
     this.onScrubFrame,
     this.onScrubEnd,
@@ -284,6 +285,10 @@ class TimelineGridHooks {
   final TimelineLabelDoubleClick? labelDoubleClick;
 
   final ValueChanged<int> onSelectFrame;
+
+  /// The frame of a press on a cell, its row named next ([onSelectLayer]).
+  /// Null: [onSelectFrame], as any other press of a frame.
+  final ValueChanged<int>? onSelectFrameOfCell;
 
   /// 🚨T10's second half: a press that turned out to be a TAP clears
   /// whatever was selected (유저: 「클릭하고 떼면 뭐든 비우게」). Handed

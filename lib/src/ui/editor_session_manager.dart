@@ -1475,7 +1475,7 @@ class EditorSessionManager extends ChangeNotifier
   );
 
   // Where the user stands (Round 6): cut, row and layer.
-  late final Standing standing = Standing(project: this, selection: this, changes: this, timeline: this, controllers: activeCutControllers, rowSelectionVerbs: rowSelectionVerbs, solo: visibilitySolo, trackSe: trackSe, rangeSelections: rangeSelections, selectTrackCutAtPlayhead: selectTrackCutAtPlayhead, brushInputActive: brushInputActive, sessionDisposed: () => disposed, playbackRig: playbackRig, railView: railView, fxEnabledOf: (layerId) => effectsAndFx.isLayerFxEnabled(layerId), cutHasLayer: (cut, layerId) => activeCutSpan.cutHasLayer(cut, layerId), hasLane: (layerId, laneId) => laneVerbs.hasLane(layerId, laneId), lanesNow: (layerId, laneId) => laneVerbs.lanesNow(layerId, laneId));
+  late final Standing standing = Standing(project: this, selection: this, changes: this, timeline: this, controllers: activeCutControllers, rowSelectionVerbs: rowSelectionVerbs, solo: visibilitySolo, trackSe: trackSe, rangeSelections: rangeSelections, selectTrackCutAtPlayhead: selectTrackCutAtPlayhead, brushInputActive: brushInputActive, sessionDisposed: () => disposed, playbackRig: playbackRig, railView: railView, fxEnabledOf: (layerId) => effectsAndFx.isLayerFxEnabled(layerId), cutHasLayer: (cut, layerId) => activeCutSpan.cutHasLayer(cut, layerId), hasLane: (layerId, laneId) => laneVerbs.hasLane(layerId, laneId), lanesNow: (layerId, laneId) => laneVerbs.lanesNow(layerId, laneId), comeToTheCel: _comeToTheCel);
 
   // I-41: every door that MOVES where the user stands — the cut, the row,
   // the frame, the gap — first walks off ([HistoryPlaces.leave]): the last
@@ -4840,7 +4840,10 @@ class EditorSessionManager extends ChangeNotifier
       stand: then == null
           ? null
           : () {
-              _standOnFrame(frame);
+              // [then] may seat another row: the cel the one being left
+              // shows there is gone over, and the one the hand ends on is
+              // come to as [goToCut] lands.
+              standingCelLayers.passing(() => _standOnFrame(frame));
               then();
             },
     );
