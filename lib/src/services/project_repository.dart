@@ -178,7 +178,6 @@ class ProjectRepository {
               cut.id: last,
       },
       laidAgainst: _conteStart == null ? const {} : null,
-      standing: _currentProject,
     );
     _settled = pass.settled;
     _stand(pass.project);
@@ -237,7 +236,6 @@ class ProjectRepository {
           written,
           memo: _settled,
           laidAgainst: against,
-          standing: _currentProject,
           before: before,
         );
         _settled = pass.settled;
@@ -496,7 +494,6 @@ class ProjectRepository {
       memo: _settled,
       // Inside [asOneConteWrite] the structure waits for the last write.
       laidAgainst: _conteStart == null ? _settled : null,
-      standing: _currentProject,
       before: before,
     );
     _settled = pass.settled;
@@ -516,7 +513,6 @@ class ProjectRepository {
     draft,
     memo: _settled,
     laidAgainst: _conteStart ?? _settled,
-    standing: _currentProject,
   ).project;
 
   /// The tracks' contes laid against [laidAgainst] — not at all when it is
@@ -527,13 +523,10 @@ class ProjectRepository {
   /// A write's own [before] is the project it was made on: its contes are
   /// laid through the 동기컷 ([projectWithItsSyncedContesLaid]). A project
   /// put in place whole has none, and its open timeline alone is laid.
-  /// [standing]: the project that stands here until this one does, whose
-  /// rows are told what their banks show.
-  static ({Project project, Map<CutId, _Settled> settled}) _settle(
+  ({Project project, Map<CutId, _Settled> settled}) _settle(
     Project written, {
     required Map<CutId, _Settled> memo,
     required Map<CutId, _Settled>? laidAgainst,
-    required Project? standing,
     Project? before,
   }) {
     final project = projectWithItsLinksStanding(
@@ -580,12 +573,23 @@ class ProjectRepository {
         framesPerSecond: framesPerSecond,
       );
     });
-    final told = projectWithCelsShownBeside(
+    return _toldOfItsBanks(
       identical(tracks, project.tracks)
           ? project
           : project.copyWith(tracks: tracks),
-      told: standing,
+      settled,
     );
+  }
+
+  /// [project] with its rows told what their banks show
+  /// ([projectWithCelsShownBeside]), and [settled] with the cuts as that
+  /// leaves them. What stands here until [project] does was told by the
+  /// write that put it here.
+  ({Project project, Map<CutId, _Settled> settled}) _toldOfItsBanks(
+    Project project,
+    Map<CutId, _Settled> settled,
+  ) {
+    final told = projectWithCelsShownBeside(project, told: _currentProject);
     for (final track in told.tracks) {
       for (final cut in track.cuts) {
         final (cut: _, :handles, :conteRowId, framesPerSecond: fps) =

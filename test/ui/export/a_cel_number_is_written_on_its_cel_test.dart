@@ -67,6 +67,8 @@ void main() {
     duration: 1,
     name: '1',
   );
+  // Of a number after it: the last of a row's has a word under it (F-781).
+  final after = Frame(id: const FrameId('f2'), duration: 1, name: '2');
 
   final number = LayerEffect(
     id: const EffectId('number'),
@@ -84,8 +86,11 @@ void main() {
   Layer row(List<LayerEffect> effects, {TransformTrack? transform}) => Layer(
     id: layerId,
     name: 'A',
-    frames: [drawing],
-    timeline: {0: TimelineExposure.drawing(drawing.id, length: 4)},
+    frames: [drawing, after],
+    timeline: {
+      0: TimelineExposure.drawing(drawing.id, length: 3),
+      3: TimelineExposure.drawing(after.id, length: 1),
+    },
     effects: effects,
     transformTrack: transform,
   );

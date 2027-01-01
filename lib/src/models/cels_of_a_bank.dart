@@ -75,16 +75,15 @@ final Expando<Set<FrameId>> _shown = Expando('the cels a row shows');
 /// (`ProjectRepository`), so what reads a row alone reads its whole bank,
 /// and a row stands anew when one linked with it shows another cel.
 ///
-/// The rows of the timeline that is open are given it, by the rows of every
-/// timeline: a 동기컷's stand in the others too, and another is settled as
-/// it opens.
+/// The rows of every timeline, the open one and the others: a 동기컷's rows
+/// stand in two of them, and an undo gives both back as they were.
 ///
 /// [told] is what this made of the project the write was made on: a cut that
 /// is its very cut, and linked with none that is not, is told already.
 /// 🔬Every row of 352 cuts of 20 rows, half the film linked with the other,
 /// counted anew at each write took nine times the write itself (2027-01-01).
 Project projectWithCelsShownBeside(Project project, {Project? told}) {
-  final cutById = _cutsOf(project);
+  final cutById = cutsOfEveryTimelineById(project);
   final stale = _cutsToTell(project, cutById, told: told);
   if (stale.isEmpty) {
     return project;
@@ -112,35 +111,31 @@ Project projectWithCelsShownBeside(Project project, {Project? told}) {
         : row.copyWith(celsShownBeside: beside);
   }
 
-  final tracks = mappedOrSame(project.tracks, (track) {
-    final cuts = mappedOrSame(track.cuts, (cut) {
-      if (!stale.contains(cut.id)) {
-        return cut;
-      }
-      final layers = mappedOrSame(cut.layers, (row) => toldRow(cut.id, row));
-      return identical(layers, cut.layers) ? cut : cut.copyWith(layers: layers);
-    });
-    return identical(cuts, track.cuts) ? track : track.copyWith(cuts: cuts);
-  });
-  return identical(tracks, project.tracks)
-      ? project
-      : project.copyWith(tracks: tracks);
-}
+  Cut toldCut(Cut cut) {
+    if (!stale.contains(cut.id)) {
+      return cut;
+    }
+    final layers = mappedOrSame(cut.layers, (row) => toldRow(cut.id, row));
+    return identical(layers, cut.layers) ? cut : cut.copyWith(layers: layers);
+  }
 
-Map<CutId, Cut> _cutsOf(Project project) => {
-  for (final track in project.tracksOfEveryTimeline)
-    for (final cut in track.cuts) cut.id: cut,
-};
+  return project.withTracksOfEveryTimeline(
+    (tracks) => mappedOrSame(tracks, (track) {
+      final cuts = mappedOrSame(track.cuts, toldCut);
+      return identical(cuts, track.cuts) ? track : track.copyWith(cuts: cuts);
+    }),
+  );
+}
 
 /// The cuts of [project] whose rows [told] does not say already: each that
 /// is another than [told]'s, each linked with one, and each of a link that
-/// came or went — or every one, where another timeline is open.
+/// came or went.
 Set<CutId> _cutsToTell(
   Project project,
   Map<CutId, Cut> cutById, {
   required Project? told,
 }) {
-  if (told == null || told.currentTimelineId != project.currentTimelineId) {
+  if (told == null) {
     return cutById.keys.toSet();
   }
   final registry = project.linkRegistry;
@@ -151,7 +146,7 @@ Set<CutId> _cutsToTell(
   if (registry.groups.isEmpty && changed.isEmpty) {
     return const {};
   }
-  final was = _cutsOf(told);
+  final was = cutsOfEveryTimelineById(told);
   return {
     for (final group in changed)
       for (final member in group.members) member.cutId,
