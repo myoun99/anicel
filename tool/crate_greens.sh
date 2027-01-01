@@ -71,12 +71,19 @@ linux_touched() {
   _changed "$1...$2" -- linux packages/gpu_engine/linux || _engine_says "$1" "$2" '"linux"'
 }
 
-# Whether a Mac was green on the Apple files the commit $1 holds: a name under
-# refs/apple-tests (tool/apple_tests.sh, and who read its answer) whose commit
-# holds the same two projects and the same engine. ⚠️Those and not the whole
-# tree: a lane is tested there as it stands, and lands rebased.
+# Whether a Mac was green on the Apple files the commit $1 holds: a commit it
+# told the board it is green on, or a name under refs/apple-tests, that holds
+# the same two projects and the same engine. ⚠️Those and not the whole tree: a
+# lane is tested there as it stands, and lands rebased.
+# ↩️By the names alone till 2027-01-02: somebody read each answer and pushed
+# the name by hand, while the lane stood in the line.
 apple_green() {
   local name
+  if [ -n "${ANICEL_BOARD:-}" ]; then
+    while IFS= read -r name; do
+      git -C "$ROOT" diff --quiet "${name%$'\r'}" "$1" -- ios macos packages/gpu_engine 2>/dev/null && return 0
+    done < <(cd "$ROOT" && bash tool/run.sh apple_answer "$ANICEL_BOARD" --greens 2>/dev/null)
+  fi
   GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=Never timeout 60 git -C "$ROOT" fetch -q origin \
     '+refs/apple-tests/*:refs/apple-tests/*' 2>/dev/null
   while IFS= read -r name; do

@@ -74,11 +74,29 @@ void main() {
     expect(AppleAnswer.green.code, 0);
   });
 
-  test('the board\'s lines are read one by one', () {
-    expect(recordsIn('{"id":"a"}\n\n{"id":"b"}\n').map((one) => one['id']), [
-      'a',
-      'b',
-    ]);
+  test('the board\'s lines are read one by one, and a picture\'s is none', () {
+    expect(
+      recordsIn(
+        '{"id":"a"}\n\n{"id":"b"}\n📎 /shot/a-1798559227023.png\n',
+      ).map((one) => one['id']),
+      ['a', 'b'],
+    );
+  });
+
+  test('the commits a Mac told a green of, each by its tree', () {
+    final commit = '3' * 40;
+    Map<String, dynamic> line(String word, String of, {String by = ''}) => {
+      'note': '${by}apple-tests $word tree=$of commit=$commit steps=6/6 ',
+    };
+    expect(
+      commitsTold([
+        line('green', tree),
+        line('red', other),
+        line('green', other, by: '관제: '),
+        {'at': '완료'},
+      ]),
+      {tree: commit},
+    );
   });
 
   String read(String path) =>

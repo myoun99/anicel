@@ -195,6 +195,9 @@ trap 'rm -rf "$E"' EXIT
 case "$E" in *:*) echo "lane_test: TMPDIR is $TMPDIR — write it /c/…, a colon splits PATH" >&2; exit 2 ;; esac
 mkdir -p "$E/bin"
 export LANE_TEST_LOG="$E/flutter.log"; : > "$LANE_TEST_LOG"
+# The board is this test's own word alone (LANE_TEST_MAC, `dart` below), and
+# no lane firm here waits for the Mac but the one that is asked to (T5).
+unset ANICEL_BOARD; export LANE_MAC_ROUNDS=0
 cat > "$E/bin/flutter" <<'EOF'
 #!/bin/bash
 echo "$(basename "$PWD") flutter $*" >> "$LANE_TEST_LOG"
@@ -277,6 +280,8 @@ if [ "$(basename "$1")" = test_queue.dart ]; then
   [ "$1" = flutter ] && exec "$@"
   exit 0
 fi
+# The commits a Mac told the board it is green on.
+[ "$(basename "$1")" = apple_answer.dart ] && { cat "$LANE_TEST_MAC" 2>/dev/null; exit 0; }
 [ "$(basename "$1")" = flutter_room.dart ] || exit 0
 case "${LANE_TEST_ROOM:-ok}" in
   full) mkdir "$LANE_TEST_LOG.asked" 2>/dev/null && { echo "runs=4 free_gb=9 room=no"; exit 1; } ;;
@@ -1039,6 +1044,11 @@ has "green on a Mac as it stood, it lands rebased" "$O" "merged work/mac"
 quiet "$E/home" open mac2; commit "$HW/lane-mac2" macos/Runner.swift "another window"
 O=$(LANE_APPLE_LATER="the Mac is away tonight" out "$E/home" land mac2)
 has "or for a reason, which it says" "$O" "no Mac has seen it — the Mac is away tonight"
+quiet "$E/home" open mac3; commit "$HW/lane-mac3" macos/Runner.swift "a third window"
+git -C "$HW/lane-mac3" rev-parse HEAD > "$E/mac-told"
+commit "$E/home" past3.txt "and on once more"
+O=$(ANICEL_BOARD=the-board LANE_TEST_MAC="$E/mac-told" out "$E/home" land mac3)
+has "green by the Mac's own word on the board, with no name pushed for it" "$O" "merged work/mac3"
 quiet "$E/home" open lin; mkdir -p "$HW/lane-lin/linux"; commit "$HW/lane-lin" linux/main.cc "Linux's own"
 O=$(out "$E/home" land lin)
 has "Linux's is said to be the PR's, and lands" "$O" "the PR's jobs do"
@@ -1092,6 +1102,16 @@ check "and the rest goes without it" "$(went app1) $(went mac1)" "gone stands"
 git -C "$E/home" update-ref refs/apple-tests/seen "$(git -C "$E/home" rev-parse work/mac1)"
 quiet "$E/home" firm mac1
 check "the Mac green on it, it lands" "$(went mac1) $(ls "$E/home/.git/lane-firm" | wc -l | tr -d ' ')" "gone 0"
+quiet "$E/home" open mac4; mkdir -p "$HW/lane-mac4/ios"; commit "$HW/lane-mac4" ios/m4.swift "let b = 1"
+rm -f "$E/mac-told"
+(cd "$E/home" && ANICEL_BOARD=the-board LANE_TEST_MAC="$E/mac-told" LANE_MAC_ROUNDS=60 LANE_MAC_NAP=1 \
+  bash tool/lane.sh firm mac4 >"$E/mac4.out" 2>&1) & MAC4=$!
+for _ in $(seq 150); do grep -q "is asked for each minute" "$E/mac4.out" && break; sleep 0.2; done
+check "one firm with no Mac's answer waits, and holds no turn" \
+  "$(went mac4) $([ -d "$E/home/.git/lane-firm.turn" ] && echo held || echo free)" "stands free"
+git -C "$HW/lane-mac4" rev-parse HEAD > "$E/mac-told"
+wait "$MAC4"
+check "and lands by itself as the answer comes" "$(went mac4)" "gone"
 quiet "$E/home" open next1; commit "$HW/lane-next1" n1.txt 1
 for t in lane-firm.turn lane-land.turn; do mkdir -p "$E/home/.git/$t"; echo "$$" > "$E/home/.git/$t/pid"; done
 printf '%s\n' "$(git -C "$E/home" rev-parse master)" on-its-way > "$E/home/.git/lane-land.turn/tip"

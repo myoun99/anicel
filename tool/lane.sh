@@ -2043,6 +2043,22 @@ check_what_landed() {
 }
 
 # Lands the line till it is empty, one run on this machine at a time.
+# Waits, holding no turn, while a firm lane stands in the line for the Mac's
+# green alone: till one may go — or 1 where none waits so, or three hours are
+# up. ↩️2027-01-02: a lane firm at 01:59 waited for a person to read the
+# Mac's answer and say `firm` again.
+the_mac_answers() {
+  local round said
+  for (( round = 0; round < ${LANE_MAC_ROUNDS:-180}; round++ )); do
+    said="$(firm_batch 2>&1 >/dev/null)"
+    grep -q 'waits in the line for the Mac' <<<"$said" || return 1
+    [ "$round" -gt 0 ] || echo "lane: and is asked for each minute — it goes as the answer comes"
+    nap "${LANE_MAC_NAP:-60}"
+    [ -z "$(firm_batch 2>/dev/null)" ] || return 0
+  done
+  return 1
+}
+
 land_the_firm() {
   local one; one="$(firm_folder).turn"
   local name rc log batch was; was="$(git -C "$ROOT" rev-parse "$TRUNK")"
@@ -2074,9 +2090,13 @@ land_the_firm() {
     rm -rf "$one"
     trap - EXIT
     # Firm in the moment between the last look and the turn's end.
-    [ -n "$(firm_batch)" ] || break
+    [ -z "$(firm_batch)" ] || continue
+    if [ "$(git -C "$ROOT" rev-parse "$TRUNK")" != "$was" ]; then
+      check_what_landed
+      was="$(git -C "$ROOT" rev-parse "$TRUNK")"
+    fi
+    the_mac_answers || return 0
   done
-  [ "$(git -C "$ROOT" rev-parse "$TRUNK")" = "$was" ] || check_what_landed
 }
 
 # Takes the lane $1 out of the line where the land that wrote $2 answered
