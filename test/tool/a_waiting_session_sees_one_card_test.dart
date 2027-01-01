@@ -126,6 +126,37 @@ void main() {
     );
   });
 
+  test('⛔never one that ended with the user\'s word, one put into another, or '
+      'what is no work', () {
+    final cards = board([
+      card('into', '검증'),
+      card('ended', '완료'),
+      jsonEncode({
+        'id': 'ended',
+        'said': '됐어',
+        'ts': '2027-01-01T12:00:00.000000',
+      }),
+      // A question stands inside the card it was asked of, whatever column
+      // it says: that card is the one to show.
+      jsonEncode({
+        'kind': 'decision',
+        'id': 'into-Q1',
+        'of': 'into',
+        'at': '진행 중',
+        'owner': mine,
+        'title': '어느 쪽?',
+        'ts': '2027-01-01T11:00:00.000000',
+      }),
+      card('a-law', '진행 중', kind: 'law'),
+    ]);
+    BoardCard of(String id) => cards.singleWhere((c) => c.id == id);
+    expect(userSpokeLast(of('ended')), isTrue, reason: '⛔premise');
+    expect(hasEnded(statusOf(of('ended'))), isTrue, reason: '⛔premise');
+    expect(of('into-Q1').foldedInto, 'into', reason: '⛔premise');
+    expect(statusOf(of('into-Q1')), BoardStatus.doing, reason: '⛔premise');
+    expect(nextCardText(cards, mine), '');
+  });
+
   test('the control tower is shown none, nor a session with no name', () {
     final cards = board([
       card('tower', '진행 중', owner: '관제'),
