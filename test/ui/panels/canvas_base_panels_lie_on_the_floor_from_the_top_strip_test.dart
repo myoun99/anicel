@@ -13,6 +13,8 @@ import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_tab_host.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/layout/top_strip_bottom.dart'
+    show projectTabMaxWidth, projectTabMinWidth;
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_viewer_tab_host.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
@@ -211,6 +213,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StopwatchPanel), findsOneWidget);
     expect(find.byType(TimesheetTabHost), findsOneWidget);
+  });
+
+  testWidgets('the sheets past the rule count in how far the top strip '
+      'reaches over the canvas, and in the room it has for undo', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    Finder key(String value) => find.byKey(ValueKey<String>(value));
+    double reachPastTheTabs() =>
+        CanvasFloorInsets.maybeOf(tester.element(mainCanvasPanel()))!
+            .edgePills
+            .standing
+            .singleWhere((pill) => pill.name == 'strip-top')
+            .rect
+            .right -
+        tester.getRect(pillOf(key('project-tab-0'))).left;
+    const oneTab = projectTabMaxWidth + StripPill.pad * 2;
+    expect(reachPastTheTabs(), moreOrLessEquals(oneTab));
+
+    // As wide as the strip needs for undo, and half of what the three sheets
+    // take over.
+    final narrow = Size(
+      StripPill.margin * 2 +
+          StripPill.runOf(const [2, 2, 6, 1]) +
+          StripPill.gap +
+          projectTabMinWidth +
+          StripPill.pad * 2 +
+          StripPill.ruledExtentOf(3) / 2,
+      900,
+    );
+    bool undoOnTop() =>
+        tester.getSize(pillOf(key('undo-button'))).height ==
+        StripPill.thickness;
+    openTestWindow(tester, narrow);
+    await tester.pumpAndSettle();
+    expect(undoOnTop(), isTrue);
+
+    openTestWindow(tester, const Size(1600, 1100));
+    await tester.pumpAndSettle();
+    await carry(tester, sheets, () => railGroupButton(top(1)));
+    await tester.tap(floorButton(EditorWorkspace.canvasTabId));
+    await tester.pumpAndSettle();
+    expect(railGroupButton(top(3)), findsOneWidget, reason: '⛔premise');
+    expect(reachPastTheTabs(), moreOrLessEquals(oneTab));
+    openTestWindow(tester, narrow);
+    await tester.pumpAndSettle();
+    expect(undoOnTop(), isFalse);
   });
 
   testWidgets('the stopwatch in front, the sheets carried up: the first that '

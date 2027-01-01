@@ -21,6 +21,8 @@ import 'package:anicel/src/services/last_stroke_slot.dart';
 import 'package:anicel/src/services/selection_clip.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
+import 'package:anicel/src/ui/envelope/cut_envelope_ink.dart';
+import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_strokes.dart';
 import 'package:anicel/src/ui/sheet/sheet_last_stroke.dart';
 import 'package:anicel/src/ui/sheet/sheet_shape_targets.dart';
@@ -247,6 +249,78 @@ void main() {
     expect((slot.canReinput, told), (false, 1));
     await sheetOf(150);
     expect((slot.canReinput, told), (true, 2));
+  });
+
+  testWidgets('🚨the box drawn in goes too far off to be drawn through, which '
+      'is no news, and is taken away from there, which is', (tester) async {
+    final controller = CutEnvelopeInkController()..syncGeometry(aspectRatio: 1);
+    final (active, strokes) = (ValueNotifier(false), SheetInkStrokes());
+    final (targets, tool) = (
+      SheetShapeTargets(),
+      ValueNotifier(BrushToolState.defaults),
+    );
+    addTearDown(controller.dispose);
+    addTearDown(active.dispose);
+    addTearDown(strokes.dispose);
+    addTearDown(tool.dispose);
+    Future<void> pump({
+      required List<SheetWindow> drawnThrough,
+      required List<SheetWindow> there,
+    }) => tester.pumpWidget(
+      MaterialApp(
+        home: SheetShapeScope(
+          targets: targets,
+          lastStroke: slot,
+          child: SheetInkLayer(
+            windows: drawnThrough,
+            reads: (
+              windows: () => there,
+              windowsMeeting: (_) => there,
+              papers: () => const [],
+              fillOnPicture: (_, _, _) async => null,
+              colourOnPicture: (_, _, _) => null,
+              cutOnPicture: (_, _, {required takeWhatItCuts}) => null,
+            ),
+            keyPrefix: 'timesheet',
+            viewport: CanvasViewport(),
+            brushToolState: tool,
+            strokeActive: active,
+            strokes: strokes,
+            anEditMayBegin: null,
+            history: history.gestures,
+            inkChanges: controller,
+            sessionStateFor: (window) =>
+                controller.sessionStateFor(null, window.key),
+            onStrokeCommitted: (window, strokeData) => controller.commitStroke(
+              plane: null,
+              key: window.key,
+              strokeData: strokeData,
+              historyManager: history,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await pump(drawnThrough: [a], there: [a]);
+    final pen = await tester.startGesture(
+      const Offset(20, 20),
+      kind: PointerDeviceKind.stylus,
+    );
+    await pen.moveBy(const Offset(30, 10));
+    await pen.up();
+    await tester.pump();
+    expect(slot.canReinput, isTrue, reason: '⛔premise: drawn in the box');
+
+    told = 0;
+    for (var build = 0; build < 2; build += 1) {
+      await pump(drawnThrough: const [], there: [a]);
+      await tester.pump();
+      expect((slot.canReinput, told), (true, 0));
+    }
+    await pump(drawnThrough: const [], there: const []);
+    await tester.pump();
+    expect((slot.canReinput, told), (false, 1));
   });
 
   test('🚨a box whose cel may not be marked keeps the whole of it off', () {

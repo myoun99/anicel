@@ -22,10 +22,8 @@ class _WorkspaceDocks {
   /// The top strip's, as a rail's ([_emptyRailSlot]).
   String? _emptyTopSlot() => _emptySlotOf(_WorkspaceRail._topSlotIds());
 
-  String? _emptySlotOf(List<String> slots) => _emptySlotsOf(slots).firstOrNull;
-
-  Iterable<String> _emptySlotsOf(List<String> slots) =>
-      slots.where((id) => _state._layout.tabsIn(id).isEmpty);
+  String? _emptySlotOf(List<String> slots) =>
+      slots.where((id) => _state._layout.tabsIn(id).isEmpty).firstOrNull;
 
   bool _canDockAccept(String dockId, PanelsInHand data) {
     // A group's button brought back over its own group moves nothing.
@@ -39,16 +37,14 @@ class _WorkspaceDocks {
         !data.tabIds.every(_EditorWorkspaceState._edgeDockTabIds.contains)) {
       return false;
     }
-    final going = _goingTo(dockId, data.tabIds);
-    if (_WorkspaceRail.isTopSlot(dockId)) {
-      // 🗣️I-147-Q2 a (유저 2026-10-30): 「상단 띠에서는 패널마다 버튼 하나 —
-      // 버튼이 곧 바닥의 탭」 — a top strip button holds one panel, so it
-      // takes none on top of it, and there is a slot for each that goes; a
-      // panel comes to the strip by its empty slot.
-      return _state._layout.tabsIn(dockId).isEmpty &&
-          going.isNotEmpty &&
-          going.length <= _emptySlotsOf(_WorkspaceRail._topSlotIds()).length;
+    // 🗣️I-147-Q2 a (유저 2026-10-30): 「상단 띠에서는 패널마다 버튼 하나 —
+    // 버튼이 곧 바닥의 탭」 — a top strip button holds one panel, so it takes
+    // none on top of it; a panel comes to the strip by its empty slot.
+    if (_WorkspaceRail.isTopSlot(dockId) &&
+        _state._layout.tabsIn(dockId).isNotEmpty) {
+      return false;
     }
+    final going = _goingTo(dockId, data.tabIds);
     return going.isNotEmpty &&
         going.every(
           (tabId) => _state._layout.canMoveTab(tabId: tabId, toDockId: dockId),
