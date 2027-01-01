@@ -398,9 +398,15 @@ void main() {
 
     test('each loses what was held on it, and nothing else', () {
       session.celLayers.delete(onBoth());
-      expect((saidOn(row), saidOn(parted)), (['1', '3'], ['2', '3']));
+      expect([saidOn(row), saidOn(parted)], [
+        ['1', '3'],
+        ['2', '3'],
+      ]);
       session.undo();
-      expect((saidOn(row), saidOn(parted)), (['1', '2', '3'], ['1', '2', '3']));
+      expect([saidOn(row), saidOn(parted)], [
+        ['1', '2', '3'],
+        ['1', '2', '3'],
+      ]);
     });
 
     test('each is laid, named, copied and put in a folder of its own', () {
@@ -408,13 +414,19 @@ void main() {
         ..lay(onBoth(), (now) => now.withEye(isVisible: false))
         ..rename(onBoth(), 'x');
       expect(
-        (saidOn(row), saidOn(parted)),
-        (['1', '2x-', '3'], ['1x-', '2', '3']),
+        [saidOn(row), saidOn(parted)],
+        [
+          ['1', '2x-', '3'],
+          ['1x-', '2', '3'],
+        ],
       );
       session.celLayers.duplicate(onBoth(), nameOf: (_) => 'y');
       expect(
-        (saidOn(row), saidOn(parted)),
-        (['1', '2x-', '4y-', '3'], ['1x-', '4y-', '2', '3']),
+        [saidOn(row), saidOn(parted)],
+        [
+          ['1', '2x-', '4y-', '3'],
+          ['1x-', '4y-', '2', '3'],
+        ],
       );
       session.celLayers.folder(onBoth(), laying: laidPlain);
       List<bool> folders(LayerId of) => [
@@ -423,8 +435,11 @@ void main() {
           node is CelFolder,
       ];
       expect(
-        (folders(row), folders(parted)),
-        ([false, true, false, false], [true, false, false, false]),
+        [folders(row), folders(parted)],
+        [
+          [false, true, false, false],
+          [true, false, false, false],
+        ],
       );
     });
 
