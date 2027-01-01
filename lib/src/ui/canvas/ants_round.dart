@@ -85,15 +85,9 @@ final class AntsRound implements Ants {
   /// Lays the strip round every contour, the pattern begun anew at each: from
   /// one to the next by turns that have no width, which draw nothing.
   void _lay(StripTurns strip, _Place place) {
-    final PixelContours(:starts, :xy, :pointCount) = _contours;
-    debugLaid += pointCount;
+    debugLaid += _contours.pointCount;
     final off = strip.half / place.scale;
-    for (var contour = 0; contour + 1 < starts.length; contour += 1) {
-      final first = starts[contour];
-      final many = starts[contour + 1] - first;
-      if (many == 0) {
-        continue;
-      }
+    _eachContour((xy, first, many) {
       var (cameX, cameY) = _way(xy, first + many - 1, first);
       var along = 0.0;
       for (var i = 0; i <= many; i += 1) {
@@ -119,7 +113,7 @@ final class AntsRound implements Ants {
             place.scale;
         (cameX, cameY) = (goesX, goesY);
       }
-    }
+    });
   }
 
   /// The way from point [from] of [xy] to point [to]: along an axis, one
@@ -133,14 +127,8 @@ final class AntsRound implements Ants {
   /// long sides one by one, and what is short between them by the box round
   /// some of it.
   void _meet(SquaresMet squares, _Place place, double reach) {
-    final PixelContours(:starts, :xy) = _contours;
     const some = SquaresMet.side / 2;
-    for (var contour = 0; contour + 1 < starts.length; contour += 1) {
-      final first = starts[contour];
-      final many = starts[contour + 1] - first;
-      if (many == 0) {
-        continue;
-      }
+    _eachContour((xy, first, many) {
       ui.Offset at(int i) {
         final point = first + i % many;
         return place.of(xy[2 * point].toDouble(), xy[2 * point + 1].toDouble());
@@ -165,6 +153,19 @@ final class AntsRound implements Ants {
         last = next;
       }
       squares.meetTheBox(box, reach);
+    });
+  }
+
+  /// Every contour there is anything of: where its points start in [xy], and
+  /// how many they are.
+  void _eachContour(void Function(Int32List xy, int first, int many) round) {
+    final PixelContours(:starts, :xy) = _contours;
+    for (var contour = 0; contour + 1 < starts.length; contour += 1) {
+      final first = starts[contour];
+      final many = starts[contour + 1] - first;
+      if (many > 0) {
+        round(xy, first, many);
+      }
     }
   }
 }

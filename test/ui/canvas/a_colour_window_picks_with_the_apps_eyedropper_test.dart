@@ -29,6 +29,7 @@ import 'package:anicel/src/ui/widgets/over_the_page.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart' show sweep;
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/panel_finders.dart' show mainCanvasPanel;
 import '../../helpers/shared_pill.dart';
 import '../brush_canvas_test_helpers.dart' show eyedropperSwatchColor;
 
@@ -87,14 +88,18 @@ void main() {
   BrushToolState hand(WidgetTester tester) =>
       workspace(tester).brushTool!.value;
 
-  /// Where the canvas is seen: the ground its tools stand on.
-  Rect groundOf(WidgetTester tester) => tester.getRect(
-    find.byWidgetPredicate(
+  Finder groundIn(Finder panel) => find.descendant(
+    of: panel,
+    matching: find.byWidgetPredicate(
       (widget) =>
           widget is MetaData &&
           identical(widget.metaData, LentEyedropper.ground),
     ),
   );
+
+  /// Where the canvas is seen: the ground its tools stand on.
+  Rect groundOf(WidgetTester tester) =>
+      tester.getRect(groundIn(mainCanvasPanel()));
 
   /// The canvas under a point of the screen.
   CanvasPoint under(WidgetTester tester, Offset at) {
