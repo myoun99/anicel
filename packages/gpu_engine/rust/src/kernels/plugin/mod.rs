@@ -305,7 +305,7 @@ impl Plugin {
         };
         let Rendering { chunking, made, drawn, rect, since: drawn_since, reach: laid_to } = rendering;
         let plugin = Sent(std::ptr::from_ref(self));
-        pace::batched_then(engine, chunking, Batches::default(), given_up.clone(), move |engine, chunked| {
+        pace::batched_then(engine, chunking, given_up.held(Batches::default()), given_up.clone(), move |engine, chunked| {
             // SAFETY: the plug-in is its caller's to keep till `then` is
             // told (above).
             let plugin = unsafe { &*plugin.taken() };
