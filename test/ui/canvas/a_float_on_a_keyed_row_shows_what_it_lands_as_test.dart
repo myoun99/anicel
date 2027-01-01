@@ -1052,6 +1052,9 @@ void main() {
       isFalse,
       reason: 'the write the move began is on its way, nothing behind it yet',
     );
+    // What was run ahead of it, the canvas at rest, is given up first: the
+    // engine says so turns later.
+    await settleAsync(tester, () => gate.asked > before);
     await pumpFrames(tester, 2);
     expect(gate.asked, before + 1, reason: '⛔CONTROL: a write on its way');
     for (final times in [2.0, 3.0]) {

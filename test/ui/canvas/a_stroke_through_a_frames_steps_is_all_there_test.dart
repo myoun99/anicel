@@ -137,6 +137,7 @@ void main() {
   ResolvedLayerEffect plugin({
     int by = 3,
     Future<void> Function()? answersOnce,
+    bool goesThrough = false,
   }) => wornAt(
     'plugin',
     ResolvedLayerEffect(
@@ -147,6 +148,7 @@ void main() {
         // Ends in a later turn, as one the GPU runs does.
         ShiftingFxPlugin(
           by: by,
+          goesThrough: goesThrough,
           answersOnce:
               answersOnce ??
               () => Zone.root.run(
@@ -969,6 +971,8 @@ void main() {
       final standing = await come(tester, _Landings(), nodes);
       final own = runs.length;
       await standing.dab(4);
+      // The app's next frame, long before the rest would be over.
+      await tester.pump();
       await rests(tester, 200);
       expect(runs.skip(own), [null]);
       expect(
@@ -1044,31 +1048,37 @@ void main() {
       await _turnsFor(tester, const Duration(milliseconds: 40));
     });
 
-    testWidgets('left while it is run, keeps nothing of it', (tester) async {
-      final ends = [Completer<void>()..complete(), Completer<void>()];
-      var runs = 0;
-      final nodes = [
-        penOn([
-          plugin(answersOnce: () {
-            runs += 1;
-            return ends[runs == 2 ? 1 : 0].future;
-          }),
-        ]),
-      ];
-      final standing = await come(tester, _Landings(), nodes);
-      expect(runs, 1, reason: '⛔premise');
-      await tester.pump(const Duration(milliseconds: 101));
-      await _turnsFor(tester, const Duration(milliseconds: 40));
-      expect(runs, 2, reason: '⛔premise: on its way');
-      final base = standing.overlay.preBlendBase!;
-      await standing.handAnew([penOn(const [])]);
-      ends.last.complete();
-      await rests(tester, 200);
-      expect(FxPluginStages.debugKeepsOn(base), isFalse);
-      await standing.handAnew(nodes);
-      await theFrameIsShown(tester);
-      expect(runs, 3);
-    });
+    for (final goesThrough in [false, true]) {
+      testWidgets('left while it is run, keeps nothing of it'
+          '${goesThrough ? ', though it went through' : ''}', (tester) async {
+        final ends = [Completer<void>()..complete(), Completer<void>()];
+        var runs = 0;
+        final nodes = [
+          penOn([
+            plugin(
+              goesThrough: goesThrough,
+              answersOnce: () {
+                runs += 1;
+                return ends[runs == 2 ? 1 : 0].future;
+              },
+            ),
+          ]),
+        ];
+        final standing = await come(tester, _Landings(), nodes);
+        expect(runs, 1, reason: '⛔premise');
+        await tester.pump(const Duration(milliseconds: 101));
+        await _turnsFor(tester, const Duration(milliseconds: 40));
+        expect(runs, 2, reason: '⛔premise: on its way');
+        final base = standing.overlay.preBlendBase!;
+        await standing.handAnew([penOn(const [])]);
+        ends.last.complete();
+        await rests(tester, 200);
+        expect(FxPluginStages.debugKeepsOn(base), isFalse);
+        await standing.handAnew(nodes);
+        await theFrameIsShown(tester);
+        expect(runs, 3);
+      });
+    }
 
     for (final rested in [false, true]) {
       testWidgets('a run begun on it ${rested ? 'after' : 'before'} it rested '

@@ -242,6 +242,7 @@ final class ShiftingFxPlugin implements FxPluginRunner {
     this.reachFails = false,
     this.readsTheMoment = true,
     this.answersOnce,
+    this.goesThrough = false,
   });
 
   final int? by;
@@ -255,6 +256,10 @@ final class ShiftingFxPlugin implements FxPluginRunner {
   /// What its answer waits for, if anything: a device's plug-in's comes once
   /// the GPU has run it, turns of the app's later.
   final Future<void> Function()? answersOnce;
+
+  /// Whether it makes its picture though given up on its way: told so past
+  /// the last it sent the GPU.
+  final bool goesThrough;
   int renders = 0;
 
   /// How many of those were given up on their way.
@@ -318,7 +323,9 @@ final class ShiftingFxPlugin implements FxPluginRunner {
     // As a device's run ends, given up ([GpuGivenUp]): with nothing.
     if (input case StepInput(givenUp: GpuGivenUp(isSo: true)) when !fails) {
       givenUp += 1;
-      return null;
+      if (!goesThrough) {
+        return null;
+      }
     }
     if (fails) {
       return null;
