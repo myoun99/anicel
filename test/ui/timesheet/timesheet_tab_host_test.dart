@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
 
 import '../../helpers/frame_census.dart';
+import '../../helpers/number_pad_keyboard.dart';
 
 const _inkLayerKey = ValueKey<String>('timesheet-ink-layer');
 const _inkToggleKey = ValueKey<String>('timesheet-brush-toggle-button');
@@ -264,6 +265,49 @@ void main() {
         '大川',
         reason: 'one name — the one 컷 스태프 shows',
       );
+    });
+
+    testWidgets('🎯the length printed asks the cut\'s length by the window the '
+        'timeline asks it by, and sets it in one undo (F-780)', (
+      tester,
+    ) async {
+      await pumpHost(tester, brushAllowed: false);
+      final was = session.requireActiveCut.duration;
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('timesheet-length-of-p0')),
+      );
+      await tester.pumpAndSettle();
+      Finder keyed(String value) => find.byKey(ValueKey<String>(value));
+      expect(keyed('cut-end-line-dialog'), findsOneWidget);
+      await tester.tap(keyed('cut-end-line-entry-frames'));
+      await tester.pump();
+      await typeOnThePad(tester, 'cut-end-line-field', '${was + 200}');
+      await tester.tap(keyed('cut-end-line-apply'));
+      await tester.pumpAndSettle();
+
+      expect(session.requireActiveCut.duration, was + 200);
+      expect(
+        keyed('timesheet-length-of-p1'),
+        findsOneWidget,
+        reason: 'a page more prints it too',
+      );
+      session.historyManager.undo();
+      await tester.pumpAndSettle();
+      expect(session.requireActiveCut.duration, was);
+      expect(session.historyManager.canUndo, isFalse, reason: 'it was one');
+    });
+
+    testWidgets('⛔with the brush on, the length takes the pen and no press', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('timesheet-length-of-p0')),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
     });
 
     Future<void> typeInto(WidgetTester tester, String box, String words) async {

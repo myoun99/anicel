@@ -236,6 +236,11 @@ void main() {
         near(pixels(boxes[TimesheetHeaderField.time]!.value)),
         const Rect.fromLTWH(1663, 93, 541, 123),
       );
+      // F-780: the viewer's numbers fill that row, and it is their button.
+      expect(
+        layout.lengthPrintedOn(0, face: const TextStyle())?.words,
+        boxes[TimesheetHeaderField.time]!.value,
+      );
       expect(
         near(pixels(layout.memoBandRect(0))),
         const Rect.fromLTWH(89, 275, 2776, 640),
