@@ -503,6 +503,8 @@ void main() {
       'on as it comes, pressed it is off, and pressed again on', (
     tester,
   ) async {
+    // As the app comes: the tests' own baseline lays a line straight.
+    AppInput.settings.value = const AppInputSettings();
     await pumpDialog(tester);
     final row = find.byKey(
       const ValueKey<String>('settings-curve-fast-strokes'),
