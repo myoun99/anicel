@@ -26,20 +26,20 @@ void main() {
       'is the one', () {
     final s = stood();
     final cel = s.selectedFrame!;
-    final over = s.standingCelLayers.numberIn(cel);
+    final over = s.standingCelLayers.numberIn(s.activeLayerId!, cel);
     expect(over, isNot(1), reason: '⛔premise');
     var heard = 0;
     s.standingCelLayers.turns.addListener(() => heard += 1);
     final before = EditorCanvasArea.shownBy(s);
 
-    s.celLayers.standOn(cel.id, over);
+    s.celLayers.standOn(s.activeLayerId!, cel.id, over);
     expect((EditorCanvasArea.shownBy(s), heard), (before, 0));
-    s.celLayers.standOn(cel.id, 1);
+    s.celLayers.standOn(s.activeLayerId!, cel.id, 1);
     final first = EditorCanvasArea.shownBy(s);
     expect(first, isNot(before));
     expect(heard, greaterThan(0));
     heard = 0;
-    s.celLayers.standOn(cel.id, over);
+    s.celLayers.standOn(s.activeLayerId!, cel.id, over);
     expect(EditorCanvasArea.shownBy(s), isNot(first));
     expect(heard, greaterThan(0));
   });

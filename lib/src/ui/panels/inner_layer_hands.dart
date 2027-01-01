@@ -57,7 +57,9 @@ void stepInnerLayer(EditorSessionManager session, {required bool up}) {
   final stood = innerLayersStoodIn(session);
   if (stood == null) return;
   final layers = stood.cel.layers;
-  final place = layers.placeOf(session.standingCelLayers.numberIn(stood.cel));
+  final place = layers.placeOf(
+    session.standingCelLayers.numberIn(stood.row, stood.cel),
+  );
   final lines = celPlacesListed(layers);
   final from = place == null
       ? -1
@@ -71,7 +73,7 @@ void stepInnerLayer(EditorSessionManager session, {required bool up}) {
   if (next != null) {
     // A walk lets the selection go, inside it too (F-664).
     session.clearTimelineSelections();
-    session.celLayers.standOn(stood.cel.id, next);
+    session.celLayers.standOn(stood.row, stood.cel.id, next);
   }
 }
 
@@ -253,7 +255,7 @@ CelNodeHeld? _stoodOn(
   EditorSessionManager session,
   ({LayerId row, Frame cel}) stood,
 ) => switch (stood.cel.layers.placeOf(
-  session.standingCelLayers.numberIn(stood.cel),
+  session.standingCelLayers.numberIn(stood.row, stood.cel),
 )) {
   null => null,
   final at => (row: stood.row, cel: stood.cel.id, at: at),

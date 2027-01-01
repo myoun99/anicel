@@ -466,9 +466,12 @@ class EditorCanvasArea extends StatefulWidget {
       layer: session.activeLayerId,
       // The answer and not its turns: a cel of one layer has the one, and
       // the first come to of all is no news.
-      celLayer: switch (session.selectedFrame) {
-        final cel? => session.standingCelLayers.numberIn(cel),
-        null => null,
+      celLayer: switch ((session.activeLayerId, session.selectedFrame)) {
+        (final row?, final cel?) => session.standingCelLayers.numberIn(
+          row,
+          cel,
+        ),
+        _ => null,
       },
       celContent: cels.celContentRevision.value,
       celPixels: cels.celPixelRevision.value,

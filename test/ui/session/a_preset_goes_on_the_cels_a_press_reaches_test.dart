@@ -86,7 +86,7 @@ void main() {
     expect(held(s, row, 5), born);
     expect(held(s, row, 6), isNull);
     // Come to as a cel for the first time: its topmost.
-    expect(s.standingCelLayers.numberIn(celAt(s, row, 5)!), 2);
+    expect(s.standingCelLayers.numberIn(row, celAt(s, row, 5)!), 2);
     s.historyManager.undo();
     expect(held(s, row, 5), isNull);
   });
@@ -99,10 +99,10 @@ void main() {
     s.selectFrameIndex(5);
     s.createDrawingAtCurrentFrame();
     expect(held(s, row, 5), ['#1'], reason: '⛔premise');
-    expect(s.standingCelLayers.numberIn(celAt(s, row, 5)!), 1);
+    expect(s.standingCelLayers.numberIn(row, celAt(s, row, 5)!), 1);
     putOn(s);
     expect(held(s, row, 5), born);
-    expect(s.standingCelLayers.numberIn(celAt(s, row, 5)!), 2);
+    expect(s.standingCelLayers.numberIn(row, celAt(s, row, 5)!), 2);
   });
 
   test('🎯one undo stands the hand where it stood in the cel before, and a '
@@ -112,9 +112,9 @@ void main() {
     s.selectLayer(row);
     s.selectFrameIndex(5);
     s.createDrawingAtCurrentFrame();
-    int stood() => s.standingCelLayers.numberIn(celAt(s, row, 5)!);
+    int stood() => s.standingCelLayers.numberIn(row, celAt(s, row, 5)!);
     putOn(s);
-    s.celLayers.standOn(celAt(s, row, 5)!.id, 1);
+    s.celLayers.standOn(row, celAt(s, row, 5)!.id, 1);
     s.undo();
     expect((held(s, row, 5), stood()).toString(), '([#1], 1)');
     s.redo();
@@ -128,11 +128,11 @@ void main() {
     paint(s, drawnRow, cel, 90);
     putOn(s);
     expect(held(s, drawnRow, 0), drawn, reason: '⛔premise');
-    s.celLayers.standOn(cel, 3);
+    s.celLayers.standOn(drawnRow, cel, 3);
     s.undo();
     s.redo();
     expect(
-      s.standingCelLayers.numberIn(celAt(s, drawnRow, 0)!),
+      s.standingCelLayers.numberIn(drawnRow, celAt(s, drawnRow, 0)!),
       1,
       reason: 'drawn on already, it was left on its own',
     );
@@ -146,11 +146,11 @@ void main() {
     s.selectFrameIndex(2);
     s.selectFrameIndex(0);
     putOn(s);
-    s.celLayers.standOn(celAt(s, row, 0)!.id, 3);
+    s.celLayers.standOn(row, celAt(s, row, 0)!.id, 3);
     sweep(s, row, from: 2, to: 2);
     putOn(s);
     expect(held(s, row, 2), drawn, reason: '⛔premise');
-    expect(s.standingCelLayers.numberIn(celAt(s, row, 2)!), 1);
+    expect(s.standingCelLayers.numberIn(row, celAt(s, row, 2)!), 1);
   });
 
   test('a cel that had them all already is no part of the step: its undo '
@@ -161,14 +161,14 @@ void main() {
     s.selectFrameIndex(0);
     putOn(s);
     final full = celAt(s, row, 0)!;
-    s.celLayers.standOn(full.id, 1);
+    s.celLayers.standOn(row, full.id, 1);
     sweep(s, row, from: 0, to: 2);
     putOn(s);
     expect(held(s, row, 2), drawn, reason: '⛔premise: the other took them');
-    s.celLayers.standOn(full.id, 3);
+    s.celLayers.standOn(row, full.id, 3);
     s.undo();
     expect(held(s, row, 2), ['#1'], reason: '⛔premise: undone');
-    expect(s.standingCelLayers.numberIn(celAt(s, row, 0)!), 3);
+    expect(s.standingCelLayers.numberIn(row, celAt(s, row, 0)!), 3);
   });
 
   test('a redo stands the hand on the layer of the name it came by, as the '
@@ -184,7 +184,7 @@ void main() {
           (row: row, cel: other.id, at: const [0]),
         ], 'paint');
       }
-      s.celLayers.standOn(other.id, 1);
+      s.celLayers.standOn(row, other.id, 1);
       final at = blank ? 6 : 9;
       if (blank) {
         s.selectFrameIndex(at);
@@ -192,11 +192,11 @@ void main() {
       }
       s.selectFrameIndex(at);
       putOn(s);
-      final stood = s.standingCelLayers.numberIn(celAt(s, row, at)!);
+      final stood = s.standingCelLayers.numberIn(row, celAt(s, row, at)!);
       s.undo();
       s.redo();
       expect(
-        s.standingCelLayers.numberIn(celAt(s, row, at)!),
+        s.standingCelLayers.numberIn(row, celAt(s, row, at)!),
         stood,
         reason: 'on a cel made before: $blank',
       );

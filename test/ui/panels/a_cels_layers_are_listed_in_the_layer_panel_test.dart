@@ -237,7 +237,10 @@ void main() {
     await tester.tap(line);
     await tester.pumpAndSettle();
     expect(
-      session.standingCelLayers.numberIn(innerLayersStoodIn(session)!.cel),
+      session.standingCelLayers.numberIn(
+        row,
+        innerLayersStoodIn(session)!.cel,
+      ),
       1,
     );
     session.undo();
@@ -261,18 +264,18 @@ void main() {
     await pressPill(tester, 'layers-inner-add');
     await pressPill(tester, 'layers-inner-add');
     expect(lines(tester), [celName(0), 'Layer 3', 'Layer 2', 'Layer 1']);
-    expect(session.standingCelLayers.numberIn(cel(0)), 3);
+    expect(session.standingCelLayers.numberIn(row, cel(0)), 3);
     expect(stoodAt(tester, lineAt(0, [2])), isTrue);
 
     await tester.tap(lineAt(0, [0]));
     await tester.pumpAndSettle();
-    expect(session.standingCelLayers.numberIn(cel(0)), 1);
+    expect(session.standingCelLayers.numberIn(row, cel(0)), 1);
     await pressPill(tester, 'layers-inner-add');
     expect(lines(tester), [celName(0), 'Layer 3', 'Layer 2', 'Layer 4', 'Layer 1']);
 
     await pressPill(tester, 'layers-inner-delete');
     expect(lines(tester), [celName(0), 'Layer 3', 'Layer 2', 'Layer 1']);
-    expect(session.standingCelLayers.numberIn(cel(0)), 1);
+    expect(session.standingCelLayers.numberIn(row, cel(0)), 1);
   });
 
   testWidgets('beside the row\'s cel stand the layers of the cel the '
@@ -293,7 +296,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(lines(tester), [celName(0), 'Layer 2', 'Layer 1']);
     expect(twirl, findsOneWidget);
-    expect(session.standingCelLayers.numberIn(cel(0)), 2);
+    expect(session.standingCelLayers.numberIn(row, cel(0)), 2);
   });
 
   testWidgets('with every cel listed a cel\'s layers stand under it, and '
@@ -324,7 +327,7 @@ void main() {
     await tester.tap(lineAt(1, [0]));
     await tester.pumpAndSettle();
     expect(session.playheadCursors.cutFrame.value, 4);
-    expect(session.standingCelLayers.numberIn(cel(1)), 1);
+    expect(session.standingCelLayers.numberIn(row, cel(1)), 1);
     expect(stoodAt(tester, lineAt(1, [0])), isTrue);
   });
 
@@ -1087,7 +1090,7 @@ void main() {
     await pump(tester, now);
     List<int> stood() => cel(
       0,
-    ).layers.placeOf(session.standingCelLayers.numberIn(cel(0)))!;
+    ).layers.placeOf(session.standingCelLayers.numberIn(row, cel(0)))!;
     Future<List<int>> step({required bool up}) async {
       stepInnerLayer(session, up: up);
       await tester.pumpAndSettle();

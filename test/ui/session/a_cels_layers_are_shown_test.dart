@@ -93,9 +93,9 @@ void main() {
       layer(3, opacity: 0.5),
     ]);
     // Stood on the one not shown: none of them is live.
-    s.standingCelLayers.pick(cel, 2);
+    s.standingCelLayers.pick(row, cel, 2);
     expect(stacked(s, row, drawn: row), ['1 at 1.0', '3 at 0.5']);
-    s.standingCelLayers.pick(cel, 1);
+    s.standingCelLayers.pick(row, cel, 1);
     expect(stacked(s, row, drawn: row), ['1 at 1.0, live', '3 at 0.5']);
   });
 

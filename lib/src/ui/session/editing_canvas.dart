@@ -561,7 +561,10 @@ class EditingCanvas {
       trackId: _selection.selectedTrackId,
       cutId: cutId,
       layerId: activeLayer.id,
-      pictureId: _project.standingCelLayers.pictureIn(selectedFrame),
+      pictureId: _project.standingCelLayers.pictureIn(
+        activeLayer.id,
+        selectedFrame,
+      ),
     );
   }
 
@@ -593,7 +596,10 @@ class EditingCanvas {
     // row's own eye is how a stroke went on landing in a folder the user had
     // switched off. And the eyes inside the cel.
     if (!_project.layers.rowVisible(activeLayer) ||
-        !_project.standingCelLayers.showsIn(_selection.selectedFrame)) {
+        !_project.standingCelLayers.showsIn(
+          activeLayer.id,
+          _selection.selectedFrame,
+        )) {
       return StrokeRefusal.hidden;
     }
     // A media-REFERENCE layer (§6-z23) shows a library asset: a stroke

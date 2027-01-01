@@ -517,6 +517,23 @@ CelOnRow celOnRow(
 /// A cel by the row its pictures are kept under and its id ([celOnRow]).
 typedef CelOnRow = ({LayerId home, FrameId cel});
 
+/// The cel [cel] of the row [layerId] as it would be told of by each row
+/// that shares it, were that row the home of its own pictures ([celOnRow]):
+/// what is kept of a cel under all of these is found again from every one of
+/// them after its link is cut, or the home's row is gone.
+Iterable<CelOnRow> celOnEachRowSharing(
+  Project project,
+  LayerId layerId,
+  FrameId cel, {
+  required CutId? standing,
+}) => [
+  for (final row in {
+    layerId,
+    ...celBankLanesOfRow(project, layerId, standing: standing).rows,
+  })
+    (home: row, cel: cel),
+];
+
 /// The rows one step lays, each less the cels the step orphaned
 /// ([layerLeavingWhatItOrphaned]) — asked of its bank as the whole step
 /// leaves it: a cel one of two linked rows lets go of is the other's where

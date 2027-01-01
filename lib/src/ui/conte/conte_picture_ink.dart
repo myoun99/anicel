@@ -42,10 +42,10 @@ typedef ContePictureProject = ({
   celKeyOf,
   // The picture of a cel its pen draws into ([StandingCelLayers]): the
   // canvas's own answer.
-  PictureId Function(Frame cel) pictureStoodOn,
+  PictureId Function(LayerId row, Frame cel) pictureStoodOn,
   // Why that picture takes no ink — the canvas's answer too: its eye is
   // off, or the cel's.
-  String? Function(Frame cel) refusalIn,
+  String? Function(LayerId row, Frame cel) refusalIn,
   CameraView Function(Cut cut, int frameIndex) cameraViewOf,
   // The cel a picture of a cell with no block draws into, the conte row it
   // is on and the cut the picture draws through — named before it exists
@@ -154,7 +154,7 @@ ContePicture? _pictureOf(
         // One not made yet is born with its first.
         cel == null
             ? PictureId.first(frameId)
-            : project.pictureStoodOn(cel),
+            : project.pictureStoodOn(layer.id, cel),
       ),
       plane: cut.canvasSize,
       picture: (
@@ -168,7 +168,7 @@ ContePicture? _pictureOf(
           ? project.refusalOf(CutId(cell.cutId))
           : cel == null
           ? null
-          : project.refusalIn(cel),
+          : project.refusalIn(layer.id, cel),
     ),
     cut: cut,
     layer: layer,

@@ -234,7 +234,11 @@ class EditingStackMap {
         pixels == (cut: null, row: entry.layer.id, cel: entry.frame.id);
     if (!active ||
         entry.frame.id != _heldCel ||
-        entry.picture != _project.standingCelLayers.pictureIn(entry.frame) ||
+        entry.picture !=
+            _project.standingCelLayers.pictureIn(
+              entry.layer.id,
+              entry.frame,
+            ) ||
         !itsOwnPicture) {
       return CanvasLayerImageRequest(
         frameKey: key,

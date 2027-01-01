@@ -2684,7 +2684,10 @@ class EditorSessionManager extends ChangeNotifier
   // because `layerAcceptsBrushInput` answers both. Callers name it: a
   // forwarder here would be a second name for the same verb (round 8, G4).
   @override
-  final StandingCelLayers standingCelLayers = StandingCelLayers();
+  late final StandingCelLayers standingCelLayers = StandingCelLayers(
+    project: repository.requireProject,
+    standing: () => activeCutId,
+  );
 
   late final EditingCanvas editingCanvas = EditingCanvas(
     project: this,
@@ -4261,8 +4264,8 @@ class EditorSessionManager extends ChangeNotifier
     if (playbackRig.playback.isActive || standsWithItsPicture.waiting != null) {
       return;
     }
-    if (selectedFrame case final cel?) {
-      standingCelLayers.comeTo(cel);
+    if ((activeLayerId, selectedFrame) case (final row?, final cel?)) {
+      standingCelLayers.comeTo(row, cel);
     }
   }
 

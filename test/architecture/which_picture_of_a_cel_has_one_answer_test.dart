@@ -111,7 +111,7 @@ void main() {
   });
 
   test('🚨a session keeps one answer to which layer is stood on', () {
-    expect(linesWriting('StandingCelLayers()'), {
+    expect(linesWriting('= StandingCelLayers('), {
       'lib/src/ui/editor_session_manager.dart': 1,
     });
   });

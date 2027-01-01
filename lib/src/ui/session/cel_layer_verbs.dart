@@ -54,16 +54,16 @@ class CelLayerVerbs {
   final ValueNotifier<TimelineDragPreview?> _dragPreview;
   final bool Function() _strokeInFlight;
 
-  /// Stands on the layer [number] of [cel] and says so — a hand's door. One
+  /// Stands on the layer [number] of [row]'s [cel] and says so — a hand's door. One
   /// only picked ([StandingCelLayers.pick]) told nobody.
   ///
   /// Under the pen it stays where it is (`EditorSessionManager.standOnRow`):
   /// F-761's key pressed in a stroke threw the stroke away.
-  void standOn(FrameId cel, int number) {
+  void standOn(LayerId row, FrameId cel, int number) {
     if (_strokeInFlight()) {
       return;
     }
-    _project.standingCelLayers.pick(cel, number);
+    _project.standingCelLayers.pick(row, cel, number);
     _changes.notifyChanged();
   }
 
@@ -71,7 +71,7 @@ class CelLayerVerbs {
   void add(LayerId row, FrameId cel) {
     if (_celOf(row, cel) case final held?) {
       final number = held.nextLayerNumber();
-      final layers = _withOverTheStood(held, CelLayer(number: number));
+      final layers = _withOverTheStood(row, held, CelLayer(number: number));
       _write(
         (row: row, cel: cel),
         layers,
@@ -88,15 +88,19 @@ class CelLayerVerbs {
     if (_celOf(row, cel) case final held?) {
       _write(
         (row: row, cel: cel),
-        _withOverTheStood(held, CelFolder(nodes: const [], laying: laying)),
+        _withOverTheStood(
+          row,
+          held,
+          CelFolder(nodes: const [], laying: laying),
+        ),
         'Add inner folder',
       );
     }
   }
 
-  CelLayers _withOverTheStood(Frame cel, CelLayerNode made) =>
+  CelLayers _withOverTheStood(LayerId row, Frame cel, CelLayerNode made) =>
       cel.layers.withOver(
-        cel.layers.placeOf(_project.standingCelLayers.numberIn(cel))!,
+        cel.layers.placeOf(_project.standingCelLayers.numberIn(row, cel))!,
         made,
       );
 
@@ -148,7 +152,7 @@ class CelLayerVerbs {
         if (left == null) {
           return (layers: cel.layers, stoodOn: null);
         }
-        final stood = _project.standingCelLayers.numberIn(cel);
+        final stood = _project.standingCelLayers.numberIn(row, cel);
         final before = [for (final layer in cel.layers.layers) layer.number];
         final under = before
             .take(before.indexOf(stood) + 1)

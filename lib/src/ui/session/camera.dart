@@ -280,7 +280,7 @@ class Camera {
         trackId: _selection.selectedTrackId,
         cutId: cut.id,
         layerId: layer.id,
-        pictureId: _project.standingCelLayers.pictureIn(frame),
+        pictureId: _project.standingCelLayers.pictureIn(layer.id, frame),
       );
     }
     return null;

@@ -485,12 +485,12 @@ class PixelVerbs {
   BrushFrameKey? _pictureStoodOnIn(Cut cut, Layer layer) {
     final row = _reachableRow(cut, layer);
     final cel = row == null ? null : _celAt(row, null);
-    return cel == null || !_project.standingCelLayers.showsIn(cel)
+    return cel == null || !_project.standingCelLayers.showsIn(row!.id, cel)
         ? null
         : _project.brushFrameKeyForCut(
             cut,
-            row!.id,
-            _project.standingCelLayers.pictureIn(cel),
+            row.id,
+            _project.standingCelLayers.pictureIn(row.id, cel),
           );
   }
 

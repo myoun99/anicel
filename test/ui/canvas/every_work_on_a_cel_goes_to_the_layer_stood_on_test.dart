@@ -162,7 +162,7 @@ void main() {
     ),
     (
       by: 'a press on a layer in the cel',
-      stands: (app) => app.session.celLayers.standOn(app._cel, 1),
+      stands: (app) => app.session.celLayers.standOn(app._row, app._cel, 1),
     ),
     (
       by: 'the key of the rows',
@@ -195,7 +195,10 @@ void main() {
       expect(
         (
           app.session.activeLayerId,
-          app.session.standingCelLayers.numberIn(app.session.selectedFrame!),
+          app.session.standingCelLayers.numberIn(
+            app.session.activeLayerId!,
+            app.session.selectedFrame!,
+          ),
         ),
         (app._row, 2),
         reason: 'it waits for the pen, as the playhead does',
@@ -206,6 +209,7 @@ void main() {
         (
           app.session.activeLayerId,
           app.session.standingCelLayers.numberIn(
+            app._row,
             app.session.layerById(app._row)!.frames.single,
           ),
         ),
@@ -644,7 +648,7 @@ class _App {
         _inkOf(layer.number),
       );
     }
-    session.celLayers.standOn(app._cel, on);
+    session.celLayers.standOn(app._row, app._cel, on);
     // The colour a verb looks for is the layer's own, the one it lays the
     // hand's.
     final settings = PixelVerbSettings.settings;
@@ -660,7 +664,10 @@ class _App {
     // Stood on where it does not show, the canvas holds no cel at all.
     expect(
       (
-        session.standingCelLayers.numberIn(session.selectedFrame!),
+        session.standingCelLayers.numberIn(
+          session.activeLayerId!,
+          session.selectedFrame!,
+        ),
         coordinator.activeFrameKey.pictureId == PictureId.at(app._cel, on),
       ),
       (on, celLayersShown(layers).contains(on)),
@@ -697,7 +704,10 @@ class _App {
 
   /// Whether the layer stood on shows.
   bool get standsWhereItShows => celLayersShown(_layers).contains(
-    session.standingCelLayers.numberIn(session.selectedFrame!),
+    session.standingCelLayers.numberIn(
+      session.activeLayerId!,
+      session.selectedFrame!,
+    ),
   );
 
   CelLayers get _layers =>

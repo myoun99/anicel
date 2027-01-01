@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/core/tree_nodes.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cel_layers.dart';
@@ -107,11 +108,11 @@ void main() {
     // Both were stood on as they were made, each its one layer then.
     expect(drawnInto(s), PictureId.at(first.id, 1));
 
-    s.standingCelLayers.pick(first.id, 3);
+    s.standingCelLayers.pick(row, first.id, 3);
     expect(drawnInto(s), PictureId.at(first.id, 3));
     s.selectFrameIndex(2);
     expect(drawnInto(s), PictureId.at(second.id, 1));
-    s.standingCelLayers.pick(second.id, 2);
+    s.standingCelLayers.pick(row, second.id, 2);
     s.selectFrameIndex(0);
     expect(drawnInto(s), PictureId.at(first.id, 3));
     s.selectFrameIndex(2);
@@ -138,7 +139,7 @@ void main() {
 
     expect(stoodAt(10), 2, reason: 'none named so: the topmost');
     expect(stoodAt(11), 5, reason: 'the lines');
-    s.standingCelLayers.pick(cels.last.id, 3);
+    s.standingCelLayers.pick(row, cels.last.id, 3);
     expect(stoodAt(12), 3, reason: 'picked in it');
     expect(stoodAt(11), 5, reason: 'its own by now, whatever was stood on');
     expect(stoodAt(10), 2);
@@ -325,17 +326,25 @@ void main() {
 
   test('🚨nor is one after a way within the way: the outer one is not over '
       'as the inner one is', () {
-    final standing = StandingCelLayers();
+    const row = LayerId('row');
+    final project = createDefaultProject();
+    final standing = StandingCelLayers(
+      project: () => project,
+      standing: () => null,
+    );
     addTearDown(standing.dispose);
     standing
-      ..comeTo(cel('left', [named(1, 'lines')]))
+      ..comeTo(row, cel('left', [named(1, 'lines')]))
       ..passing(() {
         standing
           ..passing(() {})
-          ..comeTo(cel('gone over', [named(1, 'sky')]));
+          ..comeTo(row, cel('gone over', [named(1, 'sky')]));
       });
     expect(
-      standing.numberIn(cel('to', [named(1, 'lines'), named(2, 'sky')])),
+      standing.numberIn(
+        row,
+        cel('to', [named(1, 'lines'), named(2, 'sky')]),
+      ),
       1,
     );
   });
@@ -364,7 +373,7 @@ void main() {
   test('one picked and no longer there is stood on no more', () {
     final (:s, :row) = stood([layer(1), layer(3)]);
     final cel = celAt(s, row, 0);
-    s.standingCelLayers.pick(cel.id, 3);
+    s.standingCelLayers.pick(row, cel.id, 3);
     s.repository.replaceLayer(
       layer: rowWithLayersHung(s.requireActiveCut.layers.byId(row)!, {
         cel.id: CelLayers(nodes: [layer(1)]),
@@ -377,7 +386,7 @@ void main() {
       'one a pixel verb takes', () {
     final (:s, :row) = stood([layer(1), layer(3)]);
     final cel = celAt(s, row, 0);
-    s.standingCelLayers.pick(cel.id, 3);
+    s.standingCelLayers.pick(row, cel.id, 3);
     expect(
       [
         for (final node in preorderNodes(s.editingCanvas.stack.nodes))
@@ -406,7 +415,7 @@ void main() {
     final (:s, :row) = stood([layer(1), layer(3, shown: false)]);
     final cel = celAt(s, row, 0);
     expect(s.editingCanvas.activeRowStrokeRefusal, isNull);
-    s.standingCelLayers.pick(cel.id, 3);
+    s.standingCelLayers.pick(row, cel.id, 3);
     expect(s.editingCanvas.activeRowStrokeRefusal, StrokeRefusal.hidden);
     expect(drawnInto(s), isNull);
   });
@@ -439,7 +448,7 @@ void main() {
     );
     expect(read(CanvasReadSource.display), 0xFF0000FF);
     expect(read(CanvasReadSource.layer), 0xFFFF0000);
-    s.standingCelLayers.pick(cel.id, 3);
+    s.standingCelLayers.pick(row, cel.id, 3);
     expect(read(CanvasReadSource.layer), 0xFF0000FF);
   });
 }

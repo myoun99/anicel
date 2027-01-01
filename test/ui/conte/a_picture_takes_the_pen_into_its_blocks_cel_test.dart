@@ -240,8 +240,8 @@ void main() {
         cutOf: (id) => id == cutId ? drawn : null,
         celKeyOf: (cut, layer, picture) =>
             celKeyOf(cut, layer, picture.cel).atLayer(picture.number),
-        pictureStoodOn: (cel) => PictureId.at(cel.id, stoodOn),
-        refusalIn: (cel) => whyNot,
+        pictureStoodOn: (_, cel) => PictureId.at(cel.id, stoodOn),
+        refusalIn: (_, _) => whyNot,
         cameraViewOf: (cut, frame) => (
           pose: pose,
           frameSize: canvas,

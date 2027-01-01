@@ -181,6 +181,7 @@ void main() {
     session.celLayers.add(row, cel);
     await tester.pumpAndSettle();
     int stood() => session.standingCelLayers.numberIn(
+      row,
       session.layerById(row)!.frameById(cel)!,
     );
     Future<int> press(LogicalKeyboardKey key) async {

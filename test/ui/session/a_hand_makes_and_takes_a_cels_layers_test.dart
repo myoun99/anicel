@@ -72,7 +72,7 @@ void main() {
     expect(held().layers.layers, hasLength(2));
     expect(drawn(made), isFalse);
     expect(made, greaterThan(copy));
-    expect(session.standingCelLayers.numberIn(held()), made);
+    expect(session.standingCelLayers.numberIn(row, held()), made);
   });
 
   test('and so is one made in a cut that shows the cel of another', () {
@@ -209,9 +209,9 @@ void main() {
     test('🎯$said undone stands the hand where it stood right before it, and '
         'redone where it was left right after — moved in between or not', () {
       session.celLayers.add(row, cel);
-      int stood() => session.standingCelLayers.numberIn(held());
+      int stood() => session.standingCelLayers.numberIn(row, held());
       for (final moved in [false, true]) {
-        session.celLayers.standOn(cel, from);
+        session.celLayers.standOn(row, cel, from);
         final steps = session.historyManager.undoCount;
         edit();
         final numbers = [
@@ -223,6 +223,7 @@ void main() {
 
         if (moved) {
           session.celLayers.standOn(
+            row,
             cel,
             numbers.firstWhere((it) => it != from, orElse: () => after),
           );
@@ -230,7 +231,7 @@ void main() {
         session.undo();
         expect(stood(), from, reason: 'undone, moved: $moved');
 
-        session.celLayers.standOn(cel, from == 1 ? 2 : 1);
+        session.celLayers.standOn(row, cel, from == 1 ? 2 : 1);
         session.redo();
         expect(stood(), after, reason: 'redone, moved: $moved');
         session.undo();
@@ -255,11 +256,12 @@ void main() {
         session.celLayers
           ..add(row, it)
           ..add(row, it)
-          ..standOn(it, 2);
+          ..standOn(row, it, 2);
       }
       List<int> stood() => [
         for (final it in [cel, other])
           session.standingCelLayers.numberIn(
+            row,
             session.layerById(row)!.frameById(it)!,
           ),
       ];
@@ -272,7 +274,7 @@ void main() {
       expect(after, isNot([2, 2]), reason: 'premise: the hand was handed on');
       expect(session.historyManager.undoCount, steps + 1);
 
-      session.celLayers.standOn(cel, 1);
+      session.celLayers.standOn(row, cel, 1);
       session.undo();
       expect(stood(), [2, 2]);
       session.redo();
@@ -282,7 +284,7 @@ void main() {
 
   test('the canvas hears where an undo stands the hand', () {
     session.celLayers.add(row, cel);
-    session.celLayers.standOn(cel, 1);
+    session.celLayers.standOn(row, cel, 1);
     session.celLayers.add(row, cel);
     var turns = 0;
     void turned() => turns += 1;
@@ -424,6 +426,56 @@ void main() {
         (folders(row), folders(parted)),
         ([false, true, false, false], [true, false, false, false]),
       );
+    });
+
+    int stoodOn(LayerId of) => session.standingCelLayers.numberIn(
+      of,
+      session.layerById(of)!.frameById(cel)!,
+    );
+
+    // The next stroke goes there (검증 2027-01-01).
+    test('each is stood in on a layer of its own, and a layer come and undone '
+        'in the one moves nothing in the other', () {
+      session.celLayers
+        ..standOn(parted, cel, 3)
+        ..standOn(row, cel, 1);
+      expect((stoodOn(row), stoodOn(parted)), (1, 3));
+      session.celLayers.add(row, cel);
+      expect((stoodOn(row), stoodOn(parted)), (4, 3));
+      session.undo();
+      expect((stoodOn(row), stoodOn(parted)), (1, 3));
+      session.redo();
+      expect((stoodOn(row), stoodOn(parted)), (4, 3));
+    });
+
+    test('each stands where the one they shared was stood in when the link '
+        'was cut, and where that is undone they are stood in as one', () {
+      int uses() => session.repository.requireProject().linkRegistry.useCountOf(
+        cutId: session.requireActiveCut.id,
+        layerId: parted,
+      );
+      // The first press may only walk to where it was done.
+      for (var press = 0; press < 3 && uses() == 1; press += 1) {
+        session.undo();
+      }
+      expect(uses(), 2, reason: '⛔premise: linked again');
+      session.celLayers.standOn(row, cel, 2);
+      expect(stoodOn(parted), 2, reason: '⛔premise: one cel');
+      // Another name to go by: what is come to for the first time is stood
+      // on by it.
+      final other = session.layerById(row)!.frames.last.id;
+      session.celLayers
+        ..add(row, other)
+        ..standOn(row, other, 1);
+
+      session.layerVerbs.unlinkLayers([parted]);
+      session.celLayers.standOn(row, cel, 1);
+      expect((stoodOn(row), stoodOn(parted)), (1, 2));
+
+      for (var press = 0; press < 3 && uses() == 1; press += 1) {
+        session.undo();
+      }
+      expect((stoodOn(row), stoodOn(parted)), (1, 1));
     });
 
     test('a cel held whole on the one takes none of what is held in the '
@@ -585,31 +637,31 @@ void main() {
     session.celLayers
       ..add(row, cel)
       ..add(row, cel);
-    expect(session.standingCelLayers.numberIn(held()), 3);
+    expect(session.standingCelLayers.numberIn(row, held()), 3);
 
     session.celLayers.delete([(row: row, cel: cel, at: const [2])]);
-    expect(session.standingCelLayers.numberIn(held()), 2);
+    expect(session.standingCelLayers.numberIn(row, held()), 2);
     session.undo();
 
     // The one under it, and not the topmost.
-    session.celLayers.standOn(cel, 2);
+    session.celLayers.standOn(row, cel, 2);
     session.celLayers.delete([(row: row, cel: cel, at: const [1])]);
-    expect(session.standingCelLayers.numberIn(held()), 1);
+    expect(session.standingCelLayers.numberIn(row, held()), 1);
     session.undo();
     session.celLayers.delete([(row: row, cel: cel, at: const [2])]);
 
-    session.celLayers.standOn(cel, 1);
+    session.celLayers.standOn(row, cel, 1);
     session.celLayers.delete([(row: row, cel: cel, at: const [0])]);
-    expect(session.standingCelLayers.numberIn(held()), 2);
+    expect(session.standingCelLayers.numberIn(row, held()), 2);
   });
 
   test('and one that stood over it takes no hand: neither of one taken out, '
       'nor of two made one', () {
-    int stood() => session.standingCelLayers.numberIn(held());
+    int stood() => session.standingCelLayers.numberIn(row, held());
     session.celLayers
       ..add(row, cel)
       ..add(row, cel)
-      ..standOn(cel, 2);
+      ..standOn(row, cel, 2);
     final middle = (row: row, cel: cel, at: const [1]);
     final merged = session.celLayers.mergeDownOf(middle)!;
     session.celLayers.landMergeDown(
@@ -626,7 +678,7 @@ void main() {
     expect(stood(), 1);
 
     session.undo();
-    session.celLayers.standOn(cel, 1);
+    session.celLayers.standOn(row, cel, 1);
     session.celLayers.delete([(row: row, cel: cel, at: const [0])]);
     expect(stood(), 2, reason: 'none under it: the lowest left');
   });
@@ -638,9 +690,9 @@ void main() {
     session.celLayers.add(row, other.id);
     final standing = session.standingCelLayers;
     final turns = standing.turns.value;
-    standing.pick(other.id, 1);
+    standing.pick(row, other.id, 1);
     expect(standing.turns.value, turns + 1);
-    standing.pick(other.id, 1);
+    standing.pick(row, other.id, 1);
     expect(standing.turns.value, turns + 1);
   });
 }

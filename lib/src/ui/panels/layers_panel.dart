@@ -510,7 +510,7 @@ class _LayersPanelState extends State<LayersPanel> {
       if (node is CelFolder) return;
       // The layer first: what stands on the cel stands on it.
       if (node case CelLayer(:final number)) {
-        verbs.standOn(cel.cel, number);
+        verbs.standOn(held.row, cel.cel, number);
       }
       _goTo(held, cel);
       _light(_list.standLine(_laid));

@@ -70,7 +70,7 @@ void main() {
             as ValueNotifier<CanvasReadSource>;
     int? picked(CanvasReadSource reads, int on) {
       source.value = reads;
-      session.standingCelLayers.pick(theCel, on);
+      session.standingCelLayers.pick(row.id, theCel, on);
       final open = tester
           .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel).first)
           .openColourSampler!;

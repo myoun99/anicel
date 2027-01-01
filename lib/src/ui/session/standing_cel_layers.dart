@@ -6,15 +6,19 @@ import '../../models/cel_layers_edited.dart';
 import '../../models/cel_pictures.dart'
     show cutWithLayersHung, rowWithLayersHung;
 import '../../models/cut.dart';
+import '../../models/cut_id.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/project.dart';
 import '../../services/canvas_read_source.dart';
 import '../../services/cel_layers_laid.dart' show celLayersShown;
 import '../../services/command.dart';
 import '../../services/commands/update_layer_timeline_command.dart';
 import '../../services/cut_frame_composite_plan.dart' show exposedCelIdAt;
+import '../../services/project_lookup.dart'
+    show CelOnRow, celOnEachRowSharing, celOnRow;
 import '../../services/project_repository.dart';
 
 /// Which of its layers the hand stands on in each cel: the one it last
@@ -23,15 +27,50 @@ import '../../services/project_repository.dart';
 ///
 /// 🗣️유저 2026-12-29 (card a-cel-holds-layers-of-its-own): 「다른셀로가는건
 /// 클튜기준으로 하고싶은데. 클튜가 마지막에 선택했던 레이어려나?」 — so each
-/// cel has its own answer, by the cel: the rows and cuts that share it stand
-/// on the one layer. The run's alone: no file says it.
+/// cel has its own answer, by the cel ([celOnRow]): the rows and cuts that
+/// share it stand on the one layer. The run's alone: no file says it.
 ///
 /// 🔬In a cel come to for the first time it is the one named as the layer
 /// stood on just before, and the topmost where none is — Clip Studio Paint
 /// EX's own (검증/메인PC 2026-12-30: by its name and not its place, told
 /// apart in a cel with the middle one deleted).
 final class StandingCelLayers {
-  final Map<FrameId, int> _picked = {};
+  StandingCelLayers({
+    required Project Function() project,
+    required CutId? Function() standing,
+  }) : _project = project,
+       _standing = standing;
+
+  final Project Function() _project;
+  final CutId? Function() _standing;
+
+  /// The number picked in each cel, under every row that shares it
+  /// ([celOnEachRowSharing]) and read under its home's ([celOnRow]): a row
+  /// whose link is cut stands where the cel it shared did, and from then on
+  /// by itself. ↩️It was kept by the cel's id alone, which the two keep
+  /// (F-759, 검증 2027-01-01): a layer pressed in the one row moved the
+  /// other's next stroke to another of its layers.
+  final Map<CelOnRow, int> _picked = {};
+
+  int? _pickedIn(LayerId row, FrameId cel) =>
+      _picked[celOnRow(_project(), row, cel, standing: _standing())];
+
+  /// Keeps [number] as the one picked in [row]'s cel [cel], or none where it
+  /// is null.
+  void _keep(LayerId row, FrameId cel, int? number) {
+    for (final at in celOnEachRowSharing(
+      _project(),
+      row,
+      cel,
+      standing: _standing(),
+    )) {
+      if (number == null) {
+        _picked.remove(at);
+      } else {
+        _picked[at] = number;
+      }
+    }
+  }
 
   /// The name of the layer the hand stood on last, in whichever cel.
   Object? _lastName;
@@ -48,10 +87,11 @@ final class StandingCelLayers {
   ValueListenable<int> get turns => _turns;
   final ValueNotifier<int> _turns = ValueNotifier(0);
 
-  /// The hand picks the layer [number] of [cel]. ⚠️Nobody is told: a hand
-  /// that only stands goes through `CelLayerVerbs.standOn`, and one that
-  /// writes the cel stands by its step ([hangingStepOf]).
-  void pick(FrameId cel, int number) => _stand({cel: number});
+  /// The hand picks the layer [number] of [row]'s cel [cel]. ⚠️Nobody is
+  /// told: a hand that only stands goes through `CelLayerVerbs.standOn`, and
+  /// one that writes the cel stands by its step ([hangingStepOf]).
+  void pick(LayerId row, FrameId cel, int number) =>
+      _stand(row, {cel: number});
 
   /// THE ONE STEP THAT GIVES CELS THAT STAY OTHER LAYERS: [row]'s with those
   /// [hung] gives each — null where every one holds them already. ⛔No other
@@ -78,7 +118,7 @@ final class StandingCelLayers {
       return null;
     }
     return oneStepOf('Hang layers in cels', [
-      _StandsInCels(this, [
+      _StandsInCels(this, row.id, [
         for (final MapEntry(key: cel, value: layers) in hung.entries)
           if (row.frameById(cel)?.layers != layers) cel,
       ], handedOn: handedOn),
@@ -90,18 +130,11 @@ final class StandingCelLayers {
     ]);
   }
 
-  void _stand(Map<FrameId, int?> on) {
+  void _stand(LayerId row, Map<FrameId, int?> on) {
     var turned = false;
     for (final MapEntry(key: cel, value: number) in on.entries) {
-      if (_picked[cel] == number) {
-        continue;
-      }
-      turned = true;
-      if (number == null) {
-        _picked.remove(cel);
-      } else {
-        _picked[cel] = number;
-      }
+      turned = turned || _pickedIn(row, cel) != number;
+      _keep(row, cel, number);
     }
     if (turned) {
       _turns.value += 1;
@@ -127,15 +160,15 @@ final class StandingCelLayers {
 
   void dispose() => _turns.dispose();
 
-  /// The hand has come to [cel], or stands on in it: its layer stood on is
-  /// its own from now, wherever the hand goes after.
-  void comeTo(Frame cel) {
+  /// The hand has come to [row]'s [cel], or stands on in it: its layer stood
+  /// on is its own from now, wherever the hand goes after.
+  void comeTo(LayerId row, Frame cel) {
     if (_passing) {
       return;
     }
-    final number = numberIn(cel);
+    final number = numberIn(row, cel);
     // What it answered already: no turn.
-    _picked[cel.id] = number;
+    _keep(row, cel.id, number);
     final name = _nameOf(
       cel.layers.layers.firstWhereOrNull((layer) => layer.number == number),
     );
@@ -145,10 +178,10 @@ final class StandingCelLayers {
     }
   }
 
-  /// The number of the layer stood on in [cel].
-  int numberIn(Frame cel) {
+  /// The number of the layer stood on in [row]'s [cel].
+  int numberIn(LayerId row, Frame cel) {
     final layers = cel.layers.layers;
-    final picked = _picked[cel.id];
+    final picked = _pickedIn(row, cel.id);
     final stood =
         layers.firstWhereOrNull((layer) => layer.number == picked) ??
         layers.firstWhereOrNull((layer) => _nameOf(layer) == _lastName) ??
@@ -160,13 +193,14 @@ final class StandingCelLayers {
   /// hand gave it none.
   static Object? _nameOf(CelLayer? layer) => layer?.name ?? layer?.number;
 
-  /// The picture stood on in [cel].
-  PictureId pictureIn(Frame cel) => PictureId.at(cel.id, numberIn(cel));
+  /// The picture stood on in [row]'s [cel].
+  PictureId pictureIn(LayerId row, Frame cel) =>
+      PictureId.at(cel.id, numberIn(row, cel));
 
-  /// Whether the layer stood on in [cel] shows: its own eye is open, and
+  /// Whether the layer stood on in [row]'s [cel] shows: its own eye is open, and
   /// the cel's ([celLayersShown]). Where there is no cel none is shut.
-  bool showsIn(Frame? cel) =>
-      cel == null || celLayersShown(cel.layers).contains(numberIn(cel));
+  bool showsIn(LayerId row, Frame? cel) =>
+      cel == null || celLayersShown(cel.layers).contains(numberIn(row, cel));
 
   /// [cut] as a tool that reads [source] reads it at [frameIndex]: itself,
   /// or where it reads the current layer alone, with the cel [row] shows
@@ -192,14 +226,14 @@ final class StandingCelLayers {
     if (cel == null || cel.layers.isPlain) {
       return cut;
     }
-    return cutWithLayersHung(cut, row, {cel.id: _alone(cel)});
+    return cutWithLayersHung(cut, row, {cel.id: _alone(row, cel)});
   }
 
-  /// [cel]'s layers with none but the one stood on, out of its folders and
+  /// [row]'s [cel]'s layers with none but the one stood on, out of its folders and
   /// clipping to nothing: a tool that reads one layer reads it as drawn, as
   /// it reads a clipping row ([layersReadBy]).
-  CelLayers _alone(Frame cel) {
-    final number = numberIn(cel);
+  CelLayers _alone(LayerId row, Frame cel) {
+    final number = numberIn(row, cel);
     return CelLayers(
       nodes: [
         for (final layer in cel.layers.layers)
@@ -215,30 +249,36 @@ final class StandingCelLayers {
   }
 }
 
-/// Where the hand stands in cels a step changes the layers of
+/// Where the hand stands in cels of a row a step changes the layers of
 /// ([StandingCelLayers.hangingStepOf]).
 class _StandsInCels implements Command {
-  _StandsInCels(this._standing, this.cels, {required this.handedOn});
+  _StandsInCels(
+    this._standing,
+    this.row,
+    this.cels, {
+    required this.handedOn,
+  });
 
   final StandingCelLayers _standing;
+  final LayerId row;
   final List<FrameId> cels;
   final Map<FrameId, int?> handedOn;
 
   /// As the step first ran: what a redo comes back over is not where the
   /// hand was put after the undo.
   late final Map<FrameId, int?> _before = {
-    for (final cel in cels) cel: _standing._picked[cel],
+    for (final cel in cels) cel: _standing._pickedIn(row, cel),
   };
 
   @override
   String get description => 'Stand on an inner layer';
 
   @override
-  void execute() => _standing._stand({
+  void execute() => _standing._stand(row, {
     for (final MapEntry(key: cel, value: stood) in _before.entries)
       cel: handedOn.containsKey(cel) ? handedOn[cel] : stood,
   });
 
   @override
-  void undo() => _standing._stand(_before);
+  void undo() => _standing._stand(row, _before);
 }

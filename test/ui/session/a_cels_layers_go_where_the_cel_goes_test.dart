@@ -519,6 +519,7 @@ void main() {
     final cel = rowIn(cut, row).timeline[0]!.frameId!;
     final mirrors = rowIn(cut, mirror).baseFrameLinks[cel]!;
     int stood(LayerId row, FrameId cel) => s.standingCelLayers.numberIn(
+      row,
       rowIn(s.requireActiveCut, row).frameById(cel)!,
     );
 
@@ -533,7 +534,7 @@ void main() {
       expect(steps(), before + (undo ? -1 : 1), reason: '⛔premise');
     }
 
-    s.celLayers.standOn(cel, 3);
+    s.celLayers.standOn(row, cel, 3);
 
     sweep(s, row, from: 0, to: 0);
     drag(s, row, onto: mirror);
@@ -546,7 +547,7 @@ void main() {
     pressed(undo: false);
     expect(stood(row, cel), 1);
 
-    s.celLayers.standOn(mirrors, 3);
+    s.celLayers.standOn(mirror, mirrors, 3);
     s.selectLayer(row);
     s.selectFrameIndex(4);
     s.copyFrameAtCurrentFrame();
@@ -644,9 +645,9 @@ void main() {
     final cut = s.requireActiveCut;
     final cel = rowIn(cut, row).timeline[0]!.frameId!;
     s.copyFrameAtCurrentFrame();
-    s.standingCelLayers.pick(cel, 3);
+    s.standingCelLayers.pick(row, cel, 3);
     s.celLayers.add(row, cel);
-    final added = s.standingCelLayers.numberIn(s.selectedFrame!);
+    final added = s.standingCelLayers.numberIn(row, s.selectedFrame!);
     s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
       keyOf(s, cut, row, PictureId.at(cel, added)),
       aCelFilled(cut.canvasSize, [90, 0, 0, 255]),
@@ -738,7 +739,7 @@ void main() {
           s.historyManager.undo();
         }
         s.copyFrameAtCurrentFrame();
-        s.standingCelLayers.pick(cel, 3);
+        s.standingCelLayers.pick(row, cel, 3);
         s.celLayers.add(row, cel);
         s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
           keyOf(s, cut, row, PictureId.at(cel, 4)),
@@ -824,7 +825,7 @@ void main() {
     sweep(s, row, from: 0, to: 0);
     expect(named(), [PictureId.first(cel), PictureId.at(cel, 3)]);
 
-    s.standingCelLayers.pick(cel, 3);
+    s.standingCelLayers.pick(row, cel, 3);
     eye(isVisible: false);
     s.clearTimelineSelections();
     expect(named(), isEmpty, reason: '🚨none, stood on one that is shut');

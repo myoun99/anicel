@@ -41,7 +41,7 @@ void main() {
       standOn: ink,
     );
     Future<(int, int)> filled(CanvasReadSource source, int on) async {
-      session.standingCelLayers.pick(theCel, on);
+      session.standingCelLayers.pick(ink, theCel, on);
       final range = await fillPressedOn(
         session,
         CanvasPoint(x: 3, y: 3),

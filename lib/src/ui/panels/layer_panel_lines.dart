@@ -128,7 +128,9 @@ final class LayerPanelList {
     return (
       layer: layer,
       cel: cel,
-      inner: frame == null ? null : session.standingCelLayers.numberIn(frame),
+      inner: frame == null
+          ? null
+          : session.standingCelLayers.numberIn(layer!, frame),
     );
   }
 
@@ -226,7 +228,7 @@ final class LayerPanelList {
     final frame = layer.frameById(cel.cel);
     if (at.isEmpty || frame == null) return at.isEmpty;
     final place = frame.layers.placeOf(
-      session.standingCelLayers.numberIn(frame),
+      session.standingCelLayers.numberIn(layer.id, frame),
     );
     return place != null &&
         celPlaceIsIn(place, at) &&
