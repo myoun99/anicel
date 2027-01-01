@@ -128,7 +128,8 @@ class EditorShortcutBindings extends ChangeNotifier {
   /// in use is a change to that layout, and stays with it — a preset of the
   /// user's keeps its own ([UserShortcutPreset.recorded]).
   ///
-  /// ⚠️Not said by the user — asked on the board (I-63-Q6). One set over
+  /// 🗣️I-63-Q6 (유저 2026-10-09): 「프리셋마다 따로 — 기록한 키는 그
+  /// 프리셋의 것」. One set over
   /// every preset would carry a repair made for one program's layout (a key
   /// moved off a clash that only that layout has) into the others.
   final Map<ShortcutPreset, Map<String, List<SingleActivator>>>

@@ -62,8 +62,9 @@ class _TimelineMarks {
   /// the band's law over the one cell ([setMarksForFrames]), so a press
   /// with a band and one without are the same code.
   ///
-  /// 🗣️I-130-Q1 (추천 a, 답 전): a cell wearing the OTHER mark takes this
-  /// one — one mark to a cell, 「모양이 다를뿐인 같은 중간나누기」.
+  /// 🗣️I-130-Q1 (유저 2026-10-25): 「누른 버튼의 마크로 바뀐다」 — a cell
+  /// wearing the OTHER mark takes this one, for one mark is to a cell,
+  /// 「모양이 다를뿐인 같은 중간나누기」.
   ///
   /// ⛔SECOND: [toggleMarkerForLayer] is the same press — the edit frame
   /// gated, what it holds read, the band's write over the one cell. Two,

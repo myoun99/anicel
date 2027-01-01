@@ -69,7 +69,7 @@ void main() {
 
     test('🗣️I-130: a cell wears ONE mark — its own button takes it off, the '
         'other button puts the other mark on in its place', () {
-      // ⚠️I-130-Q1 asks the user; this is its recommended reading (a).
+      // 🗣️I-130-Q1 (유저 2026-10-25): 「누른 버튼의 마크로 바뀐다」.
       final fixture = _fixture(_markedTestLayer());
       fixture.controller.selectFrameIndex(1);
       void press(InbetweenMark mark) => fixture.controller.toggleMarkForLayer(
