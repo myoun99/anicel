@@ -35,14 +35,14 @@ void main() {
                 continue;
               }
               landings += 1;
-              final landed = cel.moved([carried], drop.to);
+              final landed = cel.moved([carried], drop.to.at);
               expect(
                 _all(landed.nodes)..sort(),
                 _all(cel.nodes)..sort(),
-                reason: '$carried let go at ${drop.to} of ${cel.nodes}',
+                reason: '$carried let go at ${drop.to.at} of ${cel.nodes}',
               );
               expect(
-                _all([landed.nodeAt(drop.to)!]),
+                _all([landed.nodeAt(drop.to.at)!]),
                 _all([cel.nodeAt(carried)!]),
                 reason: 'it stands where the line showed it would',
               );
