@@ -184,7 +184,7 @@ final class HeldKeyRepeats {
 }
 
 final class _Held {
-  _Held(this.down, this.act) : inTheHand = KeyInTheHand(down.physicalKey);
+  _Held(this.down, this.act) : inTheHand = KeyInTheHand(down);
 
   final KeyDownEvent down;
   final bool Function(KeyRepeatEvent)? act;

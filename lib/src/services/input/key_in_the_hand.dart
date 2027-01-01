@@ -15,16 +15,17 @@ import 'modifier_keys.dart';
 /// ([windowsKeyIsDownNow]), and either one's word lets the key go.
 ///
 /// ⚠️The keyboard's word counts only for a key it said was down as the press
-/// was heard: one that Windows does not know by its place — a press some
-/// tool made up — goes by the record.
+/// was heard: a press it knows nothing of — a message some tool posted — goes
+/// by the record.
 ///
 /// ⚠️A widget test never touches the machine's keyboard: [debugIsDownNow]
 /// stands in for it, on any machine.
 final class KeyInTheHand {
-  KeyInTheHand(this.key)
-    : _virtualKeys = underFlutterTest
+  KeyInTheHand(KeyEvent press)
+    : key = press.physicalKey,
+      _virtualKeys = underFlutterTest
           ? const {}
-          : _virtualKeysOf(key).where(windowsKeyIsDownNow).toSet();
+          : virtualKeysOf(press, isDown: windowsKeyIsDownNow);
 
   final PhysicalKeyboardKey key;
   final Set<int> _virtualKeys;
@@ -38,8 +39,26 @@ final class KeyInTheHand {
       (debugIsDownNow?.call(key) ??
           (_virtualKeys.isEmpty || _virtualKeys.any(windowsKeyIsDownNow)));
 
-  static Iterable<int> _virtualKeysOf(PhysicalKeyboardKey key) =>
-      kWindowsToPhysicalKey.entries
-          .where((scanCode) => scanCode.value == key)
-          .expand((scanCode) => windowsVirtualKeysOf(scanCode.key));
+  /// The virtual keys down that [press] is of: those its place names, and
+  /// where none of them is down, those its name does — a key a program
+  /// presses with no scan code has no place (card
+  /// a-held-key-sent-without-its-scan-code-is-never-let-go).
+  @visibleForTesting
+  static Set<int> virtualKeysOf(
+    KeyEvent press, {
+    required bool Function(int virtualKey) isDown,
+  }) {
+    final byPlace = kWindowsToPhysicalKey.entries
+        .where((scanCode) => scanCode.value == press.physicalKey)
+        .expand((scanCode) => windowsVirtualKeysOf(scanCode.key))
+        .where(isDown)
+        .toSet();
+    return byPlace.isNotEmpty
+        ? byPlace
+        : {
+            for (final MapEntry(key: virtualKey, value: name)
+                in kWindowsToLogicalKey.entries)
+              if (name == press.logicalKey && isDown(virtualKey)) virtualKey,
+          };
+  }
 }

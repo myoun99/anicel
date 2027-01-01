@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../services/input/key_in_the_hand.dart';
 import '../../services/input/modifier_keys.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/temporary_tool.dart';
@@ -114,6 +115,10 @@ final class EditorKeyHolds {
 
   final Map<LogicalKeyboardKey, _KeyHold> _held = {};
 
+  /// The keys taken that are no modifier, as each was last pressed
+  /// ([_isHeld]).
+  final Map<LogicalKeyboardKey, KeyInTheHand> _inTheHand = {};
+
   /// The presses holding the view, by key, the latest last — kept to be
   /// asked again as the modifiers change under them. 🗣️I-88 (유저
   /// 2026-10-09): 「스페이스바+컨트롤상태에선 회전으로 작동하도록」 — a STATE of
@@ -143,7 +148,7 @@ final class EditorKeyHolds {
 
   /// The modifiers held as the press in flight began, each by its left key
   /// ([modifierKindOf]) — asked of [modifierHeld] then, and each let go of
-  /// as none of its kind is held ([_letGoOfModifiersNoLongerHeld]).
+  /// as none of its kind is held ([_letGoOfKeysNoLongerHeld]).
   ///
   /// 🚨One of them going down again is not the press's ([_goesToThePress]):
   /// under a pen's move Windows' engine lets go of Shift and Ctrl with the
@@ -177,14 +182,18 @@ final class EditorKeyHolds {
       return _takes(key) ? _taken(key) : KeyEventResult.ignored;
     }
     final hold = _holdOf(event);
-    if (_goesToThePress(key, hold)) {
+    final pressed = _goesToThePress(key, hold);
+    if (!pressed && hold == null) {
+      return KeyEventResult.ignored;
+    }
+    if (!isModifierKey(key)) {
+      _inTheHand[key] = KeyInTheHand(event);
+    }
+    if (pressed) {
       _thePresses.add(key);
       return _taken(key);
     }
-    if (hold == null) {
-      return KeyEventResult.ignored;
-    }
-    switch (hold) {
+    switch (hold!) {
       case _KeyHold.view:
         _held[key] = _KeyHold.view;
         _viewPresses[key] = event;
@@ -385,24 +394,21 @@ final class EditorKeyHolds {
   /// before the key reaches a focus. Never consumes.
   bool _onKey(KeyEvent event) {
     bindings.lone.hearKey(event);
+    _letGoOfKeysNoLongerHeld();
     final key = event.logicalKey;
-    if (event is KeyUpEvent && !isModifierKey(key)) {
-      _letGoOf(key);
-    }
-    _letGoOfModifiersNoLongerHeld();
     if (isModifierKey(key)) {
       _reaskTheView();
     }
     return false;
   }
 
-  /// Every pointer event, app-wide — where a modifier let go with no key
-  /// event is found ([_letGoOfModifiersNoLongerHeld]), and the view press
+  /// Every pointer event, app-wide — where a key let go with no key event
+  /// is found ([_letGoOfKeysNoLongerHeld]), and the view press
   /// asked again for it, as at a key's; and heard for the road's modifiers
   /// pressed alone, which a press comes after.
   void _onPointer(PointerEvent event) {
     bindings.lone.hearPointer(event);
-    if (_letGoOfModifiersNoLongerHeld()) {
+    if (_letGoOfKeysNoLongerHeld()) {
       _reaskTheView();
     }
   }
@@ -420,9 +426,9 @@ final class EditorKeyHolds {
     }
   }
 
-  /// Every modifier that holds or waits lets go once none of its kind is
-  /// held — as [modifierHeld] says, asked at every key and pointer event,
-  /// not read off its own key-up — whether any did.
+  /// Every key that holds or waits lets go once it is held no more
+  /// ([_isHeld]) — asked at every key and pointer event, not read off its
+  /// own key-up — whether any did.
   ///
   /// 🚨Card a-held-modifiers-repeat-is-heard-as-a-press: under a pen's or a
   /// finger's move Windows' engine lets go of Shift and Ctrl with the key
@@ -430,15 +436,25 @@ final class EditorKeyHolds {
   /// taken on Ctrl (F-603: modifiers alone hold too) let go at the first,
   /// and outlived the second. Both Alt keys, or both Ctrl keys, are one
   /// modifier: neither lets go while the other is held.
-  bool _letGoOfModifiersNoLongerHeld() {
+  bool _letGoOfKeysNoLongerHeld() {
     _heldAsThePressBegan.removeWhere((kind) => !modifierHeld(kind));
-    final modifiers = [
+    final letGo = [
       for (final key in {..._held.keys, ..._waiting, ..._thePresses})
-        if (isModifierKey(key) && !modifierHeld(key)) key,
+        if (!_isHeld(key)) key,
     ];
-    modifiers.forEach(_letGoOf);
-    return modifiers.isNotEmpty;
+    letGo.forEach(_letGoOf);
+    return letGo.isNotEmpty;
   }
+
+  /// Whether [key], taken, is held still: a modifier as [modifierHeld] says,
+  /// any other as the keyboard does ([KeyInTheHand]).
+  ///
+  /// 🚨Card a-held-key-sent-without-its-scan-code-is-never-let-go: the
+  /// release of a Space a program pressed with no scan code is never handed
+  /// to the app, and every stroke after it moved the view. ↩️A key that is
+  /// no modifier let go at its key-up alone.
+  bool _isHeld(LogicalKeyboardKey key) =>
+      isModifierKey(key) ? modifierHeld(key) : _inTheHand[key]!.isDown;
 
   /// The held keys asked again, with the modifiers as they are held now:
   /// when one goes down or up, and when a press reads the hold
@@ -449,7 +465,7 @@ final class EditorKeyHolds {
   /// under Space): under TVPaint's keys the turn outlived its Alt, held on
   /// Ctrl alone (card a-turn-outlives-the-alt-let-go-under-tvpaint-keys).
   void _reaskTheView() {
-    _letGoOfModifiersNoLongerHeld();
+    _letGoOfKeysNoLongerHeld();
     if (_viewPresses.isEmpty) {
       return;
     }

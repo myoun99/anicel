@@ -188,13 +188,13 @@ const _ownKeyReaders = <(String, String), String>{
       '(`LoneModifiers`)',
   (
     'lib/src/ui/shortcuts/editor_key_holds.dart',
-    'if (event is KeyUpEvent && !isModifierKey(key)) {',
-  ): 'that a key-up lets go of what its key held — every key BUT a '
-      'modifier, whose release is asked of `ModifierKeys` '
-      '(`_letGoOfModifiersNoLongerHeld`)',
+    'if (!isModifierKey(key)) {',
+  ): 'that a key taken is asked of the keyboard from its press on '
+      '(`KeyInTheHand`) — every key BUT a modifier, which is asked of '
+      '`ModifierKeys`',
   (
     'lib/src/ui/shortcuts/editor_key_holds.dart',
-    'if (isModifierKey(key) && !modifierHeld(key)) key,',
+    'isModifierKey(key) ? modifierHeld(key) : _inTheHand[key]!.isDown;',
   ): 'that a modifier holding or waiting lets go once `modifierHeld` — '
       '`ModifierKeys` — says none of its kind is held, asked at every key '
       'and pointer event: the release a pen\'s move drops is found at the '

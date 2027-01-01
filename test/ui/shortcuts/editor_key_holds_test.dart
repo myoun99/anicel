@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/native/windows_key_state.dart'
     show vkControl, vkMenu, vkShift;
+import 'package:anicel/src/services/input/key_in_the_hand.dart';
 import 'package:anicel/src/services/input/modifier_keys.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/temporary_tool.dart';
@@ -103,6 +104,68 @@ void main() {
     expect(await tester.sendKeyRepeatEvent(LogicalKeyboardKey.space), isTrue);
     expect(CanvasViewHold.held.value, ViewHold.pan);
 
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    expect(CanvasViewHold.held.value, isNull);
+  });
+
+  /// 🐛Card a-held-key-sent-without-its-scan-code-is-never-let-go (the
+  /// Surface's hand, 2026-12-27): a Space a program pressed with no scan code
+  /// held the view for good, and every stroke after it moved the view.
+  testWidgets('🚨a key whose release the app is never handed is let go at the '
+      'next move of the hand, and not before', (tester) async {
+    addTearDown(() => KeyInTheHand.debugIsDownNow = null);
+    await pumpRoad(tester);
+    final hand = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await hand.addPointer(location: Offset.zero);
+    addTearDown(hand.removePointer);
+    for (final (key, holds) in [
+      (LogicalKeyboardKey.space, () => CanvasViewHold.held.value != null),
+      (LogicalKeyboardKey.keyV, () => CanvasLineHold.held.value),
+    ]) {
+      var down = true;
+      KeyInTheHand.debugIsDownNow = (_) => down;
+      await tester.sendKeyDownEvent(key);
+      await hand.moveBy(const Offset(3, 0));
+      expect(holds(), isTrue, reason: '$key');
+
+      down = false;
+      expect(holds(), isTrue, reason: '⛔premise: nobody told of $key');
+      await hand.moveBy(const Offset(3, 0));
+      expect(holds(), isFalse, reason: '$key');
+
+      await tester.sendKeyUpEvent(key);
+      KeyInTheHand.debugIsDownNow = null;
+    }
+  });
+
+  testWidgets('a key that went down in a stroke and whose release the app is '
+      'never handed is the next press\'s own again', (tester) async {
+    addTearDown(() => KeyInTheHand.debugIsDownNow = null);
+    await pumpRoad(tester);
+    var down = true;
+    KeyInTheHand.debugIsDownNow = (_) => down;
+    strokeLive.value = true;
+    // A program's, from a place of its own: the keyboard's comes after it.
+    const elsewhere = PhysicalKeyboardKey.keyB;
+    await tester.sendKeyDownEvent(
+      LogicalKeyboardKey.space,
+      physicalKey: elsewhere,
+    );
+    strokeLive.value = false;
+    down = false;
+    final hand = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await hand.addPointer(location: Offset.zero);
+    addTearDown(hand.removePointer);
+    await hand.moveBy(const Offset(3, 0));
+    await tester.sendKeyUpEvent(
+      LogicalKeyboardKey.space,
+      physicalKey: elsewhere,
+    );
+
+    down = true;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    await hand.moveBy(const Offset(3, 0));
+    expect(CanvasViewHold.held.value, ViewHold.pan);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
     expect(CanvasViewHold.held.value, isNull);
   });
