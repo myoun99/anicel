@@ -929,8 +929,8 @@ bool _sameOrder(List<ConteKey?> a, List<ConteKey?> b) =>
 ///
 /// A member whose row the structure forgot is a 공정 folder left filing
 /// nothing (rule 3): the one the structure gave the cut goes, and one of
-/// the cut's own stands over the group, out of it — an empty folder is not
-/// one of its rows.
+/// the cut's own — or hung on the conte by hand, whoever gave it — stands
+/// over the group, out of it — an empty folder is not one of its rows.
 Cut _laidCut(_GroupOf group, _Structure structure) {
   final cut = group.cut;
   final base = group.base!;
@@ -944,10 +944,10 @@ Cut _laidCut(_GroupOf group, _Structure structure) {
     for (final layer in layers)
       if (!byId.containsKey(layer.id)) layer,
   ];
-  final outside = {for (final layer in others) layer.id};
+  final taken = {for (final layer in layers) layer.id};
   final idOf = {
     for (final key in structure.order.nonNulls)
-      key: mine[key] ?? _freeFillId(key, cut.id, outside),
+      key: mine[key] ?? _freeFillId(key, cut.id, taken),
   };
   final baseIndex = structure.order.indexOf(null);
   final run = [
@@ -991,6 +991,10 @@ Cut _laidCut(_GroupOf group, _Structure structure) {
 /// [group]'s own folders whose rows the structure forgot, stepping out of
 /// the group — each still filed in another of them, or else where the
 /// conte is.
+///
+/// One the structure gave is the cut's own once it rides the conte by itself
+/// (F-139): no laying hangs a folder so. ↩️It was taken away as it was let go
+/// on the conte, and the undo had nothing to take off (2027-01-01).
 List<Layer> _foldersSteppingOut(
   _GroupOf group,
   Map<ConteKey, LayerId> mine,
@@ -1001,7 +1005,7 @@ List<Layer> _foldersSteppingOut(
     for (final member in group.members)
       if (!identical(member, base) &&
           !kept.contains(member.id) &&
-          !isConteFill(member))
+          (!isConteFill(member) || member.attachedToLayerId != null))
         member,
   ];
   final outIds = {for (final member in out) member.id};
@@ -1014,8 +1018,8 @@ List<Layer> _foldersSteppingOut(
   ];
 }
 
-/// [conteFillId], or — where a row of [cutId] outside its conte has that
-/// id already — the first of it with a turn after it that none has.
+/// [conteFillId], or — where another row of [cutId] has that id already —
+/// the first of it with a turn after it that none has.
 LayerId _freeFillId(ConteKey key, CutId cutId, Set<LayerId> taken) {
   final id = conteFillId(key, cutId);
   if (!taken.contains(id)) {
