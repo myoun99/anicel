@@ -687,6 +687,35 @@ void main() {
       });
     });
 
+    testWidgets('a cel copied by one of its layers alone goes onto the one '
+        'stood on alone, whatever lies under that and however many the cel '
+        'before it gave', (tester) async {
+      final session = await pumpOfTwo(tester);
+      inkTwo(session, a, 0, under: 10, over: 30);
+      inkTwo(session, a, 1, under: 50);
+      final before = inkLefts(session);
+      session.rowSelection.value = [
+        for (final (at, line) in [(0, 0), (0, 1), (1, 0)])
+          CelNodeRowAddress((row: a, cel: cel(a, at), at: [line])),
+      ];
+      await board(tester, session, PixelClipboardVerb.copy);
+
+      session.rowSelection.value = const [];
+      session.selectLayer(b);
+      for (final at in [0, 1]) {
+        session.standingCelLayers.pick(b, cel(b, at), 2);
+      }
+      await tester.pump();
+      await board(tester, session, PixelClipboardVerb.pasteAbove);
+
+      expect(inkLefts(session), {
+        ...before,
+        two(b, 0, 1): 10,
+        two(b, 0, 2): 30,
+        two(b, 1, 2): 50,
+      });
+    });
+
     testWidgets('a row picked with a line of its cel gives both pictures, '
         'once each and in one cel', (tester) async {
       final session = await pumpOfTwo(tester);
