@@ -280,19 +280,25 @@ class _PhotoBoxState extends State<_PhotoBox> {
                   hold.take(at);
                 }
               },
-        child: switch (window.laid) {
-          final laid? => LayoutBuilder(
-            builder: (context, constraints) =>
-                _laidOver(constraints.biggest, window.viewport, laid, box),
-          ),
-          null => box(window.viewport),
-        },
+        child: _laidAs(window, box),
       ),
     );
   }
 }
 
 bool _anywhere(Offset position) => true;
+
+/// [box] where [window]'s picture is laid.
+Widget _laidAs(
+  SheetPhotoWindow window,
+  Widget Function(CanvasViewport viewport) box,
+) => switch (window.laid) {
+  final laid? => LayoutBuilder(
+    builder: (context, constraints) =>
+        _laidOver(constraints.biggest, window.viewport, laid, box),
+  ),
+  null => box(window.viewport),
+};
 
 /// [box] over a view [viewport] says and [laid] lays, on a layer [size]
 /// large: as wide as what [laid] brings onto the layer, wherever that lies
