@@ -96,6 +96,19 @@ void main() {
     expect(runner, contains('fileWindowKeys = FileWindowKeys()'));
   });
 
+  // 검증/맥 2027-01-01, in the app: lent to the menu that stood, they went
+  // with it as Flutter hung a new one behind the window coming up.
+  test('the keys lent go to the menu hung in that one\'s place, till the '
+      'window gives the keys up', () {
+    final lent = sourceBodyOf(runner, 'final class FileWindowKeys');
+    final lend = sourceBodyOf(lent, 'private func lend()');
+    expect(lend, contains(r'menuChanges = NSApp.observe(\.mainMenu)'));
+    expect('putInTheMenu()'.allMatches(lend), hasLength(2));
+    final back = sourceBodyOf(lent, 'private func takeBack()');
+    expect(back, contains('menuChanges = nil'));
+    expect(back, contains('takeOut()'));
+  });
+
   test('every item asked of AppKit is one the xib holds', () {
     const actions = {'hide': 'hide:', 'quit': 'terminate:'};
     final asked = {

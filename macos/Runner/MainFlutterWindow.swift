@@ -675,6 +675,12 @@ final class FileWindowKeys {
     return item
   }
 
+  /// Kept while lent: Flutter hangs a whole new menu each time the app says
+  /// its own again, and a word said as the window comes up — a wait window
+  /// closing behind it — took the five away with the old one (검증/맥
+  /// 2027-01-01, in the app).
+  private var menuChanges: NSKeyValueObservation?
+
   init() {
     // An open window is a save window to AppKit (NSOpenPanel).
     let center = NotificationCenter.default
@@ -691,12 +697,24 @@ final class FileWindowKeys {
   }
 
   private func lend() {
-    takeBack()
+    putInTheMenu()
+    menuChanges = NSApp.observe(\.mainMenu) { [weak self] _, _ in
+      self?.putInTheMenu()
+    }
+  }
+
+  private func takeBack() {
+    menuChanges = nil
+    takeOut()
+  }
+
+  private func putInTheMenu() {
+    takeOut()
     guard let menu = NSApp.mainMenu?.items.first?.submenu else { return }
     items.forEach(menu.addItem)
   }
 
-  private func takeBack() {
+  private func takeOut() {
     for item in items {
       item.menu?.removeItem(item)
     }
