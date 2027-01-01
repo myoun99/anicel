@@ -8,6 +8,7 @@ import '../../models/storyboard_coverage.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart';
+import '../../services/command.dart';
 import '../../services/editing/run_id_mint.dart' show mintConteInkId;
 import '../storyboard_layer_policy.dart';
 import 'active_cut_controllers.dart';
@@ -87,13 +88,17 @@ class StoryboardCursor {
         memo.inkId.isNotEmpty) {
       return;
     }
-    _unwrittenInk.remove((cutId, start));
-    _project.cutCommandCoordinator.updateExposureMemo(
-      cutId: cutId,
-      layerId: layer.id,
-      blockStartIndex: key,
-      memo: memo.copyWith(inkId: inkId),
-    );
+    _project.historyManager.runAsOneStep('Write on a conte block', () {
+      _project.cutCommandCoordinator.updateExposureMemo(
+        cutId: cutId,
+        layerId: layer.id,
+        blockStartIndex: key,
+        memo: memo.copyWith(inkId: inkId),
+      );
+      _project.historyManager.execute(
+        _InkNameTaken(_unwrittenInk, (cutId, start), inkId),
+      );
+    });
     _changes.notifyChanged();
   }
 
@@ -574,3 +579,27 @@ class CommaOnBlock extends CommaTarget {
 /// The kinds of block a comma press re-times, as its window names them —
 /// in the order it names several.
 enum CommaTargetKind { cut, frame, se, transition }
+
+/// A name put on the block it was given ahead to
+/// ([StoryboardCursor.writeConteBlockInk]): no block to come is offered it
+/// — until the step is undone, and the block has none again.
+///
+/// ↩️It was dropped for good: the band of a block whose first drawing was
+/// undone took another name, so the box 확정 lays the last drawing again in
+/// was not there, and it laid nothing (01-01).
+class _InkNameTaken implements Command {
+  _InkNameTaken(this._names, this._place, this._inkId);
+
+  final Map<(CutId, int), String> _names;
+  final (CutId, int) _place;
+  final String _inkId;
+
+  @override
+  String get description => 'Name a conte block\'s ink';
+
+  @override
+  void execute() => _names.remove(_place);
+
+  @override
+  void undo() => _names[_place] = _inkId;
+}

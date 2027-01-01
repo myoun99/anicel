@@ -365,6 +365,10 @@ final class _Ground implements SheetStrokeGround {
 
   @override
   final List<SheetWindow> strokeWindows;
+
+  @override
+  List<SheetWindow> get fillWindows => strokeWindows;
+
   final CanvasSize _size;
   final Map<BrushFrameKey, BitmapSurface> _cels = {};
   final Map<String, ActiveStrokeOverlayModel> _strokes = {};

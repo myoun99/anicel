@@ -552,8 +552,10 @@ class _SheetInkLayerState extends State<SheetInkLayer>
       );
 
   @override
-  List<SheetWindow> get fillWindows =>
-      widget.reads?.windows() ?? widget.windows;
+  List<SheetWindow> get fillWindows => _everyWindowOf(widget);
+
+  static List<SheetWindow> _everyWindowOf(SheetInkLayer layer) =>
+      layer.reads?.windows() ?? layer.windows;
 
   @override
   ShapeShow? showOn(SheetWindow window) => _shapeShows[window.id]?.now;
@@ -642,7 +644,7 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   @override
   void didUpdateWidget(SheetInkLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _last.windowsMoved(oldWidget.windows);
+    _last.windowsMoved(_everyWindowOf(oldWidget));
     if (!identical(oldWidget.history, widget.history)) {
       oldWidget.history.letsGo(_landForASave);
       widget.history.holds(_landForASave);

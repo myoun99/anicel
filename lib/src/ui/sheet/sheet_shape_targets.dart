@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../models/brush_frame_key.dart';
 import '../../models/cut_piece.dart';
 import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection_region.dart';
@@ -67,8 +66,8 @@ class SheetShapeTargets implements SheetInkMarks {
   ContentPlace? pictureAt(Offset global) => _ink?.pictureAt(global);
 
   @override
-  BrushFrameKey? celAt(Offset global, {required bool pressed}) =>
-      _ink?.celAt(global, pressed: pressed);
+  ContentPlace? placeAt(Offset global, {required bool pressed}) =>
+      _ink?.placeAt(global, pressed: pressed);
 
   @override
   ContentStage? stageOn(ContentPlace? on) => _ink?.stageOn(on);
