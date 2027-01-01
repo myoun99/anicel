@@ -10043,7 +10043,17 @@ typedef _PluginRun = ({
 /// ([GpuPlugin.rendered], [GpuComposite.lensRendered]): given up, no more of
 /// one goes to the device than the few chunks on their way, and what is
 /// asked after it is begun behind those.
+///
+/// Or whether nobody does yet: run [ahead] of what they are for, they go to
+/// the device in parts no longer than a screen's picture, so that whatever is
+/// asked meanwhile stands behind no more than that — till [isWaitedFor].
 final class GpuGivenUp {
+  GpuGivenUp({bool ahead = false}) : _ahead = ahead;
+
+  /// Whether nobody waits for them yet.
+  bool get isAhead => _ahead;
+  bool _ahead;
+
   /// Whether it is ([giveUp]).
   bool get isSo => _isSo;
   bool _isSo = false;
@@ -10053,15 +10063,27 @@ final class GpuGivenUp {
 
   void giveUp() {
     _isSo = true;
-    for (final word in _words) {
-      word.value = 1;
-    }
+    _words.forEach(_says);
+  }
+
+  /// Somebody waits for them from here on.
+  void isWaitedFor() {
+    _ahead = false;
+    _words.forEach(_says);
   }
 
   void _tells(Pointer<Uint32> word) {
-    word.value = _isSo ? 1 : 0;
+    _says(word);
     _words.add(word);
   }
+
+  /// Writes [word] as the engine reads it (rust/src/kernels/plugin/pace.rs,
+  /// `GivenUp`).
+  void _says(Pointer<Uint32> word) => word.value = switch ((_isSo, _ahead)) {
+    (true, _) => 1,
+    (false, true) => 2,
+    (false, false) => 0,
+  };
 
   void _tellsNoMore(Pointer<Uint32> word) => _words.remove(word);
 }
