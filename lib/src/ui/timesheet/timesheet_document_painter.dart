@@ -386,6 +386,42 @@ class TimesheetDocumentLayout {
     TimesheetHeaderField.time || TimesheetHeaderField.sheet => null,
   };
 
+  /// A length in the sheet's 秒+コマ notation, spaced ('2 + 6') like the
+  /// reference forms; the model label stays compact for row labels.
+  String lengthLabel(int frames) =>
+      document.frameLabel(frames).replaceAll('+', ' + ');
+
+  /// Where page [pageIndex] prints the cut's length, set in [face], and the
+  /// box it stands in — what is pressed to set it (F-780). Null where the
+  /// header shows no length. An XDTS sheet's numbers fill the room its form
+  /// gives them ([_XdtsCountsPass]).
+  ({Rect words, Rect box})? lengthPrintedOn(
+    int pageIndex, {
+    required TextStyle face,
+  }) {
+    final box = headerFieldBoxes(
+      pageIndex,
+    ).where((box) => box.field == TimesheetHeaderField.time).firstOrNull;
+    if (box == null) {
+      return null;
+    }
+    final words = _form is _XdtsSheetForm
+        ? box.value
+        : SheetLinePlace.of(
+            sheetLine(
+              lengthLabel(document.playbackFrameCount),
+              TimesheetDocumentPainter.wordsStyle(
+                face,
+                fontSize: TimesheetDocumentPainter.headerValueSize,
+                bold: true,
+              ),
+            ).size,
+            box.value,
+            SheetTextForm.centredLine,
+          ).rect;
+    return (words: words, box: box.rect);
+  }
+
   /// The memo band rect of a page ([_SheetForm.memoBand]).
   Rect memoBandRect(int pageIndex) =>
       _form.memoBand.shift(formRect(pageIndex).topLeft);
