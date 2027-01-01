@@ -10,9 +10,11 @@ import '../../services/cut_frame_composite_plan.dart'
     show clipBaseOf, clipsToLayerBelow;
 import '../../services/project_lookup.dart' show projectLayersAnywhere;
 import '../../services/project_tree_editor.dart';
+import 'row_selection.dart';
 import 'session_roles.dart';
 
-/// VISIBILITY SOLO — showing one layer alone and remembering what the others
+/// VISIBILITY SOLO — showing the layers selected, or the one stood on, alone
+/// and remembering what the others
 /// looked like so leaving solo restores them — as its own object: the
 /// snapshot, the cut it was taken in, and the toggles that enter and leave.
 ///
@@ -20,12 +22,13 @@ import 'session_roles.dart';
 /// 2026-09-02). Measured before cutting: three fields of its own and eight
 /// session members touched. It names the roles it needs in its constructor.
 class VisibilitySolo {
-  VisibilitySolo({required ProjectAccess project, required SelectionAccess selection, required ChangeSink changes, required TimelineAccess timeline}) : _project = project, _selection = selection, _changes = changes, _timeline = timeline;
+  VisibilitySolo({required ProjectAccess project, required SelectionAccess selection, required ChangeSink changes, required TimelineAccess timeline, required RowSelection rowSelection}) : _project = project, _selection = selection, _changes = changes, _timeline = timeline, _rowSelection = rowSelection;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
   final ChangeSink _changes;
   final TimelineAccess _timeline;
+  final RowSelection _rowSelection;
 
   // ↩️The SE solo set lived here with its toggle (AUDIO-PRO R1) — monitoring
   // state the S row's mixer set. F-577 (유저 2026-11-10: 「음소거나
@@ -77,6 +80,7 @@ class VisibilitySolo {
       _exitVisibilitySolo();
     } else {
       _layerVisibilitySoloEnabled = true;
+      _rowSelection.rowSelection.addListener(_followWhatIsPicked);
       _upIn(_timeline.editingSession.activeCutId);
     }
     _changes.notifyChanged();
@@ -95,29 +99,62 @@ class VisibilitySolo {
     _applyVisibilitySolo();
   }
 
-  /// Re-solos to the CURRENT active layer. Each row joins the snapshot with
+  void _followWhatIsPicked() {
+    if (_applyVisibilitySolo()) {
+      _changes.notifyChanged();
+    }
+  }
+
+  /// The rows of [stack], [cut]'s, the solo is of: every layer selected, or
+  /// [stoodOn] where none is.
+  ///
+  /// 🗣️places-that-act-on-one-of-several-picked-Q2 (유저 2027-01-01):
+  /// 「모두보이게. 이는 솔로인 상태에서 선택풀면 서있는레이어만으로 바뀌고 다시
+  /// 선택시작하면 모두보이게 되기시작하고 그렇게되도록」 — so it is what is
+  /// selected NOW, asked as it changes ([_followWhatIsPicked]), and never
+  /// what was as the solo began. Layers alone: a range of blocks, a lane or
+  /// a cel selected is no layer selected ([RowSelection.selectedLayerIds]).
+  /// ↩️The one stood on alone, whatever was selected with it.
+  List<LayerId> _soloedIn(
+    List<Layer> stack,
+    Cut? cut, {
+    required LayerId stoodOn,
+  }) {
+    final picked = [
+      for (final id in _rowSelection.selectedLayerIdsIn(cut?.id))
+        if (stack.byId(id) != null) id,
+    ];
+    return picked.isEmpty ? [stoodOn] : picked;
+  }
+
+  /// Re-solos to what is in hand NOW ([_soloedIn]), and says whether an eye
+  /// was turned. Each row joins the snapshot with
   /// its eye from before the solo first flips it — the rows there when it
   /// began, and those born during it — so exiting restores them all.
   /// ⛔Not the camera's: its eye is the camera VIEW, which the legend's bulk
   /// switches leave alone ([LayerKind.hasPictureEye], F-363-Q2).
-  void _applyVisibilitySolo() {
+  bool _applyVisibilitySolo() {
     final activeId = _selection.activeLayerId;
     final snapshot = _visibilitySoloSnapshot;
     if (activeId == null || snapshot == null) {
-      return;
+      return false;
     }
     // ↩️Two history batches stood here (2026-08-29: 「Two batches, not one
     // per row: Solo hides most of the stack and shows a few, and each side
     // is one undo step rather than a screenful」). F-125 took the solo out of
     // history altogether — see [_layerVisibilitySoloEnabled].
-    _writeEyes(
-      _flipsStandingOn(
-        _project.layers,
-        _project.activeCutOrNull,
-        activeId,
-        before: _eyeBeforeIn(snapshot),
-      ),
+    final (rows, cut) = (_project.layers, _project.activeCutOrNull);
+    final flips = _flipsSoloing(
+      rows,
+      cut,
+      _soloedIn(rows, cut, stoodOn: activeId),
+      before: _eyeBeforeIn(snapshot),
     );
+    if (flips.isEmpty) {
+      return false;
+    }
+    _writeEyes(flips);
+    return true;
   }
 
   /// 🗣️H98 (유저 2026-11-26: 「레이어이동도 재생헤드가 진짜 그림 준비되면
@@ -138,10 +175,12 @@ class VisibilitySolo {
         cut.layers.byId(row) == null) {
       return cut;
     }
-    final flips = _flipsStandingOn(
+    final flips = _flipsSoloing(
       cut.layers,
       cut,
-      row,
+      // A press outside what is selected has let go of it by now
+      // ([Standing.standOnRow]).
+      _soloedIn(cut.layers, cut, stoodOn: row),
       // A copy, so nothing is written down.
       before: _eyeBeforeIn({...?_visibilitySoloSnapshot}),
     );
@@ -164,15 +203,15 @@ class VisibilitySolo {
   bool Function(Layer layer) _eyeBeforeIn(Map<LayerId, bool> snapshot) =>
       (layer) => snapshot.putIfAbsent(layer.id, () => layer.isVisible);
 
-  /// The eyes the solo flips standing on [activeId] among [stack], the rows
-  /// of [cut]: each row's eye from before the solo as [before] answers it.
-  Map<LayerId, bool> _flipsStandingOn(
+  /// The eyes the solo of [rows] flips among [stack], the rows of [cut]:
+  /// each row's eye from before the solo as [before] answers it.
+  Map<LayerId, bool> _flipsSoloing(
     List<Layer> stack,
     Cut? cut,
-    LayerId activeId, {
+    List<LayerId> rows, {
     required bool Function(Layer layer) before,
   }) {
-    final (:keepShown, :heldByIt) = _rowsTheSoloShows(stack, cut, activeId);
+    final (:keepShown, :heldByIt) = _rowsTheSoloShows(stack, cut, rows);
     // ⛔ONE pass, and the eye is read ONCE per row. Splitting the two
     // batches into two comprehensions read the row's own eye twice, and
     // `hidden_folder_is_hidden_test`'s downward ratchet caught it — that
@@ -181,9 +220,9 @@ class VisibilitySolo {
     final flips = <LayerId, bool>{};
     for (final layer in stack.where((row) => row.kind.hasPictureEye)) {
       final was = before(layer);
-      final shouldShow = heldByIt.contains(layer.id)
-          ? was
-          : keepShown.contains(layer.id);
+      // A row selected beside the folder it is in is one of the solo's own.
+      final shouldShow =
+          keepShown.contains(layer.id) || heldByIt.contains(layer.id) && was;
       if (layer.isVisible == shouldShow) {
         continue;
       }
@@ -192,13 +231,13 @@ class VisibilitySolo {
     return flips;
   }
 
-  /// The rows the solo shows standing on [activeId]: those it turns on
+  /// The rows the solo of [rows] shows: those it turns on
   /// whatever their eyes ([keepShown]), and those that show the eyes they
   /// had before it ([heldByIt]).
   ({Set<LayerId> keepShown, Set<LayerId> heldByIt}) _rowsTheSoloShows(
     List<Layer> stack,
     Cut? cut,
-    LayerId activeId,
+    List<LayerId> rows,
   ) {
     // 🚨F-470 (유저 2026-10-25): 「클리핑 기능이 작동하는 레이어에 솔로시 지금
     // 한 행만 보여서 그림이 사라지는데, 클튜나 포토샵 확인한 바로는 보여야할것들이
@@ -206,12 +245,14 @@ class VisibilitySolo {
     // 보임」. A row that clips to the layer below shows only where its base
     // has pixels, so the base is soloed with it — the composite's own base
     // ([clipBaseOf]), and none of the rows that clip to it besides.
-    final active = stack.byId(activeId);
-    final soloed = [
-      activeId,
-      if (active != null && cut != null && clipsToLayerBelow(active))
-        ?clipBaseOf(cut, active)?.id,
-    ];
+    final soloed = {
+      for (final id in rows) ...[
+        id,
+        if (stack.byId(id) case final row?
+            when cut != null && clipsToLayerBelow(row))
+          ?clipBaseOf(cut, row)?.id,
+      ],
+    };
     return (
       // 🚨THE ANCESTORS STAY ON. Solo means "show this row alone", and a row
       // inside a folder is not shown by its own eye — turning every OTHER
@@ -412,6 +453,7 @@ class VisibilitySolo {
 
   void _exitVisibilitySolo() {
     _layerVisibilitySoloEnabled = false;
+    _rowSelection.rowSelection.removeListener(_followWhatIsPicked);
     _leaveCut();
   }
 

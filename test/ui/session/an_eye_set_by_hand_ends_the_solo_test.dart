@@ -100,16 +100,20 @@ void main() {
     expect(eyesOf(s), before);
   });
 
+  // ↩️The rows selected were hidden by the solo of the one stood on, and the
+  // press showed them beside it: what is selected is what the solo shows now
+  // (places-that-act-on-one-of-several-picked-Q2, 유저 2027-01-01).
   test('a press across the selection ends it the same way — one step for '
-      'the rows it sets', () {
-    final (:s, :before, :a, :b, c: _, :d) = soloedOnA();
+      'the rows it sets, which the solo was showing', () {
+    final (:s, :before, a: _, :b, c: _, :d) = soloedOnA();
     s.rowSelection.value = [LayerRowAddress(b), LayerRowAddress(d)];
+    expect(eyesOf(s), onlyOn(s, {b, d}), reason: '⛔premise');
     final entries = s.historyManager.undoCount;
 
     SessionRowButtonPresses(s).toggleVisibility(b);
 
     expect(soloOf(s).layerVisibilitySoloEnabled, isFalse);
-    expect(eyesOf(s), onlyOn(s, {a, b, d}));
+    expect(eyesOf(s), onlyOn(s, {}));
     expect(s.historyManager.undoCount, entries + 1);
     s.undo();
     expect(eyesOf(s), before);

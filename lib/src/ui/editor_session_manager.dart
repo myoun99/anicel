@@ -2908,6 +2908,7 @@ class EditorSessionManager extends ChangeNotifier
     selection: this,
     changes: this,
     timeline: this,
+    rowSelection: rowSelectionVerbs,
   );
 
   // --- Cut display gates ---------------------------------------------------

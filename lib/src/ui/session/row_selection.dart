@@ -281,14 +281,17 @@ class RowSelection {
   /// row's row in hand ([projectionRowInHand]) — the row the selection and
   /// the press name it by is ONE row over every cut, and the verb lands in
   /// one of them — and every other row's own layer.
-  LayerId layerActedOn(LayerId rowId) {
+  LayerId layerActedOn(LayerId rowId) =>
+      _layerActedOnIn(_standingIn(), rowId);
+
+  LayerId _layerActedOnIn(CutId? cut, LayerId rowId) {
     final project = _repository.currentProject;
     return project == null
         ? rowId
         : projectionRowInHand(
                 project,
                 rowId,
-                standingIn: _standingIn(),
+                standingIn: cut,
               )?.row.id ??
               rowId;
   }
@@ -300,9 +303,12 @@ class RowSelection {
 
   /// The selected rows as the layers a verb on the selection acts on, in
   /// selection order ([layerActedOn]); only layer rows count.
-  List<LayerId> get selectedLayerIds => [
+  List<LayerId> get selectedLayerIds => selectedLayerIdsIn(_standingIn());
+
+  /// [selectedLayerIds], standing in [cut].
+  List<LayerId> selectedLayerIdsIn(CutId? cut) => [
     for (final row in rowSelection.value)
-      if (row is LayerRowAddress) layerActedOn(row.layerId),
+      if (row is LayerRowAddress) _layerActedOnIn(cut, row.layerId),
   ];
 
   /// 🚨A PRESS INSIDE THE SELECTION IS A PRESS ON EVERY SELECTED ROW
