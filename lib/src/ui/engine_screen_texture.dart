@@ -25,7 +25,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import '../native/app_gpu_engine.dart';
-import '../native/beneath_the_window.dart' show PlaceBeneath;
+import '../native/beneath_the_window.dart' show BeneathTheWindow, PlaceBeneath;
 import '../native/screen_texture.dart';
 
 /// How a screen's texture is opened: [ScreenTexture.open]. A test reads one
@@ -384,6 +384,7 @@ final class SeenThroughAHole extends _LaysAHole {
     final beneath = _texture.shownBeneath;
     if (beneath != null &&
         !(_texture.goesBeneath && _standsOver(beneath, _over.topLeft))) {
+      BeneathTheWindow.probe?.call('rises t${identityHashCode(_texture) % 9973} goes=${_texture.goesBeneath} beneath=$beneath over=${_over.topLeft}');
       _texture.risesFromBeneath();
       _laid = EngineScreenTexture.shownOver(_over, _texture.textureId.value);
     }

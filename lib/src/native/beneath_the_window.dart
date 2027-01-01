@@ -226,6 +226,7 @@ abstract final class BeneathTheWindow {
   }
 
   /// Whether a frame of [screen], drawn by [engine], can go up there now.
+  static void Function(String said)? probe;
   static bool takes(Object screen, GpuEngine? engine) =>
       (_by == null || identical(_by, screen)) && isSeen(engine);
 
@@ -245,6 +246,7 @@ abstract final class BeneathTheWindow {
     PlaceBeneath place,
   ) {
     assert(takes(screen, engine), 'a frame goes where one can');
+    if (!identical(_by, screen)) probe?.call('takes t${identityHashCode(screen) % 9973}');
     _by = screen;
     _leaving = null;
     _held.of(engine)!.show(picture, place, marked: false);
@@ -270,6 +272,7 @@ abstract final class BeneathTheWindow {
     if (!identical(_by, screen) || _leaving != null) {
       return;
     }
+    probe?.call('left t${identityHashCode(screen) % 9973} ${StackTrace.current.toString().split('\n').skip(1).take(7).map((l) => l.replaceAll(RegExp(r'#\d+ +|package:anicel/src/|\(|\)'), '')).join(' < ')}');
     final leave = _leaving = ++_leaves;
     onceShown(() => _leaving == leave, () {
       _leaving = null;

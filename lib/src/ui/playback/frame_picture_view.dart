@@ -2470,6 +2470,7 @@ abstract final class _ThePensPlace {
     if (_boxes.isEmpty) {
       GestureBinding.instance.pointerRouter.removeGlobalRoute(_heard);
     }
+    if (box._print != null || box._isTheCanvasItself) probePlace('goes ${box.probeName} under=${identical(_under, box)}');
     if (identical(_under, box)) {
       _under = null;
       for (final left in _boxes) {
@@ -2481,6 +2482,9 @@ abstract final class _ThePensPlace {
   }
 
   static void _heard(PointerEvent event) {
+    if (event is PointerDownEvent || event is PointerUpEvent) {
+      probePlace('${event.runtimeType} dev ${event.device} at ${event.position}');
+    }
     if (event is! PointerHoverEvent && event is! PointerDownEvent) {
       return;
     }
@@ -2495,6 +2499,7 @@ abstract final class _ThePensPlace {
     if (now == null || identical(now, had)) {
       return;
     }
+    probePlace('place ${had?.probeName} -> ${now.probeName} by ${event.runtimeType} dev ${event.device} ${event.kind} at ${event.position}');
     _under = now;
     had?._leavesThePlace();
     now._comesToTheApp();
@@ -3062,6 +3067,9 @@ class _RenderFrameScreen extends RenderBox
   /// frames ([_beneathNow]).
   bool _drawnBeneath() {
     if (!hasSize || !_drawsAnything || !_view._onlyStepped) {
+      if (_shownThrough.texture case final t?) {
+        _probe('a paint is to', t, _cornerOn(t));
+      }
       return false;
     }
     _view._catchUp();
@@ -3089,7 +3097,43 @@ class _RenderFrameScreen extends RenderBox
   /// in the app's frames, as every frame is but the one of the picture the pen
   /// is on, at rest ([_isTheOneUpAgain]), with its floor in it
   /// ([_hasItsFloor]).
-  PlaceBeneath? _beneathNow(ScreenTexture texture, (int, int) corner) =>
+  String get probeName => '${_print != null ? 'print' : _paper != null ? 'ink' : _isTheCanvasItself ? 'canvas' : 'other'}#${identityHashCode(this) % 9973}/t${identityHashCode(_shownThrough.texture) % 9973}';
+  static const int probeT0 = 0;
+  static bool probing = true;
+  void _probe(String said, ScreenTexture texture, (int, int) corner) {
+    if (!probing || _print == null && texture.shownBeneath == null && _beneathNowIs(texture, corner) == null) return;
+    said = '$probeName here=${_ThePensPlace.isHere(this)} $said';
+    final now = _drawnFor(corner);
+    final was = texture.shownFor;
+    final apart = <String>[
+      if (was is _DrawnFor) ...[
+        if (was.cut != now.cut) 'cut',
+        if (was.stand != now.stand) 'stand',
+        if (was.viewport != now.viewport) 'viewport ${was.viewport} ${now.viewport}',
+        if (was.panel != now.panel) 'panel',
+        if (was.corner != now.corner) 'corner ${was.corner} ${now.corner}',
+        if (was.laidAt != now.laidAt) 'laidAt ${was.laidAt} ${now.laidAt}',
+        if (was.overBeneath != now.overBeneath) 'over',
+        if (was.paper != now.paper) 'paper',
+        if (was.print != now.print) 'print ${was.print?.laid} ${now.print?.laid}',
+      ] else 'shownFor $was',
+    ];
+    // ignore: avoid_print
+    print('PROBE ${DateTime.now().millisecondsSinceEpoch - probeT0} $said '
+        'rests=${_restsFor == now} apart=$apart '
+        'shownBeneath=${texture.shownBeneath != null} comesUp=${texture.comesUp} '
+        'step=${_view._showsAStep} only=${_view._onlyStepped} '
+        'goes=${texture.goesBeneath} may=${texture.mayGoBeneath} '
+        'after=$_presentsAfter held=${_view._holdsAStroke}');
+  }
+
+  PlaceBeneath? _beneathNow(ScreenTexture texture, (int, int) corner) {
+    final to = _beneathNowIs(texture, corner);
+    _probe('present to=${to != null}', texture, corner);
+    return to;
+  }
+
+  PlaceBeneath? _beneathNowIs(ScreenTexture texture, (int, int) corner) =>
       _hasItsFloor &&
           !_ThePensPlace.isElsewhereThan(this) &&
           _isTheOneUpAgain(texture, corner) &&
@@ -3723,6 +3767,7 @@ class _RenderFrameScreen extends RenderBox
     _hearTheGuests(of: _overs, hear: true);
     _repaint?.addListener(_drawAgain);
     _paper?.addListener(_thePaperChanged);
+    BeneathTheWindow.probe = probePlace;
     _ThePensPlace.comes(this);
     appEngineGetsReady.addListener(markNeedsPaint);
     _overlays?.carriedBy(this);
@@ -3756,6 +3801,7 @@ class _RenderFrameScreen extends RenderBox
     _overlays?.ants.removeListener(_antsMoved);
     _stood?.canvas.letGoOf(this);
     _seen.leaveWhatIsUp();
+    probePlace('detach $probeName');
     super.detach();
   }
 
@@ -4716,4 +4762,15 @@ class _RenderGuestFrame extends RenderBox {
     _slot.changed();
     super.detach();
   }
+}
+
+/// PROBE
+void probePlace(String said) {
+  if (!_RenderFrameScreen.probing) return;
+  // ignore: avoid_print
+  print('PROBE ${DateTime.now().millisecondsSinceEpoch - _RenderFrameScreen.probeT0} $said');
+}
+void probeFrames() {
+  BeneathTheWindow.probe = probePlace;
+  _RenderFrameScreen.probing = true;
 }
