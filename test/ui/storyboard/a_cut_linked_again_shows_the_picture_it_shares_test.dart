@@ -11,6 +11,8 @@ import 'package:anicel/src/ui/storyboard_cut_thumbnail_store.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 
 import '../../helpers/home_page_probes.dart' show showStoryboardPanel;
+import '../../helpers/poll_until.dart';
+import '../../helpers/the_tree_goes_first.dart';
 import '../../helpers/two_linked_cuts.dart';
 
 /// A cut parted keeps the ids of its cels, so linked again it shows other
@@ -51,17 +53,22 @@ void main() {
     addTearDown(store.dispose);
 
     /// What the second cut's two pictures were made of, asked till none is
-    /// left to make.
+    /// left to make. ⚠️Whether one is, is read as they are asked for: a
+    /// picture that lands lets go of what else was asked (`ShownRasters.
+    /// want`), and the store then waits for nothing, the other unmade.
     Future<(int, int)> shows() async {
-      await tester.runAsync(() async {
-        do {
-          final cut = film.cutOf(film.two);
-          store
-            ..thumbnailFor(cut, 0, shownHeight: 72)
-            ..celPictureFor(cut, film.inTwo, 0, shownHeight: 72);
-          await Future<void>.delayed(const Duration(milliseconds: 5));
-        } while (store.pending);
-      });
+      bool asksForMore() {
+        final cut = film.cutOf(film.two);
+        store
+          ..thumbnailFor(cut, 0, shownHeight: 72)
+          ..celPictureFor(cut, film.inTwo, 0, shownHeight: 72);
+        return store.pending;
+      }
+
+      expect(
+        await tester.runAsync(() => pollUntil(() => !asksForMore())),
+        isTrue,
+      );
       return (panels.last, cels.last);
     }
 
@@ -87,6 +94,7 @@ void main() {
     tester,
   ) async {
     final film = TwoLinkedCuts();
+    theTreesScreensGo(tester);
     await tester.pumpWidget(
       MaterialApp(
         home: HomePage(initialProject: film.s.repository.requireProject()),
