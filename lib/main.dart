@@ -120,9 +120,9 @@ Future<void> main(List<String> handedAtLaunch) async {
   // for a moment instead of stranding the user.
   //
   // Android hides the status AND navigation bars; iOS hides the status bar
-  // (its home indicator is not ours to remove — that needs
-  // `prefersHomeIndicatorAutoHidden` natively, and even then it only
-  // fades). Desktop has no system overlays, so this is a no-op there.
+  // (its home indicator is the view controller's to answer for:
+  // `AnicelViewController`, ios/Runner/AppDelegate.swift). Desktop has no
+  // system overlays, so this is a no-op there.
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
   // The pen sidecars (PEN-2/PEN-4): Wintab follows the input settings;
   // the macOS/Linux channel streams start on their platform. Absent
