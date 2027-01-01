@@ -2726,7 +2726,7 @@ void main() {
       );
       Future<Set<int>> pickedOn(int number) async {
         taken.clear();
-        session.celLayers.standOn(cel, number);
+        session.celLayers.standOn(picture.key.layerId, cel, number);
         await tester.pump();
         await tester.tapAt(sheetPaperOnScreen(tester, at));
         await settleAsync(tester, () => taken.isNotEmpty);
