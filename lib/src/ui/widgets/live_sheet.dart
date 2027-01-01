@@ -1,6 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'still_raster.dart' show PaintsOnATick, TickSceneLayer;
@@ -44,7 +45,8 @@ import 'still_raster.dart' show PaintsOnATick, TickSceneLayer;
 /// panel's header row was that, until the sill took its controls (I-212).
 ///
 /// ⚠️WHAT A LOOK KEEPS OF ITS BOX: where it stands, how large, and the
-/// clips it is painted in. Not what is laid over the box's picture as a
+/// clips it is painted in — in the frame any of them changes in, whatever
+/// changed it ([_RenderHost]). Not what is laid over the box's picture as a
 /// layer — an opacity, a filter: a box under one stands aside too (none
 /// does on the strips, `a_pointer_passing_over_a_strip_takes_no_image_test`).
 class LiveSheet extends StatefulWidget {
@@ -65,8 +67,7 @@ class LiveSheet extends StatefulWidget {
   /// (`CanvasCapsule`): drawn live, a picture that stays the same, and no
   /// part of the region's image. ⚠️A layer that is drawn live in every
   /// frame — the ground's rectangle, as the capsule's shape is — but
-  /// painted only when it changes: a sheet still asks nothing of a frame
-  /// while nothing is laid on it.
+  /// painted only when it changes.
   final Color? ground;
 
   /// [child] with what it holds painting its looks in place, as where no
@@ -84,22 +85,6 @@ class LiveSheet extends StatefulWidget {
   static LiveLooks? overOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_LiveSheetScope>()?.over;
 
-  /// [box] now paints another of what stands in it than it did — a stack
-  /// that shows another child ([RenderObject.paintsChild]): the sheet it
-  /// stands over draws its looks again in this frame, those of what it
-  /// shows now and none of what it hid, as a scroll says it moved
-  /// ([LiveLooks.moved]). Said as it changes, before the frame is drawn.
-  static void paintsOtherwise(RenderObject box) {
-    for (RenderObject? above = box; above != null; above = above.parent) {
-      if (above is _RenderHost) {
-        for (final looks in above._looks) {
-          looks.moved();
-        }
-        return;
-      }
-    }
-  }
-
   @override
   State<LiveSheet> createState() => _LiveSheetState();
 }
@@ -116,29 +101,18 @@ class _LiveSheetState extends State<LiveSheet> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      // A scroll moves what stands in it with no word to its boxes: the
-      // looks laid are drawn again where their boxes stand now, in the
-      // scroll's own frame.
-      NotificationListener<ScrollNotification>(
-        onNotification: (_) {
-          _under.moved();
-          _over.moved();
-          return false;
-        },
-        child: _Host(
-          looks: [_under, _over],
-          child: Stack(
-            // The child's own box: the sheet takes no part in its layout.
-            fit: StackFit.passthrough,
-            children: [
-              Positioned.fill(child: _Sheet(_under, ground: widget.ground)),
-              _LiveSheetScope(under: _under, over: _over, child: widget.child),
-              Positioned.fill(child: _Sheet(_over)),
-            ],
-          ),
-        ),
-      );
+  Widget build(BuildContext context) => _Host(
+    looks: [_under, _over],
+    child: Stack(
+      // The child's own box: the sheet takes no part in its layout.
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(child: _Sheet(_under, ground: widget.ground)),
+        _LiveSheetScope(under: _under, over: _over, child: widget.child),
+        Positioned.fill(child: _Sheet(_over)),
+      ],
+    ),
+  );
 }
 
 /// What the sheet's layers lie in, with what they lie under and over — the
@@ -152,10 +126,33 @@ class _Host extends SingleChildRenderObjectWidget {
   _RenderHost createRenderObject(BuildContext context) => _RenderHost(looks);
 }
 
+/// 🚨A LOOK IS DRAWN WHERE ITS BOX STANDS IN THE FRAME THE BOX MOVES IN, and
+/// no other frame asks where that is. A box is moved with no word to
+/// anything — by a layout above it, by a scroll, by a transform that only
+/// moved the layer it is painted in, by a stack that shows another child —
+/// but not without a layer under this one changing, and this one's own is
+/// then added to the frame's scene ([_HostLayer]), everything laid out and
+/// painted by then: the looks are asked there ([_RenderSheet._follow]).
+///
+/// ↩️Until 2027-01-02 a sheet asked once every frame was DRAWN, for as long
+/// as a look was laid on it — a filled face lays one at rest. 🔬So the
+/// Surface asked in every frame of a hand on the canvas, in which no dock
+/// changed: 28 of 868 samples of the frames' interface thread (a profile
+/// build, a mesh's point dragged at 200 Hz). And such a move was seen in
+/// the look one frame after the box, but for a scroll and for the tool
+/// settings' stack, which each said so themselves.
 class _RenderHost extends RenderProxyBox {
   _RenderHost(this._looks);
 
   final List<LiveLooks> _looks;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  OffsetLayer updateCompositedLayer({
+    required covariant OffsetLayer? oldLayer,
+  }) => oldLayer ?? _HostLayer(this);
 
   // In the tree before anything it holds: a box that comes into the tree
   // under it finds it there ([LiveLooks._holds]).
@@ -173,6 +170,24 @@ class _RenderHost extends RenderProxyBox {
     for (final looks in _looks) {
       looks._host = null;
     }
+  }
+}
+
+/// The layer of what the sheet's layers lie in: added to a scene where
+/// something under it changed, and kept as it was where nothing did —
+/// drawn from a still region's image too, which adds it again for that
+/// (`_StillLayer._addWhatChanged`).
+class _HostLayer extends OffsetLayer {
+  _HostLayer(this._host);
+
+  final _RenderHost _host;
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    for (final looks in _host._looks) {
+      looks._sheet?._follow();
+    }
+    super.addToScene(builder);
   }
 }
 
@@ -249,6 +264,9 @@ final class LiveLooks extends ChangeNotifier {
   /// The sheet's host, while it is in the tree.
   _RenderHost? _host;
 
+  /// The layer of the sheet that draws them, while it is in the tree.
+  _RenderSheet? _sheet;
+
   /// How many looks are laid — for tests.
   @visibleForTesting
   int get debugLaid => _laid.length;
@@ -284,12 +302,6 @@ final class LiveLooks extends ChangeNotifier {
     }
   }
 
-  /// What stands in the sheet may have moved, in this frame.
-  void moved() {
-    if (_laid.isNotEmpty) {
-      notifyListeners();
-    }
-  }
 }
 
 /// WHAT A BOX LAYS ON A SHEET — one look of [L], drawn live there where
@@ -381,8 +393,9 @@ final class LaidLook<L extends Object> {
   }
 }
 
-/// Where a box stands in the sheet's host, and how large.
-typedef _Place = ({Matrix4 at, Size size});
+/// Where a box stands in the sheet's host, how large, and what every clip
+/// between the two leaves of the host — null where none stands there.
+typedef _Place = ({Matrix4 at, Size size, Rect? cut});
 
 class _Sheet extends LeafRenderObjectWidget {
   const _Sheet(this.looks, {this.ground});
@@ -422,10 +435,9 @@ class _RenderSheet extends RenderBox with PaintsOnATick {
     markNeedsPaint();
   }
 
-  /// Where each look was last drawn — its box's place in the sheet's host
-  /// and its size, or null where it was not, its box painted by nothing.
+  /// Where each look was last drawn — its box's place in the sheet's host,
+  /// or null where it was not, its box painted by nothing.
   final Map<RenderBox, _Place?> _drawnAt = <RenderBox, _Place?>{};
-  bool _placesAsked = false;
 
   @override
   bool get isRepaintBoundary => true;
@@ -442,54 +454,39 @@ class _RenderSheet extends RenderBox with PaintsOnATick {
   bool hitTestSelf(Offset position) => false;
 
   @override
-  TickSceneLayer tickOf(Size size) =>
-      TickSceneLayer(size: size, alwaysLive: true);
+  _SheetLayer tickOf(Size size) => _SheetLayer(size: size);
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _looks.addListener(markNeedsPaint);
+    _looks
+      .._sheet = this
+      ..addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    _looks.removeListener(markNeedsPaint);
+    _looks
+      .._sheet = null
+      ..removeListener(markNeedsPaint);
     super.detach();
   }
 
-  /// 🚨WHILE A LOOK IS LAID, THE SHEET ASKS WHERE ITS BOXES STAND ONCE
-  /// EVERY FRAME IS DRAWN, and draws the looks again if one stands
-  /// elsewhere or is another size: a box is moved with no word to anything
-  /// — by a layout above it, by a transform that only moved the layer it is
-  /// painted in — and a frame is drawn for whatever moved it.
+  /// Draws the looks again, into the layer of the scene that is being
+  /// built, where a box stands elsewhere than its look was drawn
+  /// ([_RenderHost]).
   ///
-  /// ⚠️THE PRICE: such a move is seen in the look one frame after the box.
-  /// A scroll is the move that goes on for frames, and says so before its
-  /// frame ([LiveLooks.moved]); a stack that shows another child says so
-  /// as it turns ([LiveSheet.paintsOtherwise]), its looks no frame late
-  /// either way. ⛔Not asked from the box's own paint, as it
-  /// was first: a box behind a repaint boundary is not painted again for a
-  /// move of the boundary.
-  void _askPlacesAfterTheFrame() {
-    if (_placesAsked) {
+  /// ⛔Not by painting the sheet again: the frame's painting is over.
+  void _follow() {
+    final host = _looks._host!;
+    if (_drawnAt.entries.every(
+      (drawn) => _placeOf(drawn.key, host) == drawn.value,
+    )) {
       return;
     }
-    _placesAsked = true;
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      _placesAsked = false;
-      final host = _looks._host;
-      if (!attached || host == null || _looks._laid.isEmpty) {
-        return;
-      }
-      for (final box in _looks._laid.keys) {
-        if (_placeOf(box, host) != _drawnAt[box]) {
-          // Drawn again, it asks again.
-          markNeedsPaint();
-          return;
-        }
-      }
-      _askPlacesAfterTheFrame();
-    });
+    final recorder = ui.PictureRecorder();
+    _draw(Canvas(recorder), Offset.zero);
+    (layer! as _SheetLayer).show(recorder.endRecording());
   }
 
   /// [laid] as their boxes paint: one standing in another after it — the
@@ -502,8 +499,8 @@ class _RenderSheet extends RenderBox with PaintsOnATick {
     return order;
   }
 
-  /// Where [box] stands in [host], and how large — null where something
-  /// between them paints not what stands in it ([RenderObject.paintsChild]).
+  /// Where [box] stands in [host] — null where something between them
+  /// paints not what stands in it ([RenderObject.paintsChild]).
   ///
   /// 🚨A LOOK IS SEEN ONLY WHILE ITS BOX IS (card an-outlined-button-leaves-
   /// its-edge-behind, 유저 2026-12-01: 「브러시 도구설정에서만 보이는 리셋이나
@@ -526,14 +523,20 @@ class _RenderSheet extends RenderBox with PaintsOnATick {
       }
       below = above;
     }
-    return (at: box.getTransformTo(host), size: box.size);
+    return (
+      at: box.getTransformTo(host),
+      size: box.size,
+      cut: _cutOf(box, host),
+    );
   }
 
   @override
-  void paint(PaintingContext context, Offset offset) {
+  void paint(PaintingContext context, Offset offset) =>
+      _draw(context.canvas, offset);
+
+  void _draw(Canvas canvas, Offset offset) {
     _drawnAt.clear();
     final host = _looks._host!;
-    final canvas = context.canvas;
     if (_ground case final ground?) {
       canvas.drawRect(offset & size, Paint()..color = ground);
     }
@@ -550,15 +553,12 @@ class _RenderSheet extends RenderBox with PaintsOnATick {
       canvas
         ..save()
         ..translate(origin.dx, origin.dy);
-      if (_cutOf(box, host) case final cut?) {
+      if (place.cut case final cut?) {
         canvas.clipRect(cut);
       }
       canvas.transform(place.at.storage);
       look(canvas);
       canvas.restore();
-    }
-    if (_drawnAt.isNotEmpty) {
-      _askPlacesAfterTheFrame();
     }
   }
 
@@ -584,4 +584,14 @@ class _RenderSheet extends RenderBox with PaintsOnATick {
     }
     return cut;
   }
+}
+
+/// The layer one of a sheet's two draws on.
+class _SheetLayer extends TickSceneLayer {
+  _SheetLayer({required super.size}) : super(alwaysLive: true);
+
+  /// Shows [picture] in place of what it was painted with.
+  void show(ui.Picture picture) => this
+    ..removeAllChildren()
+    ..append(PictureLayer(Offset.zero & size)..picture = picture);
 }

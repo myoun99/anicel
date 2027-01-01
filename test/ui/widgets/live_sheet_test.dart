@@ -10,6 +10,8 @@ import 'package:anicel/src/ui/keyed_keep_alive_stack.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/live_sheet.dart';
+import 'package:anicel/src/ui/widgets/still_raster.dart';
+import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
 import '../../helpers/raster_parity.dart';
 
@@ -341,8 +343,10 @@ void main() {
       );
     });
 
-    testWidgets('stands where its box stands a frame after a move nothing '
-        'said — a boundary shifted with the box behind it', (tester) async {
+    testWidgets('🎯stands where its box stands in the frame of a move '
+        'nothing said — a boundary shifted with the box behind it', (
+      tester,
+    ) async {
       Widget surface(Offset shift) => LiveSheet(
         child: Align(
           alignment: Alignment.topLeft,
@@ -358,16 +362,15 @@ void main() {
         at(tester, await captureBytes(tester), const Offset(15, 15)),
         _red,
       );
+      // One frame: the move's own.
       await pump(tester, surface(const Offset(100, 80)));
-      // The frame the sheet asked for, seeing the box elsewhere.
-      await tester.pump();
       final bytes = await captureBytes(tester);
       expect(at(tester, bytes, const Offset(105, 85)), _red);
       expect(at(tester, bytes, const Offset(15, 15)), isNot(_red));
       expect(tester.binding.hasScheduledFrame, isFalse);
     });
 
-    testWidgets('is as large as its box a frame after the box grew with '
+    testWidgets('is as large as its box in the frame the box grew in with '
         'the same look', (tester) async {
       Widget surface(Size size) => LiveSheet(
         child: Align(
@@ -381,11 +384,92 @@ void main() {
         isNot(_red),
       );
       await pump(tester, surface(const Size(90, 30)));
-      await tester.pump();
       expect(
         at(tester, await captureBytes(tester), const Offset(80, 15)),
         _red,
       );
+    });
+
+    testWidgets('is cut as its box is in the frame a clip between them '
+        'changed in, the box where it was', (tester) async {
+      Widget surface(double height) => LiveSheet(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 40,
+            height: height,
+            child: const ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topLeft,
+                maxHeight: 30,
+                child: _Lamp(_red),
+              ),
+            ),
+          ),
+        ),
+      );
+      await pump(tester, surface(30));
+      expect(
+        at(tester, await captureBytes(tester), const Offset(15, 25)),
+        _red,
+      );
+      await pump(tester, surface(20));
+      final bytes = await captureBytes(tester);
+      expect(at(tester, bytes, const Offset(15, 15)), _red);
+      expect(at(tester, bytes, const Offset(15, 25)), isNot(_red));
+    });
+
+    // A region drawn from its image adds what changed under it to a scene
+    // nobody shows, and its live layers stand in the image as they were
+    // added there ([StillRaster]): the looks follow their boxes there too.
+    testWidgets('🎯goes with its box in the frame it moves in while the '
+        'region around is drawn from its image', (tester) async {
+      StillRaster.debugCachePaysOverride = true;
+      addTearDown(() => StillRaster.debugCachePaysOverride = null);
+      final shift = ValueNotifier<Offset>(const Offset(10, 10));
+      addTearDown(shift.dispose);
+      Future<void> frames(int count) async {
+        for (var frame = 0; frame < count; frame += 1) {
+          tester.binding.scheduleFrame();
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      }
+
+      await pump(
+        tester,
+        StillRaster(
+          debugLabel: 'region',
+          child: LiveSheet(
+            child: TickLayer(
+              child: ValueListenableBuilder<Offset>(
+                valueListenable: shift,
+                builder: (context, offset, child) => Align(
+                  alignment: Alignment.topLeft,
+                  child: Transform.translate(offset: offset, child: child),
+                ),
+                child: const RepaintBoundary(child: _Lamp(_red)),
+              ),
+            ),
+          ),
+        ),
+      );
+      final region = tester.renderObject<RenderStillRaster>(
+        find.byType(StillRaster),
+      );
+      await frames(60);
+      // The tick has moved: the region draws it live from here on.
+      shift.value = const Offset(30, 30);
+      await frames(20);
+      expect(region.debugDrawnFromImage, isTrue, reason: '⛔premise');
+      final taken = region.debugCaptureCount;
+
+      shift.value = const Offset(100, 80);
+      await frames(1);
+      expect(region.debugDrawnFromImage, isTrue, reason: '⛔premise');
+      expect(region.debugCaptureCount, taken, reason: '⛔premise');
+      final bytes = await captureBytes(tester);
+      expect(at(tester, bytes, const Offset(105, 85)), _red);
+      expect(at(tester, bytes, const Offset(35, 35)), isNot(_red));
     });
 
     testWidgets('🎯is not drawn again while it lies still — no frame asks '
@@ -495,8 +579,8 @@ void main() {
       );
     });
 
-    testWidgets('is unseen a frame after its box is hidden by what says '
-        'nothing, and seen again a frame after it shows', (tester) async {
+    testWidgets('is unseen from the frame its box is hidden in by what '
+        'says nothing, and seen from the one it shows in', (tester) async {
       Widget surface({required bool offstage}) => LiveSheet(
         child: Align(
           alignment: Alignment.topLeft,
@@ -505,15 +589,12 @@ void main() {
       );
       await pump(tester, surface(offstage: false));
       await pump(tester, surface(offstage: true));
-      // The frame the sheet asked for, seeing the box painted by nothing.
-      await tester.pump();
       expect(
         at(tester, await captureBytes(tester), const Offset(15, 15)),
         isNot(_red),
       );
 
       await pump(tester, surface(offstage: false));
-      await tester.pump();
       expect(
         at(tester, await captureBytes(tester), const Offset(15, 15)),
         _red,

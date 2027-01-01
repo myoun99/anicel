@@ -2,7 +2,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'timeline/memo_token.dart' show ByIdentity, Kept, keptWhileSame;
-import 'widgets/live_sheet.dart';
 
 /// An [IndexedStack] whose children build LAZILY and rebuild only when
 /// their own state slice changes (R18 UI-4).
@@ -184,18 +183,9 @@ class _RenderShownStack extends RenderIndexedStack {
   /// leaves-its-edge-behind, 2026-12-01): [RenderIndexedStack] answers
   /// that it paints every child, and a sheet that asks what a kept child's
   /// box is seen in drew the brush's button edges over the shape tool's
-  /// settings ([LiveSheet]).
+  /// settings (`LiveSheet`).
   @override
   bool paintsChild(RenderBox child) => identical(child, _shown);
-
-  @override
-  set index(int? value) {
-    if (value == index) {
-      return;
-    }
-    super.index = value;
-    LiveSheet.paintsOtherwise(this);
-  }
 
   @override
   Size computeDryLayout(BoxConstraints constraints) =>

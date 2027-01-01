@@ -166,11 +166,10 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   /// What the sheet under the face draws of the state layer now — nothing
   /// while it shows nothing.
   ///
-  /// 🚨A layer with no ink is no look: a clear face at rest lays nothing,
-  /// and a sheet with nothing laid asks nothing of any frame ([LiveSheet]) —
-  /// the frames of a stroke among them. ⚠️A filled face lays its inside at
-  /// rest too (Q3, [_sheetDraws]): its sheet asks where it stands after
-  /// every frame drawn, one transform a face.
+  /// A layer with no ink is no look: a clear face at rest lays nothing. A
+  /// filled one lays its inside at rest too (Q3, [_sheetDraws]), and where
+  /// it stands is asked only in a frame that changed something under its
+  /// sheet, one transform a face ([LiveSheet]).
   ShapeDecoration? _stateLayerOnTheSheet() {
     final layer = stateLayer;
     return _sheetDraws(layer) && layer?.color != null ? layer : null;
