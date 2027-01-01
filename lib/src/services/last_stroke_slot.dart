@@ -209,7 +209,11 @@ class LastStrokeSlot extends ChangeNotifier {
     null => _held.isNotEmpty && _reinputHandler != null,
   };
 
+  /// Lays it down again, where there is one to lay ([canReinput]).
   void reinput() {
+    if (!canReinput) {
+      return;
+    }
     if (_sheet case final sheet?) {
       sheet.layAgain();
     } else {
