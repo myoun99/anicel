@@ -51,6 +51,10 @@ import 'project_repository.dart';
 /// step's undo ([ProjectRepository.bringConteRowsBack]): the rows its own
 /// undo puts in the cuts say what each wears there, and not how the next cut
 /// is given one.
+///
+/// ⑦ The rows the structure MOVED in a step stand again as they stood with
+/// the step's undo ([ProjectRepository.standRowsAsTheyStood]), in the cuts
+/// its commands did not write as in those they did.
 final class RepositoryStepScope implements HistoryStepScope {
   RepositoryStepScope(this._repository, {required BrushFrameStore cels})
     : _cels = cels;
@@ -77,6 +81,9 @@ final class RepositoryStepScope implements HistoryStepScope {
       _repository.bringConteRowsBack([
         for (final step in steps.reversed) ...step.forgotten,
       ]);
+      _repository.standRowsAsTheyStood({
+        for (final step in steps.reversed) ...step.stood,
+      });
     });
     final had = {
       for (final step in steps)
@@ -100,7 +107,8 @@ final class RepositoryStepScope implements HistoryStepScope {
             made.heads.isEmpty &&
             made.mirrors.isEmpty &&
             made.mirrorsTaken.isEmpty &&
-            made.forgotten.isEmpty
+            made.forgotten.isEmpty &&
+            made.stood.isEmpty
         ? null
         : made;
   }
