@@ -490,7 +490,7 @@ void main() {
       });
 
       test('a frame-bank edit MIRRORS onto linked members (adopt the '
-          'bank, sweep dead exposures); lane edits stay local', () {
+          'bank); lane edits stay local', () {
         final fixture = _fixture(
           _project(
             tracks: [
@@ -542,8 +542,11 @@ void main() {
         expect(memberNow().frames.single.name, 'mouth-A');
         expect(memberNow().timeline[0]!.frameId, const FrameId('frame-a'));
 
-        // 2. REMOVE the cel from the source bank → it ceases to exist
-        //    everywhere; the member's dead exposure sweeps.
+        // 2. REMOVE the cel from the source bank → it goes from the
+        //    source's lane, and stays in the bank for the member's.
+        //    ↩️It ceased to exist everywhere, the member's block swept: a
+        //    step that had asked its own row alone took the pictures of a
+        //    cut nobody was in (01-01).
         final renamedSource = requireCut(
           fixture.project,
           const CutId('cut-1'),
@@ -555,8 +558,14 @@ void main() {
             after: renamedSource.copyWith(frames: [], timeline: const {}),
           ),
         );
-        expect(memberNow().frames, isEmpty);
-        expect(memberNow().timeline, isEmpty);
+        expect(memberNow().frames.single.name, 'mouth-A');
+        expect(memberNow().timeline[0]!.frameId, const FrameId('frame-a'));
+        final emptied = requireCut(
+          fixture.project,
+          const CutId('cut-1'),
+        ).layers.firstWhere((layer) => layer.id == const LayerId('base'));
+        expect(emptied.frames, memberNow().frames);
+        expect(emptied.timeline, isEmpty);
 
         // One undo per step restores every member exactly.
         fixture.historyManager.undo();

@@ -1,8 +1,9 @@
 import '../../core/collection_equality.dart';
+import '../../models/attached_layer_resolve.dart' show withoutMirrorsGiven;
 import '../../models/cut_id.dart';
 import '../../models/direction_spans_normalize.dart';
+import '../../models/frame_id.dart';
 import '../../models/layer.dart';
-import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
 import '../../models/row_on_its_bank.dart';
 import '../../models/timeline_repeat.dart';
@@ -19,9 +20,13 @@ import '../project_repository.dart';
 /// "레인만 각자": timelines are per-use lanes and never mirror; the bank is
 /// the shared entity, so members simply ADOPT the
 /// edited layer's frames list wholesale (the invariant says the lists
-/// were identical before the edit — no delta math needed). Exposures of
-/// a member that referenced a now-removed cel are swept: the cel ceased
-/// to exist everywhere ("한 실체"). One undo restores every member.
+/// were identical before the edit — no delta math needed). A cel a member
+/// still shows stays in the bank ([rowOnItsBank]), so no write takes a block
+/// out of another's lane. One undo restores every member.
+///
+/// ↩️A member's blocks of a cel the edit left out were swept, as of one that
+/// ceased to exist everywhere ("한 실체"): a cel is where it is shown, and
+/// the edit had asked its own row alone (01-01).
 ///
 /// 🚨ONE STEP MAY WRITE TWO ROWS OF ONE BANK — a block of each carried onto
 /// two rows linked with each other, pasted there or made there — and each
@@ -86,14 +91,31 @@ class UpdateLayerTimelineCommand implements Command {
   _Landing _land() {
     final project = repository.requireProject();
     final stood = _asLinkedRowsLeftIt(project);
-    if (stood == null) {
+    final stays = _leaves
+        ? {
+            for (final (:layer, cut: _) in _otherMembers(project))
+              for (final block in layer.timeline.values) ?block.frameId,
+          }
+        : const <FrameId>{};
+    if (stood == null && stays.isEmpty) {
       return _landed(project, stood: before, after: after);
     }
     return _landed(
       project,
-      stood: stood,
-      after: rowOnItsBank(after, before: before, bank: stood.frames),
+      stood: stood ?? before,
+      after: rowOnItsBank(
+        after,
+        before: before,
+        bank: (stood ?? before).frames,
+        shownBeside: stays,
+      ),
     );
+  }
+
+  /// Whether the edit leaves a cel out of the bank.
+  bool get _leaves {
+    final held = {for (final cel in after.frames) cel.id};
+    return before.frames.any((cel) => !held.contains(cel.id));
   }
 
   /// The row as an earlier write of the step left it, a write of a row
@@ -105,7 +127,11 @@ class UpdateLayerTimelineCommand implements Command {
         !project.linkRegistry.isLinked(cutId: cutId, layerId: after.id)) {
       return null;
     }
-    final row = requireLayer(project, cutId: cutId, layerId: after.id);
+    final row = withoutMirrorsGiven(
+      requireLayer(project, cutId: cutId, layerId: after.id),
+      since: before,
+      cutId: cutId,
+    );
     return listEquals(row.frames, before.frames) ? null : row;
   }
 
@@ -133,28 +159,16 @@ class UpdateLayerTimelineCommand implements Command {
       return (stood: stood, row: row, mirrors: const []);
     }
     final said = saysThings ? saidByDirectionDrawings(row) : null;
-    final bankFrameIds = {for (final frame in row.frames) frame.id};
     final mirrors = <({Layer before, Layer after})>[];
     for (final (layer: memberBefore, :cut) in members) {
-      var memberAfter = memberBefore.copyWith(
-        // Adopt the canonical bank (order and metadata included).
-        frames: row.frames,
-        // Sweep exposures of cels that left the bank — their own lanes
-        // stay untouched otherwise.
-        timeline: {
-          for (final entry in memberBefore.timeline.entries)
-            if (entry.value.frameId == null ||
-                bankFrameIds.contains(entry.value.frameId))
-              entry.key: entry.value,
-        },
-      );
+      // Adopt the canonical bank (order and metadata included).
+      var memberAfter = memberBefore.copyWith(frames: row.frames);
       if (said != null) {
-        memberAfter = directionRowSaying(memberAfter, said);
+        memberAfter = rederiveRunBehaviors(
+          directionRowSaying(memberAfter, said),
+          drawnFrameCount: cutDrawnFrameCount(project, cut)!,
+        );
       }
-      memberAfter = rederiveRunBehaviors(
-        memberAfter,
-        drawnFrameCount: cutDrawnFrameCount(project, cut)!,
-      );
       if (memberAfter != memberBefore) {
         mirrors.add((before: memberBefore, after: memberAfter));
       }
@@ -180,27 +194,27 @@ class UpdateLayerTimelineCommand implements Command {
   );
 
   /// The other rows of [after]'s link group, each with the cut it stands
-  /// in — none for a row linked to no other.
+  /// in — none for a row linked to no other, and not the row itself in its
+  /// 동기컷's other cuts: it is laid there whole as this one is written
+  /// (`projectWithItsSyncsAligned`).
   List<({Layer layer, CutId cut})> _otherMembers(Project project) {
     final cutId = cutIdOfLayer(project, after.id, standing: null);
     if (cutId == null) {
       return const []; // Track-owned SE rows are never linked.
     }
-    final group = project.linkRegistry.groupOf(
-      cutId: cutId,
-      layerId: after.id,
-    );
     return [
-      for (final member in group?.members ?? const <LayerLinkMember>[])
-        if (member.cutId != cutId || member.layerId != after.id)
-          (
-            layer: requireLayer(
-              project,
-              cutId: member.cutId,
-              layerId: member.layerId,
-            ),
-            cut: member.cutId,
+      for (final member in project.linkRegistry.linkedBeyondItsSync(
+        cutId: cutId,
+        layerId: after.id,
+      ))
+        (
+          layer: requireLayer(
+            project,
+            cutId: member.cutId,
+            layerId: member.layerId,
           ),
+          cut: member.cutId,
+        ),
     ];
   }
 }
