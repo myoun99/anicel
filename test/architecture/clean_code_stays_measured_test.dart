@@ -2198,16 +2198,17 @@ void main() {
   /// would have to be looked for. 🔬`clean_code_diff` over the lane under it
   /// (`b7ccead973`) names that one added and nothing gone.
   ///
-  /// ⚠️396 → 397 on 2027-01-01, four named and two gone, counted over the
+  /// 396 as it was on 2027-01-01, four named and three gone, counted over the
   /// tree the lanes of that day make together — master stood at 395.
   /// `BrushShape.copyWith` and its `==` say a line a setting, and a brush
   /// came to keep more of Clip Studio's; `EngineFramePictureStore.lay` lays a
   /// frame by parts; `_RenderFrameScreen.takeFrom` takes what a screen is
   /// handed, a line a thing, and what lies over it beneath the window came to
-  /// be one of them. `BrushDabInterpolator.interpolate` and
-  /// `adjustmentScopeNode` are under sixty lines again. 🔬`clean_code_diff`
-  /// over master (`fe454c2ab1`) names these and no other.
-  const longBodies = 397;
+  /// be one of them. `BrushDabInterpolator.interpolate`,
+  /// `adjustmentScopeNode` and `_lockGroup`, which decides a gesture of two
+  /// fingers, are under sixty lines again. 🔬`clean_code_diff` over master
+  /// (`fe454c2ab1`) names these and no other.
+  const longBodies = 396;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
