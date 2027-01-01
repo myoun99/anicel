@@ -258,12 +258,13 @@ void main() {
           (cut) => cut.copyWith(
             layers: [
               for (final layer in cut.layers)
-                layer.id == r.c
-                    ? layer.copyWith(
-                        attachedToLayerId: direction.id,
-                        attachedPlacement: AttachedPlacement.below,
-                      )
-                    : layer,
+                if (layer.id == r.c)
+                  layer.copyWith(
+                    attachedToLayerId: direction.id,
+                    attachedPlacement: AttachedPlacement.below,
+                  )
+                else
+                  layer,
             ],
           ),
         )!,
