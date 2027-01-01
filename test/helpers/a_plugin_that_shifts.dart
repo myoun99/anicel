@@ -310,7 +310,10 @@ final class ShiftingFxPlugin implements FxPluginRunner {
     lastValues = values;
     lastLayers = fxPluginInputRows(input);
     lastMoment = moment;
-    lastTold = input is StepInput ? input.givenUp : null;
+    lastTold = switch (input) {
+      StepInput(:final givenUp) => givenUp,
+      _ => null,
+    };
     await answersOnce?.call();
     // As a device's run ends, given up ([GpuGivenUp]): with nothing.
     if (input case StepInput(givenUp: GpuGivenUp(isSo: true)) when !fails) {
