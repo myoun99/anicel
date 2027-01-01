@@ -74,6 +74,11 @@ void main() {
     final history = HistoryManager();
     Layer there() => repository.requireProject().tracks.single.cuts.last.layers
         .single;
+    // As it stands in the project, which is not as it was made here: a row is
+    // told what the rows linked with it show from the first
+    // ([Layer.celsShownBeside]).
+    final stood = there();
+    expect(stood.celsShownBeside, {const FrameId('a')}, reason: 'premise');
 
     history.execute(
       UpdateLayerTimelineCommand(
@@ -87,7 +92,7 @@ void main() {
     expect(there().timeline, linked.timeline);
 
     history.undo();
-    expect(there(), linked);
+    expect(there(), stood);
   });
 
   // Nobody else writes the cels of a row linked with none: what it is
