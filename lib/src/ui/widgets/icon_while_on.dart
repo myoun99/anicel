@@ -35,7 +35,7 @@ final Map<IconData, IconData> _whileOn = {
   Icons.visibility_outlined: Icons.visibility,
   Icons.blur_linear: DrawnIcons.blurLinearOn,
   Icons.call_split: DrawnIcons.callSplitOn,
-  Icons.colorize: DrawnIcons.colorizeOn,
+  Icons.colorize_outlined: DrawnIcons.colorizeOn,
   Icons.crop_free: DrawnIcons.cropFreeOn,
   Icons.fullscreen: DrawnIcons.fullscreenOn,
   Icons.height: DrawnIcons.heightOn,

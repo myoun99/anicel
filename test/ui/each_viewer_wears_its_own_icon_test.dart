@@ -22,7 +22,7 @@ void main() {
     expect(start, isNot(-1), reason: '⛔no case of $caseLabel');
     final next = source.indexOf('      case ', start + 10);
     final block = source.substring(start, next == -1 ? source.length : next);
-    final icon = RegExp(r'icon:\s*const Icon\((\w+\.\w+)\)').firstMatch(block);
+    final icon = RegExp(r'icon:\s*(\w+\.\w+),').firstMatch(block);
     expect(icon, isNotNull, reason: '⛔no icon in the case of $caseLabel');
     return icon!.group(1)!;
   }
