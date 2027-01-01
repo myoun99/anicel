@@ -2738,6 +2738,64 @@ void main() {
       expect(await pickedOn(2), {0xFF0000FF});
     });
 
+    testWidgets('🎯a flood of 「현재 레이어」 in a picture is stopped by the lines '
+        'of its own row, whatever row is stood on', (tester) async {
+      final tool = holding(CanvasTool.fill);
+      tool.value = tool.value.copyWith(
+        fillOptions: tool.value.fillOptions.copyWith(
+          source: CanvasReadSource.layer,
+        ),
+      );
+      const beside = LayerId('a-38');
+      final (session, _) = await pumpConte(tester, tool, [
+        conteCut('38', [
+          conteRow('38'),
+          Layer(
+            id: beside,
+            name: 'A',
+            kind: LayerKind.animation,
+            frames: [Frame(id: const FrameId('a-38-f'), duration: 1)],
+            timeline: {
+              0: const TimelineExposure.drawing(FrameId('a-38-f'), length: 6),
+            },
+          ),
+        ]),
+      ], active: '38');
+      session.selectLayer(beside);
+      final picture = pictureOf(tester, '38');
+      // A band across the picture from its top to its bottom, and the ground
+      // on either side of it.
+      const band = 2;
+      session.renderCaches.brushFrameStore.storeBakedSurface(
+        picture.key,
+        BitmapSurface(
+          canvasSize: conteCanvas,
+          tiles: {
+            for (var y = 0; y * defaultCelTileSize < conteCanvas.height; y += 1)
+              TileCoord(x: band, y: y): aTileOfTheAppsSide(
+                (bytes) => bytes.fillRange(0, bytes.length, 255),
+              ),
+          },
+        ),
+      );
+      await frames(tester);
+      final steps = session.historyManager.undoCount;
+      await tester.tapAt(
+        sheetPaperOnScreen(
+          tester,
+          MatrixUtils.transformPoint(
+            picture.picture.canvasToPaper,
+            const Offset(100, 180),
+          ),
+        ),
+      );
+      await landed(tester, session, steps);
+
+      expect(session.activeLayerId, beside, reason: '⛔premise');
+      expect(celInkAt(tester, picture, const Offset(100, 180)), isTrue);
+      expect(celInkAt(tester, picture, const Offset(600, 180)), isFalse);
+    });
+
     testWidgets('a shape drawn back out of a box it came to leaves nothing '
         'there', (tester) async {
       final (session, _) = await pumpConte(tester, thinShapes(), [
