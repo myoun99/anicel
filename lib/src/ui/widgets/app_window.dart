@@ -505,6 +505,7 @@ class AppWindow extends StatelessWidget {
   Widget _tab(ThemeData theme, AppWindowTab tab, int index) {
     final selected = index == selectedTab;
     final accent = theme.colorScheme.primary;
+    final style = theme.textTheme.labelMedium!;
     return ControlPressClaim(onPressed: !tab.enabled || selected ? null : tab.onSelected, child: InkWell(
       mouseCursor: AppCursors.press,
       key: tab.tabKey,
@@ -525,7 +526,8 @@ class AppWindow extends StatelessWidget {
           widthFactor: 1,
           child: Text(
             tab.label,
-            style: theme.textTheme.labelMedium?.copyWith(
+            strutStyle: AppTypography.oneLineOf(style),
+            style: style.copyWith(
               color: selected
                   ? accent
                   : tab.enabled
@@ -1086,6 +1088,7 @@ class AppWindowField extends StatelessWidget {
       return child;
     }
     final theme = Theme.of(context);
+    final cap = theme.textTheme.labelSmall!;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1098,7 +1101,8 @@ class AppWindowField extends StatelessWidget {
               help,
               Text(
                 label,
-                style: theme.textTheme.labelSmall?.copyWith(
+                strutStyle: AppTypography.oneLineOf(cap),
+                style: cap.copyWith(
                   color: emphasized
                       ? AppColors.accent
                       : theme.colorScheme.onSurfaceVariant,

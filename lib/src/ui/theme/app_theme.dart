@@ -769,6 +769,18 @@ abstract final class AppTypography {
     fontFamilyFallback: fallbackFor(AppText.language),
   );
 
+  /// One line of [style], as tall as the face in front has it whichever faces
+  /// draw its words — for words laid by the foot of their line beside others.
+  ///
+  /// korean-tab-names-without-a-space-stand-a-hair-higher (검증/서피스
+  /// 2026-12-22): a line is as tall as the faces in it ask. 나눔고딕 leaves
+  /// more under its letters than BIZ UDPGothic, so a name of Hangul alone
+  /// stood a pixel or two over its neighbours.
+  static StrutStyle oneLineOf(TextStyle style) => StrutStyle.fromTextStyle(
+    inTheAppFace(style),
+    forceStrutHeight: true,
+  );
+
   /// ⚠️이름이 아니라 **순서가 각 문자를 어느 폰트로 보낼지 정한다** — Flutter 는
   /// 글리프가 없는 폰트를 건너뛰므로, 앞의 폰트에 없는 글자만 뒤로 내려간다.
   ///
