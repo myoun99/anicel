@@ -37,7 +37,8 @@ hook() {
     | PATH="$STUB/bin:$PATH" bash "$HOOK" "$MEM" "http://board.test:4321/"
 }
 calls() { if [ -f "$STUB/argv" ]; then wc -l < "$STUB/argv" | tr -d ' '; else echo 0; fi; }
-fresh() { rm -f "$STUB/argv" "$STUB/stdin" "$STUB/exit" "$MEM/.session-names/.next-card."*; }
+why() { tail -n 1 "$MEM/.next-card.log" 2>/dev/null | cut -f 2-; }
+fresh() { rm -f "$MEM/.next-card.log" "$STUB/argv" "$STUB/stdin" "$STUB/exit" "$MEM/.session-names/.next-card."*; }
 quiet() {  # quiet <what> <the hook's words…>: nothing said, and nobody asked
   local what=$1; shift
   fresh
@@ -57,17 +58,18 @@ chk "제 담당의 이름으로 묻는다"                           "$(grep -c 
 chk "읽는 길이다"                                         "$(grep -c -x -e 'request = "GET"' -e 'url = "http://board.test:4321/next-card"' "$STUB/stdin")" 2
 chk "🚨명령줄에는 옵션뿐이다"                             "$(cat "$STUB/argv")" "-s -f -m 5 -K -"
 chk "보인 때와 카드를 남긴다"                             "$(sed -n 2p "$MEM/.session-names/.next-card.s")" "card-a"
-chk "한 시간 안에는 다시 묻지 않는다"                     "$(hook s "$RUN")$(calls)" 1
-printf '%s\ncard-0\ncard-a\n' "$(($(date +%s) - 3601))" > "$MEM/.session-names/.next-card.s"
+chk "15분 안에는 다시 묻지 않는다"                     "$(hook s "$RUN")$(calls)" 1
+printf '%s\ncard-0\ncard-a\n' "$(($(date +%s) - 901))" > "$MEM/.session-names/.next-card.s"
 printf 'card-b\n둘째' > "$STUB/answer"
-chk "한 시간이 지나면 다음 것을 보인다"                   "$(hook s "$RUN")" '{"decision":"block","reason":"둘째"}'
+chk "15분이 지나면 다음 것을 보인다"                   "$(hook s "$RUN")" '{"decision":"block","reason":"둘째"}'
 chk "앞에 보인 것을 모두 대고 묻는다"                     "$(grep -c '^data-urlencode = "shown=card-0,card-a,"$' "$STUB/stdin")" 1
 chk "보인 것이 쌓인다"                                    "$(tail -n +2 "$MEM/.session-names/.next-card.s" | tr '\n' ' ')" "card-0 card-a card-b "
-for run in 'bash tool/run.sh test_queue timeout 900 flutter test a_test.dart' \
+for run in 'bash mine/go_bank.sh' 'until grep -q exit run.log; do sleep 15; done' \
+  'bash tool/run.sh test_queue timeout 900 flutter test a_test.dart' \
   'bash tool/lane.sh crate x' 'bash tool/run.sh named_mutants s.json' \
   'bash tool/cargo_turn.sh test' 'bash tool/run.sh master_check'; do
   fresh
-  chk "시험의 일이다: $run" "$(hook s "$(shell "$run")" | grep -c '"block"')" 1
+  chk "기다리는 일이다: $run" "$(hook s "$(shell "$run")" | grep -c '"block"')" 1
 done
 fresh
 chk "칸 사이가 떨어져 있어도 읽는다"                      "$(hook s "${RUN//\":\"/\": \"}" | grep -c '"block"')" 1
@@ -75,11 +77,18 @@ chk "칸 사이가 떨어져 있어도 읽는다"                      "$(hook s
 # --- left alone --------------------------------------------------------------
 quiet "🚨훅이 이미 이어 준 턴"                            s "$RUN" true
 quiet "도는 일이 없다"                                    s ""
-quiet "시험이 아닌 일만 돈다"                             s "$(shell 'node serve_site.mjs')"
+chk "🚨까닭을 한 줄 남긴다"                               "$(why)" $'보드/통합\t도는 셸이 없음'
+quiet "늘 도는 것뿐이다"                                  s "$(shell 'node serve_site.mjs'),$(shell 'bash user_item_watch.sh')"
+chk "그 까닭도"                                           "$(why)" $'보드/통합\t늘 도는 것뿐 (2)'
+fresh
+chk "늘 도는 것 곁에 시험이 돌면 보인다"                  "$(hook s "$(shell 'bash user_item_watch.sh'),$RUN" | grep -c '"block"')" 1
+hook s "$RUN" > /dev/null
+chk "15분 안이라 조용했다고 남긴다"                    "$(why)" $'보드/통합\t15분 안에 보였음 (0분 전)'
 quiet "🚨시험은 제 끝말에만 있다"                         s "" false 'affected_tests 를 걸었습니다 \"background_tasks\":[flutter test]'
 fresh
 chk "조용하다: 🚨끝말이 도는 일의 뒤에 와도 끝말이다"     "$(printf '{"session_id":"s","stop_hook_active":false,"background_tasks":[],"last_assistant_message":"flutter test 를 봤습니다"}' | PATH="$STUB/bin:$PATH" bash "$HOOK" "$MEM" "http://board.test:4321")$(calls)" 0
 quiet "보조 에이전트가 함께 돈다"                         s "$RUN,{\"id\":\"a1\",\"type\":\"subagent\",\"status\":\"running\",\"description\":\"x\"}"
+chk "도움꾼이라고 남긴다"                                 "$(why)" $'보드/통합\t도움꾼이 일하는 중'
 quiet "등록하지 않은 세션"                                nobody "$RUN"
 : > "$MEM/.no-next-card"
 quiet "🚨.no-next-card 가 있다"                           s "$RUN"
@@ -90,9 +99,14 @@ chk "조용하다: 도는 일을 모르는 입력"                     "$(printf
 # --- asked, and nothing to show: silent, and nothing kept -------------------
 : > "$STUB/answer"; fresh
 chk "보일 카드가 없으면 조용하다"                         "$(hook s "$RUN")$(calls)" 1
-chk "그때는 아무것도 남기지 않는다"                       "$(ls -A "$MEM/.session-names" | grep -c next-card)" 0
+chk "없었다고 남긴다"                                     "$(why)" $'보드/통합\t보일 카드가 없음'
+chk "보인 것으로는 적지 않는다"                       "$(ls -A "$MEM/.session-names" | grep -c next-card)" 0
 printf 'card-c\n셋째' > "$STUB/answer"; echo 22 > "$STUB/exit"
 chk "🚨보드가 안 닿거나 길을 모르면 조용하다"             "$(hook s "$RUN")" ""
+chk "안 닿았다고 남긴다"                                  "$(why)" $'보드/통합\t보드가 안 닿음'
+for i in $(seq 1 2000); do echo "$i"; done > "$MEM/.next-card.log"
+hook s "" > /dev/null
+chk "🚨기록은 2,000줄을 넘으면 뒤의 반만 남는다"          "$(wc -l < "$MEM/.next-card.log" | tr -d ' ')" 1001
 rm -f "$STUB/exit"
 printf '오류 한 줄' > "$STUB/answer"; fresh
 chk "카드의 꼴이 아닌 답이면 조용하다"                    "$(hook s "$RUN")" ""

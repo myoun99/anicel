@@ -13,15 +13,23 @@
 # nothing to do says why and rests. ⛔Never a loop, by four things:
 #  · a turn already going on for a hook (`stop_hook_active`) is left alone;
 #  · a card is shown to a session once;
-#  · a session is shown one in an hour at most;
+#  · a session is shown one in fifteen minutes at most (관제, the same day;
+#    an hour till then: it starts to rest within minutes of starting its tests);
 #  · Claude Code ends a turn its hooks carried on eight times in a row.
 # `.no-next-card` in the board folder turns it off on this machine.
 #
-# WAITING ON TESTS is read from `background_tasks`, the work in flight as
-# Claude Code hands it to a Stop hook: one of its commands is a test's run,
-# and no helper of the session's own (a subagent, a workflow) is at work —
-# what that brings back is the session's next work. A session with nothing
-# in flight has ended its turn because it is done, or waits for a person.
+# WAITING is read from `background_tasks`, the work in flight as Claude Code
+# hands it to a Stop hook: a shell of the session's runs, other than one
+# that stands all day (its command says watch or serve), and no helper of
+# the session's own (a subagent, a workflow) is at work — what that brings
+# back is the session's next work. A session with nothing in flight has
+# ended its turn because it is done, or waits for a person.
+# ↩️A command had to name a test tool till later that day (관제): half of
+# the runs stood behind a script the session had written itself.
+#
+# 🚨A QUIET END SAYS WHY, a line each in `.next-card.log` of the board
+# folder (관제, the same day): two cards had been shown and the four ends
+# after them, each within the hour of that day, read as a hook that did nothing.
 #
 # THIS RUNS AT THE END OF EVERY TURN, and starts no program until it is to
 # ask. Fails OPEN everywhere, as session_letters.sh does.
@@ -54,20 +62,40 @@ kept() {
   printf '%s\n' "$ran" "$said" 2>/dev/null > "$MEM/.next-card" || true
 }
 kept ran
+# quiet <why>: nothing is shown, and the log says why. Its later half alone
+# is kept past 2,000 lines.
+quiet() {
+  local log="$MEM/.next-card.log" day lines
+  printf -v day '%(%m-%d %H:%M:%S)T' -1
+  printf '%s\t%s\t%s\n' "$day" "${name:-$sid}" "$1" 2>/dev/null >> "$log" || exit 0
+  mapfile -t lines < "$log"
+  [ "${#lines[@]}" -le 2000 ] || printf '%s\n' "${lines[@]:1000}" > "$log"
+  exit 0
+}
 [[ "$payload" =~ \"stop_hook_active\"[[:space:]]*:[[:space:]]*true ]] && exit 0
 # ⚠️The LAST of the name, and its quotes bare: what the session said stands in
 # the payload too, and there a quote is escaped.
 case "$payload" in
   *'"background_tasks"'*) ;;
-  *) exit 0 ;;
+  *) quiet "도는 일을 적지 않은 입력" ;;
 esac
 tasks="${payload##*\"background_tasks\"}"
 tasks="${tasks%%\"session_crons\"*}"
 tasks="${tasks%%\"last_assistant_message\"*}"
-[[ "$tasks" =~ (affected_tests|test_queue|named_mutants|master_check|cargo_turn|lane\.sh|flutter\ test) ]] || exit 0
-[[ "$tasks" =~ \"type\"[[:space:]]*:[[:space:]]*\"(subagent|workflow|teammate) ]] && exit 0
+[[ "$tasks" =~ \"type\"[[:space:]]*:[[:space:]]*\"(subagent|workflow|teammate) ]] && quiet "도움꾼이 일하는 중"
+# A task at a time: from one type's name to the next.
+shells=0 waits=0 rest="$tasks"
+while [[ "$rest" == *'"type"'* ]]; do
+  rest="${rest#*\"type\"}"
+  one="${rest%%\"type\"*}"
+  [[ "$one" =~ ^[[:space:]]*:[[:space:]]*\"shell\" ]] || continue
+  shells=$((shells + 1))
+  [[ "$one" =~ ([Ww]atch|[Ss]erve) ]] || waits=$((waits + 1))
+done
+[ "$shells" -gt 0 ] || quiet "도는 셸이 없음"
+[ "$waits" -gt 0 ] || quiet "늘 도는 것뿐 ($shells)"
 
-[ -n "$name" ] || exit 0
+[ -n "$name" ] || quiet "등록하지 않은 세션"
 
 # The time it was last shown one, and the cards shown, a line each.
 SHOWN="$MEM/.session-names/.next-card.$sid"
@@ -77,12 +105,12 @@ if [ -f "$SHOWN" ]; then
   { IFS= read -r last; while IFS= read -r id; do ids+="$id,"; done; } < "$SHOWN"
   [[ "$last" =~ ^[0-9]+$ ]] || last=0
 fi
-[ $((now - last)) -ge 3600 ] || exit 0
+[ $((now - last)) -ge 900 ] || quiet "15분 안에 보였음 ($(((now - last) / 60))분 전)"
 
 text=$(ask_board "$MEM" GET "${BOARD%/}/next-card" "to=$name" "shown=$ids") \
-  || exit 0
+  || quiet "보드가 안 닿음"
 card="${text%%$'\n'*}"
-[ -n "$card" ] && [ "$card" != "$text" ] || exit 0
+[ -n "$card" ] && [ "$card" != "$text" ] || quiet "보일 카드가 없음"
 # Kept before it is said: one that cannot be kept would be shown every turn.
 { printf '%s\n' "$now"; printf '%s' "${ids//,/$'\n'}"; printf '%s\n' "$card"; } \
   2>/dev/null > "$SHOWN" || exit 0
