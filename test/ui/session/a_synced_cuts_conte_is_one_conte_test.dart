@@ -260,18 +260,27 @@ void main() {
   });
 
   test('🚨a name given to a conte\'s row reaches a third timeline, whose cut is '
-      'one with another cut of the second', () {
+      'one with another cut of the second, and a fourth by another of the '
+      'third', () {
     final (:s, synced: _, :beside) = inTwoTimelines();
     copy(s, beside);
     s.timelineVerbs.addTimeline();
     StoryboardToolbarPanelContext(s).pasteLinkedFrame();
-    expect(projectOf(s).linkRegistry.syncs, hasLength(2), reason: '⛔전제');
+    copy(s, cutsOf(s, 2).last.id);
+    StoryboardToolbarPanelContext(s).pasteIndependentFrame();
+    copy(s, cutsOf(s, 2).last.id);
+    s.timelineVerbs.addTimeline();
+    StoryboardToolbarPanelContext(s).pasteLinkedFrame();
+    expect(projectOf(s).linkRegistry.syncs, hasLength(3), reason: '⛔전제');
     s.timelineVerbs.openTimeline(projectOf(s).timelines.first.id);
     final before = contesOf(s);
 
     standIn(s, first);
     s.layerVerbs.renameLayer(conteOf(s.requireActiveCut).last.id, 'N');
-    expect(namesOf(cutsOf(s, 2).last).last, 'N');
+    expect(
+      [for (final at in [2, 3]) namesOf(cutsOf(s, at).last).last],
+      ['N', 'N'],
+    );
     expectOne(s, 'named');
     final after = contesOf(s);
     s.undo();
@@ -282,6 +291,18 @@ void main() {
       s.timelineVerbs.openTimeline(timeline.id);
       expect(contesOf(s), after, reason: 'opened');
     }
+
+    // In ONE write too: a name given by the verb is written cut by cut, and
+    // each write takes it a timeline further.
+    s.timelineVerbs.openTimeline(projectOf(s).timelines.first.id);
+    s.repository.updateLayer(
+      layerId: conteOf(cutsOf(s, 0).first).last.id,
+      update: (row) => row.copyWith(name: 'O'),
+    );
+    expect(
+      [for (final at in [0, 1, 2, 3]) namesOf(cutsOf(s, at).last).lastOrNull],
+      [null, 'O', 'O', 'O'],
+    );
   });
 
   test('a cut linked into a timeline whose conte has a row more is given it '
