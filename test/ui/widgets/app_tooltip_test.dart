@@ -251,7 +251,9 @@ void main() {
     final ours = await shownAt(
       AppTooltip(message: 'the same words', child: box(0)),
     );
-    expect(ours, theirs);
+    // Its edge stands in the room round the words, where Flutter's lays the
+    // theme's outside it: a pixel less on every side.
+    expect(ours, (theirs.$1, theirs.$2.deflate(1)));
   });
 
   for (final language in AppLanguage.values) {

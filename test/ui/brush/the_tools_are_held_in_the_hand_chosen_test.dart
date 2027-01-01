@@ -423,8 +423,8 @@ void main() {
       ),
     );
 
-    testWidgets('the colour edit\'s 색 변환 bucket and 색 유지 dropper — its '
-        'other rows\' glyphs as they are', (tester) async {
+    testWidgets('the colour edit\'s 색 변환 bucket — its other rows\' '
+        'glyphs as they are', (tester) async {
       final session = EditorSessionManager(
         initialProject: createDefaultProject(),
       );
@@ -437,13 +437,9 @@ void main() {
       Widget? glyphOf(String key) =>
           rows.singleWhere((row) => row.keyValue == key).glyph;
 
+      expect(glyphOf('shared-replace-colour-button'), isA<HeldToolGlyph>());
       for (final key in [
-        'shared-replace-colour-button',
         'shared-keep-colour-button',
-      ]) {
-        expect(glyphOf(key), isA<HeldToolGlyph>(), reason: key);
-      }
-      for (final key in [
         'shared-clear-pixels-button',
         'shared-binarize-button',
         'shared-delete-colour-button',
