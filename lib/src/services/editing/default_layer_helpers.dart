@@ -1,4 +1,8 @@
+import '../../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
+import '../../models/covering_storyboard_normalize.dart'
+    show timelineMadeAConte;
 import '../../models/cut.dart';
+import '../../models/cut_id.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
@@ -6,8 +10,11 @@ import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
 import '../../models/layer_section_defaults.dart' show firstUnusedLayerName;
+import '../../models/project.dart';
 import '../../models/timeline_coverage.dart' show exposedFrameIdAt;
 import '../../models/timeline_exposure.dart';
+import '../../models/track_transitions.dart' show cutTransitionHandlesIn;
+import '../project_lookup.dart' show requireCut, requireLayerAnywhere;
 
 LayerId defaultLayerIdForSequence(int sequence) {
   if (sequence < 1) {
@@ -189,3 +196,51 @@ Layer bornRowOfKind(
               )
             : createDefaultAnimationLayer(layerId: layerId, cut: cut))
         .copyWith(mark: LayerMark.bornOfKind(kind));
+
+/// The row [row] laid over the whole of its cut, as one that turns into the
+/// conte is.
+///
+/// A storyboard row TILES its cut, so a row that becomes one is filled
+/// to cover before it changes kind ([timelineMadeAConte]) — otherwise its
+/// holes would show as "X" cells in the timeline while the strip, which
+/// reads the coverage rule, showed none. An empty row takes a fresh blank
+/// panel, [mintCel] its cel's id, which is what a new storyboard row is born
+/// with — one riding another is a conte's row with nothing on it, and stays
+/// that.
+///
+/// ↩️It took a whole new storyboard row's place (#752), the row's name
+/// carried over and nothing else — what the row wears went, its label
+/// first (F-424). The panel is the birth's; the row stays the row.
+/// ↩️The panel stood alone in its bank: a cut linked with this one lost
+/// every cel it showed there (상담 2027-01-01).
+Layer rowCoveringItsCut(
+  Project project,
+  ({CutId cutId, LayerId layerId}) row, {
+  required FrameId Function() mintCel,
+}) {
+  final layer = requireLayerAnywhere(project, row.layerId);
+  // A synced row's timing is its base's.
+  if (isSyncedAttachedLayer(layer) ||
+      (isAttachedLayer(layer) && layer.timeline.isEmpty)) {
+    return layer;
+  }
+  final cutDuration = requireCut(project, row.cutId).duration;
+  Frame? made;
+  final timeline = timelineMadeAConte(
+    layer.timeline,
+    cutDuration: cutDuration,
+    // The row's drawings stay where they are in the cut's frames; its
+    // panels take the conte's timing from where the conte starts in them —
+    // after the のりしろ an arriving O.L asks for (F-227).
+    handles: cutTransitionHandlesIn(project, row.cutId),
+    blank: () {
+      final cel = coveringCelFor(frameId: mintCel(), cutDuration: cutDuration);
+      made = cel.frame;
+      return cel.timeline.values.single;
+    },
+  );
+  return layer.copyWith(
+    frames: [...layer.frames, ?made],
+    timeline: timeline,
+  );
+}
