@@ -91,12 +91,7 @@ class UpdateLayerTimelineCommand implements Command {
   _Landing _land() {
     final project = repository.requireProject();
     final stood = _asLinkedRowsLeftIt(project);
-    final stays = _leaves
-        ? {
-            for (final (:layer, cut: _) in _otherMembers(project))
-              for (final block in layer.timeline.values) ?block.frameId,
-          }
-        : const <FrameId>{};
+    final stays = _leaves ? _shownBeside(project) : const <FrameId>{};
     if (stood == null && stays.isEmpty) {
       return _landed(project, stood: before, after: after);
     }
@@ -111,6 +106,16 @@ class UpdateLayerTimelineCommand implements Command {
       ),
     );
   }
+
+  /// The cels another row of the bank shows.
+  Set<FrameId> _shownBeside(Project project) => {
+    for (final lane in celBankLanesOfRow(
+      project,
+      after.id,
+      standing: null,
+    ).others)
+      for (final block in lane.values) ?block.frameId,
+  };
 
   /// Whether the edit leaves a cel out of the bank.
   bool get _leaves {
@@ -152,7 +157,7 @@ class UpdateLayerTimelineCommand implements Command {
     final members = _otherMembers(project);
     final row = saysThings
         ? _said(project, after, [
-            for (final (:layer, cut: _) in members) layer,
+            for (final (cutId: _, :layer) in members) layer,
           ])
         : after;
     if (!says && listEquals(stood.frames, row.frames)) {
@@ -160,13 +165,13 @@ class UpdateLayerTimelineCommand implements Command {
     }
     final said = saysThings ? saidByDirectionDrawings(row) : null;
     final mirrors = <({Layer before, Layer after})>[];
-    for (final (layer: memberBefore, :cut) in members) {
+    for (final (:cutId, layer: memberBefore) in members) {
       // Adopt the canonical bank (order and metadata included).
       var memberAfter = memberBefore.copyWith(frames: row.frames);
       if (said != null) {
         memberAfter = rederiveRunBehaviors(
           directionRowSaying(memberAfter, said),
-          drawnFrameCount: cutDrawnFrameCount(project, cut)!,
+          drawnFrameCount: cutDrawnFrameCount(project, cutId)!,
         );
       }
       if (memberAfter != memberBefore) {
@@ -193,30 +198,17 @@ class UpdateLayerTimelineCommand implements Command {
     defById: project.cameraInstructions.defById,
   );
 
-  /// The other rows of [after]'s link group, each with the cut it stands
-  /// in — none for a row linked to no other, and not the row itself in its
-  /// 동기컷's other cuts: it is laid there whole as this one is written
-  /// (`projectWithItsSyncsAligned`).
-  List<({Layer layer, CutId cut})> _otherMembers(Project project) {
-    final cutId = cutIdOfLayer(project, after.id, standing: null);
-    if (cutId == null) {
-      return const []; // Track-owned SE rows are never linked.
-    }
-    return [
-      for (final member in project.linkRegistry.linkedBeyondItsSync(
-        cutId: cutId,
-        layerId: after.id,
-      ))
-        (
-          layer: requireLayer(
-            project,
-            cutId: member.cutId,
-            layerId: member.layerId,
-          ),
-          cut: member.cutId,
+  /// The other rows that hold [after]'s bank ([rowsOfItsBankBeside]) — none
+  /// for a track's own row, which is never linked.
+  List<({CutId cutId, Layer layer})> _otherMembers(Project project) =>
+      switch (cutIdOfLayer(project, after.id, standing: null)) {
+        final cutId? => rowsOfItsBankBeside(
+          project,
+          cutId: cutId,
+          layerId: after.id,
         ),
-    ];
-  }
+        null => const [],
+      };
 }
 
 /// What a write lays: the row as it stood under it and as it leaves it, and
