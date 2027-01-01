@@ -51,7 +51,7 @@ void main() {
       // no press and builds nothing.
       expect(kinds, [
         'InstantTapRegion',
-        '_LabelDoubleTap',
+        '_LabelDoubleTap<LayerId>',
         'ArenaTapHold',
         '_StoodPlate',
         'FaceGround',
