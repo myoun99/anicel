@@ -34,9 +34,10 @@ void main() {
     final reasons = [
       for (final (i, line) in body.indexed)
         if (line.contains('continue'))
-          line == 'continue'
-              ? body.sublist(0, i).lastWhere((line) => line.startsWith('if '))
-              : line,
+          if (line == 'continue')
+            body.sublist(0, i).lastWhere((line) => line.startsWith('if '))
+          else
+            line,
     ];
     expect(reasons, [
       // It lands now, or is being measured with what does.

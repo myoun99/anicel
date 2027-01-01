@@ -84,10 +84,11 @@ String _told(
   required int? making,
 }) => [
   card.id,
-  atRest
-      ? '🧭 돌고 있는 일이 없습니다. 이어서 할 「$owner」 의 카드 하나:'
-      : '🧭 돌고 있는 것이 시험뿐입니다. 기다리는 동안 할 「$owner」 의 '
-            '카드 하나:',
+  if (atRest)
+    '🧭 돌고 있는 일이 없습니다. 이어서 할 「$owner」 의 카드 하나:'
+  else
+    '🧭 돌고 있는 것이 시험뿐입니다. 기다리는 동안 할 「$owner」 의 '
+        '카드 하나:',
   '  「${card.title}」',
   '  ${card.id} · '
       '${spoken ? '유저가 마지막에 말함' : kStatusName[statusOf(card)]}',

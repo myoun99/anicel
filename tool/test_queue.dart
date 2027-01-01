@@ -1680,11 +1680,13 @@ Future<bool> machineHasRoom({
   return measured?.room ?? false;
 }
 
-/// What a run that stands last leaves of the machine's real memory, in MB,
-/// and what one suite of it is taken to hold. 📏Main PC 2027-01-01 21:29,
+/// What a run that stands last leaves of the machine's real memory, in MB.
+const kLeftOfMemory = 6500;
+
+/// What one suite of it is taken to hold, in MB. 📏Main PC 2027-01-01 21:29,
 /// nineteen testers at work: 8.3 GB between them, and a compiler 1 to 2 GB
 /// each run.
-const kLeftOfMemory = 6500, kMemoryOfASuite = 600;
+const kMemoryOfASuite = 600;
 
 /// The suites [freeMb] of real memory holds beside what is left of it — as
 /// many as the line gives where it cannot be measured.
