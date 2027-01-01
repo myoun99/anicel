@@ -1958,7 +1958,10 @@ class _FramePictureViewState extends State<FramePictureView>
     final (live, shown) = (_live!, _shown);
     await _ready.run((givenUp, keeps) async {
       await await FxPluginStages.recordedThrough<Future<void>?>(
-        () => shown?.screen.runWhatItReads(live, holds: _pictures.heldNodes),
+        // The last step run as the frame was left: its chains are for nobody.
+        () => givenUp.isSo
+            ? null
+            : shown?.screen.runWhatItReads(live, holds: _pictures.heldNodes),
         discard: (round) => round?.ignore(),
         keeps: keeps,
         givenUp: givenUp,
