@@ -459,8 +459,13 @@ class PixelVerbs {
   /// for what holds or lays several in their order ([PixelClip]): a band's
   /// rows, each its cels in the band; else the picked rows, or the one stood
   /// on and, for a clip [rows] deep, the rows drawn below it, each its cels
-  /// from the playhead on. A picked line of the layer panel is a row of one
-  /// cel: the pictures it holds.
+  /// from the playhead on. What is picked under a row in the layer panel is
+  /// that row's: its cels along it, their pictures in them.
+  ///
+  /// ↩️Each line picked there was a row of its own, and the layers of one cel
+  /// copied, pasted with none picked — a hand gone to another frame holds
+  /// none (`RowSelection.letGoOfCelNodesBut`) —, went down into the cels of
+  /// the ROWS below the one stood on (read, 2027-01-01).
   ///
   /// A row no verb may reach keeps its seat and has no cels, as in the frame
   /// clipboard (`FrameClipboard._seatsOf`).
@@ -477,14 +482,53 @@ class PixelVerbs {
       ];
     }
     final cut = _asAnEditSees(standing);
+    final lines = <LayerId, List<_PickedLine>>{};
+    for (final line in _linesPressed(rows)) {
+      (lines[line.row.id] ??= []).add(line);
+    }
     return [
-      for (final (:row, :held) in _linesPressed(rows))
-        switch (held) {
-          null => (cels) => _celsFromThePlayhead(cut, row, cels),
-          final held => (_) => [_picturesIn(cut, row, held)],
-        },
+      for (final its in lines.values)
+        its.every((line) => line.held == null)
+            ? (cels) => _celsFromThePlayhead(cut, its.first.row, cels)
+            : (_) => _celsPicked(cut, its),
     ];
   }
+
+  /// The cels [lines] of one row are picked of, as the layer panel lists
+  /// them, each by those of its pictures that are.
+  List<List<BrushFrameKey>> _celsPicked(Cut cut, List<_PickedLine> lines) {
+    final layer = lines.first.row;
+    final row = _reachableRow(cut, layer);
+    if (row == null) {
+      return const [];
+    }
+    final picked = {
+      for (final (row: _, :held) in lines)
+        ...switch (held) {
+          null => [?_pictureStoodOnIn(cut, layer)],
+          final held => _picturesIn(cut, layer, held),
+        },
+    };
+    final cels = {
+      for (final key in picked) key.pictureId.cel,
+      for (final line in lines) ?line.held?.cel,
+    };
+    return [
+      for (final (:cel, at: _) in celsFirstShownIn(row.shown))
+        if (cels.contains(cel))
+          [
+            for (final key in _topDown(
+              _shownIn(cut, row, row.shown.frameById(cel)!),
+            ))
+              if (picked.contains(key)) key,
+          ],
+    ];
+  }
+
+  /// [pictures] of a cel in the order a clip holds them: as the layer panel
+  /// lists them, from the top — as rows go down the timeline.
+  static List<BrushFrameKey> _topDown(List<BrushFrameKey> pictures) =>
+      pictures.reversed.toList();
 
   /// [pieces] of a band joined into the rows they are of: a conte row's in
   /// each cut are one line (I-73-cross-cut-sweep), and a line holds a cut
@@ -533,31 +577,51 @@ class PixelVerbs {
     return [
       if (row != null)
         for (final i in _framesABlockIsMetAt(row, band.start, band.endExclusive))
-          _picturesAt(cut, row, i).toList(),
+          _topDown(_picturesAt(cut, row, i)),
     ];
   }
 
-  /// [layer]'s cel at the playhead and those after it, [count] in all, each
-  /// by the picture a hand stands on in it ([_pictureStoodOnIn]). The first
-  /// seat is the playhead's, cel or none.
+  /// [layer]'s cel at the playhead and those after it, one for each of
+  /// [cels], each by as many pictures as that says: the one a hand stands on
+  /// in it ([_pictureStoodOnIn]) and those under it. The first seat is the
+  /// playhead's, cel or none.
   List<List<BrushFrameKey>> _celsFromThePlayhead(
     Cut cut,
     Layer layer,
-    int count,
+    List<int> cels,
   ) {
     final row = _reachableRow(cut, layer);
     final from = _selection.currentFrameIndex;
-    return [
-      [?_pictureStoodOnIn(cut, layer)],
-      if (row != null && count > 1)
-        for (final i
-            in _framesABlockIsMetAt(
-              row,
-              from,
-              cut.duration,
-            ).where((i) => i > from).take(count - 1))
-          [?_pictureStoodOnIn(cut, layer, i)],
+    final frames = [
+      from,
+      if (row != null && cels.length > 1)
+        ..._framesABlockIsMetAt(
+          row,
+          from,
+          cut.duration,
+        ).where((i) => i > from).take(cels.length - 1),
     ];
+    return [
+      for (final (index, i) in frames.indexed)
+        _picturesFromTheOneStoodOn(cut, layer, i, cels[index]),
+    ];
+  }
+
+  /// The picture a hand stands on in [layer]'s cel at [frameIndex] and those
+  /// that show under it, [count] in all — none where that one does not show.
+  List<BrushFrameKey> _picturesFromTheOneStoodOn(
+    Cut cut,
+    Layer layer,
+    int frameIndex,
+    int count,
+  ) {
+    final row = _reachableRow(cut, layer);
+    final stood = _pictureStoodOnIn(cut, layer, frameIndex);
+    return row == null || stood == null
+        ? const []
+        : _topDown(
+            _picturesAt(cut, row, frameIndex),
+          ).skipWhile((key) => key != stood).take(count).toList();
   }
 
   /// The first frame of each block [row] shows from [start] to [end] — two
@@ -730,7 +794,7 @@ class PixelVerbs {
 
   /// Every picture [row]'s cel shows at [frameIndex] (the playhead when
   /// null) — none of a layer whose eye is shut ([_pictureStoodOnIn]).
-  Iterable<BrushFrameKey> _picturesAt(
+  List<BrushFrameKey> _picturesAt(
     Cut cut,
     _ReachedRow row,
     int? frameIndex,
@@ -1504,7 +1568,7 @@ class PixelVerbs {
     final canvas = pixelVerbCanvas?.call();
     final celOf = _renderCaches.brushFrameStore.canonicalKeyOf;
     final asked = <BrushFrameKey, _CutAsked>{};
-    final rows = [for (final row in _seats()) row(1)];
+    final rows = [for (final row in _seats()) row(const [1])];
     for (final key in rows.expand((row) => row).expand((cel) => cel)) {
       if (asked.containsKey(celOf(key)) || !_holdsADrawing(key)) {
         continue;

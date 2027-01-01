@@ -489,8 +489,7 @@ void main() {
       () => session.pixelVerbs.pixelClipboardVerbStep(verb),
     );
 
-    // Each line is a row of the clip, as the panel lists them: the pictures
-    // are told apart by where their ink stands.
+    // The pictures are told apart by where their ink stands.
     testWidgets('🎯the layers of a cel picked in the layer panel go onto '
         'those picked then, top to bottom, whatever order the hand picked '
         'them in — one step', (tester) async {
@@ -539,10 +538,9 @@ void main() {
             [for (final held in row) held.length],
         ],
         [
-          [2],
-          [1],
+          [3],
         ],
-        reason: 'the folder over the layer under it',
+        reason: 'the folder over the layer under it, in one cel of one row',
       );
 
       pickLines(b, [
@@ -562,6 +560,144 @@ void main() {
       session.historyManager.undo();
       await tester.pump();
       expect(inkLefts(session), before);
+    });
+
+    /// [row]'s cel at [at] holding 1 and 2 over it, 1 inked at [under] and 2
+    /// at [over], each blank with none.
+    void inkTwo(
+      EditorSessionManager session,
+      LayerId row,
+      int at, {
+      int? under,
+      int? over,
+    }) {
+      for (final (number, left) in [(1, under), (2, over)]) {
+        session.renderCaches.brushFrameStore.storeBakedSurface(
+          session.brushFrameKeyForCut(
+            session.requireActiveCut,
+            row,
+            PictureId.at(cel(row, at), number),
+          ),
+          left == null
+              ? BitmapSurface(canvasSize: session.requireActiveCut.canvasSize)
+              : columnOn(session, left),
+        );
+      }
+    }
+
+    String two(LayerId row, int at, int number) =>
+        PictureId.at(cel(row, at), number).spelling;
+
+    /// Every row's cels of two layers, blank.
+    Future<EditorSessionManager> pumpOfTwo(WidgetTester tester) async {
+      final layers = CelLayers(
+        nodes: [CelLayer.first, const CelLayer(number: 2)],
+      );
+      final session = await pump(
+        tester,
+        rows(layersOf: {for (final row in lefts.keys) row: layers}),
+      );
+      for (final row in lefts.keys) {
+        inkTwo(session, row, 0);
+        inkTwo(session, row, 1);
+      }
+      return session;
+    }
+
+    for (final (how, copied) in [
+      (
+        'picked in the layer panel',
+        [
+          CelNodeRowAddress((row: a, cel: cel(a, 0), at: const [0])),
+          CelNodeRowAddress((row: a, cel: cel(a, 0), at: const [1])),
+        ],
+      ),
+      ('a range took with their cel', null),
+    ]) {
+      testWidgets('🚨the layers of a cel $how go, with none picked, into the '
+          'layers of the cel stood on, from the one stood on down — and into '
+          'no row below it', (tester) async {
+        final session = await pumpOfTwo(tester);
+        inkTwo(session, a, 0, under: 10, over: 30);
+        final before = inkLefts(session);
+        if (copied == null) {
+          session.frameRangeSelection.value = TimelineFrameRangeSelection(
+            layerId: a,
+            startIndex: 0,
+            endIndexExclusive: 1,
+          );
+        } else {
+          session.rowSelection.value = copied;
+        }
+        await board(tester, session, PixelClipboardVerb.copy);
+
+        session.frameRangeSelection.value = null;
+        session.rowSelection.value = const [];
+        session.selectFrameIndex(1);
+        session.standingCelLayers.pick(a, cel(a, 1), 2);
+        await tester.pump();
+        final steps = session.historyManager.undoCount;
+        await board(tester, session, PixelClipboardVerb.pasteAbove);
+
+        final pasted = {...before, two(a, 1, 1): 10, two(a, 1, 2): 30};
+        expect(inkLefts(session), pasted);
+        expect(session.historyManager.undoCount, steps + 1);
+        session.historyManager.undo();
+        await tester.pump();
+        expect(inkLefts(session), before);
+
+        // Stood on the lowest, there is room for the topmost alone.
+        session.standingCelLayers.pick(a, cel(a, 1), 1);
+        await board(tester, session, PixelClipboardVerb.pasteAbove);
+        expect(inkLefts(session), {...before, two(a, 1, 1): 30});
+        expect(
+          find.text(AppText.strings.noticePasteLeftOut(1)),
+          findsOneWidget,
+        );
+        await tester.pumpAndSettle(const Duration(seconds: 1));
+      });
+    }
+
+    testWidgets('🚨the cels of a row picked in the layer panel go along the '
+        'row from the playhead, in its order and not the hand\'s — and into '
+        'no row below it', (tester) async {
+      final session = await pumpOfTwo(tester);
+      inkTwo(session, a, 0, under: 10);
+      inkTwo(session, a, 1, under: 30);
+      final before = inkLefts(session);
+      session.rowSelection.value = [
+        for (final at in [1, 0])
+          CelNodeRowAddress((row: a, cel: cel(a, at), at: const [0])),
+      ];
+      await board(tester, session, PixelClipboardVerb.copy);
+
+      session.rowSelection.value = const [];
+      session.selectLayer(b);
+      for (final at in [0, 1]) {
+        session.standingCelLayers.pick(b, cel(b, at), 1);
+      }
+      await tester.pump();
+      await board(tester, session, PixelClipboardVerb.pasteAbove);
+
+      expect(inkLefts(session), {
+        ...before,
+        two(b, 0, 1): 10,
+        two(b, 1, 1): 30,
+      });
+    });
+
+    testWidgets('a row picked with a line of its cel gives both pictures, '
+        'once each and in one cel', (tester) async {
+      final session = await pumpOfTwo(tester);
+      inkTwo(session, a, 0, under: 10, over: 30);
+      session.standingCelLayers.pick(a, cel(a, 0), 1);
+      session.rowSelection.value = [
+        const LayerRowAddress(a),
+        CelNodeRowAddress((row: a, cel: cel(a, 0), at: const [1])),
+      ];
+      await board(tester, session, PixelClipboardVerb.copy);
+      final [[held]] = session.appClipboard.pixels.clip!.rows;
+      expect([for (final piece in held) piece!.originLeft], [30, 10]);
     });
 
     /// [cel]'s ink made one column at [left], or none.

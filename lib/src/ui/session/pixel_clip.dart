@@ -40,7 +40,8 @@ class PixelClip {
   /// Which piece goes onto which of the cels [seats] names — by its key —,
   /// each physical cel ([celOf]) taking one: the first to meet it.
   ///
-  /// A row's seats are asked for as many cels as the row it takes holds.
+  /// A row's seats are asked for as many cels as the row it takes holds, and
+  /// in each as many pictures.
   Map<BrushFrameKey, CutPiece> laidOn(
     List<PixelRowSeats> seats, {
     required BrushFrameKey Function(BrushFrameKey key) celOf,
@@ -48,7 +49,10 @@ class PixelClip {
     final ofCel = <BrushFrameKey, CutPiece>{};
     final ofKey = <BrushFrameKey, CutPiece>{};
     for (final (seatsOf, cels) in _inOrder(seats, rows)) {
-      for (final (pictures, held) in _inOrder(seatsOf(cels.length), cels)) {
+      for (final (pictures, held) in _inOrder(
+        seatsOf([for (final held in cels) held.length]),
+        cels,
+      )) {
         for (final (key, piece) in _inOrder(pictures, held)) {
           if (piece != null) {
             ofKey[key] = ofCel.putIfAbsent(celOf(key), () => piece);
@@ -73,6 +77,8 @@ class PixelClip {
   }
 }
 
-/// The cels of a row a press names, each as the keys of its pictures: with
-/// no band over them, as many as [cels] from the one at the playhead on.
-typedef PixelRowSeats = List<List<BrushFrameKey>> Function(int cels);
+/// The cels of a row a press names, each as the keys of its pictures from the
+/// top down: with no band over them and none of them picked, one for each of
+/// [cels] from the one at the playhead on, and in each as many pictures as
+/// that says from the one stood on down.
+typedef PixelRowSeats = List<List<BrushFrameKey>> Function(List<int> cels);

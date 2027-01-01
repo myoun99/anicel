@@ -32,7 +32,9 @@ void main() {
 
   /// Rows of cels of pictures, each picture by its name: its row's letter
   /// first.
-  List<PixelRowSeats> seats(List<List<String>> rows, [List<int>? asked]) => [
+  List<PixelRowSeats> seats(List<List<String>> rows, [
+    List<List<int>>? asked,
+  ]) => [
     for (final row in rows)
       (cels) {
         asked?.add(cels);
@@ -47,7 +49,7 @@ void main() {
     PixelClip clip,
     List<List<String>> rows, {
     Map<String, String> sharing = const {},
-    List<int>? asked,
+    List<List<int>>? asked,
   }) => {
     for (final MapEntry(key: at, value: piece)
         in clip
@@ -182,8 +184,9 @@ void main() {
     );
   });
 
-  test('each row is asked for as many cels as the row it takes holds', () {
-    final asked = <int>[];
+  test('each row is asked for as many cels as the row it takes holds, and in '
+      'each as many pictures', () {
+    final asked = <List<int>>[];
     laid(
       PixelClip([
         [
@@ -191,7 +194,7 @@ void main() {
         ],
         [
           [q],
-          [r],
+          [r, null],
           [s],
         ],
       ]),
@@ -201,7 +204,10 @@ void main() {
       ],
       asked: asked,
     );
-    expect(asked, [1, 3]);
+    expect(asked, [
+      [1],
+      [1, 2, 1],
+    ]);
   });
 
   test('a cel two rows share takes the first to meet it, by either name', () {
