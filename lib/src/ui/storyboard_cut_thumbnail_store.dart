@@ -177,7 +177,7 @@ typedef StoryboardThumbnails = ({
 /// shown, since 10-30).
 ///
 /// Invalidation: a structural signature (canvas size, duration, per-layer
-/// visibility/opacity/frames/EXPOSURES, camera track, layer transforms and
+/// home/visibility/opacity/frames/EXPOSURES, camera track, layer transforms and
 /// the cut fade — everything the camera-view render consumes) plus a
 /// per-cut edit generation bumped by the hub's brush-frame events (stroke
 /// commit / undo / redo). Camera work, transform-lane edits and exposure
@@ -225,6 +225,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     )?
     renderCel,
     Cut Function(Cut cut)? asPictured,
+    Object Function(Cut cut, LayerId row)? homeOf,
     ProjectBackground Function()? paper,
     ValueListenable<AppCameraLookSettings>? look,
     EditorCacheInvalidationHub? invalidationHub,
@@ -233,6 +234,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
        _renderCel = renderCel ?? _noCelRender,
        _originalSize = originalSize,
        _asPictured = asPictured ?? _asItIs,
+       _homeOf = homeOf ?? _itsOwn,
        _paper = paper ?? _defaultPaper,
        _look = look,
        _hub = invalidationHub {
@@ -266,6 +268,19 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   final Cut Function(Cut cut) _asPictured;
 
   static Cut _asItIs(Cut cut) => cut;
+
+  /// The row a row's pictures are kept under — the session's: its link
+  /// group's first (`RenderCaches.pictureHomeOf`). Every picture here is made
+  /// of it ([_signatureFor], [_celPicture]): two rows that part keep the ids
+  /// of their cels, so one linked again, or parted again by an undo, shows
+  /// other pictures under the ids it had — with no stroke drawn for a count
+  /// of edits to move. ↩️A cut linked again kept the small picture it had,
+  /// on the strip, on the paper and in a big row, till something was drawn
+  /// in it (검증/메인PC 2027-01-01). Its own for a store no links stand
+  /// behind: a test's.
+  final Object Function(Cut cut, LayerId row) _homeOf;
+
+  static Object _itsOwn(Cut cut, LayerId row) => row;
 
   /// The paper every picture here is drawn on, as the canvas shows it —
   /// the session's: the one a frame's page is laid with
@@ -541,6 +556,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
         ? CelLayers(nodes: [CelLayer(number: cel.pictureId.number)])
         : celLayersOf(cut, cel.layerId, held);
     final madeOf = (
+      _homeOf(cut, cel.layerId),
       _laidDigest(layers),
       [
         for (final layer in layers.layers)
@@ -687,7 +703,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
       generation,
       () {
         _spelled += 1;
-        return _spelledSignature(cut, generation);
+        return _spelledSignature(cut, generation, _homeOf);
       },
     );
   }
@@ -708,7 +724,11 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
 /// them: a panel's frame is its KEY. ↩️The frame was spelled in here too
 /// (since the key took it, 3e46410fa), which made the same cut a string
 /// per panel.
-String _spelledSignature(Cut cut, int generation) {
+String _spelledSignature(
+  Cut cut,
+  int generation,
+  Object Function(Cut cut, LayerId row) homeOf,
+) {
   final buffer = StringBuffer()
     ..write(cut.canvasSize.width)
     ..write('x')
@@ -727,6 +747,8 @@ String _spelledSignature(Cut cut, int generation) {
     buffer
       ..write('|')
       ..write(layer.id.value)
+      ..write(':')
+      ..write(homeOf(cut, layer.id))
       ..write(':')
       ..write(layer.isVisible)
       ..write(':')

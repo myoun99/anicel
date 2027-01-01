@@ -94,6 +94,16 @@ class RenderCaches {
           key,
     );
 
+  /// The row whose cels' pictures [row] of [cut] shows, by the link table
+  /// [brushFrameStore] resolves its keys by: its link group's first, or
+  /// itself.
+  Object pictureHomeOf(Cut cut, LayerId row) =>
+      _project.repository.currentProject?.linkRegistry
+          .groupOf(cutId: cut.id, layerId: row)
+          ?.canonical
+          .layerId ??
+      row;
+
   /// Sets the cel stores' hot budgets from [budgets]: the drawings' own,
   /// and the sheet-ink stores' ONE share, split evenly
   /// ([CacheBudgets.sheetInk]). The session calls it; a store no session
