@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../models/brush_anti_alias.dart';
@@ -338,6 +339,20 @@ List<String> _asksForMore(
     if (on('BrushPatternReverseHorizontal') ||
         on('BrushPatternReverseVertical'))
       'ブラシ先端の反転',
+    // 🔬Of 下地混色's three ways (0 色混ぜ · 1 にじみ · 2 色重ね) the second
+    // lays a stroke far fainter than the first and soft at its edge, the
+    // third nearly as the first does; 混色モード 0 is 通常.
+    if (on('BrushUseWaterColor') && _intOf(variant['BrushWaterColor']) == 1)
+      'にじみ',
+    if (on('BrushUseWaterColor') && on('BrushColorMixingMode')) '混色モード',
+    // 🔬How far a spray throws goes by the brush's size, each particle as
+    // large as ever; here it goes with the particle's.
+    if (on('BrushUseSpray') &&
+        !mapEquals(
+          _effectorCurves(variant['BrushSizeEffector']),
+          _effectorCurves(variant['BrushSpraySizeEffector']),
+        ))
+      '散布の広がりの影響元',
     if (on('BrushUseSpray') && on('BrushSprayUseFixedPoint')) '散布の固定位置',
     if (on('BrushUseSpray') &&
         (_effectorFlags(variant['BrushRotationEffectorInSpray']) ?? 0) &
@@ -388,8 +403,9 @@ BrushSettings _settingsFromVariant(
   // of its dabs. MixColor and MixAlpha are 絵の具量 and 絵の具濃度, as the
   // knobs below read them (gouache card Q9 = a).
   // ⚠️A spray's stamp has its size's inputs in a column of its own, and what
-  // ブラシサイズの影響元 does to the spread is not read: here the spread
-  // goes with the stamp (card an-imported-spray-brush-throws-its-whole-size).
+  // ブラシサイズの影響元 does to the spread is not read, and said so
+  // ([_asksForMore]): here the spread goes with the stamp (card
+  // an-imported-spray-brush-throws-its-whole-size).
   final sizeEffector = _sprays(variant, 'Brush')
       ? 'BrushSpraySizeEffector'
       : 'BrushSizeEffector';

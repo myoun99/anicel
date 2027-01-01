@@ -1065,6 +1065,7 @@ void main() {
         tipPng: await blackPng(4, 4),
         dualPng: dual ? await blackPng(10, 10) : null,
         useSpray: 1,
+        sizeEffectorFlags: 0x00,
       );
       final database = sqlite3.open(path);
       for (final (column, _) in columns) {
@@ -1092,6 +1093,70 @@ void main() {
         expect(await told(column, dual: false), isEmpty, reason: column);
       }
     }
+  });
+
+  test('…nor the way it mixes, or what throws its spray: named where it '
+      'mixes, and where it sprays', () async {
+    Future<List<String>> told({
+      int mixes = 0,
+      int? way,
+      int? mode,
+      int sprays = 0,
+      int sizeBy = 0x00,
+      int particleBy = 0x00,
+    }) async {
+      final path = await buildFixture(
+        tipPng: await blackPng(4, 4),
+        useWaterColor: mixes,
+        useSpray: sprays,
+        sizeEffectorFlags: sizeBy,
+        sizeEffectorMinimum: 0,
+        spraySizeEffectorFlags: particleBy,
+      );
+      sqlite3.open(path)
+        ..execute('ALTER TABLE Variant ADD COLUMN BrushWaterColor INTEGER')
+        ..execute(
+          'ALTER TABLE Variant ADD COLUMN BrushColorMixingMode INTEGER',
+        )
+        ..execute(
+          'UPDATE Variant SET BrushWaterColor = ?, BrushColorMixingMode = ?',
+          [way, mode],
+        )
+        ..close();
+      return noted(
+        await decodeSutBrushFile(
+          File(path).readAsBytesSync(),
+          sourceName: 'fixture',
+        ),
+      );
+    }
+
+    expect((await told(mixes: 1, way: 1)).single, contains(' にじみ,'));
+    expect((await told(mixes: 1, mode: 3)).single, contains(' 混色モード,'));
+    for (final (sizeBy, particleBy) in [(0x10, 0x00), (0x00, 0x10)]) {
+      expect(
+        (await told(
+          sprays: 1,
+          sizeBy: sizeBy,
+          particleBy: particleBy,
+        )).single,
+        contains(' 散布の広がりの影響元,'),
+      );
+    }
+
+    expect(await told(way: 1, mode: 3), isEmpty, reason: 'it does not mix');
+    expect(await told(mixes: 1, way: 0, mode: 0), isEmpty);
+    expect(
+      await told(mixes: 1, way: 2),
+      isEmpty,
+      reason: '色重ね lays all but what 色混ぜ does',
+    );
+    expect(await told(sizeBy: 0x10), isEmpty, reason: 'it does not spray');
+    expect(
+      await told(sprays: 1, sizeBy: 0x10, particleBy: 0x10),
+      isEmpty,
+      reason: 'the spread goes with the particle, as it does here',
+    );
   });
 
   // Card every-column-of-a-clip-studio-brush-is-measured-or-guessed,
@@ -1838,6 +1903,7 @@ void main() {
       final path = await buildFixture(
         tipPng: await blackPng(4, 4),
         useSpray: sprays,
+        sizeEffectorFlags: 0x00,
         rotation: 60,
         rotationEffector: brushBy,
         rotationInSpray: particle,
