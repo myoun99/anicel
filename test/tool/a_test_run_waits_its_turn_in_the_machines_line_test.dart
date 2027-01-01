@@ -571,6 +571,19 @@ void main() {
       expect(turnOrder([check, waiting('a', waited: 1)]), ['a', 'check']);
     });
 
+    test('🆕what lands next, then a lane\'s run, then the check — however long '
+        'each has waited', () {
+      // 관제 2026-12-30, card a-stacks-run-and-the-wide-check-wear-one-flag.
+      expect(
+        turnOrder([
+          waiting('check', waited: 90000, last: true),
+          waiting('a lane', waited: 9000),
+          waiting('what lands next', waited: 1, first: true),
+        ]),
+        ['what lands next', 'a lane', 'check'],
+      );
+    });
+
     test('🚨and no run is halved for it, nor waits for more than it holds',
         () {
       final holds = runningAt('check', 6, work: 120000, last: true);
