@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/flutter_room.dart' show FlutterRun;
+import '../../tool/process_tree.dart' show freeDiskGb;
 import '../../tool/test_queue.dart';
 import '../../tool/test_seconds.dart' show kUntimedFileMs;
 import '../helpers/project_scratch_folder.dart';
@@ -981,6 +982,12 @@ void main() {
         runTempHome(machine, windows: true).path,
         r'C:\Users\me\.anicel-temp',
       );
+      // 관제 2027-01-01: the main PC's C: fills, and its D: has room.
+      expect(
+        runTempHome(machine, windows: true, said: 'D:/anicel-temp\n').path,
+        r'D:\anicel-temp',
+        reason: "what the machine's own file says",
+      );
       final system = Directory.systemTemp.path;
       expect(runTempHome(machine, windows: false).path, system);
       expect(runTempHome(const {}, windows: true).path, system);
@@ -1560,6 +1567,44 @@ void main() {
       expect(asked, [true]);
       expect(room, isTrue);
     });
+
+    // 관제 2027-01-01 (the-main-pc-c-drive-keeps-filling-up): each session
+    // had a number of its own to stop at.
+    test('🚨nor is a run started on a drive with less than four GB, and the '
+        'drive is named', () async {
+      var asked = 0;
+      Future<bool> room(double? gb) => machineHasRoom(
+        measure: ({required headroomAlone}) async {
+          asked++;
+          return (
+            taken: 0,
+            freeGb: 9,
+            room: true,
+            runs: const <FlutterRun>[],
+            bashRead: true,
+          );
+        },
+        full: () => driveTooFull(free: (_) => gb),
+      );
+      expect(await room(3.9), isFalse);
+      expect(asked, 0);
+      expect(await room(4), isTrue);
+      expect(await room(null), isTrue, reason: 'off Windows none is read');
+      final said = driveTooFull(free: (_) => 3.94);
+      expect(
+        said,
+        allOf(
+          contains(runTempHome(Platform.environment).path),
+          contains('3.9'),
+        ),
+        reason: "the drive asked is the runs' own",
+      );
+    });
+
+    test('this machine says what its drive has free', () {
+      expect(freeDiskGb(Directory.systemTemp.path), greaterThan(0));
+      expect(freeDiskGb(r'Q:\no such drive'), isNull);
+    }, testOn: 'windows');
 
     test('⛔a machine that could not be measured has no room', () async {
       expect(await machineHasRoom(measure: ({required headroomAlone}) async {

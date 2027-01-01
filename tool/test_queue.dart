@@ -866,13 +866,39 @@ bool runHasEnded(File ticket) {
 /// 827). The user's own folder is moved by nobody, and shorter than the
 /// system's temp.
 ///
+/// A MACHINE MAY NAME ANOTHER PLACE, in [kTempHomeFile] of the line's folder
+/// (관제 2027-01-01, card the-main-pc-c-drive-keeps-filling-up): the runs'
+/// batches are 0.2–1 GB each, and on the main PC they went up and down on
+/// the drive that fills. [said] is what that file holds.
+///
 /// ⚠️Spelled as Windows spells it: a run refuses a temp of `C:/…`.
-Directory runTempHome(Map<String, String> environment, {bool? windows}) {
+Directory runTempHome(
+  Map<String, String> environment, {
+  bool? windows,
+  String? said,
+}) {
   final user = environment['USERPROFILE'] ?? '';
   if (!(windows ?? Platform.isWindows) || user.isEmpty) {
     return Directory.systemTemp;
   }
-  return Directory('$user\\.anicel-temp');
+  final named = (said ?? _tempHomeSaid(environment)).trim();
+  return Directory(
+    named.isEmpty ? '$user\\.anicel-temp' : named.replaceAll('/', r'\'),
+  );
+}
+
+/// The file in the line's folder that names where this machine's runs have
+/// their temp folders ([runTempHome]): one line, a folder, and nothing else.
+const kTempHomeFile = 'temp_home';
+
+String _tempHomeSaid(Map<String, String> environment) {
+  final line = queueFolder(environment);
+  if (line == null) return '';
+  try {
+    return File('${line.path}/$kTempHomeFile').readAsStringSync();
+  } on FileSystemException {
+    return '';
+  }
 }
 
 /// The temp folder of one `flutter test` a tool starts — the line's command,
@@ -921,7 +947,12 @@ class RunTemp {
     final at = parent ?? runTempHome(Platform.environment);
     final checkout = where ?? Directory.current.path;
     final old = before ?? (parent == null ? Directory.systemTemp : at);
-    for (final home in {at.path, old.path}) {
+    for (final home in {
+      at.path,
+      old.path,
+      // Where they stood before the machine named another place.
+      if (parent == null) runTempHome(Platform.environment, said: '').path,
+    }) {
       sweepEndedRunTemps(Directory(home), now: now);
     }
     for (var number = 0; ; number++) {
@@ -1337,7 +1368,11 @@ class Turn {
         }
         if (!roomless) {
           say('test_queue: my turn, and the machine has no room — asking '
-              'again every ${askAgain.inSeconds}s');
+              'again every ${askAgain.inSeconds}s'
+              '${switch (driveTooFull()) {
+                final why? => '. ⚠️$why',
+                null => '',
+              }}');
         }
         roomless = true;
         await Future<void>.delayed(askAgain);
@@ -1487,6 +1522,26 @@ bool aReleaseBuildRunsIn(String checkout, DateTime now) {
   return now.difference(mark.lastModifiedSync()) < kReleaseBuildMarkLasts;
 }
 
+/// The fewest GB free on the drive of the runs' temp ([runTempHome]) that a
+/// run is started on.
+///
+/// 관제 2027-01-01 (card the-main-pc-c-drive-keeps-filling-up): C: came
+/// down to 9.2 GB and one session stopped every test of its own, while the
+/// others ran on — each had a line of its own, and nobody the same. A batch
+/// writes its programs there, some hundred MB a file at once, and a drive
+/// that fills under it reds what is right. So the line asks, for all.
+const kLeastDiskGb = 4;
+
+/// Why that drive takes no run now — or null when it does, or cannot be
+/// told. [free] is [freeDiskGb], wherever there is one to ask.
+String? driveTooFull({double? Function(String folder) free = freeDiskGb}) {
+  final folder = runTempHome(Platform.environment).path;
+  final gb = free(folder);
+  if (gb == null || gb >= kLeastDiskGb) return null;
+  return '$folder 의 드라이브에 ${gb.toStringAsFixed(1)} GB 남아 시험을 '
+      '시작하지 않습니다($kLeastDiskGb GB 부터)';
+}
+
 /// Whether this machine has room for one more run, by `flutter_room`'s own
 /// measure. ⛔One that cannot be measured has none — 「no answer」 is not
 /// 「room」 (`lane.sh`'s room_first). Off Windows there is nothing to
@@ -1497,7 +1552,9 @@ bool aReleaseBuildRunsIn(String checkout, DateTime now) {
 /// `flutter_room`'s, wherever there is one to ask.
 Future<bool> machineHasRoom({
   Future<MachineRoom?> Function({required bool headroomAlone})? measure,
+  String? Function() full = driveTooFull,
 }) async {
+  if (full() != null) return false;
   final ask = measure ?? (Platform.isWindows ? measureRoom : null);
   if (ask == null) return true;
   final measured = await ask(headroomAlone: true);

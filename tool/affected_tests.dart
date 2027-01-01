@@ -40,7 +40,9 @@
 //   bash tool/run.sh affected_tests --reds-to <file>  # write the reds there
 //   bash tool/run.sh affected_tests --first-in-line   # the wide check's own
 //   bash tool/run.sh affected_tests --twin <checkout>  # a second compiler there
-//   bash tool/run.sh affected_tests --bundle          # ten files a compile
+//   bash tool/run.sh affected_tests --bundle          # ten files a compile,
+//       as a run of more than ten files is anyway ([bundleFor])
+//   bash tool/run.sh affected_tests --no-bundle       # a compile a file
 //   bash tool/run.sh affected_tests --bundle-reversed # each bundle backwards
 //   bash tool/run.sh affected_tests --files-from parity.txt  # a given list
 //   bash tool/run.sh affected_tests --files-from parity.txt --outside-the-line
@@ -50,6 +52,9 @@
 // with what it reads unchanged, it is flaky — quarantined until anything it
 // reads changes, and on the board (`test_results.dart`, 유저
 // tests-crowd-the-machine-Q4).
+//
+// 🆕A WHOLE RUN — --all, --wide, or every structure test — asks for a reason
+// (`whole_run.dart`, 관제 2027-01-01): ANICEL_WHOLE="<why>" before it.
 //
 // Exit code is flutter test's own, or 0 when nothing needed running.
 
@@ -68,6 +73,7 @@ import 'test_queue.dart';
 import 'test_results.dart';
 import 'test_bundles.dart';
 import 'test_seconds.dart';
+import 'whole_run.dart';
 
 /// Changing one of these means the graph cannot answer, so we do not ask it:
 /// what every suite reads without naming it — the green record's own list
@@ -403,6 +409,23 @@ const kNearConfigImports = 0;
   return (inTheLine: false, first: first, refusal: null);
 }
 
+/// How a run of [count] files asked with [args] compiles: bundled, each
+/// bundle forwards or reversed — or null, a compile a file.
+///
+/// 🗣️유저 2026-11-20, the-wide-check-takes-five-hours-Q3 「a 묶는다 — 혼자
+/// 서야 하는 파일만 따로」, both checks; on GitHub since 11-23, and here only
+/// when asked till 2027-01-01 (관제, bundles-leave-by-the-clock: every lane
+/// paid a compile a file while the machine stood full). A run no larger than
+/// one bundle has nothing to share, and says of each file what it does
+/// alone.
+({bool reversed})? bundleFor(List<String> args, int count) {
+  if (args.contains('--bundle-reversed')) return (reversed: true);
+  if (args.contains('--no-bundle')) return null;
+  return args.contains('--bundle') || count > kFilesPerBundle
+      ? (reversed: false)
+      : null;
+}
+
 /// What a change to [changed] — every changed file, Dart or not — can have
 /// broken, out of [tests]: what reaches a changed file ([Reaches]) — by its
 /// imports, however far away or no more than [within] of them, or by a path
@@ -472,10 +495,6 @@ Future<void> main(List<String> args) async {
   }
   final useCache = !args.contains('--no-cache');
   final twinAsked = _flagValue(args, '--twin');
-  final reversed = args.contains('--bundle-reversed');
-  final bundle = reversed || args.contains('--bundle')
-      ? (reversed: reversed)
-      : null;
   final turn = lineFor(args);
   if (turn.refusal != null) {
     stderr.writeln('${turn.refusal}.');
@@ -499,10 +518,18 @@ Future<void> main(List<String> args) async {
   final changed = _changedFiles(base);
 
   Future<Never> run(
-    List<String> files, [
+    List<String> files, {
     Map<String, Set<String>>? imports,
-  ]) async => exit(
-    await _runTests(
+    String? whole,
+  }) async {
+    final why = listOnly ? null : wholeBecause(files, asked: whole);
+    final refusal = wholeRunRefusal(why, Platform.environment);
+    if (refusal != null) {
+      stderr.writeln('$refusal.');
+      exit(2);
+    }
+    keepWholeReason(why, Platform.environment);
+    exit(await _runTests(
       files,
       listOnly: listOnly,
       concurrency: concurrency,
@@ -513,9 +540,9 @@ Future<void> main(List<String> args) async {
       inTheLine: turn.inTheLine,
       firstInLine: turn.first,
       twin: twin,
-      bundle: bundle,
-    ),
-  );
+      bundle: bundleFor(args, files.length),
+    ));
+  }
 
   if (list != null) {
     final given = filesListed(
@@ -533,7 +560,7 @@ Future<void> main(List<String> args) async {
 
   if (runAll) {
     _report('--all: running the whole suite.');
-    await run(_wholeSuite());
+    await run(_wholeSuite(), whole: '--all');
   }
 
   if (changed.isEmpty && named.isEmpty) {
@@ -546,7 +573,7 @@ Future<void> main(List<String> args) async {
   if (blanket.isNotEmpty) {
     _report('running everything: ${blanket.first} changed'
         '${blanket.length > 1 ? ' (and ${blanket.length - 1} more like it)' : ''}.');
-    await run(_wholeSuite());
+    await run(_wholeSuite(), whole: '${blanket.first} 이 바뀌어 모든 시험');
   }
   final imports = buildImportGraph(roots: kGraphRoots);
   final tests = _suitesIn(imports);
@@ -594,7 +621,11 @@ Future<void> main(List<String> args) async {
   _report('longest first, by this machine\'s times '
       '(${present.where(known.containsKey).length} of ${present.length} '
       'files timed before).');
-  await run(longestFirst(present, known), imports);
+  await run(
+    longestFirst(present, known),
+    imports: imports,
+    whole: wide ? '--wide' : null,
+  );
 }
 
 /// What `master_check` reads a run by: the files red in [batches] but those
@@ -693,16 +724,13 @@ _writeBundles(List<String> batch, int i, String root, {required bool reversed}) 
 /// What each file of a bundled batch did ([runsOfFiles]), with its times
 /// laid over the machine's record ([_keepTimes]).
 ///
-/// ⏸️NO GREEN KEPT till the census has measured whether a bundle gives a
-/// green its file alone would not (관제 11-20, the fake green): kept, one
-/// would skip that file's next run.
-/// ↩️Its TIME is kept (2026-11-23, card ci-heaviest-files-draw-on-the-cpu —
-/// till then this kept neither, for the green's reason): a time skips no
-/// run, and the CI shards, bundled since, deal the next run's files by the
-/// times they leave — kept by none, every file would go to the size deal.
+/// Its greens go to a record of their own ([ResultCache.inCompany], which
+/// has why); its times to everyone's (2026-11-23, card ci-heaviest-files-
+/// draw-on-the-cpu: the CI shards deal the next run's files by them).
 List<SuiteRun> _bundledRuns(
   File report,
-  Map<String, List<String>> entries, {
+  Map<String, List<String>> entries,
+  ResultCache? cache, {
   required String root,
 }) {
   if (!report.existsSync()) return const [];
@@ -717,6 +745,7 @@ List<SuiteRun> _bundledRuns(
     return const [];
   }
   _keepTimes(runs);
+  _keep(cache, runs, bundled: true);
   return runs;
 }
 
@@ -832,9 +861,9 @@ void _keepTimes(List<SuiteRun> runs) {
 }
 
 /// Lays [runs] over the green record of [cache] ([ResultCache.keep]).
-void _keep(ResultCache? cache, List<SuiteRun> runs) {
+void _keep(ResultCache? cache, List<SuiteRun> runs, {bool bundled = false}) {
   try {
-    cache?.keep(runs);
+    cache?.keep(runs, bundled: bundled);
   } on FileSystemException catch (e) {
     _report('what this batch said was not kept: ${e.message}');
   }
@@ -1310,7 +1339,12 @@ Future<int> _runTests(
   ({bool reversed})? bundle,
 }) async {
   final selected = useCache && cache != null
-      ? _withoutStillGreen(files, cache, changed: changed)
+      ? _withoutStillGreen(
+          files,
+          cache,
+          changed: changed,
+          bundled: bundle != null,
+        )
       : files;
   if (selected == null) {
     _report(listOnly
@@ -1556,7 +1590,12 @@ Future<int> _runTests(
       if (entries == null) {
         runsOf[i] = _recordBatch(report, cache, root: root);
       } else {
-        final runs = runsOf[i] = _bundledRuns(report, entries, root: root);
+        final runs = runsOf[i] = _bundledRuns(
+          report,
+          entries,
+          cache,
+          root: root,
+        );
         redInBundle.addAll([
           for (final run in runs)
             if (run.green == false) run.path,
@@ -1793,10 +1832,11 @@ List<String>? _withoutStillGreen(
   List<String> files,
   ResultCache cache, {
   required Set<String> changed,
+  required bool bundled,
 }) {
   final past = pastTheCache(
     files,
-    green: cache.stillGreenAmong(files),
+    green: cache.stillGreenAmong(files, bundled: bundled),
     changed: changed,
   );
   if (past.kept.isNotEmpty) {

@@ -60,6 +60,21 @@ const Map<String, String> kRunsAlone = {
       'green 6/6; census 11-21 reversed: red 10/10 in a bundle; read by '
       '저장 11-22, card bundled-files-find-stores-left-behind); '
       'green alone.',
+  // The three below: 관제 2027-01-01, card bundles-leave-by-the-clock. Their
+  // census is the near run of c895bf15f1 on the main PC: red in their bundle
+  // and green in the run after it — the last of them again at 5d4be45726.
+  'test/native/what_a_free_counts_is_off_as_it_returns_test.dart':
+      'it waits until the live pictures\' bytes are what they were before '
+      'its own, and a picture the file ahead left goes meanwhile: 4 bytes '
+      'asked for, 0 found (census 01-01).',
+  'test/native/the_engine_keeps_a_slot_of_each_tile_asked_for_test.dart':
+      'it counts the pages of the app\'s one engine to the byte, and the '
+      'file ahead (a_stroke_under_a_lens_comes_in_whole) had that engine '
+      'hold 64,172 more (census 01-01).',
+  'test/native/the_grid_screen_shows_what_its_rows_lay_test.dart':
+      'it counts what the engine\'s census holds to the byte, and a '
+      'sheet\'s screens of the file ahead (a_sheets_ink_is_seen_beneath_'
+      'the_window) were let go of 1 MB late (census 01-01).',
 };
 
 /// The test bindings flutter_test starts itself; any other is a file's own.
@@ -90,6 +105,12 @@ String? whyAlone(String source) {
   if (!RegExp(r'(^|\s)(void\s+)?main\s*\(\s*\)', multiLine: true)
       .hasMatch(code)) {
     return 'it has no main a group can call';
+  }
+  // 5d4be45726, 2027-01-01: a project another file of the entry still held
+  // kept its room from being deleted, and the test never began.
+  if (RegExp(r'\beachTestStartsWithNoRoomsOfRuns\(').hasMatch(code)) {
+    return 'it deletes the rooms of every run first, and a file beside it '
+        'may hold one';
   }
   return null;
 }
