@@ -1496,6 +1496,53 @@ fn two_screens_shown_as_a_stack_mix_as_one_screen_composed_of_both() {
     assert!(stack(1, strength) != want, "the order is the stack's");
 }
 
+// 🚨A SCREEN COMPOSED OF WHAT A SHOW SHOWS HOLDS THE SHOW'S TEXELS, a pixel
+// each, and a camera of its own shows them: through one that shows a pixel a
+// texel it is that show; made again over the tiles a change meets, it is the
+// show of what its screens hold by then there, and as it was elsewhere; and
+// of a screen nothing is composed on it is none, by why, till it is laid
+// whole again.
+#[test]
+fn a_screen_composed_of_a_show_is_that_show_s_picture() {
+    let Rig { engine, composite } = rig();
+    let budget = composite.widest();
+    let (pages, sets) = two_rows(noise(41), noise(43));
+    let (first, second) = (composed(&laid(&pages, &sets[0]), 1.0), composed(&laid(&pages, &sets[1]), 1.0));
+    let camera = camera(0.4, (1.0, 0.0), (3.0, 2.0));
+    let ground = ShowStep::Quad {
+        paint: Paint::Colour(0xff20_4060),
+        outline: box_outline([-512.0, -64.0, 512.0, 64.0], 0, true),
+    };
+    // As the show lays them `on` texels further right.
+    let steps = |on: f64| {
+        let [a, b, c, d, e, f] = camera.inverse;
+        let camera = Camera { inverse: [a, b, c + a * on, d, e, f + d * on], ..camera };
+        [ground, ShowStep::Screen { screen: 0, camera, opacity: WHOLE }]
+    };
+    // Two tiles, and what a target over the first of each shows of them.
+    let whole = [0, 0, TILE as i32 + SCREEN.0 as i32, SCREEN.1 as i32];
+    let seen = |made: &Screen| [0.0, f64::from(TILE)].map(|on| shown_by(made, panned((on, 0.0))));
+    let show = |screen: &Screen| [0.0, f64::from(TILE)].map(|on| stacked(&[screen], &steps(on)));
+
+    let mut made = Screen::new(whole, 1.0).expect("screen");
+    made.compose_shown(engine, composite, (&[&first], &steps(0.0)), whole, budget).expect("compose");
+    let (of_first, of_second) = (show(&first), show(&second));
+    assert!((0..2).all(|tile| of_first[tile] != of_second[tile]), "the premise");
+    assert!(seen(&made) == of_first);
+
+    // Over its first tile alone, of the other screen.
+    made.compose_shown(engine, composite, (&[&second], &steps(0.0)), [0, 0, 1, 1], budget).expect("compose again");
+    assert!(seen(&made) == [of_second[0].clone(), of_first[1].clone()]);
+
+    let nothing = Screen::new(PAGE, 1.0).expect("screen");
+    assert!(made.compose_shown(engine, composite, (&[&nothing], &steps(0.0)), whole, budget).is_none());
+    assert!(made.shows().is_none());
+    let why = crate::last_error();
+    assert!(why.contains("before anything is composed"), "{why}");
+    made.compose_shown(engine, composite, (&[&first], &steps(0.0)), [0, 0, 1, 1], budget).expect("laid whole");
+    assert!(seen(&made) == of_first);
+}
+
 /// The plan of a show of no screen laying `steps`.
 fn no_screen_s(steps: &[Step]) -> Plan<'_> {
     Plan { pages: &[], sets: &[], keys: &[], matrices: &[], chains: &[], steps, mask: None, stamps: None, variant: 0 }

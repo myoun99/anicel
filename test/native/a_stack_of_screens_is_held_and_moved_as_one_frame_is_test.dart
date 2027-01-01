@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' show Offset, Rect;
+import 'dart:ui' show FilterQuality, Offset, Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
@@ -282,6 +282,58 @@ void main() {
 
     expect(asked?.texels, 200 * 128);
     expect(target.fingerprint(), whole(stackOf(c, b)));
+  });
+
+  // A picture on a sheet is shot into a raster and that laid on the page
+  // (`ShownAsAPrint`): a step of a stroke goes through both.
+  test('a stack laid on a screen of its own is what a target shows of it, a '
+      'step at a time: laid again where it changed alone, and shown so', () {
+    final a = screenOf(frameOf(cel(21), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(22), 'b', 0xFFF0E0D0));
+    final raster = a.another();
+    addTearDown(raster.free);
+    void lay() => raster.layShown(stackOf(a, b), size, devicePixelRatio: 1);
+    List<ScreenStackPart> laidAt(double zoom, FilterQuality quality) => [
+      StackedScreen.asAPrint(
+        raster,
+        viewport: CanvasViewport(zoom: zoom),
+        quality: quality,
+      ),
+    ];
+    final asItIs = laidAt(1, FilterQuality.none);
+
+    lay();
+    final target = aTarget();
+    askedOn(target, asItIs);
+    expect(target.fingerprint(), whole(stackOf(a, b)));
+    lay();
+    expect(askedOn(target, asItIs), isNull, reason: 'nothing changed');
+
+    unawaited(
+      b.compose(
+        frameOf(cel(22, marked: (40, 30, 70, 52)), 'b', 0xFFF0E0D0),
+        changed: const Rect.fromLTRB(40, 30, 70, 52),
+      ),
+    );
+    lay();
+    final asked = askedOn(target, asItIs);
+    expect(asked, isNotNull);
+    expect(asked!.texels, lessThan(allOfIt), reason: 'the tiles laid again');
+    expect(target.fingerprint(), whole(stackOf(a, b)));
+
+    // Another stack there, and another size.
+    raster.layShown(stackOf(b, a), size, devicePixelRatio: 1);
+    askedOn(target, asItIs);
+    expect(target.fingerprint(), whole(stackOf(b, a)));
+    raster.layShown(stackOf(b, a), (64, 48), devicePixelRatio: 1);
+    expect(raster.bytes, lessThan(4 << 20), reason: 'of that size');
+
+    lay();
+    expect(
+      whole(laidAt(1.5, FilterQuality.none)),
+      isNot(whole(laidAt(1.5, FilterQuality.low))),
+      reason: 'read as it is told to be',
+    );
   });
 
   test('a group cut to an outline lays nothing past it: cut off the '

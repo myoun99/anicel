@@ -145,18 +145,27 @@ List<StackedOutline> shotOutlines(
 ) => [
   if (shot != null) ...[
     cameraFrameOutline(view, shot, canvasSize),
-    StackedOutline(
-      stackCornersOf(canvasSize.canvasRect),
-      viewport: shot.frameView,
-      landing: shot.landing,
-      cut: (outline, devicePixelRatio) => shotClipOnScreen(
-        outline,
-        devicePixelRatio,
-        edgeBlended: displayEdgeAntiAliased(shot.frameView, devicePixelRatio),
-      ).corners,
-    ),
+    canvasOutline(canvasSize, shot.frameView, shot.landing),
   ],
 ];
+
+/// Where a screen cuts what it shows of [canvasSize]'s canvas through
+/// [view], landed as [landing] says, at that canvas: as its print and its
+/// film are cut ([canvasCutOnScreen]).
+StackedOutline canvasOutline(
+  CanvasSize canvasSize,
+  CanvasViewport view,
+  PictureLanding landing,
+) => StackedOutline(
+  stackCornersOf(canvasSize.canvasRect),
+  viewport: view,
+  landing: landing,
+  cut: (outline, devicePixelRatio) => shotClipOnScreen(
+    outline,
+    devicePixelRatio,
+    edgeBlended: displayEdgeAntiAliased(view, devicePixelRatio),
+  ).corners,
+);
 
 /// A picture laid cut to [cutTo] on its screen (`FramePictureView.around`)
 /// — laid alone where it is cut nowhere.

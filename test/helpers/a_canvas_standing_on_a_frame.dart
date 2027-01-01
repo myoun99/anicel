@@ -104,7 +104,6 @@ FramePictureView standingOn(
   required List<CompositeNode<CanvasStackRow>> nodes,
   required CanvasViewport viewport,
   required LiveRows live,
-  CanvasSize? cutAtCanvas,
   bool carriesTheOverlays = false,
   CanvasViewport? panelsView,
   CanvasStand? stood,
@@ -118,7 +117,6 @@ FramePictureView standingOn(
   live: live,
   laysWhatItMisses: true,
   wholeFrames: false,
-  cutAtCanvas: cutAtCanvas,
   carriesTheOverlays: carriesTheOverlays,
   panelsView: panelsView,
   stood: stood,
@@ -407,9 +405,13 @@ Future<void> itsToolsOpen(
 /// [picture]'s pixels over [world] at 100%, read back from the GPU:
 /// premultiplied RGBA, row after row.
 Uint8List pixelsOfPicture(EngineFramePicture picture, ui.Rect world) =>
+    pixelsOfScreen(picture.screen, world);
+
+/// [screen]'s kept frame over [world], as [pixelsOfPicture] reads one.
+Uint8List pixelsOfScreen(EngineStackScreen screen, ui.Rect world) =>
     _shownOver(
       world,
-      (target, size, viewport) => picture.screen.show(
+      (target, size, viewport) => screen.show(
         target,
         size,
         viewport: viewport,
