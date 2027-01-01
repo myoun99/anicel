@@ -40,7 +40,7 @@ import 'dart:io';
 import 'bash_executable.dart';
 import 'mutation_run.dart' show Verdict, classifyRun;
 import 'process_tree.dart';
-import 'test_queue.dart' show kOutgrewMemory, kTimedOut;
+import 'test_queue.dart' show kAsTyped, kOutgrewMemory, kTimedOut;
 
 /// One mutant: its [name], the [file] it lies in, the words it takes
 /// ([from]) and puts there ([to]), and the [tests] that are to notice.
@@ -275,7 +275,7 @@ Future<_Answer> _run(List<String> tests) async {
     '-r',
     'expanded',
     ...tests,
-  ]);
+  ], environment: {kAsTyped: '1'});
   const text = Utf8Decoder(allowMalformed: true);
   final said = await Future.wait([
     run.stdout.transform(text).join(),

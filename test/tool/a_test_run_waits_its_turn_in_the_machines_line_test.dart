@@ -211,6 +211,43 @@ void main() {
       expect(note.existsSync(), isFalse);
     });
 
+    test('🚨a flutter test that says only its files is the record\'s to run '
+        '— its greens are kept, and none that is green is run again', () {
+      List<String>? named(String command) => namedForTheRecord(
+        command.split(' '),
+        testsIn: (word) => word == 'test/ui' ? ['test/ui/b_test.dart'] : null,
+      );
+      expect(named('flutter test test/a_test.dart'), ['test/a_test.dart']);
+      expect(
+        named(
+          'timeout 900 flutter test --no-pub -r expanded -j 2 '
+          './test/a_test.dart test/ui test/a_test.dart',
+        ),
+        ['test/a_test.dart', 'test/ui/b_test.dart'],
+      );
+      for (final typed in [
+        'flutter test',
+        'flutter test --no-pub',
+        'flutter test test/a_test.dart --plain-name one',
+        'flutter test --name one test/a_test.dart',
+        'flutter test --enable-impeller test/a_test.dart',
+        'flutter test -t gpu test/a_test.dart',
+        'flutter test tool/bake_dxil_test.dart',
+        'flutter test test/../packages/x/test/a_test.dart',
+        'flutter test test/helpers/poll_until.dart',
+        'flutter test test/a_test.dart test/nowhere',
+        'bash x.sh flutter test test/a_test.dart',
+        'flutter analyze',
+      ]) {
+        expect(named(typed), isNull, reason: typed);
+      }
+      // What reads a run's own words has it as typed.
+      expect(
+        File('tool/named_mutants.dart').readAsStringSync(),
+        contains("environment: {kAsTyped: '1'}"),
+      );
+    });
+
     test('a run alone in the line takes the machine — or what it asked for',
         () {
       expect(decide('a', [waiting('a')]), 10);

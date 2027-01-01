@@ -54,6 +54,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'bash_executable.dart';
 import 'flutter_room.dart';
 import 'measure_window.dart';
 import 'process_tree.dart';
@@ -741,6 +742,75 @@ List<String>? testFilesIn(String word) {
     ];
   } on FileSystemException {
     return null;
+  }
+}
+
+/// Said in the environment, a `flutter test` is run as it was typed
+/// ([namedForTheRecord]): by a tool that reads what it writes, and by who
+/// asks whether a test that was green is green again.
+const kAsTyped = 'ANICEL_AS_TYPED';
+
+/// The test files of [command] where it is a `flutter test` that says
+/// nothing but which files — what `affected_tests` runs as well, and keeps:
+/// a file green with the same inputs is not run again, ten are compiled at
+/// once, and a red one is asked a second time. Null where it says more (a
+/// test's name, a tag, a flag of the engine's) or names what is not under
+/// `test/`, and where it names none.
+///
+/// 📏2027-01-02, the day before it: 93 suite-hours of the line were such
+/// runs and 62 `affected_tests`' own, and no green of the 93 was kept —
+/// a file green in one was run again by the next, and by the land.
+List<String>? namedForTheRecord(
+  List<String> command, {
+  List<String>? Function(String word) testsIn = testFilesIn,
+}) {
+  final asked = timeLimitOf(command).command;
+  if (_flutterTestAt(asked) != 0) return null;
+  for (var i = 2; i < asked.length; i++) {
+    final word = asked[i];
+    if (const {'-r', '--reporter', '-j', '--concurrency'}.contains(word)) {
+      i++;
+    } else if (word.startsWith('-')) {
+      if (!_saysNothingMore.hasMatch(word)) return null;
+    } else if (!_underTest.hasMatch(_asTimed(word)) ||
+        !word.endsWith('.dart') && testsIn(word) == null) {
+      return null;
+    }
+  }
+  final files = filesNamed(asked.sublist(2), testsIn: testsIn);
+  return files == null || !files.every((file) => file.endsWith('_test.dart'))
+      ? null
+      : files.toSet().toList();
+}
+
+final _saysNothingMore = RegExp(
+  r'^(--no-pub|--reporter=\w+|-j\d+|--concurrency=\d+)$',
+);
+final _underTest = RegExp(r'^test/(?!.*\.\.)');
+
+/// Runs [files] as a list of `affected_tests`, which stands in the line
+/// itself, and answers with its exit code.
+Future<int> _askTheRecord(List<String> files, {int? asked}) async {
+  final temp = RunTemp.take();
+  try {
+    final list = File('${temp.folder.path}/asked.txt')
+      ..writeAsStringSync(files.join('\n'));
+    final started = await Process.start(
+      bashExecutable,
+      [
+        'tool/run.sh', 'affected_tests', //
+        '--files-from', list.path,
+        if (asked != null) ...['--concurrency', '$asked'],
+      ],
+      mode: ProcessStartMode.inheritStdio,
+    );
+    final code = await started.exitCode;
+    // The words a run's log is read for; with every file green already
+    // nothing ran to say them.
+    if (code == 0) stdout.writeln('All tests passed!');
+    return code;
+  } finally {
+    temp.end();
   }
 }
 
@@ -2079,6 +2149,19 @@ Future<void> main(List<String> args) async {
     return;
   }
   runAtIdle();
+  final named = Platform.environment.containsKey(kAsTyped) ||
+          !File('tool/run.sh').existsSync()
+      ? null
+      : namedForTheRecord(asks);
+  if (named != null) {
+    stdout.writeln(
+      'test_queue: ${named.length} file(s) through affected_tests, which keeps '
+      'their greens and runs none again that is green ($kAsTyped=1 before it: '
+      'as typed). Its own limits hold, for a time limit said here.',
+    );
+    exitCode = await _askTheRecord(named, asked: suites ?? askedSuites(asks));
+    return;
+  }
   exitCode = await inTurn(
     asks.join(' '),
     asked: suites ?? askedSuites(asks),
