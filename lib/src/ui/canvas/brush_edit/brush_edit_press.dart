@@ -444,10 +444,25 @@ class _BrushEditPress {
   /// hung a rope behind a pen held still. The line that replaced the rope
   /// keeps closing on a resting pen, so a pen stopped precisely has been
   /// reached before it lifts.
+  ///
+  /// ⛔Nor while one is landing already: what the stroke lands is an edit
+  /// where its own step makes the block it is on, and an edit lands the
+  /// stroke first (`HistoryManager.onBeforeAnEdit`).
   bool landActiveStroke() {
-    if (_state._activeDrawingPointer == null) {
+    if (_state._activeDrawingPointer == null || _landing) {
       return false;
     }
+    _landing = true;
+    try {
+      return _landIt();
+    } finally {
+      _landing = false;
+    }
+  }
+
+  bool _landing = false;
+
+  bool _landIt() {
     StrokeSteps.lifted();
     // Whatever still waits for the contact's first readings lands first
     // (H43), and the line then goes to where the pen lifted — both before

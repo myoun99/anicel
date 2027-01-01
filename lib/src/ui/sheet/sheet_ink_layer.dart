@@ -730,7 +730,10 @@ class _SheetInkLayerState extends State<SheetInkLayer>
     }
     final down = _stroking.isNotEmpty;
     if (down && !wasDown) {
-      _stroke = widget.history.open(BrushStrokeHistoryCommand.label);
+      _stroke = widget.history.open(
+        BrushStrokeHistoryCommand.label,
+        ofAStroke: true,
+      );
     }
     if (!down && wasDown) {
       _stroke?.close();

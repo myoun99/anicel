@@ -180,6 +180,13 @@ bool changesOnlyPictures(Command step) =>
     step is ChangesOnlyPictures ||
     (step is CompositeCommand && step.commands.every(changesOnlyPictures));
 
+/// Whether [step] puts pictures on cels — itself, or any command folded into
+/// it ([oneStepOf]): what the canvas lands, not what a hand edits under it
+/// (`HistoryManager.onBeforeAnEdit`).
+bool changesAnyPicture(Command step) =>
+    step is ChangesOnlyPictures ||
+    (step is CompositeCommand && step.commands.any(changesAnyPicture));
+
 /// A command a band's move writes that leaves the document as it found it
 /// — pictures traded among cels (F-330): the band went where they went, so
 /// a step that holds one lets the band go when it is undone or redone, as

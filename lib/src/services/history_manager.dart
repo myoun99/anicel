@@ -275,6 +275,7 @@ class HistoryManager extends ChangeNotifier {
       body();
       return;
     }
+    _landTheHand();
     final group = <Command>[];
     _groupsStep = gestures.stepUnderWay ?? group;
     _group = group;
@@ -320,6 +321,37 @@ class HistoryManager extends ChangeNotifier {
     }
   }
 
+  /// Lands what a hand is in the middle of — the stroke the pen is drawing —
+  /// as a step of its own, before an edit is written (the session's).
+  ///
+  /// 🗣️「남긴다 — 거둬 간 자리까지 그린 획을 그대로 착지」 (유저), and
+  /// 「하나하나가 소중하니까」: an edit by another hand can take the cel from
+  /// under the pen — its layer deleted, its row hidden — and the canvas then
+  /// lets the stroke go with no step to bring it back by. 🔬검증/메인PC
+  /// 2027-01-02: a layer's 🗑 pressed under the pen, and a row's eye — no ink,
+  /// and none once it was undone.
+  ///
+  /// ⛔Asked here and not at the doors that edit: every one of them writes
+  /// through this history, and the next one will.
+  ///
+  /// ⛔Not of what the canvas lands itself ([changesAnyPicture]): a fill the
+  /// engine finishes late would cut the stroke drawn after it short.
+  void Function()? onBeforeAnEdit;
+  bool _handLanding = false;
+
+  void _landTheHand() {
+    final land = onBeforeAnEdit;
+    if (land == null || _handLanding) {
+      return;
+    }
+    _handLanding = true;
+    try {
+      gestures._beside(land);
+    } finally {
+      _handLanding = false;
+    }
+  }
+
   List<Command>? _group;
 
   /// The step [_group] goes into: its own, or the line's it was begun under.
@@ -358,6 +390,9 @@ class HistoryManager extends ChangeNotifier {
       command.execute();
       group.add(command);
       return;
+    }
+    if (!changesAnyPicture(command)) {
+      _landTheHand();
     }
     _file(command, _made.run(command.execute));
   }
@@ -1114,8 +1149,11 @@ class HistoryGestures {
   ///
   /// ⛔It must close on every way out — a line left open takes everything
   /// written after it into one entry.
-  HistoryLine open(String description) {
-    final line = HistoryLine._(this, description);
+  ///
+  /// [ofAStroke] for the line of a stroke itself: what lands it before
+  /// another hand's edit ([_beside]) still goes into it.
+  HistoryLine open(String description, {bool ofAStroke = false}) {
+    final line = HistoryLine._(this, description, ofAStroke: ofAStroke);
     _open = line;
     return line;
   }
@@ -1185,6 +1223,26 @@ class HistoryGestures {
     _history._trimRetainedBytes();
     _history._changed();
     return true;
+  }
+
+  /// Runs [body], and files its steps beside the line being written rather
+  /// than into it: they are another hand's — but into a stroke's own line,
+  /// which closes as the stroke lands.
+  void _beside(void Function() body) {
+    final (open, writing) = (_open, _writing);
+    final aside = open != null && !open._ofAStroke;
+    if (aside) {
+      _open = null;
+    }
+    _writing = null;
+    try {
+      body();
+    } finally {
+      if (aside) {
+        _open = open;
+      }
+      _writing = writing;
+    }
   }
 
   int _writeInto(HistoryLine line, void Function() body) {
@@ -1259,13 +1317,17 @@ class HistoryGestures {
 /// One gesture's ONE entry while it is under way ([HistoryGestures]): the
 /// steps it has written, not up yet.
 final class HistoryLine {
-  HistoryLine._(this._gestures, this.description)
-    : _since = _gestures._pushed;
+  HistoryLine._(this._gestures, this.description, {bool ofAStroke = false})
+    : _since = _gestures._pushed,
+      _ofAStroke = ofAStroke;
 
   final HistoryGestures _gestures;
 
   /// What the entry is called once it is up.
   final String description;
+
+  /// Whether it is a stroke's own ([HistoryGestures.open]).
+  final bool _ofAStroke;
 
   /// The steps written into this line and not up yet.
   final List<Command> _steps = [];

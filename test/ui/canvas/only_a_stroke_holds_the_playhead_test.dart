@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,8 +23,10 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
+import '../../helpers/named_finders.dart';
 import '../../helpers/panel_finders.dart';
 import '../../helpers/surface_rgba_in_place.dart';
+import '../../helpers/the_layer_panel.dart';
 
 /// 🗣️F-196 (유저 2026-09-27): 「타임라인이 잠금상태? 룰러쪽 드래그
 /// 안먹는데 위아래 이동은 먹힘. 애초에 잠그는 기능을 싹 다 빼고 필요한거만
@@ -84,13 +88,17 @@ void main() {
     ],
   );
 
-  BrushFrameKey keyFor(FrameId frameId, {CutId cut = cutId}) =>
+  BrushFrameKey keyFor(
+    FrameId frameId, {
+    CutId cut = cutId,
+    int number = 1,
+  }) =>
       BrushFrameKey(
         projectId: const ProjectId('nl-project'),
         trackId: const TrackId('nl-track'),
         cutId: cut,
         layerId: cut == cutId ? layerId : otherLayerId,
-        pictureId: PictureId.first(frameId),
+        pictureId: PictureId.at(frameId, number),
       );
 
   EditorWorkspace workspaceOf(WidgetTester tester) =>
@@ -99,9 +107,16 @@ void main() {
   EditorSessionManager sessionOf(WidgetTester tester) =>
       workspaceOf(tester).session;
 
-  int inkOf(WidgetTester tester, FrameId frameId, {CutId cut = cutId}) {
+  int inkOf(
+    WidgetTester tester,
+    FrameId frameId, {
+    CutId cut = cutId,
+    int number = 1,
+  }) {
     final coordinator = sessionOf(tester).pixelEditing.coordinator!;
-    final surface = coordinator.currentSurfaceOf(keyFor(frameId, cut: cut));
+    final surface = coordinator.currentSurfaceOf(
+      keyFor(frameId, cut: cut, number: number),
+    );
     final size = surface.canvasSize;
     var ink = 0;
     for (var y = 0; y < size.height; y += 4) {
@@ -137,7 +152,7 @@ void main() {
   /// A pen drag across the canvas; [midway] runs with the pen down.
   Future<void> drag(
     WidgetTester tester, {
-    required void Function(EditorSessionManager session) midway,
+    required FutureOr<void> Function(EditorSessionManager session) midway,
     PointerDeviceKind kind = PointerDeviceKind.stylus,
   }) async {
     final gesture = await tester.startGesture(
@@ -147,7 +162,7 @@ void main() {
     await tester.pump();
     await gesture.moveBy(const Offset(24, 12));
     await tester.pump();
-    midway(sessionOf(tester));
+    await midway(sessionOf(tester));
     await pumpFrames(tester, 2);
     await gesture.moveBy(const Offset(24, 12));
     await tester.pump();
@@ -178,6 +193,89 @@ void main() {
     expect(sessionOf(tester).activeCutOrNull?.id, cutId);
     expect(inkOf(tester, frameA), greaterThan(0), reason: 'the line survived');
     expect(inkOf(tester, frameC, cut: otherCutId), 0);
+  });
+
+  // 유저: 「남긴다 — 거둬 간 자리까지 그린 획을 그대로 착지」, 「하나하나가
+  // 소중하니까」. 🔬검증/메인PC 2027-01-02, in the whole app: a palm on a
+  // layer's 🗑, and on a row's eye, threw the line away — undone, the layer
+  // was back and the line was not.
+  group('🚨an edit by another hand leaves the line as far as it had gone', () {
+    Future<void> tapWithAPalm(WidgetTester tester, Finder button) async {
+      await tester.tapAt(
+        tester.getCenter(button),
+        pointer: 77,
+        kind: PointerDeviceKind.touch,
+      );
+      await pumpFrames(tester, 12);
+    }
+
+    for (final (named, press) in <(String, String)>[
+      ('a layer\'s 🗑', 'layers-inner-delete'),
+      ('a row\'s eye', 'timeline-layer-visibility-nl-layer'),
+    ]) {
+      testWidgets('$named pressed by a palm', (tester) async {
+        tester.view.physicalSize = const Size(1600, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await pumpApp(tester);
+        await openTheLayerPanel(tester);
+        final session = sessionOf(tester);
+        session.celLayers.add(layerId, frameA);
+        await pumpFrames(tester, 12);
+        final cel = session.layers
+            .firstWhere((row) => row.id == layerId)
+            .frameById(frameA)!;
+        final number = session.standingCelLayers.numberIn(layerId, cel);
+        expect(number, isNot(1), reason: '⛔premise: the one added is drawn on');
+        final steps = session.historyManager.undoCount;
+
+        await drag(
+          tester,
+          midway: (_) => tapWithAPalm(
+            tester,
+            press.startsWith('layers-')
+                ? find.byKey(ValueKey<String>(press))
+                : find.named(press),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(session.historyManager.undoCount, steps + 2);
+        session.historyManager.undo();
+        await pumpFrames(tester, 12);
+        final half = inkOf(tester, frameA, number: number);
+        expect(half, greaterThan(0), reason: 'the line, as far as it went');
+
+        session.historyManager.undo();
+        await pumpFrames(tester);
+        expect(inkOf(tester, frameA, number: number), 0);
+        await drag(tester, midway: (_) {});
+        expect(
+          inkOf(tester, frameA, number: number),
+          greaterThan(half),
+          reason: 'CONTROL: nobody pressed, the line goes on',
+        );
+      });
+    }
+
+    for (final (named, edit) in <(String, void Function(EditorSessionManager))>[
+      ('a layer added', (session) => session.celLayers.add(layerId, frameA)),
+      (
+        'the block deleted',
+        (session) => session.cells.deleteCellAtCurrentFrame(),
+      ),
+    ]) {
+      testWidgets('$named under the pen', (tester) async {
+        await pumpApp(tester);
+        final steps = sessionOf(tester).historyManager.undoCount;
+        await drag(tester, midway: edit);
+        expect(tester.takeException(), isNull);
+        final history = sessionOf(tester).historyManager;
+        expect(history.undoCount, steps + 2);
+        history.undo();
+        await pumpFrames(tester, 12);
+        expect(inkOf(tester, frameA), greaterThan(0));
+      });
+    }
   });
 
   testWidgets('a marquee holds nothing — the seek runs mid-drag', (

@@ -252,6 +252,100 @@ void _pressureTests() {
 }
 
 void _lineTests() {
+  // 유저: 「남긴다 — 거둬 간 자리까지 그린 획을 그대로 착지」. What the hand
+  // is in the middle of is a step of its own, before the edit that would
+  // take its cel.
+  group('onBeforeAnEdit', () {
+    (HistoryManager, _PictureStep) drawing() {
+      final history = HistoryManager();
+      final stroke = _PictureStep();
+      var held = true;
+      history.onBeforeAnEdit = () {
+        if (held) {
+          held = false;
+          history.execute(stroke);
+        }
+      };
+      return (history, stroke);
+    }
+
+    test('an edit, and a group of them, lands it first as its own step', () {
+      for (final edit in <void Function(HistoryManager, Command)>[
+        (history, step) => history.execute(step),
+        (history, step) =>
+            history.runAsOneStep('Delete', () => history.execute(step)),
+        (history, step) => history.executeAsOneStep('Delete', [
+          step,
+          _FakeCommand(),
+        ]),
+      ]) {
+        final (history, stroke) = drawing();
+        final step = _FakeCommand();
+        edit(history, step);
+
+        expect((stroke.executeCount, step.executeCount), (1, 1));
+        expect(history.undoCount, 2);
+        history.undo();
+        expect((stroke.undoCount, step.undoCount), (0, 1));
+      }
+    });
+
+    test('🚨what the canvas lands itself cuts no stroke short', () {
+      final (history, stroke) = drawing();
+      history
+        ..execute(_PictureStep())
+        ..executeAsOneStep('Fill', [_FakeCommand(), _PictureStep()]);
+      expect(stroke.executeCount, 0);
+    });
+
+    test('an edit its own landing writes asks nobody again', () {
+      final history = HistoryManager();
+      var asked = 0;
+      history.onBeforeAnEdit = () {
+        asked += 1;
+        history.execute(_FakeCommand());
+      };
+      history.execute(_FakeCommand());
+      expect((asked, history.undoCount), (1, 2));
+    });
+
+    test('over a sweep\'s line it is a step beside it, and the sweep goes '
+        'on', () {
+      final (history, stroke) = drawing();
+      final sweep = history.gestures.open('Sweep');
+      final rows = [_FakeCommand(), _FakeCommand()];
+      rows.forEach(history.execute);
+      sweep.close();
+
+      expect(history.undoCount, 2);
+      history.undo();
+      expect([for (final row in rows) row.undoCount], [1, 1]);
+      expect(stroke.undoCount, 0);
+    });
+
+    test('a stroke\'s own line takes what lands it, and closes with it', () {
+      final history = HistoryManager();
+      final line = history.gestures.open('Brush stroke', ofAStroke: true);
+      final parts = [_PictureStep(), _PictureStep()];
+      var held = true;
+      history.onBeforeAnEdit = () {
+        if (held) {
+          held = false;
+          parts.forEach(history.execute);
+          line.close();
+        }
+      };
+      final edit = _FakeCommand();
+      history.execute(edit);
+
+      expect(history.undoCount, 2, reason: 'the stroke, and the edit');
+      history.undo();
+      expect((edit.undoCount, parts.first.undoCount), (1, 0));
+      history.undo();
+      expect([for (final part in parts) part.undoCount], [1, 1]);
+    });
+  });
+
   // 🗣️a-gesture-at-the-history-cap-does-not-fold-Q1 (유저 2026-11-19:
   // 「동작하나에 1줄」): a gesture that writes across many events — the
   // rail's column swipe — is ONE entry from its first step.
@@ -802,6 +896,9 @@ class _UnreadStep extends _FakeCommand implements ReadsCelsFirst {
   @override
   void visitCels(void Function(BrushFrameKey cel) visit) => visit(_cel);
 }
+
+/// A step that puts a picture on a cel, as a stroke does.
+class _PictureStep extends _UnreadStep implements ChangesOnlyPictures {}
 
 class _FakeCommand implements Command {
   _FakeCommand({this.description = 'Fake command'});
