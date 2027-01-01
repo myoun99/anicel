@@ -122,43 +122,39 @@ class LayerRowOnTwoLines extends StatelessWidget {
                   ) ??
                   const SizedBox.shrink(),
             ),
-            _lines(
-              Row(
-                children: [
-                  SizedBox(width: layerRailNameIndent(depth)),
-                  name,
-                  ...layerRailShownCells(
-                    axis: _axis,
-                    columns: columns,
-                    optionalColumns: optionalColumns,
-                    onion: onion,
-                    visibility: visibility,
-                    opacity: opacity,
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  const Spacer(),
-                  ...layerRailLaidCells(
-                    axis: _axis,
-                    clip: clip,
-                    matte: matte,
-                    fx: fx,
-                  ),
-                  if (optionalColumns.blend)
-                    ...layerRailBlendCells(
-                      axis: _axis,
-                      columns: columns,
-                      step: blendStep,
-                      blend: blend,
-                    ),
-                ],
-              ),
-            ),
+            _lines(_named(), _laid()),
           ],
         ),
       ),
+    ],
+  );
+
+  /// The upper line: the name, and how the row shows.
+  Widget _named() => Row(
+    children: [
+      SizedBox(width: layerRailNameIndent(depth)),
+      name,
+      ...layerRailShownCells(
+        axis: _axis,
+        columns: columns,
+        optionalColumns: optionalColumns,
+        cells: (onion: onion, visibility: visibility, opacity: opacity),
+      ),
+    ],
+  );
+
+  /// The lower line: how it lies on those under it.
+  Widget _laid() => Row(
+    children: [
+      const Spacer(),
+      ...layerRailLaidCells(axis: _axis, clip: clip, matte: matte, fx: fx),
+      if (optionalColumns.blend)
+        ...layerRailBlendCells(
+          axis: _axis,
+          columns: columns,
+          step: blendStep,
+          blend: blend,
+        ),
     ],
   );
 

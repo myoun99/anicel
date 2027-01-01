@@ -549,9 +549,7 @@ List<Widget> layerRailTrailingCells({
         axis: axis,
         columns: columns,
         optionalColumns: optionalColumns,
-        onion: onion,
-        visibility: visibility,
-        opacity: opacity,
+        cells: (onion: onion, visibility: visibility, opacity: opacity),
       ),
       if (optionalColumns.blend)
         ...layerRailBlendCells(
@@ -581,13 +579,12 @@ List<Widget> layerRailShownCells({
   required Axis axis,
   required LayerRailColumnWidths columns,
   required LayerRailOptionalColumns optionalColumns,
-  required Widget? onion,
-  required Widget? visibility,
-  required Widget? opacity,
+  required ({Widget? onion, Widget? visibility, Widget? opacity}) cells,
 }) => [
-  if (optionalColumns.onion) layerRailSlot(axis, layerOnionSlotWidth, onion),
-  layerRailSlot(axis, layerVisibilitySlotWidth, visibility),
-  layerRailSlot(axis, columns.opacity, _plateIn(axis, opacity)),
+  if (optionalColumns.onion)
+    layerRailSlot(axis, layerOnionSlotWidth, cells.onion),
+  layerRailSlot(axis, layerVisibilitySlotWidth, cells.visibility),
+  layerRailSlot(axis, columns.opacity, _plateIn(axis, cells.opacity)),
 ];
 
 /// The run's last two cells, the blend column's: the end of the row's one

@@ -1,6 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/dart_sources.dart';
 
 /// 🚨F-760 (유저 2027-01-01): 「분명 버튼에서 시작된 조작은 그 버튼것이라고
 /// … 레이어패널 전혀 그거 안지켜져있는데. 왜 타임라인거 그대로 안쓰는건지
@@ -32,8 +32,7 @@ void main() {
       'of the rail\'s rows', () {
     final laid = <String>[];
     final bare = <String>[];
-    for (final file in Directory('lib/src').listSync(recursive: true)) {
-      if (file is! File || !file.path.endsWith('.dart')) continue;
+    for (final file in dartFilesUnder('lib/src')) {
       final path = file.path.replaceAll(r'\', '/');
       final source = file.readAsStringSync();
       if (!lays.any(source.contains)) continue;

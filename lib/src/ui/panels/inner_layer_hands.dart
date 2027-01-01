@@ -384,24 +384,7 @@ List<PanelFlyoutEntry> innerLayerEntries(
       keyValue: 'inner-layer-duplicate',
       label: editorActionLabel(EditorActionIds.editDuplicate),
       icon: editorActionIcon(EditorActionIds.editDuplicate),
-      onSelected: () {
-        final now = [
-          for (final it in inside)
-            verbs.heldPastItsFile(
-              it,
-              here: session.playheadCursors.cutFrame.value,
-            ),
-        ];
-        unawaited(
-          _onceDrawnOn(context, session, {for (final it in inside) it.row}, () {
-            verbs.duplicate(
-              [for (final held in now) ?held()],
-              // Named as it is; one nobody named is by its new number.
-              nameOf: (node) => node.name,
-            );
-          }),
-        );
-      },
+      onSelected: () => _duplicate(context, session, inside),
     ),
     PanelFlyoutItem(
       keyValue: 'inner-layer-merge-down',
@@ -426,6 +409,31 @@ List<PanelFlyoutEntry> innerLayerEntries(
       onSelected: () => session.deleteCelNodes(held),
     ),
   ];
+}
+
+/// Copies [inside], once their rows may be drawn on.
+void _duplicate(
+  BuildContext context,
+  EditorSessionManager session,
+  List<CelNodeHeld> inside,
+) {
+  final verbs = session.celLayers;
+  final now = [
+    for (final it in inside)
+      verbs.heldPastItsFile(
+        it,
+        here: session.playheadCursors.cutFrame.value,
+      ),
+  ];
+  unawaited(
+    _onceDrawnOn(context, session, {for (final it in inside) it.row}, () {
+      verbs.duplicate(
+        [for (final held in now) ?held()],
+        // Named as it is; one nobody named is by its new number.
+        nameOf: (node) => node.name,
+      );
+    }),
+  );
 }
 
 /// The hand on the one colour what is laid by [laying] shows in, and all
