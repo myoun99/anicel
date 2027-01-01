@@ -74,8 +74,8 @@ class WorkspacePanelsMenuController extends ChangeNotifier {
   List<WorkspaceFloorTab> Function()? _floorTabs;
   void Function(String tabId)? _floorTabSelector;
 
-  /// The top strip's floor BUTTONS after its second rule — the groups whose
-  /// panels lie on the floor one at a time (I-147). Built by the workspace:
+  /// The top strip's floor BUTTONS past the rule in the floor's pill — the
+  /// groups whose panels lie on the floor one at a time (I-147). Built by the workspace:
   /// they are its strip buttons, with its bands and its drops.
   Widget floorGroups(BuildContext context) =>
       _floorGroups?.call(context) ?? const SizedBox.shrink();

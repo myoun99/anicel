@@ -6,6 +6,7 @@ import '../theme/strip_ground.dart';
 import '../timeline/axis_turn.dart' show alongBox;
 import 'live_sheet.dart';
 import 'still_raster.dart';
+import 'strip_group_rule.dart';
 
 /// A PILL ON A STRIP — the plate one cluster of a strip's buttons stands on:
 /// undo and its neighbours, the tools, the panels' buttons, the open
@@ -56,6 +57,15 @@ class StripPill extends StatelessWidget {
   static double extentOf(int buttons) =>
       pad * 2 + buttons * (AppShapes.controlLarge + buttonGap) - buttonGap;
 
+  /// How much longer a pill is for [buttons] more past a rule in it
+  /// ([StripPillRuled]) — none of them, and there is no rule.
+  static double ruledExtentOf(int buttons) => buttons == 0
+      ? 0
+      : StripGroupRule.margin * 2 +
+            StripGroupRule.width +
+            extentOf(buttons) -
+            pad * 2;
+
   /// How far [pills] run, each of so many buttons, one after another — one
   /// of none does not stand.
   static double runOf(List<int> pills) => pills
@@ -79,6 +89,33 @@ class StripPill extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+/// [buttons] that stand past a rule in a [StripPill] along the top strip,
+/// after the buttons it holds of its own.
+///
+/// 🗣️F-775 (유저 2027-01-01): 「상단띠의 바닥도킹패널 모음, 지금 고정이랑 그
+/// 옆에 붙는 패널이랑 알약이 나뉘어져있는데, 한 알약으로 하자. 대신 고정이랑
+/// 변동이랑 구분하기위해 사이에 세로선넣고.」
+class StripPillRuled extends StatelessWidget {
+  const StripPillRuled({super.key, required this.buttons});
+
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const Padding(
+        padding: EdgeInsets.symmetric(horizontal: StripGroupRule.margin),
+        child: SizedBox(
+          height: AppShapes.controlLarge,
+          child: StripGroupRule(),
+        ),
+      ),
+      StripPillButtons(children: buttons),
+    ],
   );
 }
 

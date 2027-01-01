@@ -542,11 +542,11 @@ class _WorkspaceRail {
       room.width -
       StripPill.margin * 2 -
       StripPill.runOf([
-        // The app's own two, the floor's, and what is laid on it.
+        // The app's own two, and the floor's.
         2,
         _state._tabs.floorTabIds().length,
-        _topGroups().length,
       ]) -
+      StripPill.ruledExtentOf(_topGroups().length) -
       (StripPill.gap + projectTabMinWidth + StripPill.pad * 2) -
       // The brush's bars stand whole where they were put.
       (barAlong == null ? 0 : StripBrushGroup.fullWidth);
@@ -601,9 +601,9 @@ class _WorkspaceRail {
         StripPill.runOf([
           2,
           _state._tabs.floorTabIds().length,
-          _topGroups().length,
           if (arrangementIn(room).historyOnTop) _historyButtons,
         ]) +
+        StripPill.ruledExtentOf(_topGroups().length) +
         StripPill.gap;
     final shared =
         room.width -
