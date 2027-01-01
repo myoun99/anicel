@@ -20,6 +20,7 @@ import 'package:anicel/src/ui/panels/stopwatch_panel.dart';
 import 'package:anicel/src/ui/panels/workspace_layout_store.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
+import 'package:anicel/src/ui/widgets/strip_group_rule.dart';
 import 'package:anicel/src/ui/widgets/strip_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,6 +115,11 @@ void main() {
       reason: 'a window tall enough to keep undo beside the tools',
     );
     expect(railGroupButton(top(1)), findsNothing);
+    expect(
+      find.descendant(of: floor, matching: find.byType(StripGroupRule)),
+      findsNothing,
+      reason: 'nothing that moves, and no rule (F-775)',
+    );
     expect(railGroupButton(sheets), findsOneWidget);
   });
 
@@ -161,20 +167,33 @@ void main() {
     // 넣고, 상단 띠로 옮길 땐 깔 수 있는 패널만 간다」 — the stopwatch, no
     // canvas-base panel, stays on the sheets' side button, alone.
     expect(railGroupButton(sheets), findsOneWidget);
-    // In one pill, the next after the floor's own two — what tells what may
+    // In the pill of the floor's own two, past a rule — what tells what may
     // be moved from what may not (🗣️I-147: 「고정패널이랑 변동이랑
-    // 구분하기위해」).
-    final carried = pillOf(railGroupButton(top(1)));
-    expect(
-      tester.element(carried),
-      same(tester.element(pillOf(railGroupButton(top(3))))),
+    // 구분하기위해」, F-775: 「한 알약으로 하자 … 사이에 세로선넣고」).
+    final pill = pillOf(floorButton(EditorWorkspace.canvasTabId));
+    for (final slot in [1, 3]) {
+      expect(
+        tester.element(pillOf(railGroupButton(top(slot)))),
+        same(tester.element(pill)),
+      );
+    }
+    final rule = tester.getRect(
+      find.descendant(of: pill, matching: find.byType(StripGroupRule)),
     );
+    final fixed = tester.getRect(
+      floorButton(EditorWorkspace.mediaViewerTabId),
+    );
+    final moved = tester.getRect(railGroupButton(top(1)));
+    expect(rule.left - fixed.right, StripGroupRule.margin);
+    expect(moved.left - rule.right, StripGroupRule.margin);
+    expect(rule.height, fixed.height);
     expect(
-      tester.getRect(carried).left -
-          tester
-              .getRect(pillOf(floorButton(EditorWorkspace.canvasTabId)))
-              .right,
-      StripPill.gap,
+      tester.getSize(pill),
+      Size(
+        StripPill.extentOf(2) + StripPill.ruledExtentOf(3),
+        StripPill.thickness,
+      ),
+      reason: 'as long as the strip counts it',
     );
     expect(find.byType(TimesheetTabHost), findsOneWidget);
     expect(mainCanvasPanel(), findsNothing);
