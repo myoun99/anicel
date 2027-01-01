@@ -46,17 +46,9 @@ final class ShownAsAPrint {
     ),
   ];
 
-  /// The view its box lays [screen], the raster, through: one of its pixels
-  /// is as wide as [laid] has room for.
-  StackedScreen _laidOn(EngineStackScreen screen) => StackedScreen.asAPrint(
-    screen,
-    viewport: CanvasViewport(
-      zoom: laid.width / raster.width,
-      panX: laid.left,
-      panY: laid.top,
-    ),
-    quality: quality,
-  );
+  /// What its box shows of [screen], the raster.
+  StackedPrint _laidOn(EngineStackScreen screen) =>
+      StackedPrint(screen, size: raster, laid: laid, quality: quality);
 
   @override
   bool operator ==(Object other) =>
@@ -88,7 +80,7 @@ final class _PrintsRaster {
       _kept.fold(0, (sum, raster) => sum + (raster._screen?.bytes ?? 0));
 
   /// [picture], shot as [print] says and laid where it lies.
-  StackedScreen of(
+  StackedPrint of(
     StackedScreen picture,
     ShownAsAPrint print, {
     required double devicePixelRatio,
