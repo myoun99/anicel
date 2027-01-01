@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/layer.dart' show celsFirstShownIn;
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/ui/brush/canvas_floor_insets.dart';
