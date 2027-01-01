@@ -51,9 +51,15 @@ void main() {
     expect(found.files, [
       // Where it is declared.
       'lib/src/services/selection_clip.dart',
+      // What a window gives of a cut across several.
+      'lib/src/ui/sheet/sheet_cut.dart',
+      // A window a stroke begun outside the selection keeps nothing in.
       'lib/src/ui/sheet/sheet_ink_layer.dart',
-      // Every other window a stroke runs on into.
-      'lib/src/ui/sheet/sheet_stroke_across.dart',
+      // A window's paper, and with it what is selected there — that by its
+      // own options, softness and all ([SelectionClip.both]).
+      'lib/src/ui/sheet/sheet_selection.dart',
+      // What each window keeps of a float laid down across several.
+      'lib/src/ui/sheet/sheet_stage.dart',
     ]);
   });
 
@@ -74,12 +80,19 @@ void main() {
   test('🚨a piece\'s dab is built by the roads that hand it to the door', () {
     expect(spelling('buildCutStampDab(').files, [
       'lib/src/services/cut_piece_stamp.dart',
+      // On a sheet, whose boxes are no cels of a row a press names: laid in
+      // each box it comes to as a dragged shape is, cut by what the box
+      // keeps, and its ghost by the same answer (`_stampsIn`).
+      'lib/src/ui/brush/brush_canvas_panel.dart',
       'lib/src/ui/brush/canvas_panel/canvas_panel_tap.dart',
     ]);
     expect(spelling('buildCutPasteDab(').files, [
       'lib/src/services/cut_piece_stamp.dart',
       'lib/src/ui/brush/brush_canvas_panel.dart',
       'lib/src/ui/session/pixel_verbs.dart',
+      // Laid on no cel: the ink of every window under a cut, put together
+      // on the paper as it is shown, for the cut to read.
+      'lib/src/ui/sheet/sheet_cut.dart',
     ]);
   });
 

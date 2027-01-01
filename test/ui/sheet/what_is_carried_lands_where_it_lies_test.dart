@@ -140,7 +140,8 @@ void main() {
     lift([box(0), box(1, refusal: 'no block')], up: [box(0)]);
     carried(100);
     expect((inkAt(0, 30), inkAt(1, 30)), (false, false));
-    expect((seat.said, seat.steps), (['no block'], 1));
+    expect(seat.said, ['no block']);
+    expect(seat.steps, 1);
   });
 
   test('a box on screen is marked as it stands there', () {
