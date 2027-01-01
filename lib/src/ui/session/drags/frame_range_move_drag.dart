@@ -1380,30 +1380,59 @@ class FrameRangeMoveDrag {
     if (rowDelta == null) {
       return hop.holds;
     }
-    final landing = _planMultiRowLanding(step, frameDelta, rowDelta);
-    if (landing == null) {
-      return true;
-    }
-    if (landing.plan == null && landing.sePlan == null) {
-      return false; // Nothing to carry — the plain slide owns the step.
-    }
     // R27 #8: the frame-axis riders shift with the same frame delta. A
     // rider that cannot shift voids the move like any other passenger.
     // A PURE row hop (frameDelta 0) moves no frames, so the riders simply
     // hold — the shifters answer null for "nothing to shift" (the R28 #5
     // conflation) and reading that as "blocked" killed every vertical
     // step of a mixed span.
+    //
+    // 🚨They go FIRST: a row a folder row holds rides along its own frames
+    // (F-311) and may be the row a block hops onto, which then lands on it
+    // as it has slid. ↩️The two were worked out apart and each wrote the
+    // row whole, the slide last: the block that had landed there was on no
+    // row, and its drawing gone with the next save (01-01).
     final riders = frameDelta == 0
         ? noRiders
         : _shiftFrameAxisRiders(selection, frameDelta);
     if (riders == null) {
       return true;
     }
+    final landing = _planMultiRowLanding(
+      step,
+      frameDelta,
+      rowDelta,
+      slid: riders.blockRiders,
+    );
+    if (landing == null) {
+      return true;
+    }
+    if (landing.plan == null && landing.sePlan == null) {
+      return false; // Nothing to carry — the plain slide owns the step.
+    }
     // A valid rigid landing supersedes the slide / row-change plans.
-    _publishMultiRowMovePreview(landing.plan, landing.sePlan, riders);
+    _publishMultiRowMovePreview(
+      landing.plan,
+      landing.sePlan,
+      _ridersNotLandedOn(riders, landing.plan),
+    );
     _landMultiRowOutline(step, targetLayerId, frameDelta, rowDelta);
     return true;
   }
+
+  /// [riders] without the rows [plan] lays, which has them as they slid
+  /// ([_planMultiRowLanding]): each row is written once.
+  static FrameAxisRiders _ridersNotLandedOn(
+    FrameAxisRiders riders,
+    MultiRowRangeMovePlan? plan,
+  ) => (
+    lanes: riders.lanes,
+    instructions: riders.instructions,
+    blockRiders: {
+      for (final MapEntry(key: row, value: slid) in riders.blockRiders.entries)
+        if (plan == null || !plan.layersAfter.containsKey(row)) row: slid,
+    },
+  );
 
   /// The outline rides the rigid shift to the target rows (rows that
   /// carried nothing — off the lattice or shifted off it — drop out of
@@ -1595,14 +1624,22 @@ class FrameRangeMoveDrag {
 
   /// The rigid landing's plans — the drawing rows' plan and the SE
   /// passengers' pairs — or null when a row cannot land, which HOLDS the
-  /// last valid preview (R23 #10).
+  /// last valid preview (R23 #10). The rows of [slid], which ride along
+  /// their own frames in the same step, are landed on as they are there.
   ({MultiRowRangeMovePlan? plan, MultiRowRangeMovePlan? sePlan})?
-  _planMultiRowLanding(MultiRowStep step, int frameDelta, int rowDelta) {
+  _planMultiRowLanding(
+    MultiRowStep step,
+    int frameDelta,
+    int rowDelta, {
+    required Map<LayerId, Layer> slid,
+  }) {
     final selection = step.selection;
     MultiRowRangeMovePlan? plan;
     if (step.cast.drawingSourceIds.isNotEmpty) {
       plan = planMultiRowRangeMove(
-        orderedLayers: step.lattices.lattice,
+        orderedLayers: [
+          for (final row in step.lattices.lattice) slid[row.id] ?? row,
+        ],
         sourceLayerIds: selection.spanLayerIds,
         rangeStartIndex: selection.startIndex,
         rangeEndIndexExclusive: selection.endIndexExclusive,
