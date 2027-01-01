@@ -289,3 +289,17 @@ zune-jpeg = { path = "vendor/zune-jpeg" }
 # with a debugger; this workspace's own crates keep their full debug info.
 [profile.dev.package."*"]
 debug = "line-tables-only"
+
+# 🗣️THE LANDING'S ONE BUILD (유저 2027-01-01 「개발용엔진을 따로 돌리는
+# 이유가뭐야? 못합치나?」, card bundles-leave-by-the-clock): the optimizer the
+# app ships with, and every check a debug build makes — the assertions,
+# overflow, rustc's own on a null reference — at once. A land ran the tests
+# twice till then, in debug for these and in release for the optimized
+# shaders; platform::instance gives both builds the shipped shaders now.
+# Chromium's bots test so too (release with dcheck_always_on).
+# Its frames keep their lines, as the dependencies' do above.
+[profile.gate]
+inherits = "release"
+debug-assertions = true
+overflow-checks = true
+debug = "line-tables-only"
