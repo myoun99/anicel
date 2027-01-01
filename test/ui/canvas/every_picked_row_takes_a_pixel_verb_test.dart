@@ -338,8 +338,8 @@ void main() {
     );
     final session = await pump(tester, rows(layersOf: {a: two, b: two}));
     session.standingCelLayers
-      ..pick(cel(a, 0), 1)
-      ..pick(cel(b, 0), 2);
+      ..pick(a, cel(a, 0), 1)
+      ..pick(b, cel(b, 0), 2);
     final before = inkLefts(session);
     pick(session, [a, b]);
 
