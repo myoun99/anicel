@@ -179,16 +179,6 @@ class AppOnTheGlass {
       tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)),
       forAPhoto: forAPhoto,
     );
-    // The brushes are read off the disk. Till they are in, the hand holds none
-    // of them, and a brush made of that hand is no brush the library knows:
-    // the workspace hands its first one instead, at its own size. ↩️A test
-    // that took the hand as the app opened drew every brush as that one on a
-    // busy machine (2027-01-01, a land's gate, red twice and green alone).
-    expect(
-      await settleAsync(tester, () => app.tool.presetId != null),
-      isTrue,
-      reason: 'LIVENESS: a brush comes to hand',
-    );
     // The artwork's pixels at their own size: smaller, a line that is only
     // moved covers more texels here and fewer there.
     frameOneToOne(app.session);
@@ -200,6 +190,16 @@ class AppOnTheGlass {
     await tester.pumpAndSettle();
     // The run's own settings are read as the app starts.
     AppGpu.settings.value = AppGpuSettings(beneathTheWindow: beneath);
+    // The brushes are read off the disk. Till they are in, the hand holds none
+    // of them, and a brush made of that hand is no brush the library knows:
+    // the workspace hands its first one instead, at its own size. ↩️A test
+    // that took the hand as the app opened drew every brush as that one on a
+    // busy machine (2027-01-01, a land's gate, red twice and green alone).
+    expect(
+      await settleAsync(tester, () => app.tool.presetId != null),
+      isTrue,
+      reason: 'LIVENESS: a brush comes to hand',
+    );
     await app.inRealTime(10);
     if (!forAPhoto) {
       app._watches();
@@ -344,6 +344,21 @@ class AppOnTheGlass {
       tester.binding.scheduleFrame();
       await tester.pump(_aBeat);
     }
+  }
+
+  /// Waits till the canvas is seen beneath the window, where it was opened to
+  /// be: the window is looked through first, as often as it takes — however
+  /// many frames that is.
+  Future<void> goesBeneath() async {
+    expect(
+      await settleAsync(
+        tester,
+        () => beneathNow != null,
+        everyFrame: () => frames(1),
+      ),
+      isTrue,
+      reason: 'LIVENESS: the canvas at rest goes beneath the window',
+    );
   }
 
   /// [rounds] frames, real time gone by before each: the engine's own work
