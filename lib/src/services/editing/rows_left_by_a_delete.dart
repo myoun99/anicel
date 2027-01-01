@@ -31,7 +31,8 @@ List<({CutId cutId, LayerId layerId})> ridersLeftBy(
 ];
 
 /// A folder of [cutId] with no row in it, that stood in [base]'s attach group,
-/// on [side] of it, until a delete or a folder's going.
+/// on [side] of it, until a delete or a folder's going — or stands among the
+/// rows of it ([emptyFoldersAmongAGroup]).
 typedef FolderLeftEmpty = ({
   CutId cutId,
   LayerId layerId,
@@ -49,19 +50,67 @@ List<FolderLeftEmpty> foldersLeftEmpty({
   required Project before,
   required Project after,
   required Iterable<CutId> cuts,
-}) => [
+}) => _emptyFolders(
+  after,
+  cuts,
+  (cutId, folder, now) =>
+      _groupLeft(folder, was: requireCut(before, cutId).layers, now: now),
+);
+
+/// The folders of [cuts] with no row in them that stand among the rows of an
+/// attach group, of it or not: each cut's bottom to top, a folder above those
+/// in it.
+///
+/// A group is one run, and a drag can leave a folder inside one: the last of
+/// the rows it was of the group by carried off it, or rows from both sides of
+/// it let go on a base together.
+List<FolderLeftEmpty> emptyFoldersAmongAGroup(
+  Project project, {
+  required Iterable<CutId> cuts,
+}) => _emptyFolders(
+  project,
+  cuts,
+  (_, folder, layers) => _groupAround(folder, layers),
+);
+
+typedef _GroupSide = ({LayerId base, AttachedPlacement side});
+
+/// The folders of [cuts] with no row in them that [groupOf] finds an attach
+/// group for, each cut's bottom to top.
+List<FolderLeftEmpty> _emptyFolders(
+  Project project,
+  Iterable<CutId> cuts,
+  _GroupSide? Function(CutId cutId, Layer folder, List<Layer> layers) groupOf,
+) => [
   for (final cutId in cuts)
-    for (final folder in requireCut(after, cutId).layers.folderLayers)
-      if (_groupLeft(
-            folder,
-            was: requireCut(before, cutId).layers,
-            now: requireCut(after, cutId).layers,
-          )
-          case (:final base, :final side)?)
-        (cutId: cutId, layerId: folder.id, base: base, side: side),
+    if (requireCut(project, cutId).layers case final layers)
+      for (final folder in layers.folderLayers)
+        if (layers
+            .subtreeMembersOf(folder.id)
+            .every((row) => row.kind.groupsLayers))
+          if (groupOf(cutId, folder, layers) case (:final base, :final side)?)
+            (cutId: cutId, layerId: folder.id, base: base, side: side),
 ];
 
-({LayerId base, AttachedPlacement side})? _groupLeft(
+_GroupSide? _groupAround(Layer folder, List<Layer> layers) {
+  Set<LayerId> groupsOf(Iterable<Layer> rows) => {
+    for (final row in rows) attachGroupBaseOf(row, layers) ?? row.id,
+  };
+  final at = layers.indexOf(folder);
+  final base = groupsOf(
+    layers.take(at),
+  ).intersection(groupsOf(layers.skip(at + 1))).firstOrNull;
+  return base == null
+      ? null
+      : (
+          base: base,
+          side: layers.take(at).any((row) => row.id == base)
+              ? AttachedPlacement.above
+              : AttachedPlacement.below,
+        );
+}
+
+_GroupSide? _groupLeft(
   Layer folder, {
   required List<Layer> was,
   required List<Layer> now,
@@ -70,7 +119,6 @@ List<FolderLeftEmpty> foldersLeftEmpty({
   final base = stood == null ? null : attachGroupBaseOf(stood, was);
   if (stood == null ||
       base == null ||
-      now.subtreeMembersOf(folder.id).any((row) => !row.kind.groupsLayers) ||
       attachOrganizerBaseOf(stood, was) == null &&
           attachGroupBaseOf(folder, now) != null) {
     return null;
