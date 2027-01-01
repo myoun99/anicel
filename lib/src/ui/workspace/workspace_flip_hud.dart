@@ -39,7 +39,22 @@ class _WorkspaceFlipHud {
   /// purpose — the window and the walk must not be able to disagree about
   /// which rows exist. The HUD reads this AFTER a step has landed; it never
   /// predicts one.
+  ///
+  /// And the layers of the cel stood on, whichever panel is worked in: the
+  /// move that walks them asks no panel (`stepInnerLayer`).
   FlipHudSnapshot flipHudSnapshot(FlipHudAxis axis) {
+    final snapshot = _rowsSnapshot(axis);
+    return axis == FlipHudAxis.frame
+        ? snapshot
+        : snapshot.withInside(
+            flipHudLayersInside(
+              _state.widget.session,
+              frameIndex: snapshot.frameIndex,
+            ),
+          );
+  }
+
+  FlipHudSnapshot _rowsSnapshot(FlipHudAxis axis) {
     final session = _state.widget.session;
     if (session.workingPanel == WorkingPanel.storyboard) {
       // The storyboard's own rows, drawn by the panel that stacks them.

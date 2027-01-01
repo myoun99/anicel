@@ -31,7 +31,7 @@ void main() {
   FlipHudPainter painterFor(FlipHudAxis axis) => FlipHudPainter(
     snapshot: snapshot,
     axis: axis,
-    frameStep: true,
+    fine: true,
     colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
     baseTextStyle: const TextStyle(fontSize: 11),
   );

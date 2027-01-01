@@ -3640,7 +3640,7 @@ enum AppStrings {
     'inputExtraFinger': 'Extra-finger modifier',
     'inputExtraFingerHelp':
         'A finger added DURING a gesture constrains it — snap '
-        'zoom/rotation/size, fine frame steps.',
+        'zoom/rotation/size, fine frame steps, inner layers.',
     'inputFingersDecideAfter': 'Finger rest time',
     'inputFingersDecideAfterHelp':
         'Fingers resting this long without moving settle on what that '
@@ -5844,7 +5844,7 @@ enum AppStrings {
     'inputExtraFinger': '追加指モディファイア',
     'inputExtraFingerHelp':
         'ジェスチャーの途中で指を足すと動作が制限されます — ズーム・回転・'
-        'サイズのスナップ、フレームの微送り。',
+        'サイズのスナップ、フレームの微送り、インナーレイヤーの移動。',
     'inputFingersDecideAfter': '指の確定時間',
     'inputFingersDecideAfterHelp':
         '指を動かさずにこの時間置いておくと、その本数の動作に決まります。'
@@ -9294,7 +9294,7 @@ enum AppStrings {
     'inputExtraFinger': '손가락 추가 모디파이어',
     'inputExtraFingerHelp':
         '제스처 도중에 손가락을 더하면 동작이 제한됩니다 — 줌·회전·크기 '
-        '스냅, 프레임 미세 이동.',
+        '스냅, 프레임 미세 이동, 이너 레이어 이동.',
     'inputFingersDecideAfter': '손가락 확정 시간',
     'inputFingersDecideAfterHelp':
         '손가락을 움직이지 않고 이만큼 대고 있으면 그 손가락 수의 동작으로 '
@@ -12788,7 +12788,7 @@ enum AppStrings {
     'inputExtraFinger': 'Modificateur au doigt supplémentaire',
     'inputExtraFingerHelp':
         'Un doigt ajouté PENDANT un geste le contraint — zoom, rotation et '
-        'taille par crans, avance image par image fine.',
+        'taille par crans, avance image par image fine, calques internes.',
     'inputFingersDecideAfter': 'Temps de pose des doigts',
     'inputFingersDecideAfterHelp':
         'Des doigts posés sans bouger pendant ce temps fixent l’action de ce '
@@ -16491,7 +16491,8 @@ enum AppStrings {
     'inputDragTwoFingers': '双指拖动',
     'inputDragThreeFingers': '三指拖动',
     'inputExtraFinger': '加指修饰键',
-    'inputExtraFingerHelp': '手势进行中再加一根手指会约束它 — 缩放/旋转/画笔大小吸附，逐帧微调。',
+    'inputExtraFingerHelp':
+        '手势进行中再加一根手指会约束它 — 缩放/旋转/画笔大小吸附，逐帧微调，切换内部图层。',
     'inputFingersDecideAfter': '手指确定时间',
     'inputFingersDecideAfterHelp':
         '手指不动停留这么久，就定为该手指数的操作；之后再加的手指是修饰键。关：只有移动才会确定。',
@@ -19828,7 +19829,8 @@ enum AppStrings {
     'inputDragTwoFingers': '雙指拖曳',
     'inputDragThreeFingers': '三指拖曳',
     'inputExtraFinger': '加指輔助鍵',
-    'inputExtraFingerHelp': '手勢進行中再加一根手指會限制它 — 縮放／旋轉／筆刷大小貼齊，逐格微調。',
+    'inputExtraFingerHelp':
+        '手勢進行中再加一根手指會限制它 — 縮放／旋轉／筆刷大小貼齊，逐格微調，切換內部圖層。',
     'inputFingersDecideAfter': '手指確定時間',
     'inputFingersDecideAfterHelp':
         '手指不動停留這麼久，就定為該手指數的操作；之後再加的手指是輔助鍵。關：只有移動才會確定。',

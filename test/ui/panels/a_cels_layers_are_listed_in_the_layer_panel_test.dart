@@ -1426,6 +1426,44 @@ void main() {
     expect(await step(up: true), [2]);
   });
 
+  testWidgets('🎯the flip window stacks the lines the panel lists in the cel '
+      'stood on, and stands where a step goes (F-769)', (tester) async {
+    session.celLayers
+      ..add(row, cels[0])
+      ..add(row, cels[0])
+      ..folder([(row: row, cel: cels[0], at: const [1])], laying: laidPlain);
+    await pump(tester, now);
+    // Lists in a record are told apart by which they are, not by their names.
+    (String, String) stacked() {
+      final (:rows, :rowIndex) = flipHudLayersInside(session, frameIndex: 0)!;
+      return (rows.map((row) => row.name).join('/'), rows[rowIndex].name);
+    }
+
+    String inTheCel() => lines(tester).skip(1).join('/');
+    final listed = inTheCel();
+    expect(
+      '/'.allMatches(listed),
+      hasLength(3),
+      reason: '⛔premise: three and a folder',
+    );
+    expect(stacked(), (listed, 'Layer 3'));
+    stepInnerLayer(session, up: false);
+    expect(stacked(), (listed, 'Layer 2'));
+    stepInnerLayer(session, up: false);
+    expect(stacked(), (listed, 'Layer 1'));
+
+    stepInnerLayer(session, up: true);
+    session.celLayers.turn(
+      (row: row, cel: cels[0], at: const [1]),
+      collapsed: true,
+    );
+    await tester.pumpAndSettle();
+    expect(stacked(), (inTheCel(), 'Folder'));
+
+    session.selectFrameIndex(500);
+    expect(flipHudLayersInside(session, frameIndex: 500), isNull);
+  });
+
   testWidgets('🚨a layer in a cel shows in one colour as a row does: its menu '
       'turns it on for all selected, its dots stand on the line and open the '
       'colour (F-765-Q6)', (tester) async {

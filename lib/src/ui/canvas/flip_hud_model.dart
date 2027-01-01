@@ -112,6 +112,9 @@ class FlipHudRow {
       (frameIndex == 0 || runAt(frameIndex - 1) != null);
 }
 
+/// What the strip down the rows stacks, and which of them is stood on.
+typedef FlipHudStack = ({List<FlipHudRow> rows, int rowIndex});
+
 @immutable
 class FlipHudSnapshot {
   const FlipHudSnapshot({
@@ -119,6 +122,7 @@ class FlipHudSnapshot {
     required this.rowIndex,
     required this.frameIndex,
     required this.frameCount,
+    this.inside,
     this.playbackFrameCount,
     this.countsTrackFrames = false,
   });
@@ -142,6 +146,17 @@ class FlipHudSnapshot {
   /// window's do not either. Null means the whole axis plays.
   final int? playbackFrameCount;
 
+  /// This, with the layers of the cel stood on ([inside]).
+  FlipHudSnapshot withInside(FlipHudStack? inside) => FlipHudSnapshot(
+    rows: rows,
+    rowIndex: rowIndex,
+    frameIndex: frameIndex,
+    frameCount: frameCount,
+    inside: inside,
+    playbackFrameCount: playbackFrameCount,
+    countsTrackFrames: countsTrackFrames,
+  );
+
   /// Whether [frameIndex] sits past the cut's last frame.
   bool outsidePlayback(int frameIndex) {
     final playback = playbackFrameCount;
@@ -154,6 +169,18 @@ class FlipHudSnapshot {
 
   /// Which row the flip is standing on.
   final int rowIndex;
+
+  /// The layers of the cel stood on as the layer panel lists them, and the
+  /// one stood on among them — what the extra finger walks (F-769). Null
+  /// where no cel a hand draws on is stood on, and along the frames, where
+  /// nobody looks at them.
+  final FlipHudStack? inside;
+
+  /// What the row axis walks: the rows — or, [fine], the layers [inside] the
+  /// cel, and where there are none the row stood on alone: nothing is walked.
+  FlipHudStack stack({required bool fine}) => !fine
+      ? (rows: rows, rowIndex: rowIndex)
+      : inside ?? (rows: [?currentRow], rowIndex: 0);
 
   final int frameIndex;
   final int frameCount;
@@ -168,13 +195,16 @@ class FlipHudSnapshot {
   ///
   /// One definition serves both axes. Stepping along the frame axis moves
   /// off a block onto another; stepping along the row axis lands on a
-  /// different row's run. Empty space and a clamped end both answer null
+  /// different row's run, and among a cel's layers ([inside]) on another
+  /// picture of it. Empty space and a clamped end both answer null
   /// or the same value, which is why "tick when this changes" needs no
   /// per-case rules.
   String? get contentKey {
     final row = currentRow;
     final run = row?.runAt(frameIndex);
-    return run == null ? null : '$rowIndex:${run.startIndex}';
+    return run == null
+        ? null
+        : '$rowIndex:${inside?.rowIndex}:${run.startIndex}';
   }
 }
 

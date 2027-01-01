@@ -266,17 +266,19 @@ class EditorActionDefinition {
   bool get offeredHere => platforms?.contains(defaultTargetPlatform) ?? true;
 }
 
-/// The move that walks [arrow] on the timeline: its one-frame step when
-/// [fine], along the frames, and the block or row move otherwise — the extra
-/// finger on a row is still the row (F-28), where Shift on its key goes
-/// inside its cel (F-761).
-String sheetMoveActionId(SheetArrow arrow, {required bool fine}) {
-  String? moveOf({required bool step}) => editorActionDefinitions
-      .where((definition) => definition.sheetMove == (arrow: arrow, fine: step))
-      .firstOrNull
-      ?.id;
-  return moveOf(step: fine && arrow.horizontal)!;
-}
+/// The move that walks [arrow] on the timeline: the block or row move, and
+/// its [fine] one — one frame along the frames, and along the layers of the
+/// cel stood on across them.
+///
+/// 🗣️F-769 (유저 2027-01-01): 「추가핑거 얹으면 1프레임 좌우이동이듯이
+/// 위아래도 추가로 이너레이어이동만 할수있게」 — what the extra finger walks is
+/// what Shift does on the keys (F-761). ↩️On a row it was still the row (F-28).
+String sheetMoveActionId(SheetArrow arrow, {required bool fine}) =>
+    editorActionDefinitions
+        .firstWhere(
+          (definition) => definition.sheetMove == (arrow: arrow, fine: fine),
+        )
+        .id;
 
 /// The move on the sheet [actionId] is ([EditorActionDefinition.sheetMove]),
 /// or null for an action that is none — [sheetMoveActionId] read back.

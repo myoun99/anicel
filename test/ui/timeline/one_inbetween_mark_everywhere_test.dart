@@ -605,7 +605,7 @@ void main() {
       frameCount: 8,
     ),
     axis: FlipHudAxis.frame,
-    frameStep: true,
+    fine: true,
     colorScheme: const ColorScheme.dark(),
     baseTextStyle: const TextStyle(fontSize: font),
   );

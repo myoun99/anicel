@@ -234,7 +234,7 @@ void main() {
           frameCount: 12,
         ),
         axis: FlipHudAxis.frame,
-        frameStep: true,
+        fine: true,
         colorScheme: scheme,
         baseTextStyle: const TextStyle(fontSize: 11),
       ).paint(canvas, FlipHudMetrics.size);

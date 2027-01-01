@@ -390,6 +390,19 @@ void main() {
     );
   });
 
+  testWidgets('the flip window has the layers inside the cel stood on beside '
+      'the rows, and none along the frames (F-769)', (tester) async {
+    await pumpHome(tester);
+    final session = sessionOf(tester);
+    final hud = workspaceOf(tester).flipHud!;
+    session.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
+    for (final axis in [FlipHudAxis.row, FlipHudAxis.either]) {
+      expect(hud.debugSnapshotFor(axis)!.inside?.rows, hasLength(1));
+    }
+    expect(hud.debugSnapshotFor(FlipHudAxis.frame)!.inside, isNull);
+  });
+
   testWidgets('a lane stood on in the timeline is drawn as its lane — its '
       'keys, not its layer\'s blocks', (tester) async {
     await pumpHome(tester);

@@ -464,7 +464,7 @@ void main() {
         (canvas, ring) => FlipHudPainter(
           snapshot: oneRun(ring),
           axis: FlipHudAxis.frame,
-          frameStep: true,
+          fine: true,
           colorScheme: const ColorScheme.dark(),
           baseTextStyle: const TextStyle(fontSize: font),
         ).paint(canvas, size),

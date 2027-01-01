@@ -109,10 +109,11 @@ void main() {
   });
 
   // F-28's 「입구는 달라도 통하는건 하나」: the flip asks the moves' own table
-  // which move walks a way — the extra finger the frame step, as Shift is on
-  // the keys — instead of a switch of its own.
+  // which move walks a way — the extra finger what Shift is on the keys: the
+  // frame step, and across the frames a cel's layers (F-769) — instead of a
+  // switch of its own.
   test('the table the flip reads: a way and the extra finger name the move, '
-      'and the extra finger on a row is still the row', () {
+      'and the extra finger on a row goes inside its cel', () {
     expect(
       sheetMoveActionId(SheetArrow.right, fine: true),
       EditorActionIds.frameNext,
@@ -131,7 +132,7 @@ void main() {
     );
     expect(
       sheetMoveActionId(SheetArrow.up, fine: true),
-      EditorActionIds.layerUp,
+      EditorActionIds.innerLayerUp,
     );
     expect(
       sheetMoveActionId(SheetArrow.down, fine: false),
@@ -139,7 +140,7 @@ void main() {
     );
     expect(
       sheetMoveActionId(SheetArrow.down, fine: true),
-      EditorActionIds.layerDown,
+      EditorActionIds.innerLayerDown,
     );
   });
 

@@ -83,7 +83,7 @@ void main() {
       controller.begin(
         axis: FlipHudAxis.frame,
         anchor: Offset.zero,
-        frameStep: false,
+        fine: false,
       );
       expect(ticks, isEmpty, reason: 'showing the window is not a step');
 
@@ -101,7 +101,7 @@ void main() {
       controller.begin(
         axis: FlipHudAxis.frame,
         anchor: Offset.zero,
-        frameStep: false,
+        fine: false,
       );
       land(5); // block '2'
       expect(ticks.length, 1);
@@ -119,7 +119,7 @@ void main() {
       controller.begin(
         axis: FlipHudAxis.frame,
         anchor: Offset.zero,
-        frameStep: false,
+        fine: false,
       );
       land(10);
       expect(ticks.length, 1);
@@ -134,7 +134,7 @@ void main() {
       controller.begin(
         axis: FlipHudAxis.row,
         anchor: Offset.zero,
-        frameStep: false,
+        fine: false,
       );
       land(2); // row A, block '1'
       expect(ticks.length, 1);
@@ -165,7 +165,7 @@ void main() {
       muted.begin(
         axis: FlipHudAxis.frame,
         anchor: Offset.zero,
-        frameStep: false,
+        fine: false,
       );
       quiet = true;
       frame = 2;
@@ -199,7 +199,7 @@ void main() {
       controller.begin(
         axis: FlipHudAxis.frame,
         anchor: Offset.zero,
-        frameStep: false,
+        fine: false,
       );
 
       // Three different blocks crossed inside one coalesce window.
@@ -256,7 +256,7 @@ void main() {
       controller.begin(
         axis: FlipHudAxis.frame,
         anchor: Offset.zero,
-        frameStep: false,
+        fine: false,
       );
       expect(controller.lastStepInterval, isNull);
 
@@ -277,7 +277,7 @@ void main() {
       // A modifier change re-renders without moving the cursor; letting
       // that re-time the slide would size the next leg off a non-event.
       clock = clock.add(const Duration(milliseconds: 500));
-      controller.refresh(frameStep: true);
+      controller.refresh(fine: true);
       expect(controller.lastStepInterval, const Duration(milliseconds: 30));
     });
   });
@@ -305,7 +305,7 @@ void main() {
       controller.begin(
         axis: FlipHudAxis.frame,
         anchor: const Offset(120, 240),
-        frameStep: false,
+        fine: false,
       );
       expect(controller.visible, isTrue);
       expect(controller.axis, FlipHudAxis.frame);
@@ -337,7 +337,7 @@ void main() {
       controller.begin(
         axis: FlipHudAxis.frame,
         anchor: Offset.zero,
-        frameStep: false,
+        fine: false,
       );
 
       expect(controller.visible, isFalse);
@@ -449,7 +449,7 @@ void main() {
       controller.begin(
         axis: FlipHudAxis.frame,
         anchor: const Offset(300, 400),
-        frameStep: false,
+        fine: false,
       );
       await tester.pump();
       expect(find.byKey(const ValueKey<String>('flip-hud')), findsOneWidget);
@@ -495,7 +495,7 @@ void main() {
       controller.begin(
         axis: FlipHudAxis.frame,
         anchor: const Offset(300, 400),
-        frameStep: false,
+        fine: false,
       );
       await tester.pump();
       FlipHudPainter painter() => tester
@@ -640,18 +640,18 @@ void main() {
       // the constant so it cannot drift again.
       await finger.moveBy(const Offset(CanvasViewportGestureLayer.flipStepExtent + 12, 2));
       await tester.pump();
-      expect(controller.frameStep, isFalse);
+      expect(controller.fine, isFalse);
 
       final modifier = await tester.startGesture(
         const Offset(500, 500),
         kind: PointerDeviceKind.touch,
       );
       await tester.pump();
-      expect(controller.frameStep, isTrue);
+      expect(controller.fine, isTrue);
 
       await modifier.up();
       await tester.pump();
-      expect(controller.frameStep, isFalse);
+      expect(controller.fine, isFalse);
 
       await finger.up();
       await tester.pump(FlipHudController.holdAfterRelease);

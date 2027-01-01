@@ -168,7 +168,7 @@ void main() {
         frameCount: 8,
       ),
       axis: FlipHudAxis.frame,
-      frameStep: true,
+      fine: true,
       colorScheme: ColorScheme.dark(),
       baseTextStyle: face,
     );

@@ -20,7 +20,7 @@ void main() {
 
   /// The joining lines the frame window paints for one row of [runs] —
   /// each from its start to its end, as thick as the panels' line.
-  List<(Offset, Offset)> joins(List<FlipHudRun> runs, {bool frameStep = true}) {
+  List<(Offset, Offset)> joins(List<FlipHudRun> runs, {bool fine = true}) {
     final canvas = TestRecordingCanvas();
     FlipHudPainter(
       snapshot: FlipHudSnapshot(
@@ -38,7 +38,7 @@ void main() {
         frameCount: 12,
       ),
       axis: FlipHudAxis.frame,
-      frameStep: frameStep,
+      fine: fine,
       colorScheme: scheme,
       baseTextStyle: const TextStyle(fontSize: 11),
     ).paint(canvas, FlipHudMetrics.size);
@@ -76,7 +76,7 @@ void main() {
   });
 
   test('stepping a block at a time, it runs between the keys\' slots too', () {
-    final lines = joins([key(1), key(5)], frameStep: false);
+    final lines = joins([key(1), key(5)], fine: false);
 
     expect(lines, hasLength(1));
     final (from, to) = lines.single;

@@ -117,7 +117,7 @@ abstract final class FlipHudMetrics {
   /// strips' content pixels — the two numbers the slide animates.
   static Offset scrollCentreFor({
     required FlipHudSnapshot snapshot,
-    required bool frameStep,
+    required bool fine,
   }) {
     // The window outlives the snapshot: a cut can empty out (a close, a
     // gap) while the release hold is still drawing the last picture, and
@@ -125,16 +125,17 @@ abstract final class FlipHudMetrics {
     if (snapshot.isEmpty) {
       return Offset.zero;
     }
+    final stack = snapshot.stack(fine: fine);
     final down =
-        (snapshot.rowIndex.clamp(0, snapshot.rows.length - 1) + 0.5) *
+        (stack.rowIndex.clamp(0, math.max(0, stack.rows.length - 1)) + 0.5) *
         rowExtent;
     final row = snapshot.currentRow;
     final slots = switch (row) {
       null => const <FlipHudSlot>[],
-      _ when frameStep => flipHudFrameSlots(row, snapshot.frameCount),
+      _ when fine => flipHudFrameSlots(row, snapshot.frameCount),
       _ => flipHudBlockSlots(row, snapshot.frameCount),
     };
-    final width = frameStep ? frameCellWidth : blockSlotWidth;
+    final width = fine ? frameCellWidth : blockSlotWidth;
     return Offset(
       slots.isEmpty
           ? 0
@@ -301,13 +302,13 @@ class FlipHudOverlay extends StatelessWidget {
     bool standing,
   ) {
     final snapshot = controller.snapshot;
-    final frameStep = controller.frameStep;
+    final fine = controller.fine;
     final centre = FlipHudMetrics.scrollCentreFor(
       snapshot: snapshot,
-      frameStep: frameStep,
+      fine: fine,
     );
     return TweenAnimationBuilder<Offset>(
-      key: ValueKey<String>('flip-hud-$frameStep-$standing'),
+      key: ValueKey<String>('flip-hud-$fine-$standing'),
       // begin is read only on this key's first build, where it equals end
       // and nothing moves; later builds animate from wherever it is.
       tween: Tween<Offset>(begin: centre, end: centre),
@@ -323,7 +324,7 @@ class FlipHudOverlay extends StatelessWidget {
               painter: FlipHudPainter(
                 snapshot: snapshot,
                 axis: axis,
-                frameStep: frameStep,
+                fine: fine,
                 scrollCentre: scrollCentre,
                 colorScheme: Theme.of(context).colorScheme,
                 standing: standing,
@@ -343,7 +344,7 @@ class FlipHudPainter extends CustomPainter
   const FlipHudPainter({
     required this.snapshot,
     required this.axis,
-    required this.frameStep,
+    required this.fine,
     required this.colorScheme,
     required this.baseTextStyle,
     this.scrollCentre,
@@ -364,7 +365,7 @@ class FlipHudPainter extends CustomPainter
 
   final FlipHudSnapshot snapshot;
   final FlipHudAxis axis;
-  final bool frameStep;
+  final bool fine;
   final ColorScheme colorScheme;
 
   /// The app's face — a bare `TextStyle` names none and falls to the OS's.
@@ -385,7 +386,7 @@ class FlipHudPainter extends CustomPainter
 
   Offset get _scroll =>
       scrollCentre ??
-      FlipHudMetrics.scrollCentreFor(snapshot: snapshot, frameStep: frameStep);
+      FlipHudMetrics.scrollCentreFor(snapshot: snapshot, fine: fine);
 
   static const Color _railInk = Color(0xFF9DA2A6);
   static const Color _railInkActive = flipHudInk;
@@ -489,10 +490,10 @@ class FlipHudPainter extends CustomPainter
     if (row == null) {
       return;
     }
-    final slotWidth = frameStep
+    final slotWidth = fine
         ? FlipHudMetrics.frameCellWidth
         : FlipHudMetrics.blockSlotWidth;
-    final slots = frameStep
+    final slots = fine
         ? flipHudFrameSlots(row, snapshot.frameCount)
         : flipHudBlockSlots(row, snapshot.frameCount);
     if (slots.isEmpty) {
@@ -542,7 +543,7 @@ class FlipHudPainter extends CustomPainter
           outsidePlayback: snapshot.outsidePlayback(slot.startIndex),
           // On the frame axis a block's body spans its whole run and only
           // its first cell carries the name — the timeline's own shape.
-          spanWidth: frameStep && run != null
+          spanWidth: fine && run != null
               ? run.length * slotWidth
               : slotWidth,
           isRunHead: isHead,
@@ -570,8 +571,11 @@ class FlipHudPainter extends CustomPainter
   // --- the row axis: the row stack at one frame --------------------------
 
   void _paintRowAxis(Canvas canvas, Rect railRect, Rect stripRect) {
-    final rows = snapshot.rows;
-    final rowIndex = snapshot.rowIndex.clamp(0, rows.length - 1);
+    final (:rows, rowIndex: stoodOn) = snapshot.stack(fine: fine);
+    if (rows.isEmpty) {
+      return;
+    }
+    final rowIndex = stoodOn.clamp(0, rows.length - 1);
     const extent = FlipHudMetrics.rowExtent;
     final originY = stripRect.center.dy - _scroll.dy;
     final washTop = originY + rowIndex * extent;
@@ -1115,7 +1119,7 @@ class FlipHudPainter extends CustomPainter
   Object get props => (
     ByIdentity(snapshot),
     axis,
-    frameStep,
+    fine,
     scrollCentre,
     colorScheme,
     baseTextStyle,

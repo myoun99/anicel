@@ -11,8 +11,10 @@ import '../../models/layer_blend_mode.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_color_settings.dart';
 import '../../models/layer_id.dart';
+import '../../models/layer_kind.dart' show LayerKind;
 import '../../models/timeline_row_address.dart' show CelNodeHeld;
 import '../../services/project_lookup.dart' show celBankLanesOfRow;
+import '../canvas/flip_hud_model.dart' show FlipHudRow, FlipHudRun, FlipHudStack;
 import '../dialogs/dialog_verb.dart' show askThenCommit;
 import '../dialogs/inner_layer_preset_window.dart';
 import '../dialogs/rename_layer_dialog.dart';
@@ -50,22 +52,63 @@ import 'layer_panel_lines.dart' show celPlacesListed;
   return cel == null ? null : (row: row.id, cel: cel);
 }
 
-/// Stands on the layer inside the cel stood on listed over the one stood on —
-/// under it, where not [up] — and on none past the cel's own: F-761, as the
-/// layer panel lists them ([celPlacesListed]), a folder passed by, which is
-/// stood on by none.
-void stepInnerLayer(EditorSessionManager session, {required bool up}) {
+/// The layers inside the cel stood on as the layer panel lists them
+/// ([celPlacesListed]), and the line of the one stood on [at] among them — the
+/// shut folder it lies in, where it lies in one. Null where none is.
+({LayerId row, Frame cel, List<CelNodePlace> lines, int at})?
+_innerLayersListed(EditorSessionManager session) {
   final stood = innerLayersStoodIn(session);
-  if (stood == null) return;
-  final layers = stood.cel.layers;
-  final place = layers.placeOf(
-    session.standingCelLayers.numberIn(stood.row, stood.cel),
-  );
-  final lines = celPlacesListed(layers);
-  final from = place == null
+  if (stood == null) return null;
+  final (:row, :cel) = stood;
+  final place = cel.layers.placeOf(session.standingCelLayers.numberIn(row, cel));
+  final lines = celPlacesListed(cel.layers);
+  final at = place == null
       ? -1
       : lines.lastIndexWhere((line) => celPlaceIsIn(place, line));
-  if (from < 0) return;
+  return at < 0 ? null : (row: row, cel: cel, lines: lines, at: at);
+}
+
+/// The layers inside the cel stood on as the flip window stacks them, a cell
+/// each at [frameIndex] — the very lines [stepInnerLayer] walks, so that the
+/// two cannot disagree about which there are. A folder is passed by, and has
+/// no cell.
+FlipHudStack? flipHudLayersInside(
+  EditorSessionManager session, {
+  required int frameIndex,
+}) {
+  final listed = _innerLayersListed(session);
+  if (listed == null) return null;
+  final (row: _, :cel, :lines, :at) = listed;
+  FlipHudRow rowOf(CelLayerNode node) => FlipHudRow(
+    name: node.labelIn(AppText.strings),
+    kind: node is CelFolder ? LayerKind.folder : LayerKind.animation,
+    showsKindIcon: node is CelFolder,
+    holdsDrawings: node is CelLayer,
+    runs: [
+      if (node is CelLayer)
+        FlipHudRun(
+          startIndex: frameIndex,
+          length: 1,
+          label: cel.name ?? '',
+          headMark: cel.headMark,
+        ),
+    ],
+  );
+  return (
+    rows: [for (final line in lines) rowOf(cel.layers.nodeAt(line)!)],
+    rowIndex: at,
+  );
+}
+
+/// Stands on the layer inside the cel stood on listed over the one stood on —
+/// under it, where not [up] — and on none past the cel's own: F-761, as the
+/// layer panel lists them ([_innerLayersListed]), a folder passed by, which is
+/// stood on by none.
+void stepInnerLayer(EditorSessionManager session, {required bool up}) {
+  final stood = _innerLayersListed(session);
+  if (stood == null) return;
+  final (row: _, :cel, :lines, at: from) = stood;
+  final layers = cel.layers;
   final way = up ? lines.take(from).toList().reversed : lines.skip(from + 1);
   final next = [
     for (final line in way)

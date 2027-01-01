@@ -135,7 +135,10 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
   SheetArrow sheetArrowFor(SheetArrow timeline) => SheetArrow.values
       .firstWhere((pressed) => timelineArrowFor(pressed) == timeline);
 
-  (int, int)? _lastPosition;
+  (int, int, int?)? _lastPosition;
+  static (int, int, int?) _positionOf(FlipHudSnapshot of) =>
+      (of.frameIndex, of.rowIndex, of.inside?.rowIndex);
+
   DateTime? _lastLandedAt;
   Duration? _lastStepInterval;
 
@@ -161,10 +164,11 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
   /// frames do not snap to the other shape on their way out.
   FlipHudAxis? get displayAxis => _displayAxis;
 
-  /// True while the +1-finger modifier is turning the frame axis into
-  /// single-frame steps — the HUD's other mode, not a finer version of
-  /// the same one.
-  bool get frameStep => _frameStep;
+  /// True while the +1-finger modifier is down: the frame axis walks single
+  /// frames, and the row axis the layers of the cel stood on
+  /// ([FlipHudSnapshot.stack], F-769) — the HUD's other mode, not a finer
+  /// version of the same one.
+  bool get fine => _frameStep;
 
   /// Where the axis locked, in the gesture layer's local coordinates. The
   /// HUD pins here for the whole gesture: the finger travels a long way
@@ -210,7 +214,7 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
   void begin({
     required FlipHudAxis axis,
     required Offset anchor,
-    required bool frameStep,
+    required bool fine,
   }) {
     _hideTimer?.cancel();
     _hideTimer = null;
@@ -219,10 +223,10 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
     _axis = axis;
     _displayAxis = axis;
     _anchor = anchor;
-    _frameStep = frameStep;
+    _frameStep = fine;
     _snapshot = _snapshotOf?.call(axis) ?? FlipHudSnapshot.empty;
     _lastContentKey = _snapshot.contentKey;
-    _lastPosition = (_snapshot.frameIndex, _snapshot.rowIndex);
+    _lastPosition = _positionOf(_snapshot);
     _lastLandedAt = null;
     _lastStepInterval = null;
     _visible = !_snapshot.isEmpty;
@@ -234,13 +238,13 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
 
   /// A step has LANDED (or the modifier changed). Re-reads the session and
   /// ticks if the picture under the cursor is a different one.
-  void refresh({bool? frameStep}) {
+  void refresh({bool? fine}) {
     final live = _axis;
     if (live == null) {
       return;
     }
-    if (frameStep != null) {
-      _frameStep = frameStep;
+    if (fine != null) {
+      _frameStep = fine;
     }
     _snapshot = _snapshotOf?.call(live) ?? FlipHudSnapshot.empty;
     _visible = !_snapshot.isEmpty;
@@ -250,7 +254,7 @@ class FlipHudController extends ChangeNotifier implements SheetArrowTurn {
     // Only a LANDING re-times the slide. A modifier change re-renders
     // without moving the cursor, and letting that reset the interval
     // would size the next leg off a non-event.
-    final position = (_snapshot.frameIndex, _snapshot.rowIndex);
+    final position = _positionOf(_snapshot);
     if (position != _lastPosition) {
       final now = _clock();
       final previous = _lastLandedAt;

@@ -139,6 +139,49 @@ void main() {
     });
   });
 
+  group('what the row axis walks (F-769)', () {
+    const layers = (
+      rows: [
+        FlipHudRow(name: 'Layer 2', kind: LayerKind.animation, runs: []),
+        FlipHudRow(name: 'Layer 1', kind: LayerKind.animation, runs: []),
+      ],
+      rowIndex: 1,
+    );
+    FlipHudSnapshot over(FlipHudStack? inside) => FlipHudSnapshot(
+      rows: [
+        const FlipHudRow(name: 'B', kind: LayerKind.animation, runs: []),
+        celRow(),
+      ],
+      rowIndex: 1,
+      frameIndex: 2,
+      frameCount: 15,
+    ).withInside(inside);
+    List<String> names(FlipHudStack stack) => [
+      for (final row in stack.rows) row.name,
+    ];
+
+    test('the rows, and with a finger more the layers inside the cel', () {
+      final rows = over(layers).stack(fine: false);
+      expect((rows.rows.length, rows.rowIndex), (2, 1));
+      final inside = over(layers).stack(fine: true);
+      expect(names(inside), ['Layer 2', 'Layer 1']);
+      expect(inside.rowIndex, 1);
+    });
+
+    test('the row stood on alone, where there are none inside', () {
+      final alone = over(null).stack(fine: true);
+      expect(names(alone), [celRow().name]);
+      expect(alone.rowIndex, 0);
+    });
+
+    test('another layer of the cel is another picture', () {
+      expect(
+        over(layers).contentKey,
+        isNot(over((rows: layers.rows, rowIndex: 0)).contentKey),
+      );
+    });
+  });
+
   group('contentKey — the haptic subject', () {
     FlipHudSnapshot snapshotAt(int frameIndex, {int rowIndex = 0}) =>
         FlipHudSnapshot(

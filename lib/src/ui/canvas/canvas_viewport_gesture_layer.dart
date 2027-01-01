@@ -760,7 +760,7 @@ class _CanvasViewportGestureLayerState
   void _showFlip(FlipHudAxis axis) => widget.flipHud?.begin(
     axis: axis,
     anchor: _groupCentroid(_groupDownPositions),
-    frameStep: _flipFrameStep,
+    fine: _flipModifierActive,
   );
 
   void _beginGroup({required Offset firstMovedDelta}) {
@@ -872,8 +872,9 @@ class _CanvasViewportGestureLayerState
       // `FlipHudController.timelineArrowFor`), then the same move a key
       // makes. ↩️It sent the arrow keys' direction ids and the shell turned
       // them; the keys are meanings now, and one turn answers both
-      // entrances. The +1-finger modifier is the one-frame step along the
-      // frames, as Shift is on the keys.
+      // entrances. The +1-finger modifier is what Shift is on the keys: the
+      // one-frame step along the frames, and a cel's layers across them
+      // (F-769).
       final pressed = SheetArrow.along(
         horizontal: horizontal,
         forward: forward,
@@ -885,7 +886,7 @@ class _CanvasViewportGestureLayerState
     }
     // The action has LANDED by now (the funnel is synchronous), so the
     // HUD reads where the session actually went rather than guessing.
-    widget.flipHud?.refresh(frameStep: _flipFrameStep);
+    widget.flipHud?.refresh(fine: _flipModifierActive);
   }
 
   void _anchorNavigate() {
@@ -912,24 +913,12 @@ class _CanvasViewportGestureLayerState
       _modifierPointers.isNotEmpty &&
       AppInput.settings.value.extraFingerModifier;
 
-  /// Whether the flip is stepping single FRAMES. Only the frame axis has a
-  /// finer unit to drop to — the row walk is rows either way, so reporting
-  /// the modifier there would make the HUD claim a mode change that did not
-  /// happen.
-  bool get _flipFrameStep {
-    final horizontal = _flipAxisHorizontal;
-    // F-28: "the frame mode" is a fact about the LOCKED AXIS meaning frames,
-    // not about the finger having gone sideways. A flip that has taken no
-    // way yet shows what it would step by along the frames.
-    return _flipModifierActive &&
-        (horizontal == null || _flipsFrames(horizontal));
-  }
-
   void _engageModifier() {
     if (_groupAction == CanvasTouchDragAction.flip) {
-      // Frame steps are the OTHER mode, not a finer version of this one —
-      // the HUD re-rules itself so the eye sees the change first.
-      widget.flipHud?.refresh(frameStep: _flipFrameStep);
+      // Frame steps and a cel's layers are the OTHER mode, not a finer
+      // version of this one — the HUD re-rules itself so the eye sees the
+      // change first.
+      widget.flipHud?.refresh(fine: _flipModifierActive);
     }
     if (_groupAction == CanvasTouchDragAction.navigate) {
       // Re-anchor so the constraint takes over from HERE, not from the
@@ -942,7 +931,7 @@ class _CanvasViewportGestureLayerState
 
   void _releaseModifier() {
     if (_groupAction == CanvasTouchDragAction.flip) {
-      widget.flipHud?.refresh(frameStep: _flipFrameStep);
+      widget.flipHud?.refresh(fine: _flipModifierActive);
     }
     if (_groupAction == CanvasTouchDragAction.navigate) {
       _navModifierActive = false;

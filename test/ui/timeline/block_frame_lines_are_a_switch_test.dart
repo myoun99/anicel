@@ -542,7 +542,7 @@ void main() {
           frameCount: 8,
         ),
         axis: FlipHudAxis.frame,
-        frameStep: true,
+        fine: true,
         colorScheme: scheme,
         baseTextStyle: const TextStyle(fontSize: 11),
         blockFrameLines: lines,

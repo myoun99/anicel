@@ -96,7 +96,7 @@ void main() {
         frameCount: 12,
       ),
       axis: FlipHudAxis.frame,
-      frameStep: true,
+      fine: true,
       colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
       baseTextStyle: const TextStyle(fontSize: 11),
     ).paint(canvas, FlipHudMetrics.size);
@@ -162,7 +162,7 @@ void main() {
         frameCount: 12,
       ),
       axis: FlipHudAxis.frame,
-      frameStep: true,
+      fine: true,
       colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
       baseTextStyle: const TextStyle(fontSize: 11),
     ).paint(canvas, FlipHudMetrics.size);

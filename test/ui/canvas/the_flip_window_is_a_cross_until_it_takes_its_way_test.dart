@@ -31,7 +31,7 @@ void main() {
       FlipHudPainter(
         snapshot: snapshot,
         axis: axis,
-        frameStep: false,
+        fine: false,
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: 11),
         standing: standing,
@@ -144,7 +144,7 @@ void main() {
     void takes(FlipHudAxis axis) => hud.begin(
       axis: axis,
       anchor: const Offset(300, 400),
-      frameStep: false,
+      fine: false,
     );
     takes(FlipHudAxis.either);
     await tester.pump();

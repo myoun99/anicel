@@ -188,6 +188,26 @@ void main() {
     }
   }
 
+  // 🗣️F-769 (유저 2027-01-01): 「한손가락 플립들어간상태로 추가핑거 얹으면
+  // 1프레임 좌우이동이듯이 위아래도 추가로 이너레이어이동만 할수있게」.
+  for (final (way, inner) in [
+    (const Offset(0, 30), 'inner-layer-down'),
+    (const Offset(0, -30), 'inner-layer-up'),
+  ]) {
+    testWidgets('🎯a flip with a finger more walks the layers inside the cel: '
+        '$inner', (tester) async {
+      slots(one: CanvasTouchDragAction.flip);
+      await pumpCanvas(tester);
+      final flip = await lay(tester, 1);
+      await tester.pump(rest);
+      final after = await lay(tester, 1, y: 100);
+      await drag(tester, flip, way, times: 4);
+      expect(actions, isNotEmpty);
+      expect(actions.toSet(), {inner});
+      await lift(tester, [...after, ...flip]);
+    });
+  }
+
   testWidgets('the rest is counted from the last finger laid', (tester) async {
     slots(three: CanvasTouchDragAction.brushSize);
     AppInput.settings.value = AppInput.settings.value.copyWith(
@@ -466,15 +486,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 10));
     expect(hud.visible, isTrue);
     expect(hud.axis, FlipHudAxis.either);
-    expect(hud.frameStep, isFalse);
+    expect(hud.fine, isFalse);
     final at = hud.anchor;
 
     final after = await lay(tester, 1, y: 100);
-    expect(hud.frameStep, isTrue, reason: 'one frame a step, sideways');
+    expect(hud.fine, isTrue, reason: 'one frame a step, sideways');
 
     await drag(tester, finger, const Offset(4, 60));
     expect(hud.axis, FlipHudAxis.row);
-    expect(hud.frameStep, isFalse, reason: 'rows are rows');
+    expect(hud.fine, isTrue, reason: 'the layers inside the cel (F-769)');
     expect(hud.anchor, at);
     await lift(tester, [...after, ...finger]);
     expect(hud.axis, isNull);
