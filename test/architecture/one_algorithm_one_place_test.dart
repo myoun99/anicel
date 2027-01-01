@@ -1767,8 +1767,13 @@ final _bodies = cloneBodies('lib');
 /// one gone, none added — `rowPoseSpace | rowWearsBaseComposite`: a third
 /// asked which cut holds a row's write, and the three ask one
 /// `cutHoldingTheWriteOf`.
+///
+/// 170 → 169 (2027-01-01, a-linked-cel-trades-once). 🔬
+/// `near_clones.dart --top 400` on the lane over its base (`9bb1c31d14`):
+/// one gone, none added — `celBankLanesOf | attachedMirrorGroupOf`: the
+/// bank names the rows linked with its own, and not their lanes alone.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 170;
+  const ceiling = 169;
 
   test(
     'near-miss copies across bodies do not grow past their count',
