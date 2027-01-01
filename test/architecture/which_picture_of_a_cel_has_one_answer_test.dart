@@ -54,6 +54,8 @@ void main() {
       'lib/src/ui/timesheet/timesheet_ink_controller.dart': 1,
       // Keys of nothing, for a controller that stands on no cel yet.
       'lib/src/ui/brush/main_canvas_brush_host.dart': 1,
+      // No cel's: the rows a fill on a sheet reads, named to be drawn.
+      'lib/src/ui/sheet/sheet_fill.dart': 1,
       // A picture a step was laid over, kept where no row lists it.
       'lib/src/services/brush_frame_store.dart': 1,
       // One of nothing, and a cel its cut lists no more.

@@ -68,8 +68,8 @@ typedef SheetReads = ({
   cutOnPicture,
 });
 
-/// A sheet's ink as it stands, for what reads it: every window, the cel of
-/// each, and the files its photos are drawn from.
+/// A sheet's ink as it shows, for what reads it: every window, the cel of
+/// each with its texts laid on it, and the files its photos are drawn from.
 typedef SheetCels = ({
   List<SheetWindow> windows,
   BitmapSurface Function(SheetWindow window) celOf,

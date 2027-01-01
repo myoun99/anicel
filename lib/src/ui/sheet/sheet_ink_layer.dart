@@ -29,7 +29,6 @@ import '../canvas/shape_show.dart';
 import '../canvas/text/cel_text_tool.dart' show CelTextCel;
 import '../canvas/picture_up_view.dart' show PaperViews;
 import '../canvas/stroke_in_flight.dart';
-import '../canvas/view_hand.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../playback/frame_picture_view.dart' show LiveCelScreen;
 import '../session/sheet_photo_hold.dart';
@@ -47,6 +46,7 @@ import 'sheet_last_stroke.dart';
 import 'sheet_reads.dart';
 import 'sheet_shape_targets.dart';
 import 'sheet_stroke_across.dart';
+import 'sheet_view_hands.dart';
 import 'sheet_windows.dart';
 
 /// 🚨★★★A SHEET'S INK AS IT SHOWS, THE BRUSH ON OR OFF (F-215, 유저
@@ -491,23 +491,15 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   /// ([HistoryGestures.open]).
   HistoryLine? _stroke;
 
-  /// Each window's view's hand for a shape (F-420), counted: a view built
-  /// anew comes up before the one it replaces goes down, and the one going
-  /// down must not take the new one's away ([ViewHand] — this count came
-  /// first; the main canvas panel's, which took the last word, lost its
-  /// shapes for a session, F-419).
-  final Map<String, ViewHand<ShapeShow>> _shapeShows = {};
-
-  /// Each window's view's hand for a save: the stroke in flight there landed
-  /// as the pen's lift lands it.
-  final Map<String, ViewHand<StrokeLander>> _landers = {};
+  /// What each window's view holds up.
+  final SheetViewHands _hands = SheetViewHands();
 
   /// What a hand holds over the sheet, landed for a save — the stroke in
   /// flight, a fill let go of, the text its panel holds — and what of it is
   /// still worked out.
   Future<void>? _landForASave() {
     final coming = [
-      for (final hand in [..._landers.values]) ?hand.now?.call().coming,
+      ..._hands.landForASave(),
       ?_shapeTargets?.landsText?.call(),
     ];
     return coming.isEmpty ? null : Future.wait(coming);
@@ -558,24 +550,14 @@ class _SheetInkLayerState extends State<SheetInkLayer>
       layer.reads?.windows() ?? layer.windows;
 
   @override
-  ShapeShow? showOn(SheetWindow window) => _shapeShows[window.id]?.now;
-
-  /// Each window's view's hold of a range for its gradient, as
-  /// [_shapeShows] its hand for a shape.
-  final Map<String, ViewHand<GradientRangeHold>> _holds = {};
+  ShapeShow? showOn(SheetWindow window) => _hands.shapeOf(window.id).now;
 
   @override
-  GradientRangeHold? holdOn(SheetWindow window) => _holds[window.id]?.now;
+  GradientRangeHold? holdOn(SheetWindow window) =>
+      _hands.rangeOf(window.id).now;
 
   @override
-  GradientRangeHold? get heldRange {
-    for (final hand in _holds.values) {
-      if (hand.now case final hold? when hold.holdsARange) {
-        return hold;
-      }
-    }
-    return null;
-  }
+  GradientRangeHold? get heldRange => _hands.heldRange;
 
   @override
   void asOneStep(VoidCallback landings) =>
@@ -831,15 +813,7 @@ class _SheetInkLayerState extends State<SheetInkLayer>
   /// A window gone takes its hand for a shape with it too, once no view of
   /// it holds one up — and its line.
   void _releaseWindowsGone(Set<String> mountedIds) {
-    _shapeShows.removeWhere(
-      (id, hand) => hand.now == null && !mountedIds.contains(id),
-    );
-    _landers.removeWhere(
-      (id, hand) => hand.now == null && !mountedIds.contains(id),
-    );
-    _holds.removeWhere(
-      (id, hand) => hand.now == null && !mountedIds.contains(id),
-    );
+    _hands.releaseGone(mountedIds);
     _across.removeWhere((id, _) => !mountedIds.contains(id));
     _fillsAcross.removeWhere((id, _) => !mountedIds.contains(id));
     _shiftLines.removeWhere((id, line) {
@@ -1028,9 +1002,9 @@ class _SheetInkLayerState extends State<SheetInkLayer>
       overlayModel: widget.strokes.of(window),
       paintsContent: false,
       // F-420: the shape tool's drag lands what it traced in this view.
-      shapeShow: _shapeShows.putIfAbsent(window.id, ViewHand.new),
-      strokeLander: _landers.putIfAbsent(window.id, ViewHand.new),
-      gradientRangeHold: _holds.putIfAbsent(window.id, ViewHand.new),
+      shapeShow: _hands.shapeOf(window.id),
+      strokeLander: _hands.landerOf(window.id),
+      gradientRangeHold: _hands.rangeOf(window.id),
       shiftLine: _shiftLines.putIfAbsent(window.id, _aShiftLine),
       goesOn: _acrossFrom(window),
       fillGoesOn: _fillAcrossFrom(window),

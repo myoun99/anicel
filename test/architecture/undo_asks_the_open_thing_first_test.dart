@@ -38,7 +38,8 @@ void main() {
     // ↩️F-380: the trace is asked of every canvas's (`CanvasTraces`) — a
     // viewer keeps one of its own — where it was the window's channel's.
     const polygon = 'traces.open case final trace?';
-    const transform = 'selection.canUndoTransformStep';
+    // The canvas's selection or a sheet's, whichever is in hand.
+    const transform = 'hand.canUndoTransformStep';
     const photo = 'session.sheetPhotoHold.canStepBack';
     const text = 'text.canStepBack';
     _documentComesLast(source, 'undo');

@@ -112,9 +112,7 @@ _Read? _inkOf(SheetWindow window, BitmapSurface cel, SheetGround ground) {
     return null;
   }
   return _Read(
-    BitmapSurface(
-      canvasSize: cel.canvasSize,
-      tileSize: cel.tileSize,
+    cel.copyWith(
       tiles: tilesBehindWall(
         cel.tiles,
         wall: DirtyRegion.wholePixelsOf(
@@ -245,14 +243,14 @@ abstract interface class SheetFillSeat implements SheetStrokeGround {
   void put(SheetWindow window, SelectionClip keeps, BrushStrokeCommitData laid);
 }
 
-extension SheetDabsLanded on SheetFillSeat {
-  /// Lands [dabs] under [blend] on [window]'s cel, whether its view is up or
-  /// not, in what it [keeps] — [drawn] by the hand ([land]), or [put].
-  void landDabs(
+extension SheetDabsLaid on SheetFillSeat {
+  /// [dabs] laid under [blend] on [window]'s cel in what it [keeps], whether
+  /// its view is up or not, to [land] or to [put] — null where they change
+  /// nothing.
+  BrushStrokeCommitData? dabsLaid(
     SheetWindow window,
     List<BrushDab> dabs, {
     required SelectionClip keeps,
-    required bool drawn,
     BrushBlendMode blend = BrushBlendMode.color,
   }) {
     final base = celOf(window);
@@ -264,15 +262,14 @@ extension SheetDabsLanded on SheetFillSeat {
       layerId: window.key.layerId,
       pictureId: window.key.pictureId,
     );
-    if (tiles.isNotEmpty) {
-      final laid = BrushStrokeCommitData.ofResult(
-        tiles: tiles,
-        dabs: dabs,
-        blend: blend,
-        base: base,
-      );
-      (drawn ? land : put)(window, keeps, laid);
-    }
+    return tiles.isEmpty
+        ? null
+        : BrushStrokeCommitData.ofResult(
+            tiles: tiles,
+            dabs: dabs,
+            blend: blend,
+            base: base,
+          );
   }
 }
 
@@ -387,13 +384,15 @@ final class SheetFillAcross implements FillGoesOn {
     if (there.stroke != null) {
       _seat.showOn(window)?.landLaid(there);
     } else if (there.area case final area?) {
-      _seat.landDabs(
+      final laid = _seat.dabsLaid(
         window,
         [for (final dab in area.pieces()) dab.underBlend(area.blend)],
         keeps: keeps,
-        drawn: true,
         blend: area.blend,
       );
+      if (laid != null) {
+        _seat.land(window, keeps, laid);
+      }
     }
   }
 }
