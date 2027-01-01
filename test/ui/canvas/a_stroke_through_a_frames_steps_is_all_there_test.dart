@@ -976,7 +976,8 @@ void main() {
 
     // 관제 2027-01-01: 「아무도 청하지 않은 일이 다음 프레임의 그림이나 첫 획을
     // 100ms 기다리게 하면 안 됩니다」.
-    testWidgets('has it run as what nobody waits for yet, till a stroke does',
+    testWidgets('has it run as what nobody waits for yet, and a stroke waits '
+        'for none of it: it is given up, and the stroke runs its own',
         (tester) async {
       final ends = [Completer<void>()..complete(), Completer<void>()];
       var runs = 0;
@@ -997,10 +998,11 @@ void main() {
       expect(told.isAhead, isTrue);
       await standing.dab(4);
       await tester.pump();
-      expect(told.isAhead, isFalse);
-      expect(told.isSo, isFalse);
+      expect(told.isSo, isTrue);
       ends.last.complete();
       await theFrameIsShown(tester);
+      expect(runs, 3, reason: 'ahead it is run no further');
+      expect(runner.lastTold?.isAhead ?? false, isFalse);
       expect(
         _apart(standing.picture(), await wholeAt(tester, nodes, [4])),
         isEmpty,

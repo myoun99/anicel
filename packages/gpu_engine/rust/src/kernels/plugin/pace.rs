@@ -153,7 +153,7 @@ pub(crate) fn batched<C: Chunked>(engine: &Engine, mut chunked: C, mut batches: 
 /// The word who asked for a run sets once nobody waits for it any more, on
 /// any thread — or none, of a run waited for to its end: no batch of a run
 /// given up is submitted past the one on its way ([`batched_then`]). Or that
-/// nobody waits for it yet ([`Self::is_ahead`]), till somebody does.
+/// nobody waits for it yet ([`Self::is_ahead`]).
 ///
 /// 🚨THE NEXT PICTURE STANDS BEHIND THE ONE BEFORE IT (card
 /// a-tamabokes-radius-dragged-shows-its-last-picture-seconds-late,
@@ -191,8 +191,8 @@ impl GivenUp {
     }
 
     /// Whether nobody waits for the run yet: run before it is asked for, its
-    /// chunks are cut to [`AHEAD_BUDGET`] ([`Self::paced`]) and go one batch
-    /// no larger than the last ([`batched_then`]).
+    /// chunks are cut to [`AHEAD_BUDGET`] ([`Self::paced`]), and its batches
+    /// held to it ([`Self::held`]).
     pub(crate) fn is_ahead(&self) -> bool {
         self.says(Self::AHEAD)
     }
@@ -211,6 +211,17 @@ impl GivenUp {
         }
         let slower = CHUNK_BUDGET.as_secs_f64() / AHEAD_BUDGET.as_secs_f64();
         Pace { lane: pace.lane * slower, pixel: pace.pixel * slower }
+    }
+
+    /// `batches`, a run's — of one nobody waits for yet, held to
+    /// [`AHEAD_BUDGET`].
+    ///
+    /// 🔬THEY GROW ALL THE SAME (검증/맥, 2027-01-02, a MacBook Neo): a chunk
+    /// is cut by the dearest its work may be and comes back far sooner, so one
+    /// at a time waited more than it ran — a tamaboke of 60 took 0.49–0.75 s
+    /// ahead and 0.3–0.35 waited for.
+    pub(crate) fn held(&self, batches: Batches) -> Batches {
+        if self.is_ahead() { Batches { budget: AHEAD_BUDGET, ..batches } } else { batches }
     }
 }
 
@@ -245,10 +256,7 @@ pub(crate) fn batched_then<C: Chunked>(
         let Some(told) = told else {
             return then(engine, None);
         };
-        // Somebody waits from some batch on, and they grow from there.
-        if !given_up.is_ahead() {
-            batches.took(began.elapsed());
-        }
+        batches.took(began.elapsed());
         match chunked.heard(&told) {
             Some(ended) => then(engine, Some(ended)),
             None => batched_then(engine, chunked, batches, given_up, then),
