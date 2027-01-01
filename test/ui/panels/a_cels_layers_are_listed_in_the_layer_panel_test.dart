@@ -1110,32 +1110,38 @@ void main() {
     );
   });
 
-  testWidgets('🚨a layer held over a cel that changes under it is put in no '
-      'place counted among what was there', (tester) async {
-    session.celLayers
-      ..add(row, cels[0])
-      ..add(row, cels[1]);
-    await pump(tester, all);
-    final held = tester.getCenter(lineAt(1, [1]));
-    await drag(tester, held, held + const Offset(12, 2));
-    final hand = await tester.startGesture(
-      held,
-      kind: PointerDeviceKind.mouse,
-    );
-    await hand.moveTo(tester.getCenter(lineAt(0, [1])));
-    await tester.pump();
-    final onto = tester.getTopLeft(lineAt(0, [0])) + const Offset(200, 3);
-    await hand.moveTo(onto);
-    await tester.pump();
-    expect(find.byType(InnerLayerDropLine), findsOneWidget);
-    session.celLayers.delete([(row: row, cel: cels[0], at: const [0])]);
-    final steps = session.historyManager.undoCount;
-    await hand.up();
-    await tester.pumpAndSettle();
-    expect(session.historyManager.undoCount, steps);
-    expect(cel(0).layers.layers, hasLength(1));
-    expect(cel(1).layers.layers, hasLength(2));
-  });
+  for (final (said, changed, left) in [
+    ('a layer held over a cel that changes under it is put in no place '
+        'counted among what was there', 0, (1, 3)),
+    ('a layer whose own cel changed since it was taken is carried to no '
+        'other: what moved up into its place is not it', 1, (2, 2)),
+  ]) {
+    testWidgets('🚨$said', (tester) async {
+      session.celLayers
+        ..add(row, cels[0])
+        ..add(row, cels[1])
+        ..add(row, cels[1]);
+      await pump(tester, all);
+      final held = tester.getCenter(lineAt(1, [1]));
+      await drag(tester, held, held + const Offset(12, 2));
+      final hand = await tester.startGesture(
+        held,
+        kind: PointerDeviceKind.mouse,
+      );
+      await hand.moveTo(tester.getCenter(lineAt(0, [1])));
+      await tester.pump();
+      final onto = tester.getTopLeft(lineAt(0, [0])) + const Offset(200, 3);
+      await hand.moveTo(onto);
+      await tester.pump();
+      expect(find.byType(InnerLayerDropLine), findsOneWidget);
+      session.celLayers.delete([(row: row, cel: cels[changed], at: const [0])]);
+      final steps = session.historyManager.undoCount;
+      await hand.up();
+      await tester.pumpAndSettle();
+      expect(session.historyManager.undoCount, steps);
+      expect((cel(0).layers.layers.length, cel(1).layers.layers.length), left);
+    });
+  }
 
   /// The first cel's second layer carried into [into] of [other], through a
   /// window for each of [doors].
