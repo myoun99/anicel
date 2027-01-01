@@ -60,6 +60,18 @@ void main() {
     expect(asked, ['flutter build apk --debug --target-platform $targets']);
   });
 
+  test('the engine is built for those alone', () {
+    // rustup fetches every target listed there on every machine.
+    const engines = {
+      'arm64-v8a': 'aarch64-linux-android',
+      'x86_64': 'x86_64-linux-android',
+    };
+    final listed = RegExp(r'"([^"]*-linux-android[^"]*)"')
+        .allMatches(read('packages/gpu_engine/rust/rust-toolchain.toml'))
+        .map((target) => target.group(1));
+    expect(listed, unorderedEquals(abis.map((abi) => engines[abi])));
+  });
+
   test('the check of a built release reads the same line', () {
     expect(
       read('tool/flutter_engine/check_android_release.sh'),
