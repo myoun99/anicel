@@ -290,17 +290,27 @@ final class FxPluginStages implements PluginSteps {
   ///
   /// Once it is [givenUp] its steps run no further, and it ends in a
   /// [StepsGivenUp].
+  ///
+  /// [keeps] hears, as each step has run, the source the pen's frame keeps
+  /// what it made on ([_keptSteps]) — what [letGoOf] lets go of again.
   static Future<T> recordedThrough<T>(
     T Function() record, {
     required void Function(T made) discard,
     Future<bool> Function(T made)? goesOn,
     void Function(bool waits)? waitsForKernels,
     void Function(FxPluginRunsTold told)? told,
+    void Function(Object source)? keeps,
     GpuGivenUp? givenUp,
   }) async {
     while (true) {
       try {
-        return await _recordedOnce(record, discard, goesOn, told, givenUp);
+        return await _recordedOnce(
+          record,
+          discard,
+          goesOn,
+          told,
+          (keeps: keeps, givenUp: givenUp),
+        );
       } on FrameKernelsToCome catch (wait) {
         waitsForKernels?.call(true);
         try {
@@ -317,7 +327,7 @@ final class FxPluginStages implements PluginSteps {
     void Function(T made) discard,
     Future<bool> Function(T made)? goesOn,
     void Function(FxPluginRunsTold told)? told,
-    GpuGivenUp? givenUp,
+    _RunFor by,
   ) async {
     final stages = FxPluginStages._();
     try {
@@ -325,7 +335,7 @@ final class FxPluginStages implements PluginSteps {
       while ((goesOn == null || await goesOn(made)) &&
           stages.aRoundComesAfter) {
         try {
-          await stages._resolve(givenUp);
+          await stages._resolve(by);
         } on StepsGivenUp {
           discard(made);
           rethrow;
@@ -340,6 +350,10 @@ final class FxPluginStages implements PluginSteps {
       stages._dispose();
     }
   }
+
+  /// Lets go of what the step over [source] made there ([_keptSteps]): what
+  /// was run ahead of a stroke on a frame, and the frame left.
+  static void letGoOf(Object source) => _keptSteps.letGo(source);
 
   static const int _rounds = 16;
 
@@ -374,12 +388,15 @@ final class FxPluginStages implements PluginSteps {
   /// it was met again and had run: its input through its plugin, and the
   /// picture it made held for the next — and every later one it met fed
   /// by none ([_Stage.fedByNone]).
-  Future<void> _resolve(GpuGivenUp? givenUp) async {
+  Future<void> _resolve(_RunFor by) async {
     var first = true;
     for (final stage in _met) {
       if (!stage.ran && (first || stage.fedByNone)) {
         first = false;
-        await stage.run(givenUp);
+        await stage.run(by.givenUp);
+        if (stage.keptOn case final source?) {
+          by.keeps?.call(source);
+        }
       }
     }
   }
@@ -572,6 +589,12 @@ typedef _WornOver = ({FxPluginWorn worn, Object source});
 /// one makes is laid over, and what this one is told.
 typedef _RunSince = ({StepMade under, FxPluginSince since});
 
+/// Who a recording's steps run for ([FxPluginStages.recordedThrough]).
+typedef _RunFor = ({
+  void Function(Object source)? keeps,
+  GpuGivenUp? givenUp,
+});
+
 /// A step run apart as a recording met it — a plug-in's, a lens blur's:
 /// its input, held until it is run.
 final class _Stage {
@@ -614,6 +637,10 @@ final class _Stage {
   /// What it made, on the engine ([StepMade]): every plan that puts it
   /// names it there.
   StepMade? output;
+
+  /// The source what it made is kept on past its recording, once it has run,
+  /// where it is the pen's frame's.
+  Object? get keptOn => (_kept?.ran ?? false) ? _over?.source : null;
 
   /// Whether it has been run — [output] null after it is a plugin that
   /// failed.

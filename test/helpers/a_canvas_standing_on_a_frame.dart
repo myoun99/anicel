@@ -103,7 +103,7 @@ FramePictureView standingOn(
   required DemandedPicture picture,
   required List<CompositeNode<CanvasStackRow>> nodes,
   required CanvasViewport viewport,
-  required LiveRows live,
+  required LiveRows? live,
   bool carriesTheOverlays = false,
   CanvasViewport? panelsView,
   CanvasStand? stood,
