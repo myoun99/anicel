@@ -217,6 +217,31 @@ List<int> storyboardDivisionKeys({
   return keys;
 }
 
+/// The REAL blocks of [timeline] with none starting before [conteStart]:
+/// each that does starts there, one after the other, and keeps a frame —
+/// the block behind giving it.
+///
+/// 🗣️F-756 (유저 2026-12-30): 「패널갯수가 3개면 각각 1코마가 최소한이니까」
+/// — the law a cut's end keeps its panels by (`panelsEndingAt`), at its
+/// front. What an O.L arriving shows is the picture it showed: the first of
+/// them holds back over the のりしろ (F-227).
+SplayTreeMap<int, TimelineExposure> panelsFromTheConteStart(
+  SplayTreeMap<int, TimelineExposure> timeline, {
+  required int conteStart,
+}) {
+  final next = SplayTreeMap<int, TimelineExposure>();
+  var free = conteStart;
+  for (final MapEntry(key: start, value: block) in timeline.entries) {
+    if (block.ghost) {
+      continue;
+    }
+    final at = math.max(start, free);
+    next[at] = block;
+    free = at + 1;
+  }
+  return next;
+}
+
 /// [timeline] rewritten so its STORED blocks tile the conte — `[conteStart,
 /// conteStart + cutDuration)` in the cut's own frames — the shape a row
 /// must be in to become a storyboard row. Ghosts are not carried: they are
