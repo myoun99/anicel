@@ -3358,7 +3358,29 @@ class _RenderFrameScreen extends RenderBox
       (_isTheCanvasItself || _paper != null) &&
       hasSize &&
       (layer?.attached ?? false) &&
-      size.contains(globalToLocal(at));
+      size.contains(globalToLocal(at)) &&
+      _isUncut(at);
+
+  /// Whether what this box lies in cuts none of it off at [at], a place of the
+  /// window's: a sheet zoomed in on, or carried to its panel's edge, lies on
+  /// past it, and a pen on the canvas beside that panel is on no sheet. ↩️The
+  /// box alone was asked, and the sheet kept the place from the canvas there:
+  /// each stroke on it was seen in the app's frames (read, 2027-01-01).
+  bool _isUncut(Offset at) {
+    RenderObject inside = this;
+    for (var over = parent; over != null; over = over.parent) {
+      final cut = over.describeApproximatePaintClip(inside);
+      if (cut != null &&
+          !MatrixUtils.transformRect(
+            over.getTransformTo(null),
+            cut,
+          ).contains(at)) {
+        return false;
+      }
+      inside = over;
+    }
+    return true;
+  }
 
   /// The pen went to another picture ([_ThePensPlace]): this one's is seen in
   /// the app's frames again, and the place is that one's.
