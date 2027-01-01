@@ -11,7 +11,6 @@ import '../timeline/inbetween_mark_icon.dart';
 import '../timeline/layer_kind_icon.dart';
 import '../widgets/drawn_icons.dart';
 import '../widgets/flip_glyph.dart';
-import '../widgets/layered_glyph.dart';
 import 'editor_action_registry.dart';
 
 /// THE ICON EACH ACTION WEARS, by its id — ONE place: the action's own
@@ -57,10 +56,6 @@ final Map<String, Widget> _drawn = {
   EditorActionIds.editReplaceColour: const FillGlyphIcon(FillGlyph.withBar),
   EditorActionIds.editReplaceTargetColour: const FillGlyphIcon(
     FillGlyph.withBar,
-  ),
-  EditorActionIds.onionSkinToggle: const LayeredGlyph(DrawnIcons.onionSkin),
-  RailLegendActionIds.onionOnDisplayed: const LayeredGlyph(
-    DrawnIcons.onionSkin,
   ),
   EditorActionIds.selectionInvertInCanvas: const InvertGlyph(
     wall: Icons.crop_square,
@@ -125,6 +120,7 @@ final Map<String, IconData> _icons = {
   // 🗣️the-shortcut-window-shows-each-actions-icon-Q1 a (유저 2026-12-14):
   // 「둘 다 ✓」 — the rail wore ⏎ and the pill under a box ✓; both ✓.
   EditorActionIds.confirm: Icons.check,
+  EditorActionIds.onionSkinToggle: DrawnIcons.onionSkin,
   EditorActionIds.layerVisibilitySolo: _solo,
   // Shared edit (timeline_pill_buttons.dart).
   EditorActionIds.editCut: Icons.content_cut,
@@ -256,6 +252,7 @@ final Map<String, IconData> _icons = {
   RailLegendActionIds.matteClear: Icons.layers_clear_outlined,
   RailLegendActionIds.soloMatte: _solo,
   RailLegendActionIds.soloFx: _solo,
+  RailLegendActionIds.onionOnDisplayed: DrawnIcons.onionSkin,
   RailLegendActionIds.onionOpenPanel: Icons.open_in_new,
   RailLegendActionIds.eyeShowAll: Icons.visibility,
   RailLegendActionIds.eyeHideAll: Icons.visibility_off,
@@ -285,7 +282,11 @@ final Map<String, IconData> _icons = {
 /// panel's, its tab's ([EditorActionDefinition.icon]). Null where neither
 /// says one.
 Widget? editorActionFaceOf(EditorActionDefinition action) =>
-    editorActionGlyph(action.id) ?? action.icon;
+    editorActionGlyph(action.id) ??
+    switch (action.icon) {
+      final icon? => Icon(icon),
+      null => null,
+    };
 
 /// [action]'s face in the room of one at [size] — the room kept where it
 /// has none, so every name it stands before starts at one place (the app's

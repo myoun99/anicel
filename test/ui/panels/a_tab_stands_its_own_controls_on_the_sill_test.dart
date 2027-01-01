@@ -26,7 +26,7 @@ void main() {
                 EditorPanelTab(
                   id: id,
                   label: id,
-                  icon: const Icon(Icons.abc),
+                  icon: Icons.abc,
                   builder: (context) => const SizedBox(),
                   sill: (context) =>
                       SizedBox(key: ValueKey<String>('own-$id'), width: 40),
@@ -34,7 +34,7 @@ void main() {
               EditorPanelTab(
                 id: 'c',
                 label: 'c',
-                icon: const Icon(Icons.abc),
+                icon: Icons.abc,
                 builder: (context) => const SizedBox(),
               ),
             ],
@@ -108,7 +108,7 @@ void main() {
                     EditorPanelTab(
                       id: id,
                       label: id,
-                      icon: const Icon(Icons.abc),
+                      icon: Icons.abc,
                       builder: (context) => const SizedBox(),
                       sillGivesWay: true,
                       sill: (context) => Row(

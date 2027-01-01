@@ -389,7 +389,7 @@ void main() {
                     EditorPanelTab(
                       id: 'squeezed',
                       label: 'Squeezed',
-                      icon: const Icon(Icons.circle),
+                      icon: Icons.circle,
                       minContentWidth: 400,
                       minContentHeight: 250,
                       builder: (context) => const SizedBox.expand(key: content),

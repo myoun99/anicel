@@ -55,6 +55,48 @@ void main() {
     );
   });
 
+  test('an icon that is on is the one drawn so, and any other stays', () {
+    final names = File(iconNames).readAsStringSync();
+    for (final name in drawnWhileOn().keys) {
+      final camel = name.replaceAllMapped(
+        RegExp('_(.)'),
+        (letter) => letter[1]!.toUpperCase(),
+      );
+      expect(names, contains('    $camel: ${camel}On,'), reason: name);
+    }
+    expect(DrawnIcons.of(DrawnIcons.solo, on: true), DrawnIcons.soloOn);
+    expect(DrawnIcons.of(DrawnIcons.solo, on: false), DrawnIcons.solo);
+    expect(DrawnIcons.of(DrawnIcons.soloOn, on: true), DrawnIcons.soloOn);
+    expect(DrawnIcons.of(DrawnIcons.transform, on: true), DrawnIcons.transform);
+  });
+
+  test('a panel that is on is its frame filled, its picture taken out', () {
+    final off = iconsDrawn();
+    for (final MapEntry(key: name, value: on) in drawnWhileOn().entries) {
+      if (!name.startsWith('panel_')) {
+        continue;
+      }
+      final drawn = layersOf(off[name]!).single.shape;
+      // A point on the frame's line, and one of its empty corners inside.
+      expect(drawn.holds(12, 2), isTrue, reason: '⛔premise: $name');
+      expect(on.holds(4.4, 4.4), isTrue, reason: '$name is filled');
+      expect(drawn.holds(4.4, 4.4), isFalse, reason: '$name is not, off');
+      // Half of the twenty pictures' own ink at least is a hole.
+      var kept = 0;
+      var inked = 0;
+      for (var x = 4.5; x < 20; x += .5) {
+        for (var y = 4.5; y < 20; y += .5) {
+          if (drawn.holds(x, y)) {
+            inked += 1;
+            kept += on.holds(x, y) ? 1 : 0;
+          }
+        }
+      }
+      expect(inked, greaterThan(20), reason: '⛔premise: $name');
+      expect(kept, 0, reason: '$name: its picture is a hole');
+    }
+  });
+
   testWidgets('an icon stands in its square as its drawing does — each layer '
       'of it, and what is cut out of it', (tester) async {
     final font = File(iconFont).readAsBytesSync();
@@ -65,38 +107,45 @@ void main() {
     );
     const side = 96;
     final drawn = iconsDrawn();
-    for (final (name, icons) in [
-      ('solo', [DrawnIcons.solo]),
-      ('keep_colour', [DrawnIcons.keepColour]),
-      ('panel_tools', [DrawnIcons.panelTools]),
-      ('onion_skin', [for (final layer in DrawnIcons.onionSkin) layer.icon]),
+    final on = drawnWhileOn();
+    for (final (name, icon, shape) in [
+      for (final (name, icon) in [
+        ('solo', DrawnIcons.solo),
+        ('keep_colour', DrawnIcons.keepColour),
+        ('panel_tools', DrawnIcons.panelTools),
+        ('onion_skin', DrawnIcons.onionSkin),
+      ])
+        (name, icon, layersOf(drawn[name]!).single.shape),
+      ('solo, on', DrawnIcons.soloOn, on['solo']!),
+      ('onion_skin, on', DrawnIcons.onionSkinOn, on['onion_skin']!),
+      (
+        'panel_timesheet, on',
+        DrawnIcons.panelTimesheetOn,
+        on['panel_timesheet']!,
+      ),
     ]) {
-      final layers = layersOf(drawn[name]!);
-      expect(icons, hasLength(layers.length));
-      for (final (at, icon) in icons.indexed) {
-        final shown = await tester.runAsync(() => _inkOf(icon, side));
-        // The outlines filled, in the drawing's own square.
-        final path = ui.Path();
-        for (final line in layers[at].shape.outlines()) {
-          path.addPolygon([
-            for (final point in line) ui.Offset(point.x, point.y) * (side / 24),
-          ], true);
-        }
-        final wanted = await tester.runAsync(
-          () => _inkOn(
-            side,
-            (canvas) => canvas.drawPath(path, ui.Paint()..color = _black),
-          ),
-        );
-        var apart = 0;
-        var inked = 0;
-        for (var i = 0; i < wanted!.length; i += 1) {
-          apart += (wanted[i] - shown![i]).abs();
-          inked += wanted[i];
-        }
-        expect(inked, greaterThan(0), reason: '⛔premise: $name draws');
-        expect(apart / inked, lessThan(0.05), reason: '$name, layer $at');
+      final shown = await tester.runAsync(() => _inkOf(icon, side));
+      // The outlines filled, in the drawing's own square.
+      final path = ui.Path();
+      for (final line in shape.outlines()) {
+        path.addPolygon([
+          for (final point in line) ui.Offset(point.x, point.y) * (side / 24),
+        ], true);
       }
+      final wanted = await tester.runAsync(
+        () => _inkOn(
+          side,
+          (canvas) => canvas.drawPath(path, ui.Paint()..color = _black),
+        ),
+      );
+      var apart = 0;
+      var inked = 0;
+      for (var i = 0; i < wanted!.length; i += 1) {
+        apart += (wanted[i] - shown![i]).abs();
+        inked += wanted[i];
+      }
+      expect(inked, greaterThan(0), reason: '⛔premise: $name draws');
+      expect(apart / inked, lessThan(0.05), reason: name);
     }
   });
 }

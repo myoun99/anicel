@@ -162,7 +162,6 @@ import 'panels/workspace_panels_menu.dart';
 import 'widgets/app_scrollbar.dart';
 import 'widgets/drawn_icons.dart';
 import 'widgets/face_ink_well.dart';
-import 'widgets/layered_glyph.dart';
 import 'widgets/lifting_button.dart';
 import 'widgets/live_sheet.dart';
 import 'widgets/panel_flyout.dart' show PanelFlyoutChoices;
@@ -4241,7 +4240,7 @@ class _RailGroupButton extends StatelessWidget {
         ? face
         : LiftingButton<PanelsInHand>(
             data: carried,
-            chip: [for (final tab in tabs) (icon: tab.icon, label: tab.label)],
+            chip: [for (final tab in tabs) (icon: Icon(tab.icon), label: tab.label)],
             onLifted: onLifted,
             child: face,
           );
@@ -4252,7 +4251,7 @@ class _RailGroupButton extends StatelessWidget {
             tooltip: tooltip,
             icon: tabs.isEmpty
                 ? Icon(Icons.add, color: AppColors.addGlyph(enabled: true))
-                : tabs.first.icon,
+                : Icon(DrawnIcons.of(tabs.first.icon, on: open)),
             selected: open,
             onPressed: onPressed,
             lift: carried == null ? null : lifted,

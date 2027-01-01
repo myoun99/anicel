@@ -9,14 +9,14 @@ import '../brush/brush_bar.dart';
 typedef WorkspacePanelEntry = ({
   String tabId,
   String label,
-  Widget icon,
+  IconData icon,
   bool visible,
 });
 
 /// One choice of the top strip's FLOOR switch. Label and icon come from the
 /// panel's own tab definition rather than from a second set of strings, so
 /// the switch and the panel can never disagree about what a thing is called.
-typedef WorkspaceFloorTab = ({String tabId, String label, Widget icon});
+typedef WorkspaceFloorTab = ({String tabId, String label, IconData icon});
 
 /// Bridges the AppBar's Panels menu and the workspace: the workspace
 /// attaches its live panel catalog + a visibility toggler; the menu widget

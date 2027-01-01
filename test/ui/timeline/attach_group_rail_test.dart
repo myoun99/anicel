@@ -168,7 +168,7 @@ layers: layers,
     expect(arrow('up1').tooltip, AppText.strings.tlAttachSynced);
     expect(arrow('down1').tooltip, AppText.strings.tlAttachFree);
     expect(
-      [for (final id in ['up1', 'down1']) (arrow(id).glyph as RailIconGlyph)],
+      [for (final id in ['up1', 'down1']) arrow(id).glyph],
       [
         for (final flipped in [true, false])
           isA<RailIconGlyph>()

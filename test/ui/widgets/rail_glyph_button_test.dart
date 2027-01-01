@@ -8,8 +8,6 @@ import 'package:anicel/src/ui/input/control_press_claim.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
-import 'package:anicel/src/ui/widgets/drawn_icons.dart';
-import 'package:anicel/src/ui/widgets/layered_glyph.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
@@ -85,7 +83,7 @@ void main() {
     Future<void> pumpPair(
       WidgetTester tester, {
       required Widget icon,
-      required RailGlyph glyph,
+      required RailIconGlyph glyph,
       VoidCallback? onPressed,
       bool isSelected = false,
       bool danger = false,
@@ -217,73 +215,6 @@ void main() {
         onPressed: () {},
       );
       await expectTheSamePixels(tester);
-    });
-
-    group('one of layers, each in its share of the ink', () {
-      test('a share of the ink is its opacity, of a dim ink too', () {
-        const dim = Color.from(alpha: 0.6, red: 1, green: 0.5, blue: 0);
-        expect(inkOfLayer(dim, 1), dim);
-        expect(inkOfLayer(dim, 0.5), dim.withValues(alpha: 0.3));
-      });
-
-      // Every test glyph is the same square, so the faint one is told by a
-      // flat mark over it.
-      const layers = [
-        (icon: Icons.visibility, ink: 0.4),
-        (icon: Icons.volume_up, ink: 0.65),
-      ];
-      for (final (said, own, on) in [
-        ('at rest', false, false),
-        ('on', false, true),
-        ('in a colour of its own', true, false),
-      ]) {
-        testWidgets(said, (tester) async {
-          final color = own ? AppColors.accent.withValues(alpha: 0.5) : null;
-          // The key keeps the app's button from drawing it itself.
-          const drawn = LayeredGlyph(layers, key: ValueKey('drawn'));
-          await pumpPair(
-            tester,
-            icon: color == null
-                ? drawn
-                : IconTheme.merge(
-                    data: IconThemeData(color: color),
-                    child: drawn,
-                  ),
-            glyph: RailLayersGlyph(layers, color: color),
-            onPressed: () {},
-            isSelected: on,
-          );
-          await expectTheSamePixels(tester);
-        });
-      }
-
-      testWidgets('⛔CONTROL: the shares show', (tester) async {
-        await pumpPair(
-          tester,
-          icon: const Icon(Icons.volume_up),
-          glyph: const RailLayersGlyph(layers),
-          onPressed: () {},
-        );
-        expect(
-          await pixels(tester, 'rail'),
-          isNot(await pixels(tester, 'app')),
-        );
-      });
-    });
-
-    testWidgets('the app\'s button draws a layered glyph itself, as the rail '
-        'does', (tester) async {
-      await pump(
-        tester,
-        const AppIconButton(
-          keyValue: 'layered',
-          tooltip: 'Layered',
-          icon: LayeredGlyph(DrawnIcons.onionSkin),
-          onPressed: null,
-        ),
-      );
-      expect(find.byType(LayeredGlyph), findsNothing);
-      expect(find.byType(Icon), findsNothing);
     });
 
     testWidgets('a token\'s box, laid on the device grid', (tester) async {

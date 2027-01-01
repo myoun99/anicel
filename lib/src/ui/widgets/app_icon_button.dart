@@ -8,7 +8,6 @@ import '../theme/app_theme.dart';
 import 'press_face.dart';
 import 'icon_button_box.dart';
 import 'keyboard_press.dart';
-import 'layered_glyph.dart';
 import 'rail_glyph_button.dart';
 
 export 'icon_button_box.dart';
@@ -141,8 +140,9 @@ class AppIconButton extends StatelessWidget {
   final Widget icon;
   final VoidCallback? onPressed;
 
-  /// The ON state — accent ink only (UI-R21 #1: the M3 `isSelected`
-  /// default was invisible in this theme, so the accent is explicit).
+  /// The ON state — the accent (UI-R21 #1: the M3 `isSelected` default was
+  /// invisible in this theme, so the accent is explicit), and the icon as
+  /// it is drawn while on ([DrawnIcons.of]).
   final bool isSelected;
 
   /// The box: a named token, or an [AppIconButtonBox] the parent promised.
@@ -312,8 +312,8 @@ class _AppIconButtonFaceState extends State<AppIconButtonFace>
 
   /// [AppIconButton.icon] as a glyph the face draws itself — an [Icon] that
   /// says nothing but its glyph and its colour, as nearly every icon
-  /// button's does, or a [LayeredGlyph] — or null for anything else, which
-  /// stays a widget under [_faceAround].
+  /// button's does — or null for anything else, which stays a widget under
+  /// [_faceAround].
   ///
   /// 🪶WHY (card frame-panels-build-in-one-frame, 2026-10-25): an [Icon] is
   /// six elements, and the theme and text style it was set in two more
@@ -329,7 +329,7 @@ class _AppIconButtonFaceState extends State<AppIconButtonFace>
   /// or a label has no place on a painted glyph. Nor a glyph that turns for
   /// a right-to-left text, or a theme that scales icons with the text: the
   /// face draws neither.
-  RailGlyph? _glyphOf(BuildContext context) => switch (widget.icon) {
+  RailIconGlyph? _glyphOf(BuildContext context) => switch (widget.icon) {
     Icon(
       key: null,
       icon: final data?,
@@ -350,7 +350,6 @@ class _AppIconButtonFaceState extends State<AppIconButtonFace>
                 Directionality.of(context) == TextDirection.rtl) &&
             IconTheme.of(context).applyTextScaling != true =>
       RailIconGlyph(data, color: color),
-    LayeredGlyph(key: null, :final layers) => RailLayersGlyph(layers),
     _ => null,
   };
 

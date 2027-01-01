@@ -516,7 +516,7 @@ void main() {
         find.named('timeline-layer-fx-${layer.id}');
 
     RailIconGlyph worn(WidgetTester tester, Layer layer) =>
-        tester.widget<RailGlyphButton>(fxButton(layer)).glyph as RailIconGlyph;
+        tester.widget<RailGlyphButton>(fxButton(layer)).glyph;
 
     testWidgets('MIXED reads as neither on nor off — half accent plus a '
         'line under it the colour-blind eye can see', (tester) async {
@@ -526,7 +526,7 @@ void main() {
         _row(layer: layer, fxState: LayerFxState.on, onToggleLayerFx: (_) {}),
       );
       final on = worn(tester, layer);
-      expect(on.icon, DrawnIcons.effects);
+      expect(on.icon, DrawnIcons.effectsOn);
 
       await tester.pumpWidget(
         _row(layer: layer, fxState: LayerFxState.off, onToggleLayerFx: (_) {}),

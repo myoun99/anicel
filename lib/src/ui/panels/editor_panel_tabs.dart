@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../layout/device_grid.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dock_edge_splitter.dart' show DockSplitterEdges;
+import '../widgets/drawn_icons.dart';
 import '../widgets/lifting_button.dart';
 import '../widgets/kept_tail_row.dart';
 import '../widgets/live_sheet.dart';
@@ -45,11 +46,9 @@ class EditorPanelTab {
 
   final String label;
 
-  /// Its picture, in the size and the colour of where it is shown: here, on
-  /// its button and in its row of a menu. ⛔Not an `IconData`: two of the
-  /// panels' drawings take less than all of the ink in part
-  /// (`LayeredGlyph`).
-  final Widget icon;
+  /// Its picture: here, on its button and in its row of a menu, each as it
+  /// is drawn while the panel shows there, or does not ([DrawnIcons.of]).
+  final IconData icon;
 
   /// Builds the tab's content. Only the ACTIVE tab is built, and only while
   /// its region shows it — what must survive a switch lives above the tab
@@ -1000,7 +999,7 @@ class _PanelTabButton extends StatelessWidget {
   });
 
   final String label;
-  final Widget icon;
+  final IconData icon;
   final bool selected;
   final bool locked;
   final VoidCallback onPressed;
@@ -1038,9 +1037,10 @@ class _PanelTabButton extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconTheme.merge(
-            data: IconThemeData(size: 16, color: foreground),
-            child: icon,
+          Icon(
+            DrawnIcons.of(icon, on: selected),
+            size: 16,
+            color: foreground,
           ),
           if (locked) ...[
             const SizedBox(width: 3),
@@ -1083,7 +1083,7 @@ class _PanelTabButton extends StatelessWidget {
             : LiftingButton<PanelsInHand>(
                 data: carried,
                 // Every drag's chip, hung where every drag hangs it (I-39).
-                chip: [(icon: icon, label: label)],
+                chip: [(icon: Icon(icon), label: label)],
                 onLifted: onLifted,
                 child: face,
               ),
@@ -1138,7 +1138,7 @@ class _TabOverflowButton extends StatelessWidget {
           PanelFlyoutItem(
             keyValue: 'panel-tab-overflow-item-${tab.id}',
             label: tab.label,
-            glyph: tab.icon,
+            icon: tab.icon,
             // ⛔NOT a check. The open panel accents, exactly as the tinted
             // glyph here always did — 「어차피 선택하면 ui적으로 색 바뀌니까
             // 그거로 충분해」 (R11-①).
@@ -1166,9 +1166,10 @@ class _TabOverflowButton extends StatelessWidget {
                     color: colorScheme.onSurfaceVariant,
                   ),
                 )
-              : IconTheme.merge(
-                  data: IconThemeData(size: 16, color: colorScheme.primary),
-                  child: _activeHidden!.icon,
+              : Icon(
+                  DrawnIcons.of(_activeHidden!.icon, on: true),
+                  size: 16,
+                  color: colorScheme.primary,
                 ),
         ),
       ),

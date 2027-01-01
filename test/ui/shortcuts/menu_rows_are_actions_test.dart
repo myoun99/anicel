@@ -175,13 +175,13 @@ void main() {
       (
         tabId: 'timesheet',
         label: 'Timesheet',
-        icon: Icon(Icons.table_chart_outlined),
+        icon: Icons.table_chart_outlined,
         visible: true,
       ),
       (
         tabId: 'media',
         label: 'Media',
-        icon: Icon(Icons.library_music_outlined),
+        icon: Icons.library_music_outlined,
         visible: false,
       ),
     ];
@@ -193,7 +193,7 @@ void main() {
       // 🗣️the-shortcut-window-shows-each-actions-icon-Q2 a: each its tab's
       // icon, which the shortcut window shows with its name.
       expect(rows.map((row) => row.icon), [
-        for (final entry in entries) same(entry.icon),
+        for (final entry in entries) entry.icon,
       ]);
       for (final row in rows) {
         expect(row.menuRow, isTrue);
@@ -355,7 +355,7 @@ void main() {
             (
               tabId: 'timesheet',
               label: 'Timesheet',
-              icon: Icon(Icons.table_chart_outlined),
+              icon: Icons.table_chart_outlined,
               visible: true,
             ),
           ]),

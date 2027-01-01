@@ -104,7 +104,7 @@ class EditorActionDefinition {
   /// (🗣️the-shortcut-window-shows-each-actions-icon-Q2 a, 유저 2026-12-14
   /// 「탭 아이콘을 메뉴 줄과 단축키 창에」). Null for every other action —
   /// the table says theirs.
-  final Widget? icon;
+  final IconData? icon;
 
   /// Where its button stands — the shortcut window's heading for it, and
   /// every heading above that one ([ShortcutShelf.path]).

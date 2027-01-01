@@ -20,7 +20,7 @@ void main() {
   // `icon: Icon(⏎ Icons.add, color: …)` — Material's or the app's own
   // drawing.
   final spelled = RegExp(
-    r'(?:\b(?:icon|glyph): (?:const )?(?:Icon\(|LayeredGlyph\()?|^\s*)'
+    r'(?:\b(?:icon|glyph): (?:const )?(?:Icon\()?|^\s*)'
     r'((?:Drawn)?Icons\.\w+)',
   );
   final namesAnAction = RegExp(r'\bshortcuts: (?:const )?\[');
@@ -69,19 +69,14 @@ void main() {
         ),'''),
       ['Icons.delete_outline'],
     );
-    for (final (face, said) in [
-      ('Icon(DrawnIcons.solo)', 'DrawnIcons.solo'),
-      ('LayeredGlyph(DrawnIcons.onionSkin)', 'DrawnIcons.onionSkin'),
-    ]) {
-      expect(
-        spelledBesideAnAction('''
+    expect(
+      spelledBesideAnAction('''
         AppIconButton(
           shortcuts: const [EditorActionIds.visibilitySolo],
-          icon: const $face,
+          icon: const Icon(DrawnIcons.solo),
         ),'''),
-        [said],
-      );
-    }
+      ['DrawnIcons.solo'],
+    );
     expect(
       spelledBesideAnAction('''
         AppIconButton(

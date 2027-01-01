@@ -59,7 +59,7 @@ void main() {
                   EditorPanelTab(
                     id: 'a',
                     label: 'A',
-                    icon: const Icon(Icons.abc),
+                    icon: Icons.abc,
                     minContentHeight: minContentHeight,
                     collapsedExtent: tabCollapsedExtent,
                     staticRaster: false,
@@ -197,7 +197,7 @@ void main() {
                     EditorPanelTab(
                       id: 'a',
                       label: 'A',
-                      icon: const Icon(Icons.abc),
+                      icon: Icons.abc,
                       collapsedExtent: 36,
                       staticRaster: false,
                       builder: panel,

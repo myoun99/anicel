@@ -123,7 +123,7 @@ void main() {
     for (final (cell, icon) in [
       ('legend-sheet', DrawnIcons.timesheet),
       ('legend-fx', DrawnIcons.effects),
-      ('legend-onion', DrawnIcons.onionSkin.last.icon),
+      ('legend-onion', DrawnIcons.onionSkin),
     ]) {
       expect(
         find.descendant(of: _faceOf(cell), matching: find.byIcon(icon)),
