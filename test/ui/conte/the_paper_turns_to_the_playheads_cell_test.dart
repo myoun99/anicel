@@ -302,7 +302,8 @@ void main() {
       await play(tester);
       final window =
           tester.getSize(find.byType(SheetCanvasPanel)).height -
-          pillBandOf(tester);
+          pillBandOf(tester) -
+          bandCoverOf(tester);
       final before = view.value!;
       // The first cut whose cell is not whole in the window.
       final out = [
