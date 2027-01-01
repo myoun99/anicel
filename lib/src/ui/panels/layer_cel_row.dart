@@ -208,9 +208,8 @@ class LayerCelRow extends StatelessWidget {
         width: look.size.width,
         height: look.size.height,
         padding: const EdgeInsets.only(right: layerRailEndPadding),
-        decoration: look.chromeless
-            ? null
-            : layerRowPlate(colours, active: stand.stood),
+        decoration: layerRowPlate(colours, active: stand.stood),
+        chromeless: look.chromeless,
         label: layerRowSays(stood: stand.stood),
         child: look.twoLines
             ? LayerRowOnTwoLines(

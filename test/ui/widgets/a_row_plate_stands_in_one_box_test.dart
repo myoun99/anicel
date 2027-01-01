@@ -289,6 +289,40 @@ void main() {
     expect(grounded, bare);
   });
 
+  testWidgets('a plate over the artwork paints nothing, and its contents '
+      'stand where its borders put them', (tester) async {
+    Future<(Object, Rect)> drawn(
+      BoxDecoration? decoration, {
+      bool chromeless = false,
+    }) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        host(
+          (subject) => Center(child: subject),
+          RowPlate(
+            width: 160,
+            height: 24,
+            decoration: decoration,
+            chromeless: chromeless,
+            label: 'layer',
+            child: const SizedBox.expand(key: contentsKey),
+          ),
+        ),
+      );
+      return (await pixels(tester), tester.getRect(find.byKey(contentsKey)));
+    }
+
+    for (final ground in ['row', 'column']) {
+      final open = await drawn(decorations[ground]);
+      final folded = await drawn(decorations[ground], chromeless: true);
+      final bare = await drawn(null);
+      expect(folded.$2, open.$2, reason: ground);
+      expect(folded.$1, bare.$1, reason: ground);
+      expect(open.$1, isNot(bare.$1), reason: ground);
+      expect(open.$2, isNot(bare.$2), reason: ground);
+    }
+  });
+
   testWidgets('a plate that changes its ground, its room or its size stands '
       'as a new one would', (tester) async {
     Future<List<Object>> drawn(_Shape shape) async {

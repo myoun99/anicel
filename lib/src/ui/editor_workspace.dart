@@ -3797,7 +3797,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       top: frame.onTop ? frame.region.top + frame.bottomHeight : null,
       bottom: frame.onTop ? null : frame.bottomHeight,
       height: _collapsedRows.rowExtentOf(EditorWorkspace.bottomGroupId),
-      child: _collapsedRows.rowOf(EditorWorkspace.bottomGroupId),
+      child: _bottomDockSplitterEdges(
+        frame.onTop,
+        _collapsedRows.rowOf(EditorWorkspace.bottomGroupId),
+      ),
     );
   }
 

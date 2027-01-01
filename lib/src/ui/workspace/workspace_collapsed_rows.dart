@@ -83,20 +83,25 @@ class _WorkspaceCollapsedRows {
         listenable: _collapsedRowStructure,
         builder: (context, _) => switch (tabId) {
           EditorWorkspace.storyboardTabId => _collapsedTrackRow(),
-          EditorWorkspace.layersTabId => _foldedLayerPanel(),
+          EditorWorkspace.layersTabId => _foldedLayerPanel(context),
           _ => _collapsedLayerRow(),
         },
       ),
     );
   }
 
-  Widget _foldedLayerPanel() {
+  /// As far off its dock's splitters as the open panel stands.
+  Widget _foldedLayerPanel(BuildContext context) {
     final session = _state.widget.session;
-    return LayersFoldedLines(
-      session: session,
-      rail: TabRailWiring.of(session, pictures: _state._rowPictures),
-      view: _state._layersView.value,
-      innerPictures: _state._innerPicturesOf,
+    final edges = DockSplitterEdges.of(context);
+    return Padding(
+      padding: EdgeInsets.only(left: edges.left, right: edges.right),
+      child: LayersFoldedLines(
+        session: session,
+        rail: TabRailWiring.of(session, pictures: _state._rowPictures),
+        view: _state._layersView.value,
+        innerPictures: _state._innerPicturesOf,
+      ),
     );
   }
 

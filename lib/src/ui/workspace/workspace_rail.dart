@@ -870,7 +870,8 @@ class _WorkspaceRail {
   /// over the artwork and outside the group's clip, as the region's is — and
   /// in the column's room, so the next group stands under it.
   Widget _foldedRow(
-    String railId, {
+    String railId,
+    _RailRoom room, {
     required double top,
     required double height,
   }) => Positioned(
@@ -879,7 +880,15 @@ class _WorkspaceRail {
     right: 0,
     top: top,
     height: height,
-    child: _state._collapsedRows.rowOf(railId),
+    child: _besideItsGrips(room, _state._collapsedRows.rowOf(railId)),
+  );
+
+  /// [child] told the edges its group's grips lie on (F-452).
+  Widget _besideItsGrips(_RailRoom room, Widget child) => DockSplitterEdges(
+    left: room.right,
+    right: !room.right,
+    bottom: true,
+    child: child,
   );
 
   /// The rail's column for the height it was given: the open groups
@@ -930,12 +939,9 @@ class _WorkspaceRail {
                   color: colorScheme.surface,
                   shape: AppShapes.container(AppShapes.floatingPanelRadius),
                 ),
-                // The edges the two grips below lie on (F-452).
-                child: DockSplitterEdges(
-                  left: room.right,
-                  right: !room.right,
-                  bottom: true,
-                  child: ScrollWindowPart(
+                child: _besideItsGrips(
+                  room,
+                  ScrollWindowPart(
                     controller: controller,
                     top: top,
                     head: strip,
@@ -986,7 +992,9 @@ class _WorkspaceRail {
         height: height + row,
       );
       if (row > 0) {
-        children.add(_foldedRow(room.open[i], top: top + height, height: row));
+        children.add(
+          _foldedRow(room.open[i], room, top: top + height, height: row),
+        );
       }
       children.add(
         Positioned(

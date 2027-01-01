@@ -23,6 +23,7 @@ class RowPlate extends SingleChildRenderObjectWidget implements NamesItself {
     required this.height,
     this.padding = EdgeInsets.zero,
     this.decoration,
+    this.chromeless = false,
     required this.label,
     required super.child,
   });
@@ -39,6 +40,15 @@ class RowPlate extends SingleChildRenderObjectWidget implements NamesItself {
   /// The ground and its borders; null paints nothing.
   final BoxDecoration? decoration;
 
+  /// Whether the plate paints none of its [decoration] — the row over the
+  /// artwork its folded panel lays. What its borders take is taken all the
+  /// same: a button stands where it stood before the fold (F-771). ↩️A
+  /// folded row had no decoration, and stood a border's width off.
+  final bool chromeless;
+
+  /// What it paints of it.
+  BoxDecoration? get painted => chromeless ? null : decoration;
+
   /// What the row's node says.
   final String label;
 
@@ -53,7 +63,7 @@ class RowPlate extends SingleChildRenderObjectWidget implements NamesItself {
     return RenderRowPlate(
       extent: Size(width, height),
       insets: _insets(textDirection),
-      decoration: decoration,
+      decoration: painted,
       configuration: createLocalImageConfiguration(context),
       label: label,
       textDirection: textDirection,
@@ -66,7 +76,7 @@ class RowPlate extends SingleChildRenderObjectWidget implements NamesItself {
     renderObject
       ..extent = Size(width, height)
       ..insets = _insets(textDirection)
-      ..decoration = decoration
+      ..decoration = painted
       ..configuration = createLocalImageConfiguration(context)
       ..label = label
       ..textDirection = textDirection;

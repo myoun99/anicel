@@ -86,10 +86,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// What each line is of: the place in the cel, and the name.
+  /// What each line is of: the cel — two with no name of their own are
+  /// written alike —, the place in it, and the name.
   List<String> said(WidgetTester tester) => [
-    for (final line in tester.widgetList<LayerCelRow>(lines))
-      '${line.face.at} ${line.face.nameOf()}',
+    for (final LayerCelRow(:face) in tester.widgetList<LayerCelRow>(lines))
+      '${face.cel?.cel.value} ${face.at} ${face.nameOf()}',
   ];
 
   for (final dock in [rail, region]) {
@@ -146,10 +147,10 @@ void main() {
             .widgetList<RowPlate>(
               find.descendant(of: folded, matching: find.byType(RowPlate)),
             )
-            .map((plate) => (ground: plate.decoration, says: plate.label)),
+            .map((plate) => (chromeless: plate.chromeless, says: plate.label)),
         [
           for (final stood in [false, true])
-            (ground: null, says: layerRowSays(stood: stood)),
+            (chromeless: true, says: layerRowSays(stood: stood)),
         ],
         reason: 'over the artwork, no row has a ground',
       );
@@ -220,7 +221,7 @@ void main() {
     );
     expect(tester.getSize(folded).height, height);
     expect(glass, findsOneWidget);
-    expect(said(tester), ['[] ']);
+    expect(said(tester), ['null [] ']);
 
     session.selectFrameIndex(0);
     await tester.pumpAndSettle();

@@ -356,6 +356,7 @@ import 'timeline/timeline_layer_controls_row.dart'
         GroupFoldFace,
         TimelineGroupFold,
         TimelineLayerControlsRow,
+        layerRowPlate,
         noGroupFold,
         timelineGroupFoldFor;
 import 'timeline/timeline_vertical_scrollbar_rail.dart';
@@ -3749,18 +3750,8 @@ class _StoodLabelPlate extends StatelessWidget {
       width: StoryboardPanel.railWidthIn(context),
       height: shell.height,
       padding: const EdgeInsets.only(right: layerRailEndPadding),
-      decoration: shell.chromeless
-          ? null
-          : BoxDecoration(
-              color: stood
-                  ? railSelectedRowColor(colorScheme)
-                  : colorScheme.surface,
-              border: Border(
-                left: BorderSide(color: colorScheme.outlineVariant),
-                right: BorderSide(color: colorScheme.outlineVariant),
-                bottom: BorderSide(color: colorScheme.outlineVariant),
-              ),
-            ),
+      decoration: layerRowPlate(colorScheme, active: stood),
+      chromeless: shell.chromeless,
       label: shell.semanticsLabel(stood: stood),
       child: shell.child,
     );

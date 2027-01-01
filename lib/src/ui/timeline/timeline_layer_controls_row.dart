@@ -67,8 +67,8 @@ import 'property_lane_model.dart' show TimelineDisplayRow;
 /// skeleton alone says, which is a whole pixel of drift for anything that
 /// LOCATES a column by measuring from the row's edge (I-1's swipe bands).
 /// Named rather than left as `BorderSide`'s default so the two readings come
-/// from one number. The chromeless row draws no border and no swipe reaches
-/// it — the collapsed overlay is a different surface.
+/// from one number. The chromeless row draws no border and keeps its place
+/// ([RowPlate.chromeless]).
 const double timelineLayerRowLeadingBorder = 1;
 
 /// What the controls row SHOWS of a [Layer] — the rail row memo's token
@@ -748,17 +748,10 @@ class TimelineLayerControlsRow extends StatefulWidget {
   CrossAxisAlignment get _crossAxisAlignment =>
       _horizontal ? CrossAxisAlignment.center : CrossAxisAlignment.stretch;
 
-  /// CHROMELESS drops the ground and keeps the contents — the row over
-  /// the artwork when the panel is folded (유저 확정: 바탕 없이 내용만).
-  /// A flag on the real row rather than a second row that lists the
-  /// same slots: the collapsed overlay then follows this widget by
-  /// construction, including whatever column it grows next.
-  BoxDecoration? _plate(ColorScheme colorScheme, {required bool active}) {
-    if (chromeless) return null;
-    return _horizontal
-        ? _rowPlate(colorScheme, active: active)
-        : _columnPlate(colorScheme, active: active);
-  }
+  BoxDecoration _plate(ColorScheme colorScheme, {required bool active}) =>
+      _horizontal
+      ? _rowPlate(colorScheme, active: active)
+      : _columnPlate(colorScheme, active: active);
 
   /// CONSTANT 1px side/bottom borders (UI-R10 #20). Selection speaks
   /// through the BACKGROUND alone now (UI-R18 #5) — the accent border
@@ -1945,6 +1938,12 @@ class _StoodPlate extends StatelessWidget {
         height: row._size.height,
         padding: row._padding,
         decoration: plate,
+        // CHROMELESS drops the ground and keeps the contents — the row over
+        // the artwork when the panel is folded (유저 확정: 바탕 없이 내용만).
+        // A flag on the real row rather than a second row that lists the
+        // same slots: the collapsed overlay then follows this widget by
+        // construction, including whatever column it grows next.
+        chromeless: row.chromeless,
         label: layerRowSays(stood: active),
         child: child,
       ),
@@ -1968,7 +1967,7 @@ class _StoodPlate extends StatelessWidget {
 Widget chipsStandOn(BuildContext context, RowPlate plate) => FaceGround(
   // The plate over the panel — and, chromeless over the artwork, no one
   // colour (Q12, [FaceGround]).
-  ground: switch (plate.decoration?.color) {
+  ground: switch (plate.painted?.color) {
     final wash? => FaceGround.washedIn(context, wash),
     null => null,
   },
