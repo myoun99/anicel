@@ -14,6 +14,7 @@ import '../../helpers/rail_group_button.dart';
 import '../../helpers/settings_flyout.dart' show tapPanelsDrawerRow;
 import '../../helpers/settle_async.dart';
 import '../../helpers/test_window.dart';
+import '../../helpers/the_tree_goes_first.dart';
 
 /// 🗣️F-772 (유저 2027-01-01): 「패널 버튼 자체를 드래그할때 아래 도킹패널로
 /// 도킹안되는데, 그냥 여러개 한번에 도킹시켜버리면 문제없으니까 가능하도록.」
@@ -39,6 +40,7 @@ void main() {
 
   Future<void> pump(WidgetTester tester, {WorkspaceLayoutStore? store}) async {
     openTestWindow(tester, const Size(1600, 1100));
+    theTreesScreensGo(tester);
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: HomePage(layoutStore: store)),
     );
