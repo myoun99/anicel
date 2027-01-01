@@ -41,6 +41,7 @@ import '../../helpers/a_session_of_painted_rows.dart'
     show drawingRow, mirrorsOn;
 import '../../helpers/named_finders.dart';
 import '../../helpers/number_pad_keyboard.dart';
+import '../../helpers/pill_row_clipboard.dart' show linkDuplicateActiveRow;
 import '../../helpers/text_finders.dart';
 import '../../helpers/two_linked_cuts.dart';
 
@@ -992,6 +993,31 @@ void main() {
     await pickTheTop();
     await press(tester, 'layers-cel-twirl-$row-${cels[0]}');
     expect(selected(tester), [celName(0)]);
+  });
+
+  // A row whose link was cut keeps the ids its cels had (F-759, 검증
+  // 2027-01-01).
+  testWidgets('a cel folded folds none of another row whose link was cut, and '
+      'takes nothing selected there', (tester) async {
+    session.selectLayer(row);
+    final before = {for (final it in session.requireActiveCut.layers) it.id};
+    linkDuplicateActiveRow(session);
+    final parted = session.requireActiveCut.layers
+        .singleWhere((it) => !before.contains(it.id))
+        .id;
+    session.layerVerbs.unlinkLayers([parted]);
+    await pump(tester, now);
+    final there = (row: parted, cel: cels[0], at: const [0]);
+    final line = find.named('layers-cel-row-$parted-${cels[0]}-0');
+    expect(line, findsOneWidget, reason: '⛔premise: one id, two rows');
+    session.rowSelection.value = [CelNodeRowAddress(there)];
+    await tester.pumpAndSettle();
+
+    await press(tester, 'layers-cel-twirl-$row-${cels[0]}');
+
+    expect(lineAt(0, [0]), findsNothing, reason: '⛔premise: folded');
+    expect(line, findsOneWidget);
+    expect(session.rowSelection.value, [CelNodeRowAddress(there)]);
   });
 
   testWidgets('held, it opens a menu of its own: into a folder, out of it, '

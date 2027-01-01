@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/telling.dart';
 import '../../models/cut_id.dart';
-import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_id.dart';
+import '../../services/project_lookup.dart' show CelOnRow;
 import '../timeline/frame_ruler_view.dart';
 import '../timeline/layer_rail_window.dart' show LayerRailId;
 import '../timeline/timeline_zoom_limits.dart' show TimelineZoomLimits;
@@ -90,7 +90,7 @@ class PanelViewMemory {
   final ValueNotifier<Set<LayerId>> shutCels = ValueNotifier(const {});
 
   /// The cels whose inner layers it holds shut under them.
-  final ValueNotifier<Set<FrameId>> shutInnerLayers = ValueNotifier(const {});
+  final ValueNotifier<Set<CelOnRow>> shutInnerLayers = ValueNotifier(const {});
 
   /// Where each frame grid's FRAME axis is scrolled to, in pixels at that
   /// grid's own zoom, by rail ([LayerRailId]) — the open cut's or the open

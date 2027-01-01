@@ -186,23 +186,26 @@ final class LaneRowAddress extends TimelineRowAddress {
 
 /// A cel's node a hand is on: its row, the cel, and where in the cel it
 /// stands — the cel itself, at no place in it ([CelNodeRowAddress]).
+///
+/// ⛔Two are of one cel by their rows as well as the id: `celOnRow`.
 typedef CelNodeHeld = ({LayerId row, FrameId cel, CelNodePlace at});
 
 /// [held] by what a delete takes of each: a cel itself where the cel is held,
-/// and what is held inside one that stays.
+/// and what is held inside one that stays. [celOf] tells their cels apart.
 ({List<CelNodeHeld> cels, List<CelNodeHeld> inside}) celNodesByKind(
-  Iterable<CelNodeHeld> held,
-) {
+  Iterable<CelNodeHeld> held, {
+  required Object Function(CelNodeHeld held) celOf,
+}) {
   final cels = [
     for (final it in held)
       if (it.at.isEmpty) it,
   ];
-  final going = {for (final it in cels) it.cel};
+  final going = {for (final it in cels) celOf(it)};
   return (
     cels: cels,
     inside: [
       for (final it in held)
-        if (!going.contains(it.cel)) it,
+        if (!going.contains(celOf(it))) it,
     ],
   );
 }

@@ -8,6 +8,7 @@ import '../../models/layer_id.dart';
 import '../../services/cut_frame_composite_plan.dart'
     show celPassesAt, exposedCelIdAt;
 import '../editor_session_manager.dart';
+import '../session/session_roles.dart' show CelPictureKeys;
 import '../timeline/property_lane_model.dart' show TimelineDisplayRow;
 import '../timeline/timeline_cell_exposure_state.dart' show timelineOwnCelAt;
 import '../timeline/timeline_row_edges.dart';
@@ -189,7 +190,9 @@ final class LayerPanelList {
       for (final cel in view.topDown ? cels : cels.reversed) ...[
         (row: row, cel: cel, at: const []),
         if (layer.frameById(cel.cel)?.layers case final layers?
-            when !shut.contains(cel.cel))
+            when !shut.contains(
+              session.celOf((row: layer.id, cel: cel.cel, at: const [])),
+            ))
           for (final at in celPlacesListed(layers))
             (row: row, cel: cel, at: at),
       ],

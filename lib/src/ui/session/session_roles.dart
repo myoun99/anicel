@@ -28,6 +28,7 @@ import '../../models/track_id.dart';
 import '../../models/track_frame_axis.dart';
 import '../../services/commands/cut_command_coordinator.dart';
 import '../../services/history_manager.dart';
+import '../../services/project_lookup.dart' show CelOnRow, celOnRow;
 import '../../services/project_repository.dart';
 import '../timeline/timeline_cell_exposure_state.dart';
 import 'standing_cel_layers.dart';
@@ -83,6 +84,14 @@ extension CelPictureKeys on ProjectAccess {
         cut.layers.byId(row),
         cel,
       ).map((of) => brushFrameKeyForCut(cut, row, of));
+
+  /// The cel [held] is, or is in, to be told from others ([celOnRow]).
+  CelOnRow celOf(CelNodeHeld held) => celOnRow(
+    repository.requireProject(),
+    held.row,
+    held.cel,
+    standing: activeCutId,
+  );
 }
 
 abstract interface class SelectionAccess {

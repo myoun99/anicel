@@ -21,6 +21,7 @@ import '../../services/cel_layers_laid.dart' show celEyeShutOver;
 import '../brush/transform_tool_options.dart';
 import '../editor_session_manager.dart';
 import '../media/media_pool_chooser.dart' show MediaFileChooser;
+import '../session/session_roles.dart' show CelPictureKeys;
 import '../session/tab_rail_wiring.dart';
 import '../text/app_strings.dart' show AppText;
 import '../text/model_vocabulary.dart' show CelLayerNodeWords;
@@ -596,12 +597,13 @@ class _LayersPanelState extends State<LayersPanel> {
         },
       ),
       null => (
-        open: !shut.value.contains(held.cel),
+        open: !shut.value.contains(_session.celOf(held)),
         turn: () {
-          setState(() => shut.value = toggledSet(shut.value, held.cel));
+          final cel = _session.celOf(held);
+          setState(() => shut.value = toggledSet(shut.value, cel));
           _foldInto(
             CelNodeRowAddress(held),
-            (it) => it.cel == held.cel && it.at.isNotEmpty,
+            (it) => it.at.isNotEmpty && _session.celOf(it) == cel,
           );
         },
       ),

@@ -13,7 +13,8 @@ import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart'
     show CelNodeHeld, CelNodeRowAddress;
 import '../../services/import/raster_cel_import.dart' show bakeCelSurface;
-import '../../services/project_lookup.dart' show requireLayerAnywhere;
+import '../../services/project_lookup.dart'
+    show CelOnRow, requireLayerAnywhere;
 import '../timeline/timeline_cell_exposure_state.dart' show timelineOwnCelAt;
 import '../timeline/timeline_drag_preview.dart';
 import 'render_caches.dart';
@@ -285,12 +286,16 @@ class CelLayerVerbs {
   /// [helds] named [name], by their numbers where that is empty.
   void rename(Iterable<CelNodeHeld> helds, String name) {
     final trimmed = name.trim();
+    final each = _eachOnce(helds);
     _editEach(
       helds,
       'Rename inner layer',
-      (_, cel, _) => (
-        layers: helds
-            .where((held) => held.cel == cel.id && held.at.isNotEmpty)
+      (row, cel, _) => (
+        layers: each
+            .where(
+              (held) =>
+                  held.row == row && held.cel == cel.id && held.at.isNotEmpty,
+            )
             .fold(
               cel.layers,
               (layers, held) =>
@@ -334,14 +339,19 @@ class CelLayerVerbs {
     }
   }
 
-  /// [helds], each once: what two rows of the cut show of a cel they share is
-  /// one thing, and a second hand on it is on what the first made of it —
-  /// another layer, where one was taken out (F-759, 상담 2027-01-01).
+  /// [helds], each once: what two rows of the cut show of a cel they share
+  /// ([CelPictureKeys.celOf]) is one thing, and a second hand on it is on what
+  /// the first made of it — another layer, where one was taken out (F-759,
+  /// 상담 2027-01-01).
   List<CelNodeHeld> _eachOnce(Iterable<CelNodeHeld> helds) {
-    final rowOf = <FrameId, LayerId>{};
+    final rowOf = <CelOnRow, LayerId>{};
     return {
-      for (final (:row, :cel, :at) in helds)
-        CelNodeRowAddress((row: rowOf[cel] ??= row, cel: cel, at: at)),
+      for (final held in helds)
+        CelNodeRowAddress((
+          row: rowOf[_project.celOf(held)] ??= held.row,
+          cel: held.cel,
+          at: held.at,
+        )),
     }.map((it) => it.held).toList();
   }
 

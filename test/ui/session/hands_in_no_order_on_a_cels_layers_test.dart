@@ -63,16 +63,20 @@ class _Thing {
 }
 
 typedef _Cel = List<_Thing>;
+
+/// Whose a cel is: its id, and the row its pictures are kept under.
+typedef _Id = ({LayerId home, FrameId cel});
 /// What each cel holds, and the rows it is on: two linked with each other
-/// share a cel, and each shows it on blocks of its own.
+/// share a cel, and each shows it on blocks of its own. One whose link was
+/// cut has cels of the same ids, and they are others.
 class _Film {
   _Film(this.cels, this.rowsOf);
 
-  final Map<FrameId, _Cel> cels;
-  final Map<FrameId, Set<LayerId>> rowsOf;
+  final Map<_Id, _Cel> cels;
+  final Map<_Id, Set<LayerId>> rowsOf;
 
-  _Cel operator [](FrameId cel) => cels[cel]!;
-  void operator []=(FrameId cel, _Cel holds) => cels[cel] = holds;
+  _Cel operator [](_Id cel) => cels[cel]!;
+  void operator []=(_Id cel, _Cel holds) => cels[cel] = holds;
 
   _Film copy() => _Film(
     {
@@ -83,7 +87,7 @@ class _Film {
   );
 
   /// A cel goes from every row it is on.
-  void take(FrameId cel) {
+  void take(_Id cel) {
     rowsOf.remove(cel);
     cels.remove(cel);
   }
@@ -98,19 +102,36 @@ class _Hand {
     final b = drawingRow(session, const [3]);
     session.selectLayer(a);
     final known = {for (final it in session.requireActiveCut.layers) it.id};
-    linkDuplicateActiveRow(session);
-    final twin = session.requireActiveCut.layers
-        .singleWhere((it) => !known.contains(it.id))
-        .id;
-    rows = [a, twin, b];
+    LayerId linked() {
+      session.selectLayer(a);
+      linkDuplicateActiveRow(session);
+      final made = session.requireActiveCut.layers
+          .singleWhere((it) => !known.contains(it.id))
+          .id;
+      known.add(made);
+      return made;
+    }
+
+    final parted = linked();
+    session.layerVerbs.unlinkLayers([parted]);
+    final twin = linked();
+    rows = [a, twin, b, parted];
+    _homes = {a: a, twin: a, b: b, parted: parted};
     for (final row in rows) {
       for (final frame in session.layerById(row)!.frames) {
-        film[frame.id] = [_Thing.layer()];
-        (film.rowsOf[frame.id] ??= {}).add(row);
-        _numbers[film[frame.id].single.id] = 1;
+        final id = (home: _homes[row]!, cel: frame.id);
+        film[id] = [_Thing.layer()];
+        (film.rowsOf[id] ??= {}).add(row);
+        _numbers[film[id].single.id] = 1;
       }
     }
-    expect(film.cels, hasLength(5), reason: 'premise: the twin shares its cels');
+    final own = session.layerById(a)!.frames.length;
+    expect(
+      (film.cels.length, {for (final id in film.cels.keys) id.cel}.length),
+      (own * 2 + session.layerById(b)!.frames.length, film.cels.length - own),
+      reason: 'premise: the twin shares its cels, and the one whose link was '
+          'cut has others of the same ids',
+    );
   }
 
   final int seed;
@@ -119,6 +140,7 @@ class _Hand {
     initialProject: createDefaultProject(),
   );
   late final List<LayerId> rows;
+  late final Map<LayerId, LayerId> _homes;
 
   _Film film = _Film({}, {});
   final _past = <_Film>[];
@@ -130,9 +152,14 @@ class _Hand {
   /// What is selected: a cel, or a thing in one, on a row.
   Set<({LayerId row, FrameId cel, int? thing})> selected = {};
   final said = <String>[];
-  late final List<FrameId> _cels = film.cels.keys.toList();
+  late final List<_Id> _cels = film.cels.keys.toList();
 
-  Iterable<_Line> _linesIn(LayerId row, FrameId cel) sync* {
+  _Id _celOf(({LayerId row, FrameId cel}) of) =>
+      (home: _homes[of.row]!, cel: of.cel);
+  _Id _idOf(_Line line) => _celOf((row: line.row, cel: line.cel));
+
+  Iterable<_Line> _linesIn(LayerId row, _Id id) sync* {
+    final cel = id.cel;
     yield (row: row, cel: cel, thing: null, at: const []);
     Iterable<_Line> under(_Cel of, List<int> at) sync* {
       for (final (index, thing) in of.indexed) {
@@ -141,7 +168,7 @@ class _Hand {
       }
     }
 
-    yield* under(film[cel], const []);
+    yield* under(film[id], const []);
   }
 
   List<_Line> get _lines => [
@@ -242,7 +269,7 @@ class _Hand {
   }
 
   String _name(_Line line) =>
-      '${rows.indexOf(line.row)}/${_cels.indexOf(line.cel)}'
+      '${rows.indexOf(line.row)}/${_cels.indexOf(_idOf(line))}'
       '${line.at}';
 
   bool _isSelected(_Line line) =>
@@ -267,12 +294,12 @@ class _Hand {
     _step(() => session.deleteCelNodes(held), (film) {
       final going = {
         for (final it in reached)
-          if (it.thing == null) it.cel,
+          if (it.thing == null) _idOf(it),
       };
       for (final cel in film.cels.keys) {
         final taken = [
           for (final it in reached)
-            if (it.cel == cel && it.thing != null && !going.contains(cel))
+            if (_idOf(it) == cel && it.thing != null && !going.contains(cel))
               it.thing!.id,
         ];
         final left = _copy(film[cel]);
@@ -305,7 +332,7 @@ class _Hand {
           .number;
       _numbers[made.id] = number;
       final at = layers.placeOf(number)!;
-      _listOf(film[line.cel], at).insert(at.last, made);
+      _listOf(film[_idOf(line)], at).insert(at.last, made);
     });
   }
 
@@ -321,7 +348,7 @@ class _Hand {
     _step(
       () => session.celLayers.duplicate([_heldOf(line)], nameOf: (_) => null),
       (film) {
-        final list = _listOf(film[line.cel], line.at);
+        final list = _listOf(film[_idOf(line)], line.at);
         final copy = list[line.at.last].twice();
         list.insert(line.at.last + 1, copy);
         _numberFrom(line.row, line.cel, film, known);
@@ -353,7 +380,7 @@ class _Hand {
     }
 
     number(
-      film[cel],
+      film[_celOf((row: row, cel: cel))],
       session.layerById(row)!.frameById(cel)!.layers.nodes,
     );
   }
@@ -363,7 +390,7 @@ class _Hand {
     _step(
       () => session.celLayers.folder([_heldOf(line)], laying: laidPlain),
       (film) {
-        final list = _listOf(film[line.cel], line.at);
+        final list = _listOf(film[_idOf(line)], line.at);
         list[line.at.last] = _Thing.folder([list[line.at.last]]);
       },
     );
@@ -372,7 +399,7 @@ class _Hand {
   void _dissolves(_Line line) {
     _pressed(line);
     _step(() => session.celLayers.unfolder(_heldOf(line)), (film) {
-      final list = _listOf(film[line.cel], line.at);
+      final list = _listOf(film[_idOf(line)], line.at);
       final folder = list.removeAt(line.at.last);
       list.insertAll(line.at.last, folder.held!);
     });
@@ -383,7 +410,7 @@ class _Hand {
     final shut = !line.thing!.shut;
     _step(
       () => session.celLayers.turn(_heldOf(line), collapsed: shut),
-      (film) => _listOf(film[line.cel], line.at)[line.at.last].shut = shut,
+      (film) => _listOf(film[_idOf(line)], line.at)[line.at.last].shut = shut,
     );
   }
 
@@ -404,7 +431,7 @@ class _Hand {
       ),
       (film) {
         for (final it in reached) {
-          _listOf(film[it.cel], it.at)[it.at.last].eye = open;
+          _listOf(film[_idOf(it)], it.at)[it.at.last].eye = open;
         }
       },
     );
@@ -452,12 +479,12 @@ class _Hand {
     }
     final next = film.copy();
     final things = [
-      for (final it in here) _listOf(next[line.cel], it.at)[it.at.last],
+      for (final it in here) _listOf(next[_idOf(line)], it.at)[it.at.last],
     ];
     for (final it in here.reversed) {
-      _listOf(next[line.cel], it.at).removeAt(it.at.last);
+      _listOf(next[_idOf(line)], it.at).removeAt(it.at.last);
     }
-    final (gap, put) = _gapIn(next[line.cel]);
+    final (gap, put) = _gapIn(next[_idOf(line)]);
     put(things);
     said.last += ' -> $gap';
     _step(
@@ -465,7 +492,7 @@ class _Hand {
         for (final it in held)
           if (it.cel == line.cel && it.row == line.row) it,
       ], gap),
-      (film) => film[line.cel] = next[line.cel],
+      (film) => film[_idOf(line)] = next[_idOf(line)],
     );
   }
 
@@ -493,7 +520,7 @@ class _Hand {
   }
 
   /// The film as the app's own words for it.
-  Map<FrameId, String> _said(_Film film) => {
+  Map<_Id, String> _said(_Film film) => {
     for (final MapEntry(:key, :value) in film.cels.entries)
       key: _saidOf(value),
   };
@@ -525,7 +552,7 @@ class _Hand {
       };
       expect(shown, {
         for (final MapEntry(:key, :value) in told.entries)
-          if (film.rowsOf[key]!.contains(row)) key: value,
+          if (film.rowsOf[key]!.contains(row)) key.cel: value,
       }, reason: _story);
     }
 

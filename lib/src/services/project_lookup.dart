@@ -486,6 +486,37 @@ CelBankLanes celBankLanesOfRow(
   null => CelBankLanes.unshared,
 };
 
+/// Which cel the row [layerId] has under the id [cel], to be told from
+/// others: the same one where the id is and the rows keep their pictures at
+/// one home ([LayerLinkRegistry.canonicalOf]) — [standing] as [cutIdOfLayer]
+/// takes it.
+///
+/// ⛔Never by the id alone. Rows that were linked keep the ids they had once
+/// the link is cut (`UnlinkLayerCommand`), each of a cel of its own from
+/// then on. ↩️What a hand held on the second of two such rows was taken as
+/// held on the first, by the id they share, and a Delete took layers of it
+/// nobody had selected (F-759, 검증 2027-01-01).
+CelOnRow celOnRow(
+  Project project,
+  LayerId layerId,
+  FrameId cel, {
+  required CutId? standing,
+}) => (
+  home: switch (cutIdOfLayer(project, layerId, standing: standing)) {
+    final cutId? =>
+      project.linkRegistry
+              .groupOf(cutId: cutId, layerId: layerId)
+              ?.canonical
+              .layerId ??
+          layerId,
+    null => layerId,
+  },
+  cel: cel,
+);
+
+/// A cel by the row its pictures are kept under and its id ([celOnRow]).
+typedef CelOnRow = ({LayerId home, FrameId cel});
+
 /// The rows one step lays, each less the cels the step orphaned
 /// ([layerLeavingWhatItOrphaned]) — asked of its bank as the whole step
 /// leaves it: a cel one of two linked rows lets go of is the other's where

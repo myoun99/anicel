@@ -1,6 +1,7 @@
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/cel_layers.dart';
 import 'package:anicel/src/models/cel_layers_edited.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -357,6 +358,83 @@ void main() {
       expect(held2(of, cel), was.sublist(1));
       expect(held2(of, other), others.sublist(1));
     }
+  });
+
+  // 🚨A ROW WHOSE LINK WAS CUT KEEPS THE IDS ITS CELS HAD, and its cels are
+  // others: nothing done to what is held on one of the two rows is done to
+  // the other (F-759, 검증 2027-01-01).
+  group('of two rows whose link was cut', () {
+    late LayerId parted;
+
+    List<String> saidOn(LayerId of) => [
+      for (final layer in session.layerById(of)!.frameById(cel)!.layers.layers)
+        '${layer.number}${layer.name ?? ''}'
+            '${layer.laying.isVisible ? '' : '-'}',
+    ];
+
+    setUp(() {
+      session.celLayers
+        ..add(row, cel)
+        ..add(row, cel);
+      session.selectLayer(row);
+      final before = {for (final it in session.requireActiveCut.layers) it.id};
+      linkDuplicateActiveRow(session);
+      parted = session.requireActiveCut.layers
+          .singleWhere((it) => !before.contains(it.id))
+          .id;
+      session.layerVerbs.unlinkLayers([parted]);
+      for (final of in [row, parted]) {
+        expect(saidOn(of), ['1', '2', '3'], reason: '⛔premise: one id');
+      }
+    });
+
+    /// The second layer on the one row and the lowest on the other.
+    List<CelNodeHeld> onBoth() => [
+      (row: row, cel: cel, at: const [1]),
+      (row: parted, cel: cel, at: const [0]),
+    ];
+
+    test('each loses what was held on it, and nothing else', () {
+      session.celLayers.delete(onBoth());
+      expect((saidOn(row), saidOn(parted)), (['1', '3'], ['2', '3']));
+      session.undo();
+      expect((saidOn(row), saidOn(parted)), (['1', '2', '3'], ['1', '2', '3']));
+    });
+
+    test('each is laid, named, copied and put in a folder of its own', () {
+      session.celLayers
+        ..lay(onBoth(), (now) => now.withEye(isVisible: false))
+        ..rename(onBoth(), 'x');
+      expect(
+        (saidOn(row), saidOn(parted)),
+        (['1', '2x-', '3'], ['1x-', '2', '3']),
+      );
+      session.celLayers.duplicate(onBoth(), nameOf: (_) => 'y');
+      expect(
+        (saidOn(row), saidOn(parted)),
+        (['1', '2x-', '4y-', '3'], ['1x-', '4y-', '2', '3']),
+      );
+      session.celLayers.folder(onBoth(), laying: laidPlain);
+      List<bool> folders(LayerId of) => [
+        for (final node
+            in session.layerById(of)!.frameById(cel)!.layers.nodes)
+          node is CelFolder,
+      ];
+      expect(
+        (folders(row), folders(parted)),
+        ([false, true, false, false], [true, false, false, false]),
+      );
+    });
+
+    test('a cel held whole on the one takes none of what is held in the '
+        "other's", () {
+      session.deleteCelNodes([
+        (row: parted, cel: cel, at: const []),
+        (row: row, cel: cel, at: const [1]),
+      ]);
+      expect(saidOn(row), ['1', '3']);
+      expect(session.layerById(parted)!.frameById(cel), isNull);
+    });
   });
 
   for (final onTheLinked in [false, true]) {

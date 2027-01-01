@@ -4416,7 +4416,7 @@ class EditorSessionManager extends ChangeNotifier
 
   /// Whether [deleteCelNodes] of [held] would take anything.
   bool deletesCelNodes(List<CelNodeHeld> held) {
-    final (:cels, :inside) = celNodesByKind(held);
+    final (:cels, :inside) = celNodesByKind(held, celOf: celOf);
     return cells.canDeleteCels(cels) || celLayers.deletes(inside);
   }
 
@@ -4425,7 +4425,7 @@ class EditorSessionManager extends ChangeNotifier
   /// all that was selected to the delete of its own kind, and a cel with one
   /// layer selected went whole (F-759, 상담 2027-01-01).
   void deleteCelNodes(List<CelNodeHeld> held) {
-    final (:cels, :inside) = celNodesByKind(held);
+    final (:cels, :inside) = celNodesByKind(held, celOf: celOf);
     historyManager.runAsOneStep('Delete cels and inner layers', () {
       celLayers.delete(inside);
       cells.deleteCels(cels);
