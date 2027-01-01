@@ -488,9 +488,10 @@ class PixelVerbs {
     }
     return [
       for (final its in lines.values)
-        its.every((line) => line.held == null)
-            ? (cels) => _celsFromThePlayhead(cut, its.first.row, cels)
-            : (_) => _celsPicked(cut, its),
+        if (its.every((line) => line.held == null))
+          (cels) => _celsFromThePlayhead(cut, its.first.row, cels)
+        else
+          (_) => _celsPicked(cut, its),
     ];
   }
 

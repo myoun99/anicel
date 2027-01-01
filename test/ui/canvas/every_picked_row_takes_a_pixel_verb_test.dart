@@ -622,7 +622,7 @@ void main() {
         inkTwo(session, a, 0, under: 10, over: 30);
         final before = inkLefts(session);
         if (copied == null) {
-          session.frameRangeSelection.value = TimelineFrameRangeSelection(
+          session.frameRangeSelection.value = const TimelineFrameRangeSelection(
             layerId: a,
             startIndex: 0,
             endIndexExclusive: 1,
