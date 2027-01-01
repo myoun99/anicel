@@ -1501,6 +1501,15 @@ typedef _Minting = ({
   _Ridden result,
   _Minting minting,
 ) {
+  // An empty folder that rides (F-139) has nothing to bake. ↩️It was baked
+  // as a row is and came out one, and the folders in it stood in none
+  // (01-01, 1.0.1 too).
+  if (rider.kind.groupsLayers) {
+    return (
+      row: rider.copyWith(attachedToLayerId: result.row.id),
+      pictures: const [],
+    );
+  }
   if (isSyncedAttachedLayer(rider)) {
     final cels = _celsOf(
       result.runs,

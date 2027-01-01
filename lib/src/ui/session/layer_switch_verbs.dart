@@ -1,5 +1,5 @@
 import '../../models/attached_layer_resolve.dart'
-    show groupFoldOpen, isSyncedAttachedLayer;
+    show groupFoldOpen, isSyncedAttachedLayer, ridesInAMode;
 import '../../models/attached_mode.dart';
 import '../../models/attached_placement.dart';
 import '../../models/cut.dart';
@@ -596,7 +596,7 @@ class LayerSwitchVerbs {
   /// (`attachedLinksForSync`).
   void toggleAttachSynced(LayerId layerId) {
     final row = _rowInItsCut(layerId);
-    if (row == null || !isAttachedLayer(row.layer)) {
+    if (row == null || !ridesInAMode(row.layer)) {
       return;
     }
     final turned = _project.cutCommandCoordinator.turnAttachment(

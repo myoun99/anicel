@@ -46,7 +46,15 @@ export 'layer.dart' show isAttachedLayer;
 /// The TIMING standdowns apply to this mode only — a FREE attach row
 /// authors its own timeline like any drawing layer.
 bool isSyncedAttachedLayer(Layer layer) =>
-    isAttachedLayer(layer) && layer.attachedMode == AttachedMode.synced;
+    ridesInAMode(layer) && layer.attachedMode == AttachedMode.synced;
+
+/// Whether [layer] rides its base synced or free: an attach row of cels.
+///
+/// ⛔Never a folder, which may ride one too (F-139) and has no cel to time.
+/// ↩️One let go of on a base with no block rode synced, and was given a cel
+/// for each the base was drawn (01-01).
+bool ridesInAMode(Layer layer) =>
+    isAttachedLayer(layer) && !layer.kind.groupsLayers;
 
 /// Whether [layer]'s blocks move — a block move's source or landing: a
 /// plain drawing-section row. A SYNCED attach row's timing is its base's

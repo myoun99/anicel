@@ -5,7 +5,8 @@ import 'package:flutter/rendering.dart' show BoxHitTestEntry;
 import '../input/control_press_claim.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/field_slider.dart';
-import '../../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
+import '../../models/attached_layer_resolve.dart'
+    show isSyncedAttachedLayer, ridesInAMode;
 import '../../models/attached_placement.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
@@ -1093,7 +1094,7 @@ class LayerAttachArrowCell extends StatelessWidget {
     final (:placement, :onToggleSynced) = arrow;
     final above = placement == AttachedPlacement.above;
     final name = '$keyPrefix-layer-attach-arrow-${layer.id}';
-    if (onToggleSynced case final toggle? when isAttachedLayer(layer)) {
+    if (onToggleSynced case final toggle? when ridesInAMode(layer)) {
       return RailGlyphButton(
         name: name,
         tooltip: isSyncedAttachedLayer(layer)
