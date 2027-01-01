@@ -274,7 +274,8 @@ void main() {
   /// nodes it is handed, over another store's pictures where it is handed
   /// one, at the frame it is handed where it is: the frame's nodes moved,
   /// where it is handed none (a view tells the two apart, `FramePictureView`
-  /// letting go of the picture its frame left). Where [parked], the frame
+  /// letting go of the picture its frame left) —, on paper or on none, where
+  /// it is told. Where [parked], the frame
   /// is shown as the track stack shows a cut it parks on instead: whole,
   /// made where it is missed, nothing of it drawn live. Where [justOpened],
   /// the frame is a file's first, nothing of it on screen yet (Q7);
@@ -290,6 +291,7 @@ void main() {
         List<CompositeNode<CanvasStackRow>>? nodes,
         EngineFramePictureStore<FramePictureKey>? laidBy,
         int? frame,
+        bool? onPaper,
       ])
       handAnew,
     })
@@ -407,10 +409,11 @@ void main() {
 
     var run = runBy(store);
     inHand?.addListener(() => run.pictures.giveUpWhatNobodyWaitsFor());
+    var paper = false;
     DemandedPicture atFrame(int frame) => (
       cut: cut,
       frameIndex: frame,
-      paintPaper: false,
+      paintPaper: paper,
       ghosts: FrameGhosts.none,
     );
     var shown = atFrame(0);
@@ -449,13 +452,14 @@ void main() {
       store: store,
       picture: run.pictures.keyOfStack(nodes, shown),
       overlay: overlay,
-      handAnew: ([nodes, laidBy, frame]) {
+      handAnew: ([nodes, laidBy, frame, onPaper]) {
+        paper = onPaper ?? paper;
         standing = nodes ?? standing;
         if (laidBy != null) {
           run = runBy(laidBy);
         }
-        if (frame != null) {
-          shown = atFrame(frame);
+        if (frame != null || onPaper != null) {
+          shown = atFrame(frame ?? shown.frameIndex);
         }
         return standWith(aPainter());
       },
@@ -1860,6 +1864,51 @@ void main() {
 
     ends[5]!.complete();
     await laysItsLast(tester, store);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // The paper changed under it: the picture shown is of the one before, and
+  // that one's again as it is changed back.
+  testWidgets('🚨a stroke begun and let go of as the paper is another, its '
+      'picture to come, is in nothing the paper before is shown by', (
+    tester,
+  ) async {
+    final screen = GlobalKey();
+    final ends = Completer<void>();
+    final (:picture, :overlay, :handAnew, :store) = await standOn(
+      tester,
+      screen,
+      const [live],
+    );
+    expect(
+      await settleAsync(tester, () => store.bytesOf(picture) != null),
+      isTrue,
+      reason: '⛔premise',
+    );
+    await tester.pump();
+    final before = await shotOf(tester, screen);
+    var runs = 0;
+    final runner = ShiftingFxPlugin(
+      by: 3,
+      answersOnce: () => runs++ == 0 ? ends.future : Future.value(),
+    );
+    await handAnew(wears(aPlugin(runner)), null, null, true);
+    await lendBothClocks(tester, rounds: 4);
+    await aStep(tester, overlay, TileCoord(x: 0, y: 0));
+    await lendBothClocks(tester, rounds: 8);
+    expect(runs, greaterThan(1), reason: '⛔premise: the ink went through');
+    overlay.reset();
+    await tester.pump();
+    await lendBothClocks(tester, rounds: 8);
+    expect(ends.isCompleted, isFalse, reason: '⛔premise');
+    expect(store.bytesOf(picture), isNull);
+
+    await handAnew(const [live], null, null, false);
+    await lendBothClocks(tester, rounds: 4);
+    ends.complete();
+    await laysItsLast(tester, store);
+    await lendBothClocks(tester, rounds: 8);
+    expect(differences(before, await shotOf(tester, screen)), isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 
