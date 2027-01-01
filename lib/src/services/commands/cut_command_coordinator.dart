@@ -1499,11 +1499,15 @@ class CutCommandCoordinator {
   /// are turned in every cut, and the folder is not where it rides in a
   /// linked one alone: it said over the base there and stood under it
   /// (2027-01-02).
+  ///
+  /// ⛔Not one that files another base's rows: what it says is its side of
+  /// the one it rode, which its seat in that other's group does not tell.
   void _turnFoldersToTheirSides(CutId cutId) {
     final layers = _requireCut(cutId).layers;
     for (final folder in layers.folderLayers) {
       final side = attachGroupSideOf(folder, layers);
       if (folder.attachedToLayerId != null &&
+          folder.attachedToLayerId == attachFolderBaseOf(folder, layers) &&
           side != null &&
           side != folder.attachedPlacement) {
         historyManager.execute(

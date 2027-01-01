@@ -921,16 +921,24 @@ LayerAttachDrop? _attachPlan(
   final moving = lift.moving;
   final ownBase = attachGroupBaseOf(moving, lift.stack);
   final keepsOwnGroup = ownBase != null && _slotKeepsGroup(lift, ownBase);
-  final target =
-      (keepsOwnGroup
-          ? null
-          : _slotInsideGroup(lift.rest, lift.restInsertAt, ownBase: ownBase)) ??
-      (forceMountBaseId == null
-          ? null
-          : (baseId: forceMountBaseId, placement: forceMountPlacement));
-  final joining = target == null
-      ? _joiningWithTheirs(lift)
-      : [(target: target, rows: lift.carried)];
+  final inside = keepsOwnGroup
+      ? null
+      : _slotInsideGroup(lift.rest, lift.restInsertAt, ownBase: ownBase);
+  final staying = _joiningWithTheirs(lift);
+  final joining = [
+    if (inside != null)
+      (target: inside, rows: _ofNoneOf(inside.baseId, lift, lift.carried))
+    else if (forceMountBaseId != null)
+      // Let go ON the base, what rides it already is asked with the rest: a
+      // conte's may not be let go on it ([ridesTheConte]), and the gap under
+      // the pointer takes it.
+      (
+        target: (baseId: forceMountBaseId, placement: forceMountPlacement),
+        rows: lift.carried,
+      )
+    else
+      ...staying,
+  ];
   final mounts = <_Mount>[];
   for (final (:target, :rows) in joining) {
     final mounted = _mountsOn(lift, target, rows);
@@ -950,7 +958,9 @@ LayerAttachDrop? _attachPlan(
   return LayerAttachDrop(
     mounts: mounts,
     sideChanges: [
-      for (final (:target, rows: _) in joining) ..._sideChanges(lift, target),
+      for (final (:target, rows: _) in staying)
+        for (final change in _sideChanges(lift, target))
+          if (mounts.every((mount) => mount.layerId != change.layerId)) change,
     ],
     detachIds: detachIds,
   );
@@ -972,8 +982,15 @@ List<({_Target target, List<Layer> rows})> _joiningWithTheirs(_Lift lift) => [
           case final side?)
         (
           target: (baseId: baseId, placement: side),
-          rows: _rowsAsFarAsTheirs(lift, baseId),
+          rows: _ofNoneOf(baseId, lift, _rowsAsFarAsTheirs(lift, baseId)),
         ),
+];
+
+/// Those of [rows] that are not of [baseId]'s group yet. One that is only
+/// moves: a mount picks synced or free afresh ([_joinRidersGroup]).
+List<Layer> _ofNoneOf(LayerId baseId, _Lift lift, List<Layer> rows) => [
+  for (final row in rows)
+    if (attachGroupBaseOf(row, lift.stack) != baseId) row,
 ];
 
 List<Layer> _rowsAsFarAsTheirs(_Lift lift, LayerId baseId) {
@@ -1056,9 +1073,6 @@ List<Layer> _ridersOf(List<Layer> carried) =>
 /// group that is unsplittable (R26 #36). The edges of the group are still
 /// open, so "next to it" stays reachable.
 ///
-/// None of a row that rides it already: a mount picks synced or free afresh
-/// ([_joinRidersGroup]), and that one only moves.
-///
 /// ⛔What did NOT change with ⑦'s lift: every leaf must still be an attach
 /// of the SAME base — 「a레이어 어태치 안에 있는 모든거는 a에 대한
 /// 어태치여야해」. [canMountLayerOnBase] is where each rider answers for
@@ -1085,27 +1099,24 @@ List<_Mount>? _mountsOn(_Lift lift, _Target target, List<Layer> rows) {
     // drawing-kind rule applies」), and a folder is not riding as a picture
     // — it is naming its group. Forcing it through would mean loosening a
     // drawing rule to admit something that was never a drawing.
-    if (rows.any((row) => row.attachedToLayerId == target.baseId)) {
-      return const [];
+    if (rows.isNotEmpty && !canCarryAttachedLayers(base)) {
+      return null;
     }
-    return canCarryAttachedLayers(base)
-        ? [
-            (
-              layerId: lift.moving.id,
-              baseId: target.baseId,
-              placement: target.placement,
-            ),
-          ]
-        : null;
+    return [
+      for (final folder in rows)
+        if (rows.every((other) => other.id != folder.folderId))
+          (
+            layerId: folder.id,
+            baseId: target.baseId,
+            placement: target.placement,
+          ),
+    ];
   }
-  final mounting = riders.where(
-    (row) => row.attachedToLayerId != target.baseId,
-  );
-  if (mounting.any((row) => !canMountLayerOnBase(row: row, base: base))) {
+  if (riders.any((row) => !canMountLayerOnBase(row: row, base: base))) {
     return null;
   }
   return [
-    for (final row in mounting)
+    for (final row in riders)
       (layerId: row.id, baseId: target.baseId, placement: target.placement),
   ];
 }

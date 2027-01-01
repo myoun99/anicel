@@ -179,6 +179,27 @@ void main() {
       expect(mounted(plan), isEmpty);
     });
 
+    test('⛔let go ON the base it rides, one of a conte leaves it to the gap, '
+        'whatever folder it comes out of', () {
+      final conte = [
+        _row('C', kind: LayerKind.storyboard),
+        _row('c', kind: LayerKind.storyboard, attachedTo: 'C', folderId: 'F'),
+        _row('F', kind: LayerKind.folder),
+        _row('d', kind: LayerKind.storyboard, attachedTo: 'C'),
+      ];
+      for (final held in ['c', 'd']) {
+        expect(
+          resolveLayerDropOnRow(
+            stack: conte,
+            movingId: LayerId(held),
+            targetId: const LayerId('C'),
+          ),
+          isNull,
+          reason: held,
+        );
+      }
+    });
+
     test('⛔and what stands past that one rides nothing', () {
       // Put down where they stood, the other leaves its folder and no more.
       final plan = resolveLayerDrop(

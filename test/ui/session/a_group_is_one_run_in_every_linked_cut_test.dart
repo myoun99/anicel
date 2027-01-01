@@ -464,6 +464,24 @@ void main() {
     );
   });
 
+  test('a folder let go on another base with the rows it files says the side '
+      'it stands on of the one it rode, for when it holds none', () {
+    for (final cut in [here, there]) {
+      stand(cut, ['A', 'B', 'Folder 1/C>B', 'Folder 1>B', 'D', 'Folder 2']);
+    }
+    const left = ['A', 'Folder 1/C>A', 'Folder 1>B', 'B', 'D', 'Folder 2'];
+
+    letGoOn('Folder 1', 'A');
+
+    for (final cut in [here, there]) {
+      expect(rowsOf(cut), left);
+      expect(
+        rowNamed('Folder 1', of: cut).attachedPlacement,
+        AttachedPlacement.below,
+      );
+    }
+  });
+
   test('🎯a row moved takes along none there that stands apart from its base '
       'of its own', () {
     for (final cut in [here, there]) {
