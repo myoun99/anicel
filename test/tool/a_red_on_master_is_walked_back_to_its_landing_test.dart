@@ -199,4 +199,21 @@ void main() {
     );
     expect('${wideRedLine(head, const {}, false)['note']}', isNot(contains('**')));
   });
+
+  test('🚨the lock of the one check is held past all it awaits', () {
+    // 2027-01-02: nobody read the lock again, the collector took it and its
+    // file was closed — a second check stood in the line for the checkout
+    // the first ran in. No test here can have a compiled run collect, so
+    // what is asked is that main reads it after the last await, and that
+    // nothing leaves before.
+    final source = File('tool/master_check.dart')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n');
+    final main = source.substring(
+      source.indexOf('Future<void> main('),
+      source.indexOf('\n}\n', source.indexOf('Future<void> main(')),
+    );
+    expect(main, endsWith('\n  lock!.closeSync();\n  exit(code);'));
+    expect('exit('.allMatches(main.split('_lockFor(root)').last), hasLength(1));
+  });
 }

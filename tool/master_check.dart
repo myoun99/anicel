@@ -263,14 +263,17 @@ Future<void> main(List<String> args) async {
       await Future<void>.delayed(const Duration(seconds: 5));
     }
   }
+  var code = 1;
   try {
     if (hurry != null && hurry.existsSync()) hurry.deleteSync();
-    if (!whenFree) exit(await _check(root, records));
-    exit(await _whileItMoves(root, records));
+    code = whenFree
+        ? await _whileItMoves(root, records)
+        : await _check(root, records);
   } on _Unfinished catch (e) {
     _say('⚠️the check did not finish — ${e.why}. Nothing was kept.');
-    exit(1);
   }
+  lock!.closeSync();
+  exit(code);
 }
 
 /// Checks until master stands where the last check left it: what lands while
@@ -551,6 +554,12 @@ String _mainCheckout() {
 
 /// This machine's one check at a time: a lock the running check holds
 /// until it ends, however it ends.
+///
+/// 🚨WHOEVER TAKES IT CLOSES IT WHEN ALL IT AWAITS IS OVER. What nobody
+/// reads again the collector takes, and the file's finalizer closes it, its
+/// lock with it. ↩️2027-01-02: the check never read it again, and nine
+/// minutes in a second one stood in the line for the same checkout
+/// (🔬compiled as the tools are, one collection lets the second in at once).
 RandomAccessFile? _lockFor(String root) {
   final file = File('$root/.claude/worktrees/.master-check.lock')
     ..parent.createSync(recursive: true);
