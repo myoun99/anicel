@@ -179,7 +179,7 @@ impl Plugin {
     #[cfg(test)]
     pub(crate) fn render(&self, engine: &Engine, frame: &Frame<'_>, output: &mut [u32]) -> Option<Result<u32, Cut>> {
         let most = match self.kernel.held(frame) {
-            Ok(held) => self.most(engine, &held)?,
+            Ok(held) => self.most(engine, &held, &GivenUp::NEVER)?,
             Err(cut) => return Some(Err(cut)),
         };
         self.run(engine, frame, output, most, Batches::default())
@@ -296,7 +296,7 @@ impl Plugin {
         (since, laid, given_up): (Option<Since>, Laid, GivenUp),
         then: impl FnOnce(&Engine, Option<Result<PluginMade, Cut>>) + Send + 'static,
     ) {
-        let begun = over.over(|frame, input, rows| self.begun(engine, frame, at, input, rows, (since, laid)));
+        let begun = over.over(|frame, input, rows| self.begun(engine, frame, at, input, rows, (since, laid, &given_up)));
         let rendering = match begun {
             None => return then(engine, None),
             Some(Begun::Cut) => return then(engine, Some(Err(Cut))),
@@ -335,7 +335,7 @@ impl Plugin {
         at: [i32; 2],
         input: Tiled,
         rows: &[Tiled],
-        (since, laid): (Option<Since>, Laid),
+        (since, laid, given_up): (Option<Since>, Laid, &GivenUp),
     ) -> Option<Begun> {
         let since = since.filter(|_| !self.kernel.shares_a_group());
         let reach = since.filter(|_| laid == Laid::Asked).map(|since| since.far);
@@ -349,7 +349,7 @@ impl Plugin {
             Ok(held) => held,
             Err(Cut) => return Some(Begun::Cut),
         };
-        let most = self.most(engine, frame)?;
+        let most = self.most(engine, frame, given_up)?;
         let place = |[left, top]: [i32; 2], [width, height]: [i32; 2]| {
             ([left + at[0], top + at[1], width, height], width.max(0) as u64 * height.max(0) as u64)
         };
@@ -411,10 +411,11 @@ impl Plugin {
     }
 
     /// The most workgroups a chunk of a render over `frame` takes — held
-    /// to its share already (fx_wgsl's `Kernel::held`).
-    fn most(&self, engine: &Engine, frame: &Frame<'_>) -> Option<u64> {
+    /// to its share already (fx_wgsl's `Kernel::held`) —, fewer where nobody
+    /// waits for it yet ([`GivenUp::paced`]).
+    fn most(&self, engine: &Engine, frame: &Frame<'_>, given_up: &GivenUp) -> Option<u64> {
         let [across, down, _] = self.kernel.workgroup_size();
-        Some(Pace::of(engine)?.chunk(self.kernel.most(frame.fuel), across * down))
+        Some(given_up.paced(Pace::of(engine)?).chunk(self.kernel.most(frame.fuel), across * down))
     }
 
     /// The workgroups across and down a render over `frame` is dispatched

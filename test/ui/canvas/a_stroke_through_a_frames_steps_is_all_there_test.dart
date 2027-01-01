@@ -974,6 +974,70 @@ void main() {
       );
     });
 
+    // 관제 2027-01-01: 「아무도 청하지 않은 일이 다음 프레임의 그림이나 첫 획을
+    // 100ms 기다리게 하면 안 됩니다」.
+    testWidgets('has it run as what nobody waits for yet, till a stroke does',
+        (tester) async {
+      final ends = [Completer<void>()..complete(), Completer<void>()];
+      var runs = 0;
+      final shifts = plugin(answersOnce: () {
+        runs += 1;
+        return ends[runs == 2 ? 1 : 0].future;
+      });
+      final runner = shifts.run!.runner as ShiftingFxPlugin;
+      final nodes = [
+        penOn([shifts]),
+      ];
+      final standing = await come(tester, _Landings(), nodes);
+      expect(runner.lastTold?.isAhead ?? false, isFalse, reason: 'for it');
+      await tester.pump(const Duration(milliseconds: 101));
+      await _turnsFor(tester, const Duration(milliseconds: 40));
+      expect(runs, 2, reason: '⛔premise: on its way');
+      final told = runner.lastTold!;
+      expect(told.isAhead, isTrue);
+      await standing.dab(4);
+      await tester.pump();
+      expect(told.isAhead, isFalse);
+      expect(told.isSo, isFalse);
+      ends.last.complete();
+      await theFrameIsShown(tester);
+      expect(
+        _apart(standing.picture(), await wholeAt(tester, nodes, [4])),
+        isEmpty,
+      );
+    });
+
+    testWidgets('🚨left while it waits for its plug-in to be compiled, holds '
+        'no stroke of the frame come to', (tester) async {
+      final shifts = plugin();
+      final runner = shifts.run!.runner as ShiftingFxPlugin;
+      final compiles = Completer<void>();
+      final store = _Landings();
+      final standing = await come(tester, store, [
+        penOn([shifts]),
+      ]);
+      runner.toCome = compiles.future;
+      await tester.pump(const Duration(milliseconds: 101));
+      await _turnsFor(tester, const Duration(milliseconds: 40));
+
+      final next = [
+        penOn([lens()]),
+      ];
+      await standing.handAnew(next);
+      await theFrameIsShown(tester);
+      await standing.dab(4);
+      await tester.pump();
+      await theFrameIsShown(tester);
+      expect(compiles.isCompleted, isFalse, reason: '⛔premise: waits still');
+      expect(store.landed, isNotEmpty);
+      expect(
+        _apart(standing.picture(), await wholeAt(tester, next, [4])),
+        isEmpty,
+      );
+      compiles.complete();
+      await rests(tester, 200);
+    });
+
     testWidgets('left while it is run, keeps nothing of it', (tester) async {
       final ends = [Completer<void>()..complete(), Completer<void>()];
       var runs = 0;
