@@ -52,6 +52,8 @@ void main() {
       'lib/src/ui/dialogs/pen_trial_canvas.dart': 1,
       'lib/src/ui/envelope/cut_envelope_ink.dart': 1,
       'lib/src/ui/timesheet/timesheet_ink_controller.dart': 1,
+      // A sheet's paper, laid beneath its ink as one picture of no cel.
+      'lib/src/ui/playback/paper_under_ink.dart': 1,
       // Keys of nothing, for a controller that stands on no cel yet.
       'lib/src/ui/brush/main_canvas_brush_host.dart': 1,
       // No cel's: the rows a fill on a sheet reads, named to be drawn.
