@@ -678,7 +678,7 @@ void main() {
       expect(toggles, 1);
 
       await pump(tester, frameCount: 10, sound: sound(muted: true));
-      expect(find.railIcon(Icons.volume_off), findsOneWidget);
+      expect(find.railIcon(Icons.volume_off_outlined), findsOneWidget);
       final bar = tester.widget<FieldSlider>(find.byKey(k('volume')));
       expect(bar.value, 0.7, reason: 'muting keeps the level');
       expect(bar.restingAccent, AppColors.textDim, reason: 'and greys it');

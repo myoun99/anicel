@@ -9,7 +9,9 @@ import '../text/app_strings.dart';
 import '../theme/app_theme.dart' show AppShapes;
 import '../widgets/app_icon_button.dart';
 import '../widgets/drag_link.dart';
+import '../widgets/drawn_icons.dart';
 import '../widgets/drop_verdict.dart';
+import '../widgets/icon_while_on.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/rail_glyph_button.dart';
@@ -18,8 +20,9 @@ import 'layer_kind_icon.dart' show layerKindIcon;
 import 'layer_matte_entrance.dart';
 import 'layer_matte_link.dart';
 
-/// The track matte's glyph: half of it there, half not.
-const IconData layerMatteIcon = Icons.contrast;
+/// The track matte's glyph: two halves, and one of them there while the row
+/// has a matte ([iconWhileOn]).
+const IconData layerMatteIcon = DrawnIcons.trackMatte;
 
 /// The list a row's matte button opens: no matte, the rows that can lend
 /// one, how it cuts and which side of it stays.
@@ -151,7 +154,7 @@ class _LayerMatteButtonState extends State<LayerMatteButton> {
   Widget _glyph(ColorScheme colorScheme) {
     final face = widget.face;
     final icon = Icon(
-      layerMatteIcon,
+      iconWhileOn(layerMatteIcon, on: face != null),
       size: widget.size.iconSize,
       color: face != null
           ? colorScheme.primary

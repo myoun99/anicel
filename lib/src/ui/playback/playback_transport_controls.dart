@@ -635,7 +635,7 @@ class PlaybackTransportControls extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.volume_off),
+              const Icon(Icons.volume_off_outlined),
               Text('${out.silent}', key: _silentKey),
             ],
           ),

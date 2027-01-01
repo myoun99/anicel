@@ -1312,7 +1312,9 @@ class TimelineLayerControlsRow extends StatefulWidget {
       slug: 'mute',
       tooltip: AppText.strings.audioMute,
       look: _NameButtonLook(
-        RailIconGlyph(layer.muted ? Icons.volume_off : Icons.volume_up),
+        RailIconGlyph(
+          layer.muted ? Icons.volume_off_outlined : Icons.volume_up,
+        ),
       ),
       onPressed: (context) => onToggle(layerIdNow(context, layer.id)),
     );

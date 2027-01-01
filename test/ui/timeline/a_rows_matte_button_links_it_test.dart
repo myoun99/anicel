@@ -659,7 +659,7 @@ void main() {
         find.descendant(
           of: find.descendant(
             of: button,
-            matching: find.byIcon(layerMatteIcon),
+            matching: find.byType(Icon),
           ),
           matching: find.anyRichText(),
         ),
@@ -694,10 +694,18 @@ void main() {
           expect(mirrored(tester, 'b', surface), isFalse);
         }
         expect(
+          find.descendant(
+            of: buttonOf('b', surface: surface),
+            matching: find.byIcon(layerMatteIcon),
+          ),
+          findsOneWidget,
+          reason: 'a row with none wears the two halves\' edges',
+        );
+        expect(
           tester.getCenter(
             find.descendant(
               of: buttonOf('a', surface: surface),
-              matching: find.byIcon(layerMatteIcon),
+              matching: find.byIcon(Icons.contrast),
             ),
           ),
           offsetMoreOrLessEquals(

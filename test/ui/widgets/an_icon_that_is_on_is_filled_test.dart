@@ -194,7 +194,11 @@ void main() {
             child: TimelineLayerControlsHeader(
               metrics: TimelineGridMetrics.defaults,
               optionalColumns: (onion: true, blend: true),
-              rowFilter: TimelineRowFilter(onTimesheetOnly: on, fxOnly: on),
+              rowFilter: TimelineRowFilter(
+                onTimesheetOnly: on,
+                fxOnly: on,
+                mattedOnly: on,
+              ),
               displayedOnionSkinOn: on,
             ),
           ),
@@ -203,6 +207,7 @@ void main() {
       for (final (cell, off, lit) in [
         ('legend-sheet', DrawnIcons.timesheet, DrawnIcons.timesheetOn),
         ('legend-fx', DrawnIcons.effects, DrawnIcons.effectsOn),
+        ('legend-matte', DrawnIcons.trackMatte, Icons.contrast),
         ('legend-onion', DrawnIcons.onionSkin, DrawnIcons.onionSkinOn),
       ]) {
         expect(iconsIn(tester, find.byKey(ValueKey<String>(cell))), [
