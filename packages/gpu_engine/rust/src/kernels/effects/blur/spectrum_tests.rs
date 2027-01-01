@@ -177,6 +177,22 @@ fn a_slow_device_turns_a_block_a_part_at_a_time() {
     assert!(run(pace).words == run(Pace::new(0.0, 0.0)).words);
 }
 
+/// Of more lines than one, no dispatch costs more than a chunk may: the
+/// screen waits for the whole of one a device is handed.
+#[test]
+fn a_dispatch_of_many_lines_is_within_a_chunk() {
+    let put = [0, 0, 700, 500];
+    let block = Turning::of(put, 40, 3).expect("a block as large");
+    let pixel = CHUNK_BUDGET.as_secs_f64() / 2e7;
+    let whole = block.turns(Pace::new(0.0, 0.0), Some(put));
+    let cut = block.turns(Pace::new(0.0, pixel), Some(put));
+    assert!(cut.len() > whole.len());
+    for turn in &cut {
+        let within = turn.charges() as f64 * pixel <= CHUNK_BUDGET.as_secs_f64();
+        assert!(within || turn.groups.0 * turn.groups.1 == 1 || (turn.pass == Pass::Stored && turn.groups.1 == 1));
+    }
+}
+
 /// 🔬Each radius's gather and spectrum over a new project's canvas, the
 /// middle of five, what the device's clock says of each dispatch, and which
 /// is gone by.
