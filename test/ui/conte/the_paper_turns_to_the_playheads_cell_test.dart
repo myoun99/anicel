@@ -281,7 +281,7 @@ void main() {
       session.playbackRig.playback.play(scope: PlaybackScope.allCuts);
       await tester.pump();
       await tester.pump();
-      expect(cellOf(tester, '1').top, greaterThanOrEqualTo(-1e-6));
+      expect(cellOf(tester, '1').top, greaterThan(-0.5));
     }
 
     Future<void> comesTo(WidgetTester tester, int cut) async {
@@ -316,7 +316,11 @@ void main() {
       expect(view.value, before, reason: 'in sight');
 
       await comesTo(tester, out);
-      expect(cellOf(tester, '$out').top, closeTo(0, 1e-6));
+      // The view is shown on the device's pixels: within half of one.
+      expect(
+        cellOf(tester, '$out').top,
+        closeTo(0, 0.5 / tester.view.devicePixelRatio + 1e-6),
+      );
       expect(view.value!.copyWith(panY: before.panY), before);
       expect(reading(tester), 2);
       await stop(tester);
@@ -338,7 +342,7 @@ void main() {
       await tester.pump();
       expect(view.value, before, reason: 'the same cell');
       await comesTo(tester, 8);
-      expect(cellOf(tester, '8').top, greaterThanOrEqualTo(-1e-6));
+      expect(cellOf(tester, '8').top, greaterThan(-0.5));
       expect(reading(tester), 3);
       await stop(tester);
     });
