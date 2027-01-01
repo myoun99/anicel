@@ -891,8 +891,11 @@ void main() {
 
       await rests(tester, 99);
       expect(runs, hasLength(own), reason: 'not at rest yet');
+      final base = standing.overlay.preBlendBase!;
+      expect(FxPluginStages.debugKeepsOn(base), isFalse);
       await rests(tester, 2);
       expect(runs.skip(own), [null], reason: 'whole, once');
+      expect(FxPluginStages.debugKeepsOn(base), isTrue);
       expect(store.asked, 0, reason: 'no write');
       expect(_apart((await standing.onScreen()).rgba, shown), isEmpty);
 
@@ -1057,9 +1060,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 101));
       await _turnsFor(tester, const Duration(milliseconds: 40));
       expect(runs, 2, reason: '⛔premise: on its way');
+      final base = standing.overlay.preBlendBase!;
       await standing.handAnew([penOn(const [])]);
       ends.last.complete();
       await rests(tester, 200);
+      expect(FxPluginStages.debugKeepsOn(base), isFalse);
       await standing.handAnew(nodes);
       await theFrameIsShown(tester);
       expect(runs, 3);
