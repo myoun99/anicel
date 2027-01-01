@@ -94,10 +94,19 @@ Listenable sheetPlayheadMoves(EditorSessionManager session) =>
       session.playbackRig.playback.globalFrameIndexListenable,
     ]);
 
+/// Where the playhead stands in a sheet's book: its page, and its place on
+/// it in the book's units — none where the page prints no such frame.
+typedef SheetPlayheadStand = ({int page, Rect? place});
+
 /// A book that turns to the playhead's page — once, as the playhead comes
 /// onto another page or another cut or playback starts or stops, and only
 /// where the reader is on another: a reader who moved the view keeps it
-/// until the playhead moves on.
+/// until the playhead moves on. And while it plays, a book whose window goes
+/// with the place the playhead stands ([BookPlaceFollowed], F-779).
+///
+/// A playing run moves no paper under a hand: one on the sheet — panning it,
+/// pinching it, drawing on it — has it, and the run takes it up again with
+/// the next place it comes to once the hand is off.
 ///
 /// 🗣️conte-paper-follows-the-active-cut-and-the-playhead (관제 2026-12-14,
 /// 유저에게 알림 · 되돌릴 수 있음): the timesheet and the conte paper
@@ -110,8 +119,8 @@ class SheetPlayheadFollow extends StatefulWidget {
     super.key,
     required this.session,
     required this.book,
-    required this.pageOf,
-    required this.child,
+    required this.standOf,
+    required this.builder,
   });
 
   final EditorSessionManager session;
@@ -119,10 +128,12 @@ class SheetPlayheadFollow extends StatefulWidget {
   /// The book to turn.
   final CanvasBook book;
 
-  /// The page the playhead stands on, or null where it stands on none.
-  final int? Function() pageOf;
+  /// Where the playhead stands, or null where it stands on no page.
+  final SheetPlayheadStand? Function() standOf;
 
-  final Widget child;
+  /// The panel the book is read in — handed the book to read, its window
+  /// kept on the playhead.
+  final Widget Function(CanvasBook book) builder;
 
   @override
   State<SheetPlayheadFollow> createState() => _SheetPlayheadFollowState();
@@ -137,38 +148,70 @@ class _SheetPlayheadFollowState extends State<SheetPlayheadFollow> {
 
   late Listenable _moves;
 
-  Object _derive() {
-    final session = widget.session;
-    return (
-      widget.pageOf(),
-      session.cutUnderPlayhead.listenable.value,
-      session.playbackRig.playback.globalFrameIndexListenable.value != null,
-    );
-  }
+  /// The place the playing run last came to — none while nothing plays.
+  Rect? _place;
+
+  final BookPlaceFollowed _followed = BookPlaceFollowed();
+
+  /// The hands on the sheet: the pointers down on it, and a trackpad's.
+  final Set<int> _hands = {};
+
+  bool get _plays =>
+      widget.session.playbackRig.playback.globalFrameIndexListenable.value !=
+      null;
+
+  Object _derive(SheetPlayheadStand? stand) => (
+    stand?.page,
+    widget.session.cutUnderPlayhead.listenable.value,
+    _plays,
+  );
 
   void _onMove() {
-    final next = _derive();
-    if (next == _token) {
+    final stand = widget.standOf();
+    final next = _derive(stand);
+    final place = _plays ? stand?.place : null;
+    final turns = next != _token;
+    if (!turns && place == _place) {
       return;
     }
     _token = next;
+    _place = place;
     // Out of the signal: a turn writes the page the panel's build reads.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      final book = widget.book;
-      if (widget.pageOf() case final page? when page != book.page) {
-        book.turnTo(page);
+      if (mounted && !(_plays && _hands.isNotEmpty)) {
+        _follow(turns: turns);
       }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  void _follow({required bool turns}) {
+    final book = widget.book;
+    final stand = widget.standOf();
+    if (stand == null) {
+      return;
+    }
+    if (turns && stand.page != book.page) {
+      book.turnTo(stand.page);
+    }
+    if (stand.place case final place? when _plays) {
+      final page = book.pages.pageRect(stand.page);
+      _followed.cameTo((
+        page: stand.page,
+        part: Rect.fromLTRB(
+          (place.left - page.left) / page.width,
+          (place.top - page.top) / page.height,
+          (place.right - page.left) / page.width,
+          (place.bottom - page.top) / page.height,
+        ),
+      ));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _token = _derive();
+    _token = _derive(widget.standOf());
     _moves = sheetPlayheadMoves(widget.session)..addListener(_onMove);
   }
 
@@ -178,16 +221,24 @@ class _SheetPlayheadFollowState extends State<SheetPlayheadFollow> {
     if (!identical(oldWidget.session, widget.session)) {
       _moves.removeListener(_onMove);
       _moves = sheetPlayheadMoves(widget.session)..addListener(_onMove);
-      _token = _derive();
+      _token = _derive(widget.standOf());
     }
   }
 
   @override
   void dispose() {
     _moves.removeListener(_onMove);
+    _followed.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (event) => _hands.add(event.pointer),
+    onPointerUp: (event) => _hands.remove(event.pointer),
+    onPointerCancel: (event) => _hands.remove(event.pointer),
+    onPointerPanZoomStart: (event) => _hands.add(event.pointer),
+    onPointerPanZoomEnd: (event) => _hands.remove(event.pointer),
+    child: widget.builder(widget.book.following(_followed)),
+  );
 }

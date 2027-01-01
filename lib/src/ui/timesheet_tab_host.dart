@@ -662,10 +662,21 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
               child: SheetPlayheadFollow(
                 session: session,
                 book: book,
-                pageOf: () =>
-                    (_resolvePlayheadFrame(session) ~/ document.pageFrameCount)
-                        .clamp(0, document.pages.length - 1),
-                child: SheetCanvasPanel(
+                standOf: () {
+                  final frame = _resolvePlayheadFrame(session);
+                  return (
+                    page: (frame ~/ document.pageFrameCount).clamp(
+                      0,
+                      document.pages.length - 1,
+                    ),
+                    place: TimesheetPlayheadPainter.rowOf(
+                      document,
+                      layout,
+                      frame,
+                    ),
+                  );
+                },
+                builder: (book) => SheetCanvasPanel(
                   cacheInvalidationSink: _cacheInvalidationSink,
                   sheetSize: layout.documentSize,
                   paperScale: layout.paperScale,

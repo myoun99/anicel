@@ -1308,7 +1308,7 @@ class TimesheetPlayheadPainter extends SheetPlayheadPainter {
     super.effectiveRatio,
     super.repaint,
   }) : super(
-         placeOf: () => [?_rowOf(document, layout, resolvePlayheadFrame())],
+         placeOf: () => [?rowOf(document, layout, resolvePlayheadFrame())],
          paper: layout.documentSize,
          facts: ByIdentity(document),
        );
@@ -1321,7 +1321,7 @@ class TimesheetPlayheadPainter extends SheetPlayheadPainter {
   final int? Function() resolvePlayheadFrame;
 
   /// The row [frame] prints on, across its half — none past the sheet.
-  static Rect? _rowOf(
+  static Rect? rowOf(
     TimesheetDocument document,
     TimesheetDocumentLayout layout,
     int? frame,

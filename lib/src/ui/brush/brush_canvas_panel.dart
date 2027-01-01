@@ -162,6 +162,7 @@ import '../canvas/text/cel_text_tool.dart';
 import '../canvas/text/cel_text_float.dart';
 import '../canvas/text/cel_text_tool_layer.dart';
 import 'selection_shape_history_command.dart';
+import '../timeline/timeline_edge_auto_pan.dart' show pageScrollOffset;
 import 'canvas_book.dart';
 import 'canvas_view_commands.dart';
 import 'canvas_view_limit.dart';

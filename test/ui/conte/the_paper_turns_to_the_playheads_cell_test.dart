@@ -26,11 +26,13 @@ import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
 import 'package:anicel/src/ui/sheet/sheet_playhead.dart';
 import 'package:anicel/src/ui/widgets/cursor_notice.dart'
     show CursorNoticeController;
 
 import '../../helpers/a_canvas_whose_frame_is_told.dart';
+import '../../helpers/canvas_pill.dart';
 
 /// 🗣️conte-paper-follows-the-active-cut-and-the-playhead (유저 2026-12-14,
 /// 관제 전달): Q1 = 3 「쪽 단위로만 — 타임시트와 같은 코드」 · Q2 = 「타임시트
@@ -46,6 +48,10 @@ Future<void> closeTheWindow(WidgetTester tester) async {
     await tester.pumpAndSettle();
   }
 }
+
+/// How many pixels of the view's canvas a unit of the paper takes (F-294).
+double _paperScale(List<ContePageLayout> pages) =>
+    pages.first.metrics.paperScale;
 
 void main() {
   /// Eight one-cell cuts: five rows a page, so two body pages (2 and 3)
@@ -85,6 +91,9 @@ void main() {
     ],
   );
 
+  /// The view the paper keeps.
+  late ValueNotifier<CanvasViewport?> view;
+
   /// The paper with its brush off, opened on its first body page.
   Future<(EditorSessionManager, List<ContePageLayout>)> pump(
     WidgetTester tester, {
@@ -98,7 +107,7 @@ void main() {
         cameraAspect: session.camera.cameraFrameAspect,
       ),
     );
-    final view = ValueNotifier<CanvasViewport?>(null);
+    view = ValueNotifier<CanvasViewport?>(null);
     addTearDown(view.dispose);
     final ink = ConteInkController();
     addTearDown(ink.dispose);
@@ -235,6 +244,111 @@ void main() {
         .canvasToViewport(CanvasPoint(x: place.center.dx, y: place.center.dy));
     return tester.getTopLeft(page) + Offset(at.x, at.y);
   }
+
+  group('F-779: a film played', () {
+    late EditorSessionManager session;
+    late List<ContePageLayout> pages;
+
+    /// The cell of [cutId], across its rows, on the screen — down from the
+    /// window's top, under the pill's band.
+    ({double top, double bottom}) cellOf(WidgetTester tester, String cutId) {
+      final page = pages.firstWhere(
+        (page) => page.cells.any((cell) => cell.cutId == cutId),
+      );
+      final [number, _] = endsOf(pages, page.pageIndex, cutId);
+      final at = onScreen(tester, page.pageIndex, number);
+      final half = number.height / 2 * view.value!.zoom * _paperScale(pages);
+      final window =
+          tester.getTopLeft(find.byType(SheetCanvasPanel)).dy +
+          pillBandOf(tester);
+      return (top: at.dy - half - window, bottom: at.dy + half - window);
+    }
+
+    /// The film played from its first frame, the paper zoomed on the page's
+    /// top until three cells stand in the window.
+    Future<void> play(WidgetTester tester) async {
+      (session, pages) = await pump(tester);
+      final zoom = find.byKey(
+        const ValueKey<String>('canvas-viewport-zoom-in'),
+      );
+      await tester.tap(zoom);
+      await tester.pumpAndSettle();
+      view.value = view.value!.copyWith(zoom: view.value!.zoom * 1.8);
+      await tester.pumpAndSettle();
+      session.playbackRig.playback.play(scope: PlaybackScope.allCuts);
+      await tester.pump();
+      await tester.pump();
+      expect(cellOf(tester, '1').top, greaterThanOrEqualTo(-1e-6));
+    }
+
+    Future<void> comesTo(WidgetTester tester, int cut) async {
+      session.playbackRig.playback.seekToGlobalFrame((cut - 1) * 12 + 2);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Future<void> stop(WidgetTester tester) async {
+      session.playbackRig.playback.stop();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('🎯the paper stays while the playhead\'s cell is in sight, '
+        'and stands it at the window\'s top once it is not — no zoom, '
+        'nothing across', (tester) async {
+      await play(tester);
+      final window =
+          tester.getSize(find.byType(SheetCanvasPanel)).height -
+          pillBandOf(tester);
+      final before = view.value!;
+      // The first cut whose cell is not whole in the window.
+      final out = [
+        for (var cut = 2; cut <= 5; cut += 1)
+          if (cellOf(tester, '$cut').bottom > window) cut,
+      ].first;
+      expect(out, greaterThan(2), reason: '⛔premise: one more in sight');
+
+      await comesTo(tester, out - 1);
+      expect(view.value, before, reason: 'in sight');
+
+      await comesTo(tester, out);
+      expect(cellOf(tester, '$out').top, closeTo(0, 1e-6));
+      expect(view.value!.copyWith(panY: before.panY), before);
+      expect(reading(tester), 2);
+      await stop(tester);
+    });
+
+    testWidgets('🚨a hand on the paper has it: nothing moves under it, and '
+        'the run takes it up at the next cell', (tester) async {
+      await play(tester);
+      final before = view.value!;
+      final hand = await tester.startGesture(
+        tester.getCenter(find.byType(SheetCanvasPanel)),
+      );
+      await comesTo(tester, 5);
+      expect(view.value, before);
+      await comesTo(tester, 7);
+      expect(view.value, before, reason: 'nor to another page');
+
+      await hand.up();
+      await tester.pump();
+      expect(view.value, before, reason: 'the same cell');
+      await comesTo(tester, 8);
+      expect(cellOf(tester, '8').top, greaterThanOrEqualTo(-1e-6));
+      expect(reading(tester), 3);
+      await stop(tester);
+    });
+
+    testWidgets('stopped, a stand on a cell out of sight on the page read '
+        'leaves the paper (Q1 = 3, by pages alone)', (tester) async {
+      await play(tester);
+      await stop(tester);
+      final before = view.value;
+      session.selectCut(const CutId('5'));
+      await tester.pumpAndSettle();
+      expect(view.value, before);
+    });
+  });
 
   // F-753 (유저 2026-12-26): 「컷 번호 써져있는 칸 눌러도 해당컷으로
   // 이동하게. 그림칸 눌러서 이동하는거랑 법/규칙 통일」 · -Q1 「시간 칸도

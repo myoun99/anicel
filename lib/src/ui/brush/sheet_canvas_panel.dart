@@ -303,6 +303,7 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
         : CanvasBook(
             pages: book.pages.scaledBy(widget.paperScale),
             reading: book.reading,
+            followed: book.followed,
           );
   }
 

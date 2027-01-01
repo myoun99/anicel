@@ -897,8 +897,16 @@ class _ConteTabHostState extends State<ConteTabHost> {
     return SheetPlayheadFollow(
       session: _session,
       book: book,
-      pageOf: () => _playheadCell(pages)?.page,
-      child: _canvasPanel(pages, book, _metricsOf(pages)),
+      standOf: () => switch (_playheadCell(pages)) {
+        (:final page, :final cell) => (
+          page: page,
+          place: cell
+              .rowBandRect(pages[page].metrics)
+              .shift(book.pages.pageRect(page).topLeft),
+        ),
+        null => null,
+      },
+      builder: (book) => _canvasPanel(pages, book, _metricsOf(pages)),
     );
   }
 
