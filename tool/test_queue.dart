@@ -574,22 +574,43 @@ String? sessionInTheMainCheckoutHere({required bool runsFlutter}) {
 /// command by.
 bool runsFlutterTest(List<String> command) => _flutterTestAt(command) != null;
 
-/// What a command the line can read nothing of holds — a script, a tool.
+/// [args] and the places they say they fill: `suites 2 bash x.sh`, behind the
+/// time limit where there is one.
 ///
-/// It is run as it was given ([placed]), so no number the line gives it
-/// reaches what it runs: it held the half a long run is given and filled one
-/// or two of it. 📏2027-01-01 23:31: a set of mutants stood at nine for
-/// seventy minutes with one test at a time, and eleven runs waited. The two
-/// are the most the machine's law gives mutants.
-const kSuitesOfAScript = 2;
+/// 🚨WHAT THE LINE CAN READ NOTHING OF SAYS IT, OR DOES NOT RUN
+/// ([sizeRefusal]). It is run as it was given ([placed]), so no number the
+/// line gives reaches what it starts: it held the half a long run is given
+/// and filled one or two of it. 📏2027-01-01 23:31: a set of mutants stood at
+/// nine for seventy minutes with one test at a time, and runs waited.
+/// ⚖️Said, not taken for two (관제 the same night): a script that starts a
+/// `flutter test` of its own width would be counted small and run wide.
+({List<String> command, int? suites}) suitesSaid(List<String> args) {
+  final at = args.length > 2 && args.first == 'timeout' ? 2 : 0;
+  final said = args.length > at + 2 && args[at] == 'suites'
+      ? int.tryParse(args[at + 1])
+      : null;
+  if (said == null || said < 1) return (command: args, suites: null);
+  return (
+    command: [...args.sublist(0, at), ...args.sublist(at + 2)],
+    suites: said,
+  );
+}
 
-/// How many suites [command] asks for: what a `flutter test` says, or
-/// nothing where it says none; [kSuitesOfAScript] of what is neither that
-/// nor an analysis, which holds one place by the files it has
-/// ([filesAsked]).
+/// Why [command] is not taken into the line, or null where it is: it says
+/// nothing of the places it fills, and the line cannot read them off it.
+String? sizeRefusal(List<String> command, int? suites) =>
+    suites != null || runsFlutterTest(command) || _analyzes(command)
+    ? null
+    : 'the line cannot read how many suites this runs at once. Say it — '
+          '`test_queue [timeout N] suites <how many> <command…>`, the most it '
+          'ever has running (one `flutter test` of its own has -j of them). '
+          'Mutants: `bash tool/run.sh named_mutants <set>`, which stands in '
+          'the line one by one';
+
+/// How many suites [command] asks for, if it is a `flutter test` that says.
 int? askedSuites(List<String> command) {
   final at = _flutterTestAt(command);
-  if (at == null) return _analyzes(command) ? null : kSuitesOfAScript;
+  if (at == null) return null;
   int? asked;
   for (var i = at + 2; i < command.length; i++) {
     final word = command[i];
@@ -1977,7 +1998,14 @@ Future<void> main(List<String> args) async {
     exitCode = 2;
     return;
   }
-  final here = sessionInTheMainCheckoutHere(runsFlutter: runsFlutterTest(args));
+  final (command: asks, :suites) = suitesSaid(args);
+  final unsaid = sizeRefusal(asks, suites);
+  if (unsaid != null) {
+    stderr.writeln('test_queue: $unsaid.');
+    exitCode = 2;
+    return;
+  }
+  final here = sessionInTheMainCheckoutHere(runsFlutter: runsFlutterTest(asks));
   if (here != null) {
     stderr.writeln('test_queue: $here.');
     exitCode = 2;
@@ -1985,14 +2013,14 @@ Future<void> main(List<String> args) async {
   }
   runAtIdle();
   exitCode = await inTurn(
-    args.join(' '),
-    asked: askedSuites(args),
-    files: filesAsked(args),
-    work: workAsked(args, timesOnThisMachine()),
-    longest: longestAsked(args, timesOnThisMachine()),
+    asks.join(' '),
+    asked: suites ?? askedSuites(asks),
+    files: filesAsked(asks),
+    work: workAsked(asks, timesOnThisMachine()),
+    longest: longestAsked(asks, timesOnThisMachine()),
     first: aReleaseBuildRunsIn(Directory.current.path, DateTime.now()),
-    (suites) async {
-      final (:command, :limit) = timeLimitOf(placed(args, suites));
+    (given) async {
+      final (:command, :limit) = timeLimitOf(placed(asks, given));
       final temp = RunTemp.take();
       try {
         final started = await Process.start(

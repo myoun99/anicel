@@ -93,7 +93,7 @@ if [ -n "$WINDIR" ] && command -v cmd >/dev/null; then
     | grep -viE 'Git.(usr.bin|usr.local.bin|mingw64.bin|bin)$' | grep -v '^$' | paste -sd ';')"
   printf '@echo off\r\nset "PATH=%s"\r\ncd /d "%s"\r\nflutter test test\\architecture\\tests_do_not_race_the_code_test.dart\r\n' \
     "$no_bash" "$(native "$LANE")" >"$LOGS/no_bash.bat"
-  bash "$HERE/run.sh" test_queue cmd //c "$(cd "$LOGS" && pwd -W)\\no_bash.bat" >"$LOGS/no_bash.log" 2>&1
+  bash "$HERE/run.sh" test_queue suites 1 cmd //c "$(cd "$LOGS" && pwd -W)\\no_bash.bat" >"$LOGS/no_bash.log" 2>&1
   ran=$?
   said="$(grep -h '^gpu_engine:' "$LANE"/.dart_tool/hooks_runner/gpu_engine/*/stdout.txt 2>/dev/null)"
   check "with no bash on PATH, the test is green" "$([ "$ran" -eq 0 ]; echo $?)"

@@ -639,14 +639,31 @@ void main() {
       expect(askedSuites(['flutter', 'test', '--concurrency', '3']), 3);
     });
 
-    test('🚨a script holds two and no more: what the line gives it, it is '
-        'never told', () {
-      expect(askedSuites(['bash', 'x.sh']), kSuitesOfAScript);
-      expect(askedSuites(['bash', 'x.sh', '-j', '9']), kSuitesOfAScript);
-      expect(askedSuites(['timeout', '9', 'dart', 'tool/x.dart']), 2);
-      // An analysis holds one, by the files it is counted to have.
-      expect(askedSuites(['flutter', 'analyze']), isNull);
-      expect(filesAsked(['flutter', 'analyze']), 1);
+    test('🚨what the line can read nothing of says how many it fills, or is '
+        'refused', () {
+      const script = ['timeout', '9', 'bash', 'x.sh', '-j', '9'];
+      expect(askedSuites(script), isNull);
+      expect(sizeRefusal(script, null), contains('suites <how many>'));
+      final said = suitesSaid(['timeout', '9', 'suites', '2', ...script.skip(2)]);
+      expect(said.command, script);
+      expect(said.suites, 2);
+      expect(sizeRefusal(said.command, said.suites), isNull);
+      expect(suitesSaid(['suites', '3', 'bash', 'x.sh']).suites, 3);
+      for (final none in [
+        ['suites', '0', 'bash', 'x.sh'],
+        ['suites', 'bash', 'x.sh'],
+      ]) {
+        expect(suitesSaid(none).suites, isNull, reason: '$none');
+        expect(sizeRefusal(suitesSaid(none).command, null), isNotNull);
+      }
+      for (final read in [
+        ['flutter', 'test', 'a_test.dart'],
+        ['bash', 'wrap.sh', 'flutter', 'test', '-j', '2'],
+        ['timeout', '9', 'flutter', 'analyze'],
+        ['dart', 'analyze', 'lib'],
+      ]) {
+        expect(sizeRefusal(read, null), isNull, reason: '$read');
+      }
     });
 
     test('a flutter test says how many test files it names, a folder by '
