@@ -85,11 +85,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The tab of the panel [id] of the sheets' group, opened from its button.
+  /// The tab of the sheet [id] in their group, which stands open from the
+  /// start.
   Future<Finder> tabOfTheSheets(WidgetTester tester, String id) async {
-    await tester.tap(railGroupButton(sheets));
-    await tester.pumpAndSettle();
-    final tab = keyed('panel-tab-$id');
+    final tab = keyed('timeline-mode-$id-button');
     await tester.ensureVisible(tab);
     await tester.pumpAndSettle();
     return tab;
