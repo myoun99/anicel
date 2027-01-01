@@ -36,6 +36,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
+import '../../helpers/settle_async.dart';
 import '../../helpers/wait_window.dart';
 
 /// 🗣️유저 2027-01-01 (card places-that-act-on-one-of-several-picked, Q1):
@@ -838,7 +839,16 @@ void main() {
       );
 
       session.frameRangeSelection.value = null;
+      // The playhead goes there with the frame's picture.
       session.selectFrameIndex(1);
+      expect(
+        await settleAsync(
+          tester,
+          () => session.editingFrameCursor.value == 1,
+        ),
+        isTrue,
+        reason: '⛔premise',
+      );
       for (final row in [w, x, y]) {
         ink(session, row, 1, null);
       }
