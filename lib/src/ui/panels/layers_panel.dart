@@ -1,35 +1,19 @@
-import 'dart:async' show unawaited;
-
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
-import '../../core/set_toggle.dart';
 import '../../models/attached_layer_resolve.dart' show AttachStands;
-import '../../models/cel_layers.dart';
-import '../../models/cel_layers_edited.dart';
 import '../../models/frame_id.dart';
-import '../../models/layer.dart';
 import '../../models/layer_id.dart';
-import '../../models/timeline_row_address.dart'
-    show
-        CelNodeHeld,
-        CelNodeRowAddress,
-        LayerRowAddress,
-        SelectableRowAddress;
-import '../../services/cel_layers_laid.dart' show celEyeShutOver;
 import '../brush/transform_tool_options.dart';
 import '../editor_session_manager.dart';
 import '../media/media_pool_chooser.dart' show MediaFileChooser;
-import '../session/session_roles.dart' show CelPictureKeys;
 import '../session/tab_rail_wiring.dart';
 import '../text/app_strings.dart' show AppText;
-import '../text/model_vocabulary.dart' show CelLayerNodeWords;
 import '../timeline/held_row_pin.dart';
-import '../timeline/layer_color_window.dart' show openLayerColorWindow;
 import '../timeline/layer_controls_row_facts.dart';
 import '../timeline/layer_label_controls.dart'
-    show RailSwipeColumn, layerSectionLabelSlotWidth;
+    show layerSectionLabelSlotWidth;
 import '../timeline/layer_matte_entrance.dart' show LayerMatteEntrance;
 import '../timeline/layer_rail_columns.dart'
     show layerBigRowSlotWidth, layerRailEndPadding, layerRailLeadingWidth;
@@ -62,8 +46,7 @@ import '../timeline/toolbar_panel_context.dart' show TimelineToolbarPanelContext
 import '../widgets/content_scrollbar.dart';
 import '../widgets/empty_state_text.dart';
 import 'inner_layer_carry.dart';
-import 'inner_layer_hands.dart';
-import 'layer_cel_row.dart';
+import 'layer_cel_lines.dart';
 import 'layer_panel_lines.dart';
 import 'layers_panel_view.dart';
 
@@ -168,7 +151,7 @@ class _LayersPanelState extends State<LayersPanel> {
     _session,
     standing: () => switch (_list.standLine(_laid)) {
       -1 => _session.standing.timelineStandingRow,
-      final line => _keyOf(_laid.lines[line]),
+      final line => _laid.keyOf(_laid.lines[line]),
     },
   );
 
@@ -220,27 +203,24 @@ class _LayersPanelState extends State<LayersPanel> {
 
   LayerPanelList get _list => LayerPanelList(_session, widget.view);
 
-  void _turnCels(LayerId layer) {
-    final shut = _session.panelViews.shutCels;
-    setState(() => shut.value = toggledSet(shut.value, layer));
-    _foldInto(LayerRowAddress(layer), (held) => held.row == layer);
-  }
-
-  /// What a fold has put away goes from the selection into [swallower], as on
-  /// the timeline (`RowSelection.foldRowSelection`). An opened one put
-  /// nothing away: none of what is in it was selected.
-  void _foldInto(
-    SelectableRowAddress swallower,
-    bool Function(CelNodeHeld held) within,
-  ) => _session.rowSelectionVerbs.foldRowSelection(
-    vanished: (row) => row is CelNodeRowAddress && within(row.held),
-    swallower: swallower,
+  /// The lines under the rows.
+  late final LayerCelLines _under = LayerCelLines(
+    _session,
+    list: () => _list,
+    laid: () => _laid,
+    carry: _carry,
+    pin: _held,
+    moves: _celMoves,
+    innerPictures: () => widget.innerPictures,
+    relist: setState,
+    light: () => _light(_list.standLine(_laid)),
   );
 
   /// 🚨THE HAND HOLDS NO LINE IT CANNOT SEE: what this build lists no more
   /// goes out of it once the frame is built, whatever took it — a playhead,
   /// another view, a cut gone to, a folder shut, an undo. What a fold hands
-  /// on went first ([_foldInto], `Standing.handOffOnFold`).
+  /// on went first (`LayerCelLines._foldInto`,
+  /// `Standing.handOffOnFold`).
   ///
   /// ↩️The times a line goes were counted, and the ones not counted left it
   /// held: an inner layer of one cut, selected with every cel listed, went
@@ -250,17 +230,10 @@ class _LayersPanelState extends State<LayersPanel> {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _session.rowSelectionVerbs.letGoOfCelNodesBut({
-        for (final line in _laid.lines) _keyOf(line),
+        for (final line in _laid.lines) _laid.keyOf(line),
       });
     });
   }
-
-  /// Stands on what is [held] in [cel]: the playhead goes to
-  /// where it first shows, and stays where it is if it already shows it.
-  void _goTo(CelNodeHeld held, CelFirstShown cel) => _session.standOnRow(
-    CelNodeRowAddress(held),
-    frameIndex: _list.standsOn(held.row, cel) ? null : cel.at,
-  );
 
   // ── the lines ────────────────────────────────────────────────────────
 
@@ -344,7 +317,7 @@ class _LayersPanelState extends State<LayersPanel> {
     final held = _held.held;
     final pinned = held == null
         ? -1
-        : _laid.lines.indexWhere((line) => _keyOf(line) == held);
+        : _laid.lines.indexWhere((line) => _laid.keyOf(line) == held);
     return [
       for (
         var index = laid.startIndex;
@@ -369,268 +342,12 @@ class _LayersPanelState extends State<LayersPanel> {
         axis: Axis.horizontal,
         hooks: _dragHooks,
         // A sweep goes over the lines between the rows too.
-        onRowSelectionSpan: (_, delta) => _sweptOver(delta),
+        onRowSelectionSpan: (_, delta) => _under.sweptOver(delta),
         selectRowDeltaAt: (offset) =>
             (offset / _laid.lineEdges.extentOf(0)).floor(),
         pin: _held,
         child: child,
       );
-
-  void _sweptOver(int lines) =>
-      _session.rowSelectionVerbs.updateRowSelectionOver([
-        for (final line in _laid.lines) _keyOf(line),
-      ], lines);
-
-  /// The [index]th line, a cel's or of what is inside one: grabbed as every
-  /// row of a rail is ([LayerRowDragTarget]) — all over but on its controls,
-  /// by the pen and the mouse, a finger scrolling the list — to be swept, or
-  /// carried where it is selected and inside a cel. Where a cel stands is the
-  /// timeline's to say.
-  Widget _celRow(
-    LayerControlsRowGrid grid,
-    int index,
-    CelFirstShown cel,
-    CelNodePlace at,
-  ) {
-    final line = _laid.lines[index];
-    final key = _keyOf(line);
-    final held = (row: _laid.rows[line.row].layer.id, cel: cel.cel, at: at);
-    final face = _faceOf(_laid.rows[line.row].layer, cel, held);
-    final row = LayerCelRow(
-      face: face,
-      look: _lookOf(grid, switch (face.node) {
-        null => grid.hooks.rowPictures,
-        CelLayer(:final number) => widget.innerPictures?.call(number),
-        CelFolder() => null,
-      }),
-      standOf: () => (
-        drawn: _session.layerStack.celHasContentForLayer(face.layer, cel.at),
-        stood: index < _laid.lines.length && index == _list.standLine(_laid),
-      ),
-      hands: _handsOn(held, cel, face, settled: grid.hooks.onSettledPress),
-    );
-    return face.node == null
-        ? LayerRowDragTarget.selectOnly(
-            subject: KeyRowSubject(key),
-            rowExtent: _laid.lineEdges.extentOf(0),
-            axis: Axis.horizontal,
-            hooks: _carry.hooks,
-            onSelectCrossed: _sweptOver,
-            onGripTaken: () => _held.take(key),
-            onGripReleased: () => _held.release(key),
-            grip: () => [LayerCelRow.chipOf(face)],
-            child: row,
-          )
-        : LayerRowDragTarget(
-            subject: KeyRowSubject(key),
-            slotBefore: null,
-            rowExtent: _laid.lineEdges.extentOf(0),
-            axis: Axis.horizontal,
-            hooks: _carry.hooks,
-            onGripTaken: () => _held.take(key),
-            onGripReleased: () => _held.release(key),
-            grip: () => [
-              for (final it in _carry.carriedBy(held))
-                LayerCelRow.chipOf(_faceOf(face.layer, cel, it)),
-            ],
-            onSelectCrossed: _sweptOver,
-            onCrossed: (steps, _, inRow) => _carry.crossed(
-              _laid,
-              held,
-              from: _laid.lines.indexWhere((line) => _keyOf(line) == key),
-              hand: (steps: steps, inRow: inRow),
-            ),
-            child: row,
-          );
-  }
-
-  /// The [index]th line, of the cel its row shows where it shows none: the
-  /// row's own to a hand — a press stands on it, a drag sweeps from it — with
-  /// nothing on it to turn.
-  Widget _noCelRow(LayerControlsRowGrid grid, int index) {
-    final layer = _laid.rows[_laid.lines[index].row].layer;
-    final LayerCelFace face = (
-      layer: layer,
-      cel: null,
-      at: const [],
-      node: null,
-      nameOf: () => '',
-      laying: laidPlain,
-      hiddenAbove: false,
-      passes: false,
-      twirl: null,
-    );
-    return LayerRowDragTarget.selectOnly(
-      subject: KeyRowSubject(_keyOf(_laid.lines[index])),
-      rowExtent: _laid.lineEdges.extentOf(0),
-      axis: Axis.horizontal,
-      hooks: _carry.hooks,
-      // Counted from the line of the row, the one over this.
-      onSelectCrossed: (lines) => _sweptOver(lines + 1),
-      grip: () => [LayerCelRow.chipOf(face)],
-      child: LayerCelRow(
-        face: face,
-        look: _lookOf(grid, grid.hooks.rowPictures),
-        standOf: () => (drawn: false, stood: false),
-        hands: (
-          pick: () => _session.standOnRow(LayerRowAddress(layer.id)),
-          settled: grid.hooks.onSettledPress,
-          menu: (_, _) => false,
-          doubleClick: (_) => () {},
-          openColor: (_, _) {},
-          show: (_) {},
-          lay: (_) {},
-        ),
-      ),
-    );
-  }
-
-  /// How a line under a row stands, [pictures] beside its name.
-  LayerCelLook _lookOf(LayerControlsRowGrid grid, RowPictures? pictures) => (
-    pictures: pictures,
-    pictureHeight: widget.view.pictures.height,
-    twoLines: widget.view.pictures.twoLines,
-    size: Size(grid.metrics.railRowExtent, _laid.lineEdges.extentOf(0)),
-    columns: grid.metrics.railColumns,
-    optionalColumns: grid.hooks.optionalRailColumns,
-    moves: _celMoves,
-  );
-
-  /// What a press on the line of [held], in [cel], does.
-  LayerCelHands _handsOn(
-    CelNodeHeld held,
-    CelFirstShown cel,
-    LayerCelFace face, {
-    required VoidCallback? settled,
-  }) {
-    final node = face.node;
-    final verbs = _session.celLayers;
-    List<CelNodeHeld> actedOn() =>
-        _session.rowSelectionVerbs.celNodesActedOnBy(held);
-    // 🗣️F-765-Q2 (유저 2027-01-01): 「누른 폴더는 아무것도 안하는게 기존
-    // 규칙에 맞지않나?」 — a folder's line is pressed for nothing. ↩️It took
-    // the playhead to its cel.
-    void pick() {
-      if (node is CelFolder) return;
-      // The layer first: what stands on the cel stands on it.
-      if (node case CelLayer(:final number)) {
-        verbs.standOn(held.row, cel.cel, number);
-      }
-      _goTo(held, cel);
-      _light(_list.standLine(_laid));
-    }
-
-    return (
-      pick: pick,
-      settled: node is CelFolder ? null : settled,
-      // After the very pick its tap makes, as a layer's row opens its own.
-      menu: (context, press) {
-        // What is held with it before the press stands anywhere: a stand
-        // lets the selection go.
-        final all = actedOn();
-        pick();
-        return node == null
-            ? openCelMenu(
-                context,
-                press,
-                _session,
-                on: (laying: face.laying, held: all),
-              )
-            : openInnerLayerMenu(
-                context,
-                press,
-                _session,
-                on: (pressed: held, held: all, node: node),
-              );
-      },
-      openColor: (anchor, ofThePair) => openLayerColorWindow(
-        anchor,
-        innerLayerColorHand(verbs, laying: face.laying, held: actedOn()),
-        ofThePair,
-      ),
-      doubleClick: (context) {
-        if (node == null) {
-          return () => unawaited(nameCelStoodOn(context, _session));
-        }
-        final on = (pressed: held, held: actedOn(), node: node);
-        return () => unawaited(renameInnerLayer(context, _session, on: on));
-      },
-      show: (laid) => verbs.showLaid(actedOn(), laid),
-      lay: (laid) => verbs.lay(actedOn(), laid),
-    );
-  }
-
-  /// What the row of [held], in [cel] of [layer], says.
-  LayerCelFace _faceOf(Layer layer, CelFirstShown cel, CelNodeHeld held) {
-    final layers = layer.frameById(cel.cel)?.layers ?? CelLayers.plain;
-    final node = held.at.isEmpty ? null : layers.nodeAt(held.at);
-    return (
-      layer: layer,
-      cel: cel,
-      at: held.at,
-      node: node,
-      nameOf: () =>
-          node?.labelIn(AppText.strings) ?? _list.nameOf(layer, cel),
-      laying: node?.laying ?? layers.laying,
-      hiddenAbove: celEyeShutOver(layers, held.at),
-      passes: node == null && _list.passesAt(layer, cel.at),
-      twirl: _twirlOf(held, node),
-    );
-  }
-
-  /// The twirl of a cel, over its layers, and of a folder inside one.
-  ({bool open, VoidCallback turn})? _twirlOf(
-    CelNodeHeld held,
-    CelLayerNode? node,
-  ) {
-    final shut = _session.panelViews.shutInnerLayers;
-    return switch (node) {
-      CelLayer() => null,
-      CelFolder(:final collapsed) => (
-        open: !collapsed,
-        turn: () {
-          _session.celLayers.turn(held, collapsed: !collapsed);
-          _foldInto(
-            CelNodeRowAddress(held),
-            (it) =>
-                it.row == held.row &&
-                it.cel == held.cel &&
-                it.at.length > held.at.length &&
-                celPlaceIsIn(it.at, held.at),
-          );
-        },
-      ),
-      null => (
-        open: !shut.value.contains(_session.celOf(held)),
-        turn: () {
-          final cel = _session.celOf(held);
-          setState(() => shut.value = toggledSet(shut.value, cel));
-          _foldInto(
-            CelNodeRowAddress(held),
-            (it) => it.at.isNotEmpty && _session.celOf(it) == cel,
-          );
-        },
-      ),
-    };
-  }
-
-  /// What [line] is of, wherever it stands: a row by its address, as its drag
-  /// takes its pin, and by that of its row a line of no cel.
-  SelectableRowAddress _keyOf(LayerPanelLine line) =>
-      switch ((line.cel, line.at)) {
-        (final shown?, final at?) => CelNodeRowAddress((
-          row: _laid.rows[line.row].layer.id,
-          cel: shown.cel,
-          at: at,
-        )),
-        _ => _laid.rows[line.row].address,
-      };
-
-  /// What tells [line] from every other: a line of no cel has its row's key.
-  Object _idOf(LayerPanelLine line) => switch (line) {
-    (row: _, cel: null, at: _?) => (none: _keyOf(line)),
-    _ => _keyOf(line),
-  };
 
   /// The lines in the window, each where it stands.
   Widget _windowedLines(LayerControlsRowGrid grid, RowBerthMap berths) =>
@@ -641,7 +358,7 @@ class _LayersPanelState extends State<LayersPanel> {
               Positioned(
                 key: line.at == null
                     ? berths.keyOf(_laid.rows[line.row])
-                    : ValueKey<Object>(_idOf(line)),
+                    : ValueKey<Object>(_laid.idOf(line)),
                 left: 0,
                 right: 0,
                 top: _laid.lineEdges.startOf(index),
@@ -658,8 +375,8 @@ class _LayersPanelState extends State<LayersPanel> {
                       onRowSelectionSpan: grid.hooks.onRowSelectionSpan,
                     ),
                   ),
-                  (final cel?, final at?) => _celRow(grid, index, cel, at),
-                  (null, _) => _noCelRow(grid, index),
+                  (final cel?, final at?) => _under.row(grid, index, cel, at),
+                  (null, _) => _under.noCelRow(grid, index),
                 },
               ),
         ],
@@ -731,7 +448,7 @@ class _LayersPanelState extends State<LayersPanel> {
               if (!_list.isShut(layer.id)) layer.id,
           },
           isOpen: (layer) => !_list.isShut(layer),
-          toggle: _turnCels,
+          toggle: _under.turnCels,
         ),
         // Each row shows its picture on its line.
         bigRows: false,
@@ -816,7 +533,7 @@ class _LayersPanelState extends State<LayersPanel> {
         ),
         rowAt: (index) => (
           row: laid.lines[index],
-          id: _idOf(laid.lines[index]),
+          id: laid.idOf(laid.lines[index]),
         ),
       ),
       child: RailRowLines(
@@ -840,7 +557,7 @@ class _LayersPanelState extends State<LayersPanel> {
                 left: layerSectionLabelSlotWidth,
                 child: TimelineRowSelectionBands(
                   selection: _session.rowSelection,
-                  rows: [for (final line in laid.lines) _keyOf(line)],
+                  rows: [for (final line in laid.lines) laid.keyOf(line)],
                   edges: laid.lineEdges,
                   crossExtent:
                       constraints.maxWidth - layerSectionLabelSlotWidth,
@@ -865,34 +582,12 @@ class _LayersPanelState extends State<LayersPanel> {
         column: column,
         valueOf: (line) => line.at == null
             ? valueOf(_laid.rows[line.row])
-            : _buttonOf(line, column)?.on,
+            : _under.buttonOf(line, column)?.on,
         toggle: (line) => line.at == null
             ? toggle(_laid.rows[line.row])
-            : _buttonOf(line, column)?.turn(),
+            : _under.buttonOf(line, column)?.turn(),
       ),
   ];
-
-  /// The button [line] has in [column], as the document has it now: a sweep
-  /// asks before the panel is built again.
-  ({bool on, VoidCallback turn})? _buttonOf(
-    LayerPanelLine line,
-    Object column,
-  ) {
-    final layer = _session.layerById(_laid.rows[line.row].layer.id);
-    final (row: _, :cel, :at) = line;
-    if (layer == null ||
-        cel == null ||
-        at == null ||
-        column is! RailSwipeColumn) {
-      return null;
-    }
-    final held = (row: layer.id, cel: cel.cel, at: at);
-    return layerCelButtonIn(
-      column,
-      _faceOf(layer, cel, held),
-      (laid) => _session.celLayers.lay([held], laid),
-    );
-  }
 
   /// [rows] as the place a matte is drawn onto, as the rail's are.
   Widget _matted(TimelineGridHooks hooks, Widget rows) =>

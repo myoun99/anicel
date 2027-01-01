@@ -2909,14 +2909,7 @@ void main() {
   /// ⚠️108 → 109 on 2027-01-01, one named: `LayerSwitchVerbs`, as a row's
   /// kind turns only where every cut linked with it lets it.
   /// 🔬`clean_code_diff` over `eb58271b67` names it and no other.
-  ///
-  /// ⚠️109 → 110 the same day, and it comes back DOWN: `_LayersPanelState`
-  /// crossed as a cel's layers came to be swept, carried and folded as the
-  /// rows over them are. It has more jobs than one — what a line under a row
-  /// says and does is not the list's window — and four lanes laid over this
-  /// one change the same file, so it is divided once they have landed
-  /// (board: the-layer-panels-state-is-one-class-of-many-jobs).
-  const longClasses = 110;
+  const longClasses = 109;
 
   late CleanCodeScan scan;
   setUpAll(() {

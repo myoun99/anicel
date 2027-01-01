@@ -5,6 +5,8 @@ import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/timeline_row_address.dart'
+    show CelNodeRowAddress, SelectableRowAddress;
 import '../../services/cut_frame_composite_plan.dart'
     show celPassesAt, exposedCelIdAt;
 import '../editor_session_manager.dart';
@@ -36,6 +38,27 @@ typedef LayerPanelLaid = ({
   /// Where every line stands: what the window is cut from.
   TimelineRowEdges lineEdges,
 });
+
+/// What the lines of a build are called.
+extension LayerPanelLineNames on LayerPanelLaid {
+  /// What [line] is of, wherever it stands: a row by its address, as its drag
+  /// takes its pin, and by that of its row a line of no cel.
+  SelectableRowAddress keyOf(LayerPanelLine line) =>
+      switch ((line.cel, line.at)) {
+        (final shown?, final at?) => CelNodeRowAddress((
+          row: rows[line.row].layer.id,
+          cel: shown.cel,
+          at: at,
+        )),
+        _ => rows[line.row].address,
+      };
+
+  /// What tells [line] from every other: a line of no cel has its row's key.
+  Object idOf(LayerPanelLine line) => switch (line) {
+    (row: _, cel: null, at: _?) => (none: keyOf(line)),
+    _ => keyOf(line),
+  };
+}
 
 /// [rows], each [extent] tall with the lines [under] it as tall.
 LayerPanelLaid layLayerPanel(
