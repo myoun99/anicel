@@ -1,9 +1,9 @@
 # native_toolchain_rust refuses a bare `stable`: the version is pinned so
 # every machine and runner builds the engine with the same compiler.
-# Windows x64 is this PC and the Surface Pro 11 (Intel). Android is every
-# ABI the Play bundle ships today — 32-bit ARM and x86_64 too (관제 opened
-# build 1089's AAB, gpu-engine-feasibility 2026-11-05) — whether 32-bit
-# stays is gpu-engine-feasibility-Q2's to say.
+# Windows x64 is this PC and the Surface Pro 11 (Intel). Android is the two
+# ABIs the app ships, both 64-bit: 32-bit ARM went by the user's word
+# (gpu-engine-feasibility-Q2, 2026-11-05) and out of the app on 2026-12-19
+# (test/tool/the_android_app_ships_for_64_bit_alone_test.dart).
 #
 # The Apple and Linux targets are every one the connection round builds,
 # all at once (유저, gpu-engine-skeleton-Q10 2026-11-07: 「연결 라운드에
@@ -25,7 +25,6 @@ targets = [
   "aarch64-apple-ios-sim",
   "aarch64-linux-android",
   "aarch64-pc-windows-msvc",
-  "armv7-linux-androideabi",
   "x86_64-apple-darwin",
   "x86_64-linux-android",
   "x86_64-pc-windows-msvc",
