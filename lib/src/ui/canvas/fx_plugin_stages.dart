@@ -355,9 +355,11 @@ final class FxPluginStages implements PluginSteps {
   /// was run ahead of a stroke on a frame, and the frame left.
   static void letGoOf(Object source) => _keptSteps.letGo(source);
 
-  /// Whether what the step over [source] made there is kept.
+  /// Whether what the step over [source] made there is kept — not the place
+  /// for it alone, which a recording that met the step leaves.
   @visibleForTesting
-  static bool debugKeepsOn(Object source) => _keptSteps.keptOf(source) != null;
+  static bool debugKeepsOn(Object source) =>
+      _keptSteps.keptOf(source)?.output != null;
 
   static const int _rounds = 16;
 
