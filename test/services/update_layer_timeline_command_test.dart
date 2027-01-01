@@ -15,6 +15,8 @@ import 'package:anicel/src/services/commands/update_layer_timeline_command.dart'
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/project_repository.dart';
 
+import '../helpers/two_linked_cuts.dart';
+
 void main() {
   test('execute applies after layer and undo restores before layer', () {
     final before = Layer(
@@ -73,6 +75,37 @@ void main() {
     expect(_layer(repository), after);
     command.undo();
     expect(_layer(repository), before);
+  });
+
+  // 관제 2027-01-01: an undo goes back to what the write stood on, and not to
+  // what it was read from.
+  test('🚨of two writes of one bank, the second undone alone leaves the cel '
+      'the first brought', () {
+    final cuts = TwoLinkedCuts();
+    final read = [cuts.rowOf(TwoLinkedCuts.one), cuts.rowOf(cuts.two)];
+    UpdateLayerTimelineCommand bringing(Layer row, String cel) =>
+        UpdateLayerTimelineCommand(
+          repository: cuts.s.repository,
+          before: row,
+          after: row.copyWith(
+            frames: [...row.frames, Frame(id: FrameId(cel), duration: 1)],
+          ),
+        );
+    List<List<FrameId>> banks() => [
+      for (final cut in [TwoLinkedCuts.one, cuts.two])
+        [for (final cel in cuts.rowOf(cut).frames) cel.id],
+    ];
+    const x = FrameId('x');
+    const y = FrameId('y');
+
+    final first = bringing(read.first, 'x')..execute();
+    final second = bringing(read.last, 'y')..execute();
+    expect(banks(), List.filled(2, [cuts.cel, x, y]));
+
+    second.undo();
+    expect(banks(), List.filled(2, [cuts.cel, x]));
+    first.undo();
+    expect(banks(), List.filled(2, [cuts.cel]));
   });
 }
 

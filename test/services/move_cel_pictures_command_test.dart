@@ -222,6 +222,22 @@ void main() {
     expect(keptBy(target), {a, b});
   });
 
+  test('🚨two pictures for one cel are refused before any is hung', () {
+    final target = coordinator();
+    seed(target, a, 10);
+    seed(target, b, 20);
+    seed(target, c, 30);
+
+    expect(
+      MoveCelPicturesCommand(
+        coordinator: target,
+        moves: [(a, b), (b, c), (d, c)],
+      ).execute,
+      throwsStateError,
+    );
+    expect([for (final cel in [a, b, c]) redOf(target, cel)], [10, 20, 30]);
+  });
+
   test('a cel named twice gives its picture once — the second move would '
       'give it again', () {
     final target = coordinator();
