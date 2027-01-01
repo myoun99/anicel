@@ -137,6 +137,18 @@ class _FolderAndAttachmentCommands {
         if (_holdsRows(project, use.rowId)) {
           continue;
         }
+        // No row rides one that rides: what rides this one in its own cut —
+        // here a drop that carries such is none — is let go of there.
+        // ↩️An empty folder hung on it there rode on (2027-01-01).
+        final cut = requireCut(
+          project,
+          cutIdOfLayer(project, use.rowId, standing: null)!,
+        );
+        for (final rider in cut.layers) {
+          if (rider.attachedToLayerId == use.rowId) {
+            commands.add(lettingGo(cut, rider, description: description));
+          }
+        }
         commands.add(
           SetLayerAttachmentCommand(
             repository: _coordinator.repository,
