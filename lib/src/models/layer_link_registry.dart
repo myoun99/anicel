@@ -282,6 +282,11 @@ class LayerLinkRegistry {
         LayerLinkMember(trackId: trackId, cutId: cutId, layerId: layerId);
   }
 
+  /// What (cut, layer) has in common with every row that shows its cels and
+  /// with no other: the group it is linked in, or itself.
+  Object bankOf({required CutId cutId, required LayerId layerId}) =>
+      groupOf(cutId: cutId, layerId: layerId) ?? (cutId, layerId);
+
   /// How many use sites share (cut, layer)'s pictures — 1 when unlinked
   /// (the link badge's "N곳에서 사용 중" count).
   int useCountOf({required CutId cutId, required LayerId layerId}) {

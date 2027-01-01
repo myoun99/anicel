@@ -94,14 +94,13 @@ class RenderCaches {
           key,
     );
 
-  /// The row whose cels' pictures [row] of [cut] shows, by the link table
-  /// [brushFrameStore] resolves its keys by: its link group's first, or
-  /// itself.
-  Object pictureHomeOf(Cut cut, LayerId row) =>
-      _project.repository.currentProject?.linkRegistry
-          .groupOf(cutId: cut.id, layerId: row)
-          ?.canonical
-          .layerId ??
+  /// Whose cels' pictures [row] of [cut] shows, by the link table
+  /// [brushFrameStore] resolves its keys by.
+  Object pictureBankOf(Cut cut, LayerId row) =>
+      _project.repository.currentProject?.linkRegistry.bankOf(
+        cutId: cut.id,
+        layerId: row,
+      ) ??
       row;
 
   /// Sets the cel stores' hot budgets from [budgets]: the drawings' own,

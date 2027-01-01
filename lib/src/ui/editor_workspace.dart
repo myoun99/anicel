@@ -1847,7 +1847,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       // Each row's eye from before the solo (a-solo-redraws-the-conte-
       // panel-pictures-Q1).
       asPictured: session.visibilitySolo.cutAsWithoutSolo,
-      homeOf: session.renderCaches.pictureHomeOf,
+      bankOf: session.renderCaches.pictureBankOf,
       // The paper a frame's page is laid with (`PlaybackRig`), as the
       // canvas shows it (I-187-Q12).
       paper: () => session.projectSettings.shownPlanes.paper,

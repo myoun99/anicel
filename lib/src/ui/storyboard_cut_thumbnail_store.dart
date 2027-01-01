@@ -225,7 +225,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     )?
     renderCel,
     Cut Function(Cut cut)? asPictured,
-    Object Function(Cut cut, LayerId row)? homeOf,
+    Object Function(Cut cut, LayerId row)? bankOf,
     ProjectBackground Function()? paper,
     ValueListenable<AppCameraLookSettings>? look,
     EditorCacheInvalidationHub? invalidationHub,
@@ -234,7 +234,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
        _renderCel = renderCel ?? _noCelRender,
        _originalSize = originalSize,
        _asPictured = asPictured ?? _asItIs,
-       _homeOf = homeOf ?? _itsOwn,
+       _bankOf = bankOf ?? _itsOwn,
        _paper = paper ?? _defaultPaper,
        _look = look,
        _hub = invalidationHub {
@@ -269,8 +269,8 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
 
   static Cut _asItIs(Cut cut) => cut;
 
-  /// The row a row's pictures are kept under — the session's: its link
-  /// group's first (`RenderCaches.pictureHomeOf`). Every picture here is made
+  /// Whose pictures a row's cels show — the session's: its link group's, or
+  /// its own (`RenderCaches.pictureBankOf`). Every picture here is made
   /// of it ([_signatureFor], [_celPicture]): two rows that part keep the ids
   /// of their cels, so one linked again, or parted again by an undo, shows
   /// other pictures under the ids it had — with no stroke drawn for a count
@@ -278,7 +278,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// on the strip, on the paper and in a big row, till something was drawn
   /// in it (검증/메인PC 2027-01-01). Its own for a store no links stand
   /// behind: a test's.
-  final Object Function(Cut cut, LayerId row) _homeOf;
+  final Object Function(Cut cut, LayerId row) _bankOf;
 
   static Object _itsOwn(Cut cut, LayerId row) => row;
 
@@ -556,7 +556,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
         ? CelLayers(nodes: [CelLayer(number: cel.pictureId.number)])
         : celLayersOf(cut, cel.layerId, held);
     final madeOf = (
-      _homeOf(cut, cel.layerId),
+      _bankOf(cut, cel.layerId),
       _laidDigest(layers),
       [
         for (final layer in layers.layers)
@@ -703,7 +703,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
       generation,
       () {
         _spelled += 1;
-        return _spelledSignature(cut, generation, _homeOf);
+        return _spelledSignature(cut, generation, _bankOf);
       },
     );
   }
@@ -727,7 +727,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
 String _spelledSignature(
   Cut cut,
   int generation,
-  Object Function(Cut cut, LayerId row) homeOf,
+  Object Function(Cut cut, LayerId row) bankOf,
 ) {
   final buffer = StringBuffer()
     ..write(cut.canvasSize.width)
@@ -748,7 +748,7 @@ String _spelledSignature(
       ..write('|')
       ..write(layer.id.value)
       ..write(':')
-      ..write(homeOf(cut, layer.id))
+      ..write(bankOf(cut, layer.id))
       ..write(':')
       ..write(layer.isVisible)
       ..write(':')
