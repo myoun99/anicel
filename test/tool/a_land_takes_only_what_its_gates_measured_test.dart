@@ -69,7 +69,7 @@ void main() {
       );
       expect(
         codeOf('crate_input').join('\n'),
-        contains(r'for path in "${CRATE_INPUTS[@]}"; do'),
+        contains(r'ls-files --stage -- "${CRATE_INPUTS[@]}"'),
         reason: 'what makes a lane pay is what a green is kept for — one '
             'list (관제 2026-11-14)',
       );
@@ -741,16 +741,32 @@ void main() {
   // one pays refusal 8: one list for both.
   test('⛔what the crate\'s tests read outside its tree is all in what they '
       'answer to, and nothing else is', () {
-    final kept = RegExp(r'^CRATE_INPUTS=\(([^)]*)\)', multiLine: true)
+    final words = RegExp(r'^CRATE_INPUTS=\(([^)]*)\)', multiLine: true)
         .firstMatch(File('tool/lane.sh').readAsStringSync())![1]!
         .split(RegExp(r'\s+'))
         .where((word) => word.isNotEmpty)
         .toList();
+    final kept = [
+      for (final word in words)
+        if (!word.startsWith("'")) word,
+    ];
+    final leftOut = [
+      for (final word in words)
+        if (word.startsWith("'")) word.substring(3, word.length - 1),
+    ];
+    expect(leftOut, ['test/fixtures/public_files']);
     final read = <String>{};
     for (final file in _rustSources('packages/gpu_engine/rust')) {
       final crate = _crateOf(file.parent);
       for (final line in file.readAsLinesSync()) {
         if (line.trimLeft().startsWith('//')) continue;
+        for (final path in leftOut) {
+          expect(
+            line,
+            isNot(contains(path.split('/').last)),
+            reason: '${file.path} names what a green does not answer for',
+          );
+        }
         for (final literal in _climbingLiteral.allMatches(line)) {
           final placeholder = RegExp(r'^\{([^}]*)\}/').firstMatch(literal[2]!);
           // `{checkout}` is .cargo/config.toml's QA_CHECKOUT: the workspace's

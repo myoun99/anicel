@@ -23,15 +23,15 @@ void main() {
       'lowered', () {
     final turn = read('tool/cargo_turn.sh');
     final hold = turn.indexOf('  cat <&0 >/dev/null &\n');
-    final otherwise = turn.indexOf('\nelse\n', hold);
-    final lowered = turn.indexOf('\n  at_idle\n');
-    final cargo = turn.indexOf(r'CARGO_TARGET_DIR="$SHARED_TARGET" cargo "$@"');
+    final held = turn.indexOf('\n  exit\nfi\n', hold);
+    final lowered = turn.indexOf('\nat_idle\n');
+    final cargo = turn.indexOf(RegExp('^ *cargo ', multiLine: true));
 
     expect(turn, contains(r'. "$TOOL_DIR/at_idle.sh"'));
-    expect(hold, isNonNegative);
+    expect([hold, held], everyElement(isNonNegative));
     expect(
       lowered,
-      greaterThan(otherwise),
+      greaterThan(held),
       reason: "the hook's cargo is its caller's, under a flutter command "
           'this script did not start',
     );

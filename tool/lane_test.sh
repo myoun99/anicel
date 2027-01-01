@@ -283,6 +283,13 @@ EOF
 # When it says redrelease, the tests fail in release alone.
 cat > "$E/bin/cargo" <<'EOF'
 #!/bin/bash
+# The build before a test is cargo_turn.sh's (cargo_turn_test.sh, 21): it
+# stands, and is none of the runs counted here — but where a crate is not
+# downloaded, which it is the first to say.
+case " $* " in
+  *" --target "*) ;;
+  *" --no-run "*) [ "${LANE_TEST_CARGO:-ok}" = absent ] || exit 0 ;;
+esac
 echo "$(basename "$(dirname "$(dirname "$(dirname "$PWD")")")") cargo $*" >> "$LANE_TEST_LOG"
 # Asked for a target, it writes down the C compiler and archiver it was
 # handed for Android.

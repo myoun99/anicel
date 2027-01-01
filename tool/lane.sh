@@ -1001,24 +1001,31 @@ host_triple() {
 # it is here (a_land_takes_only_what_its_gates_measured_test.dart walks
 # them), and one no test reads any more is no input: sdk/fx went when the
 # spec 1 fx host did (fx-plugin-sdk-publish, 2026-12-02).
+# ⚖️test/fixtures but one folder, not the files by name: two helpers of the
+# crate's read a file there by a name handed to them, which no walk can
+# list, so what is new there is an input till somebody says it is not.
+# public_files are other programs' files the app's own readers are held to;
+# two of them more, and no line of Rust, asked a land for an hour of engine
+# tests (12-30, card a-public-sample-makes-the-gate-run-every-engine-test).
 CRATE_INPUTS=(packages/gpu_engine/rust test/fixtures assets/fonts
   lib/src/native/qa_pen_points.dart
   lib/src/native/qa_tablet_bridge.dart
-  lib/src/services/audio/audio_resample_stream.dart)
+  lib/src/services/audio/audio_resample_stream.dart
+  ':!test/fixtures/public_files')
 
 # What the crate's tests in the lane at $1 answer to, as one word: this
 # machine (its GPU answers), its toolchain, and what they read as the
 # lane's commit holds it — or nothing while any of that holds an edit nobody
 # committed, for then the commit is not what ran.
 crate_input() {
-  local p="$1" path
+  local p="$1"
   [ -z "$(git -C "$p" status --porcelain -- "${CRATE_INPUTS[@]}")" ] || return 0
   {
     echo "${MACHINE:-trunk}"
     rustc -vV
-    for path in "${CRATE_INPUTS[@]}"; do
-      echo "$path $(git -C "$p" rev-parse -q --verify "HEAD:$path" 2>/dev/null)"
-    done
+    # The index, which is the commit where nothing is edited: `ls-tree`
+    # takes no path left out.
+    git -C "$p" ls-files --stage -- "${CRATE_INPUTS[@]}"
   } | git hash-object --stdin
 }
 

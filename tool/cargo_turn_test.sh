@@ -30,7 +30,9 @@
 # and run by itself, as CI's keep job runs it, lays the same (the same day) ·
 # a cargo in a folder of the caller's own waits for no turn but that
 # folder's, runs at Idle and out of the window as every other, and keeps
-# its builds and the incremental cache it is given (2026-12-27).
+# its builds and the incremental cache it is given (2026-12-27) · a test is
+# built first, in the same turn, and the build's time is none of the tests'
+# (2027-01-01).
 #
 # ⛔NO CHECK COUNTS SECONDS THE MACHINE DOES NOT KEEP (관제 2026-12-19, card
 # the-cargo-limit-check-counts-seconds-the-machine-does-not-keep): beside
@@ -68,6 +70,13 @@ git -C "$STAGE" -c user.name=t -c user.email=t@t commit -qm stage
 git -C "$STAGE" worktree add -q "$LANE" 2>/dev/null
 cat > "$TMP/bin/cargo" <<CARGO
 #!/usr/bin/env bash
+# The build a test is asked for first (section 21): written down apart, as
+# every other section reads the runs alone.
+case " \$* " in *" --no-run "*)
+  echo "\$([ -e "$STAGE/.git/cargo-target.turn" ] && echo held || echo free) \$*" >> "$TMP/built"
+  sleep "\${FAKE_BUILD_SECONDS:-0}"
+  exit "\${FAKE_BUILD_EXIT:-0}" ;;
+esac
 echo "start \$\$ \$(date +%s%N) \$CARGO_TARGET_DIR \$*" >> "$LOG"
 echo "incremental \${CARGO_INCREMENTAL-unset}" >> "$TMP/env"
 # The class it runs at, as Windows says it (section 17).
@@ -856,6 +865,43 @@ check "and runs once it closes" "$([ "$(grep -c '^end' "$LOG")" -eq 1 ]; echo $?
 (cd "$LANE" && bash tool/cargo_turn.sh --folder mine test) 2>"$TMP/mine.err"
 check "a folder named by a bare word is refused, and told how (exit 2)" \
   "$([ $? -eq 2 ] && grep -q 'has a / in it' "$TMP/mine.err"; echo $?)"
+
+# 21 (card the-engine-tests-limit-counts-their-build-too, 2027-01-01): a
+# test is two cargos in one turn, the build and then the tests, and the
+# ceiling is each one's.
+: > "$LOG"; rm -f "$TMP/built"
+(cd "$STAGE" && FAKE_SECONDS=0 bash tool/cargo_turn.sh test --release -p media -- a_name) 2>/dev/null
+check "a test is built first, with what it was asked, holding the turn" \
+  "$([ "$(cat "$TMP/built" 2>/dev/null)" = "held test --no-run --release -p media -- a_name" ]; echo $?)"
+check "and then run as it was asked, once" \
+  "$([ "$(grep -c '^start' "$LOG")" -eq 1 ] && grep -q ' test --release -p media -- a_name$' "$LOG"; echo $?)"
+# Each is given two thirds of the ceiling: past it together, inside it alone.
+# A machine too slow for that is given a longer one, of the same shares.
+for limit in 9 30 90; do
+  (cd "$STAGE" && CARGO_TURN_LIMIT="$limit" FAKE_BUILD_SECONDS=$((limit * 2 / 3)) \
+    FAKE_SECONDS=$((limit * 2 / 3)) bash tool/cargo_turn.sh test) 2>/dev/null
+  code=$?
+  [ "$code" -ne 0 ] || break
+done
+check "the build's time is none of the tests' (got $code at $limit s)" \
+  "$([ "$code" -eq 0 ]; echo $?)"
+: > "$LOG"
+(cd "$STAGE" && CARGO_TURN_LIMIT=2 FAKE_BUILD_SECONDS=600 \
+  bash tool/cargo_turn.sh test) 2>"$TMP/built.err"
+code=$?
+check "a build that hangs is ended at the ceiling, and no test is asked" \
+  "$([ "$code" -eq 124 ] && grep -q 'ran past 2 s' "$TMP/built.err" && [ ! -s "$LOG" ]; echo $?)"
+(cd "$STAGE" && FAKE_BUILD_EXIT=101 bash tool/cargo_turn.sh test) 2>/dev/null
+code=$?
+check "nor after one that does not compile, whose code is the run's (got $code)" \
+  "$([ "$code" -eq 101 ] && [ ! -s "$LOG" ] && [ ! -e "$TURN" ]; echo $?)"
+rm -f "$TMP/built"
+for asked in "build --release" "test --no-run" "test --doc"; do
+  # shellcheck disable=SC2086
+  (cd "$STAGE" && FAKE_SECONDS=0 bash tool/cargo_turn.sh $asked) 2>/dev/null
+done
+check "what is no test, builds alone, or is built as it runs has no build before it" \
+  "$([ "$(wc -l < "$TMP/built" | tr -d ' ')" = 1 ] && grep -qx 'held test --no-run' "$TMP/built"; echo $?)"
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

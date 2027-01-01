@@ -32,6 +32,14 @@
 # HOOK'S OWN CARGO, below). The turn says its ceiling in what a waiter
 # reads: «at most <seconds> s».
 #
+# A `test` is two cargos in one turn, each with that ceiling: the build
+# (`--no-run`), and then what it was asked, which finds all built. ↩️One
+# ceiling was over both till 2027-01-01 (card the-engine-tests-limit-counts-
+# their-build-too): on 12-30 the engine's debug tests were cut at 45 minutes
+# with 2,264 passed, none red and more passing — 14 of the 45 had gone to a
+# build beside the machine's other runs. A build cargo refuses, or that does
+# not compile, is the run's answer, and no test is asked.
+#
 # `--folder hook` is the build hook's folder of its own,
 # packages/gpu_engine/rust/target-hook, with a turn of its own — the same
 # law on a second folder (관제 2026-11-08 00:24, connection-round-checklist
@@ -425,40 +433,56 @@ end_the_build_of() {
 
 # A script's `&` would leave cargo deaf to an interrupt, so one ends what it
 # started. A hold reads what its caller writes it the same way.
-if [ -n "$HOLD" ]; then
-  say_folder
-  cat <&0 >/dev/null &
-else
-  # 🗣️AT IDLE, AS THE GATES RUN (유저 2026-12-18, card an-engine-test-
-  # waits-30-s-for-the-adapters-under-load-Q1 — tool/at_idle.sh says why):
-  # a cargo a session runs here by hand ran at Normal, and the land's Idle
-  # engine tests beside it starved. ⛔Not a hold: the hook's cargo is its
-  # caller's, under a `flutter` command this script did not start.
-  at_idle
-  [ -n "$OWN" ] || export CARGO_INCREMENTAL=0
-  CARGO_TARGET_DIR="$SHARED_TARGET" cargo "$@" <&0 &
-fi
-run=$!
 # A signal leaves its word, and the round that finds it ends the run: ended
 # in the trap, inside the wait, the shell itself aborted and cargo ran on
 # (tool/nap.sh).
 stopped=
 trap 'stopped=130' INT
 trap 'stopped=143' TERM
-started=$SECONDS
-while kill -0 "$run" 2>/dev/null; do
-  if [ -n "$stopped" ]; then
-    end_tree "$run"
-    exit "$stopped"
-  fi
-  if [ $((SECONDS - started)) -ge "$LIMIT" ]; then
-    [ -z "$HOLD" ] || end_the_build_of "$CALLER"
-    end_tree "$run"
-    wait "$run" 2>/dev/null
-    echo "cargo_turn: cargo ran past ${LIMIT} s — ended, with what it started" >&2
-    exit 124
-  fi
-  nap 1
-done
-[ -z "$stopped" ] || exit "$stopped"
-wait "$run"
+# Waits for what was just started, to its end or the ceiling, and answers
+# as it did.
+see_it_out() {
+  local run=$1 started=$SECONDS
+  while kill -0 "$run" 2>/dev/null; do
+    if [ -n "$stopped" ]; then
+      end_tree "$run"
+      exit "$stopped"
+    fi
+    if [ $((SECONDS - started)) -ge "$LIMIT" ]; then
+      [ -z "$HOLD" ] || end_the_build_of "$CALLER"
+      end_tree "$run"
+      wait "$run" 2>/dev/null
+      echo "cargo_turn: cargo ran past ${LIMIT} s — ended, with what it started" >&2
+      exit 124
+    fi
+    nap 1
+  done
+  [ -z "$stopped" ] || exit "$stopped"
+  wait "$run"
+}
+# Whether [$@] is a `test` with a build of its own to do first. Cargo
+# refuses `--no-run` with `--doc`, whose tests are built as they run.
+builds_first() {
+  [ "$1" = test ] || return 1
+  case " $* " in *" --no-run "* | *" --doc "*) return 1 ;; esac
+}
+if [ -n "$HOLD" ]; then
+  say_folder
+  cat <&0 >/dev/null &
+  see_it_out $!
+  exit
+fi
+# 🗣️AT IDLE, AS THE GATES RUN (유저 2026-12-18, card an-engine-test-
+# waits-30-s-for-the-adapters-under-load-Q1 — tool/at_idle.sh says why):
+# a cargo a session runs here by hand ran at Normal, and the land's Idle
+# engine tests beside it starved. ⛔Not a hold: the hook's cargo is its
+# caller's, under a `flutter` command this script did not start.
+at_idle
+[ -n "$OWN" ] || export CARGO_INCREMENTAL=0
+export CARGO_TARGET_DIR="$SHARED_TARGET"
+if builds_first "$@"; then
+  cargo test --no-run "${@:2}" <&0 &
+  see_it_out $! || exit
+fi
+cargo "$@" <&0 &
+see_it_out $!
