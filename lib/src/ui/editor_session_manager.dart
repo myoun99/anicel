@@ -4404,12 +4404,13 @@ class EditorSessionManager extends ChangeNotifier
       layerVerbs.rowsADeleteTakes(layerVerbs.deletableSelectedLayerIds());
 
   /// What the shared delete takes of the layer panel's lines selected: those
-  /// of rows that stay.
+  /// of rows that stay, and of this cut's rows alone, as of the rows
+  /// themselves ([LayerVerbs.deletableSelectedLayerIds]).
   List<CelNodeHeld> get celNodesToDelete {
     final going = _rowsTheDeleteTakes;
     return [
       for (final held in rowSelectionVerbs.selectedCelNodes)
-        if (!going.contains(held.row)) held,
+        if (!going.contains(held.row) && layers.byId(held.row) != null) held,
     ];
   }
 

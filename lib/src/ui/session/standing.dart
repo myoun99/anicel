@@ -1109,13 +1109,21 @@ class Standing {
   /// lanes left the storyboard standing on a lane nobody could see: the
   /// window drew the row while the flip walked the lane a frame at a time,
   /// and Delete aimed at its keys.
+  ///
+  /// A row of the timeline's goes with what the layer panel lists under it —
+  /// its cels and the layers inside them: one rail's folds are the other's.
   void handOffOnFold({
     required TimelineRowAddress swallower,
     required bool Function(TimelineRowAddress address) vanished,
     WorkingPanel panel = WorkingPanel.timeline,
   }) {
     _rowSelectionVerbs.foldRowSelection(
-      vanished: (row) => row is TimelineRowAddress && vanished(row),
+      vanished: (row) => switch (row) {
+        final TimelineRowAddress row => vanished(row),
+        CelNodeRowAddress(:final held) =>
+          panel == WorkingPanel.timeline &&
+              vanished(LayerRowAddress(held.row)),
+      },
       swallower: swallower,
     );
     if (panel == WorkingPanel.storyboard) {

@@ -191,7 +191,6 @@ class _LayersPanelState extends State<LayersPanel> {
     // Other rows, or rows of another height: the one stood on is elsewhere.
     if (oldWidget.view != widget.view) {
       _turnToTheStand();
-      SchedulerBinding.instance.addPostFrameCallback((_) => _letGoOfTheGone());
     }
   }
 
@@ -233,13 +232,22 @@ class _LayersPanelState extends State<LayersPanel> {
     swallower: swallower,
   );
 
-  /// The lines a playhead or the view took away, out of the hand.
+  /// 🚨THE HAND HOLDS NO LINE IT CANNOT SEE: what this build lists no more
+  /// goes out of it once the frame is built, whatever took it — a playhead,
+  /// another view, a cut gone to, a folder shut, an undo. What a fold hands
+  /// on went first ([_foldInto], `Standing.handOffOnFold`).
+  ///
+  /// ↩️The times a line goes were counted, and the ones not counted left it
+  /// held: an inner layer of one cut, selected with every cel listed, went
+  /// with a Delete pressed on the next (F-759, 상담 2027-01-01).
   void _letGoOfTheGone() {
-    if (mounted) {
+    if (_session.rowSelectionVerbs.selectedCelNodes.isEmpty) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _session.rowSelectionVerbs.letGoOfCelNodesBut({
         for (final line in _laid.lines) _keyOf(line),
       });
-    }
+    });
   }
 
   /// Stands on what is [held] in [cel]: the playhead goes to
@@ -257,7 +265,6 @@ class _LayersPanelState extends State<LayersPanel> {
     if (_session.playbackRig.playback.isActive) return;
     if (!listEquals(_list.celsStoodOn(_laid), _celsListed)) {
       setState(() {});
-      SchedulerBinding.instance.addPostFrameCallback((_) => _letGoOfTheGone());
     }
     if (_list.standNow() != _turnedTo) _turnToTheStand();
   }
@@ -655,6 +662,8 @@ class _LayersPanelState extends State<LayersPanel> {
   @override
   Widget build(BuildContext context) {
     if (_session.activeCutOrNull == null) {
+      _laid = layLayerPanel(const [], extent: 0, under: (_) => []);
+      _letGoOfTheGone();
       return EmptyStateText(
         AppText.strings.noCutSelected,
         key: const ValueKey<String>('layers-empty-no-cut'),
@@ -679,6 +688,7 @@ class _LayersPanelState extends State<LayersPanel> {
     );
     _celsListed = _list.celsStoodOn(_laid);
     _light(_list.standLine(_laid));
+    _letGoOfTheGone();
     return PressMenuScope(
       menus: PanelPressMenus.over(
         context,
