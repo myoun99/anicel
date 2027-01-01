@@ -126,6 +126,9 @@ void main() {
             ..setProjectBackdrop(stage.backdrop)
             ..setPasteboard(stage.board);
           await app.inRealTime(3);
+          if (beneath) {
+            await app.goesBeneath();
+          }
           await aStroke(said);
         }
         if (smaller) {
@@ -304,6 +307,9 @@ void main() {
       );
       session.selectFrameIndex(0);
       await app.inRealTime(8);
+      if (beneath) {
+        await app.goesBeneath();
+      }
 
       late int paper;
       late Rect stoodAt;
@@ -643,6 +649,9 @@ void main() {
         for (final MapEntry(key: said, value: scene) in scenes.entries) {
           scene();
           await app.inRealTime(6);
+          if (beneath) {
+            await app.goesBeneath();
+          }
           photos['$said, at rest'] = await app.photo();
           final pen = await app.aLine(
             Offset(-60, -40 + 6.0 * photos.length / 3),
