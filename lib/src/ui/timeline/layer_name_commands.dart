@@ -252,12 +252,18 @@ Future<void> renameActiveCutWithDialog(
 /// The same window for [cut] — the active one's ([renameActiveCutWithDialog])
 /// or a row's of the timeline panel's cut list, which names a cut that may
 /// not be it (I-154).
+///
+/// With [cut] one of several picked, a scene typed here is every one's
+/// ([CutVerbs.cutsActedOnBy]), and the name [cut]'s alone — cuts are
+/// numbered apart by 자동 이름 지정. A scene nobody typed is given to none:
+/// the cuts picked may be of several. ↩️It was [cut]'s alone, and a scene
+/// of many cuts was typed one window at a time.
 Future<void> renameCutWithDialog(
   BuildContext context,
   EditorSessionManager session,
   Cut? cut,
 ) {
-  var scene = cut?.metadata.scene ?? '';
+  String? scene;
   return askAboutThenCommit<Cut, String>(
     context,
     cut,
@@ -267,7 +273,11 @@ Future<void> renameCutWithDialog(
       onSceneChanged: (typed) => scene = typed,
     ),
     // Asked of a cut only: the helper stands down where there is none.
-    commit: (name) =>
-        session.cutVerbs.renameCut(cut!.id, name, scene: scene.trim()),
+    commit: (name) => session.cutVerbs.renameCut(
+      cut!.id,
+      name,
+      scene: scene?.trim(),
+      withIt: session.cutVerbs.cutsActedOnBy(cut.id),
+    ),
   );
 }

@@ -453,6 +453,12 @@ class CutVerbs {
     return active == null ? const [] : [active];
   }
 
+  /// The cuts a press on [cutId] is about: every one the storyboard's range
+  /// covers where it is one of them, itself alone where it is not — as a
+  /// row's press is asked ([RowSelectionVerbs.rowsActedOnBy]).
+  List<CutId> cutsActedOnBy(CutId cutId) =>
+      addressedCutIds.contains(cutId) ? addressedCutIds : [cutId];
+
   /// The 색 라벨 the cut button shows: the first addressed cut's.
   LayerMark get addressedCutMark {
     final cutIds = addressedCutIds;
@@ -541,14 +547,27 @@ class CutVerbs {
 
   /// [cutId] named as [renameActiveCut] names the active one — a row of the
   /// timeline panel's cut list names a cut that may not be (I-154).
-  void renameCut(CutId cutId, String newName, {String? scene}) =>
-      _activeCut.onCut(cutId, _naming(newName, scene));
+  ///
+  /// The scene is given to the cuts of [withIt] too: a name is one cut's,
+  /// and a scene is of as many as are picked (F-574: 「복수선택이면
+  /// 복수선택에 적용이 기본」).
+  void renameCut(
+    CutId cutId,
+    String newName, {
+    String? scene,
+    List<CutId> withIt = const [],
+  }) => _activeCut.onCut(cutId, _naming(newName, scene, withIt: withIt));
 
-  void Function(CutId cutId) _naming(String name, String? scene) =>
+  void Function(CutId cutId) _naming(
+    String name,
+    String? scene, {
+    List<CutId> withIt = const [],
+  }) =>
       (cutId) => _project.cutCommandCoordinator.nameCut(
         cutId: cutId,
         name: name,
         scene: scene,
+        withIt: withIt,
       );
 
   /// Names each cut of [names] — ONE undo step. 자동 이름 지정's cuts (I-18,

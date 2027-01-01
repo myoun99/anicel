@@ -256,8 +256,12 @@ class CutCommandCoordinator {
   void renameCuts(Map<CutId, String> names) => _cuts.renameCuts(names);
   void setCutScene({required CutId cutId, required String scene}) =>
       _cuts.setCutScene(cutId: cutId, scene: scene);
-  void nameCut({required CutId cutId, required String name, String? scene}) =>
-      _cuts.nameCut(cutId: cutId, name: name, scene: scene);
+  void nameCut({
+    required CutId cutId,
+    required String name,
+    String? scene,
+    List<CutId> withIt = const [],
+  }) => _cuts.nameCut(cutId: cutId, name: name, scene: scene, withIt: withIt);
   void commitCutDurationDrag({
     required Map<CutId, int> beforeDurations,
     required Map<CutId, int> afterDurations,
