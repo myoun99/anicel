@@ -34,6 +34,8 @@ import '../../helpers/no_rooms_of_runs.dart';
 /// room with no lock at all counts as ended, and a lock nobody holds does
 /// too.
 void main() {
+  // As a suite before this one leaves it, where several run as one program.
+  setUpAll(SessionScratch.ensureThisRunsFolder);
   eachTestStartsWithNoRoomsOfRuns();
 
   Directory endedRun(String name, {bool withLock = true}) {
