@@ -1117,6 +1117,14 @@ void main() {
       [celName(1), 'Layer 1', celName(0), 'Layer 2', 'mine', 'Layer 1'],
     );
     expect(session.historyManager.undoCount, steps + 1);
+    expect(selected(tester), ['mine']);
+    expect(
+      session.currentFrameIndex,
+      celsFirstShownIn(session.layerById(row)!)
+          .singleWhere((it) => it.cel == cels[0])
+          .at,
+      reason: 'the playhead goes with it, to where that cel first shows',
+    );
     session.undo();
     await tester.pumpAndSettle();
 
@@ -1137,6 +1145,64 @@ void main() {
       lines(tester),
       [celName(1), 'mine', 'Layer 1', celName(0), 'Layer 2', 'Layer 1'],
     );
+  });
+
+  // 검증/메인PC 2027-01-02: two carried out of B's cel into D's left the hand
+  // on B's, where nothing was drawn, and nothing selected.
+  testWidgets('🎯what is carried into a cel of another row is stood on there, '
+      'all of it selected, as a block carried there is — and one undo takes '
+      'it back (F-766)', (tester) async {
+    final other = drawingRow(session, const [4]);
+    final into = session.layerById(other)!.timeline[0]!.frameId!;
+    session.celLayers.add(row, cels[0]);
+    session
+      ..selectLayer(row)
+      ..selectFrameIndex(0);
+    await pump(tester, all);
+    final steps = session.historyManager.undoCount;
+    final was = session.standingCelLayers.numberIn(row, cel(0));
+    final top = tester.getCenter(lineAt(0, [1]));
+    await drag(tester, top, tester.getCenter(lineAt(0, [0])));
+    expect(session.rowSelectionVerbs.selectedCelNodes, hasLength(2));
+    await drag(
+      tester,
+      top,
+      tester.getCenter(find.named('layers-cel-row-$other-$into')),
+    );
+
+    final there = session.layerById(other)!.frameById(into)!;
+    expect(there.layers.layers, hasLength(3), reason: '⛔premise');
+    expect(
+      session.rowSelection.value,
+      unorderedEquals([
+        for (final place in [1, 2])
+          CelNodeRowAddress((row: other, cel: into, at: [place])),
+      ]),
+    );
+    expect(session.activeLayerId, other);
+    expect(
+      session.standingCelLayers.numberIn(other, there),
+      there.layers.layers.last.number,
+    );
+
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(session.historyManager.undoCount, steps);
+    expect(cel(0).layers.layers, hasLength(2));
+    expect(session.standingCelLayers.numberIn(row, cel(0)), was);
+    final back = session.layerById(other)!.frameById(into)!;
+    expect(
+      session.standingCelLayers.numberIn(other, back),
+      back.layers.layers.single.number,
+    );
+    expect(session.rowSelectionVerbs.selectedCelNodes, isEmpty);
+    // The row stood on is the timeline's own answer too: a block carried to
+    // another row and taken back leaves the hand on that row.
+    expect(session.activeLayerId, other);
+    session.redo();
+    await tester.pumpAndSettle();
+    expect(session.historyManager.undoCount, steps + 1, reason: 'one press');
+    expect(session.activeLayerId, other);
   });
 
   testWidgets('a layer no hand named is called in another cel what it was '

@@ -6,13 +6,16 @@ import '../../models/cel_layers.dart';
 import '../../models/cel_layers_edited.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
-import '../../models/layer.dart' show Layer, layerAcceptsBrushInput;
+import '../../models/layer.dart'
+    show Layer, celsFirstShownIn, layerAcceptsBrushInput;
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_color.dart';
 import '../../models/layer_color_settings.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart' show LayerKind;
-import '../../models/timeline_row_address.dart' show CelNodeHeld;
+import '../../models/timeline_row_address.dart'
+    show CelNodeHeld, CelNodeRowAddress;
+import '../../services/cut_frame_composite_plan.dart' show exposedCelIdAt;
 import '../../services/project_lookup.dart' show celBankLanesOfRow;
 import '../canvas/flip_hud_model.dart' show FlipHudRow, FlipHudRun, FlipHudStack;
 import '../dialogs/dialog_verb.dart' show askThenCommit;
@@ -287,14 +290,58 @@ void carryInnerLayers(
   unawaited(
     _onceDrawnOn(context, session, {for (final it in held) it.row, to.row}, () {
       if (into() case final gap?) {
-        verbs.carry(
+        final landed = verbs.carry(
           [for (final it in now) ?it()],
           // Over what the file showed, where it is a cel of its own now.
           gap == to ? to : (row: gap.row, cel: gap.cel, at: const [1]),
           nameOf: innerLayerWords,
         );
+        _standOnTheLanded(session, landed);
       }
     }),
+  );
+}
+
+/// Stands on what [landed] in another cel, all of it selected there.
+///
+/// 🗣️F-766, as a block carried to another row on the timeline: the hand goes
+/// with what it carried, which stays selected. ↩️It was left on the cel it
+/// took it off, on an empty layer where that was all there was, and drew
+/// there (검증/메인PC 2027-01-02).
+void _standOnTheLanded(EditorSessionManager session, List<CelNodeHeld> landed) {
+  final cut = session.activeCutOrNull;
+  final held = landed.lastOrNull;
+  final row = held == null ? null : session.layerById(held.row);
+  if (cut == null || held == null || row == null) {
+    return;
+  }
+  final here = session.currentFrameIndex;
+  final shown =
+      exposedCelIdAt(cut: cut, layerId: held.row, frameIndex: here) == held.cel
+      ? here
+      : celsFirstShownIn(
+          row,
+        ).where((it) => it.cel == held.cel).firstOrNull?.at;
+  if (shown == null) {
+    return;
+  }
+  final step = session.historyManager.lastStep;
+  session.goToCut(
+    cut.id,
+    shown,
+    stand: () {
+      session.rowSelection.value = [
+        for (final it in landed) CelNodeRowAddress(it),
+      ];
+      session.standOnRow(
+        CelNodeRowAddress(held),
+        frameIndex: shown == here ? null : shown,
+      );
+      // The move is the edit's own: one undo takes it back from there.
+      if (step != null) {
+        session.historyManager.leftTheUserHere(step);
+      }
+    },
   );
 }
 

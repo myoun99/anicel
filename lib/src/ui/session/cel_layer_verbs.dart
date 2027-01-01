@@ -243,21 +243,25 @@ class CelLayerVerbs {
   /// with no name is called by its number in a cel, and is under another in
   /// the other's (검증/서피스 2027-01-02: 「レイヤー 2」 stood there as
   /// 「レイヤー 4」, and as 「レイヤー 6」 undone and carried again).
-  void carry(
+  ///
+  /// What landed in another cel, where it stands there; nothing of what stayed
+  /// in its own.
+  List<CelNodeHeld> carry(
     Iterable<CelNodeHeld> helds,
     CelNodeHeld to, {
     required String? Function(CelLayerNode node) nameOf,
   }) {
     if (staysInItsCel(helds, to)) {
       move(helds, to.at);
-      return;
+      return const [];
     }
     final cut = _project.activeCutOrNull;
     if (cut == null) {
-      return;
+      return const [];
     }
     const step = 'Move inner layer to another cel';
     final into = (row: to.row, cel: to.cel);
+    var landed = 0;
     _editEach(helds, step, (row, cel, taken) {
       final target = _celOf(into.row, into.cel);
       final held = [for (final place in taken) ?cel.layers.nodeAt(place)];
@@ -272,9 +276,16 @@ class CelLayerVerbs {
       );
       _copyPictures(cut, copyOf, from: (row: row, cel: cel.id), to: into);
       _write(into, layers, step, stoodOn: copyOf.keys.lastOrNull);
+      landed += held.length;
       final left = cel.layers.leftBy(taken, numbered: cel.nextLayerNumber);
       return (layers: left, stoodOn: _stoodOnIn(row, cel, left));
     });
+    // What each cel brought went in at the one gap, one run of them.
+    final [...inside, first] = to.at;
+    return [
+      for (var place = first; place < first + landed; place += 1)
+        (row: to.row, cel: to.cel, at: [...inside, place]),
+    ];
   }
 
   /// [helds] laid as [laid] has it of how each is laid now: its eye,
