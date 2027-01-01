@@ -55,6 +55,7 @@ import 'package:anicel/src/ui/envelope/cut_envelope_ink.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_tab_host.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_windows.dart';
+import 'package:anicel/src/ui/sliced_value_listenable_builder.dart';
 import 'package:anicel/src/ui/storyboard_layer_policy.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -175,13 +176,15 @@ void main() {
 
   /// The panel, brush on, with [tool] in hand, on the session's own stores —
   /// and every view it reports from here on. It is built again for what is
-  /// [heard] and for no news of the session, as the workspace builds it:
-  /// what a cut come to changes, a sheet hears itself (F-90).
+  /// [heard], and for [session]'s news where what is [printed] changed, as
+  /// the workspace builds it: for a cut come to, no sheet is (F-90).
   Future<List<CanvasViewport>> pumpPanel(
     WidgetTester tester,
+    EditorSessionManager session,
     Widget Function(ValueChanged<CanvasViewport> onViewportChanged) panel,
-    List<Listenable> heard,
-  ) async {
+    List<Listenable> heard, {
+    Object? Function()? printed,
+  }) async {
     final views = <CanvasViewport>[];
     await tester.binding.setSurfaceSize(const Size(1000, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -191,7 +194,11 @@ void main() {
         home: Scaffold(
           body: ListenableBuilder(
             listenable: Listenable.merge(heard),
-            builder: (context, _) => panel(views.add),
+            builder: (context, _) => SlicedListenableBuilder<Object?>(
+              listenable: session,
+              slice: printed ?? () => null,
+              builder: (context, _) => panel(views.add),
+            ),
           ),
         ),
       ),
@@ -388,6 +395,7 @@ void main() {
     addTearDown(cels.dispose);
     final views = await pumpPanel(
       tester,
+      session,
       (onViewportChanged) => ConteTabHost(
         session: session,
         thumbnails: null,
@@ -403,7 +411,8 @@ void main() {
         colorBackground: behind,
         brushAllowed: brushOn.value,
       ),
-      [ink, cels, brushOn],
+      [cels, brushOn, session.standingCelLayers.turns],
+      printed: () => ConteTabHost.printedBy(session),
     );
     return (session, views);
   }
@@ -425,6 +434,7 @@ void main() {
     addTearDown(ink.dispose);
     final views = await pumpPanel(
       tester,
+      session,
       (onViewportChanged) => TimesheetTabHost(
         session: session,
         viewport: CanvasViewport(),
@@ -439,7 +449,7 @@ void main() {
         brushAllowed: brushOn.value,
         onBrushAllowedChanged: (_) {},
       ),
-      [ink, brushOn],
+      [brushOn],
     );
     return (session, views);
   }
@@ -508,6 +518,7 @@ void main() {
     addTearDown(ink.dispose);
     final views = await pumpPanel(
       tester,
+      session,
       (onViewportChanged) => CutEnvelopeTabHost(
         session: session,
         onViewportChanged: onViewportChanged,
@@ -520,7 +531,8 @@ void main() {
         colorBackground: behind,
         brushAllowed: brushOn.value,
       ),
-      [ink, brushOn],
+      [brushOn],
+      printed: () => CutEnvelopeTabHost.shownBy(session),
     );
     return (session, views);
   }
