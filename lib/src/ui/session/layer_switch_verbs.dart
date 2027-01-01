@@ -3,22 +3,24 @@ import '../../models/attached_layer_resolve.dart'
     show groupFoldOpen, isSyncedAttachedLayer;
 import '../../models/attached_mode.dart';
 import '../../models/attached_placement.dart';
+import '../../models/covering_storyboard_normalize.dart'
+    show timelineMadeAConte;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/frame.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/se_sound.dart';
-import '../../models/storyboard_coverage.dart';
 import '../../models/track_transitions.dart' show cutTransitionHandlesIn;
 import '../../models/track_matte.dart';
 import '../../models/track_matte_resolve.dart';
 import '../../services/commands/link_mirror.dart'
-    show linkMirrorRows, linkMirrorTargets, selvesInEveryCut;
+    show linkMirrorRows, selvesInEveryCut;
 import '../../services/commands/update_layer_clip_command.dart';
 import '../../services/commands/update_layer_kind_command.dart'
-    show rowCanTurnInto;
+    show rowCanTurnInto, rowsTurningTogether;
 import '../../services/commands/update_layer_matte_command.dart';
 import '../../services/commands/update_layer_timesheet_command.dart';
 
@@ -531,12 +533,13 @@ class LayerSwitchVerbs {
     // the row covered, and a cut linked with it without its blocks (01-01).
     _project.historyManager.runAsOneStep('Change the layer type', () {
       if (kind == LayerKind.storyboard) {
-        for (final member in linkMirrorTargets(
+        for (final turning in rowsTurningTogether(
           _project.repository.requireProject(),
           cutId: row.cut.id,
           layerId: layerId,
+          kind: kind,
         )) {
-          _coverItsCut(member.cutId, member.layerId);
+          _coverItsCut(turning.cutId, turning.layerId);
         }
       }
       _project.cutCommandCoordinator.updateLayerKind(
@@ -550,53 +553,50 @@ class LayerSwitchVerbs {
   }
 
   /// Lays the row ([cutId], [layerId]) over the whole of its cut — each of
-  /// the rows linked with the one pressed, which turn with it. ↩️The one
-  /// pressed alone was: the others were contes with holes.
+  /// the rows that turn with the one pressed. ↩️The one pressed alone was:
+  /// the others were contes with holes.
   ///
   /// A storyboard row TILES its cut, so a row that becomes one is filled
-  /// to cover before it changes kind — otherwise its holes would show as
-  /// "X" cells in the timeline while the strip, which reads the coverage
-  /// rule, showed none. An empty row takes a fresh blank panel, which is
-  /// what a new storyboard row is born with.
+  /// to cover before it changes kind ([timelineMadeAConte]) — otherwise its
+  /// holes would show as "X" cells in the timeline while the strip, which
+  /// reads the coverage rule, showed none. An empty row takes a fresh blank
+  /// panel, which is what a new storyboard row is born with — one riding
+  /// another is a conte's row with nothing on it, and stays that.
   ///
   /// ↩️It took a whole new storyboard row's place (#752), the row's name
   /// carried over and nothing else — what the row wears went, its label
   /// first (F-424). The panel is the birth's; the row stays the row.
   /// ↩️The panel stood alone in its bank: a cut linked with this one lost
   /// every cel it showed there (상담 2027-01-01).
-  ///
-  /// 🚨A block past the conte's end stays where it is, as the store leaves
-  /// one (`covering_storyboard_normalize.dart`): covering is no reason to
-  /// lose a drawing. ↩️It went with the cover, and in a cut nobody looked at
-  /// (상담 2027-01-01).
   void _coverItsCut(CutId cutId, LayerId layerId) {
     final project = _project.repository.requireProject();
     final layer = requireLayerAnywhere(project, layerId);
+    // A synced row's timing is its base's.
+    if (isSyncedAttachedLayer(layer) ||
+        (isAttachedLayer(layer) && layer.timeline.isEmpty)) {
+      return;
+    }
     final cutDuration = requireCut(project, cutId).duration;
-    // The row's drawings stay where they are in the cut's frames; its
-    // panels take the conte's timing from where the conte starts in them —
-    // after the のりしろ an arriving O.L asks for (F-227).
-    final conteStart = cutTransitionHandlesIn(project, cutId).head;
-    final filled = storyboardTimelineFilledToCover(
-      timeline: layer.timeline,
+    Frame? made;
+    final timeline = timelineMadeAConte(
+      layer.timeline,
       cutDuration: cutDuration,
-      conteStart: conteStart,
-    );
-    final blank = filled == null
-        ? coveringCelFor(
-            frameId: _frameIds.mintFrameId(layer.id),
-            cutDuration: cutDuration,
-          )
-        : null;
-    final covered = layer.copyWith(
-      frames: [...layer.frames, ?blank?.frame],
-      timeline: {
-        ...?filled,
-        ...?blank?.timeline,
-        for (final MapEntry(key: start, value: block)
-            in layer.timeline.entries)
-          if (!block.ghost && start >= conteStart + cutDuration) start: block,
+      // The row's drawings stay where they are in the cut's frames; its
+      // panels take the conte's timing from where the conte starts in them —
+      // after the のりしろ an arriving O.L asks for (F-227).
+      handles: cutTransitionHandlesIn(project, cutId),
+      blank: () {
+        final cel = coveringCelFor(
+          frameId: _frameIds.mintFrameId(layer.id),
+          cutDuration: cutDuration,
+        );
+        made = cel.frame;
+        return cel.timeline.values.single;
       },
+    );
+    final covered = layer.copyWith(
+      frames: [...layer.frames, ?made],
+      timeline: timeline,
     );
     if (covered != layer) {
       _controllers.timelineController.commitLayerTimelineDrag(
