@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/session_row_button_presses.dart';
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
     show LayerRowSubject;
 
@@ -12,10 +13,10 @@ import '../../helpers/a_folder_made_by_hand.dart';
 import '../../helpers/a_session_of_painted_rows.dart';
 import '../../helpers/attached_run.dart';
 
-/// Every row of a cut let go on every other one, and every folder taken
-/// away, in every cut of the open timeline: taken back, the project is the
-/// one before it, and done again the one after it — whose cuts' rows stand
-/// whole ([rowsStandWhole]).
+/// Every row of a cut let go on every other one and deleted, and every
+/// folder taken away, in every cut of the open timeline: taken back, the
+/// project is the one before it, and done again the one after it — whose
+/// cuts' rows stand whole ([rowsStandWhole]).
 ///
 /// Such a step is never its own cut's alone: a cut linked with it takes it along,
 /// one made one with it in another timeline is it, and a row on the conte
@@ -78,6 +79,13 @@ void main() {
               () => _letGo(s, cut: cut, held: held, onto: onto),
             );
           }
+          press('in cut $cut, ${row.name} deleted', () {
+            s.selectCut(s.activeTrack.cuts[cut].id);
+            s.selectLayer(s.layers[held].id);
+            if (s.layerVerbs.canDeleteActiveLayer) {
+              s.layerVerbs.deleteActiveLayer();
+            }
+          });
           if (row.kind.groupsLayers) {
             press('in cut $cut, ${row.name} taken away', () {
               s.selectCut(s.activeTrack.cuts[cut].id);
@@ -149,6 +157,17 @@ final _cuts = <String, void Function(EditorSessionManager s)>{
     s.cutClipboard.copy();
     s.timelineVerbs.addTimeline();
     s.cutClipboard.pasteLinked();
+  },
+  // What the structure gives the next cut is none of this one's turn.
+  'a cut in two timelines, a row on its conte let go free since': (s) {
+    mirrorsOn(s, conteRow(s, const [2]), 1);
+    drawingRow(s, const [4]);
+    s.cutClipboard.copy();
+    s.timelineVerbs.addTimeline();
+    s.cutClipboard.pasteLinked();
+    SessionRowButtonPresses(s).toggleAttachSynced(
+      s.layers.firstWhere((row) => row.attachedToLayerId != null).id,
+    );
   },
 };
 

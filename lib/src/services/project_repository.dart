@@ -60,7 +60,7 @@ import '../models/track_conte_laying.dart'
 import '../models/track_transitions.dart'
     show drawnFrameCountOf, transitionHandlesByCut;
 import '../models/transition_geometry.dart' show CutTransitionHandles;
-import '../models/track.dart' show TrackFx;
+import '../models/track.dart' show Track, TrackFx;
 import '../models/track_id.dart';
 import 'project_lookup.dart'
     show attachedMirrorGroupOf, layerAnywhereOrNull, requireMemoBlockAt;
@@ -320,20 +320,15 @@ class ProjectRepository {
     if (forgotten.isEmpty) {
       return;
     }
-    updateProject(
-      (project) => project.copyWith(
-        tracks: mappedOrSame(
-          project.tracks,
-          (track) => forgotten
-              .where((rows) => rows.trackId == track.id)
-              .fold(
-                track,
-                (track, rows) => track.copyWith(
-                  conte: track.conte.withRowsBack(rows.was, rows.keys),
-                ),
-              ),
-        ),
-      ),
+    _updateEveryTrack(
+      (track) => forgotten
+          .where((rows) => rows.trackId == track.id)
+          .fold(
+            track,
+            (track, rows) => track.copyWith(
+              conte: track.conte.withRowsBack(rows.was, rows.keys),
+            ),
+          ),
     );
   }
 
@@ -355,18 +350,20 @@ class ProjectRepository {
     );
   }
 
-  /// One write of every cut of the open timeline through [update].
-  void _updateEveryCut(Cut Function(Cut cut) update) {
-    updateProject((project) {
-      final tracks = mappedOrSame(project.tracks, (track) {
+  /// One write of every cut of every timeline through [update]: a 동기컷's
+  /// conte is laid wherever it stands, so what an undo owes of it is owed
+  /// there. ↩️The open timeline's alone were written.
+  void _updateEveryCut(Cut Function(Cut cut) update) =>
+      _updateEveryTrack((track) {
         final cuts = mappedOrSame(track.cuts, update);
         return identical(cuts, track.cuts) ? track : track.copyWith(cuts: cuts);
       });
-      return identical(tracks, project.tracks)
-          ? project
-          : project.copyWith(tracks: tracks);
-    });
-  }
+
+  void _updateEveryTrack(Track Function(Track track) update) => updateProject(
+    (project) => project.withTracksOfEveryTimeline(
+      (tracks) => mappedOrSame(tracks, update),
+    ),
+  );
 
   /// Takes off each head of [heads] — heads the structure put on rows that
   /// joined a conte, by [asOneConteWrite]'s answer — from the row it was put

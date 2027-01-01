@@ -134,13 +134,18 @@ typedef ConteRowsForgotten = ({
 /// the row that came back, it was given as THAT cut's had been turned: a
 /// synced row let go free, deleted and undone was born free in the next cut
 /// (card a-deleted-conte-row-comes-back-as-it-was-turned, 2027-01-01).
+///
+/// Of every timeline: a 동기컷's conte is laid wherever it stands. ↩️The open
+/// one's alone were told, and the other's row came back made anew.
 List<ConteRowsForgotten> conteRowsForgotten(Project? before, Project? after) {
   if (before == null || after == null || identical(before, after)) {
     return const [];
   }
-  final now = {for (final track in after.tracks) track.id: track.conte};
+  final now = {
+    for (final track in after.tracksOfEveryTimeline) track.id: track.conte,
+  };
   return [
-    for (final track in before.tracks)
+    for (final track in before.tracksOfEveryTimeline)
       if (now[track.id] case final conte? when !identical(conte, track.conte))
         if ({for (final entry in track.conte.entries) entry.key}
                 .difference({for (final entry in conte.entries) entry.key})
