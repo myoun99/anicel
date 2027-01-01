@@ -105,102 +105,104 @@ abstract final class DrawnIcons {
       IconData(0xE02D, fontFamily: _family);
   static const IconData tools =
       IconData(0xE02E, fontFamily: _family);
-  static const IconData transform =
+  static const IconData trackMatte =
       IconData(0xE02F, fontFamily: _family);
-  static const IconData transformNormal =
+  static const IconData transform =
       IconData(0xE030, fontFamily: _family);
-  static const IconData autoFrameOn =
+  static const IconData transformNormal =
       IconData(0xE031, fontFamily: _family);
-  static const IconData blurLinearOn =
+  static const IconData autoFrameOn =
       IconData(0xE032, fontFamily: _family);
-  static const IconData brushBarOn =
+  static const IconData blurLinearOn =
       IconData(0xE033, fontFamily: _family);
-  static const IconData callSplitOn =
+  static const IconData brushBarOn =
       IconData(0xE034, fontFamily: _family);
-  static const IconData colorizeOn =
+  static const IconData callSplitOn =
       IconData(0xE035, fontFamily: _family);
-  static const IconData cropFreeOn =
+  static const IconData colorizeOn =
       IconData(0xE036, fontFamily: _family);
-  static const IconData effectsOn =
+  static const IconData cropFreeOn =
       IconData(0xE037, fontFamily: _family);
-  static const IconData flipAcrossOn =
+  static const IconData effectsOn =
       IconData(0xE038, fontFamily: _family);
-  static const IconData flipDownOn =
+  static const IconData flipAcrossOn =
       IconData(0xE039, fontFamily: _family);
-  static const IconData fullscreenOn =
+  static const IconData flipDownOn =
       IconData(0xE03A, fontFamily: _family);
-  static const IconData heightOn =
+  static const IconData fullscreenOn =
       IconData(0xE03B, fontFamily: _family);
-  static const IconData linkOn =
+  static const IconData heightOn =
       IconData(0xE03C, fontFamily: _family);
-  static const IconData notesOn =
+  static const IconData linkOn =
       IconData(0xE03D, fontFamily: _family);
-  static const IconData onionSkinOn =
+  static const IconData notesOn =
       IconData(0xE03E, fontFamily: _family);
-  static const IconData panelBrushSizesOn =
+  static const IconData onionSkinOn =
       IconData(0xE03F, fontFamily: _family);
-  static const IconData panelCanvasOn =
+  static const IconData panelBrushSizesOn =
       IconData(0xE040, fontFamily: _family);
-  static const IconData panelColorOn =
+  static const IconData panelCanvasOn =
       IconData(0xE041, fontFamily: _family);
-  static const IconData panelColorPaletteOn =
+  static const IconData panelColorOn =
       IconData(0xE042, fontFamily: _family);
-  static const IconData panelConteOn =
+  static const IconData panelColorPaletteOn =
       IconData(0xE043, fontFamily: _family);
-  static const IconData panelEffectsOn =
+  static const IconData panelConteOn =
       IconData(0xE044, fontFamily: _family);
-  static const IconData panelEnvelopeOn =
+  static const IconData panelEffectsOn =
       IconData(0xE045, fontFamily: _family);
-  static const IconData panelFinishingOn =
+  static const IconData panelEnvelopeOn =
       IconData(0xE046, fontFamily: _family);
-  static const IconData panelLayersOn =
+  static const IconData panelFinishingOn =
       IconData(0xE047, fontFamily: _family);
-  static const IconData panelMediaPoolOn =
+  static const IconData panelLayersOn =
       IconData(0xE048, fontFamily: _family);
-  static const IconData panelOnionSkinOn =
+  static const IconData panelMediaPoolOn =
       IconData(0xE049, fontFamily: _family);
-  static const IconData panelStopwatchOn =
+  static const IconData panelOnionSkinOn =
       IconData(0xE04A, fontFamily: _family);
-  static const IconData panelStoryboardOn =
+  static const IconData panelStopwatchOn =
       IconData(0xE04B, fontFamily: _family);
-  static const IconData panelTimelineOn =
+  static const IconData panelStoryboardOn =
       IconData(0xE04C, fontFamily: _family);
-  static const IconData panelTimesheetOn =
+  static const IconData panelTimelineOn =
       IconData(0xE04D, fontFamily: _family);
-  static const IconData panelToolLibraryOn =
+  static const IconData panelTimesheetOn =
       IconData(0xE04E, fontFamily: _family);
-  static const IconData panelToolSettingsOn =
+  static const IconData panelToolLibraryOn =
       IconData(0xE04F, fontFamily: _family);
-  static const IconData panelToolsOn =
+  static const IconData panelToolSettingsOn =
       IconData(0xE050, fontFamily: _family);
-  static const IconData panelViewerOn =
+  static const IconData panelToolsOn =
       IconData(0xE051, fontFamily: _family);
-  static const IconData panelViewerSubOn =
+  static const IconData panelViewerOn =
       IconData(0xE052, fontFamily: _family);
-  static const IconData queryStatsOn =
+  static const IconData panelViewerSubOn =
       IconData(0xE053, fontFamily: _family);
-  static const IconData regionOnTopOn =
+  static const IconData queryStatsOn =
       IconData(0xE054, fontFamily: _family);
-  static const IconData repeatOn =
+  static const IconData regionOnTopOn =
       IconData(0xE055, fontFamily: _family);
-  static const IconData showChartOn =
+  static const IconData repeatOn =
       IconData(0xE056, fontFamily: _family);
-  static const IconData soloOn =
+  static const IconData showChartOn =
       IconData(0xE057, fontFamily: _family);
-  static const IconData timesheetOn =
+  static const IconData soloOn =
       IconData(0xE058, fontFamily: _family);
-  static const IconData tonalityOn =
+  static const IconData timesheetOn =
       IconData(0xE059, fontFamily: _family);
-  static const IconData toolRailRightOn =
+  static const IconData tonalityOn =
       IconData(0xE05A, fontFamily: _family);
-  static const IconData toolsOn =
+  static const IconData toolRailRightOn =
       IconData(0xE05B, fontFamily: _family);
-  static const IconData translateOn =
+  static const IconData toolsOn =
       IconData(0xE05C, fontFamily: _family);
-  static const IconData verticalAlignBottomOn =
+  static const IconData translateOn =
       IconData(0xE05D, fontFamily: _family);
-  static const IconData verticalAlignCenterOn =
+  static const IconData verticalAlignBottomOn =
       IconData(0xE05E, fontFamily: _family);
+  static const IconData verticalAlignCenterOn =
+      IconData(0xE05F, fontFamily: _family);
 
   /// What each of these is while what it stands for is on. ⛔Asked through
   /// `iconWhileOn`, which knows the other icons' too.

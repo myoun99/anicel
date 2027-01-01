@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tool_settings_panel.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import 'package:anicel/src/ui/widgets/drawn_icons.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 
 import '../helpers/boolean_dot_probe.dart';
@@ -316,8 +317,8 @@ void main() {
     );
     expect(across.label, AppText.strings.trFlipHorizontal);
     expect(down.label, AppText.strings.trFlipVertical);
-    expect(across.glyph, isA<Icon>());
-    expect(down.glyph, isA<RotatedBox>());
+    expect((across.glyph as Icon).icon, DrawnIcons.flipAcross);
+    expect((down.glyph as Icon).icon, DrawnIcons.flipDown);
   });
 
   testWidgets('Reset is dead until the piece is actually posed', (

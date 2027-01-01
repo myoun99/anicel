@@ -90,7 +90,7 @@ void main() {
         reason: '$key must be present',
       );
     }
-    expect(find.railIcon(DrawnIcons.effects), findsOneWidget);
+    expect(find.railIcon(DrawnIcons.effectsOn), findsOneWidget);
     expect(
       find.text('Pass Through'),
       findsOneWidget,

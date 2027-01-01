@@ -80,8 +80,6 @@ const _without = <String, String>{
           'Center(child: icon))) ?? icon':
       'the rail\'s own way to a button',
   'menu/menu_item.dart · icon': 'the menus\' own way to a row',
-  'widgets/rail_glyph_button.dart · glyph.shown(on: isSelected)':
-      'the button itself, as it asks for the picture',
   // Where the icon is one of a few, each of them in the table.
   'menu/editor_top_strip.dart · entry.icon': 'a panel\'s: every one has one',
   'menu/editor_top_strip.dart · Icon(tab.icon)':
@@ -89,7 +87,7 @@ const _without = <String, String>{
   'timeline/lane_graph_toggle.dart · RailIconGlyph(icon)':
       'one of two named above it, and both have one',
   'timeline/timeline_legend_menus.dart · editorActionIcon(pin.\$2)':
-      'a pin, which has one',
+      'a section\'s pin, and the pin has one',
   'timeline/timeline_legend_menus.dart · editorActionIcon(show.\$2)':
       'the camera or the note, and both have one',
   // What the picture says is not that it is on.
@@ -99,13 +97,16 @@ const _without = <String, String>{
   'timeline/timeline_legend_menus.dart · layerKindIcon(kind)':
       'a kind\'s own picture, which names the kind beside its tick',
   // The debug window: for measuring, and no part of the app's look.
-  'debug/debug_window.dart · const Icon(Icons.flare_outlined)': 'for measuring',
-  'debug/debug_window.dart · const Icon(Icons.flip_to_back)': 'for measuring',
-  'debug/debug_window.dart · const Icon(Icons.grid_view)': 'for measuring',
+  'debug/debug_window.dart · const Icon(Icons.flare_outlined)':
+      _forMeasuring,
+  'debug/debug_window.dart · const Icon(Icons.flip_to_back)': _forMeasuring,
+  'debug/debug_window.dart · const Icon(Icons.grid_view)': _forMeasuring,
   'debug/debug_window.dart · const Icon(Icons.science_outlined)':
-      'for measuring',
-  'debug/debug_window.dart · Icon(icon)': 'for measuring',
+      _forMeasuring,
+  'debug/debug_window.dart · Icon(icon)': _forMeasuring,
 };
+
+const _forMeasuring = 'a switch of the debug window, for measuring';
 
 /// What each button that can be on calls it, and its icon.
 final _buttons = RegExp(
