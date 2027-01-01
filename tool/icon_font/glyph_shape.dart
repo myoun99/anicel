@@ -41,6 +41,12 @@ class Shape {
 
   bool get isEmpty => _far.every((far) => far > 0);
 
+  /// Whether the point ([x], [y]) of the drawing is covered.
+  bool holds(double x, double y) =>
+      _far[_stepAt(y, (at) => at.round()) * _across +
+          _stepAt(x, (at) => at.round())] <
+      0;
+
   void add(Mark mark) {
     final marked = _farFrom(mark);
     for (var i = 0; i < _far.length; i += 1) {

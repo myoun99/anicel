@@ -79,7 +79,7 @@ class SvgDrawing {
       marks.add((
         mark: Mark.filled(turned(lines), evenOdd: evenOdd),
         ink: ink,
-        cuts: false,
+        cuts: cuts,
       ));
     }
     if (stroke != null) {

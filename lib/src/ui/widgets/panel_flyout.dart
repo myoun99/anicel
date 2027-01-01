@@ -16,6 +16,7 @@ import '../theme/disabled_ink.dart';
 import '../input/control_press_claim.dart';
 import 'app_icon_button.dart';
 import 'boolean_dot.dart';
+import 'drawn_icons.dart';
 import 'ellipsis_text.dart';
 import 'keyboard_press.dart';
 import 'press_outside_closes.dart';
@@ -2247,7 +2248,14 @@ List<Widget> _leadingMark(PanelFlyoutItem entry) => [
   ] else if (entry.icon != null) ...[
     Transform.flip(
       flipY: entry.iconFlipY,
-      child: Icon(entry.icon, size: 16, color: _glyphInkFor(entry)),
+      child: Icon(
+        DrawnIcons.of(
+          entry.icon!,
+          on: entry.selected || (entry.checked ?? false),
+        ),
+        size: 16,
+        color: _glyphInkFor(entry),
+      ),
     ),
     const SizedBox(width: 8),
   ],

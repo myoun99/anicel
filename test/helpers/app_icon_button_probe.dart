@@ -82,8 +82,8 @@ extension AppIconButtonProbe on WidgetTester {
       looksOff: button.onPressed == null || button.looksOff,
       isSelected: button.isSelected,
       danger: button.danger,
-      icon: glyph is RailIconGlyph ? glyph.icon : null,
-      iconColor: glyph is RailIconGlyph ? glyph.color : null,
+      icon: glyph.icon,
+      iconColor: glyph.color,
       shortcuts: const [],
     );
   }
@@ -142,10 +142,7 @@ extension AppIconButtonProbe on WidgetTester {
 extension RailGlyphFinders on CommonFinders {
   /// The rail faces wearing [icon].
   Finder railIcon(IconData icon) => byWidgetPredicate(
-    (widget) => widget is RailGlyphButton && switch (widget.glyph) {
-      RailIconGlyph(icon: final worn) => worn == icon,
-      RailLayersGlyph() => false,
-    },
+    (widget) => widget is RailGlyphButton && widget.glyph.icon == icon,
   );
 
   /// Everything wearing [icon] — an [Icon], or a face that draws it itself.

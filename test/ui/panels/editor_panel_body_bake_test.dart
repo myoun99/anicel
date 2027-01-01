@@ -145,7 +145,7 @@ void main() {
               EditorPanelTab(
                 id: 'probe',
                 label: 'Probe',
-                icon: const Icon(Icons.circle),
+                icon: Icons.circle,
                 minContentWidth: 400,
                 builder: (context) =>
                     CustomPaint(painter: _CountingPainter(counter)),
@@ -213,7 +213,7 @@ void main() {
                   EditorPanelTab(
                     id: 'probe',
                     label: 'Probe',
-                    icon: const Icon(Icons.circle),
+                    icon: Icons.circle,
                     minContentWidth: 400,
                     minContentHeight: 250,
                     collapsedExtent: 40,
@@ -295,7 +295,7 @@ void main() {
                 EditorPanelTab(
                   id: id,
                   label: id,
-                  icon: const Icon(Icons.circle),
+                  icon: Icons.circle,
                   minContentHeight: 600,
                   builder: (context) =>
                       _StateProbe(key: ValueKey<String>('probe-$id')),
@@ -371,7 +371,7 @@ void main() {
               EditorPanelTab(
                 id: 'probe',
                 label: 'Probe',
-                icon: const Icon(Icons.circle),
+                icon: Icons.circle,
                 minContentWidth: 100,
                 minContentHeight: 100,
                 // Reads raw pointers and claims nothing, so the only

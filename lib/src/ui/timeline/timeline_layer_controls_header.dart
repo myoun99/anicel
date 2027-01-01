@@ -25,7 +25,6 @@ import 'timeline_row_filter.dart';
 import '../text/app_strings.dart';
 import '../text/vertical_writing_text.dart';
 import '../widgets/drawn_icons.dart';
-import '../widgets/layered_glyph.dart';
 
 /// A button the legend's heading slot is
 /// ([TimelineLayerControlsHeader.heading]):
@@ -496,12 +495,10 @@ class TimelineLayerControlsHeader extends KeptPiece {
             tooltip: AppText.strings.tlColOnionSkin,
             entriesBuilder: menus.onion,
             // The drawing the row switches wear.
-            child: IconTheme.merge(
-              data: IconThemeData(
-                size: 13,
-                color: displayedOnionSkinOn ? AppColors.accent : restColor,
-              ),
-              child: const LayeredGlyph(DrawnIcons.onionSkin),
+            child: _legendIcon(
+              DrawnIcons.onionSkin,
+              restColor: restColor,
+              engaged: displayedOnionSkinOn,
             ),
           );
   }
@@ -581,7 +578,11 @@ class TimelineLayerControlsHeader extends KeptPiece {
     IconData icon, {
     required Color restColor,
     bool engaged = false,
-  }) => Icon(icon, size: 13, color: engaged ? AppColors.accent : restColor);
+  }) => Icon(
+    DrawnIcons.of(icon, on: engaged),
+    size: 13,
+    color: engaged ? AppColors.accent : restColor,
+  );
 
   @override
   Widget buildKept(BuildContext context) {

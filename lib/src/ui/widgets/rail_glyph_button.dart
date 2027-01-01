@@ -5,35 +5,30 @@ import '../../core/lru.dart';
 import '../input/control_press_claim.dart';
 import 'icon_button_box.dart';
 import 'app_tooltip.dart';
-import 'layered_glyph.dart';
+import 'drawn_icons.dart';
 import 'named.dart';
 import 'press_face.dart';
 
-/// What a rail glyph draws: a glyph of an icon font ([RailIconGlyph]), or
-/// several laid one over another ([RailLayersGlyph]) — as an [Icon] draws
-/// them, in the button's ink unless [color] says otherwise (the eye's off
-/// colour, a soloed speaker).
-///
-/// ↩️A word set in type stood beside them for the fx switch, whose `fx` is
-/// a drawing now (유저 2026-12-31, icons-say-what-they-open).
-sealed class RailGlyph {
-  const RailGlyph({this.color});
-
-  final Color? color;
-
-  IconLayers get layers;
-}
-
-/// An [Icon]'s glyph — upside down where it is [flipped] (the attach arrow
+/// What a rail glyph draws: a glyph of an icon font, as an [Icon] draws it,
+/// in the button's ink unless [color] says otherwise (the eye's off colour,
+/// a soloed speaker) — upside down where it is [flipped] (the attach arrow
 /// of a row above its base).
-final class RailIconGlyph extends RailGlyph {
-  const RailIconGlyph(this.icon, {super.color, this.flipped = false});
+///
+/// ↩️A word set in type stood beside it for the fx switch, whose `fx` is a
+/// drawing now (유저 2026-12-31, icons-say-what-they-open), and for a day one
+/// of several glyphs in less than all of the ink, which no rail wears any
+/// more (유저 2027-01-01, simple-icons-that-fill-when-on).
+@immutable
+final class RailIconGlyph {
+  const RailIconGlyph(this.icon, {this.color, this.flipped = false});
 
   final IconData icon;
+  final Color? color;
   final bool flipped;
 
-  @override
-  IconLayers get layers => [(icon: icon, ink: 1)];
+  /// This one on a button that is [on], or is not ([DrawnIcons.of]).
+  RailIconGlyph shown({required bool on}) =>
+      RailIconGlyph(DrawnIcons.of(icon, on: on), color: color, flipped: flipped);
 
   @override
   bool operator ==(Object other) =>
@@ -44,23 +39,6 @@ final class RailIconGlyph extends RailGlyph {
 
   @override
   int get hashCode => Object.hash(icon, color, flipped);
-}
-
-/// A [LayeredGlyph]'s layers.
-final class RailLayersGlyph extends RailGlyph {
-  const RailLayersGlyph(this.layers, {super.color});
-
-  @override
-  final IconLayers layers;
-
-  @override
-  bool operator ==(Object other) =>
-      other is RailLayersGlyph &&
-      other.layers == layers &&
-      other.color == color;
-
-  @override
-  int get hashCode => Object.hash(layers, color);
 }
 
 /// THE RAIL'S BUTTON — what a rail's toggles and doors are made of (the eye,
@@ -154,7 +132,7 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
 
   /// Empty is no tooltip at all, as an [AppTooltip]'s empty message is.
   final String tooltip;
-  final RailGlyph glyph;
+  final RailIconGlyph glyph;
 
   /// What a press does — the pointer's, through the claim, and a screen
   /// reader's activation, which the claim never hears. Null is a dead
@@ -169,7 +147,8 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
   /// or a token where the button stands outside a rail.
   final AppIconButtonMetrics size;
 
-  /// The ON state — accent ink only ([AppIconButton.isSelected]).
+  /// The ON state — the accent, and the glyph as it is drawn while on
+  /// ([AppIconButton.isSelected]).
   final bool isSelected;
 
   /// Something is wrong with what this button is about ([AppIconButton.
@@ -215,7 +194,7 @@ class RailGlyphButton extends LeafRenderObjectWidget implements NamesItself {
     final box = appIconButtonBoxOnGrid(context, size);
     return RailGlyphSpec(
       tooltip: tooltip,
-      glyph: glyph,
+      glyph: glyph.shown(on: isSelected),
       onPressed: onPressed,
       semanticLabel: semanticLabel,
       isSelected: isSelected,
@@ -273,7 +252,7 @@ final class RailGlyphSpec implements FaceSpec<RailGlyphSpec> {
   });
 
   final String tooltip;
-  final RailGlyph glyph;
+  final RailIconGlyph glyph;
   final VoidCallback? onPressed;
   final String? semanticLabel;
   final bool isSelected;
@@ -529,7 +508,7 @@ class RenderRailGlyphFace extends RenderBox
     _paintedInk = ink;
     final painter = _glyphPainter(ink);
     final at = offset + _glyphOffset;
-    if (_spec.glyph case RailIconGlyph(flipped: true)) {
+    if (_spec.glyph.flipped) {
       final middle = at.dy + painter.height / 2;
       context.canvas
         ..save()
@@ -539,9 +518,7 @@ class RenderRailGlyphFace extends RenderBox
       context.canvas.restore();
       return;
     }
-    for (final layer in _spec.glyph.layers) {
-      _layerPainter(layer, ink).paint(context.canvas, at);
-    }
+    painter.paint(context.canvas, at);
   }
 
   @override
@@ -554,20 +531,15 @@ class RenderRailGlyphFace extends RenderBox
     }
   }
 
-  /// The glyph laid out in [ink] — or in its own colour where it has one.
-  /// Every layer of one stands in the same square, so any says where all do.
-  TextPainter _glyphPainter(Color ink) =>
-      _layerPainter(_spec.glyph.layers.last, ink);
-
-  /// From the app's one cache: a glyph is laid out once however many rows
+  /// The glyph laid out in [ink] — or in its own colour where it has one —
+  /// from the app's one cache: a glyph is laid out once however many rows
   /// show it.
-  TextPainter _layerPainter(({IconData icon, double ink}) layer, Color ink) =>
-      _GlyphCache.icon(
-        layer.icon,
-        color: inkOfLayer(_spec.glyph.color ?? ink, layer.ink),
-        theme: _spec.iconTheme,
-        textDirection: _spec.textDirection,
-      );
+  TextPainter _glyphPainter(Color ink) => _GlyphCache.icon(
+    _spec.glyph.icon,
+    color: _spec.glyph.color ?? ink,
+    theme: _spec.iconTheme,
+    textDirection: _spec.textDirection,
+  );
 }
 
 /// A rail PLATE that is pressed — the mark's and the take's ([RailPlateButton]).

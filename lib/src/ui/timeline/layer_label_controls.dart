@@ -787,7 +787,10 @@ TextStyle layerRowNameStyleFor(TextStyle style, {required bool shown}) {
 ///
 /// ↩️The word `fx` in italic type till 2026-12-31: it is the effects panel's
 /// drawing, without the panel's frame (icons-say-what-they-open).
-RailGlyph fxGlyph(BuildContext context, LayerFxState state) => switch (state) {
+RailIconGlyph fxGlyph(
+  BuildContext context,
+  LayerFxState state,
+) => switch (state) {
   // MIXED (R8): the row's master says "some of my groups are off" — the
   // accent held back to half, so it reads as neither fully on nor off, and
   // a line under it that the colour-blind eye can still read.
@@ -795,7 +798,10 @@ RailGlyph fxGlyph(BuildContext context, LayerFxState state) => switch (state) {
     DrawnIcons.effectsMixed,
     color: AppColors.accent.withValues(alpha: 0.5),
   ),
-  LayerFxState.on => RailIconGlyph(DrawnIcons.effects, color: AppColors.accent),
+  LayerFxState.on => RailIconGlyph(
+    DrawnIcons.of(DrawnIcons.effects, on: true),
+    color: AppColors.accent,
+  ),
   LayerFxState.off => RailIconGlyph(
     DrawnIcons.effects,
     color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.35),
@@ -1042,7 +1048,7 @@ class LayerTimesheetToggleButton extends StatelessWidget {
         iconSize: 16,
       ),
       glyph: RailIconGlyph(
-        DrawnIcons.timesheet,
+        DrawnIcons.of(DrawnIcons.timesheet, on: onTimesheet),
         color: onTimesheet
             ? AppColors.accent
             : colorScheme.onSurface.withValues(alpha: 0.35),

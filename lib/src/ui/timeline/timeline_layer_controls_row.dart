@@ -1588,8 +1588,8 @@ class TimelineLayerControlsRow extends StatefulWidget {
           across: layerRailCellAcross,
           iconSize: 15,
         ),
-        glyph: RailLayersGlyph(
-          DrawnIcons.onionSkin,
+        glyph: RailIconGlyph(
+          DrawnIcons.of(DrawnIcons.onionSkin, on: onionSkinEnabled),
           color: onionSkinEnabled
               ? colorScheme.primary
               : colorScheme.outline.withValues(alpha: 0.45),
@@ -2001,7 +2001,7 @@ class _StoodPlate extends StatelessWidget {
 final class _NameButtonLook {
   const _NameButtonLook(this.glyph, {this.danger = false});
 
-  final RailGlyph glyph;
+  final RailIconGlyph glyph;
   final bool danger;
 }
 

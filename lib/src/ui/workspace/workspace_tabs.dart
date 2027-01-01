@@ -222,7 +222,7 @@ class _WorkspaceTabs {
   EditorPanelTab _mediaViewerTab({
     required String tabId,
     required String label,
-    required Widget icon,
+    required IconData icon,
     required bool locked,
   }) {
     final slot = _state._viewerSlot(tabId);
@@ -290,7 +290,7 @@ class _WorkspaceTabs {
     String tabId, {
     required ColorPickerKind kind,
     required String label,
-    required Widget icon,
+    required IconData icon,
     required bool locked,
   }) {
     return EditorPanelTab(
@@ -450,7 +450,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelTools,
-          icon: const Icon(DrawnIcons.panelTools),
+          icon: DrawnIcons.panelTools,
           locked: locked,
           // Sliced (R18 UI-1): only an actual TOOL change reshapes this
           // panel — color/size/knob tweaks must not rebuild it.
@@ -487,7 +487,7 @@ class _WorkspaceTabs {
           tabId,
           kind: ColorPickerKind.color,
           label: AppText.strings.panelColor,
-          icon: const Icon(DrawnIcons.panelColor),
+          icon: DrawnIcons.panelColor,
           locked: locked,
         );
       case EditorWorkspace.colorPaletteTabId:
@@ -495,14 +495,14 @@ class _WorkspaceTabs {
           tabId,
           kind: ColorPickerKind.palette,
           label: AppText.strings.panelColorPalette,
-          icon: const LayeredGlyph(DrawnIcons.panelColorPalette),
+          icon: DrawnIcons.panelColorPalette,
           locked: locked,
         );
       case EditorWorkspace.canvasTabId:
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelCanvas,
-          icon: const Icon(DrawnIcons.panelCanvas),
+          icon: DrawnIcons.panelCanvas,
           locked: locked,
           // The one panel that opts out of the static bake. It is full
           // of repaint boundaries by design (the artwork, the cursor
@@ -561,7 +561,7 @@ class _WorkspaceTabs {
           // button already wears it two rows above, so the rail read as
           // having the brush twice — and this panel is not the brush, it is
           // the SET you pick one out of.
-          icon: const Icon(DrawnIcons.panelToolLibrary),
+          icon: DrawnIcons.panelToolLibrary,
           locked: locked,
           // The held paint tool's library's ⋮ (I-212); a tool with no
           // library stands it dead.
@@ -733,7 +733,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelToolSettings,
-          icon: const Icon(DrawnIcons.panelToolSettings),
+          icon: DrawnIcons.panelToolSettings,
           locked: locked,
           minContentWidth: ToolSettingsPanel.minPanelWidthIn(_state.context),
           // Per-tool keep-alive (R18 UI-4): switching back to a tool whose
@@ -896,7 +896,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelOnionSkin,
-          icon: const LayeredGlyph(DrawnIcons.panelOnionSkin),
+          icon: DrawnIcons.panelOnionSkin,
           locked: locked,
           minContentWidth: OnionSkinPanel.minContentWidthIn(_state.context),
           builder: (context) => ValueListenableBuilder<OnionSkinSettings>(
@@ -923,7 +923,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelEffects,
-          icon: const Icon(DrawnIcons.panelEffects),
+          icon: DrawnIcons.panelEffects,
           locked: locked,
           minContentWidth: EffectsPanel.minContentWidthIn(_state.context),
           // Fx and nothing to settle yet (I-212-Q1: 「설정 버튼은 넣을 게
@@ -955,7 +955,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelLayers,
-          icon: const Icon(DrawnIcons.panelLayers),
+          icon: DrawnIcons.panelLayers,
           locked: locked,
           minContentWidth: LayersPanel.minContentWidthIn(
             _state.context,
@@ -998,7 +998,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelShiage,
-          icon: const Icon(DrawnIcons.panelFinishing),
+          icon: DrawnIcons.panelFinishing,
           locked: locked,
           minContentWidth: EditorWorkspace.panelLeastWidth,
           builder: (context) => ListenableBuilder(
@@ -1027,7 +1027,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelStopwatch,
-          icon: const Icon(DrawnIcons.panelStopwatch),
+          icon: DrawnIcons.panelStopwatch,
           locked: locked,
           minContentWidth: EditorWorkspace.panelLeastWidth,
           minContentHeight: StopwatchPanel.minContentHeight,
@@ -1069,7 +1069,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelToolSize,
-          icon: const Icon(DrawnIcons.panelBrushSizes),
+          icon: DrawnIcons.panelBrushSizes,
           locked: locked,
           sill: (context) => _toolSizeRack(
             (rack) => PanelSill(
@@ -1099,7 +1099,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelMedia,
-          icon: const Icon(DrawnIcons.panelMediaPool),
+          icon: DrawnIcons.panelMediaPool,
           locked: locked,
           // 🗣️F-702-Q2: the sill is the pool's — a press on it keeps what
           // the pool picked, as one on its body does (`MediaPoolPanel`).
@@ -1144,7 +1144,7 @@ class _WorkspaceTabs {
         return _mediaViewerTab(
           tabId: tabId,
           label: AppText.strings.panelMediaViewer,
-          icon: const Icon(DrawnIcons.panelViewer),
+          icon: DrawnIcons.panelViewer,
           locked: locked,
         );
       case EditorWorkspace.mediaViewerSubTabId:
@@ -1156,14 +1156,14 @@ class _WorkspaceTabs {
           // approved shows the two side by side, each under its name).
           // ↩️One icon for both from 2026-08-28 (F-46, 「둘이 똑같은 아이콘
           // 사용. 다 감안하고 말하는것임」), and two before that.
-          icon: const Icon(DrawnIcons.panelViewerSub),
+          icon: DrawnIcons.panelViewerSub,
           locked: locked,
         );
       case EditorWorkspace.timelineTabId:
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelTimeline,
-          icon: const Icon(DrawnIcons.panelTimeline),
+          icon: DrawnIcons.panelTimeline,
           // The legacy mode-toggle keys stay on the tab buttons so every
           // existing flow (and test helper) keeps working.
           buttonKey: const ValueKey<String>('timeline-mode-timeline-button'),
@@ -1300,7 +1300,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelStoryboard,
-          icon: const Icon(DrawnIcons.panelStoryboard),
+          icon: DrawnIcons.panelStoryboard,
           buttonKey: const ValueKey<String>('timeline-mode-storyboard-button'),
           minContentHeight: _state._minContentHeightFor(tabId),
           // F-440: as the timeline's.
@@ -1420,7 +1420,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelConte,
-          icon: const Icon(DrawnIcons.panelConte),
+          icon: DrawnIcons.panelConte,
           buttonKey: const ValueKey<String>('timeline-mode-conte-button'),
           minContentHeight: _state._minContentHeightFor(tabId),
           locked: locked,
@@ -1476,7 +1476,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelEnvelope,
-          icon: const Icon(DrawnIcons.panelEnvelope),
+          icon: DrawnIcons.panelEnvelope,
           buttonKey: const ValueKey<String>('timeline-mode-envelope-button'),
           minContentHeight: _state._minContentHeightFor(tabId),
           locked: locked,
@@ -1526,7 +1526,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelTimesheet,
-          icon: const Icon(DrawnIcons.panelTimesheet),
+          icon: DrawnIcons.panelTimesheet,
           locked: locked,
           canvasBase: true,
           // Manages its own seams: the sheet's two strata are baked

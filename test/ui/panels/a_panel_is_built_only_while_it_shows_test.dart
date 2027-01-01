@@ -25,7 +25,7 @@ void main() {
             EditorPanelTab(
               id: 'heavy',
               label: 'Heavy',
-              icon: const Icon(Icons.timeline),
+              icon: Icons.timeline,
               builder: (context) {
                 onHeavyBuilt?.call();
                 return const _CounterBox(key: ValueKey('heavy'));
@@ -34,7 +34,7 @@ void main() {
             EditorPanelTab(
               id: 'light',
               label: 'Light',
-              icon: const Icon(Icons.palette),
+              icon: Icons.palette,
               builder: (context) => const Text('light-content'),
             ),
           ],
@@ -161,7 +161,7 @@ void main() {
             EditorPanelTab(
               id: 'colour',
               label: 'Colour',
-              icon: const Icon(Icons.palette),
+              icon: Icons.palette,
               // Measured in words at the OS's text size, as the colour
               // panel's is.
               minContentWidth: minWidth,
@@ -205,7 +205,7 @@ void main() {
       EditorPanelTab tab(String id) => EditorPanelTab(
         id: id,
         label: id,
-        icon: const Icon(Icons.timeline),
+        icon: Icons.timeline,
         builder: (context) => Text('$id for $said'),
       ).builtFor(identity);
       return MaterialApp(

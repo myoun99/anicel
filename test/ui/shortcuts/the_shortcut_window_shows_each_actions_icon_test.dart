@@ -137,7 +137,7 @@ void main() {
           (
             tabId: 'timesheet',
             label: 'Timesheet',
-            icon: Icon(Icons.table_chart_outlined),
+            icon: Icons.table_chart_outlined,
             visible: true,
           ),
         ]),

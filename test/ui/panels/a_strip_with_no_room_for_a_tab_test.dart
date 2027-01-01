@@ -40,7 +40,7 @@ void main() {
                     EditorPanelTab(
                       id: id,
                       label: id,
-                      icon: const Icon(Icons.abc),
+                      icon: Icons.abc,
                       builder: (context) => const SizedBox(),
                     ),
                 ],
