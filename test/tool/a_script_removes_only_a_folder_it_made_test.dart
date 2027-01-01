@@ -51,6 +51,9 @@ void main() {
     'tool/msix_pack.sh': {
       'out': 'build/windows/msix, as it is written in the file',
     },
+    'tool/run.sh': {
+      'CACHE': 'exes of its own that no tool has run for days',
+    },
     'tool/shed_idle_builds.sh': {
       'tree': 'what stands in the build/ of a worktree git lists',
     },
@@ -76,7 +79,8 @@ void main() {
     final unmade = <String>{};
     final lines = script.replaceAll(RegExp(r'\\\r?\n\s*'), ' ').split('\n');
     for (final line in lines) {
-      if (line.trimLeft().startsWith('#')) continue;
+      // A note; or a case of the guard's test, whose words it only reads.
+      if (line.trimLeft().startsWith('#') || line.startsWith('n "')) continue;
       for (final it in given.allMatches(line)) {
         it[2] != null || made.contains(it[3])
             ? made.add(it[1]!)
@@ -140,5 +144,6 @@ void main() {
       {'X'},
     );
     expect(removedUnmade(r'# rm -rf "$HOME"'), isEmpty);
+    expect(removedUnmade(r'''n "a case" 'rm -rf "$X"' remove'''), isEmpty);
   });
 }
