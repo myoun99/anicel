@@ -10,10 +10,12 @@ import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
 
 import '../../helpers/a_folder_made_by_hand.dart';
 import '../../helpers/a_session_of_painted_rows.dart';
+import '../../helpers/attached_run.dart';
 
 /// Every row of a cut let go on every other one, and every folder taken
 /// away, in every cut of the open timeline: taken back, the project is the
-/// one before it, and done again the one after it.
+/// one before it, and done again the one after it — whose cuts' rows stand
+/// whole ([rowsStandWhole]).
 ///
 /// Such a step is never its own cut's alone: a cut linked with it takes it along,
 /// one made one with it in another timeline is it, and a row on the conte
@@ -43,6 +45,11 @@ void main() {
           }
           done += 1;
           final then = _projectOf(s);
+          for (final (at, cut) in s.activeTrack.cuts.indexed) {
+            if (!rowsStandWhole(cut.layers)) {
+              wrong.add('$said leaves the rows of cut $at apart');
+            }
+          }
           s.undo();
           if (_projectOf(s) != was) {
             left = 'is not taken back';
