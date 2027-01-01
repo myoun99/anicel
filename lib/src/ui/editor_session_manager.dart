@@ -309,7 +309,7 @@ class EditorSessionManager extends ChangeNotifier
         repository,
         cels: renderCaches.brushFrameStore,
       )
-      ..onBeforeAnEdit = _landTheStrokeInFlight
+      ..onBeforeAnEdit = landTheStrokeInFlight
       ..places.placeNow = () => standingPlace;
     // 🚨With the history, not at its first step: from the first change it
     // lets go of the pictures only deep entries hold. Built lazily, it
@@ -4718,9 +4718,10 @@ class EditorSessionManager extends ChangeNotifier
   /// is only the prerender's now).
   bool get strokeInFlight => brushInputActive.value;
 
-  /// What an edit waits for ([HistoryManager.onBeforeAnEdit]): the stroke in
-  /// flight, wherever it is drawn, landed as a save lands it.
-  void _landTheStrokeInFlight() {
+  /// What an edit waits for ([HistoryManager.onBeforeAnEdit]), and a run of
+  /// playback: the stroke in flight, wherever it is drawn, landed as a save
+  /// lands it.
+  void landTheStrokeInFlight() {
     if (strokeInFlight) {
       unawaited(liveStrokeLanding.landAll());
     }

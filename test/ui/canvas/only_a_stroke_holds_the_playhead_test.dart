@@ -209,17 +209,22 @@ void main() {
       await pumpFrames(tester, 12);
     }
 
+    /// The app where the line's first half lies on the paper.
+    Future<EditorSessionManager> pumpWideApp(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpApp(tester);
+      return sessionOf(tester);
+    }
+
     for (final (named, press) in <(String, String)>[
       ('a layer\'s 🗑', 'layers-inner-delete'),
       ('a row\'s eye', 'timeline-layer-visibility-nl-layer'),
     ]) {
       testWidgets('$named pressed by a palm', (tester) async {
-        tester.view.physicalSize = const Size(1600, 1000);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        await pumpApp(tester);
+        final session = await pumpWideApp(tester);
         await openTheLayerPanel(tester);
-        final session = sessionOf(tester);
         session.celLayers.add(layerId, frameA);
         await pumpFrames(tester, 12);
         final cel = session.layers
@@ -240,13 +245,13 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         expect(session.historyManager.undoCount, steps + 2);
-        session.historyManager.undo();
+        session.undo();
         await pumpFrames(tester, 12);
         final half = inkOf(tester, frameA, number: number);
         expect(half, greaterThan(0), reason: 'the line, as far as it went');
 
-        session.historyManager.undo();
-        await pumpFrames(tester);
+        session.undo();
+        await pumpFrames(tester, 12);
         expect(inkOf(tester, frameA, number: number), 0);
         await drag(tester, midway: (_) {});
         expect(
@@ -265,17 +270,34 @@ void main() {
       ),
     ]) {
       testWidgets('$named under the pen', (tester) async {
-        await pumpApp(tester);
-        final steps = sessionOf(tester).historyManager.undoCount;
+        final session = await pumpWideApp(tester);
+        final steps = session.historyManager.undoCount;
         await drag(tester, midway: edit);
         expect(tester.takeException(), isNull);
-        final history = sessionOf(tester).historyManager;
-        expect(history.undoCount, steps + 2);
-        history.undo();
+        expect(session.historyManager.undoCount, steps + 2);
+        session.undo();
         await pumpFrames(tester, 12);
         expect(inkOf(tester, frameA), greaterThan(0));
       });
     }
+
+    testWidgets('a run begun under the pen', (tester) async {
+      final session = await pumpWideApp(tester);
+      await drag(
+        tester,
+        midway: (_) => tapWithAPalm(
+          tester,
+          find.byKey(const ValueKey<String>('playback-play-button')).first,
+        ),
+      );
+      final playback = session.playbackRig.playback;
+      expect(playback.isPlaying, isTrue, reason: '⛔premise: it runs');
+      playback.stop();
+      await pumpFrames(tester, 12);
+      expect(tester.takeException(), isNull);
+      expect(inkOf(tester, frameA), greaterThan(0));
+      expect(session.historyManager.undoCount, 1);
+    });
   });
 
   testWidgets('a marquee holds nothing — the seek runs mid-drag', (

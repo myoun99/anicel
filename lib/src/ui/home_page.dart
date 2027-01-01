@@ -164,6 +164,7 @@ import 'dialogs/label_words_window.dart';
 import 'text/word_bake.dart' show BakedWords;
 import 'canvas/flip_hud_controller.dart' show FlipHudController;
 import 'canvas/presses_elsewhere_go_after.dart';
+import 'canvas/stroke_in_flight.dart';
 import 'layout/device_grid_safe_area.dart';
 import 'session/app_clipboard.dart';
 import 'session/editor_app_settings.dart';
@@ -2741,11 +2742,17 @@ final class _ProjectHooks {
         shell._canvasTextCommands.holdsAnything;
     history.addListener(shell._recordRecentColor);
     // F-615-Q2: a run takes the canvas once what its box holds has landed —
-    // and the move of the playhead that waits.
-    session.playbackRig.playback.landsBeforeARun = (start) =>
-        session.standsWithItsPicture.beforeARun(
-          () => shell._selection.landPendingMoveThen(start),
-        );
+    // and the move of the playhead that waits. The stroke the pen is drawing
+    // on it is held so too: a run draws on nothing, and took the line with
+    // it. ⛔Not a sheet's: the run does not take that from under the pen.
+    session.playbackRig.playback.landsBeforeARun = (start) {
+      if (session.canvasStroke.value != StrokeInFlight.none) {
+        session.landTheStrokeInFlight();
+      }
+      session.standsWithItsPicture.beforeARun(
+        () => shell._selection.landPendingMoveThen(start),
+      );
+    };
     // REC1-B: takes the TRANSPORT finishes (stop pressed mid-take) report
     // through this channel — the toggle button was not the caller, so its
     // snackbar path never runs.
