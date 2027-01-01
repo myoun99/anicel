@@ -31,30 +31,36 @@ class DecidedGestureMark extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: ValueListenableBuilder<DecidedGesture?>(
-      valueListenable: decided,
-      builder: (context, decided, _) {
-        final icon = decided == null ? null : iconOf(decided.action);
-        if (decided == null || icon == null) {
-          return const SizedBox.shrink();
-        }
-        return CustomSingleChildLayout(
-          delegate: _OverTheHand(decided.over),
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: flipHudWash,
-              shape: AppShapes.control(side),
-            ),
-            child: SizedBox.square(
-              dimension: side,
-              child: Icon(icon, size: 20, color: flipHudInk),
-            ),
+  Widget build(BuildContext context) =>
+      // 🚨A LAYER OF ITS OWN, AS EVERYTHING OVER THE CANVAS IS: it lies in the
+      // canvas's own stack, shown or not, and bare it was painted again with
+      // every change of the tool's cursor and every lean of a pen.
+      RepaintBoundary(
+        child: IgnorePointer(
+          child: ValueListenableBuilder<DecidedGesture?>(
+            valueListenable: decided,
+            builder: (context, decided, _) {
+              final icon = decided == null ? null : iconOf(decided.action);
+              if (decided == null || icon == null) {
+                return const SizedBox.shrink();
+              }
+              return CustomSingleChildLayout(
+                delegate: _OverTheHand(decided.over),
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: flipHudWash,
+                    shape: AppShapes.control(side),
+                  ),
+                  child: SizedBox.square(
+                    dimension: side,
+                    child: Icon(icon, size: 20, color: flipHudInk),
+                  ),
+                ),
+              );
+            },
           ),
-        );
-      },
-    ),
-  );
+        ),
+      );
 }
 
 /// Above the hand as the flip's window is, inside the panel.
