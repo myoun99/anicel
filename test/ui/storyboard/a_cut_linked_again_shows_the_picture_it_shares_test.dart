@@ -12,9 +12,8 @@ import 'package:anicel/src/ui/storyboard_panel.dart';
 
 import '../../helpers/home_page_probes.dart' show showStoryboardPanel;
 import '../../helpers/poll_until.dart';
-import '../../helpers/settle_async.dart';
-import '../../helpers/the_tree_goes_first.dart';
 import '../../helpers/two_linked_cuts.dart';
+import '../../helpers/until_the_panel_pictures_land.dart';
 
 /// A cut parted keeps the ids of its cels, so linked again it shows other
 /// pictures under them, and no stroke said so (card
@@ -95,7 +94,6 @@ void main() {
     tester,
   ) async {
     final film = TwoLinkedCuts();
-    theTreesScreensGo(tester);
     await tester.pumpWidget(
       MaterialApp(
         home: HomePage(initialProject: film.s.repository.requireProject()),
@@ -119,7 +117,6 @@ void main() {
       (project) => project.copyWith(linkRegistry: LayerLinkRegistry.empty),
     );
     expect(madeOf(second()), isNot(linked));
-    // A picture on its way as the panel goes keeps the screen it is laid on.
-    expect(await settleAsync(tester, () => !pictures.pending()), isTrue);
+    await untilThePanelPicturesLand(tester, pictures);
   });
 }
