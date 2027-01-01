@@ -167,7 +167,9 @@ class ConvertToLinkedCutCommand implements Command {
   /// 생성되는데 그 법 그대로 재사용/통일」 — a row BORN WITH A FRAME, the
   /// conte row and (F-98) the image row, is born covering the cut it lands
   /// in with a fresh panel instead, and the panel joins the bank of the row
-  /// it came from (`_unionCopyOf`).
+  /// it came from (`_unionCopyOf`) — in every cut that row is in. ↩️The cut
+  /// converted to alone had it, and those linked with that one did not
+  /// (01-01, the save's random hands).
   ///
   /// Every copy is linked before any is seated: what it rides, and what it
   /// stands beside, are found by the links ([_seated]).
@@ -204,6 +206,13 @@ class ConvertToLinkedCutCommand implements Command {
     }
     for (final (:from, :into, :onlyIds) in unions) {
       _unionInto(rows, from: from, into: into, onlyIds: onlyIds);
+    }
+    for (final (:from, :into, :onlyIds) in unions) {
+      for (final id in onlyIds) {
+        if (_plannedCopy(from, into, id).panel != null) {
+          rows.holdOneBank(rows.memberOf(from, id));
+        }
+      }
     }
   }
 
