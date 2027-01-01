@@ -290,7 +290,7 @@ void main() {
       );
 
       // 🗣️I-130: the ○ left of it lays mark 1, and the ● puts mark 2 on in
-      // its place (I-130-Q1's recommended reading).
+      // its place (I-130-Q1 「누른 버튼의 마크로 바뀐다」).
       final markOneButton = find.byKey(
         const ValueKey<String>('toggle-mark-one-button'),
       );

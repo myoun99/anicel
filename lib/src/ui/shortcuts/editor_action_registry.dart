@@ -330,8 +330,8 @@ List<EditorActionDefinition> _shapeTileActions(CanvasTool verb) => [
         // 2026-10-03): 「올가미선택을 x로두고 z는 비워두도록. 언두 실수할때
         // z만 누르거나하니까」 — so bare Z presses NOTHING, on purpose: it
         // is the key a hand lands on when Ctrl slips off an undo.
-        // ↩️I-119 holds it for the line from the last stroke, which lays
-        // nothing until a click — asked on the board (I-119-Q3).
+        // ↩️I-119 held it for the line from the last stroke from 2026-10-21
+        // to 12-18, when that went to V (I-119-Q6, below).
         if (verb == CanvasTool.select && shape == CanvasShapeKind.lasso)
           const SingleActivator(LogicalKeyboardKey.keyX),
         // 🗣️I-63 ⑤ (유저 2026-10-04, F-279): 「올가미채우기를 y로」.
@@ -1237,8 +1237,8 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   // the pan is. ↩️Asked for on Ctrl, which is every shortcut's modifier
   // too; I-119-Q1: 「그럼 컨트롤 말고 다른 키로 배치하자. 추천대로」 — Z, the
   // one letter left free under the left hand. ⚠️Bare Z was left free ON
-  // PURPOSE (I-63, the lasso tile's key above); whether the line may have
-  // it is asked on the board (I-119-Q3). 🗣️I-119-Q5 (유저 2026-11-01): 「쉬프트
+  // PURPOSE (I-63, the lasso tile's key above); the user let the line have
+  // it all the same (I-119-Q3, 2026-10-21: 「Z 그대로」). 🗣️I-119-Q5 (유저 2026-11-01): 「쉬프트
   // 못쓰는건 치명적이니 그냥 z로 다 두자」 — Z under every preset. ↩️Clip
   // Studio's and TVPaint's had no key for it (F-417-Q1), so a new install
   // had no line. 🗣️I-119-Q6 (유저 2026-12-18, through 관제): 「언두

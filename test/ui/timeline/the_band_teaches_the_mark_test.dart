@@ -177,7 +177,7 @@ void main() {
 
   test('🗣️I-130: a band of the other mark goes over to the pressed one, and '
       'a band all of the pressed one clears', () {
-    // ⚠️I-130-Q1 asks the user; this is its recommended reading (a).
+    // 🗣️I-130-Q1 (유저 2026-10-25): 「누른 버튼의 마크로 바뀐다」.
     final (session, ids) = rig();
     Map<int, InbetweenMark> wornBy(LayerId id) =>
         session.layers.firstWhere((l) => l.id == id).timeline[0]!
