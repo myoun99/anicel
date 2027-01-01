@@ -612,6 +612,14 @@ void main() {
       // A batch of affected_tests: its files, or the whole suite.
       expect(filesNamed(['--exclude-tags', 'gc'], testsIn: testsIn), isNull);
       expect(filesNamed(const []), isNull);
+      // What an option takes is no folder, though one of its name stands.
+      for (final option in ['--name', '--plain-name', '-t', '-x']) {
+        expect(
+          filesNamed([option, 'test/tool', 'a_test.dart'], testsIn: testsIn),
+          ['a_test.dart'],
+          reason: option,
+        );
+      }
 
       final command = ['flutter', 'test', './test/tool'];
       const known = {'test/tool/c_test.dart': 4000, 'test/tool/d_test.dart': 9000};
@@ -623,6 +631,8 @@ void main() {
     test('a folder is read as it lies: the test files at every level under '
         'it, and nothing else', () {
       expect(testFilesIn('test/no_such_folder'), isNull);
+      // A path Windows throws at, not one it says is not there.
+      expect(testFilesIn('^(?!.*by the engine)'), isNull);
       final here = testFilesIn('test/tool')!;
       expect(
         here.map((path) => path.replaceAll(r'\', '/')),

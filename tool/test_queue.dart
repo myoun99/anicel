@@ -563,28 +563,47 @@ List<String>? filesNamed(
   List<String>? Function(String word) testsIn = testFilesIn,
 }) {
   final files = [
-    for (final word in arguments)
-      if (word.endsWith('.dart'))
-        _asTimed(word)
-      else if (!word.startsWith('-'))
-        ...?testsIn(word)?.map(_asTimed),
+    for (final (at, word) in arguments.indexed)
+      if (at == 0 || !_takesTheNextWord.contains(arguments[at - 1]))
+        if (word.endsWith('.dart'))
+          _asTimed(word)
+        else if (!word.startsWith('-'))
+          ...?testsIn(word)?.map(_asTimed),
   ];
   return files.isEmpty ? null : files;
 }
+
+/// The options of `flutter test` whose value is the word after them: a
+/// test's name is no folder, and a `?` in it is a path Windows throws at
+/// (2027-01-01, 브러시/렌더링: every run asked by such a name ended here with
+/// no test run).
+const _takesTheNextWord = {
+  '--name', '--plain-name', '--tags', '-t', '--exclude-tags', '-x', //
+  '--concurrency', '-j', '--reporter', '-r', '--file-reporter', //
+  '--timeout', '--platform', '--total-shards', '--shard-index', //
+  '--test-randomize-ordering-seed', '--coverage-path', //
+  '--coverage-package', '--dart-define', '-D', //
+  '--dart-define-from-file', '--device-id', '-d', '--flavor', //
+};
 
 String _asTimed(String path) {
   final slashed = path.replaceAll(r'\', '/');
   return slashed.startsWith('./') ? slashed.substring(2) : slashed;
 }
 
-/// The test files under the folder [word], or null when it is none.
+/// The test files under the folder [word], or null when it is none — or
+/// cannot be asked of. What is only counted never ends a run.
 List<String>? testFilesIn(String word) {
   final folder = Directory(word);
-  if (!folder.existsSync()) return null;
-  return [
-    for (final entity in folder.listSync(recursive: true))
-      if (entity is File && entity.path.endsWith('_test.dart')) entity.path,
-  ];
+  try {
+    if (!folder.existsSync()) return null;
+    return [
+      for (final entity in folder.listSync(recursive: true))
+        if (entity is File && entity.path.endsWith('_test.dart')) entity.path,
+    ];
+  } on FileSystemException {
+    return null;
+  }
 }
 
 /// The machine-seconds the `flutter test` in [command] should take by
