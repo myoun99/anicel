@@ -371,8 +371,8 @@ void main() {
     await pool.addMediaAssets([path], carried: true);
     await save();
     final gone = normalizedMediaPath('${root.path}/never-there.wav');
-    await pool.addMediaAssets([gone]);
-    expect(await pool.promoteMediaAssetsIntoProject({gone}), isTrue);
+    await pool.addMediaAssets([gone], carried: true);
+    expect(carryIn(session, gone), isNotNull, reason: 'the premise');
     expect(stagedCopyIn(session, gone), isNull, reason: 'the premise');
 
     await save();
