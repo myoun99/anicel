@@ -4,7 +4,9 @@ import '../../models/cel_layers.dart' show CelLayers;
 import '../../models/cel_pictures.dart';
 import '../timeline/timeline_drag_preview.dart' show BlockMoveDragPreview;
 import '../../models/cel_rekey.dart';
+import '../../models/conte/conte_ink_keys.dart' show conteInkRowKey;
 import '../../models/cut.dart';
+import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -164,6 +166,38 @@ class BlockMoveCommands {
                 ),
         ],
       );
+
+  /// What carries the handwriting of the conte blocks that [rows] leave in
+  /// another cut: kept under the cut and the block's own id
+  /// ([conteInkRowKey]), it goes to the cut its block went to. Null where no
+  /// block written on changes cuts.
+  ///
+  /// ↩️The block went with its id, and its writing stayed under the cut it
+  /// had left: the conte showed it blank, and no block named it any more — a
+  /// file opened again had let it go (2027-01-02, 1.0.1 too).
+  RekeyBrushFramesCommand? handwritingCrossingCommand(
+    List<({Layer before, Layer after})> rows,
+  ) {
+    Map<String, CutId> writtenOn(Iterable<Layer> rows) => {
+      for (final row in rows)
+        for (final block in row.timeline.values)
+          if (block.memo?.inkId case final ink? when ink.isNotEmpty)
+            ink: _cutOf(row.id).id,
+    };
+    final was = writtenOn(rows.map((row) => row.before));
+    final now = writtenOn(rows.map((row) => row.after));
+    final pairs = [
+      for (final MapEntry(key: ink, value: to) in now.entries)
+        if (was[ink] case final from? when from != to)
+          (conteInkRowKey(from, ink), conteInkRowKey(to, ink)),
+    ];
+    return pairs.isEmpty
+        ? null
+        : RekeyBrushFramesCommand(
+            store: _renderCaches.conteInkRowStore,
+            pairs: pairs,
+          );
+  }
 
   /// What hangs [moves]' pictures in the cels they go to, the cels staying
   /// (F-330) — from the list its drag showed them by

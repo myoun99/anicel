@@ -2746,7 +2746,8 @@ class FrameRangeMoveDrag {
 
   /// The track's conte as the last valid step left it
   /// (I-73-cross-cut-sweep ②): its rows, the cuts' lengths that followed
-  /// them, and the pixels of the cels carried into other cuts.
+  /// them, and the pixels of the cels and of the writing carried into other
+  /// cuts.
   List<Command> _conteCommands() {
     final step = _conteStep;
     if (step == null) {
@@ -2773,8 +2774,10 @@ class FrameRangeMoveDrag {
               cutId: length.after,
           },
         ),
-      if (step.crossings.isNotEmpty)
+      if (step.crossings.isNotEmpty) ...[
         _blockMove.cutCrossingCommand(step.crossings),
+        ?_blockMove.handwritingCrossingCommand(step.rows),
+      ],
     ];
   }
 

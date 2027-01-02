@@ -4,9 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/conte/conte_ink_keys.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_camera.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/exposure_memo.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -21,6 +23,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 
+import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/storyboard_host.dart';
 import '../storyboard_conte_row_probe.dart';
 
@@ -115,16 +118,24 @@ void main() {
   }
 
   /// The first panel of cut 1 selected and carried [by] frames from inside
-  /// it, held there — cut 1's camera keyed on [oneKeys].
+  /// it, held there — cut 1's camera keyed on [oneKeys], the panel written on
+  /// under the id [written].
   Future<(EditorSessionManager, TestGesture)> carryFirst(
     WidgetTester tester,
     int by, {
     List<int> oneKeys = const [],
+    String written = '',
   }) async {
     final session = await pumpStoryboardHost(
       tester,
       _project(oneKeys: oneKeys),
       surface: const Size(1900, 800),
+    );
+    session.cutCommandCoordinator.updateExposureMemo(
+      cutId: const CutId('one'),
+      layerId: const LayerId('one-conte'),
+      blockStartIndex: 0,
+      memo: ExposureMemo(inkId: written),
     );
     await (await drag(tester, 1, 2)).up();
     await tester.pumpAndSettle();
@@ -167,6 +178,39 @@ void main() {
       (10, 15),
       reason: 'the band stands over the panel where it landed',
     );
+  });
+
+  // ↩️The panel went with its handwriting's id, and the writing stayed kept
+  // under the cut it had left: the conte showed it blank, and the next save
+  // let the writing go (2027-01-02, 1.0.1 too).
+  testWidgets('🎯what is written on it goes with it, and back with the undo', (
+    tester,
+  ) async {
+    final (session, gesture) = await carryFirst(tester, 11, written: 'words');
+    final store = session.renderCaches.conteInkRowStore;
+    final words = aCelFilled(
+      const CanvasSize(width: 8, height: 8),
+      [32, 48, 64, 255],
+    );
+    store.storeBakedSurface(conteInkRowKey(const CutId('one'), 'words'), words);
+    Object? writtenIn(String cut) =>
+        store.bakedSurfaceOrNull(conteInkRowKey(CutId(cut), 'words'));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      _cut(session, 'two').layers.single.timeline[0]?.memo?.inkId,
+      'words',
+      reason: '⛔전제',
+    );
+    expect(writtenIn('two'), same(words));
+    expect(writtenIn('one'), isNull);
+    session.undo();
+    expect(writtenIn('one'), same(words));
+    expect(writtenIn('two'), isNull);
+    session.redo();
+    expect(writtenIn('two'), same(words));
   });
 
   testWidgets('carried only onto the seat at cut 1\'s end it stays in cut 1',
