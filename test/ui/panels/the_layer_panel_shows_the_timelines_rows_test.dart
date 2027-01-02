@@ -569,6 +569,13 @@ void main() {
               return (_) => s.selectCut(short);
             },
           ),
+          'the row stood on listed alone': (
+            now,
+            (s) {
+              twentyRows(s);
+              return (view) => view.value = now.copyWith(allLayers: false);
+            },
+          ),
           'rows deleted': (
             now,
             (s) {

@@ -166,6 +166,22 @@ final class LayerPanelList {
     );
   }
 
+  /// The rows listed of [rows], the timeline's: every one, or the one stood
+  /// on — whatever kind it is, and where a shut folder hides it too, as the
+  /// folded panel has it.
+  List<TimelineDisplayRow> rowsOf(List<TimelineDisplayRow> rows) {
+    if (view.allLayers) return rows;
+    final stood = session.activeLayerId;
+    final alone = [
+      for (final row in rows)
+        if (row.layer.id == stood) row,
+    ];
+    final layer = stood == null ? null : session.layerById(stood);
+    return alone.isEmpty && layer != null
+        ? [TimelineDisplayRow.layer(layer, layerIndex: 0)]
+        : alone;
+  }
+
   /// The cels listed under [layer]'s row, each a line of its own over the
   /// layers inside it: every one it shows, or the one it stands on.
   ///

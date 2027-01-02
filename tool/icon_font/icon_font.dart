@@ -95,7 +95,7 @@ const List<String> _frames = ['frame', 'frame_filled'];
 /// What a panel shows that a button shows too, without the panel's frame —
 /// but for what is nothing without an edge, or is drawn larger for the small
 /// place it stands in (`drawings/bare`).
-const List<String> _unframed = ['tool_settings', 'tools'];
+const List<String> _unframed = ['layers', 'tool_settings', 'tools'];
 
 /// How much larger a drawing stands without its frame, and how much finer its
 /// pens are then: as large as an icon is, and drawn as heavily.

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueChanged, immutable;
 import 'package:flutter/material.dart' show Icons;
 
 import '../text/app_strings.dart' show AppText;
+import '../widgets/drawn_icons.dart';
 import '../widgets/panel_flyout.dart';
 
 /// How big the layer panel's pictures stand: none, and its rows are the
@@ -24,9 +25,15 @@ enum LayersPanelPictures {
 /// A1오고 아래 A6가는정렬인데, 반대로 아래에서 위로 되도록」); and the
 /// pictures' size (「썸네일 없음/중간/크게 3단계 … 없음하면 타임라인처럼
 /// 최대한 컴팩트한 상황」).
+///
+/// And which rows: every one, or the one stood on alone — 🗣️유저 2027-01-02
+/// (card the-layer-panel-shows-the-stood-layer-alone): 「지금 레이어 보기/모든
+/// 레이어 보기 이렇게 토글. 지금 레이어 보기+지금 셀 보기로 하면 지금 레이어에
+/// 지금 셀만 나오는 아주 심플한 상태를 만들수있도록」.
 @immutable
 final class LayersPanelView {
   const LayersPanelView({
+    this.allLayers = true,
     this.allCels = false,
     this.topDown = false,
     this.pictures = LayersPanelPictures.medium,
@@ -39,6 +46,7 @@ final class LayersPanelView {
     return saved is! Map
         ? rest
         : LayersPanelView(
+            allLayers: saved['allLayers'] != false,
             allCels: saved['allCels'] == true,
             topDown: saved['topDown'] == true,
             pictures:
@@ -47,6 +55,7 @@ final class LayersPanelView {
           );
   }
 
+  final bool allLayers;
   final bool allCels;
 
   /// Whether a layer's first cel stands at the top of its cels — its last
@@ -55,16 +64,19 @@ final class LayersPanelView {
   final LayersPanelPictures pictures;
 
   LayersPanelView copyWith({
+    bool? allLayers,
     bool? allCels,
     bool? topDown,
     LayersPanelPictures? pictures,
   }) => LayersPanelView(
+    allLayers: allLayers ?? this.allLayers,
     allCels: allCels ?? this.allCels,
     topDown: topDown ?? this.topDown,
     pictures: pictures ?? this.pictures,
   );
 
   Map<String, Object?> toJson() => {
+    'allLayers': allLayers,
     'allCels': allCels,
     'topDown': topDown,
     'pictures': pictures.name,
@@ -73,12 +85,13 @@ final class LayersPanelView {
   @override
   bool operator ==(Object other) =>
       other is LayersPanelView &&
+      other.allLayers == allLayers &&
       other.allCels == allCels &&
       other.topDown == topDown &&
       other.pictures == pictures;
 
   @override
-  int get hashCode => Object.hash(allCels, topDown, pictures);
+  int get hashCode => Object.hash(allLayers, allCels, topDown, pictures);
 }
 
 /// The layer panel's ⋮ — 🗣️유저 2026-12-29: 「패널의 보기전환버튼같은건
@@ -92,6 +105,14 @@ List<PanelFlyoutEntry> layersPanelSettingsEntries(
 ) {
   final strings = AppText.strings;
   return [
+    (false, true).asFlyoutSwitch(
+      keyValue: 'layers-rows',
+      now: now.allLayers,
+      faceOf: (all) => all
+          ? (label: strings.layersRowsAll, icon: DrawnIcons.layers)
+          : (label: strings.layersRowsNow, icon: DrawnIcons.layerAlone),
+      onSwitched: (all) => onChanged(now.copyWith(allLayers: all)),
+    ),
     (false, true).asFlyoutSwitch(
       keyValue: 'layers-view',
       now: now.allCels,

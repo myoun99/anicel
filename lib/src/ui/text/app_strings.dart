@@ -1970,6 +1970,8 @@ enum AppStrings {
       _s('shiageFaintColours').replaceAll('{n}', '$colours');
   String get panelEffects => _s('panelEffects');
   String get panelLayers => _s('panelLayers');
+  String get layersRowsAll => _s('layersRowsAll');
+  String get layersRowsNow => _s('layersRowsNow');
   String get layersViewAll => _s('layersViewAll');
   String get layersViewNow => _s('layersViewNow');
   String get layersOrderDown => _s('layersOrderDown');
@@ -4367,6 +4369,8 @@ enum AppStrings {
     'shiageFaintColours': 'Semi-transparent colours: {n}',
     'panelEffects': 'Effects',
     'panelLayers': 'Layers',
+    'layersRowsAll': 'Show every layer',
+    'layersRowsNow': 'Show the current layer',
     'layersViewAll': 'Show every cel',
     'layersViewNow': 'Show the current cel',
     'layersOrderDown': 'Top to bottom',
@@ -7577,6 +7581,8 @@ enum AppStrings {
     'shiageFaintColours': '半透明色 {n}色',
     'panelEffects': 'エフェクト',
     'panelLayers': 'レイヤー',
+    'layersRowsAll': 'すべてのレイヤーを表示',
+    'layersRowsNow': '今のレイヤーを表示',
     'layersViewAll': 'すべてのセルを表示',
     'layersViewNow': '今のセルを表示',
     'layersOrderDown': '上から下へ',
@@ -11040,6 +11046,8 @@ enum AppStrings {
     'shiageFaintColours': '반투명 색 {n}가지',
     'panelEffects': '이펙트',
     'panelLayers': '레이어',
+    'layersRowsAll': '모든 레이어 보기',
+    'layersRowsNow': '지금 레이어 보기',
     'layersViewAll': '모든 셀 보기',
     'layersViewNow': '지금 셀 보기',
     'layersOrderDown': '위에서 아래로',
@@ -14646,6 +14654,8 @@ enum AppStrings {
     'shiageFaintColours': 'Couleurs semi-transparentes : {n}',
     'panelEffects': 'Effets',
     'panelLayers': 'Calques',
+    'layersRowsAll': 'Afficher tous les calques',
+    'layersRowsNow': 'Afficher le calque actuel',
     'layersViewAll': 'Afficher tous les cellulos',
     'layersViewNow': 'Afficher le cellulo actuel',
     'layersOrderDown': 'De haut en bas',
@@ -18152,6 +18162,8 @@ enum AppStrings {
     'shiageFaintColours': '半透明颜色 {n} 种',
     'panelEffects': '效果',
     'panelLayers': '图层',
+    'layersRowsAll': '显示所有图层',
+    'layersRowsNow': '显示当前图层',
     'layersViewAll': '显示所有赛璐珞',
     'layersViewNow': '显示当前赛璐珞',
     'layersOrderDown': '从上到下',
@@ -21461,6 +21473,8 @@ enum AppStrings {
     'shiageFaintColours': '半透明顏色 {n} 種',
     'panelEffects': '效果',
     'panelLayers': '圖層',
+    'layersRowsAll': '顯示所有圖層',
+    'layersRowsNow': '顯示目前圖層',
     'layersViewAll': '顯示所有賽璐珞',
     'layersViewNow': '顯示目前賽璐珞',
     'layersOrderDown': '從上到下',

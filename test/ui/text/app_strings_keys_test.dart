@@ -800,6 +800,8 @@ void main() {
     'panelStopwatch': (s) => s.panelStopwatch,
     'panelEffects': (s) => s.panelEffects,
     'panelLayers': (s) => s.panelLayers,
+    'layersRowsAll': (s) => s.layersRowsAll,
+    'layersRowsNow': (s) => s.layersRowsNow,
     'layersViewAll': (s) => s.layersViewAll,
     'layersViewNow': (s) => s.layersViewNow,
     'layersOrderDown': (s) => s.layersOrderDown,

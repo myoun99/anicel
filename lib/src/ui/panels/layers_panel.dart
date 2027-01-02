@@ -63,6 +63,10 @@ import 'layers_panel_view.dart';
 /// timeline never shows (유저 2026-12-29: 「타임라인에는 안 보인다」).
 ///
 /// A row's property lanes are not opened here: its twirl opens its cels.
+///
+/// Where [view] lists the row stood on alone ([LayerPanelList.rowsOf]),
+/// every hand and every mark here goes by the rows LAID ([_laid]), and not by
+/// the timeline's: a row's number in one is not its number in the other.
 class LayersPanel extends StatefulWidget {
   const LayersPanel({
     super.key,
@@ -230,6 +234,12 @@ class _LayersPanelState extends State<LayersPanel> {
   // ── the lines ────────────────────────────────────────────────────────
 
   void _stoodElsewhere() {
+    // Another row is stood on than the one listed alone: by a hand, a run or
+    // none, as no frame of a run stands on another.
+    if (!widget.view.allLayers &&
+        _session.activeLayerId != _laid.rows.firstOrNull?.layer.id) {
+      setState(() {});
+    }
     _light(_list.standLine(_laid));
     // A run's playhead turns no list: it would never hold still.
     if (_session.playbackRig.playback.isActive) return;
@@ -388,9 +398,11 @@ class _LayersPanelState extends State<LayersPanel> {
     final layers = _session.layers;
     final attach = AttachStands.of(layers);
     final hooks = _hooks(context, attach);
-    final rows = hooks.displayRows(
-      horizontalLayerDisplayOrder(layers),
-      lanesForLayer: (_) => const [],
+    final rows = _list.rowsOf(
+      hooks.displayRows(
+        horizontalLayerDisplayOrder(layers),
+        lanesForLayer: (_) => const [],
+      ),
     );
     _laid = layLayerPanel(
       rows,

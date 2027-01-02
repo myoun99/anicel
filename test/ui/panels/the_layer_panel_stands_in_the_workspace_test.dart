@@ -217,10 +217,12 @@ void main() {
       isFalse,
       reason: 'the order is the listed cels\' alone',
     );
+    await pickPanelSetting(tester, 'layers', 'layers-rows');
     await pickPanelSetting(tester, 'layers', 'layers-view');
     await pickPanelSetting(tester, 'layers', 'layers-order');
     await pickPanelSetting(tester, 'layers', 'layers-pictures-large');
     final left = tester.widget<LayersPanel>(find.byType(LayersPanel)).view;
+    expect(left.allLayers, isFalse);
     expect(left.allCels, isTrue);
     expect(left.topDown, isTrue);
 

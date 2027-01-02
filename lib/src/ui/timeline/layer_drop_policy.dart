@@ -1774,8 +1774,13 @@ class LayerRowCaret {
   /// 🗣️F-393 (검증 2026-11-16): past the ends is a place of its own, not
   /// "no pointer" — read as none, a row carried past the end of the list
   /// stayed in the group it was let go of.
+  ///
+  /// Over a row listed alone it stands wherever it goes: that list has no
+  /// ends to carry it past, and what the row is in is not shown to be let go
+  /// of — the layer panel's one row (유저 2027-01-02, 「지금 레이어 보기」)
+  /// left its group so, carried anywhere at all.
   RowPointer pointerAt(int inRow) {
-    final at = rows[slot].rowIndex + inRow;
+    final at = rows[slot].rowIndex + (rows.length == 1 ? 0 : inRow);
     return at >= 0 && at < _drawn.length
         ? PointerInRow(_drawn[at].layer.id)
         : const PointerPastTheRows();
