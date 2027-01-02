@@ -175,8 +175,10 @@ void main() {
   for (final (named, chosen, onto, rides) in [
     ('a row', ['cel-a'], 'cam-inst', true),
     ('a row', ['cel-a'], 'on-inst', true),
-    ('two rows apart', ['cel-a', 'cel-c'], 'on-inst', true),
-    // A base that carries riders rides none: it stays where it was.
+    ('two rows', ['cel-c', 'cel-d'], 'on-inst', true),
+    // A base that carries riders rides none: it stays where it was, and so
+    // do two rows picked on either side of it, which carry it with them.
+    ('two rows apart', ['cel-a', 'cel-c'], 'on-inst', false),
     ('an attach group whole', ['cel-b', 'on-b'], 'on-inst', false),
     ('a group and a row', ['cel-b', 'on-b', 'cel-a'], 'on-inst', false),
   ]) {
@@ -191,7 +193,9 @@ void main() {
             attachedToLayerId: const LayerId('cel-b'),
           ),
           _layer('cel-c', LayerKind.animation),
-          _layer('se-1', LayerKind.se),
+          _layer('cel-d', LayerKind.animation),
+          // No SE row between: a cut's stack holds none (the track does), and
+          // a row lands on the direction row beside a drawing row alone.
           _layer('cam-inst', LayerKind.instruction),
           _layer('on-inst', LayerKind.animation).copyWith(
             attachedToLayerId: const LayerId('cam-inst'),
@@ -223,7 +227,10 @@ void main() {
         reason: '⛔premise: whether they ride it',
       );
 
-      for (final section in TimelineSection.values) {
+      for (final section in [
+        TimelineSection.drawing,
+        TimelineSection.camera,
+      ]) {
         expect(
           find.byKey(ValueKey<String>('section-bracket-${section.name}')),
           findsOneWidget,
@@ -256,6 +263,7 @@ void main() {
       tester,
       _projectOf([
         _layer('cel-a', LayerKind.animation),
+        _layer('cel-b', LayerKind.animation),
         _layer('cam-inst', LayerKind.instruction),
         _layer('cam', LayerKind.camera),
       ]),
