@@ -198,13 +198,16 @@ class FlipHudSnapshot {
   /// different row's run, and among a cel's layers ([inside]) on another
   /// picture of it. Empty space and a clamped end both answer null
   /// or the same value, which is why "tick when this changes" needs no
-  /// per-case rules.
+  /// per-case rules. Where nothing is inside, the row and the run say it all.
   String? get contentKey {
     final row = currentRow;
     final run = row?.runAt(frameIndex);
-    return run == null
-        ? null
-        : '$rowIndex:${inside?.rowIndex}:${run.startIndex}';
+    if (run == null) {
+      return null;
+    }
+    final onRow = '$rowIndex:${run.startIndex}';
+    final among = inside;
+    return among == null ? onRow : '$onRow:${among.rowIndex}';
   }
 }
 

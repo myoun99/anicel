@@ -180,6 +180,10 @@ void main() {
         isNot(over((rows: layers.rows, rowIndex: 0)).contentKey),
       );
     });
+
+    test('with no layers inside, a picture is its row and its run', () {
+      expect(over(null).contentKey, '1:${celRow().runAt(2)!.startIndex}');
+    });
   });
 
   group('contentKey — the haptic subject', () {
