@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show listEquals;
 
 import '../../models/brush_frame_key.dart';
@@ -38,32 +40,44 @@ final class SheetPapers {
   CutId ownOf(CutId cut) => _project.linkRegistry.syncCanonicalOf(cut);
 
   /// The first of [cut] and its 겸용 siblings, in track order — the order
-  /// the envelope prints their lines in.
+  /// the envelope prints their lines in — whose own envelope it then is: a
+  /// group's cuts need not each count the others in (`linkedSiblingsOf`).
   ///
   /// 🗣️I-150-Q4 (유저 2026-11-03): 「실질 같은컷이기에 타임라인을 넘어 한
   /// 묶음」 — the siblings of every timeline. ↩️Those of the open one alone
   /// were asked till 2027-01-02, and a 동기컷's envelope was another with
-  /// each timeline opened.
+  /// each timeline opened. And each of its cuts for the ones IT counts in:
+  /// the two had an envelope each, and a file opened again put the writing of
+  /// the one on the other's.
   CutId envelopeOf(CutId cut) => _envelopes[cut] ??= _envelopeOf(cut);
 
   final Map<CutId, CutId> _envelopes = {};
 
   CutId _envelopeOf(CutId cut) {
-    if (!_project.linkRegistry.linksARowOf(cut)) {
-      return ownOf(cut);
-    }
-    final asked = _cuts[cut]?.cut;
+    final own = ownOf(cut);
+    final asked = _cuts[own]?.cut;
     if (asked == null) {
-      return ownOf(cut);
+      return own;
     }
-    var first = cut;
+    var first = own;
     for (final sibling in linkedSiblingsOf(asked, _project)) {
-      if (_cuts[sibling]?.place case final place?
-          when place < _cuts[first]!.place) {
+      if (_placeOf(sibling) < _placeOf(first)) {
         first = sibling;
       }
     }
-    return ownOf(first);
+    // Each asked stands before the one that asks it: there is an end.
+    return switch (ownOf(first)) {
+      final paper when paper == own => own,
+      final paper => envelopeOf(paper),
+    };
+  }
+
+  /// Where [cut] is first read: a 동기컷 is one cut, where its first stands.
+  int _placeOf(CutId cut) {
+    final itself = _project.linkRegistry.syncOf(cut)?.cuts ?? [cut];
+    return [
+      for (final one in itself) _cuts[one]?.place ?? _cuts.length,
+    ].reduce(math.min);
   }
 
   /// [cuts] in the order the link table's first group of a row of [paper]
