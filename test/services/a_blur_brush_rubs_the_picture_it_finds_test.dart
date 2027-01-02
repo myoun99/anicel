@@ -115,7 +115,7 @@ void main() {
     final rasterizer =
         BrushLiveStrokeRasterizer(pasteboard: wall, tileSize: tileSize)
           ..strokeOpacity = opacity
-          ..blurOver(base);
+          ..rewrites(base);
     for (var from = 0; from < dabs.length; from += 5) {
       final region = rasterizer.blendFrom(
         dabs.sublist(0, (from + 5).clamp(0, dabs.length)),
@@ -241,7 +241,7 @@ void main() {
     final base = edgeCel();
     final rasterizer =
         BrushLiveStrokeRasterizer(pasteboard: wall, tileSize: tileSize)
-          ..blurOver(base);
+          ..rewrites(base);
     rasterizer.blendFrom(rub(), from: 0);
     final coords = [
       for (var y = 0; y * tileSize < canvasSize.height; y += 1)
@@ -310,7 +310,7 @@ void main() {
     final base = edgeCel();
     final rasterizer =
         BrushLiveStrokeRasterizer(pasteboard: wall, tileSize: tileSize)
-          ..blurOver(base);
+          ..rewrites(base);
     rasterizer.blendFrom(rub(), from: 0);
     rasterizer.clear();
 

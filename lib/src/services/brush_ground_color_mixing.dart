@@ -11,14 +11,15 @@ import 'takes_back.dart';
 /// colour it deposits is the engine's to resolve, one dab at a time.
 ///
 /// Clip Studio's 밑바탕 혼색 and Photoshop's Mixer Brush are one model: the
-/// brush carries a reservoir of paint, each dab lifts colour from the canvas
-/// into it, then puts a blend of the two back down. The deposit colour is
-/// resolved AT PLACEMENT, a step a dab, and laid as the dab's own colour —
-/// the dab kernel never learns about mixing — and pen-up bakes it into the
-/// dabs the stroke keeps, so the commit, undo replay and the .anicel lay
-/// the stored dabs byte-identically ([BrushDab.mixedAs]).
+/// brush carries paint of its own, each dab moves it toward the canvas under
+/// it, then lays a blend of it and the drawing colour. What a dab lays — a
+/// colour, and how thick it is, the colour's alpha — is resolved AT
+/// PLACEMENT, a step a dab, and pen-up bakes it into the dabs the stroke
+/// keeps, so the commit, undo replay and the .anicel lay the stored dabs
+/// byte-identically ([BrushDab.mixedAs]). Each dab moves the canvas toward
+/// that ([BrushDab.mixes]).
 ///
-/// One reservoir lives per stroke, so the steps run in stroke order. That
+/// What a brush carries lives a stroke, so the steps run in stroke order. That
 /// ordering is load-bearing: the rasterizers may never reorder or
 /// parallelise dabs within a stroke.
 ///
@@ -30,8 +31,8 @@ import 'takes_back.dart';
 /// the first time a dab met it, a wait for all the GPU had been handed
 /// (the stroke's own dabs among it), and kept on the CPU besides. What
 /// stays here is what does not read the ground: the brush's curves and
-/// dice, made in the stroke's order as before. The walk — the ground, the
-/// reservoir — is the engine's (gpu_engine `mix.wgsl`).
+/// dice, made in the stroke's order as before. The walk — the canvas, what
+/// is carried — is the engine's (gpu_engine `mix.wgsl`).
 class BrushGroundColorMixer {
   BrushGroundColorMixer({required this.shape, this.random});
 
@@ -54,106 +55,69 @@ class BrushGroundColorMixer {
 
   /// Returns [dabs], each naming its step of the chain ([BrushDab.mix]).
   ///
-  /// A step reads the cel as it stood when the stroke began, under the dab
-  /// where it lands — after the dynamics, which move it. It does not see
-  /// the stroke's own dabs; the reservoir carries across every dab, which
-  /// is what actually produces the smear.
+  /// 🚨A STEP MIXES AS CLIP STUDIO DOES (card
+  /// a-mixing-brush-mixes-as-clip-studio-does, 2027-01-01; 🗣️유저 「기본적으로
+  /// 다 클튜대로」). The brush carries a colour and how thick it is. Each dab,
+  /// where it lands after the dynamics:
+  /// • moves the canvas toward the drawing colour and what it carries, by a
+  ///   share 물감량 sets ([_paintAt]) — as much of what it carries as there
+  ///   is —, as thick as 물감 농도, and as what it carries for the rest;
+  /// • FOR THE DAB AFTER IT, reads the canvas as it stood there before that —
+  ///   the cel as the stroke's dabs before this one have moved it —, evenly
+  ///   over the brush: a colour, and how much of the brush ink covers;
+  /// • moves the colour it carries toward that one, and its thickness toward
+  ///   that cover, by a pull 색 늘이기 sets ([_pullAt]): the higher the
+  ///   stretch, the further a picked-up colour is drawn out.
+  /// 🚨So a dab lays what the one BEFORE it met: at gaps of 20 and 33% its
+  /// strokes show each stamp's edge, and the first to touch the ink lays none
+  /// of it. ↩️Read under the dab that lays it, those were twice as far off.
+  /// But the stroke's first lays what it meets itself ([BrushDab.opens]): a
+  /// tap on ink mixes it (single stamps, 검증/메인PC 2027-01-01 06:33).
+  /// 🔬Clip Studio 5's 27 strokes of a hard white round tip over a black band
+  /// (검증/메인PC 2026-12-31 and 2027-01-01) — 40 px across at gaps of 5, 10,
+  /// 20 and 33%, 80 px at 10; 물감량 0 to 75, 색 늘이기 0 to 100, 물감 농도
+  /// 0 to 100 —, against this law's one set of numbers on their rows of
+  /// pixels, of 255: 2.6 off, 0.5 to 5.4. Laid OVER the canvas in place of
+  /// moving it, the strokes of a thinner paint were as far as 18.6.
+  /// ↩️Till then a step read the cel as the stroke began, the brush was
+  /// refilled with its colour dab by dab, and its numbers were fitted to
+  /// scanned strokes (gouache card Q3 = c, Q8 = a, 2026-10-24): it stood 45
+  /// to 70 off three of the six brushes. What the user asked for there holds
+  /// by the new law too: a brush that crosses a colour comes back to its own
+  /// — what it carries is what it laid itself, a little further on.
   ///
-  /// 🗣️THE BRUSH COMES BACK TO ITS OWN COLOUR (gouache card Q3 = c, Q8 = a,
-  /// 2026-10-24: fitted to the user's Clip Studio strokes — 유채 · 진한 수채 ·
-  /// 불투명 수채 · 투명 수채 · 구아슈 · 수채 섞기 crossing red, yellow and black
-  /// bands, `reference/formats/clip-studio/mixing`). Each dab:
-  /// • picks the ground up, a whole stamp lifting [_pickPerStamp] of it at
-  ///   色延び 0 and none at 1 — Clip Studio's manual: the higher the stretch,
-  ///   the further the picked colour is drawn out (it lingers);
-  /// • is refilled with the drawing colour, a stamp by [_refillPerStamp] ×
-  ///   絵の具量² — so a blue 유채 (40) that crossed red is purple for a long
-  ///   way and comes back to blue, a 진한 수채 (70) soon;
-  /// • lays what it carries with [_drawingLaid] × 絵の具量 of the drawing
-  ///   colour on top, at 絵の具濃度 as before.
-  /// 🔬Against the sample's stroke centres every 20px (RGB RMS): 유채 92 →
-  /// 12, 진한 수채 124 → 25. 불투명 · 투명 수채 and 구아슈 stay ~45–70 under
-  /// every law tried. Their 絵の具量 · 絵の具濃度 follow the pen in Clip
-  /// Studio, and since Q9 those rows come in ([_ofDab]): at the steady
-  /// press that fits each best, 불투명 수채 71 → 42, 구아슈 54 → 52, 진한
-  /// 수채 25 → 22, 유채 12 as it was, but 투명 수채 44 → 69 — its 濃度
-  /// falls with the press from 0, and the sample was drawn at no press we
-  /// know. The constants were not fitted again.
-  /// ↩️Until then the reservoir was never refilled — a blue oil brush that
-  /// crossed red was red to the end of the stroke — and the stretch was how
-  /// much a stamp lifted.
-  ///
-  /// A brush with no 絵の具量 is DRY (수채 섞기: 「필압 최대로 그려도 색이
-  /// 안 나옴, 다른 칠해진 색을 섞을 뿐」): it lays nothing on bare canvas and
-  /// carries what it picked up as thick as it was, thinning over bare
-  /// canvas at the pickup's rate. 絵の具濃度 is the drawing colour's, and it
-  /// carries none.
-  /// ⚠️DRY IS THE BRUSH'S, NOT THE DAB'S — my reading, not the user's: a
-  /// 絵の具量 its curve presses down to 0 is a loaded brush laying none of
-  /// its own colour this dab, still laying what it carries at its 絵の具濃度;
-  /// only a 絵の具量 set to 0 makes the 수채 섞기 that lays nothing on bare
-  /// canvas.
+  /// A brush with neither 絵の具量 nor 絵の具濃度 is DRY (수채 섞기: 「필압
+  /// 최대로 그려도 색이 안 나옴, 다른 칠해진 색을 섞을 뿐」): it lays nothing
+  /// on bare canvas and carries what it picked up as thick as it was, thinning
+  /// over bare canvas at the pickup's rate.
+  /// 🔬THE 絵の具濃度 ALONE SAYS HOW THICK BARE CANVAS IS LAID, whatever the
+  /// 絵の具量 (Clip Studio, 검증/메인PC 2027-01-01): at 0 · 100 it lays its own
+  /// colour whole there, at 50 · 0 nothing. ↩️Till then a 絵の具量 of 0 took
+  /// the 絵の具濃度 for 0 too — a reading of ours.
   List<BrushDab> apply(List<BrushDab> dabs) {
     if (!isActive || dabs.isEmpty) {
       return dabs;
     }
     return [
       for (final dab in dabs)
-        dab.copyWith(mix: _isDry ? _step(dab) : _loaded(dab)),
+        dab.copyWith(opens: _steps == 0, mix: _step(dab), mixes: true),
     ];
   }
 
-  /// A brush with no 絵の具量 of its own ([apply]).
-  bool get _isDry => !(shape.paintAmount > 0.0);
-
-  /// What a whole stamp lifts of the ground: less the further 색 늘이기
-  /// draws a picked-up colour out.
-  double get _pick =>
-      (1.0 - shape.colorStretch.clamp(0.0, 1.0)) * _pickPerStamp;
-
-  /// A loaded brush's step at [dab]: the ground it lifts a whole stamp
-  /// [_pick] of, refilled with the drawing colour by the dab's 絵の具量 and
-  /// laid at its 絵の具濃度 ([apply]).
-  BrushDabMix _loaded(BrushDab dab) {
-    final amount = _ofDab(
-      dab,
-      BrushPressureTarget.paintAmount,
-      shape.paintAmount,
-    );
-    return _step(
-      dab,
-      refill: _pickedUp(dab, amount * amount * _refillPerStamp),
-      laid: amount * _drawingLaid,
-      density: _ofDab(
-        dab,
-        BrushPressureTarget.paintDensity,
-        shape.paintDensity,
-      ),
-    );
-  }
-
-  /// [dab]'s step of the stroke: a loaded brush's [refill], [laid] and
-  /// [density] ([_loaded]); a dry brush's what it picks up of the ground
-  /// a whole stamp lifting [_pick] of it.
-  BrushDabMix _step(
-    BrushDab dab, {
-    double refill = 0.0,
-    double laid = 0.0,
-    double density = 0.0,
-  }) {
-    final pick = _pick;
+  /// [dab]'s step of the stroke ([apply]).
+  BrushDabMix _step(BrushDab dab) {
+    const amount = BrushPressureTarget.paintAmount;
+    const thickness = BrushPressureTarget.paintDensity;
+    final paint = _paintAt(_ofDab(dab, amount, shape.paintAmount));
+    final density = _ofDab(dab, thickness, shape.paintDensity);
     return BrushDabMix(
       step: _steps++,
       center: dab.center,
       radius: dab.size / 2.0,
       color: dab.color,
-      refill: refill,
-      laid: laid,
+      paint: paint,
+      pull: _pulled(dab, _pullAt(shape.colorStretch.clamp(0.0, 1.0))),
       density: density,
-      take: _isDry ? _pickedUp(dab, pick) : 0.0,
-      share: stampShareOf(dab),
-      pick: pick,
-      dry: _isDry,
     );
   }
 
@@ -167,24 +131,23 @@ class BrushGroundColorMixer {
       );
 }
 
-/// What a whole stamp lifts of the ground at 色延び 0 ([BrushGroundColorMixer]
-/// — fitted to the user's Clip Studio strokes).
-const double _pickPerStamp = 0.12;
+/// The share of the drawing colour in what a dab lays at the 물감량
+/// [amount]: 0 at 0, 0.056 at a quarter, 0.229 at a half, 0.534 at three
+/// quarters, 1 at 1 — the amount squared, against 1.12 of what is left of it.
+/// 🔬Each of the five from strokes of its own ([BrushGroundColorMixer.apply]).
+double _paintAt(double amount) {
+  final own = amount * amount;
+  return own / (own + 1.12 * (1.0 - own));
+}
 
-/// How far a whole stamp refills the brush with its drawing colour at 絵の具量
-/// 1 — by 絵の具量², fitted with [_pickPerStamp].
-const double _refillPerStamp = 0.12;
+/// How far a whole stamp moves what the brush carries toward the canvas
+/// under it at the 색 늘이기 [stretch]: all the way at 0, and from there it
+/// remembers as many stamps more as the stretch is longer — a tenth at a
+/// half, 0.054 at 1: a brush at the full stretch still picks up.
+double _pullAt(double stretch) => 1.0 / (1.0 + 17.5 * stretch);
 
-/// The share of the drawing colour a dab lays over what the brush carries at
-/// 絵の具量 1, fitted with [_pickPerStamp].
-const double _drawingLaid = 0.3;
-
-/// How far [dab] moves the reservoir — toward the drawing colour it is
-/// refilled with, or a dry brush toward the ground it lifts — where a whole
-/// stamp would move it by [pull]: its share of that stamp ([stampShareOf]).
-/// The engine moves it toward the ground a loaded brush lifts by the same
-/// law, from the step's share (`mix.wgsl`'s `mix_picked_up`) — that pull is
-/// the ground's.
+/// How far [dab] moves what the brush carries, where a whole stamp would
+/// move it by [pull]: its share of that stamp ([stampShareOf]).
 ///
 /// 🚨THE STRETCH DRAGS AS FAR AT EVERY SPACING — the flow's law, through the
 /// flow's own numbers (유저 2026-10-01 「엔진이 쌓임을 환산 — 크기와 무관하게
@@ -194,7 +157,7 @@ const double _drawingLaid = 0.3;
 /// stretch several times over the length one laid a tenth of its size apart
 /// lifts it once, so one 색 늘이기 dragged a different distance at every
 /// size and spacing.
-double _pickedUp(BrushDab dab, double pull) {
+double _pulled(BrushDab dab, double pull) {
   final share = stampShareOf(dab);
   return share >= 1.0 ? pull : evenedLaid(eveningTableFor(share), pull);
 }

@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use super::{Ahead, Dab, KeptPlans, Paper, StrokeTile, TILE, Written, of_pages, on_pages};
 use crate::device::{Encoding, Engine};
 use crate::fail;
-use crate::kernels::blend::BLEND_WGSL;
+use crate::kernels::blend::{BLEND_WGSL, mode};
 use crate::kernels::composite::{Composite, Composited, TILE_TEXELS, TileSet};
 use crate::kernels::effects::blur::boxes::{
     BOX_WGSL, PASS_WGSL, PASS_WORDS, Strips, THREE_WGSL, within,
@@ -63,7 +63,7 @@ const CEL_OWN: Own = Own { storage: 2, uniform: 0 };
 const CEL_GROUP: u64 = 256;
 /// blur_cel.wgsl's BLUR_COVER_WORDS and BLUR_TILE_WORDS: what a pass is
 /// given before its tiles, and for each of them.
-const COVER_WORDS: usize = 8;
+const COVER_WORDS: usize = 9;
 const TILE_PLACE_WORDS: u64 = 4;
 
 /// How far a finish moves a pixel of the cel toward the picture: the tool's
@@ -152,6 +152,9 @@ pub(crate) struct Blurs {
     filling: wgpu::ComputePipeline,
     finishing: wgpu::ComputePipeline,
     cel_pages: Pages,
+    /// What finishes a mixing brush's picture (mix_finish.wgsl), and the
+    /// pages it binds: the picture's, and as many of the stroke's view.
+    finishing_mixed: (wgpu::ComputePipeline, [Pages; 2]),
     plans: KeptPlans,
     /// What one dispatch of a dab puts for the next, and the plane a pass a
     /// dispatch alternates with it: each grown, never shrunk.
@@ -408,12 +411,23 @@ impl Blurs {
         let cel_paged = cel_pages.source();
         let cel_source = include_str!("blur_cel.wgsl");
         let cel = [ISQRT_WGSL, BLEND_WGSL, TILE_WGSL, cel_paged.as_str(), BYTE_WGSL, cel_source];
+        // A half of what a stage binds to each, as pile.wgsl's thirds.
+        let each = Pages::room(engine, CEL_OWN) / 2;
+        let half = |set: u32, name| {
+            let own = Own { storage: CEL_OWN.storage + each as u32, ..CEL_OWN };
+            Some(Pages::writable(engine, own, CEL_OWN.storage + set * each as u32, each)?.named(name))
+        };
+        let halves = [half(0, "page")?, half(1, "view")?];
+        let paged = halves.each_ref().map(Pages::source);
+        let mix_source = include_str!("mix_finish.wgsl");
+        let mixed = [ISQRT_WGSL, BLEND_WGSL, TILE_WGSL, &paged[0], &paged[1], BYTE_WGSL, cel_source, mix_source];
         Some(Self {
             one: Dispatches::new(engine, 1)?,
             widest: Dispatches::new(engine, usize::MAX)?,
             filling: pipeline(engine, &cel, "blur_fill"),
             finishing: pipeline(engine, &cel, "blur_finish"),
             cel_pages,
+            finishing_mixed: (pipeline(engine, &mixed, "mix_finish"), halves),
             plans: KeptPlans::new(engine),
             between: None,
             second: None,
@@ -590,7 +604,8 @@ impl Blurs {
         let mut encoding = Encoding::new(engine);
         let mut plans = self.plans.held();
         // A blur's walk reads no tile's walked workgroups (blur.wgsl).
-        let plan = plans.write(&mut encoding, (tiles, &Written::new()), (&white, Ahead::NONE), paper, None, |plan| {
+        let of = (white.as_slice(), Ahead::NONE, false);
+        let plan = plans.write(&mut encoding, (tiles, &Written::new()), of, paper, None, |plan| {
             let mut words = Vec::new();
             for (index, window) in windows.iter().enumerate() {
                 words.extend([
@@ -685,7 +700,9 @@ impl Blurs {
     ) -> Option<()> {
         on_pages(tiles, picture)?;
         let copied = copied(engine, executor, (pages, cel), tiles)?;
-        self.through_cel(engine, &self.filling, &copied.out, (tiles, picture), None, most)
+        let pages = [(&self.cel_pages, picture)];
+        let filling = (&self.filling, pages.as_slice());
+        self.through_cel(engine, filling, &copied.out, (tiles, None), most)
     }
 
     /// `tiles` finished (`blur_finish`): each pixel of `cel` — its tiles on
@@ -720,8 +737,35 @@ impl Blurs {
             mask.checked()?;
         }
         let copied = copied(engine, executor, (pages, cel), tiles)?;
-        let finishing = &self.finishing;
-        self.through_cel(engine, finishing, &copied.out, (tiles, picture), Some(cover), most)?;
+        let pages = [(&self.cel_pages, picture)];
+        let finishing = (&self.finishing, pages.as_slice());
+        self.through_cel(engine, finishing, &copied.out, (tiles, Some((cover, mode::NORMAL))), most)?;
+        Some(copied.out)
+    }
+
+    /// [`Blurs::finish`] of a mixing brush's picture (`mix_finish`): each
+    /// pixel's ink — taken apart from the cel by how much the stroke's dabs
+    /// have laid there, which its `view` holds — laid on the cel once, in
+    /// `mode`.
+    pub(crate) fn finish_mixed(
+        &self,
+        engine: &Engine,
+        executor: &Composite,
+        (pages, cel): (&[wgpu::Buffer], &TileSet),
+        (tiles, (picture, view)): (&[StrokeTile], (&[wgpu::Buffer], &[wgpu::Buffer])),
+        cover: Cover,
+        mode: u32,
+    ) -> Option<wgpu::Buffer> {
+        on_pages(tiles, picture)?;
+        on_pages(tiles, view)?;
+        if let Some(mask) = cover.mask {
+            mask.checked()?;
+        }
+        let (finishing, [pictured, viewed]) = &self.finishing_mixed;
+        let most = (pictured.per_pass(), self.widest(engine, cover.mask)?.1);
+        let copied = copied(engine, executor, (pages, cel), tiles)?;
+        let bound = [(pictured, picture), (viewed, view)];
+        self.through_cel(engine, (finishing, &bound), &copied.out, (tiles, Some((cover, mode))), most)?;
         Some(copied.out)
     }
 
@@ -739,20 +783,23 @@ impl Blurs {
         Some((self.cel_pages.per_pass(), most))
     }
 
-    /// One of blur_cel.wgsl's passes between `picture` and `cel`, `tiles`
-    /// one after another as the executor puts them, a run of them a
-    /// dispatch ([`runs`]), each given the finish's `cover` and the rows of
-    /// its mask the run's tiles lie on.
+    /// One of the passes between a stroke's picture and `cel`, `tiles` one
+    /// after another as the executor puts them, a run of them a dispatch
+    /// ([`runs`]), each given the finish's cover and mode and the rows of its
+    /// mask the run's tiles lie on: the `pass`, and each set of the stroke's
+    /// pages it binds with the pages themselves, a tile at the same page and
+    /// slot of every one.
     fn through_cel(
         &self,
         engine: &Engine,
-        pass: &wgpu::ComputePipeline,
+        (pass, sets): (&wgpu::ComputePipeline, &[(&Pages, &[wgpu::Buffer])]),
         cel: &wgpu::Buffer,
-        (tiles, picture): (&[StrokeTile], &[wgpu::Buffer]),
-        cover: Option<Cover>,
+        (tiles, finish): (&[StrokeTile], Option<(Cover, u32)>),
         (pages_per_pass, most): (usize, usize),
     ) -> Option<()> {
         let tile_bytes = TILE_TEXELS * 4;
+        let cover = finish.map(|(cover, _)| cover);
+        let pages_made = sets.iter().map(|(_, pages)| pages.len()).max().unwrap_or(0);
         let mask = cover.and_then(|cover| cover.mask);
         let on = tiles.iter().map(|tile| Some(tile.at.page));
         // Under a mask a pass reaches no more tile rows than it takes tiles,
@@ -768,7 +815,7 @@ impl Blurs {
             .iter()
             .map(|(run, pages)| {
                 let ran = &tiles[run.clone()];
-                let table: Vec<u32> = page_table(pages, picture.len()).collect();
+                let table: Vec<u32> = page_table(pages, pages_made).collect();
                 let mut words = vec![0; COVER_WORDS];
                 words.extend(ran.iter().flat_map(|tile| {
                     let k = table[usize::from(tile.at.page)];
@@ -789,10 +836,11 @@ impl Blurs {
                         mask.at.0 as u32,
                         (mask.at.1 + rows.start as i32) as u32,
                     ];
-                    words[1..COVER_WORDS].copy_from_slice(&shape);
+                    words[1..=shape.len()].copy_from_slice(&shape);
                     mask.rows(&rows)
                 });
                 words[0] = cover.map_or(0, |cover| cover.opacity);
+                words[COVER_WORDS - 1] = finish.map_or(0, |(_, mode)| mode);
                 given(engine, &mut encoder, &words, band)
             })
             .collect::<Option<_>>()?;
@@ -804,7 +852,9 @@ impl Blurs {
                 let resource = range(cel, bytes);
                 let mut bound = vec![wgpu::BindGroupEntry { binding: 0, resource }];
                 bound.extend(whole(&[(1, given)]));
-                bound.extend(self.cel_pages.entries(of_pages(picture, pages)));
+                for (set, made) in sets {
+                    bound.extend(set.entries(of_pages(made, pages)));
+                }
                 let groups = ((TILE_TEXELS / CEL_GROUP) as u32, run.len() as u32, 1);
                 Encoded { pipeline: pass, bound, groups }
             })

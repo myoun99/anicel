@@ -1317,16 +1317,11 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       mixesGroundColor: true,
       // 🗣️A BLENDER IS DRY (gouache card Q8, 2026-10-30): it carries no paint
       // of its own, as Clip Studio's 수채 섞기 — 「필압 최대로 그려도 색이 안
-      // 나옴, 다른 칠해진 색을 섞을 뿐」 — so its 물감량 is 0 and it lays only
-      // what it lifts (Pastel's note). The blend group's three are dry alike.
-      // 🚨STRETCH NEVER 1.0 — arithmetic, not taste: a stamp lifts nothing
-      // there, so a dry brush lays nothing at all.
-      // ↩️It was 1.0 · 0.5775 under the mixer that never refilled, whose
-      // stretch was how much a stamp lifted: at 1.0 the reservoir became the
-      // ground each dab — invisible then too, from the other end.
+      // 나옴, 다른 칠해진 색을 섞을 뿐」 — so its 물감량 and 물감 농도 are 0 and
+      // it lays only what it lifts (Pastel's note). The blend group's three are dry alike.
       colorStretch: 0.3,
       paintAmount: 0.0,
-      paintDensity: 0.9,
+      paintDensity: 0.0,
       opacityPressureCurve: BrushPressureCurve.identity(),
     ),
   ),
@@ -1346,7 +1341,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       mixesGroundColor: true,
       colorStretch: 0.3,
       paintAmount: 0.0,
-      paintDensity: 0.45,
+      paintDensity: 0.0,
       // ⚠️The ABSENCE of a pressure curve is load-bearing: the preview drives
       // a synthetic 0-1-0 arc, so Watercolor's row tapers at both ends and
       // this one stays full width. That is what tells them apart in the list.
@@ -1368,7 +1363,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       mixesGroundColor: true,
       colorStretch: 0.5,
       paintAmount: 0.0,
-      paintDensity: 0.6,
+      paintDensity: 0.0,
       sizePressureCurve: BrushPressureCurve.linearFrom(0.5),
     ),
   ),

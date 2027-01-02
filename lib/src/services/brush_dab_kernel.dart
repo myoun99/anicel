@@ -59,6 +59,7 @@ class BrushDabPlan {
     required this.erase,
     required this.second,
     required this.keepsDarkest,
+    required this.opens,
     required this.dual,
     required this.textureMask,
     required this.textureDensity,
@@ -129,6 +130,9 @@ class BrushDabPlan {
   /// See [BrushDab.keepsDarkest].
   final bool keepsDarkest;
 
+  /// See [BrushDab.opens].
+  final bool opens;
+
   /// The stroke's view of its two planes ([BrushDab.dual]), or null for a
   /// stroke with one tip.
   final BrushDualView? dual;
@@ -171,11 +175,7 @@ class BrushDabPlan {
       'stamp dabs take the dedicated 1:1 stamp blend, not the tip kernel',
     );
     final region = dirtyRegionForBrushDab(dab);
-    if (region == null) {
-      return null;
-    }
-    final sourceA = argbAlpha(dab.color);
-    if (sourceA == 0 || dab.opacity == 0.0 || dab.flow == 0.0) {
+    if (region == null || _changesNothing(dab)) {
       return null;
     }
 
@@ -202,7 +202,7 @@ class BrushDabPlan {
       sourceR: argbRed(dab.color),
       sourceG: argbGreen(dab.color),
       sourceB: argbBlue(dab.color),
-      sourceAlphaNorm: sourceA / 255.0,
+      sourceAlphaNorm: argbAlpha(dab.color) / 255.0,
       centerX: dab.center.x,
       centerY: dab.center.y,
       tip: tip,
@@ -214,6 +214,7 @@ class BrushDabPlan {
       erase: erase,
       second: dab.second,
       keepsDarkest: dab.keepsDarkest,
+      opens: dab.opens,
       dual: dab.dual,
       textureMask: dab.textureMask,
       textureDensity: dab.textureDensity,
@@ -226,6 +227,13 @@ class BrushDabPlan {
     );
   }
 }
+
+/// Whether [dab] leaves every pixel under it as it is. A mixing one with
+/// nothing in it does not: it thins what it meets.
+bool _changesNothing(BrushDab dab) =>
+    argbAlpha(dab.color) == 0 && !dab.mixes ||
+    dab.opacity == 0.0 ||
+    dab.flow == 0.0;
 
 /// How many stamps the engine lays for the ones the spacing lays along
 /// [dab]'s sweep: each stands for as many of them as the next, at the share

@@ -87,7 +87,7 @@ void main() {
     // ⛔premise: the blur's kernels and its pages made — the engine's
     // thread's work, which stands still below.
     final stroke = rasterizer()
-      ..blurOver(base)
+      ..rewrites(base)
       ..blendFrom(dabs.sublist(0, 1), from: 0);
     shown(stroke);
     final stand = appGpuEngine.debugStandHold();
@@ -108,20 +108,16 @@ void main() {
         center: CanvasPoint(x: x, y: y),
         radius: 20,
         color: 0xFFC86432,
-        refill: 0.12,
-        laid: 0.3,
+        paint: 0.3,
+        pull: 0.6,
         density: 1,
-        take: 0,
-        share: 1,
-        pick: 0.12,
-        dry: false,
       ),
     );
     final dabs = [mixing(64, 64, 0), mixing(90, 80, 1)];
     // ⛔premise: the stroke's kernels, its book and its pages made — the
     // engine's thread's work, which stands still below.
     final stroke = rasterizer()
-      ..mixOver(base)
+      ..rewrites(base)
       ..blendFrom(dabs.sublist(0, 1), from: 0);
     shown(stroke);
     final stand = appGpuEngine.debugStandHold();

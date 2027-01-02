@@ -291,6 +291,7 @@ void main() {
               BrushShape(
                 size: 4,
                 mixesGroundColor: true,
+                paintAmount: 0.5,
                 curves: {
                   (BrushPressureTarget.paintDensity, BrushInputSource.random):
                       BrushPressureCurve.linearFrom(0.0),

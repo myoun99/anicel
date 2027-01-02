@@ -167,6 +167,11 @@ void main() {
       (at, i) => plain(at, i, dual: const BrushDualView(density: 0.35)),
     ),
     ('a blur', (at, i) => plain(at, i, blurs: true)),
+    ('a mixing brush', (at, i) => plain(at, i).copyWith(mixes: true)),
+    (
+      'one with nothing on it',
+      (at, i) => plain(at, i).copyWith(mixes: true, color: 0),
+    ),
   ]) {
     test('$kind moves no byte past what it tells', () {
       final stroke = BrushLiveStrokeRasterizer(
@@ -174,8 +179,8 @@ void main() {
         tileSize: tileSize,
       );
       final dabs = lineOf(dab);
-      if (dabs.first.blurs) {
-        stroke.blurOver(cel);
+      if (dabs.first.rewritesTheCel) {
+        stroke.rewrites(cel);
       }
       var moved = 0;
       var before = shown(stroke);

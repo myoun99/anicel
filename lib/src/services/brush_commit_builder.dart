@@ -88,11 +88,12 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
   // CPU a tile at a time, capped there and handed up to be laid again:
   // 🔬7.7 ms for a 300 px stroke this door lays in 2.8 (11-12, the VM).
   //
-  // I-75: a BLUR stroke takes this door whatever it carries — it has no
-  // stroke buffer for the routes below to composite.
-  final blurs = sequence.firstOrNull?.blurs ?? false;
+  // I-75: a stroke that rewrites its cel — a blur's, a mixing brush's —
+  // takes this door whatever it carries: it has no stroke buffer for the
+  // routes below to composite.
+  final rewrites = sequence.firstOrNull?.rewritesTheCel ?? false;
   final rederived = strokePixels == null || strokeBounds == null;
-  if (blurs || brushDabs && rederived) {
+  if (rewrites || brushDabs && rederived) {
     return _installed(
       strokeLandedOn(
         surface,

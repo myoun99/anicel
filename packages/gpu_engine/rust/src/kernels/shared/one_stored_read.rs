@@ -20,10 +20,11 @@ const HOME: &str = "kernels/shared/stored.wgsl";
 
 /// The shaders that read their own words off pages bound unnamed, and no
 /// stored tile: what each keeps there.
-const NO_STORED_TILE: [(&str, &str); 3] = [
+const NO_STORED_TILE: [(&str, &str); 4] = [
     ("kernels/composite/still.wgsl", "what stands still of a plan: two words a pixel, 16 bits a channel"),
     ("kernels/dab/blur.wgsl", "a blur stroke's planes: two words a pixel, 16 bits a channel"),
     ("kernels/dab/blur_cel.wgsl", "a blur stroke's cel planes: two words a pixel, 16 bits a channel"),
+    ("kernels/dab/mix_finish.wgsl", "a mixing stroke's picture: two words a pixel, 16 bits a channel"),
 ];
 
 #[test]

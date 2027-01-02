@@ -209,6 +209,7 @@ pub(super) fn square(region: [i32; 4], colour: [u8; 4], flow: f64) -> Dab<'stati
         erase: false,
         second: false,
         darkest: false,
+        opens: false,
         shape: Shape::Square,
         turn: Turn::STRAIGHT,
         evening: None,

@@ -251,6 +251,14 @@ class BrushEditCanvasInputSettings {
   /// the pen's eraser end, erases.
   bool get blurs => shape.blurs && !erase;
 
+  /// Whether this stroke's dabs mix with the canvas ([BrushDab.mixes]) — the
+  /// eraser wins here too.
+  bool get mixes => shape.picksUpGround && !erase;
+
+  /// Whether the stroke rewrites the cel it is drawn on
+  /// ([BrushDab.rewritesTheCel]).
+  bool get rewritesTheCel => blurs || mixes;
+
   /// The stroke's BRUSH blend (BB-1, R26 #9): how the finished stroke
   /// composites onto the cel at pen-up. [BrushBlendMode.erase] rides the
   /// [erase] flag instead (same kernels as the eraser tool).

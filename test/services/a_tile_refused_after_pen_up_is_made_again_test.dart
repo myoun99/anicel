@@ -99,7 +99,7 @@ void main() {
       tileSize: tileSize,
     );
     if (blurs) {
-      stroke.blurOver(base);
+      stroke.rewrites(base);
     }
     final shown = <TileCoord, ({BitmapTile tile, int revision})>{};
     if (shownTo > 0) {

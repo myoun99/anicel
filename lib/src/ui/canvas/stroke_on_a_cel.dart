@@ -101,14 +101,10 @@ final class StrokeOnACel {
     // own variation now, so this is the only place the tool's opacity
     // enters the live pixels.
     rasterizer.strokeOpacity = settings.opacity;
-    // I-75: a blur stroke rewrites the cel as the stroke finds it — the
-    // same cel the overlay pre-blends against ([open]).
-    if (settings.blurs) {
-      rasterizer.blurOver(surface);
-    }
-    // A mixing brush reads the same cel under its dabs, on the engine.
-    if (settings.shape.picksUpGround) {
-      rasterizer.mixOver(surface);
+    // I-75: a blur's stroke and a mixing brush's rewrite the cel as the
+    // stroke finds it — the same cel the overlay pre-blends against ([open]).
+    if (settings.rewritesTheCel) {
+      rasterizer.rewrites(surface);
     }
   }
 
