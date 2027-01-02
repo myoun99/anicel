@@ -152,7 +152,16 @@ pub(super) fn read(file: &Path) -> String {
 
 /// Has `file` say `said`, whole or not at all: a run beside this one reads
 /// it. One that will not go costs the next run what this list saves.
+///
+/// Its folder is made where there is none: what keeps the shaders makes it on
+/// D3D12 and on Vulkan, and nothing does on Metal. ↩️Till 2027-01-03 no list
+/// was ever written on a Mac (card
+/// the-list-of-passes-asked-for-is-never-written-on-apple).
 pub(super) fn write(file: &Path, said: &str) {
+    if let Some(folder) = file.parent() {
+        // One that cannot be made is one the write below cannot go in.
+        let _ = std::fs::create_dir_all(folder);
+    }
     let part = file.with_extension(format!("{}.part", std::process::id()));
     let written = std::fs::write(&part, said).and_then(|()| std::fs::rename(&part, file));
     if written.is_err() {
