@@ -2847,6 +2847,7 @@ land_bundle() {
       break
     fi
     ! the_writers_go_down "$t" || continue
+    ! the_first_red_goes_down "$t" || continue
     land_up_to_the_red
     REFUSED+=("${BUNDLE[0]}")
     echo "lane: work/${BUNDLE[0]} is red on the lanes before it — refused; its gates' logs: $(lane_path "${BUNDLE[0]}")/build"
@@ -2867,7 +2868,7 @@ land_bundle() {
 # scan of every test, which neither had written, and its words named the line
 # that it was red for.
 the_writers_go_down() {
-  local i f name p from wrote="" files=() one file said
+  local i name from wrote="" files=() one file said
   from="$(lane_path "${BUNDLE[$1]}")/build"
   [ "${#BUNDLE[@]}" -gt 1 ] || return 1
   while IFS=$'\t' read -r file said; do
@@ -2887,23 +2888,78 @@ the_writers_go_down() {
   # The last first, so that the places before it stay as they are.
   while [ "$#" -gt 0 ]; do
     i="${!#}"; set -- "${@:1:$(( $# - 1 ))}"
-    name="${BUNDLE[$i]}"; p="$(lane_path "$name")"; names=("$name" ${names[@]+"${names[@]}"})
-    mkdir -p "$p/build"
-    for f in lane-analyze.log lane-architecture.log lane-red-words; do
-      [ "$from" = "$p/build" ] || [ ! -e "$from/$f" ] || cp "$from/$f" "$p/build/$f"
-    done
-    # As it was, off the lanes it was laid on.
-    git -C "$p" reset -q --hard "${ORIG[$i]}"
-    if [ -n "${WAS_BELOW[$i]}" ]; then git -C "$ROOT" update-ref "$(below_ref "$name")" "${WAS_BELOW[$i]}"
-    else git -C "$ROOT" update-ref -d "$(below_ref "$name")"; fi
-    for f in BUNDLE BELOW ORIG HEADS WAS_BELOW; do
-      local -n its="$f"; unset "its[$i]"; its=(${its[@]+"${its[@]}"}); unset -n its
-    done
+    names=("${BUNDLE[$i]}" ${names[@]+"${names[@]}"})
+    off_the_bundle "$i" "$from"
   done
   REFUSED+=("${names[@]}")
   for name in "${names[@]}"; do
     echo "lane: work/$name wrote what is red — ${files[*]} — and goes down$([ "${#names[@]}" -gt 1 ] || echo ' alone'), as it was; its gates' logs: $(lane_path "$name")/build"
   done
+}
+
+# Takes the lane at $1 off the bundle, as it was before it was laid on the
+# others, with the red's logs in $2 by it.
+off_the_bundle() {
+  local i="$1" from="$2" name="${BUNDLE[$1]}" p f
+  p="$(lane_path "$name")"
+  mkdir -p "$p/build"
+  for f in lane-analyze.log lane-architecture.log lane-red-words; do
+    [ "$from" = "$p/build" ] || [ ! -e "$from/$f" ] || cp "$from/$f" "$p/build/$f"
+  done
+  git -C "$p" reset -q --hard "${ORIG[$i]}"
+  if [ -n "${WAS_BELOW[$i]}" ]; then git -C "$ROOT" update-ref "$(below_ref "$name")" "${WAS_BELOW[$i]}"
+  else git -C "$ROOT" update-ref -d "$(below_ref "$name")"; fi
+  for f in BUNDLE BELOW ORIG HEADS WAS_BELOW; do
+    local -n its="$f"; unset "its[$i]"; its=(${its[@]+"${its[@]}"}); unset -n its
+  done
+}
+
+# THE FIRST LANE THEY ARE RED WITH GOES DOWN, FOUND BY THE RED TESTS ALONE
+# (2027-01-02): a count that grew names no file, so no lane is its writer.
+# Every lane of the bundle stands as it was laid, and the red tests are
+# asked of them by halves — minutes, where each half's whole gate took
+# twenty. 1 where the red is not tests' alone, where they are green asked
+# by themselves, or where the trunk is red in them too: the halving finds it.
+the_first_red_goes_down() {
+  local from reds green=-1 red="$1" mid name rc
+  from="$(lane_path "${BUNDLE[$1]}")/build"
+  [ "${#BUNDLE[@]}" -gt 1 ] && [ -s "$from/lane-red-words" ] && [ -n "${RED_IN_TESTS_ALONE:-}" ] || return 1
+  reds="$(mktemp "${TMPDIR:-/tmp}/lane-first-red.XXXXXX")"
+  cut -f1 "$from/lane-red-words" | sort -u >"$reds"
+  echo "lane: the $(wc -l <"$reds" | tr -d ' ') red test files are asked of the lanes one by one, by halves"
+  while [ $(( red - green )) -gt 1 ]; do
+    mid=$(( (red + green) / 2 ))
+    rc=0; the_reds_at "$mid" "$reds" || rc=$?
+    case "$rc" in 0) green=$mid ;; 1) red=$mid ;; *) rm -f "$reds"; return 1 ;; esac
+  done
+  # Found red so far in the gates' company alone.
+  if [ "$red" -eq "$1" ]; then
+    rc=0; the_reds_at "$red" "$reds" || rc=$?
+    [ "$rc" -eq 1 ] || { rm -f "$reds"; return 1; }
+  fi
+  rm -f "$reds"
+  name="${BUNDLE[$red]}"
+  # Red under every lane: the first's, or the trunk's.
+  if [ "$red" -eq 0 ] && red_as_the_trunk_is "$name" "$(lane_path "$name")/build/lane-first-red-words"; then
+    return 1
+  fi
+  off_the_bundle "$red" "$from"
+  REFUSED+=("$name")
+  echo "lane: work/$name is the first they are red with — $(cut -f1 "$from/lane-red-words" | sort -u | tr '\n' ' ')— and goes down alone, as it was; the gates' logs: $(lane_path "$name")/build"
+}
+
+# Asks the tests listed in $2 of the bundle's lane at $1, as it is laid: 0
+# green, 1 red, and anything else no answer.
+the_reds_at() {
+  local p rc=0; p="$(lane_path "${BUNDLE[$1]}")"
+  mkdir -p "$p/build"
+  rm -f "$p/build/lane-first-red-words"
+  (cd "$p" && bash "$ROOT/tool/run.sh" affected_tests --outside-the-line \
+    --files-from "$2" --red-words "$p/build/lane-first-red-words") >"$p/build/lane-first-red.log" 2>&1 || rc=$?
+  still_landing
+  [ "$rc" -ne 1 ] || [ -s "$p/build/lane-first-red-words" ] || rc=2
+  echo "lane:   $(case $rc in 0) echo green ;; 1) echo red ;; *) echo 'no answer' ;; esac) on the stack up to work/${BUNDLE[$1]}"
+  return "$rc"
 }
 
 # The place in the bundle of the one lane that wrote the red $1, a test or
@@ -2997,6 +3053,8 @@ stack_is_green() {
   echo "lane: the gates on the stack up to work/$name ($(( $1 + 1 )) of the bundle's lanes)"
   ( gates "$name" "$p" land ) >"$out" 2>&1 || rc=$?
   still_landing
+  RED_IN_TESTS_ALONE=
+  ! grep -q "the gates ended analyze=0 " "$out" || RED_IN_TESTS_ALONE=1
   if [ "$rc" -eq 0 ]; then
     rm -f "$out"
     return 0

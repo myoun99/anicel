@@ -281,6 +281,7 @@ if [ "$(basename "$1")" = affected_tests.dart ]; then
     case "${LANE_TEST_RED_WHERE:-}" in
       w2) grep -q "w2 wrote" test/t_test.dart 2>/dev/null || said= ;;
       breaks) [ -f breaks.txt ] || said= ;;
+      grown) [ -f grown.txt ] || said= ;;
       w6w7) grep -q "w6 wrote" test/t_test.dart 2>/dev/null || [ -f test/w7_test.dart ] || said= ;;
     esac
     [ -z "$said" ] || { printf '%b' "$said" > "$words"; echo "[affected] RED $(head -1 "$words" | tr '\t' ' ')"; exit 1; }
@@ -1682,6 +1683,18 @@ quiet "$E/home" drop w6; quiet "$E/home" open w9; commit "$HW/lane-w9" w9.txt w9
 O=$(LANE_TEST_RED_WHERE=w6w7 LANE_TEST_WORDS="${SCAN7/Expected: empty/Expected: <1>}" out "$E/home" land w9 w7)
 check "⛔words that list no offender name nobody" "$(grep -c 'wrote what is red' <<<"$O") $(went w9)" "0 gone"
 quiet "$E/home" drop w7
+# 🚨A COUNT THAT GREW NAMES NO FILE: the red test alone is asked of the lanes
+# as they are laid, and the whole gates run twice, whoever it was.
+for n in x1 x2 x3 x4 x5; do quiet "$E/home" open "$n"; commit "$HW/lane-$n" "$n.txt" "$n"; done
+commit "$HW/lane-x2" grown.txt "x2 copies what stands"; X2=$(git -C "$HW/lane-x2" rev-parse HEAD)
+A0=$(grep -c "flutter analyze" "$LANE_TEST_LOG")
+O=$(LANE_TEST_RED_WHERE=grown LANE_TEST_WORDS='test/count_test.dart\tno more of them — Expected: <1> Actual: <2>\n' out "$E/home" land x1 x2 x3 x4 x5)
+has "the lane they are red with goes down alone, and is named" "$O" "work/x2 is the first they are red with — test/count_test.dart — and goes down alone"
+has "the others land as one" "$O" "merged x1 x3 x4 x5"
+check "two whole runs of the gates, not a half's each" "$(( $(grep -c "flutter analyze" "$LANE_TEST_LOG") - A0 ))" 2
+check "it is as it was, with the red's words by it" \
+  "$(git -C "$HW/lane-x2" rev-parse HEAD) $(cut -f1 "$HW/lane-x2/build/lane-red-words")" "$X2 test/count_test.dart"
+quiet "$E/home" drop x2
 # A lane sent stacked on the one before it (관제 2026-11-18 03:35, the name
 # tag fold and the pan keys): its history holds the lower lane's commits as
 # they were sent. The lower lane is rebased first, so those old commits are
