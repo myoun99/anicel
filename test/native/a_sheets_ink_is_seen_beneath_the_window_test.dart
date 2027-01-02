@@ -652,42 +652,74 @@ void main() {
     }
   });
 
-  testWidgets('🎯paper that changes as a picture of it is taken is taken '
-      'again', (tester) async {
-    final app = await aSheetDrawnOn(
-      tester,
-      tab: EditorWorkspace.timesheetTabId,
-      prefix: 'timesheet',
-      beneath: true,
-    );
-    final at = onItsInk(tester, 'timesheet', Alignment.center);
-    final was = app.beneathNow?.place;
-    final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
-    await pen.addPointer(location: at);
-    addTearDown(pen.removePointer);
-    await pen.moveTo(at + const Offset(1, 0));
-    await till(app, beneath: true, isUp: anotherOver(app, at, was: was));
-    var frame = 3;
-    Future<void> change() async {
-      app.session.selectFrameIndex(frame += 1);
-      app.session.createDrawingAtCurrentFrame();
-      await app.frames(1);
-    }
+  for (final drawing in [false, true]) {
+    testWidgets('🎯paper that changes as a picture of it is taken is taken '
+        'again${drawing ? ', a stroke in hand' : ''}', (tester) async {
+      final app = await aSheetDrawnOn(
+        tester,
+        tab: EditorWorkspace.timesheetTabId,
+        prefix: 'timesheet',
+        beneath: true,
+      );
+      final at = onItsInk(tester, 'timesheet', Alignment.center);
+      final was = app.beneathNow?.place;
+      final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+      await pen.addPointer(location: at);
+      addTearDown(pen.removePointer);
+      await pen.moveTo(at + const Offset(1, 0));
+      await till(app, beneath: true, isUp: anotherOver(app, at, was: was));
+      final cut = app.session.activeCutOrNull!.id;
+      var (written, moved) = (0, 0);
+      var time = const Duration(seconds: 1);
+      Future<void> change() async {
+        app.session.cutVerbs.updateCutNote(
+          cutId: cut,
+          side: SheetMemoSide.left,
+          note: '${written += 1}',
+        );
+        await app.frames(1);
+      }
 
-    // As long after a change as the next may come: one of them comes as the
-    // picture is taken — which stays so while no real time goes by, past the
-    // rest the change begins.
-    for (var since = 0; since < 10; since += 1) {
-      await change();
-      await app.inRealTime(since);
-      await change();
-      await app.frames(rest);
-      final before = app.putBeneath;
-      await till(app, beneath: true, isUp: () => app.putBeneath > before);
-    }
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-  });
+      if (drawing) {
+        await pen.down(at, timeStamp: time);
+      }
+
+      // As long after a change as the next may come: one of them comes as the
+      // picture is taken — which stays so while no real time goes by, past the
+      // rest the change begins.
+      for (var since = 0; since < 10; since += 1) {
+        await change();
+        await app.inRealTime(since);
+        await change();
+        await app.frames(rest);
+        final before = app.putBeneath;
+        if (drawing) {
+          for (var move = 0; move < 500 && app.putBeneath == before; move += 1) {
+            time += const Duration(milliseconds: 16);
+            // To and fro, for as long as it takes.
+            await pen.moveBy(
+              Offset((moved += 1) % 24 < 12 ? 3 : -3, 0),
+              timeStamp: time,
+            );
+            await app.inRealTime(1);
+          }
+          expect(
+            app.putBeneath,
+            greaterThan(before),
+            reason: 'the pen still down, changed again after $since',
+          );
+        } else {
+          await till(app, beneath: true, isUp: () => app.putBeneath > before);
+        }
+      }
+      if (drawing) {
+        await pen.up();
+        await app.inRealTime(rest);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
 }
 
 /// What the picture beneath the window covers of it.
