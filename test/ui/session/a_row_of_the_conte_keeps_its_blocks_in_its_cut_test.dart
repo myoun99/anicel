@@ -31,10 +31,10 @@ void main() {
   const trackId = TrackId('t');
   const seats = {2: 'high', 1: 'low', 0: 'conte'};
 
-  /// Every row in two: the ones riding at 20, the conte at 4.
-  Layer rowOf(String cut, int seat) {
+  /// Every row in two: the ones riding at [riding], the conte at [conte].
+  Layer rowOf(String cut, int seat, {required int riding, required int conte}) {
     final id = '$cut-${seats[seat]}';
-    final second = seat == 0 ? 4 : 20;
+    final second = seat == 0 ? conte : riding;
     return Layer(
       id: LayerId(id),
       name: seats[seat]!,
@@ -54,7 +54,7 @@ void main() {
     );
   }
 
-  EditorSessionManager open() {
+  EditorSessionManager open({int riding = 20, int conte = 4}) {
     final session = EditorSessionManager(
       initialProject: Project(
         id: const ProjectId('p'),
@@ -71,7 +71,10 @@ void main() {
                   name: cut,
                   duration: 24,
                   canvasSize: const CanvasSize(width: 64, height: 36),
-                  layers: [for (final seat in [0, 1, 2]) rowOf(cut, seat)],
+                  layers: [
+                    for (final seat in [0, 1, 2])
+                      rowOf(cut, seat, riding: riding, conte: conte),
+                  ],
                 ),
             ],
           ),
@@ -121,13 +124,16 @@ void main() {
     }
   }
 
-  /// The last blocks of the rows [from] in [cut] carried a row down and 16
-  /// frames back, onto the block at 4.
+  /// The blocks of the rows [from] in [cut] standing in [range] carried a
+  /// row down and [by] frames along — the last ones, as it is, onto the
+  /// block at 4.
   void carry(
     EditorSessionManager session,
     String cut,
     List<int> from, {
     required bool onTheConte,
+    ({int start, int end}) range = (start: 20, end: 24),
+    int by = -16,
   }) {
     session.selectCut(CutId(cut));
     final move = session.rangeMove;
@@ -137,30 +143,30 @@ void main() {
           .entries
           .firstWhere((entry) => entry.cut.id == CutId(cut));
       LayerId seatRow(int seat) => trackConteRowId(trackId, seat: seat);
-      final start = conteRowGlobalFrameOf(entry, 20);
+      final start = conteRowGlobalFrameOf(entry, range.start);
       session.trackFrameRangeSelection.value = TrackFrameRangeSelection(
         trackId: trackId,
         anchorRow: LayerRowAddress(seatRow(from.first)),
         rows: [for (final seat in from) LayerRowAddress(seatRow(seat))],
         startFrame: start,
-        endFrameExclusive: start + 4,
+        endFrameExclusive: start + range.end - range.start,
       );
       expect(move.beginTrackRangeMoveDrag(seatRow(from.first)), isTrue);
       move.updateFrameRangeMoveDrag(
-        frameDelta: -16,
+        frameDelta: by,
         targetLayerId: seatRow(from.first - 1),
       );
     } else {
       LayerId row(int seat) => LayerId('$cut-${seats[seat]}');
       session.frameRangeSelection.value = TimelineFrameRangeSelection(
         layerId: row(from.first),
-        startIndex: 20,
-        endIndexExclusive: 24,
+        startIndex: range.start,
+        endIndexExclusive: range.end,
         layerIds: [for (final seat in from) row(seat)],
       );
       expect(move.beginFrameRangeMoveDrag(row(from.first)), isTrue);
       move.updateFrameRangeMoveDrag(
-        frameDelta: -16,
+        frameDelta: by,
         targetLayerId: row(from.first - 1),
       );
     }
@@ -199,6 +205,29 @@ void main() {
         session.undo();
         expect(held(session), before);
       });
+
+      for (final from in [
+        [1],
+        [2, 1],
+      ]) {
+        test('🎯a frame longer, ${from.length} row(s) $where in the cut $cut: '
+            'what makes way is the cut\'s own', () {
+          final session = open(riding: 4, conte: 5);
+          final before = held(session);
+          carry(
+            session,
+            cut,
+            from,
+            onTheConte: onTheConte,
+            range: (start: 0, end: 4),
+            by: 0,
+          );
+          expectInItsCut(session, cut, before);
+          expect(held(session), isNot(before), reason: 'premise');
+          session.undo();
+          expect(held(session), before);
+        });
+      }
     }
   }
 }
