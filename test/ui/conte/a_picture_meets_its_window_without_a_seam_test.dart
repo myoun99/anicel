@@ -232,7 +232,8 @@ void main() {
 /// An export of every row pictured and written on, at [width] pixels — the
 /// preview's way ([renderContePageImage]'s `outputSize`) — read down the
 /// picture column's middle, from the first row's top to the last row's
-/// foot: what shows no picture and no ink there.
+/// foot: what shows no picture and no ink there, and what shows the ink
+/// where the picture does.
 Future<List<String>> _inkedColumnMisses(
   ConteSheetForm form,
   int width,
@@ -279,6 +280,14 @@ Future<List<String>> _inkedColumnMisses(
       .round();
   final top = grid.onDevice(Offset(0, m.rowTop(0))).dy.ceil() + 1;
   final foot = grid.onDevice(Offset(0, m.rowTop(m.rowsPerPage))).dy.floor();
+  final pictured = [
+    for (final cell in laid.cells)
+      if (contePictureOf(cell, m).frame case final frame)
+        (
+          from: grid.onDevice(frame.topLeft).dy.ceil() + 1,
+          to: grid.onDevice(frame.bottomLeft).dy.floor() - 1,
+        ),
+  ];
   final misses = <String>[];
   for (var y = top; y < foot - 1; y += 1) {
     final at = (y * width + column) * 4;
@@ -287,7 +296,8 @@ Future<List<String>> _inkedColumnMisses(
     // rule, their edges left it half showing (0x20 to 0x22) and were let be,
     // till the page's ink was one picture (`SheetInkPaper`).
     final (red, green) = (bytes[at], bytes[at + 1]);
-    if (green > 0) {
+    final onAPicture = pictured.any((rows) => y >= rows.from && y < rows.to);
+    if (green > 0 || onAPicture && red > 0) {
       misses.add('${form.name} $width wide, pixel $y: red $red green $green');
     }
   }
