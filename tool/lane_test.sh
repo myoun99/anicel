@@ -277,10 +277,17 @@ if [ "$(basename "$1")" = affected_tests.dart ]; then
       *-trunk) said="${LANE_TEST_TRUNK_WORDS:-}"; echo "$(git rev-parse HEAD)" >> "$LANE_TEST_LOG.trunk" ;;
       *) said="${LANE_TEST_WORDS:-}" ;;
     esac
+    # Red only where LANE_TEST_RED_WHERE is: what w2 wrote, or breaks.txt.
+    case "${LANE_TEST_RED_WHERE:-}" in
+      w2) grep -q "w2 wrote" test/t_test.dart 2>/dev/null || said= ;;
+      breaks) [ -f breaks.txt ] || said= ;;
+    esac
     [ -z "$said" ] || { printf '%b' "$said" > "$words"; echo "[affected] RED $(head -1 "$words" | tr '\t' ' ')"; exit 1; }
     exec flutter test --no-pub test/architecture ;;
   esac
   shift; echo "$(basename "$PWD") $*" >> "$LANE_TEST_LOG.affected"
+  # The near ones a land's gate would ask: LANE_TEST_NEAR of them.
+  case " $* " in *" --list "*) for i in $(seq "${LANE_TEST_NEAR:-0}"); do echo "test/near${i}_test.dart"; done; exit 0 ;; esac
   [ "${LANE_TEST_AFFECTED:-ok}" = red ] && exit 1
   exit 0
 fi
@@ -448,6 +455,8 @@ out() {  # out <dir> <lane.sh args...>: the command's output and exit, on one li
   local d=$1; shift
   (cd "$d" && bash tool/lane.sh "$@" 2>&1 | grep -v "^Preparing worktree" | tr '\n' ' '; echo "[exit ${PIPESTATUS[0]}]")
 }
+# What went together, in its order, of what `out` gives as one line.
+firms() { sed 's/ lane: /\nlane: /g' <<<"$O" | sed -n 's/^lane: firm — //p' | tr '\n' '|'; }
 quiet() { local d=$1; shift; (cd "$d" && bash tool/lane.sh "$@" >/dev/null 2>&1); }
 # Whether process $1, written down as running $2 (a word of its command
 # line), runs on. ⚠️A pid alone is not that process (관제 2026-12-16, card
@@ -1112,6 +1121,26 @@ has "the engine's apart, after them" "$O" "firm — rust1"
 check "and every one landed, by two lands" \
   "$(went held1) $(went held2) $(went last1) $(went rust1) $(grep -o 'lane: firm — ' <<<"$O" | wc -l | tr -d ' ')" "gone gone gone gone 2"
 check "the engine's tests were asked once" "$(grep -c 'cargo test' "$LANE_TEST_LOG")" 1
+quiet "$E/home" open big1; commit "$HW/lane-big1" g1.txt 1
+quiet "$E/home" open little1; commit "$HW/lane-little1" g2.txt 1
+quiet "$E/home" open little2; commit "$HW/lane-little2" g3.txt 1
+mkdir -p "$E/home/.git/lane-firm.turn"; echo "$$" > "$E/home/.git/lane-firm.turn/pid"
+LANE_TEST_NEAR=450 quiet "$E/home" firm big1; LANE_TEST_NEAR=30 quiet "$E/home" firm little1
+check "how many tests its gate asks is written as a lane is called firm" \
+  "$(sed -n 4p "$E/home/.git/lane-firm/big1") $(sed -n 4p "$E/home/.git/lane-firm/little1")" "450 30"
+rm -rf "$E/home/.git/lane-firm.turn"
+O=$(out "$E/home" firm little2)
+check "🚨the small go first, together, and the large after them" \
+  "$(firms)" "little1 little2|big1|"
+check "and all three landed" "$(went big1) $(went little1) $(went little2)" "gone gone gone"
+quiet "$E/home" open big2; commit "$HW/lane-big2" g4.txt 1
+quiet "$E/home" open little3; commit "$HW/lane-little3" g5.txt 1
+mkdir -p "$E/home/.git/lane-firm.turn"; echo "$$" > "$E/home/.git/lane-firm.turn/pid"
+LANE_TEST_NEAR=450 quiet "$E/home" firm big2
+rm -rf "$E/home/.git/lane-firm.turn"
+O=$(LANE_LARGE_WAITS=0 out "$E/home" firm little3)
+check "one that has waited its hour goes before the small, and alone" \
+  "$(firms)" "big2|little3|"
 quiet "$E/home" open bad1; commit "$HW/lane-bad1" b1.txt 1
 quiet "$E/home" open mac1; mkdir -p "$HW/lane-mac1/ios"; commit "$HW/lane-mac1" ios/m1.swift "let a = 1"
 O=$(out "$E/home" firm mac1)
@@ -1556,6 +1585,28 @@ check "found by halving: four runs of the gates in all" "$(( $(gates_run) - G0 )
 check "the red lane stays, on the lane that landed before it" \
   "$(git -C "$HW/lane-r2" rev-parse HEAD~1)" "$(git -C "$E/home" rev-parse master~2)"
 check "with its own commit alone" "$(git -C "$HW/lane-r2" log --format=%s master..HEAD | tr '\n' ' ')" "r2 breaks the build "
+# 🚨THE WRITER GOES DOWN FIRST: what is red was written by one of them alone.
+mkdir -p "$E/home/test"; commit "$E/home" test/t_test.dart "a test of the trunk"
+for n in w1 w2 w3; do quiet "$E/home" open "$n"; done
+commit "$HW/lane-w1" w1.txt w1; commit "$HW/lane-w3" w3.txt w3
+mkdir -p "$HW/lane-w2/test"; commit "$HW/lane-w2" test/t_test.dart "w2 wrote it red"
+W2=$(git -C "$HW/lane-w2" rev-parse HEAD)
+G0=$(gates_run)
+O=$(LANE_TEST_RED_WHERE=w2 LANE_TEST_WORDS='test/t_test.dart\tit is red — no\n' out "$E/home" land w1 w2 w3)
+has "the lane that wrote the red test goes down, and is named with it" "$O" \
+  "work/w2 wrote what is red — test/t_test.dart — and goes down alone"
+has "the others land as one" "$O" "merged w1 w3"
+has "and the land says both" "$O" "refused, red — w2"
+check "two runs of the gates in all" "$(( $(gates_run) - G0 ))" 4
+check "it is as it was, off the lanes before it" \
+  "$(git -C "$HW/lane-w2" rev-parse HEAD) $(git -C "$E/home" rev-parse -q --verify refs/lane-below/w2)" "$W2 "
+check "with the red's logs by it" "$(cut -f1 "$HW/lane-w2/build/lane-red-words")" "test/t_test.dart"
+quiet "$E/home" open w4; commit "$HW/lane-w4" w4.txt w4
+quiet "$E/home" open w5; commit "$HW/lane-w5" breaks.txt "w5 breaks what it did not write"
+O=$(LANE_TEST_RED_WHERE=breaks LANE_TEST_WORDS='test/t_test.dart\tit is red — no\n' out "$E/home" land w4 w5)
+check "red in what none of them wrote, the halving finds it" \
+  "$(grep -c 'wrote what is red' <<<"$O") $(grep -o 'refused, red — [a-z0-9]*' <<<"$O") $(went w4)" "0 refused, red — w5 gone"
+quiet "$E/home" drop w2; quiet "$E/home" drop w5
 # A lane sent stacked on the one before it (관제 2026-11-18 03:35, the name
 # tag fold and the pan keys): its history holds the lower lane's commits as
 # they were sent. The lower lane is rebased first, so those old commits are

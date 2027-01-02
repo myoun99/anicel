@@ -133,8 +133,8 @@ int suitesBeside(Directory line) {
 
 /// The suites [line] holds between its runs now: what the machine holds
 /// ([suitesNamed]) less what runs outside the line hold ([suitesBeside]) —
-/// and a third of it at the least, so that the line never stands still for
-/// one of them.
+/// and [suitesLeftToTheLine] at the least, so that the line never stands
+/// still for one of them.
 ///
 /// 관제 2027-01-02: a land's gate ran ten suites on top of the line's
 /// eighteen — twenty-eight testers on sixteen cores — and four files of it
@@ -142,7 +142,26 @@ int suitesBeside(Directory line) {
 /// 유저 set it; who runs outside the line is counted in it.
 int machineSuitesOf(Directory line) {
   final named = suitesNamed(line);
-  return math.max((named + 2) ~/ 3, named - suitesBeside(line));
+  return math.max(suitesLeftToTheLine(named), named - suitesBeside(line));
+}
+
+/// What a run outside the line — a land's gate — leaves the line of the
+/// [named] suites of its machine: four, or a third where that is fewer.
+///
+/// 🗣️유저 2027-01-02: 「병목안생기게 가장 빠르게 착지하는걸 최우선으로」. A
+/// gate held ten of eighteen whatever the machine held ([kMachineSuites]),
+/// and that noon six of twenty cores stood idle beside it: every lane waits
+/// for it, so what the line's runs do not need is its. ↩️The line kept a
+/// third, six, till then. The machine's number is as it was.
+int suitesLeftToTheLine(int named) => math.min(4, (named + 2) ~/ 3);
+
+/// The suites a run outside [line] holds at once: all but what it leaves the
+/// line, as many of them past [kMachineSuites] as [freeMb] of real memory
+/// holds.
+int suitesOutsideOf(Directory line, {required int? freeMb}) {
+  final named = suitesNamed(line);
+  final most = named - suitesLeftToTheLine(named);
+  return math.min(most, math.max(kMachineSuites, suitesInMemory(freeMb)));
 }
 
 /// The suites the machine of [line] holds: what its [kSuitesFile] says, or
@@ -223,7 +242,8 @@ const kAnalysisWork = 450;
 /// takes all of it or waits; whether it stands at the head of the line
 /// ([Standing.first], [waitingInTurn]); and whether it is an analysis
 /// ([Standing.analyzes], [suitesToRun]), read off what it runs; and whether
-/// it stands at the end, for what nobody else wants ([Standing.last]).
+/// it stands at the end, for what nobody else wants ([Standing.last]); and
+/// whether a lane waits for it to land ([Standing.lands], [waitingInTurn]).
 ///
 /// ⚠️[Standing.since] IS READ, NEVER WRITTEN: a run of a tool from before
 /// the run kept its place (tests-crowd-the-machine-Q15) counts its own wait
@@ -248,6 +268,7 @@ typedef Standing = ({
   bool takesWhatIsLeft,
   bool first,
   bool last,
+  bool lands,
   bool analyzes,
 });
 
@@ -389,6 +410,14 @@ double _wallOf(Standing standing, int suites) =>
 /// from naught, so a run that had just put a batch down stood behind every
 /// run waiting — that evening one asked at 13:37 still had 610 files left
 /// at 20:50, and the long runs took turns and all ended late together.
+///
+/// 🆕WHAT A LANE WAITS FOR TO LAND STANDS [kLandsForward] TIMES AS FAR
+/// FORWARD ([Standing.lands]: the near tests of a lane's commits; and an
+/// analysis). 관제 2027-01-02, for 유저's 「가장 빠르게 착지하는걸 최우선으로」:
+/// that day the turn to land stood empty for nine hours and was used for
+/// three — no lane was done yet, its last tests behind mutants and
+/// measurements. ⚖️A number of times, not a place before all others: there
+/// is always a lane about to land, and the rest would wait for ever.
 double _forwardness(
   Standing standing,
   List<Standing> line,
@@ -398,8 +427,13 @@ double _forwardness(
   final wall = _wallOf(standing, _wants(standing, line, machine: machine));
   final since = standing.since ?? askedAt(standing.name) ?? now;
   final waited = math.max(0, now.difference(since).inMilliseconds / 1000);
-  return (waited + wall) / wall;
+  final soon = standing.lands || standing.analyzes;
+  return (waited + wall) / wall * (soon ? kLandsForward : 1);
 }
+
+/// How many times as far forward a run stands that a lane waits for: a
+/// mutant of half a minute goes before it once it has waited ten.
+const kLandsForward = 20;
 
 /// The waiting runs in [line], the first in line first ([_forwardness]),
 /// on a machine of [machine] suites.
@@ -510,7 +544,8 @@ int? suitesToRun(
     return free < 1 ? null : [free, ?asked, ?_mostOf(me)].reduce(math.min);
   }
   // A run that does not stand first takes what is free of its side alone:
-  // the rest stands for the check to take as its batch ends.
+  // the rest stands for the check to take as its batch ends — but for a run
+  // that is over by then ([kFillsAGap]).
   final behind = line.where((s) => !s.first);
   var leftBehind = behind.isEmpty
       ? 0
@@ -518,7 +553,9 @@ int? suitesToRun(
             behind.fold<int>(0, (n, s) => n + (s.suites ?? 0));
   final turn = waitingInTurn(line, at, machine: machine);
   for (final s in turn) {
-    final free = s.first ? left : math.min(left, leftBehind);
+    final free = s.first || _workOf(s) <= kFillsAGap
+        ? left
+        : math.min(left, leftBehind);
     if (free <= 0) return null;
     final isMe = s.name == mine;
     final wants = _wants(
@@ -536,6 +573,13 @@ int? suitesToRun(
   }
   return null;
 }
+
+/// The work of a run, in machine-seconds, that takes what a run standing
+/// first has not filled of its side: two minutes of one suite. ↩️2027-01-02
+/// 14:06: what goes next was measured with three of the line's eight, two
+/// more stood free for its next batch, and fifteen runs waited — nine of
+/// them a file of a minute.
+const kFillsAGap = 120;
 
 /// The suites a run that stands last ([Standing.last]) leaves free beside
 /// another: who comes next finds them, and waits for no batch of its.
@@ -1059,6 +1103,7 @@ Standing standingOf(Directory line, String name) {
         takesWhatIsLeft: about['takesWhatIsLeft'] == true,
         first: about['first'] == true,
         last: about['last'] == true,
+        lands: about['lands'] == true,
         analyzes: _analyzes('${about['what']}'.split(' ')),
       );
     }
@@ -1075,6 +1120,7 @@ Standing standingOf(Directory line, String name) {
     takesWhatIsLeft: false,
     first: false,
     last: false,
+    lands: false,
     analyzes: false,
   );
 }
@@ -1403,12 +1449,14 @@ class Ticket {
   Ticket._(this.file, this._lock, this._about);
 
   /// Takes a ticket at the back of [line] for a run that does [what] — at
-  /// its head when it is [first], at its end when [last] ([waitingInTurn]).
+  /// its head when it is [first], at its end when [last], and before the rest
+  /// when a lane waits for it to land ([lands], [waitingInTurn]).
   factory Ticket.take(
     Directory line,
     String what, {
     bool first = false,
     bool last = false,
+    bool lands = false,
     bool beside = false,
   }) {
     line.createSync(recursive: true);
@@ -1427,6 +1475,7 @@ class Ticket {
       'takesWhatIsLeft': true,
       'first': first,
       'last': last,
+      'lands': lands,
     };
     final ticket = Ticket._(file, lock, about);
     ticket.waiting(null);
@@ -1535,7 +1584,9 @@ class Turn {
     required this.askAgain,
     bool first = false,
     bool last = false,
+    this.lands = false,
     this.spare = spareSuites,
+    this.free = freeMemoryMb,
     this.analyses = analysesNow,
     Directory? beside,
     bool stands = true,
@@ -1560,14 +1611,16 @@ class Turn {
     askAgain: askAgain,
     first: _first,
     last: _last,
+    lands: lands,
     spare: spare,
+    free: free,
     analyses: analyses,
     beside: _outsideOf,
     stands: false,
   );
 
   Ticket _newTicket(Directory folder) =>
-      Ticket.take(folder, _what, first: first, last: last);
+      Ticket.take(folder, _what, first: first, last: last, lands: lands);
 
   final Directory? _folder;
   final String _what;
@@ -1591,6 +1644,12 @@ class Turn {
     final folder? => File('${folder.path}/$kHurryFile').existsSync(),
     null => false,
   };
+
+  /// Whether a lane waits for this run to land ([Standing.lands]).
+  final bool lands;
+
+  /// The machine's free real memory in MB, for a run outside the line.
+  final int? Function() free;
 
   /// The suites the machine has to spare for a run that stands last.
   final Future<int> Function() spare;
@@ -1627,10 +1686,19 @@ class Turn {
         : asked;
     final folder = _folder;
     if (folder == null) {
-      // No machine folder: no line to stand in, and the machine is its own.
+      // No machine folder: no line to stand in, and the machine is its own —
+      // but for the drive its runs write on, which fills for all at once.
+      for (var said = false; !await room(); said = true) {
+        if (!said) say('test_queue: ⚠️${driveTooFull() ?? '자리가 없습니다'}');
+        await Future<void>.delayed(askAgain);
+      }
+      final machine = switch (_outsideOf) {
+        final line? => suitesOutsideOf(line, freeMb: free()),
+        null => kMachineSuites,
+      };
       final suites = [
-        kMachineSuites,
-        ?mostAsked(kMachineSuites),
+        machine,
+        ?mostAsked(machine),
         ?files,
       ].reduce(math.min);
       if (_outsideOf case final line?) {
@@ -1661,6 +1729,7 @@ class Turn {
             takesWhatIsLeft: true,
             first: first,
             last: last,
+            lands: lands,
             analyzes: _analyzes(_what.split(' ')),
           )
         else
@@ -1808,7 +1877,8 @@ class Turn {
 }
 
 /// Runs [run] with a place in the machine's line ([Turn]) — at its head
-/// when [first], at its end when [last] — never more than [asked] suites for any of its
+/// when [first], at its end when [last], before the rest when a lane waits
+/// for it to land ([lands]) — never more than [asked] suites for any of its
 /// `flutter test`s.
 Future<T> standInLine<T>(
   String what,
@@ -1816,6 +1886,7 @@ Future<T> standInLine<T>(
   int? asked,
   bool first = false,
   bool last = false,
+  bool lands = false,
   Directory? line,
   Future<bool> Function()? room,
   Future<int> Function() spare = spareSuites,
@@ -1836,6 +1907,7 @@ Future<T> standInLine<T>(
     askAgain: askAgain,
     first: first,
     last: last,
+    lands: lands,
     spare: spare,
     analyses: analyses,
   );
@@ -1847,8 +1919,9 @@ Future<T> standInLine<T>(
 }
 
 /// Runs [run] with NO place in the machine's line: every `flutter test` it
-/// starts holds what it asked at once — at most [kMachineSuites], as on a
-/// machine with no line ([Turn.take] with no folder).
+/// starts holds what it asked at once — at most [suitesOutsideOf] the line it
+/// stands [beside], and [kMachineSuites] on a machine with none ([Turn.take]
+/// with no folder).
 ///
 /// ⚙️A CI SHARD'S (`affected_tests --outside-the-line`, which only a list
 /// run may ask for there): its runner holds one job, so there is no line
@@ -1862,18 +1935,23 @@ Future<T> outsideTheLine<T>(
   Future<T> Function(Turn turn) run, {
   int? asked,
   Directory? beside,
+  int? Function() free = freeMemoryMb,
+  Future<bool> Function()? room,
   void Function(String) say = print,
+  Duration askAgain = kAskAgain,
 }) async {
   final turn = Turn._(
     null,
     what,
     asked: asked,
-    room: () async => true,
+    // A CI shard's machine is its own, and its drive too.
+    room: room ?? () async => beside == null || driveTooFull() == null,
     ended: runHasEnded,
     say: say,
     lookAgain: kLookAgain,
-    askAgain: kAskAgain,
+    askAgain: askAgain,
     beside: beside,
+    free: free,
   );
   try {
     return await run(turn);

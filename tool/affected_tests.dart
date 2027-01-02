@@ -563,6 +563,7 @@ Future<void> main(List<String> args) async {
       inTheLine: turn.inTheLine,
       firstInLine: turn.first,
       lastInLine: turn.last,
+      lands: !wide && !runAll && list == null && _nothingUncommitted(root.path),
       twin: twin,
       bundle: bundleFor(args, files.length),
     ));
@@ -1050,6 +1051,17 @@ Set<String> _changedFiles(String base) {
   return merged.where((f) => f.isNotEmpty).toSet();
 }
 
+/// Whether the checkout [root] holds its commits and nothing else: what a
+/// lane has to hold to be called firm.
+bool _nothingUncommitted(String root) {
+  final said = Process.runSync(
+    'git',
+    ['status', '--porcelain'],
+    workingDirectory: root,
+  );
+  return said.exitCode == 0 && (said.stdout as String).trim().isEmpty;
+}
+
 List<String> _gitLines(List<String> args) {
   final result = Process.runSync('git', args);
   if (result.exitCode != 0) return const [];
@@ -1460,6 +1472,7 @@ Future<int> _runTests(
   bool inTheLine = true,
   bool firstInLine = false,
   bool lastInLine = false,
+  bool lands = false,
   String? twin,
   ({bool reversed})? bundle,
 }) async {
@@ -1847,6 +1860,7 @@ Future<int> _runTests(
       asked: concurrency,
       first: firstInLine,
       last: lastInLine,
+      lands: lands,
     );
   } else {
     await outsideTheLine(

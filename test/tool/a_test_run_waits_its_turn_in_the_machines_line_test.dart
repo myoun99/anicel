@@ -59,6 +59,7 @@ void main() {
     bool old = false,
     bool first = false,
     bool last = false,
+    bool lands = false,
     bool analyzes = false,
   }) => (
     name: askedAs(who, waited),
@@ -70,6 +71,7 @@ void main() {
     takesWhatIsLeft: !old,
     first: first,
     last: last,
+    lands: lands,
     analyzes: analyzes,
   );
   Standing runningAt(
@@ -91,6 +93,7 @@ void main() {
     takesWhatIsLeft: true,
     first: first,
     last: last,
+    lands: false,
     analyzes: analyzes,
   );
   int? decide(
@@ -169,7 +172,7 @@ void main() {
       final line = Directory.systemTemp.createTempSync('queue_beside');
       addTearDown(() => deleteAfterSessionEnds(line));
       File('${line.path}/$kSuitesFile').writeAsStringSync('18');
-      await outsideTheLine('gates', beside: line, (turn) async {
+      await outsideTheLine('gates', beside: line, free: () => null, (turn) async {
         expect(machineSuitesOf(line), 18, reason: 'it holds nothing yet');
         expect(await turn.take(files: 325), 10);
         expect(machineSuitesOf(line), 8);
@@ -197,6 +200,54 @@ void main() {
         ),
         reason: 'the run a land starts says it',
       );
+    });
+
+    test('🆕a land\'s gate holds all but four of the machine\'s, as its memory '
+        'has room, and never fewer than it did', () async {
+      // 유저 2027-01-02: 「병목안생기게 가장 빠르게 착지하는걸 최우선으로」.
+      final line = Directory.systemTemp.createTempSync('queue_gate');
+      addTearDown(() => deleteAfterSessionEnds(line));
+      final named = File('${line.path}/$kSuitesFile')..writeAsStringSync('18');
+      int of(int suites) => kLeftOfMemory + suites * kMemoryOfASuite;
+      Future<(int, int)> takes(int? freeMb) => outsideTheLine(
+        'gates',
+        beside: line,
+        free: () => freeMb,
+        (turn) async => (await turn.take(files: 325), machineSuitesOf(line)),
+      );
+      expect(await takes(of(30)), (14, 4));
+      expect(await takes(of(12)), (12, 6));
+      expect(await takes(of(2)), (10, 8), reason: 'as it held till then');
+      expect(await takes(null), (10, 8), reason: 'no memory to read');
+      named.writeAsStringSync('8');
+      expect(await takes(of(30)), (5, 3));
+      expect(
+        await outsideTheLine('a shard', free: () => of(30), (turn) => turn.take()),
+        kMachineSuites,
+        reason: 'no line on its machine',
+      );
+    });
+
+    test('🆕nor does a gate begin a batch on a drive that is full', () async {
+      // 관제 2027-01-02: C: went from 14 GB to five by noon.
+      final line = Directory.systemTemp.createTempSync('queue_full');
+      addTearDown(() => deleteAfterSessionEnds(line));
+      final answers = [false, false, true];
+      final said = <String>[];
+      expect(
+        await outsideTheLine(
+          'gates',
+          beside: line,
+          free: () => null,
+          room: () async => answers.removeAt(0),
+          askAgain: Duration.zero,
+          say: said.add,
+          (turn) => turn.take(files: 3),
+        ),
+        3,
+      );
+      expect(answers, isEmpty);
+      expect(said, hasLength(1));
     });
 
     test('⛔one that was killed outside the line holds nothing of it', () {
@@ -391,10 +442,67 @@ void main() {
         takesWhatIsLeft: true,
         first: false,
         last: false,
+        lands: false,
         analyzes: false,
       );
       expect(turnOrder([old, waiting('new', waited: 100)]), ['new', 'old']);
       expect(turnOrder([waiting('new', waited: 5), old]), ['old', 'new']);
+    });
+
+    test('🆕what the check at the head has not filled of its side is filled by '
+        'a run of a minute or two, and by no longer one', () {
+      // 2027-01-02 14:06: two of eight stood free, and fifteen runs waited.
+      final check = runningAt('check', 3, work: 4000, first: true);
+      final lane = runningAt('lane', 3, work: 4000);
+      int? of(int work) => decide(
+        'mine',
+        [check, lane, waiting('mine', files: 1, work: work)],
+        machine: 8,
+      );
+      expect(of(kFillsAGap), 1);
+      expect(of(kFillsAGap + 1), isNull);
+      expect(
+        decide(
+          'mine',
+          [
+            runningAt('check', 5, work: 4000, first: true),
+            lane,
+            waiting('mine', files: 1, work: 30),
+          ],
+          machine: 8,
+        ),
+        isNull,
+        reason: 'nothing stands free',
+      );
+    });
+
+    test('🆕what a lane waits for to land goes before the rest — and the rest '
+        'do not wait for ever', () {
+      // 관제 2027-01-02: the turn to land stood empty nine hours that day.
+      final near = waiting('near', work: 12000, waited: 1, lands: true);
+      expect(
+        turnOrder([waiting('mutant', work: 300, waited: 120), near]),
+        ['near', 'mutant'],
+      );
+      expect(
+        turnOrder([waiting('measure', work: 12000, waited: 3600), near]),
+        ['near', 'measure'],
+      );
+      expect(
+        turnOrder([
+          waiting('rest', waited: 60),
+          waiting('analysis', work: kAnalysisWork, files: 1, analyzes: true),
+        ]),
+        ['analysis', 'rest'],
+      );
+      expect(
+        turnOrder([waiting('mutant', work: 300, waited: 3600), near]),
+        ['mutant', 'near'],
+      );
+      expect(
+        turnOrder([near, waiting('check', waited: 1, first: true)]),
+        ['check', 'near'],
+      );
     });
 
     test("🗣️the build's wide check stands at the head, however long the "
@@ -1303,6 +1411,7 @@ void main() {
         'work': 300,
         'longest': 250,
         'takesWhatIsLeft': true,
+        'lands': true,
       });
       // A tool from before 10-21 also says since when it began to wait.
       ticket('b.ticket', told: {
@@ -1322,6 +1431,7 @@ void main() {
         takesWhatIsLeft: true,
         first: false,
         last: false,
+        lands: true,
         analyzes: false,
       ));
       // A tool from before says nothing of how it takes: all or nothing.
@@ -1335,6 +1445,7 @@ void main() {
         takesWhatIsLeft: false,
         first: false,
         last: false,
+        lands: false,
         analyzes: false,
       ));
       expect(standingOf(line, 'c.ticket').suites, isNull);
@@ -1348,6 +1459,7 @@ void main() {
         takesWhatIsLeft: false,
         first: false,
         last: false,
+        lands: false,
         analyzes: false,
       ));
       ticket(

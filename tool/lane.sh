@@ -1964,6 +1964,12 @@ refuse_the_lump() {
 # · The one firm the longest goes first, and with it those of its kind: what
 #   changed the engine's tests goes apart from what did not, for the engine's
 #   are asked once and hold up nobody else (유저, the same day).
+# · A SMALL ONE GOES BEFORE A LARGE ONE, AND NOT WITH IT (관제 2027-01-02, for
+#   유저's 「병목안생기게 가장 빠르게 착지하는걸 최우선으로」): by the tests its
+#   gate asks, $FIRM_LARGE or more being large — ten minutes against
+#   thirty-five. One small was laid with a large that noon, and lost the
+#   large one's time to a red of a third. A large one that has been firm for
+#   an hour goes next, whatever is small.
 # · A bundle holds $LUMP_OVER commits at most; what does not fit goes next.
 # · A LANE THAT WENT RED, OR DOES NOT REBASE, LEAVES THE LINE and is named,
 #   with its logs: its owner mends it and says `firm` again.
@@ -2022,9 +2028,41 @@ firm_batch() {
   printf '%s\n' "${batch[@]}"
 }
 
+# How many tests a gate asks of a lane that is large, and the seconds such a
+# one lets the small go before it.
+FIRM_LARGE=400
+FIRM_LARGE_WAITS="${LANE_LARGE_WAITS:-3600}"
+
+# How many tests its gate asks of the lane $1, as it was called firm.
+firm_size() {
+  local size; size="$(sed -n 4p "$(firm_file "$1")" 2>/dev/null)"
+  [[ "$size" =~ ^[0-9]+$ ]] && echo "$size" || echo 0
+}
+
+# The seconds since the lane $1 was called firm.
+firm_for() {
+  local since; since="$(sed -n 5p "$(firm_file "$1")" 2>/dev/null)"
+  [[ "$since" =~ ^[0-9]+$ ]] && echo $(( $(date +%s) - since )) || echo 0
+}
+
 # The firm lanes of the kind $1 (`any`: the kind of the one firm longest)
-# that go as one, passing by those named after it.
+# that go as one, passing by those named after it: the small of them, or the
+# large.
 firm_of() {
+  local name small=() large=() waited=
+  while IFS= read -r name; do
+    if [ "$(firm_size "$name")" -lt "$FIRM_LARGE" ] || [ "$(lane_kind "$name")" = engine ]; then
+      small+=("$name"); continue
+    fi
+    large+=("$name")
+    [ "$(firm_for "$name")" -lt "$FIRM_LARGE_WAITS" ] || waited=1
+  done < <(firm_together "$@")
+  if [ "${#small[@]}" -gt 0 ] && [ -z "$waited" ]; then printf '%s\n' "${small[@]}"
+  elif [ "${#large[@]}" -gt 0 ]; then printf '%s\n' "${large[@]}"; fi
+}
+
+# The firm lanes of a kind, as firm_of is asked for them, whatever their size.
+firm_together() {
   local name count all=0 kind="$1" its; shift
   [ "$kind" != any ] || kind=
   while IFS= read -r name; do
@@ -2187,8 +2225,9 @@ cmd_firm() {
   analyzed_clean "$p" || die "work/$name is not firm: analyze is not clean — mend it and say \`firm\` again"
   file="$(firm_file "$name")"
   mkdir -p "$(firm_folder)"
-  printf '%s\n%s\n%s\n' "$(git -C "$ROOT" rev-parse "work/$name")" \
-    "$(date '+%m-%d %H:%M') ${2:-}" "${LANE_LUMP:-}" >"$file.$$" && mv -f "$file.$$" "$file" \
+  printf '%s\n%s\n%s\n%s\n%s\n' "$(git -C "$ROOT" rev-parse "work/$name")" \
+    "$(date '+%m-%d %H:%M') ${2:-}" "${LANE_LUMP:-}" "$(tests_of_the_land "$p" | wc -l | tr -d ' ')" \
+    "$(date +%s)" >"$file.$$" && mv -f "$file.$$" "$file" \
     || die "work/$name could not be put in the line"
   unset LANE_LUMP  # this lane's, and its land reads it where it is written
   echo "lane: work/$name is firm at $(git -C "$ROOT" rev-parse --short "work/$name")"
@@ -2678,8 +2717,9 @@ own_base() {
 below_ref() { echo "refs/lane-below/$1"; }
 
 # The bundle being landed: each lane, the commit its own commits sit on, the
-# commit it held when the land began, and the one its stack was measured at.
-BUNDLE=() BELOW=() ORIG=() HEADS=() LANDED=() REFUSED=() LEFT_OUT=()
+# commit it held when the land began, the one its stack was measured at, and
+# what below_ref said of it then.
+BUNDLE=() BELOW=() ORIG=() HEADS=() WAS_BELOW=() LANDED=() REFUSED=() LEFT_OUT=()
 
 land_bundle() {
   local name t
@@ -2687,6 +2727,7 @@ land_bundle() {
     BUNDLE+=("$name")
     BELOW+=("$(own_base "work/$name" ${ORIG[@]+"${ORIG[@]}"})")
     ORIG+=("$(git -C "$ROOT" rev-parse "work/$name")")
+    WAS_BELOW+=("$(git -C "$ROOT" rev-parse -q --verify "$(below_ref "$name")")")
   done
   echo "lane: a bundle of ${#BUNDLE[@]} — ${BUNDLE[*]}"
   while [ "${#BUNDLE[@]}" -gt 0 ]; do
@@ -2697,11 +2738,55 @@ land_bundle() {
       land_stack "$t"
       break
     fi
+    ! the_writer_goes_down "$t" || continue
     land_up_to_the_red
     REFUSED+=("${BUNDLE[0]}")
     echo "lane: work/${BUNDLE[0]} is red on the lanes before it — refused; its gates' logs: $(lane_path "${BUNDLE[0]}")/build"
     # The lanes after it, bundled again: their own commits sit on its.
     bundle_goes_on_past 0
+  done
+}
+
+# THE LANE THAT WROTE WHAT IS RED GOES DOWN, AND THE REST GOES AT ONCE (관제
+# 2027-01-02): where every file the gates were red in — a test, or what the
+# analyzer named — was written by one lane of the bundle, whose stack up to $1
+# this was, it is refused and the rest is asked again as one. Red for what
+# two of them do together, it is red all the same, and its owner reads why.
+# 1 where no one lane wrote them all: the halving finds it.
+# ↩️That noon three stood thirty-five minutes and were red in one test of the
+# second's; the halving then asked the first two again, its red among them.
+the_writer_goes_down() {
+  local i f name p from wrote= files one
+  from="$(lane_path "${BUNDLE[$1]}")/build"
+  mapfile -t files < <({
+    cut -f1 "$from/lane-red-words"
+    grep -aoE '(lib|test|tool|packages|integration_test)[/\\][^ :]+\.dart:[0-9]+:[0-9]+' "$from/lane-analyze.log" \
+      | sed 's/:.*//; s@\\@/@g'
+  } 2>/dev/null | sort -u | grep .)
+  [ "${#files[@]}" -gt 0 ] && [ "${#BUNDLE[@]}" -gt 1 ] || return 1
+  for f in "${files[@]}"; do
+    one=
+    for i in "${!BUNDLE[@]}"; do
+      git -C "$ROOT" diff --quiet "${BELOW[$i]}" "${HEADS[$i]}" -- "$f" && continue
+      [ -z "$one" ] || return 1
+      one="$i"
+    done
+    [ -n "$one" ] && [ "${wrote:-$one}" = "$one" ] || return 1
+    wrote="$one"
+  done
+  name="${BUNDLE[$wrote]}"; p="$(lane_path "$name")"
+  mkdir -p "$p/build"
+  for f in lane-analyze.log lane-architecture.log lane-red-words; do
+    [ "$from" = "$p/build" ] || [ ! -e "$from/$f" ] || cp "$from/$f" "$p/build/$f"
+  done
+  # As it was, off the lanes it was laid on.
+  git -C "$p" reset -q --hard "${ORIG[$wrote]}"
+  if [ -n "${WAS_BELOW[$wrote]}" ]; then git -C "$ROOT" update-ref "$(below_ref "$name")" "${WAS_BELOW[$wrote]}"
+  else git -C "$ROOT" update-ref -d "$(below_ref "$name")"; fi
+  REFUSED+=("$name")
+  echo "lane: work/$name wrote what is red — ${files[*]} — and goes down alone, as it was; its gates' logs: $p/build"
+  for i in BUNDLE BELOW ORIG HEADS WAS_BELOW; do
+    local -n its="$i"; unset "its[$wrote]"; its=(${its[@]+"${its[@]}"}); unset -n its
   done
 }
 
@@ -2712,6 +2797,7 @@ bundle_goes_on_past() {
   BELOW=("${BELOW[@]:$from}")
   ORIG=("${ORIG[@]:$from}")
   HEADS=("${HEADS[@]:$from}")
+  WAS_BELOW=("${WAS_BELOW[@]:$from}")
 }
 
 # Rebases each lane of the bundle onto the one before it, the first onto the
@@ -2719,8 +2805,8 @@ bundle_goes_on_past() {
 # rebase is put back as it was and leaves the bundle (LEFT_OUT) — back to
 # the commit it held, for a stack it sat on may since have been refused.
 stack_bundle() {
-  local i name p base was
-  local kept=() below=() orig=() heads=()
+  local i name p base
+  local kept=() below=() orig=() heads=() was_below=()
   base="$(git -C "$ROOT" rev-parse "$TRUNK")"
   for i in "${!BUNDLE[@]}"; do
     name="${BUNDLE[$i]}"
@@ -2729,7 +2815,6 @@ stack_bundle() {
     # Written before the lane is laid there: a land killed between the two
     # left it stacked with no word of it (2027-01-01, lane_test.sh on a
     # crowded machine). Until it is laid, own_base passes the word by.
-    was="$(git -C "$ROOT" rev-parse -q --verify "$(below_ref "$name")")"
     git -C "$ROOT" update-ref "$(below_ref "$name")" "$base"
     if git -C "$p" rebase --onto "$base" "${BELOW[$i]}" >/dev/null 2>&1; then
       firm_follows "$name" "${ORIG[$i]}"
@@ -2738,10 +2823,11 @@ stack_bundle() {
       orig+=("${ORIG[$i]}")
       base="$(git -C "$p" rev-parse HEAD)"
       heads+=("$base")
+      was_below+=("${WAS_BELOW[$i]}")
     else
       git -C "$p" rebase --abort >/dev/null 2>&1
       git -C "$p" reset -q --hard "${ORIG[$i]}"
-      if [ -n "$was" ]; then git -C "$ROOT" update-ref "$(below_ref "$name")" "$was"
+      if [ -n "${WAS_BELOW[$i]}" ]; then git -C "$ROOT" update-ref "$(below_ref "$name")" "${WAS_BELOW[$i]}"
       else git -C "$ROOT" update-ref -d "$(below_ref "$name")"; fi
       LEFT_OUT+=("$name")
       echo "lane: work/$name does not rebase onto the lanes before it — left out, as it was; land it alone, where the conflict is resolved"
@@ -2751,6 +2837,7 @@ stack_bundle() {
   BELOW=(${below[@]+"${below[@]}"})
   ORIG=(${orig[@]+"${orig[@]}"})
   HEADS=(${heads[@]+"${heads[@]}"})
+  WAS_BELOW=(${was_below[@]+"${was_below[@]}"})
   [ "${#HEADS[@]}" -eq 0 ] || land_stands_on "$base" "${BUNDLE[@]}"
 }
 
