@@ -6,6 +6,8 @@
 // was opened with.
 //
 //   bash tool/run.sh test_queue --window <minutes> <who…>   open it
+//   … --window <minutes> <who…> --but-the-gate               a land's gate
+//                                       goes on through it, and its cargo
 //   bash tool/run.sh test_queue --window close <who…>       close it
 //   bash tool/run.sh test_queue --window close              close any
 //   bash tool/run.sh test_queue --window                    is it open?
@@ -60,8 +62,16 @@
 import 'dart:io';
 
 /// The window's file in the machine's line folder (`queueFolder`): its
-/// deadline in whole seconds since the epoch, a tab, and who opened it.
+/// deadline in whole seconds since the epoch, a tab, and who opened it — and
+/// after another tab [kButTheGate], where a land goes on through it.
 const kWindowFile = 'window';
+
+/// A window that holds the line and every cargo but a land's.
+///
+/// 관제 2027-01-02: twice that day a measurement needed the machine quieter
+/// for some minutes, and every lane waited for the land a window would have
+/// stopped. It is for one that bears a gate beside it.
+const kButTheGate = 'but-the-gate';
 
 /// What the window tells its opener as it opens (🔨BUILT BEFORE IT OPENS).
 const kBuildBeforeTheWindow =
@@ -86,7 +96,7 @@ MeasureWindow? openWindow(Directory line, {DateTime? now}) {
   if (seconds == null) return null;
   final until = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
   if (!(now ?? DateTime.now()).isBefore(until)) return null;
-  return (who: text.substring(tab + 1).trim(), until: until);
+  return (who: text.substring(tab + 1).split('\t').first.trim(), until: until);
 }
 
 /// What a run that waits for [window] says — the shell's words as well
@@ -105,6 +115,7 @@ String _named(String who) => who.replaceAll(RegExp(r'\s+'), ' ').trim();
   Directory line, {
   required String who,
   required Duration lasting,
+  bool butTheGate = false,
   DateTime? now,
 }) {
   final named = _named(who);
@@ -115,7 +126,9 @@ String _named(String who) => who.replaceAll(RegExp(r'\s+'), ' ').trim();
   line.createSync(recursive: true);
   // Written whole and then put in place: a reader never reads half of it.
   File('${line.path}/$kWindowFile.$pid.part')
-    ..writeAsStringSync('$seconds\t$named\n')
+    ..writeAsStringSync(
+      '$seconds\t$named${butTheGate ? '\t$kButTheGate' : ''}\n',
+    )
     ..renameSync('${line.path}/$kWindowFile');
   final window = (
     who: named,
@@ -158,7 +171,12 @@ int windowCommand(
         : windowIsOpen(open));
     return 0;
   }
-  final who = args.skip(1).join(' ').trim();
+  final butTheGate = args.contains('--$kButTheGate');
+  final who = args
+      .skip(1)
+      .where((word) => word != '--$kButTheGate')
+      .join(' ')
+      .trim();
   if (args.first == 'close') {
     final left = closeTheWindow(line, who: who.isEmpty ? null : who);
     if (left != null) {
@@ -170,7 +188,8 @@ int windowCommand(
   }
   final minutes = int.tryParse(args.first);
   if (minutes == null || minutes <= 0 || who.isEmpty) {
-    say('usage: bash tool/run.sh test_queue --window <minutes> <who…> | '
+    say('usage: bash tool/run.sh test_queue --window <minutes> <who…> '
+        '[--$kButTheGate] | '
         '--window close [<who…>] | --window');
     return 2;
   }
@@ -178,6 +197,7 @@ int windowCommand(
     line,
     who: who,
     lasting: Duration(minutes: minutes),
+    butTheGate: butTheGate,
   );
   if (!opened) {
     say('test_queue: not opened — the window open is ${_whose(window)}; '
@@ -186,7 +206,7 @@ int windowCommand(
   }
   say('test_queue: the measurement window is open till '
       '${_clock(window.until)} (${window.who}) — what runs runs to its end, '
-      'and nothing new starts.');
+      'and nothing new starts${butTheGate ? ' but a land and its gate' : ''}.');
   say(kBuildBeforeTheWindow);
   say('In the line now:');
   describe(line).forEach(say);

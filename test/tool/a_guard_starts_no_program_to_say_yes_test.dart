@@ -308,7 +308,7 @@ void main() {
         reason: 'a sign of life is a `touch`',
       );
       expect(
-        room.indexOf('if window_is_open; then'),
+        room.indexOf('if window_holds_lands; then'),
         lessThan(room.indexWhere((l) => l.contains('flutter_room'))),
         reason: 'the room is not measured while the window is open',
       );

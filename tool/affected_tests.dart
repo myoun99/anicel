@@ -2006,6 +2006,7 @@ Future<int> _runTests(
   }
 
   _warnSlow(slow, onGitHub: Platform.environment['GITHUB_ACTIONS'] == 'true');
+  longFiles(runsOf.values.expand((runs) => runs)).forEach(_report);
   _sayLostIsolation(
     lostIsolation,
     bundledReds,
@@ -2142,6 +2143,27 @@ void _warnSlow(List<SlowTest> slow, {required bool onGitHub}) {
   }
   if (onGitHub) slowest.map(githubWarning).forEach(stdout.writeln);
 }
+
+/// What a run says of the files of [runs] that took [kLongFileMs] or more,
+/// the longest first: a batch ends no sooner than its longest file, whatever
+/// suites it has, and only dividing the file shortens it. No red, and a
+/// crowded machine stretches a file as it does a test.
+List<String> longFiles(Iterable<SuiteRun> runs) {
+  final long = timesOf([...runs]).entries
+      .where((file) => file.value >= kLongFileMs)
+      .toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  return [
+    if (long.isNotEmpty)
+      '⏳${long.length} file(s) took ${kLongFileMs ~/ 60000} min or more — no '
+          'run with one ends sooner; the lane that owns it divides it:',
+    for (final file in long.take(_longFilesSaid))
+      '  ${(file.value / 60000).toStringAsFixed(1)} min  ${file.key}',
+    if (long.length > _longFilesSaid) '  … ${long.length - _longFilesSaid} more',
+  ];
+}
+
+const _longFilesSaid = 12;
 
 int _seconds(int ms) => (ms / 1000).round();
 

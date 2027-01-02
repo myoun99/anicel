@@ -250,13 +250,42 @@ void main() {
       );
     });
 
+    test('🆕one opened but for the gate holds the line, and lets a land and '
+        'its cargo by', () async {
+      // 관제 2027-01-02: 「측정 창이 관문을 막지 않고 줄의 것만 막는 꼴」.
+      final said = <String>[];
+      windowCommand(
+        line,
+        ['5', '렌즈', '--$kButTheGate', '측정'],
+        describe: (_) => const [],
+        say: said.add,
+      );
+      expect(said.first, contains('but a land and its gate'));
+      expect(openWindow(line)?.who, '렌즈 측정');
+      expect(
+        File('${line.path}/$kWindowFile').readAsStringSync(),
+        endsWith('\t렌즈 측정\t$kButTheGate\n'),
+      );
+      Timer(const Duration(milliseconds: 40), () => closeTheWindow(line, who: '렌즈 측정'));
+      expect((await runIn()).ranClosed, isTrue);
+      expect(
+        shell,
+        contains('window_holds_lands() { window_is_open && '
+            '[ "\$WINDOW_BUT" != $kButTheGate ]; }'),
+      );
+      expect(
+        File('tool/cargo_turn.sh').readAsStringSync(),
+        contains('{ [ -z "\${LANE_LAND_TURN:-}" ] || window_holds_lands; }'),
+      );
+    });
+
     test('a land\'s gates wait for it with the room, in one loop', () {
       final lanes = File('tool/lane.sh').readAsStringSync();
       expect(lanes, contains(r'. "$ROOT/tool/measure_window.sh"'));
       expect(
         lanes.replaceAll('\r\n', '\n'),
         contains(
-          '    if window_is_open; then\n'
+          '    if window_holds_lands; then\n'
           '      [ "\$told" = window ] || echo "lane: \$(window_words)"\n'
           '      told=window\n'
           '    elif seen="\$(bash "\$ROOT/tool/run.sh" flutter_room',

@@ -2060,6 +2060,37 @@ void main() {
       expect(looks, greaterThanOrEqualTo(4), reason: 'it waited for it');
     });
 
+    test('🚨a third tree is opened once one of two has compiled', () async {
+      final line = Directory.systemTemp.createTempSync('queue_trees');
+      addTearDown(() => deleteAfterSessionEnds(line));
+      File('${line.path}/$kSuitesFile').writeAsStringSync('18');
+      final one = Ticket.take(line, 'one')..running(1, 1);
+      addTearDown(one.giveBack);
+      expect(treesAreOpening(line), isFalse);
+      final two = Ticket.take(line, 'two')..running(1, 1);
+      var looks = 0;
+      final got = standInLine(
+        'a run',
+        (turn) => turn.take(files: 1),
+        line: line,
+        room: () async => true,
+        free: () {
+          if (++looks == 4) two.giveBack();
+          return 60000;
+        },
+        say: (_) {},
+        lookAgain: Duration.zero,
+        askAgain: Duration.zero,
+      );
+      expect(treesAreOpening(line), isTrue);
+      expect(
+        treesAreOpening(line, now: DateTime.now().add(kTakesItsMemory)),
+        isFalse,
+      );
+      expect(await got, 1);
+      expect(looks, greaterThanOrEqualTo(4), reason: 'it waited for one');
+    });
+
     test('🚨a run that stands first reads ITSELF at the head: it takes what '
         'stands free before a short run that waited longer', () async {
       // The runs of this tool hold back for it; were it to read itself

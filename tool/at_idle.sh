@@ -34,9 +34,14 @@
 # 54 minutes; one class up, 5.1 of 6.4. ⛔Never Normal, which is the user's
 # own programs', and ⛔nothing else here: the lanes' tests and cargo, and the
 # release tests after a landing, stay at Idle.
+# 🆕And what a land had run in its turn till 2027-01-02, and its worker runs
+# before it now (LANE_ENGINE_AHEAD, lane.sh's cmd_engine_ahead): the engine's
+# tests, from the moment they are built (cargo_turn.sh) — 관제 that day: at
+# Idle beside the lanes' tests they had 0.7 of a core, and were ended at
+# their 45 minutes with 1,602 of 2,183 green.
 at_idle() {
   local class=Idle
-  [ -z "${LANE_LAND_TURN:-}" ] || class=BelowNormal
+  [ -z "${LANE_LAND_TURN:-}${1:+${LANE_ENGINE_AHEAD:-}}" ] || class=BelowNormal
   command -v powershell.exe >/dev/null 2>&1 || return 0
   local shell=$BASHPID me=
   { read -r me <"/proc/$shell/winpid"; } 2>/dev/null

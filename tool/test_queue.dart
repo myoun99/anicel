@@ -189,21 +189,38 @@ int suitesFreeOf(Directory line, {required int? freeMb}) {
 /// The real memory, in MB, that the runs of [line] begun within
 /// [kTakesItsMemory] have still to take, as far as it is known: what is free
 /// is not yet less for them, and five begun at one look each saw it whole.
-int memoryPromised(Directory line, {DateTime? now}) {
-  var promised = 0;
+int memoryPromised(Directory line, {DateTime? now}) =>
+    _justBegun(line, now).fold(0, (sum, suites) => sum + memoryOfARun(suites));
+
+/// Whether as many runs of [line] as may ([kTreesOpenedAtOnce]) are opening
+/// a tree now.
+bool treesAreOpening(Directory line, {DateTime? now}) =>
+    _justBegun(line, now).length >= kTreesOpenedAtOnce;
+
+/// The runs that open a tree at once: each compiles it whole before its first
+/// test, whatever it has to ask.
+///
+/// 관제 2027-01-02 16:1x: of nine runs at work six were of one or two files,
+/// a minute of tests behind one to two minutes of a whole core and 1 to 1.6
+/// GB, and a land's engine had 0.7 of a core beside them.
+const kTreesOpenedAtOnce = 2;
+
+/// The suites of each run of [line] begun within [kTakesItsMemory].
+List<int> _justBegun(Directory line, DateTime? now) {
   final at = now ?? DateTime.now();
+  final begun = <int>[];
   for (final name in heldTickets(line, mine: '', ended: runHasEnded)) {
     try {
       final about = jsonDecode(File('${line.path}/$name.json').readAsStringSync());
       if (about is! Map || about['state'] != 'running') continue;
       final began = DateTime.tryParse('${about['began'] ?? ''}');
       if (began == null || at.difference(began) >= kTakesItsMemory) continue;
-      promised += memoryOfARun(about['suites'] as int? ?? 1);
+      begun.add(about['suites'] as int? ?? 1);
     } on Object {
       // Written this moment, or gone.
     }
   }
-  return promised;
+  return begun;
 }
 
 /// How long a run takes to hold the memory it will: its compiler's first
@@ -1876,6 +1893,8 @@ class Turn {
         final freeMb = last ? null : free();
         final spared = last
             ? await spare()
+            : freeMb != null && treesAreOpening(folder)
+            ? 0
             : freeMb == null
             ? null
             : math.max(

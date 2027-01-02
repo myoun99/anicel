@@ -1373,7 +1373,7 @@ room_first() {
   local flag= seen= rc told= ROUNDS=
   [ "$1" = land ] && flag=--land
   while :; do
-    if window_is_open; then
+    if window_holds_lands; then
       [ "$told" = window ] || echo "lane: $(window_words)"
       told=window
     elif seen="$(bash "$ROOT/tool/run.sh" flutter_room ${flag:+"$flag"} 2>&1)"; then
@@ -1596,6 +1596,9 @@ gates() {
   trunk's: land the lane, then lower the ceiling to the measured number."
   fi
 
+  # The files that took minutes, for whose they are to divide (affected_tests'
+  # longFiles): a gate ends no sooner than its longest.
+  sed -n '/^\[affected\] ⏳/,/^\[affected\] [^ ]/{/^\[affected\] ⏳/p;/^\[affected\]   /p;}' "$p/build/lane-architecture.log"
   analyze_is_clean "$p" "$tree"
   still_landing
   crate_gate "$name" "$p"
@@ -2200,7 +2203,7 @@ cmd_engine_ahead() {
     at="$(as_it_would_land "${batch[@]}")"
     input="$(crate_input_at "$at")"
     echo "lane: the engine's tests, before the turn — ${batch[*]}"
-    CARGO_GIVES_WAY_MB="$ENGINE_GIVES_WAY" \
+    CARGO_GIVES_WAY_MB="$ENGINE_GIVES_WAY" LANE_ENGINE_AHEAD=1 \
       ANICEL_WHOLE="착지할 것의 엔진 시험을 차례 밖에서" bash "$0" engine ahead "$at" >"$log" 2>&1
     [ "$(engine_word "$at")" != green ] \
       || { echo "lane: the engine's tests are green as it would land — ${batch[*]}"; continue; }
@@ -2278,8 +2281,7 @@ only_one() {
 # WHAT GOES NEXT IS MEASURED WHILE ANOTHER LANDS (관제 2027-01-01): laid on
 # the end the land under way would leave, in a checkout of its own, and asked
 # what its own land will ask — analyze, and the tests of test/architecture
-# and near the change, at the head of the machine's line: every landing waits
-# for it. Green, the land after finds the same tree and runs none of it
+# and near the change, where nobody else waits for the machine. Green, the land after finds the same tree and runs none of it
 # again. ↩️That evening a bundle waited an hour for the one before it, and
 # then went red at its own structure tests, eighteen minutes into the turn.
 # 🚨IT HOLDS NOBODY'S PLACE: who lands the line stands in the land's own line
@@ -2296,6 +2298,17 @@ land_stands_on() {
   [ -n "$HELD_TURN" ] || return 0
   printf '%s\n' "$@" >"$HELD_TURN/tip.$$" && mv -f "$HELD_TURN/tip.$$" "$HELD_TURN/tip"
 }
+# Whether what goes next may be measured now: nobody waits in the machine's
+# line, and its memory holds one run more as it does the engine's.
+# ↩️2027-01-02 it stood at the line's head: five suites beside a gate's ten,
+# while fifteen runs waited and the memory ran out.
+room_to_measure_ahead() {
+  local free
+  ! (cd "$ROOT" && bash tool/run.sh test_queue --list 2>/dev/null) | grep 'waiting' | grep -qv 'last in line' || return 1
+  free="$(cd "$ROOT" && bash tool/run.sh test_queue --free-memory 2>/dev/null | tr -d '\r')"
+  [ -z "$free" ] || [ "$free" -ge "$ENGINE_ROOM" ]
+}
+
 measure_the_next() {
   local one stands p was= name landing batch
   one="$(firm_folder).next" stands="$(where_the_land_stands)"
@@ -2319,6 +2332,7 @@ measure_the_next() {
         git -C "$p" cherry-pick --abort >/dev/null 2>&1
         echo "lane: ⚠️work/$name does not lie on what goes before it — its owner rebases it"
       done
+      room_to_measure_ahead || return 0
       (furnish "$p") || echo "lane: what goes next is asked with what is here"
       echo "lane: measuring what goes next, on ${landing[*]:1} — ${batch[*]}"
       (TRUNK="${landing[0]}"; measure_ahead "$p")
@@ -2355,7 +2369,7 @@ measure_ahead() {
   fi
   tests_of_the_land "$p" >"$p/build/tests-of-the-land"
   (cd "$p" && export ANICEL_WHOLE="다음 착지를 미리 잰다" && on_its_ground "$TRUNK" bash "$ROOT/tool/run.sh" affected_tests \
-    --first-in-line --files-from "$p/build/tests-of-the-land") >"$p/build/lane-architecture.log" 2>&1
+    --files-from "$p/build/tests-of-the-land") >"$p/build/lane-architecture.log" 2>&1
   rc=$?
   [ "$rc" -ne 3 ] || { echo "lane: what goes next is measured no further — the land before it is over"; return 0; }
   [ "$rc" -eq 0 ] || { red=1; grep -a '\[E\]' "$p/build/lane-architecture.log" | sort -u | head -20; }

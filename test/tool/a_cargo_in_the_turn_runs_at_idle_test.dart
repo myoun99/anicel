@@ -69,9 +69,19 @@ void main() {
     expect(law, contains(r"PriorityClass = '$class'"));
     expect(law, contains('local class=Idle'));
     // 유저 2027-01-01 「착지만 한 단계 올리고」: the land's own, and no more.
+    // And the engine's tests its worker asks before the turn, once built.
     expect(
       law,
-      contains(r'[ -z "${LANE_LAND_TURN:-}" ] || class=BelowNormal'),
+      contains(
+        r'[ -z "${LANE_LAND_TURN:-}${1:+${LANE_ENGINE_AHEAD:-}}" ] '
+        '|| class=BelowNormal',
+      ),
+    );
+    final turn = read('tool/cargo_turn.sh');
+    expect(
+      turn.indexOf(r'[ -z "${LANE_ENGINE_AHEAD:-}" ] || at_idle built'),
+      greaterThan(turn.indexOf('cargo test --no-run')),
+      reason: 'the build stays at Idle',
     );
     expect('class='.allMatches(law), hasLength(2));
     expect(read('tool/lane.sh'), contains(r'. "$ROOT/tool/at_idle.sh"'));

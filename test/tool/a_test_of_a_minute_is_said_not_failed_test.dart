@@ -5,7 +5,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../tool/affected_tests.dart' show githubWarning;
+import '../../tool/affected_tests.dart' show githubWarning, longFiles;
+import '../../tool/test_bundles.dart' show kLongFileMs;
 import '../../tool/test_seconds.dart';
 import '../helpers/poll_until.dart';
 
@@ -53,6 +54,28 @@ void main() {
       (path: 'test/ui/b_test.dart', name: 'it waits longer', ms: 75000),
       (path: 'test/a_test.dart', name: 'it waits', ms: 60000),
     ]);
+  });
+
+  test('🆕a file of minutes is named for its owner to divide, the longest '
+      'first, and a run without one says nothing', () {
+    SuiteRun ran(String path, int? ms) => (path: path, ms: ms, green: true);
+    final said = longFiles([
+      ran('test/a_test.dart', kLongFileMs),
+      ran('test/b_test.dart', kLongFileMs - 1),
+      ran('test/c_test.dart', kLongFileMs * 5),
+      ran('test/d_test.dart', null),
+    ]);
+    expect(said.first, contains('2 file(s) took 3 min or more'));
+    expect(said.skip(1), [
+      '  15.0 min  test/c_test.dart',
+      '  3.0 min  test/a_test.dart',
+    ]);
+    expect(longFiles([ran('test/b_test.dart', 1000)]), isEmpty);
+    final many = longFiles([
+      for (var i = 0; i < 20; i++) ran('test/${i}_test.dart', kLongFileMs + i),
+    ]);
+    expect(many, hasLength(14));
+    expect(many.last, '  … 8 more');
   });
 
   test('the minute is the one a wait for what cannot come costs', () {

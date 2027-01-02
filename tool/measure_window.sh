@@ -7,16 +7,20 @@
 MEASURE_WINDOW="$MACHINE_FOLDER/test_queue/window"
 
 # Whether the window is open, not yet past its deadline: until when
-# ($WINDOW_UNTIL) and for whom ($WINDOW_WHO). What waits asks it every round,
+# ($WINDOW_UNTIL) and for whom ($WINDOW_WHO), and whether a land goes on
+# through it ($WINDOW_BUT, kButTheGate). What waits asks it every round,
 # so it starts no program (tool/nap.sh).
 window_is_open() {
-  WINDOW_UNTIL= WINDOW_WHO=
-  { IFS=$'\t' read -r WINDOW_UNTIL WINDOW_WHO <"$MEASURE_WINDOW"; } 2>/dev/null \
+  WINDOW_UNTIL= WINDOW_WHO= WINDOW_BUT=
+  { IFS=$'\t' read -r WINDOW_UNTIL WINDOW_WHO WINDOW_BUT <"$MEASURE_WINDOW"; } 2>/dev/null \
     || return 1
   case "$WINDOW_UNTIL" in '' | *[!0-9]*) return 1 ;; esac
   seconds_now
   [ "$NOW" -lt "$WINDOW_UNTIL" ]
 }
+
+# Whether the open window holds a land too.
+window_holds_lands() { window_is_open && [ "$WINDOW_BUT" != but-the-gate ]; }
 
 # What a run that waits for the open window says — asked once, as it starts
 # to wait.

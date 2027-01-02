@@ -295,6 +295,22 @@ void main() {
       for (var i = 0; i < count; i++) 'test/f${'$i'.padLeft(2, '0')}_test.dart',
     ];
 
+    test('🆕and a file of minutes fills one by itself, to start with the '
+        'first', () {
+      final files = named(25);
+      final cut = bundlesOf(
+        files,
+        read: sourceOf,
+        timeOf: (path) => path == files[7]
+            ? kLongFileMs
+            : path == files[8]
+            ? kLongFileMs - 1
+            : 1000,
+      );
+      expect(cut.alone, [files[7]]);
+      expect(cut.bundles.expand((b) => b).toSet(), {...files}..remove(files[7]));
+    });
+
     test('🆕weighing about alike by what each file takes — the longest is '
         'not joined by the longest of every round', () {
       final files = named(25);

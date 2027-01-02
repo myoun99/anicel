@@ -278,7 +278,7 @@ trap 'rm -f "$LINE/$TICKET"' EXIT
 # (tool/measure_window.sh): every cargo but the hook's, while it is open.
 HOLD=
 [ "$1" = --hold ] && HOLD=1
-in_the_window() { [ -z "$HOLD" ] && window_is_open; }
+in_the_window() { [ -z "$HOLD" ] && window_is_open && { [ -z "${LANE_LAND_TURN:-}" ] || window_holds_lands; }; }
 
 # The oldest ticket in the line at $1 of a waiter that lives → $FIRST; a dead
 # waiter's goes.
@@ -545,6 +545,7 @@ if builds_first "$@"; then
   see_it_out $! || exit
   # What a landing's line of times is made of (tool/lane.sh, step_took).
   echo "cargo_turn: built in $((SECONDS - began)) s" >&2
+  [ -z "${LANE_ENGINE_AHEAD:-}" ] || at_idle built
 fi
 cargo "$@" <&0 &
 see_it_out $!

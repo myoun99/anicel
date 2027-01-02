@@ -21,6 +21,15 @@ import 'dart:io' show FileSystemException;
 import 'source_brackets.dart';
 import 'test_seconds.dart' show SuiteRun, isBundleEntry;
 
+/// A file that takes this long fills an entry by itself ([bundlesOf]), and is
+/// named at the end of the run that had it (affected_tests' `longFiles`), for
+/// whose it is to divide.
+///
+/// 🔬2027-01-02: a gate of 486 files stood ten minutes on its last one,
+/// seventeen minutes long, which had waited behind what was bundled with it.
+/// 97 of 5,003 files took as long that day.
+const kLongFileMs = 180000;
+
 /// The most files one entry runs.
 const kFilesPerBundle = 10;
 
@@ -238,7 +247,8 @@ Iterable<String> _testFilesUsed(String path, String source) sync* {
 /// annotations ([entrySource] makes them the entry's), with files that
 /// load fonts as it does or does not ([loadsFonts]) and that start a
 /// binding as it does or does not ([startsABinding]); and the files that
-/// cannot share ([whyAlone], [kRunsAlone]) as they are. [reversed] runs
+/// cannot share ([whyAlone], [kRunsAlone]) or are long ([kLongFileMs]) as
+/// they are. [reversed] runs
 /// each entry's files the other way round — the census's second order.
 ({List<List<String>> bundles, List<String> alone}) bundlesOf(
   List<String> files, {
@@ -252,7 +262,9 @@ Iterable<String> _testFilesUsed(String path, String source) sync* {
   final alike = <String, List<String>>{};
   for (final file in files) {
     final source = readOnce(file);
-    if (kRunsAlone.containsKey(file) || whyAlone(source) != null) {
+    if (kRunsAlone.containsKey(file) ||
+        timeOf(file) >= kLongFileMs ||
+        whyAlone(source) != null) {
       alone.add(file);
     } else {
       final kind = [

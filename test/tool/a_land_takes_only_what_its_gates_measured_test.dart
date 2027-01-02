@@ -456,7 +456,7 @@ void main() {
 
       final room = codeOf('room_first');
       expect(
-        between(room, at(room, 'if window_is_open; then'), at(room, 'nap 20')),
+        between(room, at(room, 'if window_holds_lands; then'), at(room, 'nap 20')),
         isTrue,
         reason: 'waiting for room',
       );
