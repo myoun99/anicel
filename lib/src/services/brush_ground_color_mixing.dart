@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../core/alike_maths.dart' show alikePower;
 import '../models/brush_dab.dart';
 import '../models/brush_pressure_curve.dart';
 import '../models/brush_shape.dart';
@@ -149,7 +150,8 @@ double _paintAt(double amount) {
 double _pullAt(double stretch) => 1.0 / (1.0 + 17.5 * stretch);
 
 /// How far [dab] moves what the brush carries, where a whole stamp would
-/// move it by [pull]: its share of that stamp ([stampShareOf]).
+/// move it by [pull]: its share of that stamp ([stampShareOf]), or as far
+/// as all of those it stands for would ([wholeStampsOf]).
 ///
 /// 🚨THE STRETCH DRAGS AS FAR AT EVERY SPACING — the flow's law, through the
 /// flow's own numbers (유저 2026-10-01 「엔진이 쌓임을 환산 — 크기와 무관하게
@@ -160,6 +162,10 @@ double _pullAt(double stretch) => 1.0 / (1.0 + 17.5 * stretch);
 /// lifts it once, so one 색 늘이기 dragged a different distance at every
 /// size and spacing.
 double _pulled(BrushDab dab, double pull) {
+  final stamps = wholeStampsOf(dab);
+  if (stamps > 1) {
+    return 1.0 - alikePower(1.0 - pull, stamps);
+  }
   final share = stampShareOf(dab);
   return share >= 1.0 ? pull : evenedLaid(eveningTableFor(share), pull);
 }
