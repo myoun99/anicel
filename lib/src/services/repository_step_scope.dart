@@ -2,6 +2,7 @@ import '../models/attached_layer_resolve.dart' show AttachedMirrorGiven;
 import '../models/frame_id.dart';
 import '../models/layer_id.dart';
 import 'brush_frame_store.dart';
+import 'editing/sheet_papers.dart' show sheetsHandedOn;
 import 'history_step_scope.dart';
 import 'project_repository.dart';
 
@@ -59,19 +60,37 @@ import 'project_repository.dart';
 /// ⑧ The LINK TABLE is as it was before the step with the step's undo
 /// ([ProjectRepository.linkRowsAsTheyWere]), the rows the structure gives
 /// the cuts again linked as those it took were.
+///
+/// ⑨ THE SHEETS SHOW what they showed before the step, whichever cut's paper
+/// each cut reads after it ([sheetsHandedOn]) — and with the step's undo lie
+/// where they lay.
 final class RepositoryStepScope implements HistoryStepScope {
-  RepositoryStepScope(this._repository, {required BrushFrameStore cels})
-    : _cels = cels;
+  RepositoryStepScope(
+    this._repository, {
+    required BrushFrameStore cels,
+    Iterable<BrushFrameStore> sheets = const [],
+  }) : _cels = cels,
+       _sheets = sheets;
 
   final ProjectRepository _repository;
   final BrushFrameStore _cels;
+
+  /// The stores of the sheets' handwriting.
+  final Iterable<BrushFrameStore> _sheets;
 
   @override
   Object? execute(void Function() write) => _made(write);
 
   @override
   void undo(void Function() write, List<Object> made) {
-    final steps = made.cast<ConteWriteMade>();
+    for (final (rows: _, :sheets) in made.reversed.cast<_StepMade>()) {
+      for (final laid in sheets.reversed) {
+        laid.takeBack();
+      }
+    }
+    final steps = [
+      for (final (:rows, sheets: _) in made.cast<_StepMade>()) ?rows,
+    ];
     final back = _repository.asOneConteWrite(() {
       _cels.asOneEdit(write);
       _repository.dropConteFills({for (final step in steps) ...step.fills});
@@ -110,7 +129,17 @@ final class RepositoryStepScope implements HistoryStepScope {
   @override
   Object? redo(void Function() write) => _made(write);
 
-  ConteWriteMade? _made(void Function() write) {
+  _StepMade? _made(void Function() write) {
+    final was = _repository.currentProject;
+    final rows = _rowsMade(write);
+    final sheets = switch ((was, _repository.currentProject)) {
+      (final was?, final now?) => sheetsHandedOn(_sheets, was: was, now: now),
+      _ => const <CelsLaid>[],
+    };
+    return rows == null && sheets.isEmpty ? null : (rows: rows, sheets: sheets);
+  }
+
+  ConteWriteMade? _rowsMade(void Function() write) {
     final made = _repository.asOneConteWrite(() => _cels.asOneEdit(write));
     return made.fills.isEmpty &&
             made.heads.isEmpty &&
@@ -123,3 +152,7 @@ final class RepositoryStepScope implements HistoryStepScope {
         : made;
   }
 }
+
+/// What one step made that its own undo leaves: in the project, and on the
+/// sheets.
+typedef _StepMade = ({ConteWriteMade? rows, List<CelsLaid> sheets});

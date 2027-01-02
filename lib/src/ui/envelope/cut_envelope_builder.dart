@@ -4,6 +4,7 @@ import '../../models/envelope/cut_envelope_counts.dart';
 import '../../models/envelope/cut_envelope_source.dart';
 import '../../models/project.dart';
 import '../../services/commands/link_mirror.dart';
+import '../../services/editing/sheet_papers.dart' show SheetPapers;
 
 export '../../models/envelope/cut_envelope_paper.dart'
     show CutEnvelopePaperMode, cutEnvelopePaperSize;
@@ -61,8 +62,7 @@ List<Cut> _cutLines(Project project, Cut cut) {
 /// The cut whose id OWNS this envelope's ink.
 ///
 /// A 겸용 envelope is one sheet for several cuts, so its annotations must
-/// be one set too. The representative is the first sibling in track order
-/// — the same order [buildCutEnvelopeSource] prints the CUT lines in, so
-/// opening any sibling reaches the same sheet and the same handwriting.
+/// be one set too ([SheetPapers.envelopeOf]): opening any sibling, in
+/// whichever timeline, reaches the same sheet and the same handwriting.
 CutId cutEnvelopeInkOwner(Project project, CutId cutId) =>
-    linkedCutGroupInTrackOrder(project, cutId: cutId).firstOrNull?.id ?? cutId;
+    SheetPapers(project).envelopeOf(cutId);

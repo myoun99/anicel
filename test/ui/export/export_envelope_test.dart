@@ -40,6 +40,7 @@ import '../../helpers/cel_photo_fixture.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/checker_sampling.dart';
 import '../../helpers/export_format_pick.dart';
+import '../../helpers/export_preview_probe.dart';
 import '../../helpers/export_scope_pick.dart';
 import '../../helpers/files_written_under.dart';
 import '../../helpers/sheet_image_runs.dart';
@@ -382,6 +383,54 @@ void main() {
       );
       expect(inked!.$1, greaterThan(200), reason: 'red ink, from the store');
       expect(inked.$2, lessThan(80));
+    });
+
+    testWidgets('🗣️I-150-Q4 「타임라인을 넘어 한 묶음」: so does what was '
+        'written on the envelope in the timeline beside it', (tester) async {
+      final session = EditorSessionManager(initialProject: project());
+      addTearDown(session.dispose);
+      final inkBox = CutEnvelopePresets.analog.inkBoxes.first;
+      session.renderCaches.envelopeInkStore.storeBakedSurface(
+        envelopeInkBoxKey(const CutId('39'), inkBox.id),
+        _inkSurface(),
+      );
+      session
+        ..selectCut(const CutId('39'))
+        ..cutVerbs.convertActiveCutToLinked(const CutId('40'))
+        ..selectCut(const CutId('40'))
+        ..cutClipboard.copy()
+        ..timelineVerbs.addTimeline()
+        ..cutClipboard.pasteLinked();
+      expect(
+        session.requireActiveCut.id,
+        isNot(anyOf(const CutId('39'), const CutId('40'))),
+        reason: '⛔전제: the other timeline\'s is stood on',
+      );
+      final state = await pumpDialog(tester, session);
+      await tapSetting(tester, 'export-envelope-paper-sheet');
+
+      await tester.runAsync(state.export);
+      await tester.pump();
+
+      final image = (await tester.runAsync(
+        () => decodeImageFromList(
+          File(
+            '${temp.path}${Platform.pathSeparator}'
+            '${filesWrittenUnder(temp).single}',
+          ).readAsBytesSync(),
+        ),
+      ))!;
+      addTearDown(image.dispose);
+      final placed = analogOn(image.width, image.height).placedBoxes.firstWhere(
+        (box) => box.box.id == inkBox.id,
+      );
+      final inked = await tester.runAsync(
+        () => pixelAt(image, placed.x.round() + 1, placed.y.round() + 1),
+      );
+      expect(inked!.$1, greaterThan(200));
+      expect(inked.$2, lessThan(80));
+      await tester.untilTheExportPreviewLands();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('a photo laid on the sheet rides the export, drawn from its '

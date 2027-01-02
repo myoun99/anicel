@@ -10,7 +10,7 @@ import '../helpers/dart_sources.dart';
 /// that drops it loses that picture two undos later, with nothing said.
 void main() {
   final lays = RegExp(
-    r'\b(rekeyFrames|carryCels|copyCel|setAside|moveSheetInk)\(',
+    r'\b(rekeyFrames|carryCels|copyCel|setAside|celsHandedOn|sheetsHandedOn)\(',
   );
 
   final dropsIt = RegExp(r'^(?!return\b)[\w.?!\s]*$');
@@ -48,7 +48,7 @@ void main() {
   test('⛔the scan sees one that is', () {
     expect(dropped('void f() { store.copyCel(a, b(c)); }'), hasLength(1));
     expect(dropped('void f() { store?.rekeyFrames([(a, b)]); }'), hasLength(1));
-    expect(dropped('f() {\n// a note\nmoveSheetInk(a, b); }'), hasLength(1));
+    expect(dropped('f() {\n// a note\nsheetsHandedOn(a, b); }'), hasLength(1));
     expect(dropped('void f() { x = store.copyCel(a, b); }'), isEmpty);
     expect(dropped('f() { return store.copyCel(a, b); }'), isEmpty);
     expect(dropped('void f() { store.copyCel(a, b).forGood(); }'), isEmpty);

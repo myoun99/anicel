@@ -45,11 +45,15 @@ final class ExportTimesheetPage extends ExportPaper {
 final class ExportEnvelopePage extends ExportPaper {
   const ExportEnvelopePage({
     required this.owner,
+    required this.inkOwner,
     required this.layout,
     required this.source,
   });
 
   final CutId owner;
+
+  /// The cut its handwriting is kept under (`cutEnvelopeInkOwner`).
+  final CutId inkOwner;
   final CutEnvelopeLayout layout;
   final CutEnvelopeSource source;
 }
@@ -250,7 +254,7 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
         session: widget.session,
         ink: editing.envelopeInk,
         shows: () => [
-          for (final window in envelopeInkWindows(layout, page.owner))
+          for (final window in envelopeInkWindows(layout, page.inkOwner))
             window.key,
         ],
         of: () => page.owner,
@@ -267,7 +271,7 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
           session: widget.session,
           layout: layout,
           source: page.source,
-          owner: page.owner,
+          owner: page.inkOwner,
           views: views,
           strokeHold: _strokeHold,
           inkController: editing.envelopeInk,

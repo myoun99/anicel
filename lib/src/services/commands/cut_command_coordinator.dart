@@ -194,7 +194,6 @@ class CutCommandCoordinator {
     required this.historyManager,
     this.brushFrameStore,
     this.cacheInvalidationSink,
-    this.sheetInkStores = const [],
     this.setCelText,
   });
 
@@ -209,10 +208,6 @@ class CutCommandCoordinator {
   /// Who is told of a cel whose picture a command here changes while the
   /// cut it is in stays as it was ([SetProjectPasteboardCommand]).
   final CacheInvalidationSink? cacheInvalidationSink;
-
-  /// The sheets' handwriting stores — where a deleted 동기컷 canonical's
-  /// handwriting moves to the cut taking its sync over.
-  final List<BrushFrameStore> sheetInkStores;
 
   /// How a canvas resize that fits its picture sets a cel's texts again
   /// ([ResizeCutCanvasCommand.setText]) — the text tool's own setting,

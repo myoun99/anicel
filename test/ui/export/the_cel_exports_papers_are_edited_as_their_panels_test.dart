@@ -37,6 +37,8 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/envelope/cut_envelope_builder.dart'
+    show cutEnvelopeInkOwner;
 import 'package:anicel/src/ui/envelope/cut_envelope_overlay.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_paper.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
@@ -421,6 +423,41 @@ void main() {
     expect(overlay.brushToolState, same(kit.tool));
     expect(paperCanvas(tester).colorBackground, same(kit.colorBackground));
     expect(overlay.windows, isNotEmpty);
+  });
+
+  testWidgets('🗣️I-150-Q4 「타임라인을 넘어 한 묶음」: the cut envelope of a '
+      'cut that stands in two timelines is written on where its panel writes '
+      'on it', (tester) async {
+    final session = film()
+      ..cutClipboard.copy()
+      ..timelineVerbs.addTimeline()
+      ..cutVerbs.createCut()
+      ..cutClipboard.pasteLinked()
+      ..cutVerbs.createLinkedCutFromActiveCut();
+    addTearDown(session.dispose);
+    final shown = session.requireActiveCut.id;
+    final kit = paperEditingKit(session);
+    kit.envelopeBrushAllowed.value = true;
+    await pumpCels(tester, session, editing: kit);
+    await tester.untilTheExportPreviewLands();
+    await standOn(tester, 'document-envelope');
+
+    final keptUnder = cutEnvelopeInkOwner(
+      session.repository.requireProject(),
+      shown,
+    );
+    final paper = paperShown(tester) as ExportEnvelopePage;
+    expect(keptUnder, cutId, reason: '⛔전제: the first timeline\'s cut');
+    expect(paper.owner, isNot(cutId), reason: '⛔전제: one of the open one');
+    expect(
+      tester
+          .widget<CutEnvelopeInkOverlay>(find.byType(CutEnvelopeInkOverlay))
+          .windows
+          .map((window) => window.key.cutId)
+          .toSet(),
+      {cutId},
+    );
+    await tester.pumpAndSettle();
   });
 
   // 🗣️I-127-Q1 (유저 2026-10-25): 「봉투 용지 패널에도 넣고, 셀 출력은 그대로

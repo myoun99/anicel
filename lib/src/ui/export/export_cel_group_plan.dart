@@ -23,8 +23,6 @@ import '../../models/xdts_sheet_half.dart';
 import '../../services/commands/link_mirror.dart'
     show linkCounterpartIn, linkedCutGroupInTrackOrder;
 import '../../services/cut_frame_composite_plan.dart' show exposedCelIdAt;
-import '../../services/project_lookup.dart' show cutPositionOf;
-import '../envelope/cut_envelope_builder.dart' show cutEnvelopeInkOwner;
 import 'export_cels_selection.dart';
 import 'export_document_sheet.dart';
 import 'export_list_sheet.dart';
@@ -1256,7 +1254,7 @@ extension _NamingRunFiles on _NamingRun {
 /// 겸용 cuts are ONE cut to the export (유저 2026-09-09: 「겸용컷은 하나라는
 /// 느낌이야 … 겸용컷 비포함이란게 불가능하도록」): the whole link group's
 /// names join with '-' in track order — `C012-015` — and the group exports
-/// once, from its owner cut (the envelope's rule, [cutEnvelopeInkOwner]).
+/// once, from the first of them.
 String celGroupCutName(Project project, Cut cut) {
   final group = linkedCutGroupInTrackOrder(project, cutId: cut.id);
   return group.length <= 1
@@ -1268,7 +1266,7 @@ String celGroupCutName(Project project, Cut cut) {
 /// resolver), one bundle per base whose stack holds a selected picture, one
 /// sheet per drawing of every listed row — a task where it is a cel that
 /// has a picture ([drawn]), a refusal where it is not ([_celSheetsFor]).
-/// Under the project scope a 겸용 group is walked once, from its owner cut.
+/// Under the project scope a 겸용 group is walked once, from its first cut.
 /// A direction drawing's strength is written in [strengthWords]
 /// ([directionCelName]); none writes none.
 ExportCelGroupPlan buildExportCelGroupPlan({
@@ -1295,7 +1293,8 @@ ExportCelGroupPlan buildExportCelGroupPlan({
     scope: spec.scope,
     overrides: overrides,
   )) {
-    if (projectScope && cutEnvelopeInkOwner(project, cut.id) != cut.id) {
+    if (projectScope &&
+        linkedCutGroupInTrackOrder(project, cutId: cut.id).first.id != cut.id) {
       continue;
     }
     final delta = overrides?.deltaFor(cut.id);
@@ -1369,7 +1368,7 @@ typedef _Document = ({
 /// (F-289, 유저 2026-10-05: 「타임시트 탭을 그냥 셀 탭의 내부로 편입.
 /// 컷봉투탭도 셀 내부로 편입 … 기존의 범위는 셀의 범위 규칙 따라가고」): the
 /// timesheet of every cut the entry stands for, the cut envelope — ONE
-/// for a 겸용 group, which shares it ([cutEnvelopeInkOwner]) — and the film
+/// for a 겸용 group, which shares it ([_firstOf]) — and the film
 /// of every cut, which runs frames of its own there too (I-151, 「셀은 컷마다
 /// 출력이니까 컷마다 영상 출력하는것임」).
 Iterable<ExportDocumentSheet> _documentsOf(
@@ -1382,7 +1381,7 @@ Iterable<ExportDocumentSheet> _documentsOf(
     if (kinds.contains(ExportCelKind.timesheet))
       ..._timesheetsOf(entry, sheetPagesOf),
     if (kinds.contains(ExportCelKind.envelope))
-      _pictureOf(ExportCelKind.envelope, _ownerOf(entry)),
+      _pictureOf(ExportCelKind.envelope, _firstOf(entry)),
     if (kinds.contains(ExportCelKind.video))
       for (final of in _cutsOf(entry)) _pictureOf(ExportCelKind.video, of),
   ]) {
@@ -1432,7 +1431,7 @@ Iterable<_Document> _timesheetsOf(
     ExportTimesheetFormat.tdts => [
       (
         kind: kind,
-        of: _ownerOf(entry),
+        of: _firstOf(entry),
         named: entry.cutName,
         pages: 1,
         halves: false,
@@ -1454,13 +1453,8 @@ Iterable<_Document> _timesheetsOf(
 List<Cut> _cutsOf(_CutRun entry) =>
     linkedCutGroupInTrackOrder(entry.run.project, cutId: entry.cut.id);
 
-/// The cut a document [entry]'s 겸용 group holds one of is OF — the
-/// envelope's owner ([cutEnvelopeInkOwner]).
-Cut _ownerOf(_CutRun entry) {
-  final project = entry.run.project;
-  final owner = cutEnvelopeInkOwner(project, entry.cut.id);
-  return cutPositionOf(project, owner)?.cut ?? entry.cut;
-}
+/// The cut a document [entry]'s 겸용 group holds one of is OF.
+Cut _firstOf(_CutRun entry) => _cutsOf(entry).first;
 
 /// The files of [document], listed in [entry]'s cut. Each answers to the
 /// delta of the cut the document is OF: the file turned off there, by its

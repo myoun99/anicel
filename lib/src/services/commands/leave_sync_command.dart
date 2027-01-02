@@ -1,34 +1,21 @@
-import '../../models/brush_frame_key.dart';
 import '../../models/cut_id.dart';
-import '../../models/cut_sync_alignment.dart' show sheetInkKeyOfCut;
-import '../brush_frame_store.dart';
 import 'link_registry_snapshot_command.dart';
 
 /// 동기 해제, the sync's half (I-150-Q6, 유저 2026-11-04 「동기 해제 = 독립
 /// 컷」): [cutId] leaves its 동기컷 — a sync left with one cut is none. The
 /// rows' links are the step's other half (`LinkCommands.unsyncCut`).
 ///
-/// The sheets' handwriting — the conte's blocks, the timesheet's pages — is
-/// the sync's ONE paper, kept under its canonical cut (`syncedSheetInkKey`).
-/// The part of the sync without it starts from its own copy, whichever part
-/// that is: the cut leaving, or the cuts staying when the cut leaving held
-/// it — a copy goes on apart, as a duplicated cut's does (유저 2026-09-26,
-/// cut-duplicate-sheet-ink-Q1: 「복제는 전부 복사」).
+/// The sheets' handwriting — the conte's blocks, the timesheet's pages, the
+/// envelope's boxes — is the sync's ONE paper, and each part goes on with a
+/// copy of it (`sheetsHandedOn`), as a duplicated cut's does (유저
+/// 2026-09-26, cut-duplicate-sheet-ink-Q1: 「복제는 전부 복사」).
 class LeaveSyncCommand extends LinkRegistrySnapshotCommand {
   LeaveSyncCommand({
     required super.repository,
-    required this.sheetInkStores,
     required this.cutId,
   });
 
-  /// The sheets' ink stores — every one the session keeps; a store holding
-  /// no sheet of the sync is left as it was.
-  final List<BrushFrameStore> sheetInkStores;
   final CutId cutId;
-
-  /// The copies made at execute — an undo takes back exactly these. Keys,
-  /// never the surfaces (`LinkPartCopies`' reason).
-  List<CelsLaid> _copied = const [];
 
   @override
   String get description => 'Leave the sync of $cutId';
@@ -46,19 +33,6 @@ class LeaveSyncCommand extends LinkRegistrySnapshotCommand {
       for (final cut in sync.cuts)
         if (cut != cutId) cut,
     ];
-    final paper = sync.canonical;
-    final copier = paper == cutId ? staying.first : cutId;
-
-    // Named under the paper's own keys while it is still the paper — read
-    // by nothing: the store copies each in the tier it keeps it in
-    // (`BrushFrameStore.copyCel`, card timeline-copy-thaws-every-cel).
-    final copies = <(BrushFrameStore, BrushFrameKey, BrushFrameKey)>[
-      for (final store in sheetInkStores)
-        for (final key in store.celKeysOfCut(paper))
-          if (sheetInkKeyOfCut(key, copier) case final copy?)
-            (store, key, copy),
-    ];
-
     snapshotRegistry(project);
     repository.updateProject(
       (current) => current.copyWith(
@@ -74,20 +48,10 @@ class LeaveSyncCommand extends LinkRegistrySnapshotCommand {
       ),
     );
 
-    // The copier's keys resolve to itself now — the first of its part, or
-    // a cut of its own.
-    _copied = [
-      for (final (store, from, to) in copies) store.copyCel(from, to),
-    ];
     markExecuted();
   }
 
-  /// The copies taken back — then the table puts the sync back, and the
-  /// copier reads the paper again.
+  /// Nothing: the table is all it writes.
   @override
-  void undoBeforeRegistry() {
-    for (final laid in _copied.reversed) {
-      laid.takeBack();
-    }
-  }
+  void undoBeforeRegistry() {}
 }

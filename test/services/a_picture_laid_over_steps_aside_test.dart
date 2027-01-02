@@ -17,6 +17,7 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
 
+import '../helpers/a_cel_of_one_tile.dart' show aCelFilled;
 import '../helpers/a_project_showing_its_cels.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/cels_parked_cold.dart';
@@ -88,6 +89,9 @@ void main() {
     'a cel moved there': (store) => store.rekeyFrames([(from, to)]),
     'a cel carried there': (store) => store.carryCels([(from, to)]),
     'a cel copied there': (store) => store.copyCel(from, to),
+    'a cel handed on there': (store) => store.celsHandedOn({
+      to: [from],
+    }),
   };
 
   for (final MapEntry(key: tier, value: keep) in tiers.entries) {
@@ -134,6 +138,28 @@ void main() {
       });
     }
 
+    test('🎯two cels $tier handed on to each other at once: each shows what '
+        'the other did, and back', () async {
+      final store = BrushFrameStore();
+      keep(store, {from: inked(1), to: inked(9)});
+      final before = store.bakedSnapshotForSave();
+
+      final laid = store.celsHandedOn({
+        to: [from],
+        from: [to],
+      });
+      expect(shown(store, to), moved);
+      expect(shown(store, from), stood);
+
+      laid.takeBack();
+      await ScratchFile.lettingGo;
+      expect(shown(store, to), stood);
+      expect(shown(store, from), moved);
+      final after = store.bakedSnapshotForSave();
+      expect(after.cold, before.cold, reason: 'the very parks');
+      expect(after.fileRefs, before.fileRefs, reason: 'the very stretches');
+    });
+
     test('a cel hung there by another door over a picture $tier: the same',
         () {
       final store = BrushFrameStore();
@@ -162,6 +188,41 @@ void main() {
       laid.takeBack();
       expect(store.dirtyCelKeysSinceSave.intersection({from, to}), unsaved);
     }
+  });
+
+  test('a cel handed on shows the first of those that show anything — its '
+      'own left as it is, and none where none does', () {
+    final cleared = key('cleared');
+    final third = key('third');
+    final store = BrushFrameStore()
+      ..storeBakedSurface(from, inked(1))
+      ..storeBakedSurface(to, inked(9))
+      ..storeBakedSurface(cleared, aCelFilled(size, const [0, 0, 0, 0]));
+
+    store.celsHandedOn({
+      third: [cleared, from, to],
+      to: [to, from],
+      from: const [],
+    }).forGood();
+
+    expect(shown(store, third), moved);
+    expect(shown(store, to), stood);
+    expect(shown(store, from), isNull);
+    expect(keptIn(store), {third, to, cleared}, reason: 'nothing aside');
+  });
+
+  test('a cel handed on to itself stays in its stretch of the saved file, as '
+      'saved as it was', () {
+    final store = BrushFrameStore();
+    keepInAFile(store, {to: inked(9)});
+    final unsaved = store.dirtyCelKeysSinceSave;
+
+    store.celsHandedOn({
+      to: [to, from],
+    }).forGood();
+
+    expect(store.dirtyCelKeysSinceSave, unsaved);
+    expect(store.fileCelKeys, [to]);
   });
 
   test('a cel hung where none stood is gone once it is taken back', () {
@@ -255,6 +316,9 @@ void main() {
     for (final lay in <CelsLaid Function(BrushFrameStore)>[
       (store) => store.rekeyFrames([(to, to)]),
       (store) => store.copyCel(to, to),
+      (store) => store.celsHandedOn({
+        to: [to],
+      }),
       (store) => store.rekeyFrames([(from, to), (from, to)]),
     ]) {
       final store = BrushFrameStore()

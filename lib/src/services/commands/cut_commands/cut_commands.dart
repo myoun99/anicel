@@ -497,7 +497,6 @@ class _CutCommands {
         editingSession: _coordinator.editingSession,
         cutId: cutId,
         brushFrameStore: _coordinator.brushFrameStore,
-        sheetInkStores: _coordinator.sheetInkStores,
       ),
     ?_partingLinksOf(cutIds.toSet()),
   ];

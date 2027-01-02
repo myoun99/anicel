@@ -18,6 +18,7 @@ import 'offscreen_raster.dart';
 class ExportEnvelopeTask {
   const ExportEnvelopeTask({
     required this.owner,
+    required this.inkOwner,
     required this.layout,
     required this.source,
   });
@@ -25,6 +26,9 @@ class ExportEnvelopeTask {
   /// The cut that OWNS the sheet — the representative sibling. Its canvas
   /// sizes the cut-fitted paper and its name the file.
   final Cut owner;
+
+  /// The cut the sheet's handwriting is kept under (`cutEnvelopeInkOwner`).
+  final CutId inkOwner;
 
   final CutEnvelopeLayout layout;
   final CutEnvelopeSource source;

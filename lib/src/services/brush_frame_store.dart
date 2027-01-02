@@ -4975,6 +4975,26 @@ class BrushFrameStore {
   CanvasSize? _laidAt(BrushFrameKey key) =>
       _bakedSurfaces[key]?.canvasSize ?? _kept(key)?.ref.canvasSize;
 
+  /// Each cel of [shown] made to show what the first of its list that shows
+  /// anything does — nothing where none of them does —, all of them at once:
+  /// every one is read as it stood before. Keys AS KEPT, as
+  /// [celKeysOfCut] says them: the sheets' handwriting going on to the
+  /// papers its cuts read now (`sheetsHandedOn`).
+  CelsLaid celsHandedOn(Map<BrushFrameKey, List<BrushFrameKey>> shown) {
+    final laid = CelsLaid._(this);
+    final from = {
+      for (final MapEntry(key: cel, value: of) in shown.entries)
+        cel: of.where(_showsSomething).firstOrNull,
+    }..removeWhere((cel, source) => cel == source);
+    final stepped = {for (final cel in from.keys) cel: _layOn(cel, laid)};
+    for (final MapEntry(key: cel, value: source) in from.entries) {
+      if (source != null) {
+        _copy(stepped[source] ?? source, cel, canvasSize: null);
+      }
+    }
+    return laid;
+  }
+
   /// Readies [cels] for a picture each, laid by a door that is not this
   /// store's own (`MoveCelPicturesCommand`): what each held steps aside.
   CelsLaid setAside(Iterable<BrushFrameKey> cels) {
@@ -4986,20 +5006,23 @@ class BrushFrameStore {
   }
 
   /// [key] holding nothing, ready for what [laid] lays on it: the picture it
-  /// held under a key of its own that no row names.
+  /// held under a key of its own that no row names, which it answers — null
+  /// where it held none.
   ///
   /// ↩️Where it held none, the preview of that — an empty cel gets one by
   /// being looked at — was left there, and a cel moved in that had none yet
   /// was drawn from it: empty (상담 2026-12-31).
-  void _layOn(BrushFrameKey key, CelsLaid laid) {
+  BrushFrameKey? _layOn(BrushFrameKey key, CelsLaid laid) {
+    BrushFrameKey? aside;
     if (_bakedSurfaces.containsKey(key) || _kept(key) != null) {
-      final aside = CelsLaid._asideOf(key);
+      aside = CelsLaid._asideOf(key);
       _move(key, aside);
       laid._steps.add((from: key, to: aside));
     } else {
       _displayCaches.remove(key);
     }
     laid._steps.add((from: null, to: key));
+    return aside;
   }
 
   /// [key] holding nothing, what was laid on it let go of — at a revision
@@ -5429,6 +5452,10 @@ class BrushFrameStore {
     }
     return named;
   }
+
+  /// Whether no cel is kept here, in any tier.
+  bool get keepsNone =>
+      _bakedSurfaces.isEmpty && _coldCels.isEmpty && _fileCels.isEmpty;
 
   /// The keys the cels of [cutId] are kept under, AS KEPT: none resolved
   /// through the link table ([setLinkResolver]), none materialized. What a

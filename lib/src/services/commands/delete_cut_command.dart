@@ -19,7 +19,6 @@ class DeleteCutCommand implements Command {
     required this.editingSession,
     required this.cutId,
     this.brushFrameStore,
-    this.sheetInkStores = const [],
   });
 
   final ProjectRepository repository;
@@ -29,11 +28,6 @@ class DeleteCutCommand implements Command {
   /// Needed when the deleted cut holds a CANONICAL link member: the
   /// surviving member promotes and the cels re-key onto it.
   final BrushFrameStore? brushFrameStore;
-
-  /// Needed when the deleted cut is a 동기컷's canonical: its sheets'
-  /// handwriting moves to the cut that takes the sync over
-  /// ([moveSheetInk]).
-  final List<BrushFrameStore> sheetInkStores;
 
   // R28 #14: the replacement-cut inputs are gone. Deleting the only cut
   // empties the track instead of conjuring a stand-in.
@@ -45,9 +39,9 @@ class DeleteCutCommand implements Command {
   LayerLinkRegistry? _registryBefore;
   late LinksLeft _swept;
 
-  /// What the cut's pictures and its sheets' handwriting, handed on, were
-  /// laid as — for the undo to take back.
-  List<CelsLaid> _laid = const [];
+  /// What the cut's pictures, handed on, were laid as — for the undo to
+  /// take back.
+  CelsLaid? _laid;
   bool _hasExecuted = false;
 
   /// ⑱'s two undo anchors: the neighbour whose leading gap grew, and the
@@ -96,10 +90,7 @@ class DeleteCutCommand implements Command {
       _swept = linksWithoutCuts(project, {cutId});
     }
     final swept = _swept;
-    _laid = [
-      ?brushFrameStore?.rekeyFrames(swept.rekeys),
-      ...moveSheetInk(sheetInkStores, swept.inkMoves),
-    ];
+    _laid = brushFrameStore?.rekeyFrames(swept.rekeys);
     _deletedCut = location.cut;
     // ONE write, as a cut goes in ([CutInsertion]). ↩️It was four, and
     // every write settles the whole project — between the removal and the
@@ -153,9 +144,7 @@ class DeleteCutCommand implements Command {
       throw StateError('Command has not been executed.');
     }
 
-    for (final laid in _laid) {
-      laid.takeBack();
-    }
+    _laid?.takeBack();
     // ⑱ backwards, in one write as it went: the cut back where it stood,
     // the neighbour giving the hole back, the movie's tail and the link
     // table as they were.

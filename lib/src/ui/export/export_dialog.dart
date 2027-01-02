@@ -1505,6 +1505,7 @@ class ExportDialogState extends State<ExportDialog> {
     );
     return ExportEnvelopeTask(
       owner: sheet.of,
+      inkOwner: cutEnvelopeInkOwner(project, sheet.of.id),
       layout: CutEnvelopeLayout.fit(
         // The work's form, the one the panel shows (유저 답
         // envelope-form-in-export: the export follows it).
@@ -1613,7 +1614,7 @@ class ExportDialogState extends State<ExportDialog> {
     Set<SheetPaintLayer>? layers,
   }) async {
     final ink = await _renderSheetInk([
-      for (final window in envelopeInkWindows(task.layout, task.owner.id))
+      for (final window in envelopeInkWindows(task.layout, task.inkOwner))
         window.key,
     ], layers: layers);
     final images = _sheetImageRun();
@@ -1623,7 +1624,7 @@ class ExportDialogState extends State<ExportDialog> {
         source: task.source,
         face: face,
         images: images,
-        inkOwner: task.owner.id,
+        inkOwner: task.inkOwner,
         inkImageFor: (key) => ink.rasters[key],
         inkPhotosFor: (key) => ink.photos[key] ?? const [],
         outputSize: outputSize,
@@ -5191,6 +5192,7 @@ class ExportDialogState extends State<ExportDialog> {
         final task = _envelopeTask(sheet);
         return ExportEnvelopePage(
           owner: task.owner.id,
+          inkOwner: task.inkOwner,
           layout: task.layout,
           source: task.source,
         );

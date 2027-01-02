@@ -29,6 +29,7 @@ import '../../services/brush_frame_store.dart';
 import '../../services/diagnostics/memory_black_box.dart';
 import '../../services/dialogue_reader.dart';
 import '../../services/editing/rows_emptied_by_a_delete.dart';
+import '../../services/editing/sheet_papers.dart' show envelopesPutOnTheirPapers;
 import '../../services/media/media_byte_source.dart';
 import '../../services/media/media_moves.dart';
 import '../../services/media/sheet_photo_edits.dart';
@@ -1394,7 +1395,8 @@ class ProjectFileDoor {
   /// Every cel [read] holds, into the store that owns it — and whether any
   /// had to be HEALED to its cut's size on the way (R7q2), moved to the bank
   /// its row was linked into as the file opened
-  /// ([AnicelOpenResult.celsMoved]), or had its photos follow a file the open
+  /// ([AnicelOpenResult.celsMoved]), put on its envelope's paper
+  /// ([envelopesPutOnTheirPapers]), or had its photos follow a file the open
   /// found moved (I-97).
   ///
   /// R22-C: opens land every cel FILE-BACKED — pixels stay in the .anicel
@@ -1422,13 +1424,17 @@ class ProjectFileDoor {
     for (final store in _renderCaches.sheetInkStores) {
       store.restoreFromFile(cels.ink[store] ?? const {});
     }
+    final found = envelopesPutOnTheirPapers(
+      _renderCaches.envelopeInkStore,
+      read.project,
+    );
     // The sheets' photos follow the files the open found moved, as the
     // project's references just did — the relative-path remap first, then
     // the bookmarks' — in the order [readProjectFile] applied them.
     final photos = SheetPhotoEdits(() => _renderCaches.sheetInkStores);
     final remapped = photos.followOpened(read._result.mediaMoved);
     final rebound = photos.followOpened(read._grants.moved);
-    return healed || moved.isNotEmpty || remapped || rebound;
+    return healed || moved.isNotEmpty || found || remapped || rebound;
   }
 
   /// Where the work stood when it was saved (F-123) — each part only if

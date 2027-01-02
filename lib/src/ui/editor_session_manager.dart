@@ -308,6 +308,7 @@ class EditorSessionManager extends ChangeNotifier
       ..scope = RepositoryStepScope(
         repository,
         cels: renderCaches.brushFrameStore,
+        sheets: renderCaches.sheetInkStores,
       )
       ..onBeforeAnEdit = landTheStrokeInFlight
       ..places.placeNow = () => standingPlace;
@@ -326,7 +327,6 @@ class EditorSessionManager extends ChangeNotifier
       historyManager: historyManager,
       brushFrameStore: renderCaches.brushFrameStore,
       cacheInvalidationSink: renderCaches.cacheInvalidationHub,
-      sheetInkStores: renderCaches.sheetInkStores,
       setCelText: setCelTextPlate,
     );
     activeCutControllers.rebuild();

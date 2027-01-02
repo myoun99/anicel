@@ -1,29 +1,18 @@
 import '../../models/brush_frame_key.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_sync.dart';
-import '../../models/cut_sync_alignment.dart' show sheetInkKeyOfCut;
 import '../../models/frame_id.dart';
 import '../../models/layer_link_registry.dart';
 import '../../models/project.dart';
-import '../brush_frame_store.dart';
 import '../project_lookup.dart' show picturesOfLinkedRows;
 
 /// A stored cel moved: from the address it was kept at, to the one taking
 /// it over.
 typedef CelRekey = (BrushFrameKey from, BrushFrameKey to);
 
-/// A 동기컷's sheets moved: the handwriting kept under [from] — its sync's
-/// canonical cut, gone — kept under [to], the cut that takes it over
-/// ([CutSync.canonical]).
-typedef SheetInkMove = (CutId from, CutId to);
-
 /// What the link table keeps once cuts leave ([linksWithoutCuts]), and what
-/// moves so the pictures and the sheets keep routing.
-typedef LinksLeft = ({
-  LayerLinkRegistry registry,
-  List<CelRekey> rekeys,
-  List<SheetInkMove> inkMoves,
-});
+/// moves so the pictures keep routing.
+typedef LinksLeft = ({LayerLinkRegistry registry, List<CelRekey> rekeys});
 
 /// 링크 정리 — WHAT THE LINK GROUPS KEEP ONCE THE ROWS [gone] SAYS LEAVE:
 /// each of them removed, a group left with one dissolved. A group whose
@@ -75,10 +64,9 @@ typedef LinksLeft = ({
 /// WHAT THE LINK TABLE KEEPS ONCE [gone] CUTS LEAVE: the groups without
 /// their rows ([linkGroupsWithout]).
 ///
-/// The SYNCS ([CutSync]) the same way: the cuts gone leave theirs, a sync
-/// left with one is a cut of its own again, and a sync whose CANONICAL
-/// leaves gives its sheets' handwriting to its first survivor
-/// ([inkMoves]) — the paper the others were writing on.
+/// The SYNCS ([CutSync]) the same way: the cuts gone leave theirs, and a
+/// sync left with one is a cut of its own again. (Its sheets' handwriting
+/// goes on with the step: `sheetsHandedOn`.)
 ///
 /// ⛔Dead members must never linger in the table: mirror fan-outs would hit
 /// missing layers. A cut deleted (`DeleteCutCommand`) and a timeline deleted
@@ -91,7 +79,6 @@ LinksLeft linksWithoutCuts(Project project, Set<CutId> gone) {
     (row) => gone.contains(row.cutId),
   );
   final syncs = <CutSync>[];
-  final inkMoves = <SheetInkMove>[];
   for (final sync in project.linkRegistry.syncs) {
     final left = [
       for (final cut in sync.cuts)
@@ -100,31 +87,9 @@ LinksLeft linksWithoutCuts(Project project, Set<CutId> gone) {
     if (left.length >= 2) {
       syncs.add(sync.copyWith(cuts: left));
     }
-    if (left.isNotEmpty && gone.contains(sync.canonical)) {
-      inkMoves.add((sync.canonical, left.first));
-    }
   }
   return (
     registry: project.linkRegistry.copyWith(groups: groups, syncs: syncs),
     rekeys: rekeys,
-    inkMoves: inkMoves,
   );
 }
-
-/// [moves] made in each of [stores]: every sheet ink a gone canonical kept —
-/// a conte block's, a timesheet page's — kept under the cut taking it over,
-/// the same block, the same page ([sheetInkKeyOfCut]). A store holding no
-/// such ink is left as it was. Answers what each store laid, for the undo to
-/// take back.
-List<CelsLaid> moveSheetInk(
-  Iterable<BrushFrameStore> stores,
-  List<SheetInkMove> moves,
-) => [
-  if (moves.isNotEmpty)
-    for (final store in stores)
-      store.rekeyFrames([
-        for (final (from, to) in moves)
-          for (final key in store.celKeysOfCut(from))
-            if (sheetInkKeyOfCut(key, to) case final moved?) (key, moved),
-      ]),
-];

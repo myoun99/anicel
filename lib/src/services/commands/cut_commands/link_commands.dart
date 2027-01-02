@@ -233,7 +233,6 @@ class _LinkCommands {
       _coordinator.historyManager.execute(
         LeaveSyncCommand(
           repository: _coordinator.repository,
-          sheetInkStores: _coordinator.sheetInkStores,
           cutId: cutId,
         ),
       );

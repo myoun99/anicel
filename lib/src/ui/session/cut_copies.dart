@@ -128,7 +128,7 @@ class CutCopies {
       );
     }
     final project = _project.repository.requireProject();
-    for (final sheet in _Sheet.values) {
+    for (final sheet in _sheetsOf(copy)) {
       final store = sheet.storeIn(_renderCaches);
       for (final key in store.celKeysOfCut(sheet.paperOf(project, source.id))) {
         if (sheet.onCopy(key, copy) case final onCopy?) {
@@ -155,7 +155,7 @@ class CutCopies {
         pictureOf: (picture) => pictures[picture],
       );
     }
-    for (final sheet in _Sheet.values) {
+    for (final sheet in _sheetsOf(copy)) {
       carryPictures(
         store: sheet.storeIn(_renderCaches),
         sources: shown._writtenOn(sheet).entries,
@@ -163,6 +163,15 @@ class CutCopies {
         keyOfCopy: (written) => sheet.onCopy(written.key, copy),
       );
     }
+  }
+
+  /// The sheets whose writing is kept under [copy] itself: one that reads
+  /// another's envelope is given none of its own to keep unread.
+  Iterable<_Sheet> _sheetsOf(CutId copy) {
+    final project = _project.repository.requireProject();
+    return _Sheet.values.where(
+      (sheet) => sheet.paperOf(project, copy) == copy,
+    );
   }
 }
 
@@ -178,18 +187,11 @@ enum _Sheet {
     timesheet => caches.timesheetInkStore,
   };
 
-  /// The cut [source]'s writing on this sheet is kept under — owned the way
-  /// the load prunes it (`CelOwners`): a conte cell by its block, the
-  /// others by their cut — the envelope's by the cut that OWNS the
-  /// envelope, the representative when [source] shares one
-  /// ([cutEnvelopeInkOwner]) — and a 동기컷's sheets, that owner's envelope
-  /// among them, by its sync's canonical, the paper its cuts all write on
-  /// (`syncedSheetInkKey`).
-  CutId paperOf(Project project, CutId source) =>
-      project.linkRegistry.syncCanonicalOf(switch (this) {
-        envelope => cutEnvelopeInkOwner(project, source),
-        conte || timesheet => source,
-      });
+  /// The cut [source]'s writing on this sheet is kept under.
+  CutId paperOf(Project project, CutId source) => switch (this) {
+    envelope => cutEnvelopeInkOwner(project, source),
+    conte || timesheet => project.linkRegistry.syncCanonicalOf(source),
+  };
 
   /// Where [key] of this sheet goes on the copy [to]: a conte cell under
   /// its block's handwriting id, a box and a band as they are.

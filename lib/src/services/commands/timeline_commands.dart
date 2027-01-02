@@ -22,7 +22,6 @@ class TimelineCommands {
     required this.editingSession,
     required this.historyManager,
     this.brushFrameStore,
-    this.sheetInkStores = const [],
   });
 
   final ProjectRepository repository;
@@ -31,9 +30,6 @@ class TimelineCommands {
 
   /// Where a deleted timeline's canonical cels re-key.
   final BrushFrameStore? brushFrameStore;
-
-  /// Where a deleted timeline's 동기컷 canonicals hand their sheets over.
-  final List<BrushFrameStore> sheetInkStores;
 
   List<ProjectTimeline> get _timelines => repository.requireProject().timelines;
 
@@ -73,7 +69,6 @@ class TimelineCommands {
           groups: [...registry.groups, ...linkGroupsOfACopy(registry, ids)],
         ),
         rekeys: const [],
-        inkMoves: const [],
       ),
     );
     return ids;
@@ -146,8 +141,6 @@ class TimelineCommands {
       links: links?.registry,
       rekeys: links?.rekeys ?? const [],
       brushFrameStore: brushFrameStore,
-      inkMoves: links?.inkMoves ?? const [],
-      sheetInkStores: sheetInkStores,
     ),
   );
 }
