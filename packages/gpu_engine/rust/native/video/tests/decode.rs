@@ -171,11 +171,13 @@ fn laid_movie() -> Option<(TempFile, &'static [u8])> {
 
 /// How a frame is handed to the export: as the NV12 an H.26x writer takes
 /// — the GPU engine's of an export's frames, a decoder's of a piece's — or
-/// as the RGBA ProRes takes, its OS converting it. ↩️H.26x took RGBA too,
-/// made NV12 in the app's law on the CPU, till 2026-11-15.
+/// as the RGBA ProRes takes, its OS converting it: what the law's reader
+/// makes of the NV12 painted, or the very RGBA a test painted. ↩️H.26x took
+/// RGBA too, made NV12 in the app's law on the CPU, till 2026-11-15.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Feed {
     Rgba,
+    RgbaPainted,
     Nv12,
 }
 
@@ -190,6 +192,11 @@ fn feed_of(codec: i32) -> Feed {
 /// readback rows are — or as the RGBA the law's own reader makes of it
 /// ([`colour::rgba_of`], BT.601's). What the export answers.
 fn hand(feed: Feed, paint: &impl Fn(usize, usize, usize, usize) -> Vec<u8>, width: usize, height: usize, k: usize) -> i32 {
+    if feed == Feed::RgbaPainted {
+        let rgba = paint(width, height, width * 4, k);
+        // SAFETY: a whole frame of the size opened.
+        return unsafe { qa_video_export_write_frame(rgba.as_ptr()) };
+    }
     if feed == Feed::Rgba {
         let (even_width, even_height) = (width + (width & 1), height + (height & 1));
         let nv12 = paint(even_width, even_height, even_width, k);
@@ -422,6 +429,39 @@ fn what_the_export_writes_reads_back_as_it_was_asked() {
             assert_eq!(shown, (index, true, true), "{name}: frame {index} — its picture, the right way up, opaque");
         }
     }
+}
+
+// A ProRes 4444 that keeps its picture's alpha is read with it: what was
+// clear is clear, and what was half clear is half, in the colour it was
+// painted — not one the alpha is multiplied into. ⚠️Run where the OS writes
+// one, which is Apple's alone (card
+// a-clear-prores-4444-is-read-black-on-apple).
+#[test]
+fn a_movie_with_alpha_is_read_as_clear_as_it_was_written() {
+    let _turn = one_at_a_time();
+    let asked = Asked { container: 1, codec: 6, alpha: 1, ..SILENT };
+    if qa_video_export_probe(asked.container, asked.codec) == 0 {
+        return;
+    }
+    const ALPHAS: [u8; 3] = [0, 128, 255];
+    let thirds = |width: usize, height: usize, stride: usize, _| {
+        let mut rgba = vec![0u8; stride * height];
+        for row in rgba.chunks_exact_mut(stride) {
+            for (x, pixel) in row.chunks_exact_mut(4).enumerate() {
+                pixel.copy_from_slice(&[255, 128, 0, ALPHAS[x * 3 / width]]);
+            }
+        }
+        rgba
+    };
+    let (path, _) = write_movie("clear", asked, 3, 0, Feed::RgbaPainted, thirds)
+        .unwrap_or_else(|| panic!("what the export says it writes opens: {}", export_error()));
+    let (_, read) = read_all(|| open(path.path().to_str().expect("UTF-8")));
+    let frame = read[1].as_ref().expect("the second frame");
+    let [clear, half, opaque] =
+        [1, 3, 5].map(|sixth| &frame[(HEIGHT / 2 * WIDTH + WIDTH * sixth / 6) * 4..][..4]);
+    assert_eq!([clear[3], half[3], opaque[3]], ALPHAS, "how clear each third was painted");
+    let off = half[..3].iter().zip(&opaque[..3]).map(|(a, b)| a.abs_diff(*b)).max();
+    assert!(off <= Some(4), "one colour, half clear {half:?} and opaque {opaque:?}");
 }
 
 // A movie this build writes at 24, 30 and 60 over 1.001 — two pictures of

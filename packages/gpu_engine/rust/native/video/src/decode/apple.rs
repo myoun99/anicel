@@ -305,7 +305,11 @@ fn micros(time: CMTime) -> Option<i64> {
     numeric.then(|| (unsafe { time.seconds() } * 1_000_000.0 + 0.5) as i64)
 }
 
-/// One BGRA pixel buffer out as straight RGBA at the stored size.
+/// One BGRA pixel buffer out as straight RGBA at the stored size, its alpha
+/// with it: 32BGRA is asked for a movie that has one alone ([`Reader::open`]),
+/// and AVFoundation hands its colours unmultiplied. ↩️Every pixel was written
+/// opaque till 2027-01-03, and a clear movie lay black over the cut (🔬검증/맥,
+/// card a-clear-prores-4444-is-read-black-on-apple).
 ///
 /// ⚠️`bytesPerRow` is NOT width × 4: a hardware decoder pads its rows.
 ///
@@ -337,7 +341,7 @@ fn copy_bgra(pixels: &CVPixelBuffer, (width, height): (usize, usize), rgba: &mut
         let source = unsafe { std::slice::from_raw_parts(base, pitch * height) };
         for (out, row) in rgba.chunks_exact_mut(width * 4).zip(source.chunks(pitch)) {
             for (to, bgra) in out.chunks_exact_mut(4).zip(row.chunks_exact(4)) {
-                to.copy_from_slice(&[bgra[2], bgra[1], bgra[0], 255]);
+                to.copy_from_slice(&[bgra[2], bgra[1], bgra[0], bgra[3]]);
             }
         }
         Ok(())
