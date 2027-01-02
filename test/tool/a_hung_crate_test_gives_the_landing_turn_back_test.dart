@@ -74,8 +74,14 @@ void main() {
           '      exit "\$stopped"\n'
           '    fi\n'),
     );
-    expect(turn, contains(r'grep -lx "$pid" /proc/[0-9]*/ppid'));
-    expect(turn, contains(r'taskkill //F //T //PID "$win"'));
+    // One `end_tree` for this script and the landing's.
+    for (final path in ['tool/cargo_turn.sh', 'tool/lane.sh']) {
+      expect(read(path), contains('/end_tree.sh"\n'), reason: path);
+      expect(read(path), isNot(contains('end_tree() {')), reason: path);
+    }
+    final ends = read('tool/end_tree.sh');
+    expect(ends, contains(r'grep -lx "$pid" /proc/[0-9]*/ppid'));
+    expect(ends, contains(r'taskkill //F //T //PID "$win"'));
     expect(
       turn,
       contains(r'''trap "floor_shared_target; rm -rf '$TURN'" EXIT'''),
