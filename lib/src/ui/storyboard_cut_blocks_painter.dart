@@ -590,17 +590,43 @@ class StoryboardCutBlocksPainter extends CustomPainter
     // and a 640px picture, and read neither the screen's density nor the
     // camera's shape.
     final shownHeight = strip.height * devicePixelRatio;
+    return [
+      for (final frame in _pictureFramesOf(entry, cells))
+        thumbnails.resolve(entry.cut, frame, shownHeight: shownHeight),
+    ];
+  }
+
+  /// The frame of [entry]'s cut each of [cells] is about, whose picture it
+  /// shows.
+  Iterable<int> _pictureFramesOf(
+    StoryboardTimelineLayoutEntry entry,
+    List<StoryboardCoverageCell> cells,
+  ) {
     final conteStart = storyboardConteStart(
       storyboardLayerForCut(entry.cut)?.timeline,
     );
-    return [
-      for (final cell in cells)
-        thumbnails.resolve(
-          entry.cut,
-          storyboardCellPictureFrame(cell, conteStart: conteStart),
-          shownHeight: shownHeight,
-        ),
-    ];
+    return cells.map(
+      (cell) => storyboardCellPictureFrame(cell, conteStart: conteStart),
+    );
+  }
+
+  /// What the pictures [entry]'s block asks for are made of
+  /// ([StoryboardThumbnails.madeOf]), in [_thumbnailsFor]'s order — none in
+  /// a [strip] that asks for none.
+  List<Object> _picturesMadeOf(
+    StoryboardTimelineLayoutEntry entry, {
+    required Rect strip,
+  }) {
+    final thumbnails = this.thumbnails;
+    return thumbnails == null || !storyboardStripShowsPictures(strip)
+        ? const []
+        : [
+            for (final frame in _pictureFramesOf(
+              entry,
+              storyboardCellsOf(entry),
+            ))
+              thumbnails.madeOf(entry.cut, frame),
+          ];
   }
 
   /// Every block this row would draw, in track order — THE probe surface.
@@ -1090,8 +1116,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
   );
 
   /// What a pass draws: each block the window keeps ([_drawnOf]), with what
-  /// the pictures it asks for are made of ([StoryboardThumbnails.madeOf],
-  /// the ones [_thumbnailsFor] is asked for). Two painters of one row read
+  /// the pictures it asks for are made of ([_picturesMadeOf], the ones
+  /// [_thumbnailsFor] is asked for). Two painters of one row read
   /// the same live window, so it compares what the two would draw NOW — and
   /// a window that moves repaints the row whatever this said.
   ///
@@ -1101,8 +1127,16 @@ class StoryboardCutBlocksPainter extends CustomPainter
     final window = visibleFrameWindow();
     return [
       for (final at in _cutsBy(window))
-        if (_placedFor(at, window: window) != null)
-          (_drawnOf(entries[at]), thumbnails?.madeOf(entries[at].cut)),
+        if (_placedFor(at, window: window)?.rect case final rect?)
+          (
+            _drawnOf(entries[at]),
+            ByList(
+              _picturesMadeOf(
+                entries[at],
+                strip: storyboardCutBandsOf(rect, grid: _grid).strip,
+              ),
+            ),
+          ),
     ];
   }
 

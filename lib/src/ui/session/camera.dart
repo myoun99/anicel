@@ -5,12 +5,10 @@ import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/app_camera_look_settings.dart';
 import '../../models/camera_instruction.dart';
 import '../../models/camera_pose.dart';
-import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/cut_camera.dart';
 import '../../models/transform_track.dart';
-import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../services/camera_frame_corners.dart' show CameraView, pictureView;
@@ -89,25 +87,10 @@ class Camera {
     frameIndex: frameIndex,
   );
 
-  /// Resolved camera pose for any cut (play-all renders other cuts too).
-  /// The camera ROW's fx switch bypasses the camera work on this render
-  /// route (playback, export, storyboard thumbnails all resolve through
-  /// here) — the authoring overlays keep reading the real pose.
-  CameraPose cameraPoseForCut(Cut cut, int frameIndex) {
-    if (cut.layers.cameraWorkBypassed) {
-      return CameraPose(
-        center: CanvasPoint(
-          x: cut.canvasSize.width / 2,
-          y: cut.canvasSize.height / 2,
-        ),
-      );
-    }
-    return resolveCameraPoseAt(
-      camera: cut.camera,
-      canvasSize: cut.canvasSize,
-      frameIndex: frameIndex,
-    );
-  }
+  /// Resolved camera pose for any cut (play-all renders other cuts too), as
+  /// every render route sees it ([cameraPoseSeenThrough]).
+  CameraPose cameraPoseForCut(Cut cut, int frameIndex) =>
+      cameraPoseSeenThrough(cut, frameIndex);
 
   /// How a run seen through the camera view lands on the screen
   /// (`CameraShotAt.landing`) — as this machine's preference says

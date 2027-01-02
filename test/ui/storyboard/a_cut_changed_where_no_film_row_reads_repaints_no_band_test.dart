@@ -67,21 +67,30 @@ Cut _withLayer(Cut cut, LayerId id, Layer Function(Layer layer) change) =>
 /// app's says they are made of what a render reads, and of no lane's
 /// twirl.
 ///
-/// [asked] is told each cut the store is asked about.
+/// [asked] is told each picture the store is asked about, and [shown] each
+/// one it is asked for.
 Future<ValueNotifier<Project>> _film(
   WidgetTester tester, {
   Project? project,
-  void Function(CutId cut)? asked,
+  void Function((CutId, int) picture)? asked,
+  void Function((CutId, int) picture)? shown,
+  double laneHeight = StoryboardPanel.defaultTrackLaneHeight,
 }) async {
   final film = ValueNotifier(project ?? conteTrackProject());
   addTearDown(film.dispose);
-  final fixed = fixedThumbnails(
-    (cut, frame, {required shownHeight, region}) => null,
-  );
+  final fixed = fixedThumbnails((
+    cut,
+    frame, {
+    required shownHeight,
+    region,
+  }) {
+    shown?.call((cut.id, frame));
+    return null;
+  });
   final pictures = (
     resolve: fixed.resolve,
-    madeOf: (Cut cut) {
-      asked?.call(cut.id);
+    madeOf: (Cut cut, int frame) {
+      asked?.call((cut.id, frame));
       return [for (final layer in cut.layers) layer.isVisible].join();
     },
     noticesFor: fixed.noticesFor,
@@ -96,6 +105,7 @@ Future<ValueNotifier<Project>> _film(
           builder: (_, project, _) => StoryboardPanel(
             project: project,
             stoodCut: ValueNotifier<CutId?>(_cut1),
+            trackLaneHeight: laneHeight,
             thumbnails: pictures,
           ),
         ),
@@ -251,7 +261,7 @@ void main() {
           ),
         ],
       ),
-      asked: asked.add,
+      asked: (picture) => asked.add(picture.$1),
     );
     expect(
       _blocks(tester).blockForCut(const CutId('far-59')),
@@ -272,6 +282,45 @@ void main() {
 
     expect(asked, contains(_cut1), reason: '⛔premise: the row was asked');
     expect(asked, isNot(contains(const CutId('far-59'))));
+  });
+
+  testWidgets('each picture is told by what is drawn at its own frame: the '
+      'ones asked about are the ones asked for', (tester) async {
+    final asked = <(CutId, int)>{};
+    final shown = <(CutId, int)>{};
+    final film = await _film(tester, asked: asked.add, shown: shown.add);
+    expect(
+      shown,
+      containsAll([for (final at in [0, 4, 8]) (_cut1, at)]),
+      reason: '⛔premise: three panels of one cut',
+    );
+
+    film.value = _withCut1(film.value, (cut) => cut.copyWith(name: '1A'));
+    await tester.pump();
+
+    expect(asked, shown);
+  });
+
+  testWidgets('a row too low to show a picture is not painted again for '
+      'one', (tester) async {
+    final film = await _film(
+      tester,
+      laneHeight: StoryboardPanel.minTrackLaneHeight,
+    );
+    final blocksBefore = _blocks(tester);
+
+    film.value = _withCut1(
+      film.value,
+      (cut) => _withLayer(
+        cut,
+        conteCelId,
+        (layer) => layer.copyWith(isVisible: false),
+      ),
+    );
+    await tester.pump();
+
+    expect(_blocks(tester), isNot(same(blocksBefore)), reason: '⛔premise');
+    expect(_blocks(tester).shouldRepaint(blocksBefore), isFalse);
   });
 
   testWidgets('a cut given a colour label repaints the V row, which wears '

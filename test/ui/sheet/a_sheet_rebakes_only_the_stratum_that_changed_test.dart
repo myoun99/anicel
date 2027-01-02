@@ -131,7 +131,7 @@ void main() {
                           null,
                   // A cut's name is nothing its pictures are made of, as
                   // the store answers.
-                  madeOf: (cut) => cut.copyWith(name: ''),
+                  madeOf: (cut, _) => cut.copyWith(name: ''),
                   noticesFor: (_) => thumbnails,
                   landed: thumbnails,
                   pending: () => false,

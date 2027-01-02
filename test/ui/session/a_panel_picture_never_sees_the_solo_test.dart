@@ -186,11 +186,11 @@ void main() {
     );
     await shownUntilIdle(tester, store, paint);
     expect(handed, hasLength(1), reason: 'engaging the solo draws none');
-    final spelled = store.debugSignaturesSpelled;
+    final spelled = store.debugSignaturesRead;
     paint();
     paint();
     expect(
-      store.debugSignaturesSpelled,
+      store.debugSignaturesRead,
       spelled,
       reason: 'asked again with the solo up, the cut is spelled once (I-22)',
     );
@@ -272,7 +272,7 @@ void main() {
     addTearDown(store.dispose);
     Map<CutId, Object> made() => {
       for (final cut in s.repository.requireProject().tracks.single.cuts)
-        cut.id: store.thumbnails.madeOf(cut),
+        cut.id: store.thumbnails.madeOf(cut, 0),
     };
     List<Map<LayerId, bool>> fileEyes(Project project) => [
       for (final cut in project.tracks.single.cuts) eyesOf(cut),
@@ -436,7 +436,7 @@ void main() {
     void count() => landed += 1;
     thumbnails.landed.addListener(count);
     addTearDown(() => thumbnails.landed.removeListener(count));
-    final made = thumbnails.madeOf(s.requireActiveCut);
+    final made = thumbnails.madeOf(s.requireActiveCut, 0);
     final eyes = eyesOf(s.requireActiveCut);
 
     /// The solo engaged or left, and what the surfaces ask of the store as
@@ -445,7 +445,7 @@ void main() {
       soloOf(s).toggleLayerVisibilitySolo();
       await tester.pump();
       expect(thumbnails.pending(), isFalse, reason: '$where: none asked');
-      expect(thumbnails.madeOf(s.requireActiveCut), made, reason: where);
+      expect(thumbnails.madeOf(s.requireActiveCut, 0), made, reason: where);
       await untilThePanelPicturesLand(tester, thumbnails);
     }
 

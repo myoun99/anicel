@@ -1792,8 +1792,13 @@ final _bodies = cloneBodies('lib');
 /// --top 400` on the whole line over its base (`f0e900b3b5`): one gone, none
 /// added — `_takeOffTheCel` of the canvas and of the pixel verbs: a cel is
 /// taken off for a copy in one place.
+///
+/// 163 → 162 (2027-01-02, small-pictures-by-composite). 🔬`near_clones.dart
+/// --top 400` on the lane over its base (`4718b207ea`): one gone, none added
+/// — `_timelineDigest` of a cut's small pictures, which an import's warning
+/// read like: what a picture shows is told by its composite.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 163;
+  const ceiling = 162;
 
   test(
     'near-miss copies across bodies do not grow past their count',

@@ -4,20 +4,17 @@ import 'package:flutter/foundation.dart';
 
 import '../core/keyed_notices.dart';
 import '../core/once_a_microtask.dart';
-import '../core/signed_memo.dart';
 import '../models/app_camera_look_settings.dart';
 import '../models/brush_frame_cache_invalidation.dart';
 import '../models/brush_frame_key.dart';
 import '../models/cel_layers.dart';
-import '../models/cel_number_letters.dart' show celNumberReadsNow;
 import '../models/cel_pictures.dart' show celLayersOf, cutWithLayersHung;
 import '../models/conte_group.dart' show contePanelsOf, storyboardLayerForCut;
 import '../models/cut.dart';
 import '../models/cut_id.dart';
 import '../models/frame_id.dart';
-import '../models/layer.dart';
-import '../models/layer_effect.dart' show EffectKind;
 import '../models/layer_id.dart';
+import '../models/layer_link_registry.dart';
 import '../models/project_background.dart';
 import '../models/storyboard_coverage.dart';
 import '../native/qa_memory.dart';
@@ -27,6 +24,7 @@ import 'debug/row_picture_steps.dart';
 import 'media/shown_rasters.dart';
 import 'media/viewer_raster_budget.dart';
 import 'media/viewer_render_tier.dart';
+import 'panel_signatures.dart';
 import 'playback/picture_failure_report.dart';
 
 /// One picture the storyboard shows: a cut, composited at one of its
@@ -132,10 +130,12 @@ typedef StoryboardThumbnailResolver =
 /// heard [landed]: one conte row's eye re-rendered its track's pictures,
 /// and each landing repainted every track's V row — a capture of each.
 ///
-/// [madeOf] says what every picture of a cut is made of, as one value: a
-/// surface built again with a cut edited where no picture reads it — a new
-/// cut that answers as the old one did — has no picture to ask again
-/// (card a-twirl-repaints-the-film-views-cut-band, 11-22).
+/// [madeOf] says what a cut's picture at a frame is made of, as one value: a
+/// surface built again with a cut edited where no picture it shows reads it
+/// — a new cut that answers as the old one did at each of their frames — has
+/// no picture to ask again (card a-twirl-repaints-the-film-views-cut-band,
+/// 11-22). ↩️It answered for a whole cut at once, till a picture was told by
+/// what is drawn at its own frame (2027-01-02).
 ///
 /// [landed] is told of every landing — for what waits on the whole store,
 /// never for a painter. [pending] says whether a picture a surface asked
@@ -145,7 +145,7 @@ typedef StoryboardThumbnailResolver =
 /// for that one.
 typedef StoryboardThumbnails = ({
   StoryboardThumbnailResolver resolve,
-  Object Function(Cut cut) madeOf,
+  Object Function(Cut cut, int frameIndex) madeOf,
   Listenable Function(Iterable<CutId> cuts) noticesFor,
   Listenable landed,
   bool Function() pending,
@@ -178,13 +178,10 @@ typedef StoryboardThumbnails = ({
 /// ([ShownRasters.want] — the law of every picture drawn as large as it is
 /// shown, since 10-30).
 ///
-/// Invalidation: a structural signature (canvas size, duration, per-layer
-/// home/visibility/opacity/frames/EXPOSURES, camera track, layer transforms and
-/// the cut fade — everything the camera-view render consumes) plus a
-/// per-cut edit generation bumped by the hub's brush-frame events (stroke
-/// commit / undo / redo). Camera work, transform-lane edits and exposure
-/// moves used to be signature-blind (R4-⑩): a cut whose thumbnail first
-/// rendered empty stayed a white block forever unless a stroke landed.
+/// Invalidation: what the picture is drawn from, signed
+/// ([PanelSignatures] — the cut's composite at the panel's frame and the pose
+/// its camera is seen through), plus a per-cut edit generation bumped by the
+/// hub's brush-frame events (stroke commit / undo / redo).
 ///
 /// 🚨THE CUT IS ASKED AS ITS PICTURES SHOW IT ([asPictured]) before either
 /// is read — the signature and the render alike — and a picture shows each
@@ -227,7 +224,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     )?
     renderCel,
     Cut Function(Cut cut)? asPictured,
-    Object Function(Cut cut, LayerId row)? bankOf,
+    LayerLinkRegistry Function()? links,
     ProjectBackground Function()? paper,
     ValueListenable<AppCameraLookSettings>? look,
     EditorCacheInvalidationHub? invalidationHub,
@@ -236,7 +233,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
        _renderCel = renderCel ?? _noCelRender,
        _originalSize = originalSize,
        _asPictured = asPictured ?? _asItIs,
-       _bankOf = bankOf ?? _itsOwn,
+       _signatures = PanelSignatures(links: links ?? _unlinked),
        _paper = paper ?? _defaultPaper,
        _look = look,
        _hub = invalidationHub {
@@ -271,18 +268,18 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
 
   static Cut _asItIs(Cut cut) => cut;
 
-  /// Whose pictures a row's cels show — the session's: its link group's, or
-  /// its own (`RenderCaches.pictureBankOf`). Every picture here is made
-  /// of it ([_signatureFor], [_celPicture]): two rows that part keep the ids
-  /// of their cels, so one linked again, or parted again by an undo, shows
-  /// other pictures under the ids it had — with no stroke drawn for a count
-  /// of edits to move. ↩️A cut linked again kept the small picture it had,
-  /// on the strip, on the paper and in a big row, till something was drawn
-  /// in it (검증/메인PC 2027-01-01). Its own for a store no links stand
-  /// behind: a test's.
-  final Object Function(Cut cut, LayerId row) _bankOf;
+  /// What a panel's picture is drawn from, by the session's link table
+  /// (`RenderCaches.links`). Every picture here is made of where its rows'
+  /// are kept, a cel's too ([PanelSignatures.homeOf], [_celPicture]): two rows
+  /// that part keep the ids of their cels, so one linked again, or parted
+  /// again by an undo, shows other pictures under the ids it had — with no
+  /// stroke drawn for a count of edits to move. ↩️A cut linked again kept the
+  /// small picture it had, on the strip, on the paper and in a big row, till
+  /// something was drawn in it (검증/메인PC 2027-01-01). Each row's its own for
+  /// a store no links stand behind: a test's.
+  final PanelSignatures _signatures;
 
-  static Object _itsOwn(Cut cut, LayerId row) => row;
+  static LayerLinkRegistry _unlinked() => LayerLinkRegistry.empty;
 
   /// The paper every picture here is drawn on, as the canvas shows it —
   /// the session's: the one a frame's page is laid with
@@ -403,7 +400,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// did, and whether one is still to come.
   late final StoryboardThumbnails thumbnails = (
     resolve: thumbnailFor,
-    madeOf: (cut) => _madeOf(_asPictured(cut)),
+    madeOf: (cut, frameIndex) => _madeOf(_asPictured(cut), frameIndex),
     noticesFor: noticesFor,
     landed: this,
     pending: () => pending,
@@ -447,7 +444,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     );
     // Asked for: to the young end of the eviction order.
     _pictures.use(key);
-    final of = _madeOf(pictured);
+    final of = _madeOf(pictured, frameIndex);
     final image = _pictures.imageOf(key);
     final held = _pictures.heldAt(key) as _PanelMade?;
     // ⚡Which panel it is is asked only of a picture to be made again: with a
@@ -558,7 +555,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
         ? CelLayers(nodes: [CelLayer(number: cel.pictureId.number)])
         : celLayersOf(cut, cel.layerId, held);
     final madeOf = (
-      _bankOf(cut, cel.layerId),
+      _signatures.homeOf(cut, cel.layerId),
       _laidDigest(layers),
       [
         for (final layer in layers.layers)
@@ -617,7 +614,12 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// surfaced.
   Future<ui.Image> _rendered(Cut cut, StoryboardThumbnailKey key) =>
       Future.sync(
-        () => _render(cut, key.frameIndex, key.width, key.region),
+        () => _render(
+          cut,
+          PanelSignatures.frameShown(cut, key.frameIndex),
+          key.width,
+          key.region,
+        ),
       ).onError<Object>((error, stack) {
         reportPictureFailure(
           (error, stack),
@@ -674,43 +676,24 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     }
   });
 
-  /// [_signatureFor]'s answer per cut INSTANCE, with the edit generation it
-  /// was spelled at. A cut is immutable — an edit is a new instance — so an
-  /// instance's signature moves only with the generation, which carries the
-  /// pixel edits no model does: a stroke leaves the cut as it was. ⚡I-22:
-  /// at the ten-minute floor every panel of the film is asked for on every
-  /// paint, and each ask spelled the cut's whole layer stack again and
-  /// folded every timeline.
-  final SignedMemo<int, String> _signatures = SignedMemo('cut signatures');
-
-  /// How many signatures were spelled — the cost [_signatures] keeps off
-  /// every paint.
+  /// How many signatures were read off a composite ([PanelSignatures]).
   @visibleForTesting
-  int get debugSignaturesSpelled => _spelled;
-  int _spelled = 0;
+  int get debugSignaturesRead => _signatures.readings;
 
-  /// What every panel's picture of [pictured] is made of: the cut
-  /// ([_signatureFor]) on the paper it is drawn on ([_paper]), landing as
-  /// the screen's look says ([_look]), its numbers in the notation picked
-  /// now.
-  Object _madeOf(Cut pictured) => (
-    _signatureFor(pictured),
+  /// What the picture of [pictured] at [frameIndex] is made of: what it is
+  /// drawn from there ([PanelSignatures.of]), on the paper it is drawn on
+  /// ([_paper]), landing as the screen's look says ([_look]) in the camera
+  /// frame of the project ([_originalSize]).
+  Object _madeOf(Cut pictured, int frameIndex) => (
+    _signatures.of(
+      pictured,
+      frameIndex,
+      generation: _editGenerations[pictured.id] ?? 0,
+    ),
     _paper(),
     _look?.value.landing,
-    celNumberReadsNow(),
+    _originalSize(),
   );
-
-  String _signatureFor(Cut cut) {
-    final generation = _editGenerations[cut.id] ?? 0;
-    return _signatures.resolve(
-      cut,
-      generation,
-      () {
-        _spelled += 1;
-        return _spelledSignature(cut, generation, _bankOf);
-      },
-    );
-  }
 
   @override
   void dispose() {
@@ -722,123 +705,6 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     _shown.clear();
     super.dispose();
   }
-}
-
-/// What every panel's picture of [cut] is made of — alike for all of
-/// them: a panel's frame is its KEY. ↩️The frame was spelled in here too
-/// (since the key took it, 3e46410fa), which made the same cut a string
-/// per panel.
-String _spelledSignature(
-  Cut cut,
-  int generation,
-  Object Function(Cut cut, LayerId row) bankOf,
-) {
-  final buffer = StringBuffer()
-    ..write(cut.canvasSize.width)
-    ..write('x')
-    ..write(cut.canvasSize.height)
-    ..write('#')
-    ..write(generation)
-    ..write('#')
-    ..write(cut.duration)
-    // The thumbnail renders THROUGH the camera: camera work must
-    // re-render it (was signature-blind — R4-⑩). The fade component is
-    // gone with the cut transform (R4): the effects are TRACK data and
-    // never bake into the thumbnail's composite.
-    ..write('#cam')
-    ..write(cut.camera.track.hashCode);
-  final numbered = cut.layers.any(
-    (row) => row.effects.any((fx) => fx.kind == EffectKind.celNumber),
-  );
-  for (final layer in cut.layers) {
-    _spellRow(
-      buffer,
-      layer,
-      bank: bankOf(cut, layer.id),
-      numbered: numbered,
-    );
-  }
-  return buffer.toString();
-}
-
-/// What [layer] is of its cut's picture ([_spelledSignature]), written on
-/// [into] — whose its pictures are ([bank]), and what its numbers say too,
-/// where the cut writes any ([numbered]).
-void _spellRow(
-  StringBuffer into,
-  Layer layer, {
-  required Object bank,
-  required bool numbered,
-}) {
-  into
-    ..write('|')
-    ..write(layer.id.value)
-    ..write(':')
-    ..write(bank)
-    ..write(':')
-    ..write(layer.isVisible)
-    ..write(':')
-    ..write(layer.opacity)
-    ..write(':')
-    ..write(layer.frames.length)
-    ..write(':')
-    ..write(layer.frames.isEmpty ? '' : layer.frames.first.id.value)
-    // Layer transforms apply at composite time — lane edits must
-    // re-render (was signature-blind — R4-⑩).
-    ..write(':')
-    ..write(layer.transformTrack.hashCode)
-    // Same rule for the blend, the R6 effect chain, the colour a row
-    // shows in, its clip and the folder it stands in: each changes the
-    // composited pixels and nothing else in this signature would move.
-    // ↩️The clip and the folder were not told: a row clipped, or put in
-    // a hidden folder, left its cut's panels as they stood.
-    ..write(':')
-    ..write(layer.blendMode.name)
-    ..write(':')
-    ..write(Object.hashAll(layer.effects))
-    ..write(':')
-    ..write(layer.layerColor.hashCode)
-    ..write(':')
-    ..write(layer.clipsToBelow)
-    ..write(':')
-    ..write(layer.folderId?.value ?? '')
-    // Which frame is EXPOSED at the thumbnail index is timeline data;
-    // exposure-only edits used to leave a stale thumb (documented gap,
-    // now closed). Deterministic fold over the entries — Map itself
-    // hashes by identity.
-    ..write(':')
-    ..write(_timelineDigest(layer))
-    // And what stands inside its cels, by the law of a cel's own picture
-    // ([_laidDigest]).
-    ..write(':')
-    ..write(_celsDigest(layer))
-    ..write(':')
-    ..write(numbered ? _numbersDigest(layer) : 0);
-}
-
-/// What a cel number writes over [layer]'s cels (`celNumberWriting`): the
-/// row's name, each cel's and the mark round it, and which of its bank the
-/// rows linked with it show — asked only in a cut where one is written.
-/// ↩️None was told: a cel given another name left its cut's panels wearing
-/// the one it had (F-781).
-int _numbersDigest(Layer layer) => Object.hash(
-  layer.name,
-  Object.hashAll([
-    for (final cel in layer.frames) (cel.celNumber, cel.headMark),
-  ]),
-  Object.hashAllUnordered(layer.celsShownBeside),
-);
-
-/// What the cels of [layer] show of the layers inside them — 0 where each
-/// holds the one it was born with.
-int _celsDigest(Layer layer) {
-  var digest = 0;
-  for (final cel in layer.frames) {
-    if (!cel.layers.isPlain) {
-      digest = Object.hash(digest, cel.id, _laidDigest(cel.layers));
-    }
-  }
-  return digest;
 }
 
 /// What a picture of a cel of [layers] is made of besides their own: which
@@ -855,12 +721,4 @@ int _laidDigest(CelLayers layers) {
     ),
   };
   return Object.hash(Object.hashAll(layers.nodes.map(of)), layers.laying);
-}
-
-int _timelineDigest(Layer layer) {
-  var digest = 0;
-  for (final entry in layer.timeline.entries) {
-    digest = Object.hash(digest, entry.key, entry.value);
-  }
-  return digest;
 }

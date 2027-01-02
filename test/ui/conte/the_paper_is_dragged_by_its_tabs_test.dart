@@ -118,7 +118,9 @@ void main() {
     final painted = <String?>[];
     setUp(painted.clear);
 
-    StoryboardThumbnails pictures({Object Function(Cut cut)? madeOf}) {
+    StoryboardThumbnails pictures({
+      Object Function(Cut cut, int frameIndex)? madeOf,
+    }) {
       final fixed = fixedThumbnails((
         cut,
         frame, {
@@ -169,7 +171,7 @@ void main() {
     ) async {
       final (s, _) = await pumpContePaper(
         tester,
-        thumbnails: pictures(madeOf: (cut) => cut.id),
+        thumbnails: pictures(madeOf: (cut, _) => cut.id),
       );
       painted.clear();
 
@@ -178,6 +180,22 @@ void main() {
 
       expect(cutsOf(s).first.name, '12B', reason: '⛔premise');
       expect(painted, isEmpty);
+    });
+
+    testWidgets('and each is told by what is drawn at its own frame', (
+      tester,
+    ) async {
+      final told = <(String, int)>{};
+      await pumpContePaper(
+        tester,
+        thumbnails: pictures(
+          madeOf: (cut, frame) {
+            told.add((cut.id.value, frame));
+            return cut;
+          },
+        ),
+      );
+      expect(told, containsAll([for (final (cut, at, _, _) in film) (cut, at)]));
     });
   });
 

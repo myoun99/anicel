@@ -46,7 +46,7 @@ void main() {
     final pictures = StoryboardCutThumbnailStore(
       render: (_, _, _, _) => throw UnimplementedError(),
       originalSize: () => const Size(16, 9),
-      bankOf: s.renderCaches.pictureBankOf,
+      links: () => s.renderCaches.links,
       invalidationHub: s.renderCaches.cacheInvalidationHub,
     );
     addTearDown(pictures.dispose);
@@ -60,13 +60,13 @@ void main() {
     ]) {
       final [before, beside] = [
         for (final Cut each in s.activeTrack.cuts)
-          pictures.thumbnails.madeOf(each),
+          pictures.thumbnails.madeOf(each, 0),
       ];
       press();
       expect(isCut(), cutThere, reason: '⛔전제: $how');
       final [now, besideNow] = [
         for (final Cut each in s.activeTrack.cuts)
-          pictures.thumbnails.madeOf(each),
+          pictures.thumbnails.madeOf(each, 0),
       ];
       expect(now, isNot(before), reason: how);
       expect(besideNow, beside, reason: how);

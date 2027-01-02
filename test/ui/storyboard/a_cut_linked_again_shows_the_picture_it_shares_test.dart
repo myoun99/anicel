@@ -47,7 +47,7 @@ void main() {
         cels.add(film.shown().$2);
         return tiny();
       },
-      bankOf: film.s.renderCaches.pictureBankOf,
+      links: () => film.s.renderCaches.links,
       invalidationHub: film.s.renderCaches.cacheInvalidationHub,
     );
     addTearDown(store.dispose);
@@ -110,13 +110,13 @@ void main() {
     final madeOf = pictures.madeOf;
     // The same cut, as another instance: an edit's.
     Cut second() => session.cutById(film.two)!.copyWith();
-    final linked = madeOf(second());
-    expect(madeOf(second()), linked, reason: '⛔premise: by what it holds');
+    final linked = madeOf(second(), 0);
+    expect(madeOf(second(), 0), linked, reason: '⛔premise: by what it holds');
 
     session.repository.updateProject(
       (project) => project.copyWith(linkRegistry: LayerLinkRegistry.empty),
     );
-    expect(madeOf(second()), isNot(linked));
+    expect(madeOf(second(), 0), isNot(linked));
     await untilThePanelPicturesLand(tester, pictures);
   });
 }

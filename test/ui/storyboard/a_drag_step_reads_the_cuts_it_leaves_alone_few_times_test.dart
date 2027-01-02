@@ -15,6 +15,8 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/panel_signatures.dart'
+    show debugCheckPanelSignatures;
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +43,11 @@ void main() {
   const readsACut = 4.5;
 
   Future<(EditorSessionManager, _Reads)> open(WidgetTester tester) async {
+    // The suite reads every small picture's signature anew to check it
+    // (flutter_test_config.dart), which would be counted here as read.
+    final checked = debugCheckPanelSignatures;
+    debugCheckPanelSignatures = false;
+    addTearDown(() => debugCheckPanelSignatures = checked);
     await tester.binding.setSurfaceSize(const Size(1920, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final reads = _Reads();

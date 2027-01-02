@@ -185,7 +185,7 @@ void main() {
     final pictures = StoryboardCutThumbnailStore(
       render: (_, _, _, _) => throw UnimplementedError(),
       originalSize: () => const Size(16, 9),
-      bankOf: s.renderCaches.pictureBankOf,
+      links: () => s.renderCaches.links,
       invalidationHub: s.renderCaches.cacheInvalidationHub,
     );
     addTearDown(pictures.dispose);
@@ -194,7 +194,7 @@ void main() {
       (told) => heard.add(told.frameKey.cutId),
     );
     List<Object> madeOf() => [
-      for (final cut in s.activeTrack.cuts) pictures.thumbnails.madeOf(cut),
+      for (final cut in s.activeTrack.cuts) pictures.thumbnails.madeOf(cut, 0),
     ];
 
     for (final (how, press) in [

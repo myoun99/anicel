@@ -730,7 +730,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
     ];
     return () => [
       for (final (:cut, :frame) in shown)
-        (cut?.id, frame, cut == null ? null : madeOf(cut)),
+        (cut?.id, frame, cut == null ? null : madeOf(cut, frame)),
     ];
   }
 

@@ -287,7 +287,7 @@ void main() {
       final store = storeOf(s);
       // What the picture is made of, the cut's model aside: the cel's
       // edits alone ([StoryboardCutThumbnailStore] keys them by cut).
-      Object madeOfSource() => store.thumbnails.madeOf(cutOf(s, source));
+      Object madeOfSource() => store.thumbnails.madeOf(cutOf(s, source), 0);
       final before = madeOfSource();
 
       await tester.runAsync(
@@ -341,11 +341,11 @@ void main() {
       );
 
       Future<void> heardIn(String what, void Function() edit) async {
-        final before = store.thumbnails.madeOf(cutOf(s, source));
+        final before = store.thumbnails.madeOf(cutOf(s, source), 0);
         edit();
         await tester.pump();
         expect(
-          store.thumbnails.madeOf(cutOf(s, source)),
+          store.thumbnails.madeOf(cutOf(s, source), 0),
           isNot(before),
           reason: '$what: the source cut — not the one it was made in — '
               'shows the same cel',

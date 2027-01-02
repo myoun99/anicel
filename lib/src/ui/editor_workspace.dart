@@ -1844,7 +1844,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     return StoryboardCutThumbnailStore(
       render: (cut, frameIndex, width, region) => pictures.render(
         cut,
-        frameIndex.clamp(0, math.max(0, cut.duration - 1)).toInt(),
+        frameIndex,
         width: width,
         region: region,
       ),
@@ -1858,7 +1858,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       // Each row's eye from before the solo (a-solo-redraws-the-conte-
       // panel-pictures-Q1).
       asPictured: session.visibilitySolo.cutAsWithoutSolo,
-      bankOf: session.renderCaches.pictureBankOf,
+      links: () => session.renderCaches.links,
       // The paper a frame's page is laid with (`PlaybackRig`), as the
       // canvas shows it (I-187-Q12).
       paper: () => session.projectSettings.shownPlanes.paper,

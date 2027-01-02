@@ -249,7 +249,7 @@ void main() {
     // the height the hand is at.
     var height = 60.0;
     void paint() {
-      for (final panel in [0, 8, 16, 24]) {
+      for (final panel in [0, 8, 16, 23]) {
         store.thumbnailFor(cut(), panel, shownHeight: height);
       }
     }
@@ -278,7 +278,7 @@ void main() {
       (0, 1920),
       (8, 1920),
       (16, 1920),
-      (24, 1920),
+      (23, 1920),
     ], reason: 'no panel at 120 or 960 past the first');
   });
 
@@ -585,8 +585,8 @@ void main() {
     );
     expect(twirled, isNot(same(before)), reason: '⛔premise: a new cut');
 
-    expect(madeOf(twirled), madeOf(before));
-    expect(madeOf(cut(layerVisible: false)), isNot(madeOf(before)));
+    expect(madeOf(twirled, 0), madeOf(before, 0));
+    expect(madeOf(cut(layerVisible: false), 0), isNot(madeOf(before, 0)));
   });
 
   testWidgets('hub brush-frame events invalidate the cut', (tester) async {
@@ -634,8 +634,8 @@ void main() {
 
   // I-22: at the ten-minute floor every panel of the film is asked for on
   // every paint.
-  testWidgets('a cut is spelled once per edit, however many panels and '
-      'paints ask', (tester) async {
+  testWidgets('a panel\'s picture is read off its composite once per edit, '
+      'however many paints ask', (tester) async {
     final hub = EditorCacheInvalidationHub();
     final store = StoryboardCutThumbnailStore(
       originalSize: _original,
@@ -653,7 +653,7 @@ void main() {
       }
       await Future<void>.delayed(const Duration(milliseconds: 20));
     });
-    expect(store.debugSignaturesSpelled, 1);
+    expect(store.debugSignaturesRead, 3, reason: 'one a panel');
 
     hub.invalidateBrushFrame(
       BrushFrameCacheInvalidation.wholeFrame(
@@ -668,9 +668,10 @@ void main() {
     );
     store.thumbnailFor(shown, 0, shownHeight: 72);
     expect(
-      store.debugSignaturesSpelled,
-      2,
-      reason: 'a stroke moves the edit generation, and nothing else',
+      store.debugSignaturesRead,
+      4,
+      reason: 'a stroke moves the edit generation, and nothing else: the '
+          'panel asked for is read anew',
     );
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
@@ -765,23 +766,6 @@ void main() {
       });
     }
 
-    testWidgets('another notation picked re-renders: the only number\'s word '
-        'is in it (F-781)', (tester) async {
-      addTearDown(
-        () => AppLanguageSettings.settings.value = const AppLanguageSettings(),
-      );
-      final base = cut();
-      expect(
-        await renderCountAfter(tester, () => base, () {
-          AppLanguageSettings.settings.value = const AppLanguageSettings(
-            notationLanguage: AppLanguage.ko,
-          );
-          return base;
-        }),
-        2,
-      );
-    });
-
     Layer named(Layer row, {String name = '1', InbetweenMark? mark}) =>
         row.copyWith(
           frames: [
@@ -789,13 +773,53 @@ void main() {
             ...row.frames.skip(1),
           ],
         );
+
+    /// [base] with its one row's numbers written on its picture, where
+    /// [numbered].
+    Cut writing(Cut base, {required bool numbered}) => base.copyWith(
+      layers: [
+        named(base.layers.single).copyWith(
+          effects: [
+            if (numbered)
+              LayerEffect(
+                id: const EffectId('n'),
+                kind: EffectKind.celNumber,
+              ),
+          ],
+        ),
+      ],
+    );
+
+    for (final numbered in [true, false]) {
+      testWidgets('another notation picked ${numbered ? 're-renders a cut that '
+                'writes its numbers: the only one\'s word is in it (F-781)' : 'is '
+                'no part of a picture that writes none'}', (tester) async {
+        addTearDown(
+          () =>
+              AppLanguageSettings.settings.value = const AppLanguageSettings(),
+        );
+        final base = writing(cut(), numbered: numbered);
+        expect(
+          await renderCountAfter(tester, () => base, () {
+            AppLanguageSettings.settings.value = const AppLanguageSettings(
+              notationLanguage: AppLanguage.ko,
+            );
+            return base;
+          }),
+          numbered ? 2 : 1,
+        );
+      });
+    }
+
     for (final (what, edited) in <(String, Layer Function(Layer))>[
       ('a cel\'s name', (row) => named(row, name: '2')),
       ('the mark round it', (row) => named(row, mark: InbetweenMark.one)),
       ('its row\'s name', (row) => row.copyWith(name: 'another')),
       (
         'what a row linked with it shows',
-        (row) => row.copyWith(celsShownBeside: {const FrameId('beside')}),
+        // Its other cel, which it shows nowhere itself: the one it shows is
+        // the last no longer, and writes no end.
+        (row) => row.copyWith(celsShownBeside: {const FrameId('f2')}),
       ),
     ]) {
       for (final numbered in [true, false]) {
@@ -803,17 +827,26 @@ void main() {
                   'numbers (F-781)' : 'is no part of a picture that writes '
                   'none'}', (tester) async {
           Cut of(Layer Function(Layer) as) {
-            final base = cut();
-            final row = named(base.layers.single).copyWith(
-              effects: [
-                if (numbered)
-                  LayerEffect(
-                    id: const EffectId('n'),
-                    kind: EffectKind.celNumber,
+            final base = writing(cut(), numbered: numbered);
+            final row = base.layers.single;
+            return base.copyWith(
+              layers: [
+                as(
+                  row.copyWith(
+                    frames: [
+                      row.frames.single,
+                      Frame(id: const FrameId('f2'), duration: 1, name: '9'),
+                    ],
+                    timeline: {
+                      0: const TimelineExposure.drawing(
+                        FrameId('f1'),
+                        length: 24,
+                      ),
+                    },
                   ),
+                ),
               ],
             );
-            return base.copyWith(layers: [as(row)]);
           }
 
           expect(
@@ -926,7 +959,8 @@ void main() {
       }
     });
 
-    testWidgets('exposure-only timeline edits re-render', (tester) async {
+    testWidgets('exposure-only timeline edits re-render where the frame '
+        'shown is exposed otherwise', (tester) async {
       expect(
         await renderCountAfter(tester, cut, () {
           final base = cut();
@@ -934,7 +968,7 @@ void main() {
             layers: [
               base.layers.single.copyWith(
                 timeline: {
-                  0: const TimelineExposure.drawing(FrameId('f1'), length: 4),
+                  4: const TimelineExposure.drawing(FrameId('f1'), length: 4),
                 },
               ),
             ],
@@ -990,15 +1024,15 @@ void main() {
     }
 
     await shownUntilIdle(tester, store, paint);
-    final onWhite = store.thumbnails.madeOf(cut());
+    final onWhite = store.thumbnails.madeOf(cut(), 0);
     await shownUntilIdle(tester, store, paint);
     expect(panels, [white], reason: 'the same paper');
     expect(cels, [white], reason: 'the same paper');
-    expect(store.thumbnails.madeOf(cut()), onWhite);
+    expect(store.thumbnails.madeOf(cut(), 0), onWhite);
 
     paper = green;
     expect(
-      store.thumbnails.madeOf(cut()),
+      store.thumbnails.madeOf(cut(), 0),
       isNot(onWhite),
       reason: 'what a surface compares to paint them again',
     );
@@ -1051,7 +1085,7 @@ void main() {
     }
 
     await shownUntilIdle(tester, store, paint);
-    final best = store.thumbnails.madeOf(cut());
+    final best = store.thumbnails.madeOf(cut(), 0);
     expect((panels, cels), (1, 1));
     var heard = 0;
     final painter = store.noticesFor([cut().id]);
@@ -1062,7 +1096,7 @@ void main() {
     look.value = const AppCameraLookSettings(landing: PictureLanding.fitted);
     expect(heard, 1, reason: 'the painter showing the cut paints again');
     expect(
-      store.thumbnails.madeOf(cut()),
+      store.thumbnails.madeOf(cut(), 0),
       isNot(best),
       reason: 'what a surface compares to paint them again',
     );

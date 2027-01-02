@@ -38,6 +38,8 @@ import 'package:anicel/src/ui/dialogs/folder_pick_flow.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart';
+import 'package:anicel/src/ui/panel_signatures.dart'
+    show debugCheckPanelSignatures;
 import 'package:anicel/src/ui/playback/frame_pictures.dart'
     show debugCheckFrameStanding;
 import 'package:anicel/src/ui/playback/frame_wait_mark.dart';
@@ -471,6 +473,9 @@ void startATestFile() {
   // anew as it is handed out here, and an input of a row the hand-on does
   // not name throws in whichever test moves it.
   debugCheckFilmRowsKept = true;
+  // 🚨SET: and a cut's small pictures are told by a signature kept per cut —
+  // read anew as each is handed out.
+  debugCheckPanelSignatures = true;
   // `flutter test` registers no texture a frame grid's screen could be
   // shown by ([ScreenTexture.debugOnSurface]): where a file opens the GPU
   // engine, each grid's screen opens on a surface of its own, freed as the

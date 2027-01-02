@@ -294,6 +294,15 @@ class LayerLinkRegistry {
         LayerLinkMember(trackId: trackId, cutId: cutId, layerId: layerId);
   }
 
+  /// Where the cels (cut, layer) shows are kept, by its cut and its layer:
+  /// [canonicalOf] of a reader with no track to name. A group another row
+  /// joins is another group, and its pictures are where they were.
+  (CutId, LayerId) homeOf({required CutId cutId, required LayerId layerId}) =>
+      switch (groupOf(cutId: cutId, layerId: layerId)?.canonical) {
+        final kept? => (kept.cutId, kept.layerId),
+        null => (cutId, layerId),
+      };
+
   /// What (cut, layer) has in common with every row that shows its cels and
   /// with no other: the group it is linked in, or itself.
   Object bankOf({required CutId cutId, required LayerId layerId}) =>

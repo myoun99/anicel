@@ -37,6 +37,7 @@ import '../../models/cel_pictures.dart' show celLayersOf;
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/layer_link_registry.dart';
 import '../../models/timesheet_ink_keys.dart';
 import '../../models/viewer_ink_keys.dart';
 import '../../services/bitmap_surface_geometry.dart'
@@ -86,22 +87,12 @@ class RenderCaches {
   /// The link resolver reads the CURRENT project's registry on every
   /// resolve (L1) — link edits need no event plumbing to reach the store.
   late final BrushFrameStore brushFrameStore = BrushFrameStore()
-    ..setLinkResolver(
-      (key) =>
-          _project.repository.currentProject?.linkRegistry.canonicalCelKey(
-            key,
-          ) ??
-          key,
-    );
+    ..setLinkResolver((key) => links.canonicalCelKey(key));
 
-  /// Whose cels' pictures [row] of [cut] shows, by the link table
-  /// [brushFrameStore] resolves its keys by.
-  Object pictureBankOf(Cut cut, LayerId row) =>
-      _project.repository.currentProject?.linkRegistry.bankOf(
-        cutId: cut.id,
-        layerId: row,
-      ) ??
-      row;
+  /// The link table [brushFrameStore] resolves its keys by, as it is now.
+  LayerLinkRegistry get links =>
+      _project.repository.currentProject?.linkRegistry ??
+      LayerLinkRegistry.empty;
 
   /// Sets the cel stores' hot budgets from [budgets]: the drawings' own,
   /// and the sheet-ink stores' ONE share, split evenly
