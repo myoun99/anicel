@@ -18,6 +18,7 @@ import 'package:anicel/src/ui/widgets/live_sheet.dart';
 import 'package:anicel/src/ui/widgets/raster_grid_fit.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
+import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
 import '../../helpers/raster_parity.dart';
 
@@ -79,9 +80,9 @@ const _red = Color(0xFFE53935);
 const _blue = Color(0xFF1E88E5);
 const _green = Color(0xFF43A047);
 
-/// An `outer` region holding an `inner` one, and a region `beside` them,
-/// all still at once — the outer one first in the order they paint, the
-/// inner one before the one beside, which holds [beside].
+/// An `outer` region holding an `inner` one on a ground of its own, and a
+/// region `beside` them, all still at once — the outer one first in the order
+/// they paint, the inner one before the one beside, which holds [beside].
 Future<void> _pumpInnerAndBeside(WidgetTester tester, {Widget? beside}) {
   return pumpSurface(
     tester,
@@ -92,7 +93,10 @@ Future<void> _pumpInnerAndBeside(WidgetTester tester, {Widget? beside}) {
         Expanded(
           child: StillRaster(
             debugLabel: 'outer',
-            child: StillRaster(debugLabel: 'inner', child: _box()),
+            child: ColoredBox(
+              color: _green,
+              child: StillRaster(debugLabel: 'inner', child: _box()),
+            ),
           ),
         ),
         Expanded(
@@ -636,6 +640,47 @@ void main() {
     );
   });
 
+  testWidgets('a region that paints nothing but what ticks in it takes no '
+      'image — a panel\'s row as a pointer comes onto one of its buttons — '
+      'and holds no region\'s turn back', (tester) async {
+    final color = ValueNotifier<Color>(_red);
+    addTearDown(color.dispose);
+    await pumpSurface(
+      tester,
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: StillRaster(
+              debugLabel: 'row',
+              child: TickLayer.heard(
+                child: CustomPaint(painter: _Fill(color), size: Size.infinite),
+              ),
+            ),
+          ),
+          Expanded(child: StillRaster(debugLabel: 'beside', child: _box())),
+        ],
+      ),
+      left: _left,
+      width: _width,
+      height: _height,
+    );
+    final regions = _regionsByLabel(tester);
+    final row = regions['row']!;
+    for (var i = 0; i < StillRaster.stillFrames + 6; i += 1) {
+      await _frame(tester);
+    }
+    expect(row.rasterBytes, isPositive, reason: '⛔premise: its tick in it');
+    final taken = StillRaster.censusCaptures;
+
+    color.value = _blue;
+    await _frame(tester);
+    expect(row.debugLiveTicks, hasLength(1), reason: '⛔premise: cut out');
+    expect(row.debugDrawnFromImage, isTrue, reason: 'all but its tick');
+    expect(row.rasterBytes, 0);
+    expect(StillRaster.censusCaptures, taken);
+  });
+
   group('a region beside holds no turn back', () {
     const gaveItsTurn =
         'the region inside the outer one\'s image gave its turn to one that '
@@ -787,6 +832,19 @@ void main() {
       expect(taken(), ['outer', 'inner', 'beside']);
     });
 
+    testWidgets('🎯a region with nothing of its own to hold uses up no step: '
+        'the one inside it is taken in the same', (tester) async {
+      await _pump(
+        tester,
+        StillRaster(debugLabel: 'inner', child: _box()),
+      );
+      await lastFrame(tester);
+      final taken = StillRaster.censusCaptures;
+      await tester.binding.delayed(step);
+      expect(StillRaster.censusCaptures, taken + 1);
+      expect(_regionsByLabel(tester)['inner']!.rasterBytes, isPositive);
+    });
+
     for (final first in [true, false]) {
       testWidgets('🎯regions that take none use up no step — a sheet\'s few '
           'looks, ${first ? 'before' : 'after'} the rest', (tester) async {
@@ -802,7 +860,10 @@ void main() {
               Expanded(
                 child: StillRaster(
                   debugLabel: 'outer',
-                  child: StillRaster(debugLabel: 'inner', child: _box()),
+                  child: ColoredBox(
+                    color: _green,
+                    child: StillRaster(debugLabel: 'inner', child: _box()),
+                  ),
                 ),
               ),
               if (!first) sheet,

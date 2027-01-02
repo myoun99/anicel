@@ -325,7 +325,9 @@ class RenderStillRaster extends RenderProxyBox
   StillStandDown get standDown => _standDown;
   StillStandDown _standDown = StillStandDown.renderer;
 
-  /// Images taken since this region attached.
+  /// How often the region was taken since it attached: cut into its strata,
+  /// and what they hold put in an image where they hold anything
+  /// ([_Strata.take]).
   @visibleForTesting
   int get debugCaptureCount => _captureCount;
   int _captureCount = 0;
@@ -998,24 +1000,19 @@ class _StillLayer extends TickSceneLayer {
   /// its stratum ([_stillShows]). Whether it took one.
   bool _takeInAGap() {
     final strata = _strata;
-    if (strata == null) {
-      if (!_owedAnImage || !_capture()) {
-        return false;
-      }
-      markNeedsAddToScene();
-      return true;
+    final isDue = strata == null
+        ? _owedAnImage
+        : attached &&
+              _owner._gate() == StillStandDown.none &&
+              !strata.live.every(_moving);
+    if (!isDue || !_capture()) {
+      return false;
     }
-    if (attached &&
-        _owner._gate() == StillStandDown.none &&
-        !strata.live.every(_moving) &&
-        _capture()) {
-      // The strata it replaces: thrown away for no change of the region's,
-      // so the wait learns nothing from them ([_drop]).
-      strata.dispose();
-      markNeedsAddToScene();
-      return true;
-    }
-    return false;
+    // The strata it replaces: thrown away for no change of the region's, so
+    // the wait learns nothing from them ([_drop]).
+    strata?.dispose();
+    markNeedsAddToScene();
+    return _strata?.image != null;
   }
 
   /// Takes the region's strata as the scene last had it — every stratum a
@@ -1050,8 +1047,7 @@ class _StillLayer extends TickSceneLayer {
         _owner._standDown = StillStandDown.unvouched;
         return false;
       }
-      StillRaster._lastCaptureFrame = _frame;
-      _strata = _Strata.take(
+      final strata = _strata = _Strata.take(
         layout,
         _owner.size,
         fit,
@@ -1066,16 +1062,8 @@ class _StillLayer extends TickSceneLayer {
       _imageSignature = signature;
       _capturedAt = _frame;
       _noteWhoWasTakenBack(layout.live);
-      final bytes = _strata?.bytes ?? 0;
-      StillRaster._capturesEver += 1;
-      StillRaster._bytesTakenEver += bytes;
-      StillRaster._tookBy(_owner.debugLabel, takes: 1, bytes: bytes);
-      // 🔬A region's image is a bake too, told by its cause as a surface's
-      // is (검증/서피스 12-11 13:2x, card F-656): on Impeller it is the only
-      // kind there is, and the debug window's bakes said `none` in all 562
-      // records kept — none of them counted.
-      if (RepaintCause.collecting) {
-        RepaintCause.tally(RepaintCause.attribute());
+      if (strata.image != null) {
+        _noteTheImage(strata.bytes);
       }
       _FrameGap.leave(this);
     } on Object catch (error, stack) {
@@ -1083,6 +1071,22 @@ class _StillLayer extends TickSceneLayer {
       return false;
     }
     return true;
+  }
+
+  /// An image of [bytes] was taken in this frame: the frame's one
+  /// ([StillRaster._lastCaptureFrame]), and counted.
+  void _noteTheImage(int bytes) {
+    StillRaster._lastCaptureFrame = _frame;
+    StillRaster._capturesEver += 1;
+    StillRaster._bytesTakenEver += bytes;
+    StillRaster._tookBy(_owner.debugLabel, takes: 1, bytes: bytes);
+    // 🔬A region's image is a bake too, told by its cause as a surface's
+    // is (검증/서피스 12-11 13:2x, card F-656): on Impeller it is the only
+    // kind there is, and the debug window's bakes said `none` in all 562
+    // records kept — none of them counted.
+    if (RepaintCause.collecting) {
+      RepaintCause.tally(RepaintCause.attribute());
+    }
   }
 
   /// Painting is always available and always correct, so a refused capture
@@ -1341,12 +1345,66 @@ abstract final class _FrameGap {
   }
 }
 
-/// A region's STRATA as taken — what it paints between one live tick and
-/// the next, each a part of ONE image — and the ticks drawn live between
-/// them: how they are taken and handed to the scene. [_StillLayer] says
-/// when.
 /// How a still region's strata are laid in its one image ([_Strata.take]).
 abstract final class _StrataPacking {
+  /// The device pixels each stratum's pictures reach in a region of [size],
+  /// or wherever they stand where that is null — its parts of the image,
+  /// none for one that reaches none: one box of them all, but where a box of
+  /// two would hold [_spared] pixels that neither reaches. No two of a
+  /// stratum's share a pixel, so none is put back twice.
+  ///
+  /// ↩️Each stratum's was one box of all its pictures (till 2027-01-02): a
+  /// scrollbar at a page's side, the band under it and the pill at its head,
+  /// three small pictures over a live layer, were a page more in the image.
+  /// 🔬The timesheet's dock at 3 device pixels: 8.0 MB, now 5.3.
+  static List<List<Rect>> partsOf(
+    List<List<_Leaf>> strata,
+    Size? size,
+    RasterGridFit fit,
+  ) {
+    final whole = size == null
+        ? Rect.largest
+        : fit.devicePixelsOf(Offset.zero & size);
+    return [
+      for (final leaves in strata)
+        _apart([
+          for (final leaf in leaves)
+            if (!leaf.reach.isEmpty)
+              if (fit.devicePixelsOf(leaf.reach).intersect(whole)
+                  case final device when !device.isEmpty)
+                device,
+        ]),
+    ];
+  }
+
+  /// [reached] in as few boxes as hold it with fewer than [_spared] pixels
+  /// to a box that it does not reach, none sharing a pixel with another.
+  static List<Rect> _apart(List<Rect> reached) {
+    final apart = <Rect>[];
+    for (var box in reached) {
+      for (var i = 0; i < apart.length;) {
+        final both = box.expandToInclude(apart[i]);
+        final more = _area(both) - _area(box) - _area(apart[i]);
+        if (more < _spared || box.overlaps(apart[i])) {
+          apart.removeAt(i);
+          box = both;
+          i = 0;
+        } else {
+          i += 1;
+        }
+      }
+      apart.add(box);
+    }
+    return apart;
+  }
+
+  static double _area(Rect box) => box.width * box.height;
+
+  /// How many pixels a part of its own has to spare the image: what is drawn
+  /// once more for every part, in each frame, is worth a quarter of a
+  /// megabyte.
+  static const double _spared = 65536;
+
   /// Where each of [parts] goes in the one image, and the image's size: the
   /// parts tallest first, each where its top ends lowest along the skyline
   /// the ones before it left ([_skyline]), at whichever of a few widths
@@ -1612,6 +1670,10 @@ debugStrataPacking(List<List<Rect>> parts) {
   return (pieces: pieces, size: size, stepsRead: _StrataPacking._stepsRead);
 }
 
+/// A region's STRATA as taken — what it paints between one live tick and
+/// the next, each a part of ONE image — and the ticks drawn live between
+/// them: how they are taken and handed to the scene. [_StillLayer] says
+/// when.
 class _Strata {
   _Strata._({
     required this.image,
@@ -1621,8 +1683,9 @@ class _Strata {
     required this.fit,
   }) : _pictures = pictures;
 
-  /// The one image every stratum is a part of.
-  final ui.Image image;
+  /// The one image every stratum is a part of — none where no stratum
+  /// paints anything ([take]).
+  final ui.Image? image;
 
   /// A picture per stratum that puts its part of [image] back, null where
   /// the stratum paints nothing — one more than [ticks]. Where each is one
@@ -1639,7 +1702,10 @@ class _Strata {
   final RasterGridFit fit;
 
   /// What [image] holds, in bytes.
-  int get bytes => image.width * image.height * 4;
+  int get bytes => switch (image) {
+    final image? => image.width * image.height * 4,
+    null => 0,
+  };
 
   /// The pictures [region] paints in the order it paints them, cut into
   /// strata at every tick [live] says is drawn live, each picture in the
@@ -1935,17 +2001,29 @@ class _Strata {
   /// painted instead, in no image, it costs the raster twice what the part of
   /// the image saves: 🔬a stroke on S5_BA's cut 352 (main PC, profile), p50
   /// 1.7–2.2 → 3.5–3.7 ms quiet, 4.0–4.7 → 8.4–11.1 under 18 test processes.
+  ///
+  /// 🚨NO IMAGE OF NOTHING: a region whose live ticks are all it paints has
+  /// none. A row of a panel is one tick, and a pointer coming onto any of
+  /// its buttons cuts it out. ↩️An image of one pixel was taken of what was
+  /// left, at the price a snapshot has whatever its size, for every row a
+  /// pointer came onto (till 2027-01-02).
   static _Strata take(
     _Layout layout,
     Size size,
     RasterGridFit fit, {
     Color? tint,
   }) {
-    final parts = _partsOf(layout.strata, layout.apart ? null : size, fit);
+    final parts = _StrataPacking.partsOf(
+      layout.strata,
+      layout.apart ? null : size,
+      fit,
+    );
     final packing = _StrataPacking.packed(parts);
-    final image = _imageOf(layout.strata, packing, fit);
+    final image = packing.size.isEmpty
+        ? null
+        : _imageOf(layout.strata, packing, fit);
     ui.Picture? putBack(Iterable<_Piece> pieces, Iterable<Rect> reached) {
-      if (reached.isEmpty) {
+      if (image == null || reached.isEmpty) {
         return null;
       }
       final recorder = ui.PictureRecorder();
@@ -1985,64 +2063,6 @@ class _Strata {
       fit: fit,
     );
   }
-
-  /// The device pixels each stratum's pictures reach in a region of [size],
-  /// or wherever they stand where that is null — its parts of the image,
-  /// none for one that reaches none: one box of them all, but where a box of
-  /// two would hold [_spared] pixels that neither reaches. No two of a
-  /// stratum's share a pixel, so none is put back twice.
-  ///
-  /// ↩️Each stratum's was one box of all its pictures (till 2027-01-02): a
-  /// scrollbar at a page's side, the band under it and the pill at its head,
-  /// three small pictures over a live layer, were a page more in the image.
-  /// 🔬The timesheet's dock at 3 device pixels: 8.0 MB, now 5.3.
-  static List<List<Rect>> _partsOf(
-    List<List<_Leaf>> strata,
-    Size? size,
-    RasterGridFit fit,
-  ) {
-    final whole = size == null
-        ? Rect.largest
-        : fit.devicePixelsOf(Offset.zero & size);
-    return [
-      for (final leaves in strata)
-        _apart([
-          for (final leaf in leaves)
-            if (!leaf.reach.isEmpty)
-              if (fit.devicePixelsOf(leaf.reach).intersect(whole)
-                  case final device when !device.isEmpty)
-                device,
-        ]),
-    ];
-  }
-
-  /// [reached] in as few boxes as hold it with fewer than [_spared] pixels
-  /// to a box that it does not reach, none sharing a pixel with another.
-  static List<Rect> _apart(List<Rect> reached) {
-    final apart = <Rect>[];
-    for (var box in reached) {
-      for (var i = 0; i < apart.length;) {
-        final both = box.expandToInclude(apart[i]);
-        final more = _area(both) - _area(box) - _area(apart[i]);
-        if (more < _spared || box.overlaps(apart[i])) {
-          apart.removeAt(i);
-          box = both;
-          i = 0;
-        } else {
-          i += 1;
-        }
-      }
-      apart.add(box);
-    }
-    return apart;
-  }
-
-  static double _area(Rect box) => box.width * box.height;
-
-  /// How many pixels a part of its own has to spare the image: what is drawn
-  /// once more for every part, in each frame, is worth a quarter of a
-  /// megabyte.
-  static const double _spared = 65536;
 
   /// [strata] drawn in one image, each part of them where [packing] puts it.
   static ui.Image _imageOf(
@@ -2095,7 +2115,7 @@ class _Strata {
     for (final stratum in _pictures) {
       stratum?.dispose();
     }
-    image.dispose();
+    image?.dispose();
   }
 
   /// [leaves] added as the region had them — each under its layers, pushed
