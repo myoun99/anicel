@@ -15,7 +15,7 @@ BitmapSurface inkedSurface(
   int? width,
   int? height,
 }) {
-  const side = 256;
+  const side = defaultCelTileSize;
   final right = width ?? size.width;
   final bottom = height ?? size.height;
   BitmapTile tile(int left, int top) {

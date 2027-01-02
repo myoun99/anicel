@@ -91,12 +91,16 @@ final class SheetInkPaper {
     assert(window.placement.stretch == 1, 'no sheet stretches its ink');
     final box = _pixelsOf(window.placement);
     final shown = window.placement.surfaceRect;
-    // The whole pixels it shows: the one an edge falls in holds a part of
-    // the ink, and its neighbour stands for it where the box is one longer.
+    // The pixels it keeps, each whole: the ones whose middle lies in it
+    // (`CanvasSelectionRegion.maskFor`, which cuts a stroke at its edge).
+    // The last stands for one more where the box is one longer.
     final from = (shown.left.round(), shown.top.round());
     final (columns, rows) = (
-      shown.width.floor().clamp(1, box.rightExclusive - box.left),
-      shown.height.floor().clamp(1, box.bottomExclusive - box.top),
+      (shown.right.round() - from.$1).clamp(1, box.rightExclusive - box.left),
+      (shown.bottom.round() - from.$2).clamp(
+        1,
+        box.bottomExclusive - box.top,
+      ),
     );
     final ink = bitmapSurfaceRegionPixels(
       celSurfaceWithTextsLaid(surface),

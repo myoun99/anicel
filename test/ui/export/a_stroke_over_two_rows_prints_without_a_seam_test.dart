@@ -40,14 +40,15 @@ void main() {
     );
     final page = layoutConteSheet(source).first;
     final m = page.metrics;
-    // Black down what each row shows of its surface, and nothing under it.
+    // Black down the pixels of its surface the pen keeps for each row — the
+    // ones whose middle lies in it — and nothing under them.
     final written = inkedSurface(
       CanvasSize(
         width: (m.bodyWidth * m.paperScale).ceil(),
         height: (m.bodyHeight * m.paperScale).ceil(),
       ),
       const [0, 0, 0, 255],
-      height: (m.rowHeight * m.paperScale).floor(),
+      height: (m.rowHeight * m.paperScale).round(),
     );
     await tester.runAsync(() async {
       final ink = (await inkPaperOf(

@@ -85,11 +85,22 @@ void main() {
       [
         for (var y = 0; y < 5; y += 1) [1, y, 1, 255],
         for (var y = 0; y < 5; y += 1) [1, y, 2, 255],
-        // The box is one row longer than the whole pixels it shows: the
-        // last of them stands there, not the one its edge cuts.
+        // The box is one row longer than the pixels the window keeps — the
+        // ones whose middle lies in it: the last stands for it.
         [1, 4, 2, 255],
       ],
     );
+  });
+
+  test('a pixel whose middle lies in the window is the window\'s, and shown '
+      'as it is', () {
+    // 5.7 rows: the sixth row's middle is in.
+    final paper = inkPaperOf([
+      window('a', const Rect.fromLTWH(0, 0, 3.6, 5.7)),
+    ], (_) => told(1));
+
+    expect((paper.width, paper.height), (4, 6));
+    expect(at(paper, 3, 5), [3, 5, 1, 255]);
   });
 
   test('🎯the pixels are counted from the paper\'s own corner, wherever it '
