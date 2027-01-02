@@ -2753,8 +2753,12 @@ class FrameRangeMoveDrag {
     if (step == null) {
       return const [];
     }
+    final (:rows, :writing) = _blockMove.handwritingCarried(
+      step.rows,
+      step.crossings,
+    );
     return [
-      for (final row in step.rows)
+      for (final row in rows)
         UpdateLayerTimelineCommand(
           repository: _project.repository,
           before: row.before,
@@ -2774,10 +2778,9 @@ class FrameRangeMoveDrag {
               cutId: length.after,
           },
         ),
-      if (step.crossings.isNotEmpty) ...[
+      if (step.crossings.isNotEmpty)
         _blockMove.cutCrossingCommand(step.crossings),
-        ?_blockMove.handwritingCrossingCommand(step.rows),
-      ],
+      ?writing,
     ];
   }
 

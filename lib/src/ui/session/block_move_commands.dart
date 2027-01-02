@@ -4,18 +4,21 @@ import '../../models/cel_layers.dart' show CelLayers;
 import '../../models/cel_pictures.dart';
 import '../timeline/timeline_drag_preview.dart' show BlockMoveDragPreview;
 import '../../models/cel_rekey.dart';
-import '../../models/conte/conte_ink_keys.dart' show conteInkRowKey;
+import '../../models/conte/conte_ink_keys.dart'
+    show conteInkRowKey, writtenConteBlocks;
 import '../../models/cut.dart';
-import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/brush_frame_key.dart';
 import '../../models/drawing_block_move.dart';
+import '../../models/timeline_exposure.dart';
 import '../../services/command.dart';
 import '../../services/commands/move_cel_pictures_command.dart';
 import '../../services/commands/rekey_brush_frames_command.dart';
 import '../../services/commands/update_layer_timeline_command.dart';
 import '../../services/commands/link_mirror.dart' show linkMirrorTargets;
+import '../../services/editing/run_id_mint.dart' show mintConteInkId;
 import '../../services/project_lookup.dart'
     show cutHoldingTheWriteOf, requireCut;
 import 'session_roles.dart';
@@ -167,36 +170,69 @@ class BlockMoveCommands {
         ],
       );
 
-  /// What carries the handwriting of the conte blocks that [rows] leave in
-  /// another cut: kept under the cut and the block's own id
-  /// ([conteInkRowKey]), it goes to the cut its block went to. Null where no
-  /// block written on changes cuts.
+  /// The conte rows [rows] as a move that carries [crossings] into other
+  /// cuts writes them, and what carries the handwriting of the blocks that
+  /// cross: kept under the cut and the block's own id ([conteInkRowKey]), it
+  /// goes to the cut its block goes to. Null where none is written on.
+  ///
+  /// Where a block of that cut writes under the same id — a duplicated cut's
+  /// do, under those of the cut it was made of — the one that comes goes on
+  /// under one of its own. ↩️Two had one writing, and the other was gone
+  /// (2027-01-02).
   ///
   /// ↩️The block went with its id, and its writing stayed under the cut it
   /// had left: the conte showed it blank, and no block named it any more — a
   /// file opened again had let it go (2027-01-02, 1.0.1 too).
-  RekeyBrushFramesCommand? handwritingCrossingCommand(
+  ({List<({Layer before, Layer after})> rows, RekeyBrushFramesCommand? writing})
+  handwritingCarried(
     List<({Layer before, Layer after})> rows,
+    List<CelCutCrossing> crossings,
   ) {
-    Map<String, CutId> writtenOn(Iterable<Layer> rows) => {
-      for (final row in rows)
-        for (final block in row.timeline.values)
-          if (block.memo?.inkId case final ink? when ink.isNotEmpty)
-            ink: _cutOf(row.id).id,
+    final project = _project.repository.requireProject();
+    final taken = writtenConteBlocks(project);
+    final pairs = <(BrushFrameKey, BrushFrameKey)>[];
+    TimelineExposure arrived(TimelineExposure block, CelCutCrossing by) {
+      final memo = block.memo;
+      if (memo == null || memo.inkId.isEmpty) {
+        return block;
+      }
+      final paper = project.linkRegistry.syncCanonicalOf(by.to);
+      final ink = taken.add((paper, memo.inkId))
+          ? memo.inkId
+          : mintConteInkId();
+      pairs.add((conteInkRowKey(by.from, memo.inkId), conteInkRowKey(by.to, ink)));
+      return block.copyWith(memo: () => memo.copyWith(inkId: ink));
+    }
+
+    final arriving = {
+      for (final crossing in crossings)
+        (crossing.toRow, crossing.cel): crossing,
     };
-    final was = writtenOn(rows.map((row) => row.before));
-    final now = writtenOn(rows.map((row) => row.after));
-    final pairs = [
-      for (final MapEntry(key: ink, value: to) in now.entries)
-        if (was[ink] case final from? when from != to)
-          (conteInkRowKey(from, ink), conteInkRowKey(to, ink)),
+    final written = [
+      for (final (:before, :after) in rows)
+        (
+          before: before,
+          after: after.copyWith(
+            timeline: {
+              for (final MapEntry(key: at, value: block)
+                  in after.timeline.entries)
+                at: switch (arriving[(after.id, block.frameId)]) {
+                  final crossing? => arrived(block, crossing),
+                  null => block,
+                },
+            },
+          ),
+        ),
     ];
-    return pairs.isEmpty
-        ? null
-        : RekeyBrushFramesCommand(
-            store: _renderCaches.conteInkRowStore,
-            pairs: pairs,
-          );
+    return (
+      rows: written,
+      writing: pairs.isEmpty
+          ? null
+          : RekeyBrushFramesCommand(
+              store: _renderCaches.conteInkRowStore,
+              pairs: pairs,
+            ),
+    );
   }
 
   /// What hangs [moves]' pictures in the cels they go to, the cels staying

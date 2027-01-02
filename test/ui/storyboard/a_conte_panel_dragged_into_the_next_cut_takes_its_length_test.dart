@@ -118,25 +118,28 @@ void main() {
   }
 
   /// The first panel of cut 1 selected and carried [by] frames from inside
-  /// it, held there — cut 1's camera keyed on [oneKeys], the panel written on
-  /// under the id [written].
+  /// it, held there — cut 1's camera keyed on [oneKeys], the first panel of
+  /// each of [cuts] written on under the id [written].
   Future<(EditorSessionManager, TestGesture)> carryFirst(
     WidgetTester tester,
     int by, {
     List<int> oneKeys = const [],
     String written = '',
+    List<String> cuts = const ['one'],
   }) async {
     final session = await pumpStoryboardHost(
       tester,
       _project(oneKeys: oneKeys),
       surface: const Size(1900, 800),
     );
-    session.cutCommandCoordinator.updateExposureMemo(
-      cutId: const CutId('one'),
-      layerId: const LayerId('one-conte'),
-      blockStartIndex: 0,
-      memo: ExposureMemo(inkId: written),
-    );
+    for (final cut in cuts) {
+      session.cutCommandCoordinator.updateExposureMemo(
+        cutId: CutId(cut),
+        layerId: LayerId('$cut-conte'),
+        blockStartIndex: 0,
+        memo: ExposureMemo(inkId: written),
+      );
+    }
     await (await drag(tester, 1, 2)).up();
     await tester.pumpAndSettle();
     final band = session.trackFrameRangeSelection.value;
@@ -211,6 +214,57 @@ void main() {
     expect(writtenIn('two'), isNull);
     session.redo();
     expect(writtenIn('two'), same(words));
+  });
+
+  // ↩️A duplicated cut writes under the ids of the cut it was made of, and
+  // the panel came to one that writes under its own: two blocks had one
+  // writing, and the other was gone (2027-01-02).
+  testWidgets('🎯into a cut a panel of which writes under the same id, the '
+      'two go on apart — and back with the undo', (tester) async {
+    const cuts = ['one', 'two'];
+    final (session, gesture) = await carryFirst(
+      tester,
+      11,
+      written: 'words',
+      cuts: cuts,
+    );
+    final store = session.renderCaches.conteInkRowStore;
+    final writings = {
+      for (final (at, cut) in cuts.indexed)
+        cut: aCelFilled(
+          const CanvasSize(width: 8, height: 8),
+          [32 + at, 48, 64, 255],
+        ),
+    };
+    for (final MapEntry(key: cut, value: words) in writings.entries) {
+      store.storeBakedSurface(conteInkRowKey(CutId(cut), 'words'), words);
+    }
+
+    /// What the panels of [cut] that are written on show, by their cels.
+    Map<String, Object?> written(String cut) => {
+      for (final block in _cut(session, cut).layers.single.timeline.values)
+        if (block.memo?.inkId case final ink? when ink.isNotEmpty)
+          block.frameId!.spelling: store.bakedSurfaceOrNull(
+            conteInkRowKey(CutId(cut), ink),
+          ),
+    };
+    void expectParted() {
+      expect(written('two'), {
+        'one-0': same(writings['one']),
+        'two-0': same(writings['two']),
+      });
+      expect(written('one'), isEmpty);
+    }
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expectParted();
+    session.undo();
+    expect(written('one'), {'one-0': same(writings['one'])});
+    expect(written('two'), {'two-0': same(writings['two'])});
+    session.redo();
+    expectParted();
   });
 
   testWidgets('carried only onto the seat at cut 1\'s end it stays in cut 1',
