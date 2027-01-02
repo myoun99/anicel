@@ -1376,19 +1376,20 @@ quiet "$E/home" drop red2; git -C "$E/home" worktree prune
 
 say "T8 WHAT GOT BETTER IS LOWERED, NOT REFUSED: the ratchet's file is mended on the lane, asked again, and lands with it"
 mkdir -p "$E/home/test"; commit "$E/home" test/t8_test.dart "a ceiling of the trunk"
+low8() { quiet "$E/home" open "$1"; commit "$HW/lane-$1" "$1.txt" "$1"; }
 R8='test/t8_test.dart\tthe count — lower the ceiling\n'
-trunk7 low1
+low8 low1
 O=$(LANE_TEST_RED_WHERE=unlowered LANE_TEST_WORDS="$R8" LANE_TEST_LOWERS=test/t8_test.dart out "$E/home" land low1)
 has "a lane that got better lands" "$O" "merged work/low1"
 has "and is told what was lowered on it" "$O" "are lowered on work/low1 — test/t8_test.dart"
 check "in a commit of its own, over the lane's" "$(git -C "$E/home" log -2 --format=%s master | tr '\n' '|')" \
   "Lower what got better in the ratchets|low1|"
-trunk7 low2; trunk7 low3; git -C "$E/home" checkout -q master; commit "$E/home" test/t8_test.dart "a ceiling again"
+low8 low2; low8 low3; git -C "$E/home" checkout -q master; commit "$E/home" test/t8_test.dart "a ceiling again"
 O=$(LANE_TEST_RED_WHERE=unlowered LANE_TEST_WORDS="$R8" LANE_TEST_LOWERS=test/t8_test.dart out "$E/home" land low2 low3)
 has "and so does a bundle, its gates run once" "$O" "merged low2 low3"
 check "with the one commit more" "$(git -C "$E/home" log -3 --format=%s master | tr '\n' '|')" \
   "Lower what got better in the ratchets|low3|low2|"
-trunk7 low4; BEFORE8="$(git -C "$HW/lane-low4" rev-parse HEAD)"
+low8 low4; BEFORE8="$(git -C "$HW/lane-low4" rev-parse HEAD)"
 O=$(LANE_TEST_WORDS="$R8" LANE_TEST_LOWERS=test/t8_test.dart out "$E/home" land low4)
 has "🚨still red with it lowered, it is refused" "$O" "the architecture gate is red"
 check "and nothing of it is left in the lane" \

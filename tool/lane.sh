@@ -1693,7 +1693,7 @@ MENDED="Mended-by: the landing's gate"
 measured_at() {
   local now; now="$(git -C "$1" rev-parse HEAD)"
   [ "$now" != "$2" ] && [ "$(git -C "$1" rev-parse HEAD~1)" = "$2" ] \
-    && [ "$(git -C "$1" log -1 --format=%b | tail -n 1)" = "$MENDED" ] || now="$2"
+    && git -C "$1" log -1 --format=%b | grep -qxF "$MENDED" || now="$2"
   echo "$now"
 }
 
