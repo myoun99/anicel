@@ -1338,6 +1338,13 @@ const kBatchWall = 300;
 /// at one, on a file of fourteen minutes, and the five more kept for it
 /// (`wideCheckShare`) stood free for fifteen, thirteen runs waiting.
 ///
+/// ⏱️AND SO DOES A RUN THAT STANDS LAST, AT ANY NUMBER ([last]): the line
+/// gives it what nobody wants because whoever comes waits for no more than
+/// one batch of five minutes (`suitesToRun`). Filled to its longest file, one
+/// held its places for thirty-two (2027-01-03, card a-wide-run-holds-its-
+/// places-till-its-batch-ends). Its long files go at the end, one a suite:
+/// each gives its place back as it ends ([FilesOver]).
+///
 /// 🚨THE WHOLE SUITE IS CUT LIKE ANY SELECTION. An empty command is the
 /// whole suite, so the whole suite once went out as one command with the
 /// collector's pins in it ([partitionByTag]) — and the parked-transform
@@ -1354,11 +1361,15 @@ List<String> nextBatch(
   Map<String, int> known, {
   required int suites,
   required bool inTheLine,
+  bool last = false,
   bool Function(List<String> batch) fits = _fitsTheCommandLine,
 }) {
-  final soonOver = inTheLine && suites == 1
+  final soonOver = inTheLine && (suites == 1 || last)
       ? [for (final f in left) if (longestOf([f], known) <= kBatchWall) f]
       : const <String>[];
+  if (inTheLine && last && soonOver.isEmpty) {
+    return longestFirst(left, known).take(suites).toList();
+  }
   final from = soonOver.isEmpty ? left : soonOver;
   return timedBatches(
     from,
@@ -1410,6 +1421,7 @@ Future<List<String>> runInBatches(
   required String Function(String path) read,
   required RunSide here,
   RunSide? twin,
+  bool Function() last = _never,
 }) async {
   var sides = [here, ?twin];
   final split = partitionByTag(files, read);
@@ -1434,7 +1446,13 @@ Future<List<String>> runInBatches(
             final batch = switch (kind) {
               BatchKind.realtime => [left.first],
               BatchKind.collector => left,
-              _ => nextBatch(left, known, suites: suites, inTheLine: inTheLine),
+              _ => nextBatch(
+                left,
+                known,
+                suites: suites,
+                inTheLine: inTheLine,
+                last: last(),
+              ),
             };
             left = _without(left, batch);
             if (!await side.run(batch, suites, kind: kind)) {
@@ -1502,6 +1520,8 @@ typedef RunBatch =
       int suites, {
       required BatchKind kind,
     });
+
+bool _never() => false;
 
 /// [left] but the files of [ran], in [left]'s order.
 List<String> _without(List<String> left, List<String> ran) {
@@ -1831,6 +1851,7 @@ Future<int> _runTests(
         // A gate's batches are as short as the line's: it takes more suites
         // as what ran in the line before it ends ([suitesFreeOf]).
         inTheLine: inTheLine || queueFolder(Platform.environment) != null,
+        last: () => turn.last,
         read: (path) => File(path).readAsStringSync(),
         here: side(
           turn,

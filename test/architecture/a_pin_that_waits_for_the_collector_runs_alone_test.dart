@@ -244,6 +244,44 @@ void main() {
       );
     });
 
+    // Card a-wide-run-holds-its-places-till-its-batch-ends (관제 2027-01-03).
+    test('🚨a run that stands last ends each batch by the wall, and its long '
+        'files go at the end, one a suite', () async {
+      final known = {
+        'long_test.dart': 800000,
+        'longer_test.dart': 900000,
+        'least_test.dart': 400000,
+        for (var i = 0; i < 20; i++) 'f${i}_test.dart': 100000,
+      };
+      final ran = <List<String>>[];
+      await runInBatches(
+        known.keys.toList(),
+        known: known,
+        inTheLine: true,
+        last: () => true,
+        read: (_) => '',
+        here: theOneSide(
+          take: (_) async => 2,
+          run: (batch, suites, {required kind}) async {
+            ran.add(batch);
+            return true;
+          },
+        ),
+      );
+      final short = ran.where((batch) => batch.first.startsWith('f'));
+      expect(short.expand((batch) => batch), hasLength(20));
+      for (final batch in short) {
+        expect(
+          batch.fold(0, (sum, file) => sum + known[file]!) / 2000,
+          lessThanOrEqualTo(kBatchWall * 1.2),
+        );
+      }
+      expect(ran.skip(short.length), const [
+        ['longer_test.dart', 'long_test.dart'],
+        ['least_test.dart'],
+      ]);
+    });
+
     test('the tag the pins carry is one the suite declares', () {
       expect(
         File('dart_test.yaml').readAsStringSync(),

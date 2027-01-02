@@ -762,6 +762,11 @@ void main() {
         decide('check', [check, runningAt('a', 3)]),
         kMachineSuites - 3 - kLeftForWhoComes,
       );
+      expect(
+        decide('check', [check, runningAt('a', 1)], machine: 14),
+        9,
+        reason: 'two thirds beside another, as the build\'s check has',
+      );
       expect(decide('check', [check, runningAt('a', 9)]), isNull);
       expect(decide('check', [check, waiting('a', files: 1)]), isNull);
       expect(decide('check', [check, waiting('a')], asked: 4), isNull);

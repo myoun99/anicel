@@ -592,7 +592,10 @@ List<Standing> waitingInTurn(
 /// any other waits it takes nothing, and beside one that runs it leaves
 /// [kLeftForWhoComes] for the next. What it holds counts in nobody's share —
 /// no run is halved for it. Its batches are as short as any (`kBatchWall`),
-/// so whoever comes waits for no more than one.
+/// so whoever comes waits for no more than one — and beside another it takes
+/// no more than the build's check does ([wideCheckShare]). ↩️2027-01-03: one
+/// held twelve of fourteen for thirty-two minutes, a land's gates behind it
+/// (card a-wide-run-holds-its-places-till-its-batch-ends).
 int? suitesToRun(
   String mine,
   List<Standing> all, {
@@ -611,7 +614,9 @@ int? suitesToRun(
   final me = all.where((s) => s.name == mine).firstOrNull;
   if (me != null && me.last) {
     if (line.any((s) => s.suites == null)) return null;
-    final free = left - (line.isEmpty ? 0 : kLeftForWhoComes);
+    final free = line.isEmpty
+        ? left
+        : math.min(left - kLeftForWhoComes, wideCheckShare(machine));
     return free < 1 ? null : [free, ?asked, ?_mostOf(me)].reduce(math.min);
   }
   // A run that does not stand first takes what is free of its side alone:
