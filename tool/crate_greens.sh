@@ -26,11 +26,18 @@
 # The icons' font is the same (2027-01-01, card simple-icons-that-fill-when-
 # on): no line of Rust names it, and new icons asked for that hour — while
 # the letters' fonts beside it are what the engine's letters are read from.
+# emptied_rows are thirteen files of the app that one test of the app opens
+# (유저 2027-01-02, a-file-that-kept-a-deleted-rows-pictures-offers-them-back-Q1
+# 「이 폴더는 엔진 시험의 재료에서 뺀다」); no line of Rust names them.
+# ⚖️a_land_takes_only_what_its_gates_measured_test is red once a line of Rust
+# spells the last name of one left out here. What it cannot see is a name put
+# together from parts, or handed over by something that is not Rust.
 CRATE_INPUTS=(packages/gpu_engine/rust test/fixtures assets/fonts
   lib/src/native/qa_pen_points.dart
   lib/src/native/qa_tablet_bridge.dart
   lib/src/services/audio/audio_resample_stream.dart
   ':!test/fixtures/public_files'
+  ':!test/fixtures/emptied_rows'
   ':!assets/fonts/AnicelIcons.ttf')
 
 # WHAT IS EACH PLATFORM'S OWN (tool/landing_steps.tsv, `touched`): whether

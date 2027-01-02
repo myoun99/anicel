@@ -798,6 +798,7 @@ void main() {
     ];
     expect(leftOut, [
       'test/fixtures/public_files',
+      'test/fixtures/emptied_rows',
       'assets/fonts/AnicelIcons.ttf',
     ]);
     final read = <String>{};
