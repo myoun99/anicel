@@ -534,9 +534,11 @@ void main() {
   });
 
   group('two rows of one cut linked with each other', () {
-    ({EditorSessionManager s, LayerId row, LayerId twin}) twins() {
+    ({EditorSessionManager s, LayerId row, LayerId twin}) twins({
+      List<int> more = const [2, 4],
+    }) {
       late LayerId row;
-      final s = sessionOf((s) => row = drawingRow(s, [2, 4]));
+      final s = sessionOf((s) => row = drawingRow(s, more));
       s.selectLayer(row);
       linkDuplicateActiveRow(s);
       final twin = s.repository
@@ -582,6 +584,52 @@ void main() {
       expect(s.requireActiveCut.layers, was);
       expect(s.historyManager.undoCount, steps);
     });
+
+    for (final (cels, more, image) in const [
+      ('one cel', <int>[], true),
+      ('three cels', [2, 4], false),
+    ]) {
+      test('🚨of $cels turn together, by either, into what both can be — with '
+          'every picture where it was, and back in one undo', () {
+        final (:s, :row, :twin) = twins(more: more);
+        final cut = s.requireActiveCut.id;
+        List<LayerKind> kinds() => [
+          for (final id in [row, twin]) cutOf(s, cut).layers.byId(id)!.kind,
+        ];
+        List<Map<int, int>> shown() => [
+          for (final id in [row, twin]) blocks(s, cut, id),
+        ];
+        final offered = [
+          for (final kind in LayerKind.values)
+            if (kind != kinds().first &&
+                s.layerSwitches.canChangeLayerKind(row, kind))
+              kind,
+        ];
+        expect(offered.contains(LayerKind.image), image);
+        expect(
+          [
+            for (final kind in offered)
+              s.layerSwitches.canChangeLayerKind(twin, kind),
+          ],
+          everyElement(isTrue),
+        );
+        final was = cutOf(s, cut).layers;
+        final pictures = shown();
+        expect(pictures, everyElement(hasLength(more.length + 1)));
+        for (final kind in offered) {
+          for (final pressed in [row, twin]) {
+            final steps = s.historyManager.undoCount;
+            s.layerSwitches.changeLayerKind(pressed, kind);
+            expect(kinds(), [kind, kind]);
+            expect(shown(), pictures, reason: '${kind.name}, by $pressed');
+            expect(s.historyManager.undoCount, steps + 1);
+            s.historyManager.undo();
+            expect(cutOf(s, cut).layers, was);
+            expect(shown(), pictures, reason: '${kind.name}, undone');
+          }
+        }
+      });
+    }
   });
 
   test('🚨it is no conte where a cut linked with it has one', () {
