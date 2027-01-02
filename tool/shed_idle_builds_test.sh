@@ -44,7 +44,7 @@ git -C "$STAGE" add past.txt 2>/dev/null
 git -C "$STAGE" -c user.name=t -c user.email=t@t commit -qm past
 git -C "$STAGE" -c user.name=t -c user.email=t@t cherry-pick work/landed work/edited >/dev/null 2>&1
 echo more > "$TMP/edited/edited.txt"
-for tree in idle fresh freshbuild used logs; do
+for tree in idle fresh freshbuild used logs far farfresh; do
   git -C "$STAGE" worktree add -q --detach "$TMP/$tree" 2>/dev/null
 done
 
@@ -73,7 +73,16 @@ age() {
   find "$1" -path "$1/.git" -prune -o -type f -print \
     | while IFS= read -r f; do touch -d '5 days ago' "$f"; done
 }
-for tree in "$STAGE" "$TMP/idle" "$TMP/fresh" "$TMP/freshbuild" "$TMP/used"; do
+# Two whose build/ is a link to another folder (lane.sh, build_stands_apart).
+for tree in far farfresh; do
+  mkdir -p "$TMP/there/$tree"
+  if command -v cygpath >/dev/null 2>&1; then
+    cmd //c mklink //J "$(cygpath -w "$TMP/$tree/build")" "$(cygpath -w "$TMP/there/$tree")" >/dev/null
+  else
+    ln -s "$TMP/there/$tree" "$TMP/$tree/build"
+  fi
+done
+for tree in "$STAGE" "$TMP/idle" "$TMP/fresh" "$TMP/freshbuild" "$TMP/used" "$TMP/far" "$TMP/farfresh"; do
   build_in "$tree"
   age "$tree"
 done
@@ -83,6 +92,8 @@ echo only > "$TMP/logs/build/only.log"
 age "$TMP/logs"
 echo now > "$TMP/fresh/tool/edited.txt"
 touch "$TMP/freshbuild/build/app/deep/engine.bin"
+age "$TMP/there"
+touch "$TMP/there/farfresh/app/deep/engine.bin"
 # A program run from the worktree's build/, as the recording app is. Its
 # output goes nowhere: one that held the run's would hold every $(…) below.
 printf 'sleep 120\n' > "$TMP/used/build/app/hold.sh"
@@ -114,6 +125,10 @@ check "a worktree with a file changed in three days keeps it" \
   "$([ -e "$TMP/fresh/build/app/deep/engine.bin" ]; echo $?)"
 check "one whose build/ changed in three days too" \
   "$([ -e "$TMP/freshbuild/build/app/deep/engine.bin" ]; echo $?)"
+check "a build/ that stands elsewhere goes as well, its logs kept" \
+  "$([ ! -e "$TMP/there/far/app" ] && [ -e "$TMP/there/far/top.log" ]; echo $?)"
+check "and stays where it changed in three days" \
+  "$([ -e "$TMP/there/farfresh/app/deep/engine.bin" ]; echo $?)"
 check "the trunk keeps its own, however old" \
   "$([ -e "$STAGE/build/app/deep/engine.bin" ]; echo $?)"
 check "one a running program names keeps it" \
@@ -130,7 +145,7 @@ for lane in ahead edited opened; do
 done
 check "the run says what went and the drive's free GB before and after" \
   "$(grep -q 'idle — its build/ went' <<<"$said" \
-    && grep -qE '2 build/ folder\(s\) went — the drive had [0-9]+ GB free, [0-9]+ GB now' <<<"$said"; echo $?)"
+    && grep -qE '3 build/ folder\(s\) went — the drive had [0-9]+ GB free, [0-9]+ GB now' <<<"$said"; echo $?)"
 check "and ends 0" "$([ "$code" -eq 0 ]; echo $?)"
 
 echo "pass=$pass fail=$fail"

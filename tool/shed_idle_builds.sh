@@ -106,9 +106,11 @@ held=0
 while IFS= read -r tree; do
   [ -d "$tree/build" ] || continue
   # Nothing in build/ but its logs: nothing to take.
-  [ -n "$(find "$tree/build" -mindepth 1 -maxdepth 1 \
+  # With a stroke after it: it may be a link to another drive (lane.sh,
+  # build_stands_apart), which find reads none of by its name alone.
+  [ -n "$(find "$tree/build/" -mindepth 1 -maxdepth 1 \
     ! \( -type f -name '*.log' \) -print -quit 2>/dev/null)" ] || continue
-  [ -z "$(find "$tree" -path "$tree/.git" -prune -o -type f -mtime -3 \
+  [ -z "$(find "$tree" "$tree/build/" -path "$tree/.git" -prune -o -type f -mtime -3 \
     -print -quit 2>/dev/null)" ] || landed "$tree" || continue
   # As bash writes it, and as Windows does (/tmp is not where Windows has
   # it).
@@ -121,9 +123,9 @@ while IFS= read -r tree; do
     echo "shed_idle_builds: ${tree##*/} — its build/ would go"
     continue
   fi
-  find "$tree/build" -mindepth 1 -maxdepth 1 ! \( -type f -name '*.log' \) \
+  find "$tree/build/" -mindepth 1 -maxdepth 1 ! \( -type f -name '*.log' \) \
     -exec rm -rf {} + 2>/dev/null
-  if [ -n "$(find "$tree/build" -mindepth 1 -maxdepth 1 \
+  if [ -n "$(find "$tree/build/" -mindepth 1 -maxdepth 1 \
     ! \( -type f -name '*.log' \) -print -quit 2>/dev/null)" ]; then
     echo "shed_idle_builds: ⚠️${tree##*/} — its build/ did not go whole (a file of it held open?)"
     held=$((held + 1))

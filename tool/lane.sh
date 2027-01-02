@@ -426,8 +426,44 @@ cmd_open() {
   [ -e "$p" ] && die "already there: $p (pick another name — reusing a path mixes the old build cache in)"
   fits_the_link "$p"
   git -C "$ROOT" worktree add "$p" -b "work/$name" "$TRUNK" >/dev/null || die "worktree add failed"
+  build_stands_apart "$p"
   furnish "$p"
   echo "$p"
+}
+
+# A NEW LANE'S build/ STANDS ON ANOTHER DRIVE, where this machine names a
+# folder for it ($MACHINE_FOLDER/lane_builds, one line) — a link in the lane,
+# and a folder of the lane's name there. ↩️2027-01-02: each lane's first test
+# leaves some 250 MB in it, 76 of 142 worktrees held one, and C: went from
+# 14.2 GB to 9.4 in two hours. Beside the folder a note names the lane it is
+# of: that folder alone goes, once its lane is gone (the_builds_left_go).
+# ⛔The lanes that stand already keep theirs: a run may be in it.
+builds_place() {
+  local at; at="$(sed -n '1s/\r*$//p' "$MACHINE_FOLDER/lane_builds" 2>/dev/null)"
+  [ -n "$at" ] && [ -d "$at" ] && echo "$at"
+}
+build_stands_apart() {
+  local p="$1" place at
+  place="$(builds_place)" && [ ! -e "$p/build" ] || return 0
+  the_builds_left_go
+  at="$place/$(basename "$p")"
+  [ ! -e "$at" ] && mkdir "$at" && echo "$p" >"$at.lane" || { echo "lane: ⚠️$at is not this lane's to take — its build/ stays in it" >&2; return 0; }
+  if command -v cygpath >/dev/null 2>&1; then
+    cmd //c mklink //J "$(cygpath -w "$p/build")" "$(cygpath -w "$at")" >/dev/null 2>&1
+  else
+    ln -s "$at" "$p/build"
+  fi
+  [ -d "$p/build" ] || echo "lane: ⚠️no link to $at could be made — its build/ stays in it" >&2
+}
+the_builds_left_go() {
+  local place note lane
+  place="$(builds_place)" || return 0
+  for note in "$place"/*.lane; do
+    [ -f "$note" ] || continue
+    lane="$(head -n 1 "$note")"
+    [ -n "$lane" ] && [ ! -e "$lane" ] || continue
+    rm -rf "${note%.lane}" && rm -f "$note"
+  done
 }
 
 # What a fresh worktree needs before anything can run in it. `open` and
@@ -600,6 +636,7 @@ cmd_sweep() {
     rm -rf "$d" 2>/dev/null && gone=$((gone + 1)) || kept=$((kept + 1))
   done
   git -C "$ROOT" worktree prune
+  the_builds_left_go
   echo "lane: swept $gone shell(s); $kept left (live worktrees and locked ones)"
 }
 
@@ -631,6 +668,7 @@ cmd_drop() {
     *) die "lane-$name holds $held, which is no lane's branch — nothing dropped" ;;
   esac
   rm -rf "$p"
+  the_builds_left_go
   git -C "$ROOT" worktree prune
   git -C "$ROOT" branch -D "$branch" 2>/dev/null
   # Its stamp goes with it: a lane opened later under the same name is
@@ -918,6 +956,7 @@ cmd_receive() {
   mirror_git fetch --quiet \
     "$MIRROR" "+refs/heads/gated/$name:$(gate_ref "$name")" >/dev/null 2>&1 || true
   git -C "$ROOT" worktree add "$p" "work/$name" >/dev/null || die "worktree add failed"
+  build_stands_apart "$p"
   furnish "$p"
   echo "$p"
 }
@@ -2645,6 +2684,7 @@ clear_the_landed() {
     git -C "$ROOT" update-ref -d "$(gate_ref "$name")" 2>/dev/null
     git -C "$ROOT" update-ref -d "$(below_ref "$name")" 2>/dev/null
   done
+  the_builds_left_go
   # A landed lane is finished on the mirror too: its OFFER goes — that is
   # how the machine that sent it, and `incoming` here, see that it landed —
   # and so do its stamp and its copy. (A lane that was never there has

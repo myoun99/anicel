@@ -1540,6 +1540,23 @@ O=$(out "$E/home" land linkl)
 has "a lane with a link lands" "$O" "merged work/linkl"
 check "and takes nothing through it either" "$(ls "$SHARED")" kept
 
+say "X2 A NEW LANE'S build/ STANDS WHERE THE MACHINE SAYS, AND GOES WITH ITS LANE ALONE"
+mkdir -p "$E/builds/lane-other" "$E/builds/kept"; echo mine > "$E/builds/kept/a"; echo "$E/builds" > "$E/cache/anicel/lane_builds"
+quiet "$E/home" open far
+echo made > "$HW/lane-far/build/made"
+check "what its build makes stands there" "$(cat "$E/builds/lane-far/made")" made
+check "and the lane is clean" "$(git -C "$HW/lane-far" status --porcelain | wc -l | tr -d ' ')" 0
+quiet "$E/home" open far2; commit "$HW/lane-far2" far2.txt far2
+quiet "$E/home" drop far
+check "dropped, its build goes with it" "$(ls "$E/builds" | tr '\n' ' ')" "kept lane-far2 lane-far2.lane lane-other "
+O=$(out "$E/home" land far2)
+check "🚨landed too, and nothing that is no lane's" "$(went far2) $(ls "$E/builds" | tr '\n' ' ') $(cat "$E/builds/kept/a")" "gone kept lane-other  mine"
+quiet "$E/home" open other
+check "⛔a folder somebody else made is not taken" "$([ -L "$HW/lane-other/build" ] && echo link || echo own) $(ls "$E/builds/lane-other" | wc -l | tr -d ' ')" "own 0"
+quiet "$E/home" drop other; rm -f "$E/cache/anicel/lane_builds"
+quiet "$E/home" open near; check "where the machine says nothing it stands in the lane" "$([ -L "$HW/lane-near/build" ] && echo link || echo own)" own
+quiet "$E/home" drop near
+
 say "Y A LONG LAND KEEPS ITS TURN, AND ONE THAT LOST IT STOPS: its age is its newest sign of life, and a land gives back only its own turn"
 # (관제 2026-11-12, card a-long-land-loses-its-turn-at-45-minutes:
 # `tile-blocks-on-rust`'s native gate went 61 minutes, a Surface lane took
