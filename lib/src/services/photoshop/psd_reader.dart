@@ -287,28 +287,27 @@ PsdDocument readPsdDocument(Uint8List bytes, {bool withLayers = true}) {
 
   final samples = (mode: colorMode, depth: depth, psb: psb, palette: palette);
   final layerMaskLength = psb ? reader.readUint64() : reader.readUint32();
-  final layerMaskEnd = reader.offset + layerMaskLength;
+  final layerMaskEnd = reader.placeAfter(layerMaskLength);
   var layers = const <PsdLayer>[];
   var mergedAlpha = false;
   if (layerMaskLength > 0) {
-    final layerInfoLength = psb ? reader.readUint64() : reader.readUint32();
-    final layerInfoEnd = reader.offset + layerInfoLength;
-    if (layerInfoLength > 0) {
+    final info = _layerInfoOf(reader, end: layerMaskEnd, psb: psb);
+    mergedAlpha = info.mergedAlpha;
+    if (info.at case final at?) {
+      reader.offset = at;
       final declaredCount = reader.readInt16();
-      mergedAlpha = declaredCount < 0;
-      final count = declaredCount.abs();
+      mergedAlpha = mergedAlpha || declaredCount < 0;
       if (withLayers) {
         layers = _readLayers(
           reader,
-          count: count,
+          count: declaredCount.abs(),
           samples: samples,
           warnings: warnings,
         );
       }
     }
-    reader.offset = layerInfoEnd < bytes.length ? layerInfoEnd : bytes.length;
   }
-  reader.offset = layerMaskEnd < bytes.length ? layerMaskEnd : bytes.length;
+  reader.offset = layerMaskEnd;
 
   return PsdDocument(
     width: width,
@@ -340,6 +339,92 @@ PsdDocument readPsdDocument(Uint8List bytes, {bool withLayers = true}) {
     warnings: warnings,
   );
 }
+
+/// Where the layers of a document begin — their count first — and whether
+/// its merged picture is told apart to hold its transparency: [reader] at the
+/// section of them, which ends at [end].
+///
+/// 🚨A DOCUMENT DEEPER THAN 8 BITS LEAVES THEIR OWN PLACE EMPTY, and keeps
+/// them past it in a block of the document's, `Lr16` or `Lr32`, laid out the
+/// same. ↩️The place alone was looked at, so that none of Photoshop's 16-bit
+/// files had a layer to bring in (검증/메인PC 2027-01-02, H72).
+({int? at, bool mergedAlpha}) _layerInfoOf(
+  PhotoshopByteReader reader, {
+  required int end,
+  required bool psb,
+}) {
+  final length = psb ? reader.readUint64() : reader.readUint32();
+  if (length > 0) {
+    return (at: reader.offset, mergedAlpha: false);
+  }
+  if (end - reader.offset < 4) {
+    return (at: null, mergedAlpha: false);
+  }
+  // The document's own mask: how a mask is tinted on its screen.
+  final tintLength = reader.readUint32();
+  reader.offset = reader.placeAfter(tintLength);
+  int? at;
+  var mergedAlpha = false;
+  _eachBlock(
+    reader,
+    end: end,
+    psb: psb,
+    block: (key, length) {
+      switch (key) {
+        case 'Layr' || 'Lr16' || 'Lr32' when length > 0:
+          at = reader.offset;
+        case 'Mtrn' || 'Mt16' || 'Mt32':
+          mergedAlpha = true;
+      }
+    },
+  );
+  return (at: at, mergedAlpha: mergedAlpha);
+}
+
+/// The additional-info blocks from [reader]'s place to [end], each told to
+/// [block] with its key and its length, [reader] at its first byte — and
+/// wherever that leaves it, the next is found past the block's end.
+///
+/// A block is padded past its length with zeros — to an even one in a
+/// layer's record, to a fourth byte among the document's own — and no block
+/// begins with one.
+void _eachBlock(
+  PhotoshopByteReader reader, {
+  required int end,
+  required bool psb,
+  required void Function(String key, int length) block,
+}) {
+  final last = end < reader.length ? end : reader.length;
+  while (true) {
+    while (reader.offset < last &&
+        reader.bytesAt(reader.offset, 1).single == 0) {
+      reader.skip(1);
+    }
+    if (reader.offset + 12 > last) {
+      return;
+    }
+    final signature = reader.bytesAt(reader.offset, 4);
+    final long = bytesAreAt(signature, _longBlockSignature);
+    if (!long && !bytesAreAt(signature, _blockSignature)) {
+      // Not an additional-info block: the rest is something this reader does
+      // not know. Stopping beats walking off the record.
+      return;
+    }
+    reader.skip(4);
+    final key = String.fromCharCodes(reader.readBytes(4));
+    final length = long || (psb && _psbLongKeys.contains(key))
+        ? reader.readUint64()
+        : reader.readUint32();
+    final blockEnd = reader.placeAfter(length);
+    block(key, length);
+    reader.offset = blockEnd < last ? blockEnd : last;
+  }
+}
+
+/// What an additional-info block begins with: '8BIM', or '8B64' where eight
+/// bytes say how long it is.
+const _blockSignature = [0x38, 0x42, 0x49, 0x4D];
+const _longBlockSignature = [0x38, 0x42, 0x36, 0x34];
 
 /// One layer's record, before its pixels are read.
 class _LayerRecord {
@@ -485,47 +570,34 @@ _LayerRecord _readLayerRecord(
   bool? effectsOn;
   var legacyEffects = false;
   var locked = false;
-  while (reader.offset + 12 <= extraEnd) {
-    final signature = reader.readAscii(4);
-    if (signature != '8BIM' && signature != '8B64') {
-      // Not an additional-info block: the rest is padding or something this
-      // reader does not know. Stopping beats walking off the record.
-      break;
-    }
-    final key = reader.readAscii(4);
-    final blockLength = psb && _psbLongKeys.contains(key)
-        ? reader.readUint64()
-        : reader.readUint32();
-    final blockStart = reader.offset;
-    final blockEnd = blockStart + blockLength;
-    if (_adjustmentKeys.contains(key)) {
-      adjustmentKey = key;
-    } else if (key == 'luni') {
-      // The unicode name is the real one; the Pascal name above is a
-      // MacRoman truncation Photoshop keeps for very old readers.
-      name = reader.readUnicodeString();
-    } else if (key == 'lsct' && blockLength >= 4) {
-      final type = reader.readUint32();
-      role = switch (type) {
-        1 || 2 => PsdLayerRole.groupOpen,
-        3 => PsdLayerRole.groupClose,
-        _ => PsdLayerRole.raster,
-      };
-      collapsed = type == 2;
-    } else if (key == 'lfx2' || key == 'lmfx') {
-      effectsOn = _effectsSwitchedOn(reader) || (effectsOn ?? false);
-    } else if (key == 'lrFX') {
-      legacyEffects = true;
-    } else if (key == 'lspf' && blockLength >= 4) {
-      locked = reader.readUint32() != 0;
-    }
-    reader.offset = blockEnd <= extraEnd ? blockEnd : extraEnd;
-    // Blocks are padded to an even length in practice; a stray odd byte
-    // would otherwise desynchronise the walk.
-    if (reader.offset < extraEnd && (blockLength & 1) == 1) {
-      reader.skip(1);
-    }
-  }
+  _eachBlock(
+    reader,
+    end: extraEnd,
+    psb: psb,
+    block: (key, length) {
+      if (_adjustmentKeys.contains(key)) {
+        adjustmentKey = key;
+      } else if (key == 'luni') {
+        // The unicode name is the real one; the Pascal name above is a
+        // MacRoman truncation Photoshop keeps for very old readers.
+        name = reader.readUnicodeString();
+      } else if (key == 'lsct' && length >= 4) {
+        final type = reader.readUint32();
+        role = switch (type) {
+          1 || 2 => PsdLayerRole.groupOpen,
+          3 => PsdLayerRole.groupClose,
+          _ => PsdLayerRole.raster,
+        };
+        collapsed = type == 2;
+      } else if (key == 'lfx2' || key == 'lmfx') {
+        effectsOn = _effectsSwitchedOn(reader) || (effectsOn ?? false);
+      } else if (key == 'lrFX') {
+        legacyEffects = true;
+      } else if (key == 'lspf' && length >= 4) {
+        locked = reader.readUint32() != 0;
+      }
+    },
+  );
   reader.offset = extraEnd;
 
   return _LayerRecord(
@@ -605,17 +677,12 @@ PsdLayer _layerOf(
       );
       continue;
     }
-    final plane = psdLayerPlane(
+    stored[id] = psdLayerPlane(
       reader.bytesAt(planeStart, byteLength),
       width: planeWidth,
       height: planeHeight,
       psb: samples.psb,
     );
-    stored[id] = plane;
-    final said = psdPlaneWarning(plane, depth: samples.depth);
-    if (said != null && !warnings.contains(said)) {
-      warnings.add(said);
-    }
     reader.offset = planeStart + byteLength;
   }
 

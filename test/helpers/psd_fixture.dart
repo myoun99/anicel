@@ -139,6 +139,25 @@ class _Bytes {
   }
 }
 
+/// The 8-bit [samples] at [depth]: 16 bits a sample hold them twice, and 32
+/// are the share of white each is.
+Uint8List _atDepth(Uint8List samples, int depth) {
+  switch (depth) {
+    case 16:
+      return Uint8List.fromList([
+        for (final sample in samples) ...[sample, sample],
+      ]);
+    case 32:
+      final shares = ByteData(samples.length * 4);
+      for (final (i, sample) in samples.indexed) {
+        shares.setFloat32(i * 4, sample / 255);
+      }
+      return shares.buffer.asUint8List();
+    default:
+      return samples;
+  }
+}
+
 /// One channel's bytes at [depth], with the compression tag in front.
 Uint8List _channelBytes(
   Uint8List samples, {
@@ -149,13 +168,8 @@ Uint8List _channelBytes(
   required bool psb,
 }) {
   final out = _Bytes()..u16(compression);
-  final expanded = depth == 16
-      ? (Uint8List(samples.length * 2)
-        ..setAll(0, [
-          for (final sample in samples) ...[sample, sample],
-        ]))
-      : samples;
-  final bytesPerRow = depth == 16 ? width * 2 : width;
+  final expanded = _atDepth(samples, depth);
+  final bytesPerRow = width * (depth >> 3);
   switch (compression) {
     case 0:
       out.raw(expanded);
@@ -178,10 +192,44 @@ Uint8List _channelBytes(
       }
     case 2:
       out.raw(ZLibEncoder().convert(expanded));
+    case 3:
+      out.raw(
+        ZLibEncoder().convert(psdStepped(expanded, width: width, depth: depth)),
+      );
     default:
       throw ArgumentError('unsupported test compression $compression');
   }
   return out.bytes;
+}
+
+/// [raw]'s rows of [width] samples at [depth], each sample its step from the
+/// one before, as ZIP-with-prediction deflates them: at 32 bits the bytes
+/// of a row stand by their weight first, and the steps are theirs.
+Uint8List psdStepped(
+  Uint8List raw, {
+  required int width,
+  required int depth,
+}) {
+  final out = Uint8List.fromList(raw);
+  final view = ByteData.sublistView(out);
+  final stride = width * (depth >> 3);
+  for (var row = 0; row < raw.length; row += stride) {
+    if (depth == 32) {
+      for (var at = 0; at < stride; at += 1) {
+        out[row + at] = raw[row + at % width * 4 + at ~/ width];
+      }
+    }
+    final unit = depth == 16 ? 2 : 1;
+    for (var at = stride - unit; at > 0; at -= unit) {
+      if (unit == 2) {
+        final step = view.getUint16(row + at) - view.getUint16(row + at - 2);
+        view.setUint16(row + at, step & 0xffff);
+      } else {
+        out[row + at] = out[row + at] - out[row + at - 1] & 0xff;
+      }
+    }
+  }
+  return out;
 }
 
 /// PackBits, literal runs only — valid output, and the shortest builder that
@@ -198,6 +246,9 @@ Uint8List _packBits(Uint8List row) {
   return out.bytes;
 }
 
+/// A document — its layers where Photoshop keeps them: deeper than 8 bits,
+/// past their own place, left empty, in a block of the document's. A flat
+/// one that [saysMergedAlpha] says it in a block too.
 Uint8List buildPsd({
   required int width,
   required int height,
@@ -206,6 +257,7 @@ Uint8List buildPsd({
   int mode = 3,
   bool psb = false,
   bool mergedAlpha = false,
+  bool saysMergedAlpha = false,
   bool rleComposite = false,
   List<PsdTestLayer> layers = const [],
   List<Uint8List>? compositePlanes,
@@ -222,37 +274,48 @@ Uint8List buildPsd({
     ..u32(0) // Colour mode data.
     ..u32(0); // Image resources.
 
+  void writeLayerInfo(_Bytes layerInfo) {
+    layerInfo.u16(
+      mergedAlpha ? (0x10000 - layers.length) : layers.length,
+    );
+    for (final layer in layers) {
+      _writeLayerRecord(layerInfo, layer, depth: depth, psb: psb);
+    }
+    for (final layer in layers) {
+      layerInfo.raw(_layerChannelBytes(layer, depth: depth, psb: psb));
+    }
+  }
+
   // Layer and mask information.
   file.block(long: psb, (layerMask) {
-    if (layers.isEmpty) {
+    if (layers.isEmpty && !saysMergedAlpha) {
       return;
     }
-    layerMask.block(long: psb, (layerInfo) {
-      layerInfo.u16(
-        mergedAlpha ? (0x10000 - layers.length) : layers.length,
-      );
-      for (final layer in layers) {
-        _writeLayerRecord(layerInfo, layer, depth: depth, psb: psb);
-      }
-      for (final layer in layers) {
-        layerInfo.raw(_layerChannelBytes(layer, depth: depth, psb: psb));
-      }
-    });
-    layerMask.u32(0); // Global layer mask info.
+    final deep = depth > 8;
+    layerMask
+      ..block(long: psb, deep || layers.isEmpty ? (_) {} : writeLayerInfo)
+      ..u32(0); // Global layer mask info.
+    for (final (key, write) in [
+      // One this reader has no use for, its length no fourth byte's.
+      if (deep) ('Patt', (_Bytes block) => block.raw([1, 2, 3])),
+      if (saysMergedAlpha) ('Mt$depth', (_Bytes block) {}),
+      if (deep && layers.isNotEmpty) ('Lr$depth', writeLayerInfo),
+    ]) {
+      layerMask
+        ..text('8BIM')
+        ..text(key)
+        ..block(long: psb && key != 'Patt', write);
+      layerMask.raw(Uint8List(-layerMask.length & 3));
+    }
   });
 
   if (compositePlanes != null) {
     file.u16(rleComposite ? 1 : 0);
     if (rleComposite) {
       final rows = <Uint8List>[];
-      final bytesPerRow = depth == 16 ? width * 2 : width;
+      final bytesPerRow = depth == 1 ? (width + 7) >> 3 : width * (depth >> 3);
       for (final plane in compositePlanes) {
-        final expanded = depth == 16
-            ? (Uint8List(plane.length * 2)
-              ..setAll(0, [
-                for (final sample in plane) ...[sample, sample],
-              ]))
-            : plane;
+        final expanded = _atDepth(plane, depth);
         for (var y = 0; y < height; y += 1) {
           rows.add(
             _packBits(
@@ -277,14 +340,7 @@ Uint8List buildPsd({
       }
     } else {
       for (final plane in compositePlanes) {
-        if (depth == 16) {
-          for (final sample in plane) {
-            file.u8(sample);
-            file.u8(sample);
-          }
-        } else {
-          file.raw(plane);
-        }
+        file.raw(_atDepth(plane, depth));
       }
     }
   }

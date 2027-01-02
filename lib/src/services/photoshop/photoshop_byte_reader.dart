@@ -118,6 +118,10 @@ class PhotoshopByteReader {
     return String.fromCharCodes(units, 0, end);
   }
 
+  /// The place [count] bytes on — the end, where there are fewer of them.
+  int placeAfter(int count) =>
+      count >= 0 && count < remaining ? offset + count : length;
+
   void skip(int count) {
     _require(count);
     offset += count;

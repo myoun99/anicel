@@ -2,10 +2,13 @@ import 'dart:io' show ZLibEncoder;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/srgb_byte.dart';
 import 'package:anicel/src/services/photoshop/psd_picture.dart';
 import 'package:anicel/src/services/photoshop/psd_pixels.dart';
 import 'package:anicel/src/services/photoshop/psd_writer.dart'
     show packBitsRow;
+
+import '../../helpers/psd_fixture.dart' show psdStepped;
 
 /// A layer is unpacked a row at a time as it is cut into tiles — each way
 /// its file may pack a plane, at each depth, a part of the layer from any
@@ -37,30 +40,23 @@ void main() {
   const maskBox = (left: 110, top: 53, width: 20, height: 6);
   final maskPlane = samples(20 * 6, holed: true);
 
-  /// [plane]'s samples at [depth]: 16 bits a sample hold its 8 on top.
-  Uint8List deep(Uint8List plane, int depth) => depth == 8
-      ? plane
-      : Uint8List.fromList([
+  /// [plane]'s samples at [depth]: 16 bits a sample hold its 8 on top, and
+  /// 32 the share of white it is.
+  Uint8List deep(Uint8List plane, int depth) {
+    switch (depth) {
+      case 16:
+        return Uint8List.fromList([
           for (final (i, sample) in plane.indexed) ...[sample, i * 7 & 255],
         ]);
-
-  /// Each row's samples as their steps from the one before.
-  Uint8List stepped(Uint8List raw, int width, int depth) {
-    final out = Uint8List.fromList(raw);
-    final view = ByteData.sublistView(out);
-    final unit = depth ~/ 8;
-    for (var row = 0; row < raw.length; row += width * unit) {
-      for (var x = width - 1; x > 0; x -= 1) {
-        final at = row + x * unit;
-        if (depth == 8) {
-          out[at] = out[at] - out[at - 1] & 0xff;
-        } else {
-          final step = view.getUint16(at) - view.getUint16(at - 2);
-          view.setUint16(at, step & 0xffff);
+      case 32:
+        final shares = ByteData(plane.length * 4);
+        for (final (i, sample) in plane.indexed) {
+          shares.setFloat32(i * 4, sample / 255);
         }
-      }
+        return shares.buffer.asUint8List();
+      default:
+        return plane;
     }
-    return out;
   }
 
   PsdStoredPlane stored(
@@ -89,7 +85,7 @@ void main() {
         ];
       }(),
       2 => ZLibEncoder().convert(raw),
-      _ => ZLibEncoder().convert(stepped(raw, width, depth)),
+      _ => ZLibEncoder().convert(psdStepped(raw, width: width, depth: depth)),
     };
     return psdLayerPlane(
       Uint8List.fromList([0, compression, ...bytes]),
@@ -101,8 +97,14 @@ void main() {
 
   /// What pixel ([x], [y]) of the layer is, its mask baked in — hidden past
   /// the mask's rectangle, as its default says — and nothing where none of
-  /// it shows.
-  List<int> pixel(int x, int y, {required bool masked, required bool solid}) {
+  /// it shows. A colour that is [light] is the byte sRGB keeps it as.
+  List<int> pixel(
+    int x,
+    int y, {
+    required bool masked,
+    required bool solid,
+    required bool light,
+  }) {
     final i = y * box.width + x;
     final maskX = box.left + x - maskBox.left;
     final maskY = box.top + y - maskBox.top;
@@ -117,7 +119,11 @@ void main() {
     final shown = (solid ? 255 : alpha[i]) * coverage ~/ 255;
     return shown == 0
         ? const [0, 0, 0, 0]
-        : [for (final colour in colours) colour[i], shown];
+        : [
+            for (final colour in colours)
+              if (light) srgbByteOf(colour[i] / 255) else colour[i],
+            shown,
+          ];
   }
 
   PsdPicture layer({
@@ -159,7 +165,13 @@ void main() {
     bool masked = true,
     bool solid = false,
   }) {
-    List<int> at(int x, int y) => pixel(x, y, masked: masked, solid: solid);
+    List<int> at(int x, int y) => pixel(
+      x,
+      y,
+      masked: masked,
+      solid: solid,
+      light: picture.samples.depth == 32,
+    );
     const crop = (left: 5, top: 2, width: 25, height: 8);
     final seen = <int>[];
     Uint8List? buffer;
@@ -188,7 +200,7 @@ void main() {
     ('deflated', 2),
     ('deflated by steps', 3),
   ]) {
-    for (final depth in [8, 16]) {
+    for (final depth in [8, 16, 32]) {
       test('packed $name, $depth bits a sample', () {
         expectRows(layer(compression: compression, depth: depth));
       });

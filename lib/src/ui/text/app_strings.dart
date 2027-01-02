@@ -7830,7 +7830,6 @@ enum AppStrings {
     'importWarning.psdBitDepth': '{depth}ビットのドキュメントを8ビットに落としました。',
     'importWarning.psdVectorMask': '{name}: ベクターマスクを無視しました。',
     'importWarning.psdExtraChannels': 'ドキュメントの余分なチャンネルを無視しました。',
-    'importWarning.psd32Bit': '32ビットの予測チャンネルデータには対応していません。',
     'importWarning.psdDuotone': 'ダブルトーンをグレースケールとして読みました。',
     'importWarning.psdMultichannel': 'マルチチャンネルを最初のチャンネルのグレースケールとして読みました。',
     'importWarning.psdIndexedNoPalette': 'パレットのないインデックスカラーをグレースケールとして読みました。',
@@ -11295,7 +11294,6 @@ enum AppStrings {
     'importWarning.psdBitDepth': '{depth}비트 문서를 8비트로 낮췄습니다.',
     'importWarning.psdVectorMask': '{name}: 벡터 마스크를 무시했습니다.',
     'importWarning.psdExtraChannels': '문서의 여분 채널을 무시했습니다.',
-    'importWarning.psd32Bit': '32비트 예측 채널 데이터는 지원하지 않습니다.',
     'importWarning.psdDuotone': '듀오톤을 그레이스케일로 읽었습니다.',
     'importWarning.psdMultichannel': '멀티채널을 첫 채널의 그레이스케일로 읽었습니다.',
     'importWarning.psdIndexedNoPalette': '팔레트가 없는 인덱스 컬러를 그레이스케일로 읽었습니다.',
@@ -14927,9 +14925,6 @@ enum AppStrings {
     'importWarning.psdVectorMask': '{name} : masque vectoriel ignoré.',
     'importWarning.psdExtraChannels':
         'Canaux supplémentaires du document ignorés.',
-    'importWarning.psd32Bit':
-        'Les données de canal prédites en 32 bits ne sont pas prises en '
-        'charge.',
     'importWarning.psdDuotone': 'Bichromie lue en niveaux de gris.',
     'importWarning.psdMultichannel':
         'Multicanal lu en niveaux de gris de son premier canal.',
@@ -18411,7 +18406,6 @@ enum AppStrings {
     'importWarning.psdBitDepth': '{depth} 位文档已降为 8 位。',
     'importWarning.psdVectorMask': '{name}：已忽略矢量蒙版。',
     'importWarning.psdExtraChannels': '已忽略文档的额外通道。',
-    'importWarning.psd32Bit': '不支持 32 位预测通道数据。',
     'importWarning.psdDuotone': '双色调按灰度读取。',
     'importWarning.psdMultichannel': '多通道按其第一个通道的灰度读取。',
     'importWarning.psdIndexedNoPalette': '无调色板的索引颜色按灰度读取。',
@@ -21716,7 +21710,6 @@ enum AppStrings {
     'importWarning.psdBitDepth': '{depth} 位元文件已降為 8 位元。',
     'importWarning.psdVectorMask': '{name}：已忽略向量遮罩。',
     'importWarning.psdExtraChannels': '已忽略文件的額外通道。',
-    'importWarning.psd32Bit': '不支援 32 位元預測通道資料。',
     'importWarning.psdDuotone': '雙色調以灰階讀取。',
     'importWarning.psdMultichannel': '多通道依其第一個通道的灰階讀取。',
     'importWarning.psdIndexedNoPalette': '無調色盤的索引顏色以灰階讀取。',

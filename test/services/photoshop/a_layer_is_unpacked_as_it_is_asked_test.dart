@@ -96,18 +96,6 @@ void main() {
     }
   });
 
-  test('32-bit samples it cannot step back together are said, once', () {
-    final bytes = layered();
-    bytes[23] = 32;
-    for (final red in [0xA1, 0xB2]) {
-      bytes[planeOf(bytes, red) - 1] = 3;
-    }
-    expect(
-      [for (final said in readPsdDocument(bytes).warnings) said.key],
-      ['psdBitDepth', 'psd32Bit'],
-    );
-  });
-
   test('that it has a picture, and a mask that is baked into it, are known '
       'before', () {
     final document = readPsdDocument(layered());

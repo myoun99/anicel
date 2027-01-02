@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/srgb_byte.dart';
 import 'package:anicel/src/services/photoshop/psd_pixels.dart';
 import 'package:anicel/src/services/photoshop/psd_reader.dart';
 
@@ -160,11 +161,22 @@ void main() {
       for (final (index, value) in values.indexed) {
         raw.setFloat32(index * 4, value);
       }
-      final samples = Uint8List(values.length);
-      psdSamplesToEightBit(raw.buffer.asUint8List(), samples, depth: 32);
+      Uint8List eightBit({required bool colour}) {
+        final samples = Uint8List(values.length);
+        psdSamplesToEightBit(
+          raw.buffer.asUint8List(),
+          samples,
+          depth: 32,
+          colour: colour,
+        );
+        return samples;
+      }
+
+      expect(eightBit(colour: false), [0, 128, 255, 0, 255, 0, 255, 0]);
       expect(
-        samples,
-        [0, 128, 255, 0, 255, 0, 255, 0],
+        eightBit(colour: true),
+        [0, 188, 255, 0, 255, 0, 255, 0],
+        reason: 'a colour of 32 bits is light, a mask a share',
       );
     });
 
@@ -696,6 +708,128 @@ void main() {
       );
       expect(document.layers, isEmpty);
       expect(document.composite, isNotNull);
+    });
+  });
+
+  /// 🐞H72 (검증/메인PC 2027-01-02): none of Photoshop's 16-bit files had a
+  /// layer to bring in. It keeps those of a document deeper than 8 bits in a
+  /// block of the document's own, their place left empty.
+  group('a document deeper than 8 bits', () {
+    for (final depth in [16, 32]) {
+      for (final psb in [false, true]) {
+        test('$depth bits${psb ? ', a large one' : ''}: every layer, as the '
+            'same layers of 8 are', () {
+          PsdDocument at(int depth, {int compression = 0}) => readPsdDocument(
+            buildPsd(
+              width: 6,
+              height: 4,
+              depth: depth,
+              psb: psb,
+              layers: [
+                PsdTestLayer(
+                  name: 'under',
+                  left: 0,
+                  top: 0,
+                  right: 6,
+                  bottom: 4,
+                  planes: psdSolidPlanes(6, 4, [10, 20, 30]),
+                  compression: compression,
+                ),
+                PsdTestLayer(
+                  name: 'over',
+                  unicodeName: '위',
+                  left: 1,
+                  top: 1,
+                  right: 4,
+                  bottom: 3,
+                  planes: [
+                    Uint8List.fromList([255, 0, 128, 40, 50, 60]),
+                    Uint8List.fromList([1, 2, 3, 4, 5, 6]),
+                    Uint8List.fromList([90, 80, 70, 60, 50, 40]),
+                  ],
+                  alpha: Uint8List.fromList([255, 128, 64, 32, 16, 0]),
+                  opacity: 77,
+                  hidden: true,
+                  blend: 'mul ',
+                  compression: compression,
+                ),
+              ],
+              compositePlanes: psdSolidPlanes(6, 4, [1, 2, 3]),
+            ),
+          );
+          List<Object?> read(PsdDocument document, {bool light = false}) => [
+            for (final layer in document.layers)
+              (
+                layer.name,
+                (layer.left, layer.top, layer.width, layer.height),
+                (layer.opacity, layer.visible, layer.blendKey),
+                [
+                  for (final (i, sample) in layer.pixels!.indexed)
+                    if (light && i % 4 != 3)
+                      srgbByteOf(sample / 255)
+                    else
+                      sample,
+                ].join(','),
+              ),
+          ];
+          final shallow = read(at(8), light: depth == 32);
+
+          expect(shallow, hasLength(2), reason: '⛔premise');
+          for (final compression in [0, 1, 2, 3]) {
+            expect(
+              read(at(depth, compression: compression)),
+              shallow,
+              reason: 'compression $compression',
+            );
+          }
+        });
+      }
+    }
+
+    test('its merged picture is transparent where its layers say so, and '
+        'where the document does', () {
+      PsdDocument flat({required bool says}) => readPsdDocument(
+        buildPsd(
+          width: 2,
+          height: 1,
+          channels: 4,
+          depth: 16,
+          saysMergedAlpha: says,
+          compositePlanes: [
+            for (final sample in [9, 8, 7, 100])
+              Uint8List.fromList([sample, sample]),
+          ],
+        ),
+      );
+      final layered = readPsdDocument(
+        buildPsd(
+          width: 2,
+          height: 1,
+          channels: 4,
+          depth: 16,
+          mergedAlpha: true,
+          layers: [
+            PsdTestLayer(
+              name: 'ink',
+              left: 0,
+              top: 0,
+              right: 2,
+              bottom: 1,
+              planes: psdSolidPlanes(2, 1, [9, 8, 7]),
+            ),
+          ],
+          compositePlanes: [
+            for (final sample in [9, 8, 7, 100])
+              Uint8List.fromList([sample, sample]),
+          ],
+        ),
+      );
+
+      expect(layered.composite!.take(4), [9, 8, 7, 100]);
+      expect(layered.layers.single.name, 'ink');
+      expect(flat(says: true).composite!.take(4), [9, 8, 7, 100]);
+      expect(flat(says: true).layers, isEmpty);
+      expect(flat(says: false).composite!.take(4), [9, 8, 7, 255]);
     });
   });
 

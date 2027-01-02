@@ -42,7 +42,6 @@ void main() {
     'psdBitDepth',
     'psdVectorMask',
     'psdExtraChannels',
-    'psd32Bit',
     'psdDuotone',
     'psdMultichannel',
     'psdIndexedNoPalette',

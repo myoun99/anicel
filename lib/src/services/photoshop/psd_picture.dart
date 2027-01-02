@@ -124,7 +124,7 @@ final class PsdPicture {
 
   PsdPlaneRows? _rowsOf(int id) => switch (stored[id]) {
     null => null,
-    final plane => psdPlaneRows(plane, samples),
+    final plane => psdPlaneRows(plane, samples, colour: id >= 0),
   };
 
   /// The mask as it lies over a row of the document: that one row of its

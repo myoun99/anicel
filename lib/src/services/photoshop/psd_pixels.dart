@@ -104,7 +104,7 @@ const int _zipPredicted = 3;
 typedef PsdPlaneRows = ({Uint8List row, void Function(int y) read});
 
 /// The rows of [plane], each unpacked as it is read, and normalised to 8
-/// bits per sample.
+/// bits per sample — a [colour]'s, or a coverage's: an alpha, a mask.
 ///
 /// 🚨A PLANE IS NOT HELD UNPACKED: PackBits packs each row apart. ⚠️A
 /// deflate stream does not, so one is inflated whole first — Photoshop
@@ -113,7 +113,11 @@ typedef PsdPlaneRows = ({Uint8List row, void Function(int y) read});
 /// Everything above 8 bits comes down to 8: the cel store is 8-bit RGBA, so
 /// a 16-bit document is not refused, it is stepped down (and the reader
 /// says so out loud).
-PsdPlaneRows psdPlaneRows(PsdStoredPlane plane, PsdSamples samples) {
+PsdPlaneRows psdPlaneRows(
+  PsdStoredPlane plane,
+  PsdSamples samples, {
+  required bool colour,
+}) {
   final (:compression, :lengths, :data, :width, :height) = plane;
   final depth = samples.depth;
   final bytesPerRow = psdBytesPerRow(width: width, depth: depth);
@@ -158,7 +162,7 @@ PsdPlaneRows psdPlaneRows(PsdStoredPlane plane, PsdSamples samples) {
     row: row,
     read: (y) {
       read(y);
-      psdSamplesToEightBit(raw, row, depth: depth);
+      psdSamplesToEightBit(raw, row, depth: depth, colour: colour);
     },
   );
 }
@@ -166,22 +170,12 @@ PsdPlaneRows psdPlaneRows(PsdStoredPlane plane, PsdSamples samples) {
 void Function(int y) _rowsInto(Uint8List row, Uint8List plane) =>
     (y) => row.setRange(0, row.length, plane, y * row.length);
 
-/// What reading [plane] at [depth] loses, or null.
-///
-/// 32-bit prediction transposes the float bytes before delta-coding them,
-/// and no animation PSD has ever arrived that way. Saying so beats
-/// guessing: the plane reads as noise otherwise, which looks like our bug.
-ImportWarning? psdPlaneWarning(PsdStoredPlane plane, {required int depth}) =>
-    depth == 32 && plane.compression == _zipPredicted
-    ? const ImportWarning(
-        'psd32Bit',
-        '32-bit predicted channel data is not supported.',
-      )
-    : null;
-
 /// ZIP-with-prediction stores each sample as its delta from the one before
-/// it on the same row — its bytes left as they are at 32 bits
-/// ([psdPlaneWarning]).
+/// it on the same row.
+///
+/// At 32 bits it is the BYTES that are, all of the row's together, and they
+/// stand there by their weight: every sample's first byte, then every one's
+/// second. ↩️Left as they were till 2027-01-02, and said: noise.
 void _undoPrediction(
   Uint8List raw, {
   required int width,
@@ -189,11 +183,21 @@ void _undoPrediction(
   required int depth,
   required int bytesPerRow,
 }) {
-  if (depth == 8) {
+  if (depth == 8 || depth == 32) {
     for (var y = 0; y < height; y += 1) {
-      final start = y * bytesPerRow;
-      for (var x = 1; x < width; x += 1) {
-        raw[start + x] = (raw[start + x] + raw[start + x - 1]) & 0xFF;
+      final row = Uint8List.sublistView(
+        raw,
+        y * bytesPerRow,
+        (y + 1) * bytesPerRow,
+      );
+      for (var at = 1; at < bytesPerRow; at += 1) {
+        row[at] = (row[at] + row[at - 1]) & 0xFF;
+      }
+      if (depth == 32) {
+        final byWeight = Uint8List.fromList(row);
+        for (var at = 0; at < bytesPerRow; at += 1) {
+          row[at] = byWeight[(at & 3) * width + (at >> 2)];
+        }
       }
     }
     return;
@@ -212,11 +216,12 @@ void _undoPrediction(
 }
 
 /// The samples [raw] holds at [depth] bits each, as 8 bits into [samples] —
-/// as many as that is long.
+/// as many as that is long, a [colour]'s or a coverage's.
 void psdSamplesToEightBit(
   Uint8List raw,
   Uint8List samples, {
   required int depth,
+  required bool colour,
 }) {
   final count = samples.length;
   switch (depth) {
@@ -234,26 +239,32 @@ void psdSamplesToEightBit(
     case 32:
       final view = ByteData.sublistView(raw);
       for (var x = 0; x < count; x += 1) {
-        samples[x] = _eightBitOf(view.getFloat32(x * 4));
+        samples[x] = _eightBitOf(view.getFloat32(x * 4), colour: colour);
       }
     default:
       throw FormatException('Unsupported Photoshop bit depth $depth.');
   }
 }
 
-/// A 32-bit sample [value] (1.0 = full) as 8 bits, cut to 0…255.
+/// A 32-bit sample [value] (1.0 = full) as 8 bits, cut to 0…255 — past
+/// white it is white, as Photoshop shows it unexposed.
+///
+/// 🚨A [colour] of a 32-bit document is LIGHT, which 8 bits keep by sRGB's
+/// transfer; an alpha or a mask is a share, and stays as it is. ↩️Its light
+/// was taken for what a screen is sent till 2027-01-02, and the picture came
+/// in dark: half the light is 188, not 128.
 ///
 /// 🧭관제 (gpu-export-path ③, 2026-11-05): a sample that is no number
 /// stands at the end it leans to — NaN and −∞ 0, +∞ 255 — where `round`
 /// used to throw and take the whole import with it.
-int _eightBitOf(double value) {
+int _eightBitOf(double value, {required bool colour}) {
   if (value.isNaN || value <= 0) {
     return 0;
   }
   if (value >= 1) {
     return 255;
   }
-  return (value * 255).round();
+  return colour ? srgbByteOf(value) : (value * 255).round();
 }
 
 /// What a document of [mode] loses as it is read, or null.
