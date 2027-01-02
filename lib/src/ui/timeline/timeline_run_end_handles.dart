@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../core/signed_memo.dart';
@@ -12,6 +13,7 @@ import '../dashed_path.dart';
 import '../input/control_press_claim.dart' show ControlPressClaim;
 import '../repaint_props.dart';
 import 'axis_turn.dart' show extentAlong;
+import 'memo_token.dart' show ByIdentity;
 import 'timeline_cell_style.dart'
     show timelineDrawingHeldColor, timelineTextOnColor;
 import 'timeline_frame_geometry.dart';
@@ -20,6 +22,7 @@ import '../text/app_face.dart';
 import '../text/laid_out_glyph.dart';
 import '../theme/app_theme.dart' show AppCursors;
 import '../theme/text_on_ground.dart' show textOnColor;
+import '../widgets/live_sheet.dart';
 
 /// Session-level hooks for the run-edge affordances (UI-R9 #10, TVP
 /// style): [+] adds NEW one-frame drawings by dragging (one-undo drag
@@ -503,15 +506,37 @@ class TimelineRunLetterButton extends StatefulWidget {
       _TimelineRunLetterButtonState();
 }
 
+/// What a hand does with a [TimelineRunLetterButton]: a pointer on it, its
+/// list [open].
+typedef RunLetterHand = ({bool hovered, bool open});
+
 class _TimelineRunLetterButtonState extends State<TimelineRunLetterButton> {
-  bool _hovered = false;
-  bool _open = false;
+  /// Heard by the letter's paint alone, on a layer of its own
+  /// ([LiveSheet.inPlace]). ↩️The button was built again for it, in the
+  /// picture its row is part of: a pointer onto a lane's letter took the
+  /// timeline dock's image again, or the storyboard's row's
+  /// (`pointer_sweep.dart`, 2027-01-02).
+  final ValueNotifier<RunLetterHand> _hand = ValueNotifier((
+    hovered: false,
+    open: false,
+  ));
+
+  @override
+  void dispose() {
+    _hand.dispose();
+    super.dispose();
+  }
+
+  void _hover(bool on) => _hand.value = (hovered: on, open: _hand.value.open);
+
+  void _opened(bool on) =>
+      _hand.value = (hovered: _hand.value.hovered, open: on);
 
   Future<void> _press() async {
-    setState(() => _open = true);
+    _opened(true);
     await widget.open(context);
     if (mounted) {
-      setState(() => _open = false);
+      _opened(false);
     }
   }
 
@@ -524,26 +549,23 @@ class _TimelineRunLetterButtonState extends State<TimelineRunLetterButton> {
       onTap: () => unawaited(_press()),
       child: MouseRegion(
         cursor: AppCursors.pressWhen(live: true),
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
+        onEnter: (_) => _hover(true),
+        onExit: (_) => _hover(false),
         child: ControlPressClaim(
           onPressed: () => unawaited(_press()),
-          child: CustomPaint(
-            painter: RunLetterPainter(
-              letter: widget.letter,
-              type: styleInked(
-                styleSized(
+          child: LiveSheet.inPlace(
+            child: CustomPaint(
+              painter: RunLetterPainter(
+                letter: widget.letter,
+                sized: styleSized(
                   appFaceOf(DefaultTextStyle.of(context).style),
                   glyph * widget.fit,
                 ),
-                timelineRunGlyphColor(
-                  Theme.of(context).colorScheme,
-                  hovered: _hovered,
-                  operating: _open,
-                ),
+                colorScheme: Theme.of(context).colorScheme,
+                hand: _hand,
               ),
+              child: const SizedBox.expand(),
             ),
-            child: const SizedBox.expand(),
           ),
         ),
       ),
@@ -551,12 +573,30 @@ class _TimelineRunLetterButtonState extends State<TimelineRunLetterButton> {
   }
 }
 
-/// [TimelineRunLetterButton]'s letter, in the ink the pointer gives it.
+/// [TimelineRunLetterButton]'s letter, in the ink the [hand] gives it.
 class RunLetterPainter extends CustomPainter with RepaintOnProps {
-  RunLetterPainter({required this.letter, required this.type});
+  RunLetterPainter({
+    required this.letter,
+    required this.sized,
+    required this.colorScheme,
+    required this.hand,
+  }) : super(repaint: hand);
 
   final String letter;
-  final TextStyle type;
+
+  /// Its face at its size.
+  final TextStyle sized;
+  final ColorScheme colorScheme;
+  final ValueListenable<RunLetterHand> hand;
+
+  TextStyle get type => styleInked(
+    sized,
+    timelineRunGlyphColor(
+      colorScheme,
+      hovered: hand.value.hovered,
+      operating: hand.value.open,
+    ),
+  );
 
   @override
   void paint(Canvas canvas, Size size) => paintTimelineRunGlyph(
@@ -570,7 +610,7 @@ class RunLetterPainter extends CustomPainter with RepaintOnProps {
   bool hitTest(Offset position) => true;
 
   @override
-  Object get props => (letter, type);
+  Object get props => (letter, sized, colorScheme, ByIdentity(hand));
 }
 
 /// The pattern span's outline (UI-R19 #2).
