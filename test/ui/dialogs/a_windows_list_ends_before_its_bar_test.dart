@@ -46,6 +46,10 @@ void main() {
         final bar = find.byType(AppScrollbar);
         expect(bar, findsOneWidget, reason: 'and none laid over the lines');
         final lane = tester.getRect(bar);
+        // The window as it is drawn: the widget is the screen it stands on.
+        final box = find
+            .descendant(of: find.byType(Dialog), matching: find.byType(Column))
+            .first;
         final said = find.text(line);
         expect(said, findsNWidgets(count));
         for (final text in said.evaluate()) {
@@ -54,8 +58,7 @@ void main() {
         }
         expect(
           lane.right,
-          tester.getRect(find.byType(AppWindow)).right -
-              AppWindow.defaultBodyPadding.right,
+          tester.getRect(box).right - AppWindow.defaultBodyPadding.right,
           reason: 'at the window\'s side',
         );
       });
