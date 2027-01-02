@@ -1673,11 +1673,15 @@ void main() {
     // picture-seconds-late): 「값이 정해진 순간(손을 뗌 · 숫자 입력 ·
     // 되돌리기)에는 앞의 실행을 멈추는 것」 — it ends where it is, seen by
     // no one, and the value's own is the next.
-    held = false;
+    // ⛔Held, and not asked a beat after the one before it ended: free to
+    // run, the value's own was up within the beat (a Mac, five of six runs,
+    // 2027-01-03).
     inHand.value = false;
     answers.last.complete();
-    await lendBothClocks(tester, rounds: 1);
+    await lendBothClocks(tester, rounds: 8);
+    expect(answers, hasLength(7), reason: 'the value\'s own runs');
     expect(differences(shown, await shotOf(tester, screen)), isEmpty);
+    answers.last.complete();
     await lendBothClocks(tester, rounds: 8);
     expect(differences(theLast, await shotOf(tester, screen)), isEmpty);
     expect([
