@@ -396,7 +396,11 @@ void main() {
 /// pictures-a-notch-behind-their-labels Q3): +1 in
 /// timeline/timeline_grid_shapes — what the grid's CPU raster drew of a
 /// stand-in or a grip, laid 1:1 on the device pixels it was counted on.
-const int _knownRawDraws = 20;
+/// **21** on 2027-01-02 (a-well-lights-on-the-sheet): +1 in
+/// widgets/raster_grid_fit — the looks that lie still on a sheet put back out
+/// of one image in one draw, every pixel of it on exactly one of the
+/// device's, its quality said on its own paint (`RasterGridFit.blitParts`).
+const int _knownRawDraws = 21;
 
 final RegExp _rawImageDraw = RegExp(
   r'\.drawImage\(|\.drawImageRect\(|\.drawImageNine\(|\.drawAtlas\(|'
