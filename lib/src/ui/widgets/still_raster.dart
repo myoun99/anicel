@@ -995,14 +995,15 @@ class _StillLayer extends TickSceneLayer {
   /// Takes the region in a gap in the frames ([_FrameGap]), for the next
   /// frame that comes anyway: one owed its image, or one drawn from strata
   /// in which a live tick has stood still — taken again with that tick in
-  /// its stratum ([_stillShows]).
-  void _takeInAGap() {
+  /// its stratum ([_stillShows]). Whether it took one.
+  bool _takeInAGap() {
     final strata = _strata;
     if (strata == null) {
-      if (_owedAnImage && _capture()) {
-        markNeedsAddToScene();
+      if (!_owedAnImage || !_capture()) {
+        return false;
       }
-      return;
+      markNeedsAddToScene();
+      return true;
     }
     if (attached &&
         _owner._gate() == StillStandDown.none &&
@@ -1012,7 +1013,9 @@ class _StillLayer extends TickSceneLayer {
       // so the wait learns nothing from them ([_drop]).
       strata.dispose();
       markNeedsAddToScene();
+      return true;
     }
+    return false;
   }
 
   /// Takes the region's strata as the scene last had it — every stratum a
@@ -1275,6 +1278,13 @@ typedef _Piece = ({Rect from, Offset at});
 /// ([_StillLayer._givesWayTo]). That asks for no frame either, and lands
 /// on none. A region that backed off waits as many more steps as it would
 /// have frames, so what changes every so often is not taken every time.
+///
+/// 🚨A STEP IS ONE IMAGE'S, AND A REGION THAT TAKES NONE USES UP NONE
+/// (2027-01-02). ↩️It did, and every sheet of looks has two such regions
+/// while its looks are few ([StillStandDown.few]): 🔬the envelope's view
+/// pill, its brush switched on, was still drawn live where the switch
+/// before had it from its image — 318 pixels apart by 1/255, which
+/// `the_brush_switch_repaints_nothing_test` saw on Impeller.
 abstract final class _FrameGap {
   /// The quiet a region waiting the shortest wait needs: its
   /// [StillRaster.stillFrames] at 60Hz. It is what keeps two images apart
@@ -1317,10 +1327,11 @@ abstract final class _FrameGap {
       for (final layer in _owed)
         if (waited >= layer._stillFramesNeeded) layer,
     ];
-    for (final layer in ready) {
-      if (!layer._givesWayTo(ready)) {
-        _owed.remove(layer);
-        layer._takeInAGap();
+    while (ready.isNotEmpty) {
+      final next = ready.firstWhere((layer) => !layer._givesWayTo(ready));
+      ready.remove(next);
+      _owed.remove(next);
+      if (next._takeInAGap()) {
         break;
       }
     }

@@ -14,6 +14,7 @@ import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/repaint_cause.dart';
 import 'package:anicel/src/ui/panels/onion_skin_panel.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart';
+import 'package:anicel/src/ui/widgets/live_sheet.dart';
 import 'package:anicel/src/ui/widgets/raster_grid_fit.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
@@ -785,6 +786,61 @@ void main() {
       await tester.binding.delayed(step);
       expect(taken(), ['outer', 'inner', 'beside']);
     });
+
+    for (final first in [true, false]) {
+      testWidgets('🎯regions that take none use up no step — a sheet\'s few '
+          'looks, ${first ? 'before' : 'after'} the rest', (tester) async {
+        final sheet = Expanded(
+          child: LiveSheet(child: _box(color: _blue)),
+        );
+        await pumpSurface(
+          tester,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (first) sheet,
+              Expanded(
+                child: StillRaster(
+                  debugLabel: 'outer',
+                  child: StillRaster(debugLabel: 'inner', child: _box()),
+                ),
+              ),
+              if (!first) sheet,
+            ],
+          ),
+          left: _left,
+          width: _width,
+          height: _height,
+        );
+        await lastFrame(tester);
+        final regions = _regionsByLabel(tester);
+        List<String> taken() => [
+          for (final MapEntry(key: label, value: region) in regions.entries)
+            if (region.debugCaptureCount > 0) label,
+        ];
+        await tester.binding.delayed(step);
+        expect(taken(), ['outer']);
+        await tester.binding.delayed(step);
+        expect(
+          taken(),
+          ['outer', 'inner'],
+          reason: 'the inner one gives its turn to one that takes, and to no '
+              'other',
+        );
+        expect(
+          [
+            for (final region in StillRaster.census)
+              if (region.apart) region.standDown,
+          ],
+          everyElement(StillStandDown.few),
+          reason: '⛔premise: the sheet\'s two were asked, and took none',
+        );
+        expect(
+          StillRaster.census.where((region) => region.apart),
+          hasLength(2),
+        );
+      });
+    }
 
     testWidgets('a region that threw an image away waits as many more steps '
         'as it would frames', (tester) async {
