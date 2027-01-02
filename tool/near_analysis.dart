@@ -15,9 +15,12 @@ import 'dart:io';
 
 import 'import_graph.dart';
 
-/// More files than this are asked as the whole: a command on Windows holds
-/// no more, and their analysis is as long.
-const kNearAnalysisMost = 300;
+/// Files whose paths come to more letters than this are asked as the whole:
+/// a command handed to `dart` on Windows holds 8,191, the rest of its words
+/// among them. ↩️It was 300 files, and 143 of them, 8,098 letters, were
+/// refused as 「The input line is too long」 and read as an analysis that is
+/// not clean (2027-01-02).
+const kNearAnalysisLetters = 7000;
 
 /// What to analyze of [changed] in a tree whose imports are [graph], or null
 /// for the whole of it: where a file changed that says how everything is
@@ -31,7 +34,8 @@ List<String>? nearAnalysis(
     for (final MapEntry(key: file, value: imports) in graph.entries)
       if (changed.contains(file) || imports.any(changed.contains)) file,
   };
-  return near.length > kNearAnalysisMost ? null : (near.toList()..sort());
+  final letters = near.fold(0, (sum, file) => sum + file.length + 1);
+  return letters > kNearAnalysisLetters ? null : (near.toList()..sort());
 }
 
 final _readsEverything = RegExp(

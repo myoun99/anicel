@@ -35,13 +35,14 @@ void main() {
         'packages/gpu_engine/pubspec.lock']) {
       expect(nearAnalysis({file}, graph), isNull, reason: file);
     }
+    // Of 49 letters and the space after: what a command holds is letters.
     Map<String, Set<String>> read(int by) => {
-      for (var i = 0; i < by; i++) 'test/t$i.dart': {'lib/a.dart'},
+      for (var i = 0; i < by; i++)
+        'test/${'$i'.padLeft(39, 'x')}.dart': {'lib/a.dart'},
     };
-    expect(
-      nearAnalysis({'lib/a.dart'}, read(kNearAnalysisMost)),
-      hasLength(kNearAnalysisMost),
-    );
-    expect(nearAnalysis({'lib/a.dart'}, read(kNearAnalysisMost + 1)), isNull);
+    const most = kNearAnalysisLetters ~/ 50;
+    expect(nearAnalysis({'lib/a.dart'}, read(most)), hasLength(most));
+    expect(nearAnalysis({'lib/a.dart'}, read(most + 1)), isNull);
+    expect(kNearAnalysisLetters, lessThan(8191 - 1000));
   });
 }
