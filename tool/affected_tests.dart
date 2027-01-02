@@ -538,6 +538,7 @@ Future<void> main(List<String> args) async {
   final twin = twinAsked == null ? null : _twinAt(twinAsked);
   // Every way in runs past the same cache, so every one knows what changed.
   final changed = _changedFiles(base);
+  if (_onOtherLanes(base) case final said?) _report(said);
 
   Future<Never> run(
     List<String> files, {
@@ -1049,6 +1050,53 @@ Set<String> _changedFiles(String base) {
   merged.addAll(_gitLines(['diff', '--name-only', '--cached']));
   merged.addAll(_gitLines(['ls-files', '--others', '--exclude-standard']));
   return merged.where((f) => f.isNotEmpty).toSet();
+}
+
+/// What a run says of a tree that holds commits of other lanes [base] does
+/// not — [merged], each lane's tip that [head] holds, and how many commits
+/// that is — or null of one that lies on [base] alone. A lane's own, [branch],
+/// is not another's, nor one that ends where this tree does.
+///
+/// ↩️2027-01-02: a landing laid a lane on the two before it in the bundle
+/// and did not land it. Its owner measured that tree as its own, and told
+/// 유저 whose the fault was from it (관제).
+String? onOtherLanes({
+  required Map<String, String> merged,
+  required String head,
+  required String branch,
+  required int Function(String tip) commits,
+  String base = 'master',
+}) {
+  final others = {
+    for (final MapEntry(key: lane, value: tip) in merged.entries)
+      if (lane != branch && tip != head) lane: commits(tip),
+  };
+  if (others.isEmpty) return null;
+  final most = others.values.reduce((a, b) => a > b ? a : b);
+  return '⚠️this tree lies on $most commit(s) $base does not hold, of other '
+      'lanes: ${others.keys.join(', ')} — what is red or slow here may be '
+      'theirs.';
+}
+
+String? _onOtherLanes(String base) {
+  final merged = {
+    for (final line in _gitLines([
+      'for-each-ref',
+      '--merged=HEAD',
+      '--no-merged=$base',
+      '--format=%(refname:short) %(objectname)',
+      'refs/heads/work',
+    ]))
+      line.split(' ').first: line.split(' ').last,
+  };
+  if (merged.isEmpty) return null;
+  return onOtherLanes(
+    merged: merged,
+    head: _gitLines(['rev-parse', 'HEAD']).firstOrNull ?? '',
+    branch: _gitLines(['branch', '--show-current']).firstOrNull ?? '',
+    commits: (tip) => _gitLines(['rev-list', '$base..$tip']).length,
+    base: base,
+  );
 }
 
 /// Whether the checkout [root] holds its commits and nothing else: what a
