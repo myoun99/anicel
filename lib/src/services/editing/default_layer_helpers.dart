@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import '../../models/covering_storyboard_normalize.dart'
     show timelineMadeAConte;
@@ -199,12 +201,13 @@ Layer bornRowOfKind(
         .copyWith(mark: LayerMark.bornOfKind(kind));
 
 /// How long the cut of [row] is once [row] is its conte: to the end of the
-/// last block, where one starts past the cut's own.
+/// last block, where that is past the cut's own.
 ///
 /// 🗣️a-row-made-conte-takes-its-cut-to-its-last-block (유저 2027-01-02):
 /// 「컷이 거기까지 길어짐. 근데 애초에 콘티로 바꾼 순간 길어지도록. 그게
-/// 직관적이니까」. ↩️Such a block stood past the conte's end, and the cut went
-/// out to it at the first comma after.
+/// 직관적이니까」 — and of a block that only runs on past the end: 「블록이
+/// 우선이긴해」. ↩️That one was cut short, and one past the end stood there
+/// till the first comma took the cut out to it.
 int cutLengthToTheLastBlockOf(
   Project project,
   ({CutId cutId, LayerId layerId}) row,
@@ -218,9 +221,9 @@ int cutLengthToTheLastBlockOf(
           layer.timeline,
         ).where((block) => !block.entry.ghost).lastOrNull;
   final head = cutTransitionHandlesIn(project, row.cutId).head;
-  return last == null || last.startIndex < head + duration
+  return last == null
       ? duration
-      : last.endIndexExclusive - head;
+      : math.max(duration, last.endIndexExclusive - head);
 }
 
 /// The row [row] laid over the whole of its cut, as one that turns into the

@@ -181,25 +181,46 @@ void main() {
     }
   }
 
-  test('a cut is as long as it was where its row\'s last block starts in it, '
-      'however far that runs', () {
-    final (:s, :one, two: _, :row, there: _) = linkedCuts(shown: 1);
-    final end = cutOf(s, one).duration;
-    final lane = cutOf(s, one).layers.byId(row)!.timeline;
-    s.repository.replaceLayer(
-      layer: cutOf(s, one).layers.byId(row)!.copyWith(
-        timeline: {
-          0: lane[0]!,
-          end - 1: lane[2]!.copyWith(length: 4),
-        },
-      ),
-    );
+  // 🗣️유저 2027-01-02, of a block that only runs on past the end: 「블록이
+  // 우선이긴해」.
+  for (final over in [-1, 0, 1, 4]) {
+    for (final pressed in ['here', 'there']) {
+      test('🚨a cut whose last block ends $over from its end: no block is cut '
+          'short, and the cut moves for none that ends in it — $pressed', () {
+        final (:s, :one, :two, :row, :there) = linkedCuts(shown: 1);
+        final end = cutOf(s, one).duration;
+        final lane = cutOf(s, one).layers.byId(row)!.timeline;
+        s.repository.replaceLayer(
+          layer: cutOf(s, one).layers.byId(row)!.copyWith(
+            timeline: {
+              0: lane[0]!,
+              end - 2: lane[2]!.copyWith(length: 2 + over),
+            },
+          ),
+        );
+        final cuts = [cutOf(s, one), cutOf(s, two)];
 
-    s.layerSwitches.changeLayerKind(row, LayerKind.storyboard);
+        s.layerSwitches.changeLayerKind(
+          pressed == 'here' ? row : there,
+          LayerKind.storyboard,
+        );
 
-    expect(cutOf(s, one).layers.byId(row)!.kind, LayerKind.storyboard);
-    expect(cutOf(s, one).duration, end);
-  });
+        final turned = cutOf(s, one).layers.byId(row)!;
+        expect(turned.kind, LayerKind.storyboard);
+        expect(
+          (cutOf(s, one).duration, cutOf(s, two).duration),
+          (over < 0 ? end : end + over, cuts.last.duration),
+        );
+        expect(
+          turned.timeline[end - 2]!.length,
+          over < 0 ? 2 : 2 + over,
+          reason: 'its own length, or to the end of the cut',
+        );
+        s.historyManager.undo();
+        expect([cutOf(s, one), cutOf(s, two)], cuts);
+      });
+    }
+  }
 
   test('🚨a cut ends where the furthest of the rows that turn does: one '
       'riding the row too', () {
@@ -268,9 +289,10 @@ void main() {
   // for, and its first and last panels hold over it — which the store gives
   // no row with a block past its end.
   for (final past in ['one', 'every']) {
-    for (final beyond in [1, 4]) {
+    for (final beyond in [-1, 1, 4]) {
       test('🚨with an O.L between them, $past block $beyond past the end of '
-          'each: every frame the cuts draw shows a cel', () {
+          'each: the cuts end with it, the O.L between them as it was, and '
+          'every frame they draw shows a cel', () {
         final (:s, :one, :two, :row, :there) = linkedCuts(shown: 1);
         final bank = cutOf(s, one).layers.byId(row)!.timeline;
         s.transitions.updateTransitionInstructions({
@@ -295,11 +317,12 @@ void main() {
             layer: cutOf(s, id).layers.byId(its)!.copyWith(
               timeline: {
                 if (past == 'one') handles.head: bank[0]!,
-                ends[id]! + beyond: bank[2]!,
+                ends[id]! + beyond: bank[2]!.copyWith(length: 3),
               },
             ),
           );
         }
+        final cuts = [cutOf(s, one), cutOf(s, two)];
 
         s.layerSwitches.changeLayerKind(row, LayerKind.storyboard);
 
@@ -309,13 +332,14 @@ void main() {
             s.repository.requireProject(),
             id,
           );
+          expect((handles.head, handles.tail), id == one ? (0, 2) : (2, 0));
           final end = handles.head + cutOf(s, id).duration;
+          expect(end, ends[id]! + beyond + 3, reason: '$id');
           final last = drawingBlocks(
             lane,
           ).lastWhere((block) => !block.entry.ghost);
           expect(last.entry.frameId, bank[2]!.frameId);
           expect(last.endIndexExclusive, end, reason: 'the cut ends with it');
-          expect(end, greaterThan(ends[id]! + beyond), reason: '$id');
           expect(
             [
               for (var at = 0; at < end + handles.tail; at += 1)
@@ -325,6 +349,8 @@ void main() {
             reason: '$id',
           );
         }
+        s.historyManager.undo();
+        expect([cutOf(s, one), cutOf(s, two)], cuts);
       });
     }
   }
