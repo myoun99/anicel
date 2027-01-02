@@ -36,13 +36,17 @@ part of '../interactive_brush_edit_canvas_view.dart';
 /// — which in one go would take the outline the hand drags down with it.
 ///
 /// 🚨AN AREA IS LAID WITH NO WAIT FOR THE GPU: its pieces are asked one on
-/// another and told ([_ShapeLaying.layOnceTold]), and the frame after the
-/// last is told puts it up; a landing alone lays them waited ([land]).
+/// another and told ([_ShapeLaying.layOnceTold]), and it is up as the last
+/// is told ([_putUpTheArea]); a landing alone lays them waited ([land]).
 /// 🗣️the-stamp-cursor-rebuilds-on-every-hover-move-Q1 = a (유저 2026-12-10):
 /// 「한 프레임 늦게 따라가도 된다 — 앱이 안 멈춤」 — 🔬the stamp's ghost, an
 /// area laid where the cursor rests, stood the UI's thread 3.5 ms a frame for
 /// the GPU on the Surface (검증/서피스 12-09 21:12). ↩️An area was laid as a
-/// stroke is, a piece at a time for the frame's share, each waited for.
+/// stroke is, a piece at a time for the frame's share, each waited for. ↩️Told,
+/// it waited for the app's next frame to go up, and the newest asked for the
+/// one after that (till 2027-01-02): 🔬검증/서피스 2026-12-28, a gradient
+/// dragged came 50 ms a picture, of which the GPU had 10 (card a-gradient-
+/// fill-preview-stays-at-twenty-pictures-a-second).
 ///
 /// 🚨★★★A STROKE'S DABS GO TO THE ENGINE AS A HAND'S DO: the dabs a frame
 /// made, as ONE pile ([_pile]) — a hand stroke's step
@@ -348,13 +352,17 @@ class _BrushEditShapeShow implements ShapeShow {
       _askFrame();
       return;
     }
-    if (!laying.done) {
-      laying.layOnceTold(
-        (laid) => _told(_area, laid, of: _itself),
-        unput: (laid) => _unput(_area, laid, of: _itself, drop: _dropTheArea),
-      );
-      return;
-    }
+    laying.layOnceTold(
+      (laid) => _told(_area, laid, of: _itself, goesOn: _putUpTheArea),
+      unput: (laid) => _unput(_area, laid, of: _itself, drop: _dropTheArea),
+    );
+  }
+
+  /// The area being laid is whole: up now, in no frame of the app's where the
+  /// canvas is seen beneath the window. ⛔The next is begun at a frame, though:
+  /// what its pieces take of this thread is a frame's to bear once.
+  void _putUpTheArea() {
+    final laying = _area.laying!;
     if (_area.laid() != null) {
       _state._overlay.showResult(
         base: laying.base,
@@ -369,31 +377,32 @@ class _BrushEditShapeShow implements ShapeShow {
   }
 
   /// [area] told whole, or given up — the area [whole] lays, or the ground
-  /// of the stroke it lays: whichever is [area] [of] what it lays. Whole,
-  /// the next frame puts it up, or lays the stroke over it; given up, so is
+  /// of the stroke it lays: whichever is [area] [of] what it lays. Whole, it
+  /// [goesOn] — up, or the next frame lays the stroke over it; given up, so is
   /// what it lays, and the newest asked meanwhile is begun. An area no
   /// longer being laid was let go of meanwhile, and is nothing.
   void _told<W extends Object, L extends Object>(
     LaidWhole<W, L> whole,
     _ShapeLaying area, {
     required _ShapeLaying? Function(L laid) of,
+    required VoidCallback goesOn,
   }) {
     final laying = whole.laying;
     if (!_state.mounted || laying == null || !identical(of(laying), area)) {
       return;
     }
-    if (area.failed) {
-      if (whole.layingGivenUp() && whole.layTheNewest()) {
-        _askFrame();
-      }
-      return;
+    area.failed ? _giveUp(whole) : goesOn();
+  }
+
+  void _giveUp<W extends Object, L extends Object>(LaidWhole<W, L> whole) {
+    if (whole.layingGivenUp() && whole.layTheNewest()) {
+      _askFrame();
     }
-    _askFrame();
   }
 
   /// Tiles [area] answered were not put after all ([_told]'s [whole] and
   /// [of]): up, what it is laid for is laid again, [drop]ped first; whole
-  /// and not up yet, it is given up ([_told]); still being laid, it is
+  /// and not up yet, it is given up ([_giveUp]); still being laid, it is
   /// given up as it ends. One landed or let go of is nothing.
   void _unput<W extends Object, L extends Object>(
     LaidWhole<W, L> whole,
@@ -406,7 +415,7 @@ class _BrushEditShapeShow implements ShapeShow {
     }
     final laying = whole.laying;
     if (laying != null && identical(of(laying), area) && area.done) {
-      _told(whole, area, of: of);
+      _giveUp(whole);
       return;
     }
     final shown = whole.shown;
@@ -466,7 +475,7 @@ class _BrushEditShapeShow implements ShapeShow {
       return;
     }
     ground.layOnceTold(
-      (laid) => _told(_path, laid, of: _groundOf),
+      (laid) => _told(_path, laid, of: _groundOf, goesOn: _askFrame),
       unput: (laid) =>
           _unput(_path, laid, of: _groundOf, drop: _dropTheStroke),
     );

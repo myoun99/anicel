@@ -28,15 +28,7 @@ class _BrushEditOverlay {
     required BitmapSurface base,
     required BrushBlendMode blend,
     required List<PromotedStrokeTile> tiles,
-  }) {
-    final overlay = _overlayModel;
-    resetOverlay();
-    overlay.configureTileSize(base.tileSize);
-    overlay.erase = blend == BrushBlendMode.erase;
-    overlay.blendMode = blend;
-    overlay.preBlendBase = base;
-    overlay.showResultTiles(tiles);
-  }
+  }) => _overlayModel.showResult(base: base, blend: blend, tiles: tiles);
 
   void queueOverlayDabs(List<BrushDab> newDabs) {
     _state._pendingOverlayDabs.addAll(newDabs);

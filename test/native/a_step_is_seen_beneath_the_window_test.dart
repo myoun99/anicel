@@ -1840,16 +1840,6 @@ void main() {
     )>[
       ('the stroke let go of', (stroke, _) => stroke.overlay.reset()),
       (
-        'its result shown in its place',
-        (stroke, _) => stroke.overlay.showResultTiles([
-          PromotedStrokeTile(
-            TileCoord(x: 0, y: 0),
-            lineOf(RgbaColor(r: 9, g: 0, b: 0, a: 255)).tiles.values.single,
-            1,
-          ),
-        ]),
-      ),
-      (
         'the range of a held fill',
         (stroke, _) => stroke.overlay.showFillRange(
           FillRangeMark(
@@ -1898,6 +1888,45 @@ void main() {
         expect(seen, hasLength(4), reason: 'a step again, in no frame');
       });
     }
+
+    // 🗣️F-783 (유저 2027-01-02): 「변형이나 직선도형같은것도」. Each laying of
+    // a shape dragged is whole, and stands till it lands or is let go of.
+    // ↩️Drawn by the app's next frame, as what lands is.
+    testWidgets('🚨each laying of a shape in the hand is seen in no frame of '
+        'the app\'s, as a stroke\'s step is — and let go of, from the '
+        'canvas\'s paint on', (tester) async {
+      final (clock: _, together: _, :stroke, float: _, seenThrough: _) =
+          await aCanvas(tester, home: CanvasViewport());
+      await atRest(tester);
+      void laid(int red) => stroke.overlay.showResult(
+        base: lineOf(RgbaColor(r: 0, g: 0, b: 0, a: 0)),
+        blend: BrushBlendMode.color,
+        tiles: [
+          PromotedStrokeTile(
+            TileCoord(x: 0, y: 0),
+            lineOf(RgbaColor(r: red, g: 0, b: 0, a: 255)).tiles.values.single,
+            1,
+          ),
+        ],
+      );
+      laid(9);
+      await atRest(tester);
+      seen.clear();
+      for (final red in const [90, 250]) {
+        laid(red);
+        await tester.idle();
+      }
+      expect(seen, hasLength(2));
+      expect(seen.first.pixels, isNot(seen.last.pixels), reason: 'LIVENESS');
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      stroke.overlay.reset();
+      await tester.idle();
+      expect(seen, hasLength(2));
+      expect(tester.binding.hasScheduledFrame, isTrue, reason: 'it asks');
+      await tester.pump();
+      expect(seen, hasLength(3));
+    });
 
     testWidgets('🚨a box floated over a row lifted beside the live one is seen '
         'from the canvas\'s paint on as well', (tester) async {

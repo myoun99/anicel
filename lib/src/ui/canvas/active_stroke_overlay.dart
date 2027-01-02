@@ -169,6 +169,15 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
   /// step of the stroke it is cleared for goes on from what is up.
   List<DirtyRegion> _moves = [];
 
+  /// What is in hand here, told apart from what was before it: the same
+  /// through every step of a stroke and every laying of a shape dragged
+  /// ([showResult], [showStaged]) — each whole as it is shown, and the one
+  /// before it in its place till then —, another once what was shown goes
+  /// ([reset], [takeTileImageAt]), for the cel that holds it comes with the
+  /// build that follows.
+  Object get inHand => _inHand;
+  Object _inHand = Object();
+
   /// Overlay tile pictures by tile coordinate. Tiles never overlap, so the
   /// painter draws each with plain source-over at `(coord * tileSize)`,
   /// exactly like the committed tile images. One is made the first time it
@@ -256,6 +265,26 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
   /// [fillPromotionRevision] and nothing is pictured twice. A paint makes
   /// every picture it shows: a fill appears whole. ↩️Every picture was
   /// made before this returned, whoever drew it (till 2026-11-12).
+  ///
+  /// In place of whatever this showed, in ONE notification: [tiles] were made
+  /// against [base] under [blend], and this stands as a stroke of them does.
+  /// ↩️The overlay was let go of first, and told so: each laying of a shape
+  /// dragged was another thing in hand, for the app's own next frame to draw
+  /// (till 2027-01-02, card F-783).
+  void showResult({
+    required BitmapSurface base,
+    required BrushBlendMode blend,
+    required Iterable<PromotedStrokeTile> tiles,
+  }) {
+    _empty();
+    configureTileSize(base.tileSize);
+    erase = blend == BrushBlendMode.erase;
+    blendMode = blend;
+    preBlendBase = base;
+    showResultTiles(tiles);
+  }
+
+  /// [showResult], on the grid, the blend and the base this has already.
   void showResultTiles(Iterable<PromotedStrokeTile> tiles) {
     pictureOwed();
     _installResults(tiles);
@@ -686,6 +715,7 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
       return null;
     }
     _moves = [];
+    _inHand = Object();
     final taken = _shown.remove(coord)!;
     final landed = taken.landed;
     if (landed != null && !identical(landed, landing)) {
@@ -698,13 +728,20 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
   /// notification makes the handoff to the committed tiles atomic.
   void reset() {
     final showed = _shown.isNotEmpty;
+    if (strokeInHand) {
+      _inHand = Object();
+    }
+    _empty();
+    _countedIfEmptied(showed);
+    notifyListeners();
+  }
+
+  void _empty() {
     _clearTiles();
     dropStaged();
     preBlendBase = null;
     dabs.clear();
     _fillRange = null;
-    _countedIfEmptied(showed);
-    notifyListeners();
   }
 
   @override

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/stroke_by_the_span.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -537,6 +538,40 @@ void main() {
       shown,
       reason: 'nothing more comes: it came up whole',
     );
+    await gesture.up();
+    await tester.pump();
+  });
+
+  // 🗣️F-783 (유저 2027-01-02): 「변형도구 느린데 gpu극한으로 사용하고있는거
+  // 맞는지? … 변형이나 직선도형같은것도」. ↩️Told, it waited for the app's
+  // next frame to go up in.
+  testWidgets('🚨a shape is up as its last piece is told, in no frame of the '
+      'app\'s — in place of the one before it, never with none between', (
+    tester,
+  ) async {
+    final env = await pumpPanel(tester);
+    final came = <(SchedulerPhase, bool)>[];
+    void hears() => came.add((
+      SchedulerBinding.instance.schedulerPhase,
+      env.overlay.strokeInHand,
+    ));
+    env.overlay.addListener(hears);
+
+    final gesture = await press(tester, const Offset(50, 50));
+    await moveTo(tester, gesture, const Offset(330, 290));
+    await settleAsync(tester, () => env.overlay.hasStrokeContent);
+    final first = env.overlay.tileImages.keys.toSet();
+    await moveTo(tester, gesture, const Offset(100, 100));
+    await settleAsync(
+      tester,
+      () => !setEquals(env.overlay.tileImages.keys.toSet(), first),
+    );
+
+    expect(came, [
+      (SchedulerPhase.idle, true),
+      (SchedulerPhase.idle, true),
+    ]);
+    env.overlay.removeListener(hears);
     await gesture.up();
     await tester.pump();
   });

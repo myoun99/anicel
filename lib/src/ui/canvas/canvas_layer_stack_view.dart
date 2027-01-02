@@ -545,12 +545,11 @@ final class StackedFrame {
   /// live.
   LiveSurfaceTokens get tokens => _painter._liveSurfaceTokens();
 
-  /// What the live rows show, but for how far the stroke in hand has gone:
-  /// equal to what it was for as long as nothing but its steps came — a
-  /// dab's region more in the one list of its moves
-  /// ([OverlayMoveMark.moves]). A stroke that lands, or is let go of or
-  /// taken up, a float, a text in hand and a held fill's range make it
-  /// another.
+  /// What the live rows show, but for how far what the overlay has in hand
+  /// has gone: equal to what it was for as long as nothing but its steps came
+  /// — a stroke's dabs, a shape's or a gradient's next laying
+  /// ([ActiveStrokeOverlayModel.inHand]). One that lands or is let go of, a
+  /// float, a text in hand and a held fill's range make it another.
   ///
   /// 🚨A CHANGE OF THESE IS WHOLE ONLY WITH THE BUILD THAT FOLLOWS IT: what
   /// was in hand goes at once, and the cel that holds it now is handed by
@@ -559,7 +558,7 @@ final class StackedFrame {
   Object get liveButForItsSteps {
     final reading = _FrameReading(_painter);
     return ByList<Object?>([
-      _painter.activeSurfacePainter?.overlayModel?.moveMark.moves,
+      _painter.activeSurfacePainter?.overlayModel?.inHand,
       for (final shown in _painter._previews(reading)) shown.value,
       for (final row in _painter._rowsLifted)
         reading._slotOf(row).floatTold?.value,
