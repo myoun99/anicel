@@ -1966,8 +1966,6 @@ fn the_reader_the_app_starts_watches_its_view() {
     // after a while alone.
     let started = came_within(std::time::Duration::from_secs(5), || crate::qa_pen_points_start() == 1);
     let looked = came_within(std::time::Duration::from_secs(2), || looks() - before >= 3);
-    let as_it_comes = crate::cursor_along::watches();
-    crate::qa_pen_cursor_along(1);
     let along = crate::cursor_along::watches();
     // The cursor of whoever is at the machine is not the test's to put.
     let _cursor = Stood::at((0, 0));
@@ -1976,7 +1974,7 @@ fn the_reader_the_app_starts_watches_its_view() {
     let gone = looks();
     std::thread::sleep(std::time::Duration::from_millis(100));
     assert_eq!(with_no_view, 0);
-    assert!(along && !as_it_comes, "the cursor goes along with a pen over it once told to");
+    assert!(along, "the cursor goes along with a pen over it");
     assert!(!crate::cursor_along::watches(), "and with none once the view is gone");
     assert!(started && looked, "started {started}, looked at {looked}");
     assert_eq!(looks(), gone, "looked at with the view gone");

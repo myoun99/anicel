@@ -433,17 +433,6 @@ pub unsafe extern "C" fn qa_pen_points_keep_forms_in(file: *const u8, length: us
     own_kept::keep_in(named.and_then(|named| std::str::from_utf8(named).ok()).map(Into::into));
 }
 
-/// Has the cursor go along with a pen from the point it came down at, from
-/// here on, or no more (`cursor_along`): Windows' alone, and on the view's
-/// thread, as [`qa_pen_points_start`] is called.
-#[unsafe(no_mangle)]
-pub extern "C" fn qa_pen_cursor_along(on: i32) {
-    #[cfg(windows)]
-    cursor_along::turn(on != 0);
-    #[cfg(not(windows))]
-    let _ = on;
-}
-
 /// What became of the tablet's own reports since they were turned to, into
 /// `out` (own_reports.rs `Counts`): the strokes heard of; the reports heard,
 /// and the driver's words; the times the form of the reports was looked for,

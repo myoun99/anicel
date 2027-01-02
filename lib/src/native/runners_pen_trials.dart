@@ -13,18 +13,12 @@ import '../models/pen_trials.dart';
 abstract final class RunnersPenTrials {
   static const channel = MethodChannel('anicel/pen_trials');
 
-  static const trials = [
-    PenTrial.hoverAtOnce,
-    PenTrial.pencilWithinTheFrame,
-    PenTrial.pictureSooner,
-  ];
-
   static final Set<PenTrial> _on = {};
 
   /// Tells the runner which of [thrown] go now: each as it turns, and not
   /// again.
   static void turn(PenTrials thrown) {
-    for (final trial in trials) {
+    for (final trial in PenTrial.values) {
       final on = thrown.goes(trial);
       if (on == _on.contains(trial)) {
         continue;

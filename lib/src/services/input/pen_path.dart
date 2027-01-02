@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 
 import '../../models/app_input_settings.dart' show AppInput;
-import '../../models/pen_trials.dart';
 import '../../native/qa_pen_points.dart';
 import '../../native/runners_pen_trials.dart';
 
@@ -58,9 +57,7 @@ abstract final class PenPath {
     QaPenPoints.start();
     final settings = AppInput.settings.value;
     QaPenPoints.byReports = settings.penGoesByItsReports;
-    final trials = settings.penTrials;
-    QaPenPoints.cursorAlong = trials.goes(PenTrial.cursorAlong);
-    RunnersPenTrials.turn(trials);
+    RunnersPenTrials.turn(settings.penTrials);
     final points = QaPenPoints.take(
       datum.kind,
       datum.physicalX,

@@ -22,6 +22,9 @@
 //! mark of the pen's, by which the embedder drops what Windows makes of a pen
 //! ([`crate::points_win`]): Flutter would hear a mouse over the canvas in the
 //! middle of a pen's stroke. That message goes no further ([`put_here`]).
+//!
+//! It had a switch, off as it came, till 유저 had seen it: 「커서 멈춤은 켬으로
+//! 내도되는데 … 켬으로 하고 끔 관련 코드 없앨수있는지」 (유저 2027-01-02).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -61,7 +64,8 @@ impl Cursor for Windows {
 }
 
 thread_local! {
-    /// The cursor that is put, on the view's thread: none, and nothing is.
+    /// The cursor that is put, on the view's thread: none where the reader has
+    /// no view, and nothing is.
     static CURSOR: RefCell<Option<Rc<dyn Cursor>>> = const { RefCell::new(None) };
     /// Where Windows may be holding it. None while no pen is down, and once
     /// Windows moves it.
@@ -109,17 +113,12 @@ fn between(at: Pixel, one: Pixel, other: Pixel) -> bool {
     apart(at, one) <= most && apart(at, other) <= most
 }
 
-/// Has the cursor go along from now on, on the view's thread — or no more, as
-/// it is till told: then there is none here to put.
-///
-/// 🗣️관제 2026-12-26: 「끔이면 SetCursorPos 를 한 번도 부르지 않는 것까지 못 박아
-/// 주세요」 — off as it comes, and thrown in the builds made on 유저's own
-/// machine alone, till 유저 has seen it on four screens of their own scales.
-pub(crate) fn turn(on: bool) {
-    watch_with(on.then(|| Rc::new(Windows) as Rc<dyn Cursor>));
+/// Has Windows' cursor go along from now on, on the view's thread.
+pub(crate) fn watch() {
+    watch_with(Some(Rc::new(Windows)));
 }
 
-/// [`turn`], the cursor told — none and it is let be.
+/// [`watch`], the cursor told — none and it is let be.
 pub(crate) fn watch_with(cursor: Option<Rc<dyn Cursor>>) {
     CURSOR.with(|of| *of.borrow_mut() = cursor);
     HELD.set(None);

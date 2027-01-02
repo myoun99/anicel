@@ -312,7 +312,6 @@ abstract final class StandWatch {
         ...lines,
         if (QaPenPoints.reportsSaid() case final said?)
           "by the tablet's own reports: $said",
-        if (QaPenPoints.cursorAlong) 'the cursor goes along with the pen',
       ]);
     }
   }
