@@ -444,21 +444,31 @@ ConvertToLinkedCutCommandInputPlan planConvertToLinkedCutCommandInput({
       newGroupIdBySource[layerId] = ids.nextLinkGroupId();
     }
   }
-  // 🗣️F-398 (유저 2026-10-18): 「관련 링크안되는것들 다른것도 조사 법 통일」
-  // — a row the origin takes in from the target is an added row there, and
-  // the origin's 겸용 siblings take it too; so do the target's, of the rows
-  // the target takes in (⑤). ↩️Only the two cuts matched.
-  for (final (cut, other, onlyIds) in [
-    (originCut, targetCut, plan.targetOnlyLayerIds),
-    (targetCut, originCut, plan.originOnlyLayerIds),
+  for (final (cuts, onlyIds, partners) in [
+    (
+      (taking: originCut, other: targetCut),
+      plan.targetOnlyLayerIds,
+      {
+        for (final (:originLayerId, :targetLayerId) in plan.layerPairs)
+          targetLayerId: originLayerId,
+      },
+    ),
+    (
+      (taking: targetCut, other: originCut),
+      plan.originOnlyLayerIds,
+      {
+        for (final (:originLayerId, :targetLayerId) in plan.layerPairs)
+          originLayerId: targetLayerId,
+      },
+    ),
   ]) {
-    for (final sibling in linkedCutSiblings(project, cutId: cut.id)) {
-      if (sibling == other.id) {
-        continue;
-      }
-      for (final layerId in onlyIds) {
-        siblingCopies.plan(other, layerId, key: (sibling, layerId));
-      }
+    for (final (row, sibling) in _siblingsTake(
+      project,
+      cuts,
+      onlyIds: onlyIds,
+      partners: partners,
+    )) {
+      siblingCopies.plan(cuts.other, row, key: (sibling, row));
     }
   }
 
@@ -469,6 +479,53 @@ ConvertToLinkedCutCommandInputPlan planConvertToLinkedCutCommandInput({
     siblingUnionLayerIdMap: siblingCopies.ids,
     siblingCoveringFrameIds: siblingCopies.panels,
   );
+}
+
+/// The rows the 겸용 siblings of the cut `taking` the rows [onlyIds] of the
+/// `other` take of them, each with the sibling — [partners] the rows of the
+/// two that are made one, by the other's.
+///
+/// 🗣️F-398 (유저 2026-10-18): 「관련 링크안되는것들 다른것도 조사 법 통일」 —
+/// a row the origin takes in from the target is an added row there, and the
+/// origin's 겸용 siblings take it too; so do the target's, of the rows the
+/// target takes in (⑤). ↩️Only the two cuts matched.
+///
+/// By the law of an added row ([_copiesAnchored]) — and none of one it is
+/// 겸용 in with the other cut already. ↩️Every sibling took every row: one
+/// the cut had let go of, and its sibling not, stood there twice, and a
+/// sibling with a conte of its own had two (2027-01-02, 1.0.1 too).
+Iterable<(LayerId, CutId)> _siblingsTake(
+  Project project,
+  ({Cut taking, Cut other}) cuts, {
+  required List<LayerId> onlyIds,
+  required Map<LayerId, LayerId> partners,
+}) sync* {
+  final (:taking, :other) = cuts;
+  LayerId? there(LayerId row, CutId sibling) {
+    LayerId? from(Cut cut, LayerId? row) => row == null
+        ? null
+        : linkCounterpartIn(
+            project,
+            cutId: cut.id,
+            layerId: row,
+            targetCutId: sibling,
+          );
+    return from(other, row) ?? from(taking, partners[row]);
+  }
+
+  for (final sibling in linkedCutSiblings(project, cutId: taking.id)) {
+    if (sibling != other.id) {
+      yield* _copiesAnchored(
+        project,
+        [
+          for (final id in onlyIds)
+            if (there(id, sibling) == null) other.layers.byId(id)!,
+        ],
+        [sibling],
+        there,
+      );
+    }
+  }
 }
 
 /// The copies a 겸용 변경 plans under one kind of key: each copy's id, and

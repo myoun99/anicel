@@ -45,18 +45,23 @@ void main() {
     layerId: LayerId(layer),
   );
 
-  /// [cuts] on one track, their A rows linked as [linkedA] says.
+  /// [cuts] on one track, their A rows linked as [linkedA] says, and their B
+  /// rows as [linkedB] does.
   ProjectRepository repositoryOf(
     List<Cut> cuts,
-    List<LayerLinkMember> linkedA,
-  ) => ProjectRepository(
+    List<LayerLinkMember> linkedA, {
+    List<LayerLinkMember> linkedB = const [],
+  }) => ProjectRepository(
     initialProject: Project(
       id: const ProjectId('p'),
       name: 'P',
       createdAt: DateTime.utc(2026, 10, 21),
       tracks: [Track(id: const TrackId('t'), name: 'V', cuts: cuts)],
       linkRegistry: LayerLinkRegistry(
-        groups: [LayerLinkGroup(id: 'link-a', members: linkedA)],
+        groups: [
+          LayerLinkGroup(id: 'link-a', members: linkedA),
+          if (linkedB.isNotEmpty) LayerLinkGroup(id: 'link-b', members: linkedB),
+        ],
       ),
     ),
   );
@@ -171,6 +176,108 @@ void main() {
         panels.add(copy.timeline[0]!.frameId),
         isTrue,
         reason: '${into.value}: a panel no other copy is on',
+      );
+    }
+  });
+
+  Layer conte(String id) => Layer(
+    id: LayerId(id),
+    name: 'Conte',
+    kind: LayerKind.storyboard,
+    frames: const [],
+  );
+
+  Layer noteOn(String base) => Layer(
+    id: const LayerId('note'),
+    name: 'Note',
+    frames: const [],
+    attachedToLayerId: LayerId(base),
+  );
+
+  // ↩️It was given one more of it, and both were drawn there: the target had
+  // let go of the row, and its sibling and the origin were 겸용 in it still
+  // (2027-01-02, 1.0.1 too).
+  test('🎯a sibling of the target that is 겸용 in the origin\'s row already '
+      'keeps the one it has', () {
+    final repository = repositoryOf(
+      [
+        cut(origin, [row('a-origin', 'A'), row('b-origin', 'B')]),
+        cut(sibling, [row('a-sibling', 'A'), row('b-sibling', 'B')]),
+        cut(target, [row('a-target', 'A')]),
+      ],
+      [member(target, 'a-target'), member(sibling, 'a-sibling')],
+      linkedB: [member(origin, 'b-origin'), member(sibling, 'b-sibling')],
+    );
+
+    convert(repository);
+
+    expect(idsIn(repository, target), hasLength(2), reason: 'B came over');
+    expect(idsIn(repository, sibling), [
+      const LayerId('a-sibling'),
+      const LayerId('b-sibling'),
+    ]);
+  });
+
+  test('🎯a sibling with a conte of its own keeps it, and takes none of the '
+      'one that comes', () {
+    final repository = repositoryOf(
+      [
+        cut(origin, [row('a-origin', 'A')]),
+        cut(sibling, [row('a-sibling', 'A'), conte('conte-sibling')]),
+        cut(target, [row('a-target', 'A'), conte('conte-target')]),
+      ],
+      [member(origin, 'a-origin'), member(sibling, 'a-sibling')],
+    );
+
+    convert(repository);
+
+    expect(idsIn(repository, origin), hasLength(2), reason: 'it came over');
+    expect(idsIn(repository, sibling), [
+      const LayerId('a-sibling'),
+      const LayerId('conte-sibling'),
+    ]);
+  });
+
+  test('🎯a row riding one the two cuts pair and the sibling has not stays '
+      'out of it; on one the sibling has, it rides that one there', () {
+    for (final held in [false, true]) {
+      final repository = repositoryOf(
+        [
+          cut(origin, [row('a-origin', 'A'), row('b-origin', 'B')]),
+          cut(sibling, [
+            row('a-sibling', 'A'),
+            if (held) row('b-sibling', 'B'),
+          ]),
+          cut(target, [
+            row('a-target', 'A'),
+            row('b-target', 'B'),
+            noteOn('b-target'),
+          ]),
+        ],
+        [member(origin, 'a-origin'), member(sibling, 'a-sibling')],
+        linkedB: [
+          if (held) ...[
+            member(origin, 'b-origin'),
+            member(sibling, 'b-sibling'),
+          ],
+        ],
+      );
+
+      convert(repository);
+
+      expect(
+        layersIn(repository, origin).last.attachedToLayerId,
+        const LayerId('b-origin'),
+        reason: 'it came over',
+      );
+      expect(
+        [
+          for (final layer in layersIn(repository, sibling))
+            layer.attachedToLayerId,
+        ],
+        held
+            ? [null, null, const LayerId('b-sibling')]
+            : [null],
       );
     }
   });
