@@ -1071,6 +1071,9 @@ void main() {
         expect(runs, 2, reason: '⛔premise: on its way');
         final base = standing.overlay.preBlendBase!;
         await standing.handAnew([penOn(const [])]);
+        // The frame come to stands by now: nothing is left once more behind
+        // the run, to let go of what it is late with.
+        await rests(tester, 200);
         ends.last.complete();
         await rests(tester, 200);
         expect(FxPluginStages.debugKeepsOn(base), isFalse);
