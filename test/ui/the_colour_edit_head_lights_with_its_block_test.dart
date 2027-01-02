@@ -184,10 +184,11 @@ void main() {
     final steps = s.historyManager.undoCount;
     verbs.pixelVerbStep(CelPixelVerb.clearPixels).step();
     verbs.pixelClipboardVerbStep(PixelClipboardVerb.copy).step();
+    verbs.nudgeStep(dx: 1, dy: 0).step();
     expect(
       s.historyManager.undoCount,
       steps,
-      reason: 'the clear pressed under the pen ran nothing',
+      reason: 'the clear and the nudge pressed under the pen ran nothing',
     );
     expect(s.appClipboard.pixels.piece, isNull, reason: 'nor did the copy');
 

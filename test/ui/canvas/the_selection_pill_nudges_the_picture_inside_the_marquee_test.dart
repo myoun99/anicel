@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/canvas/canvas_selection_pill.dart'
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/wait_window.dart' show theStepUnderWayLands;
@@ -495,11 +496,18 @@ void main() {
         SelectionNudgeWay.left: 3,
         SelectionNudgeWay.right: 1,
       };
+      const keys = {
+        SelectionNudgeWay.up: EditorActionIds.selectionNudgeUp,
+        SelectionNudgeWay.down: EditorActionIds.selectionNudgeDown,
+        SelectionNudgeWay.left: EditorActionIds.selectionNudgeLeft,
+        SelectionNudgeWay.right: EditorActionIds.selectionNudgeRight,
+      };
       for (final way in SelectionNudgeWay.values) {
         final button = inThePill('nudge-${way.name}');
         expect(button, findsOneWidget, reason: way.name);
         final reading = tester.appIconButton(button);
         expect(reading.tooltip, way.label, reason: way.name);
+        expect(reading.shortcuts, [keys[way]], reason: 'its key: ${way.name}');
         final glyph = tester.widget<RotatedBox>(
           find.descendant(of: button, matching: find.byType(RotatedBox)),
         );
