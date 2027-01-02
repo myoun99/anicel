@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_input_settings.dart';
@@ -45,6 +46,7 @@ void main() {
   const frameC = FrameId('nl-frame-c');
   const layerId = LayerId('nl-layer');
   const otherLayerId = LayerId('nl-other-layer');
+  const underLayerId = LayerId('nl-under-layer');
   const cutId = CutId('nl-cut');
   const otherCutId = CutId('nl-other-cut');
 
@@ -72,7 +74,8 @@ void main() {
     ],
   );
 
-  Project project() => Project(
+  /// With [under], a row of no blocks under the one drawn on.
+  Project project({bool under = false}) => Project(
     id: const ProjectId('nl-project'),
     name: 'No lock',
     createdAt: DateTime.utc(2026),
@@ -81,7 +84,15 @@ void main() {
         id: const TrackId('nl-track'),
         name: 'Video Track',
         cuts: [
-          cut(cutId, layerId, const [frameA, frameB]),
+          switch (cut(cutId, layerId, const [frameA, frameB])) {
+            final drawn when under => drawn.copyWith(
+              layers: [
+                Layer(id: underLayerId, name: 'under', frames: const []),
+                ...drawn.layers,
+              ],
+            ),
+            final drawn => drawn,
+          },
           cut(otherCutId, otherLayerId, const [frameC]),
         ],
       ),
@@ -136,9 +147,9 @@ void main() {
     }
   }
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  Future<void> pumpApp(WidgetTester tester, {bool under = false}) async {
     await tester.pumpWidget(
-      MaterialApp(home: HomePage(initialProject: project())),
+      MaterialApp(home: HomePage(initialProject: project(under: under))),
     );
     await tester.pumpAndSettle();
   }
@@ -210,11 +221,14 @@ void main() {
     }
 
     /// The app where the line's first half lies on the paper.
-    Future<EditorSessionManager> pumpWideApp(WidgetTester tester) async {
+    Future<EditorSessionManager> pumpWideApp(
+      WidgetTester tester, {
+      bool under = false,
+    }) async {
       tester.view.physicalSize = const Size(1600, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await pumpApp(tester);
+      await pumpApp(tester, under: under);
       return sessionOf(tester);
     }
 
@@ -280,6 +294,114 @@ void main() {
         expect(inkOf(tester, frameA), greaterThan(0));
       });
     }
+
+    // 🗣️유저 2027-01-02 (-Q1 a): 「누른 자리에서 선을 끊고 버튼이 바로 일한다」.
+    testWidgets('🎯a new frame\'s ＋ pressed by a palm: the line is cut there, '
+        'and the button does its work at once', (tester) async {
+      final session = await pumpWideApp(tester);
+      final steps = session.historyManager.undoCount;
+      int? atThePress;
+      await drag(
+        tester,
+        midway: (_) async {
+          await tapWithAPalm(
+            tester,
+            find.byKey(const ValueKey<String>('new-frame-button')).first,
+          );
+          atThePress = session.historyManager.undoCount;
+        },
+      );
+      expect(tester.takeException(), isNull);
+      expect(atThePress, steps + 2, reason: 'the line, then the frame');
+      expect(session.historyManager.undoCount, steps + 2);
+      session.undo();
+      await pumpFrames(tester, 12);
+      expect(inkOf(tester, frameA), greaterThan(0));
+    });
+
+    // No edit, so nothing lands the line first: a row stood on waits for the
+    // pen, as the playhead does (F-196), and the line goes on whole.
+    for (final (named, press) in <(String, Future<void> Function(WidgetTester))>[
+      for (final (named, key) in const [
+        ('↑', LogicalKeyboardKey.arrowUp),
+        ('↓', LogicalKeyboardKey.arrowDown),
+      ])
+        (named, (tester) => tester.sendKeyEvent(key)),
+      (
+        'another row\'s name',
+        (tester) => tapWithAPalm(
+          tester,
+          find.named('timeline-layer-name-nl-under-layer'),
+        ),
+      ),
+      (
+        'another row\'s empty cell',
+        (tester) => tester.tapAt(
+          tester.getTopLeft(
+                find.named('timeline-row-cells-nl-under-layer'),
+              ) +
+              const Offset(60, 8),
+          pointer: 77,
+          kind: PointerDeviceKind.touch,
+        ),
+      ),
+    ]) {
+      testWidgets('🎯$named pressed under the pen takes none of the line', (
+        tester,
+      ) async {
+        final session = await pumpWideApp(tester, under: true);
+        session.selectLayer(layerId);
+        await pumpFrames(tester, 12);
+        final steps = session.historyManager.undoCount;
+
+        await drag(tester, midway: (_) => press(tester));
+        expect(tester.takeException(), isNull);
+        expect(session.activeLayerId, layerId, reason: 'it waited');
+        expect(session.historyManager.undoCount, steps + 1);
+        final pressed = inkOf(tester, frameA);
+
+        session.undo();
+        await pumpFrames(tester, 12);
+        expect(inkOf(tester, frameA), 0, reason: '⛔premise: the one line');
+        await drag(tester, midway: (_) {});
+        expect(pressed, inkOf(tester, frameA), reason: 'whole');
+        expect(pressed, greaterThan(0));
+      });
+    }
+
+    testWidgets('CONTROL: the same hands stand on the other row once the pen '
+        'is up', (tester) async {
+      final session = await pumpWideApp(tester, under: true);
+      for (final name in ['name', 'cell']) {
+        session.selectLayer(layerId);
+        await pumpFrames(tester, 12);
+        await tester.tapAt(
+          name == 'name'
+              ? tester.getCenter(
+                  find.named('timeline-layer-name-nl-under-layer'),
+                )
+              : tester.getTopLeft(
+                      find.named('timeline-row-cells-nl-under-layer'),
+                    ) +
+                    const Offset(60, 8),
+          kind: PointerDeviceKind.touch,
+        );
+        await pumpFrames(tester, 12);
+        expect(session.activeLayerId, underLayerId, reason: name);
+      }
+      final stood = <LayerId?>{};
+      for (final key in [
+        LogicalKeyboardKey.arrowUp,
+        LogicalKeyboardKey.arrowDown,
+      ]) {
+        final before = session.activeLayerId;
+        await tester.sendKeyEvent(key);
+        await pumpFrames(tester, 12);
+        expect(session.activeLayerId, isNot(before), reason: key.keyLabel);
+        stood.add(session.activeLayerId);
+      }
+      expect(stood, {layerId, underLayerId});
+    });
 
     testWidgets('a run begun under the pen', (tester) async {
       final session = await pumpWideApp(tester);
