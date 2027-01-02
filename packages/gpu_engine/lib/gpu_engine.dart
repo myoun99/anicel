@@ -5867,12 +5867,20 @@ class GpuScreen implements _OfAnEngine {
         throw ArgumentError('an inverse of ${inverse.length}, not 6');
       }
       words.addAll(switch (step) {
-        GpuShowScreen(:final screen, :final sampling, :final opacity) => [
-          0,
-          _placeIn(screens, screen),
-          sampling.id,
-          opacity,
-        ],
+        GpuShowScreen(
+          :final screen,
+          :final sampling,
+          :final opacity,
+          :final piece,
+        ) =>
+          [
+            if (piece == null) 0 else 8,
+            _placeIn(screens, screen),
+            sampling.id,
+            opacity,
+            if (piece case (final left, final top, final right, final bottom))
+              ...[left, top, right, bottom],
+          ],
         GpuShowOpen() => const [1],
         GpuShowClose(:final opacity) => [2, opacity],
         GpuShowQuad(
@@ -6046,16 +6054,21 @@ sealed class GpuShowStep {
 
 /// [screen]'s canvas through the camera [inverse] — a target texel to the
 /// canvas's pixel, the affine `[a, b, c, d, e, f]` — sampled by
-/// [sampling], laid in normal at [opacity] (65535 whole).
+/// [sampling], laid in normal at [opacity] (65535 whole) — of its pixels
+/// [piece] alone where one is named, [left, top, right, bottom): read past
+/// its edges as its edge pixels are, for a target that shows that much and
+/// another beside it that shows the next (the engine's `ShowStep::Piece`).
 final class GpuShowScreen extends GpuShowStep {
   const GpuShowScreen(
     this.screen, {
     required this.inverse,
     required this.sampling,
     this.opacity = 65535,
+    this.piece,
   });
 
   final GpuScreen screen;
+  final (int, int, int, int)? piece;
   final List<double> inverse;
   final GpuSampling sampling;
   final int opacity;

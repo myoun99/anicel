@@ -25,6 +25,7 @@ class LiveCelScreen extends StatefulWidget {
     this.placement,
     required this.panel,
     this.paper,
+    this.piece,
   });
 
   /// What lies under the cel, while the pen draws on it: its frames have it
@@ -45,6 +46,13 @@ class LiveCelScreen extends StatefulWidget {
   /// Where the cel is laid in its own pixels before [viewport] shows it —
   /// none where it lies as it is.
   final LayerPlacement? placement;
+
+  /// What of the cel this screen shows, in the cel's own pixels — before
+  /// [placement] lays them —, where another screen beside it shows the next:
+  /// shrunk, a pixel at its edge is its ink and nothing beyond it, so a stroke
+  /// over both has no seam (card a-stroke-over-two-rows-of-a-sheet-shows-a-
+  /// seam). None where the cel is shown by itself.
+  final DirtyRegion? piece;
 
   /// Where the panel lies over this screen's box, in the box's own space:
   /// what of the cel the screen holds ([_holdsOver]). The box is the
@@ -192,6 +200,25 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
     ),
   );
 
+  /// [LiveCelScreen.piece] as the screen has it: where [LiveCelScreen.placement]
+  /// lays it, on whole pixels.
+  (int, int, int, int)? get _piece {
+    final piece = widget.piece;
+    if (piece == null) {
+      return null;
+    }
+    final laid = switch (widget.placement) {
+      null => piece.rect,
+      final placement => placedRectBounds(placement, piece.rect),
+    };
+    return (
+      laid.left.round(),
+      laid.top.round(),
+      laid.right.round(),
+      laid.bottom.round(),
+    );
+  }
+
   /// What the cel showed when it was last caught up with, but for the steps
   /// of the stroke in hand ([StackedFrame.liveButForItsSteps]).
   Object? _caughtUpButForItsSteps;
@@ -321,6 +348,7 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       leftUp: null,
       placedOnPanel: paper == null ? null : -widget.panel.topLeft,
       paper: widget.paper,
+      piece: _piece,
     );
   }
 }

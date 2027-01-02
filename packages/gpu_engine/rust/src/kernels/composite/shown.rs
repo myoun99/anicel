@@ -46,11 +46,13 @@ impl Drop for Held {
 }
 
 /// A run of a show's screens: rows shown one over another through one
-/// camera onto one world, on one radius floor, nothing between them.
+/// camera onto one world — of one `piece` of it, or all —, on one radius
+/// floor, nothing between them.
 struct Of {
     camera: Camera,
     world: [i32; 4],
     floor: f64,
+    piece: Option<[i32; 4]>,
     rows: Vec<SheetRow>,
 }
 
@@ -191,24 +193,29 @@ impl Run {
 }
 
 /// `steps` cut into runs — each the screens' rows one over another through
-/// one camera onto one world, on one floor, nothing between them — and the
-/// steps drawn from their sheets: a run's first row its sheet, laid whole;
-/// its others nothing. None where a step names no screen of them or one nothing is
+/// one camera onto one piece of one world, on one floor, nothing between
+/// them — and the steps drawn from their sheets: a run's first row its
+/// sheet, laid whole; its others nothing. None where a step names no screen of them or one nothing is
 /// composed on, saying so.
 fn runs_of(screens: &[&Screen], steps: &[ShowStep]) -> Option<(Vec<Of>, Vec<DrawStep>)> {
     let (mut runs, mut drawn): (Vec<Of>, Vec<DrawStep>) = (Vec::new(), Vec::new());
     let mut open = false;
     for step in steps {
-        let ShowStep::Screen { screen, camera, opacity } = *step else {
-            open = false;
-            drawn.push(match *step {
-                ShowStep::Open => DrawStep::Open,
-                ShowStep::Close { opacity } => DrawStep::Close { opacity },
-                ShowStep::Quad { paint, outline } => DrawStep::Quad { paint, outline },
-                ShowStep::Within { outline } => DrawStep::Within { outline },
-                ShowStep::Screen { .. } => unreachable!("matched above"),
-            });
-            continue;
+        let other = match *step {
+            ShowStep::Screen { screen, camera, opacity } => Err((screen, camera, opacity, None)),
+            ShowStep::Piece { screen, camera, opacity, piece } => Err((screen, camera, opacity, Some(piece))),
+            ShowStep::Open => Ok(DrawStep::Open),
+            ShowStep::Close { opacity } => Ok(DrawStep::Close { opacity }),
+            ShowStep::Quad { paint, outline } => Ok(DrawStep::Quad { paint, outline }),
+            ShowStep::Within { outline } => Ok(DrawStep::Within { outline }),
+        };
+        let (screen, camera, opacity, piece) = match other {
+            Err(row) => row,
+            Ok(step) => {
+                open = false;
+                drawn.push(step);
+                continue;
+            }
         };
         let Some(shown) = screens.get(screen) else {
             return crate::fail(format!("a show lays screen {screen} of {}", screens.len()));
@@ -217,12 +224,20 @@ fn runs_of(screens: &[&Screen], steps: &[ShowStep]) -> Option<(Vec<Of>, Vec<Draw
         let (world, floor) = (shown.extent(), shown.floor());
         let row = SheetRow { screen, opacity };
         match runs.last_mut() {
-            Some(run) if open && same(run.camera, camera) && (run.world, run.floor) == (world, floor) => {
+            Some(run)
+                if open
+                    && same(run.camera, camera)
+                    && (run.world, run.floor, run.piece) == (world, floor, piece) =>
+            {
                 run.rows.push(row);
             }
             _ => {
-                drawn.push(DrawStep::Sheet { sheet: runs.len(), camera, floor, opacity: WHOLE });
-                runs.push(Of { camera, world, floor, rows: vec![row] });
+                let (sheet, opacity) = (runs.len(), WHOLE);
+                drawn.push(match piece {
+                    None => DrawStep::Sheet { sheet, camera, floor, opacity },
+                    Some(piece) => DrawStep::Piece { sheet, camera, floor, opacity, piece },
+                });
+                runs.push(Of { camera, world, floor, piece, rows: vec![row] });
                 open = true;
             }
         }

@@ -4,6 +4,7 @@ import '../../core/convex_clip.dart' show convexContains, convexInset;
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_point.dart';
 import '../../models/canvas_viewport.dart';
+import '../../models/dirty_region.dart';
 import '../../models/sheet_marks.dart';
 import '../../models/sheet_paint_layer.dart';
 import '../../services/canvas_selection_region.dart';
@@ -236,6 +237,22 @@ class SheetInkWindow extends SheetWindow {
 
   /// The window's slice of its ink surface, in SURFACE pixels.
   Rect get surfaceRect => placement.surfaceRect;
+
+  /// The surface's pixels that are this window's: those whose middle lies in
+  /// its slice ([surfaceRect]), as the pen keeps them ([shows]). None of a
+  /// slice too thin to hold a middle.
+  DirtyRegion? get pixels {
+    final Rect(:left, :top, :right, :bottom) = surfaceRect;
+    final (l, t, r, b) = (
+      left.round(),
+      top.round(),
+      right.round(),
+      bottom.round(),
+    );
+    return l < r && t < b
+        ? DirtyRegion(left: l, top: t, rightExclusive: r, bottomExclusive: b)
+        : null;
+  }
 
   @override
   CanvasPoint surfacePointOf(Offset paper) =>

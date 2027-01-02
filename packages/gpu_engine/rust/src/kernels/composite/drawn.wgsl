@@ -30,6 +30,17 @@ fn resample_texel(source: u32, x: i32, y: i32) -> u32 {
 
 // Where R1's map is in a sheet's record (drawn.rs).
 const DRAW_MAP: u32 = DRAW_OWN + 12u;
+// And where the piece of a sheet that is drawn is (drawn.rs
+// `DrawStep::Piece`): its first texel, and the one past its last.
+const DRAW_PIECE: u32 = DRAW_MAP + 16u;
+
+fn piece_first() -> vec2<i32> {
+  return bitcast<vec2<i32>>(vec2<u32>(plan[DRAW_PIECE], plan[DRAW_PIECE + 1u]));
+}
+
+fn piece_past() -> vec2<i32> {
+  return bitcast<vec2<i32>>(vec2<u32>(plan[DRAW_PIECE + 2u], plan[DRAW_PIECE + 3u]));
+}
 
 @fragment
 fn drawn_clear() -> @location(0) vec4<f32> {
@@ -122,8 +133,7 @@ fn tent_total(first: i32, last: i32, p: f32, r: f32) -> f32 {
 // S9 drew a screen at 125% in 16.5 ms through resample() and 7.8 by the
 // point alone — every filter's draw went 9.7 → 6.8 ms with the rest of R1
 // out of the shader (the walk: 25–47).
-@fragment
-fn drawn_nearest(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
+fn nearest_texel(centre: vec2<f32>, texel: ptr<function, vec2<i32>>) -> bool {
   let m = DRAW_MAP;
   let map = resample_map(array<u32, RESAMPLE_MAP_WORDS>(
     plan[m], plan[m + 1u], plan[m + 2u], plan[m + 3u], plan[m + 4u], plan[m + 5u], plan[m + 6u],
@@ -132,13 +142,29 @@ fn drawn_nearest(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32>
   ));
   var at: vec2<i32>;
   if (!resample_affine_located(map, i32(centre.x), i32(centre.y), &at)) {
-    return vec4<f32>(0.0);
+    return false;
   }
-  let texel = vec2<i32>(resample_round16(at.x), resample_round16(at.y));
-  if (any(texel < vec2<i32>(0)) || any(texel >= sheet_side())) {
+  *texel = vec2<i32>(resample_round16(at.x), resample_round16(at.y));
+  return true;
+}
+
+@fragment
+fn drawn_nearest(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
+  var texel: vec2<i32>;
+  if (!nearest_texel(centre.xy, &texel) || any(texel < vec2<i32>(0)) || any(texel >= sheet_side())) {
     return vec4<f32>(0.0);
   }
   return textureLoad(sheet, texel, 0) * own_f32(7u);
+}
+
+// A piece's: past its edge, the texel at it.
+@fragment
+fn drawn_piece_nearest(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
+  var texel: vec2<i32>;
+  if (!nearest_texel(centre.xy, &texel)) {
+    return vec4<f32>(0.0);
+  }
+  return textureLoad(sheet, clamp(texel, piece_first(), piece_past() - 1), 0) * own_f32(7u);
 }
 
 // R1's tent of radius 1, which no more than two texels an axis lie in and
@@ -162,9 +188,12 @@ fn drawn_between(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32>
 // by its alpha, and a sheet holds them so —: its texels read two along x and
 // two along y a tap, the weights apart along each axis as R1's are.
 // 🚨THE SHEET'S OWN TEXELS, NO HALVING (sheet.rs has why).
-@fragment
-fn drawn_tent(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
-  let place = sheet_place(centre.xy);
+//
+// Of a `piece`, each texel past its edge is the one at it: two read as one
+// lie both past it or both on it but for the edge's own, so the place they
+// are read at is held between the middles of its outermost.
+fn tent_read(centre: vec2<f32>, piece: bool) -> vec4<f32> {
+  let place = sheet_place(centre);
   let cell = place.cell;
   let p = place.part;
   let r = vec2<f32>(own_f32(6u), own_f32(8u));
@@ -177,8 +206,12 @@ fn drawn_tent(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
   // Two by two from the first the tent reaches, on the sheet or past it, so
   // the same two go together on any. Its outermost hold nothing (sheet.rs
   // `ringed`): none is read with one past them.
-  let start = first + (max(-cell - first, vec2<i32>(0)) + 1) / 2 * 2;
-  let stop = min(last, sheet_side() - 2 - cell);
+  var start = first;
+  var stop = last;
+  if (!piece) {
+    start = first + (max(-cell - first, vec2<i32>(0)) + 1) / 2 * 2;
+    stop = min(last, sheet_side() - 2 - cell);
+  }
   let texel = 1.0 / vec2<f32>(textureDimensions(sheet, 0));
   var sum = vec4<f32>(0.0);
   for (var j = start.y; j <= stop.y; j = j + 2) {
@@ -191,11 +224,24 @@ fn drawn_tent(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
       if (x.y == 0.0) {
         continue;
       }
-      let between = vec2<f32>(cell + vec2<i32>(i, j)) + 0.5 + vec2<f32>(x.x, y.x);
+      var between = vec2<f32>(cell + vec2<i32>(i, j)) + 0.5 + vec2<f32>(x.x, y.x);
+      if (piece) {
+        between = clamp(between, vec2<f32>(piece_first()) + 0.5, vec2<f32>(piece_past()) - 0.5);
+      }
       sum = sum + textureSampleLevel(sheet, by, between * texel, 0.0) * (x.y * y.y);
     }
   }
   return sum * (own_f32(7u) / total);
+}
+
+@fragment
+fn drawn_tent(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
+  return tent_read(centre.xy, false);
+}
+
+@fragment
+fn drawn_piece_tent(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
+  return tent_read(centre.xy, true);
 }
 
 // A quadrilateral: its colour, premultiplied as a surface holds it, over

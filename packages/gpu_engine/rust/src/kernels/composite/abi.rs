@@ -2647,6 +2647,7 @@ fn show_step_words(kind: u32) -> Option<usize> {
         5 => Some(14),
         6 => Some(9),
         7 => Some(10),
+        8 => Some(8),
         _ => None,
     }
 }
@@ -2674,13 +2675,23 @@ fn show_steps(words: &[u32], cameras: &[[f64; 6]]) -> Option<Vec<ShowStep>> {
             Outline::new([corner(0), corner(1), corner(2), corner(3)])
         };
         steps.push(match *step {
-            [0, screen, sampling_id, alpha] => {
+            [0 | 8, screen, sampling_id, alpha, ref piece @ ..] => {
                 let Some(&inverse) = cameras.get(rows) else {
                     return fail(format!("{} cameras for the show's screens' rows", cameras.len()));
                 };
                 rows += 1;
                 let camera = Camera { inverse, mode: sampling(sampling_id)? };
-                ShowStep::Screen { screen: screen as usize, camera, opacity: opacity(alpha)? }
+                let (screen, opacity) = (screen as usize, opacity(alpha)?);
+                match *piece {
+                    [left, top, right, bottom] => {
+                        let piece = [left, top, right, bottom].map(|edge| edge as i32);
+                        if piece[0] >= piece[2] || piece[1] >= piece[3] {
+                            return fail(format!("the show's step at word {at} shows {piece:?} of a screen, nothing"));
+                        }
+                        ShowStep::Piece { screen, camera, opacity, piece }
+                    }
+                    _ => ShowStep::Screen { screen, camera, opacity },
+                }
             }
             [1] => ShowStep::Open,
             [2, alpha] => ShowStep::Close { opacity: opacity(alpha)? },
@@ -2736,7 +2747,10 @@ fn lines(words: &[u32], turns: Vec<[f32; 5]>) -> Option<Option<Lines>> {
 /// 1 pick, 3 nearest, 4 bilinear), opacity —, 1 open, 2 close — opacity —,
 /// 4 a quadrilateral of a colour — colour, corners —, 5 of a checker —
 /// light, dark, cell, origin x, y, corners —, 6 a cut to a quadrilateral —
-/// corners —, 7 a colour over all but a quadrilateral — colour, corners.
+/// corners —, 7 a colour over all but a quadrilateral — colour, corners —,
+/// 8 a screen's row as 0, of a piece of its canvas alone
+/// ([`ShowStep::Piece`]) — 0's own, then the piece's pixels: left, top,
+/// right, bottom, as i32s.
 /// `cameras` holds
 /// `camera_count` cameras of six doubles, one for each screen's row in
 /// order: a texel to the canvas's pixel, the affine `[a, b, c, d, e, f]`.

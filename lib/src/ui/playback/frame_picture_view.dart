@@ -25,6 +25,7 @@ import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut_id.dart';
+import '../../models/dirty_region.dart' show DirtyRegion;
 import '../../models/frame_id.dart';
 import '../../models/layer.dart' as film;
 import '../../models/layer_id.dart';
@@ -39,7 +40,8 @@ import '../../native/beneath_the_window.dart';
 import '../../native/engine_frame_tools.dart';
 import '../../native/screen_texture.dart' show ScreenTexture;
 import '../../services/brush_frame_store.dart' show CelUnreadableNow;
-import '../../services/layer_pose_matrix.dart' show LayerPlacement;
+import '../../services/layer_pose_matrix.dart'
+    show LayerPlacement, placedRectBounds;
 import '../../services/playback/frame_demand.dart';
 import '../brush/canvas_floor_insets.dart' show CanvasFloorInsets;
 import '../canvas/after_frame_once.dart';
@@ -2526,12 +2528,17 @@ class _FrameScreen extends LeafRenderObjectWidget {
     this.around,
     this.print,
     this.paper,
+    this.piece,
   });
 
   final _FrameFeed view;
 
   /// [LiveCelScreen.paper].
   final PaperUnderInk? paper;
+
+  /// What of the frame's pixels the box shows, where it is a cel's window
+  /// beside another's ([LiveCelScreen.piece]).
+  final (int, int, int, int)? piece;
 
   /// What is shown over the frame, bottom to top
   /// ([FramePictureView.over]).
@@ -3518,6 +3525,7 @@ class _RenderFrameScreen extends RenderBox
 
   /// [FramePictureView.print], and the raster it is shown through.
   ShownAsAPrint? _print;
+  (int, int, int, int)? _piece;
   final _PrintsRaster _raster = _PrintsRaster();
 
   @visibleForTesting
@@ -3544,6 +3552,7 @@ class _RenderFrameScreen extends RenderBox
     _shown = screen.shown;
     _around = screen.around;
     _print = screen.print;
+    _piece = screen.piece;
     _asItStands = screen.asItStands;
     _floor = screen.floor;
     _viewportOrNull = screen.viewport;
@@ -3593,6 +3602,7 @@ class _RenderFrameScreen extends RenderBox
       !identical(screen.shown, _shown) ||
       !identical(screen.asItStands, _asItStands) ||
       screen.print != _print ||
+      screen.piece != _piece ||
       screen.floor != _floor ||
       screen.devicePixelRatio != _devicePixelRatio;
 
@@ -4372,6 +4382,7 @@ class _RenderFrameScreen extends RenderBox
       ahead?[_view] ?? _view._screenToShow(_asItStands),
       viewport: viewport,
       landing: landing,
+      piece: _piece,
     );
     return [
       if (_isTheCanvasItself)
