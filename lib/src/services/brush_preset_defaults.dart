@@ -949,7 +949,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     groupId: _dryMediaGroup,
     settings: BrushSettings(
       size: 22,
-      flow: 0.6,
+      flow: 1.0,
       spacing: _dealtSpacing,
       tips: [chalkBrushTipMask],
       textureMaskSource: canvasWeaveTextureMask,
@@ -964,10 +964,15 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       // barely mixed. Every mixing brush here was chosen by eye crossing red,
       // yellow and black bands: each drags a way and comes back to its own
       // colour. ↩️Was 0.9 · 0.4.
+      //
+      // ⚖️Its flow and 물감 농도, and those of Wet Watercolor, Flat Wash and
+      // Palette Knife, were picked again when a stamp came to move its ink
+      // half way, as Clip Studio's does (2027-01-02): so that a stroke on
+      // bare paper lies as dark as it did. ↩️0.6 · 0.85.
       mixesGroundColor: true,
       colorStretch: 0.3,
       paintAmount: 0.5,
-      paintDensity: 0.85,
+      paintDensity: 1.0,
       opacityPressureCurve: BrushPressureCurve.identity(),
     ),
   ),
@@ -1061,7 +1066,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     groupId: _watercolorGroup,
     settings: BrushSettings(
       size: 34,
-      flow: 0.5775,
+      flow: 1.0,
       opacity: 0.8,
       spacing: _dealtSpacing,
       // The wet edge lives in the TIP, not in a new engine field.
@@ -1073,11 +1078,12 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       // single stroke crossing itself stays even, which is what one wet pass
       // does. Both halves of that are correct here; neither is a bug.
       blendMode: BrushBlendMode.multiply,
-      // ↩️Was 0.9 · 0.64 (Pastel's note).
+      // ↩️Was 0.9 · 0.64 (Pastel's note), and its flow and density 0.5775 ·
+      // 0.6.
       mixesGroundColor: true,
       colorStretch: 0.7,
       paintAmount: 0.2,
-      paintDensity: 0.6,
+      paintDensity: 0.8,
       opacityPressureCurve: BrushPressureCurve.identity(),
     ),
   ),
@@ -1113,7 +1119,8 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       size: 44,
       hardness: 1.0,
       antiAlias: BrushAntiAlias.medium,
-      flow: 0.6392,
+      // ↩️0.6392 (Pastel's note).
+      flow: 0.33,
       opacity: 0.75,
       spacing: BrushShape.generalSpacing,
       // A wide flat sable held square to the paper: the angle stays put so
@@ -1220,6 +1227,8 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
     settings: BrushSettings(
       size: 34,
       hardness: 1.0,
+      // ↩️1.0, and its weave's density 0.25 (Pastel's note).
+      flow: 0.7,
       spacing: BrushShape.generalSpacing,
       // A blade has ONE width, so it carries no pressure curve at all — the
       // edge is the mark.
@@ -1227,7 +1236,7 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       angleDegrees: 90,
       rotationMode: BrushTipRotationMode.direction,
       textureMaskSource: canvasWeaveTextureMask,
-      textureDensity: 0.25,
+      textureDensity: 0.65,
       // ↩️Was 0.95 · 0.75 (Pastel's note).
       mixesGroundColor: true,
       colorStretch: 0.6,

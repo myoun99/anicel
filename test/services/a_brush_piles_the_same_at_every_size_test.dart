@@ -218,12 +218,14 @@ void main() {
       'builtin-marker': 0.436,
       'builtin-crayon': 0.7623,
       'builtin-graphite-stick': 0.5796,
-      'builtin-pastel': 0.3675,
       'builtin-watercolor': 0.3499,
       'builtin-analog-watercolor': 0.2424,
-      'builtin-wet-watercolor': 0.35,
       'builtin-dense-watercolor': 0.75,
-      'builtin-flat-wash': 0.3993,
+      // Picked again 2027-01-02, as a mixing stamp came to move its ink half
+      // way: this one's flow, the palette knife's, and the pastel's and the
+      // wet watercolor's, which are whole now.
+      'builtin-flat-wash': 0.1815,
+      'builtin-palette-knife': 0.4523,
       'builtin-flat-bristle': 0.75,
       'builtin-gouache': 0.853,
       'builtin-oil-brush': 0.95,

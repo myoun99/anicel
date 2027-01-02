@@ -16,6 +16,11 @@ import '../helpers/a_mixing_stroke_on_the_engine.dart';
 /// Studio's 수채 섞기 「다른 칠해진 색을 섞을 뿐」 — thins out and lays none
 /// of its own. ↩️Under the mixer that never refilled, a blue brush that
 /// crossed red was red to the end of the stroke.
+/// How far each does is Clip Studio's law for its 絵の具量 and 色延び, and no
+/// eye's (유저 2027-01-02, card a-mixing-brush-mixes-as-clip-studio-does-Q1:
+/// 「이런 브러시는 클튜기준으로만 맞추면됨」): a dab wholly past the band lays
+/// from 21 (Dense Watercolor, 70 and 10) to 219 (Wet Watercolor, 20 and 70)
+/// of 255 of its red.
 void main() {
   const loaded = {
     'builtin-pastel',
@@ -95,7 +100,7 @@ void main() {
       }
       expect(preset.settings.paintAmount, greaterThan(0), reason: preset.name);
       final reds = pastTheBand(preset).map(redOf).toList();
-      expect(reds.first, greaterThan(48), reason: '${preset.name} carries it');
+      expect(reds.first, greaterThan(12), reason: '${preset.name} carries it');
       for (var i = 1; i < reds.length; i += 1) {
         expect(
           reds[i],
@@ -105,7 +110,7 @@ void main() {
       }
       expect(
         reds.last,
-        lessThan(reds.first / 2),
+        lessThan(reds.first * 0.6),
         reason: '${preset.name} comes back: ${reds.first} → ${reds.last}',
       );
     }
