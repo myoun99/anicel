@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/attached_mode.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/session_row_button_presses.dart';
@@ -76,5 +77,28 @@ void main() {
     final cel = shownRow(s, synced).timeline[2]!.frameId!;
     expect(shownRow(s, synced).frameById(cel), isNotNull);
     expect(shownRow(s, free).frameById(cel), isNotNull);
+  });
+
+  test('🎯the base\'s block deleted with the free row\'s, at once, takes the '
+      'cel both showed out of their bank', () {
+    final base = shownRow(s, synced).attachedToLayerId!;
+    final cel = shownRow(s, synced).timeline[2]!.frameId!;
+    expect(shownRow(s, free).timeline[2]!.frameId, cel, reason: '⛔premise');
+    final before = s.requireActiveCut.layers;
+
+    sweep(s, base, from: 2, to: 2, over: free);
+    s.cells.deleteCellAtCurrentFrame();
+
+    expect(shownRow(s, base).timeline.keys, [0], reason: '⛔premise');
+    expect(shownRow(s, free).timeline.keys, [0], reason: '⛔premise');
+    for (final row in [synced, free]) {
+      expect(
+        s.requireActiveCut.layers.byId(row)!.frameById(cel),
+        isNull,
+        reason: 'shown nowhere, and left behind in nobody\'s bank',
+      );
+    }
+    s.historyManager.undo();
+    expect(s.requireActiveCut.layers, before);
   });
 }
