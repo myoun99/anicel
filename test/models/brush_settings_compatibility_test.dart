@@ -40,5 +40,34 @@ void main() {
       );
       expect(settings.flow, 1.0);
     });
+
+    // Till 2027-01-01 a brush of no 물감량 laid none of its own colour
+    // whatever its 물감 농도; the density says so since, as in Clip Studio.
+    test('🚨a brush of no paint saved before it could lay its own colour '
+        'still lays none; one saved since keeps its density', () {
+      final unloaded = BrushSettings(
+        mixesGroundColor: true,
+        paintAmount: 0,
+        paintDensity: 0.9,
+      );
+      final json = unloaded.toJson();
+      expect(BrushSettings.fromJson(json), unloaded);
+
+      final before = {...json}..remove('paintsUnloaded');
+      expect(before.length, json.length - 1);
+      expect(
+        BrushSettings.fromJson(before),
+        unloaded.copyWith(paintDensity: 0),
+      );
+
+      for (final (amount, density) in [(0.5, 0.9), (0.0, 0.0)]) {
+        final other = unloaded.copyWith(
+          paintAmount: amount,
+          paintDensity: density,
+        );
+        expect(other.toJson(), isNot(contains('paintsUnloaded')));
+        expect(BrushSettings.fromJson(other.toJson()), other);
+      }
+    });
   });
 }

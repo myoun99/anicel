@@ -431,6 +431,12 @@ class BrushSettings {
     );
   }
 
+  /// The key a brush of no 물감량 and some 물감 농도 is written with: it lays
+  /// its own colour (`BrushGroundColorMixer`, 2027-01-01). One written before
+  /// has none and laid none of it, so it is read with no density — what it
+  /// draws stays.
+  static const _paintsUnloaded = 'paintsUnloaded';
+
   /// [withMasks] false leaves the masks out — for comparing two
   /// brushes' settings without writing every tip's pixels out as base64,
   /// which the hand bank does on every slider frame (H25-again). Every file
@@ -519,6 +525,7 @@ class BrushSettings {
         'mixingMethod': mixingMethod.name,
       'paintAmount': paintAmount,
       'paintDensity': paintDensity,
+      if (paintAmount == 0 && paintDensity > 0) _paintsUnloaded: true,
       'colorStretch': colorStretch,
     },
     ...flowBySpacing.toJson(),
@@ -639,7 +646,9 @@ class BrushSettings {
       mixesGroundColor: json['mixesGroundColor'] as bool? ?? false,
       mixingMethod: BrushMixingMethod.fromName(json['mixingMethod']),
       paintAmount: (json['paintAmount'] as num?)?.toDouble() ?? 1.0,
-      paintDensity: (json['paintDensity'] as num?)?.toDouble() ?? 1.0,
+      paintDensity: json['paintAmount'] == 0 && json[_paintsUnloaded] != true
+          ? 0.0
+          : (json['paintDensity'] as num?)?.toDouble() ?? 1.0,
       colorStretch: (json['colorStretch'] as num?)?.toDouble() ?? 0.0,
       flowBySpacing: BrushFlowBySpacing.fromJson(json),
       keepsDarkestDab: json['keepsDarkestDab'] as bool? ?? false,

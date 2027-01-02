@@ -49,6 +49,9 @@ const HEAD_SECOND_DENSITY: u32 = 7u;
 // How much of the paper the whole stroke takes, once — NO_TABLE where each
 // dab takes its own (`DAB_DENSITY`).
 const HEAD_PAPER_OVER: u32 = 8u;
+// Whether the stroke is a mixing brush's, whose planes hold the canvas as
+// its dabs have moved it (`dab_moved`) — 0 for one that lies over it.
+const HEAD_MIXED: u32 = 9u;
 
 // A stroke tile: its column and row on the canvas's grid, its slot, where
 // its list starts and how long it is, where on the paper its first column
@@ -147,6 +150,7 @@ const DAB_THRESHOLD: u32 = 32u;
 const DAB_EDGE_HELD: u32 = 128u;
 const DAB_SECOND: u32 = 256u;
 const DAB_DARKEST: u32 = 512u;
+const DAB_OPENS: u32 = 1024u;
 
 const NO_TABLE: u32 = 0xffffffffu;
 // What dab_source gives where a dab lays nothing: no alpha is as high.
@@ -559,11 +563,16 @@ fn dab_paper_along(phase: u32, local: u32, side: u32) -> vec2<u32> {
 // 2026-12-17). Every dab on the pixel
 // meets the same paper, so it is read once, before the walk.
 fn dab_paper(tile: u32, lx: u32, ly: u32) -> u32 {
+  return dab_paper_from(vec2<u32>(plan[tile + TILE_PAPER_ACROSS], plan[tile + TILE_PAPER_DOWN]), lx, ly);
+}
+
+// `dab_paper` of a tile whose first pixel lies at `phase` on the paper.
+fn dab_paper_from(phase: vec2<u32>, lx: u32, ly: u32) -> u32 {
   let paper = plan[HEAD_PAPER];
   let across = plan[HEAD_PAPER_ACROSS];
   let down = plan[HEAD_PAPER_DOWN];
-  let x = dab_paper_along(plan[tile + TILE_PAPER_ACROSS], lx, across);
-  let y = dab_paper_along(plan[tile + TILE_PAPER_DOWN], ly, down);
+  let x = dab_paper_along(phase.x, lx, across);
+  let y = dab_paper_along(phase.y, ly, down);
   let next = (x.x + 1u) % across;
   let row = paper + y.x * across;
   let below = paper + ((y.x + 1u) % down) * across;
@@ -1011,17 +1020,53 @@ fn dab_stamped(law: DabLaw, covered: u32, pile: u32, times: u32, under: u32, pap
   return blend_mul(dab_times(whole, times), blend_div(settle - under, W_ONE - under));
 }
 
-// The first tip's dab whose record is at `at` laid on `under`, the pixel at
-// (x, y).
-fn dab_lay(at: u32, x: i32, y: i32, under: vec4<u32>, paper: u32) -> vec4<u32> {
-  let source = dab_source(at, x, y, under.w, paper);
-  if (source == NOTHING) {
-    return under;
-  }
+// The first tip's dab whose record is at `at` laid on `under`, a pixel it
+// lays `source` at (`dab_source`).
+fn dab_laid(at: u32, source: u32, under: vec4<u32>) -> vec4<u32> {
   if (dab_erases(plan[at + DAB_FLAGS])) {
     return blend_erase(source, under);
   }
   let colour = plan[at + DAB_COLOUR];
   let laid = vec4<u32>(colour & 0xffu, (colour >> 8u) & 0xffu, (colour >> 16u) & 0xffu, 0u) * 257u;
   return blend_composite(BLEND_NORMAL, vec4<u32>(laid.xyz, source), under);
+}
+
+// A mixing brush's dab on `picture`, the canvas at a pixel it lays
+// `laid` at, premultiplied: moved so far toward the dab's colour as thick
+// as that is — its record's fourth byte.
+//
+// 🚨MOVED, NOT LAID OVER (card a-mixing-brush-mixes-as-clip-studio-does,
+// 2027-01-01; 🗣️유저 「기본적으로 다 클튜대로」): a dab thinner than what it
+// meets thins that too, as Clip Studio's does — 🔬laid over, its stroke at
+// 絵の具濃度 0 was 18.6 of 255 off, moved 3.6.
+//
+// 🔬A STAMP MOVES THE INK IT MEETS HALF WAY, whatever its gap, its load and
+// its density (검증/메인PC 2027-01-01 06:33, single stamps of Clip Studio 5:
+// white on black, 128 of 255) — mod.rs's MIXING_SHARE, in the flow its record
+// has. BUT THE STROKE'S FIRST: bare canvas it moves the whole way — a tap lays
+// its whole density there, on both of two taps at each of five settings —, and
+// ink half: so far less as the ink under it is thick.
+fn dab_moved(at: u32, laid: u32, picture: vec4<u32>) -> vec4<u32> {
+  var source = laid;
+  if ((plan[at + DAB_FLAGS] & DAB_OPENS) != 0u) {
+    source = laid - blend_mul(laid, (picture.w + 1u) >> 1u);
+  }
+  let colour = plan[at + DAB_COLOUR];
+  let to = blend_premultiplied(blend_unpack8(colour));
+  return blend_toward4(picture, to, source);
+}
+
+// How high a stroke shows where its dabs have piled `first` high: with the
+// paper laid over the whole of it once (`Paper::over`), or as it is.
+//
+// 🚨THE PLANES HOLD THE STROKE WITHOUT IT, and the paper is met anew from
+// them wherever a pixel is walked: as deep in the grain however often the
+// dabs came by, and no dearer a step however long the stroke is — a step
+// walks what its dabs reach.
+fn stroke_papered(first: u32, paper: u32) -> u32 {
+  let density = plan[HEAD_PAPER_OVER];
+  if (plan[HEAD_PAPER] == NO_TABLE || density == NO_TABLE) {
+    return first;
+  }
+  return dab_papered(first, density, paper);
 }

@@ -577,58 +577,61 @@ void main() {
     await expectLater(Isolate.run(_aStrokeOnAWorker), throwsStateError);
   });
 
-  test('a blur handed to the commit with its selection rubs nothing the '
-      'selection does not take', () {
-    final rgba = Uint8List(300 * 200 * 4);
-    for (var at = 0; at < rgba.length; at += 4) {
-      if ((at ~/ 4 % 300 ~/ 4).isEven) {
-        rgba
-          ..[at] = 255
-          ..[at + 3] = 255;
-      }
-    }
-    final striped = materializeBrushDabSequenceOnBitmapSurface(
-      surface: blank(),
-      sequence: BrushDabSequence([
-        opaqueStamp().copyWith(
-          stamp: BrushStampImage(
-            id: 'stripes',
-            width: 300,
-            height: 200,
-            rgba: rgba,
-          ),
-        ),
-      ]),
-    ).surface;
-    final rubbed = brushCommitResultForBrushDabSequenceOnBitmapSurface(
-      surface: striped,
-      sequence: BrushDabSequence([
-        for (var i = 0; i < 27; i += 1)
-          paintDab(20.0 + i * 10, 100).copyWith(
-            size: 30,
-            blurs: true,
-            sequence: i,
-          ),
-      ]),
-      layerId: layerId,
-      pictureId: const PictureId.first(frameId),
-      selection: SelectionClip.outline(rect(100, 0, 200, 200)),
-    ).afterSurface;
-
-    var rubbedInside = false;
-    for (var y = 85; y < 115; y += 1) {
-      for (var x = 0; x < 300; x += 1) {
-        final before = surfaceRgbaInPlace(striped, x, y);
-        final after = surfaceRgbaInPlace(rubbed, x, y);
-        if (x < 100 || x >= 200) {
-          expect(after, before, reason: '$x,$y lies outside the selection');
-        } else {
-          rubbedInside = rubbedInside || after != before;
+  for (final (name, asIt) in <(String, BrushDab Function(BrushDab))>[
+    ('a blur', (dab) => dab.copyWith(blurs: true)),
+    ('a mixing brush\'s stroke', (dab) => dab.copyWith(mixes: true)),
+  ]) {
+    test('$name handed to the commit with its selection moves nothing the '
+        'selection does not take', () {
+      final rgba = Uint8List(300 * 200 * 4);
+      for (var at = 0; at < rgba.length; at += 4) {
+        if ((at ~/ 4 % 300 ~/ 4).isEven) {
+          rgba
+            ..[at] = 255
+            ..[at + 3] = 255;
         }
       }
-    }
-    expect(rubbedInside, isTrue, reason: 'fixture premise: it rubs inside');
-  });
+      final striped = materializeBrushDabSequenceOnBitmapSurface(
+        surface: blank(),
+        sequence: BrushDabSequence([
+          opaqueStamp().copyWith(
+            stamp: BrushStampImage(
+              id: 'stripes',
+              width: 300,
+              height: 200,
+              rgba: rgba,
+            ),
+          ),
+        ]),
+      ).surface;
+      final rubbed = brushCommitResultForBrushDabSequenceOnBitmapSurface(
+        surface: striped,
+        sequence: BrushDabSequence([
+          for (var i = 0; i < 27; i += 1)
+            asIt(
+              paintDab(20.0 + i * 10, 100).copyWith(size: 30, sequence: i),
+            ),
+        ]),
+        layerId: layerId,
+        pictureId: const PictureId.first(frameId),
+        selection: SelectionClip.outline(rect(100, 0, 200, 200)),
+      ).afterSurface;
+
+      var rubbedInside = false;
+      for (var y = 85; y < 115; y += 1) {
+        for (var x = 0; x < 300; x += 1) {
+          final before = surfaceRgbaInPlace(striped, x, y);
+          final after = surfaceRgbaInPlace(rubbed, x, y);
+          if (x < 100 || x >= 200) {
+            expect(after, before, reason: '$x,$y lies outside the selection');
+          } else {
+            rubbedInside = rubbedInside || after != before;
+          }
+        }
+      }
+      expect(rubbedInside, isTrue, reason: 'fixture premise: it rubs inside');
+    });
+  }
 
   group('on the engine', () {
     // 🔬The CPU audit (2026-11-13): a stroke under a selection had the CPU

@@ -11,23 +11,19 @@ import 'canvas_point.dart';
 import 'separable_blend_mode.dart';
 
 /// A mixing brush's step, as its dab was made (`BrushGroundColorMixer`):
-/// where the ground under it is read — [center], [radius] —, the drawing
+/// where the canvas under it is read — [center], [radius] —, the drawing
 /// colour, and what the brush's curves and dice made of its paint. The
-/// engine walks the steps in [step]'s order, the reservoir their chain,
-/// and resolves each one's colour (gpu_engine `GpuMixStep`).
+/// engine walks the steps in [step]'s order, what the brush carries their
+/// chain, and resolves each one's colour (gpu_engine `GpuMixStep`).
 final class BrushDabMix {
   const BrushDabMix({
     required this.step,
     required this.center,
     required this.radius,
     required this.color,
-    required this.refill,
-    required this.laid,
+    required this.paint,
+    required this.pull,
     required this.density,
-    required this.take,
-    required this.share,
-    required this.pick,
-    required this.dry,
   });
 
   /// Its place in the stroke's chain, from 0.
@@ -38,21 +34,15 @@ final class BrushDabMix {
   /// The drawing colour, ARGB.
   final int color;
 
-  /// A loaded brush's refill toward the drawing colour, the share of it
-  /// laid over what the brush carries, and how thick it lays.
-  final double refill;
-  final double laid;
+  /// The share of the drawing colour in what it lays, from 0 to 1 — the
+  /// rest is what the brush carries, as much of it as there is.
+  final double paint;
+
+  /// How far what the brush carries moves toward the canvas under the dab.
+  final double pull;
+
+  /// How thick it lays whatever it holds, from 0 to 1.
   final double density;
-
-  /// A dry brush's pickup.
-  final double take;
-
-  /// The share of a whole stamp it is, and what a whole one lifts.
-  final double share;
-  final double pick;
-
-  /// A brush with no paint of its own (`paintAmount` 0).
-  final bool dry;
 }
 
 /// The stretch of a stroke a dab sweeps ([BrushDab.sweep]): its tip laid at
@@ -171,6 +161,8 @@ class BrushDab {
     this.antiAlias = BrushAntiAlias.high,
     this.erase = false,
     this.blurs = false,
+    this.mixes = false,
+    this.opens = false,
     this.stamp,
     this.pathStep,
     this.sweep,
@@ -337,6 +329,24 @@ class BrushDab {
   /// is beside `BrushBlurPicture`.
   final bool blurs;
 
+  /// A mixing brush's dab: it MOVES the canvas under it toward [color] —
+  /// as thick as that colour's alpha says — by what it would have laid as
+  /// paint, where another lies over it. A thin one thins the ink it meets
+  /// (card a-mixing-brush-mixes-as-clip-studio-does, 2027-01-01: Clip
+  /// Studio's does). It rides the dab as [blurs] does, and is kept with it:
+  /// a dab stored before there was one lies over the cel as it did.
+  final bool mixes;
+
+  /// Whether it is the first its mixing brush's stroke laid: that one picks
+  /// up what it lays from under itself, and lays bare canvas as thick as the
+  /// paint is, where each after it moves the canvas half way (Clip Studio's,
+  /// dab.wgsl `dab_moved`).
+  final bool opens;
+
+  /// Whether a stroke of such dabs rewrites the cel it is drawn on, a
+  /// picture made of that its own, where another's ink lies over it.
+  bool get rewritesTheCel => blurs || mixes;
+
   /// RGBA stamp (R14-④ bitmap lift): when set, the dab draws the stamp's
   /// pixels 1:1 source-over centered on [center] (no resampling; [opacity]
   /// still modulates, [erase] still clears) and every tip and texture field
@@ -382,7 +392,7 @@ class BrushDab {
   /// A mixing brush's dab whose colour the engine resolves as the stroke
   /// goes: it lays the colour of this step of the stroke's chain, not
   /// [color] — the drawing colour it was made with. A symmetry's copies
-  /// share their dab's. Pen-up bakes the colour in and lets this go
+  /// share their dab's. Pen-up bakes the colour, and how thick it lay, in and lets this go
   /// ([mixedAs]): a dab kept, stored or laid again holds its colour, and
   /// this is never stored.
   final BrushDabMix? mix;
@@ -433,6 +443,8 @@ class BrushDab {
     BrushAntiAlias? antiAlias,
     bool? erase,
     bool? blurs,
+    bool? mixes,
+    bool? opens,
     BrushStampImage? stamp,
     double? pathStep,
     Object? sweep = _same,
@@ -467,6 +479,8 @@ class BrushDab {
       antiAlias: antiAlias ?? this.antiAlias,
       erase: erase ?? this.erase,
       blurs: blurs ?? this.blurs,
+      mixes: mixes ?? this.mixes,
+      opens: opens ?? this.opens,
       stamp: stamp ?? this.stamp,
       pathStep: pathStep ?? this.pathStep,
       sweep: identical(sweep, _same) ? this.sweep : sweep as BrushDabSweep?,
@@ -512,6 +526,8 @@ class BrushDab {
     if (antiAlias != BrushAntiAlias.high) 'antiAlias': antiAlias.name,
     if (erase) 'erase': true,
     if (blurs) 'blurs': true,
+    if (mixes) 'mixes': true,
+    if (opens) 'opens': true,
     if (stamp != null) 'stamp': stamp!.toJson(),
     if (pathStep != null) 'pathStep': pathStep,
     if (sweep != null) 'sweep': sweep!.toJson(),
@@ -556,6 +572,8 @@ class BrushDab {
           BrushAntiAlias.high,
       erase: json['erase'] as bool? ?? false,
       blurs: json['blurs'] as bool? ?? false,
+      mixes: json['mixes'] as bool? ?? false,
+      opens: json['opens'] as bool? ?? false,
       stamp: json['stamp'] == null
           ? null
           : BrushStampImage.fromJson(json['stamp'] as Map<String, dynamic>),
@@ -598,6 +616,8 @@ class BrushDab {
           other.antiAlias == antiAlias &&
           other.erase == erase &&
           other.blurs == blurs &&
+          other.mixes == mixes &&
+          other.opens == opens &&
           other.stamp == stamp &&
           other.pathStep == pathStep &&
           other.sweep == sweep &&
@@ -633,6 +653,8 @@ class BrushDab {
     antiAlias,
     erase,
     blurs,
+    mixes,
+    opens,
     stamp,
     pathStep,
     sweep,

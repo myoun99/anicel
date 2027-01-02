@@ -58,7 +58,7 @@ final class AMixingStroke {
       _rasterizer = BrushLiveStrokeRasterizer(
         pasteboard: ground.canvasSize.pasteboardAt(PasteboardReach.whole),
         tileSize: _tileSize,
-      )..mixOver(ground);
+      )..rewrites(ground);
 
   final BitmapSurface ground;
   final BrushGroundColorMixer mixer;

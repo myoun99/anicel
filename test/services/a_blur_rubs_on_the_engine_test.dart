@@ -85,7 +85,7 @@ void main() {
   }) => BrushLiveStrokeRasterizer(pasteboard: wall, tileSize: side)
     ..selectionClip = selection
     ..strokeOpacity = opacity
-    ..blurOver(base);
+    ..rewrites(base);
 
   BitmapSurface surfaceOf(Map<TileCoord, BitmapTile> tiles) =>
       BitmapSurface(canvasSize: canvas, tileSize: side).putTiles([
@@ -278,7 +278,7 @@ void main() {
       origin: tileOf((x, y) => y < 64 ? ink : nothing),
     });
     stroke
-      ..blurOver(second)
+      ..rewrites(second)
       ..blendFrom([rubbing(64, 64)], from: 0);
     final bytes = promoted(stroke, second).single.tile.pixels;
     expect(at(bytes, 54, 64), at(bytes, 74, 64), reason: 'no edge across x');

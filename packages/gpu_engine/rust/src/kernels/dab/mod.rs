@@ -62,7 +62,7 @@ use crate::kernels::shared::{
 
 /// A tile's side in pixels (1a ①).
 const TILE: i32 = 128;
-const HEAD_WORDS: usize = 9;
+const HEAD_WORDS: usize = 10;
 const TILE_WORDS: usize = 9;
 const DAB_WORDS: usize = 42;
 const SUMMED_WGSL: &str = include_str!("summed.wgsl");
@@ -75,9 +75,6 @@ thread_local! {
     pub(crate) static KEPT_WORDS: Cell<usize> = const { Cell::new(0) };
 }
 
-/// Where a record's colour is, its alpha the word after (dab.wgsl's
-/// DAB_COLOUR, DAB_NORM): what a mixing brush's run puts (`mix`).
-const COLOUR_AT: u32 = 7;
 const NO_TABLE: u32 = u32::MAX;
 /// The entries of a table of evening ([`Dab::evening`]), as dab.wgsl reads
 /// one: 1025 over 0..=1, and the last again.
@@ -94,6 +91,11 @@ const THRESHOLD: u32 = 32;
 const EDGE_HELD: u32 = 128;
 const SECOND: u32 = 256;
 const DARKEST: u32 = 512;
+const OPENS: u32 = 1024;
+
+/// How far a whole stamp of a mixing brush moves the ink it meets, at a flow
+/// of 1 (dab.wgsl's `dab_moved` has the law, and the stroke's first dab's).
+const MIXING_SHARE: f64 = 0.5;
 
 /// A scale is kept under this, so a distance under 2^15 times it stays in
 /// u32 (1a 보탬 기하).
@@ -476,6 +478,9 @@ pub(crate) struct Dab<'a> {
     /// Whether the stroke keeps the darkest of such dabs at a pixel, none
     /// piling on another (`BrushDab.keepsDarkest`).
     pub(crate) darkest: bool,
+    /// Whether it is a mixing stroke's first (`BrushDab.opens`, dab.wgsl's
+    /// `dab_moved`).
+    pub(crate) opens: bool,
     pub(crate) shape: Shape<'a>,
     pub(crate) turn: Turn,
     /// The table it lays its share through, [`EVENING_ENTRIES`] entries, or
@@ -604,19 +609,21 @@ impl Plans {
 
     /// Writes the plan of `dabs` on `tiles` — of them, those `written` a
     /// pile walks where the dabs reach alone ([`Written`]) — over `paper`,
-    /// with the stroke's `second` tip where it has one, and after it the
-    /// words `more` makes of it; gives the buffer that holds it.
+    /// with the stroke's `second` tip where it has one, a mixing brush's
+    /// where `mixed` ([`planned`]), and after it the words `more` makes of
+    /// it; gives the buffer that holds it.
     fn write(
         &mut self,
         encoding: &mut Encoding,
         (tiles, written): (&[StrokeTile], &Written),
-        (dabs, ahead): (&[Dab], Ahead),
+        (dabs, ahead, mixed): (&[Dab], Ahead, bool),
         paper: Option<&Paper>,
         second: Option<&Second>,
         more: impl Fn(&Plan) -> Option<Vec<u32>>,
     ) -> Option<&wgpu::Buffer> {
         let planned_with_more = |placed: &HashMap<u64, u32>| {
-            let mut plan = planned((tiles, written), (dabs, ahead), paper, second, HEAD_WORDS, placed)?;
+            let of = (dabs, ahead, mixed);
+            let mut plan = planned((tiles, written), of, (paper, second), HEAD_WORDS, placed)?;
             let words = more(&plan)?;
             plan.frame.extend(words);
             Some(plan)
@@ -771,11 +778,14 @@ impl Dabs {
     /// ([`Written`]). Submits the work, the caller waits. A dab's pixels on
     /// a tile not among `tiles` are the caller's to have given.
     ///
-    /// A mixing brush's steps run first, where `mix` has them, and colour
-    /// the records of the dabs it names ([`mix::Mixes::run`]) — run where
-    /// no dab reaches a tile as well: the reservoir is a chain.
+    /// Where `mix` is, the stroke is a mixing brush's: its `planes` hold
+    /// the canvas its dabs move, its steps run first and colour the records
+    /// of the dabs it names ([`mix::Mixes::run`]) — run where no dab
+    /// reaches a tile as well: what a brush carries is a chain.
     ///
-    /// `ahead` has which of them are shown and not kept ([`Ahead`]).
+    /// `ahead` has which of them are shown and not kept ([`Ahead`]): of a
+    /// mixing brush's pile none, its stroke laying what it shows ahead by a
+    /// pile of its own (`Stroke::pile_mixed`).
     pub(crate) fn pile(
         &mut self,
         engine: &Engine,
@@ -808,11 +818,10 @@ impl Dabs {
         if let Some(&(dab, _)) = colours().find(|(dab, _)| *dab >= dabs.len()) {
             return fail(format!("a mixing step colours dab {dab} of {}", dabs.len()));
         }
-        if tiles.is_empty() {
-            return match mix {
-                Some(mix) => mix.mixes.run(engine, mix.mixing, mix.ground, None),
-                None => Some(()),
-            };
+        // A mixing brush's steps read the plan whether a dab reaches a tile
+        // or not.
+        if tiles.is_empty() && mix.is_none() {
+            return Some(());
         }
         on_pages(tiles, planes)?;
         on_pages(tiles, view)?;
@@ -841,13 +850,13 @@ impl Dabs {
         // 8 kept; on the plan, 3 to 5 over a pile that binds one page
         // whole, of 106 to 121 (11-06, the main PC, by turns).
         let runs_at = Cell::new(Vec::new());
-        let records = Cell::new(Vec::new());
+        let records: Cell<Vec<u32>> = Cell::new(Vec::new());
         let walks = Cell::new(Vec::new());
         let mut encoding = Encoding::new(engine);
         let mut plans = self.plans.held();
-        let plan = plans.write(&mut encoding, (tiles, written), (dabs, ahead), paper, second, |plan| {
-            let place = |&(dab, step): &(usize, u32)| (plan.record_at(dab) + COLOUR_AT, step);
-            records.set(colours().map(place).collect());
+        let of = (dabs, ahead, mix.is_some());
+        let plan = plans.write(&mut encoding, (tiles, written), of, paper, second, |plan| {
+            records.set((0..dabs.len()).map(|dab| plan.record_at(dab)).collect());
             walks.set(plan.walks.clone());
             let ks_at = plan.end();
             let mut words = ks.clone();
@@ -859,7 +868,12 @@ impl Dabs {
         if let Some(mix) = mix {
             // Its steps go in a submit of their own, and write on the plan.
             encoding.submit();
-            mix.mixes.run(engine, mix.mixing, mix.ground, Some((plan, &records.take())))?;
+            let laid = mix::laid(dabs, &records.take(), mix.colours);
+            let paper = match paper {
+                Some(paper) => Some((paper_step(paper)?, paper.texture.sides)),
+                None => None,
+            };
+            mix.mixes.run(engine, mix.book, mix.steps, mix.picture, (plan, &laid, paper))?;
         }
         let dispatches: Vec<Encoded> = runs
             .iter()
@@ -1006,12 +1020,13 @@ impl Plan {
 /// it: the tiles, each tile's list, the records. Every place is a word of
 /// the whole plan. A tile `written` is walked where its dabs reach alone
 /// ([`walked`]) — and where what the pile before showed ahead was
-/// ([`Ahead`]), whether a dab does or not.
+/// ([`Ahead`]), whether a dab does or not. A `mixed` stroke's dabs move its
+/// picture toward their colour as thick as that is (dab.wgsl `dab_moved`):
+/// their alpha goes beside it, and none of it into how much they lay.
 fn planned(
     (tiles, written): (&[StrokeTile], &Written),
-    (dabs, ahead): (&[Dab], Ahead),
-    paper: Option<&Paper>,
-    second: Option<&Second>,
+    (dabs, ahead, mixed): (&[Dab], Ahead, bool),
+    (paper, second): (Option<&Paper>, Option<&Second>),
     frame_at: usize,
     placed: &HashMap<u64, u32>,
 ) -> Option<Plan> {
@@ -1024,8 +1039,8 @@ fn planned(
     // region runs.
     let columns = tiles.iter().map(|tile| tile.column);
     let rows = tiles.iter().map(|tile| tile.row);
-    let (first_column, last_column) = (columns.clone().min()?, columns.max()?);
-    let (first_row, last_row) = (rows.clone().min()?, rows.max()?);
+    let (first_column, last_column) = (columns.clone().min().unwrap_or(0), columns.max().unwrap_or(-1));
+    let (first_row, last_row) = (rows.clone().min().unwrap_or(0), rows.max().unwrap_or(-1));
     let mut lists = vec![Vec::new(); tiles.len()];
     for (index, dab) in dabs.iter().enumerate() {
         let [left, top, right, bottom] = dab.region;
@@ -1052,7 +1067,7 @@ fn planned(
         }
         Some(paper) => Some((paper, paper_step(paper)?)),
     };
-    let mut head = [frame_at as u32, NO_TABLE, 0, 0, 0, 0, NO_TABLE, 0, NO_TABLE];
+    let mut head = [frame_at as u32, NO_TABLE, 0, 0, 0, 0, NO_TABLE, 0, NO_TABLE, u32::from(mixed)];
     if let Some((paper, step)) = paper {
         let [across, down] = paper.texture.sides;
         let at = placed[&paper.texture.kept.id];
@@ -1090,7 +1105,15 @@ fn planned(
         words.extend(list.iter().map(|&dab| (records_at + dab * DAB_WORDS) as u32));
     }
     for dab in dabs {
-        words.extend(record(dab, placed)?);
+        let mut record = record(dab, placed)?;
+        if mixed {
+            record[7] |= u32::from(dab.colour[3]) << 24;
+            record[8] = 65535;
+            if !dab.opens {
+                record[10] = sixteen_bit(dab.flow * MIXING_SHARE);
+            }
+        }
+        words.extend(record);
     }
     Some(Plan { head, frame: words, records_at, walks })
 }
@@ -1181,6 +1204,7 @@ fn record(dab: &Dab, placed: &HashMap<u64, u32>) -> Option<[u32; DAB_WORDS]> {
         | if dab.edge_held { EDGE_HELD } else { 0 }
         | if dab.second { SECOND } else { 0 }
         | if dab.darkest { DARKEST } else { 0 }
+        | if dab.opens { OPENS } else { 0 }
         | if matches!(dab.shape, Shape::Round(_)) { ROUND } else { 0 };
     let mut words = [0u32; DAB_WORDS];
     words[..13].copy_from_slice(&[

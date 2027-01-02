@@ -94,19 +94,8 @@ void main() {
     correction: BrushCorrection.none,
   );
 
-  testWidgets('the pen lands the cel rewritten, as its dabs re-derive it', (
-    tester,
-  ) async {
-    final cel = edgeCel();
-    final landed = await strokeAcross(tester, cel, blur);
-
-    expect(landed.sourceDabs, isNotEmpty);
-    expect(landed.sourceDabs.every((dab) => dab.blurs), isTrue);
-    expect(
-      landed.sourceDabs.map((dab) => dab.color).toSet(),
-      {0xFFFF0000},
-      reason: 'a blur picks no colour up — no ground mixer runs under it',
-    );
+  /// What [landed] handed over of [cel], the same bytes its dabs re-derive.
+  void expectRederived(BrushStrokeCommitData landed, BitmapSurface cel) {
     expect(landed.promotedBase, same(cel));
     final shown = landed.promotedTiles!;
     expect(shown, isNotEmpty, reason: 'premise: the edge was smeared');
@@ -126,13 +115,60 @@ void main() {
         reason: '${shown[i].coord}',
       );
     }
+  }
+
+  testWidgets('the pen lands the cel rewritten, as its dabs re-derive it', (
+    tester,
+  ) async {
+    final cel = edgeCel();
+    final landed = await strokeAcross(tester, cel, blur);
+
+    expect(landed.sourceDabs, isNotEmpty);
+    expect(landed.sourceDabs.every((dab) => dab.blurs), isTrue);
+    expect(
+      landed.sourceDabs.map((dab) => dab.color).toSet(),
+      {0xFFFF0000},
+      reason: 'a blur picks no colour up — no ground mixer runs under it',
+    );
+    expectRederived(landed, cel);
   });
 
-  testWidgets('pressed as the eraser, a blur brush erases', (tester) async {
+  testWidgets('🎯a mixing brush\'s stroke lands as the pen showed it, by the '
+      'colours its steps laid — a dry one thins the ink it rubs', (
+    tester,
+  ) async {
     final cel = edgeCel();
-    final landed = await strokeAcross(tester, cel, blur, erase: true);
+    final landed = await strokeAcross(
+      tester,
+      cel,
+      blur.copyWith(
+        mixingMethod: BrushMixingMethod.mix,
+        paintAmount: 0,
+        paintDensity: 0,
+      ),
+    );
 
-    expect(landed.sourceDabs.any((dab) => dab.blurs), isFalse);
-    expect(landed.sourceDabs.every((dab) => dab.erase), isTrue);
+    expect(landed.sourceDabs, isNotEmpty);
+    expect(landed.sourceDabs.every((dab) => dab.mixes), isTrue);
+    expect(landed.sourceDabs.any((dab) => dab.mix != null), isFalse);
+    expectRederived(landed, cel);
+    final rubbed = landed.promotedTiles!.first.tile.pixels;
+    int alphaAt(int x) => rubbed[(8 * tileSize + x) * 4 + 3];
+    expect(alphaAt(20), lessThan(255), reason: 'it carried some of it off');
+    expect(alphaAt(27), greaterThan(0), reason: 'and laid it past the edge');
+  });
+
+  testWidgets('pressed as the eraser, either erases', (tester) async {
+    for (final method in BrushMixingMethod.values) {
+      final landed = await strokeAcross(
+        tester,
+        edgeCel(),
+        blur.copyWith(mixingMethod: method),
+        erase: true,
+      );
+
+      expect(landed.sourceDabs.any((dab) => dab.rewritesTheCel), isFalse);
+      expect(landed.sourceDabs.every((dab) => dab.erase), isTrue);
+    }
   });
 }

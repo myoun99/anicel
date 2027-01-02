@@ -130,8 +130,8 @@ final class _StrokeLaying {
             )
             ..selectionClip = selection
             ..strokeOpacity = _stroke.opacity {
-    if (_stroke.firstOrNull?.blurs ?? false) {
-      _rasterizer.blurOver(_surface);
+    if (_stroke.firstOrNull?.rewritesTheCel ?? false) {
+      _rasterizer.rewrites(_surface);
     }
   }
 

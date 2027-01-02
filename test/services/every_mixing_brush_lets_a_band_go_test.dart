@@ -33,7 +33,7 @@ void main() {
   };
   const blue = 0xFF0000FF;
 
-  /// What [preset] lays, at its own size and spacing, along a blue stroke
+  /// What [preset] lays, at its own size, spacing and flow, along a blue stroke
   /// that crosses a red band two of its widths wide and runs on over bare
   /// canvas for twenty — the dabs wholly past the band.
   List<BrushDab> pastTheBand(BrushPreset preset) {
@@ -58,7 +58,7 @@ void main() {
             color: blue,
             size: s.size,
             opacity: 1,
-            flow: 1,
+            flow: s.flow,
             hardness: 1,
             tipShape: BrushTipShape.round,
             pressure: 1,

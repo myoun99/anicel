@@ -75,13 +75,13 @@ void main() {
 
   /// What the steps of a mixing brush's chain are, a step a dab.
   List<Object?> mixedBy(List<BrushDab> dabs) => [
-    for (final BrushDab(:mix) in dabs)
-      if (mix != null)
+    for (final dab in dabs)
+      if (dab.mix case final mix?)
         (
           mix.step,
           mix.center,
-          (mix.radius, mix.color, mix.refill, mix.laid, mix.density),
-          (mix.take, mix.share, mix.pick, mix.dry),
+          (mix.radius, mix.color, mix.paint, mix.pull, mix.density),
+          dab.opens,
         ),
   ];
 
