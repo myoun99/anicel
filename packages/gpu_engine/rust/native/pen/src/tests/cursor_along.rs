@@ -113,16 +113,36 @@ fn a_cursor_a_pixel_off_the_landing_or_off_where_it_was_put_is_held_yet() {
 }
 
 // The pen came down faster than it was followed over the glass: the cursor
-// comes to its landing after the message that says it.
+// comes to its landing after the message that says it, or no further than some
+// of the way there.
 #[test]
-fn a_cursor_not_yet_at_the_landing_is_held_where_it_stood_or_there() {
-    for stands in [(60, 60), (100, 100)] {
+fn a_cursor_not_yet_at_the_landing_is_held_where_it_stood_or_there_or_on_its_way() {
+    for stands in [(60, 60), (100, 100), (85, 90), (70, 82)] {
         let cursor = Stood::at((60, 60));
         heard(WM_POINTERDOWN, ON_THE_GLASS, (100, 100));
         cursor.at.set(Some(stands));
         heard(WM_POINTERUPDATE, ON_THE_GLASS, (105, 100));
         assert_eq!(cursor.taken(), [(105, 100)], "{stands:?}");
     }
+}
+
+// And past the landing it is Windows that moved it, or back on that way once
+// it was put.
+#[test]
+fn a_cursor_off_the_way_to_the_landing_is_let_be() {
+    let first = |stands: (i32, i32)| {
+        let cursor = Stood::at((60, 60));
+        heard(WM_POINTERDOWN, ON_THE_GLASS, (100, 100));
+        cursor.at.set(Some(stands));
+        heard(WM_POINTERUPDATE, ON_THE_GLASS, (105, 100));
+        cursor
+    };
+    assert_eq!(first((140, 120)).taken(), NOWHERE);
+    let cursor = first((85, 90));
+    assert_eq!(cursor.taken(), [(105, 100)]);
+    cursor.at.set(Some((85, 90)));
+    heard(WM_POINTERUPDATE, ON_THE_GLASS, (110, 100));
+    assert_eq!(cursor.taken(), NOWHERE);
 }
 
 #[test]
