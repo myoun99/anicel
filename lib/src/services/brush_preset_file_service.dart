@@ -6,9 +6,9 @@ import '../models/brush_group_id.dart';
 import '../models/brush_preset.dart';
 import '../models/brush_settings.dart';
 import '../models/brush_tip_mask.dart';
+import 'brush_mixes_as_first_given.dart';
 import 'brush_preset_defaults.dart';
 import 'brush_preset_id_mint.dart';
-import 'brush_stamps_where_they_stood.dart';
 import 'persistence/app_support_path.dart';
 import 'persistence/versioned_settings_file.dart';
 
@@ -75,7 +75,7 @@ class BrushPresetFileService {
   /// makes a roster change reach the person running the app" above no longer
   /// holds — board F-218 reworked the roster under version 9.
   /// ↩️「이행코드같은거 만들지마」 was before the release. After it, asked
-  /// again for the gaps the built-ins stand at ([stampsStandAtTheGap]): 유저
+  /// again for the gaps the built-ins stand at ([brushesDrawAsWritten]): 유저
   /// 2026-12-30 「맞아. 공개후라 이행코드 문제없어」.
   // 8: the paper texture stores its SOURCE plus invert/brightness/contrast,
   // where 7 stored one mask with the levels already baked in. A 7 file would
@@ -116,9 +116,7 @@ class BrushPresetFileService {
           _presetWithResolvedTips(entry as Map<String, dynamic>, resolveTip),
       ];
       final presets = _withUniquePresetIds(
-        decoded[stampsStandAtTheGap] == true
-            ? asSaved
-            : [for (final preset in asSaved) withItsStampsWhereTheyStood(preset)],
+        asTheyDrew(asSaved, file: decoded),
       );
       // A file of this version always carries `groups`; one that does not is
       // malformed, and the cast drops it into the catch below rather than
@@ -187,7 +185,7 @@ class BrushPresetFileService {
     filePath: filePath,
     version: libraryVersion,
     json: {
-      stampsStandAtTheGap: true,
+      ...brushesDrawAsWritten,
       'groups': [for (final group in library.groups) group.toJson()],
       'presets': [
         for (final preset in library.presets) _presetJsonWithTipIds(preset),
